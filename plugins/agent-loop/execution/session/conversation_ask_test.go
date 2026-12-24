@@ -21,11 +21,11 @@ type askChat struct {
 	sessionID string
 }
 
-func (c *askChat) ChatWithTimeout(_ context.Context, _ uint, _ string, _ []blob.PromptImage, _ time.Duration, _ *messageapi.ChatExecution, onEvent func(json.RawMessage)) (*tokens.TokenUsage, tokens.TokenUsageByModel, error) {
-	if err := c.peer.StoreInteraction(c.sessionID, []messageapi.ReactQuestion{{ID: "q1", Prompt: "Which database?", Options: []messageapi.ReactOption{{ID: "pg", Label: "Postgres", Recommended: true}, {ID: "my", Label: "MySQL"}}}}, nil); err != nil {
+func (c *askChat) ChatWithTimeout(ctx context.Context, _ uint, _ string, _ []blob.PromptImage, _ time.Duration, _ *messageapi.ChatExecution, onEvent func(json.RawMessage)) (*tokens.TokenUsage, tokens.TokenUsageByModel, error) {
+	if err := c.peer.StoreInteraction(ctx, c.sessionID, []messageapi.ReactQuestion{{ID: "q1", Prompt: "Which database?", Options: []messageapi.ReactOption{{ID: "pg", Label: "Postgres", Recommended: true}, {ID: "my", Label: "MySQL"}}}}, nil); err != nil {
 		return nil, nil, err
 	}
-	if err := c.peer.StoreInteraction(c.sessionID, nil, []messageapi.ReactForm{{Fields: []messageapi.ReactFormField{{Name: "url", Label: "URL"}}}}); err != nil {
+	if err := c.peer.StoreInteraction(ctx, c.sessionID, nil, []messageapi.ReactForm{{Fields: []messageapi.ReactFormField{{Name: "url", Label: "URL"}}}}); err != nil {
 		return nil, nil, err
 	}
 	onEvent(conversationChunk("ask", "agent_message_chunk", "Pick one"))
@@ -53,7 +53,7 @@ func TestConversationReplyKeepsQuestionsRaisedThisTurn(t *testing.T) {
 		return v.Status == sessionstate.Running && sessionID != ""
 	})
 	peer, _ := newSiblingController(t, conversation)
-	if err := peer.StoreInteraction(sessionID, []messageapi.ReactQuestion{{ID: "stale"}}, nil); err == nil {
+	if err := peer.StoreInteraction(t.Context(), sessionID, []messageapi.ReactQuestion{{ID: "stale"}}, nil); err == nil {
 		t.Fatal("accepted a question outside an active turn")
 	}
 	conversation.SetChatterForTest(&askChat{peer: peer, sessionID: sessionID})
@@ -80,7 +80,7 @@ func TestConversationReplyKeepsQuestionsRaisedThisTurn(t *testing.T) {
 	if reply.Content != "Pick one" {
 		t.Fatal("tool delivery replaced the final reply")
 	}
-	if err := peer.StoreInteraction(sessionID, nil, []messageapi.ReactForm{{}}); err == nil {
+	if err := peer.StoreInteraction(t.Context(), sessionID, nil, []messageapi.ReactForm{{}}); err == nil {
 		t.Fatal("accepted forms after the reply settled")
 	}
 }

@@ -2,15 +2,17 @@
 package tools
 
 import (
+	"context"
+
 	"github.com/cocofhu/grasp/kernel/i18n"
 	toolapi "github.com/cocofhu/grasp/plugins/agent/api/tool"
 	conversationmsg "github.com/cocofhu/grasp/plugins/conversation/messages"
 )
 
 type Host interface {
-	ToolAskQuestion(string, string, map[string]any) (string, bool)
-	ToolAskForm(string, string, map[string]any) (string, bool)
-	GetConversationHistory(string, string, map[string]any) (string, bool)
+	ToolAskQuestion(context.Context, toolapi.Invocation) (string, bool)
+	ToolAskForm(context.Context, toolapi.Invocation) (string, bool)
+	GetConversationHistory(context.Context, toolapi.Invocation) (string, bool)
 }
 type actions struct {
 	AskQuestion toolapi.Handler
@@ -20,9 +22,9 @@ type actions struct {
 
 func Bind(host Host) []toolapi.Tool {
 	return declarations(actions{
-		AskQuestion: toolapi.Bind(host.ToolAskQuestion),
-		AskForm:     toolapi.Bind(host.ToolAskForm),
-		GetHistory:  toolapi.Bind(host.GetConversationHistory),
+		AskQuestion: host.ToolAskQuestion,
+		AskForm:     host.ToolAskForm,
+		GetHistory:  host.GetConversationHistory,
 	})
 }
 

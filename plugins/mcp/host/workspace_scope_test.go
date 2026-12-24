@@ -15,7 +15,7 @@ func TestOnlyGrantedWorkspaceToolsReachBoundSession(t *testing.T) {
 	other := grantScope(h, "other")
 	args := map[string]any{"prompt": "private task"}
 	h.SetActiveSession("child", &grantsapi.AgentCapabilities{Tools: []string{"agent_handoff"}})
-	if _, failed := h.runTool("child", token, "agent_handoff", args); !failed {
+	if _, failed := h.runTool(t.Context(), "child", token, "agent_handoff", args); !failed {
 		t.Fatal("unwired workspace service")
 	}
 	calls := 0
@@ -30,21 +30,21 @@ func TestOnlyGrantedWorkspaceToolsReachBoundSession(t *testing.T) {
 		return "started", nil
 	})
 	for _, deny := range []struct{ auth, name string }{{other, "agent_handoff"}, {token, "workspace_create"}} {
-		if _, failed := h.runTool("child", deny.auth, deny.name, args); !failed {
+		if _, failed := h.runTool(t.Context(), "child", deny.auth, deny.name, args); !failed {
 			t.Fatal("missing grant bypassed")
 		}
 	}
 	if calls != 0 {
 		t.Fatalf("unauthorized workspace tool calls: %d", calls)
 	}
-	if msg, failed := h.runTool("child", token, "agent_handoff", args); !failed || msg != "expired" {
+	if msg, failed := h.runTool(t.Context(), "child", token, "agent_handoff", args); !failed || msg != "expired" {
 		t.Fatalf("expected workspace tool error, got %q", msg)
 	}
-	if msg, failed := h.runTool("child", token, "agent_handoff", args); failed || msg != "started" || calls != 2 {
+	if msg, failed := h.runTool(t.Context(), "child", token, "agent_handoff", args); failed || msg != "started" || calls != 2 {
 		t.Fatalf("started handoff: %q, calls %d", msg, calls)
 	}
 	h.SetActiveSession("child", &grantsapi.AgentCapabilities{})
-	if _, failed := h.runTool("child", token, "agent_handoff", args); !failed || calls != 2 {
+	if _, failed := h.runTool(t.Context(), "child", token, "agent_handoff", args); !failed || calls != 2 {
 		t.Fatal("revoked grant reused")
 	}
 }

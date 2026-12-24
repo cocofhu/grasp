@@ -29,7 +29,7 @@ type MCP interface {
 	AuthorizeSession(sessionID string, token string) bool
 	PreviewByExposeKey(key string) (mcp.PreviewPort, bool)
 	ReleaseSession(sessionID string, reason string)
-	ResolveArtifactReference(sessionID string, token string, refID string) (string, int, error)
+	ResolveArtifactReference(ctx context.Context, sessionID string, token string, refID string) (string, int, error)
 	ServeSessionHTTP(w http.ResponseWriter, r *http.Request, sessionID string, token string)
 }
 

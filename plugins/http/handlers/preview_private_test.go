@@ -34,7 +34,7 @@ func seedPrivatePathPreview(t *testing.T, hn *harness, upstream string) {
 	hn.fg.SetEndpoints(row.Name, map[string]string{
 		"5174": strings.TrimPrefix(upstream, "http://"),
 	})
-	if err := preview.ReplacePreview(mcp.PreviewPort{
+	if err := preview.ReplacePreview(t.Context(), mcp.PreviewPort{
 		SessionID: "private-session", Kind: mcp.PreviewKindPort, Port: 5174,
 		ProxyURL:    "/preview/private-session/5174/",
 		SandboxName: row.Name, Healthy: true, RegisteredAt: time.Now(),

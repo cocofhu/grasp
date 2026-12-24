@@ -106,7 +106,7 @@ func newDeliveryFixture(t *testing.T, db *gorm.DB) *deliveryFixture {
 	f := &deliveryFixture{t: t, db: db, trace: trace, service: NewArtifactService(stored).NewDelivery(nil, sandboxops.NewFileDelivery(stored)),
 		attachment: attachments.ArtifactAttachment{ArtifactID: deliveryAsset, Revision: 2, Name: "report.pdf", Kind: attachments.ArtifactKindPDF, MimeType: "application/pdf", SizeBytes: 42},
 	}
-	f.service.CurrentTurn = func(string) (attachments.Turn, error) { return f.turn, nil }
+	f.service.CurrentTurn = func(context.Context, string) (attachments.Turn, error) { return f.turn, nil }
 	f.service.Published = func(turn attachments.Turn, attachment attachments.ArtifactAttachment) {
 		f.publications++
 		if turn != f.turn || attachment != f.withCaption("original") {

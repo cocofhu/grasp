@@ -4,7 +4,6 @@ package api
 import (
 	"slices"
 
-	"github.com/cocofhu/grasp/kernel/i18n"
 	"github.com/cocofhu/grasp/kernel/registry"
 	toolapi "github.com/cocofhu/grasp/plugins/agent/api/tool"
 )
@@ -57,17 +56,4 @@ func (r *Registry) Providers() []toolapi.ProviderName {
 func (r *Registry) ProviderTools(name toolapi.ProviderName) []toolapi.Tool {
 	tools, _ := r.byProvider.Lookup(name)
 	return slices.Clone(tools)
-}
-
-func (r *Registry) Describe(name toolapi.ToolName, l i18n.Tag) map[string]any {
-	tool, _ := r.Lookup(name)
-	return tool.Describe(l)
-}
-
-func (r *Registry) DescribeGroup(group toolapi.Group, l i18n.Tag) []map[string]any {
-	var out []map[string]any
-	for _, tool := range r.byGroup[group] {
-		out = append(out, tool.Describe(l))
-	}
-	return out
 }

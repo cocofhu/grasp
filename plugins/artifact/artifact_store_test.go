@@ -25,11 +25,14 @@ func TestArtifactService(t *testing.T) {
 	if err != nil || id2 != id {
 		t.Fatalf("replace should keep id: %s vs %s", id2, id)
 	}
-	content, ok := s.Get("r1", "doc")
+	content, ok, err := s.LookupContent(t.Context(), "r1", "doc")
+	if err != nil {
+		t.Fatal(err)
+	}
 	if !ok || content != "updated" {
 		t.Fatalf("get: %q %v", content, ok)
 	}
-	if _, ok := s.Get("r1", "missing"); ok {
+	if _, ok, err := s.LookupContent(t.Context(), "r1", "missing"); err != nil || ok {
 		t.Fatal("missing artifact")
 	}
 
@@ -52,14 +55,17 @@ func TestArtifactService(t *testing.T) {
 		t.Fatal("all")
 	}
 	requireArtifactMetadata(t, "AllPage", all)
-	rec, ok := s.GetByID(id)
+	rec, ok, err := s.GetByID(t.Context(), id)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if !ok || rec.SessionID != "r1" {
 		t.Fatalf("getbyid: %+v %v", rec, ok)
 	}
 	if rec.Content != "updated" {
 		t.Fatalf("GetByID should include Content, got %q", rec.Content)
 	}
-	if _, ok := s.GetByID("ghost"); ok {
+	if _, ok, err := s.GetByID(t.Context(), "ghost"); err != nil || ok {
 		t.Fatal("missing id")
 	}
 }
@@ -80,7 +86,7 @@ func TestArtifactServiceDeleteByID(t *testing.T) {
 	db := databasetest.TemporarySQLite(t)
 	s := artifact.New(db, 0).Store
 
-	if err := s.DeleteByID("ghost"); !errors.Is(err, attachments.ErrNotFound) {
+	if err := s.DeleteByID(t.Context(), "ghost"); !errors.Is(err, attachments.ErrNotFound) {
 		t.Fatalf("missing id: %v", err)
 	}
 
@@ -90,7 +96,7 @@ func TestArtifactServiceDeleteByID(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := s.DeleteByID(oldID); err != nil {
+	if err := s.DeleteByID(t.Context(), oldID); err != nil {
 		t.Fatal(err)
 	}
 	newID, err := s.Save("r-rewrite", "doc", "text", "v2")
@@ -100,7 +106,10 @@ func TestArtifactServiceDeleteByID(t *testing.T) {
 	if newID == oldID {
 		t.Fatal("Save after delete should allocate a new id")
 	}
-	content, ok := s.Get("r-rewrite", "doc")
+	content, ok, err := s.LookupContent(t.Context(), "r-rewrite", "doc")
+	if err != nil {
+		t.Fatal(err)
+	}
 	if !ok || content != "v2" {
 		t.Fatalf("rewrite get: %q %v", content, ok)
 	}

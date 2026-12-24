@@ -54,7 +54,7 @@ func TestPreviewProxySuccess(t *testing.T) {
 	preview := newPreviewFixture(hn.db, hn.h.Sbx.Manager())
 	hn.h.Preview = preview
 	hn.host.SetPreviewStore(preview)
-	_ = preview.ReplacePreview(mcp.PreviewPort{
+	_ = preview.ReplacePreview(t.Context(), mcp.PreviewPort{
 		SessionID: "chat-px", Port: 9090, Label: "web",
 		SandboxName: name, Healthy: true, RegisteredAt: time.Now(),
 	})
@@ -137,7 +137,7 @@ func TestPreviewProxyRejectsIncompleteRegistration(t *testing.T) {
 	rec := mcp.PreviewPort{SessionID: "chat", Port: 9090, URL: stale.URL, Healthy: true}
 	check := func(status int) {
 		t.Helper()
-		if err := preview.ReplacePreview(rec); err != nil {
+		if err := preview.ReplacePreview(t.Context(), rec); err != nil {
 			t.Fatal(err)
 		}
 		req := httptest.NewRequest(http.MethodGet, "/preview/chat/9090/", nil)

@@ -37,11 +37,12 @@ func (m *memoryArtifacts) Get(_ context.Context, sessionID, name string) (string
 func (m *memoryArtifacts) List(_ context.Context, sessionID string) ([]attachments.Info, error) {
 	return nil, nil
 }
-func (*memoryArtifacts) GetRecord(context.Context, string, string) (attachments.Artifact, bool) {
-	return attachments.Artifact{}, false
+func (m *memoryArtifacts) GetRecord(ctx context.Context, sessionID, name string) (attachments.Artifact, bool, error) {
+	content, found := m.Get(ctx, sessionID, name)
+	return attachments.Artifact{Content: content}, found, nil
 }
-func (*memoryArtifacts) GetByID(context.Context, string) (attachments.Artifact, bool) {
-	return attachments.Artifact{}, false
+func (*memoryArtifacts) GetByID(context.Context, string) (attachments.Artifact, bool, error) {
+	return attachments.Artifact{}, false, nil
 }
 
 func newToolHost(store toolregistry.ArtifactStore) *Host {

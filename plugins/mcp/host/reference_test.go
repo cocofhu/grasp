@@ -1,6 +1,7 @@
 package mcp
 
 import (
+	"context"
 	"errors"
 	"strings"
 	"testing"
@@ -18,7 +19,7 @@ type referenceFake struct {
 	calls int
 }
 
-func (f *referenceFake) ReadReference(sessionID, refID string, req ConversationHistoryRequest) (ConversationHistoryPage, error) {
+func (f *referenceFake) ReadReference(_ context.Context, sessionID, refID string, req ConversationHistoryRequest) (ConversationHistoryPage, error) {
 	f.calls++
 	f.sessionID, f.refID, f.req = sessionID, refID, req
 	return ConversationHistoryPage{ConversationID: "other", Ref: refID, Messages: []ConversationHistoryMessage{{ID: "m1", Role: "user", Content: "登录重构要求"}}}, f.err
@@ -29,7 +30,7 @@ func TestReadReferenceAuthorizesAndValidates(t *testing.T) {
 	h := newToolHost(&memStore{})
 	token := grantScope(h, "current")
 	h.SetActiveSession("current", capsHistory)
-	if text, failed := h.runTool("current", token, "read_reference", map[string]any{"ref": "ref-1"}); !failed || !strings.Contains(text, "unavailable") {
+	if text, failed := h.runTool(t.Context(), "current", token, "read_reference", map[string]any{"ref": "ref-1"}); !failed || !strings.Contains(text, "unavailable") {
 		t.Fatalf("missing reader must fail: %s", text)
 	}
 	f := &referenceFake{}
@@ -47,7 +48,7 @@ func TestReadReferenceAuthorizesAndValidates(t *testing.T) {
 		{"negative limit", token, map[string]any{"ref": "ref-1", "limit": -2}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			if text, failed := h.runTool("current", tc.token, "read_reference", tc.args); !failed || text == "" || (tc.token == token && !strings.Contains(text, "read_reference failed")) {
+			if text, failed := h.runTool(t.Context(), "current", tc.token, "read_reference", tc.args); !failed || text == "" || (tc.token == token && !strings.Contains(text, "read_reference failed")) {
 				t.Fatalf("accepted: %s", text)
 			}
 		})
@@ -55,19 +56,19 @@ func TestReadReferenceAuthorizesAndValidates(t *testing.T) {
 	if f.calls != 0 {
 		t.Fatalf("invalid input reached provider: %d", f.calls)
 	}
-	text, failed := h.runTool("current", token, "read_reference", map[string]any{"ref": "ref-1"})
+	text, failed := h.runTool(t.Context(), "current", token, "read_reference", map[string]any{"ref": "ref-1"})
 	if failed || !strings.Contains(text, "登录重构要求") || !strings.Contains(text, `"ref":"ref-1"`) || f.req.View != "summary" || f.req.Limit != 20 || f.sessionID != "current" {
 		t.Fatalf("default read: %s %+v", text, f.req)
 	}
-	if _, failed = h.runTool("current", token, "read_reference", map[string]any{"ref": "ref-1", "view": "messages", "cursor": "c", "limit": 5}); failed || f.req.Cursor != "c" || f.req.Limit != 5 {
+	if _, failed = h.runTool(t.Context(), "current", token, "read_reference", map[string]any{"ref": "ref-1", "view": "messages", "cursor": "c", "limit": 5}); failed || f.req.Cursor != "c" || f.req.Limit != 5 {
 		t.Fatalf("paged read: %+v", f.req)
 	}
 	f.err = &ReferenceHintError{Hint: "gh issue view 3 -R acme/web"}
-	if text, failed = h.runTool("current", token, "read_reference", map[string]any{"ref": "ref-2"}); failed || text != f.err.Error() {
+	if text, failed = h.runTool(t.Context(), "current", token, "read_reference", map[string]any{"ref": "ref-2"}); failed || text != f.err.Error() {
 		t.Fatalf("hint must be a normal answer: %q %v", text, failed)
 	}
 	f.err = errors.New("引用的会话已被删除或不可用")
-	if text, failed = h.runTool("current", token, "read_reference", map[string]any{"ref": "ref-3"}); !failed || !strings.Contains(text, f.err.Error()) {
+	if text, failed = h.runTool(t.Context(), "current", token, "read_reference", map[string]any{"ref": "ref-3"}); !failed || !strings.Contains(text, f.err.Error()) {
 		t.Fatalf("provider error lost: %s", text)
 	}
 }
@@ -115,12 +116,12 @@ func TestHistoryToolsUseEnglish(t *testing.T) {
 	f := &referenceFake{}
 	h.SetConversationHistoryProvider(f)
 	h.SetActiveSession(sessionID, capsHistory)
-	if _, failed := h.runTool(sessionID, token, "get_history", nil); failed || f.req.Language != i18n.EN {
+	if _, failed := h.runTool(t.Context(), sessionID, token, "get_history", nil); failed || f.req.Language != i18n.EN {
 		t.Fatalf("get_history language = %q", f.req.Language)
 	}
 	if plugintest.Selected("reference") {
 		f.req = ConversationHistoryRequest{}
-		if _, failed := h.runTool(sessionID, token, "read_reference", map[string]any{"ref": "ref-1"}); failed || f.req.Language != i18n.EN {
+		if _, failed := h.runTool(t.Context(), sessionID, token, "read_reference", map[string]any{"ref": "ref-1"}); failed || f.req.Language != i18n.EN {
 			t.Fatalf("read_reference language = %q", f.req.Language)
 		}
 	}
@@ -178,7 +179,7 @@ type pinnedArtifactReader struct {
 	language i18n.Tag
 }
 
-func (r *pinnedArtifactReader) ResolveArtifactReference(l i18n.Tag, sessionID, refID string) (string, int, error) {
+func (r *pinnedArtifactReader) ResolveArtifactReference(_ context.Context, l i18n.Tag, sessionID, refID string) (string, int, error) {
 	r.calls++
 	r.language, r.sessionID, r.refID = l, sessionID, refID
 	return "artifact-id", 4, nil
@@ -188,7 +189,7 @@ func TestResolveArtifactReferenceUsesLiveDestinationAndPinnedRevision(t *testing
 	h := newToolHost(&memStore{})
 	token := grantScope(h, "destination")
 	h.SetConversationHistoryProvider(&referenceFake{})
-	if id, revision, err := h.ResolveArtifactReference("destination", token, "ref-1"); err == nil || id != "" || revision != 0 {
+	if id, revision, err := h.ResolveArtifactReference(t.Context(), "destination", token, "ref-1"); err == nil || id != "" || revision != 0 {
 		t.Fatalf("reader without artifact support returned %q, %d, %v", id, revision, err)
 	}
 
@@ -197,13 +198,13 @@ func TestResolveArtifactReferenceUsesLiveDestinationAndPinnedRevision(t *testing
 	assertDenied := func(callToken string) {
 		t.Helper()
 		calls := reader.calls
-		id, revision, err := h.ResolveArtifactReference("destination", callToken, "ref-1")
+		id, revision, err := h.ResolveArtifactReference(t.Context(), "destination", callToken, "ref-1")
 		if !errors.Is(err, ErrUnauthorized) || id != "" || revision != 0 || reader.calls != calls {
 			t.Fatalf("unauthorized resolution returned %q, %d, %v, provider calls=%d", id, revision, err, reader.calls)
 		}
 	}
 	assertDenied(grantScope(h, "other"))
-	id, revision, err := h.ResolveArtifactReference("destination", token, "ref-1")
+	id, revision, err := h.ResolveArtifactReference(t.Context(), "destination", token, "ref-1")
 	if err != nil || id != "artifact-id" || revision != 4 {
 		t.Fatalf("pinned revision: %q, %d, %v", id, revision, err)
 	}

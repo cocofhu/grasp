@@ -8,19 +8,18 @@ import (
 
 // Reader reads live artifacts and historical revisions.
 type Reader interface {
-	GetRecord(ctx context.Context, sessionID, name string) (Artifact, bool)
-	Get(ctx context.Context, sessionID, name string) (string, bool)
+	GetRecord(ctx context.Context, sessionID, name string) (Artifact, bool, error)
 	BySession(ctx context.Context, id string) ([]Artifact, error)
-	GetByID(ctx context.Context, id string) (Artifact, bool)
+	GetByID(ctx context.Context, id string) (Artifact, bool, error)
 	ListVersions(ctx context.Context, artifactID string) ([]Version, error)
-	GetVersion(ctx context.Context, artifactID string, revision int) (Version, bool)
+	GetVersion(ctx context.Context, artifactID string, revision int) (Version, bool, error)
 }
 
 // Catalog lists artifacts across sessions and summarizes the catalog.
 type Catalog interface {
 	AllPage(ctx context.Context, filter Filter, page, pageSize int) ([]Artifact, int64, error)
 	AllPageBySession(ctx context.Context, filter Filter, page, pageSize int) ([]Artifact, int64, error)
-	Owned(ctx context.Context, id, userID string) bool
+	Owned(ctx context.Context, id, userID string) (bool, error)
 }
 
 // Writer creates and removes artifacts and their revisions.

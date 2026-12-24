@@ -38,7 +38,7 @@ func (o Outputs) Connect(b Bindings) error {
 	if p.bindings != nil {
 		return errors.New("project bindings already installed")
 	}
-	if b.Artifacts != nil && (b.Artifacts.Service == nil || b.Artifacts.Reads == nil || b.Artifacts.Delivery == nil) {
+	if b.Artifacts != nil && (b.Artifacts.Service == nil || b.Artifacts.Reads == nil || b.Artifacts.Delivery == nil || b.Artifacts.BindWorkspace == nil) {
 		return errors.New("incomplete artifact capabilities")
 	}
 	if b.Changes != nil && (b.Changes.Reader == nil || b.Changes.Bind == nil || b.Changes.Archive == nil || b.Changes.Retire == nil) {
@@ -106,9 +106,10 @@ func (p *Project) StartPreview(manager PreviewSandbox) (*browser.Service, *previ
 	}
 	desktop, service := openPreview(p.in, manager)
 	if provider := p.bindings.Artifacts; provider != nil {
-		p.in.MCP.SetArtifactPreviewHook(service.PinConversationArtifact)
+		workspace := provider.BindWorkspace(service.ActiveWorkspace)
+		p.in.MCP.SetArtifactPreviewHook(workspace.PinConversationArtifact)
 		files := provider.Delivery(attachments.DeliveryOptions{
-			Open: service.OpenArtifactSource, Commit: sandboxops.NewFileDelivery(p.in.DB),
+			Open: workspace.OpenArtifactSource, Commit: sandboxops.NewFileDelivery(p.in.DB),
 			CurrentTurn: p.sessions.CurrentArtifactTurn, Published: p.sessions.ArtifactDelivered,
 		})
 		p.in.MCP.SetArtifactFiles(mcp.NewArtifactFiles(files, records.MessageAttachment))

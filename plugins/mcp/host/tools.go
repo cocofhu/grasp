@@ -16,7 +16,7 @@ const (
 )
 
 // runTool enforces session grants before dispatching the built-in tool.
-func (h *Host) runTool(sessionID, token, name string, args map[string]any) (string, bool) {
+func (h *Host) runTool(ctx context.Context, sessionID, token, name string, args map[string]any) (string, bool) {
 	tool, ok := h.tools.Lookup(toolapi.ToolName(name))
 	if !ok {
 		return "unknown tool: " + name, true
@@ -24,7 +24,10 @@ func (h *Host) runTool(sessionID, token, name string, args map[string]any) (stri
 	if !h.authorize(sessionID, token) || !h.sessionToolAllowed(sessionID, name) {
 		return h.toolDeniedMsg(sessionID, name), true
 	}
-	return tool.Call(context.Background(), toolapi.Invocation{SessionID: sessionID, Token: token, Arguments: args})
+	if err := ctx.Err(); err != nil {
+		return err.Error(), true
+	}
+	return tool.Call(ctx, toolapi.Invocation{SessionID: sessionID, Token: token, Arguments: args})
 }
 
 // sessionToolAllowed gates a tool by the active Agent's capabilities.
@@ -196,9 +199,15 @@ func asBool(v any) bool {
 	}
 }
 
-// asInt coerces a loosely-typed JSON number/string into an int (0 on failure).
+// Reject malformed numeric limits before zero can select the default page size.
 func asInt(v any) int {
 	switch n := v.(type) {
+	case json.Number:
+		i, err := strconv.Atoi(n.String())
+		if err != nil {
+			return -1
+		}
+		return i
 	case float64:
 		return int(n)
 	case int:

@@ -86,7 +86,7 @@ func TestCatalogIsolation(t *testing.T) {
 			t.Fatalf("foreign %s: %d %q", endpoint, w.Code, w.Body)
 		}
 	}
-	if !service.Owned(ctx, otherID, "bob") {
+	if owned, err := service.Owned(ctx, otherID, "bob"); err != nil || !owned {
 		t.Fatal("foreign artifact removed")
 	}
 	for _, owner := range []string{"alice", "bob"} {

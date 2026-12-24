@@ -298,7 +298,7 @@ func TestM4ModelconfigSharedCatalogHTTPContract(t *testing.T) {
 		SandboxID: sandbox.ID, Status: sessionstate.Running})
 
 	preview := hn.h.Preview.(*preview.Service)
-	if err := preview.ReplacePreview(mcp.PreviewPort{
+	if err := preview.ReplacePreview(t.Context(), mcp.PreviewPort{
 		SessionID: conversationID, Port: 18080, SandboxName: sandbox.Name,
 		Healthy: true, ExposeStrategy: previewexpose.StrategySubdomain, ExposeKey: embedKey,
 	}); err != nil {

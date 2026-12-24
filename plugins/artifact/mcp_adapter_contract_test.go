@@ -36,11 +36,11 @@ func TestArtifactMCPStoreListingContract(t *testing.T) {
 	}
 	assertListing(`[{"name":"notes.json","size":7}]`)
 	for _, name := range []string{"foreign.json"} {
-		if _, found := store.Get(t.Context(), sessionID, name); found {
+		if _, found, err := store.LookupContent(t.Context(), sessionID, name); err != nil || found {
 			t.Fatalf("Get returned %q outside the visible listing", name)
 		}
 	}
-	if body, found := store.Get(t.Context(), sessionID, "notes.json"); !found || body != `{"n":2}` {
+	if body, found, err := store.LookupContent(t.Context(), sessionID, "notes.json"); err != nil || !found || body != `{"n":2}` {
 		t.Fatalf("Get = %q, %t", body, found)
 	}
 	assertArtifactLookup(t, store, sessionID)
@@ -52,11 +52,17 @@ func TestArtifactMCPStoreListingContract(t *testing.T) {
 
 func assertArtifactLookup(t *testing.T, store toolregistry.ArtifactStore, sessionID string) {
 	t.Helper()
-	byName, found := store.GetRecord(t.Context(), sessionID, "notes.json")
+	byName, found, err := store.GetRecord(t.Context(), sessionID, "notes.json")
+	if err != nil {
+		t.Fatal(err)
+	}
 	if !found || byName.ID == "" || byName.Revision != 2 {
 		t.Fatalf("LookupArtifact returned %#v, %t", byName, found)
 	}
-	byID, found := store.GetByID(t.Context(), byName.ID)
+	byID, found, err := store.GetByID(t.Context(), byName.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if !found || byID.Name != "notes.json" || byID.Revision != 2 || byID.ID != byName.ID {
 		t.Fatalf("LookupArtifactByID returned %#v, %t", byID, found)
 	}

@@ -138,7 +138,7 @@ func expectToolsChanged(t *testing.T, scan *bufio.Scanner) {
 func TestMCPStreamRefreshesCachedUngrantedTools(t *testing.T) {
 	h := newHarness(t)
 	accepted := make(chan string, 2)
-	h.host.StoreInteraction = func(id string, questions []message.ReactQuestion, forms []message.ReactForm) error {
+	h.host.StoreInteraction = func(_ context.Context, id string, questions []message.ReactQuestion, forms []message.ReactForm) error {
 		if id == "chat-stream" && len(questions) == 1 && len(forms) == 0 {
 			accepted <- questions[0].Prompt
 		}

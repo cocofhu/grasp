@@ -1,6 +1,7 @@
 package mcp
 
 import (
+	"context"
 	"errors"
 	"strings"
 	"testing"
@@ -13,7 +14,7 @@ type conversationHistoryFake struct {
 	err       error
 }
 
-func (f *conversationHistoryFake) ReadConversationHistory(sessionID string, req ConversationHistoryRequest) (ConversationHistoryPage, error) {
+func (f *conversationHistoryFake) ReadConversationHistory(_ context.Context, sessionID string, req ConversationHistoryRequest) (ConversationHistoryPage, error) {
 	f.calls++
 	f.sessionID, f.req = sessionID, req
 	return ConversationHistoryPage{ConversationID: "current-thread", HistoryVersion: "snapshot", Messages: []ConversationHistoryMessage{{ID: "original", Role: "user", Content: "保留圆角要求"}}}, f.err
@@ -37,7 +38,7 @@ func TestGetHistoryAuthorizesScopeAndValidatesInput(t *testing.T) {
 		{"excessive limit", token, map[string]any{"limit": 51}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			text, failed := h.runTool("current", tc.token, "get_history", tc.args)
+			text, failed := h.runTool(t.Context(), "current", tc.token, "get_history", tc.args)
 			if !failed || text == "" || (tc.token == token && !strings.Contains(text, "get_history failed")) {
 				t.Fatalf("invalid request accepted: %s", text)
 			}
@@ -46,20 +47,20 @@ func TestGetHistoryAuthorizesScopeAndValidatesInput(t *testing.T) {
 	if f.calls != 0 {
 		t.Fatalf("unauthorized input reached provider: %d", f.calls)
 	}
-	text, failed := h.runTool("current", token, "get_history", nil)
+	text, failed := h.runTool(t.Context(), "current", token, "get_history", nil)
 	if failed || !strings.Contains(text, "保留圆角要求") || f.sessionID != "current" || f.req.View != "summary" || f.req.Limit != 20 {
 		t.Fatalf("default request: %s %+v", text, f)
 	}
-	text, failed = h.runTool("current", token, "get_history", map[string]any{"view": "messages", "cursor": "opaque", "limit": 3})
+	text, failed = h.runTool(t.Context(), "current", token, "get_history", map[string]any{"view": "messages", "cursor": "opaque", "limit": 3})
 	if failed || f.req.Cursor != "opaque" || f.req.Limit != 3 || f.req.View != "messages" {
 		t.Fatalf("paging request: %s %+v", text, f.req)
 	}
 	f.err = errors.New("current sandbox expired")
-	if text, failed = h.runTool("current", token, "get_history", nil); !failed || !strings.Contains(text, f.err.Error()) {
+	if text, failed = h.runTool(t.Context(), "current", token, "get_history", nil); !failed || !strings.Contains(text, f.err.Error()) {
 		t.Fatalf("provider error lost: %s", text)
 	}
 	h.SetConversationHistoryProvider(nil)
-	if _, failed := h.runTool("current", token, "get_history", nil); !failed {
+	if _, failed := h.runTool(t.Context(), "current", token, "get_history", nil); !failed {
 		t.Fatal("missing provider must fail")
 	}
 }

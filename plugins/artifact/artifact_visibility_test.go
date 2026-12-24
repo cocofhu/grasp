@@ -34,13 +34,13 @@ func TestSessionArtifactsHaveNoReservedNames(t *testing.T) {
 	if !listed["feedback_index.json"] || !listed["feedback.clarify.c1.i1.json"] {
 		t.Fatalf("list omitted feedback files: %+v", listed)
 	}
-	if _, ok := svc.Get(sessionID, "feedback_index.json"); !ok {
+	if _, ok, err := svc.LookupContent(t.Context(), sessionID, "feedback_index.json"); err != nil || !ok {
 		t.Fatal("get by feedback name must succeed")
 	}
-	if _, ok := svc.Get(sessionID, "feedback.clarify.c1.i1.json"); !ok {
+	if _, ok, err := svc.LookupContent(t.Context(), sessionID, "feedback.clarify.c1.i1.json"); err != nil || !ok {
 		t.Fatal("get by feedback round name must succeed")
 	}
-	if body, ok := svc.Get(sessionID, "research.json"); !ok || body == "" {
+	if body, ok, err := svc.LookupContent(t.Context(), sessionID, "research.json"); err != nil || !ok || body == "" {
 		t.Fatal("formal product must still be readable")
 	}
 

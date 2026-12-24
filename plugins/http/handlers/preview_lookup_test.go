@@ -43,7 +43,7 @@ func TestLookupPreviewAndResolveDesktop(t *testing.T) {
 	preview := previewtest.New(db, mgr, preview.Options{})
 	hostMCP.SetPreviewStore(preview)
 
-	_ = preview.ReplacePreview(mcp.PreviewPort{
+	_ = preview.ReplacePreview(t.Context(), mcp.PreviewPort{
 		SessionID: "r1", Port: 3000, Label: "web",
 		SandboxName: sandboxtest.LocalID("sb1"), Healthy: true,
 		RegisteredAt: time.Now(),

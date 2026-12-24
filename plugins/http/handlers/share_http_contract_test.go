@@ -122,7 +122,7 @@ func TestConversationEmbedHTTPContracts(t *testing.T) {
 	if err := hn.h.Agents.Save(agentapi.Agent{Name: "share-agent", AcpBackend: clicatalog.BackendCursor, Capabilities: testPreviewCaps}); err != nil {
 		t.Fatal(err)
 	}
-	if err := preview.ReplacePreview(mcp.PreviewPort{
+	if err := preview.ReplacePreview(t.Context(), mcp.PreviewPort{
 		SessionID: sessionID, Port: 18080, Label: "Direct",
 		SandboxName: sb.Name, Healthy: true, ExposeStrategy: previewexpose.StrategySubdomain, ExposeKey: embedKey,
 	}); err != nil {

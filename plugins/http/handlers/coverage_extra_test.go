@@ -22,7 +22,7 @@ func TestGetSessionPreview(t *testing.T) {
 	hn.host.SetPreviewStore(preview)
 	hn.h.Preview = preview
 
-	_ = preview.ReplacePreview(mcp.PreviewPort{
+	_ = preview.ReplacePreview(t.Context(), mcp.PreviewPort{
 		SessionID: "chat1", Port: 3000, Label: "app",
 		ProxyURL: "/preview/chat1/3000/", Healthy: true, RegisteredAt: time.Now(),
 	})

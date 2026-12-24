@@ -38,7 +38,10 @@ func Register(_ registry.Env, in Inputs) (Outputs, error) {
 	out := Outputs{
 		Service:    service,
 		References: referenceAccess{ReferenceReader: m.Store, Files: service},
-		Provider:   &attachments.Capabilities{UploadScript: artifactUploadScript, Service: service, Reads: ConversationReads(in.DB), Delivery: m.delivery},
+		Provider: &attachments.Capabilities{
+			BindWorkspace: BindWorkspace, UploadScript: artifactUploadScript,
+			Service: service, Reads: ConversationReads(in.DB), Delivery: m.delivery,
+		},
 	}
 	return out, nil
 }

@@ -17,8 +17,6 @@ import (
 	"github.com/cocofhu/grasp/plugins/storage/sqlutil"
 )
 
-// Sentinel errors for ArtifactService.DeleteByID (mapped by HTTP handlers).
-
 // ArtifactService persists session products and their revisions.
 type ArtifactService struct {
 	db           database.Handle
@@ -108,37 +106,27 @@ func saveArtifact(ctx context.Context, db *gorm.DB, sessionID, name string, kind
 	return a.ID, nil
 }
 
-// GetRecord returns the full artifact row for a session+name lookup.
-func (s *ArtifactService) GetRecord(sessionID, name string) (artifactschema.Artifact, bool) {
-	row, found, _ := s.lookupRecord(context.Background(), sessionID, name)
-	return row, found
+// GetRecord reads the complete row, distinguishing an absent name from a failed lookup.
+func (s *ArtifactService) GetRecord(ctx context.Context, sessionID, name string) (artifactschema.Artifact, bool, error) {
+	return lookup[artifactschema.Artifact](s.db.For(ctx).WithContext(ctx).Where("session_id = ? AND name = ?", sessionID, name))
 }
 
-func (s *ArtifactService) lookupRecord(ctx context.Context, sessionID, name string) (artifactschema.Artifact, bool, error) {
-	var a artifactschema.Artifact
-	err := s.db.For(ctx).Where("session_id = ? AND name = ?", sessionID, name).First(&a).Error
+func lookup[T any](query *gorm.DB) (T, bool, error) {
+	var row, zero T
+	err := query.First(&row).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
-		return artifactschema.Artifact{}, false, nil
+		return zero, false, nil
 	}
 	if err != nil {
-		return artifactschema.Artifact{}, false, err
+		return zero, false, err
 	}
-	return a, true, nil
+	return row, true, nil
 }
 
 // LookupContent distinguishes missing optional input from a storage failure.
 func (s *ArtifactService) LookupContent(ctx context.Context, sessionID, name string) (string, bool, error) {
-	row, found, err := s.lookupRecord(ctx, sessionID, name)
+	row, found, err := s.GetRecord(ctx, sessionID, name)
 	return row.Content, found, err
-}
-
-// Get returns an artifact's content within a session.
-func (s *ArtifactService) Get(sessionID, name string) (string, bool) {
-	a, ok := s.GetRecord(sessionID, name)
-	if !ok {
-		return "", false
-	}
-	return a.Content, true
 }
 
 // List returns the session's artifact metadata (scoped to the session only).
@@ -229,13 +217,13 @@ func (s *ArtifactService) BySession(ctx context.Context, id string) ([]artifacts
 }
 
 // Owned authorizes a revision without reading the payload.
-func (s *ArtifactService) Owned(ctx context.Context, id, userID string) bool {
+func (s *ArtifactService) Owned(ctx context.Context, id, userID string) (bool, error) {
 	if userID == "" || id == "" {
-		return false
+		return false, nil
 	}
 	var count int64
 	err := s.allQuery(ctx, ArtifactFilter{UserID: userID}).WithContext(ctx).Where("artifacts.id = ?", id).Count(&count).Error
-	return err == nil && count == 1
+	return count == 1, err
 }
 
 // AllPage returns a page of artifacts plus total count.
@@ -302,23 +290,22 @@ func (s *ArtifactService) AllPageBySession(ctx context.Context, f ArtifactFilter
 	return arts, total, nil
 }
 
-// Get loads one artifact by id (for download).
-func (s *ArtifactService) GetByID(id string) (artifactschema.Artifact, bool) {
-	var a artifactschema.Artifact
-	if err := s.db.For(context.Background()).First(&a, "id = ?", id).Error; err != nil {
-		return artifactschema.Artifact{}, false
-	}
-	return a, true
+// GetByID loads the current revision and its payload.
+func (s *ArtifactService) GetByID(ctx context.Context, id string) (artifactschema.Artifact, bool, error) {
+	return lookup[artifactschema.Artifact](s.db.For(ctx).WithContext(ctx).Where("id = ?", id))
 }
 
 // DeleteByID removes an authorized artifact and its revisions atomically.
-func (s *ArtifactService) DeleteByID(id string) error {
-	a, ok := s.GetByID(id)
+func (s *ArtifactService) DeleteByID(ctx context.Context, id string) error {
+	a, ok, err := s.GetByID(ctx, id)
+	if err != nil {
+		return err
+	}
 	if !ok {
 		return attachments.ErrNotFound
 	}
-	return s.db.For(context.Background()).Transaction(func(tx *gorm.DB) error {
-		if err := s.lockArtifactNamespace(context.Background(), tx, a.SessionID); err != nil {
+	return s.db.For(ctx).WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := s.lockArtifactNamespace(ctx, tx, a.SessionID); err != nil {
 			return err
 		}
 		return deleteArtifact(tx, id)
@@ -340,10 +327,6 @@ func (s *ArtifactService) ListVersions(ctx context.Context, artifactID string) (
 }
 
 // GetVersion returns one archived snapshot including content.
-func (s *ArtifactService) GetVersion(artifactID string, revision int) (artifactschema.ArtifactVersion, bool) {
-	var v artifactschema.ArtifactVersion
-	if err := s.db.For(context.Background()).Where("artifact_id = ? AND revision = ?", artifactID, revision).First(&v).Error; err != nil {
-		return artifactschema.ArtifactVersion{}, false
-	}
-	return v, true
+func (s *ArtifactService) GetVersion(ctx context.Context, artifactID string, revision int) (artifactschema.ArtifactVersion, bool, error) {
+	return lookup[artifactschema.ArtifactVersion](s.db.For(ctx).WithContext(ctx).Where("artifact_id = ? AND revision = ?", artifactID, revision))
 }

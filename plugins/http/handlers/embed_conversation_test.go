@@ -63,7 +63,7 @@ func TestConversationEmbedBindsToCurrentOwnedSandbox(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if err := preview.ReplacePreview(mcp.PreviewPort{
+	if err := preview.ReplacePreview(t.Context(), mcp.PreviewPort{
 		SessionID: sessionID, Port: 8899, ExposeStrategy: previewexpose.StrategySubdomain, ExposeKey: embedKey, SandboxName: sb.Name, Healthy: true,
 	}); err != nil {
 		t.Fatal(err)

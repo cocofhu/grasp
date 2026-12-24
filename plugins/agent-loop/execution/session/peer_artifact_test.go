@@ -29,7 +29,7 @@ func TestPeerArtifactStreamsOnceBeforeCompletion(t *testing.T) {
 	}
 	waitFor(t, "first prompt", chat.started)
 	for i, origin := range []*Service{peer, s} {
-		turn, err := origin.CurrentArtifactTurn(id)
+		turn, err := origin.CurrentArtifactTurn(t.Context(), id)
 		if err != nil {
 			t.Fatal(err)
 		}

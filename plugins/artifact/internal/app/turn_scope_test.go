@@ -20,7 +20,7 @@ func TestDeliveryRejectsMissingAndChangedTurns(t *testing.T) {
 	if _, err := s.SendExisting(ctx, "source", "id", 1, ""); err == nil {
 		t.Fatal("delivery without a session")
 	}
-	s.CurrentTurn = func(string) (attachments.Turn, error) {
+	s.CurrentTurn = func(context.Context, string) (attachments.Turn, error) {
 		return attachments.Turn{SessionID: "sibling", TurnID: "other"}, nil
 	}
 	if _, err := s.SendFile(ctx, "source", "file", "", ""); err == nil {
@@ -30,7 +30,7 @@ func TestDeliveryRejectsMissingAndChangedTurns(t *testing.T) {
 	if _, err := s.deliver(ctx, "source", before, attachments.ArtifactAttachment{}, ""); err == nil {
 		t.Fatal("an attachment crossed a turn boundary")
 	}
-	s.CurrentTurn = func(string) (attachments.Turn, error) { return before, nil }
+	s.CurrentTurn = func(context.Context, string) (attachments.Turn, error) { return before, nil }
 	caption := strings.Repeat("x", 1001)
 	if _, err := s.deliver(ctx, "source", before, attachments.ArtifactAttachment{}, caption); err == nil {
 		t.Fatal("oversized attachment caption")
@@ -46,11 +46,11 @@ func TestDeliveryRejectsMissingAndChangedTurns(t *testing.T) {
 func TestDeliveryImportChecksTheGuestAndSession(t *testing.T) {
 	s := &ArtifactDeliveryService{}
 	refused := errors.New("turn revoked")
-	s.CurrentTurn = func(string) (attachments.Turn, error) { return attachments.Turn{}, refused }
+	s.CurrentTurn = func(context.Context, string) (attachments.Turn, error) { return attachments.Turn{}, refused }
 	if _, err := s.Import(t.Context(), "source", "file", ""); !errors.Is(err, refused) {
 		t.Fatalf("import after revocation: %v", err)
 	}
-	s.CurrentTurn = func(string) (attachments.Turn, error) {
+	s.CurrentTurn = func(context.Context, string) (attachments.Turn, error) {
 		return attachments.Turn{SessionID: "source", TurnID: "active"}, nil
 	}
 	s.OpenSource = func(ctx context.Context, _, _ string) (io.ReadCloser, string, error) {

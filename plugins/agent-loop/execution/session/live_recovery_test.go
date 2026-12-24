@@ -291,7 +291,7 @@ func TestReattachRetainsQuestionsAndForms(t *testing.T) {
 			t.Error(err)
 			return
 		}
-		if err := peer.StoreInteraction(srcID, []messageapi.ReactQuestion{{ID: "q1", Prompt: "Which one?"}}, []messageapi.ReactForm{{Fields: []messageapi.ReactFormField{{Name: "url", Label: "URL"}}}}); err != nil {
+		if err := peer.StoreInteraction(t.Context(), srcID, []messageapi.ReactQuestion{{ID: "q1", Prompt: "Which one?"}}, []messageapi.ReactForm{{Fields: []messageapi.ReactFormField{{Name: "url", Label: "URL"}}}}); err != nil {
 			t.Error(err)
 		}
 		opID.Store(turn.OpID)

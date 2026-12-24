@@ -149,8 +149,8 @@ func (s *Service) publishStatus(id string) {
 	}, turnqueue.KeepNone)
 }
 
-func (s *Service) CurrentArtifactTurn(sessionID string) (attachments.Turn, error) {
-	session, err := s.Load(sessionID)
+func (s *Service) CurrentArtifactTurn(ctx context.Context, sessionID string) (attachments.Turn, error) {
+	session, err := s.LoadContext(ctx, sessionID)
 	if err != nil {
 		return attachments.Turn{}, err
 	}
@@ -164,7 +164,6 @@ func (s *Service) CurrentArtifactTurn(sessionID string) (attachments.Turn, error
 	if !running {
 		return attachments.Turn{}, errors.New("inactive sandbox")
 	}
-	ctx := context.Background()
 	store := s.runtime.PendingStore()
 	rows, err := store.ReadQueue(ctx, sessionID, true)
 	if err != nil {
@@ -182,14 +181,14 @@ func (s *Service) CurrentArtifactTurn(sessionID string) (attachments.Turn, error
 
 // StoreInteraction binds MCP calls routed to any controller to the current
 // activation. The terminal transcript write consumes the same locked reply.
-func (s *Service) StoreInteraction(sessionID string, questions []messageapi.ReactQuestion, forms []messageapi.ReactForm) error {
-	turn, err := s.CurrentArtifactTurn(sessionID)
+func (s *Service) StoreInteraction(ctx context.Context, sessionID string, questions []messageapi.ReactQuestion, forms []messageapi.ReactForm) error {
+	turn, err := s.CurrentArtifactTurn(ctx, sessionID)
 	if err != nil {
 		return err
 	}
 	target := attachments.DeliveryTarget{SessionID: turn.SessionID, TurnID: turn.TurnID, ContextID: turn.ContextID, Claim: turn.Claim, SandboxID: turn.SandboxID}
 	replies := conversationrecords.NewFileDeliveryReplies(s.db)
-	return s.db.Transaction(func(tx *gorm.DB) error {
+	return database.NewHandle(s.db).For(ctx).WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		ctx := database.WithTx(tx.Statement.Context, tx)
 		if err := replies.LockReply(ctx, target); err != nil {
 			return err

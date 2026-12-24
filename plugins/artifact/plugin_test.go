@@ -25,7 +25,7 @@ func TestProviderRequiresSessionOwner(t *testing.T) {
 		t.Fatal("reference access missing")
 	}
 	provider := out.Provider
-	if provider == nil || provider.Reads == nil || provider.Service == nil || provider.Delivery(attachments.DeliveryOptions{}) == nil {
+	if provider == nil || provider.BindWorkspace == nil || provider.Reads == nil || provider.Service == nil || provider.Delivery(attachments.DeliveryOptions{}) == nil {
 		t.Fatal("incomplete attachment provider")
 	}
 }

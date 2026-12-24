@@ -24,13 +24,9 @@ func (s serviceAdapter) LookupContent(ctx context.Context, sessionID, name strin
 	return s.store.LookupContent(ctx, sessionID, name)
 }
 
-func (s serviceAdapter) GetRecord(_ context.Context, sessionID, name string) (attachments.Artifact, bool) {
-	row, ok := s.store.GetRecord(sessionID, name)
-	return app.ToArtifact(row), ok
-}
-
-func (s serviceAdapter) Get(_ context.Context, sessionID, name string) (string, bool) {
-	return s.store.Get(sessionID, name)
+func (s serviceAdapter) GetRecord(ctx context.Context, sessionID, name string) (attachments.Artifact, bool, error) {
+	row, ok, err := s.store.GetRecord(ctx, sessionID, name)
+	return app.ToArtifact(row), ok, err
 }
 
 func (s serviceAdapter) BySession(ctx context.Context, id string) ([]attachments.Artifact, error) {
@@ -41,9 +37,9 @@ func (s serviceAdapter) BySession(ctx context.Context, id string) ([]attachments
 	return artifacts(rows), nil
 }
 
-func (s serviceAdapter) GetByID(_ context.Context, id string) (attachments.Artifact, bool) {
-	row, ok := s.store.GetByID(id)
-	return app.ToArtifact(row), ok
+func (s serviceAdapter) GetByID(ctx context.Context, id string) (attachments.Artifact, bool, error) {
+	row, ok, err := s.store.GetByID(ctx, id)
+	return app.ToArtifact(row), ok, err
 }
 
 func (s serviceAdapter) ListVersions(ctx context.Context, artifactID string) ([]attachments.Version, error) {
@@ -58,9 +54,9 @@ func (s serviceAdapter) ListVersions(ctx context.Context, artifactID string) ([]
 	return out, nil
 }
 
-func (s serviceAdapter) GetVersion(_ context.Context, artifactID string, revision int) (attachments.Version, bool) {
-	row, ok := s.store.GetVersion(artifactID, revision)
-	return version(row), ok
+func (s serviceAdapter) GetVersion(ctx context.Context, artifactID string, revision int) (attachments.Version, bool, error) {
+	row, ok, err := s.store.GetVersion(ctx, artifactID, revision)
+	return version(row), ok, err
 }
 
 func (s serviceAdapter) AllPage(ctx context.Context, filter attachments.Filter, page, pageSize int) ([]attachments.Artifact, int64, error) {
@@ -73,7 +69,7 @@ func (s serviceAdapter) AllPageBySession(ctx context.Context, filter attachments
 	return artifacts(rows), total, err
 }
 
-func (s serviceAdapter) Owned(ctx context.Context, id, userID string) bool {
+func (s serviceAdapter) Owned(ctx context.Context, id, userID string) (bool, error) {
 	return s.store.Owned(ctx, id, userID)
 }
 
@@ -91,8 +87,8 @@ func (s serviceAdapter) Delete(ctx context.Context, sessionID, name string) erro
 	return s.store.Delete(ctx, sessionID, name)
 }
 
-func (s serviceAdapter) DeleteByID(_ context.Context, id string) error {
-	err := s.store.DeleteByID(id)
+func (s serviceAdapter) DeleteByID(ctx context.Context, id string) error {
+	err := s.store.DeleteByID(ctx, id)
 	switch {
 	case errors.Is(err, attachments.ErrNotFound):
 		return apperr.Wrap(err, http.StatusNotFound, artifactcodes.ArtifactRecordNotFound, attachments.ErrNotFound.Error(), nil)

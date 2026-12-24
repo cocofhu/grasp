@@ -23,7 +23,7 @@ type ArtifactDeliveryService struct {
 	Arts       *ArtifactService
 	OpenSource func(context.Context, string, string) (io.ReadCloser, string, error)
 
-	CurrentTurn func(string) (attachments.Turn, error)
+	CurrentTurn func(context.Context, string) (attachments.Turn, error)
 	Published   func(attachments.Turn, attachments.ArtifactAttachment)
 }
 
@@ -45,7 +45,7 @@ func (s *ArtifactDeliveryService) Import(ctx context.Context, sessionID, path, n
 		name = filepath.Base(path)
 	}
 	if attachments.TurnID(ctx) == "" && s.CurrentTurn != nil {
-		turn, err := s.current(sessionID)
+		turn, err := s.current(ctx, sessionID)
 		if err != nil {
 			return attachments.ArtifactAttachment{}, err
 		}
@@ -63,11 +63,11 @@ func (s *ArtifactDeliveryService) Import(ctx context.Context, sessionID, path, n
 	return attachmentOf(a), err
 }
 
-func (s *ArtifactDeliveryService) current(sessionID string) (attachments.Turn, error) {
+func (s *ArtifactDeliveryService) current(ctx context.Context, sessionID string) (attachments.Turn, error) {
 	if s.CurrentTurn == nil {
 		return attachments.Turn{}, errors.New("file delivery has no active conversation")
 	}
-	turn, err := s.CurrentTurn(sessionID)
+	turn, err := s.CurrentTurn(ctx, sessionID)
 	if err != nil {
 		return turn, err
 	}
@@ -81,7 +81,7 @@ func (s *ArtifactDeliveryService) SendFile(ctx context.Context, sessionID, path,
 	if len([]rune(strings.TrimSpace(caption))) > 1000 {
 		return attachments.ArtifactAttachment{}, errors.New("caption exceeds 1000 characters")
 	}
-	turn, err := s.current(sessionID)
+	turn, err := s.current(ctx, sessionID)
 	if err != nil {
 		return attachments.ArtifactAttachment{}, err
 	}
@@ -93,7 +93,7 @@ func (s *ArtifactDeliveryService) SendFile(ctx context.Context, sessionID, path,
 }
 
 func (s *ArtifactDeliveryService) SendExisting(ctx context.Context, sessionID, id string, revision int, caption string) (attachments.ArtifactAttachment, error) {
-	turn, err := s.current(sessionID)
+	turn, err := s.current(ctx, sessionID)
 	if err != nil {
 		return attachments.ArtifactAttachment{}, err
 	}
@@ -111,7 +111,7 @@ func (s *ArtifactDeliveryService) SendExisting(ctx context.Context, sessionID, i
 }
 
 func (s *ArtifactDeliveryService) deliver(ctx context.Context, sessionID string, turn attachments.Turn, a attachments.ArtifactAttachment, caption string) (attachments.ArtifactAttachment, error) {
-	current, err := s.current(sessionID)
+	current, err := s.current(ctx, sessionID)
 	if err != nil || current != turn {
 		return a, errors.New("the originating turn ended; file was saved but was not sent to another turn")
 	}

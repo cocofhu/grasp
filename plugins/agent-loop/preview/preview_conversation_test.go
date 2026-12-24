@@ -83,7 +83,7 @@ func TestPreviewSessionOwnsPinAndDrawer(t *testing.T) {
 		if err := db.Create(&session).Error; err != nil {
 			t.Fatal(err)
 		}
-		if err := svc.PinConversationArtifact(id, id+".html"); err != nil {
+		if err := artifact.BindWorkspace(svc.ActiveWorkspace).PinConversationArtifact(t.Context(), id, id+".html"); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -105,7 +105,7 @@ func TestPreviewSessionOwnsPinAndDrawer(t *testing.T) {
 	if _, ok := svc.ConversationPreviewSession("chat-a", "owner"); ok {
 		t.Fatal("broken resident")
 	}
-	if err := svc.PinConversationArtifact("chat-a", "bad"); err == nil {
+	if err := artifact.BindWorkspace(svc.ActiveWorkspace).PinConversationArtifact(t.Context(), "chat-a", "bad"); err == nil {
 		t.Fatal("unbound pin")
 	}
 }

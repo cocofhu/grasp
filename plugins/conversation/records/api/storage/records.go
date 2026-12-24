@@ -60,6 +60,7 @@ func NewGuardedRecords(db *gorm.DB, guard func(*gorm.DB, string, string, string)
 
 type Conversations interface {
 	Load(id string) (*api.Session, error)
+	LoadContext(context.Context, string) (*api.Session, error)
 	SubscriptionVersion(context.Context, string) (*api.Session, error)
 	Require(id, user string) (*api.Session, error)
 	Env(id, user string) ([]api.EnvEntry, error)

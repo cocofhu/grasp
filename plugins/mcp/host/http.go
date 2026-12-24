@@ -78,7 +78,7 @@ func (h *Host) ServeSessionHTTP(w http.ResponseWriter, r *http.Request, sessionI
 			http.Error(w, "read body", http.StatusBadRequest)
 			return
 		}
-		status, resp := h.ServeRPC(sessionID, token, body)
+		status, resp := h.serveRPC(r.Context(), sessionID, token, body)
 		var req rpcRequest
 		if json.Unmarshal(body, &req) == nil && req.Method == rpcMethodInitialize && status == http.StatusOK {
 			w.Header().Set(mcpSessionHeader, h.newToolSession(sessionID))

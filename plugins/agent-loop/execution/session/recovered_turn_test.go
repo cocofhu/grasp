@@ -148,7 +148,7 @@ func checkRecoveredGuest(t *testing.T, result error) {
 	if start, err := svc.UnfinishedTurnStart(row.ID, "request"); err != nil || !start.IsZero() {
 		t.Fatalf("completed turn remained resumable: %v %v", start, err)
 	}
-	if _, err := svc.CurrentArtifactTurn(row.ID); err == nil {
+	if _, err := svc.CurrentArtifactTurn(t.Context(), row.ID); err == nil {
 		t.Fatal("completed operation accepted another delivery")
 	}
 	msgs, err := svc.Messages(row.ID, row.UserID)
@@ -170,7 +170,7 @@ func checkRecoveredGuest(t *testing.T, result error) {
 
 func checkRecoveredScope(t *testing.T, svc *Service, row conversationschema.Conversation, live bool) {
 	t.Helper()
-	turn, err := svc.CurrentArtifactTurn(row.ID)
+	turn, err := svc.CurrentArtifactTurn(t.Context(), row.ID)
 	if err != nil || turn.SessionID != row.ID || turn.TurnID != "request" || turn.SandboxID != row.SandboxID || turn.ContextID != row.ContextID {
 		t.Fatalf("bad recovered scope: %+v %v", turn, err)
 	}
@@ -186,7 +186,7 @@ func checkRecoveredScope(t *testing.T, svc *Service, row conversationschema.Conv
 func TestArtifactsRefuseInactiveOrUnrelatedOperation(t *testing.T) {
 	svc, row, _ := savedGuestOperation(t, nil, "")
 	for _, scope := range []string{row.ID, "missing"} {
-		if _, err := svc.CurrentArtifactTurn(scope); err == nil {
+		if _, err := svc.CurrentArtifactTurn(t.Context(), scope); err == nil {
 			t.Fatalf("inactive operation %+v accepted", scope)
 		}
 	}
@@ -197,7 +197,7 @@ func TestArtifactsRefuseInactiveOrUnrelatedOperation(t *testing.T) {
 		if err := svc.db.Model(&conversationschema.Conversation{}).Where("id = ?", row.ID).Updates(update).Error; err != nil {
 			t.Fatal(err)
 		}
-		if _, err := svc.CurrentArtifactTurn(row.ID); err == nil {
+		if _, err := svc.CurrentArtifactTurn(t.Context(), row.ID); err == nil {
 			t.Fatal("accepted an unattached guest")
 		}
 	}

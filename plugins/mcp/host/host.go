@@ -5,6 +5,7 @@
 package mcp
 
 import (
+	"context"
 	"crypto/rand"
 	"crypto/subtle"
 	"encoding/hex"
@@ -27,7 +28,7 @@ var ErrUnauthorized = errors.New("mcp: token not bound to session")
 
 // Host manages per-session scoped endpoints and tokens.
 type Host struct {
-	StoreInteraction func(string, []message.ReactQuestion, []message.ReactForm) error
+	StoreInteraction func(context.Context, string, []message.ReactQuestion, []message.ReactForm) error
 	workspaceTool    WorkspaceTool
 	tools            *toolregistry.Registry
 	mu               sync.RWMutex
@@ -61,7 +62,7 @@ type Host struct {
 }
 
 // ArtifactPreviewFunc pins an existing artifact name to a conversation.
-type ArtifactPreviewFunc func(sessionID, name string) error
+type ArtifactPreviewFunc func(ctx context.Context, sessionID, name string) error
 
 // AuditHook records an MCP tool invocation (already
 // intended for redaction by the implementation).

@@ -31,7 +31,7 @@ func TestConversationHistoryIsolatesCurrentContextAndCursor(t *testing.T) {
 	}
 
 	request := mcp.ConversationHistoryRequest{Language: i18n.EN, View: messageapi.ConversationHistoryViewSummary, Limit: 1}
-	first, err := history.ReadConversationHistory(scope.SessionID, request)
+	first, err := history.ReadConversationHistory(t.Context(), scope.SessionID, request)
 	if err != nil || len(first.Messages) != 1 || first.Messages[0].ID != "visible-2" || !first.HasMore || first.NextCursor == "" {
 		t.Fatalf("first current-context page: %+v, %v", first, err)
 	}
@@ -40,14 +40,14 @@ func TestConversationHistoryIsolatesCurrentContextAndCursor(t *testing.T) {
 		t.Fatalf("summary crosses the context boundary: %s, %v", body, err)
 	}
 	request.Cursor = first.NextCursor
-	second, err := history.ReadConversationHistory(scope.SessionID, request)
+	second, err := history.ReadConversationHistory(t.Context(), scope.SessionID, request)
 	if err != nil || len(second.Messages) != 1 || second.Messages[0].ID != "visible-1" || second.HasMore || second.HistoryVersion != first.HistoryVersion {
 		t.Fatalf("second current-context page: %+v, %v", second, err)
 	}
 	request.Cursor = encodeConversationCursor(conversationCursor{
 		Version: 1, SessionID: scope.SessionID, SnapshotID: "visible-2", BeforeID: "archived-turn",
 	})
-	if _, err := history.ReadConversationHistory(scope.SessionID, request); err == nil || err.Error() != "history cursor unavailable" {
+	if _, err := history.ReadConversationHistory(t.Context(), scope.SessionID, request); err == nil || err.Error() != "history cursor unavailable" {
 		t.Fatalf("cursor from another context returned %v", err)
 	}
 }

@@ -12,6 +12,7 @@ import (
 	"github.com/cocofhu/grasp/plugins/agent/api/grants"
 	agentapi "github.com/cocofhu/grasp/plugins/agent/catalog/api"
 	"github.com/cocofhu/grasp/plugins/agent/catalog/api/clicatalog"
+	"github.com/cocofhu/grasp/plugins/artifact"
 	artifactschema "github.com/cocofhu/grasp/plugins/artifact/schema"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
@@ -25,7 +26,7 @@ func TestConversationResourcesUseCurrentOwnedSandbox(t *testing.T) {
 	hn.h.Conversation = sessionapp.New(hn.db, nil, hn.h.Agents, nil)
 	preview := newPreviewFixture(hn.db, nil)
 	hn.host.SetPreviewStore(preview)
-	hn.host.SetArtifactPreviewHook(preview.PinConversationArtifact)
+	hn.host.SetArtifactPreviewHook(artifact.BindWorkspace(preview.ActiveWorkspace).PinConversationArtifact)
 
 	if err := hn.h.Agents.Save(agentapi.Agent{Name: "agent", AcpBackend: clicatalog.BackendCursor}); err != nil {
 		t.Fatal(err)
@@ -57,7 +58,7 @@ func TestConversationResourcesUseCurrentOwnedSandbox(t *testing.T) {
 		t.Fatal("artifact write failed")
 	}
 	// A local tool call replaces an earlier shared registration.
-	if err := preview.ReplacePreview(mcp.PreviewPort{SessionID: sessionID, Port: 8899, Healthy: true}); err != nil {
+	if err := preview.ReplacePreview(t.Context(), mcp.PreviewPort{SessionID: sessionID, Port: 8899, Healthy: true}); err != nil {
 		t.Fatal(err)
 	}
 	const activeURL = "https://app.example.com/second"
@@ -99,7 +100,7 @@ func TestConversationResourcesUseCurrentOwnedSandbox(t *testing.T) {
 
 	// A later registration on another controller must also replace the local URL.
 	const remoteURL = "https://app.example.com/third"
-	if err := preview.ReplacePreview(mcp.PreviewPort{SessionID: sessionID, URL: remoteURL, Healthy: true}); err != nil {
+	if err := preview.ReplacePreview(t.Context(), mcp.PreviewPort{SessionID: sessionID, URL: remoteURL, Healthy: true}); err != nil {
 		t.Fatal(err)
 	}
 	res = hn.do(http.MethodGet, path, nil)

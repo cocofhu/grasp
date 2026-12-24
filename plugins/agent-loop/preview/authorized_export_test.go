@@ -8,6 +8,7 @@ import (
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/plugins/agent-loop/preview"
 	"github.com/cocofhu/grasp/plugins/agent-loop/preview/previewtest"
+	"github.com/cocofhu/grasp/plugins/artifact"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
@@ -19,7 +20,7 @@ func TestArtifactSourceRequiresAnActiveBindingAndReportsExportFailureInThatChat(
 	db := databasetest.TemporarySQLite(t)
 	ctx := t.Context()
 	var missing *preview.Service
-	if _, _, err := missing.OpenArtifactSource(ctx, "chat", "file"); err == nil {
+	if _, _, err := artifact.BindWorkspace(missing.ActiveWorkspace).OpenArtifactSource(ctx, "chat", "file"); err == nil {
 		t.Fatal("exported without manager")
 	}
 	testGateway := sandboxtest.New(t)
@@ -31,6 +32,7 @@ func TestArtifactSourceRequiresAnActiveBindingAndReportsExportFailureInThatChat(
 		}
 		return access
 	}})
+	files := artifact.BindWorkspace(svc.ActiveWorkspace)
 	project := "project"
 	sb := sandboxschema.Sandbox{ProjectID: project, ProjectOwner: "owner", Name: sandboxtest.LocalID("resident"), Status: "running"}
 	if err := db.Create(&sb).Error; err != nil {
@@ -41,20 +43,20 @@ func TestArtifactSourceRequiresAnActiveBindingAndReportsExportFailureInThatChat(
 		t.Fatal(err)
 	}
 	for _, id := range []string{"other", "chat"} {
-		if _, session, err := svc.OpenArtifactSource(ctx, id, "report.md"); err == nil || session != "" {
+		if _, session, err := files.OpenArtifactSource(ctx, id, "report.md"); err == nil || session != "" {
 			t.Fatalf("export from missing chat or resident: %q %v", session, err)
 		}
 	}
 	testGateway.Seed(sb.Name)
 	testGateway.SetEndpoints(sb.Name, map[string]string{"session": "127.0.0.1:34567"})
 	for _, path := range []string{"report\n.md", "/tmp/report\n.md"} {
-		stream, session, err := svc.OpenArtifactSource(ctx, chat.ID, path)
+		stream, session, err := files.OpenArtifactSource(ctx, chat.ID, path)
 		if err == nil || stream != nil || session != chat.ID {
 			t.Fatalf("invalid export path returned stream=%v session=%q err=%v", stream, session, err)
 		}
 	}
 	access = errors.New("account disabled")
-	if _, session, err := svc.OpenArtifactSource(ctx, chat.ID, "report.md"); err == nil || session != "" {
+	if _, session, err := files.OpenArtifactSource(ctx, chat.ID, "report.md"); err == nil || session != "" {
 		t.Fatal("retained a binding after revocation")
 	}
 }

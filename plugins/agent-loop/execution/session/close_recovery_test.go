@@ -152,7 +152,13 @@ func TestDeletedSessionDoesNotReuseArtifactNamespace(t *testing.T) {
 	hasArtifact := func() bool { return false }
 	if caps := plugintest.Assemble(t, s.db).Artifacts; caps != nil {
 		artifactID, err := caps.Service.Save(ctx, opened.ID, "report", "text", "private")
-		hasArtifact = func() bool { return caps.Service.Owned(ctx, artifactID, source.UserID) }
+		hasArtifact = func() bool {
+			owned, err := caps.Service.Owned(ctx, artifactID, source.UserID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			return owned
+		}
 		if err != nil || !hasArtifact() {
 			t.Fatalf("missing initial artifact: %v", err)
 		}

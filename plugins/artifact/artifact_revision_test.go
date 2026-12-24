@@ -19,7 +19,10 @@ func TestArtifactSaveBumpsRevision(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	rec, ok := s.GetRecord("r1", "page.html")
+	rec, ok, err := s.GetRecord(t.Context(), "r1", "page.html")
+	if err != nil {
+		t.Fatal(err)
+	}
 	if !ok || rec.Revision != 1 || rec.ID != id1 {
 		t.Fatalf("first write revision=%d id=%s", rec.Revision, rec.ID)
 	}
@@ -31,7 +34,10 @@ func TestArtifactSaveBumpsRevision(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	rec, ok = s.GetRecord("r1", "page.html")
+	rec, ok, err = s.GetRecord(t.Context(), "r1", "page.html")
+	if err != nil {
+		t.Fatal(err)
+	}
 	if !ok || rec.Revision != 2 || rec.ID != id2 || rec.Content != "<p>2</p>" {
 		t.Fatalf("second write revision=%d id=%s content=%q", rec.Revision, rec.ID, rec.Content)
 	}
@@ -42,7 +48,10 @@ func TestArtifactSaveBumpsRevision(t *testing.T) {
 	if len(vers) != 1 || vers[0].Revision != 1 || vers[0].Content != "" {
 		t.Fatalf("list versions=%+v (content should be omitted)", vers)
 	}
-	archived, ok := s.GetVersion(rec.ID, 1)
+	archived, ok, err := s.GetVersion(t.Context(), rec.ID, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if !ok || archived.Content != "<p>1</p>" || archived.SessionID != "r1" {
 		t.Fatalf("archived v1=%+v ok=%v", archived, ok)
 	}
@@ -57,11 +66,17 @@ func TestArtifactSaveIdenticalContentDoesNotArchive(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	first, _ := s.GetRecord("r1", "page.html")
+	first, _, err := s.GetRecord(t.Context(), "r1", "page.html")
+	if err != nil {
+		t.Fatal(err)
+	}
 	if _, err := s.Save("r1", "page.html", "html", "<p>same</p>"); err != nil {
 		t.Fatal(err)
 	}
-	rec, ok := s.GetRecord("r1", "page.html")
+	rec, ok, err := s.GetRecord(t.Context(), "r1", "page.html")
+	if err != nil {
+		t.Fatal(err)
+	}
 	if !ok || rec.ID != id || rec.Revision != 1 || rec.Content != "<p>same</p>" {
 		t.Fatalf("identical save revision=%d content=%q", rec.Revision, rec.Content)
 	}
@@ -87,7 +102,10 @@ func TestArtifactSaveThreeDistinctOverwrites(t *testing.T) {
 	if _, err := s.Save("r1", "plan.json", "json", `{"v":3}`); err != nil {
 		t.Fatal(err)
 	}
-	rec, ok := s.GetRecord("r1", "plan.json")
+	rec, ok, err := s.GetRecord(t.Context(), "r1", "plan.json")
+	if err != nil {
+		t.Fatal(err)
+	}
 	if !ok || rec.Revision != 3 || rec.Content != `{"v":3}` || rec.SessionID != "r1" {
 		t.Fatalf("live=%+v", rec)
 	}
@@ -98,8 +116,14 @@ func TestArtifactSaveThreeDistinctOverwrites(t *testing.T) {
 	if len(vers) != 2 || vers[0].Revision != 1 || vers[1].Revision != 2 {
 		t.Fatalf("versions=%+v", vers)
 	}
-	v1, _ := s.GetVersion(rec.ID, 1)
-	v2, _ := s.GetVersion(rec.ID, 2)
+	v1, _, err := s.GetVersion(t.Context(), rec.ID, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	v2, _, err := s.GetVersion(t.Context(), rec.ID, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if v1.Content != `{"v":1}` || v1.SessionID != "r1" {
 		t.Fatalf("v1=%+v", v1)
 	}
@@ -129,13 +153,13 @@ func TestArtifactDeleteCascadesVersions(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if err := s.DeleteByID(id1); err != nil {
+	if err := s.DeleteByID(t.Context(), id1); err != nil {
 		t.Fatal(err)
 	}
 	if versions, err := s.ListVersions(t.Context(), id1); err != nil || len(versions) != 0 {
 		t.Fatal("DeleteByID left version rows")
 	}
-	if _, ok := s.GetByID(id1); ok {
+	if _, ok, err := s.GetByID(t.Context(), id1); err != nil || ok {
 		t.Fatal("live row should be gone")
 	}
 	if versions, err := s.ListVersions(t.Context(), id2); err != nil || len(versions) != 1 {
@@ -183,7 +207,10 @@ func TestSameContentAcrossTurns(t *testing.T) {
 				} else if _, err := store.SaveWithContext(ctx, "chat", name, "html", "<p>report</p>"); err != nil {
 					t.Fatal(err)
 				}
-				row, ok := store.GetRecord("chat", name)
+				row, ok, err := store.GetRecord(t.Context(), "chat", name)
+				if err != nil {
+					t.Fatal(err)
+				}
 				if !ok || row.Revision != step.revision || row.TurnID != step.turn {
 					t.Fatalf("save in %q: %+v, want revision %d", step.turn, row, step.revision)
 				}
@@ -193,7 +220,10 @@ func TestSameContentAcrossTurns(t *testing.T) {
 					t.Fatalf("artifact ID changed from %q to %q", original, row.ID)
 				}
 			}
-			v, ok := store.GetVersion(original, 1)
+			v, ok, err := store.GetVersion(t.Context(), original, 1)
+			if err != nil {
+				t.Fatal(err)
+			}
 			if !ok || v.TurnID != "first" || v.SessionID != "chat" {
 				t.Fatalf("wrong original revision: %+v", v)
 			}

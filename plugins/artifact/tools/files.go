@@ -11,17 +11,43 @@ import (
 	toolregistry "github.com/cocofhu/grasp/plugins/mcp/api"
 )
 
-func revision(v any) int {
-	switch value := v.(type) {
-	case float64:
-		return int(value)
-	case int:
-		return value
-	case string:
-		n, _ := strconv.Atoi(value)
-		return n
+const (
+	artifactIDProperty = "artifact_id"
+	captionProperty    = "caption"
+	revisionProperty   = "revision"
+)
+
+type sendArtifactInput struct {
+	id      string
+	caption string
+	rev     int // Zero is reserved for an omitted revision (latest).
+}
+
+// The wire decoder keeps the number literal so a revision outside the
+// float64 exact range cannot be rounded to a different file version.
+func decodeSendArtifact(args map[string]any) (sendArtifactInput, bool) {
+	var in sendArtifactInput
+	for key, value := range args {
+		var ok bool
+		switch key {
+		case artifactIDProperty:
+			in.id, ok = value.(string)
+		case captionProperty:
+			in.caption, ok = value.(string)
+		case revisionProperty:
+			switch n := value.(type) {
+			case json.Number:
+				rev, err := strconv.Atoi(n.String())
+				in.rev, ok = rev, err == nil && rev > 0
+			case int:
+				in.rev, ok = n, n > 0
+			}
+		}
+		if !ok {
+			return in, false
+		}
 	}
-	return 0
+	return in, in.id != ""
 }
 
 func (a artifactActions) fileTool(name toolapi.ToolName) toolapi.Handler {
@@ -44,19 +70,21 @@ func (a artifactActions) fileTool(name toolapi.ToolName) toolapi.Handler {
 		case "send_file":
 			file, err = files.SendFile(ctx, c.SessionID, argument(args["path"]), argument(args["name"]), argument(args["caption"]))
 		case "send_artifact":
-			rev := revision(args["revision"])
-			if _, supplied := args["revision"]; supplied && rev < 1 {
-				return "revision must be positive", true
+			in, valid := decodeSendArtifact(args)
+			if !valid {
+				return "send_artifact requires an artifact_id string and optional positive integer revision and string caption", true
 			}
 			if access.Store == nil {
 				return "artifact metadata is unavailable", true
 			}
-			id := argument(args["artifact_id"])
-			item, ok := access.Store.GetByID(ctx, id)
+			item, ok, lookupErr := access.Store.GetByID(ctx, in.id)
+			if lookupErr != nil {
+				return "send_artifact failed: artifact storage unavailable", true
+			}
 			if !ok || item.SessionID != c.SessionID {
 				return "artifact not found or not readable in current scope", true
 			}
-			file, err = files.SendExisting(ctx, c.SessionID, id, rev, argument(args["caption"]))
+			file, err = files.SendExisting(ctx, c.SessionID, in.id, in.rev, in.caption)
 		default:
 			return "unknown file tool", true
 		}

@@ -694,3 +694,41 @@ func TestNestedRepositoryBlocksSessionAndHandoff(t *testing.T) {
 		t.Fatalf("expected an incomplete copy and no new session, got %d sessions and %+v", n, result)
 	}
 }
+
+func TestHandoffDisconnectBeforeAndAfterAdmission(t *testing.T) {
+	s, source := readySource(t)
+	setGrants(t, s, "agent_handoff")
+	chat := newGateChat(true)
+	defer chat.release()
+	s.SetChatterForTest(chat)
+	args := map[string]any{"requestId": "stable", "agentName": source.AgentName, "prompt": "review"}
+	executor := s.WorkspaceTools()
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	if _, err := executor.Execute(ctx, source.ID, source.ToolToken, "agent_handoff", args); !errors.Is(err, context.Canceled) {
+		t.Fatalf("cancelled request returned %v", err)
+	}
+	if n, _ := counts(t, s.db); n != 1 || chat.count() != 0 {
+		t.Fatal("cancelled request reached admission")
+	}
+
+	// Lose the response after the first turn is durable. Retrying the same
+	// request must observe the original target and its single live turn.
+	active, disconnect := context.WithCancel(t.Context())
+	defer disconnect()
+	executor.Notify = func(string) { disconnect() }
+	result, err := executor.Execute(active, source.ID, source.ToolToken, "agent_handoff", args)
+	if err != nil || active.Err() != context.Canceled {
+		t.Fatalf("admission = %q, err = %v, request = %v", result, err, active.Err())
+	}
+	waitFor(t, "admitted handoff", chat.started)
+	retry, err := s.WorkspaceTools().Execute(t.Context(), source.ID, source.ToolToken, "agent_handoff", args)
+	if err != nil || result != retry {
+		t.Fatalf("retry returned %q, %v after %q", retry, err, result)
+	}
+	if n, _ := counts(t, s.db); n != 2 || chat.count() != 1 {
+		t.Fatalf("sessions = %d, executions = %d", n, chat.count())
+	}
+	chat.release()
+	waitFor(t, "disconnected handoff completed", func() bool { return s.ActiveCount() == 0 })
+}

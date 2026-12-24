@@ -1,6 +1,7 @@
 package mcp
 
 import (
+	"encoding/json"
 	"strings"
 	"unicode/utf8"
 
@@ -77,7 +78,7 @@ func whitelistArg(args map[string]any, key string) string {
 	switch v := args[key].(type) {
 	case string:
 		return strings.TrimSpace(v)
-	case int, float64:
+	case int, float64, json.Number:
 		return asString(v)
 	default:
 		return ""

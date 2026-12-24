@@ -2,6 +2,8 @@
 package tools
 
 import (
+	"context"
+
 	"github.com/cocofhu/grasp/kernel/i18n"
 	agentloopmsg "github.com/cocofhu/grasp/plugins/agent-loop/messages"
 	"github.com/cocofhu/grasp/plugins/agent/api/grants"
@@ -11,7 +13,7 @@ import (
 
 type Host interface {
 	WorkspaceHandler(string) toolapi.Handler
-	ToolSetPreview(string, string, map[string]any) (string, bool)
+	ToolSetPreview(context.Context, toolapi.Invocation) (string, bool)
 }
 type actions struct {
 	AgentHandoff toolapi.Handler
@@ -21,7 +23,7 @@ type actions struct {
 func Bind(host Host) []toolapi.Tool {
 	return declarations(actions{
 		AgentHandoff: host.WorkspaceHandler("agent_handoff"),
-		SetPreview:   toolapi.Bind(host.ToolSetPreview),
+		SetPreview:   host.ToolSetPreview,
 	})
 }
 

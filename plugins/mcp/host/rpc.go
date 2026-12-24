@@ -1,6 +1,8 @@
 package mcp
 
 import (
+	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"maps"
@@ -15,14 +17,6 @@ import (
 const (
 	jsonLiteralNull = "null"
 )
-
-// This file implements the session-scoped grasp-tool MCP over a minimal
-// JSON-RPC dispatcher (transport-agnostic: a thin HTTP handler in the
-// handlers package feeds request bodies in via ServeRPC). The in-container
-// Cursor agent connects to it (URL + Bearer token injected at ACP
-// session/new) and natively calls write_artifact / read_artifact /
-// list_artifacts, so artifacts are produced through MCP rather than only
-// harvested from the workspace.
 
 const mcpProtocolVersion = "2024-11-05"
 
@@ -49,8 +43,12 @@ type rpcError struct {
 	Message string `json:"message"`
 }
 
-// ServeRPC dispatches one session-scoped message. Notifications return HTTP 202.
+// ServeRPC dispatches one in-process message without an HTTP request.
 func (h *Host) ServeRPC(sessionID, token string, body []byte) (status int, resp []byte) {
+	return h.serveRPC(context.Background(), sessionID, token, body)
+}
+
+func (h *Host) serveRPC(ctx context.Context, sessionID, token string, body []byte) (int, []byte) {
 	if h.catalog() == nil {
 		return 503, mustJSON(rpcResponse{JSONRPC: "2.0", Error: &rpcError{Code: -32002, Message: "tools not ready"}})
 	}
@@ -85,7 +83,7 @@ func (h *Host) ServeRPC(sessionID, token string, body []byte) (status int, resp 
 	case rpcMethodToolsList:
 		return h.ok(req, map[string]any{"tools": h.listedTools(sessionID)})
 	case rpcMethodToolsCall:
-		return h.callTool(sessionID, token, req)
+		return h.callTool(ctx, sessionID, token, req)
 	default:
 		if isNotification {
 			return 202, nil
@@ -115,16 +113,21 @@ type toolsCallParams struct {
 	Arguments map[string]any `json:"arguments"`
 }
 
-func (h *Host) callTool(sessionID, token string, req rpcRequest) (int, []byte) {
+func (h *Host) callTool(ctx context.Context, sessionID, token string, req rpcRequest) (int, []byte) {
 	var p toolsCallParams
-	if err := json.Unmarshal(req.Params, &p); err != nil {
+	// A revision can exceed the exact range of float64. Preserve numeric
+	// literals until the provider has checked the type and range.
+	decoder := json.NewDecoder(bytes.NewReader(req.Params))
+	decoder.UseNumber()
+	if err := decoder.Decode(&p); err != nil {
 		log.Warn().Err(err).Str("session_id", sessionID).Msg("mcp tools/call params parse failed")
+		return h.err(req, -32602, "invalid tool parameters")
 	}
 	args := p.Arguments
 	if args == nil {
 		args = map[string]any{}
 	}
-	text, isErr := h.runTool(sessionID, token, p.Name, args)
+	text, isErr := h.runTool(ctx, sessionID, token, p.Name, args)
 	args = redactToolArgs(p.Name, args)
 	loggedResult := text
 	if entry, ok := h.tools.Lookup(toolapi.ToolName(p.Name)); ok && !isErr && entry.OmitBody != "" {

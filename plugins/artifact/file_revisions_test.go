@@ -10,7 +10,6 @@ import (
 	"testing"
 
 	"github.com/cocofhu/grasp/internal/databasetest"
-	"github.com/cocofhu/grasp/plugins/agent-loop/preview"
 	"github.com/cocofhu/grasp/plugins/artifact"
 	artifactschema "github.com/cocofhu/grasp/plugins/artifact/schema"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/attachments"
@@ -74,14 +73,13 @@ func TestArtifactFileImportVersionsAndSQLReferences(t *testing.T) {
 
 func TestArtifactDeliveryDurableIdempotentAndTurnBound(t *testing.T) {
 	db := databasetest.TemporarySQLite(t)
-	var source *preview.Service
 	arts := artifact.New(db, 0).Store
-	s := arts.NewDelivery(source.OpenArtifactSource, sandboxops.NewFileDelivery(db))
+	s := arts.NewDelivery(nil, sandboxops.NewFileDelivery(db))
 	turn := attachments.Turn{SessionID: "conversation-session", TurnID: "human-1", SandboxID: 3}
 	if err := db.Create(&conversationschema.Conversation{ID: turn.SessionID}).Error; err != nil {
 		t.Fatal(err)
 	}
-	s.CurrentTurn = func(string) (attachments.Turn, error) { return turn, nil }
+	s.CurrentTurn = func(context.Context, string) (attachments.Turn, error) { return turn, nil }
 	s.OpenSource = func(context.Context, string, string) (io.ReadCloser, string, error) {
 		return io.NopCloser(strings.NewReader("%PDF-1.7\nreport")), "conversation-session", nil
 	}
@@ -121,7 +119,9 @@ func TestArtifactDeliveryDurableIdempotentAndTurnBound(t *testing.T) {
 	if count != 1 {
 		t.Fatalf("late delivery count=%d", count)
 	}
-	s.CurrentTurn = func(string) (attachments.Turn, error) { return attachments.Turn{}, errors.New("turn ended") }
+	s.CurrentTurn = func(context.Context, string) (attachments.Turn, error) {
+		return attachments.Turn{}, errors.New("turn ended")
+	}
 	if _, err = s.SendExisting(ctx, "conversation-session", a.ArtifactID, 1, ""); err == nil {
 		t.Fatal("sent without active turn")
 	}

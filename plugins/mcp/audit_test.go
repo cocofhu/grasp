@@ -1,6 +1,7 @@
 package mcp
 
 import (
+	"context"
 	"strings"
 	"testing"
 
@@ -16,7 +17,7 @@ func (e *events) Record(r auditapi.Record) { *e = append(*e, r) }
 
 type historyReader struct{}
 
-func (historyReader) ReadConversationHistory(string, host.ConversationHistoryRequest) (host.ConversationHistoryPage, error) {
+func (historyReader) ReadConversationHistory(context.Context, string, host.ConversationHistoryRequest) (host.ConversationHistoryPage, error) {
 	return host.ConversationHistoryPage{Summary: "private body"}, nil
 }
 

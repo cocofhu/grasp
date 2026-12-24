@@ -22,7 +22,7 @@ type Task struct {
 func (s Executor) Publish(ctx context.Context, loc projectapi.Location, key string, row *conversationapi.Session, first *Task, queue firstTurnQueue, publish publication) error {
 	// Checkout may be slow. Recheck grants after preparation, then fence
 	// lifecycle changes in the same transaction that admits the first turn.
-	if _, err := s.toolSource(first.source.ID, first.source.ToolToken, grants.WorkspaceToolHandoff, first.create); err != nil {
+	if _, err := s.toolSource(ctx, first.source.ID, first.source.ToolToken, grants.WorkspaceToolHandoff, first.create); err != nil {
 		return err
 	}
 	first.turn.HandoffContextID = new(row.ContextID)

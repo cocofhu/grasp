@@ -17,7 +17,7 @@ func (h *Handlers) MCPReferenceArtifact(c *gin.Context, missing, unavailable err
 		writeError(c, unavailable)
 		return
 	}
-	id, rev, err := h.MCP.ResolveArtifactReference(c.Param("sessionId"), bearer(c.GetHeader("Authorization")), c.Param("refId"))
+	id, rev, err := h.MCP.ResolveArtifactReference(c.Request.Context(), c.Param("sessionId"), bearer(c.GetHeader("Authorization")), c.Param("refId"))
 	if errors.Is(err, mcp.ErrUnauthorized) {
 		writeError(c, errAuthenticationRequired)
 		return

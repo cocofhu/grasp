@@ -49,15 +49,3 @@ func (t Tool) Describe(l i18n.Tag) map[string]any {
 	metadata["name"] = string(t.Name)
 	return metadata
 }
-
-func Bind(call func(sessionID, token string, args map[string]any) (string, bool)) Handler {
-	return func(_ context.Context, invocation Invocation) (string, bool) {
-		return call(invocation.SessionID, invocation.Token, invocation.Arguments)
-	}
-}
-
-func BindNamed(call func(sessionID, token, name string, args map[string]any) (string, bool), name ToolName) Handler {
-	return func(_ context.Context, invocation Invocation) (string, bool) {
-		return call(invocation.SessionID, invocation.Token, string(name), invocation.Arguments)
-	}
-}

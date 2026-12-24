@@ -15,6 +15,7 @@ import (
 	"github.com/cocofhu/grasp/cmd/grasp/serverschema"
 	"github.com/cocofhu/grasp/internal/plugintest"
 	"github.com/cocofhu/grasp/kernel/registry"
+	toolapi "github.com/cocofhu/grasp/plugins/agent/api/tool"
 	"github.com/cocofhu/grasp/plugins/http/handlers"
 	mcp "github.com/cocofhu/grasp/plugins/mcp/host"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
@@ -49,7 +50,7 @@ func TestCompiledRuntimeBindings(t *testing.T) {
 	components.Mcp.Host.AddScopeSource(func(id string) (string, bool, bool) {
 		return "test-token", id == "unbound", id == "unbound"
 	})
-	if _, failed := components.Mcp.Host.GetConversationHistory("unbound", "test-token", nil); !failed {
+	if _, failed := components.Mcp.Host.GetConversationHistory(t.Context(), toolapi.Invocation{SessionID: "unbound", Token: "test-token"}); !failed {
 		t.Fatal("history authorized a session before preview bindings were installed")
 	}
 	if err := host.Start(t.Context()); err != nil {
@@ -126,7 +127,7 @@ func checkPreviewBindings(t *testing.T, components runtimePlugins) {
 		t.Fatal("started preview twice")
 	}
 	port := mcp.PreviewPort{SessionID: "compiled-preview", URL: "https://app.example.test"}
-	if err := previews.ReplacePreview(port); err != nil {
+	if err := previews.ReplacePreview(t.Context(), port); err != nil {
 		t.Fatal(err)
 	}
 	if got, ok := components.Mcp.Host.ActivePreview(port.SessionID); !ok || got.URL != port.URL {

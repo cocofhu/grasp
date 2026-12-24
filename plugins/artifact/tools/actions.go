@@ -63,6 +63,10 @@ func (a artifactActions) save(ctx context.Context, c toolapi.Invocation, name, c
 	} else if kind, err = resolveWriteArtifactKind(name, kind); err != nil {
 		return "", err
 	}
+	// Once accepted, a version write finishes atomically even on disconnect.
+	if err := ctx.Err(); err != nil {
+		return "", err
+	}
 	return access.Store.Save(ctx, c.SessionID, name, kind, content)
 }
 
@@ -100,17 +104,18 @@ func (a artifactActions) read(ctx context.Context, c toolapi.Invocation) (string
 		return "", toolregistry.ErrArtifactNotFound
 	}
 	name := argument(c.Arguments["name"])
-	if item, found := access.Store.GetRecord(ctx, c.SessionID, name); found {
-		if file, binary := toolregistry.BinaryAttachment(item); binary {
-			encoded, err := json.Marshal(file)
-			return string(encoded), err
-		}
+	item, found, err := access.Store.GetRecord(ctx, c.SessionID, name)
+	if err != nil {
+		return "", errors.New("artifact storage unavailable")
 	}
-	content, ok := access.Store.Get(ctx, c.SessionID, name)
-	if !ok {
+	if !found {
 		return "", errors.New("mcp: artifact not found")
 	}
-	return content, nil
+	if file, binary := toolregistry.BinaryAttachment(item); binary {
+		encoded, err := json.Marshal(file)
+		return string(encoded), err
+	}
+	return item.Content, nil
 }
 
 func (a artifactActions) listArtifacts(ctx context.Context, c toolapi.Invocation) (string, bool) {
@@ -144,13 +149,17 @@ func (a artifactActions) setPreview(ctx context.Context, c toolapi.Invocation) (
 	if access.Store == nil {
 		return i18n.Text(i18n.EN, mcpmsg.McpArtifactPreviewConversationUnavailable, nil), true
 	}
-	if _, ok := access.Store.Get(ctx, c.SessionID, name); !ok {
+	_, ok, err := access.Store.GetRecord(ctx, c.SessionID, name)
+	if err != nil {
+		return "set_artifact_preview failed: artifact storage unavailable", true
+	}
+	if !ok {
 		return i18n.Text(i18n.EN, mcpmsg.McpArtifactPreviewMissing, i18n.Args{"Name": name}), true
 	}
 	if access.Pin == nil {
 		return i18n.Text(i18n.EN, mcpmsg.McpArtifactPreviewConversationUnavailable, nil), true
 	}
-	if err := access.Pin(c.SessionID, name); err != nil {
+	if err := access.Pin(ctx, c.SessionID, name); err != nil {
 		return "set_artifact_preview failed: " + i18n.Message(i18n.EN, err), true
 	}
 	return i18n.Text(i18n.EN, mcpmsg.McpArtifactPreviewOk, i18n.Args{"Name": name}), false

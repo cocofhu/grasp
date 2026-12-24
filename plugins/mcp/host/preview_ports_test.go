@@ -12,7 +12,7 @@ func TestSetPreviewRejectsSandboxServicePorts(t *testing.T) {
 	ops := &fakePreviewOps{name: "sb", ok: true, healthy: true, direct: true}
 	h.SetPreviewSandboxOps(ops)
 	for _, p := range []int{22, 5900, 6080, 6090, 6091, 6092, 6099, 8744, 8765, 9222, 9223, 17980} {
-		_, err := h.setPreviewPort("r", p, "")
+		_, err := h.setPreviewPort(t.Context(), "r", p, "")
 		if err == nil || !strings.Contains(err.Error(), "沙箱自带的服务") {
 			t.Fatalf("port %d: err=%v", p, err)
 		}

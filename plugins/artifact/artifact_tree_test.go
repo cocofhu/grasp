@@ -19,7 +19,10 @@ func TestArtifactSaveOverwriteBumpsRevision(t *testing.T) {
 	if _, err := arts.Save("run-wf", "out.md", "markdown", "y"); err != nil {
 		t.Fatal(err)
 	}
-	rec, _ := arts.GetRecord("run-wf", "out.md")
+	rec, _, err := arts.GetRecord(t.Context(), "run-wf", "out.md")
+	if err != nil {
+		t.Fatal(err)
+	}
 	if rec.Revision != 2 {
 		t.Fatalf("overwrite: %+v", rec)
 	}

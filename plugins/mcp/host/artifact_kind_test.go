@@ -137,7 +137,7 @@ func TestUploadImageArtifactChannel(t *testing.T) {
 	}
 
 	// Wrong token rejected.
-	if _, failed := h.runTool(sessionID, "wrong-token", "upload_image_artifact", map[string]any{"name": "nope.png", "content": pngB64()}); !failed {
+	if _, failed := h.runTool(t.Context(), sessionID, "wrong-token", "upload_image_artifact", map[string]any{"name": "nope.png", "content": pngB64()}); !failed {
 		t.Fatal("unauthorized upload should fail")
 	}
 }

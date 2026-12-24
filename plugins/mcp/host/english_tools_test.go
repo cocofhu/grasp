@@ -1,6 +1,7 @@
 package mcp
 
 import (
+	"context"
 	"encoding/json"
 	"testing"
 	"unicode"
@@ -21,7 +22,7 @@ func hasHan(s string) bool {
 // argument errors, product validation errors and successes alike.
 func TestEnglishAgentGetsEnglishToolText(t *testing.T) {
 	h := newToolHost(&memStore{})
-	h.StoreInteraction = func(string, []message.ReactQuestion, []message.ReactForm) error { return nil }
+	h.StoreInteraction = func(context.Context, string, []message.ReactQuestion, []message.ReactForm) error { return nil }
 	sessionID := "r-en"
 	tok := grantScope(h, sessionID)
 	tc := func(name, argsJSON string) string {

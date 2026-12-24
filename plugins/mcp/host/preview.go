@@ -2,6 +2,7 @@ package mcp
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/url"
@@ -29,7 +30,7 @@ type PreviewPort = previewtypes.PreviewPort
 
 // PreviewStore persists one registration per session.
 type PreviewStore interface {
-	ReplacePreview(rec PreviewPort) error
+	ReplacePreview(ctx context.Context, rec PreviewPort) error
 	ActivePreview(sessionID string) (*PreviewPort, error)
 }
 
@@ -244,7 +245,7 @@ func (h *Host) PreviewByExposeKey(key string) (PreviewPort, bool) {
 }
 
 // Never shadow a shared registration with a process-local copy.
-func (h *Host) replacePreview(rec PreviewPort) error {
+func (h *Host) replacePreview(ctx context.Context, rec PreviewPort) error {
 	h.mu.Lock()
 	store := h.previewStore
 	if store == nil {
@@ -254,7 +255,7 @@ func (h *Host) replacePreview(rec PreviewPort) error {
 	if store == nil {
 		return nil
 	}
-	return store.ReplacePreview(rec)
+	return store.ReplacePreview(ctx, rec)
 }
 
 func (h *Host) replacePreviewMem(rec PreviewPort) {
@@ -325,7 +326,7 @@ func (h *Host) lockPreviewKey(key string) func() {
 	}
 }
 
-func (h *Host) setPreviewPort(sessionID string, port int, label string) (PreviewRegistration, error) {
+func (h *Host) setPreviewPort(ctx context.Context, sessionID string, port int, label string) (PreviewRegistration, error) {
 	if port <= 0 || port > 65535 {
 		return PreviewRegistration{}, fmt.Errorf("port must be 1-65535")
 	}
@@ -344,17 +345,23 @@ func (h *Host) setPreviewPort(sessionID string, port int, label string) (Preview
 	if ops == nil || sandboxName == "" {
 		return PreviewRegistration{}, i18n.NewError(mcpmsg.McpPreviewSandboxNotReady, nil)
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	ctx, cancel := context.WithTimeout(ctx, 60*time.Second)
 	defer cancel()
 	defer h.lockPreviewKey("session:" + sessionID)()
 	defer h.lockPreviewKey("sandbox:" + sandboxName)()
 
+	if err := ctx.Err(); err != nil {
+		return PreviewRegistration{}, err
+	}
 	// Probe first: an unreachable port says why before the detach check.
 	if !probePreviewPort(ctx, ops, sandboxName, port) {
 		return PreviewRegistration{}, previewUnreachableError(ctx, ops, sandboxName, port)
 	}
 	keepalivePID, err := h.detachedPreview(ctx, ops, sessionID, sandboxName, port)
 	if err != nil {
+		return PreviewRegistration{}, err
+	}
+	if err := ctx.Err(); err != nil {
 		return PreviewRegistration{}, err
 	}
 	return h.savePreviewPort(ctx, ops, sessionID, sandboxName, port, label, keepalivePID)
@@ -409,7 +416,7 @@ func (h *Host) savePreviewPort(ctx context.Context, ops PreviewSandboxOps, sessi
 		ExposeStrategy: string(binding.Strategy), ExposeKey: binding.Key, Healthy: true,
 		KeepalivePID: keepalivePID, RegisteredAt: time.Now(),
 	}
-	if err := h.replacePreview(rec); err != nil {
+	if err := h.replacePreview(ctx, rec); err != nil {
 		return PreviewRegistration{}, err
 	}
 
@@ -425,7 +432,7 @@ func (h *Host) savePreviewPort(ctx context.Context, ops PreviewSandboxOps, sessi
 	return reg, nil
 }
 
-func (h *Host) setPreviewURL(sessionID, rawURL, label string) (string, error) {
+func (h *Host) setPreviewURL(ctx context.Context, sessionID, rawURL, label string) (string, error) {
 	normalized, err := ValidatePreviewURL(rawURL)
 	if err != nil {
 		return "", err
@@ -443,13 +450,16 @@ func (h *Host) setPreviewURL(sessionID, rawURL, label string) (string, error) {
 	if sandboxName != "" {
 		defer h.lockPreviewKey("sandbox:" + sandboxName)()
 	}
+	if err := ctx.Err(); err != nil {
+		return "", err
+	}
 	rec := PreviewPort{
 		SessionID: sessionID, Kind: previewtypes.PreviewPortKindURL,
 		SandboxName: sandboxName,
 		URL:         normalized, Label: strings.TrimSpace(label),
 		Healthy: true, RegisteredAt: time.Now(),
 	}
-	if err := h.replacePreview(rec); err != nil {
+	if err := h.replacePreview(ctx, rec); err != nil {
 		return "", err
 	}
 	return normalized, nil
@@ -457,6 +467,8 @@ func (h *Host) setPreviewURL(sessionID, rawURL, label string) (string, error) {
 
 func parsePreviewPort(v any) (int, error) {
 	switch t := v.(type) {
+	case json.Number:
+		return strconv.Atoi(t.String())
 	case float64:
 		return int(t), nil
 	case int:

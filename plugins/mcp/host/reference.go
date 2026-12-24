@@ -1,11 +1,13 @@
 package mcp
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 
 	"github.com/cocofhu/grasp/kernel/i18n"
+	toolapi "github.com/cocofhu/grasp/plugins/agent/api/tool"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/chatref"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/message"
 	mcpmsg "github.com/cocofhu/grasp/plugins/mcp/messages"
@@ -15,25 +17,25 @@ import (
 // current session with @. The provider authorizes every
 // read.
 type ReferenceReader interface {
-	ReadReference(sessionID, refID string, req ConversationHistoryRequest) (ConversationHistoryPage, error)
+	ReadReference(ctx context.Context, sessionID, refID string, req ConversationHistoryRequest) (ConversationHistoryPage, error)
 }
 
 type ReferenceArtifact = message.ReferenceArtifact
 
 // ResolveArtifactReference authorizes downloading the pinned artifact revision
 // through a live destination token and a reference attached to that destination.
-func (h *Host) ResolveArtifactReference(sessionID, token, refID string) (string, int, error) {
+func (h *Host) ResolveArtifactReference(ctx context.Context, sessionID, token, refID string) (string, int, error) {
 	if !h.authorize(sessionID, token) {
 		return "", 0, ErrUnauthorized
 	}
 	l := i18n.EN
 	reader, ok := h.referenceReader().(interface {
-		ResolveArtifactReference(l i18n.Tag, sessionID, refID string) (string, int, error)
+		ResolveArtifactReference(ctx context.Context, l i18n.Tag, sessionID, refID string) (string, int, error)
 	})
 	if !ok {
 		return "", 0, errors.New(i18n.Text(l, mcpmsg.ToolReferenceUnavailable, nil))
 	}
-	return reader.ResolveArtifactReference(l, sessionID, refID)
+	return reader.ResolveArtifactReference(ctx, l, sessionID, refID)
 }
 
 // ReferenceHintError answers a read_reference call for a reference the Agent
@@ -50,7 +52,8 @@ func (h *Host) referenceReader() ReferenceReader {
 	return reader
 }
 
-func (h *Host) ReadReference(sessionID, token string, args map[string]any) (string, bool) {
+func (h *Host) ReadReference(ctx context.Context, call toolapi.Invocation) (string, bool) {
+	sessionID, token, args := call.SessionID, call.Token, call.Arguments
 	if !h.authorize(sessionID, token) {
 		return "read_reference failed: " + toolMessage(ErrUnauthorized), true
 	}
@@ -81,7 +84,7 @@ func (h *Host) ReadReference(sessionID, token string, args map[string]any) (stri
 	if req.Limit < 1 || req.Limit > 50 {
 		return "read_reference failed: limit must be between 1 and 50", true
 	}
-	page, err := reader.ReadReference(sessionID, ref, req)
+	page, err := reader.ReadReference(ctx, sessionID, ref, req)
 	if err != nil {
 		var hint *ReferenceHintError
 		if errors.As(err, &hint) {

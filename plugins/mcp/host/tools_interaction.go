@@ -1,13 +1,17 @@
 package mcp
 
 import (
+	"context"
+
 	"github.com/cocofhu/grasp/kernel/i18n"
 	grantsapi "github.com/cocofhu/grasp/plugins/agent/api/grants"
+	toolapi "github.com/cocofhu/grasp/plugins/agent/api/tool"
 	mcpmsg "github.com/cocofhu/grasp/plugins/mcp/messages"
 )
 
-// toolAskQuestion records choice questions for the human.
-func (h *Host) ToolAskQuestion(sessionID, token string, args map[string]any) (string, bool) {
+// ToolAskQuestion records choice questions for the human.
+func (h *Host) ToolAskQuestion(ctx context.Context, call toolapi.Invocation) (string, bool) {
+	sessionID, token, args := call.SessionID, call.Token, call.Arguments
 	if !h.authorize(sessionID, token) {
 		return "ask_question failed: " + toolMessage(ErrUnauthorized), true
 	}
@@ -21,14 +25,15 @@ func (h *Host) ToolAskQuestion(sessionID, token string, args map[string]any) (st
 	if h.StoreInteraction == nil {
 		return "ask_question failed: conversation unavailable", true
 	}
-	if err := h.StoreInteraction(sessionID, qs, nil); err != nil {
+	if err := h.StoreInteraction(ctx, sessionID, qs, nil); err != nil {
 		return "ask_question failed: " + err.Error(), true
 	}
 	return toolPrompt(mcpmsg.McpAskQuestionOk, i18n.Args{"Count": len(qs)}), false
 }
 
-// toolAskForm records a form for the human to fill.
-func (h *Host) ToolAskForm(sessionID, token string, args map[string]any) (string, bool) {
+// ToolAskForm records a form for the human to fill.
+func (h *Host) ToolAskForm(ctx context.Context, call toolapi.Invocation) (string, bool) {
+	sessionID, token, args := call.SessionID, call.Token, call.Arguments
 	if !h.authorize(sessionID, token) {
 		return "ask_form failed: " + toolMessage(ErrUnauthorized), true
 	}
@@ -42,7 +47,7 @@ func (h *Host) ToolAskForm(sessionID, token string, args map[string]any) (string
 	if h.StoreInteraction == nil {
 		return "ask_form failed: conversation unavailable", true
 	}
-	if err := h.StoreInteraction(sessionID, nil, forms); err != nil {
+	if err := h.StoreInteraction(ctx, sessionID, nil, forms); err != nil {
 		return "ask_form failed: " + err.Error(), true
 	}
 	nFields := 0

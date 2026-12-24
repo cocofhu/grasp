@@ -56,7 +56,7 @@ func New(db *gorm.DB, mgr Runtime, opts Options) *Service {
 	}}
 }
 
-func (s *Service) ReplacePreview(rec previewtypes.PreviewPort) error {
+func (s *Service) ReplacePreview(ctx context.Context, rec previewtypes.PreviewPort) error {
 	var exposeKey *string
 	if k := strings.TrimSpace(rec.ExposeKey); k != "" {
 		exposeKey = &k
@@ -75,7 +75,7 @@ func (s *Service) ReplacePreview(rec previewtypes.PreviewPort) error {
 			row.Kind = previewtypes.PreviewPortKindPort
 		}
 	}
-	return s.db.Transaction(func(tx *gorm.DB) error {
+	return s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		selector := tx.Where("session_id = ?", rec.SessionID)
 		if err := selector.Delete(&previewschema.SessionPreviewPort{}).Error; err != nil {
 			return err
@@ -156,15 +156,6 @@ func (s *Service) ConversationPreviewSession(sessionID, user string) (sandboxapi
 		return sandboxapi.PreviewBinding{}, false
 	}
 	return s.bindings.OwnedConversation(sessionID, user)
-}
-
-// PinConversationArtifact updates the pin for the current Conversation sandbox.
-func (s *Service) PinConversationArtifact(sessionID, name string) error {
-	row, chat, ok := s.bindings.binding(sessionID, "")
-	if !ok || !row.Running {
-		return errors.New("session is not active")
-	}
-	return s.bindings.sessions.PinPreview(context.Background(), chat, name)
 }
 
 // ConversationMCPBinding resolves a running Conversation's sandbox, Agent capabilities

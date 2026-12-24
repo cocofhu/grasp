@@ -9,6 +9,7 @@ import (
 
 	"github.com/cocofhu/grasp/internal/plugintest"
 	grantsapi "github.com/cocofhu/grasp/plugins/agent/api/grants"
+	toolapi "github.com/cocofhu/grasp/plugins/agent/api/tool"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/attachments"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/message"
 )
@@ -129,7 +130,7 @@ func TestMCPDispatcher(t *testing.T) {
 
 	// Success requires a durable write scoped to the authenticated session.
 	var qs []message.ReactQuestion
-	h.StoreInteraction = func(id string, questions []message.ReactQuestion, forms []message.ReactForm) error {
+	h.StoreInteraction = func(_ context.Context, id string, questions []message.ReactQuestion, forms []message.ReactForm) error {
 		if id != sessionID || forms != nil {
 			t.Fatalf("wrong interaction %q: %+v", id, forms)
 		}
@@ -144,8 +145,10 @@ func TestMCPDispatcher(t *testing.T) {
 	if len(qs) != 1 || len(qs[0].Options) != 2 || !qs[0].AllowMultiple || qs[0].ID == "" || qs[0].Options[0].ID == "" {
 		t.Fatalf("pending question not recorded as expected: %+v", qs)
 	}
-	h.StoreInteraction = func(string, []message.ReactQuestion, []message.ReactForm) error { return fmt.Errorf("closed") }
-	if _, failed := h.ToolAskQuestion(sessionID, tok, map[string]any{"questions": []any{map[string]any{"prompt": "Choose?", "options": []any{"x", "y"}}}}); !failed {
+	h.StoreInteraction = func(context.Context, string, []message.ReactQuestion, []message.ReactForm) error {
+		return fmt.Errorf("closed")
+	}
+	if _, failed := h.ToolAskQuestion(t.Context(), toolapi.Invocation{SessionID: sessionID, Token: tok, Arguments: map[string]any{"questions": []any{map[string]any{"prompt": "Choose?", "options": []any{"x", "y"}}}}}); !failed {
 		t.Fatal("acknowledged rejected prompts")
 	}
 }
@@ -180,7 +183,7 @@ func TestSetArtifactPreview(t *testing.T) {
 
 	call(t, h, sessionID, tok, `{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"write_artifact","arguments":{"name":"page.html","content":"<html/>","kind":"html"}}}`)
 	got := ""
-	h.SetArtifactPreviewHook(func(rid, name string) error {
+	h.SetArtifactPreviewHook(func(_ context.Context, rid, name string) error {
 		got = rid + "|" + name
 		return nil
 	})
@@ -196,7 +199,7 @@ func TestSetArtifactPreview(t *testing.T) {
 		t.Fatal("set_artifact_preview with blank name should fail")
 	}
 
-	h.SetArtifactPreviewHook(func(rid, name string) error {
+	h.SetArtifactPreviewHook(func(_ context.Context, rid, name string) error {
 		return fmt.Errorf("pin failed")
 	})
 	if txt, isErr := toolText(t, call(t, h, sessionID, tok, `{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"set_artifact_preview","arguments":{"name":"page.html"}}}`)); !isErr {
@@ -215,7 +218,7 @@ func TestUploadImageArtifactSniffsContent(t *testing.T) {
 	h.SetActiveSession(sessionID, &grantsapi.AgentCapabilities{Tools: []string{"upload_image_artifact"}})
 
 	upload := func(name, body string) (string, bool) {
-		return h.runTool(sessionID, tok, "upload_image_artifact", map[string]any{"name": name, "content": body})
+		return h.runTool(t.Context(), sessionID, tok, "upload_image_artifact", map[string]any{"name": name, "content": body})
 	}
 	if out, failed := upload("shot.png", pngB64()); failed || !strings.Contains(out, "art-test") {
 		t.Fatalf("png header should pass: %q", out)
@@ -231,9 +234,10 @@ func TestUploadImageArtifactSniffsContent(t *testing.T) {
 	}
 }
 
-func (*memStore) GetRecord(context.Context, string, string) (attachments.Artifact, bool) {
-	return attachments.Artifact{}, false
+func (m *memStore) GetRecord(ctx context.Context, sessionID, name string) (attachments.Artifact, bool, error) {
+	content, found := m.Get(ctx, sessionID, name)
+	return attachments.Artifact{Content: content}, found, nil
 }
-func (*memStore) GetByID(context.Context, string) (attachments.Artifact, bool) {
-	return attachments.Artifact{}, false
+func (*memStore) GetByID(context.Context, string) (attachments.Artifact, bool, error) {
+	return attachments.Artifact{}, false, nil
 }

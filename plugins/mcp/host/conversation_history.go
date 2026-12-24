@@ -1,10 +1,12 @@
 package mcp
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 
 	"github.com/cocofhu/grasp/kernel/i18n"
+	toolapi "github.com/cocofhu/grasp/plugins/agent/api/tool"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/message"
 	mcpmsg "github.com/cocofhu/grasp/plugins/mcp/messages"
 )
@@ -15,7 +17,7 @@ type ConversationHistoryToolResult = message.ConversationHistoryToolResult
 type ConversationHistoryPage = message.ConversationHistoryPage
 
 type ConversationHistoryProvider interface {
-	ReadConversationHistory(sessionID string, req ConversationHistoryRequest) (ConversationHistoryPage, error)
+	ReadConversationHistory(ctx context.Context, sessionID string, req ConversationHistoryRequest) (ConversationHistoryPage, error)
 }
 
 func (h *Host) SetConversationHistoryProvider(provider ConversationHistoryProvider) {
@@ -24,7 +26,8 @@ func (h *Host) SetConversationHistoryProvider(provider ConversationHistoryProvid
 	h.mu.Unlock()
 }
 
-func (h *Host) GetConversationHistory(sessionID, token string, args map[string]any) (string, bool) {
+func (h *Host) GetConversationHistory(ctx context.Context, call toolapi.Invocation) (string, bool) {
+	sessionID, token, args := call.SessionID, call.Token, call.Arguments
 	if !h.authorize(sessionID, token) {
 		return "get_history failed: " + toolMessage(ErrUnauthorized), true
 	}
@@ -55,7 +58,7 @@ func (h *Host) GetConversationHistory(sessionID, token string, args map[string]a
 	if req.Limit < 1 || req.Limit > 50 {
 		return "get_history failed: limit must be between 1 and 50", true
 	}
-	page, err := provider.ReadConversationHistory(sessionID, req)
+	page, err := provider.ReadConversationHistory(ctx, sessionID, req)
 	if err != nil {
 		return "get_history failed: " + toolMessage(err), true
 	}

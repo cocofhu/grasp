@@ -11,7 +11,6 @@ import (
 	"testing"
 
 	"github.com/cocofhu/grasp/internal/plugintest"
-	"github.com/cocofhu/grasp/plugins/agent-loop/preview"
 	"github.com/cocofhu/grasp/plugins/agent/api/grants"
 	agentapi "github.com/cocofhu/grasp/plugins/agent/catalog/api"
 	"github.com/cocofhu/grasp/plugins/agent/catalog/api/clicatalog"
@@ -42,8 +41,7 @@ func TestArtifactFileMCPDeliveryAndHTTPRange(t *testing.T) {
 		ProjectID: project, SpaceID: "root", Status: sessionstate.Running, SandboxID: sb.ID})
 	arts := artifact.New(h.db, 0).Store
 	arts.LockSession = conversation.NewRecords(h.db).LockSession
-	var source *preview.Service
-	delivery := arts.NewDelivery(source.OpenArtifactSource, sandboxops.NewFileDelivery(h.db))
+	delivery := arts.NewDelivery(nil, sandboxops.NewFileDelivery(h.db))
 	body := []byte("%PDF-1.7\noriginal report bytes\n")
 	delivery.OpenSource = func(_ context.Context, sessionID, path string) (io.ReadCloser, string, error) {
 		if sessionID != "conversation-files" || path != "output/report.pdf" {
@@ -51,7 +49,7 @@ func TestArtifactFileMCPDeliveryAndHTTPRange(t *testing.T) {
 		}
 		return io.NopCloser(bytes.NewReader(body)), "conversation-files", nil
 	}
-	delivery.CurrentTurn = func(string) (attachments.Turn, error) {
+	delivery.CurrentTurn = func(context.Context, string) (attachments.Turn, error) {
 		return attachments.Turn{SessionID: "conversation-files", TurnID: "user-1", SandboxID: sb.ID}, nil
 	}
 	h.host.SetArtifactFiles(delivery)

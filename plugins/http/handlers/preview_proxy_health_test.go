@@ -18,7 +18,7 @@ func TestPreviewProxySandboxRecycled(t *testing.T) {
 	hn.host.SetPreviewStore(preview)
 	hn.fg.Seed(sandboxtest.LocalID("sb-dead"))
 	hn.fg.SetStatus(sandboxtest.LocalID("sb-dead"), "stopped")
-	_ = preview.ReplacePreview(mcp.PreviewPort{
+	_ = preview.ReplacePreview(t.Context(), mcp.PreviewPort{
 		SessionID: "run-d", Port: 3000,
 		SandboxName: sandboxtest.LocalID("sb-dead"), RegisteredAt: time.Now(),
 	})
@@ -43,7 +43,7 @@ func TestPreviewProxyUnhealthy(t *testing.T) {
 		"session": "127.0.0.1:34567",
 		"3000":    "127.0.0.1:1", // closed port → probe fail
 	})
-	_ = preview.ReplacePreview(mcp.PreviewPort{
+	_ = preview.ReplacePreview(t.Context(), mcp.PreviewPort{
 		SessionID: "run-u", Port: 3000, Healthy: true,
 		SandboxName: sandboxtest.LocalID("sb-uh"), RegisteredAt: time.Now(),
 	})

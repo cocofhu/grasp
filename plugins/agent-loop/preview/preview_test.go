@@ -28,7 +28,7 @@ func TestPreviewServiceCRUD(t *testing.T) {
 		SessionID: "r1", Port: 3000, Label: "web",
 		ProxyURL: "/preview/r1/3000/", Healthy: true, RegisteredAt: time.Now(),
 	}
-	if err := svc.ReplacePreview(rec); err != nil {
+	if err := svc.ReplacePreview(t.Context(), rec); err != nil {
 		t.Fatal(err)
 	}
 	active, err := svc.ActivePreview("r1")
@@ -40,7 +40,7 @@ func TestPreviewServiceCRUD(t *testing.T) {
 	}
 	rec.Label = "web2"
 	rec.Healthy = false
-	if err := svc.ReplacePreview(rec); err != nil {
+	if err := svc.ReplacePreview(t.Context(), rec); err != nil {
 		t.Fatal(err)
 	}
 	got, err := svc.ActivePreview("r1")
@@ -74,10 +74,10 @@ func TestPreviewServiceKeepsRegistrationsPerChat(t *testing.T) {
 	second.Port = 4000
 	second.ProxyURL = "/preview/r2/4000/"
 	second.RegisteredAt = time.Now().Add(time.Second)
-	if err := svc.ReplacePreview(first); err != nil {
+	if err := svc.ReplacePreview(t.Context(), first); err != nil {
 		t.Fatal(err)
 	}
-	if err := svc.ReplacePreview(second); err != nil {
+	if err := svc.ReplacePreview(t.Context(), second); err != nil {
 		t.Fatal(err)
 	}
 	old, err := svc.ActivePreview("r1")
@@ -93,13 +93,13 @@ func TestPreviewServiceKeepsRegistrationsPerChat(t *testing.T) {
 func TestPreviewServiceReplacesExternalPreviewWithSandboxPreview(t *testing.T) {
 	db := databasetest.TemporarySQLite(t)
 	svc := previewtest.New(db, nil, preview.Options{})
-	if err := svc.ReplacePreview(mcp.PreviewPort{
+	if err := svc.ReplacePreview(t.Context(), mcp.PreviewPort{
 		SessionID: "r1", Kind: mcp.PreviewKindURL, URL: "https://example.test/app",
 		Healthy: true, RegisteredAt: time.Now(),
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if err := svc.ReplacePreview(mcp.PreviewPort{
+	if err := svc.ReplacePreview(t.Context(), mcp.PreviewPort{
 		SessionID: "r1", SandboxName: "sb-1", Port: 3000,
 		Healthy: true, RegisteredAt: time.Now().Add(time.Second),
 	}); err != nil {
@@ -227,7 +227,7 @@ func TestProbeRequiresCurrentSandboxEndpoint(t *testing.T) {
 	}
 	fg.Seed(id)
 	rec := mcp.PreviewPort{SessionID: "chat", SandboxName: id, Port: 5173}
-	if err := svc.ReplacePreview(rec); err != nil {
+	if err := svc.ReplacePreview(t.Context(), rec); err != nil {
 		t.Fatal(err)
 	}
 	saved, err := svc.ActivePreview(rec.SessionID)

@@ -19,13 +19,12 @@ type Store interface {
 
 type readStore interface {
 	LookupContent(ctx context.Context, sessionID, name string) (string, bool, error)
-	GetRecord(ctx context.Context, sessionID, name string) (attachments.Artifact, bool)
-	Get(ctx context.Context, sessionID, name string) (string, bool)
-	GetByID(ctx context.Context, id string) (attachments.Artifact, bool)
+	GetRecord(ctx context.Context, sessionID, name string) (attachments.Artifact, bool, error)
+	GetByID(ctx context.Context, id string) (attachments.Artifact, bool, error)
 	BySession(ctx context.Context, sessionID string) ([]attachments.Artifact, error)
 	List(ctx context.Context, sessionID string) ([]attachments.Info, error)
 	ListVersions(ctx context.Context, id string) ([]attachments.Version, error)
-	GetVersion(ctx context.Context, id string, revision int) (attachments.Version, bool)
+	GetVersion(ctx context.Context, id string, revision int) (attachments.Version, bool, error)
 }
 
 type writeStore interface {
@@ -86,7 +85,10 @@ func checkRevisions(t *testing.T, store Store) {
 		if got := save(t, store, activeSession, name, change.kind, change.content); got != id {
 			t.Fatalf("Save changed ID from %q to %q", id, got)
 		}
-		row, ok := store.GetRecord(ctx, activeSession, name)
+		row, ok, err := store.GetRecord(ctx, activeSession, name)
+		if err != nil {
+			t.Fatal(err)
+		}
 		if !ok || row.ID != id || row.Revision != change.revision ||
 			row.Content != change.content || row.Kind != change.kind {
 			t.Fatalf("live revision %d = %+v, found=%v", change.revision, row, ok)
@@ -109,20 +111,20 @@ func checkRevisions(t *testing.T, store Store) {
 		if versions[i].Revision != revision || versions[i].Content != "" {
 			t.Fatalf("archived revision list entry %d = %+v", revision, versions[i])
 		}
-		got, ok := store.GetVersion(ctx, id, revision)
+		got, ok, err := store.GetVersion(ctx, id, revision)
+		if err != nil {
+			t.Fatal(err)
+		}
 		if !ok || got.ArtifactID != id || got.Revision != revision ||
 			got.Content != change.content {
 			t.Fatalf("GetVersion(%d) = %+v, found=%v", revision, got, ok)
 		}
 	}
-	if _, ok := store.GetVersion(ctx, id, 3); ok {
+	if _, ok, err := store.GetVersion(ctx, id, 3); err != nil || ok {
 		t.Error("GetVersion returned the current revision as an archived snapshot")
 	}
 	if got, found, err := store.LookupContent(ctx, activeSession, name); err != nil || !found || got != updated {
 		t.Fatalf("LookupContent = %q, %t, %v", got, found, err)
-	}
-	if got, ok := store.Get(ctx, activeSession, name); !ok || got != updated {
-		t.Errorf("Get = %q, found=%v", got, ok)
 	}
 	if rows, err := store.BySession(ctx, activeSession); err != nil || len(rows) != 1 || rows[0].ID != id || rows[0].Content != "" {
 		t.Errorf("BySession = %+v", rows)
@@ -132,19 +134,16 @@ func checkRevisions(t *testing.T, store Store) {
 func checkMissing(t *testing.T, store Store) {
 	ctx := t.Context()
 	const unknown = "absent"
-	if record, ok := store.GetRecord(ctx, activeSession, unknown); ok || record != (attachments.Artifact{}) {
+	if record, ok, err := store.GetRecord(ctx, activeSession, unknown); err != nil || ok || record != (attachments.Artifact{}) {
 		t.Errorf("missing GetRecord = %+v, found=%v", record, ok)
 	}
 	if got, found, err := store.LookupContent(ctx, activeSession, unknown); err != nil || found || got != "" {
 		t.Fatalf("missing LookupContent = %q, %t, %v", got, found, err)
 	}
-	if content, ok := store.Get(ctx, activeSession, unknown); ok || content != "" {
-		t.Errorf("missing Get = %q, found=%v", content, ok)
-	}
-	if record, ok := store.GetByID(ctx, unknown); ok || record != (attachments.Artifact{}) {
+	if record, ok, err := store.GetByID(ctx, unknown); err != nil || ok || record != (attachments.Artifact{}) {
 		t.Errorf("missing GetByID = %+v, found=%v", record, ok)
 	}
-	if version, ok := store.GetVersion(ctx, unknown, 1); ok || version != (attachments.Version{}) {
+	if version, ok, err := store.GetVersion(ctx, unknown, 1); err != nil || ok || version != (attachments.Version{}) {
 		t.Errorf("missing GetVersion = %+v, found=%v", version, ok)
 	}
 	if list, err := store.List(ctx, activeSession); err != nil || list == nil || len(list) != 0 {
@@ -165,7 +164,7 @@ func checkMissing(t *testing.T, store Store) {
 	}
 
 	save(t, store, activeSession, "empty.txt", "text", "")
-	if content, ok := store.Get(ctx, activeSession, "empty.txt"); !ok || content != "" {
+	if content, ok, err := store.LookupContent(ctx, activeSession, "empty.txt"); err != nil || !ok || content != "" {
 		t.Errorf("stored empty content = %q, found=%v", content, ok)
 	}
 }
@@ -175,10 +174,10 @@ func checkOrdinaryNames(t *testing.T, store Store) {
 	names := []string{"report.page.html", "feedback_index.json", "feedback.old.json"}
 	for _, name := range names {
 		id := save(t, store, activeSession, name, "text", "contents")
-		if row, ok := store.GetRecord(ctx, activeSession, name); !ok || row.ID != id {
+		if row, ok, err := store.GetRecord(ctx, activeSession, name); err != nil || !ok || row.ID != id {
 			t.Fatalf("missing %q", name)
 		}
-		if _, ok := store.GetByID(ctx, id); !ok {
+		if _, ok, err := store.GetByID(ctx, id); err != nil || !ok {
 			t.Fatalf("missing id %q", id)
 		}
 	}
@@ -287,7 +286,10 @@ func checkFailedSave(t *testing.T, store Store) {
 	if _, err := store.Save(ctx, activeSession, name, "image", "not-base64%%%"); err == nil {
 		t.Error("Save accepted invalid image bytes")
 	}
-	row, ok := store.GetByID(ctx, id)
+	row, ok, err := store.GetByID(ctx, id)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if !ok || row.Revision != 1 || attachments.ArtifactKind(row.Kind) != attachments.ArtifactKindText || row.Content != originalContent {
 		t.Fatalf("failed save changed the live row: %+v, found=%v", row, ok)
 	}
@@ -297,7 +299,7 @@ func checkFailedSave(t *testing.T, store Store) {
 	if got := save(t, store, activeSession, name, "text", "replacement"); got != id {
 		t.Errorf("valid retry changed ID from %q to %q", id, got)
 	}
-	if row, ok := store.GetByID(ctx, id); !ok || row.Revision != 2 {
+	if row, ok, err := store.GetByID(ctx, id); err != nil || !ok || row.Revision != 2 {
 		t.Errorf("valid retry revision = %+v, found=%v", row, ok)
 	}
 }
@@ -335,7 +337,7 @@ func checkDeletion(t *testing.T, store Store) {
 
 func requireDeleted(t *testing.T, store Store, id string) {
 	t.Helper()
-	if row, ok := store.GetByID(t.Context(), id); ok {
+	if row, ok, err := store.GetByID(t.Context(), id); err != nil || ok {
 		t.Errorf("deleted live artifact remains: %+v", row)
 	}
 	if rows, err := store.ListVersions(t.Context(), id); err != nil || len(rows) != 0 {

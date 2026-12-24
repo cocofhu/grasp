@@ -95,7 +95,7 @@ func conversationContextSnapshot(t *testing.T, l i18n.Tag) map[string]string {
 	render("preamble", false)
 	render("preamble_compact", true)
 
-	page, err := svc.ReadConversationHistory(sb.SessionID, mcp.ConversationHistoryRequest{View: "summary", Language: l})
+	page, err := svc.ReadConversationHistory(t.Context(), sb.SessionID, mcp.ConversationHistoryRequest{View: "summary", Language: l})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -156,7 +156,7 @@ func emptySummary(t *testing.T, l i18n.Tag, title, contextID string) string {
 	if err := db.Model(&conversationschema.Conversation{}).Where("id = ?", sb.SessionID).Updates(map[string]any{"title": title, "context_id": contextID}).Error; err != nil {
 		t.Fatal(err)
 	}
-	page, err := svc.ReadConversationHistory(sb.SessionID, mcp.ConversationHistoryRequest{View: "summary", Language: l})
+	page, err := svc.ReadConversationHistory(t.Context(), sb.SessionID, mcp.ConversationHistoryRequest{View: "summary", Language: l})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -174,7 +174,7 @@ func conversationTurnTexts(l i18n.Tag) []string {
 func historyToolErrors(t *testing.T, l i18n.Tag, svc *history.Service, db *gorm.DB) []string {
 	t.Helper()
 	var out []string
-	_, err := (&history.Service{}).ReadConversationHistory("x", mcp.ConversationHistoryRequest{Language: l})
+	_, err := (&history.Service{}).ReadConversationHistory(t.Context(), "x", mcp.ConversationHistoryRequest{Language: l})
 	out = append(out, err.Error())
 	_, err = historytest.ArtifactRevision(l, chatref.Reference{})
 	out = append(out, err.Error())
@@ -183,7 +183,7 @@ func historyToolErrors(t *testing.T, l i18n.Tag, svc *history.Service, db *gorm.
 		Page:      mcp.ConversationHistoryRequest{Language: l},
 	})
 	out = append(out, err.Error())
-	_, err = svc.ReadReference("current-generation", "ref-x", mcp.ConversationHistoryRequest{View: "summary", Language: l})
+	_, err = svc.ReadReference(t.Context(), "current-generation", "ref-x", mcp.ConversationHistoryRequest{View: "summary", Language: l})
 	out = append(out, err.Error())
 	return out
 }

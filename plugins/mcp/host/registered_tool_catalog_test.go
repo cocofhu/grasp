@@ -13,23 +13,33 @@ import (
 	"github.com/cocofhu/grasp/plugins/mcp/toolregtest"
 )
 
+func describeGroup(group toolapi.Group, l i18n.Tag) []map[string]any {
+	var out []map[string]any
+	for _, tool := range newToolHost(nil).tools.Group(group) {
+		out = append(out, tool.Describe(l))
+	}
+	return out
+}
+
 func artifactTools(l i18n.Tag) []map[string]any {
-	return newToolHost(nil).tools.DescribeGroup(toolapi.Base, l)
+	return describeGroup(toolapi.Base, l)
 }
 
 func fileTools(l i18n.Tag) []map[string]any {
-	return newToolHost(nil).tools.DescribeGroup(toolapi.Files, l)
+	return describeGroup(toolapi.Files, l)
 }
 
 // Conversation's negative capability contract also checks the retired tool name.
 const liveUpdateTool = "live_update"
 
 func conversationHistoryTool(l i18n.Tag) map[string]any {
-	return newToolHost(nil).tools.Describe(toolapi.ToolName(toolNameGetHistory), l)
+	tool, _ := newToolHost(nil).tools.Lookup(toolapi.ToolName(toolNameGetHistory))
+	return tool.Describe(l)
 }
 
 func referenceTool(l i18n.Tag) map[string]any {
-	return newToolHost(nil).tools.Describe(toolapi.ToolName(toolNameReadReference), l)
+	tool, _ := newToolHost(nil).tools.Lookup(toolapi.ToolName(toolNameReadReference))
+	return tool.Describe(l)
 }
 
 func selectedToolProviders(t *testing.T) []toolapi.ProviderName {
@@ -126,7 +136,7 @@ func TestDeselectedToolsAreUnavailableEvenWithAnExplicitGrant(t *testing.T) {
 			if got := h.listedTools(id); len(got) != 0 {
 				t.Fatalf("disabled %s visible in %v", name, got)
 			}
-			if msg, failed := h.runTool(id, token, name, nil); !failed || msg != "unknown tool: "+name {
+			if msg, failed := h.runTool(t.Context(), id, token, name, nil); !failed || msg != "unknown tool: "+name {
 				t.Fatalf("disabled %s dispatched: %q", name, msg)
 			}
 		}

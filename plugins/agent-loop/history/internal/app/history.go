@@ -81,7 +81,7 @@ func encodeConversationCursor(cursor conversationCursor) string {
 	return base64.RawURLEncoding.EncodeToString(data)
 }
 
-func (s *ConversationHistoryService) boundSession(l i18n.Tag, sessionID string) (*transcript.Session, error) {
+func (s *ConversationHistoryService) boundSession(ctx context.Context, l i18n.Tag, sessionID string) (*transcript.Session, error) {
 	unavailable := errors.New(i18n.Text(l, mcpmsg.HistoryUnavailable, nil))
 	if s.reader == nil || s.binding == nil {
 		return nil, unavailable
@@ -90,7 +90,7 @@ func (s *ConversationHistoryService) boundSession(l i18n.Tag, sessionID string) 
 	if !ok || sb.SessionID != sessionID || sessionID == "" {
 		return nil, unavailable
 	}
-	session, err := s.reader.BoundHistorySession(context.Background(), sb.SessionID, sb.ID, sb.Profile)
+	session, err := s.reader.BoundHistorySession(ctx, sb.SessionID, sb.ID, sb.Profile)
 	if err != nil {
 		return nil, unavailable
 	}
@@ -99,14 +99,14 @@ func (s *ConversationHistoryService) boundSession(l i18n.Tag, sessionID string) 
 
 // CanReadConversationHistory checks the same live binding used by the read.
 func (s *ConversationHistoryService) CanReadConversationHistory(sessionID string) bool {
-	_, err := s.boundSession(i18n.EN, sessionID)
+	_, err := s.boundSession(context.Background(), i18n.EN, sessionID)
 	return err == nil
 }
 
 // ReadConversationHistory reads the original message rows; no artifact or
 // secondary conversation store is created. Cursors cannot cross session scope.
-func (s *ConversationHistoryService) ReadConversationHistory(sessionID string, req mcp.ConversationHistoryRequest) (mcp.ConversationHistoryPage, error) {
-	session, err := s.boundSession(req.Language, sessionID)
+func (s *ConversationHistoryService) ReadConversationHistory(ctx context.Context, sessionID string, req mcp.ConversationHistoryRequest) (mcp.ConversationHistoryPage, error) {
+	session, err := s.boundSession(ctx, req.Language, sessionID)
 	if err != nil {
 		return mcp.ConversationHistoryPage{Messages: []mcp.ConversationHistoryMessage{}}, err
 	}
@@ -114,7 +114,7 @@ func (s *ConversationHistoryService) ReadConversationHistory(sessionID string, r
 	if session.ContextID != "" {
 		title = i18n.Text(req.Language, agentloopmsg.HistoryNewConversation, nil)
 	}
-	return s.readSession(context.Background(), historyScope{SessionID: session.ID, ContextID: session.ContextID, Title: title}, req)
+	return s.readSession(ctx, historyScope{SessionID: session.ID, ContextID: session.ContextID, Title: title}, req)
 }
 
 // readSession pages one conversation inside scope. It does not check the
@@ -216,12 +216,12 @@ const historySummaryRunes = 2000
 
 // ReadReference reads a product or conversation explicitly attached to the
 // current conversation.
-func (s *ConversationHistoryService) ReadReference(sessionID, refID string, req mcp.ConversationHistoryRequest) (mcp.ConversationHistoryPage, error) {
-	ref, err := s.attachedReference(req.Language, sessionID, refID)
+func (s *ConversationHistoryService) ReadReference(ctx context.Context, sessionID, refID string, req mcp.ConversationHistoryRequest) (mcp.ConversationHistoryPage, error) {
+	ref, err := s.attachedReference(ctx, req.Language, sessionID, refID)
 	if err != nil {
 		return emptyReferencePage(), err
 	}
-	return s.references().Read(context.Background(), chatref.ReferenceReadRequest{SessionID: sessionID, Reference: *ref, Page: req})
+	return s.references().Read(ctx, chatref.ReferenceReadRequest{SessionID: sessionID, Reference: *ref, Page: req})
 }
 
 func emptyReferencePage() mcp.ConversationHistoryPage {
@@ -244,8 +244,8 @@ func (s *ConversationHistoryService) readAttachedConversation(ctx context.Contex
 
 // ResolveArtifactReference resolves only handles attached to this destination.
 // The MCP host checks the destination's live token before calling it.
-func (s *ConversationHistoryService) ResolveArtifactReference(l i18n.Tag, sessionID, refID string) (string, int, error) {
-	ref, err := s.attachedReference(l, sessionID, refID)
+func (s *ConversationHistoryService) ResolveArtifactReference(ctx context.Context, l i18n.Tag, sessionID, refID string) (string, int, error) {
+	ref, err := s.attachedReference(ctx, l, sessionID, refID)
 	if err != nil {
 		return "", 0, err
 	}
@@ -253,8 +253,8 @@ func (s *ConversationHistoryService) ResolveArtifactReference(l i18n.Tag, sessio
 	return ref.Target, revision, err
 }
 
-func (s *ConversationHistoryService) attachedReference(l i18n.Tag, sessionID, refID string) (*chatref.Reference, error) {
-	session, err := s.boundSession(l, sessionID)
+func (s *ConversationHistoryService) attachedReference(ctx context.Context, l i18n.Tag, sessionID, refID string) (*chatref.Reference, error) {
+	session, err := s.boundSession(ctx, l, sessionID)
 	if err != nil {
 		return nil, err
 	}
@@ -262,7 +262,7 @@ func (s *ConversationHistoryService) attachedReference(l i18n.Tag, sessionID, re
 	if refID == "" {
 		return nil, errors.New("ref is required")
 	}
-	ref, err := s.reader.AttachedReference(context.Background(), session.ID, session.ContextID, refID)
+	ref, err := s.reader.AttachedReference(ctx, session.ID, session.ContextID, refID)
 	if err != nil {
 		return nil, err
 	}

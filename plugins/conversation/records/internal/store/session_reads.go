@@ -56,8 +56,16 @@ func (s *Records) SubscriptionVersion(ctx context.Context, id string) (*api.Sess
 }
 
 func (s *Records) Load(id string) (*api.Session, error) {
+	return loadSession(s.connection(), id)
+}
+
+func (s *Records) LoadContext(ctx context.Context, id string) (*api.Session, error) {
+	return loadSession(s.db.For(ctx).WithContext(ctx), id)
+}
+
+func loadSession(db *gorm.DB, id string) (*api.Session, error) {
 	var row conversationschema.Conversation
-	if err := s.connection().Where("id = ?", strings.TrimSpace(id)).First(&row).Error; err != nil {
+	if err := db.Where("id = ?", strings.TrimSpace(id)).First(&row).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, apperr.New(http.StatusNotFound, conversationcodes.SessionNotFound, "conversation not found", nil)
 		}

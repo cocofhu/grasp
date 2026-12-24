@@ -125,7 +125,7 @@ func TestContextPreambleReplaysSteers(t *testing.T) {
 	if err != nil || !strings.Contains(pre, "[用户·回合中补充] 顺便加上测试\n[助手] 登录和测试都完成了") {
 		t.Fatalf("steer missing from the preamble: %s %v", pre, err)
 	}
-	page, err := svc.ReadConversationHistory(sb.SessionID, mcp.ConversationHistoryRequest{Language: i18n.ZH, View: "messages", Limit: 2})
+	page, err := svc.ReadConversationHistory(t.Context(), sb.SessionID, mcp.ConversationHistoryRequest{Language: i18n.ZH, View: "messages", Limit: 2})
 	if err != nil || len(page.Messages) != 2 || page.Messages[1].ID != rows[1].ID {
 		t.Fatalf("expected the persisted reply in history: %+v, %v", page, err)
 	}
@@ -155,7 +155,7 @@ func TestContextPreambleKeepsMidConversationUserCorrections(t *testing.T) {
 	if err != nil || !strings.Contains(pre, "改用 React，取消支付功能") || !strings.Contains(pre, "较新的更正优先") || !strings.Contains(pre, "较早的 18 条对话正文") {
 		t.Fatalf("middle correction disappeared: %s %v", pre, err)
 	}
-	page, err := svc.ReadConversationHistory(sb.SessionID, mcp.ConversationHistoryRequest{View: "summary", Limit: 2})
+	page, err := svc.ReadConversationHistory(t.Context(), sb.SessionID, mcp.ConversationHistoryRequest{View: "summary", Limit: 2})
 	if err != nil || !strings.Contains(page.Summary, "改用 React，取消支付功能") {
 		t.Fatalf("summary lost correction: %+v %v", page, err)
 	}

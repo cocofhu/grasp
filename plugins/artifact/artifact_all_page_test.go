@@ -40,7 +40,10 @@ func TestArtifactAllPage(t *testing.T) {
 			t.Fatalf("AllPage session_title: got %q", a.SessionTitle)
 		}
 	}
-	rec, ok := arts.GetByID(id)
+	rec, ok, err := arts.GetByID(t.Context(), id)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if !ok || rec.Content != "hi" {
 		t.Fatalf("GetByID should include Content: %+v ok=%v", rec, ok)
 	}

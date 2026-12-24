@@ -2,13 +2,15 @@
 package tools
 
 import (
+	"context"
+
 	"github.com/cocofhu/grasp/kernel/i18n"
 	toolapi "github.com/cocofhu/grasp/plugins/agent/api/tool"
 	referencemsg "github.com/cocofhu/grasp/plugins/reference/messages"
 )
 
 type Host interface {
-	ReadReference(string, string, map[string]any) (string, bool)
+	ReadReference(context.Context, toolapi.Invocation) (string, bool)
 }
 type actions struct {
 	ReadReference toolapi.Handler
@@ -16,7 +18,7 @@ type actions struct {
 
 func Bind(host Host) []toolapi.Tool {
 	return declarations(actions{
-		ReadReference: toolapi.Bind(host.ReadReference),
+		ReadReference: host.ReadReference,
 	})
 }
 

@@ -241,25 +241,28 @@ func visible(row *storedArtifact) (attachments.Artifact, bool) {
 }
 
 func (f *Fake) LookupContent(ctx context.Context, sessionID, name string) (string, bool, error) {
-	content, found := f.Get(ctx, sessionID, name)
-	return content, found, nil
+	row, ok, err := f.GetRecord(ctx, sessionID, name)
+	return row.Content, ok, err
 }
 
-func (f *Fake) GetRecord(_ context.Context, sessionID, name string) (attachments.Artifact, bool) {
+func (f *Fake) GetRecord(ctx context.Context, sessionID, name string) (attachments.Artifact, bool, error) {
+	if err := ctx.Err(); err != nil {
+		return attachments.Artifact{}, false, err
+	}
 	f.mu.RLock()
 	defer f.mu.RUnlock()
-	return visible(f.byName[artifactKey{sessionID: sessionID, name: name}])
+	row, ok := visible(f.byName[artifactKey{sessionID: sessionID, name: name}])
+	return row, ok, nil
 }
 
-func (f *Fake) Get(ctx context.Context, sessionID, name string) (string, bool) {
-	row, ok := f.GetRecord(ctx, sessionID, name)
-	return row.Content, ok
-}
-
-func (f *Fake) GetByID(_ context.Context, id string) (attachments.Artifact, bool) {
+func (f *Fake) GetByID(ctx context.Context, id string) (attachments.Artifact, bool, error) {
+	if err := ctx.Err(); err != nil {
+		return attachments.Artifact{}, false, err
+	}
 	f.mu.RLock()
 	defer f.mu.RUnlock()
-	return visible(f.byID[id])
+	row, ok := visible(f.byID[id])
+	return row, ok, nil
 }
 
 func (f *Fake) BySession(ctx context.Context, sessionID string) ([]attachments.Artifact, error) {
@@ -320,14 +323,17 @@ func (f *Fake) ListVersions(_ context.Context, id string) ([]attachments.Version
 	return result, nil
 }
 
-func (f *Fake) GetVersion(_ context.Context, id string, revision int) (attachments.Version, bool) {
+func (f *Fake) GetVersion(ctx context.Context, id string, revision int) (attachments.Version, bool, error) {
+	if err := ctx.Err(); err != nil {
+		return attachments.Version{}, false, err
+	}
 	f.mu.RLock()
 	defer f.mu.RUnlock()
 	row := f.byID[id]
 	if row == nil || revision < 1 || revision > len(row.archive) {
-		return attachments.Version{}, false
+		return attachments.Version{}, false, nil
 	}
-	return archivedVersion(row.archive[revision-1].record), true
+	return archivedVersion(row.archive[revision-1].record), true, nil
 }
 
 func (f *Fake) OpenFile(ctx context.Context, ref attachments.FileRef) (attachments.File, error) {

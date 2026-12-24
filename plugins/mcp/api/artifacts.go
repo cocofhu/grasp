@@ -9,9 +9,8 @@ import (
 // ArtifactStore is the subset of the bound service used by the selected tools.
 type ArtifactStore interface {
 	Save(context.Context, string, string, string, string) (string, error)
-	Get(context.Context, string, string) (string, bool)
-	GetRecord(context.Context, string, string) (attachments.Artifact, bool)
-	GetByID(context.Context, string) (attachments.Artifact, bool)
+	GetRecord(context.Context, string, string) (attachments.Artifact, bool, error)
+	GetByID(context.Context, string) (attachments.Artifact, bool, error)
 	List(context.Context, string) ([]attachments.Info, error)
 }
 
@@ -27,7 +26,7 @@ type ArtifactFiles interface {
 type ArtifactAccess struct {
 	Store ArtifactStore
 	Files ArtifactFiles
-	Pin   func(sessionID, name string) error
+	Pin   func(ctx context.Context, sessionID, name string) error
 }
 
 // DeliveredFile is the transport representation returned by a file tool.
