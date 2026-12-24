@@ -16,48 +16,55 @@ import (
 func TestProductsAreReproducibleAndTrimmed(t *testing.T) {
 	for _, name := range []string{"full", "headless", "development", "minimal"} {
 		t.Run(name, func(t *testing.T) {
-			out := t.TempDir()
-			emit := func() ([]byte, []byte) {
-				if err := writeProduct("../..", "profiles/"+name+".yaml", out); err != nil {
-					t.Fatal(err)
-				}
-				read := func(file string) []byte {
-					data, err := os.ReadFile(filepath.Join(out, file))
-					if err != nil {
-						t.Fatal(err)
-					}
-					return data
-				}
-				return read("profile.json"), read("openapi.json")
-			}
-			inventory, contract := emit()
-			next, again := emit()
-			if !bytes.Equal(inventory, next) || !bytes.Equal(contract, again) {
-				t.Fatal("repeated generation changed the output")
-			}
-			var profile product
-			var api struct {
-				Paths      map[string]object
-				Components object
-			}
-			if err := json.Unmarshal(inventory, &profile); err != nil {
-				t.Fatal(err)
-			}
-			if err := json.Unmarshal(contract, &api); err != nil {
-				t.Fatal(err)
-			}
+			profile, api := reproducibleProduct(t, "profiles/"+name+".yaml")
 			checkReferenceContract(t, name, at(api.Components, "schemas"))
 			checkEmbedContract(t, profile, api.Paths)
+			checkOwnedRoutes(t, profile, api)
 			if name == "minimal" {
 				checkMinimalComponents(t, api.Components)
 			}
-			for owner, path := range map[string]string{"web": "/", "page-harness": "/preview-pick.js", "reference": "/conversations/{id}/references/search", "artifact": "/artifacts", "workspace-changes": "/conversations/{id}/changes", "conversation": "/conversations/{id}/messages"} {
-				if _, ok := api.Paths[path]; ok != slices.Contains(profile.Plugins, owner) {
-					t.Fatalf("unexpected %s availability %t", path, ok)
-				}
-			}
 		})
 	}
+}
+
+type productContract struct {
+	Paths      map[string]object
+	Components object
+}
+
+func emitProduct(t *testing.T, manifest, out string) ([]byte, []byte) {
+	t.Helper()
+	if err := writeProduct("../..", manifest, out); err != nil {
+		t.Fatal(err)
+	}
+	read := func(file string) []byte {
+		t.Helper()
+		data, err := os.ReadFile(filepath.Join(out, file))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return data
+	}
+	return read("profile.json"), read("openapi.json")
+}
+
+func reproducibleProduct(t *testing.T, manifest string) (product, productContract) {
+	t.Helper()
+	out := t.TempDir()
+	inventory, contract := emitProduct(t, manifest, out)
+	next, again := emitProduct(t, manifest, out)
+	if !bytes.Equal(inventory, next) || !bytes.Equal(contract, again) {
+		t.Fatal("repeated generation changed the output")
+	}
+	var profile product
+	var api productContract
+	if err := json.Unmarshal(inventory, &profile); err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(contract, &api); err != nil {
+		t.Fatal(err)
+	}
+	return profile, api
 }
 
 func checkEmbedContract(t *testing.T, profile product, paths map[string]object) {
@@ -81,6 +88,22 @@ func checkEmbedContract(t *testing.T, profile product, paths map[string]object) 
 	for path := range paths {
 		if strings.Contains(path, "/embed-") {
 			t.Fatalf("headless product advertises %s", path)
+		}
+	}
+}
+
+func checkOwnedRoutes(t *testing.T, profile product, api productContract) {
+	t.Helper()
+	for owner, path := range map[string]string{
+		"web":               "/",
+		"page-harness":      "/preview-pick.js",
+		"reference":         "/conversations/{id}/references/search",
+		"artifact":          "/artifacts",
+		"workspace-changes": "/conversations/{id}/changes",
+		"conversation":      "/conversations/{id}/messages",
+	} {
+		if _, ok := api.Paths[path]; ok != slices.Contains(profile.Plugins, owner) {
+			t.Fatalf("unexpected %s availability %t", path, ok)
 		}
 	}
 }
@@ -130,25 +153,9 @@ func checkReferenceContract(t *testing.T, name string, schemas object) {
 }
 
 func TestPageHarnessCanBeOmittedWithWeb(t *testing.T) {
-	out := t.TempDir()
-	const profile = "cmd/gen-plugins/testdata/without-page-harness.yaml"
-	if err := writeProduct("../..", profile, out); err != nil {
-		t.Fatal(err)
-	}
-	var inventory product
-	var api struct {
-		Paths      map[string]json.RawMessage
-		Components object
-	}
-	for file, dst := range map[string]any{"profile.json": &inventory, "openapi.json": &api} {
-		data, err := os.ReadFile(filepath.Join(out, file))
-		if err != nil {
-			t.Fatal(err)
-		}
-		if err := json.Unmarshal(data, dst); err != nil {
-			t.Fatal(err)
-		}
-	}
+	inventory, api := reproducibleProduct(t, "cmd/gen-plugins/testdata/without-page-harness.yaml")
+	checkEmbedContract(t, inventory, api.Paths)
+	checkOwnedRoutes(t, inventory, api)
 	if slices.Contains(inventory.Plugins, "page-harness") || slices.Contains(inventory.Routes, "GET /preview-pick.js") || api.Paths["/preview-pick.js"] != nil {
 		t.Fatal("excluded picker leaked into the product")
 	}
