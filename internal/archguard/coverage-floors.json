@@ -1,6 +1,7 @@
 {
   "agentcatalog": 81,
   "artifact": 84,
+  "artifactdelivery": 99,
   "audit": 87,
   "browser": 55,
   "changes": 83,
