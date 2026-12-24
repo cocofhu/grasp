@@ -140,7 +140,7 @@ recreation and Kubernetes API fixtures. Run each module from its directory.
 (cd sandbox-gateway/link && go test -race ./...)
 (cd sandbox-gateway/gateway && go test -race ./...)
 (cd sandbox-gateway/sandbox && go test -race ./internal/daemon)
-(cd server && go test -race ./internal/gateway ./internal/sshgateway)
+go test -race ./plugins/sandbox/gateway ./plugins/sandbox/ssh
 ```
 
 Before production cutover, verify shared-database ownership and stale
@@ -173,7 +173,6 @@ allocating. Run only the named test, since other live tests start coding agents.
    listener. Keep both listeners separate from production traffic.
 
 ```sh
-cd server
 export GRASP_LIVE_RUNNER=1
 export GRASP_LIVE_RESUME_DRIVER=kubernetes  # docker, kubernetes or e2b
 export GRASP_RUNTIME_BUNDLE=/tmp/grasp-test-runtime/sandbox-runtime.tgz
@@ -181,7 +180,7 @@ export GRASP_LINK_TLS_DIR=/private/test-tls
 export GRASP_LINK_TLS_ADDR=192.0.2.10:9443
 export GRASP_LIVE_INJECT_LISTEN=127.0.0.1:9080
 export GRASP_LIVE_INJECT_ADVERTISE=https://test-bundles.example.org
-go test -count=1 -timeout=25m -v ./internal/gateway -run '^TestLiveRunnerWorkspaceResume$'
+go test -count=1 -timeout=25m -v ./plugins/sandbox/gateway -run '^TestLiveRunnerWorkspaceResume$'
 ```
 
 The test writes a random file through the Runtime SSH stream. On Docker and

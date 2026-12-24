@@ -11,10 +11,14 @@ import (
 	"github.com/cocofhu/grasp/plugins/http/handlers"
 )
 
-func TestCompiledReferenceEndpointsRequireConversation(t *testing.T) {
+func TestCompiledReferenceEndpointsWithoutServices(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	r := newPlatform(&handlers.Handlers{}, nil)
-	for _, path := range []string{"/api/conversations/references/search", "/api/conversations/id/references/search"} {
+	for _, path := range []string{
+		"/api/conversations/references/search",
+		"/api/conversations/id/references/search",
+		"/mcp/sessions/id/references/ref",
+	} {
 		w := httptest.NewRecorder()
 		r.ServeHTTP(w, httptest.NewRequest(http.MethodGet, path, nil))
 		want := http.StatusNotFound

@@ -348,22 +348,19 @@ readiness. Measure layout after the assertion succeeds.
 1. **Project and session scope** — Workspaces in the same project share a sandbox.
    Use the session ID for tools, artifacts, previews and history. A sandbox ID
    alone cannot identify a conversation.
-2. **`submit_mr` list-first idempotency** — List open → create → parse
-   already-exists / no-commits-between; non-zero create must not mean hard fail;
-   idempotent success may leave empty `mr_url`. (PR #13 · git SKILL)
-3. **Path-filtered CI blind spot** — Docs-only / root-only / cross-module PRs may
+2. **Path-filtered CI blind spot** — Docs-only / root-only / cross-module PRs may
    skip module jobs. The always-on `ci` gate runs actionlint and shellcheck,
    and is still not module proof. Still run local suites for trees you actually touched.
-4. **Runtime updates** — Build Server, Runner and the Runtime bundle together.
+3. **Runtime updates** — Build Server, Runner and the Runtime bundle together.
    Existing projects load the new bundle on cold recreation. Test credentials,
    repository checkout, desktop and IDE startup in a new project.
 
-5. **Preview script** — Edit `plugins/page-harness/assets/preview-pick.js`.
+4. **Preview script** — Edit `plugins/page-harness/assets/preview-pick.js`.
    Go and Vite use the same source. Verify previews with the plugin enabled
    and with `cmd/gen-plugins/testdata/without-page-harness.yaml` selected.
-6. **Queue recovery** — Rebuild chat state from the session's pending turns,
+5. **Queue recovery** — Rebuild chat state from the session's pending turns,
    receipts and messages. A client retry carries the original request ID.
-7. **Chinese text in server code** — Shell copy belongs in `web/src/locales` and plugin translations in `plugins/<name>/locales`. An API
+6. **Chinese text in server code** — Shell copy belongs in `web/src/locales` and plugin translations in `plugins/<name>/locales`. An API
    error carries an `apperr` code the browser translates, or is a catalog error
    (`i18n.NewError`) the server renders in the request's `Accept-Language`.
    Built-in Agent instructions and MCP descriptions use `i18n.EN` regardless
@@ -372,7 +369,7 @@ readiness. Measure layout after the assertion succeeds.
    and run `go test ./kernel/i18n -update` from the repository root.
    `internal/i18nguard` fails on any Chinese string literal outside the entries of
    its `allowlist.json`, each of which states why it stays.
-8. **Enum literals in server code** — A fixed set of string values is a named
+7. **Enum literals in server code** — A fixed set of string values is a named
    type marked `//grasp:enum`, with its constants in the same file. Define
    persisted and API values in the owning plugin, as in
    `plugins/conversation/records/api/message/enums.go`. Compare, assign and
@@ -389,7 +386,7 @@ readiness. Measure layout after the assertion succeeds.
    match for the bare comparison and status-like field rules fails the guard.
    An `allowlist.json` entry must use `path#Decl` and explain why the literal stays.
    A type with a single value that never types a field is a plain constant, not an enum.
-9. **API error codes** — Browser-facing errors are `*apperr.Error` values with a
+8. **API error codes** — Browser-facing errors are `*apperr.Error` values with a
    typed `apperr.Code` from `plugins/<name>/errors.yaml` or `kernel/errors/errors.yaml`, written by
    `writeError` / `writeErrorStatus` (handlers) or `writeAuthError` (auth). One
    code means one thing and keeps one HTTP status. Declare `kind` and supply both languages in
@@ -401,7 +398,7 @@ readiness. Measure layout after the assertion succeeds.
    registration imports and the two Web error manifests. Preserve the wire
    `code`, namespaced `id` and `kind`. Errors the server renders into stored
    records use `i18n.NewError` instead (see `docs/dev/agent-i18n.md`).
-10. **Module boundaries in server code** — The root and plugin `architecture.json` files
+9. **Module boundaries in server code** — The root and plugin `architecture.json` files
     assign each package to a module, give each module a layer
     (platform < domain < app < entry < root) and list the modules it may use.
     `internal/archguard` fails when code uses a higher layer or an undeclared
@@ -424,7 +421,7 @@ readiness. Measure layout after the assertion succeeds.
     transaction and is not for new code. These boundaries are checked by
     guards, not by the compiler, and `api` types are not yet tested to
     round-trip through JSON.
-11. **Engineering gates** — Refactors must not change behavior: JSON snapshots,
+10. **Engineering gates** — Refactors must not change behavior: JSON snapshots,
     the database schema snapshot and test assertions stay the same, and `move:`
     commits contain only renames and import changes. Never add the
     `arch-exception` or `schema-change` label, raise an allowlist entry or a cap,
@@ -434,7 +431,7 @@ readiness. Measure layout after the assertion succeeds.
     existing modules can be added directly. Moving or removing registrations,
     changing module definitions or editing global architecture policy requires
     the maintainer's label.
-12. **Documentation and comment language** — Write `MODULE.md`, `SEAM.md`,
+11. **Documentation and comment language** — Write `MODULE.md`, `SEAM.md`,
     and Go comments in English. Follow the existing i18n rules for user-facing
     text. Use the [module template](docs/dev/module-template.md) and
     [seam template](docs/dev/seam-template.md). Refresh a module's owned tables
