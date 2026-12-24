@@ -20,7 +20,7 @@ import (
 	"github.com/cocofhu/grasp/plugins/artifact/httpapi"
 	"github.com/cocofhu/grasp/plugins/artifact/tools"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/attachments"
-	records "github.com/cocofhu/grasp/plugins/conversation/records/api/storage"
+	conversation "github.com/cocofhu/grasp/plugins/conversation/records/api/storage"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 	transport "github.com/cocofhu/grasp/plugins/http/artifacts"
 	toolregistry "github.com/cocofhu/grasp/plugins/mcp/api"
@@ -148,7 +148,7 @@ func (r *archivedReply) AppendDeliveryToReply(_ context.Context, _, _, _ string,
 func TestSendArchivedVersionSurvivesMissingLiveFile(t *testing.T) {
 	db, id := missingLiveFile(t)
 	out, err := artifact.Register(registry.Env{}, artifact.Inputs{
-		DB: db, ArtifactSessions: records.NewRecords(db).ArtifactSessions, LockSession: func(context.Context, string) error { return nil },
+		DB: db, ArtifactSessions: conversation.NewRecords(db).ArtifactSessions, LockSession: func(context.Context, string) error { return nil },
 	})
 	if err != nil {
 		t.Fatal(err)
