@@ -2,6 +2,8 @@
 
 业务能力在构建时选定。每份产品由一个 Go 程序、接口文档、编译清单和按需生成的 Web 静态文件组成。运行时按生成的 Go 调用顺序组装依赖，无需扫描目录或下载代码。所有插件与服务进程共享权限，部署前需要审查源码。部署与故障演练见[运维指南](../../deploy/README.md)。
 
+新增或调整业务边界前，先用[插件设计准则](plugin-design.md)确定数据所有者、最小对外能力以及裁剪时需要验证的入口。各插件 README 记录本插件的具体约束。
+
 ## 从目录找代码
 
 ```text
@@ -10,7 +12,7 @@ kernel/
   i18n/                           语言选择和独立词典渲染
   errors/                         通用错误、错误分类和响应协议
   config/                         读取环境变量与解析时长
-  registry/                       类型槽、注册表、冲突检查与冻结
+  registry/                       类型化装配、注册表、冲突检查与冻结
   lifecycle/                      顺序启动、失败回滚与逆序释放
   scope/                          取消、等待和停止接收后台工作
 cmd/
@@ -154,8 +156,16 @@ type Outputs struct {
 | 普通导出字段 | 按 Go 类型身份匹配，支持类型别名，字段名可以不同。禁止嵌入字段。 |
 | `cap:"名称"` | 只匹配同名输出，再检查提供方类型能否赋给输入。可区分多个相同类型的值，也可让两边独立声明窄接口。 |
 | `optional:"true"` | 限指针或接口。缺少提供者时传 `nil`，重复提供或同名类型不兼容仍会报错。 |
+| `group:"名称"` | 提供者在 `Outputs` 发布一个值。消费者用同名切片接收全部入选实现，元素可以是本地小接口。 |
 | `parts:"true"` | 每个功能入口至多声明一个这样的切片，收集产品选中的有序部件。 |
 | `Outputs` | 只发布列出的能力。注册失败会中止装配。指针、接口和函数输出会检查 `nil`。 |
+
+**多个插件实现同一接口**　需要全部实现时，提供方和消费方都声明 `group`。组名由扩展点定义方维护，建议使用带插件名的名称。每个插件每组最多贡献一个值。组成员只参与集合装配，不能同时标记 `cap`、`plugin`、`optional` 或 `parts`。同名组中的每一项都必须能赋给消费者的元素类型。生成器会指出不兼容的字段和来源。配置入口 `Bootstrap` 不能声明组。
+
+- 生成时依次收集基础服务、节点插件和项目扩展，同一阶段按产品清单解析后的顺序收集。消费者的构造依赖包含全部提供者，循环依赖或需要晚期提供者会使生成失败。后者可以改用 `Bindings` 在 `Connect` 接收完整集合。
+- 每个消费字段获得独立切片，引用同一批已经注册的服务。没有入选提供者时切片为 `nil`，长度为零，可直接遍历。业务必须有实现时由消费者校验。移除提供者后重新生成并构建，无需在请求中发现插件。
+- 插件、部件、HTTP 路由和 MCP 工具的 `Inputs` 都可接收组。插件自身的可选部件仍用 `parts`。需要按键检索、拒绝重名并冻结映射时使用 [registry.Table](../../kernel/registry/registry.go)。不要再把已经注入的服务发布到全局表。
+- 构造顺序、组合变化、切片隔离与失败用例见[集合装配测试](../../cmd/gen-plugins/groups_test.go)和[协议适配器测试](../../cmd/gen-plugins/adapters_test.go)。
 
 [生成器](../../cmd/gen-plugins/bindings.go) 从 [Storage](../../plugins/storage/plugin.go) 的 `DB`、`MaxFileBytes` 和 [Projects](../../plugins/projects/plugin.go) 的 `LockSpace`、`Members` 直接填充这四个字段。`Members` 只返回已就绪的仓库。
 
@@ -201,6 +211,8 @@ func Mount(g mount.Groups, in Inputs) {
 ```
 
 需要在节点启动后接收项目插件能力的插件，可定义 `type Bindings struct { ... }` 和 `func (o Outputs) Connect(in Bindings) error`。只有完整服务器会执行这一阶段。`grasp init` 只打开基础服务。连接阶段不能新增提供者，也不应发起业务请求。误用 `Inputs` 提前请求晚期能力会在生成时失败。缺少声明、类型不匹配和重复提供同样会阻止生成。
+
+[生成器](../../cmd/gen-plugins/transport.go) 按实际调用检查 `Mount` 与 `Bind` 的参数类型，以及 `Bind` 返回值能否赋给 `[]tool.Tool`。可以使用实际传入的宿主所实现的窄接口。由 [MCP.Connect](../../plugins/mcp/plugin.go) 接收 Agent Loop 的会话授权来源，工具整批安装成功后才能调用。项目服务和 SSH 状态确定后，宿主向 [HTTP](../../plugins/http/handlers/runtime.go) 一次交付 `handlers.Runtime`。必需依赖通过校验后才能构建路由。
 
 [Agent Loop](../../plugins/agent-loop/project.go) 在 `Connect` 校验引用、交付与工作区观察器，再由 `Project.Open` 连接工作区、沙箱与会话。宿主依次恢复沙箱和会话索引，然后打开预览，最后对外提供服务。连接失败会中止启动，避免以部分装配的状态处理请求。
 
@@ -345,3 +357,14 @@ python3 scripts/build-profile.py web-without-artifact-with-reference --output /t
 [插件 TypeScript 项目](../../plugins/tsconfig.json) 继承 [Web 配置](../../web/tsconfig.json)，自动包含 `plugins/*/web/` 下的 `.ts`、`.vue` 和测试。`@/` 指向 `web/src/`，`@plugins/` 指向 `plugins/`，Vue 和测试依赖来自 `web/node_modules/`。新增插件无需单独安装依赖或复制配置。
 
 在 `web/` 执行 `npm run check:plugins` 可检查工作区里所有插件的前端源码，包括当前产品未选择的插件。`npm run lint` 也会执行这项检查。产品构建继续按生成的注册表选择前端入口。
+
+## 验证插件的加入与移除
+
+[产品构建工作流](../../.github/workflows/ci.yml)在已有四种产品之外，构建[保留 Web、去除 Page Harness 的测试组合](../../cmd/gen-plugins/testdata/without-page-harness.yaml)。它还关闭了 Redis 与 GitHub 引用来源。启动测试核对预览页和工具栏资源是否随选择变化。
+
+涉及插件、装配、协议或 Web 注册的变更还会在完整产品任务中运行[增删验证](../../cmd/gen-plugins/testdata/knowledge-example/verify.sh)。脚本从 Git 跟踪的文件复制一份独立工作区，安装 Knowledge，确认 HTTP 和 MCP 复用同一个数据库服务，构建页面，然后物理删除源码并核对产品清单、OpenAPI、SQLite 快照和 Web 产物。新增的文件需先纳入 Git 跟踪。
+
+```bash
+bash cmd/gen-plugins/testdata/knowledge-example/verify.sh
+python3 scripts/build-profile.py without-page-harness --output "$(mktemp -d)/product" --verify --smoke
+```

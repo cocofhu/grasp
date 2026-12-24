@@ -2,7 +2,7 @@
 
 [Identity](plugin.yaml) 为当前节点确定所属安装，提供账户认证、成员权限、安装设置、用量和审计服务。所有构建配置都包含它。排查“谁可以访问某个资源”时，先看账户和资源所属模块的检查，再查看审计记录。
 
-[Register](plugin.go) 从 `Inputs.Storage` 取得 `storage` 能力，从 `Inputs.BlobsRoot` 取得账本根目录。`Outputs.Service` 以 `identity` 的名称供 Redis 使用，`Outputs.CheckMembership` 以 `identity.membership` 供会话服务校验成员。MCP 通过 `identity.audit` 接收记录接口。HTTP 还接收账户、设置、审计查询和嵌入票据接口，Sandbox 接收容量设置和用量写入接口。令牌账本的关闭动作通过 `env.OnStop` 登记。
+[Register](plugin.go) 从 `Inputs.Storage` 取得 `storage` 能力，从 `Inputs.BlobsRoot` 取得账本根目录。`Outputs.Service` 以 `identity` 的名称供 Redis 使用，`Outputs.CheckMembership` 以 `identity.membership` 供会话服务校验成员。MCP 通过 `identity.audit` 接收记录接口。HTTP 还接收账户、设置、审计查询和嵌入票据接口，Sandbox 接收[容量策略](installation/api/capacity/lock.go)和用量写入接口。容量策略通过调用者的事务读取安装限制和空闲时间，并与设置更新共用一把锁。令牌账本的关闭动作通过 `env.OnStop` 登记。
 
 [账户路由](accounts/httpapi/accounts_routes.go) 和[安装设置路由](routes/routes.go) 在本插件登记。SSH 网关状态由[同一个缓存](web/contracts/useSSHGateway.ts)为密钥页面和沙箱信息面板提供。
 
@@ -23,6 +23,10 @@
 [浏览器入口](web/plugin.ts) 登记登录、账户、SSH 密钥、设置首页和审计页面。设置菜单中的凭据与模型配置由 [Agent](../agent/web/plugin.ts) 登记，仓库由 [Projects](../projects/web/plugin.ts) 登记。其他插件通过 [useInstallationContext](web/contracts/useInstallationContext.ts) 读取安装状态，通过[公开客户端](web/contracts/client.ts)使用账户、安装与 SSH 操作。具体请求在 [web/api](web/api/)。
 
 [OpenAPI](openapi/paths/) 分别描述账户、安装、审计及嵌入票据操作。`/ssh-gateway` 由 [Sandbox](../sandbox/openapi/paths/sshgateway.yaml) 描述。[浏览器词典](locales/) 维护登录、账户、安装、审计、路由和[错误码](errors.yaml)对应的文本。
+
+## 边界与评审
+
+身份服务确认当前操作者及其账户是否有效，项目与会话各自判定资源访问范围。当前 [Subject 的值来自用户名](accounts/httpapi/connection.go)，新增认证来源时要明确同一主体的关联规则。复核禁用账户后已排队任务的行为，并保证账户变更和对应审计同成同败。
 
 ## 验证
 

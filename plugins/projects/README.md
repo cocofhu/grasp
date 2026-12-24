@@ -23,6 +23,10 @@
 
 [仓库契约](openapi/paths/repositories.yaml) 负责目录读写，[项目契约](openapi/paths/projects.yaml) 覆盖项目和工作区操作。[浏览器词典](locales/) 包含 `projects`、`pages.repositories`、菜单和错误文案。服务端检出提示与对外错误分别在 [messages](messages/) 和 [errors.yaml](errors.yaml)。
 
+## 边界与评审
+
+同一项目可有多个工作区，同一工作区可有多个会话。目录就绪、隔离副本和删除由 Projects 管理。改动快照交给 Workspace Changes，消息保留交给 Conversation。验证工作区删除后历史仍可按原归属读取，旧会话不能重新修改目录。
+
 ## 验证
 
 前端测试使用 [Web 工程](../web/README.md) 的依赖，首次运行前在仓库根目录执行 `npm --prefix web ci`。

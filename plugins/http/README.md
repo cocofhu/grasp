@@ -2,7 +2,7 @@
 
 [HTTP](plugin.yaml) 在所有产品中提供服务端路由、中间件和会话事件流。即使构建时移除浏览器应用，服务端 API 仍然可用。
 
-[Register](plugin.go) 通过 `Inputs` 接收账户、凭据、消息通知、用量报表、代码仓库和预览策略等接口。`Outputs.Handlers` 按节点独立创建，HTTP 和登录计时器由 `env.OnStart` 启动，节点关闭时逆序停止。Web 可以通过 `http.frame-ancestors` 设置页面嵌入策略。宿主在项目处理器就绪后调用 `Router`，按启动配置构建 HTTP 入口。
+[Register](plugin.go) 通过 `Inputs` 接收账户、凭据、消息通知、用量报表、代码仓库和预览策略等接口。`Outputs.Handlers` 按节点独立创建，HTTP 和登录计时器由 `env.OnStart` 启动，节点关闭时逆序停止。Web 可以通过 `http.frame-ancestors` 设置页面嵌入策略。`Connect` 收齐项目扩展并关闭 Web 与 Page Harness 的登记。宿主在项目恢复和 SSH 初始化后调用 `Router`，一次传入[运行依赖](handlers/runtime.go)。缺少必需接口或重复提交会返回错误。禁用 SSH 网关时仍可管理 SSH 公钥。
 
 ## 从请求找到实现
 
@@ -22,6 +22,10 @@
 [文档头](openapi/document.yaml) 提供版本、服务器前缀和标签。[共用组件](openapi/components/) 定义通用响应、错误、鉴权和参数。本插件的[路径](openapi/paths/)包括健康检查、维护状态和文件读取。业务操作由对应插件在自己的 `openapi/` 目录声明，具体组合规则见[契约说明](openapi/README.md)。
 
 HTTP 负责请求分发和响应策略。静态应用由 [Web](../web/README.md) 交付，页面由各业务插件登记。HTTP 没有 Vue 路由入口。[服务端提示](messages/)随请求处理，[错误清单](errors.yaml)中的码由[浏览器词典](locales/)翻译。
+
+## 边界与评审
+
+协议层负责鉴权上下文、连接、路由分组及统一响应。新业务处理优先通过所属插件的路由输入接收服务。检查清单、挂载点和 OpenAPI 是否属于同一操作的所有者。去掉一个可选来源后，对照实际路由与文档，避免暴露永久不可用的专属入口。
 
 ## 验证
 

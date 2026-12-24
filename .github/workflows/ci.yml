@@ -88,6 +88,7 @@ jobs:
       server: ${{ github.event_name != 'pull_request' || steps.filter.outputs.server == 'true' }}
       gateway: ${{ github.event_name != 'pull_request' || steps.filter.outputs.gateway == 'true' }}
       sandbox: ${{ github.event_name != 'pull_request' || steps.filter.outputs.sandbox == 'true' }}
+      plugin_bindings: ${{ github.event_name != 'pull_request' || steps.filter.outputs.plugin_bindings == 'true' }}
       server_image: ${{ github.event_name != 'pull_request' || steps.filter.outputs.server_image == 'true' }}
     steps:
       - uses: actions/checkout@v7
@@ -97,6 +98,17 @@ jobs:
         if: github.event_name == 'pull_request'
         with:
           filters: |
+            plugin_bindings:
+              - "cmd/gen-plugins/**"
+              - "cmd/grasp/**"
+              - "kernel/**"
+              - "internal/buildmanifest/**"
+              - "internal/archguard/**"
+              - "profiles/**"
+              - "plugins/**"
+              - "web/src/plugins/**"
+              - "web/scripts/**"
+              - ".github/workflows/ci.yml"
             server:
               - "sandbox-gateway/link/**"
               - "deploy/grasp/**"
@@ -320,7 +332,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        profile: [full, development, headless, minimal]
+        profile: [full, development, headless, minimal, without-page-harness]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
@@ -328,13 +340,13 @@ jobs:
           go-version: ${{ env.GO_VERSION }}
           cache-dependency-path: go.sum
       - uses: actions/setup-node@v7
-        if: matrix.profile == 'full' || matrix.profile == 'development'
+        if: matrix.profile == 'full' || matrix.profile == 'development' || matrix.profile == 'without-page-harness'
         with:
           node-version: "24"
           cache: npm
           cache-dependency-path: web/package-lock.json
       - name: Install browser dependencies
-        if: matrix.profile == 'full' || matrix.profile == 'development'
+        if: matrix.profile == 'full' || matrix.profile == 'development' || matrix.profile == 'without-page-harness'
         working-directory: web
         run: |
           npm ci --no-audit --no-fund
@@ -343,6 +355,9 @@ jobs:
         env:
           PROFILE: ${{ matrix.profile }}
         run: python3 scripts/build-profile.py "$PROFILE" --output "$RUNNER_TEMP/$PROFILE" --verify --smoke
+      - name: Verify plugin installation, shared HTTP and MCP service, Web build and physical removal
+        if: matrix.profile == 'full' && needs.changes.outputs.plugin_bindings == 'true'
+        run: bash cmd/gen-plugins/testdata/knowledge-example/verify.sh
       - name: Verify reordered providers and single-tool onboarding
         if: matrix.profile == 'minimal'
         run: |

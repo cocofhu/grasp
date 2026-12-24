@@ -26,6 +26,10 @@
 
 [请求客户端](web/lib/api/clients/artifactsClient.ts) 与[版本、下载及嵌入契约](openapi/paths/)一起维护。页面、导航和错误文案在 [locales](locales/)，服务端消息在 [messages](messages/)。移除插件时同时移除 `parts.reference` 中的 `artifact`。可参考[保留会话引用的裁剪清单](../../cmd/gen-plugins/testdata/web-without-artifact-with-reference.yaml)。裁剪后仍可打开基础资源预览。
 
+## 边界与评审
+
+文件版本和交付规则由 Artifact 决定，Conversation 维护消息中的引用，Reference 提供候选选择。验证同名文件再次写入后，旧消息仍能定位原版本。移除 Artifact 时，同时检查工具列表、上传脚本和仅用于产物的来源入口。
+
 ## 验证
 
 前端测试使用 [Web 工程](../web/README.md) 的依赖，首次运行前在仓库根目录执行 `npm --prefix web ci`。

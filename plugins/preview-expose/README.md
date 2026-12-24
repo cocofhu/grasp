@@ -39,6 +39,10 @@ sandbox:
 
 此插件只提供地址选择策略，无需单独的 Vue 页面、浏览器词典或 OpenAPI 路径。应用预览的[接口契约](../agent-loop/openapi/paths/preview.yaml)由 Agent Loop 维护，入口校验和代理在 [HTTP](../http/handlers/preview_expose.go)。页面选取与浮动聊天由 [Page Harness](../page-harness/README.md) 注入。排查「能打开预览但没有工具栏」时，先核对产品是否选入该插件。
 
+## 边界与评审
+
+预览地址和暴露范围由本插件统一决定。HTTP 代理与 MCP 工具应在同一 Runner 配置下得到一致结果。界面脚本由 Page Harness 维护。裁掉工具栏后，地址策略与访问边界应保持不变。
+
 ## 验证
 
 在仓库根目录运行以下命令。

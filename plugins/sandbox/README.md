@@ -26,6 +26,12 @@
 
 [OpenAPI](openapi/paths/) 定义沙箱及 SSH 网关信息接口。用户自己的 SSH 密钥由 [Identity](../identity/README.md) 管理。[浏览器词典](locales/) 维护列表、控制台、日志及[错误](errors.yaml)文案。运行时与网关的服务端提示见 [messages](messages/)。
 
+## 边界与评审
+
+普通列表通过[按归属筛选的查询](records/internal/store/records.go)只读取当前用户所属的有效项目记录。全局容量、启动对账与巡检仍可观察整池资源。持续连接的剪贴板操作会复核归属、实例和运行状态。容量准入复用 Identity 提供的策略和事务锁，会话关联通过 Conversation 提供的接口访问。
+
+沙箱按项目共享，执行进程和工具授权按会话隔离。分配、恢复与释放由 Sandbox 维护。改动资源回收时，检查关闭一个会话能否保持同项目其他会话可用，以及未启用的插件是否仍向运行环境安装脚本。
+
 ## 验证
 
 前端测试使用 [Web 工程](../web/README.md) 的依赖，首次运行前在仓库根目录执行 `npm --prefix web ci`。

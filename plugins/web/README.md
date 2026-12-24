@@ -7,6 +7,7 @@
 ## 代码和文件分别放在哪里
 
 - [routes.Mount](routes/routes.go) 从运行目录下的 `./web/dist` 读取 `index.html`、`assets/`、`fonts/` 和图标，使用宿主提供的 `WorkspaceFrameAncestors()` 设置工作区嵌入策略。
+- 登录插件提供会话状态和退出清理，安装页归 [Identity](../identity/web/contracts/InstallationPage.vue)。预览评论由 [Conversation](../conversation/web/contracts/htmlPreviewHost.ts) 接入，引用拖放由 [Reference](../reference/web/lib/referenceDrop.ts) 处理。外壳和通用组件通过注册接口使用这些行为，手写运行时代码的导入边界由 [ESLint](../../web/scripts/eslint-feature-plugins.mjs) 检查。
 - [Vue 应用](../../web/src/) 在仓库根目录的 `web/` 下开发。功能插件的组件保留在各自的 `web/` 子目录，由[生成的注册表](../../web/src/plugins/registry.generated.ts) 选择。
 - 需要编译前端时，在仓库根目录执行 `cd web && npm ci && npm run build`。部署时将 `web/dist` 放到服务进程能够按上述相对路径读取的位置。
 
@@ -22,6 +23,10 @@
 - 插件可使用宿主 [SDK](../../web/src/plugins/api/) 和[通用组件](../../web/src/components/ui/)。跨插件访问固定依赖时从 `@plugins/<名称>/web/contracts/` 导入。对可选功能，通过[注册结果](../../web/src/plugins/api/features.ts)读取能力并处理未选入的情况。
 - [语言资源加载器](../../web/vite-plugins/pluginLocales.ts) 将入选插件的 `locales/zh-CN.json` 和 `locales/en.json` 合入宿主词典。翻译键冲突会使合并失败。新增业务页面时由对应插件维护标题、导航和页面文案。
 - 本插件的 [OpenAPI](openapi/paths/web.yaml) 只描述首页、字体、图标和静态资源。业务 API 的路径及专用结构由相应插件维护，组合方式见 [HTTP 契约说明](../http/openapi/README.md)。
+
+## 边界与评审
+
+本插件负责静态文件、入口与前端路由回退。布局和插槽由前端宿主维护，业务导航、轮询、文案与清理动作由贡献它们的插件维护。新增页面时检查直接刷新、插件移除后的旧链接和退出登录三个路径。
 
 ## 验证
 

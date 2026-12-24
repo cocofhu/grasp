@@ -13,7 +13,7 @@
 会话仅暴露授权范围和引用读写契约。注册表、查找、去重和实际来源都由插件装配。
 
 - [会话来源](parts/conversation/actions.go)通过 `conversationapi.ReferenceIndex` 搜索和固定会话，通过 `conversationapi.ReferenceReader` 渲染摘要并读取被引用的对话。
-- [GitHub 来源](parts/github/actions.go)按安装创建查询客户端，使用 `code-hosting.github` 提供的 API 地址，通过 `hostingapi.GitHubReferenceAccess` 按需解析仓库凭据。
+- [GitHub 来源](parts/github/actions.go)按安装创建查询客户端，使用 Code Hosting 的 `Outputs.GitHub` 提供的 API 地址，通过 `hostingapi.GitHubReferenceAccess` 按需解析仓库凭据。
 - [产物来源](parts/artifact/actions.go)通过 `attachments.ReferenceAccess` 读取[产物插件](../artifact/README.md)提供的版本和文件。
 
 候选搜索的三条路由由 `routes/routes.go` 挂载。HTTP 插件提供已鉴权的用户和查询接口。会话读取检查所有者，启动前的查询按所选仓库解析范围。编译时移除 Reference 会同时移除路由、工具、来源与前端组件。
@@ -34,6 +34,10 @@
 [浏览器入口](web/plugin.ts) 接收生成器按产品挑选的[来源列表](web/parts/)，向注册表提供候选选择器、历史标签和编辑器标签。每个来源按 [ReferenceSource](../../web/src/plugins/api/reference.ts) 声明类型、通道、标题和链接。选入[产物来源](web/parts/artifact.ts)时必须同时提供 `artifact.preview`。[会话输入](../conversation/web/contracts/useReferenceComposer.ts) 对已移除的来源保留纯文本，避免重新提交无效的结构化引用。
 
 [搜索接口](openapi/paths/reference.yaml) 覆盖会话内、发起前和嵌入场景。[MCP 引用读取](openapi/paths/artifact.yaml) 沿用 `artifact` 标签，路径归 Reference 所有。[浏览器词典](locales/) 提供选择器、工具授权和错误文案，[服务端消息](messages/) 提供引用内容与提示。
+
+## 边界与评审
+
+来源负责候选查询和固定引用，原始数据的所有者负责授权与读取规则。分别验证只选会话来源、添加产物来源和关闭整个插件。检查所选类型、选择器、专属下载路径与 OpenAPI 一致，区分共享搜索入口和仅适用于某一来源的操作。
 
 ## 验证
 

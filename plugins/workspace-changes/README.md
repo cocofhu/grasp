@@ -28,6 +28,10 @@ plugins:
 
 [OpenAPI](openapi/paths/changes.yaml) 描述三个操作，快照和文件结构在 [components](openapi/components/)。工具栏标题、对话框和[错误码](errors.yaml)对应的文案来自[浏览器词典](locales/)。移除插件时，按钮、请求客户端和对应的服务端挂载一起移除。
 
+## 边界与评审
+
+记录以工作区为单位，快照与差异不能归因于最后一个发消息的人。工作区的创建、合并与删除仍由 Projects 控制。检查多个会话共享目录、归档和回收并发，以及未编入本插件时项目和会话仍能独立关闭。
+
 ## 验证
 
 前端测试使用 [Web 工程](../web/README.md) 的依赖，首次运行前在仓库根目录执行 `npm --prefix web ci`。
