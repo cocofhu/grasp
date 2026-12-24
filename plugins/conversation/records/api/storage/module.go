@@ -3,10 +3,10 @@ package storage
 import (
 	"context"
 
-	"github.com/cocofhu/grasp/plugins/conversation/records/internal/store"
 	"gorm.io/gorm"
 
 	"github.com/cocofhu/grasp/plugins/conversation/records/api"
+	"github.com/cocofhu/grasp/plugins/conversation/records/internal/store"
 )
 
 // ReferenceIndex is constructed only by the optional conversation source.

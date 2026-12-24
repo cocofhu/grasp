@@ -13,6 +13,7 @@ import (
 	"github.com/cocofhu/grasp/internal/databasetest"
 	apperr "github.com/cocofhu/grasp/kernel/errors"
 	agentcatalog "github.com/cocofhu/grasp/plugins/agent/catalog"
+	"github.com/cocofhu/grasp/plugins/agent/catalog/agentcatalogtest"
 	agentapi "github.com/cocofhu/grasp/plugins/agent/catalog/api"
 	"github.com/cocofhu/grasp/plugins/agent/catalog/api/clicatalog"
 	"github.com/cocofhu/grasp/plugins/agent/catalog/httpapi"
@@ -69,7 +70,7 @@ func TestUnreadableProfilesAreNotPartialResults(t *testing.T) {
 	for _, failure := range []string{"json", "workspace", "file"} {
 		t.Run(failure, func(t *testing.T) {
 			root := t.TempDir()
-			agents := agentcatalog.New(root, agentcatalog.Options{})
+			agents := agentcatalogtest.New(root)
 			for _, name := range []string{"good", "other"} {
 				if err := agents.Save(agentapi.Agent{Name: name, AcpBackend: clicatalog.BackendCodex}); err != nil {
 					t.Fatal(err)
