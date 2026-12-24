@@ -188,10 +188,24 @@ func TestArtifactDeleteCascadesVersions(t *testing.T) {
 	}
 }
 
+func saveRevisionReport(t *testing.T, m *artifact.Module, name, turn string) {
+	t.Helper()
+	ctx := attachments.WithTurn(t.Context(), turn)
+	var err error
+	if name == "report.pdf" {
+		_, err = m.Store.SaveFile(ctx, "chat", name, strings.NewReader("%PDF-1.7\nreport"))
+	} else {
+		_, err = m.Store.SaveWithContext(ctx, "chat", name, "html", "<p>report</p>")
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
 // Repeating a save within one turn is idempotent. Reusing the same bytes in
 // the next turn must keep the revision referenced by the earlier reply.
 func TestSameContentAcrossTurns(t *testing.T) {
-	store := artifact.New(databasetest.TemporarySQLite(t), 0).Store
+	m := artifact.New(databasetest.TemporarySQLite(t), 0)
 	for _, name := range []string{"report.page.html", "report.pdf"} {
 		t.Run(name, func(t *testing.T) {
 			var original string
@@ -199,15 +213,8 @@ func TestSameContentAcrossTurns(t *testing.T) {
 				turn     string
 				revision int
 			}{{"first", 1}, {"first", 1}, {"second", 2}, {"second", 2}} {
-				ctx := attachments.WithTurn(t.Context(), step.turn)
-				if name == "report.pdf" {
-					if _, err := store.SaveFile(ctx, "chat", name, strings.NewReader("%PDF-1.7\nreport")); err != nil {
-						t.Fatal(err)
-					}
-				} else if _, err := store.SaveWithContext(ctx, "chat", name, "html", "<p>report</p>"); err != nil {
-					t.Fatal(err)
-				}
-				row, ok, err := store.GetRecord(t.Context(), "chat", name)
+				saveRevisionReport(t, m, name, step.turn)
+				row, ok, err := m.Store.GetRecord(t.Context(), "chat", name)
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -220,7 +227,7 @@ func TestSameContentAcrossTurns(t *testing.T) {
 					t.Fatalf("artifact ID changed from %q to %q", original, row.ID)
 				}
 			}
-			v, ok, err := store.GetVersion(t.Context(), original, 1)
+			v, ok, err := m.Store.GetVersion(t.Context(), original, 1)
 			if err != nil {
 				t.Fatal(err)
 			}
