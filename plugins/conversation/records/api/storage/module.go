@@ -3,16 +3,20 @@ package storage
 import (
 	"context"
 
+	"github.com/cocofhu/grasp/plugins/conversation/records/internal/store"
+	"gorm.io/gorm"
+
 	"github.com/cocofhu/grasp/plugins/conversation/records/api"
 )
 
-// ReferenceIndex exposes the records' reference queries through the Conversation API.
-func ReferenceIndex(records Records) api.ReferenceIndex { return referenceIndex{records} }
+// ReferenceIndex is constructed only by the optional conversation source.
+// Its candidate and anchor queries stay out of the general Records interface.
+func ReferenceIndex(db *gorm.DB) api.ReferenceIndex { return referenceIndex{store.NewRecords(db)} }
 
-type referenceIndex struct{ records Records }
+type referenceIndex struct{ records *store.Records }
 
-func (r referenceIndex) ReferenceCandidates(_ context.Context, userID, skipID, term string, page int) ([]api.ReferenceCandidate, error) {
-	rows, err := r.records.ReadReferenceCandidatePage(userID, skipID, term, page)
+func (r referenceIndex) ReferenceCandidates(ctx context.Context, userID, skipID, term string, page int) ([]api.ReferenceCandidate, error) {
+	rows, err := r.records.ReadReferenceCandidatePage(ctx, userID, skipID, term, page)
 	if err != nil {
 		return nil, err
 	}
@@ -27,6 +31,6 @@ func (r referenceIndex) ReferenceTarget(ctx context.Context, userID, id string) 
 	return r.records.ReadReferenceTarget(ctx, userID, id)
 }
 
-func (r referenceIndex) PinnedReferenceAnchor(_ context.Context, sessionID string) (string, int, error) {
-	return r.records.ReadPinnedReferenceAnchor(sessionID)
+func (r referenceIndex) PinnedReferenceAnchor(ctx context.Context, sessionID string) (string, int, error) {
+	return r.records.ReadPinnedReferenceAnchor(ctx, sessionID)
 }

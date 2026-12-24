@@ -62,7 +62,7 @@ func TestOwnedSessionReferencesAndChanges(t *testing.T) {
 	if _, err := records.ReadReferenceTarget(ctx, "u", "other"); !errors.Is(err, api.ErrReferenceTargetNotFound) {
 		t.Fatalf("other owner's reference target: %v", err)
 	}
-	candidates, err := records.ReadReferenceCandidatePage("u", "a", "", 1)
+	candidates, err := records.ReadReferenceCandidatePage(t.Context(), "u", "a", "", 1)
 	if err != nil || len(candidates) != 3 {
 		t.Fatalf("candidates: %v %v", candidates, err)
 	}

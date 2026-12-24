@@ -164,7 +164,5 @@ type WorkspaceLifecycle interface {
 
 type TranscriptQueries interface {
 	api.NotificationSource
-	ReadPinnedReferenceAnchor(sessionID string) (string, int, error)
 	ReadReferenceInstructions(targetID, anchorID string) ([]conversationturn.Instruction, bool)
-	ReadReferenceCandidatePage(userID, skipID, term string, page int) ([]api.Session, error)
 }

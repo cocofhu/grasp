@@ -233,9 +233,6 @@ func openServices(ctx context.Context, cfg *config.Config, in serviceInputs) (se
 			if value.LockSession == nil {
 				return stop, fmt.Errorf("conversation.Outputs.LockSession is nil")
 			}
-			if registry.IsNil(value.Conversations) {
-				return stop, fmt.Errorf("conversation.Outputs.Conversations is nil")
-			}
 			out.Conversation = value
 			return stop, nil
 		}},

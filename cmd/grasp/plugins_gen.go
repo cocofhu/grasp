@@ -215,8 +215,8 @@ func loadFeatures(host *registry.Host, boot config.Bootstrap, out services, resu
 			Project:      result.AgentLoop.Project,
 		}
 		part_reference_0_conversationItems, err := part_reference_0_conversation.Install(part_reference_0_conversation.Inputs{
-			Sessions: out.Conversation.Conversations,
-			Project:  result.AgentLoop.Project,
+			DB:      out.Storage.DB,
+			Project: result.AgentLoop.Project,
 		})
 		if err != nil {
 			return fmt.Errorf("install reference/conversation: %w", err)

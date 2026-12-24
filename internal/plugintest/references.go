@@ -139,7 +139,6 @@ func projectOutputs(db *gorm.DB, c capabilities) (services, runtimePlugins) {
 	out.Projects.Members = projects.ReadyMembers
 	out.Conversation.LockSession = records.LockSession
 	out.Conversation.ArtifactSessions = records.ArtifactSessions
-	out.Conversation.Conversations = conversation.ReferenceIndex(records)
 	// One substitute satisfies the narrow interfaces requested by the
 	// installed reference sources. Explicit per-consumer inputs win.
 	runtime.inputs.applyDefaults("agent-loop.project", testProject{history: conversationReader{c.reads, c.summary}, scopes: c.scopes})

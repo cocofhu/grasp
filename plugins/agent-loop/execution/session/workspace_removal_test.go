@@ -17,6 +17,7 @@ import (
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/avatar"
 	messageapi "github.com/cocofhu/grasp/plugins/conversation/records/api/message"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
+	conversationrecords "github.com/cocofhu/grasp/plugins/conversation/records/api/storage"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 	projectscodes "github.com/cocofhu/grasp/plugins/projects/api/errcodes"
 	projects "github.com/cocofhu/grasp/plugins/projects/workspaces"
@@ -135,7 +136,7 @@ func TestWorkspaceRetirementPreservesSearchableReadOnlyHistory(t *testing.T) {
 		saved.SandboxID != 0 || saved.ToolToken != "" || saved.ChatID != "" || saved.WorkDir != "" || saved.ClosedAt == nil || saved.ChatVersion != 1 {
 		t.Fatalf("unsafe history: %+v %v", saved, err)
 	}
-	assertRetiredHistoryReadable(t, s, id, user)
+	assertRetiredHistoryReadable(t, s, conversationrecords.ReferenceIndex(db), id, user)
 	for _, other := range []string{"other-project", "child", "another-owner"} {
 		got, err := s.Load(other)
 		if err != nil || got.WorkspaceDeleted || got.Status != sessionstate.Running {
@@ -157,7 +158,7 @@ func TestWorkspaceRetirementPreservesSearchableReadOnlyHistory(t *testing.T) {
 	}
 }
 
-func assertRetiredHistoryReadable(t *testing.T, s *Service, id, user string) {
+func assertRetiredHistoryReadable(t *testing.T, s *Service, index conversationapi.ReferenceIndex, id, user string) {
 	t.Helper()
 	view, err := s.Get(t.Context(), id, user)
 	if err != nil || view.Sandbox != nil || !view.WorkspaceDeleted {
@@ -174,7 +175,7 @@ func assertRetiredHistoryReadable(t *testing.T, s *Service, id, user string) {
 	if _, err := s.MessagePage(id, "bob", "", 20); err == nil {
 		t.Fatal("history leaked to another user")
 	}
-	result, err := s.ReadReferenceCandidatePage(user, "", "Find this", 1)
+	result, err := index.ReferenceCandidates(t.Context(), user, "", "Find this", 1)
 	if err != nil || len(result) != 1 || result[0].ID != id {
 		t.Fatalf("search lost history: %+v %v", result, err)
 	}

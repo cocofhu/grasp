@@ -8,12 +8,15 @@ import (
 	"strconv"
 	"strings"
 
+	"gorm.io/gorm"
+
 	apperr "github.com/cocofhu/grasp/kernel/errors"
 	"github.com/cocofhu/grasp/kernel/i18n"
 	"github.com/cocofhu/grasp/plugins/code-hosting/api/gitref"
 	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/chatref"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/message"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/storage"
 	"github.com/cocofhu/grasp/plugins/reference/api"
 	referencecodes "github.com/cocofhu/grasp/plugins/reference/api/errcodes"
 	referencemsg "github.com/cocofhu/grasp/plugins/reference/messages"
@@ -152,17 +155,17 @@ type Project interface {
 }
 
 type Inputs struct {
-	Sessions conversationapi.ReferenceIndex
-	Project  Project `cap:"agent-loop.project"`
+	DB      *gorm.DB
+	Project Project `cap:"agent-loop.project"`
 }
 
 func Install(in Inputs) ([]api.Contribution, error) {
 	if in.Project == nil {
 		return nil, errors.New("missing conversation project")
 	}
-	sessions, history := in.Sessions, in.Project.ReferenceHistory()
-	if sessions == nil || history == nil {
+	history := in.Project.ReferenceHistory()
+	if in.DB == nil || history == nil {
 		return nil, errors.New("missing conversation index or history")
 	}
-	return []api.Contribution{{Help: readHelp, Kind: chatref.ReferenceKindConversation, Entry: source.New(conversationActions(sessions, history))}}, nil
+	return []api.Contribution{{Help: readHelp, Kind: chatref.ReferenceKindConversation, Entry: source.New(conversationActions(storage.ReferenceIndex(in.DB), history))}}, nil
 }

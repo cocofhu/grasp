@@ -32,15 +32,15 @@ func frozenMessages(db *gorm.DB) *gorm.DB {
 	return db.Where("role <> ? OR turn_id = ? OR status <> ?", messageapi.ConversationMessageRoleAssistant, "", messageapi.ConversationMessageStatusUnset)
 }
 
-func (s *Records) ReadPinnedReferenceAnchor(sessionID string) (string, int, error) {
+func (s *Records) ReadPinnedReferenceAnchor(ctx context.Context, sessionID string) (string, int, error) {
 	var last conversationschema.ConversationMessage
-	err := frozenMessages(s.connection()).Where("session_id = ?", sessionID).Order("sequence desc").First(&last).Error
+	err := frozenMessages(s.db.For(ctx).WithContext(ctx)).Where("session_id = ?", sessionID).Order("sequence desc").First(&last).Error
 	if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
 		return "", 0, err
 	}
 	var count int64
 	if last.ID != "" {
-		if err := frozenMessages(s.connection()).Model(&conversationschema.ConversationMessage{}).Where("session_id = ? AND sequence <= ?", sessionID, last.Sequence).Count(&count).Error; err != nil {
+		if err := frozenMessages(s.db.For(ctx).WithContext(ctx)).Model(&conversationschema.ConversationMessage{}).Where("session_id = ? AND sequence <= ?", sessionID, last.Sequence).Count(&count).Error; err != nil {
 			return "", 0, err
 		}
 	}
@@ -70,8 +70,8 @@ func (s *Records) ReadReferenceInstructions(targetID, anchorID string) ([]conver
 	return projectInstructions(rows), true
 }
 
-func (s *Records) ReadReferenceCandidatePage(userID, skipID, term string, page int) ([]api.Session, error) {
-	db := ownedSessions(s.connection(), userID).Select("id", "title", "status", "last_active_at").
+func (s *Records) ReadReferenceCandidatePage(ctx context.Context, userID, skipID, term string, page int) ([]api.Session, error) {
+	db := ownedSessions(s.db.For(ctx).WithContext(ctx), userID).Select("id", "title", "status", "last_active_at").
 		Where("id <> ?", skipID)
 	if term = strings.TrimSpace(term); term != "" {
 		match := "title LIKE ? ESCAPE ?"

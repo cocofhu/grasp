@@ -24,7 +24,7 @@ func TestTemporaryReferenceRead(t *testing.T) {
 		}
 	}
 	records := storage.NewGuardedRecords(db, func(*gorm.DB, string, string, string) error { return nil })
-	index := storage.ReferenceIndex(records)
+	index := storage.ReferenceIndex(db)
 	scope := chatref.ReferenceScope{UserID: "alice", SessionID: "chat"}
 	ref, err := prepareSession(t.Context(), index, scope, "source")
 	if err != nil {

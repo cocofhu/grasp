@@ -30,7 +30,6 @@ type Outputs struct {
 	Notifications       *notification.Service                           `cap:"conversation.notifications"`
 	ArtifactSessions    func(context.Context, string) clause.Expression `cap:"conversation.artifact-sessions"`
 	LockSession         func(context.Context, string) error             `cap:"conversation.lock-session"`
-	Conversations       api.ReferenceIndex
 }
 
 func Register(_ registry.Env, in Inputs) (Outputs, error) {
@@ -47,6 +46,5 @@ func Register(_ registry.Env, in Inputs) (Outputs, error) {
 		ProjectSessions:  s.Records, FileDeliveryReplies: records.NewFileDeliveryReplies(db),
 		Notifications:    s.Notifications,
 		ArtifactSessions: s.Records.ArtifactSessions, LockSession: s.Records.LockSession,
-		Conversations: records.ReferenceIndex(s.Records),
 	}, nil
 }
