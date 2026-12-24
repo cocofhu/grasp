@@ -103,3 +103,43 @@ func TestTransferLosingReservationBeforePublication(t *testing.T) {
 		t.Fatalf("retry: %q %v", body, err)
 	}
 }
+
+// A failed release must leave the archive readable while peers still see a
+// live reservation. Once expired, a peer can retire both the row and bytes.
+func TestTransferReleaseWaitsForDurableExpiry(t *testing.T) {
+	db := databasetest.TemporarySQLite(t)
+	sender, peer := NewPendingStore(db).Claims(), NewPendingStore(db).Claims()
+	ctx := t.Context()
+	id, release, err := sender.StageTransfer(ctx, []byte("pending"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(release)
+	ref, err := peer.transfer(ctx, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const failRelease = "CREATE TRIGGER block_expiry BEFORE UPDATE OF expires_at ON chat_reservations WHEN NEW.expires_at=0 BEGIN SELECT RAISE(ABORT, 'storage unavailable'); END"
+	if err := db.Exec(failRelease).Error; err != nil {
+		t.Fatal(err)
+	}
+	release()
+	if body, err := peer.ReadTransfer(ctx, id); err != nil || string(body) != "pending" {
+		t.Fatalf("live transfer became unreadable: %q %v", body, err)
+	}
+	if err := db.Exec("DROP TRIGGER block_expiry").Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Model(&turnqueueschema.ChatReservation{}).Where("id = ?", id).UpdateColumn("expires_at", 0).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := peer.SweepTransfers(); err != nil {
+		t.Fatal(err)
+	}
+	if active, err := peer.TransferActive(id); err != nil || active {
+		t.Fatalf("retired reservation: active=%v err=%v", active, err)
+	}
+	if _, err := peer.files.Read(ctx, ref); !errors.Is(err, fs.ErrNotExist) {
+		t.Fatalf("archive retained after recovery: %v", err)
+	}
+}
