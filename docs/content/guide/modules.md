@@ -140,7 +140,7 @@ Runner 客户端位于 `plugins/sandbox/gateway`，以下路径相对于该目�
 | --- | --- |
 | `cmd/grasp` | 装配 HTTP、模块实现与客户端，启动主服务 |
 | `cmd/doctor` | 健康检查，发布栈的容器健康检查调用它 |
-| `cmd/gen-configdoc` | 从配置定义生成 `CONFIGURATION.md`，CI 检查是否同步 |
+| `cmd/gen-configdoc` | 从配置定义生成 `docs/reference/CONFIGURATION.md`，CI 检查是否同步 |
 | `cmd/gen-errcodes` | 从各插件的 `errors.yaml` 生成 Go 错误码和 Web 清单 |
 | `cmd/gen-codingtools` | 从 `plugins/agent/codingtools/` 生成编码工具的服务端、前端和沙箱数据 |
 | `cmd/gen-plugins` | 从 `profiles/` 下的产品清单生成服务端与前端插件注册表 |

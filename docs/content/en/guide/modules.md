@@ -124,7 +124,7 @@ Paths in this table are relative to the Runner client in `plugins/sandbox/gatewa
 | `cmd/grasp` | Assemble selected plugins and run the main service |
 | `cmd/doctor` | Health check, used by the release stack's container health check |
 | `cmd/gen-errcodes` | Generates Go error codes and the Web manifest from each plugin’s `errors.yaml` |
-| `cmd/gen-configdoc` | Generates `CONFIGURATION.md` from the configuration definitions; CI checks it is in sync |
+| `cmd/gen-configdoc` | Generates `docs/reference/CONFIGURATION.md` from the configuration definitions; CI checks it is in sync |
 | `cmd/gen-codingtools` | Generates server, front-end and sandbox data from `plugins/agent/codingtools/` |
 | `cmd/gen-plugins` | Generates server and front-end registration code from a product profile in `profiles/` |
 | `cmd/acpsmoke` | Manual smoke test for the sandbox ACP client |

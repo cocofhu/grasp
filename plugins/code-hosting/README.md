@@ -16,8 +16,8 @@
 
 ## 验证
 
-在仓库根目录验证注册、托管商契约及引用客户端。
+在仓库根目录验证注册和托管商契约。GitHub 引用客户端的测试位于 [Reference 的 GitHub 来源](../reference/parts/github/)。
 
 ```bash
-go test ./plugins/code-hosting/... -count=1
+go test ./plugins/code-hosting/... ./plugins/reference/parts/github/... -count=1
 ```

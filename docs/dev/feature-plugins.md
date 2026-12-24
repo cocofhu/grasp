@@ -49,7 +49,7 @@ sandbox-gateway/                  独立发布的 Runner、Runtime 和连接协�
 | 插件 README | 从这里查什么 |
 | --- | --- |
 | [storage](../../plugins/storage/README.md) | 数据库连接池、初始化、消息负载、附件和恢复点 |
-| [code-hosting](../../plugins/code-hosting/README.md) | GitHub 和 GitLab 仓库地址、凭据范围及 GitHub 引用客户端 |
+| [code-hosting](../../plugins/code-hosting/README.md) | GitHub 和 GitLab 仓库地址、凭据范围及 GitHub API 地址 |
 | [identity](../../plugins/identity/README.md) | 安装标识、账户权限、审计、用量和分享 |
 | [agent](../../plugins/agent/README.md) | Agent 目录、凭据、模型绑定与工具授权 |
 | [projects](../../plugins/projects/README.md) | 仓库、项目、多仓工作区与独立快照 |
@@ -76,6 +76,10 @@ sandbox-gateway/                  独立发布的 Runner、Runtime 和连接协�
 | minimal | 12 | 6 | 无 | 无 | 无 | 无 |
 
 四个产品默认包含 [Page Harness](../../plugins/page-harness/README.md)，它与 Web 可以独立裁剪。[无工具栏的测试清单](../../cmd/gen-plugins/testdata/without-page-harness.yaml) 保留 Web 和预览代理。生成器同步更新路由、产品 OpenAPI 和 `web/src/plugins/selection.generated.ts`。前端按同一选择决定是否发布脚本和申请聊天抽屉票据。
+
+[诊断命令](../../cmd/doctor/main.go) 和服务端使用同一份构建选择。`doctor --run-demo` 始终验证沙箱创建和清理。构建未选择 Artifact 时会打印跳过隔离检查的原因，选中后诊断端点返回 404 会导致检查失败。
+
+[产品契约](../../cmd/gen-plugins/product.go) 在检查全部挂载后，按产品能力生成路由清单和 OpenAPI。禁用 Web 时省略嵌入页面、票据及嵌入接口。未选择产物引用来源时省略引用下载。运行时仍保留这些路径的拒绝处理，避免误用旧静态资源。
 
 四个产品都使用 Code Hosting 的仓库凭据规则。只有 `full` 和 `headless` 选择了 `parts.reference` 中的 `github`，可以在会话里引用 GitHub 条目。
 
