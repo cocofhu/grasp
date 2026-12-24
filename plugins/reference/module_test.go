@@ -9,9 +9,10 @@ import (
 	"github.com/cocofhu/grasp/plugins/reference/testdata/referencetest"
 )
 
-type projectFixture struct{ chatref.ReferenceSearcher }
+type projectFixture struct{}
+type scopeFixture struct{ chatref.ReferenceScopes }
 
-func (p projectFixture) ReferenceSearch() chatref.ReferenceSearcher { return p }
+func (projectFixture) ReferenceScopes() chatref.ReferenceScopes { return scopeFixture{} }
 
 func TestReferenceRequiresProject(t *testing.T) {
 	if _, err := Register(registry.Env{}, Inputs{}); err == nil {

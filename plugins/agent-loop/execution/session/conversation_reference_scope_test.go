@@ -16,7 +16,7 @@ import (
 
 func TestScopedReferencesSearchAndPrepare(t *testing.T) {
 	plugintest.Requires(t, "reference")
-	conversation, db, gh, id := referenceFixture(t)
+	conversation, db, gh, id, plugins := referenceFixture(t)
 	ctx := context.Background()
 	if err := db.Create(&conversationschema.Conversation{ID: "bob1", UserID: "bob", Title: "bob 的", Status: sessionstate.Closed}).Error; err != nil {
 		t.Fatal(err)
@@ -29,19 +29,19 @@ func TestScopedReferencesSearchAndPrepare(t *testing.T) {
 	if err != nil || scope.AgentName != "agentA" || len(scope.Repos) != 1 {
 		t.Fatalf("scope: %+v", scope)
 	}
-	res, err := conversation.References.SearchScopedReferences(ctx, scope, chatref.ReferenceSearchQuery{Lane: "conversation"})
+	res, err := plugins.References.Search(ctx, scope, chatref.ReferenceSearchQuery{Lane: "conversation"})
 	items := res.Items.([]chatref.ConversationCandidate)
 	if err != nil || len(items) != 1 || items[0].Target != id {
 		t.Fatalf("own sessions only: %+v %v", items, err)
 	}
-	res, err = conversation.References.SearchScopedReferences(ctx, scope, chatref.ReferenceSearchQuery{Lane: "github", Query: "bug"})
+	res, err = plugins.References.Search(ctx, scope, chatref.ReferenceSearchQuery{Lane: "github", Query: "bug"})
 	if err != nil || res.Error != nil || res.Source != "search" {
 		t.Fatalf("github lane: %+v %v", res, err)
 	}
 	if q := gh.Queries[len(gh.Queries)-1]; !strings.HasPrefix(q, "repo:acme/web ") {
 		t.Fatalf("scoped to selected repo: %q", q)
 	}
-	res, _ = conversation.References.SearchScopedReferences(ctx, chatref.ReferenceScope{UserID: "alice", AgentName: "agentA"}, chatref.ReferenceSearchQuery{Lane: "github", Query: "bug"})
+	res, _ = plugins.References.Search(ctx, chatref.ReferenceScope{UserID: "alice", AgentName: "agentA"}, chatref.ReferenceSearchQuery{Lane: "github", Query: "bug"})
 	if res.Source != "none" || res.Hint == "" {
 		t.Fatalf("no repos: %+v", res)
 	}

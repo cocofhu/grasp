@@ -108,4 +108,4 @@ func (p *Project) GitHubReferences() hostingapi.GitHubReferenceAccess {
 func (p *Project) ReferenceHistory() conversationapi.ReferenceReader {
 	return p.refs.ReferenceReader(p.reader)
 }
-func (p *Project) ReferenceSearch() chatref.ReferenceSearcher { return p.refs }
+func (p *Project) ReferenceScopes() chatref.ReferenceScopes { return p.refs }

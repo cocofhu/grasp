@@ -10,7 +10,7 @@ import (
 )
 
 type Project interface {
-	ReferenceSearch() chatref.ReferenceSearcher
+	ReferenceScopes() chatref.ReferenceScopes
 }
 
 type Inputs struct {
@@ -33,10 +33,11 @@ func Register(_ registry.Env, in Inputs) (Outputs, error) {
 	if registry.IsNil(in.Project) {
 		return Outputs{}, errors.New("missing reference project")
 	}
-	out := Outputs{References: m, Search: in.Project.ReferenceSearch(), ReadHelp: referencemsg.ReadHelp{}}
-	if registry.IsNil(out.Search) {
-		return Outputs{}, errors.New("missing reference search")
+	m.scopes = in.Project.ReferenceScopes()
+	if registry.IsNil(m.scopes) {
+		return Outputs{}, errors.New("missing reference scopes")
 	}
+	out := Outputs{References: m, Search: m, ReadHelp: referencemsg.ReadHelp{}}
 	for _, src := range in.Sources {
 		if src.Help.String() != "" {
 			out.ReadHelp = append(out.ReadHelp, src.Help)

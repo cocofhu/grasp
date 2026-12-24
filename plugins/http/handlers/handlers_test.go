@@ -160,7 +160,7 @@ func newHarness(t *testing.T, options ...sessiontest.Chatter) *harness {
 			return err
 		}
 		return sqlDB.PingContext(ctx)
-	}, Repositories: onboardingRepositories, Conversation: conversationSvc, ConversationRefs: conversationSvc.References, Projects: projectSvc,
+	}, Repositories: onboardingRepositories, Conversation: conversationSvc, Projects: projectSvc,
 		Installation:   installationSvc,
 		Reporting:      reporting.New(db),
 		Arts:           artifactModule.API(),
@@ -211,7 +211,7 @@ func (hn *harness) login(t *testing.T) string {
 // useReferences shares one reference service across all consumers.
 func (hn *harness) useReferences(t *testing.T, users ...plugintest.ReferenceUser) {
 	t.Helper()
-	plugintest.UseReferences(t, hn.db, users...)
+	hn.h.ConversationRefs = plugintest.UseReferences(t, hn.db, users...).Searcher()
 }
 
 func (hn *harness) do(method, path string, body any) *httptest.ResponseRecorder {

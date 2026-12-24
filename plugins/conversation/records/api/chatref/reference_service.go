@@ -44,6 +44,12 @@ type ReferenceDisplay struct {
 	GitHubGuide bool
 }
 
+// ReferenceScopes resolves the caller's session or selected launch repositories.
+type ReferenceScopes interface {
+	SessionReferenceScope(id, user string) (ReferenceScope, error)
+	LaunchReferenceScope(user, agentName string, repositoryIDs []string) (ReferenceScope, error)
+}
+
 // ReferenceSearcher scopes every picker request to the authenticated user.
 type ReferenceSearcher interface {
 	SearchReferences(context.Context, string, string, ReferenceSearchQuery) (SearchResult, error)

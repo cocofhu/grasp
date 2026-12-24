@@ -14,7 +14,10 @@ import (
 
 const maxReferences = 5
 
-type module struct{ registry api.Registry }
+type module struct {
+	registry api.Registry
+	scopes   chatref.ReferenceScopes
+}
 
 func newModule(sources []api.Contribution) (*module, error) {
 	m := &module{}

@@ -21,7 +21,6 @@ func TestConversationReferenceEndpoints(t *testing.T) {
 	hn := newHarness(t)
 	conversation := sessionapp.Open(sessiontest.Stores(hn.db, repositories.New(hn.db, nil, nil)), nil, hn.h.Agents, nil)
 	hn.useReferences(t, conversation.References)
-	hn.h.ConversationRefs = conversation.References
 	hn.h.Conversation = conversation
 	for _, row := range []conversationschema.Conversation{
 		{ID: "cur", UserID: "admin", Title: "当前", Status: sessionstate.Running},

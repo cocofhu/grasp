@@ -27,6 +27,7 @@ type capabilities struct {
 	endpoint hostingapi.GitHubEndpoint
 	reads    conversationReads
 	summary  conversationSummary
+	scopes   chatref.ReferenceScopes
 }
 
 type conversationReads interface {
@@ -83,6 +84,7 @@ type runtimePlugins struct {
 
 type testProject struct {
 	history conversationapi.ReferenceReader
+	scopes  chatref.ReferenceScopes
 }
 
 func (testProject) GitHubReferences() hostingapi.GitHubReferenceAccess {
@@ -90,16 +92,27 @@ func (testProject) GitHubReferences() hostingapi.GitHubReferenceAccess {
 }
 func (p testProject) ReferenceHistory() conversationapi.ReferenceReader { return p.history }
 
-// The isolated harness does not mount HTTP routes.
-func (p testProject) ReferenceSearch() chatref.ReferenceSearcher { return p }
-func (testProject) SearchReferences(context.Context, string, string, chatref.ReferenceSearchQuery) (chatref.SearchResult, error) {
-	return chatref.SearchResult{}, errors.New("HTTP search is not part of this test")
+func (p testProject) ReferenceScopes() chatref.ReferenceScopes { return p.scopes }
+
+type unavailableScopes struct{}
+
+func (unavailableScopes) SessionReferenceScope(string, string) (chatref.ReferenceScope, error) {
+	return chatref.ReferenceScope{}, errors.New("session scope is not part of this test")
 }
-func (testProject) SearchLaunchReferences(context.Context, string, string, []string, chatref.ReferenceSearchQuery) (chatref.SearchResult, error) {
-	return chatref.SearchResult{}, errors.New("HTTP search is not part of this test")
+func (unavailableScopes) LaunchReferenceScope(string, string, []string) (chatref.ReferenceScope, error) {
+	return chatref.ReferenceScope{}, errors.New("launch scope is not part of this test")
+}
+
+// Searcher returns the picker of the installed reference module, if selected.
+func (a Assembly) Searcher() chatref.ReferenceSearcher {
+	search, _ := a.References.(chatref.ReferenceSearcher)
+	return search
 }
 
 func projectOutputs(db *gorm.DB, c capabilities) (services, runtimePlugins) {
+	if c.scopes == nil {
+		c.scopes = unavailableScopes{}
+	}
 	if c.reads == nil {
 		c.reads = unavailableHistory{}
 	}
@@ -127,7 +140,7 @@ func projectOutputs(db *gorm.DB, c capabilities) (services, runtimePlugins) {
 	out.Conversation.Conversations = conversation.ReferenceIndex(records)
 	// One substitute satisfies the narrow interfaces requested by the
 	// installed reference sources. Explicit per-consumer inputs win.
-	runtime.inputs.applyDefaults("agent-loop.project", testProject{conversationReader{c.reads, c.summary}})
+	runtime.inputs.applyDefaults("agent-loop.project", testProject{history: conversationReader{c.reads, c.summary}, scopes: c.scopes})
 	return out, runtime
 }
 
@@ -143,14 +156,17 @@ func UseReferences(t testing.TB, db *gorm.DB, users ...ReferenceUser) Assembly {
 }
 
 // UseGitHub redirects the reference source to a test server at assembly time.
-func UseGitHub(t testing.TB, db *gorm.DB, base string, client *http.Client, user ReferenceUser) {
+func UseGitHub(t testing.TB, db *gorm.DB, base string, client *http.Client, user ReferenceUser) Assembly {
 	t.Helper()
-	useReferences(t, db, capabilities{endpoint: hostingapi.GitHubEndpoint{BaseURL: base, Client: client}}, user)
+	return useReferences(t, db, capabilities{endpoint: hostingapi.GitHubEndpoint{BaseURL: base, Client: client}}, user)
 }
 
 func useReferences(t testing.TB, db *gorm.DB, c capabilities, users ...ReferenceUser) Assembly {
 	t.Helper()
 	for _, user := range users {
+		if r, ok := user.(chatref.ReferenceScopes); ok {
+			c.scopes = r
+		}
 		if r, ok := user.(conversationReads); ok {
 			c.reads = r
 		}
