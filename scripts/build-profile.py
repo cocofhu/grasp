@@ -87,6 +87,10 @@ def verify_binary(binary, product):
     data = binary.read_bytes()
     if "reference" not in product["Plugins"] and ".SearchLaunchReferences" in symbols:
         raise ValueError("launch reference search linked without reference")
+    if "conversation" not in product["Parts"].get("reference", []):
+        for method in ("ReferenceCandidates", "PinnedReferenceAnchor", "ReadReferenceCandidatePage", "ReadPinnedReferenceAnchor"):
+            if "." + method + "\n" in symbols:
+                raise ValueError(f"conversation index linked without reference/conversation: {method}")
     if "github" not in product["Parts"].get("reference", []):
         for method in ("githubRefClient", "PickGitHubToken", "GitHubReferenceToken"):
             if method in symbols:
@@ -96,6 +100,8 @@ def verify_binary(binary, product):
             raise ValueError("file delivery transaction linked without artifact")
         if b'table "artifact_versions"\n' in data:
             raise ValueError("unselected artifact schema embedded")
+        if b'"artifact_preview_conversation_unavailable":' in data:
+            raise ValueError("artifact tool messages embedded without artifact")
         for method in (
             "RunFileTool", "WriteArtifact", "UploadImageArtifact", "DoctorArtifactSession",
             "OpenArtifactSource", "PinConversationArtifact", "ConversationEmbedArtifacts",

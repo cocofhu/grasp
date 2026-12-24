@@ -22,6 +22,7 @@ import (
 
 func TestPinnedHistoryExcludesLiveDeliveryAndLateWriters(t *testing.T) {
 	db, r := historyFixture(t)
+	index := store.NewReferenceIndex(r)
 	ctx := t.Context()
 	delivery := store.NewFileDeliveryReplies(db)
 	target := attachments.DeliveryTarget{SessionID: "chat", TurnID: "first"}
@@ -37,7 +38,7 @@ func TestPinnedHistoryExcludesLiveDeliveryAndLateWriters(t *testing.T) {
 	if err := appendFile("one"); err != nil {
 		t.Fatal(err)
 	}
-	if anchor, count, err := r.ReadPinnedReferenceAnchor(t.Context(), "chat"); err != nil || count != 1 || anchor != "first" {
+	if anchor, count, err := index.PinnedReferenceAnchor(t.Context(), "chat"); err != nil || count != 1 || anchor != "first" {
 		t.Fatalf("unstable anchor: %q %d %v", anchor, count, err)
 	}
 	// Steering can persist a user message before the pending tool result settles.
@@ -48,7 +49,7 @@ func TestPinnedHistoryExcludesLiveDeliveryAndLateWriters(t *testing.T) {
 		}
 	}
 	addMessage("steer")
-	anchor, count, err := r.ReadPinnedReferenceAnchor(t.Context(), "chat")
+	anchor, count, err := index.PinnedReferenceAnchor(t.Context(), "chat")
 	if err != nil || count != 2 || anchor != "steer" {
 		t.Fatalf("anchor: %q %d %v", anchor, count, err)
 	}

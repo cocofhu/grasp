@@ -26,21 +26,33 @@ func (s *Records) ReadReferenceTarget(ctx context.Context, userID, target string
 	return api.ReferenceTarget{ID: other.ID, Title: other.Title}, err
 }
 
+// Keep queries for new references off the general Records method set.
+// Products without the conversation source still read saved references.
+type referenceIndex struct{ records *Records }
+
+func NewReferenceIndex(records *Records) api.ReferenceIndex {
+	return referenceIndex{records: records}
+}
+
+func (s referenceIndex) ReferenceTarget(ctx context.Context, userID, id string) (api.ReferenceTarget, error) {
+	return s.records.ReadReferenceTarget(ctx, userID, id)
+}
+
 // In-progress tool deliveries share a row with the eventual reply. They
 // must not become an anchor whose contents change after it was pinned.
 func frozenMessages(db *gorm.DB) *gorm.DB {
 	return db.Where("role <> ? OR turn_id = ? OR status <> ?", messageapi.ConversationMessageRoleAssistant, "", messageapi.ConversationMessageStatusUnset)
 }
 
-func (s *Records) ReadPinnedReferenceAnchor(ctx context.Context, sessionID string) (string, int, error) {
+func (s referenceIndex) PinnedReferenceAnchor(ctx context.Context, sessionID string) (string, int, error) {
 	var last conversationschema.ConversationMessage
-	err := frozenMessages(s.db.For(ctx).WithContext(ctx)).Where("session_id = ?", sessionID).Order("sequence desc").First(&last).Error
+	err := frozenMessages(s.records.db.For(ctx).WithContext(ctx)).Where("session_id = ?", sessionID).Order("sequence desc").First(&last).Error
 	if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
 		return "", 0, err
 	}
 	var count int64
 	if last.ID != "" {
-		if err := frozenMessages(s.db.For(ctx).WithContext(ctx)).Model(&conversationschema.ConversationMessage{}).Where("session_id = ? AND sequence <= ?", sessionID, last.Sequence).Count(&count).Error; err != nil {
+		if err := frozenMessages(s.records.db.For(ctx).WithContext(ctx)).Model(&conversationschema.ConversationMessage{}).Where("session_id = ? AND sequence <= ?", sessionID, last.Sequence).Count(&count).Error; err != nil {
 			return "", 0, err
 		}
 	}
@@ -70,8 +82,8 @@ func (s *Records) ReadReferenceInstructions(targetID, anchorID string) ([]conver
 	return projectInstructions(rows), true
 }
 
-func (s *Records) ReadReferenceCandidatePage(ctx context.Context, userID, skipID, term string, page int) ([]api.Session, error) {
-	db := ownedSessions(s.db.For(ctx).WithContext(ctx), userID).Select("id", "title", "status", "last_active_at").
+func (s referenceIndex) ReferenceCandidates(ctx context.Context, userID, skipID, term string, page int) ([]api.ReferenceCandidate, error) {
+	db := ownedSessions(s.records.db.For(ctx).WithContext(ctx), userID).Select("id", "title", "status", "last_active_at").
 		Where("id <> ?", skipID)
 	if term = strings.TrimSpace(term); term != "" {
 		match := "title LIKE ? ESCAPE ?"
@@ -80,8 +92,8 @@ func (s *Records) ReadReferenceCandidatePage(ctx context.Context, userID, skipID
 		}
 		db = db.Where(match, "%"+sqlutil.EscapeLikePattern(term)+"%", `\`)
 	}
-	var rows []conversationschema.Conversation
+	var rows []api.ReferenceCandidate
 	err := db.Order("COALESCE(last_active_at, updated_at) desc, id desc").
 		Offset((page - 1) * api.ReferencePageSize).Limit(api.ReferencePageSize + 1).Find(&rows).Error
-	return sessionsFromRows(rows), err
+	return rows, err
 }
