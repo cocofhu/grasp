@@ -11,59 +11,45 @@ export function isFramed(): boolean {
   return document.querySelector('meta[name="grasp-workspace-framing"][content="allowed"]') === null
 }
 
-/**
- * Auth navigation guard. Protected `/me` is non-blocking so the shell can paint;
- * unauthenticated redirect semantics stay the same. Login remains non-blocking.
- */
+let signOutEpoch = 0
+
+/** Let the shell paint immediately. Only the latest navigation owns its /me result. */
 export function installAuthGuard(router: Router) {
-  const authApi = getFeatures().session
-  if (!authApi) throw new Error('Missing Web session provider')
-  router.beforeEach(async (to) => {
+  const session = getFeatures().session
+  if (!session) throw new Error('Missing Web session provider')
+  let navigation = 0
+  router.beforeEach((to) => {
     if (isFramed() && !to.meta.previewFrame) return false
-    if (to.meta.public) {
-      if (to.name === 'login') {
-        const { user, setUser } = useAuth()
-        if (user.value) {
-          // Return a string so Vue Router parses ?query (object `{ path }` drops it).
-          const redirect = typeof to.query.redirect === 'string' ? to.query.redirect : '/'
-          return authRedirectPath(redirect)
-        }
-        // Do not await /me before painting login — brand LCP must not wait on auth RTT.
-        void authApi
-          .me()
-          .then((me) => {
-            setUser({ username: me.username, expiresAt: me.expires_at, isAdmin: !!me.is_admin })
-            const redirect = typeof to.query.redirect === 'string' ? to.query.redirect : '/'
-            return router.replace(authRedirectPath(redirect))
-          })
-          .catch(() => {
-            markAuthReady()
-          })
-        return true
-      }
+    const attempt = ++navigation
+    const epoch = signOutEpoch
+    const login = to.meta.public && to.name === 'login'
+    if (to.meta.public && !login) return true
+
+    const redirect = authRedirectPath(typeof to.query.redirect === 'string' ? to.query.redirect : '/')
+    if (getAuthState().user) {
+      if (login) return redirect
+      markAuthReady()
       return true
     }
 
-    const state = getAuthState()
-    const { setUser } = useAuth()
-    if (!state.user) {
-      void authApi
-        .me()
-        .then((me) => {
-          setUser({ username: me.username, expiresAt: me.expires_at, isAdmin: !!me.is_admin })
-        })
-        .catch(() => {
-          markAuthReady()
-          return router.replace({ path: '/login', query: { redirect: to.fullPath } })
-        })
-      return true
-    }
-    markAuthReady()
+    const current = () => attempt === navigation && epoch === signOutEpoch && !getAuthState().user
+    void session.me()
+      .then((me) => {
+        if (!current()) return
+        useAuth().setUser({ username: me.username, expiresAt: me.expires_at, isAdmin: !!me.is_admin })
+        if (login) return router.replace(redirect)
+      })
+      .catch(() => {
+        if (!current()) return
+        markAuthReady()
+        if (!login) return router.replace({ path: '/login', query: { redirect: to.fullPath } })
+      })
     return true
   })
 }
 
 export async function signOut() {
+  signOutEpoch++
   try {
     await getFeatures().session?.logout()
   } catch {

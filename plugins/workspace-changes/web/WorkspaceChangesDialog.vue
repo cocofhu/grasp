@@ -230,7 +230,7 @@ function fileStatus(status: string) {
             <span v-if="selected.file.status === 'D'" class="changes-deleted">{{ word('beforeDeletion') }}</span>
           </div>
 
-          <div v-if="fileState === 'loading'" class="changes-empty" role="status">{{ t('common.loading') }}</div>
+          <div v-if="fileState === 'loading'" class="changes-empty" role="status">{{ t('common.loading.inProgress') }}</div>
           <div v-else-if="fileState === 'error'" class="changes-empty" role="alert">
             <span>{{ word('fileError') }}</span>
             <AppButton size="sm" @click="fileRetry++">{{ t('common.buttons.retry') }}</AppButton>
@@ -262,7 +262,7 @@ function fileStatus(status: string) {
       </div>
       <div v-else class="changes-empty" role="status">
         <Icon v-if="!loading" name="branch" :size="22" class="text-txt3" />
-        {{ loading ? t('common.loading') : available ? word('empty') : view?.status === 'pending' ? word('pending') : word('unavailable') }}
+        {{ loading ? t('common.loading.inProgress') : available ? word('empty') : view?.status === 'pending' ? word('pending') : word('unavailable') }}
       </div>
     </div>
   </AppModal>

@@ -123,6 +123,7 @@ vi.mock('../../lib/conversation/useConversationChat', () => ({
 }))
 
 import ConversationPane from './ConversationPane.vue'
+import * as toolbarRegistry from '../../contracts/conversationToolbarRegistry'
 import pages from '@/locales/zh-CN/pages.json'
 import { resetCliCatalog } from '@plugins/agent/web/contracts/cliCatalog'
 import { withoutWorkspaceChanges } from '@/test/plugins'
@@ -180,6 +181,31 @@ function turn(id: string, role: ConversationTurn['role'], text: string): Convers
 }
 
 describe('ConversationPane', () => {
+  it('passes the current workspace to composer extensions and removes it when the workspace disappears', async () => {
+    const previous = sessionState.value
+    sessionState.value = {
+      ...previous,
+      repos: [{ position: 0, repositoryId: 'p1', name: 'Example', repoUrl: 'https://example.com/repo.git', repoDirName: 'repo', branch: 'main' }],
+    }
+    const component = { props: ['session'], template: '<div data-testid="composer-session">{{ session }}</div>' }
+    const widgets = vi.spyOn(toolbarRegistry, 'resolveComposerWidgets').mockImplementation(({ workspace }) =>
+      workspace ? [{ id: 'review', component, props: { session: workspace.target.id } }] : [],
+    )
+    const wrapper = mountPane(pages)
+    try {
+      expect(wrapper.get('[data-testid="composer-session"]').text()).toBe('s1')
+      await wrapper.setProps({ sessionId: 's2' })
+      expect(wrapper.get('[data-testid="composer-session"]').text()).toBe('s2')
+      sessionState.value = { ...previous, repos: [] }
+      await flushPromises()
+      expect(wrapper.find('[data-testid="composer-session"]').exists()).toBe(false)
+    } finally {
+      wrapper.unmount()
+      widgets.mockRestore()
+      sessionState.value = previous
+    }
+  })
+
   it.skipIf(withoutWorkspaceChanges)('keeps the workspace, sandbox, resource, and artifact controls in toolbar order', async () => {
     const previous = sessionState.value
     sessionState.value = {

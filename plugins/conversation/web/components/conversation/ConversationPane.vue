@@ -550,7 +550,10 @@ const toolbar = computed<ConversationToolbarContext>(() => ({
   } : undefined,
 }))
 
-const composerWidgets = computed(() => resolveComposerWidgets({ surface: 'conversation' }))
+const composerWidgets = computed(() => resolveComposerWidgets({
+  surface: toolbar.value.surface,
+  workspace: toolbar.value.workspace,
+}))
 
 function onLimitFreed() {
   limitOpen.value = false

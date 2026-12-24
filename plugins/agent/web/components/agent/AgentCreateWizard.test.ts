@@ -215,6 +215,8 @@ describe('AgentCreateWizard 3-step IA', () => {
     await wrapper.vm.$nextTick()
 
     expect(document.body.textContent).toContain('确认创建')
+    expect(document.body.textContent).toContain('编程工具')
+    expect(document.body.textContent).not.toContain('pages.agentStudio.')
     expect(document.body.textContent).not.toContain('鉴权提醒')
     expect(document.body.textContent).toContain('cursor日常模型')
     expect(document.body.textContent).not.toContain('继承')

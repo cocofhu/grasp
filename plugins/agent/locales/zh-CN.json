@@ -460,6 +460,7 @@
           "name": "名称",
           "authReminder": "鉴权提醒",
           "authReminderDetail": "运行前需配置鉴权，可在 Studio Env 补全。此提醒不阻止创建。",
+          "acp": "编程工具",
           "modelSource_configuration": "模型配置",
           "icon": "已选图标",
           "iconNone": "不选图标，使用首字母"

@@ -31,7 +31,7 @@ const ready = computed(() => !!props.target.id)
 const repos = computed(() => view.value?.snapshot?.repos ?? [])
 const changedRepos = computed(() => repos.value.filter(repo => repo.fileCount > 0))
 const cardStatus = computed(() => {
-  if (!view.value && summaryLoading.value) return t('common.loading')
+  if (!view.value && summaryLoading.value) return t('common.loading.inProgress')
   if (repos.value.some(repo => !repo.unavailable)) return t('pages.workspaceChanges.empty')
   return t(view.value?.status === 'pending' ? 'pages.workspaceChanges.pending' : 'pages.workspaceChanges.unavailable')
 })

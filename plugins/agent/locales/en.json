@@ -460,6 +460,7 @@
           "name": "Name",
           "authReminder": "Auth reminder",
           "authReminderDetail": "Auth is required before runs; you can complete it in Studio Env. This reminder does not block create.",
+          "acp": "Coding tool",
           "modelSource_configuration": "Model configuration",
           "icon": "Icon selected",
           "iconNone": "No icon, use the initial"

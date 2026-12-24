@@ -10,10 +10,11 @@ const me = vi.fn()
 vi.mock('@plugins/identity/web/contracts/client', () => ({
   authApi: {
     me: (...args: unknown[]) => me(...args),
+    logout: async () => {},
   },
 }))
 
-import { installAuthGuard, isFramed } from './authGuard'
+import { installAuthGuard, isFramed, signOut } from './authGuard'
 
 function resetAuth() {
   const s = getAuthState()
@@ -72,6 +73,42 @@ describe('installAuthGuard', () => {
     expect(me).not.toHaveBeenCalled()
     expect(getAuthState().ready).toBe(true)
     expect(router.currentRoute.value.path).toBe('/dashboard')
+  })
+
+  it.each(['/login?redirect=/dashboard', '/dashboard'])('ignores a delayed probe from %s after navigation', async (initial) => {
+    const router = createRouter({
+      history: createMemoryHistory(),
+      routes: [
+        { path: '/login', name: 'login', component: {}, meta: { public: true } },
+        { path: '/dashboard', component: {} },
+        { path: '/settings', component: {} },
+      ],
+    })
+    let settle!: () => void
+    me.mockImplementationOnce(() => new Promise((resolve, reject) => {
+      settle = () => initial.startsWith('/login') ? resolve({ username: 'old' }) : reject(new Error('offline'))
+    })).mockResolvedValue({ username: 'current', expires_at: '2099' })
+    installAuthGuard(router)
+    await router.push(initial)
+    await router.push('/settings')
+    await flushPromises()
+    expect(getAuthState().user?.username).toBe('current')
+    settle()
+    await flushPromises()
+    expect(router.currentRoute.value.fullPath).toBe('/settings')
+    expect(getAuthState().user?.username).toBe('current')
+  })
+
+  it('discards an earlier probe after sign-out even before navigation', async () => {
+    const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/dashboard', component: {} }] })
+    let finish!: () => void
+    me.mockImplementationOnce(() => new Promise(resolve => { finish = () => resolve({ username: 'old' }) }))
+    installAuthGuard(router)
+    await router.push('/dashboard')
+    await signOut()
+    finish()
+    await flushPromises()
+    expect(getAuthState().user).toBeNull()
   })
 
   it('login stays non-blocking and uses string authRedirectPath', async () => {
