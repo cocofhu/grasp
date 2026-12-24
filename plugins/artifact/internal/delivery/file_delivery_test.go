@@ -87,6 +87,7 @@ func TestDeliveryRejectsLostOwnership(t *testing.T) {
 func TestDeliveryWriteFailuresRollBackAndRetryOnce(t *testing.T) {
 	db, target := activeDelivery(t)
 	for _, statement := range []string{
+		"CREATE TRIGGER fail_delivery BEFORE INSERT ON artifact_deliveries BEGIN SELECT RAISE(ABORT, 'delivery rejected'); END",
 		"CREATE TRIGGER fail_delivery BEFORE INSERT ON conversation_messages BEGIN SELECT RAISE(ABORT, 'delivery rejected'); END",
 		"CREATE TRIGGER fail_delivery BEFORE INSERT ON chat_stream_frames BEGIN SELECT RAISE(ABORT, 'delivery rejected'); END",
 	} {
