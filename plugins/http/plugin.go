@@ -2,7 +2,6 @@ package httpplugin
 
 import (
 	"context"
-	"errors"
 	"net/http"
 
 	"github.com/cocofhu/grasp/kernel/lifecycle"
@@ -28,6 +27,7 @@ import (
 	mcp "github.com/cocofhu/grasp/plugins/mcp/host"
 	exposure "github.com/cocofhu/grasp/plugins/preview-expose/api"
 	repositoryapi "github.com/cocofhu/grasp/plugins/projects/repositories/api"
+	changesapi "github.com/cocofhu/grasp/plugins/projects/workspaces/api/changes"
 	"github.com/cocofhu/grasp/plugins/projects/workspaces/api/changes/capture"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 	"github.com/cocofhu/grasp/plugins/storage/blob"
@@ -70,8 +70,8 @@ type Outputs struct {
 	Routes             *router.RouteInputs
 	Handlers           *handlers.Handlers
 	InstallPageHarness func(mount.PageHarness) error `cap:"http.page-harness"`
-	Router             func() http.Handler
-	InstallWeb         func([]string) `cap:"http.frame-ancestors"`
+	Router             func(handlers.Runtime) (http.Handler, error)
+	InstallWeb         func([]string) error `cap:"http.frame-ancestors"`
 }
 
 func Register(env registry.Env, in Inputs) (Outputs, error) {
@@ -102,49 +102,31 @@ func Register(env registry.Env, in Inputs) (Outputs, error) {
 		}, nil
 	})
 	// Web can supply its embedding policy before the server publishes the router.
-	var webEnabled bool
-	var ancestors []string
-	var harness *mount.PageHarness
 	routes := &router.RouteInputs{}
 	return Outputs{
-		Routes:   routes,
-		Handlers: h,
-		InstallPageHarness: func(value mount.PageHarness) error {
-			if harness != nil {
-				return errors.New("page harness already installed")
+		Routes:             routes,
+		Handlers:           h,
+		InstallPageHarness: h.InstallPageHarness,
+		InstallWeb:         h.InstallWeb,
+		Router: func(runtime handlers.Runtime) (http.Handler, error) {
+			if err := h.BindRuntime(runtime); err != nil {
+				return nil, err
 			}
-			if len(value.Script) == 0 || value.Head == nil || value.Head(false) == "" || value.Head(true) == "" {
-				return errors.New("incomplete page harness")
-			}
-			harness = &value
-			return nil
-		},
-		InstallWeb: func(origins []string) {
-			webEnabled = true
-			ancestors = origins
-		},
-		Router: func() http.Handler {
-			h.PageHarness = harness
-			h.WebEnabled = webEnabled
-			h.FrameAncestors = ancestors
-			return routes.Router(h, in.TrustedProxies)
+			return routes.Router(h, in.TrustedProxies), nil
 		},
 	}, nil
 }
 
 // Bindings supplies the read ports used by shared session and embed endpoints.
 type Bindings struct {
-	MCP           *mcp.Host
-	SessionSource mcp.SessionSource
-	Artifacts     attachments.Service `cap:"artifact.service" optional:"true"`
-	Changes       *capture.Hooks      `optional:"true"`
+	Artifacts attachments.Service `cap:"artifact.service" optional:"true"`
+	Changes   *capture.Hooks      `optional:"true"`
 }
 
 func (o Outputs) Connect(in Bindings) error {
-	in.MCP.SetSessionSource(in.SessionSource)
-	o.Handlers.Arts = in.Artifacts
+	var reader changesapi.Reader
 	if in.Changes != nil {
-		o.Handlers.Changes = in.Changes.Reader
+		reader = in.Changes.Reader
 	}
-	return nil
+	return o.Handlers.BindFeatures(in.Artifacts, reader)
 }

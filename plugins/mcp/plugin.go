@@ -38,12 +38,16 @@ func Register(env registry.Env, in Inputs) (Outputs, error) {
 	return Outputs{Host: h}, nil
 }
 
-// Bindings connects the optional session attachment store after feature registration.
+// Bindings connects authoritative session grants and the optional attachment store.
 type Bindings struct {
-	Artifacts attachments.Service `cap:"artifact.service" optional:"true"`
+	SessionSource host.SessionSource
+	Artifacts     attachments.Service `cap:"artifact.service" optional:"true"`
 }
 
 func (o Outputs) Connect(in Bindings) error {
+	if err := o.Host.SetSessionSource(in.SessionSource); err != nil {
+		return err
+	}
 	if in.Artifacts != nil {
 		o.Host.BindArtifactStore(in.Artifacts)
 	}

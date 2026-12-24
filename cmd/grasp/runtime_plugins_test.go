@@ -4,17 +4,20 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/cocofhu/grasp/cmd/grasp/config"
 	"github.com/cocofhu/grasp/cmd/grasp/serverschema"
 	"github.com/cocofhu/grasp/internal/plugintest"
+	"github.com/cocofhu/grasp/kernel/lifecycle"
 	"github.com/cocofhu/grasp/kernel/registry"
 	toolapi "github.com/cocofhu/grasp/plugins/agent/api/tool"
 	"github.com/cocofhu/grasp/plugins/http/handlers"
@@ -22,9 +25,8 @@ import (
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 )
 
-// Exercise the generated server root in the physically pruned product as well
-// as the full build. A headless build must not depend on a Web output field.
-func TestCompiledRuntimeBindings(t *testing.T) {
+func openCompiledServices(t *testing.T) (*config.Config, services) {
+	t.Helper()
 	root := t.TempDir()
 	cfg := &config.Config{}
 	cfg.Database.Driver = config.DatabaseDriverSQLite
@@ -43,6 +45,43 @@ func TestCompiledRuntimeBindings(t *testing.T) {
 			t.Error(err)
 		}
 	})
+	return cfg, services
+}
+
+func TestCompiledFeatureConnectionFailure(t *testing.T) {
+	cfg, services := openCompiledServices(t)
+	core, err := startInstallationServices(t.Context(), cfg, services)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := core.close(context.WithoutCancel(t.Context())); err != nil {
+			t.Error(err)
+		}
+	})
+
+	// Simulate an invalid late dependency after the runtime host has started.
+	core.AgentLoop.SessionSource = nil
+	features := registry.NewConfiguredHost(cfg.DecodePlugin)
+	err = loadFeatures(features, config.NewBootstrap(t.Context(), cfg), services, core.runtimePlugins)
+	if err == nil || !strings.Contains(err.Error(), "connect mcp") {
+		t.Fatalf("missing session source: %v", err)
+	}
+	if err := features.Start(t.Context()); !errors.Is(err, registry.ErrFrozen) {
+		t.Fatalf("started failed feature host: %v", err)
+	}
+	if code, _ := core.Mcp.Host.ServeRPC("unbound", "test", nil); code != http.StatusServiceUnavailable {
+		t.Fatalf("MCP catalog published after failed connection: %d", code)
+	}
+	if r, err := core.Http.Router(handlers.Runtime{}); err == nil || r != nil {
+		t.Fatal("HTTP published after failed connection")
+	}
+}
+
+// Exercise the generated server root in the physically pruned product as well
+// as the full build. A headless build must not depend on a Web output field.
+func TestCompiledRuntimeBindings(t *testing.T) {
+	cfg, services := openCompiledServices(t)
 	host := registry.NewConfiguredHost(cfg.DecodePlugin)
 	components, err := loadRuntime(host, config.NewBootstrap(t.Context(), cfg), services)
 	if err != nil {
@@ -88,13 +127,12 @@ func TestCompiledRuntimeBindings(t *testing.T) {
 		t.Fatal("opened project sessions twice")
 	}
 	components.AgentLoop.StartLogins(t.Context())
-	checkPreviewBindings(t, components)
+	project := &projectServices{service: workspaces, sessions: sessions, sandboxes: residents}
+	checkPreviewBindings(t, components, project)
 	h := components.Http.Handlers
 	checkHTTPBindings(t, h, services)
-	router := components.Http.Router()
-	if router == nil {
-		t.Fatal("no HTTP router")
-	}
+	runtime := project.httpRuntime(cfg, lifecycle.NewCoordinator(shutdownHTTPTimeout), services.Identity.Service.SSHKeys, nil)
+	router := checkRuntimeRouter(t, components, runtime)
 	if h.PreviewExpose == nil || h.PreviewExpose != components.PreviewExpose.Selector {
 		t.Fatal("HTTP did not receive the selected preview policy")
 	}
@@ -115,7 +153,46 @@ func TestCompiledRuntimeBindings(t *testing.T) {
 	}
 }
 
-func checkPreviewBindings(t *testing.T, components runtimePlugins) {
+func checkRuntimeRouter(t *testing.T, components runtimePlugins, runtime handlers.Runtime) http.Handler {
+	t.Helper()
+	h := components.Http.Handlers
+	for name, unset := range map[string]func(*handlers.Runtime){
+		"SSHKeys":     func(r *handlers.Runtime) { r.SSHKeys = nil },
+		"Shutdown":    func(r *handlers.Runtime) { r.Shutdown = (*lifecycle.Coordinator)(nil) },
+		"Maintenance": func(r *handlers.Runtime) { r.Maintenance = nil },
+	} {
+		missing := runtime
+		unset(&missing)
+		router, err := components.Http.Router(missing)
+		if err == nil || !strings.Contains(err.Error(), name) || router != nil {
+			t.Fatalf("missing %s: %v", name, err)
+		}
+		if h.Projects != nil || h.Sbx != nil {
+			t.Fatalf("partially bound HTTP with missing %s", name)
+		}
+	}
+	r, err := components.Http.Router(runtime)
+	if err != nil || r == nil {
+		t.Fatalf("HTTP router: %v", err)
+	}
+	if h.Sbx != runtime.Sandbox || h.Projects != runtime.Projects || h.Browser != runtime.Browser || h.Preview != runtime.Preview {
+		t.Fatal("incomplete project bindings")
+	}
+	if h.Conversation != runtime.Conversation || h.ConversationRefs != runtime.ConversationRefs {
+		t.Fatal("incomplete conversation bindings")
+	}
+	if h.Shutdown != runtime.Shutdown || h.Maintenance == nil || h.SSHGateway != nil || h.SSHKeys != runtime.SSHKeys {
+		t.Fatal("incomplete server bindings")
+	}
+	replacement := runtime
+	replacement.SSHGateway = &handlers.SSHGatewayInfo{PublicHost: "late.invalid"}
+	if duplicate, err := components.Http.Router(replacement); err == nil || duplicate != nil || h.SSHGateway != nil {
+		t.Fatal("replaced published HTTP runtime")
+	}
+	return r
+}
+
+func checkPreviewBindings(t *testing.T, components runtimePlugins, project *projectServices) {
 	t.Helper()
 	desktop, previews, err := components.AgentLoop.Project.StartPreview(&gateway.Manager{})
 	if err != nil {
@@ -125,6 +202,7 @@ func checkPreviewBindings(t *testing.T, components runtimePlugins) {
 		t.Fatal("no preview runtime")
 	}
 	t.Cleanup(desktop.Stop)
+	project.browser, project.preview = desktop, previews
 	if _, _, err := components.AgentLoop.Project.StartPreview(&gateway.Manager{}); err == nil {
 		t.Fatal("started preview twice")
 	}
@@ -224,7 +302,9 @@ func checkArtifactMount(t *testing.T, components runtimePlugins, first http.Hand
 		r.ServeHTTP(w, req)
 		return w
 	}
-	second := components.Http.Router()
+	// Re-mount the already bound handlers to verify reuse of the diagnostic
+	// scope. The runtime binding itself must remain single-use.
+	second := components.Http.Routes.Router(components.Http.Handlers, nil)
 	w := request(second, http.MethodPost, endpoint, key, "", "")
 	if !plugintest.Selected("artifact") {
 		if w.Code != http.StatusNotFound {

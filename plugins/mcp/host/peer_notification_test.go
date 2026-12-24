@@ -32,7 +32,9 @@ func TestPeerToolNotification(t *testing.T) {
 		shared.Store(&grantsapi.AgentCapabilities{})
 		for _, h := range []*Host{a, b} {
 			h.SetConversationHistoryProvider(&conversationHistoryFake{})
-			h.SetSessionSource(func(string) (*grantsapi.AgentCapabilities, bool) { return shared.Load(), true })
+			if err := h.SetSessionSource(func(string) (*grantsapi.AgentCapabilities, bool) { return shared.Load(), true }); err != nil {
+				t.Fatal(err)
+			}
 		}
 		list := func() bool {
 			for _, entry := range b.listedTools("con") {

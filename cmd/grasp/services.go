@@ -11,6 +11,8 @@ import (
 	"github.com/cocofhu/grasp/plugins/agent-loop/browser"
 	sessionapp "github.com/cocofhu/grasp/plugins/agent-loop/execution/session"
 	preview "github.com/cocofhu/grasp/plugins/agent-loop/preview"
+	"github.com/cocofhu/grasp/plugins/http/handlers"
+	identityapi "github.com/cocofhu/grasp/plugins/identity/accounts/api"
 	projects "github.com/cocofhu/grasp/plugins/projects/workspaces"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 	"github.com/cocofhu/grasp/plugins/sandbox/manager/resident"
@@ -93,20 +95,20 @@ func startProjectServices(ctx, workers context.Context, cfg *config.Config, core
 	return project, nil
 }
 
-func bindProjectHandlers(cfg *config.Config, core *installationServices, project *projectServices, coord *lifecycle.Coordinator) {
-	h := core.Http.Handlers
-
-	h.Sbx = project.sandboxes
-
-	h.Preview = project.preview
-	h.Projects = project.service
-	h.Conversation = project.sessions
-	h.ConversationRefs = project.sessions.References
-	h.Shutdown = coord
-	h.Browser = project.browser
-	h.PublicAdvertise = cfg.Server.PublicAdvertise
-
-	h.Maintenance = maintenanceHandler(coord, project.sessions.ActiveCount, project.sandboxes.PrepareInstallationMaintenance, project.sandboxes.CheckInstallationMaintenance)
+func (project *projectServices) httpRuntime(cfg *config.Config, coord *lifecycle.Coordinator, keys identityapi.SSHKeys, gateway *handlers.SSHGatewayInfo) handlers.Runtime {
+	return handlers.Runtime{
+		Sandbox:          project.sandboxes,
+		Projects:         project.service,
+		Conversation:     project.sessions,
+		ConversationRefs: project.sessions.References,
+		Preview:          project.preview,
+		Browser:          project.browser,
+		Shutdown:         coord,
+		Maintenance:      maintenanceHandler(coord, project.sessions.ActiveCount, project.sandboxes.PrepareInstallationMaintenance, project.sandboxes.CheckInstallationMaintenance),
+		PublicAdvertise:  cfg.Server.PublicAdvertise,
+		SSHKeys:          keys,
+		SSHGateway:       gateway,
+	}
 }
 
 func (project *projectServices) close() {

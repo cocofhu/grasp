@@ -253,7 +253,8 @@ func loadFeatures(host *registry.Host, boot config.Bootstrap, out services, resu
 			return fmt.Errorf("workspace-changes.Outputs.Observers is nil")
 		}
 		if err := result.Mcp.Connect(pluginMcp.Bindings{
-			Artifacts: feature_artifactOut.Service,
+			SessionSource: result.AgentLoop.SessionSource,
+			Artifacts:     feature_artifactOut.Service,
 		}); err != nil {
 			return fmt.Errorf("connect mcp: %w", err)
 		}
@@ -265,10 +266,8 @@ func loadFeatures(host *registry.Host, boot config.Bootstrap, out services, resu
 			return fmt.Errorf("connect agent-loop: %w", err)
 		}
 		if err := result.Http.Connect(pluginHttp.Bindings{
-			MCP:           result.Mcp.Host,
-			SessionSource: result.AgentLoop.SessionSource,
-			Artifacts:     feature_artifactOut.Service,
-			Changes:       feature_workspace_changesOut.Observers,
+			Artifacts: feature_artifactOut.Service,
+			Changes:   feature_workspace_changesOut.Observers,
 		}); err != nil {
 			return fmt.Errorf("connect http: %w", err)
 		}

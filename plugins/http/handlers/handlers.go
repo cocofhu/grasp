@@ -95,6 +95,8 @@ type Handlers struct {
 	// OpenCodeCatalog backs the OpenCode provider / model pickers. Nil disables
 	// the endpoints, leaving the UI on hand-typed ids.
 	OpenCodeCatalog ports.OpenCodeCatalog
+	featuresBound   bool
+	runtimeBound    bool
 	tickers         lifecycle.Tickers
 }
 

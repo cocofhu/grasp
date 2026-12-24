@@ -151,10 +151,17 @@ func (h *Host) closeToolScopes() {
 }
 
 // SetSessionSource makes persisted session grants authoritative on every call.
-func (h *Host) SetSessionSource(src SessionSource) {
+func (h *Host) SetSessionSource(src SessionSource) error {
 	h.mu.Lock()
+	defer h.mu.Unlock()
+	if src == nil {
+		return errors.New("missing MCP session source")
+	}
+	if h.activeSrc != nil {
+		return errors.New("MCP session source already installed")
+	}
 	h.activeSrc = src
-	h.mu.Unlock()
+	return nil
 }
 
 // SetArtifactPreviewHook wires persistence + WS notify for set_artifact_preview.

@@ -192,13 +192,15 @@ func TestAuthoritativeSessionSource(t *testing.T) {
 	}
 
 	calls := 0
-	h.SetSessionSource(func(sessionID string) (*grantsapi.AgentCapabilities, bool) {
+	if err := h.SetSessionSource(func(sessionID string) (*grantsapi.AgentCapabilities, bool) {
 		if sessionID != "chat" {
 			return nil, false
 		}
 		calls++
 		return capsPreview, true
-	})
+	}); err != nil {
+		t.Fatal(err)
+	}
 
 	if got := h.ActiveCaps("chat"); !got.CanPreview() {
 		t.Fatalf("ActiveCaps via source = %+v, want preview caps", got)

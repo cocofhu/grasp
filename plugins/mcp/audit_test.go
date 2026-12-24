@@ -78,3 +78,31 @@ func TestAuditBoundsToolResult(t *testing.T) {
 		t.Fatalf("unexpected audit payload size: %v", result)
 	}
 }
+
+func TestConnectOwnsAuthoritativeSessionSource(t *testing.T) {
+	var audit events
+	out, err := registry.Register(registry.NewHost(), "mcp", Inputs{Audit: &audit}, Register)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := out.Connect(Bindings{}); err == nil {
+		t.Fatal("connected without session source")
+	}
+	caps := &grants.AgentCapabilities{Tools: []string{"get_history"}}
+	active := true
+	source := func(id string) (*grants.AgentCapabilities, bool) { return caps, active && id == "bound" }
+	if err := out.Connect(Bindings{SessionSource: source}); err != nil {
+		t.Fatal(err)
+	}
+	if got := out.Host.ActiveCaps("bound"); got != caps {
+		t.Fatal("missing grant from connected session source")
+	}
+	if err := out.Connect(Bindings{SessionSource: func(string) (*grants.AgentCapabilities, bool) { return caps, true }}); err == nil {
+		t.Fatal("replaced session source")
+	}
+	active = false
+	out.Host.SetActiveSession("bound", caps)
+	if out.Host.ActiveCaps("bound") != nil {
+		t.Fatal("revoked grant remained active")
+	}
+}

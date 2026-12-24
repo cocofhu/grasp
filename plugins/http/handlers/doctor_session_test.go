@@ -17,9 +17,11 @@ func TestDoctorUsesScopedSessionMCP(t *testing.T) {
 	const key = "doctor-local"
 	t.Setenv("GRASP_DOCTOR_TOKEN", key)
 	h := newHarness(t)
-	h.host.SetSessionSource(func(id string) (*grants.AgentCapabilities, bool) {
+	if err := h.host.SetSessionSource(func(id string) (*grants.AgentCapabilities, bool) {
 		return &grants.AgentCapabilities{Tools: []string{"workspace_create"}}, true
-	})
+	}); err != nil {
+		t.Fatal(err)
+	}
 	request := func(method, path, token, cleanup, body string) *httptest.ResponseRecorder {
 		req := httptest.NewRequest(method, path, strings.NewReader(body))
 		req.RemoteAddr = "127.0.0.1:1234"

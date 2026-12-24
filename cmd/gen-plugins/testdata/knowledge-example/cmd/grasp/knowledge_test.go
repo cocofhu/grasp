@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"net/http"
 	"net/http/httptest"
 	"path/filepath"
 	"slices"
@@ -10,9 +11,11 @@ import (
 
 	"github.com/cocofhu/grasp/cmd/grasp/config"
 	"github.com/cocofhu/grasp/cmd/grasp/serverschema"
-	"github.com/cocofhu/grasp/kernel/registry"
+	"github.com/cocofhu/grasp/kernel/lifecycle"
 	"github.com/cocofhu/grasp/plugins/agent/api/grants"
+	authhttp "github.com/cocofhu/grasp/plugins/identity/accounts/httpapi"
 	"github.com/cocofhu/grasp/plugins/knowledge/schema"
+	"github.com/cocofhu/grasp/plugins/sandbox/gateway/sandboxtest"
 )
 
 func TestKnowledgeBindings(t *testing.T) {
@@ -44,21 +47,48 @@ func TestKnowledgeBindings(t *testing.T) {
 			t.Error(err)
 		}
 	})
-	if err := loadFeatures(registry.NewConfiguredHost(cfg.DecodePlugin), config.NewBootstrap(t.Context(), cfg), services, core.runtimePlugins); err != nil {
+	// Install a test-only MCP session authority before the server seals its
+	// bindings. HTTP requests use real authentication, including the cookie.
+	caps := &grants.AgentCapabilities{}
+	core.AgentLoop.SessionSource = func(id string) (*grants.AgentCapabilities, bool) { return caps, id == "demo" }
+	client := sandboxtest.New(t).Client()
+	t.Cleanup(func() {
+		if err := client.Close(); err != nil {
+			t.Error(err)
+		}
+	})
+	project, err := startProjectServices(t.Context(), t.Context(), cfg, core, client, core.Identity.Service.TenantID())
+	if err != nil {
 		t.Fatal(err)
 	}
-	// Verify that the authenticated group is used. Then isolate the two
-	// adapters with an in-memory request and a test-only session authority.
-	get := func() *httptest.ResponseRecorder {
+	t.Cleanup(project.close)
+	runtime := project.httpRuntime(cfg, lifecycle.NewCoordinator(shutdownHTTPTimeout), core.Identity.Service.SSHKeys, nil)
+	router, err := core.Http.Router(runtime)
+	if err != nil {
+		t.Fatal(err)
+	}
+	get := func(token string) *httptest.ResponseRecorder {
 		rec := httptest.NewRecorder()
-		core.Http.Router().ServeHTTP(rec, httptest.NewRequest("GET", "/api/knowledge?q=hello", nil))
+		req := httptest.NewRequest("GET", "/api/knowledge?q=hello", nil)
+		if token != "" {
+			req.AddCookie(&http.Cookie{Name: authhttp.CookieName, Value: token})
+		}
+		router.ServeHTTP(rec, req)
 		return rec
 	}
-	if rec := get(); rec.Code != 401 {
+	if rec := get(""); rec.Code != 401 {
 		t.Fatalf("anonymous HTTP %d %s", rec.Code, rec.Body.String())
 	}
-	core.Http.Handlers.Auth = nil
-	if rec := get(); rec.Code != 200 || !strings.Contains(rec.Body.String(), "query 1, matches 1") {
+	installation := core.Identity.Auth.Installation
+	code, err := installation.IssueSetupCode(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	session, err := installation.Setup(t.Context(), code, "reader", "knowledge-test-reader")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rec := get(session.Token); rec.Code != 200 || !strings.Contains(rec.Body.String(), "query 1, matches 1") {
 		t.Fatalf("HTTP %d %s", rec.Code, rec.Body.String())
 	}
 	if !grants.IsGrantable("search_knowledge") || slices.Contains(grants.PresetTools(), "search_knowledge") {
@@ -66,8 +96,6 @@ func TestKnowledgeBindings(t *testing.T) {
 	}
 	h := core.Mcp.Host
 	h.AddScopeSource(func(session string) (string, bool, bool) { return "test", true, session == "demo" })
-	caps := &grants.AgentCapabilities{}
-	h.SetSessionSource(func(id string) (*grants.AgentCapabilities, bool) { return caps, id == "demo" })
 	call := func() string {
 		_, reply := h.ServeRPC("demo", "test", []byte(`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"search_knowledge","arguments":{"q":"hello"}}}`))
 		return string(reply)
@@ -79,7 +107,7 @@ func TestKnowledgeBindings(t *testing.T) {
 	if reply := call(); !strings.Contains(reply, "query 2, matches 1") {
 		t.Fatalf("MCP %s", reply)
 	}
-	if rec := get(); rec.Code != 200 || !strings.Contains(rec.Body.String(), "query 3, matches 1") {
+	if rec := get(session.Token); rec.Code != 200 || !strings.Contains(rec.Body.String(), "query 3, matches 1") {
 		t.Fatalf("shared service HTTP %d %s", rec.Code, rec.Body.String())
 	}
 }
