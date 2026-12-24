@@ -78,11 +78,7 @@ func (h *Host) ServeSessionHTTP(w http.ResponseWriter, r *http.Request, sessionI
 			http.Error(w, "read body", http.StatusBadRequest)
 			return
 		}
-		status, resp := h.serveRPC(r.Context(), sessionID, token, body)
-		var req rpcRequest
-		if json.Unmarshal(body, &req) == nil && req.Method == rpcMethodInitialize && status == http.StatusOK {
-			w.Header().Set(mcpSessionHeader, h.newToolSession(sessionID))
-		}
+		status, resp := h.dispatchPost(w.Header(), r, sessionID, token, body)
 		if resp != nil {
 			w.Header().Set("Content-Type", "application/json")
 		}
@@ -109,6 +105,20 @@ func (h *Host) ServeSessionHTTP(w http.ResponseWriter, r *http.Request, sessionI
 		w.Header().Set("Allow", "POST, GET, DELETE")
 		w.WriteHeader(http.StatusMethodNotAllowed)
 	}
+}
+
+func (h *Host) dispatchPost(header http.Header, r *http.Request, sessionID, token string, body []byte) (int, []byte) {
+	release := h.acquireToolScope(sessionID)
+	if release == nil {
+		return http.StatusUnauthorized, nil
+	}
+	defer release()
+	status, resp := h.serveRPC(r.Context(), sessionID, token, body)
+	var req rpcRequest
+	if json.Unmarshal(body, &req) == nil && req.Method == rpcMethodInitialize && status == http.StatusOK {
+		header.Set(mcpSessionHeader, h.newToolSession(sessionID))
+	}
+	return status, resp
 }
 
 func acceptsEventStream(accept string) bool {
@@ -157,6 +167,11 @@ const maxToolSessionIDLen = 128
 // sessionID. IDs must be short visible ASCII per the Streamable HTTP spec. A
 // session live under another session is never adopted.
 func (h *Host) adoptToolSession(sessionID, sid string) bool {
+	release := h.acquireToolScope(sessionID)
+	if release == nil {
+		return false
+	}
+	defer release()
 	if len(sid) > maxToolSessionIDLen {
 		return false
 	}

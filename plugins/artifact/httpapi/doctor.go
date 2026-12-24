@@ -3,8 +3,8 @@ package httpapi
 import (
 	"context"
 	"crypto/subtle"
+	"errors"
 	"net/http"
-	"os"
 	"strings"
 	"sync"
 	"time"
@@ -21,14 +21,13 @@ import (
 
 type doctorSessions struct {
 	mu       sync.Mutex
-	sessions map[string]doctorArtifactSession
-	closing  sync.WaitGroup
+	sessions map[string]*doctorArtifactSession
 	closed   bool
 }
 
 // DoctorSessions shares an installation's temporary scopes across both routes.
 func DoctorSessions(cfg transport.Config) gin.HandlerFunc {
-	h := &doctorSessions{sessions: make(map[string]doctorArtifactSession)}
+	h := &doctorSessions{sessions: make(map[string]*doctorArtifactSession)}
 	if cfg.MCP != nil {
 		h = cfg.MCP.InstallToolScope(doctorSessionPrefix, h, []string{"write_artifact", "read_artifact"}).(*doctorSessions)
 	}
@@ -40,10 +39,15 @@ const (
 	doctorSessionPrefix = "doctor-"
 )
 
+var errDoctorNotFound = errors.New("doctor session not found")
+
 type doctorArtifactSession struct {
-	created doctorCredentials
-	timer   *time.Timer
-	cleanup func() error
+	revoked   bool
+	active    sync.WaitGroup
+	cleanupMu sync.Mutex
+	created   doctorCredentials
+	timer     *time.Timer
+	cleanup   func() error
 }
 
 // serve provisions short-lived session credentials for the local
@@ -65,11 +69,15 @@ func (h *doctorSessions) serve(c *gin.Context, cfg transport.Config) {
 	case http.MethodPost:
 		h.startDoctorArtifactSession(c, cfg, store)
 	case http.MethodDelete:
-		if err := h.cleanupDoctorArtifactSession(c.Param("id"), c.GetHeader("X-Grasp-Doctor-Cleanup")); err != nil {
+		err := h.cleanupDoctorArtifactSession(c.Param("id"), c.GetHeader("X-Grasp-Doctor-Cleanup"))
+		switch {
+		case errors.Is(err, errDoctorNotFound):
 			cfg.WriteError(c, apperr.New(http.StatusNotFound, artifactcodes.DoctorSessionNotFound, "session not found", nil))
-			return
+		case err != nil:
+			cfg.WriteError(c, apperr.Wrap(err, http.StatusServiceUnavailable, artifactcodes.ArtifactServiceUnavailable, "artifact service unavailable", nil))
+		default:
+			c.Status(http.StatusNoContent)
 		}
-		c.Status(http.StatusNoContent)
 	default:
 		c.Status(http.StatusMethodNotAllowed)
 	}
@@ -82,7 +90,7 @@ func (h *doctorSessions) startDoctorArtifactSession(c *gin.Context, cfg transpor
 		SessionB: doctorSessionPrefix + "b-" + uuid.NewString(), TokenB: mcp.NewToken(),
 		CleanupToken: uuid.NewString(),
 	}
-	session := doctorArtifactSession{created: created, cleanup: func() error {
+	session := &doctorArtifactSession{created: created, cleanup: func() error {
 		cfg.MCP.ReleaseSession(created.SessionA, "doctor_cleanup")
 		cfg.MCP.ReleaseSession(created.SessionB, "doctor_cleanup")
 		return store.DeleteForSessions(context.Background(), created.SessionA, created.SessionB)
@@ -107,15 +115,33 @@ func (h *doctorSessions) cleanupDoctorArtifactSession(id, cleanupToken string) e
 	session, ok := h.sessions[id]
 	if !ok || subtle.ConstantTimeCompare([]byte(cleanupToken), []byte(session.created.CleanupToken)) != 1 {
 		h.mu.Unlock()
-		return os.ErrNotExist
+		return errDoctorNotFound
 	}
-	delete(h.sessions, id)
-	h.closing.Add(1)
+	// Revocation and admission use the same mutex. Once revoked there
+	// can be no new Add, even if the backing store needs several retries.
+	session.revoked = true
 	h.mu.Unlock()
-	defer h.closing.Done()
 
+	session.cleanupMu.Lock()
+	defer session.cleanupMu.Unlock()
+	h.mu.Lock()
+	if h.sessions[id] != session {
+		h.mu.Unlock()
+		return errDoctorNotFound
+	}
 	session.timer.Stop()
-	return session.cleanup()
+	h.mu.Unlock()
+
+	session.active.Wait()
+	err := session.cleanup()
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if err == nil {
+		delete(h.sessions, id)
+	} else if !h.closed {
+		session.timer.Reset(doctorSessionTTL)
+	}
+	return err
 }
 
 // Close runs after the HTTP server drains. Wait for any timer cleanup
@@ -131,29 +157,51 @@ func (h *doctorSessions) Close() {
 	for _, session := range pending {
 		_ = h.cleanupDoctorArtifactSession(session.ID, session.CleanupToken)
 	}
-	h.closing.Wait()
 }
 
-// ResolveScope authorizes the diagnostic namespaces while their session
-// exists; cleanup or the session TTL ends them.
+// ResolveScope keeps the reserved namespace even after revocation.
 func (h *doctorSessions) ResolveScope(sessionID string) (string, bool, bool) {
 	if !strings.HasPrefix(sessionID, doctorSessionPrefix) {
 		return "", false, false
 	}
 	h.mu.Lock()
 	defer h.mu.Unlock()
+	session, token := h.liveSessionLocked(sessionID)
+	return token, session != nil, true
+}
+
+// AcquireScope keeps cleanup behind any accepted write, including a save
+// that finishes after its HTTP client disconnects.
+func (h *doctorSessions) AcquireScope(sessionID string) (func(), bool) {
+	if !strings.HasPrefix(sessionID, doctorSessionPrefix) {
+		return nil, false
+	}
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	session, _ := h.liveSessionLocked(sessionID)
+	if session == nil {
+		return nil, true
+	}
+	session.active.Add(1)
+	return session.active.Done, true
+}
+
+func (h *doctorSessions) liveSessionLocked(sessionID string) (*doctorArtifactSession, string) {
 	if h.closed {
-		return "", false, true
+		return nil, ""
 	}
 	for _, session := range h.sessions {
+		if session.revoked {
+			continue
+		}
 		switch sessionID {
 		case session.created.SessionA:
-			return session.created.TokenA, true, true
+			return session, session.created.TokenA
 		case session.created.SessionB:
-			return session.created.TokenB, true, true
+			return session, session.created.TokenB
 		}
 	}
-	return "", false, true
+	return nil, ""
 }
 
 type doctorCredentials struct {

@@ -101,6 +101,9 @@ func (h *Host) AddScopeSource(src ScopeSource) {
 // session stays owned so no ordinary resolver can revive it.
 type ToolScope interface {
 	ResolveScope(sessionID string) (token string, live, owned bool)
+	// AcquireScope pins a live session until release. A nil release
+	// for an owned namespace means that revocation has already started.
+	AcquireScope(sessionID string) (release func(), owned bool)
 	Close()
 }
 
@@ -122,6 +125,19 @@ func (h *Host) InstallToolScope(name string, owner ToolScope, tools []string) To
 	}
 	h.toolScopes = append(h.toolScopes, toolScope{name: name, owner: owner, tools: slices.Clone(tools)})
 	return owner
+}
+
+// Do not pin a session while waiting for client input or streaming events.
+func (h *Host) acquireToolScope(sessionID string) func() {
+	h.mu.RLock()
+	scopes := h.toolScopes
+	h.mu.RUnlock()
+	for _, scope := range scopes {
+		if release, owned := scope.owner.AcquireScope(sessionID); owned {
+			return release
+		}
+	}
+	return func() {}
 }
 
 func (h *Host) closeToolScopes() {

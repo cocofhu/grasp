@@ -45,6 +45,11 @@ type rpcError struct {
 
 // ServeRPC dispatches one in-process message without an HTTP request.
 func (h *Host) ServeRPC(sessionID, token string, body []byte) (status int, resp []byte) {
+	release := h.acquireToolScope(sessionID)
+	if release == nil {
+		return 401, nil
+	}
+	defer release()
 	return h.serveRPC(context.Background(), sessionID, token, body)
 }
 
