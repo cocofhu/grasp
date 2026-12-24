@@ -5,8 +5,9 @@ import (
 	"errors"
 	"time"
 
-	"github.com/rs/zerolog/log"
 	"sandbox-gateway/internal/driver"
+
+	"github.com/rs/zerolog/log"
 )
 
 // Shared reloads just the target's encrypted journal inside its lifecycle
@@ -65,7 +66,7 @@ func (s *Shared) ids(ctx context.Context) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	var ids []string
 	for rows.Next() {
 		var id string

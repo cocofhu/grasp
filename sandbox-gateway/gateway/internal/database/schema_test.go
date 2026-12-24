@@ -2,16 +2,18 @@ package database
 
 import (
 	"errors"
-	"gorm.io/driver/postgres"
 	"sandbox-gateway/internal/config"
 	"strings"
 	"sync"
 	"testing"
 
+	"gorm.io/driver/postgres"
+
 	"sandbox-gateway/internal/models"
 
-	"gorm.io/gorm"
 	"sandbox-gateway/internal/dbtest"
+
+	"gorm.io/gorm"
 )
 
 func TestPostgresRejectsSchemaDriftWithoutChangingSandboxOrIdentity(t *testing.T) {

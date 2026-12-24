@@ -17,8 +17,9 @@ import (
 	"sandbox-gateway/internal/models"
 	"sandbox-gateway/internal/store"
 
-	"gorm.io/gorm"
 	"sandbox-gateway/internal/dbtest"
+
+	"gorm.io/gorm"
 )
 
 type partialRestoreDriver struct {

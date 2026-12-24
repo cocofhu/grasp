@@ -15,8 +15,9 @@ import (
 	"sandbox-gateway/internal/models"
 	"sandbox-gateway/internal/store"
 
-	"gorm.io/gorm"
 	"sandbox-gateway/internal/dbtest"
+
+	"gorm.io/gorm"
 )
 
 func provisioningService(t *testing.T) (*SandboxService, *fake.Driver, *gorm.DB) {

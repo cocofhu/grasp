@@ -12,7 +12,7 @@ const gateway = [
 
 const englishDefaults = new Map([
   ["空", "Unset"],
-  ["空 / `0`（连接时用 `3306`）", "Unset / `0` (connects on `3306`)"],
+  ["共享模式及 E2B 必填", "Required for shared mode and E2B"],
   ["见各后端示例", "See the backend example"],
   ["必填，无默认", "Required, no default"],
   ["必填", "Required"],

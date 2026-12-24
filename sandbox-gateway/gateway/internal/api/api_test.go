@@ -18,8 +18,9 @@ import (
 	"sandbox-gateway/internal/service"
 	"sandbox-gateway/internal/store"
 
-	"github.com/gin-gonic/gin"
 	"sandbox-gateway/internal/dbtest"
+
+	"github.com/gin-gonic/gin"
 )
 
 func init() { gin.SetMode(gin.TestMode) }

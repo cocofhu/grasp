@@ -13,6 +13,12 @@ Build Grasp Server, Runner and the Runtime bundle from one revision. Give each p
 
 On Runner, set `GRASP_RUNNER_ID`, the same secret as `SBGW_API_KEYS` and a reachable HTTPS origin as `GRASP_RUNNER_SERVERS`. Both Runner and the projects need access to this origin. Use one random secret of at least 32 bytes per pool. Start with dedicated storage.
 
+## Multiple gateway replicas {#replicas}
+
+Place the replicas of one pool behind an internal Service. Set `SBGW_CONTROL_ADDR=:8090` on each Gateway and `GRASP_GATEWAY_ADDR=gateway:8090` on Server. Restrict access to that port to Server. The Runtime in each sandbox still connects to Grasp Server over WSS.
+
+Set the same dedicated PostgreSQL database, Redis URL and state key on all replicas of a pool using `SBGW_DB_DSN`, `SBGW_REDIS_URL` and `SBGW_STATE_KEY`. Generate a key once per pool with `openssl rand -base64 32` and back it up separately. Even a single E2B replica requires all three settings.
+
 ## Cloud drivers {#cloud}
 
 Select one driver per pool. See [Docker](/en/help/deploy-docker/), [Kubernetes](/en/help/deploy-kubernetes/) or [E2B](/en/help/deploy-e2b/). Runner manages provider credentials, images and capacity.
