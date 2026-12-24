@@ -3,7 +3,6 @@ package store
 import (
 	"context"
 	"net/http"
-	"time"
 
 	"gorm.io/gorm"
 
@@ -11,6 +10,7 @@ import (
 	"github.com/cocofhu/grasp/plugins/conversation/records/api"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
+	"github.com/cocofhu/grasp/plugins/storage/sqlutil"
 )
 
 // WorkspaceSessions reads every matching session, including those older than
@@ -42,7 +42,7 @@ func (s *Records) RetireWorkspaceRows(ctx context.Context, rows []api.Session, r
 			change := tx.Model(&conversationschema.Conversation{}).
 				Where("id = ? AND status = ? AND chat_version = ?", row.ID, row.Status, row.ChatVersion).
 				UpdateColumns(map[string]any{
-					"workspace_deleted": true, "status": sessionstate.Closed, "closed_at": gorm.Expr("COALESCE(closed_at, ?)", time.Now()),
+					"workspace_deleted": true, "status": sessionstate.Closed, "closed_at": gorm.Expr("COALESCE(closed_at, ?)", sqlutil.WallTime(tx)),
 					"chat_version": row.ChatVersion + 1, "sandbox_id": 0,
 					"chat_id": "", "tool_token": "", "work_dir": "",
 				})

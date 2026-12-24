@@ -405,6 +405,7 @@ table "notification_baselines"
 table "notification_reads"
   column "id" type="INTEGER" nullable=true default=none
   column "read_at" type="datetime" nullable=true default=none
+  column "restarts" type="INTEGER" nullable=false default="0"
   column "session_id" type="TEXT" nullable=false default=none
   column "username" type="TEXT" nullable=false default=none
   primary key ("id")

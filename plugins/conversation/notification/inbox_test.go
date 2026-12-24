@@ -69,6 +69,7 @@ func TestNotificationCompletionMarkers(t *testing.T) {
 
 func checkCompletions(t *testing.T, db *gorm.DB) {
 	t.Helper()
+
 	svc := notification.New(db, conversation.NewRecords(db))
 	at := time.Date(2026, 10, 1, 0, 0, 0, 0, time.UTC)
 	if err := db.Create(&notificationschema.NotificationBaseline{Username: "alice", EnabledAt: at}).Error; err != nil {
@@ -124,6 +125,7 @@ func checkCompletions(t *testing.T, db *gorm.DB) {
 	if err := db.First(&marker, "session_id = ?", "b").Error; err != nil || !marker.ReadAt.Equal(later) {
 		t.Fatalf("marker regressed: %+v, %v", marker, err)
 	}
+	checkRestartedCompletions(t, db)
 }
 
 func TestNotificationSQLiteComparesInstantsAcrossOffsets(t *testing.T) {
@@ -169,4 +171,62 @@ func TestNotificationSQLiteComparesInstantsAcrossOffsets(t *testing.T) {
 		t.Fatal(err)
 	}
 	assertCurrent(0)
+}
+
+// A restart issues a new run even when the finishing controller reports
+// exactly the previous timestamp or an earlier time. Workspace retirement
+// alone increments chat_version without issuing another run.
+func checkRestartedCompletions(t *testing.T, db *gorm.DB) {
+	t.Helper()
+	svc := notification.New(db, conversation.NewRecords(db))
+	const username = "runner"
+	base := time.Date(2026, 10, 1, 0, 0, 0, 0, time.UTC)
+	if err := db.Create(&notificationschema.NotificationBaseline{Username: username, EnabledAt: base}).Error; err != nil {
+		t.Fatal(err)
+	}
+	first := base.Add(time.Hour)
+	row := conversationschema.Conversation{ID: "resumed", UserID: username, Status: sessionstate.Error, ClosedAt: &first}
+	if err := db.Create(&row).Error; err != nil {
+		t.Fatal(err)
+	}
+	assertUnread := func(n int64) {
+		t.Helper()
+		page, err := svc.ListPage(username, "unread", 1, 5)
+		if err != nil || page.UnreadCount != n || page.Total != n || int64(len(page.Items)) != n {
+			t.Fatalf("want %d unread, got %+v %v", n, page, err)
+		}
+		if n != 0 && (!page.Items[0].Unread || page.Items[0].BeforeBaseline) {
+			t.Fatalf("new run reported as history: %+v", page)
+		}
+	}
+	change := func(run, version int, at time.Time) {
+		t.Helper()
+		if err := db.Model(&row).UpdateColumns(map[string]any{"restarts": run, "chat_version": version, "closed_at": at}).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := svc.MarkRead(username, row.ID); err != nil {
+		t.Fatal(err)
+	}
+	change(0, 1, first)
+	assertUnread(0)
+	for i, at := range []time.Time{first, first.Add(-30 * time.Second), base.Add(-time.Second)} {
+		change(i+1, i+2, at)
+		assertUnread(1)
+		if err := svc.MarkAllRead(username); err != nil {
+			t.Fatal(err)
+		}
+		assertUnread(0)
+		// Simulate a writer that observed the previous version before this read.
+		change(i, i+1, first.Add(time.Hour))
+		if err := svc.MarkRead(username, row.ID); err != nil {
+			t.Fatal(err)
+		}
+		var marker notificationschema.NotificationRead
+		if err := db.Where("username = ?", username).Take(&marker).Error; err != nil || marker.Restarts != i+1 || !marker.ReadAt.Equal(at) {
+			t.Fatalf("stale read overwrote run %d: %+v %v", i+1, marker, err)
+		}
+		change(i+1, i+2, at)
+		assertUnread(0)
+	}
 }

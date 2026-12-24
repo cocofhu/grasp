@@ -411,6 +411,7 @@ table "notification_baselines"
 table "notification_reads"
   column "id" type="bigint" nullable=false default="nextval('notification_reads_id_seq'::regclass)"
   column "read_at" type="timestamp with time zone" nullable=true default=none
+  column "restarts" type="bigint" nullable=false default="0"
   column "session_id" type="character varying(191)" nullable=false default=none
   column "username" type="character varying(191)" nullable=false default=none
   primary key ("id")

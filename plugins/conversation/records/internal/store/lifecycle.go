@@ -11,6 +11,7 @@ import (
 	messageapi "github.com/cocofhu/grasp/plugins/conversation/records/api/message"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
+	"github.com/cocofhu/grasp/plugins/storage/sqlutil"
 )
 
 // PendingChatCloses retains the incarnation, not just the session ID, so a
@@ -48,7 +49,7 @@ func (s *Records) TransitionChat(ctx context.Context, old, next *api.Session) (b
 		"restarts": next.Restarts, "chat_version": old.ChatVersion + 1,
 	}
 	if next.Status == sessionstate.Closed {
-		values["closed_at"] = now
+		values["closed_at"] = sqlutil.WallTime(s.db.For(ctx))
 	}
 	if next.ChatID != old.ChatID && next.ChatID != "" {
 		// A fresh CLI home has no native context. Preserve explicit commands,

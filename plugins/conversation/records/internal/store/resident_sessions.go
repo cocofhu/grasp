@@ -2,7 +2,6 @@ package store
 
 import (
 	"context"
-	"time"
 
 	"gorm.io/gorm"
 
@@ -10,6 +9,7 @@ import (
 	messageapi "github.com/cocofhu/grasp/plugins/conversation/records/api/message"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
+	"github.com/cocofhu/grasp/plugins/storage/sqlutil"
 )
 
 func (s *Records) ReloadSession(row *api.Session) error {
@@ -24,9 +24,9 @@ func (s *Records) SaveOpeningEnvironment(id string, sources map[string]string) {
 // CompleteStartup applies one terminal launch result to exactly the chat
 // incarnation that was waiting when the result was observed.
 func (s *Records) CompleteStartup(ctx context.Context, row *api.Session, status sessionstate.Status, message string) (bool, error) {
-	var closedAt *time.Time
+	var closedAt any
 	if status == sessionstate.Error {
-		closedAt = new(time.Now())
+		closedAt = sqlutil.WallTime(s.db.For(ctx))
 	}
 	result := s.db.For(ctx).WithContext(ctx).Model(&conversationschema.Conversation{}).
 		Where("id = ? AND sandbox_id = ? AND chat_version = ? AND chat_id = ?", row.ID, row.SandboxID, row.ChatVersion, row.ChatID).
@@ -69,7 +69,7 @@ func (s *Records) MarkResidentGone(row *api.Session, message string) bool {
 	result := s.connection().Model(&conversationschema.Conversation{}).
 		Where("id = ? AND sandbox_id = ? AND chat_version = ? AND chat_id = ?", row.ID, row.SandboxID, row.ChatVersion, row.ChatID).
 		Where("status IN ?", []sessionstate.Status{sessionstate.Starting, sessionstate.Running}).
-		Updates(map[string]any{"status": sessionstate.Error, "sandbox_id": 0, "error": message, "closed_at": time.Now()})
+		Updates(map[string]any{"status": sessionstate.Error, "sandbox_id": 0, "error": message, "closed_at": sqlutil.WallTime(s.connection())})
 	return result.Error == nil && result.RowsAffected != 0
 }
 

@@ -6,11 +6,12 @@ import (
 )
 
 // NotificationRead records that a user has marked one completed session as read.
-// ReadAt stores the latest acknowledged completion per user and session.
+// Restarts orders runs. ReadAt orders completions within a run.
 type NotificationRead struct {
 	ID        uint      `gorm:"primaryKey" json:"-"`
 	Username  string    `gorm:"size:191;not null;uniqueIndex:idx_notif_read_user_session" json:"username"`
 	SessionID string    `gorm:"size:191;not null;uniqueIndex:idx_notif_read_user_session" json:"sessionId"`
+	Restarts  int       `gorm:"not null;default:0" json:"-"`
 	ReadAt    time.Time `json:"readAt"`
 }
 

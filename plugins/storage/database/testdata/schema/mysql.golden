@@ -411,6 +411,7 @@ table "notification_baselines"
 table "notification_reads"
   column "id" type="bigint unsigned" nullable=false default=none
   column "read_at" type="datetime(3)" nullable=true default=none
+  column "restarts" type="bigint" nullable=false default="0"
   column "session_id" type="varchar(191)" nullable=false default=none
   column "username" type="varchar(191)" nullable=false default=none
   primary key ("id")

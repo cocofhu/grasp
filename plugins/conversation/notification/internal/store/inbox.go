@@ -60,7 +60,7 @@ func baselineKey(db *gorm.DB, at time.Time) any {
 
 func unreadPredicate(db *gorm.DB) string {
 	finished := timeKey(db, "inbox.finished_at")
-	return "(" + finished + " > ? AND (marker.read_at IS NULL OR " + timeKey(db, "marker.read_at") + " < " + finished + "))"
+	return "((marker.restarts IS NOT NULL AND inbox.restarts > marker.restarts) OR (" + finished + " > ? AND (marker.read_at IS NULL OR (inbox.restarts = marker.restarts AND " + timeKey(db, "marker.read_at") + " < " + finished + "))))"
 }
 
 // Page uses one read snapshot for the full counts and the selected slice.
@@ -103,7 +103,7 @@ func (s Store) Page(username string, source clause.Expression, baseline time.Tim
 // cannot advance the marker past that run or move a newer marker backwards.
 func (s Store) MarkRead(username string, source clause.Expression, after *time.Time) error {
 	db := s.db.For(context.Background())
-	query := "INSERT INTO notification_reads (username,session_id,read_at) SELECT ?, inbox.id, inbox.finished_at"
+	query := "INSERT INTO notification_reads (username,session_id,restarts,read_at) SELECT ?, inbox.id, inbox.restarts, inbox.finished_at"
 	args := []any{username, source}
 	if after != nil {
 		query += inboxFrom + " WHERE " + unreadPredicate(db)
@@ -112,9 +112,19 @@ func (s Store) MarkRead(username string, source clause.Expression, after *time.T
 		query += " FROM ? AS inbox WHERE inbox.finished_at IS NOT NULL"
 	}
 	if db.Name() == string(config.DatabaseDriverMySQL) {
-		query += " ON DUPLICATE KEY UPDATE read_at = IF(notification_reads.read_at IS NULL OR notification_reads.read_at < inbox.finished_at, inbox.finished_at, notification_reads.read_at)"
+		// MySQL assigns columns left-to-right. Compare the old run before
+		// advancing it so a newer run may have an earlier finish time.
+		query += ` ON DUPLICATE KEY UPDATE read_at = IF(
+			notification_reads.restarts < inbox.restarts OR
+			(notification_reads.restarts = inbox.restarts AND
+			 (notification_reads.read_at IS NULL OR notification_reads.read_at < inbox.finished_at)),
+			inbox.finished_at, notification_reads.read_at),
+			restarts = GREATEST(notification_reads.restarts, inbox.restarts)`
 	} else {
-		query += " ON CONFLICT (username,session_id) DO UPDATE SET read_at = excluded.read_at WHERE notification_reads.read_at IS NULL OR " + timeKey(db, "notification_reads.read_at") + " < " + timeKey(db, "excluded.read_at")
+		query += ` ON CONFLICT (username,session_id) DO UPDATE SET restarts = excluded.restarts, read_at = excluded.read_at
+			WHERE notification_reads.restarts < excluded.restarts OR
+			(notification_reads.restarts = excluded.restarts AND
+			(notification_reads.read_at IS NULL OR ` + timeKey(db, "notification_reads.read_at") + " < " + timeKey(db, "excluded.read_at") + "))"
 	}
 	return db.Exec(query, args...).Error
 }

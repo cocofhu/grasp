@@ -67,7 +67,7 @@ func (s *Service) ListPage(username, filter string, page, pageSize int) (api.Pag
 		done := row.CompletedAt()
 		items = append(items, api.Item{SessionID: row.ID, Title: row.Title, Status: row.Status,
 			StartedAt: formatTimeUTC(row.CreatedAt), FinishedApprox: formatTimeUTC(done),
-			Unread: row.Unread, BeforeBaseline: !done.IsZero() && !done.After(enabledAt)})
+			Unread: row.Unread, BeforeBaseline: !row.Unread && !done.IsZero() && !done.After(enabledAt)})
 	}
 	return api.Page{
 		Items: items, Page: page, PageSize: pageSize, Total: result.Total,

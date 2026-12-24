@@ -1,7 +1,10 @@
 package sqlutil
 
 import (
+	"time"
+
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 
 	config "github.com/cocofhu/grasp/plugins/storage/settings"
 )
@@ -17,5 +20,19 @@ func ClockMillis(tx *gorm.DB) string {
 		return "CAST(UNIX_TIMESTAMP(CURRENT_TIMESTAMP(3)) * 1000 AS SIGNED)"
 	default:
 		return "CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER)"
+	}
+}
+
+// WallTime supplies the same time source for completion and baseline writes.
+// Server databases own the clock across controllers. Embedded SQLite uses the
+// local process clock to retain nanosecond precision between adjacent writes.
+func WallTime(db *gorm.DB) clause.Expr {
+	switch db.Name() {
+	case string(config.DatabaseDriverPostgres):
+		return gorm.Expr("clock_timestamp()")
+	case string(config.DatabaseDriverMySQL):
+		return gorm.Expr("UTC_TIMESTAMP(3)")
+	default:
+		return gorm.Expr("?", time.Now().UTC())
 	}
 }
