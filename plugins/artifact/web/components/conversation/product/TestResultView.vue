@@ -5,6 +5,7 @@ import { useI18n } from 'vue-i18n'
 import AppModal from '@/components/ui/AppModal.vue'
 import Icon from '@/components/ui/Icon.vue'
 import AnnotateBtn from './AnnotateBtn.vue'
+import { exactArtifactName } from '../../../lib/conversation/reactArtifactPreview'
 import { useTestScreenshotLoad, type TestScreenshotInput } from '../../../lib/composables/useTestScreenshotLoad'
 import type { Artifact } from '@/plugins/api/shared/types'
 
@@ -41,7 +42,7 @@ const sessionStatusRef = computed(() => props.sessionStatus)
 const { states: shotStates, successIndices } = useTestScreenshotLoad(shots, artifactsRef, sessionStatusRef)
 
 function shotKey(s: TestScreenshot, i: number): string {
-  return s.artifact || `shot-${i}`
+  return exactArtifactName(s.artifact) || `shot-${i}`
 }
 
 function shotCaption(s: TestScreenshot, i: number): string {

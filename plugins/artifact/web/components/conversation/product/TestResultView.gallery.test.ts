@@ -327,7 +327,9 @@ describe('TestResultView', () => {
     await flushPromises()
     const vm = w.vm as any
 
-    expect(vm.shotKey({ artifact: ' a.png ' }, 0)).toBe('a.png')
+    expect(vm.shotKey({ artifact: ' a.png ' }, 0)).toBe(' a.png ')
+    expect(vm.shotKey({ artifact: 'a.png' }, 1)).toBe('a.png')
+    expect(vm.shotKey({ artifact: '  ' }, 2)).toBe('shot-2')
     expect(vm.shotKey({}, 2)).toBe('shot-2')
 
     expect(vm.shotCaption({ caption: '有说明' }, 0)).toBe('有说明')
