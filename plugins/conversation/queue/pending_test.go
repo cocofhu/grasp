@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/databasetest"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/message"
 )
 
 type persisted struct {
@@ -354,5 +355,56 @@ func TestPendingStoreWithoutDatabaseStoresNothing(t *testing.T) {
 	}
 	if owned, err := nilStore.StillOwnsTurn("k", "x", "claim"); err != nil || owned {
 		t.Fatal("nil store must have no active claim")
+	}
+}
+
+func TestLiveEditDetachesOnlyOnLostFence(t *testing.T) {
+	for _, edit := range []string{"remove", "reorder", "checkpoint", "cancel"} {
+		t.Run(edit, func(t *testing.T) {
+			h := newHarness()
+			cfg := h.config()
+			cfg.Capacity = 4
+			started := make(chan context.Context, 1)
+			cfg.Execute = func(ctx context.Context, item *testItem) (bool, error) {
+				started <- ctx
+				<-ctx.Done()
+				return false, ctx.Err()
+			}
+			var failure error
+			cfg.Persist = func(*testItem, bool, []*testItem) error { return failure }
+			q := New(cfg)
+			for _, id := range []string{"a", "b", "c"} {
+				if _, err := q.Enqueue(&testItem{id: id}, nil); err != nil {
+					t.Fatal(err)
+				}
+			}
+			var ctx context.Context
+			select {
+			case ctx = <-started:
+			case <-time.After(2 * time.Second):
+				t.Fatal("worker never started")
+			}
+			apply := func() error {
+				switch edit {
+				case "remove":
+					return q.Remove("b")
+				case "reorder":
+					return q.Reorder([]string{"c", "b"})
+				case "checkpoint":
+					return q.CheckpointActive(&testItem{id: "a"})
+				default:
+					return q.CancelChecked(true)
+				}
+			}
+			failure = ErrPendingSave
+			if err := apply(); !errors.Is(err, failure) || ctx.Err() != nil {
+				t.Fatalf("transient error: edit=%v, cause=%v", err, context.Cause(ctx))
+			}
+			failure = ErrQueueReplaced
+			if err := apply(); !errors.Is(err, failure) || !errors.Is(context.Cause(ctx), message.ErrExecutionLost) {
+				t.Fatalf("lost fence: edit=%v, cause=%v", err, context.Cause(ctx))
+			}
+			h.waitIdle(t)
+		})
 	}
 }

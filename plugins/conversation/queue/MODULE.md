@@ -8,7 +8,7 @@ Conversation and sessions.
 
 Coordinate pending chat turns, steering, cancellation, and reconnectable event streams. The [queue schema](schema/tables.go) owns pending turns, receipts and short-lived edit requests. The queue invokes delivery callbacks supplied by the chat application.
 
-For queues configured with snapshot persistence, save each edit and the start marker before publishing or dispatching it. A failed edit leaves the previous queue visible. If COMMIT fails after the statements succeed, verify the ordered snapshot before acknowledging it.
+For queues configured with snapshot persistence, save each edit and the start marker before publishing or dispatching it. A transient write failure leaves the previous queue visible. A lost fence retires the stale local snapshot. If COMMIT fails after the statements succeed, verify the ordered snapshot before acknowledging it.
 
 PostgreSQL editors take a transaction-scoped advisory lock for the session before reading the FIFO. This also serializes two first submissions when there are no rows to lock. A superseded worker discards its saved expectation only after becoming idle. Its next submission must still verify that the durable queue is empty.
 
@@ -68,7 +68,7 @@ When a waiting input already has a transcript row, `PendingStore.Save` calls the
 
 `PendingStore.WaitingSessions` selects only session IDs whose first turn has not started. Recovery checks the full snapshot when claiming a queue. A failed claim leaves an idle queue expecting an empty snapshot for its next admission.
 
-On supported local filesystems the worker locks its unique claim before publishing a started head, including a reconnecting head restored before the pump starts. Process exit or exhausted terminal write retries release the lock and leave a marker for recovery. Startup and periodic recovery require positive evidence that the owner exited. A missing marker or claim, an unavailable lock service or an unreadable payload leaves the queue untouched. The periodic scan skips busy local workers. Recovery retires the abandoned marker after replacing or clearing the queue in a transaction.
+Each started head has a claim and a database execution lease. The owner renews the matching epoch on the primary database clock. If renewal fails or a fenced edit loses ownership, the local worker stops observing without sending a native cancellation or settling the peer's transcript. Recovery skips busy local workers, selects expired leases and rechecks the claim and FIFO in the takeover transaction. Missing execution rows and unreadable payloads defer recovery. Shared files hold payloads and request transfers. Their locks do not establish execution ownership.
 
 Claiming a queue changes ownership before publication. A waiter stays unstarted until the pump activates it, so a withdrawal during publication still runs the discard hook. A turn marked by `ResumingTurn` keeps its started flag while the worker reconnects or saves an existing result.
 

@@ -537,13 +537,6 @@ func (s *Session[T]) cancel(clearQueue bool, turnID string, guard editGuard[T]) 
 	}
 	dropped, err := s.prepareCancelLocked(clearQueue)
 	if err != nil {
-		if errors.Is(err, ErrQueueReplaced) {
-			// Retire our local worker without dropping the new owner's waiters.
-			s.queue = nil
-			if s.cancelFn != nil {
-				s.cancelFn(nil)
-			}
-		}
 		s.mu.Unlock()
 		s.transitionMu.Unlock()
 		return false, err
@@ -575,6 +568,7 @@ func (s *Session[T]) cancel(clearQueue bool, turnID string, guard editGuard[T]) 
 func (s *Session[T]) prepareCancelLocked(clearQueue bool) ([]T, error) {
 	if s.cfg.BeforeCancel != nil {
 		if err := s.cfg.BeforeCancel(s.active, s.queue); err != nil {
+			s.retireReplacedLocked(err)
 			return nil, err
 		}
 	}
@@ -927,10 +921,23 @@ func (s *Session[T]) persistStateLocked() persistState[T] {
 		pending: append([]T(nil), s.queue...)}
 }
 
+// A failed fence stops renewal. Retire only this local observer and leave
+// the durable FIFO intact. An ordinary cancellation would reach the Agent
+// even if a successor already owns the operation.
+func (s *Session[T]) retireReplacedLocked(err error) {
+	if errors.Is(err, ErrQueueReplaced) {
+		s.queue = nil
+		if s.cancelFn != nil {
+			s.cancelFn(message.ErrExecutionLost)
+		}
+	}
+}
+
 // replacePendingLocked commits an edit before exposing it to the worker or
 // readers. The caller reserves the matching queue frame before releasing mu.
 func (s *Session[T]) replacePendingLocked(next []T) error {
 	if err := s.persist(persistState[T]{revision: s.revision + 1, active: s.active, hasActive: s.hasActive, pending: next}); err != nil {
+		s.retireReplacedLocked(err)
 		return err
 	}
 	s.queue = next
@@ -950,6 +957,7 @@ func (s *Session[T]) CheckpointActive(marked T) error {
 	}
 	state := persistState[T]{revision: s.revision + 1, active: marked, hasActive: true, pending: s.queue}
 	if err := s.persist(state); err != nil {
+		s.retireReplacedLocked(err)
 		return err
 	}
 	s.active = marked
@@ -995,7 +1003,14 @@ func (s *Session[T]) finishPersist(st persistState[T]) {
 		if attempt != 0 {
 			time.Sleep(time.Duration(attempt) * 25 * time.Millisecond)
 		}
-		if err := s.persist(st); err == nil || errors.Is(err, ErrQueueReplaced) {
+		err := s.persist(st)
+		if err == nil || errors.Is(err, ErrQueueReplaced) {
+			if err != nil && st.hasActive {
+				// A steer handback holds the transition gate through this write.
+				s.mu.Lock()
+				s.retireReplacedLocked(err)
+				s.mu.Unlock()
+			}
 			return
 		}
 	}

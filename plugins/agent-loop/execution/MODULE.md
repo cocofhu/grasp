@@ -11,7 +11,7 @@ The session service resolves a project and workspace, selects an Agent and creat
 The [session service](session/service.go) wires together three independent use cases.
 
 - [Model selection](selection/resolver.go) validates initial settings and changes to the next turn against read-only catalog data. Live reasoning options only apply to the selected chat and model.
-- [References](references/service.go) restricts search to authorized sessions and repositories, pins user selections, and renders the context for a turn.
+- [References](references/service.go) checks session membership, pins user selections, and renders the context for a turn.
 - [Handoff](handoff/tools.go) verifies workspace grants and accepts an explicit task. [Admission](handoff/admission.go) commits the first turn with the receiving conversation.
 
 One FIFO and one worker process a conversation’s turns. The chat queue stores the user request ID and receipt atomically. An in-flight submission reserves its ID before waiting on the resident or resolving references. A receipt query reports unknown until the queue accepts or rejects it. After reconnection an unchanged retry uses the same ID, even when the first receipt query reported no record.
@@ -57,7 +57,7 @@ The browser and preview drawer use the same authenticated turn and cancellation 
 
 A worker must own the saved turn before it can persist input, dispatch to the agent or settle the result. Recovery can replace that claim. The previous worker then stops without changing the new owner’s transcript. Recovery clears a stale queue only if the saved entries still match the snapshot it inspected.
 
-After startup, each recovery sweep also checks for queues committed before another controller could start a worker. Discovery skips local workers. At startup and on subsequent sweeps a started head requires positive evidence that the owning process exited. A missing marker, an invalid claim or a malformed queue defers the whole session. All entries must decode and match their stored IDs before recovery settles any turn. It checks the exact claim again on the snapshot used for takeover. Losing the conditional write leaves the peer in charge. Controllers must share the payload store and its advisory file locks for this detection.
+Startup and periodic sweeps discover waiting queues and expired active heads. Discovery skips busy local workers. Every entry must decode and match its stored ID. A started head requires a matching expired database lease, checked again under the transaction lock. A new owner takes a new epoch. Missing ownership evidence defers the session. A worker that loses its claim stops observing the operation without issuing a native cancellation. Controllers share the payload store and use primary database time to decide when a lease expires.
 
 Ordinary prompts retain a durable `Preparing` marker through sandbox startup. A replacement worker checks cancellation and the transcript after acquiring the queue. It can finish preparing a saved input until the dispatch checkpoint clears the marker. It never replays a dispatched prompt. Turn status reads the persisted queue before the transcript so every controller sees acknowledged waiters and a terminal reply takes precedence.
 
