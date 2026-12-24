@@ -80,7 +80,7 @@ func TestChatFileRevisionIsPinnedWhenSendingExistingArtifact(t *testing.T) {
 	f := newDeliveryFixture(t, db)
 	s := f.service
 	s.NotifySession = nil
-	s.Arts = NewArtifactService(db)
+	s.Arts = deliveryArtifacts(db)
 	f.turn = attachments.Turn{SessionID: deliverySessionID, TurnID: "upload"}
 	s.OpenSource = func(ctx context.Context, run, path string) (io.ReadCloser, string, error) {
 		return io.NopCloser(strings.NewReader("summary")), run, nil

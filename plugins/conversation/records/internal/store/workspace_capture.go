@@ -31,7 +31,8 @@ func (s *Records) ChatBinding(ctx context.Context, id string) (api.ChatBinding, 
 // working in the same directory. The guest owner must match every session.
 func (s *Records) VisitWorkspaces(ctx context.Context, id uint, projectID, user string, visit func(spaceID, dir string, repos []reporef.SessionRepo) error) error {
 	var rows []conversationschema.Conversation
-	err := s.db.For(ctx).WithContext(ctx).Where("sandbox_id = ? AND project_id = ? AND user_id = ? AND space_id <> ''", id, projectID, user).
+	err := ownedSessions(s.db.For(ctx).WithContext(ctx), user).
+		Where("sandbox_id = ? AND project_id = ? AND space_id <> ''", id, projectID).
 		Select("space_id", "work_dir", "repos").Order("updated_at desc").Find(&rows).Error
 	if err != nil {
 		return err

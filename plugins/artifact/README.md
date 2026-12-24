@@ -6,7 +6,11 @@
 
 ## 注册时有哪些输入和输出
 
-[生成的装配代码](../../cmd/grasp/plugins_gen.go) 从 [Storage](../storage/plugin.go) 取得数据库和文件大小上限，从 [Conversation](../conversation/plugin.go) 取得会话锁。[plugin.go](plugin.go) 在 `Inputs` 中声明这些依赖。数据库按类型匹配，大小和锁分别通过 `storage.max-file-bytes` 和 `conversation.lock-session` 匹配。`Register` 检查数据库和锁，构造一次服务，返回以下三个 `Outputs` 字段。
+[生成的装配代码](../../cmd/grasp/plugins_gen.go) 从 [Storage](../storage/plugin.go) 取得数据库和文件大小上限，从 [Conversation](../conversation/plugin.go) 取得会话锁和限定归属的查询。[plugin.go](plugin.go) 按类型接收数据库，按 `storage.max-file-bytes`、`conversation.lock-session` 和 `conversation.artifact-sessions` 接收其他输入。缺少数据库、锁或查询能力时注册失败。
+
+[目录查询](internal/app/artifact.go)在当前事务中联接 Conversation 提供的 ID 和标题。会话归属、内部会话排除及只读历史由 Conversation 决定。Artifact 负责文件条件、版本、计数和分页。列表、按会话分组、按 ID 核对归属和引用检索都沿用该查询。写入锁用于序列化文件更新，调用者仍须校验具体操作的权限。
+
+`Register` 构造一次服务，发布以下三个 `Outputs` 字段。
 
 | 输出 | 谁使用 |
 | --- | --- |
@@ -35,9 +39,9 @@
 
 前端测试使用 [Web 工程](../web/README.md) 的依赖，首次运行前在仓库根目录执行 `npm --prefix web ci`。
 
-在仓库根目录验证缺少必要输入时注册失败，提供数据库和会话锁后两组能力都可用。
+在仓库根目录验证缺少必要输入时注册失败、注入的查询被目录和引用共用，以及事务内可见的数据回滚后消失。
 
 ```bash
-go test ./plugins/artifact -run '^TestProviderRequiresSessionOwner$' -count=1
+go test ./plugins/artifact -run '^Test(ProviderRequiresSessionOwner|CatalogUsesInjectedSessionScope|ArtifactCatalogTransaction)$' -count=1
 (cd web && npm test -- ../plugins/artifact/web/views ../plugins/artifact/web/lib/api/clients)
 ```

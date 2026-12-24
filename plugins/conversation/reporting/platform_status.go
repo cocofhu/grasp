@@ -45,7 +45,7 @@ func (s *Dashboard) PlatformStatus(ctx context.Context, q PlatformStatusQuery) (
 		now = time.Now().UTC()
 	}
 	out := PlatformStatusMetrics{AsOf: now, Timezone: label}
-	conversations, err := s.conversation.CountActiveForPlatform(ctx)
+	conversations, err := s.countActive(ctx)
 	if err != nil {
 		return PlatformStatusMetrics{}, err
 	}

@@ -6,6 +6,7 @@ import (
 
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/plugins/artifact"
+	"github.com/cocofhu/grasp/plugins/artifact/artifacttest"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/attachments"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 )
@@ -13,7 +14,7 @@ import (
 func TestArtifactSaveBumpsRevision(t *testing.T) {
 	db := databasetest.TemporarySQLite(t)
 	db.Create(&conversationschema.Conversation{ID: "r1", UserID: "alice"})
-	s := artifact.New(db, 0).Store
+	s := artifacttest.New(t, db, 0).Store
 
 	id1, err := s.Save("r1", "page.html", "html", "<p>1</p>")
 	if err != nil {
@@ -60,7 +61,7 @@ func TestArtifactSaveBumpsRevision(t *testing.T) {
 func TestArtifactSaveIdenticalContentDoesNotArchive(t *testing.T) {
 	db := databasetest.TemporarySQLite(t)
 	db.Create(&conversationschema.Conversation{ID: "r1", UserID: "alice"})
-	s := artifact.New(db, 0).Store
+	s := artifacttest.New(t, db, 0).Store
 
 	id, err := s.Save("r1", "page.html", "html", "<p>same</p>")
 	if err != nil {
@@ -91,7 +92,7 @@ func TestArtifactSaveIdenticalContentDoesNotArchive(t *testing.T) {
 func TestArtifactSaveThreeDistinctOverwrites(t *testing.T) {
 	db := databasetest.TemporarySQLite(t)
 	db.Create(&conversationschema.Conversation{ID: "r1", UserID: "alice"})
-	s := artifact.New(db, 0).Store
+	s := artifacttest.New(t, db, 0).Store
 
 	if _, err := s.Save("r1", "plan.json", "json", `{"v":1}`); err != nil {
 		t.Fatal(err)
@@ -136,7 +137,7 @@ func TestArtifactDeleteCascadesVersions(t *testing.T) {
 	db := databasetest.TemporarySQLite(t)
 	db.Create(&conversationschema.Conversation{ID: "r1", UserID: "alice"})
 	db.Create(&conversationschema.Conversation{ID: "r2", UserID: "alice"})
-	s := artifact.New(db, 0).Store
+	s := artifacttest.New(t, db, 0).Store
 
 	id1, err := s.Save("r1", "page.html", "html", "<p>1</p>")
 	if err != nil {
@@ -205,7 +206,7 @@ func saveRevisionReport(t *testing.T, m *artifact.Module, name, turn string) {
 // Repeating a save within one turn is idempotent. Reusing the same bytes in
 // the next turn must keep the revision referenced by the earlier reply.
 func TestSameContentAcrossTurns(t *testing.T) {
-	m := artifact.New(databasetest.TemporarySQLite(t), 0)
+	m := artifacttest.New(t, databasetest.TemporarySQLite(t), 0)
 	for _, name := range []string{"report.page.html", "report.pdf"} {
 		t.Run(name, func(t *testing.T) {
 			var original string

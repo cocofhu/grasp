@@ -224,6 +224,9 @@ func openServices(ctx context.Context, cfg *config.Config, in serviceInputs) (se
 			if value.Notifications == nil {
 				return stop, fmt.Errorf("conversation.Outputs.Notifications is nil")
 			}
+			if value.ArtifactSessions == nil {
+				return stop, fmt.Errorf("conversation.Outputs.ArtifactSessions is nil")
+			}
 			if value.LockSession == nil {
 				return stop, fmt.Errorf("conversation.Outputs.LockSession is nil")
 			}

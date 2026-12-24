@@ -485,6 +485,17 @@ type Depth struct {
 	Waiting int
 }
 
+// StartedSessionIDs supplies a parenthesized subquery for sessions with a
+// started turn. The caller can count matching sessions without loading a FIFO.
+func (p *PendingStore) StartedSessionIDs(ctx context.Context) clause.Expression {
+	if !p.enabled() {
+		return gorm.Expr("(SELECT NULL AS session_id WHERE 1 = 0)")
+	}
+	query := database.NewHandle(p.db).For(ctx).WithContext(ctx).
+		Model(&turnqueueschema.ChatPendingTurn{}).Select("session_id").Where("started = ?", true)
+	return gorm.Expr("(?)", query)
+}
+
 // Depths reads all requested queues together without loading prompt payloads.
 func (p *PendingStore) Depths(ctx context.Context, keys []string) (map[string]Depth, error) {
 	if len(keys) == 0 || !p.enabled() {

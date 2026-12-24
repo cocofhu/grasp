@@ -6,21 +6,32 @@ import (
 	"testing"
 	"time"
 
+	"gorm.io/gorm"
+	"gorm.io/gorm/logger"
+
 	"github.com/cocofhu/grasp/internal/databasetest"
+	turnqueue "github.com/cocofhu/grasp/plugins/conversation/queue"
 	turnqueueschema "github.com/cocofhu/grasp/plugins/conversation/queue/schema"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
+	records "github.com/cocofhu/grasp/plugins/conversation/records/api/storage"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 	"github.com/cocofhu/grasp/plugins/identity/installation/installationtest"
 	"github.com/cocofhu/grasp/plugins/identity/usage/api/tokens"
 	"github.com/cocofhu/grasp/plugins/identity/usage/ledgertest"
 )
 
+func testDashboard(db *gorm.DB) *Dashboard {
+	sessions := records.NewRecords(db)
+	queue := turnqueue.NewPendingStore(db)
+	return NewDashboard(db, records.PlatformCounter(sessions, queue.StartedSessionIDs))
+}
+
 func TestPlatformStatus_emptyNullAndTrueZero(t *testing.T) {
 	db, err := databasetest.OpenSQLiteTest(filepath.Join(t.TempDir(), "platform_status_empty.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	dash := NewDashboard(db)
+	dash := testDashboard(db)
 
 	loc := time.FixedZone("UTC+8", 8*3600)
 	now := time.Date(2026, 8, 12, 14, 7, 0, 0, loc)
@@ -47,7 +58,7 @@ func TestPlatformStatus_todayTokensSum(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	dash := NewDashboard(db)
+	dash := testDashboard(db)
 
 	loc := time.FixedZone("UTC+8", 8*3600)
 	now := time.Date(2026, 8, 12, 14, 7, 0, 0, loc)
@@ -104,7 +115,7 @@ func TestPlatformStatus_allLedgerSources(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			dash := NewDashboard(db)
+			dash := testDashboard(db)
 			loc := time.FixedZone("UTC+8", 8*3600)
 			now := time.Date(2026, 8, 12, 0, 30, 0, 0, loc)
 			midnight := truncateLocalDay(now)
@@ -172,7 +183,7 @@ func TestPlatformStatus_activeConversationCountsStayFresh(t *testing.T) {
 	if err := db.Create(&turns).Error; err != nil {
 		t.Fatal(err)
 	}
-	dash := NewDashboard(db)
+	dash := testDashboard(db)
 	q := PlatformStatusQuery{Timezone: "UTC", Now: time.Date(2026, 8, 12, 12, 0, 0, 0, time.UTC)}
 	assertCounts := func(running int64) {
 		t.Helper()
@@ -204,7 +215,7 @@ func TestPlatformStatus_crossDayTodayReset(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	dash := NewDashboard(db)
+	dash := testDashboard(db)
 	loc := time.FixedZone("UTC+8", 8*3600)
 
 	err = installationtest.SeedProfile(db, "P", "")
@@ -238,7 +249,7 @@ func TestPlatformStatus_readsNewUsageWithoutCache(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	dash := NewDashboard(db)
+	dash := testDashboard(db)
 	loc := time.FixedZone("UTC+8", 8*3600)
 	now := time.Date(2026, 8, 12, 14, 7, 0, 0, loc)
 	err = installationtest.SeedProfile(db, "P", "")
@@ -271,3 +282,32 @@ func TestPlatformStatus_readsNewUsageWithoutCache(t *testing.T) {
 }
 
 func intPtr(v int) *int { return &v }
+
+type activityTrace struct {
+	logger.Interface
+	statements int
+}
+
+func (trace *activityTrace) Trace(context.Context, time.Time, func() (string, int64), error) {
+	trace.statements++
+}
+
+func TestActiveCountUsesOneStatement(t *testing.T) {
+	db := databasetest.TemporarySQLite(t)
+	if err := db.Create(&conversationschema.Conversation{ID: "chat", Status: sessionstate.Running}).Error; err != nil {
+		t.Fatal(err)
+	}
+	turns := []turnqueueschema.ChatPendingTurn{
+		{ID: "first", SessionID: "chat", Started: true},
+		{ID: "second", SessionID: "chat", Started: true, Position: 1},
+	}
+	if err := db.Create(&turns).Error; err != nil {
+		t.Fatal(err)
+	}
+	trace := &activityTrace{Interface: logger.Discard}
+	db = db.Session(&gorm.Session{Logger: trace})
+	got, err := testDashboard(db).countActive(t.Context())
+	if err != nil || got != 1 || trace.statements != 1 {
+		t.Fatalf("active=%d statements=%d error=%v", got, trace.statements, err)
+	}
+}

@@ -73,9 +73,10 @@ func loadFeatures(host *registry.Host, boot config.Bootstrap, out services, resu
 			return err
 		}
 		feature_artifactIn := feature_artifact.Inputs{
-			DB:           out.Storage.DB,
-			MaxFileBytes: out.Storage.MaxFileBytes,
-			LockSession:  out.Conversation.LockSession,
+			DB:               out.Storage.DB,
+			MaxFileBytes:     out.Storage.MaxFileBytes,
+			ArtifactSessions: out.Conversation.ArtifactSessions,
+			LockSession:      out.Conversation.LockSession,
 		}
 		feature_artifactOut, err := registry.Register(host, "artifact", feature_artifactIn, feature_artifact.Register)
 		if err != nil {

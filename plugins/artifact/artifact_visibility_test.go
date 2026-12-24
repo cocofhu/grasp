@@ -4,14 +4,14 @@ import (
 	"testing"
 
 	"github.com/cocofhu/grasp/internal/databasetest"
-	"github.com/cocofhu/grasp/plugins/artifact"
+	"github.com/cocofhu/grasp/plugins/artifact/artifacttest"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/attachments"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 )
 
 func TestSessionArtifactsHaveNoReservedNames(t *testing.T) {
 	db := databasetest.TemporarySQLite(t)
-	svc := artifact.New(db, 0).Store
+	svc := artifacttest.New(t, db, 0).Store
 	sessionID := "run-vis"
 	db.Create(&conversationschema.Conversation{ID: sessionID, UserID: "alice"})
 	for _, name := range []string{"research.json", "feedback_index.json", "feedback.clarify.c1.i1.json", "plan.json"} {

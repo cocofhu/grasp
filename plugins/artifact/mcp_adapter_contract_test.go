@@ -5,13 +5,13 @@ import (
 	"testing"
 
 	"github.com/cocofhu/grasp/internal/databasetest"
-	"github.com/cocofhu/grasp/plugins/artifact"
+	"github.com/cocofhu/grasp/plugins/artifact/artifacttest"
 	toolregistry "github.com/cocofhu/grasp/plugins/mcp/api"
 )
 
 func TestArtifactMCPStoreListingContract(t *testing.T) {
 	db := databasetest.TemporarySQLite(t)
-	store := artifact.New(db, 0).API()
+	store := artifacttest.New(t, db, 0).API()
 	const sessionID = "boundary-session"
 	assertListing := func(expected string) {
 		t.Helper()

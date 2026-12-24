@@ -29,10 +29,7 @@ const MaxArtifactFileBytes int64 = 128 << 20
 // Lock a persistent namespace owner before looking up a possibly absent name.
 // Locking just the artifact row does not serialize two first-time MySQL imports.
 func (s *ArtifactService) lockArtifactNamespace(ctx context.Context, tx *gorm.DB, id string) error {
-	if s.LockSession == nil {
-		return nil
-	}
-	return s.LockSession(database.WithTx(ctx, tx), id)
+	return s.lockSession(database.WithTx(ctx, tx), id)
 }
 
 func artifactFileKind(name, media string) attachments.ArtifactKind {

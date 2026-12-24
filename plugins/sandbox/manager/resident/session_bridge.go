@@ -95,7 +95,7 @@ func (s *Service) chatLocation(row conversationapi.ChatBinding) (*sandboxrecord.
 	if err != nil {
 		return nil, err
 	}
-	if row.ChatID == "" || (row.ToolToken == "" && !row.Closing) || !sb.OwnedBy(row.UserID) || sb.ProjectID != row.ProjectID || sb.CleanupPending {
+	if row.ChatID == "" || (row.ToolToken == "" && !row.Closing) || !sb.MatchesProject(row.ProjectID, row.UserID) || sb.CleanupPending {
 		return nil, errors.New("session does not own the selected environment")
 	}
 	return sb, nil

@@ -165,7 +165,7 @@ func (s *Service) Restart(ctx context.Context, id, user string) (*ConversationVi
 	if !loc.Ready || loc.Dir != row.WorkDir {
 		return nil, conversationErr(http.StatusConflict, apperr.RequestConflict, "workspace is not ready")
 	}
-	sb, err := s.env.ProjectSandbox(ctx, user, loc.ProjectID, loc.Repos)
+	sb, err := s.env.ProjectSandbox(ctx, loc.ProjectOwner, loc.ProjectID, loc.Repos)
 	if err != nil {
 		return nil, err
 	}

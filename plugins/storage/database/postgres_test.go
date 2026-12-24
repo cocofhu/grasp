@@ -14,7 +14,7 @@ import (
 	"github.com/cocofhu/grasp/internal/plugintest"
 	sessionapp "github.com/cocofhu/grasp/plugins/agent-loop/execution/session"
 	"github.com/cocofhu/grasp/plugins/agent-loop/execution/session/sessiontest"
-	"github.com/cocofhu/grasp/plugins/artifact"
+	"github.com/cocofhu/grasp/plugins/artifact/artifacttest"
 	artifactschema "github.com/cocofhu/grasp/plugins/artifact/schema"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/attachments"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/chatref"
@@ -144,7 +144,7 @@ func checkArtifactSearch(t *testing.T, db *gorm.DB) {
 	if err := db.Create(&artifacts).Error; err != nil {
 		t.Fatal(err)
 	}
-	svc := artifact.New(db, 0).Store
+	svc := artifacttest.New(t, db, 0).Store
 	items, total, pageErr := svc.AllPage(t.Context(), attachments.Filter{UserID: "alice"}, 1, 10)
 	if pageErr != nil {
 		t.Fatal(pageErr)

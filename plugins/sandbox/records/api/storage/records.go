@@ -124,7 +124,7 @@ type Residents interface {
 	IdleSweepResidents() ([]sandboxrecord.Resident, error)
 	StartupResidents() ([]sandboxrecord.Resident, error)
 	RecoveringResidents() ([]sandboxrecord.Resident, error)
-	ProjectResident(ctx context.Context, user, projectID string) (*sandboxrecord.Resident, error)
+	ProjectResident(ctx context.Context, projectOwner, projectID string) (*sandboxrecord.Resident, error)
 	RetryProjectStart(ctx context.Context, reservation string, row *sandboxrecord.Resident) error
 	RecordPaused(observed *sandboxrecord.Resident) bool
 }

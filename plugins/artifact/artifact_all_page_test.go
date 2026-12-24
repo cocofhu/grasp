@@ -7,7 +7,7 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/cocofhu/grasp/internal/databasetest"
-	"github.com/cocofhu/grasp/plugins/artifact"
+	"github.com/cocofhu/grasp/plugins/artifact/artifacttest"
 	artifactschema "github.com/cocofhu/grasp/plugins/artifact/schema"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/attachments"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
@@ -16,7 +16,7 @@ import (
 
 func TestArtifactAllPage(t *testing.T) {
 	db := databasetest.TemporarySQLite(t)
-	arts := artifact.New(db, 0).Store
+	arts := artifacttest.New(t, db, 0).Store
 	db.Create(&conversationschema.Conversation{ID: "r-art", UserID: "alice", Title: "Session Title"})
 	id, err := arts.Save("r-art", "a.md", "markdown", "hi")
 	if err != nil {
@@ -57,7 +57,7 @@ func TestArtifactAllPage(t *testing.T) {
 
 func TestArtifactAllPageBySession(t *testing.T) {
 	db := databasetest.TemporarySQLite(t)
-	arts := artifact.New(db, 0).Store
+	arts := artifacttest.New(t, db, 0).Store
 	now := time.Now()
 
 	// Three sessions for Alice; chat-new has two artifacts (newest latestAt).
@@ -194,7 +194,7 @@ func artifactNames(arts []artifactschema.Artifact) []string {
 // Catalog filters must have identical escaping and ownership behavior on every driver.
 func TestArtifactSessionSearch(t *testing.T) {
 	withArtifactDatabases(t, func(t *testing.T, _ config.DatabaseDriver, db *gorm.DB, _ *fileSaveTrace) {
-		catalog := artifact.New(db, 0).API()
+		catalog := artifacttest.New(t, db, 0).API()
 		for _, owner := range []string{"alice", "bob"} {
 			id := "chat-" + owner
 			if err := db.Create(&conversationschema.Conversation{ID: id, UserID: owner, Title: "Check 50%"}).Error; err != nil {

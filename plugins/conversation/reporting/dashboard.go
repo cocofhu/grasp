@@ -1,9 +1,9 @@
 package reporting
 
 import (
-	"gorm.io/gorm"
+	"context"
 
-	conversation "github.com/cocofhu/grasp/plugins/conversation/records/api/storage"
+	"gorm.io/gorm"
 )
 
 // Service reads token analytics, events and pricing for the installation.
@@ -13,11 +13,11 @@ func New(db *gorm.DB) *Service { return &Service{db: db} }
 
 // Dashboard computes the lightweight platform-status payload.
 type Dashboard struct {
-	db           *gorm.DB
-	conversation conversation.Records
+	db          *gorm.DB
+	countActive func(context.Context) (int64, error)
 }
 
 // NewDashboard reports status, token totals and accounting.
-func NewDashboard(db *gorm.DB) *Dashboard {
-	return &Dashboard{db: db, conversation: conversation.NewRecords(db)}
+func NewDashboard(db *gorm.DB, countActive func(context.Context) (int64, error)) *Dashboard {
+	return &Dashboard{db: db, countActive: countActive}
 }

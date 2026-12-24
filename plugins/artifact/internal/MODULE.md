@@ -30,7 +30,7 @@ See the [module manifest](../architecture.json) for the dependencies. [Artifact 
 
 ## Invariants
 
-The MCP namespace is the session ID. The catalog and reference picker restrict reads to the authenticated owner. File exports resolve relative paths from the active workspace.
+The MCP namespace is the session ID. The catalog and reference picker join the scoped ID and title relation supplied by Conversation in the caller’s transaction. The same relation limits counts, page selection, group expansion and individual ownership checks. File exports resolve relative paths from the active workspace.
 
 An artifact retains its ID across revisions. Saving a file locks its owning conversation before reading and updating the named record. The delivery transaction inserts a revision receipt and appends it to the originating reply together. A duplicate delivery returns the existing receipt.
 

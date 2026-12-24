@@ -22,7 +22,7 @@ var ErrChatSelectionChanged = errors.New("agent session model selection no longe
 // ProjectRuntime separates compute ownership from a chat's native execution.
 // A caller must resolve the project and authorize the conversation first.
 type ProjectRuntime interface {
-	ProjectSandbox(ctx context.Context, user, projectID string, repos []reporef.SessionRepo) (*sandboxrecord.Resident, error)
+	ProjectSandbox(ctx context.Context, projectOwner, projectID string, repos []reporef.SessionRepo) (*sandboxrecord.Resident, error)
 	BindChat(context.Context, conversationapi.ChatBinding, agentapi.Agent, string) (map[string]string, error)
 	CloseChat(context.Context, conversationapi.ChatBinding) error
 	SessionClient(sessionID string) *gateway.ACPClient

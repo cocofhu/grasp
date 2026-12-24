@@ -17,7 +17,7 @@ func TestTokenAccountingDistinguishesMissingZeroAndProvisionalReports(t *testing
 		t.Fatal(err)
 	}
 	w := New(db)
-	d := NewDashboard(db)
+	d := testDashboard(db)
 	now := time.Date(2026, 8, 12, 12, 0, 0, 0, time.UTC)
 	writer := ledgertest.Writer(db)
 	entry := ledgerapi.Entry{ID: "missing", At: now, Source: ledgerapi.SourceConversation}
@@ -69,7 +69,7 @@ func TestPlatformStatusReturnsDatabaseError(t *testing.T) {
 	if err := sqlDB.Close(); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := NewDashboard(db).PlatformStatus(context.Background(), PlatformStatusQuery{}); err == nil {
+	if _, err := testDashboard(db).PlatformStatus(context.Background(), PlatformStatusQuery{}); err == nil {
 		t.Fatal("database failure must not become zero activity or missing token values")
 	}
 }

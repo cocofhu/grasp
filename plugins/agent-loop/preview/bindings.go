@@ -31,7 +31,7 @@ func (s *previewRecords) binding(ctx context.Context, sessionID, user string) (s
 		return sandboxapi.PreviewBinding{}, conversationapi.ChatBinding{}, false
 	}
 	sb, err := s.residents.Get(chat.SandboxID)
-	if err != nil || sb == nil || sb.CleanupPending || !sb.OwnedBy(chat.UserID) || sb.ProjectID != chat.ProjectID ||
+	if err != nil || sb == nil || sb.CleanupPending || !sb.MatchesProject(chat.ProjectID, chat.UserID) ||
 		strings.TrimSpace(sb.Name) == "" {
 		return sandboxapi.PreviewBinding{}, conversationapi.ChatBinding{}, false
 	}

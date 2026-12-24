@@ -8,6 +8,7 @@ import (
 	"fmt"
 
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 
 	"github.com/cocofhu/grasp/kernel/registry"
 	"github.com/cocofhu/grasp/plugins/artifact/internal/app"
@@ -19,9 +20,10 @@ import (
 var artifactUploadScript string
 
 type Inputs struct {
-	DB           *gorm.DB
-	MaxFileBytes int64                               `cap:"storage.max-file-bytes"`
-	LockSession  func(context.Context, string) error `cap:"conversation.lock-session"`
+	DB               *gorm.DB
+	MaxFileBytes     int64                                           `cap:"storage.max-file-bytes"`
+	ArtifactSessions func(context.Context, string) clause.Expression `cap:"conversation.artifact-sessions"`
+	LockSession      func(context.Context, string) error             `cap:"conversation.lock-session"`
 }
 
 type Outputs struct {
@@ -31,11 +33,10 @@ type Outputs struct {
 }
 
 func Register(_ registry.Env, in Inputs) (Outputs, error) {
-	if in.DB == nil || in.LockSession == nil {
-		return Outputs{}, errors.New("artifact requires storage and a session lock")
+	m, err := New(in)
+	if err != nil {
+		return Outputs{}, err
 	}
-	m := New(in.DB, in.MaxFileBytes)
-	m.Store.LockSession = in.LockSession
 	service := m.API()
 	out := Outputs{
 		Service:    service,

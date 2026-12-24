@@ -78,9 +78,9 @@ func (s *Records) CreateSessionWithKey(ctx context.Context, key string, row *api
 // or token rotation. The caller holds the transaction until FIFO admission.
 func (s *Records) LockHandoffSource(ctx context.Context, source *api.Session) error {
 	var row conversationschema.Conversation
-	err := s.db.For(ctx).WithContext(ctx).Clauses(clause.Locking{Strength: "UPDATE"}).
+	err := ownedSessions(s.db.For(ctx).WithContext(ctx), source.UserID).Clauses(clause.Locking{Strength: "UPDATE"}).
 		Select("tool_token", "status", "workspace_deleted").
-		Where("id = ? AND user_id = ? AND project_id = ?", source.ID, source.UserID, source.ProjectID).Take(&row).Error
+		Where("id = ? AND project_id = ?", source.ID, source.ProjectID).Take(&row).Error
 	if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
 		return err
 	}
@@ -124,8 +124,8 @@ func (s *Records) UpdatePresentation(ctx context.Context, id, user string, patch
 		changes["avatar_shape"] = patch.Avatar.Shape
 		changes["avatar_color"] = patch.Avatar.Color
 	}
-	return s.db.For(ctx).WithContext(ctx).Model(&conversationschema.Conversation{}).
-		Where("id = ? AND user_id = ? AND workspace_deleted = ?", id, user, false).Updates(changes).Error
+	return ownedSessions(s.db.For(ctx).WithContext(ctx), user).
+		Where("id = ? AND workspace_deleted = ?", id, false).Updates(changes).Error
 }
 
 // DeleteSessionRows keeps the key reserved and rolls back all deletions if
@@ -136,8 +136,8 @@ func (s *Records) DeleteSessionRows(ctx context.Context, row *api.Session, delet
 		// them. Concurrent deletions must agree which one retires the archive.
 		if row.WorkspaceDeleted {
 			var siblings []conversationschema.Conversation
-			if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Select("id").
-				Where("user_id = ? AND project_id = ? AND space_id = ? AND workspace_deleted = ?", row.UserID, row.ProjectID, row.SpaceID, true).
+			if err := ownedSessions(tx, row.UserID).Clauses(clause.Locking{Strength: "UPDATE"}).Select("id").
+				Where("project_id = ? AND space_id = ? AND workspace_deleted = ?", row.ProjectID, row.SpaceID, true).
 				Order("id").Find(&siblings).Error; err != nil {
 				return err
 			}

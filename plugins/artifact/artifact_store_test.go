@@ -5,7 +5,7 @@ import (
 	"testing"
 
 	"github.com/cocofhu/grasp/internal/databasetest"
-	"github.com/cocofhu/grasp/plugins/artifact"
+	"github.com/cocofhu/grasp/plugins/artifact/artifacttest"
 	artifactschema "github.com/cocofhu/grasp/plugins/artifact/schema"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/attachments"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
@@ -14,7 +14,7 @@ import (
 func TestArtifactService(t *testing.T) {
 	db := databasetest.TemporarySQLite(t)
 	db.Create(&conversationschema.Conversation{ID: "r1", UserID: "alice"})
-	s := artifact.New(db, 0).Store
+	s := artifacttest.New(t, db, 0).Store
 
 	id, err := s.Save("r1", "doc", "markdown", "hello")
 	if err != nil || id == "" {
@@ -84,7 +84,7 @@ func requireArtifactMetadata(t *testing.T, method string, rows []artifactschema.
 
 func TestArtifactServiceDeleteByID(t *testing.T) {
 	db := databasetest.TemporarySQLite(t)
-	s := artifact.New(db, 0).Store
+	s := artifacttest.New(t, db, 0).Store
 
 	if err := s.DeleteByID(t.Context(), "ghost"); !errors.Is(err, attachments.ErrNotFound) {
 		t.Fatalf("missing id: %v", err)

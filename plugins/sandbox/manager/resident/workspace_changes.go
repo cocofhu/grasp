@@ -34,7 +34,7 @@ func (s *Service) beforeWorkspaceRelease(ctx context.Context, row *sandboxrecord
 	// BeginSave may already have marked this running guest as saving.
 	// Recheck ownership, using the pre-transition status above.
 	current, err := s.Get(row.ID)
-	if err != nil || !current.HasProject() || current.ProjectID != row.ProjectID || current.ProjectOwner != row.ProjectOwner {
+	if err != nil || !current.MatchesProject(row.ProjectID, row.ProjectOwner) {
 		return
 	}
 	open := func(dir string) (captureapi.Guest, error) {
@@ -77,7 +77,7 @@ func (s *Service) WorkspaceForChanges(ctx context.Context, scope changesapi.Scop
 	if err != nil {
 		return nil, err
 	}
-	if row.ProjectID == "" || row.ProjectID != bound.ProjectID || row.ProjectOwner != bound.UserID {
+	if !row.MatchesProject(bound.ProjectID, bound.UserID) {
 		return nil, changesapi.ErrUnavailable
 	}
 	if row.Status != sandboxstate.SandboxStatusRunning || row.CleanupPending {

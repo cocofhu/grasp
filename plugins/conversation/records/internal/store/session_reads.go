@@ -11,6 +11,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/rs/zerolog/log"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 
 	apperr "github.com/cocofhu/grasp/kernel/errors"
 	"github.com/cocofhu/grasp/kernel/i18n"
@@ -34,11 +35,10 @@ func NewRecords(db *gorm.DB) *Records { return &Records{db: database.NewHandle(d
 func (s *Records) connection() *gorm.DB { return s.db.For(context.Background()) }
 
 // CountActiveForPlatform counts opening sessions and sessions with an executing turn.
-func (s *Records) CountActiveForPlatform(ctx context.Context) (int64, error) {
+func (s *Records) CountActiveForPlatform(ctx context.Context, startedSessionIDs clause.Expression) (int64, error) {
 	var count int64
 	err := s.db.For(ctx).WithContext(ctx).Model(&conversationschema.Conversation{}).
-		Where("status = ? OR (status = ? AND EXISTS (SELECT 1 FROM chat_pending_turns pending WHERE pending.session_id = conversations.id AND pending.started = ?))",
-			sessionstate.Starting, sessionstate.Running, true).
+		Where("status = ? OR (status = ? AND id IN ?)", sessionstate.Starting, sessionstate.Running, startedSessionIDs).
 		Count(&count).Error
 	return count, err
 }
@@ -76,10 +76,11 @@ func loadSession(db *gorm.DB, id string) (*api.Session, error) {
 
 // Require loads a session owned by user.
 func (s *Records) Require(id, user string) (*api.Session, error) {
-	row, err := s.Load(id)
+	row, err := loadSession(ownedSessions(s.connection(), user), id)
 	if err != nil {
 		return nil, err
 	}
+	// A case-insensitive database collation may also match another spelling.
 	if row.UserID != user {
 		return nil, apperr.New(http.StatusNotFound, conversationcodes.SessionNotFound, "conversation not found", nil)
 	}
@@ -207,12 +208,13 @@ func (s *Records) HasDialogue(id string) bool { return s.messageCount(id) > 0 }
 func (s *Records) ListOwned(user string, activeOnly bool) ([]api.Session, error) {
 	db := s.db.For(context.Background())
 	active := []sessionstate.Status{sessionstate.Starting, sessionstate.Running, sessionstate.Closing}
-	q := db.Where("user_id = ?", user)
+	q := ownedSessions(db, user)
 	if activeOnly {
 		q = q.Where("status IN ?", active)
 	} else {
 		// MySQL needs a derived table around a limited IN subquery.
-		recent := db.Model(&conversationschema.Conversation{}).Select("id").Where("user_id = ? AND status NOT IN ?", user, active).Order("updated_at DESC, id").Limit(200)
+		recent := ownedSessions(db, user).Select("id").Where("status NOT IN ?", active).
+			Order("updated_at DESC, id").Limit(200)
 		q = q.Where("(status IN ? OR id IN (?))", active, db.Table("(?) AS history", recent).Select("id"))
 	}
 	var rows []conversationschema.Conversation

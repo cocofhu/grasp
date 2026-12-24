@@ -21,12 +21,12 @@ func (s *Service) SetWorkspaceSessions(sessions api.WorkspaceSessions) {
 // LockSession revalidates an earlier resolution inside the transaction that
 // publishes a new or resumed session. BeginRemoval writes the same row, so it
 // either blocks this admission or waits until the session is visible.
-func (s *Service) LockSession(ctx context.Context, user string, loc api.Location) error {
+func (s *Service) LockSession(ctx context.Context, actor string, loc api.Location) error {
 	t, err := s.store.LockSessionSpace(ctx, loc.ProjectID, loc.SpaceID)
 	if err != nil {
 		return lookupError(err)
 	}
-	project, err := s.project(ctx, user, loc.ProjectID)
+	project, err := s.project(ctx, actor, loc.ProjectID)
 	if err != nil {
 		return err
 	}
@@ -37,7 +37,7 @@ func (s *Service) LockSession(ctx context.Context, user string, loc api.Location
 	if err != nil {
 		return err
 	}
-	if !slices.Equal(repos, loc.SpaceRepos) {
+	if project.Owner != loc.ProjectOwner || !slices.Equal(repos, loc.SpaceRepos) {
 		return conflict("workspace changed before session creation")
 	}
 	return nil

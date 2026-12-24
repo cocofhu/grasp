@@ -17,6 +17,7 @@ import (
 	"github.com/cocofhu/grasp/plugins/artifact"
 	"github.com/cocofhu/grasp/plugins/artifact/httpapi"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/attachments"
+	records "github.com/cocofhu/grasp/plugins/conversation/records/api/storage"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 	transport "github.com/cocofhu/grasp/plugins/http/artifacts"
 )
@@ -24,8 +25,9 @@ import (
 func sharedCatalog(t *testing.T) (artifact.Outputs, string) {
 	t.Helper()
 	db := databasetest.TemporarySQLite(t)
+	sessions := records.NewRecords(db)
 	out, err := registry.Register(registry.NewHost(), "artifact", artifact.Inputs{
-		DB: db, LockSession: func(context.Context, string) error { return nil },
+		DB: db, LockSession: sessions.LockSession, ArtifactSessions: sessions.ArtifactSessions,
 	}, artifact.Register)
 	if err != nil {
 		t.Fatal(err)

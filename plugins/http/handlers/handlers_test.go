@@ -35,6 +35,7 @@ import (
 	"github.com/cocofhu/grasp/plugins/agent/modelconfig/api/modelrouting"
 	"github.com/cocofhu/grasp/plugins/agent/onboarding"
 	"github.com/cocofhu/grasp/plugins/artifact"
+	turnqueue "github.com/cocofhu/grasp/plugins/conversation/queue"
 	conversation "github.com/cocofhu/grasp/plugins/conversation/records/api/storage"
 	"github.com/cocofhu/grasp/plugins/conversation/reporting"
 	"github.com/cocofhu/grasp/plugins/http/handlers"
@@ -106,8 +107,13 @@ func newHarness(t *testing.T, options ...sessiontest.Chatter) *harness {
 	if err != nil {
 		t.Fatalf("db: %v", err)
 	}
-	artifactModule := artifact.New(db, 0)
-	artifactModule.Store.LockSession = conversation.NewRecords(db).LockSession
+	sessionRecords := conversation.NewRecords(db)
+	artifactModule, err := artifact.New(artifact.Inputs{
+		DB: db, LockSession: sessionRecords.LockSession, ArtifactSessions: sessionRecords.ArtifactSessions,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
 	artifactStore := artifactModule.API()
 	host := mcptest.NewHost(artifactStore)
 	exposePolicy, _, err := previewexpose.NewPolicy(previewexpose.PolicyOptions{
@@ -167,7 +173,7 @@ func newHarness(t *testing.T, options ...sessiontest.Chatter) *harness {
 		Agents:         skills,
 		AgentWorkspace: skills,
 		SharedAgent:    sharedAgent,
-		Dash:           reporting.NewDashboard(db),
+		Dash:           reporting.NewDashboard(db, conversation.PlatformCounter(sessionRecords, turnqueue.NewPendingStore(db).StartedSessionIDs)),
 		Sbx:            sbx,
 		MCP:            host,
 

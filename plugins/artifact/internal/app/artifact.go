@@ -8,6 +8,7 @@ import (
 
 	"github.com/google/uuid"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 
 	artifactschema "github.com/cocofhu/grasp/plugins/artifact/schema"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/attachments"
@@ -21,19 +22,16 @@ import (
 type ArtifactService struct {
 	db           database.Handle
 	maxFileBytes int64
-	LockSession  func(context.Context, string) error
+	lockSession  func(context.Context, string) error
+	sessions     func(context.Context, string) clause.Expression
 }
 
-// NewArtifactService builds the service.
-func NewArtifactService(db *gorm.DB) *ArtifactService {
-	return &ArtifactService{db: database.NewHandle(db), maxFileBytes: MaxArtifactFileBytes}
-}
-
-// SetFileSizeLimit is called during startup, before serving imports.
-func (s *ArtifactService) SetFileSizeLimit(bytes int64) {
-	if bytes > 0 {
-		s.maxFileBytes = bytes
+// NewArtifactService binds both catalog reads and namespace writes to the session owner.
+func NewArtifactService(db *gorm.DB, maxBytes int64, lock func(context.Context, string) error, sessions func(context.Context, string) clause.Expression) *ArtifactService {
+	if maxBytes <= 0 {
+		maxBytes = MaxArtifactFileBytes
 	}
+	return &ArtifactService{db: database.NewHandle(db), maxFileBytes: maxBytes, lockSession: lock, sessions: sessions}
 }
 
 // Save persists (or replaces) an artifact within a session namespace.
@@ -185,9 +183,8 @@ func (s *ArtifactService) allQuery(ctx context.Context, f ArtifactFilter) *gorm.
 		Select(`artifacts.id,
 			artifacts.name, artifacts.kind, artifacts.size_bytes, artifacts.created_at, artifacts.updated_at, artifacts.revision,
 			artifacts.mime_type, artifacts.sha256, artifacts.session_id, artifacts.private_file,
-			conversations.title as session_title`).
-		Joins("JOIN conversations ON conversations.id = artifacts.session_id").
-		Where("conversations.user_id = ? AND conversations.user_id <> ''", f.UserID)
+			visible_sessions.title as session_title`).
+		Joins("JOIN ? AS visible_sessions ON visible_sessions.id = artifacts.session_id", s.sessions(ctx, f.UserID))
 	if f.SessionID != "" {
 		query = query.Where("artifacts.session_id = ?", f.SessionID)
 	}
@@ -201,7 +198,7 @@ func (s *ArtifactService) allQuery(ctx context.Context, f ArtifactFilter) *gorm.
 		}
 		query = query.Where(
 			"(LOWER(artifacts.name"+collation+")"+like+
-				" OR LOWER(COALESCE(conversations.title, '')"+collation+")"+like+")",
+				" OR LOWER(COALESCE(visible_sessions.title, '')"+collation+")"+like+")",
 			pattern, `\`, pattern, `\`,
 		)
 	}

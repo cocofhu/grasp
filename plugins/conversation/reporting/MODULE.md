@@ -6,7 +6,7 @@ Queries and onboarding.
 
 ## Responsibilities
 
-Reporting assembles platform status, session usage and token analytics. Conversation supplies the active session count. TokenLedger supplies usage and accounting records. Installation stores the price table and the display name for unknown models.
+Reporting assembles platform status, session usage and token analytics. The Conversation plugin injects a function that counts active sessions from the records and queue stores in one statement. TokenLedger supplies usage and accounting records. Installation stores the price table and the display name for unknown models.
 
 The [HTTP adapter](httpapi/routes.go) serves status, usage events and pricing. Updating prices requires an administrator. The dashboard can include cumulative and local-day totals from one SQL snapshot.
 
@@ -25,7 +25,6 @@ Reporting provides dashboard, usage, and pricing views to authenticated handlers
 ## Allowed dependencies
 
 <!-- BEGIN GENERATED: allowed dependencies -->
-- `conversation`
 - `installation`
 - `tokenledger`
 <!-- END GENERATED: allowed dependencies -->

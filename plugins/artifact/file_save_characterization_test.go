@@ -121,8 +121,12 @@ func TestArtifactFileSaveSQLAndRollback(t *testing.T) {
 func testArtifactFileSaveSQLAndRollback(t *testing.T, driver config.DatabaseDriver, db *gorm.DB, trace *fileSaveTrace) {
 	t.Helper()
 	seedFileSaveOwners(t, db)
-	store := artifact.New(db, 0).Store
-	store.LockSession = conversation.NewRecords(db).LockSession
+	records := conversation.NewRecords(db)
+	module, err := artifact.New(artifact.Inputs{DB: db, LockSession: records.LockSession, ArtifactSessions: records.ArtifactSessions})
+	if err != nil {
+		t.Fatal(err)
+	}
+	store := module.Store
 	save := func(owner, contents string) func() (artifactschema.Artifact, error) {
 		return func() (artifactschema.Artifact, error) {
 			return store.SaveFile(t.Context(), owner, "trace.txt", strings.NewReader(contents))

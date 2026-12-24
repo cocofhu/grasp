@@ -96,6 +96,11 @@ type deliveryFixture struct {
 	publications int
 }
 
+// Delivery tests also save independent file namespaces without a persisted session.
+func deliveryArtifacts(db *gorm.DB) *ArtifactService {
+	return NewArtifactService(db, 0, func(context.Context, string) error { return nil }, conversationrecords.NewRecords(db).ArtifactSessions)
+}
+
 func newDeliveryFixture(t *testing.T, db *gorm.DB) *deliveryFixture {
 	t.Helper()
 	if err := db.Create(&conversationschema.Conversation{ID: deliverySessionID}).Error; err != nil {
@@ -104,7 +109,7 @@ func newDeliveryFixture(t *testing.T, db *gorm.DB) *deliveryFixture {
 	ctx := context.WithValue(t.Context(), deliveryRequestKey{}, "request")
 	trace := &deliveryTrace{Interface: logger.Discard, request: ctx, t: t}
 	stored := db.WithContext(context.WithValue(t.Context(), deliveryRequestKey{}, "stored")).Session(&gorm.Session{Logger: trace})
-	f := &deliveryFixture{t: t, db: db, trace: trace, service: NewArtifactService(stored).NewDelivery(attachments.DeliveryOptions{Replies: conversationrecords.NewFileDeliveryReplies(stored)}, delivery.Commit),
+	f := &deliveryFixture{t: t, db: db, trace: trace, service: deliveryArtifacts(stored).NewDelivery(attachments.DeliveryOptions{Replies: conversationrecords.NewFileDeliveryReplies(stored)}, delivery.Commit),
 		attachment: attachments.ArtifactAttachment{ArtifactID: deliveryAsset, Revision: 2, Name: "report.pdf", Kind: attachments.ArtifactKindPDF, MimeType: "application/pdf", SizeBytes: 42},
 	}
 	f.service.CurrentTurn = func(context.Context, string) (attachments.Turn, error) { return f.turn, nil }

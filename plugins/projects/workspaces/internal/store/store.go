@@ -37,18 +37,6 @@ func databaseTime(tx *gorm.DB) (time.Time, error) {
 	return time.UnixMilli(millis).UTC(), nil
 }
 
-func (s *Store) Project(ctx context.Context, user, projectID string) (Project, error) {
-	var row Project
-	err := s.dbFor(ctx).Where("owner = ? AND id = ?", user, projectID).Take(&row).Error
-	return row, err
-}
-
-func (s *Store) Projects(ctx context.Context, user string) ([]Project, error) {
-	var rows []Project
-	err := s.dbFor(ctx).Where("owner = ?", user).Order("created_at DESC, id").Find(&rows).Error
-	return rows, err
-}
-
 func (s *Store) Space(ctx context.Context, projectID, spaceID string) (TaskSpace, error) {
 	var row TaskSpace
 	err := s.dbFor(ctx).Where("project_id = ? AND id = ?", projectID, spaceID).Take(&row).Error
@@ -115,7 +103,7 @@ func (s *Store) Create(ctx context.Context, project Project, root TaskSpace) (Pr
 		if err := tx.Clauses(clause.OnConflict{DoNothing: true}).Create(&project).Error; err != nil {
 			return err
 		}
-		if err := tx.Where("owner = ? AND request_id = ?", project.Owner, project.RequestID).Take(&result).Error; err != nil {
+		if err := projectRequest(tx, project.Owner, project.RequestID).Take(&result).Error; err != nil {
 			return err
 		}
 		if result.Digest != project.Digest {
@@ -133,7 +121,7 @@ func (s *Store) Create(ctx context.Context, project Project, root TaskSpace) (Pr
 // independently of agents editing files in an existing checkout.
 func (s *Store) AddSpace(ctx context.Context, project *Project, t *TaskSpace, reserveSession func(context.Context) error) error {
 	return s.dbFor(ctx).Transaction(func(tx *gorm.DB) error {
-		change := tx.Model(&Project{}).Where("id = ? AND owner = ? AND revision = ?", project.ID, project.Owner, project.Revision).
+		change := projectRevision(tx, project).
 			Select("Repos", "Revision").Updates(&Project{Repos: project.Repos, Revision: project.Revision + 1})
 		if change.Error != nil {
 			return change.Error
@@ -168,12 +156,6 @@ func saveProgress(db *gorm.DB, t *TaskSpace) error {
 	}
 	t.Revision, t.CheckoutUntil, t.CheckoutRepoID = next, 0, ""
 	return nil
-}
-
-func (s *Store) Existing(ctx context.Context, user, requestID string) (Project, bool, error) {
-	var row Project
-	r := s.dbFor(ctx).Where("owner = ? AND request_id = ?", user, requestID).Limit(1).Find(&row)
-	return row, r.RowsAffected == 1, r.Error
 }
 
 func available(db *gorm.DB) *gorm.DB {
@@ -252,8 +234,7 @@ func (s *Store) Checkout(ctx context.Context, t *TaskSpace, repoID string, apply
 
 // SaveIcon updates only the owner's icon, leaving repository settings untouched.
 func (s *Store) SaveIcon(ctx context.Context, project *Project) error {
-	change := s.dbFor(ctx).Model(&Project{}).
-		Where("id = ? AND owner = ? AND revision = ?", project.ID, project.Owner, project.Revision).
+	change := projectRevision(s.dbFor(ctx), project).
 		Select("Icon", "Revision").Updates(&Project{Icon: project.Icon, Revision: project.Revision + 1})
 	if err := requireChanged(change, 1); err != nil {
 		return err

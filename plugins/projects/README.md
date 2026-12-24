@@ -25,6 +25,10 @@
 
 ## 边界与评审
 
+[项目归属](workspaces/internal/store/access.go)由 Projects 维护。列表和单项操作以当前操作者为准，项目创建请求按所有者去重。更改图标、初始化脚本和仓库选择以及预留删除时，数据库写入同时核对项目、原所有者与版本。
+
+[Resolve](workspaces/projects.go) 从项目记录返回沙箱所属账户 `Location.ProjectOwner`，这一内部字段不进入 JSON。会话创建和恢复时，[LockSession](workspaces/lifecycle.go) 在事务内用原操作者重新查询项目，并核对所有者、工作区和仓库选择。排查重试或权限变更时运行 [归属测试](workspaces/access_test.go)。
+
 同一项目可有多个工作区，同一工作区可有多个会话。目录就绪、隔离副本和删除由 Projects 管理。改动快照交给 Workspace Changes，消息保留交给 Conversation。验证工作区删除后历史仍可按原归属读取，旧会话不能重新修改目录。
 
 ## 验证

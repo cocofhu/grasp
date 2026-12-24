@@ -68,7 +68,7 @@ func pruneCatalog(tx *gorm.DB, project Project) (Project, error) {
 	}
 	next := project
 	next.Repos, next.SetupScripts, next.Revision = repos, scripts, project.Revision+1
-	change := tx.Model(&Project{}).Where("id = ? AND owner = ? AND revision = ?", project.ID, project.Owner, project.Revision).
+	change := projectRevision(tx, &project).
 		Select("Repos", "SetupScripts", "Revision").Updates(&next)
 	return next, requireChanged(change, 1)
 }
@@ -123,7 +123,7 @@ func removalReceipt(space TaskSpace, origins map[string]string) (string, error) 
 // a concurrent admission rolls back the entire reservation, including revisions.
 func (s *Store) BeginRemoval(ctx context.Context, project *Project, spaces []TaskSpace, plan string, recheck func(context.Context) error) error {
 	err := s.dbFor(ctx).Transaction(func(tx *gorm.DB) error {
-		change := tx.Model(&Project{}).Where("id = ? AND owner = ? AND revision = ?", project.ID, project.Owner, project.Revision).
+		change := projectRevision(tx, project).
 			Update("revision", project.Revision+1)
 		if err := requireChanged(change, 1); err != nil {
 			return err

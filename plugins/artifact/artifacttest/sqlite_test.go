@@ -5,7 +5,6 @@ import (
 	"testing"
 
 	"github.com/cocofhu/grasp/internal/databasetest"
-	"github.com/cocofhu/grasp/plugins/artifact"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 	"github.com/cocofhu/grasp/plugins/storage/database"
@@ -28,6 +27,6 @@ func TestSQLiteContract(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
-		return artifact.New(db, limit).API()
+		return New(t, db, limit).API()
 	})
 }

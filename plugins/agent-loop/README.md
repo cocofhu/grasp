@@ -8,6 +8,10 @@
 
 `Project.StartPreview` 启动浏览器清理任务，向 MCP 绑定预览记录、沙箱操作、产物预览和会话历史。历史查询使用当前预览服务验证会话绑定。关闭项目时，宿主调用返回的浏览器服务的 `Stop`，随后再关闭项目服务。
 
+## 项目归属与执行
+
+[创建](execution/session/create.go)和[重启](execution/session/lifecycle.go)会话时，Projects 使用当前操作者解析工作区，返回项目记录中的 `ProjectOwner`。Agent Loop 用这个内部值申请项目沙箱。会话创建请求仍按实际操作者去重，在发布事务中仍以原操作者复核项目。当前个人产品要求会话归属与运行环境匹配，恢复和派发继续复核账户状态与任务认领。
+
 ## 跟踪一条消息
 
 1. [会话服务](execution/session/service.go) 接入项目、沙箱、Agent 目录、队列和成员检查。创建会话时确认工作区与模型，发送请求时通过[提交逻辑](execution/submit.go)进入队列。

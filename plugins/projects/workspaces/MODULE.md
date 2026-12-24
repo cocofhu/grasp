@@ -62,8 +62,13 @@ The sandbox owner supplies a temporary lease for Git operations.
 
 ## Invariants
 
-- The project owner is derived from the authenticated identity. A selected
-  workspace belongs to the same project as the source and target.
+- Creation binds the project to the authenticated actor. [Project access](internal/store/access.go)
+  scopes lookups and creation keys by owner. Conditional project writes keep
+  the original owner and check the revision or the catalog lease.
+- Resolve returns the persisted project owner for sandbox allocation. Session
+  admission checks the actor against the project again in the caller's
+  transaction and confirms the owner still matches the resolved binding.
+  A selected workspace belongs to the same project as the source and target.
 - Each new task has a default workspace. An isolated copy keeps the task
   ID and receives its own workspace ID. Chat grouping uses the task ID.
   A snapshot copies the source workspace, including ordinary files, staged

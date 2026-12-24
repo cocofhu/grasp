@@ -16,9 +16,11 @@ import (
 	"github.com/cocofhu/grasp/kernel/registry"
 	toolapi "github.com/cocofhu/grasp/plugins/agent/api/tool"
 	"github.com/cocofhu/grasp/plugins/artifact"
+	"github.com/cocofhu/grasp/plugins/artifact/artifacttest"
 	"github.com/cocofhu/grasp/plugins/artifact/httpapi"
 	"github.com/cocofhu/grasp/plugins/artifact/tools"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/attachments"
+	records "github.com/cocofhu/grasp/plugins/conversation/records/api/storage"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 	transport "github.com/cocofhu/grasp/plugins/http/artifacts"
 	toolregistry "github.com/cocofhu/grasp/plugins/mcp/api"
@@ -30,7 +32,7 @@ func versionedArtifactDB(t *testing.T) *gorm.DB {
 	if err := db.Create(&conversationschema.Conversation{ID: "chat", UserID: "alice"}).Error; err != nil {
 		t.Fatal(err)
 	}
-	s := artifact.New(db, 0).Store
+	s := artifacttest.New(t, db, 0).Store
 	for _, v := range []string{"v1", "v2"} {
 		if _, err := s.Save("chat", "doc", "text", v); err != nil {
 			t.Fatal(err)
@@ -41,7 +43,7 @@ func versionedArtifactDB(t *testing.T) *gorm.DB {
 
 func historyRequest(t *testing.T, db *gorm.DB, id string) func(string) *httptest.ResponseRecorder {
 	t.Helper()
-	service := artifact.New(db, 0)
+	service := artifacttest.New(t, db, 0)
 	g := gin.New()
 	httpapi.RegisterArtifactCatalog(g.Group("/api"), transport.Config{
 		Artifacts: service.API,
@@ -63,7 +65,7 @@ func historyRequest(t *testing.T, db *gorm.DB, id string) func(string) *httptest
 
 func TestHistoryQueryError(t *testing.T) {
 	db := versionedArtifactDB(t)
-	doc, _, err := artifact.New(db, 0).Store.GetRecord(t.Context(), "chat", "doc")
+	doc, _, err := artifacttest.New(t, db, 0).Store.GetRecord(t.Context(), "chat", "doc")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -126,7 +128,7 @@ func TestArchivedVersionSurvivesMissingLiveFile(t *testing.T) {
 			t.Errorf("GET %s: %d %s", test.path, r.Code, r.Body)
 		}
 	}
-	if err := artifact.New(db, 0).API().DeleteByID(t.Context(), id); err != nil {
+	if err := artifacttest.New(t, db, 0).API().DeleteByID(t.Context(), id); err != nil {
 		t.Fatalf("delete without live payload: %v", err)
 	}
 	if r := get("/versions"); r.Code != http.StatusNotFound {
@@ -146,7 +148,7 @@ func (r *archivedReply) AppendDeliveryToReply(_ context.Context, _, _, _ string,
 func TestSendArchivedVersionSurvivesMissingLiveFile(t *testing.T) {
 	db, id := missingLiveFile(t)
 	out, err := artifact.Register(registry.Env{}, artifact.Inputs{
-		DB: db, LockSession: func(context.Context, string) error { return nil },
+		DB: db, ArtifactSessions: records.NewRecords(db).ArtifactSessions, LockSession: func(context.Context, string) error { return nil },
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -183,7 +185,7 @@ func TestSendArchivedVersionSurvivesMissingLiveFile(t *testing.T) {
 }
 
 func TestCanceledArtifactLookup(t *testing.T) {
-	svc := artifact.New(versionedArtifactDB(t), 0).API()
+	svc := artifacttest.New(t, versionedArtifactDB(t), 0).API()
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
 	if _, found, err := svc.GetRecord(ctx, "chat", "doc"); found || !errors.Is(err, context.Canceled) {
@@ -212,7 +214,7 @@ func (h artifactToolHost) ArtifactAccess(string, string) (toolregistry.ArtifactA
 func TestMCPListQueryError(t *testing.T) {
 	db := versionedArtifactDB(t)
 	var list, read toolapi.Handler
-	for _, item := range tools.Bind(artifactToolHost{toolregistry.ArtifactAccess{Store: artifact.New(db, 0).API()}}) {
+	for _, item := range tools.Bind(artifactToolHost{toolregistry.ArtifactAccess{Store: artifacttest.New(t, db, 0).API()}}) {
 		if item.Name == "list_artifacts" {
 			list = item.Call
 		} else if item.Name == "read_artifact" {
@@ -255,7 +257,7 @@ func TestMCPListQueryError(t *testing.T) {
 
 func TestFailedNamedDelete(t *testing.T) {
 	db := versionedArtifactDB(t)
-	service := artifact.New(db, 0)
+	service := artifacttest.New(t, db, 0)
 	doc, ok, err := service.Store.GetRecord(t.Context(), "chat", "doc")
 	if err != nil {
 		t.Fatal(err)

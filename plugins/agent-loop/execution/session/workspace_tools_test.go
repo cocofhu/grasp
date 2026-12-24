@@ -127,7 +127,7 @@ func (f *partialSpace) CreateSpace(_ context.Context, _, _ string, in projectapi
 }
 func (f *partialSpace) Resolve(ctx context.Context, user, project, space string) (projectapi.Location, error) {
 	if space == "child" {
-		return projectapi.Location{ProjectID: project, SpaceID: space, Ready: f.ready, Dir: ".grasp-spaces/child"}, nil
+		return projectapi.Location{ProjectID: project, ProjectOwner: user, SpaceID: space, Ready: f.ready, Dir: ".grasp-spaces/child"}, nil
 	}
 	return f.Service.Resolve(ctx, user, project, space)
 }

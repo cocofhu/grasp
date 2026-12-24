@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 
 	"github.com/cocofhu/grasp/kernel/i18n"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api"
@@ -65,7 +66,16 @@ type Conversations interface {
 	Require(id, user string) (*api.Session, error)
 	Env(id, user string) ([]api.EnvEntry, error)
 	ListOwned(user string, activeOnly bool) ([]api.Session, error)
-	CountActiveForPlatform(ctx context.Context) (int64, error)
+	// CountActiveForPlatform accepts a parenthesized single-column query of started session IDs.
+	CountActiveForPlatform(ctx context.Context, startedSessionIDs clause.Expression) (int64, error)
+}
+
+// PlatformCounter binds a queue query to the record store. Both use the
+// caller's context each time the dashboard requests an activity count.
+func PlatformCounter(sessions Conversations, startedSessionIDs func(context.Context) clause.Expression) func(context.Context) (int64, error) {
+	return func(ctx context.Context) (int64, error) {
+		return sessions.CountActiveForPlatform(ctx, startedSessionIDs(ctx))
+	}
 }
 
 type Creation interface {
@@ -77,6 +87,8 @@ type Creation interface {
 }
 
 type AttachmentLifecycle interface {
+	// ArtifactSessions returns a parenthesized, owner-scoped relation with id and title.
+	ArtifactSessions(ctx context.Context, user string) clause.Expression
 	PinAttachments(ctx context.Context, id, turnID string, refs map[string]bool) error
 	CollectAttachments(ctx context.Context, drop func(string) error) error
 }

@@ -43,7 +43,6 @@
         "/api/stats"
       ],
       "deps": [
-        "conversation",
         "tokenledger",
         "installation"
       ]

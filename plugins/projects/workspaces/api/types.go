@@ -25,13 +25,13 @@ type RepositoryReferences interface {
 
 // Acquire wakes a project's sandbox for a Git operation and temporarily inhibits
 // idle reclamation. The caller releases the lease even on partial failures.
-type Acquire func(ctx context.Context, user, projectID string, repos []reporef.SessionRepo) (worktree.Client, func(), error)
+type Acquire func(ctx context.Context, projectOwner, projectID string, repos []reporef.SessionRepo) (worktree.Client, func(), error)
 
 // Service exposes operations shared by authenticated requests and workspace
 // tools. No caller supplies an absolute directory or an arbitrary Git URL.
 type Service interface {
-	Resolve(ctx context.Context, user, projectID, spaceID string) (Location, error)
-	LockSession(ctx context.Context, user string, location Location) error
+	Resolve(ctx context.Context, actor, projectID, spaceID string) (Location, error)
+	LockSession(ctx context.Context, actor string, location Location) error
 	CreateSpace(ctx context.Context, user, projectID string, in SpaceInput) (Space, error)
 	Validate(ctx context.Context, user, projectID string, sandbox worktree.Validator) error
 	List(ctx context.Context, user string) ([]Project, error)
@@ -40,6 +40,9 @@ type Service interface {
 // Location keeps the sandbox-wide clone list independent from the working
 // directory and checked-out branches visible to a session.
 type Location struct {
+	// ProjectOwner binds sandbox allocation to the resolved project. The
+	// caller must still pass the authenticated actor to LockSession.
+	ProjectOwner  string `json:"-"`
 	TaskID        string
 	WorkspaceKind workspaceapi.WorkspaceKind
 	ProjectID     string

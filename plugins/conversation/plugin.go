@@ -3,6 +3,8 @@ package conversation
 import (
 	"context"
 
+	"gorm.io/gorm/clause"
+
 	"github.com/cocofhu/grasp/kernel/registry"
 	"github.com/cocofhu/grasp/plugins/conversation/notification"
 	turnqueue "github.com/cocofhu/grasp/plugins/conversation/queue"
@@ -25,8 +27,9 @@ type Outputs struct {
 	ExecutionRecords    *turnqueue.ExecutionRecords
 	ProjectSessions     api.ProjectSessions
 	FileDeliveryReplies api.FileDeliveryReplies
-	Notifications       *notification.Service               `cap:"conversation.notifications"`
-	LockSession         func(context.Context, string) error `cap:"conversation.lock-session"`
+	Notifications       *notification.Service                           `cap:"conversation.notifications"`
+	ArtifactSessions    func(context.Context, string) clause.Expression `cap:"conversation.artifact-sessions"`
+	LockSession         func(context.Context, string) error             `cap:"conversation.lock-session"`
 	Conversations       api.ReferenceIndex
 }
 
@@ -37,10 +40,13 @@ func Register(_ registry.Env, in Inputs) (Outputs, error) {
 	}
 	db := in.Storage.Database()
 	return Outputs{
-		Reporting: reporting.New(db), Dashboard: reporting.NewDashboard(db), Queues: s.Queues,
+		Reporting:        reporting.New(db),
+		Dashboard:        reporting.NewDashboard(db, records.PlatformCounter(s.Records, s.Queues.StartedSessionIDs)),
+		Queues:           s.Queues,
 		ExecutionRecords: turnqueue.NewExecutionRecords(db),
 		ProjectSessions:  s.Records, FileDeliveryReplies: records.NewFileDeliveryReplies(db),
-		Notifications: s.Notifications,
-		LockSession:   s.Records.LockSession, Conversations: records.ReferenceIndex(s.Records),
+		Notifications:    s.Notifications,
+		ArtifactSessions: s.Records.ArtifactSessions, LockSession: s.Records.LockSession,
+		Conversations: records.ReferenceIndex(s.Records),
 	}, nil
 }

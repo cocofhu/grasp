@@ -3,7 +3,6 @@ package archguard
 import (
 	"fmt"
 	"go/ast"
-	"go/constant"
 	"go/token"
 	"go/types"
 	"maps"
@@ -186,14 +185,12 @@ func (s transactionScan) visitCall(call *ast.CallExpr, values transactionValues)
 	if fn == nil {
 		return
 	}
+	for _, name := range sqlTables(s.info, fn, args) {
+		s.addTable(s.bySQL[name])
+	}
 	if gormDBMethod(fn) {
 		for _, arg := range args {
 			s.addTable(s.byType[typeID(s.info.TypeOf(arg))])
-		}
-		if fn.Name() == "Table" && len(args) != 0 {
-			if value := s.info.Types[args[0]].Value; value != nil && value.Kind() == constant.String {
-				s.addTable(s.bySQL[constant.StringVal(value)])
-			}
 		}
 		// GORM transactions started on this handle use savepoints within it.
 		if fn.Name() == "Transaction" && values.expression(s.info, receiver)&transactionDB != 0 {

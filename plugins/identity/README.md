@@ -6,6 +6,10 @@
 
 [账户路由](accounts/httpapi/accounts_routes.go) 和[安装设置路由](routes/routes.go) 在本插件登记。SSH 网关状态由[同一个缓存](web/contracts/useSSHGateway.ts)为密钥页面和沙箱信息面板提供。
 
+## 账户标识和资源归属
+
+Identity 是当前产品的必需插件。[账户主键](accounts/internal/store/account.go)使用不可修改的用户名，停用后仍然保留。其他插件可以保存这个稳定标识，不直接访问账户表。`identity.membership` 确认账户有效性，项目、会话和执行权限分别由资源所属服务检查。仅替换认证方式时需要保持本地标识稳定。替换整个插件还需要满足安装、容量、审计、用量与分享等已选能力的契约。
+
 ## 从启动到关闭
 
 [New](service.go) 接收数据库连接、账本根目录和 `Inputs.CurrentConfig`。该函数每次从同一份最新快照中提取[会话时长、SSH 管理员限制和安装容量默认值](settings/settings.go)，不传递数据库口令或 Runner 连接信息。创建账户服务后读取安装 ID，缺失时终止启动。`TenantID()` 供 Redis 等调用方区分不同安装。

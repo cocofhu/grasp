@@ -46,6 +46,7 @@ func TestTransactionRules(t *testing.T) {
 		"internal/orders/cases.go#HandleFor" + unsafeTransaction,
 		"internal/orders/cases.go#InterfaceDB" + unsafeTransaction,
 		"internal/orders/cases.go#LiteralDeletes" + unsafeTransaction,
+		"internal/orders/cases.go#RawAndHelper" + unsafeTransaction,
 		"internal/orders/cases.go#RegisteredDomain" + unsafeTransaction,
 		"internal/orders/cases.go#SQLTableNames" + unsafeTransaction,
 		"internal/orders/cases.go#Savepoint" + unsafeTransaction,

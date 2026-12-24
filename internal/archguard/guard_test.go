@@ -3,7 +3,6 @@ package archguard
 import (
 	"fmt"
 	"go/ast"
-	"go/constant"
 	"go/types"
 	"maps"
 	"os"
@@ -154,7 +153,7 @@ func (m manifest) inspectPackages(root string, pkgs []*packages.Package, owners 
 	byType, bySQL := make(map[string]string), make(map[string]string)
 	for _, table := range tables {
 		byType[table.typeID] = table.name
-		bySQL[table.sql] = table.name
+		bySQL[strings.ToLower(table.sql)] = table.name
 	}
 	seen := make(map[string]bool)
 	unitDecls := make(map[string]bool)
@@ -228,9 +227,16 @@ func (m manifest) packagesInLayer(root string, pkgs []*packages.Package, owners 
 
 func (m manifest) inspectFileReferences(scan transactionScan, filename string, file *ast.File, report func(finding), used usedDependencies) {
 	from, root, info, owners := scan.from, scan.root, scan.info, scan.owners
-	byType, bySQL := scan.byType, scan.bySQL
+	checkTable := func(tableName string) {
+		if tableName != "" && owners.tables[tableName] != "" && owners.tables[tableName] != from {
+			report(finding{
+				rule: tableRule, key: from + " -> " + tableName, location: filename,
+				detail: fmt.Sprintf("module %s uses table %s owned by %s; go through that module's API",
+					from, tableName, owners.tables[tableName]),
+			})
+		}
+	}
 	ast.Inspect(file, func(node ast.Node) bool {
-		var tableName string
 		switch n := node.(type) {
 		case *ast.Ident:
 			obj := info.Uses[n]
@@ -252,17 +258,13 @@ func (m manifest) inspectFileReferences(scan transactionScan, filename string, f
 				report(f)
 			}
 			if typeName, ok := obj.(*types.TypeName); ok {
-				tableName = byType[typeID(typeName.Type())]
+				checkTable(scan.byType[typeID(typeName.Type())])
 			}
 		case *ast.CallExpr:
-			tableName = bySQL[gormTable(info, n)]
-		}
-		if tableName != "" && owners.tables[tableName] != "" && owners.tables[tableName] != from {
-			report(finding{
-				rule: tableRule, key: from + " -> " + tableName, location: filename,
-				detail: fmt.Sprintf("module %s uses table %s owned by %s; go through that module's API",
-					from, tableName, owners.tables[tableName]),
-			})
+			fn, _, args := callSite(info, n)
+			for _, name := range sqlTables(info, fn, args) {
+				checkTable(scan.bySQL[name])
+			}
 		}
 		return true
 	})
@@ -314,22 +316,6 @@ func declarationName(fn *types.Func) string {
 		return typ.(*types.Named).Obj().Name() + "." + fn.Name()
 	}
 	return fn.Name()
-}
-
-func gormTable(info *types.Info, call *ast.CallExpr) string {
-	selector, ok := call.Fun.(*ast.SelectorExpr)
-	if !ok || selector.Sel.Name != "Table" || len(call.Args) == 0 {
-		return ""
-	}
-	fn, ok := info.Uses[selector.Sel].(*types.Func)
-	if !ok || fn.Pkg().Path() != "gorm.io/gorm" || fn.Signature().Recv() == nil {
-		return ""
-	}
-	argument := info.Types[call.Args[0]].Value
-	if argument == nil || argument.Kind() != constant.String {
-		return ""
-	}
-	return constant.StringVal(argument)
 }
 
 func (m manifest) checkDependency(filename, from, to string) []finding {

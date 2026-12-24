@@ -15,9 +15,9 @@ import (
 
 // ProjectResident reads the durable allocation, including stopped guests.
 // The unique project key arbitrates admission across service processes.
-func (s *Records) ProjectResident(ctx context.Context, user, projectID string) (*sandboxrecord.Resident, error) {
+func (s *Records) ProjectResident(ctx context.Context, projectOwner, projectID string) (*sandboxrecord.Resident, error) {
 	var row sandboxschema.Sandbox
-	res := s.db.For(ctx).Where("project_id = ? AND project_owner = ?", projectID, user).Limit(1).Find(&row)
+	res := s.db.For(ctx).Where("project_id = ? AND project_owner = ?", projectID, projectOwner).Limit(1).Find(&row)
 	if res.Error != nil || res.RowsAffected == 0 {
 		return nil, res.Error
 	}

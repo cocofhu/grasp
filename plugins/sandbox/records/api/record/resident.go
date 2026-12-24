@@ -75,6 +75,11 @@ func (row *Resident) OwnedBy(user string) bool {
 	return row.HasProject() && row.ProjectOwner == user
 }
 
+// MatchesProject verifies both parts of a binding before a caller uses a resident.
+func (row *Resident) MatchesProject(projectID, owner string) bool {
+	return row.OwnedBy(owner) && row.ProjectID == projectID
+}
+
 // LatestRecoveryPoint returns the newest point that remains available to restore.
 func (row Resident) LatestRecoveryPoint() (RecoveryPoint, bool) {
 	for _, p := range row.RecoveryPoints {

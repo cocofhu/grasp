@@ -33,8 +33,8 @@ func (s *Service) SetProjectValidator(validate func(context.Context, string, str
 
 // ProjectSandbox allocates compute independently of agents. No conversation
 // profile, token or provider is used to bootstrap the shared container.
-func (s *Service) ProjectSandbox(ctx context.Context, user, projectID string, repos []reporef.SessionRepo) (*sandboxrecord.Resident, error) {
-	if projectID == "" || user == "" {
+func (s *Service) ProjectSandbox(ctx context.Context, projectOwner, projectID string, repos []reporef.SessionRepo) (*sandboxrecord.Resident, error) {
+	if projectID == "" || projectOwner == "" {
 		return nil, errors.New("missing project ownership")
 	}
 	release, err := acquireLock(ctx, &s.projectStarts, projectID)
@@ -43,7 +43,7 @@ func (s *Service) ProjectSandbox(ctx context.Context, user, projectID string, re
 	}
 	defer release()
 	records := sandboxrecords.NewRecords(s.db)
-	row, err := records.ProjectResident(ctx, user, projectID)
+	row, err := records.ProjectResident(ctx, projectOwner, projectID)
 	if err != nil {
 		return nil, err
 	}
@@ -57,9 +57,9 @@ func (s *Service) ProjectSandbox(ctx context.Context, user, projectID string, re
 		return nil, apperr.New(http.StatusServiceUnavailable, sandboxcodes.SandboxServiceUnavailable, "default Runner is offline", nil)
 	}
 	if row == nil {
-		row = &sandboxrecord.Resident{ProjectID: projectID, ProjectOwner: user, Name: gateway.NewContainerName(), Token: mcp.NewToken(), Repos: repos, Status: sandboxstate.SandboxStatusCreating, StartState: sandboxstate.SandboxStartAllocating}
+		row = &sandboxrecord.Resident{ProjectID: projectID, ProjectOwner: projectOwner, Name: gateway.NewContainerName(), Token: mcp.NewToken(), Repos: repos, Status: sandboxstate.SandboxStatusCreating, StartState: sandboxstate.SandboxStartAllocating}
 		if err := s.createSandboxRow(row); err != nil {
-			if existing, getErr := records.ProjectResident(ctx, user, projectID); getErr == nil && existing != nil {
+			if existing, getErr := records.ProjectResident(ctx, projectOwner, projectID); getErr == nil && existing != nil {
 				return existing, nil
 			}
 			return nil, err
@@ -202,8 +202,8 @@ func (s *Service) reclaimLateAllocation(reservation, id string) {
 
 // AcquireProject serializes recovery, then pins the guest while callers
 // perform Git or setup work. Other chats can enter during a long script.
-func (s *Service) AcquireProject(ctx context.Context, user, projectID string, repos []reporef.SessionRepo) (worktree.Client, func(), error) {
-	row, err := s.ProjectSandbox(ctx, user, projectID, repos)
+func (s *Service) AcquireProject(ctx context.Context, projectOwner, projectID string, repos []reporef.SessionRepo) (worktree.Client, func(), error) {
+	row, err := s.ProjectSandbox(ctx, projectOwner, projectID, repos)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -216,7 +216,7 @@ func (s *Service) AcquireProject(ctx context.Context, user, projectID string, re
 	if err != nil {
 		return nil, nil, fmt.Errorf("open project environment: %w", err)
 	}
-	if use.row.ProjectID != projectID || use.row.ProjectOwner != user {
+	if !use.row.MatchesProject(projectID, projectOwner) {
 		use.release()
 		return nil, nil, sandboxapi.ErrWorkspaceBusy
 	}

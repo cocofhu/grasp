@@ -10,7 +10,7 @@ import (
 	"testing"
 
 	"github.com/cocofhu/grasp/internal/databasetest"
-	"github.com/cocofhu/grasp/plugins/artifact"
+	"github.com/cocofhu/grasp/plugins/artifact/artifacttest"
 	"github.com/cocofhu/grasp/plugins/artifact/internal/delivery"
 	artifactschema "github.com/cocofhu/grasp/plugins/artifact/schema"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/attachments"
@@ -21,7 +21,7 @@ import (
 
 func TestArtifactFileImportVersionsAndSQLReferences(t *testing.T) {
 	db := databasetest.TemporarySQLite(t)
-	s := artifact.New(db, 0).Store
+	s := artifacttest.New(t, db, 0).Store
 	ctx := context.Background()
 	first := []byte("%PDF-1.7\noriginal PDF bytes\n")
 	a, err := s.SaveFile(ctx, "session", "报告.pdf", bytes.NewReader(first))
@@ -74,7 +74,7 @@ func TestArtifactFileImportVersionsAndSQLReferences(t *testing.T) {
 
 func TestArtifactDeliveryDurableIdempotentAndTurnBound(t *testing.T) {
 	db := databasetest.TemporarySQLite(t)
-	arts := artifact.New(db, 0).Store
+	arts := artifacttest.New(t, db, 0).Store
 	s := arts.NewDelivery(attachments.DeliveryOptions{Replies: conversation.NewFileDeliveryReplies(db)}, delivery.Commit)
 	turn := attachments.Turn{SessionID: "conversation-session", TurnID: "human-1", SandboxID: 3}
 	if err := db.Create(&conversationschema.Conversation{ID: turn.SessionID}).Error; err != nil {

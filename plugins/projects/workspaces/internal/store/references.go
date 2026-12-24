@@ -27,7 +27,7 @@ func (s *Store) CheckRepositoryRemoval(ctx context.Context, repositoryID, user s
 				continue
 			}
 			used = true
-			if project.Owner == user {
+			if project.ownedBy(user) {
 				matches = append(matches, project.ID)
 			}
 		}

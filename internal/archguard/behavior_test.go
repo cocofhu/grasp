@@ -20,11 +20,15 @@ func TestArchitectureSample(t *testing.T) {
 	}
 	const basePath = "github.com/cocofhu/grasp/internal/archguard/testdata/project/internal/base"
 	beta := m.Modules["beta"]
-	beta.Tables = []string{"ForeignRow", "ForeignLog"}
+	beta.Tables = []string{"ForeignRow", "ForeignLog", "Conversation", "DriverRow", "ProtectedRow", "ChatPendingTurn"}
 	m.Modules["beta"] = beta
 	tables := []tableInfo{
 		{name: "ForeignRow", sql: "foreign_rows", typeID: basePath + ".ForeignRow"},
 		{name: "ForeignLog", sql: "foreign_logs", typeID: basePath + ".ForeignLog"},
+		{name: "Conversation", sql: "conversations", typeID: basePath + ".Conversation"},
+		{name: "DriverRow", sql: "driver_rows", typeID: basePath + ".DriverRow"},
+		{name: "ProtectedRow", sql: "protected_rows", typeID: basePath + ".ProtectedRow"},
+		{name: "ChatPendingTurn", sql: "chat_pending_turns", typeID: basePath + ".ChatPendingTurn"},
 	}
 	got := inspect(t, root, m, tables, "./internal/...")
 	want := []string{
@@ -34,6 +38,11 @@ func TestArchitectureSample(t *testing.T) {
 		"internal/alpha/alpha.go: module alpha (domain) uses flow (app); move the orchestration to the higher layer [layers: alpha -> flow]",
 		"internal/alpha/alpha.go: module alpha uses table ForeignLog owned by beta; go through that module's API [tables: alpha -> ForeignLog]",
 		"internal/alpha/alpha.go: module alpha uses table ForeignRow owned by beta; go through that module's API [tables: alpha -> ForeignRow]",
+		"internal/flow/queries.go: module flow uses table ForeignRow owned by beta; go through that module's API [tables: flow -> ForeignRow]",
+		"internal/flow/queries.go: module flow uses table ForeignLog owned by beta; go through that module's API [tables: flow -> ForeignLog]",
+		"internal/flow/queries.go: module flow uses table Conversation owned by beta; go through that module's API [tables: flow -> Conversation]",
+		"internal/flow/queries.go: module flow uses table ChatPendingTurn owned by beta; go through that module's API [tables: flow -> ChatPendingTurn]",
+		"internal/flow/queries.go: module flow uses table DriverRow owned by beta; go through that module's API [tables: flow -> DriverRow]",
 		"architecture.json: domain modules form a cycle; break dependencies among left, right [cycles: cycle: left, right]",
 	}
 	assertFindings(t, got, want)

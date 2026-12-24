@@ -8,6 +8,8 @@
 
 [路由入口](routes/routes.go) 负责沙箱和桌面端点。[容量组件](web/components/sandbox/CapacityUsage.vue) 挂到 Identity 提供的资源设置位置，离开页面时撤销轮询。
 
+[项目绑定](records/api/record/resident.go)同时核对项目 ID 和项目所有者。创建和恢复会话时由 Projects 提供可信的归属，不能用客户端传入的所有者覆盖。会话、预览和工作区操作共用这项核对，各入口还须验证自身的会话状态、工作区范围或运行租约。
+
 ## 从分配到恢复
 
 1. [宿主](../../cmd/grasp/services.go) 将 Runner 连接和安装标识交给 [OpenResidents](residents.go) 构造管理服务。Runner 选择和工作目录来自 `sandbox` 配置，容量和空闲策略来自安装设置。新建沙箱、恢复沙箱或生成会话 MCP 地址时，网关和会话服务都通过 `Inputs.Config.MCPAdvertise` 读取当前地址。

@@ -46,7 +46,7 @@ type Conversation struct {
 	PreviewArtifact string `json:"-"`
 	CreateDigest    string `json:"-"`
 	ID              string `gorm:"primaryKey" json:"id"`
-	UserID          string `gorm:"index" json:"userId"`
+	UserID          string `gorm:"index" json:"userId"` // Stable account key of the session owner, empty for internal sessions.
 	Title           string `json:"title"`
 	AvatarShape     string `gorm:"size:16;not null;default:circle" json:"-"`
 	AvatarColor     string `gorm:"size:16;not null;default:blue" json:"-"`

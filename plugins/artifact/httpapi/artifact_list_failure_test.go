@@ -18,6 +18,7 @@ import (
 	"github.com/cocofhu/grasp/internal/databasetest"
 	apperr "github.com/cocofhu/grasp/kernel/errors"
 	"github.com/cocofhu/grasp/plugins/artifact"
+	"github.com/cocofhu/grasp/plugins/artifact/artifacttest"
 	"github.com/cocofhu/grasp/plugins/artifact/httpapi"
 	transport "github.com/cocofhu/grasp/plugins/http/artifacts"
 )
@@ -45,7 +46,7 @@ func sessionArchive(t *testing.T, service *artifact.Module) func(string) *httpte
 }
 
 func TestArchiveUsesDistinctFinalPaths(t *testing.T) {
-	service := artifact.New(databasetest.TemporarySQLite(t), 0)
+	service := artifacttest.New(t, databasetest.TemporarySQLite(t), 0)
 	names := []string{"one/report.txt", "two/report.txt", "report.txt_1", "other/report.txt", "jan..feb.md", "mar..apr.md", "artifact_1", "artifact"}
 	for _, name := range names {
 		if _, err := service.Store.Save("chat", name, "text", name); err != nil {
@@ -87,7 +88,7 @@ func TestArchiveUsesDistinctFinalPaths(t *testing.T) {
 
 func TestArchiveListFailure(t *testing.T) {
 	db := databasetest.TemporarySQLite(t)
-	service := artifact.New(db, 0)
+	service := artifacttest.New(t, db, 0)
 	if _, err := service.Store.Save("chat", "hello.txt", "text", "expected"); err != nil {
 		t.Fatal(err)
 	}

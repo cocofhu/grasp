@@ -17,8 +17,9 @@ import (
 // the sidebar's page limit. No work directory or sandbox ID is used as a key.
 func (s *Records) WorkspaceSessions(ctx context.Context, user, projectID string, ids []string) ([]api.Session, error) {
 	var rows []conversationschema.Conversation
-	err := s.db.For(ctx).WithContext(ctx).Select("id", "space_id", "title", "status", "chat_version", "workspace_deleted").
-		Where("user_id = ? AND project_id = ? AND space_id IN ?", user, projectID, ids).
+	err := ownedSessions(s.db.For(ctx).WithContext(ctx), user).
+		Select("id", "space_id", "title", "status", "chat_version", "workspace_deleted").
+		Where("project_id = ? AND space_id IN ?", projectID, ids).
 		Order("id").Find(&rows).Error
 	return sessionsFromRows(rows), err
 }

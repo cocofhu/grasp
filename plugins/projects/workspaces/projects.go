@@ -180,14 +180,16 @@ func (s *Service) newProject(ctx context.Context, user string, in api.ProjectInp
 	return created, err
 }
 
-func (s *Service) project(ctx context.Context, user, projectID string) (store.Project, error) {
-	if strings.TrimSpace(user) == "" {
+// project authorizes the actor before any workspace or sandbox operation.
+// The persisted owner binds the project to its runtime for the whole operation.
+func (s *Service) project(ctx context.Context, actor, projectID string) (store.Project, error) {
+	if strings.TrimSpace(actor) == "" {
 		return store.Project{}, unauthorized()
 	}
 	if strings.TrimSpace(projectID) == "" {
 		return store.Project{}, invalid("project ID is required")
 	}
-	project, err := s.store.Project(ctx, user, projectID)
+	project, err := s.store.Project(ctx, actor, projectID)
 	return project, lookupError(err)
 }
 
@@ -289,8 +291,8 @@ func spaceRepos(project store.Project, sp store.TaskSpace) ([]reporef.SessionRep
 
 // Resolve never starts a sandbox. The caller must refuse to start a session
 // until the complete workspace reports Ready.
-func (s *Service) Resolve(ctx context.Context, user, projectID, spaceID string) (api.Location, error) {
-	project, err := s.project(ctx, user, projectID)
+func (s *Service) Resolve(ctx context.Context, actor, projectID, spaceID string) (api.Location, error) {
+	project, err := s.project(ctx, actor, projectID)
 	if err != nil {
 		return api.Location{}, err
 	}
@@ -315,7 +317,11 @@ func (s *Service) Resolve(ctx context.Context, user, projectID, spaceID string) 
 			return api.Location{}, err
 		}
 	}
-	return api.Location{TaskID: sp.TaskID, WorkspaceKind: sp.Kind, ProjectID: project.ID, SpaceID: sp.ID, Dir: dir, Ready: sp.Ready, Repos: rootRepos, SpaceRepos: repos}, nil
+	return api.Location{
+		ProjectID: project.ID, ProjectOwner: project.Owner, SpaceID: sp.ID,
+		TaskID: sp.TaskID, WorkspaceKind: sp.Kind, Dir: dir, Ready: sp.Ready,
+		Repos: rootRepos, SpaceRepos: repos,
+	}, nil
 }
 
 func (s *Service) initialRepos(ctx context.Context, project store.Project) ([]reporef.SessionRepo, error) {
