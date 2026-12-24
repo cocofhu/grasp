@@ -99,12 +99,15 @@ def verify_binary(binary, product):
         for method in (
             "RunFileTool", "WriteArtifact", "UploadImageArtifact", "DoctorArtifactSession",
             "OpenArtifactSource", "PinConversationArtifact", "ConversationEmbedArtifacts",
-            "EmbeddedArtifacts", "serveArtifactVersion", "CommitDelivery",
+            "EmbeddedArtifacts", "serveArtifactVersion", "CommitDelivery", "ArtifactDelivered",
         ):
             if "." + method in symbols:
                 raise ValueError(f"artifact implementation linked without artifact: {method}")
     if "reference" not in product["Plugins"]:
-        for method in ("MCPReferenceArtifact", "ResolveArtifactReference", "ReadReference", "readReference"):
+        for method in (
+            "MCPReferenceArtifact", "ResolveArtifactReference", "ReadReference", "readReference",
+            "LaunchReferenceScope", "ConversationReferenceSummary",
+        ):
             if "." + method + "\n" in symbols:
                 raise ValueError(f"reference handler linked without reference: {method}")
     if "workspace-changes" not in product["Plugins"]:
@@ -176,7 +179,13 @@ def compile_product(source, output, profile, verify):
         if verify:
             run(web, "npx", "vitest", "run", "src/plugins/profile.test.ts", "src/data/settingsNav.test.ts", "src/locales/localeGuard.test.ts",
                 "plugins/agent/web/components/agent/AgentCapabilitiesPanel.test.ts",
-                "plugins/conversation/web/components/conversation/AppPreviewPanel.test.ts")
+                "plugins/conversation/web/components/conversation/AppPreviewPanel.test.ts",
+                "plugins/conversation/web/contracts/referenceTokens.test.ts",
+                "plugins/conversation/web/components/conversation/ReferencePlusMenu.test.ts",
+                "plugins/conversation/web/components/conversation/ReferencePickerHost.test.ts",
+                "plugins/conversation/web/components/conversation/ConversationPane.references.test.ts",
+                "plugins/conversation/web/components/conversation/ConversationPane.queue.test.ts",
+                "plugins/conversation/web/views/DashboardView.references.test.ts")
         run(web, "npm", "run", "build")
         if verify and "reference" not in product["Plugins"]:
             for chunk in (web / "dist").rglob("*.js"):
