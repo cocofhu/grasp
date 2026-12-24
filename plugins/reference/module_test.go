@@ -3,11 +3,11 @@ package reference
 import (
 	"context"
 	"errors"
-	"github.com/cocofhu/grasp/plugins/projects/repositories/api/reporef"
 	"testing"
 
 	"github.com/cocofhu/grasp/kernel/registry"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/chatref"
+	"github.com/cocofhu/grasp/plugins/projects/repositories/api/reporef"
 	"github.com/cocofhu/grasp/plugins/reference/api"
 	"github.com/cocofhu/grasp/plugins/reference/testdata/referencetest"
 )

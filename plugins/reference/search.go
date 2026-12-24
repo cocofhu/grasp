@@ -2,10 +2,10 @@ package reference
 
 import (
 	"context"
-	"github.com/cocofhu/grasp/plugins/projects/repositories/api/reporef"
 	"strings"
 
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/chatref"
+	"github.com/cocofhu/grasp/plugins/projects/repositories/api/reporef"
 )
 
 // SearchReferences lists @ candidates for session id. Sessions are the

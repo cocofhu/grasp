@@ -2,10 +2,10 @@ package reference
 
 import (
 	"errors"
-	"github.com/cocofhu/grasp/plugins/projects/repositories/api/reporef"
 
 	"github.com/cocofhu/grasp/kernel/registry"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/chatref"
+	"github.com/cocofhu/grasp/plugins/projects/repositories/api/reporef"
 	"github.com/cocofhu/grasp/plugins/reference/api"
 	referencemsg "github.com/cocofhu/grasp/plugins/reference/messages"
 )

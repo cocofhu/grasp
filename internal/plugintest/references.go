@@ -3,8 +3,6 @@ package plugintest
 import (
 	"context"
 	"errors"
-	"github.com/cocofhu/grasp/plugins/conversation/records/api/turn"
-	"github.com/cocofhu/grasp/plugins/projects/repositories"
 	"net/http"
 	"testing"
 
@@ -20,6 +18,8 @@ import (
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/chatref"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/message"
 	conversation "github.com/cocofhu/grasp/plugins/conversation/records/api/storage"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/turn"
+	"github.com/cocofhu/grasp/plugins/projects/repositories"
 	projects "github.com/cocofhu/grasp/plugins/projects/workspaces"
 )
 
