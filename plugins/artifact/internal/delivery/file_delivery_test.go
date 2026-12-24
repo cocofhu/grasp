@@ -117,3 +117,25 @@ func TestDeliveryWriteFailuresRollBackAndRetryOnce(t *testing.T) {
 		checkPublication(t, db, 1)
 	}
 }
+
+func TestDeliveryRetriesAfterOwnershipReadFailure(t *testing.T) {
+	db, target := activeDelivery(t)
+	unavailable := errors.New("queue head unavailable")
+	fail := true
+	if err := db.Callback().Query().Before("gorm:query").Register("test:ownership_read", func(tx *gorm.DB) {
+		if _, ok := tx.Statement.Model.(*turnqueueschema.ChatPendingTurn); ok && fail {
+			_ = tx.AddError(unavailable)
+		}
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if inserted, err := commitFile(t, db, target); inserted || !errors.Is(err, unavailable) {
+		t.Fatalf("ownership read: inserted=%t, err=%v", inserted, err)
+	}
+	checkPublication(t, db, 0)
+	fail = false
+	if inserted, err := commitFile(t, db, target); !inserted || err != nil {
+		t.Fatalf("retry: inserted=%t, err=%v", inserted, err)
+	}
+	checkPublication(t, db, 1)
+}
