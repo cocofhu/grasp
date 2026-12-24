@@ -10,7 +10,7 @@ import type {
   TokenStatsWindow,
   GlobalTokenStatsNamedBucket,
 } from '@/plugins/api/shared/types'
-import { fmtCompactTokenCount, fmtTokenCount } from '../contracts/tokenUsage'
+import { fmtCompactTokenCount, fmtTokenCount, shouldShowUnknownVisual, unknownDisplayName, TOKEN_USAGE_UNKNOWN_MODEL } from '../contracts/tokenUsage'
 import { TOKEN_PART_COLORS, TOKEN_PART_KEYS } from '../components/token-analytics/tokenStatsShared'
 import { useToast } from '@/plugins/api/composables/useToast'
 import { useAuth } from '@/plugins/api/composables/useAuth'
@@ -135,7 +135,7 @@ const granularityOptions = computed(() => [
 ])
 const modelOptions = computed(() => [
   { value: '', label: t('pages.tokenAnalytics.modelAll') },
-  ...(data.value?.filterOptions.models ?? []).map((m) => ({ value: m.key, label: m.name })),
+  ...(data.value?.filterOptions.models ?? []).map((m) => ({ value: m.key, label: m.key === TOKEN_USAGE_UNKNOWN_MODEL ? unknownDisplayName(m.key, m.name) : m.name })),
 ])
 const statusOptions = computed(() => [
   { value: '', label: t('pages.tokenAnalytics.statusAll') },
@@ -156,7 +156,7 @@ function clearFilters() {
 }
 
 function isUnnamedModel(model: TokenStatsModel): boolean {
-  return !!model.unknown && (!model.name.trim() || ['未知/未分桶', '未知模型', 'unknown model'].includes(model.name.trim().toLowerCase()))
+  return shouldShowUnknownVisual(model.unknown, model.name)
 }
 function modelLabel(model: TokenStatsModel): string {
   return isUnnamedModel(model) ? t('pages.tokenAnalytics.unknownModel') : model.name
@@ -253,10 +253,10 @@ function normalizeBarRows(dimension: BarDimension): StackedBarRow[] {
   if (!d) return []
   if (dimension === 'model') {
     return d.modelRanking.map((m: TokenStatsModel) => ({
-      name: m.name,
+      name: modelLabel(m),
       ...partsOf(m),
       other: !!m.other,
-      drill: m.modelKey && !m.other ? { dim: 'model', key: m.modelKey, name: m.name } : undefined,
+      drill: m.modelKey && !m.other ? { dim: 'model', key: m.modelKey, name: modelLabel(m) } : undefined,
     }))
   }
   if (dimension === 'status') return namedBarRows(d.statuses, (k) => statusLabel(t, k), 'status')
@@ -313,10 +313,10 @@ function costRowsFor(dim: CostDimension): CostBarRow[] {
   if (!d) return []
   if (dim === 'model') {
     return d.modelRanking.filter((m) => !m.other && (m.cost || 0) > 0).map((m) => ({
-      name: m.name,
+      name: modelLabel(m),
       cost: m.cost || 0,
       total: m.total,
-      drill: m.modelKey ? { dim: 'model' as const, key: m.modelKey, name: m.name } : undefined,
+      drill: m.modelKey ? { dim: 'model' as const, key: m.modelKey, name: modelLabel(m) } : undefined,
     }))
   }
   if (dim === 'status') return namedCostRows(d.statuses, (k) => statusLabel(t, k), 'status')
@@ -441,7 +441,7 @@ function share(total: number): string {
 
 function exportModels() {
   const rows = modelRows.value.map((m) => [
-    m.name, m.modelKey || '', m.total, m.inputTokens || 0, m.outputTokens || 0, m.cacheReadTokens || 0, m.cacheWriteTokens || 0, m.cost || 0,
+    modelLabel(m), m.modelKey || '', m.total, m.inputTokens || 0, m.outputTokens || 0, m.cacheReadTokens || 0, m.cacheWriteTokens || 0, m.cost || 0,
   ])
   downloadCsv('token-usage-models.csv', toCsv(['model', 'model_key', 'total', 'input', 'output', 'cache_read', 'cache_write', 'cost'], rows))
 }

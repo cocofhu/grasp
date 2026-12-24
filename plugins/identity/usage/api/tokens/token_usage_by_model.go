@@ -2,13 +2,10 @@ package tokens
 
 import "strings"
 
-// Display / persistence key for usage that has no model dimension (reported
+// TokenUsageModelUnknown groups usage with no model dimension (reported
 // totals not covered by a model bucket, or weak keys when ACP_BRIDGE_MODEL was
 // not configured).
-const TokenUsageModelUnknown = "未知/未分桶"
-
-// TokenUsageModelUnknownDisplay is the default user-visible label when no workspace alias is set.
-const TokenUsageModelUnknownDisplay = "未知模型"
+const TokenUsageModelUnknown = "__unknown__"
 
 // ModelTokenUsage is one model's four-component usage plus attribution.
 type ModelTokenUsage struct {

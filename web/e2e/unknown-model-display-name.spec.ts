@@ -42,14 +42,14 @@ function aliasedTokenStats() {
       cacheWriteTokens: 20,
       total: 180,
     },
-    // Backend buildModelStats: Name=alias, ModelKey stays 未知/未分桶, Unknown=true
+    // Backend buildModelStats: Name=alias, ModelKey stays __unknown__, Unknown=true
     modelComposition: [
       { modelKey: 'gpt-5', name: 'gpt-5', total: 100 },
-      { modelKey: '未知/未分桶', name: 'gpt-5', total: 80, unknown: true },
+      { modelKey: '__unknown__', name: 'gpt-5', total: 80, unknown: true },
     ],
     modelRanking: [
       { modelKey: 'gpt-5', name: 'gpt-5', total: 100 },
-      { modelKey: '未知/未分桶', name: 'gpt-5', total: 80, unknown: true },
+      { modelKey: '__unknown__', name: 'gpt-5', total: 80, unknown: true },
     ],
   }
 }
@@ -167,7 +167,7 @@ test.describe('未知模型显示名', () => {
     await expect(rows.nth(1)).toContainText('gpt-5')
     const unknownRow = table.locator('[data-unknown="1"]')
     await expect(unknownRow).toHaveCount(1)
-    await expect(unknownRow).toHaveAttribute('data-model-key', '未知/未分桶')
+    await expect(unknownRow).toHaveAttribute('data-model-key', '__unknown__')
     await expect(table.getByTestId('unknown-model-badge')).toHaveCount(0)
     await expect(unknownRow.locator('.token-model-swatch')).not.toHaveCSS('background-color', 'rgb(113, 113, 122)')
     await expect(page.getByTestId('token-analytics-model-share').locator('canvas')).toBeVisible()
@@ -177,13 +177,13 @@ test.describe('未知模型显示名', () => {
   test('用量统计：未设显示名时未知桶仍有角标与灰色', async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 900 })
     const stats = aliasedTokenStats()
-    stats.modelRanking[1] = { modelKey: '未知/未分桶', name: '未知模型', total: 80, unknown: true }
+    stats.modelRanking[1] = { modelKey: '__unknown__', name: '', total: 80, unknown: true }
     await routeApi(page, '**/api/stats/token**', async (route) => route.fulfill({ json: globalModelStats(stats) }))
     await page.goto('/installation-config.html?view=/stats')
     const table = page.getByTestId('token-analytics-models-table')
     const unknownRow = table.locator('[data-unknown="1"]')
     await expect(unknownRow).toContainText('未知模型')
-    await expect(unknownRow).not.toContainText('未知/未分桶')
+    await expect(unknownRow).not.toContainText('__unknown__')
     await expect(unknownRow.getByTestId('unknown-model-badge')).toHaveCount(1)
     await expect(unknownRow.locator('.token-model-swatch')).toHaveCSS('background-color', 'rgb(113, 113, 122)')
     await expect(page.getByTestId('token-analytics-model-share').locator('canvas')).toBeVisible()

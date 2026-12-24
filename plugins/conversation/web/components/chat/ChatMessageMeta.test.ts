@@ -200,7 +200,7 @@ describe('shared reply information', () => {
   it('keeps token attribution and custom unknown labels distinct from an observed execution model', async () => {
     const wrapper = setup({ usageByModel: {
       'estimated/model': { ...usage, filled: true, source: 'via ACP_BRIDGE_MODEL' },
-      '未知/未分桶': usage,
+      '__unknown__': usage,
     } })
     await wrapper.setProps({ unknownModelDisplayName: 'Unspecified upstream' })
     await wrapper.get('button').trigger('focus'); await flushPromises()

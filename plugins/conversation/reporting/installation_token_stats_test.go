@@ -133,7 +133,7 @@ func checkSmallModelRanking(t *testing.T) {
 		}
 		if r.Unknown {
 			hasUnk = true
-			if r.Name != tokens.TokenUsageModelUnknownDisplay {
+			if r.Name != "" {
 				t.Fatalf("unknown name=%q", r.Name)
 			}
 		}
@@ -142,7 +142,7 @@ func checkSmallModelRanking(t *testing.T) {
 		t.Fatal("≤10 buckets must not emit other")
 	}
 	if !hasUnk {
-		t.Fatal("unknown must appear under 未知/未分桶 when ≤10")
+		t.Fatal("unknown must appear under __unknown__ when ≤10")
 	}
 	assertRankConservesComposition(t, comp, rank)
 }
@@ -166,7 +166,7 @@ func checkTopTenFlags(t *testing.T, rank []TokenStatsModel) {
 				t.Fatal("duplicate unknown row")
 			}
 			unkIdx = i
-			if r.Name != tokens.TokenUsageModelUnknownDisplay {
+			if r.Name != "" {
 				t.Fatalf("unknown renamed: %q", r.Name)
 			}
 			if r.Other {
@@ -206,7 +206,7 @@ func TestBuildModelStatsUnknownAlias(t *testing.T) {
 	t.Run("empty_alias_keeps_default_name", func(t *testing.T) {
 		comp, _ := buildModelStats(totals, "  ")
 		for _, r := range comp {
-			if r.Unknown && r.Name != tokens.TokenUsageModelUnknownDisplay {
+			if r.Unknown && r.Name != "" {
 				t.Fatalf("empty alias Name=%q", r.Name)
 			}
 		}

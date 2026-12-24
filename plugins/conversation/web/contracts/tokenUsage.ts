@@ -2,42 +2,28 @@ import { i18n } from '@/plugins/api/shared/i18n'
 import type { ModelTokenUsage, TokenUsage, TokenUsageByModel } from '@/plugins/api/shared/types'
 
 /** Persistence / API key for unbucketed usage (matches server). */
-export const TOKEN_USAGE_UNKNOWN_MODEL = '未知/未分桶'
-
-/** Default user-visible label when no installation alias is configured. */
-export const TOKEN_USAGE_UNKNOWN_MODEL_DISPLAY = '未知模型'
+export const TOKEN_USAGE_UNKNOWN_MODEL = '__unknown__'
 
 /** Max rune/char length for the installation-wide unknown-model display name (matches server). */
 const UNKNOWN_MODEL_DISPLAY_NAME_MAX_LEN = 64
 
 function isUnsetUnknownAlias(v: string): boolean {
-  return !v || v === TOKEN_USAGE_UNKNOWN_MODEL || v === TOKEN_USAGE_UNKNOWN_MODEL_DISPLAY
+  return !v || v === TOKEN_USAGE_UNKNOWN_MODEL
 }
 
-/**
- * Resolve display text for the unknown token bucket.
- * Empty / whitespace / equal to the bucket key or default label → 「未知模型」.
- */
+/** Resolve the reserved model key in the current UI locale, preserving custom aliases. */
 export function unknownDisplayName(modelKey: string, alias?: string | null): string {
   if (modelKey !== TOKEN_USAGE_UNKNOWN_MODEL) return modelKey
   const v = (alias ?? '').trim()
-  if (isUnsetUnknownAlias(v)) return TOKEN_USAGE_UNKNOWN_MODEL_DISPLAY
-  return v
+  return isUnsetUnknownAlias(v) ? i18n.global.t('pages.tokenAnalytics.unknownModel') : v
 }
 
-/**
- * Whether to apply unknown-bucket visuals (「未知」badge + unknown-gray).
- * Only when the row is an unknown bucket AND the resolved display name is still
- * the default 「未知/未分桶」. A configured alias (e.g. Auto) keeps Unknown=true
- * for identity but must not show the unknown badge or #71717A gray.
- */
+/** Use the unknown badge only when no custom alias was configured. */
 export function shouldShowUnknownVisual(
   unknown: boolean | undefined,
   displayName: string | null | undefined,
 ): boolean {
-  if (!unknown) return false
-  const v = (displayName ?? '').trim()
-  return v === TOKEN_USAGE_UNKNOWN_MODEL_DISPLAY || v === TOKEN_USAGE_UNKNOWN_MODEL
+  return !!unknown && isUnsetUnknownAlias((displayName ?? '').trim())
 }
 
 /**
@@ -54,7 +40,7 @@ export function normalizeUnknownModelDisplayNameInput(
       error: i18n.global.t('pages.tokenAnalytics.displayNameTooLong', { max: UNKNOWN_MODEL_DISPLAY_NAME_MAX_LEN }),
     }
   }
-  if (!trimmed || trimmed === TOKEN_USAGE_UNKNOWN_MODEL || trimmed === TOKEN_USAGE_UNKNOWN_MODEL_DISPLAY) {
+  if (isUnsetUnknownAlias(trimmed)) {
     return { value: '' }
   }
   return { value: trimmed }
@@ -201,7 +187,7 @@ type ModelUsageRow = {
 
 /**
  * Effective by-model rows for display. When byModel is absent but usage is
- * present, maps to a single「未知/未分桶」bucket (no model guessing).
+ * present, maps to a single__unknown__bucket (no model guessing).
  */
 export function effectiveModelUsageRows(
   usage: TokenUsage | null | undefined,

@@ -10,7 +10,6 @@ import {
   normalizeUnknownModelDisplayNameInput,
   summarizeTimelineUsage,
   TOKEN_USAGE_UNKNOWN_MODEL,
-  TOKEN_USAGE_UNKNOWN_MODEL_DISPLAY,
   tokenUsageTotal,
   totalTokensOrNull,
   shouldShowUnknownVisual,
@@ -160,24 +159,30 @@ describe('tokenUsage', () => {
     expect(rows[0]?.filled).toBe(true)
   })
 
-  it('unknownDisplayName covers alias / empty / default-name / non-unknown keys', () => {
+  it('uses the current language only when the unknown bucket lacks an alias', () => {
     expect(unknownDisplayName(TOKEN_USAGE_UNKNOWN_MODEL, 'gpt-5')).toBe('gpt-5')
-    expect(unknownDisplayName(TOKEN_USAGE_UNKNOWN_MODEL, '  ')).toBe(TOKEN_USAGE_UNKNOWN_MODEL_DISPLAY)
-    expect(unknownDisplayName(TOKEN_USAGE_UNKNOWN_MODEL, TOKEN_USAGE_UNKNOWN_MODEL)).toBe(
-      TOKEN_USAGE_UNKNOWN_MODEL_DISPLAY,
-    )
-    expect(unknownDisplayName(TOKEN_USAGE_UNKNOWN_MODEL, TOKEN_USAGE_UNKNOWN_MODEL_DISPLAY)).toBe(
-      TOKEN_USAGE_UNKNOWN_MODEL_DISPLAY,
-    )
-    expect(unknownDisplayName(TOKEN_USAGE_UNKNOWN_MODEL, null)).toBe(TOKEN_USAGE_UNKNOWN_MODEL_DISPLAY)
+    expect(unknownDisplayName(TOKEN_USAGE_UNKNOWN_MODEL, '  ')).toBe('未知模型')
+    expect(unknownDisplayName(TOKEN_USAGE_UNKNOWN_MODEL, TOKEN_USAGE_UNKNOWN_MODEL)).toBe('未知模型')
+    expect(unknownDisplayName(TOKEN_USAGE_UNKNOWN_MODEL, '')).toBe('未知模型')
+    expect(unknownDisplayName(TOKEN_USAGE_UNKNOWN_MODEL, null)).toBe('未知模型')
     expect(unknownDisplayName('gpt-5', 'alias')).toBe('gpt-5')
   })
 
-  it('shouldShowUnknownVisual: only unknown + default label', () => {
-    expect(shouldShowUnknownVisual(true, TOKEN_USAGE_UNKNOWN_MODEL_DISPLAY)).toBe(true)
+  it('localizes an unnamed bucket without overriding a user-provided display name', async () => {
+    await loadAppMessages('en')
+    try {
+      expect(unknownDisplayName('__unknown__', '')).toBe('Unknown model')
+      expect(unknownDisplayName('__unknown__', '未知模型')).toBe('未知模型')
+    } finally {
+      await loadAppMessages('zh-CN')
+    }
+  })
+
+  it('shows the unknown badge only when the alias is unset', () => {
+    expect(shouldShowUnknownVisual(true, '')).toBe(true)
     expect(shouldShowUnknownVisual(true, TOKEN_USAGE_UNKNOWN_MODEL)).toBe(true)
-    expect(shouldShowUnknownVisual(true, ' 未知/未分桶 ')).toBe(true)
-    expect(shouldShowUnknownVisual(true, ' 未知模型 ')).toBe(true)
+    expect(shouldShowUnknownVisual(true, ' __unknown__ ')).toBe(true)
+    expect(shouldShowUnknownVisual(true, ' 未知模型 ')).toBe(false)
     expect(shouldShowUnknownVisual(true, 'Auto')).toBe(false)
     expect(shouldShowUnknownVisual(true, 'gpt-5')).toBe(false)
     expect(shouldShowUnknownVisual(false, TOKEN_USAGE_UNKNOWN_MODEL)).toBe(false)
@@ -188,7 +193,7 @@ describe('tokenUsage', () => {
     expect(normalizeUnknownModelDisplayNameInput(' gpt-5 ')).toEqual({ value: 'gpt-5' })
     expect(normalizeUnknownModelDisplayNameInput('   ')).toEqual({ value: '' })
     expect(normalizeUnknownModelDisplayNameInput(TOKEN_USAGE_UNKNOWN_MODEL)).toEqual({ value: '' })
-    expect(normalizeUnknownModelDisplayNameInput(TOKEN_USAGE_UNKNOWN_MODEL_DISPLAY)).toEqual({ value: '' })
+    expect(normalizeUnknownModelDisplayNameInput('Unknown model')).toEqual({ value: 'Unknown model' })
     const tooLong = 'a'.repeat(65)
     expect(normalizeUnknownModelDisplayNameInput(tooLong).error).toMatch(/64/)
   })

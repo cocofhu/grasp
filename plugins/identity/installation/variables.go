@@ -17,10 +17,10 @@ const SecretMask = redact.SecretMask
 const UnknownModelDisplayNameMaxLen = 64
 
 // NormalizeUnknownModelDisplayName trims input; empty / whitespace-only / equal to
-// the unknown bucket key or its default label become "" (unset). Over-length rejects.
+// the unknown bucket key become "" (unset). Over-length rejects.
 func NormalizeUnknownModelDisplayName(raw string) (string, error) {
 	v := strings.TrimSpace(raw)
-	if v == "" || v == tokens.TokenUsageModelUnknown || v == tokens.TokenUsageModelUnknownDisplay {
+	if v == "" || v == tokens.TokenUsageModelUnknown {
 		return "", nil
 	}
 	if utf8.RuneCountInString(v) > UnknownModelDisplayNameMaxLen {

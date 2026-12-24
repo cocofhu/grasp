@@ -169,30 +169,30 @@ describe('TokenAnalyticsView', () => {
   it('keeps an aliased unknown model separate from the real model with the same name', async () => {
     vi.mocked(api.getGlobalTokenStats).mockResolvedValueOnce({ ...sampleData, modelRanking: [
       { modelKey: 'gpt-5', name: 'gpt-5', total: 100 },
-      { modelKey: '未知/未分桶', name: 'gpt-5', total: 80, unknown: true },
+      { modelKey: '__unknown__', name: 'gpt-5', total: 80, unknown: true },
     ] })
     const wrapper = mount(TokenAnalyticsView, { global: { plugins: [i18n] } })
     await flushPromises()
     const table = wrapper.get('[data-testid="token-analytics-models-table"]')
     expect(table.findAll('tbody tr')).toHaveLength(2)
     expect(table.get('[data-unknown="1"]').text()).toContain('gpt-5')
-    expect(table.get('[data-unknown="1"]').attributes('data-model-key')).toBe('未知/未分桶')
+    expect(table.get('[data-unknown="1"]').attributes('data-model-key')).toBe('__unknown__')
     expect(table.find('[data-testid="unknown-model-badge"]').exists()).toBe(false)
     const option = wrapper.get('[data-testid="token-analytics-model-share"]').findComponent({ name: 'VChart' }).props('option') as any
-    expect(option.series[0].data.map((row: any) => row.drill[0].key)).toEqual(['gpt-5', '未知/未分桶'])
+    expect(option.series[0].data.map((row: any) => row.drill[0].key)).toEqual(['gpt-5', '__unknown__'])
     expect(option.series[0].data[1].itemStyle.color).not.toBe('#71717a')
     wrapper.unmount()
   })
 
   it('marks an unnamed model without exposing its raw bucket key as the display name', async () => {
     vi.mocked(api.getGlobalTokenStats).mockResolvedValueOnce({ ...sampleData, modelRanking: [
-      { modelKey: '未知/未分桶', name: '未知模型', total: 80, unknown: true },
+      { modelKey: '__unknown__', name: '', total: 80, unknown: true },
     ] })
     const wrapper = mount(TokenAnalyticsView, { global: { plugins: [i18n] } })
     await flushPromises()
     const row = wrapper.get('[data-testid="token-analytics-models-table"] [data-unknown="1"]')
     expect(row.text()).toContain('未知模型')
-    expect(row.text()).not.toContain('未知/未分桶')
+    expect(row.text()).not.toContain('__unknown__')
     expect(row.get('[data-testid="unknown-model-badge"]').text()).toBe('未知')
     const option = wrapper.get('[data-testid="token-analytics-model-share"]').findComponent({ name: 'VChart' }).props('option') as any
     expect(option.series[0].data[0].itemStyle.color).toBe('#71717a')

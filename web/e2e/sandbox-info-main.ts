@@ -4,6 +4,7 @@ import { createRouter, createMemoryHistory } from 'vue-router'
 import { i18n } from '../src/plugins/api/shared/i18n'
 import { initLocale, setLocale } from '../src/plugins/api/shared/locale'
 import { setTheme } from '../src/plugins/api/shared/theme'
+import { api as conversationApi } from '../../plugins/conversation/web/contracts/client'
 import SandboxInfoButton from '../../plugins/sandbox/web/components/sandbox/SandboxInfoButton.vue'
 import type { Conversation, ConversationTaskInfo } from '../src/plugins/api/transport/apiTypes'
 
@@ -19,7 +20,7 @@ const taskInfo: ConversationTaskInfo = {
     byModel: {
       'claude-sonnet-4-6': { inputTokens: 550_000, outputTokens: 100_000, cacheReadTokens: 270_000, cacheWriteTokens: 33_330 },
       'gpt-5.2': { inputTokens: 175_000, outputTokens: 25_000, cacheReadTokens: 80_000, cacheWriteTokens: 10_000 },
-      '未知/未分桶': { inputTokens: 25_000, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0 },
+      '__unknown__': { inputTokens: 25_000, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0 },
     },
   },
 
@@ -75,6 +76,7 @@ async function bootstrap() {
           h('span', { class: 'text-[13px] text-txt2' }, variant.session.title),
           h('div', { class: 'ml-auto flex items-center gap-0.5' }, [
             h(SandboxInfoButton, {
+              loadTask: conversationApi.getConversationTaskInfo,
               session: { ...variant.session, sandbox: variant.session.sandbox && { ...variant.session.sandbox, keepAlive: keepAlive.value } },
               busy: !!variant.busy, paused: !!variant.paused, waking: !!variant.waking,
               onAction: (a: string) => events.value.push(`action:${a}`),

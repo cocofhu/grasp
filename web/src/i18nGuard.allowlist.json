@@ -31,20 +31,6 @@
       "[附件]"
     ]
   },
-  "plugins/conversation/web/contracts/tokenUsage.ts": {
-    "reason": "Stored unknown-model bucket key and its default alias, matching the server and persisted usage rows.",
-    "literals": [
-      "未知/未分桶",
-      "未知模型"
-    ]
-  },
-  "plugins/conversation/web/views/TokenAnalyticsView.vue": {
-    "reason": "Recognizes the stored unknown-model bucket key and its default alias, which persisted usage rows use.",
-    "literals": [
-      "未知/未分桶",
-      "未知模型"
-    ]
-  },
   "plugins/artifact/web/components/conversation/PlanView.vue": {
     "reason": "Recognizes the Chinese not-applicable value Agents write in plans, beside N/A.",
     "literals": [

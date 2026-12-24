@@ -6,17 +6,16 @@ import (
 	"github.com/cocofhu/grasp/plugins/identity/usage/api/tokens"
 )
 
-// ResolveUnknownModelDisplayName returns the configured alias or the default display label.
+// ResolveUnknownModelDisplayName leaves an unset alias empty for clients to localize.
 func ResolveUnknownModelDisplayName(alias string) string {
 	v := strings.TrimSpace(alias)
-	if v == "" || v == tokens.TokenUsageModelUnknown || v == tokens.TokenUsageModelUnknownDisplay {
-		return tokens.TokenUsageModelUnknownDisplay
+	if v == tokens.TokenUsageModelUnknown {
+		return ""
 	}
 	return v
 }
 
-// IsConfiguredUnknownAlias reports whether alias is a real installation override (not empty/default labels).
+// IsConfiguredUnknownAlias reports whether the installation has a display override.
 func IsConfiguredUnknownAlias(alias string) bool {
-	v := strings.TrimSpace(alias)
-	return v != "" && v != tokens.TokenUsageModelUnknown && v != tokens.TokenUsageModelUnknownDisplay
+	return ResolveUnknownModelDisplayName(alias) != ""
 }

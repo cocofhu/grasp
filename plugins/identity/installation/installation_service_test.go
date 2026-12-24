@@ -38,7 +38,7 @@ func TestNormalizeUnknownModelDisplayName(t *testing.T) {
 		{"", "", false},
 		{"  ", "", false},
 		{tokens.TokenUsageModelUnknown, "", false},
-		{tokens.TokenUsageModelUnknownDisplay, "", false},
+		{" Unknown model ", "Unknown model", false},
 		{" gpt-5 ", "gpt-5", false},
 		{strings.Repeat("a", 65), "", true},
 		{strings.Repeat("中", 64), strings.Repeat("中", 64), false},
@@ -79,7 +79,7 @@ func TestInstallationUpdateUnknownModelDisplayName(t *testing.T) {
 	if p.UnknownModelDisplayName != "gpt-5" {
 		t.Fatalf("alias=%q", p.UnknownModelDisplayName)
 	}
-	sameAsDefault := tokens.TokenUsageModelUnknownDisplay
+	sameAsDefault := tokens.TokenUsageModelUnknown
 	p, err = s.Update(installationapi.InstallationPatch{UnknownModelDisplayName: &sameAsDefault})
 	if err != nil {
 		t.Fatal(err)
