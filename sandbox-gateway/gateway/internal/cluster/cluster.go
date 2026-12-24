@@ -25,7 +25,7 @@ type Cluster struct {
 	seal   cipher.AEAD
 	// The nesting order is sweep -> lifecycle -> provider. Separate budgets
 	// leave capacity for each nested operation and ordinary database writes.
-	sweeps, lifecycles, probes, providers chan struct{}
+	sweeps, lifecycles, probes, providers, renewals chan struct{}
 }
 
 func NewJournal(db *sql.DB, owner, key string) (*Cluster, error) {
@@ -62,7 +62,10 @@ func Open(db *sql.DB, owner, url, key string) (*Cluster, error) {
 	// Even if all foreground lifecycle slots hold long-running creates,
 	// another sandbox can still be recovered on this replica.
 	c.probes = make(chan struct{}, 2)
-	c.providers = make(chan struct{}, 12)
+	// Split the existing provider budget. Even when ordinary requests
+	// saturate their slots, each renewal worker can hold one guard.
+	c.providers = make(chan struct{}, 4)
+	c.renewals = make(chan struct{}, RenewalSlots)
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	if err = c.cache.Ping(ctx).Err(); err == nil {
@@ -182,8 +185,15 @@ func (c *Cluster) TryLock(ctx context.Context, name string) (*Guard, error) {
 	return c.acquire(ctx, name, false)
 }
 
+const RenewalSlots = 8
+
+// TryRenewal uses the same Redis and PostgreSQL keys as a foreground
+// provider operation. Only the local admission limit is independent.
+func (c *Cluster) TryRenewal(ctx context.Context, id string) (*Guard, error) {
+	return c.acquireSlot(ctx, "provider/"+id, false, c.renewals)
+}
+
 func (c *Cluster) acquire(ctx context.Context, name string, wait bool) (*Guard, error) {
-	key, token := c.prefix+"lock:"+name, rand.Text()
 	slots := c.lifecycles
 	switch {
 	case strings.HasPrefix(name, "provider/"):
@@ -193,6 +203,11 @@ func (c *Cluster) acquire(ctx context.Context, name string, wait bool) (*Guard, 
 	case !wait:
 		slots = c.probes
 	}
+	return c.acquireSlot(ctx, name, wait, slots)
+}
+
+func (c *Cluster) acquireSlot(ctx context.Context, name string, wait bool, slots chan struct{}) (*Guard, error) {
+	key, token := c.prefix+"lock:"+name, rand.Text()
 	bounded, stop := context.WithTimeout(ctx, 55*time.Second)
 	defer stop()
 	delay := 100 * time.Millisecond
@@ -375,4 +390,17 @@ func (c *Cluster) Delete(ctx context.Context, name, rev string) error {
 		return errors.New("stale gateway deletion")
 	}
 	return nil
+}
+
+// SweepStart rotates the first record even if another replica owns the next
+// scan. A lost Redis cursor only resets the order, never the durable work.
+func (c *Cluster) SweepStart(ctx context.Context, name string, count int) int {
+	if c == nil || count < 2 {
+		return 0
+	}
+	n, err := c.cache.Incr(ctx, c.prefix+"cursor:"+name).Result()
+	if err != nil || n <= 0 {
+		return 0
+	}
+	return int((n - 1) % int64(count))
 }

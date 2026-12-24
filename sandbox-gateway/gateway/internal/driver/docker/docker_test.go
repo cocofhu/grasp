@@ -628,8 +628,17 @@ func TestReinstallGenerationOnContainer(t *testing.T) {
 	if got, err := d.ReinstallID(t.Context(), spec.ID); err != nil || got != spec.ReinstallID {
 		t.Fatal(got, err)
 	}
-	mock.on("inspect", "", errors.New("No such container"))
-	if got, err := d.ReinstallID(t.Context(), spec.ID); err != nil || got != "" {
-		t.Fatal(got, err)
+	for _, msg := range []string{"No such container", "Error: No such object: abc"} {
+		mock.on("inspect", "", errors.New(msg))
+		if got, err := d.ReinstallID(t.Context(), spec.ID); err != nil || got != "" {
+			t.Fatal(got, err)
+		}
+		if st, err := d.Status(t.Context(), spec.ID); err != nil || st != driver.StatusNotFound {
+			t.Fatal(st, err)
+		}
+	}
+	mock.on("inspect", "", errors.New("daemon unavailable"))
+	if _, err := d.ReinstallID(t.Context(), spec.ID); err == nil {
+		t.Fatal("a failed lookup does not confirm a missing container")
 	}
 }

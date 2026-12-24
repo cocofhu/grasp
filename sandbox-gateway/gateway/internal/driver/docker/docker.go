@@ -209,7 +209,7 @@ func isNoSuchContainer(err error) bool {
 		return false
 	}
 	msg := strings.ToLower(err.Error())
-	return strings.Contains(msg, "no such container")
+	return strings.Contains(msg, "no such container") || strings.Contains(msg, "no such object")
 }
 
 func (d *Driver) Get(ctx context.Context, id string) (*driver.Handle, error) {
@@ -289,7 +289,7 @@ func (d *Driver) Status(ctx context.Context, id string) (driver.Status, error) {
 func (d *Driver) status(ctx context.Context, name string) (driver.Status, error) {
 	out, err := d.run(ctx, 10*time.Second, "inspect", "--format", "{{.State.Status}}", name)
 	if err != nil {
-		if isNoSuchContainer(err) || strings.Contains(strings.ToLower(err.Error()), "no such object") {
+		if isNoSuchContainer(err) {
 			return driver.StatusNotFound, nil
 		}
 		return "", fmt.Errorf("inspect sandbox status: %w", err)

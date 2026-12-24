@@ -2,7 +2,9 @@ package e2b
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"strings"
 	"sync"
 	"time"
 
@@ -19,11 +21,27 @@ type Shared struct {
 	client     *Client
 	cancel     context.CancelFunc
 	background sync.WaitGroup
+	statuses   sync.Map // sandbox ID -> runningObservation
 }
 
 func (s *Shared) Name() string { return "e2b" }
+func (s *Shared) Target() driver.Target {
+	return driver.Target{Kind: s.Name(), Endpoint: s.client.apiOrigin.String(), Dialect: s.client.dialect}
+}
+
+func (s *Shared) StartMaintenance() {
+	if s.cancel != nil || s.opts.Cluster.DB == nil {
+		return
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	s.cancel = cancel
+	s.background.Go(func() { s.maintain(ctx) })
+}
+
 func (s *Shared) Close() error {
-	s.cancel()
+	if s.cancel != nil {
+		s.cancel()
+	}
 	s.background.Wait()
 	return nil
 }
@@ -65,8 +83,34 @@ func (s *Shared) Get(ctx context.Context, id string) (h *driver.Handle, err erro
 	err = s.with(ctx, id, func(ctx context.Context, d *Driver) error { var e error; h, e = d.Get(ctx, id); return e })
 	return
 }
+
+const statusTTL = 2 * time.Second
+
+type runningObservation struct {
+	revision string
+	at       time.Time
+}
+
+// Each call loads a new entry under the provider lock. Only reuse a
+// successful probe while the authoritative revision is unchanged.
+func (s *Shared) status(ctx context.Context, d *Driver, id string) (driver.Status, error) {
+	e := d.entries[id]
+	if cached, ok := s.statuses.Load(id); ok {
+		hit := cached.(runningObservation)
+		if e != nil && e.record.Phase == "running" && hit.revision == e.record.revision && time.Since(hit.at) < statusTTL {
+			return driver.StatusRunning, nil
+		}
+		s.statuses.Delete(id)
+	}
+	st, err := d.Status(ctx, id)
+	if err == nil && st == driver.StatusRunning && e != nil && e.record.Phase == "running" {
+		s.statuses.Store(id, runningObservation{e.record.revision, e.statusAt})
+	}
+	return st, err
+}
+
 func (s *Shared) Status(ctx context.Context, id string) (st driver.Status, err error) {
-	err = s.with(ctx, id, func(ctx context.Context, d *Driver) error { var e error; st, e = d.Status(ctx, id); return e })
+	err = s.with(ctx, id, func(ctx context.Context, d *Driver) error { var e error; st, e = s.status(ctx, d, id); return e })
 	return
 }
 
@@ -75,7 +119,7 @@ func (s *Shared) TryStatus(ctx context.Context, id string) (st driver.Status, ch
 	err = s.tryWith(ctx, id, func(ctx context.Context, d *Driver) error {
 		checked = true
 		var e error
-		st, e = d.Status(ctx, id)
+		st, e = s.status(ctx, d, id)
 		return e
 	})
 	return
@@ -144,9 +188,12 @@ func (s *Shared) ValidateReinstall(spec driver.Spec, preserveData bool) error {
 func (s *Shared) Reinstall(ctx context.Context, v driver.Spec, keep bool) error {
 	return s.with(ctx, v.ID, func(ctx context.Context, d *Driver) error { return d.Reinstall(ctx, v, keep) })
 }
+
+// Use an alphanumeric index range even for locales that ignore punctuation.
+const journalRows = " FROM gateway_state WHERE name >= 'e2b' AND name < 'e2c' AND starts_with(name,'e2b/') ORDER BY name"
+
 func (s *Shared) ids(ctx context.Context) ([]string, error) {
-	// Use an alphanumeric index range even for locales that ignore punctuation.
-	rows, err := s.opts.Cluster.DB.QueryContext(ctx, "SELECT substr(name,5) FROM gateway_state WHERE name >= 'e2b' AND name < 'e2c' AND starts_with(name,'e2b/') ORDER BY name")
+	rows, err := s.opts.Cluster.DB.QueryContext(ctx, "SELECT substr(name,5)"+journalRows)
 	if err != nil {
 		return nil, err
 	}
@@ -187,7 +234,7 @@ func (s *Shared) List(ctx context.Context) ([]*driver.Handle, error) {
 	return out, nil
 }
 
-const renewalWorkers = 8
+const renewalWorkers = cluster.RenewalSlots
 
 // RenewInterval controls when work is due. The provider lookup and renewal
 // share a separate deadline, with half the remaining lease reserved for retries.
@@ -204,7 +251,7 @@ func (s *Shared) renewalBudget(count int) time.Duration {
 // Try the provider lock before claiming the interval. Return cleanup work
 // only after releasing the guard so the cleanup pool can reacquire it.
 func (s *Shared) maintainGuest(ctx context.Context, id string, budget time.Duration) (bool, error) {
-	guard, err := s.opts.Cluster.TryLock(ctx, "provider/"+id)
+	guard, err := s.opts.Cluster.TryRenewal(ctx, id)
 	if err != nil || guard == nil {
 		return false, err
 	}
@@ -234,6 +281,46 @@ func (s *Shared) cleanupGuest(ctx context.Context, id string) error {
 		}
 		return d.cleanupEntry(ctx, e)
 	})
+}
+
+// Schedule from the encrypted journal without holding provider locks.
+// Workers reload and validate the current record before taking any action.
+func (s *Shared) maintenancePlan(ctx context.Context) (running, cleanup []string, err error) {
+	rows, err := s.opts.Cluster.DB.QueryContext(ctx, "SELECT name,body"+journalRows)
+	if err != nil {
+		return nil, nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	for rows.Next() {
+		var name, body string
+		if err := rows.Scan(&name, &body); err != nil {
+			return nil, nil, err
+		}
+		data, err := s.opts.Cluster.Decode(name, body)
+		var r struct {
+			Phase          string
+			RecoveryPoints []struct{ Deleting bool }
+		}
+		if err != nil || len(data) > 8<<20 || json.Unmarshal([]byte(data), &r) != nil {
+			log.Warn().Str("journal", name).Msg("invalid E2B maintenance record")
+			continue
+		}
+		id := strings.TrimPrefix(name, "e2b/")
+		switch r.Phase {
+		case "running":
+			running = append(running, id)
+		case "creating", "deleting":
+			cleanup = append(cleanup, id)
+		default:
+			for _, point := range r.RecoveryPoints {
+				if point.Deleting {
+					cleanup = append(cleanup, id)
+					break
+				}
+			}
+		}
+	}
+	return running, cleanup, rows.Err()
 }
 
 func (s *Shared) maintain(ctx context.Context) {
@@ -278,9 +365,21 @@ func (s *Shared) maintain(ctx context.Context) {
 	tick := time.NewTicker(s.opts.RenewInterval / 4)
 	defer tick.Stop()
 	for {
-		ids, err := s.ids(ctx)
+		s.statuses.Range(func(id, v any) bool {
+			if time.Since(v.(runningObservation).at) >= statusTTL {
+				s.statuses.CompareAndDelete(id, v)
+			}
+			return true
+		})
+		ids, pending, err := s.maintenancePlan(ctx)
 		if err != nil && ctx.Err() == nil {
 			log.Warn().Err(err).Msg("list gateway renewals failed")
+		}
+		for _, id := range pending {
+			select {
+			case cleanup <- id:
+			default:
+			}
 		}
 		budget := s.renewalBudget(len(ids))
 		for _, id := range ids {

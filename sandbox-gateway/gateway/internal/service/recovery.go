@@ -38,6 +38,7 @@ func (s *SandboxService) lockLifecycle(id string) func() {
 // A non-zero-size token identifies one async attempt across the lock handoff.
 // Superseded workers must neither run nor clear a newer attempt's marker.
 type provisioningAttempt struct {
+	reinstall bool
 	// Only interrupted Runner creates can complete from a status probe.
 	recovery *models.Sandbox
 }
@@ -91,6 +92,13 @@ func (s *SandboxService) RetryReinstallProbes(ctx context.Context) {
 	})
 }
 
+func (s *SandboxService) deferReplacement(id string, err error) {
+	if s.store.C == nil {
+		s.retryReinstalls.Store(id, struct{}{})
+	}
+	log.Warn().Err(err).Str("sandbox_id", id).Msg("replacement confirmation deferred")
+}
+
 func (s *SandboxService) recoverReplacement(ctx context.Context, sb *models.Sandbox) bool {
 	observer, ok := s.drv.(driver.ReinstallObserver)
 	spec, err := loadSpec(sb)
@@ -105,10 +113,7 @@ func (s *SandboxService) recoverReplacement(ctx context.Context, sb *models.Sand
 		if err != nil {
 			// The age of the old owner's request is not evidence of a mismatch.
 			// Keep the persisted intent intact for a later read-only probe.
-			if s.store.C == nil {
-				s.retryReinstalls.Store(sb.ID, struct{}{})
-			}
-			log.Warn().Err(err).Str("sandbox_id", sb.ID).Msg("replacement confirmation deferred")
+			s.deferReplacement(sb.ID, err)
 			return false
 		}
 	}
@@ -346,6 +351,9 @@ func (s *SandboxService) stop(ctx context.Context, id string, keep int, ticket s
 	if err != nil {
 		return err
 	}
+	if err := s.checkNamespace(sb); err != nil {
+		return err
+	}
 	if ticket != "" {
 		offer := fileStop{ticket: ticket, updated: sb.UpdatedAt, status: sb.Status}
 		if c := s.store.C; c != nil {
@@ -442,6 +450,9 @@ func (s *SandboxService) destroy(ctx context.Context, id string, retry bool) err
 	if err != nil {
 		return err
 	}
+	if err := s.checkNamespace(sb); err != nil {
+		return err
+	}
 	if retry && sb.Status != models.StatusDeleting {
 		return nil
 	}
@@ -489,19 +500,47 @@ func (s *SandboxService) destroy(ctx context.Context, id string, retry bool) err
 	return s.store.Delete(bg, sb.ID)
 }
 
-func (s *SandboxService) retryDeletes(ctx context.Context) {
-	rows, err := s.store.List(ctx, ListFilter{})
+// ReconcileOnStartup reserves independent progress for recovery and
+// cleanup. A slow finalizer cannot consume the observation worker's turn.
+func (s *SandboxService) ReconcileOnStartup(ctx context.Context) {
+	observe, remove, err := s.store.ReconcileIDs(ctx)
 	if err != nil {
+		log.Error().Err(err).Msg("reconcile: list records failed")
 		return
 	}
-	for _, row := range rows {
+	var cleanup sync.WaitGroup
+	if len(remove) > 0 {
+		cleanup.Go(func() { s.scanIDs(ctx, "delete", remove, s.retryDelete) })
+	}
+	s.scanIDs(ctx, "observe", observe, s.reconcileOne)
+	cleanup.Wait()
+	log.Info().Int("count", len(observe)+len(remove)).Msg("reconcile complete")
+}
+
+func (s *SandboxService) scanIDs(ctx context.Context, name string, ids []string, visit func(context.Context, string)) {
+	start := s.store.C.SweepStart(ctx, name, len(ids))
+	for i := range ids {
 		if ctx.Err() != nil {
 			return
 		}
-		if row.Status == models.StatusDeleting {
-			if err := s.destroy(ctx, row.ID, true); err != nil {
-				log.Warn().Err(err).Str("sandbox_id", row.ID).Msg("sandbox cleanup retry failed")
-			}
-		}
+		// A shared scan lasts two minutes. Leave time for other workloads
+		// even when a provider never replies. Explicit deletes keep their
+		// full deadline and still require confirmed removal.
+		probe, cancel := context.WithTimeout(ctx, 20*time.Second)
+		visit(probe, ids[(start+i)%len(ids)])
+		cancel()
+	}
+}
+
+func (s *SandboxService) retryDelete(ctx context.Context, id string) {
+	if err := s.destroy(ctx, id, true); err != nil {
+		log.Warn().Err(err).Str("sandbox_id", id).Msg("sandbox cleanup retry failed")
+	}
+}
+
+func (s *SandboxService) retryDeletes(ctx context.Context) {
+	_, remove, err := s.store.ReconcileIDs(ctx)
+	if err == nil {
+		s.scanIDs(ctx, "orphan-delete", remove, s.retryDelete)
 	}
 }

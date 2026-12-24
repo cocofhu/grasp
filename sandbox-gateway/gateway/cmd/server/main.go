@@ -112,9 +112,6 @@ func runGateway(parent context.Context, cfg *config.Config, pool service.Pool, a
 	if err := st.Prepare(parent); err != nil {
 		return err
 	}
-	if err := pool.ValidateStore(parent, st); err != nil {
-		return fmt.Errorf("pool does not own this database: %w", err)
-	}
 	drv, err := buildDriver(cfg, installationID, coord)
 	if err != nil {
 		return fmt.Errorf("build driver failed: %w", err)
@@ -125,6 +122,13 @@ func runGateway(parent context.Context, cfg *config.Config, pool service.Pool, a
 				log.Error().Err(err).Msg("close gateway driver")
 			}
 		}()
+	}
+	pool.Target = driver.TargetOf(drv)
+	if err := pool.ValidateStore(parent, st); err != nil {
+		return fmt.Errorf("pool does not own this database: %w", err)
+	}
+	if shared, ok := drv.(*e2bdriver.Shared); ok {
+		shared.StartMaintenance()
 	}
 	svc := service.New(drv, st, service.Config{
 		Pool:             pool,
@@ -254,7 +258,7 @@ func buildDriver(cfg *config.Config, installationID string, coord *cluster.Clust
 				CPUCores: template.CPUCores, MemoryMB: template.MemoryMB, DiskGi: template.DiskGi,
 			})
 		}
-		return e2bdriver.New(e2bdriver.Options{
+		return e2bdriver.NewUnstarted(e2bdriver.Options{
 			ClientOptions: e2bdriver.ClientOptions{
 				APIURL: cfg.E2B.APIURL, SandboxURL: cfg.E2B.SandboxURL,
 				APIKey: cfg.E2B.APIKey, Dialect: cfg.E2B.Dialect,

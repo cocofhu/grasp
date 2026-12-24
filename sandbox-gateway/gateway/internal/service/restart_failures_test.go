@@ -45,17 +45,28 @@ func TestImagePullFailureDoesNotReplaceWorkloadOnReinstall(t *testing.T) {
 	if !ok || spec.WorkspaceDir != "/src" || spec.Env["AGENT_PROVIDER"] != "opencode" {
 		t.Fatal("retry lost saved workspace or provider")
 	}
+	before, err := st.Get(ctx, sb.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if err := svc.Reinstall(ctx, sb.ID, false); err != nil {
 		t.Fatal(err)
 	}
 	if msg := waitSvcError(t, svc, sb.ID); !strings.Contains(msg, unavailable.Error()) {
 		t.Fatalf("lost reinstall failure: %q", msg)
 	}
+	after, err := st.Get(ctx, sb.ID)
+	if err != nil || before.EnvJSON != after.EnvJSON || before.SpecJSON != after.SpecJSON || pendingReinstall(after) {
+		t.Fatal("failed image preparation rotated the existing Runtime binding", err)
+	}
 	if _, preserved, called := base.LastReinstall(); !called || !preserved {
 		t.Fatal("destructive reinstall reached the driver after a failed image pull")
 	}
 	if status, err := base.Status(ctx, sb.ID); err != nil || status != driver.StatusRunning {
 		t.Fatalf("previous workload stopped: %s %v", status, err)
+	}
+	if err := svc.Stop(ctx, sb.ID, 1); err != nil {
+		t.Fatal("original workload no longer manageable", err)
 	}
 }
 

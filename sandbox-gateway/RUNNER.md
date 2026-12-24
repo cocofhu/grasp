@@ -63,6 +63,15 @@ of the pool needs identical values for these variables.
 | `SBGW_REDIS_URL` | Redis URL for lifecycle coordination |
 | `SBGW_STATE_KEY` | Base64 encoding of 32 random bytes, generated once |
 
+Before accepting traffic or starting provider maintenance, Gateway registers
+a keyed verification value for the pool ID, ordered Server origins, pool
+signing key and backend. Kubernetes replicas must agree on the API server
+address and namespace. E2B replicas must agree on the API origin and dialect.
+A mismatch blocks startup even when there are no sandboxes. Restore the
+original settings for that database. For a different pool use a new database.
+The pool signing key and `SBGW_STATE_KEY` serve different purposes. Generate
+them independently and keep both with the installation's protected backups.
+
 At startup, the first gateway to initialize the database records its
 storage mode under a PostgreSQL lock. Plaintext and encrypted gateways
 cannot share a database, even before the first sandbox is created or
@@ -95,8 +104,17 @@ before changing the running instance's Runtime credentials. The gateway
 never retries these requests with data preservation disabled.
 
 E2B schedules renewals at the configured interval. The provider lookup
-and timeout update share a separate deadline based on the remaining
-lease and the number of batches. Cleanup runs separately from renewals.
+and timeout update share a deadline based on the configured lease,
+renewal interval and number of running guests. Paused guests do not
+consume renewal time. Each replica reserves eight provider slots for
+renewals and four for other provider work, including cleanup.
+Successful running status probes can be reused for two seconds while
+the journal revision remains unchanged.
+
+Recovery and deletion retries use separate workers. Each background
+attempt has a 20-second deadline, and the first record rotates across
+replicas. Explicit deletion still waits for confirmation. A namespace
+mismatch prevents deletion and leaves the database record intact.
 
 Each replica opens at most 32 PostgreSQL connections. Up to 24 can hold
 coordination locks, leaving at least eight slots for ordinary queries.

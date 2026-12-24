@@ -316,3 +316,81 @@ func TestReconcileStillRecoversProvisioningLeftByCrashedProcess(t *testing.T) {
 		}
 	}
 }
+
+type replacementResult struct {
+	*fake.Driver
+	calls   atomic.Int32
+	timeout bool
+}
+
+func (d *replacementResult) Reinstall(ctx context.Context, spec driver.Spec, keep bool) error {
+	d.calls.Add(1)
+	if err := d.Driver.Reinstall(ctx, spec, keep); err != nil {
+		return err
+	}
+	if d.timeout {
+		return context.DeadlineExceeded
+	}
+	return nil
+}
+
+func TestReinstallChecksAmbiguousResult(t *testing.T) {
+	s, base := sharedService(t)
+	ctx := t.Context()
+	d := &replacementResult{Driver: base, timeout: true}
+	s.drv = d
+	sb, err := s.Create(ctx, CreateRequest{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitSvcRunning(t, s, sb.ID)
+	if err := s.Reinstall(ctx, sb.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Drain(ctx); err != nil {
+		t.Fatal(err)
+	}
+	peer := New(d, s.store, s.cfg)
+	for range 3 {
+		peer.ReconcileOnStartup(ctx)
+	}
+	cur, err := peer.Get(sb.ID)
+	if err != nil || cur.Status != models.StatusRunning || pendingReinstall(cur) || d.calls.Load() != 1 {
+		t.Fatal("failed to confirm the successful replacement after a timeout", err)
+	}
+}
+
+func TestSingleProcessRetriesReinstallCommit(t *testing.T) {
+	s, base, db := provisioningService(t)
+	ctx := t.Context()
+	d := &replacementResult{Driver: base}
+	s.drv = d
+	sb, err := s.Create(ctx, CreateRequest{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitSvcRunning(t, s, sb.ID)
+	assertProvisioningFinished(t, s, sb.ID)
+	var rejected atomic.Bool
+	if err := db.Callback().Update().Before("gorm:update").Register("test:reject-confirm", func(tx *gorm.DB) {
+		if row, ok := tx.Statement.Dest.(*models.Sandbox); ok && d.calls.Load() > 0 && !pendingReinstall(row) && rejected.CompareAndSwap(false, true) {
+			tx.AddError(errors.New("temporary write error"))
+		}
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Reinstall(ctx, sb.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	assertProvisioningFinished(t, s, sb.ID)
+	if !rejected.Load() {
+		t.Fatal("confirmation fault was not injected")
+	}
+	for range 3 {
+		s.RetryReinstallProbes(ctx)
+	}
+	cur, err := s.Get(sb.ID)
+	if err != nil || cur.Status != models.StatusRunning || pendingReinstall(cur) || d.calls.Load() != 1 {
+		t.Fatal("failed to retry confirmation without repeating reinstall", err)
+	}
+}

@@ -100,19 +100,17 @@ func (d *Driver) connectForResume(ctx context.Context, providerID string) (*Sand
 }
 
 func New(opts Options) (*Shared, error) {
-	s, err := newShared(opts)
+	s, err := NewUnstarted(opts)
 	if err != nil {
 		return nil, err
 	}
-	ctx, cancel := context.WithCancel(context.Background())
-	s.cancel = cancel
-	if opts.Cluster.DB != nil {
-		s.background.Go(func() { s.maintain(ctx) })
-	}
+	s.StartMaintenance()
 	return s, nil
 }
 
-func newShared(opts Options) (*Shared, error) {
+// NewUnstarted validates the provider without touching any guests. The
+// server verifies the pool and target before starting background work.
+func NewUnstarted(opts Options) (*Shared, error) {
 	if !providerIDPattern.MatchString(opts.OwnerID) || opts.Cluster == nil || len(opts.Profiles) == 0 {
 		return nil, errors.New("E2B requires a stable ownerID, shared journal and prepared template profiles")
 	}
@@ -446,7 +444,7 @@ func (d *Driver) Status(ctx context.Context, id string) (driver.Status, error) {
 	defer e.mu.Unlock()
 	// Every private preview asset checks sandbox liveness. Bound remote probes
 	// to once per two seconds while retaining immediate local lifecycle changes.
-	if e.record.Phase == "running" && e.status == driver.StatusRunning && time.Since(e.statusAt) < 2*time.Second {
+	if e.record.Phase == "running" && e.status == driver.StatusRunning && time.Since(e.statusAt) < statusTTL {
 		return e.status, nil
 	}
 	h, err := d.refresh(ctx, &e.record)
@@ -848,9 +846,8 @@ func (d *Driver) renewEntry(ctx context.Context, e *entry, budget time.Duration)
 		return false
 	}
 	if e.record.Phase == "running" {
-		if left := time.Until(e.record.Provider.EndAt); left > 0 {
-			budget = min(budget, left/2)
-		}
+		// The journal's EndAt describes creation, not the latest accepted
+		// timeout. Only the live GET in renewLease can report a provider cap.
 		bounded, cancel := context.WithTimeout(ctx, budget)
 		defer cancel()
 		d.renewLease(bounded, e)

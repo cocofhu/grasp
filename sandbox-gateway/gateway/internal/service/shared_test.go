@@ -483,3 +483,84 @@ func testReinstallProbeRetry(t *testing.T, s *SandboxService, d *fake.Driver) {
 		t.Fatal("replayed provider reinstall")
 	}
 }
+
+type slowReconcileDriver struct {
+	*fake.Driver
+	deleting chan struct{}
+}
+
+func (d *slowReconcileDriver) Destroy(ctx context.Context, id string) error {
+	select {
+	case d.deleting <- struct{}{}:
+	default:
+	}
+	<-ctx.Done()
+	return ctx.Err()
+}
+
+func (d *slowReconcileDriver) Status(ctx context.Context, id string) (driver.Status, error) {
+	if id == "slow" {
+		<-ctx.Done()
+		return "", ctx.Err()
+	}
+	return d.Driver.Status(ctx, id)
+}
+
+func slowReconcileService(t *testing.T, blocker string) (*SandboxService, *slowReconcileDriver) {
+	t.Helper()
+	s, base := sharedService(t)
+	d := &slowReconcileDriver{Driver: base, deleting: make(chan struct{}, 1)}
+	s.drv = d
+	for _, row := range []*models.Sandbox{
+		{ID: "ready", Status: models.StatusCreating, CreatedAt: time.Now().Add(-time.Hour)},
+		{ID: "slow", Status: blocker},
+	} {
+		if err := s.store.Create(t.Context(), row); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := base.Create(t.Context(), driver.Spec{ID: row.ID}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return s, d
+}
+
+func TestSlowDeleteDoesNotBlockRecovery(t *testing.T) {
+	s, d := slowReconcileService(t, models.StatusDeleting)
+	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
+	done := make(chan struct{})
+	go func() { defer close(done); s.ReconcileOnStartup(ctx) }()
+	defer func() { cancel(); <-done }()
+	select {
+	case <-d.deleting:
+	case <-ctx.Done():
+		t.Fatal("delete retry not attempted")
+	}
+	for {
+		sb, err := s.Get("ready")
+		if err == nil && sb.Status == models.StatusRunning {
+			break
+		}
+		select {
+		case <-ctx.Done():
+			t.Fatal("slow delete blocked recovery")
+		case <-time.After(10 * time.Millisecond):
+		}
+	}
+	if sb, err := s.Get("slow"); err != nil || sb.Status != models.StatusDeleting {
+		t.Fatal("lost pending delete", err)
+	}
+}
+
+func TestRecoveryRotatesBetweenReplicas(t *testing.T) {
+	s, d := slowReconcileService(t, models.StatusRunning)
+	for range 2 {
+		peer := New(d, s.store, s.cfg)
+		ctx, stop := context.WithTimeout(t.Context(), 200*time.Millisecond)
+		peer.ReconcileOnStartup(ctx)
+		stop()
+	}
+	if row, err := s.Get("ready"); err != nil || row.Status != models.StatusRunning {
+		t.Fatal("slow first probe starved later rows", err)
+	}
+}

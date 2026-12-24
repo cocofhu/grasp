@@ -102,10 +102,20 @@ func TestLockCapacityLeavesRoomForJournalAndProvider(t *testing.T) {
 		t.Fatal("nested lock starved", err)
 	}
 	defer g.Release()
+	if same, err := c.TryRenewal(ctx, "0"); err != nil || same != nil {
+		t.Fatal("renewal bypassed the same guest's provider lock", err)
+	}
+	for i := range cap(c.renewals) {
+		g, err := c.TryRenewal(ctx, "renew-"+strconv.Itoa(i))
+		if err != nil || g == nil {
+			t.Fatal("renewal capacity", err)
+		}
+		defer g.Release()
+	}
 	if _, err := c.Write(ctx, "test", "", "ok"); err != nil {
 		t.Fatal(err)
 	}
-	if limit := c.DB.Stats().MaxOpenConnections; limit <= cap(c.lifecycles)+cap(c.providers)+cap(c.sweeps)+cap(c.probes) {
+	if limit := c.DB.Stats().MaxOpenConnections; limit <= cap(c.lifecycles)+cap(c.providers)+cap(c.renewals)+cap(c.sweeps)+cap(c.probes) {
 		t.Fatal("no reserved connections")
 	}
 }
@@ -184,5 +194,17 @@ func TestHeartbeatRecoversMissingKeyAndIsolatesLostTransaction(t *testing.T) {
 	live.Release()
 	if v, err := c.cache.Get(ctx, key).Result(); err != nil || v != "peer" {
 		t.Fatal("peer token replaced", err)
+	}
+}
+
+func TestIndependentSweepPositions(t *testing.T) {
+	c := testCluster(t)
+	for i, want := range []int{0, 1, 2, 0} {
+		if got := c.SweepStart(t.Context(), "observe", 3); got != want {
+			t.Fatalf("pass %d starts at %d", i, got)
+		}
+	}
+	if c.SweepStart(t.Context(), "delete", 2) != 0 || c.SweepStart(t.Context(), "observe", 0) != 0 {
+		t.Fatal("delete and recovery positions must be independent")
 	}
 }

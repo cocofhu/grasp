@@ -1,10 +1,13 @@
 package e2b
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
 	"errors"
 	"fmt"
+	"io"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -135,7 +138,7 @@ func newManualMaintenanceGateway(t *testing.T, provider *lifecycleProvider) *Sha
 	o.Cluster = coord
 	o.Lease = 30 * time.Second
 	o.RenewInterval = time.Second
-	s, err := newShared(o)
+	s, err := NewUnstarted(o)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -443,4 +446,158 @@ func TestRenewalAllowsTwoCallsLongerThanSchedulingInterval(t *testing.T) {
 	if p.renewed != 1 {
 		t.Fatal("serial lookup and renewal exhausted the scheduling interval")
 	}
+}
+
+func TestSharedStatusCacheFollowsJournalRevision(t *testing.T) {
+	p := newLifecycleProvider(t)
+	s := newManualMaintenanceGateway(t, p)
+	peer, err := NewUnstarted(s.opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := t.Context()
+	spec := lifecycleSpec("cached")
+	if _, err := s.Create(ctx, spec); err != nil {
+		t.Fatal(err)
+	}
+	requests := func() int { p.mu.Lock(); defer p.mu.Unlock(); return p.getRequests }
+	before := requests()
+	for range 10 {
+		if st, err := s.Status(ctx, spec.ID); err != nil || st != driver.StatusRunning {
+			t.Fatal(st, err)
+		}
+	}
+	if got := requests() - before; got != 1 {
+		t.Errorf("status issued %d provider requests", got)
+	}
+	if err := peer.Reinstall(ctx, spec, false); err != nil {
+		t.Fatal(err)
+	}
+	p.mu.Lock()
+	p.sandboxes["guest-2"].State = "paused"
+	p.mu.Unlock()
+	if st, err := s.Status(ctx, spec.ID); err != nil || st != driver.StatusStopped {
+		t.Fatal("stale status after peer replacement", st, err)
+	}
+}
+
+func TestRenewalWithBusyForeground(t *testing.T) {
+	p := newLifecycleProvider(t)
+	s := newManualMaintenanceGateway(t, p)
+	ctx := t.Context()
+	if _, err := s.Create(ctx, lifecycleSpec("live")); err != nil {
+		t.Fatal(err)
+	}
+	// Hold every slot used by foreground requests on unrelated guests.
+	for i := range 32 {
+		g, err := s.opts.Cluster.TryLock(ctx, fmt.Sprintf("provider/busy-%d", i))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if g == nil {
+			break
+		}
+		defer g.Release()
+	}
+	g, err := s.opts.Cluster.Lock(ctx, "lifecycle/live")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer g.Release()
+	if _, err := s.maintainGuest(ctx, "live", s.renewalBudget(1)); err != nil {
+		t.Fatal(err)
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.renewed != 1 {
+		t.Fatal("foreground calls exhausted renewal capacity")
+	}
+}
+
+func TestRenewalIgnoresPausedBacklog(t *testing.T) {
+	p := newLifecycleProvider(t)
+	s := newManualMaintenanceGateway(t, p)
+	ctx := t.Context()
+	s.opts.RenewInterval = 10 * time.Second
+	if _, err := s.Create(ctx, lifecycleSpec("running")); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.with(ctx, "running", func(_ context.Context, d *Driver) error {
+		for i := range 79 {
+			r := d.entries["running"].record
+			r.revision, r.ID, r.Phase = "", fmt.Sprintf("paused-%02d", i), "paused"
+			r.Provider.Metadata = maps.Clone(r.Provider.Metadata)
+			r.Provider.Metadata[idLabel] = r.ID
+			if err := d.save(&r); err != nil {
+				return err
+			}
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	renewed := delayRenewal(t, p, s, 600*time.Millisecond)
+	run, cancel := context.WithCancel(ctx)
+	done := make(chan struct{})
+	go func() { defer close(done); s.maintain(run) }()
+	defer func() { cancel(); <-done }()
+	select {
+	case <-renewed:
+	case <-time.After(2300 * time.Millisecond):
+		t.Fatal("paused journals consumed the running guest's budget")
+	}
+}
+
+func TestRenewalIgnoresInitialExpiry(t *testing.T) {
+	p := newLifecycleProvider(t)
+	s := newManualMaintenanceGateway(t, p)
+	ctx := t.Context()
+	if _, err := s.Create(ctx, lifecycleSpec("renewed")); err != nil {
+		t.Fatal(err)
+	}
+	delayRenewal(t, p, s, 180*time.Millisecond)
+	err := s.with(ctx, "renewed", func(ctx context.Context, d *Driver) error {
+		e := d.entries["renewed"]
+		e.record.Provider.EndAt = time.Now().Add(900 * time.Millisecond)
+		d.renewEntry(ctx, e, 3*time.Second)
+		d.renewEntry(ctx, e, 3*time.Second)
+		return nil
+	})
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if err != nil || p.renewed != 2 {
+		t.Fatal("old expiry truncated the second renewal", p.renewed, err)
+	}
+}
+
+func delayRenewal(t *testing.T, p *lifecycleProvider, s *Shared, delay time.Duration) <-chan struct{} {
+	t.Helper()
+	renewed := make(chan struct{}, 4)
+	slow := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// Let net/http observe a cancelled POST while the provider is busy.
+		body, err := io.ReadAll(r.Body)
+		if err != nil {
+			return
+		}
+		r.Body = io.NopCloser(bytes.NewReader(body))
+		select {
+		case <-r.Context().Done():
+			return
+		case <-time.After(delay):
+			p.serve(w, r)
+			if strings.HasSuffix(r.URL.Path, "/timeout") {
+				select {
+				case renewed <- struct{}{}:
+				default:
+				}
+			}
+		}
+	}))
+	t.Cleanup(slow.Close)
+	var err error
+	s.client.apiOrigin, err = url.Parse(slow.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return renewed
 }

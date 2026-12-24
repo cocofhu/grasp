@@ -423,7 +423,7 @@ func lifecycleSpec(id string) driver.Spec {
 
 func openLifecycleDriver(t *testing.T, opts Options) *Driver {
 	t.Helper()
-	s, err := newShared(opts)
+	s, err := NewUnstarted(opts)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -942,7 +942,7 @@ func TestDriverDefaultsLockAndPeriodicLeaseRenewal(t *testing.T) {
 	if d.opts.BootTimeout <= 0 || d.opts.Lease != time.Hour || d.opts.RenewInterval != time.Hour/3 {
 		t.Fatal("driver defaults are invalid")
 	}
-	if _, err := newShared(opts); err != nil {
+	if _, err := NewUnstarted(opts); err != nil {
 		t.Fatalf("second replica rejected: %v", err)
 	}
 	if err := d.Close(); err != nil {

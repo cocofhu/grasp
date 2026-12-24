@@ -8,7 +8,12 @@ import (
 	"time"
 
 	"sandbox-gateway/internal/driver"
+	k8sdriver "sandbox-gateway/internal/driver/kubernetes"
 	"sandbox-gateway/internal/models"
+
+	appsv1 "k8s.io/api/apps/v1"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/client-go/kubernetes/fake"
 
 	"github.com/cocofhu/grasp/link"
 )
@@ -145,5 +150,77 @@ func TestRunnerRecoversInterruptedCreate(t *testing.T) {
 				t.Fatalf("stale recovery state: %+v", got)
 			}
 		})
+	}
+}
+
+func TestPoolPinsEmptyInstallation(t *testing.T) {
+	s, _ := sharedService(t)
+	p := s.cfg.Pool
+	p.Target = driver.Target{Kind: "kubernetes", Endpoint: "https://cluster.example", Namespace: "original"}
+	ctx := t.Context()
+	if err := p.ValidateStore(ctx, s.store); err != nil {
+		t.Fatal(err)
+	}
+	for _, change := range []func(*Pool){
+		func(q *Pool) { q.Secret = rand.Text() + rand.Text() },
+		func(q *Pool) { q.ID = "another" },
+		func(q *Pool) { q.Target.Kind = "docker" },
+		func(q *Pool) { q.Target.Namespace = "other" },
+		func(q *Pool) { q.Target.Endpoint = "https://another.example" },
+		func(q *Pool) { q.Servers = "https://other.example" },
+	} {
+		q := p
+		change(&q)
+		if err := q.ValidateStore(ctx, s.store); err == nil {
+			t.Error("conflicting replica accepted on an empty database")
+		}
+	}
+	if err := p.ValidateStore(ctx, s.store); err != nil {
+		t.Fatal("initial replica no longer starts", err)
+	}
+}
+
+func TestPoolHandlesConcurrentInitialization(t *testing.T) {
+	s, _, st := testService(t)
+	p := s.cfg.Pool
+	q := p
+	q.Secret = rand.Text() + rand.Text()
+	ready := make(chan struct{})
+	results := make(chan error, 2)
+	for _, v := range []Pool{p, q} {
+		go func() { <-ready; results <- v.ValidateStore(t.Context(), st) }()
+	}
+	close(ready)
+	if a, b := <-results, <-results; (a == nil) == (b == nil) {
+		t.Fatal("expected exactly one successful pool initialization", a, b)
+	}
+}
+
+func TestWrongNamespaceCannotRemoveRecord(t *testing.T) {
+	s, _, st := testService(t)
+	ctx := t.Context()
+	cs := fake.NewSimpleClientset(&appsv1.Deployment{ObjectMeta: metav1.ObjectMeta{Namespace: "original", Name: "sbx-live"}})
+	s.drv = k8sdriver.NewFromClient(cs, k8sdriver.Options{Namespace: "other"})
+	sb := &models.Sandbox{ID: "live", Name: "sbx-live", Namespace: "original", Status: models.StatusRunning}
+	if err := st.Create(ctx, sb); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Destroy(ctx, sb.ID); err == nil {
+		t.Error("reported successful deletion in wrong namespace")
+	}
+	got, err := st.Get(ctx, sb.ID)
+	if err != nil || got.Status != models.StatusRunning || len(cs.Actions()) != 0 {
+		t.Fatal("wrong namespace modified the database or contacted Kubernetes", err)
+	}
+	if _, err := cs.AppsV1().Deployments("original").Get(ctx, "sbx-live", metav1.GetOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	sb.Status = models.StatusDeleting
+	if err := st.Save(ctx, sb); err != nil {
+		t.Fatal(err)
+	}
+	s.ReconcileOnStartup(ctx)
+	if got, err = st.Get(ctx, sb.ID); err != nil || got.Status != models.StatusDeleting {
+		t.Fatal("cleanup lost original record", err)
 	}
 }

@@ -81,6 +81,9 @@ func loadSpec(sb *models.Sandbox) (driver.Spec, error) {
 }
 
 func (s *SandboxService) specForStart(sb *models.Sandbox) (driver.Spec, error) {
+	if err := s.checkNamespace(sb); err != nil {
+		return driver.Spec{}, err
+	}
 	spec, err := loadSpec(sb)
 	if err != nil {
 		return driver.Spec{}, err

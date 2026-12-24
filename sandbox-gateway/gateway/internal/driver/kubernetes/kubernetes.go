@@ -58,6 +58,7 @@ type Driver struct {
 	cs         kubernetes.Interface
 	opts       Options
 	getPodLogs podLogReader
+	apiServer  string
 }
 
 // New builds a kubernetes driver from a kubeconfig or in-cluster config.
@@ -71,7 +72,9 @@ func New(o Options) (*Driver, error) {
 	if err != nil {
 		return nil, fmt.Errorf("create k8s client: %w", err)
 	}
-	return NewFromClient(cs, o), nil
+	d := NewFromClient(cs, o)
+	d.apiServer = cfg.Host
+	return d, nil
 }
 
 // NewFromClient builds a Driver over an existing client (used by unit tests
@@ -142,6 +145,10 @@ func loadConfig(o Options) (*rest.Config, error) {
 }
 
 func (d *Driver) Name() string { return "kubernetes" }
+
+func (d *Driver) Target() driver.Target {
+	return driver.Target{Kind: d.Name(), Endpoint: d.apiServer, Namespace: d.opts.Namespace}
+}
 
 func (d *Driver) resourceName(id string) string { return d.opts.NamePrefix + id }
 func (d *Driver) secretName(id string) string   { return d.opts.NamePrefix + id + "-env" }

@@ -140,6 +140,27 @@ type SnapshotPauser interface {
 	PauseSnapshot(context.Context, string, int) error
 }
 
+// Target identifies the control plane that owns the pool's workloads.
+// It never contains provider access credentials.
+type Target struct {
+	Kind      string
+	Endpoint  string
+	Namespace string
+	Dialect   string
+}
+
+func TargetOf(d Driver) Target {
+	// Store-only operations such as validating a release ticket need no
+	// driver. They cannot claim a Kubernetes namespace.
+	if d == nil {
+		return Target{}
+	}
+	if t, ok := d.(interface{ Target() Target }); ok {
+		return t.Target()
+	}
+	return Target{Kind: d.Name()}
+}
+
 // Driver owns resource lifecycle. Project services register with Grasp independently.
 type Driver interface {
 	// Name returns the driver identifier ("docker" | "kubernetes").

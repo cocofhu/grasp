@@ -188,13 +188,14 @@ func (s *SandboxService) Create(_ context.Context, req CreateRequest) (*models.S
 	}
 
 	sb := &models.Sandbox{
-		ID:       id,
-		Name:     id,
-		Status:   models.StatusCreating,
-		Image:    image,
-		CPUCores: cpu,
-		MemoryMB: mem,
-		DiskGi:   disk,
+		ID:        id,
+		Name:      id,
+		Namespace: driver.TargetOf(s.drv).Namespace,
+		Status:    models.StatusCreating,
+		Image:     image,
+		CPUCores:  cpu,
+		MemoryMB:  mem,
+		DiskGi:    disk,
 	}
 	// Persist config injection as env (SANDBOX_INJECT) on the record so it is
 	// durable: Reinstall/reconcile rebuild the workload from stored env, and a
@@ -444,14 +445,11 @@ func (s *SandboxService) Reinstall(ctx context.Context, id string, preserveData 
 	if err := s.cfg.Pool.attach(id, spec.Env, spec.Labels); err != nil {
 		return err
 	}
-	// Commit the expected replacement alongside its new Runtime binding.
-	spec.ReinstallID = uuid.NewString()
-	if err := saveSpec(sb, spec); err != nil {
-		return err
-	}
-	sb.SetEnv(spec.Env)
+	// Keep the old credentials and intent until the image is available.
+	// Even a crash during a pull must leave the original workload usable.
 	sb.Status, sb.Error = models.StatusCreating, ""
-	attempt := s.beginProvisioning(id)
+	attempt := &provisioningAttempt{reinstall: true}
+	s.provisioning.Store(id, attempt)
 	if err := s.store.Save(ctx, sb); err != nil {
 		s.finishProvisioning(id, attempt)
 		return err
@@ -468,12 +466,29 @@ func (s *SandboxService) Reinstall(ctx context.Context, id string, preserveData 
 			s.fail(life, id, fmt.Sprintf("pull image: %v", err))
 			return
 		}
-		if err := s.drv.Reinstall(bg, spec, preserveData); err != nil {
-			s.fail(life, id, fmt.Sprintf("reinstall: %v", err))
+		// Persist the replacement ID and fresh Runtime binding together before
+		// the first possibly destructive operation.
+		spec.ReinstallID = uuid.NewString()
+		if err := saveSpec(current, spec); err != nil {
+			s.fail(life, id, err.Error())
 			return
 		}
-		if err := s.confirmReplacement(life, current, spec); err != nil {
-			log.Warn().Err(err).Str("sandbox_id", id).Msg("commit replacement")
+		current.SetEnv(spec.Env)
+		if err := s.store.Save(bg, current); err != nil {
+			s.deferReplacement(id, err)
+			return
+		}
+		if err := s.drv.Reinstall(bg, spec, preserveData); err != nil {
+			// A lost reply may hide a successful replacement. Use a fresh
+			// deadline under the same guard and never replay the operation.
+			log.Warn().Err(err).Str("sandbox_id", id).Msg("checking uncertain reinstall result")
+			probe, stop := context.WithTimeout(life, s.cfg.FinalizeTimeout)
+			defer stop()
+			if life.Err() != nil || !s.recoverReplacement(probe, current) {
+				return
+			}
+		} else if err := s.confirmReplacement(life, current, spec); err != nil {
+			s.deferReplacement(id, err)
 			return
 		}
 		s.finalize(life, id)
@@ -486,6 +501,9 @@ func (s *SandboxService) Status(ctx context.Context, id string) (driver.Status, 
 	sb, err := s.store.Get(ctx, id)
 	if err != nil {
 		return "", err
+	}
+	if active, ok := s.provisioning.Load(id); ok && active.(*provisioningAttempt).reinstall {
+		return driver.StatusPending, nil
 	}
 	if sb.Status == models.StatusError && pendingReinstall(sb) {
 		return driver.StatusError, nil
@@ -707,27 +725,6 @@ func (s *SandboxService) RunOrphanGC(ctx context.Context) {
 	}
 }
 
-func (s *SandboxService) ReconcileOnStartup(ctx context.Context) {
-	records, err := s.store.List(ctx, ListFilter{})
-	if err != nil {
-		log.Error().Err(err).Msg("reconcile: list records failed")
-		return
-	}
-	for _, row := range records {
-		if ctx.Err() != nil {
-			return
-		}
-		if row.Status == models.StatusDeleting {
-			if err := s.destroy(ctx, row.ID, true); err != nil {
-				log.Warn().Err(err).Str("sandbox_id", row.ID).Msg("retry sandbox cleanup")
-			}
-			continue
-		}
-		s.reconcileOne(ctx, row.ID)
-	}
-	log.Info().Int("count", len(records)).Msg("reconcile complete")
-}
-
 func (s *SandboxService) reconcileOne(ctx context.Context, id string) {
 	// A slow provision already owns reconciliation for this process. Do not
 	// make startup recovery wait behind its readiness/network operations.
@@ -751,6 +748,10 @@ func (s *SandboxService) reconcileOne(ctx context.Context, id string) {
 		return
 	}
 	s.retryReinstalls.Delete(id)
+	if err := s.checkNamespace(sb); err != nil {
+		log.Warn().Err(err).Str("sandbox_id", id).Msg("skip mismatched workload")
+		return
+	}
 	// Only the lifecycle operation itself can confirm save/delete completion.
 	if sb.Status == models.StatusDeleting || sb.Status == models.StatusStopping {
 		return

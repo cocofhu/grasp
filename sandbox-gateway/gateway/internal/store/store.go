@@ -2,6 +2,8 @@ package store
 
 import (
 	"context"
+	"crypto/hmac"
+	"crypto/rand"
 	"errors"
 	"sync/atomic"
 
@@ -200,4 +202,56 @@ func (s *Store) Delete(ctx context.Context, id string) error {
 		return err
 	}
 	return s.sess(ctx).Delete(&models.Sandbox{}, "id = ?", id).Error
+}
+
+// ReconcileIDs separates cleanup from observation. Workers fetch the full
+// record again under the lifecycle guard, so no credentials need decoding here.
+func (s *Store) ReconcileIDs(ctx context.Context) (observe, remove []string, err error) {
+	var rows []models.Sandbox
+	if err := s.sess(ctx).Select("id", "status").Order("created_at DESC, id").Find(&rows).Error; err != nil {
+		return nil, nil, err
+	}
+	for _, row := range rows {
+		if row.Status == models.StatusDeleting {
+			remove = append(remove, row.ID)
+		} else {
+			observe = append(observe, row.ID)
+		}
+	}
+	return observe, remove, nil
+}
+
+// ClaimPool is immutable across restarts, including when no sandbox exists.
+// PostgreSQL serializes competing inserts on the primary key. A second
+// statement observes the winner even when the insertion waited for a peer.
+func (s *Store) ClaimPool(ctx context.Context, digest string) error {
+	if err := s.Prepare(ctx); err != nil {
+		return err
+	}
+	db, err := s.db.DB()
+	if err != nil {
+		return err
+	}
+	const name = "gateway/pool/v1"
+	body := digest
+	if s.C != nil {
+		body = s.C.Encode(name, digest)
+	}
+	if _, err := db.ExecContext(ctx, "INSERT INTO gateway_state(name,body,revision) VALUES($1,$2,$3) ON CONFLICT DO NOTHING", name, body, rand.Text()); err != nil {
+		return err
+	}
+	var saved string
+	if err := db.QueryRowContext(ctx, "SELECT body FROM gateway_state WHERE name=$1", name).Scan(&saved); err != nil {
+		return err
+	}
+	if s.C != nil {
+		saved, err = s.C.Decode(name, saved)
+		if err != nil {
+			return err
+		}
+	}
+	if !hmac.Equal([]byte(saved), []byte(digest)) {
+		return errors.New("gateway pool, signing key, servers or backend target differ from this installation")
+	}
+	return nil
 }

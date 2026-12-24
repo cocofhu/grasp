@@ -2,6 +2,10 @@ package service
 
 import (
 	"context"
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"time"
 
@@ -19,6 +23,7 @@ type Pool struct {
 	RootCA  string
 	ID      string
 	Servers string
+	Target  driver.Target
 	Secret  string `json:"-"`
 }
 
@@ -140,15 +145,28 @@ func (p Pool) ValidateStore(ctx context.Context, st *store.Store) error {
 		if err != nil {
 			return err
 		}
-		if env[link.PoolEnv] != p.ID {
+		if env[link.PoolEnv] != p.ID || row.Namespace != p.Target.Namespace {
 			return errInvalidSpec
 		}
-		{
-			agent := link.Agent{Pool: p.ID, Instance: row.ID, Key: env[link.RuntimeKeyEnv]}
-			if !agent.IssuedBy(p.Secret) || env[link.RuntimeInstanceEnv] != row.ID || env[link.RuntimeServersEnv] != p.Servers {
-				return errInvalidSpec
-			}
+		agent := link.Agent{Pool: p.ID, Instance: row.ID, Key: env[link.RuntimeKeyEnv]}
+		if !agent.IssuedBy(p.Secret) || env[link.RuntimeInstanceEnv] != row.ID || env[link.RuntimeServersEnv] != p.Servers {
+			return errInvalidSpec
 		}
+	}
+	// Bind the signing key to the complete target without persisting the
+	// key or any of the server addresses in plaintext.
+	data, err := json.Marshal([]string{"gateway/pool/v1", p.ID, p.Servers, p.Target.Kind, p.Target.Endpoint, p.Target.Namespace, p.Target.Dialect})
+	if err != nil {
+		return err
+	}
+	mac := hmac.New(sha256.New, []byte(p.Secret))
+	mac.Write(data)
+	return st.ClaimPool(ctx, hex.EncodeToString(mac.Sum(nil)))
+}
+
+func (s *SandboxService) checkNamespace(sb *models.Sandbox) error {
+	if sb.Namespace != driver.TargetOf(s.drv).Namespace {
+		return errors.New("saved workload namespace does not match the gateway driver")
 	}
 	return nil
 }
