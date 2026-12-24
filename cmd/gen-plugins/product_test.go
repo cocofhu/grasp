@@ -47,6 +47,27 @@ func TestProductsAreReproducibleAndTrimmed(t *testing.T) {
 				t.Fatal(err)
 			}
 			checkReferenceContract(t, name, at(api.Components, "schemas"))
+			for _, surface := range []string{"chat", "image", "demo", "artifacts"} {
+				path := "/embed/sessions/{sessionId}/" + surface
+				want := slices.Contains(profile.Plugins, "web") && (surface != "artifacts" || slices.Contains(profile.Plugins, "artifact"))
+				raw, published := api.Paths[path]
+				if published != want || slices.Contains(profile.Routes, "GET "+path) != want {
+					t.Fatalf("wrong embed availability for %s", path)
+				}
+				if published {
+					var item object
+					if err := json.Unmarshal(raw, &item); err != nil || at(item, "get", "responses", "200") == nil {
+						t.Fatalf("expected a successful Web response for %s: %v", path, err)
+					}
+				}
+			}
+			if !slices.Contains(profile.Plugins, "web") {
+				for path := range api.Paths {
+					if strings.Contains(path, "/embed-") {
+						t.Fatalf("headless product advertises %s", path)
+					}
+				}
+			}
 			if name == "minimal" {
 				checkMinimalComponents(t, api.Components)
 			}
@@ -146,5 +167,36 @@ func checkMinimalComponents(t *testing.T, components object) {
 	}
 	if at(components, "responses", "ArtifactUnauthorized") == nil || at(components, "schemas", "ArtifactListItem") == nil {
 		t.Fatal("shared attachment or authorization contract was removed")
+	}
+}
+
+func TestReferenceDownloadFollowsArtifactSource(t *testing.T) {
+	const path = "/mcp/sessions/{sessionId}/references/{refId}"
+	for _, manifest := range []string{"profiles/full.yaml", "cmd/gen-plugins/testdata/web-without-artifact-with-reference.yaml"} {
+		out := t.TempDir()
+		if err := writeProduct("../..", manifest, out); err != nil {
+			t.Fatal(err)
+		}
+		read := func(file string, target any) {
+			t.Helper()
+			data, err := os.ReadFile(filepath.Join(out, file))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := json.Unmarshal(data, target); err != nil {
+				t.Fatal(err)
+			}
+		}
+		var profile product
+		var doc object
+		read("profile.json", &profile)
+		read("openapi.json", &doc)
+		want := slices.Contains(profile.Parts["reference"], "artifact")
+		if (at(doc, "paths", path) != nil) != want || slices.Contains(profile.Routes, "GET "+path) != want {
+			t.Fatalf("%s: artifact download availability should be %t", manifest, want)
+		}
+		if at(doc, "paths", "/conversations/{id}/references/search") == nil {
+			t.Fatal("missing conversation reference search")
+		}
 	}
 }

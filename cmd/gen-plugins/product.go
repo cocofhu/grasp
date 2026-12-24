@@ -5,6 +5,7 @@ import (
 	"maps"
 	"path/filepath"
 	"slices"
+	"strings"
 
 	"github.com/cocofhu/grasp/internal/buildmanifest"
 	"github.com/cocofhu/grasp/internal/openapi"
@@ -46,6 +47,13 @@ func writeProduct(root, profile, dir string) error {
 	if err != nil {
 		return err
 	}
+	// Validate the mounted routes first. Compatibility handlers remain
+	// mounted to reject requests even when the feature is unavailable.
+	p.selectPaths(at(contract.Document, "paths"))
+	contract.Operations, err = openapi.Operations(contract.Document)
+	if err != nil {
+		return err
+	}
 	p.Routes = slices.Sorted(maps.Keys(contract.Operations))
 	if err := p.projectReferences(contract.Document); err != nil {
 		return err
@@ -66,3 +74,17 @@ func writeProduct(root, profile, dir string) error {
 }
 
 type object = map[string]any
+
+func (p product) selectPaths(paths object) {
+	if !slices.Contains(p.Plugins, webCarrier) {
+		for path := range paths {
+			if strings.HasPrefix(path, "/embed/sessions/") || strings.HasPrefix(path, "/embed-api/") ||
+				path == "/conversations/{id}/embed-ticket" || path == "/mcp/sessions/{sessionId}/embed-origin" {
+				delete(paths, path)
+			}
+		}
+	}
+	if !slices.Contains(p.Parts["reference"], artifactPlugin) {
+		delete(paths, "/mcp/sessions/{sessionId}/references/{refId}")
+	}
+}

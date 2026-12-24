@@ -147,7 +147,7 @@ def compile_product(source, output, profile, verify):
         verify_binary(output / "grasp", product)
         run(source, "go", "test", "./plugins/sandbox/gateway", "./plugins/sandbox/manager",
             "-run", "^Test(NoSelectedHelpersSkipsSSH|ManagerRepairsMissingConfigAfterInjection|LaunchSelectedCodingTools)$")
-        run(source, "go", "test", "./cmd/grasp", "./plugins/http", "./plugins/mcp/host",
+        run(source, "go", "test", "./cmd/grasp", "./cmd/doctor", "./plugins/http", "./plugins/mcp/host",
             "./plugins/agent/onboarding", "./plugins/conversation/records/api/chatref",
             "./cmd/grasp/serverschema", "./internal/plugintest", "./kernel/...")
         run(source, "go", "test", "./plugins/agent-loop/execution/session", "-count=1",

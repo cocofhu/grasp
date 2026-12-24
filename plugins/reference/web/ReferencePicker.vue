@@ -103,6 +103,10 @@ function tabLabel(tab: ReferenceTab) {
   return referenceSourceByTab(tab)?.tabLabel?.(locale.value) || t(`pages.conversation.reference.tabs.${tab}`)
 }
 
+const pickerLabel = computed(() =>
+  [t('pages.conversation.reference.pickerLabel'), ...TABS.slice(1).map(tabLabel)].join(t('common.listSeparator')),
+)
+
 function extensionOptions(source: ReferenceSource, taken: Set<string>): Option[] {
   return search[source.lane as ReferenceExtensionId].items
     .filter(item => item.kind === source.kind && !taken.has(referenceTargetKey(item)))
@@ -496,7 +500,7 @@ defineExpose({ move, confirm, cycleTab, setTab })
           ref="list"
           class="ref-picker__list scroll-area"
           role="listbox"
-          :aria-label="t('pages.conversation.reference.pickerLabel')"
+          :aria-label="pickerLabel"
           :class="{ 'ref-picker__list--stale': refreshing, 'ref-picker__list--jump': listHeight?.jump }"
           :style="listHeight ? { height: `${listHeight.px}px` } : undefined"
           :aria-busy="sections.some((s) => s.loading)"

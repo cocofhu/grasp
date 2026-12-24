@@ -93,3 +93,53 @@ func TestParseOptionsRequiresDoctorTokenForDemo(t *testing.T) {
 		t.Fatal("expected missing doctor token error")
 	}
 }
+
+func TestDemoUsesCompiledArtifactSelection(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		artifacts bool
+	}{
+		{"minimal", false}, {"full", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var attempts, cleanups int
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				switch r.Method + " " + r.URL.Path {
+				case "GET /api/health":
+					w.WriteHeader(http.StatusOK)
+				case "POST /_internal/doctor/sandboxes":
+					w.WriteHeader(http.StatusCreated)
+					_ = json.NewEncoder(w).Encode(demoSandbox{ID: "demo"})
+				case "DELETE /_internal/doctor/sandboxes/demo":
+					cleanups++
+					w.WriteHeader(http.StatusNoContent)
+				case "POST /_internal/doctor/artifact-sessions":
+					attempts++
+					http.NotFound(w, r)
+				default:
+					t.Errorf("unexpected request %s %s", r.Method, r.URL.Path)
+					http.NotFound(w, r)
+				}
+			}))
+			defer server.Close()
+			var output strings.Builder
+			args := []string{"doctor", "--api-url", server.URL, "--doctor-token", "fixture", "--run-demo"}
+			var err error
+			if tc.artifacts == artifactEnabled {
+				err = run(args, &output)
+			} else {
+				err = runDoctor(args, &output, tc.artifacts)
+			}
+			if tc.artifacts {
+				if attempts != 1 || err == nil || !strings.Contains(err.Error(), "404") || strings.Contains(output.String(), "skipped") {
+					t.Fatalf("missing Artifact endpoint: attempts=%d, err=%v, output=%s", attempts, err, output.String())
+				}
+			} else if err != nil || attempts != 0 || !strings.Contains(output.String(), "skipped (Artifact plugin not selected)") {
+				t.Fatalf("minimal: attempts=%d, err=%v, output=%s", attempts, err, output.String())
+			}
+			if cleanups != 1 {
+				t.Fatalf("cleanups = %d", cleanups)
+			}
+		})
+	}
+}

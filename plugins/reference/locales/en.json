@@ -28,7 +28,7 @@
   "pages": {
     "conversation": {
       "reference": {
-        "pickerLabel": "Reference a session, GitHub item, or artifact",
+        "pickerLabel": "Choose a reference",
         "typeLabel": "Reference type",
         "chatTab": "Chats",
         "shownCount": "{n} shown",

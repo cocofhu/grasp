@@ -1,6 +1,8 @@
 // @vitest-environment happy-dom
 import { mount } from '@vue/test-utils'
 import { defineComponent, ref } from 'vue'
+import { createI18n } from 'vue-i18n'
+import { loadLocaleMessages } from './api/shared/loadLocaleMessages'
 import { expect, it, vi } from 'vitest'
 import { useReferenceSearch, type ScopedReferenceSearch } from '@plugins/conversation/web/contracts/useReferenceSearch'
 import { GRANTABLE_TOOLS } from '@plugins/agent/web/contracts/agentCapabilities'
@@ -29,5 +31,29 @@ it('only requests lanes supplied by the selected reference parts', async () => {
   } finally {
     view.unmount()
     vi.useRealTimers()
+  }
+})
+
+it('announces only the reference sources available in this product', async () => {
+  const feature = featurePlugins.reference
+  if (!feature) return
+  const messages = await loadLocaleMessages('en')
+  const view = mount(feature.picker, {
+    props: {
+      scope: { sessionId: 'profile' }, query: '', taken: [], full: true,
+      scopedSearch: async (_id: string, params: { lane: string }) => ({ lane: params.lane, items: [] }),
+    },
+    global: {
+      plugins: [createI18n({ legacy: false, locale: 'en', messages: { en: messages } })],
+      stubs: { teleport: true },
+    },
+  })
+  try {
+    const label = view.get('[role="listbox"]').attributes('aria-label')
+    const tabs = view.findAll('.ref-picker__tab').slice(1).map(tab => tab.get('span').text())
+    expect(tabs).toHaveLength(feature.sources.length)
+    expect(label).toBe(['Choose a reference', ...tabs].join(', '))
+  } finally {
+    view.unmount()
   }
 })

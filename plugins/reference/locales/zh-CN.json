@@ -28,7 +28,7 @@
   "pages": {
     "conversation": {
       "reference": {
-        "pickerLabel": "引用会话、GitHub 内容或产物",
+        "pickerLabel": "选择引用",
         "typeLabel": "引用类型",
         "chatTab": "会话",
         "shownCount": "已显示 {n} 项",

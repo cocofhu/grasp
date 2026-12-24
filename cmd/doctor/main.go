@@ -33,6 +33,10 @@ func main() {
 }
 
 func run(args []string, out io.Writer) error {
+	return runDoctor(args, out, artifactEnabled)
+}
+
+func runDoctor(args []string, out io.Writer, checkArtifacts bool) error {
 	if len(args) > 0 && args[0] == doctorSubcommand {
 		args = args[1:]
 	}
@@ -69,10 +73,14 @@ func run(args []string, out io.Writer) error {
 
 	_, _ = fmt.Fprintln(out, "Demo sandbox ............. passed")
 
-	if err := verifyArtifactIsolation(ctx, opts.apiURL, opts.doctorToken); err != nil {
-		return fmt.Errorf("artifact isolation: %w", err)
+	if checkArtifacts {
+		if err := verifyArtifactIsolation(ctx, opts.apiURL, opts.doctorToken); err != nil {
+			return fmt.Errorf("artifact isolation: %w", err)
+		}
+		_, _ = fmt.Fprintln(out, "Artifact isolation ....... verified")
+	} else {
+		_, _ = fmt.Fprintln(out, "Artifact isolation ....... skipped (Artifact plugin not selected)")
 	}
-	_, _ = fmt.Fprintln(out, "Artifact isolation ....... verified")
 
 	if err := cleanup(); err != nil {
 		return fmt.Errorf("delete demo sandbox: %w", err)
@@ -93,7 +101,7 @@ func parseOptions(args []string) (options, error) {
 	fs.StringVar(&opts.apiURL, "api-url", "http://127.0.0.1:"+port, "Grasp base URL")
 	fs.StringVar(&opts.doctorToken, "doctor-token", os.Getenv("GRASP_DOCTOR_TOKEN"), "local doctor control-plane token")
 	fs.DurationVar(&opts.timeout, "timeout", 3*time.Minute, "overall timeout")
-	fs.BoolVar(&opts.runDemo, "run-demo", false, "create a sandbox and verify artifact isolation")
+	fs.BoolVar(&opts.runDemo, "run-demo", false, "create a sandbox and verify artifact isolation when enabled")
 	if err := fs.Parse(args); err != nil {
 		return options{}, err
 	}
