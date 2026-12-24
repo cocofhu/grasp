@@ -2,12 +2,14 @@ package resident
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"strings"
 	"time"
 
 	apperr "github.com/cocofhu/grasp/kernel/errors"
 	sandboxcodes "github.com/cocofhu/grasp/plugins/sandbox/api/errcodes"
+	sandboxapi "github.com/cocofhu/grasp/plugins/sandbox/records/api"
 	sandboxrecord "github.com/cocofhu/grasp/plugins/sandbox/records/api/record"
 	"github.com/cocofhu/grasp/plugins/sandbox/records/api/sandboxstate"
 	sandboxrecords "github.com/cocofhu/grasp/plugins/sandbox/records/api/storage"
@@ -157,5 +159,9 @@ func (s *Service) SetKeepAlive(ctx context.Context, id uint, on bool) error {
 	if row.KeepAlive == on {
 		return nil
 	}
-	return sandboxrecords.NewRecords(s.db).SetKeepAlive(ctx, id, on, time.Now())
+	err = sandboxrecords.NewRecords(s.db).SetKeepAlive(ctx, id, on, time.Now())
+	if errors.Is(err, sandboxapi.ErrWorkspaceBusy) {
+		return workspaceWriteConflict()
+	}
+	return err
 }

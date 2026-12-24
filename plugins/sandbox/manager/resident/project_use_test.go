@@ -2,6 +2,7 @@ package resident
 
 import (
 	"context"
+	"errors"
 	"path/filepath"
 	"testing"
 	"time"
@@ -161,7 +162,7 @@ func checkWorkspaceLeaseOwnership(t *testing.T, a, b sandboxrecords.Records) {
 	if a.AcquireWorkspace(ctx, id, "reader", false, workspaceLease) == nil {
 		t.Fatal("stale unlock removed successor")
 	}
-	if b.MarkReleasing(id, "save", nil) == nil || b.StopAfterSave(id, "save", sandboxstate.SandboxRecoveryKindFiles, time.Now()) == nil {
+	if b.MarkReleasing(row, "save", false) == nil || b.StopAfterSave(id, "save", sandboxstate.SandboxRecoveryKindFiles, time.Now()) == nil {
 		t.Fatal("accepted a transition without a save")
 	}
 	must(b.BeginSave(id, "save", sandboxstate.SandboxRecoveryKindFiles))
@@ -170,11 +171,12 @@ func checkWorkspaceLeaseOwnership(t *testing.T, a, b sandboxrecords.Records) {
 	if a.SaveRecoveryPoints(id, "expired", nil) == nil || a.RecordReclaimFailure(id, "expired", sandboxstate.SandboxRecoveryPhaseArchiving, "running", "late") == nil {
 		t.Fatal("stale writer could change the current save")
 	}
-	if a.MarkReleasing(id, "expired", nil) == nil {
+	if a.MarkReleasing(row, "expired", false) == nil {
 		t.Fatal("stale writer could stop the guest")
 	}
 	points[0].Deleting = false
-	must(b.MarkReleasing(id, "save", points))
+	row.RecoveryPoints = points
+	checkIdleReleasePolicy(t, a, b, row)
 	if a.ResumeGuestAfterInterruptedSave(id, "save") == nil ||
 		a.RecordReclaimFailure(id, "save", sandboxstate.SandboxRecoveryPhaseReleasing, "running", "late") == nil ||
 		a.RecordResumeFailure(id, "save", "stopped", "late") == nil ||
@@ -187,4 +189,28 @@ func checkWorkspaceLeaseOwnership(t *testing.T, a, b sandboxrecords.Records) {
 	}
 	must(b.StopAfterSave(id, "save", sandboxstate.SandboxRecoveryKindFiles, time.Now()))
 	must(b.ReleaseWorkspace(ctx, id, "save"))
+}
+
+// Exercise the conditional release update with each driver's timestamp precision.
+func checkIdleReleasePolicy(t *testing.T, a, b sandboxrecords.Records, row *sandboxrecord.Resident) {
+	t.Helper()
+	for _, on := range []bool{true, false} {
+		if err := a.SetKeepAlive(t.Context(), row.ID, on, time.Now()); err != nil {
+			t.Fatal(err)
+		}
+		if err := b.MarkReleasing(row, "save", true); !errors.Is(err, sandboxapi.ErrWorkspaceBusy) {
+			t.Fatalf("stale release with keep-alive=%t: %v", on, err)
+		}
+	}
+	fresh, err := b.Get(row.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fresh.RecoveryPoints = row.RecoveryPoints
+	if err := b.MarkReleasing(fresh, "save", true); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.SetKeepAlive(t.Context(), row.ID, true, time.Now()); !errors.Is(err, sandboxapi.ErrWorkspaceBusy) {
+		t.Fatalf("changed policy after release: %v", err)
+	}
 }

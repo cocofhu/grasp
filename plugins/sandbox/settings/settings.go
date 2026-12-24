@@ -181,6 +181,9 @@ func (c *SandboxConfig) SetDefaults() {
 
 // Validate checks runner pools and prevents sandbox-wide credentials.
 func (c SandboxConfig) Validate() error {
+	if err := c.validateDurations(); err != nil {
+		return err
+	}
 	if c.MemoryMB < 0 || (c.MemoryMB > 0 && c.MemoryMB < 1024) {
 		return fmt.Errorf("sandbox.sandbox_memory_mb must be 0 (follow gateway) or at least 1024 MiB")
 	}
@@ -192,6 +195,28 @@ func (c SandboxConfig) Validate() error {
 			if envauth.IsSecretEnvKey(k) {
 				return fmt.Errorf("%s: %s must be configured as an installation credential", field, k)
 			}
+		}
+	}
+	return nil
+}
+
+// Validate before converting configuration values to time.Duration. An
+// overflowing negative trim delay could otherwise turn trimming back on.
+func (c SandboxConfig) validateDurations() error {
+	for _, field := range []struct {
+		name  string
+		value int
+		unit  time.Duration
+	}{
+		{"idle_ttl_minutes", c.IdleTTLMinutes, time.Minute},
+		{"memory_trim_idle_minutes", c.MemoryTrimIdleMinutes, time.Minute},
+		{"memory_trim_interval_minutes", c.MemoryTrimIntervalMinutes, time.Minute},
+		{"chat_idle_timeout_seconds", c.ChatIdleTimeoutSeconds, time.Second},
+		{"sandbox_create_timeout_seconds", c.CreateTimeoutSeconds, time.Second},
+	} {
+		limit := (1<<63 - 1) / field.unit
+		if int64(field.value) > int64(limit) || int64(field.value) < -int64(limit) {
+			return fmt.Errorf("sandbox.%s exceeds the supported duration range", field.name)
 		}
 	}
 	return nil

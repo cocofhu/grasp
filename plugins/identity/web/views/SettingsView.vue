@@ -202,6 +202,13 @@ function validateBeforeSave(): boolean {
       error.value = t('pages.settings.positiveInteger', { setting: settingLabel(key) })
       break
     }
+    if (item.max != null && n > item.max) {
+      error.value = t('pages.settings.maximum', {
+        setting: settingLabel(key),
+        limit: [item.max, settingUnit(key)].join(' ').trim(),
+      })
+      break
+    }
   }
   if (nameError.value) nameInput.value?.focus()
   else if (displayNameError.value) displayNameInput.value?.focus()

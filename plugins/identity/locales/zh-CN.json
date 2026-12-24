@@ -181,7 +181,7 @@
       "settings": {
         "sandbox_memory_mb": "只对新建沙箱生效。自定义内存至少为 1024 MiB。Docker 和 Kubernetes 受网关上限约束，E2B 的值须与所选模板一致。浏览器、Docker 和构建共用这份内存，超出可能触发 OOM。设置 GRASP_SANDBOX_MEMORY_MB 后页面只读。",
         "agent_idle_timeout_minutes": "助手长时间没有活动时尝试恢复。",
-        "sandbox_idle_ttl_minutes": "回合结束且没有排队请求时开始计时，打开 IDE、预览或终端期间也照常计时。到期后保存环境并释放资源，下次使用时恢复。可在沙箱信息中开启「项目沙箱保持运行」，对共用此沙箱的所有会话生效。",
+        "sandbox_idle_ttl_minutes": "回合结束且没有排队请求时开始计时。网页 IDE、预览和普通终端不影响计时。通过 SSH 网关连接本地 IDE 时暂停回收，最后一个连接断开或租约过期后重新计时。到期后保存环境并释放资源，下次使用时恢复。可在沙箱信息中开启「项目沙箱保持运行」，对共用此沙箱的所有会话生效。",
         "max_sandboxes": "每个项目最多使用一个活动沙箱。"
       },
       "units": {
@@ -194,6 +194,7 @@
       },
       "envLocked": "环境变量锁定",
       "positiveInteger": "{setting}必须为整数，且不能小于 1",
+      "maximum": "{setting}不能超过 {limit}",
       "resourcesTitle": "沙箱资源",
       "resourceHelp": "参数说明",
       "memoryHint": "0 使用默认值",

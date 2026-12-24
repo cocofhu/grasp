@@ -11,6 +11,7 @@ import (
 	apperr "github.com/cocofhu/grasp/kernel/errors"
 	identitycodes "github.com/cocofhu/grasp/plugins/identity/api/errcodes"
 	"github.com/cocofhu/grasp/plugins/identity/installation/api"
+	"github.com/cocofhu/grasp/plugins/identity/installation/api/capacity"
 	config "github.com/cocofhu/grasp/plugins/identity/settings"
 )
 
@@ -19,6 +20,30 @@ type fakeSbxTuner struct {
 }
 
 func (f *fakeSbxTuner) ApplySandboxLimits(limits api.SandboxLimits) { f.SandboxLimits = limits }
+
+func TestSandboxIdleDurationBoundary(t *testing.T) {
+	db := databasetest.TemporarySQLite(t)
+	sbx := &fakeSbxTuner{}
+	settings := NewSettingsService(db, sbx, func() *config.Config { return &config.Config{} })
+	const maxMinutes = int((1<<63 - 1) / time.Minute)
+	items, err := settings.UpdateWithBrand(map[string]int{api.KeySandboxIdleTTLMin: maxMinutes}, api.BrandPatch{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, item := range items {
+		if item.Key == api.KeySandboxIdleTTLMin && (item.Max != maxMinutes || item.Value != maxMinutes) {
+			t.Fatalf("idle setting: %+v", item)
+		}
+	}
+	_, err = settings.UpdateWithBrand(map[string]int{api.KeySandboxIdleTTLMin: maxMinutes + 1}, api.BrandPatch{})
+	if !hasCode(err, identitycodes.SettingAboveMax) {
+		t.Fatalf("duration overflow accepted: %v", err)
+	}
+	ttl, err := capacity.NewLock(db).IdleTTL(t.Context(), time.Minute)
+	if err != nil || ttl != time.Duration(maxMinutes)*time.Minute || sbx.IdleTTL != ttl {
+		t.Fatalf("stored=%v applied=%v error=%v", ttl, sbx.IdleTTL, err)
+	}
+}
 
 func TestSettingsServiceEffectiveAndUpdate(t *testing.T) {
 	db, err := databasetest.OpenSQLite(":memory:")

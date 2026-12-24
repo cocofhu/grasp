@@ -386,6 +386,34 @@ describe('SettingsView grouped form behavior', () => {
     w.unmount()
   })
 
+  it.each([
+    ['zh-CN', '保存', 'E2B 空闲回收时间不能超过 1440 分钟'],
+    ['en', 'Save', 'E2B idle reclaim time cannot exceed 1440 min.'],
+  ] as const)('checks the advertised idle limit before either save in %s', async (locale, action, message) => {
+    apiMocks.getSettings.mockResolvedValue({
+      ...SETTINGS,
+      items: SETTINGS.items.map(item => item.key === 'sandbox_idle_ttl_minutes' ? { ...item, max: 1440 } : item),
+    })
+    const w = mountSettings(locale)
+    await flushPromises()
+    const ttl = w.get('#setting-sandbox_idle_ttl_minutes')
+    expect(ttl.attributes('max')).toBe('1440')
+    const save = w.findAll('button').find(button => button.text() === action)!
+    await w.get('#installation-meta-name').setValue('Updated studio')
+    await ttl.setValue('1441')
+    await save.trigger('click')
+    await flushPromises()
+    expect(w.get('[role="alert"]').text()).toBe(message)
+    expect(apiMocks.updateInstallation).not.toHaveBeenCalled()
+    expect(apiMocks.updateSettings).not.toHaveBeenCalled()
+    await ttl.setValue('1440')
+    await save.trigger('click')
+    await flushPromises()
+    expect(apiMocks.updateSettings).toHaveBeenCalledWith({ sandbox_idle_ttl_minutes: 1440 })
+    expect(w.find('[role="alert"]').exists()).toBe(false)
+    w.unmount()
+  })
+
   it('retries a failed initial settings request', async () => {
     apiMocks.getSettings.mockRejectedValueOnce(new Error('Service unavailable'))
     const w = mountSettings()

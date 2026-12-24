@@ -5,12 +5,123 @@ import (
 	"errors"
 	"reflect"
 	"testing"
+	"time"
 
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 	sandboxops "github.com/cocofhu/grasp/plugins/sandbox/manager"
 	sandboxapi "github.com/cocofhu/grasp/plugins/sandbox/records/api"
+	sandboxrecord "github.com/cocofhu/grasp/plugins/sandbox/records/api/record"
 	"github.com/cocofhu/grasp/plugins/sandbox/records/api/sandboxstate"
+	sandboxrecords "github.com/cocofhu/grasp/plugins/sandbox/records/api/storage"
+	sandboxschema "github.com/cocofhu/grasp/plugins/sandbox/records/schema"
 )
+
+func TestPeerPolicyAtReleaseBoundary(t *testing.T) {
+	for _, tc := range []struct {
+		name              string
+		bulk, reset, late bool
+	}{
+		{name: "automatic"},
+		{name: "automatic with timer reset", reset: true},
+		{name: "bulk cleanup", bulk: true},
+		{name: "already releasing", late: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newStopFixture(t)
+			f.fg.Driver = gateway.DriverE2B
+			peer := newSandboxService(t, f.db, &dockerState{})
+			id := f.recovery(t).ID
+			expireModelIdle(t, f.sbx, id)
+			reclaim := f.sbx.reclaimWithGuest
+			changed := false
+			f.sbx.reclaimWithGuest = func(ctx context.Context, target sandboxops.ReclaimTarget, automatic bool) error {
+				// Interleave a policy change after the last gateway probe.
+				mark := target.MarkReleasing
+				target.MarkReleasing = func() error {
+					changed = true
+					return markWithPeerPolicy(t, peer, id, mark, tc.late, tc.reset)
+				}
+				return reclaim(ctx, target, automatic)
+			}
+			if tc.bulk {
+				result, err := f.sbx.CleanupIdle(t.Context(), "alice")
+				if err != nil || result != (sandboxapi.CleanupResult{Skipped: 1}) {
+					t.Fatalf("cleanup: %+v %v", result, err)
+				}
+			} else {
+				f.sbx.idleSweep.Sweep(t.Context())
+			}
+			want := sandboxstate.SandboxStatusRunning
+			if tc.late {
+				want = sandboxstate.SandboxStatusStopped
+			}
+			row := f.recovery(t)
+			if !changed || row.Status != want || row.KeepAlive != (!tc.reset && !tc.late) || row.RecoveryPhase != sandboxstate.SandboxRecoveryPhaseUnset {
+				t.Fatalf("changed=%t status=%s keepAlive=%t phase=%s", changed, row.Status, row.KeepAlive, row.RecoveryPhase)
+			}
+		})
+	}
+}
+
+func markWithPeerPolicy(t *testing.T, peer *Service, id uint, mark func() error, late, reset bool) error {
+	t.Helper()
+	if late {
+		if err := mark(); err != nil {
+			return err
+		}
+		if err := peer.SetKeepAlive(t.Context(), id, true); !errors.Is(err, sandboxapi.ErrWorkspaceBusy) {
+			t.Fatalf("late keep-alive: %v", err)
+		}
+		return nil
+	}
+	if err := peer.SetKeepAlive(t.Context(), id, true); err != nil {
+		t.Fatal(err)
+	}
+	if reset {
+		if err := peer.SetKeepAlive(t.Context(), id, false); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return mark()
+}
+
+func TestExpiredIDELeasesRestartIdleIntervalOnce(t *testing.T) {
+	f := newStopFixture(t)
+	f.fg.Driver = gateway.DriverE2B
+	peer := newSandboxService(t, f.db, &dockerState{})
+	peer.mgr = f.sbx.mgr
+	peer.SetIdleTTL(5 * time.Minute)
+	id := f.recovery(t).ID
+	old := expireModelIdle(t, peer, id)
+	last := time.Now().UTC().Add(-time.Minute)
+	// Two gateways stopped renewing without a release callback.
+	row := sandboxschema.Sandbox{ID: id, WorkspaceLeases: sandboxrecord.WorkspaceLeases{
+		External: map[string]time.Time{"first": last.Add(-time.Minute), "last": last},
+	}}
+	if err := f.db.Model(&row).Select("workspace_leases").UpdateColumns(&row).Error; err != nil {
+		t.Fatal(err)
+	}
+	peer.idleSweep.Sweep(t.Context())
+	check := func() {
+		t.Helper()
+		got, err := peer.Get(id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got.Status != sandboxstate.SandboxStatusRunning || len(got.WorkspaceLeases.External) != 0 || !got.WorkspaceLeases.ExternalEnded.Equal(last) {
+			t.Fatalf("status=%s leases=%+v", got.Status, got.WorkspaceLeases)
+		}
+		if !peer.modelIdleSince(got).Equal(old) || !peer.idleDue(got, last.Add(peer.IdleTTL())) {
+			t.Fatal("expiry changed model activity or extended the new idle interval")
+		}
+	}
+	check()
+	// A late release must persist the deadline rather than the cleanup time.
+	if err := sandboxrecords.NewRecords(f.db).ReleaseWorkspace(t.Context(), id, "last"); err != nil {
+		t.Fatal(err)
+	}
+	check()
+}
 
 func TestCleanupRechecksLateSSHRegistration(t *testing.T) {
 	f := newStopFixture(t)

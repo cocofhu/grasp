@@ -51,7 +51,7 @@ type knob struct {
 
 func knobs() []knob {
 	return []knob{
-		{api.KeySandboxIdleTTLMin, 1, 0, "",
+		{api.KeySandboxIdleTTLMin, 1, api.MaxSandboxIdleTTLMinutes, "",
 			func(c *config.Config) int { return c.IdleTTLMinutes }},
 		{api.KeyMaxSandboxes, 1, 0, "",
 			func(c *config.Config) int { return c.MaxSandboxes }},

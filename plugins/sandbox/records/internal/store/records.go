@@ -8,6 +8,7 @@ import (
 
 	"gorm.io/gorm"
 
+	sandboxapi "github.com/cocofhu/grasp/plugins/sandbox/records/api"
 	sandboxrecord "github.com/cocofhu/grasp/plugins/sandbox/records/api/record"
 	"github.com/cocofhu/grasp/plugins/sandbox/records/api/sandboxstate"
 	sandboxschema "github.com/cocofhu/grasp/plugins/sandbox/records/schema"
@@ -143,14 +144,16 @@ func (s *Records) SetKeepAlive(ctx context.Context, id uint, on bool, now time.T
 	if !on {
 		values["model_active_at"] = now
 	}
-	result := s.db.For(ctx).WithContext(ctx).Model(&sandboxschema.Sandbox{}).
-		Where(projectBinding).Where("id = ? AND cleanup_pending = ? AND status <> ?", id, false, sandboxstate.SandboxStatusDeleting).
-		Updates(values)
+	// A verified release is irreversible even when the gateway has not
+	// finished stopping the guest. Do not acknowledge a late policy change.
+	q := s.db.For(ctx).WithContext(ctx).Model(&sandboxschema.Sandbox{}).
+		Where(projectBinding).Where("id = ? AND status <> ?", id, sandboxstate.SandboxStatusDeleting)
+	result := beforeRelease(q).Updates(values)
 	if result.Error != nil {
 		return result.Error
 	}
 	if result.RowsAffected == 0 {
-		return gorm.ErrRecordNotFound
+		return sandboxapi.ErrWorkspaceBusy
 	}
 	return nil
 }

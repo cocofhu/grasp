@@ -117,7 +117,7 @@ func (s *Service) reclaimTarget(id uint, row *sandboxrecord.Resident, owner stri
 			if row.RecoveryKind == sandboxstate.SandboxRecoveryKindFiles {
 				row.RecoveryPoints[0].Deleting = false
 			}
-			err := records.MarkReleasing(id, owner, row.RecoveryPoints)
+			err := records.MarkReleasing(row, owner, idleOnly)
 			if err == nil {
 				row.RecoveryPhase = sandboxstate.SandboxRecoveryPhaseReleasing
 			}

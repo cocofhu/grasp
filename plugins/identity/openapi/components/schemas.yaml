@@ -342,7 +342,7 @@ InstallationSettingsPatch:
   nullable: true
   additionalProperties: false
   properties:
-    sandbox_idle_ttl_minutes: {type: integer, nullable: true, minimum: 1}
+    sandbox_idle_ttl_minutes: {type: integer, nullable: true, minimum: 1, maximum: 153722867}
     max_sandboxes: {type: integer, nullable: true, minimum: 1}
     sandbox_memory_mb:
       type: integer

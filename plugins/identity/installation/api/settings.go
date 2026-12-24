@@ -22,6 +22,9 @@ type SandboxLimits struct {
 }
 
 const (
+	// MaxSandboxIdleTTLMinutes is the largest whole-minute time.Duration.
+	MaxSandboxIdleTTLMinutes = int((1<<63 - 1) / time.Minute)
+
 	KeySandboxIdleTTLMin = "sandbox_idle_ttl_minutes"
 	KeyMaxSandboxes      = "max_sandboxes"
 	KeySandboxMemoryMB   = "sandbox_memory_mb"

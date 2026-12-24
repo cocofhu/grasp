@@ -47,7 +47,7 @@ func (l *Lock) IdleTTL(ctx context.Context, fallback time.Duration) (time.Durati
 	if minutes == 0 {
 		return fallback, nil
 	}
-	if int64(minutes) > int64((1<<63-1)/time.Minute) {
+	if minutes > api.MaxSandboxIdleTTLMinutes {
 		return 0, errors.New("invalid sandbox idle duration")
 	}
 	return time.Duration(minutes) * time.Minute, nil

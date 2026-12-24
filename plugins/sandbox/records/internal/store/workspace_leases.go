@@ -31,7 +31,20 @@ func leaseTime(db *gorm.DB) (time.Time, error) {
 func expireWorkspaceLeases(leases *sandboxrecord.WorkspaceLeases, now time.Time) {
 	expired := func(_ string, until time.Time) bool { return !until.After(now) }
 	maps.DeleteFunc(leases.Users, expired)
-	maps.DeleteFunc(leases.External, expired)
+	// A crashed IDE gateway cannot report the last disconnect. Use the
+	// last lease deadline so repeated reads never extend the idle interval.
+	last := leases.ExternalEnded
+	for owner, until := range leases.External {
+		if !until.After(now) {
+			delete(leases.External, owner)
+			if until.After(last) {
+				last = until
+			}
+		}
+	}
+	if len(leases.External) == 0 {
+		leases.ExternalEnded = last
+	}
 	if !leases.Releasing(now) {
 		leases.Writer, leases.Until = "", time.Time{}
 	}
@@ -131,6 +144,7 @@ func (s *Records) AcquireExternal(ctx context.Context, id uint, owner string, tt
 		if l.External == nil {
 			l.External = make(map[string]time.Time)
 		}
+		l.ExternalEnded = time.Time{}
 		l.External[owner] = now.Add(ttl)
 		return nil
 	})
