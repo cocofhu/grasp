@@ -153,6 +153,26 @@ describe('default workspace checkout', () => {
     w.unmount()
   })
 
+  it.each(['zh-CN', 'en'] as const)('shows the checkout error for each repository in %s', async (locale) => {
+    const previous = i18n.global.locale.value
+    await loadAppMessages(locale)
+    const errors = [
+      'branchConflict', 'invalidBranch', 'ambiguousBase', 'missingBase',
+      'unsafeDirectory', 'cloneFailed', 'unavailable', 'gitFailed',
+    ] as const
+    const repos = errors.map((error) => ({ ...repo, repositoryId: error, error }))
+    const w = mount(SpaceRetry, { props: { space: { ...incomplete, repos } }, global })
+    try {
+      for (const error of errors) {
+        expect(i18n.global.te('projects.' + error, locale)).toBe(true)
+        expect(w.text()).toContain(t(error))
+      }
+    } finally {
+      w.unmount()
+      i18n.global.locale.value = previous
+    }
+  })
+
   it('shows the nested checkout that prevented an isolated copy', () => {
     const space: Space = { ...partial, kind: 'isolated', repos: [
       { ...repo, error: 'nestedRepository', errorPath: 'api/sample' },
