@@ -78,7 +78,7 @@ func TestPostgresPromotion(t *testing.T) {
 		}
 	case "promoted", "restored":
 		validateObjects(t, s, point)
-		validateRecovery(t, queue, point.Attachment)
+		validateRecovery(t, s, queue, point.Attachment)
 	default:
 		t.Fatal("unknown stage")
 	}
@@ -94,7 +94,7 @@ func commitRecoveryPoint(t *testing.T, s *pluginStorage.Service, queue *turnqueu
 	if _, err := s.Backups.Put(ctx, drillArchive, strings.NewReader("workspace snapshot")); err != nil {
 		t.Fatal(err)
 	}
-	head := turnqueue.PendingTurn{ID: "turn", RequestID: "request", Digest: "digest", Started: true, Payload: []byte(`{"Claim":"original","Document":"` + ref.String() + `"}`)}
+	head := turnqueue.PendingTurn{ID: "turn", RequestID: "request", Digest: "digest", Started: true, Payload: []byte(`{"ID":"turn","Claim":"original","Document":"` + ref.String() + `"}`)}
 	if err := queue.Save(drillSession, []turnqueue.PendingTurn{head}); err != nil {
 		t.Fatal(err)
 	}
@@ -129,7 +129,7 @@ func validateObjects(t *testing.T, s *pluginStorage.Service, point recoveryPoint
 	read(archive, "workspace snapshot")
 }
 
-func validateRecovery(t *testing.T, q *turnqueue.PendingStore, ref blob.Ref) {
+func validateRecovery(t *testing.T, s *pluginStorage.Service, q *turnqueue.PendingStore, ref blob.Ref) {
 	t.Helper()
 	ctx := t.Context()
 	old, err := q.ReadQueue(ctx, drillSession, true)
@@ -153,7 +153,7 @@ func validateRecovery(t *testing.T, q *turnqueue.PendingStore, ref blob.Ref) {
 		t.Fatal("lost committed frame")
 	}
 	q.Expect(old)
-	takeover := []turnqueue.PendingTurn{{ID: "turn", Started: true, Payload: []byte(`{"Claim":"successor"}`)}}
+	takeover := []turnqueue.PendingTurn{{ID: "turn", Started: true, Payload: []byte(`{"ID":"turn","Claim":"successor"}`)}}
 	deadline := time.Now().Add(20 * time.Second)
 	for {
 		err := q.Save(drillSession, takeover)
@@ -170,6 +170,11 @@ func validateRecovery(t *testing.T, q *turnqueue.PendingStore, ref blob.Ref) {
 	}
 	if _, err := q.ActiveEpoch(ctx, drillSession, "turn", "original"); !errors.Is(err, turnqueue.ErrQueueReplaced) {
 		t.Fatal("stale writer accepted")
+	}
+	for claim, want := range map[string]bool{"successor": true, "original": false} {
+		if owns, err := turnqueue.OwnsTurn(s.DB, drillSession, "turn", claim); err != nil || owns != want {
+			t.Fatalf("restored claim %q: owns=%v %v", claim, owns, err)
+		}
 	}
 	if err := q.Save(drillSession, nil); err != nil {
 		t.Fatal(err)
