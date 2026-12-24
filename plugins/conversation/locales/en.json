@@ -1,6 +1,5 @@
 {
   "errors": {
-    "artifact_record_not_found": "The artifact was not found.",
     "attachment_not_found": "The attachment was not found.",
     "client_message_id_invalid": "The message ID must be a UUID.",
     "conversation_queue_full": "The Conversation queue is full. Wait a moment.",
@@ -16,18 +15,17 @@
     "queue_order_incomplete": "The queue has changed. Refresh it before reordering the messages.",
     "queue_order_required": "Provide the new order of the queued messages.",
     "reference_scope_unavailable": "Reference search is unavailable for this preview.",
-    "session_active": "The session is still running, so it does not need a restart.",
     "session_busy": "Wait for the current reply to finish before stopping the session.",
     "session_close_required": "Close the session before deleting it.",
     "session_closed": "The session is closed. Restart it first.",
     "session_error": "The sandbox is unavailable. Restart the session.",
     "session_not_found": "The Conversation was not found.",
-    "session_not_running": "The session is not running.",
     "session_recovering": "The workspace and message queue are recovering. Try again shortly.",
     "stats_range_invalid": "The token usage date range is invalid.",
     "stats_timezone_invalid": "Choose a valid time zone for token usage.",
     "stats_window_invalid": "Choose a valid time window for token usage.",
     "steer_delivery_unknown": "We could not confirm whether the Agent received this message. Check the conversation before sending it again.",
+    "token_pricing_invalid": "The token pricing settings are invalid.",
     "token_stats_timeout": "The token usage query timed out. Try again.",
     "turn_not_found": "The queued message was not found.",
     "utc_offset_invalid": "The UTC offset must be a number of minutes."
@@ -971,6 +969,32 @@
         "label": "Read history",
         "desc": "Look up earlier messages in this chat."
       }
+    }
+  },
+  "shell": {
+    "statusMetrics": {
+      "accountingIncomplete": "Some usage is incomplete, pending or from unverified historical records. Values show recorded usage.",
+      "aria": "Platform status metrics",
+      "tokens": "Cumulative tokens",
+      "today": "Today's tokens",
+      "running": "Running",
+      "cardTokenTitle": "Token",
+      "openStats": "Open statistics",
+      "openChats": "Open chats",
+      "cardSessionTitle": "Active chats"
+    },
+    "notifications": {
+      "title": "Notifications",
+      "unreadCount": "{n} unread",
+      "empty": "No notifications",
+      "emptyHint": "Completed and failed tasks appear here.",
+      "moreHint": "{n} more not shown",
+      "viewAll": "View all notifications",
+      "markAllRead": "Mark all read",
+      "beforeBaseline": "Before baseline · not unread",
+      "clickForDetail": "Open conversation",
+      "neutralTitle": "{name} · {status}",
+      "emptySessionsHint": "Open the conversation to view work in progress."
     }
   }
 }

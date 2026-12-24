@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { selectedPlugins } from '@/plugins/api/product'
 import Icon from '@/components/ui/Icon.vue'
 import type { MessageReference } from '@/plugins/api/transport/apiTypes'
 import { hasReferenceDrag, readReferenceDrag, type ReferenceDropOutcome } from '@plugins/conversation/web/contracts/referenceDrag'
@@ -21,7 +22,7 @@ const reset = () => { depth.value = 0 }
 const blocked = (kind: 'files' | 'reference') => props.disabled || (kind === 'files' && props.noFiles)
 
 function dragKind(e: DragEvent): 'files' | 'reference' | null {
-  if (props.acceptReference && hasReferenceDrag(e)) return 'reference'
+  if (props.acceptReference && selectedPlugins.has('reference') && hasReferenceDrag(e)) return 'reference'
   return Array.from(e.dataTransfer?.types || []).includes('Files') ? 'files' : null
 }
 function enter(e: DragEvent) {

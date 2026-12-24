@@ -18,7 +18,6 @@ import (
 	conversationcodes "github.com/cocofhu/grasp/plugins/conversation/api/errcodes"
 	notificationapi "github.com/cocofhu/grasp/plugins/conversation/notification/api"
 	turnqueue "github.com/cocofhu/grasp/plugins/conversation/queue"
-	"github.com/cocofhu/grasp/plugins/conversation/records/api/attachments"
 	"github.com/cocofhu/grasp/plugins/conversation/reporting"
 	httpcodes "github.com/cocofhu/grasp/plugins/http/api/errcodes"
 	identitycodes "github.com/cocofhu/grasp/plugins/identity/api/errcodes"
@@ -26,7 +25,6 @@ import (
 )
 
 var (
-	errArtifactRecordNotFound = apperr.New(http.StatusNotFound, conversationcodes.ArtifactRecordNotFound, "artifact not found", nil)
 	errAuthenticationRequired = apperr.New(http.StatusUnauthorized, apperr.AuthenticationRequired, "unauthorized", nil)
 	errInvalidRequestBody     = apperr.New(http.StatusBadRequest, apperr.InvalidRequestBody, "invalid request body", nil)
 )
@@ -42,7 +40,6 @@ var serviceErrorCodes = []struct {
 	{turnqueue.ErrItemCountMismatch, conversationcodes.QueueOrderIncomplete},
 	{turnqueue.ErrNotFound, conversationcodes.TurnNotFound},
 	{turnqueue.ErrItemActive, conversationcodes.QueueItemActive},
-	{attachments.ErrNotFound, conversationcodes.ArtifactRecordNotFound},
 	{profile.ErrInvalidAgentName, agentcodes.AgentNameInvalid},
 	{profile.ErrInvalidAcpBackend, agentcodes.AgentBackendInvalid},
 	{profile.ErrInvalidAgent, agentcodes.AgentInvalid},
@@ -64,7 +61,7 @@ var serviceErrorCodes = []struct {
 	{reporting.ErrInvalidTokenStatsWindow, conversationcodes.StatsWindowInvalid},
 	{reporting.ErrInvalidTokenStatsTimezone, conversationcodes.StatsTimezoneInvalid},
 	{reporting.ErrInvalidTokenStatsRange, conversationcodes.StatsRangeInvalid},
-	{reporting.ErrInvalidTokenPricing, identitycodes.TokenPricingInvalid},
+	{reporting.ErrInvalidTokenPricing, conversationcodes.TokenPricingInvalid},
 	{notificationapi.ErrSessionIDRequired, conversationcodes.NotificationSessionRequired},
 	{notificationapi.ErrUsernameRequired, apperr.AuthenticationRequired},
 	{onboardingapi.ErrOnboardingModelRequired, agentcodes.OnboardingModelRequired},

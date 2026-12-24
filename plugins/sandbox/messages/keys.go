@@ -5,6 +5,7 @@ import (
 	"embed"
 
 	"github.com/cocofhu/grasp/kernel/i18n"
+	sandboxcodes "github.com/cocofhu/grasp/plugins/sandbox/api/errcodes"
 )
 
 //go:embed locales
@@ -13,13 +14,13 @@ var files embed.FS
 var catalog = i18n.MustLoad(files)
 
 var (
-	ErrorsSandboxBridgeNotReady     = catalog.Key("errors.sandbox_bridge_not_ready")
-	ErrorsSandboxDestroyBusy        = catalog.Key("errors.sandbox_destroy_busy")
+	ErrorsSandboxBridgeNotReady     = catalog.Key("errors.sandbox_bridge_not_ready").WithCode(string(sandboxcodes.SandboxBridgeNotReady))
+	ErrorsSandboxDestroyBusy        = catalog.Key("errors.sandbox_destroy_busy").WithCode(string(sandboxcodes.SandboxDestroyBusy))
 	ErrorsSandboxLimit              = catalog.Key("errors.sandbox_limit")
 	ErrorsSandboxNotFound           = catalog.Key("errors.sandbox_not_found")
-	ErrorsSandboxNotReady           = catalog.Key("errors.sandbox_not_ready")
+	ErrorsSandboxNotReady           = catalog.Key("errors.sandbox_not_ready").WithCode(string(sandboxcodes.SandboxNotReady))
 	ErrorsSandboxNotRunning         = catalog.Key("errors.sandbox_not_running")
-	ErrorsSandboxRecoveryFailed     = catalog.Key("errors.sandbox_recovery_failed")
+	ErrorsSandboxRecoveryFailed     = catalog.Key("errors.sandbox_recovery_failed").WithCode(string(sandboxcodes.SandboxRecoveryFailed))
 	RuntimeAuthMissing              = catalog.Key("runtime.auth_missing")
 	RuntimeAuthMissingDeepseek      = catalog.Key("runtime.auth_missing_deepseek")
 	RuntimeAuthMissingKimi          = catalog.Key("runtime.auth_missing_kimi")

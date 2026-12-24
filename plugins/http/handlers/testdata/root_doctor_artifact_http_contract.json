@@ -40,7 +40,7 @@
     "cacheControl": "",
     "body": {
       "code": "artifact_service_unavailable",
-      "id": "Http.ArtifactServiceUnavailable",
+      "id": "Artifact.ArtifactServiceUnavailable",
       "kind": "Unavailable",
       "message": "artifact service unavailable"
     }
@@ -62,7 +62,7 @@
     "cacheControl": "",
     "body": {
       "code": "doctor_session_not_found",
-      "id": "Http.DoctorSessionNotFound",
+      "id": "Artifact.DoctorSessionNotFound",
       "kind": "NotFound",
       "message": "session not found"
     }
@@ -73,7 +73,7 @@
     "cacheControl": "",
     "body": {
       "code": "doctor_session_not_found",
-      "id": "Http.DoctorSessionNotFound",
+      "id": "Artifact.DoctorSessionNotFound",
       "kind": "NotFound",
       "message": "session not found"
     }
@@ -84,7 +84,7 @@
     "cacheControl": "",
     "body": {
       "code": "artifact_service_unavailable",
-      "id": "Http.ArtifactServiceUnavailable",
+      "id": "Artifact.ArtifactServiceUnavailable",
       "kind": "Unavailable",
       "message": "artifact service unavailable"
     }
@@ -95,7 +95,7 @@
     "cacheControl": "",
     "body": {
       "code": "doctor_session_not_found",
-      "id": "Http.DoctorSessionNotFound",
+      "id": "Artifact.DoctorSessionNotFound",
       "kind": "NotFound",
       "message": "session not found"
     }

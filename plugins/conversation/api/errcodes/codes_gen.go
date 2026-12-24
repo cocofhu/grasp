@@ -4,7 +4,6 @@ package conversationcodes
 import apperr "github.com/cocofhu/grasp/kernel/errors"
 
 const (
-	ArtifactRecordNotFound      apperr.Code = "artifact_record_not_found"
 	AttachmentNotFound          apperr.Code = "attachment_not_found"
 	ClientMessageIDInvalid      apperr.Code = "client_message_id_invalid"
 	ConversationQueueFull       apperr.Code = "conversation_queue_full"
@@ -20,18 +19,17 @@ const (
 	QueueOrderIncomplete        apperr.Code = "queue_order_incomplete"
 	QueueOrderRequired          apperr.Code = "queue_order_required"
 	ReferenceScopeUnavailable   apperr.Code = "reference_scope_unavailable"
-	SessionActive               apperr.Code = "session_active"
 	SessionBusy                 apperr.Code = "session_busy"
 	SessionCloseRequired        apperr.Code = "session_close_required"
 	SessionClosed               apperr.Code = "session_closed"
 	SessionError                apperr.Code = "session_error"
 	SessionNotFound             apperr.Code = "session_not_found"
-	SessionNotRunning           apperr.Code = "session_not_running"
 	SessionRecovering           apperr.Code = "session_recovering"
 	StatsRangeInvalid           apperr.Code = "stats_range_invalid"
 	StatsTimezoneInvalid        apperr.Code = "stats_timezone_invalid"
 	StatsWindowInvalid          apperr.Code = "stats_window_invalid"
 	SteerDeliveryUnknown        apperr.Code = "steer_delivery_unknown"
+	TokenPricingInvalid         apperr.Code = "token_pricing_invalid"
 	TokenStatsTimeout           apperr.Code = "token_stats_timeout"
 	TurnNotFound                apperr.Code = "turn_not_found"
 	UTCOffsetInvalid            apperr.Code = "utc_offset_invalid"
@@ -43,7 +41,6 @@ func init() {
 		id   string
 		kind apperr.Kind
 	}{
-		{ArtifactRecordNotFound, "Conversation.ArtifactRecordNotFound", apperr.KindNotFound},
 		{AttachmentNotFound, "Conversation.AttachmentNotFound", apperr.KindNotFound},
 		{ClientMessageIDInvalid, "Conversation.ClientMessageIDInvalid", apperr.KindInvalidArgument},
 		{ConversationQueueFull, "Conversation.ConversationQueueFull", apperr.KindResourceExhausted},
@@ -59,18 +56,17 @@ func init() {
 		{QueueOrderIncomplete, "Conversation.QueueOrderIncomplete", apperr.KindConflict},
 		{QueueOrderRequired, "Conversation.QueueOrderRequired", apperr.KindConflict},
 		{ReferenceScopeUnavailable, "Conversation.ReferenceScopeUnavailable", apperr.KindInvalidArgument},
-		{SessionActive, "Conversation.SessionActive", apperr.KindConflict},
 		{SessionBusy, "Conversation.SessionBusy", apperr.KindConflict},
 		{SessionCloseRequired, "Conversation.SessionCloseRequired", apperr.KindConflict},
 		{SessionClosed, "Conversation.SessionClosed", apperr.KindConflict},
 		{SessionError, "Conversation.SessionError", apperr.KindConflict},
 		{SessionNotFound, "Conversation.SessionNotFound", apperr.KindNotFound},
-		{SessionNotRunning, "Conversation.SessionNotRunning", apperr.KindConflict},
 		{SessionRecovering, "Conversation.SessionRecovering", apperr.KindUnavailable},
 		{StatsRangeInvalid, "Conversation.StatsRangeInvalid", apperr.KindInvalidArgument},
 		{StatsTimezoneInvalid, "Conversation.StatsTimezoneInvalid", apperr.KindInvalidArgument},
 		{StatsWindowInvalid, "Conversation.StatsWindowInvalid", apperr.KindInvalidArgument},
 		{SteerDeliveryUnknown, "Conversation.SteerDeliveryUnknown", apperr.KindConflict},
+		{TokenPricingInvalid, "Conversation.TokenPricingInvalid", apperr.KindInvalidArgument},
 		{TokenStatsTimeout, "Conversation.TokenStatsTimeout", apperr.KindTimeout},
 		{TurnNotFound, "Conversation.TurnNotFound", apperr.KindNotFound},
 		{UTCOffsetInvalid, "Conversation.UTCOffsetInvalid", apperr.KindInvalidArgument},

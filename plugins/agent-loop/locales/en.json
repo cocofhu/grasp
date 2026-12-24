@@ -2,10 +2,6 @@
   "errors": {
     "command_has_attachments": "Remove attachments, references, and annotations and send /new or /compact on its own.",
     "content_required": "Enter a message.",
-    "desktop_control_unavailable": "Desktop control is unavailable.",
-    "desktop_holder_invalid": "Desktop control must be assigned to the user or the Agent.",
-    "desktop_preview_unavailable": "The remote desktop preview is unavailable.",
-    "desktop_status_unavailable": "The desktop status is unavailable.",
     "direct_preview_unavailable": "There is no active direct preview for this app.",
     "feedback_content_required": "Enter feedback or attach an image.",
     "preview_feedback_unavailable": "Preview feedback is unavailable.",

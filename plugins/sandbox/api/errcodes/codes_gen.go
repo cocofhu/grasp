@@ -4,11 +4,14 @@ package sandboxcodes
 import apperr "github.com/cocofhu/grasp/kernel/errors"
 
 const (
+	DesktopControlUnavailable  apperr.Code = "desktop_control_unavailable"
+	DesktopHolderInvalid       apperr.Code = "desktop_holder_invalid"
+	DesktopPreviewUnavailable  apperr.Code = "desktop_preview_unavailable"
+	DesktopStatusUnavailable   apperr.Code = "desktop_status_unavailable"
 	KeepAliveRequired          apperr.Code = "keep_alive_required"
 	PausePending               apperr.Code = "pause_pending"
 	SandboxBackupTooLarge      apperr.Code = "sandbox_backup_too_large"
 	SandboxBridgeNotReady      apperr.Code = "sandbox_bridge_not_ready"
-	SandboxBusy                apperr.Code = "sandbox_busy"
 	SandboxCapacityUnavailable apperr.Code = "sandbox_capacity_unavailable"
 	SandboxDestroyBusy         apperr.Code = "sandbox_destroy_busy"
 	SandboxIDInvalid           apperr.Code = "sandbox_id_invalid"
@@ -19,6 +22,7 @@ const (
 	SandboxNotReady            apperr.Code = "sandbox_not_ready"
 	SandboxNotRunning          apperr.Code = "sandbox_not_running"
 	SandboxRecoveryFailed      apperr.Code = "sandbox_recovery_failed"
+	SandboxServiceUnavailable  apperr.Code = "sandbox_service_unavailable"
 	SandboxWorkspaceBusy       apperr.Code = "sandbox_workspace_busy"
 )
 
@@ -28,11 +32,14 @@ func init() {
 		id   string
 		kind apperr.Kind
 	}{
+		{DesktopControlUnavailable, "Sandbox.DesktopControlUnavailable", apperr.KindUnavailable},
+		{DesktopHolderInvalid, "Sandbox.DesktopHolderInvalid", apperr.KindInvalidArgument},
+		{DesktopPreviewUnavailable, "Sandbox.DesktopPreviewUnavailable", apperr.KindUnavailable},
+		{DesktopStatusUnavailable, "Sandbox.DesktopStatusUnavailable", apperr.KindUnavailable},
 		{KeepAliveRequired, "Sandbox.KeepAliveRequired", apperr.KindInvalidArgument},
 		{PausePending, "Sandbox.PausePending", apperr.KindUnavailable},
 		{SandboxBackupTooLarge, "Sandbox.SandboxBackupTooLarge", apperr.KindResourceExhausted},
 		{SandboxBridgeNotReady, "Sandbox.SandboxBridgeNotReady", apperr.KindUnavailable},
-		{SandboxBusy, "Sandbox.SandboxBusy", apperr.KindConflict},
 		{SandboxCapacityUnavailable, "Sandbox.SandboxCapacityUnavailable", apperr.KindUnavailable},
 		{SandboxDestroyBusy, "Sandbox.SandboxDestroyBusy", apperr.KindConflict},
 		{SandboxIDInvalid, "Sandbox.SandboxIDInvalid", apperr.KindInvalidArgument},
@@ -43,6 +50,7 @@ func init() {
 		{SandboxNotReady, "Sandbox.SandboxNotReady", apperr.KindUnavailable},
 		{SandboxNotRunning, "Sandbox.SandboxNotRunning", apperr.KindConflict},
 		{SandboxRecoveryFailed, "Sandbox.SandboxRecoveryFailed", apperr.KindInternalError},
+		{SandboxServiceUnavailable, "Sandbox.SandboxServiceUnavailable", apperr.KindUnavailable},
 		{SandboxWorkspaceBusy, "Sandbox.SandboxWorkspaceBusy", apperr.KindConflict},
 	} {
 		apperr.MustRegister(d.code, d.id, d.kind)

@@ -2,10 +2,6 @@
   "errors": {
     "command_has_attachments": "请单独发送 /new 或 /compact，移除附件、引用和标注后再试",
     "content_required": "消息不能为空",
-    "desktop_control_unavailable": "桌面控制暂不可用。",
-    "desktop_holder_invalid": "桌面控制权只能分配给用户或 Agent。",
-    "desktop_preview_unavailable": "远程桌面预览暂不可用。",
-    "desktop_status_unavailable": "桌面状态暂不可用。",
     "direct_preview_unavailable": "此应用当前没有可用的直连预览。",
     "feedback_content_required": "请输入反馈内容或添加图片。",
     "preview_feedback_unavailable": "预览反馈暂不可用。",

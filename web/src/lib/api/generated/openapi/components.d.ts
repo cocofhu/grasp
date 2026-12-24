@@ -2046,7 +2046,7 @@ export interface components {
                 /**
                  * @example {
                  *       "code": "artifact_revision_invalid",
-                 *       "id": "Http.ArtifactRevisionInvalid",
+                 *       "id": "Artifact.ArtifactRevisionInvalid",
                  *       "kind": "InvalidArgument",
                  *       "message": "The artifact revision must be a positive integer"
                  *     }
@@ -2113,7 +2113,7 @@ export interface components {
                 /**
                  * @example {
                  *       "code": "artifact_record_not_found",
-                 *       "id": "Conversation.ArtifactRecordNotFound",
+                 *       "id": "Artifact.ArtifactRecordNotFound",
                  *       "kind": "NotFound",
                  *       "message": "artifact not found"
                  *     }
@@ -2130,7 +2130,7 @@ export interface components {
                 /**
                  * @example {
                  *       "code": "artifact_file_unavailable",
-                 *       "id": "Http.ArtifactFileUnavailable",
+                 *       "id": "Artifact.ArtifactFileUnavailable",
                  *       "kind": "Unavailable",
                  *       "message": "The artifact file is unavailable"
                  *     }
@@ -2221,7 +2221,7 @@ export interface components {
                 /**
                  * @example {
                  *       "code": "artifact_record_not_found",
-                 *       "id": "Conversation.ArtifactRecordNotFound",
+                 *       "id": "Artifact.ArtifactRecordNotFound",
                  *       "kind": "NotFound",
                  *       "message": "artifact not found"
                  *     }

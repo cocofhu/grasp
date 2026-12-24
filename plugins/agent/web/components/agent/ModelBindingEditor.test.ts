@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { mount, flushPromises } from '@vue/test-utils'
-import { modelSettingsMessages } from '@/test/modelSettingsMessages'
+import { modelSettingsMessages } from '../../test/modelSettingsMessages'
 import { createI18n } from 'vue-i18n'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import ModelBindingEditor from './ModelBindingEditor.vue'

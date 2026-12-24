@@ -248,7 +248,7 @@ describe('reactArtifactPreview helpers', () => {
     })
 
     it('persists and restores openNames + activeTab under the session id', () => {
-      expect(stageOpenStateStorageKey('ss-unit-run')).toBe('appr.reactStageOpen:ss-unit-run')
+      expect(stageOpenStateStorageKey('ss-unit-run')).toBe('grasp.reactStageOpen:ss-unit-run')
       saveStageOpenState('ss-unit-run', {
         openNames: ['page.html', 'research.json'],
         activeTab: previewTabId('research.json'),

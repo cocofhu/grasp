@@ -13,7 +13,6 @@
     "repository_in_use": "仓库仍被工作区引用，无法删除。{locations}",
     "repository_not_found": "仓库不存在",
     "sandbox_checkout_mismatch": "沙箱仍在运行。请在终端检查工作区 {path}，确认当前分支为 {branch} 后再停止沙箱。",
-    "sandbox_service_unavailable": "沙箱服务暂不可用。",
     "workspace_nested_repository": "无法创建独立副本。请先将内嵌 Git 仓库 {path} 移出工作区，或在源仓库中忽略它。",
     "workspace_unavailable": "工作区暂不可用。"
   },

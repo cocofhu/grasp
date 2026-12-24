@@ -1,10 +1,13 @@
 {
   "errors": {
+    "desktop_control_unavailable": "Desktop control is unavailable.",
+    "desktop_holder_invalid": "Desktop control must be assigned to the user or the Agent.",
+    "desktop_preview_unavailable": "The remote desktop preview is unavailable.",
+    "desktop_status_unavailable": "The desktop status is unavailable.",
     "keep_alive_required": "Specify true or false for keepAlive.",
     "pause_pending": "The sandbox is saving a snapshot. Try again shortly.",
     "sandbox_backup_too_large": "The compressed workspace exceeds the backup limit. The sandbox is still running. Run /opt/grasp-runtime/current/scripts/retained-worktrees.py in its terminal to check disk usage, or ask an administrator to review sandbox_backup.max_bytes.",
     "sandbox_bridge_not_ready": "The sandbox started but its session service is not ready yet: {detail}",
-    "sandbox_busy": "An Agent turn is still running in the sandbox, so a confirmation would wait behind it. Stop that turn before confirming.",
     "sandbox_capacity_unavailable": "Sandbox capacity information is unavailable.",
     "sandbox_destroy_busy": "The sandbox is running a task and cannot be destroyed.",
     "sandbox_id_invalid": "The sandbox ID is invalid.",
@@ -15,6 +18,7 @@
     "sandbox_not_ready": "The sandbox is not ready yet.",
     "sandbox_not_running": "The sandbox container is not running (status: {status}).",
     "sandbox_recovery_failed": "Restoring the sandbox did not finish; you can retry: {detail}",
+    "sandbox_service_unavailable": "The sandbox service is unavailable.",
     "sandbox_workspace_busy": "The sandbox is still running. Disconnect your local IDE from SSH and wait for file changes to finish before trying again."
   },
   "pages": {

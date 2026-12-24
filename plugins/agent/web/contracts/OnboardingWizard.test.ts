@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { modelSettingsMessages } from '@/test/modelSettingsMessages'
+import { modelSettingsMessages } from '../test/modelSettingsMessages'
 import { mount, flushPromises } from '@vue/test-utils'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import OnboardingWizard from './OnboardingWizard.vue'

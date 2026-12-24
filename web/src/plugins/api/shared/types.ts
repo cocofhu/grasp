@@ -1,4 +1,4 @@
-import type { MessageReference, TokenAccountingStatus } from '../transport/apiTypes'
+import type { TokenAccountingStatus } from '../transport/apiTypes'
 import type { components } from '../../../lib/api/generated/openapi'
 import type { ContextCommand } from '@plugins/conversation/web/contracts/chatCommands'
 
@@ -45,7 +45,7 @@ export interface TokenStatsModel {
   outputTokens?: number
   cacheReadTokens?: number
   cacheWriteTokens?: number
-  /** 「未知/未分桶」. Shown in ranking only when it ranks in Top10; otherwise its usage is folded into other. */
+  /** True for unattributed usage. Only a top-ten bucket is shown separately. */
   unknown?: boolean
   /** Top10 remainder (may include unknown usage that did not qualify). other is not unknown. */
   other?: boolean
@@ -222,7 +222,7 @@ export interface ModelTokenUsage extends TokenUsage {
   filled?: boolean
 }
 
-/** modelKey → bucket (keys are ingest-merged;「未知/未分桶」when the model is unknown). */
+/** Model key to usage, with the reserved key __unknown__ for unattributed tokens. */
 export type TokenUsageByModel = Record<string, ModelTokenUsage>
 
 /** Frozen execution identity of one reply; never inferred from current settings. */
@@ -360,73 +360,6 @@ export interface ReactAnnotation {
   outerHTML?: string
 }
 
-export interface ClarifyTurn extends ChatMessageMetadata {
-  files?: ArtifactAttachment[]
-  /** Sender identity shared by the live request and its persisted reply group. */
-  clientMessageId?: string
-  role: 'agent' | 'human'
-  text: string
-  at: string
-  images?: ClarifyImage[]
-  // Structured choice questions the agent raised this turn (ask_question MCP
-  // tool). The UI renders the latest such turn as selectable cards.
-  questions?: ReactQuestion[]
-  // Plaintext env-collection forms the agent raised this turn (ask_form MCP
-  // tool, preflight). Persisted like questions so the inbox can re-render.
-  forms?: ReactForm[]
-  // Precise field/element annotations the human attached this review turn.
-  annotations?: ReactAnnotation[]
-  /** Sessions / Issues / PRs the human @-referenced on this turn. */
-  references?: MessageReference[]
-  /** Live variant request this human turn came from (preview page). */
-  live?: { sid: string; op: string; variant?: number; prompt?: string; generated?: boolean }
-  /** Agent turn stopped mid-stream by 轮级 Cancel; partial text retained. */
-  interrupted?: boolean
-  /** Sandbox turn id persisted with this assistant reply (plan g1.1). */
-  opId?: string
-  /** Live streaming agent bubble (not yet persisted). */
-  streaming?: boolean
-  /**
-   * Accepted on this page before the transcript snapshot contains it.
-   * A shorter or busy snapshot must not drop the row.
-   */
-  localPending?: boolean
-  /**
-   * Earlier agent row of the same user message. Keeps its text, no「已完成」.
-   */
-  handoff?: boolean
-  /**
-   * Streaming / persisted agent thought (ACP kind=thought). Kept separate from
-   * `text` so message arrival does not erase the thought block.
-   */
-  thought?: string
-  /** Tool calls of this agent turn (name + status only; live ACP or persisted). */
-  tools?: AgentTool[]
-  /** Thought / tool / message steps in order; rendered instead of the rails when set. */
-  parts?: AgentPart[]
-  /**
-   * Wall clock when this reply started outputting (this page session). A
-   * takeover's opening turn carries it from the server: the auto phase's start.
-   */
-  startedAt?: string
-  /** Wall clock when this reply stopped (takeover opening turn: when the takeover took effect). */
-  endedAt?: string
-  /**
-   * Aggregated ACP timeline behind this turn (prompt stripped). Today only the
-   * opening agent turn of a takeover conversation carries it: the interrupted
-   * auto phase. Absent when there are none.
-   */
-  events?: AcpEvent[]
-  /** Platform queue item that produced this row; a request and its replies share it. */
-  turnId?: string
-  /** How this reply's turn ended (agent rows, server-decided). */
-  outcome?: DialogueOutcome
-  /** Failure detail when outcome is failed. */
-  error?: string
-}
-
-export type DialogueOutcome = 'ok' | 'empty' | 'failed' | 'interrupted' | 'dropped'
-
 /** One tool call shown in the folded tool row of an agent turn. */
 export interface AgentTool {
   title: string
@@ -436,5 +369,3 @@ export interface AgentTool {
   output?: string
   durationMs?: number
 }
-
-// FSM 状态轨迹:进入/离开状态、触发的转移、回滚事件

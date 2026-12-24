@@ -13,7 +13,6 @@
     "repository_in_use": "This repository is still in use and cannot be deleted. {locations}",
     "repository_not_found": "The repository was not found.",
     "sandbox_checkout_mismatch": "The sandbox is still running. In the terminal, check the workspace at {path} and make sure it is on branch {branch} before stopping the sandbox.",
-    "sandbox_service_unavailable": "The sandbox service is unavailable.",
     "workspace_nested_repository": "Cannot create an isolated copy. Move the nested Git repository {path} outside the workspace or ignore it in the source repository.",
     "workspace_unavailable": "The workspace is unavailable."
   },

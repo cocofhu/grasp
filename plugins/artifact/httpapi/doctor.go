@@ -13,7 +13,7 @@ import (
 	"github.com/google/uuid"
 
 	apperr "github.com/cocofhu/grasp/kernel/errors"
-	httpcodes "github.com/cocofhu/grasp/plugins/http/api/errcodes"
+	artifactcodes "github.com/cocofhu/grasp/plugins/artifact/api/errcodes"
 	transport "github.com/cocofhu/grasp/plugins/http/artifacts"
 	mcp "github.com/cocofhu/grasp/plugins/mcp/host"
 )
@@ -50,7 +50,7 @@ func (h *doctorSessions) serve(c *gin.Context) {
 		return
 	}
 	if h.cfg.MCP == nil || h.cfg.Artifacts() == nil {
-		h.cfg.WriteError(c, apperr.New(http.StatusServiceUnavailable, httpcodes.ArtifactServiceUnavailable, "artifact service unavailable", nil))
+		h.cfg.WriteError(c, apperr.New(http.StatusServiceUnavailable, artifactcodes.ArtifactServiceUnavailable, "artifact service unavailable", nil))
 		return
 	}
 
@@ -59,7 +59,7 @@ func (h *doctorSessions) serve(c *gin.Context) {
 		h.startDoctorArtifactSession(c)
 	case http.MethodDelete:
 		if err := h.cleanupDoctorArtifactSession(c.Param("id"), c.GetHeader("X-Grasp-Doctor-Cleanup")); err != nil {
-			h.cfg.WriteError(c, apperr.New(http.StatusNotFound, httpcodes.DoctorSessionNotFound, "session not found", nil))
+			h.cfg.WriteError(c, apperr.New(http.StatusNotFound, artifactcodes.DoctorSessionNotFound, "session not found", nil))
 			return
 		}
 		c.Status(http.StatusNoContent)

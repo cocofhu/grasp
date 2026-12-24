@@ -1,7 +1,3 @@
-ArtifactFileUnavailable: {code: artifact_file_unavailable, kind: Unavailable}
-ArtifactRevisionInvalid: {code: artifact_revision_invalid, kind: InvalidArgument}
-ArtifactServiceUnavailable: {code: artifact_service_unavailable, kind: Unavailable}
-DoctorSessionNotFound: {code: doctor_session_not_found, kind: NotFound}
 LimitInvalid: {code: limit_invalid, kind: InvalidArgument}
 LimitTooLarge: {code: limit_too_large, kind: ResourceExhausted}
 PageInvalid: {code: page_invalid, kind: InvalidArgument}

@@ -27,7 +27,7 @@ function mountReport(value = doc, annotate?: Parameters<typeof provideReviewAnno
 describe('review report document', () => {
   it('presents the verdict, findings and actions as readable report headings and prose', () => {
     const wrapper = mountReport()
-    expect(wrapper.get('h2').text()).toContain(pages.pages.product.review.verdictLabels.approve_with_comments)
+    expect(wrapper.get('h2').text()).toContain('通过(附意见)')
     expect(wrapper.findAll('h3')).toHaveLength(2)
     expect(wrapper.get('h4').text()).toBe('补充失败重试覆盖')
     for (const text of ['核心交付已完成，合并前补充一项验证。', 'src/session.ts:42', '当前仅验证成功路径。', '模拟超时并验证重试。', '补充超时用例']) expect(wrapper.text()).toContain(text)

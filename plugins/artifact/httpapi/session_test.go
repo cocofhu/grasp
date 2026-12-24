@@ -65,7 +65,7 @@ func TestCatalogIsolation(t *testing.T) {
 	}
 	engine := gin.New()
 	cfg := transport.Config{
-		Artifacts: func() attachments.Service { return service }, User: func(*gin.Context) (string, bool) { return "alice", true },
+		Artifacts: func() attachments.Service { return checkedFiles{service, otherID, t} }, User: func(*gin.Context) (string, bool) { return "alice", true },
 		Session: func(c *gin.Context, id string) (string, time.Time, bool) {
 			if id != "chat-alice" {
 				c.AbortWithStatus(http.StatusNotFound)
@@ -73,10 +73,8 @@ func TestCatalogIsolation(t *testing.T) {
 			}
 			return "alice", time.Now(), true
 		},
-		WriteError:       func(c *gin.Context, _ error) { c.AbortWithStatus(http.StatusNotFound) },
-		ArtifactNotFound: attachments.ErrNotFound,
-		ServeFile:        func(*gin.Context, bool) { t.Fatal("opened unauthorized stream") },
-		Attachment:       func(name string) string { return name },
+		WriteError: func(c *gin.Context, _ error) { c.AbortWithStatus(http.StatusNotFound) },
+		Attachment: func(name string) string { return name },
 	}
 	httpapi.RegisterArtifactCatalog(engine, cfg)
 	httpapi.RegisterSessionArtifacts(engine.Group("/sessions/:id"), cfg)
@@ -100,4 +98,18 @@ func TestCatalogIsolation(t *testing.T) {
 			}
 		}
 	}
+}
+
+// Fail at the storage boundary even if the handler later responds with 404.
+type checkedFiles struct {
+	attachments.Service
+	forbiddenID string
+	t           *testing.T
+}
+
+func (f checkedFiles) OpenFile(ctx context.Context, ref attachments.FileRef) (attachments.File, error) {
+	if ref.ID == f.forbiddenID {
+		f.t.Fatal("opened unauthorized stream")
+	}
+	return f.Service.OpenFile(ctx, ref)
 }

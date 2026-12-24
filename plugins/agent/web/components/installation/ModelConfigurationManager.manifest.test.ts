@@ -2,7 +2,7 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { createI18n } from 'vue-i18n'
 import { describe, expect, it, vi } from 'vitest'
-import { modelSettingsMessages } from '@/test/modelSettingsMessages'
+import { modelSettingsMessages } from '../../test/modelSettingsMessages'
 import ModelConfigurationManager from './ModelConfigurationManager.vue'
 
 vi.mock('@/plugins/api/shared/regionPolicy', async (importOriginal) => {

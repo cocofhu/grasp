@@ -91,7 +91,7 @@ export function pluginLocales(root = rootDir, selected = selectedPlugins, manife
   const providers = [...selected].map(name => `plugins/${name}`)
   const file = (owner: string, locale: string) => normalizePath(resolve(root, owner, 'locales', `${locale}.json`))
   // Each public host import resolves to exactly one section of the selected product.
-  const sections = ['pages', 'nav', 'route', 'projects', 'agentCapabilities']
+  const sections = ['pages', 'nav', 'route', 'projects', 'agentCapabilities', 'common', 'shell']
   const supported = new Set([...sections, 'errors'])
   const hosts = new Map<string, { locale: string; section: string }>()
   const watched = new Map<string, string>()
@@ -119,7 +119,7 @@ export function pluginLocales(root = rootDir, selected = selectedPlugins, manife
       })
       return `export default ${JSON.stringify(messages)}`
     },
-    // Merge the selected page fragments before Vite transforms the host JSON.
+    // Merge the selected plugin fragments before Vite transforms the host JSON.
     transform(source, id) {
       const fragment = hosts.get(id)
       if (!fragment) return

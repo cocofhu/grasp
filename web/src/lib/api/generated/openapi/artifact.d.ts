@@ -895,7 +895,15 @@ export interface operations {
             206: components["responses"]["ArtifactDownloadRange"];
             304: components["responses"]["ArtifactNotModified"];
             401: components["responses"]["ArtifactUnauthorized"];
-            404: components["responses"]["ArtifactFileNotFound"];
+            /** @description The reference or its pinned artifact revision does not exist. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
             /** @description A request precondition failed */
             412: {
                 headers: {
@@ -904,7 +912,15 @@ export interface operations {
                 content?: never;
             };
             416: components["responses"]["ArtifactInvalidRange"];
-            503: components["responses"]["ArtifactFileUnavailable"];
+            /** @description Reference downloads are disabled or the artifact could not be opened. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
         };
     };
 }

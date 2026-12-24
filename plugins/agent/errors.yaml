@@ -65,7 +65,6 @@ ModelConnectionNotFound: {code: model_connection_not_found, kind: NotFound}
 ModelConnectionRequestInvalid: {code: model_connection_request_invalid, kind: InvalidArgument}
 ModelDiscoveryFailed: {code: model_discovery_failed, kind: InternalError}
 ModelNotInConfiguration: {code: model_not_in_configuration, kind: InvalidArgument}
-ModelSwitchFailed: {code: model_switch_failed, kind: InternalError}
 ModelUnavailable: {code: model_unavailable, kind: InvalidArgument}
 OnboardingModelRequired: {code: onboarding_model_required, kind: InvalidArgument}
 OnboardingUnavailable: {code: onboarding_unavailable, kind: Unavailable}

@@ -4,17 +4,13 @@ package httpcodes
 import apperr "github.com/cocofhu/grasp/kernel/errors"
 
 const (
-	ArtifactFileUnavailable    apperr.Code = "artifact_file_unavailable"
-	ArtifactRevisionInvalid    apperr.Code = "artifact_revision_invalid"
-	ArtifactServiceUnavailable apperr.Code = "artifact_service_unavailable"
-	DoctorSessionNotFound      apperr.Code = "doctor_session_not_found"
-	LimitInvalid               apperr.Code = "limit_invalid"
-	LimitTooLarge              apperr.Code = "limit_too_large"
-	PageInvalid                apperr.Code = "page_invalid"
-	PageSizeInvalid            apperr.Code = "page_size_invalid"
-	PageSizeTooLarge           apperr.Code = "page_size_too_large"
-	ServerHalting              apperr.Code = "server_halting"
-	UploadFileRequired         apperr.Code = "upload_file_required"
+	LimitInvalid       apperr.Code = "limit_invalid"
+	LimitTooLarge      apperr.Code = "limit_too_large"
+	PageInvalid        apperr.Code = "page_invalid"
+	PageSizeInvalid    apperr.Code = "page_size_invalid"
+	PageSizeTooLarge   apperr.Code = "page_size_too_large"
+	ServerHalting      apperr.Code = "server_halting"
+	UploadFileRequired apperr.Code = "upload_file_required"
 )
 
 func init() {
@@ -23,10 +19,6 @@ func init() {
 		id   string
 		kind apperr.Kind
 	}{
-		{ArtifactFileUnavailable, "Http.ArtifactFileUnavailable", apperr.KindUnavailable},
-		{ArtifactRevisionInvalid, "Http.ArtifactRevisionInvalid", apperr.KindInvalidArgument},
-		{ArtifactServiceUnavailable, "Http.ArtifactServiceUnavailable", apperr.KindUnavailable},
-		{DoctorSessionNotFound, "Http.DoctorSessionNotFound", apperr.KindNotFound},
 		{LimitInvalid, "Http.LimitInvalid", apperr.KindInvalidArgument},
 		{LimitTooLarge, "Http.LimitTooLarge", apperr.KindResourceExhausted},
 		{PageInvalid, "Http.PageInvalid", apperr.KindInvalidArgument},

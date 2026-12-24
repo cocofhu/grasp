@@ -4,7 +4,6 @@ package storagecodes
 import apperr "github.com/cocofhu/grasp/kernel/errors"
 
 const (
-	BackupUnavailable    apperr.Code = "backup_unavailable"
 	BlobIDInvalid        apperr.Code = "blob_id_invalid"
 	BlobReadFailed       apperr.Code = "blob_read_failed"
 	BlobStoreUnavailable apperr.Code = "blob_store_unavailable"
@@ -16,7 +15,6 @@ func init() {
 		id   string
 		kind apperr.Kind
 	}{
-		{BackupUnavailable, "Storage.BackupUnavailable", apperr.KindUnavailable},
 		{BlobIDInvalid, "Storage.BlobIDInvalid", apperr.KindInvalidArgument},
 		{BlobReadFailed, "Storage.BlobReadFailed", apperr.KindInternalError},
 		{BlobStoreUnavailable, "Storage.BlobStoreUnavailable", apperr.KindUnavailable},

@@ -24,14 +24,12 @@ type Config struct {
 	Artifacts func() attachments.Service
 	User      func(*gin.Context) (string, bool)
 	Session   func(c *gin.Context, id string) (title string, created time.Time, ok bool)
-	ServeFile func(*gin.Context, bool)
 
 	Page       func(*gin.Context) (page, pageSize int, ok bool)
 	Envelope   func(items any, total, page, pageSize int) gin.H
 	Attachment func(string) string
 
-	WriteError       func(*gin.Context, error)
-	ArtifactNotFound error
+	WriteError func(*gin.Context, error)
 }
 
 // ServeOpenedArtifact writes the same file response for every artifact entry point.

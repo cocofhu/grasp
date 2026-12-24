@@ -123,7 +123,7 @@ describe('AttachmentDropZone', () => {
       await drag(w.element, 'drop', refData())
       expect(w.get('[data-testid="attachment-drop-notice"]').text()).toContain('5')
       await drag(w.element, 'drop', refData('{'))
-      expect(w.get('[data-testid="attachment-drop-notice"]').text()).toBe(common.common.referenceDrop.unsupported)
+      expect(w.get('[data-testid="attachment-drop-notice"]').text()).toBe('这里不支持这类引用')
       w.unmount()
     })
 

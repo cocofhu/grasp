@@ -46,7 +46,7 @@
     "cacheControl": "",
     "body": {
       "code": "sandbox_service_unavailable",
-      "id": "Projects.SandboxServiceUnavailable",
+      "id": "Sandbox.SandboxServiceUnavailable",
       "kind": "Unavailable",
       "message": "sandbox service unavailable"
     }
@@ -68,7 +68,7 @@
     "cacheControl": "",
     "body": {
       "code": "sandbox_service_unavailable",
-      "id": "Projects.SandboxServiceUnavailable",
+      "id": "Sandbox.SandboxServiceUnavailable",
       "kind": "Unavailable",
       "message": "sandbox service unavailable"
     }

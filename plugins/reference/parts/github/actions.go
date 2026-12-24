@@ -11,7 +11,6 @@ import (
 	apperr "github.com/cocofhu/grasp/kernel/errors"
 	"github.com/cocofhu/grasp/kernel/i18n"
 	hostingapi "github.com/cocofhu/grasp/plugins/code-hosting/api"
-	codehostingcodes "github.com/cocofhu/grasp/plugins/code-hosting/api/errcodes"
 	"github.com/cocofhu/grasp/plugins/code-hosting/api/gitref"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/chatref"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/message"
@@ -72,7 +71,7 @@ func searchGitHub(ctx context.Context, github referenceAccess, scope chatref.Ref
 	found, err := search(ctx, req, tokenOf)
 	if err != nil {
 		failure := &chatref.SearchError{Reason: gitref.GitHubUpstream}
-		code := codehostingcodes.GitHubFailed
+		code := referencecodes.GitHubFailed
 		var params map[string]any
 		if ge, ok := err.(*hostingapi.GitHubError); ok {
 			code, params, failure.Reason, failure.RetryAfterMs = ge.TextCode, ge.Params, ge.Code, ge.RetryAfter.Milliseconds()

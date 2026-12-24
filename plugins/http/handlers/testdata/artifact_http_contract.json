@@ -29,7 +29,7 @@
   },
   "detail_not_found": {
     "code": "artifact_record_not_found",
-    "id": "Conversation.ArtifactRecordNotFound",
+    "id": "Artifact.ArtifactRecordNotFound",
     "kind": "NotFound",
     "message": "artifact not found"
   },
@@ -58,13 +58,13 @@
   },
   "file_bad_revision": {
     "code": "artifact_revision_invalid",
-    "id": "Http.ArtifactRevisionInvalid",
+    "id": "Artifact.ArtifactRevisionInvalid",
     "kind": "InvalidArgument",
     "message": "The artifact revision must be a positive integer"
   },
   "file_missing_revision": {
     "code": "artifact_record_not_found",
-    "id": "Conversation.ArtifactRecordNotFound",
+    "id": "Artifact.ArtifactRecordNotFound",
     "kind": "NotFound",
     "message": "artifact not found"
   },
@@ -157,7 +157,7 @@
   },
   "version_invalid": {
     "code": "artifact_revision_invalid",
-    "id": "Http.ArtifactRevisionInvalid",
+    "id": "Artifact.ArtifactRevisionInvalid",
     "kind": "InvalidArgument",
     "message": "invalid revision"
   },

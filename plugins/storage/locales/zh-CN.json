@@ -1,6 +1,5 @@
 {
   "errors": {
-    "backup_unavailable": "工作区备份不可用",
     "blob_id_invalid": "附件 ID 无效。",
     "blob_read_failed": "无法读取附件。",
     "blob_store_unavailable": "附件存储暂不可用。"

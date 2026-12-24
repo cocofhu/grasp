@@ -50,7 +50,6 @@ const (
 	SettingBelowMin              apperr.Code = "setting_below_min"
 	SettingMemoryTooSmall        apperr.Code = "setting_memory_too_small"
 	SetupComplete                apperr.Code = "setup_complete"
-	TokenPricingInvalid          apperr.Code = "token_pricing_invalid"
 )
 
 func init() {
@@ -105,7 +104,6 @@ func init() {
 		{SettingBelowMin, "Identity.SettingBelowMin", apperr.KindInvalidArgument},
 		{SettingMemoryTooSmall, "Identity.SettingMemoryTooSmall", apperr.KindInvalidArgument},
 		{SetupComplete, "Identity.SetupComplete", apperr.KindConflict},
-		{TokenPricingInvalid, "Identity.TokenPricingInvalid", apperr.KindInvalidArgument},
 	} {
 		apperr.MustRegister(d.code, d.id, d.kind)
 	}

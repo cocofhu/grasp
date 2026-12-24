@@ -13,13 +13,34 @@ import (
 	apperr "github.com/cocofhu/grasp/kernel/errors"
 	artifactcodes "github.com/cocofhu/grasp/plugins/artifact/api/errcodes"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/attachments"
-	httpcodes "github.com/cocofhu/grasp/plugins/http/api/errcodes"
 	transport "github.com/cocofhu/grasp/plugins/http/artifacts"
 )
 
 const artifactGroupingSession = "session"
 
 type artifactRoutes struct{ transport.Config }
+
+var errArtifactRecordNotFound = apperr.New(http.StatusNotFound, artifactcodes.ArtifactRecordNotFound, "artifact not found", nil)
+
+func (h *artifactRoutes) serveFile(c *gin.Context, download bool) {
+	var revision int
+	if raw := c.Query("revision"); raw != "" {
+		value, err := strconv.Atoi(raw)
+		if err != nil || value < 1 {
+			h.WriteError(c, apperr.New(http.StatusBadRequest, artifactcodes.ArtifactRevisionInvalid, "The artifact revision must be a positive integer", nil))
+			return
+		}
+		revision = value
+	}
+	ref := attachments.FileRef{ID: c.Param("id"), Revision: revision}
+	file, err := h.Artifacts().OpenFile(c.Request.Context(), ref)
+	if err != nil {
+		h.WriteError(c, err)
+		return
+	}
+	defer func() { _ = file.Reader.Close() }()
+	transport.ServeOpenedArtifact(c, file, download)
+}
 
 // ListArtifacts pages only the requesting user's conversations.
 func (h *artifactRoutes) ListArtifacts(c *gin.Context) {
@@ -53,7 +74,7 @@ func (h *artifactRoutes) authorize(c *gin.Context) {
 		return
 	}
 	if !h.Artifacts().Owned(c.Request.Context(), c.Param("id"), user) {
-		h.WriteError(c, h.ArtifactNotFound)
+		h.WriteError(c, errArtifactRecordNotFound)
 		c.Abort()
 	}
 }
@@ -63,7 +84,7 @@ func (h *artifactRoutes) authorize(c *gin.Context) {
 func (h *artifactRoutes) ArtifactContent(c *gin.Context) {
 	a, ok := h.Artifacts().GetByID(c.Request.Context(), c.Param("id"))
 	if !ok {
-		h.WriteError(c, h.ArtifactNotFound)
+		h.WriteError(c, errArtifactRecordNotFound)
 		return
 	}
 
@@ -92,7 +113,7 @@ func (h *artifactRoutes) ArtifactContent(c *gin.Context) {
 func (h *artifactRoutes) ArtifactVersions(c *gin.Context) {
 	a, ok := h.Artifacts().GetByID(c.Request.Context(), c.Param("id"))
 	if !ok {
-		h.WriteError(c, h.ArtifactNotFound)
+		h.WriteError(c, errArtifactRecordNotFound)
 		return
 	}
 	versions, err := h.Artifacts().ListVersions(c.Request.Context(), a.ID)
@@ -107,12 +128,12 @@ func (h *artifactRoutes) ArtifactVersions(c *gin.Context) {
 func (h *artifactRoutes) ArtifactVersionContent(c *gin.Context) {
 	a, ok := h.Artifacts().GetByID(c.Request.Context(), c.Param("id"))
 	if !ok {
-		h.WriteError(c, h.ArtifactNotFound)
+		h.WriteError(c, errArtifactRecordNotFound)
 		return
 	}
 	rev, err := strconv.Atoi(c.Param("rev"))
 	if err != nil || rev < 1 {
-		h.WriteError(c, apperr.New(http.StatusBadRequest, httpcodes.ArtifactRevisionInvalid, "invalid revision", nil))
+		h.WriteError(c, apperr.New(http.StatusBadRequest, artifactcodes.ArtifactRevisionInvalid, "invalid revision", nil))
 		return
 	}
 	ver, ok := h.Artifacts().GetVersion(c.Request.Context(), a.ID, rev)
@@ -138,12 +159,12 @@ func (h *artifactRoutes) ArtifactVersionContent(c *gin.Context) {
 }
 
 func (h *artifactRoutes) DownloadArtifact(c *gin.Context) {
-	h.ServeFile(c, true)
+	h.serveFile(c, true)
 }
 
 // ArtifactRaw serves browser media with native Range/HEAD support. Only safe
 // preview types are inline; active documents use the existing isolated preview.
-func (h *artifactRoutes) ArtifactRaw(c *gin.Context) { h.ServeFile(c, false) }
+func (h *artifactRoutes) ArtifactRaw(c *gin.Context) { h.serveFile(c, false) }
 
 func (h *artifactRoutes) SessionArtifacts(c *gin.Context) {
 	id := c.Param("id")
@@ -162,7 +183,7 @@ func (h *artifactRoutes) DeleteArtifact(c *gin.Context) {
 	if err := h.Artifacts().DeleteByID(c.Request.Context(), c.Param("id")); err != nil {
 		switch {
 		case errors.Is(err, attachments.ErrNotFound):
-			h.WriteError(c, h.ArtifactNotFound)
+			h.WriteError(c, errArtifactRecordNotFound)
 		default:
 			h.WriteError(c, err)
 		}

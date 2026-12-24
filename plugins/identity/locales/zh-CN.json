@@ -45,8 +45,7 @@
     "ssh_key_not_found": "公钥不存在",
     "ssh_key_rsa_too_short": "RSA 公钥至少需要 2048 位",
     "ssh_key_type_unsupported": "不支持 {type} 类型的公钥，请使用 ed25519、ECDSA 或 RSA",
-    "ssh_keys_unavailable": "SSH 密钥暂不可用。",
-    "token_pricing_invalid": "Token 价格设置无效。"
+    "ssh_keys_unavailable": "SSH 密钥暂不可用。"
   },
   "pages": {
     "account": {

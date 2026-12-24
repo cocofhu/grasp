@@ -1,6 +1,5 @@
 {
   "errors": {
-    "artifact_record_not_found": "找不到该产物。",
     "attachment_not_found": "找不到该附件。",
     "client_message_id_invalid": "消息 ID 必须是 UUID。",
     "conversation_queue_full": "会话排队已满，请稍候",
@@ -16,18 +15,17 @@
     "queue_order_incomplete": "队列已变化，请刷新后再调整消息顺序。",
     "queue_order_required": "请提供排队消息的新顺序。",
     "reference_scope_unavailable": "此预览无法搜索引用。",
-    "session_active": "会话仍在运行，无需重新启动",
     "session_busy": "请等待当前回复结束后再停止",
     "session_close_required": "请先关闭会话再删除",
     "session_closed": "会话已关闭，请先重新启动",
     "session_error": "沙箱不可用，请重新启动会话",
     "session_not_found": "会话不存在",
-    "session_not_running": "会话未在运行",
     "session_recovering": "工作区和消息队列正在恢复，请稍后重试",
     "stats_range_invalid": "Token 用量统计的日期范围无效。",
     "stats_timezone_invalid": "请选择有效的 Token 用量统计时区。",
     "stats_window_invalid": "请选择有效的 Token 用量统计时段。",
     "steer_delivery_unknown": "无法确认 Agent 是否收到了这条插话。请先检查会话记录，避免重复发送。",
+    "token_pricing_invalid": "Token 价格设置无效。",
     "token_stats_timeout": "Token 用量查询超时，请重试。",
     "turn_not_found": "排队消息不存在",
     "utc_offset_invalid": "UTC 偏移量必须是整数分钟。"
@@ -971,6 +969,32 @@
         "label": "读取历史",
         "desc": "查看本会话中较早的消息。"
       }
+    }
+  },
+  "shell": {
+    "statusMetrics": {
+      "accountingIncomplete": "部分回合的用量缺失、尚未同步或来自未核验的历史记录，当前仅显示已记录的 Token。",
+      "aria": "平台状态指标",
+      "tokens": "累计 Token",
+      "today": "今日 Token",
+      "running": "执行中",
+      "cardTokenTitle": "Token",
+      "openStats": "进入统计",
+      "openChats": "进入会话",
+      "cardSessionTitle": "活跃会话"
+    },
+    "notifications": {
+      "title": "通知",
+      "unreadCount": "{n} 条未读",
+      "empty": "暂无通知",
+      "emptyHint": "执行完成或失败后才会出现在这里",
+      "moreHint": "还有 {n} 条未展示",
+      "viewAll": "查看全部通知",
+      "markAllRead": "全部已读",
+      "beforeBaseline": "基线前·不计未读",
+      "clickForDetail": "查看会话",
+      "neutralTitle": "{name} · {status}",
+      "emptySessionsHint": "进行中的任务请前往对应会话查看"
     }
   }
 }

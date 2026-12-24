@@ -66,8 +66,7 @@ export function bindingProblem(binding: ModelBinding | ConcreteModelBinding | un
 }
 
 /** Model routing copy in the UI language, from common.routing. */
-import type { RoutingCopy } from '@/plugins/api/product'
-export type { RoutingCopy } from '@/plugins/api/product'
+export type RoutingCopy = Record<keyof (typeof import('../../locales/en.json'))['common']['routing'], string>
 
 export function useRoutingCopy() {
   const { t, tm } = useI18n()

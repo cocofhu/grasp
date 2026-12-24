@@ -19,6 +19,18 @@ it('assembles selected plugins without a browser and resolves every label in bot
   expect(ui.pages.some(page => page.layout === 'login')).toBe(true)
   for (const language of ['zh-CN', 'en'] as const) {
     const messages = await loadLocaleMessages(language)
+    for (const [owner, keys] of Object.entries({
+      artifact: ['pages.product', 'common.artifactLabels', 'errors.artifact_record_not_found'],
+      reference: ['common.referenceDrop', 'errors.github_rate_limited'],
+      agent: ['common.routing', 'common.effort'],
+      conversation: ['shell.statusMetrics', 'shell.notifications'],
+    })) {
+      for (const key of keys) {
+        const check = expect(messages, language + ' ' + key)
+        if (selectedPlugins.has(owner)) check.toHaveProperty(key)
+        else check.not.toHaveProperty(key)
+      }
+    }
     const labels = [
       ...ui.pages.map(page => [page.id, page.titleKey]),
       ...ui.menus.flatMap(menu => [[menu.id, menu.labelKey], [menu.id, menu.groupKey]]),

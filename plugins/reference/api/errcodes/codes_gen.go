@@ -4,15 +4,30 @@ package referencecodes
 import apperr "github.com/cocofhu/grasp/kernel/errors"
 
 const (
-	ReferenceArtifactNotFound apperr.Code = "reference_artifact_not_found"
-	ReferenceGitHubInvalid    apperr.Code = "reference_github_invalid"
-	ReferenceKindInvalid      apperr.Code = "reference_kind_invalid"
-	ReferenceLaneInvalid      apperr.Code = "reference_lane_invalid"
-	ReferenceLimit            apperr.Code = "reference_limit"
-	ReferenceRevisionInvalid  apperr.Code = "reference_revision_invalid"
-	ReferenceRevisionNotFound apperr.Code = "reference_revision_not_found"
-	ReferenceSessionNotFound  apperr.Code = "reference_session_not_found"
-	SelfReference             apperr.Code = "self_reference"
+	GitHubDiscussionFailed     apperr.Code = "github_discussion_failed"
+	GitHubDiscussionForbidden  apperr.Code = "github_discussion_forbidden"
+	GitHubDiscussionNotFound   apperr.Code = "github_discussion_not_found"
+	GitHubFailed               apperr.Code = "github_failed"
+	GitHubForbidden            apperr.Code = "github_forbidden"
+	GitHubNotFound             apperr.Code = "github_not_found"
+	GitHubPageLimit            apperr.Code = "github_page_limit"
+	GitHubQualifierScoped      apperr.Code = "github_qualifier_scoped"
+	GitHubQualifierUnsupported apperr.Code = "github_qualifier_unsupported"
+	GitHubRateLimited          apperr.Code = "github_rate_limited"
+	GitHubRequestInvalid       apperr.Code = "github_request_invalid"
+	GitHubResponseInvalid      apperr.Code = "github_response_invalid"
+	GitHubStatus               apperr.Code = "github_status"
+	GitHubTimeout              apperr.Code = "github_timeout"
+	GitHubUnauthorized         apperr.Code = "github_unauthorized"
+	ReferenceArtifactNotFound  apperr.Code = "reference_artifact_not_found"
+	ReferenceGitHubInvalid     apperr.Code = "reference_github_invalid"
+	ReferenceKindInvalid       apperr.Code = "reference_kind_invalid"
+	ReferenceLaneInvalid       apperr.Code = "reference_lane_invalid"
+	ReferenceLimit             apperr.Code = "reference_limit"
+	ReferenceRevisionInvalid   apperr.Code = "reference_revision_invalid"
+	ReferenceRevisionNotFound  apperr.Code = "reference_revision_not_found"
+	ReferenceSessionNotFound   apperr.Code = "reference_session_not_found"
+	SelfReference              apperr.Code = "self_reference"
 )
 
 func init() {
@@ -21,6 +36,21 @@ func init() {
 		id   string
 		kind apperr.Kind
 	}{
+		{GitHubDiscussionFailed, "Reference.GitHubDiscussionFailed", apperr.KindInternalError},
+		{GitHubDiscussionForbidden, "Reference.GitHubDiscussionForbidden", apperr.KindPermissionDenied},
+		{GitHubDiscussionNotFound, "Reference.GitHubDiscussionNotFound", apperr.KindNotFound},
+		{GitHubFailed, "Reference.GitHubFailed", apperr.KindInternalError},
+		{GitHubForbidden, "Reference.GitHubForbidden", apperr.KindPermissionDenied},
+		{GitHubNotFound, "Reference.GitHubNotFound", apperr.KindNotFound},
+		{GitHubPageLimit, "Reference.GitHubPageLimit", apperr.KindResourceExhausted},
+		{GitHubQualifierScoped, "Reference.GitHubQualifierScoped", apperr.KindInvalidArgument},
+		{GitHubQualifierUnsupported, "Reference.GitHubQualifierUnsupported", apperr.KindInvalidArgument},
+		{GitHubRateLimited, "Reference.GitHubRateLimited", apperr.KindResourceExhausted},
+		{GitHubRequestInvalid, "Reference.GitHubRequestInvalid", apperr.KindInvalidArgument},
+		{GitHubResponseInvalid, "Reference.GitHubResponseInvalid", apperr.KindInternalError},
+		{GitHubStatus, "Reference.GitHubStatus", apperr.KindInternalError},
+		{GitHubTimeout, "Reference.GitHubTimeout", apperr.KindTimeout},
+		{GitHubUnauthorized, "Reference.GitHubUnauthorized", apperr.KindUnauthorized},
 		{ReferenceArtifactNotFound, "Reference.ReferenceArtifactNotFound", apperr.KindNotFound},
 		{ReferenceGitHubInvalid, "Reference.ReferenceGitHubInvalid", apperr.KindInvalidArgument},
 		{ReferenceKindInvalid, "Reference.ReferenceKindInvalid", apperr.KindInvalidArgument},

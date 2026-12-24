@@ -351,7 +351,7 @@ type StageOpenState = {
   fixedOpen?: string[]
 }
 
-const STAGE_OPEN_PREFIX = 'appr.reactStageOpen:'
+const STAGE_OPEN_PREFIX = 'grasp.reactStageOpen:'
 const stageOpenMemory = new Map<string, StageOpenState>()
 
 export function stageOpenStateStorageKey(sessionId?: string | null): string {

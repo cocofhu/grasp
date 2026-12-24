@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { modelSettingsMessages } from '@/test/modelSettingsMessages'
+import { modelSettingsMessages } from '../../test/modelSettingsMessages'
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { createI18n } from 'vue-i18n'
 import ModelRecordActions from './ModelRecordActions.vue'

@@ -47,7 +47,7 @@
     "cacheControl": "",
     "body": {
       "code": "token_pricing_invalid",
-      "id": "Identity.TokenPricingInvalid",
+      "id": "Conversation.TokenPricingInvalid",
       "kind": "InvalidArgument",
       "message": "invalid token pricing"
     }
@@ -75,7 +75,7 @@
     "cacheControl": "",
     "body": {
       "code": "token_pricing_invalid",
-      "id": "Identity.TokenPricingInvalid",
+      "id": "Conversation.TokenPricingInvalid",
       "kind": "InvalidArgument",
       "message": "invalid token pricing"
     }

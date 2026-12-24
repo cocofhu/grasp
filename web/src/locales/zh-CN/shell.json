@@ -18,33 +18,7 @@
       "hideNav": "隐藏导航",
       "showNav": "打开导航",
       "navHidden": "导航已隐藏",
-      "navShown": "导航已展开",
-      "backToList": "返回列表"
-    },
-    "statusMetrics": {
-      "accountingIncomplete": "部分回合的用量缺失、尚未同步或来自未核验的历史记录，当前仅显示已记录的 Token。",
-      "aria": "平台状态指标",
-      "tokens": "累计 Token",
-      "today": "今日 Token",
-      "running": "执行中",
-      "cardTokenTitle": "Token",
-      "openStats": "进入统计",
-      "openChats": "进入会话",
-      "cardSessionTitle": "活跃会话"
-    },
-    "notifications": {
-      "title": "通知",
-      "unreadCount": "{n} 条未读",
-      "empty": "暂无通知",
-      "emptyHint": "执行完成或失败后才会出现在这里",
-      "moreHint": "还有 {n} 条未展示",
-      "viewAll": "查看全部通知",
-      "markAllRead": "全部已读",
-      "beforeBaseline": "基线前·不计未读",
-      "clickForDetail": "查看会话",
-      "neutralTitle": "{name} · {status}",
-      "markAsRead": "标记已读",
-      "emptySessionsHint": "进行中的任务请前往对应会话查看"
+      "navShown": "导航已展开"
     }
   }
 }

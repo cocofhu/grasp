@@ -3,7 +3,7 @@ ArtifactRecordNotFound:
   content:
     application/json:
       schema: { $ref: '#/components/schemas/Error' }
-      example: { code: artifact_record_not_found, id: Conversation.ArtifactRecordNotFound, kind: NotFound, message: artifact not found}
+      example: { code: artifact_record_not_found, id: Artifact.ArtifactRecordNotFound, kind: NotFound, message: artifact not found}
 ArtifactBadFileRevision:
   description: Invalid artifact revision (artifact_revision_invalid)
   content:
@@ -11,7 +11,7 @@ ArtifactBadFileRevision:
       schema: { $ref: '#/components/schemas/Error' }
       example:
         code: artifact_revision_invalid
-        id: Http.ArtifactRevisionInvalid
+        id: Artifact.ArtifactRevisionInvalid
         kind: InvalidArgument
         message: The artifact revision must be a positive integer
 ArtifactRawBytes:
@@ -40,3 +40,15 @@ ArtifactHeadRange:
   headers:
     <<: *artifactRawHeaders
     Content-Range: { $ref: '#/components/headers/ArtifactContentRange' }
+ArtifactFileNotFound:
+  description: File or requested revision was not found after resolving the artifact
+  content:
+    application/json:
+      schema: { $ref: '#/components/schemas/Error' }
+      example: { code: artifact_record_not_found, id: Artifact.ArtifactRecordNotFound, kind: NotFound, message: artifact not found}
+ArtifactFileUnavailable:
+  description: The requested bytes could not be opened (artifact_file_unavailable)
+  content:
+    application/json:
+      schema: { $ref: '#/components/schemas/Error' }
+      example: { code: artifact_file_unavailable, id: Artifact.ArtifactFileUnavailable, kind: Unavailable, message: The artifact file is unavailable}

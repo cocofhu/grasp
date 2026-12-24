@@ -18,33 +18,7 @@
       "hideNav": "Hide navigation",
       "showNav": "Show navigation",
       "navHidden": "Navigation hidden",
-      "navShown": "Navigation shown",
-      "backToList": "Back to list"
-    },
-    "statusMetrics": {
-      "accountingIncomplete": "Some usage is incomplete, pending or from unverified historical records. Values show recorded usage.",
-      "aria": "Platform status metrics",
-      "tokens": "Cumulative tokens",
-      "today": "Today's tokens",
-      "running": "Running",
-      "cardTokenTitle": "Token",
-      "openStats": "Open statistics",
-      "openChats": "Open chats",
-      "cardSessionTitle": "Active chats"
-    },
-    "notifications": {
-      "title": "Notifications",
-      "unreadCount": "{n} unread",
-      "empty": "No notifications",
-      "emptyHint": "Completed and failed tasks appear here.",
-      "moreHint": "{n} more not shown",
-      "viewAll": "View all notifications",
-      "markAllRead": "Mark all read",
-      "beforeBaseline": "Before baseline · not unread",
-      "clickForDetail": "Open conversation",
-      "neutralTitle": "{name} · {status}",
-      "markAsRead": "Mark as read",
-      "emptySessionsHint": "Open the conversation to view work in progress."
+      "navShown": "Navigation shown"
     }
   }
 }

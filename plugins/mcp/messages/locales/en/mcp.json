@@ -20,7 +20,6 @@
   "preview_runtime_unavailable": "preview port {{.Port}} listens on {{.Addresses}}, but the Runtime is unavailable. Wait for the sandbox to reconnect and retry set_preview.",
   "preview_no_response": "preview port {{.Port}} listens on {{.Addresses}}, but the platform's request got no response (the service may still be starting or stuck): make sure it answers normally, then retry set_preview",
   "preview_not_listening": "nothing listens on preview port {{.Port}}: start the service in the sandbox first and listen on 127.0.0.1:{{.Port}}, then retry set_preview",
-  "preview_not_listening_short": "nothing listens on preview port {{.Port}}: start the service in the sandbox first, then retry set_preview",
   "preview_note": "; note: ",
   "preview_ok": "ok: preview registered",
   "preview_picked": " (picking script injected)",
@@ -31,7 +30,6 @@
   "preview_sandbox_not_ready": "cannot probe the preview port: the sandbox is not ready",
   "preview_unreachable": "preview port {{.Port}} is unreachable: make sure the service is started and listens on 127.0.0.1:{{.Port}}, then retry set_preview",
   "preview_url_ok": "ok: external URL preview registered: {{.URL}}",
-  "read_denied": "{{.Tool}} failed: the current Agent is not allowed to read product {{.Name}} (add it under \"Reads\" in the Agent capabilities)",
   "tool_denied": "{{.Tool}} is not available: the current Agent is not granted this tool (add it under \"Tools\" in the Agent capabilities).",
   "truncated": "… ({{.Runes}} characters in total)",
   "workdir_placeholder": "<working directory>"

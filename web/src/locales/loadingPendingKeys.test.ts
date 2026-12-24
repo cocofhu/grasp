@@ -25,7 +25,7 @@ describe('loading/pending Demo-locked locale keys', () => {
     ['buttons.sending', '发送中…', 'Sending…'],
     ['buttons.submitting', '提交中…', 'Submitting…'],
     ['buttons.refreshing', '正在刷新…', 'Refreshing…'],
-    ['buttons.cancelling', '取消中…', 'Cancelling…'],
+    ['status.cancelling', '取消中', 'Cancelling'],
     ['buttons.copying', '复制中…', 'Copying…'],
     ['buttons.creating', '创建中…', 'Creating…'],
     ['buttons.starting', '启动中…', 'Starting…'],

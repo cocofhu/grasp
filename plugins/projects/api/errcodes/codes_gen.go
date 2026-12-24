@@ -17,7 +17,6 @@ const (
 	RepositoryInUse           apperr.Code = "repository_in_use"
 	RepositoryNotFound        apperr.Code = "repository_not_found"
 	SandboxCheckoutMismatch   apperr.Code = "sandbox_checkout_mismatch"
-	SandboxServiceUnavailable apperr.Code = "sandbox_service_unavailable"
 	WorkspaceNestedRepository apperr.Code = "workspace_nested_repository"
 	WorkspaceUnavailable      apperr.Code = "workspace_unavailable"
 )
@@ -41,7 +40,6 @@ func init() {
 		{RepositoryInUse, "Projects.RepositoryInUse", apperr.KindConflict},
 		{RepositoryNotFound, "Projects.RepositoryNotFound", apperr.KindNotFound},
 		{SandboxCheckoutMismatch, "Projects.SandboxCheckoutMismatch", apperr.KindConflict},
-		{SandboxServiceUnavailable, "Projects.SandboxServiceUnavailable", apperr.KindUnavailable},
 		{WorkspaceNestedRepository, "Projects.WorkspaceNestedRepository", apperr.KindConflict},
 		{WorkspaceUnavailable, "Projects.WorkspaceUnavailable", apperr.KindUnavailable},
 	} {

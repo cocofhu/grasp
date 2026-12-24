@@ -4,9 +4,14 @@ package artifactcodes
 import apperr "github.com/cocofhu/grasp/kernel/errors"
 
 const (
-	ArtifactNotFound        apperr.Code = "artifact_not_found"
-	ArtifactPackUnavailable apperr.Code = "artifact_pack_unavailable"
-	ArtifactVersionNotFound apperr.Code = "artifact_version_not_found"
+	ArtifactFileUnavailable    apperr.Code = "artifact_file_unavailable"
+	ArtifactNotFound           apperr.Code = "artifact_not_found"
+	ArtifactPackUnavailable    apperr.Code = "artifact_pack_unavailable"
+	ArtifactRecordNotFound     apperr.Code = "artifact_record_not_found"
+	ArtifactRevisionInvalid    apperr.Code = "artifact_revision_invalid"
+	ArtifactServiceUnavailable apperr.Code = "artifact_service_unavailable"
+	ArtifactVersionNotFound    apperr.Code = "artifact_version_not_found"
+	DoctorSessionNotFound      apperr.Code = "doctor_session_not_found"
 )
 
 func init() {
@@ -15,9 +20,14 @@ func init() {
 		id   string
 		kind apperr.Kind
 	}{
+		{ArtifactFileUnavailable, "Artifact.ArtifactFileUnavailable", apperr.KindUnavailable},
 		{ArtifactNotFound, "Artifact.ArtifactNotFound", apperr.KindNotFound},
 		{ArtifactPackUnavailable, "Artifact.ArtifactPackUnavailable", apperr.KindUnavailable},
+		{ArtifactRecordNotFound, "Artifact.ArtifactRecordNotFound", apperr.KindNotFound},
+		{ArtifactRevisionInvalid, "Artifact.ArtifactRevisionInvalid", apperr.KindInvalidArgument},
+		{ArtifactServiceUnavailable, "Artifact.ArtifactServiceUnavailable", apperr.KindUnavailable},
 		{ArtifactVersionNotFound, "Artifact.ArtifactVersionNotFound", apperr.KindNotFound},
+		{DoctorSessionNotFound, "Artifact.DoctorSessionNotFound", apperr.KindNotFound},
 	} {
 		apperr.MustRegister(d.code, d.id, d.kind)
 	}

@@ -6,10 +6,6 @@ import apperr "github.com/cocofhu/grasp/kernel/errors"
 const (
 	CommandHasAttachments      apperr.Code = "command_has_attachments"
 	ContentRequired            apperr.Code = "content_required"
-	DesktopControlUnavailable  apperr.Code = "desktop_control_unavailable"
-	DesktopHolderInvalid       apperr.Code = "desktop_holder_invalid"
-	DesktopPreviewUnavailable  apperr.Code = "desktop_preview_unavailable"
-	DesktopStatusUnavailable   apperr.Code = "desktop_status_unavailable"
 	DirectPreviewUnavailable   apperr.Code = "direct_preview_unavailable"
 	FeedbackContentRequired    apperr.Code = "feedback_content_required"
 	PreviewFeedbackUnavailable apperr.Code = "preview_feedback_unavailable"
@@ -26,10 +22,6 @@ func init() {
 	}{
 		{CommandHasAttachments, "AgentLoop.CommandHasAttachments", apperr.KindInvalidArgument},
 		{ContentRequired, "AgentLoop.ContentRequired", apperr.KindInvalidArgument},
-		{DesktopControlUnavailable, "AgentLoop.DesktopControlUnavailable", apperr.KindUnavailable},
-		{DesktopHolderInvalid, "AgentLoop.DesktopHolderInvalid", apperr.KindInvalidArgument},
-		{DesktopPreviewUnavailable, "AgentLoop.DesktopPreviewUnavailable", apperr.KindUnavailable},
-		{DesktopStatusUnavailable, "AgentLoop.DesktopStatusUnavailable", apperr.KindUnavailable},
 		{DirectPreviewUnavailable, "AgentLoop.DirectPreviewUnavailable", apperr.KindUnavailable},
 		{FeedbackContentRequired, "AgentLoop.FeedbackContentRequired", apperr.KindInvalidArgument},
 		{PreviewFeedbackUnavailable, "AgentLoop.PreviewFeedbackUnavailable", apperr.KindUnavailable},

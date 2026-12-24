@@ -23,7 +23,6 @@ import (
 	"github.com/cocofhu/grasp/kernel/i18n"
 	httpmsg "github.com/cocofhu/grasp/plugins/http/messages"
 	auth "github.com/cocofhu/grasp/plugins/identity/accounts/httpapi"
-	projectscodes "github.com/cocofhu/grasp/plugins/projects/api/errcodes"
 	sandboxcodes "github.com/cocofhu/grasp/plugins/sandbox/api/errcodes"
 	sandboxapi "github.com/cocofhu/grasp/plugins/sandbox/records/api"
 	"github.com/cocofhu/grasp/plugins/sandbox/records/api/sandboxstate"
@@ -167,7 +166,7 @@ func (h *Handlers) CleanupSandboxes(c *gin.Context) {
 	}
 	result, err := h.Sbx.CleanupIdle(c.Request.Context(), user)
 	if err != nil {
-		writeError(c, apperr.Wrap(err, http.StatusServiceUnavailable, projectscodes.SandboxServiceUnavailable, "sandbox inventory unavailable", nil))
+		writeError(c, apperr.Wrap(err, http.StatusServiceUnavailable, sandboxcodes.SandboxServiceUnavailable, "sandbox inventory unavailable", nil))
 		return
 	}
 	c.JSON(http.StatusOK, result)

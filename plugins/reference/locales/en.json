@@ -1,5 +1,20 @@
 {
   "errors": {
+    "github_discussion_failed": "The GitHub Discussion request failed.",
+    "github_discussion_forbidden": "The GitHub credential cannot read Discussions.",
+    "github_discussion_not_found": "The GitHub Discussion does not exist or the repository is not visible.",
+    "github_failed": "The GitHub request failed.",
+    "github_forbidden": "GitHub denied access: the credential cannot read this repository.",
+    "github_not_found": "GitHub 404: the repository is not visible or the number does not exist.",
+    "github_page_limit": "Results stop at item {max}. Use more specific keywords.",
+    "github_qualifier_scoped": "The {qualifier}: qualifier is not supported; search is scoped to this session's repositories.",
+    "github_qualifier_unsupported": "Unsupported qualifier: {qualifier}",
+    "github_rate_limited": "GitHub search is rate limited for {seconds}s. You can still type #number or paste a link.",
+    "github_request_invalid": "The GitHub request is invalid.",
+    "github_response_invalid": "The GitHub response could not be parsed.",
+    "github_status": "GitHub returned {status}.",
+    "github_timeout": "The GitHub request timed out ({timeout}).",
+    "github_unauthorized": "The GitHub credential is invalid or has expired.",
     "reference_artifact_not_found": "The referenced artifact was not found.",
     "reference_github_invalid": "GitHub reference \"{target}\" is not recognized.",
     "reference_kind_invalid": "Reference type \"{kind}\" is unsupported.",
@@ -82,6 +97,16 @@
         "label": "Read references",
         "desc": "Open references added by the user."
       }
+    }
+  },
+  "common": {
+    "referenceDrop": {
+      "hint": "Drop to reference",
+      "off": "References can't be added right now",
+      "taken": "Already referenced",
+      "full": "Up to {n} references per message",
+      "self": "A session can't reference itself",
+      "unsupported": "This kind of reference isn't supported here"
     }
   }
 }

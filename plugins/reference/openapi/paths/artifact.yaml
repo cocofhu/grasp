@@ -27,8 +27,16 @@
       '206': { $ref: '#/components/responses/ArtifactDownloadRange' }
       '304': { $ref: '#/components/responses/ArtifactNotModified' }
       '401': { $ref: '#/components/responses/ArtifactUnauthorized' }
-      '404': { $ref: '#/components/responses/ArtifactFileNotFound' }
+      '404':
+        description: The reference or its pinned artifact revision does not exist.
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Error' }
       '412':
         description: A request precondition failed
       '416': { $ref: '#/components/responses/ArtifactInvalidRange' }
-      '503': { $ref: '#/components/responses/ArtifactFileUnavailable' }
+      '503':
+        description: Reference downloads are disabled or the artifact could not be opened.
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Error' }

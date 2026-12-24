@@ -62,18 +62,6 @@ ArtifactServerHalting:
             properties:
               status: { type: string }
               grace_remaining_seconds: { type: integer }
-ArtifactFileNotFound:
-  description: File or requested revision was not found after resolving the artifact
-  content:
-    application/json:
-      schema: { $ref: '#/components/schemas/Error' }
-      example: { code: artifact_record_not_found, id: Conversation.ArtifactRecordNotFound, kind: NotFound, message: artifact not found}
-ArtifactFileUnavailable:
-  description: The requested bytes could not be opened (artifact_file_unavailable)
-  content:
-    application/json:
-      schema: { $ref: '#/components/schemas/Error' }
-      example: { code: artifact_file_unavailable, id: Http.ArtifactFileUnavailable, kind: Unavailable, message: The artifact file is unavailable}
 ArtifactNotModified:
   description: Cached representation is current
   headers:

@@ -1,6 +1,5 @@
 {
   "restart_stopped": "服务重启，本轮回复已中断",
-  "restarted": "已在新沙箱中重新启动",
   "turn_failed": "Agent 本轮执行失败（stopReason=failed）",
   "turn_panicked": "对话执行异常，请重试"
 }

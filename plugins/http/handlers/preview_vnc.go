@@ -15,8 +15,8 @@ import (
 	"github.com/gorilla/websocket"
 	"github.com/rs/zerolog/log"
 
-	agentloopcodes "github.com/cocofhu/grasp/plugins/agent-loop/api/errcodes"
 	"github.com/cocofhu/grasp/plugins/agent-loop/browser"
+	sandboxcodes "github.com/cocofhu/grasp/plugins/sandbox/api/errcodes"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 	"github.com/cocofhu/grasp/plugins/sandbox/records/api/sandboxstate"
 )
@@ -138,7 +138,7 @@ func (h *Handlers) serveDesktopVNC(c *gin.Context, sandboxName, sandboxIP string
 
 	reportUnavailable := func(err error) {
 		log.Warn().Err(err).Msg("desktop preview connection failed")
-		_ = writeJSON(gin.H{"type": "error", "code": agentloopcodes.DesktopPreviewUnavailable, "message": "desktop preview unavailable"})
+		_ = writeJSON(gin.H{"type": "error", "code": sandboxcodes.DesktopPreviewUnavailable, "message": "desktop preview unavailable"})
 	}
 
 	const navigateURL = "about:blank"

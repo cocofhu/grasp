@@ -13,7 +13,6 @@ import (
 	"github.com/google/uuid"
 
 	apperr "github.com/cocofhu/grasp/kernel/errors"
-	projectscodes "github.com/cocofhu/grasp/plugins/projects/api/errcodes"
 	sandboxcodes "github.com/cocofhu/grasp/plugins/sandbox/api/errcodes"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 	sandboxapi "github.com/cocofhu/grasp/plugins/sandbox/records/api"
@@ -27,7 +26,7 @@ func (h *Handlers) DoctorSandbox(c *gin.Context) {
 		return
 	}
 	if h.Sbx == nil || h.Sbx.Manager() == nil {
-		writeError(c, apperr.New(http.StatusServiceUnavailable, projectscodes.SandboxServiceUnavailable, "sandbox service unavailable", nil))
+		writeError(c, apperr.New(http.StatusServiceUnavailable, sandboxcodes.SandboxServiceUnavailable, "sandbox service unavailable", nil))
 		return
 	}
 

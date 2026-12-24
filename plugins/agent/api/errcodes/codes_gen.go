@@ -71,7 +71,6 @@ const (
 	ModelConnectionRequestInvalid  apperr.Code = "model_connection_request_invalid"
 	ModelDiscoveryFailed           apperr.Code = "model_discovery_failed"
 	ModelNotInConfiguration        apperr.Code = "model_not_in_configuration"
-	ModelSwitchFailed              apperr.Code = "model_switch_failed"
 	ModelUnavailable               apperr.Code = "model_unavailable"
 	OnboardingModelRequired        apperr.Code = "onboarding_model_required"
 	OnboardingUnavailable          apperr.Code = "onboarding_unavailable"
@@ -163,7 +162,6 @@ func init() {
 		{ModelConnectionRequestInvalid, "Agent.ModelConnectionRequestInvalid", apperr.KindInvalidArgument},
 		{ModelDiscoveryFailed, "Agent.ModelDiscoveryFailed", apperr.KindInternalError},
 		{ModelNotInConfiguration, "Agent.ModelNotInConfiguration", apperr.KindInvalidArgument},
-		{ModelSwitchFailed, "Agent.ModelSwitchFailed", apperr.KindInternalError},
 		{ModelUnavailable, "Agent.ModelUnavailable", apperr.KindInvalidArgument},
 		{OnboardingModelRequired, "Agent.OnboardingModelRequired", apperr.KindInvalidArgument},
 		{OnboardingUnavailable, "Agent.OnboardingUnavailable", apperr.KindUnavailable},

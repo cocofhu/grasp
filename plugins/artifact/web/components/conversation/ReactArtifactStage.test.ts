@@ -1215,7 +1215,7 @@ describe('ReactArtifactStage', () => {
   it('skips vanished artifacts when restoring open state (g3.3)', async () => {
     resetStageOpenStateForTests()
     sessionStorage.setItem(
-      'appr.reactStageOpen:run-gone',
+      'grasp.reactStageOpen:run-gone',
       JSON.stringify({
         openNames: ['page.html', 'gone.json', 'research.json'],
         activeTab: 'preview:gone.json',

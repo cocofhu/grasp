@@ -8,7 +8,7 @@
 
 [清单](plugin.yaml) 声明服务端能力。仓库凭据规则通过 [Go 接口](api/) 复用。浏览器里的仓库表单由 [Projects](../projects/README.md) 提供，引用搜索的 HTTP 路径由 [Reference](../reference/openapi/paths/reference.yaml) 定义。代码托管插件无需单独登记网页或 OpenAPI 路径。
 
-[服务端消息](messages/) 负责生成查询提示，[错误清单](errors.yaml)和[浏览器词典](locales/)共同定义用户能看到的错误。
+[服务端消息](messages/) 负责生成查询提示，引用插件的[错误清单](../reference/errors.yaml)和[浏览器词典](../reference/locales/)共同定义用户能看到的错误。
 
 ## 验证
 

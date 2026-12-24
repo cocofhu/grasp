@@ -34,7 +34,6 @@ func TestMigratedTextMatchesFormat_mcp_70(t *testing.T) {
 		{"preview.go:454", fmt.Sprintf(";代理 URL: %s", "s0"), i18n.Text(i18n.ZH, mcpmsg.McpPreviewProxyURL, i18n.Args{"URL": "s0"})},
 		{"preview.go:456", fmt.Sprintf(";注意:"), i18n.Text(i18n.ZH, mcpmsg.McpPreviewNote, nil)},
 		{"preview.go:494", fmt.Errorf("无法探测预览端口:沙箱未就绪").Error(), i18n.NewError(mcpmsg.McpPreviewSandboxNotReady, nil).Error()},
-		{"preview.go:521", fmt.Errorf("预览端口 %d 没有进程在监听：请先在沙箱里启动服务，然后重试 set_preview", 7).Error(), i18n.NewError(mcpmsg.McpPreviewNotListeningShort, i18n.Args{"Port": 7}).Error()},
 		{"preview.go:644", fmt.Errorf("预览端口 %d 可以访问，但无法确认服务已脱离 Agent 终端独立运行：%w；可稍后重试 set_preview", 7, errors.New("w1")).Error(), i18n.NewError(mcpmsg.McpPreviewDetachUnknown, i18n.Args{"Port": 7, "Err": errors.New("w1")}).Error()},
 		{"preview.go:675", fmt.Sprintf("预览独立入口绑定失败，已降级为仅远程桌面预览"), i18n.Text(i18n.ZH, mcpmsg.McpPreviewBindDegraded, nil)},
 	} {

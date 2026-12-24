@@ -9,7 +9,6 @@
     "remote": "platform",
     "codehostingtest": "testkit",
     "messages": "platform",
-    "api/gitref": "platform",
-    "api/errcodes": "platform"
+    "api/gitref": "platform"
   }
 }

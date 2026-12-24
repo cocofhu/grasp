@@ -17,7 +17,6 @@ import (
 	conversationopsapi "github.com/cocofhu/grasp/plugins/agent-loop/execution/api"
 	"github.com/cocofhu/grasp/plugins/agent-loop/execution/references"
 	hostingapi "github.com/cocofhu/grasp/plugins/code-hosting/api"
-	codehostingcodes "github.com/cocofhu/grasp/plugins/code-hosting/api/errcodes"
 	"github.com/cocofhu/grasp/plugins/code-hosting/api/gitref"
 	"github.com/cocofhu/grasp/plugins/code-hosting/codehostingtest"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/chatref"
@@ -367,7 +366,7 @@ func TestSearchReferences(t *testing.T) {
 		t.Fatalf("scoped to session repo: %q", q)
 	}
 	res, _ = conversation.References.SearchReferences(ctx, id, "alice", chatref.ReferenceSearchQuery{Lane: "github", Query: "repo:x/y"})
-	if res.Error == nil || res.Error.Reason != gitref.GitHubInvalid || res.Error.Code != codehostingcodes.GitHubQualifierScoped || res.Error.Params["qualifier"] != "repo" || len(res.Items.([]hostingapi.GitHubItem)) != 0 {
+	if res.Error == nil || res.Error.Reason != gitref.GitHubInvalid || string(res.Error.Code) != "github_qualifier_scoped" || res.Error.Params["qualifier"] != "repo" || len(res.Items.([]hostingapi.GitHubItem)) != 0 {
 		t.Fatalf("lane error: %+v", res)
 	}
 	gh.Mu.Lock()
@@ -378,8 +377,8 @@ func TestSearchReferences(t *testing.T) {
 	}
 	gh.Mu.Unlock()
 	res, _ = conversation.References.SearchReferences(ctx, id, "alice", chatref.ReferenceSearchQuery{Lane: "github", Query: "acme/web#55"})
-	if res.Error == nil || res.Error.Reason != gitref.GitHubRateLimited || res.Error.Code != codehostingcodes.GitHubRateLimited ||
-		res.Error.ID != "CodeHosting.GitHubRateLimited" || res.Error.Kind != apperr.KindResourceExhausted || res.Error.RetryAfterMs != 3000 {
+	if res.Error == nil || res.Error.Reason != gitref.GitHubRateLimited || string(res.Error.Code) != "github_rate_limited" ||
+		res.Error.ID != "Reference.GitHubRateLimited" || res.Error.Kind != apperr.KindResourceExhausted || res.Error.RetryAfterMs != 3000 {
 		t.Fatalf("rate limited: %+v", res.Error)
 	}
 }

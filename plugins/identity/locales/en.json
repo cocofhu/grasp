@@ -45,8 +45,7 @@
     "ssh_key_not_found": "The public key does not exist.",
     "ssh_key_rsa_too_short": "An RSA public key needs at least 2048 bits.",
     "ssh_key_type_unsupported": "{type} keys are not supported. Use ed25519, ECDSA or RSA.",
-    "ssh_keys_unavailable": "SSH keys are unavailable.",
-    "token_pricing_invalid": "The token pricing settings are invalid."
+    "ssh_keys_unavailable": "SSH keys are unavailable."
   },
   "pages": {
     "account": {

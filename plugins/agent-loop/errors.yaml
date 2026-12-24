@@ -1,9 +1,5 @@
 CommandHasAttachments: {code: command_has_attachments, kind: InvalidArgument}
 ContentRequired: {code: content_required, kind: InvalidArgument}
-DesktopControlUnavailable: {code: desktop_control_unavailable, kind: Unavailable}
-DesktopHolderInvalid: {code: desktop_holder_invalid, kind: InvalidArgument}
-DesktopPreviewUnavailable: {code: desktop_preview_unavailable, kind: Unavailable}
-DesktopStatusUnavailable: {code: desktop_status_unavailable, kind: Unavailable}
 DirectPreviewUnavailable: {code: direct_preview_unavailable, kind: Unavailable}
 FeedbackContentRequired: {code: feedback_content_required, kind: InvalidArgument}
 PreviewFeedbackUnavailable: {code: preview_feedback_unavailable, kind: Unavailable}

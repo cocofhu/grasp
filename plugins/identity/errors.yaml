@@ -44,4 +44,3 @@ SettingAboveMax: {code: setting_above_max, kind: InvalidArgument}
 SettingBelowMin: {code: setting_below_min, kind: InvalidArgument}
 SettingMemoryTooSmall: {code: setting_memory_too_small, kind: InvalidArgument}
 SetupComplete: {code: setup_complete, kind: Conflict}
-TokenPricingInvalid: {code: token_pricing_invalid, kind: InvalidArgument}

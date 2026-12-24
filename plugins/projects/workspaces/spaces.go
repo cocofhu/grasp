@@ -12,7 +12,6 @@ import (
 	"github.com/google/uuid"
 
 	apperr "github.com/cocofhu/grasp/kernel/errors"
-	projectscodes "github.com/cocofhu/grasp/plugins/projects/api/errcodes"
 	"github.com/cocofhu/grasp/plugins/projects/repositories/api/reporef"
 	"github.com/cocofhu/grasp/plugins/projects/workspaces/api"
 	workspaceapi "github.com/cocofhu/grasp/plugins/projects/workspaces/api/workspace"
@@ -353,7 +352,7 @@ func (s *Service) checkAbsent(ctx context.Context, project store.Project, t stor
 }
 
 func unavailable() error {
-	return apperr.New(http.StatusServiceUnavailable, projectscodes.SandboxServiceUnavailable, "sandbox unavailable", nil)
+	return apperr.New(http.StatusServiceUnavailable, apperr.APIServiceUnavailable, "workspace service unavailable", nil)
 }
 
 func (s *Service) open(ctx context.Context, project store.Project) (worktree.Client, func(), error) {

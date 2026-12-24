@@ -5,7 +5,7 @@
     "cacheControl": "",
     "body": {
       "code": "desktop_status_unavailable",
-      "id": "AgentLoop.DesktopStatusUnavailable",
+      "id": "Sandbox.DesktopStatusUnavailable",
       "kind": "Unavailable",
       "message": "desktop status unavailable"
     }
@@ -39,7 +39,7 @@
     "cacheControl": "",
     "body": {
       "code": "desktop_status_unavailable",
-      "id": "AgentLoop.DesktopStatusUnavailable",
+      "id": "Sandbox.DesktopStatusUnavailable",
       "kind": "Unavailable",
       "message": "desktop status unavailable"
     }

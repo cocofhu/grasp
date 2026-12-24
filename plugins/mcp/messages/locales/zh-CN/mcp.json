@@ -20,7 +20,6 @@
   "preview_runtime_unavailable": "预览端口 {{.Port}} 已在 {{.Addresses}} 监听，Runtime 连接不可用。请等待沙箱重新连接后重试 set_preview",
   "preview_no_response": "预览端口 {{.Port}} 已在 {{.Addresses}} 监听，但平台请求没有响应（服务可能还在启动或卡住）：确认服务能正常返回后重试 set_preview",
   "preview_not_listening": "预览端口 {{.Port}} 没有进程在监听：请先在沙箱里启动服务并监听 127.0.0.1:{{.Port}}，然后重试 set_preview",
-  "preview_not_listening_short": "预览端口 {{.Port}} 没有进程在监听：请先在沙箱里启动服务，然后重试 set_preview",
   "preview_note": ";注意:",
   "preview_ok": "ok: 预览已注册",
   "preview_picked": "(已注入取点脚本)",
@@ -31,7 +30,6 @@
   "preview_sandbox_not_ready": "无法探测预览端口:沙箱未就绪",
   "preview_unreachable": "预览端口 {{.Port}} 不可达：请确认服务已启动并监听 127.0.0.1:{{.Port}}，然后重试 set_preview",
   "preview_url_ok": "ok: 外部 URL 预览已注册: {{.URL}}",
-  "read_denied": "{{.Tool}} failed: 当前 Agent 未被授权读取产物 {{.Name}}(在 Agent 能力的「可读产物」中添加)",
   "tool_denied": "{{.Tool}} 不可用:当前 Agent 未被授予该工具(在 Agent 能力的「工具」中添加)。",
   "truncated": "…(共{{.Runes}}字)",
   "workdir_placeholder": "<工作目录>"

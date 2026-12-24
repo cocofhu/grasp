@@ -5,4 +5,4 @@ server: true
 service: true
 exports: [code-hosting]
 provides: [code-hosting]
-public: [api/errcodes, api, api/gitcredential, hosts, api/gitref]
+public: [api, api/gitcredential, hosts, api/gitref]

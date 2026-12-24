@@ -1,4 +1,3 @@
-ArtifactRecordNotFound: {code: artifact_record_not_found, kind: NotFound}
 AttachmentNotFound: {code: attachment_not_found, kind: NotFound}
 ClientMessageIDInvalid: {code: client_message_id_invalid, kind: InvalidArgument}
 ConversationQueueFull: {code: conversation_queue_full, kind: ResourceExhausted}
@@ -14,18 +13,17 @@ QueueOrderDuplicate: {code: queue_order_duplicate, kind: Conflict}
 QueueOrderIncomplete: {code: queue_order_incomplete, kind: Conflict}
 QueueOrderRequired: {code: queue_order_required, kind: Conflict}
 ReferenceScopeUnavailable: {code: reference_scope_unavailable, kind: InvalidArgument}
-SessionActive: {code: session_active, kind: Conflict}
 SessionBusy: {code: session_busy, kind: Conflict}
 SessionCloseRequired: {code: session_close_required, kind: Conflict}
 SessionClosed: {code: session_closed, kind: Conflict}
 SessionError: {code: session_error, kind: Conflict}
 SessionNotFound: {code: session_not_found, kind: NotFound}
-SessionNotRunning: {code: session_not_running, kind: Conflict}
 SessionRecovering: {code: session_recovering, kind: Unavailable}
 StatsRangeInvalid: {code: stats_range_invalid, kind: InvalidArgument}
 StatsTimezoneInvalid: {code: stats_timezone_invalid, kind: InvalidArgument}
 StatsWindowInvalid: {code: stats_window_invalid, kind: InvalidArgument}
 SteerDeliveryUnknown: {code: steer_delivery_unknown, kind: Conflict}
+TokenPricingInvalid: {code: token_pricing_invalid, kind: InvalidArgument}
 TokenStatsTimeout: {code: token_stats_timeout, kind: Timeout}
 TurnNotFound: {code: turn_not_found, kind: NotFound}
 UTCOffsetInvalid: {code: utc_offset_invalid, kind: InvalidArgument}

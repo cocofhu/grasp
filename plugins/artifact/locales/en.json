@@ -1,8 +1,13 @@
 {
   "errors": {
+    "artifact_file_unavailable": "The artifact file is unavailable.",
     "artifact_not_found": "Artifact \"{name}\" does not exist.",
     "artifact_pack_unavailable": "The artifact archive could not be prepared.",
-    "artifact_version_not_found": "The requested artifact version was not found."
+    "artifact_record_not_found": "The artifact was not found.",
+    "artifact_revision_invalid": "The artifact revision must be a positive integer.",
+    "artifact_service_unavailable": "The artifact service is unavailable.",
+    "artifact_version_not_found": "The requested artifact version was not found.",
+    "doctor_session_not_found": "The diagnostic session was not found."
   },
   "pages": {
     "artifactFiles": {
@@ -86,6 +91,150 @@
       "networkError": "Could not reach Grasp. Check the connection and try again.",
       "loadError": "Could not load artifacts. Try again shortly.",
       "selectSource": "Choose a session to find the file you want to view."
+    },
+    "product": {
+      "clarifiedRequirement": {
+        "background": "Background",
+        "workKind": "Work kind",
+        "goals": "Goals",
+        "successMetrics": "Success metrics",
+        "inScope": "In scope",
+        "outOfScope": "Out of scope",
+        "personas": "Personas",
+        "scenarios": "User scenarios",
+        "functional": "Functional requirements ({n})",
+        "acceptance": "Acceptance",
+        "nonFunctional": "Non-functional requirements",
+        "metric": "Metric",
+        "interfaces": "External interfaces",
+        "dataEntities": "Data entities",
+        "businessRules": "Business rules",
+        "edgeCases": "Edge cases",
+        "assumptions": "Assumptions",
+        "dependencies": "Dependencies",
+        "constraints": "Constraints",
+        "limitations": "Limitations",
+        "risks": "Risks",
+        "glossary": "Glossary",
+        "openQuestions": "Open questions"
+      },
+      "research": {
+        "questions": "Research questions",
+        "findings": "Key findings",
+        "recommendation": "Recommendation",
+        "followUps": "Follow-ups",
+        "references": "References"
+      },
+      "rootCause": {
+        "summary": "Summary",
+        "symptom": "Symptom",
+        "expected": "Expected",
+        "actual": "Actual",
+        "expectedActual": "Expected vs actual",
+        "reproduction": "Reproduction",
+        "impact": "Impact",
+        "rootCause": "Root cause",
+        "evidence": "Evidence",
+        "ruledOut": "Ruled out",
+        "contributingFactors": "Contributing factors",
+        "affectedScope": "Affected scope",
+        "causalChain": "Causal chain",
+        "diagrams": "Diagrams"
+      },
+      "preflight": {
+        "filename": "preflight.json",
+        "confirmed": "Confirmed",
+        "unconfirmed": "Unconfirmed",
+        "fields": "Environment fields",
+        "labelCol": "Label",
+        "valueCol": "Value",
+        "unresolved": "Unresolved",
+        "verified": "Verified",
+        "unverified": "Unverified",
+        "verification": "Verification",
+        "source": "Source",
+        "notes": "Notes",
+        "rawJson": "Raw JSON"
+      },
+      "implementationResult": {
+        "changedAreas": "Changed areas",
+        "tests": "Tests",
+        "breakingChanges": "Breaking changes",
+        "followUps": "Follow-ups"
+      },
+      "mergeRequest": {
+        "items": "Merge requests · {n} repos",
+        "states": {
+          "created": "Created",
+          "reused": "Reused",
+          "merged": "Merged",
+          "unsupported": "Unsupported"
+        },
+        "open": {
+          "github": "Open PR",
+          "gitlab": "Open MR",
+          "other": "Open link"
+        }
+      },
+      "review": {
+        "verdict": "Review verdict",
+        "findings": "Findings ({n})",
+        "suggestion": "Suggestion",
+        "actionItems": "Action items",
+        "verdictLabels": {
+          "approve": "Approve",
+          "approve_with_comments": "Approve with comments",
+          "request_changes": "Request changes",
+          "reject": "Reject"
+        }
+      },
+      "testResult": {
+        "allPassed": "All passed",
+        "failedCount": "{n} failed",
+        "passRate": "{pct}% pass · {total} total",
+        "passed": "Passed",
+        "failed": "Failed",
+        "skipped": "Skipped",
+        "cases": "Cases",
+        "repoStats": "✓ {passed} · ✕ {failed} · ⏭ {skipped}",
+        "defects": "Defects ({n})",
+        "variances": "Variances from plan",
+        "assessment": "Overall assessment",
+        "screenshots": "Screenshots ({n})",
+        "screenshotAlt": "Screenshot {n}",
+        "screenshotOf": "Screenshot {i} / {n}",
+        "screenshotLoading": "Loading {artifact}…",
+        "screenshotError": "Failed to load screenshot",
+        "prev": "Previous",
+        "next": "Next"
+      },
+      "annotate": {
+        "acceptance": "Acceptance {n}",
+        "button": "Annotate {path}",
+        "case": "Case {n}",
+        "change": "Change {n}",
+        "conclusion": "{name} conclusion",
+        "defect": "Defect {n}",
+        "description": "{name} description",
+        "detail": "{name} details",
+        "entity": "Entity {n}",
+        "finding": "Finding {n}",
+        "functionalRequirement": "Functional requirement {n}",
+        "goal": "Goal {n}",
+        "interface": "Interface {n}",
+        "mitigation": "Mitigation {n}",
+        "opinion": "Finding {n}",
+        "persona": "Persona {n}",
+        "personaGoal": "{name} goal {n}",
+        "repo": "Repository {n}",
+        "risk": "Risk {n}",
+        "scenario": "Scenario {n}",
+        "scenarios": "{name} scenarios",
+        "subgoal": "Subgoal {n}",
+        "suggestion": "{name} suggestion",
+        "summary": "Summary",
+        "term": "Term {n}"
+      }
     }
   },
   "nav": {
@@ -130,6 +279,23 @@
         "label": "Send artifacts",
         "desc": "Send an existing artifact to this chat."
       }
+    }
+  },
+  "common": {
+    "artifactLabels": {
+      "plan": "Plan",
+      "clarifiedRequirement": "Clarified requirement",
+      "research": "Research",
+      "rootCause": "Root Cause",
+      "testResult": "Test result",
+      "review": "Review",
+      "implementationResult": "Implementation result",
+      "mergeRequest": "Merge request",
+      "preflight": "Preflight",
+      "pagePreview": "Web preview",
+      "artifact": "Artifact",
+      "textOutput": "Text output",
+      "custom": "Custom · {value}"
     }
   }
 }

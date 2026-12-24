@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { defineComponent, nextTick, reactive } from 'vue'
-import { modelSettingsMessages } from '@/test/modelSettingsMessages'
+import { modelSettingsMessages } from '../../test/modelSettingsMessages'
 import { mount, flushPromises } from '@vue/test-utils'
 import { createI18n } from 'vue-i18n'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'

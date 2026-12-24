@@ -10,9 +10,9 @@ import (
 	"gorm.io/gorm"
 
 	apperr "github.com/cocofhu/grasp/kernel/errors"
+	artifactcodes "github.com/cocofhu/grasp/plugins/artifact/api/errcodes"
 	"github.com/cocofhu/grasp/plugins/artifact/internal/app"
 	artifactschema "github.com/cocofhu/grasp/plugins/artifact/schema"
-	conversationcodes "github.com/cocofhu/grasp/plugins/conversation/api/errcodes"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/attachments"
 )
 
@@ -95,7 +95,7 @@ func (s serviceAdapter) DeleteByID(_ context.Context, id string) error {
 	err := s.store.DeleteByID(id)
 	switch {
 	case errors.Is(err, attachments.ErrNotFound):
-		return apperr.Wrap(err, http.StatusNotFound, conversationcodes.ArtifactRecordNotFound, attachments.ErrNotFound.Error(), nil)
+		return apperr.Wrap(err, http.StatusNotFound, artifactcodes.ArtifactRecordNotFound, attachments.ErrNotFound.Error(), nil)
 	default:
 		return err
 	}
@@ -108,7 +108,9 @@ func (s serviceAdapter) DeleteForSessions(_ context.Context, sessionIDs ...strin
 func (s serviceAdapter) OpenFile(ctx context.Context, ref attachments.FileRef) (attachments.File, error) {
 	file, err := s.store.OpenFile(ctx, ref.ID, ref.Revision)
 	if errors.Is(err, gorm.ErrRecordNotFound) {
-		err = apperr.Wrap(err, http.StatusNotFound, conversationcodes.ArtifactRecordNotFound, attachments.ErrNotFound.Error(), nil)
+		err = apperr.Wrap(err, http.StatusNotFound, artifactcodes.ArtifactRecordNotFound, attachments.ErrNotFound.Error(), nil)
+	} else if err != nil {
+		err = apperr.Wrap(err, http.StatusServiceUnavailable, artifactcodes.ArtifactFileUnavailable, "The artifact file is unavailable", nil)
 	}
 	return attachments.File{Artifact: app.ToArtifact(file.Artifact), Reader: file.Reader, MimeType: file.MimeType, SHA256: file.SHA256}, err
 }

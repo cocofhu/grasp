@@ -8,13 +8,15 @@ import (
 
 	"github.com/gin-gonic/gin"
 
+	apperr "github.com/cocofhu/grasp/kernel/errors"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/chatref"
 	"github.com/cocofhu/grasp/plugins/http/mount"
+	referencecodes "github.com/cocofhu/grasp/plugins/reference/api/errcodes"
 )
 
 type Handlers interface {
 	ResolveReferenceSearch(*gin.Context) (string, chatref.ReferenceSearcher, func(*gin.Context, error))
-	MCPReferenceArtifact(*gin.Context)
+	MCPReferenceArtifact(*gin.Context, error, error)
 }
 
 func Mount(g mount.Groups, h Handlers) {
@@ -22,7 +24,11 @@ func Mount(g mount.Groups, h Handlers) {
 	g.API.GET("/conversations/references/search", search(h, true))
 	g.Conversation.GET("/references/search", session)
 	g.Embed.GET("/references/search", session)
-	g.Public.GET("/mcp/sessions/:sessionId/references/:refId", h.MCPReferenceArtifact)
+	g.Public.GET("/mcp/sessions/:sessionId/references/:refId", func(c *gin.Context) {
+		h.MCPReferenceArtifact(c,
+			apperr.New(http.StatusNotFound, referencecodes.ReferenceArtifactNotFound, "artifact reference not found", nil),
+			apperr.New(http.StatusServiceUnavailable, apperr.APIServiceUnavailable, "artifact reference service unavailable", nil))
+	})
 }
 
 // Resolve the user before interpreting a session or repository selection.
