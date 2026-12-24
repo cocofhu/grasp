@@ -2,6 +2,7 @@
 package routes
 
 import (
+	"errors"
 	"net/http"
 	"strconv"
 	"strings"
@@ -9,6 +10,8 @@ import (
 	"github.com/gin-gonic/gin"
 
 	apperr "github.com/cocofhu/grasp/kernel/errors"
+	"github.com/cocofhu/grasp/kernel/i18n"
+	recordsapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/attachments"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/chatref"
 	transport "github.com/cocofhu/grasp/plugins/http/artifacts"
@@ -42,16 +45,25 @@ func download(h Handlers) gin.HandlerFunc {
 			return
 		}
 		ctx := c.Request.Context()
-		id, rev, err := cfg.Resolver.ResolveArtifactReference(ctx, c.Param("sessionId"), cfg.Bearer(c.GetHeader("Authorization")), c.Param("refId"))
+		ref, err := cfg.Resolver.LookupAttached(ctx, c.Param("sessionId"), cfg.Bearer(c.GetHeader("Authorization")), c.Param("refId"))
 		if transport.IsUnauthorized(err) {
 			cfg.WriteError(c, cfg.Unauthorized)
 			return
 		}
+		if errors.Is(err, recordsapi.ErrReferenceTargetNotFound) {
+			cfg.WriteError(c, missing)
+			return
+		}
+		if err != nil {
+			cfg.WriteError(c, unavailable)
+			return
+		}
+		rev, err := chatref.ArtifactRevision(i18n.EN, ref.Reference)
 		if err != nil {
 			cfg.WriteError(c, missing)
 			return
 		}
-		file, err := cfg.Files.OpenFile(ctx, attachments.FileRef{ID: id, Revision: rev})
+		file, err := cfg.Files.OpenFile(ctx, attachments.FileRef{ID: ref.Target, Revision: rev})
 		if err != nil {
 			cfg.WriteError(c, err)
 			return

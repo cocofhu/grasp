@@ -9,11 +9,11 @@ import (
 )
 
 func TestGitCatalogRejectsUnidentifiedSandbox(t *testing.T) {
-	t.Cleanup(SetExecHook(func(context.Context, string, int, string, io.Reader) ([]byte, error) {
+	execute := func(context.Context, string, int, string, io.Reader) ([]byte, error) {
 		t.Fatal("a local checkout must not run the guest account installer")
 		return nil, nil
-	}))
-	sb := Sandbox{WorkspaceDir: t.TempDir()}
+	}
+	sb := Sandbox{Executor: execute, WorkspaceDir: t.TempDir()}
 	if err := sb.RefreshProjectGit(t.Context(), nil); err == nil {
 		t.Fatal("expected an unidentified sandbox error")
 	}

@@ -2,7 +2,7 @@
 // control plane for tests. It replaces the old docker-CLI stub: a test builds a
 // FakeGateway, hands its Client() to sandbox.NewManager, and drives sandbox
 // statuses/endpoints without a real gateway or Docker. Data-plane (SSH exec/
-// files) is stubbed separately via sandbox.SetExecHook.
+// files) can be supplied by Commands.Run on the same fixture.
 package sandboxtest
 
 import (
@@ -50,6 +50,7 @@ type record struct {
 // FakeGateway is an httptest-backed stand-in for the sandbox-gateway. Zero
 // value is not usable; construct with New.
 type FakeGateway struct {
+	Commands Commands
 	Busy     func() bool
 	Activity func() (gateway.GuestActivity, error)
 	Server   *httptest.Server

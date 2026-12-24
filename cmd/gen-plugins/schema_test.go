@@ -86,6 +86,10 @@ func TestProductID(t *testing.T) {
 	if id(p, all...) != base || id(p, []string{}...) == base {
 		t.Fatal("explicit full selection should match the default, empty selection should not")
 	}
+	p.Parts, p.Routes, p.Provides, p.Tools = []string{}, []string{}, []string{}, []buildmanifest.Tool{}
+	if id(p) != base {
+		t.Fatal("empty capability declarations changed the installed contract")
+	}
 	both := id(p, "codex", "opencode")
 	if both != id(p, "opencode", "codex") || both == id(p, "codex") {
 		t.Fatal("coding tool contract must depend on membership only")
@@ -93,6 +97,12 @@ func TestProductID(t *testing.T) {
 	p.Parts = []string{"new-source"}
 	if base == id(p) {
 		t.Fatal("optional source was ignored")
+	}
+	p.Parts = append(p.Parts, "another-source")
+	ordered := id(p)
+	slices.Reverse(p.Parts)
+	if id(p) == ordered {
+		t.Fatal("source order was ignored")
 	}
 }
 
@@ -124,7 +134,7 @@ func TestRepositoryTablesRemainVisibleOutsideSelectedProduct(t *testing.T) {
 
 func TestRouteReorderReopensInstalledProduct(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "product.db")
-	open := func(routes []string) error {
+	open := func(path string, routes []string) error {
 		t.Helper()
 		before := slices.Clone(routes)
 		id, err := productID([]buildmanifest.Plugin{{Name: "sample", Version: "1", Routes: routes}}, nil)
@@ -143,16 +153,23 @@ func TestRouteReorderReopensInstalledProduct(t *testing.T) {
 		return database.Close(db)
 	}
 	routes := []string{"POST /items", "GET /items/:id"}
-	if err := open(routes); err != nil {
+	if err := open(path, routes); err != nil {
 		t.Fatal(err)
 	}
 	slices.Reverse(routes)
-	if err := open(routes); err != nil {
+	if err := open(path, routes); err != nil {
 		t.Fatalf("reordered declarations changed identity: %v", err)
 	}
 	for _, changed := range [][]string{routes[:1], append(routes, "DELETE /items/:id")} {
-		if err := open(changed); err == nil || !strings.Contains(err.Error(), "installed plugin contract differs") {
+		if err := open(path, changed); err == nil || !strings.Contains(err.Error(), "installed plugin contract differs") {
 			t.Fatalf("route change %v: %v", changed, err)
 		}
+	}
+	empty := filepath.Join(t.TempDir(), "empty.db")
+	if err := open(empty, nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := open(empty, []string{}); err != nil {
+		t.Fatalf("explicitly empty routes changed identity: %v", err)
 	}
 }

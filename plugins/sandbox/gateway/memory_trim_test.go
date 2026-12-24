@@ -13,21 +13,22 @@ import (
 )
 
 func TestTrimMemorySendsScriptAndParsesResult(t *testing.T) {
-	t.Cleanup(SetExecHook(func(_ context.Context, _ string, _ int, command string, stdin io.Reader) ([]byte, error) {
+	sb := &Sandbox{}
+	sb.Executor = func(_ context.Context, _ string, _ int, command string, stdin io.Reader) ([]byte, error) {
 		body, _ := io.ReadAll(stdin)
 		if command != "'sh' '-s' '--' '1024'" || !strings.Contains(string(body), "drop_caches") {
 			t.Fatalf("command=%q", command)
 		}
 		return []byte(`{"cachedKiB":4096000,"freedKiB":3072000}`), nil
-	}))
-	res, err := (&Sandbox{}).TrimMemory(context.Background(), 1024)
+	}
+	res, err := sb.TrimMemory(context.Background(), 1024)
 	if err != nil || res.Skipped != "" || res.FreedKiB != 3072000 || res.CachedKiB != 4096000 {
 		t.Fatalf("res=%+v err=%v", res, err)
 	}
-	t.Cleanup(SetExecHook(func(context.Context, string, int, string, io.Reader) ([]byte, error) {
+	sb.Executor = func(context.Context, string, int, string, io.Reader) ([]byte, error) {
 		return nil, errors.New("SSH failed")
-	}))
-	if _, err := (&Sandbox{}).TrimMemory(context.Background(), -5); err == nil {
+	}
+	if _, err := sb.TrimMemory(context.Background(), -5); err == nil {
 		t.Fatal("transport failure must be reported")
 	}
 }

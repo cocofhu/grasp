@@ -17,6 +17,7 @@ import {
   redeemEmbedTicket,
   saveEmbedSession,
 } from './embedChat'
+import { conversationEmbedClient } from '../lib/conversation/conversationEmbedClient'
 import { i18n } from '@/plugins/api/shared/i18n'
 import { withoutReference } from '@/test/plugins'
 import { loadLocaleMessages } from '@/plugins/api/shared/loadLocaleMessages'
@@ -110,6 +111,21 @@ describe('embedChat', () => {
     expect(localStorage.getItem('grasp.embed.r')).toBeNull()
     vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify(data))))
     await expect(redeemEmbedTicket('tk', 'r')).resolves.toBeNull()
+  })
+
+  it('keeps optional reference search inside the embedded conversation', async () => {
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify({ lane: 'conversation', items: [] })))
+    vi.stubGlobal('fetch', fetchMock)
+    const { scopedSearch } = conversationEmbedClient('s/1', 'tk')
+    if (withoutReference) {
+      expect(scopedSearch).toBeUndefined()
+      return
+    }
+    const { signal } = new AbortController()
+    await scopedSearch!('another-id', { lane: 'conversation', q: 'a&b' }, signal)
+    expect(fetchMock).toHaveBeenCalledExactlyOnceWith('/embed-api/conversations/s%2F1/references/search?lane=conversation&q=a%26b', expect.objectContaining({
+      signal, credentials: 'omit', headers: expect.objectContaining({ Authorization: 'Bearer tk' }),
+    }))
   })
 
   it('accepts only well-formed pick messages', () => {

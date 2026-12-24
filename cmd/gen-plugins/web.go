@@ -45,7 +45,9 @@ func webEntry(root string, p buildmanifest.Plugin, source, body *strings.Builder
 		if err := checkWebFile(root, path+".ts"); err != nil {
 			return err
 		}
-		sub := alias + "_" + strings.ReplaceAll(part, "-", "_")
+		// Neither name can contain a double hyphen. Reserve the doubled
+		// separator for the owner/part boundary and a separate import prefix.
+		sub := "part_" + strings.ReplaceAll(p.Name+"--"+part, "-", "_")
 		fmt.Fprintf(source, "import { sources as %s } from '../../../%s'\n", sub, path)
 		args = append(args, "..."+sub)
 	}

@@ -41,6 +41,7 @@ func NewContainerName() string {
 // terminal). It no longer talks to Docker directly — the gateway owns the
 // container/pod lifecycle and image.
 type Manager struct {
+	executor       CommandExecutor
 	installationID string
 	gw             *GatewayClient
 	WorkspaceDir   string // default WORKSPACE_DIR inside the sandbox
@@ -73,6 +74,8 @@ type Manager struct {
 
 // ManagerOptions configures a gateway-backed Manager.
 type ManagerOptions struct {
+	// Executor provides command transport for this manager and its sandbox handles.
+	Executor       CommandExecutor
 	InstallationID string
 	WorkspaceDir   string
 	SSHUser        string
@@ -149,6 +152,8 @@ const SSHInjectStagingDir = "/tmp/grasp-ssh-inject"
 // Sandbox identifies a live allocation. Its local endpoints carry session
 // and SSH streams over the authenticated Runtime connection.
 type Sandbox struct {
+	// Executor provides command transport for standalone handles without a manager.
+	Executor       CommandExecutor `json:"-"`
 	worktreeLease  *worktreeLease
 	runtimeBinding string
 	ID             string // gateway sandbox id (authoritative handle)
@@ -193,6 +198,7 @@ func NewManager(gw *GatewayClient, opts ManagerOptions) *Manager {
 		SetDataPlaneKeyFile(path)
 	}
 	return &Manager{
+		executor:          opts.Executor,
 		installationID:    opts.InstallationID,
 		gw:                gw,
 		WorkspaceDir:      ws,
@@ -224,7 +230,7 @@ func (m *Manager) creds(host string, port int) sshCreds {
 		keys = newHostKeyCache()
 		m.hostKeys = keys
 	}
-	return sshCreds{host: host, port: port, signer: signer, authKey: authKey, user: user, hostKeys: keys}
+	return sshCreds{executor: m.executor, host: host, port: port, signer: signer, authKey: authKey, user: user, hostKeys: keys}
 }
 
 // sandboxFromGW maps a gateway record's endpoints onto a Sandbox handle.
@@ -678,9 +684,9 @@ func (s *Sandbox) creds() sshCreds {
 		c = s.mgr.creds(s.SSHHost, s.SSHPort)
 	} else {
 		// Detached handle (e.g. a test-injected sandbox): fall back to the shared
-		// key and the default login user. The signer is unused when execHook is set.
+		// key and the default login user.
 		signer, authKey, _ := sharedSSHKey()
-		c = sshCreds{host: s.SSHHost, port: s.SSHPort, signer: signer, authKey: authKey, user: "root", hostKeys: s.detachedHostKeys()}
+		c = sshCreds{executor: s.Executor, host: s.SSHHost, port: s.SSHPort, signer: signer, authKey: authKey, user: "root", hostKeys: s.detachedHostKeys()}
 	}
 	c.sandboxID = strings.TrimSpace(s.ID)
 	c.password = s.dataPlanePassword()

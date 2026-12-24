@@ -9,6 +9,7 @@ import (
 	"github.com/cocofhu/grasp/internal/plugintest"
 	"github.com/cocofhu/grasp/kernel/i18n"
 	conversationmsg "github.com/cocofhu/grasp/plugins/conversation/messages"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/chatref"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/message"
 )
 
@@ -19,10 +20,13 @@ type referenceFake struct {
 	calls int
 }
 
-func (f *referenceFake) ReadReference(_ context.Context, sessionID, refID string, req ConversationHistoryRequest) (ConversationHistoryPage, error) {
+func (f *referenceFake) LookupAttached(_ context.Context, _ i18n.Tag, sessionID, refID string) (chatref.Attached, error) {
 	f.calls++
-	f.sessionID, f.refID, f.req = sessionID, refID, req
-	return ConversationHistoryPage{ConversationID: "other", Ref: refID, Messages: []ConversationHistoryMessage{{ID: "m1", Role: "user", Content: "登录重构要求"}}}, f.err
+	f.sessionID, f.refID = sessionID, refID
+	return chatref.Attached{Read: func(_ context.Context, req ConversationHistoryRequest) (ConversationHistoryPage, error) {
+		f.req = req
+		return ConversationHistoryPage{ConversationID: "other", Ref: refID, Messages: []ConversationHistoryMessage{{ID: "m1", Role: "user", Content: "登录重构要求"}}}, f.err
+	}}, nil
 }
 
 func TestReadReferenceAuthorizesAndValidates(t *testing.T) {
@@ -42,6 +46,8 @@ func TestReadReferenceAuthorizesAndValidates(t *testing.T) {
 	}{
 		{"wrong token", "other", map[string]any{"ref": "ref-1"}},
 		{"missing ref", token, nil},
+		{"non-text ref", token, map[string]any{"ref": 3}},
+		{"non-text cursor", token, map[string]any{"ref": "ref-1", "cursor": false}},
 		{"session selector", token, map[string]any{"ref": "ref-1", "sessionId": "x"}},
 		{"unknown view", token, map[string]any{"ref": "ref-1", "view": "all"}},
 		{"limit too large", token, map[string]any{"ref": "ref-1", "limit": 51}},
@@ -63,7 +69,7 @@ func TestReadReferenceAuthorizesAndValidates(t *testing.T) {
 	if _, failed = h.runTool(t.Context(), "current", token, "read_reference", map[string]any{"ref": "ref-1", "view": "messages", "cursor": "c", "limit": 5}); failed || f.req.Cursor != "c" || f.req.Limit != 5 {
 		t.Fatalf("paged read: %+v", f.req)
 	}
-	f.err = &ReferenceHintError{Hint: "gh issue view 3 -R acme/web"}
+	f.err = &chatref.ReferenceHintError{Hint: "gh issue view 3 -R acme/web"}
 	if text, failed = h.runTool(t.Context(), "current", token, "read_reference", map[string]any{"ref": "ref-2"}); failed || text != f.err.Error() {
 		t.Fatalf("hint must be a normal answer: %q %v", text, failed)
 	}
@@ -179,18 +185,18 @@ type pinnedArtifactReader struct {
 	language i18n.Tag
 }
 
-func (r *pinnedArtifactReader) ResolveArtifactReference(_ context.Context, l i18n.Tag, sessionID, refID string) (string, int, error) {
+func (r *pinnedArtifactReader) LookupAttached(_ context.Context, l i18n.Tag, sessionID, refID string) (chatref.Attached, error) {
 	r.calls++
 	r.language, r.sessionID, r.refID = l, sessionID, refID
-	return "artifact-id", 4, nil
+	return chatref.Attached{Reference: chatref.Reference{Target: "artifact-id", Anchor: "4"}}, nil
 }
 
-func TestResolveArtifactReferenceUsesLiveDestinationAndPinnedRevision(t *testing.T) {
+func TestLookupAttachedUsesLiveDestinationAndPinnedRevision(t *testing.T) {
 	h := newToolHost(&memStore{})
 	token := grantScope(h, "destination")
-	h.SetConversationHistoryProvider(&referenceFake{})
-	if id, revision, err := h.ResolveArtifactReference(t.Context(), "destination", token, "ref-1"); err == nil || id != "" || revision != 0 {
-		t.Fatalf("reader without artifact support returned %q, %d, %v", id, revision, err)
+	h.SetConversationHistoryProvider(&conversationHistoryFake{})
+	if ref, err := h.LookupAttached(t.Context(), "destination", token, "ref-1"); err == nil || ref.Target != "" || ref.Anchor != "" {
+		t.Fatalf("reader without artifact support returned %q, %q, %v", ref.Target, ref.Anchor, err)
 	}
 
 	reader := &pinnedArtifactReader{}
@@ -198,15 +204,15 @@ func TestResolveArtifactReferenceUsesLiveDestinationAndPinnedRevision(t *testing
 	assertDenied := func(callToken string) {
 		t.Helper()
 		calls := reader.calls
-		id, revision, err := h.ResolveArtifactReference(t.Context(), "destination", callToken, "ref-1")
-		if !errors.Is(err, ErrUnauthorized) || id != "" || revision != 0 || reader.calls != calls {
-			t.Fatalf("unauthorized resolution returned %q, %d, %v, provider calls=%d", id, revision, err, reader.calls)
+		ref, err := h.LookupAttached(t.Context(), "destination", callToken, "ref-1")
+		if !errors.Is(err, ErrUnauthorized) || ref.Target != "" || ref.Anchor != "" || reader.calls != calls {
+			t.Fatalf("unauthorized resolution returned %q, %q, %v, provider calls=%d", ref.Target, ref.Anchor, err, reader.calls)
 		}
 	}
 	assertDenied(grantScope(h, "other"))
-	id, revision, err := h.ResolveArtifactReference(t.Context(), "destination", token, "ref-1")
-	if err != nil || id != "artifact-id" || revision != 4 {
-		t.Fatalf("pinned revision: %q, %d, %v", id, revision, err)
+	ref, err := h.LookupAttached(t.Context(), "destination", token, "ref-1")
+	if err != nil || ref.Target != "artifact-id" || ref.Anchor != "4" {
+		t.Fatalf("pinned revision: %q, %q, %v", ref.Target, ref.Anchor, err)
 	}
 	if reader.calls != 1 || reader.sessionID != "destination" || reader.refID != "ref-1" || reader.language != i18n.EN {
 		t.Fatalf("unexpected request: %+v", reader)

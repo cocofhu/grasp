@@ -59,7 +59,7 @@ func (c *capturedChanges) Refresh(_ context.Context, s changesapi.Scope) error {
 
 func TestFinalGitCapturePrecedesWorkspaceBackup(t *testing.T) {
 	f := newStopFixture(t)
-	live, restored, _ := installArchiveGuest(t)
+	live, restored, _ := f.installArchiveGuest(t)
 	row := f.row(t)
 	row.Repos = []reporef.SessionRepo{{RepositoryID: "web", Name: "web", RepoDirName: "web"}}
 	if err := f.db.Save(&row).Error; err != nil {

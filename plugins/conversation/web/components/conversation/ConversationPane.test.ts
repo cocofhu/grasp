@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import * as features from '@/plugins/api/features'
 import { catalogText } from '@/test/catalogText'
 import { flushPromises, mount } from '@vue/test-utils'
 import { computed, ref } from 'vue'
@@ -123,7 +124,6 @@ vi.mock('../../lib/conversation/useConversationChat', () => ({
 }))
 
 import ConversationPane from './ConversationPane.vue'
-import * as toolbarRegistry from '../../contracts/conversationToolbarRegistry'
 import pages from '@/locales/zh-CN/pages.json'
 import { resetCliCatalog } from '@plugins/agent/web/contracts/cliCatalog'
 import { withoutWorkspaceChanges } from '@/test/plugins'
@@ -181,28 +181,33 @@ function turn(id: string, role: ConversationTurn['role'], text: string): Convers
 }
 
 describe('ConversationPane', () => {
-  it('passes the current workspace to composer extensions and removes it when the workspace disappears', async () => {
+  it('provides the active workspace to composer widgets and hides them when it disappears', async () => {
     const previous = sessionState.value
+    const registry = vi.spyOn(features, 'getFeatures').mockReturnValue({
+      ...features.getFeatures(),
+      composerWidgets: [{
+        id: 'test.workspace', order: 1, surfaces: ['conversation'], icon: 'branch', titleKey: 'pages.workspaceChanges.changes',
+        component: { props: ['target', 'revision'], template: '<span data-testid="composer-workspace">{{ target.id }} {{ revision }}</span>' },
+        bindings: context => context.workspace,
+      }],
+    })
     sessionState.value = {
       ...previous,
       repos: [{ position: 0, repositoryId: 'p1', name: 'Example', repoUrl: 'https://example.com/repo.git', repoDirName: 'repo', branch: 'main' }],
     }
-    const component = { props: ['session'], template: '<div data-testid="composer-session">{{ session }}</div>' }
-    const widgets = vi.spyOn(toolbarRegistry, 'resolveComposerWidgets').mockImplementation(({ workspace }) =>
-      workspace ? [{ id: 'review', component, props: { session: workspace.target.id } }] : [],
-    )
-    const wrapper = mountPane(pages)
+    const wrapper = mountPane()
     try {
-      expect(wrapper.get('[data-testid="composer-session"]').text()).toBe('s1')
-      await wrapper.setProps({ sessionId: 's2' })
-      expect(wrapper.get('[data-testid="composer-session"]').text()).toBe('s2')
-      sessionState.value = { ...previous, repos: [] }
       await flushPromises()
-      expect(wrapper.find('[data-testid="composer-session"]').exists()).toBe(false)
+      expect(wrapper.get('[data-testid="composer-workspace"]').text()).toContain('s1 running:')
+      await wrapper.setProps({ sessionId: 's2' })
+      expect(wrapper.get('[data-testid="composer-workspace"]').text()).toContain('s2 running:')
+      sessionState.value = { ...sessionState.value, repos: [] }
+      await flushPromises()
+      expect(wrapper.find('[data-testid="composer-workspace"]').exists()).toBe(false)
     } finally {
       wrapper.unmount()
-      widgets.mockRestore()
       sessionState.value = previous
+      registry.mockRestore()
     }
   })
 

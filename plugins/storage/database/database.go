@@ -4,10 +4,11 @@ package database
 import (
 	"errors"
 	"fmt"
+	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
-	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -70,12 +71,7 @@ func (s *Schema) OpenWithVolumes(cfg config.DatabaseConfig, root string, volumes
 }
 
 func (s *Schema) openDatabase(cfg config.DatabaseConfig, root string, volumes Volumes, freshDirs ...string) (*gorm.DB, error) {
-	var backupPath string
-	if cfg.Driver == config.DatabaseDriverUnset || cfg.Driver == config.DatabaseDriverSQLite {
-		if info, err := os.Stat(cfg.Path); err == nil && info.Size() > 0 {
-			backupPath = cfg.Path
-		}
-	}
+	backupPath := sqliteBackupPath(cfg)
 	db, err := connect(cfg)
 	if err != nil {
 		return nil, err
@@ -162,10 +158,42 @@ func (s *Schema) OpenSQLite(path string) (*gorm.DB, error) {
 
 const sqliteBackupKeep = 3
 
-// backupSQLite snapshots an existing installation into <dir>/backup, keeping
-// the newest sqliteBackupKeep copies. Failures
-// only warn: a broken backup must not block startup.
+// Check for a pre-existing database before SQLite can create the file.
+func sqliteBackupPath(cfg config.DatabaseConfig) string {
+	if cfg.Driver != config.DatabaseDriverUnset && cfg.Driver != config.DatabaseDriverSQLite {
+		return ""
+	}
+	path, query, _ := strings.Cut(cfg.Path, "?")
+	if file, ok := strings.CutPrefix(path, "file:"); ok {
+		const sqliteMemoryMode = "memory"
+		args, _ := url.ParseQuery(query)
+		if args.Get("mode") == sqliteMemoryMode {
+			return ""
+		}
+		var err error
+		path, err = url.PathUnescape(file)
+		if err != nil {
+			return ""
+		}
+	}
+	if path == "" || path == ":memory:" {
+		return ""
+	}
+	if info, err := os.Stat(path); err == nil && info.Mode().IsRegular() && info.Size() > 0 {
+		return path
+	}
+	return ""
+}
+
+// Keep independent retention windows for installations sharing a parent
+// directory, including a restored copy opened under another filename.
 func backupSQLite(db *gorm.DB, path string, now time.Time) {
+	id := TenantID(db)
+	if id == "" {
+		log.Warn().Msg("sqlite backup skipped without an installation identity")
+		return
+	}
+	owner := fingerprint(id + "\x00" + filepath.Base(path))
 	dir := filepath.Join(filepath.Dir(path), "backup")
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		log.Warn().Err(err).Str("dir", dir).Msg("sqlite backup skipped")
@@ -181,7 +209,7 @@ func backupSQLite(db *gorm.DB, path string, now time.Time) {
 		err = db.Exec("VACUUM INTO ?", tmp.Name()).Error
 	}
 	dest := filepath.Join(dir, "grasp-"+now.UTC().Format("20060102-150405.000000000")+
-		"-"+strings.TrimPrefix(filepath.Base(tmp.Name()), ".snapshot-")+".db")
+		"-"+owner+"-"+strings.TrimPrefix(filepath.Base(tmp.Name()), ".snapshot-")+".db")
 	if err == nil {
 		err = os.Rename(tmp.Name(), dest)
 	}
@@ -190,16 +218,30 @@ func backupSQLite(db *gorm.DB, path string, now time.Time) {
 		return
 	}
 	log.Info().Str("dest", dest).Msg("sqlite backup written")
-	pruneSQLiteBackups(dir, sqliteBackupKeep)
+	pruneSQLiteBackups(dir, owner)
 }
 
-func pruneSQLiteBackups(dir string, keep int) {
-	matches, err := filepath.Glob(filepath.Join(dir, "grasp-*.db"))
-	if err != nil || len(matches) <= keep {
+var sqliteBackupName = regexp.MustCompile(`^grasp-[0-9]{8}-[0-9]{6}\.[0-9]{9}-([a-f0-9]{64})-[0-9]+\.db$`)
+
+func pruneSQLiteBackups(dir, owner string) {
+	// ReadDir sorts by filename. Leave legacy and unrecognized snapshots
+	// untouched because their ownership cannot be established by name.
+	files, err := os.ReadDir(dir)
+	if err != nil {
+		log.Warn().Err(err).Str("dir", dir).Msg("sqlite backup listing failed")
 		return
 	}
-	sort.Strings(matches)
-	for _, old := range matches[:len(matches)-keep] {
+	kept := 0
+	for _, file := range slices.Backward(files) {
+		match := sqliteBackupName.FindStringSubmatch(file.Name())
+		if match == nil || match[1] != owner || !file.Type().IsRegular() {
+			continue
+		}
+		kept++
+		if kept <= sqliteBackupKeep {
+			continue
+		}
+		old := filepath.Join(dir, file.Name())
 		if err := os.Remove(old); err != nil {
 			log.Warn().Err(err).Str("path", old).Msg("sqlite backup prune failed")
 		}

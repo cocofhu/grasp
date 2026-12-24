@@ -28,7 +28,7 @@ func TestRepositoryHTTPAcceptsOnlyCatalogFields(t *testing.T) {
 			_ = sqlDB.Close()
 		}
 	})
-	h := &Handlers{Repositories: repositories.New(db, nil, nil), Conversation: sessionapp.Open(sessiontest.Stores(db), nil, nil, nil)}
+	h := &Handlers{Repositories: repositories.New(db, nil, nil), Conversation: sessionapp.Open(sessiontest.Stores(db, nil), nil, nil, nil)}
 	r := gin.New()
 	r.POST("/api/repositories", h.RepositoryRoutes().CreateRepository)
 	r.PUT("/api/repositories/:id", h.RepositoryRoutes().UpdateRepository)

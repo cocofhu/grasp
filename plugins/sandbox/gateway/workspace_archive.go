@@ -65,8 +65,8 @@ func (c sshCreds) streamOutput(ctx context.Context, cmd safeCmd, input io.Reader
 	if err != nil {
 		return nil, err
 	}
-	if execHook != nil {
-		out, err := execHook(ctx, c.host, c.port, command, input)
+	if c.executor != nil {
+		out, err := c.executor(ctx, c.host, c.port, command, input)
 		if err != nil {
 			return nil, err
 		}

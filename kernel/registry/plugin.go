@@ -32,15 +32,6 @@ func NewHost() *Host {
 	return &Host{}
 }
 
-// Load creates a host and registers plugins in order.
-func Load(plugins ...Plugin) (*Host, error) {
-	h := NewHost()
-	if err := h.Load(plugins...); err != nil {
-		return nil, err
-	}
-	return h, nil
-}
-
 // Assemble runs a batch of constructors, part installers and output checks.
 // A failed or panicking constructor permanently closes the host. Its hooks
 // must never run, even if the caller recovers the panic.

@@ -8,9 +8,9 @@ import feature_conversation from '../../../plugins/conversation/web/plugin'
 import feature_sandbox from '../../../plugins/sandbox/web/plugin'
 import feature_artifact from '../../../plugins/artifact/web/plugin'
 import feature_reference from '../../../plugins/reference/web/plugin'
-import { sources as feature_reference_conversation } from '../../../plugins/reference/web/parts/conversation'
-import { sources as feature_reference_github } from '../../../plugins/reference/web/parts/github'
-import { sources as feature_reference_artifact } from '../../../plugins/reference/web/parts/artifact'
+import { sources as part_reference__conversation } from '../../../plugins/reference/web/parts/conversation'
+import { sources as part_reference__github } from '../../../plugins/reference/web/parts/github'
+import { sources as part_reference__artifact } from '../../../plugins/reference/web/parts/artifact'
 import feature_workspace_changes from '../../../plugins/workspace-changes/web/plugin'
 
 const registry = createFeatureRegistry()
@@ -20,6 +20,6 @@ registry.add('projects', feature_projects)
 registry.add('conversation', feature_conversation)
 registry.add('sandbox', feature_sandbox)
 registry.add('artifact', feature_artifact)
-registry.add('reference', feature_reference, ...feature_reference_conversation, ...feature_reference_github, ...feature_reference_artifact)
+registry.add('reference', feature_reference, ...part_reference__conversation, ...part_reference__github, ...part_reference__artifact)
 registry.add('workspace-changes', feature_workspace_changes)
 export const featurePlugins = registry.features()

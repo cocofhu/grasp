@@ -34,7 +34,7 @@ func TestM4ConversationSubmitHTTPContract(t *testing.T) {
 		m4ConversationQueueChatter: m4ConversationQueueChatter{started: make(chan struct{}, 1)},
 		steered:                    make(chan string, 2),
 	}
-	conversation := sessionapp.Open(sessiontest.Stores(hn.db), hn.sandboxService(), hn.h.Agents, nil, sessionapp.WithChatter(chat))
+	conversation := sessionapp.Open(sessiontest.Stores(hn.db, nil), hn.sandboxService(), hn.h.Agents, sessiontest.Backend{Chat: chat})
 	conversation.SetProjects(hn.h.Projects, hn.sandboxService())
 	hn.useReferences(t, conversation.References)
 	hn.h.ConversationRefs = conversation.References

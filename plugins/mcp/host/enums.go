@@ -48,7 +48,6 @@ const (
 	historyArgView   historyArg = "view"
 	historyArgCursor historyArg = "cursor"
 	historyArgLimit  historyArg = "limit"
-	historyArgRef    historyArg = "ref"
 )
 
 // rpcMethod identifies requests and notifications handled by the MCP JSON-RPC endpoint.

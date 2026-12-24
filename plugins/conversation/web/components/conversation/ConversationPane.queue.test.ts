@@ -3,6 +3,9 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { computed, h, ref } from 'vue'
 import { createI18n } from 'vue-i18n'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import type { MessageReference } from '@/plugins/api/transport/apiTypes'
+import { referenceSource } from '../../contracts/referenceSources'
+import { toReferenceInput } from '../../contracts/referenceTokens'
 import type { ConversationQueueItem } from '../../lib/conversation/useConversationChat'
 
 const box = vi.hoisted(() => ({
@@ -196,6 +199,20 @@ describe('ConversationPane queue', () => {
     await w.find('[data-testid="conversation-send"]').trigger('click')
     await flushPromises()
     expect(box.send).toHaveBeenCalledWith('修一下 @#3', [image], [issue], [pick], expect.any(Object))
+  })
+
+  it.skipIf(!referenceSource('artifact'))('retains a saved file revision when resending a withdrawn queue item', async () => {
+    const file = { kind: 'artifact', target: 'file1', title: 'report.pdf', anchor: '2' }
+    box.takeQueued.mockResolvedValueOnce({ id: 'qa', text: 'check @report.pdf', images: [], references: [file] })
+    const w = mountPane()
+    await flushPromises()
+    await rows(w)[1]!.get('[data-testid="clarify-queue-edit"]').trigger('click')
+    await flushPromises()
+    await w.get('[data-testid="conversation-send"]').trigger('click')
+    await flushPromises()
+    const refs = box.send.mock.calls[0]![2] as MessageReference[]
+    expect(refs.map(toReferenceInput)).toEqual([{ kind: 'artifact', target: 'file1', revision: 2 }])
+    w.unmount()
   })
 
   it('preserves a literal selector example when editing a queued message', async () => {

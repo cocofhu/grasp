@@ -61,7 +61,7 @@ func TestFileToolsScopeDispatchAndAvailability(t *testing.T) {
 	if _, failed := h.runTool(t.Context(), "conversation-files", token, "send_file", nil); !failed {
 		t.Fatal("missing service accepted")
 	}
-	h.SetArtifactFiles(f)
+	h.SetArtifactDelivery(f, nil)
 	for name, want := range map[string]string{"send_file": "send", "upload_file_artifact": "import", "send_artifact": "existing"} {
 		args := map[string]any{"path": "output/report.pdf"}
 		if name == "send_artifact" {
@@ -90,7 +90,7 @@ func TestFileToolsScopeDispatchAndAvailability(t *testing.T) {
 	}
 	plain := newToolHost(&memStore{})
 	plainToken := grantScope(plain, "plain")
-	plain.SetArtifactFiles(f)
+	plain.SetArtifactDelivery(f, nil)
 	plain.SetActiveSession("plain", capsFiles)
 	if _, failed := plain.runTool(t.Context(), "plain", plainToken, "send_artifact", nil); !failed {
 		t.Fatal("missing metadata accepted")
@@ -135,7 +135,7 @@ func TestSendArtifactRequiresAnExactRevision(t *testing.T) {
 	token := grantScope(h, sid)
 	h.SetActiveSession(sid, capsFiles)
 	files := &testFileTools{}
-	h.SetArtifactFiles(files)
+	h.SetArtifactDelivery(files, nil)
 	invoke := func(extra string) bool {
 		t.Helper()
 		*files = testFileTools{}
@@ -159,6 +159,24 @@ func TestSendArtifactRequiresAnExactRevision(t *testing.T) {
 	} {
 		if !invoke(extra) || files.called != "" {
 			t.Errorf("invalid arguments %s sent a file: %+v", extra, files)
+		}
+	}
+}
+
+func TestFileToolParametersMustMatchDeclaredStrings(t *testing.T) {
+	plugintest.Requires(t, "artifact")
+	h := newToolHost(&memStore{})
+	token := grantScope(h, "files")
+	files := &testFileTools{}
+	h.SetArtifactDelivery(files, nil)
+	h.SetActiveSession("files", capsFiles)
+	for _, tool := range []string{"upload_file_artifact", "send_file"} {
+		for _, args := range []map[string]any{
+			{"path": nil}, {"path": 7}, {"path": " "}, {"path": "ok", "name": false}, {"path": "ok", "caption": 42}, {"path": "ok", "unsupported": true},
+		} {
+			if _, failed := h.runTool(t.Context(), "files", token, tool, args); !failed || files.called != "" {
+				t.Fatalf("%s accepted %v", tool, args)
+			}
 		}
 	}
 }

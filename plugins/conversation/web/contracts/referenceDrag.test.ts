@@ -24,12 +24,22 @@ describe('referenceDrag', () => {
 
   it.skipIf(!referenceSource('artifact'))('round-trips a reference and replaces link data with the title', () => {
     const data = fakeDataTransfer({ 'text/uri-list': 'http://localhost/conversation/s1' })
-    startReferenceDrag(dragEvent(data), { kind: 'artifact', target: 'a1', title: 'design.md', revision: 2, anchor: 'x', url: 'u', state: 'open' })
+    startReferenceDrag(dragEvent(data), { kind: 'artifact', target: 'a1', title: 'design.md', anchor: '2', url: 'u', state: 'open' })
     expect(data.types).toEqual([REFERENCE_DRAG_TYPE, 'text/plain'])
     expect(data.getData('text/plain')).toBe('design.md')
     expect(data.effectAllowed).toBe('copy')
     expect(feature!.hasReferenceDrag(dragEvent(data))).toBe(true)
     expect(feature!.readReferenceDrag(dragEvent(data))).toEqual({ kind: 'artifact', target: 'a1', title: 'design.md', revision: 2, state: 'open', url: 'u' })
+  })
+
+  it.skipIf(!referenceSource('artifact'))('preserves new selections and refuses to unpin conflicting saved references', () => {
+    const data = fakeDataTransfer()
+    const file = { kind: 'artifact' as const, target: 'a1', title: 'design.md', revision: 2 }
+    startReferenceDrag(dragEvent(data), file)
+    expect(feature!.readReferenceDrag(dragEvent(data))).toEqual(file)
+    startReferenceDrag(dragEvent(data), { ...file, anchor: '3' })
+    expect(data.types).toEqual(['text/plain'])
+    expect(data.getData('text/plain')).toBe('design.md')
   })
 
   it.skipIf(withoutReference)('drops a revision on non-artifact kinds and falls back to the target for plain text', () => {
@@ -54,7 +64,7 @@ describe('referenceDrag', () => {
       expect(feature!.readReferenceDrag(dragEvent(fakeDataTransfer(raw ? { [REFERENCE_DRAG_TYPE]: raw } : {})))).toBeNull()
     }
     const odd = fakeDataTransfer({ [REFERENCE_DRAG_TYPE]: JSON.stringify({ kind: 'artifact', target: ' a1 ', title: 7, revision: 1.5 }) })
-    expect(feature!.readReferenceDrag(dragEvent(odd))).toEqual(referenceSource('artifact') ? { kind: 'artifact', target: 'a1', title: '' } : null)
+    expect(feature!.readReferenceDrag(dragEvent(odd))).toBeNull()
     expect(feature!.hasReferenceDrag(dragEvent(undefined))).toBe(false)
   })
 

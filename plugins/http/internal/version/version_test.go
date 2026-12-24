@@ -41,14 +41,14 @@ func TestShortSHAPrefersLdflagsOverVCS(t *testing.T) {
 	t.Cleanup(func() { commit = prev })
 
 	commit = "DEADBEEFcafe"
-	got := ShortSHA()
+	got := Normalize(Revision())
 	if got != "deadbee" {
 		t.Fatalf("ldflags ShortSHA=%q want deadbee", got)
 	}
 
 	commit = "   "
 	// Blank ldflags falls back to BuildInfo; result is either empty or a valid short SHA.
-	got = ShortSHA()
+	got = Normalize(Revision())
 	if got == "" {
 		return
 	}
@@ -66,7 +66,7 @@ func TestShortSHARejectsInvalidLdflags(t *testing.T) {
 	prev := commit
 	t.Cleanup(func() { commit = prev })
 	commit = "not-a-sha"
-	if got := ShortSHA(); got != "" {
+	if got := Normalize(Revision()); got != "" {
 		t.Fatalf("invalid ldflags ShortSHA=%q want empty", got)
 	}
 }

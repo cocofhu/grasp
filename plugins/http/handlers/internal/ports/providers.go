@@ -7,6 +7,7 @@ import (
 
 	"github.com/cocofhu/grasp/plugins/agent-loop/browser"
 	"github.com/cocofhu/grasp/plugins/agent/opencodecatalog"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/chatref"
 	installationapi "github.com/cocofhu/grasp/plugins/identity/installation/api"
 	mcp "github.com/cocofhu/grasp/plugins/mcp/host"
 )
@@ -29,7 +30,7 @@ type MCP interface {
 	AuthorizeSession(sessionID string, token string) bool
 	PreviewByExposeKey(key string) (mcp.PreviewPort, bool)
 	ReleaseSession(sessionID string, reason string)
-	ResolveArtifactReference(ctx context.Context, sessionID string, token string, refID string) (string, int, error)
+	LookupAttached(ctx context.Context, sessionID string, token string, refID string) (chatref.Attached, error)
 	ServeSessionHTTP(w http.ResponseWriter, r *http.Request, sessionID string, token string)
 }
 

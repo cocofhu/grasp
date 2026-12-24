@@ -11,7 +11,6 @@ import (
 	"github.com/cocofhu/grasp/internal/databasetest"
 	changesapi "github.com/cocofhu/grasp/plugins/projects/workspaces/api/changes"
 	"github.com/cocofhu/grasp/plugins/projects/workspaces/api/worktree"
-	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 	"github.com/cocofhu/grasp/plugins/storage/database"
 	config "github.com/cocofhu/grasp/plugins/storage/settings"
 	"github.com/cocofhu/grasp/plugins/workspace-changes/internal/store"
@@ -128,7 +127,7 @@ func TestBaselinePinsBelongToOneWorktree(t *testing.T) {
 	git(base, "worktree", "add", "-b", "topic", filepath.Join(root, "repo"))
 	scope := changesapi.Scope{SpaceID: "child"}
 	query := baselineQuery(scope, "repo", "")
-	sb := &WorkspaceGit{Guest: &gateway.Sandbox{WorkspaceDir: root}}
+	sb := localWorkspace(root)
 	trees, err := sb.CaptureWorkspaceTrees(t.Context(), []worktree.Query{query})
 	if err != nil || len(trees) != 1 || trees[0].Unavailable {
 		t.Fatalf("capture %v %v", trees, err)

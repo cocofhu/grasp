@@ -27,7 +27,5 @@ func (p *RecoveryProcess) Start(ctx context.Context) {
 	})
 }
 
-func (p *RecoveryProcess) Stop() { p.loop.Stop() }
-
 // Close waits for background work to release its resources.
 func (p *RecoveryProcess) Close(ctx context.Context) error { return p.loop.Close(ctx) }

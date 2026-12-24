@@ -292,7 +292,7 @@ func checkHTTPBindings(t *testing.T, h *handlers.Handlers, s services) {
 func checkSandboxHelpers(t *testing.T, manager *gateway.Manager) {
 	t.Helper()
 	var installs int
-	defer gateway.SetExecHook(func(_ context.Context, _ string, _ int, _ string, input io.Reader) ([]byte, error) {
+	execute := func(_ context.Context, _ string, _ int, _ string, input io.Reader) ([]byte, error) {
 		installs++
 		if input == nil {
 			t.Error("unexpected proxy command")
@@ -303,8 +303,8 @@ func checkSandboxHelpers(t *testing.T, manager *gateway.Manager) {
 			t.Errorf("unexpected helper archive: %v", err)
 		}
 		return nil, nil
-	})()
-	manager.EnsureHelpers(t.Context(), &gateway.Sandbox{ID: "compiled"})
+	}
+	manager.EnsureHelpers(t.Context(), &gateway.Sandbox{ID: "compiled", Executor: execute})
 	if installs > 1 || (installs == 1) != plugintest.Selected("artifact") {
 		t.Fatalf("helper installs = %d, artifact selected = %v", installs, plugintest.Selected("artifact"))
 	}

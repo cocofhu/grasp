@@ -74,7 +74,7 @@ func TestImplicitColdWakeConsumesRestoreOnce(t *testing.T) {
 	}
 	sb.SetBackupStore(store)
 	var archives, restores atomic.Int32
-	t.Cleanup(gateway.SetExecHook(func(_ context.Context, _ string, _ int, cmd string, in io.Reader) ([]byte, error) {
+	t.Cleanup(s.sbx.(*conversationFixtureResident).commands.Set(func(_ context.Context, _ string, _ int, cmd string, in io.Reader) ([]byte, error) {
 		if strings.Contains(cmd, "'--stamp'") {
 			return []byte(strings.Repeat("a", 64)), nil
 		}
@@ -265,7 +265,7 @@ func TestRemotePendingBlocksIdleCleanup(t *testing.T) {
 		t.Fatal(err)
 	}
 	other.SetBackupStore(store)
-	t.Cleanup(gateway.SetExecHook(func(_ context.Context, _ string, _ int, cmd string, in io.Reader) ([]byte, error) {
+	t.Cleanup(owner.sbx.(*conversationFixtureResident).commands.Set(func(_ context.Context, _ string, _ int, cmd string, in io.Reader) ([]byte, error) {
 		if strings.Contains(cmd, "node_modules") {
 			return []byte("test-archive"), nil
 		}

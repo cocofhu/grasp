@@ -20,8 +20,6 @@ Project allocation stays on the default pool. [Startup reconciliation](startup_r
 
 [ProjectSandbox and AcquireProject](resident/project.go) allocate one shared environment and give Git operations a bounded lease. [BindChat, RunChat and CloseChat](resident/session_bridge.go) resolve the selected Agent and operate on an individual chat. The [launcher](launch.go) prepares the Agent’s own configuration and credentials. The [MCP configuration](launch_mcp.go) binds the platform tools to the authorized conversation. The [resident configuration](resident_config.go) selects the same settings and MCP servers for launch and reconnect. MCP tool descriptions and platform instructions are in English.
 
-[FileDelivery.CommitDelivery](file_delivery.go) owns the transaction that inserts an artifact receipt and [appends the attachment](../../conversation/records/internal/store/reply_attachments.go) to the corresponding reply. The [conversation contract](../../conversation/records/api/delivery_replies.go) exposes the reply operation through its [storage constructor](../../conversation/records/api/storage/delivery_writer.go).
-
 The [archive store](../../storage/objectstore/store.go) saves compressed workspaces on disk or in an S3-compatible bucket. [Recovery](recovery_archive.go) records, verifies and prunes restore points. The size limit counts retained worktrees. Closing one chat never archives its shared sandbox.
 
 [Project access](resident/project.go) probes an existing allocation before taking a shared lease. When the provider has paused the guest, recovery checks its status again under the project lock. Concurrent callers reuse the restored guest. Each reader verifies the live allocation after acquiring its lease. A [bridge readiness check](resident/project_recovery.go) holds that lease through the handshake, leaving the project lock available to sibling chats. A failed probe reports the error to its caller and leaves the shared guest state intact.
@@ -42,7 +40,6 @@ Closing a chat during snapshot suspension records its old binding ID on the sand
 - `runtime`
 - `sandbox`
 - `tokenledger`
-- `turnqueue`
 <!-- END GENERATED: allowed dependencies -->
 
 ## Invariants

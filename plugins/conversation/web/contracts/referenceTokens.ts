@@ -21,7 +21,7 @@ export function parseGitHubReference(text: string): ReferenceInput | null {
   return source ? { kind: source.kind, target: `${match[1]}/${match[2]}#${number}` } : null
 }
 
-export { toReferenceInput } from '../api/referenceInput'
+export { referenceRevision, toReferenceInput } from '../api/referenceInput'
 
 export function referenceTargetKey(ref: ReferenceInput): string {
   return referenceSource(ref.kind)?.key(ref.target) ?? ref.target

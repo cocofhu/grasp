@@ -4,16 +4,13 @@ import (
 	"encoding/json"
 	"net/http"
 	"testing"
-
-	"github.com/cocofhu/grasp/plugins/http/internal/version"
 )
 
 func TestHealthCommitOptional(t *testing.T) {
 	h := newHarness(t)
 
 	t.Run("valid revision returns 7-char commit and keeps probe fields", func(t *testing.T) {
-		restore := version.Override("B01BB39abcdef0123456789")
-		t.Cleanup(restore)
+		h.h.BuildRevision = "B01BB39abcdef0123456789"
 
 		w := h.do("GET", "/api/health", nil)
 		if w.Code != http.StatusOK {
@@ -39,8 +36,7 @@ func TestHealthCommitOptional(t *testing.T) {
 	})
 
 	t.Run("empty revision omits commit", func(t *testing.T) {
-		restore := version.Override("")
-		t.Cleanup(restore)
+		h.h.BuildRevision = ""
 
 		w := h.do("GET", "/api/health", nil)
 		if w.Code != http.StatusOK {
@@ -59,8 +55,7 @@ func TestHealthCommitOptional(t *testing.T) {
 	})
 
 	t.Run("invalid revision omits commit", func(t *testing.T) {
-		restore := version.Override("not-a-sha")
-		t.Cleanup(restore)
+		h.h.BuildRevision = "not-a-sha"
 
 		w := h.do("GET", "/api/health", nil)
 		if w.Code != http.StatusOK {

@@ -35,6 +35,7 @@ type Host struct {
 	activeCaps       map[string]*grantsapi.AgentCapabilities // sessionID -> tool grants
 	store            toolregistry.ArtifactStore
 	artifactFiles    toolregistry.ArtifactFiles
+	artifactTurn     toolregistry.ArtifactTurn
 	// conversationHistory reads the current conversation from its original
 	// message store. The session token supplies scope; callers never choose a thread.
 	conversationHistory ConversationHistoryProvider
@@ -225,7 +226,17 @@ const (
 // checkScope asks the owning ScopeSource whether token may act on sessionID.
 // It returns "" when authorized, otherwise the denial reason.
 func (h *Host) checkScope(sessionID, token string) string {
-	want, live, owned := h.resolveScope(sessionID)
+	scope := h.resolveScope(sessionID)
+	return scope.check(token)
+}
+
+type resolvedScope struct {
+	token                   string
+	live, owned, restricted bool
+}
+
+func (s resolvedScope) check(token string) string {
+	want, live, owned := s.token, s.live, s.owned
 	if !owned {
 		return scopeUnknown
 	}
@@ -238,26 +249,26 @@ func (h *Host) checkScope(sessionID, token string) string {
 	return ""
 }
 
-func (h *Host) resolveScope(sessionID string) (string, bool, bool) {
+func (h *Host) resolveScope(sessionID string) resolvedScope {
 	h.mu.RLock()
 	scoped, scopes := h.toolScopes, h.scopes
 	h.mu.RUnlock()
 	for _, scope := range scoped {
 		if token, live, owned := scope.owner.ResolveScope(sessionID); owned {
-			return token, live, true
+			return resolvedScope{token: token, live: live, owned: true, restricted: true}
 		}
 	}
 	for _, src := range scopes {
 		if token, live, owned := src(sessionID); owned {
-			return token, live, true
+			return resolvedScope{token: token, live: live, owned: true}
 		}
 	}
-	return "", false, false
+	return resolvedScope{}
 }
 
 func (h *Host) scopeLive(sessionID string) bool {
-	_, live, owned := h.resolveScope(sessionID)
-	return owned && live
+	s := h.resolveScope(sessionID)
+	return s.owned && s.live
 }
 
 // authorize verifies token is bound to sessionID and its owner is still live.

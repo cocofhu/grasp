@@ -9,37 +9,17 @@ import (
 //
 //	-ldflags "-X github.com/cocofhu/grasp/plugins/http/internal/version.commit=<sha>"
 //
-// Empty means "not injected"; ShortSHA then falls back to BuildInfo vcs.revision.
+// Empty means "not injected"; Revision then falls back to BuildInfo vcs.revision.
 var commit string
-
-// skipVCS is set by Override so tests can pin an empty stamp without the
-// local checkout's vcs.revision leaking into assertions.
-var skipVCS bool
 
 const shortLen = 7
 
-// ShortSHA returns a 7-char lowercase hex commit, or "" when unavailable.
-// Prefer the ldflags value; if blank, use runtime/debug.ReadBuildInfo vcs.revision.
-// Whitespace-only or non-hex input is treated as unavailable.
-func ShortSHA() string {
-	raw := strings.TrimSpace(commit)
-	if raw == "" && !skipVCS {
-		raw = vcsRevision()
+// Revision prefers the link-time stamp and falls back to VCS metadata when blank.
+func Revision() string {
+	if raw := strings.TrimSpace(commit); raw != "" {
+		return raw
 	}
-	return Normalize(raw)
-}
-
-// Override pins the link-time stamp and disables VCS fallback until restore.
-// Pass "" to simulate a binary with no usable revision (health omits commit).
-func Override(raw string) (restore func()) {
-	prevCommit := commit
-	prevSkip := skipVCS
-	commit = raw
-	skipVCS = true
-	return func() {
-		commit = prevCommit
-		skipVCS = prevSkip
-	}
+	return vcsRevision()
 }
 
 // Normalize trims, lowercases, and truncates a revision to 7 hex chars.

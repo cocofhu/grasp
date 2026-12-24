@@ -25,7 +25,6 @@ import (
 	projects "github.com/cocofhu/grasp/plugins/projects/workspaces"
 	projectapi "github.com/cocofhu/grasp/plugins/projects/workspaces/api"
 	"github.com/cocofhu/grasp/plugins/projects/workspaces/api/worktree"
-	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway/sandboxtest"
 	"github.com/cocofhu/grasp/plugins/sandbox/records/api/sandboxstate"
 	sandboxschema "github.com/cocofhu/grasp/plugins/sandbox/records/schema"
@@ -161,12 +160,12 @@ func TestWorkspaceChangesHTTPContracts(t *testing.T) {
 	module := changestest.NewModule(hn.db, projects.LockSpace)
 	hn.h.Changes = module.Reader()
 	hn.sandboxService().SetWorkspaceChanges(module.Resident())
-	hn.h.Conversation = sessionapp.Open(sessiontest.Stores(hn.db), hn.sandboxService(), hn.h.Agents, nil)
+	hn.h.Conversation = sessionapp.Open(sessiontest.Stores(hn.db, nil), hn.sandboxService(), hn.h.Agents, nil)
 	created := seedWorkspaceChangesHTTPContract(t, hn)
 
 	captures := 0
 	captureFailed := false
-	t.Cleanup(gateway.SetExecHook(func(_ context.Context, _ string, _ int, command string, input io.Reader) ([]byte, error) {
+	t.Cleanup(hn.fg.Commands.Set(func(_ context.Context, _ string, _ int, command string, input io.Reader) ([]byte, error) {
 		if !strings.Contains(command, "python3") {
 			t.Fatalf("unexpected sandbox command: %s", command)
 		}
@@ -222,7 +221,7 @@ func TestRetainedWorkspaceHistoryReadsSnapshotsWithoutRefresh(t *testing.T) {
 	module := changestest.NewModule(hn.db, projects.LockSpace)
 	hn.h.Changes = module.Reader()
 	hn.sandboxService().SetWorkspaceChanges(module.Resident())
-	service := sessionapp.Open(sessiontest.Stores(hn.db), hn.sandboxService(), hn.h.Agents, nil)
+	service := sessionapp.Open(sessiontest.Stores(hn.db, nil), hn.sandboxService(), hn.h.Agents, nil)
 	hn.h.Conversation = service
 	created := seedWorkspaceChangesHTTPContract(t, hn)
 	const path = "/api/conversations/changes-conversation/changes"
@@ -235,7 +234,7 @@ func TestRetainedWorkspaceHistoryReadsSnapshotsWithoutRefresh(t *testing.T) {
 	if err := service.RetireWorkspaceSessions(t.Context(), "admin", created.ID, []string{created.DefaultSpaceID}, false); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(gateway.SetExecHook(func(context.Context, string, int, string, io.Reader) ([]byte, error) {
+	t.Cleanup(hn.fg.Commands.Set(func(context.Context, string, int, string, io.Reader) ([]byte, error) {
 		t.Error("retained history tried to contact a guest")
 		return nil, errors.New("unexpected live request")
 	}))

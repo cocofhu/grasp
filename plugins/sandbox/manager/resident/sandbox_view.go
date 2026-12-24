@@ -134,15 +134,6 @@ func (s *Service) EnsureRunningByName(ctx context.Context, name string) error {
 	return s.resumeForAccess(ctx, row)
 }
 
-// List returns the full inventory for installation-wide operations.
-func (s *Service) List(ctx context.Context) ([]sandboxapi.View, error) {
-	rows, err := sandboxrecords.NewRecords(s.db).List()
-	if err != nil {
-		return nil, err
-	}
-	return s.views(ctx, rows), nil
-}
-
 // ListOwned never evaluates gateway lifecycle or activity for another owner.
 func (s *Service) ListOwned(ctx context.Context, owner string) ([]sandboxapi.View, error) {
 	rows, err := sandboxrecords.NewRecords(s.db).ListOwned(ctx, owner)

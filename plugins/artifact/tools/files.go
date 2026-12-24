@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/cocofhu/grasp/kernel/i18n"
@@ -14,6 +15,8 @@ import (
 const (
 	artifactIDProperty = "artifact_id"
 	captionProperty    = "caption"
+	pathProperty       = "path"
+	nameProperty       = "name"
 	revisionProperty   = "revision"
 )
 
@@ -47,7 +50,33 @@ func decodeSendArtifact(args map[string]any) (sendArtifactInput, bool) {
 			return in, false
 		}
 	}
-	return in, in.id != ""
+	return in, strings.TrimSpace(in.id) != ""
+}
+
+type localFileInput struct{ path, name, caption string }
+
+func decodeLocalFile(args map[string]any, send bool) (localFileInput, bool) {
+	var in localFileInput
+	for key, raw := range args {
+		value, ok := raw.(string)
+		if !ok {
+			return in, false
+		}
+		switch key {
+		case pathProperty:
+			in.path = value
+		case nameProperty:
+			in.name = value
+		case captionProperty:
+			if !send {
+				return in, false
+			}
+			in.caption = value
+		default:
+			return in, false
+		}
+	}
+	return in, strings.TrimSpace(in.path) != ""
 }
 
 func (a artifactActions) fileTool(name toolapi.ToolName) toolapi.Handler {
@@ -65,10 +94,16 @@ func (a artifactActions) fileTool(name toolapi.ToolName) toolapi.Handler {
 		defer cancel()
 		var file toolregistry.DeliveredFile
 		switch name {
-		case "upload_file_artifact":
-			file, err = files.Import(ctx, c.SessionID, argument(args["path"]), argument(args["name"]))
-		case "send_file":
-			file, err = files.SendFile(ctx, c.SessionID, argument(args["path"]), argument(args["name"]), argument(args["caption"]))
+		case "upload_file_artifact", "send_file":
+			in, valid := decodeLocalFile(args, name == "send_file")
+			if !valid {
+				return string(name) + " requires a path and string file parameters", true
+			}
+			if name == "send_file" {
+				file, err = files.SendFile(ctx, c.SessionID, in.path, in.name, in.caption)
+			} else {
+				file, err = files.Import(ctx, c.SessionID, in.path, in.name)
+			}
 		case "send_artifact":
 			in, valid := decodeSendArtifact(args)
 			if !valid {

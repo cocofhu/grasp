@@ -1,6 +1,7 @@
 import { REFERENCE_DRAG_TYPE, type ReferenceDropOutcome } from '@/plugins/api/reference'
 import type { MessageReference } from '@/plugins/api/transport/apiTypes'
 import type { ReferenceScope } from './useReferenceSearch'
+import { referenceRevision } from '../api/referenceInput'
 import { referenceSource } from './referenceSources'
 
 /** Start dragging a reference. The plain-text fallback is the title, never a URL. */
@@ -8,14 +9,15 @@ export function startReferenceDrag(e: DragEvent, ref: MessageReference) {
   const data = e.dataTransfer
   if (!data) return
   const source = referenceSource(ref.kind)
-  if (!source) {
+  const revision = source?.pinsRevision ? referenceRevision(ref) : undefined
+  if (!source || revision === null) {
     data.clearData()
     data.setData('text/plain', ref.title || ref.target)
     data.effectAllowed = 'copy'
     return
   }
   const payload: MessageReference = { kind: ref.kind, target: ref.target, title: ref.title }
-  if (source.pinsRevision && ref.revision && ref.revision > 0) payload.revision = ref.revision
+  if (revision !== undefined) payload.revision = revision
   if (ref.state) payload.state = ref.state
   if (ref.url) payload.url = ref.url
   data.clearData()

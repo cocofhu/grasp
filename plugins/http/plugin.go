@@ -18,6 +18,7 @@ import (
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/chatref"
 	"github.com/cocofhu/grasp/plugins/conversation/reporting"
 	"github.com/cocofhu/grasp/plugins/http/handlers"
+	"github.com/cocofhu/grasp/plugins/http/internal/version"
 	"github.com/cocofhu/grasp/plugins/http/mount"
 	"github.com/cocofhu/grasp/plugins/http/router"
 	identityapi "github.com/cocofhu/grasp/plugins/identity/accounts/api"
@@ -78,6 +79,7 @@ type Outputs struct {
 func Register(env registry.Env, in Inputs) (Outputs, error) {
 	auth := authhttp.NewHTTP(in.Auth)
 	h := &handlers.Handlers{
+		BuildRevision: version.Revision(),
 		Notifications: in.Notifications, Issues: in.Issues,
 		Ping: in.Ping, Auth: auth, Settings: in.Settings, Audit: in.Audit, Installation: in.Installation, Embed: in.Embedding,
 		Agents: in.Catalog, AgentWorkspace: in.Catalog, SharedAgent: in.Shared, Credentials: in.Credentials,

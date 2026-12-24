@@ -25,11 +25,10 @@ import (
 )
 
 // startEchoSSHD answers every exec with "sandbox:<command>".
-func startEchoSSHD(t *testing.T) string {
+func startEchoSSHD(t *testing.T, cfg *ssh.ServerConfig) string {
 	t.Helper()
 	_, priv, _ := ed25519.GenerateKey(rand.Reader)
 	host, _ := ssh.NewSignerFromKey(priv)
-	cfg := &ssh.ServerConfig{NoClientAuth: true}
 	cfg.AddHostKey(host)
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -98,7 +97,7 @@ func (f *stopFixture) attachEchoSSHD(t *testing.T) {
 	for k, v := range gw.Endpoints {
 		endpoints[k] = v
 	}
-	endpoints["ssh"] = startEchoSSHD(t)
+	endpoints["ssh"] = startEchoSSHD(t, &ssh.ServerConfig{NoClientAuth: true})
 	f.fg.SetEndpoints(row.Name, endpoints)
 }
 

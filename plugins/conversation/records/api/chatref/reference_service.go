@@ -91,3 +91,10 @@ func (unavailableReferences) Describe(context.Context, ReferenceDisplayRequest) 
 func unavailableError() error {
 	return apperr.New(http.StatusBadRequest, conversationcodes.ReferenceScopeUnavailable, "reference scope unavailable", nil)
 }
+
+// Attached is the reference visible in the current session and context.
+// Read is bound to that exact reference and delegates to its installed source.
+type Attached struct {
+	Reference
+	Read func(context.Context, message.ConversationHistoryRequest) (message.ConversationHistoryPage, error)
+}

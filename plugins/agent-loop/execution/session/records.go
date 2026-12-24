@@ -64,7 +64,7 @@ func (s *conversationRows) deliveredTurnFiles(ctx context.Context, sessionID, tu
 	deliveries, err := s.deliveries.ConversationDeliveries(ctx, sessionID, turnID)
 	var out []attachments.ArtifactAttachment
 	for _, file := range deliveries {
-		out = append(out, conversationrecords.MessageAttachment(file))
+		out = append(out, file.Model())
 	}
 	return out, err
 }

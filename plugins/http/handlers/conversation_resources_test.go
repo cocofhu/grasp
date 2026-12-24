@@ -24,7 +24,7 @@ import (
 func TestConversationResourcesUseCurrentOwnedSandbox(t *testing.T) {
 	plugintest.Requires(t, "artifact")
 	hn := newHarness(t)
-	hn.h.Conversation = sessionapp.Open(sessiontest.Stores(hn.db), nil, hn.h.Agents, nil)
+	hn.h.Conversation = sessionapp.Open(sessiontest.Stores(hn.db, nil), nil, hn.h.Agents, nil)
 	preview := newPreviewFixture(hn.db, nil)
 	hn.host.SetPreviewStore(preview)
 	hn.host.SetArtifactPreviewHook(artifact.BindWorkspace(preview.ActiveWorkspace).PinConversationArtifact)

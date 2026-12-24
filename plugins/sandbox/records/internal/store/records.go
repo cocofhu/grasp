@@ -97,10 +97,6 @@ func (s *Records) ByName(name string) (*sandboxrecord.Resident, error) {
 	return &resident, nil
 }
 
-func (s *Records) List() ([]sandboxrecord.Resident, error) {
-	return readResidents(s.connection().Order("created_at desc"))
-}
-
 func readResidents(q *gorm.DB) ([]sandboxrecord.Resident, error) {
 	var rows []sandboxschema.Sandbox
 	err := q.Find(&rows).Error

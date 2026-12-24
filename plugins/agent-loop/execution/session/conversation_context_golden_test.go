@@ -176,14 +176,14 @@ func historyToolErrors(t *testing.T, l i18n.Tag, svc *history.Service, db *gorm.
 	var out []string
 	_, err := (&history.Service{}).ReadConversationHistory(t.Context(), "x", mcp.ConversationHistoryRequest{Language: l})
 	out = append(out, err.Error())
-	_, err = historytest.ArtifactRevision(l, chatref.Reference{})
+	_, err = chatref.ArtifactRevision(l, chatref.Reference{})
 	out = append(out, err.Error())
 	_, err = plugintest.References(t, db).Read(t.Context(), chatref.ReferenceReadRequest{
 		Reference: chatref.Reference{Kind: chatref.ReferenceKindArtifact, Target: "missing", UserID: "alice", Anchor: "1"},
 		Page:      mcp.ConversationHistoryRequest{Language: l},
 	})
 	out = append(out, err.Error())
-	_, err = svc.ReadReference(t.Context(), "current-generation", "ref-x", mcp.ConversationHistoryRequest{View: "summary", Language: l})
+	_, err = readAttachedReference(svc, t.Context(), "current-generation", "ref-x", mcp.ConversationHistoryRequest{View: "summary", Language: l})
 	out = append(out, err.Error())
 	return out
 }

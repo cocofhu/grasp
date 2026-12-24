@@ -44,11 +44,11 @@ function featureWidget(widget: ConversationWidget): ConversationToolbarWidget {
 }
 
 const featureToolbarWidgets = getFeatures().toolbarWidgets.map(featureWidget)
-const composerWidgets = getFeatures().composerWidgets
 
 /** Feature widgets above the composer whose bindings have data in this context. */
-export function resolveComposerWidgets(context: ConversationWidgetContext) {
-  return composerWidgets
+export function resolveComposerWidgets(toolbar: ConversationToolbarContext) {
+  const context = featureContext(toolbar)
+  return getFeatures().composerWidgets
     .filter(widget => widget.surfaces.includes(context.surface))
     .sort((left, right) => left.order - right.order)
     .flatMap((widget) => {

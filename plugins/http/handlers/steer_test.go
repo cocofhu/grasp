@@ -31,7 +31,7 @@ import (
 
 func TestConversationSteerEndpoints(t *testing.T) {
 	hn := newHarness(t)
-	hn.h.Conversation = sessionapp.Open(sessiontest.Stores(hn.db), nil, hn.h.Agents, repositories.New(hn.db, nil, nil))
+	hn.h.Conversation = sessionapp.Open(sessiontest.Stores(hn.db, repositories.New(hn.db, nil, nil)), nil, hn.h.Agents, nil)
 	if err := hn.db.Create(&conversationschema.Conversation{ID: "closed", UserID: "admin", Status: sessionstate.Closed}).Error; err != nil {
 		t.Fatal(err)
 	}
@@ -99,13 +99,13 @@ func TestSubmissionStorageFailure(t *testing.T) {
 
 func TestInlineSteerAfterPeerDrain(t *testing.T) {
 	chat := sandboxtest.NewRestoreChat(true)
-	hn := newHarness(t, sessionapp.WithChatter(chat))
+	hn := newHarness(t, chat)
 	session := seedSocketProject(t, hn)
 	release := sync.OnceFunc(func() { close(chat.Release) })
 	defer release()
 	owner := hn.conversationService()
 	sbx := resident.New(sandboxtest.ResidentStores(hn.db), hn.mgr, hn.agents, nil, resident.Options{}, ledgertest.Writer(hn.db))
-	peer := sessionapp.Open(sessiontest.Stores(hn.db), sbx, hn.h.Agents, nil, sessionapp.WithChatter(chat))
+	peer := sessionapp.Open(sessiontest.Stores(hn.db, nil), sbx, hn.h.Agents, sessiontest.Backend{Chat: chat})
 	peer.SetProjects(hn.h.Projects, sbx)
 	hn.h.Conversation = peer
 

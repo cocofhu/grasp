@@ -33,7 +33,6 @@ type Inventory interface {
 	Get(id uint) (*sandboxrecord.Resident, error)
 	DataPlanePassword(name string) string
 	ByName(name string) (*sandboxrecord.Resident, error)
-	List() ([]sandboxrecord.Resident, error)
 	IDByName(name string) uint
 	HasResident(id uint) (bool, error)
 }

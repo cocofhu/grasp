@@ -53,7 +53,7 @@ type Service interface {
 
 // Delivery imports and attaches a revision to its originating turn.
 type Delivery interface {
-	Import(ctx context.Context, sessionID, path, name string) (Attachment, error)
-	SendFile(ctx context.Context, sessionID, path, name, caption string) (Attachment, error)
-	SendExisting(ctx context.Context, sessionID, id string, revision int, caption string) (Attachment, error)
+	Import(ctx context.Context, sessionID, path, name string) (ArtifactAttachment, error)
+	SendFile(ctx context.Context, sessionID, path, name, caption string) (ArtifactAttachment, error)
+	SendExisting(ctx context.Context, sessionID, id string, revision int, caption string) (ArtifactAttachment, error)
 }

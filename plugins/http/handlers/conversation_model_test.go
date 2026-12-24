@@ -17,7 +17,7 @@ import (
 
 func TestConversationModelEndpointPreservesOmittedModelForEffortOnly(t *testing.T) {
 	hn := newHarness(t)
-	hn.h.Conversation = sessionapp.Open(sessiontest.Stores(hn.db), nil, hn.h.Agents, repositories.New(hn.db, nil, nil))
+	hn.h.Conversation = sessionapp.Open(sessiontest.Stores(hn.db, repositories.New(hn.db, nil, nil)), nil, hn.h.Agents, nil)
 	configuration := modelconfigtest.Configuration{ID: "conversation-codex", Name: "Conversation model", Backend: "codex", State: "active", Binding: modelrouting.Binding{Kind: "platform", ModelID: "gpt-6.1-sol", AuxiliaryModelIDs: []string{"gpt-6-astra"}}}
 	if err := hn.db.Create(&configuration).Error; err != nil {
 		t.Fatal(err)

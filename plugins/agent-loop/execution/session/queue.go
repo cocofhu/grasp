@@ -24,7 +24,7 @@ func (s *Service) newConversationRuntime(queues *turnqueue.PendingStore, interru
 	ports := conversationops.RuntimePorts[conversationChat]{
 		NewChat:       s.newChat,
 		QueueOf:       func(c *conversationChat) *turnqueue.Session[*conversationTurn] { return c.sess },
-		ChatReady:     func() bool { return s.chat != nil || s.env != nil },
+		ChatReady:     func() bool { return s.backend != nil },
 		DiscardImages: func(original, stored []blob.PromptImage) { blob.DiscardIngested(s.blobs, original, stored) },
 		IngestImages: func(ctx context.Context, images []blob.PromptImage) ([]blob.PromptImage, error) {
 			return blob.IngestPromptImages(ctx, s.blobs, images)
@@ -47,7 +47,7 @@ func (s *Service) newConversationRuntime(queues *turnqueue.PendingStore, interru
 			return interrupted.SaveTurnResult(id, turn.ID, turn.ResumeStartedAt, result, s.deliveredTurnFiles)
 		},
 		ResumeStart: s.UnfinishedTurnStart,
-		CanResume:   func() bool { return s.env != nil && s.chat == nil },
+		CanResume:   func() bool { return s.backend != nil && s.backend.CanResume() },
 	}
 	if s.sbx != nil {
 		ports.SandboxState = func(id uint) (sandboxstate.SandboxStatus, error) {
@@ -140,18 +140,11 @@ func (s *Service) newChat(id string) *conversationChat {
 			if active, ok := c.sess.Active(); ok && !active.ResumeStartedAt.IsZero() {
 				return
 			}
-			if s.env != nil && s.chat == nil {
-				if client := s.env.SessionClient(id); client != nil {
-					_ = client.Cancel()
-				}
-				return
-			}
-
 			c.mu.Lock()
 			sid := c.sandboxID
 			c.mu.Unlock()
-			if s.chat != nil && sid != 0 {
-				s.chat.Cancel(sid)
+			if s.backend != nil {
+				s.backend.Cancel(id, sid)
 			}
 		},
 		SteerTarget: func() (uint, bool) {
@@ -379,11 +372,14 @@ func (s *Service) MessageReceipt(ctx context.Context, id, user, requestID string
 	return receipt, err
 }
 
-type sessionSteerer struct{ client *gateway.ACPClient }
+func (s projectBackend) CanResume() bool { return s.env != nil }
 
-func (s sessionSteerer) Steer(ctx context.Context, _ uint, text string, images []blob.PromptImage) (gateway.SteerStatus, error) {
-	return s.client.Steer(ctx, text, images)
+func (s projectBackend) Cancel(sessionID string, _ uint) {
+	if client := s.env.SessionClient(sessionID); client != nil {
+		_ = client.Cancel()
+	}
 }
+
 func (s *Service) steerable(id string) bool {
 	if s.env == nil {
 		return false

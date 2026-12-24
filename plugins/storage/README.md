@@ -16,6 +16,7 @@
 
 ## 文件存到哪里
 
+- 重新打开已有 SQLite 数据库时，服务在数据库同级的 `backup/` 目录保存快照。文件名包含安装标识与数据库文件名共同生成的摘要。每个安装的每个数据库文件独立保留最近三个快照。没有归属信息的历史快照会保留，恢复到新文件名后独立轮转。
 - [消息负载](filestore/) 使用 `storage.blobs_root` 下的 `payloads` 目录。
 - [附件](blob/) 默认使用 `storage.blobs_root` 下的 `attachments/<安装标识>`。恢复点使用 `sandbox_backup.local_dir` 下的安装目录，未指定时使用 `storage.blobs_root` 下的 `backups/<安装标识>`。
 - 开启 `storage.s3` 后，[对象存储](objectstore/) 在同一个桶中为附件和恢复点分别划分前缀。切换后仍需保留消息负载目录。

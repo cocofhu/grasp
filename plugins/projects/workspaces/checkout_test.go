@@ -18,7 +18,6 @@ import (
 	"github.com/cocofhu/grasp/plugins/projects/workspaces/api"
 	"github.com/cocofhu/grasp/plugins/projects/workspaces/api/worktree"
 	"github.com/cocofhu/grasp/plugins/projects/workspaces/internal/store"
-	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 )
 
 func TestGeneratedBranchesAndNestedStartPoints(t *testing.T) {
@@ -169,7 +168,7 @@ func TestLostCheckoutReceiptNeverOrphansAWorktree(t *testing.T) {
 	for _, lose := range []int{1, 2} {
 		f := newFixture(t, "web", "api")
 		calls := 0
-		reset := gateway.SetExecHook(func(ctx context.Context, _ string, _ int, _ string, stdin io.Reader) ([]byte, error) {
+		reset := f.commands.Set(func(ctx context.Context, _ string, _ int, _ string, stdin io.Reader) ([]byte, error) {
 			cmd := exec.CommandContext(ctx, "python3", "-s")
 			cmd.Stdin = stdin
 			cmd.Env = append(os.Environ(), "GIT_CONFIG_GLOBAL="+f.config, "GIT_CONFIG_NOSYSTEM=1")
@@ -295,7 +294,7 @@ func TestInterruptedRetryCannotOrphanCheckout(t *testing.T) {
 			// commit its receipt. The previous failure no longer proves absence.
 			ctx, cancel := context.WithCancel(t.Context())
 			defer cancel()
-			restore := gateway.SetExecHook(func(ctx context.Context, _ string, _ int, _ string, stdin io.Reader) ([]byte, error) {
+			restore := f.commands.Set(func(ctx context.Context, _ string, _ int, _ string, stdin io.Reader) ([]byte, error) {
 				cmd := exec.CommandContext(ctx, "python3", "-s")
 				cmd.Stdin = stdin
 				cmd.Env = append(os.Environ(), "GIT_CONFIG_GLOBAL="+f.config, "GIT_CONFIG_NOSYSTEM=1")
@@ -434,7 +433,7 @@ func recoverPublishedSnapshot(t *testing.T, coldMove bool) {
 	source := f.create(api.SpaceInput{Name: "Origin", Isolated: true, SourceSpaceID: task.ID})
 	input := api.SpaceInput{Name: "Review", Isolated: true, SourceSpaceID: source.ID, RequestID: uuid.NewString()}
 	createPending := func(in api.SpaceInput) api.Space {
-		defer gateway.SetExecHook(func(ctx context.Context, _ string, _ int, _ string, stdin io.Reader) ([]byte, error) {
+		defer f.commands.Set(func(ctx context.Context, _ string, _ int, _ string, stdin io.Reader) ([]byte, error) {
 			cmd := exec.CommandContext(ctx, "python3", "-s")
 			cmd.Stdin = stdin
 			cmd.Env = append(os.Environ(), "GIT_CONFIG_GLOBAL="+f.config, "GIT_CONFIG_NOSYSTEM=1")

@@ -4,7 +4,7 @@ import { useI18n } from 'vue-i18n'
 import { RouterLink } from 'vue-router'
 import Icon from '@/components/ui/Icon.vue'
 import AppModal from '@/components/ui/AppModal.vue'
-import { artifactFilePreview, referenceHref, referenceIcon, referenceTone, referenceLabel, startReferenceDrag, type MessageReference } from './lib/reference-ui'
+import { artifactFilePreview, referenceHref, referenceIcon, referenceTone, referenceLabel, referenceRevision, startReferenceDrag, type MessageReference } from './lib/reference-ui'
 
 const props = defineProps<{
   reference: MessageReference
@@ -20,7 +20,8 @@ const ArtifactFilePreview = artifactFilePreview()
 const label = computed(() => referenceLabel(props.reference, props.defaultRepo))
 const icon = computed(() => referenceIcon(props.reference))
 const tone = computed(() => referenceTone(props.reference))
-const warn = computed(() => props.reference.access === 'denied' || !!props.reference.error)
+const invalidPin = computed(() => props.reference.kind === 'artifact' && referenceRevision(props.reference) === null)
+const warn = computed(() => props.reference.access === 'denied' || !!props.reference.error || invalidPin.value)
 const href = computed(() => {
   if (!props.link || (props.reference.kind === 'artifact' && warn.value)) return ''
   return referenceHref(props.reference)
@@ -51,6 +52,7 @@ const tip = computed(() => {
   const r = props.reference
   if (r.error === 'deleted') return t(r.kind === 'artifact' ? 'pages.conversation.reference.artifactDeleted' : 'pages.conversation.reference.deleted')
   if (r.access === 'denied') return t('pages.conversation.reference.denied', { reason: deniedReason(r.error) })
+  if (invalidPin.value) return t('errors.reference_revision_invalid', { revision: String(r.anchor ?? r.revision) })
   if (r.access === 'unchecked') return t('pages.conversation.reference.unchecked')
   const parts = [r.title || label.value]
   if (r.kind === 'conversation' && typeof r.messages === 'number') parts.push(t('pages.conversation.reference.pinned', { n: r.messages }))
@@ -58,12 +60,7 @@ const tip = computed(() => {
   return parts.join(' · ')
 })
 /** Sent chips can be dragged into a composer again, keeping a pinned artifact revision. */
-const dragRef = computed<MessageReference | null>(() => {
-  const r = props.reference
-  if (props.removable || warn.value) return null
-  const revision = r.kind === 'artifact' ? Number(r.anchor) || r.revision : undefined
-  return { ...r, ...(revision ? { revision } : {}) }
-})
+const dragRef = computed(() => props.removable || warn.value ? null : props.reference)
 function onDragStart(e: DragEvent) {
   if (dragRef.value) startReferenceDrag(e, dragRef.value)
 }

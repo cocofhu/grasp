@@ -6,7 +6,7 @@ export type { ReferenceComposer } from '@plugins/conversation/web/contracts/useR
 export { useReferenceSearch, type GitHubStateFilter, type ReferenceScope, type ReferenceTab, type ScopedReferenceSearch } from '@plugins/conversation/web/contracts/useReferenceSearch'
 export { fileBadge, type FileBadge } from '@/plugins/api/shared/artifactBadge'
 export { referenceHref, referenceIcon, referenceTone } from '@plugins/conversation/web/contracts/referenceDisplay'
-export { applyEdit, referenceLabel, referenceTargetKey } from '@plugins/conversation/web/contracts/referenceTokens'
+export { applyEdit, referenceLabel, referenceRevision, referenceTargetKey } from '@plugins/conversation/web/contracts/referenceTokens'
 export { startReferenceDrag } from '@plugins/conversation/web/contracts/referenceDrag'
 export { default as FileTypeIcon } from '@/components/ui/FileTypeIcon.vue'
 // Access at render time. The reference plugin itself is loaded by this registry.

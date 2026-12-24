@@ -13,13 +13,14 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/attachments"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/chatref"
 	mcp "github.com/cocofhu/grasp/plugins/mcp/host"
 )
 
 // ReferenceDownload exposes the session-scoped reader and common HTTP conventions.
 type ReferenceDownload struct {
 	Resolver interface {
-		ResolveArtifactReference(context.Context, string, string, string) (string, int, error)
+		LookupAttached(context.Context, string, string, string) (chatref.Attached, error)
 	}
 	Files        attachments.Files
 	Bearer       func(string) string

@@ -19,16 +19,18 @@ type artifactActions struct {
 	Host
 }
 
-func argument(v any) string {
-	if v == nil {
-		return ""
-	}
-	return fmt.Sprint(v)
+// Omitted optional strings keep their default. JSON null is not a string.
+func optionalText(args map[string]any, key string) (string, bool) {
+	raw, exists := args[key]
+	value, ok := raw.(string)
+	return value, !exists || ok
 }
 
 func (a artifactActions) uploadImageArtifact(ctx context.Context, c toolapi.Invocation) (string, bool) {
-	name := strings.TrimSpace(argument(c.Arguments["name"]))
-	content := strings.TrimSpace(argument(c.Arguments["content"]))
+	name, _ := c.Arguments["name"].(string)
+	name = strings.TrimSpace(name)
+	content, _ := c.Arguments["content"].(string)
+	content = strings.TrimSpace(content)
 	id, err := a.save(ctx, c, name, content, "image", true)
 	if err != nil {
 		return "upload_image_artifact failed: " + i18n.Message(i18n.EN, err), true
@@ -37,11 +39,19 @@ func (a artifactActions) uploadImageArtifact(ctx context.Context, c toolapi.Invo
 }
 
 func (a artifactActions) writeArtifact(ctx context.Context, c toolapi.Invocation) (string, bool) {
-	name := argument(c.Arguments["name"])
-	if name == "" {
+	name, _ := c.Arguments["name"].(string)
+	if strings.TrimSpace(name) == "" {
 		return "error: 'name' is required", true
 	}
-	id, err := a.save(ctx, c, name, argument(c.Arguments["content"]), argument(c.Arguments["kind"]), false)
+	content, ok := c.Arguments["content"].(string)
+	if !ok {
+		return "write_artifact failed: content must be a string", true
+	}
+	kind, ok := optionalText(c.Arguments, "kind")
+	if !ok {
+		return "write_artifact failed: kind must be a string", true
+	}
+	id, err := a.save(ctx, c, name, content, kind, false)
 	if err != nil {
 		return "write_artifact failed: " + i18n.Message(i18n.EN, err), true
 	}
@@ -67,7 +77,7 @@ func (a artifactActions) save(ctx context.Context, c toolapi.Invocation, name, c
 	if err := ctx.Err(); err != nil {
 		return "", err
 	}
-	return access.Store.Save(ctx, c.SessionID, name, kind, content)
+	return access.Save(ctx, c.SessionID, name, kind, content)
 }
 
 func validateImage(name, content string) error {
@@ -103,7 +113,10 @@ func (a artifactActions) read(ctx context.Context, c toolapi.Invocation) (string
 	if access.Store == nil {
 		return "", toolregistry.ErrArtifactNotFound
 	}
-	name := argument(c.Arguments["name"])
+	name, _ := c.Arguments["name"].(string)
+	if strings.TrimSpace(name) == "" {
+		return "", errors.New("artifact name is required")
+	}
 	item, found, err := access.Store.GetRecord(ctx, c.SessionID, name)
 	if err != nil {
 		return "", errors.New("artifact storage unavailable")
@@ -142,7 +155,8 @@ func (a artifactActions) setPreview(ctx context.Context, c toolapi.Invocation) (
 	if err != nil {
 		return "set_artifact_preview failed: " + i18n.Message(i18n.EN, err), true
 	}
-	name := strings.TrimSpace(argument(c.Arguments["name"]))
+	name, _ := c.Arguments["name"].(string)
+	name = strings.TrimSpace(name)
 	if name == "" {
 		return "set_artifact_preview failed: 'name' is required", true
 	}

@@ -145,6 +145,14 @@ describe('referenceDisplay', () => {
 })
 
 describe('toReferenceInput', () => {
+  it('translates a saved artifact anchor into a pinned revision', () => {
+    expect(toReferenceInput({ kind: 'artifact', target: 'a1', anchor: '2' })).toEqual({ kind: 'artifact', target: 'a1', revision: 2 })
+  })
+
+  it.each(['', '0', '-1', '2.0', '2e3', '/2', '9007199254740993'])('rejects invalid saved pin "%s" instead of sending latest', (anchor) => {
+    expect(() => toReferenceInput({ kind: 'artifact', target: 'a1', anchor })).toThrow(expect.objectContaining({ status: 400, code: 'reference_revision_invalid' }))
+  })
+
   it('sends kind and target, plus a positive revision for artifacts only', () => {
     expect(toReferenceInput({ kind: 'artifact', target: 'a1', revision: 2 })).toEqual({ kind: 'artifact', target: 'a1', revision: 2 })
     expect(toReferenceInput({ kind: 'artifact', target: 'a1', revision: 0 })).toEqual({ kind: 'artifact', target: 'a1' })

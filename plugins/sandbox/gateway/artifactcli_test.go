@@ -74,7 +74,7 @@ func TestSeedHelpersFailureIsNonfatalAndHeals(t *testing.T) {
 	m := NewManager(gw, ManagerOptions{InstallationID: testInstallationID})
 	m.SetArtifactUpload("test upload")
 	calls := 0
-	restore := SetExecHook(func(_ context.Context, _ string, _ int, _ string, stdin io.Reader) ([]byte, error) {
+	m.executor = func(_ context.Context, _ string, _ int, _ string, stdin io.Reader) ([]byte, error) {
 		calls++
 		if stdin != nil {
 			_, _ = io.Copy(io.Discard, stdin)
@@ -83,8 +83,7 @@ func TestSeedHelpersFailureIsNonfatalAndHeals(t *testing.T) {
 			return []byte("temporary install failure"), fmt.Errorf("remote failure")
 		}
 		return nil, nil
-	})
-	defer restore()
+	}
 	sb, err := m.Create(t.Context(), Spec{Name: "helper-failure", Env: map[string]string{BridgePasswordEnv: testBridgePassword}})
 	if err != nil || sb == nil || calls != 1 {
 		t.Fatalf("best-effort create: sb=%v err=%v calls=%d", sb, err, calls)

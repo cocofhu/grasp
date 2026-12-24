@@ -34,22 +34,12 @@ func (l *Loop) Start(parent context.Context, run func(context.Context)) {
 	}
 }
 
-func (l *Loop) current() *scope.Scope {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	return l.active
-}
-
-// Stop requests cancellation without waiting for the current operation.
-func (l *Loop) Stop() {
-	if active := l.current(); active != nil {
-		active.Cancel()
-	}
-}
-
 // Close cancels work and waits for it to leave the resources it uses.
 func (l *Loop) Close(ctx context.Context) error {
-	if active := l.current(); active != nil {
+	l.mu.Lock()
+	active := l.active
+	l.mu.Unlock()
+	if active != nil {
 		return active.Close(ctx)
 	}
 	return nil

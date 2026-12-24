@@ -18,13 +18,13 @@ import (
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway/sandboxtest"
 )
 
-func listenerTestService(t *testing.T, name string) *Service {
+func listenerTestService(t *testing.T, name string) (*Service, *sandboxtest.FakeGateway) {
 	t.Helper()
 	db := newTestDB(t)
 	fg := sandboxtest.New(t)
 	fg.Seed(name)
-	mgr := gateway.NewManager(fg.Client(), gateway.ManagerOptions{InstallationID: sandboxtest.InstallationID, WorkspaceDir: "/root/workspace"})
-	return New(db, mgr, Options{})
+	mgr := gateway.NewManager(fg.Client(), gateway.ManagerOptions{Executor: fg.Commands.Run, InstallationID: sandboxtest.InstallationID, WorkspaceDir: "/root/workspace"})
+	return New(db, mgr, Options{}), fg
 }
 
 func TestParseDetached(t *testing.T) {
@@ -72,10 +72,10 @@ func TestListenerFailure(t *testing.T) {
 }
 
 func TestDetachedListenerViaExec(t *testing.T) {
-	svc := listenerTestService(t, sandboxtest.LocalID("sb-dl"))
+	svc, fg := listenerTestService(t, sandboxtest.LocalID("sb-dl"))
 	var sawScript string
 	reply, replyErr := "OK pid=7777\n", error(nil)
-	restore := gateway.SetExecHook(func(_ context.Context, _ string, _ int, _ string, stdin io.Reader) ([]byte, error) {
+	restore := fg.Commands.Set(func(_ context.Context, _ string, _ int, _ string, stdin io.Reader) ([]byte, error) {
 		b, _ := io.ReadAll(stdin)
 		sawScript = string(b)
 		return []byte(reply), replyErr
@@ -117,9 +117,9 @@ func TestDetachedListenerViaExec(t *testing.T) {
 }
 
 func TestListenAddrs(t *testing.T) {
-	svc := listenerTestService(t, sandboxtest.LocalID("sb-ls"))
+	svc, fg := listenerTestService(t, sandboxtest.LocalID("sb-ls"))
 	var sawScript string
-	restore := gateway.SetExecHook(func(_ context.Context, _ string, _ int, _ string, stdin io.Reader) ([]byte, error) {
+	restore := fg.Commands.Set(func(_ context.Context, _ string, _ int, _ string, stdin io.Reader) ([]byte, error) {
 		b, _ := io.ReadAll(stdin)
 		sawScript = string(b)
 		return []byte("127.0.0.1:17990\n[::1]:17990\n127.0.0.1:17990\n10.0.0.1:179900\n"), nil

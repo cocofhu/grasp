@@ -11,13 +11,12 @@ import (
 	projects "github.com/cocofhu/grasp/plugins/projects/workspaces"
 	projectapi "github.com/cocofhu/grasp/plugins/projects/workspaces/api"
 	workspaceapi "github.com/cocofhu/grasp/plugins/projects/workspaces/api/workspace"
-	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 )
 
 func TestManualCopyRetry(t *testing.T) {
 	s, src := readySource(t)
 	s.sbx.(*conversationFixtureResident).SetMaxSandboxes(3)
-	t.Cleanup(gateway.SetExecHook(func(context.Context, string, int, string, io.Reader) ([]byte, error) {
+	t.Cleanup(s.sbx.(*conversationFixtureResident).commands.Set(func(context.Context, string, int, string, io.Reader) ([]byte, error) {
 		return []byte(`{"result":{}}`), nil
 	}))
 	peer := New(s.db, s.sbx, s.agents, s.repositories)
@@ -91,7 +90,7 @@ func TestManualCopyAfterDirectAdmission(t *testing.T) {
 		}
 		directID = direct.ID
 	}}
-	t.Cleanup(gateway.SetExecHook(func(context.Context, string, int, string, io.Reader) ([]byte, error) {
+	t.Cleanup(s.sbx.(*conversationFixtureResident).commands.Set(func(context.Context, string, int, string, io.Reader) ([]byte, error) {
 		t.Error("conflicting reservation reached the sandbox")
 		return nil, errors.New("unexpected checkout")
 	}))

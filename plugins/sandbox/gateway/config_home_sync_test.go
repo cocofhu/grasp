@@ -75,7 +75,7 @@ func TestManagerRepairsMissingConfigAfterInjection(t *testing.T) {
 	var extractCmd string
 	var extractTar []byte
 	hasMCP := false
-	restore := SetExecHook(func(_ context.Context, _ string, _ int, command string, stdin io.Reader) ([]byte, error) {
+	m.executor = func(_ context.Context, _ string, _ int, command string, stdin io.Reader) ([]byte, error) {
 		if strings.Contains(command, "test") && strings.Contains(command, "mcp.json") {
 			if hasMCP {
 				return nil, nil
@@ -94,8 +94,7 @@ func TestManagerRepairsMissingConfigAfterInjection(t *testing.T) {
 			_, _ = io.Copy(io.Discard, stdin)
 		}
 		return nil, nil
-	})
-	defer restore()
+	}
 
 	sb, err := m.Create(context.Background(), Spec{
 		Name:       "grasp-sb-cfg",
@@ -123,11 +122,10 @@ func TestEnsureConfigHomeNoopWithoutHelpers(t *testing.T) {
 	fg.seed("gw-n", "running")
 	m := NewManager(gw, ManagerOptions{InstallationID: testInstallationID, SyncConfigHome: false})
 	called := false
-	restore := SetExecHook(func(_ context.Context, _ string, _ int, _ string, _ io.Reader) ([]byte, error) {
+	m.executor = func(_ context.Context, _ string, _ int, _ string, _ io.Reader) ([]byte, error) {
 		called = true
 		return nil, nil
-	})
-	defer restore()
+	}
 	sb, err := m.Attach(context.Background(), localID("gw-n"))
 	if err != nil {
 		t.Fatal(err)

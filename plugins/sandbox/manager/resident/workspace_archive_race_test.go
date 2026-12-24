@@ -25,7 +25,7 @@ import (
 
 const archiveSpaceID = "de3ef2d3-b21c-436c-80d0-1d365e581a4f"
 
-func installArchiveGuest(t *testing.T) (live, restored, rel string) {
+func (f *stopFixture) installArchiveGuest(t *testing.T) (live, restored, rel string) {
 	t.Helper()
 	live, restored = t.TempDir(), t.TempDir()
 	rel = filepath.Join(".grasp-spaces", archiveSpaceID, "draft.txt")
@@ -38,7 +38,7 @@ func installArchiveGuest(t *testing.T) (live, restored, rel string) {
 	}
 	// The two temp directories stand in for the old and new guests. Run the
 	// real archive and worktree validation scripts against those directories.
-	t.Cleanup(gateway.SetExecHook(func(ctx context.Context, _ string, _ int, command string, stdin io.Reader) ([]byte, error) {
+	t.Cleanup(f.fg.Commands.Set(func(ctx context.Context, _ string, _ int, command string, stdin io.Reader) ([]byte, error) {
 		var cmd *exec.Cmd
 		switch {
 		case strings.Contains(command, "'bash' '-s' '--'"):
@@ -64,13 +64,13 @@ func installArchiveGuest(t *testing.T) (live, restored, rel string) {
 func TestEditAfterArchiveKeepsGuestUntilSuccessfulRetry(t *testing.T) {
 	f := newStopFixture(t)
 	id := f.recovery(t).ID
-	live, restored, rel := installArchiveGuest(t)
+	live, restored, rel := f.installArchiveGuest(t)
 	draft := filepath.Join(live, rel)
 	checks := 0
 	f.sbx.SetProjectValidator(func(ctx context.Context, _, _ string, validator worktree.Validator) error {
 		trees := []worktree.Tree{{SpaceID: archiveSpaceID}}
 		if _, waking := validator.(worktree.Credentials); waking {
-			return (&gateway.Sandbox{WorkspaceDir: restored}).ValidateWorktrees(ctx, trees)
+			return (&gateway.Sandbox{Executor: f.fg.Commands.Run, WorkspaceDir: restored}).ValidateWorktrees(ctx, trees)
 		}
 		checks++
 		if checks == 2 {
@@ -80,7 +80,7 @@ func TestEditAfterArchiveKeepsGuestUntilSuccessfulRetry(t *testing.T) {
 				return err
 			}
 		}
-		return (&gateway.Sandbox{WorkspaceDir: live}).WorktreePreflight().ValidateWorktrees(ctx, trees)
+		return (&gateway.Sandbox{Executor: f.fg.Commands.Run, WorkspaceDir: live}).WorktreePreflight().ValidateWorktrees(ctx, trees)
 	})
 	if err := f.sbx.Stop(t.Context(), id); !errors.Is(err, sandboxapi.ErrWorkspaceBusy) {
 		t.Fatalf("expected a changed workspace, got %v", err)
@@ -107,7 +107,7 @@ func TestRetryChecksRunningGuestBeforeReleasing(t *testing.T) {
 
 func checkRetryAgainstRunningGuest(t *testing.T, action string) {
 	f := newStopFixture(t)
-	live, restored, rel := installArchiveGuest(t)
+	live, restored, rel := f.installArchiveGuest(t)
 	ctx := t.Context()
 	id := f.recovery(t).ID
 	f.fg.FailStop = true
@@ -160,7 +160,7 @@ func checkRetryAgainstRunningGuest(t *testing.T, action string) {
 func TestRejectedArchivePreservesPreviousRestorePoint(t *testing.T) {
 	f := newStopFixture(t)
 	f.sbx.SetBackupKeep(1)
-	live, restored, rel := installArchiveGuest(t)
+	live, restored, rel := f.installArchiveGuest(t)
 	f.stop(t)
 	row := f.recovery(t)
 	good := row.RecoveryPoints[0]
@@ -201,7 +201,7 @@ func TestRejectedArchivePreservesPreviousRestorePoint(t *testing.T) {
 
 func TestReleaseLosesArchiveWithOriginalStillRunning(t *testing.T) {
 	f := newStopFixture(t)
-	live, restored, rel := installArchiveGuest(t)
+	live, restored, rel := f.installArchiveGuest(t)
 	ctx := t.Context()
 	id := f.recovery(t).ID
 	f.fg.FailStop = true
@@ -242,7 +242,7 @@ func TestEditAtReleaseBoundaryKeepsOriginal(t *testing.T) {
 	for _, at := range []string{"before releasing", "provider stop"} {
 		t.Run(at, func(t *testing.T) {
 			f := newStopFixture(t)
-			live, restored, rel := installArchiveGuest(t)
+			live, restored, rel := f.installArchiveGuest(t)
 			draft := filepath.Join(live, rel)
 			written := make(chan error, 1)
 			write := sync.OnceFunc(func() { written <- os.WriteFile(draft, []byte("v2"), 0600) })
@@ -322,7 +322,7 @@ func TestMissingFileStopCapabilityPreservesReleaseOnRetry(t *testing.T) {
 func TestOversizedBackupKeepsRetainedFilesAvailable(t *testing.T) {
 	f := newStopFixture(t)
 	id := f.recovery(t).ID
-	live, restored, _ := installArchiveGuest(t)
+	live, restored, _ := f.installArchiveGuest(t)
 	rel := filepath.Join(".grasp-spaces", ".retained", archiveSpaceID, "repo", "late-edit")
 	draft := filepath.Join(live, rel)
 	if err := os.MkdirAll(filepath.Dir(draft), 0700); err != nil {

@@ -56,7 +56,7 @@ func checkInterruptedFileResume(t *testing.T, status sandboxstate.SandboxObserva
 		if _, err := f.store.Put(ctx, key, strings.NewReader(f.exec.archive)); err != nil {
 			t.Fatal(err)
 		}
-		expectInstalledWorkspace(t)
+		f.expectInstalledWorkspace(t)
 	}
 	if err := f.sbx.Wake(ctx, row.ID); err != nil {
 		t.Fatal(err)
@@ -71,7 +71,7 @@ func checkInterruptedFileResume(t *testing.T, status sandboxstate.SandboxObserva
 	}
 }
 
-func expectInstalledWorkspace(t *testing.T) {
+func (f *stopFixture) expectInstalledWorkspace(t *testing.T) {
 	t.Helper()
 	// The prior resume published its receipt before the process exited.
 	// The retained workspace can now have edits newer than the archive.
@@ -81,7 +81,7 @@ func expectInstalledWorkspace(t *testing.T) {
 			t.Error("retry skipped the restore receipt")
 		}
 	})
-	t.Cleanup(gateway.SetExecHook(func(_ context.Context, _ string, _ int, command string, _ io.Reader) ([]byte, error) {
+	t.Cleanup(f.fg.Commands.Set(func(_ context.Context, _ string, _ int, command string, _ io.Reader) ([]byte, error) {
 		if strings.Contains(command, "'prepare'") {
 			checked.Store(true)
 			return []byte("installed"), nil

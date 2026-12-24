@@ -5,7 +5,6 @@ import (
 
 	conversationopsapi "github.com/cocofhu/grasp/plugins/agent-loop/execution/api"
 	turnqueue "github.com/cocofhu/grasp/plugins/conversation/queue"
-	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 	"github.com/cocofhu/grasp/plugins/sandbox/runtime"
 	"github.com/cocofhu/grasp/plugins/storage/blob"
 )
@@ -26,28 +25,22 @@ func (s *Service) SubmitSteer(ctx context.Context, id, user string, input conver
 	return pending.SettleSteer(ctx, id, input.ClientMessageID, ack.UserMsgID, result, err)
 }
 
-// turnSteerer is a chat backend that can add input to a sandbox's running
-// turn. Backends without it steer by interrupting.
-type turnSteerer interface {
-	Steer(ctx context.Context, id uint, text string, images []blob.PromptImage) (gateway.SteerStatus, error)
+func (s *Service) steerSandboxTurn(ctx context.Context, sessionID string, id uint, text string, images []blob.PromptImage, claim func() bool) turnqueue.SteerResult {
+	if s.backend == nil || id == 0 {
+		return turnqueue.SteerRejected
+	}
+	return s.backend.Steer(ctx, sessionID, id, text, images, claim)
 }
 
-func (s *Service) steerSandboxTurn(ctx context.Context, sessionID string, id uint, text string, images []blob.PromptImage, claim func() bool) turnqueue.SteerResult {
-	st, _ := s.chat.(turnSteerer)
-	if s.env != nil && s.chat == nil {
-		client := s.env.SessionClient(sessionID)
-		if client == nil {
-			return turnqueue.SteerDeferred
-		}
-		st = sessionSteerer{client}
-	}
-	if st == nil || id == 0 {
-		return turnqueue.SteerRejected
+func (s projectBackend) Steer(ctx context.Context, sessionID string, _ uint, text string, images []blob.PromptImage, claim func() bool) turnqueue.SteerResult {
+	client := s.env.SessionClient(sessionID)
+	if client == nil {
+		return turnqueue.SteerDeferred
 	}
 	if claim != nil && !claim() {
 		return turnqueue.SteerDeferred
 	}
-	status, err := st.Steer(ctx, id, text, images)
+	status, err := client.Steer(ctx, text, images)
 	if err != nil && ctx.Err() != nil {
 		return turnqueue.SteerUnconfirmed
 	}

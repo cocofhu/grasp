@@ -29,9 +29,39 @@ func TestBrowserUsesProductSelectionAndNotGoPhase(t *testing.T) {
 	fixture(t, root, "plugins/search/web/parts/files.ts", "export const sources = []")
 	got, err = renderWeb(root, p)
 	if err != nil || !strings.Contains(string(got), "registry.add('agent', feature_agent)") ||
-		!strings.Contains(string(got), "...feature_search_files") ||
+		!strings.Contains(string(got), "...part_search__files") ||
 		strings.Contains(string(got), "plugins/web/") || strings.Contains(string(got), "storage") {
 		t.Fatalf("selected UI: %s, %v", got, err)
+	}
+}
+
+func TestBrowserImportNamesSeparatePluginsAndParts(t *testing.T) {
+	root := t.TempDir()
+	plugins := []buildmanifest.Plugin{
+		{Name: "web", Web: true},
+		{Name: "search", Web: true, Parts: []string{"source", "source-files"}},
+		{Name: "search-source", Web: true, Parts: []string{"files"}},
+		{Name: "search-source-files", Web: true},
+	}
+	for _, p := range plugins[1:] {
+		dir := "plugins/" + p.Name + "/web/"
+		fixture(t, root, dir+"plugin.ts", "export default {}")
+		for _, part := range p.Parts {
+			fixture(t, root, dir+"parts/"+part+".ts", "export const sources = []")
+		}
+	}
+	code, err := renderWeb(root, plugins)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, call := range []string{
+		"registry.add('search', feature_search, ...part_search__source, ...part_search__source_files)",
+		"registry.add('search-source', feature_search_source, ...part_search_source__files)",
+		"registry.add('search-source-files', feature_search_source_files)",
+	} {
+		if !strings.Contains(string(code), call) {
+			t.Errorf("missing unique browser binding %q in %s", call, code)
+		}
 	}
 }
 

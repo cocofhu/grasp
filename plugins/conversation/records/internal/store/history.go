@@ -6,6 +6,7 @@ import (
 
 	"gorm.io/gorm"
 
+	"github.com/cocofhu/grasp/plugins/conversation/records/api"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/chatref"
 	messageapi "github.com/cocofhu/grasp/plugins/conversation/records/api/message"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
@@ -18,6 +19,9 @@ func (s *Records) BoundHistorySession(ctx context.Context, sessionID string, san
 	var row conversationschema.Conversation
 	err := s.db.For(ctx).WithContext(ctx).Select("id", "user_id", "context_id", "title").
 		Where("id = ? AND sandbox_id = ? AND agent_name = ? AND status = ?", sessionID, sandboxID, agent, sessionstate.Running).First(&row).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, api.ErrReferenceTargetNotFound
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -48,7 +52,7 @@ func (s *Records) AttachedReference(ctx context.Context, sessionID, contextID, r
 			}
 		}
 	}
-	return nil, errors.New("ref not attached to this conversation")
+	return nil, api.ErrReferenceTargetNotFound
 }
 
 func historyMessages(rows []conversationschema.ConversationMessage) []transcript.Message {

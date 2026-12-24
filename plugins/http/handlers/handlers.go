@@ -39,6 +39,7 @@ type ProjectRoutes interface {
 
 // Handlers bundles dependencies for route handlers.
 type Handlers struct {
+	BuildRevision    string
 	Ping             func(context.Context) error
 	Projects         ProjectRoutes
 	Maintenance      func(context.Context, bool) (map[string]any, error)

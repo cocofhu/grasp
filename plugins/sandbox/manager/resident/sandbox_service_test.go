@@ -23,6 +23,7 @@ import (
 	sandboxops "github.com/cocofhu/grasp/plugins/sandbox/manager"
 	sandboxrecord "github.com/cocofhu/grasp/plugins/sandbox/records/api/record"
 	"github.com/cocofhu/grasp/plugins/sandbox/records/api/sandboxstate"
+	sandboxrecords "github.com/cocofhu/grasp/plugins/sandbox/records/api/storage"
 	sandboxschema "github.com/cocofhu/grasp/plugins/sandbox/records/schema"
 	"github.com/cocofhu/grasp/plugins/sandbox/runtime"
 	"github.com/cocofhu/grasp/plugins/storage/objectstore"
@@ -60,7 +61,7 @@ func newSandboxService(t *testing.T, db *gorm.DB, ds *dockerState) *SandboxServi
 	fg.FailCreate = ds.failRun
 	fg.FailList = ds.failPs
 	ds.fg = fg
-	mgr := gateway.NewManager(fg.Client(), gateway.ManagerOptions{InstallationID: sandboxtest.InstallationID, WorkspaceDir: "/root/workspace", InjectStore: gateway.NewBundleStore(), InjectAdvertise: func() string { return "http://control.example" }})
+	mgr := gateway.NewManager(fg.Client(), gateway.ManagerOptions{Executor: fg.Commands.Run, InstallationID: sandboxtest.InstallationID, WorkspaceDir: "/root/workspace", InjectStore: gateway.NewBundleStore(), InjectAdvertise: func() string { return "http://control.example" }})
 	skillsRoot := t.TempDir()
 	skills := agentcatalogtest.New(skillsRoot)
 	// Create an agent so sandbox starts can resolve a profile.
@@ -78,14 +79,14 @@ func newSandboxService(t *testing.T, db *gorm.DB, ds *dockerState) *SandboxServi
 	return s
 }
 
-func installRecoveryStorage(t *testing.T, s *SandboxService) {
+func installRecoveryStorage(t *testing.T, s *SandboxService, fg *sandboxtest.FakeGateway) {
 	t.Helper()
 	store, err := objectstore.NewLocal(t.TempDir(), 1<<20)
 	if err != nil {
 		t.Fatal(err)
 	}
 	s.SetBackupStore(store)
-	(&workspaceExec{archive: "archive"}).install(t)
+	fg.Commands.Set((&workspaceExec{archive: "archive"}).run)
 }
 
 // bridgeAlwaysReady stands in for a resumed guest whose bridge already serves.
@@ -139,7 +140,7 @@ func TestSandboxListGetView(t *testing.T) {
 	if err != nil || gv.ContainerStatus != "running" || !gv.HasACP || !gv.HasCodeServer {
 		t.Fatalf("getview: %+v %v", gv, err)
 	}
-	list, err := s.List(ctx)
+	list, err := s.ListOwned(ctx, "bob")
 	if err != nil || len(list) != 1 {
 		t.Fatalf("list: %+v %v", list, err)
 	}
@@ -196,12 +197,12 @@ func TestSandboxListBatchStatuses(t *testing.T) {
 	// missing: no setStatus → not in map → not_found
 
 	before := ds.fg.ListCalls
-	list, err := s.List(ctx)
+	list, err := s.ListOwned(ctx, "bob")
 	if err != nil {
 		t.Fatalf("list: %v", err)
 	}
 	if ds.fg.ListCalls-before != 1 {
-		t.Fatalf("List should trigger exactly one gateway list, got %d", ds.fg.ListCalls-before)
+		t.Fatalf("ListOwned should trigger exactly one gateway list, got %d", ds.fg.ListCalls-before)
 	}
 	if len(list) != 3 {
 		t.Fatalf("list len=%d", len(list))
@@ -240,7 +241,7 @@ func TestSandboxListDockerFailureDegrades(t *testing.T) {
 	db.Create(&sandboxschema.Sandbox{Name: sandboxtest.LocalID("grasp-sb-a"), ProjectID: "grasp-sb-a", ProjectOwner: "bob", Status: "running"})
 	db.Create(&sandboxschema.Sandbox{Name: sandboxtest.LocalID("grasp-sb-b"), ProjectID: "grasp-sb-b", ProjectOwner: "bob", Status: "running"})
 
-	list, err := s.List(ctx)
+	list, err := s.ListOwned(ctx, "bob")
 	if err != nil {
 		t.Fatalf("list should succeed on docker failure: %v", err)
 	}
@@ -269,7 +270,7 @@ func TestSandboxListFiftyBatchOnce(t *testing.T) {
 
 	before := ds.fg.ListCalls
 	start := time.Now()
-	list, err := s.List(ctx)
+	list, err := s.ListOwned(ctx, "bob")
 	elapsed := time.Since(start)
 	if err != nil {
 		t.Fatalf("list: %v", err)
@@ -284,14 +285,14 @@ func TestSandboxListFiftyBatchOnce(t *testing.T) {
 	if elapsed > 2*time.Second {
 		t.Fatalf("list took %v, want ≤ 2s", elapsed)
 	}
-	t.Logf("List(%d) took %v with %d gateway list call(s)", n, elapsed, ds.fg.ListCalls-before)
+	t.Logf("ListOwned(%d) took %v with %d gateway list call(s)", n, elapsed, ds.fg.ListCalls-before)
 }
 
 func TestSandboxStopDestroyCleanup(t *testing.T) {
 	db := newTestDB(t)
 	ds := &dockerState{}
 	s := newSandboxService(t, db, ds)
-	installRecoveryStorage(t, s)
+	installRecoveryStorage(t, s, ds.fg)
 	ctx := context.Background()
 
 	r1 := &sandboxschema.Sandbox{Name: sandboxtest.LocalID("grasp-sb-a"), ProjectID: "grasp-sb-a", ProjectOwner: "bob", Status: "running"}
@@ -335,7 +336,7 @@ func TestSandboxSweeper(t *testing.T) {
 	db := newTestDB(t)
 	ds := &dockerState{}
 	s := newSandboxService(t, db, ds)
-	installRecoveryStorage(t, s)
+	installRecoveryStorage(t, s, ds.fg)
 	ctx := context.Background()
 
 	past := time.Now().Add(-time.Hour)
@@ -496,8 +497,8 @@ func TestSandboxListSelectsOwnedRowsBeforeObservation(t *testing.T) {
 	if err := db.Create(&rows).Error; err != nil {
 		t.Fatal(err)
 	}
-	if all, err := s.List(t.Context()); err != nil || len(all) != len(rows) {
-		t.Fatalf("installation inventory: %d, %v", len(all), err)
+	if live, err := sandboxrecords.NewRecords(db).RunningResidents(); err != nil || len(live) != 3 {
+		t.Fatalf("expected bound residents across owners during recovery: %d, %v", len(live), err)
 	}
 	var reads []int64
 	const callback = "test:count_selected_residents"

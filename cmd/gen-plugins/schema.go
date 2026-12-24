@@ -86,11 +86,11 @@ func productID(plugins []buildmanifest.Plugin, codingTools []string) (string, er
 	}
 	var selected []contract
 	for _, p := range plugins {
-		// Route declarations describe ownership. Mount order comes from
-		// the plugin itself. Leave all ordered inputs and the manifest intact.
-		routes := slices.Clone(p.Routes)
+		// Concat copies the manifest and gives omitted and empty declarations
+		// the same nil encoding. Only routes are unordered ownership claims.
+		routes := slices.Concat(p.Routes)
 		slices.Sort(routes)
-		selected = append(selected, contract{p.Name, p.Version, p.Parts, routes, p.Provides, p.Tools})
+		selected = append(selected, contract{p.Name, p.Version, slices.Concat(p.Parts), routes, slices.Concat(p.Provides), slices.Concat(p.Tools)})
 	}
 	// Tool selection is a set. Preserve nil for products using the defaults.
 	codingTools = slices.Clone(codingTools)

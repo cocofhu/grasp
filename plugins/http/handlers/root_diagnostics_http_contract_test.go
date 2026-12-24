@@ -16,7 +16,6 @@ import (
 	"github.com/cocofhu/grasp/internal/plugintest"
 	"github.com/cocofhu/grasp/kernel/lifecycle"
 	"github.com/cocofhu/grasp/plugins/agent-loop/browser"
-	"github.com/cocofhu/grasp/plugins/http/internal/version"
 )
 
 func TestRootHTTPProbesContract(t *testing.T) {
@@ -27,11 +26,9 @@ func TestRootHTTPProbesContract(t *testing.T) {
 		hn.r.ServeHTTP(w, httptest.NewRequest(http.MethodGet, path, nil))
 		return w
 	}
-	restore := version.Override("")
+	hn.h.BuildRevision = ""
 	wire.record("no_commit", request("/api/health"), http.StatusOK)
-	restore()
-	restore = version.Override(" 0123456789ABCDEF ")
-	defer restore()
+	hn.h.BuildRevision = " 0123456789ABCDEF "
 	hn.h.Browser = &browser.Service{}
 	wire.record("commit_and_vnc", request("/api/health"), http.StatusOK)
 	wire.record("live", request("/api/live"), http.StatusOK)

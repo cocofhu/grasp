@@ -31,6 +31,7 @@ import (
 	"github.com/cocofhu/grasp/plugins/projects/workspaces/api/worktree"
 	projectschema "github.com/cocofhu/grasp/plugins/projects/workspaces/schema"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
+	"github.com/cocofhu/grasp/plugins/sandbox/gateway/sandboxtest"
 )
 
 type repositories map[string]*repositoryapi.Repository
@@ -225,6 +226,7 @@ func TestProjectHTTPGuardsAndIdempotency(t *testing.T) {
 }
 
 type fixture struct {
+	commands     sandboxtest.Commands
 	t            *testing.T
 	db           *gorm.DB
 	workspace    string
@@ -287,7 +289,7 @@ func newFixtureWithDB(t *testing.T, db *gorm.DB, initial ...string) *fixture {
 func newProjectFixture(t *testing.T, db *gorm.DB) *fixture {
 	t.Helper()
 	f := &fixture{t: t, db: db, workspace: t.TempDir(), config: filepath.Join(t.TempDir(), "gitconfig"), repositories: repositories{}}
-	f.sb = &gateway.Sandbox{WorkspaceDir: f.workspace}
+	f.sb = &gateway.Sandbox{Executor: f.commands.Run, WorkspaceDir: f.workspace}
 	write(t, f.config, "[user]\n\tname = test\n\temail = test@example.invalid\n")
 	// Use actual git and the embedded transport script, with all network and
 	// user-level Git configuration redirected to disposable local repositories.
@@ -304,7 +306,7 @@ func newProjectFixture(t *testing.T, db *gorm.DB) *fixture {
 		f.repositories[name] = &repositoryapi.Repository{ID: name, Name: name, RepoDirName: name, RepoURL: url, DefaultBranch: "main",
 			CommitName: "Tester", CommitEmail: "tester@example.invalid"}
 	}
-	t.Cleanup(gateway.SetExecHook(func(ctx context.Context, _ string, _ int, command string, stdin io.Reader) ([]byte, error) {
+	t.Cleanup(f.commands.Set(func(ctx context.Context, _ string, _ int, command string, stdin io.Reader) ([]byte, error) {
 		if !strings.Contains(command, "python3") {
 			return nil, fmt.Errorf("unexpected command %s", command)
 		}
@@ -427,7 +429,7 @@ func TestMultiRepositoryPartialRecovery(t *testing.T) {
 		t.Fatal(err)
 	}
 	f.workspace = moved
-	f.sb = &gateway.Sandbox{WorkspaceDir: moved}
+	f.sb = &gateway.Sandbox{Executor: f.commands.Run, WorkspaceDir: moved}
 	if err := svc.Validate(ctx, "alice", f.root.ID, f.sb); err != nil {
 		t.Fatalf("repair: %v", err)
 	}
@@ -721,7 +723,7 @@ func TestRestoredCopyDoesNotModifyOriginalAndChecksParentIdentity(t *testing.T) 
 		t.Fatal(err)
 	}
 	f.workspace = restored
-	f.sb = &gateway.Sandbox{WorkspaceDir: restored}
+	f.sb = &gateway.Sandbox{Executor: f.commands.Run, WorkspaceDir: restored}
 	if err := f.service.Validate(t.Context(), "alice", f.root.ID, f.sb); err != nil {
 		t.Fatal(err)
 	}

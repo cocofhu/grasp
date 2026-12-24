@@ -20,7 +20,6 @@ import (
 	"github.com/cocofhu/grasp/plugins/projects/workspaces/api"
 	"github.com/cocofhu/grasp/plugins/projects/workspaces/api/worktree"
 	"github.com/cocofhu/grasp/plugins/projects/workspaces/internal/store"
-	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway/sandboxtest"
 )
 
@@ -47,7 +46,7 @@ rmdir "$SETUP_SIGNALS/init.lock"`)
 		if calls.Add(1) != 2 {
 			return f.acquire(ctx, user, id, repos)
 		}
-		restore := gateway.SetExecHook(func(ctx context.Context, _ string, _ int, _ string, stdin io.Reader) ([]byte, error) {
+		restore := f.commands.Set(func(ctx context.Context, _ string, _ int, _ string, stdin io.Reader) ([]byte, error) {
 			cmd := exec.CommandContext(ctx, "python3", "-s")
 			cmd.Stdin = stdin
 			cmd.Env = append(os.Environ(), "GIT_CONFIG_GLOBAL="+f.config, "GIT_CONFIG_NOSYSTEM=1")

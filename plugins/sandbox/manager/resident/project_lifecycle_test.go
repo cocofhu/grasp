@@ -279,7 +279,9 @@ func TestProjectStartupAdoptsReservationWithoutWakingSavedProject(t *testing.T) 
 	svc.RunProjectRecovery(ctx, func() { t.Error("queue resumed after shutdown") })
 	sweeper := NewSweeper(svc)
 	sweeper.Start(ctx)
-	sweeper.Stop()
+	if err := sweeper.Close(t.Context()); err != nil {
+		t.Fatal(err)
+	}
 }
 
 func TestProjectReadinessRetryDoesNotReplayArchive(t *testing.T) {

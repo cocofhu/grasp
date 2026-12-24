@@ -19,7 +19,7 @@ import (
 func TestWorkspaceArchiveCommands(t *testing.T) {
 	var commands []string
 	var restored string
-	restore := SetExecHook(func(_ context.Context, _ string, _ int, command string, stdin io.Reader) ([]byte, error) {
+	execute := func(_ context.Context, _ string, _ int, command string, stdin io.Reader) ([]byte, error) {
 		commands = append(commands, command)
 		if stdin != nil && strings.Contains(command, "-xzf") {
 			b, _ := io.ReadAll(stdin)
@@ -33,9 +33,8 @@ func TestWorkspaceArchiveCommands(t *testing.T) {
 			return []byte("archive"), nil
 		}
 		return nil, nil
-	})
-	defer restore()
-	sb := &Sandbox{ID: "sb", WorkspaceDir: "/root/workspace"}
+	}
+	sb := &Sandbox{Executor: execute, ID: "sb", WorkspaceDir: "/root/workspace"}
 	rc, err := sb.ArchiveWorkspace(context.Background())
 	if err != nil {
 		t.Fatal(err)
@@ -76,12 +75,12 @@ func TestWorkspaceRestorePreservesDeletionsAndHiddenFiles(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(target, "deleted-in-snapshot"), []byte("fresh clone"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(SetExecHook(func(ctx context.Context, _ string, _ int, command string, stdin io.Reader) ([]byte, error) {
+	execute := func(ctx context.Context, _ string, _ int, command string, stdin io.Reader) ([]byte, error) {
 		cmd := exec.CommandContext(ctx, "bash", "-c", command)
 		cmd.Stdin = stdin
 		return cmd.CombinedOutput()
-	}))
-	archive, err := (&Sandbox{WorkspaceDir: source}).ArchiveWorkspace(context.Background())
+	}
+	archive, err := (&Sandbox{Executor: execute, WorkspaceDir: source}).ArchiveWorkspace(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -90,7 +89,7 @@ func TestWorkspaceRestorePreservesDeletionsAndHiddenFiles(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	sb := &Sandbox{WorkspaceDir: target}
+	sb := &Sandbox{Executor: execute, WorkspaceDir: target}
 	if err := sb.RestoreWorkspace(t.Context(), "backup", bytes.NewReader(data)); err == nil {
 		t.Fatal("replaced an existing workspace")
 	}
@@ -142,7 +141,7 @@ func TestWorkspaceArchiveFailures(t *testing.T) {
 		t.Fatal("unsafe workspace path accepted for restore")
 	}
 
-	restore := SetExecHook(func(_ context.Context, _ string, _ int, command string, _ io.Reader) ([]byte, error) {
+	execute := func(_ context.Context, _ string, _ int, command string, _ io.Reader) ([]byte, error) {
 		if strings.Contains(command, "-xzf") {
 			return []byte("noise\ntar: unexpected end of file"), errors.New("exit 2")
 		}
@@ -150,22 +149,20 @@ func TestWorkspaceArchiveFailures(t *testing.T) {
 			return nil, errors.New("tar failed")
 		}
 		return nil, nil
-	})
-	defer restore()
-	sb := &Sandbox{WorkspaceDir: "/root/workspace"}
+	}
+	sb := &Sandbox{Executor: execute, WorkspaceDir: "/root/workspace"}
 	if _, err := sb.ArchiveWorkspace(context.Background()); err == nil {
 		t.Fatal("archive error swallowed")
 	}
 	if err := sb.RestoreWorkspace(context.Background(), "backup", strings.NewReader("x")); err == nil || err.Error() != "restore workspace: tar: unexpected end of file" {
 		t.Fatalf("restore error: %v", err)
 	}
-	restoreMkdir := SetExecHook(func(_ context.Context, _ string, _ int, command string, _ io.Reader) ([]byte, error) {
+	sb.Executor = func(_ context.Context, _ string, _ int, command string, _ io.Reader) ([]byte, error) {
 		if strings.Contains(command, "mkdir") {
 			return nil, errors.New("read-only file system")
 		}
 		return nil, errors.New("plain failure")
-	})
-	defer restoreMkdir()
+	}
 	if err := sb.RestoreWorkspace(context.Background(), "backup", strings.NewReader("x")); err == nil || !strings.Contains(err.Error(), "read-only") {
 		t.Fatalf("mkdir error: %v", err)
 	}
@@ -246,12 +243,12 @@ func TestWorkspaceStampMatchesArchiveSelection(t *testing.T) {
 	if err := os.Mkdir(cache, 0700); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(SetExecHook(func(ctx context.Context, _ string, _ int, command string, in io.Reader) ([]byte, error) {
+	execute := func(ctx context.Context, _ string, _ int, command string, in io.Reader) ([]byte, error) {
 		cmd := exec.CommandContext(ctx, "bash", "-c", command)
 		cmd.Stdin = in
 		return cmd.Output()
-	}))
-	sb := &Sandbox{WorkspaceDir: root}
+	}
+	sb := &Sandbox{Executor: execute, WorkspaceDir: root}
 	stamp := func() string {
 		t.Helper()
 		value, err := sb.WorkspaceStamp(t.Context())
@@ -280,7 +277,7 @@ func TestWorkspaceStampMatchesArchiveSelection(t *testing.T) {
 	if stamp() != before {
 		t.Fatal("unstable stamp for unchanged file set")
 	}
-	t.Cleanup(SetExecHook(func(context.Context, string, int, string, io.Reader) ([]byte, error) { return []byte("partial"), nil }))
+	sb.Executor = func(context.Context, string, int, string, io.Reader) ([]byte, error) { return []byte("partial"), nil }
 	if _, err := sb.WorkspaceStamp(t.Context()); err == nil {
 		t.Fatal("missing stamp accepted")
 	}
@@ -289,7 +286,7 @@ func TestWorkspaceStampMatchesArchiveSelection(t *testing.T) {
 func TestRestoreWorkspaceChecksBeforePublication(t *testing.T) {
 	lost := errors.New("writer changed")
 	unpacked, published := false, false
-	t.Cleanup(SetExecHook(func(_ context.Context, _ string, _ int, cmd string, _ io.Reader) ([]byte, error) {
+	execute := func(_ context.Context, _ string, _ int, cmd string, _ io.Reader) ([]byte, error) {
 		if strings.Contains(cmd, "-xzf") {
 			unpacked = true
 		}
@@ -297,8 +294,8 @@ func TestRestoreWorkspaceChecksBeforePublication(t *testing.T) {
 			published = true
 		}
 		return nil, nil
-	}))
-	sb := &Sandbox{ID: "guest", WorkspaceDir: "/root/workspace"}
+	}
+	sb := &Sandbox{Executor: execute, ID: "guest", WorkspaceDir: "/root/workspace"}
 	err := sb.RestoreWorkspaceChecked(t.Context(), "backup", strings.NewReader("archive"), func(context.Context) error {
 		if unpacked {
 			return lost

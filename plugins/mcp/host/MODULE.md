@@ -16,7 +16,7 @@ None.
 
 ## Public API
 
-The MCP host exposes its tool registry, request scopes, and structured tool results. See the [tool seam](../api/SEAM.md). The [storage and delivery interfaces](../api/artifacts.go) and [file adapter](artifact_files.go) supply the selected [artifact tools](../../artifact/tools/actions.go) with session-scoped services.
+The MCP host exposes its tool registry, request scopes, and structured tool results. See the [tool seam](../api/SEAM.md). The [storage and delivery interfaces](../api/artifacts.go) and [scope binding](file_tools.go) supply the selected [artifact tools](../../artifact/tools/actions.go) with session-scoped services.
 
 ## Allowed dependencies
 

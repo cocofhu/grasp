@@ -13,8 +13,6 @@ import (
 	"github.com/cocofhu/grasp/plugins/agent-loop/preview"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/attachments"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/chatref"
-	records "github.com/cocofhu/grasp/plugins/conversation/records/api/storage"
-	mcp "github.com/cocofhu/grasp/plugins/mcp/host"
 	projectapi "github.com/cocofhu/grasp/plugins/projects/workspaces/api"
 	"github.com/cocofhu/grasp/plugins/projects/workspaces/api/changes/capture"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
@@ -78,9 +76,8 @@ func (p *Project) Open(workspaces Workspaces, residents Residents) (*sessionapp.
 		return nil, errors.New("missing workspace or sandbox service")
 	}
 	in := p.in
-	stores := conversationops.SessionStores{DB: in.DB, Queues: in.Queues, Turns: in.ExecutionRecords, Residents: in.ExecutionResidents}
-	service := sessionapp.Open(stores, residents, in.Catalog, in.Repositories,
-		sessionapp.WithReferences(p.refs),
+	stores := conversationops.SessionStores{References: p.refs, Repositories: in.Repositories, DB: in.DB, Queues: in.Queues, Turns: in.ExecutionRecords, Residents: in.ExecutionResidents}
+	service := sessionapp.Open(stores, residents, in.Catalog, nil,
 		sessionapp.WithFileDeliveryReplies(in.FileDeliveryReplies), sessionapp.WithMembershipCheck(in.CheckMembership))
 	workspaces.SetWorkspaceSessions(service)
 	service.SetProjects(workspaces, residents)
@@ -112,10 +109,10 @@ func (p *Project) StartPreview(manager PreviewSandbox) (*browser.Service, *previ
 		workspace := provider.BindWorkspace(service.ActiveWorkspace)
 		p.in.MCP.SetArtifactPreviewHook(workspace.PinConversationArtifact)
 		files := provider.Delivery(attachments.DeliveryOptions{
-			Open: workspace.OpenArtifactSource, Commit: sandboxops.NewFileDelivery(p.in.DB, p.in.FileDeliveryReplies),
+			Open: workspace.OpenArtifactSource, Replies: p.in.FileDeliveryReplies,
 			CurrentTurn: p.sessions.CurrentArtifactTurn, Published: p.sessions.ArtifactDelivered,
 		})
-		p.in.MCP.SetArtifactFiles(mcp.NewArtifactFiles(files, records.MessageAttachment))
+		p.in.MCP.SetArtifactDelivery(files, p.sessions.CurrentArtifactTurn)
 	}
 	p.in.MCP.SetConversationHistoryProvider(p.reader)
 	p.live.Store(service)

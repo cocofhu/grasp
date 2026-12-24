@@ -18,7 +18,7 @@ Store chat artifacts and revisions, open files within their authorized scope and
 
 ## Public API
 
-[Service contract](../conversation/records/api/attachments/service.go), [DTOs](../conversation/records/api/attachments/types.go), [delivery queries](../conversation/records/api/attachments/delivery_query.go), and [reference queries](../conversation/records/api/attachments/references.go). `New` wires the database implementation. `API()` provides the service contract. MCP assembles its adapters from the public contracts. Artifact REST handlers and shared file responses live in [httpapi](httpapi/).
+[Service contract](../../conversation/records/api/attachments/service.go), [DTOs](../../conversation/records/api/attachments/types.go), [delivery queries](../../conversation/records/api/attachments/delivery_query.go), and [reference queries](../../conversation/records/api/attachments/references.go). `New` wires the database implementation. `API()` provides the service contract. MCP assembles its adapters from the public contracts. Artifact REST handlers and shared file responses live in [httpapi](../httpapi/).
 
 ## Allowed dependencies
 
@@ -26,7 +26,7 @@ Store chat artifacts and revisions, open files within their authorized scope and
 - `conversation`
 <!-- END GENERATED: allowed dependencies -->
 
-See the [module manifest](architecture.json) for the dependencies. [Artifact names](../conversation/records/api/attachments/names.go) defines the filename and kind rules used by storage and MCP. The [file revision service](internal/app/file_revisions.go) owns the storage operations for saving and opening a version. The [HTTP handler](../http/handlers/serve_artifact_file.go) serves the selected revision. [File delivery](../sandbox/manager/file_delivery.go) coordinates the receipt and conversation reply. [Cross-module transactions #1474](https://github.com/cocofhu/grasp/issues/1474)
+See the [module manifest](../architecture.json) for the dependencies. [Artifact names](../../conversation/records/api/attachments/names.go) defines the filename and kind rules used by storage and MCP. The [file revision service](app/file_revisions.go) owns the storage operations for saving and opening a version. The [HTTP handler](../../http/handlers/serve_artifact_file.go) serves the selected revision. [File delivery](delivery/file_delivery.go) coordinates the receipt and conversation reply. [Cross-module transactions #1474](https://github.com/cocofhu/grasp/issues/1474)
 
 ## Invariants
 

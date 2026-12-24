@@ -14,7 +14,6 @@ import (
 	conversationops "github.com/cocofhu/grasp/plugins/agent-loop/execution"
 	"github.com/cocofhu/grasp/plugins/agent-loop/execution/references"
 	"github.com/cocofhu/grasp/plugins/agent-loop/execution/selection"
-	"github.com/cocofhu/grasp/plugins/agent-loop/history"
 	"github.com/cocofhu/grasp/plugins/agent-loop/internal/acpchunk"
 	agentapi "github.com/cocofhu/grasp/plugins/agent/catalog/api"
 	modelcatalog "github.com/cocofhu/grasp/plugins/agent/modelconfig/api/catalog"
@@ -42,10 +41,16 @@ const (
 // conversationWakeRetryDelay separates wake attempts of one turn; tests shrink it.
 var conversationWakeRetryDelay = 3 * time.Second
 
-type conversationChatter interface {
-	ChatWithTimeout(ctx context.Context, id uint, text string, images []blob.PromptImage, timeout time.Duration, execution *messageapi.ChatExecution, onEvent func(json.RawMessage)) (*tokens.TokenUsage, tokens.TokenUsageByModel, error)
-	Cancel(id uint)
+// Backend binds each turn to its agent transport and owns live agent controls.
+type Backend interface {
+	Bind(context.Context, *conversationapi.Session, *messageapi.ChatExecution) error
+	Run(context.Context, uint, *conversationapi.Session, string, []blob.PromptImage, *messageapi.ChatExecution, func(json.RawMessage)) (*tokens.TokenUsage, tokens.TokenUsageByModel, error)
+	Cancel(sessionID string, sandboxID uint)
+	Steer(context.Context, string, uint, string, []blob.PromptImage, func() bool) turnqueue.SteerResult
+	CanResume() bool
 }
+
+type projectBackend struct{ *Service }
 
 type conversationAgentCatalog interface {
 	Get(name string) (agentapi.Agent, bool)
@@ -65,7 +70,7 @@ type Service struct {
 	sbx          ConversationResidents
 	agents       conversationAgentCatalog
 	repositories repositoryapi.Repositories
-	chat         conversationChatter
+	backend      Backend
 	runtime      *conversationops.Runtime[conversationChat]
 	releasing    sync.Map // concurrent user and recovery attempts, keyed by session ID
 
@@ -118,16 +123,6 @@ func (s *Service) authorize(ctx context.Context, user string) error {
 	return s.checkMembership(ctx, user)
 }
 
-// WithReferences shares the project's reference resolver with the selected sources.
-func WithReferences(refs *references.Service) Option {
-	return func(s *Service) { s.References = refs }
-}
-
-// WithChatter selects a chat backend before constructing the turn workers.
-func WithChatter(chat conversationChatter) Option {
-	return func(s *Service) { s.chat = chat }
-}
-
 // WithFileDeliveryReplies shares the Conversation reply writer with MCP interactions.
 func WithFileDeliveryReplies(replies conversationapi.FileDeliveryReplies) Option {
 	return func(s *Service) { s.fileDeliveryReplies = replies }
@@ -135,12 +130,13 @@ func WithFileDeliveryReplies(replies conversationapi.FileDeliveryReplies) Option
 
 // Open builds the service using the installed owners' transaction guards.
 // sbx may be nil in tests that only touch persistence.
-func Open(stores conversationops.SessionStores, sbx ConversationResidents, agents conversationAgentCatalog, repositories repositoryapi.Repositories, opts ...Option) *Service {
+func Open(stores conversationops.SessionStores, sbx ConversationResidents, agents conversationAgentCatalog, backend Backend, opts ...Option) *Service {
 	db := stores.DB
 	s := &Service{
 		conversationRows: conversationRows{db: db, Records: stores.Turns.Active, residentRecords: stores.Residents},
-		sbx:              sbx, agents: agents, repositories: repositories,
+		sbx:              sbx, agents: agents, repositories: stores.Repositories,
 		pausedSandboxes: map[uint]bool{},
+		References:      stores.References, backend: backend,
 	}
 	s.selection = selection.Resolver{Catalog: modelcatalog.NewSelection(db), Agents: agents}
 	if sbx != nil {
@@ -155,9 +151,6 @@ func Open(stores conversationops.SessionStores, sbx ConversationResidents, agent
 	}
 	for _, apply := range opts {
 		apply(s)
-	}
-	if s.References == nil {
-		s.References = references.New(s.Records, repositories, history.ReferenceInstructions)
 	}
 	s.runtime = s.newConversationRuntime(stores.Queues, stores.Turns.Interrupted)
 	if sbx != nil {
@@ -238,6 +231,9 @@ func (s *Service) sessionSandboxRunning(row *conversationapi.Session) (bool, err
 
 func (s *Service) SetProjects(projects projectapi.Service, env sandboxops.ProjectRuntime) {
 	s.projects, s.env = projects, env
+	if s.backend == nil && env != nil {
+		s.backend = projectBackend{s}
+	}
 }
 
 // Delete removes a closed or failed session and its history.

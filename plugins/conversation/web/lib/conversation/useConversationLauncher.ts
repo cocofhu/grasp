@@ -257,6 +257,7 @@ export function useConversationLauncher() {
     const modelRoute = initialModelId.value
     creating.value = true
     try {
+      const references = draft?.tokens.map(token => token.ref).filter(hasReferenceSource).map(toReferenceInput) ?? []
       if (workspace) {
         // Retries never allocate another worktree after the chat POST has started.
         if (previous) placement.spaceId = previous.body.spaceId
@@ -281,7 +282,6 @@ export function useConversationLauncher() {
       attempt = undefined
       if (user.value?.username !== owner) return null
       store.upsert(row)
-      const references = draft?.tokens.map(token => token.ref).filter(hasReferenceSource).map(toReferenceInput) ?? []
       if (draft && (draft.text.trim() || draft.images.length || references.length)) {
         const clientMessageId = submission?.id ?? newClientMessageId()
         try {

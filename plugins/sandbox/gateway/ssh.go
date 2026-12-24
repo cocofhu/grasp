@@ -86,6 +86,7 @@ func (c *hostKeyCache) forget(sandboxID string) {
 // sshCreds is the SSH connection material for one sandbox: its reachable
 // host:port, the shared signer, and that sandbox's token as a password.
 type sshCreds struct {
+	executor  CommandExecutor
 	host      string
 	port      int
 	signer    ssh.Signer
@@ -97,49 +98,9 @@ type sshCreds struct {
 	forward   *SSHForward
 }
 
-// authObserver records the password passed into a data-plane dial. Tests only.
-var (
-	authObserverMu sync.Mutex
-	authObserver   func(string)
-)
-
-// SetDataPlaneAuthObserver installs a test hook invoked with the password
-// handed to a data-plane operation. The hook must not log that password.
-func SetDataPlaneAuthObserver(fn func(string)) func() {
-	authObserverMu.Lock()
-	prev := authObserver
-	authObserver = fn
-	authObserverMu.Unlock()
-	return func() {
-		authObserverMu.Lock()
-		authObserver = prev
-		authObserverMu.Unlock()
-	}
-}
-
-func (c sshCreds) noteAuth() {
-	authObserverMu.Lock()
-	fn := authObserver
-	authObserverMu.Unlock()
-	if fn != nil {
-		fn(c.password)
-	}
-}
-
-// execHook is a test seam for the sandbox data plane. When non-nil it answers
-// every command execution (Sandbox exec/read/write/file-exists and
-// Manager.Exec) instead of dialing SSH. host/port identify the target sandbox;
-// command is the fully assembled remote shell command; stdin is non-nil for
-// writes. Production leaves it nil so real SSH is used.
-var execHook func(ctx context.Context, host string, port int, command string, stdin io.Reader) ([]byte, error)
-
-// SetExecHook installs a data-plane exec interceptor (tests only) and returns a
-// restore func that reinstates the previous hook. Passing nil clears it.
-func SetExecHook(fn func(ctx context.Context, host string, port int, command string, stdin io.Reader) ([]byte, error)) func() {
-	prev := execHook
-	execHook = fn
-	return func() { execHook = prev }
-}
+// CommandExecutor runs a rendered guest command at the given endpoint.
+// Nil uses the manager's SSH transport. Credentials remain private to SSH.
+type CommandExecutor func(ctx context.Context, host string, port int, command string, stdin io.Reader) ([]byte, error)
 
 func (c sshCreds) addrKey() string {
 	return fmt.Sprintf("%s:%d", c.host, c.port)
@@ -240,7 +201,6 @@ func sshAuthFailed(err error) bool {
 // password and the current public key is appended to authorized_keys.
 // Callers must Close the client. A failed append does not close it.
 func (c sshCreds) dial(ctx context.Context) (*ssh.Client, error) {
-	c.noteAuth()
 	if c.host == "" || c.port == 0 {
 		return nil, fmt.Errorf("ssh: sandbox has no reachable ssh endpoint")
 	}
@@ -346,8 +306,6 @@ func (c sshCreds) authorizeCurrentKey(ctx context.Context, cli *ssh.Client) erro
 
 // waitReady polls until sshd accepts an authenticated connection or maxWait
 // elapses. Used after create so the first exec doesn't race the sandbox boot.
-// When execHook is installed (unit tests), dial is skipped — the hook answers
-// subsequent run/runInput immediately.
 func (c sshCreds) waitReady(ctx context.Context, maxWait time.Duration) error {
 	cli, err := c.dialReady(ctx, maxWait)
 	if cli != nil {
@@ -359,7 +317,7 @@ func (c sshCreds) waitReady(ctx context.Context, maxWait time.Duration) error {
 // dialReady retains the successful readiness connection for callers that have
 // work to do immediately. Probing and then dialing again repeats SSH auth.
 func (c sshCreds) dialReady(ctx context.Context, maxWait time.Duration) (*ssh.Client, error) {
-	if execHook != nil {
+	if c.executor != nil {
 		return nil, nil
 	}
 	deadline := time.Now().Add(maxWait)
@@ -412,9 +370,8 @@ func (c sshCreds) run(ctx context.Context, timeout time.Duration, cmd safeCmd) (
 	if err != nil {
 		return nil, err
 	}
-	c.noteAuth()
-	if execHook != nil {
-		return execHook(ctx, c.host, c.port, command, nil)
+	if c.executor != nil {
+		return c.executor(ctx, c.host, c.port, command, nil)
 	}
 	cli, err := c.dial(ctx)
 	if err != nil {
@@ -466,9 +423,8 @@ func (c sshCreds) runInputOnClient(ctx context.Context, timeout time.Duration, c
 	if err != nil {
 		return nil, err
 	}
-	c.noteAuth()
-	if execHook != nil {
-		return execHook(ctx, c.host, c.port, command, r)
+	if c.executor != nil {
+		return c.executor(ctx, c.host, c.port, command, r)
 	}
 	if cli == nil {
 		cli, err = c.dial(ctx)

@@ -1,21 +1,19 @@
 package session
 
 import (
-	"context"
+	"fmt"
+
+	"github.com/cocofhu/grasp/internal/plugintest"
+	conversationrecords "github.com/cocofhu/grasp/plugins/conversation/records/api/storage"
 	"testing"
 	"time"
 
 	turnqueue "github.com/cocofhu/grasp/plugins/conversation/queue"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/attachments"
-	conversationrecords "github.com/cocofhu/grasp/plugins/conversation/records/api/storage"
-	sandboxops "github.com/cocofhu/grasp/plugins/sandbox/manager"
 )
 
-type deliveredReceipt bool
-
-func (r deliveredReceipt) InsertDelivery(context.Context) (bool, error) { return bool(r), nil }
-
 func TestPeerArtifactStreamsOnceBeforeCompletion(t *testing.T) {
+	plugintest.Requires(t, "artifact")
 	chat := newGateChat(true)
 	defer chat.release()
 	s, id := startSteerConversation(t, chat)
@@ -34,15 +32,18 @@ func TestPeerArtifactStreamsOnceBeforeCompletion(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		target := attachments.DeliveryTarget{SessionID: id, TurnID: turn.TurnID, Claim: turn.Claim, ContextID: turn.ContextID, SandboxID: turn.SandboxID}
-		file := attachments.Attachment{ArtifactID: "report", Revision: i + 1, Name: "report.txt"}
-		for _, fresh := range []bool{true, false} {
-			inserted, err := sandboxops.NewFileDelivery(origin.db, conversationrecords.NewFileDeliveryReplies(origin.db)).CommitDelivery(t.Context(), target, file, deliveredReceipt(fresh))
-			if err != nil || inserted != fresh {
-				t.Fatalf("inserted=%t err=%v", inserted, err)
-			}
-			if inserted {
-				origin.ArtifactDelivered(turn, file.Model())
+		provider := plugintest.Assemble(t, origin.db).Artifacts
+		files := provider.Delivery(attachments.DeliveryOptions{
+			Replies: conversationrecords.NewFileDeliveryReplies(origin.db), CurrentTurn: origin.CurrentArtifactTurn, Published: origin.ArtifactDelivered,
+		})
+		fileID, err := provider.Service.Save(attachments.WithTurn(t.Context(), turn.TurnID), id, "report.txt", "text", fmt.Sprint(i))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for range 2 {
+			file, err := files.SendExisting(t.Context(), id, fileID, i+1, "report")
+			if err != nil || file.Revision != i+1 {
+				t.Fatalf("file=%+v err=%v", file, err)
 			}
 		}
 		expectArtifact(t, frames, turn.TurnID, i+1)

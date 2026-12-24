@@ -127,7 +127,7 @@ func TestPreviewServiceConversationSetPreview(t *testing.T) {
 	fg := sandboxtest.New(t)
 	fg.Seed(sandboxtest.LocalID("sb-conversation"))
 	fg.SetEndpoints(sandboxtest.LocalID("sb-conversation"), map[string]string{"session": "127.0.0.1:34567", "ssh": "127.0.0.1:2222", "3080": app.Listener.Addr().String()})
-	mgr := gateway.NewManager(fg.Client(), gateway.ManagerOptions{InstallationID: sandboxtest.InstallationID, WorkspaceDir: "/root/workspace"})
+	mgr := gateway.NewManager(fg.Client(), gateway.ManagerOptions{Executor: fg.Commands.Run, InstallationID: sandboxtest.InstallationID, WorkspaceDir: "/root/workspace"})
 	svc := previewtest.New(db, mgr, preview.Options{Agents: agents})
 	host := mcptest.NewHost(artifact.New(db, 0).API())
 	host.SetPreviewStore(svc)
@@ -152,7 +152,7 @@ func TestPreviewServiceConversationSetPreview(t *testing.T) {
 		t.Fatal(err)
 	}
 	var checked bool
-	t.Cleanup(gateway.SetExecHook(func(_ context.Context, _ string, _ int, _ string, stdin io.Reader) ([]byte, error) {
+	t.Cleanup(fg.Commands.Set(func(_ context.Context, _ string, _ int, _ string, stdin io.Reader) ([]byte, error) {
 		script, err := io.ReadAll(stdin)
 		if err != nil {
 			return nil, err

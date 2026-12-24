@@ -100,6 +100,7 @@ func newConversationFixture(t *testing.T, acpPort, maxConversation int) (*Servic
 }
 
 type conversationFixtureResident struct {
+	commands *sandboxtest.Commands
 	*SandboxService
 	resolve func(string, *modelrouting.AgentBinding) (modelrouting.Resolved, error)
 }
@@ -119,7 +120,7 @@ func newConversationFixtureWithManager(t *testing.T, acpPort, maxConversation in
 	fg.ACPPort = acpPort
 	if makeManager == nil {
 		makeManager = func(fg *sandboxtest.FakeGateway) *gateway.Manager {
-			return gateway.NewManager(fg.Client(), gateway.ManagerOptions{InstallationID: sandboxtest.InstallationID, WorkspaceDir: "/root/workspace", InjectStore: gateway.NewBundleStore(), InjectAdvertise: func() string { return "http://mcp.local" }})
+			return gateway.NewManager(fg.Client(), gateway.ManagerOptions{Executor: fg.Commands.Run, InstallationID: sandboxtest.InstallationID, WorkspaceDir: "/root/workspace", InjectStore: gateway.NewBundleStore(), InjectAdvertise: func() string { return "http://mcp.local" }})
 		}
 	}
 	mgr := makeManager(fg)
@@ -133,7 +134,7 @@ func newConversationFixtureWithManager(t *testing.T, acpPort, maxConversation in
 		t.Fatal(err)
 	}
 	host := mcptest.NewHost(nil)
-	fixture := &conversationFixtureResident{resolve: sandboxTestModelResolver}
+	fixture := &conversationFixtureResident{commands: &fg.Commands, resolve: sandboxTestModelResolver}
 	resolveGit := func(id string) (envauth.GitCredentialValue, bool) {
 		if id == "cred-proj" {
 			return envauth.GitCredentialValue{EnvKey: "GITHUB_TOKEN", Secret: "ghp-repository", Host: "https://github.com"}, true
@@ -327,7 +328,7 @@ func testProject(t *testing.T, s *Service, repos []reporef.RepoChoice) string {
 	// receive one checkout confirmation per selection before opening a chat.
 	confirmed := 0
 	if len(repos) != 0 {
-		defer gateway.SetExecHook(func(_ context.Context, _ string, _ int, cmd string, _ io.Reader) ([]byte, error) {
+		defer s.sbx.(*conversationFixtureResident).commands.Set(func(_ context.Context, _ string, _ int, cmd string, _ io.Reader) ([]byte, error) {
 			if !strings.Contains(cmd, "python3") {
 				return nil, errors.New("unexpected checkout command")
 			}
@@ -583,5 +584,3 @@ func counts(t *testing.T, db *gorm.DB) (sessions, sandboxes int64) {
 func conversationFixtureAgentCatalog(service *Service) *agentcatalog.Service {
 	return service.agents.(*agentcatalog.Service)
 }
-
-func (s *Service) SetChatterForTest(c conversationChatter) { s.chat = c }

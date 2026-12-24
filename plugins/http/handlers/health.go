@@ -83,7 +83,7 @@ func (h *Handlers) Health(c *gin.Context) {
 	vncPreview := h.Browser != nil
 	response.Status = ServerProbeStatusReady
 	response.VNCPreview = &vncPreview
-	response.Commit = version.ShortSHA()
+	response.Commit = version.Normalize(h.BuildRevision)
 	c.JSON(http.StatusOK, response)
 }
 

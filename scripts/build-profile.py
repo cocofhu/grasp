@@ -87,20 +87,26 @@ def verify_binary(binary, product):
     data = binary.read_bytes()
     if "reference" not in product["Plugins"] and ".SearchLaunchReferences" in symbols:
         raise ValueError("launch reference search linked without reference")
-    if "github" not in product["Parts"].get("reference", []) and "githubRefClient" in symbols:
-        raise ValueError("GitHub reference client linked without reference/github")
+    if "github" not in product["Parts"].get("reference", []):
+        for method in ("githubRefClient", "PickGitHubToken", "GitHubReferenceToken"):
+            if method in symbols:
+                raise ValueError(f"GitHub reference code linked without reference/github: {method}")
     if "artifact" not in product["Plugins"]:
+        if "plugins/artifact/internal/delivery.Commit" in symbols:
+            raise ValueError("file delivery transaction linked without artifact")
         if b'table "artifact_versions"\n' in data:
             raise ValueError("unselected artifact schema embedded")
         for method in (
             "RunFileTool", "WriteArtifact", "UploadImageArtifact", "DoctorArtifactSession",
             "OpenArtifactSource", "PinConversationArtifact", "ConversationEmbedArtifacts",
-            "EmbeddedArtifacts", "serveArtifactVersion",
+            "EmbeddedArtifacts", "serveArtifactVersion", "CommitDelivery",
         ):
             if "." + method in symbols:
                 raise ValueError(f"artifact implementation linked without artifact: {method}")
-    if "reference" not in product["Plugins"] and ".MCPReferenceArtifact" in symbols:
-        raise ValueError("reference download linked without reference")
+    if "reference" not in product["Plugins"]:
+        for method in ("MCPReferenceArtifact", "ResolveArtifactReference", "ReadReference", "readReference"):
+            if "." + method + "\n" in symbols:
+                raise ValueError(f"reference handler linked without reference: {method}")
     if "workspace-changes" not in product["Plugins"]:
         for method in (
             "CaptureWorkspaceTrees", "CompareWorkspaceTrees", "ExportWorkspaceTree", "RestoreWorkspaceTree",

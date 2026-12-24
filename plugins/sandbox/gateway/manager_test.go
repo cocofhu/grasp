@@ -271,13 +271,41 @@ func TestManagerStatusListAttachDestroy(t *testing.T) {
 	}
 }
 
-func TestManagerDataPlaneViaHook(t *testing.T) {
+func TestGuestCommandsAreIsolatedByManager(t *testing.T) {
+	gw, fg := newInlineGW(t)
+	fg.seed("same-endpoint", "running")
+	guest := func(result string) *Sandbox {
+		t.Helper()
+		m := NewManager(gw, ManagerOptions{
+			InstallationID: testInstallationID,
+			Executor: func(context.Context, string, int, string, io.Reader) ([]byte, error) {
+				return []byte(result), nil
+			},
+		})
+		sb, err := m.Attach(t.Context(), localID("same-endpoint"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return sb
+	}
+	a, b := guest("first"), guest("second")
+	for _, tc := range []struct {
+		sandbox *Sandbox
+		want    string
+	}{{a, "first"}, {b, "second"}} {
+		if got, err := tc.sandbox.ReadFile(t.Context(), "file"); err != nil || string(got) != tc.want {
+			t.Fatalf("read %q, %v, want %q", got, err, tc.want)
+		}
+	}
+}
+
+func TestManagerCommandExecutor(t *testing.T) {
 	gw, fg := newInlineGW(t)
 	fg.seed("gw-x", "running")
 	m := NewManager(gw, ManagerOptions{InstallationID: testInstallationID, WorkspaceDir: "/root/workspace"})
 
 	var gotCmds []string
-	restore := SetExecHook(func(_ context.Context, host string, port int, command string, stdin io.Reader) ([]byte, error) {
+	m.executor = func(_ context.Context, host string, port int, command string, stdin io.Reader) ([]byte, error) {
 		gotCmds = append(gotCmds, command)
 		switch {
 		case strings.Contains(command, "cat") && strings.Contains(command, "--"):
@@ -289,8 +317,7 @@ func TestManagerDataPlaneViaHook(t *testing.T) {
 			return b, nil
 		}
 		return []byte("exec-out"), nil
-	})
-	defer restore()
+	}
 
 	sb, err := m.Attach(context.Background(), localID("gw-x"))
 	if err != nil {
@@ -311,7 +338,7 @@ func TestManagerDataPlaneViaHook(t *testing.T) {
 	if !strings.Contains(strings.Join(gotCmds, "\n"), "/root/workspace/report.md") {
 		t.Errorf("relative path not resolved against workspace: %v", gotCmds)
 	}
-	// Manager.Exec routes through the same hook.
+	// Manager.Exec routes through the same executor.
 	if o, err := m.Exec(context.Background(), localID("gw-x"), 5*time.Second, "echo", "hey"); err != nil || o != "exec-out" {
 		t.Errorf("Manager.Exec = %q, %v", o, err)
 	}

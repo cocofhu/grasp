@@ -8,10 +8,13 @@ import (
 
 func TestLoopCancelsItsOnlyTask(t *testing.T) {
 	var loop Loop
-	loop.Stop()
-	t.Cleanup(loop.Stop)
+	if err := loop.Close(t.Context()); err != nil {
+		t.Fatal(err)
+	}
 	started, stopped := make(chan struct{}), make(chan struct{})
-	loop.Start(t.Context(), func(ctx context.Context) {
+	parent, stop := context.WithCancel(t.Context())
+	defer stop()
+	loop.Start(parent, func(ctx context.Context) {
 		close(started)
 		<-ctx.Done()
 		close(stopped)
@@ -23,7 +26,7 @@ func TestLoopCancelsItsOnlyTask(t *testing.T) {
 	}
 	duplicate := make(chan struct{})
 	loop.Start(t.Context(), func(context.Context) { close(duplicate) })
-	loop.Stop()
+	stop()
 	select {
 	case <-stopped:
 	case <-duplicate:
@@ -36,14 +39,16 @@ func TestLoopCancelsItsOnlyTask(t *testing.T) {
 func TestCloseJoinsLastOperationAndPreventsOverlap(t *testing.T) {
 	var loop Loop
 	started, finishing, allowExit := make(chan struct{}), make(chan struct{}), make(chan struct{})
-	loop.Start(t.Context(), func(ctx context.Context) {
+	parent, stop := context.WithCancel(t.Context())
+	defer stop()
+	loop.Start(parent, func(ctx context.Context) {
 		close(started)
 		<-ctx.Done()
 		close(finishing)
 		<-allowExit
 	})
 	<-started
-	loop.Stop()
+	stop()
 	<-finishing
 	loop.Start(t.Context(), func(context.Context) { t.Error("second owner during drain") })
 	blocked, cancel := context.WithCancel(t.Context())

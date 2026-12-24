@@ -69,6 +69,14 @@ describe('AgentWorkspaceHistoryPanel', () => {
     vi.clearAllMocks()
   })
 
+  it('renders the translated loading message while waiting for revisions', async () => {
+    vi.mocked(api.listAgentWorkspaceRevisions).mockReturnValueOnce(new Promise(() => {}))
+    const { app, root } = mountPanel()
+    await nextTick()
+    expect(root.textContent).toContain(common.common.loading.inProgress)
+    app.unmount()
+  })
+
   it('filters revisions to the current file only', async () => {
     const { app, root } = mountPanel({ filePath: 'AGENTS.md' })
     await nextTick()

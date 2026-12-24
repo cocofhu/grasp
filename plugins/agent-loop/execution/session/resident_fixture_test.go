@@ -17,8 +17,12 @@ import (
 
 // New uses real queue guards and resident locks in package-local tests.
 func New(db *gorm.DB, sbx ConversationResidents, agents conversationAgentCatalog, repositories repositoryapi.Repositories, opts ...Option) *Service {
-	return Open(sessiontest.Stores(db), sbx, agents, repositories, opts...)
+	return Open(sessiontest.Stores(db, repositories), sbx, agents, nil, opts...)
 }
+
+type conversationChatter = sessiontest.Chatter
+
+func (s *Service) SetChatterForTest(c conversationChatter) { s.backend = sessiontest.Backend{Chat: c} }
 
 type SandboxService = resident.Service
 type SandboxOptions = resident.Options

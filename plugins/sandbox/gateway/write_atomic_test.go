@@ -16,15 +16,14 @@ func TestWriteFileAtomicRemoteRunsScriptOnStdin(t *testing.T) {
 	dir := t.TempDir()
 	target := filepath.Join(dir, "codex", "auth.json")
 	var commands []string
-	restore := SetExecHook(func(ctx context.Context, _ string, _ int, command string, stdin io.Reader) ([]byte, error) {
+	execute := func(ctx context.Context, _ string, _ int, command string, stdin io.Reader) ([]byte, error) {
 		commands = append(commands, command)
 		script, _ := io.ReadAll(stdin)
 		cmd := exec.CommandContext(ctx, "bash", "-s")
 		cmd.Stdin = bytes.NewReader(script)
 		return cmd.CombinedOutput()
-	})
-	defer restore()
-	sb := &Sandbox{ID: "sb", SSHHost: "h", SSHPort: 22, WorkspaceDir: "/root/workspace"}
+	}
+	sb := &Sandbox{Executor: execute, ID: "sb", SSHHost: "h", SSHPort: 22, WorkspaceDir: "/root/workspace"}
 	secret := []byte(`{"tokens":{"access_token":"secret-at"}}`)
 	for i := 0; i < 2; i++ {
 		if err := sb.WriteFileAtomic(context.Background(), target, secret); err != nil {
@@ -51,11 +50,10 @@ func TestWriteFileAtomicRemoteRunsScriptOnStdin(t *testing.T) {
 }
 
 func TestWriteFileAtomicRemoteFailureDoesNotEchoContent(t *testing.T) {
-	restore := SetExecHook(func(context.Context, string, int, string, io.Reader) ([]byte, error) {
+	execute := func(context.Context, string, int, string, io.Reader) ([]byte, error) {
 		return []byte("mv: cannot move"), errors.New("exit 1")
-	})
-	defer restore()
-	sb := &Sandbox{ID: "sb", SSHHost: "h", SSHPort: 22}
+	}
+	sb := &Sandbox{Executor: execute, ID: "sb", SSHHost: "h", SSHPort: 22}
 	err := sb.WriteFileAtomic(context.Background(), "/root/.codex/auth.json", []byte("secret-at"))
 	if err == nil || strings.Contains(err.Error(), "secret-at") || !strings.Contains(err.Error(), "cannot move") {
 		t.Fatalf("err %v", err)

@@ -18,7 +18,6 @@ import (
 	projects "github.com/cocofhu/grasp/plugins/projects/workspaces"
 	"github.com/cocofhu/grasp/plugins/projects/workspaces/api"
 	"github.com/cocofhu/grasp/plugins/projects/workspaces/api/worktree"
-	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 )
 
 func (f *fixture) configure(script string) {
@@ -137,7 +136,7 @@ func TestStopCancelsSetupAndWaitsForSandboxRelease(t *testing.T) {
 		if calls.Add(1) != 2 {
 			return f.acquire(ctx, user, project, repos)
 		}
-		restore := gateway.SetExecHook(func(ctx context.Context, _ string, _ int, _ string, _ io.Reader) ([]byte, error) {
+		restore := f.commands.Set(func(ctx context.Context, _ string, _ int, _ string, _ io.Reader) ([]byte, error) {
 			close(started)
 			select {
 			case <-ctx.Done():

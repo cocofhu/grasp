@@ -98,6 +98,17 @@ func prepareArtifact(ctx context.Context, artifacts attachments.ReferenceReader,
 	return chatref.Reference{Kind: chatref.ReferenceKindArtifact, Target: a.ID, Title: a.Name, Anchor: strconv.Itoa(current)}, nil
 }
 
+// File access reports hidden metadata through the reference contract and a
+// missing stored version through the file service's public status.
+func artifactReadError(l i18n.Tag, err error) error {
+	var public *apperr.Error
+	if errors.Is(err, attachments.ErrReferenceNotFound) || errors.Is(err, attachments.ErrNotFound) ||
+		(errors.As(err, &public) && (public.Status == http.StatusNotFound || public.Status == http.StatusForbidden)) {
+		return errors.New(i18n.Text(l, referencemsg.ReferenceArtifactMissing, nil))
+	}
+	return errors.New(i18n.Text(l, referencemsg.ReferenceArtifactUnreadable, nil))
+}
+
 func readArtifact(ctx context.Context, artifacts attachments.ReferenceAccess, req chatref.ReferenceReadRequest) (message.ConversationHistoryPage, error) {
 	l, ref := req.Page.Language, req.Reference
 	page := message.ConversationHistoryPage{Ref: ref.ID, HistoryVersion: ref.Anchor, Messages: []message.ConversationHistoryMessage{}}
@@ -106,11 +117,11 @@ func readArtifact(ctx context.Context, artifacts attachments.ReferenceAccess, re
 		return page, err
 	}
 	if _, err := artifacts.ArtifactReferenceRecord(ctx, ref.UserID, ref.Target); err != nil {
-		return page, errors.New(i18n.Text(l, referencemsg.ReferenceArtifactMissing, nil))
+		return page, artifactReadError(l, err)
 	}
 	file, err := artifacts.OpenFile(ctx, attachments.FileRef{ID: ref.Target, Revision: revision})
 	if err != nil {
-		return page, errors.New(i18n.Text(l, referencemsg.ReferenceArtifactMissing, nil))
+		return page, artifactReadError(l, err)
 	}
 	defer func() { _ = file.Reader.Close() }()
 	page.Artifact = &message.ReferenceArtifact{Name: file.Artifact.Name, Kind: file.Artifact.Kind, MIMEType: file.MimeType,

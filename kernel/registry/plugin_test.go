@@ -35,14 +35,14 @@ func TestRegisterReturnsOnlySuccessfulOutputs(t *testing.T) {
 
 func TestLoadRejectsDuplicateNamesAndRegistrationErrors(t *testing.T) {
 	ok := func(*Host) error { return nil }
-	if _, err := Load(fixture{"same", ok}, fixture{"same", ok}); err == nil {
+	if err := NewHost().Load(fixture{"same", ok}, fixture{"same", ok}); err == nil {
 		t.Fatal("duplicate plugin names must fail")
 	}
-	if _, err := Load(fixture{"", ok}); err == nil {
+	if err := NewHost().Load(fixture{"", ok}); err == nil {
 		t.Fatal("an empty plugin name must fail")
 	}
 	broken := errors.New("broken")
-	if _, err := Load(fixture{"bad", func(*Host) error { return broken }}); !errors.Is(err, broken) {
+	if err := NewHost().Load(fixture{"bad", func(*Host) error { return broken }}); !errors.Is(err, broken) {
 		t.Fatalf("registration error = %v", err)
 	}
 }
@@ -56,7 +56,8 @@ func TestLifecycleOrder(t *testing.T) {
 		}
 	}
 	stopFailure := errors.New("stop failed")
-	h, err := Load(
+	h := NewHost()
+	err := h.Load(
 		fixture{"a", func(h *Host) error {
 			h.OnStart(func(ctx context.Context) (lifecycle.Stop, error) {
 				return hook("stop a", nil), hook("start a", nil)(ctx)
@@ -98,7 +99,8 @@ func TestRollbackOnlyStartedFeatures(t *testing.T) {
 			return nil
 		}}
 	}
-	h, err := Load(add("first", nil), add("failed", failure), add("last", nil))
+	h := NewHost()
+	err := h.Load(add("first", nil), add("failed", failure), add("last", nil))
 	if err != nil {
 		t.Fatal(err)
 	}

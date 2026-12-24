@@ -41,6 +41,16 @@ func seedConversationMessages(t *testing.T, db *gorm.DB, sessionID string, at ti
 	}
 }
 
+func readAttachedReference(svc interface {
+	LookupAttached(context.Context, i18n.Tag, string, string) (chatref.Attached, error)
+}, ctx context.Context, sessionID, refID string, req mcp.ConversationHistoryRequest) (mcp.ConversationHistoryPage, error) {
+	attached, err := svc.LookupAttached(ctx, req.Language, sessionID, refID)
+	if err != nil {
+		return mcp.ConversationHistoryPage{}, err
+	}
+	return attached.Read(ctx, req)
+}
+
 func TestReadReferenceUsesPinnedSnapshotAndOwnCursor(t *testing.T) {
 	plugintest.Requires(t, "reference")
 	svc, db, sb := conversationHistoryFixture(t)
@@ -71,47 +81,47 @@ func TestReadReferenceUsesPinnedSnapshotAndOwnCursor(t *testing.T) {
 	// A non-user row naming the ref must not attach it.
 	seedConversationMessages(t, db, sb.SessionID, at.Add(time.Minute), conversationschema.ConversationMessage{ID: "c2", Role: "assistant", Content: "x", References: []chatref.Reference{{ID: "ref-fake", Kind: chatref.ReferenceKindConversation, Target: "other"}}})
 
-	first, err := svc.ReadReference(t.Context(), sb.SessionID, "ref-conversation", mcp.ConversationHistoryRequest{View: "messages", Limit: 2})
+	first, err := readAttachedReference(svc, t.Context(), sb.SessionID, "ref-conversation", mcp.ConversationHistoryRequest{View: "messages", Limit: 2})
 	if err != nil || first.Ref != "ref-conversation" || first.ConversationID != "other" || len(first.Messages) != 2 || first.Messages[1].ID != "o3" || !first.HasMore {
 		t.Fatalf("first page: %+v %v", first, err)
 	}
-	second, err := svc.ReadReference(t.Context(), sb.SessionID, "ref-conversation", mcp.ConversationHistoryRequest{View: "summary", Limit: 2, Cursor: first.NextCursor})
+	second, err := readAttachedReference(svc, t.Context(), sb.SessionID, "ref-conversation", mcp.ConversationHistoryRequest{View: "summary", Limit: 2, Cursor: first.NextCursor})
 	if err != nil || len(second.Messages) != 1 || second.Messages[0].ID != "o1" || !strings.Contains(second.Summary, "保留圆角") || strings.Contains(second.Summary, "新消息") {
 		t.Fatalf("second page leaked past the anchor: %+v %v", second, err)
 	}
-	if _, err := svc.ReadReference(t.Context(), sb.SessionID, "ref-empty", mcp.ConversationHistoryRequest{Cursor: first.NextCursor}); err == nil {
+	if _, err := readAttachedReference(svc, t.Context(), sb.SessionID, "ref-empty", mcp.ConversationHistoryRequest{Cursor: first.NextCursor}); err == nil {
 		t.Fatal("cursor reused across references")
 	}
 	own, _ := svc.ReadConversationHistory(t.Context(), sb.SessionID, mcp.ConversationHistoryRequest{View: "messages", Limit: 1})
-	if _, err := svc.ReadReference(t.Context(), sb.SessionID, "ref-conversation", mcp.ConversationHistoryRequest{Cursor: own.HistoryVersion}); err == nil {
+	if _, err := readAttachedReference(svc, t.Context(), sb.SessionID, "ref-conversation", mcp.ConversationHistoryRequest{Cursor: own.HistoryVersion}); err == nil {
 		t.Fatal("v1 history cursor accepted for a reference")
 	}
 	if _, err := svc.ReadConversationHistory(t.Context(), sb.SessionID, mcp.ConversationHistoryRequest{Cursor: first.NextCursor}); err == nil {
 		t.Fatal("reference cursor accepted for own history")
 	}
-	if empty, err := svc.ReadReference(t.Context(), sb.SessionID, "ref-empty", mcp.ConversationHistoryRequest{}); err != nil || len(empty.Messages) != 0 || !strings.Contains(empty.Summary, "尚无历史") {
+	if empty, err := readAttachedReference(svc, t.Context(), sb.SessionID, "ref-empty", mcp.ConversationHistoryRequest{}); err != nil || len(empty.Messages) != 0 || !strings.Contains(empty.Summary, "尚无历史") {
 		t.Fatalf("empty reference: %+v %v", empty, err)
 	}
-	var hint *mcp.ReferenceHintError
-	if _, err := svc.ReadReference(t.Context(), sb.SessionID, "ref-gh", mcp.ConversationHistoryRequest{}); !errors.As(err, &hint) || !strings.Contains(hint.Hint, "gh pr view 7") {
+	var hint *chatref.ReferenceHintError
+	if _, err := readAttachedReference(svc, t.Context(), sb.SessionID, "ref-gh", mcp.ConversationHistoryRequest{}); !errors.As(err, &hint) || !strings.Contains(hint.Hint, "gh pr view 7") {
 		t.Fatalf("github hint: %v", err)
 	}
 	for _, ref := range []string{"ref-bob", "ref-fake", "ref-missing", "", "ref"} {
-		if _, err := svc.ReadReference(t.Context(), sb.SessionID, ref, mcp.ConversationHistoryRequest{}); err == nil {
+		if _, err := readAttachedReference(svc, t.Context(), sb.SessionID, ref, mcp.ConversationHistoryRequest{}); err == nil {
 			t.Fatalf("%q readable", ref)
 		}
 	}
-	if _, err := svc.ReadReference(t.Context(), "other-run", "ref-conversation", mcp.ConversationHistoryRequest{}); err == nil {
+	if _, err := readAttachedReference(svc, t.Context(), "other-run", "ref-conversation", mcp.ConversationHistoryRequest{}); err == nil {
 		t.Fatal("foreign run")
 	}
 	// A deleted target stops being readable even with a valid handle.
 	db.Delete(&conversationschema.Conversation{ID: "other"})
-	if _, err := svc.ReadReference(t.Context(), sb.SessionID, "ref-conversation", mcp.ConversationHistoryRequest{}); err == nil || !strings.Contains(err.Error(), "已被删除") {
+	if _, err := readAttachedReference(svc, t.Context(), sb.SessionID, "ref-conversation", mcp.ConversationHistoryRequest{}); err == nil || !strings.Contains(err.Error(), "已被删除") {
 		t.Fatalf("deleted target: %v", err)
 	}
 	// Closed or idle sessions still serve their history to references.
 	db.Model(&conversationschema.Conversation{}).Where("id = ?", "empty").Update("status", sessionstate.Closed)
-	if _, err := svc.ReadReference(t.Context(), sb.SessionID, "ref-empty", mcp.ConversationHistoryRequest{}); err != nil {
+	if _, err := readAttachedReference(svc, t.Context(), sb.SessionID, "ref-empty", mcp.ConversationHistoryRequest{}); err != nil {
 		t.Fatalf("closed target: %v", err)
 	}
 }

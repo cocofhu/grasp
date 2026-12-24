@@ -35,7 +35,7 @@ func TestDeleteWhileRetrying(t *testing.T) {
 	if pool.Stats().MaxOpenConnections != 1 {
 		t.Fatal("requires the standard SQLite single connection pool")
 	}
-	svc := session.Open(sessiontest.Stores(f.db), nil, nil, nil)
+	svc := session.Open(sessiontest.Stores(f.db, nil), nil, nil, nil)
 	f.service.SetWorkspaceSessions(svc)
 	row := conversationapi.Session{ID: "closed", UserID: "alice", ProjectID: f.root.ID, SpaceID: space.ID, Status: sessionstate.Closed}
 	if err := svc.CreateSession(&row); err != nil {

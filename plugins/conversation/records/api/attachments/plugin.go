@@ -7,7 +7,7 @@ import (
 
 type DeliveryOptions struct {
 	Open        func(context.Context, string, string) (io.ReadCloser, string, error)
-	Commit      DeliveryCommitter
+	Replies     DeliveryReplies
 	CurrentTurn func(context.Context, string) (Turn, error)
 	Published   func(Turn, ArtifactAttachment)
 }

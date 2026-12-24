@@ -19,7 +19,8 @@ import (
 
 type ArtifactDeliveryService struct {
 	db         database.Handle
-	commit     attachments.DeliveryCommitter
+	commit     commitDelivery
+	replies    attachments.DeliveryReplies
 	Arts       *ArtifactService
 	OpenSource func(context.Context, string, string) (io.ReadCloser, string, error)
 
@@ -27,9 +28,12 @@ type ArtifactDeliveryService struct {
 	Published   func(attachments.Turn, attachments.ArtifactAttachment)
 }
 
-// NewDelivery uses the same database handle and file limits as the session store.
-func (s *ArtifactService) NewDelivery(open func(context.Context, string, string) (io.ReadCloser, string, error), commit attachments.DeliveryCommitter) *ArtifactDeliveryService {
-	return &ArtifactDeliveryService{db: s.db, commit: commit, Arts: s, OpenSource: open}
+type commitDelivery func(context.Context, database.Handle, attachments.DeliveryReplies, attachments.DeliveryTarget, attachments.Attachment, attachments.DeliveryReceiptWriter) (bool, error)
+
+// NewDelivery uses the catalog's database handle and file size limit.
+func (s *ArtifactService) NewDelivery(options attachments.DeliveryOptions, commit commitDelivery) *ArtifactDeliveryService {
+	return &ArtifactDeliveryService{db: s.db, commit: commit, replies: options.Replies, Arts: s, OpenSource: options.Open,
+		CurrentTurn: options.CurrentTurn, Published: options.Published}
 }
 
 func attachmentOf(a artifactschema.Artifact) attachments.ArtifactAttachment {
@@ -125,7 +129,7 @@ func (s *ArtifactDeliveryService) deliver(ctx context.Context, sessionID string,
 	receipt := store.NewDeliveryReceipt(s.db, &row)
 	target := attachments.DeliveryTarget{Claim: turn.Claim, SandboxID: turn.SandboxID, SessionID: turn.SessionID, TurnID: turn.TurnID,
 		ContextID: turn.ContextID}
-	inserted, err := s.commit.CommitDelivery(ctx, target, ToAttachment(a), receipt)
+	inserted, err := s.commit(ctx, s.db, s.replies, target, ToAttachment(a), receipt)
 	if err != nil {
 		return a, err
 	}

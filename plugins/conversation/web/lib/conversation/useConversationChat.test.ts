@@ -1595,6 +1595,25 @@ describe('useConversationChat', () => {
     app.unmount()
   })
 
+  it.skipIf(!referenceSource('artifact'))('rejects broken file pins locally and sends the fixed revision on retry', async () => {
+    const { chat, app } = await openChat()
+    const file = { kind: 'artifact' as const, target: 'a1', title: 'file' }
+    try {
+      expect(await chat.send('@file', [], [{ ...file, anchor: '2.1' }])).toBe(false)
+      expect(mocks.sendConversationTurn).not.toHaveBeenCalled()
+      expect(chat.actionError.value).toContain('2.1')
+      expect(chat.queued.value).toEqual([])
+      expect(chat.turns.value).toEqual([])
+      acknowledge('r1')
+      expect(await chat.send('@file', [], [{ ...file, anchor: '2' }])).toBe(true)
+      expect(mocks.sendConversationTurn).toHaveBeenCalledWith('s1', expect.objectContaining({
+        references: [{ kind: 'artifact', target: 'a1', revision: 2 }],
+      }))
+    } finally {
+      app.unmount()
+    }
+  })
+
   it.skipIf(!referenceSource('github_pr'))('sends reference-only messages and carries references through queue and opening frames', async () => {
     const { chat, app, ws } = await openChat()
     acknowledge('r1')

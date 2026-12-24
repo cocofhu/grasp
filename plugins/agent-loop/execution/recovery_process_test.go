@@ -22,8 +22,9 @@ func TestRecoveryProcessOwnsRecoveryLifetime(t *testing.T) {
 	probe := recoveryProbe{started: make(chan struct{}), stopped: make(chan struct{})}
 	restored := false
 	process := NewRecoveryProcess(probe, func() { restored = true })
-	t.Cleanup(process.Stop)
-	process.Start(t.Context())
+	parent, cancelParent := context.WithCancel(t.Context())
+	defer cancelParent()
+	process.Start(parent)
 	select {
 	case <-probe.started:
 		if !restored {

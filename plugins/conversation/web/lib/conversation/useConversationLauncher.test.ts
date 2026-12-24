@@ -24,6 +24,7 @@ vi.mock('@plugins/agent/web/contracts/client', () => ({ api: mocks }))
 vi.mock('@plugins/conversation/web/contracts/client', () => ({ api: mocks }))
 
 import { useConversationLauncher } from './useConversationLauncher'
+import { referenceSource } from '../../contracts/referenceSources'
 import { conversationPrefs } from '../../contracts/conversationPrefs'
 import { firstInstallCompletedAt } from '@plugins/agent/web/contracts/firstInstall'
 import { resetCliCatalog } from '@plugins/agent/web/contracts/cliCatalog'
@@ -80,6 +81,17 @@ describe('useConversationLauncher', () => {
     await flushPromises()
     expect(launcher.agentName.value).toBe(remembered)
     expect(conversationPrefs.lastAgent()).toBe(remembered)
+  })
+
+  it.skipIf(!referenceSource('artifact'))('rejects a malformed saved pin before creating a conversation', async () => {
+    const launcher = mountLauncher()
+    await launcher.load()
+    await flushPromises()
+    const file = { kind: 'artifact' as const, target: 'a1', title: 'file', anchor: '2.1' }
+    const invalid = { ...draft('@file'), tokens: [{ start: 0, end: 5, ref: file }] }
+    expect(await launcher.start(space, invalid)).toBeNull()
+    expect(mocks.createConversation).not.toHaveBeenCalled()
+    expect(launcher.error.value).toContain('2.1')
   })
 
   it('leaves multiple agents unselected when no Conversation agent exists', async () => {

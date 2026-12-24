@@ -274,24 +274,24 @@ gpt-5.3-codex	Codex 5.3	openai		0	false	low,medium,high,xhigh	high,fast
 claude-opus-4-7	Claude Opus 4.7	anthropic		1000	false	low,medium,high,xhigh,max	xhigh,fast
 gpt-5.4	GPT-5.4	openai		1000	false	none,low,medium,high,xhigh	medium,fast
 claude-opus-4-6	Claude Opus 4.6	anthropic		1000	false	low,medium,high,max	high
-claude-opus-4-5	Claude Opus 4.5	anthropic		0	false		
+claude-opus-4-5	Claude Opus 4.5	anthropic		0	false` + "\t\t" + `
 gpt-5.2	GPT-5.2	openai		0	false	low,medium,high,xhigh	high,fast
 gpt-6-luna	GPT-6 Luna	openai		1000	false	none,low,medium,high,xhigh,max	medium,fast
 gpt-5.6-luna	GPT-5.6 Luna	openai		1000	false	none,low,medium,high,xhigh,max	medium,fast
-gemini-3.1-pro	Gemini 3.1 Pro	google		0	false		
+gemini-3.1-pro	Gemini 3.1 Pro	google		0	false` + "\t\t" + `
 gpt-5.4-mini	GPT-5.4 Mini	openai		0	false	none,low,medium,high,xhigh	medium
 gpt-5.4-nano	GPT-5.4 Nano	openai		0	false	none,low,medium,high,xhigh	medium
 claude-haiku-5-5	Claude Haiku 5.5	anthropic		1000	false	low,medium,high,xhigh,max	high
-claude-haiku-4-5	Claude Haiku 4.5	anthropic		0	false		
-claude-sonnet-4-5	Claude Sonnet 4.5	anthropic		200	false		
+claude-haiku-4-5	Claude Haiku 4.5	anthropic		0	false` + "\t\t" + `
+claude-sonnet-4-5	Claude Sonnet 4.5	anthropic		200	false` + "\t\t" + `
 gpt-5.1	GPT-5.1	openai		0	false	low,medium,high	medium
-gemini-3-flash	Gemini 3 Flash	google		0	false		
-gemini-3.5-flash	Gemini 3.5 Flash	google		0	false		
-claude-sonnet-4	Claude Sonnet 4	anthropic		200	false		
-gpt-5-mini	GPT-5 Mini	openai		0	false		
-gemini-2.5-flash	Gemini 2.5 Flash	google		0	false		
+gemini-3-flash	Gemini 3 Flash	google		0	false` + "\t\t" + `
+gemini-3.5-flash	Gemini 3.5 Flash	google		0	false` + "\t\t" + `
+claude-sonnet-4	Claude Sonnet 4	anthropic		200	false` + "\t\t" + `
+gpt-5-mini	GPT-5 Mini	openai		0	false` + "\t\t" + `
+gemini-2.5-flash	Gemini 2.5 Flash	google		0	false` + "\t\t" + `
 kimi-k3	Kimi K3	moonshot		0	false	low,high,max	max
-kimi-k2.7-code	Kimi K2.7 Code	moonshot		0	false		
+kimi-k2.7-code	Kimi K2.7 Code	moonshot		0	false` + "\t\t" + `
 glm-5.2	GLM 5.2	zhipu		0	false	high,max	high
 glm-5p3	GLM 5.3	zhipu		0	false	low,high,max	max
 glm-5p3-flash	GLM 5.3 Flash	zhipu		0	false	low,high,max	max

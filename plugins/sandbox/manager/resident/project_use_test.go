@@ -22,10 +22,11 @@ func TestReclaimDuringRemoteProjectUse(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
 	db := newTestDB(t)
-	a := newSandboxService(t, db, &dockerState{})
+	ds := &dockerState{}
+	a := newSandboxService(t, db, ds)
 	b := newSandboxService(t, db, &dockerState{})
 	b.mgr = a.mgr
-	installRecoveryStorage(t, a)
+	installRecoveryStorage(t, a, ds.fg)
 	client, unpin, err := b.AcquireProject(ctx, "alice", "shop", nil)
 	if err != nil {
 		t.Fatal(err)

@@ -16,7 +16,6 @@ import (
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
 	conversationrecords "github.com/cocofhu/grasp/plugins/conversation/records/api/storage"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
-	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway/sandboxtest"
 	"github.com/cocofhu/grasp/plugins/sandbox/records/api/sandboxstate"
 	sandboxschema "github.com/cocofhu/grasp/plugins/sandbox/records/schema"
@@ -39,35 +38,32 @@ type workspaceExec struct {
 	trims     []string
 }
 
-func (w *workspaceExec) install(t *testing.T) {
-	t.Helper()
-	t.Cleanup(gateway.SetExecHook(func(_ context.Context, _ string, _ int, command string, stdin io.Reader) ([]byte, error) {
-		w.mu.Lock()
-		defer w.mu.Unlock()
-		switch {
-		case strings.Contains(command, "'--stamp'"):
-			return []byte(strings.Repeat("a", 64)), nil
-		case strings.Contains(command, "'sh' '-s' '--'"):
-			w.trims = append(w.trims, command)
-			return []byte(`{"cachedKiB":4194304,"freedKiB":3145728}`), nil
-		case strings.Contains(command, "'bash' '-s' '--'"):
-			w.archives++
-			if !strings.Contains(command, "'node_modules'") {
-				return nil, errors.New("dependency directories were archived")
-			}
-			if w.failTar {
-				return nil, errors.New("tar: read error")
-			}
-			return []byte(w.archive), nil
-		case strings.Contains(command, "-xzf"):
-			b, _ := io.ReadAll(stdin)
-			if w.failUntar {
-				return []byte("tar: corrupt archive"), errors.New("exit 2")
-			}
-			w.restored = append(w.restored, string(b))
+func (w *workspaceExec) run(_ context.Context, _ string, _ int, command string, stdin io.Reader) ([]byte, error) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	switch {
+	case strings.Contains(command, "'--stamp'"):
+		return []byte(strings.Repeat("a", 64)), nil
+	case strings.Contains(command, "'sh' '-s' '--'"):
+		w.trims = append(w.trims, command)
+		return []byte(`{"cachedKiB":4194304,"freedKiB":3145728}`), nil
+	case strings.Contains(command, "'bash' '-s' '--'"):
+		w.archives++
+		if !strings.Contains(command, "'node_modules'") {
+			return nil, errors.New("dependency directories were archived")
 		}
-		return nil, nil
-	}))
+		if w.failTar {
+			return nil, errors.New("tar: read error")
+		}
+		return []byte(w.archive), nil
+	case strings.Contains(command, "-xzf"):
+		b, _ := io.ReadAll(stdin)
+		if w.failUntar {
+			return []byte("tar: corrupt archive"), errors.New("exit 2")
+		}
+		w.restored = append(w.restored, string(b))
+	}
+	return nil, nil
 }
 
 func (w *workspaceExec) restoredArchives() []string {
@@ -96,7 +92,7 @@ func newStopFixture(t *testing.T) *stopFixture {
 	}
 	sbx.SetBackupStore(store)
 	exec := &workspaceExec{archive: "workspace-archive-v1"}
-	exec.install(t)
+	ds.fg.Commands.Set(exec.run)
 	ds.fg.Busy = func() bool { exec.mu.Lock(); defer exec.mu.Unlock(); return exec.guestBusy }
 	projectID := "project"
 	row := sandboxschema.Sandbox{ProjectID: projectID, ProjectOwner: "alice", Name: sandboxtest.LocalID("project-sandbox"), Status: sandboxstate.SandboxStatusRunning, Token: "project-token", SupportsACP: true}

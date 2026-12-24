@@ -91,11 +91,3 @@ func savedForm(form message.ReactForm) api.Form {
 		}
 	})}
 }
-
-// MessageAttachment converts a delivered file to a persisted chat attachment.
-func MessageAttachment(file attachments.Attachment) attachments.ArtifactAttachment {
-	return attachments.ArtifactAttachment{
-		ArtifactID: file.ArtifactID, Revision: file.Revision, Name: file.Name, Kind: attachments.ArtifactKind(file.Kind),
-		MimeType: file.MimeType, SizeBytes: file.SizeBytes, Caption: file.Caption,
-	}
-}

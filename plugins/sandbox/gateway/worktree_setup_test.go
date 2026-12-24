@@ -14,11 +14,10 @@ import (
 func TestRunWorktreeSetupRequiresExplicitOutcome(t *testing.T) {
 	sb := &Sandbox{WorkspaceDir: "/workspace"}
 	for _, response := range []string{`{"result":{}}`, `{"result":{"failed":null}}`} {
-		restore := SetExecHook(func(context.Context, string, int, string, io.Reader) ([]byte, error) {
+		sb.Executor = func(context.Context, string, int, string, io.Reader) ([]byte, error) {
 			return []byte(response), nil
-		})
+		}
 		_, err := sb.RunWorktreeSetup(t.Context(), worktree.Tree{}, "echo init")
-		restore()
 		if err == nil {
 			t.Fatalf("accepted unknown setup outcome %s", response)
 		}

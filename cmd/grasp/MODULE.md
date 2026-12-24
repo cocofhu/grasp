@@ -23,6 +23,7 @@ None.
 <!-- BEGIN GENERATED: allowed dependencies -->
 - `agentcatalog`
 - `artifact`
+- `artifactdelivery`
 - `audit`
 - `browser`
 - `changes`

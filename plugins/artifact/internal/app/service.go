@@ -1,9 +1,8 @@
-package artifact
+package app
 
 import (
 	"context"
 	"errors"
-	"fmt"
 	"io"
 	"net/http"
 
@@ -11,13 +10,14 @@ import (
 
 	apperr "github.com/cocofhu/grasp/kernel/errors"
 	artifactcodes "github.com/cocofhu/grasp/plugins/artifact/api/errcodes"
-	"github.com/cocofhu/grasp/plugins/artifact/internal/app"
 	artifactschema "github.com/cocofhu/grasp/plugins/artifact/schema"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/attachments"
 )
 
+func (s *ArtifactService) API() attachments.Service { return serviceAdapter{store: s} }
+
 type serviceAdapter struct {
-	store *app.ArtifactService
+	store *ArtifactService
 }
 
 func (s serviceAdapter) LookupContent(ctx context.Context, sessionID, name string) (string, bool, error) {
@@ -26,7 +26,7 @@ func (s serviceAdapter) LookupContent(ctx context.Context, sessionID, name strin
 
 func (s serviceAdapter) GetRecord(ctx context.Context, sessionID, name string) (attachments.Artifact, bool, error) {
 	row, ok, err := s.store.GetRecord(ctx, sessionID, name)
-	return app.ToArtifact(row), ok, err
+	return ToArtifact(row), ok, err
 }
 
 func (s serviceAdapter) BySession(ctx context.Context, id string) ([]attachments.Artifact, error) {
@@ -39,7 +39,7 @@ func (s serviceAdapter) BySession(ctx context.Context, id string) ([]attachments
 
 func (s serviceAdapter) GetByID(ctx context.Context, id string) (attachments.Artifact, bool, error) {
 	row, ok, err := s.store.GetByID(ctx, id)
-	return app.ToArtifact(row), ok, err
+	return ToArtifact(row), ok, err
 }
 
 func (s serviceAdapter) ListVersions(ctx context.Context, artifactID string) ([]attachments.Version, error) {
@@ -80,7 +80,7 @@ func (s serviceAdapter) Save(ctx context.Context, sessionID, name, kind, content
 
 func (s serviceAdapter) SaveFile(ctx context.Context, sessionID, name string, reader io.Reader) (attachments.Artifact, error) {
 	row, err := s.store.SaveFile(ctx, sessionID, name, reader)
-	return app.ToArtifact(row), err
+	return ToArtifact(row), err
 }
 
 func (s serviceAdapter) Delete(ctx context.Context, sessionID, name string) error {
@@ -108,7 +108,7 @@ func (s serviceAdapter) OpenFile(ctx context.Context, ref attachments.FileRef) (
 	} else if err != nil {
 		err = apperr.Wrap(err, http.StatusServiceUnavailable, artifactcodes.ArtifactFileUnavailable, "The artifact file is unavailable", nil)
 	}
-	return attachments.File{Artifact: app.ToArtifact(file.Artifact), Reader: file.Reader, MimeType: file.MimeType, SHA256: file.SHA256}, err
+	return attachments.File{Artifact: ToArtifact(file.Artifact), Reader: file.Reader, MimeType: file.MimeType, SHA256: file.SHA256}, err
 }
 
 func (s serviceAdapter) List(ctx context.Context, sessionID string) ([]attachments.Info, error) {
@@ -121,7 +121,7 @@ func artifacts(rows []artifactschema.Artifact) []attachments.Artifact {
 	}
 	out := make([]attachments.Artifact, len(rows))
 	for i, row := range rows {
-		out[i] = app.ToArtifact(row)
+		out[i] = ToArtifact(row)
 	}
 	return out
 }
@@ -131,17 +131,4 @@ func version(row artifactschema.ArtifactVersion) attachments.Version {
 		ID: row.ID, ArtifactID: row.ArtifactID, SessionID: row.SessionID, Revision: row.Revision, Kind: string(row.Kind), SizeBytes: row.SizeBytes, Content: row.Content,
 		MimeType: row.MimeType, SHA256: row.SHA256, PathRef: row.PathRef, CreatedAt: row.CreatedAt,
 	}
-}
-
-type referenceAccess struct {
-	attachments.ReferenceReader
-	attachments.Files
-}
-
-func (r referenceAccess) ArtifactReferenceRecord(ctx context.Context, userID, id string) (attachments.Artifact, error) {
-	record, err := r.ReferenceReader.ArtifactReferenceRecord(ctx, userID, id)
-	if errors.Is(err, gorm.ErrRecordNotFound) {
-		err = fmt.Errorf("%w: %w", attachments.ErrReferenceNotFound, err)
-	}
-	return record, err
 }

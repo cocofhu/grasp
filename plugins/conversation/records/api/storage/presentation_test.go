@@ -19,7 +19,7 @@ func TestPresentMessagesKeepsPinnedRevisionsAndInteractionFields(t *testing.T) {
 		Annotations: []message.ReactAnnotation{{Selector: "#save"}},
 		References:  []chatref.Reference{{ID: "pin", Kind: chatref.ReferenceKindArtifact, Target: "report", Anchor: "2", Access: chatref.ReferenceAccessOK, UserID: "private"}},
 	}, {
-		ID: "reply", Files: []attachments.ArtifactAttachment{MessageAttachment(file)},
+		ID: "reply", Files: []attachments.ArtifactAttachment{file.Model()},
 		Questions: []message.ReactQuestion{{ID: "q", Options: []message.ReactOption{{ID: "yes", Recommended: true}}}},
 		Forms:     []message.ReactForm{{Fields: []message.ReactFormField{{Name: "site", Type: message.FormFieldTypeURL, Required: true}}}},
 	}}

@@ -465,23 +465,28 @@ func (c *conversationChat) bindTurn(ctx context.Context, sandboxID uint, started
 	}
 	prep := conversationTurnPrep{sandboxID: sandboxID, row: row}
 	prep.execution = s.newTurnExecution(ctx, row, started)
-	if s.chat != nil {
-		return prep, nil
-	}
+	return prep, s.backend.Bind(ctx, row, prep.execution)
+}
+
+func (s projectBackend) Bind(ctx context.Context, row *conversationapi.Session, execution *messageapi.ChatExecution) error {
 	a, err := s.selection.Agent(row)
 	if err != nil {
-		return prep, err
+		return err
 	}
-	if prep.execution == nil {
-		return prep, errors.New("no selected session model")
+	if execution == nil {
+		return errors.New("no selected session model")
 	}
-	effort := prep.execution.ReasoningEffort
+	effort := execution.ReasoningEffort
 	sources, err := s.env.BindChat(ctx, conversationrecords.BindingFor(row), a, effort)
 	if err != nil {
-		return prep, err
+		return err
 	}
 	s.SaveOpeningEnvironment(row.ID, sources)
-	return prep, s.RememberAppliedRoute(row.ID, selection.ConfigurationID(row), selection.ModelID(row), effort, row.CurrentServiceTier)
+	return s.RememberAppliedRoute(row.ID, selection.ConfigurationID(row), selection.ModelID(row), effort, row.CurrentServiceTier)
+}
+
+func (s projectBackend) Run(ctx context.Context, _ uint, row *conversationapi.Session, prompt string, images []blob.PromptImage, execution *messageapi.ChatExecution, onEvent func(json.RawMessage)) (*tokens.TokenUsage, tokens.TokenUsageByModel, error) {
+	return s.env.RunChat(ctx, conversationrecords.BindingFor(row), prompt, images, execution, onEvent)
 }
 
 func (c *conversationChat) runAgent(ctx context.Context, prep conversationTurnPrep, in conversationops.TurnInput) conversationops.TurnOutput {
@@ -490,9 +495,6 @@ func (c *conversationChat) runAgent(ctx context.Context, prep conversationTurnPr
 		// Input construction, baseline capture and dispatch checks still belong
 		// to preparation. An interrupting steer must not discard this prompt.
 		c.setPhase(ConversationPhaseRunning)
-		if s.chat != nil {
-			return s.chat.ChatWithTimeout(ctx, id, prompt, images, 0, prep.execution, c.onAcp)
-		}
 		if prep.resumeID != "" {
 			a, err := s.selection.Agent(prep.row)
 			if err != nil {
@@ -500,7 +502,7 @@ func (c *conversationChat) runAgent(ctx context.Context, prep conversationTurnPr
 			}
 			return s.env.ResumeTurn(ctx, conversationrecords.BindingFor(prep.row), a, prep.resumeID, prep.execution, c.onAcp)
 		}
-		return s.env.RunChat(ctx, conversationrecords.BindingFor(prep.row), prompt, images, prep.execution, c.onAcp)
+		return s.backend.Run(ctx, id, prep.row, prompt, images, prep.execution, c.onAcp)
 	}
 	return conversationops.RunAgent(ctx, prep.sandboxID, in, conversationops.AgentSteps{
 		Chat: chat,

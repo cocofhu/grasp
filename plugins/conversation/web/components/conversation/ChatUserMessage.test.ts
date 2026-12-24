@@ -1,9 +1,12 @@
 // @vitest-environment happy-dom
 import { flushPromises, mount } from '@vue/test-utils'
 import { describe, expect, it, vi } from 'vitest'
-import { nextTick } from 'vue'
+import { nextTick, ref } from 'vue'
 import { createI18n } from 'vue-i18n'
 import ChatUserMessage from './ChatUserMessage.vue'
+import { createConversationChatClient } from '../../api/conversationClient'
+import { useReferenceComposer } from '../../contracts/useReferenceComposer'
+import { rememberReferenceCopy, toReferenceInput } from '../../contracts/referenceTokens'
 import { referenceSource } from '../../contracts/referenceSources'
 
 describe('ChatUserMessage markdown', () => {
@@ -40,6 +43,39 @@ describe('ChatUserMessage markdown', () => {
     w.unmount(); echo.unmount()
     vi.unstubAllGlobals()
   })
+  it.skipIf(!referenceSource('artifact'))('sends the displayed file revision after copying and pasting a saved message', async () => {
+    const text = 'check @report.pdf'
+    const file = { kind: 'artifact' as const, target: 'file1', title: 'report.pdf', anchor: '2' }
+    const writeText = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue(undefined)
+    vi.stubGlobal('isSecureContext', true)
+    const w = mount(ChatUserMessage, {
+      props: { text, references: [file] },
+      global: { plugins: [createI18n({ legacy: false, locale: 'en', missingWarn: false, fallbackWarn: false, messages: {} })] },
+    })
+    try {
+      await nextTick()
+      expect(w.get('a.ref-chip--artifact').attributes('href')).toContain('revision=2')
+      await w.get('[data-testid="chat-message-copy"]').trigger('click')
+      await flushPromises()
+      expect(writeText).toHaveBeenCalledWith(text)
+      const clipboardData = new DataTransfer()
+      clipboardData.setData('text/plain', writeText.mock.lastCall![0])
+      const composer = useReferenceComposer({ input: ref(''), textarea: ref(document.createElement('textarea')), composing: ref(false), defaultRepo: ref('') })
+      composer.onPaste(new ClipboardEvent('paste', { clipboardData }))
+      const request = vi.fn().mockResolvedValue({})
+      const client = createConversationChatClient(request, path => path, id => '/conversations/' + id)
+      await client.sendConversationTurn('dest', {
+        clientMessageId: 'm1', text: composer.text.value, references: composer.refs.value.map(toReferenceInput),
+      })
+      expect(JSON.parse(request.mock.calls[0]![1].body).references).toEqual([{ kind: 'artifact', target: 'file1', revision: 2 }])
+    } finally {
+      rememberReferenceCopy('', [])
+      w.unmount()
+      writeText.mockRestore()
+      vi.unstubAllGlobals()
+    }
+  })
+
   it('renders headings, emphasis, lists and inline code like assistant replies', () => {
     const w = mount(ChatUserMessage, {
       props: {

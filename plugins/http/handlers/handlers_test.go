@@ -98,7 +98,7 @@ func (hn *harness) agentPreview() *preview.Service {
 	return previewtest.New(hn.db, hn.mgr, preview.Options{Agents: hn.h.Agents})
 }
 
-func newHarness(t *testing.T, options ...sessionapp.Option) *harness {
+func newHarness(t *testing.T, options ...sessiontest.Chatter) *harness {
 	t.Helper()
 	gin.SetMode(gin.TestMode)
 	dbDir := t.TempDir()
@@ -120,7 +120,7 @@ func newHarness(t *testing.T, options ...sessionapp.Option) *harness {
 	profilesRoot := t.TempDir()
 	skills := agentcatalogtest.New(profilesRoot)
 	fg := sandboxtest.New(t)
-	mgr := gateway.NewManager(fg.Client(), gateway.ManagerOptions{InstallationID: sandboxtest.InstallationID, WorkspaceDir: "/root/workspace"})
+	mgr := gateway.NewManager(fg.Client(), gateway.ManagerOptions{Executor: fg.Commands.Run, InstallationID: sandboxtest.InstallationID, WorkspaceDir: "/root/workspace"})
 	sbx := resident.New(sandboxtest.ResidentStores(db), mgr, skills, host, resident.Options{
 		Max: 2, IdleTTL: time.Minute,
 		ModelBinding: func(backend string, binding *modelrouting.AgentBinding) (modelrouting.Resolved, error) {
@@ -146,7 +146,11 @@ func newHarness(t *testing.T, options ...sessionapp.Option) *harness {
 	onboardingModels := onboarding.NewModelSelection(modelcatalog.NewConfigurations(db), lifecycletest.NewConnections(db).ResolveConfiguration)
 	projectSvc := projects.New(db, onboardingRepositories, sbx.AcquireProject, nil)
 	sbx.SetProjectValidator(projectSvc.Validate)
-	conversationSvc := sessionapp.Open(sessiontest.Stores(db), sbx, skills, onboardingRepositories, options...)
+	var backend sessionapp.Backend
+	if len(options) > 0 {
+		backend = sessiontest.Backend{Chat: options[0]}
+	}
+	conversationSvc := sessionapp.Open(sessiontest.Stores(db, onboardingRepositories), sbx, skills, backend)
 	projectSvc.SetWorkspaceSessions(conversationSvc)
 	conversationSvc.SetProjects(projectSvc, sbx)
 	host.SetWorkspaceTool(conversationSvc.WorkspaceTools().Execute)

@@ -91,7 +91,7 @@ func TestProductionSandboxVNCValidSessionEntersHandler(t *testing.T) {
 
 func TestProductionSandboxClipboardRequiresProjectOwner(t *testing.T) {
 	hn := newHarness(t)
-	hn.h.Conversation = sessionapp.Open(sessiontest.Stores(hn.db), nil, hn.h.Agents, nil)
+	hn.h.Conversation = sessionapp.Open(sessiontest.Stores(hn.db, nil), nil, hn.h.Agents, nil)
 	platform := httptest.NewServer(hn.r)
 	defer platform.Close()
 	var calls atomic.Int32

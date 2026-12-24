@@ -95,12 +95,14 @@ func (f *memoryRecords) byName(name string) (record.Resident, bool) {
 	return record.Resident{}, false
 }
 
-func (f *memoryRecords) List() ([]record.Resident, error) {
+func (f *memoryRecords) ListOwned(_ context.Context, owner string) ([]record.Resident, error) {
 	f.mu.RLock()
 	defer f.mu.RUnlock()
 	result := make([]record.Resident, 0, len(f.residents))
 	for _, row := range f.residents {
-		result = append(result, copyResident(row))
+		if row.OwnedBy(owner) {
+			result = append(result, copyResident(row))
+		}
 	}
 	slices.SortFunc(result, func(left, right record.Resident) int {
 		if order := right.CreatedAt.Compare(left.CreatedAt); order != 0 {

@@ -18,7 +18,7 @@ type records interface {
 	InsertAdmitted(context.Context, *record.Resident) error
 	Get(uint) (*record.Resident, error)
 	ByName(string) (*record.Resident, error)
-	List() ([]record.Resident, error)
+	ListOwned(context.Context, string) ([]record.Resident, error)
 	Delete(uint) error
 
 	UpdatePulling(uint) error

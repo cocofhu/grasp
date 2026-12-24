@@ -15,6 +15,7 @@ import (
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/chatref"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/message"
 	referencecodes "github.com/cocofhu/grasp/plugins/reference/api/errcodes"
+	referencemsg "github.com/cocofhu/grasp/plugins/reference/messages"
 )
 
 type fakeArtifacts struct {
@@ -147,5 +148,45 @@ func TestReadInlinesTextExcerptsOnly(t *testing.T) {
 	}
 	if _, err := read("missing", "1"); err == nil {
 		t.Fatal("a missing file must fail")
+	}
+}
+
+type failingArtifactRead struct {
+	fakeArtifacts
+	recordErr, fileErr error
+}
+
+func (f failingArtifactRead) ArtifactReferenceRecord(ctx context.Context, userID, id string) (attachments.Artifact, error) {
+	if f.recordErr != nil {
+		return attachments.Artifact{}, f.recordErr
+	}
+	return f.fakeArtifacts.ArtifactReferenceRecord(ctx, userID, id)
+}
+
+func (f failingArtifactRead) OpenFile(context.Context, attachments.FileRef) (attachments.File, error) {
+	return attachments.File{}, f.fileErr
+}
+
+func TestReadArtifactDistinguishesMissingFromReadFailure(t *testing.T) {
+	req := chatref.ReferenceReadRequest{
+		Reference: chatref.Reference{ID: "ref", Kind: chatref.ReferenceKindArtifact, Target: "a1", UserID: "alice", Anchor: "2"},
+		Page:      message.ConversationHistoryRequest{Language: i18n.EN},
+	}
+	lookupFailure := errors.New("private storage detail")
+	missing := apperr.New(http.StatusNotFound, referencecodes.ReferenceRevisionNotFound, "missing version", nil)
+	for _, tc := range []struct {
+		recordErr, fileErr error
+		want               i18n.Key
+	}{
+		{attachments.ErrReferenceNotFound, nil, referencemsg.ReferenceArtifactMissing},
+		{nil, missing, referencemsg.ReferenceArtifactMissing},
+		{lookupFailure, nil, referencemsg.ReferenceArtifactUnreadable},
+		{nil, lookupFailure, referencemsg.ReferenceArtifactUnreadable},
+	} {
+		reader := failingArtifactRead{artifactFixture(), tc.recordErr, tc.fileErr}
+		page, err := readArtifact(t.Context(), reader, req)
+		if err == nil || err.Error() != i18n.Text(i18n.EN, tc.want, nil) || page.Artifact != nil {
+			t.Errorf("record %v, file %v: got artifact %+v, err %v", tc.recordErr, tc.fileErr, page.Artifact, err)
+		}
 	}
 }

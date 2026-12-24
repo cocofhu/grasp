@@ -14,13 +14,11 @@ import (
 	"github.com/cocofhu/grasp/plugins/agent/api/grants"
 	agentapi "github.com/cocofhu/grasp/plugins/agent/catalog/api"
 	"github.com/cocofhu/grasp/plugins/agent/catalog/api/clicatalog"
-	"github.com/cocofhu/grasp/plugins/artifact"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/attachments"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
 	conversation "github.com/cocofhu/grasp/plugins/conversation/records/api/storage"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 	mcp "github.com/cocofhu/grasp/plugins/mcp/host"
-	sandboxops "github.com/cocofhu/grasp/plugins/sandbox/manager"
 	"github.com/cocofhu/grasp/plugins/sandbox/records/api/sandboxstate"
 	sandboxschema "github.com/cocofhu/grasp/plugins/sandbox/records/schema"
 	"github.com/cocofhu/grasp/plugins/storage/filestore"
@@ -39,20 +37,19 @@ func TestArtifactFileMCPDeliveryAndHTTPRange(t *testing.T) {
 	token := mcp.NewToken()
 	seedArtifactContractRows(t, h, &conversationschema.Conversation{ID: "conversation-files", UserID: "admin", AgentName: "files", ChatID: "chat-files", ToolToken: token,
 		ProjectID: project, SpaceID: "root", Status: sessionstate.Running, SandboxID: sb.ID})
-	arts := artifact.New(h.db, 0).Store
-	arts.LockSession = conversation.NewRecords(h.db).LockSession
-	delivery := arts.NewDelivery(nil, sandboxops.NewFileDelivery(h.db, conversation.NewFileDeliveryReplies(h.db)))
+	provider := plugintest.Assemble(t, h.db).Artifacts
+	options := attachments.DeliveryOptions{Replies: conversation.NewFileDeliveryReplies(h.db)}
 	body := []byte("%PDF-1.7\noriginal report bytes\n")
-	delivery.OpenSource = func(_ context.Context, sessionID, path string) (io.ReadCloser, string, error) {
+	options.Open = func(_ context.Context, sessionID, path string) (io.ReadCloser, string, error) {
 		if sessionID != "conversation-files" || path != "output/report.pdf" {
 			t.Errorf("unexpected source: %s %s", sessionID, path)
 		}
 		return io.NopCloser(bytes.NewReader(body)), "conversation-files", nil
 	}
-	delivery.CurrentTurn = func(context.Context, string) (attachments.Turn, error) {
+	options.CurrentTurn = func(context.Context, string) (attachments.Turn, error) {
 		return attachments.Turn{SessionID: "conversation-files", TurnID: "user-1", SandboxID: sb.ID}, nil
 	}
-	h.host.SetArtifactFiles(delivery)
+	h.host.SetArtifactDelivery(provider.Delivery(options), options.CurrentTurn)
 	h.host.SetActiveSession("conversation-files", caps)
 	call := func(tool string, args map[string]any, credential string) (attachments.ArtifactAttachment, bool, int) {
 		t.Helper()

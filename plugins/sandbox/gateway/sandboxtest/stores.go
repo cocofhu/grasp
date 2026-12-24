@@ -10,5 +10,5 @@ import (
 
 // ResidentStores builds the same installation-scoped ports as the plugin graph.
 func ResidentStores(db *gorm.DB) sandboxops.ResidentStores {
-	return sandboxops.ResidentStores{DB: db, Sessions: conversationrecords.ProjectSessions(db), Capacity: capacity.NewLock(db)}
+	return sandboxops.ResidentStores{DB: db, Sessions: conversationrecords.NewRecords(db), Capacity: capacity.NewLock(db)}
 }

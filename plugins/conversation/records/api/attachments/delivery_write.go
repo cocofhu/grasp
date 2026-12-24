@@ -16,7 +16,8 @@ type DeliveryReceiptWriter interface {
 	InsertDelivery(ctx context.Context) (inserted bool, err error)
 }
 
-// DeliveryCommitter persists a receipt together with the receiving conversation.
-type DeliveryCommitter interface {
-	CommitDelivery(ctx context.Context, target DeliveryTarget, file Attachment, receipt DeliveryReceiptWriter) (inserted bool, err error)
+// DeliveryReplies holds the conversation side of a file publication.
+type DeliveryReplies interface {
+	LockReply(context.Context, DeliveryTarget) error
+	AppendDeliveryToReply(context.Context, string, string, string, Attachment) error
 }

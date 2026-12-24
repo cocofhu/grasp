@@ -51,7 +51,7 @@ func TestSandboxResourcesKeepSessionPinAndCheckLiveProject(t *testing.T) {
 			if err := db.Create(&row).Error; err != nil {
 				t.Fatal(err)
 			}
-			got, err := session.Open(sessiontest.Stores(db), nil, nil, nil).SandboxResources(row.ID, scenario.user)
+			got, err := session.Open(sessiontest.Stores(db, nil), nil, nil, nil).SandboxResources(row.ID, scenario.user)
 			if scenario.wantNotFound {
 				var coded *apperr.Error
 				if !errors.As(err, &coded) || coded.Code != conversationcodes.SessionNotFound || coded.Status != http.StatusNotFound {

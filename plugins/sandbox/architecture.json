@@ -25,7 +25,6 @@
         "runtime",
         "sandbox",
         "conversation",
-        "turnqueue",
         "tokenledger",
         "installation",
         "projects",

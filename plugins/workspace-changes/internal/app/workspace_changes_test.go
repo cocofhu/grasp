@@ -2,8 +2,6 @@ package app
 
 import (
 	"bytes"
-	"context"
-	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -12,7 +10,6 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/plugins/projects/workspaces/api/worktree"
-	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 )
 
 func TestWorkspaceTreesPreserveIndexAndPreview(t *testing.T) {
@@ -51,12 +48,7 @@ func TestWorkspaceTreesPreserveIndexAndPreview(t *testing.T) {
 	}
 	seedWorkspaceHistory(git, write, setMtime)
 	initial := git("rev-parse", "HEAD")
-	defer gateway.SetExecHook(func(ctx context.Context, _ string, _ int, _ string, stdin io.Reader) ([]byte, error) {
-		cmd := exec.CommandContext(ctx, "python3", "-")
-		cmd.Stdin = stdin
-		return cmd.CombinedOutput()
-	})()
-	sb := &WorkspaceGit{Guest: &gateway.Sandbox{WorkspaceDir: root}}
+	sb := localWorkspace(root)
 	capture := func() worktree.Snapshot {
 		t.Helper()
 		idx := filepath.Join(repo, ".git", "index")
@@ -271,7 +263,7 @@ func TestCaptureManualAndSparseSkipWorktree(t *testing.T) {
 	write(note, "original")
 	git(repo, "add", ".")
 	git(repo, "commit", "-m", "initial")
-	sb := &WorkspaceGit{Guest: &gateway.Sandbox{WorkspaceDir: root}}
+	sb := localWorkspace(root)
 	check := func(want string) {
 		t.Helper()
 		index := filepath.Join(repo, ".git", "index")

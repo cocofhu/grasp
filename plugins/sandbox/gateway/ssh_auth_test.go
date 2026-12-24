@@ -200,20 +200,10 @@ func TestAttachWithTokenSetsDataPlanePassword(t *testing.T) {
 
 func TestDataPlanePathsCarrySandboxToken(t *testing.T) {
 	const token = "dataplane-sandbox-token"
-	var mu sync.Mutex
-	var seen []string
-	restore := SetDataPlaneAuthObserver(func(p string) {
-		mu.Lock()
-		seen = append(seen, p)
-		mu.Unlock()
-	})
-	defer restore()
-	restoreHook := SetExecHook(func(context.Context, string, int, string, io.Reader) ([]byte, error) {
-		return []byte("ok\n"), nil
-	})
-	defer restoreHook()
-
-	sb := &Sandbox{ID: "sb", SSHHost: "h", SSHPort: 22, Password: token, WorkspaceDir: "/root/workspace"}
+	srv := startAuthServer(t, token, nil)
+	// Require password authentication for every path, even after healing.
+	srv.setFailHeal(true)
+	sb := &Sandbox{ID: "sb", SSHHost: srv.host, SSHPort: srv.port, Password: token, WorkspaceDir: "/root/workspace"}
 	if _, err := sb.ReadFile(context.Background(), "a.txt"); err != nil {
 		t.Fatal(err)
 	}
@@ -222,16 +212,6 @@ func TestDataPlanePathsCarrySandboxToken(t *testing.T) {
 	}
 	if err := sb.WriteFile(context.Background(), "a.txt", []byte("x")); err != nil {
 		t.Fatal(err)
-	}
-	mu.Lock()
-	defer mu.Unlock()
-	if !containsString(seen, token) {
-		t.Fatal("file or exec dial omitted the sandbox token")
-	}
-	for _, p := range seen {
-		if p != "" && p != token {
-			t.Fatal("data-plane dial used a different password")
-		}
 	}
 }
 
@@ -245,26 +225,10 @@ func TestManagerExecUsesLookedUpToken(t *testing.T) {
 		}
 		return ""
 	}})
-	var mu sync.Mutex
-	var seen []string
-	restore := SetDataPlaneAuthObserver(func(p string) {
-		mu.Lock()
-		seen = append(seen, p)
-		mu.Unlock()
-	})
-	defer restore()
-	restoreHook := SetExecHook(func(context.Context, string, int, string, io.Reader) ([]byte, error) {
-		return []byte("ok"), nil
-	})
-	defer restoreHook()
-	out, err := m.Exec(context.Background(), localID("gw-exec"), time.Second, "echo", "hi")
-	if err != nil || out != "ok" {
+	srv := startAuthServer(t, token, nil)
+	fg.recs["gw-exec"]["endpoints"].(map[string]string)["ssh"] = net.JoinHostPort(srv.host, strconv.Itoa(srv.port))
+	if _, err := m.Exec(t.Context(), localID("gw-exec"), time.Second, "echo", "hi"); err != nil {
 		t.Fatal(err)
-	}
-	mu.Lock()
-	defer mu.Unlock()
-	if !containsString(seen, token) {
-		t.Fatal("Exec omitted the looked-up sandbox token")
 	}
 }
 
@@ -475,15 +439,6 @@ func leaked(msg, secret, wrong, pemText string) bool {
 	}
 	if pemText != "" && strings.Contains(msg, pemText) {
 		return true
-	}
-	return false
-}
-
-func containsString(all []string, want string) bool {
-	for _, s := range all {
-		if s == want {
-			return true
-		}
 	}
 	return false
 }

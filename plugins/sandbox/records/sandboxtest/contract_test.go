@@ -60,7 +60,9 @@ func checkResidentCRUD(t *testing.T, store records) {
 	if err := store.InsertAdmitted(t.Context(), &duplicate); err == nil {
 		t.Fatal("duplicate resident name was stored")
 	}
-	assertList(t, store, newer.ID, older.ID)
+	assertList(t, store, "alice", newer.ID, older.ID)
+	assertList(t, store, "bob")
+	assertList(t, store, "")
 	requireOK(t, store.Delete(older.ID))
 	requireOK(t, store.Delete(older.ID))
 	row, err := store.Get(older.ID)
@@ -73,7 +75,7 @@ func checkResidentCRUD(t *testing.T, store records) {
 		t.Fatalf("deleted resident was returned by name: %+v", row)
 	}
 	requireNotFound(t, err)
-	assertList(t, store, newer.ID)
+	assertList(t, store, "alice", newer.ID)
 }
 
 func checkStart(t *testing.T, store records) {
@@ -193,16 +195,16 @@ func getResident(t *testing.T, store records, id uint) *record.Resident {
 	return row
 }
 
-func assertList(t *testing.T, store records, want ...uint) {
+func assertList(t *testing.T, store records, owner string, want ...uint) {
 	t.Helper()
-	rows, err := store.List()
+	rows, err := store.ListOwned(t.Context(), owner)
 	requireOK(t, err)
 	got := make([]uint, len(rows))
 	for i, row := range rows {
 		got[i] = row.ID
 	}
 	if !slices.Equal(got, want) {
-		t.Fatalf("List IDs = %v, want %v", got, want)
+		t.Fatalf("ListOwned(%q) IDs = %v, want %v", owner, got, want)
 	}
 }
 
