@@ -46,7 +46,7 @@ func (h *Handlers) InstallPageHarness(value mount.PageHarness) error {
 
 func (h *Handlers) InstallWeb(origins []string) error {
 	if h.featuresBound || h.WebEnabled {
-		return errors.New("Web registration closed")
+		return errors.New("web registration closed")
 	}
 	h.WebEnabled = true
 	h.FrameAncestors = slices.Clone(origins)

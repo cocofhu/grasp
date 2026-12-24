@@ -178,7 +178,7 @@ func TestSSHLeaseLossClosesForwardBeforePeerArchive(t *testing.T) {
 	var reject atomic.Bool
 	if err := f.db.Callback().Update().Before("gorm:update").Register(name, func(tx *gorm.DB) {
 		if tx.Statement.Table == "sandboxes" && reject.CompareAndSwap(true, false) {
-			tx.AddError(errors.New("lease renewal unavailable"))
+			_ = tx.AddError(errors.New("lease renewal unavailable"))
 		}
 	}); err != nil {
 		t.Fatal(err)

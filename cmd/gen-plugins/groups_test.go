@@ -54,7 +54,7 @@ func Register(_ registry.Env,in Inputs)(Outputs,error){
 func(Outputs)Connect(in Bindings)error{return check(in.Late)}
 `, group, want))
 			plugins := []buildmanifest.Plugin{consumer}
-			for _, n := range strings.Fields(want) {
+			for n := range strings.FieldsSeq(want) {
 				plugins = append(plugins, selectedFeature(n))
 			}
 			plan, err := planFeatures(root, plugins)
