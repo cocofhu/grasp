@@ -4,7 +4,7 @@ import { createI18n } from 'vue-i18n'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const search = vi.hoisted(() => vi.fn())
-vi.mock('@plugins/conversation/web/contracts/client', () => ({ api: { searchConversationReferences: search } }))
+vi.mock('@plugins/reference/web/contracts/client', () => ({ client: { session: search } }))
 
 import ReferencePickerHost from './ReferencePickerHost.vue'
 import pages from '@/locales/zh-CN/pages.json'

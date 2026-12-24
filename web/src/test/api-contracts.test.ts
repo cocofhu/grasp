@@ -16,6 +16,7 @@ vi.mock('../plugins/api/composables/useShutdownState', async () => {
   }
 })
 
+import { getFeatures } from '@/plugins/api/features'
 import { api as agentApi } from '@plugins/agent/web/contracts/client'
 import { api as conversationApi } from '@plugins/conversation/web/contracts/client'
 import { api as identityApi } from '@plugins/identity/web/contracts/client'
@@ -83,7 +84,7 @@ describe('api req helpers', () => {
     await projectsApi.listProjects()
     await projectsApi.createProject(project)
     await conversationApi.createConversation(session)
-    await conversationApi.searchLaunchReferences({ lane: 'github', q: 'fix', agent: 'coder', repositories: ['web', 'api'] })
+    await getFeatures().reference!.client.launch({ lane: 'github', q: 'fix', agent: 'coder', repositories: ['web', 'api'] })
 
     expect(fetchMock.mock.calls.map(([url, options]) => [url, options?.method || 'GET', options?.body])).toEqual([
       ['/api/repositories', 'GET', undefined],

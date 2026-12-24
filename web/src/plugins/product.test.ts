@@ -56,6 +56,7 @@ it('removes every artifact contribution together and exposes only the selected r
   expect(ui.pages.some(page => page.path === '/artifacts')).toBe(enabled)
   expect(ui.pages.some(page => page.path === '/embed/sessions/:sessionId/artifacts')).toBe(enabled)
   const sources = ui.reference?.sources ?? []
+  expect(!!ui.reference?.client).toBe(browserEntries.has('reference'))
   expect(!!ui.reference?.hasReferenceDrag).toBe(browserEntries.has('reference'))
   expect(!!ui.reference?.readReferenceDrag).toBe(browserEntries.has('reference'))
   const parts = browserEntries.get('reference') ?? []

@@ -1,3 +1,4 @@
+import { client } from './contracts/client'
 import { defineWebPlugin } from '@/plugins/api/web'
 import type { FeatureRegistry } from '@/plugins/api'
 import ComposerReferenceChips from './ComposerReferenceChips.vue'
@@ -20,6 +21,7 @@ function register(registry: FeatureRegistry, ...sources: ReferenceSource[]) {
     tabs.add(tab)
   }
   registry.registerReference({
+    client,
     hasReferenceDrag,
     readReferenceDrag: event => readReferenceDrag(event, sources),
     picker: ReferencePicker,

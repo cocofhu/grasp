@@ -53,10 +53,10 @@ vi.mock('@plugins/conversation/web/contracts/client', async () => {
       sendConversationTurn: mocks.sendConversationTurn,
       listConversations: vi.fn(async () => ({ items: [], maxSandboxes: 5 })),
       createConversation: mocks.createConversation,
-      searchLaunchReferences: mocks.searchLaunchReferences,
     },
   }
 })
+vi.mock('@plugins/reference/web/contracts/client', () => ({ client: { launch: mocks.searchLaunchReferences } }))
 vi.mock('@plugins/projects/web/contracts/client', async () => {
   const actual = await vi.importActual<typeof import('@plugins/projects/web/contracts/client')>('@plugins/projects/web/contracts/client')
   return {

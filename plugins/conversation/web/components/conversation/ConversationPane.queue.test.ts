@@ -23,9 +23,10 @@ vi.mock('vue-router', () => ({
 }))
 vi.mock('@plugins/conversation/web/contracts/client', () => ({
   blobContentUrl: (ref: string) => `/api/blobs/${ref.slice(5)}`,
-  api: {
-    searchConversationReferences: vi.fn(async () => ({ lane: 'conversation', items: [] })),
-  },
+  api: {},
+}))
+vi.mock('@plugins/reference/web/contracts/client', () => ({
+  client: { session: vi.fn(async () => ({ lane: 'conversation', items: [] })) },
 }))
 vi.mock('../../lib/conversation/useSessionModelCatalog', () => ({
   useSessionModelCatalog: () => ({

@@ -1,5 +1,5 @@
 import type { Component } from 'vue'
-import type { MessageReference, ReferenceExtensionId, ReferenceKind, ReferenceSearchLane } from '@/plugins/api/transport/apiTypes'
+import type { MessageReference, ReferenceExtensionId, ReferenceKind, ReferenceSearchLane, ReferenceSearchResult } from '@/plugins/api/transport/apiTypes'
 
 export type SourceTab = ReferenceExtensionId | 'conversation' | 'issue' | 'pr' | 'discussion' | 'artifact'
 export type ReferenceLabel = Pick<MessageReference, 'target' | 'title'>
@@ -28,7 +28,17 @@ export const REFERENCE_DRAG_TYPE = 'application/x-grasp-reference'
 
 export type ReferenceDropOutcome = 'ok' | 'off' | 'taken' | 'full' | 'self' | 'unsupported'
 
+export type ReferenceSearchParams = { lane: ReferenceSearchLane; q: string; kind?: string; state?: string; page?: number }
+export type ScopedReferenceSearch = <T>(id: string, params: ReferenceSearchParams, signal?: AbortSignal) => Promise<ReferenceSearchResult<T>>
+export type ReferenceRequest = <T>(path: string, init?: RequestInit) => Promise<T>
+export type ReferenceClient = {
+  scoped(request: ReferenceRequest): ScopedReferenceSearch
+  session: ScopedReferenceSearch
+  launch<T>(params: ReferenceSearchParams & { agent: string; repositories: string[] }, signal?: AbortSignal): Promise<ReferenceSearchResult<T>>
+}
+
 export type ReferenceFeature = {
+  client: ReferenceClient
   hasReferenceDrag(event: DragEvent): boolean
   readReferenceDrag(event: DragEvent): MessageReference | null
   picker: Component

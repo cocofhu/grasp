@@ -24,11 +24,7 @@ vi.mock('@plugins/agent/web/contracts/client', () => ({
     cliModels: vi.fn(async () => ({ models: [] })),
   },
 }))
-vi.mock('@plugins/conversation/web/contracts/client', () => ({
-  api: {
-    searchConversationReferences: box.search,
-  },
-}))
+vi.mock('@plugins/reference/web/contracts/client', () => ({ client: { session: box.search } }))
 vi.mock('../../lib/conversation/useSessionModelCatalog', () => ({
   useSessionModelCatalog: () => ({
     choices: ref([]),

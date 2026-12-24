@@ -3,8 +3,6 @@ import { req, wsUrl } from '@/plugins/api/transport/httpCore'
 import type { components, operations } from '@/plugins/api/schemas'
 import type {
   ReferenceInput,
-  ReferenceSearchLane,
-  ReferenceSearchResult,
   ConversationCreateBody,
   ConversationMessagePage,
   ConversationResources,
@@ -30,16 +28,6 @@ type ConversationCreateInput = operations['createConversation']['requestBody']['
 type ConversationUpdateInput = operations['updateConversation']['requestBody']['content']['application/json']
 type ConversationDeleteResult = operations['deleteConversation']['responses'][200]['content']['application/json']
 
-export type ReferenceSearchParams = { lane: ReferenceSearchLane; q: string; kind?: string; state?: string; page?: number }
-
-export function referenceQuery(params: ReferenceSearchParams) {
-  const qs = new URLSearchParams({ lane: params.lane, q: params.q })
-  if (params.kind) qs.set('kind', params.kind)
-  if (params.state) qs.set('state', params.state)
-  if (params.page && params.page > 1) qs.set('page', String(params.page))
-  return qs
-}
-
 /** The Conversation page and the bearer-scoped drawer use the same chat contract. */
 export function createConversationChatClient(req: <T>(path: string, init?: RequestInit) => Promise<T>, wsUrl: (path: string) => string, path: (id: string) => string) {
   return {
@@ -61,8 +49,6 @@ export function createConversationChatClient(req: <T>(path: string, init?: Reque
       req<ConversationMessagePage>(`${path(id)}/messages?limit=${limit}${cursor ? `&cursor=${enc(cursor)}` : ''}`, { signal }),
     sendConversationTurn: (id: string, body: { clientMessageId: string; text: string; images?: ClarifyImage[]; annotations?: ReactAnnotation[]; references?: ReferenceInput[] }) =>
       req<ConversationSubmitWaiting>(`${path(id)}/turns`, { method: 'POST', body: JSON.stringify(body satisfies ConversationSubmitInput) }),
-    searchConversationReferences: <T>(id: string, params: ReferenceSearchParams, signal?: AbortSignal) =>
-      req<ReferenceSearchResult<T>>(`${path(id)}/references/search?${referenceQuery(params)}`, { signal }),
     cancelConversationTurn: (id: string) =>
       req<ConversationQueueAcknowledged>(`${path(id)}/turns/cancel`, {
         method: 'POST',
@@ -102,13 +88,4 @@ export const conversationClient = {
     req<Conversation>(`/conversations/${enc(id)}/close`, { method: 'POST' }),
   restartConversation: (id: string) =>
     req<Conversation>(`/conversations/${enc(id)}/restart`, { method: 'POST' }),
-  /** Before a session exists: agent and picked repositories stand in for it. */
-  searchLaunchReferences: <T>(params: ReferenceSearchParams & { agent: string; repositories: string[] }, signal?: AbortSignal) => {
-    const qs = new URLSearchParams({ lane: params.lane, q: params.q, agent: params.agent })
-    if (params.repositories.length) qs.set('repositories', params.repositories.join(','))
-    if (params.kind) qs.set('kind', params.kind)
-    if (params.state) qs.set('state', params.state)
-    if (params.page && params.page > 1) qs.set('page', String(params.page))
-    return req<ReferenceSearchResult<T>>(`/conversations/references/search?${qs}`, { signal })
-  },
 }

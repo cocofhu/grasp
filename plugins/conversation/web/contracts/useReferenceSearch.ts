@@ -1,12 +1,12 @@
 import { onBeforeUnmount, reactive, type Ref } from 'vue'
-import { api } from '@plugins/conversation/web/contracts/client'
+import { getFeatures } from '@/plugins/api/features'
 import { apiErrorText } from '@/plugins/api/transport/apiErrors'
 import type { ExtensionReferenceCandidate, ReferenceExtensionId, ArtifactReferenceCandidate, GitHubReferenceCandidate, ReferenceSearchLane, ReferenceSearchResult, ConversationReferenceCandidate } from '@/plugins/api/transport/apiTypes'
-import type { ReferenceSearchParams } from '../api/conversationClient'
+import type { ReferenceSearchParams, ScopedReferenceSearch } from '@/plugins/api/reference'
 import { visibleReferenceSources, referenceSource, referenceSourceByTab, type ReferenceTab } from './referenceSources'
 import { parseGitHubReference } from './referenceTokens'
 
-export type ScopedReferenceSearch = typeof api.searchConversationReferences
+export type { ScopedReferenceSearch } from '@/plugins/api/reference'
 
 export type { ReferenceTab } from './referenceSources'
 export type GitHubStateFilter = 'open' | 'all'
@@ -25,8 +25,10 @@ function scopeKey(scope: ReferenceScope) {
 
 function fetchLane(scope: ReferenceScope, params: ReferenceSearchParams, signal: AbortSignal, scopedSearch?: ScopedReferenceSearch) {
   if (scopedSearch) return scopedSearch<any>('sessionId' in scope ? scope.sessionId : '', params, signal)
-  if ('sessionId' in scope) return api.searchConversationReferences<any>(scope.sessionId, params, signal)
-  return api.searchLaunchReferences<any>({ ...params, agent: scope.agent, repositories: scope.repositories }, signal)
+  const client = getFeatures().reference?.client
+  if (!client) return Promise.resolve<ReferenceSearchResult<any>>({ lane: params.lane, items: [] })
+  if ('sessionId' in scope) return client.session<any>(scope.sessionId, params, signal)
+  return client.launch<any>({ ...params, agent: scope.agent, repositories: scope.repositories }, signal)
 }
 type LaneState<T> = {
   items: T[]
