@@ -31,7 +31,8 @@ COPY sandbox-gateway/sandbox/scripts/install-agent.sh /src/sandbox-gateway/sandb
 COPY sandbox-gateway/scripts/agent-e2e-matrix.json /src/sandbox-gateway/scripts/agent-e2e-matrix.json
 RUN mkdir -p plugins/agent/credentials/api/envauth plugins/agent/modelconfig/api/toolpolicy plugins/sandbox/runtime \
         /src/web/src/data /src/sandbox-gateway/sandbox/internal/provider \
-    && go run ./cmd/gen-plugins -manifest "$GRASP_PLUGINS" -product /product \
+    && go run ./cmd/gen-plugins -manifest "$GRASP_PLUGINS" -product /product -schema-dir /tmp/product-schema \
+    && cp /tmp/product-schema/*.golden plugins/storage/database/testdata/schema/ \
     && go run ./cmd/gen-codingtools -manifest "$GRASP_PLUGINS"
 
 # --- Web (Vite) 构建 ---

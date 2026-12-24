@@ -85,9 +85,13 @@ def verify_binary(binary, product):
     """Check implementations and resources that package-level checks cannot see."""
     symbols = run(binary.parent, "go", "tool", "nm", str(binary), capture=True)
     data = binary.read_bytes()
+    if "reference" not in product["Plugins"] and ".SearchLaunchReferences" in symbols:
+        raise ValueError("launch reference search linked without reference")
     if "github" not in product["Parts"].get("reference", []) and "githubRefClient" in symbols:
         raise ValueError("GitHub reference client linked without reference/github")
     if "artifact" not in product["Plugins"]:
+        if b'table "artifact_versions"\n' in data:
+            raise ValueError("unselected artifact schema embedded")
         for method in (
             "RunFileTool", "WriteArtifact", "UploadImageArtifact", "DoctorArtifactSession",
             "OpenArtifactSource", "PinConversationArtifact", "ConversationEmbedArtifacts",
@@ -118,7 +122,10 @@ def verify_binary(binary, product):
 def compile_product(source, output, profile, verify):
     manifest = (PROFILES | WEB_FIXTURES)[profile]
     select = ("-manifest", manifest)
-    run(source, "go", "run", "./cmd/gen-plugins", *select, "-product", str(output))
+    # Replace embed inputs only in the private build copy, after repository checks.
+    snapshots = source / ".selected-schemas"
+    run(source, "go", "run", "./cmd/gen-plugins", *select, "-product", str(output),
+        "-schema-dir", str(snapshots))
     run(source, "go", "run", "./cmd/gen-codingtools", *select)
     product = json.loads((output / "profile.json").read_text())
     if verify or product["Checks"] == "strict":
@@ -127,6 +134,9 @@ def compile_product(source, output, profile, verify):
         run(source, "go", "test", "./cmd/gen-plugins", "./internal/buildmanifest",
             "./plugins/http/router", "./plugins/mcp/host", "./cmd/grasp/serverschema", "./plugins/agent/api/grants", "./plugins/agent/onboarding")
     select_sources(source, product)
+    for snapshot in snapshots.glob("*.golden"):
+        snapshot.replace(source / "plugins/storage/database/testdata/schema" / snapshot.name)
+    snapshots.rmdir()
     # The release directory must have a matching browser manifest even when
     # other plugins have been physically removed from the checkout.
     run(source, "go", "run", "./cmd/gen-errcodes")
@@ -162,6 +172,10 @@ def compile_product(source, output, profile, verify):
                 "plugins/agent/web/components/agent/AgentCapabilitiesPanel.test.ts",
                 "plugins/conversation/web/components/conversation/AppPreviewPanel.test.ts")
         run(web, "npm", "run", "build")
+        if verify and "reference" not in product["Plugins"]:
+            for chunk in (web / "dist").rglob("*.js"):
+                if b"/references/search" in chunk.read_bytes():
+                    raise ValueError(f"unselected reference client in {chunk.name}")
         shutil.copytree(web / "dist", output / "web/dist")
     product["Files"] = {}
     for path in sorted(output.rglob("*")):

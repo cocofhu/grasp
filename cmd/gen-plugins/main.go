@@ -27,10 +27,14 @@ func main() {
 	manifest := flag.String("manifest", os.Getenv("GRASP_PLUGINS"), "selection in the repository (default profiles/full.yaml)")
 	check := flag.Bool("check", false, "fail if the registries differ from the selection")
 	productDir := flag.String("product", "", "write the selected profile and OpenAPI JSON to this directory")
+	schemaDir := flag.String("schema-dir", "", "stage the selected database contracts for a release build")
 	flag.Parse()
 	err := run(*root, *manifest, *check)
 	if err == nil && *productDir != "" {
 		err = writeProduct(*root, *manifest, *productDir)
+	}
+	if err == nil && *schemaDir != "" {
+		err = writeSnapshots(*root, *manifest, *schemaDir)
 	}
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
