@@ -148,6 +148,7 @@
   "model_discovery_failed",
   "model_display_name_too_long",
   "model_not_in_configuration",
+  "model_switch_failed",
   "model_unavailable",
   "name_required",
   "name_taken",

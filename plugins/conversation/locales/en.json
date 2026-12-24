@@ -5,6 +5,7 @@
     "conversation_queue_full": "The Conversation queue is full. Wait a moment.",
     "conversation_unavailable": "The Conversation service is unavailable.",
     "dashboard_unavailable": "The dashboard is unavailable.",
+    "model_switch_failed": "Could not switch model settings. Restored the previous model and reasoning effort.",
     "notification_session_required": "Select a session for this notification.",
     "notifications_unavailable": "Notifications are unavailable.",
     "queue_full": "The message queue is full. Wait a moment.",

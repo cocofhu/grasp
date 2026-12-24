@@ -148,6 +148,7 @@
   "model_discovery_failed": "Agent.ModelDiscoveryFailed",
   "model_display_name_too_long": "Identity.ModelDisplayNameTooLong",
   "model_not_in_configuration": "Agent.ModelNotInConfiguration",
+  "model_switch_failed": "Conversation.ModelSwitchFailed",
   "model_unavailable": "Agent.ModelUnavailable",
   "name_required": "Projects.NameRequired",
   "name_taken": "Projects.NameTaken",

@@ -5,6 +5,7 @@
     "conversation_queue_full": "会话排队已满，请稍候",
     "conversation_unavailable": "会话服务暂不可用。",
     "dashboard_unavailable": "概览面板暂不可用。",
+    "model_switch_failed": "模型设置切换失败，已恢复原来的模型和思考强度。",
     "notification_session_required": "请选择此通知关联的会话。",
     "notifications_unavailable": "通知服务暂不可用。",
     "queue_full": "消息队列已满，请稍候",
