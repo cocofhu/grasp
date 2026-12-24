@@ -1,6 +1,7 @@
 package agentcatalog_test
 
 import (
+	"errors"
 	"strings"
 	"testing"
 
@@ -10,6 +11,7 @@ import (
 	agentcatalog "github.com/cocofhu/grasp/plugins/agent/catalog"
 	agentapi "github.com/cocofhu/grasp/plugins/agent/catalog/api"
 	"github.com/cocofhu/grasp/plugins/agent/catalog/api/clicatalog"
+	"github.com/cocofhu/grasp/plugins/agent/catalog/api/profile"
 	"github.com/cocofhu/grasp/plugins/agent/catalog/schema"
 	"github.com/cocofhu/grasp/plugins/storage/filestore"
 )
@@ -24,8 +26,13 @@ func TestCatalogRecoversAfterUnreadableSnapshot(t *testing.T) {
 	}
 	defer func() { _ = profiles.Close(t.Context()) }()
 	agent := agentapi.Agent{Name: "writer", AcpBackend: clicatalog.BackendCodex, Files: []agentapi.AgentFile{{Path: "rules.md", Content: "initial"}}}
-	if err := profiles.Save(agent); err != nil {
-		t.Fatal(err)
+	if saved, err := profiles.Create(agent); err != nil || saved.Name != agent.Name {
+		t.Fatalf("create profile: %q, %v", saved.Name, err)
+	}
+	duplicate := agent
+	duplicate.Files = []agentapi.AgentFile{{Path: "rules.md", Content: "duplicate"}}
+	if _, err := profiles.Create(duplicate); !errors.Is(err, profile.ErrAgentExists) {
+		t.Fatalf("duplicate profile: %v", err)
 	}
 	if err := shared.Save(agentapi.SharedAgentConfig{Files: agent.Files}); err != nil {
 		t.Fatal(err)
@@ -106,7 +113,58 @@ func checkUnavailableProfiles(t *testing.T, profiles *agentcatalog.Service) {
 	if _, err := profiles.DiffRevision("writer", "old"); err == nil {
 		t.Fatal("read stale history")
 	}
+	if _, err := profiles.ExportZIP("writer"); err == nil {
+		t.Fatal("exported a stale profile")
+	}
+	if _, err := profiles.ExportInstallationAgentsZIP(); err == nil {
+		t.Fatal("exported an incomplete installation")
+	}
 	if err := profiles.Delete("writer"); err == nil {
 		t.Fatal("deleted profile with unreadable snapshot")
+	}
+}
+
+func TestDefaultAgentRetryPreservesPublishedEdits(t *testing.T) {
+	db := databasetest.TemporarySQLite(t)
+	agents, _, err := agentcatalog.Open(db, agentcatalog.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = agents.Close(t.Context()) }()
+	seed := func() agentapi.Agent {
+		return agentapi.Agent{Name: profile.DefaultAgentName, AcpBackend: clicatalog.BackendCursor,
+			Files: []agentapi.AgentFile{{Path: "instructions.md", Content: "template\n"}}}
+	}
+	if err := agents.EnsureDefaultAgent(seed); err != nil {
+		t.Fatal(err)
+	}
+	edited := seed()
+	edited.Files[0].Content = "customized\n"
+	if _, err := agents.SaveAgentWithVcs(edited, "editor", "customize", true); err != nil {
+		t.Fatal(err)
+	}
+
+	peer, _, err := agentcatalog.Open(db, agentcatalog.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = peer.Close(t.Context()) }()
+	if err := peer.EnsureDefaultAgent(func() agentapi.Agent {
+		t.Error("bootstrap requested a replacement for the saved Assistant")
+		return seed()
+	}); err != nil {
+		t.Fatal(err)
+	}
+	got, ok := peer.Get(edited.Name)
+	if !ok || len(got.Files) != 1 || got.Files[0].Content != edited.Files[0].Content {
+		t.Fatalf("saved profile after retry: %+v", got)
+	}
+	history, err := peer.ListRevisions(edited.Name, 10)
+	if err != nil || len(history) < 2 {
+		t.Fatalf("history after retry: %+v %v", history, err)
+	}
+	diff, err := peer.DiffRevision(edited.Name, history[0].SHA)
+	if err != nil || !strings.Contains(diff, "-template") || !strings.Contains(diff, "+customized") {
+		t.Fatalf("saved revision after retry: %q %v", diff, err)
 	}
 }
