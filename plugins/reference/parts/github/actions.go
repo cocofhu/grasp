@@ -146,16 +146,24 @@ var files embed.FS
 
 var readHelp = i18n.MustLoad(files).Key("read_help")
 
+type Project interface {
+	GitHubReferences() hostingapi.GitHubReferenceAccess
+}
+
 type Inputs struct {
 	Endpoint hostingapi.GitHubEndpoint
-	Token    hostingapi.GitHubReferenceAccess
+	Project  Project `cap:"agent-loop.project"`
 }
 
 func Install(in Inputs) ([]api.Contribution, error) {
-	if in.Token == nil || in.Endpoint.BaseURL == "" {
+	if in.Project == nil || in.Endpoint.BaseURL == "" {
 		return nil, errors.New("missing GitHub endpoint or credential resolver")
 	}
-	client := referenceAccess{client: NewReferenceClient(in.Endpoint.BaseURL, in.Endpoint.Client), Token: in.Token}
+	token := in.Project.GitHubReferences()
+	if token == nil {
+		return nil, errors.New("missing GitHub credential resolver")
+	}
+	client := referenceAccess{client: NewReferenceClient(in.Endpoint.BaseURL, in.Endpoint.Client), Token: token}
 	return []api.Contribution{{Help: readHelp, Kind: chatref.ReferenceKindGitHubIssue, Entry: source.IssueOrPull(githubActions(client, chatref.ReferenceKindGitHubIssue))},
 		{Kind: chatref.ReferenceKindGitHubPR, Entry: source.IssueOrPull(githubActions(client, chatref.ReferenceKindGitHubPR))},
 		{Kind: chatref.ReferenceKindGitHubDiscussion, Entry: source.Discussion(githubActions(client, chatref.ReferenceKindGitHubDiscussion))},

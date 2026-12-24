@@ -136,13 +136,20 @@ var files embed.FS
 
 var readHelp = i18n.MustLoad(files).Key("read_help")
 
+type Project interface {
+	ReferenceHistory() conversationapi.ReferenceReader
+}
+
 type Inputs struct {
 	Sessions conversationapi.ReferenceIndex
-	History  conversationapi.ReferenceReader
+	Project  Project `cap:"agent-loop.project"`
 }
 
 func Install(in Inputs) ([]api.Contribution, error) {
-	sessions, history := in.Sessions, in.History
+	if in.Project == nil {
+		return nil, errors.New("missing conversation project")
+	}
+	sessions, history := in.Sessions, in.Project.ReferenceHistory()
 	if sessions == nil || history == nil {
 		return nil, errors.New("missing conversation index or history")
 	}

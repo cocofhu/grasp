@@ -19,17 +19,16 @@ import (
 // Runtime supplies the ports available only after project recovery and SSH
 // startup. SSH keys remain available when the optional gateway is disabled.
 type Runtime struct {
-	Sandbox          ports.Sandbox
-	Projects         ProjectRoutes
-	Conversation     ports.Conversation
-	ConversationRefs chatref.ReferenceSearcher
-	Preview          previewapi.Access
-	Browser          ports.Browser
-	Shutdown         ports.Shutdown
-	Maintenance      func(context.Context, bool) (map[string]any, error)
-	SSHKeys          identityapi.SSHKeys
-	SSHGateway       *SSHGatewayInfo
-	PublicAdvertise  string
+	Sandbox         ports.Sandbox
+	Projects        ProjectRoutes
+	Conversation    ports.Conversation
+	Preview         previewapi.Access
+	Browser         ports.Browser
+	Shutdown        ports.Shutdown
+	Maintenance     func(context.Context, bool) (map[string]any, error)
+	SSHKeys         identityapi.SSHKeys
+	SSHGateway      *SSHGatewayInfo
+	PublicAdvertise string
 }
 
 func (h *Handlers) InstallPageHarness(value mount.PageHarness) error {
@@ -55,11 +54,11 @@ func (h *Handlers) InstallWeb(origins []string) error {
 
 // BindFeatures finishes the feature stage even in products with neither
 // optional store. Both binding stages run on the single startup goroutine.
-func (h *Handlers) BindFeatures(artifacts attachments.Service, changes changesapi.Reader) error {
+func (h *Handlers) BindFeatures(artifacts attachments.Service, changes changesapi.Reader, search chatref.ReferenceSearcher) error {
 	if h.featuresBound {
 		return errors.New("HTTP features already connected")
 	}
-	h.Arts, h.Changes = artifacts, changes
+	h.Arts, h.Changes, h.ConversationRefs = artifacts, changes, search
 	h.featuresBound = true
 	return nil
 }
@@ -77,7 +76,7 @@ func (h *Handlers) BindRuntime(r Runtime) error {
 		value any
 	}{
 		{"Sandbox", r.Sandbox}, {"Projects", r.Projects},
-		{"Conversation", r.Conversation}, {"ConversationRefs", r.ConversationRefs},
+		{"Conversation", r.Conversation},
 		{"Preview", r.Preview}, {"Browser", r.Browser}, {"Shutdown", r.Shutdown},
 		{"Maintenance", r.Maintenance}, {"SSHKeys", r.SSHKeys},
 	} {
@@ -86,7 +85,7 @@ func (h *Handlers) BindRuntime(r Runtime) error {
 		}
 	}
 	h.Sbx, h.Projects = r.Sandbox, r.Projects
-	h.Conversation, h.ConversationRefs = r.Conversation, r.ConversationRefs
+	h.Conversation = r.Conversation
 	h.Preview, h.Browser = r.Preview, r.Browser
 	h.Shutdown, h.Maintenance = r.Shutdown, r.Maintenance
 	h.SSHKeys, h.SSHGateway = r.SSHKeys, r.SSHGateway

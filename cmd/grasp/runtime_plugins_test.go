@@ -202,7 +202,7 @@ func checkRuntimeRouter(t *testing.T, components runtimePlugins, runtime handler
 	if h.Sbx != runtime.Sandbox || h.Projects != runtime.Projects || h.Browser != runtime.Browser || h.Preview != runtime.Preview {
 		t.Fatal("incomplete project bindings")
 	}
-	if h.Conversation != runtime.Conversation || h.ConversationRefs != runtime.ConversationRefs {
+	if h.Conversation != runtime.Conversation || (h.ConversationRefs != nil) != plugintest.Selected("reference") {
 		t.Fatal("incomplete conversation bindings")
 	}
 	if h.Shutdown != runtime.Shutdown || h.Maintenance == nil || h.SSHGateway != nil || h.SSHKeys != runtime.SSHKeys {

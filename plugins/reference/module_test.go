@@ -9,9 +9,19 @@ import (
 	"github.com/cocofhu/grasp/plugins/reference/testdata/referencetest"
 )
 
+type projectFixture struct{ chatref.ReferenceSearcher }
+
+func (p projectFixture) ReferenceSearch() chatref.ReferenceSearcher { return p }
+
+func TestReferenceRequiresProject(t *testing.T) {
+	if _, err := Register(registry.Env{}, Inputs{}); err == nil {
+		t.Fatal("registered references without a project")
+	}
+}
+
 func TestSourceContributedThroughConstructor(t *testing.T) {
 	referencetest.RunContractTests(t, func(actions api.Actions) api.Entry {
-		in := Inputs{Sources: []api.Contribution{{Kind: "test-source", Entry: api.Entry{Lane: "test-lane", Source: actions, Key: api.ScopedKey}}}}
+		in := Inputs{Project: projectFixture{}, Sources: []api.Contribution{{Kind: "test-source", Entry: api.Entry{Lane: "test-lane", Source: actions, Key: api.ScopedKey}}}}
 		out, err := registry.Register(registry.NewHost(), "reference", in, Register)
 		if err != nil {
 			t.Fatal(err)
@@ -32,7 +42,7 @@ func TestBrokenSourceStopsRegistration(t *testing.T) {
 	item := api.Contribution{Kind: "test-source", Entry: api.Entry{Lane: "test-lane", Source: api.Actions{}, Key: api.ScopedKey}}
 	for _, sources := range [][]api.Contribution{{{}}, {item, item}} {
 		h := registry.NewHost()
-		out, err := registry.Register(h, "reference", Inputs{Sources: sources}, Register)
+		out, err := registry.Register(h, "reference", Inputs{Project: projectFixture{}, Sources: sources}, Register)
 		if err == nil || out.References != nil {
 			t.Fatal("published invalid sources")
 		}

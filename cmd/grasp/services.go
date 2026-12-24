@@ -109,17 +109,16 @@ func startProjectServices(ctx, workers context.Context, core *installationServic
 
 func (project *projectServices) httpRuntime(cfg *config.Config, coord *lifecycle.Coordinator, keys identityapi.SSHKeys, gateway *handlers.SSHGatewayInfo) handlers.Runtime {
 	return handlers.Runtime{
-		Sandbox:          project.sandboxes,
-		Projects:         project.service,
-		Conversation:     project.sessions,
-		ConversationRefs: project.sessions.References,
-		Preview:          project.preview,
-		Browser:          project.browser,
-		Shutdown:         coord,
-		Maintenance:      maintenanceHandler(coord, project.sessions.ActiveCount, project.sandboxes.PrepareInstallationMaintenance, project.sandboxes.CheckInstallationMaintenance),
-		PublicAdvertise:  cfg.Server.PublicAdvertise,
-		SSHKeys:          keys,
-		SSHGateway:       gateway,
+		Sandbox:         project.sandboxes,
+		Projects:        project.service,
+		Conversation:    project.sessions,
+		Preview:         project.preview,
+		Browser:         project.browser,
+		Shutdown:        coord,
+		Maintenance:     maintenanceHandler(coord, project.sessions.ActiveCount, project.sandboxes.PrepareInstallationMaintenance, project.sandboxes.CheckInstallationMaintenance),
+		PublicAdvertise: cfg.Server.PublicAdvertise,
+		SSHKeys:         keys,
+		SSHGateway:      gateway,
 	}
 }
 

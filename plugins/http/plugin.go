@@ -15,6 +15,7 @@ import (
 	"github.com/cocofhu/grasp/plugins/agent/opencodecatalog"
 	notificationapi "github.com/cocofhu/grasp/plugins/conversation/notification/api"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/attachments"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/chatref"
 	"github.com/cocofhu/grasp/plugins/conversation/reporting"
 	"github.com/cocofhu/grasp/plugins/http/handlers"
 	"github.com/cocofhu/grasp/plugins/http/mount"
@@ -119,8 +120,9 @@ func Register(env registry.Env, in Inputs) (Outputs, error) {
 
 // Bindings supplies the read ports used by shared session and embed endpoints.
 type Bindings struct {
-	Artifacts attachments.Service `cap:"artifact.service" optional:"true"`
-	Changes   *capture.Hooks      `optional:"true"`
+	Search    chatref.ReferenceSearcher `optional:"true"`
+	Artifacts attachments.Service       `cap:"artifact.service" optional:"true"`
+	Changes   *capture.Hooks            `optional:"true"`
 }
 
 func (o Outputs) Connect(in Bindings) error {
@@ -128,5 +130,5 @@ func (o Outputs) Connect(in Bindings) error {
 	if in.Changes != nil {
 		reader = in.Changes.Reader
 	}
-	return o.Handlers.BindFeatures(in.Artifacts, reader)
+	return o.Handlers.BindFeatures(in.Artifacts, reader, in.Search)
 }

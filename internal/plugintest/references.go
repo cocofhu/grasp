@@ -80,10 +80,24 @@ func (p runtimePlugins) bind(b Bindings) { *p.bindings = b }
 type runtimePlugins struct {
 	groups    NodeGroups
 	bindings  *Bindings
-	AgentLoop struct {
-		GitHub  hostingapi.GitHubReferenceAccess
-		History conversationapi.ReferenceReader
-	}
+	AgentLoop struct{ Project testProject }
+}
+
+type testProject struct {
+	github  hostingapi.GitHubReferenceAccess
+	history conversationapi.ReferenceReader
+}
+
+func (p testProject) GitHubReferences() hostingapi.GitHubReferenceAccess { return p.github }
+func (p testProject) ReferenceHistory() conversationapi.ReferenceReader  { return p.history }
+
+// The isolated harness does not mount HTTP routes.
+func (p testProject) ReferenceSearch() chatref.ReferenceSearcher { return p }
+func (testProject) SearchReferences(context.Context, string, string, chatref.ReferenceSearchQuery) (chatref.SearchResult, error) {
+	return chatref.SearchResult{}, errors.New("HTTP search is not part of this test")
+}
+func (testProject) SearchLaunchReferences(context.Context, string, string, []string, chatref.ReferenceSearchQuery) (chatref.SearchResult, error) {
+	return chatref.SearchResult{}, errors.New("HTTP search is not part of this test")
 }
 
 func projectOutputs(db *gorm.DB, c capabilities) (services, runtimePlugins) {
@@ -115,8 +129,7 @@ func projectOutputs(db *gorm.DB, c capabilities) (services, runtimePlugins) {
 	out.Projects.Members = projects.ReadyMembers
 	out.Conversation.LockSession = records.LockSession
 	out.Conversation.Conversations = conversation.ReferenceIndex(records)
-	runtime.AgentLoop.GitHub = c.github
-	runtime.AgentLoop.History = conversationReader{c.reads, c.summary}
+	runtime.AgentLoop.Project = testProject{c.github, conversationReader{c.reads, c.summary}}
 	return out, runtime
 }
 

@@ -54,10 +54,12 @@ func loadFeatures(host *registry.Host, boot config.Bootstrap, out services, resu
 		if feature_artifactOut.Provider == nil {
 			return fmt.Errorf("artifact.Outputs.Provider is nil")
 		}
-		feature_referenceIn := feature_reference.Inputs{}
+		feature_referenceIn := feature_reference.Inputs{
+			Project: result.AgentLoop.Project,
+		}
 		part_reference_0_conversationItems, err := part_reference_0_conversation.Install(part_reference_0_conversation.Inputs{
 			Sessions: out.Conversation.Conversations,
-			History:  result.AgentLoop.History,
+			Project:  result.AgentLoop.Project,
 		})
 		if err != nil {
 			return fmt.Errorf("install reference/conversation: %w", err)
@@ -65,7 +67,7 @@ func loadFeatures(host *registry.Host, boot config.Bootstrap, out services, resu
 		feature_referenceIn.Sources = append(feature_referenceIn.Sources, part_reference_0_conversationItems...)
 		part_reference_1_githubItems, err := part_reference_1_github.Install(part_reference_1_github.Inputs{
 			Endpoint: out.CodeHosting.GitHub,
-			Token:    result.AgentLoop.GitHub,
+			Project:  result.AgentLoop.Project,
 		})
 		if err != nil {
 			return fmt.Errorf("install reference/github: %w", err)
@@ -81,6 +83,9 @@ func loadFeatures(host *registry.Host, boot config.Bootstrap, out services, resu
 		feature_referenceOut, err := registry.Register(host, "reference", feature_referenceIn, feature_reference.Register)
 		if err != nil {
 			return err
+		}
+		if registry.IsNil(feature_referenceOut.Search) {
+			return fmt.Errorf("reference.Outputs.Search is nil")
 		}
 		if registry.IsNil(feature_referenceOut.References) {
 			return fmt.Errorf("reference.Outputs.References is nil")

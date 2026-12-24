@@ -147,12 +147,8 @@ func New(db *gorm.DB, sbx ConversationResidents, agents conversationAgentCatalog
 		conversationRows: newConversationRows(db), sbx: sbx, agents: agents, repositories: repositories,
 		pausedSandboxes: map[uint]bool{},
 	}
-	var token references.TokenLookup
 	s.selection = selection.Resolver{Catalog: modelcatalog.NewSelection(db), Agents: agents}
 	if sbx != nil {
-		token = func(repos []reporef.SessionRepo, owner, repo string) string {
-			return runtime.GitHubReferenceToken(sbx.GitCredentialResolver(), sbx.RepositoryCommitLookup(), repos, owner, repo)
-		}
 		s.selection.Effective = sbx.EffectiveAgent
 		s.selection.Live = func(ctx context.Context, sandboxID uint, chatID string) (string, []string, error) {
 			state, err := sbx.ChatModelSettings(gateway.WithChatID(ctx, chatID), sandboxID)
@@ -166,6 +162,12 @@ func New(db *gorm.DB, sbx ConversationResidents, agents conversationAgentCatalog
 		apply(s)
 	}
 	if s.References == nil {
+		var token references.TokenLookup
+		if sbx != nil {
+			token = func(repos []reporef.SessionRepo, owner, repo string) string {
+				return runtime.GitHubReferenceToken(sbx.GitCredentialResolver(), sbx.RepositoryCommitLookup(), repos, owner, repo)
+			}
+		}
 		s.References = references.New(s.Records, repositories, token, history.ReferenceInstructions)
 	}
 	if s.queueStore == nil {
