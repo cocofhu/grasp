@@ -147,7 +147,7 @@ var files embed.FS
 var readHelp = i18n.MustLoad(files).Key("read_help")
 
 type Project interface {
-	GitHubReferences() hostingapi.GitHubReferenceAccess
+	RepositoryAccess() hostingapi.RepositoryAccess
 }
 
 type Inputs struct {
@@ -159,7 +159,7 @@ func Install(in Inputs) ([]api.Contribution, error) {
 	if in.Project == nil || in.Endpoint.BaseURL == "" {
 		return nil, errors.New("missing GitHub endpoint or credential resolver")
 	}
-	token := in.Project.GitHubReferences()
+	token := hostingapi.GitHubReferences(in.Project.RepositoryAccess())
 	if token == nil {
 		return nil, errors.New("missing GitHub credential resolver")
 	}

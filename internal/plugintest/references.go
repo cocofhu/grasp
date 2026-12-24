@@ -87,8 +87,8 @@ type testProject struct {
 	scopes  chatref.ReferenceScopes
 }
 
-func (testProject) GitHubReferences() hostingapi.GitHubReferenceAccess {
-	return func([]gitref.SessionRepo, string, string) string { return "" }
+func (testProject) RepositoryAccess() hostingapi.RepositoryAccess {
+	return hostingapi.NewRepositoryAccess(func([]gitref.SessionRepo) []hostingapi.GitCredential { return nil })
 }
 func (p testProject) ReferenceHistory() conversationapi.ReferenceReader { return p.history }
 

@@ -51,20 +51,20 @@ func CloneReposWithRepositoryAuth(repos []reporef.SessionRepo, repository envaut
 	return specs, creds
 }
 
-// GitHubReferenceToken picks the credential the sandbox's git-credentials helper would use
-// for owner/repo among the scope's repositories: an exact repository scope
-// beats a host scope; the first equal match wins. A credential that no longer
-// resolves is skipped. Empty means anonymous.
-func GitHubReferenceToken(resolve envauth.GitCredentialFunc, repository envauth.RepositoryLookup, repos []reporef.SessionRepo, owner, repo string) string {
-	if resolve == nil {
-		return ""
-	}
-	_, repoCreds := CloneReposWithRepositoryAuth(repos, repository)
-	var credentials []hostingapi.GitCredential
-	for _, rc := range repoCreds {
-		if resolved, err := ResolveRepoCredentials([]RepoCredential{rc}, resolve); err == nil {
-			credentials = append(credentials, resolved...)
+// RepositoryAccess uses the same current repository bindings as sandbox Git.
+// A removed or unresolvable credential cannot supply access to a provider.
+func RepositoryAccess(resolve envauth.GitCredentialFunc, repository envauth.RepositoryLookup) hostingapi.RepositoryAccess {
+	return hostingapi.NewRepositoryAccess(func(repos []reporef.SessionRepo) []hostingapi.GitCredential {
+		if resolve == nil {
+			return nil
 		}
-	}
-	return hostingapi.PickGitHubToken(credentials, owner, repo)
+		_, repoCreds := CloneReposWithRepositoryAuth(repos, repository)
+		var credentials []hostingapi.GitCredential
+		for _, rc := range repoCreds {
+			if resolved, err := ResolveRepoCredentials([]RepoCredential{rc}, resolve); err == nil {
+				credentials = append(credentials, resolved...)
+			}
+		}
+		return credentials
+	})
 }

@@ -24,7 +24,6 @@ import (
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/chatref"
 	mcp "github.com/cocofhu/grasp/plugins/mcp/host"
 	"github.com/cocofhu/grasp/plugins/projects/repositories"
-	"github.com/cocofhu/grasp/plugins/projects/repositories/api/reporef"
 	sandboxapi "github.com/cocofhu/grasp/plugins/sandbox/records/api"
 	sandboxrecords "github.com/cocofhu/grasp/plugins/sandbox/records/api/storage"
 	"github.com/cocofhu/grasp/plugins/sandbox/runtime"
@@ -100,10 +99,8 @@ func Register(env registry.Env, in Inputs) (Outputs, error) {
 
 // Each reference part requests just its own reader during installation.
 // Products without that part do not construct the corresponding adapter.
-func (p *Project) GitHubReferences() hostingapi.GitHubReferenceAccess {
-	return func(repos []reporef.SessionRepo, owner, repo string) string {
-		return runtime.GitHubReferenceToken(p.in.Credentials.ResolveGitValue, p.in.Lookup, repos, owner, repo)
-	}
+func (p *Project) RepositoryAccess() hostingapi.RepositoryAccess {
+	return runtime.RepositoryAccess(p.in.Credentials.ResolveGitValue, p.in.Lookup)
 }
 func (p *Project) ReferenceHistory() conversationapi.ReferenceReader {
 	return p.refs.ReferenceReader(p.reader)

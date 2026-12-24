@@ -22,6 +22,26 @@ type GitHubEndpoint struct {
 	Client  *http.Client
 }
 
+// RepositoryAccess keeps the full set of repository credentials private to
+// Code Hosting. Providers bind their own selection logic when installed.
+type RepositoryAccess struct {
+	resolve func([]gitref.SessionRepo) []GitCredential
+}
+
+func NewRepositoryAccess(resolve func([]gitref.SessionRepo) []GitCredential) RepositoryAccess {
+	return RepositoryAccess{resolve: resolve}
+}
+
+// GitHubReferences binds the GitHub selector without resolving credentials at startup.
+func GitHubReferences(access RepositoryAccess) GitHubReferenceAccess {
+	if access.resolve == nil {
+		return nil
+	}
+	return func(repos []gitref.SessionRepo, owner, repo string) string {
+		return PickGitHubToken(access.resolve(repos), owner, repo)
+	}
+}
+
 // GitHubReferenceAccess resolves credentials within a session's repository scope.
 type GitHubReferenceAccess func(repos []gitref.SessionRepo, owner, repo string) string
 
