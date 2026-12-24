@@ -15,13 +15,13 @@ conversation. The `reference` module owns the
 | Provider | [`parts/github`](../parts/github/source/source.go) | Issues and pull requests share a search lane. Discussions have a dedicated lane. |
 | Provider | [`source/artifact`](../parts/artifact/source/source.go) | Artifact display, search, version pins and file reads come from the plugin's [`parts/artifact/actions.go`](../parts/artifact/actions.go) over the `attachments.ReferenceAccess` capability |
 | Consumer | [`reference`](../module.go) | Select the source, deduplicate, and assign local handles |
-| Consumer | `conversationops/session`, `history` and `handlers` | Validate caller scope and use the registered operations on the existing entrances |
+| Consumer | `agent-loop/execution/session`, `agent-loop/history` and `http/handlers` | Validate caller scope and use the registered operations on the existing entrances |
 | Consumer | [`routes/routes.go`](../routes/routes.go) | Mount the selected endpoints and invoke the scoped reader with the authenticated subject |
 | Consumer | `mcp` | Authorize the current endpoint and pass the attached reference to the conversation reader |
-| Composition | `cmd/grasp` | Provide capabilities (`hostingapi.GitHubReferenceAccess`, `conversationapi.ReferenceIndex`, `conversationapi.ReferenceReader`), load the plugin, and obtain the registered service with `chatref.BindReferences` |
+| Composition | `cmd/grasp` | Pass the project through the narrow interface declared by each selected part. Bind search, history and tool descriptions before starting node workers. |
 
 The host passes each source its typed `Inputs` and collects the results in profile order. The [entry point](../plugin.go) returns `Outputs.References`, available to consumers through [chatref.ReferenceService](../../conversation/records/api/chatref/reference_service.go). Without the
-plugin, `chatref.BindReferences` returns a service that keeps plain conversations working and
+plugin, Agent Loop uses `chatref.Unavailable()`, a service that keeps plain conversations working and
 reports reference requests as unavailable.
 
 The profile selects sources from the plugin manifest. Issue and PR use the same

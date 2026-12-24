@@ -6,7 +6,7 @@
 
 ## 从请求找到实现
 
-服务端通过 [RouteInputs.Router](router/router.go) 创建路由。生成器从各插件的 `Outputs` 填充路由各自的 `Inputs`。独立测试可以用 `router.New` 传入已有处理器。可信代理范围由 `Inputs.TrustedProxies` 提供。
+服务端通过 [RouteInputs.Router](router/router.go) 创建路由。生成器从各插件的 `Outputs` 填充路由各自的 `Inputs`。独立测试可以用 `router.RouteInputs{}.Router` 传入已有处理器。插件通过 `g.HasPart` 判断当前清单是否选中指定来源。可信代理范围由 `Inputs.TrustedProxies` 提供。
 
 - [router.go](router/router.go) 建立公共、已登录、会话和嵌入分组，统一应用中间件。Agent、Projects、Identity、Conversation、Sandbox 和 Agent Loop 在各自的 `routes` 目录登记端点。跨服务的请求上下文和流式传输仍由 [handlers](handlers/) 提供。
 - 可裁剪功能通过[生成的挂载表](router/mounts_gen.go) 调用各自的 `routes.Mount`。例如[工作区改动](../workspace-changes/routes/routes.go)自己定义授权分组和路径。

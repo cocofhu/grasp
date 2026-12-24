@@ -38,11 +38,11 @@ func limitText(l i18n.Tag, limit int) string {
 ```sh
 go test ./kernel/i18n -run '^TestPluginCatalogs$' -update
 go test ./plugins/agent-loop/execution/session -run '^TestConversationContextTextMatchesGolden$' -update
-go test ./plugins/mcp/host -run '^TestHistoryToolsMatchGolden$' -update
+go test ./plugins/reference/tools ./plugins/mcp/host -run '^Test(ReadReferenceUsesPluginCatalog|HistoryToolsUseEnglish)$'
 go test ./plugins/mcp/host -run '^TestToolSchemasMatchGolden$' -update-tools
 ```
 
-快照在各包的 `testdata/conversation_context`、`testdata/history_tools`、`testdata/tool_schemas`，中英文分别存放。去掉更新标志再运行即可校验。工具 schema 的测试还会比较两种语言的字段结构。
+快照在各包的 `testdata/conversation_context` 和 `testdata/tool_schemas`，中英文分别存放。去掉更新标志再运行即可校验。工具 schema 的测试还会比较两种语言的字段结构。
 
 ## 错误码、日志和存储
 

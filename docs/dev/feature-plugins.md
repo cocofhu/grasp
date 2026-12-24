@@ -79,7 +79,7 @@ sandbox-gateway/                  独立发布的 Runner、Runtime 和连接协�
 
 [诊断命令](../../cmd/doctor/main.go) 和服务端使用同一份构建选择。`doctor --run-demo` 始终验证沙箱创建和清理。构建未选择 Artifact 时会打印跳过隔离检查的原因，选中后诊断端点返回 404 会导致检查失败。
 
-[产品契约](../../cmd/gen-plugins/product.go) 在检查全部挂载后，按产品能力生成路由清单和 OpenAPI。禁用 Web 时省略嵌入页面、票据及嵌入接口。未选择产物引用来源时省略引用下载。运行时仍保留这些路径的拒绝处理，避免误用旧静态资源。
+[产品契约](../../cmd/gen-plugins/product.go) 在检查全部挂载后，按产品能力生成路由清单和 OpenAPI。禁用 Web 时省略嵌入页面、票据及嵌入接口。禁用 Web 的产品仍主动拒绝旧嵌入请求。引用下载仅在选中产物来源后挂载，未选择 GitHub 来源时搜索契约省略对应筛选参数。
 
 四个产品都使用 Code Hosting 的仓库凭据规则。只有 `full` 和 `headless` 选择了 `parts.reference` 中的 `github`，可以在会话里引用 GitHub 条目。
 
@@ -107,6 +107,8 @@ python3 scripts/build-profile.py minimal --output /tmp/grasp-minimal --verify --
 3. 所有入选的服务端插件都在根目录 `plugin.go` 声明 `Inputs`、`Outputs` 和 `Register`。插件只声明外部依赖和对外发布的能力，包内的构造函数由插件自己调用。
 4. 生成器按类型或 `cap` 名称连接输入和输出，合并字段依赖与清单依赖排序，生成显式的 Go 调用。可选能力缺席时注入 `nil`。
 5. [生成器](../../cmd/gen-plugins/schema.go) 按插件名、版本、所选部件、路由、扩展点、MCP 工具和编码工具计算产品标识。每个插件的路由声明按集合计算，调换顺序不影响安装。插件和来源的装配顺序仍有意义。用目标产品的 `grasp init` 初始化空库。节点启动时核验产品标识和实际表结构。
+
+[构建脚本](../../scripts/build-profile.py) 和镜像构建使用 `gen-plugins -schema-dir` 在私有目录暂存 SQLite、MySQL、PostgreSQL 的表定义。选择范围来自插件清单的 `tables` 和安装表 `grasp_bootstrap`。每张表按审核过的快照整块复制，缺少定义或重复声明会阻止构建。仓库保留三份完整快照。直接运行 `go build` 时仍使用仓库快照，启动时按注册的模型筛选并校验。
 
 路由顺序规范化后，生成器为 `f9aa97292` 的四份标准产品保留原安装标识。只有完整契约一致才会命中这些标识。此前的自定义构建只持久化了摘要，无法从中还原路由集合。重新构建前应比对新旧 `profile.json` 的 `ProductID`，不同标识仍会拒绝共用数据库。
 
@@ -182,7 +184,7 @@ type Outputs struct {
 | --- | --- | --- |
 | 基础服务 | `service: true`。Storage、Code Hosting、Identity、Redis、Agent、Projects、Conversation | [openServices](../../cmd/grasp/services_gen.go) 逐个注册并启动。`grasp init` 到此为止，随后释放资源。 |
 | 节点 | `server: true` 且未标记 `service` 或 `extension`。Preview Expose、MCP、Sandbox、Agent Loop、HTTP、Page Harness、Web | Runner 就绪后，[loadRuntime](../../cmd/grasp/plugins_gen.go) 注册节点插件。例如 Preview Expose 向 MCP 和 HTTP 提供同一地址选择器。 |
-| 项目功能 | `extension: true`。Artifact、Reference、Workspace Changes | 项目和沙箱创建后，[loadFeatures](../../cmd/grasp/plugins_gen.go) 注册功能及所选来源，随后连接各插件的输出，安装 MCP 工具并填充 HTTP 路由输入。 |
+| 项目功能 | `extension: true`。Artifact、Reference、Workspace Changes | 节点注册后、启动前，[loadFeatures](../../cmd/grasp/plugins_gen.go) 注册功能及所选来源，随后连接各插件的输出，安装 MCP 工具并填充 HTTP 路由输入。 |
 
 每个插件只在一个阶段注册。各阶段都能使用 [Bootstrap](../../cmd/grasp/config/bootstrap.go)、前面阶段及本阶段前序插件的输出。`Options` 只传给声明它的基础服务。缺少必需输入、重复提供、依赖成环或提前依赖后续阶段都会让生成失败。可选依赖一旦入选也要遵守阶段顺序。
 
@@ -194,7 +196,7 @@ type Outputs struct {
 
 1. 插件根目录的 `Register` 取得 `*gorm.DB`，返回带有 `cap:"knowledge.search"` 的函数。每次创建产品实例时都会生成独立闭包。
 2. 路由包和工具包分别定义自己的 `Inputs`。名称可按用途选择，带标签的字段按能力名和 Go 可赋值规则配对，无标签字段按相同类型配对。接口和指针可用 `optional:"true"` 声明可选依赖。
-3. 路由使用 `Mount(g mount.Groups, in Inputs)`，需要请求上下文接口时用 `Mount(g Groups, h Handlers, in Inputs)`。工具返回 `[]toolapi.Tool`，使用 `Bind(in Inputs)` 或 `Bind(host Host, in Inputs)`。只用宿主功能的已有入口仍可使用 `Mount(g, h)` 和 `Bind(host)`。
+3. 生成器按当前插件的清单设置 `g.HasPart(name)`，可以据此挂载来源专用路由。路由使用 `Mount(g mount.Groups, in Inputs)`，需要请求上下文接口时用 `Mount(g Groups, h Handlers, in Inputs)`。工具返回 `[]toolapi.Tool`，使用 `Bind(in Inputs)` 或 `Bind(host Host, in Inputs)`。只用宿主功能的已有入口仍可使用 `Mount(g, h)` 和 `Bind(host)`。
 4. 生成器先创建所有实例，再把已检查的输出交给适配器。适配器可以读取自己所属插件的输出。工具注册阶段只创建处理函数。所有涉及会话的读取和修改都在实际授权通过后执行。
 
 ```go
@@ -215,7 +217,7 @@ func Mount(g mount.Groups, in Inputs) {
 }
 ```
 
-需要在节点启动后接收项目插件能力的插件，可定义 `type Bindings struct { ... }` 和 `func (o Outputs) Connect(in Bindings) error`。只有完整服务器会执行这一阶段。`grasp init` 只打开基础服务。连接阶段不能新增提供者，也不应发起业务请求。误用 `Inputs` 提前请求晚期能力会在生成时失败。缺少声明、类型不匹配和重复提供同样会阻止生成。
+需要在全部构造完成后接收项目能力的插件，可定义 `type Bindings struct { ... }` 和 `func (o Outputs) Connect(in Bindings) error`。只有完整服务器会执行这一阶段。`grasp init` 只打开基础服务。连接阶段不能新增提供者，也不应发起业务请求。误用 `Inputs` 提前请求晚期能力会在生成时失败。缺少声明、类型不匹配和重复提供同样会阻止生成。
 
 [生成器](../../cmd/gen-plugins/transport.go) 按实际调用检查 `Mount` 与 `Bind` 的参数类型，以及 `Bind` 返回值能否赋给 `[]tool.Tool`。可以使用实际传入的宿主所实现的窄接口。由 [MCP.Connect](../../plugins/mcp/plugin.go) 接收 Agent Loop 的会话授权来源，工具整批安装成功后才能调用。项目服务和 SSH 状态确定后，宿主向 [HTTP](../../plugins/http/handlers/runtime.go) 一次交付 `handlers.Runtime`。必需依赖通过校验后才能构建路由。
 
@@ -233,6 +235,7 @@ func Mount(g mount.Groups, in Inputs) {
 
 - 基础服务由 [registry.Open](../../kernel/registry/service.go) 逐个注册和启动。数据库、账本和 Redis 连接需要在后续构造前就绪。取得资源就调用 `env.OnStop`，即使构造同时返回了错误也要登记。生成代码根据 `ownsResources` 核对成功路径。
 - 节点和项目功能分别由 [`Host.Assemble`](../../kernel/registry/plugin.go) 批量注册。生成器把构造函数返回的 `Outputs` 直接传入下一步的 `Inputs`，全部构造成功后再调用 `Connect`。测试装配复用相同的绑定表达式。构造、部件安装或输出校验失败会阻止宿主启动。
+- [connectAndStart](../../cmd/grasp/services.go) 会在节点钩子运行前完成所有项目构造、连接和适配器安装。任一连接失败，节点和项目宿主都会拒绝启动。此时尚未打开工作区、恢复沙箱或发布路由。项目后台任务在对账之后由 `startBackground` 启动。
 - 插件可多次调用 `env.OnStart` 登记启动操作。`Host.Start` 冻结注册表，按依赖顺序执行这些操作。启动函数返回本次获取资源对应的释放函数和错误。
 - 部分启动失败时，同时返回释放函数和错误。[生命周期管理](../../kernel/lifecycle/lifecycle.go) 在异常退出时也会回收已登记的资源。普通启动失败先释放当前步骤，再逆序释放此前的步骤。注册失败时该批后台工作尚未开始。
 - 正常退出依次关闭项目功能、节点插件和基础服务。数据库池和通知连接由创建者关闭。
