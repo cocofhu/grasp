@@ -1,9 +1,14 @@
 package httpapi_test
 
 import (
+	"archive/zip"
+	"bytes"
 	"errors"
+	"io"
 	"net/http"
 	"net/http/httptest"
+	"path"
+	"slices"
 	"testing"
 	"time"
 
@@ -17,12 +22,8 @@ import (
 	transport "github.com/cocofhu/grasp/plugins/http/artifacts"
 )
 
-func TestArchiveListFailure(t *testing.T) {
-	db := databasetest.TemporarySQLite(t)
-	service := artifact.New(db, 0)
-	if _, err := service.Store.Save("chat", "hello.txt", "text", "expected"); err != nil {
-		t.Fatal(err)
-	}
+func sessionArchive(t *testing.T, service *artifact.Module) func(string) *httptest.ResponseRecorder {
+	t.Helper()
 	g := gin.New()
 	httpapi.RegisterSessionArtifacts(g.Group("/sessions/:id"), transport.Config{
 		Artifacts:  service.API,
@@ -36,11 +37,61 @@ func TestArchiveListFailure(t *testing.T) {
 			c.AbortWithStatus(failure.Status)
 		},
 	})
-	get := func(path string) *httptest.ResponseRecorder {
+	return func(path string) *httptest.ResponseRecorder {
 		rec := httptest.NewRecorder()
 		g.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/sessions/chat/artifacts"+path, nil))
 		return rec
 	}
+}
+
+func TestArchiveUsesDistinctFinalPaths(t *testing.T) {
+	service := artifact.New(databasetest.TemporarySQLite(t), 0)
+	names := []string{"one/report.txt", "two/report.txt", "report.txt_1", "other/report.txt", "jan..feb.md", "mar..apr.md", "artifact_1", "artifact"}
+	for _, name := range names {
+		if _, err := service.Store.Save("chat", name, "text", name); err != nil {
+			t.Fatal(err)
+		}
+	}
+	w := sessionArchive(t, service)("/pack")
+	if w.Code != http.StatusOK {
+		t.Fatalf("archive status = %d", w.Code)
+	}
+	z, err := zip.NewReader(bytes.NewReader(w.Body.Bytes()), int64(w.Body.Len()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	seen := make(map[string]bool)
+	var contents []string
+	for _, file := range z.File {
+		if seen[file.Name] || path.Dir(file.Name) != "Demo" {
+			t.Errorf("unexpected ZIP member path %q", file.Name)
+		}
+		seen[file.Name] = true
+		r, err := file.Open()
+		if err != nil {
+			t.Fatal(err)
+		}
+		body, err := io.ReadAll(r)
+		_ = r.Close()
+		if err != nil {
+			t.Fatal(err)
+		}
+		contents = append(contents, string(body))
+	}
+	slices.Sort(contents)
+	slices.Sort(names)
+	if !slices.Equal(contents, names) {
+		t.Errorf("archive contents %q, want %q", contents, names)
+	}
+}
+
+func TestArchiveListFailure(t *testing.T) {
+	db := databasetest.TemporarySQLite(t)
+	service := artifact.New(db, 0)
+	if _, err := service.Store.Save("chat", "hello.txt", "text", "expected"); err != nil {
+		t.Fatal(err)
+	}
+	get := sessionArchive(t, service)
 	baseline := get("/pack")
 	if baseline.Code != 200 || baseline.Body.Len() <= 22 {
 		t.Fatal("bad fixture")

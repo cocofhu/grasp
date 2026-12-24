@@ -2,6 +2,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { api } from '../../lib/api/api'
+import { findArtifactByName } from '../../lib/conversation/reactArtifactPreview'
 import type { Artifact } from '@/plugins/api/shared/types'
 import AnnotateBtn from './product/AnnotateBtn.vue'
 import { withMermaidSerial } from '@/plugins/api/shared/mermaidRenderQueue'
@@ -44,9 +45,7 @@ const caption = computed(() => (props.diagram.caption || '').trim())
 const annotateLabel = computed(() => (props.diagram.title || '').trim() || props.jsonPath)
 
 const fallbackUrl = computed(() => {
-  const name = (props.diagram.fallback_artifact || '').trim()
-  if (!name || !props.artifacts?.length) return ''
-  const hit = props.artifacts.find((a) => a.name === name)
+  const hit = findArtifactByName(props.artifacts ?? [], props.diagram.fallback_artifact)
   return hit?.id ? api.artifactDownloadUrl(hit.id) : ''
 })
 

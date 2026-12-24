@@ -11,7 +11,7 @@ import (
 type ArtifactStore interface {
 	Save(context.Context, string, string, string, string) (string, error)
 	GetRecord(context.Context, string, string) (attachments.Artifact, bool, error)
-	GetByID(context.Context, string) (attachments.Artifact, bool, error)
+	ArtifactSession(context.Context, string) (string, bool, error)
 	List(context.Context, string) ([]attachments.Info, error)
 }
 

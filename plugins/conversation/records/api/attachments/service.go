@@ -20,6 +20,7 @@ type Catalog interface {
 	AllPage(ctx context.Context, filter Filter, page, pageSize int) ([]Artifact, int64, error)
 	AllPageBySession(ctx context.Context, filter Filter, page, pageSize int) ([]Artifact, int64, error)
 	Owned(ctx context.Context, id, userID string) (bool, error)
+	ArtifactSession(ctx context.Context, id string) (string, bool, error)
 }
 
 // Writer creates and removes artifacts and their revisions.

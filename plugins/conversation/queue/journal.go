@@ -150,7 +150,7 @@ func writeFrame(tx *gorm.DB, row turnqueueschema.ChatExecution, ev *Event, keep 
 		}
 	}
 	ev.Seq = int(row.Cursor)
-	return tx.Create(&turnqueueschema.ChatStreamFrame{SessionID: row.SessionID, Cursor: row.Cursor + 1, Kind: int(keep), Body: body}).Error
+	return requireRows(tx.Create(&turnqueueschema.ChatStreamFrame{SessionID: row.SessionID, Cursor: row.Cursor + 1, Kind: int(keep), Body: body}), 1)
 }
 
 func (j *journal) append(ctx context.Context, ev *Event, keep Keep) error {

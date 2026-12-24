@@ -27,13 +27,13 @@ func TestPeerArtifactStreamsOnceBeforeCompletion(t *testing.T) {
 	}
 	waitFor(t, "first prompt", chat.started)
 	for i, origin := range []*Service{peer, s} {
-		turn, err := origin.CurrentArtifactTurn(t.Context(), id)
+		turn, err := origin.CurrentConversationTurn(t.Context(), id)
 		if err != nil {
 			t.Fatal(err)
 		}
 		provider := plugintest.Assemble(t, origin.db).Artifacts
 		files := provider.Delivery(attachments.DeliveryOptions{
-			Replies: conversationrecords.NewFileDeliveryReplies(origin.db), CurrentTurn: origin.CurrentArtifactTurn, Published: origin.ArtifactDelivered,
+			Replies: conversationrecords.NewFileDeliveryReplies(origin.db), CurrentTurn: origin.CurrentConversationTurn, NotifySession: origin.NotifySession,
 		})
 		fileID, err := provider.Service.Save(attachments.WithTurn(t.Context(), turn.TurnID), id, "report.txt", "text", fmt.Sprint(i))
 		if err != nil {

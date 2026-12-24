@@ -41,7 +41,7 @@ const sessionStatusRef = computed(() => props.sessionStatus)
 const { states: shotStates, successIndices } = useTestScreenshotLoad(shots, artifactsRef, sessionStatusRef)
 
 function shotKey(s: TestScreenshot, i: number): string {
-  return s.artifact?.trim() || `shot-${i}`
+  return s.artifact || `shot-${i}`
 }
 
 function shotCaption(s: TestScreenshot, i: number): string {

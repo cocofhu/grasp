@@ -7,7 +7,6 @@ import (
 
 	"github.com/cocofhu/grasp/internal/plugintest"
 	grantsapi "github.com/cocofhu/grasp/plugins/agent/api/grants"
-	toolapi "github.com/cocofhu/grasp/plugins/agent/api/tool"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/message"
 )
 
@@ -49,7 +48,7 @@ func TestConversationArtifactToolsAndPendingInput(t *testing.T) {
 		t.Fatal("foreign session wrote prompts")
 		return nil
 	}
-	if _, failed := h.ToolAskQuestion(t.Context(), toolapi.Invocation{SessionID: "one", Token: second, Arguments: map[string]any{"questions": []any{map[string]any{"prompt": "Pick one"}}}}); !failed {
+	if _, failed := h.runTool(t.Context(), "one", second, "ask_question", map[string]any{"questions": []any{map[string]any{"prompt": "Pick one"}}}); !failed {
 		t.Fatal("foreign session accepted")
 	}
 }

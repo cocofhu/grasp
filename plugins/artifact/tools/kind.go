@@ -10,7 +10,6 @@ import (
 
 // Infer the text format and reserve images for the upload channel.
 func resolveWriteArtifactKind(name, kind string) (string, error) {
-	name = strings.TrimSpace(name)
 	kind = strings.ToLower(strings.TrimSpace(kind))
 
 	if kind == "" {

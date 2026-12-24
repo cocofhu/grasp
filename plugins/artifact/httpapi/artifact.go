@@ -89,23 +89,16 @@ func (h *artifactRoutes) lookupFailed(c *gin.Context, err error) {
 	h.WriteError(c, apperr.Wrap(err, http.StatusServiceUnavailable, apperr.APIServiceUnavailable, "failed to load artifact", nil))
 }
 
-func (h *artifactRoutes) current(c *gin.Context) (attachments.Artifact, bool) {
-	a, found, err := h.Artifacts().GetByID(c.Request.Context(), c.Param("id"))
-	if err != nil {
-		h.lookupFailed(c, err)
-		return attachments.Artifact{}, false
-	}
-	if !found {
-		h.WriteError(c, errArtifactRecordNotFound)
-	}
-	return a, found
-}
-
 // ArtifactContent returns a single artifact's full record including its
 // content (the list/session DTOs omit content to stay lightweight).
 func (h *artifactRoutes) ArtifactContent(c *gin.Context) {
-	a, ok := h.current(c)
-	if !ok {
+	a, found, err := h.Artifacts().GetByID(c.Request.Context(), c.Param("id"))
+	if err != nil {
+		h.lookupFailed(c, err)
+		return
+	}
+	if !found {
+		h.WriteError(c, errArtifactRecordNotFound)
 		return
 	}
 
@@ -132,11 +125,7 @@ func (h *artifactRoutes) ArtifactContent(c *gin.Context) {
 
 // ArtifactVersions lists archived snapshots for one artifact (metadata only).
 func (h *artifactRoutes) ArtifactVersions(c *gin.Context) {
-	a, ok := h.current(c)
-	if !ok {
-		return
-	}
-	versions, err := h.Artifacts().ListVersions(c.Request.Context(), a.ID)
+	versions, err := h.Artifacts().ListVersions(c.Request.Context(), c.Param("id"))
 	if err != nil {
 		h.WriteError(c, apperr.Wrap(err, http.StatusServiceUnavailable, apperr.APIServiceUnavailable, "failed to load artifact versions", nil))
 		return
@@ -146,16 +135,12 @@ func (h *artifactRoutes) ArtifactVersions(c *gin.Context) {
 
 // ArtifactVersionContent returns one archived snapshot including its content.
 func (h *artifactRoutes) ArtifactVersionContent(c *gin.Context) {
-	a, ok := h.current(c)
-	if !ok {
-		return
-	}
 	rev, err := strconv.Atoi(c.Param("rev"))
 	if err != nil || rev < 1 {
 		h.WriteError(c, apperr.New(http.StatusBadRequest, artifactcodes.ArtifactRevisionInvalid, "invalid revision", nil))
 		return
 	}
-	ver, ok, err := h.Artifacts().GetVersion(c.Request.Context(), a.ID, rev)
+	ver, ok, err := h.Artifacts().GetVersion(c.Request.Context(), c.Param("id"), rev)
 	if err != nil {
 		h.lookupFailed(c, err)
 		return

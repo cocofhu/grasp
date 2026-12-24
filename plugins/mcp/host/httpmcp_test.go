@@ -9,7 +9,6 @@ import (
 
 	"github.com/cocofhu/grasp/internal/plugintest"
 	grantsapi "github.com/cocofhu/grasp/plugins/agent/api/grants"
-	toolapi "github.com/cocofhu/grasp/plugins/agent/api/tool"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/attachments"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/message"
 )
@@ -148,7 +147,7 @@ func TestMCPDispatcher(t *testing.T) {
 	h.StoreInteraction = func(context.Context, string, []message.ReactQuestion, []message.ReactForm) error {
 		return fmt.Errorf("closed")
 	}
-	if _, failed := h.ToolAskQuestion(t.Context(), toolapi.Invocation{SessionID: sessionID, Token: tok, Arguments: map[string]any{"questions": []any{map[string]any{"prompt": "Choose?", "options": []any{"x", "y"}}}}}); !failed {
+	if _, failed := h.runTool(t.Context(), sessionID, tok, "ask_question", map[string]any{"questions": []any{map[string]any{"prompt": "Choose?", "options": []any{"x", "y"}}}}); !failed {
 		t.Fatal("acknowledged rejected prompts")
 	}
 }
@@ -209,6 +208,34 @@ func TestSetArtifactPreview(t *testing.T) {
 	}
 }
 
+func TestPreviewUsesTheExactArtifactName(t *testing.T) {
+	plugintest.Requires(t, "artifact")
+	const session = "session-preview"
+	h := newToolHost(&memStore{})
+	token := grantScope(h, session)
+	h.SetActiveSession(session, &grantsapi.AgentCapabilities{Tools: []string{"write_artifact", "read_artifact", "set_artifact_preview"}})
+	pinned := ""
+	h.SetArtifactPreviewHook(func(_ context.Context, _, name string) error {
+		pinned = name
+		return nil
+	})
+	for _, name := range []string{"report.html", " report.html", "report.html "} {
+		if msg, bad := h.runTool(t.Context(), session, token, "write_artifact", map[string]any{"name": name, "content": name}); bad {
+			t.Fatal(msg)
+		}
+		args := map[string]any{"name": name}
+		if body, bad := h.runTool(t.Context(), session, token, "read_artifact", args); bad || body != name {
+			t.Fatalf("read %q: %q", name, body)
+		}
+		if msg, bad := h.runTool(t.Context(), session, token, "set_artifact_preview", args); bad || pinned != name {
+			t.Fatalf("pin %q: %q (%s)", name, pinned, msg)
+		}
+	}
+	if _, bad := h.runTool(t.Context(), session, token, "set_artifact_preview", map[string]any{"name": " report.html "}); !bad {
+		t.Error("missing exact match selected a different file")
+	}
+}
+
 func TestUploadImageArtifactSniffsContent(t *testing.T) {
 	plugintest.Requires(t, "artifact")
 	store := &memStore{}
@@ -226,6 +253,9 @@ func TestUploadImageArtifactSniffsContent(t *testing.T) {
 	if got := store.kindOf(sessionID, "shot.png"); got != "image" {
 		t.Fatalf("kind=%q", got)
 	}
+	if out, failed := upload(" shot.png", pngB64()); failed || store.kindOf(sessionID, " shot.png") != "image" {
+		t.Fatalf("image name was not preserved: %q", out)
+	}
 	if out, failed := upload("page-as-shot.png", htmlB64()); !failed || !strings.Contains(out, "write_artifact") {
 		t.Fatalf("html upload should be rejected with write_artifact hint, got %v", out)
 	}
@@ -238,6 +268,41 @@ func (m *memStore) GetRecord(ctx context.Context, sessionID, name string) (attac
 	content, found := m.Get(ctx, sessionID, name)
 	return attachments.Artifact{Content: content}, found, nil
 }
-func (*memStore) GetByID(context.Context, string) (attachments.Artifact, bool, error) {
-	return attachments.Artifact{}, false, nil
+func (*memStore) ArtifactSession(context.Context, string) (string, bool, error) {
+	return "", false, nil
+}
+
+func TestQuestionKeysReservedBeforeStoring(t *testing.T) {
+	h := newToolHost(&memStore{})
+	const session = "reply"
+	tok := grantScope(h, session)
+	h.SetActiveSession(session, capsClarify)
+	var saved []message.ReactQuestion
+	h.StoreInteraction = func(_ context.Context, _ string, qs []message.ReactQuestion, _ []message.ReactForm) error {
+		saved = qs
+		return nil
+	}
+	for _, ids := range [][2]string{{"q2", ""}, {"", "q1"}} {
+		questions := []any{
+			map[string]any{"id": ids[0], "prompt": "First", "options": []any{"A", map[string]any{"id": "o1", "label": "B"}}},
+			map[string]any{"id": ids[1], "prompt": "Second", "options": []any{map[string]any{"id": "o2", "label": "C"}, "D"}},
+		}
+		if msg, failed := h.runTool(t.Context(), session, tok, "ask_question", map[string]any{"questions": questions}); failed || len(saved) != 2 || saved[0].ID == saved[1].ID {
+			t.Fatalf("invalid question set: %s %+v", msg, saved)
+		}
+		for i, q := range saved {
+			if q.ID == "" || ids[i] != "" && ids[i] != q.ID || len(q.Options) != 2 || q.Options[0].ID == q.Options[1].ID {
+				t.Fatalf("question or option ID collision: %+v", q)
+			}
+		}
+	}
+	for _, questions := range [][]any{
+		{map[string]any{"id": "q", "prompt": "A", "options": []any{"X"}}, map[string]any{"id": "q", "prompt": "B", "options": []any{"Y"}}},
+		{map[string]any{"prompt": "A", "options": []any{map[string]any{"label": "A", "id": "x"}, map[string]any{"label": "B", "id": "x"}}}},
+	} {
+		saved = nil
+		if msg, failed := h.runTool(t.Context(), session, tok, "ask_question", map[string]any{"questions": questions}); !failed || saved != nil {
+			t.Fatalf("duplicate keys accepted: %s %+v", msg, saved)
+		}
+	}
 }

@@ -10,12 +10,6 @@ import (
 	"github.com/cocofhu/grasp/internal/plugintest"
 )
 
-func TestAsBool(t *testing.T) {
-	if !asBool(true) || !asBool("true") || !asBool("1") || asBool("no") || asBool(3) {
-		t.Error("asBool wrong")
-	}
-}
-
 func TestExactJSONInt(t *testing.T) {
 	for raw, want := range map[json.Number]int{
 		"2.0": 2, "2e1": 20, "8E+3": 8000, "0.08e5": 8000,

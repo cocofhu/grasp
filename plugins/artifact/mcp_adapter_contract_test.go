@@ -59,11 +59,11 @@ func assertArtifactLookup(t *testing.T, store toolregistry.ArtifactStore, sessio
 	if !found || byName.ID == "" || byName.Revision != 2 {
 		t.Fatalf("LookupArtifact returned %#v, %t", byName, found)
 	}
-	byID, found, err := store.GetByID(t.Context(), byName.ID)
-	if err != nil {
-		t.Fatal(err)
+	owner, found, err := store.ArtifactSession(t.Context(), byName.ID)
+	if err != nil || !found || owner != sessionID {
+		t.Fatalf("ArtifactSession = %q, %t, %v", owner, found, err)
 	}
-	if !found || byID.Name != "notes.json" || byID.Revision != 2 || byID.ID != byName.ID {
-		t.Fatalf("LookupArtifactByID returned %#v, %t", byID, found)
+	if owner, found, err := store.ArtifactSession(t.Context(), "absent"); err != nil || found || owner != "" {
+		t.Fatalf("missing ArtifactSession = %q, %t, %v", owner, found, err)
 	}
 }

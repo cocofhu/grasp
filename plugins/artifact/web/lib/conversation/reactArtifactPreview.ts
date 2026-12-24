@@ -53,6 +53,11 @@ export function resolveStageRemoteKind(opts: {
   return 'off'
 }
 
+// Artifact names are exact session keys. Only an entirely blank name is absent.
+export function exactArtifactName(value: unknown): string {
+  return typeof value === 'string' && value.trim() ? value : ''
+}
+
 export function previewTabId(name: string): string {
   return PREVIEW_TAB_PREFIX + name
 }
@@ -65,7 +70,7 @@ export function previewTabName(tabId: string): string | null {
 
 /** Append a preview tab; clicking an already-open artifact only focuses it. */
 export function openStagePreviewTab(openNames: string[], name: string): string[] {
-  const n = String(name || '').trim()
+  const n = exactArtifactName(name)
   if (!n) return openNames
   if (openNames.includes(n)) return openNames
   return [...openNames, n]
@@ -95,7 +100,7 @@ export function artifactRevision(a: Pick<Artifact, 'revision'> | null | undefine
 }
 
 export function findArtifactByName(artifacts: Artifact[], name: string | null | undefined): Artifact | null {
-  const n = String(name || '').trim()
+  const n = exactArtifactName(name)
   if (!n) return null
   return artifacts.find((a) => a.name === n) || null
 }
@@ -104,13 +109,7 @@ export function resolveEffectivePreviewPin(opts: {
   previewArtifact?: string | null
   artifacts: Artifact[]
 }): string {
-  const artifacts = opts.artifacts || []
-  const names = artifacts.map((a) => a.name)
-  const pin = String(opts.previewArtifact || '').trim()
-  if (pin) {
-    return names.includes(pin) ? pin : ''
-  }
-  return ''
+  return findArtifactByName(opts.artifacts, opts.previewArtifact)?.name ?? ''
 }
 
 function isHtmlStageArtifact(artifact: Pick<Artifact, 'kind' | 'name'>) {
@@ -125,7 +124,7 @@ export function shouldActivatePinnedPreview(
   userMoved = false,
 ): boolean {
   if (userMoved) return false
-  const n = String(pin || '').trim()
+  const n = exactArtifactName(pin)
   if (!n || !names.includes(n)) return false
   if (prevPin === undefined || prevNames === undefined) return true
   return n !== prevPin || !prevNames.includes(n)
@@ -165,7 +164,7 @@ export function markStageTabUnread(
   name: string,
   kind: StageTabUnreadKind,
 ): Record<string, StageTabUnreadKind> {
-  const n = String(name || '').trim()
+  const n = exactArtifactName(name)
   if (!n) return marks
   const prev = marks[n]
   // Prefer sticky "new" until the tab is opened; do not downgrade to "updated".
@@ -178,7 +177,7 @@ export function clearStageTabUnread(
   marks: Record<string, StageTabUnreadKind>,
   name: string,
 ): Record<string, StageTabUnreadKind> {
-  const n = String(name || '').trim()
+  const n = exactArtifactName(name)
   if (!n || !(n in marks)) return marks
   const next = { ...marks }
   delete next[n]
@@ -203,12 +202,12 @@ const FRIENDLY_NAME_KEYS: Record<string, string> = {
 }
 
 export function isVisualPreviewArtifactName(name: string | null | undefined): boolean {
-  return name?.trim() === 'page.html'
+  return name === 'page.html'
 }
 
 /** i18n key for reserved product display names; null → keep technical file name. */
 export function artifactFriendlyNameKey(name: string | null | undefined): string | null {
-  const base = String(name || '').trim()
+  const base = exactArtifactName(name)
   if (!base) return null
   if (FRIENDLY_NAME_KEYS[base]) return FRIENDLY_NAME_KEYS[base]
   if (isVisualPreviewArtifactName(base)) return 'common.artifactLabels.pagePreview'
@@ -216,7 +215,7 @@ export function artifactFriendlyNameKey(name: string | null | undefined): string
 }
 
 export function artifactTechnicalDisplayName(name: string | null | undefined): string {
-  return String(name || '').trim()
+  return exactArtifactName(name)
 }
 
 function nonemptyText(v: unknown): string {
@@ -376,6 +375,11 @@ function fallbackStageTab(openNames: string[], novncOpen: boolean, fixedOpen: st
   return REACT_STAGE_TAB_GRID
 }
 
+function restoredTabId(value: unknown): string {
+  const tab = typeof value === 'string' ? value : ''
+  return tab.startsWith(PREVIEW_TAB_PREFIX) ? tab : tab.trim() || REACT_STAGE_TAB_GRID
+}
+
 export function loadStageOpenState(sessionId?: string | null): StageOpenState | null {
   const rid = String(sessionId || '').trim()
   if (!rid) return null
@@ -388,8 +392,8 @@ export function loadStageOpenState(sessionId?: string | null): StageOpenState | 
     if (!raw) return null
     const parsed = JSON.parse(raw) as Partial<StageOpenState>
     if (!parsed || !Array.isArray(parsed.openNames)) return null
-    const openNames = parsed.openNames.map((n) => String(n || '').trim()).filter(Boolean)
-    const activeTab = String(parsed.activeTab || REACT_STAGE_TAB_GRID).trim() || REACT_STAGE_TAB_GRID
+    const openNames = parsed.openNames.map(exactArtifactName).filter(Boolean)
+    const activeTab = restoredTabId(parsed.activeTab)
     const state = copyStageOpenState({
       openNames,
       activeTab,
@@ -442,7 +446,7 @@ export function restoreStageOpenState(
   if (!saved) return null
   const fixedOpen = normalizeFixedOpen(saved.fixedOpen)
   const hasAny = saved.openNames.length > 0 || !!saved.novncOpen || fixedOpen.length > 0
-  const savedTab = String(saved.activeTab || '').trim() || REACT_STAGE_TAB_GRID
+  const savedTab = restoredTabId(saved.activeTab)
   if (!hasAny && savedTab === REACT_STAGE_TAB_GRID) return null
 
   // Artifacts may not be loaded on first paint — keep names; gone-filter watch prunes later.

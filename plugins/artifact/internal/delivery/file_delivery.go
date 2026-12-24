@@ -37,5 +37,5 @@ func Commit(ctx context.Context, db database.Handle, replies attachments.Deliver
 		}
 		return turnqueue.AppendDeliveryFrame(tx, target.SessionID, target.TurnID, target.Claim, file.Model())
 	})
-	return inserted, err
+	return inserted && err == nil, err
 }

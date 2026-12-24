@@ -668,7 +668,7 @@ watch(
     const arts = stageArtifacts.value
     return [effectivePin.value, arts.map((a) => a.name)] as const
   },
-  ([pin, names], prev) => {
+  ([pinName, names], prev) => {
     const nameSet = new Set(names)
     const kept = openNames.value.filter((n) => nameSet.has(n))
     if (kept.length !== openNames.value.length) {
@@ -684,8 +684,6 @@ watch(
       }
       tabUnread.value = nextUnread
     }
-    const pinName = String(pin || '').trim()
-    if (!pinName || !nameSet.has(pinName)) return
     // Detect pin/appearance events without letting userMoved suppress the signal.
     const pinEvent = shouldActivatePinnedPreview(
       pinName,

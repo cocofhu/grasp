@@ -295,9 +295,16 @@ func (s *ArtifactService) GetByID(ctx context.Context, id string) (artifactschem
 	return lookup[artifactschema.Artifact](s.db.For(ctx).WithContext(ctx).Where("id = ?", id))
 }
 
+// ArtifactSession returns the namespace without loading the live payload.
+// Older revisions remain accessible if the live file is unavailable.
+func (s *ArtifactService) ArtifactSession(ctx context.Context, id string) (string, bool, error) {
+	row, found, err := lookup[artifactschema.Artifact](s.db.For(ctx).WithContext(ctx).Select("session_id").Where("id = ?", id))
+	return row.SessionID, found, err
+}
+
 // DeleteByID removes an authorized artifact and its revisions atomically.
 func (s *ArtifactService) DeleteByID(ctx context.Context, id string) error {
-	a, ok, err := s.GetByID(ctx, id)
+	sessionID, ok, err := s.ArtifactSession(ctx, id)
 	if err != nil {
 		return err
 	}
@@ -305,7 +312,7 @@ func (s *ArtifactService) DeleteByID(ctx context.Context, id string) error {
 		return attachments.ErrNotFound
 	}
 	return s.db.For(ctx).WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		if err := s.lockArtifactNamespace(ctx, tx, a.SessionID); err != nil {
+		if err := s.lockArtifactNamespace(ctx, tx, sessionID); err != nil {
 			return err
 		}
 		return deleteArtifact(tx, id)

@@ -6,19 +6,19 @@ import (
 	"github.com/cocofhu/grasp/kernel/i18n"
 	grantsapi "github.com/cocofhu/grasp/plugins/agent/api/grants"
 	toolapi "github.com/cocofhu/grasp/plugins/agent/api/tool"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/message"
 	mcpmsg "github.com/cocofhu/grasp/plugins/mcp/messages"
 )
 
 // ToolAskQuestion records choice questions for the human.
-func (h *Host) ToolAskQuestion(ctx context.Context, call toolapi.Invocation) (string, bool) {
-	sessionID, token, args := call.SessionID, call.Token, call.Arguments
+func (h *Host) ToolAskQuestion(ctx context.Context, call toolapi.Invocation, qs []message.ReactQuestion) (string, bool) {
+	sessionID, token := call.SessionID, call.Token
 	if !h.authorize(sessionID, token) {
 		return "ask_question failed: " + toolMessage(ErrUnauthorized), true
 	}
 	if !toolAllowed(h.ActiveCaps(sessionID), grantsapi.ToolAskQuestion) {
 		return toolPrompt(mcpmsg.McpAskQuestionUnavailable, nil), true
 	}
-	qs := parseQuestions(args["questions"])
 	if len(qs) == 0 {
 		return toolPrompt(mcpmsg.McpAskQuestionInvalid, nil), true
 	}
@@ -32,15 +32,14 @@ func (h *Host) ToolAskQuestion(ctx context.Context, call toolapi.Invocation) (st
 }
 
 // ToolAskForm records a form for the human to fill.
-func (h *Host) ToolAskForm(ctx context.Context, call toolapi.Invocation) (string, bool) {
-	sessionID, token, args := call.SessionID, call.Token, call.Arguments
+func (h *Host) ToolAskForm(ctx context.Context, call toolapi.Invocation, forms []message.ReactForm) (string, bool) {
+	sessionID, token := call.SessionID, call.Token
 	if !h.authorize(sessionID, token) {
 		return "ask_form failed: " + toolMessage(ErrUnauthorized), true
 	}
 	if !toolAllowed(h.ActiveCaps(sessionID), grantsapi.ToolAskForm) {
 		return h.toolDeniedMsg(sessionID, "ask_form"), true
 	}
-	forms := parseForms(args)
 	if len(forms) == 0 {
 		return toolPrompt(mcpmsg.McpAskFormInvalid, nil), true
 	}

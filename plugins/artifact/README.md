@@ -16,7 +16,8 @@
 
 ## 追踪文件版本
 
-- 同一产物在不同版本间保留 ID。保存和打开指定版本见[版本服务](internal/app/file_revisions.go)。
+- 同一产物在不同版本间保留 ID。HTTP 查询历史版本先核对用户归属，MCP 投递先按 ID 查会话。两者都只打开目标版本，当前文件缺失时仍可访问完好的历史版本。保存和打开指定版本见[版本服务](internal/app/file_revisions.go)。
+- 写入、读取和固定预览按完整名称匹配，保留首尾空格，拒绝全空白名称。[会话 ZIP 导出](httpapi/artifact_pack.go)在整理路径后分配唯一文件名，避免目录被移除或使用默认文件名时发生覆盖。
 - [交付事务](internal/delivery/file_delivery.go) 负责将交付回执和原回复的附件一起写入。排查重复发送时，同时核对会话、版本和回执。
 - 下载和预览的 HTTP 入口在 [routes](routes/)，工具绑定在 [tools](tools/tools.go)。数据归属和约束见 [存储约束](internal/MODULE.md)和[投递事务](internal/delivery/MODULE.md)。
 

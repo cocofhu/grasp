@@ -50,6 +50,7 @@ func RunContract(t *testing.T, open func(*testing.T, int64) Store) {
 		{"revisions", checkRevisions},
 		{"missing", checkMissing},
 		{"ordinary_names", checkOrdinaryNames},
+		{"exact_file_names", checkExactFileNames},
 		{"seekable_file_revisions", checkFileRevisions},
 		{"failed_save_preserves_revision", checkFailedSave},
 		{"deletion", checkDeletion},
@@ -185,6 +186,17 @@ func checkOrdinaryNames(t *testing.T, store Store) {
 	list, listErr := store.List(ctx, activeSession)
 	if err != nil || listErr != nil || len(list) != len(names) || len(rows) != len(names) {
 		t.Fatal("missing session artifacts")
+	}
+}
+
+func checkExactFileNames(t *testing.T, store Store) {
+	id := save(t, store, activeSession, "report.txt", "text", "original")
+	file, err := store.SaveFile(t.Context(), activeSession, " report.txt", strings.NewReader("new"))
+	if err != nil || file.ID == id || file.Name != " report.txt" || file.Revision != 1 {
+		t.Fatalf("SaveFile aliased a distinct name: %+v, %v", file, err)
+	}
+	if _, err := store.SaveFile(t.Context(), activeSession, "   ", strings.NewReader("blank")); err == nil {
+		t.Fatal("blank filename accepted")
 	}
 }
 

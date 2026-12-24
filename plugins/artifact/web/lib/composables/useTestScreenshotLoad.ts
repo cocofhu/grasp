@@ -1,5 +1,6 @@
 import { onBeforeUnmount, ref, watch, type Ref } from 'vue'
 import { api } from '../api/api'
+import { exactArtifactName, findArtifactByName } from '../conversation/reactArtifactPreview'
 import type { Artifact } from '@/plugins/api/shared/types'
 
 export type TestScreenshotInput = {
@@ -22,18 +23,14 @@ export function allowsScreenshotError(sessionStatus?: string | null): boolean {
   return TERMINAL_SESSION_STATUSES.has(sessionStatus)
 }
 
-function resolveArtifact(name: string, artifacts: Artifact[]): Artifact | undefined {
-  return artifacts.find((a) => a.name === name)
-}
-
 /** Content identity: screenshot name + matched artifact id|size|updatedAt|etag. */
 export function buildScreenshotContentFingerprint(
   s: TestScreenshotInput,
   artifacts: Artifact[],
 ): string {
-  const artifactName = s.artifact?.trim() || ''
+  const artifactName = exactArtifactName(s.artifact)
   if (!artifactName) return 'unknown'
-  const art = resolveArtifact(artifactName, artifacts)
+  const art = findArtifactByName(artifacts, artifactName)
   if (!art) return `${artifactName}|missing`
   return `${artifactName}|${art.id}|${art.sizeBytes ?? 0}|${art.updatedAt ?? ''}|${art.etag ?? ''}`
 }
@@ -88,7 +85,7 @@ export function useTestScreenshotLoad(
     gen: number,
     prev: TestScreenshotState | undefined,
   ) {
-    const id = resolveArtifact(artifact, artifacts.value)?.id ?? null
+    const id = findArtifactByName(artifacts.value, artifact)?.id ?? null
     if (!id) {
       if (itemGens[index] !== gen) return
       softFailed[index] = true
@@ -117,7 +114,7 @@ export function useTestScreenshotLoad(
   }
 
   function startFetch(i: number, s: TestScreenshotInput, prev: TestScreenshotState | undefined) {
-    const artifact = s.artifact?.trim()
+    const artifact = exactArtifactName(s.artifact)
     if (!artifact) return
     softFailed[i] = false
     itemGens[i] = (itemGens[i] || 0) + 1
@@ -149,8 +146,8 @@ export function useTestScreenshotLoad(
         if (contentFp === prevFp && prev?.status === 'success') {
           nextStates[i] = withCaption(prev, s.caption)
           if (softFailed[i]) {
-            const artifact = s.artifact?.trim()
-            if (artifact && resolveArtifact(artifact, arts)) toFetch.push(i)
+            const artifact = exactArtifactName(s.artifact)
+            if (artifact && findArtifactByName(arts, artifact)) toFetch.push(i)
           }
           continue
         }
@@ -158,11 +155,11 @@ export function useTestScreenshotLoad(
         // Same identity while loading/error: in-flight stays put; soft-fail may retry or promote.
         if (contentFp === prevFp && prev) {
           if (prev.status === 'loading' || prev.status === 'error') {
-            const artifact = s.artifact?.trim() || '(unknown)'
-            const art = artifact !== '(unknown)' ? resolveArtifact(artifact, arts) : undefined
+            const artifact = exactArtifactName(s.artifact)
+            const art = findArtifactByName(arts, artifact)
             if (!art) {
               softFailed[i] = true
-              nextStates[i] = failureState(artifact, s.caption, undefined)
+              nextStates[i] = failureState(artifact || '(unknown)', s.caption, undefined)
             } else if (prev.status === 'error' && !allowsScreenshotError(sessionStatus?.value)) {
               // Non-terminal again: demote hard error to loading and retry when resolvable.
               nextStates[i] = { status: 'loading', artifact, caption: s.caption }
@@ -185,14 +182,14 @@ export function useTestScreenshotLoad(
         }
 
         // Identity changed or first paint.
-        const artifact = s.artifact?.trim()
+        const artifact = exactArtifactName(s.artifact)
         if (!artifact) {
           softFailed[i] = true
           nextStates[i] = failureState('(unknown)', s.caption, prev)
           continue
         }
 
-        const art = resolveArtifact(artifact, arts)
+        const art = findArtifactByName(arts, artifact)
         // F3: keep prior success until the new blob is ready (silent replace).
         if (prev?.status === 'success') {
           nextStates[i] = withCaption(prev, s.caption)

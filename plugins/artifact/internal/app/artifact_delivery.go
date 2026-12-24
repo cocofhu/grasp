@@ -24,8 +24,8 @@ type ArtifactDeliveryService struct {
 	Arts       *ArtifactService
 	OpenSource func(context.Context, string, string) (io.ReadCloser, string, error)
 
-	CurrentTurn func(context.Context, string) (attachments.Turn, error)
-	Published   func(attachments.Turn, attachments.ArtifactAttachment)
+	CurrentTurn   func(context.Context, string) (attachments.Turn, error)
+	NotifySession func(string)
 }
 
 type commitDelivery func(context.Context, database.Handle, attachments.DeliveryReplies, attachments.DeliveryTarget, attachments.Attachment, attachments.DeliveryReceiptWriter) (bool, error)
@@ -33,7 +33,7 @@ type commitDelivery func(context.Context, database.Handle, attachments.DeliveryR
 // NewDelivery uses the catalog's database handle and file size limit.
 func (s *ArtifactService) NewDelivery(options attachments.DeliveryOptions, commit commitDelivery) *ArtifactDeliveryService {
 	return &ArtifactDeliveryService{db: s.db, commit: commit, replies: options.Replies, Arts: s, OpenSource: options.Open,
-		CurrentTurn: options.CurrentTurn, Published: options.Published}
+		CurrentTurn: options.CurrentTurn, NotifySession: options.NotifySession}
 }
 
 func attachmentOf(a artifactschema.Artifact) attachments.ArtifactAttachment {
@@ -138,8 +138,8 @@ func (s *ArtifactDeliveryService) deliver(ctx context.Context, sessionID string,
 			return a, err
 		}
 		a = row.ArtifactAttachment
-	} else if s.Published != nil {
-		s.Published(turn, a)
+	} else if s.NotifySession != nil {
+		s.NotifySession(turn.SessionID)
 	}
 	return a, nil
 }

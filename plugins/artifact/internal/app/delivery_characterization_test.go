@@ -108,13 +108,18 @@ func newDeliveryFixture(t *testing.T, db *gorm.DB) *deliveryFixture {
 		attachment: attachments.ArtifactAttachment{ArtifactID: deliveryAsset, Revision: 2, Name: "report.pdf", Kind: attachments.ArtifactKindPDF, MimeType: "application/pdf", SizeBytes: 42},
 	}
 	f.service.CurrentTurn = func(context.Context, string) (attachments.Turn, error) { return f.turn, nil }
-	f.service.Published = func(turn attachments.Turn, attachment attachments.ArtifactAttachment) {
+	f.service.NotifySession = func(sessionID string) {
 		f.publications++
-		if turn != f.turn || attachment != f.withCaption("original") {
-			t.Errorf("published (%+v, %+v)", turn, attachment)
+		if sessionID != f.turn.SessionID {
+			t.Errorf("notified %q, want %q", sessionID, f.turn.SessionID)
 		}
-		// The normal database handle must see the receipt during publication.
-		f.assertReceipts(db, turn.TurnID, 1)
+		// The normal database handle must see the receipt and the exact
+		// delivered revision before observers are woken.
+		f.assertReceipts(db, f.turn.TurnID, 1)
+		var reply conversationschema.ConversationMessage
+		if err := db.Where("session_id = ? AND turn_id = ?", sessionID, f.turn.TurnID).Take(&reply).Error; err != nil || !slices.Contains(reply.Files, f.withCaption("original")) {
+			t.Errorf("published files %+v: %v", reply.Files, err)
+		}
 	}
 	return f
 }

@@ -112,11 +112,11 @@ func (a artifactActions) fileTool(name toolapi.ToolName) toolapi.Handler {
 			if access.Store == nil {
 				return "artifact metadata is unavailable", true
 			}
-			item, ok, lookupErr := access.Store.GetByID(ctx, in.id)
+			sessionID, ok, lookupErr := access.Store.ArtifactSession(ctx, in.id)
 			if lookupErr != nil {
 				return "send_artifact failed: artifact storage unavailable", true
 			}
-			if !ok || item.SessionID != c.SessionID {
+			if !ok || sessionID != c.SessionID {
 				return "artifact not found or not readable in current scope", true
 			}
 			file, err = files.SendExisting(ctx, c.SessionID, in.id, in.rev, in.caption)

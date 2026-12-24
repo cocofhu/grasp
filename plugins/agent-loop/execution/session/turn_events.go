@@ -147,7 +147,7 @@ func (s *Service) publishStatus(id string) {
 	}, turnqueue.KeepNone)
 }
 
-func (s *Service) CurrentArtifactTurn(ctx context.Context, sessionID string) (attachments.Turn, error) {
+func (s *Service) CurrentConversationTurn(ctx context.Context, sessionID string) (attachments.Turn, error) {
 	session, err := s.LoadContext(ctx, sessionID)
 	if err != nil {
 		return attachments.Turn{}, err
@@ -184,7 +184,7 @@ func (s *Service) StoreInteraction(ctx context.Context, sessionID string, questi
 	if replies == nil {
 		return errors.New("conversation reply writer unavailable")
 	}
-	turn, err := s.CurrentArtifactTurn(ctx, sessionID)
+	turn, err := s.CurrentConversationTurn(ctx, sessionID)
 	if err != nil {
 		return err
 	}
@@ -205,12 +205,12 @@ func (s *Service) StoreInteraction(ctx context.Context, sessionID string, questi
 	})
 }
 
-// Delivery already committed the frame. Waking observers never appends a second copy.
-func (s *Service) ArtifactDelivered(turn attachments.Turn, _ attachments.ArtifactAttachment) {
-	s.runtime.PendingStore().Notify(turn.SessionID)
-	if c := s.lookup(turn.SessionID); c != nil {
+// NotifySession wakes observers after an external transaction appends a frame.
+func (s *Service) NotifySession(sessionID string) {
+	s.runtime.PendingStore().Notify(sessionID)
+	if c := s.lookup(sessionID); c != nil {
 		if err := c.stream.CatchUpQueue(context.Background(), c.sess.Snapshot); err != nil {
-			log.Warn().Err(err).Msg("conversation: delivery will be replayed on next poll")
+			log.Warn().Err(err).Msg("conversation: frame will be replayed on next poll")
 		}
 	}
 }

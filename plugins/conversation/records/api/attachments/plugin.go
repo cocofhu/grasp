@@ -6,10 +6,10 @@ import (
 )
 
 type DeliveryOptions struct {
-	Open        func(context.Context, string, string) (io.ReadCloser, string, error)
-	Replies     DeliveryReplies
-	CurrentTurn func(context.Context, string) (Turn, error)
-	Published   func(Turn, ArtifactAttachment)
+	Open          func(context.Context, string, string) (io.ReadCloser, string, error)
+	Replies       DeliveryReplies
+	CurrentTurn   func(context.Context, string) (Turn, error)
+	NotifySession func(string)
 }
 
 // Workspace is a single authorized snapshot. Callers resolve it afresh for

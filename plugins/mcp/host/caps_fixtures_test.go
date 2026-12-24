@@ -41,8 +41,8 @@ func (m *memoryArtifacts) GetRecord(ctx context.Context, sessionID, name string)
 	content, found := m.Get(ctx, sessionID, name)
 	return attachments.Artifact{Content: content}, found, nil
 }
-func (*memoryArtifacts) GetByID(context.Context, string) (attachments.Artifact, bool, error) {
-	return attachments.Artifact{}, false, nil
+func (*memoryArtifacts) ArtifactSession(context.Context, string) (string, bool, error) {
+	return "", false, nil
 }
 
 func newToolHost(store toolregistry.ArtifactStore) *Host {

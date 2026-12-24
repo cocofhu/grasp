@@ -63,7 +63,22 @@ describe('reactArtifactPreview helpers', () => {
     const artifacts = [page, internal]
     expect(resolveEffectivePreviewPin({ artifacts })).toBe('')
     expect(resolveEffectivePreviewPin({ artifacts, previewArtifact: 'absent.html' })).toBe('')
-    expect(resolveEffectivePreviewPin({ artifacts, previewArtifact: ' report.html ' })).toBe('report.html')
+    expect(resolveEffectivePreviewPin({ artifacts, previewArtifact: 'report.html' })).toBe('report.html')
+    expect(resolveEffectivePreviewPin({ artifacts, previewArtifact: ' report.html ' })).toBe('')
+  })
+
+  it('keeps exact artifact names in pins, tabs and unread marks', () => {
+    const name = ' report.html '
+    const plain = 'report.html'
+    const artifacts = [art({ id: 'old', name: plain }), art({ id: 'new', name })]
+    const pin = resolveEffectivePreviewPin({ artifacts, previewArtifact: name })
+    expect(pin).toBe(name)
+    expect(findArtifactByName(artifacts, pin)?.id).toBe('new')
+    expect(shouldActivatePinnedPreview(pin, [plain, name], plain, [plain])).toBe(true)
+    expect(openStagePreviewTab([plain], name)).toEqual([plain, name])
+    const marks = markStageTabUnread({ [plain]: 'new' }, name, 'updated')
+    expect(marks).toEqual({ [plain]: 'new', [name]: 'updated' })
+    expect(clearStageTabUnread(marks, name)).toEqual({ [plain]: 'new' })
   })
 
   it('maps kind to i18n keys', () => {
@@ -245,6 +260,14 @@ describe('reactArtifactPreview helpers', () => {
     })
     afterEach(() => {
       resetStageOpenStateForTests('ss-unit-run')
+    })
+
+    it('restores the exact tab and its name from session storage', () => {
+      const id = 'ss-unit-run-exact'
+      const name = ' report.html '
+      const state = { openNames: ['report.html', name], activeTab: previewTabId(name), novncOpen: false }
+      sessionStorage.setItem(stageOpenStateStorageKey(id), JSON.stringify(state))
+      expect(restoreStageOpenState(loadStageOpenState(id), state.openNames)).toEqual(state)
     })
 
     it('persists and restores openNames + activeTab under the session id', () => {

@@ -84,6 +84,15 @@ describe('useTestScreenshotLoad', () => {
     vi.restoreAllMocks()
   })
 
+  it('fetches the exact screenshot name when a similar filename exists', async () => {
+    const screenshots = ref([{ artifact: ' shot.png' }])
+    const artifacts = ref([artifact('shot.png', 'old'), artifact(' shot.png', 'new')])
+    useTestScreenshotLoad(screenshots, artifacts)
+    await flush()
+    expect(fetch).toHaveBeenCalledTimes(1)
+    expect(fetch).toHaveBeenCalledWith('http://test/api/artifacts/new/download', { credentials: 'include' })
+  })
+
   it('keeps loading (not error) when artifact is missing in non-terminal run', async () => {
     const screenshots = ref([{ artifact: 'missing.png' }])
     const artifacts = ref<Artifact[]>([])

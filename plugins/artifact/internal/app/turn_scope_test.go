@@ -79,7 +79,7 @@ func TestChatFileRevisionIsPinnedWhenSendingExistingArtifact(t *testing.T) {
 	t.Cleanup(func() { _ = database.Close(db) })
 	f := newDeliveryFixture(t, db)
 	s := f.service
-	s.Published = nil
+	s.NotifySession = nil
 	s.Arts = NewArtifactService(db)
 	f.turn = attachments.Turn{SessionID: deliverySessionID, TurnID: "upload"}
 	s.OpenSource = func(ctx context.Context, run, path string) (io.ReadCloser, string, error) {

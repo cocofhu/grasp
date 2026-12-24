@@ -163,8 +163,7 @@ func importKind(name, media string) attachments.ArtifactKind {
 }
 
 func (f *Fake) SaveFile(ctx context.Context, sessionID, name string, reader io.Reader) (attachments.Artifact, error) {
-	name = strings.TrimSpace(name)
-	if name == "" || strings.ContainsAny(name, "/\\\x00\r\n") || strings.Contains(name, "..") {
+	if strings.TrimSpace(name) == "" || strings.ContainsAny(name, "/\\\x00\r\n") || strings.Contains(name, "..") {
 		return attachments.Artifact{}, errors.New("invalid artifact name")
 	}
 	if sessionID == "" {

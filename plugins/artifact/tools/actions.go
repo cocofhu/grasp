@@ -28,7 +28,6 @@ func optionalText(args map[string]any, key string) (string, bool) {
 
 func (a artifactActions) uploadImageArtifact(ctx context.Context, c toolapi.Invocation) (string, bool) {
 	name, _ := c.Arguments["name"].(string)
-	name = strings.TrimSpace(name)
 	content, _ := c.Arguments["content"].(string)
 	content = strings.TrimSpace(content)
 	id, err := a.save(ctx, c, name, content, "image", true)
@@ -81,7 +80,7 @@ func (a artifactActions) save(ctx context.Context, c toolapi.Invocation, name, c
 }
 
 func validateImage(name, content string) error {
-	if name == "" {
+	if strings.TrimSpace(name) == "" {
 		return i18n.NewError(mcpmsg.McpArtifactNameEmpty, nil)
 	}
 	if content == "" {
@@ -156,8 +155,7 @@ func (a artifactActions) setPreview(ctx context.Context, c toolapi.Invocation) (
 		return "set_artifact_preview failed: " + i18n.Message(i18n.EN, err), true
 	}
 	name, _ := c.Arguments["name"].(string)
-	name = strings.TrimSpace(name)
-	if name == "" {
+	if strings.TrimSpace(name) == "" {
 		return "set_artifact_preview failed: 'name' is required", true
 	}
 	if access.Store == nil {

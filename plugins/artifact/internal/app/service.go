@@ -42,6 +42,10 @@ func (s serviceAdapter) GetByID(ctx context.Context, id string) (attachments.Art
 	return ToArtifact(row), ok, err
 }
 
+func (s serviceAdapter) ArtifactSession(ctx context.Context, id string) (string, bool, error) {
+	return s.store.ArtifactSession(ctx, id)
+}
+
 func (s serviceAdapter) ListVersions(ctx context.Context, artifactID string) ([]attachments.Version, error) {
 	rows, err := s.store.ListVersions(ctx, artifactID)
 	if err != nil {

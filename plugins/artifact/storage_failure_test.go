@@ -13,13 +13,16 @@ import (
 
 	"github.com/cocofhu/grasp/internal/databasetest"
 	apperr "github.com/cocofhu/grasp/kernel/errors"
+	"github.com/cocofhu/grasp/kernel/registry"
 	toolapi "github.com/cocofhu/grasp/plugins/agent/api/tool"
 	"github.com/cocofhu/grasp/plugins/artifact"
 	"github.com/cocofhu/grasp/plugins/artifact/httpapi"
 	"github.com/cocofhu/grasp/plugins/artifact/tools"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/attachments"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 	transport "github.com/cocofhu/grasp/plugins/http/artifacts"
 	toolregistry "github.com/cocofhu/grasp/plugins/mcp/api"
+	"github.com/cocofhu/grasp/plugins/storage/filestore"
 )
 
 func versionedArtifactDB(t *testing.T) *gorm.DB {
@@ -36,30 +39,35 @@ func versionedArtifactDB(t *testing.T) *gorm.DB {
 	return db
 }
 
-func TestHistoryQueryError(t *testing.T) {
-	db := versionedArtifactDB(t)
+func historyRequest(t *testing.T, db *gorm.DB, id string) func(string) *httptest.ResponseRecorder {
+	t.Helper()
 	service := artifact.New(db, 0)
-	doc, _, err := service.Store.GetRecord(t.Context(), "chat", "doc")
-	if err != nil {
-		t.Fatal(err)
-	}
 	g := gin.New()
 	httpapi.RegisterArtifactCatalog(g.Group("/api"), transport.Config{
 		Artifacts: service.API,
 		User:      func(*gin.Context) (string, bool) { return "alice", true },
 		WriteError: func(c *gin.Context, e error) {
 			var failure *apperr.Error
-			if !errors.As(e, &failure) || !apperr.IsCode(e, apperr.APIServiceUnavailable) {
+			if !errors.As(e, &failure) || (failure.Status == http.StatusServiceUnavailable && !apperr.IsCode(e, apperr.APIServiceUnavailable)) {
 				t.Fatalf("unexpected error: %v", e)
 			}
 			c.AbortWithStatus(failure.Status)
 		},
 	})
-	get := func(suffix string) *httptest.ResponseRecorder {
+	return func(suffix string) *httptest.ResponseRecorder {
 		r := httptest.NewRecorder()
-		g.ServeHTTP(r, httptest.NewRequest("GET", "/api/artifacts/"+doc.ID+suffix, nil))
+		g.ServeHTTP(r, httptest.NewRequest("GET", "/api/artifacts/"+id+suffix, nil))
 		return r
 	}
+}
+
+func TestHistoryQueryError(t *testing.T) {
+	db := versionedArtifactDB(t)
+	doc, _, err := artifact.New(db, 0).Store.GetRecord(t.Context(), "chat", "doc")
+	if err != nil {
+		t.Fatal(err)
+	}
+	get := historyRequest(t, db, doc.ID)
 	if r := get("/versions"); r.Code != 200 || !strings.Contains(r.Body.String(), "revision") {
 		t.Fatalf("baseline %d %s", r.Code, r.Body)
 	}
@@ -85,6 +93,95 @@ func TestHistoryQueryError(t *testing.T) {
 	}
 }
 
+func missingLiveFile(t *testing.T) (*gorm.DB, string) {
+	t.Helper()
+	db := versionedArtifactDB(t)
+	var id string
+	if err := db.Table("artifacts").Select("id").Where("session_id = ?", "chat").Row().Scan(&id); err != nil {
+		t.Fatal(err)
+	}
+	ref := filestore.Prefix + filestore.Text + "/" + strings.Repeat("0", 64)
+	if err := db.Exec("UPDATE artifacts SET content = ? WHERE id = ?", ref, id).Error; err != nil {
+		t.Fatal(err)
+	}
+	return db, id
+}
+
+func TestArchivedVersionSurvivesMissingLiveFile(t *testing.T) {
+	db, id := missingLiveFile(t)
+	get := historyRequest(t, db, id)
+	for _, test := range []struct {
+		path   string
+		status int
+		body   string
+	}{
+		{"/content", http.StatusServiceUnavailable, ""},
+		{"/versions", http.StatusOK, `"revision":1`},
+		{"/versions/1/content", http.StatusOK, `"content":"v1"`},
+		{"/raw?revision=1", http.StatusOK, "v1"},
+		{"/versions/9/content", http.StatusNotFound, ""},
+		{"/versions/0/content", http.StatusBadRequest, ""},
+	} {
+		if r := get(test.path); r.Code != test.status || !strings.Contains(r.Body.String(), test.body) {
+			t.Errorf("GET %s: %d %s", test.path, r.Code, r.Body)
+		}
+	}
+	if err := artifact.New(db, 0).API().DeleteByID(t.Context(), id); err != nil {
+		t.Fatalf("delete without live payload: %v", err)
+	}
+	if r := get("/versions"); r.Code != http.StatusNotFound {
+		t.Errorf("history after removal: %d", r.Code)
+	}
+}
+
+type archivedReply struct{ files []attachments.Attachment }
+
+func (*archivedReply) LockReply(context.Context, attachments.DeliveryTarget) error { return nil }
+
+func (r *archivedReply) AppendDeliveryToReply(_ context.Context, _, _, _ string, file attachments.Attachment) error {
+	r.files = append(r.files, file)
+	return nil
+}
+
+func TestSendArchivedVersionSurvivesMissingLiveFile(t *testing.T) {
+	db, id := missingLiveFile(t)
+	out, err := artifact.Register(registry.Env{}, artifact.Inputs{
+		DB: db, LockSession: func(context.Context, string) error { return nil },
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	reply := &archivedReply{}
+	files := out.Provider.Delivery(attachments.DeliveryOptions{
+		Replies: reply,
+		CurrentTurn: func(context.Context, string) (attachments.Turn, error) {
+			return attachments.Turn{SessionID: "chat", TurnID: "turn"}, nil
+		},
+	})
+	host := artifactToolHost{toolregistry.ArtifactAccess{Store: out.Service, Files: files}}
+	var send toolapi.Handler
+	for _, item := range tools.Bind(host) {
+		if item.Name == "send_artifact" {
+			send = item.Call
+		}
+	}
+	if send == nil {
+		t.Fatal("send_artifact missing")
+	}
+	invoke := func(sessionID string, revision int) (string, bool) {
+		return send(t.Context(), toolapi.Invocation{SessionID: sessionID, Arguments: map[string]any{"artifact_id": id, "revision": revision}})
+	}
+	if msg, bad := invoke("other", 1); !bad || !strings.Contains(msg, "scope") {
+		t.Errorf("wrong session: %q", msg)
+	}
+	if _, bad := invoke("chat", 2); !bad {
+		t.Error("sent the missing live file")
+	}
+	if msg, bad := invoke("chat", 1); bad || len(reply.files) != 1 || reply.files[0].ArtifactID != id || reply.files[0].Revision != 1 {
+		t.Errorf("send v1: %q, reply %+v", msg, reply.files)
+	}
+}
+
 func TestCanceledArtifactLookup(t *testing.T) {
 	svc := artifact.New(versionedArtifactDB(t), 0).API()
 	ctx, cancel := context.WithCancel(t.Context())
@@ -95,6 +192,9 @@ func TestCanceledArtifactLookup(t *testing.T) {
 	if _, found, err := svc.GetByID(ctx, "missing"); found || !errors.Is(err, context.Canceled) {
 		t.Fatalf("GetByID: %v, %v", found, err)
 	}
+	if _, found, err := svc.ArtifactSession(ctx, "missing"); found || !errors.Is(err, context.Canceled) {
+		t.Fatalf("ArtifactSession: %v, %v", found, err)
+	}
 	if _, found, err := svc.GetVersion(ctx, "missing", 1); found || !errors.Is(err, context.Canceled) {
 		t.Fatalf("GetVersion: %v, %v", found, err)
 	}
@@ -103,16 +203,16 @@ func TestCanceledArtifactLookup(t *testing.T) {
 	}
 }
 
-type listingHost struct{ store toolregistry.ArtifactStore }
+type artifactToolHost struct{ access toolregistry.ArtifactAccess }
 
-func (h listingHost) ArtifactAccess(string, string) (toolregistry.ArtifactAccess, error) {
-	return toolregistry.ArtifactAccess{Store: h.store}, nil
+func (h artifactToolHost) ArtifactAccess(string, string) (toolregistry.ArtifactAccess, error) {
+	return h.access, nil
 }
 
 func TestMCPListQueryError(t *testing.T) {
 	db := versionedArtifactDB(t)
 	var list, read toolapi.Handler
-	for _, item := range tools.Bind(listingHost{artifact.New(db, 0).API()}) {
+	for _, item := range tools.Bind(artifactToolHost{toolregistry.ArtifactAccess{Store: artifact.New(db, 0).API()}}) {
 		if item.Name == "list_artifacts" {
 			list = item.Call
 		} else if item.Name == "read_artifact" {

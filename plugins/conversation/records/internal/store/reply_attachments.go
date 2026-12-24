@@ -42,7 +42,7 @@ func (s *FileDeliveryReplies) patch(ctx context.Context, sessionID, turnID, cont
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		reply = conversationschema.ConversationMessage{ID: id, SessionID: sessionID, Role: messageapi.ConversationMessageRoleAssistant, TurnID: turnID, ContextID: contextID, CreatedAt: time.Now()}
 		change(&reply)
-		return db.Create(&reply).Error
+		return requireReplyWrite(db.Create(&reply))
 	}
 	if err != nil {
 		return err
@@ -51,7 +51,20 @@ func (s *FileDeliveryReplies) patch(ctx context.Context, sessionID, turnID, cont
 		return errors.New("turn already settled")
 	}
 	change(&reply)
-	return db.Model(&reply).Select(cols).Updates(&reply).Error
+	result := db.Model(&reply).Select(cols).Updates(&reply)
+	// Appending a file always changes the row. An identical interaction
+	// rewrite can be a no-op on MySQL.
+	if len(cols) == 1 && cols[0] == "files" {
+		return requireReplyWrite(result)
+	}
+	return result.Error
+}
+
+func requireReplyWrite(result *gorm.DB) error {
+	if result.Error == nil && result.RowsAffected != 1 {
+		return errors.New("reply write did not affect one row")
+	}
+	return result.Error
 }
 
 // A later call of the same tool replaces just its own output.

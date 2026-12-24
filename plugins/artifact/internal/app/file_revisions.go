@@ -60,8 +60,7 @@ func artifactFileKind(name, media string) attachments.ArtifactKind {
 // SaveFile imports bytes from an already-authorized sandbox. File paths never
 // come from the client when serving a download; only the owning record does.
 func (s *ArtifactService) SaveFile(ctx context.Context, sessionID, name string, reader io.Reader) (artifactschema.Artifact, error) {
-	name = strings.TrimSpace(name)
-	if name == "" || strings.ContainsAny(name, "/\\\x00\r\n") || strings.Contains(name, "..") {
+	if strings.TrimSpace(name) == "" || strings.ContainsAny(name, "/\\\x00\r\n") || strings.Contains(name, "..") {
 		return artifactschema.Artifact{}, errors.New("invalid artifact name")
 	}
 	if sessionID == "" {

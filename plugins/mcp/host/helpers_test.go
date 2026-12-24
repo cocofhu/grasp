@@ -18,15 +18,3 @@ func TestHistoryLimit(t *testing.T) {
 		}
 	}
 }
-
-func TestAsBoolHelpers(t *testing.T) {
-	if !asBool(true) || !asBool("true") || !asBool("1") {
-		t.Fatal("asBool true cases")
-	}
-	if asBool(false) || asBool("no") || asBool(0) || asBool(nil) || asBool(float64(1)) {
-		t.Fatal("asBool false cases")
-	}
-	if firstNonEmpty("", "b") != "b" || firstNonEmpty("a", "b") != "a" {
-		t.Fatal("firstNonEmpty")
-	}
-}

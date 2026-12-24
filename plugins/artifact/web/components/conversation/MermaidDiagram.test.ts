@@ -233,6 +233,21 @@ describe('MermaidDiagram parse-first and sticky parse fallback (g2.1 / g2.2 / g2
     await flushMermaidQueue()
   })
 
+  it('resolves a fallback image by its exact artifact name', async () => {
+    const image = { kind: 'image', sizeBytes: 12, sessionId: 'chat', createdAt: '2026-01-01' } as const
+    const wrapper = mount(MermaidDiagram, {
+      props: {
+        diagram: { fallback_artifact: ' image.png' },
+        jsonPath: 'diagram',
+        artifacts: [{ ...image, id: 'old', name: 'image.png' }, { ...image, id: 'new', name: ' image.png' }],
+      },
+      global: { plugins: [createI18nPlugin()] },
+    })
+    await flushPromises()
+    expect(wrapper.get('[data-testid="plan-diagram-fallback-img"]').attributes('src')).toContain('/artifacts/new/download')
+    wrapper.unmount()
+  })
+
   it('g2.1: enables suppressErrorRendering and parses before render', async () => {
     const wrapper = mountDiagram()
     await flushPromises()

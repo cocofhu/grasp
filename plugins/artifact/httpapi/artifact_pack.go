@@ -66,7 +66,7 @@ func (h *artifactRoutes) PackSessionArtifacts(c *gin.Context) {
 
 func (h *artifactRoutes) writeArtifactsZIP(c *gin.Context, dest io.Writer, dir string, arts []attachments.Artifact) error {
 	zw := zip.NewWriter(dest)
-	used := map[string]int{}
+	used := make(zipEntries, len(arts))
 	for _, a := range arts {
 		if err := c.Request.Context().Err(); err != nil {
 			_ = zw.Close()
@@ -77,13 +77,8 @@ func (h *artifactRoutes) writeArtifactsZIP(c *gin.Context, dest io.Writer, dir s
 			_ = zw.Close()
 			return err
 		}
-		base := zipMemberBaseName(a.Name)
-		name := base
-		if used[base] > 0 {
-			name = fmt.Sprintf("%s_%d", base, used[base])
-		}
-		used[base]++
-		header := &zip.FileHeader{Name: safeZipEntry(dir, name), Method: zip.Deflate}
+		entry := used.reserve(safeZipEntry(dir, a.Name))
+		header := &zip.FileHeader{Name: entry, Method: zip.Deflate}
 		kind := attachments.ArtifactKind(a.Kind)
 		if kind == attachments.ArtifactKindVideo || kind == attachments.ArtifactKindAudio || kind == attachments.ArtifactKindImage || kind == attachments.ArtifactKindFile {
 			header.Method = zip.Store
@@ -103,6 +98,20 @@ func (h *artifactRoutes) writeArtifactsZIP(c *gin.Context, dest io.Writer, dir s
 		}
 	}
 	return zw.Close()
+}
+
+// zipEntries tracks final paths, including generated suffixes and fallback names.
+// Each value is the next suffix to try when the same path is encountered again.
+type zipEntries map[string]int
+
+func (used zipEntries) reserve(base string) string {
+	entry := base
+	for used[entry] != 0 {
+		entry = fmt.Sprintf("%s_%d", base, used[base])
+		used[base]++
+	}
+	used[entry] = 1
+	return entry
 }
 
 // zipMemberBaseName keeps the artifact basename (incl. extension) but strips

@@ -102,6 +102,18 @@ func TestDeliveryWriteFailuresRollBackAndRetryOnce(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	for _, table := range []string{"conversation_messages", "chat_stream_frames"} {
+		if err := db.Exec("CREATE TRIGGER ignore_delivery BEFORE INSERT ON " + table + " BEGIN SELECT RAISE(IGNORE); END").Error; err != nil {
+			t.Fatal(err)
+		}
+		if inserted, err := commitFile(t, db, target); err == nil || inserted {
+			t.Fatalf("ignored %s insert reported as committed: %t, %v", table, inserted, err)
+		}
+		checkPublication(t, db, 0)
+		if err := db.Exec("DROP TRIGGER ignore_delivery").Error; err != nil {
+			t.Fatal(err)
+		}
+	}
 	for _, want := range []bool{true, false} {
 		if inserted, err := commitFile(t, db, target); err != nil || inserted != want {
 			t.Fatalf("inserted = %t, want %t: %v", inserted, want, err)

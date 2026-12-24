@@ -15,7 +15,7 @@ func sessionArtifactWriter(t *testing.T, s *Service, id string) (*attachments.Ca
 	t.Helper()
 	out := plugintest.Assemble(t, s.db).Artifacts
 	h := mcptest.NewHost(out.Service)
-	h.SetArtifactDelivery(out.Delivery(attachments.DeliveryOptions{CurrentTurn: s.CurrentArtifactTurn}), s.CurrentArtifactTurn)
+	h.SetArtifactDelivery(out.Delivery(attachments.DeliveryOptions{CurrentTurn: s.CurrentConversationTurn}), s.CurrentConversationTurn)
 	token := mcptest.Grant(h, id)
 	t.Cleanup(func() { mcptest.End(h, id) })
 	h.SetActiveSession(id, &grantsapi.AgentCapabilities{Tools: []string{"write_artifact"}})
@@ -50,7 +50,7 @@ func TestArtifactWritesTrackConversationTurns(t *testing.T) {
 			t.Fatal(err)
 		}
 		waitFor(t, "chat started", g.started)
-		turn, err := s.CurrentArtifactTurn(t.Context(), id)
+		turn, err := s.CurrentConversationTurn(t.Context(), id)
 		if err != nil || turn.TurnID == "" || turn.TurnID == previous {
 			t.Fatal(err, turn.TurnID)
 		}

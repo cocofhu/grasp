@@ -41,8 +41,8 @@ type fileMetadataStore struct {
 	row attachments.Artifact
 }
 
-func (s *fileMetadataStore) GetByID(_ context.Context, id string) (attachments.Artifact, bool, error) {
-	return s.row, id == s.row.ID, nil
+func (s *fileMetadataStore) ArtifactSession(_ context.Context, id string) (string, bool, error) {
+	return s.row.SessionID, id == s.row.ID, nil
 }
 func (s *fileMetadataStore) GetRecord(_ context.Context, session, name string) (attachments.Artifact, bool, error) {
 	return s.row, session == s.row.SessionID && name == s.row.Name, nil

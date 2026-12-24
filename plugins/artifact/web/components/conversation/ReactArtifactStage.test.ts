@@ -327,6 +327,22 @@ describe('ReactArtifactStage', () => {
     wrapper.unmount()
   })
 
+  it('opens the exact pinned file when another name differs only by a leading space', async () => {
+    const name = ' report.html'
+    const wrapper = mount(ReactArtifactStage, {
+      props: {
+        artifacts: [art({ id: 'old', name: 'report.html' }), art({ id: 'new', name })],
+        previewArtifact: name,
+        sessionId: 'exact-pin',
+      },
+      global: { plugins: [i18n()], stubs },
+    })
+    await flushPromises()
+    expect(wrapper.get('[data-testid="react-artifact-tab- report.html"]').attributes('aria-selected')).toBe('true')
+    expect(wrapper.find('[data-testid="react-artifact-tab-report.html"]').exists()).toBe(false)
+    wrapper.unmount()
+  })
+
   it('pins a preview tab when previewArtifact is set without dropping other open tabs', async () => {
     const first = art({ id: 'a1', name: 'page.html', kind: 'html', revision: 1, updatedAt: 't1' })
     const note = art({ id: 'a2', name: 'research.json', kind: 'json' })
