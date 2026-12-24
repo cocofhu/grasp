@@ -31,7 +31,7 @@ func mountRoutes(groups func(string) mount.Groups, h *handlers.Handlers, inputs 
 	routes_sandbox.Mount(groups("sandbox"), h)
 	routes_agent_loop.Mount(groups("agent-loop"), h)
 	routes_artifact.Mount(groups("artifact"), h)
-	routes_reference.Mount(groups("reference"), h)
+	routes_reference.Mount(groups("reference").WithParts("conversation", "github", "artifact"), h)
 	routes_workspace_changes.Mount(groups("workspace-changes"), h)
 	routes_page_harness.Mount(groups("page-harness"), h)
 	routes_web.Mount(groups("web"), h)

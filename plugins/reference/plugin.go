@@ -11,6 +11,7 @@ type Inputs struct {
 }
 
 type Outputs struct {
+	ReadHelp   api.ReadHelp
 	References chatref.ReferenceService
 }
 
@@ -20,5 +21,11 @@ func Register(_ registry.Env, in Inputs) (Outputs, error) {
 	if err != nil {
 		return Outputs{}, err
 	}
-	return Outputs{References: m}, nil
+	out := Outputs{References: m}
+	for _, src := range in.Sources {
+		if src.Help.String() != "" {
+			out.ReadHelp.Notes = append(out.ReadHelp.Notes, src.Help)
+		}
+	}
+	return out, nil
 }

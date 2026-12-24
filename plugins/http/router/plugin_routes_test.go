@@ -14,15 +14,15 @@ import (
 func TestCompiledReferenceEndpointsWithoutServices(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	r := newPlatform(&handlers.Handlers{}, nil)
-	for _, path := range []string{
-		"/api/conversations/references/search",
-		"/api/conversations/id/references/search",
-		"/mcp/sessions/id/references/ref",
+	for path, owner := range map[string]string{
+		"/api/conversations/references/search":    "reference",
+		"/api/conversations/id/references/search": "reference",
+		"/mcp/sessions/id/references/ref":         "reference/artifact",
 	} {
 		w := httptest.NewRecorder()
 		r.ServeHTTP(w, httptest.NewRequest(http.MethodGet, path, nil))
 		want := http.StatusNotFound
-		if plugintest.Selected("reference") {
+		if plugintest.Selected(owner) {
 			want = http.StatusServiceUnavailable
 		}
 		if w.Code != want {

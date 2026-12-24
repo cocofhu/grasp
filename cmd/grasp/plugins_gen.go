@@ -275,6 +275,7 @@ func loadFeatures(host *registry.Host, boot config.Bootstrap, out services, resu
 			return fmt.Errorf("connect http: %w", err)
 		}
 		tools := result.Mcp.Host.ToolInputs()
+		tools.Reference.ReadHelp = feature_referenceOut.ReadHelp
 		if err := result.Mcp.Host.InstallTools(tools); err != nil {
 			return err
 		}

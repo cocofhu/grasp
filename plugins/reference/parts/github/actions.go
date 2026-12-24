@@ -2,6 +2,7 @@ package github
 
 import (
 	"context"
+	"embed"
 	"errors"
 	"fmt"
 	"net/http"
@@ -140,6 +141,11 @@ func githubDeniedReason(l i18n.Tag, reason string) string {
 	}
 }
 
+//go:embed locales
+var files embed.FS
+
+var readHelp = i18n.MustLoad(files).Key("read_help")
+
 type Inputs struct {
 	Endpoint hostingapi.GitHubEndpoint
 	Token    hostingapi.GitHubReferenceAccess
@@ -150,7 +156,7 @@ func Install(in Inputs) ([]api.Contribution, error) {
 		return nil, errors.New("missing GitHub endpoint or credential resolver")
 	}
 	client := referenceAccess{client: NewReferenceClient(in.Endpoint.BaseURL, in.Endpoint.Client), Token: in.Token}
-	return []api.Contribution{{Kind: chatref.ReferenceKindGitHubIssue, Entry: source.IssueOrPull(githubActions(client, chatref.ReferenceKindGitHubIssue))},
+	return []api.Contribution{{Help: readHelp, Kind: chatref.ReferenceKindGitHubIssue, Entry: source.IssueOrPull(githubActions(client, chatref.ReferenceKindGitHubIssue))},
 		{Kind: chatref.ReferenceKindGitHubPR, Entry: source.IssueOrPull(githubActions(client, chatref.ReferenceKindGitHubPR))},
 		{Kind: chatref.ReferenceKindGitHubDiscussion, Entry: source.Discussion(githubActions(client, chatref.ReferenceKindGitHubDiscussion))},
 	}, nil

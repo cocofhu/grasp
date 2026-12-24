@@ -126,8 +126,8 @@ export interface components {
             updatedAt?: string;
         };
         /**
-         * @description Lightweight artifact metadata for list endpoints. Does **not** include
-         *     `content` (use GET /artifacts/{id}/content for full body).
+         * @description Lightweight artifact metadata without the content body. Sessions return
+         *     an empty list when the product does not support artifacts.
          */
         ArtifactListItem: {
             /** Format: date-time */

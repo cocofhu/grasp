@@ -3,6 +3,7 @@ package artifact
 import (
 	"cmp"
 	"context"
+	"embed"
 	"errors"
 	"fmt"
 	"io"
@@ -147,6 +148,11 @@ with urllib.request.urlopen(request, timeout=60) as response:
 PY`, "/references/"+url.PathEscape(refID))
 }
 
+//go:embed locales
+var files embed.FS
+
+var readHelp = i18n.MustLoad(files).Key("read_help")
+
 type Inputs struct{ Artifacts attachments.ReferenceAccess }
 
 func Install(in Inputs) ([]api.Contribution, error) {
@@ -154,5 +160,5 @@ func Install(in Inputs) ([]api.Contribution, error) {
 	if artifacts == nil {
 		return nil, errors.New("missing artifact reader")
 	}
-	return []api.Contribution{{Kind: chatref.ReferenceKindArtifact, Entry: source.New(artifactActions(artifacts))}}, nil
+	return []api.Contribution{{Help: readHelp, Kind: chatref.ReferenceKindArtifact, Entry: source.New(artifactActions(artifacts))}}, nil
 }

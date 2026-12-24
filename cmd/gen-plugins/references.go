@@ -26,6 +26,9 @@ func (p *product) projectReferences(doc object) error {
 		return nil
 	}
 	parts := p.Parts["reference"]
+	if !slices.Contains(parts, "github") {
+		removeGitHubFilters(at(doc, "paths"))
+	}
 	var lanes, kinds []any
 	var candidates []any
 	builtin := make(map[string]bool)
@@ -79,3 +82,23 @@ func (p *product) projectReferences(doc object) error {
 }
 
 func refSchema(name string) object { return object{"$ref": "#/components/schemas/" + name} }
+
+// These two filters have no meaning outside the GitHub search lane.
+func removeGitHubFilters(paths object) {
+	for name, raw := range paths {
+		if !strings.HasSuffix(name, "/references/search") {
+			continue
+		}
+		path, _ := raw.(object)
+		op := at(path, "get")
+		params, ok := op["parameters"].([]any)
+		if !ok {
+			continue
+		}
+		op["parameters"] = slices.DeleteFunc(params, func(item any) bool {
+			param, _ := item.(object)
+			ref := param["$ref"]
+			return ref == "#/components/parameters/ReferenceKindQuery" || ref == "#/components/parameters/ReferenceStateQuery"
+		})
+	}
+}

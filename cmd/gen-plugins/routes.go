@@ -19,7 +19,11 @@ func renderRoutes(plugins []buildmanifest.Plugin, adapters map[string]*adapter) 
 		}
 		alias := "routes_" + strings.ReplaceAll(p.Name, "-", "_")
 		fmt.Fprintf(&source, "%s %q\n", alias, "github.com/cocofhu/grasp/plugins/"+p.Name+"/routes")
-		fmt.Fprintf(&mounts, "%s.Mount(groups(%q),%s)\n", alias, p.Name, adapters[p.Name].args(&fields, p.Name, alias, "h"))
+		group := fmt.Sprintf("groups(%q)", p.Name)
+		if len(p.Parts) > 0 {
+			group += ".WithParts(" + strings.Join(quoted(p.Parts), ",") + ")"
+		}
+		fmt.Fprintf(&mounts, "%s.Mount(%s,%s)\n", alias, group, adapters[p.Name].args(&fields, p.Name, alias, "h"))
 	}
 	fmt.Fprintf(&source, ")\ntype RouteInputs struct{\n%s}\nfunc mountRoutes(groups func(string) mount.Groups,h *handlers.Handlers,inputs RouteInputs){\n%s}\n", fields.String(), mounts.String())
 	return format.Source([]byte(source.String()))

@@ -184,7 +184,7 @@ func checkMinimalComponents(t *testing.T, components object) {
 
 func TestReferenceDownloadFollowsArtifactSource(t *testing.T) {
 	const path = "/mcp/sessions/{sessionId}/references/{refId}"
-	for _, manifest := range []string{"profiles/full.yaml", "cmd/gen-plugins/testdata/web-without-artifact-with-reference.yaml"} {
+	for _, manifest := range []string{"profiles/full.yaml", "profiles/development.yaml", "cmd/gen-plugins/testdata/web-without-artifact-with-reference.yaml"} {
 		out := t.TempDir()
 		if err := writeProduct("../..", manifest, out); err != nil {
 			t.Fatal(err)
@@ -204,11 +204,28 @@ func TestReferenceDownloadFollowsArtifactSource(t *testing.T) {
 		read("profile.json", &profile)
 		read("openapi.json", &doc)
 		want := slices.Contains(profile.Parts["reference"], "artifact")
+		checkReferenceFilters(t, doc, slices.Contains(profile.Parts["reference"], "github"))
 		if (at(doc, "paths", path) != nil) != want || slices.Contains(profile.Routes, "GET "+path) != want {
 			t.Fatalf("%s: artifact download availability should be %t", manifest, want)
 		}
 		if at(doc, "paths", "/conversations/{id}/references/search") == nil {
 			t.Fatal("missing conversation reference search")
+		}
+	}
+}
+
+func checkReferenceFilters(t *testing.T, doc object, enabled bool) {
+	t.Helper()
+	for path := range at(doc, "paths") {
+		if !strings.HasSuffix(path, "/references/search") {
+			continue
+		}
+		params := at(doc, "paths", path, "get")["parameters"].([]any)
+		for _, name := range []string{"ReferenceStateQuery", "ReferenceKindQuery"} {
+			has := slices.ContainsFunc(params, func(p any) bool { return p.(object)["$ref"] == "#/components/parameters/"+name })
+			if has != enabled || (at(doc, "components", "parameters", name) != nil) != enabled {
+				t.Fatalf("%s: expected %s present=%t", path, name, enabled)
+			}
 		}
 	}
 }

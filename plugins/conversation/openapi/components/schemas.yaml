@@ -850,8 +850,8 @@ TokenStatsRetryableError:
 ArtifactListItem:
   type: object
   description: |
-    Lightweight artifact metadata for list endpoints. Does **not** include
-    `content` (use GET /artifacts/{id}/content for full body).
+    Lightweight artifact metadata without the content body. Sessions return
+    an empty list when the product does not support artifacts.
   properties:
     id:
       type: string

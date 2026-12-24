@@ -85,8 +85,11 @@ func TestRoutesContract(t *testing.T) {
 		mounted[r.Method+" "+r.Path] = true
 	}
 	for _, owner := range owners {
-		active := plugintest.Selected(owner.Name)
 		for _, route := range owner.Routes {
+			active := plugintest.Selected(owner.Name)
+			if route == "GET /mcp/sessions/:sessionId/references/:refId" {
+				active = plugintest.Selected("reference/artifact")
+			}
 			method, path, _ := strings.Cut(route, " ")
 			_, normalized := ginRoutePaths(path)
 			key := method + " " + normalized

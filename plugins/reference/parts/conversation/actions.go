@@ -2,6 +2,7 @@ package conversation
 
 import (
 	"context"
+	"embed"
 	"errors"
 	"net/http"
 	"strconv"
@@ -130,6 +131,11 @@ func renderSession(l i18n.Tag, ref chatref.Reference, history conversationapi.Re
 	return b.String()
 }
 
+//go:embed locales
+var files embed.FS
+
+var readHelp = i18n.MustLoad(files).Key("read_help")
+
 type Inputs struct {
 	Sessions conversationapi.ReferenceIndex
 	History  conversationapi.ReferenceReader
@@ -140,5 +146,5 @@ func Install(in Inputs) ([]api.Contribution, error) {
 	if sessions == nil || history == nil {
 		return nil, errors.New("missing conversation index or history")
 	}
-	return []api.Contribution{{Kind: chatref.ReferenceKindConversation, Entry: source.New(conversationActions(sessions, history))}}, nil
+	return []api.Contribution{{Help: readHelp, Kind: chatref.ReferenceKindConversation, Entry: source.New(conversationActions(sessions, history))}}, nil
 }

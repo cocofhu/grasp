@@ -26,7 +26,9 @@ func Mount(g mount.Groups, h Handlers) {
 	g.API.GET("/conversations/references/search", search(h, true))
 	g.Conversation.GET("/references/search", session)
 	g.Embed.GET("/references/search", session)
-	g.Public.GET("/mcp/sessions/:sessionId/references/:refId", download(h))
+	if g.HasPart("artifact") {
+		g.Public.GET("/mcp/sessions/:sessionId/references/:refId", download(h))
+	}
 }
 
 // download streams only the revision attached to the destination session.

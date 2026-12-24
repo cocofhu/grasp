@@ -5,8 +5,7 @@ info:
   description: |
     OpenAPI contract for selected platform endpoints.
 
-    **Pagination pattern (shared):** GET /api/artifacts,
-    and GET /api/installation/audit always return the paginated
+    **Pagination pattern (shared):** GET /api/installation/audit returns the paginated
     envelope `{ items, total, page, pageSize, hasMore }` as implemented in
     `plugins/http/handlers/pagination.go` (`parsePagination`, `paginatedResponse`).
     Omitted `page` / `pageSize` default to `1` / `20`; `maxPageSize=100`;

@@ -19,6 +19,7 @@ import (
 	"github.com/cocofhu/grasp/internal/plugintest"
 	"github.com/cocofhu/grasp/kernel/lifecycle"
 	"github.com/cocofhu/grasp/kernel/registry"
+	"github.com/cocofhu/grasp/plugins/agent/api/grants"
 	toolapi "github.com/cocofhu/grasp/plugins/agent/api/tool"
 	"github.com/cocofhu/grasp/plugins/http/handlers"
 	mcp "github.com/cocofhu/grasp/plugins/mcp/host"
@@ -104,6 +105,13 @@ func TestCompiledRuntimeBindings(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	source := components.AgentLoop.SessionSource
+	components.AgentLoop.SessionSource = func(id string) (*grants.AgentCapabilities, bool) {
+		if id == "catalog" {
+			return &grants.AgentCapabilities{Tools: []string{"read_reference", "get_history"}}, true
+		}
+		return source(id)
+	}
 	components.Mcp.Host.AddScopeSource(func(id string) (string, bool, bool) {
 		return "test-token", id == "unbound", id == "unbound"
 	})
@@ -153,6 +161,7 @@ func TestCompiledRuntimeBindings(t *testing.T) {
 	}
 	checkPageHarness(t, router, h)
 	checkArtifactMount(t, components, router)
+	checkReferenceCatalog(t, components.Mcp.Host, router)
 	if h.WebEnabled != plugintest.Selected("web") {
 		t.Fatalf("Web delivery enabled=%t", h.WebEnabled)
 	}
@@ -347,5 +356,36 @@ func checkArtifactMount(t *testing.T, components runtimePlugins, first http.Hand
 	}
 	if _, found, err := store.LookupContent(t.Context(), sessionID, "probe.txt"); err != nil || found {
 		t.Fatalf("after cleanup: %t %v", found, err)
+	}
+}
+
+func checkReferenceCatalog(t *testing.T, host *mcp.Host, router http.Handler) {
+	t.Helper()
+	w := httptest.NewRecorder()
+	router.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/mcp/sessions/catalog/references/ref", nil))
+	if (w.Code == http.StatusUnauthorized) != plugintest.Selected("reference/artifact") || (w.Code != http.StatusNotFound && w.Code != http.StatusUnauthorized) {
+		t.Fatalf("unexpected reference download status %d", w.Code)
+	}
+	status, raw := host.ServeRPC("catalog", "", []byte(`{"jsonrpc":"2.0","id":1,"method":"tools/list"}`))
+	var response struct {
+		Result struct {
+			Tools []struct{ Name, Description string }
+		}
+	}
+	if status != http.StatusOK || json.Unmarshal(raw, &response) != nil {
+		t.Fatalf("list tools: %d %s", status, raw)
+	}
+	descriptions := map[string]string{}
+	for _, tool := range response.Result.Tools {
+		descriptions[tool.Name] = tool.Description
+	}
+	desc, ok := descriptions["read_reference"]
+	if descriptions["get_history"] == "" || ok != plugintest.Selected("reference") {
+		t.Fatalf("unexpected conversation tools: %v", descriptions)
+	}
+	for part, text := range map[string]string{"conversation": "For a session", "artifact": "pinned revision", "github": "GitHub"} {
+		if strings.Contains(desc, text) != plugintest.Selected("reference/"+part) {
+			t.Errorf("unexpected %s help: %s", part, desc)
+		}
 	}
 }
