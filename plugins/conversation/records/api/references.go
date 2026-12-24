@@ -2,12 +2,16 @@ package api
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"github.com/cocofhu/grasp/kernel/i18n"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/chatref"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/message"
 )
+
+// ErrReferenceTargetNotFound also covers sessions outside the caller's scope.
+var ErrReferenceTargetNotFound = errors.New("reference target not found")
 
 // ReferenceCandidate is a session a user may reference. It never carries message text.
 type ReferenceCandidate struct {

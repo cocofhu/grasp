@@ -74,6 +74,8 @@ func prepareSession(ctx context.Context, sessions conversationapi.ReferenceIndex
 		// Another user's session answers exactly like a missing one.
 		if other, err := sessions.ReferenceTarget(ctx, scope.UserID, target); err == nil {
 			return chatref.Reference{Kind: chatref.ReferenceKindConversation, Target: other.ID, Title: other.Title}, nil
+		} else if !errors.Is(err, conversationapi.ErrReferenceTargetNotFound) {
+			return chatref.Reference{}, apperr.Wrap(err, http.StatusServiceUnavailable, apperr.APIServiceUnavailable, "could not load the referenced session", nil)
 		}
 	}
 	return chatref.Reference{}, apperr.New(http.StatusNotFound, referencecodes.ReferenceSessionNotFound, "referenced session not found", nil)
@@ -82,7 +84,10 @@ func prepareSession(ctx context.Context, sessions conversationapi.ReferenceIndex
 func pinSession(ctx context.Context, sessions conversationapi.ReferenceIndex, scope chatref.ReferenceScope, ref chatref.Reference) chatref.Reference {
 	other, err := sessions.ReferenceTarget(ctx, scope.UserID, ref.Target)
 	if err != nil {
-		ref.Error = chatref.ReferenceErrorDeleted
+		ref.Error = snapshotUnavailable
+		if errors.Is(err, conversationapi.ErrReferenceTargetNotFound) {
+			ref.Error = chatref.ReferenceErrorDeleted
+		}
 		return ref
 	}
 	ref.Title = other.Title

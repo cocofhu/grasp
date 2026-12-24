@@ -19,6 +19,9 @@ const postgresDialectName = "postgres"
 func (s *Records) ReadReferenceTarget(ctx context.Context, userID, target string) (api.ReferenceTarget, error) {
 	var other conversationschema.Conversation
 	err := s.db.For(ctx).WithContext(ctx).Select("id", "title").Where("id = ? AND user_id = ?", target, userID).First(&other).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return api.ReferenceTarget{}, api.ErrReferenceTargetNotFound
+	}
 	return api.ReferenceTarget{ID: other.ID, Title: other.Title}, err
 }
 
