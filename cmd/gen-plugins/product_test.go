@@ -37,7 +37,7 @@ func TestProductsAreReproducibleAndTrimmed(t *testing.T) {
 			}
 			var profile product
 			var api struct {
-				Paths      map[string]json.RawMessage
+				Paths      map[string]object
 				Components object
 			}
 			if err := json.Unmarshal(inventory, &profile); err != nil {
@@ -47,27 +47,7 @@ func TestProductsAreReproducibleAndTrimmed(t *testing.T) {
 				t.Fatal(err)
 			}
 			checkReferenceContract(t, name, at(api.Components, "schemas"))
-			for _, surface := range []string{"chat", "image", "demo", "artifacts"} {
-				path := "/embed/sessions/{sessionId}/" + surface
-				want := slices.Contains(profile.Plugins, "web") && (surface != "artifacts" || slices.Contains(profile.Plugins, "artifact"))
-				raw, published := api.Paths[path]
-				if published != want || slices.Contains(profile.Routes, "GET "+path) != want {
-					t.Fatalf("wrong embed availability for %s", path)
-				}
-				if published {
-					var item object
-					if err := json.Unmarshal(raw, &item); err != nil || at(item, "get", "responses", "200") == nil {
-						t.Fatalf("expected a successful Web response for %s: %v", path, err)
-					}
-				}
-			}
-			if !slices.Contains(profile.Plugins, "web") {
-				for path := range api.Paths {
-					if strings.Contains(path, "/embed-") {
-						t.Fatalf("headless product advertises %s", path)
-					}
-				}
-			}
+			checkEmbedContract(t, profile, api.Paths)
 			if name == "minimal" {
 				checkMinimalComponents(t, api.Components)
 			}
@@ -77,6 +57,31 @@ func TestProductsAreReproducibleAndTrimmed(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func checkEmbedContract(t *testing.T, profile product, paths map[string]object) {
+	t.Helper()
+	web := slices.Contains(profile.Plugins, "web")
+	artifacts := slices.Contains(profile.Plugins, "artifact")
+	for _, surface := range []string{"chat", "image", "demo", "artifacts"} {
+		path := "/embed/sessions/{sessionId}/" + surface
+		want := web && (surface != "artifacts" || artifacts)
+		item, published := paths[path]
+		if published != want || slices.Contains(profile.Routes, "GET "+path) != want {
+			t.Fatalf("wrong embed availability for %s", path)
+		}
+		if published && at(item, "get", "responses", "200") == nil {
+			t.Fatalf("expected a successful Web response for %s", path)
+		}
+	}
+	if web {
+		return
+	}
+	for path := range paths {
+		if strings.Contains(path, "/embed-") {
+			t.Fatalf("headless product advertises %s", path)
+		}
 	}
 }
 
