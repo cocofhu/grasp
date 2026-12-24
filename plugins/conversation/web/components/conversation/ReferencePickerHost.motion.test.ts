@@ -8,6 +8,7 @@ vi.mock('@plugins/reference/web/contracts/client', () => ({ client: { session: s
 
 import ReferencePickerHost from './ReferencePickerHost.vue'
 import pages from '@/locales/zh-CN/pages.json'
+import { referenceSource } from '../../contracts/referenceSources'
 import { withoutReference } from '@/test/plugins'
 
 const session = (i: number) => ({ kind: 'conversation', target: `s${i}`, title: `会话 ${i}`, status: 'running', lastActiveAt: '2026-10-30T10:00:00Z' })
@@ -107,6 +108,11 @@ describe('ReferencePickerHost motion', () => {
     const icon = (target: string) => w.find(`[data-testid="conversation-reference-option-${target}"] .ref-picker__icon`)
     expect(icon('s0').attributes('data-icon')).toBe('chat')
     expect(icon('s0').classes().some((c) => c.startsWith('ref-tone'))).toBe(false)
+    expect(w.find('.ref-picker__list').classes()).toContain('scroll-area')
+    if (!referenceSource('github_issue')) {
+      expect(icon('acme/web#1').exists()).toBe(false)
+      return
+    }
     expect(icon('acme/web#1').attributes('data-icon')).toBe('circle')
     expect(icon('acme/web#1').classes()).toContain('ref-tone--open')
     expect(icon('acme/web#2').attributes('data-icon')).toBe('check')
@@ -114,7 +120,6 @@ describe('ReferencePickerHost motion', () => {
     expect(icon('acme/web#3').attributes('data-icon')).toBe('branch')
     expect(icon('acme/web#4').attributes('data-icon')).toBe('git')
     expect(icon('acme/web#4').classes()).toContain('ref-tone--merged')
-    expect(w.find('.ref-picker__list').classes()).toContain('scroll-area')
   })
 
   it.skipIf(withoutReference)('slides the highlight to the selected row and scrolls it into view smoothly', async () => {

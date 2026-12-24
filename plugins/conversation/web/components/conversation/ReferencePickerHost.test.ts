@@ -10,6 +10,7 @@ import ReferencePickerHost from './ReferencePickerHost.vue'
 import errors from 'virtual:grasp/error-messages/zh-CN'
 import pages from '@/locales/zh-CN/pages.json'
 import { i18n } from '@/plugins/api/shared/i18n'
+import { referenceSource, visibleReferenceSources } from '../../contracts/referenceSources'
 import { withoutReference } from '@/test/plugins'
 
 // Plugin page keys are added to the host JSON by Vite.
@@ -48,7 +49,10 @@ function mountPicker(props: Partial<{ query: string; taken: string[]; full: bool
 }
 
 const badge = (w: ReturnType<typeof mountPicker>, key: string) => w.find(`[data-testid="conversation-reference-tab-${key}"] .ref-picker__count`)
-const COUNTED = ['conversation', 'issue', 'pr']
+const github = !!referenceSource('github_issue')
+const hasArtifact = !!referenceSource('artifact')
+const COUNTED = github ? ['conversation', 'issue', 'pr'] : ['conversation']
+const expectedCounts = (conversation: string, issue: string, pr: string) => github ? [conversation, issue, pr] : [conversation]
 const counts = (w: ReturnType<typeof mountPicker>) => COUNTED.map((key) => badge(w, key).text())
 const states = (w: ReturnType<typeof mountPicker>) => COUNTED.map((key) => badge(w, key).attributes('data-state'))
 
@@ -72,7 +76,12 @@ describe('ReferencePickerHost', () => {
     const text = w.text()
     expect(text).toContain('会话 1')
     expect(text).not.toContain('会话 0')
-    expect(w.findAll('[role="option"]').length).toBe(5 + 1 + 1 + 1)
+    expect(w.findAll('[role="option"]').length).toBe(github ? 8 : 6)
+    if (!github) {
+      expect(text).not.toContain('#2 T2')
+      expect(search.mock.calls.some(([, p]) => p.lane === 'github')).toBe(false)
+      return
+    }
     expect(text).toContain('#2 T2')
     expect(search).toHaveBeenCalledWith('me', expect.objectContaining({ lane: 'github', state: 'open', page: 1 }), expect.anything())
   })
@@ -102,7 +111,12 @@ describe('ReferencePickerHost', () => {
     expect(w.findAll('[role="option"]').length).toBe(4)
     ;(w.vm as any).cycleTab(1)
     await settle()
-    expect(search).toHaveBeenLastCalledWith('me', expect.objectContaining({ lane: 'github', kind: 'github_issue' }), expect.anything())
+    if (github) {
+      expect(search).toHaveBeenLastCalledWith('me', expect.objectContaining({ lane: 'github', kind: 'github_issue' }), expect.anything())
+    } else {
+      const next = hasArtifact ? 'artifact' : 'all'
+      expect(w.get(`[data-testid="conversation-reference-tab-${next}"]`).classes()).toContain('ref-picker__tab--on')
+    }
   })
 
   it.skipIf(withoutReference)('jumps from "more" to the tab and filters by state', async () => {
@@ -113,6 +127,11 @@ describe('ReferencePickerHost', () => {
     await more.trigger('click')
     await settle()
     expect(w.find('[data-testid="conversation-reference-tab-conversation"]').classes()).toContain('ref-picker__tab--on')
+    if (!github) {
+      expect(w.find('[data-testid="conversation-reference-tab-pr"]').exists()).toBe(false)
+      expect(w.find('[role="radio"]').exists()).toBe(false)
+      return
+    }
     await w.find('[data-testid="conversation-reference-tab-pr"]').trigger('click')
     await settle()
     expect(w.find('[data-testid="conversation-reference-tab-pr"]').text()).toContain('9')
@@ -128,6 +147,11 @@ describe('ReferencePickerHost', () => {
     })
     const w = mountPicker({ taken: ['acme/web#1'] })
     await settle()
+    if (!github) {
+      for (const key of ['issue', 'pr', 'discussion']) expect(badge(w, key).exists()).toBe(false)
+      expect(badge(w, 'conversation').text()).toBe('1')
+      return
+    }
     for (const key of ['issue', 'pr', 'all', 'conversation', 'issue']) {
       await w.find(`[data-testid="conversation-reference-tab-${key}"]`).trigger('click')
       await settle()
@@ -150,19 +174,24 @@ describe('ReferencePickerHost', () => {
     })
     const w = mountPicker()
     await settle()
-    expect(badge(w, 'discussion').text()).toBe('0')
+    expect(badge(w, 'discussion').exists()).toBe(github)
+    expect(badge(w, 'artifact').exists()).toBe(hasArtifact)
+    if (github) {
+      expect(badge(w, 'discussion').text()).toBe('0')
+      await w.get('[data-testid="conversation-reference-tab-discussion"]').trigger('click')
+      await w.findAll('[role="radio"]')[1]!.trigger('click')
+      await settle()
+      await w.get('[data-testid="conversation-reference-option-acme/web#10"]').trigger('click')
+      expect(w.emitted('pick')?.[0]?.[0]).toMatchObject({ kind: 'github_discussion', url: discussion.url })
+    }
+    if (!hasArtifact) return
     expect(badge(w, 'artifact').text()).toBe('1')
-    await w.get('[data-testid="conversation-reference-tab-discussion"]').trigger('click')
-    await w.findAll('[role="radio"]')[1]!.trigger('click')
-    await settle()
-    await w.get('[data-testid="conversation-reference-option-acme/web#10"]').trigger('click')
-    expect(w.emitted('pick')?.[0]?.[0]).toMatchObject({ kind: 'github_discussion', url: discussion.url })
     await w.get('[data-testid="conversation-reference-tab-artifact"]').trigger('click')
     expect(w.find('[role="radiogroup"]').exists()).toBe(false)
     const option = w.get('[data-testid="conversation-reference-option-art-report"]')
     expect(option.text()).toContain('Release review')
     await option.trigger('click')
-    expect(w.emitted('pick')?.[1]?.[0]).toMatchObject({ kind: 'artifact', target: 'art-report' })
+    expect(w.emitted('pick')?.at(-1)?.[0]).toMatchObject({ kind: 'artifact', target: 'art-report' })
   })
 
   it.skipIf(withoutReference)('keeps the highlighted compact result when the same scope is rendered again', async () => {
@@ -187,11 +216,12 @@ describe('ReferencePickerHost', () => {
     respond({ conversation: () => sessions(3), github: () => gh([], { counts: { issue: 4, pr: 2 } }) })
     const w = mountPicker()
     await settle()
-    for (const key of ['all', 'conversation', 'issue', 'pr', 'all']) {
+    for (const key of ['all', ...visibleReferenceSources().map(source => source.tab), 'all']) {
       await w.find(`[data-testid="conversation-reference-tab-${key}"]`).trigger('click')
       await settle()
       expect(badge(w, 'all').exists()).toBe(false)
-      expect(counts(w)).toEqual(['3', '4', '2'])
+      if (key !== 'all') expect(badge(w, key).exists()).toBe(true)
+      expect(counts(w)).toEqual(expectedCounts('3', '4', '2'))
     }
   })
 
@@ -199,10 +229,12 @@ describe('ReferencePickerHost', () => {
     respond({ conversation: () => sessions(2), github: () => gh([issue(1), issue(2, 'github_pr')], { counts: { issue: 6, pr: 5 } }) })
     const w = mountPicker({ initialTab: 'conversation' })
     await settle()
-    const ghCall = search.mock.calls.find((c) => c[1].lane === 'github')!
-    expect(ghCall[1]).toMatchObject({ q: '', state: 'open' })
-    expect(ghCall[1].kind).toBeUndefined()
-    expect(counts(w)).toEqual(['2', '6', '5'])
+    const ghCall = search.mock.calls.find((c) => c[1].lane === 'github')
+    if (github) {
+      expect(ghCall?.[1]).toMatchObject({ q: '', state: 'open' })
+      expect(ghCall?.[1].kind).toBeUndefined()
+    } else expect(ghCall).toBeUndefined()
+    expect(counts(w)).toEqual(expectedCounts('2', '6', '5'))
     expect(w.text()).not.toContain('#1 T1')
     expect(w.text()).not.toContain('#2 T2')
     const calls = search.mock.calls.length
@@ -213,12 +245,12 @@ describe('ReferencePickerHost', () => {
 
   it.skipIf(withoutReference)('on the Issue tab asks for sessions, counts them and lists no session rows', async () => {
     respond({ conversation: () => sessions(3, true), github: () => gh([issue(1)], { counts: { issue: 1, pr: 0 } }) })
-    const w = mountPicker({ initialTab: 'issue' })
+    const w = mountPicker({ initialTab: github ? 'issue' : 'artifact' })
     await settle()
     expect(search.mock.calls.some((c) => c[1].lane === 'conversation')).toBe(true)
-    expect(counts(w)).toEqual(['3+', '1', '0'])
+    expect(counts(w)).toEqual(expectedCounts('3+', '1', '0'))
     expect(w.find('[data-testid="conversation-reference-option-s0"]').exists()).toBe(false)
-    expect(w.text()).toContain('#1 T1')
+    expect(w.text().includes('#1 T1')).toBe(github)
   })
 
   it.skipIf(withoutReference)('spins until the first counts land, then keeps the old numbers while refreshing', async () => {
@@ -231,18 +263,18 @@ describe('ReferencePickerHost', () => {
     })
     const w = mountPicker()
     await vi.advanceTimersByTimeAsync(300)
-    expect(states(w)).toEqual(['loading', 'loading', 'loading'])
+    expect(states(w)).toEqual(COUNTED.map(() => 'loading'))
     expect(badge(w, 'conversation').attributes('aria-label')).toBe(referenceLabel('countLoading'))
     release()
     await flushPromises()
-    expect(states(w)).toEqual(['value', 'value', 'value'])
-    expect(counts(w)).toEqual(['2', '7', '8'])
+    expect(states(w)).toEqual(COUNTED.map(() => 'value'))
+    expect(counts(w)).toEqual(expectedCounts('2', '7', '8'))
 
     await w.setProps({ query: 'next' })
     await vi.advanceTimersByTimeAsync(300)
-    expect(held.length).toBe(2)
-    expect(states(w)).toEqual(['value', 'value', 'value'])
-    expect(counts(w)).toEqual(['2', '7', '8'])
+    expect(held.length).toBe(github ? 2 : 1)
+    expect(states(w)).toEqual(COUNTED.map(() => 'value'))
+    expect(counts(w)).toEqual(expectedCounts('2', '7', '8'))
     release()
     await flushPromises()
   })
@@ -251,6 +283,14 @@ describe('ReferencePickerHost', () => {
     respond({ conversation: () => sessions(1), github: () => gh([], { error: { code: 'github_rate_limited', message: 'GitHub search is rate limited for 3s', params: { seconds: 3 }, reason: 'rate_limited' } }) })
     const w = mountPicker()
     await settle()
+    if (!github) {
+      respond({ conversation: () => { throw new Error('Unavailable') } })
+      await w.setProps({ query: 'unavailable' })
+      await settle()
+      expect(counts(w)).toEqual(['—'])
+      expect(badge(w, 'conversation').attributes('aria-label')).toBe(referenceLabel('countUnavailable'))
+      return
+    }
     expect(states(w)).toEqual(['value', 'na', 'na'])
     expect(counts(w)).toEqual(['1', '—', '—'])
     expect(badge(w, 'issue').attributes('aria-label')).toBe(referenceLabel('countUnavailable'))
@@ -268,15 +308,15 @@ describe('ReferencePickerHost', () => {
 
   it.skipIf(withoutReference)('caps counts at 99+', async () => {
     let n = 99
-    respond({ conversation: () => sessions(1), github: () => gh([], { counts: { issue: n, pr: n } }) })
+    respond({ conversation: () => sessions(github ? 1 : Math.min(n, 100)), github: () => gh([], { counts: { issue: n, pr: n } }) })
     const w = mountPicker()
     await settle()
-    expect(counts(w).slice(1)).toEqual(['99', '99'])
+    expect(counts(w)).toEqual(github ? ['1', '99', '99'] : ['99'])
     for (const [q, next] of [['a', 100], ['b', 1234]] as const) {
       n = next
       await w.setProps({ query: q })
       await settle()
-      expect(counts(w).slice(1)).toEqual(['99+', '99+'])
+      expect(counts(w)).toEqual(github ? ['1', '99+', '99+'] : ['99+'])
     }
   })
 
@@ -286,24 +326,34 @@ describe('ReferencePickerHost', () => {
     respond({ conversation: () => sessions(0), github: () => gh([], { error: { code: 'github_rate_limited', message: 'GitHub search is rate limited for 3s', params: { seconds: 3 }, reason: 'rate_limited' } }) })
     const w = mountPicker()
     await settle()
-    expect(w.text()).toContain('GitHub 搜索已限流，3s 后恢复')
+    expect(w.text().includes('GitHub 搜索已限流，3s 后恢复')).toBe(github)
     respond({ conversation: () => sessions(0), github: () => gh([], { hint: 'query_too_short' }) })
     await w.setProps({ query: 'x' })
     await settle()
-    expect(w.text()).toContain(referenceLabel('hint.query_too_short'))
+    expect(w.text().includes(referenceLabel('hint.query_too_short'))).toBe(github)
     respond({ github: () => gh([]) })
     await w.setProps({ query: 'xy' })
     await settle()
     expect(w.text()).toContain('boom')
   })
 
-  it.skipIf(withoutReference)('searches GitHub only for #n and says when full', async () => {
+  it.skipIf(withoutReference)('reserves #n only for installed GitHub sources and says when full', async () => {
     respond({ conversation: () => sessions(1), github: () => gh([issue(5)]) })
     const w = mountPicker({ query: '#5' })
     await settle()
-    expect(search.mock.calls.some((c) => c[1].lane === 'conversation')).toBe(false)
+    expect(search.mock.calls.some((c) => c[1].lane === 'conversation')).toBe(!github)
+    expect(search.mock.calls.some((c) => c[1].lane === 'github')).toBe(github)
     await w.setProps({ full: true })
     expect(w.text()).toContain('最多引用 5 个')
+  })
+
+  it.skipIf(!hasArtifact)('finds hash-prefixed filenames on the artifact tab', async () => {
+    const file = { kind: 'artifact', target: 'art-daily', title: '#daily.md', fileKind: 'markdown' }
+    respond({ conversation: () => sessions(0), artifact: () => ({ lane: 'artifact', items: [file] }), github: () => gh([]) })
+    const w = mountPicker({ initialTab: 'artifact', query: '#daily' })
+    await settle()
+    expect(search).toHaveBeenCalledWith('me', expect.objectContaining({ lane: 'artifact', q: '#daily' }), expect.anything())
+    expect(w.text()).toContain(file.title)
   })
 
   it.skipIf(withoutReference)('serves a repeated query from cache and drops stale replies', async () => {
@@ -325,7 +375,7 @@ describe('ReferencePickerHost', () => {
     await settle()
     await w.setProps({ query: 'fast' })
     await settle()
-    expect(search.mock.calls.length).toBe(calls + 4)
+    expect(search.mock.calls.length).toBe(calls + new Set(visibleReferenceSources().map(source => source.lane)).size)
   })
 
   it.skipIf(withoutReference)('shows a skeleton only on the first load and keeps old rows while a new query loads', async () => {

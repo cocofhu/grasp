@@ -30,6 +30,6 @@ export function githubReferenceSource(segment: string | undefined) {
   return getFeatures().reference?.sources.find((source) => source.githubSegment === segment)
 }
 
-export function visibleReferenceSources(allowWorkspace: boolean) {
-  return getFeatures().reference?.sources.filter((source) => allowWorkspace || !source.workspace) ?? []
+export function visibleReferenceSources() {
+  return getFeatures().reference?.sources ?? []
 }

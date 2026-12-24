@@ -1,8 +1,9 @@
 // @vitest-environment happy-dom
 import { flushPromises, mount } from '@vue/test-utils'
-import { describe, expect, it, vi } from 'vitest'
-import { nextTick, ref } from 'vue'
+import { beforeAll, describe, expect, it, vi } from 'vitest'
+import { h, nextTick, ref, render } from 'vue'
 import { createI18n } from 'vue-i18n'
+import { getFeatures } from '@/plugins/api/features'
 import ChatUserMessage from './ChatUserMessage.vue'
 import { createConversationChatClient } from '../../api/conversationClient'
 import { useReferenceComposer } from '../../contracts/useReferenceComposer'
@@ -10,6 +11,17 @@ import { rememberReferenceCopy, toReferenceInput } from '../../contracts/referen
 import { referenceSource } from '../../contracts/referenceSources'
 
 describe('ChatUserMessage markdown', () => {
+  beforeAll(async () => {
+    const preview = getFeatures().artifacts?.filePreview
+    if (!preview || !referenceSource('artifact')) return
+    // Start the selected plugin's lazy import outside the interaction timer.
+    // Unmount synchronously so the preview never opens a file.
+    const host = document.createElement('div')
+    render(h(preview), host)
+    render(null, host)
+    await vi.dynamicImportSettled()
+  }, 30_000)
+
   it('shows the selected skill separately from its task', () => {
     const w = mount(ChatUserMessage, { props: { text: '/skill review 检查 **移动端** 版式' } })
     expect(w.get('[data-testid="chat-skill-tag"] code').text()).toBe('review')
@@ -46,7 +58,7 @@ describe('ChatUserMessage markdown', () => {
   it.skipIf(!referenceSource('artifact'))('sends the displayed file revision after copying and pasting a saved message', async () => {
     const text = 'check @report.pdf'
     const file = { kind: 'artifact' as const, target: 'file1', title: 'report.pdf', anchor: '2' }
-    const writeText = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue(undefined)
+    const writeText = vi.spyOn(navigator.clipboard, 'writeText').mockClear().mockResolvedValue(undefined)
     vi.stubGlobal('isSecureContext', true)
     const w = mount(ChatUserMessage, {
       props: { text, references: [file] },
@@ -68,6 +80,19 @@ describe('ChatUserMessage markdown', () => {
         clientMessageId: 'm1', text: composer.text.value, references: composer.refs.value.map(toReferenceInput),
       })
       expect(JSON.parse(request.mock.calls[0]![1].body).references).toEqual([{ kind: 'artifact', target: 'file1', revision: 2 }])
+
+      // A different bubble can have the same text without an attachment.
+      const plain = mount(ChatUserMessage, { props: { text } })
+      await plain.get('[data-testid="chat-message-copy"]').trigger('click')
+      await flushPromises()
+      expect(writeText).toHaveBeenCalledTimes(2)
+      expect(writeText.mock.lastCall![0]).toBe(text)
+      composer.set('', [])
+      const paste = new ClipboardEvent('paste', { clipboardData, cancelable: true })
+      composer.onPaste(paste)
+      expect(paste.defaultPrevented).toBe(false)
+      expect(composer.refs.value).toEqual([])
+      plain.unmount()
     } finally {
       rememberReferenceCopy('', [])
       w.unmount()
@@ -156,7 +181,6 @@ describe('ChatUserMessage markdown', () => {
     try {
       await nextTick()
       await w.get('a.ref-chip--artifact').trigger('click')
-      // The artifact plugin imports the preview component on the first click.
       await vi.dynamicImportSettled()
       await flushPromises()
       await vi.waitFor(() => expect(dialog()?.querySelector('img')).toBeTruthy())

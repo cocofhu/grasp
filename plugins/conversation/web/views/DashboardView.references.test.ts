@@ -80,6 +80,7 @@ vi.mock('@plugins/projects/web/contracts/client', async () => {
   }
 })
 
+import { referenceSource } from '../contracts/referenceSources'
 import { discardDrafts } from '../contracts/sessionDrafts'
 import DashboardView from './DashboardView.vue'
 import { withoutReference } from '@/test/plugins'
@@ -229,6 +230,13 @@ describe('home Conversation composer @ references', () => {
       const w = mountDashboard()
       await flushPromises()
       await w.get('[data-testid="home-plus"]').trigger('click')
+      if (!referenceSource('github_issue')) {
+        expect(w.find('[data-testid="home-plus-github"]').exists()).toBe(false)
+        await w.get('[data-testid="home-plus-session"]').trigger('click')
+        await vi.waitFor(() => expect(w.find('[data-testid="conversation-reference-option-s2"]').exists()).toBe(true))
+        expect(mocks.searchLaunchReferences.mock.calls.map(([params]) => params.lane)).not.toContain('github')
+        return
+      }
       await w.get('[data-testid="home-plus-github"]').trigger('click')
       await new Promise((r) => setTimeout(r, 300))
       await flushPromises()

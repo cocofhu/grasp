@@ -6,7 +6,6 @@ const artifactSource: ReferenceSource = {
   requires: ['artifact.preview'],
   tab: 'artifact',
   lane: 'artifact',
-  workspace: true,
   pinsRevision: true,
   menu: { label: 'artifact', icon: 'artifact' },
   key: plainKey,

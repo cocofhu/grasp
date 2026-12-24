@@ -2,13 +2,20 @@ import { describe, expect, it } from 'vitest'
 import type { MessageReference } from '@/plugins/api/transport/apiTypes'
 import { MAX_REFERENCES, activeTrigger, inlineReferences, insertToken, parseGitHubReference, parseGitHubReferences, referenceLabel, restoreTokens, toReferenceInput } from './referenceTokens'
 import { githubRepoOf, referenceHref, referenceIcon } from './referenceDisplay'
+import { referenceSource } from './referenceSources'
 import { withoutReference } from '@/test/plugins'
 
+const github = !!referenceSource('github_issue')
 const conversation: MessageReference = { kind: 'conversation', target: 's2', title: '登录  重构' }
 const issue: MessageReference = { kind: 'github_issue', target: 'acme/web#12', title: 'Bug' }
 
 describe('parseGitHubReference', () => {
   it.skipIf(withoutReference)('reads issue and pull URLs and the short form', () => {
+    if (!github) {
+      expect(parseGitHubReference('https://github.com/acme/web/pull/0042/files')).toBeNull()
+      expect(parseGitHubReference('acme/web#3')).toBeNull()
+      return
+    }
     expect(parseGitHubReference('https://github.com/acme/web/pull/0042/files')).toEqual({ kind: 'github_pr', target: 'acme/web#42' })
     expect(parseGitHubReference(' https://github.com/acme/web/issues/7 ')).toEqual({ kind: 'github_issue', target: 'acme/web#7' })
     expect(parseGitHubReference('acme/web#3')).toEqual({ kind: 'github_issue', target: 'acme/web#3' })
@@ -22,11 +29,11 @@ describe('parseGitHubReference', () => {
 describe('parseGitHubReferences', () => {
   it.skipIf(withoutReference)('reads every link in a pasted list, dropping duplicates', () => {
     const text = 'https://github.com/acme/web/pull/184\nhttps://github.com/acme/web/pull/132\n acme/web#3 https://github.com/acme/web/pull/184/files'
-    expect(parseGitHubReferences(text)).toEqual([
+    expect(parseGitHubReferences(text)).toEqual(github ? [
       { ref: { kind: 'github_pr', target: 'acme/web#184' }, raw: 'https://github.com/acme/web/pull/184' },
       { ref: { kind: 'github_pr', target: 'acme/web#132' }, raw: 'https://github.com/acme/web/pull/132' },
       { ref: { kind: 'github_issue', target: 'acme/web#3' }, raw: 'acme/web#3' },
-    ])
+    ] : null)
   })
   it('leaves text mixing links and prose alone', () => {
     expect(parseGitHubReferences('https://github.com/acme/web/pull/1 and https://github.com/acme/web/pull/2')).toBeNull()
@@ -40,9 +47,9 @@ describe('referenceLabel', () => {
     expect(referenceLabel({ ...conversation, title: '  ' })).toBe('s2')
   })
   it.skipIf(withoutReference)('shortens to #n inside the session repo only', () => {
-    expect(referenceLabel(issue, 'ACME/web')).toBe('#12')
-    expect(referenceLabel(issue, 'acme/api')).toBe('acme/web#12')
-    expect(referenceLabel(issue)).toBe('acme/web#12')
+    expect(referenceLabel(issue, 'ACME/web')).toBe(github ? '#12' : issue.title)
+    expect(referenceLabel(issue, 'acme/api')).toBe(github ? 'acme/web#12' : issue.title)
+    expect(referenceLabel(issue)).toBe(github ? 'acme/web#12' : issue.title)
   })
 })
 
@@ -78,7 +85,7 @@ describe('token helpers', () => {
 })
 
 describe('restoreTokens', () => {
-  const label = (ref: MessageReference) => referenceLabel(ref, 'acme/web')
+  const label = (ref: MessageReference) => ref === issue ? '#12' : referenceLabel(ref, 'acme/web')
 
   it.skipIf(withoutReference)('claims each @label already in the text', () => {
     const res = restoreTokens('看 @登录 重构 和 @#12，谢谢', [issue, conversation], label)
@@ -110,7 +117,7 @@ describe('restoreTokens', () => {
 })
 
 describe('inlineReferences', () => {
-  const label = (ref: MessageReference) => referenceLabel(ref, 'acme/web')
+  const label = (ref: MessageReference) => ref === issue ? '#12' : referenceLabel(ref, 'acme/web')
 
   it.skipIf(withoutReference)('splits references into in-text spans and the rest, without editing the text', () => {
     const pr: MessageReference = { kind: 'github_pr', target: 'acme/web#9', title: 'Fix' }
@@ -124,16 +131,16 @@ describe('inlineReferences', () => {
 describe('referenceDisplay', () => {
   it.skipIf(withoutReference)('picks icons by kind, state and access', () => {
     expect(referenceIcon(conversation)).toBe('chat')
-    expect(referenceIcon({ kind: 'github_pr', state: 'merged' })).toBe('git')
-    expect(referenceIcon({ kind: 'github_pr', state: 'open' })).toBe('branch')
-    expect(referenceIcon({ kind: 'github_issue', state: 'closed' })).toBe('check')
-    expect(referenceIcon({ kind: 'github_issue', state: 'open' })).toBe('circle')
+    expect(referenceIcon({ kind: 'github_pr', state: 'merged' })).toBe(github ? 'git' : 'link')
+    expect(referenceIcon({ kind: 'github_pr', state: 'open' })).toBe(github ? 'branch' : 'link')
+    expect(referenceIcon({ kind: 'github_issue', state: 'closed' })).toBe(github ? 'check' : 'link')
+    expect(referenceIcon({ kind: 'github_issue', state: 'open' })).toBe(github ? 'circle' : 'link')
     expect(referenceIcon({ kind: 'github_issue', access: 'denied' })).toBe('warning')
     expect(referenceIcon({ kind: 'conversation', error: 'deleted' })).toBe('warning')
   })
   it.skipIf(withoutReference)('links sessions in-app and GitHub items to their URL', () => {
     expect(referenceHref({ kind: 'conversation', target: 'a b' })).toBe('/conversations/a%20b')
-    expect(referenceHref({ kind: 'github_pr', target: 'x', url: 'https://github.com/x' })).toBe('https://github.com/x')
+    expect(referenceHref({ kind: 'github_pr', target: 'x', url: 'https://github.com/x' })).toBe(github ? 'https://github.com/x' : '')
     expect(referenceHref({ kind: 'github_pr', target: 'x' })).toBe('')
   })
   it('reads owner/repo from clone URLs', () => {

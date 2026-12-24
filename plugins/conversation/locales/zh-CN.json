@@ -573,6 +573,7 @@
         "unsent": "未发送的消息",
         "sendUnconfirmed": "发送结果未知，请先核对消息。",
         "recover": "取回草稿",
+        "draftKeptSeparate": "为保留全部引用和取点，已将新输入的内容单独保留为草稿。",
         "recoverWhenEmpty": "输入框为空时可取回",
         "placeholder": "给 {agent} 发消息，Enter 发送，Shift+Enter 换行",
         "send": "发送",

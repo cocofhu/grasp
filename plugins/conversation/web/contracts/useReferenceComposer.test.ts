@@ -1,19 +1,24 @@
 // @vitest-environment happy-dom
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { nextTick, ref, watch } from 'vue'
 import { MAX_REFERENCES, REFERENCE_CLIPBOARD_TYPE } from './referenceTokens'
 import { useReferenceComposer } from './useReferenceComposer'
 import { referenceSource } from './referenceSources'
+import * as features from '@/plugins/api/features'
 import { withoutReference } from '@/test/plugins'
 
-function setup(text = '', enabled = true) {
+function numberedRef(n: number) {
+  return { kind: 'conversation' as const, target: 'numbered-' + n, title: '#' + n }
+}
+
+function setup(text = '') {
   const input = ref(text)
   const el = document.createElement('textarea')
   document.body.append(el)
   el.value = text
   watch(input, (value) => { el.value = value }, { flush: 'sync' })
   const textarea = ref<HTMLTextAreaElement | null>(el)
-  const mention = useReferenceComposer({ input, textarea, composing: ref(false), defaultRepo: ref('acme/web'), enabled: ref(enabled) })
+  const mention = useReferenceComposer({ input, textarea, composing: ref(false), defaultRepo: ref('acme/web') })
   return { input, el, textarea, mention }
 }
 
@@ -41,18 +46,35 @@ describe('useReferenceComposer.insert', () => {
   it.skipIf(withoutReference)('never lands inside another token', () => {
     const { input, el, mention } = setup('x')
     el.setSelectionRange(0, 0)
-    mention.insert({ kind: 'github_pr', target: 'acme/web#12', title: '' })
+    mention.insert(numberedRef(12))
     el.setSelectionRange(2, 2)
-    mention.insert({ kind: 'github_pr', target: 'acme/web#9', title: '' })
+    mention.insert(numberedRef(9))
     expect(input.value).toBe('@#12 @#9 x')
     expect(mention.tokens.value.map((t) => [t.start, t.end])).toEqual([[0, 4], [5, 8]])
   })
 
+  it('rejects all sources when the reference plugin is absent', () => {
+    const registry = vi.spyOn(features, 'getFeatures').mockReturnValue({ ...features.getFeatures(), reference: undefined })
+    try {
+      const { mention } = setup()
+      expect(mention.insert(numberedRef(1))).toBe('off')
+      mention.load('@#1', [numberedRef(1)])
+      expect(mention.refs.value).toEqual([])
+    } finally {
+      registry.mockRestore()
+    }
+  })
+
   it.skipIf(withoutReference)('reports why a reference was not added', () => {
-    expect(setup('', false).mention.insert({ kind: 'conversation', target: 's1', title: 'a' })).toBe('off')
     const { mention } = setup()
-    expect(mention.insert({ kind: 'github_pr', target: 'Acme/Web#1', title: '' })).toBe('ok')
-    expect(mention.insert({ kind: 'github_issue', target: 'acme/web#1', title: '' })).toBe('taken')
+    if (referenceSource('github_pr')) {
+      expect(mention.insert({ kind: 'github_pr', target: 'Acme/Web#1', title: '' })).toBe('ok')
+      expect(mention.insert({ kind: 'github_issue', target: 'acme/web#1', title: '' })).toBe('taken')
+    } else {
+      expect(mention.insert({ kind: 'github_pr', target: 'Acme/Web#1', title: '' })).toBe('off')
+      expect(mention.insert(numberedRef(1))).toBe('ok')
+      expect(mention.insert(numberedRef(1))).toBe('taken')
+    }
     for (let i = 1; i < MAX_REFERENCES; i++) mention.insert({ kind: 'conversation', target: `s${i}`, title: `t${i}` })
     expect(mention.insert({ kind: 'conversation', target: 'extra', title: 'x' })).toBe('full')
   })
@@ -64,7 +86,7 @@ describe('useReferenceComposer.pick', () => {
     el.setSelectionRange(5, 5)
     mention.updateTrigger()
     expect(mention.trigger.value).toEqual({ start: 2, query: '14' })
-    mention.pick({ kind: 'github_pr', target: 'acme/web#1412', title: 'svg' })
+    mention.pick(numberedRef(1412))
     expect(input.value).toBe('看 @#1412 下')
     expect(mention.tokens.value).toMatchObject([{ start: 2, end: 8 }])
     expect(mention.trigger.value).toBeNull()
@@ -76,7 +98,7 @@ describe('useReferenceComposer.pick', () => {
 describe('useReferenceComposer tokens', () => {
   it.skipIf(withoutReference)('shifts tokens with edits around them and drops one whose text is edited', () => {
     const { input, mention } = setup('@#1 x')
-    mention.load('@#1 x', [{ kind: 'github_issue', target: 'acme/web#1', title: '' }])
+    mention.load('@#1 x', [numberedRef(1)])
     input.value = 'ab @#1 x'
     return nextTick().then(() => {
       expect(mention.tokens.value).toMatchObject([{ start: 3, end: 6 }])
@@ -94,6 +116,11 @@ describe('useReferenceComposer tokens', () => {
     el.setSelectionRange(input.value.length - 1, input.value.length - 1)
     const e = paste('acme/web#1 acme/web#2')
     mention.onPaste(e)
+    if (!referenceSource('github_issue')) {
+      expect(e.defaultPrevented).toBe(false)
+      expect(mention.refs.value).toHaveLength(MAX_REFERENCES - 1)
+      return
+    }
     expect(e.defaultPrevented).toBe(true)
     expect(mention.refs.value.at(-1)).toMatchObject({ kind: 'github_issue', target: 'acme/web#1' })
     expect(input.value.endsWith('a @#1 acme/web#2b')).toBe(true)
@@ -120,7 +147,7 @@ describe('useReferenceComposer tokens', () => {
 
   it.skipIf(withoutReference)('steps the caret over a token with plain arrows', () => {
     const { el, mention } = setup()
-    mention.load('看 @#12 下', [{ kind: 'github_issue', target: 'acme/web#12', title: '' }])
+    mention.load('看 @#12 下', [numberedRef(12)])
     el.setSelectionRange(6, 6)
     expect(mention.onKeydown(keydown('ArrowLeft'))).toBe(true)
     expect(el.selectionStart).toBe(2)
@@ -131,7 +158,7 @@ describe('useReferenceComposer tokens', () => {
 
   it.skipIf(withoutReference)('snaps a caret or selection off token interiors', () => {
     const { el, mention } = setup()
-    mention.load('看 @#12 下', [{ kind: 'github_issue', target: 'acme/web#12', title: '' }])
+    mention.load('看 @#12 下', [numberedRef(12)])
     el.focus()
     el.setSelectionRange(3, 3)
     mention.snapSelection()
@@ -145,7 +172,7 @@ describe('useReferenceComposer tokens', () => {
   })
 
   it.skipIf(withoutReference)('copies and pastes text with its references in place', async () => {
-    const issue = { kind: 'github_issue' as const, target: 'acme/web#12', title: 'Bug' }
+    const issue = numberedRef(12)
     const a = setup()
     a.mention.load('看 @#12 下', [issue])
     a.el.setSelectionRange(0, 8)
@@ -169,7 +196,7 @@ describe('useReferenceComposer tokens', () => {
 
   it.skipIf(withoutReference)('cuts a selection with its references and leaves plain copies to the browser', () => {
     const { input, el, mention } = setup()
-    mention.load('a @#12 b', [{ kind: 'github_issue', target: 'acme/web#12', title: '' }])
+    mention.load('a @#12 b', [numberedRef(12)])
     el.setSelectionRange(0, 1)
     const plain = clipEvent('copy', clipboard().data)
     expect(mention.onCopy(plain)).toBe(false)
@@ -187,7 +214,7 @@ describe('useReferenceComposer tokens', () => {
     const issue = { kind: 'github_issue' as const, target: 'acme/web#12', title: '' }
     const clip = clipboard({ 'text/plain': '@#12', [REFERENCE_CLIPBOARD_TYPE]: JSON.stringify({ text: '@#12', tokens: [{ ref: issue, start: 0, end: 4 }] }) })
     const { input, mention } = setup()
-    mention.onPaste(clipEvent('paste', clip.data), true, () => false)
+    mention.onPaste(clipEvent('paste', clip.data), () => false)
     expect(input.value).toBe('@#12')
     expect(mention.refs.value).toEqual([])
   })

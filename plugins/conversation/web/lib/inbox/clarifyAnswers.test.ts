@@ -26,6 +26,23 @@ describe('useQuestionDeck', () => {
     expect(deck.summary('P')).toBe('P\n- 用哪个数据库? → SQLite')
   })
 
+  it('keeps repeated keys in historical questions and options independent', async () => {
+    const round = ref('turn-1')
+    const deck = useQuestionDeck(ref([
+      { id: 'q2', prompt: 'First', options: [{ id: 'o1', label: 'A' }, { id: 'o1', label: 'B' }] },
+      { id: 'q2', prompt: 'Second', options: [{ id: 'o1', label: 'C' }] },
+    ]), round)
+    const [first, second] = deck.questions.value
+    deck.toggle(first, first.options[0].id)
+    expect(deck.summary('P')).toBe('P\n- First → A')
+    deck.toggle(first, first.options[1].id)
+    deck.toggle(second, second.options[0].id)
+    expect(deck.summary('P')).toBe('P\n- First → B\n- Second → C')
+    round.value = 'turn-2'
+    await nextTick()
+    expect(deck.someAnswered.value).toBe(false)
+  })
+
   it('resets to the first card only when the question ids change', async () => {
     const questions = ref([db, langs])
     const deck = useQuestionDeck(questions)

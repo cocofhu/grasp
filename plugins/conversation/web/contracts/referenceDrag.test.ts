@@ -68,15 +68,13 @@ describe('referenceDrag', () => {
     expect(feature!.hasReferenceDrag(dragEvent(undefined))).toBe(false)
   })
 
-  it.skipIf(withoutReference)('blocks a session referencing itself and workspace kinds where only GitHub is allowed', () => {
+  it.skipIf(withoutReference)('blocks a session referencing itself and only accepts installed sources', () => {
     const self = { kind: 'conversation' as const, target: 's1', title: '' }
     expect(blockedReferenceDrop(self, { sessionId: 's1' })).toBe('self')
     expect(blockedReferenceDrop(self, { sessionId: 's2' })).toBeNull()
     expect(blockedReferenceDrop(self, { sessionId: 'r' })).toBeNull()
-    for (const kind of ['conversation', 'artifact', 'github_discussion'] as const) {
-      expect(blockedReferenceDrop({ kind, target: 'x', title: '' }, { sessionId: 's' }, false)).toBe('unsupported')
+    for (const kind of ['conversation', 'artifact', 'github_discussion', 'github_pr'] as const) {
+      expect(blockedReferenceDrop({ kind, target: 'x', title: '' }, { sessionId: 's' })).toBe(referenceSource(kind) ? null : 'unsupported')
     }
-    const pullRequest = blockedReferenceDrop({ kind: 'github_pr', target: 'a/b#1', title: '' }, { sessionId: 's' }, false)
-    expect(pullRequest).toBe(referenceSource('github_pr') ? null : 'unsupported')
   })
 })

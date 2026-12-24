@@ -7,21 +7,19 @@ import { visibleReferenceSources } from '../../contracts/referenceSources'
 import { EMBED_PAGE_PICK_KEY } from '../../contracts/embedChat'
 
 /** Composer attachments, references and the host preview's element picker. */
-const props = withDefaults(defineProps<{
+withDefaults(defineProps<{
   open: boolean
-  allowWorkspace?: boolean
-  allowReferences?: boolean
   /** Opens above the button by default; the home composer opens below. */
   placement?: 'up' | 'down'
   /** Prefix for the menu and its items' test IDs. */
   testPrefix: string
-}>(), { placement: 'up', allowWorkspace: true, allowReferences: true })
+}>(), { placement: 'up' })
 const emit = defineEmits<{ (e: 'upload'): void; (e: 'reference', tab: ReferenceTab): void; (e: 'pick'): void }>()
 const { t, locale } = useI18n()
 const pickPageElement = inject(EMBED_PAGE_PICK_KEY, null)
-const sources = computed(() => props.allowReferences
-  ? visibleReferenceSources(props.allowWorkspace).flatMap((source) => source.menu ? [{ tab: source.tab, title: source.tabLabel?.(locale.value), ...source.menu }] : [])
-  : [])
+const sources = computed(() => visibleReferenceSources().flatMap((source) =>
+  source.menu ? [{ tab: source.tab, title: source.tabLabel?.(locale.value), ...source.menu }] : [],
+))
 
 function pick() {
   emit('pick')

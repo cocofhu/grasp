@@ -44,7 +44,7 @@ import ReferenceChipHost from './ReferenceChipHost.vue'
 import { api as conversationApi } from '@plugins/conversation/web/contracts/client'
 import { api as sandboxApi } from '@plugins/sandbox/web/contracts/client'
 import { githubRepoOf } from '../../contracts/referenceDisplay'
-import { inlineReferences, referenceLabel } from '../../contracts/referenceTokens'
+import { inlineReferences, MAX_REFERENCES, referenceLabel, referenceTargetKey } from '../../contracts/referenceTokens'
 import { attachmentDisplayName, isImageAttachment } from '@/plugins/api/shared/attachments'
 import type { ClarifyImage, ReactAnnotation, ReactQuestion } from '@/plugins/api/shared/types'
 import { imgSrc } from '@/plugins/api/shared/imageSource'
@@ -382,9 +382,9 @@ const askTurn = computed(() => {
   const last = rows[index]
   return last?.role === 'agent' && !last.streaming && (last.questions?.length || last.forms?.length) && !queued.value.length ? last : null
 })
-const askQuestions = computed(() => askTurn.value?.questions ?? [])
+const askDeck = useQuestionDeck(computed(() => askTurn.value?.questions ?? []), computed(() => askTurn.value?.id))
 const askForms = computed(() => askTurn.value?.forms ?? [])
-const askDeck = useQuestionDeck(askQuestions)
+const askQuestions = askDeck.questions
 const askDraft = useFormDraft(askForms)
 const askBusy = computed(() => !canSend.value || selectionInvalid.value)
 async function answerAsk(text: string) {
@@ -447,11 +447,18 @@ async function editQueued(index: number) {
     if (!queued.value.some((q) => q.id === target.id)) return
     const item = await chat.takeQueued(target.id)
     if (!item) return
-    // The item is already off the server queue, so keep anything typed during removal too.
+    // The server has removed the item. Preserve a second draft before any
+    // reference deduplication or limits could silently change its contents.
+    const refs = item.references || []
+    if (composerOccupied.value && (refs.length + mention.refs.value.length > MAX_REFERENCES ||
+      refs.some(ref => mention.targets.value.includes(referenceTargetKey(ref))) ||
+      (item.annotations?.length ?? 0) + picks.value.length > 8)) {
+      delivery.setAside()
+    }
     const draft = input.value.trim()
     const text = [item.text, draft].filter(Boolean).join('\n')
     picks.value = [...(item.annotations || []), ...picks.value].slice(0, 8)
-    mention.load(text, [...(item.references || []), ...mention.refs.value])
+    mention.load(text, [...refs, ...mention.refs.value])
     attach.attachments.value = [...item.images, ...attach.attachments.value]
     void nextTick(() => textareaComponent.value?.resize())
   } finally {

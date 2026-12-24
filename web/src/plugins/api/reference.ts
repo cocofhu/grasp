@@ -10,7 +10,6 @@ export type ReferenceSource = {
   kind: ReferenceKind
   tab: SourceTab
   lane: ReferenceSearchLane
-  workspace: boolean
   pinsRevision?: boolean
   sameSession?: boolean
   githubSegment?: string

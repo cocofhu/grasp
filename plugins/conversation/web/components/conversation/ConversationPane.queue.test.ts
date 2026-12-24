@@ -85,7 +85,9 @@ import { withoutReference } from '@/test/plugins'
 box.queued = ref<ConversationQueueItem[]>([])
 box.displayQueued = ref<ConversationQueueItem[]>([])
 
-const issue = { kind: 'github_issue' as const, target: 'acme/web#3', title: 'Bug', id: 'ref-1', access: 'ok' as const }
+const issue: MessageReference = referenceSource('github_issue')
+  ? { kind: 'github_issue', target: 'acme/web#3', title: 'Bug', id: 'ref-1', access: 'ok' }
+  : { kind: 'conversation', target: 's3', title: '#3', id: 'ref-1', access: 'ok' }
 const image = { mimeType: 'image/png', ref: 'blob:abc', name: 'shot.png' }
 const qa: ConversationQueueItem = { id: 'qa', text: '修一下 @#3', images: [image], references: [issue] }
 const qb: ConversationQueueItem = { id: 'qb', text: 'second', images: [] }
@@ -212,6 +214,45 @@ describe('ConversationPane queue', () => {
     await flushPromises()
     const refs = box.send.mock.calls[0]![2] as MessageReference[]
     expect(refs.map(toReferenceInput)).toEqual([{ kind: 'artifact', target: 'file1', revision: 2 }])
+    w.unmount()
+  })
+
+  it.skipIf(!referenceSource('artifact')).each([
+    { count: 5, target: 'extra' },
+    { count: 1, target: 'file1' },
+  ])('keeps an intervening draft recoverable when withdrawing $count references alongside $target', async ({ count, target }) => {
+    const files = Array.from({ length: count }, (_, i) => ({
+      kind: 'artifact' as const, target: 'file' + (i + 1), title: 'report' + i + '.md', anchor: '2',
+    }))
+    const item = { id: 'qa', text: files.map(file => '@' + file.title).join(' '), references: files, images: [] }
+    box.queued!.value = box.displayQueued!.value = [item]
+    let release!: () => void
+    box.takeQueued.mockImplementationOnce(() => new Promise(resolve => { release = () => resolve(item) }))
+    const w = mountPane()
+    await flushPromises()
+    await rows(w)[0]!.get('[data-testid="clarify-queue-edit"]').trigger('click')
+    await flushPromises()
+    const draft = w.getComponent({ name: 'ChatComposer' }).props('draft') as import('../../lib/chat/useChatComposerDraft').ChatComposerDraft
+    const newer = { kind: 'artifact' as const, target, title: 'new.md', revision: 3 }
+    expect(draft.mention.insert(newer)).toBe('ok')
+    draft.attach.attachments.value = [image]
+    release()
+    await flushPromises()
+    expect(box.send).not.toHaveBeenCalled()
+    expect(textarea(w).value).toBe(item.text)
+    expect(draft.mention.refs.value).toEqual(files)
+    expect(draft.attach.attachments.value).toEqual([])
+    expect(w.get('[data-testid="conversation-recover-draft"]').attributes('disabled')).toBeDefined()
+    await w.get('[data-testid="conversation-send"]').trigger('click')
+    await flushPromises()
+    expect(box.send).toHaveBeenCalledWith(item.text, [], files, [], expect.any(Object))
+    await w.get('[data-testid="conversation-recover-draft"]').trigger('click')
+    expect(textarea(w).value).toBe('@new.md ')
+    expect(draft.mention.refs.value).toEqual([newer])
+    expect(draft.attach.attachments.value).toEqual([image])
+    await w.get('[data-testid="conversation-send"]').trigger('click')
+    await flushPromises()
+    expect(box.send).toHaveBeenLastCalledWith('@new.md ', [image], [newer], [], expect.any(Object))
     w.unmount()
   })
 

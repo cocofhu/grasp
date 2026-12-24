@@ -169,6 +169,11 @@ describe('ConversationPane @ references', () => {
     Object.defineProperty(paste, 'clipboardData', { value: { getData: () => 'https://github.com/acme/web/pull/7', items: [], files: [] } })
     el.dispatchEvent(paste)
     await flushPromises()
+    if (!referenceSource('github_pr')) {
+      expect(paste.defaultPrevented).toBe(false)
+      expect(w.find('[data-testid="conversation-reference-chip"]').exists()).toBe(false)
+      return
+    }
     expect(paste.defaultPrevented).toBe(true)
     expect(el.value).toBe('@#7 ')
     expect(w.find('[data-testid="conversation-reference-chip"]').text()).toContain('#7')
@@ -189,6 +194,11 @@ describe('ConversationPane @ references', () => {
     Object.defineProperty(paste, 'clipboardData', { value: { getData: () => urls.join('\n'), items: [], files: [] } })
     el.dispatchEvent(paste)
     await flushPromises()
+    if (!referenceSource('github_pr')) {
+      expect(paste.defaultPrevented).toBe(false)
+      expect(el.value).toBe('')
+      return
+    }
     expect(paste.defaultPrevented).toBe(true)
     expect(el.value).toBe(`@#184 @#132 @#135 @#136 @#137 ${urls[5]}`)
     expect(w.findAll('[data-testid="conversation-reference-chip"]').map((c) => c.text())).toEqual(['#184', '#132', '#135', '#136', '#137'].map((n) => expect.stringContaining(n)))
@@ -210,6 +220,11 @@ describe('ConversationPane @ references', () => {
     await new Promise((resolve) => setTimeout(resolve, 160))
     await w.get('[data-testid="conversation-reference-option-art-design"]').trigger('click')
     await key(w, 'Enter')
+    if (!referenceSource('github_discussion')) {
+      expect(paste.defaultPrevented).toBe(false)
+      expect(box.send).toHaveBeenCalledWith('@design.md ', [], [{ kind: 'artifact', target: 'art-design', title: 'design.md' }], [], expect.any(Object))
+      return
+    }
     expect(box.send).toHaveBeenCalledWith('@#24 @design.md ', [], [
       { kind: 'github_discussion', target: 'acme/web#24', title: '' },
       { kind: 'artifact', target: 'art-design', title: 'design.md' },
@@ -219,19 +234,20 @@ describe('ConversationPane @ references', () => {
   it.skipIf(withoutReference)('opens the picker from the + menu, and chips can be removed', async () => {
     const w = mountPane()
     await w.find('[data-testid="conversation-plus"]').trigger('click')
-    await w.find('[data-testid="conversation-plus-github"]').trigger('click')
-    await new Promise((r) => setTimeout(r, 300))
+    const github = !!referenceSource('github_issue')
+    expect(w.find('[data-testid="conversation-plus-github"]').exists()).toBe(github)
+    await w.get(`[data-testid="conversation-plus-${github ? 'github' : 'session'}"]`).trigger('click')
     await flushPromises()
-    expect(w.find('[data-testid="conversation-reference-tab-issue"]').classes()).toContain('ref-picker__tab--on')
-    await w.find('[data-testid="conversation-reference-tab-pr"]').trigger('click')
-    await new Promise((r) => setTimeout(r, 300))
-    await flushPromises()
-    await w.find('[data-testid="conversation-reference-option-acme/web#7"]').trigger('click')
+    expect(w.get(`[data-testid="conversation-reference-tab-${github ? 'issue' : 'conversation'}"]`).classes()).toContain('ref-picker__tab--on')
+    if (github) await w.get('[data-testid="conversation-reference-tab-pr"]').trigger('click')
+    const selector = `[data-testid="conversation-reference-option-${github ? 'acme/web#7' : 's2'}"]`
+    await vi.waitFor(() => expect(w.find(selector).exists()).toBe(true))
+    await w.get(selector).trigger('click')
     await flushPromises()
     const el = w.find('textarea').element as HTMLTextAreaElement
-    expect(el.value).toBe('@#7 ')
+    expect(el.value).toBe(github ? '@#7 ' : '@登录重构 ')
     expect(w.find('[data-testid="conversation-send"]').attributes('disabled')).toBeUndefined()
-    el.setSelectionRange(3, 3)
+    el.setSelectionRange(el.value.length - 1, el.value.length - 1)
     await key(w, 'Backspace')
     await flushPromises()
     expect(el.value).toBe(' ')
@@ -258,6 +274,11 @@ describe('ConversationPane @ references', () => {
       expect(w.find('a.ref-chip--artifact').exists()).toBe(false)
     }
     const aside = w.findAll('[data-testid="conversation-turn-references"] [data-testid="conversation-reference-chip"]')
+    if (!referenceSource('github_pr')) {
+      expect(aside).toHaveLength(0)
+      expect(w.get('[data-testid="conversation-queue"] [data-testid="conversation-reference-text"]').text()).toBe('@Bug')
+      return
+    }
     expect(aside.map((c) => c.text())).toEqual(['#9'])
     const queued = w.find('[data-testid="conversation-queue"] [data-testid="conversation-reference-chip"]')
     expect(queued.text()).toContain('#3')

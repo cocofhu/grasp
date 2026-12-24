@@ -13,14 +13,13 @@ type Option = {
   opensSkills?: boolean
 }
 
-const props = withDefaults(defineProps<{
+const props = defineProps<{
   textarea?: HTMLTextAreaElement | null
   skills?: readonly string[]
   disabled?: boolean
   composing?: boolean
-  allowContext?: boolean
   testPrefix: string
-}>(), { allowContext: true })
+}>()
 const text = defineModel<string>({ required: true })
 const { t } = useI18n()
 const id = useId()
@@ -44,7 +43,7 @@ const options = computed<Option[]>(() => {
     return names
       .map(name => ({ command: 'skill', value: '/skill ' + name + ' ', label: name }))
   }
-  const commands = props.allowContext ? (['new', 'compact', 'skill'] as const) : (['skill'] as const)
+  const commands = ['new', 'compact', 'skill'] as const
   return commands.map(command => ({
     command,
     value: '/' + command + (command === 'skill' ? ' ' : ''),

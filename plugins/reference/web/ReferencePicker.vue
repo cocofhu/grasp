@@ -10,11 +10,10 @@ import {
 } from './lib/reference-ui'
 import { referenceSourceByTab, visibleReferenceSources } from './lib/reference-ui'
 
-const props = withDefaults(defineProps<{
+const props = defineProps<{
   /** A session or the new conversation's selected repositories. */
   scope: ReferenceScope
   scopedSearch?: ScopedReferenceSearch
-  allowWorkspace?: boolean
   query: string
   /** Targets already picked in this message; hidden from the list. */
   taken: string[]
@@ -22,7 +21,7 @@ const props = withDefaults(defineProps<{
   initialTab?: ReferenceTab
   /** Opens above the composer by default; the home composer opens below. */
   placement?: 'up' | 'down'
-}>(), { allowWorkspace: true })
+}>()
 const emit = defineEmits<{ (e: 'pick', ref: MessageReference): void }>()
 const { t, locale } = useI18n()
 
@@ -38,8 +37,8 @@ const frame = ref<HTMLElement | null>(null)
 const tabbar = ref<HTMLElement | null>(null)
 const compact = ref(false)
 const phone = ref(false)
-const search = useReferenceSearch(computed(() => props.scope), props.scopedSearch, props.allowWorkspace)
-const TABS: ReferenceTab[] = ['all', ...visibleReferenceSources(props.allowWorkspace).map((source) => source.tab)]
+const search = useReferenceSearch(computed(() => props.scope), props.scopedSearch)
+const TABS: ReferenceTab[] = ['all', ...visibleReferenceSources().map((source) => source.tab)]
 const ALL_LIMIT = 5
 /** Tallest the list grows before it scrolls. */
 const MAX_LIST = 270
@@ -148,7 +147,7 @@ const sections = computed<Section[]>(() => {
     out.push({ key, title, options: rows, loading: lane.loading, first, note: laneNote(lane, options.length), error: !!lane.error })
   }
   const showGitHub = tab.value !== 'all' || search.github.errorCode !== 'not_found' || !search.discussion.items.length
-  for (const source of visibleReferenceSources(props.allowWorkspace)) {
+  for (const source of visibleReferenceSources()) {
     if (source.lane === 'github' && !showGitHub) continue
     const more = !!search[source.lane].nextPage && (source.lane !== 'github' || tab.value === source.tab)
     add(source.tab, source.lane, (optionsFor[source.lane] ?? extensionOptions)(source, taken), more)
@@ -307,7 +306,7 @@ function tabCount(key: ReferenceTab): TabCount | null {
 }
 
 const tabCounts = computed(() => Object.fromEntries(TABS.map((key) => [key, tabCount(key)])) as Record<ReferenceTab, TabCount | null>)
-const showsGitHubState = computed(() => visibleReferenceSources(props.allowWorkspace).some(source => source.githubSegment && (tab.value === 'all' || tab.value === source.tab)))
+const showsGitHubState = computed(() => visibleReferenceSources().some(source => source.githubSegment && (tab.value === 'all' || tab.value === source.tab)))
 const summaryCount = computed(() => {
   if (tab.value === 'all') {
     const shown = options.value.filter(option => option.type === 'item').length
@@ -385,8 +384,8 @@ function placePhone() {
 
 function measureTabs() {
   const width = anchor.value?.clientWidth ?? 0
-  phone.value = props.allowWorkspace && width > 0 && window.innerWidth <= 600
-  compact.value = phone.value || (props.allowWorkspace && width > 0 && width <= 500)
+  phone.value = width > 0 && window.innerWidth <= 600
+  compact.value = phone.value || (width > 0 && width <= 500)
   placePhone()
   placeInk()
 }
@@ -451,7 +450,7 @@ defineExpose({ move, confirm, cycleTab, setTab })
         data-testid="conversation-reference-picker"
         @mousedown.prevent
       >
-        <div class="ref-picker__tabs" :class="{ 'ref-picker__tabs--workspace': allowWorkspace }">
+        <div class="ref-picker__tabs">
           <div ref="tabbar" class="ref-picker__tabbar" role="group" :aria-label="t('pages.conversation.reference.typeLabel')">
             <span
               class="ref-picker__ink"
@@ -639,21 +638,13 @@ defineExpose({ move, confirm, cycleTab, setTab })
   gap: 8px;
   border-bottom: 1px solid rgb(var(--c-line));
   padding: 6px 8px;
-}
-.ref-picker__tabs--workspace {
   flex-wrap: wrap;
-}
-.ref-picker__tabs--workspace .ref-picker__tabbar {
-  flex-basis: max-content;
-}
-.ref-picker__tabs--workspace .ref-picker__seg {
-  margin-inline-start: auto;
 }
 .ref-picker__tabbar {
   position: relative;
   display: flex;
   min-width: 0;
-  flex: 1;
+  flex: 1 1 max-content;
   align-items: center;
   gap: 2px;
   overflow-x: auto;
@@ -712,6 +703,7 @@ defineExpose({ move, confirm, cycleTab, setTab })
 }
 .ref-picker__seg {
   display: inline-flex;
+  margin-inline-start: auto;
   border-radius: 7px;
   background: rgb(var(--c-base));
   box-shadow: inset 0 0 0 1px rgb(var(--c-line));

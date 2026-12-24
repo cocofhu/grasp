@@ -17,7 +17,7 @@ import {
   spliceTokens,
   type ReferenceToken,
 } from './referenceTokens'
-import { hasReferenceSource, referenceFeatureEnabled, referenceSource } from './referenceSources'
+import { hasReferenceSource, referenceFeatureEnabled } from './referenceSources'
 import type { ReferenceTab } from './useReferenceSearch'
 
 /** What the composer needs from a mounted ReferencePickerHost. */
@@ -38,8 +38,6 @@ export function useReferenceComposer(opts: {
   textarea: Ref<HTMLTextAreaElement | null>
   composing: Ref<boolean>
   defaultRepo: Ref<string>
-  /** False turns the composer back into plain text. */
-  enabled?: Ref<boolean>
 }) {
   const { input, textarea, composing, defaultRepo } = opts
   const tokens = ref<ReferenceToken[]>([])
@@ -51,7 +49,6 @@ export function useReferenceComposer(opts: {
   const refs = computed(() => tokens.value.map((token) => token.ref))
   const targets = computed(() => refs.value.map(referenceTargetKey))
   const full = computed(() => tokens.value.length >= MAX_REFERENCES)
-  const enabled = () => referenceFeatureEnabled() && opts.enabled?.value !== false
 
   watch(input, (next) => {
     tokens.value = applyEdit(tokens.value, tracked, next)
@@ -61,7 +58,7 @@ export function useReferenceComposer(opts: {
   function set(text: string, next: ReferenceToken[], caret?: number) {
     tracked = text
     input.value = text
-    tokens.value = enabled() ? next.filter(token => hasReferenceSource(token.ref)) : []
+    tokens.value = next.filter(token => hasReferenceSource(token.ref))
     if (caret === undefined) return
     void nextTick(() => {
       const el = textarea.value
@@ -72,21 +69,11 @@ export function useReferenceComposer(opts: {
     })
   }
 
-  function clear() {
-    trigger.value = null
-    set('', [])
-  }
-
-  /** Forget every reference; their `@label` text stays as plain text. */
-  function clearRefs() {
-    tokens.value = []
-  }
-
   function updateTrigger() {
     const el = textarea.value
     const caret = el?.selectionStart ?? 0
     const onToken = tokens.value.some((t) => caret > t.start && caret <= t.end)
-    if (!enabled() || !el || composing.value || el.selectionStart !== el.selectionEnd || onToken) {
+    if (!referenceFeatureEnabled() || !el || composing.value || el.selectionStart !== el.selectionEnd || onToken) {
       if (!composing.value) trigger.value = null
       return
     }
@@ -115,7 +102,7 @@ export function useReferenceComposer(opts: {
   /** Replace the typed `@query` with the picked reference. */
   function pick(ref: MessageReference) {
     const at = trigger.value
-    if (!at || !enabled() || !hasReferenceSource(ref) || full.value || taken(ref)) return
+    if (!at || !hasReferenceSource(ref) || full.value || taken(ref)) return
     trigger.value = null
     const res = withToken(input.value, tokens.value, at.start, at.start + 1 + at.query.length, ref)
     set(res.text, res.tokens, res.caret)
@@ -123,7 +110,7 @@ export function useReferenceComposer(opts: {
 
   /** Add a reference at the caret (a dropped one); the outcome says why it was not added. */
   function insert(ref: MessageReference): 'ok' | 'off' | 'taken' | 'full' {
-    if (!enabled() || !hasReferenceSource(ref)) return 'off'
+    if (!hasReferenceSource(ref)) return 'off'
     if (taken(ref)) return 'taken'
     if (full.value) return 'full'
     trigger.value = null
@@ -176,8 +163,8 @@ export function useReferenceComposer(opts: {
    * references back; pasted GitHub links become references. References that
    * are taken, refused by `accept`, or past the limit stay as plain text.
    */
-  function onPaste(e: ClipboardEvent, allowDiscussion = true, accept?: (ref: MessageReference) => boolean) {
-    if (e.defaultPrevented || !enabled()) return
+  function onPaste(e: ClipboardEvent, accept?: (ref: MessageReference) => boolean) {
+    if (e.defaultPrevented || !referenceFeatureEnabled()) return
     const el = textarea.value
     if (!el) return
     const [start, end] = snapToTokens(tokens.value, el.selectionStart, el.selectionEnd)
@@ -187,8 +174,7 @@ export function useReferenceComposer(opts: {
       const { text, tokens: kept } = spliceTokens(input.value, tokens.value, start, end, copied.text)
       let next = kept
       for (const token of copied.tokens) {
-        const source = referenceSource(token.ref.kind)
-        const ok = source && (allowDiscussion || source.lane !== 'discussion') && (!accept || accept(token.ref))
+        const ok = hasReferenceSource(token.ref) && (!accept || accept(token.ref))
         if (!ok || next.length >= MAX_REFERENCES || taken(token.ref, next)) continue
         next = [...next, { ...token, start: token.start + start, end: token.end + start }]
       }
@@ -197,7 +183,6 @@ export function useReferenceComposer(opts: {
     }
     const parsed = parseGitHubReferences(e.clipboardData?.getData('text/plain') || '')
     if (!parsed || full.value) return
-    if (!allowDiscussion && parsed.some(({ ref }) => referenceSource(ref.kind)?.lane === 'discussion')) return
     e.preventDefault()
     let { text, tokens: next } = spliceTokens(input.value, tokens.value, start, end, '')
     let caret = start
@@ -271,17 +256,10 @@ export function useReferenceComposer(opts: {
     trigger.value = null
     // A removed source may no longer know how to format its original label.
     // Filter it before restoreTokens can append a second, different label.
-    const available = enabled() ? references.filter(hasReferenceSource) : []
+    const available = references.filter(hasReferenceSource)
     const unique = available.filter((ref, i) => available.findIndex((r) => referenceTargetKey(r) === referenceTargetKey(ref)) === i)
     const res = restoreTokens(text, unique, (ref) => referenceLabel(ref, defaultRepo.value))
     set(res.text, res.tokens, res.text.length)
-  }
-
-  /** Snapshot for restoring the composer when a send fails. */
-  function snapshot() {
-    const text = input.value
-    const saved = tokens.value.slice()
-    return () => set(text, saved)
   }
 
   return {
@@ -294,8 +272,6 @@ export function useReferenceComposer(opts: {
     targets,
     full,
     set,
-    clear,
-    clearRefs,
     load,
     updateTrigger,
     pick,
@@ -306,7 +282,6 @@ export function useReferenceComposer(opts: {
     onCut,
     onPaste,
     onKeydown,
-    snapshot,
   }
 }
 

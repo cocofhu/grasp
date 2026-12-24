@@ -19,20 +19,18 @@ import ChatAttachments from './ChatAttachments.vue'
 import ChatComposerTextarea from './ChatComposerTextarea.vue'
 import SlashCommandMenu from './SlashCommandMenu.vue'
 
-const props = withDefaults(defineProps<{
+const props = defineProps<{
   draft: ChatComposerDraft
   picks: ReactAnnotation[]
   placeholder: string
   scope: ReferenceScope
   caretPicker?: boolean
   commandSkills?: readonly string[]
-  allowContextCommands?: boolean
   scopedSearch?: ScopedReferenceSearch
-  allowWorkspace?: boolean
   disabled?: boolean
   testPrefix: string
   pickTestId: string
-}>(), { allowWorkspace: true, allowContextCommands: true })
+}>()
 const emit = defineEmits<{ send: []; 'remove-pick': [index: number]; preview: [src: string, label: string] }>()
 const { t } = useI18n()
 const { attach, mention, input, composing, textareaComponent } = props.draft
@@ -52,12 +50,12 @@ function onKeydown(event: KeyboardEvent) {
 }
 
 function onDropReference(ref: MessageReference) {
-  return blockedReferenceDrop(ref, props.scope, props.allowWorkspace) ?? mention.insert(ref)
+  return blockedReferenceDrop(ref, props.scope) ?? mention.insert(ref)
 }
 
 function onPaste(event: ClipboardEvent) {
   attach.onPaste(event)
-  mention.onPaste(event, props.allowWorkspace, (ref) => !blockedReferenceDrop(ref, props.scope, props.allowWorkspace))
+  mention.onPaste(event, (ref) => !blockedReferenceDrop(ref, props.scope))
 }
 
 function pickFiles() {
@@ -143,7 +141,6 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', onPointerDown,
         :style="pickerStyle"
         :scope="scope"
         :scoped-search="scopedSearch"
-        :allow-workspace="allowWorkspace"
         :query="trigger.query"
         :taken="mention.targets.value"
         :full="mention.full.value"
@@ -167,7 +164,6 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', onPointerDown,
         :skills="commandSkills"
         :disabled="disabled || !!trigger"
         :composing="composing"
-        :allow-context="allowContextCommands"
         :test-prefix="testPrefix"
       />
       <ComposerShell wrap-toolbar :show-footer="false">
@@ -208,7 +204,7 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', onPointerDown,
               >
                 <Icon name="plus" :size="18" />
               </button>
-              <ReferencePlusMenu :placement="caretPicker ? 'down' : 'up'" :open="plusOpen" :allow-workspace="allowWorkspace" :test-prefix="`${testPrefix}-plus`" @upload="pickFiles" @reference="openPicker" @pick="plusOpen = false" />
+              <ReferencePlusMenu :placement="caretPicker ? 'down' : 'up'" :open="plusOpen" :test-prefix="`${testPrefix}-plus`" @upload="pickFiles" @reference="openPicker" @pick="plusOpen = false" />
             </div>
             <slot name="model" />
           </div>

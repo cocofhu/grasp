@@ -4,7 +4,6 @@ const conversationSource: ReferenceSource = {
   kind: 'conversation',
   tab: 'conversation',
   lane: 'conversation',
-  workspace: true,
   sameSession: true,
   menu: { label: 'session', icon: 'chat' },
   key: plainKey,

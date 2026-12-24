@@ -10,7 +10,7 @@ import { chatCommandIcons, contextSlashCommand, readSkillCommand } from '../../c
 import type { ReactAnnotation } from '@/plugins/api/shared/types'
 import ReferenceChipHost from './ReferenceChipHost.vue'
 import type { MessageReference } from '@/plugins/api/transport/apiTypes'
-import { inlineReferences, referenceLabel, rememberReferenceCopy } from '../../contracts/referenceTokens'
+import { inlineReferences, referenceLabel } from '../../contracts/referenceTokens'
 import { renderChatMarkdown } from '@/plugins/api/shared/markdown'
 import { fmtTime } from '@/plugins/api/shared/format'
 import ChatCopyButton from '../chat/ChatCopyButton.vue'
@@ -44,10 +44,10 @@ const inline = computed(() =>
 )
 
 /** Pasting the copied text into a composer turns its `@label`s back into references. */
-function rememberCopy() {
-  const text = props.text
-  if (props.references?.length) rememberReferenceCopy(text, inlineReferences(text, props.references, (r) => referenceLabel(r, props.defaultRepo)).inline)
-}
+const copiedTokens = computed(() => props.references?.length && body.value !== props.text
+  ? inlineReferences(props.text, props.references, (r) => referenceLabel(r, props.defaultRepo)).inline
+  : inline.value,
+)
 
 /** Private-use markers survive markdown untouched, then become chip slots. */
 const html = computed(() => {
@@ -109,7 +109,7 @@ onBeforeUnmount(() => {
     </div>
     <div v-if="copyable && text.trim()" class="chat-user-actions" data-testid="chat-user-actions">
       <time v-if="stamp" :datetime="stamp" :title="fmtTime(stamp)" class="tabular-nums">{{ clockTime }}</time>
-      <ChatCopyButton :text="text" :label="copyLabel" tip-align="end" @click="rememberCopy" />
+      <ChatCopyButton :text="text" :tokens="copiedTokens" :label="copyLabel" tip-align="end" />
     </div>
   </div>
 </template>

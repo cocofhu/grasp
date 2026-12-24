@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref } from 'vue'
+import { rememberReferenceCopy, type ReferenceToken } from '../../contracts/referenceTokens'
 import Icon from '@/components/ui/Icon.vue'
 import { copyToClipboard } from '@/plugins/api/shared/copyToClipboard'
 import { i18n } from '@/plugins/api/shared/i18n'
 
-const props = defineProps<{ text: string; label?: string; tipAlign?: 'start' | 'end' }>()
+const props = defineProps<{ text: string; tokens?: ReferenceToken[]; label?: string; tipAlign?: 'start' | 'end' }>()
 const state = ref<'idle' | 'pending' | 'copied' | 'failed'>('idle')
 let reset: ReturnType<typeof setTimeout> | undefined
 
@@ -17,7 +18,11 @@ async function copy() {
   if (state.value === 'pending') return
   clearTimeout(reset)
   state.value = 'pending'
-  state.value = await copyToClipboard(props.text) ? 'copied' : 'failed'
+  const { text, tokens } = props
+  const copied = await copyToClipboard(text)
+  // Plain copies must replace the previous message's references too.
+  if (copied) rememberReferenceCopy(text, tokens ?? [])
+  state.value = copied ? 'copied' : 'failed'
   reset = setTimeout(() => { state.value = 'idle' }, 1500)
 }
 onBeforeUnmount(() => clearTimeout(reset))

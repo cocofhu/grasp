@@ -49,6 +49,16 @@ export function useDraftDelivery(
     { flush: 'sync' },
   )
 
+  /** Keep a concurrently edited draft intact if combining it with a withdrawn message would lose attachments. */
+  function setAside() {
+    const snapshot = capture()
+    const id = snapshot.restoredId || newClientMessageId()
+    if (!failed.value.some(item => item.id === id)) {
+      recordDelivery(key.value, { id, draft: snapshot, error: t('pages.conversation.chat.draftKeptSeparate') })
+    }
+    restore()
+  }
+
   function recover(id: string) {
     const failure = failed.value.find((item) => item.id === id)
     if (!failure || occupied.value) return
@@ -140,6 +150,7 @@ export function useDraftDelivery(
     checking,
     check,
     recover,
+    setAside,
     restored,
     occupied,
     blocked,

@@ -1,13 +1,33 @@
 import { computed, ref, watch, type Ref } from 'vue'
 import type { ReactForm, ReactFormField, ReactOption, ReactQuestion } from '@/plugins/api/shared/types'
 
+// Older transcripts may contain duplicate auto-generated keys. Keep the first
+// occurrence and disambiguate only the colliding entries in this view.
+function distinctIds<T extends { id: string }>(entries: T[], prefix: string): T[] {
+  const reserved = new Set(entries.map(entry => entry.id))
+  const seen = new Set<string>()
+  let next = 1
+  return entries.map((entry) => {
+    if (entry.id && !seen.has(entry.id)) {
+      seen.add(entry.id)
+      return entry
+    }
+    while (reserved.has(prefix + next)) next++
+    return { ...entry, id: prefix + next++ }
+  })
+}
+
 /** Answer state for one ask_question round: one card per question, 上一题 / 下一个. */
-export function useQuestionDeck(questions: Ref<ReactQuestion[]>) {
+export function useQuestionDeck(source: Ref<ReactQuestion[]>, round?: Ref<string | undefined>) {
+  const questions = computed(() => distinctIds(source.value, 'q').map(q => ({
+    ...q,
+    options: distinctIds(q.options ?? [], 'o'),
+  })))
   // Selected option ids per question, plus optional "其他" free text.
-  const sel = ref<Record<string, string[]>>({})
-  const other = ref<Record<string, string>>({})
+  const sel = ref<Record<string, string[]>>(Object.create(null))
+  const other = ref<Record<string, string>>(Object.create(null))
   /** Per-question "其他" checkbox — free text only counts when checked. */
-  const otherChecked = ref<Record<string, boolean>>({})
+  const otherChecked = ref<Record<string, boolean>>(Object.create(null))
   const step = ref(0)
 
   function isSelected(qid: string, oid: string): boolean {
@@ -57,15 +77,14 @@ export function useQuestionDeck(questions: Ref<ReactQuestion[]>) {
     }
   }
 
-  // Only a genuinely new question set (different question ids) resets the deck to
-  // the first card. Keyed by ids — not array identity — so that background run
-  // polling (which rebuilds `turns` into fresh objects each tick) does NOT snap
-  // the user back to the first question mid-answer.
+  // Polling replaces objects without starting a new round. A later turn can
+  // reuse every generated ID, so include the turn and answer choices.
   watch(
-    () => questions.value.map((q) => q.id).join('|'),
-    (key) => {
-      step.value = 0
-      if (!key) return
+    () => JSON.stringify([round?.value, questions.value.map(q => [
+      q.id, q.prompt, q.allowMultiple, q.options.map(o => [o.id, o.label]),
+    ])]),
+    () => {
+      reset()
       // Preselect the recommended option (if any) so the user only confirms;
       // never auto-pick the first when nothing was recommended. immediate: hosts
       // mount only after the current question is already in props.
@@ -101,9 +120,9 @@ export function useQuestionDeck(questions: Ref<ReactQuestion[]>) {
     return prefix + '\n' + lines.join('\n')
   }
   function reset() {
-    sel.value = {}
-    other.value = {}
-    otherChecked.value = {}
+    sel.value = Object.create(null)
+    other.value = Object.create(null)
+    otherChecked.value = Object.create(null)
     step.value = 0
   }
 
@@ -126,7 +145,7 @@ export function formInputType(f: ReactFormField): 'text' | 'url' {
 
 /** Field values for one ask_form round, keyed by `${formIndex}:${fieldName}` (plaintext, never masked). */
 export function useFormDraft(forms: Ref<ReactForm[]>) {
-  const values = ref<Record<string, string>>({})
+  const values = ref<Record<string, string>>(Object.create(null))
   const fieldKey = (formIndex: number, name: string) => `${formIndex}:${name}`
 
   watch(

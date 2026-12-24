@@ -59,13 +59,13 @@ function emptyLane<T>(): LaneState<T> {
  * and cached per query for five minutes. The previous results, hint or error
  * stay on screen until the new reply lands, so typing does not flash.
  */
-export function useReferenceSearch(scope: Ref<ReferenceScope>, scopedSearch?: ScopedReferenceSearch, allowWorkspace = true) {
+export function useReferenceSearch(scope: Ref<ReferenceScope>, scopedSearch?: ScopedReferenceSearch) {
   const conversation = reactive(emptyLane<ConversationReferenceCandidate>()) as LaneState<ConversationReferenceCandidate>
   const github = reactive(emptyLane<GitHubReferenceCandidate>()) as LaneState<GitHubReferenceCandidate>
   const discussion = reactive(emptyLane<GitHubReferenceCandidate>()) as LaneState<GitHubReferenceCandidate>
   const artifact = reactive(emptyLane<ArtifactReferenceCandidate>()) as LaneState<ArtifactReferenceCandidate>
   const extensions: Record<ReferenceExtensionId, LaneState<ExtensionReferenceCandidate>> = {}
-  const sources = visibleReferenceSources(allowWorkspace)
+  const sources = visibleReferenceSources()
   const active = new Set(sources.map(source => source.lane))
   for (const name of active) {
     if (name.startsWith('x_')) extensions[name as ReferenceExtensionId] = reactive(emptyLane<ExtensionReferenceCandidate>())
@@ -162,13 +162,14 @@ export function useReferenceSearch(scope: Ref<ReferenceScope>, scopedSearch?: Sc
     const query = q.trim()
     const link = /^https?:\/\//i.test(query) ? parseGitHubReference(query) : null
     const linkLane = referenceSource(link?.kind)?.lane
-    const local = allowWorkspace && !link && !query.startsWith('#')
+    // Reserve numeric issue shortcuts only when a GitHub source is installed.
+    const local = !link && !(active.has('github') && /^#\d+$/.test(query))
     for (const name of names) {
       if (name === 'github' || name === 'discussion') continue
       if (name.startsWith('x_') ? !link : local) run(name, { q: query })
       else skip(name)
     }
-    if (allowWorkspace && (!link || linkLane === 'discussion')) run('discussion', laneParams('discussion', query, tab, state))
+    if (!link || linkLane === 'discussion') run('discussion', laneParams('discussion', query, tab, state))
     else skip('discussion')
     if (linkLane === 'discussion') skip('github')
     else run('github', laneParams('github', query, tab, state))

@@ -26,13 +26,10 @@ export function startReferenceDrag(e: DragEvent, ref: MessageReference) {
   data.effectAllowed = 'copy'
 }
 
-/**
- * What the composer's scope rules out before the reference reaches the text:
- * its own session, or workspace kinds where only GitHub is allowed.
- */
-export function blockedReferenceDrop(ref: MessageReference, scope: ReferenceScope, allowWorkspace = true): ReferenceDropOutcome | null {
+/** Only installed sources can be dropped, and a conversation cannot reference itself. */
+export function blockedReferenceDrop(ref: MessageReference, scope: ReferenceScope): ReferenceDropOutcome | null {
   const source = referenceSource(ref.kind)
-  if (!source || (!allowWorkspace && source.workspace)) return 'unsupported'
+  if (!source) return 'unsupported'
   if (source.sameSession && 'sessionId' in scope && scope.sessionId === ref.target) return 'self'
   return null
 }

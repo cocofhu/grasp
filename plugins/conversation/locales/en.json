@@ -573,6 +573,7 @@
         "unsent": "Unsent message",
         "sendUnconfirmed": "Delivery unconfirmed. Check the conversation before resending.",
         "recover": "Restore draft",
+        "draftKeptSeparate": "Your new draft was kept separate to preserve its references and selections.",
         "recoverWhenEmpty": "Empty the composer to restore",
         "placeholder": "Message {agent}. Enter to send, Shift+Enter for a new line",
         "send": "Send",
