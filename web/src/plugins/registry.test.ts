@@ -48,6 +48,24 @@ describe('browser registration', () => {
     expect(() => pageKey('demo', { ...page, name: 'login' })).toThrow(/invalid page/)
   })
 
+  it('accepts a shell session only from the identity plugin', () => {
+    const session = {
+      me: async () => ({ username: 'Ada', expires_at: '' }),
+      logout: async () => {},
+      productName: 'Acme',
+    }
+    expect(() => assemble({ session })).toThrow('Invalid Web session provider: demo')
+    const login: WebPage = { ...page, id: 'identity.login', path: '/login', name: 'login', layout: 'login' }
+    expect(() => assemble({ session, pages: [{ ...login, id: 'demo.login' }] })).toThrow(/invalid page/)
+    const missing = createFeatureRegistry()
+    missing.add('identity', { pages: [login] })
+    expect(() => missing.features()).toThrow('Missing Web session provider: identity')
+    const registry = createFeatureRegistry()
+    registry.add('identity', { session, pages: [login] })
+    expect(registry.features().session).toBe(session)
+    expect(assemble().session).toBeUndefined()
+  })
+
   it('rejects conflicting declarations before activation', () => {
     const second = { ...page, path: '/other', name: 'other' }
     expect(() => assemble({ pages: [page, second] })).toThrow(/Duplicate page/)

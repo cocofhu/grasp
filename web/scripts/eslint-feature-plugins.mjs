@@ -23,13 +23,25 @@ function pluginName(file) {
   return undefined
 }
 
-function boundaryProblem(file, imported) {
+function typeOnly(node) {
+  if (node.importKind === 'type' || node.exportKind === 'type') return true
+  return node.specifiers?.length > 0 && node.specifiers.every(spec => spec.importKind === 'type' || spec.exportKind === 'type')
+}
+
+function boundaryProblem(file, imported, node) {
   const owner = pluginName(file)
   const provider = pluginName(imported)
   if (provider !== undefined) {
     if (owner === provider) return undefined
     const entry = path.join(plugins, provider, 'web')
-    if (inside(path.join(entry, 'contracts'), imported)) return undefined
+    if (inside(path.join(entry, 'contracts'), imported)) {
+      // A public contract can expose a component or client, not only types.
+      // Runtime dependencies enter the shell through its selected registry.
+      if (inside(src, file) && !file.endsWith('.test.ts') && !inside(path.join(src, 'test'), file) && !typeOnly(node)) {
+        return 'Use registered capabilities or pass a component through its owner. The Web core can only import plugin contract types.'
+      }
+      return undefined
+    }
     if (file === registry && (imported === path.join(entry, 'plugin') || path.dirname(imported) === path.join(entry, 'parts'))) return undefined
     return 'Import feature plugins through the generated registry.'
   }
@@ -48,7 +60,7 @@ export const featurePluginBoundary = {
       const value = source?.type === 'Literal' ? source.value : source?.type === 'TemplateLiteral' ? source.quasis[0]?.value.cooked : undefined
       if (typeof value !== 'string') return
       const imported = importedPath(context.filename, value)
-      const problem = imported && boundaryProblem(context.filename, imported)
+      const problem = imported && boundaryProblem(context.filename, imported, node)
       if (problem) context.report({ node, message: problem })
     }
     return {

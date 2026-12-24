@@ -1,6 +1,5 @@
 import { getFeatures } from '@/plugins/api/features'
 import type { Router } from 'vue-router'
-import { authApi } from '@plugins/identity/web/contracts/client'
 import { authRedirectPath, getAuthState, markAuthReady, useAuth } from '@/plugins/api/composables/useAuth'
 
 /**
@@ -17,6 +16,8 @@ export function isFramed(): boolean {
  * unauthenticated redirect semantics stay the same. Login remains non-blocking.
  */
 export function installAuthGuard(router: Router) {
+  const authApi = getFeatures().session
+  if (!authApi) throw new Error('Missing Web session provider')
   router.beforeEach(async (to) => {
     if (isFramed() && !to.meta.previewFrame) return false
     if (to.meta.public) {
@@ -64,7 +65,7 @@ export function installAuthGuard(router: Router) {
 
 export async function signOut() {
   try {
-    await authApi.logout()
+    await getFeatures().session?.logout()
   } catch {
     // Clear local session state even when the server cannot be reached.
   }

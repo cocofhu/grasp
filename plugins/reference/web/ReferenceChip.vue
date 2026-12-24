@@ -4,7 +4,7 @@ import { useI18n } from 'vue-i18n'
 import { RouterLink } from 'vue-router'
 import Icon from '@/components/ui/Icon.vue'
 import AppModal from '@/components/ui/AppModal.vue'
-import { artifactFilePreview, referenceHref, referenceIcon, referenceTone, referenceLabel, startReferenceDrag, type MessageReference } from '@/plugins/api/reference-ui'
+import { artifactFilePreview, referenceHref, referenceIcon, referenceTone, referenceLabel, startReferenceDrag, type MessageReference } from './lib/reference-ui'
 
 const props = defineProps<{
   reference: MessageReference

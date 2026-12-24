@@ -84,6 +84,7 @@
       "conversationPrefs.ts",
       "conversationToolbarRegistry.ts",
       "embedChat.ts",
+      "htmlPreviewHost.ts",
       "previewFps.ts",
       "previewPickUrl.ts",
       "referenceDisplay.ts",
@@ -169,6 +170,10 @@
     "plugins/projects/web/lib/projects": [
       "repositoryForm.ts"
     ],
+    "plugins/reference/web/lib": [
+      "reference-ui.ts",
+      "referenceDrop.ts"
+    ],
     "plugins/sandbox/web/api": [
       "sandboxesClient.ts"
     ],
@@ -213,9 +218,7 @@
       "http.ts",
       "icons.ts",
       "index.ts",
-      "page-harness.ts",
       "product.ts",
-      "reference-ui.ts",
       "reference.ts",
       "registry.ts",
       "schemas.ts",
@@ -286,7 +289,7 @@
     "plugins/artifact/web/lib/composables": 1,
     "plugins/artifact/web/lib/conversation": 6,
     "plugins/conversation/web/api": 5,
-    "plugins/conversation/web/contracts": 27,
+    "plugins/conversation/web/contracts": 28,
     "plugins/conversation/web/lib/chat": 7,
     "plugins/conversation/web/lib/conversation": 21,
     "plugins/conversation/web/lib/inbox": 7,
@@ -296,6 +299,7 @@
     "plugins/projects/web/api": 1,
     "plugins/projects/web/contracts": 3,
     "plugins/projects/web/lib/projects": 1,
+    "plugins/reference/web/lib": 2,
     "plugins/sandbox/web/api": 1,
     "plugins/sandbox/web/composables": 2,
     "plugins/sandbox/web/contracts": 4,
@@ -303,7 +307,7 @@
     "plugins/sandbox/web/lib/shared": 3,
     "web/src/lib/icons": 2,
     "web/src/lib/shared": 9,
-    "web/src/plugins/api": 13,
+    "web/src/plugins/api": 11,
     "web/src/plugins/api/composables": 11,
     "web/src/plugins/api/shared": 30,
     "web/src/plugins/api/transport": 4

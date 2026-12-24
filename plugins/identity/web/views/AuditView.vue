@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { useInstallationContext } from '../contracts/useInstallationContext'
-import InstallationPage from '@/components/ui/InstallationPage.vue'
+import InstallationPage from '../contracts/InstallationPage.vue'
 import InstallationAuditPanel from '../components/audit/InstallationAuditPanel.vue'
 
 const { installation } = useInstallationContext()

@@ -18,12 +18,11 @@ import {
   parseInspectPickMessage,
   isValidInspectCanceledMessage,
   buildInspectCommand,
+  type HtmlPreviewHost,
   type InspectElementStyle,
 } from '@/plugins/api/shared/htmlPreviewSandbox'
-import { CONVERSATION_PANEL_SHOWN_EVENT } from '@plugins/conversation/web/contracts/conversationArtifacts'
 import Icon from './Icon.vue'
 import AppModal from './AppModal.vue'
-import CommentPinInspectCard from '@plugins/conversation/web/contracts/CommentPinInspectCard.vue'
 
 const emit = defineEmits<{
   (
@@ -62,6 +61,7 @@ type HtmlPreviewAnnotateDraft = {
 const props = withDefaults(
   defineProps<{
     html: string
+    host?: HtmlPreviewHost
     enlargeable?: boolean
     mode?: 'default' | 'inline' | 'demo'
     modalTitle?: string
@@ -528,11 +528,6 @@ async function measureUntilSettled(attempt = 0) {
   }
 }
 
-function onConversationPanelShown() {
-  if (props.mode === 'demo') return
-  void measureUntilSettled()
-}
-
 function bindBoxObserver() {
   boxObserver?.disconnect()
   boxObserver = null
@@ -588,8 +583,14 @@ onMounted(() => {
   if (needsMessageListener.value) {
     window.addEventListener('message', handlePreviewMessage)
   }
+  watch(
+    [() => props.mode, () => props.host],
+    ([mode, host], _, onCleanup) => {
+      if (mode !== 'demo' && host) onCleanup(host.whenShown(() => { void measureUntilSettled() }))
+    },
+    { immediate: true },
+  )
   if (props.mode !== 'demo') {
-    window.addEventListener(CONVERSATION_PANEL_SHOWN_EVENT, onConversationPanelShown)
     bindBoxObserver()
     scheduleMeasure()
   }
@@ -599,7 +600,6 @@ onBeforeUnmount(() => {
   disposed = true
   reloadGen += 1
   window.removeEventListener('message', handlePreviewMessage)
-  window.removeEventListener(CONVERSATION_PANEL_SHOWN_EVENT, onConversationPanelShown)
   boxObserver?.disconnect()
   boxObserver = null
   clearResizeTimeout()
@@ -741,7 +741,9 @@ watch(needsMessageListener, (enabled, wasEnabled) => {
             {{ pin.seq }}
           </button>
         </div>
-        <CommentPinInspectCard
+        <component
+          v-if="host"
+          :is="host.editor"
           :open="!!annotateDraft"
           :selector="annotateDraft?.selector || ''"
           :image-data-url="annotateDraft?.imageDataUrl"
@@ -930,7 +932,9 @@ watch(needsMessageListener, (enabled, wasEnabled) => {
             {{ pin.seq }}
           </button>
         </div>
-        <CommentPinInspectCard
+        <component
+          v-if="host"
+          :is="host.editor"
           :open="!!annotateDraft"
           :selector="annotateDraft?.selector || ''"
           :image-data-url="annotateDraft?.imageDataUrl"
@@ -958,7 +962,7 @@ watch(needsMessageListener, (enabled, wasEnabled) => {
     @close="closeEnlarge"
   >
     <div class="h-[80vh]" data-testid="html-preview-enlarge-body">
-      <HtmlPreview :html="html" :enlargeable="false" :inspectable="false" />
+      <HtmlPreview :html="html" :host="host" :enlargeable="false" :inspectable="false" />
     </div>
   </AppModal>
 </template>

@@ -7,8 +7,8 @@ import {
   type ReferenceExtensionId, type ArtifactReferenceCandidate, type FileBadge, type GitHubReferenceCandidate, type GitHubStateFilter,
   type MessageReference, type ReferenceScope, type ReferenceSearchLane, type ReferenceSource, type ReferenceTab,
   type ScopedReferenceSearch, type ConversationReferenceCandidate,
-} from '@/plugins/api/reference-ui'
-import { referenceSourceByTab, visibleReferenceSources } from '@/plugins/api/reference-ui'
+} from './lib/reference-ui'
+import { referenceSourceByTab, visibleReferenceSources } from './lib/reference-ui'
 
 const props = withDefaults(defineProps<{
   /** A session or the new conversation's selected repositories. */

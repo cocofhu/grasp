@@ -14,6 +14,8 @@ it('assembles selected plugins without a browser and resolves every label in bot
     return
   }
   expect(ui.home).toBeTruthy()
+  expect(ui.session?.me).toBeTypeOf('function')
+  expect(ui.session?.logout).toBeTypeOf('function')
   const styles = tailwind.content.filter(path => path.startsWith('../plugins/'))
   expect(styles.sort()).toEqual([...browserEntries.keys()].map(owner => '../plugins/' + owner + '/web/**/*.{vue,ts,js}').sort())
   expect(ui.pages.some(page => page.layout === 'login')).toBe(true)
@@ -53,8 +55,11 @@ it('removes every artifact contribution together and exposes only the selected r
   expect(ui.pages.some(page => page.path === '/artifacts')).toBe(enabled)
   expect(ui.pages.some(page => page.path === '/embed/sessions/:sessionId/artifacts')).toBe(enabled)
   const sources = ui.reference?.sources ?? []
+  expect(!!ui.reference?.hasReferenceDrag).toBe(browserEntries.has('reference'))
+  expect(!!ui.reference?.readReferenceDrag).toBe(browserEntries.has('reference'))
   const parts = browserEntries.get('reference') ?? []
   expect(sources.some(source => source.kind === 'artifact')).toBe(parts.includes('artifact'))
   expect(sources.some(source => source.kind === 'github_issue')).toBe(parts.includes('github'))
+  expect(sources.some(source => source.kind === 'github_pr')).toBe(parts.includes('github'))
   expect(sources.some(source => source.kind === 'conversation')).toBe(parts.includes('conversation'))
 })

@@ -23,7 +23,14 @@ export type ReferenceSource = {
   href: (ref: ReferenceLink) => string
 }
 
+/** Custom type so a reference drag never looks like a file or a link to other drop zones. */
+export const REFERENCE_DRAG_TYPE = 'application/x-grasp-reference'
+
+export type ReferenceDropOutcome = 'ok' | 'off' | 'taken' | 'full' | 'self' | 'unsupported'
+
 export type ReferenceFeature = {
+  hasReferenceDrag(event: DragEvent): boolean
+  readReferenceDrag(event: DragEvent): MessageReference | null
   picker: Component
   chip: Component
   composerChips: Component

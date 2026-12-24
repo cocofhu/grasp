@@ -1,8 +1,17 @@
 import { defineAsyncComponent } from 'vue'
 import { defineWebPlugin } from '@/plugins/api/web'
+import { authApi } from './contracts/client'
+import { useBrandSettings } from './contracts/useBrandSettings'
+
+const { productName } = useBrandSettings()
 
 export default defineWebPlugin({
   provides: ['identity.resources'],
+  session: {
+    me: () => authApi.me(),
+    logout: () => authApi.logout(),
+    get productName() { return productName.value },
+  },
   widgets: [
     {
       id: 'identity.overlay', target: 'shell.overlay', order: 10,

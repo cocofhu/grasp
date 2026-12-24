@@ -4,6 +4,7 @@ import ComposerReferenceChips from './ComposerReferenceChips.vue'
 import ReferenceChip from './ReferenceChip.vue'
 import ReferencePicker from './ReferencePicker.vue'
 import type { ReferenceSource } from '@/plugins/api/reference'
+import { hasReferenceDrag, readReferenceDrag } from './lib/referenceDrop'
 
 function register(registry: FeatureRegistry, ...sources: ReferenceSource[]) {
   const kinds = new Set<string>()
@@ -19,6 +20,8 @@ function register(registry: FeatureRegistry, ...sources: ReferenceSource[]) {
     tabs.add(tab)
   }
   registry.registerReference({
+    hasReferenceDrag,
+    readReferenceDrag: event => readReferenceDrag(event, sources),
     picker: ReferencePicker,
     chip: ReferenceChip,
     composerChips: ComposerReferenceChips,

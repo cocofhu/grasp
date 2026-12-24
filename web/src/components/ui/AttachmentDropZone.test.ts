@@ -1,11 +1,11 @@
 // @vitest-environment happy-dom
 import { mount } from '@vue/test-utils'
 import { nextTick } from 'vue'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { createI18n } from 'vue-i18n'
 import common from '@/locales/zh-CN/common.json'
 import type { MessageReference } from '@/plugins/api/transport/apiTypes'
-import { REFERENCE_DRAG_TYPE, type ReferenceDropOutcome } from '@plugins/conversation/web/contracts/referenceDrag'
+import { REFERENCE_DRAG_TYPE, type ReferenceDropOutcome } from '@/plugins/api/reference'
 import AttachmentDropZone from './AttachmentDropZone.vue'
 import { withoutReference } from '@/test/plugins'
 
@@ -106,12 +106,15 @@ describe('AttachmentDropZone', () => {
       const seen: MessageReference[] = []
       const w = mountZone(false, { acceptReference: (ref) => (seen.push(ref), 'ok') })
       const data = refData()
+      const read = vi.spyOn(data, 'getData')
       await drag(w.element, 'dragenter', data)
       await drag(w.element, 'dragover', data)
       expect(data.dropEffect).toBe('copy')
+      expect(read).not.toHaveBeenCalled()
       expect(w.get('[data-testid="attachment-drop-hint"]').attributes('data-kind')).toBe('reference')
       expect(w.get('[data-testid="attachment-drop-hint"]').text()).toContain('松开以引用')
       expect((await drag(w.get('textarea').element, 'drop', data)).defaultPrevented).toBe(true)
+      expect(read).toHaveBeenCalledExactlyOnceWith(REFERENCE_DRAG_TYPE)
       expect(seen).toEqual([{ kind: 'conversation', target: 's1', title: '登录' }])
       expect(w.find('[data-testid="attachment-drop-notice"]').exists()).toBe(false)
       expect(w.emitted('files')).toBeUndefined()

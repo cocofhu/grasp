@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { htmlPreviewHost } from '@plugins/conversation/web/contracts/htmlPreviewHost'
 import { computed } from 'vue'
 import Icon from '@/components/ui/Icon.vue'
 import AppModal from '@/components/ui/AppModal.vue'
@@ -228,6 +229,7 @@ const htmlCanvasOverlay = computed(
         <component
           v-if="activeIsHtml"
           :is="htmlPreview"
+          :host="htmlPreviewHost"
           :html="activeContent"
           fill-parent
           :inspectable="canAnnotate"

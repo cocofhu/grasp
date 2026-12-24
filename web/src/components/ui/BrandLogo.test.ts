@@ -2,6 +2,7 @@
 import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { nextTick } from 'vue'
 import { createI18n } from 'vue-i18n'
 import { mount } from '@vue/test-utils'
 import { describe, expect, it } from 'vitest'
@@ -45,7 +46,7 @@ describe('BrandLogo', () => {
     wrapper.unmount()
   })
 
-  it('uses custom product name only when authenticated shell opts in', () => {
+  it('uses custom product name only when authenticated shell opts in', async () => {
     setBrandSettings({ product_name: 'Acme Flow' })
     const i18n = createI18n({
       legacy: false,
@@ -58,6 +59,10 @@ describe('BrandLogo', () => {
     })
     const loginLogo = mount(BrandLogo, { global: { plugins: [i18n] } })
     expect(shellLogo.get('.brand-logo__name').text()).toBe('Acme Flow')
+    expect(loginLogo.get('.brand-logo__name').text()).toBe('Grasp')
+    setBrandSettings({ product_name: 'New name' })
+    await nextTick()
+    expect(shellLogo.get('.brand-logo__name').text()).toBe('New name')
     expect(loginLogo.get('.brand-logo__name').text()).toBe('Grasp')
     shellLogo.unmount()
     loginLogo.unmount()

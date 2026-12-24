@@ -9,9 +9,8 @@ import {
   EMBED_READY_MESSAGE,
   EMBED_SESSION_MESSAGE,
   EMBED_THEME_MESSAGE,
-  PICK_HTML_MAX,
-  PICK_TEXT_MAX,
-} from '@/plugins/api/page-harness'
+} from '@plugins/conversation/web/contracts/embedChat'
+import { PICK_HTML_MAX, PICK_TEXT_MAX } from '@plugins/conversation/web/contracts/previewPickUrl'
 
 const repo = resolve(__dirname, '../../..')
 const SCRIPT = readFileSync(resolve(__dirname, '../assets/preview-pick.js'), 'utf8')

@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { selectedPlugins } from '@/plugins/api/product'
+import { getFeatures } from '@/plugins/api/features'
 import Icon from '@/components/ui/Icon.vue'
 import type { MessageReference } from '@/plugins/api/transport/apiTypes'
-import { hasReferenceDrag, readReferenceDrag, type ReferenceDropOutcome } from '@plugins/conversation/web/contracts/referenceDrag'
+import type { ReferenceDropOutcome } from '@/plugins/api/reference'
 
 const props = defineProps<{
   disabled?: boolean
@@ -15,6 +15,7 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ files: [files: File[]] }>()
 const { t } = useI18n()
+const referenceFeature = getFeatures().reference
 const depth = ref(0)
 const dragging = ref<'files' | 'reference'>('files')
 const notice = ref('')
@@ -22,7 +23,7 @@ const reset = () => { depth.value = 0 }
 const blocked = (kind: 'files' | 'reference') => props.disabled || (kind === 'files' && props.noFiles)
 
 function dragKind(e: DragEvent): 'files' | 'reference' | null {
-  if (props.acceptReference && selectedPlugins.has('reference') && hasReferenceDrag(e)) return 'reference'
+  if (props.acceptReference && referenceFeature?.hasReferenceDrag(e)) return 'reference'
   return Array.from(e.dataTransfer?.types || []).includes('Files') ? 'files' : null
 }
 function enter(e: DragEvent) {
@@ -44,10 +45,11 @@ function leave() { depth.value = Math.max(0, depth.value - 1) }
 function drop(e: DragEvent) {
   const kind = dragKind(e)
   if (!kind) return
+  const reference = kind === 'reference' && !blocked(kind) ? referenceFeature?.readReferenceDrag(e) : null
   // A drag from another product may contain a source this editor cannot
   // resolve. Let the textarea insert only the browser's plain-text flavor.
   if (kind === 'reference' && !blocked(kind) && e.target instanceof HTMLTextAreaElement &&
-      !readReferenceDrag(e) && e.dataTransfer?.getData('text/plain')) {
+      !reference && e.dataTransfer?.getData('text/plain')) {
     reset()
     return
   }
@@ -56,7 +58,7 @@ function drop(e: DragEvent) {
   reset()
   if (blocked(kind)) return
   notice.value = ''
-  if (kind === 'reference') return dropReference(e)
+  if (kind === 'reference') return dropReference(reference)
   const items = Array.from(e.dataTransfer?.items || [])
   const directories = items.filter(item => item.kind === 'file' && item.webkitGetAsEntry?.()?.isDirectory)
   const fileItems = items.filter(item => item.kind === 'file')
@@ -66,8 +68,7 @@ function drop(e: DragEvent) {
   if (directories.length) notice.value = t('common.attachments.noDirectories')
   if (files.length) emit('files', files)
 }
-function dropReference(e: DragEvent) {
-  const reference = readReferenceDrag(e)
+function dropReference(reference?: MessageReference | null) {
   const outcome = reference ? props.acceptReference!(reference) : 'unsupported'
   if (outcome !== 'ok') notice.value = t(`common.referenceDrop.${outcome}`, { n: 5 })
 }

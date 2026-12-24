@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { REFERENCE_DRAG_TYPE, blockedReferenceDrop, hasReferenceDrag, readReferenceDrag, startReferenceDrag } from './referenceDrag'
+import { getFeatures } from '@/plugins/api/features'
+import { REFERENCE_DRAG_TYPE } from '@/plugins/api/reference'
+import { blockedReferenceDrop, startReferenceDrag } from './referenceDrag'
 import { referenceSource } from './referenceSources'
 import { withoutReference } from '@/test/plugins'
 
@@ -18,21 +20,23 @@ function fakeDataTransfer(initial: Record<string, string> = {}) {
 const dragEvent = (dataTransfer: unknown) => ({ dataTransfer }) as unknown as DragEvent
 
 describe('referenceDrag', () => {
+  const feature = getFeatures().reference
+
   it.skipIf(!referenceSource('artifact'))('round-trips a reference and replaces link data with the title', () => {
     const data = fakeDataTransfer({ 'text/uri-list': 'http://localhost/conversation/s1' })
     startReferenceDrag(dragEvent(data), { kind: 'artifact', target: 'a1', title: 'design.md', revision: 2, anchor: 'x', url: 'u', state: 'open' })
     expect(data.types).toEqual([REFERENCE_DRAG_TYPE, 'text/plain'])
     expect(data.getData('text/plain')).toBe('design.md')
     expect(data.effectAllowed).toBe('copy')
-    expect(hasReferenceDrag(dragEvent(data))).toBe(true)
-    expect(readReferenceDrag(dragEvent(data))).toEqual({ kind: 'artifact', target: 'a1', title: 'design.md', revision: 2, state: 'open', url: 'u' })
+    expect(feature!.hasReferenceDrag(dragEvent(data))).toBe(true)
+    expect(feature!.readReferenceDrag(dragEvent(data))).toEqual({ kind: 'artifact', target: 'a1', title: 'design.md', revision: 2, state: 'open', url: 'u' })
   })
 
   it.skipIf(withoutReference)('drops a revision on non-artifact kinds and falls back to the target for plain text', () => {
     const data = fakeDataTransfer()
     startReferenceDrag(dragEvent(data), { kind: 'conversation', target: 's1', title: '', revision: 3 })
     expect(data.getData('text/plain')).toBe('s1')
-    expect(readReferenceDrag(dragEvent(data))).toEqual({ kind: 'conversation', target: 's1', title: '' })
+    expect(feature!.readReferenceDrag(dragEvent(data))).toEqual({ kind: 'conversation', target: 's1', title: '' })
     startReferenceDrag(dragEvent(null), { kind: 'conversation', target: 's1', title: '' })
   })
 
@@ -47,11 +51,11 @@ describe('referenceDrag', () => {
 
   it.skipIf(withoutReference)('rejects malformed payloads', () => {
     for (const raw of ['', '{', 'null', '"x"', '{"kind":"jira","target":"a"}', '{"kind":"conversation","target":"  "}', '{"kind":"conversation"}']) {
-      expect(readReferenceDrag(dragEvent(fakeDataTransfer(raw ? { [REFERENCE_DRAG_TYPE]: raw } : {})))).toBeNull()
+      expect(feature!.readReferenceDrag(dragEvent(fakeDataTransfer(raw ? { [REFERENCE_DRAG_TYPE]: raw } : {})))).toBeNull()
     }
     const odd = fakeDataTransfer({ [REFERENCE_DRAG_TYPE]: JSON.stringify({ kind: 'artifact', target: ' a1 ', title: 7, revision: 1.5 }) })
-    expect(readReferenceDrag(dragEvent(odd))).toEqual(referenceSource('artifact') ? { kind: 'artifact', target: 'a1', title: '' } : null)
-    expect(hasReferenceDrag(dragEvent(undefined))).toBe(false)
+    expect(feature!.readReferenceDrag(dragEvent(odd))).toEqual(referenceSource('artifact') ? { kind: 'artifact', target: 'a1', title: '' } : null)
+    expect(feature!.hasReferenceDrag(dragEvent(undefined))).toBe(false)
   })
 
   it.skipIf(withoutReference)('blocks a session referencing itself and workspace kinds where only GitHub is allowed', () => {
@@ -62,6 +66,7 @@ describe('referenceDrag', () => {
     for (const kind of ['conversation', 'artifact', 'github_discussion'] as const) {
       expect(blockedReferenceDrop({ kind, target: 'x', title: '' }, { sessionId: 's' }, false)).toBe('unsupported')
     }
-    expect(blockedReferenceDrop({ kind: 'github_pr', target: 'a/b#1', title: '' }, { sessionId: 's' }, false)).toBeNull()
+    const pullRequest = blockedReferenceDrop({ kind: 'github_pr', target: 'a/b#1', title: '' }, { sessionId: 's' }, false)
+    expect(pullRequest).toBe(referenceSource('github_pr') ? null : 'unsupported')
   })
 })

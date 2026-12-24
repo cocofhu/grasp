@@ -1,3 +1,10 @@
+import type { Component } from 'vue'
+
+export interface HtmlPreviewHost {
+  editor: Component
+  whenShown(refresh: () => void): () => void
+}
+
 /**
  * Safe sandbox for srcdoc preview iframes — scripts + forms only.
  *

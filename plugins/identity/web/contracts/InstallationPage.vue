@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n'
-import { useInstallationContext } from '@plugins/identity/web/contracts/useInstallationContext'
+import { useInstallationContext } from './useInstallationContext'
 import AppButton from '@/components/ui/AppButton.vue'
 import Icon from '@/components/ui/Icon.vue'
 import SettingsPageHeader from '@/components/ui/settings/SettingsPageHeader.vue'

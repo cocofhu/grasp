@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { useInstallationContext } from '@plugins/identity/web/contracts/useInstallationContext'
-import InstallationPage from '@/components/ui/InstallationPage.vue'
+import InstallationPage from '@plugins/identity/web/contracts/InstallationPage.vue'
 import InstallationCredentialsPanel from '../components/installation/InstallationCredentialsPanel.vue'
 
 const { installation } = useInstallationContext()

@@ -1,4 +1,4 @@
-import { artifactRawUrl } from '@/plugins/api/reference-ui'
+import { artifactRawUrl } from '../lib/reference-ui'
 import { neutralTone, plainKey, titleLabel, type ReferenceSource } from '../source/types'
 
 const artifactSource: ReferenceSource = {

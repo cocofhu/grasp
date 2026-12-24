@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { useBrandSettings } from '@plugins/identity/web/contracts/useBrandSettings'
+import { getFeatures } from '@/plugins/api/features'
 
 const props = withDefaults(
   defineProps<{
@@ -21,7 +21,6 @@ const props = withDefaults(
 )
 
 const { t, te } = useI18n()
-const { productName } = useBrandSettings()
 
 const rootClass = computed(() => [
   'brand-logo',
@@ -31,7 +30,7 @@ const rootClass = computed(() => [
 
 /** Both locales use "Grasp"; keep literal fallback so brand paints before locale JSON. */
 const appName = computed(() => {
-  if (props.useCustomBrand) return productName.value
+  if (props.useCustomBrand) return getFeatures().session?.productName || 'Grasp'
   return te('shell.appName') ? String(t('shell.appName')) : 'Grasp'
 })
 const tagline = computed(() => te('shell.tagline') ? String(t('shell.tagline')) : '')

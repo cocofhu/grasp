@@ -1,7 +1,7 @@
 import type { ArtifactFeature } from './artifact'
 import type { ConversationWidget, ConversationWidgetPlacement } from './conversation'
 import type { ReferenceFeature, ReferenceSource } from './reference'
-import { pageKey, shellTargets, type WebWidget, type ConversationPanel, type WebMenu, type WebPage, type WebPlugin } from './web'
+import { pageKey, shellTargets, type WebWidget, type ConversationPanel, type WebMenu, type WebPage, type WebPlugin, type WebSession } from './web'
 
 export interface FeatureRegistry {
   registerReference(feature: ReferenceFeature): void
@@ -61,6 +61,7 @@ function assemble(entries: Entry[]) {
   const menus: WebMenu[] = []
   const panels: ConversationPanel[] = []
   const conversationWidgets: Record<ConversationWidgetPlacement, ConversationWidget[]> = { toolbar: [], composer: [] }
+  let session: WebSession | undefined
   let reference: ReferenceFeature | undefined
   let artifacts: ArtifactFeature | undefined
   const owners = new Map<string, string>()
@@ -88,6 +89,12 @@ function assemble(entries: Entry[]) {
         if (page.path.includes(':') || page.layout) throw new Error(`Invalid home page ${page.id}`)
       }
       pages.set(page.id, page)
+    }
+    const ownsLogin = plugin.pages?.some(page => page.layout === 'login')
+    if (ownsLogin && !plugin.session) throw new Error(`Missing Web session provider: ${owner}`)
+    if (plugin.session) {
+      if (!ownsLogin) throw new Error(`Invalid Web session provider: ${owner}`)
+      session = plugin.session
     }
     for (const menu of plugin.menus ?? []) {
       claim('menu ' + menu.id)
@@ -120,6 +127,7 @@ function assemble(entries: Entry[]) {
   for (const { plugin, sources } of entries) plugin.register?.(registry, ...sources)
   for (const items of widgets.values()) Object.freeze(sortItems(items))
   return Object.freeze({
+    session,
     widgets: (target: string): readonly WebWidget[] => widgets.get(target) ?? [],
     home: [...pages.values()].find(page => page.home)?.path,
     pages: Object.freeze([...pages.values()]),

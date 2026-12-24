@@ -1,4 +1,5 @@
 import type { Component } from 'vue'
+import type { AuthMeResponse } from './transport/apiTypes'
 import type { ReferenceSource } from './reference'
 import type { FeatureRegistry } from './registry'
 
@@ -57,7 +58,15 @@ export interface WebWidget {
   component: Component
 }
 
+/** Only the owner of the login page can supply the shell's signed-in session. */
+export interface WebSession {
+  me(): Promise<AuthMeResponse>
+  logout(): Promise<unknown>
+  readonly productName: string
+}
+
 export interface WebPlugin {
+  session?: WebSession
   widgets?: readonly WebWidget[]
   onSignOut?(): void | Promise<void>
   pages?: readonly WebPage[]

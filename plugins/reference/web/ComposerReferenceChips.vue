@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, h, nextTick, onBeforeUnmount, onMounted, ref, watch, type CSSProperties } from 'vue'
 import Icon from '@/components/ui/Icon.vue'
-import { referenceIcon, referenceTone, applyEdit, type ReferenceComposer } from '@/plugins/api/reference-ui'
+import { referenceIcon, referenceTone, applyEdit, type ReferenceComposer } from './lib/reference-ui'
 
 /**
  * Draws each reference's `@label` span as a chip exactly where it sits in the
