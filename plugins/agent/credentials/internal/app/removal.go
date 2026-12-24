@@ -15,7 +15,23 @@ type Removal struct{ rows *store.Store }
 func NewRemoval(db *gorm.DB) *Removal { return &Removal{rows: store.New(db)} }
 
 func (r *Removal) RequiresConnectionCleanup(ctx context.Context, credentialID string) (bool, error) {
-	row, err := r.rows.Get(ctx, credentialID)
+	return lockAccount(ctx, r.rows, credentialID)
+}
+
+// LockConnectionAccount verifies a model account under the same lock as removal.
+func LockConnectionAccount(ctx context.Context, db *gorm.DB, id string) error {
+	valid, err := lockAccount(ctx, store.New(db), id)
+	if err != nil {
+		return err
+	}
+	if !valid {
+		return ErrCredentialNotFound
+	}
+	return nil
+}
+
+func lockAccount(ctx context.Context, rows *store.Store, credentialID string) (bool, error) {
+	row, err := rows.Lock(ctx, credentialID)
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return false, ErrCredentialNotFound
 	}

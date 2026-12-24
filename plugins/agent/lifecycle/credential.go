@@ -1,4 +1,4 @@
-// Package lifecycle coordinates cross-module deletion and cleanup.
+// Package lifecycle coordinates account and model connection changes.
 package lifecycle
 
 import (
@@ -7,6 +7,7 @@ import (
 	"gorm.io/gorm"
 
 	credentialapi "github.com/cocofhu/grasp/plugins/agent/credentials/api"
+	"github.com/cocofhu/grasp/plugins/agent/credentials/api/modelaccess"
 	modelconfigapi "github.com/cocofhu/grasp/plugins/agent/modelconfig/api"
 	"github.com/cocofhu/grasp/plugins/storage/database"
 )
@@ -38,5 +39,23 @@ func (r *CredentialRemoval) RemoveCredential(ctx context.Context, credentialID s
 			}
 		}
 		return r.credentials.Delete(txCtx, credentialID)
+	})
+}
+
+// ConnectionWriter locks the destination account first, just like removal.
+type ConnectionWriter struct{ db database.Handle }
+
+func NewConnectionWriter(db *gorm.DB) modelconfigapi.ConnectionWrite {
+	return (&ConnectionWriter{db: database.NewHandle(db)}).Write
+}
+
+func (w *ConnectionWriter) Write(ctx context.Context, id string, save func(context.Context) error) error {
+	db := w.db.For(ctx)
+	return db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		txCtx := database.WithTx(ctx, tx)
+		if err := modelaccess.LockConnectionAccount(txCtx, db, id); err != nil {
+			return err
+		}
+		return save(txCtx)
 	})
 }

@@ -30,12 +30,12 @@ func (s *Store) GetConnection(ctx context.Context, id string) (ModelConnection, 
 	return row, err
 }
 
-func (s *Store) CreateConnection(row *ModelConnection) error {
-	return s.db.For(context.Background()).Create(row).Error
+func (s *Store) CreateConnection(ctx context.Context, row *ModelConnection) error {
+	return s.db.For(ctx).WithContext(ctx).Create(row).Error
 }
 
-func (s *Store) SaveConnection(row *ModelConnection) error {
-	return s.updateRevision(row, row.ID, row.Revision-1)
+func (s *Store) SaveConnection(ctx context.Context, row *ModelConnection) error {
+	return s.updateRevision(ctx, row, row.ID, row.Revision-1)
 }
 
 func (s *Store) DeleteConnection(id string) (int64, error) {
@@ -69,7 +69,7 @@ func (s *Store) CreateConfiguration(row *ModelConfiguration) error {
 }
 
 func (s *Store) SaveConfiguration(row *ModelConfiguration) error {
-	return s.updateRevision(row, row.ID, row.Revision-1)
+	return s.updateRevision(context.Background(), row, row.ID, row.Revision-1)
 }
 
 func (s *Store) DeleteConfiguration(id string) (int64, error) {
@@ -79,8 +79,8 @@ func (s *Store) DeleteConfiguration(id string) (int64, error) {
 
 // Save would reinsert a row that was deleted between validation and update.
 // Include zero-valued fields so clearing optional settings still works.
-func (s *Store) updateRevision(row any, id string, previous uint64) error {
-	db := s.db.For(context.Background())
+func (s *Store) updateRevision(ctx context.Context, row any, id string, previous uint64) error {
+	db := s.db.For(ctx).WithContext(ctx)
 	result := db.Model(row).Where("id = ? AND revision = ?", id, previous).
 		Select("*").Omit("ID", "CreatedAt").Updates(row)
 	if result.Error != nil || result.RowsAffected == 1 {

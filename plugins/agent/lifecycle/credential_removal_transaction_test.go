@@ -1,6 +1,7 @@
 package lifecycle_test
 
 import (
+	"context"
 	"errors"
 	"path/filepath"
 	"slices"
@@ -11,6 +12,7 @@ import (
 	"github.com/cocofhu/grasp/internal/databasetest"
 	credentialapi "github.com/cocofhu/grasp/plugins/agent/credentials/api"
 	"github.com/cocofhu/grasp/plugins/agent/credentials/credentialtest"
+	"github.com/cocofhu/grasp/plugins/agent/lifecycle"
 	"github.com/cocofhu/grasp/plugins/agent/lifecycle/lifecycletest"
 	"github.com/cocofhu/grasp/plugins/agent/modelconfig"
 	modelconfigapi "github.com/cocofhu/grasp/plugins/agent/modelconfig/api"
@@ -21,6 +23,15 @@ import (
 )
 
 func TestCredentialRemovalRollsBackConnections(t *testing.T) {
+	forCredentialDatabases(t, checkCredentialRemovalRollback)
+}
+
+func TestConnectionWriteAfterAccountRemoval(t *testing.T) {
+	forCredentialDatabases(t, checkConnectionWriteAfterRemoval)
+}
+
+func forCredentialDatabases(t *testing.T, run func(*testing.T, *gorm.DB)) {
+	t.Helper()
 	credentialtest.SetKey(t)
 	for _, fixture := range []struct {
 		driver config.DatabaseDriver
@@ -31,12 +42,13 @@ func TestCredentialRemovalRollsBackConnections(t *testing.T) {
 		{config.DatabaseDriverPostgres, databasetest.PostgresDSN},
 	} {
 		t.Run(string(fixture.driver), func(t *testing.T) {
-			checkCredentialRemovalRollback(t, fixture.driver, fixture.dsn)
+			run(t, credentialDatabase(t, fixture.driver, fixture.dsn))
 		})
 	}
 }
 
-func checkCredentialRemovalRollback(t *testing.T, driver config.DatabaseDriver, dsn func(*testing.T) string) {
+func credentialDatabase(t *testing.T, driver config.DatabaseDriver, dsn func(*testing.T) string) *gorm.DB {
+	t.Helper()
 	root := t.TempDir()
 	cfg := config.DatabaseConfig{Driver: driver, Path: filepath.Join(root, "credential.db")}
 	if dsn != nil {
@@ -52,8 +64,43 @@ func checkCredentialRemovalRollback(t *testing.T, driver config.DatabaseDriver, 
 		}
 	})
 
+	return db
+}
+
+// Commit deletion after initial validation but before the writer takes the
+// account lock. Both create and rebind must reject the missing destination.
+func checkConnectionWriteAfterRemoval(t *testing.T, db *gorm.DB) {
 	credentials := lifecycletest.NewCredentialService(db, modelconfig.DeleteConnectionsForCredential)
-	connections := modelcatalog.NewConnections(db)
+	live := credentialtest.CreateModelKey(t, credentials, "live")
+	current := lifecycletest.NewConnections(db)
+	original, err := current.Create(modelconfigtest.CredentialConnection(live.ID))
+	if err != nil {
+		t.Fatal(err)
+	}
+	writer := lifecycle.NewConnectionWriter(db)
+	delayed := modelcatalog.NewConnections(db, func(ctx context.Context, id string, save func(context.Context) error) error {
+		if err := credentials.Remove(id); err != nil {
+			t.Fatal(err)
+		}
+		return writer(ctx, id, save)
+	})
+	removed := credentialtest.CreateModelKey(t, credentials, "removed before insert")
+	if _, err := delayed.Create(modelconfigtest.CredentialConnection(removed.ID)); !errors.Is(err, credentialapi.ErrCredentialNotFound) {
+		t.Fatalf("late insert: %v", err)
+	}
+	target := credentialtest.CreateModelKey(t, credentials, "removed before update")
+	if _, err := delayed.Update(original.ID, modelconfigtest.CredentialConnection(target.ID)); !errors.Is(err, credentialapi.ErrCredentialNotFound) {
+		t.Fatalf("late rebind: %v", err)
+	}
+	rows, err := current.List()
+	if err != nil || len(rows) != 1 || rows[0].CredentialID != live.ID || rows[0].Revision != original.Revision {
+		t.Fatalf("connections after removal: %+v err=%v", rows, err)
+	}
+}
+
+func checkCredentialRemovalRollback(t *testing.T, db *gorm.DB) {
+	credentials := lifecycletest.NewCredentialService(db, modelconfig.DeleteConnectionsForCredential)
+	connections := lifecycletest.NewConnections(db)
 	key := credentialtest.CreateModelKey(t, credentials, "Transactional model key")
 	connection, err := connections.Create(modelconfigtest.CredentialConnection(key.ID))
 	if err != nil {

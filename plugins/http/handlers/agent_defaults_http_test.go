@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"testing"
 
+	"github.com/cocofhu/grasp/plugins/agent/lifecycle/lifecycletest"
 	modelcatalog "github.com/cocofhu/grasp/plugins/agent/modelconfig/api/catalog"
 	"github.com/cocofhu/grasp/plugins/agent/modelconfig/api/modelrouting"
 )
@@ -35,7 +36,7 @@ func TestSharedWorkspaceCannotOverrideAgentModel(t *testing.T) {
 		if err != nil {
 			return "", err
 		}
-		_, err = modelcatalog.NewConnections(h.db).ResolveConfiguration(string(cfg.Backend), *binding)
+		_, err = lifecycletest.NewConnections(h.db).ResolveConfiguration(string(cfg.Backend), *binding)
 		return string(cfg.Backend), err
 	}
 	h.agents.SetModelConfigurationResolver(resolve)

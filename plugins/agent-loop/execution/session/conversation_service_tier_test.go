@@ -10,8 +10,8 @@ import (
 	credentialapi "github.com/cocofhu/grasp/plugins/agent/credentials/api"
 	"github.com/cocofhu/grasp/plugins/agent/credentials/credentialtest"
 	agentlifecycle "github.com/cocofhu/grasp/plugins/agent/lifecycle"
+	"github.com/cocofhu/grasp/plugins/agent/lifecycle/lifecycletest"
 	"github.com/cocofhu/grasp/plugins/agent/modelconfig"
-	modelcatalog "github.com/cocofhu/grasp/plugins/agent/modelconfig/api/catalog"
 	"github.com/cocofhu/grasp/plugins/agent/modelconfig/api/modelrouting"
 	"github.com/cocofhu/grasp/plugins/agent/modelconfig/modelconfigtest"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
@@ -89,7 +89,7 @@ func TestServiceTierFollowsTheResponsesConnection(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	connections := modelcatalog.NewConnections(conversation.db)
+	connections := lifecycletest.NewConnections(conversation.db)
 	connection, err := connections.Create(modelrouting.Connection{
 		Name: "OpenAI", ProviderID: "openai", Protocol: modelrouting.ProtocolResponses, BaseURL: "https://api.openai.com/v1", CredentialID: key.ID,
 		Models:            []modelrouting.Model{{ID: "gpt-6.2-sol"}, {ID: "custom"}},

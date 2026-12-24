@@ -25,6 +25,9 @@ type BindingResolver interface {
 // caller's credential removal work unit.
 type DeleteCredentialConnections func(ctx context.Context, credentialID string) error
 
+// ConnectionWrite runs the model store mutation under the installation account lock.
+type ConnectionWrite func(context.Context, string, func(context.Context) error) error
+
 type Connections interface {
 	BindingResolver
 	ResolveConfiguration(backend string, ref modelrouting.AgentBinding) (modelrouting.Resolved, error)

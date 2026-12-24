@@ -53,12 +53,12 @@ func TestConfigDeleteDuringUpdate(t *testing.T) {
 func TestConnectionUpdateRejectsStaleRevision(t *testing.T) {
 	db := databasetest.TemporarySQLite(t)
 	connections, _, _, connection, _ := lifecycletest.ModelConfigurationFixture(t, db)
-	// Commit a concurrent update after validation but before the first write.
+	// Commit a concurrent update after reading the revision, before locking the account.
 	winner := connection
 	winner.Name = "winner"
 	advanced := false
-	if err := db.Callback().Update().Before("gorm:begin_transaction").Register("test:advance", func(tx *gorm.DB) {
-		if advanced {
+	if err := db.Callback().Query().After("gorm:query").Register("test:advance", func(tx *gorm.DB) {
+		if tx.Statement.Table != "model_connections" || advanced {
 			return
 		}
 		advanced = true

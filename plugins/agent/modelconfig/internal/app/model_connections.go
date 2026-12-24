@@ -31,10 +31,16 @@ type modelCredentialReader interface {
 type ModelConnectionService struct {
 	rows        *store.Store
 	credentials modelCredentialReader
+	write       api.ConnectionWrite
 }
 
-func NewModelConnectionService(rows *store.Store, credentials modelCredentialReader) *ModelConnectionService {
-	return &ModelConnectionService{rows: rows, credentials: credentials}
+func NewModelConnectionService(rows *store.Store, credentials modelCredentialReader, write api.ConnectionWrite) *ModelConnectionService {
+	if write == nil {
+		write = func(context.Context, string, func(context.Context) error) error {
+			return errors.New("connection writes are not configured")
+		}
+	}
+	return &ModelConnectionService{rows: rows, credentials: credentials, write: write}
 }
 
 func (s *ModelConnectionService) List() ([]modelrouting.Connection, error) {
@@ -78,7 +84,9 @@ func (s *ModelConnectionService) Create(connection modelrouting.Connection) (mod
 		return modelrouting.Connection{}, err
 	}
 	row := (*store.ModelConnection)(&connection)
-	if err := s.rows.CreateConnection(row); err != nil {
+	if err := s.write(context.Background(), connection.CredentialID, func(ctx context.Context) error {
+		return s.rows.CreateConnection(ctx, row)
+	}); err != nil {
 		return modelrouting.Connection{}, err
 	}
 	return withModelServiceTiers(connection), nil
@@ -95,7 +103,9 @@ func (s *ModelConnectionService) Update(id string, connection modelrouting.Conne
 		return modelrouting.Connection{}, err
 	}
 	row := (*store.ModelConnection)(&connection)
-	if err := s.rows.SaveConnection(row); err != nil {
+	if err := s.write(context.Background(), connection.CredentialID, func(ctx context.Context) error {
+		return s.rows.SaveConnection(ctx, row)
+	}); err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return modelrouting.Connection{}, api.ErrModelConnectionNotFound
 		}

@@ -34,7 +34,7 @@ func New(ctx context.Context, cfg config.Config, storage Storage) (*Service, err
 		return nil, err
 	}
 	s := &Service{
-		Models:   modelconfig.New(storage.Database()),
+		Models:   modelconfig.New(storage.Database(), lifecycle.NewConnectionWriter(storage.Database())),
 		Shared:   agentcatalog.NewShared(cfg.SharedAgentRoot),
 		OpenCode: opencodecatalog.New(cfg.OpenCodeCatalogURL),
 	}

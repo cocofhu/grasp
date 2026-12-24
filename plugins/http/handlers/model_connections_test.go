@@ -17,7 +17,6 @@ import (
 	"github.com/cocofhu/grasp/plugins/agent/credentials/api/crypto"
 	"github.com/cocofhu/grasp/plugins/agent/lifecycle/lifecycletest"
 	"github.com/cocofhu/grasp/plugins/agent/modelconfig"
-	modelcatalog "github.com/cocofhu/grasp/plugins/agent/modelconfig/api/catalog"
 	"github.com/cocofhu/grasp/plugins/agent/modelconfig/api/modelrouting"
 	modelconfighttp "github.com/cocofhu/grasp/plugins/agent/modelconfig/httpapi"
 	"github.com/cocofhu/grasp/plugins/http/handlers"
@@ -37,7 +36,7 @@ func TestModelConnectionHandlerLifecycle(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	h := &handlers.Handlers{ModelConnections: modelcatalog.NewConnections(db)}
+	h := &handlers.Handlers{ModelConnections: lifecycletest.NewConnections(db)}
 	gin.SetMode(gin.TestMode)
 	router := gin.New()
 	modelconfighttp.Register(router.Group("/api"), h.ModelConfigRouteConfig())
@@ -104,7 +103,7 @@ func TestModelConnectionDiscoveryMetadataAndSafeRetryError(t *testing.T) {
 	hn := newHarness(t)
 	enableAdmin(t, hn.db)
 	hn.cookie = hn.login(t)
-	service := modelcatalog.NewConnections(hn.db)
+	service := lifecycletest.NewConnections(hn.db)
 	// Build the normal authenticated routes with their real model service.
 	hn.h.ModelConnections = service
 	hn.r = router.New(hn.h, nil)

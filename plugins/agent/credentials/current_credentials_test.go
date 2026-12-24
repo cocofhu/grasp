@@ -13,7 +13,6 @@ import (
 	"github.com/cocofhu/grasp/plugins/agent/credentials/credentialtest"
 	"github.com/cocofhu/grasp/plugins/agent/lifecycle/lifecycletest"
 	"github.com/cocofhu/grasp/plugins/agent/modelconfig"
-	modelcatalog "github.com/cocofhu/grasp/plugins/agent/modelconfig/api/catalog"
 	"github.com/cocofhu/grasp/plugins/agent/modelconfig/api/modelrouting"
 	"github.com/cocofhu/grasp/plugins/agent/modelconfig/modelconfigtest"
 )
@@ -75,10 +74,10 @@ func TestOnlyExplicitCurrentCredentialsAreVisibleAndUsable(t *testing.T) {
 			checkObsoleteCredential(t, s, row)
 		}
 	}
-	if _, err := modelcatalog.NewConnections(db).Resolve("cursor", modelrouting.Binding{Kind: "platform", CredentialID: "old-slot", ModelID: "auto"}); err == nil {
+	if _, err := lifecycletest.NewConnections(db).Resolve("cursor", modelrouting.Binding{Kind: "platform", CredentialID: "old-slot", ModelID: "auto"}); err == nil {
 		t.Fatal("model binding resolved an obsolete credential slot")
 	}
-	if _, err := modelcatalog.NewConnections(db).Create(modelconfigtest.CredentialConnection("old-model")); err == nil {
+	if _, err := lifecycletest.NewConnections(db).Create(modelconfigtest.CredentialConnection("old-model")); err == nil {
 		t.Fatal("model connection accepted incomplete credential metadata")
 	}
 	if _, err := s.ReadCodexLogin("old-codex"); err == nil {

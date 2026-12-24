@@ -9,6 +9,7 @@
   "unitsOfWork": [
     "plugins/conversation/queue/pending.go#PendingStore.save",
     "plugins/agent/lifecycle/credential.go#CredentialRemoval.RemoveCredential",
+    "plugins/agent/lifecycle/credential.go#ConnectionWriter.Write",
     "plugins/projects/lifecycle/repository.go#RepositoryLifecycle.RemoveRepository",
     "plugins/projects/lifecycle/repository.go#RepositoryLifecycle.PublishReferences",
     "plugins/sandbox/manager/admission.go#Admission.Create",

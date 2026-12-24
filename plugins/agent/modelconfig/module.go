@@ -17,8 +17,8 @@ type Module struct {
 	Configurations api.Configurations
 }
 
-func New(db *gorm.DB) *Module {
-	return &Module{Connections: catalog.NewConnections(db), Configurations: catalog.NewConfigurations(db)}
+func New(db *gorm.DB, write api.ConnectionWrite) *Module {
+	return &Module{Connections: catalog.NewConnections(db, write), Configurations: catalog.NewConfigurations(db)}
 }
 
 // DeleteConnectionsForCredential joins the current credential removal work unit.

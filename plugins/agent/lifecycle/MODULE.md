@@ -6,7 +6,7 @@ Application orchestration.
 
 ## Responsibilities
 
-Coordinate removals of repositories and credentials that span module owners. Each owner validates references and participates in the caller’s transaction.
+Coordinate repository and credential removal and model connection writes across module owners. Each owner validates references and participates in the caller’s transaction.
 
 ## Owned tables
 
@@ -16,7 +16,7 @@ None.
 
 ## Public API
 
-RepositoryLifecycle.RemoveRepository and CredentialRemoval.RemoveCredential implement the transaction boundary for their respective catalogs. RepositoryLifecycle.PublishReferences locks the selected repository rows while Projects records a new checkout.
+ConnectionWriter.Write locks the destination account before creating or rebinding a model connection. Credential removal locks that same account before deleting connections. RepositoryLifecycle.RemoveRepository and CredentialRemoval.RemoveCredential implement the transaction boundary for their respective catalogs. RepositoryLifecycle.PublishReferences locks the selected repository rows while Projects records a new checkout.
 
 ## Allowed dependencies
 

@@ -18,6 +18,7 @@ import (
 	"github.com/cocofhu/grasp/plugins/agent/credentials/api/crypto"
 	"github.com/cocofhu/grasp/plugins/agent/credentials/credentialtest"
 	"github.com/cocofhu/grasp/plugins/agent/lifecycle"
+	"github.com/cocofhu/grasp/plugins/agent/lifecycle/lifecycletest"
 	"github.com/cocofhu/grasp/plugins/agent/modelconfig"
 	modelcatalog "github.com/cocofhu/grasp/plugins/agent/modelconfig/api/catalog"
 	"github.com/cocofhu/grasp/plugins/agent/modelconfig/api/modelrouting"
@@ -131,10 +132,10 @@ func newOnboardingHarness(t *testing.T) *onboardingFixture {
 		t.Fatal(err)
 	}
 	skills.SetModelBindingResolver(func(backend string, binding *modelrouting.AgentBinding) error {
-		_, err := modelcatalog.NewConnections(db).ResolveConfiguration(backend, *binding)
+		_, err := lifecycletest.NewConnections(db).ResolveConfiguration(backend, *binding)
 		return err
 	})
-	models := onboarding.NewModelSelection(modelcatalog.NewConfigurations(db), modelcatalog.NewConnections(db).ResolveConfiguration)
+	models := onboarding.NewModelSelection(modelcatalog.NewConfigurations(db), lifecycletest.NewConnections(db).ResolveConfiguration)
 	svc := onboarding.New(skills, agentcatalogtest.NewShared(t.TempDir()), models)
 	return &onboardingFixture{Service: svc, Credentials: creds}
 }

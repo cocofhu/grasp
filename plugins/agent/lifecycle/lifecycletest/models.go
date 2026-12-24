@@ -8,6 +8,7 @@ import (
 	"github.com/cocofhu/grasp/plugins/agent/catalog/api/clicatalog"
 	credentialapi "github.com/cocofhu/grasp/plugins/agent/credentials/api"
 	"github.com/cocofhu/grasp/plugins/agent/credentials/credentialtest"
+	"github.com/cocofhu/grasp/plugins/agent/lifecycle"
 	"github.com/cocofhu/grasp/plugins/agent/modelconfig"
 	modelconfigapi "github.com/cocofhu/grasp/plugins/agent/modelconfig/api"
 	modelcatalog "github.com/cocofhu/grasp/plugins/agent/modelconfig/api/catalog"
@@ -15,11 +16,16 @@ import (
 	"github.com/cocofhu/grasp/plugins/agent/modelconfig/modelconfigtest"
 )
 
+// NewConnections binds validation and writes to the same work unit as the server.
+func NewConnections(db *gorm.DB) modelconfigapi.Connections {
+	return modelcatalog.NewConnections(db, lifecycle.NewConnectionWriter(db))
+}
+
 // ModelConfigurationFixture saves the shared configuration in the provided database.
 func ModelConfigurationFixture(t *testing.T, db *gorm.DB) (modelconfigapi.Connections, modelconfigapi.Configurations, credentialapi.CredentialView, modelrouting.Connection, modelrouting.Configuration) {
 	t.Helper()
 	credentialtest.SetKey(t)
-	connections, configurations := modelcatalog.NewConnections(db), modelcatalog.NewConfigurations(db)
+	connections, configurations := NewConnections(db), modelcatalog.NewConfigurations(db)
 	key := credentialtest.CreateModelKey(t, NewCredentialService(db, modelconfig.DeleteConnectionsForCredential), "Saved model key")
 	connection, err := connections.Create(modelconfigtest.CredentialConnection(key.ID))
 	if err != nil {

@@ -21,7 +21,7 @@ func TestRemoveModelAPIAccountHTTPKeepsClearAndDropsConnections(t *testing.T) {
 	setSecretsKey(t)
 	hn := newHarness(t)
 	hn.h.Credentials = lifecycletest.NewCredentialService(hn.db, modelconfig.DeleteConnectionsForCredential)
-	connections := modelcatalog.NewConnections(hn.db)
+	connections := lifecycletest.NewConnections(hn.db)
 
 	created := postCredential(t, hn, map[string]any{"purpose": "model_api", "issuer": "deepseek", "name": "1", "value": "synthetic-model-key"})
 	connection, err := connections.Create(modelrouting.Connection{
@@ -77,7 +77,7 @@ func TestRemoveCredentialHTTPDeletesToolAuthAndKeepsPlatformConfigurationClosed(
 	setSecretsKey(t)
 	hn := newHarness(t)
 	hn.h.Credentials = lifecycletest.NewCredentialService(hn.db, modelconfig.DeleteConnectionsForCredential)
-	connections := modelcatalog.NewConnections(hn.db)
+	connections := lifecycletest.NewConnections(hn.db)
 	configurations := modelcatalog.NewConfigurations(hn.db)
 
 	empty := postCredential(t, hn, map[string]any{"purpose": "tool_auth", "toolId": "opencode", "name": "123123", "value": "temporary-test-key"})

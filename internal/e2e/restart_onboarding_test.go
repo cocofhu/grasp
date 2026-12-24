@@ -21,6 +21,7 @@ import (
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/plugins/agent/catalog/agentcatalogtest"
 	"github.com/cocofhu/grasp/plugins/agent/credentials/api/crypto"
+	"github.com/cocofhu/grasp/plugins/agent/lifecycle"
 	"github.com/cocofhu/grasp/plugins/agent/lifecycle/lifecycletest"
 	"github.com/cocofhu/grasp/plugins/agent/modelconfig"
 	"github.com/cocofhu/grasp/plugins/agent/modelconfig/api/modelrouting"
@@ -57,7 +58,7 @@ func TestRestartReattachOnboardingContract(t *testing.T) {
 	agents := agentcatalogtest.New(t.TempDir())
 	shared := agentcatalogtest.NewShared(t.TempDir())
 	credentials := lifecycletest.NewCredentialService(db, modelconfig.DeleteConnectionsForCredential)
-	catalog := modelconfig.New(db)
+	catalog := modelconfig.New(db, lifecycle.NewConnectionWriter(db))
 	connections, configurations := catalog.Connections, catalog.Configurations
 	agents.SetModelBindingResolver(func(backend string, binding *modelrouting.AgentBinding) error {
 		_, err := connections.ResolveConfiguration(backend, *binding)

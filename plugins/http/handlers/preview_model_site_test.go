@@ -10,6 +10,7 @@ import (
 	"github.com/cocofhu/grasp/internal/databasetest"
 	agentapi "github.com/cocofhu/grasp/plugins/agent/catalog/api"
 	"github.com/cocofhu/grasp/plugins/agent/catalog/api/clicatalog"
+	"github.com/cocofhu/grasp/plugins/agent/lifecycle/lifecycletest"
 	modelcatalog "github.com/cocofhu/grasp/plugins/agent/modelconfig/api/catalog"
 	"github.com/cocofhu/grasp/plugins/agent/modelconfig/api/modelrouting"
 	"github.com/cocofhu/grasp/plugins/agent/modelconfig/modelconfigtest"
@@ -21,7 +22,7 @@ func TestPreviewModelCatalogKeysCodeBuddyListsBySite(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	h := &Handlers{ModelConfigurations: modelcatalog.NewConfigurations(db), ModelConnections: modelcatalog.NewConnections(db)}
+	h := &Handlers{ModelConfigurations: modelcatalog.NewConfigurations(db), ModelConnections: lifecycletest.NewConnections(db)}
 	groups := map[string]modelrouting.Binding{
 		"ioa-group":        {Kind: "platform", CredentialID: "k", ModelID: "claude-sonnet-5", ToolSettings: modelrouting.ToolSettings{Site: "ioa"}},
 		"unspecified-site": {Kind: "platform", CredentialID: "k", ModelID: "deepseek-v4.1-flash"},

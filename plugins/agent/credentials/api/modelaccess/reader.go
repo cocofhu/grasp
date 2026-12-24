@@ -1,4 +1,4 @@
-// Package modelaccess exposes only the credential lookup needed for model selection.
+// Package modelaccess provides credential lookup and locking for model connections.
 package modelaccess
 
 import (
@@ -15,3 +15,9 @@ type Reader interface {
 }
 
 func New(db *gorm.DB) Reader { return app.NewCredentialService(db, nil) }
+
+// LockConnectionAccount takes the same account lock as removal and checks
+// its current purpose before the caller writes a model connection.
+func LockConnectionAccount(ctx context.Context, db *gorm.DB, id string) error {
+	return app.LockConnectionAccount(ctx, db, id)
+}

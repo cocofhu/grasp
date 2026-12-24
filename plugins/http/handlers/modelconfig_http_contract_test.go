@@ -46,7 +46,7 @@ func newModelconfigHTTPHarness(t *testing.T) *harness {
 	stamp := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
 	hn.db = hn.db.Session(&gorm.Session{NowFunc: func() time.Time { return stamp }})
 	hn.h.Credentials = lifecycletest.NewCredentialService(hn.db, modelconfig.DeleteConnectionsForCredential)
-	hn.h.ModelConnections = modelcatalog.NewConnections(hn.db)
+	hn.h.ModelConnections = lifecycletest.NewConnections(hn.db)
 	hn.h.ModelConfigurations = modelcatalog.NewConfigurations(hn.db)
 	hn.r = router.New(hn.h, nil)
 	return hn
@@ -57,7 +57,7 @@ func TestConcurrentModelUpdatesReturnConflict(t *testing.T) {
 	connections, configurations, _, connection, configuration := lifecycletest.ModelConfigurationFixture(t, hn.db)
 	// Commit a second request between the handler's read and conditional write.
 	var updating atomic.Bool
-	if err := hn.db.Callback().Update().Before("gorm:begin_transaction").Register("test:concurrent-model-update", func(tx *gorm.DB) {
+	if err := hn.db.Callback().Query().After("gorm:query").Register("test:concurrent-model-update", func(tx *gorm.DB) {
 		if updating.Swap(true) {
 			return
 		}

@@ -16,6 +16,7 @@ import (
 	credential "github.com/cocofhu/grasp/plugins/agent/credentials"
 	credentialapi "github.com/cocofhu/grasp/plugins/agent/credentials/api"
 	"github.com/cocofhu/grasp/plugins/agent/credentials/credentialtest"
+	"github.com/cocofhu/grasp/plugins/agent/lifecycle"
 	"github.com/cocofhu/grasp/plugins/agent/modelconfig/api"
 	"github.com/cocofhu/grasp/plugins/agent/modelconfig/api/modelrouting"
 	"github.com/cocofhu/grasp/plugins/agent/modelconfig/internal/store"
@@ -37,7 +38,7 @@ func discoveryFixture(t *testing.T, handler http.HandlerFunc, protocol, scheme, 
 	}
 	upstream := httptest.NewServer(handler)
 	t.Cleanup(upstream.Close)
-	service := NewModelConnectionService(store.New(db), credentials)
+	service := NewModelConnectionService(store.New(db), credentials, lifecycle.NewConnectionWriter(db))
 	connection, err := service.Create(modelrouting.Connection{
 		Name: "Discovery service", ProviderID: "custom", Protocol: protocol,
 		BaseURL: upstream.URL + prefix, CredentialID: key.ID, Auth: modelrouting.Auth{Scheme: modelrouting.AuthScheme(scheme)},

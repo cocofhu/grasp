@@ -5,9 +5,11 @@ import (
 	"time"
 
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 
 	"github.com/cocofhu/grasp/plugins/agent/credentials/api"
 	"github.com/cocofhu/grasp/plugins/storage/database"
+	config "github.com/cocofhu/grasp/plugins/storage/settings"
 )
 
 type Store struct {
@@ -30,6 +32,20 @@ func (s *Store) List() ([]Credential, error) {
 func (s *Store) Get(ctx context.Context, id string) (Credential, error) {
 	var row Credential
 	err := s.db.For(ctx).WithContext(ctx).Where("id = ?", id).First(&row).Error
+	return row, err
+}
+
+// Lock serializes account removal with connection creation and rebinding.
+// SQLite acquires the writer lock before taking a read snapshot.
+func (s *Store) Lock(ctx context.Context, id string) (Credential, error) {
+	db := s.db.For(ctx).WithContext(ctx)
+	if db.Name() == string(config.DatabaseDriverSQLite) {
+		if err := db.Model(&Credential{}).Where("id = ?", id).UpdateColumn("secret_revision", gorm.Expr("secret_revision")).Error; err != nil {
+			return Credential{}, err
+		}
+	}
+	var row Credential
+	err := db.Clauses(clause.Locking{Strength: "UPDATE"}).First(&row, "id = ?", id).Error
 	return row, err
 }
 

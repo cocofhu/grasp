@@ -10,7 +10,7 @@ import (
 
 	credentialapi "github.com/cocofhu/grasp/plugins/agent/credentials/api"
 	"github.com/cocofhu/grasp/plugins/agent/credentials/api/crypto"
-	modelcatalog "github.com/cocofhu/grasp/plugins/agent/modelconfig/api/catalog"
+	"github.com/cocofhu/grasp/plugins/agent/lifecycle/lifecycletest"
 	"github.com/cocofhu/grasp/plugins/agent/modelconfig/api/modelrouting"
 	"github.com/cocofhu/grasp/plugins/agent/modelconfig/modelconfigtest"
 	"github.com/cocofhu/grasp/plugins/agent/onboarding"
@@ -81,7 +81,7 @@ func seedOnboardingModel(t *testing.T, hn *harness) {
 		t.Fatal(err)
 	}
 	hn.agents.SetModelBindingResolver(func(backend string, binding *modelrouting.AgentBinding) error {
-		_, err := modelcatalog.NewConnections(hn.db).ResolveConfiguration(backend, *binding)
+		_, err := lifecycletest.NewConnections(hn.db).ResolveConfiguration(backend, *binding)
 		return err
 	})
 }
