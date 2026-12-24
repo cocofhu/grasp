@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import activeIds from 'virtual:grasp/error-ids'
+import zhPlugins from 'virtual:grasp/plugin-messages/zh-CN'
 import zhErrors from 'virtual:grasp/error-messages/zh-CN'
+import enPlugins from 'virtual:grasp/plugin-messages/en'
 import enErrors from 'virtual:grasp/error-messages/en'
 import errorIds from '../data/errorIds.generated.json'
 import errorCodes from '../data/errorCodes.generated.json'
@@ -23,8 +25,8 @@ function merged(files: Record<string, Record<string, unknown>>): [string, string
   return Object.values(files).flatMap((f) => leaves(f))
 }
 
-const en = merged({ ...enFiles, enErrors })
-const zh = merged({ ...zhFiles, zhErrors })
+const en = merged({ ...enFiles, enPlugins, enErrors })
+const zh = merged({ ...zhFiles, zhPlugins, zhErrors })
 
 /** English values that intentionally contain Chinese. */
 const CJK_ALLOWED = new Set([

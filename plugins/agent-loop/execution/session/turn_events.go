@@ -135,7 +135,6 @@ func applyConversationResumeSnapshot(qs map[string]any, row *conversationapi.Ses
 	qs["initialConfigurationId"] = row.InitialConfigurationID
 	qs["reasoningEffort"] = row.CurrentReasoningEffort
 	qs["serviceTier"] = row.CurrentServiceTier
-	qs["modelNotice"] = string(row.ModelNotice)
 }
 
 func (s *Service) publishStatus(id string) {

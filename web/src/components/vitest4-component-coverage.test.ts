@@ -11,7 +11,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import type { Component } from 'vue'
 import common from '@/locales/zh-CN/common.json'
 import pages from '@/locales/zh-CN/pages.json'
-import capabilities from '@/locales/zh-CN/agentCapabilities.json'
+import capabilities from 'virtual:grasp/plugin-messages/zh-CN'
 import nav from '@/locales/zh-CN/nav.json'
 
 const loaders = import.meta.glob([

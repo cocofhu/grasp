@@ -386,8 +386,6 @@ export interface Conversation {
   defaultReasoningEffort?: string
   serviceTier?: string
   serviceTiers?: string[]
-  /** Stable code set when a model switch is rolled back. */
-  modelNotice?: string
   /** Ordered repositories frozen at launch. Empty means an empty workspace. */
   repos?: SessionRepo[]
   sandboxId?: number

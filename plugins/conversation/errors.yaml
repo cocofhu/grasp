@@ -3,7 +3,6 @@ ClientMessageIDInvalid: {code: client_message_id_invalid, kind: InvalidArgument}
 ConversationQueueFull: {code: conversation_queue_full, kind: ResourceExhausted}
 ConversationUnavailable: {code: conversation_unavailable, kind: Unavailable}
 DashboardUnavailable: {code: dashboard_unavailable, kind: Unavailable}
-ModelSwitchFailed: {code: model_switch_failed, kind: InternalError}
 NotificationSessionRequired: {code: notification_session_required, kind: InvalidArgument}
 NotificationsUnavailable: {code: notifications_unavailable, kind: Unavailable}
 QueueFull: {code: queue_full, kind: ResourceExhausted}

@@ -169,7 +169,7 @@ export function useConversationChat(sessionId: Ref<string>, transport: Conversat
   let pendingSettings = 0
   let pendingModels = 0
   let settingsQueue: Promise<void> = Promise.resolve()
-  type ModelSettings = Pick<Conversation, 'currentModelId' | 'currentConfigurationId' | 'modelNotice' | 'reasoningEffort' | 'reasoningEfforts' | 'defaultReasoningEffort' | 'serviceTier' | 'serviceTiers' | 'backend' | 'model'>
+  type ModelSettings = Pick<Conversation, 'currentModelId' | 'currentConfigurationId' | 'reasoningEffort' | 'reasoningEfforts' | 'defaultReasoningEffort' | 'serviceTier' | 'serviceTiers' | 'backend' | 'model'>
   let confirmedSettings: ModelSettings | null = null
   const modelChangePending = ref(false)
   // 真实帧按序号和事件类型去重；订阅快照不进入此表，避免吞掉同序号的开场帧。
@@ -212,7 +212,7 @@ export function useConversationChat(sessionId: Ref<string>, transport: Conversat
   const activeTurn = computed(() => (activeId.value ? turns.value.find((x) => x.id === `live:${activeId.value}`) ?? null : null))
 
   function modelSettings(row: Conversation): ModelSettings {
-    return { currentConfigurationId: row.currentConfigurationId, backend: row.backend, model: row.model, currentModelId: row.currentModelId, modelNotice: row.modelNotice, reasoningEffort: row.reasoningEffort, defaultReasoningEffort: row.defaultReasoningEffort, reasoningEfforts: row.reasoningEfforts ? [...row.reasoningEfforts] : undefined, serviceTier: row.serviceTier, serviceTiers: row.serviceTiers ? [...row.serviceTiers] : undefined }
+    return { currentConfigurationId: row.currentConfigurationId, backend: row.backend, model: row.model, currentModelId: row.currentModelId, reasoningEffort: row.reasoningEffort, defaultReasoningEffort: row.defaultReasoningEffort, reasoningEfforts: row.reasoningEfforts ? [...row.reasoningEfforts] : undefined, serviceTier: row.serviceTier, serviceTiers: row.serviceTiers ? [...row.serviceTiers] : undefined }
   }
 
   function setSession(v: Conversation) {
@@ -254,7 +254,6 @@ export function useConversationChat(sessionId: Ref<string>, transport: Conversat
     if (patch.reasoningEfforts && !patch.reasoningEfforts.includes(session.value?.defaultReasoningEffort || '')) {
       patch.defaultReasoningEffort = undefined
     }
-    if (typeof frame.modelNotice === 'string') patch.modelNotice = frame.modelNotice
     return patch
   }
 
@@ -276,7 +275,6 @@ export function useConversationChat(sessionId: Ref<string>, transport: Conversat
     // Otherwise a slower row can setSession over the status and model just applied.
     sessionGeneration++
     if (session.value) confirmedSettings = modelSettings(session.value)
-    if (frame.modelNotice) showModelNotice(String(frame.modelNotice), typeof frame.error === 'string' ? frame.error : '')
   }
 
   function patchSession(patch: Partial<Conversation>) {
@@ -657,11 +655,6 @@ export function useConversationChat(sessionId: Ref<string>, transport: Conversat
     if (sandboxPaused.value) void refreshSession()
   }
 
-  function showModelNotice(code: string, fallback = '') {
-    if (!code) return
-    actionError.value = conversationErrorText({ code, message: fallback || code }, t, te, locale.value)
-  }
-
   function endActive(error?: string, interrupted?: boolean) {
     const turn = activeTurn.value
     if (turn) {
@@ -1026,20 +1019,11 @@ export function useConversationChat(sessionId: Ref<string>, transport: Conversat
       }
       case 'model': {
         // Ordinary acknowledgements can arrive before a newer queued choice.
-        // A runtime rollback is authoritative and invalidates older HTTP replies.
-        if (pendingSettings && !frame.modelNotice) break
-        if (frame.modelNotice) {
-          settingsEpoch++
-          settingSequence++
-          pendingSettings = 0
-          pendingModels = 0
-          modelChangePending.value = false
-        }
-        patchSession({ modelNotice: '', ...modelPatch(frame) })
+        if (pendingSettings) break
+        patchSession(modelPatch(frame))
         // A saved choice from another tab supersedes metadata reads already in flight.
         sessionGeneration++
         if (session.value) confirmedSettings = modelSettings(session.value)
-        if (frame.modelNotice) showModelNotice(String(frame.modelNotice), String(frame.error || ''))
         break
       }
       case 'status': {
@@ -1269,7 +1253,6 @@ export function useConversationChat(sessionId: Ref<string>, transport: Conversat
       if (v.workspaceDeleted) {
         void refetchMessages()
       } else {
-        if (v.modelNotice) showModelNotice(v.modelNotice)
         openWs()
       }
     } catch (e: any) {
@@ -1404,7 +1387,7 @@ export function useConversationChat(sessionId: Ref<string>, transport: Conversat
     pendingSettings++
     if (kind === 'model') { pendingModels++; modelChangePending.value = true }
     actionError.value = ''
-    patchSession(kind === 'model' ? { currentModelId: next, ...(configurationId === undefined ? {} : { currentConfigurationId: configurationId }), reasoningEffort: '', reasoningEfforts: [], defaultReasoningEffort: undefined, serviceTiers: [], modelNotice: '' } : kind === 'effort' ? { reasoningEffort: next, modelNotice: '' } : { serviceTier: next, modelNotice: '' })
+    patchSession(kind === 'model' ? { currentModelId: next, ...(configurationId === undefined ? {} : { currentConfigurationId: configurationId }), reasoningEffort: '', reasoningEfforts: [], defaultReasoningEffort: undefined, serviceTiers: [] } : kind === 'effort' ? { reasoningEffort: next } : { serviceTier: next })
     const isCurrentSession = () => !disposed && id === sessionId.value && epoch === settingsEpoch
     const latest = () => isCurrentSession() && sequence === settingSequence
     const request = settingsQueue.then(async () => {

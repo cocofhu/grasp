@@ -17,7 +17,7 @@ func (s *Records) SaveCurrentModelSelection(ctx context.Context, expected *api.S
 		Where("COALESCE(current_reasoning_effort, '') = ? AND COALESCE(current_service_tier, '') = ?", expected.CurrentReasoningEffort, expected.CurrentServiceTier).
 		Updates(map[string]any{
 			"current_configuration_id": configuration, "current_model_id": model,
-			"current_reasoning_effort": effort, "current_service_tier": tier, "model_notice": "",
+			"current_reasoning_effort": effort, "current_service_tier": tier,
 		})
 	return change.RowsAffected == 1, change.Error
 }
@@ -25,7 +25,7 @@ func (s *Records) SaveCurrentModelSelection(ctx context.Context, expected *api.S
 func appliedRoute(configuration, model, effort, tier string) map[string]any {
 	return map[string]any{
 		"applied_configuration_id": configuration, "applied_model_id": model,
-		"applied_reasoning_effort": effort, "applied_service_tier": strings.TrimSpace(tier), "model_notice": "",
+		"applied_reasoning_effort": effort, "applied_service_tier": strings.TrimSpace(tier),
 	}
 }
 

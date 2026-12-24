@@ -209,7 +209,7 @@ func (c *conversationChat) execute(ctx context.Context, q *conversationTurn) (bo
 func (c *conversationChat) saveResult(ctx context.Context, q *conversationTurn, started time.Time, prep conversationTurnPrep, in conversationops.TurnInput, out conversationops.TurnOutput) error {
 	result := conversationturn.TurnResult{
 		Claim:     q.Claim,
-		ContextID: prep.row.ContextID, NoticeBefore: prep.noticeBefore, Execution: prep.execution,
+		ContextID: prep.row.ContextID, Execution: prep.execution,
 		Text: out.Text, Events: out.Events, Usage: out.Usage, ByModel: out.ByModel,
 		Status: out.Status, ErrorText: out.ErrorText,
 		Failed: out.Err != nil, ResetContext: in.ResetContext,
@@ -418,9 +418,7 @@ type conversationTurnPrep struct {
 	resumeID  string
 	sandboxID uint
 	row       *conversationapi.Session
-	// noticeBefore is the model notice an earlier turn left in place.
-	noticeBefore string
-	execution    *messageapi.ChatExecution
+	execution *messageapi.ChatExecution
 }
 
 // prepareTurn waits for the sandbox, applies the session's model and publishes
@@ -465,7 +463,7 @@ func (c *conversationChat) bindTurn(ctx context.Context, sandboxID uint, started
 	if err != nil {
 		return conversationTurnPrep{}, err
 	}
-	prep := conversationTurnPrep{sandboxID: sandboxID, row: row, noticeBefore: strings.TrimSpace(string(row.ModelNotice))}
+	prep := conversationTurnPrep{sandboxID: sandboxID, row: row}
 	prep.execution = s.newTurnExecution(ctx, row, started)
 	if s.chat != nil {
 		return prep, nil

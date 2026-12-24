@@ -8,7 +8,7 @@ import AppSelect from '@/components/ui/AppSelect.vue'
 import common from '@/locales/zh-CN/common.json'
 import pages from '@/locales/zh-CN/pages.json'
 import nav from '@/locales/zh-CN/nav.json'
-import route from '@/locales/zh-CN/route.json'
+import route from 'virtual:grasp/plugin-messages/zh-CN'
 import { TOKEN_PART_COLORS } from '../components/token-analytics/tokenStatsShared'
 
 vi.mock('@plugins/conversation/web/contracts/client', () => ({

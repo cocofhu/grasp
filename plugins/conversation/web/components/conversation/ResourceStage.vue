@@ -26,12 +26,12 @@ const { t } = useI18n()
 const { desktopImage } = useDesktopImage(() => props.sandbox?.id)
 const browser = computed(() => desktopImage.value ? 'computer' : 'browser')
 const labels = {
-  ide: 'pages.reactArtifactStage.fixedIdeTitle',
-  terminal: 'pages.reactArtifactStage.fixedTerminalTitle',
-  browser: 'pages.reactArtifactStage.fixedBrowserTitle',
-  computer: 'pages.reactArtifactStage.fixedComputerTitle',
-  app: 'pages.reactArtifactStage.appCardTitle',
-  log: 'pages.reactArtifactStage.fixedLogTitle',
+  ide: 'pages.sandboxStage.fixedIdeTitle',
+  terminal: 'pages.sandboxStage.fixedTerminalTitle',
+  browser: 'pages.sandboxStage.fixedBrowserTitle',
+  computer: 'pages.sandboxStage.fixedComputerTitle',
+  app: 'pages.sandboxStage.appCardTitle',
+  log: 'pages.sandboxStage.fixedLogTitle',
 } as const
 type Resource = keyof typeof labels
 const resources = computed<Resource[]>(() => {
@@ -103,7 +103,7 @@ watch(() => props.sessionId, (sessionId, _, onCleanup) => {
       <template v-else-if="id === 'browser' || id === 'computer'">
         <NovncPreviewPanel v-if="sandbox?.id" :key="sandbox.id" :sandbox-id="sandbox.id" console fill :computer="id === 'computer'"
           :open-request="request" @open-sent="request = null" />
-        <p v-else class="m-auto text-sm text-txt3">{{ sandboxLoading ? t('pages.appPreview.loading') : t('pages.reactArtifactStage.novncMissing') }}</p>
+        <p v-else class="m-auto text-sm text-txt3">{{ sandboxLoading ? t('pages.appPreview.loading') : t('pages.sandboxStage.novncMissing') }}</p>
       </template>
       <SandboxStageSurface v-else :kind="id" :sandbox="sandbox" :sandbox-id="sandboxLogId" :session-id="sessionId"
         :loading="sandboxLoading" :active="active === id" class="min-h-0 flex-1" />

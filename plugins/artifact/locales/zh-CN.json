@@ -1,7 +1,6 @@
 {
   "errors": {
     "artifact_file_unavailable": "产物文件暂不可用。",
-    "artifact_not_found": "产物 \"{name}\" 不存在",
     "artifact_pack_unavailable": "无法打包会话产物。",
     "artifact_record_not_found": "找不到该产物。",
     "artifact_revision_invalid": "产物版本号必须是正整数。",
@@ -89,8 +88,7 @@
       "expiredTitle": "产物预览已断开",
       "expiredHint": "请从 Grasp 重新打开预览，以继续查看产物。",
       "networkError": "无法连接 Grasp，请检查网络后重试。",
-      "loadError": "产物加载失败，请稍后重试。",
-      "selectSource": "选择会话，查找要查看的文件。"
+      "loadError": "产物加载失败，请稍后重试。"
     },
     "product": {
       "clarifiedRequirement": {
@@ -235,6 +233,68 @@
         "summary": "概述",
         "term": "术语 {n}"
       }
+    },
+    "plan": {
+      "defaultTitle": "实施计划",
+      "designTitle": "设计区",
+      "goalsTitle": "任务",
+      "notApplicable": "不涉及",
+      "sections": {
+        "architecture": "架构",
+        "dataDesign": "数据设计",
+        "interfaces": "接口",
+        "components": "组件",
+        "interaction": "交互",
+        "testDesign": "测试设计"
+      },
+      "fieldTable": {
+        "name": "字段",
+        "type": "类型",
+        "constraints": "约束",
+        "description": "说明"
+      },
+      "diagramFallback": "图渲染失败,显示源码",
+      "diagramKinds": {
+        "activity": "活动图",
+        "flowchart": "业务流",
+        "sequence": "时序图",
+        "er": "ER 图",
+        "other": "其他"
+      },
+      "status": {
+        "done": "完成",
+        "in_progress": "进行中",
+        "pending": "待办"
+      }
+    },
+    "reactArtifactStage": {
+      "closeTab": "关闭",
+      "newTab": "新页签",
+      "novncCardMeta": "沙箱浏览器 · 可取点标注",
+      "fixedIdeMeta": "沙箱 IDE",
+      "fixedTerminalMeta": "沙箱终端",
+      "computerCardMeta": "Agent 的桌面 · 可随时接管",
+      "fixedLogMeta": "容器日志 · stdout/stderr",
+      "appTab": "应用预览",
+      "appCardMeta": "应用预览 · 可取点标注",
+      "readonlyBadge": "只读",
+      "tabBadgeNew": "新",
+      "tabBadgeUpdated": "已更新",
+      "gridEmpty": "本次会话还没有产物",
+      "resourceBadge": "资源",
+      "artifactBadge": "产物",
+      "kindHtml": "HTML 页面",
+      "kindJson": "JSON",
+      "kindMarkdown": "Markdown",
+      "kindYaml": "YAML",
+      "kindImage": "图片",
+      "kindText": "文本",
+      "kindFile": "文件",
+      "metaNameKindTime": "{name} · {kind} · {time}",
+      "versionChip": "v{n}",
+      "versionChipLatest": "v{n} · 最新",
+      "versionMenu": "选择版本",
+      "libraryTab": "产物"
     }
   },
   "nav": {
@@ -293,9 +353,7 @@
       "mergeRequest": "合并请求",
       "preflight": "环境确认",
       "pagePreview": "网页预览",
-      "artifact": "产物",
-      "textOutput": "文本输出",
-      "custom": "自定义 · {value}"
+      "artifact": "产物"
     }
   }
 }

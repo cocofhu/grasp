@@ -156,8 +156,6 @@ ConversationRecord:
       type: string
     serviceTier:
       type: string
-    modelNotice:
-      type: string
     repos:
       type: array
       items:
@@ -508,7 +506,6 @@ ConversationView:
     currentConfigurationId: {type: string}
     reasoningEffort: {type: string}
     serviceTier: {type: string}
-    modelNotice: {type: string}
     repos: {type: array, items: {$ref: '#/components/schemas/ConversationRepository'}}
     sandboxId: {type: integer}
     status: {type: string, enum: [starting, running, closing, closed, error]}

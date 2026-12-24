@@ -238,14 +238,6 @@ func (s *Records) SaveTurnResult(sessionID, turnID string, started time.Time, ou
 				return err
 			}
 		}
-		// A switch that failed on an earlier turn leaves model_notice set. Once a
-		// later turn succeeds on the model that is already applied, the banner is
-		// stale. A failure from this turn's own alignment never reaches here.
-		if out.Status == messageapi.ConversationMessageStatusOK && out.NoticeBefore != "" {
-			if err := tx.Model(&conversationschema.Conversation{}).Where("id = ? AND model_notice = ?", sessionID, out.NoticeBefore).Update("model_notice", "").Error; err != nil {
-				return err
-			}
-		}
 		now := time.Now()
 		return tx.Model(&conversationschema.Conversation{}).Where("id = ?", sessionID).
 			Updates(map[string]any{"last_active_at": &now, "history_revision": gorm.Expr("history_revision + 1")}).Error

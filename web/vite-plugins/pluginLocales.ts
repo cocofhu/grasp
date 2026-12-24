@@ -83,6 +83,7 @@ export function errorCatalog(selected: ReadonlySet<string>, manifest: Record<str
 const index = 'virtual:grasp/error-ids'
 const languages = ['zh-CN', 'en']
 const virtual = (locale: string) => `virtual:grasp/error-messages/${locale}`
+const pluginMessages = (locale: string) => 'virtual:grasp/plugin-messages/' + locale
 const rootDir = fileURLToPath(new URL('../../', import.meta.url))
 
 /** Keep the usual lazy page imports and omit all disabled plugin resources. */
@@ -91,8 +92,9 @@ export function pluginLocales(root = rootDir, selected = selectedPlugins, manife
   const providers = [...selected].map(name => `plugins/${name}`)
   const file = (owner: string, locale: string) => normalizePath(resolve(root, owner, 'locales', `${locale}.json`))
   // Each public host import resolves to exactly one section of the selected product.
-  const sections = ['pages', 'nav', 'route', 'projects', 'agentCapabilities', 'common', 'shell']
-  const supported = new Set([...sections, 'errors'])
+  const sections = ['pages', 'nav', 'common', 'shell']
+  const pluginSections = ['route', 'projects', 'agentCapabilities']
+  const supported = new Set([...sections, ...pluginSections, 'errors'])
   const hosts = new Map<string, { locale: string; section: string }>()
   const watched = new Map<string, string>()
   for (const locale of languages) {
@@ -102,14 +104,43 @@ export function pluginLocales(root = rootDir, selected = selectedPlugins, manife
     for (const owner of ['kernel/errors', ...providers]) watched.set(file(owner, locale), locale)
   }
 
+  function mergeSections(locale: string, requested: string[], host: Record<string, Messages>, watch: (path: string) => void) {
+    for (const owner of providers) {
+      const path = file(owner, locale)
+      if (!existsSync(path)) continue
+      watch(path)
+      const entries: unknown = JSON.parse(readFileSync(path, 'utf8'))
+      if (!isMessages(entries)) throw new Error(`${path}: expected a translation catalog`)
+      for (const key of Object.keys(entries)) {
+        if (!supported.has(key)) throw new Error(`${path}: unsupported translation section "${key}", use pages for page messages`)
+      }
+      const { errors } = entries
+      if (errors !== undefined && !isMessages(errors)) throw new Error(`${path}: expected an errors catalog`)
+      if (errors !== undefined && !catalog.declaresErrors(owner) && Object.keys(errors).length) {
+        throw new Error(`${path}: no registered errors, run go run ./cmd/gen-errcodes`)
+      }
+      for (const section of requested) {
+        const messages = entries[section]
+        if (messages !== undefined) mergePages(host[section] ??= {}, messages, `${path}:${section}`)
+      }
+    }
+  }
+
   return {
     name: 'grasp-plugin-locales',
     enforce: 'pre',
     resolveId(id) {
-      if (id === index || languages.some(locale => virtual(locale) === id)) return '\0' + id
+      if (id === index || languages.some(locale => virtual(locale) === id || pluginMessages(locale) === id)) return '\0' + id
     },
     load(id) {
       if (id === '\0' + index) return `export default ${JSON.stringify(catalog.ids)}`
+      // Sections provided entirely by plugins have no host JSON file.
+      const pluginLocale = languages.find(lang => id === '\0' + pluginMessages(lang))
+      if (pluginLocale) {
+        const messages = {}
+        mergeSections(pluginLocale, pluginSections, messages, path => this.addWatchFile(path))
+        return 'export default ' + JSON.stringify(messages)
+      }
       const locale = languages.find(lang => id === '\0' + virtual(lang))
       if (!locale) return
       const messages = catalog.messages(owner => {
@@ -125,22 +156,7 @@ export function pluginLocales(root = rootDir, selected = selectedPlugins, manife
       if (!fragment) return
       const { locale, section } = fragment
       const host = JSON.parse(source)
-      for (const owner of providers) {
-        const path = file(owner, locale)
-        if (!existsSync(path)) continue
-        this.addWatchFile(path)
-        const entries: unknown = JSON.parse(readFileSync(path, 'utf8'))
-        if (!isMessages(entries)) throw new Error(`${path}: expected a translation catalog`)
-        for (const key of Object.keys(entries)) {
-          if (!supported.has(key)) throw new Error(`${path}: unsupported translation section "${key}", use pages for page messages`)
-        }
-        const { [section]: messages, errors } = entries
-        if (errors !== undefined && !isMessages(errors)) throw new Error(`${path}: expected an errors catalog`)
-        if (errors !== undefined && !catalog.declaresErrors(owner) && Object.keys(errors).length) {
-          throw new Error(`${path}: no registered errors, run go run ./cmd/gen-errcodes`)
-        }
-        if (messages !== undefined) mergePages(host[section], messages, `${path}:${section}`)
-      }
+      mergeSections(locale, [section], host, path => this.addWatchFile(path))
       return { code: JSON.stringify(host), map: null }
     },
     handleHotUpdate({ file, server }) {
@@ -149,7 +165,7 @@ export function pluginLocales(root = rootDir, selected = selectedPlugins, manife
       // Multiple chunks can contain the edited file. The app also caches loaded
       // languages, so refresh the document after invalidating Vite's modules.
       const affected = [...hosts].filter(([, target]) => target.locale === locale).map(([id]) => id)
-      for (const id of [...affected, '\0' + virtual(locale)]) {
+      for (const id of [...affected, '\0' + virtual(locale), '\0' + pluginMessages(locale)]) {
         const mod = server.moduleGraph.getModuleById(id)
         if (mod) server.moduleGraph.invalidateModule(mod)
       }

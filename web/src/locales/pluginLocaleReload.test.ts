@@ -14,7 +14,7 @@ it('reloads selected page and API messages together in the development server', 
     mkdirSync(dirname(path), { recursive: true })
     writeFileSync(path, JSON.stringify(messages))
   }
-  const update = (label: string) => write(source, { pages: { search: { text: label } }, errors: { Missing: label } })
+  const update = (label: string) => write(source, { pages: { search: { text: label } }, route: { search: label }, errors: { Missing: label } })
   write(join(web, 'src/locales/en/pages.json'), { pages: { search: { title: 'Search' } } })
   write(join(root, 'plugins/other/locales/en.json'), { pages: { search: { title: 'never' } } })
   update('old text')
@@ -25,7 +25,7 @@ it('reloads selected page and API messages together in the development server', 
     plugins: [pluginLocales(root, new Set(['knowledge']), { 'Knowledge.Missing': 'Knowledge.Missing', 'Other.Missing': 'Other.Missing' })],
   })
   try {
-    const chunks = () => Promise.all(['/src/locales/en/pages.json', 'virtual:grasp/error-messages/en'].map(id => server.transformRequest(id)))
+    const chunks = () => Promise.all(['/src/locales/en/pages.json', 'virtual:grasp/error-messages/en', 'virtual:grasp/plugin-messages/en'].map(id => server.transformRequest(id)))
     const initial = await chunks()
     expect(initial[0]?.code).toContain('Search')
     for (const chunk of initial) expect(chunk?.code).toContain('old text')

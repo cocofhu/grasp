@@ -3,7 +3,6 @@ package api
 import (
 	"time"
 
-	apperr "github.com/cocofhu/grasp/kernel/errors"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
 	"github.com/cocofhu/grasp/plugins/projects/repositories/api/reporef"
 	workspaceapi "github.com/cocofhu/grasp/plugins/projects/workspaces/api/workspace"
@@ -41,7 +40,6 @@ type Session struct {
 	AppliedConfigurationID string                     `json:"-"`
 	AppliedReasoningEffort string                     `json:"-"`
 	AppliedServiceTier     string                     `json:"-"`
-	ModelNotice            apperr.Code                `json:"modelNotice,omitempty"`
 	ContextID              string                     `json:"-"`
 	ContextResetPending    string                     `json:"-"`
 	ContextResetTurnID     string                     `json:"-"`

@@ -5,7 +5,6 @@ import apperr "github.com/cocofhu/grasp/kernel/errors"
 
 const (
 	ArtifactFileUnavailable    apperr.Code = "artifact_file_unavailable"
-	ArtifactNotFound           apperr.Code = "artifact_not_found"
 	ArtifactPackUnavailable    apperr.Code = "artifact_pack_unavailable"
 	ArtifactRecordNotFound     apperr.Code = "artifact_record_not_found"
 	ArtifactRevisionInvalid    apperr.Code = "artifact_revision_invalid"
@@ -21,7 +20,6 @@ func init() {
 		kind apperr.Kind
 	}{
 		{ArtifactFileUnavailable, "Artifact.ArtifactFileUnavailable", apperr.KindUnavailable},
-		{ArtifactNotFound, "Artifact.ArtifactNotFound", apperr.KindNotFound},
 		{ArtifactPackUnavailable, "Artifact.ArtifactPackUnavailable", apperr.KindUnavailable},
 		{ArtifactRecordNotFound, "Artifact.ArtifactRecordNotFound", apperr.KindNotFound},
 		{ArtifactRevisionInvalid, "Artifact.ArtifactRevisionInvalid", apperr.KindInvalidArgument},

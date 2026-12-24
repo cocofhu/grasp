@@ -19,24 +19,12 @@
       "rejectedOnSelect": "Rejected files over the limit: {names}. Each file can be up to {max} MiB; they were not added.",
       "rejectedOnSend": "Not sent: some files are over the limit ({names}). The limit is {max} MiB; the whole message was held back."
     },
-    "status": {
-      "all": "All statuses",
-      "running": "Running",
-      "queued": "Queued",
-      "pending": "Pending",
-      "completed": "Completed",
-      "success": "Success",
-      "failed": "Failed",
-      "cancelled": "Cancelled",
-      "cancelling": "Cancelling"
-    },
     "pagination": {
       "rangeSummary": "{from}–{to} / {total}",
       "emptySummary": "0 items",
       "perPage": "Per page",
       "prev": "Previous",
-      "next": "Next",
-      "loadEarlier": "Load earlier events"
+      "next": "Next"
     },
     "loading": {
       "inProgress": "Loading",
@@ -67,8 +55,6 @@
       "console": "Console",
       "stop": "Stop",
       "loading": "Loading…",
-      "sending": "Sending…",
-      "submitting": "Submitting…",
       "refreshing": "Refreshing…",
       "creating": "Creating…",
       "retry": "Retry",
@@ -96,7 +82,6 @@
       "status": "Status",
       "actions": "Actions",
       "sandbox": "Sandbox",
-      "agent": "Agent",
       "source": "Project",
       "recycleCountdown": "Recycle in",
       "createdAt": "Created"
@@ -122,24 +107,14 @@
       "copyFailed": "Copy failed",
       "importedFiles": "Imported {count} file(s) into {dir}"
     },
-    "optional": "Optional",
     "required": "Required",
     "minutes": "min",
-    "bool": {
-      "yes": "Yes",
-      "no": "No",
-      "true": "true",
-      "false": "false"
-    },
     "relTime": {
       "justNow": "Just now",
       "minutesAgo": "{n} min ago",
       "hoursAgo": "{n} h ago",
       "daysAgo": "{n} d ago"
     },
-    "uploadFolder": "Upload folder",
-    "foldersOnly": "Folders only",
-    "uploadTo": "→ {path}/",
     "format": {
       "empty": "—",
       "lines": "{n} lines",
@@ -165,25 +140,12 @@
       "previewUnavailable": "Preview unavailable",
       "imageLoadFailed": "Failed to load image",
       "retry": "Retry",
-      "previewAria": "Preview {label}",
-      "imageFallback": "Image",
-      "imageFallbackN": "Image {n}"
+      "previewAria": "Preview {label}"
     },
     "compositeImage": {
-      "loading": "Loading",
-      "cannotDisplay": "Cannot display",
       "attachmentUnavailable": "Attachment unavailable"
     },
-    "steer": {
-      "image": "{n} image",
-      "images": "{n} images",
-      "attachments": "[attachments] {list}"
-    },
     "listSeparator": ", ",
-    "modelChoice": {
-      "auto": "Auto",
-      "autoHint": "Let the coding tool choose"
-    },
     "filterAll": "All"
   }
 }

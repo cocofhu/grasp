@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"time"
 
-	apperr "github.com/cocofhu/grasp/kernel/errors"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/attachments"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/chatref"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/message"
@@ -71,8 +70,6 @@ type Conversation struct {
 	AppliedConfigurationID string `json:"-"`
 	AppliedReasoningEffort string `json:"-"`
 	AppliedServiceTier     string `json:"-"`
-	// ModelNotice is a stable error code shown after a switch is rolled back.
-	ModelNotice apperr.Code `json:"modelNotice,omitempty"`
 	// ContextID changes on /new. Empty denotes the original conversation.
 	ContextID string `json:"-"`
 	// ContextResetPending asks the next turn to open a fresh native session.

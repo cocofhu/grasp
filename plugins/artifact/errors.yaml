@@ -1,5 +1,4 @@
 ArtifactFileUnavailable: {code: artifact_file_unavailable, kind: Unavailable}
-ArtifactNotFound: {code: artifact_not_found, kind: NotFound}
 ArtifactPackUnavailable: {code: artifact_pack_unavailable, kind: Unavailable}
 ArtifactRecordNotFound: {code: artifact_record_not_found, kind: NotFound}
 ArtifactRevisionInvalid: {code: artifact_revision_invalid, kind: InvalidArgument}

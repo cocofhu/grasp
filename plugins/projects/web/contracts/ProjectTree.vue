@@ -66,6 +66,7 @@ const current = computed(() => {
     <SidebarChatSearch
       v-if="chatFilter"
       :key="chatFilter + home?.id"
+      :project="home"
       :running="chatFilter === 'running'"
       @close="closeSearch"
       @navigate="$emit('navigate')"

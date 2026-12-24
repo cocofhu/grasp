@@ -2413,24 +2413,30 @@ describe('useConversationChat', () => {
     app.unmount()
   })
 
-  it('rolls the selector back when the sandbox rejects the switch', async () => {
-    mocks.getConversation.mockResolvedValue(session({ currentModelId: 'aux2' }))
+  it('restores the confirmed route and capabilities when changing groups fails', async () => {
+    mocks.getConversation.mockResolvedValue(session({
+      currentModelId: 'aux', currentConfigurationId: 'account-a', backend: 'codex',
+      reasoningEffort: 'high', reasoningEfforts: ['low', 'high'], serviceTiers: ['fast'],
+    }))
+    mocks.setConversationModel.mockRejectedValueOnce(Object.assign(new Error('nope'), { code: 'model_not_in_configuration' }))
     const { chat, app } = mountChat()
-    await flushPromises()
-    const ws = FakeSocket.all[0]!
-    ws.open()
-    await flushPromises()
-    ws.emit({
-      type: 'session',
-      event: 'model',
-      currentModelId: 'aux',
-      modelNotice: 'model_switch_failed',
-      error: '切换模型失败，已改回原来的模型',
-    })
-    expect(chat.currentModelId.value).toBe('aux')
-    expect(chat.actionError.value).toContain('恢复原来的模型')
-    app.unmount()
+    try {
+      await flushPromises()
+      const pending = chat.setCurrentModel(modelRouteValue('account-b', 'aux'))
+      expect(chat.currentConfigurationId.value).toBe('account-b')
+      expect(chat.session.value?.reasoningEfforts).toEqual([])
+      expect(await pending).toBe(false)
+      expect(chat.currentConfigurationId.value).toBe('account-a')
+      expect(chat.currentModelId.value).toBe('aux')
+      expect(chat.session.value?.backend).toBe('codex')
+      expect(chat.currentReasoningEffort.value).toBe('high')
+      expect(chat.session.value?.reasoningEfforts).toEqual(['low', 'high'])
+      expect(chat.session.value?.serviceTiers).toEqual(['fast'])
+      expect(chat.actionError.value).toContain('不在该 Agent 的模型配置中')
+      expect(chat.modelChangePending.value).toBe(false)
+    } finally { app.unmount() }
   })
+
   it('changes the effort optimistically during a reply and keeps the model unchanged', async () => {
     mocks.getConversation.mockResolvedValue(session({ currentModelId: 'aux', reasoningEffort: 'low', reasoningEfforts: ['low', 'high'] }))
     let resolve!: (value: ReturnType<typeof session>) => void
@@ -2612,25 +2618,26 @@ describe('useConversationChat', () => {
     app.unmount()
   })
 
-  it('keeps a runtime effort rollback authoritative over a late HTTP response', async () => {
-    mocks.getConversation.mockResolvedValue(session({ currentModelId: 'aux', reasoningEffort: 'low' }))
-    let resolve!: (value: ReturnType<typeof session>) => void
-    mocks.setConversationReasoningEffort.mockImplementationOnce(() => new Promise(done => { resolve = done }))
+  it('ignores stale model events during an effort write and restores the last saved settings on rejection', async () => {
+    mocks.getConversation.mockResolvedValue(session({ currentModelId: 'aux', reasoningEffort: 'low', reasoningEfforts: ['low', 'medium'] }))
+    let reject!: (error: Error) => void
+    mocks.setConversationReasoningEffort.mockImplementationOnce(() => new Promise((_, fail) => { reject = fail }))
     const { chat, app } = mountChat()
-    await flushPromises()
-    const ws = FakeSocket.all[0]!
-    ws.open()
-    await flushPromises()
-    const pending = chat.setCurrentReasoningEffort('high')
-    await flushPromises()
-    ws.emit({ type: 'session', event: 'model', currentModelId: 'aux', reasoningEffort: 'low', reasoningEfforts: ['low', 'medium'], modelNotice: 'model_switch_failed', error: 'switch rolled back' })
-    expect(chat.currentReasoningEffort.value).toBe('low')
-    resolve(session({ currentModelId: 'aux', reasoningEffort: 'high' }))
-    expect(await pending).toBe(false)
-    expect(chat.currentReasoningEffort.value).toBe('low')
-    expect(chat.session.value?.reasoningEfforts).toEqual(['low', 'medium'])
-    expect(chat.actionError.value).not.toBe('')
-    app.unmount()
+    try {
+      await flushPromises()
+      const ws = FakeSocket.all[0]!
+      ws.open()
+      await flushPromises()
+      const pending = chat.setCurrentReasoningEffort('high')
+      await flushPromises()
+      ws.emit({ type: 'session', event: 'model', currentModelId: 'aux', reasoningEffort: 'medium', reasoningEfforts: ['medium'] })
+      expect(chat.currentReasoningEffort.value).toBe('high')
+      reject(new Error('effort unavailable'))
+      expect(await pending).toBe(false)
+      expect(chat.currentReasoningEffort.value).toBe('low')
+      expect(chat.session.value?.reasoningEfforts).toEqual(['low', 'medium'])
+      expect(chat.actionError.value).not.toBe('')
+    } finally { app.unmount() }
   })
 
   it('clears model controls when the next model reports no selectable tiers or efforts', async () => {
@@ -2814,7 +2821,7 @@ describe('useConversationChat', () => {
       sandboxId: 9,
       currentModelId: 'model-b',
       reasoningEffort: 'high',
-      modelNotice: 'rolled',
+      serviceTier: 'fast',
     })
     await flushPromises()
     expect(chat.session.value?.status).toBe('closed')
@@ -2822,7 +2829,7 @@ describe('useConversationChat', () => {
     expect(chat.session.value?.sandboxId).toBe(9)
     expect(chat.session.value?.currentModelId).toBe('model-b')
     expect(chat.session.value?.reasoningEffort).toBe('high')
-    expect(chat.session.value?.modelNotice).toBe('rolled')
+    expect(chat.session.value?.serviceTier).toBe('fast')
     expect(mocks.getConversation).toHaveBeenCalledTimes(2)
     releaseStale(session({ status: 'running', currentModelId: 'old' }))
     await flushPromises()
@@ -2831,7 +2838,7 @@ describe('useConversationChat', () => {
     expect(chat.session.value?.sandboxId).toBe(9)
     expect(chat.session.value?.currentModelId).toBe('model-b')
     expect(chat.session.value?.reasoningEffort).toBe('high')
-    expect(chat.session.value?.modelNotice).toBe('rolled')
+    expect(chat.session.value?.serviceTier).toBe('fast')
     app.unmount()
   })
 
@@ -3519,7 +3526,7 @@ describe('useConversationChat', () => {
     vi.useRealTimers()
     app.unmount()
   })
-  it('switches the same model through another group and restores the group on runtime rollback', async () => {
+  it('switches the same model through another group and follows a subsequent group change from another tab', async () => {
     mocks.getConversation.mockResolvedValue(session({ currentModelId: 'same/model', currentConfigurationId: 'account-a', backend: 'codex' }))
     const { chat, app } = mountChat()
     await flushPromises()
@@ -3531,7 +3538,7 @@ describe('useConversationChat', () => {
     expect(await pending).toBe(true)
     expect(mocks.setConversationModel).toHaveBeenCalledWith('s1', 'same/model', undefined, 'account-b')
     expect(chat.session.value?.backend).toBe('opencode')
-    ws.emit({ type: 'session', event: 'model', currentModelId: 'same/model', currentConfigurationId: 'account-a', backend: 'codex', modelNotice: 'model_switch_failed' })
+    ws.emit({ type: 'session', event: 'model', currentModelId: 'same/model', currentConfigurationId: 'account-a', backend: 'codex' })
     expect(chat.currentConfigurationId.value).toBe('account-a')
     expect(chat.session.value?.backend).toBe('codex')
     app.unmount()
@@ -3604,7 +3611,7 @@ describe('useConversationChat', () => {
     mocks.getConversation.mockImplementationOnce(() => new Promise(done => { resolve = done }))
     const background = chat.refreshSession()
 
-    ws.emit({ type: 'session', event: 'model', currentModelId: 'same/model', currentConfigurationId: 'account-b', backend: 'opencode', reasoningEffort: 'high', reasoningEfforts: ['low', 'high'], modelNotice: '', pendingChange: 'model' })
+    ws.emit({ type: 'session', event: 'model', currentModelId: 'same/model', currentConfigurationId: 'account-b', backend: 'opencode', reasoningEffort: 'high', reasoningEfforts: ['low', 'high'], pendingChange: 'model' })
     expect(chat.currentConfigurationId.value).toBe('account-b')
     expect(chat.currentReasoningEffort.value).toBe('high')
     expect(chat.busy.value).toBe(true)

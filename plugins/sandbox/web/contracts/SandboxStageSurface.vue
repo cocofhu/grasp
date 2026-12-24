@@ -169,7 +169,7 @@ function connectTerminal(id: number) {
       return
     }
     retryCount += 1
-    term?.write(`\r\n\x1b[33m${t('pages.reactArtifactStage.terminalReconnecting')}\x1b[0m\r\n`)
+    term?.write(`\r\n\x1b[33m${t('pages.sandboxStage.terminalReconnecting')}\x1b[0m\r\n`)
     emit('lost')
     clearRetry()
     retryTimer = setTimeout(() => {
@@ -254,7 +254,7 @@ onBeforeUnmount(() => {
         class="flex h-full items-center justify-center px-6 text-center text-sm text-txt3"
         data-testid="react-artifact-ide-missing"
       >
-        {{ t('pages.reactArtifactStage.ideMissing') }}
+        {{ t('pages.sandboxStage.ideMissing') }}
       </div>
       <HardLoadLayer
         v-if="showIdeLoading"
@@ -272,7 +272,7 @@ onBeforeUnmount(() => {
         class="flex h-full items-center justify-center text-center text-[12px] text-[#cdd6f4]"
         data-testid="react-artifact-terminal-missing"
       >
-        {{ loading ? t('pages.appPreview.loading') : t('pages.reactArtifactStage.terminalMissing') }}
+        {{ loading ? t('pages.appPreview.loading') : t('pages.sandboxStage.terminalMissing') }}
       </div>
     </div>
 

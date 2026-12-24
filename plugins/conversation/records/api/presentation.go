@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"time"
 
-	apperr "github.com/cocofhu/grasp/kernel/errors"
 	"github.com/cocofhu/grasp/plugins/agent/api/grants"
 	"github.com/cocofhu/grasp/plugins/agent/catalog/api/clicatalog"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/attachments"
@@ -34,7 +33,6 @@ type SessionRecord struct {
 	CurrentConfigurationID string                     `json:"currentConfigurationId,omitempty"`
 	ReasoningEffort        string                     `json:"reasoningEffort"`
 	ServiceTier            string                     `json:"serviceTier"`
-	ModelNotice            apperr.Code                `json:"modelNotice,omitempty"`
 	Repos                  []reporef.SessionRepo      `json:"repos,omitempty"`
 	SandboxID              uint                       `json:"sandboxId,omitempty"`
 	Status                 string                     `json:"status"`

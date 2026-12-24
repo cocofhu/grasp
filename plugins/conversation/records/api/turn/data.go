@@ -28,7 +28,6 @@ type SavedUser struct {
 type TurnResult struct {
 	Claim        string
 	ContextID    string
-	NoticeBefore string
 	Execution    *message.ChatExecution
 	Text         string
 	Events       []json.RawMessage

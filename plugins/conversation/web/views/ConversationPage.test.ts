@@ -5,7 +5,7 @@ import { createMemoryHistory, createRouter } from 'vue-router'
 import { flushPromises, mount } from '@vue/test-utils'
 import { describe, expect, it, vi } from 'vitest'
 import pages from '@/locales/zh-CN/pages.json'
-import projects from '@/locales/zh-CN/projects.json'
+import projects from 'virtual:grasp/plugin-messages/zh-CN'
 import shell from '@/locales/zh-CN/shell.json'
 import common from '@/locales/zh-CN/common.json'
 import SidebarChatSearch from '../contracts/SidebarChatSearch.vue'
@@ -23,7 +23,10 @@ const store = await vi.hoisted(async () => {
   return {
     loaded: ref(true),
     ended: ref(sessions.slice(1, 3)),
-    sessions: ref(sessions),
+    sessions: ref([
+      ...sessions.map(session => ({ ...session, projectId: 'project-a' })),
+      { id: 'other', projectId: 'project-b', title: 'Other project', agentName: 'Builder', status: 'running', busy: true },
+    ]),
     maxSandboxes: ref(15),
     usedSandboxes: ref(4),
     refresh: vi.fn(async () => {}),
@@ -50,7 +53,7 @@ async function mountAt(path: string, filter?: 'search' | 'running') {
   const i18n = createI18n({ legacy: false, locale: 'zh-CN', messages: { 'zh-CN': { ...pages, ...projects, ...shell, ...common } } })
   const global = { plugins: [router, i18n] }
   const wrapper = filter
-    ? mount(SidebarChatSearch, { props: { running: filter === 'running' }, global })
+    ? mount(SidebarChatSearch, { props: { running: filter === 'running', project: { id: 'project-a', name: 'Selected project' } }, global })
     : mount(ConversationPage, { global })
   await flushPromises()
   return { router, wrapper }
@@ -59,6 +62,7 @@ async function mountAt(path: string, filter?: 'search' | 'running') {
 describe('ConversationPage', () => {
   it('limits the running shortcut to active work and accepts searches for other sessions', async () => {
     const { wrapper } = await mountAt('/dashboard', 'running')
+    expect(wrapper.get('h2').text()).toContain('Selected project')
     expect(wrapper.findAll('a').map(a => a.attributes('href'))).toEqual(['/conversations/busy'])
     await wrapper.get('input[type="search"]').setValue('Reviewer')
     expect(wrapper.get('a').attributes('href')).toBe('/conversations/idle')

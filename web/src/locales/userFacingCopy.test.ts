@@ -3,11 +3,11 @@ import { createI18n } from 'vue-i18n'
 import zhCommon from '@/locales/zh-CN/common.json'
 import zhPages from '@/locales/zh-CN/pages.json'
 import zhNav from '@/locales/zh-CN/nav.json'
-import zhRoute from '@/locales/zh-CN/route.json'
+import zhRoute from 'virtual:grasp/plugin-messages/zh-CN'
 import enCommon from '@/locales/en/common.json'
 import enPages from '@/locales/en/pages.json'
 import enNav from '@/locales/en/nav.json'
-import enRoute from '@/locales/en/route.json'
+import enRoute from 'virtual:grasp/plugin-messages/en'
 
 describe('user-facing copy remediation keys', () => {
   const zh = createI18n({
@@ -73,7 +73,7 @@ describe('user-facing copy remediation keys', () => {
       expect(en.global.t(k)).not.toMatch(/unbucket/i)
     }
     expect(zh.global.t('pages.installation.unknownModelDisplayNameLabel')).toBe('未知模型显示名')
-    expect(zh.global.t('pages.tokenByModel.unknownBadge')).toBe('未知')
+    expect(zh.global.t('pages.tokenAnalytics.unknownBadge')).toBe('未知')
   })
 
   it('user-facing copy no longer mentions the removed workspace assistant', () => {

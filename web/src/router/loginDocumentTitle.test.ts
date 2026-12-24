@@ -1,8 +1,8 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from 'vitest'
 import { createMemoryHistory } from 'vue-router'
-import zhRoute from '@/locales/zh-CN/route.json'
-import enRoute from '@/locales/en/route.json'
+import zhRoute from 'virtual:grasp/plugin-messages/zh-CN'
+import enRoute from 'virtual:grasp/plugin-messages/en'
 import zhShell from '@/locales/zh-CN/shell.json'
 import enShell from '@/locales/en/shell.json'
 import { createAppRouter } from './index'

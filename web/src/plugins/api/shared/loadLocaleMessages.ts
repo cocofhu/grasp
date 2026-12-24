@@ -6,22 +6,18 @@ const modules: Record<AppLocale, () => Promise<Record<string, unknown>[]>> = {
   'zh-CN': () =>
     Promise.all([
       import('../../../locales/zh-CN/nav.json').then((m) => m.default),
-      import('../../../locales/zh-CN/projects.json').then((m) => m.default),
-      import('../../../locales/zh-CN/route.json').then((m) => m.default),
+      import('virtual:grasp/plugin-messages/zh-CN').then((m) => m.default),
       import('../../../locales/zh-CN/common.json').then((m) => m.default),
       import('virtual:grasp/error-messages/zh-CN').then((m) => m.default),
-      import('../../../locales/zh-CN/agentCapabilities.json').then((m) => m.default),
       import('../../../locales/zh-CN/pages.json').then((m) => m.default),
       import('../../../locales/zh-CN/shell.json').then((m) => m.default),
     ]),
   en: () =>
     Promise.all([
       import('../../../locales/en/nav.json').then((m) => m.default),
-      import('../../../locales/en/projects.json').then((m) => m.default),
-      import('../../../locales/en/route.json').then((m) => m.default),
+      import('virtual:grasp/plugin-messages/en').then((m) => m.default),
       import('../../../locales/en/common.json').then((m) => m.default),
       import('virtual:grasp/error-messages/en').then((m) => m.default),
-      import('../../../locales/en/agentCapabilities.json').then((m) => m.default),
       import('../../../locales/en/pages.json').then((m) => m.default),
       import('../../../locales/en/shell.json').then((m) => m.default),
     ]),

@@ -5,7 +5,9 @@
  *
  * plan coverage: g2.1 / g2.2 / g2.3 — full zh-CN+en JSON scan via `npm test`.
  */
+import zhPlugins from 'virtual:grasp/plugin-messages/zh-CN'
 import zhErrors from 'virtual:grasp/error-messages/zh-CN'
+import enPlugins from 'virtual:grasp/plugin-messages/en'
 import enErrors from 'virtual:grasp/error-messages/en'
 import { describe, expect, it } from 'vitest'
 import { baseCompile, CompileErrorCodes, detectHtmlTag } from '@intlify/message-compiler'
@@ -33,7 +35,9 @@ function collectStringLeaves(node: unknown, prefix: string, out: Leaf[]): void {
 
 function loadAllLocaleLeaves(): Leaf[] {
   const leaves: Leaf[] = []
+  collectStringLeaves(zhPlugins, 'zh-CN', leaves)
   collectStringLeaves(zhErrors, 'zh-CN', leaves)
+  collectStringLeaves(enPlugins, 'en', leaves)
   collectStringLeaves(enErrors, 'en', leaves)
   for (const [path, messages] of Object.entries(files)) {
     collectStringLeaves(messages, path.slice(2), leaves)

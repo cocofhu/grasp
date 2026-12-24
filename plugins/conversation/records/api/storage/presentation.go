@@ -19,7 +19,7 @@ func PresentSession(row *api.Session) api.SessionRecord {
 		Avatar:         sessionavatar.Icon{Shape: row.AvatarShape, Color: row.AvatarColor},
 		InitialModelID: row.InitialModelID, InitialConfigurationID: row.InitialConfigurationID,
 		CurrentModelID: row.CurrentModelID, CurrentConfigurationID: row.CurrentConfigurationID,
-		ReasoningEffort: row.CurrentReasoningEffort, ServiceTier: row.CurrentServiceTier, ModelNotice: row.ModelNotice,
+		ReasoningEffort: row.CurrentReasoningEffort, ServiceTier: row.CurrentServiceTier,
 		Repos: row.Repos, SandboxID: row.SandboxID, Status: string(row.Status), Error: row.Error, Restarts: row.Restarts,
 		LastActiveAt: row.LastActiveAt, ClosedAt: row.ClosedAt, CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt,
 	}

@@ -117,7 +117,7 @@ describe('SandboxStageSurface', () => {
     expect(FakeSocket.all).toHaveLength(1)
     FakeSocket.all[0]!.drop()
     expect(wrapper.emitted('lost')).toHaveLength(1)
-    expect(written.lines.join('')).toContain(catalogText(pages, 'pages.reactArtifactStage.terminalReconnecting'))
+    expect(written.lines.join('')).toContain(catalogText(pages, 'pages.sandboxStage.terminalReconnecting'))
     await vi.advanceTimersByTimeAsync(4_900)
     expect(FakeSocket.all).toHaveLength(1)
     await vi.advanceTimersByTimeAsync(100)

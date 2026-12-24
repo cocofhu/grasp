@@ -297,7 +297,10 @@ func expectViewerSelection(t *testing.T, viewers []<-chan turnqueue.Event, group
 	for _, viewer := range viewers {
 		select {
 		case event := <-viewer:
-			if event.Event != string(ConversationEventModel) || event.Payload["currentConfigurationId"] != group || event.Payload["currentModelId"] != model || event.Payload["backend"] != backend || event.Payload["reasoningEffort"] != effort || event.Payload["modelNotice"] != "" || event.Payload["pendingChange"] != pendingChange || !reflect.DeepEqual(event.Payload["reasoningEfforts"], choices) {
+			if _, present := event.Payload["modelNotice"]; present {
+				t.Fatalf("unexpected legacy model notice: %#v", event)
+			}
+			if event.Event != string(ConversationEventModel) || event.Payload["currentConfigurationId"] != group || event.Payload["currentModelId"] != model || event.Payload["backend"] != backend || event.Payload["reasoningEffort"] != effort || event.Payload["pendingChange"] != pendingChange || !reflect.DeepEqual(event.Payload["reasoningEfforts"], choices) {
 				t.Fatalf("incomplete settings notification: %#v", event)
 			}
 		default:

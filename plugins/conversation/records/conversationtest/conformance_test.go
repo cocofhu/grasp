@@ -22,7 +22,7 @@ func (db sqliteRecords) CreateSession(record *api.SessionRecord) error {
 		ID: record.ID, UserID: record.UserID, Title: record.Title, AgentName: record.AgentName,
 		InitialModelID: record.InitialModelID, InitialConfigurationID: record.InitialConfigurationID,
 		CurrentModelID: record.CurrentModelID, CurrentConfigurationID: record.CurrentConfigurationID,
-		CurrentReasoningEffort: record.ReasoningEffort, CurrentServiceTier: record.ServiceTier, ModelNotice: record.ModelNotice,
+		CurrentReasoningEffort: record.ReasoningEffort, CurrentServiceTier: record.ServiceTier,
 		Repos: record.Repos, SandboxID: record.SandboxID, Status: sessionstate.Status(record.Status), Error: record.Error,
 		Restarts: record.Restarts, LastActiveAt: record.LastActiveAt, ClosedAt: record.ClosedAt,
 		CreatedAt: record.CreatedAt, UpdatedAt: record.UpdatedAt,

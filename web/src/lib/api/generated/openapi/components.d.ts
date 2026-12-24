@@ -328,7 +328,6 @@ export interface components {
             initialModelId?: string;
             /** Format: date-time */
             lastActiveAt?: string;
-            modelNotice?: string;
             projectId: string;
             reasoningEffort: string;
             repos?: components["schemas"]["ConversationRepository"][];
@@ -601,7 +600,6 @@ export interface components {
             /** Format: date-time */
             lastActiveAt?: string;
             model?: string;
-            modelNotice?: string;
             projectId: string;
             reasoningEffort: string;
             reasoningEfforts: string[];

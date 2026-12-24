@@ -209,13 +209,13 @@ const fixedCards = computed(() => {
     {
       id: 'ide',
       icon: 'stage-ide',
-      title: t('pages.reactArtifactStage.fixedIdeTitle'),
+      title: t('pages.sandboxStage.fixedIdeTitle'),
       meta: t('pages.reactArtifactStage.fixedIdeMeta'),
     },
     {
       id: 'terminal',
       icon: 'stage-terminal',
-      title: t('pages.reactArtifactStage.fixedTerminalTitle'),
+      title: t('pages.sandboxStage.fixedTerminalTitle'),
       meta: t('pages.reactArtifactStage.fixedTerminalMeta'),
     },
   ]
@@ -223,14 +223,14 @@ const fixedCards = computed(() => {
     cards.push({
       id: 'browser',
       icon: 'stage-browser',
-      title: t('pages.reactArtifactStage.fixedBrowserTitle'),
+      title: t('pages.sandboxStage.fixedBrowserTitle'),
       meta: t('pages.reactArtifactStage.novncCardMeta'),
     })
   } else {
     cards.push({
       id: 'computer',
       icon: 'monitor',
-      title: t('pages.reactArtifactStage.fixedComputerTitle'),
+      title: t('pages.sandboxStage.fixedComputerTitle'),
       meta: t('pages.reactArtifactStage.computerCardMeta'),
     })
   }
@@ -238,14 +238,14 @@ const fixedCards = computed(() => {
     cards.push({
       id: 'app',
       icon: 'globe',
-      title: t('pages.reactArtifactStage.appCardTitle'),
+      title: t('pages.sandboxStage.appCardTitle'),
       meta: t('pages.reactArtifactStage.appCardMeta'),
     })
   }
   cards.push({
     id: 'log',
     icon: 'stage-log',
-    title: t('pages.reactArtifactStage.fixedLogTitle'),
+    title: t('pages.sandboxStage.fixedLogTitle'),
     meta: t('pages.reactArtifactStage.fixedLogMeta'),
   })
   return cards
@@ -262,11 +262,11 @@ const fixedTabsAfterApp = computed(() =>
 )
 
 function fixedTabLabel(id: string): string {
-  if (id === 'ide') return t('pages.reactArtifactStage.fixedIdeTitle')
-  if (id === 'terminal') return t('pages.reactArtifactStage.fixedTerminalTitle')
-  if (id === 'browser') return t('pages.reactArtifactStage.fixedBrowserTitle')
-  if (id === 'computer') return t('pages.reactArtifactStage.fixedComputerTitle')
-  if (id === 'log') return t('pages.reactArtifactStage.fixedLogTitle')
+  if (id === 'ide') return t('pages.sandboxStage.fixedIdeTitle')
+  if (id === 'terminal') return t('pages.sandboxStage.fixedTerminalTitle')
+  if (id === 'browser') return t('pages.sandboxStage.fixedBrowserTitle')
+  if (id === 'computer') return t('pages.sandboxStage.fixedComputerTitle')
+  if (id === 'log') return t('pages.sandboxStage.fixedLogTitle')
   return id
 }
 function fixedTabIcon(id: string): string {
@@ -1344,7 +1344,7 @@ onBeforeUnmount(() => {
         data-testid="react-artifact-browser-missing"
       >
         <Icon name="globe" :size="26" class="mb-2 opacity-40" />
-        {{ sandboxLoadingState ? t('pages.appPreview.loading') : t('pages.reactArtifactStage.novncMissing') }}
+        {{ sandboxLoadingState ? t('pages.appPreview.loading') : t('pages.sandboxStage.novncMissing') }}
       </div>
     </div>
     <div
@@ -1372,7 +1372,7 @@ onBeforeUnmount(() => {
         data-testid="react-artifact-computer-missing"
       >
         <Icon name="monitor" :size="26" class="mb-2 opacity-40" />
-        {{ sandboxLoadingState ? t('pages.appPreview.loading') : t('pages.reactArtifactStage.novncMissing') }}
+        {{ sandboxLoadingState ? t('pages.appPreview.loading') : t('pages.sandboxStage.novncMissing') }}
       </div>
     </div>
     <div

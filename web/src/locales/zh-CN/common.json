@@ -19,24 +19,12 @@
       "rejectedOnSelect": "已拒绝超限文件：{names}。单文件上限 {max} MiB，未进入待发送列表。",
       "rejectedOnSend": "发送已阻止：存在超限文件（{names}）。上限 {max} MiB，整条消息未发送。"
     },
-    "status": {
-      "all": "全部状态",
-      "running": "运行中",
-      "queued": "排队中",
-      "pending": "等待中",
-      "completed": "已完成",
-      "success": "成功",
-      "failed": "失败",
-      "cancelled": "已取消",
-      "cancelling": "取消中"
-    },
     "pagination": {
       "rangeSummary": "{from}–{to} / {total}",
       "emptySummary": "共 0",
       "perPage": "每页",
       "prev": "上一页",
-      "next": "下一页",
-      "loadEarlier": "加载更早的事件"
+      "next": "下一页"
     },
     "loading": {
       "inProgress": "加载中",
@@ -67,8 +55,6 @@
       "console": "控制台",
       "stop": "停止",
       "loading": "加载中…",
-      "sending": "发送中…",
-      "submitting": "提交中…",
       "refreshing": "正在刷新…",
       "creating": "创建中…",
       "retry": "重试",
@@ -96,7 +82,6 @@
       "status": "状态",
       "actions": "操作",
       "sandbox": "沙箱",
-      "agent": "Agent",
       "source": "项目",
       "recycleCountdown": "回收倒计时",
       "createdAt": "创建时间"
@@ -122,24 +107,14 @@
       "copyFailed": "复制失败",
       "importedFiles": "已从文件夹导入 {count} 个文件到 {dir}"
     },
-    "optional": "可选",
     "required": "必填",
     "minutes": "分钟",
-    "bool": {
-      "yes": "是",
-      "no": "否",
-      "true": "true",
-      "false": "false"
-    },
     "relTime": {
       "justNow": "刚刚",
       "minutesAgo": "{n} 分钟前",
       "hoursAgo": "{n} 小时前",
       "daysAgo": "{n} 天前"
     },
-    "uploadFolder": "上传文件夹",
-    "foldersOnly": "仅文件夹",
-    "uploadTo": "→ {path}/",
     "format": {
       "empty": "—",
       "lines": "{n} 行",
@@ -165,25 +140,12 @@
       "previewUnavailable": "不可预览",
       "imageLoadFailed": "图片加载失败",
       "retry": "重试",
-      "previewAria": "预览{label}",
-      "imageFallback": "图片",
-      "imageFallbackN": "图片 {n}"
+      "previewAria": "预览{label}"
     },
     "compositeImage": {
-      "loading": "加载中",
-      "cannotDisplay": "无法显示",
       "attachmentUnavailable": "附件不可用"
     },
-    "steer": {
-      "image": "图片 ×{n}",
-      "images": "图片 ×{n}",
-      "attachments": "[附件] {list}"
-    },
     "listSeparator": "、",
-    "modelChoice": {
-      "auto": "自动",
-      "autoHint": "交给编码工具选择"
-    },
     "filterAll": "全部"
   }
 }

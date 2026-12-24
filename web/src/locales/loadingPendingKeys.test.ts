@@ -22,10 +22,9 @@ function atPath(root: unknown, path: string): unknown {
 
 describe('loading/pending Demo-locked locale keys', () => {
   const demoCommon: Array<[string, string, string]> = [
-    ['buttons.sending', '发送中…', 'Sending…'],
-    ['buttons.submitting', '提交中…', 'Submitting…'],
+    ['buttons.saving', '保存中…', 'Saving…'],
+    ['buttons.deleting', '删除中…', 'Deleting…'],
     ['buttons.refreshing', '正在刷新…', 'Refreshing…'],
-    ['status.cancelling', '取消中', 'Cancelling'],
     ['buttons.copying', '复制中…', 'Copying…'],
     ['buttons.creating', '创建中…', 'Creating…'],
     ['buttons.starting', '启动中…', 'Starting…'],
@@ -65,7 +64,11 @@ describe('loading/pending Demo-locked locale keys', () => {
     }
   })
 
-  it('locks ReAct sending to 发送中…/Sending… and does not retarget preview feedback sending', () => {
+  it('keeps the preview submission copy without unused generic progress labels', () => {
+    for (const path of ['buttons.sending', 'buttons.submitting', 'status.cancelling']) {
+      expect(atPath(zhCommon.common, path)).toBeUndefined()
+      expect(atPath(enCommon.common, path)).toBeUndefined()
+    }
     expect(zhPages.pages.appPreview.feedback.sending).toBe('提交中…')
     expect(enPages.pages.appPreview.feedback.sending).toBe('Submitting…')
   })

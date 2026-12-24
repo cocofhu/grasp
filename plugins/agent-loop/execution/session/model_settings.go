@@ -36,7 +36,7 @@ func (s *Service) SetCurrentModelRouteSettings(ctx context.Context, id, user str
 		return nil, err
 	}
 	// This only announces the next-turn selection. The active CLI and its
-	// applied route stay untouched until alignSessionModel runs at a boundary.
+	// applied route stay untouched until bindTurn binds the next turn.
 	pendingChange := ""
 	if selection.ConfigurationID(&view.Session) != selection.AppliedConfigurationID(&view.Session) || selection.ModelID(&view.Session) != selection.AppliedModelID(&view.Session) {
 		pendingChange = "model"
@@ -49,7 +49,7 @@ func (s *Service) SetCurrentModelRouteSettings(ctx context.Context, id, user str
 		"currentConfigurationId": view.CurrentConfigurationID, "currentModelId": view.CurrentModelID,
 		"reasoningEffort": view.CurrentReasoningEffort, "reasoningEfforts": view.ReasoningEfforts,
 		"serviceTier": view.CurrentServiceTier, "serviceTiers": view.ServiceTiers,
-		"backend": string(view.Backend), "modelNotice": string(view.ModelNotice), "pendingChange": pendingChange,
+		"backend": string(view.Backend), "pendingChange": pendingChange,
 	}, turnqueue.KeepNone)
 	return view, nil
 }

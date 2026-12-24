@@ -154,12 +154,12 @@ func TestConversationResumeSnapshotKeepsKeepNoneSessionFields(t *testing.T) {
 		SandboxID:              9,
 		CurrentModelID:         "model-b",
 		CurrentReasoningEffort: "high",
-		ModelNotice:            "rolled",
+		CurrentServiceTier:     "fast",
 	})
 	if qs["status"] != string(sessionstate.Closed) || qs["error"] != "会话已关闭" || qs["sandboxId"] != uint(9) {
 		t.Fatalf("session snapshot = %#v", qs)
 	}
-	if qs["currentModelId"] != "model-b" || qs["reasoningEffort"] != "high" || qs["modelNotice"] != "rolled" {
+	if qs["currentModelId"] != "model-b" || qs["reasoningEffort"] != "high" || qs["serviceTier"] != "fast" {
 		t.Fatalf("model snapshot = %#v", qs)
 	}
 	applyConversationResumeSnapshot(nil, &conversationapi.Session{})

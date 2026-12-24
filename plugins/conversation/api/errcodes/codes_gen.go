@@ -9,7 +9,6 @@ const (
 	ConversationQueueFull       apperr.Code = "conversation_queue_full"
 	ConversationUnavailable     apperr.Code = "conversation_unavailable"
 	DashboardUnavailable        apperr.Code = "dashboard_unavailable"
-	ModelSwitchFailed           apperr.Code = "model_switch_failed"
 	NotificationSessionRequired apperr.Code = "notification_session_required"
 	NotificationsUnavailable    apperr.Code = "notifications_unavailable"
 	QueueFull                   apperr.Code = "queue_full"
@@ -47,7 +46,6 @@ func init() {
 		{ConversationQueueFull, "Conversation.ConversationQueueFull", apperr.KindResourceExhausted},
 		{ConversationUnavailable, "Conversation.ConversationUnavailable", apperr.KindUnavailable},
 		{DashboardUnavailable, "Conversation.DashboardUnavailable", apperr.KindUnavailable},
-		{ModelSwitchFailed, "Conversation.ModelSwitchFailed", apperr.KindInternalError},
 		{NotificationSessionRequired, "Conversation.NotificationSessionRequired", apperr.KindInvalidArgument},
 		{NotificationsUnavailable, "Conversation.NotificationsUnavailable", apperr.KindUnavailable},
 		{QueueFull, "Conversation.QueueFull", apperr.KindResourceExhausted},

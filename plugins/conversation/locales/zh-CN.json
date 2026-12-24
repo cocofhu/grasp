@@ -5,7 +5,6 @@
     "conversation_queue_full": "会话排队已满，请稍候",
     "conversation_unavailable": "会话服务暂不可用。",
     "dashboard_unavailable": "概览面板暂不可用。",
-    "model_switch_failed": "模型设置切换失败，已恢复原来的模型和思考强度。",
     "notification_session_required": "请选择此通知关联的会话。",
     "notifications_unavailable": "通知服务暂不可用。",
     "queue_full": "消息队列已满，请稍候",
@@ -32,15 +31,11 @@
     "utc_offset_invalid": "UTC 偏移量必须是整数分钟。"
   },
   "pages": {
-    "dashboard": {
-      "heroSubtitle": "我们应该做些什么？"
-    },
     "tokenAnalytics": {
       "sourceConversation": "会话",
       "accountingIncomplete": "部分回合的用量缺失、尚未同步或来自未核验的历史记录，当前统计值可能与实际消耗存在差异。",
       "title": "用量统计",
       "analysisRange": "分析范围",
-      "sourceLabel": "来源",
       "unknownBadge": "未知",
       "sections": {
         "overview": "用量概览",
@@ -114,17 +109,14 @@
       },
       "tables": {
         "breakdown": "用量明细",
-        "modelsTab": "模型",
         "colModel": "模型",
         "colTotal": "总量",
         "colInput": "输入",
         "colOutput": "输出",
-        "resizeCol": "拖动调整{col}列宽",
         "models": "模型明细表",
         "colCost": "费用",
         "colCache": "缓存读/写",
-        "colShare": "占比",
-        "details": "详情"
+        "colShare": "占比"
       },
       "filterApplied": "已筛选：{name}",
       "statusAll": "状态：全部",
@@ -168,7 +160,6 @@
       "fxClearAll": "清除全部",
       "fxChipLabel": "{name}：{value}",
       "fxChipRemove": "清除筛选：{name}",
-      "fxAllSources": "全部来源",
       "weekdays": {
         "0": "周一",
         "1": "周二",
@@ -245,14 +236,6 @@
           "all": "全部历史"
         }
       }
-    },
-    "tokenByModel": {
-      "sourceUpstream": "upstream · 真实上报",
-      "sourceBridge": "via ACP_BRIDGE_MODEL",
-      "sourceUnknown": "未知模型",
-      "unknownBadge": "未知",
-      "modelTableTitle": "按模型用量",
-      "colSubtotal": "小计"
     },
     "notifications": {
       "title": "通知",
@@ -387,47 +370,6 @@
       "chipTruncated": "已截断",
       "removeChip": "移除引用"
     },
-    "reactArtifactStage": {
-      "currentMark": "当前",
-      "progressCount": "{done} / {total} 已完成",
-      "closeTab": "关闭",
-      "newTab": "新页签",
-      "novncCardMeta": "沙箱浏览器 · 可取点标注",
-      "fixedIdeTitle": "IDE",
-      "fixedIdeMeta": "沙箱 IDE",
-      "fixedTerminalTitle": "Terminal",
-      "fixedTerminalMeta": "沙箱终端",
-      "fixedBrowserTitle": "浏览器",
-      "fixedComputerTitle": "电脑",
-      "computerCardMeta": "Agent 的桌面 · 可随时接管",
-      "fixedLogTitle": "日志",
-      "fixedLogMeta": "容器日志 · stdout/stderr",
-      "appTab": "应用预览",
-      "appCardTitle": "应用预览",
-      "appCardMeta": "应用预览 · 可取点标注",
-      "readonlyBadge": "只读",
-      "novncMissing": "当前会话没有可用沙箱，无法打开 noVNC。",
-      "ideMissing": "当前会话没有可用沙箱，无法打开 IDE。",
-      "terminalMissing": "当前会话没有可用沙箱，无法打开终端。",
-      "terminalReconnecting": "沙箱连接已断开，正在重新连接…",
-      "tabBadgeNew": "新",
-      "tabBadgeUpdated": "已更新",
-      "gridEmpty": "本次会话还没有产物",
-      "resourceBadge": "资源",
-      "artifactBadge": "产物",
-      "kindHtml": "HTML 页面",
-      "kindJson": "JSON",
-      "kindMarkdown": "Markdown",
-      "kindYaml": "YAML",
-      "kindImage": "图片",
-      "kindText": "文本",
-      "kindFile": "文件",
-      "metaNameKindTime": "{name} · {kind} · {time}",
-      "versionChip": "v{n}",
-      "versionChipLatest": "v{n} · 最新",
-      "versionMenu": "选择版本",
-      "libraryTab": "产物"
-    },
     "appPreview": {
       "loading": "加载预览…",
       "noPorts": "Agent 的沙箱还没启动，暂时没有可看的桌面",
@@ -436,80 +378,6 @@
       "directOpenTab": "新标签打开",
       "directOpenTabShort": "新标签页直连打开",
       "externalUrlHint": "外部 URL 直连预览；跨域站点不支持取点标注。",
-      "desktop": {
-        "title": "电脑",
-        "holderYou": "你正在控制",
-        "holderAgent": "Agent 控制中",
-        "holderOther": "其他查看者正在控制",
-        "agentBusy": "Agent 运行中",
-        "agentIdle": "Agent 空闲",
-        "starting": "桌面启动中…",
-        "takeoverTip": "Agent 正在运行：你接管期间它的键鼠操作会被拒绝，归还后继续。",
-        "takeoverHint": "Agent 正在操作电脑；接管会暂停它的键鼠操作。",
-        "takeoverConfirmTitle": "Agent 还在运行，确认接管？",
-        "takeoverConfirmBody": "接管期间 Agent 的鼠标和键盘操作会被拒绝，可能打断它正在做的事。点「交还」后它可以继续操作。",
-        "takeoverConfirmOk": "确认接管"
-      },
-      "novnc": {
-        "back": "后退",
-        "forward": "前进",
-        "reload": "刷新",
-        "fullscreen": "全屏",
-        "exitFullscreen": "退出全屏",
-        "inspect": "取点标注",
-        "cancelInspect": "取消标注",
-        "takeOver": "接管",
-        "returnControl": "交还",
-        "controlBanner": "你正在操作这个页面，完成后点「交还」",
-        "watchOnlyHint": "仅观看 · 点击画面接管，本次点击不会操作页面",
-        "clipboard": {
-          "title": "剪贴板",
-          "takeOverHint": "接管后可使用剪贴板",
-          "shortcutHint": "剪贴板 · 聚焦画面后可用 {shortcut}",
-          "inputLabel": "把本机文本粘贴到这里",
-          "copyToSandbox": "放入沙箱剪贴板",
-          "pasteNow": "粘贴到当前窗口",
-          "terminalPaste": "终端粘贴（Ctrl+Shift+V）",
-          "tooLarge": "单次最多可粘贴 128 KiB 文本，请分段粘贴。",
-          "failed": "无法写入沙箱剪贴板，请重试。"
-        },
-        "usePick": "添加到聊天 ⤴",
-        "clearPick": "清除",
-        "pickedLabel": "已选出",
-        "selectorLabel": "selector",
-        "urlLabel": "url",
-        "windowNotReady": "窗口未就绪，无法可靠取点。请等待预览窗口铺满后再试。",
-        "describeFailed": "未能识别该元素，请重试",
-        "inspectOffFailed": "页面可能仍在取点模式，请再点一次「取消标注」或刷新预览",
-        "reconnect": "重新连接",
-        "reconnectingAttempt": "正在重新连接（第 {n}/{max} 次）",
-        "closedReason": {
-          "idle": "长时间无操作已断开",
-          "desktop-closed": "沙箱桌面已关闭",
-          "superseded": "已在其他窗口打开，这里不再自动重连",
-          "evicted": "预览连接过多，这里被断开",
-          "disconnect": "连接已断开"
-        },
-        "error": "noVNC 预览连接失败",
-        "connectingTitle": "正在启动预览环境…",
-        "connectingHint": "首次启动约需 30–60s(需在沙箱内拉起浏览器),请稍候。",
-        "maybeStuck": "可能卡死 · 请求仍在进行，可继续等待或重试",
-        "fps": "FPS",
-        "fpsTooltip": "VNC 按需刷新：画面静止时帧率接近 0 属正常，不代表采样失败。此指标反映预览流刷新流畅度，不等于被测页面渲染性能。",
-        "status": {
-          "connecting": "连接中…",
-          "live": "已连接",
-          "closed": "已断开",
-          "reconnecting": "重连中…",
-          "error": "错误"
-        },
-        "audio": {
-          "off": "打开声音",
-          "connecting": "正在连接声音…",
-          "on": "关闭声音",
-          "error": "声音不可用（沙箱镜像未带音频组件或连接失败），点击重试"
-        }
-      },
       "feedback": {
         "title": "问题反馈 · 提交给 Agent",
         "empty": "还没有反馈。在预览中发现问题?写下来提交给 Agent。",
@@ -554,39 +422,6 @@
         "sandbox": "启动沙箱",
         "workspace": "准备工作区",
         "agent": "连接 Agent"
-      }
-    },
-    "plan": {
-      "defaultTitle": "实施计划",
-      "designTitle": "设计区",
-      "goalsTitle": "任务",
-      "notApplicable": "不涉及",
-      "sections": {
-        "architecture": "架构",
-        "dataDesign": "数据设计",
-        "interfaces": "接口",
-        "components": "组件",
-        "interaction": "交互",
-        "testDesign": "测试设计"
-      },
-      "fieldTable": {
-        "name": "字段",
-        "type": "类型",
-        "constraints": "约束",
-        "description": "说明"
-      },
-      "diagramFallback": "图渲染失败,显示源码",
-      "diagramKinds": {
-        "activity": "活动图",
-        "flowchart": "业务流",
-        "sequence": "时序图",
-        "er": "ER 图",
-        "other": "其他"
-      },
-      "status": {
-        "done": "完成",
-        "in_progress": "进行中",
-        "pending": "待办"
       }
     },
     "embedChat": {
@@ -657,10 +492,8 @@
       "close": "关闭"
     },
     "conversation": {
-      "title": "对话",
       "emptyActive": "没有运行中的会话",
       "untitled": "未命名会话",
-      "closeSession": "关闭",
       "limitTitle": "沙箱已达上限",
       "limitHint": "最多同时运行 {max} 个沙箱。停止一个空闲环境后再试。",
       "limitUsage": "全部沙箱已用 {used} / {max} 个名额。同一项目的会话共享沙箱。请前往沙箱管理停止空闲沙箱后重试。",
@@ -714,32 +547,9 @@
         "noAgents": "还没有 Agent，先去智能体页创建一个",
         "manage": "管理 Agent"
       },
-      "create": {
-        "title": "新建 会话",
-        "agent": "Agent",
-        "repository": "仓库",
-        "titleLabel": "标题（可选）",
-        "titlePlaceholder": "留空则用第一条消息作为标题",
-        "firstMessage": "第一条消息（可选）",
-        "firstMessagePlaceholder": "告诉 Agent 先做什么；留空则只启动沙箱",
-        "idleHint": "沙箱空闲后会自动保存并释放资源，再次使用时恢复。首条消息会在沙箱就绪后自动执行。",
-        "submit": "启动"
-      },
       "home": {
-        "modeLabel": "首页模式",
-        "modeConversation": "会话",
-        "placeholders": [
-          "直接和 Agent 对话，比如：帮我看看登录接口为什么偶发 500",
-          "让 Agent 在仓库里改个 bug 并推一个分支",
-          "问问 Agent 这个仓库的模块是怎么组织的"
-        ],
         "start": "开始 对话",
-        "noAgent": "请先选择一个 Agent",
-        "repositories": "仓库",
-        "repositoriesEmpty": "把常用的 Git 仓库添加进来，下次启动时直接选择。"
-      },
-      "header": {
-        "close": "关闭"
+        "noAgent": "请先选择一个 Agent"
       },
       "link": {
         "reconnecting": "连接已断开，正在重连…"
@@ -813,92 +623,6 @@
         "waking": "正在恢复沙箱…",
         "saving": "正在保存快照，请稍后在当前会话重试。",
         "hint": "环境已暂停，浏览器、终端和 IDE 暂时无法连接。恢复或发送消息后会重新连接并继续使用。"
-      },
-      "sandboxInfo": {
-        "button": "沙箱信息",
-        "title": "沙箱",
-        "state": {
-          "preparing": "准备中",
-          "running": "运行中",
-          "busy": "运行中 · Agent 执行中",
-          "paused": "已暂停",
-          "waking": "唤醒中…",
-          "closed": "已关闭",
-          "error": "异常",
-          "closing": "关闭中…"
-        },
-        "step": {
-          "pulling": "正在拉取镜像",
-          "creating": "正在创建环境"
-        },
-        "action": {
-          "wake": "唤醒",
-          "restart": "重新开始"
-        },
-        "lifecycle": {
-          "kindSnapshot": "E2B",
-          "kindFiles": "Docker / Kubernetes",
-          "autoPause": "自动暂停",
-          "idlePolicy": "空闲策略",
-          "countdown": "{time}后",
-          "duration": {
-            "hours": "{hours} 小时 {minutes} 分钟",
-            "minutes": "{minutes} 分钟 {seconds} 秒",
-            "seconds": "{seconds} 秒"
-          },
-          "soon": "即将保存并暂停",
-          "exempt": "持续运行",
-          "keptAlive": "已关闭",
-          "connected": "计时已暂停",
-          "afterDisconnect": "全部断开后重新计时",
-          "afterTurn": "任务结束后计时",
-          "keepAlive": "项目沙箱保持运行",
-          "lastModel": "最近模型活动",
-          "lastModelHint": "模型回合结束且队列为空时，开始空闲计时",
-          "backup": "最近保存"
-        },
-        "ide": {
-          "connections": "{n} 个本地 IDE 连接",
-          "pausedHint": "沙箱已暂停，连接时会自动唤醒；唤醒可能需要几十秒。",
-          "command": "SSH 命令",
-          "commandHint": "不需要任何配置，可直接在终端运行",
-          "config": "可选：SSH 主机别名",
-          "hostKey": "网关主机指纹",
-          "noKey": "先登记 SSH 公钥，才能从本地连接",
-          "addKey": "登记公钥",
-          "adminsOnly": "SSH 连接只对管理员开放",
-          "unavailable": {
-            "preparing": "环境准备好后才能连接",
-            "closed": "会话已关闭，不能再连接",
-            "error": "环境异常，暂时不能连接",
-            "closing": "会话关闭中，暂时不能连接"
-          },
-          "sshConnect": "SSH 连接",
-          "cnEdition": "中国版",
-          "info": "SSH 连接信息",
-          "user": "用户名",
-          "host": "主机",
-          "port": "端口",
-          "path": "项目目录"
-        },
-        "details": {
-          "title": "基本信息",
-          "totalTokens": "累计 Token",
-          "taskValue": "任务价值",
-          "pricedTokens": "已计价 Token",
-          "unpricedTokens": "未计价 Token",
-          "modelBackfill": "含配置补全",
-          "incompleteUsage": "用量可能不完整",
-          "sandbox": "沙箱",
-          "agent": "Agent",
-          "repo": "仓库",
-          "workdir": "工作目录",
-          "created": "创建时间",
-          "emptyRepo": "空工作区"
-        },
-        "copy": "复制",
-        "copied": "已复制",
-        "webIde": "浏览器 IDE"
       },
       "toolFallback": "工具调用",
       "tools": {
@@ -996,6 +720,21 @@
       "clickForDetail": "查看会话",
       "neutralTitle": "{name} · {status}",
       "emptySessionsHint": "进行中的任务请前往对应会话查看"
+    }
+  },
+  "common": {
+    "status": {
+      "completed": "已完成",
+      "failed": "失败"
+    },
+    "steer": {
+      "image": "图片 ×{n}",
+      "images": "图片 ×{n}",
+      "attachments": "[附件] {list}"
+    },
+    "modelChoice": {
+      "auto": "自动",
+      "autoHint": "交给编码工具选择"
     }
   }
 }

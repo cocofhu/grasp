@@ -230,7 +230,6 @@ table "conversations"
   column "initial_configuration_id" type="TEXT" nullable=true default=none
   column "initial_model_id" type="TEXT" nullable=true default=none
   column "last_active_at" type="datetime" nullable=true default=none
-  column "model_notice" type="TEXT" nullable=true default=none
   column "preview_artifact" type="TEXT" nullable=true default=none
   column "project_id" type="TEXT" nullable=false default=none
   column "repos" type="TEXT" nullable=true default=none

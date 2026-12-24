@@ -1,7 +1,6 @@
 {
   "errors": {
     "artifact_file_unavailable": "The artifact file is unavailable.",
-    "artifact_not_found": "Artifact \"{name}\" does not exist.",
     "artifact_pack_unavailable": "The artifact archive could not be prepared.",
     "artifact_record_not_found": "The artifact was not found.",
     "artifact_revision_invalid": "The artifact revision must be a positive integer.",
@@ -89,8 +88,7 @@
       "expiredTitle": "This artifact preview has disconnected",
       "expiredHint": "Reopen the preview from Grasp to continue browsing artifacts.",
       "networkError": "Could not reach Grasp. Check the connection and try again.",
-      "loadError": "Could not load artifacts. Try again shortly.",
-      "selectSource": "Choose a session to find the file you want to view."
+      "loadError": "Could not load artifacts. Try again shortly."
     },
     "product": {
       "clarifiedRequirement": {
@@ -235,6 +233,68 @@
         "summary": "Summary",
         "term": "Term {n}"
       }
+    },
+    "plan": {
+      "defaultTitle": "Implementation plan",
+      "designTitle": "Design",
+      "goalsTitle": "Goals",
+      "notApplicable": "N/A",
+      "sections": {
+        "architecture": "Architecture",
+        "dataDesign": "Data design",
+        "interfaces": "Interfaces",
+        "components": "Components",
+        "interaction": "Interaction",
+        "testDesign": "Test design"
+      },
+      "fieldTable": {
+        "name": "Field",
+        "type": "Type",
+        "constraints": "Constraints",
+        "description": "Description"
+      },
+      "diagramFallback": "Diagram render failed; showing source",
+      "diagramKinds": {
+        "activity": "Activity",
+        "flowchart": "Flowchart",
+        "sequence": "Sequence",
+        "er": "ER",
+        "other": "Other"
+      },
+      "status": {
+        "done": "Done",
+        "in_progress": "In progress",
+        "pending": "Pending"
+      }
+    },
+    "reactArtifactStage": {
+      "closeTab": "Close",
+      "newTab": "New tab",
+      "novncCardMeta": "Sandbox browser · pick to annotate",
+      "fixedIdeMeta": "Sandbox IDE",
+      "fixedTerminalMeta": "Sandbox terminal",
+      "computerCardMeta": "Agent desktop · take over anytime",
+      "fixedLogMeta": "Container log · stdout/stderr",
+      "appTab": "App preview",
+      "appCardMeta": "App preview · pick to annotate",
+      "readonlyBadge": "Read-only",
+      "tabBadgeNew": "New",
+      "tabBadgeUpdated": "Updated",
+      "gridEmpty": "This chat has no artifacts yet",
+      "resourceBadge": "Resource",
+      "artifactBadge": "Artifact",
+      "kindHtml": "HTML page",
+      "kindJson": "JSON",
+      "kindMarkdown": "Markdown",
+      "kindYaml": "YAML",
+      "kindImage": "Image",
+      "kindText": "Text",
+      "kindFile": "File",
+      "metaNameKindTime": "{name} · {kind} · {time}",
+      "versionChip": "v{n}",
+      "versionChipLatest": "v{n} · latest",
+      "versionMenu": "Choose version",
+      "libraryTab": "Artifacts"
     }
   },
   "nav": {
@@ -293,9 +353,7 @@
       "mergeRequest": "Merge request",
       "preflight": "Preflight",
       "pagePreview": "Web preview",
-      "artifact": "Artifact",
-      "textOutput": "Text output",
-      "custom": "Custom · {value}"
+      "artifact": "Artifact"
     }
   }
 }
