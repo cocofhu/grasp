@@ -4,60 +4,58 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
-	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 
 	"github.com/cocofhu/grasp/cmd/grasp/config"
-	"github.com/cocofhu/grasp/cmd/grasp/serverschema"
 	"github.com/cocofhu/grasp/kernel/lifecycle"
+	"github.com/cocofhu/grasp/kernel/registry"
 	"github.com/cocofhu/grasp/plugins/agent/api/grants"
 	authhttp "github.com/cocofhu/grasp/plugins/identity/accounts/httpapi"
 	"github.com/cocofhu/grasp/plugins/knowledge/schema"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway/sandboxtest"
 )
 
-func TestKnowledgeBindings(t *testing.T) {
-	cfg := &config.Config{}
-	root := t.TempDir()
-	cfg.Database.Path = filepath.Join(root, "catalog.db")
-	cfg.Storage.BlobsRoot = filepath.Join(root, "files")
-	cfg.Engine.ProfilesRoot = filepath.Join(root, "profiles")
-	var options serviceInputs
-	options.Storage.Schema = serverschema.New()
-	services, release, err := openServices(t.Context(), cfg, options)
+func startKnowledgeServer(t *testing.T, caps *grants.AgentCapabilities) (*installationServices, http.Handler) {
+	t.Helper()
+	cfg, services := openCompiledServices(t)
+	host := registry.NewConfiguredHost(cfg.DecodePlugin)
+	components, err := loadRuntime(host, config.NewBootstrap(t.Context(), cfg), services)
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() {
-		if err := release(context.WithoutCancel(t.Context())); err != nil {
-			t.Error(err)
+	// MCP.Connect captures the session authority before node workers start.
+	// Supply one test session and leave all other sessions to Agent Loop.
+	source := components.AgentLoop.SessionSource
+	components.AgentLoop.SessionSource = func(id string) (*grants.AgentCapabilities, bool) {
+		if id == "demo" {
+			return caps, true
 		}
-	})
-	if err := services.Storage.DB.Create(&schema.KnowledgeDocument{Title: "hello"}).Error; err != nil {
-		t.Fatal(err)
+		return source(id)
 	}
-	core, err := startInstallationServices(t.Context(), cfg, services)
-	if err != nil {
-		t.Fatal(err)
+	components.Mcp.Host.AddScopeSource(func(id string) (string, bool, bool) {
+		return "test", id == "demo", id == "demo"
+	})
+	core := &installationServices{
+		services: services, runtimePlugins: components, plugins: host,
+		features: registry.NewConfiguredHost(cfg.DecodePlugin),
 	}
 	t.Cleanup(func() {
 		if err := core.close(context.WithoutCancel(t.Context())); err != nil {
 			t.Error(err)
 		}
 	})
-	// Install a test-only MCP session authority before the server seals its
-	// bindings. HTTP requests use real authentication, including the cookie.
-	caps := &grants.AgentCapabilities{}
-	core.AgentLoop.SessionSource = func(id string) (*grants.AgentCapabilities, bool) { return caps, id == "demo" }
+	if err := core.connectAndStart(t.Context(), cfg); err != nil {
+		t.Fatal(err)
+	}
 	client := sandboxtest.New(t).Client()
 	t.Cleanup(func() {
 		if err := client.Close(); err != nil {
 			t.Error(err)
 		}
 	})
-	project, err := startProjectServices(t.Context(), t.Context(), cfg, core, client, core.Identity.Service.TenantID())
+	project, err := startProjectServices(t.Context(), t.Context(), core, client, core.Identity.Service.TenantID())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -65,6 +63,24 @@ func TestKnowledgeBindings(t *testing.T) {
 	runtime := project.httpRuntime(cfg, lifecycle.NewCoordinator(shutdownHTTPTimeout), core.Identity.Service.SSHKeys, nil)
 	router, err := core.Http.Router(runtime)
 	if err != nil {
+		t.Fatal(err)
+	}
+	stop, err := startBackground(t.Context(), project)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := stop(context.WithoutCancel(t.Context())); err != nil {
+			t.Error(err)
+		}
+	})
+	return core, router
+}
+
+func TestKnowledgeBindings(t *testing.T) {
+	caps := &grants.AgentCapabilities{}
+	core, router := startKnowledgeServer(t, caps)
+	if err := core.Storage.DB.Create(&schema.KnowledgeDocument{Title: "hello"}).Error; err != nil {
 		t.Fatal(err)
 	}
 	get := func(token string) *httptest.ResponseRecorder {
@@ -95,7 +111,6 @@ func TestKnowledgeBindings(t *testing.T) {
 		t.Fatal("incorrect grant defaults")
 	}
 	h := core.Mcp.Host
-	h.AddScopeSource(func(session string) (string, bool, bool) { return "test", true, session == "demo" })
 	call := func() string {
 		_, reply := h.ServeRPC("demo", "test", []byte(`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"search_knowledge","arguments":{"q":"hello"}}}`))
 		return string(reply)

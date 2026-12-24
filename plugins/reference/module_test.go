@@ -1,6 +1,8 @@
 package reference
 
 import (
+	"context"
+	"errors"
 	"testing"
 
 	"github.com/cocofhu/grasp/kernel/registry"
@@ -9,10 +11,44 @@ import (
 	"github.com/cocofhu/grasp/plugins/reference/testdata/referencetest"
 )
 
-type projectFixture struct{}
-type scopeFixture struct{ chatref.ReferenceScopes }
+type projectFixture struct{ denied error }
 
-func (projectFixture) ReferenceScopes() chatref.ReferenceScopes { return scopeFixture{} }
+func (p projectFixture) ReferenceScopes() chatref.ReferenceScopes { return p }
+func (p projectFixture) SessionReferenceScope(id, user string) (chatref.ReferenceScope, error) {
+	return chatref.ReferenceScope{SessionID: id, UserID: user}, p.denied
+}
+func (p projectFixture) LaunchReferenceScope(user, agent string, _ []string) (chatref.ReferenceScope, error) {
+	return chatref.ReferenceScope{AgentName: agent, UserID: user}, p.denied
+}
+
+func TestReferenceSearchUsesProjectScopesBeforeSource(t *testing.T) {
+	var calls []chatref.ReferenceScope
+	actions := api.Actions{SearchPage: func(_ context.Context, scope chatref.ReferenceScope, _ chatref.ReferenceSearchQuery) (chatref.SearchResult, error) {
+		calls = append(calls, scope)
+		return chatref.SearchResult{}, nil
+	}}
+	source := api.Contribution{Kind: "test-source", Entry: api.Entry{Lane: "test-lane", Source: actions, Key: api.ScopedKey}}
+	q := chatref.ReferenceSearchQuery{Lane: source.Entry.Lane}
+	denied := errors.New("scope unavailable")
+	for _, expected := range []error{denied, nil} {
+		out, err := Register(registry.Env{}, Inputs{Project: projectFixture{denied: expected}, Sources: []api.Contribution{source}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := out.Search.SearchReferences(t.Context(), "session", "owner", q); !errors.Is(err, expected) {
+			t.Fatalf("session scope: got %v, want %v", err, expected)
+		}
+		if _, err := out.Search.SearchLaunchReferences(t.Context(), "owner", "agent", nil, q); !errors.Is(err, expected) {
+			t.Fatalf("launch scope: got %v, want %v", err, expected)
+		}
+		if expected != nil && len(calls) != 0 {
+			t.Fatal("denied search reached a source")
+		}
+	}
+	if len(calls) != 2 || calls[0].SessionID != "session" || calls[0].UserID != "owner" || calls[1].AgentName != "agent" || calls[1].UserID != "owner" {
+		t.Fatalf("search scopes = %+v", calls)
+	}
+}
 
 func TestReferenceRequiresProject(t *testing.T) {
 	if _, err := Register(registry.Env{}, Inputs{}); err == nil {
