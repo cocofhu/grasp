@@ -301,6 +301,52 @@ describe('useSessionNotifications', () => {
     expect(n.listTotal.value).toBe(1)
   })
 
+  it('refreshes the active unread page when another window swaps one unread for another', async () => {
+    const old = item(run({ id: 'old', status: 'failed' }))
+    const recent = item(run({ id: 'recent', status: 'completed' }))
+    seedList([old])
+    const n = useSessionNotifications()
+    await n.refresh()
+    await n.refreshPage({ filter: 'unread' })
+    seedList([recent, { ...old, unread: false }])
+    await n.refresh({ source: 'sidebar-poll' })
+    expect(n.listItems.value.map(row => row.sessionId)).toEqual(['recent'])
+    expect(n.markRead('old')).toBeUndefined()
+    expect(n.unreadCount.value).toBe(1)
+    expect(n.previewItems.value[0].unread).toBe(true)
+    n.leavePage()
+    const calls = vi.mocked(api.listNotifications).mockClear()
+    await n.refresh({ source: 'focus' })
+    expect(calls).toHaveBeenCalledTimes(1)
+    expect(calls.mock.calls[0][0]?.pageSize).toBe(NOTIFICATION_PANEL_LIMIT)
+  })
+
+  it('shares the first unfiltered page with the bell on focus', async () => {
+    const n = useSessionNotifications()
+    await n.refreshPage()
+    seedList(Array.from({ length: 8 }, (_, i) => item(run({ id: String(i), status: 'completed' }))))
+    const calls = vi.mocked(api.listNotifications).mockClear()
+    await n.refresh({ source: 'focus' })
+    expect(calls).toHaveBeenCalledTimes(1)
+    expect(n.listItems.value).toHaveLength(8)
+    expect(n.previewItems.value).toEqual(n.listItems.value.slice(0, NOTIFICATION_PANEL_LIMIT))
+    expect(n.unreadCount.value).toBe(8)
+  })
+
+  it('reconciles a stale page click even if navigation immediately unmounts the page', async () => {
+    const old = item(run({ id: 'old', status: 'failed' }))
+    seedList([old])
+    const n = useSessionNotifications()
+    await n.refresh()
+    await n.refreshPage()
+    seedList([item(run({ id: 'recent', status: 'completed' })), { ...old, unread: false }])
+    const saving = n.markRead('old')
+    n.leavePage()
+    await saving
+    await vi.waitFor(() => expect(n.unreadCount.value).toBe(1))
+    expect(n.previewItems.value[0].sessionId).toBe('recent')
+  })
+
   it('keeps newer shared counts when the bell finishes after the page', async () => {
     const stale = await api.listNotifications()
     const pending = deferred<NotificationListResponse>()

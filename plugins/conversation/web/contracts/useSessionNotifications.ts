@@ -203,10 +203,19 @@ function ensureUsername(): boolean {
   return ready.value
 }
 
+function refreshPreview(source: NotificationRefreshSource) {
+  return preview.load({ page: 1, pageSize: NOTIFICATION_PANEL_LIMIT, filter: 'all' }, source,
+    data => { previewRows.value = data.items })
+}
+
 async function refresh(opts?: { source?: NotificationRefreshSource }) {
   if (!ensureUsername() || !username) return
-  return preview.load({ page: 1, pageSize: NOTIFICATION_PANEL_LIMIT, filter: 'all' }, opts?.source ?? 'manual',
-    data => { previewRows.value = data.items })
+  const source = opts?.source ?? 'manual'
+  if (!pageActive) return refreshPreview(source)
+  // Another window can change which conversations are unread without changing
+  // the count. Refresh the visible slice even when the badge stays the same.
+  if (pageNumber.value === 1 && pageFilter.value === 'all') return refreshPage({ source })
+  await Promise.all([refreshPreview(source), refreshPage({ source })])
 }
 
 async function refreshPage(opts?: { page?: number; filter?: NotificationReadFilter; source?: NotificationRefreshSource }) {
@@ -221,6 +230,11 @@ async function refreshPage(opts?: { page?: number; filter?: NotificationReadFilt
   return pageRequests.load({ page, pageSize: NOTIFICATION_PAGE_SIZE, filter }, opts?.source ?? 'page', data => {
     pageRows.value = data.items
     pageTotal.value = data.total
+    if (page === 1 && filter === 'all') {
+      // One server snapshot supplies both the first page and the bell.
+      preview.cancel()
+      previewRows.value = data.items.slice(0, NOTIFICATION_PANEL_LIMIT)
+    }
   })
 }
 
@@ -263,9 +277,11 @@ function saveRead(id: string) {
 
   // A GET started before the mutation cannot safely restore the previous flags.
   // Reissue it after the write, or refill a filtered page whose membership changed.
-  if (preview.loading.value) {
+  if (pageActive || preview.loading.value) {
+    // An idempotent write from an old page might not reduce the count. Keep
+    // this reconciliation alive when clicking a row navigates away.
     preview.cancel()
-    void refresh()
+    void refreshPreview('manual')
   }
   if (pageActive && (pageRequests.loading.value || pageFilter.value !== 'all')) {
     pageRequests.cancel()
@@ -277,7 +293,7 @@ function saveRead(id: string) {
 function markRead(sessionId: string) {
   if (!sessionId || !ensureUsername() || !username) return
   const matches = (row: SessionNotificationItem) => row.sessionId === sessionId && row.unread
-  if (previewRows.value.some(matches) || pageRows.value.some(matches)) return saveRead(sessionId)
+  if (previewRows.value.some(matches) || (pageActive && pageRows.value.some(matches))) return saveRead(sessionId)
 }
 
 function markAllRead() {
