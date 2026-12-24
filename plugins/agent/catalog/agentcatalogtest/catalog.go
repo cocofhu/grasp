@@ -4,10 +4,11 @@ package agentcatalogtest
 import (
 	"github.com/cocofhu/grasp/plugins/agent/api/grants"
 	agentcatalog "github.com/cocofhu/grasp/plugins/agent/catalog"
+	"github.com/cocofhu/grasp/plugins/agent/catalog/internal/app"
 )
 
 func New(root string) *agentcatalog.Service {
-	return agentcatalog.New(root, agentcatalog.Options{ValidateCapabilities: grants.Validate})
+	return app.New(root, agentcatalog.Options{ValidateCapabilities: grants.Validate})
 }
 
-func NewShared(root string) *agentcatalog.Shared { return agentcatalog.NewShared(root) }
+func NewShared(root string) *agentcatalog.Shared { return app.NewSharedAgentService(root) }

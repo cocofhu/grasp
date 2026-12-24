@@ -19,14 +19,6 @@ type (
 // Open binds the catalog to the current installation.
 func Open(db *gorm.DB, options Options) (*Service, *Shared, error) { return app.Open(db, options) }
 
-func New(root string, options Options) *Service {
-	return app.New(root, options)
-}
-
-func NewShared(root string) *Shared {
-	return app.NewSharedAgentService(root)
-}
-
 var (
 	_ api.Profiles        = (*Service)(nil)
 	_ api.Workspace       = (*Service)(nil)
