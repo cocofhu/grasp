@@ -114,6 +114,9 @@ func (s *Schema) schemaReady(db *gorm.DB) (bool, error) {
 }
 
 func (s *Schema) initializeSchema(db *gorm.DB, freshDirs []string) error {
+	return s.initializeWithVolumes(db, freshDirs, nil)
+}
+func (s *Schema) initializeWithVolumes(db *gorm.DB, freshDirs []string, bind func() error) error {
 	expected, err := s.expectedSchema(db)
 	if err != nil {
 		return err
@@ -148,6 +151,11 @@ func (s *Schema) initializeSchema(db *gorm.DB, freshDirs []string) error {
 	}
 	if err := s.seedInstallation(db); err != nil {
 		return err
+	}
+	if bind != nil {
+		if err := bind(); err != nil {
+			return err
+		}
 	}
 	return db.Model(state).UpdateColumn("complete", true).Error
 }

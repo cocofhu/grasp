@@ -86,15 +86,7 @@ func (s *Schema) openDatabase(cfg config.DatabaseConfig, root string, bind func(
 	}
 	if err == nil {
 		err = withSchemaLock(db, func(tx *gorm.DB) error {
-			existing, err := s.prepareInstallation(tx, cfg.TenantID, append(freshDirs, root))
-			if err != nil || bind == nil {
-				return err
-			}
-			id, err := s.installationID(tx, cfg.TenantID)
-			if err != nil {
-				return err
-			}
-			return bind(id, existing)
+			return s.prepareInstallation(tx, cfg.TenantID, append(freshDirs, root), bind)
 		})
 	}
 	if err == nil {
@@ -358,13 +350,28 @@ func openWithSQLiteRetry(dialector gorm.Dialector, gormConfig gorm.Config) (*gor
 	}
 }
 
-func (s *Schema) prepareInstallation(tx *gorm.DB, tenantID string, dirs []string) (bool, error) {
+func (s *Schema) prepareInstallation(tx *gorm.DB, tenantID string, dirs []string, bind func(string, bool) error) error {
 	ready, err := s.schemaReady(tx)
-	if err != nil || ready {
-		return ready, err
+	if err != nil {
+		return err
+	}
+	bindVolumes := func() error {
+		if bind == nil {
+			return nil
+		}
+		id, err := s.installationID(tx, tenantID)
+		if err != nil {
+			return err
+		}
+		return bind(id, ready)
+	}
+	if ready {
+		return bindVolumes()
 	}
 	if tenantID != "" {
-		return false, errors.New("a pinned tenant requires an existing database")
+		return errors.New("a pinned tenant requires an existing database")
 	}
-	return false, s.initializeSchema(tx, dirs)
+	// MySQL DDL survives a failed startup. Keep bootstrap pending until
+	// every volume has accepted the new installation identity.
+	return s.initializeWithVolumes(tx, dirs, bindVolumes)
 }

@@ -49,10 +49,8 @@ func New(ctx context.Context, cfg *config.Config, options Options) (*Service, er
 	// The schema lock determines whether this is a fresh installation.
 	// An unpinned single-node restart must validate the same volumes too.
 	bind := func(id string, existing bool) error {
-		for _, dir := range dirs {
-			if err := bindDirectory(dir, id, existing); err != nil {
-				return fmt.Errorf("bind tenant storage: %w", err)
-			}
+		if err := bindDirectories(dirs, id, existing); err != nil {
+			return fmt.Errorf("bind tenant storage: %w", err)
 		}
 		return nil
 	}
