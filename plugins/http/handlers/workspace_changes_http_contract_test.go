@@ -81,7 +81,7 @@ func seedWorkspaceChangesContractRows(t *testing.T, hn *harness, rows ...any) {
 
 // This hook exercises the real refresh and comparison paths with a fixed
 // captured tree. The previously recorded comparison is still current.
-func workspaceChangesCaptureRequest(t *testing.T, input io.Reader) {
+func workspaceChangesExportsBaseline(t *testing.T, input io.Reader) bool {
 	t.Helper()
 	if input == nil {
 		t.Fatal("missing workspace Git script")
@@ -106,9 +106,13 @@ func workspaceChangesCaptureRequest(t *testing.T, input io.Reader) {
 	if err := json.Unmarshal(raw, &req); err != nil {
 		t.Fatal(err)
 	}
+	if req.Operation == "export-tree" && len(req.Repositories) == 1 && req.Repositories[0] == (worktree.Query{Directory: "repository", From: "base-tree"}) {
+		return true
+	}
 	if req.Operation != "capture" || len(req.Repositories) != 1 || req.Repositories[0] != (worktree.Query{Directory: "repository"}) {
 		t.Fatalf("unexpected refresh capture request: %+v", req)
 	}
+	return false
 }
 
 func seedWorkspaceChangesHTTPContract(t *testing.T, hn *harness) projectapi.Project {
@@ -163,13 +167,16 @@ func TestWorkspaceChangesHTTPContracts(t *testing.T) {
 	hn.h.Conversation = sessionapp.Open(sessiontest.Stores(hn.db, nil), hn.sandboxService(), hn.h.Agents, nil)
 	created := seedWorkspaceChangesHTTPContract(t, hn)
 
-	captures := 0
+	captures, exports := 0, 0
 	captureFailed := false
 	t.Cleanup(hn.fg.Commands.Set(func(_ context.Context, _ string, _ int, command string, input io.Reader) ([]byte, error) {
 		if !strings.Contains(command, "python3") {
 			t.Fatalf("unexpected sandbox command: %s", command)
 		}
-		workspaceChangesCaptureRequest(t, input)
+		if workspaceChangesExportsBaseline(t, input) {
+			exports++
+			return []byte("baseline-pack"), nil
+		}
 		captures++
 		if captureFailed {
 			return nil, errors.New("fixture Git capture failed")
@@ -199,6 +206,9 @@ func TestWorkspaceChangesHTTPContracts(t *testing.T) {
 		t.Run(tc.sample, func(t *testing.T) {
 			requireWorkspaceChangesContract(t, hn.do(tc.method, tc.path, nil), tc.sample, tc.status, changesPrivateCache, created.DefaultSpaceID)
 		})
+	}
+	if exports != 1 {
+		t.Fatalf("baseline exports = %d, want one shared pack for both refreshes", exports)
 	}
 	if captures != 2 {
 		t.Fatalf("capture requests = %d, want one for each successful refresh", captures)

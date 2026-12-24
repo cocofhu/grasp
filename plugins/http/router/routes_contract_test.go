@@ -38,21 +38,7 @@ func TestRoutesContract(t *testing.T) {
 	h := &handlers.Handlers{Projects: projects.New(db, nil, nil, nil), Auth: &auth.HTTP{}}
 	routes := newPlatform(h, nil).Routes()
 
-	manifest, err := buildmanifest.ReadArchitecture(os.DirFS("../../.."))
-	if err != nil {
-		t.Fatal(err)
-	}
-	prefixes := make(map[string]string)
-	for _, owner := range slices.Sorted(maps.Keys(manifest.Modules)) {
-		for _, prefix := range manifest.Modules[owner].Routes {
-			shape, _ := ginRoutePaths(prefix)
-			if other, ok := prefixes[shape]; ok {
-				t.Fatalf("route prefix %q in %s duplicates a prefix in %s", prefix, owner, other)
-			}
-			prefixes[shape] = owner
-		}
-	}
-
+	prefixes := routeContractPrefixes(t)
 	contract, err := openapi.Repository("../../..")
 	if err != nil {
 		t.Fatalf("openapi: %v", err)
@@ -109,6 +95,25 @@ func TestRoutesContract(t *testing.T) {
 	}
 	t.Logf("%d Gin routes, %d route prefixes, %d OpenAPI operations, %d allowlist entries",
 		len(routes), len(prefixes), len(operations), len(allowlist))
+}
+
+func routeContractPrefixes(t *testing.T) map[string]string {
+	t.Helper()
+	manifest, err := buildmanifest.ReadArchitecture(os.DirFS("../../.."))
+	if err != nil {
+		t.Fatal(err)
+	}
+	prefixes := make(map[string]string)
+	for _, owner := range slices.Sorted(maps.Keys(manifest.Modules)) {
+		for _, prefix := range manifest.Modules[owner].Routes {
+			shape, _ := ginRoutePaths(prefix)
+			if other, ok := prefixes[shape]; ok {
+				t.Fatalf("route prefix %q in %s duplicates a prefix in %s", prefix, owner, other)
+			}
+			prefixes[shape] = owner
+		}
+	}
+	return prefixes
 }
 
 var openAPIPathParameter = regexp.MustCompile(`\{[^{}/]+\}`)

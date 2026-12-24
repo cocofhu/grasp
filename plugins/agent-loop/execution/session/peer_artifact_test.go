@@ -2,14 +2,13 @@ package session
 
 import (
 	"fmt"
-
-	"github.com/cocofhu/grasp/internal/plugintest"
-	conversationrecords "github.com/cocofhu/grasp/plugins/conversation/records/api/storage"
 	"testing"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/plugintest"
 	turnqueue "github.com/cocofhu/grasp/plugins/conversation/queue"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/attachments"
+	conversationrecords "github.com/cocofhu/grasp/plugins/conversation/records/api/storage"
 )
 
 func TestPeerArtifactStreamsOnceBeforeCompletion(t *testing.T) {

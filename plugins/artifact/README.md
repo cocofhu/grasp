@@ -18,7 +18,7 @@
 
 - 同一产物在不同版本间保留 ID。保存和打开指定版本见[版本服务](internal/app/file_revisions.go)。
 - [交付事务](internal/delivery/file_delivery.go) 负责将交付回执和原回复的附件一起写入。排查重复发送时，同时核对会话、版本和回执。
-- 下载和预览的 HTTP 入口在 [routes](routes/)，工具绑定在 [tools](tools/tools.go)。数据归属和约束见 [MODULE.md](MODULE.md)。
+- 下载和预览的 HTTP 入口在 [routes](routes/)，工具绑定在 [tools](tools/tools.go)。数据归属和约束见 [存储约束](internal/MODULE.md)和[投递事务](internal/delivery/MODULE.md)。
 
 ## 产物页和会话面板
 
