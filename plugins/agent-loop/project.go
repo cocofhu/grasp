@@ -78,7 +78,8 @@ func (p *Project) Open(workspaces Workspaces, residents Residents) (*sessionapp.
 	}
 	in := p.in
 	service := sessionapp.New(in.DB, residents, in.Catalog, in.Repositories,
-		sessionapp.WithReferences(p.refs), sessionapp.WithQueueStore(in.Queues), sessionapp.WithMembershipCheck(in.CheckMembership))
+		sessionapp.WithReferences(p.refs), sessionapp.WithQueueStore(in.Queues),
+		sessionapp.WithFileDeliveryReplies(in.FileDeliveryReplies), sessionapp.WithMembershipCheck(in.CheckMembership))
 	workspaces.SetWorkspaceSessions(service)
 	service.SetProjects(workspaces, residents)
 	in.MCP.StoreInteraction = service.StoreInteraction

@@ -114,7 +114,7 @@ func TestImplicitColdWakeConsumesRestoreOnce(t *testing.T) {
 	}
 }
 
-func newSiblingController(t *testing.T, owner *Service) (*Service, *SandboxService) {
+func newSiblingController(t *testing.T, owner *Service, opts ...Option) (*Service, *SandboxService) {
 	t.Helper()
 	original := owner.sbx.(*conversationFixtureResident).SandboxService
 	sb := NewSandboxService(sandboxtest.ResidentStores(owner.db), original.Manager(), conversationFixtureAgentCatalog(owner), nil, SandboxOptions{
@@ -122,7 +122,7 @@ func newSiblingController(t *testing.T, owner *Service) (*Service, *SandboxServi
 		BridgeReady:  func(context.Context, *gateway.Sandbox) error { return nil },
 		ModelBinding: sandboxTestModelResolver,
 	}, ledgertest.Writer(owner.db))
-	s := New(owner.db, sb, owner.agents, owner.repositories)
+	s := New(owner.db, sb, owner.agents, owner.repositories, opts...)
 	s.SetProjects(owner.projects, sb)
 	return s, sb
 }

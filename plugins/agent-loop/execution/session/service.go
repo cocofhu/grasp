@@ -57,10 +57,11 @@ type conversationAgentCatalog interface {
 // Service runs one Agent and a FIFO of turns per session. A project
 // shares its sandbox across workspaces, each with its own repository selection.
 type Service struct {
-	checkMembership func(context.Context, string) error
-	queueStore      *turnqueue.PendingStore
-	projects        projectapi.Service
-	env             sandboxops.ProjectRuntime
+	checkMembership     func(context.Context, string) error
+	queueStore          *turnqueue.PendingStore
+	fileDeliveryReplies conversationapi.FileDeliveryReplies
+	projects            projectapi.Service
+	env                 sandboxops.ProjectRuntime
 	conversationRows
 	blobs blob.Store
 
@@ -128,6 +129,11 @@ func WithReferences(refs *references.Service) Option {
 // WithChatter selects a chat backend before constructing the turn workers.
 func WithChatter(chat conversationChatter) Option {
 	return func(s *Service) { s.chat = chat }
+}
+
+// WithFileDeliveryReplies shares the Conversation reply writer with MCP interactions.
+func WithFileDeliveryReplies(replies conversationapi.FileDeliveryReplies) Option {
+	return func(s *Service) { s.fileDeliveryReplies = replies }
 }
 
 func WithQueueStore(store *turnqueue.PendingStore) Option {

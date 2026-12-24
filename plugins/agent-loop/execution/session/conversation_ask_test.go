@@ -9,6 +9,7 @@ import (
 	conversationopsapi "github.com/cocofhu/grasp/plugins/agent-loop/execution/api"
 	messageapi "github.com/cocofhu/grasp/plugins/conversation/records/api/message"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
+	conversationrecords "github.com/cocofhu/grasp/plugins/conversation/records/api/storage"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 	"github.com/cocofhu/grasp/plugins/identity/usage/api/tokens"
 	"github.com/cocofhu/grasp/plugins/storage/blob"
@@ -34,6 +35,13 @@ func (c *askChat) ChatWithTimeout(ctx context.Context, _ uint, _ string, _ []blo
 
 func (*askChat) Cancel(uint) {}
 
+func TestStoreInteractionRequiresReplyWriter(t *testing.T) {
+	s := &Service{}
+	if err := s.StoreInteraction(t.Context(), "chat", []messageapi.ReactQuestion{{ID: "q1"}}, nil); err == nil {
+		t.Fatal("accepted interaction without a reply writer")
+	}
+}
+
 func TestConversationReplyKeepsQuestionsRaisedThisTurn(t *testing.T) {
 	acp, port := fakeACPServer(t)
 	defer acp.Close()
@@ -52,7 +60,7 @@ func TestConversationReplyKeepsQuestionsRaisedThisTurn(t *testing.T) {
 		sessionID = v.ID
 		return v.Status == sessionstate.Running && sessionID != ""
 	})
-	peer, _ := newSiblingController(t, conversation)
+	peer, _ := newSiblingController(t, conversation, WithFileDeliveryReplies(conversationrecords.NewFileDeliveryReplies(conversation.db)))
 	if err := peer.StoreInteraction(t.Context(), sessionID, []messageapi.ReactQuestion{{ID: "stale"}}, nil); err == nil {
 		t.Fatal("accepted a question outside an active turn")
 	}

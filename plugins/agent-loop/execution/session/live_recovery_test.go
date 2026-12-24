@@ -21,6 +21,7 @@ import (
 	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
 	messageapi "github.com/cocofhu/grasp/plugins/conversation/records/api/message"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
+	conversationrecords "github.com/cocofhu/grasp/plugins/conversation/records/api/storage"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 	"github.com/cocofhu/grasp/plugins/projects/repositories/api/reporef"
 	changesapi "github.com/cocofhu/grasp/plugins/projects/workspaces/api/changes"
@@ -321,7 +322,7 @@ func TestReattachRetainsQuestionsAndForms(t *testing.T) {
 	}))
 	defer bridge.Close()
 	s, _, _, _, _ := newConversationFixtureWithHost(t, bridge.Listener.Addr().(*net.TCPAddr).Port, 3)
-	peer, _ = newSiblingController(t, s)
+	peer, _ = newSiblingController(t, s, WithFileDeliveryReplies(conversationrecords.NewFileDeliveryReplies(s.db)))
 	view, err := s.Create(t.Context(), "alice", conversationopsapi.CreateInput{ProjectID: testProject(t, s, nil), AgentName: "agentA"})
 	if err != nil {
 		t.Fatal(err)

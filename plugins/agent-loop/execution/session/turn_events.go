@@ -13,7 +13,6 @@ import (
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/attachments"
 	messageapi "github.com/cocofhu/grasp/plugins/conversation/records/api/message"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
-	conversationrecords "github.com/cocofhu/grasp/plugins/conversation/records/api/storage"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 	"github.com/cocofhu/grasp/plugins/storage/database"
 )
@@ -181,12 +180,15 @@ func (s *Service) CurrentArtifactTurn(ctx context.Context, sessionID string) (at
 // StoreInteraction binds MCP calls routed to any controller to the current
 // activation. The terminal transcript write consumes the same locked reply.
 func (s *Service) StoreInteraction(ctx context.Context, sessionID string, questions []messageapi.ReactQuestion, forms []messageapi.ReactForm) error {
+	replies := s.fileDeliveryReplies
+	if replies == nil {
+		return errors.New("conversation reply writer unavailable")
+	}
 	turn, err := s.CurrentArtifactTurn(ctx, sessionID)
 	if err != nil {
 		return err
 	}
 	target := attachments.DeliveryTarget{SessionID: turn.SessionID, TurnID: turn.TurnID, ContextID: turn.ContextID, Claim: turn.Claim, SandboxID: turn.SandboxID}
-	replies := conversationrecords.NewFileDeliveryReplies(s.db)
 	return database.NewHandle(s.db).For(ctx).WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		ctx := database.WithTx(tx.Statement.Context, tx)
 		if err := replies.LockReply(ctx, target); err != nil {

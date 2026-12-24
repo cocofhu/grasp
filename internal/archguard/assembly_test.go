@@ -47,9 +47,13 @@ func pluginAssemblyFinding(file string, obj types.Object) (finding, bool) {
 	}
 	var message string
 	switch pkg + "." + fn.Name() {
-	case "conversation/records/api/storage.NewRecords", "conversation/records/api/storage.NewFileDeliveryReplies", "conversation/records/api/storage.ProjectSessions":
+	case "conversation/records/api/storage.NewRecords", "conversation/records/api/storage.ProjectSessions":
 		if strings.HasPrefix(file, "plugins/sandbox/") {
 			message = "inject the Conversation record ports into Sandbox"
+		}
+	case "conversation/records/api/storage.NewFileDeliveryReplies":
+		if !strings.HasPrefix(file, "plugins/conversation/") {
+			message = "inject the reply writer from Conversation"
 		}
 	case "identity/installation/api/capacity.NewLock":
 		if !strings.HasPrefix(file, "plugins/identity/") {
@@ -83,6 +87,7 @@ func TestPluginAssemblyOwnership(t *testing.T) {
 		{"sandbox", "conversation/records/api/storage", "NewRecords", true},
 		{"sandbox", "conversation/records/api/storage", "ProjectSessions", true},
 		{"sandbox", "conversation/records/api/storage", "NewFileDeliveryReplies", true},
+		{"agent-loop", "conversation/records/api/storage", "NewFileDeliveryReplies", true},
 		{"sandbox", "identity/installation/api/capacity", "NewLock", true},
 		{"http", "mcp/host", "SetSessionSource", true},
 		{"mcp", "mcp/host", "SetSessionSource", false},
