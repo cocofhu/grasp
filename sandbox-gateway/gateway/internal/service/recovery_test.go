@@ -17,8 +17,8 @@ import (
 	"sandbox-gateway/internal/models"
 	"sandbox-gateway/internal/store"
 
-	"github.com/glebarez/sqlite"
 	"gorm.io/gorm"
+	"sandbox-gateway/internal/dbtest"
 )
 
 type partialRestoreDriver struct {
@@ -188,7 +188,8 @@ func TestColdResumeDropsExpiredURLConfigAndKeepsRecoveryStateOnCreateFailure(t *
 
 func TestStopDoesNotReleaseWorkloadWhenSaveIntentFails(t *testing.T) {
 	svc, drv, _ := testService(t)
-	db, err := database.OpenWithDialector(sqlite.Open(fmt.Sprintf("file:%s-intent-%d?mode=memory&cache=shared", t.Name(), time.Now().UnixNano())))
+	pg, _ := dbtest.Postgres(t)
+	db, err := database.Open(pg)
 	if err != nil {
 		t.Fatal(err)
 	}

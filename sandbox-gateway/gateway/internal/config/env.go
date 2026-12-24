@@ -40,7 +40,6 @@ func applyEnv(c *Config) error {
 		stringsByKey["SBGW_E2B_API_KEY"] = &e.APIKey
 		stringsByKey["SBGW_E2B_API_URL"] = &e.APIURL
 		stringsByKey["SBGW_E2B_SANDBOX_URL"] = &e.SandboxURL
-		stringsByKey["SBGW_E2B_STATE_DIR"] = &e.StateDir
 		intsByKey["SBGW_E2B_BOOT_TIMEOUT_SEC"] = &e.BootTimeoutSeconds
 		intsByKey["SBGW_E2B_LEASE_SEC"] = &e.LeaseSeconds
 		intsByKey["SBGW_E2B_RENEW_INTERVAL_SEC"] = &e.RenewIntervalSeconds
@@ -52,7 +51,7 @@ func applyEnv(c *Config) error {
 			continue
 		}
 		switch key {
-		case "SBGW_CONFIG", "SBGW_DRIVER", "SBGW_LOG_LEVEL", "SBGW_LOG_PRETTY":
+		case "SBGW_CONTROL_ADDR", "SBGW_REDIS_URL", "SBGW_STATE_KEY", "SBGW_CONFIG", "SBGW_DRIVER", "SBGW_LOG_LEVEL", "SBGW_LOG_PRETTY":
 			continue
 		case "SBGW_API_KEYS":
 			if value != "" {

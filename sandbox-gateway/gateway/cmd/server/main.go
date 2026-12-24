@@ -4,7 +4,9 @@ import (
 	"context"
 	"flag"
 	"fmt"
+	"net/http"
 	"os"
+	"sandbox-gateway/internal/cluster"
 	"time"
 
 	"sandbox-gateway/internal/api"
@@ -54,11 +56,7 @@ func main() {
 		Str("image", cfg.DefaultImage()).
 		Msg("runner starting")
 
-	var stateDirs []string
-	if cfg.Driver == "e2b" {
-		stateDirs = append(stateDirs, cfg.E2B.StateDir)
-	}
-	db, err := database.Open(cfg.Database, stateDirs...)
+	db, err := database.Open(cfg.Database)
 	if err != nil {
 		log.Fatal().Err(err).Str("db_driver", cfg.Database.Driver).Msg("open database failed")
 	}
@@ -66,15 +64,28 @@ func main() {
 	if err != nil {
 		log.Fatal().Err(err).Msg("load Gateway installation identity")
 	}
-	drv, err := buildDriver(cfg, installationID)
-	if err != nil {
-		log.Fatal().Err(err).Str("driver", cfg.Driver).Msg("build driver failed")
-	}
+	addr := os.Getenv("SBGW_CONTROL_ADDR")
 	st := store.New(db)
+	var coord *cluster.Cluster
+	if addr != "" || cfg.Driver == "e2b" || os.Getenv("SBGW_REDIS_URL") != "" {
+		pg, e := db.DB()
+		if e != nil {
+			log.Fatal().Err(e).Msg("database pool")
+		}
+		coord, e = cluster.Open(pg, installationID, os.Getenv("SBGW_REDIS_URL"), os.Getenv("SBGW_STATE_KEY"))
+		if e != nil {
+			log.Fatal().Err(e).Msg("shared gateway state")
+		}
+		defer coord.Close()
+		st.C = coord
+	}
 	if err := pool.ValidateStore(context.Background(), st); err != nil {
 		log.Fatal().Err(err).Msg("pool does not own this database")
 	}
-
+	drv, err := buildDriver(cfg, installationID, coord)
+	if err != nil {
+		log.Fatal().Err(err).Msg("build driver failed")
+	}
 	svc := service.New(drv, st, service.Config{
 		Pool:             pool,
 		Image:            cfg.DefaultImage(),
@@ -84,24 +95,51 @@ func main() {
 		OrphanGCMinAge:   cfg.OrphanGCMinAge(),
 	})
 
-	// Reconcile persisted records against live driver state on startup.
 	go func() {
-		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
-		defer cancel()
-		svc.ReconcileOnStartup(ctx)
+		tick := time.NewTicker(30 * time.Second)
+		defer tick.Stop()
+		for {
+			ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+			if coord == nil || coord.Due(ctx, "reconcile", 50*time.Second) {
+				svc.ReconcileOnStartup(ctx)
+			}
+			cancel()
+			if coord == nil {
+				return
+			}
+			<-tick.C
+		}
 	}()
-
 	if cfg.OrphanGC.Enabled {
 		go svc.RunOrphanGC(context.Background())
 	}
-
-	h := api.NewHandler(svc)
-	if err := runPool(pool, api.NewControlRouter(h, cfg)); err != nil {
-		log.Fatal().Err(err).Msg("runner failed")
+	router := api.NewControlRouter(api.NewHandler(svc), cfg)
+	if addr == "" {
+		if err := runPool(pool, router); err != nil {
+			log.Fatal().Err(err).Msg("runner failed")
+		}
+		return
+	}
+	server := &http.Server{Addr: addr, ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 60 * time.Second,
+		Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.URL.Path == "/readyz" {
+				ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
+				defer cancel()
+				if coord.Ready(ctx) != nil {
+					http.Error(w, "unavailable", 503)
+					return
+				}
+				w.WriteHeader(http.StatusOK)
+				return
+			}
+			router.ServeHTTP(w, r)
+		})}
+	if err := server.ListenAndServe(); err != nil {
+		log.Fatal().Err(err).Msg("control server failed")
 	}
 }
 
-func buildDriver(cfg *config.Config, installationID string) (driver.Driver, error) {
+func buildDriver(cfg *config.Config, installationID string, coord *cluster.Cluster) (driver.Driver, error) {
 	prefix := "gw-" + installationID + "-"
 	switch cfg.Driver {
 	case "docker":
@@ -143,7 +181,7 @@ func buildDriver(cfg *config.Config, installationID string) (driver.Driver, erro
 				APIURL: cfg.E2B.APIURL, SandboxURL: cfg.E2B.SandboxURL,
 				APIKey: cfg.E2B.APIKey, Dialect: cfg.E2B.Dialect,
 			},
-			OwnerID: installationID, StateDir: cfg.E2B.StateDir, Profiles: profiles,
+			OwnerID: installationID, Cluster: coord, Profiles: profiles,
 			BootTimeout:   time.Duration(cfg.E2B.BootTimeoutSeconds) * time.Second,
 			Lease:         time.Duration(cfg.E2B.LeaseSeconds) * time.Second,
 			RenewInterval: time.Duration(cfg.E2B.RenewIntervalSeconds) * time.Second,

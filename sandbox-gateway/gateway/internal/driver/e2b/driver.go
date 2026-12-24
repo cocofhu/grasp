@@ -5,11 +5,10 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
-	"fmt"
 	"maps"
 	"math"
 	"net/http"
-	"os"
+	"sandbox-gateway/internal/cluster"
 	"sort"
 	"strings"
 	"sync"
@@ -37,7 +36,7 @@ type TemplateProfile struct {
 type Options struct {
 	ClientOptions
 	OwnerID       string
-	StateDir      string
+	Cluster       *cluster.Cluster
 	Profiles      []TemplateProfile
 	BootTimeout   time.Duration
 	Lease         time.Duration
@@ -46,15 +45,12 @@ type Options struct {
 }
 
 type Driver struct {
-	opts      Options
-	client    *Client
-	mu        sync.Mutex
-	entries   map[string]*entry
-	cancel    context.CancelFunc
-	done      chan struct{}
-	lockFile  *os.File
-	closeOnce sync.Once
-	closeErr  error
+	cancel  context.CancelFunc
+	done    chan struct{}
+	opts    Options
+	client  *Client
+	mu      sync.Mutex
+	entries map[string]*entry
 }
 
 const resumeConnectAttempts = 3
@@ -101,9 +97,22 @@ func (d *Driver) connectForResume(ctx context.Context, providerID string) (*Sand
 	return nil, errors.New("E2B resume connect attempts exhausted")
 }
 
-func New(opts Options) (*Driver, error) {
-	if !providerIDPattern.MatchString(opts.OwnerID) || opts.StateDir == "" || len(opts.Profiles) == 0 {
-		return nil, errors.New("E2B requires a stable ownerID, private stateDir and prepared template profiles")
+func New(opts Options) (*Shared, error) {
+	s, err := newShared(opts)
+	if err != nil {
+		return nil, err
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	s.cancel = cancel
+	if opts.Cluster.DB != nil {
+		go s.maintain(ctx)
+	}
+	return s, nil
+}
+
+func newShared(opts Options) (*Shared, error) {
+	if !providerIDPattern.MatchString(opts.OwnerID) || opts.Cluster == nil || len(opts.Profiles) == 0 {
+		return nil, errors.New("E2B requires a stable ownerID, shared journal and prepared template profiles")
 	}
 	for i, p := range opts.Profiles {
 		if p.Image == "" || !validTemplateRef(p.TemplateID) || p.CPUCores <= 0 || math.IsInf(p.CPUCores, 0) || math.Trunc(p.CPUCores) != p.CPUCores || p.MemoryMB <= 0 || p.DiskGi <= 0 || p.DiskGi > 1<<30 {
@@ -131,56 +140,9 @@ func New(opts Options) (*Driver, error) {
 	if err != nil {
 		return nil, err
 	}
-	d := &Driver{opts: opts, client: c, entries: map[string]*entry{}, done: make(chan struct{})}
-	if err = d.load(); err != nil {
-		if d.lockFile != nil {
-			_ = d.lockFile.Close()
-		}
-		return nil, err
-	}
-	if err = d.restoreAllocations(); err != nil {
-		if d.lockFile != nil {
-			_ = d.lockFile.Close()
-		}
-		return nil, fmt.Errorf("restore E2B allocations: %w", err)
-	}
-	ctx, cancel := context.WithCancel(context.Background())
-	d.cancel = cancel
-	go d.maintain(ctx)
-	return d, nil
+	return &Shared{opts: opts, client: c}, nil
 }
-
-func (d *Driver) restoreAllocations() error {
-	for _, e := range d.entries {
-		if e.record.Phase != "running" {
-			continue
-		}
-		ctx, cancel := context.WithTimeout(context.Background(), d.opts.BootTimeout)
-		_, err := d.refresh(ctx, &e.record)
-		cancel()
-		if err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
 func (*Driver) Name() string { return "e2b" }
-
-// Close releases local resources only. Provider guests survive a gateway
-// restart and remain bounded by their provider leases.
-func (d *Driver) Close() error {
-	d.closeOnce.Do(func() {
-		d.cancel()
-		<-d.done
-		if d.lockFile != nil {
-			if err := d.lockFile.Close(); d.closeErr == nil {
-				d.closeErr = err
-			}
-		}
-	})
-	return d.closeErr
-}
 
 func (d *Driver) owns(s *Sandbox, id string) bool {
 	return s.Metadata[ownerLabel] == d.opts.OwnerID && s.Metadata[idLabel] == id && s.Metadata[driverLabel] == "e2b"
@@ -483,30 +445,6 @@ func (d *Driver) Status(ctx context.Context, id string) (driver.Status, error) {
 	return h.Status, nil
 }
 
-func (d *Driver) List(ctx context.Context) ([]*driver.Handle, error) {
-	d.mu.Lock()
-	ids := make([]string, 0, len(d.entries))
-	for id := range d.entries {
-		ids = append(ids, id)
-	}
-	d.mu.Unlock()
-	sort.Strings(ids)
-	var result []*driver.Handle
-	for _, id := range ids {
-		h, err := d.Get(ctx, id)
-		if errors.Is(err, ErrNotFound) {
-			continue
-		}
-		if err != nil {
-			return nil, err
-		}
-		if h.Status != driver.StatusNotFound {
-			result = append(result, h)
-		}
-	}
-	return result, nil
-}
-
 func (d *Driver) Stop(ctx context.Context, id string) error {
 	return d.PauseSnapshot(ctx, id, 1)
 }
@@ -787,7 +725,7 @@ func (d *Driver) cleanup(ctx context.Context, e *entry) error {
 	if d.entries[r.ID] != e {
 		return nil
 	}
-	if err := os.Remove(d.statePath(r.ID)); err != nil && !os.IsNotExist(err) {
+	if err := d.opts.Cluster.Delete(ctx, "e2b/"+r.ID, r.revision); err != nil {
 		return errors.New("cannot remove E2B recovery record")
 	}
 	delete(d.entries, r.ID)
@@ -876,32 +814,6 @@ func tailLines(content string, n int) string {
 		lines = lines[len(lines)-n:]
 	}
 	return strings.Join(lines, "\n")
-}
-
-func (d *Driver) maintain(ctx context.Context) {
-	defer close(d.done)
-	d.sweep(ctx)
-	ticker := time.NewTicker(d.opts.RenewInterval)
-	defer ticker.Stop()
-	for {
-		select {
-		case <-ctx.Done():
-			return
-		case <-ticker.C:
-			d.sweep(ctx)
-		}
-	}
-}
-func (d *Driver) sweep(ctx context.Context) {
-	d.mu.Lock()
-	entries := make([]*entry, 0, len(d.entries))
-	for _, e := range d.entries {
-		entries = append(entries, e)
-	}
-	d.mu.Unlock()
-	for _, e := range entries {
-		d.sweepEntry(ctx, e)
-	}
 }
 
 // sweepEntry also accepts snapshots that became stale while another entry was

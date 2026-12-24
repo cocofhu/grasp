@@ -3,18 +3,19 @@ package store
 import (
 	"context"
 	"errors"
-	"path/filepath"
+
 	"testing"
 
 	"sandbox-gateway/internal/database"
 	"sandbox-gateway/internal/models"
 
-	"github.com/glebarez/sqlite"
+	"sandbox-gateway/internal/dbtest"
 )
 
 func testStore(t *testing.T) *Store {
 	t.Helper()
-	db, err := database.OpenWithDialector(sqlite.Open(filepath.Join(t.TempDir(), "store.db")))
+	pg, _ := dbtest.Postgres(t)
+	db, err := database.Open(pg)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -33,7 +32,7 @@ func TestMainRejectsPreviousDatabaseBeforeOpeningE2BState(t *testing.T) {
 		t.Fatal(err)
 	}
 	filename := filepath.Join(dir, "gateway.json")
-	input := fmt.Sprintf(`{"driver":"e2b","e2b":{"apiURL":"https://api.example","apiKey":"synthetic-provider-key","stateDir":%q,"templates":{"approved-image":{"templateID":"prepared-template","cpuCores":2,"memoryMB":3072,"diskGi":20}}}}`, state)
+	input := (`{"driver":"e2b","e2b":{"apiURL":"https://api.example","apiKey":"synthetic-provider-key","templates":{"approved-image":{"templateID":"prepared-template","cpuCores":2,"memoryMB":3072,"diskGi":20}}}}`)
 	if err := os.WriteFile(filename, []byte(input), 0600); err != nil {
 		t.Fatal(err)
 	}

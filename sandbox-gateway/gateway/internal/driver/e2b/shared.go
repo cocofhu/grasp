@@ -1,0 +1,131 @@
+package e2b
+
+import (
+	"context"
+	"errors"
+	"time"
+
+	"github.com/rs/zerolog/log"
+	"sandbox-gateway/internal/driver"
+)
+
+// Shared reloads just the target's encrypted journal inside its lifecycle
+// guard. An async bootstrap never shares mutable provider data with a reader.
+type Shared struct {
+	opts   Options
+	client *Client
+	cancel context.CancelFunc
+}
+
+func (s *Shared) Name() string { return "e2b" }
+func (s *Shared) Close() error { s.cancel(); return nil }
+func (s *Shared) with(ctx context.Context, id string, fn func(*Driver) error) error {
+	unlock, err := s.opts.Cluster.Lock(ctx, "provider/"+id)
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	d := &Driver{opts: s.opts, client: s.client, entries: make(map[string]*entry)}
+	if err = d.load(ctx, id); err != nil {
+		return err
+	}
+	return fn(d)
+}
+func (s *Shared) Create(ctx context.Context, v driver.Spec) (h *driver.Handle, err error) {
+	err = s.with(ctx, v.ID, func(d *Driver) error { var e error; h, e = d.Create(ctx, v); return e })
+	return
+}
+func (s *Shared) Get(ctx context.Context, id string) (h *driver.Handle, err error) {
+	err = s.with(ctx, id, func(d *Driver) error { var e error; h, e = d.Get(ctx, id); return e })
+	return
+}
+func (s *Shared) Status(ctx context.Context, id string) (st driver.Status, err error) {
+	err = s.with(ctx, id, func(d *Driver) error { var e error; st, e = d.Status(ctx, id); return e })
+	return
+}
+func (s *Shared) Logs(ctx context.Context, id string, n int) (v string, err error) {
+	err = s.with(ctx, id, func(d *Driver) error { var e error; v, e = d.Logs(ctx, id, n); return e })
+	return
+}
+func (s *Shared) Start(ctx context.Context, id string) error {
+	return s.with(ctx, id, func(d *Driver) error { return d.Start(ctx, id) })
+}
+func (s *Shared) Stop(ctx context.Context, id string) error { return s.PauseSnapshot(ctx, id, 1) }
+func (s *Shared) PauseSnapshot(ctx context.Context, id string, keep int) error {
+	return s.with(ctx, id, func(d *Driver) error { return d.PauseSnapshot(ctx, id, keep) })
+}
+func (s *Shared) Destroy(ctx context.Context, id string) error {
+	return s.with(ctx, id, func(d *Driver) error { return d.Destroy(ctx, id) })
+}
+func (s *Shared) Reinstall(ctx context.Context, v driver.Spec, keep bool) error {
+	return s.with(ctx, v.ID, func(d *Driver) error { return d.Reinstall(ctx, v, keep) })
+}
+func (s *Shared) ids(ctx context.Context) ([]string, error) {
+	rows, err := s.opts.Cluster.DB.QueryContext(ctx, "SELECT substr(name,5) FROM gateway_state WHERE name LIKE 'e2b/%' ORDER BY name")
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var ids []string
+	for rows.Next() {
+		var id string
+		if err = rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		ids = append(ids, id)
+	}
+	return ids, rows.Err()
+}
+func (s *Shared) List(ctx context.Context) ([]*driver.Handle, error) {
+	ids, err := s.ids(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var out []*driver.Handle
+	for _, id := range ids {
+		h, err := s.Get(ctx, id)
+		if errors.Is(err, ErrNotFound) {
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		if h.Status != driver.StatusNotFound {
+			out = append(out, h)
+		}
+	}
+	return out, nil
+}
+func (s *Shared) maintain(ctx context.Context) {
+	period := s.opts.RenewInterval
+	tick := time.NewTicker(period / 4)
+	defer tick.Stop()
+	for {
+		ids, err := s.ids(ctx)
+		if err != nil {
+			log.Warn().Err(err).Msg("list gateway renewals failed")
+		}
+		for _, id := range ids {
+			if ctx.Err() != nil {
+				return
+			}
+			if !s.opts.Cluster.Due(ctx, "renew/"+id, period*3/4) {
+				continue
+			}
+			err = s.with(ctx, id, func(d *Driver) error {
+				if e := d.entries[id]; e != nil {
+					d.sweepEntry(ctx, e)
+				}
+				return nil
+			})
+			if err != nil {
+				log.Warn().Err(err).Str("sandbox_id", id).Msg("maintain guest failed")
+			}
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-tick.C:
+		}
+	}
+}

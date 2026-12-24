@@ -47,6 +47,10 @@ jobs:
     env:
       GOPROXY: https://proxy.golang.org|direct
     services:
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379/tcp
       postgres:
         image: postgres:16
         env:
@@ -74,6 +78,7 @@ jobs:
       - name: Gateway Go coverage gate
         id: cover
         env:
+          TEST_REDIS_URL: redis://127.0.0.1:${{ job.services.redis.ports['6379'] }}/0
           TEST_POSTGRES_DSN: postgres://grasp_test:grasp-test@127.0.0.1:${{ job.services.postgres.ports['5432'] }}/postgres?sslmode=disable
         working-directory: sandbox-gateway
         run: ./scripts/cover-check.sh gateway 90

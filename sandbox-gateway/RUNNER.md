@@ -1,6 +1,8 @@
-# Outbound Runner deployment
+# Gateway deployment
 
-Grasp uses one connection model for Docker, Kubernetes and E2B. Deploy Server,
+## Outbound Runner
+
+Grasp defaults to outbound connections for Docker, Kubernetes and E2B. Deploy Server,
 Runner and the Runtime bundle from the same commit. Start with separate
 databases, work directories and backup storage. Keep previous installations
 isolated when retaining their data.
@@ -29,6 +31,43 @@ Grasp still uses process-local loopback listeners to connect its existing
 HTTP, WebSocket and SSH clients to named streams. Use a dedicated Server
 network namespace. Do not share it with untrusted workloads. Applications
 can still bind their own ports inside the sandbox.
+
+## Replicated control plane
+
+For a fresh installation with one pool, run two or more interchangeable
+Gateway instances behind a private Service. Set
+`GRASP_GATEWAY_ADDR=gateway:8090` on each Server and
+`SBGW_CONTROL_ADDR=:8090` on each Gateway replica. Configure
+`GRASP_RUNNER_ID`, `GRASP_RUNNER_SERVERS`, the pool key and optional CA as
+below. Keep the Server origins stable. Each guest connects to each Server
+over WSS. Server calls the lifecycle API with the pool bearer key on a new
+connection per request. A lost response to a mutation does not trigger a
+blind replay. Allow access only from trusted Server pods. Use an encrypted
+cluster network or service mesh across trust boundaries. Configure HTTP
+readiness at `/readyz` and liveness at `/healthz` on the control port.
+
+Provision a dedicated empty PostgreSQL database per pool. Every replica
+of the pool needs identical values for these variables.
+
+| Variable | Value |
+|---|---|
+| `SBGW_DB_DRIVER` | `postgres` |
+| `SBGW_DB_DSN` | PostgreSQL URI for the pool |
+| `SBGW_REDIS_URL` | Redis URL for lifecycle coordination |
+| `SBGW_STATE_KEY` | Base64 encoding of 32 random bytes, generated once |
+
+E2B also requires these settings in outbound mode. Back up the key
+separately. The database holds encrypted provider credentials, pending
+snapshot operations and the environment used to restore workloads. The
+provider owns the actual snapshot objects. There is no migration of earlier
+local journals.
+
+The lock for a sandbox spans its asynchronous provisioning worker. Other
+replicas can process unrelated sandboxes. Redis ownership expires on worker
+failure. A PostgreSQL advisory transaction prevents a second owner during
+Redis failover. A worker exits if its lock connection fails. Size PostgreSQL
+for active operations plus normal queries. Database and Redis availability
+are prerequisites for new lifecycle work.
 
 ## Set up an isolated pool
 

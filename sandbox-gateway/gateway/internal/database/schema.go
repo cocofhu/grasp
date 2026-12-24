@@ -4,9 +4,6 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
-	"fmt"
-	"io/fs"
-	"os"
 	"strings"
 
 	"sandbox-gateway/internal/models"
@@ -14,8 +11,10 @@ import (
 	"gorm.io/gorm"
 )
 
+const stateDDL = "CREATE TABLE gateway_state(name text PRIMARY KEY,body text NOT NULL,revision text NOT NULL)"
+
 // The installation ID is allocated once, before any sandbox table is
-// created. Interrupted MySQL DDL can resume without changing ownership.
+// created. Interrupted DDL can resume without changing ownership.
 type bootstrap struct {
 	ID             uint   `gorm:"primaryKey;autoIncrement:false"`
 	InstallationID string `gorm:"size:24;not null"`
@@ -41,7 +40,7 @@ func InstallationID(db *gorm.DB) (string, error) {
 	return state.InstallationID, nil
 }
 
-func initializeSchema(db *gorm.DB, stateDirs []string) error {
+func initializeSchema(db *gorm.DB) error {
 	tables, err := checkCatalog(db)
 	if err != nil {
 		return err
@@ -62,19 +61,13 @@ func initializeSchema(db *gorm.DB, stateDirs []string) error {
 		}
 	}
 	if state.Complete {
+		if tables["gateway_state"] == nil {
+			return errors.New("missing gateway state table")
+		}
 		if tables["sandboxes"] == nil {
 			return errors.New("missing gateway sandbox table")
 		}
 		return nil
-	}
-	for _, dir := range stateDirs {
-		entries, err := os.ReadDir(dir)
-		if err != nil && !errors.Is(err, fs.ErrNotExist) {
-			return err
-		}
-		if len(entries) != 0 {
-			return fmt.Errorf("fresh installation requires an empty E2B state directory at %q", dir)
-		}
 	}
 	if len(tables) == 0 {
 		if err := db.Migrator().CreateTable(&state); err != nil {
@@ -96,6 +89,12 @@ func initializeSchema(db *gorm.DB, stateDirs []string) error {
 		if _, err := checkCatalog(db); err != nil {
 			return err
 		}
+	}
+	if err := db.Exec(stateDDL).Error; err != nil {
+		return err
+	}
+	if _, err := checkCatalog(db); err != nil {
+		return err
 	}
 	return db.Model(&state).UpdateColumn("complete", true).Error
 }

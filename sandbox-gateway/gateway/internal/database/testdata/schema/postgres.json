@@ -6,6 +6,13 @@
     "column id bigint NO \u003cnull\u003e",
     "column installation_id character varying 24 NO \u003cnull\u003e"
   ],
+  "gateway_state": [
+    "BASE TABLE",
+    "CREATE UNIQUE INDEX gateway_state_pkey ON gateway_state USING btree (name)",
+    "column body text NO \u003cnull\u003e",
+    "column name text NO \u003cnull\u003e",
+    "column revision text NO \u003cnull\u003e"
+  ],
   "sandboxes": [
     "BASE TABLE",
     "CREATE INDEX idx_sandboxes_name ON sandboxes USING btree (name)",

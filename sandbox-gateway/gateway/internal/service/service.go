@@ -181,8 +181,13 @@ func (s *SandboxService) Create(_ context.Context, req CreateRequest) (*models.S
 	persistCtx, persistCancel := context.WithTimeout(context.Background(), 8*time.Second)
 	defer persistCancel()
 	log.Info().Str("sandbox_id", id).Msg("persist creating record")
+	unlock, err := s.acquire(persistCtx, id)
+	if err != nil {
+		return nil, err
+	}
 	attempt := s.beginProvisioning(id)
 	if err := s.store.Create(persistCtx, sb); err != nil {
+		unlock()
 		s.finishProvisioning(id, attempt)
 		log.Error().Err(err).Str("sandbox_id", id).Msg("persist creating record failed")
 		return nil, fmt.Errorf("persist creating record: %w", err)
@@ -192,7 +197,6 @@ func (s *SandboxService) Create(_ context.Context, req CreateRequest) (*models.S
 	// Detach from the request context so ingress/client cancel cannot leave a
 	// half-applied Deployment/PVC without a matching store error flip.
 	go func() {
-		unlock := s.lockLifecycle(id)
 		defer unlock()
 		defer s.finishProvisioning(id, attempt)
 		if !s.ownsProvisioning(id, attempt) {
@@ -352,8 +356,16 @@ func (s *SandboxService) lookup(ctx context.Context, idOrName string) (*models.S
 // (kubernetes) / anonymous volumes (docker); workspace wipe deletes them.
 // Host-mounted shared config (ConfigInject.HostPath / .cursor) is never removed.
 func (s *SandboxService) Reinstall(ctx context.Context, id string, preserveData bool) error {
-	unlock := s.lockLifecycle(id)
-	defer unlock()
+	unlock, lockErr := s.acquire(ctx, id)
+	if lockErr != nil {
+		return lockErr
+	}
+	handed := false
+	defer func() {
+		if !handed {
+			unlock()
+		}
+	}()
 	sb, err := s.store.Get(ctx, id)
 	if err != nil {
 		return err
@@ -361,7 +373,7 @@ func (s *SandboxService) Reinstall(ctx context.Context, id string, preserveData 
 	if sb.Status == models.StatusDeleting || sb.Status == models.StatusStopping || sb.WorkloadReleased {
 		return fmt.Errorf("restore the sandbox before reinstalling")
 	}
-	if _, active := s.provisioning.Load(id); active {
+	if _, active := s.provisioning.Load(id); active || sb.Status == models.StatusCreating || sb.Status == models.StatusPulling {
 		return fmt.Errorf("sandbox provisioning is in progress")
 	}
 	spec, err := s.specForStart(sb)
@@ -378,8 +390,8 @@ func (s *SandboxService) Reinstall(ctx context.Context, id string, preserveData 
 		s.finishProvisioning(id, attempt)
 		return err
 	}
+	handed = true
 	go func() {
-		unlock := s.lockLifecycle(id)
 		defer unlock()
 		defer s.finishProvisioning(id, attempt)
 		if !s.ownsProvisioning(id, attempt) {
@@ -409,6 +421,9 @@ func (s *SandboxService) Status(ctx context.Context, id string) (driver.Status, 
 	sb, err := s.store.Get(context.Background(), id)
 	if err != nil {
 		return "", err
+	}
+	if s.store.C != nil && (sb.Status == models.StatusCreating || sb.Status == models.StatusPulling) {
+		return driver.StatusPending, nil
 	}
 	if sb.Status == models.StatusDeleting && sb.WorkloadReleased {
 		return driver.StatusStopped, nil
@@ -565,6 +580,16 @@ func (s *SandboxService) RunOrphanGC(ctx context.Context) {
 		Msg("orphan gc started")
 
 	run := func() {
+		if s.store.C != nil {
+			if !s.store.C.Due(ctx, "orphan-gc", interval*3/4) {
+				return
+			}
+			release, e := s.store.C.Lock(ctx, "orphan-gc")
+			if e != nil {
+				return
+			}
+			defer release()
+		}
 		s.retryDeletes(ctx)
 		c, cancel := context.WithTimeout(ctx, destroyDriverTimeout+30*time.Second)
 		defer cancel()
@@ -614,7 +639,10 @@ func (s *SandboxService) reconcileOne(ctx context.Context, id string) {
 	if _, active := s.provisioning.Load(id); active {
 		return
 	}
-	unlock := s.lockLifecycle(id)
+	unlock, err := s.acquire(ctx, id)
+	if err != nil {
+		return
+	}
 	defer unlock()
 	if _, active := s.provisioning.Load(id); active {
 		return

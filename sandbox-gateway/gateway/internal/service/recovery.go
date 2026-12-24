@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"crypto/rand"
+	"database/sql"
 	"errors"
 	"fmt"
 	"sync"
@@ -15,6 +16,12 @@ import (
 	"github.com/rs/zerolog/log"
 )
 
+func (s *SandboxService) acquire(ctx context.Context, id string) (func(), error) {
+	if s.store.C != nil {
+		return s.store.C.Lock(ctx, "lifecycle/"+id)
+	}
+	return s.lockLifecycle(id), nil
+}
 func (s *SandboxService) lockLifecycle(id string) func() {
 	lock, _ := s.lifecycleLocks.LoadOrStore(id, &sync.Mutex{})
 	mu := lock.(*sync.Mutex)
@@ -77,8 +84,16 @@ func applyColdRestoreOptions(spec *driver.Spec, opts driver.StartOptions) error 
 // StartPrepared resumes a snapshot or recreates a released workload from the
 // persisted specification. Grasp restores files before admitting new work.
 func (s *SandboxService) StartPrepared(ctx context.Context, id string, opts driver.StartOptions) error {
-	unlock := s.lockLifecycle(id)
-	defer unlock()
+	unlock, err := s.acquire(ctx, id)
+	if err != nil {
+		return err
+	}
+	handed := false
+	defer func() {
+		if !handed {
+			unlock()
+		}
+	}()
 	sb, err := s.store.Get(ctx, id)
 	if err != nil {
 		return err
@@ -110,7 +125,8 @@ func (s *SandboxService) StartPrepared(ctx context.Context, id string, opts driv
 			s.finishProvisioning(id, attempt)
 			return err
 		}
-		go s.recreate(id, attempt)
+		handed = true
+		go func() { defer unlock(); s.recreate(id, attempt) }()
 		return nil
 	}
 	// Existing retained workloads can still contain the sole copy of their
@@ -140,8 +156,8 @@ func (s *SandboxService) StartPrepared(ctx context.Context, id string, opts driv
 		s.finishProvisioning(id, attempt)
 		return err
 	}
+	handed = true
 	go func() {
-		unlock := s.lockLifecycle(id)
 		defer unlock()
 		defer s.finishProvisioning(id, attempt)
 		if !s.ownsProvisioning(id, attempt) {
@@ -157,8 +173,6 @@ func (s *SandboxService) StartPrepared(ctx context.Context, id string, opts driv
 }
 
 func (s *SandboxService) recreate(id string, attempt *provisioningAttempt) {
-	unlock := s.lockLifecycle(id)
-	defer unlock()
 	defer s.finishProvisioning(id, attempt)
 	if !s.ownsProvisioning(id, attempt) {
 		return
@@ -205,11 +219,17 @@ type fileStop struct {
 	status  string
 }
 
+func (f fileStop) value() string {
+	return fmt.Sprintf("%d/%s/%s", f.updated.UnixNano(), f.status, f.ticket)
+}
+
 // PrepareFileStop invalidates any earlier confirmation before the caller
-// inspects or unlocks a retained workspace. An offer cannot outlive this
-// gateway process or survive a workload replacement.
+// inspects or unlocks a retained workspace. Bind the offer to the persisted workload version.
 func (s *SandboxService) PrepareFileStop(ctx context.Context, id string) (string, bool, error) {
-	unlock := s.lockLifecycle(id)
+	unlock, err := s.acquire(ctx, id)
+	if err != nil {
+		return "", false, err
+	}
 	defer unlock()
 	if _, snapshot := s.drv.(driver.SnapshotPauser); snapshot {
 		return "", false, errors.New("snapshot driver cannot release a file archive")
@@ -223,7 +243,18 @@ func (s *SandboxService) PrepareFileStop(ctx context.Context, id string) (string
 		return "", false, errors.New("cannot confirm original file workload")
 	}
 	offer := fileStop{ticket: rand.Text(), updated: sb.UpdatedAt, status: sb.Status}
-	s.fileStops.Store(id, offer)
+	if c := s.store.C; c != nil {
+		name := "stop/" + id
+		_, rev, err := c.Read(ctx, name)
+		if err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return "", false, err
+		}
+		if _, err = c.Write(ctx, name, rev, offer.value()); err != nil {
+			return "", false, err
+		}
+	} else {
+		s.fileStops.Store(id, offer)
+	}
 	return offer.ticket, running, nil
 }
 
@@ -241,7 +272,10 @@ func (s *SandboxService) stop(ctx context.Context, id string, keep int, ticket s
 	if keep < 1 {
 		return fmt.Errorf("backupKeep must be positive")
 	}
-	unlock := s.lockLifecycle(id)
+	unlock, err := s.acquire(ctx, id)
+	if err != nil {
+		return err
+	}
 	defer unlock()
 	sb, err := s.store.Get(ctx, id)
 	if err != nil {
@@ -249,7 +283,13 @@ func (s *SandboxService) stop(ctx context.Context, id string, keep int, ticket s
 	}
 	if ticket != "" {
 		offer := fileStop{ticket: ticket, updated: sb.UpdatedAt, status: sb.Status}
-		if !s.fileStops.CompareAndDelete(id, offer) {
+		if c := s.store.C; c != nil {
+			name := "stop/" + id
+			v, rev, err := c.Read(ctx, name)
+			if err != nil || v != offer.value() || c.Delete(ctx, name, rev) != nil {
+				return errors.New("file release preparation changed")
+			}
+		} else if !s.fileStops.CompareAndDelete(id, offer) {
 			return errors.New("file release preparation changed")
 		}
 	} else {
@@ -302,7 +342,10 @@ func (s *SandboxService) Destroy(ctx context.Context, idOrName string) error {
 	if err != nil {
 		return err
 	}
-	unlock := s.lockLifecycle(sb.ID)
+	unlock, err := s.acquire(ctx, sb.ID)
+	if err != nil {
+		return err
+	}
 	defer unlock()
 	sb, err = s.store.Get(ctx, sb.ID)
 	if errors.Is(err, store.ErrNotFound) {
@@ -334,6 +377,16 @@ func (s *SandboxService) Destroy(ctx context.Context, idOrName string) error {
 			return errors.Join(err, saveErr)
 		}
 		return err
+	}
+	if c := s.store.C; c != nil {
+		name := "stop/" + sb.ID
+		if _, rev, e := c.Read(bg, name); e == nil {
+			if err = c.Delete(bg, name, rev); err != nil {
+				return err
+			}
+		} else if !errors.Is(e, sql.ErrNoRows) {
+			return e
+		}
 	}
 	return s.store.Delete(bg, sb.ID)
 }

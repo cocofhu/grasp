@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"errors"
+	"sandbox-gateway/internal/cluster"
 
 	"sandbox-gateway/internal/models"
 
@@ -15,10 +16,32 @@ var ErrNotFound = errors.New("sandbox not found")
 // Store persists sandbox metadata.
 type Store struct {
 	db *gorm.DB
+	C  *cluster.Cluster
 }
 
 // New builds a Store over the given GORM handle.
 func New(db *gorm.DB) *Store { return &Store{db: db} }
+
+func (s *Store) decode(sb *models.Sandbox) error {
+	if s.C == nil {
+		return nil
+	}
+	var err error
+	sb.EnvJSON, err = s.C.Decode("env/"+sb.ID, sb.EnvJSON)
+	if err != nil {
+		return err
+	}
+	sb.SpecJSON, err = s.C.Decode("spec/"+sb.ID, sb.SpecJSON)
+	return err
+}
+func (s *Store) encode(sb *models.Sandbox) models.Sandbox {
+	v := *sb
+	if s.C != nil {
+		v.EnvJSON = s.C.Encode("env/"+sb.ID, v.EnvJSON)
+		v.SpecJSON = s.C.Encode("spec/"+sb.ID, v.SpecJSON)
+	}
+	return v
+}
 
 func (s *Store) sess(ctx context.Context) *gorm.DB {
 	if ctx == nil {
@@ -29,12 +52,26 @@ func (s *Store) sess(ctx context.Context) *gorm.DB {
 
 // Create inserts a new sandbox record.
 func (s *Store) Create(ctx context.Context, sb *models.Sandbox) error {
-	return s.sess(ctx).Create(sb).Error
+	v := s.encode(sb)
+	if err := s.sess(ctx).Create(&v).Error; err != nil {
+		return err
+	}
+	sb.CreatedAt, sb.UpdatedAt = v.CreatedAt, v.UpdatedAt
+	return nil
 }
 
-// Save upserts a sandbox record.
+// Save cannot resurrect a removed sandbox or overwrite a newer transition.
 func (s *Store) Save(ctx context.Context, sb *models.Sandbox) error {
-	return s.sess(ctx).Save(sb).Error
+	v := s.encode(sb)
+	res := s.sess(ctx).Model(&v).Where("id=? AND updated_at=?", sb.ID, sb.UpdatedAt).Select("*").Updates(&v)
+	if res.Error != nil {
+		return res.Error
+	}
+	if res.RowsAffected != 1 {
+		return errors.New("stale sandbox update")
+	}
+	sb.UpdatedAt = v.UpdatedAt
+	return nil
 }
 
 // TransitionStatus sets status and error only while the record still has the
@@ -64,7 +101,7 @@ func (s *Store) Get(ctx context.Context, id string) (*models.Sandbox, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &sb, nil
+	return &sb, s.decode(&sb)
 }
 
 // GetByName returns a sandbox by driver-native name (e.g. sbx-<id>).
@@ -77,7 +114,7 @@ func (s *Store) GetByName(ctx context.Context, name string) (*models.Sandbox, er
 	if err != nil {
 		return nil, err
 	}
-	return &sb, nil
+	return &sb, s.decode(&sb)
 }
 
 // ListFilter selects sandboxes. Empty Labels means no label filter.
@@ -89,6 +126,11 @@ type ListFilter struct {
 func (s *Store) List(ctx context.Context, filter ListFilter) ([]models.Sandbox, error) {
 	var out []models.Sandbox
 	err := s.sess(ctx).Order("created_at desc").Find(&out).Error
+	for i := range out {
+		if err := s.decode(&out[i]); err != nil {
+			return nil, err
+		}
+	}
 	if err != nil || len(filter.Labels) == 0 {
 		return out, err
 	}

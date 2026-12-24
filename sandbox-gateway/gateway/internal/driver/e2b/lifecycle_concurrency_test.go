@@ -3,12 +3,13 @@ package e2b
 import (
 	"bytes"
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"maps"
 	"net/http"
-	"os"
+
 	"strings"
 	"sync"
 	"testing"
@@ -49,7 +50,8 @@ func concurrencyDriver(t *testing.T, f *lifecycleProvider) (*Driver, *lifecycleR
 
 func readLifecycleJournal(t *testing.T, d *Driver, id string) []byte {
 	t.Helper()
-	data, err := os.ReadFile(d.statePath(id))
+	body, _, err := d.opts.Cluster.Read(t.Context(), "e2b/"+id)
+	data := []byte(body)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -259,7 +261,7 @@ func TestConcurrentReinstallKeepsOneTrackedGuestAndRenewalTarget(t *testing.T) {
 	if err := d.Destroy(t.Context(), spec.ID); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := os.Stat(d.statePath(spec.ID)); !errors.Is(err, os.ErrNotExist) {
+	if err := d.journalExists(t.Context(), spec.ID); !errors.Is(err, sql.ErrNoRows) {
 		t.Fatal("final destroy retained a recovery journal")
 	}
 	f.mu.Lock()

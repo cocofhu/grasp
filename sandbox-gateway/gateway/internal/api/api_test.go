@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
-	"path/filepath"
+
 	"strings"
 	"testing"
 	"time"
@@ -19,7 +19,7 @@ import (
 	"sandbox-gateway/internal/store"
 
 	"github.com/gin-gonic/gin"
-	"github.com/glebarez/sqlite"
+	"sandbox-gateway/internal/dbtest"
 )
 
 func init() { gin.SetMode(gin.TestMode) }
@@ -32,7 +32,8 @@ func testRouter(t *testing.T, apiKeys []string) (*gin.Engine, *fake.Driver, *ser
 
 func testRouterWithStore(t *testing.T, apiKeys []string) (*gin.Engine, *fake.Driver, *service.SandboxService, *store.Store) {
 	t.Helper()
-	db, err := database.OpenWithDialector(sqlite.Open(filepath.Join(t.TempDir(), "api.db")))
+	pg, _ := dbtest.Postgres(t)
+	db, err := database.Open(pg)
 	if err != nil {
 		t.Fatalf("db: %v", err)
 	}

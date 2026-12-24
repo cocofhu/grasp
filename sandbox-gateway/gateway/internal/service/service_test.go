@@ -3,7 +3,7 @@ package service
 import (
 	"context"
 	"errors"
-	"fmt"
+
 	"strings"
 	"sync"
 	"testing"
@@ -16,7 +16,7 @@ import (
 	"sandbox-gateway/internal/models"
 	"sandbox-gateway/internal/store"
 
-	"github.com/glebarez/sqlite"
+	"sandbox-gateway/internal/dbtest"
 )
 
 func TestConfigInjectEnv(t *testing.T) {
@@ -72,9 +72,8 @@ func testResources() config.ResourcePolicy {
 
 func testDB(t *testing.T) *store.Store {
 	t.Helper()
-	// Unique in-memory DB per test (avoids slow filesystem SQLite in CI/sandbox).
-	dsn := fmt.Sprintf("file:%s-%d?mode=memory&cache=shared", t.Name(), time.Now().UnixNano())
-	db, err := database.OpenWithDialector(sqlite.Open(dsn))
+	pg, _ := dbtest.Postgres(t)
+	db, err := database.Open(pg)
 	if err != nil {
 		t.Fatalf("open db: %v", err)
 	}

@@ -4,36 +4,14 @@ import (
 	"fmt"
 	"math"
 	"net/url"
-	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
 )
 
 func (db DBConfig) validate() error {
-	if db.Port < 0 || db.Port > 65535 {
-		return fmt.Errorf("database.port must be between 0 and 65535")
-	}
-	hasMySQLFields := db.Host != "" || db.Port != 0 || db.User != "" ||
-		db.Password != "" || db.Name != "" || db.Params != ""
-	if hasMySQLFields {
-		switch {
-		case db.Driver != "mysql":
-			return fmt.Errorf("separate MySQL connection fields require database.driver mysql")
-		case db.DSN != "":
-			return fmt.Errorf("database.dsn cannot be combined with separate MySQL connection fields")
-		case strings.TrimSpace(db.Host) == "" || strings.TrimSpace(db.User) == "" || strings.TrimSpace(db.Name) == "":
-			return fmt.Errorf("MySQL connection fields require database.host, database.user and database.name")
-		}
-		return nil
-	}
-	switch db.Driver {
-	case "mysql", "postgres":
-		if strings.TrimSpace(db.DSN) == "" {
-			return fmt.Errorf("database.driver %s requires database.dsn", db.Driver)
-		}
-	default:
-		return fmt.Errorf("database.driver must be postgres or mysql")
+	if db.Host != "" || db.User != "" || db.Name != "" || db.Password != "" || db.Params != "" || db.Port != 0 || db.Driver != "postgres" || strings.TrimSpace(db.DSN) == "" {
+		return fmt.Errorf("gateway requires database.driver postgres and database.dsn")
 	}
 	return nil
 }
@@ -110,9 +88,7 @@ func (c *Config) validateE2B() error {
 	if strings.TrimSpace(e.APIKey) == "" || strings.ContainsAny(e.APIKey, "\r\n") {
 		return fmt.Errorf("e2b.apiKey is required and must be a valid header value")
 	}
-	if !filepath.IsAbs(e.StateDir) || filepath.Clean(e.StateDir) == "/" || strings.ContainsRune(e.StateDir, '\x00') {
-		return fmt.Errorf("e2b.stateDir must be an explicit absolute persistent directory")
-	}
+
 	if e.Dialect != "" && e.Dialect != E2BDialectTencentAGS {
 		return fmt.Errorf("e2b.dialect must be empty or %q", E2BDialectTencentAGS)
 	}
