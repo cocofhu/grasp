@@ -168,7 +168,7 @@ func (node *serverNode) serve(process context.Context, cfg *config.Config, cfgPa
 	defer stopSweeper()
 	detach := context.AfterFunc(process, stopSweeper)
 	defer detach()
-	project, err := startProjectServices(process, sweeperCtx, cfg, core, node.gateway, node.Identity.Service.TenantID())
+	project, err := startProjectServices(process, sweeperCtx, core, node.gateway, node.Identity.Service.TenantID())
 	if err != nil {
 		if err == process.Err() {
 			return serverCause(process)

@@ -21,7 +21,8 @@ import (
 type installationServices struct {
 	services
 	runtimePlugins
-	plugins *registry.Host
+	plugins  *registry.Host
+	features *registry.Host
 }
 
 func startInstallationServices(ctx context.Context, cfg *config.Config, components services) (*installationServices, error) {
@@ -30,11 +31,27 @@ func startInstallationServices(ctx context.Context, cfg *config.Config, componen
 	if err != nil {
 		return nil, fmt.Errorf("server plugins: %w", err)
 	}
-	if err := host.Start(ctx); err != nil {
-		return nil, fmt.Errorf("start server plugins: %w", err)
+	core := &installationServices{services: components, runtimePlugins: plugins, plugins: host, features: registry.NewConfiguredHost(cfg.DecodePlugin)}
+	if err := core.connectAndStart(ctx, cfg); err != nil {
+		return nil, err
 	}
-	plugins.Sandbox.ConfigureGateway()
-	return &installationServices{services: components, runtimePlugins: plugins, plugins: host}, nil
+	return core, nil
+}
+
+// Late dependencies and transport adapters must be complete before any node
+// hook runs. An unsuccessful connection freezes both hosts. Feature workers
+// still start separately after project reconciliation.
+func (core *installationServices) connectAndStart(ctx context.Context, cfg *config.Config) error {
+	if err := core.plugins.Assemble(func() error {
+		return loadFeatures(core.features, config.NewBootstrap(ctx, cfg), core.services, core.runtimePlugins)
+	}); err != nil {
+		return fmt.Errorf("feature plugins: %w", err)
+	}
+	if err := core.plugins.Start(ctx); err != nil {
+		return fmt.Errorf("start server plugins: %w", err)
+	}
+	core.Sandbox.ConfigureGateway()
+	return nil
 }
 
 type projectServices struct {
@@ -47,11 +64,11 @@ type projectServices struct {
 	preview   *preview.Service
 }
 
-func startProjectServices(ctx, workers context.Context, cfg *config.Config, core *installationServices, sbxGateway *gateway.GatewayClient, installationID string) (_ *projectServices, result error) {
+func startProjectServices(ctx, workers context.Context, core *installationServices, sbxGateway *gateway.GatewayClient, installationID string) (_ *projectServices, result error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	project := &projectServices{}
+	project := &projectServices{plugins: core.features}
 	project.sandboxes = core.Sandbox.OpenResidents(sbxGateway, installationID)
 	// Register resident teardown before any startup reconciliation can report a
 	// missing sandbox and retire its chats.
@@ -63,11 +80,6 @@ func startProjectServices(ctx, workers context.Context, cfg *config.Config, core
 			project.close()
 		}
 	}()
-	// Complete every typed binding before reconciliation can resume a turn.
-	project.plugins = registry.NewConfiguredHost(cfg.DecodePlugin)
-	if err := loadFeatures(project.plugins, config.NewBootstrap(ctx, cfg), core.services, core.runtimePlugins); err != nil {
-		return nil, fmt.Errorf("feature plugins: %w", err)
-	}
 	var err error
 	project.sessions, err = core.AgentLoop.Project.Open(project.service, project.sandboxes)
 	if err != nil {

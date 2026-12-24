@@ -50,20 +50,37 @@ func openCompiledServices(t *testing.T) (*config.Config, services) {
 
 func TestCompiledFeatureConnectionFailure(t *testing.T) {
 	cfg, services := openCompiledServices(t)
-	core, err := startInstallationServices(t.Context(), cfg, services)
+	host := registry.NewConfiguredHost(cfg.DecodePlugin)
+	components, err := loadRuntime(host, config.NewBootstrap(t.Context(), cfg), services)
 	if err != nil {
 		t.Fatal(err)
 	}
+	features := registry.NewConfiguredHost(cfg.DecodePlugin)
+	core := &installationServices{services: services, runtimePlugins: components, plugins: host, features: features}
 	t.Cleanup(func() {
 		if err := core.close(context.WithoutCancel(t.Context())); err != nil {
 			t.Error(err)
 		}
 	})
-
-	// Simulate an invalid late dependency after the runtime host has started.
+	started := false
+	_, err = registry.Register(host, "probe", struct{}{}, func(env registry.Env, in struct{}) (struct{}, error) {
+		env.OnStart(func(context.Context) (lifecycle.Stop, error) {
+			started = true
+			return func(context.Context) error { return nil }, nil
+		})
+		return in, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
 	core.AgentLoop.SessionSource = nil
-	features := registry.NewConfiguredHost(cfg.DecodePlugin)
-	err = loadFeatures(features, config.NewBootstrap(t.Context(), cfg), services, core.runtimePlugins)
+	err = core.connectAndStart(t.Context(), cfg)
+	if started {
+		t.Fatal("started a node worker before connection succeeded")
+	}
+	if startErr := host.Start(t.Context()); !errors.Is(startErr, registry.ErrFrozen) {
+		t.Fatalf("started failed node host: %v", startErr)
+	}
 	if err == nil || !strings.Contains(err.Error(), "connect mcp") {
 		t.Fatalf("missing session source: %v", err)
 	}
@@ -93,9 +110,6 @@ func TestCompiledRuntimeBindings(t *testing.T) {
 	if _, failed := components.Mcp.Host.GetConversationHistory(t.Context(), toolapi.Invocation{SessionID: "unbound", Token: "test-token"}); !failed {
 		t.Fatal("history authorized a session before preview bindings were installed")
 	}
-	if err := host.Start(t.Context()); err != nil {
-		t.Fatal(err)
-	}
 	t.Cleanup(func() {
 		if err := host.Stop(context.WithoutCancel(t.Context())); err != nil {
 			t.Error(err)
@@ -111,7 +125,8 @@ func TestCompiledRuntimeBindings(t *testing.T) {
 		t.Fatal("started preview before sessions opened")
 	}
 	features := registry.NewConfiguredHost(cfg.DecodePlugin)
-	if err := loadFeatures(features, config.NewBootstrap(t.Context(), cfg), services, components); err != nil {
+	core := &installationServices{services: services, runtimePlugins: components, plugins: host, features: features}
+	if err := core.connectAndStart(t.Context(), cfg); err != nil {
 		t.Fatal(err)
 	}
 	if (components.Http.Handlers.Arts != nil) != plugintest.Selected("artifact") || (components.Http.Handlers.Changes != nil) != plugintest.Selected("workspace-changes") {
