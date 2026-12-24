@@ -46,7 +46,7 @@ func seedExposedSubdomainHarness(t *testing.T, baseA, baseB string, upstreamURL 
 	hn.host.SetPreviewStore(preview)
 	hn.host.SetPreviewSandboxOps(preview)
 	hn.host.SetPreviewExposePolicy(pol)
-	hn.r = router.New(hn.h, nil)
+	hn.r = router.RouteInputs{}.Router(hn.h, nil)
 
 	project := "project"
 	row := sandboxschema.Sandbox{Name: sandboxtest.LocalID("e2b-sb-1"), ProjectID: project, ProjectOwner: "admin", Status: "running"}
@@ -315,7 +315,7 @@ func TestPlatformHostShapedLikeTicketReachesPlatform(t *testing.T) {
 		t.Fatalf("NewPolicy: %v", err)
 	}
 	hn.h.PreviewExpose = pol
-	hn.r = router.New(hn.h, nil)
+	hn.r = router.RouteInputs{}.Router(hn.h, nil)
 
 	req := httptest.NewRequest(http.MethodGet, "/api/health", nil)
 	req.Host = platformHost

@@ -61,7 +61,7 @@ func TestApplicationStaticAssetsHTTPContract(t *testing.T) {
 		}
 	}
 
-	srv := httptest.NewServer(New(&handlers.Handlers{}, nil))
+	srv := httptest.NewServer(RouteInputs{}.Router(&handlers.Handlers{}, nil))
 	defer srv.Close()
 	srv.Client().CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 	date := modified.Format(http.TimeFormat)

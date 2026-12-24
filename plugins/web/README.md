@@ -21,7 +21,7 @@
 - 新页面在所属插件登记，菜单项使用页面 ID。页面、菜单和会话面板的字段见[声明接口](../../web/src/plugins/api/web.ts)。
 - 插件可使用宿主 [SDK](../../web/src/plugins/api/) 和[通用组件](../../web/src/components/ui/)。跨插件访问固定依赖时从 `@plugins/<名称>/web/contracts/` 导入。对可选功能，通过[注册结果](../../web/src/plugins/api/features.ts)读取能力并处理未选入的情况。
 - [语言资源加载器](../../web/vite-plugins/pluginLocales.ts) 将入选插件的 `locales/zh-CN.json` 和 `locales/en.json` 合入宿主词典。翻译键冲突会使合并失败。新增业务页面时由对应插件维护标题、导航和页面文案。
-- 本插件的 [OpenAPI](openapi/paths/http.yaml) 只描述首页、字体、图标和静态资源。业务 API 的路径及专用结构由相应插件维护，组合方式见 [HTTP 契约说明](../http/openapi/README.md)。
+- 本插件的 [OpenAPI](openapi/paths/web.yaml) 只描述首页、字体、图标和静态资源。业务 API 的路径及专用结构由相应插件维护，组合方式见 [HTTP 契约说明](../http/openapi/README.md)。
 
 ## 验证
 

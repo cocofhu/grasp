@@ -106,7 +106,7 @@ func TestModelConnectionDiscoveryMetadataAndSafeRetryError(t *testing.T) {
 	service := lifecycletest.NewConnections(hn.db)
 	// Build the normal authenticated routes with their real model service.
 	hn.h.ModelConnections = service
-	hn.r = router.New(hn.h, nil)
+	hn.r = router.RouteInputs{}.Router(hn.h, nil)
 	key, err := lifecycletest.NewCredentialService(hn.db, modelconfig.DeleteConnectionsForCredential).Create(credentialapi.CredentialInput{Purpose: "model_api", Issuer: "custom", Name: "Discovery", Value: "discovery-private-key"})
 	if err != nil {
 		t.Fatal(err)

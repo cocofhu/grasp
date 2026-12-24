@@ -186,7 +186,7 @@ func (g *graph) visit(name string) error {
 
 func (g *graph) addSchemas(p Plugin) error {
 	if err := checkNames("schema", p.Schemas, func(dir string) bool {
-		if !strings.HasPrefix(dir, "internal/") && dir != "plugins/"+p.Name && !strings.HasPrefix(dir, "plugins/"+p.Name+"/") {
+		if dir != "plugins/"+p.Name && !strings.HasPrefix(dir, "plugins/"+p.Name+"/") {
 			return false
 		}
 		for name := range strings.SplitSeq(dir, "/") {

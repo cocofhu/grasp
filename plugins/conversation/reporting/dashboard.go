@@ -13,12 +13,11 @@ func New(db *gorm.DB) *Service { return &Service{db: db} }
 
 // Dashboard computes the lightweight platform-status payload.
 type Dashboard struct {
-	db                 *gorm.DB
-	conversation       conversation.Records
-	includeTokenTotals bool
+	db           *gorm.DB
+	conversation conversation.Records
 }
 
-// NewDashboard can omit token totals while continuing to report status and accounting.
-func NewDashboard(db *gorm.DB, includeTokenTotals bool) *Dashboard {
-	return &Dashboard{db: db, conversation: conversation.NewRecords(db), includeTokenTotals: includeTokenTotals}
+// NewDashboard reports status, token totals and accounting.
+func NewDashboard(db *gorm.DB) *Dashboard {
+	return &Dashboard{db: db, conversation: conversation.NewRecords(db)}
 }

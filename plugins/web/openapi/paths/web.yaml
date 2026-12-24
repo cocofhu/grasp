@@ -14,7 +14,7 @@
     - {$ref: '#/components/parameters/ArtifactIfUnmodifiedSince'}
   get:
     operationId: getApplicationStaticAsset
-    tags: [http]
+    tags: [web]
     summary: Read a built application asset
     description: Static files support byte ranges and date-based cache validation using the file modification time.
     responses: &platformStaticGetResponses
@@ -95,7 +95,7 @@
             schema: {type: string}
   head:
     operationId: headApplicationStaticAsset
-    tags: [http]
+    tags: [web]
     summary: Read headers for a built application asset
     responses: &platformStaticHeadResponses
       '200':
@@ -118,12 +118,12 @@
   parameters: *platformStaticPathParameters
   get:
     operationId: getApplicationStaticFont
-    tags: [http]
+    tags: [web]
     summary: Read a self-hosted application font
     responses: *platformStaticGetResponses
   head:
     operationId: headApplicationStaticFont
-    tags: [http]
+    tags: [web]
     summary: Read headers for a self-hosted application font
     responses: *platformStaticHeadResponses
 /favicon.ico:
@@ -137,7 +137,7 @@
     - {$ref: '#/components/parameters/ArtifactIfUnmodifiedSince'}
   get:
     operationId: getApplicationFavicon
-    tags: [http]
+    tags: [web]
     summary: Read the application favicon
     responses:
       '200':
@@ -174,7 +174,7 @@
       '416': *platformStaticBadRange
   head:
     operationId: headApplicationFavicon
-    tags: [http]
+    tags: [web]
     summary: Read headers for the application favicon
     responses:
       '200':
@@ -200,7 +200,7 @@
     - {$ref: '#/components/parameters/ArtifactIfUnmodifiedSince'}
   get:
     operationId: getApplicationRootPage
-    tags: [http]
+    tags: [web]
     summary: Read the application shell
     description: The default file response supports byte ranges and HTTP preconditions. With configured frame ancestors, the server returns the HTML with its framing marker, including on requests with conditional or range headers.
     responses:
@@ -267,7 +267,7 @@
             schema: {type: string}
   head:
     operationId: headApplicationRootPage
-    tags: [http]
+    tags: [web]
     summary: Read response headers for the application shell
     responses:
       '200':

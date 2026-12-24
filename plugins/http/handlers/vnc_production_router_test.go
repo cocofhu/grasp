@@ -21,7 +21,7 @@ import (
 	sandboxschema "github.com/cocofhu/grasp/plugins/sandbox/records/schema"
 )
 
-// g4.1: production paths registered by router.New(). /sandbox-vnc/:id/ws is
+// g4.1: production paths registered by RouteInputs.Router. /sandbox-vnc/:id/ws is
 // the only signed-in VNC address; per-port preview-vnc addresses are gone.
 
 func wsUpgradeRequest(path string) *http.Request {
@@ -228,7 +228,7 @@ func TestProductionPerPortPreviewVNCRouteRemoved(t *testing.T) {
 func TestProductionVNCAuthNilDoesNotRequireSession(t *testing.T) {
 	hn := newHarness(t)
 	hn.h.Auth = nil
-	r := router.New(hn.h, nil)
+	r := router.RouteInputs{}.Router(hn.h, nil)
 	for _, path := range []string{"/sandbox-vnc/1/ws"} {
 		w := httptest.NewRecorder()
 		r.ServeHTTP(w, wsUpgradeRequest(path))

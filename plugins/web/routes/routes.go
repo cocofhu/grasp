@@ -31,20 +31,17 @@ func Mount(g mount.Groups, h Handlers) {
 	// deep links work; real API/asset/mcp misses still 404.
 	r.NoRoute(func(c *gin.Context) {
 		p := c.Request.URL.Path
-		if p == "/preview-pick.js" ||
+		if c.Request.Method != http.MethodGet && c.Request.Method != http.MethodHead ||
+			p == "/preview-pick.js" ||
 			strings.HasPrefix(p, "/assets/") ||
 			strings.HasPrefix(p, "/fonts/") ||
 			strings.HasPrefix(p, "/api/") ||
 			strings.HasPrefix(p, "/mcp/") ||
 			strings.HasPrefix(p, "/sandbox/") ||
-			strings.HasPrefix(p, "/sandbox-bridge/") ||
-			strings.HasPrefix(p, "/sandbox-vnc/") ||
-			strings.HasPrefix(p, "/sandbox-audio/") ||
+			strings.HasPrefix(p, "/sandbox-") ||
 			strings.HasPrefix(p, "/preview/") ||
-			strings.HasPrefix(p, "/preview-vnc/") ||
 			strings.HasPrefix(p, "/embed/") ||
-			strings.HasPrefix(p, "/embed-api/") ||
-			strings.HasPrefix(p, "/public/") {
+			strings.HasPrefix(p, "/embed-api/") {
 			// /mcp/ covers every platform MCP host
 			c.String(http.StatusNotFound, "not found: %s", p)
 			return

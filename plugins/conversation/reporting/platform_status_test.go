@@ -20,7 +20,7 @@ func TestPlatformStatus_emptyNullAndTrueZero(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	dash := NewDashboard(db, true)
+	dash := NewDashboard(db)
 
 	loc := time.FixedZone("UTC+8", 8*3600)
 	now := time.Date(2026, 8, 12, 14, 7, 0, 0, loc)
@@ -47,7 +47,7 @@ func TestPlatformStatus_todayTokensSum(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	dash := NewDashboard(db, true)
+	dash := NewDashboard(db)
 
 	loc := time.FixedZone("UTC+8", 8*3600)
 	now := time.Date(2026, 8, 12, 14, 7, 0, 0, loc)
@@ -104,7 +104,7 @@ func TestPlatformStatus_allLedgerSources(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			dash := NewDashboard(db, true)
+			dash := NewDashboard(db)
 			loc := time.FixedZone("UTC+8", 8*3600)
 			now := time.Date(2026, 8, 12, 0, 30, 0, 0, loc)
 			midnight := truncateLocalDay(now)
@@ -172,7 +172,7 @@ func TestPlatformStatus_activeConversationCountsStayFresh(t *testing.T) {
 	if err := db.Create(&turns).Error; err != nil {
 		t.Fatal(err)
 	}
-	dash := NewDashboard(db, true)
+	dash := NewDashboard(db)
 	q := PlatformStatusQuery{Timezone: "UTC", Now: time.Date(2026, 8, 12, 12, 0, 0, 0, time.UTC)}
 	assertCounts := func(running int64) {
 		t.Helper()
@@ -204,7 +204,7 @@ func TestPlatformStatus_crossDayTodayReset(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	dash := NewDashboard(db, true)
+	dash := NewDashboard(db)
 	loc := time.FixedZone("UTC+8", 8*3600)
 
 	err = installationtest.SeedProfile(db, "P", "")
@@ -238,7 +238,7 @@ func TestPlatformStatus_readsNewUsageWithoutCache(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	dash := NewDashboard(db, true)
+	dash := NewDashboard(db)
 	loc := time.FixedZone("UTC+8", 8*3600)
 	now := time.Date(2026, 8, 12, 14, 7, 0, 0, loc)
 	err = installationtest.SeedProfile(db, "P", "")

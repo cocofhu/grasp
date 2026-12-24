@@ -43,7 +43,7 @@ func TestDrainMiddleware(t *testing.T) {
 	coord := lifecycle.NewCoordinator(30 * time.Second)
 	coord.BeginDraining()
 	h := &handlers.Handlers{Shutdown: coord}
-	r := New(h, nil)
+	r := RouteInputs{}.Router(h, nil)
 
 	w := httptest.NewRecorder()
 	r.ServeHTTP(w, httptest.NewRequest(http.MethodPost, "/api/conversations", nil))
@@ -76,7 +76,7 @@ func TestDrainMiddleware(t *testing.T) {
 
 func TestNewLive(t *testing.T) {
 	gin.SetMode(gin.TestMode)
-	r := New(&handlers.Handlers{}, nil)
+	r := RouteInputs{}.Router(&handlers.Handlers{}, nil)
 	for _, path := range []string{"/api/live"} {
 		w := httptest.NewRecorder()
 		r.ServeHTTP(w, httptest.NewRequest(http.MethodGet, path, nil))
@@ -88,7 +88,7 @@ func TestNewLive(t *testing.T) {
 
 func TestWorkspacePagesCannotBeFramed(t *testing.T) {
 	plugintest.Requires(t, "web")
-	r := New(&handlers.Handlers{}, nil)
+	r := RouteInputs{}.Router(&handlers.Handlers{}, nil)
 	for _, path := range []string{"/", "/dashboard", "/settings/credentials"} {
 		w := httptest.NewRecorder()
 		r.ServeHTTP(w, httptest.NewRequest(http.MethodGet, path, nil))
@@ -114,7 +114,7 @@ func TestWorkspaceFramingCanBeAllowedForConfiguredOrigins(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Chdir(dir)
-	r := New(&handlers.Handlers{FrameAncestors: []string{"https://portal.example"}}, nil)
+	r := RouteInputs{}.Router(&handlers.Handlers{FrameAncestors: []string{"https://portal.example"}}, nil)
 	for _, path := range []string{"/", "/dashboard"} {
 		w := httptest.NewRecorder()
 		r.ServeHTTP(w, httptest.NewRequest(http.MethodGet, path, nil))
@@ -152,7 +152,7 @@ func TestErrorLogger5xx(t *testing.T) {
 
 func TestRetiredGatePathsAre404WithoutWildcardCORS(t *testing.T) {
 	gin.SetMode(gin.TestMode)
-	r := New(&handlers.Handlers{}, nil)
+	r := RouteInputs{}.Router(&handlers.Handlers{}, nil)
 	paths := []struct{ method, path string }{
 		{http.MethodGet, "/api/gates"},
 		{http.MethodGet, "/api/gates?wf=wf-1&tag=urgent"},

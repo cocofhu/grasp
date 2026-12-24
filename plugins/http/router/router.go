@@ -17,12 +17,6 @@ import (
 	auth "github.com/cocofhu/grasp/plugins/identity/accounts/httpapi"
 )
 
-// New builds the platform gin engine with all routes registered, behind the
-// preview host split: preview hosts are a separate trust boundary.
-func New(h *handlers.Handlers, trustedProxies []string) http.Handler {
-	return RouteInputs{}.Router(h, trustedProxies)
-}
-
 // Router uses the typed services from this installation for all requests.
 func (inputs RouteInputs) Router(h *handlers.Handlers, trustedProxies []string) http.Handler {
 	return h.PreviewExposeRouter(inputs.platform(h, trustedProxies))
@@ -44,7 +38,7 @@ func (inputs RouteInputs) platform(h *handlers.Handlers, trustedProxies []string
 	groups.Embed = registerMCPAndEmbedRoutes(r, h)
 	registerInfrastructureRoutes(r, h)
 	registerSandboxTransportRoutes(r, h)
-	mountRoutes(groups, h, inputs)
+	mountRoutes(func(string) mount.Groups { return groups }, h, inputs)
 	return r
 }
 
@@ -160,7 +154,9 @@ func errorLogger() gin.HandlerFunc {
 func cors() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		p := c.Request.URL.Path
-		if strings.HasPrefix(p, "/public/") || strings.HasPrefix(p, "/embed-api/") || strings.HasPrefix(p, "/embed/") || strings.HasPrefix(p, "/preview/") {
+		// Unknown non-API paths must retain their 404, including preflights.
+		unmatched := c.FullPath() == "" && !strings.HasPrefix(p, "/api/") && !strings.HasPrefix(p, "/mcp/")
+		if unmatched || strings.HasPrefix(p, "/embed-api/") || strings.HasPrefix(p, "/embed/") || strings.HasPrefix(p, "/preview/") {
 			c.Next()
 			return
 		}

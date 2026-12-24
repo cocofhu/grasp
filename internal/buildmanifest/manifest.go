@@ -171,7 +171,7 @@ func ReadPlugin(root, name string) (Plugin, error) {
 		return Plugin{}, err
 	}
 	if err := checkNames("shared package", plugin.Shared, func(name string) bool {
-		return valid(name) && (strings.HasPrefix(name, "internal/") || strings.HasPrefix(name, "kernel/") || name == GatewayLinkPackage)
+		return valid(name) && (strings.HasPrefix(name, "kernel/") || name == GatewayLinkPackage)
 	}); err != nil {
 		return Plugin{}, err
 	}

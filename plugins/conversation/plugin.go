@@ -35,7 +35,7 @@ func Register(_ registry.Env, in Inputs) (Outputs, error) {
 	}
 	db := in.Storage.Database()
 	return Outputs{
-		Reporting: reporting.New(db), Dashboard: reporting.NewDashboard(db, true), Queues: s.Queues, Records: s.Records, Notifications: s.Notifications,
+		Reporting: reporting.New(db), Dashboard: reporting.NewDashboard(db), Queues: s.Queues, Records: s.Records, Notifications: s.Notifications,
 		LockSession: s.Records.LockSession, Conversations: records.ReferenceIndex(s.Records),
 	}, nil
 }

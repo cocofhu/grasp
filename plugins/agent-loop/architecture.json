@@ -84,8 +84,7 @@
       "routes": [
         "/api/conversations/:id/preview",
         "/api/conversations/:id/preview-issues",
-        "/preview/:sessionId/:port",
-        "/preview-pick.js"
+        "/preview/:sessionId/:port"
       ],
       "deps": [
         "agentcatalog",

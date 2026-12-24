@@ -87,7 +87,7 @@ export function pageKey(owner: string, page: WebPage) {
     throw new Error(diagnostic)
   }
   const first = path.split('/')[1]!.toLowerCase()
-  if (first.startsWith(':') || /^(api|mcp|assets|fonts|embed-api|preview|preview-vnc|public|_internal|sandbox|sandbox-.+)$/.test(first)) {
+  if (first.startsWith(':') || /^(api|mcp|assets|fonts|embed-api|preview|_internal|sandbox|sandbox-.+)$/.test(first)) {
     throw new Error(diagnostic)
   }
   if (layout === 'login' || first === 'login' || page.name === 'login') {

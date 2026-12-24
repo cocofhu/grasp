@@ -50,16 +50,14 @@ func (s *Dashboard) PlatformStatus(ctx context.Context, q PlatformStatusQuery) (
 		return PlatformStatusMetrics{}, err
 	}
 	out.RunningCount += conversations
-	if s.includeTokenTotals {
-		start := truncateLocalDay(now.In(loc)).UTC()
-		totals, err := ledgerqueries.ReaderFor(s.db).PlatformTotals(ctx, start, now.UTC())
-		if err != nil {
-			return PlatformStatusMetrics{}, err
-		}
-		if totals.Reports > 0 {
-			out.CumulativeTokens = &totals.Cumulative
-			out.TodayTokens = &totals.Today
-		}
+	start := truncateLocalDay(now.In(loc)).UTC()
+	totals, err := ledgerqueries.ReaderFor(s.db).PlatformTotals(ctx, start, now.UTC())
+	if err != nil {
+		return PlatformStatusMetrics{}, err
+	}
+	if totals.Reports > 0 {
+		out.CumulativeTokens = &totals.Cumulative
+		out.TodayTokens = &totals.Today
 	}
 	out.Accounting, err = loadTokenAccountingStatus(ctx, s.db, GlobalTokenStatsQuery{}, windowSlice{end: now.In(loc)})
 	return out, err

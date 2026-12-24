@@ -39,7 +39,7 @@ func TestAdapterAndLateBindings(t *testing.T) {
 	}
 	for _, want := range []string{
 		"routes.Knowledge.Query = feature_knowledgeOut.Search", "tools.Knowledge.Query = feature_knowledgeOut.Search", "tools.Knowledge.Index = nil",
-		"result.Http.Connect(pluginHttp.Bindings{", "routes_knowledge.Mount(groups, inputs.Knowledge)", "toolsKnowledge.Bind(host, inputs.Knowledge)",
+		"result.Http.Connect(pluginHttp.Bindings{", "routes_knowledge.Mount(groups(\"knowledge\"), inputs.Knowledge)", "toolsKnowledge.Bind(host, inputs.Knowledge)",
 	} {
 		if !strings.Contains(string(code)+string(routes)+string(tools), want) {
 			t.Errorf("missing %s", want)

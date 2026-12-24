@@ -8,17 +8,18 @@ import (
 )
 
 type Groups interface {
+	SessionAPI() *gin.RouterGroup
 	Authenticated() *gin.RouterGroup
 }
 
 type KeyHandlers interface {
 	AddSSHKey(*gin.Context)
 	DeleteSSHKey(*gin.Context)
-	GetSSHGateway(*gin.Context)
 	ListSSHKeys(*gin.Context)
 }
 
 type InstallationHandlers interface {
+	CreateConversationEmbedTicket(*gin.Context)
 	GetInstallation(*gin.Context)
 	GetSettings(*gin.Context)
 	UpdateInstallation(*gin.Context)
@@ -33,10 +34,10 @@ type Handlers interface {
 
 func Mount(g Groups, h Handlers) {
 	api := g.Authenticated()
+	g.SessionAPI().POST("/embed-ticket", h.CreateConversationEmbedTicket)
 	api.GET("/settings", h.GetSettings)
 	api.PUT("/settings", h.UpdateSettings)
 
-	api.GET("/ssh-gateway", h.GetSSHGateway)
 	api.GET("/me/ssh-keys", h.ListSSHKeys)
 	api.POST("/me/ssh-keys", h.AddSSHKey)
 	api.DELETE("/me/ssh-keys/:id", h.DeleteSSHKey)

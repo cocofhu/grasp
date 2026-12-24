@@ -299,7 +299,7 @@ func setDefaults(c *Config) {
 	if c.Server.MCPAdvertise == "" {
 		c.Server.MCPAdvertise = fmt.Sprintf("http://host.docker.internal:%d", c.Server.Port)
 	} else {
-		c.Server.MCPAdvertise = RewriteMisconfiguredMCPAdvertise(c.Server.MCPAdvertise)
+		c.Server.MCPAdvertise = strings.TrimSpace(c.Server.MCPAdvertise)
 	}
 	if c.Server.PublicAdvertise == "" {
 		c.Server.PublicAdvertise = fmt.Sprintf("http://localhost:%d", c.Server.Port)
@@ -307,15 +307,6 @@ func setDefaults(c *Config) {
 	if _, invalid := c.Server.FrameAncestorOrigins(); len(invalid) > 0 {
 		log.Warn().Strs("frame_ancestors", invalid).Msg("ignoring frame_ancestors entries that are not http(s) origins")
 	}
-}
-
-// RewriteMisconfiguredMCPAdvertise normalizes mcp_advertise input. Historically
-// this rewrote deployment-specific SPA hosts to an API ingress; that map is
-// empty for the public tree, so the value is returned trimmed and unchanged.
-// Callers should set mcp_advertise to a URL that actually serves /mcp/sessions/:id
-// (for local compose, typically host.docker.internal or the server listen address).
-func RewriteMisconfiguredMCPAdvertise(raw string) string {
-	return strings.TrimSpace(raw)
 }
 
 // EffectiveMCPAdvertise returns the live mcp_advertise base URL (no trailing
@@ -326,7 +317,7 @@ func EffectiveMCPAdvertise() string {
 	if cfg == nil {
 		return ""
 	}
-	return strings.TrimRight(RewriteMisconfiguredMCPAdvertise(cfg.Server.MCPAdvertise), "/")
+	return strings.TrimRight(strings.TrimSpace(cfg.Server.MCPAdvertise), "/")
 }
 
 // ResolveMCPAdvertise returns the base URL for sandbox MCP injection:
@@ -335,5 +326,5 @@ func ResolveMCPAdvertise(fallback string) string {
 	if base := EffectiveMCPAdvertise(); base != "" {
 		return base
 	}
-	return strings.TrimRight(RewriteMisconfiguredMCPAdvertise(fallback), "/")
+	return strings.TrimRight(strings.TrimSpace(fallback), "/")
 }

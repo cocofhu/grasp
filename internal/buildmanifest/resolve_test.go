@@ -30,6 +30,8 @@ func TestInvalidGraphs(t *testing.T) {
 		selection Selection
 		plugins   []Plugin
 	}{
+		{"invalid or duplicate schema", Selection{}, []Plugin{{Name: "app", Schemas: []string{"internal/app"}}}},
+		{"invalid or duplicate schema", Selection{}, []Plugin{{Name: "app", Schemas: []string{"plugins/other"}}}},
 		{"duplicate plugin", Selection{}, []Plugin{a, a}},
 		{"a -> missing service", Selection{}, []Plugin{a}},
 		{"a -> b -> missing service", Selection{}, []Plugin{a, {Name: "b", Exports: b.Exports, Requires: []string{"c"}}}},

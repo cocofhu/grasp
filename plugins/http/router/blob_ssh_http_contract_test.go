@@ -68,7 +68,7 @@ func TestBlobAndSSHGatewayHTTPContract(t *testing.T) {
 	audioPath := "/api/blobs/" + ref.ID()
 	h := &handlers.Handlers{Auth: auth.NewHTTP(identity.NewAuth(db, getConfig).Ports), Blobs: store, SSHKeys: keys}
 	start := func() *httptest.Server {
-		srv := httptest.NewServer(New(h, nil))
+		srv := httptest.NewServer(RouteInputs{}.Router(h, nil))
 		t.Cleanup(srv.Close)
 		return srv
 	}

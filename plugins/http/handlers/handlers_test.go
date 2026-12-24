@@ -162,7 +162,7 @@ func newHarness(t *testing.T, options ...sessionapp.Option) *harness {
 		Agents:         skills,
 		AgentWorkspace: skills,
 		SharedAgent:    sharedAgent,
-		Dash:           reporting.NewDashboard(db, true),
+		Dash:           reporting.NewDashboard(db),
 		Sbx:            sbx,
 		MCP:            host,
 
@@ -175,7 +175,7 @@ func newHarness(t *testing.T, options ...sessionapp.Option) *harness {
 		PreviewExpose: exposePolicy,
 	}
 	hn := &harness{
-		r: router.New(h, nil), h: h, db: db, host: host,
+		r: router.RouteInputs{}.Router(h, nil), h: h, db: db, host: host,
 		agents: skills, sharedAgent: sharedAgent,
 		payloadRoot: filepath.Join(dbDir, "payloads"), fg: fg, mgr: mgr,
 		onboardingCredentials: onboardingCredentials, onboardingRepositories: onboardingRepositories,

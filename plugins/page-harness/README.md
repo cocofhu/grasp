@@ -23,7 +23,7 @@ Page Harness 给 HTML 预览提供元素选取、浮动聊天和产物预览。�
 
 此插件直接在预览文档中执行脚本，无需 `web/plugin.ts` 或独立 Vue 页面。主应用通过[通信接口](../../web/src/plugins/api/page-harness.ts)复用消息名称与选取长度限制。[抽屉协议](../conversation/web/contracts/embedChat.ts)和[嵌入聊天页](../conversation/web/views/EmbedSessionChatView.vue)归 Conversation。工具栏在[脚本](assets/preview-pick.js)内选择中英文，独立预览页无需加载主应用词典。
 
-[OpenAPI 路径](openapi/paths/preview.yaml) 保留 `preview` 标签，[脚本响应](openapi/components/responses.yaml) 与插件一起裁剪。校验页面协议或图标变更时，运行 [脚本测试](web/previewPickScript.test.ts)。
+[OpenAPI 路径](openapi/paths/pageharness.yaml) 使用 `pageharness` 标签，[脚本响应](openapi/components/responses.yaml) 与插件一起裁剪。校验页面协议或图标变更时，运行 [脚本测试](web/previewPickScript.test.ts)。
 
 ## 验证
 

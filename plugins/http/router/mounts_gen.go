@@ -24,16 +24,16 @@ type RouteInputs struct {
 	Artifact routes_artifact.Inputs
 }
 
-func mountRoutes(groups mount.Groups, h *handlers.Handlers, inputs RouteInputs) {
-	routes_identity.Mount(groups, h)
-	routes_agent.Mount(groups, h, inputs.Agent)
-	routes_projects.Mount(groups, h, inputs.Projects)
-	routes_conversation.Mount(groups, h)
-	routes_sandbox.Mount(groups, h)
-	routes_agent_loop.Mount(groups, h)
-	routes_artifact.Mount(groups, h, inputs.Artifact)
-	routes_reference.Mount(groups, h)
-	routes_workspace_changes.Mount(groups, h)
-	routes_page_harness.Mount(groups, h)
-	routes_web.Mount(groups, h)
+func mountRoutes(groups func(string) mount.Groups, h *handlers.Handlers, inputs RouteInputs) {
+	routes_identity.Mount(groups("identity"), h)
+	routes_agent.Mount(groups("agent"), h, inputs.Agent)
+	routes_projects.Mount(groups("projects"), h, inputs.Projects)
+	routes_conversation.Mount(groups("conversation"), h)
+	routes_sandbox.Mount(groups("sandbox"), h)
+	routes_agent_loop.Mount(groups("agent-loop"), h)
+	routes_artifact.Mount(groups("artifact"), h, inputs.Artifact)
+	routes_reference.Mount(groups("reference"), h)
+	routes_workspace_changes.Mount(groups("workspace-changes"), h)
+	routes_page_harness.Mount(groups("page-harness"), h)
+	routes_web.Mount(groups("web"), h)
 }

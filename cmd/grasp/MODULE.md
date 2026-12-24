@@ -40,6 +40,7 @@ None.
 - `modelconfig`
 - `notification`
 - `onboarding`
+- `pageharness`
 - `preview`
 - `projects`
 - `reference`
@@ -53,6 +54,7 @@ None.
 - `tokenledger`
 - `tooling`
 - `turnqueue`
+- `web`
 <!-- END GENERATED: allowed dependencies -->
 
 ## Invariants

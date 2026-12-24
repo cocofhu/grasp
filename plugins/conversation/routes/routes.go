@@ -16,7 +16,6 @@ type Groups interface {
 
 type EmbedHandlers interface {
 	ConversationEmbedAttachment(*gin.Context)
-	CreateConversationEmbedTicket(*gin.Context)
 }
 
 type ActivityHandlers interface {
@@ -54,7 +53,6 @@ func Mount(g Groups, h Handlers) {
 	session.GET("/messages", h.ListConversationMessages)
 	session.GET("/resources", h.GetConversationResources)
 	session.GET("/task-info", h.GetConversationTaskInfo)
-	session.POST("/embed-ticket", h.CreateConversationEmbedTicket)
 	session.GET("/env", h.GetConversationEnv)
 	conversationEmbed.GET("", h.GetConversation)
 	conversationEmbed.GET("/messages", h.ListConversationMessages)

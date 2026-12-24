@@ -20,6 +20,7 @@ import (
 	"github.com/cocofhu/grasp/internal/openapi"
 	"github.com/cocofhu/grasp/internal/plugintest"
 	"github.com/cocofhu/grasp/plugins/http/handlers"
+	"github.com/cocofhu/grasp/plugins/http/mount"
 	auth "github.com/cocofhu/grasp/plugins/identity/accounts/httpapi"
 	projects "github.com/cocofhu/grasp/plugins/projects/workspaces"
 )
@@ -78,6 +79,7 @@ func TestRoutesContract(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	checkRouteOwners(t, owners, h)
 	mounted := map[string]bool{}
 	for _, r := range routes {
 		mounted[r.Method+" "+r.Path] = true
@@ -107,6 +109,40 @@ func TestRoutesContract(t *testing.T) {
 }
 
 var openAPIPathParameter = regexp.MustCompile(`\{[^{}/]+\}`)
+
+// Separate engines reveal a misplaced route even when both plugins are selected.
+func checkRouteOwners(t *testing.T, owners []buildmanifest.Plugin, h *handlers.Handlers) {
+	t.Helper()
+	engines := make(map[string]*gin.Engine)
+	mountRoutes(func(name string) mount.Groups {
+		r := gin.New()
+		engines[name] = r
+		api := r.Group("/api")
+		return mount.Groups{
+			Public: r, API: api,
+			Conversation: api.Group("/conversations/:id"),
+			Embed:        r.Group("/embed-api/conversations/:sessionId"),
+		}
+	}, h, RouteInputs{})
+	for _, owner := range owners {
+		if !owner.Mount || !plugintest.Selected(owner.Name) {
+			continue
+		}
+		r := engines[owner.Name]
+		if r == nil {
+			t.Errorf("%s has no route mount", owner.Name)
+			continue
+		}
+		// The platform still installs shared transport and authentication routes.
+		// The combined contract checks coverage of every manifest entry above.
+		for _, route := range r.Routes() {
+			key := route.Method + " " + route.Path
+			if !slices.Contains(owner.Routes, key) {
+				t.Errorf("%s mounted %s without declaring it in plugin.yaml", owner.Name, key)
+			}
+		}
+	}
+}
 
 func readContractFile(t *testing.T, path string) []byte {
 	t.Helper()

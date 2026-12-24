@@ -29,9 +29,9 @@ func TestApplicationRootHTTPContract(t *testing.T) {
 	if err := os.Chtimes(index, modified, modified); err != nil {
 		t.Fatal(err)
 	}
-	unframed := httptest.NewServer(New(&handlers.Handlers{}, nil))
+	unframed := httptest.NewServer(RouteInputs{}.Router(&handlers.Handlers{}, nil))
 	defer unframed.Close()
-	framed := httptest.NewServer(New(&handlers.Handlers{FrameAncestors: []string{"https://frame.example.test"}}, nil))
+	framed := httptest.NewServer(RouteInputs{}.Router(&handlers.Handlers{FrameAncestors: []string{"https://frame.example.test"}}, nil))
 	defer framed.Close()
 
 	byteRange := map[string]string{"Range": "bytes=0-8"}

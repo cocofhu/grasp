@@ -17,6 +17,7 @@ import type { paths as mcpPaths, operations as mcpOperations } from './openapi/m
 import type { paths as modelconfigPaths, operations as modelconfigOperations } from './openapi/modelconfig';
 import type { paths as notificationPaths, operations as notificationOperations } from './openapi/notification';
 import type { paths as onboardingPaths, operations as onboardingOperations } from './openapi/onboarding';
+import type { paths as pageharnessPaths, operations as pageharnessOperations } from './openapi/pageharness';
 import type { paths as previewPaths, operations as previewOperations } from './openapi/preview';
 import type { paths as projectsPaths, operations as projectsOperations } from './openapi/projects';
 import type { paths as referencePaths, operations as referenceOperations } from './openapi/reference';
@@ -26,8 +27,9 @@ import type { paths as rootPaths, operations as rootOperations } from './openapi
 import type { paths as sandboxPaths, operations as sandboxOperations } from './openapi/sandbox';
 import type { paths as sharePaths, operations as shareOperations } from './openapi/share';
 import type { paths as sshgatewayPaths, operations as sshgatewayOperations } from './openapi/sshgateway';
+import type { paths as webPaths, operations as webOperations } from './openapi/web';
 
 export type { components, webhooks, $defs } from './openapi/components';
 /** Every path of the API; each module declares its own in ./openapi/<module>.d.ts. */
-export interface paths extends agentcatalogPaths, artifactPaths, auditPaths, browserPaths, changesPaths, conversationPaths, conversationopsPaths, credentialPaths, httpPaths, identityPaths, installationPaths, mcpPaths, modelconfigPaths, notificationPaths, onboardingPaths, previewPaths, projectsPaths, referencePaths, reportingPaths, repositoriesPaths, rootPaths, sandboxPaths, sharePaths, sshgatewayPaths {}
-export interface operations extends agentcatalogOperations, artifactOperations, auditOperations, browserOperations, changesOperations, conversationOperations, conversationopsOperations, credentialOperations, httpOperations, identityOperations, installationOperations, mcpOperations, modelconfigOperations, notificationOperations, onboardingOperations, previewOperations, projectsOperations, referenceOperations, reportingOperations, repositoriesOperations, rootOperations, sandboxOperations, shareOperations, sshgatewayOperations {}
+export interface paths extends agentcatalogPaths, artifactPaths, auditPaths, browserPaths, changesPaths, conversationPaths, conversationopsPaths, credentialPaths, httpPaths, identityPaths, installationPaths, mcpPaths, modelconfigPaths, notificationPaths, onboardingPaths, pageharnessPaths, previewPaths, projectsPaths, referencePaths, reportingPaths, repositoriesPaths, rootPaths, sandboxPaths, sharePaths, sshgatewayPaths, webPaths {}
+export interface operations extends agentcatalogOperations, artifactOperations, auditOperations, browserOperations, changesOperations, conversationOperations, conversationopsOperations, credentialOperations, httpOperations, identityOperations, installationOperations, mcpOperations, modelconfigOperations, notificationOperations, onboardingOperations, pageharnessOperations, previewOperations, projectsOperations, referenceOperations, reportingOperations, repositoriesOperations, rootOperations, sandboxOperations, shareOperations, sshgatewayOperations, webOperations {}

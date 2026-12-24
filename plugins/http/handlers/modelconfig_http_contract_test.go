@@ -48,7 +48,7 @@ func newModelconfigHTTPHarness(t *testing.T) *harness {
 	hn.h.Credentials = lifecycletest.NewCredentialService(hn.db, modelconfig.DeleteConnectionsForCredential)
 	hn.h.ModelConnections = lifecycletest.NewConnections(hn.db)
 	hn.h.ModelConfigurations = modelcatalog.NewConfigurations(hn.db)
-	hn.r = router.New(hn.h, nil)
+	hn.r = router.RouteInputs{}.Router(hn.h, nil)
 	return hn
 }
 

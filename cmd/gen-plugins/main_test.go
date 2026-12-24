@@ -5,11 +5,21 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/cocofhu/grasp/internal/buildmanifest"
 )
+
+func TestRejectSharedInternalPackage(t *testing.T) {
+	root := featureFixture(t)
+	fixture(t, root, "plugins/example/plugin.yaml", "name: example\nversion: 1.0.0\ndescription: A test plugin.\nshared: [internal/ref/api]\nserver: true\n")
+	if _, err := buildmanifest.ReadPlugin(root, "example"); err == nil || !strings.Contains(err.Error(), "shared package") {
+		t.Fatalf("private package accepted as shared: %v", err)
+	}
+}
 
 func TestManifestSelectsRegistryInOrder(t *testing.T) {
 	root := featureFixture(t)
-	fixture(t, root, "architecture.json", `{"modules":{"reference":{"dir":"internal/ref"}},"seams":{"reference-sources":{}}}`)
+	fixture(t, root, "architecture.json", `{"modules":{"reference":{"dir":"kernel/ref"}},"seams":{"reference-sources":{}}}`)
 	fixture(t, root, "profiles/full.yaml", "plugins: [web, second, first]\ncodingTools: [codex]\n")
 	fixture(t, root, "profiles/minimal.yaml", "plugins: []\n")
 	featureSource(t, root, "web", "", "")
@@ -17,7 +27,7 @@ func TestManifestSelectsRegistryInOrder(t *testing.T) {
 	for _, name := range []string{"first", "second"} {
 		fixture(t, root, "plugins/"+name+"/web/plugin.ts", "export default {}")
 		featureSource(t, root, name, "", "")
-		fixture(t, root, "plugins/"+name+"/plugin.yaml", "name: "+name+"\nversion: 1.0.0\ndescription: A test plugin.\nshared: [internal/ref/api]\nprovides: [reference-sources]\nserver: true\nweb: true\nextension: true\n")
+		fixture(t, root, "plugins/"+name+"/plugin.yaml", "name: "+name+"\nversion: 1.0.0\ndescription: A test plugin.\nshared: [kernel/ref/api]\nprovides: [reference-sources]\nserver: true\nweb: true\nextension: true\n")
 	}
 	if err := run(root, "", false); err != nil {
 		t.Fatal(err)

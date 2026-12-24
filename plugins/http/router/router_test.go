@@ -39,7 +39,7 @@ func TestNewBuildsAndCORS(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	// An empty Handlers is enough to register routes; we only hit endpoints
 	// that don't dereference nil service fields (health, CORS preflight).
-	r := New(&handlers.Handlers{}, nil)
+	r := RouteInputs{}.Router(&handlers.Handlers{}, nil)
 	if r == nil {
 		t.Fatal("New returned nil")
 	}

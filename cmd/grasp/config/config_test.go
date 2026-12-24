@@ -123,17 +123,19 @@ func TestSetDefaults(t *testing.T) {
 	}
 }
 
-func TestRewriteMisconfiguredMCPAdvertise(t *testing.T) {
+func TestMCPAdvertiseDefaultTrimsInput(t *testing.T) {
 	cases := []struct {
 		in, want string
 	}{
 		{"http://spa.example.com", "http://spa.example.com"},
 		{"  http://host.docker.internal:8080  ", "http://host.docker.internal:8080"},
-		{"", ""},
+		{"", "http://host.docker.internal:8080"},
 	}
 	for _, tc := range cases {
-		if got := RewriteMisconfiguredMCPAdvertise(tc.in); got != tc.want {
-			t.Errorf("RewriteMisconfiguredMCPAdvertise(%q) = %q, want %q", tc.in, got, tc.want)
+		c := &Config{Server: ServerConfig{Port: 8080, MCPAdvertise: tc.in}}
+		setDefaults(c)
+		if got := c.Server.MCPAdvertise; got != tc.want {
+			t.Errorf("MCPAdvertise for %q = %q, want %q", tc.in, got, tc.want)
 		}
 	}
 }

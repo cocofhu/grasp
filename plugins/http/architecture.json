@@ -6,11 +6,7 @@
       "context": "入口",
       "summary": "HTTP 路由与 REST、WebSocket 协议适配",
       "routes": [
-        "/",
-        "/api/blobs",
-        "/assets",
-        "/favicon.ico",
-        "/fonts"
+        "/api/blobs"
       ],
       "deps": [
         "projects",

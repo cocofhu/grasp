@@ -29,7 +29,6 @@ type TurnHandlers interface {
 type SessionHandlers interface {
 	CloseConversation(*gin.Context)
 	ConversationChat(*gin.Context)
-	ConversationEmbedModelCatalog(*gin.Context)
 	RestartConversation(*gin.Context)
 	SetConversationModel(*gin.Context)
 }
@@ -56,7 +55,6 @@ func Mount(g Groups, h Handlers) {
 	session.DELETE("/queue/:turnId", h.RemoveConversationQueued)
 	session.POST("/queue/:turnId/steer", h.SteerConversationQueued)
 	session.GET("/chat", h.ConversationChat)
-	conversationEmbed.GET("/model-catalog", h.ConversationEmbedModelCatalog)
 	conversationEmbed.POST("/model", h.SetConversationModel)
 	conversationEmbed.PUT("/queue", h.ReorderConversationQueue)
 	conversationEmbed.DELETE("/queue/:turnId", h.RemoveConversationQueued)
