@@ -38,6 +38,7 @@ type Inventory interface {
 }
 
 type Activity interface {
+	ActivityTime(context.Context) (time.Time, error)
 	SetKeepAlive(context.Context, uint, bool, time.Time) error
 	Touch(id uint, at time.Time) error
 	MarkModelActivity(id uint, at time.Time) error
@@ -64,7 +65,9 @@ type StartLeases interface {
 	FinishRejectedStart(id uint, name string) (bool, error)
 	RenewStartLease(ctx context.Context, id uint, reservation string) error
 	ExpireStartLeases(ctx context.Context, ttl time.Duration) error
-	StartClaimed(ctx context.Context, reservation, name string) (bool, error)
+	RetainLateStart(ctx context.Context, reservation, name string) (*sandboxrecord.Resident, error)
+	LateStartPending(ctx context.Context, row *sandboxrecord.Resident) (bool, error)
+	FinishLateStart(ctx context.Context, row *sandboxrecord.Resident) error
 }
 
 type Startup interface {

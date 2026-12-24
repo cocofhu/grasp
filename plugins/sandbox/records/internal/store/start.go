@@ -5,8 +5,10 @@ import (
 	"time"
 
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 
 	sandboxapi "github.com/cocofhu/grasp/plugins/sandbox/records/api"
+	sandboxrecord "github.com/cocofhu/grasp/plugins/sandbox/records/api/record"
 	"github.com/cocofhu/grasp/plugins/sandbox/records/api/sandboxstate"
 	sandboxschema "github.com/cocofhu/grasp/plugins/sandbox/records/schema"
 )
@@ -46,13 +48,44 @@ func (s *Records) ExpireStartLeases(ctx context.Context, ttl time.Duration) erro
 		Update("start_state", sandboxstate.SandboxStartChecking).Error
 }
 
-// StartClaimed covers both the original reservation and an adopted gateway ID.
-func (s *Records) StartClaimed(ctx context.Context, reservation, name string) (bool, error) {
+// RetainLateStart runs under the capacity lock. A replacement may already
+// use the project row, so pin the immutable gateway ID separately. Its
+// unique name also prevents late cleanup from racing a successful adoption.
+func (s *Records) RetainLateStart(ctx context.Context, reservation, name string) (*sandboxrecord.Resident, error) {
+	db := s.db.For(ctx).WithContext(ctx)
 	var n int64
-	err := s.db.For(ctx).WithContext(ctx).Model(&sandboxschema.Sandbox{}).
+	err := db.Model(&sandboxschema.Sandbox{}).
 		Where("name IN ? AND start_state <> ?", []string{reservation, name}, sandboxstate.SandboxStartReleased).
 		Count(&n).Error
-	return n > 0, err
+	if err != nil || n != 0 {
+		return nil, err
+	}
+	row := sandboxrecord.NewLateStart(reservation, name)
+	added := db.Clauses(clause.OnConflict{DoNothing: true}).Create((*sandboxschema.Sandbox)(row))
+	if added.Error != nil || added.RowsAffected == 0 {
+		return nil, added.Error
+	}
+	return row, nil
+}
+
+func (s *Records) lateStart(ctx context.Context, row *sandboxrecord.Resident) *gorm.DB {
+	return s.db.For(ctx).WithContext(ctx).Model(&sandboxschema.Sandbox{}).
+		Where("id = ? AND name = ? AND project_id = ? AND project_owner = ''", row.ID, row.Name, row.ProjectID).
+		Where("start_state = ? AND status = ?", sandboxstate.SandboxStartLate, sandboxstate.SandboxStatusDeleting)
+}
+
+// Recheck the cleanup claim and the original reservation after the list
+// request. No database lock is held during gateway I/O.
+func (s *Records) LateStartPending(ctx context.Context, row *sandboxrecord.Resident) (bool, error) {
+	owners := s.db.For(ctx).Model(&sandboxschema.Sandbox{}).Select("id").
+		Where("name = ? AND start_state <> ?", row.LateReservation(), sandboxstate.SandboxStartReleased)
+	var n int64
+	err := s.lateStart(ctx, row).Where("NOT EXISTS (?)", owners).Count(&n).Error
+	return n == 1, err
+}
+
+func (s *Records) FinishLateStart(ctx context.Context, row *sandboxrecord.Resident) error {
+	return s.lateStart(ctx, row).Delete(&sandboxschema.Sandbox{}).Error
 }
 
 // Claim the failed launch before contacting the gateway. Expiration and

@@ -230,3 +230,75 @@ func TestMergeRechecksHiddenTrackedEdits(t *testing.T) {
 		})
 	}
 }
+
+func TestMergeRechecksVisibleEditsOnSparseSource(t *testing.T) {
+	f := newFixture(t, "web")
+	child := f.create(api.SpaceInput{Name: "Invoices"})
+	source, target := f.path(child.ID, "web"), f.path("", "web")
+	if err := os.Mkdir(filepath.Join(source, "other"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	omitted := filepath.Join(source, "other", "note")
+	write(t, omitted, "outside sparse selection\n")
+	f.git(source, "add", "other/note")
+	f.commit(child.ID, "web", "150")
+	f.git(source, "sparse-checkout", "init", "--cone")
+	f.git(source, "sparse-checkout", "set", "assets")
+	if _, err := os.Stat(omitted); !os.IsNotExist(err) {
+		t.Fatalf("sparse checkout did not omit the file: %v", err)
+	}
+	f.git(source, "update-index", "--assume-unchanged", "price.txt")
+	before := f.review(child, "web")
+	if !before.Mergeable || before.Dirty || before.TargetSparse {
+		t.Fatalf("clean sparse checkout blocked: %+v", before)
+	}
+	flags := f.git(source, "ls-files", "-v", "--stage")
+	draft := filepath.Join(source, "price.txt")
+	write(t, draft, "draft\n")
+	if review := f.review(child, "web"); !review.Dirty || review.Mergeable {
+		t.Fatalf("hidden edit missed: %+v", review)
+	}
+	f.merge(child, before, 409)
+	if read(t, draft) != "draft\n" || f.git(source, "ls-files", "-v", "--stage") != flags ||
+		f.git(target, "rev-parse", "HEAD") != before.TargetSHA {
+		t.Fatal("blocked merge modified a draft, the real index or the target branch")
+	}
+}
+
+func TestMergePreservesSparseSelectionAndManualDeletions(t *testing.T) {
+	f := newFixture(t, "web")
+	child := f.create(api.SpaceInput{Name: "Invoices"})
+	source := f.path(child.ID, "web")
+	outside := filepath.Join(source, "other", "note")
+	if err := os.Mkdir(filepath.Dir(outside), 0700); err != nil {
+		t.Fatal(err)
+	}
+	write(t, outside, "omitted\n")
+	f.git(source, "add", "other/note")
+	f.commit(child.ID, "web", "150")
+	f.git(source, "sparse-checkout", "init", "--cone")
+	f.git(source, "sparse-checkout", "set", "assets")
+	before := f.review(child, "web")
+	if !before.Mergeable {
+		t.Fatalf("unmodified checkout should merge: %+v", before)
+	}
+	if err := os.MkdirAll(filepath.Dir(outside), 0700); err != nil {
+		t.Fatal(err)
+	}
+	write(t, outside, "materialized draft\n")
+	if review := f.review(child, "web"); !review.Dirty || review.Mergeable {
+		t.Fatalf("materialized file outside cone ignored: %+v", review)
+	}
+	f.merge(child, before, 409)
+	if err := os.Remove(outside); err != nil {
+		t.Fatal(err)
+	}
+	f.git(source, "update-index", "--skip-worktree", "price.txt")
+	if err := os.Remove(filepath.Join(source, "price.txt")); err != nil {
+		t.Fatal(err)
+	}
+	if review := f.review(child, "web"); !review.Dirty || review.Mergeable {
+		t.Fatalf("deletion inside sparse selection ignored: %+v", review)
+	}
+	f.merge(child, before, 409)
+}

@@ -135,8 +135,13 @@ func (s *Service) startProject(row sandboxrecord.Resident) {
 		s.rejectProjectStart(records, row, sb.ID, err)
 		return
 	}
+	now, err := records.ActivityTime(ctx)
+	if err != nil {
+		check(err)
+		return
+	}
 	services := sandboxops.ServicesFor(sb)
-	saved, err := records.CompleteStart(row.ID, row.Name, sb.ID, services, row.GitBindingsFingerprint, time.Now())
+	saved, err := records.CompleteStart(row.ID, row.Name, sb.ID, services, row.GitBindingsFingerprint, now)
 	if err != nil {
 		check(err)
 		return
@@ -145,7 +150,7 @@ func (s *Service) startProject(row sandboxrecord.Resident) {
 		s.invokeConversationRecoveredHook(row.ID)
 		return
 	}
-	s.reclaimLateAllocation(records, row.Name, sb.ID)
+	s.reclaimLateAllocation(row.Name, sb.ID)
 }
 
 func (s *Service) rejectProjectStart(records sandboxrecords.StartLeases, row sandboxrecord.Resident, name string, cause error) {
@@ -155,7 +160,7 @@ func (s *Service) rejectProjectStart(records sandboxrecords.StartLeases, row san
 		return
 	}
 	if !claimed {
-		s.reclaimLateAllocation(records, row.Name, name)
+		s.reclaimLateAllocation(row.Name, name)
 		return
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
@@ -178,31 +183,20 @@ func renewAllocation(ctx context.Context, records sandboxrecords.StartLeases, id
 	}
 }
 
-// A late success can race adoption, release or replacement. Reclaim only
-// the exact guest we created, after verifying both inventory and ownership.
-func (s *Service) reclaimLateAllocation(records sandboxrecords.StartLeases, reservation, id string) {
+// Persist the exact guest and its reservation before any network I/O.
+// The startup reconciler repeats the same checks after a transient failure.
+func (s *Service) reclaimLateAllocation(reservation, id string) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	inventory := s.mgr.ManagedInventory(ctx)
-	if !inventory.Observed(id) {
-		log.Warn().Err(inventory.Err()).Str("guest", id).Msg("verify late project allocation")
+	s.capacityMu.Lock()
+	row, err := s.admission.RetainLateStart(ctx, reservation, id)
+	s.capacityMu.Unlock()
+	if err != nil {
+		log.Warn().Err(err).Str("guest", id).Msg("record late project allocation")
 		return
 	}
-	for _, guest := range inventory.Guests {
-		if guest.ID != id || guest.Labels[gateway.CorrelationNameKey()] != reservation {
-			continue
-		}
-		claimed, err := records.StartClaimed(ctx, reservation, id)
-		if err != nil {
-			log.Warn().Err(err).Str("guest", id).Msg("check late project allocation owner")
-			return
-		}
-		if !claimed {
-			if err := s.mgr.DestroyByName(ctx, id); err != nil {
-				log.Warn().Err(err).Str("guest", id).Msg("release unclaimed project allocation")
-			}
-		}
-		return
+	if row != nil {
+		s.startup.DiscardLate(ctx, *row)
 	}
 }
 

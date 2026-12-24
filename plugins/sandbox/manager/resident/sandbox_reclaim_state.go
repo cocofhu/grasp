@@ -77,8 +77,14 @@ func (s *Service) reclaimWorkspace(ctx context.Context, id uint, observed *sandb
 	if idleOnly && (row.KeepAlive || s.externalInUse(row)) {
 		return sandboxapi.ErrWorkspaceBusy
 	}
-	if automatic && !s.idleDue(row, time.Now()) {
-		return errors.New("sandbox has recent model activity")
+	if automatic {
+		now, err := sandboxrecords.NewRecords(s.db).ActivityTime(ctx)
+		if err != nil {
+			return err
+		}
+		if !s.idleDue(row, now) {
+			return errors.New("sandbox has recent model activity")
+		}
 	}
 	return s.reclaimWithGuest(ctx, s.reclaimTarget(id, row, owner, idleOnly), automatic)
 }

@@ -35,6 +35,8 @@ The [resident observer](module.go) requests one final comparison per authorized 
 
 The composition root supplies a task workspace row lock. Baseline claims and comparison publication take this lock inside short transactions. Each publication retains the previous comparison for other open tabs and enqueues older archives for cleanup. A conversation ending or the sandbox sleeping leaves the workspace baseline intact.
 
+Keep an unavailable entry for each initial member whose tree could not
+be pinned. Its checkout commit may predate drafts in the initial workspace.
 A repository added after the first capture uses the starting commit from
 its checkout receipt. Persist each available starting tree and archive it.
 When Git has pruned a start, mark that member unavailable and retry the

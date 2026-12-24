@@ -28,6 +28,7 @@ func (s *Service) Capacity() (SandboxCapacity, error) {
 
 type sandboxAdmission interface {
 	Create(func(context.Context) error) error
+	RetainLateStart(context.Context, string, string) (*sandboxrecord.Resident, error)
 	Reserve(id uint, owner string) (func(bool), error)
 }
 

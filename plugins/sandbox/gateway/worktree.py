@@ -658,6 +658,25 @@ def review_merge(base, target, snapshot):
         return (True, False) if tree is None else (False, can_install(repo, tree))
 
 
+def apply_sparse_selection(repo, scratch, env, head, limit):
+    # Ask Git to apply the checkout's own patterns to a fresh HEAD index.
+    # The same tree is already in that index. Keep -u confined to an empty
+    # worktree so even a manually skipped deletion inside the cone is visible.
+    empty = Path(scratch, "worktree")
+    empty.mkdir()
+    private = dict(env, GIT_DIR=git(repo, "rev-parse", "--absolute-git-dir"), GIT_WORK_TREE=str(empty))
+    git(repo, "-c", "core.splitIndex=false", "read-tree", "-m", "-u", head, env=private)
+    entries = git(repo, "ls-files", "-t", "-z", limit=limit, env=env)
+    require(len(entries) <= limit, "gitFailed")
+    # Some Git versions also ignore materialized paths outside the cone.
+    root = os.fsencode(repo)
+    visible = b"".join(entry[2:] + b"\0" for entry in entries.split(b"\0")
+                       if entry.startswith(b"S ") and os.path.lexists(os.path.join(root, entry[2:])))
+    if visible:
+        git(repo, "-c", "core.splitIndex=false", "update-index", "--no-skip-worktree",
+            "-z", "--stdin", env=env, payload=visible)
+
+
 def hidden_changes(repo):
     # A clean status can hide local edits to tracked files. Only pay for
     # a full comparison against HEAD when the index can conceal changes.
@@ -665,11 +684,12 @@ def hidden_changes(repo):
     entries = git(repo, "ls-files", "-v", "-z", limit=limit)
     if len(entries) <= limit and not re.search(rb"(?:^|\0)[a-zS] ", entries):
         return False
-    if sparse_checkout(repo):
-        return False  # Missing paths outside the sparse selection are expected.
     with tempfile.TemporaryDirectory() as scratch:
         env = dict(GIT_ENV, GIT_INDEX_FILE=os.path.join(scratch, "index"))
-        git(repo, "-c", "core.splitIndex=false", "read-tree", "HEAD", env=env)
+        head = commit(repo)
+        git(repo, "-c", "core.splitIndex=false", "read-tree", head, env=env)
+        if sparse_checkout(repo):
+            apply_sparse_selection(repo, scratch, env, head, limit)
         return git(repo, "diff", "--quiet", "--no-ext-diff", "--no-textconv",
                    "--ignore-submodules=none", "HEAD", "--", env=env, allow_failure=True) is None
 

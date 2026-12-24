@@ -11,6 +11,23 @@ import (
 	sandboxschema "github.com/cocofhu/grasp/plugins/sandbox/records/schema"
 )
 
+// AcquireExternalSession marks a user connection (for example a local IDE
+// over the SSH gateway) that is using sandbox id. While any is open the
+// sandbox is not idle-reclaimed or memory-trimmed. When the last one closes,
+// the idle interval restarts from that moment. The returned release is safe
+// to call more than once. A failed registration returns nil.
+func (s *Service) AcquireExternalSession(id uint) (release func()) {
+	release, err := s.acquireExternalSession(context.Background(), id)
+	if err != nil {
+		return nil
+	}
+	return release
+}
+
+func (s *Service) acquireExternalSession(ctx context.Context, id uint) (func(), error) {
+	return s.holdExternalSession(ctx, id, nil, workspaceLease)
+}
+
 func TestExternalSessionCountAndIdempotentRelease(t *testing.T) {
 	s := &SandboxService{}
 	if s.ExternalSessions(1) != 0 {

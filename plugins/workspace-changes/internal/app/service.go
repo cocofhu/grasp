@@ -112,7 +112,7 @@ func (s *Service) Initialize(ctx context.Context, sb worktree.Snapshots, scope c
 		queries[i] = baselineQuery(scope, directory(repo), "")
 	}
 	trees, err := s.capture(captureCtx, sb, queries)
-	row.Trees = trees
+	row.Trees = initialTrees(queries, trees)
 	row.Capturing = false
 	published, publishErr := s.finishInitial(ctx, scope, &row)
 	if !published || err != nil || len(trees) == 0 {
@@ -186,15 +186,9 @@ func (s *Service) record(ctx context.Context, sb worktree.Snapshots, scope chang
 	if err := s.extendBaseline(ctx, sb, scope, &baseline); err != nil {
 		return nil, err
 	}
-	queries := make([]worktree.Query, 0, len(baseline.Trees))
-	for _, repo := range scope.Repos {
-		dir := directory(repo)
-		if _, ok := baseline.Trees[dir]; ok {
-			queries = append(queries, worktree.Query{Directory: dir})
-		}
-	}
-	if len(queries) != len(baseline.Trees) {
-		return nil, changesapi.ErrUnavailable
+	queries, err := comparisonQueries(scope, baseline.Trees)
+	if err != nil {
+		return nil, err
 	}
 	revision, err := s.reserveCapture(ctx, scope)
 	if err != nil {

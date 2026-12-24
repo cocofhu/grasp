@@ -8,6 +8,7 @@ import (
 	"gorm.io/gorm"
 
 	installationapi "github.com/cocofhu/grasp/plugins/identity/installation/api"
+	sandboxrecord "github.com/cocofhu/grasp/plugins/sandbox/records/api/record"
 	"github.com/cocofhu/grasp/plugins/sandbox/records/api/sandboxstate"
 	sandboxrecords "github.com/cocofhu/grasp/plugins/sandbox/records/api/storage"
 	"github.com/cocofhu/grasp/plugins/storage/database"
@@ -45,12 +46,30 @@ func (a *Admission) checkCapacity(ctx context.Context) error {
 	return nil
 }
 
-func (a *Admission) Create(insert func(context.Context) error) error {
-	return a.db.For(context.Background()).Transaction(func(tx *gorm.DB) error {
+func (a *Admission) withLock(ctx context.Context, apply func(context.Context) error) error {
+	return a.db.For(ctx).WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		ctx := database.WithTx(tx.Statement.Context, tx)
 		if err := a.lock.Acquire(ctx); err != nil {
 			return err
 		}
+		return apply(ctx)
+	})
+}
+
+// RetainLateStart accounts for an already allocated guest. It must hold a
+// slot even when another admission used the last free slot in the meantime.
+func (a *Admission) RetainLateStart(ctx context.Context, reservation, name string) (*sandboxrecord.Resident, error) {
+	var row *sandboxrecord.Resident
+	err := a.withLock(ctx, func(ctx context.Context) error {
+		var err error
+		row, err = a.records.RetainLateStart(ctx, reservation, name)
+		return err
+	})
+	return row, err
+}
+
+func (a *Admission) Create(insert func(context.Context) error) error {
+	return a.withLock(context.Background(), func(ctx context.Context) error {
 		if err := a.checkCapacity(ctx); err != nil {
 			return err
 		}
@@ -60,11 +79,7 @@ func (a *Admission) Create(insert func(context.Context) error) error {
 
 func (a *Admission) Reserve(id uint, owner string) (func(bool), error) {
 	reserved := false
-	err := a.db.For(context.Background()).Transaction(func(tx *gorm.DB) error {
-		ctx := database.WithTx(tx.Statement.Context, tx)
-		if err := a.lock.Acquire(ctx); err != nil {
-			return err
-		}
+	err := a.withLock(context.Background(), func(ctx context.Context) error {
 		status, err := a.records.ReservationStatus(ctx, id, owner)
 		if err != nil {
 			return err

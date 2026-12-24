@@ -93,6 +93,10 @@ func (s StartupReconciler) reconcile(ctx context.Context, rows []sandboxrecord.R
 		if row.ProjectID == "" || row.CleanupPending || row.RecoveryPhase != sandboxstate.SandboxRecoveryPhaseUnset {
 			continue
 		}
+		if row.StartState == sandboxstate.SandboxStartLate {
+			s.discardLate(ctx, mgr, inventory, row)
+			continue
+		}
 		if row.StartState == sandboxstate.SandboxStartDiscarding {
 			s.DiscardRejected(ctx, row.ID, row.Name)
 			continue
@@ -108,6 +112,33 @@ func (s StartupReconciler) reconcile(ctx context.Context, rows []sandboxrecord.R
 			s.Settled(row.ID)
 		}
 	}
+}
+
+// DiscardLate verifies a late guest using the same inventory as restart.
+func (s StartupReconciler) DiscardLate(ctx context.Context, row sandboxrecord.Resident) {
+	s.reconcile(ctx, []sandboxrecord.Resident{row})
+}
+
+func (s StartupReconciler) discardLate(ctx context.Context, mgr *gateway.Manager, inventory gateway.Inventory, row *sandboxrecord.Resident) {
+	reservation := row.LateReservation()
+	if reservation == "" || !inventory.Observed(row.Name) {
+		return
+	}
+	for _, guest := range inventory.Guests {
+		if guest.ID != row.Name || guest.Labels[gateway.CorrelationNameKey()] != reservation {
+			continue
+		}
+		if pending, err := s.Records.LateStartPending(ctx, row); err != nil || !pending {
+			return
+		}
+		if err := mgr.DestroyByName(ctx, row.Name); err != nil && !gateway.GatewayRecordMissing(err) {
+			return
+		}
+		break
+	}
+	// An authoritative list without the exact owned guest also settles
+	// the claim. Never delete a different guest sharing just one label.
+	_ = s.Records.FinishLateStart(ctx, row)
 }
 
 // DiscardRejected retries only a previously claimed, immutable gateway ID.
@@ -187,6 +218,10 @@ func (s StartupReconciler) attach(ctx context.Context, mgr *gateway.Manager, row
 			return false
 		}
 	}
-	changed, err := s.Records.CompleteStart(row.ID, row.Name, name, services, row.GitBindingsFingerprint, time.Now())
+	now, err := s.Records.ActivityTime(ctx)
+	if err != nil {
+		return false
+	}
+	changed, err := s.Records.CompleteStart(row.ID, row.Name, name, services, row.GitBindingsFingerprint, now)
 	return err == nil && changed
 }

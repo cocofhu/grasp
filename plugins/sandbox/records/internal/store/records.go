@@ -122,6 +122,12 @@ func (s *Records) IDByName(name string) uint {
 	return row.ID
 }
 
+// ActivityTime puts activity, IDE disconnects and automatic idle decisions
+// on the same primary clock, even when different controllers record them.
+func (s *Records) ActivityTime(ctx context.Context) (time.Time, error) {
+	return leaseTime(s.db.For(ctx).WithContext(ctx))
+}
+
 func (s *Records) Touch(id uint, at time.Time) error {
 	return s.connection().Model(&sandboxschema.Sandbox{}).Where("id = ? AND status NOT IN ?", id,
 		[]string{string(sandboxstate.SandboxStatusSaving), string(sandboxstate.SandboxStatusStopped), string(sandboxstate.SandboxStatusDeleting)}).
@@ -130,6 +136,7 @@ func (s *Records) Touch(id uint, at time.Time) error {
 
 func (s *Records) MarkModelActivity(id uint, at time.Time) error {
 	return s.connection().Model(&sandboxschema.Sandbox{}).Where("id = ? AND status <> ?", id, sandboxstate.SandboxStatusDeleting).
+		Where("model_active_at IS NULL OR model_active_at < ?", at).
 		Updates(map[string]any{"model_active_at": at, "last_active_at": at}).Error
 }
 

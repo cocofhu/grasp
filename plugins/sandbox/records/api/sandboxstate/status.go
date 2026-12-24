@@ -51,6 +51,7 @@ const (
 // renewable lease held by the controller performing the gateway request.
 // Checking retains capacity until an authoritative gateway lookup settles the start.
 // Discarding pins the rejected guest ID until its deletion is confirmed.
+// Late pins a separate allocation that arrived after its reservation expired.
 //
 //grasp:enum
 type SandboxStartState string
@@ -61,6 +62,7 @@ const (
 	SandboxStartChecking   SandboxStartState = "checking"
 	SandboxStartDiscarding SandboxStartState = "discarding"
 	SandboxStartReleased   SandboxStartState = "released"
+	SandboxStartLate       SandboxStartState = "late"
 )
 
 // SandboxRecoveryKind describes the backup format in Sandbox.RecoveryKind.

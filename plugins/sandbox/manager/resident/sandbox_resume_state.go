@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"time"
 
 	"github.com/cocofhu/grasp/kernel/i18n"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
@@ -186,7 +185,15 @@ func (s *Service) resumeTarget(id uint, row *sandboxrecord.Resident, claim func(
 			_ = records.RecordResumeFailure(id, row.WorkspaceLeases.Writer, failedStatus, message)
 		},
 		RecordRunning: func(services sandboxapi.ResidentServices) error {
-			return records.RecordResumed(id, row.WorkspaceLeases.Writer, services, row.GitBindingsFingerprint, time.Now())
+			return recordReadyGuest(records, row, services)
 		},
 	}
+}
+
+func recordReadyGuest(records sandboxrecords.Records, row *sandboxrecord.Resident, services sandboxapi.ResidentServices) error {
+	now, err := records.ActivityTime(context.Background())
+	if err != nil {
+		return err
+	}
+	return records.RecordResumed(row.ID, row.WorkspaceLeases.Writer, services, row.GitBindingsFingerprint, now)
 }

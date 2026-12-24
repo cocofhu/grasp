@@ -392,3 +392,55 @@ func TestRetryMissingBaselinePack(t *testing.T) {
 		})
 	}
 }
+
+func TestInitialMemberWithFailedPinCannotUseCheckoutAsBaseline(t *testing.T) {
+	ctx := t.Context()
+	root := t.TempDir()
+	git := localWorkspaceGit(t)
+	scope := changesapi.Scope{SpaceID: "review", Workspace: "workspace"}
+	for _, dir := range []string{"web", "api"} {
+		git(root, "init", "-b", "main", dir)
+		path := filepath.Join(root, dir)
+		git(path, "commit", "--allow-empty", "-m", "start")
+		scope.Repos = append(scope.Repos, changesapi.Repo{RepoDirName: dir, BaseSHA: git(path, "rev-parse", "HEAD")})
+	}
+	if err := os.WriteFile(filepath.Join(root, "api", "prior.txt"), []byte("imported draft"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	lock := filepath.Join(root, "api", ".git", baselinePin(scope, "api")+".lock")
+	if err := os.MkdirAll(filepath.Dir(lock), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(lock, nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	db := databasetest.TemporarySQLite(t)
+	sb := localWorkspace(root)
+	New(db, 0, testOwners(db)).Initialize(ctx, sb, scope)
+	peer := New(db, 0, testOwners(db))
+	check := func(edits int) {
+		t.Helper()
+		view, err := peer.List(ctx, scope, "")
+		if err != nil || view.Snapshot == nil || len(view.Snapshot.Repos) != 2 {
+			t.Fatalf("missing comparison: %+v %v", view, err)
+		}
+		web, api := view.Snapshot.Repos[0], view.Snapshot.Repos[1]
+		if !api.Unavailable || api.FileCount != 0 || api.BaseSHA != "" || web.Unavailable || web.FileCount != edits {
+			t.Fatalf("partial capture changed the baseline: %+v", view.Snapshot.Repos)
+		}
+	}
+	check(0)
+	if err := os.Remove(lock); err != nil {
+		t.Fatal(err)
+	}
+	peer.Initialize(ctx, sb, scope)
+	if err := peer.Refresh(ctx, sb, scope); err != nil {
+		t.Fatal(err)
+	}
+	check(0)
+	if err := os.WriteFile(filepath.Join(root, "web", "new.txt"), []byte("after launch"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	peer.Finish(ctx, sb, scope)
+	check(1)
+}

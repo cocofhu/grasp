@@ -21,7 +21,10 @@ func (s *Service) TouchActivity(id uint) {
 	if s == nil || id == 0 {
 		return
 	}
-	_ = sandboxrecords.NewRecords(s.db).Touch(id, time.Now())
+	records := sandboxrecords.NewRecords(s.db)
+	if now, err := records.ActivityTime(context.Background()); err == nil {
+		_ = records.Touch(id, now)
+	}
 }
 
 func (s *Service) TouchActivityByName(name string) {
@@ -36,11 +39,17 @@ func (s *Service) MarkModelActivity(id uint) {
 	if s == nil || id == 0 {
 		return
 	}
-	now := time.Now()
+	records := sandboxrecords.NewRecords(s.db)
+	now, err := records.ActivityTime(context.Background())
+	if err != nil {
+		return
+	}
 	s.mu.Lock()
-	s.modelActive[id] = now
+	if now.After(s.modelActive[id]) {
+		s.modelActive[id] = now
+	}
 	s.mu.Unlock()
-	_ = sandboxrecords.NewRecords(s.db).MarkModelActivity(id, now)
+	_ = records.MarkModelActivity(id, now)
 }
 
 func (s *Service) sandboxIDByName(name string) uint {
@@ -159,7 +168,12 @@ func (s *Service) SetKeepAlive(ctx context.Context, id uint, on bool) error {
 	if row.KeepAlive == on {
 		return nil
 	}
-	err = sandboxrecords.NewRecords(s.db).SetKeepAlive(ctx, id, on, time.Now())
+	records := sandboxrecords.NewRecords(s.db)
+	now, err := records.ActivityTime(ctx)
+	if err != nil {
+		return err
+	}
+	err = records.SetKeepAlive(ctx, id, on, now)
 	if errors.Is(err, sandboxapi.ErrWorkspaceBusy) {
 		return workspaceWriteConflict()
 	}

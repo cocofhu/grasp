@@ -1,6 +1,7 @@
 package record
 
 import (
+	"strings"
 	"time"
 
 	"github.com/cocofhu/grasp/plugins/projects/repositories/api/reporef"
@@ -40,6 +41,28 @@ type Resident struct {
 	DestroyAt           *time.Time                        `json:"destroyAt,omitempty"`
 	CreatedAt           time.Time                         `json:"createdAt"`
 	UpdatedAt           time.Time                         `json:"updatedAt"`
+}
+
+const lateStartPrefix = "late:"
+
+// NewLateStart reserves a key outside the UUID namespace of projects.
+// This cleanup claim survives removal or reuse of the original project row.
+func NewLateStart(reservation, name string) *Resident {
+	return &Resident{
+		ProjectID: lateStartPrefix + reservation, Name: name,
+		Status: sandboxstate.SandboxStatusDeleting, StartState: sandboxstate.SandboxStartLate,
+	}
+}
+
+// LateReservation recovers the correlation label to verify before cleanup.
+func (row *Resident) LateReservation() string {
+	if row.StartState != sandboxstate.SandboxStartLate || row.ProjectOwner != "" {
+		return ""
+	}
+	if reservation, ok := strings.CutPrefix(row.ProjectID, lateStartPrefix); ok {
+		return reservation
+	}
+	return ""
 }
 
 // HasProject requires both pieces of the persistent project binding.

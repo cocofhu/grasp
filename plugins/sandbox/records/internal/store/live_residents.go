@@ -46,8 +46,13 @@ func (s *Records) IdleSweepResidents() ([]sandboxrecord.Resident, error) {
 	return readResidents(s.connection().Where(projectBinding).Where("status = ? AND cleanup_pending = ?", sandboxstate.SandboxStatusRunning, false))
 }
 
+// Only explicit late-start claims can join startup cleanup without a project.
+func (s *Records) startupRows() *gorm.DB {
+	return s.connection().Where("("+projectBinding+") OR (project_owner = '' AND start_state = ?)", sandboxstate.SandboxStartLate)
+}
+
 func (s *Records) StartupResidents() ([]sandboxrecord.Resident, error) {
-	return readResidents(s.connection().Where(projectBinding))
+	return readResidents(s.startupRows())
 }
 
 func (s *Records) UpdatePulling(id uint) error {
@@ -75,7 +80,9 @@ func (s *Records) RecoveringResidents() ([]sandboxrecord.Resident, error) {
 }
 
 func (s *Records) PendingStarts() ([]sandboxrecord.Resident, error) {
-	return readResidents(s.db.For(context.Background()).Where(projectBinding).Where("start_state IN ? AND cleanup_pending = ?", []sandboxstate.SandboxStartState{sandboxstate.SandboxStartChecking, sandboxstate.SandboxStartDiscarding}, false))
+	return readResidents(s.startupRows().Where("start_state IN ? AND cleanup_pending = ?", []sandboxstate.SandboxStartState{
+		sandboxstate.SandboxStartChecking, sandboxstate.SandboxStartDiscarding, sandboxstate.SandboxStartLate,
+	}, false))
 }
 
 // A guest can be replaced or enter recovery while a startup probe is in flight.

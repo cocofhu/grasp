@@ -95,8 +95,9 @@ The sandbox owner supplies a temporary lease for Git operations.
   checks additions against the computed merge tree in a private repository.
   Both review and publication use the same merge strategy. Review reports
   blocking paths and sparse targets separately. A sparse target cannot accept
-  merges. On full checkouts, review and publication check for edits hidden
-  by manual skip-worktree and assume-unchanged flags using a private index.
+  merges. Review and publication check for edits hidden by manual
+  skip-worktree and assume-unchanged flags using a private index. A sparse
+  source can omit skipped files. Its checked-out files still need to be clean.
   Publication verifies every incoming file in the staged checkout
   before moving originals. A failed publication leaves new files in place
   because other writers may already hold open descriptors.

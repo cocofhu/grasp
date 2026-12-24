@@ -45,8 +45,8 @@ func (s *Service) publishBaseline(ctx context.Context, scope changesapi.Scope, r
 			return changesapi.ErrUnavailable
 		}
 		for name, tree := range live.Trees {
-			incoming := row.Trees[name]
-			if incoming.Ref != tree.Ref || tree.Pack != "" && tree.Pack != incoming.Pack {
+			incoming, present := row.Trees[name]
+			if !present || incoming.Ref != tree.Ref || tree.Pack != "" && tree.Pack != incoming.Pack {
 				return changesapi.ErrUnavailable
 			}
 		}
@@ -177,6 +177,38 @@ func (s *Service) restoreBaseline(ctx context.Context, sb worktree.Snapshots, sc
 	defer func() { _ = pack.Close() }()
 	query.Pin = baselinePin(scope, query.Directory)
 	return sb.RestoreWorkspaceTree(ctx, query, pack)
+}
+
+// An initial member may already contain a draft. Keep an empty entry on
+// partial failure so its checkout commit can never stand in for that draft.
+// An entirely failed baseline stays empty and unavailable as a whole.
+func initialTrees(queries []worktree.Query, trees changesapi.Trees) changesapi.Trees {
+	if len(trees) > 0 && len(trees) < len(queries) {
+		for _, q := range queries {
+			if _, ok := trees[q.Directory]; !ok {
+				trees[q.Directory] = changesapi.Tree{}
+			}
+		}
+	}
+	return trees
+}
+
+func comparisonQueries(scope changesapi.Scope, trees changesapi.Trees) ([]worktree.Query, error) {
+	queries := make([]worktree.Query, 0, len(trees))
+	matched := 0
+	for _, repo := range scope.Repos {
+		dir := directory(repo)
+		if tree, present := trees[dir]; present {
+			matched++
+			if tree.Ref != "" {
+				queries = append(queries, worktree.Query{Directory: dir})
+			}
+		}
+	}
+	if matched != len(trees) {
+		return nil, changesapi.ErrUnavailable
+	}
+	return queries, nil
 }
 
 // extendBaseline adds only trees recovered from checkout receipts. Leave a

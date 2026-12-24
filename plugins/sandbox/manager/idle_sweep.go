@@ -93,11 +93,17 @@ func (s IdleSweeper) Sweep(ctx context.Context) {
 }
 
 func (s IdleSweeper) SweepRows(ctx context.Context, rows []sandboxrecord.Resident) {
+	if len(rows) == 0 || ctx.Err() != nil {
+		return
+	}
+	now, err := s.Records.ActivityTime(ctx)
+	if err != nil {
+		return
+	}
 	for _, row := range rows {
 		if ctx.Err() != nil {
 			return
 		}
-		now := time.Now()
 		exempt := s.Exempt(ctx, &row)
 		if s.ModelBusy(&row) {
 			// Long turns keep the persisted interval fresh across restarts.

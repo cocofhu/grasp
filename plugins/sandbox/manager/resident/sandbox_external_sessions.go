@@ -7,30 +7,11 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/rs/zerolog/log"
 
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 	sandboxrecord "github.com/cocofhu/grasp/plugins/sandbox/records/api/record"
 	sandboxrecords "github.com/cocofhu/grasp/plugins/sandbox/records/api/storage"
 )
-
-// AcquireExternalSession marks a user connection (for example a local IDE
-// over the SSH gateway) that is using sandbox id. While any is open the
-// sandbox is not idle-reclaimed or memory-trimmed. When the last one closes,
-// the idle interval restarts from that moment. The returned release is safe
-// to call more than once. A failed registration returns nil.
-func (s *Service) AcquireExternalSession(id uint) (release func()) {
-	release, err := s.acquireExternalSession(context.Background(), id)
-	if err != nil {
-		log.Warn().Err(err).Uint("sandbox", id).Msg("could not register external session")
-		return nil
-	}
-	return release
-}
-
-func (s *Service) acquireExternalSession(ctx context.Context, id uint) (func(), error) {
-	return s.holdExternalSession(ctx, id, nil, workspaceLease)
-}
 
 func (s *Service) holdExternalSession(ctx context.Context, id uint, forward *gateway.SSHForward, ttl time.Duration) (func(), error) {
 	if s == nil || id == 0 {

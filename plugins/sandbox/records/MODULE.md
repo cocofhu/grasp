@@ -31,7 +31,14 @@ Startup probes recheck the resident ID, gateway name, running state and recovery
 
 The resident stores the ACP and IDE capabilities of the last successful allocation. Adapter hosts and ports stay with the controller that opened them. The start state determines whether a failed reservation can be retried. Retrying clears the old service flags.
 
-Admission reserves capacity in the same transaction that inserts a guest. The [start record](internal/store/start.go) keeps an uncertain initial allocation in quota while the gateway is being checked. A confirmed unallocated project releases its slot. Retrying it reserves capacity under the same lock and rotates the reservation name, so delayed results cannot settle a new attempt. Previously running guests require recovery. A save commits its verified point before workload release. A failed release retains the intent and its saved point. Withdrawing a file release restores the original running state and retires the rejected point under the same writer lease. Sweeps skip unbound rows. Stopping a chat has no effect on the allocation.
+Admission reserves capacity in the same transaction that inserts a guest. The [start record](internal/store/start.go) keeps an uncertain initial allocation in quota while the gateway is being checked. A confirmed unallocated project releases its slot. Retrying it reserves capacity under the same lock and rotates the reservation name, so delayed results cannot settle a new attempt. Previously running guests require recovery. A save commits its verified point before workload release. A failed release retains the intent and its saved point. Withdrawing a file release restores the original running state and retires the rejected point under the same writer lease. Stopping a chat has no effect on the allocation.
+
+Ordinary sweeps skip unbound rows. If a creation response arrives after
+its project has released or replaced the reservation, a separate late-start
+record pins the gateway ID. Its reserved project key contains the original
+correlation name. Its owner is empty, so it has no project access and is
+excluded from user inventories. It consumes a slot until the startup
+reconciler confirms that the exact guest is gone.
 
 ## In-process state
 

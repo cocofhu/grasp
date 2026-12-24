@@ -3,10 +3,14 @@ package resident
 import (
 	"context"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
+	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
+	sandboxops "github.com/cocofhu/grasp/plugins/sandbox/manager"
 	sandboxrecord "github.com/cocofhu/grasp/plugins/sandbox/records/api/record"
+	"github.com/cocofhu/grasp/plugins/sandbox/records/api/sandboxstate"
 	sandboxschema "github.com/cocofhu/grasp/plugins/sandbox/records/schema"
 )
 
@@ -134,4 +138,61 @@ func TestCancellationSeparatesProviderComputeStatusFromBackupCleanup(t *testing.
 			}
 		})
 	}
+}
+
+func TestIdleActivityUsesPrimaryClockAcrossControllers(t *testing.T) {
+	for _, activity := range []string{"keep-alive disabled", "model"} {
+		t.Run(activity, func(t *testing.T) {
+			f := newStopFixture(t)
+			f.fg.Driver = gateway.DriverE2B
+			peer := newSandboxService(t, f.db, &dockerState{})
+			peer.mgr = f.sbx.mgr
+			id := f.recovery(t).ID
+			f.sbx.SetIdleTTL(time.Minute)
+			expireModelIdle(t, f.sbx, id)
+			if activity == "keep-alive disabled" {
+				f.keepAlive(t, true)
+			}
+			wall := time.Now()
+			synctest.Test(t, func(t *testing.T) {
+				time.Sleep(wall.Add(-2 * time.Minute).Sub(time.Now()))
+				if activity == "model" {
+					peer.MarkModelActivity(id)
+				} else if err := peer.SetKeepAlive(t.Context(), id, false); err != nil {
+					t.Fatal(err)
+				}
+			})
+			row := f.recovery(t)
+			if row.ModelActiveAt == nil || row.KeepAlive || row.ModelActiveAt.Before(wall.Add(-time.Second)) {
+				t.Fatalf("wrong idle interval: %v", row.ModelActiveAt)
+			}
+			f.sbx.idleSweep.Sweep(t.Context())
+			if got := f.recovery(t); got.Status != sandboxstate.SandboxStatusRunning {
+				t.Fatalf("fresh activity lost across controllers: %s", got.Status)
+			}
+		})
+	}
+}
+
+func TestFastControllerCannotAdvanceAnIdleDeadline(t *testing.T) {
+	f := newStopFixture(t)
+	f.sbx.SetIdleTTL(time.Minute)
+	id := f.recovery(t).ID
+	f.sbx.MarkModelActivity(id)
+	row := residentRecord(f.recovery(t))
+	row.RecoveryKind = sandboxstate.SandboxRecoveryKindSnapshot
+	attempted := false
+	f.sbx.reclaimWithGuest = func(context.Context, sandboxops.ReclaimTarget, bool) error {
+		attempted = true
+		return nil
+	}
+
+	fast := time.Now().Add(2 * time.Minute)
+	synctest.Test(t, func(t *testing.T) {
+		time.Sleep(fast.Sub(time.Now()))
+		f.sbx.idleSweep.SweepRows(t.Context(), []sandboxrecord.Resident{*row})
+		if err := f.sbx.reclaimLocked(t.Context(), id, true); err == nil || attempted {
+			t.Fatal("the controller clock allowed a premature automatic release")
+		}
+	})
 }
