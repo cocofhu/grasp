@@ -41,7 +41,7 @@ func (limitedZIPRequest) Read([]byte) (int, error) {
 func TestAgentZIPMetadataBudgetHTTP(t *testing.T) {
 	hn := newHarness(t)
 	const existing = "budget-existing"
-	if err := hn.h.Agents.Save(agentapi.Agent{Name: existing, AcpBackend: clicatalog.BackendCursor}); err != nil {
+	if err := hn.agents.Save(agentapi.Agent{Name: existing, AcpBackend: clicatalog.BackendCursor}); err != nil {
 		t.Fatal(err)
 	}
 	var buf bytes.Buffer

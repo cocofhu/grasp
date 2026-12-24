@@ -25,7 +25,7 @@ func TestM4ConversationLifecycleHTTPContract(t *testing.T) {
 		Binding: modelrouting.Binding{Kind: "platform", ModelID: "gpt-6.1-sol", AuxiliaryModelIDs: []string{"gpt-6-astra"}},
 	}
 	seedM4HTTPRows(t, hn, &config)
-	if err := hn.h.Agents.Save(agentapi.Agent{
+	if err := hn.agents.Save(agentapi.Agent{
 		Name: "M4Conversation", AcpBackend: "codex", ModelBinding: &modelrouting.AgentBinding{Kind: "configuration", ConfigurationID: config.ID},
 	}); err != nil {
 		t.Fatal(err)

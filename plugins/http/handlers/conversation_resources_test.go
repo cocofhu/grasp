@@ -29,7 +29,7 @@ func TestConversationResourcesUseCurrentOwnedSandbox(t *testing.T) {
 	hn.host.SetPreviewStore(preview)
 	hn.host.SetArtifactPreviewHook(artifact.BindWorkspace(preview.ActiveWorkspace).PinConversationArtifact)
 
-	if err := hn.h.Agents.Save(agentapi.Agent{Name: "agent", AcpBackend: clicatalog.BackendCursor}); err != nil {
+	if err := hn.agents.Save(agentapi.Agent{Name: "agent", AcpBackend: clicatalog.BackendCursor}); err != nil {
 		t.Fatal(err)
 	}
 	const sessionID = "current"

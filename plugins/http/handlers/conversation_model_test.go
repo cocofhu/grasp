@@ -22,7 +22,7 @@ func TestConversationModelEndpointPreservesOmittedModelForEffortOnly(t *testing.
 	if err := hn.db.Create(&configuration).Error; err != nil {
 		t.Fatal(err)
 	}
-	if err := hn.h.Agents.Save(agentapi.Agent{Name: "Conversation", AcpBackend: "codex", ModelBinding: &modelrouting.AgentBinding{Kind: "configuration", ConfigurationID: configuration.ID}}); err != nil {
+	if err := hn.agents.Save(agentapi.Agent{Name: "Conversation", AcpBackend: "codex", ModelBinding: &modelrouting.AgentBinding{Kind: "configuration", ConfigurationID: configuration.ID}}); err != nil {
 		t.Fatal(err)
 	}
 	row := &conversationschema.Conversation{ID: "conversation-effort", UserID: "admin", AgentName: "Conversation", Status: sessionstate.Running, CurrentModelID: "gpt-6-astra", CurrentReasoningEffort: "high"}

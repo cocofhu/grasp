@@ -713,8 +713,8 @@ func uintToStr(u uint) string {
 func TestAgentErrorBranches(t *testing.T) {
 	h := newHarness(t)
 	// Seed two agents to rename around.
-	_ = h.h.Agents.Save(agentapi.Agent{AcpBackend: clicatalog.BackendCursor, Name: "keep"})
-	_ = h.h.Agents.Save(agentapi.Agent{AcpBackend: clicatalog.BackendCursor, Name: "taken"})
+	_ = h.agents.Save(agentapi.Agent{AcpBackend: clicatalog.BackendCursor, Name: "keep"})
+	_ = h.agents.Save(agentapi.Agent{AcpBackend: clicatalog.BackendCursor, Name: "taken"})
 
 	// SaveAgent with a malformed body -> 400.
 	if w := h.do("PUT", "/api/agents/keep", "not-json"); w.Code != 400 {

@@ -35,7 +35,7 @@ func TestConversationEmbedBindsToCurrentOwnedSandbox(t *testing.T) {
 	hn.h.Preview = preview
 	hn.host.SetPreviewStore(preview)
 	hn.host.SetPreviewSandboxOps(preview)
-	if err := hn.h.Agents.Save(agentapi.Agent{Name: "conversation-preview-agent", AcpBackend: clicatalog.BackendCursor, Capabilities: &grants.AgentCapabilities{
+	if err := hn.agents.Save(agentapi.Agent{Name: "conversation-preview-agent", AcpBackend: clicatalog.BackendCursor, Capabilities: &grants.AgentCapabilities{
 		Tools: []string{grants.ToolSetPreview},
 	}}); err != nil {
 		t.Fatal(err)

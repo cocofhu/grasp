@@ -47,7 +47,7 @@ func TestCreateAndRenameAgent_unicodeNameAndInvalid400(t *testing.T) {
 	}
 
 	// Seed an ASCII agent then rename to Chinese.
-	if err := h.h.Agents.Save(agentapi.Agent{AcpBackend: clicatalog.BackendCursor, Name: "ascii-agent"}); err != nil {
+	if err := h.agents.Save(agentapi.Agent{AcpBackend: clicatalog.BackendCursor, Name: "ascii-agent"}); err != nil {
 		t.Fatal(err)
 	}
 	w = h.do("POST", "/api/agents/"+url.PathEscape("ascii-agent")+"/rename", map[string]any{"name": "视觉研发助手"})

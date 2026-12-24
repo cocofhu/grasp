@@ -21,7 +21,7 @@ func enableAdmin(t *testing.T, db *gorm.DB) {
 
 func seedAgent(t *testing.T, hn *harness, name string) {
 	t.Helper()
-	if err := hn.h.Agents.Save(agentapi.Agent{
+	if err := hn.agents.Save(agentapi.Agent{
 		AcpBackend: clicatalog.BackendCursor,
 		Name:       name,
 		Files:      []agentapi.AgentFile{{Path: "AGENTS.md", Content: "# hi"}},

@@ -28,7 +28,7 @@ func TestArtifactFileMCPDeliveryAndHTTPRange(t *testing.T) {
 	plugintest.Requires(t, "artifact")
 	h := newHarness(t)
 	caps := &grants.AgentCapabilities{Tools: []string{"send_file", "send_artifact"}}
-	if err := h.h.Agents.Save(agentapi.Agent{Name: "files", AcpBackend: clicatalog.BackendCursor, Capabilities: caps}); err != nil {
+	if err := h.agents.Save(agentapi.Agent{Name: "files", AcpBackend: clicatalog.BackendCursor, Capabilities: caps}); err != nil {
 		t.Fatal(err)
 	}
 	project := "deliveries"

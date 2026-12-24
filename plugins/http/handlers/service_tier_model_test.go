@@ -23,7 +23,7 @@ func TestConversationTierOnlyEndpointPreservesModelAndReasoning(t *testing.T) {
 	if err := hn.db.Create(&configuration).Error; err != nil {
 		t.Fatal(err)
 	}
-	if err := hn.h.Agents.Save(agentapi.Agent{Name: "Conversation", AcpBackend: "codex", ModelBinding: &modelrouting.AgentBinding{Kind: "configuration", ConfigurationID: configuration.ID}}); err != nil {
+	if err := hn.agents.Save(agentapi.Agent{Name: "Conversation", AcpBackend: "codex", ModelBinding: &modelrouting.AgentBinding{Kind: "configuration", ConfigurationID: configuration.ID}}); err != nil {
 		t.Fatal(err)
 	}
 	row := conversationschema.Conversation{ID: "conversation-fast", UserID: "admin", AgentName: "Conversation", Status: sessionstate.Running, CurrentConfigurationID: configuration.ID, CurrentReasoningEffort: "high"}

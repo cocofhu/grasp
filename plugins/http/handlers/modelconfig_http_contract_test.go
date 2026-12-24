@@ -268,7 +268,7 @@ func TestM4ModelconfigSharedCatalogHTTPContract(t *testing.T) {
 	hn.host.SetPreviewSandboxOps(hn.h.Preview.(*preview.Service))
 	const conversationID = "model-catalog-conversation"
 	project := "catalog-project"
-	if err := hn.h.Agents.Save(agentapi.Agent{Name: visitWireAgent, AcpBackend: clicatalog.BackendCodex,
+	if err := hn.agents.Save(agentapi.Agent{Name: visitWireAgent, AcpBackend: clicatalog.BackendCodex,
 		Capabilities: testPreviewCaps, ModelBinding: modelrouting.ConfigurationReference(visitWireGroup),
 	}); err != nil {
 		t.Fatal(err)

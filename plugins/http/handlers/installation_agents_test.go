@@ -43,7 +43,7 @@ func TestInstallationAgentsExportImportHTTP(t *testing.T) {
 		t.Fatalf("rename installation: %d %s", w.Code, w.Body.String())
 	}
 	for _, name := range []string{"bundle-a", "bundle-b"} {
-		if err := hn.h.Agents.Save(agentapi.Agent{AcpBackend: clicatalog.BackendCursor, Name: name}); err != nil {
+		if err := hn.agents.Save(agentapi.Agent{AcpBackend: clicatalog.BackendCursor, Name: name}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -92,7 +92,7 @@ func TestInstallationAgentsExportImportHTTP(t *testing.T) {
 
 func TestImportAgentHTTP(t *testing.T) {
 	hn := newHarness(t)
-	if err := hn.h.Agents.Save(agentapi.Agent{AcpBackend: clicatalog.BackendCursor, Name: "zip-src"}); err != nil {
+	if err := hn.agents.Save(agentapi.Agent{AcpBackend: clicatalog.BackendCursor, Name: "zip-src"}); err != nil {
 		t.Fatal(err)
 	}
 	w := hn.do(http.MethodGet, "/api/agents/zip-src/export", nil)

@@ -120,7 +120,7 @@ func TestConversationEmbedHTTPContracts(t *testing.T) {
 	if err := hn.db.Create(&conversationschema.Conversation{ID: sessionID, UserID: "admin", AgentName: "share-agent", ProjectID: project, SpaceID: "root", SandboxID: sb.ID, Status: sessionstate.Running}).Error; err != nil {
 		t.Fatal(err)
 	}
-	if err := hn.h.Agents.Save(agentapi.Agent{Name: "share-agent", AcpBackend: clicatalog.BackendCursor, Capabilities: testPreviewCaps}); err != nil {
+	if err := hn.agents.Save(agentapi.Agent{Name: "share-agent", AcpBackend: clicatalog.BackendCursor, Capabilities: testPreviewCaps}); err != nil {
 		t.Fatal(err)
 	}
 	if err := preview.ReplacePreview(t.Context(), mcp.PreviewPort{
