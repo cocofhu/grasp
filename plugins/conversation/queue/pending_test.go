@@ -305,6 +305,22 @@ func TestPendingStoreReadOnlyQueueViews(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	for _, tc := range []struct {
+		store *PendingStore
+		want  []string
+	}{
+		{store, []string{"one", "other"}},
+		{nil, nil},
+	} {
+		var ids []string
+		scope := tc.store.StartedSessionIDs(t.Context())
+		if err := db.Raw("SELECT session_id FROM ? AS started ORDER BY session_id", scope).Scan(&ids).Error; err != nil {
+			t.Fatal(err)
+		}
+		if !slices.Equal(ids, tc.want) {
+			t.Fatalf("started sessions = %v, want %v", ids, tc.want)
+		}
+	}
 	keys := []string{"one", "two", "empty"}
 	depths, err := store.Depths(t.Context(), keys)
 	want := map[string]Depth{"one": {Busy: true, Waiting: 2}, "two": {Waiting: 1}}
@@ -359,7 +375,7 @@ func TestPendingStoreWithoutDatabaseStoresNothing(t *testing.T) {
 }
 
 func TestLiveEditDetachesOnlyOnLostFence(t *testing.T) {
-	for _, edit := range []string{"remove", "reorder", "checkpoint", "cancel"} {
+	for _, edit := range []string{"remove", "reorder", "checkpoint", "cancel", "before-cancel"} {
 		t.Run(edit, func(t *testing.T) {
 			h := newHarness()
 			cfg := h.config()
@@ -371,7 +387,11 @@ func TestLiveEditDetachesOnlyOnLostFence(t *testing.T) {
 				return false, ctx.Err()
 			}
 			var failure error
-			cfg.Persist = func(*testItem, bool, []*testItem) error { return failure }
+			if edit == "before-cancel" {
+				cfg.BeforeCancel = func(*testItem, []*testItem) error { return failure }
+			} else {
+				cfg.Persist = func(*testItem, bool, []*testItem) error { return failure }
+			}
 			q := New(cfg)
 			for _, id := range []string{"a", "b", "c"} {
 				if _, err := q.Enqueue(&testItem{id: id}, nil); err != nil {
@@ -406,5 +426,79 @@ func TestLiveEditDetachesOnlyOnLostFence(t *testing.T) {
 			}
 			h.waitIdle(t)
 		})
+	}
+}
+
+// The Agent accepted a steer, but a successor owns the queue by the time
+// the acknowledgement is saved. Only the local observer should stop.
+func TestJoinedSteerLosesFenceDuringAcknowledgement(t *testing.T) {
+	h := newHarness()
+	defer close(h.hold("a"))
+	cfg := h.config()
+	cfg.Capacity = 4
+	var joined, cancelled atomic.Bool
+	cfg.CancelTurn = func() { cancelled.Store(true) }
+	cfg.SteerTurn = func(_ context.Context, _, item *testItem, claim func(*testItem) bool) SteerResult {
+		if !claim(item) {
+			return SteerRejected
+		}
+		return SteerJoined
+	}
+	cfg.RecordJoined = func(*testItem) { joined.Store(true) }
+	cfg.Persist = func(*testItem, bool, []*testItem) error {
+		if joined.Load() {
+			return ErrQueueReplaced
+		}
+		return nil
+	}
+	q := New(cfg)
+	for _, id := range []string{"a", "b", "c"} {
+		if _, err := q.Enqueue(&testItem{id: id}, nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	waitFor(t, func() bool { return q.Snapshot().Busy })
+	q.mu.Lock()
+	turn := q.turnCtx
+	q.mu.Unlock()
+	out, err := q.Steer(t.Context(), "b", nil)
+	if err != nil || out != SteerOutcomeJoined || !joined.Load() {
+		t.Fatalf("acknowledgement = %v, %v", out, err)
+	}
+	if !errors.Is(context.Cause(turn), message.ErrExecutionLost) {
+		t.Fatalf("local observer ended with %v", context.Cause(turn))
+	}
+	h.waitIdle(t)
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if cancelled.Load() || !slices.Equal(h.ran, []string{"a"}) {
+		t.Fatalf("native cancel = %v, dispatched = %v", cancelled.Load(), h.ran)
+	}
+}
+
+// If the final snapshot never commits, recovery still needs the durable
+// marker. The local claim must be released without retiring that marker.
+func TestTerminalSnapshotOutageYieldsClaimForRecovery(t *testing.T) {
+	h := newHarness()
+	cfg := h.config()
+	var attempts int
+	var releases []bool
+	cfg.HoldActive = func(*testItem) (func(bool), error) {
+		return func(retire bool) { releases = append(releases, retire) }, nil
+	}
+	cfg.Persist = func(_ *testItem, active bool, waiting []*testItem) error {
+		if !active && len(waiting) == 0 {
+			attempts++
+			return ErrPendingSave
+		}
+		return nil
+	}
+	q := New(cfg)
+	if _, err := q.Enqueue(&testItem{id: "one"}, nil); err != nil {
+		t.Fatal(err)
+	}
+	h.waitIdle(t)
+	if attempts != 3 || !slices.Equal(releases, []bool{false}) || !slices.Equal(h.ran, []string{"one"}) {
+		t.Fatalf("final writes = %d, retirements = %v, executed = %v", attempts, releases, h.ran)
 	}
 }
