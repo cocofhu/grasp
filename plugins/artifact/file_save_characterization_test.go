@@ -169,7 +169,10 @@ func testArtifactFileSaveSQLAndRollback(t *testing.T, driver config.DatabaseDriv
 	if !ok || current.Revision != 2 || current.SHA256 == failed.SHA256 {
 		t.Fatalf("rollback left artifact=%+v", current)
 	}
-	versions := store.ListVersions(failed.ID)
+	versions, listErr := store.ListVersions(t.Context(), failed.ID)
+	if listErr != nil {
+		t.Fatal(listErr)
+	}
 	if len(versions) != 1 || versions[0].Revision != 1 {
 		t.Fatalf("rollback left versions=%+v", versions)
 	}

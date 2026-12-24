@@ -286,13 +286,16 @@ func (f *Fake) BySession(ctx context.Context, sessionID string) ([]attachments.A
 	return rows, nil
 }
 
-func (f *Fake) List(ctx context.Context, sessionID string) []attachments.Info {
-	rows, _ := f.BySession(ctx, sessionID)
+func (f *Fake) List(ctx context.Context, sessionID string) ([]attachments.Info, error) {
+	rows, err := f.BySession(ctx, sessionID)
+	if err != nil {
+		return nil, err
+	}
 	result := make([]attachments.Info, 0, len(rows))
 	for _, row := range rows {
 		result = append(result, attachments.Info{Name: row.Name, Size: row.SizeBytes})
 	}
-	return result
+	return result, nil
 }
 
 func archivedVersion(row attachments.Artifact) attachments.Version {
@@ -303,7 +306,7 @@ func archivedVersion(row attachments.Artifact) attachments.Version {
 	}
 }
 
-func (f *Fake) ListVersions(_ context.Context, id string) []attachments.Version {
+func (f *Fake) ListVersions(_ context.Context, id string) ([]attachments.Version, error) {
 	f.mu.RLock()
 	defer f.mu.RUnlock()
 	result := make([]attachments.Version, 0)
@@ -314,7 +317,7 @@ func (f *Fake) ListVersions(_ context.Context, id string) []attachments.Version 
 			result = append(result, version)
 		}
 	}
-	return result
+	return result, nil
 }
 
 func (f *Fake) GetVersion(_ context.Context, id string, revision int) (attachments.Version, bool) {

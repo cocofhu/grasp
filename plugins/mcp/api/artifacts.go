@@ -12,7 +12,7 @@ type ArtifactStore interface {
 	Get(context.Context, string, string) (string, bool)
 	GetRecord(context.Context, string, string) (attachments.Artifact, bool)
 	GetByID(context.Context, string) (attachments.Artifact, bool)
-	List(context.Context, string) []attachments.Info
+	List(context.Context, string) ([]attachments.Info, error)
 }
 
 // ArtifactFiles delivers products for a server-selected sandbox and turn.

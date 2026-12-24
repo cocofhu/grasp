@@ -34,7 +34,9 @@ func (m *memoryArtifacts) Get(_ context.Context, sessionID, name string) (string
 	c, ok := m.data[sessionID][name]
 	return c, ok
 }
-func (m *memoryArtifacts) List(_ context.Context, sessionID string) []attachments.Info { return nil }
+func (m *memoryArtifacts) List(_ context.Context, sessionID string) ([]attachments.Info, error) {
+	return nil, nil
+}
 func (*memoryArtifacts) GetRecord(context.Context, string, string) (attachments.Artifact, bool) {
 	return attachments.Artifact{}, false
 }

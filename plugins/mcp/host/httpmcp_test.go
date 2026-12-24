@@ -44,7 +44,7 @@ func (m *memStore) Get(_ context.Context, sessionID, name string) (string, bool)
 	c, ok := m.data[sessionID+"|"+name]
 	return c, ok
 }
-func (m *memStore) List(_ context.Context, sessionID string) []attachments.Info {
+func (m *memStore) List(_ context.Context, sessionID string) ([]attachments.Info, error) {
 	var out []attachments.Info
 	for k, v := range m.data {
 		if strings.HasPrefix(k, sessionID+"|") {
@@ -54,7 +54,7 @@ func (m *memStore) List(_ context.Context, sessionID string) []attachments.Info 
 			})
 		}
 	}
-	return out
+	return out, nil
 }
 
 func call(t *testing.T, h *Host, sessionID, token, body string) map[string]any {

@@ -142,33 +142,37 @@ func (s *ArtifactService) Get(sessionID, name string) (string, bool) {
 }
 
 // List returns the session's artifact metadata (scoped to the session only).
-func (s *ArtifactService) List(sessionID string) []attachments.Info {
+func (s *ArtifactService) List(ctx context.Context, sessionID string) ([]attachments.Info, error) {
 	var arts []artifactschema.Artifact
-	s.db.For(context.Background()).Where("session_id = ?", sessionID).Find(&arts)
+	if err := s.db.For(ctx).WithContext(ctx).Select("name", "size_bytes").Where("session_id = ?", sessionID).Find(&arts).Error; err != nil {
+		return nil, err
+	}
 	out := make([]attachments.Info, 0, len(arts))
 	for _, a := range arts {
 		out = append(out, attachments.Info{Name: a.Name, Size: a.SizeBytes})
 	}
-	return out
+	return out, nil
 }
 
 // Delete removes a named artifact within a session.
-func (s *ArtifactService) Delete(sessionID, name string) error {
+func (s *ArtifactService) Delete(ctx context.Context, sessionID, name string) error {
 	if sessionID == "" || name == "" {
 		return nil
 	}
-	var existing artifactschema.Artifact
-	db := s.db.For(context.Background())
-	if err := db.Where("session_id = ? AND name = ?", sessionID, name).First(&existing).Error; err != nil {
+	return s.db.For(ctx).WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := s.lockArtifactNamespace(ctx, tx, sessionID); err != nil {
+			return err
+		}
+		var existing artifactschema.Artifact
+		err := tx.Select("id").Where("session_id = ? AND name = ?", sessionID, name).First(&existing).Error
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil
 		}
-		return err
-	}
-	if err := s.deleteVersionsForArtifact(existing.ID); err != nil {
-		return err
-	}
-	return db.Delete(&existing).Error
+		if err != nil {
+			return err
+		}
+		return deleteArtifact(tx, existing.ID)
+	})
 }
 
 // DeleteForSessions removes artifacts belonging to ephemeral internal checks.
@@ -317,25 +321,22 @@ func (s *ArtifactService) DeleteByID(id string) error {
 		if err := s.lockArtifactNamespace(context.Background(), tx, a.SessionID); err != nil {
 			return err
 		}
-		if err := tx.Where("artifact_id = ?", id).Delete(&artifactschema.ArtifactVersion{}).Error; err != nil {
-			return err
-		}
-		return tx.Delete(&artifactschema.Artifact{}, "id = ?", id).Error
+		return deleteArtifact(tx, id)
 	})
 }
 
-func (s *ArtifactService) deleteVersionsForArtifact(artifactID string) error {
-	if artifactID == "" {
-		return nil
+func deleteArtifact(tx *gorm.DB, id string) error {
+	if err := tx.Where("artifact_id = ?", id).Delete(&artifactschema.ArtifactVersion{}).Error; err != nil {
+		return err
 	}
-	return s.db.For(context.Background()).Where("artifact_id = ?", artifactID).Delete(&artifactschema.ArtifactVersion{}).Error
+	return tx.Delete(&artifactschema.Artifact{}, "id = ?", id).Error
 }
 
 // ListVersions returns archived snapshots for an artifact (no content).
-func (s *ArtifactService) ListVersions(artifactID string) []artifactschema.ArtifactVersion {
+func (s *ArtifactService) ListVersions(ctx context.Context, artifactID string) ([]artifactschema.ArtifactVersion, error) {
 	var vers []artifactschema.ArtifactVersion
-	s.db.For(context.Background()).Where("artifact_id = ?", artifactID).Omit("Content").Order("revision").Find(&vers)
-	return vers
+	err := s.db.For(ctx).WithContext(ctx).Where("artifact_id = ?", artifactID).Omit("Content").Order("revision").Find(&vers).Error
+	return vers, err
 }
 
 // GetVersion returns one archived snapshot including content.

@@ -120,7 +120,11 @@ func (a artifactActions) listArtifacts(ctx context.Context, c toolapi.Invocation
 	}
 	var data []byte
 	if err == nil {
-		data, err = json.Marshal(access.Store.List(ctx, c.SessionID))
+		items, listErr := access.Store.List(ctx, c.SessionID)
+		if listErr != nil {
+			return "list_artifacts failed: artifact storage unavailable", true
+		}
+		data, err = json.Marshal(items)
 	}
 	if err != nil {
 		return "list_artifacts failed: " + i18n.Message(i18n.EN, err), true

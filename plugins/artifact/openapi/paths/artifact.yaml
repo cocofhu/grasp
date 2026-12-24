@@ -94,6 +94,12 @@
       '401': { $ref: '#/components/responses/ArtifactUnauthorized' }
       '403': { $ref: '#/components/responses/ArtifactCrossOrigin' }
       '404': { $ref: '#/components/responses/ArtifactRecordNotFound' }
+      '503':
+        description: Artifact storage is temporarily unavailable
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Error'
 /artifacts/{id}/versions/{rev}/content:
   parameters:
     - $ref: '#/components/parameters/ArtifactID'

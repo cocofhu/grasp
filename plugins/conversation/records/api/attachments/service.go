@@ -12,7 +12,7 @@ type Reader interface {
 	Get(ctx context.Context, sessionID, name string) (string, bool)
 	BySession(ctx context.Context, id string) ([]Artifact, error)
 	GetByID(ctx context.Context, id string) (Artifact, bool)
-	ListVersions(ctx context.Context, artifactID string) []Version
+	ListVersions(ctx context.Context, artifactID string) ([]Version, error)
 	GetVersion(ctx context.Context, artifactID string, revision int) (Version, bool)
 }
 
@@ -39,7 +39,7 @@ type Files interface {
 
 // Listing exposes the per-session metadata needed by the MCP store adapter.
 type Listing interface {
-	List(ctx context.Context, sessionID string) []Info
+	List(ctx context.Context, sessionID string) ([]Info, error)
 }
 
 // Service groups artifact operations for callers that compose the module.

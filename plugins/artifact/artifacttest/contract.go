@@ -23,8 +23,8 @@ type readStore interface {
 	Get(ctx context.Context, sessionID, name string) (string, bool)
 	GetByID(ctx context.Context, id string) (attachments.Artifact, bool)
 	BySession(ctx context.Context, sessionID string) ([]attachments.Artifact, error)
-	List(ctx context.Context, sessionID string) []attachments.Info
-	ListVersions(ctx context.Context, id string) []attachments.Version
+	List(ctx context.Context, sessionID string) ([]attachments.Info, error)
+	ListVersions(ctx context.Context, id string) ([]attachments.Version, error)
 	GetVersion(ctx context.Context, id string, revision int) (attachments.Version, bool)
 }
 
@@ -92,7 +92,10 @@ func checkRevisions(t *testing.T, store Store) {
 			t.Fatalf("live revision %d = %+v, found=%v", change.revision, row, ok)
 		}
 	}
-	versions := store.ListVersions(ctx, id)
+	versions, err := store.ListVersions(ctx, id)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if len(versions) != 2 {
 		t.Fatalf("archived revisions = %+v", versions)
 	}
@@ -144,13 +147,13 @@ func checkMissing(t *testing.T, store Store) {
 	if version, ok := store.GetVersion(ctx, unknown, 1); ok || version != (attachments.Version{}) {
 		t.Errorf("missing GetVersion = %+v, found=%v", version, ok)
 	}
-	if list := store.List(ctx, activeSession); list == nil || len(list) != 0 {
+	if list, err := store.List(ctx, activeSession); err != nil || list == nil || len(list) != 0 {
 		t.Errorf("empty List = %#v", list)
 	}
 	if list, err := store.BySession(ctx, activeSession); err != nil || list == nil || len(list) != 0 {
 		t.Errorf("empty BySession = %#v", list)
 	}
-	if versions := store.ListVersions(ctx, unknown); versions == nil || len(versions) != 0 {
+	if versions, err := store.ListVersions(ctx, unknown); err != nil || versions == nil || len(versions) != 0 {
 		t.Errorf("empty ListVersions = %#v", versions)
 	}
 	requireMissingFile(t, store, attachments.FileRef{ID: unknown})
@@ -180,7 +183,8 @@ func checkOrdinaryNames(t *testing.T, store Store) {
 		}
 	}
 	rows, err := store.BySession(ctx, activeSession)
-	if err != nil || len(store.List(ctx, activeSession)) != len(names) || len(rows) != len(names) {
+	list, listErr := store.List(ctx, activeSession)
+	if err != nil || listErr != nil || len(list) != len(names) || len(rows) != len(names) {
 		t.Fatal("missing session artifacts")
 	}
 }
@@ -207,7 +211,7 @@ func checkFileRevisions(t *testing.T, store Store) {
 	if initial.ID != same.ID || initial.ID != current.ID {
 		t.Fatalf("same-name file IDs = %q, %q, %q", initial.ID, same.ID, current.ID)
 	}
-	if versions := store.ListVersions(ctx, initial.ID); len(versions) != 1 || versions[0].Revision != 1 {
+	if versions, err := store.ListVersions(ctx, initial.ID); err != nil || len(versions) != 1 || versions[0].Revision != 1 {
 		t.Fatalf("file archive = %+v", versions)
 	}
 
@@ -222,7 +226,7 @@ func checkFileRevisions(t *testing.T, store Store) {
 			t.Errorf("%s upload succeeded", failure.name)
 		}
 	}
-	if versions := store.ListVersions(ctx, initial.ID); len(versions) != 1 || versions[0].Revision != 1 {
+	if versions, err := store.ListVersions(ctx, initial.ID); err != nil || len(versions) != 1 || versions[0].Revision != 1 {
 		t.Fatalf("failed imports changed the archive: %+v", versions)
 	}
 	checkFile(t, store, attachments.FileRef{ID: initial.ID, Revision: 1}, 1, first)
@@ -287,7 +291,7 @@ func checkFailedSave(t *testing.T, store Store) {
 	if !ok || row.Revision != 1 || attachments.ArtifactKind(row.Kind) != attachments.ArtifactKindText || row.Content != originalContent {
 		t.Fatalf("failed save changed the live row: %+v, found=%v", row, ok)
 	}
-	if archived := store.ListVersions(ctx, id); len(archived) != 0 {
+	if archived, err := store.ListVersions(ctx, id); err != nil || len(archived) != 0 {
 		t.Errorf("failed save archived a revision: %+v", archived)
 	}
 	if got := save(t, store, activeSession, name, "text", "replacement"); got != id {
@@ -312,7 +316,7 @@ func checkDeletion(t *testing.T, store Store) {
 		t.Fatalf("DeleteByID terminal artifact: %v", err)
 	}
 	requireDeleted(t, store, terminal)
-	if versions := store.ListVersions(ctx, active); len(versions) != 1 || versions[0].Revision != 1 {
+	if versions, err := store.ListVersions(ctx, active); err != nil || len(versions) != 1 || versions[0].Revision != 1 {
 		t.Errorf("deleting another session changed active revisions: %+v", versions)
 	}
 	if err := store.Delete(ctx, activeSession, name); err != nil {
@@ -334,7 +338,7 @@ func requireDeleted(t *testing.T, store Store, id string) {
 	if row, ok := store.GetByID(t.Context(), id); ok {
 		t.Errorf("deleted live artifact remains: %+v", row)
 	}
-	if rows := store.ListVersions(t.Context(), id); len(rows) != 0 {
+	if rows, err := store.ListVersions(t.Context(), id); err != nil || len(rows) != 0 {
 		t.Errorf("deleted revisions remain: %+v", rows)
 	}
 }

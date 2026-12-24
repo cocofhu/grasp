@@ -35,7 +35,7 @@ func TestArtifactService(t *testing.T) {
 	if _, err := s.Save("r1", "second", "text", "x"); err != nil {
 		t.Fatal(err)
 	}
-	if len(s.List("r1")) != 2 {
+	if items, err := s.List(t.Context(), "r1"); err != nil || len(items) != 2 {
 		t.Fatal("list scoped to session")
 	}
 	bySession, err := s.BySession(t.Context(), "r1")

@@ -23,7 +23,7 @@ func TestArtifactSaveBumpsRevision(t *testing.T) {
 	if !ok || rec.Revision != 1 || rec.ID != id1 {
 		t.Fatalf("first write revision=%d id=%s", rec.Revision, rec.ID)
 	}
-	if len(s.ListVersions(rec.ID)) != 0 {
+	if versions, err := s.ListVersions(t.Context(), rec.ID); err != nil || len(versions) != 0 {
 		t.Fatalf("first write must not archive a version")
 	}
 
@@ -35,7 +35,10 @@ func TestArtifactSaveBumpsRevision(t *testing.T) {
 	if !ok || rec.Revision != 2 || rec.ID != id2 || rec.Content != "<p>2</p>" {
 		t.Fatalf("second write revision=%d id=%s content=%q", rec.Revision, rec.ID, rec.Content)
 	}
-	vers := s.ListVersions(rec.ID)
+	vers, listErr := s.ListVersions(t.Context(), rec.ID)
+	if listErr != nil {
+		t.Fatal(listErr)
+	}
 	if len(vers) != 1 || vers[0].Revision != 1 || vers[0].Content != "" {
 		t.Fatalf("list versions=%+v (content should be omitted)", vers)
 	}
@@ -65,7 +68,7 @@ func TestArtifactSaveIdenticalContentDoesNotArchive(t *testing.T) {
 	if !rec.UpdatedAt.After(first.UpdatedAt) && !rec.UpdatedAt.Equal(first.UpdatedAt) {
 		// UpdatedAt is always written; equal is acceptable on coarse clocks.
 	}
-	if len(s.ListVersions(rec.ID)) != 0 {
+	if versions, err := s.ListVersions(t.Context(), rec.ID); err != nil || len(versions) != 0 {
 		t.Fatal("identical content must not create a version row")
 	}
 }
@@ -88,7 +91,10 @@ func TestArtifactSaveThreeDistinctOverwrites(t *testing.T) {
 	if !ok || rec.Revision != 3 || rec.Content != `{"v":3}` || rec.SessionID != "r1" {
 		t.Fatalf("live=%+v", rec)
 	}
-	vers := s.ListVersions(rec.ID)
+	vers, listErr := s.ListVersions(t.Context(), rec.ID)
+	if listErr != nil {
+		t.Fatal(listErr)
+	}
 	if len(vers) != 2 || vers[0].Revision != 1 || vers[1].Revision != 2 {
 		t.Fatalf("versions=%+v", vers)
 	}
@@ -126,20 +132,20 @@ func TestArtifactDeleteCascadesVersions(t *testing.T) {
 	if err := s.DeleteByID(id1); err != nil {
 		t.Fatal(err)
 	}
-	if len(s.ListVersions(id1)) != 0 {
+	if versions, err := s.ListVersions(t.Context(), id1); err != nil || len(versions) != 0 {
 		t.Fatal("DeleteByID left version rows")
 	}
 	if _, ok := s.GetByID(id1); ok {
 		t.Fatal("live row should be gone")
 	}
-	if len(s.ListVersions(id2)) != 1 {
+	if versions, err := s.ListVersions(t.Context(), id2); err != nil || len(versions) != 1 {
 		t.Fatal("other run versions should remain")
 	}
 
-	if err := s.Delete("r2", "page.html"); err != nil {
+	if err := s.Delete(t.Context(), "r2", "page.html"); err != nil {
 		t.Fatal(err)
 	}
-	if len(s.ListVersions(id2)) != 0 {
+	if versions, err := s.ListVersions(t.Context(), id2); err != nil || len(versions) != 0 {
 		t.Fatal("Delete(run,name) left version rows")
 	}
 
@@ -153,7 +159,7 @@ func TestArtifactDeleteCascadesVersions(t *testing.T) {
 	if err := s.DeleteForSessions("r1", "r2"); err != nil {
 		t.Fatal(err)
 	}
-	if len(s.ListVersions(id3)) != 0 {
+	if versions, err := s.ListVersions(t.Context(), id3); err != nil || len(versions) != 0 {
 		t.Fatal("DeleteForSessions left version rows")
 	}
 }

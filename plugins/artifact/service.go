@@ -46,16 +46,16 @@ func (s serviceAdapter) GetByID(_ context.Context, id string) (attachments.Artif
 	return app.ToArtifact(row), ok
 }
 
-func (s serviceAdapter) ListVersions(_ context.Context, artifactID string) []attachments.Version {
-	rows := s.store.ListVersions(artifactID)
-	if rows == nil {
-		return nil
+func (s serviceAdapter) ListVersions(ctx context.Context, artifactID string) ([]attachments.Version, error) {
+	rows, err := s.store.ListVersions(ctx, artifactID)
+	if err != nil {
+		return nil, err
 	}
 	out := make([]attachments.Version, len(rows))
 	for i, row := range rows {
 		out[i] = version(row)
 	}
-	return out
+	return out, nil
 }
 
 func (s serviceAdapter) GetVersion(_ context.Context, artifactID string, revision int) (attachments.Version, bool) {
@@ -87,8 +87,8 @@ func (s serviceAdapter) SaveFile(ctx context.Context, sessionID, name string, re
 	return app.ToArtifact(row), err
 }
 
-func (s serviceAdapter) Delete(_ context.Context, sessionID, name string) error {
-	return s.store.Delete(sessionID, name)
+func (s serviceAdapter) Delete(ctx context.Context, sessionID, name string) error {
+	return s.store.Delete(ctx, sessionID, name)
 }
 
 func (s serviceAdapter) DeleteByID(_ context.Context, id string) error {
@@ -113,8 +113,8 @@ func (s serviceAdapter) OpenFile(ctx context.Context, ref attachments.FileRef) (
 	return attachments.File{Artifact: app.ToArtifact(file.Artifact), Reader: file.Reader, MimeType: file.MimeType, SHA256: file.SHA256}, err
 }
 
-func (s serviceAdapter) List(_ context.Context, sessionID string) []attachments.Info {
-	return s.store.List(sessionID)
+func (s serviceAdapter) List(ctx context.Context, sessionID string) ([]attachments.Info, error) {
+	return s.store.List(ctx, sessionID)
 }
 
 func artifacts(rows []artifactschema.Artifact) []attachments.Artifact {

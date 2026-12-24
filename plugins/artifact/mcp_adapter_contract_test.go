@@ -15,7 +15,11 @@ func TestArtifactMCPStoreListingContract(t *testing.T) {
 	const sessionID = "boundary-session"
 	assertListing := func(expected string) {
 		t.Helper()
-		got, err := json.Marshal(store.List(t.Context(), sessionID))
+		items, err := store.List(t.Context(), sessionID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, err := json.Marshal(items)
 		if err != nil || string(got) != expected {
 			t.Fatalf("MCP listing = %s (%v), want %s", got, err, expected)
 		}

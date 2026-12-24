@@ -58,7 +58,10 @@ func TestArtifactFileImportVersionsAndSQLReferences(t *testing.T) {
 			t.Fatalf("rev=%d got=%q err=%v", rev, got, err)
 		}
 	}
-	versions := s.ListVersions(a.ID)
+	versions, listErr := s.ListVersions(t.Context(), a.ID)
+	if listErr != nil {
+		t.Fatal(listErr)
+	}
 	if len(versions) != 1 || versions[0].Revision != 1 {
 		t.Fatalf("versions=%+v", versions)
 	}

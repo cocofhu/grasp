@@ -21,7 +21,11 @@ func TestSessionArtifactsHaveNoReservedNames(t *testing.T) {
 	}
 
 	listed := map[string]bool{}
-	for _, a := range svc.List(sessionID) {
+	rows, err := svc.List(t.Context(), sessionID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, a := range rows {
 		listed[a.Name] = true
 	}
 	if !listed["research.json"] || !listed["plan.json"] {

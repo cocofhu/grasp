@@ -95,7 +95,12 @@ func (h *artifactRoutes) ArtifactVersions(c *gin.Context) {
 		h.WriteError(c, h.ArtifactNotFound)
 		return
 	}
-	c.JSON(http.StatusOK, h.Artifacts().ListVersions(c.Request.Context(), a.ID))
+	versions, err := h.Artifacts().ListVersions(c.Request.Context(), a.ID)
+	if err != nil {
+		h.WriteError(c, apperr.Wrap(err, http.StatusServiceUnavailable, apperr.APIServiceUnavailable, "failed to load artifact versions", nil))
+		return
+	}
+	c.JSON(http.StatusOK, versions)
 }
 
 // ArtifactVersionContent returns one archived snapshot including its content.
