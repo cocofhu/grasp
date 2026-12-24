@@ -41,6 +41,9 @@ func (s *Store) WithGitCatalog(ctx context.Context, project Project, publish fun
 	if err != nil {
 		return err
 	}
+	if current.GitCatalogUntil != until {
+		return changed()
+	}
 	return publish(work, current, spaces)
 }
 
@@ -48,7 +51,10 @@ func (s *Store) reserveCatalog(ctx context.Context, project Project) (int64, err
 	ctx, cancel := context.WithTimeout(ctx, 7*time.Minute)
 	defer cancel()
 	for {
-		now := time.Now()
+		now, err := s.Now(ctx)
+		if err != nil {
+			return 0, errors.Join(ctx.Err(), err)
+		}
 		until := now.Add(6 * time.Minute).UnixMilli()
 		result := s.dbFor(ctx).Model(&Project{}).Where("id = ? AND owner = ? AND git_catalog_until <= ?", project.ID, project.Owner, now.UnixMilli()).UpdateColumn("git_catalog_until", until)
 		if result.Error != nil {

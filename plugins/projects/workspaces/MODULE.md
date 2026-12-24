@@ -69,6 +69,9 @@ The sandbox owner supplies a temporary lease for Git operations.
   A snapshot copies the source workspace, including ordinary files, staged
   and unstaged edits, deletions and untracked files that Git does not ignore.
   All repositories must pass validation before the copy is published.
+  New receipts identify the source checkout and copied contents even if
+  the repository's default branch changes before a retry. Unversioned
+  receipts still require the original default branch.
 - A new task with repositories needs all required checkouts and at least one
   successful checkout. Sessions see only successful members. An explicitly
   empty selection still needs a prepared directory.
@@ -85,12 +88,16 @@ The sandbox owner supplies a temporary lease for Git operations.
   receipt before changing the selection. A time-limited checkout reservation
   blocks selection changes and removal without holding a database connection
   across sandbox operations. Only its revision can publish the result.
+  Checkout, Git catalog publication and setup all use the primary database
+  clock to set and check deadlines.
 - A merge targets one repository and the exact source and destination
   branches and commits shown for review. For divergent histories, review
   checks additions against the computed merge tree in a private repository.
   Both review and publication use the same merge strategy. Review reports
   blocking paths and sparse targets separately. A sparse target cannot accept
-  merges. Publication verifies every incoming file in the staged checkout
+  merges. On full checkouts, review and publication check for edits hidden
+  by manual skip-worktree and assume-unchanged flags using a private index.
+  Publication verifies every incoming file in the staged checkout
   before moving originals. A failed publication leaves new files in place
   because other writers may already hold open descriptors.
   Only a completed merge containing the reviewed source counts as success.

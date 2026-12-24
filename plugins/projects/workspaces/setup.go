@@ -53,7 +53,7 @@ func (s *Service) planSetup(ctx context.Context, project store.Project, t *store
 	if err == nil {
 		result, err = sb.PopulateWorktree(ctx, tree)
 	}
-	run := &api.Setup{StartedAt: time.Now().UTC(), Copied: result.Copied}
+	run := &api.Setup{Copied: result.Copied}
 	delete(t.QueuedScripts, r.RepositoryID)
 	switch {
 	case err != nil:
@@ -90,7 +90,7 @@ func (s *Service) setupClock(ctx context.Context, spaces ...store.TaskSpace) (ti
 	for _, sp := range spaces {
 		for _, r := range sp.Repos {
 			if setupPending(r.Setup) {
-				return s.store.SetupTime(ctx)
+				return s.store.Now(ctx)
 			}
 		}
 	}
@@ -110,7 +110,7 @@ func (s *Service) setupView(ctx context.Context, t store.TaskSpace) (api.Space, 
 // repeat commands with unknown outcomes. The owner can inspect and retry.
 func exposeSetupProgress(t *store.TaskSpace, now time.Time) {
 	for i, r := range t.Repos {
-		if r.Setup != nil && r.Setup.State == api.SetupQueued && t.CheckoutUntil > time.Now().Unix() {
+		if r.Setup != nil && r.Setup.State == api.SetupQueued && t.CheckoutUntil > now.Unix() {
 			continue
 		}
 		if setupPending(r.Setup) && !setupActive(r, now) {
@@ -277,6 +277,6 @@ func (s *Service) canDispatchSetup(ctx context.Context, projectID, spaceID, repo
 	if r == nil || !r.Ready || r.Setup == nil || r.Setup.State != api.SetupRunning || !r.Setup.StartedAt.Equal(started) {
 		return false
 	}
-	now, err := s.store.SetupTime(ctx)
+	now, err := s.store.Now(ctx)
 	return err == nil && ctx.Err() == nil && setupActive(*r, now)
 }

@@ -3,6 +3,7 @@ package projects_test
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/google/uuid"
@@ -103,6 +104,10 @@ func TestSnapshotReceiptRequiresPublishedCopy(t *testing.T) {
 		t.Fatal(err)
 	}
 	check(true)
+	// With no repositories the original receipt hashed the same inputs.
+	// It must still recognize its published copy, and reject later edits.
+	stamp := filepath.Join(filepath.Dir(dest), ".snapshots", in.SpaceID)
+	write(t, stamp, strings.TrimPrefix(read(t, stamp), "v2:"))
 	write(t, f.path(source.ID, "notes"), "later")
 	check(true)
 	if read(t, filepath.Join(dest, "notes")) != "original" {

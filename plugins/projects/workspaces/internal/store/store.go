@@ -13,6 +13,7 @@ import (
 	"github.com/cocofhu/grasp/plugins/projects/workspaces/api"
 	"github.com/cocofhu/grasp/plugins/projects/workspaces/api/worktree"
 	"github.com/cocofhu/grasp/plugins/storage/database"
+	"github.com/cocofhu/grasp/plugins/storage/sqlutil"
 )
 
 type Store struct{ db database.Handle }
@@ -21,6 +22,19 @@ func New(db *gorm.DB) *Store { return &Store{db: database.NewHandle(db)} }
 
 func (s *Store) dbFor(ctx context.Context) *gorm.DB {
 	return s.db.For(ctx).WithContext(ctx)
+}
+
+// Now uses the same clock for every controller, including after lock waits.
+func (s *Store) Now(ctx context.Context) (time.Time, error) {
+	return databaseTime(s.dbFor(ctx))
+}
+
+func databaseTime(tx *gorm.DB) (time.Time, error) {
+	var millis int64
+	if err := tx.Raw("SELECT " + sqlutil.ClockMillis(tx)).Scan(&millis).Error; err != nil {
+		return time.Time{}, err
+	}
+	return time.UnixMilli(millis).UTC(), nil
 }
 
 func (s *Store) Project(ctx context.Context, user, projectID string) (Project, error) {
@@ -163,7 +177,9 @@ func (s *Store) Existing(ctx context.Context, user, requestID string) (Project, 
 }
 
 func available(db *gorm.DB) *gorm.DB {
-	return db.Where("checkout_until <= ?", time.Now().Unix())
+	// Checkout deadlines are persisted in seconds. Evaluate the predicate
+	// in the conditional write, including during setup and removal.
+	return db.Where("checkout_until <= (" + sqlutil.ClockMillis(db) + ") / 1000")
 }
 
 // Allow for prepare, receipt recovery and population (five minutes each).
@@ -176,7 +192,11 @@ const checkoutTimeout = 15 * time.Minute
 func (s *Store) Checkout(ctx context.Context, t *TaskSpace, repoID string, apply func(context.Context, CheckoutBinding)) error {
 	work, cancel := context.WithTimeout(ctx, checkoutTimeout)
 	defer cancel()
-	until := time.Now().Add(checkoutTimeout + time.Minute).Unix()
+	now, err := s.Now(work)
+	if err != nil {
+		return err
+	}
+	until := now.Add(checkoutTimeout + time.Minute).Unix()
 	claim := t.Revision + 1
 	reserve := available(s.dbFor(work)).Model(&TaskSpace{}).
 		Where("project_id = ? AND id = ? AND revision = ? AND removal_id = ?", t.ProjectID, t.ID, t.Revision, "").
@@ -193,7 +213,7 @@ func (s *Store) Checkout(ctx context.Context, t *TaskSpace, repoID string, apply
 	apply(work, binding)
 	next := *t
 	next.Revision = claim
-	err := s.dbFor(work).Transaction(func(tx *gorm.DB) error {
+	err = s.dbFor(work).Transaction(func(tx *gorm.DB) error {
 		if err := pinSetup(tx, &next, repoID); err != nil {
 			return err
 		}

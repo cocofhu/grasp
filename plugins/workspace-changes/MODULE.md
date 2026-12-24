@@ -39,6 +39,10 @@ A repository added after the first capture uses the starting commit from
 its checkout receipt. Persist each available starting tree and archive it.
 When Git has pruned a start, mark that member unavailable and retry the
 same commit on the next capture. Other members can still publish changes.
+If exporting a pack fails, initialization, refresh and final capture retry
+the recorded tree. They keep successful packs and the original baseline.
+Capture clears manual Git index flags on a private copy. Paths outside a
+sparse checkout may be absent without counting as deletions.
 
 ## In-process state
 

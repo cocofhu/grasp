@@ -326,3 +326,65 @@ func TestStaleComparisonCannotReplaceExpandedBaseline(t *testing.T) {
 		t.Fatalf("recreated deleted baseline: %v", err)
 	}
 }
+
+type interruptedExport struct {
+	*WorkspaceGit
+	exports map[string]int
+}
+
+func (g *interruptedExport) ExportWorkspaceTree(ctx context.Context, query worktree.Query) (io.ReadCloser, error) {
+	g.exports[query.Directory]++
+	if query.Directory == "web" && g.exports["web"] == 1 {
+		return nil, io.ErrUnexpectedEOF
+	}
+	return g.WorkspaceGit.ExportWorkspaceTree(ctx, query)
+}
+
+func TestRetryMissingBaselinePack(t *testing.T) {
+	for _, operation := range []string{"initialize", "refresh", "finish"} {
+		t.Run(operation, func(t *testing.T) {
+			ctx, git := t.Context(), localWorkspaceGit(t)
+			root := t.TempDir()
+			scope := changesapi.Scope{SpaceID: "space", Workspace: "workspace"}
+			for _, name := range []string{"web", "api"} {
+				dir := filepath.Join(root, name)
+				git(root, "init", "-b", "main", name)
+				git(dir, "commit", "--allow-empty", "-m", "initial")
+				scope.Repos = append(scope.Repos, changesapi.Repo{RepoDirName: name})
+			}
+			db := databasetest.TemporarySQLite(t)
+			s := New(db, 0, testOwners(db))
+			sb := &interruptedExport{&WorkspaceGit{Guest: &gateway.Sandbox{WorkspaceDir: root}}, make(map[string]int)}
+			draft := filepath.Join(root, "web", "draft")
+			if err := os.WriteFile(draft, []byte("original"), 0600); err != nil {
+				t.Fatal(err)
+			}
+			s.Initialize(ctx, sb, scope)
+			var before, after store.WorkspaceChangeBaseline
+			if err := s.scoped(db, scope).Take(&before).Error; err != nil || before.Trees["api"].Pack == "" || before.Trees["web"].Pack != "" {
+				t.Fatalf("expected partial archive: %+v %v", before, err)
+			}
+			if err := os.WriteFile(draft, []byte("edited"), 0600); err != nil {
+				t.Fatal(err)
+			}
+			switch operation {
+			case "initialize":
+				s.Initialize(ctx, sb, scope)
+			case "refresh":
+				if err := s.Refresh(ctx, sb, scope); err != nil {
+					t.Fatal(err)
+				}
+			case "finish":
+				s.Finish(ctx, sb, scope)
+			}
+			if err := s.scoped(db, scope).Take(&after).Error; err != nil {
+				t.Fatal(err)
+			}
+			web := after.Trees["web"]
+			if web.Pack == "" || web.ArchiveID == "" || web.Ref != before.Trees["web"].Ref ||
+				after.Trees["api"] != before.Trees["api"] || sb.exports["web"] != 2 || sb.exports["api"] != 1 {
+				t.Fatalf("retry replaced or missed the baseline: %+v exports=%v", after, sb.exports)
+			}
+		})
+	}
+}

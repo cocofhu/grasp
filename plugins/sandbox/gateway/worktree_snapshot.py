@@ -138,8 +138,11 @@ def copy_entries(source, dest, entries):
             (dest / rel).chmod(stat.S_IMODE(mode) & 0o777)
 
 
-def snapshot_digest(snapshot, plain, states):
-    # Bind the receipt to the request and to every file, index and commit.
+def snapshot_digest(snapshot, plain, states, *, legacy=False):
+    # An isolated copy starts at the source HEAD. Its receipt must not
+    # depend on a later edit to the repository's default clone branch.
+    if not legacy:
+        snapshot = dict(snapshot, members=[dict(member, defaultBranch="") for member in snapshot["members"]])
     digest = hashlib.sha256(json.dumps(snapshot, sort_keys=True).encode())
 
     def add_files(entries):
@@ -153,7 +156,7 @@ def snapshot_digest(snapshot, plain, states):
         if any(flags):
             digest.update(json.dumps([hashlib.sha256(paths).hexdigest() for paths in flags]).encode())
         add_files(entries)
-    return digest.hexdigest()
+    return ("" if legacy else "v2:") + digest.hexdigest()
 
 
 def snapshot_workspace(row):
@@ -175,7 +178,10 @@ def snapshot_workspace(row):
         plain = ordinary_files(target, names)
         states = [repo_files(target / member["repo"]) for member in members]
         with os.fdopen(os.open(receipt, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), "r") as stamp:
-            require(stamp.read(65) == snapshot_digest(snapshot, plain, states))
+            # Unversioned receipts bound the full checkout input. Verify
+            # those exactly as written, including the original default.
+            saved = stamp.read(68)
+            require(saved == snapshot_digest(snapshot, plain, states, legacy=len(saved) == 64))
         return results
     require(not row.get("verifyOnly"))
     source = space(snapshot["source"])

@@ -3,7 +3,6 @@ package projects
 import (
 	"context"
 	"net/http"
-	"time"
 
 	apperr "github.com/cocofhu/grasp/kernel/errors"
 	agentcodes "github.com/cocofhu/grasp/plugins/agent/api/errcodes"
@@ -29,9 +28,12 @@ func (s *Service) publishGitCatalog(ctx context.Context, project store.Project, 
 		if candidate != "" && !update.allowClone {
 			return nil
 		}
-		now := time.Now().Unix()
+		now, err := s.store.Now(work)
+		if err != nil {
+			return err
+		}
 		for _, space := range spaces {
-			if space.CheckoutUntil > now && space.CheckoutRepoID != "" {
+			if space.CheckoutUntil > now.Unix() && space.CheckoutRepoID != "" {
 				members[space.CheckoutRepoID] = true
 			}
 		}

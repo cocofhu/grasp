@@ -8,21 +8,7 @@ import (
 	"gorm.io/gorm/clause"
 
 	"github.com/cocofhu/grasp/plugins/projects/workspaces/api"
-	"github.com/cocofhu/grasp/plugins/storage/sqlutil"
 )
-
-// SetupTime uses the same clock for every controller, including after lock waits.
-func (s *Store) SetupTime(ctx context.Context) (time.Time, error) {
-	return setupTime(s.dbFor(ctx))
-}
-
-func setupTime(tx *gorm.DB) (time.Time, error) {
-	var millis int64
-	if err := tx.Raw("SELECT " + sqlutil.ClockMillis(tx)).Scan(&millis).Error; err != nil {
-		return time.Time{}, err
-	}
-	return time.UnixMilli(millis).UTC(), nil
-}
 
 // SaveSetupConfig fences simultaneous Git catalog changes on other replicas.
 func (s *Store) SaveSetupConfig(ctx context.Context, project *Project) error {
@@ -51,14 +37,14 @@ func (s *Store) UpdateSetup(ctx context.Context, projectID, spaceID string, chan
 		if current.RemovalID != "" {
 			return changed()
 		}
-		now, err := setupTime(tx)
+		now, err := databaseTime(tx)
 		if err != nil {
 			return err
 		}
 		if err := change(&current, now); err != nil {
 			return err
 		}
-		if current.CheckoutUntil <= time.Now().Unix() {
+		if current.CheckoutUntil <= now.Unix() {
 			return saveProgress(tx, &current)
 		}
 		return requireChanged(tx.Model(&current).Select("Repos", "QueuedScripts").Updates(&current), 1)
@@ -100,15 +86,15 @@ func pinSetup(tx *gorm.DB, space *TaskSpace, id string) error {
 		}
 		break
 	}
-	// Only newly queued or deliberately refreshed jobs have a zero timestamp.
+	// Stamp the population result and newly queued or refreshed jobs on the same clock.
 	var now time.Time
 	for _, r := range space.Repos {
-		if r.Setup == nil || r.Setup.State != api.SetupQueued || !r.Setup.StartedAt.IsZero() {
+		if r.Setup == nil || !r.Setup.StartedAt.IsZero() || r.RepositoryID != id && r.Setup.State != api.SetupQueued {
 			continue
 		}
 		if now.IsZero() {
 			var err error
-			now, err = setupTime(tx)
+			now, err = databaseTime(tx)
 			if err != nil {
 				return err
 			}

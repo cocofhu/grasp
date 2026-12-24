@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/google/uuid"
@@ -451,6 +452,9 @@ func recoverPublishedSnapshot(t *testing.T, coldMove bool) {
 	first := createPending(input)
 	input.Name, input.RequestID = "Next", uuid.NewString()
 	second := createPending(input)
+	// Both replays must verify the already published source HEAD, even if
+	// new checkouts would now use a different default branch.
+	f.repositories["web"].DefaultBranch = "release"
 	if coldMove {
 		coldRestoreProjectTo(t, f, t.TempDir())
 		if err := f.service.Validate(t.Context(), "alice", f.root.ID, f.sb); err != nil {
@@ -500,5 +504,42 @@ func TestLostCheckoutAfterDeletingSource(t *testing.T) {
 	}
 	if _, err = f.service.DeleteSpace(ctx, "alice", f.root.ID, child.ID, api.DeleteInput{}); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestCheckoutReservationUsesDatabaseTime(t *testing.T) {
+	f := newFixture(t, "web")
+	child := f.create(api.SpaceInput{Name: "Review"})
+	owner, peer := store.New(f.db), store.New(f.db)
+	project, err := owner.Project(t.Context(), "alice", f.root.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	current, err := owner.Space(t.Context(), f.root.ID, child.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = owner.Checkout(t.Context(), &current, "web", func(context.Context, store.CheckoutBinding) {
+		fast := time.Now().Add(17 * time.Minute)
+		synctest.Test(t, func(t *testing.T) {
+			time.Sleep(fast.Sub(time.Now()))
+			ctx := t.Context()
+			fresh, err := peer.Space(ctx, f.root.ID, child.ID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			status(t, peer.BeginRemoval(ctx, &project, []store.TaskSpace{fresh}, uuid.NewString(), func(context.Context) error { return nil }), 409)
+			// A setup transition may publish independently, but must
+			// preserve the checkout revision until its owner completes.
+			if err := peer.UpdateSetup(ctx, project.ID, child.ID, func(space *store.TaskSpace, now time.Time) error {
+				space.Repos[0].Setup = &api.Setup{State: api.SetupSucceeded, StartedAt: now}
+				return nil
+			}); err != nil {
+				t.Fatal(err)
+			}
+		})
+	})
+	if err != nil || current.CheckoutUntil != 0 || current.Repos[0].Setup == nil {
+		t.Fatalf("lost checkout or setup after peer transition: %+v %v", current, err)
 	}
 }

@@ -199,3 +199,34 @@ fi`)
 		})
 	}
 }
+
+func TestMergeRechecksHiddenTrackedEdits(t *testing.T) {
+	for _, side := range []string{"source", "target"} {
+		t.Run(side, func(t *testing.T) {
+			f := newFixture(t, "web")
+			child := f.create(api.SpaceInput{Name: "Prices"})
+			f.commit(child.ID, "web", "150")
+			repo := f.path(child.ID, "web")
+			if side == "target" {
+				repo = f.path("", "web")
+			}
+			f.git(repo, "update-index", "--skip-worktree", "price.txt")
+			before := f.review(child, "web")
+			if !before.Mergeable {
+				t.Fatalf("unchanged tracked file blocked review: %+v", before)
+			}
+			index := f.git(repo, "ls-files", "-v", "--stage", "price.txt")
+			draft := filepath.Join(repo, "price.txt")
+			write(t, draft, "draft\n")
+			review := f.review(child, "web")
+			if review.Mergeable || review.Dirty != (side == "source") || review.TargetDirty != (side == "target") {
+				t.Fatalf("missed local edit: %+v", review)
+			}
+			f.merge(child, before, 409)
+			if read(t, draft) != "draft\n" || f.git(repo, "ls-files", "-v", "--stage", "price.txt") != index ||
+				f.git(f.path("", "web"), "rev-parse", "HEAD") != before.TargetSHA {
+				t.Fatal("blocked merge changed the draft, index, or target branch")
+			}
+		})
+	}
+}

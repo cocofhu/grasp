@@ -252,3 +252,55 @@ func checkTurnFileDiffs(t *testing.T, diffs []worktree.FileDiff) {
 		t.Fatalf("could not read filename containing separators: %+v", unusual)
 	}
 }
+
+func TestCaptureManualAndSparseSkipWorktree(t *testing.T) {
+	git, root := localWorkspaceGit(t), t.TempDir()
+	git(root, "init", "-b", "main", "web")
+	repo := filepath.Join(root, "web")
+	if err := os.Mkdir(filepath.Join(repo, "omitted"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	note := "omitted/note"
+	write := func(name, content string) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(repo, name), []byte(content), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("regular", "base")
+	write(note, "original")
+	git(repo, "add", ".")
+	git(repo, "commit", "-m", "initial")
+	sb := &WorkspaceGit{Guest: &gateway.Sandbox{WorkspaceDir: root}}
+	check := func(want string) {
+		t.Helper()
+		index := filepath.Join(repo, ".git", "index")
+		before, err := os.ReadFile(index)
+		if err != nil {
+			t.Fatal(err)
+		}
+		trees, err := sb.CaptureWorkspaceTrees(t.Context(), []worktree.Query{{Directory: "web"}})
+		if err != nil || len(trees) != 1 || trees[0].Unavailable || git(repo, "show", trees[0].Ref+":"+note) != want {
+			t.Fatalf("expected %q in captured tree: %+v %v", want, trees, err)
+		}
+		after, err := os.ReadFile(index)
+		if err != nil || !bytes.Equal(before, after) {
+			t.Fatalf("capturing changed the live index: %v", err)
+		}
+	}
+	git(repo, "update-index", "--skip-worktree", note)
+	write(note, "edited")
+	check("edited")
+	git(repo, "update-index", "--assume-unchanged", note)
+	check("edited")
+	git(repo, "update-index", "--no-assume-unchanged", note)
+	git(repo, "update-index", "--no-skip-worktree", note)
+	git(repo, "restore", note)
+	git(repo, "sparse-checkout", "init", "--cone")
+	git(repo, "sparse-checkout", "set", "selected")
+	if _, err := os.Stat(filepath.Join(repo, note)); !os.IsNotExist(err) {
+		t.Fatalf("expected sparse path to be absent: %v", err)
+	}
+	write("regular", "edited")
+	check("original")
+}

@@ -62,6 +62,18 @@ func (s *Service) publishBaseline(ctx context.Context, scope changesapi.Scope, r
 }
 
 func (s *Service) archiveBaseline(ctx context.Context, sb worktree.Snapshots, scope changesapi.Scope, row *store.WorkspaceChangeBaseline) error {
+	// A transient export failure leaves a valid tree without a pack.
+	// Retry that exact tree, without re-sampling an edited checkout.
+	var pending []worktree.Query
+	for _, repo := range scope.Repos {
+		dir := directory(repo)
+		if tree := row.Trees[dir]; tree.Ref != "" && tree.Pack == "" {
+			pending = append(pending, worktree.Query{Directory: dir, From: tree.Ref})
+		}
+	}
+	if len(pending) == 0 {
+		return nil
+	}
 	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
 	release, err := s.acquire(ctx)
@@ -74,26 +86,28 @@ func (s *Service) archiveBaseline(ctx context.Context, sb worktree.Snapshots, sc
 		return err
 	}
 	archiveID := uuid.NewString()
-	archiveCtx, err := s.stageArchive(ctx, archiveID)
-	if err != nil {
-		return err
-	}
+	var archiveCtx context.Context
 	published := false
 	defer func() {
-		if !published {
+		if archiveCtx != nil && !published {
 			s.abandonArchive(ctx, archiveID)
 		}
 	}()
 	var failures []error
 	var publishedPack bool
-	for _, repo := range scope.Repos {
-		dir := directory(repo)
+	for _, query := range pending {
+		dir := query.Directory
 		tree := row.Trees[dir]
-		if tree.Ref == "" || tree.Pack != "" {
-			continue
-		}
-		query := worktree.Query{Directory: dir, From: tree.Ref}
 		pack, err := sb.ExportWorkspaceTree(ctx, query)
+		// An unavailable tree has no stream to persist. Only create the
+		// archive and cleanup record before writing the first actual pack.
+		if err == nil && archiveCtx == nil {
+			archiveCtx, err = s.stageArchive(ctx, archiveID)
+			if err != nil {
+				_ = pack.Close()
+				return errors.Join(err, errors.Join(failures...))
+			}
+		}
 		if err == nil {
 			tree.Pack, _, err = store.PutBounded(archiveCtx, pack, filestore.Binary, s.maxPackBytes)
 			_ = pack.Close()
@@ -171,15 +185,12 @@ func (s *Service) extendBaseline(ctx context.Context, sb worktree.Snapshots, sco
 	if len(row.Trees) == 0 {
 		return nil
 	}
-	missing := scope
-	missing.Repos = nil
 	var queries []worktree.Query
 	for _, r := range scope.Repos {
 		dir := directory(r)
 		if _, ok := row.Trees[dir]; ok || r.BaseSHA == "" {
 			continue
 		}
-		missing.Repos = append(missing.Repos, r)
 		queries = append(queries, baselineQuery(scope, dir, r.BaseSHA))
 	}
 	if len(queries) == 0 {
@@ -190,9 +201,5 @@ func (s *Service) extendBaseline(ctx context.Context, sb worktree.Snapshots, sco
 		return err
 	}
 	maps.Copy(row.Trees, added)
-	if err := s.saveBaseline(ctx, scope, row); err != nil {
-		return err
-	}
-	s.report(scope, s.archiveBaseline(ctx, sb, missing, row))
-	return nil
+	return s.saveBaseline(ctx, scope, row)
 }

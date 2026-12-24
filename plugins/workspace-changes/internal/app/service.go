@@ -100,8 +100,11 @@ func (s *Service) Initialize(ctx context.Context, sb worktree.Snapshots, scope c
 			s.report(scope, err)
 			return
 		}
-		row = live
-		s.report(scope, s.extendBaseline(captureCtx, sb, scope, &row))
+		if err := s.extendBaseline(captureCtx, sb, scope, &live); err != nil {
+			s.report(scope, err)
+			return
+		}
+		s.report(scope, s.archiveBaseline(ctx, sb, scope, &live))
 		return
 	}
 	queries := make([]worktree.Query, len(scope.Repos))
@@ -201,7 +204,9 @@ func (s *Service) record(ctx context.Context, sb worktree.Snapshots, scope chang
 	if err != nil {
 		return nil, err
 	}
-	return s.compare(ctx, sb, scope, baseline.Trees, after, revision)
+	item, err := s.compare(ctx, sb, scope, baseline.Trees, after, revision)
+	s.report(scope, s.archiveBaseline(ctx, sb, scope, &baseline))
+	return item, err
 }
 
 func (s *Service) compare(ctx context.Context, sb worktree.Snapshots, scope changesapi.Scope, before, after changesapi.Trees, revision int64) (*store.WorkspaceChangeSnapshot, error) {

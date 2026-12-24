@@ -7,6 +7,7 @@ import (
 	"slices"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/google/uuid"
@@ -109,15 +110,20 @@ func TestCatalogPublicationReleasesProjectOnFailure(t *testing.T) {
 		if current.GitCatalogUntil == 0 {
 			t.Fatal("publisher has no reservation")
 		}
-		wait, cancel := context.WithTimeout(ctx, 100*time.Millisecond)
-		defer cancel()
-		err := peer.WithGitCatalog(wait, project, func(context.Context, store.Project, []store.TaskSpace) error {
-			t.Fatal("two publishers entered the same project")
-			return nil
+		// The other controller's local time is past the entire lease.
+		fast := time.Now().Add(7 * time.Minute)
+		synctest.Test(t, func(t *testing.T) {
+			time.Sleep(fast.Sub(time.Now()))
+			wait, cancel := context.WithTimeout(t.Context(), 100*time.Millisecond)
+			defer cancel()
+			err := peer.WithGitCatalog(wait, project, func(context.Context, store.Project, []store.TaskSpace) error {
+				t.Fatal("two publishers entered the same project")
+				return nil
+			})
+			if !errors.Is(err, context.DeadlineExceeded) {
+				t.Fatalf("competing publisher: %v", err)
+			}
 		})
-		if !errors.Is(err, context.DeadlineExceeded) {
-			t.Fatalf("competing publisher: %v", err)
-		}
 		return failed
 	})
 	if !errors.Is(err, failed) {
