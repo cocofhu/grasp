@@ -13,6 +13,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
+	"github.com/cocofhu/grasp/internal/plugintest"
 	apperr "github.com/cocofhu/grasp/kernel/errors"
 	"github.com/cocofhu/grasp/plugins/artifact/httpapi"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/attachments"
@@ -73,6 +74,7 @@ func startDoctor(t *testing.T, host *mcp.Host, store *doctorStore) (map[string]s
 }
 
 func TestDoctorCleanupWaitsForWriteAndRetries(t *testing.T) {
+	plugintest.Requires(t, "artifact")
 	synctest.Test(t, func(t *testing.T) {
 		host := mcp.NewTransport()
 		defer host.Stop()
