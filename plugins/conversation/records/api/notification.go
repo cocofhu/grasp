@@ -1,14 +1,10 @@
 package api
 
-import "time"
+import "gorm.io/gorm/clause"
 
-// TerminalSession is the account-scoped projection used by the inbox.
-type TerminalSession struct {
-	ID, Title, Status    string
-	CreatedAt, UpdatedAt time.Time
-	ClosedAt             *time.Time
-}
-
+// NotificationSource supplies a scoped, composable relation for the inbox.
+// The relation exposes id, title, status, created_at, updated_at, closed_at
+// and the effective finished_at used for both ordering and read markers.
 type NotificationSource interface {
-	TerminalSessions(user, sessionID string) ([]TerminalSession, error)
+	TerminalSessions(user, sessionID string) clause.Expression
 }

@@ -6,11 +6,11 @@ Shared platform services.
 
 ## Responsibilities
 
-The inbox lists the signed-in account’s closed and failed sessions. The [session query](../records/internal/store/notification.go) supplies titles, status and timestamps in descending order of last update and session ID. The service computes read counts before filtering and pagination.
+The inbox lists the signed-in account’s closed and failed sessions. The [session projection](../records/internal/store/notification.go) restricts rows to the account and terminal states. The [inbox store](internal/store/inbox.go) joins those rows with the account's markers. A single read snapshot supplies global counts and the requested page. Sorting uses the closure time, falling back to the last update and then creation time, with descending session ID as the tie breaker. SQLite compares whole seconds in UTC and retains the original fractional precision.
 
-First access establishes the account baseline. Older items count as read. A single read request includes `sessionId`. The service checks ownership and terminal status before writing a marker. Mark-all reads the account’s unread items on the server. A unique account and session key makes repeat writes idempotent.
+First access establishes the account baseline. Older items count as read. A single read request includes `sessionId`. The service checks ownership and terminal status before writing a marker. Mark-all selects unread completions and writes their timestamps in one statement. The unique account and session key makes repeat writes idempotent. A marker can only advance. A new run that ends later becomes unread again.
 
-The [HTTP adapter](httpapi/notifications.go) serves `GET /api/notifications`, `POST /api/notifications/read` and `POST /api/notifications/read-all` behind the browser session middleware.
+The [HTTP adapter](httpapi/notifications.go) serves `GET /api/notifications`, `POST /api/notifications/read` and `POST /api/notifications/read-all` behind the browser session middleware. The service returns the session states `closed` and `error`. The HTTP adapter maps them to the existing wire values `completed` and `failed`. A closed session can include a manual stop.
 
 ## Owned tables
 

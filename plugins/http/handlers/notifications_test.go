@@ -116,6 +116,9 @@ func TestNotificationHandlersIsolationAndMarkAll(t *testing.T) {
 	}
 	var aUnread, bUnread bool
 	for _, it := range alice.Items {
+		if want := map[string]string{"r1": "completed", "r2": "failed"}[it.SessionID]; it.Status != want || want == "" {
+			t.Fatalf("notification %s has status %q, expected %q", it.SessionID, it.Status, want)
+		}
 		if it.SessionID == "r1" {
 			aUnread = it.Unread
 		}

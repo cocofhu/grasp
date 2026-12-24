@@ -16,7 +16,6 @@ import (
 type notificationFilter string
 
 const (
-	notificationFilterAll    notificationFilter = "all"
 	notificationFilterUnread notificationFilter = "unread"
 	notificationFilterRead   notificationFilter = "read"
 )
@@ -45,14 +44,12 @@ func (s *Service) ListPage(username, filter string, page, pageSize int) (api.Pag
 		return api.Page{}, err
 	}
 
-	filter = strings.TrimSpace(strings.ToLower(filter))
-	if filter == "" {
-		filter = "all"
-	}
-	switch filter {
-	case string(notificationFilterAll), string(notificationFilterUnread), string(notificationFilterRead):
-	default:
-		filter = "all"
+	var unread *bool
+	switch notificationFilter(strings.TrimSpace(strings.ToLower(filter))) {
+	case notificationFilterUnread:
+		unread = new(true)
+	case notificationFilterRead:
+		unread = new(false)
 	}
 	if page < 1 {
 		page = 1
@@ -61,52 +58,20 @@ func (s *Service) ListPage(username, filter string, page, pageSize int) (api.Pag
 		pageSize = api.DefaultPageSize
 	}
 
-	enriched, err := s.buildEnrichedList(username, enabledAt)
+	result, err := s.store.Page(username, s.source.TerminalSessions(username, ""), enabledAt, unread, page, pageSize)
 	if err != nil {
 		return api.Page{}, err
 	}
-
-	var allCount, unreadCount, readCount int64
-	filtered := make([]api.Item, 0, len(enriched))
-	for _, e := range enriched {
-		allCount++
-		if e.Unread {
-			unreadCount++
-		} else {
-			readCount++
-		}
-		switch filter {
-		case string(notificationFilterUnread):
-			if e.Unread {
-				filtered = append(filtered, e)
-			}
-		case string(notificationFilterRead):
-			if !e.Unread {
-				filtered = append(filtered, e)
-			}
-		default:
-			filtered = append(filtered, e)
-		}
+	items := make([]api.Item, 0, len(result.Rows))
+	for _, row := range result.Rows {
+		done := row.CompletedAt()
+		items = append(items, api.Item{SessionID: row.ID, Title: row.Title, Status: row.Status,
+			StartedAt: formatTimeUTC(row.CreatedAt), FinishedApprox: formatTimeUTC(done),
+			Unread: row.Unread, BeforeBaseline: !done.IsZero() && !done.After(enabledAt)})
 	}
-
-	total := int64(len(filtered))
-	start := len(filtered)
-	if page-1 <= len(filtered)/pageSize {
-		start = (page - 1) * pageSize
-	}
-	end := start + min(pageSize, len(filtered)-start)
-
-	items := make([]api.Item, 0, end-start)
-	items = append(items, filtered[start:end]...)
-
 	return api.Page{
-		Items:       items,
-		Page:        page,
-		PageSize:    pageSize,
-		Total:       total,
-		AllCount:    allCount,
-		UnreadCount: unreadCount,
-		ReadCount:   readCount,
+		Items: items, Page: page, PageSize: pageSize, Total: result.Total,
+		AllCount: result.AllCount, UnreadCount: result.UnreadCount, ReadCount: result.AllCount - result.UnreadCount,
 	}, nil
 }
 
@@ -138,57 +103,11 @@ func (s *Service) markCompletions(username, sessionID string) error {
 	if err != nil {
 		return err
 	}
-	rows, read, err := s.completions(username, sessionID)
-	if err != nil {
-		return err
+	var after *time.Time
+	if sessionID == "" {
+		after = &enabledAt
 	}
-	for _, row := range rows {
-		done := completedAt(row)
-		if done.After(read[row.ID]) && (sessionID != "" || done.After(enabledAt)) {
-			if err := s.store.MarkRead(username, row.ID, done); err != nil {
-				return err
-			}
-		}
-	}
-	return nil
-}
-
-func completedAt(row conversationapi.TerminalSession) time.Time {
-	if row.ClosedAt != nil {
-		return *row.ClosedAt
-	}
-	if !row.UpdatedAt.IsZero() {
-		return row.UpdatedAt
-	}
-	return row.CreatedAt
-}
-
-func (s *Service) completions(username, sessionID string) ([]conversationapi.TerminalSession, map[string]time.Time, error) {
-	rows, err := s.source.TerminalSessions(username, sessionID)
-	if err != nil {
-		return nil, nil, err
-	}
-	ids := make([]string, len(rows))
-	for i, row := range rows {
-		ids[i] = row.ID
-	}
-	read, err := s.store.ReadTimes(username, ids)
-	return rows, read, err
-}
-
-func (s *Service) buildEnrichedList(username string, enabledAt time.Time) ([]api.Item, error) {
-	rows, read, err := s.completions(username, "")
-	if err != nil {
-		return nil, err
-	}
-	items := make([]api.Item, 0, len(rows))
-	for _, row := range rows {
-		done := completedAt(row)
-		items = append(items, api.Item{SessionID: row.ID, Title: row.Title, Status: row.Status,
-			StartedAt: formatTimeUTC(row.CreatedAt), FinishedApprox: formatTimeUTC(done),
-			Unread: done.After(read[row.ID]) && done.After(enabledAt), BeforeBaseline: !done.IsZero() && !done.After(enabledAt)})
-	}
-	return items, nil
+	return s.store.MarkRead(username, s.source.TerminalSessions(username, sessionID), after)
 }
 
 func requireUsername(username string) (string, error) {

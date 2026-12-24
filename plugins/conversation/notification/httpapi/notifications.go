@@ -4,6 +4,7 @@ package httpapi
 import (
 	"errors"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -12,10 +13,16 @@ import (
 	apperr "github.com/cocofhu/grasp/kernel/errors"
 	conversationcodes "github.com/cocofhu/grasp/plugins/conversation/api/errcodes"
 	notificationapi "github.com/cocofhu/grasp/plugins/conversation/notification/api"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
 )
 
 // statusOK acknowledges a successful marker write.
 const statusOK = "ok"
+
+const (
+	statusCompleted = "completed"
+	statusFailed    = "failed"
+)
 
 var errUnavailable = apperr.New(http.StatusServiceUnavailable, conversationcodes.NotificationsUnavailable, "notifications unavailable", nil)
 
@@ -94,6 +101,20 @@ func (h handlers) list(c *gin.Context) {
 	if err != nil {
 		h.fail(c, err)
 		return
+	}
+	// Keep the lifecycle state inside the service. Only the wire contract
+	// calls a closed session completed, regardless of the task outcome.
+	result.Items = slices.Clone(result.Items)
+	for i := range result.Items {
+		switch sessionstate.Status(result.Items[i].Status) {
+		case sessionstate.Closed:
+			result.Items[i].Status = statusCompleted
+		case sessionstate.Error:
+			result.Items[i].Status = statusFailed
+		default:
+			h.fail(c, errUnavailable)
+			return
+		}
 	}
 	if result.Items == nil {
 		result.Items = []notificationapi.Item{}

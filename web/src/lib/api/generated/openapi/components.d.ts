@@ -1291,12 +1291,15 @@ export interface components {
         NotificationItem: {
             /** @description The session finished at or before the account baseline, so it is read without an explicit marker. */
             beforeBaseline: boolean;
-            /** @description RFC 3339 approximation based on the start and recorded duration, or an empty string when unavailable. */
+            /** @description RFC 3339 closure time, falling back to the last update and then the creation time. Empty when unavailable. */
             finishedApprox: string;
             sessionId: string;
             /** @description RFC 3339 timestamp, or an empty string when unavailable. */
             startedAt: string;
-            /** @enum {string} */
+            /**
+             * @description A closed session is completed, including a manual close. A session in the error state is failed.
+             * @enum {string}
+             */
             status: "completed" | "failed";
             title: string;
             /** @description The display title substitutes the session identifier for progress wording. */

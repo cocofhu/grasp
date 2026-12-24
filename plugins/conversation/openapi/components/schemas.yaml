@@ -54,7 +54,10 @@ NotificationItem:
   required: [sessionId, status, title, titleNeutral, startedAt, finishedApprox, unread, beforeBaseline]
   properties:
     sessionId: {type: string}
-    status: {type: string, enum: [completed, failed]}
+    status:
+      type: string
+      enum: [completed, failed]
+      description: A closed session is completed, including a manual close. A session in the error state is failed.
     title: {type: string}
     titleNeutral:
       type: boolean
@@ -64,7 +67,7 @@ NotificationItem:
       description: RFC 3339 timestamp, or an empty string when unavailable.
     finishedApprox:
       type: string
-      description: RFC 3339 approximation based on the start and recorded duration, or an empty string when unavailable.
+      description: RFC 3339 closure time, falling back to the last update and then the creation time. Empty when unavailable.
     unread: {type: boolean}
     beforeBaseline:
       type: boolean
