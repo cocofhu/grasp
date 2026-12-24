@@ -98,3 +98,59 @@ func TestEqualTimestampsAcrossGrowingPrefixes(t *testing.T) {
 		}
 	}
 }
+
+func TestRecentSharedCredentialPagination(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/search/issues" {
+			q := r.URL.Query().Get("q")
+			count := 0
+			if strings.Contains(q, "repo:org/four") && strings.Contains(q, "is:issue") {
+				count = 30
+			}
+			_, _ = fmt.Fprintf(w, `{"total_count":%d,"items":[]}`, count)
+			return
+		}
+		var rows []string
+		switch r.URL.Path {
+		case "/repos/org/one/issues", "/repos/org/four/issues":
+			for n := range 15 {
+				rows = append(rows, fmt.Sprintf(`{"number":%d,"title":"item","updated_at":"2026-01-%02dT00:00:00Z"}`, n+1, 15-n))
+			}
+		case "/repos/org/broken/issues":
+			w.WriteHeader(http.StatusServiceUnavailable)
+			return
+		}
+		_, _ = fmt.Fprintf(w, "[%s]", strings.Join(rows, ","))
+	}))
+	defer server.Close()
+	client := NewReferenceClient(server.URL, server.Client())
+	var req githubSearchRequest
+	for _, name := range []string{"one", "two", "three", "four"} {
+		req.Repos = append(req.Repos, githubRepo{Owner: "org", Repo: name})
+	}
+	first, err := client.Search(t.Context(), req, nil)
+	if err != nil || first.NextPage != 2 || len(first.Items) != 20 || first.Incomplete || searchCounts(first) != "30/0" {
+		t.Fatalf("first: %+v %v", first, err)
+	}
+	req.Page = first.NextPage
+	second, err := client.Search(t.Context(), req, nil)
+	if err != nil || second.NextPage != 0 || len(second.Items) != 10 || second.Incomplete {
+		t.Fatalf("second: %+v %v", second, err)
+	}
+	seen := map[string]bool{}
+	for _, item := range append(first.Items, second.Items...) {
+		if seen[item.Target] {
+			t.Fatal("repeat", item.Target)
+		}
+		seen[item.Target] = true
+	}
+	if !seen["org/four#15"] {
+		t.Fatal("missing fourth repository", seen)
+	}
+	req.Page = 1
+	req.Repos = append(req.Repos, githubRepo{Owner: "org", Repo: "broken"})
+	partial, err := client.Search(t.Context(), req, nil)
+	if err != nil || !partial.Incomplete || len(partial.Items) != 20 || partial.Counts != nil {
+		t.Fatalf("partial: %+v %v", partial, err)
+	}
+}

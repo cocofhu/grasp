@@ -366,14 +366,7 @@ func (c *githubRefClient) searchRepositoryPage(ctx context.Context, req githubSe
 		// The issues endpoint mixes both kinds, so one kind can be missing
 		// from every page we may load; a single kind lists through search.
 		if kind == gitref.ReferenceKindUnset || c.searchExhausted(token) {
-			res, err := c.recent(ctx, req.Repos, req.State, upstreamPage, size, want, token)
-			if err != nil {
-				return githubSearchResult{}, err
-			}
-			if page == 1 {
-				res.Counts = c.counts(ctx, req.Repos, req.State, nil, "", token, nil)
-			}
-			return res, nil
+			return c.recentPage(ctx, req, page, want, token, grouped)
 		}
 		sortParam = "&sort=updated&order=desc"
 	} else {
@@ -500,6 +493,26 @@ func (c *githubRefClient) counts(ctx context.Context, repos []githubRepo, state 
 	return &githubCounts{Issue: totals[0], PR: totals[1]}
 }
 
+// Each repository's issues endpoint paginates independently, even for
+// repositories that share a credential. Merge prefixes before slicing.
+func (c *githubRefClient) recentPage(ctx context.Context, req githubSearchRequest, page int, want map[gitref.ReferenceKind]bool, token string, grouped bool) (githubSearchResult, error) {
+	upstream, size := page, githubPageSize
+	if grouped || len(req.Repos) > 1 {
+		upstream, size = 1, page*githubPageSize
+	}
+	res, err := c.recent(ctx, req.Repos, req.State, upstream, size, want, token)
+	if err != nil {
+		return githubSearchResult{}, err
+	}
+	if page == 1 && !res.Incomplete {
+		res.Counts = c.counts(ctx, req.Repos, req.State, nil, "", token, nil)
+	}
+	if !grouped && len(req.Repos) > 1 {
+		return mergeRepositoryPages([]repositoryBatch{{page: res}}, page)
+	}
+	return res, nil
+}
+
 // recent lists recently updated items without search quota; the issues
 // endpoint returns issues and pull requests together.
 func (c *githubRefClient) recent(ctx context.Context, repos []githubRepo, state string, page, size int, want map[gitref.ReferenceKind]bool, token string) (githubSearchResult, error) {
@@ -507,13 +520,23 @@ func (c *githubRefClient) recent(ctx context.Context, repos []githubRepo, state 
 		state = "open"
 	}
 	res := githubSearchResult{Items: []githubItem{}, Source: string(referenceSearchSourceRecent)}
-	for _, r := range repos[:min(len(repos), 3)] {
+	var firstErr error
+	var succeeded bool
+	for _, r := range repos {
 		var body []githubIssue
 		path := fmt.Sprintf("/repos/%s/%s/issues?state=%s&sort=updated&direction=desc&per_page=%d&page=%d",
 			url.PathEscape(r.Owner), url.PathEscape(r.Repo), state, size, page)
 		if err := c.get(ctx, path, token, &body); err != nil {
-			return githubSearchResult{}, err
+			if ctx.Err() != nil {
+				return githubSearchResult{}, ctx.Err()
+			}
+			if firstErr == nil {
+				firstErr = err
+			}
+			res.Incomplete = true
+			continue
 		}
+		succeeded = true
 		if len(body) >= size && page*size < githubMaxDepth {
 			res.NextPage = page + 1
 		}
@@ -522,6 +545,9 @@ func (c *githubRefClient) recent(ctx context.Context, repos []githubRepo, state 
 				res.Items = append(res.Items, item)
 			}
 		}
+	}
+	if !succeeded && firstErr != nil {
+		return githubSearchResult{}, firstErr
 	}
 	sort.SliceStable(res.Items, func(i, j int) bool { return res.Items[i].UpdatedAt > res.Items[j].UpdatedAt })
 	return res, nil
