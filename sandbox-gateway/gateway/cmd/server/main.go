@@ -108,7 +108,8 @@ func runGateway(parent context.Context, cfg *config.Config, pool service.Pool, a
 		}
 		defer coord.Close()
 		st.C = coord
-	} else if err := cluster.CheckPlain(parent, pg); err != nil {
+	}
+	if err := st.Prepare(parent); err != nil {
 		return err
 	}
 	if err := pool.ValidateStore(parent, st); err != nil {
@@ -140,12 +141,13 @@ func runGateway(parent context.Context, cfg *config.Config, pool service.Pool, a
 	background.Go(func() {
 		tick := time.NewTicker(30 * time.Second)
 		defer tick.Stop()
+		run := svc.ReconcileOnStartup
 		for {
 			scan, cancel := context.WithTimeout(ctx, 2*time.Minute)
-			coord.Periodic(scan, "reconcile", 50*time.Second, svc.ReconcileOnStartup)
+			coord.Periodic(scan, "reconcile", 50*time.Second, run)
 			cancel()
 			if coord == nil {
-				return
+				run = svc.RetryReinstallProbes
 			}
 			select {
 			case <-ctx.Done():

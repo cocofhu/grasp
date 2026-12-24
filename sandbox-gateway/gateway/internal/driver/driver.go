@@ -63,6 +63,12 @@ type Spec struct {
 	Resources    Resources         // CPU / memory / disk limits
 }
 
+// ReinstallValidator checks driver-specific options without changing any
+// workload. The service calls it before issuing new Runtime credentials.
+type ReinstallValidator interface {
+	ValidateReinstall(spec Spec, preserveData bool) error
+}
+
 // ReinstallObserver reads the generation of the actual workload after an
 // interrupted replacement. An old workload can still be running under the same ID.
 type ReinstallObserver interface {

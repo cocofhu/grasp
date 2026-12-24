@@ -58,10 +58,11 @@ type SandboxService struct {
 
 	// imagePullMu + imagePullWait dedupe concurrent pulls of the same image
 	// so multiple Creates share one docker pull (plan g2.2 / f9).
-	imagePullMu    sync.Mutex
-	imagePullWait  map[string]*imagePullFlight
-	lifecycleLocks sync.Map
-	fileStops      sync.Map
+	imagePullMu     sync.Mutex
+	imagePullWait   map[string]*imagePullFlight
+	lifecycleLocks  sync.Map
+	fileStops       sync.Map
+	retryReinstalls sync.Map // interrupted outbound replacements awaiting a probe
 	// Process-local attempts distinguish an active async handoff from a
 	// creating record left behind by an earlier crashed gateway process.
 	provisioning sync.Map
@@ -402,6 +403,10 @@ func (s *SandboxService) lookup(ctx context.Context, idOrName string) (*models.S
 	return s.store.GetByName(ctx, idOrName)
 }
 
+// ErrReinstallRejected is a synchronous validation failure. No new
+// credentials or replacement intent have been persisted.
+var ErrReinstallRejected = errors.New("unsupported reinstall request")
+
 // Reinstall rebuilds the sandbox workload. preserveData keeps the data PVC
 // (kubernetes) / anonymous volumes (docker); workspace wipe deletes them.
 // Host-mounted shared config (ConfigInject.HostPath / .cursor) is never removed.
@@ -430,6 +435,11 @@ func (s *SandboxService) Reinstall(ctx context.Context, id string, preserveData 
 	spec, err := s.specForStart(sb)
 	if err != nil {
 		return err
+	}
+	if validator, ok := s.drv.(driver.ReinstallValidator); ok {
+		if err := validator.ValidateReinstall(spec, preserveData); err != nil {
+			return fmt.Errorf("%w: %w", ErrReinstallRejected, err)
+		}
 	}
 	if err := s.cfg.Pool.attach(id, spec.Env, spec.Labels); err != nil {
 		return err
@@ -735,8 +745,12 @@ func (s *SandboxService) reconcileOne(ctx context.Context, id string) {
 	}
 	sb, err := s.store.Get(ctx, id)
 	if err != nil {
+		if errors.Is(err, store.ErrNotFound) {
+			s.retryReinstalls.Delete(id)
+		}
 		return
 	}
+	s.retryReinstalls.Delete(id)
 	// Only the lifecycle operation itself can confirm save/delete completion.
 	if sb.Status == models.StatusDeleting || sb.Status == models.StatusStopping {
 		return

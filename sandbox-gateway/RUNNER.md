@@ -63,13 +63,15 @@ of the pool needs identical values for these variables.
 | `SBGW_REDIS_URL` | Redis URL for lifecycle coordination |
 | `SBGW_STATE_KEY` | Base64 encoding of 32 random bytes, generated once |
 
-The first replica atomically stores an encrypted verification record bound to
-the installation. Each replica authenticates it on startup and during readiness
-checks, even before the first sandbox is created. Changing the key alone
+At startup, the first gateway to initialize the database records its
+storage mode under a PostgreSQL lock. Plaintext and encrypted gateways
+cannot share a database, even before the first sandbox is created or
+after the last one has been deleted. To switch modes, provision a new
+empty database.
+
+In encrypted mode, each replica authenticates the installation's verification
+record on startup and during readiness checks. Changing the key alone
 will prevent startup. Restore the original key with the database.
-First-time encryption is only available for empty installations. An
-attempt to enable it over an existing plaintext store leaves the store
-unchanged.
 
 E2B also requires these settings in outbound mode. Back up the key
 separately. The database holds encrypted provider credentials, pending
@@ -84,10 +86,17 @@ Redis failover. Losing that connection cancels the affected operation.
 A periodic recovery pass skips busy guests and checks each interrupted
 creation once. Subsequent passes pick up work that is still pending.
 If a reinstall was interrupted, the gateway checks the replacement ID
-on the provider workload. A mismatch leaves the sandbox in an error
-state. Verify the workspace retention choice before retrying reinstall.
-E2B lease probes have a time budget based on the available lease and
-batch size. Cleanup runs separately from renewals.
+on the provider workload. A temporary lookup failure schedules another
+check without replaying the reinstall. A mismatch leaves the sandbox in
+an error state. Verify the workspace retention choice before retrying.
+
+For E2B, a reinstall request with `preserveData=true` returns HTTP 400
+before changing the running instance's Runtime credentials. The gateway
+never retries these requests with data preservation disabled.
+
+E2B schedules renewals at the configured interval. The provider lookup
+and timeout update share a separate deadline based on the remaining
+lease and the number of batches. Cleanup runs separately from renewals.
 
 Each replica opens at most 32 PostgreSQL connections. Up to 24 can hold
 coordination locks, leaving at least eight slots for ordinary queries.

@@ -66,7 +66,7 @@ func Open(db *sql.DB, owner, url, key string) (*Cluster, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	if err = c.cache.Ping(ctx).Err(); err == nil {
-		err = c.initializeKey(ctx)
+		err = initializeMode(ctx, db, keyCheck, c.Encode(keyCheck, keyCheck))
 	}
 	if err == nil {
 		err = c.Ready(ctx)
@@ -78,17 +78,26 @@ func Open(db *sql.DB, owner, url, key string) (*Cluster, error) {
 	return c, nil
 }
 
-const keyCheck = "gateway/state-key/v1"
+const (
+	keyCheck  = "gateway/state-key/v1"
+	plainMode = "gateway/plain/v1"
+)
 
-// Serialize the empty-store check and the first key record with each other
-// and with sandbox writes. A rejected mode change must leave no marker.
-func (c *Cluster) initializeKey(ctx context.Context) error {
-	// An ordinary restart only needs the authenticated read in Ready.
+// ClaimPlain reserves the storage format before admitting traffic. Checking
+// for the absence of an encryption marker alone races an encrypted first boot.
+func ClaimPlain(ctx context.Context, db *sql.DB) error {
+	return initializeMode(ctx, db, plainMode, "plain")
+}
+
+// A single transaction chooses the installation format even when two first
+// starts race on an empty database. Existing plaintext rows can only be
+// claimed by a plaintext process. Neither marker is removed by sandbox GC.
+func initializeMode(ctx context.Context, db *sql.DB, mode, body string) error {
 	var exists bool
-	if err := c.DB.QueryRowContext(ctx, "SELECT EXISTS (SELECT 1 FROM gateway_state WHERE name=$1)", keyCheck).Scan(&exists); err != nil || exists {
+	if err := db.QueryRowContext(ctx, "SELECT EXISTS (SELECT 1 FROM gateway_state WHERE name=$1)", mode).Scan(&exists); err != nil || exists {
 		return err
 	}
-	tx, err := c.DB.BeginTx(ctx, nil)
+	tx, err := db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelReadCommitted})
 	if err != nil {
 		return err
 	}
@@ -96,18 +105,21 @@ func (c *Cluster) initializeKey(ctx context.Context) error {
 	if _, err = tx.ExecContext(ctx, "LOCK TABLE sandboxes, gateway_state IN SHARE ROW EXCLUSIVE MODE"); err != nil {
 		return err
 	}
-	var initialized, occupied bool
+	var claimed, hasJournal, hasSandboxes bool
 	if err = tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM gateway_state WHERE name=$1),
-   EXISTS (SELECT 1 FROM sandboxes) OR EXISTS (SELECT 1 FROM gateway_state)`, keyCheck).Scan(&initialized, &occupied); err != nil {
+   EXISTS (SELECT 1 FROM gateway_state), EXISTS (SELECT 1 FROM sandboxes)`, mode).Scan(&claimed, &hasJournal, &hasSandboxes); err != nil {
 		return err
 	}
-	if initialized {
+	if claimed {
 		return nil
 	}
-	if occupied {
-		return errors.New("enabling shared gateway state requires an empty database")
+	if mode == plainMode && hasJournal {
+		return errEncryptedStore
 	}
-	if _, err = tx.ExecContext(ctx, "INSERT INTO gateway_state(name,body,revision) VALUES($1,$2,$3)", keyCheck, c.Encode(keyCheck, keyCheck), rand.Text()); err != nil {
+	if mode == keyCheck && (hasSandboxes || hasJournal) {
+		return errors.New("enabling shared gateway state requires an empty database with no plaintext installation")
+	}
+	if _, err = tx.ExecContext(ctx, "INSERT INTO gateway_state(name,body,revision) VALUES($1,$2,$3)", mode, body, rand.Text()); err != nil {
 		return err
 	}
 	return tx.Commit()
@@ -139,15 +151,16 @@ func (c *Cluster) Decode(name, encoded string) (string, error) {
 	return string(plain), nil
 }
 
-// CheckPlain prevents an empty encrypted installation from silently reverting
-// to plaintext after an environment variable or configuration is removed.
+var errEncryptedStore = errors.New("encrypted gateway database requires SBGW_STATE_KEY and SBGW_REDIS_URL")
+
+// CheckPlain is a read-only check. ClaimPlain is required before serving writes.
 func CheckPlain(ctx context.Context, db *sql.DB) error {
 	var exists bool
 	if err := db.QueryRowContext(ctx, "SELECT EXISTS (SELECT 1 FROM gateway_state WHERE name=$1)", keyCheck).Scan(&exists); err != nil {
 		return err
 	}
 	if exists {
-		return errors.New("encrypted gateway database requires SBGW_STATE_KEY and SBGW_REDIS_URL")
+		return errEncryptedStore
 	}
 	return nil
 }

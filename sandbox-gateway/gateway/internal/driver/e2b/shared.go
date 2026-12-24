@@ -137,6 +137,10 @@ func (s *Shared) ReinstallID(ctx context.Context, id string) (string, error) {
 	return generation, err
 }
 
+func (s *Shared) ValidateReinstall(spec driver.Spec, preserveData bool) error {
+	return s.opts.validateReinstall(spec, preserveData)
+}
+
 func (s *Shared) Reinstall(ctx context.Context, v driver.Spec, keep bool) error {
 	return s.with(ctx, v.ID, func(ctx context.Context, d *Driver) error { return d.Reinstall(ctx, v, keep) })
 }
@@ -185,11 +189,16 @@ func (s *Shared) List(ctx context.Context) ([]*driver.Handle, error) {
 
 const renewalWorkers = 8
 
-// Leave at least half the available headroom for retries, even if every
-// worker in the first batches hits a provider timeout.
+// RenewInterval controls when work is due. The provider lookup and renewal
+// share a separate deadline, with half the remaining lease reserved for retries.
+// With a backlog, cap each batch at a tenth of the lease to let others through.
 func (s *Shared) renewalBudget(count int) time.Duration {
 	batches := max(1, (count+renewalWorkers-1)/renewalWorkers)
-	return min(30*time.Second, s.opts.RenewInterval, (s.opts.Lease-s.opts.RenewInterval)/2/time.Duration(batches))
+	budget := (s.opts.Lease - s.opts.RenewInterval) / 2 / time.Duration(batches)
+	if batches > 1 {
+		budget = min(budget, s.opts.Lease/10)
+	}
+	return min(30*time.Second, budget)
 }
 
 // Try the provider lock before claiming the interval. Return cleanup work

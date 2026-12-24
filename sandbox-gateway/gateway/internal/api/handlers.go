@@ -348,6 +348,10 @@ func (h *Handler) Reinstall(c *gin.Context) {
 	}
 
 	if err := h.svc.Reinstall(c.Request.Context(), c.Param("id"), preserve); err != nil {
+		if errors.Is(err, service.ErrReinstallRejected) {
+			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+			return
+		}
 		h.notFoundOr500(c, err)
 		return
 	}

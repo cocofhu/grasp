@@ -180,8 +180,8 @@ func (d *Driver) lockEntry(id string) (*entry, error) {
 	}
 	return e, nil
 }
-func (d *Driver) profile(spec driver.Spec) (TemplateProfile, error) {
-	for _, p := range d.opts.Profiles {
+func (o Options) profile(spec driver.Spec) (TemplateProfile, error) {
+	for _, p := range o.Profiles {
 		if p.Image == spec.Image && p.CPUCores == spec.Resources.CPUCores && p.MemoryMB == spec.Resources.MemoryMB && p.DiskGi == spec.Resources.DiskGi {
 			return p, nil
 		}
@@ -193,7 +193,7 @@ func (d *Driver) Create(parent context.Context, spec driver.Spec) (result *drive
 	if !providerIDPattern.MatchString(spec.ID) {
 		return nil, errors.New("invalid E2B gateway sandbox ID")
 	}
-	p, err := d.profile(spec)
+	p, err := d.opts.profile(spec)
 	if err != nil {
 		return nil, err
 	}
@@ -763,11 +763,20 @@ func (d *Driver) Destroy(ctx context.Context, id string) error {
 	cleanupErr := d.cleanup(ctx, e)
 	return errors.Join(saveErr, cleanupErr)
 }
-func (d *Driver) Reinstall(ctx context.Context, spec driver.Spec, preserveData bool) error {
+func (o Options) validateReinstall(spec driver.Spec, preserveData bool) error {
 	if preserveData {
 		return errors.New("E2B reinstall with data preservation requires an explicit snapshot migration")
 	}
-	if _, err := d.profile(spec); err != nil {
+	_, err := o.profile(spec)
+	return err
+}
+
+func (d *Driver) ValidateReinstall(spec driver.Spec, preserveData bool) error {
+	return d.opts.validateReinstall(spec, preserveData)
+}
+
+func (d *Driver) Reinstall(ctx context.Context, spec driver.Spec, preserveData bool) error {
+	if err := d.ValidateReinstall(spec, preserveData); err != nil {
 		return err
 	}
 	if err := d.Destroy(ctx, spec.ID); err != nil {

@@ -400,3 +400,86 @@ func TestTakeoverAfterReplacementBeforeReply(t *testing.T) {
 		t.Fatal("recovered incorrect binding", err)
 	}
 }
+
+type busyGeneration struct {
+	*fake.Driver
+	probes int
+}
+
+func (d *busyGeneration) ReinstallID(ctx context.Context, id string) (string, error) {
+	d.probes++
+	if d.probes == 1 {
+		return "", errors.New("provider temporarily busy")
+	}
+	return d.Driver.ReinstallID(ctx, id)
+}
+
+func TestExpiredReinstallRetriesOnlyObservation(t *testing.T) {
+	t.Run("shared", func(t *testing.T) {
+		s, d := sharedService(t)
+		testReinstallProbeRetry(t, s, d)
+	})
+	t.Run("outbound", func(t *testing.T) {
+		s, d, _ := testService(t)
+		testReinstallProbeRetry(t, s, d)
+	})
+}
+
+func testReinstallProbeRetry(t *testing.T, s *SandboxService, d *fake.Driver) {
+	t.Helper()
+	ctx := t.Context()
+	sb, err := s.Create(ctx, CreateRequest{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Drain(ctx); err != nil {
+		t.Fatal(err)
+	}
+	row, err := s.Get(sb.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	spec, err := loadSpec(row)
+	if err != nil {
+		t.Fatal(err)
+	}
+	spec.ReinstallID = "confirmed"
+	if err := saveSpec(row, spec); err != nil {
+		t.Fatal(err)
+	}
+	row.Status = models.StatusCreating
+	if err := s.store.Save(ctx, row); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.Reinstall(ctx, spec, true); err != nil {
+		t.Fatal(err)
+	}
+	original, _, _ := d.LastReinstall()
+	// Compare two persisted timestamps at PostgreSQL precision.
+	row, err = s.Get(sb.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	provider := &busyGeneration{Driver: d}
+	cfg := s.cfg
+	cfg.FinalizeTimeout = time.Nanosecond
+	b := New(provider, s.store, cfg)
+	b.ReconcileOnStartup(ctx)
+	first, err := b.Get(sb.ID)
+	if err != nil || first.Status != models.StatusCreating || !first.UpdatedAt.Equal(row.UpdatedAt) {
+		t.Fatal("transient probe error changed replacement intent", err)
+	}
+	retry := b.ReconcileOnStartup
+	if b.store.C == nil {
+		retry = b.RetryReinstallProbes
+	}
+	retry(ctx)
+	retry(ctx)
+	cur, err := b.Get(sb.ID)
+	if err != nil || cur.Status != models.StatusRunning || pendingReinstall(cur) || provider.probes != 2 {
+		t.Fatal("failed to confirm replacement on retry", err)
+	}
+	if latest, _, _ := d.LastReinstall(); latest != original {
+		t.Fatal("replayed provider reinstall")
+	}
+}

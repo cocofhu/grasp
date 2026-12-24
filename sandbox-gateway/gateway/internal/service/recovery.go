@@ -79,20 +79,37 @@ func (s *SandboxService) confirmReplacement(ctx context.Context, sb *models.Sand
 	return s.store.Save(ctx, sb)
 }
 
+// RetryReinstallProbes revisits only deferred IDs on a single-process
+// gateway. Shared gateways already repeat the full reconciliation scan.
+func (s *SandboxService) RetryReinstallProbes(ctx context.Context) {
+	s.retryReinstalls.Range(func(id, _ any) bool {
+		if ctx.Err() != nil {
+			return false
+		}
+		s.reconcileOne(ctx, id.(string))
+		return true
+	})
+}
+
 func (s *SandboxService) recoverReplacement(ctx context.Context, sb *models.Sandbox) bool {
 	observer, ok := s.drv.(driver.ReinstallObserver)
 	spec, err := loadSpec(sb)
 	if ok && err == nil && spec.ReinstallID != "" {
 		generation, err := observer.ReinstallID(ctx, sb.ID)
-		if err != nil && s.store.C != nil && time.Since(sb.UpdatedAt) < s.cfg.FinalizeTimeout {
-			return false
-		}
 		if err == nil && generation == spec.ReinstallID {
-			if err := s.confirmReplacement(ctx, sb, spec); err != nil {
-				log.Warn().Err(err).Str("sandbox_id", sb.ID).Msg("confirm recovered replacement")
-				return false
+			err = s.confirmReplacement(ctx, sb, spec)
+			if err == nil {
+				return true
 			}
-			return true
+		}
+		if err != nil {
+			// The age of the old owner's request is not evidence of a mismatch.
+			// Keep the persisted intent intact for a later read-only probe.
+			if s.store.C == nil {
+				s.retryReinstalls.Store(sb.ID, struct{}{})
+			}
+			log.Warn().Err(err).Str("sandbox_id", sb.ID).Msg("replacement confirmation deferred")
+			return false
 		}
 	}
 	// Keep the old workload and the intent for an explicit retry. Replaying

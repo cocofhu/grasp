@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"errors"
+	"sync/atomic"
 
 	"sandbox-gateway/internal/cluster"
 	"sandbox-gateway/internal/models"
@@ -15,12 +16,33 @@ var ErrNotFound = errors.New("sandbox not found")
 
 // Store persists sandbox metadata.
 type Store struct {
-	db *gorm.DB
-	C  *cluster.Cluster
+	db         *gorm.DB
+	C          *cluster.Cluster
+	plainReady atomic.Bool
 }
 
 // New builds a Store over the given GORM handle.
 func New(db *gorm.DB) *Store { return &Store{db: db} }
+
+// Prepare claims the plaintext marker once per store. Encrypted stores
+// already claimed and authenticated their marker in cluster.Open.
+func (s *Store) Prepare(ctx context.Context) error {
+	if s.C != nil || s.plainReady.Load() {
+		return nil
+	}
+	db, err := s.db.DB()
+	if err != nil {
+		return err
+	}
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	if err := cluster.ClaimPlain(ctx, db); err != nil {
+		return err
+	}
+	s.plainReady.Store(true)
+	return nil
+}
 
 func (s *Store) decode(sb *models.Sandbox) error {
 	if s.C == nil {
@@ -52,6 +74,9 @@ func (s *Store) sess(ctx context.Context) *gorm.DB {
 
 // Create inserts a new sandbox record.
 func (s *Store) Create(ctx context.Context, sb *models.Sandbox) error {
+	if err := s.Prepare(ctx); err != nil {
+		return err
+	}
 	v := s.encode(sb)
 	if err := s.sess(ctx).Create(&v).Error; err != nil {
 		return err
@@ -62,6 +87,9 @@ func (s *Store) Create(ctx context.Context, sb *models.Sandbox) error {
 
 // Save cannot resurrect a removed sandbox or overwrite a newer transition.
 func (s *Store) Save(ctx context.Context, sb *models.Sandbox) error {
+	if err := s.Prepare(ctx); err != nil {
+		return err
+	}
 	v := s.encode(sb)
 	res := s.sess(ctx).Model(&v).Where("id=? AND updated_at=?", sb.ID, sb.UpdatedAt).Select("*").Updates(&v)
 	if res.Error != nil {
@@ -78,6 +106,9 @@ func (s *Store) Save(ctx context.Context, sb *models.Sandbox) error {
 // observed status and version, so a concurrent lifecycle write wins. It reports
 // whether the record changed.
 func (s *Store) TransitionStatus(ctx context.Context, observed *models.Sandbox, to, reason string) (bool, error) {
+	if err := s.Prepare(ctx); err != nil {
+		return false, err
+	}
 	res := s.sess(ctx).Model(&models.Sandbox{}).Where("id = ? AND status = ? AND updated_at = ?", observed.ID, observed.Status, observed.UpdatedAt).
 		Updates(map[string]any{"status": to, "error": reason})
 	return res.RowsAffected > 0, res.Error
@@ -86,6 +117,9 @@ func (s *Store) TransitionStatus(ctx context.Context, observed *models.Sandbox, 
 // FinishRuntimeRecovery never recreates a deleted row or overwrites a later
 // stop, restore or reinstall. Runner instances do not publish endpoints.
 func (s *Store) FinishRuntimeRecovery(ctx context.Context, interrupted *models.Sandbox, status, reason string) error {
+	if err := s.Prepare(ctx); err != nil {
+		return err
+	}
 	return s.sess(ctx).Model(&models.Sandbox{}).
 		Where("id = ? AND status = ? AND updated_at = ? AND workload_released = ?", interrupted.ID, interrupted.Status, interrupted.UpdatedAt, false).
 		Updates(map[string]any{"status": status, "error": reason}).Error
@@ -162,5 +196,8 @@ func (s *Store) List(ctx context.Context, filter ListFilter) ([]models.Sandbox, 
 
 // Delete removes a sandbox record.
 func (s *Store) Delete(ctx context.Context, id string) error {
+	if err := s.Prepare(ctx); err != nil {
+		return err
+	}
 	return s.sess(ctx).Delete(&models.Sandbox{}, "id = ?", id).Error
 }

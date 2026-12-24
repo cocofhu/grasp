@@ -9,11 +9,20 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"os"
+	"strings"
 	"testing"
 	"time"
 
+	"sandbox-gateway/internal/api"
 	"sandbox-gateway/internal/cluster"
+	"sandbox-gateway/internal/config"
 	"sandbox-gateway/internal/driver"
+	"sandbox-gateway/internal/models"
+	"sandbox-gateway/internal/service"
+	"sandbox-gateway/internal/store"
+
+	"gorm.io/driver/postgres"
+	"gorm.io/gorm"
 )
 
 func TestTwoReplicasShareProviderJournal(t *testing.T) {
@@ -355,5 +364,83 @@ func TestReinstallGenerationChecksLiveGuest(t *testing.T) {
 	p.mu.Unlock()
 	if got, err := s.ReinstallID(ctx, spec.ID); err != nil || got != "" {
 		t.Fatal("accepted wrong generation", got, err)
+	}
+}
+
+func TestReinstallRefusalKeepsLiveRuntimeBinding(t *testing.T) {
+	s := newManualMaintenanceGateway(t, newLifecycleProvider(t))
+	db, err := gorm.Open(postgres.New(postgres.Config{Conn: s.opts.Cluster.DB}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	st := store.New(db)
+	st.C = s.opts.Cluster
+	cfg := service.Config{
+		Pool:  service.Pool{ID: "local", Servers: "https://server.example", Secret: strings.Repeat("a", 40)},
+		Image: "prepared-image", Resources: config.ResourcePolicy{Defaults: config.ResourceDefaults{
+			DefaultCPUCores: 2, DefaultMemoryMB: 3072, DefaultDiskGi: 20,
+		}},
+	}
+	ctx := t.Context()
+	creator := service.New(s, st, cfg)
+	sb, err := creator.Create(ctx, service.CreateRequest{Env: lifecycleSpec("test").Env})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := creator.Drain(ctx); err != nil {
+		t.Fatal(err)
+	}
+	before, err := st.Get(ctx, sb.ID)
+	if err != nil || before.Status != models.StatusRunning {
+		t.Fatal("missing running sandbox", err)
+	}
+	svc := service.New(s, st, cfg)
+	router := api.NewControlRouter(api.NewHandler(svc), &config.Config{Driver: "e2b", E2B: &config.E2BConfig{}})
+	w := httptest.NewRecorder()
+	router.ServeHTTP(w, httptest.NewRequest(http.MethodPost, "/api/v1/sandboxes/"+sb.ID+"/reinstall", strings.NewReader("{\"preserveData\":true}")))
+	if err := svc.Drain(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if w.Code != http.StatusBadRequest {
+		t.Errorf("preserving reinstall returned %d", w.Code)
+	}
+	after, err := st.Get(ctx, sb.ID)
+	if err != nil || *before != *after {
+		t.Fatal("rejected reinstall changed the saved workload or Runtime credentials", err)
+	}
+	if status, err := svc.Status(ctx, sb.ID); err != nil || status != driver.StatusRunning {
+		t.Fatal("original workload unavailable", status, err)
+	}
+}
+
+func TestRenewalAllowsTwoCallsLongerThanSchedulingInterval(t *testing.T) {
+	p := newLifecycleProvider(t)
+	s := newManualMaintenanceGateway(t, p)
+	ctx := t.Context()
+	const id = "slow-healthy"
+	if _, err := s.Create(ctx, lifecycleSpec(id)); err != nil {
+		t.Fatal(err)
+	}
+	slow := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		select {
+		case <-r.Context().Done():
+			return
+		case <-time.After(600 * time.Millisecond):
+			p.serve(w, r)
+		}
+	}))
+	defer slow.Close()
+	var err error
+	s.client.apiOrigin, err = url.Parse(slow.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = s.maintainGuest(ctx, id, s.renewalBudget(1)); err != nil {
+		t.Fatal(err)
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.renewed != 1 {
+		t.Fatal("serial lookup and renewal exhausted the scheduling interval")
 	}
 }

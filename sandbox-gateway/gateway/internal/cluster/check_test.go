@@ -252,3 +252,116 @@ func TestRefuseEncryptionOfNonemptyPlainStore(t *testing.T) {
 		t.Fatal("plaintext store changed", err)
 	}
 }
+
+func TestLatePlainWriterCannotCorruptEncryptedStore(t *testing.T) {
+	cfg, _ := dbtest.Postgres(t)
+	url := os.Getenv("TEST_REDIS_URL")
+	if url == "" {
+		t.Skip("dedicated Redis required")
+	}
+	db, err := database.Open(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pg, err := db.DB()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = pg.Close() }()
+	ctx := t.Context()
+	plain := store.New(db)
+	if err := cluster.CheckPlain(ctx, pg); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := plain.List(ctx, store.ListFilter{}); err != nil {
+		t.Fatal(err)
+	}
+	owner, err := database.InstallationID(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c, err := cluster.Open(pg, owner, url, base64.StdEncoding.EncodeToString(make([]byte, 32)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	if err := plain.Create(ctx, &models.Sandbox{ID: "late", EnvJSON: "private", SpecJSON: "spec"}); err == nil {
+		t.Fatal("stale plaintext process wrote to encrypted database")
+	}
+	shared := store.New(db)
+	shared.C = c
+	sb := &models.Sandbox{ID: "live", EnvJSON: "private", SpecJSON: "spec", Status: models.StatusRunning}
+	if err := shared.Create(ctx, sb); err != nil {
+		t.Fatal(err)
+	}
+	if err := plain.Save(ctx, sb); err == nil {
+		t.Fatal("plaintext update accepted")
+	}
+	if err := plain.Delete(ctx, sb.ID); err == nil {
+		t.Fatal("plaintext deletion accepted")
+	}
+	rows, err := shared.List(ctx, store.ListFilter{})
+	if err != nil || len(rows) != 1 || rows[0].EnvJSON != sb.EnvJSON {
+		t.Fatal("mixed storage formats", err)
+	}
+}
+
+func TestEmptyStoreChoosesOneFormatAcrossProcesses(t *testing.T) {
+	url := os.Getenv("TEST_REDIS_URL")
+	if url == "" {
+		t.Skip("dedicated Redis required")
+	}
+	for _, first := range []string{"plain", "shared", "concurrent"} {
+		t.Run(first, func(t *testing.T) {
+			cfg, _ := dbtest.Postgres(t)
+			ctx := t.Context()
+			db, err := database.Open(cfg)
+			if err != nil {
+				t.Fatal(err)
+			}
+			pg, err := db.DB()
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() { _ = pg.Close() }()
+			owner, err := database.InstallationID(db)
+			if err != nil {
+				t.Fatal(err)
+			}
+			plain := store.New(db)
+			key := base64.StdEncoding.EncodeToString(make([]byte, 32))
+			startShared := func() error {
+				c, err := cluster.Open(pg, owner, url, key)
+				if err == nil {
+					c.Close()
+				}
+				return err
+			}
+			var plainErr, sharedErr error
+			switch first {
+			case "plain":
+				plainErr = plain.Prepare(ctx)
+				sharedErr = startShared()
+			case "shared":
+				sharedErr = startShared()
+				plainErr = plain.Prepare(ctx)
+			default:
+				ready := make(chan struct{})
+				result := make(chan error, 1)
+				go func() { <-ready; result <- startShared() }()
+				close(ready)
+				plainErr = plain.Prepare(ctx)
+				sharedErr = <-result
+			}
+			if (plainErr == nil) == (sharedErr == nil) || (first == "plain" && plainErr != nil) || (first == "shared" && sharedErr != nil) {
+				t.Fatalf("expected one storage mode: plain=%v shared=%v", plainErr, sharedErr)
+			}
+			if err := store.New(db).Prepare(ctx); (err == nil) != (plainErr == nil) {
+				t.Fatal("plaintext decision changed on restart", err)
+			}
+			if err := startShared(); (err == nil) != (sharedErr == nil) {
+				t.Fatal("encrypted decision changed on restart", err)
+			}
+		})
+	}
+}
