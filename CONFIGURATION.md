@@ -74,15 +74,17 @@ docker:
 
 ## 使用 PostgreSQL
 
-Grasp 和 gateway 默认使用 SQLite，此时不设置 DSN。使用 DSN 时须为对应服务显式指定 `postgres` 或 `mysql`，此时不使用 SQLite 的文件路径。两端的 `sandboxes` 表结构不同，使用 PostgreSQL 时为它们各建一个数据库，两个库可以位于同一实例。分别给应用账号授予创建和更新本库表及索引所需的权限。
+Docker Compose 和 Kubernetes 示例使用一个 PostgreSQL 16 实例。Grasp 与 Runner 的 `sandboxes` 表结构不同，各自使用独立的库和同名账号 `grasp`、`grasp_gateway`。首次启动时由 `deploy/postgres/init.sql` 初始化，应用都没有数据库管理员权限。
 
-使用支持 PostgreSQL 的 Grasp 和 gateway 构建，在 Compose 的 `.env` 或各自的进程环境中设置以下字段。将示例地址、账号和密码替换为实际值。生产部署使用 `sslmode=verify-full`，并按数据库服务提供的 CA 配置证书校验。
+`./start.sh -d` 使用 `.localdata/postgres` 和 `.localdata/postgres.env`，开发模式使用 `.devdata` 下的同名路径。数据库只绑定本机 `127.0.0.1:15432`，可在 `.env` 设置 `GRASP_LOCAL_POSTGRES_PORT`。请备份两个库并单独保护密码文件。初始化脚本只在首次启动空数据目录时执行。
+
+直接运行 Server 与 Runner 时，可通过以下变量连接独立部署的 PostgreSQL。启用 `server.cluster` 时必须显式设置 `database.dsn` 或 `GRASP_DB_DSN`，所有控制面节点连接同一个库。生产环境建议使用 `sslmode=verify-full`，按数据库服务提供的 CA 配置证书校验。
 
 ```dotenv
 GRASP_DB_DRIVER=postgres
 GRASP_DB_DSN='postgresql://grasp:PASSWORD@db.example.com:5432/grasp?sslmode=verify-full&connect_timeout=10'
 SBGW_DB_DRIVER=postgres
-SBGW_DB_DSN='postgresql://gateway:PASSWORD@db.example.com:5432/grasp_gateway?sslmode=verify-full&connect_timeout=10'
+SBGW_DB_DSN='postgresql://grasp_gateway:PASSWORD@db.example.com:5432/grasp_gateway?sslmode=verify-full&connect_timeout=10'
 ```
 
 YAML 中在各自的 `database` 段设置 `driver: postgres` 和 `dsn`。DSN 支持 URI 或 `host=… dbname=…` 形式。Grasp 使用 PostgreSQL 时通过 `GRASP_SECRETS_KEY` 或 `security.secrets_key` 提供稳定的凭据加密密钥。
@@ -115,9 +117,8 @@ plugins:
 | `server.trusted_proxies` | `GRASP_TRUSTED_PROXIES` | `127.0.0.1, ::1` | 可以提供客户端 IP 的反向代理地址或 CIDR，环境变量用逗号分隔 |
 | `server.mcp_advertise` | `GRASP_MCP_ADVERTISE` | `http://host.docker.internal:<port>` | 沙箱回连 MCP、下载运行时与配置包的 API 基址，必须从沙箱内可达 |
 | `server.frame_ancestors` | `GRASP_FRAME_ANCESTORS` | 空 | 允许嵌入平台页面的门户来源；空表示不允许嵌入 |
-| `database.driver` | `GRASP_DB_DRIVER` | `sqlite` | 支持 `sqlite`、`mysql` 和 `postgres`。设置 DSN 时必须显式选择网络数据库驱动 |
-| `database.path` | `GRASP_DB` | `grasp.db` | SQLite 文件；容器部署通常覆盖为 `/data/grasp.db` |
-| `database.dsn` | `GRASP_DB_DSN` | 空 | MySQL 和 PostgreSQL 必填，SQLite 时留空 |
+| `database.driver` | `GRASP_DB_DRIVER` | `postgres` | 可显式选择 `mysql` |
+| `database.dsn` | `GRASP_DB_DSN` | `postgresql://grasp@127.0.0.1:15432/grasp?sslmode=disable` | 自定义 PostgreSQL 连接或 MySQL DSN |
 | `auth.session_ttl` | `GRASP_AUTH_SESSION_TTL` | `168h` | 登录会话有效期 |
 | `security.secrets_key` | `GRASP_SECRETS_KEY` | 必填 | 稳定的凭据加密主密钥 |
 | `sandbox.ssh_key_path` | `GRASP_SANDBOX_SSH_KEY_PATH` | 必填 | 只读挂载的沙箱 SSH 私钥 |
@@ -193,9 +194,8 @@ GitHub 设备码登录（`github.oauth_client_id`，默认空）、Codex 登录�
 | --- | --- | --- | --- |
 | `driver` | `SBGW_DRIVER` | `docker` | `docker` / `kubernetes` / `e2b`；环境变量与文件不能冲突 |
 | `server.finalizeTimeoutSeconds` | `SBGW_FINALIZE_TIMEOUT_SEC` | `1200` | 创建/重装就绪期限 |
-| `database.driver` | `SBGW_DB_DRIVER` | `sqlite` | 使用 DSN 时显式选择 `mysql` 或 `postgres` |
-| `database.path` | `SBGW_DB_PATH` | `gateway.db` | SQLite 持久化文件 |
-| `database.dsn` | `SBGW_DB_DSN` | 空 | PostgreSQL 必填。MySQL 在 DSN 与下方分项中二选一。SQLite 时留空 |
+| `database.driver` | `SBGW_DB_DRIVER` | `postgres` | 可显式选择 `mysql` |
+| `database.dsn` | `SBGW_DB_DSN` | `postgresql://grasp_gateway@127.0.0.1:15432/grasp_gateway?sslmode=disable` | MySQL 使用 DSN 或下方分项配置 |
 | `database.host` / `database.port` | `SBGW_DB_HOST` / `SBGW_DB_PORT` | 空 / `0`（连接时用 `3306`） | MySQL 主机和端口 |
 | `database.user` / `database.password` / `database.name` | `SBGW_DB_USER` / `SBGW_DB_PASSWORD` / `SBGW_DB_NAME` | 空 | MySQL 账号及数据库 |
 | `database.params` | — | 空 | MySQL 默认补 `charset=utf8mb4&parseTime=True&loc=Local` |

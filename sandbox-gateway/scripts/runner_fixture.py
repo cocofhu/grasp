@@ -6,11 +6,21 @@ import subprocess
 from pathlib import Path
 
 
-def provision_storage(config, work):
+def provision_storage(config, work, postgres):
     sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
     try:
         from backend_probe import configure_storage
+        config["database"] = postgres.server
         configure_storage(config, work)
+    finally:
+        sys.path.pop(0)
+
+
+def provision_postgres():
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
+    try:
+        from backend_probe import TestPostgres
+        return TestPostgres()
     finally:
         sys.path.pop(0)
 

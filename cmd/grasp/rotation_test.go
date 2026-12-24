@@ -27,7 +27,7 @@ func (unavailableAudit) Append(context.Context, auditapi.Record) error {
 }
 
 func TestOfflineKeyRotation(t *testing.T) {
-	for _, driver := range []config.DatabaseDriver{config.DatabaseDriverSQLite, config.DatabaseDriverMySQL, config.DatabaseDriverPostgres} {
+	for _, driver := range []config.DatabaseDriver{databasetest.SQLiteDriver, config.DatabaseDriverMySQL, config.DatabaseDriverPostgres} {
 		t.Run(string(driver), func(t *testing.T) {
 			cfg := &config.Config{}
 			cfg.Database.Driver = driver
@@ -37,7 +37,7 @@ func TestOfflineKeyRotation(t *testing.T) {
 			case config.DatabaseDriverPostgres:
 				cfg.Database.DSN = databasetest.PostgresDSN(t)
 			default:
-				cfg.Database.Path = filepath.Join(t.TempDir(), "rotate.db")
+				cfg.Database = databasetest.SQLite(filepath.Join(t.TempDir(), "rotate.db"))
 			}
 			db, err := serverschema.New().Open(cfg.Database)
 			if err != nil {

@@ -1,8 +1,9 @@
 # Docker-only local Compose config. Grasp follows its image/resource defaults.
 driver: docker
 database:
-  driver: sqlite
-  path: gateway.db
+  driver: postgres
+  # Override with SBGW_DB_DSN when using an external database.
+  dsn: postgresql://grasp_gateway@127.0.0.1:15432/grasp_gateway?sslmode=disable
 docker:
   image: universal-sandbox:local # override with SBGW_DOCKER_IMAGE
   resources:

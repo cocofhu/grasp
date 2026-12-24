@@ -16,7 +16,7 @@ import (
 )
 
 func TestFreshInstallRetry(t *testing.T) {
-	for _, driver := range []config.DatabaseDriver{config.DatabaseDriverSQLite, config.DatabaseDriverMySQL, config.DatabaseDriverPostgres} {
+	for _, driver := range []config.DatabaseDriver{databasetest.SQLiteDriver, config.DatabaseDriverMySQL, config.DatabaseDriverPostgres} {
 		t.Run(string(driver), func(t *testing.T) { checkFailedNamespaceBinding(t, driver) })
 	}
 }
@@ -25,14 +25,13 @@ func installConfig(t *testing.T, driver config.DatabaseDriver) *config.Config {
 	t.Helper()
 	root := t.TempDir()
 	cfg := &config.Config{}
-	cfg.Database.Driver = driver
+	cfg.Database = databasetest.Config(driver, filepath.Join(root, "db.sqlite"))
 	switch driver {
 	case config.DatabaseDriverMySQL:
 		cfg.Database.DSN = databasetest.MySQLDSN(t)
 	case config.DatabaseDriverPostgres:
 		cfg.Database.DSN = databasetest.PostgresDSN(t)
 	}
-	cfg.Database.Path = filepath.Join(root, "db.sqlite")
 	cfg.Storage.S3 = databasetest.S3Server(t)
 
 	return cfg
@@ -57,7 +56,7 @@ func checkFailedNamespaceBinding(t *testing.T, driver config.DatabaseDriver) {
 }
 
 func TestFinalUpdateRetry(t *testing.T) {
-	for _, driver := range []config.DatabaseDriver{config.DatabaseDriverSQLite, config.DatabaseDriverMySQL, config.DatabaseDriverPostgres} {
+	for _, driver := range []config.DatabaseDriver{databasetest.SQLiteDriver, config.DatabaseDriverMySQL, config.DatabaseDriverPostgres} {
 		t.Run(string(driver), func(t *testing.T) {
 			cfg := installConfig(t, driver)
 			id := failFinalUpdate(t, cfg)
@@ -110,7 +109,7 @@ func assertInstallResumes(t *testing.T, cfg *config.Config, id string) {
 }
 
 func TestConcurrentNamespaceInstallation(t *testing.T) {
-	cfg := installConfig(t, config.DatabaseDriverSQLite)
+	cfg := installConfig(t, databasetest.SQLiteDriver)
 	ids := make(chan string, 2)
 	var group sync.WaitGroup
 	for range 2 {

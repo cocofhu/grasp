@@ -14,11 +14,10 @@ import (
 	"github.com/cocofhu/grasp/plugins/sandbox/records/api/sandboxstate"
 	sandboxrecords "github.com/cocofhu/grasp/plugins/sandbox/records/api/storage"
 	"github.com/cocofhu/grasp/plugins/storage/database"
-	storageconfig "github.com/cocofhu/grasp/plugins/storage/settings"
 )
 
 func TestWorkspaceAndStartLeasesUseDatabaseClock(t *testing.T) {
-	cfg := storageconfig.DatabaseConfig{Driver: storageconfig.DatabaseDriverSQLite, Path: filepath.Join(t.TempDir(), "test.db")}
+	cfg := databasetest.SQLite(filepath.Join(t.TempDir(), "test.db"))
 	root := t.TempDir()
 	open := func(t *testing.T) sandboxrecords.Records {
 		db, err := databasetest.OpenWithFiles(cfg, root)

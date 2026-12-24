@@ -10,6 +10,7 @@ import (
 	"sandbox-gateway/internal/config"
 	"sandbox-gateway/internal/models"
 
+	"github.com/glebarez/sqlite"
 	"gorm.io/gorm"
 )
 
@@ -21,6 +22,11 @@ func CheckSnapshotForTest(t *testing.T, cfg config.DBConfig) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	checkSnapshot(t, dialect)
+}
+
+func checkSnapshot(t *testing.T, dialect gorm.Dialector) {
+	t.Helper()
 	db, err := gorm.Open(dialect)
 	if err != nil {
 		t.Fatal(err)
@@ -51,7 +57,7 @@ func CheckSnapshotForTest(t *testing.T, cfg config.DBConfig) {
 }
 
 func TestSQLiteSchemaSnapshot(t *testing.T) {
-	CheckSnapshotForTest(t, config.DBConfig{Driver: "sqlite", Path: filepath.Join(t.TempDir(), "gateway.db")})
+	checkSnapshot(t, sqlite.Open(filepath.Join(t.TempDir(), "gateway.db")))
 }
 
 func TestMySQLSchemaSnapshot(t *testing.T) {

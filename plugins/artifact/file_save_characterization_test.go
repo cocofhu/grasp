@@ -48,12 +48,12 @@ func (trace *fileSaveTrace) record(t *testing.T, label string, save func() (arti
 
 func withArtifactDatabases(t *testing.T, test func(*testing.T, config.DatabaseDriver, *gorm.DB, *fileSaveTrace)) {
 	t.Helper()
-	for _, driver := range []config.DatabaseDriver{config.DatabaseDriverSQLite, config.DatabaseDriverMySQL, config.DatabaseDriverPostgres} {
+	for _, driver := range []config.DatabaseDriver{databasetest.SQLiteDriver, config.DatabaseDriverMySQL, config.DatabaseDriverPostgres} {
 		t.Run(string(driver), func(t *testing.T) {
 			cfg := config.DatabaseConfig{Driver: driver}
 			switch driver {
-			case config.DatabaseDriverSQLite:
-				cfg.Path = filepath.Join(t.TempDir(), "file-save.db")
+			case databasetest.SQLiteDriver:
+				cfg.Connector = databasetest.SQLite(filepath.Join(t.TempDir(), "file-save.db")).Connector
 			case config.DatabaseDriverMySQL:
 				cfg.DSN = databasetest.MySQLDSN(t)
 			case config.DatabaseDriverPostgres:
@@ -85,7 +85,7 @@ func assertFileSaveSQL(t *testing.T, driver config.DatabaseDriver, tenantID, own
 	t.Helper()
 	literal := "'" + owner + "'"
 	lock := " FOR UPDATE"
-	if driver == config.DatabaseDriverSQLite {
+	if driver == databasetest.SQLiteDriver {
 		lock = ""
 	}
 	expected := []string{"SELECT id FROM conversations WHERE id = " + literal + " AND conversations.tenant_id = '" + tenantID + "'" + lock}
@@ -98,7 +98,7 @@ func assertFileSaveSQL(t *testing.T, driver config.DatabaseDriver, tenantID, own
 	}
 	unquoteIdentifiers := strings.NewReplacer("`", "", `"`, "")
 	for index, sql := range statements {
-		if driver == config.DatabaseDriverSQLite {
+		if driver == databasetest.SQLiteDriver {
 			sql = strings.ReplaceAll(sql, `"`, "'")
 		}
 		sql = strings.TrimSpace(unquoteIdentifiers.Replace(sql))

@@ -51,7 +51,7 @@ Runner selects the sandbox image or template. Release Compose maps `SANDBOX_IMAG
 
 Production deployments require explicit admin accounts, a persisted `GRASP_SECRETS_KEY`, and verified reachability for both `public_advertise` (from browsers) and `mcp_advertise` (from inside sandboxes). See the dedicated guides:
 
-- [Storage and backups](/en/help/storage/): SQLite, MySQL, and PostgreSQL setup, credential encryption key, attachment storage, workspace archives and S3, and backup/restore procedures.
+- [Storage and backups](/en/help/storage/): PostgreSQL and MySQL setup, credential encryption key, attachment storage, workspace archives and S3, and backup/restore procedures.
 - [Accounts and security](/en/help/security/): deployment modes, login accounts and admin roles, advertised URLs, iframe embedding, and preview/share link boundaries.
 - [Local IDE](/en/help/local-ide/): built-in SSH gateway setup and client access.
 

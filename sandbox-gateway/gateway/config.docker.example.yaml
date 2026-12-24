@@ -6,9 +6,9 @@ driver: docker
 server:
   finalizeTimeoutSeconds: 1200
 database:
-  # Set SBGW_DB_DRIVER=mysql or postgres when supplying SBGW_DB_DSN.
-  driver: sqlite
-  path: gateway.db
+  driver: postgres
+  # Override with SBGW_DB_DSN when using an external database.
+  dsn: postgresql://grasp_gateway@127.0.0.1:15432/grasp_gateway?sslmode=disable
 docker:
   image: universal-sandbox:local # real OCI image, built from ../sandbox
   network: ""

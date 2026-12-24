@@ -1,9 +1,8 @@
 [
   {"env": "GRASP_TENANT_ID", "yaml": "database.tenant_id", "type": "string", "zh": "校验已创建的数据库租户标识，不匹配时拒绝启动", "en": "Pin this node to an existing installation. A mismatched database fails startup."},
-  {"env": "GRASP_DB", "yaml": "database.path", "type": "path", "default": "grasp.db", "zh": "SQLite 数据库文件", "en": "SQLite database file"},
-  {"env": "GRASP_DB_DRIVER", "yaml": "database.driver", "type": "enum", "default": "sqlite", "zh": "默认使用 sqlite，设置连接串时必须显式选择 mysql 或 postgres", "en": "Defaults to sqlite. A DSN requires an explicit mysql or postgres driver."},
-  {"env": "GRASP_DB_MAX_OPEN_CONNS", "yaml": "database.max_open_conns", "type": "integer", "default": "20", "zh": "每个节点的数据库连接数上限，SQLite 固定为 1", "en": "Per-node database connection limit. SQLite always uses one."},
-  {"env": "GRASP_DB_DSN", "yaml": "database.dsn", "type": "string", "sensitive": true, "zh": "MySQL 和 PostgreSQL 必填的连接串，SQLite 禁用", "en": "Required for MySQL and PostgreSQL. Leave unset for SQLite."},
+  {"env": "GRASP_DB_DRIVER", "yaml": "database.driver", "type": "enum", "default": "postgres", "zh": "数据库默认使用 PostgreSQL，可显式选择 MySQL", "en": "Defaults to PostgreSQL. Set mysql to use a MySQL server."},
+  {"env": "GRASP_DB_MAX_OPEN_CONNS", "yaml": "database.max_open_conns", "type": "integer", "default": "20", "zh": "每个节点的数据库连接数上限", "en": "Per-node database connection limit."},
+  {"env": "GRASP_DB_DSN", "yaml": "database.dsn", "type": "string", "sensitive": true, "zh": "PostgreSQL 连接串或自定义 MySQL 连接串", "en": "PostgreSQL connection string or a custom MySQL DSN.", "default": "postgresql://grasp@127.0.0.1:15432/grasp?sslmode=disable"},
   {"env": "GRASP_MAX_FILE_BYTES", "yaml": "storage.max_file_bytes", "type": "int", "default": "134217728", "zh": "Agent 单文件导入大小上限（字节）", "en": "Maximum bytes per Agent file import"},
   {"env": "GRASP_SANDBOX_BACKUP_MAX_BYTES", "yaml": "sandbox_backup.max_bytes", "type": "int", "default": "4294967296", "zh": "单个沙箱工作区压缩备份上限（字节）；超出则不能停止", "en": "Maximum bytes of one compressed sandbox workspace archive; larger workspaces cannot stop"},
   {"env": "GRASP_SANDBOX_BACKUP_KEEP", "yaml": "sandbox_backup.keep", "type": "int", "default": "1", "zh": "每个沙箱保留的成功恢复点数量，文件备份和 E2B 快照共用；新保存成功后清理旧版本", "en": "Successful restore points kept per sandbox, shared by file archives and E2B snapshots; older points are removed only after a new save succeeds"},

@@ -5,6 +5,13 @@
 # GRASP_SANDBOX_WORK_DIR 保存 Server 准备的配置文件。
 
 services:
+  postgres:
+    extends:
+      file: ./deploy/postgres/compose.yaml
+      service: postgres
+    volumes:
+      - "./.devdata/postgres:/var/lib/postgresql/data"
+
   object-store:
     profiles: [local-s3]
     # MinIO RELEASE.2025-09-07T16-13-09Z, original multi-platform digest mirrored by IBM.
@@ -37,6 +44,8 @@ services:
 
   server:
     depends_on:
+      postgres:
+        condition: service_healthy
       create-bucket:
         condition: service_completed_successfully
         required: false
@@ -61,9 +70,9 @@ services:
       GRASP_STORAGE_S3_REGION: ${GRASP_STORAGE_S3_REGION:-}
       GRASP_STORAGE_S3_PREFIX: ${GRASP_STORAGE_S3_PREFIX:-}
       GRASP_STORAGE_S3_PATH_STYLE: ${GRASP_STORAGE_S3_PATH_STYLE:-}
-      GRASP_DB: /data/grasp.db
-      GRASP_DB_DRIVER: ${GRASP_DB_DRIVER:-}
-      GRASP_DB_DSN: ${GRASP_DB_DSN:-}
+      GRASP_DB_DRIVER: postgres
+      GRASP_DB_DSN: postgresql://grasp@127.0.0.1:${GRASP_LOCAL_POSTGRES_PORT:-15432}/grasp?sslmode=disable
+      PGPASSWORD: ${GRASP_PG_SERVER_PASSWORD:-}
       # 沙箱镜像只由网关决定(下方 SBGW_DOCKER_IMAGE / config.local.yaml),团队内网镜像
       # 在 .env 里设 GRASP_GATEWAY_SANDBOX_IMAGE。
       GRASP_SANDBOX_WORK_DIR: ${HOST_REPO_DIR}/.devdata/sandbox-home
@@ -96,7 +105,6 @@ services:
       - ./sandbox-gateway/link:/app/sandbox-gateway/link:ro
       - ./plugins:/app/plugins:ro
       - ./.devdata/sandbox-runtime:/sandbox-runtime:ro
-      - ./.devdata/db:/data
       - go-mod-cache:/go/pkg/mod
       - go-build-cache:/root/.cache/go-build
       # 让 Server 在容器重建后仍能找到项目配置。
@@ -104,6 +112,9 @@ services:
     restart: unless-stopped
 
   runner:
+    depends_on:
+      postgres:
+        condition: service_healthy
     build:
       context: ./sandbox-gateway
       dockerfile: Dockerfile
@@ -112,10 +123,9 @@ services:
     extra_hosts: ["host.docker.internal:host-gateway"]
     environment:
       SBGW_CONFIG: /etc/sandbox-gateway/config.yaml
-      # SQLite uses this mounted file. Set SBGW_DB_DRIVER when supplying SBGW_DB_DSN.
-      SBGW_DB_PATH: /data/gateway.db
-      SBGW_DB_DRIVER: ${SBGW_DB_DRIVER:-}
-      SBGW_DB_DSN: ${SBGW_DB_DSN:-}
+      SBGW_DB_DRIVER: postgres
+      SBGW_DB_DSN: postgresql://grasp_gateway@127.0.0.1:${GRASP_LOCAL_POSTGRES_PORT:-15432}/grasp_gateway?sslmode=disable
+      PGPASSWORD: ${GRASP_PG_RUNNER_PASSWORD:-}
       GRASP_RUNNER_ID: local
       GRASP_RUNNER_SERVERS: https://host.docker.internal:${GRASP_LINK_TLS_PORT:-18443}
       GRASP_RUNNER_CA_FILE: /runner.crt
@@ -127,7 +137,6 @@ services:
       - "./.devdata/link-tls/tls.crt:/runner.crt:ro"
       - /var/run/docker.sock:/var/run/docker.sock
       - ./sandbox-gateway/deploy/config/config.local.yaml:/etc/sandbox-gateway/config.yaml:ro
-      - gateway-data:/data
     healthcheck:
       test: ["CMD", "/usr/local/bin/sandbox-gateway", "-healthcheck"]
       interval: 5s
@@ -168,4 +177,3 @@ volumes:
   go-mod-cache:
   go-build-cache:
   web-node-modules:
-  gateway-data:

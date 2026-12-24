@@ -18,7 +18,7 @@ import (
 
 func TestCatalogSurvivesControllerReplacement(t *testing.T) {
 	cfg := &config.Config{}
-	cfg.Database.Path = filepath.Join(t.TempDir(), "db")
+	cfg.Database = databasetest.SQLite(filepath.Join(t.TempDir(), "db"))
 	cfg.Storage.S3 = databasetest.S3Server(t)
 	if endpoint := os.Getenv("GRASP_TEST_S3"); endpoint != "" {
 		cfg.Storage.S3 = databasetest.S3Config(endpoint)

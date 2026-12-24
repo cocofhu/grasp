@@ -15,6 +15,8 @@ import (
 	"sandbox-gateway/internal/driver/fake"
 	"sandbox-gateway/internal/models"
 	"sandbox-gateway/internal/store"
+
+	"github.com/glebarez/sqlite"
 )
 
 func TestConfigInjectEnv(t *testing.T) {
@@ -72,7 +74,7 @@ func testDB(t *testing.T) *store.Store {
 	t.Helper()
 	// Unique in-memory DB per test (avoids slow filesystem SQLite in CI/sandbox).
 	dsn := fmt.Sprintf("file:%s-%d?mode=memory&cache=shared", t.Name(), time.Now().UnixNano())
-	db, err := database.Open(config.DBConfig{Driver: "sqlite", Path: dsn})
+	db, err := database.OpenWithDialector(sqlite.Open(dsn))
 	if err != nil {
 		t.Fatalf("open db: %v", err)
 	}

@@ -51,7 +51,7 @@ Runner 管理沙箱镜像与模板。发布版 Compose 将 `SANDBOX_IMAGE` 传�
 
 生产部署须配置显式管理员账号与 `GRASP_SECRETS_KEY`，并确认浏览器与沙箱分别可访问 `public_advertise` 和 `mcp_advertise`。专题说明见：
 
-- [存储与备份](/help/storage/)：SQLite、MySQL、PostgreSQL 数据库选型，凭据加密主密钥，附件目录，工作区归档与 S3，以及备份恢复流程。
+- [存储与备份](/help/storage/)：PostgreSQL、MySQL 数据库选型，凭据加密主密钥，附件目录，工作区归档与 S3，以及备份恢复流程。
 - [账号与安全](/help/security/)：部署模式、登录账号与管理员权限、对外与回连地址、页面嵌入以及预览与分享链接的安全边界。
 - [本地 IDE](/help/local-ide/)：内置 SSH 网关配置与连接方式。
 

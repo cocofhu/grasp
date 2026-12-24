@@ -18,7 +18,7 @@ func TestCompiledQueueWakeups(t *testing.T) {
 	root := t.TempDir()
 	t.Setenv("GRASP_REDIS_URL", "invalid")
 	cfg := &config.Config{}
-	cfg.Database.Path = filepath.Join(root, "installation.db")
+	cfg.Database = databasetest.SQLite(filepath.Join(root, "installation.db"))
 	cfg.Storage.S3 = databasetest.S3Server(t)
 	cfg.Sandbox.SSHKeyPath = objecttest.SSHKey(t)
 

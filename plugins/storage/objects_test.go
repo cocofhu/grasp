@@ -11,6 +11,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/cocofhu/grasp/cmd/grasp/serverschema"
+	"github.com/cocofhu/grasp/internal/databasetest"
 	artifactschema "github.com/cocofhu/grasp/plugins/artifact/schema"
 	"github.com/cocofhu/grasp/plugins/storage"
 	"github.com/cocofhu/grasp/plugins/storage/blob"
@@ -22,7 +23,8 @@ import (
 func testNode(t *testing.T, root string, bucket config.S3Config, id string) *storage.Service {
 	t.Helper()
 	cfg := &config.Config{}
-	cfg.Database = config.DatabaseConfig{Path: filepath.Join(root, "node.db"), TenantID: id}
+	cfg.Database = databasetest.SQLite(filepath.Join(root, "node.db"))
+	cfg.Database.TenantID = id
 
 	cfg.Storage.S3 = bucket
 

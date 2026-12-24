@@ -26,7 +26,7 @@ func TestBackendDefaultsAndIsolation(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if c.DefaultImage() != "universal-sandbox:local" || c.Database.Driver != "sqlite" || c.Database.Path != "gateway.db" {
+		if c.DefaultImage() != "universal-sandbox:local" || c.Database.Driver != "postgres" || c.Database.DSN != "postgresql://grasp_gateway@127.0.0.1:15432/grasp_gateway?sslmode=disable" {
 			t.Fatal("incorrect defaults")
 		}
 		cpu, mem, disk, err := c.ResourcePolicy().Resolve(c.DefaultImage(), 0, 0, 0)
@@ -66,7 +66,7 @@ func TestStrictConfiguration(t *testing.T) {
 		"driver: unknown", "driver: [broken", "driver: docker\n---\ndriver: docker",
 		"driver: docker\ne2b: {}", "driver: kubernetes\ndocker: {}", "driver: docker\nkubernetes: {}", "driver: docker\ndocker: null",
 		"image: {ref: old}", "profiles: {}", "driver: docker\ndocker: {imag: typo}",
-		"driver: e2b\ne2b: {domain: e2b.app}", "database: {driver: invalid}",
+		"driver: e2b\ne2b: {domain: e2b.app}", "database: {driver: invalid}", "database: {path: /tmp/unsupported.db}",
 		"docker: {image: ''}", "docker: {profiles: {universal: {image: ''}}}", "docker: {profiles: {'': {image: x}}}",
 		"docker: {resources: {default: {memoryMB: -1}}}", "docker: {resources: {default: {cpuCores: 9}}}",
 		"docker: {resources: {max: {memoryMB: 0}}}",
@@ -97,7 +97,6 @@ func TestStrictConfiguration(t *testing.T) {
 
 func TestDatabaseDriverSelection(t *testing.T) {
 	t.Setenv("SBGW_DB_DRIVER", "")
-	t.Setenv("SBGW_DB_PATH", "/data/gateway.db")
 	for _, tc := range []struct {
 		name, fields, dsn string
 		valid             bool
@@ -106,12 +105,13 @@ func TestDatabaseDriverSelection(t *testing.T) {
 		{"PostgreSQL keywords", "driver: postgres", "host=db dbname=gateway", true},
 		{"MySQL DSN", "driver: mysql", "user:pass@tcp(db:3306)/gateway", true},
 		{"MySQL fields", "driver: mysql, host: db, user: user, name: gateway", "", true},
-		{"missing driver", "", "postgres://user@db/gateway", false},
+		{"implicit PostgreSQL", "", "postgres://user@db/gateway", true},
+		{"reject SQLite", "driver: sqlite", "", false},
 		{"SQLite with DSN", "driver: sqlite", "user:pass@tcp(db:3306)/gateway", false},
 		{"PostgreSQL without DSN", "driver: postgres", "  ", false},
 		{"MySQL without DSN or fields", "driver: mysql", "", false},
 		{"incomplete MySQL fields", "driver: mysql, host: db", "", false},
-		{"SQLite with MySQL host", "host: db", "", false},
+		{"PostgreSQL with MySQL host", "host: db", "", false},
 		{"PostgreSQL with MySQL fields", "driver: postgres, port: 3306", "postgres://user@db/gateway", false},
 		{"mixed MySQL options", "driver: mysql, host: db", "user:pass@tcp(db:3306)/gateway", false},
 	} {
@@ -128,7 +128,11 @@ func TestDatabaseDriverSelection(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if cfg.Database.Path != "/data/gateway.db" || cfg.Database.DSN != tc.dsn {
+			dsn := tc.dsn
+			if cfg.Database.Driver == "postgres" && dsn == "" {
+				dsn = "postgresql://grasp_gateway@127.0.0.1:15432/grasp_gateway?sslmode=disable"
+			}
+			if cfg.Database.DSN != dsn {
 				t.Fatal("unexpected database configuration")
 			}
 		})
@@ -160,7 +164,7 @@ func TestRemovedEnvironmentNamesTheirReplacement(t *testing.T) {
 func TestBackendYAMLAndEnvironment(t *testing.T) {
 	t.Setenv("SBGW_DRIVER", "kubernetes")
 	for k, v := range map[string]string{
-		"SBGW_DB_DRIVER": "mysql", "SBGW_DB_PATH": "custom.db", "SBGW_DB_HOST": "db", "SBGW_DB_PORT": "3307", "SBGW_DB_USER": "user", "SBGW_DB_PASSWORD": "test-password", "SBGW_DB_NAME": "name",
+		"SBGW_DB_DRIVER": "mysql", "SBGW_DB_HOST": "db", "SBGW_DB_PORT": "3307", "SBGW_DB_USER": "user", "SBGW_DB_PASSWORD": "test-password", "SBGW_DB_NAME": "name",
 		"SBGW_API_KEYS": "first, second, ,third", "SBGW_K8S_IMAGE": "custom:image", "SBGW_K8S_IN_CLUSTER": "true", "SBGW_K8S_KUBECONFIG": "/kube", "SBGW_K8S_NAMESPACE": "custom", "SBGW_K8S_STORAGE_CLASS": "fast", "SBGW_K8S_IMAGE_PULL_POLICY": "Always",
 		"SBGW_ORPHAN_GC_ENABLED": "true", "SBGW_ORPHAN_GC_INTERVAL_SEC": "60", "SBGW_ORPHAN_GC_MIN_AGE_SEC": "0", "SBGW_FINALIZE_TIMEOUT_SEC": "100", "SBGW_LOG_LEVEL": "info", "SBGW_LOG_PRETTY": "false", "SBGW_CONFIG": "unused",
 	} {
@@ -222,7 +226,7 @@ func TestPublishedBackendExamplesLoad(t *testing.T) {
 				t.Setenv("SBGW_E2B_API_KEY", "test-key")
 			}
 			c, err := Load(path)
-			if err != nil || c.Driver != driver {
+			if err != nil || c.Driver != driver || c.Database.Driver != "postgres" || !strings.Contains(c.Database.DSN, "/grasp_gateway?") {
 				t.Fatalf("example failed: %v", err)
 			}
 			if _, _, _, err := c.ResourcePolicy().Resolve(c.DefaultImage(), 0, 0, 0); err != nil {
@@ -256,6 +260,9 @@ func TestKubernetesDeploymentConfigLoads(t *testing.T) {
 		c, err := loadYAML(t, manifest.Data["config.yaml"])
 		if err != nil {
 			t.Fatal(err)
+		}
+		if c.Database.Driver != "postgres" || c.Database.DSN != "postgresql://grasp_gateway@grasp-postgres:5432/grasp_gateway?sslmode=disable" {
+			t.Fatal("Kubernetes Runner must use the dedicated PostgreSQL database")
 		}
 		if c.Driver != "kubernetes" || c.DefaultImage() != "ghcr.io/cocofhu/universal-sandbox:5.2.0" {
 			t.Fatal("incorrect deployment configuration")

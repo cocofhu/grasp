@@ -1,16 +1,11 @@
 # Overlay on compose.release.yaml with isolated volumes for restart tests.
 services:
-  runner:
+  postgres:
     volumes:
-      - /var/run/docker.sock:/var/run/docker.sock
-      - e2e-gateway:/data
-  grasp:
-    volumes:
-      - e2e-db:/data
+      - e2e-postgres:/var/lib/postgresql/data
   object-store:
     volumes:
       - e2e-objects:/data
 volumes:
-  e2e-gateway:
-  e2e-db:
+  e2e-postgres:
   e2e-objects:

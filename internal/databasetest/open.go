@@ -17,13 +17,13 @@ var migratedSchema = database.NewSchema(serverschema.ProductID, Tables(), server
 
 // OpenSQLiteTest clones the schema of the providers under test.
 func OpenSQLiteTest(path string) (*gorm.DB, error) {
-	db, err := migratedSchema.OpenSQLiteTest(path)
+	db, err := OpenClone(path)
 	return attach(db, err, filepath.Join(filepath.Dir(path), "payloads"))
 }
 
 // OpenSQLite opens or initializes a SQLite test installation.
 func OpenSQLite(path string) (*gorm.DB, error) {
-	db, err := migratedSchema.OpenSQLite(path)
+	db, err := migratedSchema.Open(SQLite(path))
 	return attach(db, err, filepath.Join(filepath.Dir(path), "payloads"))
 }
 

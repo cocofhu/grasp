@@ -44,7 +44,7 @@ func DefaultForDriver(driver string) (*Config, error) {
 	c := &Config{
 		Driver:   driver,
 		Server:   ServerConfig{FinalizeTimeoutSeconds: 1200},
-		Database: DBConfig{Driver: "sqlite", Path: "gateway.db"},
+		Database: DBConfig{Driver: "postgres"},
 		OrphanGC: OrphanGCConfig{IntervalSeconds: 300, MinAgeSeconds: 600},
 	}
 	switch driver {
@@ -119,6 +119,9 @@ func Load(path string) (*Config, error) {
 	}
 	if err = applyEnv(c); err != nil {
 		return nil, err
+	}
+	if c.Database.Driver == "postgres" && c.Database.DSN == "" {
+		c.Database.DSN = "postgresql://grasp_gateway@127.0.0.1:15432/grasp_gateway?sslmode=disable"
 	}
 	if c.E2B != nil && c.E2B.DefaultTemplate == "" && len(c.E2B.Templates) == 1 {
 		for name := range c.E2B.Templates {

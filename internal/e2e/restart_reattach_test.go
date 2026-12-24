@@ -182,6 +182,8 @@ func newStack(t *testing.T) *stack {
 		t:    t, root: root, api: "http://127.0.0.1:" + e2ePort, artifact: artifact,
 		env: append(os.Environ(),
 			"COMPOSE_PROJECT_NAME="+e2eProject+"-"+randHex(5),
+			"GRASP_LOCAL_POSTGRES_PORT=15433", "GRASP_PG_ADMIN_PASSWORD="+randHex(32),
+			"GRASP_PG_SERVER_PASSWORD="+randHex(32), "GRASP_PG_RUNNER_PASSWORD="+randHex(32),
 			"COMPOSE_PROFILES=local-s3", "GRASP_LOCAL_S3_PORT=19001", "GRASP_LOCAL_S3_SECRET="+password,
 			"GRASP_STORAGE_S3_BUCKET=grasp", "GRASP_STORAGE_S3_PATH_STYLE=true",
 			"GRASP_STORAGE_S3_ENDPOINT=http://127.0.0.1:19001", "GRASP_STORAGE_S3_ACCESS_KEY_ID=grasp",
@@ -247,6 +249,14 @@ func (s *stack) checkExitTime() {
 func (s *stack) up() {
 	s.t.Helper()
 	s.compose("up", "-d", "--wait")
+	// Both services define a sandboxes table, with different columns.
+	for _, name := range []string{"grasp", "grasp_gateway"} {
+		query := "SELECT tableowner FROM pg_tables WHERE schemaname = 'public' AND tablename = 'sandboxes'"
+		owner := s.compose("exec", "-T", "postgres", "psql", "-XAt", "-U", name, "-d", name, "-c", query)
+		if strings.TrimSpace(owner) != name {
+			s.t.Fatalf("missing independently owned sandboxes table in %s", name)
+		}
+	}
 	code := strings.TrimSpace(s.compose("exec", "-T", "grasp", "/app/grasp-server", "setup-code"))
 	if decoded, err := hex.DecodeString(code); err != nil || len(decoded) != 32 {
 		s.t.Fatal("setup-code did not return a valid installation code on stdout")

@@ -8,6 +8,7 @@ from http.cookiejar import CookieJar
 import json
 import os
 import secrets
+from pathlib import Path
 import socket
 import time
 from urllib.error import HTTPError, URLError
@@ -22,6 +23,38 @@ def free_port():
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
         return sock.getsockname()[1]
+
+
+class TestPostgres:
+    """Isolate a smoke run in the same PostgreSQL layout as local Compose."""
+
+    def __init__(self):
+        init = Path(__file__).resolve().parents[1] / "deploy/postgres/init.sql"
+        passwords = {key: secrets.token_hex(32) for key in
+                     ("POSTGRES_PASSWORD", "GRASP_PG_SERVER_PASSWORD", "GRASP_PG_RUNNER_PASSWORD")}
+        self.node = subprocess.check_output(
+            ["docker", "run", "--rm", "-d", "-p", "127.0.0.1::5432",
+             "-v", f"{init}:/docker-entrypoint-initdb.d/10-grasp.sql:ro",
+             *[flag for key in passwords for flag in ("-e", key)], "postgres:16"],
+            env={**os.environ, **passwords}, text=True, timeout=180).strip()
+        atexit.register(subprocess.run, ["docker", "rm", "-f", self.node],
+                        stdout=subprocess.DEVNULL, check=False, timeout=30)
+        port = subprocess.check_output(["docker", "port", self.node, "5432/tcp"],
+                                       text=True).strip().rsplit(":", 1)[1]
+
+        def dsn(user, key):
+            return f"postgresql://{user}:{passwords[key]}@127.0.0.1:{port}/{user}?sslmode=disable"
+
+        self.server = {"driver": "postgres", "dsn": dsn("grasp", "GRASP_PG_SERVER_PASSWORD")}
+        self.runner = {"SBGW_DB_DRIVER": "postgres", "SBGW_DB_DSN": dsn("grasp_gateway", "GRASP_PG_RUNNER_PASSWORD")}
+        subprocess.run(["docker", "exec", self.node, "sh", "-ec",
+                        "until pg_isready -q -h 127.0.0.1 -U postgres; do sleep .25; done"],
+                       check=True, timeout=60)
+
+    def sql(self, statement):
+        return subprocess.check_output(
+            ["docker", "exec", self.node, "psql", "-XAt", "-v", "ON_ERROR_STOP=1",
+             "-U", "grasp", "-d", "grasp", "-c", statement], text=True, timeout=20).strip()
 
 
 @functools.cache
@@ -53,14 +86,14 @@ def configure_storage(config, secrets_dir):
     config["storage"] = {"s3": test_bucket()}
 
 
-def write_config(work, port, *, secrets_dir=None, database=None, master_key=None):
+def write_config(work, port, *, database, cluster=False, secrets_dir=None, master_key=None):
     data = work / "data"
     data.mkdir(exist_ok=True)
     url = f"http://127.0.0.1:{port}"
     config = work / "config.json"
     settings = {
-        "server": {"port": port, "cluster": database is not None, "deployment_mode": "local-demo", "public_advertise": url},
-        "database": database or {"driver": "sqlite", "path": str(data / "grasp.db")},
+        "server": {"port": port, "cluster": cluster, "deployment_mode": "local-demo", "public_advertise": url},
+        "database": database,
         "security": {"secrets_key": master_key or base64.b64encode(secrets.token_bytes(32)).decode("ascii")},
         "sandbox": {"opencode_catalog_url": "http://127.0.0.1:1",
                     "work_dir": str(data / "sandbox")},

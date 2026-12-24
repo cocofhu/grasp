@@ -6,7 +6,6 @@ import (
 
 	"sandbox-gateway/internal/config"
 
-	"github.com/glebarez/sqlite"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/stdlib"
 	"gorm.io/driver/mysql"
@@ -21,12 +20,17 @@ func Open(cfg config.DBConfig, stateDir ...string) (*gorm.DB, error) {
 	if err != nil {
 		return nil, err
 	}
+	return OpenWithDialector(dialector, stateDir...)
+}
+
+// OpenWithDialector initializes the schema on an explicitly supplied backend.
+func OpenWithDialector(dialector gorm.Dialector, stateDir ...string) (*gorm.DB, error) {
 	db, err := gorm.Open(dialector, &gorm.Config{
 		Logger: logger.Default.LogMode(logger.Warn),
 	})
 	if err != nil {
 		closeDB(db)
-		return nil, fmt.Errorf("open %s: %w", cfg.Driver, err)
+		return nil, fmt.Errorf("open %s: %w", dialector.Name(), err)
 	}
 	err = withSchemaLock(db, func(tx *gorm.DB) error {
 		return initializeSchema(tx, stateDir)
@@ -48,16 +52,7 @@ func closeDB(db *gorm.DB) {
 
 func dialectorFor(cfg config.DBConfig) (gorm.Dialector, error) {
 	driver := strings.ToLower(strings.TrimSpace(cfg.Driver))
-	if driver == "" {
-		driver = "sqlite"
-	}
 	switch driver {
-	case "sqlite":
-		path := cfg.Path
-		if path == "" {
-			path = "gateway.db"
-		}
-		return sqlite.Open(path), nil
 	case "mysql":
 		dsn, err := mysqlDSN(cfg)
 		if err != nil {
@@ -76,7 +71,7 @@ func dialectorFor(cfg config.DBConfig) (gorm.Dialector, error) {
 		}
 		return postgres.New(postgres.Config{Conn: stdlib.OpenDB(*conn)}), nil
 	default:
-		return nil, fmt.Errorf("unsupported database.driver %q (want sqlite, mysql, or postgres)", cfg.Driver)
+		return nil, fmt.Errorf("unsupported database.driver %q (want postgres or mysql)", cfg.Driver)
 	}
 }
 

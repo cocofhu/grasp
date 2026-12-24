@@ -46,3 +46,54 @@ func TestEnsureSecretsKeyScriptWritesStableKey(t *testing.T) {
 		t.Fatalf(".env not updated in place:\n%s", b)
 	}
 }
+
+func TestPostgresCredentialsArePrivateAndStable(t *testing.T) {
+	for _, binary := range []string{"bash", "openssl"} {
+		if _, err := exec.LookPath(binary); err != nil {
+			t.Skipf("%s not available", binary)
+		}
+	}
+	filename := filepath.Join(t.TempDir(), "postgres.env")
+	generate := func() error {
+		return exec.Command("bash", "../../deploy/postgres/credentials.sh", filename).Run()
+	}
+	read := func() string {
+		t.Helper()
+		data, err := os.ReadFile(filename)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(data)
+	}
+	if err := generate(); err != nil {
+		t.Fatal(err)
+	}
+	if info, err := os.Stat(filename); err != nil || info.Mode().Perm() != 0o600 {
+		t.Fatalf("database credentials must be private: %v", err)
+	}
+	initial := read()
+	values := map[string]bool{}
+	for _, role := range []string{"ADMIN", "SERVER", "RUNNER"} {
+		prefix := "GRASP_PG_" + role + "_PASSWORD="
+		var password string
+		for _, line := range strings.Split(initial, "\n") {
+			if strings.HasPrefix(line, prefix) {
+				password = strings.TrimPrefix(line, prefix)
+			}
+		}
+		if len(password) != 64 || values[password] {
+			t.Fatalf("missing or duplicate password for %s", role)
+		}
+		values[password] = true
+	}
+	if err := generate(); err != nil || read() != initial {
+		t.Fatalf("credentials changed on restart: %v", err)
+	}
+	partial := strings.Split(initial, "\n")[0] + "\n"
+	if err := os.WriteFile(filename, []byte(partial), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := generate(); err == nil || read() != partial {
+		t.Fatal("incomplete credentials must fail without replacing existing passwords")
+	}
+}

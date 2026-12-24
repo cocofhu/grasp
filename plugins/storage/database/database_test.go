@@ -17,7 +17,7 @@ import (
 var testSchema = database.NewSchema(serverschema.ProductID, databasetest.Tables(), serverschema.SeedInstallation, serverschema.TenantID)
 
 func TestOpenFileInitializesSchema(t *testing.T) {
-	db, err := testSchema.OpenSQLite(filepath.Join(t.TempDir(), "x.db"))
+	db, err := testSchema.Open(databasetest.SQLite(filepath.Join(t.TempDir(), "x.db")))
 	if err != nil {
 		t.Fatalf("open: %v", err)
 	}
@@ -31,7 +31,7 @@ func TestOpenFileInitializesSchema(t *testing.T) {
 
 func TestConfiguredPayloadRootSurvivesDatabaseReopen(t *testing.T) {
 	dir := t.TempDir()
-	cfg := config.DatabaseConfig{Driver: "sqlite", Path: filepath.Join(dir, "grasp.db")}
+	cfg := databasetest.SQLite(filepath.Join(dir, "grasp.db"))
 	root := filepath.Join(dir, "persistent", "payloads")
 	db, err := databasetest.OpenWithFiles(cfg, root)
 	if err != nil {
@@ -53,7 +53,7 @@ func TestConfiguredPayloadRootSurvivesDatabaseReopen(t *testing.T) {
 }
 
 func TestOpenSQLiteTestClonesSchema(t *testing.T) {
-	db, err := testSchema.OpenSQLiteTest(filepath.Join(t.TempDir(), "clone.db"))
+	db, err := databasetest.OpenClone(filepath.Join(t.TempDir(), "clone.db"))
 	if err != nil {
 		t.Fatalf("open test db: %v", err)
 	}
@@ -69,7 +69,7 @@ func TestOpenSQLiteTestClonesSchema(t *testing.T) {
 }
 
 func TestOpenMemory(t *testing.T) {
-	db, err := testSchema.OpenSQLite(":memory:")
+	db, err := testSchema.Open(databasetest.SQLite(":memory:"))
 	if err != nil {
 		t.Fatalf("open memory: %v", err)
 	}
@@ -81,7 +81,7 @@ func TestOpenMemory(t *testing.T) {
 
 func TestOpenWithExistingQueryAndBadPath(t *testing.T) {
 	// A dsn that already carries query params skips the default-append branch.
-	db, err := testSchema.OpenSQLite(":memory:?cache=shared&_foreign_keys=on")
+	db, err := testSchema.Open(databasetest.SQLite(":memory:?cache=shared&_foreign_keys=on"))
 	if err != nil {
 		t.Fatalf("open with query: %v", err)
 	}
@@ -90,7 +90,7 @@ func TestOpenWithExistingQueryAndBadPath(t *testing.T) {
 		t.Fatal("migrate failed for dsn with query")
 	}
 	// An unwritable path surfaces an open error rather than panicking.
-	if _, err := testSchema.OpenSQLite("/nonexistent-root-dir-xyz/nested/db.sqlite"); err == nil {
+	if _, err := testSchema.Open(databasetest.SQLite("/nonexistent-root-dir-xyz/nested/db.sqlite")); err == nil {
 		t.Error("expected open error for unwritable path")
 	}
 }
@@ -107,8 +107,16 @@ func TestOpenMySQLEmptyDSN(t *testing.T) {
 	}
 }
 
-func TestOpenSQLiteDriver(t *testing.T) {
-	db, err := testSchema.Open(config.DatabaseConfig{Driver: "sqlite", Path: ":memory:"})
+func TestDeploymentDatabaseRequiresNetworkDriver(t *testing.T) {
+	for _, driver := range []config.DatabaseDriver{"", "sqlite"} {
+		if db, err := testSchema.Open(config.DatabaseConfig{Driver: driver}); err == nil || db != nil {
+			t.Fatalf("unexpected file database for driver %q", driver)
+		}
+	}
+}
+
+func TestOpenSQLiteFixture(t *testing.T) {
+	db, err := testSchema.Open(databasetest.SQLite(":memory:"))
 	if err != nil {
 		t.Fatalf("open sqlite via Open: %v", err)
 	}
@@ -128,7 +136,7 @@ func TestOpenPostgresRejectsInvalidDSN(t *testing.T) {
 }
 
 func TestOpenRejectsUnknownDriver(t *testing.T) {
-	db, err := testSchema.Open(config.DatabaseConfig{Driver: "invalid", Path: ":memory:"})
+	db, err := testSchema.Open(config.DatabaseConfig{Driver: "invalid"})
 	if db != nil || err == nil || !strings.Contains(err.Error(), "unsupported database.driver") {
 		t.Fatalf("invalid driver: db=%v err=%v", db, err)
 	}

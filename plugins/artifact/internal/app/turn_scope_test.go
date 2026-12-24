@@ -11,7 +11,6 @@ import (
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/attachments"
 	"github.com/cocofhu/grasp/plugins/storage/database"
-	config "github.com/cocofhu/grasp/plugins/storage/settings"
 )
 
 func TestDeliveryRejectsMissingAndChangedTurns(t *testing.T) {
@@ -72,7 +71,7 @@ func TestDeliveryImportChecksTheGuestAndSession(t *testing.T) {
 
 func TestChatFileRevisionIsPinnedWhenSendingExistingArtifact(t *testing.T) {
 	root := t.TempDir()
-	db, err := databasetest.OpenWithFiles(config.DatabaseConfig{Driver: config.DatabaseDriverSQLite, Path: filepath.Join(root, "files.db")}, filepath.Join(root, "blobs"))
+	db, err := databasetest.OpenWithFiles(databasetest.SQLite(filepath.Join(root, "files.db")), filepath.Join(root, "blobs"))
 	if err != nil {
 		t.Fatal(err)
 	}

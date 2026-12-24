@@ -45,6 +45,7 @@ server/config.yaml
 
 # --- local docker-compose dev env (see start.sh) ---
 /.env
+postgres.env
 /.devdata/
 /.localdata/
 /release-evidence/

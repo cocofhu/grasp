@@ -146,7 +146,7 @@ func (p *PendingStore) checkTransition(row turnqueueschema.ChatExecution, prev, 
 // waiting for a row lock. Always read the clock in a subsequent statement.
 func (p *PendingStore) renew(ctx context.Context, key, claim string, epoch int64) error {
 	db := p.db.WithContext(ctx)
-	if db.Name() == string(config.DatabaseDriverSQLite) {
+	if db.Name() == sqlutil.SQLiteDialect {
 		return renewLease(db, key, claim, epoch)
 	}
 	return db.Transaction(func(tx *gorm.DB) error {

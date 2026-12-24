@@ -1,6 +1,6 @@
 //go:build cgo
 
-package database
+package databasetest
 
 import (
 	"errors"

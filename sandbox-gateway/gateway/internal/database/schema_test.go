@@ -8,15 +8,15 @@ import (
 	"sync"
 	"testing"
 
-	"sandbox-gateway/internal/config"
 	"sandbox-gateway/internal/models"
 
+	"github.com/glebarez/sqlite"
 	"gorm.io/gorm"
 )
 
 func TestSQLiteRejectsSchemaDriftWithoutChangingSandboxOrIdentity(t *testing.T) {
-	cfg := config.DBConfig{Path: filepath.Join(t.TempDir(), "gateway.db")}
-	db, err := Open(cfg)
+	path := filepath.Join(t.TempDir(), "gateway.db")
+	db, err := OpenWithDialector(sqlite.Open(path))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -31,7 +31,7 @@ func TestSQLiteRejectsSchemaDriftWithoutChangingSandboxOrIdentity(t *testing.T) 
 	if err := db.Exec("ALTER TABLE sandboxes DROP COLUMN namespace").Error; err != nil {
 		t.Fatal(err)
 	}
-	if reopened, err := Open(cfg); err == nil || reopened != nil {
+	if reopened, err := OpenWithDialector(sqlite.Open(path)); err == nil || reopened != nil {
 		t.Fatal("adopted a divergent gateway database")
 	}
 	if db.Migrator().HasColumn(&models.Sandbox{}, "namespace") {
@@ -50,7 +50,7 @@ func TestInstallationIdentityPersistsAndSeparatesDatabases(t *testing.T) {
 	dir := t.TempDir()
 	getIdentity := func(name string) string {
 		t.Helper()
-		db, err := Open(config.DBConfig{Path: filepath.Join(dir, name)})
+		db, err := OpenWithDialector(sqlite.Open(filepath.Join(dir, name)))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -68,11 +68,11 @@ func TestInstallationIdentityPersistsAndSeparatesDatabases(t *testing.T) {
 }
 
 func TestSQLiteFreshSchemaSerializesStartup(t *testing.T) {
-	cfg := config.DBConfig{Driver: "sqlite", Path: filepath.Join(t.TempDir(), "gateway.db")}
+	path := filepath.Join(t.TempDir(), "gateway.db")
 	var opens sync.WaitGroup
 	for range 2 {
 		opens.Go(func() {
-			db, err := Open(cfg)
+			db, err := OpenWithDialector(sqlite.Open(path))
 			if err != nil {
 				t.Error(err)
 				return
@@ -88,11 +88,8 @@ func TestSQLiteFreshSchemaSerializesStartup(t *testing.T) {
 }
 
 func TestStartupResumesIncompleteInstallation(t *testing.T) {
-	cfg := config.DBConfig{Path: filepath.Join(t.TempDir(), "gateway.db")}
-	dialector, err := dialectorFor(cfg)
-	if err != nil {
-		t.Fatal(err)
-	}
+	path := filepath.Join(t.TempDir(), "gateway.db")
+	dialector := sqlite.Open(path)
 	db, err := gorm.Open(dialector)
 	if err != nil {
 		t.Fatal(err)
@@ -105,7 +102,7 @@ func TestStartupResumesIncompleteInstallation(t *testing.T) {
 	}
 	closeDB(db)
 
-	reopened, err := Open(cfg)
+	reopened, err := OpenWithDialector(sqlite.Open(path))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -126,10 +123,7 @@ func TestStartupResumesIncompleteInstallation(t *testing.T) {
 }
 
 func TestSQLiteRollsBackBootstrapWhenSandboxSchemaFails(t *testing.T) {
-	dialector, err := dialectorFor(config.DBConfig{Path: filepath.Join(t.TempDir(), "gateway.db")})
-	if err != nil {
-		t.Fatal(err)
-	}
+	dialector := sqlite.Open(filepath.Join(t.TempDir(), "gateway.db"))
 	db, err := gorm.Open(dialector)
 	if err != nil {
 		t.Fatal(err)
@@ -152,11 +146,8 @@ func TestSQLiteRollsBackBootstrapWhenSandboxSchemaFails(t *testing.T) {
 
 func TestStartupLeavesPreviousSchemaAndE2BStateIntact(t *testing.T) {
 	dir := t.TempDir()
-	cfg := config.DBConfig{Path: filepath.Join(dir, "gateway.db")}
-	dialector, err := dialectorFor(cfg)
-	if err != nil {
-		t.Fatal(err)
-	}
+	path := filepath.Join(dir, "gateway.db")
+	dialector := sqlite.Open(path)
 	db, err := gorm.Open(dialector)
 	if err != nil {
 		t.Fatal(err)
@@ -170,10 +161,10 @@ func TestStartupLeavesPreviousSchemaAndE2BStateIntact(t *testing.T) {
 	if err := os.WriteFile(previousState, []byte("fixture"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := Open(cfg, state); err == nil || !strings.Contains(err.Error(), "empty E2B state directory") {
+	if _, err := OpenWithDialector(sqlite.Open(path), state); err == nil || !strings.Contains(err.Error(), "empty E2B state directory") {
 		t.Fatalf("unexpected result for a directory with previous state: %v", err)
 	}
-	if _, err := Open(cfg, previousState); err == nil {
+	if _, err := OpenWithDialector(sqlite.Open(path), previousState); err == nil {
 		t.Fatal("bootstrap accepted a file as an E2B state directory")
 	}
 	if db.Migrator().HasTable(&bootstrap{}) {
@@ -182,7 +173,7 @@ func TestStartupLeavesPreviousSchemaAndE2BStateIntact(t *testing.T) {
 	if err := db.Exec("CREATE TABLE previous (id INT PRIMARY KEY)").Error; err != nil {
 		t.Fatal(err)
 	}
-	if _, err := Open(cfg); err == nil || !strings.Contains(err.Error(), "empty sandbox-gateway database") {
+	if _, err := OpenWithDialector(sqlite.Open(path)); err == nil || !strings.Contains(err.Error(), "empty sandbox-gateway database") {
 		t.Fatalf("unexpected result for a previous schema: %v", err)
 	}
 	if !db.Migrator().HasTable("previous") || db.Migrator().HasTable(&bootstrap{}) {
@@ -194,11 +185,8 @@ func TestStartupLeavesPreviousSchemaAndE2BStateIntact(t *testing.T) {
 }
 
 func TestSQLiteInternalTablesDoNotCountAsPreviousSchema(t *testing.T) {
-	cfg := config.DBConfig{Path: filepath.Join(t.TempDir(), "gateway.db")}
-	dialector, err := dialectorFor(cfg)
-	if err != nil {
-		t.Fatal(err)
-	}
+	path := filepath.Join(t.TempDir(), "gateway.db")
+	dialector := sqlite.Open(path)
 	db, err := gorm.Open(dialector)
 	if err != nil {
 		t.Fatal(err)
@@ -210,7 +198,7 @@ func TestSQLiteInternalTablesDoNotCountAsPreviousSchema(t *testing.T) {
 		t.Fatal(err)
 	}
 	closeDB(db)
-	reopened, err := Open(cfg)
+	reopened, err := OpenWithDialector(sqlite.Open(path))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -226,8 +214,8 @@ func TestInstalledGatewayRejectsMissingIdentityOrSchema(t *testing.T) {
 		"CREATE TABLE unrelated (id INT)",
 	} {
 		t.Run(query, func(t *testing.T) {
-			cfg := config.DBConfig{Path: filepath.Join(t.TempDir(), "gateway.db")}
-			db, err := Open(cfg)
+			path := filepath.Join(t.TempDir(), "gateway.db")
+			db, err := OpenWithDialector(sqlite.Open(path))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -235,7 +223,7 @@ func TestInstalledGatewayRejectsMissingIdentityOrSchema(t *testing.T) {
 			if err := db.Exec(query).Error; err != nil {
 				t.Fatal(err)
 			}
-			if reopened, err := Open(cfg); err == nil || reopened != nil {
+			if reopened, err := OpenWithDialector(sqlite.Open(path)); err == nil || reopened != nil {
 				t.Fatal("repaired an existing installation")
 			}
 		})
@@ -243,11 +231,8 @@ func TestInstalledGatewayRejectsMissingIdentityOrSchema(t *testing.T) {
 }
 
 func TestGatewayResumesAfterCreatingSandboxTable(t *testing.T) {
-	cfg := config.DBConfig{Path: filepath.Join(t.TempDir(), "gateway.db")}
-	dialect, err := dialectorFor(cfg)
-	if err != nil {
-		t.Fatal(err)
-	}
+	path := filepath.Join(t.TempDir(), "gateway.db")
+	dialect := sqlite.Open(path)
 	db, err := gorm.Open(dialect)
 	if err != nil {
 		t.Fatal(err)
@@ -267,10 +252,10 @@ func TestGatewayResumesAfterCreatingSandboxTable(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(state, "sandbox"), []byte("owned"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	if adopted, err := Open(cfg, state); err == nil || adopted != nil {
+	if adopted, err := OpenWithDialector(sqlite.Open(path), state); err == nil || adopted != nil {
 		t.Fatal("bootstrap adopted existing E2B state")
 	}
-	reopened, err := Open(cfg, t.TempDir())
+	reopened, err := OpenWithDialector(sqlite.Open(path), t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -283,11 +268,8 @@ func TestGatewayResumesAfterCreatingSandboxTable(t *testing.T) {
 func TestSQLiteBootstrapFailureReleasesLockAndRollsBack(t *testing.T) {
 	for _, stage := range []string{"initial inspection", "allocate identity", "create sandbox table", "verify installation", "mark complete"} {
 		t.Run(stage, func(t *testing.T) {
-			cfg := config.DBConfig{Path: filepath.Join(t.TempDir(), "gateway.db")}
-			dialect, err := dialectorFor(cfg)
-			if err != nil {
-				t.Fatal(err)
-			}
+			path := filepath.Join(t.TempDir(), "gateway.db")
+			dialect := sqlite.Open(path)
 			db, err := gorm.Open(dialect)
 			if err != nil {
 				t.Fatal(err)
@@ -335,7 +317,7 @@ func TestSQLiteBootstrapFailureReleasesLockAndRollsBack(t *testing.T) {
 			if tables, err := readCatalog(observer); err != nil || len(tables) != 0 {
 				t.Fatalf("failed installation left tables %v: %v", tables, err)
 			}
-			installed, err := Open(cfg)
+			installed, err := OpenWithDialector(sqlite.Open(path))
 			if err != nil {
 				t.Fatalf("retry after rollback: %v", err)
 			}

@@ -75,12 +75,12 @@ func TestReclaimDuringRemoteProjectUse(t *testing.T) {
 }
 
 func TestWorkspaceLeaseOwnership(t *testing.T) {
-	for _, driver := range []storageconfig.DatabaseDriver{storageconfig.DatabaseDriverSQLite, storageconfig.DatabaseDriverPostgres, storageconfig.DatabaseDriverMySQL} {
+	for _, driver := range []storageconfig.DatabaseDriver{databasetest.SQLiteDriver, storageconfig.DatabaseDriverPostgres, storageconfig.DatabaseDriverMySQL} {
 		t.Run(string(driver), func(t *testing.T) {
 			cfg := storageconfig.DatabaseConfig{Driver: driver}
 			switch driver {
-			case storageconfig.DatabaseDriverSQLite:
-				cfg.Path = filepath.Join(t.TempDir(), "lease.db")
+			case databasetest.SQLiteDriver:
+				cfg.Connector = databasetest.SQLite(filepath.Join(t.TempDir(), "lease.db")).Connector
 			case storageconfig.DatabaseDriverMySQL:
 				cfg.DSN = databasetest.MySQLDSN(t)
 			case storageconfig.DatabaseDriverPostgres:

@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"database/sql"
 	"fmt"
 	"os"
 	"os/exec"
@@ -11,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	_ "github.com/glebarez/go-sqlite"
+	"sandbox-gateway/internal/dbtest"
 )
 
 func TestMainRejectsPreviousDatabaseBeforeOpeningE2BState(t *testing.T) {
@@ -21,13 +20,8 @@ func TestMainRejectsPreviousDatabaseBeforeOpeningE2BState(t *testing.T) {
 		os.Exit(0)
 	}
 	dir := t.TempDir()
-	path := filepath.Join(dir, "gateway.db")
-	db, err := sql.Open("sqlite", path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = db.Close() }()
-	if _, err := db.Exec("CREATE TABLE previous (id INTEGER PRIMARY KEY)"); err != nil {
+	_, db := dbtest.Postgres(t)
+	if _, err := db.Exec(t.Context(), "CREATE TABLE previous (id INTEGER PRIMARY KEY)"); err != nil {
 		t.Fatal(err)
 	}
 	state := filepath.Join(dir, "previous-state")
@@ -39,7 +33,7 @@ func TestMainRejectsPreviousDatabaseBeforeOpeningE2BState(t *testing.T) {
 		t.Fatal(err)
 	}
 	filename := filepath.Join(dir, "gateway.json")
-	input := fmt.Sprintf(`{"driver":"e2b","database":{"path":%q},"e2b":{"apiURL":"https://api.example","apiKey":"synthetic-provider-key","stateDir":%q,"templates":{"approved-image":{"templateID":"prepared-template","cpuCores":2,"memoryMB":3072,"diskGi":20}}}}`, path, state)
+	input := fmt.Sprintf(`{"driver":"e2b","e2b":{"apiURL":"https://api.example","apiKey":"synthetic-provider-key","stateDir":%q,"templates":{"approved-image":{"templateID":"prepared-template","cpuCores":2,"memoryMB":3072,"diskGi":20}}}}`, state)
 	if err := os.WriteFile(filename, []byte(input), 0600); err != nil {
 		t.Fatal(err)
 	}

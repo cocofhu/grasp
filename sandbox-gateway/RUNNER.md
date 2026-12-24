@@ -67,7 +67,8 @@ deployment platform. Map the secret to `SBGW_API_KEYS` as one value.
 export GRASP_RUNNER_ID=west
 export GRASP_RUNNER_SERVERS=https://server-a.example.org,https://server-b.example.org
 export SBGW_DRIVER=docker
-export SBGW_DB_PATH=/data/west.db
+export SBGW_DB_DSN='postgresql://grasp_gateway@db.example.com:5432/grasp_gateway?sslmode=verify-full'
+# Supply PGPASSWORD through the deployment secret.
 export SBGW_DOCKER_IMAGE=universal-sandbox:local
 exec sandbox-gateway
 ```

@@ -97,16 +97,19 @@ GRASP_MCP_ADVERTISE=https://grasp-callback.example.com
 
 注意区分两把密钥：`E2B_API_KEY` 用于网关调用 E2B 接口，`GRASP_RUNNER_SECRET` 用于 Grasp 与网关之间的内部鉴权，切勿混用。
 
+Compose 使用 `e2b-postgres` 卷保存两个 PostgreSQL 数据库。请备份两个库并单独保管 `postgres.env`。
+
 ```bash
-docker compose --env-file /absolute/private/grasp-e2b.env -f compose.e2b.yaml config --quiet
-docker compose --env-file /absolute/private/grasp-e2b.env -f compose.e2b.yaml up -d --build
-docker compose --env-file /absolute/private/grasp-e2b.env -f compose.e2b.yaml exec -T runner /usr/local/bin/sandbox-gateway -healthcheck
+bash deploy/postgres/credentials.sh /absolute/private/postgres.env
+docker compose --env-file /absolute/private/grasp-e2b.env --env-file /absolute/private/postgres.env -f compose.e2b.yaml config --quiet
+docker compose --env-file /absolute/private/grasp-e2b.env --env-file /absolute/private/postgres.env -f compose.e2b.yaml up -d --build
+docker compose --env-file /absolute/private/grasp-e2b.env --env-file /absolute/private/postgres.env -f compose.e2b.yaml exec -T runner /usr/local/bin/sandbox-gateway -healthcheck
 ```
 
 Grasp 就绪后，使用同一环境文件签发安装码，并在网页创建首位管理员：
 
 ```bash
-docker compose --env-file /absolute/private/grasp-e2b.env -f compose.e2b.yaml exec -T server /app/grasp-server setup-code
+docker compose --env-file /absolute/private/grasp-e2b.env --env-file /absolute/private/postgres.env -f compose.e2b.yaml exec -T server /app/grasp-server setup-code
 ```
 
 健康检查只验证 Runner 已连接。请另外创建项目并打开终端，确认沙箱内的 Runtime 也已连通。

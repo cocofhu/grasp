@@ -11,6 +11,7 @@ import (
 	"gorm.io/gorm"
 
 	config "github.com/cocofhu/grasp/plugins/storage/settings"
+	"github.com/cocofhu/grasp/plugins/storage/sqlutil"
 )
 
 type schemaColumn struct {
@@ -59,7 +60,7 @@ func (s snapshot) String() string {
 func readSchemaSnapshot(db *gorm.DB) (snapshot, error) {
 	var catalog schemaCatalog
 	switch db.Name() {
-	case string(config.DatabaseDriverSQLite):
+	case sqlutil.SQLiteDialect:
 		catalog = sqliteSchemaCatalog
 	case string(config.DatabaseDriverMySQL):
 		catalog = mysqlSchemaCatalog

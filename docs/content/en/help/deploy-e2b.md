@@ -97,16 +97,19 @@ Create the S3 bucket first. Mount the SSH private keys named `sandbox` and `gate
 
 Keep the two keys distinct: `E2B_API_KEY` authenticates the gateway to E2B, whereas `GRASP_RUNNER_SECRET` is shared between Grasp and the gateway.
 
+Compose creates the two databases on the `e2b-postgres` volume. Back up both databases and keep `postgres.env` private.
+
 ```bash
-docker compose --env-file /absolute/private/grasp-e2b.env -f compose.e2b.yaml config --quiet
-docker compose --env-file /absolute/private/grasp-e2b.env -f compose.e2b.yaml up -d --build
-docker compose --env-file /absolute/private/grasp-e2b.env -f compose.e2b.yaml exec -T runner /usr/local/bin/sandbox-gateway -healthcheck
+bash deploy/postgres/credentials.sh /absolute/private/postgres.env
+docker compose --env-file /absolute/private/grasp-e2b.env --env-file /absolute/private/postgres.env -f compose.e2b.yaml config --quiet
+docker compose --env-file /absolute/private/grasp-e2b.env --env-file /absolute/private/postgres.env -f compose.e2b.yaml up -d --build
+docker compose --env-file /absolute/private/grasp-e2b.env --env-file /absolute/private/postgres.env -f compose.e2b.yaml exec -T runner /usr/local/bin/sandbox-gateway -healthcheck
 ```
 
 Once Grasp is ready, issue an installation code using the same env file and create the initial admin on the web login page:
 
 ```bash
-docker compose --env-file /absolute/private/grasp-e2b.env -f compose.e2b.yaml exec -T server /app/grasp-server setup-code
+docker compose --env-file /absolute/private/grasp-e2b.env --env-file /absolute/private/postgres.env -f compose.e2b.yaml exec -T server /app/grasp-server setup-code
 ```
 
 The health probe checks the Runner connection. Verify Runtime access separately by creating a project and opening its terminal.

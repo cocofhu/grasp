@@ -37,7 +37,7 @@ func forCredentialDatabases(t *testing.T, run func(*testing.T, *gorm.DB)) {
 		driver config.DatabaseDriver
 		dsn    func(*testing.T) string
 	}{
-		{config.DatabaseDriverSQLite, nil},
+		{databasetest.SQLiteDriver, nil},
 		{config.DatabaseDriverMySQL, databasetest.MySQLDSN},
 		{config.DatabaseDriverPostgres, databasetest.PostgresDSN},
 	} {
@@ -50,7 +50,7 @@ func forCredentialDatabases(t *testing.T, run func(*testing.T, *gorm.DB)) {
 func credentialDatabase(t *testing.T, driver config.DatabaseDriver, dsn func(*testing.T) string) *gorm.DB {
 	t.Helper()
 	root := t.TempDir()
-	cfg := config.DatabaseConfig{Driver: driver, Path: filepath.Join(root, "credential.db")}
+	cfg := databasetest.Config(driver, filepath.Join(root, "credential.db"))
 	if dsn != nil {
 		cfg.DSN = dsn(t)
 	}

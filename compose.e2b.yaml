@@ -3,7 +3,17 @@
 # Setup: sandbox-gateway/deploy/e2b/README.md.
 name: grasp-e2b
 services:
+  postgres:
+    extends:
+      file: ./deploy/postgres/compose.yaml
+      service: postgres
+    volumes:
+      - "e2b-postgres:/var/lib/postgresql/data"
+
   runner:
+    depends_on:
+      postgres:
+        condition: service_healthy
     build:
       context: ./sandbox-gateway
       dockerfile: Dockerfile
@@ -14,10 +24,9 @@ services:
       GRASP_RUNNER_SERVERS: ${GRASP_RUNNER_SERVERS:?Set a TLS origin reachable from E2B guests and Runner}
       SBGW_API_KEYS: ${GRASP_RUNNER_SECRET:?Set a strong Runner secret}
       SBGW_DRIVER: e2b
-      # SQLite uses this mounted file. Set SBGW_DB_DRIVER when supplying SBGW_DB_DSN.
-      SBGW_DB_PATH: /data/gateway.db
-      SBGW_DB_DRIVER: ${SBGW_DB_DRIVER:-}
-      SBGW_DB_DSN: ${SBGW_DB_DSN:-}
+      SBGW_DB_DRIVER: postgres
+      SBGW_DB_DSN: postgresql://grasp_gateway@127.0.0.1:${GRASP_LOCAL_POSTGRES_PORT:-15432}/grasp_gateway?sslmode=disable
+      PGPASSWORD: ${GRASP_PG_RUNNER_PASSWORD:-}
       SBGW_E2B_STATE_DIR: /data/e2b
       SBGW_E2B_API_KEY: ${E2B_API_KEY:?Set E2B_API_KEY}
       SBGW_E2B_API_URL: ${E2B_API_URL:-}
@@ -34,6 +43,9 @@ services:
       retries: 3
     restart: unless-stopped
   server:
+    depends_on:
+      postgres:
+        condition: service_healthy
     build:
       context: .
       dockerfile: deploy/grasp/Dockerfile
@@ -52,9 +64,9 @@ services:
       GRASP_STORAGE_S3_REGION: ${GRASP_STORAGE_S3_REGION:-}
       GRASP_STORAGE_S3_PREFIX: ${GRASP_STORAGE_S3_PREFIX:-}
       GRASP_STORAGE_S3_PATH_STYLE: ${GRASP_STORAGE_S3_PATH_STYLE:-}
-      GRASP_DB: /data/grasp.db
-      GRASP_DB_DRIVER: ${GRASP_DB_DRIVER:-}
-      GRASP_DB_DSN: ${GRASP_DB_DSN:-}
+      GRASP_DB_DRIVER: postgres
+      GRASP_DB_DSN: postgresql://grasp@127.0.0.1:${GRASP_LOCAL_POSTGRES_PORT:-15432}/grasp?sslmode=disable
+      PGPASSWORD: ${GRASP_PG_SERVER_PASSWORD:-}
       GRASP_DEPLOYMENT_MODE: production
       GRASP_SECRETS_KEY: ${GRASP_SECRETS_KEY:?Set GRASP_SECRETS_KEY}
       GRASP_PUBLIC_ADVERTISE: ${GRASP_PUBLIC_ADVERTISE:?Set the browser-facing HTTPS origin}
@@ -78,8 +90,7 @@ services:
     volumes:
       - "${GRASP_SSH_SECRETS_DIR:?Set GRASP_SSH_SECRETS_DIR}:/run/grasp-keys:ro"
       - ${GRASP_CONFIG:?Set GRASP_CONFIG to your Grasp YAML}:/etc/grasp/grasp.yaml:ro
-      - e2b-server-data:/data
     restart: unless-stopped
 volumes:
   e2b-gateway-data:
-  e2b-server-data:
+  e2b-postgres:

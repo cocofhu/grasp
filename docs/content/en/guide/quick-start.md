@@ -13,7 +13,7 @@ keywords: [install, self-host, start.sh, Docker, sign in, doctor]
 
 You need a Linux host with Git, Docker, and Docker Compose installed. The startup script pulls the published images and starts both the Grasp server and its Docker sandbox gateway on the host. For shared hosts, production environments, Kubernetes, or E2B, start with [Deployment configuration](/en/help/configuration/).
 
-> This release needs a separate empty database for each of Grasp and the gateway, fresh data directories and dedicated sandbox resources. Existing data will not migrate automatically. Keep the previous deployment and its data together for rollback.
+> Use an empty PostgreSQL data directory and dedicated sandbox resources. Compose initializes both databases on first start. See [Backup and restore](/en/help/storage/#backup).
 
 ## Start the published stack {#start}
 
@@ -24,6 +24,8 @@ git clone https://github.com/cocofhu/grasp.git
 cd grasp
 ./start.sh -d
 ```
+
+PostgreSQL listens on `127.0.0.1:15432`. Set `GRASP_LOCAL_POSTGRES_PORT` in `.env` to change it. Development mode keeps its files in `.devdata/`.
 
 Open [http://localhost:8080](http://localhost:8080) on the host, run `./start.sh setup-code` to issue a one-time setup code, and create the first administrator account in the browser (use `./start.sh dev setup-code` for the source development mode).
 
@@ -52,9 +54,9 @@ Include the database, application data, gateway state, and encryption key in a s
 
 | Location | Content |
 | --- | --- |
-| `.localdata/db` | SQLite database and journal files. |
+| `.localdata/postgres/` | PostgreSQL 16 data for the separate `grasp` and `grasp_gateway` databases. |
 | `.localdata/object-store` and `.localdata/secrets` | Local MinIO data and deployment keys. Back up the full installation prefix when using external S3. |
-| `.localdata/gateway` | Sandbox gateway state directory. |
+| `.localdata/postgres.env` | PostgreSQL credentials. Keep the original file private. |
 | Deployment config and original `GRASP_SECRETS_KEY` | Restore server configuration and decrypt stored credentials. |
 
 Sandbox working files follow their own [save and restore policy](/en/help/sandbox-lifecycle/). Pause writes or take a consistent snapshot when backing up application data. If restored attachments display `blob:` errors or return 404, verify that the database and blobs directory came from the same backup set. To use MySQL, PostgreSQL, or S3-compatible storage for workspace archives, see [Storage and backups](/en/help/storage/).

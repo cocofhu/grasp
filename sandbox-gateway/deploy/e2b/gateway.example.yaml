@@ -4,8 +4,9 @@ driver: e2b
 server:
   finalizeTimeoutSeconds: 1200
 database:
-  driver: sqlite
-  path: /data/gateway.db
+  driver: postgres
+  # Override with SBGW_DB_DSN when using an external database.
+  dsn: postgresql://grasp_gateway@127.0.0.1:15432/grasp_gateway?sslmode=disable
 
 e2b:
   # dialect: tencent-ags # Tencent Cloud AGS; templates come from prepare-ags-template.py (see README)

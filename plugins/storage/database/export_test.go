@@ -5,7 +5,6 @@ import "gorm.io/gorm"
 // Expose database internals to the integration tests, which import the
 // production schema. Schema owners can then use database.Handle.
 var (
-	BackupSQLiteForTest   = backupSQLite
 	CloseGormForTest      = closeGorm
 	ConnectForTest        = connect
 	SchemaReadyForTest    = (*Schema).schemaReady

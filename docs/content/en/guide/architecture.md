@@ -60,7 +60,7 @@ Build Server, Runner and the bundle from the same revision. Update the image whe
 | Messages, attachments, artifacts and workspace changes | S3 |
 | Sandbox restore points | S3 archives or E2B platform snapshots |
 | Agent profiles, shared settings and Git history | S3 snapshots with a current revision in SQL |
-| Sandbox records and creation specs | Runner’s own database, `gateway.db` in the Docker example |
+| Sandbox records and creation specs | Runner’s own database, `grasp_gateway` in the Docker example |
 | Workspace files and uncommitted changes | Inside the sandbox; archived or snapshotted on stop |
 
 Back up the database, S3 objects and keys at the same recovery point. See [Storage and backups](/en/help/storage/).

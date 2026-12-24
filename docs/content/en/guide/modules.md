@@ -94,7 +94,7 @@ The tables below use paths relative to `plugins/`. A plugin can contain several 
 | Directory | Responsibility |
 | --- | --- |
 | `code-hosting` | Match GitHub and GitLab repositories to credentials and provide Git reference types and a GitHub client |
-| `storage/database` | Open SQLite, MySQL or PostgreSQL and initialize and verify the schema |
+| `storage/database` | Open PostgreSQL or MySQL and initialize and verify the schema |
 | `storage/filestore`, `storage/blob`, `storage/objectstore` | Store content-addressed files, attachments and archives. Reading a `blob:{id}` reference still requires authorization |
 | `agent/catalog/api/clicatalog`, `agent/opencodecatalog` | Provide coding tool and model catalogs |
 | `agent/credentials/api` | Expose credential encryption, environment variable mappings and the Codex sign-in client |
@@ -159,7 +159,7 @@ The code lives in `sandbox-gateway/gateway/`: a separate Go service, also built 
 | `api` | Serve sandbox lifecycle requests over the authenticated Runner control connection |
 | `service` | Reconcile sandboxes at startup and use the selected driver to create, stop, resume, reinstall or delete them |
 | `driver` | The `Driver` interface (create, start, stop, destroy, reinstall, get and more) with `docker`, `kubernetes` and `e2b` implementations, plus `fake` for tests |
-| `store`, `database`, `models` | Sandbox records and creation specs. SQLite by default, with MySQL and PostgreSQL supported |
+| `store`, `database`, `models` | Sandbox records and creation specs. PostgreSQL by default, with MySQL also supported |
 | `config` | Configuration file, environment variables, resource defaults and validation |
 
 See [Runner options](/en/help/gateway-reference/) and the [Runner control API](https://github.com/cocofhu/grasp/blob/main/sandbox-gateway/gateway/docs/API.md).

@@ -10,6 +10,7 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/cocofhu/grasp/internal/buildmanifest"
+	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/plugins/agent/catalog/api/clicatalog"
 	"github.com/cocofhu/grasp/plugins/storage/database"
 )
@@ -146,7 +147,7 @@ func TestRouteReorderReopensInstalledProduct(t *testing.T) {
 		}
 		schema := database.NewSchema(id, nil, func(*gorm.DB) error { return nil },
 			func(*gorm.DB) (string, error) { return "installed", nil })
-		db, err := schema.OpenSQLite(path)
+		db, err := schema.Open(databasetest.SQLite(path))
 		if err != nil {
 			return err
 		}

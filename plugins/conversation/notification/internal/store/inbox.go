@@ -10,6 +10,7 @@ import (
 	"gorm.io/gorm/clause"
 
 	config "github.com/cocofhu/grasp/plugins/storage/settings"
+	"github.com/cocofhu/grasp/plugins/storage/sqlutil"
 )
 
 // Completion retains the original timestamp columns so SQLite can decode
@@ -43,7 +44,7 @@ const inboxFrom = " FROM ? AS inbox LEFT JOIN notification_reads AS marker ON ma
 // functions alone would discard sub-millisecond differences between runs.
 // Column names here are fixed by the store, never taken from a request.
 func timeKey(db *gorm.DB, column string) string {
-	if db.Name() != string(config.DatabaseDriverSQLite) {
+	if db.Name() != sqlutil.SQLiteDialect {
 		return column
 	}
 	return fmt.Sprintf(`(CASE WHEN substr(%[1]s, -6, 1) IN ('+', '-')
@@ -52,7 +53,7 @@ func timeKey(db *gorm.DB, column string) string {
 }
 
 func baselineKey(db *gorm.DB, at time.Time) any {
-	if db.Name() == string(config.DatabaseDriverSQLite) {
+	if db.Name() == sqlutil.SQLiteDialect {
 		return at.UTC().Format("2006-01-02 15:04:05.999999999")
 	}
 	return at

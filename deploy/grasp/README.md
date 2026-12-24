@@ -163,9 +163,8 @@ Grasp、gateway 与箱内运行时的配置项、默认值和 E2B 最小清单�
 | 变量 | 默认 | 说明 |
 |------|------|------|
 | `GRASP_PORT` | `8080` | HTTP 端口 |
-| `GRASP_DB` | `grasp.db` | SQLite 路径(`:memory:` 用于测试) |
-| `GRASP_DB_DRIVER` | `sqlite` | 数据库驱动，支持 `sqlite`、`mysql`、`postgres` |
-| `GRASP_DB_DSN` | — | 显式选择 `mysql` 或 `postgres` 时必填。使用 SQLite 时留空 |
+| `GRASP_DB_DRIVER` | `postgres` | 数据库驱动，可显式选择 `mysql` |
+| `GRASP_DB_DSN` | 本机 `15432` 端口的 `grasp` 库 | 自定义 PostgreSQL 连接或 MySQL DSN |
 | `GRASP_SANDBOX_RUNNERS` | `local` | YAML 或 JSON 数组，每项指定 `id` 和 `api_key_env` |
 | `GRASP_SANDBOX_DEFAULT_RUNNER` | 单个网关时自动选用 | 多网关时必须指定默认 ID，已有沙箱保持原绑定 |
 | `GRASP_SANDBOX_MEMORY_MB` | `0`（跟随网关） | 新沙箱内存覆盖；环境变量 > 设置页保存值 > YAML > 默认。E2B 须匹配模板内存 |
@@ -182,7 +181,7 @@ Grasp、gateway 与箱内运行时的配置项、默认值和 E2B 最小清单�
 
 产物与消息负载的正文位于持久文件目录，数据库保存引用。备份与恢复要求见 [文件存储](../../plugins/storage/FILE_STORAGE.md)。
 
-默认使用 SQLite，也可配置 [PostgreSQL](../../CONFIGURATION.md#使用-postgresql) 或 MySQL。
+容器默认使用 [PostgreSQL](../../CONFIGURATION.md#使用-postgresql)。Compose 和 Kubernetes 示例分别为控制面与 Runner 创建独立的数据库和账号。
 运行时通过环境变量和 `CONFIG_PATH` 指向的单个 YAML 文件提供配置。
 
 - 进程读 `CONFIG_PATH`(默认 `config.yaml`,也可作为首个命令行参数传入)指向的 YAML,
@@ -208,7 +207,7 @@ sandbox: { runners, default_runner, env, chat_idle_timeout_seconds, ... }
 > GitLab/代码托管**不在**这份服务端配置里：仓库地址和凭据选择走「设置 → 仓库」，凭据本身只走
 > 平台凭据 UI，不是平台级配置。
 
-环境变量覆盖(env 优先级最高,上表对应字段):`GRASP_PORT`、`GRASP_DB`、
+环境变量覆盖(env 优先级最高,上表对应字段):`GRASP_PORT`、`GRASP_DB_DSN`、
 `GRASP_STORAGE_S3_BUCKET`、`GRASP_MCP_ADVERTISE`、
 `GRASP_SANDBOX_RUNNERS`、`GRASP_CHAT_IDLE_SEC` 等。沙箱镜像不在本服务配置，由 sandbox-gateway 决定。
 

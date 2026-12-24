@@ -13,7 +13,7 @@ import (
 )
 
 func TestProductBootstrapAndReopen(t *testing.T) {
-	for _, driver := range []config.DatabaseDriver{config.DatabaseDriverSQLite, config.DatabaseDriverMySQL, config.DatabaseDriverPostgres} {
+	for _, driver := range []config.DatabaseDriver{databasetest.SQLiteDriver, config.DatabaseDriverMySQL, config.DatabaseDriverPostgres} {
 		t.Run(string(driver), func(t *testing.T) {
 			verifyProduct(t, driver)
 		})
@@ -30,7 +30,7 @@ func verifyProduct(t *testing.T, driver config.DatabaseDriver) {
 	case config.DatabaseDriverPostgres:
 		cfg.DSN = databasetest.PostgresDSN(t)
 	default:
-		cfg.Path = filepath.Join(dir, "product.sqlite")
+		cfg.Connector = databasetest.SQLite(filepath.Join(dir, "product.sqlite")).Connector
 	}
 	catalog := serverschema.New()
 	db, err := catalog.Open(cfg)
@@ -42,7 +42,7 @@ func verifyProduct(t *testing.T, driver config.DatabaseDriver) {
 		t.Fatal(err)
 	}
 	want := 3
-	if driver == config.DatabaseDriverSQLite {
+	if driver == databasetest.SQLiteDriver {
 		want = 1
 	}
 	if got := pool.Stats().MaxOpenConnections; got != want {

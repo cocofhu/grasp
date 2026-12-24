@@ -5,8 +5,8 @@ server:
   deployment_mode: production
   # Inject browser-facing and sandbox-reachable origins through Compose env.
 database:
-  driver: sqlite
-  path: /data/grasp.db
+  driver: postgres
+  # Supply GRASP_DB_DSN through the deployment environment.
 sandbox:
   runners:
     - id: local

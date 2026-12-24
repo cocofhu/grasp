@@ -17,7 +17,7 @@ import (
 
 func TestFreshSQLiteConcurrentOpenAndRestart(t *testing.T) {
 	dir := t.TempDir()
-	cfg := config.DatabaseConfig{Path: filepath.Join(dir, "grasp.db")}
+	cfg := databasetest.SQLite(filepath.Join(dir, "grasp.db"))
 
 	ids := make(chan string, 2)
 	var workers sync.WaitGroup
@@ -56,7 +56,7 @@ func TestFreshSQLiteConcurrentOpenAndRestart(t *testing.T) {
 
 func TestRejectsPreviousSchema(t *testing.T) {
 	dir := t.TempDir()
-	cfg := config.DatabaseConfig{Path: filepath.Join(dir, "grasp.db")}
+	cfg := databasetest.SQLite(filepath.Join(dir, "grasp.db"))
 	db, err := database.ConnectForTest(cfg)
 	if err != nil {
 		t.Fatal(err)
@@ -87,7 +87,7 @@ func TestRejectsPreviousSchema(t *testing.T) {
 }
 
 func TestPendingInstallationCanResume(t *testing.T) {
-	db, err := database.ConnectForTest(config.DatabaseConfig{Path: ":memory:"})
+	db, err := database.ConnectForTest(databasetest.SQLite(":memory:"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -110,12 +110,12 @@ func TestPendingInstallationCanResume(t *testing.T) {
 // Exercise startup and deployment commands against the same, independently
 // modified database. Neither path may repair the table or rewrite data.
 func TestInstalledSchemaRejectsDrift(t *testing.T) {
-	for _, driver := range []config.DatabaseDriver{config.DatabaseDriverSQLite, config.DatabaseDriverMySQL, config.DatabaseDriverPostgres} {
+	for _, driver := range []config.DatabaseDriver{databasetest.SQLiteDriver, config.DatabaseDriverMySQL, config.DatabaseDriverPostgres} {
 		t.Run(string(driver), func(t *testing.T) {
 			root := t.TempDir()
-			cfg := config.DatabaseConfig{Driver: driver, Path: filepath.Join(root, "app.db")}
+			cfg := databasetest.Config(driver, filepath.Join(root, "app.db"))
 			switch driver {
-			case config.DatabaseDriverSQLite:
+			case databasetest.SQLiteDriver:
 			case config.DatabaseDriverMySQL:
 				cfg.DSN = databasetest.MySQLDSN(t)
 			case config.DatabaseDriverPostgres:
@@ -171,8 +171,9 @@ func TestInstallationRequiresExactStructureAndIdentity(t *testing.T) {
 	} {
 		t.Run(query, func(t *testing.T) {
 			root := t.TempDir()
-			cfg := config.DatabaseConfig{Path: filepath.Join(root, "app.db")}
-			db, err := testSchema.OpenSQLiteTest(cfg.Path)
+			path := filepath.Join(root, "app.db")
+			cfg := databasetest.SQLite(path)
+			db, err := databasetest.OpenClone(path)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -187,7 +188,7 @@ func TestInstallationRequiresExactStructureAndIdentity(t *testing.T) {
 
 func TestInterruptedInstallationRequiresMatchingTables(t *testing.T) {
 	root := t.TempDir()
-	cfg := config.DatabaseConfig{Path: filepath.Join(root, "pending.db")}
+	cfg := databasetest.SQLite(filepath.Join(root, "pending.db"))
 	db, err := database.ConnectForTest(cfg)
 	if err != nil {
 		t.Fatal(err)
@@ -206,7 +207,7 @@ func TestInterruptedInstallationRequiresMatchingTables(t *testing.T) {
 }
 
 func TestInterruptedBeforeMetadataInsert(t *testing.T) {
-	cfg := config.DatabaseConfig{Path: filepath.Join(t.TempDir(), "pending.db")}
+	cfg := databasetest.SQLite(filepath.Join(t.TempDir(), "pending.db"))
 	db, err := database.ConnectForTest(cfg)
 	if err != nil {
 		t.Fatal(err)

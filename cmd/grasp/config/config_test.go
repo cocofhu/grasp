@@ -33,20 +33,18 @@ func TestTrustedProxyConfiguration(t *testing.T) {
 
 func TestDatabaseDriverSelection(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "config.yaml")
-	t.Setenv("GRASP_DB", "/data/grasp.db")
 	for _, tc := range []struct {
 		name, driver, dsn string
 		want              DatabaseDriver
 	}{
-		{"default", "", "", DatabaseDriverSQLite},
-		{"explicit SQLite", "sqlite", "", DatabaseDriverSQLite},
+		{"default", "", "", DatabaseDriverPostgres},
+		{"reject SQLite", "sqlite", "", DatabaseDriverUnset},
 		{"MySQL", "mysql", "user:pass@tcp(db:3306)/grasp", DatabaseDriverMySQL},
 		{"PostgreSQL URI", "postgres", "postgresql://user@db/grasp", DatabaseDriverPostgres},
 		{"PostgreSQL keywords", " Postgres ", "host=db dbname=grasp", DatabaseDriverPostgres},
-		{"missing MySQL driver", "", "user:pass@tcp(db:3306)/grasp", DatabaseDriverUnset},
-		{"missing Postgres driver", "", "postgres://user@db/grasp", DatabaseDriverUnset},
-		{"missing PostgreSQL driver", "", "postgresql://user@db/grasp", DatabaseDriverUnset},
-		{"missing keyword driver", "", "host=db dbname=grasp", DatabaseDriverUnset},
+		{"default Postgres driver", "", "postgres://user@db/grasp", DatabaseDriverPostgres},
+		{"default PostgreSQL driver", "", "postgresql://user@db/grasp", DatabaseDriverPostgres},
+		{"default keyword driver", "", "host=db dbname=grasp", DatabaseDriverPostgres},
 		{"SQLite with DSN", "sqlite", "postgresql://user@db/grasp", DatabaseDriverUnset},
 		{"MySQL without DSN", "mysql", "", DatabaseDriverUnset},
 		{"PostgreSQL without DSN", "postgres", "   ", DatabaseDriverUnset},
@@ -66,7 +64,11 @@ func TestDatabaseDriverSelection(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if cfg.Database.Driver != tc.want || cfg.Database.Path != "/data/grasp.db" || cfg.Database.DSN != tc.dsn {
+			dsn := tc.dsn
+			if dsn == "" {
+				dsn = "postgresql://grasp@127.0.0.1:15432/grasp?sslmode=disable"
+			}
+			if cfg.Database.Driver != tc.want || cfg.Database.DSN != dsn {
 				t.Fatalf("unexpected configuration for driver %q", cfg.Database.Driver)
 			}
 		})
@@ -80,12 +82,14 @@ func TestDatabaseDriverValidatesMergedConfig(t *testing.T) {
 	}
 	t.Setenv("GRASP_DB_DSN", "")
 	t.Setenv("GRASP_DB_DRIVER", "")
-	if _, err := parse(path); err == nil {
-		t.Fatal("accepted a YAML DSN without a driver")
+	if cfg, err := parse(path); err != nil || cfg.Database.Driver != DatabaseDriverPostgres || cfg.Database.DSN != "postgres://user@db/grasp" {
+		t.Fatalf("default PostgreSQL driver with YAML DSN: %v", err)
 	}
-	t.Setenv("GRASP_DB_DRIVER", "postgres")
-	if _, err := parse(path); err != nil {
+	if err := os.WriteFile(path, []byte("database:\n  path: /tmp/unsupported.db\n"), 0o600); err != nil {
 		t.Fatal(err)
+	}
+	if _, err := parse(path); err == nil {
+		t.Fatal("accepted a file database")
 	}
 }
 
@@ -96,8 +100,8 @@ func TestSetDefaults(t *testing.T) {
 	if c.Server.Port != 8080 {
 		t.Errorf("default port = %d, want 8080", c.Server.Port)
 	}
-	if c.Database.Path != "grasp.db" {
-		t.Errorf("default db = %q, want grasp.db", c.Database.Path)
+	if c.Database.Driver != DatabaseDriverPostgres || c.Database.DSN == "" {
+		t.Error("missing PostgreSQL default")
 	}
 	if c.Sandbox.MaxSandboxes != 15 {
 		t.Errorf("default max sandboxes = %d, want 15", c.Sandbox.MaxSandboxes)
@@ -226,7 +230,7 @@ func TestLoadRoundTripPriority(t *testing.T) {
 server:
   port: 6000
 database:
-  path: "/tmp/file.db"
+  dsn: "postgresql://grasp@db/grasp"
 sandbox:
   max_sandboxes: 9
   runners: [{id: file, api_key: file_key}]
@@ -248,8 +252,8 @@ sandbox:
 	if c.Sandbox.Runners[0].APIKey != "env_key" {
 		t.Errorf("env should win for gateway key: %q", c.Sandbox.Runners[0].APIKey)
 	}
-	if c.Database.Path != "/tmp/file.db" {
-		t.Errorf("file value lost: %q", c.Database.Path)
+	if c.Database.DSN != "postgresql://grasp@db/grasp" {
+		t.Error("file DSN lost")
 	}
 	if c.Sandbox.MaxSandboxes != 9 {
 		t.Errorf("file max sandboxes lost: %d", c.Sandbox.MaxSandboxes)
@@ -445,6 +449,12 @@ func TestClusterRequiresNetworkDatabaseAndSharedKey(t *testing.T) {
 		t.Fatal("cluster used sqlite")
 	}
 	t.Setenv("GRASP_DB_DRIVER", "postgres")
+	t.Setenv("GRASP_SECRETS_KEY", "configured")
+	t.Setenv("GRASP_DB_DSN", "")
+	if _, err := parse(path); err == nil {
+		t.Fatal("cluster accepted an implicit local database")
+	}
+	t.Setenv("GRASP_SECRETS_KEY", "")
 	t.Setenv("GRASP_DB_DSN", "postgres://localhost/grasp")
 	if _, err := parse(path); err == nil {
 		t.Fatal("cluster used an implicit key")
@@ -464,7 +474,7 @@ func TestDeploymentExamples(t *testing.T) {
 	}
 	example := func(name string) string { return filepath.Join("..", "..", "..", "deploy", name+".yaml") }
 	single, err := parse(example("single"))
-	if err != nil || single.Server.Cluster || single.Database.Driver != DatabaseDriverSQLite || single.Engine.MaxConcurrentTurns != 2 {
+	if err != nil || single.Server.Cluster || single.Database.Driver != DatabaseDriverPostgres || single.Engine.MaxConcurrentTurns != 2 {
 		t.Fatalf("single example: %v", err)
 	}
 	if _, err := parse(example("cluster")); err == nil {

@@ -15,7 +15,7 @@ import (
 )
 
 func TestTenantBoundaries(t *testing.T) {
-	for _, driver := range []config.DatabaseDriver{config.DatabaseDriverSQLite, config.DatabaseDriverMySQL, config.DatabaseDriverPostgres} {
+	for _, driver := range []config.DatabaseDriver{databasetest.SQLiteDriver, config.DatabaseDriverMySQL, config.DatabaseDriverPostgres} {
 		t.Run(string(driver), func(t *testing.T) { verifyTenantBoundary(t, driver) })
 	}
 }
@@ -28,7 +28,7 @@ func verifyTenantBoundary(t *testing.T, driver config.DatabaseDriver) {
 	case config.DatabaseDriverPostgres:
 		cfg.DSN = databasetest.PostgresDSN(t)
 	default:
-		cfg.Path = filepath.Join(t.TempDir(), "tenant.db")
+		cfg.Connector = databasetest.SQLite(filepath.Join(t.TempDir(), "tenant.db")).Connector
 	}
 	root := t.TempDir()
 	db, err := databasetest.OpenWithFiles(cfg, root)

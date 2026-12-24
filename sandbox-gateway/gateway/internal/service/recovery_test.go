@@ -11,13 +11,13 @@ import (
 	"testing"
 	"time"
 
-	"sandbox-gateway/internal/config"
 	"sandbox-gateway/internal/database"
 	"sandbox-gateway/internal/driver"
 	"sandbox-gateway/internal/driver/fake"
 	"sandbox-gateway/internal/models"
 	"sandbox-gateway/internal/store"
 
+	"github.com/glebarez/sqlite"
 	"gorm.io/gorm"
 )
 
@@ -188,7 +188,7 @@ func TestColdResumeDropsExpiredURLConfigAndKeepsRecoveryStateOnCreateFailure(t *
 
 func TestStopDoesNotReleaseWorkloadWhenSaveIntentFails(t *testing.T) {
 	svc, drv, _ := testService(t)
-	db, err := database.Open(config.DBConfig{Driver: "sqlite", Path: fmt.Sprintf("file:%s-intent-%d?mode=memory&cache=shared", t.Name(), time.Now().UnixNano())})
+	db, err := database.OpenWithDialector(sqlite.Open(fmt.Sprintf("file:%s-intent-%d?mode=memory&cache=shared", t.Name(), time.Now().UnixNano())))
 	if err != nil {
 		t.Fatal(err)
 	}

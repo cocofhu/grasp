@@ -1,9 +1,8 @@
 common:
   driver: "Selects `docker`, `kubernetes`, or `e2b`. The environment and file must select the same backend."
   server.finalizeTimeoutSeconds: "How long a create or reinstall can wait for readiness."
-  database.driver: "Defaults to `sqlite`. A DSN requires an explicit `mysql` or `postgres` driver."
-  database.path: "Persistent SQLite file."
-  database.dsn: "Required for PostgreSQL. For MySQL choose either the DSN or the individual fields below. Leave unset for SQLite."
+  database.driver: "Defaults to `postgres`. Set `mysql` to use a MySQL server."
+  database.dsn: "PostgreSQL connection string. For MySQL choose either the DSN or the individual fields below."
   database.host / database.port: "MySQL host and port."
   database.user / database.password / database.name: "MySQL credentials and database name."
   database.params: "MySQL parameters. Defaults add `charset=utf8mb4&parseTime=True&loc=Local`."

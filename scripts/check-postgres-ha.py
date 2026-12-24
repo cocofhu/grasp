@@ -79,9 +79,11 @@ def exercise(work, node, db, password, phase):
 
 def node_drill(work, primary, password):
     sql(primary, "CREATE DATABASE grasp_nodes")
+    sql(primary, "CREATE DATABASE grasp_gateway")
     port = docker("port", primary, "5432/tcp").decode().rsplit(":", 1)[1]
     database = {"driver": "postgres", "max_open_conns": 8,
                 "dsn": f"postgres://postgres:{password}@127.0.0.1:{port}/grasp_nodes?sslmode=disable"}
+    runner_dsn = f"postgres://postgres:{password}@127.0.0.1:{port}/grasp_gateway?sslmode=disable"
     master = base64.b64encode(secrets.token_bytes(32)).decode("ascii")
     key = secrets.token_hex(32)
     addresses = []
@@ -92,7 +94,7 @@ def node_drill(work, primary, password):
         port = free_port()
         while f"http://127.0.0.1:{port}" in addresses:
             port = free_port()
-        config, url = write_config(root, port, secrets_dir=work / "secrets", database=database, master_key=master)
+        config, url = write_config(root, port, secrets_dir=work / "secrets", database=database, cluster=True, master_key=master)
         configs.append(config)
         addresses.append(url)
     server = work / "grasp"
@@ -103,7 +105,7 @@ def node_drill(work, primary, password):
         raise RuntimeError("init did not emit the installed tenant identifier")
     common["GRASP_TENANT_ID"] = tenant
     runner_env = dict(SAFE_ENV, GRASP_RUNNER_ID="local", GRASP_RUNNER_SERVERS=",".join(addresses),
-                      SBGW_DB_PATH=str(work / "runner.db"), SBGW_API_KEYS=key)
+                      SBGW_DB_DRIVER="postgres", SBGW_DB_DSN=runner_dsn, SBGW_API_KEYS=key)
 
     def stop(proc):
         if proc.poll() is None:

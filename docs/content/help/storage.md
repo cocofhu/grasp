@@ -4,7 +4,7 @@ navTitle: 存储与备份
 description: 配置数据库、S3 和部署密钥，备份并恢复完整安装。
 section: deploy
 order: 12
-keywords: [数据库, SQLite, MySQL, PostgreSQL, DSN, S3, MinIO, COS, OSS, 备份, sandbox_backup, storage.s3, secrets_key, 恢复]
+keywords: [数据库, MySQL, PostgreSQL, DSN, S3, MinIO, COS, OSS, 备份, sandbox_backup, storage.s3, secrets_key, 恢复]
 ---
 
 Grasp 将业务文件保存在 **S3 兼容对象存储**。数据库记录权限、队列、回执、租约、版本和文件引用。Redis 可加速跨节点通知。控制器使用独立临时盘即可从同一安装启动。
@@ -13,11 +13,10 @@ Grasp 将业务文件保存在 **S3 兼容对象存储**。数据库记录权限
 
 | 驱动 | 适用场景 | 配置 |
 | --- | --- | --- |
-| `sqlite`（默认） | 单实例部署、本机演示 | `database.path` / `GRASP_DB`，默认 `grasp.db`；容器部署通常设为 `/data/grasp.db` 并挂载持久卷 |
 | `mysql` | 复用现有 MySQL 服务 | `database.driver: mysql`，`database.dsn` / `GRASP_DB_DSN` |
-| `postgres` | 复用现有 PostgreSQL 服务 | `database.driver: postgres`，`database.dsn` / `GRASP_DB_DSN` |
+| `postgres` | Docker 与 Kubernetes 默认，也支持外接 PostgreSQL | `database.driver: postgres`，`database.dsn` / `GRASP_DB_DSN` |
 
-默认使用 SQLite，连接串须留空。使用网络数据库时，须同时设置驱动和 DSN。Compose 挂载的 SQLite 路径仅在 SQLite 模式下使用。首次启动时自动创建表结构。以下两组配置任选一组。
+Docker 与 Kubernetes 示例部署 PostgreSQL 16，为 Grasp 和 Runner 分别建库并分配账号。直接运行二进制时可以配置外部数据库。首次启动时自动创建表结构。
 
 ```dotenv
 # MySQL：Grasp 原样使用 DSN，请显式指定字符集与时间解析参数
@@ -112,10 +111,10 @@ GRASP_STORAGE_S3_SECRET_ACCESS_KEY=CHANGE_ME
 
 | 备份对象 | 位置 |
 | --- | --- |
-| Grasp 数据库 | SQLite 文件，或 MySQL / PostgreSQL 库 |
+| Grasp 数据库 | PostgreSQL 库 `grasp` 或外部数据库 |
 | S3 | 整个 `<prefix>/<tenant>/`，包括安装标记和未完成的清理、补报记录 |
 | 密钥 | `GRASP_SECRETS_KEY`、沙箱 SSH 密钥和可选的 SSH 网关主机密钥 |
-| 网关数据库 | 如 Docker 示例中的 `gateway.db` |
+| 网关数据库 | 如 Docker 示例中的 `grasp_gateway` |
 | 部署配置 | Grasp 与沙箱网关的 YAML、`.env` |
 
 暂停写入后，备份同一时间点的数据库、对象版本和 Runner 状态。先在隔离环境恢复，验证历史消息、附件下载、Agent 版本和沙箱恢复点，再开放写入。

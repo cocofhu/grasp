@@ -150,10 +150,8 @@ func Reload(path string) (*Config, error) {
 }
 
 // parse reads the YAML file, then applies env overrides and defaults so the
-// final priority is env > file > default. A missing file is NOT an error: the
-// server boots from env/defaults with zero external dependencies (e.g. local
-// dev, or before the ConfigMap is mounted). A present-but-malformed
-// file is a hard error.
+// final priority is env > file > default. A missing file uses the environment
+// and defaults. A present but malformed file is a hard error.
 func parse(path string) (*Config, error) {
 	c := &Config{}
 	data, err := os.ReadFile(path)
@@ -188,8 +186,8 @@ func validateDeployment(c *Config) error {
 	if err := c.Engine.Validate(); err != nil {
 		return err
 	}
-	if c.Server.Cluster && (c.Database.Driver == DatabaseDriverSQLite || c.SecretsKey() == "") {
-		return fmt.Errorf("server.cluster requires a network database and an explicit secrets key")
+	if c.Server.Cluster && c.SecretsKey() == "" {
+		return fmt.Errorf("server.cluster requires an explicit secrets key")
 	}
 	if err := c.Database.Validate(); err != nil {
 		return err
@@ -283,7 +281,7 @@ func setDefaults(c *Config) {
 	if c.Server.DeploymentMode == "" {
 		c.Server.DeploymentMode = "development"
 	}
-	c.Database.SetDefaults()
+	c.Database.SetDefaults(c.Server.Cluster)
 	c.Storage.SetDefaults()
 	c.SandboxBackup.SetDefaults()
 	c.SSHGateway.SetDefaults()

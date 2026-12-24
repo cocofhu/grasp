@@ -17,7 +17,6 @@ import (
 
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/plugins/storage/database"
-	config "github.com/cocofhu/grasp/plugins/storage/settings"
 )
 
 // Observe the SDK transport, including requests that a serializer might
@@ -48,7 +47,7 @@ func TestS3QueueIO(t *testing.T) {
 	}))
 	defer server.Close()
 	t.Setenv("GRASP_TEST_S3", server.URL)
-	db, err := databasetest.OpenWithFiles(config.DatabaseConfig{Path: filepath.Join(t.TempDir(), "test.db")}, t.TempDir())
+	db, err := databasetest.OpenWithFiles(databasetest.SQLite(filepath.Join(t.TempDir(), "test.db")), t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}

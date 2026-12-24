@@ -17,9 +17,9 @@ import (
 )
 
 func TestLedgerReplacementBetweenPages(t *testing.T) {
-	for _, driver := range []config.DatabaseDriver{config.DatabaseDriverSQLite, config.DatabaseDriverMySQL, config.DatabaseDriverPostgres} {
+	for _, driver := range []config.DatabaseDriver{databasetest.SQLiteDriver, config.DatabaseDriverMySQL, config.DatabaseDriverPostgres} {
 		t.Run(string(driver), func(t *testing.T) {
-			cfg := config.DatabaseConfig{Driver: driver, Path: filepath.Join(t.TempDir(), "ledger.db")}
+			cfg := databasetest.Config(driver, filepath.Join(t.TempDir(), "ledger.db"))
 			switch driver {
 			case config.DatabaseDriverMySQL:
 				cfg.DSN = databasetest.MySQLDSN(t)

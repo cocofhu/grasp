@@ -111,7 +111,7 @@ keywords: [模块, modules, 包, package, plugins, plugin.go, conversationops, r
 | 目录 | 职责 |
 | --- | --- |
 | `code-hosting` | 管理 GitHub、GitLab 仓库与凭据匹配规则，提供 Git 引用类型和 GitHub 查询客户端 |
-| `storage/database` | 打开 SQLite、MySQL 或 PostgreSQL，初始化和校验表结构 |
+| `storage/database` | 打开 PostgreSQL 或 MySQL，初始化和校验表结构 |
 | `storage/filestore`、`storage/blob`、`storage/objectstore` | 管理按内容寻址的文件、附件和归档对象。`blob:{id}` 仅用于定位文件，读取仍需鉴权 |
 | `agent/catalog/api/clicatalog`、`agent/opencodecatalog` | 提供编码工具和模型目录 |
 | `agent/credentials/api` | 提供凭据加密、工具环境变量映射和 Codex 登录客户端 |
@@ -185,7 +185,7 @@ Runner 客户端位于 `plugins/sandbox/gateway`，以下路径相对于该目�
 | `api` | 通过 Runner 已认证的控制连接处理沙箱生命周期请求 |
 | `service` | 启动时对账已有沙箱，通过所选驱动创建、停止、恢复、重装和删除沙箱 |
 | `driver` | `Driver` 接口（创建、启动、停止、销毁、重装、查询等）及 `docker`、`kubernetes`、`e2b` 三种实现，另有测试用的 `fake` |
-| `store`、`database`、`models` | 沙箱记录和创建规格。数据库默认 SQLite，也支持 MySQL 和 PostgreSQL |
+| `store`、`database`、`models` | 沙箱记录和创建规格。数据库默认 PostgreSQL，也支持 MySQL |
 | `config` | 配置文件、环境变量、资源默认值与校验 |
 
 配置项见[Runner 参数](/help/gateway-reference/)，接口定义见 [Sandbox Gateway API](https://github.com/cocofhu/grasp/blob/main/sandbox-gateway/gateway/docs/API.md)。

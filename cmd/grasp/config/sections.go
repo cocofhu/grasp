@@ -34,7 +34,6 @@ type PreviewSubdomainConfig = preview.PreviewSubdomainConfig
 
 const (
 	DefaultMaxOpenConns         = storage.DefaultMaxOpenConns
-	DatabaseDriverSQLite        = storage.DatabaseDriverSQLite
 	DatabaseDriverMySQL         = storage.DatabaseDriverMySQL
 	DatabaseDriverPostgres      = storage.DatabaseDriverPostgres
 	DatabaseDriverUnset         = storage.DatabaseDriverUnset

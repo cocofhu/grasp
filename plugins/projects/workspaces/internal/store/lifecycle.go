@@ -10,7 +10,7 @@ import (
 	"github.com/cocofhu/grasp/plugins/projects/repositories/api/reporef"
 	"github.com/cocofhu/grasp/plugins/projects/workspaces/api"
 	"github.com/cocofhu/grasp/plugins/storage/database"
-	config "github.com/cocofhu/grasp/plugins/storage/settings"
+	"github.com/cocofhu/grasp/plugins/storage/sqlutil"
 )
 
 // LockSessionSpace serializes session publication with workspace removal.
@@ -20,7 +20,7 @@ func (s *Store) LockSessionSpace(ctx context.Context, projectID, id string) (Tas
 }
 
 func lockTaskSpace(db *gorm.DB, projectID, id string) (TaskSpace, error) {
-	if db.Name() == string(config.DatabaseDriverSQLite) {
+	if db.Name() == sqlutil.SQLiteDialect {
 		if err := db.Model(&TaskSpace{}).Where("project_id = ? AND id = ?", projectID, id).
 			UpdateColumn("revision", gorm.Expr("revision")).Error; err != nil {
 			return TaskSpace{}, err

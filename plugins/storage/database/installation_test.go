@@ -4,13 +4,14 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/cocofhu/grasp/internal/databasetest"
 	installationschema "github.com/cocofhu/grasp/plugins/identity/installation/schema"
 	"github.com/cocofhu/grasp/plugins/storage/database"
 )
 
 func TestOpenFreshSeedsWorkspaceAndReopens(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "grasp.db")
-	db, err := testSchema.OpenSQLite(path)
+	db, err := testSchema.Open(databasetest.SQLite(path))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -19,7 +20,7 @@ func TestOpenFreshSeedsWorkspaceAndReopens(t *testing.T) {
 		t.Fatalf("workspace not seeded: %v", err)
 	}
 	_ = database.CloseGormForTest(db)
-	db, err = testSchema.OpenSQLite(path)
+	db, err = testSchema.Open(databasetest.SQLite(path))
 	if err != nil {
 		t.Fatalf("reopen: %v", err)
 	}

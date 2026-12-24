@@ -3,8 +3,6 @@
 # 硬性约定(deployment docs):**配置不打进镜像**。这里只构建并
 # 承载业务二进制 + 前端静态产物;运行时配置由环境变量 + ConfigMap 挂载的
 # CONFIG_PATH 提供,镜像内不 COPY 任何配置 / 密钥。
-#
-# go-sqlite3 使用 CGO。构建层和运行层统一采用 Debian Bookworm 的 glibc。
 
 # 国内构建优先使用七牛镜像。竖线让 Go 在超时和 5xx 时也能切换代理。
 FROM golang:1.26-bookworm AS go-base
@@ -96,10 +94,10 @@ COPY --from=web-builder /src/web/dist /src/web/dist
 ARG GIT_COMMIT=""
 ARG GITHUB_SHA=""
 RUN COMMIT_SHA="${GIT_COMMIT:-$GITHUB_SHA}" && \
-    CGO_ENABLED=1 go build -trimpath \
+    CGO_ENABLED=0 go build -trimpath \
       -ldflags="-s -w -X github.com/cocofhu/grasp/plugins/http/internal/version.commit=${COMMIT_SHA}" \
       -o /out/grasp-server ./cmd/grasp
-RUN CGO_ENABLED=1 go build -trimpath -ldflags="-s -w" -o /out/grasp ./cmd/doctor
+RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/grasp ./cmd/doctor
 
 # --- 运行 ---
 FROM debian:bookworm-slim
@@ -115,9 +113,7 @@ COPY --from=build /out/grasp /app/grasp
 COPY --from=build /src/web/dist /app/web/dist
 COPY --from=sandbox-runtime /out/sandbox-runtime.tgz /app/sandbox-runtime/sandbox-runtime.tgz
 
-# 数据落 SQLite,挂到持久卷;端口与默认 DB 路径可被部署的 env 覆盖。
-ENV GRASP_PORT=8080 \
-    GRASP_DB=/data/grasp.db
-VOLUME ["/data"]
+# The deployment supplies the DSN. Database storage belongs to PostgreSQL.
+ENV GRASP_PORT=8080 GRASP_DB_DRIVER=postgres
 EXPOSE 8080
 ENTRYPOINT ["/app/grasp-server"]

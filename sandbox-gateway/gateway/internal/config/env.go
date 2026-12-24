@@ -11,8 +11,8 @@ import (
 // Empty values do not override YAML, which makes optional Compose values safe.
 func applyEnv(c *Config) error {
 	stringsByKey := map[string]*string{
-		"SBGW_DB_DRIVER": &c.Database.Driver, "SBGW_DB_PATH": &c.Database.Path,
-		"SBGW_DB_DSN": &c.Database.DSN, "SBGW_DB_HOST": &c.Database.Host,
+		"SBGW_DB_DRIVER": &c.Database.Driver,
+		"SBGW_DB_DSN":    &c.Database.DSN, "SBGW_DB_HOST": &c.Database.Host,
 		"SBGW_DB_USER": &c.Database.User, "SBGW_DB_PASSWORD": &c.Database.Password,
 		"SBGW_DB_NAME": &c.Database.Name,
 	}

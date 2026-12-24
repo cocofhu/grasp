@@ -51,7 +51,7 @@
 环境要求：**Linux** 主机，已安装 Git、Docker 和 Docker Compose（服务使用 host 网络模式）。
 
 > [!WARNING]
-> 本版需要全新的数据库和独立的数据目录。旧会话和工作流不会迁移。保留旧实例的数据库、文件和密钥，回退时使用原版本及其原有数据。
+> 首次启动使用空的 PostgreSQL 数据目录和独立 S3 前缀。启动时自动初始化两个数据库。
 
 ```bash
 git clone https://github.com/cocofhu/grasp.git
@@ -59,7 +59,7 @@ cd grasp
 ./start.sh dev -d
 ```
 
-开发模式从当前源码构建，启动后可访问以下地址。
+开发模式从当前源码构建。两种启动方式都会在 `127.0.0.1:15432` 启动 PostgreSQL 16，为 Grasp 和 Runner 分别建库。未配置外部 S3 时还会启动 MinIO。启动后可访问以下地址。
 
 | | |
 | --- | --- |
@@ -111,7 +111,7 @@ cd grasp
 - 通过 digest 固定镜像版本，参见 [Release images and smoke](CONTRIBUTING.md#release-images-and-smoke)。
 - 使用反向代理时保留原始 Host 请求头及非默认端口（nginx 设置见 [SECURITY.md](SECURITY.md)）。登录与预览抽屉的来源校验会使用它。
 - 工作区页面默认禁止被 iframe 嵌入。需要嵌入门户时，把门户来源写进 `GRASP_FRAME_ANCESTORS`，详见 [docs/reference/CONFIGURATION.md](docs/reference/CONFIGURATION.md)。
-- 成套备份 SQLite、S3 安装前缀、网关数据和部署密钥。`./start.sh` 默认在 `.localdata/object-store` 保存 MinIO 数据，在 `.localdata/secrets` 准备只读挂载的密钥。
+- 成套备份两个 PostgreSQL 数据库、S3 安装前缀和部署密钥。保管好发布版 `.localdata/` 或开发版 `.devdata/` 下的 `postgres/` 和 `postgres.env`。`./start.sh` 默认在 `.localdata/object-store` 保存 MinIO 数据，在 `.localdata/secrets` 准备只读挂载的密钥。
 
 </details>
 

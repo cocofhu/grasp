@@ -8,7 +8,7 @@
 
 ## 前提与拓扑
 
-> **本版要求空库和独立存储。** 按项目共享沙箱的版本不迁移旧运行或会话。保留原来的数据库、密钥、附件与卷，使用新目录和独立的网关资源启动。参阅[部署和回退说明](../../../docs/dev/project-release.md)。
+> 首次启动请使用空的 PostgreSQL 数据目录、独立的 S3 前缀和专用沙箱资源。Compose 自动初始化两个数据库。
 
 - 安装 Git、Docker Engine、Compose v2；部署账号能访问 Docker socket。准备域名、TLS 反向代理及有足够空间的持久磁盘。
 - Server 的应用端口和机器连接端口默认分别为 8080 和 18443。
@@ -87,9 +87,12 @@ chmod 600 "$grasp_deploy_dir/production.env"
 
 在仓库根使用 Bash 数组保存完整的 Compose 参数，后续命令使用同一项目名、配置文件和数据路径：
 
+Compose 在本机 `127.0.0.1:15432` 启动 PostgreSQL 16，为 Grasp 与 Runner 分别建库。初始化只在空数据目录执行。请保留原始的 `postgres.env`。
+
 ```bash
+bash deploy/postgres/credentials.sh "$grasp_deploy_dir/postgres.env"
 grasp_compose=(docker compose --project-name grasp \
-  --env-file "$grasp_deploy_dir/production.env" \
+  --env-file "$grasp_deploy_dir/production.env" --env-file "$grasp_deploy_dir/postgres.env" \
   -f compose.release.yaml -f "$grasp_deploy_dir/compose.production.yaml")
 "${grasp_compose[@]}" config --quiet
 bash scripts/runner-tls.sh .localdata/link-tls
@@ -102,7 +105,7 @@ curl --fail --silent http://127.0.0.1:8080/api/health
 "${grasp_compose[@]}" exec -T runner /usr/local/bin/sandbox-gateway -healthcheck
 ```
 
-服务就绪后，运行 `"${grasp_compose[@]}" exec -T grasp /app/grasp-server setup-code`。在网页输入安装码、用户名和密码创建首位管理员。新实例使用空库、空应用和 Gateway 数据卷，以及独立的沙箱资源范围。
+服务就绪后，运行 `"${grasp_compose[@]}" exec -T grasp /app/grasp-server setup-code`。在网页输入安装码、用户名和密码创建首位管理员。
 
 如改过端口，替换最后两个地址。`pull` 只拉 Compose 服务镜像，沙箱镜像可预拉或首次创建时按需拉取。已有栈须沿用原项目名，避免同时启动两套服务抢占端口和数据。
 
@@ -131,13 +134,13 @@ curl --connect-timeout 5 --max-time 15 -I https://git.internal.example.com
 
 | 内容 | release Compose 默认位置 |
 |---|---|
-| Grasp SQLite | `.localdata/db/` |
+| Grasp 和 Runner 数据库 | `.localdata/postgres/`，分别使用 `grasp` 和 `grasp_gateway` |
 | 应用文件 | S3 安装前缀。脚本启动的 MinIO 使用 `.localdata/object-store/` |
-| Runner 沙箱清单、连接状态 | `.localdata/gateway/` |
+| 数据库凭据 | 仓库外的 `postgres.env`，脚本启动时位于 `.localdata/` |
 | Runner 密钥、固定加密主密钥和部署参数 | 仓库外 `production.env` 及 override；`start.sh` 部署则还包括原 `.env` |
 | 沙箱内未提交文件 | 默认在沙箱容器可写层，**不在上述 `.localdata` 中** |
 
-备份前暂停新任务和写入，成套备份数据库、S3 安装前缀、SSH 私钥、主密钥和部署配置。SQLite 可使用在线备份或一致性快照。恢复时使用原有 `GRASP_SECRETS_KEY`。
+备份前暂停新任务和写入，成套备份数据库、S3 安装前缀、SSH 私钥、主密钥和部署配置。可分别对两个数据库执行 `pg_dump`，并保存原始 `postgres.env`。恢复时使用原有 `GRASP_SECRETS_KEY`。
 
 沙箱文件另行通过 Git、文件下载或已配置的备份导出。Docker 驱动的 Stop 保留容器文件层，Destroy/重装可能移除它；Grasp 的停止/回收流程可能调用 Destroy，不能将 UI 停止当成备份。删除 `.localdata` 也不会自动清理所有 gateway 创建的沙箱。
 

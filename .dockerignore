@@ -29,6 +29,9 @@ sandbox-gateway/scripts/**
 
 # 本地开发数据
 .devdata/
+.localdata/
+.localdata-e2e/
+**/postgres.env
 .env
 .github/
 

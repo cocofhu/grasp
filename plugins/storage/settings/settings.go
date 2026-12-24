@@ -7,6 +7,8 @@ import (
 	"strconv"
 	"strings"
 
+	"gorm.io/gorm"
+
 	source "github.com/cocofhu/grasp/kernel/config"
 )
 
@@ -17,7 +19,6 @@ type DatabaseDriver string
 
 const (
 	DatabaseDriverUnset    DatabaseDriver = ""
-	DatabaseDriverSQLite   DatabaseDriver = "sqlite"
 	DatabaseDriverMySQL    DatabaseDriver = "mysql"
 	DatabaseDriverPostgres DatabaseDriver = "postgres"
 )
@@ -28,10 +29,11 @@ type DatabaseConfig struct {
 	MaxOpenConns int `yaml:"max_open_conns"`
 	// TenantID pins this process to a pre-provisioned installation.
 	TenantID string `yaml:"tenant_id"`
-	// Driver defaults to SQLite. Network databases require an explicit driver.
+	// Driver defaults to PostgreSQL.
 	Driver DatabaseDriver `yaml:"driver"`
-	// Path is the SQLite file; ":memory:" is honored for tests.
-	Path string `yaml:"path"`
+	// Connector injects an in-process database for tests. Deployment files
+	// can select only the supported network drivers.
+	Connector interface{ Open() (*gorm.DB, error) } `yaml:"-" json:"-"`
 	// DSN is the connection string for a network database.
 	DSN string `yaml:"dsn"`
 }
@@ -39,9 +41,6 @@ type DatabaseConfig struct {
 func (c *DatabaseConfig) ApplyEnv(env source.Env) {
 	if v := env("GRASP_TENANT_ID"); v != "" {
 		c.TenantID = v
-	}
-	if v := env("GRASP_DB"); v != "" {
-		c.Path = v
 	}
 	if v := env("GRASP_DB_DRIVER"); v != "" {
 		c.Driver = DatabaseDriver(v)
@@ -58,16 +57,16 @@ func (c *DatabaseConfig) ApplyEnv(env source.Env) {
 	}
 }
 
-func (c *DatabaseConfig) SetDefaults() {
+func (c *DatabaseConfig) SetDefaults(cluster bool) {
 	if c.MaxOpenConns == 0 {
 		c.MaxOpenConns = DefaultMaxOpenConns
 	}
 	c.Driver = DatabaseDriver(strings.ToLower(strings.TrimSpace(string(c.Driver))))
 	if c.Driver == DatabaseDriverUnset {
-		c.Driver = DatabaseDriverSQLite
+		c.Driver = DatabaseDriverPostgres
 	}
-	if c.Driver == DatabaseDriverSQLite && c.Path == "" {
-		c.Path = "grasp.db"
+	if !cluster && c.Driver == DatabaseDriverPostgres && c.DSN == "" {
+		c.DSN = "postgresql://grasp@127.0.0.1:15432/grasp?sslmode=disable"
 	}
 }
 
@@ -76,16 +75,12 @@ func (c DatabaseConfig) Validate() error {
 		return fmt.Errorf("database.max_open_conns must be positive")
 	}
 	switch c.Driver {
-	case DatabaseDriverSQLite:
-		if c.DSN != "" {
-			return fmt.Errorf("database.dsn requires database.driver mysql or postgres")
-		}
 	case DatabaseDriverMySQL, DatabaseDriverPostgres:
 		if strings.TrimSpace(c.DSN) == "" {
 			return fmt.Errorf("database.driver %s requires database.dsn", c.Driver)
 		}
 	default:
-		return fmt.Errorf("database.driver must be sqlite, mysql, or postgres")
+		return fmt.Errorf("database.driver must be postgres or mysql")
 	}
 	return nil
 }

@@ -10,7 +10,6 @@ import (
 
 	"gorm.io/gorm"
 
-	"github.com/cocofhu/grasp/cmd/grasp/serverschema"
 	"github.com/cocofhu/grasp/internal/databasetest"
 	agentcatalog "github.com/cocofhu/grasp/plugins/agent/catalog"
 	agentapi "github.com/cocofhu/grasp/plugins/agent/catalog/api"
@@ -43,7 +42,7 @@ func (b *catalogBucket) Put(ctx context.Context, key string, body io.Reader) (ob
 
 func newCatalogBucket(t *testing.T) (*gorm.DB, *catalogBucket) {
 	t.Helper()
-	db, err := serverschema.New().OpenSQLiteTest(filepath.Join(t.TempDir(), "catalog.db"))
+	db, err := databasetest.OpenClone(filepath.Join(t.TempDir(), "catalog.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -49,13 +49,13 @@ func TestEnvIntInvalid(t *testing.T) {
 func TestApplyAllEnvOverrides(t *testing.T) {
 	c := &Config{}
 	t.Setenv("GRASP_MCP_ADVERTISE", "http://adv")
-	t.Setenv("GRASP_DB", "/db")
+	t.Setenv("GRASP_DB_DSN", "postgres://grasp@db/grasp")
 	t.Setenv("GRASP_CHAT_IDLE_SEC", "12")
 	t.Setenv("GRASP_SANDBOX_WORK_DIR", "/wd")
 	if err := applyEnvOverrides(c); err != nil {
 		t.Fatal(err)
 	}
-	if c.Server.MCPAdvertise != "http://adv" || c.Database.Path != "/db" ||
+	if c.Server.MCPAdvertise != "http://adv" || c.Database.DSN != "postgres://grasp@db/grasp" ||
 		c.Sandbox.ChatIdleTimeoutSeconds != 12 ||
 		c.Sandbox.WorkDir != "/wd" ||
 		c.Storage.S3.Bucket != "" {
@@ -135,10 +135,10 @@ func TestLogReloadDiff(t *testing.T) {
 	logReloadDiff(nil, &Config{})
 	old := &Config{}
 	old.Server.Port = 1
-	old.Database.Path = "a"
+	old.Database.DSN = "a"
 	new_ := &Config{}
 	new_.Server.Port = 2
-	new_.Database.Path = "b"
+	new_.Database.DSN = "b"
 	logReloadDiff(old, new_)
 }
 

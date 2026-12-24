@@ -4,6 +4,8 @@ All notable public-release changes are documented here.
 
 ## Unreleased
 
+- Docker 启动脚本、Compose 和 Kubernetes 示例默认运行一个 PostgreSQL 16 实例。Grasp 和 Runner 使用独立的数据库和账号。两个服务均移除 SQLite 文件配置和驱动。
+
 - 取消任务后立即关闭会话时，如果执行者刚好清空了队列，关闭操作现在可以正常完成。后来提交的任务会保留。
 - Agent 目录读取失败时返回服务错误，保留真正的空列表和未找到提示。会话重启后即使节点时钟有偏差也能收到新的完成提醒。修复 GitHub 限流时按类型查找引用漏项的问题，部分结果和失败请求可以重试。
 - 多节点接管后，旧节点会停止观察失去执行权的任务。迟到的沙箱在确认回收前计入容量，空闲判断统一使用数据库时间。

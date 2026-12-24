@@ -13,7 +13,7 @@ Docker 驱动适用于单台 Linux 主机：Grasp 与沙箱网关同机运行，
 
 ## 部署前确认 {#before}
 
-> 本版首次启动需要为 Grasp 和网关分别准备空数据库、独立数据目录和专用沙箱资源。旧版数据不会自动迁移。请保留原部署及其数据，供回退时使用。 参见[备份与恢复](/help/storage/#backup)。
+> 首次启动请使用空的 PostgreSQL 数据目录和专用沙箱资源。Compose 自动初始化两个数据库。参见[备份与恢复](/help/storage/#backup)。
 
 - 一台 Linux amd64 主机，已安装 Git、Docker Engine 与 Compose v2，部署账号具备访问 Docker socket 的权限。
 - 已准备域名、TLS 反向代理及容量充足的持久磁盘。
@@ -80,9 +80,12 @@ GRASP_MCP_ADVERTISE=http://10.20.30.10:8080
 
 在仓库根目录使用同一组 Compose 参数执行全部操作：
 
+Compose 在本机 `127.0.0.1:15432` 启动 PostgreSQL 16，为 Grasp 与 Runner 分别建库。初始化只在空数据目录执行。请保留原始的 `postgres.env`。
+
 ```bash
+bash deploy/postgres/credentials.sh "$grasp_deploy_dir/postgres.env"
 grasp_compose=(docker compose --project-name grasp \
-  --env-file "$grasp_deploy_dir/production.env" \
+  --env-file "$grasp_deploy_dir/production.env" --env-file "$grasp_deploy_dir/postgres.env" \
   -f compose.release.yaml -f "$grasp_deploy_dir/compose.production.yaml")
 "${grasp_compose[@]}" config --quiet
 bash scripts/runner-tls.sh .localdata/link-tls
@@ -100,7 +103,7 @@ curl --fail --silent http://127.0.0.1:8080/api/health
 "${grasp_compose[@]}" exec -T grasp /app/grasp-server setup-code
 ```
 
-安装码 30 分钟内有效。全新实例须使用空数据库及空白的应用与网关数据卷。`config --quiet` 仅做配置校验，不会在终端打印展开后的密钥。持久数据位于仓库根目录的 `.localdata`。后续运维请勿使用不带生产覆盖配置的 `./start.sh` 管理该栈。
+安装码 30 分钟内有效。`config --quiet` 仅做配置校验，不会在终端打印展开后的密钥。持久数据位于仓库根目录的 `.localdata`。后续运维请勿使用不带生产覆盖配置的 `./start.sh` 管理该栈。
 
 ## 4. 部署验证 {#verify}
 
@@ -129,9 +132,9 @@ curl --connect-timeout 5 --max-time 15 -I https://git.internal.example.com
 
 | 内容 | 位置 |
 | --- | --- |
-| Grasp 数据库（含账号） | `.localdata/db/` |
+| Grasp 和 Runner 数据库 | `.localdata/postgres/`，分别使用 `grasp` 和 `grasp_gateway` |
 | 应用文件 | S3 安装前缀。脚本启动的 MinIO 使用 `.localdata/object-store/` |
-| 网关沙箱清单 | `.localdata/gateway/` |
+| 数据库凭据 | 仓库外的 `postgres.env`，脚本启动时位于 `.localdata/` |
 | 密钥与部署参数 | 仓库外的 `production.env` 与覆盖配置文件 |
 | 沙箱内未提交文件 | 沙箱容器可写层，**不包含**在 `.localdata` 中 |
 

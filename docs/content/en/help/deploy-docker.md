@@ -13,7 +13,7 @@ The Docker driver is designed for a single Linux host: Grasp and the sandbox gat
 
 ## Before you start {#before}
 
-> This release needs a separate empty database for each of Grasp and the gateway, fresh data directories and dedicated sandbox resources. Existing data will not migrate automatically. Keep the previous deployment and its data together for rollback. See [Backup and restore](/en/help/storage/#backup).
+> Use an empty PostgreSQL data directory and dedicated sandbox resources. Compose initializes both databases on first start. See [Backup and restore](/en/help/storage/#backup).
 
 - A Linux amd64 host with Git, Docker Engine, and Compose v2 installed, plus an operator account with Docker socket access.
 - A domain name, a TLS reverse proxy, and persistent disk storage with adequate capacity.
@@ -80,9 +80,12 @@ Configure the reverse proxy to terminate HTTPS and forward to port `8080`, prese
 
 From the repository root, run every command with the same Compose flags:
 
+Compose starts PostgreSQL 16 on `127.0.0.1:15432` and creates two databases. Keep `postgres.env` with the installation. Initialization only runs on an empty data directory.
+
 ```bash
+bash deploy/postgres/credentials.sh "$grasp_deploy_dir/postgres.env"
 grasp_compose=(docker compose --project-name grasp \
-  --env-file "$grasp_deploy_dir/production.env" \
+  --env-file "$grasp_deploy_dir/production.env" --env-file "$grasp_deploy_dir/postgres.env" \
   -f compose.release.yaml -f "$grasp_deploy_dir/compose.production.yaml")
 "${grasp_compose[@]}" config --quiet
 bash scripts/runner-tls.sh .localdata/link-tls
@@ -100,7 +103,7 @@ Once healthy, issue a one-time installation code and create the first administra
 "${grasp_compose[@]}" exec -T grasp /app/grasp-server setup-code
 ```
 
-The code expires after 30 minutes. A fresh deployment requires an empty database and clean app/gateway data volumes. `config --quiet` validates syntax without printing expanded secrets. Persistent data stays under `.localdata` in the repository root. Do not run `./start.sh` against this stack afterwards because it omits the production override.
+The code expires after 30 minutes. `config --quiet` validates syntax without printing expanded secrets. Persistent data stays under `.localdata` in the repository root. Do not run `./start.sh` against this stack afterwards because it omits the production override.
 
 ## 4. Verify the deployment {#verify}
 
@@ -129,9 +132,9 @@ curl --connect-timeout 5 --max-time 15 -I https://git.internal.example.com
 
 | Content | Location |
 | --- | --- |
-| Grasp database (including accounts) | `.localdata/db/` |
+| Grasp and Runner databases | `.localdata/postgres/`, databases `grasp` and `grasp_gateway` |
 | Application files | S3 installation prefix, or `.localdata/object-store/` for the bundled MinIO service |
-| Gateway sandbox inventory | `.localdata/gateway/` |
+| Database credentials | `postgres.env` outside the repository |
 | Secrets and deploy config | `production.env` and the override outside the repository |
 | Uncommitted files in a sandbox | Sandbox container writable layer (**not** inside `.localdata`) |
 

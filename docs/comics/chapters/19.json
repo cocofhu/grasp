@@ -217,8 +217,8 @@
         "title": "多副本高可用",
         "summary": "扩容需要网络数据库、S3 和同一组部署密钥。",
         "dialogue": [
-          [["DeepSeek娘", "想搞高可用把`replicas`改成3，怎么三个Pod抢SQLite全炸了？！"]],
-          [["Grok娘", "单机SQLite哪扛得住三副本同时狂写！共享状态没改就敢扩容？"]],
+          [["DeepSeek娘", "把 `replicas` 改成 3，为什么请求有时能读到附件，有时读不到？"]],
+          [["Grok娘", "先检查三个 Pod 是否连到同一个库、同一个 S3 前缀。"]],
           [["DeepSeek娘", "错啦错啦！上多副本前哪三样共享状态必须先齐备？"]],
           [["Kimi娘", "共用网络数据库、S3 前缀和部署密钥！"]]
         ]
@@ -227,8 +227,8 @@
         "title": "Multi-Replica High Availability",
         "summary": "Replicas share a network database, S3 storage and deployment keys.",
         "dialogue": [
-          [["DeepSeek-chan", "I bumped replicas to 3 for HA—why did all three pods crash on SQLite?!"]],
-          [["Grok-chan", "Single-file SQLite can't survive three writers at once! You scaled without shared state!"]],
+          [["DeepSeek-chan", "I scaled to three pods. Why can only one of them read attachments?"]],
+          [["Grok-chan", "Check that all three pods use the same database and S3 prefix."]],
           [["DeepSeek-chan", "My bad! Which three shared foundations have to be ready before scaling replicas?"]],
           [["Kimi-chan", "Use the same network database, S3 prefix and deployment keys on every replica!"]]
         ]

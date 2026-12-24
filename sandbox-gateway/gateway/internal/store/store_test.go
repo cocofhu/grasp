@@ -6,17 +6,15 @@ import (
 	"path/filepath"
 	"testing"
 
-	"sandbox-gateway/internal/config"
 	"sandbox-gateway/internal/database"
 	"sandbox-gateway/internal/models"
+
+	"github.com/glebarez/sqlite"
 )
 
 func testStore(t *testing.T) *Store {
 	t.Helper()
-	db, err := database.Open(config.DBConfig{
-		Driver: "sqlite",
-		Path:   filepath.Join(t.TempDir(), "store.db"),
-	})
+	db, err := database.OpenWithDialector(sqlite.Open(filepath.Join(t.TempDir(), "store.db")))
 	if err != nil {
 		t.Fatal(err)
 	}

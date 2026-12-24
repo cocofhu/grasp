@@ -51,7 +51,7 @@ Each project runs in a shared sandbox. A new task starts in its own directory. C
 Requirements: a **Linux** host with Git, Docker and Docker Compose (services use host networking).
 
 > [!WARNING]
-> This version requires a fresh database and separate storage. Existing conversations and workflows are not migrated. Retain the old database, files and keys together and use them with the previous version for rollback.
+> Use an empty PostgreSQL data directory and a dedicated S3 prefix. The stack initializes both application databases on first start.
 
 ```bash
 git clone https://github.com/cocofhu/grasp.git
@@ -59,7 +59,7 @@ cd grasp
 ./start.sh dev -d
 ```
 
-The development command builds the checked-out source. Once it is up, use these endpoints.
+The development command builds the checked-out source. Both start modes run PostgreSQL 16 on `127.0.0.1:15432` and use separate databases for Grasp and Runner. They start MinIO unless you configure external S3. Once it is up, use these endpoints.
 
 | | |
 | --- | --- |
@@ -111,7 +111,7 @@ The web app connects to the Go server over HTTP and WebSocket. The project servi
 - Pin images by digest; see [Release images and smoke](CONTRIBUTING.md#release-images-and-smoke).
 - Behind a reverse proxy, preserve the original `Host` header including a non-default port (nginx: `proxy_set_header Host $http_host`). Share links and the origin check for signed-in requests depend on it. See [SECURITY.md](SECURITY.md).
 - Workspace pages refuse iframe embedding. To embed them in a portal, list its origin in `GRASP_FRAME_ANCESTORS`; see [docs/reference/CONFIGURATION.md](docs/reference/CONFIGURATION.md).
-- Back up SQL, the entire S3 installation prefix, gateway data and deployment secrets together. The default local stack keeps MinIO data in `.localdata/object-store` and mounted keys in `.localdata/secrets`.
+- Back up SQL, the entire S3 installation prefix, gateway data and deployment secrets together. Preserve `postgres/` and `postgres.env` under `.localdata/` for releases or `.devdata/` for development. The default local stack keeps MinIO data in `.localdata/object-store` and mounted keys in `.localdata/secrets`.
 
 </details>
 

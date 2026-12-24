@@ -260,23 +260,23 @@
     {
       "id": "392",
       "zh-CN": {
-        "title": "三大数据库选型",
-        "summary": "单机轻装选SQLite，集群多副本上MySQL或PG！",
+        "title": "数据库选型",
+        "summary": "Docker 和 K8s 都用 PostgreSQL 16，两个服务各用一个库。",
         "dialogue": [
-          [["DeepSeek娘", "SQLite、MySQL、PostgreSQL都支持，咱到底该翻哪位的牌子？"]],
-          [["Kimi娘", "按体量一秒定！单机试用或小团队选SQLite，单文件零运维最爽！"]],
+          [["DeepSeek娘", "第一次启动要自己装数据库吗？"]],
+          [["Kimi娘", "Docker 和 K8s 都会启动 PostgreSQL 16，给 Grasp 和 Runner 分别建库。"]],
           [["DeepSeek娘", "那公司已有数据库集群，或打算上K8s多副本高可用呢？"]],
-          [["GPT娘", "直接接MySQL或PostgreSQL！起步轻快用SQLite，高可用上专业库～"]]
+          [["GPT娘", "可以单独部署 PostgreSQL 或 MySQL。记得给两个服务各配一个库。"]]
         ]
       },
       "en": {
-        "title": "Picking Among 3 Databases",
-        "summary": "Start simple with single-file SQLite; choose MySQL or PostgreSQL for HA clusters!",
+        "title": "Choosing a Database",
+        "summary": "Docker and Kubernetes run PostgreSQL 16 with separate databases for each service.",
         "dialogue": [
-          [["DeepSeek-chan", "SQLite, MySQL, and PostgreSQL are all supported—which one should we pick?"]],
-          [["Kimi-chan", "Easy pick by scale! Single-node trials or small teams love zero-ops single-file SQLite!"]],
+          [["DeepSeek-chan", "Do we need to install a database before we start?"]],
+          [["Kimi-chan", "Docker and Kubernetes start PostgreSQL 16 and create a database each for Grasp and Runner."]],
           [["DeepSeek-chan", "What if we already run a database cluster or want multi-replica K8s HA?"]],
-          [["GPT-chan", "Plug straight into MySQL or PostgreSQL—start light on SQLite, scale HA on external DBs."]]
+          [["GPT-chan", "You can run PostgreSQL or MySQL separately. Give each service its own database."]]
         ]
       }
     },

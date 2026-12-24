@@ -19,6 +19,7 @@ import (
 	"sandbox-gateway/internal/store"
 
 	"github.com/gin-gonic/gin"
+	"github.com/glebarez/sqlite"
 )
 
 func init() { gin.SetMode(gin.TestMode) }
@@ -31,7 +32,7 @@ func testRouter(t *testing.T, apiKeys []string) (*gin.Engine, *fake.Driver, *ser
 
 func testRouterWithStore(t *testing.T, apiKeys []string) (*gin.Engine, *fake.Driver, *service.SandboxService, *store.Store) {
 	t.Helper()
-	db, err := database.Open(config.DBConfig{Driver: "sqlite", Path: filepath.Join(t.TempDir(), "api.db")})
+	db, err := database.OpenWithDialector(sqlite.Open(filepath.Join(t.TempDir(), "api.db")))
 	if err != nil {
 		t.Fatalf("db: %v", err)
 	}

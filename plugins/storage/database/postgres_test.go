@@ -60,12 +60,11 @@ func TestPostgresStartupWaitsForSchemaLock(t *testing.T) {
 func TestPostgresSearchMatchesSQLite(t *testing.T) {
 	for _, driver := range []string{"sqlite", "postgres"} {
 		t.Run(driver, func(t *testing.T) {
-			cfg := config.DatabaseConfig{Driver: config.DatabaseDriver(driver)}
+			dir := t.TempDir()
+			cfg := databasetest.Config(config.DatabaseDriver(driver), filepath.Join(dir, "grasp.db"))
 			if driver == "postgres" {
 				cfg.DSN = databasetest.PostgresDSN(t)
 			}
-			dir := t.TempDir()
-			cfg.Path = filepath.Join(dir, "grasp.db")
 			db, err := databasetest.OpenWithFiles(cfg, filepath.Join(dir, "payloads"))
 			if err != nil {
 				t.Fatal(err)

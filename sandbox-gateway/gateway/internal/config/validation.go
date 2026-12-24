@@ -28,16 +28,12 @@ func (db DBConfig) validate() error {
 		return nil
 	}
 	switch db.Driver {
-	case "sqlite":
-		if db.DSN != "" {
-			return fmt.Errorf("database.dsn requires database.driver mysql or postgres")
-		}
 	case "mysql", "postgres":
 		if strings.TrimSpace(db.DSN) == "" {
 			return fmt.Errorf("database.driver %s requires database.dsn", db.Driver)
 		}
 	default:
-		return fmt.Errorf("database.driver must be sqlite, mysql, or postgres")
+		return fmt.Errorf("database.driver must be postgres or mysql")
 	}
 	return nil
 }

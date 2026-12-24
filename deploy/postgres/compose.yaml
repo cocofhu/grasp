@@ -1,0 +1,24 @@
+# Shared by the published, development and E2B stacks. Their clients use host
+# networking. Only the local loopback port is published.
+services:
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_PASSWORD: ${GRASP_PG_ADMIN_PASSWORD:-}
+      GRASP_PG_SERVER_PASSWORD: ${GRASP_PG_SERVER_PASSWORD:-}
+      GRASP_PG_RUNNER_PASSWORD: ${GRASP_PG_RUNNER_PASSWORD:-}
+    ports:
+      - "127.0.0.1:${GRASP_LOCAL_POSTGRES_PORT:-15432}:5432"
+    volumes:
+      - ./init.sql:/docker-entrypoint-initdb.d/10-grasp.sql:ro
+    healthcheck:
+      # The temporary server used for initialization only accepts Unix sockets.
+      test:
+        - CMD-SHELL
+        - >-
+          PGPASSWORD="$$GRASP_PG_SERVER_PASSWORD" psql -w -h 127.0.0.1 -U grasp -d grasp -qc 'SELECT 1' &&
+          PGPASSWORD="$$GRASP_PG_RUNNER_PASSWORD" psql -w -h 127.0.0.1 -U grasp_gateway -d grasp_gateway -qc 'SELECT 1'
+      interval: 3s
+      timeout: 5s
+      retries: 40
+    restart: unless-stopped

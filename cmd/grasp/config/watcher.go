@@ -208,10 +208,6 @@ func logReloadDiff(old, new_ *Config) {
 		log.Warn().Int("old", old.Server.Port).Int("new", new_.Server.Port).
 			Msg("config: server.port changed — requires restart to take effect")
 	}
-	if old.Database.Path != new_.Database.Path {
-		log.Warn().Str("old", old.Database.Path).Str("new", new_.Database.Path).
-			Msg("config: database.path changed — requires restart to take effect")
-	}
 	if old.SecretsKey() != new_.SecretsKey() {
 		log.Warn().Msg("config: use offline rotate-secrets before changing the credential key")
 	}

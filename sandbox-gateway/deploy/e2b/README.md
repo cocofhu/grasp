@@ -306,10 +306,13 @@ GRASP_MCP_ADVERTISE=https://grasp-callback.example.com
 
 示例使用资源池 `local`。Server 从 `GRASP_RUNNER_SECRET` 读取共享密钥，Compose 将同一密钥交给 Runner 的 `SBGW_API_KEYS`。每个资源池使用独立生成的至少 32 字节随机密钥。
 
+Compose 使用 `e2b-postgres` 卷保存两个 PostgreSQL 数据库。请备份两个库并单独保管 `postgres.env`。
+
 ```bash
-docker compose --env-file /absolute/private/grasp-e2b.env -f compose.e2b.yaml config --quiet
-docker compose --env-file /absolute/private/grasp-e2b.env -f compose.e2b.yaml up -d --build
-docker compose --env-file /absolute/private/grasp-e2b.env -f compose.e2b.yaml exec -T runner /usr/local/bin/sandbox-gateway -healthcheck
+bash deploy/postgres/credentials.sh /absolute/private/postgres.env
+docker compose --env-file /absolute/private/grasp-e2b.env --env-file /absolute/private/postgres.env -f compose.e2b.yaml config --quiet
+docker compose --env-file /absolute/private/grasp-e2b.env --env-file /absolute/private/postgres.env -f compose.e2b.yaml up -d --build
+docker compose --env-file /absolute/private/grasp-e2b.env --env-file /absolute/private/postgres.env -f compose.e2b.yaml exec -T runner /usr/local/bin/sandbox-gateway -healthcheck
 ```
 
 Grasp 就绪后，使用相同的 Compose 环境文件和配置文件，执行 `exec -T server /app/grasp-server setup-code`。在网页使用安装码创建首位管理员。新部署使用空卷。Gateway 从自己的数据库获取 E2B 资源归属。
@@ -321,7 +324,7 @@ Grasp 就绪后，使用相同的 Compose 环境文件和配置文件，执行 `
 
 ## 状态与生命周期
 
-`e2b-gateway-data` 保存 Gateway DB 和 `/data/e2b` 私有恢复记录。`e2b-server-data` 保存 Grasp DB。恢复记录包含连接 private guest 所需的 envd 和 traffic 凭据，目录权限是 `0700`、记录是 `0600`，须作为凭据备份与保护。不要公开挂载、提交到仓库、输出内容，或用 `docker compose down -v` 删除后期待恢复。Gateway 重启会恢复同一批 loopback 端口。端口被其他进程占用时会报错。恢复卷与两个数据库应一并保留。
+`e2b-gateway-data` 保存 `/data/e2b` 私有恢复记录。恢复记录包含连接 private guest 所需的 envd 和 traffic 凭据，目录权限是 `0700`、记录是 `0600`，须作为凭据备份与保护。不要公开挂载、提交到仓库、输出内容，或用 `docker compose down -v` 删除后期待恢复。Gateway 重启会恢复同一批 loopback 端口。端口被其他进程占用时会报错。恢复卷与两个数据库应一并保留。
 
 gateway 恢复 guest、连接凭据和 Runtime 绑定，Grasp 保留原沙箱记录。内存快照不等于网络连接快照，终端、模型请求和 Agent 控制连接仍需重建，不承诺正在进行的网络请求无缝继续。
 

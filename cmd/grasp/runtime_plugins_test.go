@@ -32,8 +32,7 @@ func openCompiledServices(t *testing.T) (*config.Config, services) {
 	t.Helper()
 	root := t.TempDir()
 	cfg := &config.Config{}
-	cfg.Database.Driver = config.DatabaseDriverSQLite
-	cfg.Database.Path = filepath.Join(root, "installation.db")
+	cfg.Database = databasetest.SQLite(filepath.Join(root, "installation.db"))
 	cfg.Storage.S3 = databasetest.S3Server(t)
 	cfg.Sandbox.SSHKeyPath = objecttest.SSHKey(t)
 

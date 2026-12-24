@@ -18,7 +18,8 @@
 # Sandbox image build (dev/sandbox): USE_CN_MIRROR defaults to true (Tsinghua).
 # If that build fails, start.sh retries once with USE_CN_MIRROR=false.
 #
-# Requires Docker Compose on a Linux host (services use network_mode: host).
+# Requires modern Docker Compose on Linux. Both clients use host networking.
+# Each local stack has one PostgreSQL instance with two databases and logins.
 set -euo pipefail
 
 cd "$(dirname "${BASH_SOURCE[0]}")"
@@ -29,12 +30,8 @@ if ! command -v docker >/dev/null 2>&1; then
   exit 1
 fi
 
-if docker compose version >/dev/null 2>&1; then
-  COMPOSE=(docker compose)
-elif command -v docker-compose >/dev/null 2>&1; then
-  COMPOSE=(docker-compose)
-else
-  echo "error: docker compose / docker-compose not found" >&2
+if ! docker compose version >/dev/null 2>&1; then
+  echo "error: docker compose is required" >&2
   exit 1
 fi
 
@@ -92,6 +89,26 @@ export GIT_COMMIT="${GIT_COMMIT:-}"
 
 RELEASE_COMPOSE_FILE="${COMPOSE_FILE:-compose.release.yaml}"
 DEV_COMPOSE_FILE="docker-compose.yml"
+RELEASE_ROOT="${GRASP_LOCALDATA_DIR:-.localdata}"
+
+prepare_databases() {
+  local root="$1"
+  if [[ -d "$root/postgres" && ! -f "$root/postgres.env" ]]; then
+    echo "Restore the PostgreSQL credentials at $root/postgres.env before starting." >&2
+    return 1
+  fi
+  mkdir -p "$root"
+  bash deploy/postgres/credentials.sh "$root/postgres.env"
+}
+
+run_stack() {
+  local file="$1" root="$RELEASE_ROOT"
+  shift
+  if [[ "$file" == "$DEV_COMPOSE_FILE" ]]; then root=.devdata; fi
+  local -a flags=(--env-file .env)
+  if [[ -f "$root/postgres.env" ]]; then flags+=(--env-file "$root/postgres.env"); fi
+  docker compose "${flags[@]}" -f "$file" "$@"
+}
 
 wait_for_url() {
   local url="$1"
@@ -162,27 +179,26 @@ source scripts/local-storage.sh
 enable_local_storage_profile
 
 up_release() {
-  prepare_local_storage "${GRASP_LOCALDATA_DIR:-.localdata}"
+  prepare_databases "$RELEASE_ROOT"
+  prepare_local_storage "$RELEASE_ROOT"
   local detach="${1:-}"
-  bash scripts/runner-tls.sh "${GRASP_LOCALDATA_DIR:-.localdata}/link-tls"
-  mkdir -p "${GRASP_LOCALDATA_DIR:-.localdata}"/{gateway,db}
+  bash scripts/runner-tls.sh "$RELEASE_ROOT/link-tls"
   # On-demand: only Grasp + Gateway when missing. Sandbox runtimes are
   # pulled later by the gateway on first sandbox create (plan g1.1 / g1.2).
   echo "ensuring Grasp + Gateway images (sandbox runtimes on demand)..."
   ensure_compose_images_if_missing
   if [[ "$detach" == "1" ]]; then
-    "${COMPOSE[@]}" -f "$RELEASE_COMPOSE_FILE" up -d
+    run_stack "$RELEASE_COMPOSE_FILE" up -d
     wait_for_url "http://127.0.0.1:${GRASP_PORT}/api/health" "api"
     echo "started (GHCR)"
     print_release_endpoints
     echo "note: sandbox runtime pulls on first Agent use"
     echo "      warm it now: ./start.sh pull"
-    echo "data: .localdata/{gateway,db,object-store,secrets} (bind mounts)"
-    echo "wipe: ./start.sh down && rm -rf .localdata"
+    echo "data directory: $RELEASE_ROOT (keep postgres.env with the database)"
     echo "logs: ./start.sh logs   stop: ./start.sh down"
   else
     echo "starting (foreground) — UI http://localhost:${GRASP_PORT}"
-    "${COMPOSE[@]}" -f "$RELEASE_COMPOSE_FILE" up
+    run_stack "$RELEASE_COMPOSE_FILE" up
   fi
 }
 
@@ -246,25 +262,26 @@ build_dev_runtime() {
 }
 
 up_dev() {
+  prepare_databases .devdata
   prepare_local_storage .devdata
   local detach="${1:-}"
   if [[ ! -f deploy/grasp/config.yaml ]]; then
     cp deploy/grasp/config.example.yaml deploy/grasp/config.yaml
     echo "created deploy/grasp/config.yaml from deploy/grasp/config.example.yaml"
   fi
-  mkdir -p .devdata/db .devdata/sandbox-home
+  mkdir -p .devdata/sandbox-home
   bash scripts/runner-tls.sh .devdata/link-tls
   build_dev_runtime
   ensure_dev_sandbox_image
   if [[ "$detach" == "1" ]]; then
-    "${COMPOSE[@]}" -f "$DEV_COMPOSE_FILE" up --build -d
+    run_stack "$DEV_COMPOSE_FILE" up --build -d
     wait_for_url "http://127.0.0.1:${GRASP_PORT}/api/health" "api"
     echo "started (dev/source)"
     echo "—— API http://localhost:${GRASP_PORT}/api/health  UI http://localhost:5173"
     echo "—— first installation: ./start.sh dev setup-code"
   else
     echo "starting dev stack (foreground) — UI http://localhost:5173"
-    "${COMPOSE[@]}" -f "$DEV_COMPOSE_FILE" up --build
+    run_stack "$DEV_COMPOSE_FILE" up --build
   fi
 }
 
@@ -278,32 +295,33 @@ case "$cmd" in
     up_release 1
     ;;
   pull)
-    "${COMPOSE[@]}" -f "$RELEASE_COMPOSE_FILE" pull
+    run_stack "$RELEASE_COMPOSE_FILE" pull
     ensure_sandbox_runtime_image
     ;;
   logs)
-    if "${COMPOSE[@]}" -f "$RELEASE_COMPOSE_FILE" ps -q 2>/dev/null | grep -q .; then
-      "${COMPOSE[@]}" -f "$RELEASE_COMPOSE_FILE" logs -f "$@"
+    if run_stack "$RELEASE_COMPOSE_FILE" ps -q 2>/dev/null | grep -q .; then
+      run_stack "$RELEASE_COMPOSE_FILE" logs -f "$@"
     else
-      "${COMPOSE[@]}" -f "$DEV_COMPOSE_FILE" logs -f "$@"
+      run_stack "$DEV_COMPOSE_FILE" logs -f "$@"
     fi
     ;;
   gw-logs)
-    if "${COMPOSE[@]}" -f "$RELEASE_COMPOSE_FILE" ps -q 2>/dev/null | grep -q .; then
-      "${COMPOSE[@]}" -f "$RELEASE_COMPOSE_FILE" logs -f runner
+    if run_stack "$RELEASE_COMPOSE_FILE" ps -q 2>/dev/null | grep -q .; then
+      run_stack "$RELEASE_COMPOSE_FILE" logs -f runner
     else
-      "${COMPOSE[@]}" -f "$DEV_COMPOSE_FILE" logs -f runner
+      run_stack "$DEV_COMPOSE_FILE" logs -f runner
     fi
     ;;
   down)
-    "${COMPOSE[@]}" -f "$RELEASE_COMPOSE_FILE" down --remove-orphans || true
-    "${COMPOSE[@]}" -f "$DEV_COMPOSE_FILE" down --remove-orphans || true
+    run_stack "$RELEASE_COMPOSE_FILE" down --remove-orphans || true
+    run_stack "$DEV_COMPOSE_FILE" down --remove-orphans || true
     ;;
   setup-code)
-    "${COMPOSE[@]}" -f "$RELEASE_COMPOSE_FILE" exec -T grasp /app/grasp-server setup-code
+    run_stack "$RELEASE_COMPOSE_FILE" exec -T grasp /app/grasp-server setup-code
     ;;
   restart)
-    "${COMPOSE[@]}" -f "$RELEASE_COMPOSE_FILE" down --remove-orphans || true
+    prepare_databases "$RELEASE_ROOT"
+    run_stack "$RELEASE_COMPOSE_FILE" down --remove-orphans || true
     up_release 1
     ;;
   dev)
@@ -311,7 +329,7 @@ case "$cmd" in
     case "$sub" in
       -d|up-d|detach) up_dev 1 ;;
       up|"") up_dev 0 ;;
-      setup-code) "${COMPOSE[@]}" -f "$DEV_COMPOSE_FILE" exec -T server go run ./cmd/grasp setup-code ;;
+      setup-code) run_stack "$DEV_COMPOSE_FILE" exec -T server go run ./cmd/grasp setup-code ;;
       *)
         echo "usage: ./start.sh dev [-d|setup-code]" >&2
         exit 1
@@ -324,7 +342,7 @@ case "$cmd" in
     echo "built ${sandbox_image}"
     ;;
   gateway)
-    "${COMPOSE[@]}" -f "$DEV_COMPOSE_FILE" build runner
+    run_stack "$DEV_COMPOSE_FILE" build runner
     ;;
   runtime)
     # Rebuild the runtime bundle only; the dev server reloads it within ~30s

@@ -4,7 +4,7 @@ navTitle: Storage and backups
 description: Configure the database, S3 and deployment keys and restore a complete installation.
 section: deploy
 order: 12
-keywords: [database, SQLite, MySQL, PostgreSQL, DSN, S3, MinIO, backup, sandbox_backup, storage.s3, secrets_key, restore]
+keywords: [database, MySQL, PostgreSQL, DSN, S3, MinIO, backup, sandbox_backup, storage.s3, secrets_key, restore]
 ---
 
 Grasp stores persistent files in **S3-compatible object storage**. The database holds permissions, queues, receipts, leases, versions and file references. Redis can accelerate notifications. Each controller can start with empty scratch space.
@@ -13,11 +13,10 @@ Grasp stores persistent files in **S3-compatible object storage**. The database 
 
 | Driver | When to use | Settings |
 | --- | --- | --- |
-| `sqlite` (default) | Single-instance deployments and local evaluation | `database.path` / `GRASP_DB`, default `grasp.db`; containers typically mount `/data/grasp.db` on a persistent volume |
 | `mysql` | Existing MySQL service | `database.driver: mysql` and `database.dsn` / `GRASP_DB_DSN` |
-| `postgres` | Existing PostgreSQL service | `database.driver: postgres` and `database.dsn` / `GRASP_DB_DSN` |
+| `postgres` | Docker and Kubernetes default, or external PostgreSQL | `database.driver: postgres` and `database.dsn` / `GRASP_DB_DSN` |
 
-SQLite is the default and requires an empty DSN. Network databases require both the driver and DSN. Compose mounts the SQLite file path for use only in SQLite mode. Grasp creates the tables on first start. Choose one of the following configurations.
+Docker and Kubernetes deploy PostgreSQL 16 with separate databases and users for Grasp and Runner. Standalone binaries can use external databases. Set the driver and DSN for each service. Grasp creates its tables on first start.
 
 ```dotenv
 # MySQL: Grasp passes the DSN as-is, so include charset and time parsing parameters
@@ -112,10 +111,10 @@ Restart Grasp after changing the configuration. Choose an idle test project and 
 
 | Back up | Location |
 | --- | --- |
-| Grasp database | SQLite file, or MySQL / PostgreSQL database |
+| Grasp database | PostgreSQL database `grasp` or the configured external database |
 | S3 | Entire `<prefix>/<tenant>/`, including the installation marker and pending cleanup and usage events |
 | Secrets | `GRASP_SECRETS_KEY`, sandbox SSH key and optional SSH gateway host key |
-| Gateway database | `gateway.db` in the Docker example |
+| Gateway database | `grasp_gateway` in the Docker example |
 | Deployment configuration | Grasp and gateway YAML files and `.env` |
 
 Pause writes and capture the database, object versions and Runner state at the same recovery point. Restore in isolation and check message history, downloads, Agent revisions and workspace recovery before resuming writes.

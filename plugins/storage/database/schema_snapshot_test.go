@@ -20,7 +20,7 @@ func TestSchemaSnapshot(t *testing.T) {
 		driver config.DatabaseDriver
 		dsn    func(*testing.T) string
 	}{
-		{config.DatabaseDriverSQLite, nil},
+		{databasetest.SQLiteDriver, nil},
 		{config.DatabaseDriverMySQL, databasetest.MySQLDSN},
 		{config.DatabaseDriverPostgres, databasetest.PostgresDSN},
 	} {
@@ -30,7 +30,7 @@ func TestSchemaSnapshot(t *testing.T) {
 			if fixture.dsn != nil {
 				cfg.DSN = fixture.dsn(t)
 			} else {
-				cfg.Path = filepath.Join(root, "schema.db")
+				cfg.Connector = databasetest.SQLite(filepath.Join(root, "schema.db")).Connector
 			}
 			db, err := database.ConnectForTest(cfg)
 			if err != nil {

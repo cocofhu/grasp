@@ -44,12 +44,9 @@ preview:
       base_url: ""
 
 database:
-  driver: sqlite
+  driver: postgres
+  # Supply GRASP_DB_DSN through the deployment environment.
   max_open_conns: 20
-  # SQLite 路径(":memory:" 用于测试)。容器内通常用 /data/grasp.db(挂持久卷)。
-  path: "grasp.db"
-  # SQLite 时不设 DSN。使用网络数据库时将 driver 设为 postgres 或 mysql，
-  # 并通过 GRASP_DB_DSN 注入连接串。此时不使用 SQLite 路径。
 
 # 通过环境变量注入 GRASP_STORAGE_S3_BUCKET、GRASP_STORAGE_S3_ACCESS_KEY_ID 和 GRASP_STORAGE_S3_SECRET_ACCESS_KEY。
 storage:

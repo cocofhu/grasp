@@ -51,10 +51,9 @@ configured as installation credentials, not in this platform config table.
 | `GRASP_SSH_GATEWAY_MAX_CONNS_PER_SANDBOX` | `ssh_gateway.max_conns_per_sandbox` | integer | `10` | Public | Maximum concurrent connections per sandbox |
 | `GRASP_SSH_GATEWAY_ADMINS_ONLY` | `ssh_gateway.admins_only` | boolean | `false` | Public | Restrict SSH gateway access to admins. When disabled, project owners can connect to their sandboxes |
 | `GRASP_TENANT_ID` | `database.tenant_id` | string | `Not set` | Public | Pin this node to an existing installation. A mismatched database fails startup. |
-| `GRASP_DB` | `database.path` | path | `grasp.db` | Public | SQLite database file |
-| `GRASP_DB_DRIVER` | `database.driver` | enum | `sqlite` | Public | Defaults to sqlite. A DSN requires an explicit mysql or postgres driver. |
-| `GRASP_DB_MAX_OPEN_CONNS` | `database.max_open_conns` | integer | `20` | Public | Per-node database connection limit. SQLite always uses one. |
-| `GRASP_DB_DSN` | `database.dsn` | string | `Not set` | Sensitive | Required for MySQL and PostgreSQL. Leave unset for SQLite. |
+| `GRASP_DB_DRIVER` | `database.driver` | enum | `postgres` | Public | Defaults to PostgreSQL. Set mysql to use a MySQL server. |
+| `GRASP_DB_MAX_OPEN_CONNS` | `database.max_open_conns` | integer | `20` | Public | Per-node database connection limit. |
+| `GRASP_DB_DSN` | `database.dsn` | string | `postgresql://grasp@127.0.0.1:15432/grasp?sslmode=disable` | Sensitive | PostgreSQL connection string or a custom MySQL DSN. |
 | `GRASP_MAX_FILE_BYTES` | `storage.max_file_bytes` | int | `134217728` | Public | Maximum bytes per Agent file import |
 | `GRASP_SANDBOX_BACKUP_MAX_BYTES` | `sandbox_backup.max_bytes` | int | `4294967296` | Public | Maximum bytes of one compressed sandbox workspace archive; larger workspaces cannot stop |
 | `GRASP_SANDBOX_BACKUP_KEEP` | `sandbox_backup.keep` | int | `1` | Public | Successful restore points kept per sandbox, shared by file archives and E2B snapshots; older points are removed only after a new save succeeds |

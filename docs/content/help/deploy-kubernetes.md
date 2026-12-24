@@ -9,17 +9,17 @@ keywords: [Kubernetes, K8s, kubectl, RBAC, ServiceAccount, PVC, StorageClass, In
 
 ![动画：改好 stack.example.yaml，先 apply RBAC 并用 kubectl auth can-i 核对，再部署控制面并等待 rollout；控制面在 grasp-system，网关用 ServiceAccount 在 grasp-sandboxes 创建沙箱 Pod 和 PVC；最后逐项验收。](/assets/help/video/deploy-k8s-zh.mp4)
 
-示例架构由三部分构成：运行 Grasp 与沙箱网关的控制面命名空间 `grasp-system`、运行沙箱工作负载的 `grasp-sandboxes`，以及可选的 Ingress。该基线为单副本 SQLite 架构，采用 `Recreate` 更新策略，不提供高可用；切勿直接调高 `replicas` 或将 SQLite 放在 NFS 上模拟多副本。
+`grasp-system` 运行 Grasp、Runner 和单副本 PostgreSQL 16 StatefulSet。Grasp 和 Runner 使用独立的数据库与账号。沙箱运行在 `grasp-sandboxes`，按需配置 Ingress。单实例数据库不提供高可用。
 
 | 文件 | 用途 |
 | --- | --- |
 | `rbac.example.yaml` | 两个命名空间、ServiceAccount 与最小作用域 RBAC |
-| `stack.example.yaml` | Server 与 Runner 的配置、PVC 和 Deployment，以及指向 Server 的 `grasp` 和 `grasp-links` 两个 Service |
+| `stack.example.yaml` | PostgreSQL StatefulSet 和内部 Service、Server 与 Runner 的配置和 Deployment，以及指向 Server 的 `grasp` 和 `grasp-links` 两个 Service |
 | `ingress.example.yaml` | 可选 HTTPS 入口（需集群已有 Ingress Controller 与证书） |
 
 ## 部署前确认 {#before}
 
-> 本版需要新的数据库、空白 PVC 和专用沙箱命名空间。请保留旧版的卷和配置供回退时使用。
+> 首次安装使用空白的 PostgreSQL 数据卷和专用沙箱命名空间。
 
 ```bash
 kubectl get nodes -L kubernetes.io/arch
@@ -28,7 +28,7 @@ kubectl get ingressclass
 ```
 
 - 发布镜像仅提供 Linux amd64 架构；沙箱 Pod 未设置 `nodeSelector`，可调度沙箱的节点均须为 amd64。
-- 需要支持 `ReadWriteOnce` 的 StorageClass，供两个控制面 PVC 与每个沙箱 PVC 使用。
+- 需要支持 `ReadWriteOnce` 的 StorageClass，供 PostgreSQL 数据卷与每个沙箱 PVC 使用。
 - 沙箱以 `privileged` 容器运行，`grasp-sandboxes` 的 Pod Security 标签与准入策略必须放行特权容器；该隔离级别不适用于互不信任的多租户场景。
 - 若使用私有镜像仓库，需在两个命名空间分别创建拉取 Secret（无法跨命名空间引用），并将沙箱侧 Secret 名填入网关的 `kubernetes.imagePullSecret`。
 
@@ -82,9 +82,12 @@ kubectl auth can-i delete pods -n grasp-sandboxes \
 
 确认密钥文件不含末尾换行符后创建 Secret：
 
-先创建 S3 桶，在仓库外的 `$grasp_k8s_dir/s3.env` 中填写 `GRASP_STORAGE_S3_BUCKET`、`GRASP_STORAGE_S3_ACCESS_KEY_ID` 和 `GRASP_STORAGE_S3_SECRET_ACCESS_KEY`，按需配置端点、区域和路径式寻址。限制文件访问权限，并允许 Grasp Pod 访问对象存储。备份数据库时保留同一安装的完整 S3 前缀及两把 SSH 私钥。示例中控制器的 PVC 仅保存 SQLite。
+先创建 S3 桶，在仓库外的 `$grasp_k8s_dir/s3.env` 中填写 `GRASP_STORAGE_S3_BUCKET`、`GRASP_STORAGE_S3_ACCESS_KEY_ID` 和 `GRASP_STORAGE_S3_SECRET_ACCESS_KEY`，按需配置端点、区域和路径式寻址。限制文件访问权限，并允许 Grasp Pod 访问对象存储。备份数据库时保留同一安装的完整 S3 前缀及两把 SSH 私钥。首次启动时，PostgreSQL 从 `grasp-postgres-init` 初始化空卷，创建 `grasp` 和 `grasp_gateway`。请保管 `postgres.env`。仅修改 Secret 无法更新库内密码。
 
 ```bash
+bash deploy/postgres/credentials.sh "$grasp_k8s_dir/postgres.env"
+kubectl -n grasp-system create secret generic grasp-postgres --from-env-file="$grasp_k8s_dir/postgres.env"
+kubectl -n grasp-system create configmap grasp-postgres-init --from-file=10-grasp.sql=deploy/postgres/init.sql
 ssh-keygen -q -t ed25519 -N '' -f "$grasp_k8s_dir/sandbox"
 ssh-keygen -q -t ed25519 -N '' -f "$grasp_k8s_dir/gateway"
 kubectl -n grasp-system create secret generic grasp-object-store \
@@ -104,6 +107,7 @@ kubectl -n grasp-system create secret generic grasp-secrets \
 kubectl apply --dry-run=server -f "$grasp_k8s_dir/stack.example.yaml"
 kubectl apply -f "$grasp_k8s_dir/stack.example.yaml"
 kubectl apply -f "$grasp_k8s_dir/ingress.example.yaml"
+kubectl -n grasp-system rollout status statefulset/grasp-postgres --timeout=5m
 kubectl -n grasp-system rollout status deployment/sandbox-gateway --timeout=5m
 kubectl -n grasp-system rollout status deployment/grasp --timeout=5m
 curl --fail --silent https://grasp.example.com/api/health
@@ -115,13 +119,14 @@ Grasp 就绪后签发一次性安装码，在登录页创建首位管理员（30
 kubectl -n grasp-system exec deployment/grasp -- /app/grasp-server setup-code
 ```
 
-全新部署应使用空白 PVC、各自独立的数据库与专用沙箱命名空间。两个控制面 PVC 须处于 `Bound` 状态；沙箱 PVC 会在首次创建沙箱时自动申请。Ingress 需支持 WebSocket Upgrade、长连接超时、大体积附件上传，并保留含端口的 `Host` 头。对外仅暴露 Grasp，网关、CDP 与 noVNC 均保持在集群内部。
+全新部署应使用空白 PVC、各自独立的数据库与专用沙箱命名空间。PostgreSQL 卷 `data-grasp-postgres-0` 须处于 `Bound` 状态。沙箱 PVC 会在首次创建沙箱时自动申请。Ingress 需支持 WebSocket Upgrade、长连接超时、大体积附件上传，并保留含端口的 `Host` 头。对外仅暴露 Grasp，网关、CDP 与 noVNC 均保持在集群内部。
 
 ## 4. 网络策略 {#network}
 
 | 方向 | 需放行端口与协议 |
 | --- | --- |
 | Ingress → Grasp | TCP `8080`（HTTP 与 WebSocket） |
+| Grasp、Runner → PostgreSQL | `grasp-postgres` 的 TCP `5432` |
 | Runner / Runtime → Grasp | HTTPS 443, WebSocket `/_grasp/runner`, `/_grasp/runtime` |
 | 网关 → Kubernetes API | 集群 API 地址（通常为 `443`） |
 | 沙箱 → Grasp | `mcp_advertise` 对应端口（`8080`） |
@@ -151,6 +156,6 @@ kubectl -n grasp-system logs deployment/sandbox-gateway --tail=100
 
 停止项目沙箱时，Grasp 先归档工作区、校验备份，再将工作区挂载设为只读并复核文件状态。Runner 确认释放后会删除沙箱的 Deployment、Secret 和 PVC。唤醒时，Runner 重新创建工作负载，Grasp 从备份恢复工作区。请将备份保存在独立的持久存储中。底层 PV 的保留取决于存储类的回收策略。不要通过删除命名空间来重启服务。
 
-升级前请停止新任务并暂停写入，完整备份两个控制面 PVC、需保留的沙箱卷、ConfigMap、Secret 与当前镜像 digest。更新 ConfigMap 或 Secret 后须执行 `kubectl rollout restart`。从备份恢复时，请先保持 `orphanGC.enabled: false`，核对数据库记录与集群实际资源一致后再重新开启，防止误删沙箱。
+升级前请停止新任务并暂停写入，完整备份两个 PostgreSQL 数据库、S3 安装前缀、需保留的沙箱卷、ConfigMap、Secret 与当前镜像 digest。更新 ConfigMap 或 Secret 后须执行 `kubectl rollout restart`。从备份恢复时，请先保持 `orphanGC.enabled: false`，核对数据库记录与集群实际资源一致后再重新开启，防止误删沙箱。
 
 完整操作说明见仓库中的 [Kubernetes 部署指南](https://github.com/cocofhu/grasp/blob/main/sandbox-gateway/deploy/k8s/README.md)。

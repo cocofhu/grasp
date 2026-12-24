@@ -9,6 +9,10 @@ import (
 	config "github.com/cocofhu/grasp/plugins/storage/settings"
 )
 
+// SQLiteDialect identifies the in-process fixture used by unit tests.
+// It is not a deployment driver.
+const SQLiteDialect = "sqlite"
+
 // ClockMillis returns a dialect-specific SQL expression in Unix milliseconds.
 // Lease decisions use the clock on the primary. In particular, PostgreSQL
 // CURRENT_TIMESTAMP is fixed at transaction start, before any lock waits.

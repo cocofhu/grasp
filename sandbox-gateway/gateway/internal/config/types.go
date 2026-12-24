@@ -33,10 +33,8 @@ type ProfileConfig struct {
 }
 
 type DBConfig struct {
-	// Driver is sqlite (default), mysql, or postgres.
+	// Driver is postgres (default) or mysql.
 	Driver string `yaml:"driver"`
-	// Path is the SQLite file path (driver=sqlite).
-	Path string `yaml:"path"`
 	// DSN is required for PostgreSQL and mutually exclusive with MySQL fields.
 	DSN string `yaml:"dsn"`
 	// MySQL connection settings used when DSN is empty.
