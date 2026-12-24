@@ -12,23 +12,23 @@ import (
 
 func TestVolumeOwnership(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "files")
-	if err := bindDirectories([]string{dir}, "installed", true); !errors.Is(err, os.ErrNotExist) {
+	if _, err := (volumeSet{dir}).Bind("installed", true); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("joined a missing volume: %v", err)
 	}
 	var workers sync.WaitGroup
 	for range 8 {
 		workers.Go(func() {
-			if err := bindDirectories([]string{dir}, "installed", false); err != nil {
+			if _, err := (volumeSet{dir}).Bind("installed", false); err != nil {
 				t.Error(err)
 			}
 		})
 	}
 	workers.Wait()
-	if err := bindDirectories([]string{dir}, "installed", true); err != nil {
+	if _, err := (volumeSet{dir}).Bind("installed", true); err != nil {
 		t.Fatal(err)
 	}
 	for _, join := range []bool{false, true} {
-		if err := bindDirectories([]string{dir}, "foreign", join); !errors.Is(err, tenant.ErrMismatch) {
+		if _, err := (volumeSet{dir}).Bind("foreign", join); !errors.Is(err, tenant.ErrMismatch) {
 			t.Fatalf("volume reused: %v", err)
 		}
 	}
@@ -39,18 +39,39 @@ func TestVolumeOwnership(t *testing.T) {
 
 func TestBindingFailurePreservesExistingMarker(t *testing.T) {
 	first, second := t.TempDir(), t.TempDir()
-	if err := bindDirectories([]string{first}, "installed", false); err != nil {
+	if _, err := (volumeSet{first}).Bind("installed", false); err != nil {
 		t.Fatal(err)
 	}
-	if err := bindDirectories([]string{second}, "foreign", false); err != nil {
+	if _, err := (volumeSet{second}).Bind("foreign", false); err != nil {
 		t.Fatal(err)
 	}
-	if err := bindDirectories([]string{first, second}, "installed", false); !errors.Is(err, tenant.ErrMismatch) {
+	if _, err := (volumeSet{first, second}).Bind("installed", false); !errors.Is(err, tenant.ErrMismatch) {
 		t.Fatal(err)
 	}
 	for dir, id := range map[string]string{first: "installed", second: "foreign"} {
-		if err := bindDirectories([]string{dir}, id, true); err != nil {
+		if _, err := (volumeSet{dir}).Bind(id, true); err != nil {
 			t.Fatal(err)
 		}
+	}
+}
+
+func TestMarkerRollbackPreservesReplacements(t *testing.T) {
+	dir := t.TempDir()
+	rollback, err := (volumeSet{dir}).Bind("installed", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	replacement := filepath.Join(dir, "replacement")
+	if err := os.WriteFile(replacement, []byte("installed"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(replacement, filepath.Join(dir, markerName)); err != nil {
+		t.Fatal(err)
+	}
+	if err := rollback(); !errors.Is(err, tenant.ErrMismatch) {
+		t.Fatalf("rollback accepted a different file: %v", err)
+	}
+	if _, err := (volumeSet{dir}).Bind("installed", true); err != nil {
+		t.Fatalf("replacement lost: %v", err)
 	}
 }

@@ -10,21 +10,40 @@ import (
 	"github.com/cocofhu/grasp/plugins/storage/tenant"
 )
 
-// A shared volume belongs to one installation. Publish the complete marker
-// atomically: another starting replica must never see a partially written ID.
-func bindDirectories(dirs []string, id string, joining bool) error {
-	var created []volumeMarker
+const markerName = ".grasp-tenant"
+
+type volumeSet []string
+
+// An interrupted installation may have published a subset of its markers.
+// Only exact marker paths on the configured volumes may survive the empty
+// directory check, including when one root is nested inside another.
+func (dirs volumeSet) OwnsMarker(path, id string) bool {
 	for _, dir := range dirs {
-		if err := bindDirectory(dir, id, joining, &created); err != nil {
-			// The caller still holds the schema lock. Only undo links made by
-			// this opening attempt, never a previous installation or a replacement.
-			for _, m := range created {
-				err = errors.Join(err, m.rollback(id))
-			}
-			return err
+		if strings.TrimSpace(dir) != "" && filepath.Join(dir, markerName) == path {
+			data, err := os.ReadFile(path)
+			return err == nil && string(data) == id
 		}
 	}
-	return nil
+	return false
+}
+
+// Keep the identity of every link created by this attempt until the database
+// update succeeds. A previous installation or a replacement must survive.
+func (dirs volumeSet) Bind(id string, joining bool) (func() error, error) {
+	var created []volumeMarker
+	rollback := func() error {
+		var err error
+		for _, m := range created {
+			err = errors.Join(err, m.rollback(id))
+		}
+		return err
+	}
+	for _, dir := range dirs {
+		if err := bindDirectory(dir, id, joining, &created); err != nil {
+			return nil, errors.Join(fmt.Errorf("bind tenant storage: %w", err), rollback())
+		}
+	}
+	return rollback, nil
 }
 
 type volumeMarker struct {
@@ -57,7 +76,7 @@ func bindDirectory(path, id string, joining bool, created *[]volumeMarker) error
 	if strings.TrimSpace(path) == "" {
 		return nil
 	}
-	marker := filepath.Join(path, ".grasp-tenant")
+	marker := filepath.Join(path, markerName)
 	check := func() error {
 		data, err := os.ReadFile(marker)
 		if err != nil {

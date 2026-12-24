@@ -46,15 +46,7 @@ func New(ctx context.Context, cfg *config.Config, options Options) (*Service, er
 	if !cfg.Storage.S3.Enabled() {
 		dirs = append(dirs, local)
 	}
-	// The schema lock determines whether this is a fresh installation.
-	// An unpinned single-node restart must validate the same volumes too.
-	bind := func(id string, existing bool) error {
-		if err := bindDirectories(dirs, id, existing); err != nil {
-			return fmt.Errorf("bind tenant storage: %w", err)
-		}
-		return nil
-	}
-	db, err := options.Schema.OpenWithVolumes(cfg.Database, filepath.Join(cfg.Storage.BlobsRoot, "payloads"), bind, dirs...)
+	db, err := options.Schema.OpenWithVolumes(cfg.Database, filepath.Join(cfg.Storage.BlobsRoot, "payloads"), volumeSet(dirs), dirs...)
 	if err != nil {
 		return nil, fmt.Errorf("open storage: %w", err)
 	}

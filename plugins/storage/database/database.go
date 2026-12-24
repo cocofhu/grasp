@@ -52,16 +52,23 @@ func (s *Schema) OpenWithFiles(cfg config.DatabaseConfig, root string, freshDirs
 	return s.OpenWithVolumes(cfg, root, nil, freshDirs...)
 }
 
+// Volumes owns marker publication and recovery while the schema lock is held.
+// Bind returns a compensating action for a failed update before commit.
+type Volumes interface {
+	OwnsMarker(path, id string) bool
+	Bind(id string, existing bool) (rollback func() error, err error)
+}
+
 // OpenWithVolumes checks volume ownership before attaching the payload store.
-// Only the opener that initialized the schema may create missing markers.
-func (s *Schema) OpenWithVolumes(cfg config.DatabaseConfig, root string, bind func(id string, existing bool) error, freshDirs ...string) (*gorm.DB, error) {
+// Only a pending installation may create missing markers.
+func (s *Schema) OpenWithVolumes(cfg config.DatabaseConfig, root string, volumes Volumes, freshDirs ...string) (*gorm.DB, error) {
 	if strings.TrimSpace(root) == "" {
 		return nil, fmt.Errorf("file storage root is required")
 	}
-	return s.openDatabase(cfg, root, bind, freshDirs...)
+	return s.openDatabase(cfg, root, volumes, freshDirs...)
 }
 
-func (s *Schema) openDatabase(cfg config.DatabaseConfig, root string, bind func(id string, existing bool) error, freshDirs ...string) (*gorm.DB, error) {
+func (s *Schema) openDatabase(cfg config.DatabaseConfig, root string, volumes Volumes, freshDirs ...string) (*gorm.DB, error) {
 	var backupPath string
 	if cfg.Driver == config.DatabaseDriverUnset || cfg.Driver == config.DatabaseDriverSQLite {
 		if info, err := os.Stat(cfg.Path); err == nil && info.Size() > 0 {
@@ -85,9 +92,7 @@ func (s *Schema) openDatabase(cfg config.DatabaseConfig, root string, bind func(
 		}
 	}
 	if err == nil {
-		err = withSchemaLock(db, func(tx *gorm.DB) error {
-			return s.prepareInstallation(tx, cfg.TenantID, append(freshDirs, root), bind)
-		})
+		err = s.prepareInstallation(db, cfg.TenantID, append(freshDirs, root), volumes)
 	}
 	if err == nil {
 		err = s.bind(db, cfg.TenantID)
@@ -350,28 +355,48 @@ func openWithSQLiteRetry(dialector gorm.Dialector, gormConfig gorm.Config) (*gor
 	}
 }
 
-func (s *Schema) prepareInstallation(tx *gorm.DB, tenantID string, dirs []string, bind func(string, bool) error) error {
-	ready, err := s.schemaReady(tx)
-	if err != nil {
-		return err
-	}
-	bindVolumes := func() error {
-		if bind == nil {
-			return nil
-		}
-		id, err := s.installationID(tx, tenantID)
+// Commit the pending installation and its identity before publishing any file.
+// A crash or an ambiguous commit can then be reconciled under the same lock on
+// restart, even on drivers that roll back DDL. Another opener may finish first.
+func (s *Schema) prepareInstallation(db *gorm.DB, tenantID string, dirs []string, volumes Volumes) error {
+	var pending string
+	err := withSchemaLock(db, func(tx *gorm.DB) error {
+		ready, err := s.schemaReady(tx)
 		if err != nil {
 			return err
 		}
-		return bind(id, ready)
+		if ready {
+			if volumes == nil {
+				return nil
+			}
+			id, err := s.installationID(tx, tenantID)
+			if err != nil {
+				return err
+			}
+			_, err = volumes.Bind(id, true)
+			return err
+		}
+		if tenantID != "" {
+			return errors.New("a pinned tenant requires an existing database")
+		}
+		if err := s.initializeWithVolumes(tx, dirs, volumes); err != nil || volumes == nil {
+			return err
+		}
+		pending, err = s.installationID(tx, "")
+		return err
+	})
+	if err != nil || pending == "" {
+		return err
 	}
-	if ready {
-		return bindVolumes()
+	finish := func(tx *gorm.DB) error {
+		return s.finishInstallation(tx, pending, dirs, volumes)
 	}
-	if tenantID != "" {
-		return errors.New("a pinned tenant requires an existing database")
-	}
-	// MySQL DDL survives a failed startup. Keep bootstrap pending until
-	// every volume has accepted the new installation identity.
-	return s.initializeWithVolumes(tx, dirs, bindVolumes)
+	return withSchemaLock(db, func(tx *gorm.DB) error {
+		// The MySQL schema lock is connection scoped so DDL can commit.
+		// Only the final update needs a transaction around publication.
+		if tx.Name() == string(config.DatabaseDriverMySQL) {
+			return tx.Transaction(finish)
+		}
+		return finish(tx)
+	})
 }
