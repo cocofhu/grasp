@@ -1,0 +1,8 @@
+CommandHasAttachments: {code: command_has_attachments, kind: InvalidArgument}
+ContentRequired: {code: content_required, kind: InvalidArgument}
+DirectPreviewUnavailable: {code: direct_preview_unavailable, kind: Unavailable}
+FeedbackContentRequired: {code: feedback_content_required, kind: InvalidArgument}
+PreviewFeedbackUnavailable: {code: preview_feedback_unavailable, kind: Unavailable}
+SkillNotFound: {code: skill_not_found, kind: NotFound}
+SkillRequired: {code: skill_required, kind: InvalidArgument}
+TitleRequired: {code: title_required, kind: InvalidArgument}

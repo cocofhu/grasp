@@ -1,0 +1,87 @@
+{
+  "create_auth_required": {
+    "status": 401,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "authentication_required",
+      "id": "Kernel.Unauthorized",
+      "kind": "Unauthorized",
+      "message": "unauthorized"
+    }
+  },
+  "create_gateway_failure": {
+    "status": 502,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "upstream_unavailable",
+      "id": "Kernel.UpstreamUnavailable",
+      "kind": "Unavailable",
+      "message": "Bad Gateway"
+    }
+  },
+  "create_local": {
+    "status": 201,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "id": "gw_local_Z3ctc2ItMDAx"
+    }
+  },
+  "create_non_loopback": {
+    "status": 401,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "authentication_required",
+      "id": "Kernel.Unauthorized",
+      "kind": "Unauthorized",
+      "message": "unauthorized"
+    }
+  },
+  "create_unavailable": {
+    "status": 503,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "sandbox_service_unavailable",
+      "id": "Sandbox.SandboxServiceUnavailable",
+      "kind": "Unavailable",
+      "message": "sandbox service unavailable"
+    }
+  },
+  "delete_gateway_failure": {
+    "status": 502,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "upstream_unavailable",
+      "id": "Kernel.UpstreamUnavailable",
+      "kind": "Unavailable",
+      "message": "Bad Gateway"
+    }
+  },
+  "delete_unavailable": {
+    "status": 503,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "sandbox_service_unavailable",
+      "id": "Sandbox.SandboxServiceUnavailable",
+      "kind": "Unavailable",
+      "message": "sandbox service unavailable"
+    }
+  },
+  "delete_wrong_token": {
+    "status": 401,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "authentication_required",
+      "id": "Kernel.Unauthorized",
+      "kind": "Unauthorized",
+      "message": "unauthorized"
+    }
+  }
+}

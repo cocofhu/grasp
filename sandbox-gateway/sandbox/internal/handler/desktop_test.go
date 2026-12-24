@@ -17,7 +17,8 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-func TestDesktopClipboard(t *testing.T) {
+func TestDesktopClipboardRequiresMonitor(t *testing.T) {
+	t.Setenv("DISPLAY", "invalid-display")
 	const path = "/api/desktop/clipboard"
 	const text = "  多行 🙂\nconst x = 1;\n"
 	var copied string
@@ -31,7 +32,7 @@ func TestDesktopClipboard(t *testing.T) {
 		return nil
 	}))
 	body, _ := json.Marshal(map[string]string{"text": text})
-	if code, _ := doJSON(r, http.MethodPut, path, string(body)); code != http.StatusNoContent || copied != text {
+	if code, _ := doJSON(r, http.MethodPut, path, string(body)); code != http.StatusServiceUnavailable || copied != text {
 		t.Fatalf("status=%d clipboard=%q", code, copied)
 	}
 	for _, body := range []string{`{"text":""}`, `{`, `{"text":"` + strings.Repeat("x", desktopClipboardMaxBytes+1) + `"}`} {
@@ -109,7 +110,14 @@ func TestDesktopStatusBrowserImageAndWriteFailure(t *testing.T) {
 
 func TestCapabilitiesDeclareDesktopWithoutPreviewEnvSwitch(t *testing.T) {
 	caps := BuildCapabilities(nil)
+	ide := caps["ide"].(gin.H)
+	if _, published := ide["port"]; published || ide["codeServer"] != true {
+		t.Fatalf("IDE must advertise availability without an address: %v", ide)
+	}
 	preview := caps["preview"].(gin.H)
+	if preview["vnc"] != true || preview["cdpPort"] != nil || preview["websockifyPort"] != nil {
+		t.Fatalf("preview must advertise availability without addresses: %v", preview)
+	}
 	if _, ok := preview["enableEnv"]; ok {
 		t.Fatalf("preview must not name an enable switch: %v", preview)
 	}

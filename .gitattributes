@@ -2,32 +2,36 @@
 # Regenerate instead of editing by hand.
 
 # Golden snapshots (go test -update / -update-tools)
-server/internal/mcp/testdata/** linguist-generated=true
-server/internal/models/testdata/** linguist-generated=true
-server/internal/runtime/testdata/** linguist-generated=true
-server/internal/prompts/locales/en/.source-hashes.json linguist-generated=true
+plugins/mcp/host/testdata/** linguist-generated=true
+plugins/conversation/records/api/message/testdata/** linguist-generated=true
+plugins/sandbox/runtime/testdata/** linguist-generated=true
+plugins/*/messages/locales/en/.source-hashes.json linguist-generated=true
 
-# Database schema snapshots (go test ./internal/database -run TestSchemaSnapshot -update)
-server/internal/database/testdata/schema/*.golden linguist-generated=true
+# Database schema snapshots (go test ./plugins/storage/database -run TestSchemaSnapshot -update)
+plugins/storage/database/testdata/schema/*.golden linguist-generated=true
 
-# Manifests written by server/cmd/gen-errcodes, gen-nodereg and gen-codingtools
+# Manifests written by cmd/gen-errcodes, gen-nodereg and gen-codingtools
 web/src/data/*.generated.json linguist-generated=true
+kernel/errors/codes_gen.go linguist-generated=true
+plugins/*/api/errcodes/codes_gen.go linguist-generated=true
+plugins/*/errors_gen.go linguist-generated=true
 
-# Registrations written by server/cmd/gen-codingtools and server/cmd/gen-plugins
-server/**/codingtools_gen.go linguist-generated=true
+# Registrations written by cmd/gen-codingtools and cmd/gen-plugins
+plugins/**/codingtools_gen.go linguist-generated=true
 sandbox-gateway/**/codingtools_gen.go linguist-generated=true
-server/cmd/server/plugins_gen.go linguist-generated=true
-server/internal/plugintest/registry_gen.go linguist-generated=true
+cmd/grasp/plugins_gen.go linguist-generated=true
+cmd/grasp/services_gen.go linguist-generated=true
+internal/plugintest/registry_gen.go linguist-generated=true
 web/src/plugins/registry.generated.ts linguist-generated=true
 
-# Types generated from server/openapi/ (npm run gen:openapi), one file per module
+# Types generated from plugins/*/openapi/ (npm run gen:openapi), one file per module
 web/src/lib/api/generated/** linguist-generated=true
 
 # HTTP and launch characterization fixtures, compared byte for byte; a failing
 # test prints the actual fixture to paste back
-server/internal/handlers/testdata/*_contract.json linguist-generated=true
-server/internal/router/testdata/*_contract.json linguist-generated=true
-server/internal/sandboxops/resident/testdata/sandbox_launch_specs.json linguist-generated=true
+plugins/http/handlers/testdata/*_contract.json linguist-generated=true
+plugins/http/router/testdata/*_contract.json linguist-generated=true
+plugins/sandbox/manager/resident/testdata/sandbox_launch_specs.json linguist-generated=true
 
 # Recorded provider transcripts and model lists
 sandbox-gateway/sandbox/internal/provider/*/testdata/** linguist-generated=true

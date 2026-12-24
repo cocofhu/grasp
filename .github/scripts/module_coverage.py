@@ -2,9 +2,8 @@
 """Per-module Go statement coverage with committed floors.
 
 Read a `go test -coverprofile` file of the server module, attribute every
-package to the registered module whose path is the longest prefix of the
-package directory, and compare each module's statement coverage with
-server/coverage-floors.json. A module below its floor fails. A registered
+package to its explicit owner or nearest module root, and compare each module's statement coverage with
+internal/archguard/coverage-floors.json. A module below its floor fails. A registered
 module that has Go statements but no floor also fails, so new modules start
 with an explicit floor. `--update` rewrites the floors to the current values
 rounded down to whole percent, minus one point of headroom for
@@ -19,25 +18,10 @@ import os
 from pathlib import Path
 import sys
 
+from pr_policy import local_modules, package_owner
+
 
 GO_MODULE = "github.com/cocofhu/grasp/"
-
-
-def module_paths(modules_dir):
-    paths = {}
-    for manifest in sorted(Path(modules_dir).glob("*.json")):
-        data = json.loads(manifest.read_text(encoding="utf-8"))
-        for path in data.get("paths", []):
-            paths[path.rstrip("/")] = manifest.stem
-    return paths
-
-
-def owner(package_dir, paths):
-    best = None
-    for path, name in paths.items():
-        if (package_dir == path or package_dir.startswith(path + "/")) and (best is None or len(path) > len(best[0])):
-            best = (path, name)
-    return best[1] if best else None
 
 
 def parse_profile(profile):
@@ -57,16 +41,17 @@ def parse_profile(profile):
     return blocks
 
 
-def coverage_by_module(blocks, paths):
+def coverage_by_module(blocks, modules):
     totals = defaultdict(lambda: [0, 0])
     for location, (statements, covered) in blocks.items():
         filename = location.split(":", 1)[0]
-        if not filename.startswith(GO_MODULE):
+        # The gateway link library has a separate go.mod and its own CI jobs.
+        if not filename.startswith(GO_MODULE) or filename.startswith(GO_MODULE + "link/"):
             continue
         package_dir = filename[len(GO_MODULE):].rsplit("/", 1)[0]
-        name = owner(package_dir, paths)
+        name = package_owner(package_dir, modules)
         if name is None:
-            continue
+            raise ValueError(f"unowned Go package: {package_dir}")
         totals[name][0] += statements
         totals[name][1] += statements if covered else 0
     return {name: (covered * 100.0 / total if total else 100.0, total) for name, (total, covered) in totals.items()}
@@ -75,14 +60,14 @@ def coverage_by_module(blocks, paths):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--profile", required=True)
-    parser.add_argument("--modules", default="server/modules")
-    parser.add_argument("--floors", default="server/coverage-floors.json")
+    parser.add_argument("--root", default=".")
+    parser.add_argument("--floors", default="internal/archguard/coverage-floors.json")
     parser.add_argument("--update", action="store_true")
     args = parser.parse_args()
 
     try:
-        paths = module_paths(args.modules)
-        measured = coverage_by_module(parse_profile(args.profile), paths)
+        modules = local_modules(args.root)
+        measured = coverage_by_module(parse_profile(args.profile), modules)
         floors_path = Path(args.floors)
         floors = json.loads(floors_path.read_text(encoding="utf-8")) if floors_path.exists() else {}
     except (OSError, ValueError) as error:

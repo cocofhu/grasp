@@ -63,7 +63,7 @@ func TestMaterializeAttachmentsImageAndFile(t *testing.T) {
 	if !strings.Contains(got, files[0].Path+" (image/png)") || !strings.Contains(got, files[1].Path+" (text/plain)") {
 		t.Fatalf("refs=%q", got)
 	}
-	if strings.Contains(got, "此前对话") {
+	if strings.Contains(got, "Attachments uploaded earlier") {
 		t.Fatalf("no history attachments expected: %q", got)
 	}
 }
@@ -151,8 +151,8 @@ func TestAppendAttachmentRefsSeparatesHistory(t *testing.T) {
 		{Path: "/tmp/sbx-attach/old/IMG_6293.png", MimeType: "image/png", History: true},
 		{Path: "/tmp/sbx-attach/new/b.txt", MimeType: "text/plain"},
 	})
-	cur := strings.Index(got, "本轮用户上传的附件：")
-	hist := strings.Index(got, "此前对话中上传的附件：")
+	cur := strings.Index(got, "Attachments the user uploaded this turn:")
+	hist := strings.Index(got, "Attachments uploaded earlier in the conversation:")
 	if cur < 0 || hist < cur {
 		t.Fatalf("groups missing or out of order: %q", got)
 	}

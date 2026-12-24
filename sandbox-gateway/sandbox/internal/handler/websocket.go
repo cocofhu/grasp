@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
@@ -42,6 +43,12 @@ func WebSocket(chats *service.ChatManager) gin.HandlerFunc {
 			c.JSON(http.StatusNotFound, gin.H{"error": "chat not found"})
 			return
 		}
+		observeID := c.Query("observeOp")
+		epoch, parseErr := strconv.ParseInt(c.Query("epoch"), 10, 64)
+		if observeID != "" && (!strings.HasPrefix(observeID, "g-") || len(observeID) > maxChatClientOpIDLen || parseErr != nil || epoch <= 0) {
+			c.AbortWithStatus(http.StatusBadRequest)
+			return
+		}
 		conn, err := upgrader.Upgrade(c.Writer, c.Request, nil)
 		if err != nil {
 			log.Printf("ws: WebSocket upgrade failed remote=%s: %v", c.ClientIP(), err)
@@ -61,17 +68,15 @@ func WebSocket(chats *service.ChatManager) gin.HandlerFunc {
 			}
 		}()
 
-		if !bridge.RegisterClient(conn) {
-			log.Printf("ws cid=%s chat=%s: the session was deleted, refusing the connection", cid, bridge.ID())
-			return
-		}
-
-		if p := bridge.Session(); p != nil {
-			if err := bridge.WriteJSONWS(conn, bridge.ConnectedPayload(p)); err != nil {
-				log.Printf("ws cid=%s: syncing connected failed: %v", cid, err)
-			} else {
-				log.Printf("ws cid=%s: synced the current session sid=%s", cid, p.SessionID())
+		// Do this before registration, including when there is no active
+		// provider and the first response will be an idle queue snapshot.
+		if observeID != "" {
+			if err := bridge.ObservePrompt(service.Operation{OpID: observeID, Epoch: epoch}); err != nil {
+				return
 			}
+		}
+		if !bridge.RegisterClient(conn) {
+			return
 		}
 		bridge.BroadcastQueueState()
 
@@ -110,14 +115,14 @@ func WebSocket(chats *service.ChatManager) gin.HandlerFunc {
 					writeWSError(bridge, conn, acp.UserFacingAny(err))
 				}
 			case "cancel":
-				var body struct {
-					OpID string `json:"opId"`
+				var body service.Operation
+				if err := json.Unmarshal(payload, &body); err != nil {
+					continue
 				}
-				_ = json.Unmarshal(payload, &body)
-				bridge.CancelPromptOp(body.OpID)
+				bridge.CancelPromptOp(body)
 			case "steer":
 				var body struct {
-					OpID    string                `json:"opId"`
+					service.Operation
 					SteerID string                `json:"steerId"`
 					Text    string                `json:"text"`
 					Images  []service.PromptImage `json:"images"`
@@ -128,7 +133,7 @@ func WebSocket(chats *service.ChatManager) gin.HandlerFunc {
 				}
 				// The answer is a steer_ack; a cancel on this socket must not
 				// wait behind the native delivery.
-				go bridge.SteerTurn(body.OpID, body.SteerID, body.Text, body.Images)
+				go bridge.SteerTurn(body.Operation, body.SteerID, body.Text, body.Images)
 			case "restart_agent":
 				var body struct {
 					PreserveHistory bool `json:"preserveHistory"`
@@ -169,24 +174,26 @@ func WebSocket(chats *service.ChatManager) gin.HandlerFunc {
 }
 
 func handleConnect(cid string, conn *websocket.Conn, bridge *service.Bridge, payload []byte) error {
-	cwd, fsRoot, mcp, auto, err := service.ParseConnect(payload)
-	if err != nil {
+	var req struct {
+		ConnectID      string          `json:"connectId"`
+		Cwd            string          `json:"cwd"`
+		FSRoot         string          `json:"fsRoot"`
+		MCPServers     json.RawMessage `json:"mcpServers"`
+		AutoPermission *bool           `json:"autoPermission"`
+	}
+	if err := json.Unmarshal(payload, &req); err != nil {
 		return err
 	}
-	noteToolsGeneration(bridge, payload)
-	// 全局单例：由 agents.Current() 决定 provider/argv，不使用浏览器 JSON 里的 argv。
-	// 始终走 EnsureAgent：已有会话且 MCP 无需升级时复用；空 MCP→非空时重建。
-	log.Printf("ws cid=%s: connect will EnsureAgent cwd=%q fsRoot=%q", cid, cwd, fsRoot)
-	sess, err := bridge.EnsureAgent(cwd, fsRoot, mcp, auto)
+	if strings.TrimSpace(req.ConnectID) == "" {
+		return errors.New("missing connect ID")
+	}
+	log.Printf("ws cid=%s: connect will EnsureAgent cwd=%q fsRoot=%q", cid, req.Cwd, req.FSRoot)
+	sess, err := bridge.EnsureAgent(req.Cwd, req.FSRoot, req.MCPServers, req.AutoPermission)
 	if err != nil {
 		log.Printf("ws cid=%s: EnsureAgent/handshake failed: %v", cid, err)
 		return err
 	}
 	log.Printf("ws cid=%s sid=%s: handshake succeeded agent=%s", cid, sess.SessionID(), sess.Info().Name)
-	var req struct {
-		ConnectID string `json:"connectId"`
-	}
-	_ = json.Unmarshal(payload, &req)
 	reply := bridge.ConnectedPayload(sess)
 	reply["connectId"] = req.ConnectID
 	if err := bridge.WriteJSONWS(conn, reply); err != nil {
@@ -196,30 +203,15 @@ func handleConnect(cid string, conn *websocket.Conn, bridge *service.Bridge, pay
 	return nil
 }
 
-// noteToolsGeneration hands the platform's MCP tool-list generation to the
-// bridge; frames from the browser carry none.
-func noteToolsGeneration(bridge *service.Bridge, payload []byte) {
-	var body struct {
-		Generation *int64 `json:"mcpToolsGeneration"`
-	}
-	if json.Unmarshal(payload, &body) == nil && body.Generation != nil {
-		bridge.NoteToolsGeneration(*body.Generation)
-	}
-}
-
 const maxChatClientOpIDLen = 128
 
-// handleChat 返回最终入队使用的 opId（与客户端 opId/id 或服务端生成一致），便于与 prompt 日志 oid= 交叉检索。
+// handleChat submits one explicitly identified operation to the selected conversation.
 func handleChat(bridge *service.Bridge, payload []byte) (opID string, err error) {
 	var body struct {
-		Op      string                `json:"op"`
-		Text    string                `json:"text"`
-		Action  string                `json:"action"`
-		Type    string                `json:"type"`
-		Content string                `json:"content"`
-		OpID    string                `json:"opId"`
-		ID      string                `json:"id"`
-		Images  []service.PromptImage `json:"images"`
+		Op   string `json:"op"`
+		Text string `json:"text"`
+		service.Operation
+		Images []service.PromptImage `json:"images"`
 		// DeadlineSec overrides the bridge's total-duration limit for this turn.
 		DeadlineSec int `json:"deadlineSec"`
 		// IdleSec overrides the bridge's no-activity limit for this turn.
@@ -228,27 +220,13 @@ func handleChat(bridge *service.Bridge, payload []byte) (opID string, err error)
 	if err := json.Unmarshal(payload, &body); err != nil {
 		return "", err
 	}
-	noteToolsGeneration(bridge, payload)
-	text := strings.TrimSpace(body.Text)
-	if text == "" {
-		text = strings.TrimSpace(body.Content)
-	}
-	act := strings.TrimSpace(body.Action)
-	if act == "" {
-		act = strings.TrimSpace(body.Type)
-	}
-	if body.Op == "chat_command" || (body.Text != "" && body.Content == "") {
-		act = service.UserChatCommand
-	}
 	opID = strings.TrimSpace(body.OpID)
-	if opID == "" {
-		opID = strings.TrimSpace(body.ID)
+	if opID == "" || len(opID) > maxChatClientOpIDLen {
+		return "", errors.New("invalid chat operation ID")
 	}
-	if len(opID) > maxChatClientOpIDLen {
-		opID = opID[:maxChatClientOpIDLen]
-	}
-	if opID == "" {
-		opID = correl.ID()
+	act := "chat"
+	if body.Op == "chat_command" {
+		act = service.UserChatCommand
 	}
 	var maxDuration, idle time.Duration
 	if body.DeadlineSec > 0 {
@@ -257,7 +235,7 @@ func handleChat(bridge *service.Bridge, payload []byte) (opID string, err error)
 	if body.IdleSec > 0 {
 		idle = time.Duration(body.IdleSec) * time.Second
 	}
-	err = bridge.ChatWithLimits(text, opID, act, body.Images, maxDuration, idle)
+	err = bridge.ChatWithLimits(body.Text, body.Operation, act, body.Images, maxDuration, idle)
 	return opID, err
 }
 

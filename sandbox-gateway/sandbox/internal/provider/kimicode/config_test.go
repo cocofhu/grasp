@@ -9,7 +9,7 @@ import (
 )
 
 func TestReasoningConfigUsesExactK3CapabilitiesAndNativeDefault(t *testing.T) {
-	for _, model := range []string{"k3", "k3.1-pro", "k3.1-pro-highspeed", "k3-256k", "kimi-for-coding", "kimi-k3", "kimi-k3.1-pro", "kimi-k3.1-pro-highspeed"} {
+	for _, model := range []string{"k3", "k3.1-pro", "k3.1-pro-highspeed", "k3-256k", "kimi-for-coding"} {
 		if !reflect.DeepEqual(ReasoningEfforts(model), []string{"low", "high", "max"}) {
 			t.Fatalf("missing exact model capabilities: %s", model)
 		}
@@ -31,7 +31,7 @@ func TestReasoningConfigUsesExactK3CapabilitiesAndNativeDefault(t *testing.T) {
 			}
 		}
 	}
-	for _, model := range []string{"", "auto", "kimi-for-coding-highspeed", "kimi-k2.6", "kimi-k2.7-code", "kimi-k2.7-code-highspeed", "vendor/kimi-k3", "kimi-k3-preview"} {
+	for _, model := range []string{"", "auto", "kimi-for-coding-highspeed", "kimi-k2.6", "kimi-k2.7-code", "kimi-k2.7-code-highspeed", "vendor/kimi-k3", "kimi-k3-preview", "kimi-k3", "kimi-k3.1-pro", "kimi-k3.1-pro-highspeed"} {
 		if len(ReasoningEfforts(model)) != 0 || validateReasoningEffort(model, "low") == nil {
 			t.Fatalf("model spelling granted unsupported strength: %s", model)
 		}
@@ -39,20 +39,16 @@ func TestReasoningConfigUsesExactK3CapabilitiesAndNativeDefault(t *testing.T) {
 			t.Fatalf("unsupported model acquired strength declarations: %s", model)
 		}
 	}
-	if err := writeConfig(t.TempDir(), intlBase, "kimi-k3", "ultra"); err == nil {
+	if err := writeConfig(t.TempDir(), intlBase, "k3", "ultra"); err == nil {
 		t.Fatal("invalid strength reached a native config file")
 	}
 }
 
 func TestCodingPlanModelsUseExactWireIDsAndRegionEndpoints(t *testing.T) {
-	for model, wire := range map[string]string{
-		"k3.1-pro": "k3.1-pro", "k3.1-pro-highspeed": "k3.1-pro-highspeed", "k3": "k3", "k3-256k": "k3-256k",
-		"kimi-for-coding": "kimi-for-coding", "kimi-for-coding-highspeed": "kimi-for-coding-highspeed",
-		"kimi-k3.1-pro": "k3.1-pro", "kimi-k3.1-pro-highspeed": "k3.1-pro-highspeed", "kimi-k3": "k3",
-	} {
+	for _, model := range []string{"k3.1-pro", "k3.1-pro-highspeed", "k3", "k3-256k", "kimi-for-coding", "kimi-for-coding-highspeed"} {
 		config := RenderConfig(cnBase, model)
-		if !strings.Contains(config, "default_model = "+tomlString(model)) || !strings.Contains(config, "model = "+tomlString(wire)+"\n") {
-			t.Fatalf("saved identity or canonical wire ID changed: %s", model)
+		if !strings.Contains(config, "default_model = "+tomlString(model)) || !strings.Contains(config, "\nmodel = "+tomlString(model)+"\n") {
+			t.Fatalf("native model ID changed: %s", model)
 		}
 	}
 	if cn, err := BaseURL("cn"); err != nil || cn != "https://api.kimi.com/coding/v1" {
@@ -67,8 +63,10 @@ func TestCodingPlanModelsUseExactWireIDsAndRegionEndpoints(t *testing.T) {
 	if !strings.Contains(RenderConfig(cnBase, "kimi-for-coding"), `default_effort = "max"`) {
 		t.Fatal("K2.8 Preview must keep its documented max default")
 	}
-	if err := WriteConfig(t.TempDir(), cnBase, "invalid-model"); err == nil {
-		t.Fatal("an unknown model reached native configuration and vendor fallback")
+	for _, model := range []string{"invalid-model", "kimi-k3", "kimi-k3.1-pro", "kimi-k3.1-pro-highspeed"} {
+		if err := WriteConfig(t.TempDir(), cnBase, model); err == nil {
+			t.Fatalf("unsupported model %q reached native configuration", model)
+		}
 	}
 }
 
@@ -79,20 +77,20 @@ func TestIsolatedHomesKeepDistinctConfigAndDurableHistory(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	first, err := isolatedHome(root, intlBase, "kimi-k3", "low")
+	first, err := isolatedHome(root, intlBase, "k3", "low")
 	if err != nil {
 		t.Fatal(err)
 	}
-	second, err := isolatedHome(root, intlBase, "kimi-k3.1-pro", "max")
+	second, err := isolatedHome(root, intlBase, "k3.1-pro", "max")
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer func() { _ = first.Close() }()
 	defer func() { _ = second.Close() }()
-	if err := writeConfigAt(first, intlBase, "kimi-k3", "low"); err != nil {
+	if err := writeConfigAt(first, intlBase, "k3", "low"); err != nil {
 		t.Fatal(err)
 	}
-	if err := writeConfigAt(second, intlBase, "kimi-k3.1-pro", "max"); err != nil {
+	if err := writeConfigAt(second, intlBase, "k3.1-pro", "max"); err != nil {
 		t.Fatal(err)
 	}
 	for home, effort := range map[string]string{first.Name(): "low", second.Name(): "max"} {
@@ -114,7 +112,7 @@ func TestIsolatedHomesKeepDistinctConfigAndDurableHistory(t *testing.T) {
 	if body, err := os.ReadFile(filepath.Join(root, "config.toml")); err != nil || string(body) != "retained asset" {
 		t.Fatal("shared configuration was overwritten", err)
 	}
-	reused, err := isolatedHome(root, intlBase, "kimi-k3", "low")
+	reused, err := isolatedHome(root, intlBase, "k3", "low")
 	if err != nil || reused.Name() != first.Name() {
 		t.Fatal("the same route must reuse its bounded stable home", err)
 	}
@@ -138,7 +136,7 @@ func TestIsolatedHomesKeepDistinctConfigAndDurableHistory(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := writeConfigAt(reused, intlBase, "kimi-k3", "low"); err != nil {
+	if err := writeConfigAt(reused, intlBase, "k3", "low"); err != nil {
 		t.Fatal(err)
 	}
 	after, err := os.Stat(filepath.Join(first.Name(), "config.toml"))
@@ -228,7 +226,7 @@ func TestConfigPublicationReplacesExternalConfigLinkWithoutWritingItsTarget(t *t
 	}
 }
 
-func TestIsolatedHomePreservesManagedAssetsAndLegacyStorageLinks(t *testing.T) {
+func TestIsolatedHomePreservesManagedAssetsAndLiveStorageLinks(t *testing.T) {
 	root, assets := t.TempDir(), t.TempDir()
 	if err := os.WriteFile(filepath.Join(assets, "SKILL.md"), []byte("managed skill"), 0o600); err != nil {
 		t.Fatal(err)
@@ -241,13 +239,6 @@ func TestIsolatedHomePreservesManagedAssetsAndLegacyStorageLinks(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = home.Close() }()
-	legacy := filepath.Join(home.Name(), "sessions")
-	if err := os.Remove(legacy); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Symlink(filepath.Join(root, "sessions"), legacy); err != nil {
-		t.Fatal(err)
-	}
 	reopened, err := isolatedHome(root, intlBase, "k3", "max")
 	if err != nil {
 		t.Fatal(err)
@@ -256,8 +247,23 @@ func TestIsolatedHomePreservesManagedAssetsAndLegacyStorageLinks(t *testing.T) {
 	if body, err := os.ReadFile(filepath.Join(reopened.Name(), "skills", "SKILL.md")); err != nil || string(body) != "managed skill" {
 		t.Fatal("managed asset symlinks stopped working", err)
 	}
-	if target, err := os.Readlink(legacy); err != nil || target != filepath.Join(root, "sessions") {
-		t.Fatal("a live legacy storage link was rewritten", err)
+	linked := filepath.Join(home.Name(), "sessions")
+	if target, err := os.Readlink(linked); err != nil || target != filepath.Join("..", "..", "sessions") {
+		t.Fatal("unexpected shared session link", err)
+	}
+	if err := os.Remove(linked); err != nil {
+		t.Fatal(err)
+	}
+	absolute := filepath.Join(root, "sessions")
+	if err := os.Symlink(absolute, linked); err != nil {
+		t.Fatal(err)
+	}
+	if unexpected, err := isolatedHome(root, intlBase, "k3", "max"); err == nil {
+		_ = unexpected.Close()
+		t.Fatal("accepted unexpected absolute session link")
+	}
+	if target, err := os.Readlink(linked); err != nil || target != absolute {
+		t.Fatal("an unexpected storage link was rewritten", err)
 	}
 }
 
@@ -270,8 +276,8 @@ func TestRenderConfigOmitsSecretAndEmptyModel(t *testing.T) {
 	if !strings.Contains(empty, `api_key_env = "KIMI_CODE_API_KEY"`) || !strings.Contains(empty, intlBase) {
 		t.Fatalf("provider table:\n%s", empty)
 	}
-	chosen := RenderConfig(cnBase, "kimi-k3.1-pro")
-	if strings.Contains(chosen, secret) || !strings.Contains(chosen, `default_model = "kimi-k3.1-pro"`) || !strings.Contains(chosen, `[models."kimi-k3.1-pro"]`) || !strings.Contains(chosen, "max_context_size = 1000000") || !strings.Contains(chosen, cnBase) {
+	chosen := RenderConfig(cnBase, "k3.1-pro")
+	if strings.Contains(chosen, secret) || !strings.Contains(chosen, `default_model = "k3.1-pro"`) || !strings.Contains(chosen, `[models."k3.1-pro"]`) || !strings.Contains(chosen, "max_context_size = 1000000") || !strings.Contains(chosen, cnBase) {
 		t.Fatalf("chosen model:\n%s", chosen)
 	}
 	auto := RenderConfig(intlBase, "auto")
@@ -289,7 +295,7 @@ func TestBaseURLRefusesUnknownSite(t *testing.T) {
 	if err != nil || intl != intlBase {
 		t.Fatal(intl, err)
 	}
-	if _, err := BaseURL("eu"); err == nil || !strings.Contains(err.Error(), "未知的 Kimi Code 服务站点") {
+	if _, err := BaseURL("eu"); err == nil || !strings.Contains(err.Error(), "Unknown Kimi Code service site") {
 		t.Fatal(err)
 	}
 }

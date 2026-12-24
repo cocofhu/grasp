@@ -1,0 +1,14 @@
+IdentitySetSessionCookie:
+  description: Sets cf_session with Path=/, HttpOnly and SameSite=Lax. Secure is set for TLS or X-Forwarded-Proto https.
+    Max-Age is derived from the session expiry.
+  schema: {type: string}
+IdentityClearSessionCookie:
+  description: Expires cf_session with Path=/, HttpOnly and SameSite=Lax. Secure is set for TLS or X-Forwarded-Proto
+    https.
+  schema: {type: string}
+IdentityRetryAfter:
+  description: Seconds advertised before another attempt.
+  schema: {type: integer, enum: [60]}
+ShareWebSocketUpgrade:
+  description: Switch protocols to WebSocket.
+  schema: {type: string, enum: [websocket]}

@@ -1,12 +1,11 @@
 import { defineConfig } from 'vite'
 import vue from '@vitejs/plugin-vue'
-import { readFileSync } from 'node:fs'
+import { pageHarness } from './vite-plugins/pageHarness'
+import { pluginLocales } from './vite-plugins/pluginLocales'
 import { fileURLToPath, URL } from 'node:url'
 import type { IncomingMessage } from 'node:http'
 import type { Duplex } from 'node:stream'
 import { WebSocketServer } from 'ws'
-
-const previewPickJs = fileURLToPath(new URL('./public/preview-pick.js', import.meta.url))
 
 const mockPick = {
   selector: '#demo-title',
@@ -17,8 +16,6 @@ const mockPick = {
 const mockSandbox = {
   id: 42,
   name: 'e2e-sandbox',
-  profile: 'Solo',
-  purpose: 'solo',
   status: 'running',
   createdAt: '2026-01-01T00:00:00Z',
   updatedAt: '2026-01-01T00:00:00Z',
@@ -36,7 +33,7 @@ let mockSandboxes = [
   {
     ...mockSandbox,
     id: 43,
-    name: 'solo-4a77895c',
+    name: 'conversation-4a77895c',
     status: 'running',
     busy: true,
     createdAt: '2026-11-22T21:18:12Z',
@@ -46,7 +43,7 @@ let mockSandboxes = [
   {
     ...mockSandbox,
     id: 44,
-    name: 'solo-c0001084',
+    name: 'conversation-c0001084',
     status: 'creating',
     containerStatus: 'starting',
     busy: true,
@@ -95,13 +92,7 @@ let mockSandboxes = [
   {
     ...mockSandbox,
     id: 48,
-    name: 'run-node-629ec231',
-    profile: 'Codex',
-    purpose: 'run',
-    workflowId: 'wf-1',
-    workflowName: 'Release checklist',
-    runId: 'run-20261122-629e',
-    nodeId: 'implement',
+    name: 'project-629ec231',
     status: 'running',
     busy: false,
     createdAt: '2026-11-22T17:39:21Z',
@@ -111,13 +102,7 @@ let mockSandboxes = [
   {
     ...mockSandbox,
     id: 49,
-    name: 'run-node-4075299e',
-    profile: 'Claude Code',
-    purpose: 'run',
-    workflowId: 'wf-2',
-    workflowName: 'Content migration',
-    runId: 'run-20261122-4075',
-    nodeId: 'review',
+    name: 'project-4075299e',
     status: 'running',
     busy: true,
     createdAt: '2026-11-22T17:39:05Z',
@@ -127,13 +112,7 @@ let mockSandboxes = [
   {
     ...mockSandbox,
     id: 50,
-    name: 'run-node-a3d66ebb',
-    profile: 'OpenCode',
-    purpose: 'run',
-    workflowId: 'wf-1',
-    workflowName: 'Release checklist',
-    runId: 'run-20261122-a3d6',
-    nodeId: 'test',
+    name: 'project-a3d66ebb',
     status: 'creating',
     containerStatus: 'starting',
     busy: true,
@@ -145,7 +124,7 @@ let mockSandboxes = [
   },
 ]
 
-/** Detail modal (getSandbox) includes gateway endpoints; list omits them. */
+/** Inject private fields to verify the UI ignores unexpected connection details. */
 const mockSandboxDetail = {
   ...mockSandbox,
   endpoints: {
@@ -224,6 +203,8 @@ export default defineConfig({
   root: fileURLToPath(new URL('./e2e', import.meta.url)),
   plugins: [
     vue(),
+    pluginLocales(),
+    pageHarness(),
     {
       name: 'e2e-preview-mocks',
       configureServer(server) {
@@ -234,11 +215,6 @@ export default defineConfig({
           }
           const richSandboxFixture = richSandboxMode || String(req.headers.referer || '').includes('fixture=rich')
           const activeSandboxList = richSandboxFixture ? mockSandboxes : [mockSandbox]
-          if (req.url?.split('?')[0] === '/preview-pick.js') {
-            res.setHeader('Content-Type', 'application/javascript; charset=utf-8')
-            res.end(readFileSync(previewPickJs))
-            return
-          }
           if (req.url?.startsWith('/__e2e/opts')) {
             try {
               const u = new URL(req.url, 'http://e2e.local')
@@ -252,22 +228,6 @@ export default defineConfig({
             }
             res.setHeader('Content-Type', 'application/json')
             res.end(JSON.stringify({ ok: true, ...e2eOpts, count: vncConnectCount }))
-            return
-          }
-
-          if (req.url?.match(/^\/api\/runs\/[^/]+\/nodes\/[^/]+\/preview\/?(\?.*)?$/)) {
-            res.setHeader('Content-Type', 'application/json')
-            res.end(
-              JSON.stringify({
-                preview: { port: 3000, label: '前端', proxyUrl: 'http://mock-app:3000/' },
-              }),
-            )
-            return
-          }
-
-          if (req.url?.match(/^\/api\/runs\/[^/]+\/nodes\/[^/]+\/sandbox\/?(\?.*)?$/) && req.method === 'GET') {
-            res.setHeader('Content-Type', 'application/json')
-            res.end(JSON.stringify(mockSandbox))
             return
           }
 
@@ -289,7 +249,6 @@ export default defineConfig({
             if (sandboxMatch[2] === 'log') {
               res.end(JSON.stringify({ content: '', live: false, found: false }))
             } else {
-              // getSandbox: include endpoints for detail modal; numeric port keys present for filter checks.
               const sandbox = activeSandboxList.find((item) => item.id === Number(sandboxMatch[1])) || mockSandbox
               res.end(JSON.stringify({ ...mockSandboxDetail, ...sandbox, id: Number(sandboxMatch[1]) }))
             }
@@ -318,44 +277,12 @@ export default defineConfig({
           }
           if (req.url?.startsWith('/api/sandboxes') && req.method === 'GET') {
             res.setHeader('Content-Type', 'application/json')
-            // List path intentionally omits endpoints (no gateway Get per row).
             res.end(JSON.stringify(activeSandboxList))
             return
           }
 
-          if (req.url?.match(/^\/api\/workflows\/?(\?.*)?$/) && req.method === 'GET') {
-            res.setHeader('Content-Type', 'application/json')
-            res.end(
-              JSON.stringify([
-                {
-                  id: 'wf-1',
-                  name: 'Demo Workflow',
-                  description: 'A demo description that may be long',
-                  status: 'published',
-                  version: 3,
-                  updatedAt: '2026-01-01T00:00:00Z',
-                  lastRunAt: '2026-01-02T00:00:00Z',
-                  needsRepo: false,
-                  nodes: [],
-                  edges: [],
-                },
-                {
-                  id: 'wf-2',
-                  name: 'Draft Workflow',
-                  description: '',
-                  status: 'draft',
-                  version: 1,
-                  updatedAt: '2026-01-01T00:00:00Z',
-                  needsRepo: true,
-                  nodes: [],
-                  edges: [],
-                },
-              ]),
-            )
-            return
-          }
 
-          if (req.url?.startsWith('/sandbox-bridge/') || req.url?.startsWith('/sandbox/')) {
+          if (req.url?.startsWith('/sandbox/')) {
             res.setHeader('Content-Type', 'text/html; charset=utf-8')
             res.end('<!doctype html><title>e2e stub</title><body>ok</body>')
             return
@@ -387,14 +314,15 @@ export default defineConfig({
     },
   ],
   resolve: {
-    dedupe: ['vue', 'vue-i18n', 'vue-router'],
+    dedupe: ['vue', 'vue-i18n', 'vue-router', 'pinia', '@vue/test-utils', 'mermaid', 'echarts', 'vue-echarts', 'jspdf', 'html-to-image', 'highlight.js', 'marked', 'monaco-editor', 'dompurify', 'katex', '@xterm/addon-fit', '@xterm/xterm', '@novnc/novnc'],
     alias: {
+      '@plugins': fileURLToPath(new URL('../plugins', import.meta.url)),
       '@': fileURLToPath(new URL('./src', import.meta.url)),
       '@novnc/novnc/lib/rfb.js': fileURLToPath(new URL('./e2e/mocks/novnc-rfb.ts', import.meta.url)),
     },
   },
   server: {
-    fs: { allow: [fileURLToPath(new URL('.', import.meta.url)), fileURLToPath(new URL('../plugins', import.meta.url)), fileURLToPath(new URL('../server/internal/modelrouting', import.meta.url))] },
+    fs: { allow: [fileURLToPath(new URL('.', import.meta.url)), fileURLToPath(new URL('../plugins', import.meta.url))] },
     host: '127.0.0.1',
     port: 5174,
     strictPort: true,
@@ -405,27 +333,14 @@ export default defineConfig({
         main: fileURLToPath(new URL('./e2e/index.html', import.meta.url)),
         console: fileURLToPath(new URL('./e2e/console.html', import.meta.url)),
         'sandbox-list': fileURLToPath(new URL('./e2e/sandbox-list.html', import.meta.url)),
-        'workspace-config': fileURLToPath(new URL('./e2e/workspace-config.html', import.meta.url)),
-        'run-detail-mobile': fileURLToPath(new URL('./e2e/run-detail-mobile.html', import.meta.url)),
-        'run-detail-mobile-panel': fileURLToPath(
-          new URL('./e2e/run-detail-mobile-panel.html', import.meta.url),
-        ),
-        'run-detail-real': fileURLToPath(new URL('./e2e/run-detail-real.html', import.meta.url)),
-        'run-completed-output': fileURLToPath(
-          new URL('./e2e/run-completed-output.html', import.meta.url),
-        ),
+        'installation-config': fileURLToPath(new URL('./e2e/installation-config.html', import.meta.url)),
         'dashboard-home-chat': fileURLToPath(
           new URL('./e2e/dashboard-home-chat.html', import.meta.url),
         ),
-        'run-list-trigger': fileURLToPath(new URL('./e2e/run-list-trigger.html', import.meta.url)),
         'structured-export-harness': fileURLToPath(
           new URL('./e2e/structured-export-harness.html', import.meta.url),
         ),
         'shell-loading': fileURLToPath(new URL('./e2e/shell-loading.html', import.meta.url)),
-        'notifications-center': fileURLToPath(
-          new URL('./e2e/notifications-center.html', import.meta.url),
-        ),
-        'token-analytics': fileURLToPath(new URL('./e2e/token-analytics.html', import.meta.url)),
       },
     },
   },

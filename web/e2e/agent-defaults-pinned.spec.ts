@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
-import { installWorkspaceApiDefaults } from './helpers/workspaceApiDefaults'
+import { mockInstallationApi } from './helpers/installationApiDefaults'
 import { routeApi } from './helpers/apiRoute'
 import { dismissOnboardingIfOpen } from './helpers/onboarding'
 
@@ -35,18 +35,18 @@ const MODEL_CONFIGURATION = {
   binding: { kind: 'connection', connectionId: MODEL_CONNECTION.id, modelId: 'deepseek-chat' }, state: 'active', revision: 1,
 }
 
-async function openStudio(page: Page, view: string) {
-  await page.setViewportSize({ width: 1440, height: 900 })
-  await installWorkspaceApiDefaults(page)
-  await routeApi(page, '**/api/workspace/credentials', async (route) => route.fulfill({ json: { items: [MODEL_KEY] } }))
-  await routeApi(page, '**/api/workspace/model-connections', async (route) => route.fulfill({ json: { items: [MODEL_CONNECTION] } }))
-  await routeApi(page, '**/api/workspace/model-configurations', async (route) => route.fulfill({ json: { items: [MODEL_CONFIGURATION] } }))
+async function openStudio(page: Page, view: string, width = 1440) {
+  await page.setViewportSize({ width, height: 900 })
+  await mockInstallationApi(page)
+  await routeApi(page, '**/api/installation/credentials', async (route) => route.fulfill({ json: { items: [MODEL_KEY] } }))
+  await routeApi(page, '**/api/installation/model-connections', async (route) => route.fulfill({ json: { items: [MODEL_CONNECTION] } }))
+  await routeApi(page, '**/api/installation/model-configurations', async (route) => route.fulfill({ json: { items: [MODEL_CONFIGURATION] } }))
   await routeApi(page, '**/api/agents', async (route) => {
     if (route.request().method() === 'GET') await route.fulfill({ json: AGENTS })
     else await route.continue()
   })
-  await routeApi(page, '**/api/workspace/shared-agent-config', async (route) => { await route.fulfill({ json: SHARED }) })
-  await page.goto(`/workspace-config.html?view=${encodeURIComponent(view)}`)
+  await routeApi(page, '**/api/installation/shared-agent-config', async (route) => { await route.fulfill({ json: SHARED }) })
+  await page.goto(`/installation-config.html?view=${encodeURIComponent(view)}`)
   await dismissOnboardingIfOpen(page)
 }
 
@@ -65,9 +65,9 @@ test('Agent 默认配置 is the first item of the Agent list and opens in the sa
   await pinned(page).click()
   await expect(page.getByTestId('studio-defaults-pane')).toBeVisible()
   await expect(page.getByTestId('agent-switcher-panel')).toBeHidden()
-  await expect(page.getByTestId('workspace-shared-agent-panel')).toBeVisible()
+  await expect(page.getByTestId('installation-shared-agent-panel')).toBeVisible()
   await expect(page.getByTestId('shared-agent-subtab-mcp')).toContainText('MCP')
-  await expect(page.locator('[data-testid^="shared-agent-subtab-"]')).toHaveCount(4)
+  await expect(page.locator('[data-testid^="shared-agent-subtab-"]')).toHaveCount(3)
   await expect(page.getByTestId('shared-agent-subtab-git')).toHaveCount(0)
   await expect(page.getByTestId('shared-agent-subtab-model')).toHaveCount(0)
   // Still Agent Studio: the same switcher lists the Agents.
@@ -90,25 +90,47 @@ test('switching back from Agent 默认配置 keeps the Agent tab', async ({ page
   await expect(page.locator('[data-test="mcp-custom-name"]').first()).toHaveValue('alpha-fs')
 })
 
-
+test('tool permissions stay visible on narrow screens and save only the selected grants', async ({ page }) => {
+  await openStudio(page, '/agents?agent=alpha&studioTab=capabilities', 320)
+  await routeApi(page, '**/api/agents/alpha', route => route.fulfill({ json: { status: 'ok' } }))
+  const panel = page.getByTestId('agent-capabilities-panel')
+  await expect(panel).toBeVisible()
+  await expect(page.locator('[data-studio-tab="capabilities"]')).toBeInViewport({ ratio: 0.99 })
+  await panel.getByTestId('caps-declare').click()
+  await expect(panel.getByRole('switch')).toHaveCount(15)
+  await expect(panel.getByRole('switch', { checked: true })).toHaveCount(0)
+  expect(await panel.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
+  await panel.getByText('创建工作区', { exact: true }).click()
+  const handoff = panel.getByTestId('caps-tool-agent_handoff')
+  await handoff.press('Space')
+  await panel.getByTestId('caps-enabled').click()
+  await expect(panel.getByRole('switch')).toHaveCount(2)
+  await handoff.click()
+  await expect(panel.getByRole('switch')).toHaveCount(1)
+  await expect(panel.getByTestId('caps-tool-workspace_create')).toBeChecked()
+  const saved = page.waitForRequest(r => r.method() === 'PUT' && r.url().endsWith('/api/agents/alpha'))
+  await page.locator('[data-test="studio-save"]').click()
+  expect((await saved).postDataJSON().capabilities).toEqual({ tools: ['workspace_create'] })
+  await expect(page.locator('[data-test="studio-save"]')).toHaveCount(0)
+})
 
 test('with no Agents the empty state still opens Agent 默认配置, and the old link lands there', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
-  await installWorkspaceApiDefaults(page)
-  await routeApi(page, '**/api/workspace/shared-agent-config', async (route) => { await route.fulfill({ json: SHARED }) })
-  await page.goto(`/workspace-config.html?view=${encodeURIComponent('/agents')}`)
+  await mockInstallationApi(page)
+  await routeApi(page, '**/api/installation/shared-agent-config', async (route) => { await route.fulfill({ json: SHARED }) })
+  await page.goto(`/installation-config.html?view=${encodeURIComponent('/agents')}`)
   await dismissOnboardingIfOpen(page)
-  await expect(page.getByTestId('agent-studio-empty-team')).toBeVisible()
+  await expect(page.getByTestId('agent-studio-empty')).toBeVisible()
   await page.getByTestId('agent-studio-empty-defaults').click()
   await expect(page.getByTestId('studio-defaults-pane')).toBeVisible()
   // Only the pinned item in the list; no "暂无工作区" copy under it.
   await openSwitcher(page)
   await expect(page.getByTestId('resource-list-pinned')).toBeVisible()
   await expect(page.getByTestId('agent-resource-sidebar').getByTestId('resource-list-empty')).toHaveCount(0)
-  await expect(page.getByTestId('workspace-shared-agent-panel')).toBeVisible()
+  await expect(page.getByTestId('installation-shared-agent-panel')).toBeVisible()
 
-  await page.goto(`/workspace-config.html?view=${encodeURIComponent('/agents?view=defaults')}`)
+  await page.goto(`/installation-config.html?view=${encodeURIComponent('/agents?view=defaults')}`)
   await dismissOnboardingIfOpen(page)
   await expect(page.getByTestId('studio-defaults-pane')).toBeVisible()
-  await expect(page.getByTestId('agent-studio-empty-team')).toHaveCount(0)
+  await expect(page.getByTestId('agent-studio-empty')).toHaveCount(0)
 })

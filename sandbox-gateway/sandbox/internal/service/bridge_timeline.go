@@ -66,12 +66,10 @@ func (b *Bridge) UserTimelineForClient() []map[string]any {
 
 func timelineEntryMap(e PromptQueueEntry, phase string) map[string]any {
 	m := map[string]any{
-		"id":      e.ID,
-		"opId":    e.OpID,
-		"action":  e.Action,
-		"content": e.Content,
-		"text":    e.Text,
-		"phase":   phase,
+		"opId":   e.OpID,
+		"action": e.Action,
+		"text":   e.Text,
+		"phase":  phase,
 	}
 	if e.ImageCount > 0 {
 		m["imageCount"] = e.ImageCount

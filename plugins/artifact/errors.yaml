@@ -1,0 +1,7 @@
+ArtifactFileUnavailable: {code: artifact_file_unavailable, kind: Unavailable}
+ArtifactPackUnavailable: {code: artifact_pack_unavailable, kind: Unavailable}
+ArtifactRecordNotFound: {code: artifact_record_not_found, kind: NotFound}
+ArtifactRevisionInvalid: {code: artifact_revision_invalid, kind: InvalidArgument}
+ArtifactServiceUnavailable: {code: artifact_service_unavailable, kind: Unavailable}
+ArtifactVersionNotFound: {code: artifact_version_not_found, kind: NotFound}
+DoctorSessionNotFound: {code: doctor_session_not_found, kind: NotFound}

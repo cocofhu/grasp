@@ -28,7 +28,7 @@ class ComicAssetsTest(unittest.TestCase):
         chapters.mkdir(parents=True)
         (chapters / "01.json").write_text('{"episodes":[{"id":"001"}]}', encoding="utf-8")
         self.source = self.root / "site/assets/comics"
-        for lang, name in (("zh", "workflow-gate"), ("en", "pr-approval")):
+        for lang, name in (("zh", "feature-085"), ("en", "feature-161")):
             (self.source / lang).mkdir(parents=True)
             shutil.copyfile(DOCS / f"site/assets/comics/{name}.webp", self.source / lang / "001.webp")
         (self.source / "NOTICE.txt").write_text("Source notice\n", encoding="utf-8")
@@ -62,6 +62,20 @@ class ComicAssetsTest(unittest.TestCase):
         for name in ("zh/001.webp", "en/001.webp"):
             self.assertEqual((out / name).read_bytes(), (self.source / name).read_bytes())
         self.assertEqual((out / "editions.json").read_bytes(), (self.source / "editions.json").read_bytes())
+
+    def test_install_only_published_episodes_from_pinned_catalog(self):
+        catalog = {"images": {"001": "a", "002": "b"}}
+        (self.root / "comics/source.json").write_text(json.dumps(catalog), encoding="utf-8")
+        with ZipFile(self.archive, "a") as bundle:
+            for lang in ("zh", "en"):
+                bundle.write(self.source / lang / "001.webp", f"{lang}/002.webp")
+        self.pin_archive()
+        self.command("fetch")
+        out = self.root / "build"
+        self.command("extract", out)
+        for lang in ("zh", "en"):
+            self.assertTrue((out / lang / "001.webp").exists())
+            self.assertFalse((out / lang / "002.webp").exists())
 
     def test_bad_replacement_preserves_verified_cache(self):
         self.command("fetch", self.archive)

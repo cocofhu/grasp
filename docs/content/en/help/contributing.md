@@ -33,4 +33,4 @@ Static output is written to `docs/public/`. When changes under `docs/**` land on
 
 ## Module verification gates {#module-gates}
 
-When changing `server/`, `web/`, or `sandbox-gateway/`, run the matching local lint, test, and coverage suites documented in `AGENTS.md` rather than relying solely on the always-on `ci` gate.
+When changing `plugins/`, `web/`, or `sandbox-gateway/`, run the matching local lint, test, and coverage suites documented in `AGENTS.md` rather than relying solely on the always-on `ci` gate.

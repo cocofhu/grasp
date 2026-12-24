@@ -2,10 +2,11 @@ package service
 
 import (
 	"context"
-	"encoding/json"
+	"crypto/rand"
 	"errors"
 	"fmt"
 	"sync"
+	"time"
 
 	"sandbox-gateway/internal/driver"
 	"sandbox-gateway/internal/models"
@@ -23,7 +24,10 @@ func (s *SandboxService) lockLifecycle(id string) func() {
 
 // A non-zero-size token identifies one async attempt across the lock handoff.
 // Superseded workers must neither run nor clear a newer attempt's marker.
-type provisioningAttempt byte
+type provisioningAttempt struct {
+	// Only interrupted Runner creates can complete from a status probe.
+	recovery *models.Sandbox
+}
 
 func (s *SandboxService) beginProvisioning(id string) *provisioningAttempt {
 	attempt := new(provisioningAttempt)
@@ -38,68 +42,6 @@ func (s *SandboxService) ownsProvisioning(id string, attempt *provisioningAttemp
 
 func (s *SandboxService) finishProvisioning(id string, attempt *provisioningAttempt) {
 	s.provisioning.CompareAndDelete(id, attempt)
-}
-
-func saveSpec(sb *models.Sandbox, spec driver.Spec) error {
-	spec.Env = nil // credentials already have an authoritative column
-	data, err := json.Marshal(spec)
-	if err == nil {
-		sb.SpecJSON = string(data)
-	}
-	return err
-}
-
-// WorkspaceDir returns the saved workload path, independent of later defaults
-// or tool configuration changes. Older records can still carry it in Env.
-func (s *SandboxService) WorkspaceDir(sb *models.Sandbox) string {
-	var spec driver.Spec
-	if sb.SpecJSON != "" && json.Unmarshal([]byte(sb.SpecJSON), &spec) == nil && spec.WorkspaceDir != "" {
-		return spec.WorkspaceDir
-	}
-	if path := sb.Env()["WORKSPACE_DIR"]; path != "" {
-		return path
-	}
-	return s.cfg.WorkspaceDir
-}
-
-func (s *SandboxService) restoreSpec(ctx context.Context, sb *models.Sandbox) (driver.Spec, error) {
-	var spec driver.Spec
-	if sb.SpecJSON != "" {
-		if err := json.Unmarshal([]byte(sb.SpecJSON), &spec); err != nil {
-			return spec, err
-		}
-	} else {
-		// Adopt the old record while its workload still exists, before deleting
-		// anything. Docker must inspect its binds; a failed read is not permission
-		// to recreate the sandbox with a guessed mount layout.
-		spec = driver.Spec{ID: sb.ID, Image: sb.Image, WorkspaceDir: s.cfg.WorkspaceDir,
-			Ports: append([]int(nil), s.cfg.Ports...), InternalPorts: append([]int(nil), s.cfg.InternalPorts...),
-			Resources: driver.Resources{CPUCores: sb.CPUCores, MemoryMB: sb.MemoryMB, DiskGi: sb.DiskGi},
-			Env:       sb.Env(), Labels: sb.Labels()}
-		if path := spec.Env["WORKSPACE_DIR"]; path != "" {
-			spec.WorkspaceDir = path
-		}
-		for p := range sb.Endpoints() {
-			spec.Ports = mergePorts(spec.Ports, []int{p})
-		}
-		spec.Ports = subtractPorts(spec.Ports, spec.InternalPorts)
-		if reader, ok := s.drv.(driver.SpecReader); ok {
-			var err error
-			spec, err = reader.CaptureSpec(ctx, spec)
-			if err != nil {
-				return spec, fmt.Errorf("adopt sandbox recreation inputs: %w", err)
-			}
-			sb.SetEnv(spec.Env)
-		}
-		if err := saveSpec(sb, spec); err != nil {
-			return spec, err
-		}
-		if err := s.store.Save(ctx, sb); err != nil {
-			return spec, err
-		}
-	}
-	spec.Env, spec.Labels = sb.Env(), sb.Labels()
-	return spec, nil
 }
 
 func applyColdRestoreOptions(spec *driver.Spec, opts driver.StartOptions) error {
@@ -147,12 +89,15 @@ func (s *SandboxService) StartPrepared(ctx context.Context, id string, opts driv
 	if sb.Status == models.StatusCreating || sb.Status == models.StatusPulling {
 		return nil
 	}
+	spec, err := s.specForStart(sb)
+	if err != nil {
+		return err
+	}
 	if sb.WorkloadReleased {
-		spec, err := s.restoreSpec(ctx, sb)
-		if err != nil {
+		if err := applyColdRestoreOptions(&spec, opts); err != nil {
 			return err
 		}
-		if err := applyColdRestoreOptions(&spec, opts); err != nil {
+		if err := s.cfg.Pool.attach(id, spec.Env, spec.Labels); err != nil {
 			return err
 		}
 		sb.SetEnv(spec.Env)
@@ -171,14 +116,14 @@ func (s *SandboxService) StartPrepared(ctx context.Context, id string, opts driv
 	// Existing retained workloads can still contain the sole copy of their
 	// files. Repair their bootstrap in place instead of discarding that data.
 	if opts.RuntimeURL != "" || opts.BootstrapScript != "" {
-		if sb.Env()["GRASP_RUNTIME_URL"] == "" {
+		if spec.Env["GRASP_RUNTIME_URL"] == "" {
 			return fmt.Errorf("sandbox does not use the runtime bootstrap")
 		}
 		if p, ok := s.drv.(driver.StartPreparer); ok {
 			if err := p.PrepareStart(ctx, id, opts); err != nil {
 				return err
 			}
-			env := sb.Env()
+			env := spec.Env
 			env["GRASP_RUNTIME_URL"], env["SANDBOX_INJECT_HEADERS"], env["SANDBOX_INJECT"] = opts.RuntimeURL, opts.RuntimeHeaders, ""
 			sb.SetEnv(env)
 			if err := s.store.Save(ctx, sb); err != nil {
@@ -224,7 +169,7 @@ func (s *SandboxService) recreate(id string, attempt *provisioningAttempt) {
 	if err != nil || sb.Status != models.StatusCreating {
 		return
 	}
-	spec, err := s.restoreSpec(ctx, sb)
+	spec, err := s.specForStart(sb)
 	// A failed previous recreation may have left partial exclusive resources.
 	// The durable recovery point remains authoritative until restoration succeeds.
 	if err == nil {
@@ -238,7 +183,6 @@ func (s *SandboxService) recreate(id string, attempt *provisioningAttempt) {
 		h, err = s.drv.Create(ctx, spec)
 		if err == nil {
 			sb.Name, sb.Namespace, sb.WorkloadReleased = h.Name, h.Namespace, false
-			sb.SetEndpoints(h.Endpoints)
 			err = s.store.Save(ctx, sb)
 		}
 	}
@@ -252,6 +196,48 @@ func (s *SandboxService) recreate(id string, attempt *provisioningAttempt) {
 // Stop releases runtime resources after the caller has committed its file
 // archive, or waits for an E2B snapshot to become durable before reporting success.
 func (s *SandboxService) Stop(ctx context.Context, id string, keep int) error {
+	return s.stop(ctx, id, keep, "")
+}
+
+type fileStop struct {
+	ticket  string
+	updated time.Time
+	status  string
+}
+
+// PrepareFileStop invalidates any earlier confirmation before the caller
+// inspects or unlocks a retained workspace. An offer cannot outlive this
+// gateway process or survive a workload replacement.
+func (s *SandboxService) PrepareFileStop(ctx context.Context, id string) (string, bool, error) {
+	unlock := s.lockLifecycle(id)
+	defer unlock()
+	if _, snapshot := s.drv.(driver.SnapshotPauser); snapshot {
+		return "", false, errors.New("snapshot driver cannot release a file archive")
+	}
+	sb, err := s.store.Get(ctx, id)
+	if err != nil {
+		return "", false, err
+	}
+	running := sb.Status == models.StatusRunning && !sb.WorkloadReleased
+	if !running && sb.Status != models.StatusStopping && !(sb.Status == models.StatusStopped && sb.WorkloadReleased) {
+		return "", false, errors.New("cannot confirm original file workload")
+	}
+	offer := fileStop{ticket: rand.Text(), updated: sb.UpdatedAt, status: sb.Status}
+	s.fileStops.Store(id, offer)
+	return offer.ticket, running, nil
+}
+
+// ConfirmFileStop consumes a single preparation under the same lifecycle
+// lock as the destructive operation. Only the server that sealed and checked
+// the workspace may confirm its offer.
+func (s *SandboxService) ConfirmFileStop(ctx context.Context, id string, keep int, ticket string) error {
+	if ticket == "" {
+		return errors.New("missing file release ticket")
+	}
+	return s.stop(ctx, id, keep, ticket)
+}
+
+func (s *SandboxService) stop(ctx context.Context, id string, keep int, ticket string) error {
 	if keep < 1 {
 		return fmt.Errorf("backupKeep must be positive")
 	}
@@ -261,16 +247,22 @@ func (s *SandboxService) Stop(ctx context.Context, id string, keep int) error {
 	if err != nil {
 		return err
 	}
+	if ticket != "" {
+		offer := fileStop{ticket: ticket, updated: sb.UpdatedAt, status: sb.Status}
+		if !s.fileStops.CompareAndDelete(id, offer) {
+			return errors.New("file release preparation changed")
+		}
+	} else {
+		s.fileStops.Delete(id)
+	}
 	if sb.Status == models.StatusDeleting {
 		return fmt.Errorf("sandbox deletion is in progress")
 	}
 	if sb.Status == models.StatusStopped && sb.WorkloadReleased {
 		return nil
 	}
-	if _, ok := s.drv.(driver.SnapshotPauser); !ok {
-		if _, err := s.restoreSpec(ctx, sb); err != nil {
-			return err
-		}
+	if _, err := loadSpec(sb); err != nil {
+		return err
 	}
 	sb.Status = models.StatusStopping
 	if err := s.store.Save(ctx, sb); err != nil {
@@ -282,7 +274,13 @@ func (s *SandboxService) Stop(ctx context.Context, id string, keep int) error {
 		err = s.drv.Destroy(ctx, id)
 	}
 	if err != nil {
-		sb.Error = err.Error()
+		// Get and List expose this field. Keep the public pending message
+		// consistent with Stop even when a provider adds diagnostic context.
+		if errors.Is(err, driver.ErrPausePending) {
+			sb.Error = driver.ErrPausePending.Error()
+		} else {
+			sb.Error = err.Error()
+		}
 		if saveErr := s.store.Save(context.Background(), sb); saveErr != nil {
 			return errors.Join(err, saveErr)
 		}
@@ -319,6 +317,7 @@ func (s *SandboxService) Destroy(ctx context.Context, idOrName string) error {
 	if sb.Status != models.StatusStopped && sb.Status != models.StatusDeleting {
 		sb.WorkloadReleased = false
 	}
+	s.fileStops.Delete(sb.ID)
 	sb.Status = models.StatusDeleting
 	if err := s.store.Save(ctx, sb); err != nil {
 		return err

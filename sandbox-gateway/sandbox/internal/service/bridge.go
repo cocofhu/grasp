@@ -19,12 +19,9 @@ import (
 // MaxPromptQueueItems 每会话「待发送」上限。
 const MaxPromptQueueItems = 32
 
-// PromptQueueEntry：队列条目与 InMessage 展示字段：
-// action + content 为主字段；id / opId / text 供前端队列面板展示。
+// PromptQueueEntry describes one message in the conversation's prompt queue.
 type PromptQueueEntry struct {
-	ID         string `json:"id,omitempty"`
 	Action     string `json:"action,omitempty"`
-	Content    string `json:"content,omitempty"`
 	OpID       string `json:"opId,omitempty"`
 	Text       string `json:"text,omitempty"`
 	ImageCount int    `json:"imageCount,omitempty"` // 附带的图片数量，供队列面板展示
@@ -54,17 +51,8 @@ type Bridge struct {
 	// continues a session that had. A resumed session that never took one
 	// knows nothing the platform would otherwise replay.
 	sessHistory bool
-	// browserUploadPending seeds the first ordinary Solo turn after a provider
-	// session opens with chrome-devtools. Guarded by mu.
-	browserUploadPending bool
 	// sessConfig stamps the files sess read at start (provider.ConfigReader).
 	sessConfig string
-	// toolsGen is the MCP tool-list generation the platform last announced
-	// (-1 until it announces one); sessToolsGen is what it was when sess
-	// opened. A provider.StartupToolLoader session is replaced once they
-	// differ. Guarded by mu.
-	toolsGen     int64
-	sessToolsGen int64
 	// pointer persists the native session across backend restarts; nil keeps
 	// it in memory only.
 	pointer        *pointerFile
@@ -131,6 +119,10 @@ type Bridge struct {
 
 	// 会话校验与入队串行，并与 Connect / watcher 清队列互斥；泵送由 turnMu 保证单 worker。
 	enqueueMu sync.Mutex
+	// Guarded by enqueueMu. True means accepted, false means an observer
+	// confirmed absence and closed admission for that durable operation.
+	admittedOps map[string]bool
+	execution   Operation
 
 	// 已完成的用户轮次（新 Agent / Connect 时清空；刷新时与 queue 一并下发 userTimeline）
 	userDoneBuf userDoneBuffer
@@ -216,8 +208,6 @@ func NewBridge() *Bridge {
 		turnIdle:        idle,
 		turnMax:         max,
 		maxAgentAge:     agentMaxAgeFromEnv(),
-		toolsGen:        -1,
-		sessToolsGen:    -1,
 	}
 }
 
@@ -313,6 +303,10 @@ func (b *Bridge) EffectiveModel() string {
 func (b *Bridge) Session() provider.Session {
 	b.mu.Lock()
 	defer b.mu.Unlock()
+	return b.sessionLocked()
+}
+
+func (b *Bridge) sessionLocked() provider.Session {
 	if !sessionUsable(b.sess) {
 		return nil
 	}
@@ -349,9 +343,7 @@ func promptQueueEntryFromQueued(p queuedPrompt) PromptQueueEntry {
 	}
 	id := strings.TrimSpace(p.OpID)
 	return PromptQueueEntry{
-		ID:         id,
 		Action:     action,
-		Content:    p.Text,
 		Text:       p.Text,
 		OpID:       id,
 		ImageCount: userImageCount(p.Images),
@@ -374,7 +366,6 @@ func userImageCount(images []PromptImage) int {
 func runningForClient(opID, userText string, imageCount int) map[string]any {
 	id := strings.TrimSpace(opID)
 	m := map[string]any{
-		"id":     id,
 		"opId":   id,
 		"action": "chat",
 		"text":   strings.TrimSpace(userText),

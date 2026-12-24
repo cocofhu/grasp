@@ -1,0 +1,10 @@
+{
+  "gateway_bootstrap": [
+    "CREATE TABLE `gateway_bootstrap` (`id` integer,`installation_id` text NOT NULL,`complete` numeric NOT NULL,PRIMARY KEY (`id`))"
+  ],
+  "sandboxes": [
+    "CREATE INDEX `idx_sandboxes_name` ON `sandboxes`(`name`)",
+    "CREATE INDEX `idx_sandboxes_status` ON `sandboxes`(`status`)",
+    "CREATE TABLE `sandboxes` (`id` text,`name` text,`status` text,`image` text,`namespace` text,`error` text,`cpu_cores` real,`memory_mb` integer,`disk_gi` integer,`env` text,`labels` text,`spec` text,`workload_released` numeric,`created_at` datetime,`updated_at` datetime,PRIMARY KEY (`id`))"
+  ]
+}

@@ -69,7 +69,7 @@ func TestCodeBuddyKeepsStrictMcpIsolation(t *testing.T) {
 // Args must simultaneously contain --strict-mcp-config and
 // --mcp-config /root/.codebuddy/mcp.json.
 func TestCodeBuddyArgsGoldenStrictPlusMcpConfig(t *testing.T) {
-	args := mustArgsForTest(t, registry[provider.CodeBuddy])
+	args := defaultArgsForTest(t, registry[provider.CodeBuddy])
 	if !containsArg(args, "--strict-mcp-config") {
 		t.Fatalf("missing --strict-mcp-config in %v", args)
 	}
@@ -91,7 +91,7 @@ func TestCursorRunsOnTheSDK(t *testing.T) {
 // makes MCP loadable. Full tools/list non-empty proof needs a sandbox image
 // with codebuddy (not in this Run; see docs/postmortems/2026-07-28-capa-from-run-94650e47.md).
 func TestE2E_CodeBuddyOneshotToolsListNonEmpty(t *testing.T) {
-	args := mustArgsForTest(t, registry[provider.CodeBuddy])
+	args := defaultArgsForTest(t, registry[provider.CodeBuddy])
 	if !containsArg(args, "--strict-mcp-config") {
 		t.Fatalf("A5 argv lock: missing --strict-mcp-config: %v", args)
 	}
@@ -105,8 +105,9 @@ type argsForTester interface {
 	ArgsForTest(opts provider.OpenOptions, prompt, resumeID string) []string
 }
 
-func mustArgsForTest(t *testing.T, p provider.Provider) []string {
+func defaultArgsForTest(t *testing.T, p provider.Provider) []string {
 	t.Helper()
+	t.Setenv("CONFIG_ROOT", "")
 	a, ok := p.(argsForTester)
 	if !ok {
 		t.Fatalf("provider %s does not expose ArgsForTest (oneshot stream-json expected)", p.Name())
@@ -137,7 +138,7 @@ func indexOfArg(args []string, want string) int {
 func TestClaudeCodeArgsGoldenStrictPlusMcpConfig(t *testing.T) {
 	for _, n := range []provider.Name{provider.ClaudeCode} {
 		t.Run(string(n), func(t *testing.T) {
-			args := mustArgsForTest(t, registry[n])
+			args := defaultArgsForTest(t, registry[n])
 			if !containsArg(args, "--strict-mcp-config") {
 				t.Fatalf("%s missing --strict-mcp-config in %v", n, args)
 			}

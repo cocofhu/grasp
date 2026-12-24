@@ -18,11 +18,11 @@ vi.mock('vue-router', () => ({
   RouterLink: { props: ['to'], template: '<a :href="to"><slot /></a>' },
 }))
 
-vi.mock('@/lib/composables/useBreakpoint', () => ({
+vi.mock('@/plugins/api/composables/useBreakpoint', () => ({
   useBreakpoint: () => ({ isMobile: isMobileRef }),
 }))
 
-vi.mock('@/lib/composables/useShutdownState', () => ({
+vi.mock('@/plugins/api/composables/useShutdownState', () => ({
   drainToast: { visible: false, text: '' },
   formatGrace: () => '',
   isDraining: () => false,
@@ -31,24 +31,6 @@ vi.mock('@/lib/composables/useShutdownState', () => ({
   startShutdownPolling: vi.fn(),
   stopShutdownPolling: vi.fn(),
 }))
-
-vi.mock('@/lib/run/useWorkflowRunLaunch', async () => {
-  const { ref } = await import('vue')
-  return {
-    useWorkflowRunLaunch: () => ({
-      open: ref(false),
-      target: ref(null),
-      runFields: ref([]),
-      runInputs: ref({}),
-      runImages: ref({}),
-      draftRestored: ref(false),
-      openLaunch: vi.fn(),
-      closeLaunch: vi.fn(),
-      saveRunDraftClick: vi.fn(),
-      onStarted: vi.fn(),
-    }),
-  }
-})
 
 import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
@@ -76,7 +58,6 @@ function mountShell(opts?: { stubSidebar?: boolean; attachToBody?: boolean }) {
         AppSidebarNav: { template: '<nav data-testid="shell-nav" />' },
         BrandLogo: true,
         Icon: true,
-        RunLaunchModal: true,
         ServiceCommitBadge: true,
         ShellChromeControls: {
           template: '<div data-testid="shell-chrome-controls" />',

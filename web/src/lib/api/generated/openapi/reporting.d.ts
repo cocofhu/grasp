@@ -6,6 +6,23 @@
 import type { components } from './components';
 
 export interface paths {
+    "/stats/platform-status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read installation-wide execution counts and token totals */
+        get: operations["getPlatformStatus"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/stats/token": {
         parameters: {
             query?: never;
@@ -13,7 +30,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Read workspace-wide token analytics */
+        /** Read installation-wide token analytics */
         get: operations["getGlobalTokenStats"];
         put?: never;
         post?: never;
@@ -51,7 +68,7 @@ export interface paths {
         get: operations["getTokenPricing"];
         /**
          * Replace the model token price table
-         * @description A workspace administrator supplies the complete table. Existing usage totals use the current table when costs are calculated.
+         * @description A platform administrator supplies the complete table. Existing usage totals use the current table when costs are calculated.
          */
         put: operations["replaceTokenPricing"];
         post?: never;
@@ -61,203 +78,8 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/stats/platform-status": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Read workspace execution counts and token totals */
-        get: operations["getPlatformStatus"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
 }
 export interface operations {
-    getGlobalTokenStats: {
-        parameters: {
-            query?: {
-                /** @description Preset 24h, 7d, 30d, 90d or all. An explicit date range takes precedence. */
-                window?: components["parameters"]["TokenStatsWindowQuery"];
-                /** @description First local date in the inclusive custom range. Required when to is supplied. */
-                from?: components["parameters"]["TokenStatsFromQuery"];
-                /** @description Last local date in the inclusive custom range. Defaults to the current time and is capped at that time. */
-                to?: components["parameters"]["TokenStatsToQuery"];
-                /** @description Preferred bucket size: hour, day, or week. The range can require wider buckets. */
-                granularity?: components["parameters"]["TokenStatsGranularityQuery"];
-                /** @description IANA timezone or UTC. A valid zone takes precedence over utcOffsetMinutes. */
-                timezone?: components["parameters"]["TokenStatsTimezoneQuery"];
-                /** @description Timezone fallback in minutes east of UTC. */
-                utcOffsetMinutes?: components["parameters"]["TokenStatsOffsetQuery"];
-                /** @description Filter by workflow, solo, or all sources. */
-                source?: components["parameters"]["TokenStatsSourceQuery"];
-                /** @description Filter by recorded status, such as ok, failed, or cancelled. */
-                status?: components["parameters"]["TokenStatsStatusQuery"];
-                /** @description Filter by production, interactive, or chat phase. */
-                phase?: components["parameters"]["TokenStatsPhaseQuery"];
-                /** @description Filter by the effective model key. */
-                modelKey?: components["parameters"]["TokenStatsModelKeyQuery"];
-                /** @description Filter by workflow ID. */
-                workflowId?: components["parameters"]["TokenStatsWorkflowIDQuery"];
-                /** @description Filter by workflow node type. */
-                nodeType?: components["parameters"]["TokenStatsNodeTypeQuery"];
-                /** @description Filter by recorded run ID. */
-                runId?: components["parameters"]["TokenStatsRunIDQuery"];
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Token rollups, ranked dimensions, estimated cost, and receipt completeness for the selected window. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["GlobalTokenStats"];
-                };
-            };
-            400: components["responses"]["TokenStatsInvalidQuery"];
-            401: components["responses"]["ArtifactUnauthorized"];
-            403: components["responses"]["ArtifactCrossOrigin"];
-            500: components["responses"]["WorkspaceDetailsUnavailable"];
-            503: components["responses"]["TokenStatsAggregationTimeout"];
-        };
-    };
-    listTokenUsageEvents: {
-        parameters: {
-            query?: {
-                /** @description Preset 24h, 7d, 30d, 90d or all. An explicit date range takes precedence. */
-                window?: components["parameters"]["TokenStatsWindowQuery"];
-                /** @description First local date in the inclusive custom range. Required when to is supplied. */
-                from?: components["parameters"]["TokenStatsFromQuery"];
-                /** @description Last local date in the inclusive custom range. Defaults to the current time and is capped at that time. */
-                to?: components["parameters"]["TokenStatsToQuery"];
-                /** @description Preferred bucket size: hour, day, or week. The range can require wider buckets. */
-                granularity?: components["parameters"]["TokenStatsGranularityQuery"];
-                /** @description IANA timezone or UTC. A valid zone takes precedence over utcOffsetMinutes. */
-                timezone?: components["parameters"]["TokenStatsTimezoneQuery"];
-                /** @description Timezone fallback in minutes east of UTC. */
-                utcOffsetMinutes?: components["parameters"]["TokenStatsOffsetQuery"];
-                /** @description Filter by workflow, solo, or all sources. */
-                source?: components["parameters"]["TokenStatsSourceQuery"];
-                /** @description Filter by recorded status, such as ok, failed, or cancelled. */
-                status?: components["parameters"]["TokenStatsStatusQuery"];
-                /** @description Filter by production, interactive, or chat phase. */
-                phase?: components["parameters"]["TokenStatsPhaseQuery"];
-                /** @description Filter by the effective model key. */
-                modelKey?: components["parameters"]["TokenStatsModelKeyQuery"];
-                /** @description Filter by workflow ID. */
-                workflowId?: components["parameters"]["TokenStatsWorkflowIDQuery"];
-                /** @description Filter by workflow node type. */
-                nodeType?: components["parameters"]["TokenStatsNodeTypeQuery"];
-                /** @description Filter by recorded run ID. */
-                runId?: components["parameters"]["TokenStatsRunIDQuery"];
-                /** @description Invalid or nonpositive pages resolve to 1. */
-                page?: number;
-                /** @description Invalid or nonpositive sizes resolve to 50. Values above 200 are capped at 200. */
-                pageSize?: number;
-                /** @description Sort by total or cost descending. Otherwise sort by recording time, then ID, both descending. */
-                sort?: string;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Positive-usage events for the selected filters. An empty page has an empty items array. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["TokenUsageEventsPage"];
-                };
-            };
-            400: components["responses"]["TokenStatsInvalidQuery"];
-            401: components["responses"]["ArtifactUnauthorized"];
-            403: components["responses"]["ArtifactCrossOrigin"];
-            500: components["responses"]["WorkspaceDetailsUnavailable"];
-            503: components["responses"]["TokenStatsAggregationTimeout"];
-        };
-    };
-    getTokenPricing: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Stored pricing, or USD with an empty model map when the table has no stored value. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["TokenPricingTable"];
-                };
-            };
-            401: components["responses"]["ArtifactUnauthorized"];
-            403: components["responses"]["ArtifactCrossOrigin"];
-            500: components["responses"]["WorkspaceDetailsUnavailable"];
-        };
-    };
-    replaceTokenPricing: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["TokenPricingTableInput"];
-            };
-        };
-        responses: {
-            /** @description Persisted pricing and its update timestamp. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["TokenPricingTable"];
-                };
-            };
-            /** @description Malformed JSON (invalid_request_body) or invalid currency or price values (token_pricing_invalid). */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ArtifactError"];
-                };
-            };
-            401: components["responses"]["ArtifactUnauthorized"];
-            /** @description An administrator session is required (admin_required), or the session request was cross-origin (cross_origin_session_request). */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ArtifactError"];
-                };
-            };
-            500: components["responses"]["WorkspaceDetailsUnavailable"];
-            503: components["responses"]["ArtifactServerHalting"];
-        };
-    };
     getPlatformStatus: {
         parameters: {
             query?: {
@@ -290,11 +112,12 @@ export interface operations {
                     /**
                      * @example {
                      *       "code": "utc_offset_invalid",
-                     *       "message": "invalid utcOffsetMinutes",
-                     *       "error": "invalid utcOffsetMinutes"
+                     *       "id": "Conversation.UTCOffsetInvalid",
+                     *       "kind": "InvalidArgument",
+                     *       "message": "invalid utcOffsetMinutes"
                      *     }
                      */
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
             401: components["responses"]["ArtifactUnauthorized"];
@@ -305,9 +128,179 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
+        };
+    };
+    getGlobalTokenStats: {
+        parameters: {
+            query?: {
+                /** @description Preset 24h, 7d, 30d, 90d or all. An explicit date range takes precedence. */
+                window?: components["parameters"]["TokenStatsWindowQuery"];
+                /** @description First local date in the inclusive custom range. Required when to is supplied. */
+                from?: components["parameters"]["TokenStatsFromQuery"];
+                /** @description Last local date in the inclusive custom range. Defaults to the current time and is capped at that time. */
+                to?: components["parameters"]["TokenStatsToQuery"];
+                /** @description Preferred bucket size: hour, day, or week. The range can require wider buckets. */
+                granularity?: components["parameters"]["TokenStatsGranularityQuery"];
+                /** @description IANA timezone or UTC. A valid zone takes precedence over utcOffsetMinutes. */
+                timezone?: components["parameters"]["TokenStatsTimezoneQuery"];
+                /** @description Timezone fallback in minutes east of UTC. */
+                utcOffsetMinutes?: components["parameters"]["TokenStatsOffsetQuery"];
+                /** @description Filter by conversation or all sources. */
+                source?: components["parameters"]["TokenStatsSourceQuery"];
+                /** @description Filter by recorded status, such as ok, failed, or cancelled. */
+                status?: components["parameters"]["TokenStatsStatusQuery"];
+                /** @description Filter by chat phase. */
+                phase?: components["parameters"]["TokenStatsPhaseQuery"];
+                /** @description Filter by the effective model key. */
+                modelKey?: components["parameters"]["TokenStatsModelKeyQuery"];
+                /** @description Filter by chat session ID. */
+                sessionId?: components["parameters"]["TokenStatsSessionIDQuery"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Token rollups, ranked dimensions, estimated cost, and receipt completeness for the selected window. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GlobalTokenStats"];
+                };
+            };
+            400: components["responses"]["TokenStatsInvalidQuery"];
+            401: components["responses"]["ArtifactUnauthorized"];
+            403: components["responses"]["ArtifactCrossOrigin"];
+            500: components["responses"]["InstallationDetailsUnavailable"];
+            503: components["responses"]["TokenStatsAggregationTimeout"];
+        };
+    };
+    listTokenUsageEvents: {
+        parameters: {
+            query?: {
+                /** @description Preset 24h, 7d, 30d, 90d or all. An explicit date range takes precedence. */
+                window?: components["parameters"]["TokenStatsWindowQuery"];
+                /** @description First local date in the inclusive custom range. Required when to is supplied. */
+                from?: components["parameters"]["TokenStatsFromQuery"];
+                /** @description Last local date in the inclusive custom range. Defaults to the current time and is capped at that time. */
+                to?: components["parameters"]["TokenStatsToQuery"];
+                /** @description Preferred bucket size: hour, day, or week. The range can require wider buckets. */
+                granularity?: components["parameters"]["TokenStatsGranularityQuery"];
+                /** @description IANA timezone or UTC. A valid zone takes precedence over utcOffsetMinutes. */
+                timezone?: components["parameters"]["TokenStatsTimezoneQuery"];
+                /** @description Timezone fallback in minutes east of UTC. */
+                utcOffsetMinutes?: components["parameters"]["TokenStatsOffsetQuery"];
+                /** @description Filter by conversation or all sources. */
+                source?: components["parameters"]["TokenStatsSourceQuery"];
+                /** @description Filter by recorded status, such as ok, failed, or cancelled. */
+                status?: components["parameters"]["TokenStatsStatusQuery"];
+                /** @description Filter by chat phase. */
+                phase?: components["parameters"]["TokenStatsPhaseQuery"];
+                /** @description Filter by the effective model key. */
+                modelKey?: components["parameters"]["TokenStatsModelKeyQuery"];
+                /** @description Filter by chat session ID. */
+                sessionId?: components["parameters"]["TokenStatsSessionIDQuery"];
+                /** @description Invalid or nonpositive pages resolve to 1. */
+                page?: number;
+                /** @description Invalid or nonpositive sizes resolve to 50. Values above 200 are capped at 200. */
+                pageSize?: number;
+                /** @description Sort by total or cost descending. Otherwise sort by recording time, then ID, both descending. */
+                sort?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Positive-usage events for the selected filters. An empty page has an empty items array. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TokenUsageEventsPage"];
+                };
+            };
+            400: components["responses"]["TokenStatsInvalidQuery"];
+            401: components["responses"]["ArtifactUnauthorized"];
+            403: components["responses"]["ArtifactCrossOrigin"];
+            500: components["responses"]["InstallationDetailsUnavailable"];
+            503: components["responses"]["TokenStatsAggregationTimeout"];
+        };
+    };
+    getTokenPricing: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Stored pricing, or USD with an empty model map when the table has no stored value. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TokenPricingTable"];
+                };
+            };
+            401: components["responses"]["ArtifactUnauthorized"];
+            403: components["responses"]["ArtifactCrossOrigin"];
+            500: components["responses"]["InstallationDetailsUnavailable"];
+        };
+    };
+    replaceTokenPricing: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TokenPricingTableInput"];
+            };
+        };
+        responses: {
+            /** @description Persisted pricing and its update timestamp. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TokenPricingTable"];
+                };
+            };
+            /** @description Malformed JSON (invalid_request_body) or invalid currency or price values (token_pricing_invalid). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["ArtifactUnauthorized"];
+            /** @description An administrator session is required (admin_required), or the session request was cross-origin (cross_origin_session_request). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            500: components["responses"]["InstallationDetailsUnavailable"];
+            503: components["responses"]["ArtifactServerHalting"];
         };
     };
 }

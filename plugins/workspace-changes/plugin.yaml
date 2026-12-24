@@ -1,8 +1,21 @@
 name: workspace-changes
 version: 1.0.0
-description: Show the files a run or Solo turn changed in its workspace.
-coreModules:
-  - workspacechanges
-provides: []
+description: Show shared Git changes for the active workspace.
+shared:
+  - kernel/lifecycle
 server: true
 web: true
+extension: true
+exports: [workspace-changes]
+requires: [storage, projects, sandbox, http]
+mount: true
+routes:
+  - GET /api/conversations/:id/changes
+  - POST /api/conversations/:id/changes/refresh
+  - GET /api/conversations/:id/changes/:snapshotId/files/:fileId
+schemas: [plugins/workspace-changes]
+tables:
+  - workspace_change_baselines
+  - workspace_change_contents
+  - workspace_change_garbages
+  - workspace_change_snapshots

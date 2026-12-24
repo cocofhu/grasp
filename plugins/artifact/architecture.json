@@ -1,0 +1,36 @@
+{
+  "modules": {
+    "artifactdelivery": {
+      "dir": "internal/delivery",
+      "layer": "app",
+      "context": "产物、预览与工具",
+      "summary": "同一轮次内的文件投递、回执与消息发布",
+      "deps": ["conversation", "turnqueue"]
+    },
+    "artifact": {
+      "dir": "internal",
+      "layer": "domain",
+      "context": "产物、预览与工具",
+      "summary": "产物记录、版本与交付",
+      "routes": [
+        "/api/artifacts",
+        "/api/conversations/:id/artifacts",
+        "/embed-api/conversations/:sessionId/artifacts",
+        "/mcp/sessions/:sessionId/references/:refId"
+      ],
+      "deps": [
+        "conversation"
+      ]
+    }
+  },
+  "packages": {
+    ".": "root",
+    "schema": "artifact",
+    "artifacttest": "testkit",
+    "httpapi": "http",
+    "routes": "http",
+    "tools": "mcp",
+    "messages": "platform",
+    "api/errcodes": "platform"
+  }
+}

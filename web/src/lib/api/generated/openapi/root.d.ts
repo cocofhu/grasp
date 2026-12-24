@@ -6,67 +6,6 @@
 import type { components } from './components';
 
 export interface paths {
-    "/health": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Read the server readiness probe */
-        get: operations["getServerReadiness"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/live": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Read the server liveness probe
-         * @description Remains successful while the server process is responding, including during drain.
-         */
-        get: operations["getServerLiveness"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/workspace/maintenance": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Read the workspace maintenance status
-         * @description Requires a workspace administrator. Reads the status without asking the server to begin draining.
-         */
-        get: operations["getWorkspaceMaintenance"];
-        put?: never;
-        /**
-         * Request workspace maintenance
-         * @description Requires a workspace administrator. Requests drain and prepares eligible idle interactive sandboxes when the server is safe to stop.
-         */
-        post: operations["requestWorkspaceMaintenance"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/_internal/doctor/artifact-sessions": {
         parameters: {
             query?: never;
@@ -148,169 +87,69 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/health": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read the server readiness probe */
+        get: operations["getServerReadiness"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/installation/maintenance": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read the installation maintenance status
+         * @description Requires a platform administrator. Reads the status without asking the server to begin draining.
+         */
+        get: operations["getInstallationMaintenance"];
+        put?: never;
+        /**
+         * Request installation maintenance
+         * @description Requires a platform administrator. Requests drain and prepares eligible idle interactive sandboxes when the server is safe to stop.
+         */
+        post: operations["requestInstallationMaintenance"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/live": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read the server liveness probe
+         * @description Remains successful while the server process is responding, including during drain.
+         */
+        get: operations["getServerLiveness"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export interface operations {
-    getServerReadiness: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description The server is ready. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["RootReadinessReady"];
-                };
-            };
-            /** @description The server is draining or the database is unavailable. */
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["RootReadinessUnavailable"];
-                };
-            };
-        };
-    };
-    getServerLiveness: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description The server is alive. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["RootLiveness"];
-                };
-            };
-        };
-    };
-    getWorkspaceMaintenance: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description The current state returned by the maintenance callback. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["RootWorkspaceMaintenanceStatus"];
-                };
-            };
-            /** @description A workspace session is required. */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ArtifactError"];
-                };
-            };
-            /** @description The request was rejected or the workspace member is not an administrator. */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ArtifactError"];
-                };
-            };
-            /** @description The callback reports a maintenance conflict and includes the current state. */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["RootWorkspaceMaintenanceConflict"];
-                };
-            };
-            /** @description The maintenance callback is unavailable. */
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ArtifactError"];
-                };
-            };
-        };
-    };
-    requestWorkspaceMaintenance: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description The current state returned by the maintenance callback. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["RootWorkspaceMaintenanceStatus"];
-                };
-            };
-            /** @description A workspace session is required. */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ArtifactError"];
-                };
-            };
-            /** @description The request was rejected or the workspace member is not an administrator. */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ArtifactError"];
-                };
-            };
-            /** @description The callback reports a maintenance conflict and includes the current state. */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["RootWorkspaceMaintenanceConflict"];
-                };
-            };
-            /** @description The maintenance callback is unavailable. */
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ArtifactError"];
-                };
-            };
-        };
-    };
     createDoctorArtifactSession: {
         parameters: {
             query?: never;
@@ -320,7 +159,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description The two diagnostic run identities and the session cleanup credential. */
+            /** @description The two diagnostic session identities and the session cleanup credential. */
             201: {
                 headers: {
                     [name: string]: unknown;
@@ -335,7 +174,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
             /** @description The artifact service is unavailable. */
@@ -344,7 +183,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
         };
@@ -376,7 +215,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
             /** @description The session was not found or its cleanup credential was invalid. */
@@ -385,7 +224,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
             /** @description The artifact service is unavailable. */
@@ -394,7 +233,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
         };
@@ -425,7 +264,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
             /** @description The sandbox gateway could not create the diagnostic sandbox. */
@@ -434,7 +273,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
             /** @description The sandbox manager is unavailable. */
@@ -443,7 +282,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
         };
@@ -472,7 +311,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
             /** @description Diagnostic authorization is required. */
@@ -481,7 +320,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
             /** @description The sandbox gateway could not complete cleanup. */
@@ -490,7 +329,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
             /** @description The sandbox manager is unavailable. */
@@ -499,7 +338,168 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getServerReadiness: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The server is ready. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RootReadinessReady"];
+                };
+            };
+            /** @description The server is draining or the database is unavailable. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RootReadinessUnavailable"];
+                };
+            };
+        };
+    };
+    getInstallationMaintenance: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The current state returned by the maintenance callback. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RootInstallationMaintenanceStatus"];
+                };
+            };
+            /** @description A login session is required. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The request was rejected or the signed-in user is not an administrator. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The callback reports a maintenance conflict and includes the current state. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RootInstallationMaintenanceConflict"];
+                };
+            };
+            /** @description The maintenance callback is unavailable. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    requestInstallationMaintenance: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The current state returned by the maintenance callback. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RootInstallationMaintenanceStatus"];
+                };
+            };
+            /** @description A login session is required. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The request was rejected or the signed-in user is not an administrator. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The callback reports a maintenance conflict and includes the current state. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RootInstallationMaintenanceConflict"];
+                };
+            };
+            /** @description The maintenance callback is unavailable. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getServerLiveness: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The server is alive. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RootLiveness"];
                 };
             };
         };

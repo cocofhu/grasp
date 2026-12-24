@@ -13,9 +13,11 @@ keywords: [安装, 自托管, start.sh, Docker, 登录, doctor]
 
 需要一台已安装 Git、Docker 和 Docker Compose 的 Linux 主机。默认启动脚本会拉取发布镜像，并在本机拉起 Grasp 服务与 Docker 沙箱网关。如果计划在共享主机、生产环境、Kubernetes 或 E2B 上部署，请先阅读[部署配置](/help/configuration/)。
 
+> 首次启动请使用空的 PostgreSQL 数据目录和专用沙箱资源。Compose 自动初始化两个数据库。参见[备份与恢复](/help/storage/#backup)。
+
 ## 启动发布镜像 {#start}
 
-发布版 Compose 配置默认使用宿主机网络，Grasp 服务与 Docker 网关会在所有网络接口上分别监听 `8080` 和 `8899` 端口。仅限本机评估时，请通过防火墙或安全组限制这两个端口的访问来源。
+Server 默认使用 8080 提供网页，以 18443 提供机器连接。请按访问范围限制端口。
 
 ```bash
 git clone https://github.com/cocofhu/grasp.git
@@ -23,13 +25,15 @@ cd grasp
 ./start.sh -d
 ```
 
-在宿主机浏览器打开 [http://localhost:8080](http://localhost:8080)，执行 `./start.sh setup-code` 签发一次性安装码，并在页面中创建首位管理员账号（源码开发模式使用 `./start.sh dev setup-code`）。全新部署应使用空数据库、空数据目录和独立的沙箱资源。
+PostgreSQL 监听 `127.0.0.1:15432`。如需更换端口，在 `.env` 中设置 `GRASP_LOCAL_POSTGRES_PORT`。开发模式的数据放在 `.devdata/`。
+
+在宿主机浏览器打开 [http://localhost:8080](http://localhost:8080)，执行 `./start.sh setup-code` 签发一次性安装码，并在页面中创建首位管理员账号（源码开发模式使用 `./start.sh dev setup-code`）。
 
 启动后，在宿主机验证两项服务的健康状态：
 
 ```bash
 curl -fsS http://localhost:8080/api/health
-curl -fsS http://localhost:8899/healthz
+docker compose -f compose.release.yaml exec -T runner /usr/local/bin/sandbox-gateway -healthcheck
 ```
 
 首次创建沙箱时，网关会按需拉取沙箱镜像；如需提前拉取以缩短首次启动耗时，可执行 `./start.sh pull`。服务就绪后，继续阅读[首次运行](/guide/first-run/)完成模型与 Agent 配置。
@@ -50,9 +54,9 @@ curl -fsS http://localhost:8899/healthz
 
 | 位置 | 保存的内容 |
 | --- | --- |
-| `.localdata/db` | SQLite 数据库及相关文件。 |
-| `.localdata/app-data` | Agent 配置与默认附件存储；如设置了 `GRASP_BLOBS_ROOT`，请一并备份该路径。 |
-| `.localdata/gateway` | 沙箱网关数据目录。 |
+| `.localdata/postgres/` | PostgreSQL 16 的两个库 `grasp` 与 `grasp_gateway`。 |
+| `.localdata/object-store`、`.localdata/secrets` | 本地 MinIO 数据与部署密钥。外接 S3 时备份整个安装前缀。
+| `.localdata/postgres.env` | PostgreSQL 密码文件，单独保管并备份。 |
 | 部署配置与原 `GRASP_SECRETS_KEY` | 恢复服务配置并解密数据库中已保存的凭据。 |
 
 沙箱内的工作区文件由独立的[保存与恢复策略](/help/sandbox-lifecycle/)管理。备份应用数据前建议暂停写入或使用一致性快照；如果恢复后附件或图片出现 `blob:` 报错或 404，请先核对数据库与附件目录是否来自同一次备份。如需切换至 MySQL、PostgreSQL 或 S3 对象存储，见[存储与备份](/help/storage/)。

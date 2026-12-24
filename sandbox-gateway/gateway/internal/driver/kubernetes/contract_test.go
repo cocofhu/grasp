@@ -10,9 +10,9 @@ import (
 func TestDriverContract(t *testing.T) {
 	drivertest.RunContractTests(t, func(t *testing.T) drivertest.Fixture {
 		return drivertest.Fixture{
-			Driver: testDriver(t, false),
+			Driver: testDriver(t),
 			Name:   "kubernetes",
-			Spec:   driver.Spec{ID: "driver-contract", Image: "contract-image", Ports: []int{drivertest.SessionPort}},
+			Spec:   driver.Spec{ID: "driver-contract", Image: "contract-image"},
 		}
 	})
 }

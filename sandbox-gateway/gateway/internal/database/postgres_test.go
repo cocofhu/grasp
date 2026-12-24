@@ -1,68 +1,21 @@
 package database_test
 
 import (
-	"context"
 	"errors"
 	"net/url"
-	"os"
 	"strings"
 	"testing"
-	"time"
 
-	"sandbox-gateway/internal/config"
 	"sandbox-gateway/internal/database"
+	"sandbox-gateway/internal/dbtest"
 	"sandbox-gateway/internal/models"
 	"sandbox-gateway/internal/store"
 
-	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 )
 
-func postgresTestDatabase(t *testing.T) (config.DBConfig, *pgx.Conn) {
-	t.Helper()
-	dsn := os.Getenv("TEST_POSTGRES_DSN")
-	if dsn == "" {
-		t.Skip("set TEST_POSTGRES_DSN to a PostgreSQL test database URI")
-	}
-	uri, err := url.Parse(dsn)
-	if err != nil || (uri.Scheme != "postgres" && uri.Scheme != "postgresql") {
-		t.Fatal("TEST_POSTGRES_DSN must be a PostgreSQL URI")
-	}
-	ctx := t.Context()
-	conn, err := pgx.Connect(ctx, dsn)
-	if err != nil {
-		t.Fatalf("connect to PostgreSQL test database: %v", err)
-	}
-	schema := pgx.Identifier{"gateway_test_" + strings.ReplaceAll(uuid.NewString(), "-", "")}
-	t.Cleanup(func() {
-		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-		defer cancel()
-		defer func() { _ = conn.Close(ctx) }()
-		if _, err := conn.Exec(ctx, "DROP SCHEMA IF EXISTS "+schema.Sanitize()+" CASCADE"); err != nil {
-			t.Errorf("drop test schema: %v", err)
-		}
-	})
-	if _, err := conn.Exec(ctx, "CREATE SCHEMA "+schema.Sanitize()); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := conn.Exec(ctx, "SELECT set_config('search_path', $1, false)", schema[0]); err != nil {
-		t.Fatal(err)
-	}
-	query := uri.Query()
-	query.Set("search_path", schema[0])
-	uri.RawQuery = query.Encode()
-	t.Setenv("SBGW_DB_DRIVER", "postgres")
-	t.Setenv("SBGW_DB_DSN", uri.String())
-	cfg, err := config.Load("")
-	if err != nil {
-		t.Fatal(err)
-	}
-	return cfg.Database, conn
-}
-
 func TestPostgresStartupWaitsForSchemaLock(t *testing.T) {
-	cfg, conn := postgresTestDatabase(t)
+	cfg, conn := dbtest.Postgres(t)
 	if _, err := conn.Exec(t.Context(), "SELECT pg_advisory_lock(hashtext('grasp.schema.startup'), hashtext(current_schema()::text))"); err != nil {
 		t.Fatal(err)
 	}
@@ -90,7 +43,7 @@ func TestPostgresStartupWaitsForSchemaLock(t *testing.T) {
 }
 
 func TestPostgresSandboxPersistence(t *testing.T) {
-	cfg, conn := postgresTestDatabase(t)
+	cfg, conn := dbtest.Postgres(t)
 	ctx := t.Context()
 	open := func() (*store.Store, func() error) {
 		t.Helper()
@@ -108,7 +61,6 @@ func TestPostgresSandboxPersistence(t *testing.T) {
 
 	st, closeStore := open()
 	sb := &models.Sandbox{ID: "test", Name: "sbx-test", Status: models.StatusCreating}
-	sb.SetEndpoints(map[int]string{22: "127.0.0.1:2222"})
 	sb.SetLabels(map[string]string{"owner": "test"})
 	if err := st.Create(ctx, sb); err != nil {
 		t.Fatal(err)
@@ -123,10 +75,10 @@ func TestPostgresSandboxPersistence(t *testing.T) {
 
 	st, _ = open()
 	rows, err := st.List(ctx, store.ListFilter{Labels: map[string]string{"owner": "test"}})
-	if err != nil || len(rows) != 1 || rows[0].ID != sb.ID || rows[0].Status != models.StatusRunning || rows[0].Endpoints()[22] != "127.0.0.1:2222" {
+	if err != nil || len(rows) != 1 || rows[0].ID != sb.ID || rows[0].Status != models.StatusRunning {
 		t.Fatalf("sandbox metadata after restart: rows=%+v err=%v", rows, err)
 	}
-	if _, err := conn.Exec(ctx, "DROP TABLE gateway_schema_v1"); err != nil {
+	if _, err := conn.Exec(ctx, "DROP TABLE gateway_bootstrap"); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := conn.Exec(ctx, "ALTER TABLE sandboxes ADD COLUMN purpose text"); err != nil {
@@ -141,4 +93,9 @@ func TestPostgresSandboxPersistence(t *testing.T) {
 	if !strings.Contains(err.Error(), "empty sandbox-gateway database") {
 		t.Fatalf("unexpected error for a shared database: %v", err)
 	}
+}
+
+func TestPostgresSchemaSnapshot(t *testing.T) {
+	cfg, _ := dbtest.Postgres(t)
+	database.CheckSnapshotForTest(t, cfg)
 }

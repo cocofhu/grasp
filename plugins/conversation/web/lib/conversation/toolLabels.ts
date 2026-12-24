@@ -1,0 +1,145 @@
+import { GRANTABLE_TOOLS, type GrantableTool } from '@plugins/agent/web/contracts/agentCapabilities'
+import type { AgentTool } from '@/plugins/api/shared/types'
+
+/** Kind of a tool call; picks its icon and (for Grasp tools) its stage link. */
+type ToolKind = 'shell' | 'read' | 'edit' | 'search' | 'web' | 'artifact' | 'preview' | 'ask' | 'computer' | 'mcp' | 'other'
+
+interface ToolMeta {
+  /** i18n key under pages.clarify.tools, or '' to show the raw title. */
+  labelKey: string
+  kind: ToolKind
+  /** Stage artifact this call wrote or read (opened by "查看"). */
+  artifact?: string
+  /** The call registered an app preview (opened by "打开预览"). */
+  preview?: boolean
+}
+
+/** Grasp MCP tools whose summary is the artifact name. */
+const NAMED_ARTIFACT = new Set(['write_artifact', 'read_artifact', 'set_artifact_preview', 'upload_image_artifact'])
+
+const GRASP_KIND: Record<string, ToolKind> = {
+  write_artifact: 'artifact',
+  read_artifact: 'artifact',
+  list_artifacts: 'artifact',
+  upload_image_artifact: 'artifact',
+  upload_file_artifact: 'artifact',
+  send_file: 'artifact',
+  send_artifact: 'artifact',
+  set_artifact_preview: 'preview',
+  set_preview: 'preview',
+  ask_question: 'ask',
+  ask_form: 'ask',
+  get_history: 'read',
+  read_reference: 'read',
+  workspace_create: 'mcp',
+  agent_handoff: 'mcp',
+}
+const GRASP_NAMES = [...GRANTABLE_TOOLS].sort((a, b) => b.length - a.length)
+
+/** Agent built-ins by squashed lowercase title (cursor / claude / codex spellings). */
+const BUILTIN: Record<string, { key: string; kind: ToolKind }> = {
+  shell: { key: 'shell', kind: 'shell' },
+  bash: { key: 'shell', kind: 'shell' },
+  terminal: { key: 'shell', kind: 'shell' },
+  runterminalcmd: { key: 'shell', kind: 'shell' },
+  read: { key: 'read', kind: 'read' },
+  readfile: { key: 'read', kind: 'read' },
+  edit: { key: 'edit', kind: 'edit' },
+  multiedit: { key: 'edit', kind: 'edit' },
+  strreplace: { key: 'edit', kind: 'edit' },
+  editfile: { key: 'edit', kind: 'edit' },
+  write: { key: 'write', kind: 'edit' },
+  writefile: { key: 'write', kind: 'edit' },
+  delete: { key: 'delete', kind: 'edit' },
+  deletefile: { key: 'delete', kind: 'edit' },
+  grep: { key: 'grep', kind: 'search' },
+  search: { key: 'grep', kind: 'search' },
+  semsearch: { key: 'grep', kind: 'search' },
+  codebasesearch: { key: 'grep', kind: 'search' },
+  glob: { key: 'glob', kind: 'search' },
+  globfilesearch: { key: 'glob', kind: 'search' },
+  ls: { key: 'ls', kind: 'search' },
+  listdir: { key: 'ls', kind: 'search' },
+  webfetch: { key: 'webFetch', kind: 'web' },
+  fetch: { key: 'webFetch', kind: 'web' },
+  websearch: { key: 'webSearch', kind: 'web' },
+  getmcptools: { key: 'mcpTools', kind: 'mcp' },
+  listmcpresources: { key: 'mcpTools', kind: 'mcp' },
+  readlints: { key: 'lints', kind: 'read' },
+  task: { key: 'task', kind: 'other' },
+}
+
+/** Computer-use tools: the sandbox browser (chrome-devtools MCP), desktop mouse/keyboard (desktop MCP) and Claude's `computer`. */
+const COMPUTER_TOOLS = new Set([
+  'computer',
+  'click', 'close_page', 'drag', 'emulate', 'evaluate_script', 'fill', 'fill_form', 'get_console_message', 'get_css_styles',
+  'get_network_request', 'handle_dialog', 'hover', 'lighthouse_audit', 'list_console_messages', 'list_network_requests',
+  'list_pages', 'navigate_page', 'new_page', 'performance_analyze_insight', 'performance_start_trace', 'performance_stop_trace',
+  'press_key', 'resize_page', 'screencast_start', 'screencast_stop', 'select_page', 'set_logpoints', 'take_heapsnapshot',
+  'take_screenshot', 'take_snapshot', 'type_text', 'upload_file', 'wait_for',
+  'screenshot', 'list_windows', 'list_apps', 'move', 'wait', 'key', 'scroll', 'focus_window', 'launch_app',
+])
+
+/**
+ * Whether a title names a computer-use tool, bare (`fill_form`, `Take Screenshot`) or behind an
+ * MCP server prefix (`mcp__chrome-devtools__click`). Prefixes must end in a server delimiter so
+ * `mcp__files__move_file` or `file_move` stay unmatched.
+ */
+function isComputerTool(title: string): boolean {
+  const s = title.trim().toLowerCase().replace(/[\s-]+/g, '_')
+  if (COMPUTER_TOOLS.has(s)) return true
+  const m = /(?:__|[.:/]|^chrome_devtools_|^desktop_)([a-z]+(?:_[a-z]+)*)$/.exec(s)
+  return !!m && COMPUTER_TOOLS.has(m[1]!)
+}
+
+/**
+ * The Grasp MCP tool a title names, whatever prefix the agent puts on it
+ * (`write_artifact`, `mcp__grasp__write_artifact`, `grasp-write_artifact`, `grasp-tool.write_artifact`).
+ */
+export function graspToolName(title: string): GrantableTool | '' {
+  const s = title.trim().toLowerCase()
+  for (const n of GRASP_NAMES) {
+    if (s === n || (s.endsWith(n) && /[-_.:/\s]/.test(s[s.length - n.length - 1]!))) return n
+  }
+  return ''
+}
+
+export function toolMeta(tool: Pick<AgentTool, 'title' | 'summary'>): ToolMeta {
+  const g = graspToolName(tool.title)
+  if (g) {
+    const meta: ToolMeta = { labelKey: `grasp.${g}`, kind: GRASP_KIND[g] }
+    if (NAMED_ARTIFACT.has(g) && tool.summary) meta.artifact = tool.summary
+    if (g === 'set_preview') meta.preview = true
+    return meta
+  }
+  const b = BUILTIN[tool.title.toLowerCase().replace(/[\s_-]+/g, '')]
+  if (b) return { labelKey: b.key, kind: b.kind }
+  if (isComputerTool(tool.title)) return { labelKey: '', kind: 'computer' }
+  return { labelKey: '', kind: /^mcp|mcp_|__/i.test(tool.title) ? 'mcp' : 'other' }
+}
+
+export const TOOL_ICONS: Record<ToolKind, string> = {
+  shell: 'terminal',
+  read: 'doc',
+  edit: 'edit',
+  search: 'search',
+  web: 'globe',
+  artifact: 'artifact',
+  preview: 'monitor',
+  ask: 'chat',
+  computer: 'computer',
+  mcp: 'connector',
+  other: 'sparkles',
+}
+
+/** "1.5s" / "42s" / "2m 5s"; '' under a second (not worth the noise) or unknown. */
+export function formatToolDuration(ms: number | undefined): string {
+  if (!ms || ms < 1000) return ''
+  if (ms < 10_000) return `${(Math.floor(ms / 100) / 10).toFixed(1)}s`
+  const s = Math.round(ms / 1000)
+  if (s < 60) return `${s}s`
+  const m = Math.floor(s / 60)
+  if (m < 60) return s % 60 ? `${m}m ${s % 60}s` : `${m}m`
+  const h = Math.floor(m / 60)
+  return m % 60 ? `${h}h ${m % 60}m` : `${h}h`
+}

@@ -1,0 +1,3 @@
+WorkspaceChangesCacheControl:
+  description: Set for responses after the request reaches the workspace changes service.
+  schema: {type: string, enum: ['private, no-store']}

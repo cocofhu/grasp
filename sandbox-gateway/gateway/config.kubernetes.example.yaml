@@ -2,18 +2,11 @@
 # Contains no Docker or E2B settings. Values below are program defaults.
 driver: kubernetes
 server:
-  listen: ":8080"
   finalizeTimeoutSeconds: 1200
 database:
-  driver: sqlite
-  path: gateway.db # mount persistent storage, or configure MySQL (see guide)
-ports:
-  session: 8765
-  codeServer: 8744
-  ssh: 22
-  cdp: 9222 # ClusterIP only
-  novnc: 6080 # ClusterIP only
-  app: [80, 443, 2222, 3000, 3306, 4200, 5000, 5173, 5432, 5500, 6379, 8000, 8080, 8443, 8888, 9090, 9200, 9229]
+  driver: postgres
+  # Override with SBGW_DB_DSN when using an external database.
+  dsn: postgresql://grasp_gateway@127.0.0.1:15432/grasp_gateway?sslmode=disable
 kubernetes:
   image: universal-sandbox:local # replace with an OCI image available to nodes
   inCluster: false # true when using the gateway pod's service account
@@ -23,7 +16,6 @@ kubernetes:
   pvcAnnotations: {}
   imagePullSecret: ""
   imagePullPolicy: IfNotPresent
-  enableLoadBalancer: true
   resources:
     default: {cpuCores: 2, memoryMB: 4096, diskGi: 25}
     max: {cpuCores: 8, memoryMB: 16384, diskGi: 500}

@@ -2,13 +2,13 @@
   "protected_paths": [
     ".golangci.yml",
     ".golangci.new.yml",
-    "server/internal/archguard/**",
-    "server/internal/docguard/**",
-    "server/internal/enumguard/**",
-    "server/internal/i18nguard/**",
-    "server/internal/router/route_allowlist.json",
-    "server/coverage-floors.json",
-    "server/scripts/cover-check-server.sh",
+    "internal/archguard/**",
+    "internal/docguard/**",
+    "internal/enumguard/**",
+    "internal/i18nguard/**",
+    "plugins/http/router/route_allowlist.json",
+    "internal/archguard/coverage-floors.json",
+    "scripts/cover-check-server.sh",
     ".github/workflows/**",
     ".github/scripts/**",
     ".github/pr-policy.json",
@@ -19,24 +19,22 @@
     "AGENTS.md"
   ],
   "manifest": {
-    "path": "server/modules.json",
-    "architecture": "server/architecture.json",
-    "modules": "server/modules",
+    "architecture": "architecture.json",
+    "plugins": "plugins/*/architecture.json",
     "registrations": [
       "paths",
-      "routes",
-      "tables"
+      "routes"
     ]
   },
   "allowlists": [
-    "server/internal/archguard/allowlist.json",
-    "server/internal/enumguard/allowlist.json",
-    "server/internal/enumguard/field_allowlist.json",
-    "server/internal/i18nguard/allowlist.json",
-    "server/internal/i18nguard/comment_allowlist.json",
-    "server/internal/router/route_allowlist.json"
+    "internal/archguard/allowlist.json",
+    "internal/enumguard/allowlist.json",
+    "internal/enumguard/field_allowlist.json",
+    "internal/i18nguard/allowlist.json",
+    "internal/i18nguard/comment_allowlist.json",
+    "plugins/http/router/route_allowlist.json"
   ],
-  "schema_snapshot": "server/internal/database/testdata/schema/*.golden",
+  "schema_snapshot": "plugins/storage/database/testdata/schema/*.golden",
   "labels": {
     "architecture": "arch-exception",
     "schema": "schema-change"

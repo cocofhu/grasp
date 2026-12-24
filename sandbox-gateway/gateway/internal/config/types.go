@@ -6,7 +6,6 @@ type Config struct {
 	Server     ServerConfig      `yaml:"server"`
 	Driver     string            `yaml:"driver"`
 	Database   DBConfig          `yaml:"database"`
-	Ports      PortsConfig       `yaml:"ports"`
 	Docker     *DockerConfig     `yaml:"docker,omitempty"`
 	Kubernetes *KubernetesConfig `yaml:"kubernetes,omitempty"`
 	E2B        *E2BConfig        `yaml:"e2b,omitempty"`
@@ -15,8 +14,7 @@ type Config struct {
 }
 
 type ServerConfig struct {
-	Listen                 string `yaml:"listen"`
-	FinalizeTimeoutSeconds int    `yaml:"finalizeTimeoutSeconds"`
+	FinalizeTimeoutSeconds int `yaml:"finalizeTimeoutSeconds"`
 }
 
 type OrphanGCConfig struct {
@@ -35,11 +33,9 @@ type ProfileConfig struct {
 }
 
 type DBConfig struct {
-	// Driver is sqlite (default), mysql, or postgres.
+	// Driver is postgres (default) or mysql.
 	Driver string `yaml:"driver"`
-	// Path is the SQLite file path (driver=sqlite).
-	Path string `yaml:"path"`
-	// DSN is required for PostgreSQL and overrides the separate MySQL fields.
+	// DSN is required for PostgreSQL and mutually exclusive with MySQL fields.
 	DSN string `yaml:"dsn"`
 	// MySQL connection settings used when DSN is empty.
 	Host     string `yaml:"host"`
@@ -48,53 +44,6 @@ type DBConfig struct {
 	Password string `yaml:"password"`
 	Name     string `yaml:"name"`   // database name
 	Params   string `yaml:"params"` // DSN query string; default charset=utf8mb4&parseTime=True&loc=Local
-}
-
-type PortsConfig struct {
-	Session    int   `yaml:"session"`    // ACP bridge / WSP session, default 8765
-	CodeServer int   `yaml:"codeServer"` // code-server, default 8744
-	SSH        int   `yaml:"ssh"`        // sshd, default 22
-	CDP        int   `yaml:"cdp"`        // Chromium CDP, default 9222 (internal-only)
-	NoVNC      int   `yaml:"novnc"`      // noVNC websockify, default 6080 (internal-only)
-	App        []int `yaml:"app"`        // extra user application ports to expose
-}
-
-func collectPorts(vals ...int) []int {
-	seen := map[int]struct{}{}
-	var out []int
-	for _, v := range vals {
-		if v <= 0 {
-			continue
-		}
-		if _, ok := seen[v]; ok {
-			continue
-		}
-		seen[v] = struct{}{}
-		out = append(out, v)
-	}
-	return out
-}
-
-// Public returns ports that may be published to untrusted networks
-// (Docker -p / K8s LoadBalancer): session, IDE, SSH, and extra app ports.
-// CDP and noVNC are intentionally omitted — they have no application-layer auth.
-func (p PortsConfig) Public() []int {
-	vals := []int{p.Session, p.CodeServer, p.SSH}
-	vals = append(vals, p.App...)
-	return collectPorts(vals...)
-}
-
-// Internal returns ports that stay on the container / cluster network only
-// (CDP 9222, noVNC 6080). Grasp dials these in-cluster; they must not be
-// published to the host or an external LoadBalancer.
-func (p PortsConfig) Internal() []int {
-	return collectPorts(p.CDP, p.NoVNC)
-}
-
-// Listen returns Public ∪ Internal — every port the sandbox process listens on
-// (ClusterIP / container ports). Not the external publish set.
-func (p PortsConfig) Listen() []int {
-	return collectPorts(append(p.Public(), p.Internal()...)...)
 }
 
 // ResourceValues are CPU cores, memory MiB and workspace GiB.
@@ -112,24 +61,22 @@ type ResourceConfig struct {
 type DockerConfig struct {
 	Image     string                   `yaml:"image"`
 	Profiles  map[string]ProfileConfig `yaml:"profiles,omitempty"`
-	BindIP    string                   `yaml:"bindIP"`
 	Network   string                   `yaml:"network"`
 	ShmSize   string                   `yaml:"shmSize"`
 	Resources ResourceConfig           `yaml:"resources"`
 }
 
 type KubernetesConfig struct {
-	Image              string                   `yaml:"image"`
-	Profiles           map[string]ProfileConfig `yaml:"profiles,omitempty"`
-	InCluster          bool                     `yaml:"inCluster"`
-	Kubeconfig         string                   `yaml:"kubeconfig"`
-	Namespace          string                   `yaml:"namespace"`
-	StorageClass       string                   `yaml:"storageClass"`
-	PVCAnnotations     map[string]string        `yaml:"pvcAnnotations,omitempty"`
-	ImagePullSecret    string                   `yaml:"imagePullSecret"`
-	ImagePullPolicy    string                   `yaml:"imagePullPolicy"`
-	EnableLoadBalancer bool                     `yaml:"enableLoadBalancer"`
-	Resources          ResourceConfig           `yaml:"resources"`
+	Image           string                   `yaml:"image"`
+	Profiles        map[string]ProfileConfig `yaml:"profiles,omitempty"`
+	InCluster       bool                     `yaml:"inCluster"`
+	Kubeconfig      string                   `yaml:"kubeconfig"`
+	Namespace       string                   `yaml:"namespace"`
+	StorageClass    string                   `yaml:"storageClass"`
+	PVCAnnotations  map[string]string        `yaml:"pvcAnnotations,omitempty"`
+	ImagePullSecret string                   `yaml:"imagePullSecret"`
+	ImagePullPolicy string                   `yaml:"imagePullPolicy"`
+	Resources       ResourceConfig           `yaml:"resources"`
 	// Zero fixed requests select ratio-based scheduling requests.
 	CPURequestCores    float64 `yaml:"cpuRequestCores"`
 	MemoryRequestMB    int64   `yaml:"memoryRequestMB"`

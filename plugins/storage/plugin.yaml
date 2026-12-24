@@ -1,0 +1,11 @@
+name: storage
+version: 1.0.0
+description: Database connections, schema and blob storage.
+server: true
+exports: [storage]
+service: true
+inputs: true
+ownsResources: true
+public: [api/errcodes, database, blob, filestore, objectstore, settings, sqlutil, tenant]
+shared:
+  - kernel/config

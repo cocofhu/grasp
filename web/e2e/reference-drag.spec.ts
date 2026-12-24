@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url'
 
 test('an inline artifact opens its pinned image in a dialog without leaving the conversation', async ({ page }) => {
   await page.route('**/api/artifacts/art-image/raw?revision=3', route => route.fulfill({
-    path: fileURLToPath(new URL('../../media/yume-mark.png', import.meta.url)), contentType: 'image/png',
+    path: fileURLToPath(new URL('../../docs/media/yume-mark.png', import.meta.url)), contentType: 'image/png',
   }))
   await page.goto('/reference-drag.html')
   const link = page.getByRole('link', { name: '原始三视图.png' })
@@ -26,7 +26,7 @@ test.describe('Artifact preview on a narrow touchscreen', () => {
   test('a long filename leaves the close button visible and tappable', async ({ page }) => {
     const name = 'screenshot_2026-12-12_224815_release_preview_final_v1.png'
     await page.route('**/api/artifacts/art-long/raw?revision=1', route => route.fulfill({
-      path: fileURLToPath(new URL('../../media/yume-mark.png', import.meta.url)), contentType: 'image/png',
+      path: fileURLToPath(new URL('../../docs/media/yume-mark.png', import.meta.url)), contentType: 'image/png',
     }))
     await page.goto('/reference-drag.html')
     await page.getByRole('link', { name }).tap()
@@ -44,7 +44,7 @@ test.describe('Drag a session or an artifact into a composer', () => {
     await page.goto('/reference-drag.html')
     const sources = page.getByTestId('drag-sources')
     const artifact = sources.getByTestId('artifact-file-chip')
-    const session = sources.getByTestId('solo-reference-chip')
+    const session = sources.getByTestId('conversation-reference-chip')
     const input = page.getByTestId('clarify-input')
     await expect(input).toBeVisible()
 
@@ -53,7 +53,7 @@ test.describe('Drag a session or an artifact into a composer', () => {
     await expect(input).toHaveValue('对比一下 @design.md ')
     await session.dragTo(input)
     await expect(input).toHaveValue('对比一下 @design.md @登录重构 ')
-    await expect(page.locator('[data-testid="clarify-hot-actions"] [data-testid="solo-reference-chip"]')).toHaveCount(2)
+    await expect(page.locator('[data-testid="clarify-hot-actions"] [data-testid="conversation-reference-chip"]')).toHaveCount(2)
     await expect(page.getByTestId('attachment-drop-hint')).toHaveCount(0)
 
     await session.dragTo(input)
@@ -65,7 +65,7 @@ test.describe('Drag a session or an artifact into a composer', () => {
     await expect(sent).toContainText('"text":"对比一下 @design.md @登录重构"')
     expect(JSON.parse(await sent.innerText()).references).toEqual([
       { kind: 'artifact', target: 'art-1', revision: 2 },
-      { kind: 'solo', target: 'sess-other' },
+      { kind: 'conversation', target: 'sess-other' },
     ])
   })
 

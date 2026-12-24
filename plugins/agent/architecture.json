@@ -1,0 +1,94 @@
+{
+  "modules": {
+    "agentcatalog": {
+      "dir": "catalog",
+      "layer": "domain",
+      "context": "Agent 与模型",
+      "summary": "Agent 定义、MCP 预设与平台 Agent 文件",
+      "routes": [
+        "/api/agents",
+        "/api/mcp-presets",
+        "/api/installation/agents",
+        "/api/installation/shared-agent-config"
+      ],
+      "deps": [
+        "modelconfig"
+      ]
+    },
+    "credential": {
+      "dir": "credentials",
+      "layer": "domain",
+      "context": "Agent 与模型",
+      "summary": "平台凭据与设备授权登录",
+      "routes": [
+        "/api/installation/credentials"
+      ],
+      "deps": [
+        "audit"
+      ]
+    },
+    "lifecycle": {
+      "dir": "lifecycle",
+      "layer": "app",
+      "context": "应用编排",
+      "summary": "跨模块的删除与清理工作单元",
+      "deps": [
+        "credential",
+        "projects",
+        "modelconfig",
+        "repositories"
+      ]
+    },
+    "modelconfig": {
+      "dir": "modelconfig",
+      "layer": "domain",
+      "context": "Agent 与模型",
+      "summary": "模型连接、路由、配置与发现",
+      "routes": [
+        "/api/acp-backends/:backend/models",
+        "/api/opencode/providers",
+        "/api/installation/model-configurations",
+        "/api/installation/model-connections",
+        "/api/installation/tool-capabilities",
+        "/embed-api/conversations/:sessionId/model-catalog"
+      ],
+      "deps": [
+        "credential"
+      ]
+    },
+    "onboarding": {
+      "dir": "onboarding",
+      "layer": "app",
+      "context": "查询与引导",
+      "summary": "首次安装与默认助手配置",
+      "routes": [
+        "/api/installation/bootstrap-onboarding"
+      ],
+      "deps": [
+        "agentcatalog",
+        "modelconfig"
+      ]
+    }
+  },
+  "packages": {
+    "routes": "http",
+    "catalog/httpapi": "http",
+    "settings": "platform",
+    ".": "root",
+    "api/grants": "platform",
+    "catalog/agentcatalogtest": "testkit",
+    "catalog/agentcatalogtest/zipfixture": "testkit",
+    "credentials/httpapi": "http",
+    "lifecycle/lifecycletest": "testkit",
+    "modelconfig/httpapi": "http",
+    "opencodecatalog": "platform",
+    "api/tool": "platform",
+    "messages": "platform",
+    "api/agenterr": "platform",
+    "catalog/api/clicatalog": "platform",
+    "credentials/api/crypto": "platform",
+    "credentials/api/envauth": "platform",
+    "credentials/api/codexoauth": "platform",
+    "api/errcodes": "platform"
+  }
+}

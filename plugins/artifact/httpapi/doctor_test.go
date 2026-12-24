@@ -1,0 +1,125 @@
+package httpapi_test
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"strings"
+	"testing"
+	"testing/synctest"
+	"time"
+
+	"github.com/gin-gonic/gin"
+
+	"github.com/cocofhu/grasp/internal/plugintest"
+	apperr "github.com/cocofhu/grasp/kernel/errors"
+	"github.com/cocofhu/grasp/plugins/artifact/httpapi"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/attachments"
+	transport "github.com/cocofhu/grasp/plugins/http/artifacts"
+	mcp "github.com/cocofhu/grasp/plugins/mcp/host"
+)
+
+type doctorStore struct {
+	attachments.Service
+	finish  chan struct{}
+	present bool
+	deletes int
+}
+
+func (s *doctorStore) Save(context.Context, string, string, string, string) (string, error) {
+	<-s.finish
+	s.present = true
+	return "probe", nil
+}
+
+func (s *doctorStore) DeleteForSessions(context.Context, ...string) error {
+	s.deletes++
+	if s.deletes == 1 {
+		// Storage errors must not be confused with an unknown session.
+		return os.ErrNotExist
+	}
+	s.present = false
+	return nil
+}
+
+func startDoctor(t *testing.T, host *mcp.Host, store *doctorStore) (map[string]string, func(string) int) {
+	t.Helper()
+	host.BindArtifactStore(store)
+	if err := host.InstallTools(host.ToolInputs()); err != nil {
+		t.Fatal(err)
+	}
+	h := httpapi.DoctorSessions(transport.Config{
+		MCP: host, Artifacts: func() attachments.Service { return store },
+		AuthorizeDoctor: func(*gin.Context) bool { return true },
+		WriteError:      func(c *gin.Context, err error) { c.AbortWithStatus(err.(*apperr.Error).Status) },
+	})
+	r := gin.New()
+	r.POST("/", h)
+	r.DELETE("/:id", h)
+	w := httptest.NewRecorder()
+	r.ServeHTTP(w, httptest.NewRequest(http.MethodPost, "/", nil))
+	var s map[string]string
+	if w.Code != http.StatusCreated || json.Unmarshal(w.Body.Bytes(), &s) != nil {
+		t.Fatal(w.Code)
+	}
+	return s, func(token string) int {
+		req := httptest.NewRequest(http.MethodDelete, "/"+s["id"], nil)
+		req.Header.Set("X-Grasp-Doctor-Cleanup", token)
+		result := httptest.NewRecorder()
+		r.ServeHTTP(result, req)
+		return result.Code
+	}
+}
+
+func TestDoctorCleanupWaitsForWriteAndRetries(t *testing.T) {
+	plugintest.Requires(t, "artifact")
+	synctest.Test(t, func(t *testing.T) {
+		host := mcp.NewTransport()
+		defer host.Stop()
+		store := &doctorStore{finish: make(chan struct{})}
+		s, remove := startDoctor(t, host, store)
+		sid, token := s["session_a"], s["token_a"]
+		const write = `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"write_artifact","arguments":{"name":"probe.txt","kind":"text","content":"ok"}}}`
+		req := httptest.NewRequest(http.MethodPost, "/", strings.NewReader(write))
+		go host.ServeSessionHTTP(httptest.NewRecorder(), req, sid, token)
+		synctest.Wait()
+		status := make(chan int, 1)
+		go func() { status <- remove(s["cleanup_token"]) }()
+		synctest.Wait()
+		if host.AuthorizeSession(sid, token) || store.deletes > 0 {
+			t.Error("cleanup must revoke immediately and wait for the accepted save")
+		}
+		close(store.finish)
+		synctest.Wait()
+		if got := <-status; got != http.StatusServiceUnavailable || !store.present || store.deletes != 1 {
+			t.Fatalf("cleanup = %d, present=%t, attempts=%d", got, store.present, store.deletes)
+		}
+		if host.AuthorizeSession(sid, token) || remove("wrong") != http.StatusNotFound {
+			t.Fatal("failed cleanup restored access")
+		}
+		if remove(s["cleanup_token"]) != http.StatusNoContent || store.present || store.deletes != 2 {
+			t.Fatal("cleanup could not be retried")
+		}
+	})
+}
+
+func TestDoctorExpiryRetriesFailedDelete(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		host := mcp.NewTransport()
+		defer host.Stop()
+		store := &doctorStore{present: true}
+		s, _ := startDoctor(t, host, store)
+		time.Sleep(6 * time.Minute)
+		synctest.Wait()
+		if store.deletes != 1 || host.AuthorizeSession(s["session_a"], s["token_a"]) {
+			t.Fatal("expired credentials survived a storage failure")
+		}
+		time.Sleep(6 * time.Minute)
+		synctest.Wait()
+		if store.deletes != 2 || store.present {
+			t.Fatal("expiry failed to retry cleanup")
+		}
+	})
+}

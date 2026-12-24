@@ -7,9 +7,7 @@
 #   docker build --build-arg AGENT_INSTALL_CMD='npm i -g <pkg>' -t sandbox:custom .
 # 镜像只含运行环境；Grasp 运行时包由服务端下发，启动时必须提供 GRASP_RUNTIME_URL
 # （鉴权头走 SANDBOX_INJECT_HEADERS），见 scripts/grasp-bootstrap.sh。
-# 运行示例：docker run --privileged -e GRASP_RUNTIME_URL=<url> -e CODE_SERVER_PORT=8744 -p 8744:8744 -p 22:22 -p 8765:8765 <image>
-# backend 默认监听 0.0.0.0:8765（容器内需 -p 映射方可从宿主机访问），可用 -e ACP_BRIDGE_PORT=<端口> 覆盖；
-#   可选 -e ACP_BRIDGE_PASSWORD=<口令> 启用登录页；cwd 为 WORKSPACE_DIR。
+# Runner 启动容器并注入 Runtime 连接信息。会话与 IDE 通过本地套接字提供服务。
 # 不需要内置 Docker：docker run -e SKIP_INNER_DOCKER=1 ...
 
 # 22.04：glibc ≥ 2.34，满足新版 code-server 内置 argon2 原生模块要求（20.04 会报 GLIBC_2.34 not found）
@@ -28,8 +26,6 @@ SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 ARG USE_CN_MIRROR=true
 
 ENV DEBIAN_FRONTEND=noninteractive
-# code-server 默认端口刻意避开常用的 8080（留给用户自己的应用）
-ENV CODE_SERVER_PORT=8744
 
 # Ubuntu apt：true → 清华源；false → 保留官方 archive/security
 RUN if [ "$USE_CN_MIRROR" = "true" ]; then \
@@ -302,15 +298,12 @@ RUN mkdir /var/run/sshd && \
     sed -i 's/#PermitRootLogin prohibit-password/PermitRootLogin yes/' /etc/ssh/sshd_config && \
     sed -i 's@session\s*required\s*pam_loginuid.so@session optional pam_loginuid.so@g' /etc/pam.d/sshd
 
-# 8744 code-server / 22 SSH / 8765 backend(ACP 桥接) / 9222 Chromium CDP / 6080 noVNC(websockify)
-EXPOSE 8744 22 8765 9222 6080
-
 # 浏览器 MCP（在 MCP 配置中添加 chrome-devtools 条目启用）：chrome-devtools-mcp 经 CDP attach 到沙箱内
 # headed Chromium（vnc-preview 起的那个），把导航/点击/截图/读 DOM 暴露为 MCP 工具。
 # 预装以便离线用全局二进制（mcp.json 里直接 command: chrome-devtools-mcp，不走 npx 拉取）。
 RUN npm install -g chrome-devtools-mcp@1.14.0
 
-# Grasp 运行时（backend/ACP 桥接、preview-inject 与 startup.sh 等脚本）不打进镜像：
+# Grasp 运行时（backend/ACP 桥接 与 startup.sh 等脚本）不打进镜像：
 # 由 Grasp 服务端下发运行时包（scripts/build-sandbox-runtime.sh 构建），
 # grasp-bootstrap.sh 安装到 /opt/grasp-runtime/<version> 并切换 current。
 # 固定路径（/usr/local/bin、/usr/local/share）为指向 current 的软链。
@@ -321,11 +314,8 @@ RUN chmod +x /grasp-bootstrap.sh && \
     mkdir -p /opt/grasp-runtime && \
     cur=/opt/grasp-runtime/current && \
     for b in backend acp-bridge; do ln -sfn "$cur/bin/backend" "/usr/local/bin/$b"; done && \
-    ln -sfn "$cur/bin/preview-inject" /usr/local/bin/preview-inject && \
-    for s in preview-inject.sh vnc-preview.sh services.sh; do ln -sfn "$cur/scripts/$s" "/usr/local/bin/$s"; done && \
+    for s in vnc-preview.sh services.sh; do ln -sfn "$cur/scripts/$s" "/usr/local/bin/$s"; done && \
     for d in backend acp-bridge; do ln -sfn "$cur/share/backend" "/usr/local/share/$d"; done
-
-ENV ACP_BRIDGE_PORT=8765
 
 # ── Agent 安装层 ──────────────────────────────────────────────────────────
 # 默认预装产品 CLI（含 Codex）；运行时 AGENT_PROVIDER 单活（未设置时回落 cursor）。

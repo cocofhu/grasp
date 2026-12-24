@@ -3,18 +3,18 @@ import { createApp, defineComponent, h, ref } from 'vue'
 import { createMemoryHistory, createRouter, useRouter } from 'vue-router'
 import { createPinia } from 'pinia'
 import App from '../src/App.vue'
-import { i18n } from '../src/lib/shared/i18n'
-import { initLocale, setLocale } from '../src/lib/shared/locale'
+import { i18n } from '../src/plugins/api/shared/i18n'
+import { initLocale, setLocale } from '../src/plugins/api/shared/locale'
 import { installIdleScrollbar } from '../src/lib/shared/idleScrollbar'
 import { installRoutePendingGuards } from '../src/lib/shared/routePending'
 import { installAuthGuard } from '../src/lib/shared/authGuard'
-import AppInlineError from '../src/components/ui/AppInlineError.vue'
-import { shellNavPaths } from '../src/data/shellNavPaths'
+
+import { router as application } from '../src/router'
 
 installIdleScrollbar()
 
 const params = new URLSearchParams(window.location.search)
-const runsFail = params.get('scene') === 'fail-runs'
+const conversationFail = params.get('scene') === 'fail-conversation'
 
 window.fetch = async (input: RequestInfo | URL) => {
   const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
@@ -47,27 +47,27 @@ async function bootstrap() {
           '工作台内容',
           h(
             'button',
-            { 'data-testid': 'go-runs', type: 'button', onClick: () => router.push('/runs') },
+            { 'data-testid': 'go-conversation', type: 'button', onClick: () => router.push('/conversations') },
             '去运行',
           ),
         ])
     },
   })
 
-  const RunsPage = defineComponent({
-    name: 'ShellLoadingRuns',
+  const ChatPage = defineComponent({
+    name: 'ShellLoadingChats',
     setup() {
-      const failed = ref(runsFail)
+      const failed = ref(conversationFail)
       function retry() {
         failed.value = false
       }
       return () => {
         if (failed.value) {
-          return h('div', { 'data-testid': 'shell-main-runs' }, [
-            h(AppInlineError, { message: '加载失败', onRetry: retry }),
+          return h('div', { 'data-testid': 'shell-main-conversation' }, [
+            h('div',{'data-testid':'app-inline-error'},[h('button', { onClick:retry,'data-testid':'app-inline-error-retry' }, '重试')]),
           ])
         }
-        return h('div', { 'data-testid': 'shell-main-runs' }, '运行列表已恢复')
+        return h('div', { 'data-testid': 'shell-main-conversation' }, '会话列表已恢复')
       }
     },
   })
@@ -84,8 +84,8 @@ async function bootstrap() {
     },
   })
 
-  const extraRoutes = shellNavPaths()
-    .filter((to) => to !== '/dashboard' && to !== '/runs')
+  const extraRoutes = application.options.routes.map(row=>row.path).filter(path=>!path.includes(':')&&path!=='/'&&path!=='/login')
+    .filter((to) => to !== '/dashboard' && to !== '/conversations')
     .map((to) => ({
       path: to,
       component: DummyPage,
@@ -97,9 +97,9 @@ async function bootstrap() {
       { path: '/login', name: 'login', component: LoginPage, meta: { titleKey: 'route.login', public: true, bare: true } },
       { path: '/', redirect: '/dashboard' },
       { path: '/dashboard', name: 'dashboard', component: DashboardPage, meta: { titleKey: 'route.dashboard' } },
-      { path: '/runs', name: 'runs', component: RunsPage, meta: { titleKey: 'route.runs' } },
+      { path: '/conversations', name: 'conversation', component: ChatPage, meta: { titleKey: 'route.conversation' } },
       {
-        path: '/embed/runs/test/nodes/solo/chat',
+        path: '/embed/sessions/test/chat',
         component: async () => {
           await new Promise(resolve => setTimeout(resolve, 150))
           return defineComponent({ setup: () => () => h('div', { 'data-testid': 'preview-frame-content' }, 'Preview chat') })
@@ -114,7 +114,7 @@ async function bootstrap() {
   installAuthGuard(router)
 
   const mode = params.get('start')
-  const start = mode === 'runs' ? '/runs' : mode === 'preview-frame' ? '/embed/runs/test/nodes/solo/chat' : '/dashboard'
+  const start = mode === 'conversation' ? '/conversations' : mode === 'preview-frame' ? '/embed/sessions/test/chat' : '/dashboard'
   const framedTest = mode === 'preview-frame' || mode === 'workspace-frame'
   const app = createApp(App).use(createPinia()).use(i18n)
   if (framedTest) app.use(router)

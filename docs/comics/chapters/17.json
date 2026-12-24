@@ -68,7 +68,7 @@
         "dialogue": [
           [["DeepSeek-chan", "For team prod launch, ./start.sh dev -d is super handy with hot reload, right?"]],
           [["Grok-chan", "Wearing greasy coveralls to a board meeting? dev is strictly for hacking source!"]],
-          [["DeepSeek-chan", "Oops! Then which outfit fits solo trials versus real team production?"]],
+          [["DeepSeek-chan", "Oops! Then which outfit fits conversation trials versus real team production?"]],
           [["Claude-chan", "Quick try: ./start.sh -d; coding: dev; team prod: production Compose override!"]]
         ]
       }
@@ -100,9 +100,9 @@
       "id": "325",
       "zh-CN": {
         "title": "版本配套防翻车",
-        "summary": "控制面、网关、镜像同源升级，守IMAGE_LEVEL！",
+        "summary": "控制面、Runner、镜像同源升级，守IMAGE_LEVEL！",
         "dialogue": [
-          [["DeepSeek娘", "只升Grasp新版，网关和沙箱镜像懒得动，混跑凑合下？"]],
+          [["DeepSeek娘", "只升Grasp新版，Runner 和沙箱镜像懒得动，混跑凑合下？"]],
           [["Kimi娘", "三者有严格协议与`IMAGE_LEVEL`约定，混搭极易翻车！"]],
           [["Grok娘", "看吧，拉沙箱直接挂，还以为是公司网抽风呢！"]],
           [["Kimi娘", "上线必守军规：三件套核对同一可验证版本，齐步升级！"]]
@@ -110,9 +110,9 @@
       },
       "en": {
         "title": "Upgrade All 3 in Lockstep",
-        "summary": "Upgrade control plane, gateway, and sandbox image together—respect IMAGE_LEVEL!",
+        "summary": "Upgrade control plane, Runner, and sandbox image together—respect IMAGE_LEVEL!",
         "dialogue": [
-          [["DeepSeek-chan", "Can I upgrade just Grasp and leave the old gateway and sandbox image alone?"]],
+          [["DeepSeek-chan", "Can I upgrade just Grasp and leave the old Runner and sandbox image alone?"]],
           [["Kimi-chan", "All three share strict protocol and IMAGE_LEVEL contracts—mixing versions crashes!"]],
           [["Grok-chan", "See? Sandbox boot blows up, and you'll waste hours blaming office Wi-Fi!"]],
           [["Kimi-chan", "Golden rule: match all three to one verified release and upgrade together!"]]
@@ -145,23 +145,23 @@
     {
       "id": "327",
       "zh-CN": {
-        "title": "双健康检查才算真活",
-        "summary": "8080控制面与8899网关健康检查双绿，才算真活！",
+        "title": "部署就绪检查",
+        "summary": "确认 Grasp 就绪，再用真实项目验证 Runner 和 Runtime。",
         "dialogue": [
-          [["DeepSeek娘", "`8080`网页都刷出来了，怎么还不能算整套部署成功呀？"]],
-          [["Grok娘", "香槟开早啦！只活了控制面，管开房的网关还趴窝呢！"]],
-          [["DeepSeek娘", "原来前台亮不算数，还得验物业`8899/healthz`在线！"]],
-          [["GPT娘", "`8080/api/health`加`8899/healthz`双绿，才算真活～"]]
+          [["DeepSeek娘", "能看到网页就算部署完成了吗？"]],
+          [["Grok娘", "先看 /api/health 里的 ready。"]],
+          [["DeepSeek娘", "显示就绪后还要测什么？"]],
+          [["GPT娘", "打开项目，启动沙箱，试发一条消息。"]]
         ]
       },
       "en": {
-        "title": "Check Both Health Endpoints",
-        "summary": "You're only truly live when both 8080/api/health and 8899/healthz pass!",
+        "title": "Is the deployment ready?",
+        "summary": "Check readiness and test a real project.",
         "dialogue": [
-          [["DeepSeek-chan", "The 8080 login page loaded—why can't we call this deploy done?"]],
-          [["Grok-chan", "Too soon for champagne! Grasp is up, but your gateway is still dead!"]],
-          [["DeepSeek-chan", "Oh! The UI being up isn't enough—we must check 8899/healthz too!"]],
-          [["GPT-chan", "Both 8080/api/health and 8899/healthz green—now you're really live."]]
+          [["DeepSeek-chan", "The page loads. Are we done?"]],
+          [["Grok-chan", "Check ready in /api/health."]],
+          [["DeepSeek-chan", "What else should I try?"]],
+          [["GPT-chan", "Open a project, start its sandbox and send a message."]]
         ]
       }
     },
@@ -169,22 +169,22 @@
       "id": "328",
       "zh-CN": {
         "title": "端口冲突排查",
-        "summary": "host占8080/8899，冲突用ss -tlnp查！",
+        "summary": "检查发布栈的网页和机器连接端口。",
         "dialogue": [
-          [["DeepSeek娘", "新机子没装啥呀，咋一启动就报`address already in use`？"]],
-          [["Kimi娘", "发布栈默认走host网络，直接占宿主机`8080`和`8899`！"]],
-          [["DeepSeek娘", "机器上进程一大堆，上哪儿找是谁占了坑？"], ["Grok娘", "别盲猜，上扫描枪！"]],
-          [["Grok娘", "敲一句`ss -tlnp`秒抓元凶，挪车或改端口十秒破案！"]]
+          [["DeepSeek娘", "启动提示端口被占用了。"]],
+          [["Kimi娘", "默认网页端口是 8080，机器连接端口是 18443。"]],
+          [["DeepSeek娘", "怎么找占用者？"], ["Grok娘", "先在宿主机检查。"]],
+          [["Grok娘", "运行 ss -tlnp，核对监听端口和进程。"]]
         ]
       },
       "en": {
-        "title": "Hunting Port Conflicts",
-        "summary": "Host mode binds 8080 and 8899—catch port conflicts fast with ss -tlnp!",
+        "title": "Port conflicts",
+        "summary": "Check the web port and the machine link port.",
         "dialogue": [
-          [["DeepSeek-chan", "This box is basically empty—why did startup hit address already in use?"]],
-          [["Kimi-chan", "The release stack uses host networking and claims host ports 8080 and 8899!"]],
-          [["DeepSeek-chan", "There are tons of processes—how do I find who stole the port?"], ["Grok-chan", "Stop guessing and scan it!"]],
-          [["Grok-chan", "Run ss -tlnp to spot the culprit—move it or change ports in ten seconds!"]]
+          [["DeepSeek-chan", "Startup says the port is busy."]],
+          [["Kimi-chan", "The release uses 8080 for Web and 18443 for machine links."]],
+          [["DeepSeek-chan", "Where do I check?"], ["Grok-chan", "On the host."]],
+          [["Grok-chan", "Run ss -tlnp to see listening ports and processes."]]
         ]
       }
     },
@@ -195,7 +195,7 @@
         "summary": "docker.sock加特权，单机Docker仅限互信！",
         "dialogue": [
           [["DeepSeek娘", "沙箱都在Docker容器里隔离着，开放给外部陌生人没事吧？"]],
-          [["Claude娘", "快刹车！网关挂了`docker.sock`，沙箱还是特权容器！"]],
+          [["Claude娘", "快刹车！Runner 挂了`docker.sock`，沙箱还是特权容器！"]],
           [["Grok娘", "为套娃跑Docker开了特权，陌生人进来直接端你老家！"]],
           [["Claude娘", "单机Docker只给互信内网团队，绝不跑来路不明的野代码！"]]
         ]
@@ -205,7 +205,7 @@
         "summary": "docker.sock plus privileged mode means single-node Docker is for trusted teams only!",
         "dialogue": [
           [["DeepSeek-chan", "Sandboxes are isolated in Docker—safe to open up to public strangers, right?"]],
-          [["Claude-chan", "Hit the brakes! Gateway mounts docker.sock and sandboxes run privileged!"]],
+          [["Claude-chan", "Hit the brakes! Runner mounts docker.sock and sandboxes run privileged!"]],
           [["Grok-chan", "It runs privileged for Docker-in-Docker—strangers could own your whole host!"]],
           [["Claude-chan", "Keep single-node Docker strictly for trusted internal teams—never untrusted code!"]]
         ]
@@ -237,23 +237,23 @@
     {
       "id": "331",
       "zh-CN": {
-        "title": "本机回环迷阵",
-        "summary": "bridge内127.0.0.1指自己，连外部写服务名！",
+        "title": "容器里的回环地址",
+        "summary": "从沙箱里测试到 Grasp 的连接。",
         "dialogue": [
-          [["DeepSeek娘", "同一个`127.0.0.1:8899`，怎么换个普通容器就拒绝连接？！"]],
-          [["Gemini娘", "网络模式变啦！`bridge`容器里`127.0.0.1`只指向它自己喵！"]],
-          [["Grok娘", "对着自己空荡荡的8899喊话，不拒绝连接才怪！"]],
-          [["Gemini娘", "进`bridge`容器别瞎填回环，连外头乖乖写服务名或宿主机地址！"]]
+          [["DeepSeek娘", "在沙箱里填 127.0.0.1 行吗？"]],
+          [["Gemini娘", "它只指向当前网络空间。"]],
+          [["Grok娘", "那怎样才能连到宿主机？"]],
+          [["Gemini娘", "用沙箱可访问、证书匹配的 Grasp 域名。"]]
         ]
       },
       "en": {
-        "title": "The 127.0.0.1 Loopback Trap",
-        "summary": "In bridge containers 127.0.0.1 means self—connect out via service name or host IP!",
+        "title": "Loopback in a container",
+        "summary": "Check the Grasp address from the sandbox.",
         "dialogue": [
-          [["DeepSeek-chan", "Same 127.0.0.1:8899 address—why does a regular container refuse to connect?!"]],
-          [["Gemini-chan", "Network mode changed! Inside a bridge container, 127.0.0.1 only points to itself!"]],
-          [["Grok-chan", "Shouting at your own empty port 8899—no wonder it slams the door!"]],
-          [["Gemini-chan", "Skip loopback inside bridge containers—use the service name or host IP instead!"]]
+          [["DeepSeek-chan", "Can I use 127.0.0.1 inside a sandbox?"]],
+          [["Gemini-chan", "That stays in its network namespace."]],
+          [["Grok-chan", "How do I reach the host?"]],
+          [["Gemini-chan", "Use a reachable Grasp name that matches the certificate."]]
         ]
       }
     },
@@ -284,21 +284,21 @@
       "id": "333",
       "zh-CN": {
         "title": "配置各管各家",
-        "summary": "Grasp与网关YAML结构各异，严禁合并、各自挂载！",
+        "summary": "Grasp与 Runner YAML结构各异，严禁合并、各自挂载！",
         "dialogue": [
           [["DeepSeek娘", "俩服务都要读YAML，合进一个`config.yaml`多方便管理呀！"]],
           [["Claude娘", "别偷这种懒！两个服务配置结构完全不同，硬合只会报错！"]],
-          [["DeepSeek娘", "也是，一个管调度一个管开房，压根不是一套格式。"]],
+          [["DeepSeek娘", "也是，一个管会话一个管开房，压根不是一套格式。"]],
           [["Kimi娘", "各管各家、各自挂载，清清爽爽不打架，排错省一半力！"]]
         ]
       },
       "en": {
         "title": "Two Services, Two YAMLs",
-        "summary": "Grasp and gateway use different YAML schemas—never merge, always mount separately!",
+        "summary": "Grasp and Runner use different YAML schemas—never merge, always mount separately!",
         "dialogue": [
           [["DeepSeek-chan", "Both services read YAML—merging them into one config.yaml is tidier, right?"]],
           [["Claude-chan", "Don't take that shortcut! Their schemas are totally different—merging breaks startup!"]],
-          [["DeepSeek-chan", "Fair point—one schedules workflows, one provisions rooms, totally different formats."]],
+          [["DeepSeek-chan", "One manages sessions, the other provisions sandboxes."]],
           [["Kimi-chan", "Keep configs separate and mount each cleanly—zero clashes, half the debugging!"]]
         ]
       }
@@ -352,23 +352,23 @@
     {
       "id": "336",
       "zh-CN": {
-        "title": "废弃镜像项",
-        "summary": "sandbox.image已废弃，换镜像一律改网关配置！",
+        "title": "沙箱镜像在哪配",
+        "summary": "在 Runner 配置 Docker 和 Kubernetes 镜像，给 E2B 选择模板。",
         "dialogue": [
-          [["DeepSeek娘", "我配了八遍`GRASP_SANDBOX_IMAGE`，咋还是老镜像，装看不见吗？"]],
-          [["Grok娘", "还真就是装看不见！这俩老字段早就彻底废弃忽略啦！"]],
-          [["DeepSeek娘", "白折腾半天！那我现在想换沙箱镜像或模板，去哪儿配？"]],
-          [["千问娘", "一律改Gateway侧配置！换房间装潢找物业，别找控制面！"]]
+          [["DeepSeek娘", "想给新沙箱加个工具，默认镜像在哪儿换？"]],
+          [["Grok娘", "看 Runner 用哪个驱动！Docker 就改 `docker.image`。"]],
+          [["DeepSeek娘", "那 Kubernetes 和 E2B 呢？"]],
+          [["千问娘", "Kubernetes 改 `kubernetes.image`，E2B 选 `e2b.defaultTemplate`！"]]
         ]
       },
       "en": {
-        "title": "Deprecated Image Settings",
-        "summary": "sandbox.image is deprecated—always configure sandbox images on the gateway!",
+        "title": "Choosing a Sandbox Image",
+        "summary": "Set images or templates on the Runner for each driver.",
         "dialogue": [
-          [["DeepSeek-chan", "I set GRASP_SANDBOX_IMAGE eight times—why does it still launch the old image?"]],
-          [["Grok-chan", "Because it really IS ignoring you! Both old fields were retired ages ago!"]],
-          [["DeepSeek-chan", "What a waste of time! Where do I actually swap sandbox images now?"]],
-          [["Qwen-chan", "Always edit the Gateway config—ask the property manager to swap rooms, not Grasp!"]]
+          [["DeepSeek-chan", "New sandboxes need an extra tool. Where do I switch images?"]],
+          [["Grok-chan", "Check the Runner driver! For Docker, set docker.image."]],
+          [["DeepSeek-chan", "What about Kubernetes and E2B?"]],
+          [["Qwen-chan", "Use kubernetes.image for Kubernetes and e2b.defaultTemplate for E2B!"]]
         ]
       }
     },
@@ -376,22 +376,22 @@
       "id": "337",
       "zh-CN": {
         "title": "防一个构建吃爆宿主机",
-        "summary": "网关配齐CPU内存默认与上限，防单房OOM炸全机！",
+        "summary": "Runner 配齐CPU内存默认与上限，防单房OOM炸全机！",
         "dialogue": [
           [["DeepSeek娘", "救火！有人跑Rust重编译把宿主机OOM干崩，全员掉线啦！"]],
           [["Claude娘", "Docker沙箱默认不限CPU和内存，没装限流闸必然炸楼！"]],
           [["DeepSeek娘", "快教我去哪儿给每间沙箱装上限流电闸！"]],
-          [["GLM娘", "网关配好`default`默认和`max`上限，单房爆内存绝不连累宿主机！"]]
+          [["GLM娘", "Runner 配好`default`默认和`max`上限，单房爆内存绝不连累宿主机！"]]
         ]
       },
       "en": {
         "title": "Prevent Host OOM Crashes",
-        "summary": "Set gateway default and max CPU/RAM caps so one OOM never crashes the host!",
+        "summary": "Set Runner default and max CPU/RAM caps so one OOM never crashes the host!",
         "dialogue": [
           [["DeepSeek-chan", "Fire drill! One Rust compile OOM-crashed the host and kicked everyone off!"]],
           [["Claude-chan", "Docker sandboxes have unlimited CPU and RAM by default—no breaker means blackout!"]],
           [["DeepSeek-chan", "Quick—show me where to install a resource breaker for each sandbox!"]],
-          [["GLM-chan", "Set docker.resources.default and max in gateway—one OOM can't sink the host!"]]
+          [["GLM-chan", "Set docker.resources.default and max in Runner—one OOM can't sink the host!"]]
         ]
       }
     },
@@ -401,7 +401,7 @@
         "title": "改完限额别拿老沙箱测",
         "summary": "容器限额在创建时定死，改配额须建新沙箱验证！",
         "dialogue": [
-          [["DeepSeek娘", "网关都重启砍半内存了，老沙箱`free -h`咋一点没变？"]],
+          [["DeepSeek娘", "Runner 都重启砍半内存了，老沙箱`free -h`咋一点没变？"]],
           [["Grok娘", "盖好的水泥房哪会自己缩水！Docker规格建容器时就定死了！"]],
           [["DeepSeek娘", "难怪调限额或清覆盖，拿老沙箱测全是白测！"]],
           [["GLM娘", "改完资源配额必须新建沙箱验证，别对着老容器白忙活！"]]
@@ -411,7 +411,7 @@
         "title": "Test New Caps Fresh",
         "summary": "Container resource caps lock at creation—always verify quota tweaks in a new sandbox!",
         "dialogue": [
-          [["DeepSeek-chan", "I halved gateway RAM and restarted—why is free -h unchanged in old sandboxes?"]],
+          [["DeepSeek-chan", "I halved Runner RAM and restarted—why is free -h unchanged in old sandboxes?"]],
           [["Grok-chan", "Poured concrete doesn't shrink! Docker caps lock in the second a container is built!"]],
           [["DeepSeek-chan", "No wonder testing quota changes on an existing sandbox never shows them!"]],
           [["GLM-chan", "Always spin up a fresh sandbox to verify quota edits—skip checking old containers!"]]
@@ -445,20 +445,20 @@
       "id": "340",
       "zh-CN": {
         "title": "三分钟冒烟",
-        "summary": "超管、模型、Solo、终端、预览，三分钟五步排雷交付！",
+        "summary": "超管、模型、Conversation、终端、预览，三分钟五步排雷交付！",
         "dialogue": [
           [["DeepSeek娘", "健康灯全绿还不能交付？总不能测一整个下午吧？"]],
-          [["Gemini娘", "三分钟跑5步就行！安装码建超管、配模型组、开Solo读文件！"]],
+          [["Gemini娘", "三分钟跑5步就行！安装码建超管、配模型组、开Conversation读文件！"]],
           [["豆包娘", "前三步秒过啦！后面最容易藏雷的两步验啥呀？"]],
           [["Gemini娘", "验终端和更改列表，再起HTML看预览！五步全绿放心官宣喵！"]]
         ]
       },
       "en": {
         "title": "The 3-Minute Smoke Test",
-        "summary": "Admin, models, Solo, terminal, preview—five steps in three minutes before launch!",
+        "summary": "Admin, models, Conversation, terminal, preview—five steps in three minutes before launch!",
         "dialogue": [
           [["DeepSeek-chan", "Health checks are green—do I really need to test all afternoon before launch?"]],
-          [["Gemini-chan", "Just three minutes, five steps! Create admin, set models, run Solo file read!"]],
+          [["Gemini-chan", "Just three minutes, five steps! Create admin, set models, run Conversation file read!"]],
           [["Doubao-chan", "First three flew by! What bugs do the final two checks catch?"]],
           [["Gemini-chan", "Check terminal plus changes list, then serve a quick HTML preview—5/5 green, ship it!"]]
         ]

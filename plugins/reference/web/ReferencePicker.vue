@@ -4,18 +4,16 @@ import { useI18n } from 'vue-i18n'
 import Icon from '@/components/ui/Icon.vue'
 import {
   fileBadge, FileTypeIcon, referenceIcon, referenceTone, referenceTargetKey, useReferenceSearch,
-  type ArtifactReferenceCandidate, type FileBadge, type GitHubReferenceCandidate, type GitHubStateFilter,
+  type ReferenceExtensionId, type ArtifactReferenceCandidate, type FileBadge, type GitHubReferenceCandidate, type GitHubStateFilter,
   type MessageReference, type ReferenceScope, type ReferenceSearchLane, type ReferenceSource, type ReferenceTab,
-  type ScopedReferenceSearch, type SoloReferenceCandidate,
-} from '@/plugins/api/reference-ui'
-import { referenceSources } from './source'
-import { visibleReferenceSources } from '@/plugins/api/reference-ui'
+  type ScopedReferenceSearch, type ConversationReferenceCandidate,
+} from './lib/reference-ui'
+import { referenceSourceByTab, visibleReferenceSources } from './lib/reference-ui'
 
-const props = withDefaults(defineProps<{
-  /** An open session, the launch composer's picks, a workflow, or a run node. */
+const props = defineProps<{
+  /** A session or the new conversation's selected repositories. */
   scope: ReferenceScope
   scopedSearch?: ScopedReferenceSearch
-  allowWorkspace?: boolean
   query: string
   /** Targets already picked in this message; hidden from the list. */
   taken: string[]
@@ -23,9 +21,9 @@ const props = withDefaults(defineProps<{
   initialTab?: ReferenceTab
   /** Opens above the composer by default; the home composer opens below. */
   placement?: 'up' | 'down'
-}>(), { allowWorkspace: true })
+}>()
 const emit = defineEmits<{ (e: 'pick', ref: MessageReference): void }>()
-const { t } = useI18n()
+const { t, locale } = useI18n()
 
 const tab = ref<ReferenceTab>(props.initialTab || 'all')
 const ghState = ref<GitHubStateFilter>('open')
@@ -39,8 +37,8 @@ const frame = ref<HTMLElement | null>(null)
 const tabbar = ref<HTMLElement | null>(null)
 const compact = ref(false)
 const phone = ref(false)
-const search = useReferenceSearch(computed(() => props.scope), props.scopedSearch, props.allowWorkspace)
-const TABS: ReferenceTab[] = ['all', ...visibleReferenceSources(props.allowWorkspace).map((source) => source.tab)]
+const search = useReferenceSearch(computed(() => props.scope), props.scopedSearch)
+const TABS: ReferenceTab[] = ['all', ...visibleReferenceSources().map((source) => source.tab)]
 const ALL_LIMIT = 5
 /** Tallest the list grows before it scrolls. */
 const MAX_LIST = 270
@@ -62,13 +60,13 @@ type Row =
   | { type: 'skeleton'; key: string }
   | { type: 'note'; key: string; text: string; error: boolean }
 
-function soloOption(item: SoloReferenceCandidate): Option {
+function conversationOption(item: ConversationReferenceCandidate): Option {
   const when = item.lastActiveAt ? new Date(item.lastActiveAt).toLocaleString() : ''
-  const ref: MessageReference = { kind: 'solo', target: item.target, title: item.title }
+  const ref: MessageReference = { kind: 'conversation', target: item.target, title: item.title }
   return {
-    type: 'item', key: `solo:${item.target}`, icon: referenceIcon(ref), tone: referenceTone(ref), ref,
-    title: item.title || t('pages.solo.untitled'),
-    subtitle: [t(`pages.solo.reference.sessionStatus.${item.status}`, item.status), when].filter(Boolean).join(' · '),
+    type: 'item', key: `conversation:${item.target}`, icon: referenceIcon(ref), tone: referenceTone(ref), ref,
+    title: item.title || t('pages.conversation.untitled'),
+    subtitle: [t(`pages.conversation.reference.sessionStatus.${item.status}`, item.status), when].filter(Boolean).join(' · '),
   }
 }
 
@@ -77,8 +75,8 @@ function githubOption(item: GitHubReferenceCandidate): Option {
   return {
     type: 'item', key: `gh:${referenceTargetKey(item)}`, ref, icon: referenceIcon(ref), tone: referenceTone(ref),
     title: `#${item.number} ${item.title}`,
-    subtitle: t('pages.solo.reference.githubSubtitle', {
-      repo: item.repo, state: t(`pages.solo.reference.state.${item.state}`, item.state), n: item.comments,
+    subtitle: t('pages.conversation.reference.githubSubtitle', {
+      repo: item.repo, state: t(`pages.conversation.reference.state.${item.state}`, item.state), n: item.comments,
     }),
   }
 }
@@ -93,15 +91,36 @@ function artifactOption(item: ArtifactReferenceCandidate): Option {
   }
 }
 
-function laneNote(lane: { loading: boolean; settled: boolean; error: string; hint: string }, count: number) {
+function laneNote(lane: { loading: boolean; settled: boolean; error: string; incomplete: boolean; hint: string }, count: number) {
   if (lane.error) return lane.error
-  if (lane.hint && !count) return t(`pages.solo.reference.hint.${lane.hint}`)
-  if (lane.settled && !count) return t('pages.solo.reference.noMatch')
+  if (lane.incomplete) return t('pages.conversation.reference.incomplete')
+  if (lane.hint && !count) return t(`pages.conversation.reference.hint.${lane.hint}`)
+  if (lane.settled && !count) return t('pages.conversation.reference.noMatch')
   return ''
 }
 
-const optionsFor: Record<ReferenceSearchLane, (source: ReferenceSource, taken: Set<string>) => Option[]> = {
-  solo: (_source, taken) => search.solo.items.filter((item) => !taken.has(item.target)).map(soloOption),
+function tabLabel(tab: ReferenceTab) {
+  return referenceSourceByTab(tab)?.tabLabel?.(locale.value) || t(`pages.conversation.reference.tabs.${tab}`)
+}
+
+const pickerLabel = computed(() =>
+  [t('pages.conversation.reference.pickerLabel'), ...TABS.slice(1).map(tabLabel)].join(t('common.listSeparator')),
+)
+
+function extensionOptions(source: ReferenceSource, taken: Set<string>): Option[] {
+  return search[source.lane as ReferenceExtensionId].items
+    .filter(item => item.kind === source.kind && !taken.has(referenceTargetKey(item)))
+    .map(({ kind, target, title, subtitle }) => {
+      const ref = { kind, target, title }
+      return {
+        type: 'item', key: referenceTargetKey(ref), icon: referenceIcon(ref), tone: referenceTone(ref),
+        ref, title, subtitle: subtitle || '',
+      }
+    })
+}
+
+const optionsFor: Partial<Record<ReferenceSearchLane, (source: ReferenceSource, taken: Set<string>) => Option[]>> = {
+  conversation: (_source, taken) => search.conversation.items.filter((item) => !taken.has(item.target)).map(conversationOption),
   github: (source, taken) => search.github.items
     .filter((item) => item.kind === source.kind && !taken.has(referenceTargetKey(item))).map(githubOption),
   discussion: (_source, taken) => search.discussion.items.filter((item) => !taken.has(referenceTargetKey(item))).map(githubOption),
@@ -116,23 +135,29 @@ const sections = computed<Section[]>(() => {
     if (tab.value !== 'all' && tab.value !== key) return
     const lane = search[name]
     if (lane.skipped) return
-    const title = t(`pages.solo.reference.tabs.${key}`)
+    const title = tabLabel(key)
     const rows = tab.value === 'all' ? options.slice(0, ALL_LIMIT) : options.slice()
+    const failed = !!lane.error || lane.incomplete
+    const duplicate = tab.value === 'all' && key === 'pr' && out.some(section => section.key === 'issue' && section.error)
+    if (failed && !duplicate && !lane.loading && !lane.paging && !lane.waiting) {
+      rows.push({ type: 'action', key: `retry:${key}`, label: t('pages.conversation.reference.retrySearch'),
+        run: () => search.retry(name, props.query, tab.value, ghState.value) })
+    }
     if (tab.value === 'all' && (options.length > ALL_LIMIT || more)) {
-      rows.push({ type: 'action', key: `more:${key}`, label: t('pages.solo.reference.more', { kind: title }), run: () => setTab(key) })
-    } else if (tab.value !== 'all' && more) {
-      rows.push({ type: 'action', key: `load:${key}`, label: lane.paging ? t('pages.solo.reference.loading') : t('pages.solo.reference.loadMore'),
+      rows.push({ type: 'action', key: `more:${key}`, label: t('pages.conversation.reference.more', { kind: title }), run: () => setTab(key) })
+    } else if (tab.value !== 'all' && more && !lane.error) {
+      rows.push({ type: 'action', key: `load:${key}`, label: lane.paging ? t('pages.conversation.reference.loading') : t('pages.conversation.reference.loadMore'),
         run: () => search.loadMore(name, props.query, tab.value, ghState.value) })
     }
     const first = lane.loading && !lane.settled
-    if (tab.value === 'all' && !rows.length && !first && !lane.error && (!lane.hint || key === 'discussion')) return
-    out.push({ key, title, options: rows, loading: lane.loading, first, note: laneNote(lane, options.length), error: !!lane.error })
+    if (tab.value === 'all' && !rows.length && !first && !failed && (!lane.hint || key === 'discussion')) return
+    out.push({ key, title, options: rows, loading: lane.loading, first, note: laneNote(lane, options.length), error: failed })
   }
   const showGitHub = tab.value !== 'all' || search.github.errorCode !== 'not_found' || !search.discussion.items.length
-  for (const source of referenceSources) {
+  for (const source of visibleReferenceSources()) {
     if (source.lane === 'github' && !showGitHub) continue
     const more = !!search[source.lane].nextPage && (source.lane !== 'github' || tab.value === source.tab)
-    add(source.tab, source.lane, optionsFor[source.lane](source, taken), more)
+    add(source.tab, source.lane, (optionsFor[source.lane] ?? extensionOptions)(source, taken), more)
   }
   // In "all", one GitHub error or hint is enough; do not repeat it under PR.
   if (tab.value === 'all') {
@@ -147,8 +172,8 @@ const options = computed(() => sections.value.flatMap((s) => s.options))
 const refreshing = computed(() => sections.value.some((s) => s.loading && !s.first))
 
 const rows = computed<Row[]>(() => {
-  if (props.full) return [{ type: 'note', key: 'full', text: t('pages.solo.reference.full', { n: 5 }), error: false }]
-  if (!sections.value.length) return [{ type: 'note', key: 'empty', text: t('pages.solo.reference.noMatch'), error: false }]
+  if (props.full) return [{ type: 'note', key: 'full', text: t('pages.conversation.reference.full', { n: 5 }), error: false }]
+  if (!sections.value.length) return [{ type: 'note', key: 'empty', text: t('pages.conversation.reference.noMatch'), error: false }]
   const out: Row[] = []
   let index = 0
   for (const section of sections.value) {
@@ -266,43 +291,43 @@ function tabCount(key: ReferenceTab): TabCount | null {
   if (key === 'all') return null
   const loading: TabCount = { state: 'loading', text: '' }
   const na: TabCount = { state: 'na', text: '—' }
-  if (key === 'solo') {
-    const lane = search.solo
+  if (key === 'conversation') {
+    const lane = search.conversation
     if (lane.skipped) return na
-    if (lane.error) return lane.loading ? loading : na
+    if (lane.error || lane.incomplete) return lane.loading ? loading : na
     if (!lane.settled) return loading
     const taken = new Set(props.taken)
     return { state: 'value', text: countText(lane.items.filter((i) => !taken.has(i.target)).length, !!lane.nextPage) }
   }
-  if (key === 'discussion' || key === 'artifact') {
+  if (key !== 'issue' && key !== 'pr') {
     const lane = search[key]
-    if (!lane.error && typeof lane.total === 'number') return { state: 'value', text: countText(lane.total) }
+    if (!lane.error && !lane.incomplete && typeof lane.total === 'number') return { state: 'value', text: countText(lane.total) }
     return lane.loading ? loading : na
   }
   // GitHub counts are the same on every tab; loaded rows are never a stand-in.
   const gh = search.github
-  if (gh.error) return gh.loading ? loading : na
+  if (gh.error || gh.incomplete) return gh.loading ? loading : na
   const total = gh.counts?.[key]
   if (typeof total === 'number') return { state: 'value', text: countText(total) }
   return gh.loading ? loading : na
 }
 
 const tabCounts = computed(() => Object.fromEntries(TABS.map((key) => [key, tabCount(key)])) as Record<ReferenceTab, TabCount | null>)
-const showsGitHubState = computed(() => tab.value !== 'solo' && tab.value !== 'artifact')
+const showsGitHubState = computed(() => visibleReferenceSources().some(source => source.githubSegment && (tab.value === 'all' || tab.value === source.tab)))
 const summaryCount = computed(() => {
   if (tab.value === 'all') {
     const shown = options.value.filter(option => option.type === 'item').length
-    return shown ? t('pages.solo.reference.shownCount', { n: shown }) : ''
+    return shown ? t('pages.conversation.reference.shownCount', { n: shown }) : ''
   }
   const count = tabCounts.value[tab.value]
   return count?.state === 'value'
-    ? t('pages.solo.reference.resultCount', { n: count.text }, count.text === '1' ? 1 : 2)
+    ? t('pages.conversation.reference.resultCount', { n: count.text }, count.text === '1' ? 1 : 2)
     : ''
 })
 
 function countLabel(count: TabCount) {
-  if (count.state === 'loading') return t('pages.solo.reference.countLoading')
-  if (count.state === 'na') return t('pages.solo.reference.countUnavailable')
+  if (count.state === 'loading') return t('pages.conversation.reference.countLoading')
+  if (count.state === 'na') return t('pages.conversation.reference.countUnavailable')
   return undefined
 }
 
@@ -366,8 +391,8 @@ function placePhone() {
 
 function measureTabs() {
   const width = anchor.value?.clientWidth ?? 0
-  phone.value = props.allowWorkspace && width > 0 && window.innerWidth <= 600
-  compact.value = phone.value || (props.allowWorkspace && width > 0 && width <= 500)
+  phone.value = width > 0 && window.innerWidth <= 600
+  compact.value = phone.value || (width > 0 && width <= 500)
   placePhone()
   placeInk()
 }
@@ -429,11 +454,11 @@ defineExpose({ move, confirm, cycleTab, setTab })
         ref="panel"
         class="ref-picker"
         :class="{ 'ref-picker--down': placement === 'down', 'ref-picker--still': still, 'ref-picker--compact': compact, 'ref-picker--phone': phone }"
-        data-testid="solo-reference-picker"
+        data-testid="conversation-reference-picker"
         @mousedown.prevent
       >
-        <div class="ref-picker__tabs" :class="{ 'ref-picker__tabs--workspace': allowWorkspace }">
-          <div ref="tabbar" class="ref-picker__tabbar" role="group" :aria-label="t('pages.solo.reference.typeLabel')">
+        <div class="ref-picker__tabs">
+          <div ref="tabbar" class="ref-picker__tabbar" role="group" :aria-label="t('pages.conversation.reference.typeLabel')">
             <span
               class="ref-picker__ink"
               :class="{ 'ref-picker__ink--jump': ink.jump }"
@@ -448,10 +473,10 @@ defineExpose({ move, confirm, cycleTab, setTab })
               :class="{ 'ref-picker__tab--on': tab === key }"
               :aria-pressed="tab === key"
               :data-tab-on="tab === key"
-              :data-testid="`solo-reference-tab-${key}`"
+              :data-testid="`conversation-reference-tab-${key}`"
               @click="setTab(key)"
             >
-              <span>{{ compact && key === 'solo' ? t('pages.solo.reference.chatTab') : t(`pages.solo.reference.tabs.${key}`) }}</span>
+              <span>{{ compact && key === 'conversation' ? t('pages.conversation.reference.chatTab') : tabLabel(key) }}</span>
               <span
                 v-if="!compact && tabCounts[key]"
                 class="ref-picker__count"
@@ -465,7 +490,7 @@ defineExpose({ move, confirm, cycleTab, setTab })
               </span>
             </button>
           </div>
-          <div v-if="!compact && showsGitHubState" class="ref-picker__seg" role="radiogroup" :aria-label="t('pages.solo.reference.stateLabel')">
+          <div v-if="!compact && showsGitHubState" class="ref-picker__seg" role="radiogroup" :aria-label="t('pages.conversation.reference.stateLabel')">
             <button
               v-for="s in (['open', 'all'] as const)"
               :key="s"
@@ -474,14 +499,14 @@ defineExpose({ move, confirm, cycleTab, setTab })
               :aria-checked="ghState === s"
               :class="{ 'ref-picker__seg--on': ghState === s }"
               @click="ghState = s"
-            >{{ t(`pages.solo.reference.state.${s}`) }}</button>
+            >{{ t(`pages.conversation.reference.state.${s}`) }}</button>
           </div>
         </div>
         <div
           ref="list"
           class="ref-picker__list scroll-area"
           role="listbox"
-          :aria-label="t('pages.solo.reference.pickerLabel')"
+          :aria-label="pickerLabel"
           :class="{ 'ref-picker__list--stale': refreshing, 'ref-picker__list--jump': listHeight?.jump }"
           :style="listHeight ? { height: `${listHeight.px}px` } : undefined"
           :aria-busy="sections.some((s) => s.loading)"
@@ -492,7 +517,7 @@ defineExpose({ move, confirm, cycleTab, setTab })
               :class="{ 'ref-picker__hl--on': highlight.on, 'ref-picker__hl--jump': highlight.jump }"
               :style="{ height: `${highlight.h}px`, transform: `translateY(${highlight.y}px)` }"
               aria-hidden="true"
-              data-testid="solo-reference-highlight"
+              data-testid="conversation-reference-highlight"
             />
             <TransitionGroup name="ref-row" :css="!still" @before-enter="onBeforeEnter" @after-enter="onAfterEnter">
               <div v-for="row in rows" :key="row.key" class="ref-picker__row" :data-row="row.key">
@@ -507,7 +532,7 @@ defineExpose({ move, confirm, cycleTab, setTab })
                   role="option"
                   :aria-selected="row.index === sel"
                   :data-ref-index="row.index"
-                  :data-testid="`solo-reference-option-${row.option.ref.target}`"
+                  :data-testid="`conversation-reference-option-${row.option.ref.target}`"
                   @mousemove="sel = row.index"
                   @click="choose(row.index)"
                 >
@@ -523,6 +548,7 @@ defineExpose({ move, confirm, cycleTab, setTab })
                 <div
                   v-else-if="row.type === 'option' && row.option.type === 'action'"
                   class="ref-picker__opt ref-picker__opt--action"
+                  :data-ref-action="row.option.key"
                   role="option"
                   :aria-selected="row.index === sel"
                   :data-ref-index="row.index"
@@ -545,12 +571,12 @@ defineExpose({ move, confirm, cycleTab, setTab })
             type="button"
             role="checkbox"
             :aria-checked="ghState === 'all'"
-            :aria-label="t('pages.solo.reference.includeClosedGitHub')"
+            :aria-label="t('pages.conversation.reference.includeClosedGitHub')"
             class="ref-picker__closed"
             @click="ghState = ghState === 'open' ? 'all' : 'open'"
           >
             <span class="ref-picker__check" aria-hidden="true"><Icon v-if="ghState === 'all'" name="check" :size="11" /></span>
-            {{ t(tab === 'all' ? 'pages.solo.reference.includeClosedGitHub' : 'pages.solo.reference.includeClosed') }}
+            {{ t(tab === 'all' ? 'pages.conversation.reference.includeClosedGitHub' : 'pages.conversation.reference.includeClosed') }}
           </button>
         </div>
       </div>
@@ -620,21 +646,13 @@ defineExpose({ move, confirm, cycleTab, setTab })
   gap: 8px;
   border-bottom: 1px solid rgb(var(--c-line));
   padding: 6px 8px;
-}
-.ref-picker__tabs--workspace {
   flex-wrap: wrap;
-}
-.ref-picker__tabs--workspace .ref-picker__tabbar {
-  flex-basis: max-content;
-}
-.ref-picker__tabs--workspace .ref-picker__seg {
-  margin-inline-start: auto;
 }
 .ref-picker__tabbar {
   position: relative;
   display: flex;
   min-width: 0;
-  flex: 1;
+  flex: 1 1 max-content;
   align-items: center;
   gap: 2px;
   overflow-x: auto;
@@ -693,6 +711,7 @@ defineExpose({ move, confirm, cycleTab, setTab })
 }
 .ref-picker__seg {
   display: inline-flex;
+  margin-inline-start: auto;
   border-radius: 7px;
   background: rgb(var(--c-base));
   box-shadow: inset 0 0 0 1px rgb(var(--c-line));

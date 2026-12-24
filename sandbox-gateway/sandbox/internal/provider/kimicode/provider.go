@@ -35,11 +35,10 @@ func (*Provider) ListModels(context.Context) ([]provider.Model, error) {
 	if models, selected, err := modelconnection.Catalog(provider.KimiCode, os.Environ()); selected {
 		return models, err
 	}
-	// Saved bindings keep their identity until the user changes them.
 	return provider.KimiCodeModels(), nil
 }
 
-// AuthEnv copies the workspace credential onto APIKeyEnv. Exporting
+// AuthEnv copies the installation credential onto APIKeyEnv. Exporting
 // MOONSHOT_API_KEY alone does not authenticate this CLI.
 func (*Provider) AuthEnv(env []string) []string {
 	for _, key := range provider.KimiCodeAuthKeys() {
@@ -92,7 +91,7 @@ func (p *Provider) Open(procCtx, handshakeCtx context.Context, opts provider.Ope
 	if model == "" || model == "auto" {
 		model = defaultModel
 	}
-	if _, supported := canonicalModel(model); !supported {
+	if !supportedModel(model) {
 		prepared.Cleanup()
 		return nil, errors.New(i18n.T(i18n.KimiModelUnavailable))
 	}
@@ -178,13 +177,7 @@ func reasoningOption(options []acp.ConfigOption, effort string) (acp.ConfigOptio
 				return option, true
 			}
 		}
-		for _, group := range option.Groups {
-			for _, value := range group.Options {
-				if value.Value == effort {
-					return option, true
-				}
-			}
-		}
+
 	}
 	return acp.ConfigOption{}, false
 }

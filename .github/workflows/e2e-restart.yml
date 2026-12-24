@@ -5,18 +5,44 @@ name: e2e-restart
 on:
   push:
     paths:
-      - "server/**"
-      - "plugins/**/server/**"
-      - "plugins*.yaml"
+      - "deploy/grasp/**"
+      - "scripts/**"
+      - "docs/reference/CONFIGURATION.md"
+      - "cmd/**"
+      - "internal/**"
+      - "kernel/**"
+      - "plugins/*/architecture.json"
+      - "profiles/**"
+      - "architecture.json"
+      - "go.mod"
+      - "go.sum"
+      - "plugins/**/*.go"
+      - "plugins/*/messages/**"
+      - "plugins/agent/codingtools/**"
+      - "scripts/build-profile.py"
+      - "scripts/check-cluster.py"
       - "sandbox-gateway/sandbox/**"
       - "sandbox-gateway/scripts/mock-agent-model.mjs"
       - "compose.release.yaml"
       - ".github/workflows/e2e-restart.yml"
   pull_request:
     paths:
-      - "server/**"
-      - "plugins/**/server/**"
-      - "plugins*.yaml"
+      - "deploy/grasp/**"
+      - "scripts/**"
+      - "docs/reference/CONFIGURATION.md"
+      - "cmd/**"
+      - "internal/**"
+      - "kernel/**"
+      - "plugins/*/architecture.json"
+      - "profiles/**"
+      - "architecture.json"
+      - "go.mod"
+      - "go.sum"
+      - "plugins/**/*.go"
+      - "plugins/*/messages/**"
+      - "plugins/agent/codingtools/**"
+      - "scripts/build-profile.py"
+      - "scripts/check-cluster.py"
       - "sandbox-gateway/sandbox/**"
       - "sandbox-gateway/scripts/mock-agent-model.mjs"
       - "compose.release.yaml"
@@ -41,7 +67,7 @@ jobs:
       - uses: actions/setup-go@v7
         with:
           go-version: "1.26.12"
-          cache-dependency-path: server/go.sum
+          cache-dependency-path: go.sum
       - uses: actions/setup-node@v7
         with:
           node-version: "24"
@@ -85,13 +111,13 @@ jobs:
         uses: docker/build-push-action@v7
         with:
           context: .
-          file: server/Dockerfile
+          file: deploy/grasp/Dockerfile
           load: true
           tags: grasp:e2e
           cache-from: type=gha,scope=grasp-e2e
           cache-to: type=gha,mode=max,scope=grasp-e2e,ignore-error=true
       - name: Restart reattach e2e
-        working-directory: server
+        working-directory: internal
         env:
           GRASP_IMAGE: grasp:e2e
           SANDBOX_GATEWAY_IMAGE: sandbox-gateway:e2e

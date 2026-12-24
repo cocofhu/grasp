@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { serviceCommit } from '@/lib/composables/useServiceCommit'
+import { serviceCommit } from '@/plugins/api/composables/useServiceCommit'
 import ServiceCommitBadge from './ServiceCommitBadge.vue'
 
 const route = { name: 'dashboard' as string }
@@ -54,7 +54,7 @@ describe('ServiceCommitBadge', () => {
 
   it('does not render on non-dashboard routes', () => {
     serviceCommit.value = 'b01bb39'
-    for (const name of ['workflows', 'runs', 'login', 'public-gate-approval', 'settings']) {
+    for (const name of ['projects', 'conversation', 'login', 'settings']) {
       route.name = name
       const wrapper = mountBadge()
       expect(wrapper.find('[data-testid="service-commit-badge"]').exists()).toBe(false)

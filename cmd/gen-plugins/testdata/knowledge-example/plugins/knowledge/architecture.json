@@ -1,0 +1,13 @@
+{
+  "assembly": ["knowledge"],
+  "modules": {
+    "knowledge": {
+      "dir": ".",
+      "layer": "domain",
+      "context": "Knowledge",
+      "summary": "Search the installation catalog",
+      "routes": ["/api/knowledge"]
+    }
+  },
+  "packages": {"routes": "http", "tools": "mcp"}
+}

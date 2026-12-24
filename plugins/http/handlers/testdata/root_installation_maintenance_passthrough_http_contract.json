@@ -1,0 +1,56 @@
+{
+  "GET_anonymous": {
+    "status": 401,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "authentication_required",
+      "id": "Kernel.Unauthorized",
+      "kind": "Unauthorized",
+      "message": "unauthorized"
+    }
+  },
+  "POST_anonymous": {
+    "status": 401,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "authentication_required",
+      "id": "Kernel.Unauthorized",
+      "kind": "Unauthorized",
+      "message": "unauthorized"
+    }
+  },
+  "begin_during_drain": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "conversationTurns": 0,
+      "draining": true,
+      "extension": {
+        "state": null
+      },
+      "pendingTasks": 0,
+      "safeToStop": true
+    }
+  },
+  "conflict_null_status": {
+    "status": 409,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "maintenance_conflict",
+      "id": "Identity.MaintenanceConflict",
+      "kind": "Conflict",
+      "message": "installation maintenance is blocked",
+      "status": null
+    }
+  },
+  "read_null_status": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": null
+  }
+}

@@ -1,0 +1,11 @@
+# Overlay on compose.release.yaml with isolated volumes for restart tests.
+services:
+  postgres:
+    volumes:
+      - e2e-postgres:/var/lib/postgresql/data
+  object-store:
+    volumes:
+      - e2e-objects:/data
+volumes:
+  e2e-postgres:
+  e2e-objects:

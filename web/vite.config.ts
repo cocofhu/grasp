@@ -1,15 +1,18 @@
+import { pluginModules } from './vite-plugins/pluginModules'
 import { normalizePath } from 'vite'
 import { defineConfig } from 'vitest/config'
 import vue from '@vitejs/plugin-vue'
 import { fileURLToPath, URL } from 'node:url'
+import { pluginLocales } from './vite-plugins/pluginLocales'
+import { pageHarness } from './vite-plugins/pageHarness'
 import { pluginCoverageGlobs } from './vite-plugins/pluginCoverage'
 import { stripNovncSecureContext } from './vite-plugins/stripNovncSecureContext'
 
 const pluginRoot = normalizePath(fileURLToPath(new URL('../plugins', import.meta.url)))
 const pluginCoverage = pluginCoverageGlobs(pluginRoot)
 
-// The app is served at root "/" everywhere. Under a approving preview sandbox it
-// is reverse-proxied at /preview/<runId>/<nodeId>/<port>/, but the platform's
+// The app is served at root "/" everywhere. In a Grasp preview sandbox it
+// is reverse-proxied at /preview/<sessionId>/<port>/, but the platform's
 // PreviewProxy transparently re-anchors HTML (injects <base>, rewrites root-
 // absolute asset URLs), so the app needs no base/path awareness of its own.
 export default defineConfig(({ command }) => {
@@ -19,10 +22,11 @@ export default defineConfig(({ command }) => {
   const port = Number(process.env.GRASP_PREVIEW_PORT) || (command === 'serve' ? 5173 : 4173)
   return {
     base: '/',
-    plugins: [vue(), stripNovncSecureContext()],
+    plugins: [vue(), pluginModules(), pluginLocales(), pageHarness(), stripNovncSecureContext()],
     resolve: {
-      dedupe: ['vue', 'vue-i18n', 'vue-router'],
+      dedupe: ['vue', 'vue-i18n', 'vue-router', 'pinia', '@vue/test-utils', 'mermaid', 'echarts', 'vue-echarts', 'jspdf', 'html-to-image', 'highlight.js', 'marked', 'monaco-editor', 'dompurify', 'katex', '@xterm/addon-fit', '@xterm/xterm', '@novnc/novnc'],
       alias: {
+        '@plugins': fileURLToPath(new URL('../plugins', import.meta.url)),
         '@': fileURLToPath(new URL('./src', import.meta.url)),
       },
     },
@@ -45,6 +49,7 @@ export default defineConfig(({ command }) => {
         // CI/MR 的 Lines 正则与 web:coverage-gate 均依赖此口径。
         include: [
           'src/lib/**/*.{ts,vue}',
+          'src/plugins/api/**/*.{ts,vue}',
           'src/components/**/*.{ts,vue}',
           'src/data/**/*.{ts,vue}',
           'src/App.vue',
@@ -56,6 +61,7 @@ export default defineConfig(({ command }) => {
           'src/router/**',
           'src/**/*.test.ts',
           pluginCoverage.exclude,
+          pluginCoverage.views,
           'e2e/**',
           '**/*.{css,scss,sass}',
           '**/tailwind.config.*',
@@ -68,11 +74,9 @@ export default defineConfig(({ command }) => {
       },
     },
     server: {
-      // The effort catalog lives next to the Go embed, outside this package.
       fs: {
         allow: [
           fileURLToPath(new URL('.', import.meta.url)),
-          fileURLToPath(new URL('../server/internal/modelrouting', import.meta.url)),
           pluginRoot,
         ],
       },
@@ -94,15 +98,12 @@ export default defineConfig(({ command }) => {
         // and would also capture the SPA routes under "/sandboxes/*", breaking
         // the sandbox console page. "/sandbox/" only matches the IDE proxy.
         '/sandbox/': { target: process.env.VITE_API_PROXY || 'http://localhost:8080', ws: true },
-        // Sandbox acp-bridge native UI reverse-proxy lives at /sandbox-bridge/:id/*.
-        '/sandbox-bridge/': { target: process.env.VITE_API_PROXY || 'http://localhost:8080', ws: true },
         // Desktop noVNC is /sandbox-vnc/:id/ws, outside /api. Without this proxy the
         // dev server never upgrades the socket, so the preview stays on "connecting".
         '/sandbox-vnc/': { target: process.env.VITE_API_PROXY || 'http://localhost:8080', ws: true },
-        // App preview reverse-proxy lives at /preview/:runId/:nodeId/:port/* (outside
+        // App preview reverse-proxy lives at /preview/:sessionId/:port/* (outside
         // /api). Without this, Vite dev swallows iframe requests and returns SPA HTML.
         '/preview/': { target: process.env.VITE_API_PROXY || 'http://localhost:8080', changeOrigin: true, ws: true },
-        '/preview-pick.js': { target: process.env.VITE_API_PROXY || 'http://localhost:8080', changeOrigin: true },
         // The signed-in preview drawer checks the original Host when redeeming tickets.
         '/embed-api/': { target: process.env.VITE_API_PROXY || 'http://localhost:8080', ws: true },
       },

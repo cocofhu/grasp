@@ -4,18 +4,100 @@
 # the backend configuration split documented in ../../../CONFIGURATION.md;
 # replace the control-plane image tags below with builds containing that change.
 apiVersion: v1
+kind: Service
+metadata:
+  name: grasp-postgres
+  namespace: grasp-system
+spec:
+  clusterIP: None
+  selector:
+    app: grasp-postgres
+  ports:
+    - name: postgres
+      port: 5432
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: grasp-postgres
+  namespace: grasp-system
+spec:
+  serviceName: grasp-postgres
+  replicas: 1
+  selector:
+    matchLabels:
+      app: grasp-postgres
+  template:
+    metadata:
+      labels:
+        app: grasp-postgres
+    spec:
+      automountServiceAccountToken: false
+      containers:
+        - name: postgres
+          image: postgres:16
+          ports:
+            - name: postgres
+              containerPort: 5432
+          env:
+            - name: PGDATA
+              value: /var/lib/postgresql/data/pgdata
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: grasp-postgres
+                  key: GRASP_PG_ADMIN_PASSWORD
+            - name: GRASP_PG_SERVER_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: grasp-postgres
+                  key: GRASP_PG_SERVER_PASSWORD
+            - name: GRASP_PG_RUNNER_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: grasp-postgres
+                  key: GRASP_PG_RUNNER_PASSWORD
+          readinessProbe:
+            exec:
+              command:
+                - sh
+                - -ec
+                - |
+                  PGPASSWORD="$GRASP_PG_SERVER_PASSWORD" psql -w -h 127.0.0.1 -U grasp -d grasp -qc 'SELECT 1'
+                  PGPASSWORD="$GRASP_PG_RUNNER_PASSWORD" psql -w -h 127.0.0.1 -U grasp_gateway -d grasp_gateway -qc 'SELECT 1'
+            periodSeconds: 5
+            timeoutSeconds: 4
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/postgresql/data
+            - name: init
+              mountPath: /docker-entrypoint-initdb.d
+              readOnly: true
+      volumes:
+        - name: init
+          configMap:
+            name: grasp-postgres-init
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: [ReadWriteOnce]
+        storageClassName: replace-with-your-storage-class
+        resources:
+          requests:
+            storage: 25Gi
+---
+apiVersion: v1
 kind: ConfigMap
 metadata:
   name: sandbox-gateway-config
   namespace: grasp-system
 data:
   config.yaml: |
-    server:
-      listen: ":8080"
     driver: kubernetes
     database:
-      driver: sqlite
-      path: /data/gateway.db
+      driver: postgres
+      dsn: postgresql://grasp_gateway@grasp-postgres:5432/grasp_gateway?sslmode=disable
     kubernetes:
       image: ghcr.io/cocofhu/universal-sandbox:5.2.0
       inCluster: true
@@ -23,7 +105,6 @@ data:
       storageClass: replace-with-your-storage-class
       imagePullSecret: ""  # optional Secret in grasp-sandboxes
       imagePullPolicy: IfNotPresent
-      enableLoadBalancer: false
       resources:
         default: {cpuCores: 2, memoryMB: 4096, diskGi: 25}
         max: {cpuCores: 8, memoryMB: 16384, diskGi: 500}
@@ -31,18 +112,6 @@ data:
       memoryRequestMB: 512
     orphanGC:
       enabled: false
----
-apiVersion: v1
-kind: PersistentVolumeClaim
-metadata:
-  name: sandbox-gateway-data
-  namespace: grasp-system
-spec:
-  accessModes: [ReadWriteOnce]
-  storageClassName: replace-with-your-storage-class
-  resources:
-    requests:
-      storage: 5Gi
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -65,26 +134,36 @@ spec:
       nodeSelector:
         kubernetes.io/os: linux
         kubernetes.io/arch: amd64
+      initContainers:
+        - name: wait-postgres
+          image: postgres:16
+          command: ["sh", "-ec", "until pg_isready -q -h grasp-postgres -U postgres; do sleep 2; done"]
       containers:
         - name: gateway
           image: ghcr.io/cocofhu/sandbox-gateway:5.2.0
           env:
+            - name: PGPASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: grasp-postgres
+                  key: GRASP_PG_RUNNER_PASSWORD
+            - name: GRASP_RUNNER_ID
+              value: cluster
+            - name: GRASP_RUNNER_SERVERS
+              value: https://grasp.example.com
             - name: SBGW_CONFIG
               value: /etc/sandbox-gateway/config.yaml
             - name: SBGW_API_KEYS
               valueFrom:
                 secretKeyRef:
                   name: grasp-secrets
-                  key: gateway-api-key
-          ports:
-            - name: http
-              containerPort: 8080
+                  key: runner-secret
           startupProbe:
-            httpGet: {path: /healthz, port: http}
+            exec: {command: ["/usr/local/bin/sandbox-gateway", "-healthcheck"]}
             periodSeconds: 5
             failureThreshold: 120
           readinessProbe:
-            httpGet: {path: /healthz, port: http}
+            exec: {command: ["/usr/local/bin/sandbox-gateway", "-healthcheck"]}
             periodSeconds: 5
           resources:
             requests: {cpu: 100m, memory: 128Mi}
@@ -93,28 +172,10 @@ spec:
             - name: config
               mountPath: /etc/sandbox-gateway
               readOnly: true
-            - name: data
-              mountPath: /data
       volumes:
         - name: config
           configMap:
             name: sandbox-gateway-config
-        - name: data
-          persistentVolumeClaim:
-            claimName: sandbox-gateway-data
----
-apiVersion: v1
-kind: Service
-metadata:
-  name: sandbox-gateway
-  namespace: grasp-system
-spec:
-  selector:
-    app: sandbox-gateway
-  ports:
-    - name: http
-      port: 8080
-      targetPort: http
 ---
 apiVersion: v1
 kind: ConfigMap
@@ -133,10 +194,13 @@ data:
       # Pod IPs change on restart, so avoid single /32 addresses. Use [] for direct access.
       trusted_proxies: ["192.0.2.0/24"]
     database:
-      path: /data/grasp.db
+      driver: postgres
+      dsn: postgresql://grasp@grasp-postgres:5432/grasp?sslmode=disable
     sandbox:
-      gateway_url: http://sandbox-gateway.grasp-system.svc.cluster.local:8080
-      gateway_transport: gateway
+      ssh_key_path: /run/grasp-keys/sandbox
+      runners:
+        - id: cluster
+          api_key_env: GRASP_RUNNER_SECRET
       sandbox_memory_mb: 0  # use the gateway's resource defaults
     # Local IDEs (VS Code / Cursor Remote-SSH) open sandboxes over SSH. An
     # Ingress only carries HTTP: enabling this also needs the grasp-ssh
@@ -145,19 +209,7 @@ data:
       enabled: false
       listen: ":2222"
       public_host: ssh.grasp.example.com
-      host_key_path: /data/ssh-gateway/host_ed25519_key  # on the PVC
----
-apiVersion: v1
-kind: PersistentVolumeClaim
-metadata:
-  name: grasp-data
-  namespace: grasp-system
-spec:
-  accessModes: [ReadWriteOnce]
-  storageClassName: replace-with-your-storage-class
-  resources:
-    requests:
-      storage: 20Gi
+      host_key_path: /run/grasp-keys/gateway
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -181,10 +233,22 @@ spec:
       nodeSelector:
         kubernetes.io/os: linux
         kubernetes.io/arch: amd64
+      initContainers:
+        - name: wait-postgres
+          image: postgres:16
+          command: ["sh", "-ec", "until pg_isready -q -h grasp-postgres -U postgres; do sleep 2; done"]
       containers:
         - name: grasp
           image: ghcr.io/cocofhu/grasp:5.2.0
+          envFrom:
+            - secretRef:
+                name: grasp-object-store
           env:
+            - name: PGPASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: grasp-postgres
+                  key: GRASP_PG_SERVER_PASSWORD
             - name: CONFIG_PATH
               value: /etc/grasp/config.yaml
             - name: GRASP_SECRETS_KEY
@@ -192,11 +256,11 @@ spec:
                 secretKeyRef:
                   name: grasp-secrets
                   key: secrets-key
-            - name: GRASP_SANDBOX_GATEWAY_API_KEY
+            - name: GRASP_RUNNER_SECRET
               valueFrom:
                 secretKeyRef:
                   name: grasp-secrets
-                  key: gateway-api-key
+                  key: runner-secret
           ports:
             - name: http
               containerPort: 8080
@@ -216,19 +280,20 @@ spec:
             - name: config
               mountPath: /etc/grasp
               readOnly: true
-            - name: data
-              mountPath: /data
-              subPath: db
-            - name: data
-              mountPath: /app/data
-              subPath: app-data
+            - name: ssh-keys
+              mountPath: /run/grasp-keys
+              readOnly: true
       volumes:
+        - name: ssh-keys
+          secret:
+            secretName: grasp-secrets
+            defaultMode: 0400
+            items:
+              - {key: sandbox, path: sandbox}
+              - {key: gateway, path: gateway}
         - name: config
           configMap:
             name: grasp-config
-        - name: data
-          persistentVolumeClaim:
-            claimName: grasp-data
 ---
 apiVersion: v1
 kind: Service
@@ -236,6 +301,22 @@ metadata:
   name: grasp
   namespace: grasp-system
 spec:
+  selector:
+    app: grasp
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http
+---
+# Machine links must register before /api/health is ready. Only the two
+# WebSocket paths below use this Service on the TLS ingress.
+apiVersion: v1
+kind: Service
+metadata:
+  name: grasp-links
+  namespace: grasp-system
+spec:
+  publishNotReadyAddresses: true
   selector:
     app: grasp
   ports:

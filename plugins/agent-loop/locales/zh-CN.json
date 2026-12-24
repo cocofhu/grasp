@@ -1,0 +1,24 @@
+{
+  "errors": {
+    "command_has_attachments": "请单独发送 /new 或 /compact，移除附件、引用和标注后再试",
+    "content_required": "消息不能为空",
+    "direct_preview_unavailable": "此应用当前没有可用的直连预览。",
+    "feedback_content_required": "请输入反馈内容或添加图片。",
+    "preview_feedback_unavailable": "预览反馈暂不可用。",
+    "skill_not_found": "当前 Agent 没有名为 \"{skill}\" 的 skill",
+    "skill_required": "请输入 /skill 和 skill 名称，可在名称后补充本轮任务",
+    "title_required": "标题不能为空"
+  },
+  "agentCapabilities": {
+    "tools": {
+      "set_preview": {
+        "label": "应用预览",
+        "desc": "在沙箱中运行应用，实时预览并选取元素。"
+      },
+      "agent_handoff": {
+        "label": "交接任务",
+        "desc": "由另一位助手在新会话中立即开始，可随时停止。"
+      }
+    }
+  }
+}

@@ -97,7 +97,7 @@ jobs:
           GOPROXY: https://proxy.golang.org|direct
         run: |
           set -euo pipefail
-          (cd server && go build ./...)
+          (go build ./...)
           (cd sandbox-gateway/gateway && go build ./...)
           (cd sandbox-gateway/sandbox && go build ./...)
       - name: Perform CodeQL analysis

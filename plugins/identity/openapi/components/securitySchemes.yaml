@@ -1,0 +1,5 @@
+ConversationDrawerWebSocket:
+  type: apiKey
+  in: header
+  name: Sec-WebSocket-Protocol
+  description: The list contains grasp-conversation-embed followed by the scoped drawer session token. Only grasp-conversation-embed is returned in the response.

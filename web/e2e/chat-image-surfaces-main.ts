@@ -1,14 +1,14 @@
 import '../src/styles/global.css'
 import { createApp, defineComponent, h, ref } from 'vue'
-import { i18n } from '../src/lib/shared/i18n'
-import { initLocale } from '../src/lib/shared/locale'
-import { setTheme } from '../src/lib/shared/theme'
-import PreviewFeedbackChat from '../src/components/run/PreviewFeedbackChat.vue'
+import { i18n } from '../src/plugins/api/shared/i18n'
+import { initLocale } from '../src/plugins/api/shared/locale'
+import { setTheme } from '../src/plugins/api/shared/theme'
+import PreviewFeedbackChat from '../../plugins/conversation/web/components/conversation/PreviewFeedbackChat.vue'
 import ParagraphInput from '../src/components/ui/ParagraphInput.vue'
 import ChatImageThumb from '../src/components/ui/ChatImageThumb.vue'
 import ChatImagePreviewModal from '../src/components/ui/ChatImagePreviewModal.vue'
-import { useChatImagePreview } from '../src/lib/composables/useChatImagePreview'
-import type { ClarifyImage } from '../src/lib/shared/types'
+import { useChatImagePreview } from '../src/plugins/api/composables/useChatImagePreview'
+import type { ClarifyImage } from '../src/plugins/api/shared/types'
 
 initLocale()
 setTheme('light')
@@ -104,8 +104,7 @@ const App = defineComponent({
               { class: 'max-w-xl', 'data-testid': 'surf-panel-feedback' },
               [
                 h(PreviewFeedbackChat, {
-                  runId: 'run-1',
-                  nodeId: 'preview-1',
+                  sessionId: 'run-1',
                   selector: 'button.surf.active',
                   elementImage: { data: PNG_B, mimeType: 'image/png', name: '元素截图.png' },
                   text: fbText.value,

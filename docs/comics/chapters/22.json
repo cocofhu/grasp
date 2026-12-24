@@ -2,100 +2,8 @@
   "number": 22,
   "season": 5,
   "title": {"zh-CN": "通知、用量与审计", "en": "Notifications, usage, and auditing"},
-  "description": {"zh-CN": "用看板、消息和审计记录追踪任务。", "en": "Track work through the board, notifications, usage records, and the audit log."},
+  "description": {"zh-CN": "用通知、用量统计和审计日志追踪任务。", "en": "Track work through notifications, usage records, and the audit log."},
   "episodes": [
-    {
-      "id": "421",
-      "zh-CN": {
-        "title": "早会 10 秒看看板",
-        "summary": "早会十秒甩出看板三栏，在跑、卡脖、交货全看清！",
-        "dialogue": [
-          [["DeepSeek娘", "等我五分钟！我在二十个标签页里抄谁卡住了……"]],
-          [["千问娘", "别翻标签页啦！甩出『看板』，十秒讲清全队战况！"]],
-          [["海螺娘", "哇这三栏排得跟作战沙盘一样清爽，都看啥呀？"]],
-          [["千问娘", "左看在跑、中揪审批卡脖、右秀刚交货，十秒收工！"]]
-        ]
-      },
-      "en": {
-        "title": "10-Second Standup Kanban",
-        "summary": "Run standups in 10 seconds with Kanban: Running, Waiting Human, Completed!",
-        "dialogue": [
-          [["DeepSeek-chan", "Give me five minutes! I'm checking twenty tabs to see who's blocked..."]],
-          [["Qwen-chan", "Ditch the tabs! Open Kanban and brief the whole squad in ten seconds!"]],
-          [["MiniMax-chan", "Whoa, it looks like a tactical map! What are those three columns?"]],
-          [["Qwen-chan", "Running on the left, human blockers center, recent deliveries right—done in 10s!"]]
-        ]
-      }
-    },
-    {
-      "id": "422",
-      "zh-CN": {
-        "title": "从看板一秒跳审批现场",
-        "summary": "看板卡片就是任意门，点开直通审批批完秒回！",
-        "dialogue": [
-          [["DeepSeek娘", "先抄下这32位ID，再关看板去待办列表慢慢搜……"]],
-          [["Gemini娘", "啥年代了还手抄ID？看板卡片本身就是任意门呀！"]],
-          [["DeepSeek娘", "咦？一脚直接蹦进澄清、复审和门禁现场了？！"]],
-          [["Gemini娘", "点卡直通现场、批完秒回看板，省力又丝滑！"]]
-        ]
-      },
-      "en": {
-        "title": "One-Click Kanban Jump",
-        "summary": "Kanban cards are warp portals—click straight to approval and bounce right back!",
-        "dialogue": [
-          [["DeepSeek-chan", "Let me copy this 32-char ID, close Kanban, and search the inbox..."]],
-          [["Gemini-chan", "Copying IDs by hand?! Every Kanban card is a warp portal!"]],
-          [["DeepSeek-chan", "Wait—one click jumped straight into the clarify and approval gate?!"]],
-          [["Gemini-chan", "Click to jump straight in, approve, and bounce right back—effortless!"]]
-        ]
-      }
-    },
-    {
-      "id": "423",
-      "zh-CN": {
-        "title": "翻旧账去「全部运行」",
-        "summary": "看板看当下热单，翻陈年旧账去「全部运行」三连筛！",
-        "dialogue": [
-          [["DeepSeek娘", "两周前跑挂的支付重构咋不见了？被系统吃了吗？！"]],
-          [["Kimi娘", "看板只摆当下热单保清爽，翻旧账得进大账房呀！"]],
-          [["DeepSeek娘", "这么多记录，找两周前那单岂不是要滚断滚轮？"]],
-          [["Kimi娘", "按工作流、状态、时间三连筛，陈年旧账秒现原形！"]]
-        ]
-      },
-      "en": {
-        "title": "Find History in All Runs",
-        "summary": "Kanban shows live action; search old runs with 3 filters in All Runs!",
-        "dialogue": [
-          [["DeepSeek-chan", "Where's the payment run that failed two weeks ago?! Did Grasp eat it?!"]],
-          [["Kimi-chan", "Kanban stays clean with fresh runs—digging old history belongs in All Runs!"]],
-          [["DeepSeek-chan", "So many records! Will I break my scroll wheel finding two weeks ago?"]],
-          [["Kimi-chan", "Filter by workflow, status, and time—old runs pop straight to the top!"]]
-        ]
-      }
-    },
-    {
-      "id": "424",
-      "zh-CN": {
-        "title": "铃铛通知只报大事",
-        "summary": "顶栏铃铛不报琐碎过程，只响在终态与等你拍板！",
-        "dialogue": [
-          [["豆包娘", "三个AI狂敲命令，每敲一条弹红点我不得被叮疯？！"]],
-          [["Kimi娘", "放心！顶栏小铃铛极克制，琐碎过程绝不轰炸你！"]],
-          [["豆包娘", "哟，它到底挑哪些大事才肯摇铃叫我呀？"]],
-          [["Kimi娘", "只报完成、失败、取消和等待人工，一响必有正事！"]]
-        ]
-      },
-      "en": {
-        "title": "Bell Rings for Big Events",
-        "summary": "The top bell skips noisy steps—it only rings on final states and approvals!",
-        "dialogue": [
-          [["Doubao-chan", "Three AIs running commands nonstop—won't notification pings drive me crazy?!"]],
-          [["Kimi-chan", "Relax! The top-bar bell is super quiet—it never spams tiny steps!"]],
-          [["Doubao-chan", "Ooh, one neat ping! Which events actually make this bell ring?"]],
-          [["Kimi-chan", "Only Completed, Failed, Cancelled, and Waiting Human—every chime truly matters!"]]
-        ]
-      }
-    },
     {
       "id": "425",
       "zh-CN": {
@@ -189,36 +97,13 @@
       }
     },
     {
-      "id": "429",
-      "zh-CN": {
-        "title": "按来源拆账",
-        "summary": "按时间与来源拆账，Workflow和Solo一清二楚！",
-        "dialogue": [
-          [["千问娘", "月底500刀账单，咋分清是Solo聊的还是工作流跑的？"]],
-          [["GPT娘", "别拿算盘硬加！统计页自带来源拆账，一秒拆清楚！"]],
-          [["千问娘", "还能叠加本周、本月时间范围一键拉对比呀！"]],
-          [["GPT娘", "时间范围加来源一键拆分，Solo和工作流账清清楚楚！"]]
-        ]
-      },
-      "en": {
-        "title": "Split Costs by Source",
-        "summary": "Filter Usage Stats by date and source to split Workflow and Solo bills cleanly!",
-        "dialogue": [
-          [["Qwen-chan", "How do I split this $500 bill between Solo chats and Workflows?!"]],
-          [["GPT-chan", "Put the abacus down! Usage Stats splits cost by source in one click!"]],
-          [["Qwen-chan", "Ooh, you can even stack weekly or monthly ranges to compare instantly!"]],
-          [["GPT-chan", "Combine date range and source filters—Workflow vs Solo costs stay crystal clear!"]]
-        ]
-      }
-    },
-    {
       "id": "430",
       "zh-CN": {
         "title": "揪吞金兽回合",
         "summary": "账单飙升别瞎猜，顺统计一路下钻到回合揪吞金兽！",
         "dialogue": [
           [["千问娘", "救命！下午曲线狂飙100万Token，哪一单藏着吞金兽？！"]],
-          [["Kimi娘", "别在群里审犯人！顺着模型和运行明细逐层下钻！"]],
+          [["Kimi娘", "别在群里审犯人！顺着模型和会话明细逐层下钻！"]],
           [["DeepSeek娘", "呜哇被抓包了！我第4回合狂读大日志还返工五次！"]],
           [["千问娘", "从曲线下钻到回合抓病根，治账单飙升绝不瞎猜！"]]
         ]
@@ -227,8 +112,8 @@
         "title": "Catch Token-Eating Turns",
         "summary": "Never guess at billing spikes—drill down from chart to turn and find the culprit!",
         "dialogue": [
-          [["Qwen-chan", "Help! Usage spiked by 1M tokens—which run hides the money-eater?!"]],
-          [["Kimi-chan", "Don't grill the group chat! Drill down from model to run details!"]],
+          [["Qwen-chan", "Help! Usage spiked by 1M tokens—which session hides the money-eater?!"]],
+          [["Kimi-chan", "Don't grill the group chat! Drill down from model to session details!"]],
           [["DeepSeek-chan", "Caught red-handed! Turn 4 swallowed a 500MB log and looped five times!"]],
           [["Qwen-chan", "Drill from spike straight down to the turn—fix root causes, never guess!"]]
         ]
@@ -296,7 +181,7 @@
         "title": "Price Edits Recalculate History",
         "summary": "The ledger stores raw tokens—updating rates dynamically recalculates past bills!",
         "dialogue": [
-          [["DeepSeek-chan", "Yesterday's run changed from $2 to $1.50! Was the ledger tampered with?!"]],
+          [["DeepSeek-chan", "Yesterday's session changed from $2 to $1.50! Was the ledger tampered with?!"]],
           [["Kimi-chan", "Ledger stayed untouched! It stores raw tokens and computes cost on query!"]],
           [["Qwen-chan", "So if we negotiate a discount or fix a typo, the whole month updates?"]],
           [["Kimi-chan", "True raw ledger plus live pricing—fix rates once, history recalculates instantly!"]]
@@ -369,29 +254,6 @@
           [["Qwen-chan", "Count ledger two! Pricing fuel without car rental wrecks your ROI math!"]],
           [["GLM-chan", "Oh right—sandboxes bill by runtime too! How do we combine true cost?"]],
           [["GPT-chan", "Add LLM token cost plus cloud sandbox runtime—that's your true per-task ROI!"]]
-        ]
-      }
-    },
-    {
-      "id": "437",
-      "zh-CN": {
-        "title": "审计专治甩锅",
-        "summary": "设置审计按秒记录发布、接管与审批，专治团队甩锅！",
-        "dialogue": [
-          [["DeepSeek娘", "昨晚谁把订单流改坏发布了？"], ["Grok娘", "反正肯定不是我！"]],
-          [["Kimi娘", "在Grasp里想甩锅？先问问『设置→审计』答不答应！"]],
-          [["DeepSeek娘", "哇变更、接管、审批和MCP调用，按秒全留痕啊！"]],
-          [["Kimi娘", "铁证按秒留痕，专治口头甩锅和『我没动过』！"]]
-        ]
-      },
-      "en": {
-        "title": "Audit Ends Blame Games",
-        "summary": "Settings -> Audit logs publishes, takeovers, and approvals to the second—zero blame games!",
-        "dialogue": [
-          [["DeepSeek-chan", "Who broke and published the order workflow last night?!"], ["Grok-chan", "Hey, it definitely wasn't me!"]],
-          [["Kimi-chan", "Playing the blame game in Grasp? Ask Settings -> Audit first!"]],
-          [["DeepSeek-chan", "Whoa! Edits, takeovers, approvals, and MCP calls are logged to the second!"]],
-          [["Kimi-chan", "Second-level audit trails cure 'I never touched it' excuses for good!"]]
         ]
       }
     },

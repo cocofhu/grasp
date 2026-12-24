@@ -4,6 +4,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -25,10 +26,15 @@ func TestBackendDefaultsAndIsolation(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if c.DefaultImage() != "universal-sandbox:local" || c.Server.Listen != ":8080" || c.Database.Driver != "sqlite" || c.Database.Path != "gateway.db" {
+		if c.DefaultImage() != "universal-sandbox:local" || c.Database.Driver != "postgres" || c.Database.DSN != "postgresql://grasp_gateway@127.0.0.1:15432/grasp_gateway?sslmode=disable" {
 			t.Fatal("incorrect defaults")
 		}
 		cpu, mem, disk, err := c.ResourcePolicy().Resolve(c.DefaultImage(), 0, 0, 0)
+		if err == nil {
+			if err := c.ResourcePolicy().ValidateSaved(c.DefaultImage(), cpu, mem, disk); err != nil {
+				t.Fatalf("%s cannot start its own defaults: %v", driver, err)
+			}
+		}
 		if driver == "docker" && (err != nil || cpu != 0 || mem != 0 || disk != 0) {
 			t.Fatal("docker sandboxes must default to unlimited resources")
 		}
@@ -38,7 +44,7 @@ func TestBackendDefaultsAndIsolation(t *testing.T) {
 		if c.FinalizeTimeout() != 20*time.Minute || c.OrphanGCInterval() != 5*time.Minute || c.OrphanGCMinAge() != 10*time.Minute {
 			t.Fatal("incorrect timeouts")
 		}
-		if driver == "docker" && (c.Kubernetes != nil || c.E2B != nil || c.Docker.BindIP != "127.0.0.1") {
+		if driver == "docker" && (c.Kubernetes != nil || c.E2B != nil) {
 			t.Fatal("backend defaults leaked")
 		}
 		if driver == "kubernetes" && (c.Docker != nil || c.E2B != nil || c.Kubernetes.StorageClass != "") {
@@ -60,7 +66,7 @@ func TestStrictConfiguration(t *testing.T) {
 		"driver: unknown", "driver: [broken", "driver: docker\n---\ndriver: docker",
 		"driver: docker\ne2b: {}", "driver: kubernetes\ndocker: {}", "driver: docker\nkubernetes: {}", "driver: docker\ndocker: null",
 		"image: {ref: old}", "profiles: {}", "driver: docker\ndocker: {imag: typo}",
-		"driver: e2b\ne2b: {domain: e2b.app}", "database: {driver: invalid}",
+		"driver: e2b\ne2b: {domain: e2b.app}", "database: {driver: invalid}", "database: {path: /tmp/unsupported.db}",
 		"docker: {image: ''}", "docker: {profiles: {universal: {image: ''}}}", "docker: {profiles: {'': {image: x}}}",
 		"docker: {resources: {default: {memoryMB: -1}}}", "docker: {resources: {default: {cpuCores: 9}}}",
 		"docker: {resources: {max: {memoryMB: 0}}}",
@@ -89,6 +95,50 @@ func TestStrictConfiguration(t *testing.T) {
 	}
 }
 
+func TestDatabaseDriverSelection(t *testing.T) {
+	t.Setenv("SBGW_DB_DRIVER", "")
+	for _, tc := range []struct {
+		name, fields, dsn string
+		valid             bool
+	}{
+		{"default", "", "", true},
+		{"PostgreSQL keywords", "driver: postgres", "host=db dbname=gateway", true},
+		{"MySQL DSN", "driver: mysql", "user:pass@tcp(db:3306)/gateway", true},
+		{"MySQL fields", "driver: mysql, host: db, user: user, name: gateway", "", true},
+		{"implicit PostgreSQL", "", "postgres://user@db/gateway", true},
+		{"reject SQLite", "driver: sqlite", "", false},
+		{"SQLite with DSN", "driver: sqlite", "user:pass@tcp(db:3306)/gateway", false},
+		{"PostgreSQL without DSN", "driver: postgres", "  ", false},
+		{"MySQL without DSN or fields", "driver: mysql", "", false},
+		{"incomplete MySQL fields", "driver: mysql, host: db", "", false},
+		{"PostgreSQL with MySQL host", "host: db", "", false},
+		{"PostgreSQL with MySQL fields", "driver: postgres, port: 3306", "postgres://user@db/gateway", false},
+		{"mixed MySQL options", "driver: mysql, host: db", "user:pass@tcp(db:3306)/gateway", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("SBGW_DB_DSN", tc.dsn)
+			cfg, err := loadYAML(t, "database: {"+tc.fields+"}")
+			if !tc.valid {
+				if err == nil || !strings.Contains(err.Error(), "database.") ||
+					(strings.TrimSpace(tc.dsn) != "" && strings.Contains(err.Error(), tc.dsn)) {
+					t.Fatalf("expected a database error without connection details, got %v", err)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			dsn := tc.dsn
+			if cfg.Database.Driver == "postgres" && dsn == "" {
+				dsn = "postgresql://grasp_gateway@127.0.0.1:15432/grasp_gateway?sslmode=disable"
+			}
+			if cfg.Database.DSN != dsn {
+				t.Fatal("unexpected database configuration")
+			}
+		})
+	}
+}
+
 func TestLoadPostgresDatabase(t *testing.T) {
 	t.Setenv("SBGW_DB_DSN", "postgresql://user@db/gateway")
 	cfg, err := loadYAML(t, "database: {driver: postgres}")
@@ -113,10 +163,9 @@ func TestRemovedEnvironmentNamesTheirReplacement(t *testing.T) {
 }
 func TestBackendYAMLAndEnvironment(t *testing.T) {
 	t.Setenv("SBGW_DRIVER", "kubernetes")
-	t.Setenv("SBGW_LISTEN", ":7777")
 	for k, v := range map[string]string{
-		"SBGW_DB_DRIVER": "mysql", "SBGW_DB_PATH": "custom.db", "SBGW_DB_DSN": "test-dsn", "SBGW_DB_HOST": "db", "SBGW_DB_PORT": "3307", "SBGW_DB_USER": "user", "SBGW_DB_PASSWORD": "test-password", "SBGW_DB_NAME": "name",
-		"SBGW_API_KEYS": "first, second, ,third", "SBGW_K8S_IMAGE": "custom:image", "SBGW_K8S_IN_CLUSTER": "true", "SBGW_K8S_KUBECONFIG": "/kube", "SBGW_K8S_NAMESPACE": "custom", "SBGW_K8S_ENABLE_LB": "false", "SBGW_K8S_STORAGE_CLASS": "fast", "SBGW_K8S_IMAGE_PULL_POLICY": "Always",
+		"SBGW_DB_DRIVER": "mysql", "SBGW_DB_HOST": "db", "SBGW_DB_PORT": "3307", "SBGW_DB_USER": "user", "SBGW_DB_PASSWORD": "test-password", "SBGW_DB_NAME": "name",
+		"SBGW_API_KEYS": "first, second, ,third", "SBGW_K8S_IMAGE": "custom:image", "SBGW_K8S_IN_CLUSTER": "true", "SBGW_K8S_KUBECONFIG": "/kube", "SBGW_K8S_NAMESPACE": "custom", "SBGW_K8S_STORAGE_CLASS": "fast", "SBGW_K8S_IMAGE_PULL_POLICY": "Always",
 		"SBGW_ORPHAN_GC_ENABLED": "true", "SBGW_ORPHAN_GC_INTERVAL_SEC": "60", "SBGW_ORPHAN_GC_MIN_AGE_SEC": "0", "SBGW_FINALIZE_TIMEOUT_SEC": "100", "SBGW_LOG_LEVEL": "info", "SBGW_LOG_PRETTY": "false", "SBGW_CONFIG": "unused",
 	} {
 		t.Setenv(k, v)
@@ -134,13 +183,13 @@ kubernetes:
 	if err != nil {
 		t.Fatal(err)
 	}
-	if c.DefaultImage() != "custom:image" || c.Server.Listen != ":7777" || c.Database.Driver != "mysql" || c.Database.Port != 3307 || len(c.Auth.APIKeys) != 3 {
+	if c.DefaultImage() != "custom:image" || c.Database.Driver != "mysql" || c.Database.Port != 3307 || len(c.Auth.APIKeys) != 3 {
 		t.Fatal("environment overlay failed")
 	}
 	if c.Kubernetes.CPURequestCores != 0 || c.Kubernetes.MemoryRequestMB != 0 || c.Kubernetes.Resources.Default.DiskGi != 50 || c.Kubernetes.PVCAnnotations["example.com/owner"] != "gateway" {
 		t.Fatal("YAML overwritten by defaults")
 	}
-	if !c.Kubernetes.InCluster || c.Kubernetes.EnableLoadBalancer || c.Kubernetes.StorageClass != "fast" || c.EnvironmentProfiles()["universal"].Image != "custom:image" {
+	if !c.Kubernetes.InCluster || c.Kubernetes.StorageClass != "fast" || c.EnvironmentProfiles()["universal"].Image != "custom:image" {
 		t.Fatal("backend overlay failed")
 	}
 	if _, err := loadYAML(t, "driver: docker"); err == nil {
@@ -158,66 +207,14 @@ func TestEnvironmentRejectsTyposInactiveBackendsAndBadValues(t *testing.T) {
 	}
 	t.Setenv("SBGW_DOCKER_IMAGE", "custom:image")
 	t.Setenv("SBGW_DOCKER_NETWORK", "test-net")
-	t.Setenv("SBGW_DOCKER_BIND_IP", "0.0.0.0")
 	t.Setenv("SBGW_DB_PORT", "")
 	t.Setenv("SBGW_ORPHAN_GC_ENABLED", "")
 	t.Setenv("SBGW_API_KEYS", "")
 	c, err := Load("")
-	if err != nil || c.DefaultImage() != "custom:image" || c.Docker.Network != "test-net" || c.Docker.BindIP != "0.0.0.0" {
+	if err != nil || c.DefaultImage() != "custom:image" || c.Docker.Network != "test-net" {
 		t.Fatal("docker overrides failed")
 	}
 }
-func TestPortsConfigAll(t *testing.T) {
-	p := PortsConfig{
-		Session: 8765, CodeServer: 8744, SSH: 22, CDP: 9222, NoVNC: 6080,
-		App: []int{80, 80, 0, -1, 443},
-	}
-	assertUnique := func(t *testing.T, got []int, want []int, forbid []int) {
-		t.Helper()
-		seen := map[int]int{}
-		for _, v := range got {
-			seen[v]++
-		}
-		for _, w := range want {
-			if seen[w] != 1 {
-				t.Fatalf("port %d count=%d in %v", w, seen[w], got)
-			}
-		}
-		for _, f := range forbid {
-			if seen[f] != 0 {
-				t.Fatalf("port %d must not be in publish set %v", f, got)
-			}
-		}
-		if len(got) != len(want) {
-			t.Fatalf("len=%d want %d %v", len(got), len(want), got)
-		}
-	}
-
-	// Public is the external publish set: session/ide/ssh/app only.
-	// 9222/6080 must not be treated as host/LB publish ports (g1.1).
-	assertUnique(t, p.Public(), []int{8765, 8744, 22, 80, 443}, []int{9222, 6080})
-
-	internal := p.Internal()
-	seenI := map[int]int{}
-	for _, v := range internal {
-		seenI[v]++
-	}
-	if seenI[9222] != 1 || seenI[6080] != 1 || len(internal) != 2 {
-		t.Fatalf("Internal=%v want 9222 and 6080 once each", internal)
-	}
-
-	listen := p.Listen()
-	seenL := map[int]int{}
-	for _, v := range listen {
-		seenL[v]++
-	}
-	for _, w := range []int{8765, 8744, 22, 80, 443, 9222, 6080} {
-		if seenL[w] != 1 {
-			t.Fatalf("Listen missing %d in %v", w, listen)
-		}
-	}
-}
-
 func TestPublishedBackendExamplesLoad(t *testing.T) {
 	for driver, path := range map[string]string{
 		"docker":     "../../config.docker.example.yaml",
@@ -229,7 +226,7 @@ func TestPublishedBackendExamplesLoad(t *testing.T) {
 				t.Setenv("SBGW_E2B_API_KEY", "test-key")
 			}
 			c, err := Load(path)
-			if err != nil || c.Driver != driver {
+			if err != nil || c.Driver != driver || c.Database.Driver != "postgres" || !strings.Contains(c.Database.DSN, "/grasp_gateway?") {
 				t.Fatalf("example failed: %v", err)
 			}
 			if _, _, _, err := c.ResourcePolicy().Resolve(c.DefaultImage(), 0, 0, 0); err != nil {
@@ -264,12 +261,70 @@ func TestKubernetesDeploymentConfigLoads(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if c.Driver != "kubernetes" || c.DefaultImage() != "ghcr.io/cocofhu/universal-sandbox:5.2.0" || c.Kubernetes.EnableLoadBalancer {
+		if c.Database.Driver != "postgres" || c.Database.DSN != "postgresql://grasp_gateway@grasp-postgres:5432/grasp_gateway?sslmode=disable" {
+			t.Fatal("Kubernetes Runner must use the dedicated PostgreSQL database")
+		}
+		if c.Driver != "kubernetes" || c.DefaultImage() != "ghcr.io/cocofhu/universal-sandbox:5.2.0" {
 			t.Fatal("incorrect deployment configuration")
 		}
 		cpu, memory, disk, err := c.ResourcePolicy().Resolve(c.DefaultImage(), 0, 0, 0)
 		if err != nil || cpu != 2 || memory != 4096 || disk != 25 {
 			t.Fatal("incorrect deployment resource defaults")
+		}
+		return
+	}
+}
+
+func TestListenerSettingsRejected(t *testing.T) {
+	for _, key := range []string{"SBGW_K8S_ENABLE_LB", "SBGW_DOCKER_BIND_IP", "SBGW_LISTEN"} {
+		t.Run(key, func(t *testing.T) {
+			t.Setenv(key, "1")
+			if _, err := loadYAML(t, "driver: docker"); err == nil {
+				t.Fatal("retired switch accepted")
+			}
+		})
+	}
+}
+
+func TestKubernetesRoleAllowsReleaseAndRecovery(t *testing.T) {
+	f, err := os.Open("../../../deploy/k8s/rbac.example.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	decoder := yaml.NewDecoder(f)
+	for {
+		var manifest struct {
+			Kind     string
+			Metadata struct{ Name, Namespace string }
+			Rules    []struct {
+				Groups    []string `yaml:"apiGroups"`
+				Resources []string
+				Verbs     []string
+			}
+		}
+		if err := decoder.Decode(&manifest); err == io.EOF {
+			t.Fatal("missing sandbox Runner role")
+		} else if err != nil {
+			t.Fatal(err)
+		}
+		if manifest.Kind != "Role" || manifest.Metadata.Name != "sandbox-gateway" || manifest.Metadata.Namespace != "grasp-sandboxes" {
+			continue
+		}
+		allowed := func(resource, verb string) bool {
+			for _, rule := range manifest.Rules {
+				if slices.Contains(rule.Groups, "") && slices.Contains(rule.Resources, resource) && slices.Contains(rule.Verbs, verb) {
+					return true
+				}
+			}
+			return false
+		}
+		// Verify deletion of the named secret and clean up any orphaned pods.
+		if !allowed("secrets", "get") || !allowed("pods", "delete") {
+			t.Error("Runner cannot confirm workload cleanup")
+		}
+		if allowed("secrets", "list") || allowed("services", "create") {
+			t.Error("Runner does not need a secret inventory or sandbox Services")
 		}
 		return
 	}

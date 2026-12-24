@@ -4,20 +4,20 @@ import { Badge, C, Card, Cursor, FONT, Hud, Icon, Lang, Logo, MONO, Scene, Step,
 
 const T = {
   zh: {
-    label: "Grasp · 查看工作区改动", title: "Solo · 设置页深色模式", changes: "更改", total: "累计改动 · 自首次检出", files: "文件", turn: "本轮改动", turnSub: "最近一轮前后对比",
+    label: "Grasp · 查看工作区改动", title: "Conversation · 设置页深色模式", changes: "更改", total: "累计改动 · 自首次检出", files: "文件", turn: "本轮改动", turnSub: "最近一轮前后对比",
     workspace: "工作区", current: "当前沙箱", archived: "归档 · 11-29 18:40", reply: "已把开关移到外观页，并补了对比度测试。",
     steps: [
-      ["打开「更改」", "在 Solo 或运行详情右上角打开，按仓库看分支和累计增删。", "更改"],
+      ["打开「更改」", "在会话右上角打开，按仓库看分支和累计增删。", "更改"],
       ["逐文件看差异", "点进仓库看每个文件的差异，带语法高亮和增删标记。", "差异"],
       ["只看本轮改动", "输入框上方的「本轮改动」对比最近一轮开始前后的文件。", "本轮"],
       ["切换工作区", "有多个工作区时切换查看；沙箱释放后仍能看最近的归档。", "工作区"],
     ],
   },
   en: {
-    label: "Grasp · Workspace changes", title: "Solo · Dark mode for settings", changes: "Changes", total: "Total · since first checkout", files: "Files", turn: "This turn", turnSub: "Before and after the last turn",
+    label: "Grasp · Workspace changes", title: "Conversation · Dark mode for settings", changes: "Changes", total: "Total · since first checkout", files: "Files", turn: "This turn", turnSub: "Before and after the last turn",
     workspace: "Workspace", current: "Current sandbox", archived: "Archive · 11-29 18:40", reply: "Moved the toggle to Appearance and added a contrast test.",
     steps: [
-      ["Open Changes", "Open it top-right in Solo or a run to see branches and totals per repository.", "Changes"],
+      ["Open Changes", "Open it at the top right of your session to see branches and totals per repository.", "Changes"],
       ["Diff each file", "Open a repository to see each file's diff with syntax highlighting.", "Diff"],
       ["Only this turn", "This turn above the composer compares files before and after the last turn.", "Turn"],
       ["Switch workspaces", "Switch between workspaces; the latest archive stays viewable after release.", "Workspace"],

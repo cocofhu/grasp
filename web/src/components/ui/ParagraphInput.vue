@@ -1,25 +1,25 @@
 <script setup lang="ts">
-import AttachmentDropZone from '@/components/chat/AttachmentDropZone.vue'
-import ChatFileAttachment from '@/components/chat/ChatFileAttachment.vue'
-import ChatAttachmentDetails from '@/components/chat/ChatAttachmentDetails.vue'
+import AttachmentDropZone from '@/components/ui/AttachmentDropZone.vue'
+import ChatFileAttachment from '@/components/ui/ChatFileAttachment.vue'
+import ChatAttachmentDetails from '@/components/ui/ChatAttachmentDetails.vue'
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import Icon from '@/components/ui/Icon.vue'
 import ChatImageThumb from '@/components/ui/ChatImageThumb.vue'
 import ChatImagePreviewModal from '@/components/ui/ChatImagePreviewModal.vue'
-import { imgSrc } from '@/lib/shared/compositeText'
-import { useChatImagePreview } from '@/lib/composables/useChatImagePreview'
-import { useImageAttachments } from '@/lib/composables/useImageAttachments'
-import { attachmentDisplayName, isImageAttachment } from '@/lib/shared/attachments'
-import type { ClarifyImage } from '@/lib/shared/types'
-import type { MessageReference } from '@/lib/api/apiTypes'
-import type { ReferenceDropOutcome } from '@/lib/solo/referenceDrag'
+import { imgSrc } from '@/plugins/api/shared/imageSource'
+import { useChatImagePreview } from '@/plugins/api/composables/useChatImagePreview'
+import { useImageAttachments } from '@/plugins/api/composables/useImageAttachments'
+import { attachmentDisplayName, isImageAttachment } from '@/plugins/api/shared/attachments'
+import type { ClarifyImage } from '@/plugins/api/shared/types'
+import type { MessageReference } from '@/plugins/api/transport/apiTypes'
+import type { ReferenceDropOutcome } from '@/plugins/api/reference'
 import {
   applyComposerAutoGrow,
   PARAGRAPH_AUTO_GROW_MAX,
   PARAGRAPH_AUTO_GROW_MIN,
   PARAGRAPH_AUTO_GROW_MIN_COMPACT,
-} from '@/lib/inbox/composerAutoGrow'
+} from '@/plugins/api/shared/composerAutoGrow'
 import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 
 const props = defineProps<{
@@ -32,7 +32,7 @@ const props = defineProps<{
    * Attach stays in the shell toolbar via pickFiles().
    */
   embedded?: boolean
-  /** Height-constrained hosts (mobile gate drawer): start at two lines, still auto-grows. */
+  /** Height-constrained hosts (mobile drawer): start at two lines, still auto-grows. */
   compact?: boolean
   /** Accepts dragged references; see AttachmentDropZone. */
   acceptReference?: (ref: MessageReference) => ReferenceDropOutcome

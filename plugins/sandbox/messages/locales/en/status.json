@@ -1,0 +1,8 @@
+{
+  "cleanup_pending": "Cleaning up resources did not finish and will be retried: {{.Detail}}",
+  "reclaim_incomplete": "Saving or releasing did not finish; you can retry: {{.Detail}}",
+  "restart_reconciled": "A server restart interrupted the operation; the environment state was checked.",
+  "restore_incomplete_kept": "Restoring did not finish; the restore point is kept: {{.Detail}}",
+  "turn_interrupted": "{{if .Cause}}{{.Cause}}: {{end}}The sandbox turn was interrupted and did not finish.",
+  "turn_refused": "The Agent refused this turn (stopReason=refusal)."
+}

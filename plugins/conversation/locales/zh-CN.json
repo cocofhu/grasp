@@ -1,0 +1,744 @@
+{
+  "errors": {
+    "attachment_not_found": "找不到该附件。",
+    "client_message_id_invalid": "消息 ID 必须是 UUID。",
+    "conversation_queue_full": "会话排队已满，请稍候",
+    "conversation_unavailable": "会话服务暂不可用。",
+    "dashboard_unavailable": "概览面板暂不可用。",
+    "notification_session_required": "请选择此通知关联的会话。",
+    "notifications_unavailable": "通知服务暂不可用。",
+    "queue_full": "消息队列已满，请稍候",
+    "queue_item_active": "这条消息已开始处理。",
+    "queue_item_cannot_remove": "这条消息正在处理，无法从队列中移除。",
+    "queue_item_id_required": "请选择一条排队中的消息。",
+    "queue_order_duplicate": "调整顺序时，每条排队消息只能出现一次。",
+    "queue_order_incomplete": "队列已变化，请刷新后再调整消息顺序。",
+    "queue_order_required": "请提供排队消息的新顺序。",
+    "reference_scope_unavailable": "此预览无法搜索引用。",
+    "session_busy": "请等待当前回复结束后再停止",
+    "session_close_required": "请先关闭会话再删除",
+    "session_closed": "会话已关闭，请先重新启动",
+    "session_error": "沙箱不可用，请重新启动会话",
+    "session_not_found": "会话不存在",
+    "session_recovering": "工作区和消息队列正在恢复，请稍后重试",
+    "stats_range_invalid": "Token 用量统计的日期范围无效。",
+    "stats_timezone_invalid": "请选择有效的 Token 用量统计时区。",
+    "stats_window_invalid": "请选择有效的 Token 用量统计时段。",
+    "steer_delivery_unknown": "无法确认 Agent 是否收到了这条插话。请先检查会话记录，避免重复发送。",
+    "token_pricing_invalid": "Token 价格设置无效。",
+    "token_stats_timeout": "Token 用量查询超时，请重试。",
+    "turn_not_found": "排队消息不存在",
+    "utc_offset_invalid": "UTC 偏移量必须是整数分钟。"
+  },
+  "pages": {
+    "tokenAnalytics": {
+      "sourceConversation": "会话",
+      "accountingIncomplete": "部分回合的用量缺失、尚未同步或来自未核验的历史记录，当前统计值可能与实际消耗存在差异。",
+      "title": "用量统计",
+      "analysisRange": "分析范围",
+      "unknownBadge": "未知",
+      "sections": {
+        "overview": "用量概览",
+        "overviewHint": "当前筛选范围内已上报的用量",
+        "breakdown": "构成与排行",
+        "patterns": "时段与执行分析",
+        "details": "模型与会话明细"
+      },
+      "loading": "正在加载…",
+      "loadFailed": "加载失败，请重试",
+      "retry": "重试",
+      "emptyTitle": "暂无 Token 数据",
+      "emptyHint": "当前筛选条件下没有已上报的 Token 用量；未上报不会显示为 0",
+      "clearFilters": "清除筛选",
+      "modelAll": "模型：全部",
+      "kpiTotal": "总 Token",
+      "kpiInOutCache": "输入 / 输出",
+      "kpiScope": "已上报会话",
+      "kpiModels": "{n} 个模型",
+      "noPrev": "—",
+      "linePrevWindow": "上一周期",
+      "lineModes": {
+        "total": "总量（对比上一周期）",
+        "model": "按模型",
+        "cost": "费用与缓存命中"
+      },
+      "areaModes": {
+        "source": "按来源",
+        "comp": "按输入/输出/缓存",
+        "status": "按成功/失败"
+      },
+      "barDimensions": {
+        "model": "模型",
+        "source": "来源",
+        "status": "状态",
+        "phase": "阶段"
+      },
+      "charts": {
+        "lines": "用量趋势",
+        "pies": "占比",
+        "piesHint": "点击扇区查看明细",
+        "bars": "消耗排行",
+        "barsHints": {
+          "model": "各模型用量堆叠对比",
+          "source": "各来源用量堆叠对比",
+          "status": "各状态用量堆叠对比",
+          "phase": "各阶段用量堆叠对比"
+        },
+        "area": "用量构成趋势",
+        "areaHint": "按时间查看来源、输入/输出/缓存或成功/失败",
+        "heat": "模型与工作区对照",
+        "sourcePie": "来源构成",
+        "compPie": "输入/输出/缓存构成",
+        "projPie": "工作区占比",
+        "modelPie": "模型占比",
+        "heatHint": "点击单元格查看明细",
+        "statusPie": "调用状态",
+        "phasePie": "阶段",
+        "costRank": "费用排行",
+        "costRankHint": "按已配置单价估算",
+        "weekHour": "时段分布",
+        "weekHourHint": "星期 × 小时（本地时区）",
+        "executionMix": "执行构成"
+      },
+      "structure": {
+        "title": "用量结构",
+        "hint": "按用量排序，点击各项查看明细。",
+        "showMore": "展开全部（{count}）",
+        "showLess": "收起",
+        "shareLabel": "占比"
+      },
+      "tables": {
+        "breakdown": "用量明细",
+        "colModel": "模型",
+        "colTotal": "总量",
+        "colInput": "输入",
+        "colOutput": "输出",
+        "models": "模型明细表",
+        "colCost": "费用",
+        "colCache": "缓存读/写",
+        "colShare": "占比"
+      },
+      "filterApplied": "已筛选：{name}",
+      "statusAll": "状态：全部",
+      "phaseAll": "阶段：全部",
+      "statuses": {
+        "ok": "成功",
+        "failed": "失败",
+        "cancelled": "已取消",
+        "failedOrCancelled": "失败 / 取消"
+      },
+      "phases": {
+        "chat": "对话"
+      },
+      "granularity": {
+        "aria": "时间粒度",
+        "auto": "粒度：自动",
+        "hour": "按小时",
+        "day": "按天",
+        "week": "按周"
+      },
+      "windowCustom": "自定义",
+      "rangeFrom": "开始日期",
+      "rangeTo": "结束日期",
+      "refresh": "刷新",
+      "noData": "暂无数据",
+      "kpiCost": "预估费用",
+      "kpiCostUnpriced": "未配置单价",
+      "kpiCostConfigure": "设置模型单价",
+      "kpiCostUnpricedModels": "{n} 个模型未定价，未计入费用",
+      "cacheHit": "缓存命中率",
+      "kpiCacheDetail": "缓存读 {read} · 缓存写 {write}",
+      "kpiFailed": "失败 / 取消消耗",
+      "kpiFailedShare": "占总量 {pct}",
+      "unknownModel": "未知模型",
+      "exportCsv": "导出 CSV",
+      "fxFilter": "筛选",
+      "fxAll": "全部",
+      "fxModel": "模型",
+      "fxStatus": "状态",
+      "fxPhase": "阶段",
+      "fxClearAll": "清除全部",
+      "fxChipLabel": "{name}：{value}",
+      "fxChipRemove": "清除筛选：{name}",
+      "weekdays": {
+        "0": "周一",
+        "1": "周二",
+        "2": "周三",
+        "3": "周四",
+        "4": "周五",
+        "5": "周六",
+        "6": "周日"
+      },
+      "drill": {
+        "title": "用量明细",
+        "dims": {
+          "model": "模型",
+          "source": "来源",
+          "status": "状态",
+          "phase": "阶段",
+          "bucket": "时间",
+          "session": "会话"
+        },
+        "tabs": {
+          "overview": "概览",
+          "breakdown": "分布",
+          "events": "调用明细（{n}）"
+        },
+        "calls": "调用记录",
+        "nestedHint": "弹窗里的图表元素也可以继续点击下钻；点击顶部路径可返回上一层",
+        "apply": "应用到页面筛选",
+        "openSession": "打开会话"
+      },
+      "events": {
+        "sortBy": "排序",
+        "sort": {
+          "time": "时间",
+          "total": "用量",
+          "cost": "费用"
+        },
+        "colTime": "时间",
+        "colSource": "来源 / 阶段",
+        "colScope": "会话",
+        "thread": "会话",
+        "empty": "没有调用记录"
+      },
+      "pricing": {
+        "button": "模型单价",
+        "title": "模型单价设置",
+        "hint": "按每 100 万 Token 计价，费用在查询时按当前单价估算；未配置单价的模型不计入费用。模型名先精确匹配，再忽略大小写匹配。",
+        "readOnly": "仅管理员可修改单价",
+        "currency": "币种",
+        "updatedAt": "更新于 {at}",
+        "fields": {
+          "input": "输入 / 1M",
+          "output": "输出 / 1M",
+          "cacheRead": "缓存读 / 1M",
+          "cacheWrite": "缓存写 / 1M"
+        },
+        "modelPh": "模型名，如 claude-sonnet-4",
+        "empty": "暂无模型",
+        "add": "添加模型",
+        "remove": "移除",
+        "saved": "单价已保存",
+        "saveFailed": "保存失败"
+      },
+      "displayNameTooLong": "显示名最多 {max} 个字符，请缩短后再保存。",
+      "kpiSessions": "{n} 个已上报会话"
+    },
+    "board": {
+      "tokenStats": {
+        "windowAria": "时间窗",
+        "windows": {
+          "24h": "近 24 小时",
+          "7d": "近 7 天",
+          "30d": "近 30 天",
+          "90d": "近 90 天",
+          "all": "全部历史"
+        }
+      }
+    },
+    "notifications": {
+      "title": "会话通知",
+      "loading": "正在加载通知…",
+      "filterEmpty": "没有符合筛选的通知",
+      "filterEmptyHint": "试试切换全部 / 未读 / 已读",
+      "pagerSummary": "共 {total} 条 · 每页 {pageSize}",
+      "filter": {
+        "all": "全部",
+        "unread": "未读",
+        "read": "已读"
+      }
+    },
+    "clarify": {
+      "choicePrefix": "我的选择:",
+      "recommended": "推荐",
+      "single": "单选",
+      "multiple": "多选",
+      "otherPlaceholder": "其他(可选,自由补充)…",
+      "prev": "上一题",
+      "next": "下一个",
+      "applyRecommended": "采用推荐",
+      "applyRecommendedTitle": "按推荐项(无推荐则第一个)自动填选并提交",
+      "submitChoices": "确认选择",
+      "formPrefix": "我的填写:",
+      "formsThisRound": "本轮表单 · {n}",
+      "submitForm": "提交表单",
+      "thought": "思考过程",
+      "thoughtInterrupted": "已中断",
+      "explored": "已探索",
+      "exploreFiles": "{n} 个文件",
+      "exploreSearches": "{n} 次搜索",
+      "exploreLists": "{n} 次列目录",
+      "toolSentence": {
+        "done": {
+          "read": "已读取 {target}",
+          "edit": "已编辑 {target}",
+          "write": "已写入 {target}",
+          "delete": "已删除 {target}",
+          "grep": "已搜索“{target}”",
+          "glob": "已查找 {target}",
+          "ls": "已列出 {target} 中的文件",
+          "webFetch": "已打开 {target}",
+          "webSearch": "已联网搜索“{target}”",
+          "lsHere": "已列出文件"
+        },
+        "running": {
+          "read": "正在读取 {target}",
+          "edit": "正在编辑 {target}",
+          "write": "正在写入 {target}",
+          "delete": "正在删除 {target}",
+          "grep": "正在搜索“{target}”",
+          "glob": "正在查找 {target}",
+          "ls": "正在列出 {target} 中的文件",
+          "webFetch": "正在打开 {target}",
+          "webSearch": "正在联网搜索“{target}”",
+          "lsHere": "正在列出文件"
+        },
+        "failed": {
+          "shell": "命令执行失败（{target}）"
+        }
+      },
+      "thoughtDone": "已思考",
+      "toolRunning": "运行中",
+      "toolFailed": "失败",
+      "toolInput": "入参",
+      "toolOutput": "输出",
+      "toolOpenArtifact": "查看",
+      "toolOpenPreview": "打开预览",
+      "toolFailedCount": "{n} 个失败",
+      "toolRawName": "工具",
+      "toolDuration": "耗时 {d}",
+      "tools": {
+        "shell": "运行命令",
+        "read": "读取文件",
+        "edit": "编辑文件",
+        "write": "写入文件",
+        "delete": "删除文件",
+        "grep": "搜索代码",
+        "glob": "查找文件",
+        "ls": "列出目录",
+        "webFetch": "抓取网页",
+        "webSearch": "联网搜索",
+        "mcpTools": "查询工具定义",
+        "lints": "检查 Lint",
+        "task": "子任务",
+        "grasp": {
+          "write_artifact": "写入产物",
+          "read_artifact": "读取产物",
+          "list_artifacts": "列出产物",
+          "upload_image_artifact": "上传图片产物",
+          "upload_file_artifact": "上传文件",
+          "send_file": "发送文件",
+          "send_artifact": "发送产物",
+          "set_artifact_preview": "钉选预览",
+          "set_preview": "登记预览",
+          "ask_question": "向你提问",
+          "ask_form": "请你填写表单",
+          "get_history": "读取历史",
+          "read_reference": "读取引用",
+          "workspace_create": "创建工作区",
+          "agent_handoff": "交接任务"
+        }
+      },
+      "turnElapsed": "用时 {time}",
+      "turnProcess": "本轮过程",
+      "demoEnlarge": "放大",
+      "demoSelected": "已选",
+      "readonly": "只读",
+      "queueDragTitle": "拖动排序",
+      "queueTitle": "待发送队列 · {n} 条",
+      "queueDragAria": "拖动调整顺序",
+      "queueEditTitle": "重新编辑",
+      "queueEditAria": "重新编辑队列项",
+      "queueCancelTitle": "取消",
+      "queueCancelAria": "从队列取消",
+      "queueSteerTitle": "立即引导：Agent 支持时并入当前回合，否则中断当前回合后优先处理",
+      "queueSteerAria": "立即处理这条排队消息",
+      "queueSteerPendingTitle": "Agent 正在连接，连接后确认能否引导",
+      "queueSteering": "引导中",
+      "queueSteeringTitle": "正在送入当前回合，Agent 下一步就会看到",
+      "queueSteerQueuedBadge": "本轮结束后处理",
+      "queueSteerQueuedTitle": "当前回合没有接收这条消息，它会在本轮结束后发送",
+      "steerLabel": "引导",
+      "queueAttachmentBadge": "附件×{n}",
+      "queueAnnotationBadge": "批注"
+    },
+    "reviewComposer": {
+      "chipField": "整字段",
+      "chipQuote": "段落摘录",
+      "chipUnbound": "未绑定字段",
+      "chipTruncated": "已截断",
+      "removeChip": "移除引用"
+    },
+    "appPreview": {
+      "loading": "加载预览…",
+      "noPorts": "Agent 的沙箱还没启动，暂时没有可看的桌面",
+      "loadFailed": "端口列表加载失败，可重试。",
+      "sandboxRecycled": "沙箱已回收,预览不可用",
+      "directOpenTab": "新标签打开",
+      "directOpenTabShort": "新标签页直连打开",
+      "externalUrlHint": "外部 URL 直连预览；跨域站点不支持取点标注。",
+      "feedback": {
+        "title": "问题反馈 · 提交给 Agent",
+        "empty": "还没有反馈。在预览中发现问题?写下来提交给 Agent。",
+        "placeholder": "描述你在预览里发现的问题…",
+        "send": "提交问题",
+        "sending": "提交中…",
+        "hint": "Ctrl/⌘ + Enter 提交",
+        "attached": "已附带选中元素:",
+        "detach": "移除",
+        "delete": "删除该问题",
+        "expandHistory": "展开历史 ({n})",
+        "collapseHistory": "收起历史",
+        "requirePick": "可在预览中点选元素以定位问题（可选）",
+        "mustPick": "请先在预览中点选元素，再提交问题",
+        "requireScreenshot": "点选后需自动附带元素截图，截图失败时不可提交",
+        "requireBody": "请填写问题正文后再提交",
+        "status": {
+          "open": "待处理",
+          "resolved": "已解决"
+        }
+      },
+      "directLauncherHint": "点上面的地址或「新标签打开」会带上 Agent 对话。直接输入这个地址打开时，「取点」和「对话」不可用，需要从这里重新打开。",
+      "directChatUnavailable": "预览已打开，但这次没法附带对话抽屉，请回到这里继续对话。",
+      "directPopupBlocked": "浏览器拦截了新标签，请点这里打开预览。"
+    },
+    "clarifyBootLoader": {
+      "stepPulling": {
+        "title": "正在拉取镜像…",
+        "hint": "首次使用该 Agent 后端时需下载沙箱运行时，可能较久，请稍候。"
+      },
+      "stepSandbox": {
+        "title": "正在准备工作环境…"
+      },
+      "stepAcp": {
+        "title": "正在连接 Agent…"
+      },
+      "checklist": {
+        "title": "正在启动 Agent",
+        "done": "环境已就绪",
+        "doneMeta": "{n} 步 · {d}",
+        "doneMetaNoTime": "{n} 步",
+        "sandbox": "启动沙箱",
+        "workspace": "准备工作区",
+        "agent": "连接 Agent"
+      }
+    },
+    "embedChat": {
+      "connecting": "正在连接 Grasp 对话…",
+      "expiredTitle": "对话已断开",
+      "expiredHint": "请从 Grasp 重新打开预览，以继续对话。",
+      "networkError": "无法连接 Grasp，请检查网络后重试。"
+    },
+    "chatNavigation": {
+      "ariaLabel": "对话定位",
+      "jumpTo": "跳转到：{title}",
+      "loadedHistory": "仅显示已加载的提问",
+      "loadEarlier": "加载更早消息",
+      "loadingEarlier": "正在加载更早消息…",
+      "attachmentMessage": "图片或附件消息"
+    },
+    "conversationWorkspace": {
+      "conversation": "对话",
+      "resources": "资源",
+      "resourceTip": "资源",
+      "openResources": "打开资源",
+      "closeResources": "关闭资源",
+      "artifacts": "产物",
+      "openArtifacts": "打开产物",
+      "closeArtifacts": "关闭产物",
+      "openArtifactsUnread": "打开产物，{n} 项未查看",
+      "openArtifactsUnreadCap": "打开产物，99 项及以上未查看",
+      "backToChat": "返回聊天",
+      "resizePanel": "调整产物预览宽度"
+    },
+    "chatMessageInfo": {
+      "title": "统计信息",
+      "started": "开始时间",
+      "time": "完成时间",
+      "tool": "编码工具",
+      "model": "模型",
+      "effort": "思考强度",
+      "duration": "用时",
+      "notReported": "未提供",
+      "copy": "复制",
+      "copyMessage": "复制消息",
+      "copied": "已复制",
+      "copyFailed": "复制失败"
+    },
+    "chatCommands": {
+      "menu": "斜杠命令",
+      "new": {
+        "title": "新对话",
+        "description": "在当前工作区开启新上下文",
+        "status": "新对话已开始",
+        "detail": "下一条消息从新的对话上下文开始。"
+      },
+      "compact": {
+        "title": "压缩上下文",
+        "description": "带上关键要求和近期对话继续",
+        "status": "已安排压缩上下文",
+        "detail": "下一条消息将带上关键要求和近期对话。"
+      },
+      "skill": {
+        "title": "使用技能",
+        "description": "选择本轮使用的技能"
+      },
+      "chooseSkill": "选择技能",
+      "skillHint": "输入已配置的技能名称，空格后可补充任务。",
+      "back": "返回命令列表",
+      "move": "选择",
+      "insert": "填入",
+      "close": "关闭"
+    },
+    "conversation": {
+      "emptyActive": "没有运行中的会话",
+      "untitled": "未命名会话",
+      "limitTitle": "沙箱已达上限",
+      "limitHint": "最多同时运行 {max} 个沙箱。停止一个空闲环境后再试。",
+      "limitUsage": "全部沙箱已用 {used} / {max} 个名额。同一项目的会话共享沙箱。请前往沙箱管理停止空闲沙箱后重试。",
+      "manageSandboxes": "管理沙箱",
+      "limitOthers": "另有 {count} 个名额由其他沙箱占用或仍在清理中。",
+      "limitFreed": "已有空位，可以重新启动了",
+      "status": {
+        "starting": "启动中",
+        "running": "运行中",
+        "closed": "已关闭",
+        "error": "异常",
+        "closing": "关闭中"
+      },
+      "phase": {
+        "preparing": "等待沙箱就绪…",
+        "running": "Agent 正在处理"
+      },
+      "modelSelect": {
+        "label": "模型",
+        "placeholder": "选择模型",
+        "search": "搜索模型",
+        "empty": "当前 Agent 还没有可用模型",
+        "noMatch": "没有匹配的模型",
+        "unavailable": "不可用",
+        "unavailableSelection": "所选模型或模型组已不可用，请重新选择后继续",
+        "catalogFailed": "模型目录没有加载出来，仍使用已选模型",
+        "catalogFailedDefault": "模型目录没有加载出来，仍使用默认主模型",
+        "reasoningEffort": "思考强度",
+        "fastMode": "Fast 模式",
+        "fastModeHint": "响应更快，用量更多",
+        "fastModeNextTurn": "Fast 模式设置已保存，将从下一轮对话起生效。",
+        "effortReset": "恢复默认思考强度",
+        "backToModels": "返回模型选择",
+        "effortResetNotice": "所选思考强度已不可用，已改用该模型的默认强度。",
+        "effortLevels": {
+          "off": "关闭",
+          "none": "无",
+          "minimal": "最小",
+          "low": "低",
+          "medium": "中",
+          "high": "高",
+          "xhigh": "超高",
+          "max": "最高",
+          "ultra": "极致"
+        }
+      },
+      "agentSelect": {
+        "placeholder": "选择 Agent",
+        "search": "搜索 Agent 或 CLI",
+        "empty": "没有匹配的 Agent",
+        "noAgents": "还没有 Agent，先去智能体页创建一个",
+        "manage": "管理 Agent"
+      },
+      "home": {
+        "start": "开始 对话",
+        "noAgent": "请先选择一个 Agent"
+      },
+      "link": {
+        "reconnecting": "连接已断开，正在重连…"
+      },
+      "startup": {
+        "hint": "你可以先发消息，沙箱就绪后会自动执行。",
+        "hintPulling": "首次拉取镜像可能需要几分钟。你可以先发消息，沙箱就绪后会自动执行。"
+      },
+      "errorCard": {
+        "title": "沙箱不可用",
+        "unknown": "沙箱启动失败或已被销毁。",
+        "retry": "重新启动",
+        "logs": "查看沙箱",
+        "edit": "修改仓库配置",
+        "editRepo": "修改 {name}"
+      },
+      "chat": {
+        "loadingHistory": "正在加载历史消息…",
+        "historyFailed": "历史消息加载失败",
+        "historySyncFailed": "最新消息同步失败",
+        "unsent": "未发送的消息",
+        "sendUnconfirmed": "发送结果未知，请先核对消息。",
+        "recover": "取回草稿",
+        "draftKeptSeparate": "为保留全部引用和取点，已将新输入的内容单独保留为草稿。",
+        "recoverWhenEmpty": "输入框为空时可取回",
+        "placeholder": "给 {agent} 发消息，Enter 发送，Shift+Enter 换行",
+        "send": "发送",
+        "stop": "停止",
+        "attach": "添加附件",
+        "cancelFailed": "未能确认停止，排队的消息仍可能执行。请检查队列后重试。",
+        "turnFailed": "本轮执行失败",
+        "stopped": "已停止",
+        "waitingSandbox": "沙箱就绪后开始执行",
+        "plan": "计划"
+      },
+      "closedBar": {
+        "readOnly": "只读",
+        "workspaceDeleted": "工作区已删除。你仍可查看或删除这段会话记录。",
+        "text": "会话已关闭。重新启动后可在当前项目工作区继续对话。",
+        "restart": "重新启动",
+        "backup": "保存于 {time} · {size}",
+        "closing": "正在关闭会话…"
+      },
+      "close": {
+        "title": "关闭会话",
+        "body": "会话历史和工作目录会保留。同一项目里的其他会话可以继续工作。",
+        "busy": "Agent 正在执行，关闭会中断当前任务。",
+        "confirm": "关闭会话"
+      },
+      "delete": {
+        "title": "删除会话",
+        "body": "会删除这个会话和全部消息记录，此操作不可撤销。",
+        "bodyActive": "将关闭并永久删除这个会话及其消息。项目中的文件会保留。",
+        "confirm": "删除"
+      },
+      "env": {
+        "remoteDefault": "远端默认分支"
+      },
+      "reference": {
+        "menu": {
+          "pick": "取点",
+          "upload": "上传文件"
+        }
+      },
+      "wake": {
+        "action": "恢复环境",
+        "waking": "恢复中…",
+        "hint": "沙箱已被平台暂停，点击或直接发消息即可恢复"
+      },
+      "pausedStage": {
+        "title": "沙箱已暂停",
+        "waking": "正在恢复沙箱…",
+        "saving": "正在保存快照，请稍后在当前会话重试。",
+        "hint": "环境已暂停，浏览器、终端和 IDE 暂时无法连接。恢复或发送消息后会重新连接并继续使用。"
+      },
+      "toolFallback": "工具调用",
+      "tools": {
+        "read_file": "读取文件",
+        "write": "写入文件",
+        "write_file": "写入文件",
+        "search_replace": "搜索替换",
+        "edit_file": "编辑文件",
+        "delete_file": "删除文件",
+        "list_dir": "列出目录",
+        "glob_file_search": "文件匹配",
+        "grep": "文本搜索",
+        "codebase_search": "代码搜索",
+        "read_lints": "读取诊断",
+        "run_terminal_cmd": "终端命令",
+        "web_search": "联网搜索",
+        "fetch": "抓取网页",
+        "todo_write": "任务列表",
+        "plan": "计划"
+      }
+    },
+    "selectionChat": {
+      "crossField": "请在同一字段内划选",
+      "empty": "没有可用选区",
+      "toolbar": "选区操作",
+      "add": "添加到聊天"
+    },
+    "commentPins": {
+      "inspectTitle": "检查 / 标注此元素",
+      "placeholder": "评论此元素…",
+      "savePin": "评论",
+      "sendToChat": "发送到聊天",
+      "noScreenshot": "无截图 · selector 仍保留",
+      "shotPreview": "元素截图预览"
+    },
+    "tokenBreakdown": {
+      "partInput": "输入",
+      "partOutput": "输出",
+      "partCacheRead": "缓存读",
+      "partCacheWrite": "缓存写"
+    }
+  },
+  "nav": {
+    "dashboard": "新需求",
+    "stats": "用量统计",
+    "notifications": "通知",
+    "groupActivity": "活动记录"
+  },
+  "route": {
+    "dashboard": "新需求",
+    "stats": "用量统计",
+    "notifications": "通知",
+    "embedChat": "预览对话",
+    "embedImage": "图片预览",
+    "embedDemo": "预览放大",
+    "conversation": "对话"
+  },
+  "agentCapabilities": {
+    "tools": {
+      "ask_question": {
+        "label": "提问",
+        "desc": "提供选项，等待用户选择。"
+      },
+      "ask_form": {
+        "label": "表单收集",
+        "desc": "用表单收集环境地址等明文信息。"
+      },
+      "get_history": {
+        "label": "读取历史",
+        "desc": "查看本会话中较早的消息。"
+      }
+    }
+  },
+  "shell": {
+    "statusMetrics": {
+      "accountingIncomplete": "部分回合的用量缺失、尚未同步或来自未核验的历史记录，当前仅显示已记录的 Token。",
+      "aria": "平台状态指标",
+      "tokens": "累计 Token",
+      "today": "今日 Token",
+      "running": "执行中",
+      "cardTokenTitle": "Token",
+      "openStats": "进入统计",
+      "openChats": "进入会话",
+      "cardSessionTitle": "活跃会话"
+    },
+    "notifications": {
+      "title": "会话通知",
+      "unreadCount": "{n} 条未读",
+      "empty": "暂无通知",
+      "emptyHint": "会话关闭或发生异常后会出现在这里。",
+      "moreHint": "还有 {n} 条未展示",
+      "viewAll": "查看全部通知",
+      "markAllRead": "全部已读",
+      "beforeBaseline": "基线前·不计未读",
+      "clickForDetail": "查看会话",
+      "neutralTitle": "{name} · {status}",
+      "emptySessionsHint": "进行中的任务请前往对应会话查看。",
+      "loadError": "无法加载会话通知",
+      "saveError": "未能保存已读状态，请重试。",
+      "status": {
+        "completed": "已关闭",
+        "failed": "异常",
+        "unknown": "状态未知"
+      }
+    }
+  },
+  "common": {
+    "steer": {
+      "image": "图片 ×{n}",
+      "images": "图片 ×{n}",
+      "attachments": "[附件] {list}"
+    },
+    "modelChoice": {
+      "auto": "自动",
+      "autoHint": "交给编码工具选择"
+    }
+  }
+}

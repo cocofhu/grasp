@@ -1,42 +1,20 @@
-import { describe, expect, it } from 'vitest'
-import { isSettingsChrome, settingsItemActive, settingsNavItems } from './settingsNav'
-import { shellNavPaths } from './shellNavPaths'
+import { describe, it, expect } from 'vitest'
+import { browserEntries } from '@/plugins/selection.generated'
+import { settingsNavItems, settingsItemActive, isSettingsChrome } from './settingsNav'
 
-describe('workspace settings navigation', () => {
-  it('keeps every workspace capability reachable in three clear groups', () => {
-    expect(settingsNavItems.map(({ to, groupKey }) => groupKey ? [to, groupKey] : to)).toEqual([
-      ['/settings', 'nav.groupConfiguration'],
-      '/agents',
-      '/sandboxes',
-      '/settings/projects',
-      '/settings/credentials',
-      ['/runs', 'nav.groupWorkspaceTools'],
-      '/workflows',
-      '/artifacts',
-      ['/notifications', 'nav.groupActivity'],
-      '/settings/audit',
+describe('Settings navigation', () => {
+  it('retains management, activity and artifact links', () => {
+    expect(settingsNavItems.map(item => item.to)).toEqual([
+      '/settings', '/agents', '/sandboxes', '/settings/repositories', '/settings/credentials',
+      ...(browserEntries.has('artifact') ? ['/artifacts'] : []), '/notifications', '/settings/audit',
     ])
-  })
-  it('lists run history under workspace tools', () => {
-    const runs = settingsNavItems.find((item) => item.to === '/runs')!
-    expect(runs).toMatchObject({ icon: 'runs', labelKey: 'nav.runs' })
-    expect(runs.groupKey).toBe('nav.groupWorkspaceTools')
-    expect(runs.exact).toBeUndefined()
-    expect(settingsItemActive(runs, '/runs')).toBe(true)
-    expect(settingsItemActive(runs, '/runs/abc')).toBe(true)
-    expect(settingsItemActive(runs, '/runsx')).toBe(false)
-    expect(settingsItemActive(runs, '/board')).toBe(false)
-  })
-  it('keeps operational tools and full pages in workspace chrome', () => {
-    for (const path of ['/dashboard', '/board', '/workflows', '/runs', '/gates', '/stats']) expect(isSettingsChrome(path)).toBe(false)
-    for (const path of ['/settings', '/settings/credentials', '/agents', '/artifacts', '/notifications']) expect(isSettingsChrome(path)).toBe(true)
-    expect(isSettingsChrome('/sandboxes/1/console', true)).toBe(false)
-  })
-  it('highlights General only on the settings root', () => {
-    const find = (key: string) => settingsNavItems.find((item) => item.labelKey === `nav.${key}`)!
-    expect(settingsItemActive(find('general'), '/settings')).toBe(true)
-    expect(settingsItemActive(find('general'), '/settings/credentials')).toBe(false)
-    expect(settingsItemActive(find('notifications'), '/notifications')).toBe(true)
-    expect(shellNavPaths()).toEqual(expect.arrayContaining(['/dashboard', '/workflows', '/settings/credentials', '/stats']))
+    for (const item of settingsNavItems) {
+      expect(settingsItemActive(item, item.to)).toBe(true)
+      expect(settingsItemActive(item, item.to + 'x')).toBe(false)
+      expect(isSettingsChrome(item.to)).toBe(true)
+      expect(isSettingsChrome(item.to, true)).toBe(false)
+    }
+    expect(settingsItemActive(settingsNavItems[0]!, '/settings/repositories')).toBe(false)
+    expect(isSettingsChrome('/conversations/session')).toBe(false)
   })
 })

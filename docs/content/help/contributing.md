@@ -34,4 +34,4 @@ BASE_PATH=/ npm run server
 
 ## 各模块验证门禁 {#module-gates}
 
-改动 `server/`、`web/` 或 `sandbox-gateway/` 时，请按 `AGENTS.md` 中的路径映射在本地运行对应的测试、Lint 与覆盖率检查，不要仅依赖始终运行的 `ci` 基础门禁。
+改动 `plugins/`、`web/` 或 `sandbox-gateway/` 时，请按 `AGENTS.md` 中的路径映射在本地运行对应的测试、Lint 与覆盖率检查，不要仅依赖始终运行的 `ci` 基础门禁。

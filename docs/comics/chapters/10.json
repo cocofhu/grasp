@@ -248,12 +248,12 @@
       },
       "en": {
         "title": "Vacuum-Pack Chat With /compact",
-        "summary": "Long chat foggy or pricey? Send /compact solo to distill context and run light!",
+        "summary": "Long chat foggy or pricey? Send /compact conversation to distill context and run light!",
         "dialogue": [
           [["Qwen-chan", "Eighty turns in—context is nearly full and pricey, yet I need our earlier work!"]],
-          [["Kimi-chan", "Send /compact solo! It starts a fresh underlying session seeded with key takeaways!"]],
+          [["Kimi-chan", "Send /compact conversation! It starts a fresh underlying session seeded with key takeaways!"]],
           [["DeepSeek-chan", "Like vacuum-sealing a winter duvet—all the warmth, half the closet space!"]],
-          [["Kimi-chan", "When long chats get foggy or pricey, send /compact solo—drop fluff, keep gold!"]]
+          [["Kimi-chan", "When long chats get foggy or pricey, send /compact conversation—drop fluff, keep gold!"]]
         ]
       }
     },
@@ -293,13 +293,13 @@
         ]
       },
       "en": {
-        "title": "Send Slash Commands Solo",
-        "summary": "Send /new and /compact completely solo—no extra text, files, or refs; guests can't reset!",
+        "title": "Send Slash Commands Conversation",
+        "summary": "Send /new and /compact completely conversation—no extra text, files, or refs; guests can't reset!",
         "dialogue": [
           [["Doubao-chan", "I tried compacting and tweaking the button in one message—why did it block me?"]],
-          [["Claude-chan", "/new and /compact must fly solo—no extra text, files, or refs!"], ["Kimi-chan", "And guest share pages block context resets too!"]],
+          [["Claude-chan", "/new and /compact must fly conversation—no extra text, files, or refs!"], ["Kimi-chan", "And guest share pages block context resets too!"]],
           [["Doubao-chan", "Can't bundle a takeout order inside a reboot command—two clean steps!"]],
-          [["Kimi-chan", "Keep /new and /compact strictly solo—zero add-ons, zero rejections!"]]
+          [["Kimi-chan", "Keep /new and /compact strictly conversation—zero add-ons, zero rejections!"]]
         ]
       }
     },
@@ -378,20 +378,20 @@
         "title": "看本轮花费",
         "summary": "点沙箱信息→基本信息，Token估价一目了然！",
         "dialogue": [
-          [["DeepSeek娘", "跑完这趟Solo烧了多少Token、折合几块，去哪查？"]],
+          [["DeepSeek娘", "跑完这趟Conversation烧了多少Token、折合几块，去哪查？"]],
           [["千问娘", "点顶栏『沙箱信息→基本信息』，Token和估价全在！"]],
           [["DeepSeek娘", "按单价都算好了，汇报投入产出比腰板倍儿直！"]],
           [["千问娘", "干完活瞄眼『沙箱信息→基本信息』，花销一清二楚！"]]
         ]
       },
       "en": {
-        "title": "Check Run Tokens & Cost",
+        "title": "Check Session Tokens & Cost",
         "summary": "Open Sandbox Info -> Basics to check total tokens, estimated cost, and model activity!",
         "dialogue": [
-          [["DeepSeek-chan", "Awesome Solo run! Where can I check total tokens and estimated cost?"]],
+          [["DeepSeek-chan", "Awesome Conversation! Where can I check total tokens and estimated cost?"]],
           [["Qwen-chan", "Click Sandbox Info -> Basics—cumulative tokens and estimated cost are all right there!"]],
           [["DeepSeek-chan", "Pricing's already totaled up—reporting this ROI is gonna feel awesome!"]],
-          [["Qwen-chan", "Glance at Sandbox Info -> Basics after every run—spend stays crystal clear!"]]
+          [["Qwen-chan", "Glance at Sandbox Info -> Basics after each session—spend stays crystal clear!"]]
         ]
       }
     },

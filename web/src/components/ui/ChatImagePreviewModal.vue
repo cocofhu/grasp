@@ -4,7 +4,7 @@ import { useI18n } from 'vue-i18n'
 import AppModal from './AppModal.vue'
 import ChatImagePreviewBody from './ChatImagePreviewBody.vue'
 import Icon from './Icon.vue'
-import { attachmentDownloadUrl } from '@/lib/shared/attachments'
+import { attachmentDownloadUrl } from '@/plugins/api/shared/attachments'
 
 const props = withDefaults(
   defineProps<{

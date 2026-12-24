@@ -11,6 +11,7 @@
 set -eu
 
 export DISPLAY="${DISPLAY:-:99}"
+STACK_BIND=127.0.0.1
 CDP_LOOPBACK_PORT="${CDP_LOOPBACK_PORT:-9223}"
 CDP_PORT="${CDP_PORT:-9222}"
 VNC_PORT="${VNC_PORT:-5900}"
@@ -133,7 +134,7 @@ if ! curl -fsS "http://127.0.0.1:${CDP_LOOPBACK_PORT}/json/version" >/dev/null 2
   fi
 
   # Browser mode has no window manager on Xvfb. Explicit position and size are the bootstrap
-  # window fallback; Approving NewTab windows are resized via CDP
+  # window fallback. Grasp resizes new tabs via CDP
   # (presentDesktop: normal state, then a 0,0 1920x1080 frame, so the tab strip
   # and address bar stay visible above the content area). Do not pass
   # --start-maximized: without a WM it does not fill the screen and it races the
@@ -176,7 +177,7 @@ if ! curl -fsS "http://127.0.0.1:${CDP_LOOPBACK_PORT}/json/version" >/dev/null 2
 fi
 
 if ! pgrep -f "socat TCP-LISTEN:${CDP_PORT}" >/dev/null 2>&1; then
-  socat TCP-LISTEN:"${CDP_PORT}",bind=0.0.0.0,fork,reuseaddr TCP:127.0.0.1:"${CDP_LOOPBACK_PORT}" \
+  socat TCP-LISTEN:"${CDP_PORT}",bind="${STACK_BIND}",fork,reuseaddr TCP:127.0.0.1:"${CDP_LOOPBACK_PORT}" \
     9>&- >/tmp/sandbox-vnc-socat.log 2>&1 &
   echo $! >"$PID_DIR/socat.pid"
 fi
@@ -196,10 +197,10 @@ fi
 
 if ! ws_ok; then
   if [ -x "$DESKTOP_BIN" ]; then
-    "$DESKTOP_BIN" vnc-ws -addr "0.0.0.0:${WS_PORT}" -vnc "127.0.0.1:${VNC_PORT}" \
+    "$DESKTOP_BIN" vnc-ws -addr "${STACK_BIND}:${WS_PORT}" -vnc "127.0.0.1:${VNC_PORT}" \
       9>&- >/tmp/sandbox-vnc-ws.log 2>&1 &
   else
-    websockify "$WS_PORT" "localhost:${VNC_PORT}" 9>&- >/tmp/sandbox-vnc-websockify.log 2>&1 &
+    websockify "${STACK_BIND}:${WS_PORT}" "localhost:${VNC_PORT}" 9>&- >/tmp/sandbox-vnc-websockify.log 2>&1 &
   fi
   echo $! >"$PID_DIR/websockify.pid"
 fi

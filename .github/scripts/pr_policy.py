@@ -8,15 +8,15 @@ from fnmatch import fnmatchcase
 from html import escape
 import json
 import os
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 import re
 import subprocess
 import sys
 
 
 POLICY_PATH = ".github/pr-policy.json"
-ARCHGUARD_ALLOWLIST = "server/internal/archguard/allowlist.json"
-COMMENT_ALLOWLIST = "server/internal/i18nguard/comment_allowlist.json"
+ARCHGUARD_ALLOWLIST = "internal/archguard/allowlist.json"
+COMMENT_ALLOWLIST = "internal/i18nguard/comment_allowlist.json"
 CAP = re.compile(r"\s*([0-9]+)\s*:")
 GO_TOKEN = re.compile(
     r"(?P<space>[ \t\r\n]+)|(?P<comment>//[^\n]*|/\*.*?\*/)|"
@@ -224,27 +224,86 @@ def manifest_changes(old, new, registrations):
     return added, changes
 
 
+def combine_manifests(global_rules, plugins):
+    """Resolve plugin-local declarations without executing code from a PR."""
+    modules, paths = {}, {}
+    for base, rules in [(PurePosixPath("."), global_rules), *plugins]:
+        if base.parts and rules.keys() - {"modules", "packages"}:
+            raise ValueError(f"{base}: plugin cannot change global architecture rules")
+        declared, overrides = rules.get("modules", {}), rules.get("packages", {})
+        if not isinstance(declared, dict) or not isinstance(overrides, dict):
+            raise ValueError(f"{base}: expected modules and packages objects")
+        for name, module in declared.items():
+            if name in modules or not re.fullmatch(r"[a-z][a-z0-9]*(?:-[a-z0-9]+)*", name):
+                raise ValueError(f"{base}: invalid or duplicate module {name!r}")
+            if not isinstance(module, dict) or "paths" in module:
+                raise ValueError(f"{base}: invalid module {name!r}")
+            directory = local_path(base, module.get("dir", ""))
+            modules[name] = {**module, "dir": directory, "paths": []}
+            if directory in paths:
+                raise ValueError(f"duplicate ownership of {directory!r}")
+            paths[directory] = name
+        for local, name in overrides.items():
+            directory = local_path(base, local)
+            if directory in paths:
+                raise ValueError(f"duplicate ownership of {directory!r}")
+            paths[directory] = name
+    for directory, name in sorted(paths.items()):
+        if not isinstance(name, str) or name not in modules:
+            raise ValueError(f"{directory}: unknown module {name!r}")
+        modules[name]["paths"].append(directory)
+    return {**{k: v for k, v in global_rules.items() if k != "packages"}, "modules": modules}
+
+
+def local_path(base, local):
+    if not isinstance(local, str) or not local or any(char in local for char in "\\*?["):
+        raise ValueError(f"{base}: invalid package {local!r}")
+    path = PurePosixPath(local)
+    if path.is_absolute() or ".." in path.parts or str(path) != local:
+        raise ValueError(f"{base}: invalid package {local!r}")
+    return str(base / path)
+
+
 def read_manifest(repo, commit, manifest):
-    """Merge the split module manifests at commit; older commits keep one file."""
-    architecture = read_json(repo, commit, manifest["architecture"])
-    if architecture is None:
-        return read_json(repo, commit, manifest["path"])
-    if "modules" in architecture:
-        raise ValueError(f"{manifest['architecture']!r} must not declare modules")
-    if read_blob(repo, commit, manifest["path"]) is not None:
-        raise ValueError(f"remove {manifest['path']!r}; module manifests live in {manifest['modules']!r}")
-    directory = manifest["modules"].rstrip("/") + "/"
-    listing = git(repo, "ls-tree", "-z", "--full-tree", "--name-only", commit, "--", f":(literal){directory}")
-    modules = {}
-    for raw in listing.split(b"\0"):
-        filename = os.fsdecode(raw)
-        if not filename:
-            continue
-        name = filename[len(directory):].removesuffix(".json")
-        if not filename.endswith(".json") or not re.fullmatch(r"[a-z][a-z0-9-]*", name):
-            raise ValueError(f"{filename!r}: expected only <name>.json module manifests")
-        modules[name] = read_json(repo, commit, filename)
-    return {**architecture, "modules": modules}
+    root = read_json(repo, commit, manifest["architecture"])
+    listing = git(repo, "ls-tree", "-rz", "--name-only", commit, "--", "plugins/")
+    files = [PurePosixPath(os.fsdecode(raw)) for raw in listing.split(b"\0") if raw]
+    plugins = [(f.parent, read_json(repo, commit, str(f))) for f in files
+               if len(f.parts) == 3 and f.match(manifest["plugins"])]
+    if root is None:
+        if plugins:
+            raise ValueError("missing root architecture.json")
+        return None
+    return combine_manifests(root, plugins)
+
+
+def local_modules(repo):
+    root = Path(repo)
+    files = sorted(root.glob("plugins/*/architecture.json"))
+    plugins = [(PurePosixPath(f.parent.relative_to(root)), json.loads(f.read_text(), object_pairs_hook=unique_keys))
+               for f in files]
+    return combine_manifests(json.loads((root / "architecture.json").read_text(), object_pairs_hook=unique_keys),
+                             plugins)["modules"]
+
+
+def package_owner(directory, modules):
+    # Overrides apply to a single package. Only module roots own descendants.
+    for name, module in modules.items():
+        if directory in module["paths"]:
+            return name
+    return max(((len(m["dir"]), name) for name, m in modules.items()
+                if directory.startswith(m["dir"] + "/")), default=(0, None))[1]
+
+
+def inherited_moves(repo, base, old, new):
+    """Catch transfers hidden by an added override on an existing package."""
+    files = git(repo, "ls-tree", "-rz", "--name-only", base, "--", "cmd", "internal", "kernel", "plugins")
+    existing = {str(PurePosixPath(os.fsdecode(f)).parent) for f in files.split(b"\0") if f.endswith(b".go")}
+    for name, module in sorted(new.items()):
+        for directory in module["paths"]:
+            owner = package_owner(directory, old)
+            if owner and owner != name and directory in existing and directory not in old[owner]["paths"]:
+                yield f"transferred package {directory!r} from module {owner!r} to {name!r}"
 
 
 def check_manifest(repo, base, candidate, policy, labels, violations):
@@ -253,15 +312,15 @@ def check_manifest(repo, base, candidate, policy, labels, violations):
     if not manifest:
         return []
     architecture_label = policy["labels"]["architecture"]
-    path = manifest["path"]
+    path = manifest["architecture"]
     try:
-        if read_blob(repo, candidate, manifest["architecture"]) is not None:
-            path = manifest["modules"]
         old = read_manifest(repo, base, manifest)
         new = read_manifest(repo, candidate, manifest)
         if old == new:
             return []
         added, changes = manifest_changes(old, new, set(manifest["registrations"]))
+        if old and new:
+            changes.extend(inherited_moves(repo, base, old["modules"], new["modules"]))
     except ValueError as error:
         violations.append(f"{path!r}: {error}")
         return []

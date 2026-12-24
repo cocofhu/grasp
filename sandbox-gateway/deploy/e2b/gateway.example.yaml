@@ -2,18 +2,11 @@
 # Required provider values below are examples, not built-in defaults.
 driver: e2b
 server:
-  listen: "127.0.0.1:8899"
   finalizeTimeoutSeconds: 1200
 database:
-  driver: sqlite
-  path: /data/gateway.db
-ports:
-  session: 8765
-  codeServer: 8744
-  ssh: 22
-  cdp: 9222
-  novnc: 6080
-  app: [18080] # all E2B endpoints bind only to host loopback
+  driver: postgres
+  # Override with SBGW_DB_DSN when using an external database.
+  dsn: postgresql://grasp_gateway@127.0.0.1:15432/grasp_gateway?sslmode=disable
 
 e2b:
   # dialect: tencent-ags # Tencent Cloud AGS; templates come from prepare-ags-template.py (see README)
@@ -42,7 +35,7 @@ e2b:
     #   diskGi: 30
 # Grasp leaves image unset and sandbox_memory_mb at 0 to follow this template.
 auth:
-  apiKeys: [] # Compose injects SANDBOX_GATEWAY_API_KEY as SBGW_API_KEYS
+  apiKeys: [] # Compose injects GRASP_RUNNER_SECRET as SBGW_API_KEYS
 orphanGC:
   enabled: true # deployment choice; program default is false
   intervalSeconds: 300

@@ -1,0 +1,8 @@
+/preview-pick.js:
+  servers: [{url: /}]
+  get:
+    operationId: getPreviewPickScript
+    tags: [pageharness]
+    summary: Read the cooperative script for preview page picking
+    responses:
+      '200': {$ref: '#/components/responses/PageBridgeScript'}

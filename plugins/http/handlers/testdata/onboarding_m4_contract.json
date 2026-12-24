@@ -1,0 +1,73 @@
+{
+  "anonymous": {
+    "status": 401,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "authentication_required",
+      "id": "Kernel.Unauthorized",
+      "kind": "Unauthorized",
+      "message": "unauthorized"
+    }
+  },
+  "idempotent": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "defaultAgentId": "Assistant"
+    }
+  },
+  "invalid_body": {
+    "status": 400,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "invalid_request_body",
+      "id": "Kernel.InvalidRequestBody",
+      "kind": "InvalidArgument",
+      "message": "invalid request body"
+    }
+  },
+  "missing_model": {
+    "status": 400,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "onboarding_model_required",
+      "id": "Agent.OnboardingModelRequired",
+      "kind": "InvalidArgument",
+      "message": "modelConfigurationId is required"
+    }
+  },
+  "provision": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "defaultAgentId": "Assistant"
+    }
+  },
+  "service_unavailable": {
+    "status": 500,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "onboarding_unavailable",
+      "id": "Agent.OnboardingUnavailable",
+      "kind": "Unavailable",
+      "message": "onboarding unavailable"
+    }
+  },
+  "unknown_model": {
+    "status": 400,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "model_configuration_not_found",
+      "id": "Agent.ModelConfigurationNotFound",
+      "kind": "NotFound",
+      "message": "model configuration not found"
+    }
+  }
+}

@@ -13,11 +13,11 @@ The Docker driver is designed for a single Linux host: Grasp and the sandbox gat
 
 ## Before you start {#before}
 
-> **Before upgrading from 5.1**, stop all Grasp instances. Back up the database and files together and test the restore before starting 5.2. The first start cancels unfinished legacy runs and deletes old approvals, node conversations and visitor records. See the [upgrade and rollback guide](https://github.com/cocofhu/grasp/blob/main/docs/dev/workflow-session-upgrade.md).
+> Use an empty PostgreSQL data directory and dedicated sandbox resources. Compose initializes both databases on first start. See [Backup and restore](/en/help/storage/#backup).
 
 - A Linux amd64 host with Git, Docker Engine, and Compose v2 installed, plus an operator account with Docker socket access.
 - A domain name, a TLS reverse proxy, and persistent disk storage with adequate capacity.
-- Grasp and the gateway use `network_mode: host`, so default ports `8080` and `8899` must be available.
+- Server uses ports 8080 and 18443 for the application and machine TLS listener.
 - The gateway mounts `/var/run/docker.sock`, and sandboxes run `privileged` to support Docker-in-Docker. Because Docker socket access grants host-root equivalence, run only trusted workloads on this host.
 
 ## 1. Prepare the deployment config {#config}
@@ -35,7 +35,7 @@ umask 077
 On first install, generate the gateway API key and credential master key. Never rotate `GRASP_SECRETS_KEY` once set, or existing encrypted credentials will become unreadable:
 
 ```bash
-openssl rand -hex 32       # SANDBOX_GATEWAY_API_KEY
+openssl rand -hex 32       # GRASP_RUNNER_SECRET
 openssl rand -base64 32    # GRASP_SECRETS_KEY
 ```
 
@@ -46,13 +46,19 @@ GRASP_IMAGE=ghcr.io/cocofhu/grasp:5.2.0
 SANDBOX_GATEWAY_IMAGE=ghcr.io/cocofhu/sandbox-gateway:5.2.0
 SANDBOX_IMAGE=ghcr.io/cocofhu/universal-sandbox:5.2.0
 GRASP_PORT=8080
-GRASP_GATEWAY_PORT=8899
-SANDBOX_GATEWAY_API_KEY=REPLACE_WITH_GENERATED_GATEWAY_KEY
+GRASP_LINK_TLS_PORT=18443
+GRASP_RUNNER_SECRET=REPLACE_WITH_GENERATED_RUNNER_SECRET
+GRASP_STORAGE_S3_BUCKET=grasp
+GRASP_STORAGE_S3_ACCESS_KEY_ID=REPLACE_WITH_ACCESS_KEY
+GRASP_STORAGE_S3_SECRET_ACCESS_KEY=REPLACE_WITH_SECRET_KEY
+GRASP_STORAGE_S3_REGION=us-east-1
 GRASP_SECRETS_KEY=REPLACE_WITH_GENERATED_BASE64_KEY
 GRASP_TRUSTED_PROXIES=127.0.0.1,::1
 GRASP_PUBLIC_ADVERTISE=https://grasp.example.com
 GRASP_MCP_ADVERTISE=http://10.20.30.10:8080
 ```
+
+Create the S3 bucket first. Mount the SSH private keys named `sandbox` and `gateway` from `.localdata/secrets/`. Every controller must use the same keys.
 
 - Pull all three images from the same verified release, and pin them by digest in production.
 - Set `GRASP_TRUSTED_PROXIES` to the reverse proxy IP addresses or CIDRs that connect to Grasp (the example fits a local loopback proxy). Without it, all proxied users share one login rate-limit bucket; see [Login rate limits](/en/help/security/#rate-limit).
@@ -65,7 +71,7 @@ GRASP_MCP_ADVERTISE=http://10.20.30.10:8080
 | --- | --- |
 | `GRASP_PUBLIC_ADVERTISE` | Browser-facing URL for Grasp, including scheme and any non-default port |
 | `GRASP_MCP_ADVERTISE` | Grasp address reachable **from inside sandboxes** for runtime downloads, MCP calls, and callbacks; `127.0.0.1` inside a container refers to the container itself |
-| Grasp → gateway | Local `http://127.0.0.1:8899` with matching API keys |
+| Runner / Runtime → Server | `https://host.docker.internal:18443` |
 | Sandbox → internal network | Container DNS, Docker routes, host forwarding, and target service ACLs must all permit traffic |
 
 Configure the reverse proxy to terminate HTTPS and forward to port `8080`, preserving the original `Host` header with port (for example `proxy_set_header Host $http_host` in Nginx), forwarding WebSocket upgrades, and setting long-lived timeouts. Previews serve under `/preview/...`, so no separate preview domain is required. Restrict host port `8080` via firewall to the reverse proxy and sandbox callbacks, and never expose the Docker socket, gateway, CDP, or noVNC publicly.
@@ -74,17 +80,21 @@ Configure the reverse proxy to terminate HTTPS and forward to port `8080`, prese
 
 From the repository root, run every command with the same Compose flags:
 
+Compose starts PostgreSQL 16 on `127.0.0.1:15432` and creates two databases. Keep `postgres.env` with the installation. Initialization only runs on an empty data directory.
+
 ```bash
+bash deploy/postgres/credentials.sh "$grasp_deploy_dir/postgres.env"
 grasp_compose=(docker compose --project-name grasp \
-  --env-file "$grasp_deploy_dir/production.env" \
+  --env-file "$grasp_deploy_dir/production.env" --env-file "$grasp_deploy_dir/postgres.env" \
   -f compose.release.yaml -f "$grasp_deploy_dir/compose.production.yaml")
 "${grasp_compose[@]}" config --quiet
+bash scripts/runner-tls.sh .localdata/link-tls
 "${grasp_compose[@]}" pull
 docker pull ghcr.io/cocofhu/universal-sandbox:5.2.0
 "${grasp_compose[@]}" up -d
 "${grasp_compose[@]}" ps
 curl --fail --silent http://127.0.0.1:8080/api/health
-curl --fail --silent http://127.0.0.1:8899/healthz
+"${grasp_compose[@]}" exec -T runner /usr/local/bin/sandbox-gateway -healthcheck
 ```
 
 Once healthy, issue a one-time installation code and create the first administrator on the web login page:
@@ -93,7 +103,7 @@ Once healthy, issue a one-time installation code and create the first administra
 "${grasp_compose[@]}" exec -T grasp /app/grasp-server setup-code
 ```
 
-The code expires after 30 minutes. A fresh deployment requires an empty database and clean app/gateway data volumes. `config --quiet` validates syntax without printing expanded secrets. Persistent data stays under `.localdata` in the repository root. Do not run `./start.sh` against this stack afterwards because it omits the production override.
+The code expires after 30 minutes. `config --quiet` validates syntax without printing expanded secrets. Persistent data stays under `.localdata` in the repository root. Do not run `./start.sh` against this stack afterwards because it omits the production override.
 
 ## 4. Verify the deployment {#verify}
 
@@ -112,22 +122,22 @@ curl --connect-timeout 5 --max-time 15 -I https://git.internal.example.com
 
 | Symptom | Check first |
 | --- | --- |
-| Gateway returns `401` | API keys on both sides, `gateway` transport setting |
+| Runner | `GRASP_RUNNER_SECRET`, `GRASP_LINK_TLS_PORT`, `tls.crt` |
 | Concurrent logins return `429` | `GRASP_TRUSTED_PROXIES` and the proxy client IP header |
 | Container exits repeatedly or runtime download fails | Gateway and sandbox logs; DNS, routing, and TLS from sandbox to `GRASP_MCP_ADVERTISE` |
 | UI loads, but terminal, IDE, or noVNC drops | Reverse proxy WebSocket upgrade, timeouts, and `Host` forwarding |
-| Blank preview | App binds to `0.0.0.0`, port is registered, front-end uses relative asset paths |
+| Blank preview | App accepts connections on `127.0.0.1`, port is registered, front-end uses relative asset paths |
 
 ## Data, upgrades, and recovery {#data}
 
 | Content | Location |
 | --- | --- |
-| Grasp database (including accounts) | `.localdata/db/` |
-| Attachments and app data | `.localdata/app-data/` |
-| Gateway sandbox inventory | `.localdata/gateway/` |
+| Grasp and Runner databases | `.localdata/postgres/`, databases `grasp` and `grasp_gateway` |
+| Application files | S3 installation prefix, or `.localdata/object-store/` for the bundled MinIO service |
+| Database credentials | `postgres.env` outside the repository |
 | Secrets and deploy config | `production.env` and the override outside the repository |
 | Uncommitted files in a sandbox | Sandbox container writable layer (**not** inside `.localdata`) |
 
-To back up, pause new tasks and writes, then back up all three data directories together with the deployment config. Because Grasp stop and reclaim operations can remove containers, never treat UI Stop as a backup—commit changes to Git or download files separately. Before upgrading, take a full backup and record current image digests, then run the same `pull` and `up -d` commands. Added environment variables require recreating containers; `restart` does not reload them. See [Storage and backups](/en/help/storage/) for details.
+Pause new tasks and writes, then back up the databases, S3 objects, SSH keys and deployment configuration and record the current image digests. Stopping or reclaiming a sandbox can remove its container. Push important changes to Git or download them separately. Deploy this release from a new working directory with an empty `.localdata` to preserve the previous installation. Recreate containers after changing environment variables because `restart` does not reload them. See [Storage and backups](/en/help/storage/).
 
 See the repository's full [Docker deployment guide](https://github.com/cocofhu/grasp/blob/main/sandbox-gateway/deploy/docker/README.md).

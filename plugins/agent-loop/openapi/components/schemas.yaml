@@ -1,0 +1,90 @@
+ConversationModelInput:
+  type: object
+  nullable: true
+  description: Omitted or null choices keep their applicable current settings. Explicit empty choices request the defaults.
+  properties:
+    configurationId: {type: string, nullable: true}
+    modelId: {type: string, nullable: true}
+    reasoningEffort: {type: string, nullable: true}
+    serviceTier: {type: string, nullable: true}
+ConversationSubmitInput:
+  type: object
+  required: [clientMessageId]
+  properties:
+    clientMessageId:
+      type: string
+      format: uuid
+      description: Idempotency key scoped to the session. Look up its receipt before retrying an interrupted submission.
+    text: {type: string}
+    images:
+      type: array
+      nullable: true
+      items: {$ref: '#/components/schemas/ConversationSubmitImage'}
+    annotations:
+      type: array
+      nullable: true
+      items: {$ref: '#/components/schemas/ConversationSubmitAnnotation'}
+    references:
+      type: array
+      nullable: true
+      items: {$ref: '#/components/schemas/ConversationSubmitReference'}
+    steer: {type: boolean}
+ConversationSubmitWaiting:
+  type: object
+  required: [waiting, userMsgId]
+  properties:
+    userMsgId:
+      type: string
+      format: uuid
+      description: Server-assigned message ID, stable across retries with the same clientMessageId.
+    waiting:
+      type: integer
+      description: Pending count when this turn joins the queue. It includes this turn and excludes the active turn.
+ConversationQueueOrder:
+  type: object
+  nullable: true
+  properties:
+    ids:
+      type: array
+      nullable: true
+      items: {type: string}
+ConversationQueueAcknowledged:
+  type: object
+  required: [ok]
+  properties:
+    ok: {type: boolean, enum: [true]}
+ConversationQueueSteered:
+  type: object
+  required: [steer]
+  properties:
+    steer: {type: string, enum: [joined, next, queued]}
+SharePromptImage:
+  type: object
+  required: [mimeType]
+  properties:
+    mimeType: {type: string}
+    data: {type: string}
+    name: {type: string}
+    ref: {type: string}
+    sizeBytes: {type: integer, format: int64}
+    history: {type: boolean}
+SessionPreviewIssue:
+  type: object
+  required: [id, sessionId, body, status, createdAt]
+  properties:
+    id: {type: string}
+    sessionId: {type: string}
+    body: {type: string}
+    selector: {type: string}
+    port: {type: integer}
+    images:
+      type: array
+      items: {$ref: '#/components/schemas/SharePromptImage'}
+    status: {type: string}
+    createdAt: {type: string, format: date-time}
+SessionReceipt:
+  type: object
+  required: [state]
+  properties:
+    state: {type: string, enum: [accepted, absent, unknown]}
+    userMsgId: {type: string}

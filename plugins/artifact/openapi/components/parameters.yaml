@@ -1,0 +1,38 @@
+ArtifactID:
+  name: id
+  in: path
+  required: true
+  schema: { type: string }
+ArtifactSessionID:
+  name: sessionId
+  in: path
+  required: true
+  schema: { type: string }
+ArtifactRevision:
+  name: revision
+  in: query
+  allowEmptyValue: true
+  description: Positive revision number. Omission or an empty value selects the current revision.
+  schema: { type: integer, minimum: 1 }
+ArtifactSearchQuery:
+  name: q
+  in: query
+  required: false
+  description: |
+    Case-insensitive search on artifact name and session title.
+    With `groupBy=session`, all artifacts of matching sessions are returned.
+  schema:
+    type: string
+    example: plan
+ArtifactGroupByQuery:
+  name: groupBy
+  in: query
+  required: false
+  description: |
+    Omit to page by artifact. Set to `session` to page by conversation.
+    In this mode total and pageSize count sessions, and items contains
+    all artifacts for the selected sessions in a flat list.
+  schema:
+    type: string
+    enum: [session]
+    example: session

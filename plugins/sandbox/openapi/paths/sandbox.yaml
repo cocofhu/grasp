@@ -1,0 +1,436 @@
+/sandboxes:
+  get:
+    operationId: listSandboxes
+    tags: [sandbox]
+    summary: List sandboxes with their latest gateway status
+    description: A failed gateway status listing leaves the records visible with unknown container status.
+    security: [{InstallationSession: []}]
+    responses:
+      '200':
+        description: Sandboxes in descending creation order.
+        content:
+          application/json:
+            schema:
+              type: array
+              items: {$ref: '#/components/schemas/SandboxView'}
+      '401': {$ref: '#/components/responses/SandboxReadFailure'}
+      '403': {$ref: '#/components/responses/SandboxReadFailure'}
+      '500': {$ref: '#/components/responses/SandboxReadFailure'}
+/sandboxes/capacity:
+  get:
+    operationId: getSandboxCapacity
+    tags: [sandbox]
+    summary: Read the shared sandbox admission count
+    security: [{InstallationSession: []}]
+    responses:
+      '200':
+        description: Current occupancy and the configured limit.
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/SandboxCapacity'}
+      '401': {$ref: '#/components/responses/SandboxReadFailure'}
+      '403': {$ref: '#/components/responses/SandboxReadFailure'}
+      '500': {$ref: '#/components/responses/SandboxReadFailure'}
+/sandboxes/cleanup:
+  post:
+    operationId: cleanupSandboxes
+    tags: [sandbox]
+    summary: Save and release idle sandboxes
+    description: Reports successful stops, busy or protected sandboxes skipped, and failed stop attempts separately. An inventory failure aborts the request.
+    security: [{InstallationSession: []}]
+    responses:
+      '200':
+        description: Counts from the cleanup attempt.
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/SandboxCleanupResult'}
+      '401': {$ref: '#/components/responses/IdentitySessionUnauthorized'}
+      '403': {$ref: '#/components/responses/ArtifactCrossOrigin'}
+      '503':
+        description: Sandbox inventory is unavailable or the server is shutting down.
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Error'}
+/sandboxes/{id}:
+  get:
+    operationId: getSandbox
+    tags: [sandbox]
+    summary: Read a sandbox with its latest gateway status
+    security: [{InstallationSession: []}]
+    parameters:
+      - {$ref: '#/components/parameters/SandboxReadID'}
+    responses:
+      '200':
+        description: Sandbox metadata and live status.
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/SandboxView'}
+      '400': {$ref: '#/components/responses/SandboxReadFailure'}
+      '401': {$ref: '#/components/responses/SandboxReadFailure'}
+      '403': {$ref: '#/components/responses/SandboxReadFailure'}
+      '404': {$ref: '#/components/responses/SandboxReadFailure'}
+/sandboxes/{id}/wake:
+  post:
+    operationId: wakeSandbox
+    tags: [sandbox]
+    summary: Wake the shared project sandbox from its latest recovery point
+    security: [{InstallationSession: []}]
+    parameters:
+      - {$ref: '#/components/parameters/SandboxReadID'}
+    responses:
+      '200':
+        description: Current sandbox state.
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/SandboxView'}
+      '400': {$ref: '#/components/responses/SandboxReadFailure'}
+      '401': {$ref: '#/components/responses/IdentitySessionUnauthorized'}
+      '403': {$ref: '#/components/responses/ArtifactCrossOrigin'}
+      '404': {$ref: '#/components/responses/SandboxReadFailure'}
+      '409': {$ref: '#/components/responses/SandboxReadFailure'}
+      '503': {$ref: '#/components/responses/ArtifactServerHalting'}
+/sandboxes/{id}/keep-alive:
+  put:
+    operationId: setSandboxKeepAlive
+    tags: [sandbox]
+    summary: Set idle reclamation protection for the shared project sandbox
+    security: [{InstallationSession: []}]
+    parameters:
+      - {$ref: '#/components/parameters/SandboxReadID'}
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [keepAlive]
+            properties:
+              keepAlive: {type: boolean}
+    responses:
+      '200':
+        description: Current sandbox state.
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/SandboxView'}
+      '400': {$ref: '#/components/responses/SandboxReadFailure'}
+      '401': {$ref: '#/components/responses/IdentitySessionUnauthorized'}
+      '403': {$ref: '#/components/responses/ArtifactCrossOrigin'}
+      '404': {$ref: '#/components/responses/SandboxReadFailure'}
+      '409': {$ref: '#/components/responses/SandboxReadFailure'}
+      '503': {$ref: '#/components/responses/ArtifactServerHalting'}
+/sandboxes/{id}/stop:
+  post:
+    operationId: stopSandbox
+    tags: [sandbox]
+    summary: Save a sandbox recovery point and release the workload
+    security: [{InstallationSession: []}]
+    parameters:
+      - {$ref: '#/components/parameters/SandboxReadID'}
+    responses:
+      '200':
+        description: The sandbox is stopped, including an already stopped sandbox.
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/SandboxStopResult'}
+      '400':
+        description: The sandbox record ID is invalid.
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Error'}
+      '401': {$ref: '#/components/responses/IdentitySessionUnauthorized'}
+      '403': {$ref: '#/components/responses/ArtifactCrossOrigin'}
+      '409':
+        description: The sandbox is missing, busy, or could not complete a stop.
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Error'}
+      '503': {$ref: '#/components/responses/ArtifactServerHalting'}
+/sandboxes/{id}/log:
+  get:
+    operationId: getSandboxLog
+    tags: [sandbox]
+    summary: Read the live or archived sandbox log
+    security: [{InstallationSession: []}]
+    parameters:
+      - {$ref: '#/components/parameters/SandboxReadID'}
+    responses:
+      '200':
+        description: Live or archived output, or found=false when there is no log source.
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/SandboxLogView'}
+      '400': {$ref: '#/components/responses/SandboxReadFailure'}
+      '401': {$ref: '#/components/responses/SandboxReadFailure'}
+      '403': {$ref: '#/components/responses/SandboxReadFailure'}
+      '502': {$ref: '#/components/responses/SandboxReadFailure'}
+/sandboxes/{id}/terminal:
+  get:
+    operationId: connectSandboxTerminal
+    tags: [sandbox]
+    summary: Open a WebSocket for the sandbox terminal
+    description: Sends terminal output as binary frames. Client frames carry input text or terminal size. A terminal-open error is reported on the upgraded WebSocket.
+    security: [{InstallationSession: []}]
+    parameters:
+      - {$ref: '#/components/parameters/SandboxReadID'}
+    responses:
+      '101':
+        description: The terminal WebSocket was negotiated.
+      '200':
+        description: Empty response for an invalid sandbox identifier before upgrade.
+      '400': {$ref: '#/components/responses/SandboxTransportTextFailure'}
+      '401': {$ref: '#/components/responses/IdentitySessionUnauthorized'}
+      '403': {$ref: '#/components/responses/ArtifactCrossOrigin'}
+/sandboxes/{id}/desktop:
+  get:
+    operationId: getSandboxDesktop
+    tags: [sandbox]
+    summary: Read the desktop state of a running sandbox
+    security: [{InstallationSession: []}]
+    parameters:
+      - {$ref: '#/components/parameters/SandboxReadID'}
+    responses:
+      '200':
+        description: Current desktop state. A bundle without desktop status reports browser mode.
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/SandboxDesktopStatus'}
+      '400': {$ref: '#/components/responses/SandboxReadFailure'}
+      '401': {$ref: '#/components/responses/IdentitySessionUnauthorized'}
+      '403': {$ref: '#/components/responses/ArtifactCrossOrigin'}
+      '404': {$ref: '#/components/responses/SandboxReadFailure'}
+      '409': {$ref: '#/components/responses/SandboxReadFailure'}
+      '502': {$ref: '#/components/responses/SandboxReadFailure'}
+      '503': {$ref: '#/components/responses/SandboxReadFailure'}
+/sandboxes/{id}/desktop/control:
+  put:
+    operationId: setSandboxDesktopControl
+    tags: [sandbox]
+    summary: Take or return control of a sandbox desktop
+    security: [{InstallationSession: []}]
+    parameters:
+      - {$ref: '#/components/parameters/SandboxReadID'}
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [holder]
+            properties:
+              holder: {type: string, description: Either user or agent after trimming whitespace.}
+              client: {type: string, description: Viewer key scoped to the signed-in user.}
+    responses:
+      '200':
+        description: Desktop state after the control update.
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/SandboxDesktopStatus'}
+      '400': {$ref: '#/components/responses/SandboxReadFailure'}
+      '401': {$ref: '#/components/responses/IdentitySessionUnauthorized'}
+      '403': {$ref: '#/components/responses/ArtifactCrossOrigin'}
+      '404': {$ref: '#/components/responses/SandboxReadFailure'}
+      '409': {$ref: '#/components/responses/SandboxReadFailure'}
+      '502': {$ref: '#/components/responses/SandboxReadFailure'}
+      '503': {$ref: '#/components/responses/SandboxReadFailure'}
+/sandboxes/{id}/desktop/clipboard:
+  get:
+    operationId: getSandboxClipboardState
+    tags: [sandbox]
+    summary: Read the clipboard revision without returning its contents
+    security: [{InstallationSession: []}]
+    parameters:
+      - {$ref: '#/components/parameters/SandboxReadID'}
+      - name: after
+        in: query
+        description: Wait for a change after the given generation and revision separated by a colon.
+        schema: {type: string}
+    responses:
+      '200':
+        description: Clipboard ownership metadata for the project owner.
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/SandboxClipboardState'}
+      '400': {$ref: '#/components/responses/SandboxReadFailure'}
+      '401': {$ref: '#/components/responses/IdentitySessionUnauthorized'}
+      '403': {$ref: '#/components/responses/ArtifactCrossOrigin'}
+      '404': {$ref: '#/components/responses/SandboxReadFailure'}
+      '409': {$ref: '#/components/responses/SandboxReadFailure'}
+      '502': {$ref: '#/components/responses/SandboxReadFailure'}
+      '503': {$ref: '#/components/responses/SandboxReadFailure'}
+  put:
+    operationId: setSandboxClipboard
+    tags: [sandbox]
+    summary: Write text to the project desktop clipboard
+    security: [{InstallationSession: []}]
+    parameters:
+      - {$ref: '#/components/parameters/SandboxReadID'}
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [text]
+            properties:
+              text: {type: string, minLength: 1, description: Up to 128 KiB of UTF-8 text.}
+    responses:
+      '200':
+        description: Clipboard ownership metadata for the project owner.
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/SandboxClipboardState'}
+      '400': {$ref: '#/components/responses/SandboxReadFailure'}
+      '401': {$ref: '#/components/responses/IdentitySessionUnauthorized'}
+      '403': {$ref: '#/components/responses/ArtifactCrossOrigin'}
+      '404': {$ref: '#/components/responses/SandboxReadFailure'}
+      '409': {$ref: '#/components/responses/SandboxReadFailure'}
+      '502': {$ref: '#/components/responses/SandboxReadFailure'}
+      '503': {$ref: '#/components/responses/SandboxReadFailure'}
+/sandbox-inject/{id}:
+  servers: [{url: /}]
+  parameters:
+    - name: id
+      in: path
+      required: true
+      description: Bundle identifier with an optional .tgz or .tar.gz suffix.
+      schema: {type: string}
+  get:
+    operationId: downloadSandboxConfigBundle
+    tags: [sandbox]
+    summary: Download a temporary sandbox configuration archive
+    security: [{SandboxBundleBearer: []}]
+    responses:
+      '200':
+        description: The archive granted by the short-lived bearer.
+        headers:
+          Content-Disposition:
+            schema: {type: string}
+          Content-Length:
+            schema: {type: integer, minimum: 0}
+        content:
+          application/gzip:
+            schema: {type: string, format: binary}
+      '401': {$ref: '#/components/responses/SandboxTransportTextFailure'}
+      '503': {$ref: '#/components/responses/SandboxReadFailure'}
+  head:
+    operationId: inspectSandboxConfigBundle
+    tags: [sandbox]
+    summary: Read the sandbox archive download headers
+    security: [{SandboxBundleBearer: []}]
+    responses:
+      '200':
+        description: The same download headers, including application/gzip, with an empty body.
+        headers:
+          Content-Disposition:
+            schema: {type: string}
+          Content-Length:
+            schema: {type: integer, minimum: 0}
+      '401': {$ref: '#/components/responses/SandboxTransportTextFailure'}
+      '503': {$ref: '#/components/responses/SandboxReadFailure'}
+/sandbox/{id}/{path}:
+  servers: [{url: /}]
+  parameters:
+    - {$ref: '#/components/parameters/SandboxReadID'}
+    - name: path
+      in: path
+      required: true
+      description: Terminal catch-all path forwarded to the workload, including nested segments.
+      schema: {type: string}
+  get:
+    operationId: sandboxIDEProxyGet
+    tags: [sandbox]
+    summary: Forward GET to the sandbox IDE
+    security: [{InstallationSession: []}]
+    responses:
+      '302': {$ref: '#/components/responses/SandboxProxyLogin'}
+      '400': {$ref: '#/components/responses/SandboxTransportTextFailure'}
+      '403': {$ref: '#/components/responses/ArtifactCrossOrigin'}
+      '404': {$ref: '#/components/responses/SandboxTransportTextFailure'}
+      '502': {$ref: '#/components/responses/SandboxProxyUnavailable'}
+      default:
+        description: The workload response with the existing proxy header and cookie handling.
+  head:
+    operationId: sandboxIDEProxyHead
+    tags: [sandbox]
+    summary: Forward HEAD to the sandbox IDE
+    security: [{InstallationSession: []}]
+    responses:
+      '302': {$ref: '#/components/responses/SandboxProxyLogin'}
+      '400': {$ref: '#/components/responses/SandboxTransportTextFailure'}
+      '403': {$ref: '#/components/responses/ArtifactCrossOrigin'}
+      '404': {$ref: '#/components/responses/SandboxTransportTextFailure'}
+      '502': {$ref: '#/components/responses/SandboxProxyUnavailable'}
+      default:
+        description: The workload response with the existing proxy header and cookie handling.
+  post:
+    operationId: sandboxIDEProxyPost
+    tags: [sandbox]
+    summary: Forward POST to the sandbox IDE
+    security: [{InstallationSession: []}]
+    responses:
+      '302': {$ref: '#/components/responses/SandboxProxyLogin'}
+      '400': {$ref: '#/components/responses/SandboxTransportTextFailure'}
+      '403': {$ref: '#/components/responses/ArtifactCrossOrigin'}
+      '404': {$ref: '#/components/responses/SandboxTransportTextFailure'}
+      '502': {$ref: '#/components/responses/SandboxProxyUnavailable'}
+      default:
+        description: The workload response with the existing proxy header and cookie handling.
+  put:
+    operationId: sandboxIDEProxyPut
+    tags: [sandbox]
+    summary: Forward PUT to the sandbox IDE
+    security: [{InstallationSession: []}]
+    responses:
+      '302': {$ref: '#/components/responses/SandboxProxyLogin'}
+      '400': {$ref: '#/components/responses/SandboxTransportTextFailure'}
+      '403': {$ref: '#/components/responses/ArtifactCrossOrigin'}
+      '404': {$ref: '#/components/responses/SandboxTransportTextFailure'}
+      '502': {$ref: '#/components/responses/SandboxProxyUnavailable'}
+      default:
+        description: The workload response with the existing proxy header and cookie handling.
+  patch:
+    operationId: sandboxIDEProxyPatch
+    tags: [sandbox]
+    summary: Forward PATCH to the sandbox IDE
+    security: [{InstallationSession: []}]
+    responses:
+      '302': {$ref: '#/components/responses/SandboxProxyLogin'}
+      '400': {$ref: '#/components/responses/SandboxTransportTextFailure'}
+      '403': {$ref: '#/components/responses/ArtifactCrossOrigin'}
+      '404': {$ref: '#/components/responses/SandboxTransportTextFailure'}
+      '502': {$ref: '#/components/responses/SandboxProxyUnavailable'}
+      default:
+        description: The workload response with the existing proxy header and cookie handling.
+  delete:
+    operationId: sandboxIDEProxyDelete
+    tags: [sandbox]
+    summary: Forward DELETE to the sandbox IDE
+    security: [{InstallationSession: []}]
+    responses:
+      '302': {$ref: '#/components/responses/SandboxProxyLogin'}
+      '400': {$ref: '#/components/responses/SandboxTransportTextFailure'}
+      '403': {$ref: '#/components/responses/ArtifactCrossOrigin'}
+      '404': {$ref: '#/components/responses/SandboxTransportTextFailure'}
+      '502': {$ref: '#/components/responses/SandboxProxyUnavailable'}
+      default:
+        description: The workload response with the existing proxy header and cookie handling.
+  options:
+    operationId: sandboxIDEProxyOptions
+    tags: [sandbox]
+    summary: Read the IDE proxy preflight response
+    security: []
+    responses:
+      '204': {$ref: '#/components/responses/SandboxProxyPreflight'}
+  trace:
+    operationId: sandboxIDEProxyTrace
+    tags: [sandbox]
+    summary: Forward TRACE to the sandbox IDE
+    security: [{InstallationSession: []}]
+    responses:
+      '302': {$ref: '#/components/responses/SandboxProxyLogin'}
+      '400': {$ref: '#/components/responses/SandboxTransportTextFailure'}
+      '403': {$ref: '#/components/responses/ArtifactCrossOrigin'}
+      '404': {$ref: '#/components/responses/SandboxTransportTextFailure'}
+      '502': {$ref: '#/components/responses/SandboxProxyUnavailable'}
+      default:
+        description: The workload response with the existing proxy header and cookie handling.

@@ -6,203 +6,6 @@
 import type { components } from './components';
 
 export interface paths {
-    "/sandboxes": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * List sandboxes with their latest gateway status
-         * @description A failed gateway status listing leaves the records visible with unknown container status.
-         */
-        get: operations["listSandboxes"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/sandboxes/capacity": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Read the shared sandbox admission count */
-        get: operations["getSandboxCapacity"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/sandboxes/cleanup": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Save and release idle sandboxes
-         * @description Reports how many running records were stopped and how many were skipped. The compatibility field `destroyed` counts successful stops.
-         */
-        post: operations["cleanupSandboxes"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/sandboxes/{id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Read a sandbox with its latest gateway status */
-        get: operations["getSandbox"];
-        put?: never;
-        post?: never;
-        /** Remove a sandbox and its recovery points */
-        delete: operations["destroySandbox"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/sandboxes/{id}/stop": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Save a sandbox recovery point and release the workload */
-        post: operations["stopSandbox"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/sandboxes/{id}/log": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Read the live or archived sandbox log */
-        get: operations["getSandboxLog"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/sandboxes/{id}/terminal": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Open a WebSocket for the sandbox terminal
-         * @description Sends terminal output as binary frames. Client frames carry input text or terminal size. A terminal-open error is reported on the upgraded WebSocket.
-         */
-        get: operations["connectSandboxTerminal"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/sandboxes/{id}/desktop": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Read the desktop state of a running sandbox */
-        get: operations["getSandboxDesktop"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/sandboxes/{id}/desktop/control": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        /** Take or return control of a sandbox desktop */
-        put: operations["setSandboxDesktopControl"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/runs/{id}/nodes/{nodeId}/sandbox": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Observe the sandbox assigned to a run node */
-        get: operations["getRunNodeSandbox"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/runs/{id}/nodes/{nodeId}/sandbox-log": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Read the live or archived log of a run node sandbox */
-        get: operations["getRunNodeSandboxLog"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/sandbox-inject/{id}": {
         parameters: {
             query?: never;
@@ -253,397 +56,222 @@ export interface paths {
         /** Forward TRACE to the sandbox IDE */
         trace: operations["sandboxIDEProxyTrace"];
     };
-    "/sandbox-bridge/{id}/{path}": {
+    "/sandboxes": {
         parameters: {
             query?: never;
             header?: never;
-            path: {
-                /** @description Sandbox record ID. */
-                id: components["parameters"]["SandboxReadID"];
-                /** @description Terminal catch-all path forwarded to the workload, including nested segments. */
-                path: string;
-            };
+            path?: never;
             cookie?: never;
         };
-        /** Forward GET to the sandbox ACP bridge */
-        get: operations["sandboxACPProxyGet"];
-        /** Forward PUT to the sandbox ACP bridge */
-        put: operations["sandboxACPProxyPut"];
-        /** Forward POST to the sandbox ACP bridge */
-        post: operations["sandboxACPProxyPost"];
-        /** Forward DELETE to the sandbox ACP bridge */
-        delete: operations["sandboxACPProxyDelete"];
-        /** Read the ACP bridge proxy preflight response */
-        options: operations["sandboxACPProxyOptions"];
-        /** Forward HEAD to the sandbox ACP bridge */
-        head: operations["sandboxACPProxyHead"];
-        /** Forward PATCH to the sandbox ACP bridge */
-        patch: operations["sandboxACPProxyPatch"];
-        /** Forward TRACE to the sandbox ACP bridge */
-        trace: operations["sandboxACPProxyTrace"];
+        /**
+         * List sandboxes with their latest gateway status
+         * @description A failed gateway status listing leaves the records visible with unknown container status.
+         */
+        get: operations["listSandboxes"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/sandboxes/capacity": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read the shared sandbox admission count */
+        get: operations["getSandboxCapacity"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/sandboxes/cleanup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Save and release idle sandboxes
+         * @description Reports successful stops, busy or protected sandboxes skipped, and failed stop attempts separately. An inventory failure aborts the request.
+         */
+        post: operations["cleanupSandboxes"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/sandboxes/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read a sandbox with its latest gateway status */
+        get: operations["getSandbox"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/sandboxes/{id}/desktop": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read the desktop state of a running sandbox */
+        get: operations["getSandboxDesktop"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/sandboxes/{id}/desktop/clipboard": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read the clipboard revision without returning its contents */
+        get: operations["getSandboxClipboardState"];
+        /** Write text to the project desktop clipboard */
+        put: operations["setSandboxClipboard"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/sandboxes/{id}/desktop/control": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Take or return control of a sandbox desktop */
+        put: operations["setSandboxDesktopControl"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/sandboxes/{id}/keep-alive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Set idle reclamation protection for the shared project sandbox */
+        put: operations["setSandboxKeepAlive"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/sandboxes/{id}/log": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read the live or archived sandbox log */
+        get: operations["getSandboxLog"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/sandboxes/{id}/stop": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Save a sandbox recovery point and release the workload */
+        post: operations["stopSandbox"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/sandboxes/{id}/terminal": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Open a WebSocket for the sandbox terminal
+         * @description Sends terminal output as binary frames. Client frames carry input text or terminal size. A terminal-open error is reported on the upgraded WebSocket.
+         */
+        get: operations["connectSandboxTerminal"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/sandboxes/{id}/wake": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Wake the shared project sandbox from its latest recovery point */
+        post: operations["wakeSandbox"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
 }
 export interface operations {
-    listSandboxes: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Sandboxes in descending creation order. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SandboxView"][];
-                };
-            };
-            401: components["responses"]["SandboxReadFailure"];
-            403: components["responses"]["SandboxReadFailure"];
-            500: components["responses"]["SandboxReadFailure"];
-        };
-    };
-    getSandboxCapacity: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Current occupancy and the configured limit. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SandboxCapacity"];
-                };
-            };
-            401: components["responses"]["SandboxReadFailure"];
-            403: components["responses"]["SandboxReadFailure"];
-            500: components["responses"]["SandboxReadFailure"];
-        };
-    };
-    cleanupSandboxes: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Counts from the cleanup attempt. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SandboxCleanupResult"];
-                };
-            };
-            401: components["responses"]["IdentitySessionUnauthorized"];
-            403: components["responses"]["ArtifactCrossOrigin"];
-            503: components["responses"]["ArtifactServerHalting"];
-        };
-    };
-    getSandbox: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description Sandbox record ID. */
-                id: components["parameters"]["SandboxReadID"];
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Sandbox view and any available public endpoints. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SandboxView"];
-                };
-            };
-            400: components["responses"]["SandboxReadFailure"];
-            401: components["responses"]["SandboxReadFailure"];
-            403: components["responses"]["SandboxReadFailure"];
-            404: components["responses"]["SandboxReadFailure"];
-        };
-    };
-    destroySandbox: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description Sandbox record ID. */
-                id: components["parameters"]["SandboxReadID"];
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description The sandbox was removed. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SandboxDestroyResult"];
-                };
-            };
-            /** @description The sandbox record ID is invalid. */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ArtifactError"];
-                };
-            };
-            401: components["responses"]["IdentitySessionUnauthorized"];
-            403: components["responses"]["ArtifactCrossOrigin"];
-            /** @description The sandbox is missing, busy, or could not complete removal. */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ArtifactError"];
-                };
-            };
-            503: components["responses"]["ArtifactServerHalting"];
-        };
-    };
-    stopSandbox: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description Sandbox record ID. */
-                id: components["parameters"]["SandboxReadID"];
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description The sandbox is stopped, including an already stopped sandbox. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SandboxStopResult"];
-                };
-            };
-            /** @description The sandbox record ID is invalid. */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ArtifactError"];
-                };
-            };
-            401: components["responses"]["IdentitySessionUnauthorized"];
-            403: components["responses"]["ArtifactCrossOrigin"];
-            /** @description The sandbox is missing, busy, or could not complete a stop. */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ArtifactError"];
-                };
-            };
-            503: components["responses"]["ArtifactServerHalting"];
-        };
-    };
-    getSandboxLog: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description Sandbox record ID. */
-                id: components["parameters"]["SandboxReadID"];
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Live or archived output, a missing log, or a coded read failure. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SandboxLogView"];
-                };
-            };
-            400: components["responses"]["SandboxReadFailure"];
-            401: components["responses"]["SandboxReadFailure"];
-            403: components["responses"]["SandboxReadFailure"];
-        };
-    };
-    connectSandboxTerminal: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description Sandbox record ID. */
-                id: components["parameters"]["SandboxReadID"];
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description The terminal WebSocket was negotiated. */
-            101: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Empty response for an invalid sandbox identifier before upgrade. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            400: components["responses"]["SandboxTransportTextFailure"];
-            401: components["responses"]["IdentitySessionUnauthorized"];
-            403: components["responses"]["ArtifactCrossOrigin"];
-        };
-    };
-    getSandboxDesktop: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description Sandbox record ID. */
-                id: components["parameters"]["SandboxReadID"];
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Current desktop state. A bundle without desktop status reports browser mode. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SandboxDesktopStatus"];
-                };
-            };
-            400: components["responses"]["SandboxReadFailure"];
-            401: components["responses"]["IdentitySessionUnauthorized"];
-            403: components["responses"]["ArtifactCrossOrigin"];
-            404: components["responses"]["SandboxReadFailure"];
-            409: components["responses"]["SandboxReadFailure"];
-            502: components["responses"]["SandboxReadFailure"];
-            503: components["responses"]["SandboxReadFailure"];
-        };
-    };
-    setSandboxDesktopControl: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description Sandbox record ID. */
-                id: components["parameters"]["SandboxReadID"];
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": {
-                    /** @description Either user or agent after trimming whitespace. */
-                    holder: string;
-                    /** @description Viewer key scoped to the signed-in user. */
-                    client?: string;
-                };
-            };
-        };
-        responses: {
-            /** @description Desktop state after the control update. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SandboxDesktopStatus"];
-                };
-            };
-            400: components["responses"]["SandboxReadFailure"];
-            401: components["responses"]["IdentitySessionUnauthorized"];
-            403: components["responses"]["ArtifactCrossOrigin"];
-            404: components["responses"]["SandboxReadFailure"];
-            409: components["responses"]["SandboxReadFailure"];
-            502: components["responses"]["SandboxReadFailure"];
-            503: components["responses"]["SandboxReadFailure"];
-        };
-    };
-    getRunNodeSandbox: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: string;
-                nodeId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description The live or provisioning sandbox view, or a confirmed absence. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["RunNodeSandboxResult"];
-                };
-            };
-            401: components["responses"]["IdentitySessionUnauthorized"];
-            403: components["responses"]["ArtifactCrossOrigin"];
-        };
-    };
-    getRunNodeSandboxLog: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: string;
-                nodeId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Logs, a confirmed absence, or a coded log read failure. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SandboxLogView"];
-                };
-            };
-            401: components["responses"]["IdentitySessionUnauthorized"];
-            403: components["responses"]["ArtifactCrossOrigin"];
-        };
-    };
     downloadSandboxConfigBundle: {
         parameters: {
             query?: never;
@@ -909,224 +537,413 @@ export interface operations {
             };
         };
     };
-    sandboxACPProxyGet: {
+    listSandboxes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Sandboxes in descending creation order. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SandboxView"][];
+                };
+            };
+            401: components["responses"]["SandboxReadFailure"];
+            403: components["responses"]["SandboxReadFailure"];
+            500: components["responses"]["SandboxReadFailure"];
+        };
+    };
+    getSandboxCapacity: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Current occupancy and the configured limit. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SandboxCapacity"];
+                };
+            };
+            401: components["responses"]["SandboxReadFailure"];
+            403: components["responses"]["SandboxReadFailure"];
+            500: components["responses"]["SandboxReadFailure"];
+        };
+    };
+    cleanupSandboxes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Counts from the cleanup attempt. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SandboxCleanupResult"];
+                };
+            };
+            401: components["responses"]["IdentitySessionUnauthorized"];
+            403: components["responses"]["ArtifactCrossOrigin"];
+            /** @description Sandbox inventory is unavailable or the server is shutting down. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getSandbox: {
         parameters: {
             query?: never;
             header?: never;
             path: {
                 /** @description Sandbox record ID. */
                 id: components["parameters"]["SandboxReadID"];
-                /** @description Terminal catch-all path forwarded to the workload, including nested segments. */
-                path: string;
             };
             cookie?: never;
         };
         requestBody?: never;
         responses: {
-            302: components["responses"]["SandboxProxyLogin"];
-            400: components["responses"]["SandboxTransportTextFailure"];
+            /** @description Sandbox metadata and live status. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SandboxView"];
+                };
+            };
+            400: components["responses"]["SandboxReadFailure"];
+            401: components["responses"]["SandboxReadFailure"];
+            403: components["responses"]["SandboxReadFailure"];
+            404: components["responses"]["SandboxReadFailure"];
+        };
+    };
+    getSandboxDesktop: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Sandbox record ID. */
+                id: components["parameters"]["SandboxReadID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Current desktop state. A bundle without desktop status reports browser mode. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SandboxDesktopStatus"];
+                };
+            };
+            400: components["responses"]["SandboxReadFailure"];
             401: components["responses"]["IdentitySessionUnauthorized"];
             403: components["responses"]["ArtifactCrossOrigin"];
-            404: components["responses"]["SandboxTransportTextFailure"];
-            502: components["responses"]["SandboxProxyUnavailable"];
-            /** @description The workload response with the existing proxy header and cookie handling. */
-            default: {
+            404: components["responses"]["SandboxReadFailure"];
+            409: components["responses"]["SandboxReadFailure"];
+            502: components["responses"]["SandboxReadFailure"];
+            503: components["responses"]["SandboxReadFailure"];
+        };
+    };
+    getSandboxClipboardState: {
+        parameters: {
+            query?: {
+                /** @description Wait for a change after the given generation and revision separated by a colon. */
+                after?: string;
+            };
+            header?: never;
+            path: {
+                /** @description Sandbox record ID. */
+                id: components["parameters"]["SandboxReadID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Clipboard ownership metadata for the project owner. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SandboxClipboardState"];
+                };
+            };
+            400: components["responses"]["SandboxReadFailure"];
+            401: components["responses"]["IdentitySessionUnauthorized"];
+            403: components["responses"]["ArtifactCrossOrigin"];
+            404: components["responses"]["SandboxReadFailure"];
+            409: components["responses"]["SandboxReadFailure"];
+            502: components["responses"]["SandboxReadFailure"];
+            503: components["responses"]["SandboxReadFailure"];
+        };
+    };
+    setSandboxClipboard: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Sandbox record ID. */
+                id: components["parameters"]["SandboxReadID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description Up to 128 KiB of UTF-8 text. */
+                    text: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Clipboard ownership metadata for the project owner. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SandboxClipboardState"];
+                };
+            };
+            400: components["responses"]["SandboxReadFailure"];
+            401: components["responses"]["IdentitySessionUnauthorized"];
+            403: components["responses"]["ArtifactCrossOrigin"];
+            404: components["responses"]["SandboxReadFailure"];
+            409: components["responses"]["SandboxReadFailure"];
+            502: components["responses"]["SandboxReadFailure"];
+            503: components["responses"]["SandboxReadFailure"];
+        };
+    };
+    setSandboxDesktopControl: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Sandbox record ID. */
+                id: components["parameters"]["SandboxReadID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description Viewer key scoped to the signed-in user. */
+                    client?: string;
+                    /** @description Either user or agent after trimming whitespace. */
+                    holder: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Desktop state after the control update. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SandboxDesktopStatus"];
+                };
+            };
+            400: components["responses"]["SandboxReadFailure"];
+            401: components["responses"]["IdentitySessionUnauthorized"];
+            403: components["responses"]["ArtifactCrossOrigin"];
+            404: components["responses"]["SandboxReadFailure"];
+            409: components["responses"]["SandboxReadFailure"];
+            502: components["responses"]["SandboxReadFailure"];
+            503: components["responses"]["SandboxReadFailure"];
+        };
+    };
+    setSandboxKeepAlive: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Sandbox record ID. */
+                id: components["parameters"]["SandboxReadID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    keepAlive: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description Current sandbox state. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SandboxView"];
+                };
+            };
+            400: components["responses"]["SandboxReadFailure"];
+            401: components["responses"]["IdentitySessionUnauthorized"];
+            403: components["responses"]["ArtifactCrossOrigin"];
+            404: components["responses"]["SandboxReadFailure"];
+            409: components["responses"]["SandboxReadFailure"];
+            503: components["responses"]["ArtifactServerHalting"];
+        };
+    };
+    getSandboxLog: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Sandbox record ID. */
+                id: components["parameters"]["SandboxReadID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Live or archived output, or found=false when there is no log source. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SandboxLogView"];
+                };
+            };
+            400: components["responses"]["SandboxReadFailure"];
+            401: components["responses"]["SandboxReadFailure"];
+            403: components["responses"]["SandboxReadFailure"];
+            502: components["responses"]["SandboxReadFailure"];
+        };
+    };
+    stopSandbox: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Sandbox record ID. */
+                id: components["parameters"]["SandboxReadID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The sandbox is stopped, including an already stopped sandbox. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SandboxStopResult"];
+                };
+            };
+            /** @description The sandbox record ID is invalid. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["IdentitySessionUnauthorized"];
+            403: components["responses"]["ArtifactCrossOrigin"];
+            /** @description The sandbox is missing, busy, or could not complete a stop. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            503: components["responses"]["ArtifactServerHalting"];
+        };
+    };
+    connectSandboxTerminal: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Sandbox record ID. */
+                id: components["parameters"]["SandboxReadID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The terminal WebSocket was negotiated. */
+            101: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content?: never;
             };
-        };
-    };
-    sandboxACPProxyPut: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description Sandbox record ID. */
-                id: components["parameters"]["SandboxReadID"];
-                /** @description Terminal catch-all path forwarded to the workload, including nested segments. */
-                path: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            302: components["responses"]["SandboxProxyLogin"];
-            400: components["responses"]["SandboxTransportTextFailure"];
-            401: components["responses"]["IdentitySessionUnauthorized"];
-            403: components["responses"]["ArtifactCrossOrigin"];
-            404: components["responses"]["SandboxTransportTextFailure"];
-            502: components["responses"]["SandboxProxyUnavailable"];
-            /** @description The workload response with the existing proxy header and cookie handling. */
-            default: {
+            /** @description Empty response for an invalid sandbox identifier before upgrade. */
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content?: never;
             };
-        };
-    };
-    sandboxACPProxyPost: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description Sandbox record ID. */
-                id: components["parameters"]["SandboxReadID"];
-                /** @description Terminal catch-all path forwarded to the workload, including nested segments. */
-                path: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            302: components["responses"]["SandboxProxyLogin"];
             400: components["responses"]["SandboxTransportTextFailure"];
             401: components["responses"]["IdentitySessionUnauthorized"];
             403: components["responses"]["ArtifactCrossOrigin"];
-            404: components["responses"]["SandboxTransportTextFailure"];
-            502: components["responses"]["SandboxProxyUnavailable"];
-            /** @description The workload response with the existing proxy header and cookie handling. */
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
         };
     };
-    sandboxACPProxyDelete: {
+    wakeSandbox: {
         parameters: {
             query?: never;
             header?: never;
             path: {
                 /** @description Sandbox record ID. */
                 id: components["parameters"]["SandboxReadID"];
-                /** @description Terminal catch-all path forwarded to the workload, including nested segments. */
-                path: string;
             };
             cookie?: never;
         };
         requestBody?: never;
         responses: {
-            302: components["responses"]["SandboxProxyLogin"];
-            400: components["responses"]["SandboxTransportTextFailure"];
+            /** @description Current sandbox state. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SandboxView"];
+                };
+            };
+            400: components["responses"]["SandboxReadFailure"];
             401: components["responses"]["IdentitySessionUnauthorized"];
             403: components["responses"]["ArtifactCrossOrigin"];
-            404: components["responses"]["SandboxTransportTextFailure"];
-            502: components["responses"]["SandboxProxyUnavailable"];
-            /** @description The workload response with the existing proxy header and cookie handling. */
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    sandboxACPProxyOptions: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description Sandbox record ID. */
-                id: components["parameters"]["SandboxReadID"];
-                /** @description Terminal catch-all path forwarded to the workload, including nested segments. */
-                path: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            204: components["responses"]["SandboxProxyPreflight"];
-        };
-    };
-    sandboxACPProxyHead: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description Sandbox record ID. */
-                id: components["parameters"]["SandboxReadID"];
-                /** @description Terminal catch-all path forwarded to the workload, including nested segments. */
-                path: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            302: components["responses"]["SandboxProxyLogin"];
-            400: components["responses"]["SandboxTransportTextFailure"];
-            401: components["responses"]["IdentitySessionUnauthorized"];
-            403: components["responses"]["ArtifactCrossOrigin"];
-            404: components["responses"]["SandboxTransportTextFailure"];
-            502: components["responses"]["SandboxProxyUnavailable"];
-            /** @description The workload response with the existing proxy header and cookie handling. */
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    sandboxACPProxyPatch: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description Sandbox record ID. */
-                id: components["parameters"]["SandboxReadID"];
-                /** @description Terminal catch-all path forwarded to the workload, including nested segments. */
-                path: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            302: components["responses"]["SandboxProxyLogin"];
-            400: components["responses"]["SandboxTransportTextFailure"];
-            401: components["responses"]["IdentitySessionUnauthorized"];
-            403: components["responses"]["ArtifactCrossOrigin"];
-            404: components["responses"]["SandboxTransportTextFailure"];
-            502: components["responses"]["SandboxProxyUnavailable"];
-            /** @description The workload response with the existing proxy header and cookie handling. */
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    sandboxACPProxyTrace: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description Sandbox record ID. */
-                id: components["parameters"]["SandboxReadID"];
-                /** @description Terminal catch-all path forwarded to the workload, including nested segments. */
-                path: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            302: components["responses"]["SandboxProxyLogin"];
-            400: components["responses"]["SandboxTransportTextFailure"];
-            401: components["responses"]["IdentitySessionUnauthorized"];
-            403: components["responses"]["ArtifactCrossOrigin"];
-            404: components["responses"]["SandboxTransportTextFailure"];
-            502: components["responses"]["SandboxProxyUnavailable"];
-            /** @description The workload response with the existing proxy header and cookie handling. */
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
+            404: components["responses"]["SandboxReadFailure"];
+            409: components["responses"]["SandboxReadFailure"];
+            503: components["responses"]["ArtifactServerHalting"];
         };
     };
 }

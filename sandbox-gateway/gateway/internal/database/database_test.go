@@ -12,12 +12,14 @@ import (
 	"sandbox-gateway/internal/config"
 	"sandbox-gateway/internal/models"
 
+	"github.com/glebarez/sqlite"
 	"github.com/go-sql-driver/mysql"
+	"gorm.io/gorm"
 )
 
 func TestOpenSQLite(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "test.db")
-	db, err := Open(config.DBConfig{Driver: "sqlite", Path: path})
+	db, err := OpenWithDialector(sqlite.Open(path))
 	if err != nil {
 		t.Fatalf("Open: %v", err)
 	}
@@ -31,15 +33,11 @@ func TestOpenSQLite(t *testing.T) {
 	_ = sqlDB.Close()
 }
 
-func TestOpenSQLiteDefaultPath(t *testing.T) {
-	// dialectorFor empty path defaults to gateway.db; use Open with explicit temp
-	// to avoid littering cwd — cover empty driver → sqlite via dialectorFor.
-	d, err := dialectorFor(config.DBConfig{Driver: "", Path: filepath.Join(t.TempDir(), "a.db")})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if d == nil {
-		t.Fatal("nil dialector")
+func TestRejectFileDatabase(t *testing.T) {
+	for _, driver := range []string{"", "sqlite"} {
+		if _, err := dialectorFor(config.DBConfig{Driver: driver}); err == nil {
+			t.Fatalf("unexpected file database for driver %q", driver)
+		}
 	}
 }
 
@@ -127,17 +125,8 @@ func TestOpenUnsupported(t *testing.T) {
 	}
 }
 
-func TestDialectorForSQLiteEmptyPath(t *testing.T) {
-	d, err := dialectorFor(config.DBConfig{Driver: "sqlite", Path: ""})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if d == nil {
-		t.Fatal("nil dialector")
-	}
-}
-
-func TestMySQLBaselineResumesAndReopens(t *testing.T) {
+func mysqlTestDatabase(t *testing.T) config.DBConfig {
+	t.Helper()
 	dsn := os.Getenv("TEST_MYSQL_DSN")
 	if dsn == "" {
 		t.Skip("set TEST_MYSQL_DSN to a MySQL test server with CREATE DATABASE privileges")
@@ -151,21 +140,38 @@ func TestMySQLBaselineResumesAndReopens(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer func() { _ = admin.Close() }()
+	t.Cleanup(func() { _ = admin.Close() })
 	name := "gateway_test_" + strings.ToLower(rand.Text())
 	if _, err := admin.Exec("CREATE DATABASE " + name); err != nil {
 		t.Fatal(err)
 	}
-	defer func() {
+	t.Cleanup(func() {
 		if _, err := admin.Exec("DROP DATABASE " + name); err != nil {
 			t.Error(err)
 		}
-	}()
+	})
 	options.DBName, options.ParseTime = name, true
-	cfg := config.DBConfig{Driver: "mysql", DSN: options.FormatDSN()}
-	if _, err := admin.Exec("CREATE TABLE " + name + ".gateway_schema_v1 (id BIGINT UNSIGNED PRIMARY KEY, installation_id VARCHAR(24) NOT NULL)"); err != nil {
+	return config.DBConfig{Driver: "mysql", DSN: options.FormatDSN()}
+}
+
+func TestMySQLInstallationResumesAndReopens(t *testing.T) {
+	cfg := mysqlTestDatabase(t)
+	dialect, err := dialectorFor(cfg)
+	if err != nil {
 		t.Fatal(err)
 	}
+	pending, err := gorm.Open(dialect)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := pending.Migrator().CreateTable(&bootstrap{}); err != nil {
+		t.Fatal(err)
+	}
+	const previousID = "ffeeddccbbaa998877665544"
+	if err := pending.Create(&bootstrap{ID: 1, InstallationID: previousID}).Error; err != nil {
+		t.Fatal(err)
+	}
+	closeDB(pending)
 	db, err := Open(cfg)
 	if err != nil {
 		t.Fatal(err)
@@ -189,7 +195,7 @@ func TestMySQLBaselineResumesAndReopens(t *testing.T) {
 	if err := db.Take(&row, "id = ?", "fixture").Error; err != nil || row.Status != models.StatusRunning {
 		t.Fatalf("sandbox state unavailable after restart: %v", err)
 	}
-	if got, err := InstallationID(db); err != nil || got != identity {
+	if got, err := InstallationID(db); err != nil || got != identity || got != previousID {
 		t.Fatalf("Gateway identity changed after restart: %q, %v", got, err)
 	}
 }

@@ -1,7 +1,7 @@
 #!/bin/sh
 # 开发镜像与 dev-entrypoint.sh 共用的依赖安装。先用 .npmrc 的镜像源，失败后按
 # 同一份锁文件与 integrity 改从官方源重装；两次都限制超时与重试，与
-# server/Dockerfile 的 web-builder 相同，单个 tarball 卡住不会拖住整次构建。
+# deploy/grasp/Dockerfile 的 web-builder 相同，单个 tarball 卡住不会拖住整次构建。
 set -eu
 
 official=https://registry.npmjs.org

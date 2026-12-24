@@ -1,0 +1,89 @@
+{
+  "change_not_found": {
+    "code": "workspace_change_not_found",
+    "id": "WorkspaceChanges.WorkspaceChangeNotFound",
+    "kind": "NotFound",
+    "message": "workspace change not found"
+  },
+  "changes_unavailable": {
+    "code": "workspace_changes_unavailable",
+    "id": "WorkspaceChanges.WorkspaceChangesUnavailable",
+    "kind": "Unavailable",
+    "message": "workspace changes unavailable"
+  },
+  "empty_file": {},
+  "no_repositories": {
+    "canRefresh": false,
+    "status": "no_repositories"
+  },
+  "refresh_blocked": {
+    "code": "workspace_unavailable",
+    "id": "Projects.WorkspaceUnavailable",
+    "kind": "Unavailable",
+    "message": "workspace is unavailable"
+  },
+  "session_not_found": {
+    "code": "session_not_found",
+    "id": "Conversation.SessionNotFound",
+    "kind": "NotFound",
+    "message": "conversation not found"
+  },
+  "session_required": {
+    "code": "authentication_required",
+    "id": "Kernel.Unauthorized",
+    "kind": "Unauthorized",
+    "message": "unauthorized"
+  },
+  "conversation_file": {
+    "after": "conversation\n",
+    "before": "",
+    "patch": "@@ -0,0 +1 @@\n+conversation\n"
+  },
+  "conversation_ready": {
+    "canRefresh": true,
+    "snapshot": {
+      "capturedAt": "2025-01-02T11:00:00Z",
+      "id": "conversation-current",
+      "repos": [
+        {
+          "added": 2,
+          "baseBranch": "main",
+          "baseSha": "base-head",
+          "branch": "topic",
+          "deleted": 0,
+          "directory": "repository",
+          "fileCount": 2,
+          "files": [
+            {
+              "added": 2,
+              "deleted": 0,
+              "hasAfter": true,
+              "hasBefore": true,
+              "hasPatch": true,
+              "id": "changed-text",
+              "path": "docs/after.md",
+              "previousPath": "docs/before.md",
+              "status": "R"
+            },
+            {
+              "added": null,
+              "deleted": null,
+              "hasAfter": false,
+              "hasBefore": false,
+              "hasPatch": false,
+              "id": "changed-binary",
+              "path": "assets/binary.dat",
+              "status": "M"
+            }
+          ],
+          "from": "base-tree",
+          "headSha": "new-head",
+          "name": "Repository",
+          "to": "new-tree"
+        }
+      ],
+      "workspace": "shared"
+    },
+    "status": "ready"
+  }
+}

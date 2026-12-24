@@ -1,0 +1,20 @@
+/knowledge:
+  get:
+    operationId: searchKnowledge
+    tags: [knowledge]
+    summary: Count documents with an exact title
+    security: [{InstallationSession: []}]
+    parameters:
+      - {name: q, in: query, schema: {type: string}}
+    responses:
+      '200':
+        description: Query serial and matching document count
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [result]
+              properties:
+                result: {type: string}
+      '401': {description: Sign in required}
+      '503': {description: Catalog unavailable}

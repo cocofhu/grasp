@@ -51,25 +51,22 @@ type Resources struct {
 // all integration behavior rides through Env (e.g. GIT_REPOS, AGENT_PROVIDER,
 // ROOT_PASSWORD, SSH_KEY, ACP_BRIDGE_PASSWORD). The gateway stays kind-agnostic.
 type Spec struct {
-	ID            string            // gateway-assigned id (also seeds the resource name)
-	Image         string            // container image ref
-	Env           map[string]string // environment injected into the container
-	Ports         []int             // public ports published to host / LoadBalancer (session/ide/ssh/app)
-	InternalPorts []int             // cdp/novnc — cluster/container network only, not published externally
-	WorkspaceDir  string            // WORKSPACE_DIR inside the container
-	Mounts        []string          // extra docker "-v host:container[:ro]" specs (docker only)
-	Config        *ConfigInject     // optional rules/skills/mcp injection
-	Labels        map[string]string // caller-supplied labels/metadata
-	Resources     Resources         // CPU / memory / disk limits
+	ID           string            // gateway-assigned id (also seeds the resource name)
+	Image        string            // container image ref
+	Env          map[string]string // environment injected into the container
+	WorkspaceDir string            // WORKSPACE_DIR inside the container
+	Mounts       []string          // extra docker "-v host:container[:ro]" specs (docker only)
+	Config       *ConfigInject     // optional rules/skills/mcp injection
+	Labels       map[string]string // caller-supplied labels/metadata
+	Resources    Resources         // CPU / memory / disk limits
 }
 
 // Handle is the driver's view of a live sandbox.
 type Handle struct {
-	ID        string         // gateway id
-	Name      string         // driver-native resource name
-	Namespace string         // k8s namespace (empty for docker)
-	Status    Status         // current lifecycle status
-	Endpoints map[int]string // container port -> client-reachable "host:port"
+	ID        string // gateway id
+	Name      string // driver-native resource name
+	Namespace string // k8s namespace (empty for docker)
+	Status    Status // current lifecycle status
 	// CreatedAt is when the underlying workload first appeared (zero if unknown).
 	// Used by orphan GC age filtering.
 	CreatedAt time.Time
@@ -129,26 +126,14 @@ type SnapshotPauser interface {
 	PauseSnapshot(context.Context, string, int) error
 }
 
-// SpecReader adopts an existing workload before its first destructive stop.
-// A failed read must leave the resource intact.
-type SpecReader interface {
-	CaptureSpec(context.Context, Spec) (Spec, error)
-}
-
-// Driver provisions and exposes sandboxes. It is intentionally thin: lifecycle
-// plus endpoint exposure only. Data-plane operations (exec, files, terminal,
-// sessions, IDE, preview) are direct client-to-sandbox connections and are NOT
-// part of this interface.
-//
-// A gateway instance uses exactly one Driver, chosen at startup by config
-// (docker for local testing, kubernetes for production).
+// Driver owns resource lifecycle. Project services register with Grasp independently.
 type Driver interface {
 	// Name returns the driver identifier ("docker" | "kubernetes").
 	Name() string
 
 	// Create provisions a sandbox and returns once the underlying resource is
-	// created (not necessarily ready). Endpoints may be partially populated;
-	// the service layer finalizes readiness and backfills addresses.
+	// created (not necessarily ready).
+	// The service observes provider readiness.
 	Create(ctx context.Context, spec Spec) (*Handle, error)
 
 	// Start resumes a stopped sandbox (docker start / scale=1).
@@ -174,9 +159,6 @@ type Driver interface {
 
 	// Status returns just the lifecycle status of a sandbox.
 	Status(ctx context.Context, id string) (Status, error)
-
-	// Endpoints returns the client-reachable address for each exposed port.
-	Endpoints(ctx context.Context, id string) (map[int]string, error)
 
 	// Logs returns the sandbox PID1 combined stdout/stderr (non-follow).
 	// tail limits the number of lines from the end; values <= 0 use a driver default.

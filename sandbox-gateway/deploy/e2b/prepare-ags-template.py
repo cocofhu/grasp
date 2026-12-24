@@ -33,7 +33,6 @@ DIALECT = "tencent-ags"
 # fixed envdVersion, so the binary in the image is checked instead.
 ENVD_MINIMUM = (0, 3, 0)
 ENVD_PORT = 49983
-RELAY_PORT = 8081
 # AGS Resources.Storage tiers; larger disks need a Tencent Cloud ticket.
 STORAGE_TIERS = (1, 5, 10, 20)
 # Desktop workspace floor on AGS, below E2B's 30 GiB because of the 20Gi tier cap.
@@ -118,11 +117,10 @@ def tool_request(args: argparse.Namespace, plan: dict[str, Any]) -> dict[str, An
             # tag@digest: AGS rejects the tool if the tag no longer resolves to this digest.
             "Image": plan["image"],
             "ImageRegistryType": args.registry_type,
-            # envd only: the gateway uploads and starts its relay and bootstrap.
+            # The Runner bootstraps through envd. Runtime opens its own connection.
             "Command": ["/usr/bin/envd"],
             "Args": [],
-            "Ports": [{"Name": "envd", "Port": ENVD_PORT, "Protocol": "TCP"},
-                      {"Name": "relay", "Port": RELAY_PORT, "Protocol": "TCP"}],
+            "Ports": [{"Name": "envd", "Port": ENVD_PORT, "Protocol": "TCP"}],
             "Resources": {"CPU": str(args.cpu_count), "Memory": str(args.memory_mb // 1024) + "Gi",
                           "Storage": str(args.storage_gib) + "Gi"},
             "Probe": {"HttpGet": {"Path": "/health", "Port": ENVD_PORT, "Scheme": "HTTP"},

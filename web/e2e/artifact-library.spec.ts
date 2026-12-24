@@ -5,7 +5,7 @@ for (const theme of ['light', 'dark']) for (const width of [1440, 1024, 768, 390
     const errors: string[] = []
     page.on('pageerror', error => errors.push(error.message))
     await page.setViewportSize({ width, height: 900 })
-    await page.goto(`/workspace.html?view=/artifacts&theme=${theme}`)
+    await page.goto(`/installation.html?view=/artifacts&theme=${theme}`)
     const rows = page.getByTestId('artifact-list-row')
     await expect(rows).toHaveCount(23)
     await expect(page.getByTestId('artifacts-tree-pane')).toHaveCount(0)
@@ -26,10 +26,10 @@ for (const theme of ['light', 'dark']) for (const width of [1440, 1024, 768, 390
     await page.getByTestId('artifacts-tree-toggle').click()
     const dialog = page.getByRole('dialog', { name: '筛选来源' })
     await expect(dialog.getByRole('searchbox')).toBeFocused()
-    await dialog.getByRole('searchbox').fill('代码')
+    await dialog.getByRole('searchbox').fill('修复回归')
     await expect(dialog.locator('[data-resource-key]')).toHaveCount(1)
-    await dialog.locator('[data-resource-key="workflow:wf-2"]').click()
-    await expect(page.getByTestId('artifacts-breadcrumb')).toContainText('代码审查')
+    await dialog.locator('[data-resource-key="session:run-2"]').click()
+    await expect(page.getByTestId('artifacts-breadcrumb')).toContainText('修复回归测试')
     await expect(rows).toHaveCount(10)
     await expect(page.getByTestId('artifacts-tree-toggle')).toBeFocused()
     expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(false)
@@ -38,7 +38,7 @@ for (const theme of ['light', 'dark']) for (const width of [1440, 1024, 768, 390
 }
 
 test('source chooser supports Escape, empty search and session sources', async ({ page }) => {
-  await page.goto('/workspace.html?view=/artifacts')
+  await page.goto('/installation.html?view=/artifacts')
   const trigger = page.getByTestId('artifacts-tree-toggle')
   await trigger.click()
   const dialog = page.getByRole('dialog', { name: '筛选来源' })
@@ -48,17 +48,17 @@ test('source chooser supports Escape, empty search and session sources', async (
   await expect(dialog).toHaveCount(0)
   await expect(trigger).toBeFocused()
   await trigger.click()
-  await dialog.locator('[data-resource-key="session"]').click()
+  await dialog.locator('[data-resource-key="session:session-run"]').click()
   await expect(page.getByTestId('artifact-list-row')).toHaveCount(2)
-  await expect(page.getByTestId('artifacts-breadcrumb')).toContainText('Agent 会话产物')
+  await expect(page.getByTestId('artifacts-breadcrumb')).toContainText('检查发布前配置')
   await page.getByTestId('artifacts-crumb-root').click()
   await expect(page.getByTestId('artifact-list-row')).toHaveCount(23)
 })
 
 test('search restores files and deletion refreshes counts and preview', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
-  await page.goto('/workspace.html?view=/artifacts')
-  const search = page.getByRole('searchbox', { name: /搜索产物/ })
+  await page.goto('/installation.html?view=/artifacts')
+  const search = page.getByRole('searchbox', { name: /搜索文件或会话/ })
   await search.fill('does-not-exist')
   await expect(page.getByTestId('artifact-list-row')).toHaveCount(0)
   await expect(page.getByTestId('artifacts-list-pane')).toContainText('无匹配产物')
@@ -74,7 +74,7 @@ test('search restores files and deletion refreshes counts and preview', async ({
 })
 
 for (const state of ['empty', 'fail']) test(`artifact ${state} state is distinct`, async ({ page }) => {
-  await page.goto(`/workspace.html?view=/artifacts&artifacts=${state}`)
+  await page.goto(`/installation.html?view=/artifacts&artifacts=${state}`)
   if (state === 'empty') {
     await expect(page.getByTestId('artifacts-empty')).toBeVisible()
     await expect(page.getByTestId('artifact-preview')).toHaveCount(0)

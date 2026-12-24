@@ -1,0 +1,9 @@
+PageBridgeScript:
+  description: Public browser script served as JavaScript with UTF-8 charset.
+  headers:
+    Cache-Control: {schema: {type: string, enum: ['public, max-age=300']}}
+    Access-Control-Allow-Origin: {schema: {type: string, enum: ['*']}}
+    Cross-Origin-Resource-Policy: {schema: {type: string, enum: [cross-origin]}}
+  content:
+    application/javascript:
+      schema: {type: string}

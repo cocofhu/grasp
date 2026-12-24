@@ -1,0 +1,103 @@
+{
+  "create": {
+    "status": 201,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "cleanup_token": "\u003cuuid\u003e",
+      "id": "\u003cuuid\u003e",
+      "session_a": "doctor-a-\u003cuuid\u003e",
+      "session_b": "doctor-b-\u003cuuid\u003e",
+      "token_a": "\u003cmcp-token\u003e",
+      "token_b": "\u003cmcp-token\u003e"
+    }
+  },
+  "create_no_auth": {
+    "status": 401,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "authentication_required",
+      "id": "Kernel.Unauthorized",
+      "kind": "Unauthorized",
+      "message": "unauthorized"
+    }
+  },
+  "create_other_host": {
+    "status": 401,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "authentication_required",
+      "id": "Kernel.Unauthorized",
+      "kind": "Unauthorized",
+      "message": "unauthorized"
+    }
+  },
+  "create_unavailable": {
+    "status": 503,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "artifact_service_unavailable",
+      "id": "Artifact.ArtifactServiceUnavailable",
+      "kind": "Unavailable",
+      "message": "artifact service unavailable"
+    }
+  },
+  "delete_no_auth": {
+    "status": 401,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "authentication_required",
+      "id": "Kernel.Unauthorized",
+      "kind": "Unauthorized",
+      "message": "unauthorized"
+    }
+  },
+  "delete_no_cleanup": {
+    "status": 404,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "doctor_session_not_found",
+      "id": "Artifact.DoctorSessionNotFound",
+      "kind": "NotFound",
+      "message": "session not found"
+    }
+  },
+  "delete_repeated": {
+    "status": 404,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "doctor_session_not_found",
+      "id": "Artifact.DoctorSessionNotFound",
+      "kind": "NotFound",
+      "message": "session not found"
+    }
+  },
+  "delete_unavailable": {
+    "status": 503,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "artifact_service_unavailable",
+      "id": "Artifact.ArtifactServiceUnavailable",
+      "kind": "Unavailable",
+      "message": "artifact service unavailable"
+    }
+  },
+  "delete_wrong_cleanup": {
+    "status": 404,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "doctor_session_not_found",
+      "id": "Artifact.DoctorSessionNotFound",
+      "kind": "NotFound",
+      "message": "session not found"
+    }
+  }
+}

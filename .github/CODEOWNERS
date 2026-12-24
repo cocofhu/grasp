@@ -5,18 +5,18 @@
 # Rules, guards and allowlists
 /.golangci.yml @cocofhu
 /.golangci.new.yml @cocofhu
-/server/architecture.json @cocofhu
-/server/modules/ @cocofhu
-/server/internal/archguard/ @cocofhu
-/server/internal/docguard/ @cocofhu
-/server/internal/enumguard/ @cocofhu
-/server/internal/i18nguard/ @cocofhu
-/server/internal/router/route_allowlist.json @cocofhu
-/server/coverage-floors.json @cocofhu
-/server/scripts/cover-check-server.sh @cocofhu
+/architecture.json @cocofhu
+/plugins/*/architecture.json @cocofhu
+/internal/archguard/ @cocofhu
+/internal/docguard/ @cocofhu
+/internal/enumguard/ @cocofhu
+/internal/i18nguard/ @cocofhu
+/plugins/http/router/route_allowlist.json @cocofhu
+/internal/archguard/coverage-floors.json @cocofhu
+/scripts/cover-check-server.sh @cocofhu
 
 # Database schema snapshots
-/server/internal/database/testdata/schema/ @cocofhu
+/plugins/storage/database/testdata/schema/ @cocofhu
 
 # CI, PR policy and contribution rules
 /.github/workflows/ @cocofhu
@@ -30,5 +30,4 @@
 
 # Feature plugins run with the server's privileges
 /plugins/ @cocofhu
-/plugins.yaml @cocofhu
-/plugins.minimal.yaml @cocofhu
+/profiles/ @cocofhu

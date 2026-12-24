@@ -1,44 +1,83 @@
-# 本地源码开发环境:gateway + 后端(go run,源码挂载)+ 前端(Vite dev server,HMR)。
-# 默认一键启动请用 GHCR 发布栈: `./start.sh -d` (compose.release.yaml)。
-# 本文件仅给源码开发: `./start.sh dev -d` 或 `HOST_REPO_DIR=$PWD docker compose up --build`。
-#
-# 为什么后端用 network_mode: host(仅 Linux 宿主验证过):
-#   1. 沙箱端口(ACP/code-server/ssh)由网关 publish 在宿主 127.0.0.1,后端要连上
-#      这些 loopback 端口(ACP WebSocket、SSH 数据面),必须与宿主共享网络。
-#   2. 前端 vite dev server 默认代理 /api 到 http://localhost:8080,
-#      同样共享 host 网络后无需再配 host.docker.internal / 端口映射。
-# Mac/Windows(Docker Desktop)不支持真正的 host 网络,请改回桥接网络 +
-# 端口映射,并把 GRASP_SANDBOX_WORK_DIR 等路径相应调整。
-#
-# 后端不再直连 Docker——沙箱全部由 sandbox-gateway 创建/管理(见 server/internal/
-# sandbox/gateway.go)。但 ConfigHome(rules/skills + mcp.json)仍是一个宿主目录,
-# 由网关的 docker 驱动 bind-mount 进沙箱,因此它在后端容器内外必须是*完全相同的
-# 绝对路径*(网关的宿主 dockerd 按该路径在宿主文件系统上解析挂载源)。为此下面把
-# ${HOST_REPO_DIR}/.devdata/sandbox-home(GRASP_SANDBOX_WORK_DIR)原样挂到自身。
+# 本地源码开发请在仓库根目录运行 ./start.sh dev -d。
+# 脚本准备 Runner 的池密钥、TLS 证书和 Runtime 包。发布版用 ./start.sh -d。
+# Server 和 Runner 在 Linux 上使用主机网络。Runner 与项目 Runtime 分别通过
+# HTTPS 地址连接 Server。前端开发服务器代理本机的 8080 端口。
+# GRASP_SANDBOX_WORK_DIR 保存 Server 准备的配置文件。
 
 services:
+  postgres:
+    extends:
+      file: ./deploy/postgres/compose.yaml
+      service: postgres
+    volumes:
+      - "./.devdata/postgres:/var/lib/postgresql/data"
+
+  object-store:
+    profiles: [local-s3]
+    # MinIO RELEASE.2025-09-07T16-13-09Z, original multi-platform digest mirrored by IBM.
+    image: &local-s3-image icr.io/fusion-open/minio/minio@sha256:14cea493d9a34af32f524e538b8346cf79f3321eff8e708c1e2960462bd8936e
+    command: server /data
+    environment:
+      MINIO_ROOT_USER: grasp
+      MINIO_ROOT_PASSWORD: ${GRASP_LOCAL_S3_SECRET:-}
+    ports:
+      - "127.0.0.1:${GRASP_LOCAL_S3_PORT:-19000}:9000"
+    volumes:
+      - "./.devdata/object-store:/data"
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:9000/minio/health/ready"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+    restart: unless-stopped
+
+  create-bucket:
+    profiles: [local-s3]
+    image: *local-s3-image
+    depends_on:
+      object-store:
+        condition: service_healthy
+    entrypoint: ["/usr/bin/mc"]
+    command: ["mb", "--ignore-existing", "local/grasp"]
+    environment:
+      MC_HOST_local: "http://grasp:${GRASP_LOCAL_S3_SECRET:-}@object-store:9000"
+
   server:
+    depends_on:
+      postgres:
+        condition: service_healthy
+      create-bucket:
+        condition: service_completed_successfully
+        required: false
     build:
-      context: ./server
+      context: ./deploy/grasp
       dockerfile: Dockerfile.dev
     network_mode: host
     working_dir: /app
     environment:
+      GRASP_RUNNER_SECRET: ${GRASP_RUNNER_SECRET:?Run start.sh or configure a Runner secret}
+      CONFIG_PATH: /etc/grasp/config.yaml
+      GRASP_LINK_TLS_DIR: /link-tls
+      GRASP_LINK_TLS_ADDR: ":${GRASP_LINK_TLS_PORT:-18443}"
       GRASP_PORT: ${GRASP_PORT:-8080}
       GRASP_TRUSTED_PROXIES: ${GRASP_TRUSTED_PROXIES:-}
-      GRASP_DB: /data/grasp.db
-      GRASP_DB_DRIVER: ${GRASP_DB_DRIVER:-}
-      GRASP_DB_DSN: ${GRASP_DB_DSN:-}
-      GRASP_PROFILES_ROOT: /app/data/profiles
+      GRASP_SANDBOX_SSH_KEY_PATH: /run/grasp-keys/sandbox
+      GRASP_SSH_GATEWAY_HOST_KEY_PATH: /run/grasp-keys/gateway
+      GRASP_STORAGE_S3_BUCKET: ${GRASP_STORAGE_S3_BUCKET:-}
+      GRASP_STORAGE_S3_ENDPOINT: ${GRASP_STORAGE_S3_ENDPOINT:-}
+      GRASP_STORAGE_S3_ACCESS_KEY_ID: ${GRASP_STORAGE_S3_ACCESS_KEY_ID:-}
+      GRASP_STORAGE_S3_SECRET_ACCESS_KEY: ${GRASP_STORAGE_S3_SECRET_ACCESS_KEY:-}
+      GRASP_STORAGE_S3_REGION: ${GRASP_STORAGE_S3_REGION:-}
+      GRASP_STORAGE_S3_PREFIX: ${GRASP_STORAGE_S3_PREFIX:-}
+      GRASP_STORAGE_S3_PATH_STYLE: ${GRASP_STORAGE_S3_PATH_STYLE:-}
+      GRASP_DB_DRIVER: postgres
+      GRASP_DB_DSN: postgresql://grasp@127.0.0.1:${GRASP_LOCAL_POSTGRES_PORT:-15432}/grasp?sslmode=disable
+      PGPASSWORD: ${GRASP_PG_SERVER_PASSWORD:-}
       # 沙箱镜像只由网关决定(下方 SBGW_DOCKER_IMAGE / config.local.yaml),团队内网镜像
       # 在 .env 里设 GRASP_GATEWAY_SANDBOX_IMAGE。
       GRASP_SANDBOX_WORK_DIR: ${HOST_REPO_DIR}/.devdata/sandbox-home
-      # 沙箱网关地址:后端通过它创建/管理沙箱(替代直连 docker)。可在 .env 里改成
-      # 任意已有网关的 URL;GRASP_GATEWAY_MANAGED=1 时 start.sh 会在本地托管一个。
-      GRASP_SANDBOX_GATEWAY_URL: ${GRASP_SANDBOX_GATEWAY_URL:-http://127.0.0.1:8899}
-      GRASP_SANDBOX_GATEWAY_API_KEY: ${SANDBOX_GATEWAY_API_KEY:-grasp-local-demo}
       GRASP_DEPLOYMENT_MODE: ${GRASP_DEPLOYMENT_MODE:-local-demo}
-      # 工作区凭据 AES 主密钥(也可写在 server/config.yaml 的 security.secrets_key)。
+      # 平台凭据 AES 主密钥(也可写在 deploy/grasp/config.yaml 的 security.secrets_key)。
       # .env 里设了就会覆盖 YAML;未设则走配置文件。
       GRASP_SECRETS_KEY: ${GRASP_SECRETS_KEY:-}
       # 可选:GitHub OAuth App 的 Client ID(勾选 Enable Device Flow),开启「用 GitHub 登录」。
@@ -55,44 +94,55 @@ services:
       # 沙箱运行时包(./start.sh dev / ./start.sh runtime 构建),服务端下发给沙箱。
       GRASP_SANDBOX_RUNTIME_BUNDLE: /sandbox-runtime/sandbox-runtime.tgz
     volumes:
-      - ./server:/app
-      - ./plugins:/plugins:ro
+      - "./.devdata/secrets:/run/grasp-keys:ro"
+      - "./.devdata/link-tls:/link-tls:ro"
+      - ./deploy/grasp:/etc/grasp:ro
+      - ./go.mod:/app/go.mod:ro
+      - ./go.sum:/app/go.sum:ro
+      - ./cmd:/app/cmd:ro
+      - ./kernel:/app/kernel:ro
+      - ./internal:/app/internal:ro
+      - ./sandbox-gateway/link:/app/sandbox-gateway/link:ro
+      - ./plugins:/app/plugins:ro
       - ./.devdata/sandbox-runtime:/sandbox-runtime:ro
-      # data 里放 skill profiles(agent.json 等),UI 保存 Agent 时要写回,故可写。
-      - ./data:/app/data
-      - ./.devdata/db:/data
       - go-mod-cache:/go/pkg/mod
       - go-build-cache:/root/.cache/go-build
-      # ConfigHome 宿主目录,与宿主保持同一绝对路径供网关 bind-mount,见上方说明。
+      # 让 Server 在容器重建后仍能找到项目配置。
       - ${HOST_REPO_DIR}/.devdata/sandbox-home:${HOST_REPO_DIR}/.devdata/sandbox-home
-    depends_on:
-      - gateway
     restart: unless-stopped
 
-  # 沙箱网关(本仓库 sandbox-gateway/)。host 网络:沙箱端口 publish 在宿主
-  # 127.0.0.1,后端与网关同机直连。`docker compose up --build` 即启动全栈。
-  gateway:
+  runner:
+    depends_on:
+      postgres:
+        condition: service_healthy
     build:
       context: ./sandbox-gateway
       dockerfile: Dockerfile
     image: sandbox-gateway:local
     network_mode: host
+    extra_hosts: ["host.docker.internal:host-gateway"]
     environment:
       SBGW_CONFIG: /etc/sandbox-gateway/config.yaml
-      SBGW_DB_PATH: /data/gateway.db
-      SBGW_DB_DRIVER: ${SBGW_DB_DRIVER:-}
-      SBGW_DB_DSN: ${SBGW_DB_DSN:-}
+      SBGW_DB_DRIVER: postgres
+      SBGW_DB_DSN: postgresql://grasp_gateway@127.0.0.1:${GRASP_LOCAL_POSTGRES_PORT:-15432}/grasp_gateway?sslmode=disable
+      PGPASSWORD: ${GRASP_PG_RUNNER_PASSWORD:-}
+      GRASP_RUNNER_ID: local
+      GRASP_RUNNER_SERVERS: https://host.docker.internal:${GRASP_LINK_TLS_PORT:-18443}
+      GRASP_RUNNER_CA_FILE: /runner.crt
+      SBGW_API_KEYS: ${GRASP_RUNNER_SECRET:?Run start.sh or configure a Runner secret}
       SBGW_DRIVER: docker
-      # 监听端口与后端错开;config.local.yaml 默认 :8080,这里用 SBGW_LISTEN 覆盖。
-      SBGW_LISTEN: ":${GRASP_GATEWAY_PORT:-8899}"
       # 留空则用 config.local.yaml 的 docker.image(universal-sandbox:local)。
       SBGW_DOCKER_IMAGE: ${GRASP_GATEWAY_SANDBOX_IMAGE:-}
-      # Default local-demo Bearer; overrides empty auth.apiKeys in config.local.yaml.
-      SBGW_API_KEYS: ${SBGW_API_KEYS:-grasp-local-demo}
     volumes:
+      - "./.devdata/link-tls/tls.crt:/runner.crt:ro"
       - /var/run/docker.sock:/var/run/docker.sock
       - ./sandbox-gateway/deploy/config/config.local.yaml:/etc/sandbox-gateway/config.yaml:ro
-      - gateway-data:/data
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/sandbox-gateway", "-healthcheck"]
+      interval: 5s
+      timeout: 3s
+      retries: 24
+      start_period: 10s
     restart: unless-stopped
 
   web:
@@ -114,17 +164,16 @@ services:
     volumes:
       - ./web:/web
       - ./plugins:/plugins:ro
+      - ./kernel/errors/locales:/kernel/errors/locales:ro
       - web-node-modules:/web/node_modules
       # Same catalog the Go server embeds. The dev image only mounts web/, so
-      # the relative import would otherwise resolve to a missing /server path.
-      - ./server/internal/modelrouting/provider_efforts.json:/server/internal/modelrouting/provider_efforts.json:ro
+      # the relative import would otherwise resolve to a missing /internal path.
+      - ./plugins/agent/modelconfig/api/toolpolicy/provider_efforts.json:/plugins/agent/modelconfig/api/toolpolicy/provider_efforts.json:ro
     depends_on:
       - server
-      - gateway
     restart: unless-stopped
 
 volumes:
   go-mod-cache:
   go-build-cache:
   web-node-modules:
-  gateway-data:

@@ -1,0 +1,123 @@
+/blobs/{id}:
+  parameters:
+    - name: id
+      in: path
+      required: true
+      description: Stored attachment ID without the blob URI prefix.
+      schema: {type: string}
+    - {$ref: '#/components/parameters/ArtifactRange'}
+    - {$ref: '#/components/parameters/ArtifactIfRange'}
+    - {$ref: '#/components/parameters/ArtifactIfMatch'}
+    - {$ref: '#/components/parameters/ArtifactIfNoneMatch'}
+  get:
+    operationId: getStoredAttachmentBlob
+    tags: [http]
+    summary: Read a stored attachment
+    description: The response media type comes from supported image bytes, the stored media type, or the attachment name. Seekable storage supports single and multipart byte ranges.
+    security: [{InstallationSession: []}]
+    responses:
+      '200':
+        description: Bytes of the current attachment.
+        headers: &storedBlobFullHeaders
+          Content-Disposition: &storedBlobDisposition
+            description: Inline filename, when the attachment has a name.
+            schema: {type: string}
+          Content-Length:
+            schema: {type: integer, format: int64}
+          Accept-Ranges:
+            description: Set by seekable storage.
+            schema: {type: string, enum: [bytes]}
+          Content-Security-Policy: &storedBlobCsp
+            schema: {type: string, enum: ["sandbox; default-src 'none'"]}
+          X-Content-Type-Options: &storedBlobNoSniff
+            schema: {type: string, enum: [nosniff]}
+        content:
+          '*/*':
+            schema: {type: string, format: binary}
+      '206':
+        description: One byte range, or a multipart body whose parts carry their own Content-Range.
+        headers: &storedBlobPartialHeaders
+          <<: *storedBlobFullHeaders
+          Content-Range:
+            description: Range of the body for a single-range response.
+            schema: {type: string}
+        content:
+          '*/*':
+            schema: {type: string, format: binary}
+          multipart/byteranges:
+            schema: {type: string, format: binary}
+      '304': &storedBlobNotModified
+        description: The existing attachment met the If-None-Match precondition. The response body is empty.
+        headers: &storedBlobConditionalHeaders
+          Content-Disposition: *storedBlobDisposition
+          Content-Security-Policy: *storedBlobCsp
+          X-Content-Type-Options: *storedBlobNoSniff
+      '400':
+        description: The attachment ID is invalid (blob_id_invalid).
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Error'}
+      '401': {$ref: '#/components/responses/ArtifactUnauthorized'}
+      '403': {$ref: '#/components/responses/ArtifactCrossOrigin'}
+      '404':
+        description: The attachment could not be opened (attachment_not_found).
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Error'}
+      '412': &storedBlobPreconditionFailed
+        description: The If-Match precondition failed. The response body is empty.
+        headers: *storedBlobConditionalHeaders
+      '416':
+        description: The byte-range request is invalid or unsatisfiable.
+        headers: &storedBlobRangeErrorHeaders
+          <<: *storedBlobConditionalHeaders
+          Content-Range:
+            description: Representation length when the requested bytes do not overlap it.
+            schema: {type: string}
+        content:
+          text/plain:
+            schema: {type: string}
+      '500':
+        description: The attachment could not be read or rewound (blob_read_failed).
+        headers: &storedBlobReadErrorHeaders
+          Content-Security-Policy: *storedBlobCsp
+          X-Content-Type-Options: *storedBlobNoSniff
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Error'}
+      '503':
+        description: Attachment storage is unavailable (blob_store_unavailable).
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Error'}
+  head:
+    operationId: headStoredAttachmentBlob
+    tags: [http]
+    summary: Read response headers for a stored attachment
+    description: The status and headers describe the selected attachment response. HEAD responses have an empty body.
+    security: [{InstallationSession: []}]
+    responses:
+      '200':
+        description: Headers for the full attachment.
+        headers: *storedBlobFullHeaders
+      '206':
+        description: Headers for a single or multipart byte range.
+        headers: *storedBlobPartialHeaders
+      '304': *storedBlobNotModified
+      '400':
+        description: The attachment ID is invalid (blob_id_invalid).
+      '401':
+        description: The browser session is missing or invalid (authentication_required).
+      '403':
+        description: The request origin is rejected (cross_origin_session_request).
+      '404':
+        description: The attachment could not be opened (attachment_not_found).
+      '412': *storedBlobPreconditionFailed
+      '416':
+        description: The byte-range request is invalid or unsatisfiable.
+        headers: *storedBlobRangeErrorHeaders
+      '500':
+        description: The attachment could not be read or rewound (blob_read_failed).
+        headers: *storedBlobReadErrorHeaders
+      '503':
+        description: Attachment storage is unavailable (blob_store_unavailable).

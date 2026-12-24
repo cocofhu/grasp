@@ -1,0 +1,393 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/cocofhu/grasp/cmd/grasp/config"
+	"github.com/cocofhu/grasp/cmd/grasp/serverschema"
+	"github.com/cocofhu/grasp/internal/databasetest"
+	"github.com/cocofhu/grasp/internal/databasetest/objecttest"
+	"github.com/cocofhu/grasp/internal/plugintest"
+	"github.com/cocofhu/grasp/kernel/lifecycle"
+	"github.com/cocofhu/grasp/kernel/registry"
+	"github.com/cocofhu/grasp/plugins/agent/api/grants"
+	toolapi "github.com/cocofhu/grasp/plugins/agent/api/tool"
+	"github.com/cocofhu/grasp/plugins/http/handlers"
+	mcp "github.com/cocofhu/grasp/plugins/mcp/host"
+	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
+)
+
+func openCompiledServices(t *testing.T) (*config.Config, services) {
+	t.Helper()
+	root := t.TempDir()
+	cfg := &config.Config{}
+	cfg.Database = databasetest.SQLite(filepath.Join(root, "installation.db"))
+	cfg.Storage.S3 = databasetest.S3Server(t)
+	cfg.Sandbox.SSHKeyPath = objecttest.SSHKey(t)
+
+	cfg.Server.FrameAncestors = "https://frame.example.test invalid"
+	var options serviceInputs
+	options.Storage.Schema = serverschema.New()
+	services, release, err := openServices(t.Context(), cfg, options)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := release(context.WithoutCancel(t.Context())); err != nil {
+			t.Error(err)
+		}
+	})
+	return cfg, services
+}
+
+func TestCompiledFeatureConnectionFailure(t *testing.T) {
+	cfg, services := openCompiledServices(t)
+	host := registry.NewConfiguredHost(cfg.DecodePlugin)
+	components, err := loadRuntime(host, config.NewBootstrap(t.Context(), cfg), services)
+	if err != nil {
+		t.Fatal(err)
+	}
+	features := registry.NewConfiguredHost(cfg.DecodePlugin)
+	core := &installationServices{services: services, runtimePlugins: components, plugins: host, features: features}
+	t.Cleanup(func() {
+		if err := core.close(context.WithoutCancel(t.Context())); err != nil {
+			t.Error(err)
+		}
+	})
+	started := false
+	_, err = registry.Register(host, "probe", struct{}{}, func(env registry.Env, in struct{}) (struct{}, error) {
+		env.OnStart(func(context.Context) (lifecycle.Stop, error) {
+			started = true
+			return func(context.Context) error { return nil }, nil
+		})
+		return in, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	core.AgentLoop.SessionSource = nil
+	err = core.connectAndStart(t.Context(), cfg)
+	if started {
+		t.Fatal("started a node worker before connection succeeded")
+	}
+	if startErr := host.Start(t.Context()); !errors.Is(startErr, registry.ErrFrozen) {
+		t.Fatalf("started failed node host: %v", startErr)
+	}
+	if err == nil || !strings.Contains(err.Error(), "connect mcp") {
+		t.Fatalf("missing session source: %v", err)
+	}
+	if err := features.Start(t.Context()); !errors.Is(err, registry.ErrFrozen) {
+		t.Fatalf("started failed feature host: %v", err)
+	}
+	if code, _ := core.Mcp.Host.ServeRPC("unbound", "test", nil); code != http.StatusServiceUnavailable {
+		t.Fatalf("MCP catalog published after failed connection: %d", code)
+	}
+	if r, err := core.Http.Router(handlers.Runtime{}); err == nil || r != nil {
+		t.Fatal("HTTP published after failed connection")
+	}
+}
+
+// Exercise the generated server root in the physically pruned product as well
+// as the full build. A headless build must not depend on a Web output field.
+func TestCompiledRuntimeBindings(t *testing.T) {
+	cfg, services := openCompiledServices(t)
+	host := registry.NewConfiguredHost(cfg.DecodePlugin)
+	components, err := loadRuntime(host, config.NewBootstrap(t.Context(), cfg), services)
+	if err != nil {
+		t.Fatal(err)
+	}
+	source := components.AgentLoop.SessionSource
+	components.AgentLoop.SessionSource = func(id string) (*grants.AgentCapabilities, bool) {
+		if id == "catalog" {
+			return &grants.AgentCapabilities{Tools: []string{"read_reference", "get_history"}}, true
+		}
+		return source(id)
+	}
+	components.Mcp.Host.AddScopeSource(func(id string) (string, bool, bool) {
+		return "test-token", id == "unbound", id == "unbound"
+	})
+	if _, failed := components.Mcp.Host.GetConversationHistory(t.Context(), toolapi.Invocation{SessionID: "unbound", Token: "test-token"}); !failed {
+		t.Fatal("history authorized a session before preview bindings were installed")
+	}
+	t.Cleanup(func() {
+		if err := host.Stop(context.WithoutCancel(t.Context())); err != nil {
+			t.Error(err)
+		}
+	})
+	residents := components.Sandbox.OpenResidents(nil, "compiled")
+	workspaces := services.Projects.Service.Open(residents.AcquireProject)
+	t.Cleanup(workspaces.Stop)
+	if _, err := components.AgentLoop.Project.Open(workspaces, residents); err == nil {
+		t.Fatal("opened sessions before feature binding")
+	}
+	if _, _, err := components.AgentLoop.Project.StartPreview(&gateway.Manager{}); err == nil {
+		t.Fatal("started preview before sessions opened")
+	}
+	features := registry.NewConfiguredHost(cfg.DecodePlugin)
+	core := &installationServices{services: services, runtimePlugins: components, plugins: host, features: features}
+	if err := core.connectAndStart(t.Context(), cfg); err != nil {
+		t.Fatal(err)
+	}
+	if (components.Http.Handlers.Arts != nil) != plugintest.Selected("artifact") || (components.Http.Handlers.Changes != nil) != plugintest.Selected("workspace-changes") {
+		t.Fatal("optional routes do not match selected features")
+	}
+	sessions, err := components.AgentLoop.Project.Open(workspaces, residents)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(sessions.StopQueueEdits)
+	checkSandboxHelpers(t, residents.Manager())
+	if _, err := components.AgentLoop.Project.Open(workspaces, residents); err == nil {
+		t.Fatal("opened project sessions twice")
+	}
+	components.AgentLoop.StartLogins(t.Context())
+	project := &projectServices{service: workspaces, sessions: sessions, sandboxes: residents}
+	checkPreviewBindings(t, components, project)
+	h := components.Http.Handlers
+	checkHTTPBindings(t, h, services)
+	runtime := project.httpRuntime(cfg, lifecycle.NewCoordinator(shutdownHTTPTimeout), services.Identity.Service.SSHKeys, nil)
+	router := checkRuntimeRouter(t, components, runtime)
+	if h.PreviewExpose == nil || h.PreviewExpose != components.PreviewExpose.Selector {
+		t.Fatal("HTTP did not receive the selected preview policy")
+	}
+	checkPageHarness(t, router, h)
+	checkArtifactMount(t, components, router)
+	checkReferenceCatalog(t, components.Mcp.Host, router)
+	if h.WebEnabled != plugintest.Selected("web") {
+		t.Fatalf("Web delivery enabled=%t", h.WebEnabled)
+	}
+	var want []string
+	if plugintest.Selected("web") {
+		want = []string{"https://frame.example.test"}
+	}
+	if !slices.Equal(h.WorkspaceFrameAncestors(), want) {
+		t.Fatalf("web embedding policy: %v, want %v", h.FrameAncestors, want)
+	}
+	if err := host.Start(t.Context()); err == nil {
+		t.Fatal("runtime started twice")
+	}
+}
+
+func checkRuntimeRouter(t *testing.T, components runtimePlugins, runtime handlers.Runtime) http.Handler {
+	t.Helper()
+	h := components.Http.Handlers
+	for name, unset := range map[string]func(*handlers.Runtime){
+		"SSHKeys":     func(r *handlers.Runtime) { r.SSHKeys = nil },
+		"Shutdown":    func(r *handlers.Runtime) { r.Shutdown = (*lifecycle.Coordinator)(nil) },
+		"Maintenance": func(r *handlers.Runtime) { r.Maintenance = nil },
+	} {
+		missing := runtime
+		unset(&missing)
+		router, err := components.Http.Router(missing)
+		if err == nil || !strings.Contains(err.Error(), name) || router != nil {
+			t.Fatalf("missing %s: %v", name, err)
+		}
+		if h.Projects != nil || h.Sbx != nil {
+			t.Fatalf("partially bound HTTP with missing %s", name)
+		}
+	}
+	r, err := components.Http.Router(runtime)
+	if err != nil || r == nil {
+		t.Fatalf("HTTP router: %v", err)
+	}
+	if h.Sbx != runtime.Sandbox || h.Projects != runtime.Projects || h.Browser != runtime.Browser || h.Preview != runtime.Preview {
+		t.Fatal("incomplete project bindings")
+	}
+	if h.Conversation != runtime.Conversation || (h.ConversationRefs != nil) != plugintest.Selected("reference") {
+		t.Fatal("incomplete conversation bindings")
+	}
+	if h.Shutdown != runtime.Shutdown || h.Maintenance == nil || h.SSHGateway != nil || h.SSHKeys != runtime.SSHKeys {
+		t.Fatal("incomplete server bindings")
+	}
+	replacement := runtime
+	replacement.SSHGateway = &handlers.SSHGatewayInfo{PublicHost: "late.invalid"}
+	if duplicate, err := components.Http.Router(replacement); err == nil || duplicate != nil || h.SSHGateway != nil {
+		t.Fatal("replaced published HTTP runtime")
+	}
+	return r
+}
+
+func checkPreviewBindings(t *testing.T, components runtimePlugins, project *projectServices) {
+	t.Helper()
+	desktop, previews, err := components.AgentLoop.Project.StartPreview(&gateway.Manager{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if desktop == nil || previews == nil {
+		t.Fatal("no preview runtime")
+	}
+	t.Cleanup(desktop.Stop)
+	project.browser, project.preview = desktop, previews
+	if _, _, err := components.AgentLoop.Project.StartPreview(&gateway.Manager{}); err == nil {
+		t.Fatal("started preview twice")
+	}
+	port := mcp.PreviewPort{SessionID: "compiled-preview", URL: "https://app.example.test"}
+	if err := previews.ReplacePreview(t.Context(), port); err != nil {
+		t.Fatal(err)
+	}
+	if got, ok := components.Mcp.Host.ActivePreview(port.SessionID); !ok || got.URL != port.URL {
+		t.Fatalf("MCP did not receive the Agent Loop preview store, got %+v", got)
+	}
+}
+
+// Exercise the real generated route after physical source pruning, including
+// the Web SPA fallback in products which omit only Page Harness.
+func checkPageHarness(t *testing.T, router http.Handler, h *handlers.Handlers) {
+	t.Helper()
+	selected := plugintest.Selected("page-harness")
+	if selected != (h.PageHarness != nil) {
+		t.Fatalf("page harness selected=%t, installed=%t", selected, h.PageHarness != nil)
+	}
+	w := httptest.NewRecorder()
+	router.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/preview-pick.js", nil))
+	if !selected {
+		if w.Code != http.StatusNotFound {
+			t.Fatalf("unselected picker status=%d", w.Code)
+		}
+		return
+	}
+	script, err := os.ReadFile("../../plugins/page-harness/assets/preview-pick.js")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if w.Code != http.StatusOK || !bytes.Equal(w.Body.Bytes(), script) || !bytes.Equal(h.PageHarness.Script, script) {
+		t.Fatalf("script response status %d and size %d, want %d and %d bytes", w.Code, w.Body.Len(), http.StatusOK, len(script))
+	}
+	for key, want := range map[string]string{
+		"Content-Type":                 "application/javascript; charset=utf-8",
+		"Cache-Control":                "public, max-age=300",
+		"Access-Control-Allow-Origin":  "*",
+		"Cross-Origin-Resource-Policy": "cross-origin",
+	} {
+		if got := w.Header().Get(key); got != want {
+			t.Errorf("%s = %q, want %q", key, got, want)
+		}
+	}
+}
+
+func checkHTTPBindings(t *testing.T, h *handlers.Handlers, s services) {
+	t.Helper()
+	if h == nil || h.Auth == nil || h.Settings != s.Identity.Settings || h.Embed != s.Identity.Embedding || h.Audit != s.Identity.Audit {
+		t.Fatal("HTTP did not receive the registered identity services")
+	}
+	if h.GitHubDevice != s.Agent.GitHubDevice || h.CodexDevice != s.Agent.CodexDevice || h.Agents != s.Agent.Catalog || h.Dash != s.Conversation.Dashboard || h.Reporting != s.Conversation.Reporting {
+		t.Fatal("HTTP did not receive the registered device, agent and reporting services")
+	}
+	if err := h.Ping(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// The default product must never start a proxy. Only Artifact contributes
+// a file to the installation archive.
+func checkSandboxHelpers(t *testing.T, manager *gateway.Manager) {
+	t.Helper()
+	var installs int
+	execute := func(_ context.Context, _ string, _ int, _ string, input io.Reader) ([]byte, error) {
+		installs++
+		if input == nil {
+			t.Error("unexpected proxy command")
+			return nil, nil
+		}
+		data, err := io.ReadAll(input)
+		if err != nil || !bytes.Contains(data, []byte("usr/local/bin/artifact-upload")) || bytes.Contains(data, []byte("usr/local/bin/grasp-mcp-spa-proxy")) {
+			t.Errorf("unexpected helper archive: %v", err)
+		}
+		return nil, nil
+	}
+	manager.EnsureHelpers(t.Context(), &gateway.Sandbox{ID: "compiled", Executor: execute})
+	if installs > 1 || (installs == 1) != plugintest.Selected("artifact") {
+		t.Fatalf("helper installs = %d, artifact selected = %v", installs, plugintest.Selected("artifact"))
+	}
+}
+
+// Exercise the generated HTTP mount, live MCP store and teardown together.
+func checkArtifactMount(t *testing.T, components runtimePlugins, first http.Handler) {
+	t.Helper()
+	const endpoint = "/_internal/doctor/artifact-sessions"
+	const key = "local-diagnostic-test"
+	t.Setenv("GRASP_DOCTOR_TOKEN", key)
+	request := func(r http.Handler, method, path, token, cleanup, body string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(method, path, bytes.NewBufferString(body))
+		req.RemoteAddr = "127.0.0.1:1234"
+		req.Header.Set("Authorization", "Bearer "+token)
+		req.Header.Set("X-Grasp-Doctor-Cleanup", cleanup)
+		req.Header.Set("Content-Type", "application/json")
+		w := httptest.NewRecorder()
+		r.ServeHTTP(w, req)
+		return w
+	}
+	// Re-mount the already bound handlers to verify reuse of the diagnostic
+	// scope. The runtime binding itself must remain single-use.
+	second := components.Http.Routes.Router(components.Http.Handlers, nil)
+	w := request(second, http.MethodPost, endpoint, key, "", "")
+	if !plugintest.Selected("artifact") {
+		if w.Code != http.StatusNotFound {
+			t.Fatalf("unexpected diagnostic route: %d", w.Code)
+		}
+		return
+	}
+	var scope map[string]string
+	if w.Code != http.StatusCreated || json.Unmarshal(w.Body.Bytes(), &scope) != nil {
+		t.Fatalf("create scope: %d", w.Code)
+	}
+	const write = `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"write_artifact","arguments":{"name":"probe.txt","content":"round trip"}}}`
+	sessionID := scope["session_a"]
+	w = request(first, http.MethodPost, "/mcp/sessions/"+sessionID, scope["token_a"], "", write)
+	if w.Code != http.StatusOK || !bytes.Contains(w.Body.Bytes(), []byte("ok: wrote")) {
+		t.Fatalf("write: %d %s", w.Code, w.Body)
+	}
+	store := components.Http.Handlers.Arts
+	if data, ok, err := store.LookupContent(t.Context(), sessionID, "probe.txt"); err != nil || !ok || data != "round trip" {
+		t.Fatalf("read: %q %t %v", data, ok, err)
+	}
+	w = request(first, http.MethodDelete, endpoint+"/"+scope["id"], key, scope["cleanup_token"], "")
+	if w.Code != http.StatusNoContent {
+		t.Fatalf("cleanup: %d", w.Code)
+	}
+	if _, found, err := store.LookupContent(t.Context(), sessionID, "probe.txt"); err != nil || found {
+		t.Fatalf("after cleanup: %t %v", found, err)
+	}
+}
+
+func checkReferenceCatalog(t *testing.T, host *mcp.Host, router http.Handler) {
+	t.Helper()
+	w := httptest.NewRecorder()
+	router.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/mcp/sessions/catalog/references/ref", nil))
+	if (w.Code == http.StatusUnauthorized) != plugintest.Selected("reference/artifact") || (w.Code != http.StatusNotFound && w.Code != http.StatusUnauthorized) {
+		t.Fatalf("unexpected reference download status %d", w.Code)
+	}
+	status, raw := host.ServeRPC("catalog", "", []byte(`{"jsonrpc":"2.0","id":1,"method":"tools/list"}`))
+	var response struct {
+		Result struct {
+			Tools []struct{ Name, Description string }
+		}
+	}
+	if status != http.StatusOK || json.Unmarshal(raw, &response) != nil {
+		t.Fatalf("list tools: %d %s", status, raw)
+	}
+	descriptions := map[string]string{}
+	for _, tool := range response.Result.Tools {
+		descriptions[tool.Name] = tool.Description
+	}
+	desc, ok := descriptions["read_reference"]
+	if descriptions["get_history"] == "" || ok != plugintest.Selected("reference") {
+		t.Fatalf("unexpected conversation tools: %v", descriptions)
+	}
+	for part, text := range map[string]string{"conversation": "For a session", "artifact": "pinned revision", "github": "GitHub"} {
+		if strings.Contains(desc, text) != plugintest.Selected("reference/"+part) {
+			t.Errorf("unexpected %s help: %s", part, desc)
+		}
+	}
+}

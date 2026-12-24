@@ -1,9 +1,12 @@
 #!/bin/bash
 set -e
 
-# 统一通用沙箱启动脚本。整合两份来源：
-#   - 运行环境（DinD + SSH + code-server）来自 ~/sandbox
-#   - 多托管商 git 凭据路由 + 多仓库 PULL（GIT_REPOS）+ 多后端 backend（ACP 桥接）来自 code-flow
+# Keep the allocation key out of setup subprocesses, child services and saved env.
+: "${GRASP_RUNTIME_INSTANCE:?}" "${GRASP_RUNTIME_KEY:?}" "${GRASP_RUNTIME_SERVERS:?}" "${GRASP_RUNNER_ID:?}"
+export -n GRASP_RUNTIME_KEY
+mkdir -p /run/sshd /run/grasp-runtime
+
+# 沙箱启动时配置运行环境和 Git 仓库，然后启动 SSH、code-server 和 ACP 桥接服务。
 #
 # Git 凭据（须在 clone 前完成）:
 #   已配置的 GITHUB_TOKEN / GITLAB_TOKEN 都会注入 ~/.git-credentials 并登录 gh / glab，
@@ -12,11 +15,11 @@ set -e
 #           自建实例通过 GITHUB_URL / GITLAB_URL 与 repo host 精确匹配）。
 #   SSH   — 单独运行镜像时用 env GIT_SSH_*；id_rsa 600；known_hosts 按行追加。
 #   平台启动时只下发 Git catalog（每个仓库自己的凭据），上面这些 env 不会出现。
-# 主要环境变量：WORKSPACE_DIR, ROOT_PASSWORD, CODE_SERVER_PORT, SSH_KEY, SKIP_INNER_DOCKER,
+# 主要环境变量：WORKSPACE_DIR, ROOT_PASSWORD, SSH_KEY, SKIP_INNER_DOCKER,
 #   GIT_REPOS(多仓 name|url|branch), GIT_REPO_AUTHORS(逐仓提交作者 JSON),
 #   GITHUB_TOKEN, GITHUB_URL, GITLAB_TOKEN, GITLAB_URL, GIT_SSH_PRIVATE_KEY, GIT_SSH_KNOWN_HOSTS（仅单独运行镜像）,
 #   SANDBOX_INJECT（含 Git catalog + ConfigHome，须早于 clone）,
-#   AGENT_PROVIDER, ACP_BRIDGE_PORT, ACP_BRIDGE_PASSWORD, ACP_BRIDGE_MODEL
+#   AGENT_PROVIDER, ACP_BRIDGE_PASSWORD, ACP_BRIDGE_MODEL
 
 # PVC subPath 挂上来的 /tmp 目录默认不是 1777；补 sticky bit，避免 mktemp/多用户写入失败。
 chmod 1777 /tmp 2>/dev/null || true
@@ -60,7 +63,13 @@ echo "root:${PASSWORD}" | chpasswd
 
 # 默认工作目录 / code-server 端口
 WORKSPACE_DIR=${WORKSPACE_DIR:-/root/workspace}
-CODE_SERVER_PORT=${CODE_SERVER_PORT:-8744}
+# Give the workspace its own mount before any checkout, worker or shell can
+# keep a writable handle into the underlying directory. Kubernetes usually
+# already supplies one. Snapshot guests need no mount capability.
+mkdir -p -- "$WORKSPACE_DIR"
+if [[ "$WORKSPACE_DIR" != / ]] && ! mountpoint -q -- "$WORKSPACE_DIR"; then
+    mount --bind -- "$WORKSPACE_DIR" "$WORKSPACE_DIR" 2>/dev/null || echo "Dedicated workspace mount unavailable" >&2
+fi
 
 # 提前解析 agent provider 与配置根：契约注入（默认落到 CONFIG_ROOT）与 backend 都要用。
 # 未设置时回落 cursor。运行时 AGENT_PROVIDER 单活。
@@ -177,7 +186,7 @@ setup_https_credentials() {
             cred_line="https://x-access-token:${GITHUB_TOKEN}@${host}"; provider="GitHub (self-hosted)"; gh_cli_host="$ghe_host"
         fi
     elif [ -n "$GITLAB_TOKEN" ]; then
-        local gl_url="${GITLAB_URL:-https://${host}}"
+        local gl_url="${GITLAB_URL:-https://gitlab.com}"
         local gl_host; gl_host=$(url_host "$gl_url")
         if [ "$host" = "$gl_host" ]; then
             cred_line="https://oauth2:${GITLAB_TOKEN}@${host}"; provider="GitLab"; glab_host="$gl_host"
@@ -185,17 +194,16 @@ setup_https_credentials() {
     fi
 
     if [ -n "$cred_line" ]; then
-        prepare_git_credentials_file "$cred_line"
+        prepare_git_credentials_file "$cred_line" || return 1
         echo "Git ${provider} HTTPS token configured for ${host}"
         [ -n "$gh_cli_host" ] && gh_auth_login "$gh_cli_host" "$GITHUB_TOKEN"
         [ -n "$glab_host" ] && glab_auth_login "$glab_host" "$GITLAB_TOKEN"
         return 0
     fi
 
-    echo "startup.sh: HTTPS clone 未找到匹配凭据 (host=${host})" >&2
-    echo "  支持: GitHub (GITHUB_TOKEN) / GitLab (GITLAB_TOKEN + GITLAB_URL); 自建实例配 GITHUB_URL / GITLAB_URL" >&2
-    echo "  其它托管商请改用 SSH: 在工作区凭据中配置 SSH 私钥 + known_hosts" >&2
-    return 1
+    # Public HTTPS checkouts require no credential. Git reports an error if
+    # the remote actually requires authentication.
+    return 0
 }
 
 setup_ssh_credentials() {
@@ -212,11 +220,11 @@ setup_ssh_credentials() {
     fi
 
     if [ "$has_key" != "1" ] && [ -z "$GIT_SSH_PRIVATE_KEY" ]; then
-        echo "startup.sh: SSH repo_url 需要私钥 (工作区凭据注入或 GIT_SSH_PRIVATE_KEY; host=${host:-unknown})" >&2
+        echo "startup.sh: SSH repo_url 需要私钥 (平台凭据注入或 GIT_SSH_PRIVATE_KEY; host=${host:-unknown})" >&2
         return 1
     fi
     if [ "$has_hosts" != "1" ] && [ -z "$GIT_SSH_KNOWN_HOSTS" ]; then
-        echo "startup.sh: SSH repo_url 需要 known_hosts (工作区凭据注入或 GIT_SSH_KNOWN_HOSTS; host=${host:-unknown})" >&2
+        echo "startup.sh: SSH repo_url 需要 known_hosts (平台凭据注入或 GIT_SSH_KNOWN_HOSTS; host=${host:-unknown})" >&2
         echo "  获取指纹示例: ssh-keyscan -t ed25519,rsa ${host}" >&2
         return 1
     fi
@@ -283,7 +291,7 @@ setup_bare_github_credentials() {
 setup_repo_credentials() {
     local url="$1"
     case "$(repo_scheme "$url")" in
-        https) setup_https_credentials "$url" || true ;;
+        https) setup_https_credentials "$url" || return 1 ;;
         # SSH: 缺私钥/known_hosts 必须 fail-fast（验收 f4），不可 || true 软吞。
         ssh)
             if ! setup_ssh_credentials "$url"; then
@@ -296,12 +304,12 @@ setup_repo_credentials() {
 }
 
 # 先按仓库 URL 配置 clone 所需凭据，再为所有已配置 token 补齐对端平台。
-# SSH 凭据失败时 return 1（set -e 下中止 startup）；HTTPS 仍软失败以兼容旧行为。
+# A public HTTPS checkout may be anonymous. Credential setup errors abort startup.
 # 末尾必须 return 0：set -e 下函数最后一行若是 `[ -n "$empty" ] && ...` 会以 1 退出，
 # 导致 startup.sh 在 glab 配置后直接崩掉（remote-dev 只注入 GITLAB_TOKEN 时必现）。
 configure_git_credentials() {
     # The explicit catalog owns both Git transport and per-host CLI defaults.
-    # Never reintroduce legacy host-wide env or try another account on failure.
+    # A managed guest uses only the selected accounts, even for an empty catalog.
     [ "${_GIT_CATALOG_CONFIGURED:-0}" = "1" ] && return 0
     if [ -n "$GIT_REPOS" ]; then
         IFS=',' read -ra _entries <<< "$GIT_REPOS"
@@ -350,6 +358,40 @@ repo_name_from_url() {
     local u="${1%/}"
     u="${u##*[:/]}"
     printf '%s' "${u%.git}"
+}
+
+# Base checkouts and linked worktrees share this check. Only initialize a
+# missing or empty directory. Never reset the branch of an existing checkout.
+prepare_repo_checkout() {
+    local dest="$1" url="$2" branch="$3" current origin
+    if [ -L "$dest" ] || [ -L "$dest/.git" ]; then
+        echo "Refusing a repository symlink: $dest" >&2
+        return 1
+    fi
+    if [ -f "$dest/.git" ] || [ -d "$dest/.git" ]; then
+        current=$(git -C "$dest" rev-parse --show-toplevel) || return 1
+        origin=$(git -C "$dest" config --get remote.origin.url) || return 1
+        if [ "$current" != "$(cd "$dest" && pwd -P)" ] || [ "$origin" != "$url" ]; then
+            echo "Existing checkout does not match repository: $dest" >&2
+            return 1
+        fi
+        return 0
+    fi
+    # Select the initial branch during clone. A failed checkout after a
+    # default clone would leave a valid-looking repository for the next retry.
+    # Git also refuses nonempty directories and preserves pre-existing files.
+    if [ -n "$branch" ]; then
+        # --branch also accepts tags. A tag left behind after branch deletion
+        # must not silently turn a shared workspace into a detached checkout.
+        if ! git check-ref-format "refs/heads/$branch" ||
+            ! git ls-remote --exit-code --heads -- "$url" "refs/heads/$branch" >/dev/null; then
+            echo "Cannot resolve repository branch: $branch" >&2
+            return 1
+        fi
+        git clone --branch "$branch" -- "$url" "$dest"
+    else
+        git clone -- "$url" "$dest"
+    fi
 }
 
 # GIT_REPO_AUTHORS 是 JSON 数组 [{"name","userName","userEmail"}]，name 为克隆目录名。
@@ -476,63 +518,47 @@ git config --global user.name "${GIT_USER_NAME}"
 echo "Git user configured: ${GIT_USER_NAME} <${GIT_USER_EMAIL}>"
 
 # --- 克隆代码仓库 -----------------------------------------------------------
-if [ -n "$GIT_REPOS" ]; then
-    # 多仓平级布局：每个仓库（即使只有一个）clone 到 $WORKSPACE_DIR/<name>/，
-    # 并写 /root/.sandbox/repos.json 记录已克隆仓库清单（name+path，供业务方/工具发现）。
-    mkdir -p "$WORKSPACE_DIR" /root/.sandbox
-    _manifest=""
-    IFS=',' read -ra _entries <<< "$GIT_REPOS"
-    for _entry in "${_entries[@]}"; do
-        [ -n "$_entry" ] || continue
-        IFS='|' read -r _name _url _branch <<< "$_entry"
-        [ -n "$_url" ] || continue
-        [ -n "$_name" ] || _name=$(repo_name_from_url "$_url")
-        [ -n "$_name" ] || continue
-        # 防御：仓名用作平级子目录名,拒绝路径分隔符与 . / .. 以防逃逸 WORKSPACE_DIR
-        case "$_name" in
-            */*|*\\*|.|..) echo "startup.sh: 跳过不安全的仓名: ${_name}" >&2; continue ;;
-        esac
-        _dest="$WORKSPACE_DIR/$_name"
-        if [ -d "$_dest/.git" ]; then
-            echo "Repo ${_name} already exists in ${_dest}, skipping clone"
-        else
-            echo "Cloning ${_name} from ${_url}..."
-            rm -rf "$_dest"; mkdir -p "$_dest"
-            if ! git clone "$_url" "$_dest"; then
-                echo "Failed to clone ${_name} from ${_url}" >&2
-                rm -rf "$_dest"
-                # 任一仓库 clone 失败都 fail-fast：继续启动会让沙箱显示就绪而工作区缺仓。
+configure_repositories() {
+    local manifest_dir="$1" _entries _entry _manifest _name _url _branch _dest _entry_json
+    if [ -n "$GIT_REPOS" ]; then
+        # 多仓平级布局：每个仓库（即使只有一个）clone 到 $WORKSPACE_DIR/<name>/，
+        # 并写 "$manifest_dir/repos.json" 记录已克隆仓库清单（name+path，供业务方/工具发现）。
+        mkdir -p "$WORKSPACE_DIR" "$manifest_dir"
+        _manifest=""
+        IFS=',' read -ra _entries <<< "$GIT_REPOS"
+        for _entry in "${_entries[@]}"; do
+            [ -n "$_entry" ] || continue
+            IFS='|' read -r _name _url _branch <<< "$_entry"
+            [ -n "$_url" ] || continue
+            [ -n "$_name" ] || _name=$(repo_name_from_url "$_url")
+            [ -n "$_name" ] || continue
+            # 防御：仓名用作平级子目录名,拒绝路径分隔符与 . / .. 以防逃逸 WORKSPACE_DIR
+            case "$_name" in
+                */*|*\\*|.|..) echo "startup.sh: 跳过不安全的仓名: ${_name}" >&2; continue ;;
+            esac
+            _dest="$WORKSPACE_DIR/$_name"
+            if ! prepare_repo_checkout "$_dest" "$_url" "$_branch"; then
                 echo "startup.sh: clone ${_name} 失败，fail-fast" >&2
                 exit 1
             fi
-        fi
-        if [ -n "$_branch" ] && git -C "$_dest" rev-parse --git-dir >/dev/null 2>&1; then
-            git -C "$_dest" fetch origin "$_branch" 2>/dev/null || true
-            if git -C "$_dest" checkout "$_branch" 2>/dev/null; then
-                echo "  ${_name} on branch ${_branch}"
-            else
-                echo "  ${_name}: branch ${_branch} not found on remote; staying on default"
+            if git -C "$_dest" rev-parse --git-dir >/dev/null 2>&1; then
+                apply_repo_author "$_name" "$_dest"
+                _entry_json="{\"name\":\"$_name\",\"path\":\"$_dest\"}"
+                if [ -n "$_manifest" ]; then _manifest="$_manifest,$_entry_json"; else _manifest="$_entry_json"; fi
             fi
-        fi
-        if git -C "$_dest" rev-parse --git-dir >/dev/null 2>&1; then
-            apply_repo_author "$_name" "$_dest"
-            _entry_json="{\"name\":\"$_name\",\"path\":\"$_dest\"}"
-            if [ -n "$_manifest" ]; then _manifest="$_manifest,$_entry_json"; else _manifest="$_entry_json"; fi
-        fi
-    done
-    mkdir -p /root/.sandbox
-    printf '[%s]' "$_manifest" > /root/.sandbox/repos.json
-    echo "Recorded repo manifest: $(cat /root/.sandbox/repos.json)"
-    unset _entries _entry _manifest _name _url _branch _dest _entry_json
-else
-    mkdir -p "$WORKSPACE_DIR"
-    echo "Using workspace directory: ${WORKSPACE_DIR}"
-fi
+        done
+        printf '[%s]' "$_manifest" > "$manifest_dir/repos.json"
+        echo "Recorded repo manifest: $(cat "$manifest_dir/repos.json")"
+    else
+        mkdir -p "$WORKSPACE_DIR"
+        echo "Using workspace directory: ${WORKSPACE_DIR}"
+    fi
+}
+configure_repositories /root/.sandbox
 
 # 配置 code-server：密码登录（默认 ROOT_PASSWORD）
 mkdir -p /root/.config/code-server
 cat > /root/.config/code-server/config.yaml <<EOF
-bind-addr: 0.0.0.0:${CODE_SERVER_PORT}
 auth: password
 password: ${PASSWORD}
 cert: false
@@ -613,13 +639,9 @@ if [ -n "$SSH_KEY" ]; then
     echo "SSH key configured successfully"
 fi
 configure_sshd_password_policy
-# Some imported templates already have sshd running. Reload that daemon so the
-# policy also takes effect there; a start alone would keep its old settings.
-if service ssh status >/dev/null 2>&1; then
-    service ssh reload
-else
-    service ssh start
-fi
+if service ssh status >/dev/null 2>&1; then service ssh stop; fi
+ssh-keygen -A
+/usr/sbin/sshd -t
 
 # 预览栈（headed Chromium + CDP:9222 + vnc-ws:6080 画面与声音；桌面镜像另起桌面壳）始终启动。
 # 浏览器 MCP 等全部 MCP 由平台写入的 $CONFIG_ROOT/mcp.json 决定，这里不改写。
@@ -630,41 +652,10 @@ else
   echo "未找到 vnc-preview.sh，跳过画面预览（backend 照常启动）" >&2
 fi
 
-# backend 与直连预览注入由 services.sh 管理：Grasp 热更新运行时包后经 SSH 调
-# services.sh restart，SSH 会话拿不到 PID1 的环境，所以先把环境落盘（600）。
-export ACP_BRIDGE_PORT=${ACP_BRIDGE_PORT:-8765}
-export WORKSPACE_DIR CODE_SERVER_PORT
-GRASP_RUNTIME_RUN_DIR="${GRASP_RUNTIME_RUN_DIR:-/run/grasp-runtime}"
-_services="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/services.sh"
-mkdir -p "$GRASP_RUNTIME_RUN_DIR"
-chmod 700 "$GRASP_RUNTIME_RUN_DIR"
-(
-  umask 077
-  for _v in $(compgen -e); do
-    case "$_v" in PWD|OLDPWD|SHLVL|_) continue ;; esac
-    declare -p "$_v"
-  done >"$GRASP_RUNTIME_RUN_DIR/env"
-)
-unset _v
-
-# E2B 客户机缓存上限：主机按客户机碰过的页计占用，把页面缓存压在约 512 MiB，空闲内存经空闲页上报还给主机。其他驱动直接跳过。
-"$_services" start memory-cap || echo "客户机缓存上限启动失败" >&2
-
-# 直连预览 HTML 注入：应用仍听 PREVIEW_PORT；入站经 iptables REDIRECT 到 17980，与预览栈共存。
-if [ "${PREVIEW_DIRECT:-}" = "1" ] || [ "${PREVIEW_DIRECT:-}" = "true" ]; then
-  echo "启动直连预览 HTML 注入（PREVIEW_DIRECT=1）…"
-  "$_services" start preview-inject || echo "直连预览注入启动失败" >&2
-fi
-
-# backend（网关）：按 AGENT_PROVIDER 单活启动对应 provider，监听 8765（AGENT_PROVIDER / CONFIG_ROOT 已在前面解析）。
-echo "启动 backend (AGENT_PROVIDER=${AGENT_PROVIDER})，监听 0.0.0.0:${ACP_BRIDGE_PORT}，configRoot ${CONFIG_ROOT}，工作目录 ${WORKSPACE_DIR}"
-"$_services" start backend || echo "未找到 backend 可执行文件或 web 资源，跳过 ACP 服务" >&2
-unset _services
-
-# 启动 code-server（root 用户运行，前台），指定工作目录
+# The guest only accepts named service streams over its registered link.
+export WORKSPACE_DIR
+chmod 700 /run/grasp-runtime
+"$(dirname "${BASH_SOURCE[0]}")/services.sh" start memory-cap || echo "memory-cap failed" >&2
 cd "$WORKSPACE_DIR"
-if ! command -v code-server >/dev/null 2>&1; then
-  echo "错误：镜像缺少 code-server（构建不完整），请重新构建或拉取镜像。" >&2
-  exit 1
-fi
-code-server "$WORKSPACE_DIR"
+export GRASP_RUNTIME_KEY
+exec "${GRASP_RUNTIME_BIN_DIR:-/usr/local/bin}/backend" -gin-mode release -web "${GRASP_RUNTIME_SHARE_DIR:-/usr/local/share/backend}/web"

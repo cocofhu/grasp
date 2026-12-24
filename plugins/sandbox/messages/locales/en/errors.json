@@ -1,0 +1,9 @@
+{
+  "sandbox_bridge_not_ready": "The sandbox started but its session service is not ready yet: {{.Detail}}",
+  "sandbox_destroy_busy": "The sandbox is running a task and cannot be destroyed.",
+  "sandbox_limit": "The sandbox limit ({{.Max}}) is reached. Wait for idle sandboxes to be reclaimed or stop an unused environment.",
+  "sandbox_not_found": "Sandbox {{.Sandbox}} does not exist or you cannot access it.",
+  "sandbox_not_ready": "The sandbox is not ready yet.",
+  "sandbox_not_running": "The sandbox container is not running (status: {{.Status}}).",
+  "sandbox_recovery_failed": "Restoring the sandbox did not finish; you can retry: {{.Detail}}"
+}

@@ -14,7 +14,7 @@ import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
-const MODULES = ['server', 'sandbox-gateway/gateway', 'sandbox-gateway/sandbox']
+const MODULES = ['.', 'sandbox-gateway/gateway', 'sandbox-gateway/sandbox']
 const root = join(import.meta.dirname, '..', '..')
 const today = new Date().toISOString().slice(0, 10)
 const bin = process.env.GOVULNCHECK_BIN || 'govulncheck'

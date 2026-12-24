@@ -304,7 +304,7 @@ func TestWatchdogCPUKeepsQuietTurnAlive(t *testing.T) {
 	b.turnIdle, b.turnMax = 80*time.Millisecond, 0
 	c := dialBridge(t, b)
 
-	_ = b.ChatWithLimits("build", "op-A", "chat", nil, 0, 0)
+	_ = b.ChatWithLimits("build", Operation{OpID: "op-A"}, "chat", nil, 0, 0)
 	beat := readUntil(t, c, func(f wsFrame) bool { return f.Op == "liveness" })
 	if d := livenessData(beat); beat.OpID != "op-A" || d["active"] != true || d["limitSec"] != float64(0) {
 		t.Fatalf("heartbeat = %+v %v", beat, d)
@@ -319,7 +319,7 @@ func TestWatchdogCPUKeepsQuietTurnAlive(t *testing.T) {
 	if stopReasonOf(done) != provider.StopReasonStuck {
 		t.Fatalf("stop = %q", stopReasonOf(done))
 	}
-	if sess.prompts.Load() != 2 || !strings.Contains(sess.text(1), "CPU 或磁盘活动") {
+	if sess.prompts.Load() != 2 || !strings.Contains(sess.text(1), "CPU or disk activity") {
 		t.Fatalf("idle must resume once with the stall hint, prompts=%d text=%q", sess.prompts.Load(), sess.text(1))
 	}
 	waitIdle(t, b)
@@ -334,7 +334,7 @@ func TestWatchdogToolLoop(t *testing.T) {
 	b.turnIdle, b.turnMax = time.Hour, 0
 	c := dialBridge(t, b)
 
-	_ = b.ChatWithLimits("fix", "op-A", "chat", nil, 0, 0)
+	_ = b.ChatWithLimits("fix", Operation{OpID: "op-A"}, "chat", nil, 0, 0)
 	loop := func() {
 		for i := 0; i < loopRepeatLimit; i++ {
 			b.touchActiveTurn(toolEvent("npm test", `{"cmd":"npm test"}`))
@@ -343,12 +343,12 @@ func TestWatchdogToolLoop(t *testing.T) {
 	waitPrompts(t, sess, 1)
 	loop()
 	waitPrompts(t, sess, 2)
-	if !strings.Contains(sess.text(1), "反复执行同一个工具调用") {
+	if !strings.Contains(sess.text(1), "repeating the same tool call") {
 		t.Fatalf("loop resume hint = %q", sess.text(1))
 	}
 	loop()
 	et := readUntil(t, c, func(f wsFrame) bool { return f.Op == "event" && errorText(f) != "" })
-	if !strings.Contains(errorText(et), "同一个工具调用（npm test）") || !strings.Contains(errorText(et), "卡住") {
+	if !strings.Contains(errorText(et), "same tool call ran 16 times in a row (npm test)") || !strings.Contains(errorText(et), "stuck") {
 		t.Fatalf("stuck explanation = %q", errorText(et))
 	}
 	done := readUntil(t, c, func(f wsFrame) bool { return f.Op == "event" && dataType(f) == "prompt_done" })

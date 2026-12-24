@@ -11,21 +11,19 @@
 ## 镜像与运行时包
 
 镜像只提供**环境**（系统软件、Agent CLI、工具链、code-server、sshd）和启动器 `/grasp-bootstrap.sh`。
-Grasp 的逻辑——`startup.sh` 等脚本、`backend`、`preview-inject` 和 `web/`——打成**运行时包**，
+Grasp 的逻辑——`startup.sh` 等脚本、`backend` 和 `web/`——打成**运行时包**，
 由 Grasp 服务端下发：
 
 - 构建：仓库根 `scripts/build-sandbox-runtime.sh [OUT_DIR]` 产出 `sandbox-runtime.tgz`（可复现，版本 = 内容 sha256）。
-  服务端镜像在 `server/Dockerfile` 里构建并内置一份（`/app/sandbox-runtime/sandbox-runtime.tgz`，可用 `GRASP_SANDBOX_RUNTIME_BUNDLE` 改路径）；
+  服务端镜像在 `deploy/grasp/Dockerfile` 里构建并内置一份（`/app/sandbox-runtime/sandbox-runtime.tgz`，可用 `GRASP_SANDBOX_RUNTIME_BUNDLE` 改路径）；
   本地开发 `./start.sh dev` 自动构建到 `.devdata/sandbox-runtime/`，改了逻辑后 `./start.sh runtime` 重建，服务端 30 秒内自动加载。
 - 新沙箱：Grasp 创建时传 `GRASP_RUNTIME_URL`（与 `SANDBOX_INJECT` 共用 `SANDBOX_INJECT_HEADERS` 里的 Bearer 令牌）。
   容器入口 `grasp-bootstrap.sh fetch` 下载、校验并安装到 `/opt/grasp-runtime/<version>`，切换 `current` 软链后 exec `current/scripts/startup.sh`。
-  `/usr/local/bin/backend`、`preview-inject`、`*.sh` 和 `/usr/local/share/backend` 都是指向 `current` 的软链。
+  `/usr/local/bin/backend`、`*.sh` 和 `/usr/local/share/backend` 都是指向 `current` 的软链。
   **没有 `GRASP_RUNTIME_URL` 时容器直接失败退出**：镜像不能脱离 Grasp 单独运行。
-- 运行中的沙箱：Grasp 每次使用沙箱时（`Attach`）后台比对版本，不一致就经 SSH 推送新包（`grasp-bootstrap.sh install-stdin`），
-  再 `services.sh restart preview-inject`、`services.sh restart memory-cap` 和 `services.sh restart backend --if-idle`。backend 有进行中的轮次、排队的 prompt 或已连接的 WebSocket 时返回 busy（退出码 3），下次使用时再重启。
-  热更新**不会**重跑 `startup.sh` 里只执行一次的步骤（凭据、克隆、dockerd、code-server 配置），这类改动只对新沙箱生效。
+- 运行时随新建或冷恢复的沙箱加载。Runner 管理资源，Runtime 主动向 Server 注册。
 - 兼容性：镜像写入 `/etc/grasp-image-level`（来自 `IMAGE_LEVEL`），运行时包 MANIFEST 带 `min_image`。镜像版本不够时 bootstrap 退出码 4，
-  日志提示“请重建沙箱镜像”；Grasp 对这类沙箱不再推送。服务端与镜像一起发布，不支持不带 bootstrap 的镜像。
+  日志提示“请重建沙箱镜像”。服务端与镜像一起发布，不支持不带 bootstrap 的镜像。
 
 `grasp-bootstrap.sh` 子命令（`fetch` / `install-stdin` / `version`）与退出码（0 成功 · 1 失败 · 2 用法错误 · 4 镜像版本不够）是与 Grasp 服务端的契约，
 改动它们必须同时给 `IMAGE_LEVEL` 加 1。什么时候需要重建镜像：只有系统软件、Agent CLI、工具链、code-server、sshd 或 `grasp-bootstrap.sh` 变了才需要；
@@ -41,11 +39,11 @@ Grasp 在同一条经过认证的 SSH 连接中安装辅助文件、文件权限
 辅助工具安装失败仍按原有方式降级，后续连接可以重试。
 
 这些改动只使用镜像已有的软件，随服务端运行时包发布，不需要重建环境模板或提高 `IMAGE_LEVEL`。
-SSH 启动配置属于 `startup.sh` 的一次性步骤，只对新建或重新执行启动流程的沙箱生效；单独热更新后台运行时不会重跑这个步骤。
+SSH 启动配置属于 `startup.sh` 的一次性步骤，只对新建或重新执行启动流程的沙箱生效。升级服务端后，运行中的沙箱仍保留已有版本。
 
-### Solo 沙箱停止后的恢复
+### Conversation 沙箱停止后的恢复
 
-Solo 是常驻沙箱。启动对账会保留已停止、启动中和暂时无法查询状态的 Solo 沙箱；只有底层明确报告资源不存在，或用户已关闭会话，才清理对应记录。查询错误不代表文件可以删除。
+Conversation 是常驻沙箱。启动对账会保留已停止、启动中和暂时无法查询状态的 Conversation 沙箱；只有底层明确报告资源不存在，或用户已关闭会话，才清理对应记录。查询错误不代表文件可以删除。
 
 Grasp 的 HTTP 服务就绪后，后台恢复原沙箱，保留 sandbox ID、工作区、MCP token 和产物命名空间。恢复失败保留容器和绑定，定期重试；已经排队的消息在恢复成功后继续执行。新消息也会尝试恢复停止的沙箱。原容器恢复与关闭/失败会话的「重新启动」（创建新沙箱）是不同操作。
 
@@ -66,24 +64,9 @@ Docker 工作区目前仍在容器可写层，这次修复不会恢复已被删�
 OpenCode 官方将 `--refresh` 用于更新缓存目录，并建议用 `opencode models` 核对完整的 `provider/model` ID：
 参见 [CLI 文档](https://dev.opencode.ai/docs/cli#models) 与 [模型不可用排障](https://dev.opencode.ai/docs/troubleshooting/#model-not-available)。
 
-### 共享运行沙箱：`reprime.sh`
+### 项目共享沙箱
 
-工作流的每次运行都复用同一个沙箱，无需配置。
-换到下一个节点时，如果它的 env、配置根或凭据和上一个节点不同，Grasp 会经 SSH 执行 `bash /opt/grasp-runtime/current/scripts/reprime.sh`，
-并从 stdin 传入一个 tar.gz：
-
-- `env`（必需）：下一个节点的 Grasp env，每行一个 `NAME=base64(值)`。
-- `unset`（可选）：上一个节点的 env 名，每行一个。上次 reprime 记在 `/run/grasp-runtime/reprime-keys` 里的名字也会一并清掉。
-- `config/`（可选）：下一个节点的配置根内容，解压到新的 `CONFIG_ROOT`。
-- `ssh/`（可选）：和 `SANDBOX_INJECT` 里 Git catalog 包的布局相同（`git/manifest.json`、`git/<序号>.secret`、`git/<序号>.known_hosts`）。空 catalog 也会下发，用来清掉上一个节点的凭据。
-
-脚本先清掉上一个节点留下的配置根、`~/.git-credentials`、Grasp 写入的 SSH 私钥和仓库凭据、gh/glab 登录，以及 git 的 credential 配置和用户信息。
-然后整体重写 `/run/grasp-runtime/env`，用 `startup.sh` 里的同名函数重新配置凭据（函数在运行时从 `startup.sh` 中抽取，不另存一份），
-克隆还没有的仓库（已有的仓库不动），最后执行 `services.sh restart backend`，并按 `PREVIEW_DIRECT` 重启或停掉 preview-inject。
-退出码：0 成功 · 1 失败 · 2 用法错误或包格式不对。只用到镜像里已有的工具，不需要提高 `IMAGE_LEVEL`。
-code-server、dockerd 等早已在运行的进程拿不到新的 env；终端里新开的 shell 会读取新的 env 文件。
-
-用户在 Solo 或工作流聊天中切换工具、模型组时，使用独立的 `SwitchTool` 操作，以 `reprime.sh --tool-only` 更新工具配置和环境并重启相关后端进程，继续使用同一个沙箱和工作区。该模式跳过 Git/SSH 凭据初始化、Git 全局配置修改及仓库准备，配置仓库缺失或网络不可用也不会触发克隆；切换失败后的回滚同样使用该模式。同一模型组内的模型和推理强度调整继续通过聊天设置接口处理。
+同一项目下的多个会话共享一个沙箱。会话使用各自的 Agent 配置、聊天进程和工具授权。工作目录由所选工作区决定。同一目录中的文件变更对其他会话可见。需要独立开发时，可创建新的 Git 工作树。
 
 ## 目录结构
 
@@ -93,30 +76,21 @@ sandbox/
 ├── IMAGE_LEVEL         # 镜像能力版本号，写入 /etc/grasp-image-level；运行时包 MANIFEST 的 min_image
 ├── go.mod / go.sum / .gitignore                       # ACP 桥接服务（module: backend）
 ├── cmd/backend/        # 服务入口
-├── cmd/preview-inject/ # 直连预览 HTML 注入进程（听 17980）
-├── internal/           # acp(ACP 协议传输层) + backend(...) + previewinject + service/handler/router/...
+├── internal/           # acp(ACP 协议传输层) + backend(...) + service/handler/router/...
 ├── web/                # 前端静态资源（进运行时包）
-├── scripts/            # grasp-bootstrap.sh（打进镜像）；startup.sh / services.sh / memory-cap.sh / vnc-preview.sh / preview-inject.sh / claude-env.sh（进运行时包）
+├── scripts/            # grasp-bootstrap.sh（打进镜像）；startup.sh / services.sh / memory-cap.sh / vnc-preview.sh / claude-env.sh（进运行时包）
 ├── docs/               # PROTOCOL.md / ARCHITECTURE.md / BACKEND.md
 └── README.md           # 本文（镜像总览）
 ```
 
-## 暴露端口
+## 服务连接
 
-| 端口 | 用途 |
-| --- | --- |
-| `8765` | backend（ACP 桥接）：agent 会话 `/ws` + `/api/capabilities` / `/api/events` 等（多后端） |
-| `8744` | code-server：浏览器 IDE（密码 = `ROOT_PASSWORD`；刻意避开常用的 8080） |
-| `22`   | SSH（密码同上；或用 `SSH_KEY` 免密）— 可对外发布 |
-| `9222` | Chromium CDP（预览栈始终启动）— **仅容器网/ClusterIP**，不映射宿主 |
-| `6080` | noVNC websockify（预览栈始终启动）— **仅容器网/ClusterIP**，不映射宿主 |
-| `6090`–`6099` | 桌面镜像内部服务保留段（启动台 launcher `6091`、Blender MCP 插件 `6092`）— **仅回环**，`set_preview` 登记会被拒绝 |
+Runner 将资源池和分配信息传给沙箱。Runtime 通过认证 WebSocket 回连 Grasp，按服务名称接收请求。会话和 IDE 使用 Unix 套接字，SSH 按连接启动，桌面和浏览器组件只在本机监听。无需给容器发布端口。
 
 ## Playwright + noVNC 预览
 
 - 镜像预装 **Playwright Chromium**（`PLAYWRIGHT_BROWSERS_PATH=/ms-playwright`，版本 `1.61.1`）及系统依赖与 CJK 字体，`npx playwright test` / 无头浏览器验收开箱即用；项目 pin 其它版本时 `npx playwright install chromium` 会按需再拉。
 - 沙箱**始终**启动 **headed Chromium on Xvfb + x11vnc + websockify** 预览栈：箱内 CDP `9222`、noVNC `6080`（无应用层鉴权，**不** publish 到宿主/LB），与直连预览共存。用户经 Grasp `/sandbox-vnc/:id/ws` 看这块屏幕（Auth 开启时须 Session），每个沙箱只有这一个地址；MCP 配置里的 chrome-devtools 条目操作的也是这个浏览器。镜像缺预览组件时只记录原因，backend 照常启动。桌面镜像（存在 `/etc/grasp-desktop`）在同一屏幕上另起桌面壳，见[桌面镜像](#桌面镜像可选)。
-- 设 `PREVIEW_DIRECT=1`（且有 `PREVIEW_PORT`）启动 **直连预览 HTML 注入**：应用仍听 `0.0.0.0:$PREVIEW_PORT`，入站经 iptables REDIRECT 到箱内 `17980` 的 `preview-inject`，只给 `text/html` 插入同域 `<script src="/__grasp/preview-pick.js">`（由注入层自己提供，不依赖 Grasp 的 `localhost` 地址）。浏览器 origin 仍是 `http://IP:PREVIEW_PORT/`。无 iptables / 非 privileged 时打日志跳过，不拖垮启动。旧镜像没有该进程时，Agent 仍可手写 script 兜底。注入层同时提供 `/__grasp/page-control.js`（Agent 页面操作执行器），只在用户于抽屉打开「允许 Agent 操作页面」后由 `preview-pick.js` 按需加载；以及 `/__grasp/live-overlay.js`（Live 实时变体覆盖层），节点开启 Live 时由 `preview-pick.js` 按需加载。注入器保留应用的 CSP，只为 Grasp 脚本、带 nonce 的预览样式、同域票据查询和当前运行的抽屉路径添加许可。响应头含 CSP `sandbox` 时原样转发。仅覆盖 `PREVIEW_PORT`，额外 `set_preview` 口不会注入。HTTPS / 仅 IPv6 不在此层处理。
 
 ## 浏览器 MCP
 
@@ -125,7 +99,7 @@ sandbox/
 - 新工作区的共享 Agent 默认带 `chrome-devtools` 条目（`command: chrome-devtools-mcp`，`args: ["--browser-url=http://127.0.0.1:9222"]`），所有 Agent 继承；单个 Agent 可同名覆盖或在 MCP 页签删除。
 - 平台把合并后的 MCP 列表写进 `$CONFIG_ROOT/mcp.json`（以及 OpenCode 的 `opencode.json`、Codex 的 `config.toml`）；`startup.sh` 不改写这些文件。
 - 镜像预装 **`chrome-devtools-mcp@1.14.0`**，通过 `--browser-url` 接入预览栈中的 Chromium。用户可在 noVNC 中看到 Agent 操作的浏览器。
-- 平台写入配置时，把 `chrome-devtools` 的 stdio 命令包一层 `grasp-desktop browser-mcp` 代理：Agent 按 `pageId` 换到另一个标签页时，代理先把该页切到前台，`select_page` 未指定时默认 `bringToFront: true`；用户接管桌面期间不切换。运行时包没有该子命令（`browser-mcp --check` 失败）时直接启动原命令。
+- 平台写入配置时，把 `chrome-devtools` 的 stdio 命令包一层 `grasp-desktop browser-mcp` 代理：Agent 按 `pageId` 换到另一个标签页时，代理先把该页切到前台，`select_page` 未指定时默认 `bringToFront: true`；用户接管桌面期间不切换。运行时必须提供该子命令。
 - 网页上传时，Agent 在当前标签页用 `take_snapshot` 定位文件输入框或打开文件选择器的按钮，用 `upload_file` 选择沙箱内可读的聊天附件或工作区文件，再按页面流程提交并确认结果。操作用户的直连预览页时，由用户选文件，Agent 读取最新页面状态后继续。
 - 存量工作区升级后不会自动获得该条目：在共享 Agent 的 MCP 页签点「快捷添加 → 浏览器」。
 
@@ -143,22 +117,7 @@ sandbox/
 
 ## 快速运行
 
-正常由 Grasp 经 sandbox-gateway 创建。手动运行时需要自己提供运行时包（参考 `sandbox-gateway/scripts/test-runtime-e2e.sh`），
-并以 **特权模式** 启动容器内 `dockerd`（DinD）：
-
-```bash
-docker build -t universal-sandbox:local sandbox-gateway/sandbox/
-scripts/build-sandbox-runtime.sh /tmp/rt
-sandbox-gateway/scripts/runtime-server.sh /tmp/rt/sandbox-runtime.tgz 18765 my-token &
-docker run --privileged -d --add-host host.docker.internal:host-gateway \
-  -e GRASP_RUNTIME_URL=http://host.docker.internal:18765/sandbox-inject/rt.tgz \
-  -e SANDBOX_INJECT_HEADERS='Authorization: Bearer my-token' \
-  -e ROOT_PASSWORD='你的密码' \
-  -p 8744:8744 -p 22:22 -p 8765:8765 \
-  universal-sandbox:local
-```
-
-不需要容器内 Docker：加 `-e SKIP_INNER_DOCKER=1`。
+在仓库根目录运行 `./start.sh dev`，通过 Grasp 新建项目和会话，从沙箱控制台打开终端、IDE 或桌面。机器连接、运行包与密钥配置见 [Runner 部署](../RUNNER.md)。
 
 ## 多仓库 PULL
 
@@ -181,7 +140,6 @@ docker run --privileged -d --add-host host.docker.internal:host-gateway \
 | --- | --- | --- |
 | `ROOT_PASSWORD` | `toor` | root 账户密码，同时作为 code-server 与 SSH 登录密码 |
 | `WORKSPACE_DIR` | `/root/workspace` | 工作目录；代码 clone 到此、code-server 与 backend 均以它为 cwd |
-| `CODE_SERVER_PORT` | `8744` | code-server（浏览器 IDE）监听端口（默认避开常用的 8080） |
 | `SSH_KEY` | 空 | 一行 SSH 公钥，追加到 `~/.ssh/authorized_keys` 以免密登录（不设则用密码登录） |
 
 ### 2. 容器内 Docker（DinD）
@@ -221,12 +179,10 @@ docker run --privileged -d --add-host host.docker.internal:host-gateway \
 | 变量 | 默认值 | 作用 |
 | --- | --- | --- |
 | `AGENT_PROVIDER` | `cursor` | agent 后端，单活：`cursor` / `claude_code` / `codebuddy` / `trae` / `opencode` / `codex` / `deepseek_harness` |
-| `ACP_BRIDGE_PORT` | `8765` | backend 监听端口 |
 | `ACP_BRIDGE_PASSWORD` | 空 | backend 登录口令（`POST /api/login` 下发 `agentchat_session` cookie）。Grasp 创建的沙箱总会设置；留空仅用于本地脚本调试 |
 | `ACP_BRIDGE_MODEL` | 空 | 默认 agent 模型（不设则用后端默认）；AgentChat 各 Tab 可另选 |
 | `ACP_BRIDGE_REASONING_EFFORT` | 空 | 仅 `codex`：思考强度，透传为 `-c model_reasoning_effort=<值>`（`minimal` / `low` / `medium` / `high`，视模型而定）；空或 `auto` 用 codex 默认 |
 | `SANDBOX_MAX_CHATS` | `8` | AgentChat 同时存在的会话（Tab）上限，含 `default` |
-| `GRASP_AGENT_LANGUAGE` | `zh-CN` | 沙箱所服务 Agent 的语言（`zh-CN` / `en`），Grasp 创建沙箱和切换 Agent 时设置。运行时写给 Agent 和用户的文字（提示词框架、附件说明、桌面工具说明与结果、失败原因）按它选择；日志始终为英文 |
 | `CONFIG_ROOT` | 随后端 | 能力发现的配置树根，默认按后端取 `/root/.cursor` `/.claude` `/.codebuddy` `/.trae` `/.config/opencode` `/.codex` `/.dsh`；DeepSeek Harness 同步映射为 `DSH_HOME` |
 
 ### 6. 后端鉴权（通用别名，归一化到各 CLI 原生变量）
@@ -264,12 +220,8 @@ dsh 的启动 patch 不包含密钥，并关闭托管凭据来源，保证本次
 
 | 变量 | 默认值 | 作用 |
 | --- | --- | --- |
-| `PREVIEW_DIRECT` | 空 | `1` / `true` 启动直连预览 HTML 注入（`preview-inject` 听 `17980` + iptables REDIRECT `$PREVIEW_PORT`）。须同时有 `PREVIEW_PORT` |
-| `PREVIEW_AUTO_INJECT` | `1`（直连时） | `0` / `false` 时不启动注入（节点开关「自动注入」关闭） |
-| `PREVIEW_PORT` | 空 | 应用监听口（与 Docker/K8s 发布同号）。注入进程**不得**占用此口 |
-| `PREVIEW_PICK_SCRIPT_URL` | 自动注入时为 `/__grasp/preview-pick.js` | Agent 兜底写入 HTML 的 script src。注入层本身始终提供同域该路径，不使用 Grasp 的 `localhost` 绝对地址 |
-| `CDP_PORT` | `9222` | 箱内 Chromium CDP 监听端口（浏览器 MCP attach 目标；仅容器网可达，不对外发布） |
-| `WS_PORT` | `6080` | 箱内 noVNC websockify 端口（仅容器网可达；用户走平台 VNC WS） |
+| `CDP_PORT` | `9222` | 箱内 Chromium CDP 监听端口（浏览器 MCP attach 目标；仅本机回环可达，不对外发布） |
+| `WS_PORT` | `6080` | 箱内 noVNC websockify 端口（仅本机回环可达；用户走平台 VNC WS） |
 | `VNC_PID_DIR` | `/tmp/sandbox-vnc` | 预览栈各进程 PID / 锁文件目录 |
 
 ### 8.1 E2B 客户机缓存上限
@@ -332,7 +284,6 @@ backend（ACP 桥接）对外协议（`/api/capabilities`、会话 `/ws`、`/api
 
 > 「本次会话产生了什么代码变化」不由沙箱提供：业务方在需要时经 `docker exec` / `kubectl exec` 进沙箱用 git 命令自取。
 
-## 与沙箱网关的关系
+## 资源管理
 
-本镜像是 sandbox-gateway 服务默认拉起的沙箱。网关负责生命周期编排（Docker/K8s）与 API 暴露，
-镜像负责提供环境、IDE、agent 会话与代码拉取能力。
+Runner 使用所选驱动创建和管理沙箱。镜像提供环境，Runtime 负责会话、IDE、桌面和项目文件操作。

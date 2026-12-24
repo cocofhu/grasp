@@ -1,0 +1,23 @@
+/installation/bootstrap-onboarding:
+  post:
+    operationId: bootstrapOnboarding
+    tags: [onboarding]
+    summary: Configure the default Assistant
+    security: [{InstallationSession: []}]
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/OnboardingBootstrapRequest'}
+    responses:
+      '200':
+        description: The default Agents are available.
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/OnboardingBootstrapResult'}
+      '400': {$ref: '#/components/responses/OnboardingFailure'}
+      '401': {$ref: '#/components/responses/OnboardingFailure'}
+      '403': {$ref: '#/components/responses/OnboardingFailure'}
+      '412': {$ref: '#/components/responses/OnboardingFailure'}
+      '500': {$ref: '#/components/responses/OnboardingFailure'}
+      '503': {$ref: '#/components/responses/OnboardingDraining'}

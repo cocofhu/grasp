@@ -1,0 +1,44 @@
+{
+  "errors": {
+    "workspace_change_not_found": "The workspace change was not found.",
+    "workspace_changes_unavailable": "Workspace changes are unavailable."
+  },
+  "pages": {
+    "workspaceChanges": {
+      "changes": "Workspace changes",
+      "turn": "Turn changes",
+      "sessionTitle": "Session changes",
+      "files": "Files",
+      "fileCount": "{n} files",
+      "archivedAt": "Archived {time}",
+      "workspace": "Workspace",
+      "chooseWorkspace": "Select…",
+      "workspaceNumber": "Workspace {n}",
+      "openDiff": "View diff",
+      "detached": "Detached worktree",
+      "views": "File views",
+      "base": "Base",
+      "diff": "Diff",
+      "preview": "Preview",
+      "source": "Source",
+      "empty": "No changes yet",
+      "pending": "Preparing workspace changes",
+      "unavailable": "No change snapshot available",
+      "partial": "Some repository snapshots are unavailable",
+      "loadError": "Changes could not be loaded.",
+      "fileError": "The file could not be loaded.",
+      "interrupted": "Interrupted",
+      "beforeDeletion": "Before deletion",
+      "listLimited": "Only part of this file list is shown.",
+      "linesLimited": "Showing the first {n} lines of this diff.",
+      "binary": "Binary file changed.",
+      "metadataOnly": "The file path or attributes changed.",
+      "previewUnavailable": "Preview data is unavailable for this file.",
+      "added": "Added",
+      "modified": "Modified",
+      "deleted": "Deleted",
+      "renamed": "Renamed",
+      "copied": "Copied"
+    }
+  }
+}

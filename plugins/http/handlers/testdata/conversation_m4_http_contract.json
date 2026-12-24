@@ -1,0 +1,265 @@
+{
+  "get_foreign": {
+    "status": 404,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "session_not_found",
+      "id": "Conversation.SessionNotFound",
+      "kind": "NotFound",
+      "message": "conversation not found"
+    }
+  },
+  "get_missing": {
+    "status": 404,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "session_not_found",
+      "id": "Conversation.SessionNotFound",
+      "kind": "NotFound",
+      "message": "conversation not found"
+    }
+  },
+  "get_owned": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "agentName": "fixture-agent",
+      "avatar": {
+        "color": "blue",
+        "shape": "circle"
+      },
+      "busy": false,
+      "createdAt": "2025-01-02T10:00:00Z",
+      "id": "conversation-running",
+      "lastActiveAt": "2025-01-02T10:00:00Z",
+      "projectId": "",
+      "reasoningEffort": "",
+      "reasoningEfforts": [],
+      "restarts": 0,
+      "serviceTier": "",
+      "serviceTiers": [],
+      "spaceId": "",
+      "status": "running",
+      "taskId": "",
+      "title": "Running session",
+      "updatedAt": "2025-01-02T12:00:00Z",
+      "userId": "admin",
+      "waiting": 0,
+      "workDir": "/root/workspace",
+      "workspaceKind": ""
+    }
+  },
+  "list_active": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "maxSandboxes": 2,
+      "sessions": [
+        {
+          "agentName": "fixture-agent",
+          "avatar": {
+            "color": "blue",
+            "shape": "circle"
+          },
+          "busy": false,
+          "createdAt": "2025-01-02T10:00:00Z",
+          "id": "conversation-running",
+          "lastActiveAt": "2025-01-02T10:00:00Z",
+          "projectId": "",
+          "reasoningEffort": "",
+          "reasoningEfforts": [],
+          "restarts": 0,
+          "serviceTier": "",
+          "serviceTiers": [],
+          "spaceId": "",
+          "status": "running",
+          "taskId": "",
+          "title": "Running session",
+          "updatedAt": "2025-01-02T12:00:00Z",
+          "userId": "admin",
+          "waiting": 0,
+          "workDir": "/root/workspace",
+          "workspaceKind": ""
+        }
+      ],
+      "usedSandboxes": 0
+    }
+  },
+  "list_owned": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "maxSandboxes": 2,
+      "sessions": [
+        {
+          "agentName": "fixture-agent",
+          "avatar": {
+            "color": "blue",
+            "shape": "circle"
+          },
+          "busy": false,
+          "createdAt": "2025-01-02T10:00:00Z",
+          "id": "conversation-running",
+          "lastActiveAt": "2025-01-02T10:00:00Z",
+          "projectId": "",
+          "reasoningEffort": "",
+          "reasoningEfforts": [],
+          "restarts": 0,
+          "serviceTier": "",
+          "serviceTiers": [],
+          "spaceId": "",
+          "status": "running",
+          "taskId": "",
+          "title": "Running session",
+          "updatedAt": "2025-01-02T12:00:00Z",
+          "userId": "admin",
+          "waiting": 0,
+          "workDir": "/root/workspace",
+          "workspaceKind": ""
+        },
+        {
+          "agentName": "fixture-agent",
+          "avatar": {
+            "color": "blue",
+            "shape": "circle"
+          },
+          "busy": false,
+          "closedAt": "2025-01-02T11:00:00Z",
+          "createdAt": "2025-01-02T10:00:00Z",
+          "id": "conversation-closed",
+          "projectId": "",
+          "reasoningEffort": "",
+          "reasoningEfforts": [],
+          "restarts": 0,
+          "serviceTier": "",
+          "serviceTiers": [],
+          "spaceId": "",
+          "status": "closed",
+          "taskId": "",
+          "title": "Closed session",
+          "updatedAt": "2025-01-02T11:00:00Z",
+          "userId": "admin",
+          "waiting": 0,
+          "workDir": "/root/workspace",
+          "workspaceKind": ""
+        }
+      ],
+      "usedSandboxes": 0
+    }
+  },
+  "list_requires_session": {
+    "status": 401,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "authentication_required",
+      "id": "Kernel.Unauthorized",
+      "kind": "Unauthorized",
+      "message": "unauthorized"
+    }
+  },
+  "messages_default": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "hasMore": false,
+      "messages": [
+        {
+          "content": "Show the plan.",
+          "createdAt": "2025-01-02T10:00:00Z",
+          "id": "message-a",
+          "role": "user",
+          "sessionId": "conversation-running",
+          "turnId": "turn-a"
+        },
+        {
+          "content": "First review the draft.",
+          "createdAt": "2025-01-02T10:01:00Z",
+          "id": "message-b",
+          "role": "assistant",
+          "sessionId": "conversation-running",
+          "turnId": "turn-a"
+        }
+      ]
+    }
+  },
+  "messages_empty_page": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "hasMore": false,
+      "messages": []
+    }
+  },
+  "messages_first_page": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "hasMore": false,
+      "messages": [
+        {
+          "content": "Show the plan.",
+          "createdAt": "2025-01-02T10:00:00Z",
+          "id": "message-a",
+          "role": "user",
+          "sessionId": "conversation-running",
+          "turnId": "turn-a"
+        },
+        {
+          "content": "First review the draft.",
+          "createdAt": "2025-01-02T10:01:00Z",
+          "id": "message-b",
+          "role": "assistant",
+          "sessionId": "conversation-running",
+          "turnId": "turn-a"
+        }
+      ]
+    }
+  },
+  "rename": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "agentName": "fixture-agent",
+      "avatar": {
+        "color": "blue",
+        "shape": "circle"
+      },
+      "createdAt": "2025-01-02T10:00:00Z",
+      "id": "conversation-running",
+      "lastActiveAt": "2025-01-02T10:00:00Z",
+      "projectId": "",
+      "reasoningEffort": "",
+      "restarts": 0,
+      "serviceTier": "",
+      "spaceId": "",
+      "status": "running",
+      "taskId": "",
+      "title": "Retitled session",
+      "updatedAt": "\u003cpersisted-request-time\u003e",
+      "userId": "admin",
+      "workDir": "",
+      "workspaceKind": ""
+    }
+  },
+  "rename_empty": {
+    "status": 400,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "title_required",
+      "id": "AgentLoop.TitleRequired",
+      "kind": "InvalidArgument",
+      "message": "title is required"
+    }
+  }
+}

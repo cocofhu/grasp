@@ -1,0 +1,91 @@
+import type { ClarifyImage, ReactAnnotation } from '@/plugins/api/shared/types'
+import { req, wsUrl } from '@/plugins/api/transport/httpCore'
+import type { components, operations } from '@/plugins/api/schemas'
+import type {
+  ReferenceInput,
+  ConversationCreateBody,
+  ConversationMessagePage,
+  ConversationResources,
+  Conversation,
+  ConversationList,
+  ConversationTaskInfo,
+} from '@/plugins/api/transport/apiTypes'
+import type { EmbedTicket } from '../contracts/embedChat'
+
+const enc = encodeURIComponent
+
+type ConversationQueueAcknowledged = components['schemas']['ConversationQueueAcknowledged']
+type ConversationQueueOrder = components['schemas']['ConversationQueueOrder']
+type ConversationQueueSteered = components['schemas']['ConversationQueueSteered']
+// The composer validates reference kinds against the selected source registry.
+// Its input model also supports extension IDs and drafts from other profiles.
+type ConversationSubmitInput = Omit<components['schemas']['ConversationSubmitInput'], 'references'> & {
+  references?: ReferenceInput[]
+}
+type ConversationSubmitWaiting = components['schemas']['ConversationSubmitWaiting']
+type ConversationModelInput = components['schemas']['ConversationModelInput']
+type ConversationCreateInput = operations['createConversation']['requestBody']['content']['application/json']
+type ConversationUpdateInput = operations['updateConversation']['requestBody']['content']['application/json']
+type ConversationDeleteResult = operations['deleteConversation']['responses'][200]['content']['application/json']
+
+/** The Conversation page and the bearer-scoped drawer use the same chat contract. */
+export function createConversationChatClient(req: <T>(path: string, init?: RequestInit) => Promise<T>, wsUrl: (path: string) => string, path: (id: string) => string) {
+  return {
+    getConversation: (id: string, signal?: AbortSignal, turnIds?: readonly string[]) => {
+      const query = new URLSearchParams()
+      for (const key of turnIds ?? []) query.append('turnId', key)
+      return req<Conversation>(path(id) + (query.size ? '?' + query : ''), { signal })
+    },
+    /** Empty modelId selects the primary model. The sandbox changes on the next turn. */
+    setConversationModel: (id: string, modelId: string, reasoningEffort?: string, configurationId?: string) =>
+      req<Conversation>(`${path(id)}/model`, { method: 'POST', body: JSON.stringify({ modelId, ...(reasoningEffort === undefined ? {} : { reasoningEffort }), ...(configurationId === undefined ? {} : { configurationId }) } satisfies ConversationModelInput) }),
+    /** Omit modelId so changing effort preserves the selected model. */
+    setConversationReasoningEffort: (id: string, reasoningEffort: string) =>
+      req<Conversation>(`${path(id)}/model`, { method: 'POST', body: JSON.stringify({ reasoningEffort } satisfies ConversationModelInput) }),
+    /** Fast mode changes preserve both the selected model and reasoning effort. */
+    setConversationServiceTier: (id: string, serviceTier: string) =>
+      req<Conversation>(`${path(id)}/model`, { method: 'POST', body: JSON.stringify({ serviceTier } satisfies ConversationModelInput) }),
+    listConversationMessagePage: (id: string, limit: number, cursor?: string, signal?: AbortSignal) =>
+      req<ConversationMessagePage>(`${path(id)}/messages?limit=${limit}${cursor ? `&cursor=${enc(cursor)}` : ''}`, { signal }),
+    sendConversationTurn: (id: string, body: { clientMessageId: string; text: string; images?: ClarifyImage[]; annotations?: ReactAnnotation[]; references?: ReferenceInput[] }) =>
+      req<ConversationSubmitWaiting>(`${path(id)}/turns`, { method: 'POST', body: JSON.stringify(body satisfies ConversationSubmitInput) }),
+    cancelConversationTurn: (id: string) =>
+      req<ConversationQueueAcknowledged>(`${path(id)}/turns/cancel`, {
+        method: 'POST',
+      }),
+    removeConversationQueued: (id: string, turnId: string) =>
+      req<ConversationQueueAcknowledged>(`${path(id)}/queue/${enc(turnId)}`, { method: 'DELETE' }),
+    /** joined: the running turn took it; next: that turn was interrupted and this one runs next. */
+    steerConversationQueued: (id: string, turnId: string) =>
+      req<ConversationQueueSteered>(`${path(id)}/queue/${enc(turnId)}/steer`, { method: 'POST' }),
+    reorderConversationQueue: (id: string, ids: string[]) =>
+      req<ConversationQueueAcknowledged>(`${path(id)}/queue`, { method: 'PUT', body: JSON.stringify({ ids } satisfies ConversationQueueOrder) }),
+    conversationChatWsUrl: (id: string, afterSeq?: number, streamId?: string) => {
+      const url = `${path(id)}/chat`
+      if (!streamId || afterSeq == null || afterSeq < 0) return wsUrl(url)
+      return wsUrl(`${url}?after=${afterSeq}&streamId=${enc(streamId)}`)
+    },
+  }
+}
+
+export const conversationClient = {
+  ...createConversationChatClient(req, wsUrl, id => `/conversations/${enc(id)}`),
+  listConversations: (params?: { status?: 'active' }) =>
+    req<ConversationList>(`/conversations${params?.status ? `?status=${params.status}` : ''}`),
+  createConversation: (body: ConversationCreateBody) =>
+    req<Conversation>('/conversations', { method: 'POST', body: JSON.stringify(body satisfies ConversationCreateInput) }),
+  getConversationResources: (id: string, signal?: AbortSignal) =>
+    req<ConversationResources>(`/conversations/${enc(id)}/resources`, { signal }),
+  getConversationTaskInfo: (id: string, signal?: AbortSignal) =>
+    req<ConversationTaskInfo>(`/conversations/${enc(id)}/task-info`, { signal }),
+  conversationEmbedTicket: (id: string) =>
+    req<EmbedTicket>(`/conversations/${enc(id)}/embed-ticket`, { method: 'POST' }),
+  updateConversation: (id: string, body: ConversationUpdateInput) =>
+    req<components['schemas']['ConversationRecord']>(`/conversations/${enc(id)}`, { method: 'PATCH', body: JSON.stringify(body) }),
+  deleteConversation: (id: string) =>
+    req<ConversationDeleteResult>(`/conversations/${enc(id)}`, { method: 'DELETE' }),
+  closeConversation: (id: string) =>
+    req<Conversation>(`/conversations/${enc(id)}/close`, { method: 'POST' }),
+  restartConversation: (id: string) =>
+    req<Conversation>(`/conversations/${enc(id)}/restart`, { method: 'POST' }),
+}

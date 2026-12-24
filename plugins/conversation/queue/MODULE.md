@@ -1,0 +1,92 @@
+# Turn queue
+
+## Context
+
+Conversation and sessions.
+
+## Responsibilities
+
+Coordinate pending chat turns, steering, cancellation, and reconnectable event streams. The [queue schema](schema/tables.go) owns pending turns, receipts and short-lived edit requests. The queue invokes delivery callbacks supplied by the chat application.
+
+For queues configured with snapshot persistence, save each edit and the start marker before publishing or dispatching it. A transient write failure leaves the previous queue visible. A lost fence retires the stale local snapshot. If COMMIT fails after the statements succeed, verify the ordered snapshot before acknowledging it.
+
+PostgreSQL editors take a transaction-scoped advisory lock for the session before reading the FIFO. This also serializes two first submissions when there are no rows to lock. A superseded worker discards its saved expectation only after becoming idle. Its next submission must still verify that the durable queue is empty.
+
+The queue writer verifies the saved FIFO inside the edit transaction. It inserts new entries, deletes withdrawn entries and updates only changed columns. A reorder updates positions without rewriting unchanged payload files. The transaction also records receipt changes. Unexpected row counts abort the edit.
+
+Each submission attempt holds an independent SQL reservation with a renewable deadline. A receipt lookup checks for active preparations before reading the committed receipt. For a forwarded append the sender uploads the bytes to an isolated S3 archive and publishes its reference while the reservation is live. The worker verifies the payload, acquires its own reservation and rechecks the sender before admission.
+
+Each submission receipt identifies a turn by its session and client request ID. The receipt survives queue removal, so a client can retry after losing the acknowledgement. A steering attempt with an unknown delivery outcome must never be replayed as a separate turn.
+
+The owning Server stops its shared edit poller before storage shutdown. It waits for accepted edits to settle outside the queue and registration locks. A client disconnect cannot cancel delivery. If shutdown interrupts a claimed steer before an answer arrives, preserve the intent for recovery and report the edit as unconfirmed. A confirmed join still commits.
+
+The bridge steer ID identifies the target operation and queued input. A matching live or replayed delivery event confirms the receipt even when the acknowledgement was lost. An ambiguous disconnect never promotes the input to a new turn.
+
+An inline steer retains its delivery mode across restart. When the pump starts that input as a standalone turn, the activation transaction also records `next` in its existing receipt. Only an empty outcome for the same session, request and turn can change. A late edit can read that result even after the queue drains. Withdrawal alone leaves the receipt unconfirmed.
+
+An inline steer addresses the activation that admitted the message. If
+the activation changes, settle the original submission under the queue
+edit lock. Read the durable input before the receipt. A waiting input
+can return `queued`, a started one can return `next`, and a withdrawn
+input with no prior decision stays unconfirmed. Never forward a late
+steer to a different activation.
+
+For an inline steer accepted by the running agent, the queue writer saves the decision in the same transaction that removes the waiter. The next queue edit carries the same decision if the transaction fails. The submitter also checks or saves the outcome independently of the HTTP connection. A duplicate waits briefly for the original result. An unresolved input still in the queue returns a retryable error. If recovery has retired the input without a confirmed outcome, the caller gets `steer_delivery_unknown` and the server never repeats the delivery.
+
+## Owned tables
+
+<!-- BEGIN GENERATED: owned tables -->
+- `ChatCapacity`
+- `ChatExecution`
+- `ChatPendingTurn`
+- `ChatQueueEdit`
+- `ChatReceipt`
+- `ChatReservation`
+- `ChatStreamFrame`
+<!-- END GENERATED: owned tables -->
+
+## Public API
+
+`PendingStore.StartedSessionIDs` supplies a one-column subquery for counting active conversations without reading queue payloads. `PendingStore.Depths` reads active and waiting counts for the requested sessions in one query. `ReadQueue` reads one session in delivery order and can omit payloads for change detection. Neither operation updates the writer's expected snapshot.
+
+The session, pending queue, and stream types expose the current turn state to the conversation service. For an MCP handoff, `PendingStore.SaveFirst` writes the first turn and receipt in the caller’s conversation creation transaction. The worker restores that turn only after commit.
+
+## Allowed dependencies
+
+<!-- BEGIN GENERATED: allowed dependencies -->
+- `conversation`
+<!-- END GENERATED: allowed dependencies -->
+
+## Invariants
+
+Only a matching steering claim can return an undelivered item to the queue. A failed release records non-delivery for recovery. Queue order and cancellation also cover pending releases.
+
+When a waiting input already has a transcript row, `PendingStore.Save` calls the owner's discard hook in the FIFO transaction. Removing a waiter and marking its input stopped succeed or roll back together. A live worker finalizes its active turn. When clearing a queue before recovery, the owner can identify an active turn that never reached the Agent and settle it in the same transaction.
+
+`CheckpointActive` persists a replacement for the current turn under the queue lock. A failed write leaves the active item unchanged. A successful checkpoint survives subsequent queue edits.
+
+`PendingStore.StartedByID` reads only the requested IDs and start flags for one session. A present false value identifies a waiter. A failed read cannot establish absence.
+
+`PendingStore.WaitingSessions` selects only session IDs whose first turn has not started. Recovery checks the full snapshot when claiming a queue. A failed claim leaves an idle queue expecting an empty snapshot for its next admission.
+
+Each started head has a claim and a database execution lease. The owner renews the matching epoch on the primary database clock. If renewal fails or a fenced edit loses ownership, the local worker stops observing without sending a native cancellation or settling the peer's transcript. Recovery skips busy local workers, selects expired leases and rechecks the claim and FIFO in the takeover transaction. Missing execution rows and unreadable payloads defer recovery. S3 holds the payloads and transfer objects. The locked head carries the activation claim and digest, so ownership checks require only SQL.
+
+`PendingStore.Abandoned` returns `ErrClaimMissing` if the observed claim disappears. The worker may have finished after the caller read the queue. Cancellation can proceed only after confirming the queue is empty and checking that same empty snapshot again in the transaction. An existing entry still requires its own ownership check.
+
+Claiming a queue changes ownership before publication. A waiter stays unstarted until the pump activates it, so a withdrawal during publication still runs the discard hook. A turn marked by `ResumingTurn` keeps its started flag while the worker reconnects or saves an existing result.
+
+A terminal event ends the subscription. The socket writer drains through that event within its write deadline, even when the event channel closes before the write completes. Ordinary unsubscribe still interrupts blocked writes.
+
+Pending turn revisions and queue ordering are shared across reconnects. Cancellation and steering apply to the selected session turn.
+
+## In-process state
+
+Per-session workers and replay buffers use the existing queue and stream locks. Each controller shares one poller among active workers. It checks active claims even when the only item is the running prompt, so a peer can append an input or close a session.
+
+A remote edit carries the operation, the active claim and IDs. An append also carries the transfer ID. On return, the sender retires the reservation before deleting its private S3 archive. Recovery retries deletion for expired transfers. Shared message objects live under a separate prefix.
+
+The reply records a steering outcome or a known rejection code. Unknown failures leave delivery unconfirmed. Only a confirmed change of ownership permits rerouting after checking the request receipt. The owner reconstructs the admission guard and commits the waiter and receipt together. A close cancels the addressed worker and leaves its claim in place through the last reply write. The worker takes it once, checks the claim and three-second start deadline under the mutation lock, and applies the normal fenced FIFO operation. A steer that has started can finish after the deadline. Callers remove completed or abandoned requests. A later submission removes crash leftovers older than one day. A replacement never replays a request for the previous claim.
+
+## Tests
+
+Run `go test ./plugins/conversation/queue/...` from the repository root.

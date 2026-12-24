@@ -1,0 +1,32 @@
+package sandboxops
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+
+	agentapi "github.com/cocofhu/grasp/plugins/agent/catalog/api"
+	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/message"
+	"github.com/cocofhu/grasp/plugins/identity/usage/api/tokens"
+	"github.com/cocofhu/grasp/plugins/projects/repositories/api/reporef"
+	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
+	sandboxrecord "github.com/cocofhu/grasp/plugins/sandbox/records/api/record"
+	"github.com/cocofhu/grasp/plugins/storage/blob"
+)
+
+// ErrChatSelectionChanged permits resolving the route again before any
+// provider work has started. Session and permission changes never use it.
+var ErrChatSelectionChanged = errors.New("agent session model selection no longer current")
+
+// ProjectRuntime separates compute ownership from a chat's native execution.
+// A caller must resolve the project and authorize the conversation first.
+type ProjectRuntime interface {
+	ProjectSandbox(ctx context.Context, projectOwner, projectID string, repos []reporef.SessionRepo) (*sandboxrecord.Resident, error)
+	BindChat(context.Context, conversationapi.ChatBinding, agentapi.Agent, string) (map[string]string, error)
+	CloseChat(context.Context, conversationapi.ChatBinding) error
+	SessionClient(sessionID string) *gateway.ACPClient
+	ObservingTurn(sessionID, turnID string) bool
+	ResumeTurn(context.Context, conversationapi.ChatBinding, agentapi.Agent, string, *message.ChatExecution, func(json.RawMessage)) (*tokens.TokenUsage, tokens.TokenUsageByModel, error)
+	RunChat(context.Context, conversationapi.ChatBinding, string, []blob.PromptImage, *message.ChatExecution, func(json.RawMessage)) (*tokens.TokenUsage, tokens.TokenUsageByModel, error)
+}

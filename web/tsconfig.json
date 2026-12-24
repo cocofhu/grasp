@@ -17,11 +17,26 @@
     "baseUrl": ".",
     "paths": {
       "@/*": ["./src/*"],
+      "@plugins/*": ["../plugins/*"],
+      "@vue/*": ["./node_modules/@vue/*"],
+      "vue/*": ["./node_modules/vue/*"],
+      "@xterm/*": ["./node_modules/@xterm/*"],
+      "@novnc/*": ["./node_modules/@novnc/*"],
+      "echarts/*": ["./node_modules/echarts/*"],
+      "vue-echarts": ["./node_modules/vue-echarts"],
+      "html-to-image": ["./node_modules/html-to-image"],
+      "jspdf": ["./node_modules/jspdf"],
+      "mermaid": ["./node_modules/mermaid"],
+      "monaco-editor/*": ["./node_modules/monaco-editor/*"],
+      "playwright": ["./node_modules/playwright"],
+      "katex": ["./node_modules/katex"],
       "vue": ["./node_modules/vue"],
       "vue-i18n": ["./node_modules/vue-i18n"],
-      "vue-router": ["./node_modules/vue-router"]
+      "vue-router": ["./node_modules/vue-router"],
+      "happy-dom": ["./node_modules/happy-dom"],
+      "vitest": ["./node_modules/vitest"]
     }
   },
-  "include": ["src/**/*.ts", "src/**/*.d.ts", "src/**/*.vue", "env.d.ts", "../server/internal/modelrouting/provider_efforts.json"],
+  "include": ["src/**/*.ts", "src/**/*.d.ts", "src/**/*.vue", "env.d.ts"],
   "exclude": ["src/**/*.test.ts"]
 }

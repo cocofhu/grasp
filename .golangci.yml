@@ -27,89 +27,82 @@ linters:
       analyze-types: true
       forbid:
         - pattern: '^config\.GetConfig$'
-          pkg: '^github\.com/cocofhu/grasp/internal/config$'
-          msg: Inject the live configuration getter from cmd/server.
+          pkg: '^github\.com/cocofhu/grasp/cmd/grasp/config$'
+          msg: Inject the live configuration getter from cmd/grasp.
     depguard:
       rules:
         foundation-stays-down:
           list-mode: lax
           files:
-            - "${config-path}/server/internal/acpchunk/*.go"
-            - "${config-path}/server/internal/agentcapabilities/*.go"
-            - "${config-path}/server/internal/apperr/*.go"
-            - "${config-path}/server/internal/blob/*.go"
-            - "${config-path}/server/internal/clicatalog/*.go"
-            - "${config-path}/server/internal/codexoauth/*.go"
-            - "${config-path}/server/internal/config/*.go"
-            - "${config-path}/server/internal/crypto/*.go"
-            - "${config-path}/server/internal/database/*.go"
-            - "${config-path}/server/internal/envauth/*.go"
-            - "${config-path}/server/internal/filestore/*.go"
-            - "${config-path}/server/internal/lang/*.go"
-            - "${config-path}/server/internal/logging/*.go"
-            - "${config-path}/server/internal/mcp/mermaidvalidate/*.go"
-            - "${config-path}/server/internal/models/*.go"
-            - "${config-path}/server/internal/models/**/*.go"
-            - "${config-path}/server/internal/opencodecatalog/*.go"
-            - "${config-path}/server/internal/previewexpose/*.go"
-            - "${config-path}/server/internal/prompts/*.go"
-            - "${config-path}/server/internal/repository/*.go"
-            - "${config-path}/server/internal/sandboxgw/*.go"
-            - "${config-path}/server/internal/sandboxgw/acp/*.go"
-            - "${config-path}/server/internal/sandboxgw/confighome/*.go"
-            - "${config-path}/server/internal/soloflow/session/enums.go"
-            - "${config-path}/server/internal/shutdown/*.go"
-            - "${config-path}/server/internal/solobackup/*.go"
-            - "${config-path}/server/internal/textutil/*.go"
-            - "${config-path}/server/internal/version/*.go"
-            - "${config-path}/server/internal/workflowgraph/models/*.go"
+            - "${config-path}/plugins/agent-loop/internal/acpchunk/*.go"
+            - "${config-path}/plugins/agent/api/grants/*.go"
+            - "${config-path}/kernel/errors/*.go"
+            - "${config-path}/plugins/storage/blob/*.go"
+            - "${config-path}/plugins/agent/catalog/api/clicatalog/*.go"
+            - "${config-path}/plugins/agent/credentials/api/codexoauth/*.go"
+            - "${config-path}/cmd/grasp/config/*.go"
+            - "${config-path}/plugins/agent/credentials/api/crypto/*.go"
+            - "${config-path}/plugins/storage/database/*.go"
+            - "${config-path}/plugins/agent/credentials/api/envauth/*.go"
+            - "${config-path}/plugins/storage/filestore/*.go"
+            - "${config-path}/cmd/grasp/logging/*.go"
+            - "${config-path}/plugins/agent/api/tool/*.go"
+            - "${config-path}/plugins/conversation/records/api/message/*.go"
+            - "${config-path}/plugins/conversation/records/api/chatref/*.go"
+            - "${config-path}/plugins/conversation/records/api/attachments/*.go"
+            - "${config-path}/plugins/identity/usage/api/tokens/*.go"
+            - "${config-path}/plugins/mcp/api/preview/*.go"
+            - "${config-path}/plugins/sandbox/records/api/sandboxstate/*.go"
+            - "${config-path}/plugins/agent/opencodecatalog/*.go"
+            - "${config-path}/plugins/preview-expose/*.go"
+            - "${config-path}/kernel/i18n/*.go"
+            - "${config-path}/plugins/projects/repositories/api/reporef/*.go"
+            - "${config-path}/plugins/sandbox/gateway/*.go"
+            - "${config-path}/plugins/sandbox/gateway/acp/*.go"
+            - "${config-path}/plugins/sandbox/gateway/confighome/*.go"
+            - "${config-path}/plugins/agent-loop/execution/session/enums.go"
+            - "${config-path}/kernel/lifecycle/*.go"
+            - "${config-path}/plugins/storage/objectstore/*.go"
+            - "${config-path}/plugins/identity/audit/api/redact/*.go"
+            - "${config-path}/plugins/http/internal/version/*.go"
+            - "${config-path}/plugins/projects/workspaces/api/worktree/*.go"
           allow:
-            - github.com/cocofhu/grasp/internal/mcp/mermaidvalidate$
+            - github.com/cocofhu/grasp/plugins/identity/usage/api/tokens$
           deny:
             - pkg: github.com/cocofhu/grasp/internal/auth
               desc: Platform code cannot depend on the identity module.
-            - pkg: github.com/cocofhu/grasp/internal/browser
+            - pkg: github.com/cocofhu/grasp/plugins/agent-loop/browser
               desc: Platform code cannot depend on the browser entry point.
-            - pkg: github.com/cocofhu/grasp/internal/chatcmd
+            - pkg: github.com/cocofhu/grasp/plugins/agent-loop/chatcmd
               desc: Platform code cannot depend on chat orchestration.
-            - pkg: github.com/cocofhu/grasp/internal/chatsession
+            - pkg: github.com/cocofhu/grasp/plugins/conversation/queue
               desc: Platform code cannot depend on chat orchestration.
-            - pkg: github.com/cocofhu/grasp/internal/embed
+            - pkg: github.com/cocofhu/grasp/plugins/identity/share
               desc: Platform code cannot depend on the share module.
-            - pkg: github.com/cocofhu/grasp/internal/engine
-              desc: Platform code cannot depend on workflow orchestration.
-            - pkg: github.com/cocofhu/grasp/internal/gateshare
-              desc: Platform code cannot depend on the share module.
-            - pkg: github.com/cocofhu/grasp/internal/handlers
+            - pkg: github.com/cocofhu/grasp/plugins/http/handlers
               desc: Platform code cannot depend on HTTP handlers.
-            - pkg: github.com/cocofhu/grasp/internal/handoff
-              desc: Platform code cannot depend on chat orchestration.
-            - pkg: github.com/cocofhu/grasp/internal/mcp
+            - pkg: github.com/cocofhu/grasp/plugins/mcp/host
               desc: Platform code cannot depend on MCP orchestration.
-            - pkg: github.com/cocofhu/grasp/internal/modelconfig
+            - pkg: github.com/cocofhu/grasp/plugins/agent/modelconfig
               desc: Platform code cannot depend on the modelconfig module.
             - pkg: github.com/cocofhu/grasp/internal/modelrouting
               desc: Platform code cannot depend on the modelconfig module.
-            - pkg: github.com/cocofhu/grasp/internal/nodereg
-              desc: Platform code cannot depend on workflow orchestration.
-            - pkg: github.com/cocofhu/grasp/internal/pagebridge
-              desc: Platform code cannot depend on page orchestration.
-            - pkg: github.com/cocofhu/grasp/internal/router
+            - pkg: github.com/cocofhu/grasp/plugins/http/router
               desc: Platform code cannot depend on HTTP routing.
-            - pkg: github.com/cocofhu/grasp/internal/runtime
+            - pkg: github.com/cocofhu/grasp/plugins/sandbox/runtime
               desc: Platform code cannot depend on Agent orchestration.
             - pkg: github.com/cocofhu/grasp/internal/services
               desc: Platform code cannot depend on domain or application services.
-            - pkg: github.com/cocofhu/grasp/internal/sshgateway
+            - pkg: github.com/cocofhu/grasp/plugins/sandbox/ssh
               desc: Platform code cannot depend on the SSH entry point.
-            - pkg: github.com/cocofhu/grasp/internal/tokenledger
+            - pkg: github.com/cocofhu/grasp/plugins/identity/usage
               desc: Platform code cannot depend on the tokenledger module.
-            - pkg: github.com/cocofhu/grasp/internal/workspacechanges
-              desc: Platform code cannot depend on the workspacechanges module.
+            - pkg: github.com/cocofhu/grasp/plugins/workspace-changes
+              desc: Platform code cannot depend on the changes module.
         contracts-are-transport-neutral:
           list-mode: lax
           files:
-            - "${config-path}/server/internal/*/api/*.go"
+            - "${config-path}/internal/*/api/*.go"
           deny:
             - pkg: gorm.io/gorm
               desc: Module contracts use DTOs without database types.
@@ -121,14 +114,14 @@ linters:
     paths:
       - _test\.go$
     rules:
-      - path-except: ^server/internal/[^/]+/(api|internal)/
+      - path-except: ^internal/[^/]+/(api|internal)/
         linters: [contextcheck]
       - path-except: ^server/
         linters: [exhaustive, forbidigo]
-      - path: ^server/cmd/server/
+      - path: ^cmd/grasp/
         linters: [forbidigo]
       # Existing interfaces across the server, gateway and sandbox.
-      - path: server/internal/browser/types\.go$
+      - path: plugins/agent-loop/browser/types\.go$
         linters: [interfacebloat]
         source: ^type Page interface
       - path: sandbox-gateway/gateway/internal/driver/driver\.go$

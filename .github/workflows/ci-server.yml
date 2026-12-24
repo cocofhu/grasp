@@ -4,10 +4,34 @@ on:
   push:
     branches: [main, "release/modules"]
     paths:
-      - "server/**"
-      - "plugins/**/server/**"
+      - "deploy/grasp/**"
+      - "scripts/**"
+      - "docs/reference/CONFIGURATION.md"
+      - "cmd/**"
+      - "internal/**"
+      - "kernel/**"
+      - "plugins/*/architecture.json"
+      - "profiles/**"
+      - "architecture.json"
+      - "go.mod"
+      - "go.sum"
+      - "sandbox-gateway/link/**"
+      - "plugins/**/*.go"
       - "plugins/**/plugin.yaml"
-      - "plugins*.yaml"
+      - "plugins/*/messages/**"
+      - "plugins/*/locales/**"
+      - "plugins/*/openapi/**"
+      - "plugins/agent/codingtools/**"
+      - "plugins/page-harness/assets/**"
+      - "plugins/*/errors.yaml"
+      - "plugins/*/settings/options.json"
+      - "scripts/build-profile.py"
+      - "scripts/check-cluster.py"
+      - "scripts/backend_probe.py"
+      - "scripts/real-backend-smoke.py"
+      - "deploy/**"
+      - "scripts/check-postgres-ha.py"
+      - "scripts/check-object-store.py"
       - ".github/workflows/ci-server.yml"
       - ".github/scripts/coverage-badge-color.sh"
       - ".github/scripts/publish-coverage-badge.sh"
@@ -16,12 +40,37 @@ on:
       - ".github/scripts/complexity-ratchet.sh"
       - ".github/scripts/complexity_ratchet.py"
       - ".github/scripts/module_coverage.py"
+      - ".github/scripts/pr_policy.py"
   pull_request:
     paths:
-      - "server/**"
-      - "plugins/**/server/**"
+      - "deploy/grasp/**"
+      - "scripts/**"
+      - "docs/reference/CONFIGURATION.md"
+      - "cmd/**"
+      - "internal/**"
+      - "kernel/**"
+      - "plugins/*/architecture.json"
+      - "profiles/**"
+      - "architecture.json"
+      - "go.mod"
+      - "go.sum"
+      - "sandbox-gateway/link/**"
+      - "plugins/**/*.go"
       - "plugins/**/plugin.yaml"
-      - "plugins*.yaml"
+      - "plugins/*/messages/**"
+      - "plugins/*/locales/**"
+      - "plugins/*/openapi/**"
+      - "plugins/agent/codingtools/**"
+      - "plugins/page-harness/assets/**"
+      - "plugins/*/errors.yaml"
+      - "plugins/*/settings/options.json"
+      - "scripts/build-profile.py"
+      - "scripts/check-cluster.py"
+      - "scripts/backend_probe.py"
+      - "scripts/real-backend-smoke.py"
+      - "deploy/**"
+      - "scripts/check-postgres-ha.py"
+      - "scripts/check-object-store.py"
       - ".github/workflows/ci-server.yml"
       - ".github/scripts/coverage-badge-color.sh"
       - ".github/scripts/publish-coverage-badge.sh"
@@ -30,6 +79,7 @@ on:
       - ".github/scripts/complexity-ratchet.sh"
       - ".github/scripts/complexity_ratchet.py"
       - ".github/scripts/module_coverage.py"
+      - ".github/scripts/pr_policy.py"
 
 permissions:
   contents: read
@@ -47,10 +97,17 @@ jobs:
       contents: write
     defaults:
       run:
-        working-directory: server
+        working-directory: .
     env:
       GOPROXY: https://proxy.golang.org|direct
     services:
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379/tcp
+        options: >-
+          --health-cmd="redis-cli ping"
+          --health-interval=2s --health-timeout=3s --health-retries=20
       mysql:
         image: mysql:8.4
         env:
@@ -79,47 +136,40 @@ jobs:
       - uses: actions/setup-go@v7
         with:
           go-version: "1.26.12"
-          cache-dependency-path: server/go.sum
+          cache-dependency-path: go.sum
       - name: golangci-lint
         uses: golangci/golangci-lint-action@v9
         with:
           version: v2.12
-          working-directory: server
+          working-directory: .
           args: --config=${{ github.workspace }}/.golangci.yml
       - name: Check complexity of changed Go code
         if: github.event_name == 'pull_request'
         env:
           PR_BASE_REF: ${{ github.base_ref }}
-        run: ../.github/scripts/complexity-ratchet.sh "origin/$PR_BASE_REF"
-      - name: golangci-lint (built-in reference plugin)
-        uses: golangci/golangci-lint-action@v9
-        with:
-          version: v2.12
-          working-directory: plugins/reference/server
-          args: --config=${{ github.workspace }}/.golangci.yml
-      - name: golangci-lint (built-in workspace changes plugin)
-        uses: golangci/golangci-lint-action@v9
-        with:
-          version: v2.12
-          working-directory: plugins/workspace-changes/server
-          args: --config=${{ github.workspace }}/.golangci.yml
+        run: ./.github/scripts/complexity-ratchet.sh "origin/$PR_BASE_REF"
       - run: go vet ./...
-      - run: go run ./cmd/gen-configdoc -out CONFIGURATION.md -check
+      - run: go run ./cmd/gen-errcodes -check
+      - run: go run ./cmd/gen-configdoc -out docs/reference/CONFIGURATION.md -check
+      - name: Install isolated S3 test server
+        run: |
+          python3 -m venv "$RUNNER_TEMP/s3-test"
+          "$RUNNER_TEMP/s3-test/bin/pip" install --quiet "moto[server]==5.2.7"
+          echo "$RUNNER_TEMP/s3-test/bin" >> "$GITHUB_PATH"
       - name: Go tests with SQLite, MySQL and PostgreSQL
         env:
+          TEST_REDIS_ADDR: 127.0.0.1:${{ job.services.redis.ports['6379'] }}
           TEST_MYSQL_DSN: root:grasp-test@tcp(127.0.0.1:${{ job.services.mysql.ports['3306'] }})/
           TEST_POSTGRES_DSN: postgres://grasp_test:grasp-test@127.0.0.1:${{ job.services.postgres.ports['5432'] }}/postgres?sslmode=disable
-        run: go test -coverpkg=./... -coverprofile="$RUNNER_TEMP/server-cover.out" ./...
-      - name: Module coverage floors
-        run: python3 ../.github/scripts/module_coverage.py --profile "$RUNNER_TEMP/server-cover.out" --modules modules --floors coverage-floors.json
-      - name: Built-in plugin tests
-        working-directory: plugins
         run: |
-          for dir in */server; do
-            echo "::group::$dir"
-            (cd "$dir" && go vet ./... && go test ./...)
-            echo "::endgroup::"
-          done
+          python3 scripts/check-cluster.py
+          go test -coverpkg=./... -coverprofile="$RUNNER_TEMP/server-cover.out" ./...
+      - name: PostgreSQL synchronous promotion and consistent restore
+        run: python3 scripts/check-postgres-ha.py
+      - name: S3 multipart, media ranges, deletion and tenant isolation
+        run: python3 scripts/check-object-store.py
+      - name: Module coverage floors
+        run: python3 ./.github/scripts/module_coverage.py --profile "$RUNNER_TEMP/server-cover.out" --floors internal/archguard/coverage-floors.json
       - name: Report architecture allowlist counts
         run: ARCHGUARD_REPORT="$GITHUB_STEP_SUMMARY" go test ./internal/archguard/ -count=1
       - name: Server Go coverage gate
@@ -145,4 +195,4 @@ jobs:
             "$pct" \
             "$color"
       - name: e2e fake runtime
-        run: go test ./internal/runtime/ -count=1 -run 'TestRunAgent|TestReact'
+        run: go test ./plugins/sandbox/runtime/ -count=1 -run 'TestRunAgent|TestReact'

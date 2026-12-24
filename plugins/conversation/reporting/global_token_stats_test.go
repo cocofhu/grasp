@@ -1,0 +1,332 @@
+package reporting
+
+import (
+	"context"
+	"fmt"
+	"path/filepath"
+	"testing"
+	"time"
+
+	"github.com/cocofhu/grasp/internal/databasetest"
+	"github.com/cocofhu/grasp/plugins/identity/installation"
+	installationapi "github.com/cocofhu/grasp/plugins/identity/installation/api"
+	"github.com/cocofhu/grasp/plugins/identity/installation/installationtest"
+	"github.com/cocofhu/grasp/plugins/identity/usage/api/tokens"
+	"github.com/cocofhu/grasp/plugins/identity/usage/ledgertest"
+)
+
+func TestGlobalTokenStatsEmpty(t *testing.T) {
+	db, err := databasetest.OpenSQLiteTest(filepath.Join(t.TempDir(), "global_token_empty.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := New(db)
+	now := time.Date(2026, 7, 25, 12, 0, 0, 0, time.UTC)
+
+	res, err := s.GlobalTokenStats(context.Background(), GlobalTokenStatsQuery{
+		Window:   TokenStatsWindow30d,
+		Timezone: "Asia/Shanghai",
+		Now:      now,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !res.Empty {
+		t.Fatalf("expected empty, got total=%d", res.KPI.Total)
+	}
+}
+
+func TestGlobalTokenStatsAggregation(t *testing.T) {
+	db, err := databasetest.OpenSQLiteTest(filepath.Join(t.TempDir(), "global_token_agg.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := New(db)
+
+	now := time.Date(2026, 7, 25, 12, 0, 0, 0, time.UTC)
+	loc, err := time.LoadLocation("Asia/Shanghai")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	err = installationtest.SeedProfile(db, "GlobalStats", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	dayIn := time.Date(2026, 7, 24, 10, 0, 0, 0, loc).UTC()
+	seedLedger(t, db, ledgertest.Event{CreatedAt: dayIn, Source: "conversation", Phase: "chat", Status: "ok", SessionID: "session-g1", ModelKey: tokens.TokenUsageModelUnknown, InputTokens: 100, OutputTokens: 50, CacheReadTokens: 10, CacheWriteTokens: 5})
+
+	res, err := s.GlobalTokenStats(context.Background(), GlobalTokenStatsQuery{
+		Window:   TokenStatsWindow7d,
+		Timezone: "Asia/Shanghai",
+		Now:      now,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Empty {
+		t.Fatal("expected non-empty global stats")
+	}
+	if res.KPI.ThreadCount != 1 || res.KPI.Total != 165 {
+		t.Fatalf("expected positive total, got %d", res.KPI.Total)
+	}
+	if len(res.Trend) == 0 {
+		t.Fatal("expected trend buckets")
+	}
+	if res.KPI.CacheReadTokens != 10 || res.KPI.CacheWriteTokens != 5 {
+		t.Fatalf("expected cache tokens 10/5, got %d/%d", res.KPI.CacheReadTokens, res.KPI.CacheWriteTokens)
+	}
+}
+
+func TestGlobalTokenStatsModelRebucketByDefaultModel(t *testing.T) {
+	db, err := databasetest.OpenSQLiteTest(filepath.Join(t.TempDir(), "global_token_rebucket.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := New(db)
+
+	now := time.Date(2026, 7, 25, 12, 0, 0, 0, time.UTC)
+	loc, err := time.LoadLocation("Asia/Shanghai")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	err = installationtest.SeedProfile(db, "Grasp", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := installation.New(db).Update(installationapi.InstallationPatch{UnknownModelDisplayName: aliasPtr("kimi-k3")}); err != nil {
+		t.Fatal(err)
+	}
+	dayIn := time.Date(2026, 7, 24, 10, 0, 0, 0, loc).UTC()
+	seedLedger(t, db, ledgertest.Event{CreatedAt: dayIn, Source: "conversation", Phase: "chat", Status: "ok", SessionID: "session-rb1", ModelKey: tokens.TokenUsageModelUnknown, InputTokens: 60, OutputTokens: 40})
+	seedLedger(t, db, ledgertest.Event{CreatedAt: dayIn, Source: "conversation", Phase: "chat", Status: "ok", SessionID: "session-rb1", ModelKey: "kimi-k3", InputTokens: 100, OutputTokens: 50})
+
+	res, err := s.GlobalTokenStats(context.Background(), GlobalTokenStatsQuery{
+		Window:   TokenStatsWindow7d,
+		Timezone: "Asia/Shanghai",
+		Now:      now,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var kimiTotal int64
+	var hasUnknown bool
+	for _, m := range res.ModelRanking {
+		if m.ModelKey == "kimi-k3" {
+			kimiTotal = m.Total
+		}
+		if m.ModelKey == tokens.TokenUsageModelUnknown {
+			hasUnknown = true
+		}
+	}
+	if kimiTotal != 250 {
+		t.Fatalf("expected kimi-k3 total 250 after rebucket, got %d", kimiTotal)
+	}
+	if hasUnknown {
+		t.Fatal("expected no unknown bucket when default model is configured")
+	}
+	if res.KPI.Total != 250 {
+		t.Fatalf("expected KPI total unchanged at 250, got %d", res.KPI.Total)
+	}
+}
+
+func TestGlobalTokenStatsModelFilterAfterRebucket(t *testing.T) {
+	db, err := databasetest.OpenSQLiteTest(filepath.Join(t.TempDir(), "global_token_rebucket_filter.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := New(db)
+
+	now := time.Date(2026, 7, 25, 12, 0, 0, 0, time.UTC)
+	loc, err := time.LoadLocation("Asia/Shanghai")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	err = installationtest.SeedProfile(db, "Grasp", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := installation.New(db).Update(installationapi.InstallationPatch{UnknownModelDisplayName: aliasPtr("kimi-k3")}); err != nil {
+		t.Fatal(err)
+	}
+	dayIn := time.Date(2026, 7, 24, 10, 0, 0, 0, loc).UTC()
+	seedLedger(t, db, ledgertest.Event{CreatedAt: dayIn, Source: "conversation", Phase: "chat", Status: "ok", SessionID: "session-rbf1", ModelKey: tokens.TokenUsageModelUnknown, InputTokens: 60, OutputTokens: 40})
+	seedLedger(t, db, ledgertest.Event{CreatedAt: dayIn, Source: "conversation", Phase: "chat", Status: "ok", SessionID: "session-rbf1", ModelKey: "kimi-k3", InputTokens: 100, OutputTokens: 50})
+
+	unfiltered, err := s.GlobalTokenStats(context.Background(), GlobalTokenStatsQuery{
+		Window:   TokenStatsWindow7d,
+		Timezone: "Asia/Shanghai",
+		Now:      now,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if unfiltered.KPI.Total != 250 {
+		t.Fatalf("expected unfiltered KPI total 250, got %d", unfiltered.KPI.Total)
+	}
+
+	filtered, err := s.GlobalTokenStats(context.Background(), GlobalTokenStatsQuery{
+		Window:   TokenStatsWindow7d,
+		Timezone: "Asia/Shanghai",
+		ModelKey: "kimi-k3",
+		Now:      now,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if filtered.KPI.Total != 250 {
+		t.Fatalf("expected filtered kimi-k3 KPI total 250, got %d", filtered.KPI.Total)
+	}
+	var kimiTotal int64
+	for _, m := range filtered.ModelRanking {
+		if m.ModelKey == "kimi-k3" {
+			kimiTotal = m.Total
+		}
+	}
+	if kimiTotal != 250 {
+		t.Fatalf("expected filtered kimi-k3 ranking total 250, got %d", kimiTotal)
+	}
+}
+
+func TestGlobalTokenStats24hPrevWindowDelta(t *testing.T) {
+	db, err := databasetest.OpenSQLiteTest(filepath.Join(t.TempDir(), "global_token_24h.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := New(db)
+	loc, err := time.LoadLocation("Asia/Shanghai")
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Date(2026, 7, 25, 12, 0, 0, 0, time.UTC) // 20:00 Shanghai
+	err = installationtest.SeedProfile(db, "G24h", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Previous 24h: [Jul 23 20:00, Jul 24 20:00) Shanghai — 100 tokens at Jul 24 10:00.
+	prevTS := time.Date(2026, 7, 24, 10, 0, 0, 0, loc).UTC()
+	seedLedger(t, db, ledgertest.Event{CreatedAt: prevTS, Source: "conversation", Phase: "chat", Status: "ok", SessionID: "session-prev", ModelKey: tokens.TokenUsageModelUnknown, InputTokens: 100})
+	// Current 24h: [Jul 24 20:00, Jul 25 20:00] — 200 tokens at Jul 25 08:00.
+	curTS := time.Date(2026, 7, 25, 8, 0, 0, 0, loc).UTC()
+	seedLedger(t, db, ledgertest.Event{CreatedAt: curTS, Source: "conversation", Phase: "chat", Status: "ok", SessionID: "session-cur", ModelKey: tokens.TokenUsageModelUnknown, InputTokens: 200})
+
+	res, err := s.GlobalTokenStats(context.Background(), GlobalTokenStatsQuery{
+		Window:   TokenStatsWindow24h,
+		Timezone: "Asia/Shanghai",
+		Now:      now,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Empty {
+		t.Fatal("expected non-empty")
+	}
+	if res.Window != TokenStatsWindow24h || res.BucketWidth != TokenStatsBucketHour {
+		t.Fatalf("window=%s bucketWidth=%s", res.Window, res.BucketWidth)
+	}
+	if res.KPI.Total != 200 {
+		t.Fatalf("kpi.total=%d want 200", res.KPI.Total)
+	}
+	if res.KPI.PrevTotal == nil || *res.KPI.PrevTotal != 100 {
+		t.Fatalf("kpi.prevTotal=%v want 100", res.KPI.PrevTotal)
+	}
+	if res.KPI.DeltaPct == nil || *res.KPI.DeltaPct != 100 {
+		t.Fatalf("kpi.deltaPct=%v want 100", res.KPI.DeltaPct)
+	}
+	if len(res.Trend) != 25 {
+		t.Fatalf("trend len=%d want 25 hour buckets", len(res.Trend))
+	}
+	if len(res.PrevTrend) != 25 {
+		t.Fatalf("prevTrend len=%d want 25", len(res.PrevTrend))
+	}
+}
+
+func TestGlobalTokenStats24hEmptyWindow(t *testing.T) {
+	db, err := databasetest.OpenSQLiteTest(filepath.Join(t.TempDir(), "global_token_24h_empty.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := New(db)
+	now := time.Date(2026, 7, 25, 12, 0, 0, 0, time.UTC)
+	if err := installationtest.SeedProfile(db, "EmptyG24h", ""); err != nil {
+		t.Fatal(err)
+	}
+	res, err := s.GlobalTokenStats(context.Background(), GlobalTokenStatsQuery{
+		Window:   TokenStatsWindow24h,
+		Timezone: "Asia/Shanghai",
+		Now:      now,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !res.Empty {
+		t.Fatalf("expected empty, got total=%d", res.KPI.Total)
+	}
+}
+
+func TestGlobalTokenStatsOmitsWindowDefaultsAll(t *testing.T) {
+	db, err := databasetest.OpenSQLiteTest(filepath.Join(t.TempDir(), "global_token_omit_window.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := New(db)
+	now := time.Date(2026, 7, 25, 12, 0, 0, 0, time.UTC)
+	res, err := s.GlobalTokenStats(context.Background(), GlobalTokenStatsQuery{
+		Timezone: "UTC",
+		Now:      now,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Window != TokenStatsWindowAll {
+		t.Fatalf("omitted window want all, got %s", res.Window)
+	}
+	if res.BucketWidth != TokenStatsBucketWeek {
+		t.Fatalf("all should use week buckets, got %s", res.BucketWidth)
+	}
+}
+
+func TestGlobalTokenStatsRankRowsIncludeTokenParts(t *testing.T) {
+	cur := &globalAgg{
+		models:       map[string]*tokenModelAgg{},
+		modelBuckets: map[string]map[string]*tokenBucketAgg{},
+	}
+	for i := 0; i < 11; i++ {
+		key := fmt.Sprintf("model-%02d", i)
+		input := int64(100 - i)
+		output := int64(i + 1)
+		cacheRead := int64(i + 2)
+		cacheWrite := int64(i + 3)
+		total := input + output + cacheRead + cacheWrite
+		cur.models[key] = &tokenModelAgg{total: total}
+		cur.modelBuckets[key] = map[string]*tokenBucketAgg{
+			"2026-07-25": {
+				input: input, output: output,
+				cacheRead: cacheRead, cacheWrite: cacheWrite,
+			},
+		}
+
+	}
+
+	modelRows, _ := buildGlobalModelStats(cur, nil, "", globalTokenStatsTopModels)
+	assertTokenPartsMatchModelTotals(t, modelRows)
+	if len(modelRows) != 11 || !modelRows[len(modelRows)-1].Other {
+		t.Fatalf("expected model Top10 + other, got %+v", modelRows)
+	}
+
+}
+
+func assertTokenPartsMatchModelTotals(t *testing.T, rows []TokenStatsModel) {
+	t.Helper()
+	for _, row := range rows {
+		parts := row.InputTokens + row.OutputTokens + row.CacheReadTokens + row.CacheWriteTokens
+		if parts != row.Total {
+			t.Fatalf("model %q parts=%d total=%d row=%+v", row.Name, parts, row.Total, row)
+		}
+	}
+}
+
+func aliasPtr(s string) *string { return &s }

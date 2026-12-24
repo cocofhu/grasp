@@ -367,14 +367,14 @@ async function main() {
   const originalDirs = ["zh", "en"].map(lang => path.join(root, "site", "assets", "comics", lang));
   await fs.cp(path.join(root, "site"), out, { recursive: true, filter: file => !originalDirs.includes(file) });
   const { sheets, complete } = await restoreComicEditions();
-  const captures = [["board", "home-board"], ["board-zh", "home-board-zh"], ["solo", "home-solo"], ["visual-clarify", "home-preview"]];
+  const captures = [["conversation", "home-conversation"], ["visual-clarify", "home-preview"]];
   await Promise.all(captures.map(([source, target]) => fs.copyFile(
-    path.join(root, "..", "media", "screenshots", source + ".webp"), path.join(out, "assets", target + ".webp"),
+    path.join(root, "media", "screenshots", source + ".webp"), path.join(out, "assets", target + ".webp"),
   )));
   const toolIcons = path.join(out, "assets", "coding-tools");
   await fs.mkdir(toolIcons, { recursive: true });
   await Promise.all(codingTools.map(([id]) => fs.copyFile(
-    path.join(root, "..", "web", "src", "assets", "provider-logos", id + ".svg"), path.join(toolIcons, id + ".svg"),
+    path.join(root, "..", "plugins", "agent", "web", "assets", "provider-logos", id + ".svg"), path.join(toolIcons, id + ".svg"),
   )));
   const fonts = [
     "inter-latin-400-normal.woff2", "inter-latin-500-normal.woff2", "inter-latin-600-normal.woff2",

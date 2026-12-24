@@ -87,24 +87,7 @@
 
 ### 5) 端到端示例
 
-```bash
-# 直接 docker run：universal-sandbox + 环境变量密钥 + 锁定模型
-docker run --rm -p 8765:8765 \
-  -e AGENT_PROVIDER=gemini \
-  -e GEMINI_API_KEY=xxxxx \
-  -e ACP_BRIDGE_MODEL=gemini-2.5-pro \
-  universal-sandbox:latest
-```
-
-```bash
-# 经网关：provider 选镜像并注入 AGENT_PROVIDER，密钥/模型走 env 透传
-curl -X POST https://<gateway>/api/v1/sandboxes \
-  -H 'Content-Type: application/json' \
-  -d '{
-        "provider": "gemini",
-        "env": { "GEMINI_API_KEY": "xxxxx", "ACP_BRIDGE_MODEL": "gemini-2.5-pro" }
-      }'
-```
+在 Grasp 中配置助手和对应的模型连接。将助手加入项目会话后，Runner 创建环境，Runtime 连接 Grasp 并按会话启动助手。
 
 > **token 用量**：会话若上报用量，`prompt_done` / `connected` 帧会按模型带上累计量；不上报的 provider
 > 直接省略该字段（帧结构不变，`capabilities.session.tokenUsage=false`）。无需上游额外配置。
@@ -117,12 +100,7 @@ curl -X POST https://<gateway>/api/v1/sandboxes \
 
 ## 快速开始
 
-```bash
-go build -o backend ./cmd/backend
-./backend
-```
-
-在终端输出的地址用浏览器打开（默认监听 **0.0.0.0:8765**，本机一般为 **http://127.0.0.1:8765**）。页面加载后通过 WebSocket 与后端通信；后端按会话（chat）维护 Agent，默认会话为 `default`，页面顶栏可新增 Tab。
+在仓库根目录执行 `./start.sh dev`，新建项目后从沙箱控制台打开 Agent。独立的 Runtime 集成测试可使用 `sandbox-gateway/scripts/test-runtime-e2e.sh` 及其测试服务。
 
 ### Agent、刷新与聊天记录
 
@@ -139,7 +117,6 @@ go build -o backend ./cmd/backend
 
 | 参数          | 默认值            | 说明 |
 |---------------|-------------------|------|
-| `-listen`     | `0.0.0.0:8765`    | HTTP 监听地址。需要局域网其它设备访问时勿只绑 `127.0.0.1`。 |
 | `-gin-mode`   | `debug`           | `debug` / `release` / `test`。 |
 | `-web`        | `web`             | 静态资源根目录，须含 `index.html` 与 `static/`（相对当前工作目录或绝对路径）。 |
 | `-model`      | *(空，即 auto)*   | 默认 Agent 模型。也可通过环境变量 `ACP_BRIDGE_MODEL` 设置（优先级低于本参数）。各 Tab 可另选。 |
@@ -183,29 +160,15 @@ go build -o backend ./cmd/backend
 
 具体字段以 `internal/handler/websocket.go` 与前端 `web/static/js/ws/session.js` 为准。
 
-### 自定义 WebSocket 地址（反代 / 非默认路径）
+### WebSocket 与访问控制
 
-默认逻辑：与当前页面 **同主机、同协议**（`https` → `wss`），路径为 **`/ws`**。若页面是 **`file://`** 打开或没有 `host`，则回退 **`ws://127.0.0.1:8765/ws`**。
-
-部署在反向代理、子路径或独立 WS 域名时，可在 `web/index.html` 中设置：
-
-```html
-<meta name="acp-bridge-ws" content="wss://你的域名/ws" />
-```
-
-**反代须正确转发 WebSocket**（`Upgrade`、`Connection` 等），否则会出现连接超时或异常断开（如 close code **1006**）。
-
-## 安全与访问控制（重要）
-
-- 本服务**默认不对浏览器做登录鉴权**；能访问 HTTP 端口的客户端一般都能连 **`/ws`** 并驱动本机 Agent（视所选 Agent 的配置而定）。
-- **不要将未加防护的实例暴露到公网**；若必须远程使用，请配合 VPN、SSH 隧道、或前置带鉴权与 TLS 的反向代理。
-- 服务端对浏览器响应带有较宽松的 **CORS**（`*`），设计取向是本地/受信网络工具页；面向公网时请自行收紧策略。
+会话页面和 WebSocket 使用 Grasp 的同一入口及路径前缀。反向代理应保留 Host 和 WebSocket Upgrade 头。用户通过 Grasp 登录并接受项目权限检查。平台向 Runtime 转发请求时使用内部凭据。
 
 ## 常见问题
 
 | 现象 | 可能原因与处理 |
 |------|----------------|
-| 一直连不上 / 超时文案里带了尝试的 WS URL | 未通过本服务提供的 **http(s)/** 打开页面（例如双击本地 **file://** HTML），或反代未转发 **WebSocket**。请用终端打印的地址访问，并检查代理配置。 |
+| 会话连接超时 | 检查 Runtime 注册状态以及入口是否支持 WebSocket 升级。 |
 | **1006** 异常断开 | 多为代理不支持 **Upgrade**、网络中断或中间设备断开长连接。 |
 | Agent 立刻退出 / 聊天报错 | 确认本机能运行所选 Agent（`cursor` 需 `@cursor/sdk` 已安装并设置 `CURSOR_API_KEY`），且已完成 **login** 或 API 密钥配置，并在运行 `acp-bridge` 的终端查看日志。 |
 | 修改前端不生效 | 浏览器强刷或清缓存；确认 `-web` 指向你正在编辑的 `web` 目录。 |
@@ -308,9 +271,9 @@ web/                  # 前端（ESM + 静态资源）
   - 长驻进程回合前重建：沙箱从休眠中恢复（墙上时间比单调时钟多走 30s 以上，即 E2B 暂停又恢复），或进程已运行超过 `SANDBOX_AGENT_MAX_AGE`（默认 `6h`，`0` 不限）时，下一轮开始前重建进程并接回原会话，避免沿用已经断开的模型 / MCP 连接。不能接回会话的 Agent 不重建。
   - 回合被中断（用户停止或看门狗）后，长驻会话等 Agent 真正停下再返回，下一条消息不会与仍在运行的回合重叠；Agent 在 15s 内不响应中断则关闭进程，按上一条接回原会话（`codex`、`opencode`、`pi`、`cursor` 与 ACP 家族一致）。`cursor` 的 run 在 Cursor 存下第一个检查点前被停下时，Cursor 不保留这次输入，桥接把它并进下一条消息重发。
   - 后端进程重启：后端退出前关闭所有会话的 Agent 进程（`opencode serve` 在独立进程组，不会随后端退出），不触发自动重启，指针保留供下一个后端接回。default 会话的原生会话指针（Agent、工作目录、会话 ID）存于 `~/.grasp/agent-session.json`，与各 Agent 的会话文件同在家目录；重启后的第一个 Agent 在同一 Agent 与目录下接回它，`connected` 帧带 `resumed: true`，平台据此不再补发对话记录。新对话会覆盖指针，不能接回的会话不留指针。
-  - 配置变更：`connect` 带来不同的 MCP 列表时重开进程并接回原会话，可见聊天记录保留（不带 MCP 的 connect 沿用现有列表）；会话声明的启动配置文件（`provider.ConfigReader`，`codex` 为 `CODEX_HOME` 下的 `auth.json` 与 `config.toml`，`opencode` 为其配置目录下的 `opencode.json(c)` / `config.json` 与数据目录下的 `auth.json`）有变化时，下一轮开始前重建进程并接回原会话，平台续期的 Codex 设备码登录因此立即生效。凭据环境变量与模型连接由 reprime 重启后端下发，靠上面的会话指针接回；工作流换节点的 reprime 会删除指针，下一个节点总是新对话。
+  - 配置变更：`connect` 带来不同的 MCP 列表时重开进程并接回原会话，可见聊天记录保留（不带 MCP 的 connect 沿用现有列表）；会话声明的启动配置文件（`provider.ConfigReader`，`codex` 为 `CODEX_HOME` 下的 `auth.json` 与 `config.toml`，`opencode` 为其配置目录下的 `opencode.json(c)` / `config.json` 与数据目录下的 `auth.json`）有变化时，下一轮开始前重建进程并接回原会话，平台续期的 Codex 设备码登录因此立即生效。新会话使用独立的聊天进程和会话指针。
   - 自动重启或重建没能接回原会话（如原会话文件已不在）时，下一轮的 `prompt_done` 带 `sessionReset: true` 与 `previousSessionId`，平台据此补发对话记录，与 one-shot 的 resume 回退一致。
-- **回合终态**：`prompt_done` 表示 Agent 与它派生的子 Agent 都已停下，工作流据此判定节点完成。
+- **回合终态**：`prompt_done` 表示 Agent 与它派生的子 Agent 都已停下，服务端据此结束当前回合。
   - `codex`：`turn/completed` 后，若本线程经 `spawnAgent` 或 `subAgentActivity`（`started`，以及唤醒空闲子 Agent 的 `interacted`）派生、按 `collabAgentToolCall.agentsStates` 仍在运行的子 Agent 用 `thread/read` 查到还是 `active`，就等它们停下再发 `prompt_done`，期间显示"等待 N 个子 Agent 完成"。只有 app-server 答复线程不存在（`-32600`）才不再等；其它错误按状态未知继续等，由回合看门狗兜底。回合被中断时，先用 `thread/turns/list` 取各子线程进行中的回合并 `turn/interrupt`，确认都停下后才发 `prompt_done`；`InterruptGrace` 内确认不了就结束 app-server，由 Bridge 复活。子线程自己的通知不会结束父回合。
   - `opencode`：会话空闲后，若本会话的子会话（子 Agent）在 `/session/status` 里仍在运行，就等它们停下再发 `prompt_done`，提示与中断语义同 `codex`（逐个 `abort` 本会话与忙碌的子会话并轮询到空闲）；状态读不到时按未知继续查询。提交回合没收到回执时，同样先中断并确认空闲再结束回合。
   - `pi`：`agent_end` 带 `willRetry: true` 时回合不结束，以 Pi 自动重试的结果为准（重试成功则不报上一次的错误；在退避期间放弃或被取消时以 `auto_retry_end` 收尾）。下一轮的 `prompt` 若因上一轮仍在收尾被拒绝，等 Pi 空闲后重发一次。
@@ -336,7 +299,6 @@ web/                  # 前端（ESM + 静态资源）
 ```bash
 go build ./...
 go test ./...
-go run ./cmd/backend -listen 127.0.0.1:8765
 ```
 
 前端为原生 **ESM**，修改 `web/static/` 后刷新页面即可（无需单独打包步骤）。

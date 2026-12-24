@@ -21,7 +21,7 @@ func privateStateDriver(t *testing.T) *Driver {
 }
 
 func privateStateRecord() record {
-	return record{ID: "state-id", Phase: "running", RelayKey: "private-relay-secret", Provider: Sandbox{ID: "provider-id", EnvdAccessToken: "private-envd-token", TrafficAccessToken: "private-traffic-token", Metadata: map[string]string{ownerLabel: "state-owner", idLabel: "state-id", driverLabel: "e2b"}}, Ports: map[int]int{22: 34567}, Targets: map[int]int{22: 22}, Secrets: []string{"private-user-value"}, Profile: TemplateProfile{Image: "image", TemplateID: "template", CPUCores: 2, MemoryMB: 3072, DiskGi: 20}}
+	return record{ID: "state-id", Phase: "running", Provider: Sandbox{ID: "provider-id", EnvdAccessToken: "private-envd-token", TrafficAccessToken: "private-traffic-token", Metadata: map[string]string{ownerLabel: "state-owner", idLabel: "state-id", driverLabel: "e2b"}}, Secrets: []string{"private-user-value"}, Profile: TemplateProfile{Image: "image", TemplateID: "template", CPUCores: 2, MemoryMB: 3072, DiskGi: 20}}
 }
 
 func TestStatePrivateAtomicRoundTrip(t *testing.T) {
@@ -58,7 +58,7 @@ func TestStatePrivateAtomicRoundTrip(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := loaded.entries[r.ID].record
-	if got.Phase != "paused" || got.Provider.EnvdAccessToken != r.Provider.EnvdAccessToken || got.Provider.TrafficAccessToken != r.Provider.TrafficAccessToken || got.Ports[22] != 34567 || got.Targets[22] != 22 {
+	if got.Phase != "paused" || got.Provider.EnvdAccessToken != r.Provider.EnvdAccessToken || got.Provider.TrafficAccessToken != r.Provider.TrafficAccessToken {
 		t.Fatal("recovery lost private credentials, phase or stable endpoints")
 	}
 	dir, err := os.Stat(d.opts.StateDir)
@@ -68,14 +68,10 @@ func TestStatePrivateAtomicRoundTrip(t *testing.T) {
 }
 
 func TestStateRejectsCorruptForeignAndInsecureRecords(t *testing.T) {
-	for name, change := range map[string]func(*record){"version": func(r *record) { r.Version = 3 }, "owner": func(r *record) { r.Owner = "other" }, "id": func(r *record) { r.ID = "../escape" }, "provider-owner": func(r *record) { r.Provider.Metadata[ownerLabel] = "other" },
-		"phase":          func(r *record) { r.Phase = "unknown" },
-		"target":         func(r *record) { r.Targets[22] = 49983 },
-		"local-port":     func(r *record) { r.Ports[22] = 0 },
-		"missing-target": func(r *record) { delete(r.Targets, 22) },
-		"relay-key":      func(r *record) { r.RelayKey = "" },
-		"traffic-token":  func(r *record) { r.TrafficToken = "" },
-		"envd-token":     func(r *record) { r.EnvdToken = "" },
+	for name, change := range map[string]func(*record){"version": func(r *record) { r.Version = 2 }, "owner": func(r *record) { r.Owner = "other" }, "id": func(r *record) { r.ID = "../escape" }, "provider-owner": func(r *record) { r.Provider.Metadata[ownerLabel] = "other" },
+		"phase":         func(r *record) { r.Phase = "unknown" },
+		"traffic-token": func(r *record) { r.TrafficToken = "" },
+		"envd-token":    func(r *record) { r.EnvdToken = "" },
 	} {
 		t.Run(name, func(t *testing.T) {
 			d := privateStateDriver(t)
@@ -202,8 +198,6 @@ func TestStateDirectoryFailuresAndInterruptedCreate(t *testing.T) {
 	d = privateStateDriver(t)
 	r := privateStateRecord()
 	r.Phase = "creating"
-	r.Ports = nil
-	r.Targets = nil
 	if err := d.save(&r); err != nil {
 		t.Fatal(err)
 	}
@@ -211,10 +205,10 @@ func TestStateDirectoryFailuresAndInterruptedCreate(t *testing.T) {
 		t.Fatal(err)
 	}
 	loaded := d.entries[r.ID].record
-	if loaded.Phase != "deleting" || loaded.Ports == nil || loaded.Targets == nil {
-		t.Fatal("interrupted create was published or retained nil maps")
+	if loaded.Phase != "deleting" {
+		t.Fatal("interrupted create was published")
 	}
-	if h := handle(&r, nil, "pending"); h.ID != r.ID || h.Name != r.Provider.ID || h.Status != "pending" {
+	if h := handle(&r, "pending"); h.ID != r.ID || h.Name != r.Provider.ID || h.Status != "pending" {
 		t.Fatal("recovered handle identity changed")
 	}
 }

@@ -19,3 +19,18 @@ declare module '*.svg' {
   const src: string
   export default src
 }
+
+declare module 'virtual:grasp/error-ids' {
+  const ids: Readonly<Record<string, string>>
+  export default ids
+}
+
+declare module 'virtual:grasp/plugin-messages/*' {
+  const messages: Record<string, Record<string, unknown>>
+  export default messages
+}
+
+declare module 'virtual:grasp/error-messages/*' {
+  const messages: { errors: Record<string, string | Record<string, string>> }
+  export default messages
+}

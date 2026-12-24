@@ -12,7 +12,6 @@ import (
 	"testing"
 	"time"
 
-	"backend/internal/i18n"
 	"backend/internal/provider"
 
 	"github.com/gorilla/websocket"
@@ -32,9 +31,7 @@ type lifeAgent struct {
 	// failOpens fails that many opens first.
 	failOpens int
 	// config is what sessions report as provider.ConfigReader files.
-	config []string
-	// loadsTools makes sessions a provider.StartupToolLoader.
-	loadsTools   bool
+	config       []string
 	openedSignal chan struct{}
 	// emitOnClose makes Close report one last event, like a process that
 	// flushes its cancelled run while shutting down.
@@ -81,7 +78,7 @@ func (a *lifeAgent) Open(ctx, _ context.Context, opts provider.OpenOptions, onEv
 	if opts.ResumeSessionID != "" && !a.forget {
 		id = opts.ResumeSessionID
 	}
-	s := &lifeSess{stubSess: stubSess{id: id}, cwd: opts.Cwd, config: a.config, loadsTools: a.loadsTools, resume: !a.noResume, onEvent: onEvent,
+	s := &lifeSess{stubSess: stubSess{id: id}, cwd: opts.Cwd, config: a.config, resume: !a.noResume, onEvent: onEvent,
 		done: make(chan struct{}), started: make(chan string, 8), release: make(chan struct{}),
 		ctx: ctx, emitOnClose: a.emitOnClose}
 	a.sess = append(a.sess, s)
@@ -96,12 +93,12 @@ func (a *lifeAgent) opened() ([]provider.OpenOptions, []*lifeSess) {
 
 // lifeSess runs a turn until released or until its process "dies".
 type lifeSess struct {
+	probe func(context.Context) error
 	stubSess
-	cwd        string
-	config     []string
-	loadsTools bool
-	resume     bool
-	onEvent    func(json.RawMessage)
+	cwd     string
+	config  []string
+	resume  bool
+	onEvent func(json.RawMessage)
 
 	done      chan struct{}
 	closeOnce sync.Once
@@ -115,13 +112,20 @@ type lifeSess struct {
 	killedFirst bool
 }
 
+func (s *lifeSess) Probe(ctx context.Context) error {
+	if s.probe != nil {
+		return s.probe(ctx)
+	}
+	return nil
+}
+
 func (s *lifeSess) Capabilities() provider.Capabilities {
 	return provider.Capabilities{Resume: s.resume}
 }
-func (s *lifeSess) CWD() string             { return s.cwd }
-func (s *lifeSess) ConfigFiles() []string   { return s.config }
-func (s *lifeSess) LoadsToolsAtStart() bool { return s.loadsTools }
-func (s *lifeSess) Done() <-chan struct{}   { return s.done }
+func (s *lifeSess) CWD() string           { return s.cwd }
+func (s *lifeSess) ConfigFiles() []string { return s.config }
+
+func (s *lifeSess) Done() <-chan struct{} { return s.done }
 func (s *lifeSess) Close() error {
 	s.closing.Do(func() {
 		s.killedFirst = s.ctx != nil && s.ctx.Err() != nil
@@ -179,7 +183,7 @@ func awaitPrompt(t *testing.T, s *lifeSess) string {
 // takeTurn runs one chat turn on s and waits until the bridge settled it.
 func takeTurn(t *testing.T, b *Bridge, s *lifeSess) {
 	t.Helper()
-	if err := b.ChatWithLimits("earlier", "turn-"+s.id, "chat", nil, 0, 0); err != nil {
+	if err := b.ChatWithLimits("earlier", Operation{OpID: "turn-" + s.id}, "chat", nil, 0, 0); err != nil {
 		t.Fatal(err)
 	}
 	awaitPrompt(t, s)
@@ -313,7 +317,7 @@ func TestRestartAgentAndNewContextNeverResume(t *testing.T) {
 	}
 }
 
-func TestSoloBrowserUploadIntroUsesMCPAndRunsOncePerSession(t *testing.T) {
+func TestBrowserToolsNeverAddHiddenInstructionsToChat(t *testing.T) {
 	tmp := t.TempDir()
 	t.Setenv("TMPDIR", tmp)
 	b, first := lifeBridge(t, &lifeAgent{transport: provider.LongLived})
@@ -321,15 +325,15 @@ func TestSoloBrowserUploadIntroUsesMCPAndRunsOncePerSession(t *testing.T) {
 	close(first.release)
 	send := func(sess *lifeSess, action, text string, files []PromptImage) string {
 		t.Helper()
-		if err := b.ChatWithLimits(text, text, action, files, 0, 0); err != nil {
+		if err := b.ChatWithLimits(text, Operation{OpID: text}, action, files, 0, 0); err != nil {
 			t.Fatal(err)
 		}
 		prompt := awaitPrompt(t, sess)
 		waitIdle(t, b)
 		return prompt
 	}
-	if prompt := send(first, soloChatAction, "no browser", nil); prompt != "no browser" {
-		t.Fatalf("Solo prompt without browser MCP = %q", prompt)
+	if prompt := send(first, "chat", "no browser", nil); prompt != "no browser" {
+		t.Fatalf("Conversation prompt without browser MCP = %q", prompt)
 	}
 
 	native, err := b.connect(openSpec{
@@ -341,22 +345,21 @@ func TestSoloBrowserUploadIntroUsesMCPAndRunsOncePerSession(t *testing.T) {
 	}
 	sess := native.(*lifeSess)
 	close(sess.release)
-	if prompt := send(sess, "chat", "skill prompt", nil); prompt != "skill prompt" {
-		t.Fatalf("unmarked prompt = %q", prompt)
+	if prompt := send(sess, "chat", "reviewed draft", nil); prompt != "reviewed draft" {
+		t.Fatalf("browser MCP changed the submitted draft: %q", prompt)
 	}
 
 	msg := "用网页上传附件"
 	files := []PromptImage{{Name: "report.txt", MimeType: "text/plain", Data: "aGk=", Ref: "blob:browser-upload"}}
-	prompt := send(sess, soloChatAction, msg, files)
+	prompt := send(sess, "chat", msg, files)
 	file := filepath.Join(tmp, "sbx-attach", "browser-upload", "report.txt")
-	if !strings.HasPrefix(prompt, i18n.T(i18n.BrowserUploadIntro)) ||
-		!strings.Contains(prompt, msg) || !strings.Contains(prompt, file) {
-		t.Fatalf("missing attachment path or browser upload instructions: %q", prompt)
+	if !strings.Contains(prompt, msg) || !strings.Contains(prompt, file) {
+		t.Fatalf("missing attachment or message: %q", prompt)
 	}
 	if data, err := os.ReadFile(file); err != nil || string(data) != "hi" {
 		t.Fatalf("materialized file = %q, err = %v", data, err)
 	}
-	if prompt := send(sess, soloChatAction, "next message", nil); prompt != "next message" {
+	if prompt := send(sess, "chat", "next message", nil); prompt != "next message" {
 		t.Fatalf("follow-up prompt = %q", prompt)
 	}
 
@@ -368,8 +371,8 @@ func TestSoloBrowserUploadIntroUsesMCPAndRunsOncePerSession(t *testing.T) {
 	fresh := native.(*lifeSess)
 	close(fresh.release)
 	const followUp = "继续上传报告"
-	want := i18n.T(i18n.BrowserUploadIntro) + "\n\n此前对话（节选）：\n" + excerpt + "\n\n本轮用户消息：\n" + followUp
-	if prompt := send(fresh, soloChatAction, followUp, nil); prompt != want {
+	want := "Earlier conversation (excerpt):\n" + excerpt + "\n\nThe user's message this turn:\n" + followUp
+	if prompt := send(fresh, "chat", followUp, nil); prompt != want {
 		t.Fatalf("first prompt after compaction = %q, want %q", prompt, want)
 	}
 }
@@ -378,11 +381,11 @@ func TestAgentExitRevivesOnTheSameSessionAndKeepsTheQueue(t *testing.T) {
 	agent := &lifeAgent{transport: provider.LongLived}
 	b, first := lifeBridge(t, agent)
 	c := dialBridge(t, b)
-	if err := b.ChatWithLimits("running", "t1", "chat", nil, 0, 0); err != nil {
+	if err := b.ChatWithLimits("running", Operation{OpID: "t1"}, "chat", nil, 0, 0); err != nil {
 		t.Fatal(err)
 	}
 	awaitPrompt(t, first)
-	if err := b.ChatWithLimits("queued", "t2", "chat", nil, 0, 0); err != nil {
+	if err := b.ChatWithLimits("queued", Operation{OpID: "t2"}, "chat", nil, 0, 0); err != nil {
 		t.Fatal(err)
 	}
 	first.die()
@@ -407,7 +410,7 @@ func TestRevivalThatLosesTheSessionReportsSessionReset(t *testing.T) {
 	if err := waitConnected(b); err != nil {
 		t.Fatal(err)
 	}
-	if err := b.ChatWithLimits("next", "t1", "chat", nil, 0, 0); err != nil {
+	if err := b.ChatWithLimits("next", Operation{OpID: "t1"}, "chat", nil, 0, 0); err != nil {
 		t.Fatal(err)
 	}
 	awaitPrompt(t, sessions[1])
@@ -446,7 +449,7 @@ func TestPromptDuringRevivalWaitsForTheRevivedAgent(t *testing.T) {
 	b, first := lifeBridge(t, agent)
 	first.die()
 	awaitReviving(t, b)
-	if err := b.ChatWithLimits("while reviving", "t1", "chat", nil, 0, 0); err != nil {
+	if err := b.ChatWithLimits("while reviving", Operation{OpID: "t1"}, "chat", nil, 0, 0); err != nil {
 		t.Fatalf("a prompt during revival was rejected: %v", err)
 	}
 	close(agent.hold)
@@ -470,7 +473,7 @@ func TestFailedRevivalStopsAcceptingPrompts(t *testing.T) {
 	if isReviving(b) {
 		t.Fatal("still reviving after the restart failed")
 	}
-	if err := b.ChatWithLimits("after", "t2", "chat", nil, 0, 0); err == nil {
+	if err := b.ChatWithLimits("after", Operation{OpID: "t2"}, "chat", nil, 0, 0); err == nil {
 		t.Fatal("a prompt was accepted with no agent")
 	}
 }
@@ -519,6 +522,26 @@ func TestRevivalBudget(t *testing.T) {
 }
 
 func TestStaleAgentIsRecycledBeforeTheNextTurn(t *testing.T) {
+	t.Run("unresponsive", func(t *testing.T) {
+		agent := &lifeAgent{transport: provider.LongLived}
+		b, first := lifeBridge(t, agent)
+		probes := 0
+		first.probe = func(ctx context.Context) error {
+			if _, ok := ctx.Deadline(); !ok {
+				t.Error("the session probe needs a deadline")
+			}
+			probes++
+			return context.DeadlineExceeded
+		}
+		b.pumpPromptQueue()
+		if probes != 0 {
+			t.Fatal("probed the idle session without a queued prompt")
+		}
+		runOnReplacement(t, b, agent, first)
+		if probes != 1 {
+			t.Fatalf("got %d probes, want one", probes)
+		}
+	})
 	t.Run("thaw", func(t *testing.T) {
 		agent := &lifeAgent{transport: provider.LongLived}
 		b, first := lifeBridge(t, agent)
@@ -554,7 +577,7 @@ func TestFailedRecycleDropsTheQueueAndTellsTheClients(t *testing.T) {
 	b, _ := lifeBridge(t, agent)
 	c := dialBridge(t, b)
 	thaws.Add(1)
-	if err := b.ChatWithLimits("after", "t1", "chat", nil, 0, 0); err != nil {
+	if err := b.ChatWithLimits("after", Operation{OpID: "t1"}, "chat", nil, 0, 0); err != nil {
 		t.Fatal(err)
 	}
 	readFrame(t, c, func(f map[string]any) bool { return f["agentExited"] == true })
@@ -574,11 +597,11 @@ func TestPromptAfterFailedAgeRecycleResumesNativeChat(t *testing.T) {
 	agent.failOpens = 1
 	agent.mu.Unlock()
 
-	if err := b.ChatWithLimits("during failed rebuild", "t1", "chat", nil, 0, 0); err != nil {
+	if err := b.ChatWithLimits("during failed rebuild", Operation{OpID: "t1"}, "chat", nil, 0, 0); err != nil {
 		t.Fatal(err)
 	}
 	readFrame(t, client, func(frame map[string]any) bool { return frame["agentExited"] == true })
-	if err := b.ChatWithLimits("after recovery", "t2", "chat", nil, 0, 0); err != nil {
+	if err := b.ChatWithLimits("after recovery", Operation{OpID: "t2"}, "chat", nil, 0, 0); err != nil {
 		t.Fatal(err)
 	}
 	opens, sessions := awaitOpens(t, agent, 2)
@@ -601,7 +624,7 @@ func TestUnchangedConfigKeepsTheAgent(t *testing.T) {
 	}
 	agent := &lifeAgent{transport: provider.LongLived, config: []string{login, filepath.Join(t.TempDir(), "missing.toml")}}
 	b, first := lifeBridge(t, agent)
-	if err := b.ChatWithLimits("turn", "t1", "chat", nil, 0, 0); err != nil {
+	if err := b.ChatWithLimits("turn", Operation{OpID: "t1"}, "chat", nil, 0, 0); err != nil {
 		t.Fatal(err)
 	}
 	awaitPrompt(t, first)
@@ -613,7 +636,7 @@ func TestUnchangedConfigKeepsTheAgent(t *testing.T) {
 
 func runOnReplacement(t *testing.T, b *Bridge, agent *lifeAgent, first *lifeSess) {
 	t.Helper()
-	if err := b.ChatWithLimits("after", "t1", "chat", nil, 0, 0); err != nil {
+	if err := b.ChatWithLimits("after", Operation{OpID: "t1"}, "chat", nil, 0, 0); err != nil {
 		t.Fatal(err)
 	}
 	opens, sessions := awaitOpens(t, agent, 2)
@@ -635,7 +658,7 @@ func TestFreshAgentsAndOneShotAgentsAreNotRecycled(t *testing.T) {
 	for _, agent := range []*lifeAgent{{transport: provider.OneShot}, {transport: provider.LongLived, noResume: true}} {
 		b, first := lifeBridge(t, agent)
 		thaws.Add(1)
-		if err := b.ChatWithLimits("turn", "t1", "chat", nil, 0, 0); err != nil {
+		if err := b.ChatWithLimits("turn", Operation{OpID: "t1"}, "chat", nil, 0, 0); err != nil {
 			t.Fatal(err)
 		}
 		awaitPrompt(t, first)
@@ -679,4 +702,84 @@ func waitConnected(b *Bridge) error {
 		time.Sleep(5 * time.Millisecond)
 	}
 	return nil
+}
+
+func TestBridgeDeduplicatesDurableTurn(t *testing.T) {
+	b, first := lifeBridge(t, &lifeAgent{transport: provider.LongLived})
+	dialBridge(t, b)
+	send := func() {
+		if err := b.ChatWithLimits("review", Operation{OpID: "g-turn", Epoch: 1}, "chat", nil, 0, 0); err != nil {
+			t.Fatal(err)
+		}
+	}
+	send()
+	awaitPrompt(t, first)
+	if err := b.ObservePrompt(Operation{OpID: "g-turn", Epoch: 1}); err != nil {
+		t.Fatal(err)
+	}
+	send()
+	b.queueMu.Lock()
+	n := len(b.promptQueue)
+	b.queueMu.Unlock()
+	close(first.release)
+	if n != 0 {
+		t.Fatalf("duplicate deliveries queued: %d", n)
+	}
+}
+
+func TestObservedMissingOperationRejectsLatePrompt(t *testing.T) {
+	b, first := lifeBridge(t, &lifeAgent{transport: provider.LongLived})
+	dialBridge(t, b)
+	defer close(first.release)
+	if err := b.ObservePrompt(Operation{OpID: "g-late", Epoch: 1}); err != nil {
+		t.Fatal(err)
+	}
+	if err := b.ObservePrompt(Operation{OpID: "g-late", Epoch: 1}); err != nil {
+		t.Fatal(err)
+	}
+	if err := b.ChatWithLimits("late", Operation{OpID: "g-late", Epoch: 1}, "chat", nil, 0, 0); err == nil {
+		t.Fatal("accepted a prompt after its absence was reported")
+	}
+	if err := b.ChatWithLimits("new", Operation{OpID: "g-next", Epoch: 2}, "chat", nil, 0, 0); err != nil {
+		t.Fatal(err)
+	}
+	awaitPrompt(t, first)
+}
+
+func TestHigherEpochFencesBothPromptAndControl(t *testing.T) {
+	b, first := lifeBridge(t, &lifeAgent{transport: provider.LongLived})
+	dialBridge(t, b)
+	defer close(first.release)
+	original := Operation{OpID: "g-active", Epoch: 4}
+	if err := b.ChatWithLimits("review", original, "chat", nil, 0, 0); err != nil {
+		t.Fatal(err)
+	}
+	awaitPrompt(t, first)
+	successor := Operation{OpID: original.OpID, Epoch: 5}
+	if err := b.ObservePrompt(successor); err != nil {
+		t.Fatal(err)
+	}
+	if b.controls(original) || !b.controls(successor) || b.controls(Operation{}) {
+		t.Fatal("control rights did not move to observer")
+	}
+	if b.CancelPromptOp(original) != CancelAckUnknown {
+		t.Fatal("old owner cancelled the new operation")
+	}
+	if b.SteerTurn(original, "stale", "stop", nil) != SteerNoTurn {
+		t.Fatal("old owner delivered steer")
+	}
+	if err := b.ObservePrompt(original); err != ErrStaleExecution {
+		t.Fatal("old observation: ", err)
+	}
+	for _, op := range []Operation{original, {OpID: "g-other", Epoch: 5}, {OpID: "g-absent"}, {OpID: "direct"}, {OpID: "local", Epoch: 9}} {
+		if err := b.ChatWithLimits("stale", op, "chat", nil, 0, 0); err != ErrStaleExecution {
+			t.Fatalf("accepted stale prompt %+v: %v", op, err)
+		}
+	}
+	if err := b.ChatWithLimits("duplicate", successor, "chat", nil, 0, 0); err != nil {
+		t.Fatal(err)
+	}
+	if n, _, _ := b.PromptQueueInfo(); n != 0 {
+		t.Fatalf("%d pending operations after reattach", n)
+	}
 }

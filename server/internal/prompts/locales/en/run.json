@@ -1,5 +1,0 @@
-{
-  "no_start_node": "The workflow has no node to run",
-  "title_images": "{{.N}} images",
-  "title_with_images": "{{.Text}} · {{.N}} images"
-}

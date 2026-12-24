@@ -12,5 +12,5 @@ func (b *Bridge) activeOpID() string {
 }
 
 func (b *Bridge) ChatWithDeadline(text, opID, action string, images []PromptImage, maxDuration time.Duration) error {
-	return b.ChatWithLimits(text, opID, action, images, maxDuration, 0)
+	return b.ChatWithLimits(text, Operation{OpID: opID}, action, images, maxDuration, 0)
 }

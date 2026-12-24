@@ -1,0 +1,75 @@
+package projects
+
+import (
+	"context"
+	"encoding/json"
+	"io"
+	"net/http"
+	"strings"
+
+	"github.com/gin-gonic/gin"
+
+	apperr "github.com/cocofhu/grasp/kernel/errors"
+	"github.com/cocofhu/grasp/plugins/projects/workspaces/api"
+)
+
+// Register mounts authenticated account operations under the server's API
+// group. Destructive choices require an explicit request to the delete route.
+func (s *Service) Register(routes gin.IRoutes, user func(*gin.Context) (string, bool), writeError func(*gin.Context, error)) {
+	auth := func(handler action) gin.HandlerFunc {
+		return func(c *gin.Context) {
+			name, ok := user(c)
+			if !ok || strings.TrimSpace(name) == "" {
+				writeError(c, unauthorized())
+				return
+			}
+			result, err := handler(c, name)
+			if err != nil {
+				writeError(c, err)
+				return
+			}
+			c.JSON(http.StatusOK, result)
+		}
+	}
+	routes.GET("/projects", auth(func(c *gin.Context, user string) (any, error) {
+		projects, err := s.List(c.Request.Context(), user)
+		return struct {
+			Projects []api.Project `json:"projects"`
+		}{projects}, err
+	}))
+	routes.POST("/projects", auth(post(func(ctx context.Context, user, _, _ string, in api.ProjectInput) (api.Project, error) {
+		return s.CreateProject(ctx, user, in)
+	})))
+	routes.PATCH("/projects/:projectId/icon", auth(post(func(ctx context.Context, user, projectID, _ string, in api.ProjectIcon) (api.Project, error) {
+		return s.SetIcon(ctx, user, projectID, in)
+	})))
+	routes.PATCH("/projects/:projectId/setup", auth(post(func(ctx context.Context, user, projectID, _ string, in api.SetupConfig) (api.Project, error) {
+		return s.ConfigureSetup(ctx, user, projectID, in)
+	})))
+	const spaces = "/projects/:projectId/spaces"
+	routes.POST(spaces, auth(post(func(ctx context.Context, user, projectID, _ string, in api.SpaceInput) (api.Space, error) {
+		return s.CreateSpace(ctx, user, projectID, in)
+	})))
+	routes.POST(spaces+"/:spaceId/retry", auth(post(s.Retry)))
+	routes.POST(spaces+"/:spaceId/setup", auth(post(s.RetrySetup)))
+	routes.GET(spaces+"/:spaceId/removal-preview", auth(func(c *gin.Context, user string) (any, error) {
+		return s.RemovalPreview(c.Request.Context(), user, c.Param("projectId"), c.Param("spaceId"))
+	}))
+	routes.POST(spaces+"/:spaceId/delete", auth(post(s.DeleteSpace)))
+	routes.POST(spaces+"/:spaceId/review", auth(post(s.Review)))
+	routes.POST(spaces+"/:spaceId/merge", auth(post(s.Merge)))
+}
+
+type action func(*gin.Context, string) (any, error)
+
+func post[In, Out any](fn func(context.Context, string, string, string, In) (Out, error)) action {
+	return func(c *gin.Context, user string) (any, error) {
+		var in *In
+		d := json.NewDecoder(http.MaxBytesReader(c.Writer, c.Request.Body, 1<<20))
+		d.DisallowUnknownFields()
+		if err := d.Decode(&in); err != nil || in == nil || d.Decode(new(any)) != io.EOF {
+			return nil, apperr.New(http.StatusBadRequest, apperr.InvalidRequestBody, "invalid project request", nil)
+		}
+		return fn(c.Request.Context(), user, c.Param("projectId"), c.Param("spaceId"), *in)
+	}
+}

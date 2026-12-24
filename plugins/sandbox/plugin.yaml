@@ -1,0 +1,43 @@
+name: sandbox
+version: 1.0.0
+description: Project sandboxes, allocations and recovery.
+server: true
+mount: true
+routes:
+  - GET /api/sandboxes
+  - GET /api/sandboxes/capacity
+  - POST /api/sandboxes/cleanup
+  - GET /api/sandboxes/:id
+  - POST /api/sandboxes/:id/wake
+  - PUT /api/sandboxes/:id/keep-alive
+  - POST /api/sandboxes/:id/stop
+  - GET /api/sandboxes/:id/log
+  - GET /api/sandboxes/:id/terminal
+  - GET /api/sandboxes/:id/desktop
+  - PUT /api/sandboxes/:id/desktop/control
+  - GET /api/sandboxes/:id/desktop/clipboard
+  - PUT /api/sandboxes/:id/desktop/clipboard
+  - GET /sandbox-inject/:id
+  - HEAD /sandbox-inject/:id
+  - GET /sandbox/:id/*path
+  - HEAD /sandbox/:id/*path
+  - POST /sandbox/:id/*path
+  - PUT /sandbox/:id/*path
+  - PATCH /sandbox/:id/*path
+  - DELETE /sandbox/:id/*path
+  - OPTIONS /sandbox/:id/*path
+  - TRACE /sandbox/:id/*path
+  - GET /api/ssh-gateway
+web: true
+exports: [sandbox]
+imports: [code-hosting, preview-expose]
+requires: [storage, identity, conversation, agent, projects, mcp]
+public: [api/errcodes, ssh, records/api, records/api/record, records/api/storage, manager, manager/resident, gateway, runtime, records/api/sandboxstate, settings]
+shared:
+  - kernel/config
+  - kernel/lifecycle
+  - link
+schemas: [plugins/sandbox/records]
+tables:
+  - sandbox_logs
+  - sandboxes

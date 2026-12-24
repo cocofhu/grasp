@@ -81,7 +81,7 @@ func TestRunMCPOnStdio(t *testing.T) {
 	if code := run([]string{"mcp"}, in, &out, io.Discard); code != 0 {
 		t.Fatalf("mcp exit %d", code)
 	}
-	if !strings.Contains(out.String(), "当前镜像没有桌面") {
+	if !strings.Contains(out.String(), "This image has no desktop") {
 		t.Fatalf("out = %s", out.String())
 	}
 }

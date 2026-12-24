@@ -8,6 +8,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import common from '@/locales/zh-CN/common.json'
 import pages from '@/locales/zh-CN/pages.json'
 import shell from '@/locales/zh-CN/shell.json'
+import projects from 'virtual:grasp/plugin-messages/zh-CN'
+import enProjects from 'virtual:grasp/plugin-messages/en'
 import nav from '@/locales/zh-CN/nav.json'
 import enCommon from '@/locales/en/common.json'
 import enPages from '@/locales/en/pages.json'
@@ -23,11 +25,19 @@ vi.mock('vue-router', () => ({
   RouterLink: { props: ['to'], template: '<a :href="to"><slot /></a>' },
 }))
 
-vi.mock('@/lib/api/api', async () => {
-  const actual = await vi.importActual<typeof import('@/lib/api/api')>('@/lib/api/api')
+vi.mock('@plugins/conversation/web/contracts/client', async () => {
+  const actual = await vi.importActual<typeof import('@plugins/conversation/web/contracts/client')>('@plugins/conversation/web/contracts/client')
   return {
     ...actual,
-    api: { ...actual.api, listSoloSessions: vi.fn().mockResolvedValue({ sessions: [], maxSandboxes: 0 }) },
+    api: { ...actual.api, listConversations: vi.fn().mockResolvedValue({ sessions: [], maxSandboxes: 0 }) },
+    authApi: { logout: vi.fn().mockResolvedValue(undefined) },
+  }
+})
+vi.mock('@plugins/identity/web/contracts/client', async () => {
+  const actual = await vi.importActual<typeof import('@plugins/identity/web/contracts/client')>('@plugins/identity/web/contracts/client')
+  return {
+    ...actual,
+    api: { ...actual.api, listConversations: vi.fn().mockResolvedValue({ sessions: [], maxSandboxes: 0 }) },
     authApi: { logout: vi.fn().mockResolvedValue(undefined) },
   }
 })
@@ -39,7 +49,7 @@ function mountSidebar() {
   const i18n = createI18n({
     legacy: false,
     locale: 'zh-CN',
-    messages: { 'zh-CN': { ...common, ...pages, ...shell, ...nav } },
+    messages: { 'zh-CN': { ...common, ...pages, ...shell, ...nav, ...projects } },
   })
   return mount(AppSidebar, {
     global: {
@@ -75,11 +85,7 @@ describe('AppSidebar', () => {
 
   it.each([
     ['/dashboard', '/dashboard'],
-    ['/runs/run-1/live', '/runs'],
-    ['/solo/abc', '/dashboard'],
-    ['/workflows/wf-1', '/workflows'],
-    ['/runs', '/runs'],
-    ['/runs/run-1', '/runs'],
+    ['/conversations/abc', ''],
     ['/stats', '/stats'],
   ])('labels the app rail and marks the current section for %s', (path, activeHref) => {
     routeState.path = path
@@ -87,19 +93,19 @@ describe('AppSidebar', () => {
     const rail = wrapper.get('[data-testid="sidebar-app-rail"]')
     expect(rail.attributes('aria-label')).toBe('工作区导航')
     const links = rail.findAll('a.sidebar-app-rail__item')
-    expect(links.map((link) => link.attributes('href'))).toEqual(['/dashboard', '/runs', '/workflows', '/stats', '/settings'])
-    expect(links.map((link) => link.attributes('aria-label'))).toEqual(['新需求', '运行记录', '工作流', '用量统计', '设置'])
+    expect(links.map((link) => link.attributes('href'))).toEqual(['/dashboard', '/stats', '/settings'])
+    expect(links.map((link) => link.attributes('aria-label'))).toEqual(['首页', '用量统计', '设置'])
     expect(links.every((link) => link.attributes('title') === link.attributes('aria-label'))).toBe(true)
-    expect(links.filter((link) => link.attributes('aria-current') === 'page').map((link) => link.attributes('href'))).toEqual([activeHref])
-    expect(links.filter((link) => link.classes().includes('is-active')).map((link) => link.attributes('href'))).toEqual([activeHref])
+    expect(links.filter((link) => link.attributes('aria-current') === 'page').map((link) => link.attributes('href'))).toEqual(activeHref ? [activeHref] : [])
+    expect(links.filter((link) => link.classes().includes('is-active')).map((link) => link.attributes('href'))).toEqual(activeHref ? [activeHref] : [])
     wrapper.unmount()
   })
 
-  it('uses English run labels on the rail without changing order', () => {
+  it('uses English labels on the rail without changing order', () => {
     const i18n = createI18n({
       legacy: false,
       locale: 'en',
-      messages: { en: { ...enCommon, ...enPages, ...enShell, ...enNav } },
+      messages: { en: { ...enCommon, ...enPages, ...enShell, ...enNav, ...enProjects } },
     })
     const wrapper = mount(AppSidebar, {
       global: {
@@ -113,8 +119,8 @@ describe('AppSidebar', () => {
       },
     })
     const links = wrapper.get('[data-testid="sidebar-app-rail"]').findAll('a.sidebar-app-rail__item')
-    expect(links.map((link) => link.attributes('href'))).toEqual(['/dashboard', '/runs', '/workflows', '/stats', '/settings'])
-    expect(links.map((link) => link.attributes('aria-label'))).toEqual(['New request', 'Run history', 'Workflows', 'Usage', 'Settings'])
+    expect(links.map((link) => link.attributes('href'))).toEqual(['/dashboard', '/stats', '/settings'])
+    expect(links.map((link) => link.attributes('aria-label'))).toEqual(['Home', 'Usage', 'Settings'])
     wrapper.unmount()
   })
 
@@ -129,7 +135,7 @@ describe('AppSidebar', () => {
     expect(wrapper.get('[data-testid="sidebar-settings-title"]').text()).toBe('设置')
     expect(wrapper.find('[data-testid="sidebar-brand-lockup"]').exists()).toBe(false)
     const rail = wrapper.get('[data-testid="sidebar-app-rail"]')
-    expect(rail.findAll('a.sidebar-app-rail__item').map((link) => link.attributes('href'))).toEqual(['/dashboard', '/runs', '/workflows', '/stats', '/dashboard'])
+    expect(rail.findAll('a.sidebar-app-rail__item').map((link) => link.attributes('href'))).toEqual(['/dashboard', '/stats', '/dashboard'])
     const settingsToggle = rail.get('[data-testid="sidebar-settings-toggle"]')
     expect(settingsToggle.attributes('href')).toBe('/dashboard')
     expect(settingsToggle.attributes('aria-label')).toBe('返回工作区')
@@ -200,7 +206,7 @@ describe('AppSidebar', () => {
     const i18n = createI18n({
       legacy: false,
       locale: 'zh-CN',
-      messages: { 'zh-CN': { ...common, ...pages, ...shell, ...nav } },
+      messages: { 'zh-CN': { ...common, ...pages, ...shell, ...nav, ...projects } },
     })
     const wrapper = mount(AppSidebar, {
       global: {
@@ -287,11 +293,11 @@ describe('AppSidebar', () => {
   })
 
   it('logout clears leftover embed drawer tokens', async () => {
-    localStorage.setItem('grasp.embed.run-1.n1', JSON.stringify({ token: 'gse_x', expiresAt: '2099-01-01T00:00:00Z' }))
+    localStorage.setItem('grasp.embed.session-1', JSON.stringify({ token: 'gse_x', expiresAt: '2099-01-01T00:00:00Z' }))
     const wrapper = mountSidebar()
     wrapper.getComponent(SidebarAccountMenu).vm.$emit('logout')
     await flushPromises()
-    expect(localStorage.getItem('grasp.embed.run-1.n1')).toBeNull()
+    expect(localStorage.getItem('grasp.embed.session-1')).toBeNull()
     wrapper.unmount()
   })
 })

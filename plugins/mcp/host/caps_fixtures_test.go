@@ -1,0 +1,57 @@
+package mcp
+
+import (
+	"context"
+
+	grantsapi "github.com/cocofhu/grasp/plugins/agent/api/grants"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/attachments"
+	toolregistry "github.com/cocofhu/grasp/plugins/mcp/api"
+)
+
+var (
+	capsHistory = &grantsapi.AgentCapabilities{Tools: []string{"read_reference", "get_history"}}
+	capsFiles   = &grantsapi.AgentCapabilities{Tools: []string{"send_file", "upload_file_artifact", "send_artifact"}}
+	capsPlain   = &grantsapi.AgentCapabilities{}
+	capsClarify = &grantsapi.AgentCapabilities{Tools: []string{"ask_question", "ask_form", "set_artifact_preview"}}
+	capsPreview = &grantsapi.AgentCapabilities{Tools: []string{"set_preview"}}
+)
+
+type memoryArtifacts struct {
+	data map[string]map[string]string
+}
+
+func (m *memoryArtifacts) Save(_ context.Context, sessionID, name, kind, content string) (string, error) {
+	if m.data == nil {
+		m.data = map[string]map[string]string{}
+	}
+	if m.data[sessionID] == nil {
+		m.data[sessionID] = map[string]string{}
+	}
+	m.data[sessionID][name] = content
+	return "id-" + name, nil
+}
+func (m *memoryArtifacts) Get(_ context.Context, sessionID, name string) (string, bool) {
+	c, ok := m.data[sessionID][name]
+	return c, ok
+}
+func (m *memoryArtifacts) List(_ context.Context, sessionID string) ([]attachments.Info, error) {
+	return nil, nil
+}
+func (m *memoryArtifacts) GetRecord(ctx context.Context, sessionID, name string) (attachments.Artifact, bool, error) {
+	content, found := m.Get(ctx, sessionID, name)
+	return attachments.Artifact{Content: content}, found, nil
+}
+func (*memoryArtifacts) ArtifactSession(context.Context, string) (string, bool, error) {
+	return "", false, nil
+}
+
+func newToolHost(store toolregistry.ArtifactStore) *Host {
+	h := NewTransport()
+	if store != nil {
+		h.BindArtifactStore(store)
+	}
+	if err := h.InstallTools(h.ToolInputs()); err != nil {
+		panic(err)
+	}
+	return h
+}

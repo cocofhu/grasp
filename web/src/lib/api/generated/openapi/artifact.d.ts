@@ -15,55 +15,9 @@ export interface paths {
         };
         /**
          * List platform artifacts (paginated)
-         * @description Returns artifacts across all runs for the Artifacts view and integrations,
-         *     always as the paginated envelope `{ items, total, page, pageSize, hasMore }`.
-         *
-         *     **Pagination unit:**
-         *     - Default (no `groupBy`, or any value other than `run`): `pageSize` /
-         *       `total` count **artifact rows**; `items` is a slice of artifacts.
-         *     - `groupBy=run` (opt-in, ArtifactsView L2): `pageSize` / `total` count
-         *       **Runs**; `items` is the flat list of **all** artifacts belonging to
-         *       the Runs on this page (whole-Run expansion). Therefore `items.length`
-         *       may be greater than `pageSize` when a Run has many artifacts.
-         *       Runs are ordered by `MAX(artifacts.created_at)` descending.
-         *       When `q` is set, a Run qualifies if any of its artifacts match; the
-         *       expand step drops `q` so non-matching files in that Run are still
-         *       returned (`workflowId` / `session` filters still apply).
-         *
-         *     **Filtering:**
-         *     - `workflowId`: restrict to one workflow ID.
-         *     - `session=1`: restrict to artifacts with no workflow (Agent sessions),
-         *       whose `workflow_id` is NULL or empty string.
-         *     - `workflowId` and `session=1` are mutually exclusive → HTTP 400
-         *       `artifact_filter_conflict`.
-         *     - `q`: case-insensitive substring search across `artifacts.name`,
-         *       `artifacts.node_id`, and `runs.title` (via LEFT JOIN).
-         *
-         *     **List item shape:** `items` omit heavy `content`; `runTitle` is
-         *     populated from `runs.title` when non-empty. Empty results normalize
-         *     `items` to `[]` (never JSON `null`).
-         *
-         *     Pagination validation matches `/api/runs` : invalid
-         *     `page`/`pageSize` or `pageSize > 100` → HTTP 400.
+         * @description Lists artifacts from sessions owned by the current account.
          */
         get: operations["listArtifacts"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/artifacts/tree": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Count artifacts by workflow */
-        get: operations["getArtifactTree"];
         put?: never;
         post?: never;
         delete?: never;
@@ -86,7 +40,7 @@ export interface paths {
         post?: never;
         /**
          * Delete an artifact
-         * @description An artifact whose owning workflow run exists can be deleted once that run has ended.
+         * @description Delete an owned artifact.
          */
         delete: operations["deleteArtifact"];
         options?: never;
@@ -110,6 +64,64 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/artifacts/{id}/download": {
+        parameters: {
+            query?: {
+                /** @description Positive revision number. Omission or an empty value selects the current revision. */
+                revision?: components["parameters"]["ArtifactRevision"];
+            };
+            header?: never;
+            path: {
+                id: components["parameters"]["ArtifactID"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Download artifact bytes
+         * @description Attachment using the stored type when valid, with application/octet-stream as the usual fallback.
+         */
+        get: operations["downloadArtifact"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        /**
+         * Inspect download artifact response headers
+         * @description Uses the same media type, byte range and conditions as GET, with an empty body.
+         */
+        head: operations["headDownloadArtifact"];
+        patch?: never;
+        trace?: never;
+    };
+    "/artifacts/{id}/raw": {
+        parameters: {
+            query?: {
+                /** @description Positive revision number. Omission or an empty value selects the current revision. */
+                revision?: components["parameters"]["ArtifactRevision"];
+            };
+            header?: never;
+            path: {
+                id: components["parameters"]["ArtifactID"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Read raw artifact bytes
+         * @description Safe preview types may display inline. Other types are attachments.
+         */
+        get: operations["getRawArtifact"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        /**
+         * Inspect raw artifact response headers
+         * @description Uses the same media type, byte range and conditions as GET, with an empty body.
+         */
+        head: operations["headRawArtifact"];
         patch?: never;
         trace?: never;
     };
@@ -152,65 +164,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/artifacts/{id}/raw": {
-        parameters: {
-            query?: {
-                /** @description Positive revision number. Omission or an empty value selects the current revision. */
-                revision?: components["parameters"]["ArtifactRevision"];
-            };
-            header?: never;
-            path: {
-                id: components["parameters"]["ArtifactID"];
-            };
-            cookie?: never;
-        };
-        /**
-         * Read raw artifact bytes
-         * @description Safe preview types may display inline. Other types are attachments.
-         */
-        get: operations["getRawArtifact"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        /**
-         * Inspect raw artifact response headers
-         * @description Uses the same media type, byte range and conditions as GET, with an empty body.
-         */
-        head: operations["headRawArtifact"];
-        patch?: never;
-        trace?: never;
-    };
-    "/artifacts/{id}/download": {
-        parameters: {
-            query?: {
-                /** @description Positive revision number. Omission or an empty value selects the current revision. */
-                revision?: components["parameters"]["ArtifactRevision"];
-            };
-            header?: never;
-            path: {
-                id: components["parameters"]["ArtifactID"];
-            };
-            cookie?: never;
-        };
-        /**
-         * Download artifact bytes
-         * @description Attachment using the stored type when valid, with application/octet-stream as the usual fallback.
-         */
-        get: operations["downloadArtifact"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        /**
-         * Inspect download artifact response headers
-         * @description Uses the same media type, byte range and conditions as GET, with an empty body.
-         */
-        head: operations["headDownloadArtifact"];
-        patch?: never;
-        trace?: never;
-    };
-    "/runs/{id}/artifacts": {
+    "/conversations/{id}/artifacts": {
         parameters: {
             query?: never;
             header?: never;
@@ -219,8 +173,8 @@ export interface paths {
             };
             cookie?: never;
         };
-        /** List metadata for artifacts in a run */
-        get: operations["listRunArtifacts"];
+        /** List metadata for artifacts in a session */
+        get: operations["listSessionArtifacts"];
         put?: never;
         post?: never;
         delete?: never;
@@ -229,7 +183,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/runs/{id}/artifacts/pack": {
+    "/conversations/{id}/artifacts/pack": {
         parameters: {
             query?: never;
             header?: never;
@@ -238,8 +192,8 @@ export interface paths {
             };
             cookie?: never;
         };
-        /** Download a ZIP of artifacts in a run */
-        get: operations["packRunArtifacts"];
+        /** Download a ZIP of artifacts in a session */
+        get: operations["packSessionArtifacts"];
         put?: never;
         post?: never;
         delete?: never;
@@ -248,20 +202,20 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/embed-api/solo/{runId}/artifacts": {
+    "/embed-api/conversations/{sessionId}/artifacts": {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                runId: components["parameters"]["ArtifactRunID"];
+                sessionId: components["parameters"]["ArtifactSessionID"];
             };
             cookie?: never;
         };
         /**
-         * List artifact metadata for the embedded Solo drawer
-         * @description The drawer credential is bound to the requested run and its currently owned Solo sandbox.
+         * List artifact metadata for the embedded Conversation drawer
+         * @description The drawer credential is bound to the requested session and its currently owned Conversation sandbox.
          */
-        get: operations["listSoloEmbedArtifacts"];
+        get: operations["listConversationEmbedArtifacts"];
         put?: never;
         post?: never;
         delete?: never;
@@ -270,62 +224,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/mcp/runs/{runId}/references/{refId}": {
+    "/mcp/sessions/{sessionId}/references/{refId}": {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                runId: components["parameters"]["ArtifactRunID"];
-                /** @description Reference ID assigned in the authorized run */
+                sessionId: string;
+                /** @description Reference ID assigned in the authorized session */
                 refId: string;
             };
             cookie?: never;
         };
         /**
          * Download an attached artifact reference
-         * @description Returns the revision attached to the reference, scoped to its destination run.
+         * @description Returns the revision attached to the reference, scoped to its destination session.
          */
         get: operations["downloadMcpArtifactReference"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/runs/{id}/artifacts": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * List visible artifacts for a run
-         * @description Returns the artifacts in ascending creation order. The run must belong to the API key's workflow.
-         */
-        get: operations["v1RunArtifacts"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/artifacts/{id}/download": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Download an artifact as an attachment
-         * @description The artifact must belong to the API key's workflow. The current revision is used by default.
-         */
-        get: operations["v1DownloadArtifact"];
         put?: never;
         post?: never;
         delete?: never;
@@ -349,33 +263,16 @@ export interface operations {
                  *     Maximum `100`; values above 100 return HTTP 400.
                  */
                 pageSize?: components["parameters"]["PageSizeQuery"];
-                /** @description Filter by workflow ID. Cannot be combined with `session=1`. */
-                workflowId?: components["parameters"]["ArtifactWorkflowIdQuery"];
+                sessionId?: string;
                 /**
-                 * @description `1` lists artifacts with no workflow (`workflow_id` IS NULL or empty),
-                 *     i.e. Agent-session artifacts. Any other value is ignored. Cannot be
-                 *     combined with `workflowId`.
-                 */
-                session?: components["parameters"]["ArtifactSessionQuery"];
-                /**
-                 * @deprecated
-                 * @description Not read by the server; earlier versions of this document listed it by
-                 *     mistake. Use `workflowId`, or `session=1` for artifacts with no workflow.
-                 */
-                wf?: components["parameters"]["WfQuery"];
-                /**
-                 * @description Case-insensitive substring search against artifact `name`, `nodeId`,
-                 *     and associated run `title` (SQL `LOWER LIKE` with `%` wildcards).
-                 *     With `groupBy=run`, `q` selects which Runs qualify; expansion returns
-                 *     the full Run (see operation description).
+                 * @description Case-insensitive search on artifact name and session title.
+                 *     With `groupBy=session`, all artifacts of matching sessions are returned.
                  */
                 q?: components["parameters"]["ArtifactSearchQuery"];
                 /**
-                 * @description Pagination grouping mode.
-                 *     Omit or use any value other than `run` to page by artifact row
-                 *     (`total` / `pageSize` = artifact count).
-                 *     Set to `run` to page by Run (`total` / `pageSize` = Run count;
-                 *     `items` = flat whole-Run artifact lists for the page).
+                 * @description Omit to page by artifact. Set to `session` to page by conversation.
+                 *     In this mode total and pageSize count sessions, and items contains
+                 *     all artifacts for the selected sessions in a flat list.
                  */
                 groupBy?: components["parameters"]["ArtifactGroupByQuery"];
             };
@@ -394,14 +291,12 @@ export interface operations {
                     "application/json": components["schemas"]["ArtifactPaginatedResponse"];
                 };
             };
-            /** @description Invalid pagination parameters, or `workflowId` combined with `session=1` */
+            /** @description Invalid pagination */
             400: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
+                content?: never;
             };
             /** @description Missing or invalid session / API key */
             401: {
@@ -412,29 +307,15 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-        };
-    };
-    getArtifactTree: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Workflow buckets in name order with a separate count for artifacts without a workflow */
-            200: {
+            /** @description Artifact storage is temporarily unavailable */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactTree"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
-            401: components["responses"]["ArtifactUnauthorized"];
-            403: components["responses"]["ArtifactCrossOrigin"];
-            500: components["responses"]["ArtifactRequestFailed"];
         };
     };
     deleteArtifact: {
@@ -458,13 +339,13 @@ export interface operations {
             401: components["responses"]["ArtifactUnauthorized"];
             403: components["responses"]["ArtifactCrossOrigin"];
             404: components["responses"]["ArtifactRecordNotFound"];
-            /** @description The artifact's run is still active (artifact_delete_run_active) */
+            /** @description The artifact's session is still active (artifact_delete_session_active) */
             409: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
             500: components["responses"]["ArtifactRequestFailed"];
@@ -497,10 +378,20 @@ export interface operations {
             404: components["responses"]["ArtifactRecordNotFound"];
         };
     };
-    listArtifactVersions: {
+    downloadArtifact: {
         parameters: {
-            query?: never;
-            header?: never;
+            query?: {
+                /** @description Positive revision number. Omission or an empty value selects the current revision. */
+                revision?: components["parameters"]["ArtifactRevision"];
+            };
+            header?: {
+                Range?: components["parameters"]["ArtifactRange"];
+                "If-Range"?: components["parameters"]["ArtifactIfRange"];
+                "If-Match"?: components["parameters"]["ArtifactIfMatch"];
+                "If-None-Match"?: components["parameters"]["ArtifactIfNoneMatch"];
+                "If-Modified-Since"?: components["parameters"]["ArtifactIfModifiedSince"];
+                "If-Unmodified-Since"?: components["parameters"]["ArtifactIfUnmodifiedSince"];
+            };
             path: {
                 id: components["parameters"]["ArtifactID"];
             };
@@ -508,60 +399,97 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Archived metadata in ascending revision order */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ArtifactVersion"][];
-                };
-            };
+            200: components["responses"]["ArtifactDownloadBytes"];
+            206: components["responses"]["ArtifactDownloadRange"];
+            304: components["responses"]["ArtifactNotModified"];
+            400: components["responses"]["ArtifactBadFileRevision"];
             401: components["responses"]["ArtifactUnauthorized"];
             403: components["responses"]["ArtifactCrossOrigin"];
-            404: components["responses"]["ArtifactRecordNotFound"];
+            404: components["responses"]["ArtifactFileNotFound"];
+            /** @description A request precondition failed */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            416: components["responses"]["ArtifactInvalidRange"];
+            503: components["responses"]["ArtifactFileUnavailable"];
         };
     };
-    getArtifactVersionContent: {
+    headDownloadArtifact: {
         parameters: {
-            query?: never;
-            header?: never;
+            query?: {
+                /** @description Positive revision number. Omission or an empty value selects the current revision. */
+                revision?: components["parameters"]["ArtifactRevision"];
+            };
+            header?: {
+                Range?: components["parameters"]["ArtifactRange"];
+                "If-Range"?: components["parameters"]["ArtifactIfRange"];
+                "If-Match"?: components["parameters"]["ArtifactIfMatch"];
+                "If-None-Match"?: components["parameters"]["ArtifactIfNoneMatch"];
+                "If-Modified-Since"?: components["parameters"]["ArtifactIfModifiedSince"];
+                "If-Unmodified-Since"?: components["parameters"]["ArtifactIfUnmodifiedSince"];
+            };
             path: {
                 id: components["parameters"]["ArtifactID"];
-                rev: number;
             };
             cookie?: never;
         };
         requestBody?: never;
         responses: {
-            /** @description Archived revision. The content is an empty string for audio, video, PDF and file artifacts. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ArtifactVersionContent"];
-                };
-            };
+            200: components["responses"]["ArtifactHead"];
+            206: components["responses"]["ArtifactHeadRange"];
+            304: components["responses"]["ArtifactNotModified"];
             /** @description Invalid revision (artifact_revision_invalid) */
             400: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": components["schemas"]["ArtifactError"];
-                };
+                content?: never;
             };
-            401: components["responses"]["ArtifactUnauthorized"];
-            403: components["responses"]["ArtifactCrossOrigin"];
-            /** @description Current artifact missing (artifact_record_not_found) or archived revision missing (artifact_version_not_found) */
+            /** @description Missing or invalid login session (authentication_required) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Cross-origin login session request rejected (cross_origin_session_request) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description File or requested revision missing (artifact_record_not_found) */
             404: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                content?: never;
+            };
+            /** @description A request precondition failed */
+            412: {
+                headers: {
+                    [name: string]: unknown;
                 };
+                content?: never;
+            };
+            /** @description Requested byte range is invalid or unsatisfiable */
+            416: {
+                headers: {
+                    "Content-Range": components["headers"]["ArtifactContentRange"];
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description File could not be opened (artifact_file_unavailable) */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
@@ -635,14 +563,14 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Missing or invalid workspace session (authentication_required) */
+            /** @description Missing or invalid login session (authentication_required) */
             401: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content?: never;
             };
-            /** @description Cross-origin workspace session request rejected (cross_origin_session_request) */
+            /** @description Cross-origin login session request rejected (cross_origin_session_request) */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -680,122 +608,7 @@ export interface operations {
             };
         };
     };
-    downloadArtifact: {
-        parameters: {
-            query?: {
-                /** @description Positive revision number. Omission or an empty value selects the current revision. */
-                revision?: components["parameters"]["ArtifactRevision"];
-            };
-            header?: {
-                Range?: components["parameters"]["ArtifactRange"];
-                "If-Range"?: components["parameters"]["ArtifactIfRange"];
-                "If-Match"?: components["parameters"]["ArtifactIfMatch"];
-                "If-None-Match"?: components["parameters"]["ArtifactIfNoneMatch"];
-                "If-Modified-Since"?: components["parameters"]["ArtifactIfModifiedSince"];
-                "If-Unmodified-Since"?: components["parameters"]["ArtifactIfUnmodifiedSince"];
-            };
-            path: {
-                id: components["parameters"]["ArtifactID"];
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: components["responses"]["ArtifactDownloadBytes"];
-            206: components["responses"]["ArtifactDownloadRange"];
-            304: components["responses"]["ArtifactNotModified"];
-            400: components["responses"]["ArtifactBadFileRevision"];
-            401: components["responses"]["ArtifactUnauthorized"];
-            403: components["responses"]["ArtifactCrossOrigin"];
-            404: components["responses"]["ArtifactFileNotFound"];
-            /** @description A request precondition failed */
-            412: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            416: components["responses"]["ArtifactInvalidRange"];
-            503: components["responses"]["ArtifactFileUnavailable"];
-        };
-    };
-    headDownloadArtifact: {
-        parameters: {
-            query?: {
-                /** @description Positive revision number. Omission or an empty value selects the current revision. */
-                revision?: components["parameters"]["ArtifactRevision"];
-            };
-            header?: {
-                Range?: components["parameters"]["ArtifactRange"];
-                "If-Range"?: components["parameters"]["ArtifactIfRange"];
-                "If-Match"?: components["parameters"]["ArtifactIfMatch"];
-                "If-None-Match"?: components["parameters"]["ArtifactIfNoneMatch"];
-                "If-Modified-Since"?: components["parameters"]["ArtifactIfModifiedSince"];
-                "If-Unmodified-Since"?: components["parameters"]["ArtifactIfUnmodifiedSince"];
-            };
-            path: {
-                id: components["parameters"]["ArtifactID"];
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: components["responses"]["ArtifactHead"];
-            206: components["responses"]["ArtifactHeadRange"];
-            304: components["responses"]["ArtifactNotModified"];
-            /** @description Invalid revision (artifact_revision_invalid) */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Missing or invalid workspace session (authentication_required) */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Cross-origin workspace session request rejected (cross_origin_session_request) */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description File or requested revision missing (artifact_record_not_found) */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description A request precondition failed */
-            412: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Requested byte range is invalid or unsatisfiable */
-            416: {
-                headers: {
-                    "Content-Range": components["headers"]["ArtifactContentRange"];
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description File could not be opened (artifact_file_unavailable) */
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    listRunArtifacts: {
+    listArtifactVersions: {
         parameters: {
             query?: never;
             header?: never;
@@ -806,7 +619,84 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Metadata in creation order. A run with no matching artifacts returns an empty collection. */
+            /** @description Archived metadata in ascending revision order */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactVersion"][];
+                };
+            };
+            401: components["responses"]["ArtifactUnauthorized"];
+            403: components["responses"]["ArtifactCrossOrigin"];
+            404: components["responses"]["ArtifactRecordNotFound"];
+            /** @description Artifact storage is temporarily unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getArtifactVersionContent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ArtifactID"];
+                rev: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Archived revision. The content is an empty string for audio, video, PDF and file artifacts. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactVersionContent"];
+                };
+            };
+            /** @description Invalid revision (artifact_revision_invalid) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["ArtifactUnauthorized"];
+            403: components["responses"]["ArtifactCrossOrigin"];
+            /** @description Current artifact missing (artifact_record_not_found) or archived revision missing (artifact_version_not_found) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    listSessionArtifacts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ArtifactID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Metadata in creation order. A session with no matching artifacts returns an empty collection. */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -817,9 +707,18 @@ export interface operations {
             };
             401: components["responses"]["ArtifactUnauthorized"];
             403: components["responses"]["ArtifactCrossOrigin"];
+            /** @description Artifact storage is temporarily unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
         };
     };
-    packRunArtifacts: {
+    packSessionArtifacts: {
         parameters: {
             query?: never;
             header?: {
@@ -837,14 +736,14 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description ZIP archive with the run title or ID in its filename */
+            /** @description ZIP archive with the session title or ID in its filename */
             200: {
                 headers: {
+                    "Accept-Ranges": components["headers"]["V1ArtifactAcceptRanges"];
                     "Content-Disposition": components["headers"]["V1ArtifactDisposition"];
                     "Content-Length": components["headers"]["ArtifactFileLength"];
-                    /** @description Run start time as an HTTP date, when available */
+                    /** @description Session start time as an HTTP date, when available */
                     "Last-Modified"?: string;
-                    "Accept-Ranges": components["headers"]["V1ArtifactAcceptRanges"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -854,12 +753,12 @@ export interface operations {
             /** @description Requested byte range of the archive or multipart byte ranges */
             206: {
                 headers: {
+                    "Accept-Ranges": components["headers"]["V1ArtifactAcceptRanges"];
                     "Content-Disposition": components["headers"]["V1ArtifactDisposition"];
                     "Content-Length": components["headers"]["ArtifactFileLength"];
-                    /** @description Run start time as an HTTP date, when available */
-                    "Last-Modified"?: string;
-                    "Accept-Ranges": components["headers"]["V1ArtifactAcceptRanges"];
                     "Content-Range": components["headers"]["ArtifactContentRange"];
+                    /** @description Session start time as an HTTP date, when available */
+                    "Last-Modified"?: string;
                     [name: string]: unknown;
                 };
                 content: {
@@ -876,13 +775,13 @@ export interface operations {
             };
             401: components["responses"]["ArtifactUnauthorized"];
             403: components["responses"]["ArtifactCrossOrigin"];
-            /** @description Run not found (run_not_found) */
+            /** @description Session not found */
             404: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
             /** @description A request precondition failed */
@@ -909,21 +808,22 @@ export interface operations {
                     /**
                      * @example {
                      *       "code": "artifact_pack_unavailable",
-                     *       "message": "The artifact archive could not be prepared",
-                     *       "error": "artifact_pack_unavailable"
+                     *       "id": "Artifact.ArtifactPackUnavailable",
+                     *       "kind": "Unavailable",
+                     *       "message": "The artifact archive could not be prepared"
                      *     }
                      */
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
         };
     };
-    listSoloEmbedArtifacts: {
+    listConversationEmbedArtifacts: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                runId: components["parameters"]["ArtifactRunID"];
+                sessionId: components["parameters"]["ArtifactSessionID"];
             };
             cookie?: never;
         };
@@ -951,11 +851,22 @@ export interface operations {
                     /**
                      * @example {
                      *       "code": "embed_session_invalid",
-                     *       "message": "The embedded session has expired or is invalid. Reopen the preview",
-                     *       "error": "invalid_session"
+                     *       "id": "Identity.EmbedSessionInvalid",
+                     *       "kind": "Unauthorized",
+                     *       "message": "The embedded session has expired or is invalid. Reopen the preview"
                      *     }
                      */
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Artifact storage is temporarily unavailable */
+            503: {
+                headers: {
+                    "Cache-Control": components["headers"]["ArtifactNoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
                 };
             };
         };
@@ -972,8 +883,8 @@ export interface operations {
                 "If-Unmodified-Since"?: components["parameters"]["ArtifactIfUnmodifiedSince"];
             };
             path: {
-                runId: components["parameters"]["ArtifactRunID"];
-                /** @description Reference ID assigned in the authorized run */
+                sessionId: string;
+                /** @description Reference ID assigned in the authorized session */
                 refId: string;
             };
             cookie?: never;
@@ -984,7 +895,15 @@ export interface operations {
             206: components["responses"]["ArtifactDownloadRange"];
             304: components["responses"]["ArtifactNotModified"];
             401: components["responses"]["ArtifactUnauthorized"];
-            404: components["responses"]["ArtifactFileNotFound"];
+            /** @description The reference or its pinned artifact revision does not exist. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
             /** @description A request precondition failed */
             412: {
                 headers: {
@@ -993,168 +912,13 @@ export interface operations {
                 content?: never;
             };
             416: components["responses"]["ArtifactInvalidRange"];
-            503: components["responses"]["ArtifactFileUnavailable"];
-        };
-    };
-    v1RunArtifacts: {
-        parameters: {
-            query?: never;
-            header?: {
-                /** @description Preferred language for localizable error parameters */
-                "Accept-Language"?: components["parameters"]["V1AcceptLanguage"];
-            };
-            path: {
-                /** @description ID of the workflow, run or artifact in the path */
-                id: components["parameters"]["V1PathID"];
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Artifact array, empty when the run has no visible artifacts */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["V1Artifact"][];
-                };
-            };
-            401: components["responses"]["V1Unauthorized"];
-            404: components["responses"]["V1RunNotFound"];
-        };
-    };
-    v1DownloadArtifact: {
-        parameters: {
-            query?: {
-                /** @description Positive revision number. Omission or an empty value selects the current revision. */
-                revision?: number;
-            };
-            header?: {
-                /** @description Preferred language for localizable error parameters */
-                "Accept-Language"?: components["parameters"]["V1AcceptLanguage"];
-                Range?: string;
-                "If-Range"?: string;
-                "If-Match"?: string;
-                "If-None-Match"?: string;
-                "If-Modified-Since"?: string;
-                "If-Unmodified-Since"?: string;
-            };
-            path: {
-                /** @description ID of the workflow, run or artifact in the path */
-                id: components["parameters"]["V1PathID"];
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Complete attachment. The stored media type is used when valid, with application/octet-stream as the usual fallback. */
-            200: {
-                headers: {
-                    "Content-Disposition": components["headers"]["V1ArtifactDisposition"];
-                    "Content-Length": components["headers"]["V1ArtifactLength"];
-                    ETag: components["headers"]["V1ArtifactETag"];
-                    "Last-Modified": components["headers"]["V1ArtifactLastModified"];
-                    "Accept-Ranges": components["headers"]["V1ArtifactAcceptRanges"];
-                    "Cache-Control": components["headers"]["V1ArtifactCacheControl"];
-                    "Content-Security-Policy": components["headers"]["V1ArtifactCSP"];
-                    "X-Content-Type-Options": components["headers"]["V1ArtifactContentTypeOptions"];
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/octet-stream": string;
-                    "*/*": string;
-                };
-            };
-            /** @description Requested byte range or multipart byte ranges */
-            206: {
-                headers: {
-                    "Content-Disposition": components["headers"]["V1ArtifactDisposition"];
-                    "Content-Length": components["headers"]["V1ArtifactLength"];
-                    ETag: components["headers"]["V1ArtifactETag"];
-                    "Last-Modified": components["headers"]["V1ArtifactLastModified"];
-                    "Accept-Ranges": components["headers"]["V1ArtifactAcceptRanges"];
-                    "Cache-Control": components["headers"]["V1ArtifactCacheControl"];
-                    "Content-Security-Policy": components["headers"]["V1ArtifactCSP"];
-                    "X-Content-Type-Options": components["headers"]["V1ArtifactContentTypeOptions"];
-                    /** @description Byte range for a single-range response */
-                    "Content-Range"?: string;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/octet-stream": string;
-                    "multipart/byteranges": string;
-                    "*/*": string;
-                };
-            };
-            /** @description Cached representation is current */
-            304: {
-                headers: {
-                    ETag: components["headers"]["V1ArtifactETag"];
-                    "Last-Modified": components["headers"]["V1ArtifactLastModified"];
-                    "Cache-Control": components["headers"]["V1ArtifactCacheControl"];
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Invalid artifact revision */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    /**
-                     * @example {
-                     *       "code": "artifact_revision_invalid",
-                     *       "message": "The artifact revision must be a positive integer",
-                     *       "error": "invalid_revision"
-                     *     }
-                     */
-                    "application/json": components["schemas"]["V1Error"];
-                };
-            };
-            401: components["responses"]["V1Unauthorized"];
-            /** @description Artifact lookup failed, the artifact is out of scope, or the requested revision is missing */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["V1Error"];
-                };
-            };
-            /** @description A request precondition failed */
-            412: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Requested byte range is invalid or unsatisfiable */
-            416: {
-                headers: {
-                    /** @description For a range outside the representation, gives the representation size */
-                    "Content-Range"?: string;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "text/plain": string;
-                };
-            };
-            /** @description The artifact bytes could not be opened after the scope check */
+            /** @description Reference downloads are disabled or the artifact could not be opened. */
             503: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "code": "artifact_file_unavailable",
-                     *       "message": "The artifact file is unavailable",
-                     *       "error": "artifact_file_unavailable"
-                     *     }
-                     */
-                    "application/json": components["schemas"]["V1Error"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
         };

@@ -128,15 +128,11 @@ assert_mock_hit() {
   log "provider=opencode: 本轮对话 mock 收到 $((after - before)) 次补全请求"
 }
 
-host_port() {
-  docker port "$name" "$1/tcp" | head -1 | sed 's/.*://'
-}
-
 check_provider() {
   local provider="$1"
   name="grasp-agent-e2e-${provider}-$$"
   log "provider=$provider: 启动容器"
-  local env=(-e AGENT_PROVIDER="$provider" -e ROOT_PASSWORD=ci-e2e -e PREVIEW_DIRECT=1)
+  local env=(-e AGENT_PROVIDER="$provider" -e ROOT_PASSWORD=ci-e2e)
   if [ "$provider" = opencode ]; then
     [ -n "$mock_port" ] || die "provider=opencode: mock chat model 未启动"
     env+=(
@@ -161,7 +157,7 @@ check_provider() {
     env+=(-e "DEEPSEEK_API_KEY=${DEEPSEEK_API_KEY:-ci-e2e-handshake-only}")
   fi
   docker create --privileged --name "$name" "${RUNTIME_DOCKER_ARGS[@]}" "${env[@]}" \
-    -p 127.0.0.1::8765 -p 127.0.0.1::8744 "$image" >/dev/null
+    "$image" >/dev/null
   if [ "$provider" = opencode ]; then
     install_opencode_mock_config
   fi
@@ -173,7 +169,7 @@ check_provider() {
       die "provider=$provider: 容器在就绪前退出（exit=$(docker inspect -f '{{.State.ExitCode}}' "$name" 2>/dev/null)）"
     fi
     [ "$SECONDS" -lt "$deadline" ] || die "provider=$provider: ${ready_timeout}s 内 backend 未就绪"
-    api="$(host_port 8765 || true)"
+    api="$(cat "$RUNTIME_HOST_DIR/session")"
     sleep 3
   done
   local runtime
@@ -181,13 +177,13 @@ check_provider() {
     || die "provider=$provider: /api/capabilities 内容不对：$(cat /tmp/agent-e2e-caps.json)"
   log "provider=$provider: backend 就绪 runtime=$runtime"
 
-  ide="$(host_port 8744)"
+  ide="$(cat "$RUNTIME_HOST_DIR/ide")"
   deadline=$((SECONDS + 60))
   local code=000
   while :; do
     code="$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:$ide/" || true)"
     [ "$code" -ge 200 ] && [ "$code" -lt 400 ] && break
-    [ "$SECONDS" -lt "$deadline" ] || die "provider=$provider: code-server 端口 8744 无响应（HTTP $code）"
+    [ "$SECONDS" -lt "$deadline" ] || die "provider=$provider: Runtime 的 IDE 服务无响应（HTTP $code）"
     sleep 2
   done
   log "provider=$provider: code-server 可访问（HTTP $code）"

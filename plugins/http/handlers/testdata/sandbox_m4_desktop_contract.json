@@ -1,0 +1,73 @@
+{
+  "bridge_failure": {
+    "status": 502,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "desktop_status_unavailable",
+      "id": "Sandbox.DesktopStatusUnavailable",
+      "kind": "Unavailable",
+      "message": "desktop status unavailable"
+    }
+  },
+  "control": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "agentActive": false,
+      "apps": [],
+      "holder": "user",
+      "mode": "desktop",
+      "shellReady": false
+    }
+  },
+  "invalid_id": {
+    "status": 400,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "sandbox_id_invalid",
+      "id": "Sandbox.SandboxIDInvalid",
+      "kind": "InvalidArgument",
+      "message": "bad id"
+    }
+  },
+  "missing_status_endpoint": {
+    "status": 502,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "desktop_status_unavailable",
+      "id": "Sandbox.DesktopStatusUnavailable",
+      "kind": "Unavailable",
+      "message": "desktop status unavailable"
+    }
+  },
+  "not_running": {
+    "status": 409,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "sandbox_not_running",
+      "id": "Sandbox.SandboxNotRunning",
+      "kind": "Conflict",
+      "message": "sandbox not running",
+      "params": {
+        "status": "stopped"
+      }
+    }
+  },
+  "status": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "agentActive": true,
+      "apps": [],
+      "holder": "agent",
+      "mode": "desktop",
+      "shellReady": true
+    }
+  }
+}

@@ -1,0 +1,53 @@
+package api
+
+import "time"
+
+// View carries the public sandbox record and its current gateway observation.
+type View struct {
+	KeepAlive    bool   `json:"keepAlive"`
+	ProjectID    string `json:"projectId,omitempty"`
+	ProjectOwner string `json:"-"`
+	ID           uint   `json:"id"`
+	Name         string `json:"name"`
+
+	Status string `json:"status"`
+
+	Error           string     `json:"error,omitempty"`
+	LastActiveAt    *time.Time `json:"lastActiveAt,omitempty"`
+	ModelActiveAt   *time.Time `json:"modelActiveAt,omitempty"`
+	RecoveryKind    string     `json:"recoveryKind,omitempty"`
+	CleanupPending  bool       `json:"cleanupPending,omitempty"`
+	DestroyAt       *time.Time `json:"destroyAt,omitempty"`
+	CreatedAt       time.Time  `json:"createdAt"`
+	UpdatedAt       time.Time  `json:"updatedAt"`
+	ContainerStatus string     `json:"containerStatus"`
+	Busy            bool       `json:"busy"`
+	Connected       bool       `json:"connected"`
+	HasCodeServer   bool       `json:"hasCodeServer"`
+	HasACP          bool       `json:"hasAcp"`
+}
+
+// Capacity reports the shared admission count and configured limit.
+type Capacity struct {
+	Used  int `json:"used"`
+	Limit int `json:"limit"`
+}
+
+// LogView describes an available sandbox log.
+type LogView struct {
+	Content string `json:"content"`
+	Live    bool   `json:"live"`
+	Found   bool   `json:"found"`
+}
+
+// StopResult reports the recorded status after a request to stop a sandbox.
+type StopResult struct {
+	Status string `json:"status"`
+}
+
+// CleanupResult distinguishes protected residents from failed stop attempts.
+type CleanupResult struct {
+	Stopped int `json:"stopped"`
+	Skipped int `json:"skipped"`
+	Failed  int `json:"failed"`
+}

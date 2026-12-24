@@ -41,7 +41,10 @@ func (l *eventLog) clear() {
 // EventLogRecentTurns 返回最近 n 轮对话的事件，以及总轮次数。
 // 一轮以 prompt_begin 为界。返回 (events, totalTurns, hasMore)。
 func (b *Bridge) EventLogRecentTurns(n int) ([]json.RawMessage, int, bool) {
-	all := b.evLog.snapshot()
+	return recentTurns(b.evLog.snapshot(), n)
+}
+
+func recentTurns(all []json.RawMessage, n int) ([]json.RawMessage, int, bool) {
 	if n <= 0 {
 		n = 10
 	}
@@ -106,32 +109,15 @@ func splitEventsByTurn(events []json.RawMessage) [][]json.RawMessage {
 }
 
 func isPromptBegin(raw json.RawMessage) bool {
-	var probe struct {
-		Type string `json:"type"`
+	var frame struct {
+		Data struct{ Type string }
 	}
-	if json.Unmarshal(raw, &probe) != nil {
-		return false
-	}
-	return probe.Type == "prompt_begin"
+	return json.Unmarshal(raw, &frame) == nil && frame.Data.Type == "prompt_begin"
 }
 
-// tryRecordBroadcast 从已序列化的广播 payload 中提取 op:event 的 data 字段，写入事件日志。
-// 非 op:event 的消息（如 queue_state、error）不记录。
-func (b *Bridge) tryRecordBroadcast(payload []byte) {
-	// 快速路径：payload 不含 "event" 则跳过
-	if len(payload) == 0 {
-		return
+func isEventBroadcast(payload []byte) bool {
+	var frame struct {
+		Op string `json:"op"`
 	}
-	var probe struct {
-		Op   string          `json:"op"`
-		Data json.RawMessage `json:"data"`
-	}
-	if err := json.Unmarshal(payload, &probe); err != nil {
-		return
-	}
-	if probe.Op != "event" || len(probe.Data) == 0 {
-		return
-	}
-	// data 即前端 handleEvent 收到的原始 JSON
-	b.evLog.append(probe.Data)
+	return json.Unmarshal(payload, &frame) == nil && frame.Op == "event"
 }

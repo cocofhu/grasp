@@ -1,8 +1,8 @@
-import { expect, test, type Locator, type Page, type TestInfo, type WebSocketRoute } from '@playwright/test'
+import { expect, test, type Locator, type Page, type WebSocketRoute } from '@playwright/test'
 import { mkdir } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
 import codingTools from '../src/data/codingtools.generated.json' with { type: 'json' }
-import { installWorkspaceApiDefaults } from './helpers/workspaceApiDefaults'
+import { mockInstallationApi } from './helpers/installationApiDefaults'
 import { routeApi } from './helpers/apiRoute'
 
 const key = { id: 'key-model', name: 'Shared model key', purpose: 'model_api', issuer: 'custom', secretKind: 'api_key', type: 'ai', configured: true, enabled: true, masked: '••••1234' }
@@ -18,7 +18,7 @@ type ConfigurationRow = { id: string; name: string; backend: string; binding: { 
 const connection = (id: string, protocol: string, modelId: string) => ({ id, name: id, providerId: 'same-vendor', protocol, baseUrl: `https://${id}.example/v1`, credentialId: key.id, auth: { scheme: 'bearer' }, models: [{ id: modelId, name: modelId, source: 'manual' }], state: 'active', revision: 1 })
 
 async function setup(page: Page, initial = [] as ReturnType<typeof connection>[]) {
-  await installWorkspaceApiDefaults(page)
+  await mockInstallationApi(page)
   const credentials: Record<string, unknown>[] = [key]
   const rows = [...initial]
   const keyWrites: Record<string, unknown>[] = []
@@ -26,12 +26,12 @@ async function setup(page: Page, initial = [] as ReturnType<typeof connection>[]
   const agentWrites: Record<string, unknown>[] = []
   const configurations: ConfigurationRow[] = []
   const configurationWrites: Record<string, unknown>[] = []
-  const modelCatalogs: Record<string, { models: Record<string, unknown>[]; error?: string }> = {}
+  const modelCatalogs: Record<string, { models: Record<string, unknown>[] }> = {}
   const modelCatalogReads: string[] = []
   const agents: Record<string, unknown>[] = []
   const shared: Record<string, unknown> = { files: [], mcp: [], env: {}, layout: {} }
   const sharedWrites: Record<string, unknown>[] = []
-  await routeApi(page, '**/api/workspace/shared-agent-config', async (route) => {
+  await routeApi(page, '**/api/installation/shared-agent-config', async (route) => {
     if (route.request().method() === 'PUT') {
       const body = route.request().postDataJSON()
       sharedWrites.push(body)
@@ -40,7 +40,7 @@ async function setup(page: Page, initial = [] as ReturnType<typeof connection>[]
     }
     await route.fulfill({ json: shared })
   })
-  await routeApi(page, '**/api/workspace/credentials', async (route) => {
+  await routeApi(page, '**/api/installation/credentials', async (route) => {
     if (route.request().method() === 'POST') {
       const body = route.request().postDataJSON()
       keyWrites.push(body)
@@ -50,8 +50,8 @@ async function setup(page: Page, initial = [] as ReturnType<typeof connection>[]
     }
     await route.fulfill({ json: { items: credentials } })
   })
-  await routeApi(page, '**/api/workspace/tool-capabilities', async (route) => route.fulfill({ json: { items: caps } }))
-  await routeApi(page, '**/api/workspace/model-connections', async (route) => {
+  await routeApi(page, '**/api/installation/tool-capabilities', async (route) => route.fulfill({ json: { items: caps } }))
+  await routeApi(page, '**/api/installation/model-connections', async (route) => {
     if (route.request().method() === 'POST') {
       const body = route.request().postDataJSON()
       connectionWrites.push(body)
@@ -61,10 +61,10 @@ async function setup(page: Page, initial = [] as ReturnType<typeof connection>[]
     }
     await route.fulfill({ json: { items: rows } })
   })
-  await routeApi(page, '**/api/workspace/model-connections/*', async (route) => {
+  await routeApi(page, '**/api/installation/model-connections/*', async (route) => {
     const id = new URL(route.request().url()).pathname.split('/').at(-1)
     const index = rows.findIndex((row) => row.id === id)
-    if (index < 0) return route.fulfill({ status: 404, json: { error: 'missing service' } })
+    if (index < 0) return route.fulfill({ status: 404, json: { code: 'model_connection_not_found', message: 'missing service' } })
     if (route.request().method() === 'PUT') {
       const body = route.request().postDataJSON()
       connectionWrites.push(body)
@@ -72,12 +72,12 @@ async function setup(page: Page, initial = [] as ReturnType<typeof connection>[]
     }
     await route.fulfill({ json: rows[index] })
   })
-  await routeApi(page, '**/api/workspace/model-connections/*/models', async (route) => {
+  await routeApi(page, '**/api/installation/model-connections/*/models', async (route) => {
     const id = decodeURIComponent(new URL(route.request().url()).pathname.split('/').at(-2) || '')
     modelCatalogReads.push(id)
     await route.fulfill({ json: modelCatalogs[id] || { models: [] } })
   })
-  await routeApi(page, '**/api/workspace/model-configurations', async (route) => {
+  await routeApi(page, '**/api/installation/model-configurations', async (route) => {
     if (route.request().method() === 'POST') {
       const body = route.request().postDataJSON()
       configurationWrites.push(body)
@@ -87,10 +87,10 @@ async function setup(page: Page, initial = [] as ReturnType<typeof connection>[]
     }
     await route.fulfill({ json: { items: configurations } })
   })
-  await routeApi(page, '**/api/workspace/model-configurations/*', async (route) => {
+  await routeApi(page, '**/api/installation/model-configurations/*', async (route) => {
     const id = new URL(route.request().url()).pathname.split('/').at(-1)
     const index = configurations.findIndex((row) => row.id === id)
-    if (index < 0) return route.fulfill({ status: 404, json: { error: 'missing configuration' } })
+    if (index < 0) return route.fulfill({ status: 404, json: { code: 'model_configuration_not_found', message: 'missing configuration' } })
     if (route.request().method() === 'DELETE') { configurations.splice(index, 1); return route.fulfill({ json: { status: 'ok' } }) }
     if (route.request().method() === 'PUT') { const body = route.request().postDataJSON(); configurationWrites.push(body); configurations[index] = { ...configurations[index], ...body, revision: configurations[index]!.revision + 1 } }
     await route.fulfill({ json: configurations[index] })
@@ -119,8 +119,8 @@ async function setup(page: Page, initial = [] as ReturnType<typeof connection>[]
 }
 
 async function openCredentials(page: Page) {
-  await page.goto('/workspace-config.html?view=/settings/credentials')
-  await expect(page.getByTestId('workspace-credentials-panel')).toBeVisible()
+  await page.goto('/installation-config.html?view=/settings/credentials')
+  await expect(page.getByTestId('installation-credentials-panel')).toBeVisible()
 }
 
 async function chooseCredential(page: Page, value: string) {
@@ -143,8 +143,6 @@ async function settleVisualTransitions(page: Page) {
 }
 
 async function chooseBoundConfiguration(page: Page, value: string) {
-  const inherit = page.getByTestId('agent-inherit-model')
-  if (await inherit.count() && await inherit.getAttribute('aria-checked') === 'true') await inherit.click()
   await page.getByTestId('model-binding-configuration-select').locator('[data-test="app-select-trigger"]').click()
   const panel = page.locator('[data-test="app-select-panel"]:not([aria-hidden="true"])')
   await panel.locator('[data-test="app-select-search"]').fill('Team')
@@ -152,25 +150,9 @@ async function chooseBoundConfiguration(page: Page, value: string) {
 }
 
 async function addModelConfiguration(page: Page) {
-  await page.getByTestId('workspace-credential-create').click()
-  await page.getByTestId('workspace-add-model').click()
+  await page.getByTestId('installation-credential-create').click()
+  await page.getByTestId('installation-add-model').click()
   await expect(page.getByTestId('model-configuration-form')).toBeVisible()
-}
-
-async function captureRuntimeBindings(page: Page, name: string, testInfo: TestInfo) {
-  await mkdir(testInfo.outputDir, { recursive: true })
-  for (const width of [1440, 390]) {
-    await page.setViewportSize({ width, height: 960 })
-    if (width === 390 && name === 'agent-inherit-model') {
-      await expect(page.getByTestId('studio-mobile-back-files')).toBeVisible()
-    } else if (name === 'agent-inherit-model') {
-      await expect(page.getByTestId('model-binding-inherited-summary')).toBeVisible()
-    } else {
-      await expect(page.getByTestId('model-binding-configuration-select')).toBeVisible()
-    }
-    await page.screenshot({ path: testInfo.outputPath(`${name}-${width}.png`), fullPage: true, animations: 'disabled' })
-  }
-  await page.setViewportSize({ width: 1440, height: 960 })
 }
 
 test('API accounts edit Base on one page without a separate connections list or another credential selection', async ({ page }, testInfo) => {
@@ -179,15 +161,15 @@ test('API accounts edit Base on one page without a separate connections list or 
   state.credentials[0] = { ...key, issuer: 'deepseek', provider: 'deepseek' }
   state.credentials.push({ id: 'cli-key', name: 'CursorDefault', purpose: 'tool_auth', toolId: 'cursor', secretKind: 'api_key', type: 'ai', configured: true, enabled: true })
   await openCredentials(page)
-  await expect(page.getByTestId('workspace-credential-section-coding').getByRole('heading', { name: 'Agent CLI', level: 3 })).toBeVisible()
-  await expect(page.getByTestId('workspace-credential-section-api').getByRole('heading', { name: 'API 账号', level: 3 })).toBeVisible()
+  await expect(page.getByTestId('installation-credential-section-coding').getByRole('heading', { name: 'Agent CLI', level: 3 })).toBeVisible()
+  await expect(page.getByTestId('installation-credential-section-api').getByRole('heading', { name: 'API 账号', level: 3 })).toBeVisible()
   await expect(page.getByTestId('model-connections-manager')).toHaveCount(0)
   await expect(page.getByTestId('model-connection-add')).toHaveCount(0)
   for (const width of [1440, 390]) {
     await page.setViewportSize({ width, height: 960 })
     await page.screenshot({ path: testInfo.outputPath(`credential-categories-${width}.png`), fullPage: true, animations: 'disabled' })
   }
-  await page.getByTestId('workspace-credential-edit-key-model').click()
+  await page.getByTestId('installation-credential-edit-key-model').click()
   await page.getByTestId('model-credential-edit-service-account-api').click()
   await expect(page.getByTestId('api-account-identity')).toContainText(key.name)
   await expect(page.getByTestId('api-account-identity').locator('[data-provider-logo="deepseek"]')).toBeVisible()
@@ -203,7 +185,7 @@ test('API accounts edit Base on one page without a separate connections list or 
   expect(state.connectionWrites[0]).toMatchObject({ credentialId: key.id, name: initial.name, providerId: initial.providerId, models: initial.models, state: initial.state, baseUrl: 'https://updated.example.test/v1' })
   expect(state.connectionWrites[0]).not.toHaveProperty('value')
   await page.reload()
-  await page.getByTestId('workspace-credential-edit-key-model').click()
+  await page.getByTestId('installation-credential-edit-key-model').click()
   await page.getByTestId('model-credential-edit-service-account-api').click()
   await expect(page.getByTestId('model-connection-base-url')).toHaveValue('https://updated.example.test/v1')
 })
@@ -228,12 +210,12 @@ test('create credentials, then save a reusable tool-credential-model configurati
   const state = await setup(page)
   await openCredentials(page)
   await expect(page.getByRole('tab').locator('.credentials-tab-label')).toHaveText(['凭据', '模型组'])
-  await expect(page.getByTestId('workspace-credential-stats').getByTestId('settings-stat-total')).toBeVisible()
-  await page.getByTestId('workspace-credential-create').click()
-  await page.getByTestId('workspace-add-credential').click()
+  await expect(page.getByTestId('installation-credential-stats').getByTestId('settings-stat-total')).toBeVisible()
+  await page.getByTestId('installation-credential-create').click()
+  await page.getByTestId('installation-add-credential').click()
   await page.getByTestId('credential-kind-model_api').click()
-  await page.getByTestId('workspace-credential-create-next').click()
-  await page.getByTestId('workspace-credential-create-alias').fill('Team gateway key')
+  await page.getByTestId('installation-credential-create-next').click()
+  await page.getByTestId('installation-credential-create-alias').fill('Team gateway key')
   await page.getByTestId('model-credential-issuer').locator('[data-test="app-select-trigger"]').click()
   await page.getByRole('option', { name: 'OpenAI', exact: true }).click()
   await expect(page.getByTestId('model-credential-create-connection')).toHaveAttribute('aria-checked', 'true')
@@ -246,12 +228,12 @@ test('create credentials, then save a reusable tool-credential-model configurati
   await page.getByTestId('model-credential-connection-base-url').fill('https://gateway.example/v1')
   await page.getByTestId('model-credential-connection-protocol').locator('[data-test="app-select-trigger"]').click()
   await page.getByRole('option', { name: 'openai-responses', exact: true }).click()
-  await page.getByTestId('workspace-credential-create-value').fill('test-key-no-provider-access')
+  await page.getByTestId('installation-credential-create-value').fill('test-key-no-provider-access')
   await expect(page.getByTestId('model-credential-connection-models')).toHaveCount(0)
-  await page.getByTestId('workspace-credential-review-next').click()
+  await page.getByTestId('installation-credential-review-next').click()
   await expect(page.getByRole('dialog')).toContainText('https://gateway.example/v1')
   await expect(page.getByRole('dialog')).not.toContainText('test-key-no-provider-access')
-  await page.getByTestId('workspace-credential-create-submit').click()
+  await page.getByTestId('installation-credential-create-submit').click()
   await expect.poll(() => state.rows.length).toBe(1)
   expect(state.keyWrites).toHaveLength(1)
   expect(state.keyWrites[0]).toMatchObject({ purpose: 'model_api', issuer: 'Team gateway', provider: 'custom', value: 'test-key-no-provider-access' })
@@ -348,94 +330,20 @@ test('Agent binds a saved tool-credential-model configuration by ID', async ({ p
   await expect.poll(() => state.agentWrites.length).toBe(1)
   expect(state.agentWrites[0]).toMatchObject({ acpBackend: 'codex', modelBinding: { kind: 'configuration', configurationId: 'configured-model' } })
   expect(state.agentWrites[0]).not.toHaveProperty('value')
+  expect(state.agentWrites[0]).not.toHaveProperty('inheritModel')
   expect((state.agentWrites[0]?.env || {}) as object).not.toHaveProperty('ACP_BRIDGE_MODEL')
 })
 
-test('Agent defaults save a model, and a new Agent inherits it after reload', async ({ page }, testInfo) => {
-  const state = await setup(page, [connection('responses-service', 'openai-responses', 'vendor/raw/responses')])
-  state.configurations.push({ id: 'team-codex', name: 'Team Codex default', backend: 'codex', binding: { kind: 'connection', connectionId: 'responses-service', modelId: 'vendor/raw/responses' }, state: 'active', revision: 1 })
-  state.credentials.push(
-    { id: 'gitlab-team', name: 'GitLab team', purpose: 'git', type: 'git', provider: 'gitlab', host: 'https://git.example.test', configured: true, enabled: true },
-    { id: 'github-team', name: 'GitHub team', purpose: 'git', type: 'git', provider: 'github', host: 'https://github.com', configured: true, enabled: true },
-  )
-  await page.goto(`/workspace-config.html?view=${encodeURIComponent('/agents?view=defaults')}`)
-  await page.getByTestId('shared-agent-subtab-meta').click()
-  await expect(page.getByTestId('coding-tool-picker')).toHaveCount(0)
-  await chooseBoundConfiguration(page, 'team-codex')
-  await expect(page.getByTestId('meta-config-root')).toHaveCount(0)
-  await expect(page.getByTestId('meta-workspace-dir')).toHaveCount(0)
-  await expect(page.getByTestId('agent-runtime-bindings').locator('a[href="/settings/credentials"]')).toHaveCount(0)
-  await expect(page.getByTestId('git-credential-add')).toHaveCount(0)
-  await page.getByTestId('shared-agent-save').click()
-  await expect.poll(() => state.sharedWrites.length).toBe(1)
-  expect(state.sharedWrites[0]).toMatchObject({
-    acpBackend: 'codex', modelBinding: { kind: 'configuration', configurationId: 'team-codex' },
-    layout: expect.objectContaining({ configRoot: '/root/.codex' }),
-  })
-  expect(state.sharedWrites[0]).not.toHaveProperty('gitBindings')
-  await page.reload()
-  await page.getByTestId('shared-agent-subtab-meta').click()
-  await expect(page.getByTestId('model-binding-configuration-select')).toContainText('Team Codex default')
-  await captureRuntimeBindings(page, 'agent-default-model', testInfo)
-
-  await page.goto('/agent-create-wizard.html')
-  await page.locator('#wiz-name-input').fill('inherits-team-defaults')
-  await page.getByRole('button', { name: /^下一步/ }).click()
-  await expect(page.getByTestId('agent-inherit-model')).toHaveAttribute('aria-checked', 'true')
-  await expect(page.getByTestId('model-binding-inherited-summary')).toContainText('Team Codex default')
-  await expect(page.getByTestId('model-binding-configuration-select')).toHaveCount(0)
-  await page.getByRole('button', { name: /^下一步/ }).click()
-  await expect(page.locator('.step-pane')).toContainText('Team Codex default')
-  await expect(page.locator('.step-pane')).not.toContainText('GitHub team')
-  await page.getByRole('button', { name: /创建并进入 Studio/ }).click()
-  await expect(page.getByTestId('created-name')).toHaveText('inherits-team-defaults')
-  expect(state.agentWrites).toHaveLength(1)
-  expect(state.agentWrites[0]).toMatchObject({ inheritModel: true })
-  for (const key of ['inheritGit', 'gitBindings']) expect(state.agentWrites[0]).not.toHaveProperty(key)
-  expect(state.agentWrites[0]).not.toHaveProperty('modelBinding')
-  expect(JSON.stringify(state.agentWrites[0])).not.toContain('vendor/raw/responses')
-  expect(JSON.stringify(state.agentWrites[0])).not.toContain('gitlab-team')
-
-  await page.goto(`/workspace-config.html?view=${encodeURIComponent('/agents?agent=inherits-team-defaults&studioTab=meta')}`)
-  await expect(page.getByTestId('agent-inherit-default-switch')).toHaveAttribute('aria-checked', 'true')
-  await expect(page.getByTestId('agent-inherit-default')).toHaveCount(1)
-  const inheritedCard = page.getByTestId('agent-inherit-default').getByTestId('model-binding-inherited-summary')
-  await expect(inheritedCard).toContainText('Codex')
-  await expect(inheritedCard).toContainText('工作区默认')
-  await expect(inheritedCard).not.toContainText('Team Codex default')
-  await expect(inheritedCard.locator('[title="Team Codex default"]')).toHaveCount(1)
-  for (const id of ['agent-inherit-model', 'model-binding-configuration-select', 'meta-config-root', 'meta-workspace-dir', 'agent-git-credential-picker']) await expect(page.getByTestId(id)).toHaveCount(0)
-  await page.setViewportSize({ width: 1440, height: 960 })
-  const card = page.getByTestId('agent-inherit-default')
-  const cardSize = () => card.evaluate(element => {
-    const { width, height } = element.getBoundingClientRect()
-    return { width, height }
-  })
-  const inheritedSize = await cardSize()
-  expect(inheritedSize.height).toBe(120)
-  await expect(inheritedCard.locator('[data-provider-logo="codex"]')).toBeVisible()
-  await mkdir(testInfo.outputDir, { recursive: true })
-  await page.screenshot({ path: testInfo.outputPath('agent-inherit-card-on-desktop.png'), fullPage: true, animations: 'disabled' })
-  await page.getByTestId('agent-inherit-default-switch').click()
-  await expect(page.getByTestId('agent-inherit-default-switch')).toHaveAttribute('aria-checked', 'false')
-  await expect(card.getByTestId('agent-inherit-custom-summary')).toContainText('自定义配置')
-  await expect(card.getByTestId('agent-inherit-custom-summary')).toContainText('仅用于当前 Agent')
-  await expect(inheritedCard).toHaveCount(0)
-  await expect(page.getByTestId('model-binding-configuration-select')).toBeVisible()
-  for (const id of ['meta-config-root', 'meta-workspace-dir', 'agent-credential-bindings']) await expect(page.getByTestId(id)).toHaveCount(0)
-  await expect(page.getByTestId('agent-runtime-bindings').locator('a[href="/settings/credentials"]')).toHaveCount(0)
-  await expect.poll(cardSize).toEqual(inheritedSize)
-  await page.screenshot({ path: testInfo.outputPath('agent-inherit-card-off-desktop.png'), fullPage: true, animations: 'disabled' })
-  await page.getByTestId('agent-inherit-default-switch').click()
-  await expect(page.getByTestId('agent-inherit-default-switch')).toHaveAttribute('aria-checked', 'true')
-  await expect(card.getByTestId('agent-inherit-custom-summary')).toHaveCount(0)
-  await expect(inheritedCard.locator('[data-provider-logo="codex"]')).toBeVisible()
-  await expect(inheritedCard).toContainText('工作区默认')
-  await expect.poll(cardSize).toEqual(inheritedSize)
-  await captureRuntimeBindings(page, 'agent-inherit-model', testInfo)
+test('Shared settings only offer resources shared by agents', async ({ page }) => {
+  const state = await setup(page, [])
+  await page.goto(`/installation-config.html?view=${encodeURIComponent('/agents?view=defaults')}`)
+  await expect(page.getByTestId('shared-agent-subtab-mcp')).toBeVisible()
+  await expect(page.getByTestId('shared-agent-subtab-meta')).toHaveCount(0)
+  await expect(page.getByTestId('model-binding-editor')).toHaveCount(0)
+  expect(state.sharedWrites).toHaveLength(0)
 })
 
-test('Agent defaults distinguish the default configuration from the configurations allowed for switching', async ({ page }, testInfo) => {
+test('Agent distinguishes the default configuration from the configurations allowed for switching', async ({ page }, testInfo) => {
   test.setTimeout(60_000)
   const primary = connection('responses-service', 'openai-responses', 'vendor/responses')
   const additional = connection('chat-service', 'openai-chat-completions', 'vendor/chat')
@@ -446,13 +354,12 @@ test('Agent defaults distinguish the default configuration from the configuratio
     { id: 'team-opencode', name: 'Team OpenCode', backend: 'opencode', binding: { kind: 'connection', connectionId: additional.id, modelId: additional.models[0]!.id }, state: 'active', revision: 1 },
     { id: 'disabled-group', name: 'Disabled team model', backend: 'codex', binding: { kind: 'connection', connectionId: primary.id, modelId: primary.models[0]!.id }, state: 'disabled', revision: 1 },
   )
-  state.agents.push({ name: 'Solo', acpBackend: 'codex', inheritModel: true, files: [], mcp: [], env: {}, layout: {} })
-  const openDefaults = async (theme = 'light', lang = 'zh-CN') => {
-    await page.goto(`/workspace-config.html?view=${encodeURIComponent('/agents?view=defaults')}&theme=${theme}&lang=${lang}`)
-    await page.getByTestId('shared-agent-subtab-meta').click()
+  state.agents.push({ name: 'Conversation', acpBackend: 'codex', files: [], mcp: [], env: {}, layout: {} })
+  const openAgent = async (theme = 'light', lang = 'zh-CN') => {
+    await page.goto(`/installation-config.html?view=${encodeURIComponent('/agents?agent=Conversation&studioTab=meta')}&theme=${theme}&lang=${lang}`)
   }
   await page.setViewportSize({ width: 1440, height: 960 })
-  await openDefaults()
+  await openAgent()
   const scope = page.getByTestId('model-binding-scope')
   await expect(scope).toHaveAccessibleName('允许切换的配置范围')
   const useAll = page.getByTestId('model-binding-all-configurations')
@@ -462,7 +369,6 @@ test('Agent defaults distinguish the default configuration from the configuratio
   await expect(useAll).toHaveAttribute('title', '先选择默认使用的模型配置')
   await expect(page.getByTestId('model-binding-no-default')).toHaveText('选择默认使用的模型配置后，可以添加其他配置，或使用系统中全部已启用配置。')
   await chooseBoundConfiguration(page, 'team-codex')
-  await expect(page.getByTestId('default-model-reset')).toBeVisible()
   await expect(scope.getByRole('radio')).toHaveText(['全部已启用配置', '仅选定配置'])
   await expect(useAll).toHaveAccessibleName('全部已启用配置')
   await expect(useAll).toBeEnabled()
@@ -471,7 +377,7 @@ test('Agent defaults distinguish the default configuration from the configuratio
   const startupDefault = page.getByTestId('model-binding-startup-default')
   const defaultSelect = startupDefault.locator('[data-test="app-select-trigger"]')
   await expect(defaultSelect).toHaveAccessibleName('默认使用的模型配置')
-  await expect(startupDefault).toContainText('新会话和工作流节点默认使用此配置中的工具和模型。')
+  await expect(startupDefault).toContainText('新会话默认使用此配置中的工具和模型。')
   await expect(page.getByTestId('model-binding-available')).toContainText('选择会话中可切换到的模型配置，可包含不同工具。')
   await expect(page.getByTestId('model-binding-default-row')).toContainText('Team Codex default')
   await expect(page.getByTestId('model-binding-default-row').getByTestId('model-binding-startup-tag')).toHaveText('默认使用')
@@ -487,7 +393,6 @@ test('Agent defaults distinguish the default configuration from the configuratio
   await expect(allGroups).toContainText('包含系统中所有已启用的模型配置，可跨工具切换；之后新增的配置也会自动加入。')
   await expect(allGroups.locator('[data-icon="layers"]')).toBeVisible()
   await expect(allGroups.locator('[data-provider-logo]')).toHaveCount(0)
-  await expect(allGroups.getByTestId('model-binding-inherited-groups')).toHaveCount(0)
   await expect(allGroups).not.toContainText('Team Codex default')
   await expect(allGroups).not.toContainText('Team OpenCode')
   await expect(allGroups).not.toContainText('Disabled team model')
@@ -496,20 +401,18 @@ test('Agent defaults distinguish the default configuration from the configuratio
   await expect(page.getByTestId('model-binding-configuration-select')).toContainText('Team Codex default')
   await expect(page.getByTestId('model-binding-groups')).toHaveCount(0)
   await expect(page.getByTestId('model-binding-add-select')).toHaveCount(0)
-  await page.getByTestId('shared-agent-save').click()
-  await expect.poll(() => state.sharedWrites.length).toBe(1)
-  expect(state.sharedWrites[0]).toMatchObject({
+  await page.locator('[data-test="studio-save"]:visible').click()
+  await expect.poll(() => state.agentWrites.length).toBe(1)
+  expect(state.agentWrites[0]).toMatchObject({
     acpBackend: 'codex',
     modelBinding: { kind: 'configuration', configurationId: 'team-codex', allConfigurations: true },
   })
-  expect(state.sharedWrites[0]!.modelBinding).not.toHaveProperty('configurationIds')
+  expect(state.agentWrites[0]!.modelBinding).not.toHaveProperty('configurationIds')
 
   await page.reload()
-  await page.getByTestId('shared-agent-subtab-meta').click()
   await expect(useAll).toHaveAttribute('aria-checked', 'true')
   await expect(allGroups.locator('[data-icon="layers"]')).toBeVisible()
   await expect(allGroups.locator('[data-provider-logo]')).toHaveCount(0)
-  await expect(allGroups.getByTestId('model-binding-inherited-groups')).toHaveCount(0)
   await expect(allGroups).not.toContainText('Team Codex default')
   await expect(allGroups).not.toContainText('Team OpenCode')
   await expect(defaultSelect).toBeVisible()
@@ -517,10 +420,16 @@ test('Agent defaults distinguish the default configuration from the configuratio
   const editor = page.getByTestId('model-binding-editor')
   for (const lang of ['zh-CN', 'en']) {
     for (const theme of ['light', 'dark']) {
-      await openDefaults(theme, lang)
+      await page.setViewportSize({ width: 1440, height: 960 })
+      await openAgent(theme, lang)
       await expect(scope.getByRole('radio')).toHaveText(lang === 'en' ? ['All active configurations', 'Selected configurations'] : ['全部已启用配置', '仅选定配置'])
       for (const width of [1440, 390]) {
         await page.setViewportSize({ width, height: 960 })
+        if (width === 390) {
+          await expect(page.getByTestId('studio-mobile-back-files')).toBeVisible()
+          await expect(editor).toHaveCount(0)
+          continue
+        }
         await scope.scrollIntoViewIfNeeded()
         for (const target of [scope, useAll, useSelected, defaultSelect, allGroups, editor]) {
           await expect(target).toBeVisible()
@@ -529,32 +438,22 @@ test('Agent defaults distinguish the default configuration from the configuratio
           expect(box.x + box.width).toBeLessThanOrEqual(width)
         }
         for (const option of [useAll, useSelected]) expect(await option.evaluate(element => element.scrollWidth <= element.clientWidth && element.scrollHeight <= element.clientHeight)).toBe(true)
-        expect((await scope.boundingBox())!.height).toBeLessThanOrEqual(width === 390 ? 44 : 30)
-        if (width === 390) {
-          const segment = (await scope.boundingBox())!
-          const select = (await defaultSelect.boundingBox())!
-          expect(Math.abs(segment.width - select.width)).toBeLessThanOrEqual(1)
-        }
+        expect((await scope.boundingBox())!.height).toBeLessThanOrEqual(30)
         await page.screenshot({ path: testInfo.outputPath(`agent-all-model-configurations-${lang}-${theme}-${width}.png`), fullPage: true, animations: 'disabled' })
       }
     }
   }
   await page.setViewportSize({ width: 1440, height: 960 })
 
-  await page.goto(`/workspace-config.html?view=${encodeURIComponent('/agents?agent=Solo&studioTab=meta')}`)
-  const inherited = page.getByTestId('agent-inherit-default').getByTestId('model-binding-inherited-summary')
-  await expect(inherited.getByTestId('model-binding-all-summary')).toHaveText('使用全部已启用配置')
-  await expect(inherited.locator('[data-icon="layers"]')).toBeVisible()
-  await expect(inherited.locator('[data-provider-logo]')).toHaveCount(0)
-  await expect(inherited).toContainText('工作区默认 · 默认使用的模型配置：Team Codex default')
+  await page.goto(`/installation-config.html?view=${encodeURIComponent('/agents?agent=Conversation&studioTab=meta')}`)
+  await expect(allGroups).toBeVisible()
 
-  // A group created after the defaults were saved must be inherited too.
+  // All active configurations also includes newly created groups.
   state.configurations.push({ id: 'team-later', name: 'Team later model', backend: 'deepseek_harness', binding: { kind: 'connection', connectionId: later.id, modelId: later.models[0]!.id }, state: 'active', revision: 1 })
-  await page.goto('/workspace-config.html?view=/dashboard')
-  await page.getByRole('tab', { name: 'Solo', exact: true }).click()
-  const trigger = page.getByTestId('solo-model-select-trigger')
+  await page.goto('/installation-config.html?view=/dashboard')
+  const trigger = page.getByTestId('conversation-model-select-trigger')
   await trigger.click()
-  const option = (id: string, modelId: string) => page.getByTestId(`solo-model-option-@group:${JSON.stringify([id, modelId])}`)
+  const option = (id: string, modelId: string) => page.getByTestId(`conversation-model-option-@group:${JSON.stringify([id, modelId])}`)
   await expect(option('team-codex', primary.models[0]!.id)).toBeEnabled()
   await expect(option('team-opencode', additional.models[0]!.id)).toBeEnabled()
   await expect(option('team-later', later.models[0]!.id)).toBeEnabled()
@@ -563,7 +462,7 @@ test('Agent defaults distinguish the default configuration from the configuratio
   await expect(trigger).toContainText(later.models[0]!.name)
   await expect(trigger).not.toContainText('Team later model')
 
-  await openDefaults()
+  await openAgent()
   const beforeSelected = await top()
   await useSelected.click()
   await expect(useAll).toHaveAttribute('aria-checked', 'false')
@@ -575,15 +474,15 @@ test('Agent defaults distinguish the default configuration from the configuratio
   await expect(page.getByTestId('model-binding-add-select')).toBeVisible()
   await expect(page.getByTestId('model-binding-add-select')).toContainText('添加模型配置')
   await page.screenshot({ path: testInfo.outputPath('agent-selected-model-groups-1440.png'), fullPage: true, animations: 'disabled' })
-  await page.getByTestId('shared-agent-save').click()
-  await expect.poll(() => state.sharedWrites.length).toBe(2)
-  expect(state.sharedWrites[1]!.modelBinding).toEqual({ kind: 'configuration', configurationId: 'team-codex' })
-  await page.goto('/workspace-config.html?view=/dashboard')
+  await page.locator('[data-test="studio-save"]:visible').click()
+  await expect.poll(() => state.agentWrites.length).toBe(2)
+  expect(state.agentWrites[1]!.modelBinding).toEqual({ kind: 'configuration', configurationId: 'team-codex' })
+  await page.goto('/installation-config.html?view=/dashboard')
   await trigger.click()
-  await expect(page.getByTestId(`solo-model-option-${primary.models[0]!.id}`)).toBeEnabled()
-  await expect(page.getByTestId('solo-model-select-panel').getByRole('option')).toHaveCount(1)
-  await expect(page.getByTestId('solo-model-select-panel')).not.toContainText('Team OpenCode')
-  await expect(page.getByTestId('solo-model-select-panel')).not.toContainText('Team later model')
+  await expect(page.getByTestId(`conversation-model-option-${primary.models[0]!.id}`)).toBeEnabled()
+  await expect(page.getByTestId('conversation-model-select-panel').getByRole('option')).toHaveCount(1)
+  await expect(page.getByTestId('conversation-model-select-panel')).not.toContainText('Team OpenCode')
+  await expect(page.getByTestId('conversation-model-select-panel')).not.toContainText('Team later model')
 })
 
 test('API accounts offer the provider model catalog and persist only the chosen primary and auxiliary models', async ({ page }, testInfo) => {
@@ -594,6 +493,10 @@ test('API accounts offer the provider model catalog and persist only the chosen 
   const unusedHunyuan = { id: 'hy3-pro', name: 'TokenHub HY', source: 'discovered' }
   const state = await setup(page, [saved])
   state.modelCatalogs[saved.id] = { models: [primary, auxiliary, unused, unusedHunyuan] }
+  await page.route(`**/api/installation/model-connections/${saved.id}/models`, route => route.fulfill({
+    status: 502,
+    json: { code: 'model_discovery_failed', message: 'The models for this connection could not be loaded.' },
+  }), { times: 1 })
   await openCredentials(page)
   await page.getByTestId('credentials-tab-models').click()
   await addModelConfiguration(page)
@@ -603,6 +506,8 @@ test('API accounts offer the provider model catalog and persist only the chosen 
   await chooseCredential(page, `connection:${saved.id}`)
   expect(state.modelCatalogReads).toHaveLength(0)
   await page.getByTestId('model-configuration-next').click()
+  await expect(page.getByTestId('model-configuration-model-catalog')).toContainText('暂时无法读取模型')
+  await page.getByTestId('model-configuration-refresh-models').click()
   await expect.poll(() => state.modelCatalogReads).toEqual([saved.id])
   const field = page.getByTestId('model-configuration-model-id')
   await expect(field.locator('[data-test="app-select-trigger"]')).not.toContainText(primary.name)
@@ -721,24 +626,24 @@ for (const backend of ['opencode', 'deepseek_harness']) {
   test(`${backend} saves its official authorization and binds an Agent without an API connection`, async ({ page }) => {
     const state = await setup(page)
     await openCredentials(page)
-    await page.getByTestId('workspace-credential-create').click()
-    await page.getByTestId('workspace-add-credential').click()
+    await page.getByTestId('installation-credential-create').click()
+    await page.getByTestId('installation-add-credential').click()
     await page.getByTestId(`credential-kind-${backend}`).click()
-    await page.getByTestId('workspace-credential-create-next').click()
+    await page.getByTestId('installation-credential-create-next').click()
     await expect(page.getByTestId('model-credential-issuer')).toHaveCount(0)
     await expect(page.getByTestId('model-credential-create-connection')).toHaveCount(0)
     await expect(page.getByTestId('model-credential-connection-base-url')).toHaveCount(0)
-    await expect(page.getByTestId('workspace-credential-create-value')).toHaveAttribute('type', 'password')
-    await page.getByTestId('workspace-credential-create-alias').fill(`Team ${backend} official account`)
-    await page.getByTestId('workspace-credential-create-value').fill('test-official-tool-key')
-    await page.getByTestId('workspace-credential-review-next').click()
+    await expect(page.getByTestId('installation-credential-create-value')).toHaveAttribute('type', 'password')
+    await page.getByTestId('installation-credential-create-alias').fill(`Team ${backend} official account`)
+    await page.getByTestId('installation-credential-create-value').fill('test-official-tool-key')
+    await page.getByTestId('installation-credential-review-next').click()
     await expect(page.getByRole('dialog')).not.toContainText('test-official-tool-key')
-    await page.getByTestId('workspace-credential-create-submit').click()
+    await page.getByTestId('installation-credential-create-submit').click()
     await expect(page.getByTestId('credentials-tab-credentials')).toHaveAttribute('aria-selected', 'true')
     await expect(page.getByTestId('model-configuration-form')).toHaveCount(0)
-    const saved = page.getByTestId('workspace-credential-section-coding').getByTestId('workspace-credential-row').filter({ hasText: `Team ${backend} official account` })
+    const saved = page.getByTestId('installation-credential-section-coding').getByTestId('installation-credential-row').filter({ hasText: `Team ${backend} official account` })
     await expect(saved).toBeVisible()
-    await expect(page.getByTestId('workspace-credential-section-api')).not.toContainText(`Team ${backend} official account`)
+    await expect(page.getByTestId('installation-credential-section-api')).not.toContainText(`Team ${backend} official account`)
     expect(state.keyWrites).toEqual([{ type: 'ai', purpose: 'tool_auth', toolId: backend, provider: backend, secretKind: 'api_key', envKey: backend === 'opencode' ? 'GRASP_OPENCODE_API_KEY' : 'GRASP_DEEPSEEK_API_KEY', name: `Team ${backend} official account`, value: 'test-official-tool-key' }])
     expect(state.connectionWrites).toHaveLength(0)
 
@@ -805,7 +710,7 @@ test('model wizard preserves selections on Back and handles an incompatible tool
   await expect(page.getByTestId('model-configuration-next')).toBeDisabled()
   await page.getByTestId('model-configuration-add-credential').click()
   await expect(page.getByTestId('credentials-tab-models')).toHaveAttribute('aria-selected', 'true')
-  await expect(page.getByTestId('workspace-credential-create-form')).toHaveAttribute('data-credential-step', '1')
+  await expect(page.getByTestId('installation-credential-create-form')).toHaveAttribute('data-credential-step', '1')
   await expect(page.getByTestId('model-configuration-form')).toHaveCount(0)
   await page.getByRole('dialog').locator('button[aria-label="关闭"]').click()
   await expect(page.getByTestId('model-configuration-form')).toHaveAttribute('data-step', '2')
@@ -829,16 +734,16 @@ for (const backend of ['cursor', 'opencode', 'deepseek_harness']) {
     await expect(page.getByTestId('model-configuration-credentials-empty')).toBeVisible()
     await page.getByTestId('model-configuration-add-credential').click()
     await expect(page.getByTestId('credentials-tab-models')).toHaveAttribute('aria-selected', 'true')
-    await expect(page.getByTestId('workspace-credential-create-form')).toHaveAttribute('data-credential-step', '2')
+    await expect(page.getByTestId('installation-credential-create-form')).toHaveAttribute('data-credential-step', '2')
     await page.getByRole('dialog').locator('button[aria-label="关闭"]').click()
     await expect(page.getByTestId('model-configuration-form')).toHaveAttribute('data-step', '2')
     await page.getByTestId('model-configuration-add-credential').click()
-    await page.getByTestId('workspace-credential-create-alias').fill(`New ${backend} credential`)
+    await page.getByTestId('installation-credential-create-alias').fill(`New ${backend} credential`)
     await expect(page.getByTestId('model-credential-issuer')).toHaveCount(0)
     await expect(page.getByTestId('model-credential-connection-base-url')).toHaveCount(0)
-    await page.getByTestId('workspace-credential-create-value').fill('test-new-compatible-key')
-    await page.getByTestId('workspace-credential-review-next').click()
-    await page.getByTestId('workspace-credential-create-submit').click()
+    await page.getByTestId('installation-credential-create-value').fill('test-new-compatible-key')
+    await page.getByTestId('installation-credential-review-next').click()
+    await page.getByTestId('installation-credential-create-submit').click()
     await expect(page.getByTestId('model-configuration-form')).toHaveAttribute('data-step', '2')
     await expect(page.getByTestId('model-configuration-credential-choice').locator('[data-test="app-select-trigger"]')).toContainText(`New ${backend} credential`)
     await page.getByTestId('model-configuration-back').click()
@@ -856,23 +761,24 @@ for (const backend of ['cursor', 'opencode', 'deepseek_harness']) {
 }
 
 
-test('Solo Fast mode keeps the icons steady and persists independently of reasoning effort', async ({ page }, testInfo) => {
+test('Conversation Fast mode keeps the icons steady and persists independently of reasoning effort', async ({ page }, testInfo) => {
   const state = await setup(page)
   const modelId = 'gpt-6.2-sol'
   const efforts = ['low', 'medium', 'high', 'xhigh', 'max', 'ultra']
   state.credentials.push({ id: 'codex-login', name: 'Codex login', purpose: 'tool_auth', toolId: 'codex', provider: 'codex', secretKind: 'login_file', configured: true, enabled: true })
   state.configurations.push({ id: 'codex-fast', name: 'Codex', backend: 'codex', binding: { kind: 'platform', credentialId: 'codex-login', modelId, auxiliaryModelIds: ['gpt-6.2-astra'] }, state: 'active', revision: 1 })
-  state.agents.push({ name: 'Solo', acpBackend: 'codex', modelBinding: { kind: 'configuration', configurationId: 'codex-fast' }, files: [], mcp: [], env: {}, layout: {} })
+  state.agents.push({ name: 'Conversation', acpBackend: 'codex', modelBinding: { kind: 'configuration', configurationId: 'codex-fast' }, files: [], mcp: [], env: {}, layout: {} })
   await routeApi(page, '**/api/acp-backends/codex/models', route => route.fulfill({ json: { models: [
     { id: modelId, name: 'GPT-6.2 Sol', vendor: 'openai', efforts, serviceTiers: ['fast'] },
     { id: 'gpt-6.2-astra', name: 'GPT-6.2 Astra', vendor: 'openai', efforts, serviceTiers: ['fast'] },
   ] } }))
-  const session = { id: 'solo-fast', title: 'Fast task', agentName: 'Solo', userId: 'preview', status: 'running', createdAt: '', updatedAt: '', restarts: 0, busy: false, waiting: 0, repos: [], backend: 'codex', currentModelSet: true, currentModelId: modelId, currentConfigurationId: 'codex-fast', reasoningEffort: '', reasoningEfforts: efforts, serviceTier: '', serviceTiers: ['fast'] }
+  const session = { id: 'conversation-fast', title: 'Fast task', agentName: 'Conversation', userId: 'preview', status: 'running', createdAt: '', updatedAt: '', restarts: 0, busy: false, waiting: 0, repos: [], backend: 'codex', currentModelId: modelId, currentConfigurationId: 'codex-fast', reasoningEffort: '', reasoningEfforts: efforts, serviceTier: '', serviceTiers: ['fast'] }
   const writes: Record<string, unknown>[] = []
-  await routeApi(page, '**/api/solo/sessions**', async route => {
+  await routeApi(page, '**/api/conversations**', async route => {
     const path = new URL(route.request().url()).pathname
-    if (path === '/api/solo/sessions') return route.fulfill({ json: { sessions: [session], maxSandboxes: 8 } })
-    if (path.endsWith('/messages') || path.endsWith('/env')) return route.fulfill({ json: [] })
+    if (path === '/api/conversations') return route.fulfill({ json: { sessions: [session], maxSandboxes: 8 } })
+    if (path.endsWith('/messages')) return route.fulfill({ json: { messages: [], hasMore: false } })
+    if (path.endsWith('/env')) return route.fulfill({ json: [] })
     if (path.endsWith('/model')) {
       const body = route.request().postDataJSON()
       writes.push(body)
@@ -881,22 +787,22 @@ test('Solo Fast mode keeps the icons steady and persists independently of reason
     }
     return route.fulfill({ json: session })
   })
-  await page.routeWebSocket('**/api/solo/sessions/*/chat*', ws => ws.send(JSON.stringify({ type: 'session', event: 'queue_state', busy: false, items: [] })))
+  await page.routeWebSocket('**/api/conversations/*/chat*', ws => ws.send(JSON.stringify({ type: 'session', event: 'queue_state', streamId: 'stream', sessionGeneration: 1, revision: 1, busy: false, items: [] })))
   await page.setViewportSize({ width: 1280, height: 900 })
-  await page.goto('/workspace-config.html?view=/solo/solo-fast')
-  const trigger = page.getByTestId('solo-model-select-trigger')
+  await page.goto('/installation-config.html?view=/conversations/conversation-fast')
+  const trigger = page.getByTestId('conversation-model-select-trigger')
   await trigger.click()
   await settleVisualTransitions(page)
-  await page.screenshot({ path: testInfo.outputPath('solo-fast-menu-desktop.png'), animations: 'disabled' })
-  const entryIcon = page.getByTestId('solo-effort-open').locator('[data-icon="priority-bolt"]')
+  await page.screenshot({ path: testInfo.outputPath('conversation-fast-menu-desktop.png'), animations: 'disabled' })
+  const entryIcon = page.getByTestId('conversation-effort-open').locator('[data-icon="priority-bolt"]')
   expect((await entryIcon.boundingBox())!.width).toBeGreaterThanOrEqual(24)
-  await page.getByTestId('solo-effort-open').click()
+  await page.getByTestId('conversation-effort-open').click()
   await settleVisualTransitions(page)
-  const slider = page.getByTestId('solo-effort-slider')
-  const reset = page.getByTestId('solo-effort-reset')
+  const slider = page.getByTestId('conversation-effort-slider')
+  const reset = page.getByTestId('conversation-effort-reset')
   await expect(slider).toHaveValue('4')
   await expect(reset).toBeDisabled()
-  const fast = page.getByTestId('solo-fast-toggle')
+  const fast = page.getByTestId('conversation-fast-toggle')
   async function expectClearFastButton() {
     await expect(fast).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
     await expect(fast).toHaveCSS('border-width', '0px')
@@ -904,8 +810,8 @@ test('Solo Fast mode keeps the icons steady and persists independently of reason
   expect((await fast.boundingBox())!.width).toBeGreaterThanOrEqual(36)
   const icon = fast.locator('svg')
   const outline = icon.locator('path').first()
-  const fill = icon.locator('.solo-effort-bolt-fill')
-  const charge = icon.locator('.solo-effort-bolt-charge')
+  const fill = icon.locator('.conversation-effort-bolt-fill')
+  const charge = icon.locator('.conversation-effort-bolt-charge')
   async function expectMonochromeSweep() {
     const ink = await outline.evaluate(path => getComputedStyle(path).stroke)
     await expect(charge).toHaveCSS('fill', ink)
@@ -979,7 +885,7 @@ test('Solo Fast mode keeps the icons steady and persists independently of reason
   await expect(slider).toHaveValue('4')
   await slider.press('Home')
   await expect.poll(() => writes.at(-1)).toEqual({ reasoningEffort: 'low' })
-  const restoreIcon = reset.locator('.solo-effort-reset-icon')
+  const restoreIcon = reset.locator('.conversation-effort-reset-icon')
   const arrow = restoreIcon.locator('.motion-target')
   const restoreAtRest = await restoreIcon.boundingBox()
   expect(restoreAtRest).toMatchObject({ width: 14, height: 14 })
@@ -1007,29 +913,29 @@ test('Solo Fast mode keeps the icons steady and persists independently of reason
   await expect(fast).toHaveAttribute('aria-pressed', 'true')
   await fast.hover()
   await settleVisualTransitions(page)
-  await page.screenshot({ path: testInfo.outputPath('solo-fast-effort-desktop.png'), animations: 'disabled' })
+  await page.screenshot({ path: testInfo.outputPath('conversation-fast-effort-desktop.png'), animations: 'disabled' })
   await page.keyboard.press('Escape')
   await page.getByTestId('shell-theme-toggle').click()
   await trigger.click()
   await settleVisualTransitions(page)
-  await page.screenshot({ path: testInfo.outputPath('solo-fast-menu-desktop-dark.png'), animations: 'disabled' })
-  await page.getByTestId('solo-effort-open').click()
+  await page.screenshot({ path: testInfo.outputPath('conversation-fast-menu-desktop-dark.png'), animations: 'disabled' })
+  await page.getByTestId('conversation-effort-open').click()
   await fast.hover()
   await settleVisualTransitions(page)
   await expectMonochromeSweep()
-  await page.screenshot({ path: testInfo.outputPath('solo-fast-effort-desktop-dark.png'), animations: 'disabled' })
+  await page.screenshot({ path: testInfo.outputPath('conversation-fast-effort-desktop-dark.png'), animations: 'disabled' })
   await page.reload()
-  await expect(page.getByTestId('solo-model-fast-label')).toHaveText('Fast')
+  await expect(page.getByTestId('conversation-model-fast-label')).toHaveText('Fast')
   await trigger.click()
-  await page.getByTestId('solo-effort-open').click()
+  await page.getByTestId('conversation-effort-open').click()
   await expect(fast).toHaveAttribute('aria-pressed', 'true')
   await expect(slider).toHaveValue('5')
   await page.setViewportSize({ width: 390, height: 844 })
   await settleVisualTransitions(page)
-  const panel = await page.getByTestId('solo-model-select-panel').boundingBox()
+  const panel = await page.getByTestId('conversation-model-select-panel').boundingBox()
   expect(panel!.x).toBeGreaterThanOrEqual(0)
   expect(panel!.x + panel!.width).toBeLessThanOrEqual(390)
-  await page.screenshot({ path: testInfo.outputPath('solo-fast-effort-mobile.png'), animations: 'disabled' })
+  await page.screenshot({ path: testInfo.outputPath('conversation-fast-effort-mobile.png'), animations: 'disabled' })
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await fast.hover()
   await expect(icon).toHaveCSS('transition-duration', '0s')
@@ -1053,7 +959,7 @@ test('Solo Fast mode keeps the icons steady and persists independently of reason
   expect(writes.every(body => !Object.hasOwn(body, 'modelId'))).toBe(true)
 })
 
-test('Solo uses real model names and sends exact model IDs and advertised effort values', async ({ page }, testInfo) => {
+test('Conversation uses real model names and sends exact model IDs and advertised effort values', async ({ page }, testInfo) => {
   const primary = 'kimi-k3.1-pro'
   const auxiliary = 'kimi-k2.5'
   const service = {
@@ -1062,29 +968,30 @@ test('Solo uses real model names and sends exact model IDs and advertised effort
   }
   const state = await setup(page, [service])
   state.configurations.push({ id: 'kimi-config', name: 'TokenHub', backend: 'deepseek_harness', binding: { kind: 'connection', connectionId: service.id, modelId: primary, auxiliaryModelIds: [auxiliary] }, state: 'active', revision: 1 })
-  state.agents.push({ name: 'Solo', acpBackend: 'deepseek_harness', modelBinding: { kind: 'configuration', configurationId: 'kimi-config' }, files: [], mcp: [], env: {}, layout: {} })
-  const session = { id: 'solo-named-model', title: 'A Solo task', agentName: 'Solo', userId: 'preview', status: 'running', createdAt: '2026-10-26T00:00:00Z', updatedAt: '2026-10-26T00:00:00Z', restarts: 0, busy: false, waiting: 0, repos: [], initialModelId: '', currentModelId: '', currentModelSet: false, reasoningEffort: '', reasoningEfforts: ['low', 'high'] }
+  state.agents.push({ name: 'Conversation', acpBackend: 'deepseek_harness', modelBinding: { kind: 'configuration', configurationId: 'kimi-config' }, files: [], mcp: [], env: {}, layout: {} })
+  const session = { id: 'conversation-named-model', title: 'A Conversation task', agentName: 'Conversation', userId: 'preview', status: 'running', createdAt: '2026-10-26T00:00:00Z', updatedAt: '2026-10-26T00:00:00Z', restarts: 0, busy: false, waiting: 0, repos: [], initialModelId: '', currentModelId: '', reasoningEffort: '', reasoningEfforts: ['low', 'high'] }
   let createBody: Record<string, unknown> | undefined
   const modelWrites: Record<string, unknown>[] = []
-  await routeApi(page, '**/api/projects', route => route.fulfill({ json: [] }))
-  await routeApi(page, '**/api/solo/sessions**', async route => {
+  await routeApi(page, '**/api/repositories', route => route.fulfill({ json: [] }))
+  await routeApi(page, '**/api/conversations**', async route => {
     const pathname = new URL(route.request().url()).pathname
-    if (pathname === '/api/solo/sessions') {
+    if (pathname === '/api/conversations') {
       if (route.request().method() === 'POST') {
         createBody = route.request().postDataJSON()
         session.initialModelId = String(createBody?.initialModelId || '')
+        session.currentModelId = session.initialModelId
         session.reasoningEffort = String(createBody?.reasoningEffort || '')
         return route.fulfill({ json: session })
       }
       return route.fulfill({ json: { sessions: createBody ? [session] : [], maxSandboxes: 8 } })
     }
-    if (pathname.endsWith('/messages') || pathname.endsWith('/env')) return route.fulfill({ json: [] })
+    if (pathname.endsWith('/messages')) return route.fulfill({ json: { messages: [], hasMore: false } })
+    if (pathname.endsWith('/env')) return route.fulfill({ json: [] })
     if (pathname.endsWith('/model')) {
       const body = route.request().postDataJSON() as Record<string, unknown>
       modelWrites.push(body)
       if (Object.hasOwn(body, 'modelId')) {
         session.currentModelId = String(body.modelId || '')
-        session.currentModelSet = true
         session.reasoningEfforts = session.currentModelId === auxiliary ? [] : ['low', 'high']
         if (!session.reasoningEfforts.includes(session.reasoningEffort)) session.reasoningEffort = ''
       }
@@ -1093,11 +1000,10 @@ test('Solo uses real model names and sends exact model IDs and advertised effort
     }
     return route.fulfill({ json: session })
   })
-  await page.routeWebSocket('**/api/solo/sessions/*/chat*', ws => ws.send(JSON.stringify({ type: 'session', event: 'queue_state', busy: false, items: [] })))
-  await page.addInitScript(() => localStorage.setItem('grasp.home.mode', 'solo'))
+  await page.routeWebSocket('**/api/conversations/*/chat*', ws => ws.send(JSON.stringify({ type: 'session', event: 'queue_state', streamId: 'stream', sessionGeneration: 1, revision: 1, busy: false, items: [] })))
   await page.setViewportSize({ width: 1280, height: 900 })
-  await page.goto('/workspace-config.html?view=/dashboard')
-  const trigger = page.getByTestId('solo-model-select-trigger')
+  await page.goto('/installation-config.html?view=/dashboard')
+  const trigger = page.getByTestId('conversation-model-select-trigger')
   const expectModelPill = async (framed = true) => {
     await expect(trigger.locator('[data-vendor-mark="kimi"] img')).toBeVisible()
     await expect(trigger.locator('[data-vendor-mark="deepseek_harness"]')).toHaveCount(0)
@@ -1116,38 +1022,41 @@ test('Solo uses real model names and sends exact model IDs and advertised effort
   await expect(trigger).not.toContainText(primary)
   await expectModelPill()
   await trigger.click()
-  await expect(page.getByTestId(`solo-model-option-${primary}`)).toContainText('Kimi upstream model')
-  await expect(page.getByTestId('solo-model-select-panel')).not.toContainText(primary)
-  await expect(page.getByTestId('solo-model-select-panel')).not.toContainText(auxiliary)
+  await expect(page.getByTestId(`conversation-model-option-${primary}`)).toContainText('Kimi upstream model')
+  await expect(page.getByTestId('conversation-model-select-panel')).not.toContainText(primary)
+  await expect(page.getByTestId('conversation-model-select-panel')).not.toContainText(auxiliary)
   await settleVisualTransitions(page)
-  await page.screenshot({ path: testInfo.outputPath('solo-model-menu-home-light.png'), animations: 'disabled' })
-  await page.getByTestId('solo-effort-open').click()
-  const slider = page.getByTestId('solo-effort-slider')
+  await page.screenshot({ path: testInfo.outputPath('conversation-model-menu-home-light.png'), animations: 'disabled' })
+  await page.getByTestId('conversation-effort-open').click()
+  const slider = page.getByTestId('conversation-effort-slider')
   await expect(slider).toHaveAttribute('max', '1')
   await expect(slider).toHaveValue('1')
-  await expect(page.getByTestId('solo-effort-option-ultra')).toHaveCount(0)
-  await expect(page.locator('button[data-testid^="solo-effort-option-"]')).toHaveCount(0)
+  await expect(page.getByTestId('conversation-effort-option-ultra')).toHaveCount(0)
+  await expect(page.locator('button[data-testid^="conversation-effort-option-"]')).toHaveCount(0)
   await settleVisualTransitions(page)
-  await page.screenshot({ path: testInfo.outputPath('solo-model-effort-home.png'), animations: 'disabled' })
+  await page.screenshot({ path: testInfo.outputPath('conversation-model-effort-home.png'), animations: 'disabled' })
   await page.keyboard.press('Escape')
   await page.getByTestId('shell-theme-toggle').click()
   await settleVisualTransitions(page)
   await expectModelPill()
   await trigger.click()
-  await expect(page.getByTestId('solo-model-select-panel')).not.toContainText(primary)
+  await expect(page.getByTestId('conversation-model-select-panel')).not.toContainText(primary)
   await settleVisualTransitions(page)
-  await page.screenshot({ path: testInfo.outputPath('solo-model-menu-home-dark.png'), animations: 'disabled' })
-  await page.getByTestId('solo-effort-open').click()
+  await page.screenshot({ path: testInfo.outputPath('conversation-model-menu-home-dark.png'), animations: 'disabled' })
+  await page.getByTestId('conversation-effort-open').click()
   await expect(slider).toHaveValue('1')
   await settleVisualTransitions(page)
-  await page.screenshot({ path: testInfo.outputPath('solo-model-effort-home-dark.png'), animations: 'disabled' })
+  await page.screenshot({ path: testInfo.outputPath('conversation-model-effort-home-dark.png'), animations: 'disabled' })
   await page.keyboard.press('Escape')
   await page.getByTestId('shell-theme-toggle').click()
   await settleVisualTransitions(page)
-  await page.getByTestId('home-composer-input').fill('Use the named model')
-  await page.getByTestId('home-composer-send').click()
-  await expect(page.getByTestId('solo-session-pane')).toBeVisible()
-  expect(createBody).toMatchObject({ agentName: 'Solo', reasoningEffort: 'high' })
+  await routeApi(page, '**/api/projects/*/spaces', route => route.fulfill({
+    json: { id: 'task', projectId: 'notes', taskId:'task',kind:'default',revision:1, name: 'Use the named model', ready: true, repos: [] },
+  }))
+  await page.getByTestId('home-input').fill('Use the named model')
+  await page.getByTestId('home-send').click()
+  await expect(page.getByTestId('conversation-session-pane')).toBeVisible()
+  expect(createBody).toMatchObject({ agentName: 'Conversation', reasoningEffort: 'high' })
   expect(createBody).not.toHaveProperty('initialModelId')
   await expect(trigger).toContainText('Kimi upstream model')
   await expect(trigger).not.toContainText('TokenHub')
@@ -1155,30 +1064,30 @@ test('Solo uses real model names and sends exact model IDs and advertised effort
   await expectModelPill(false)
   await trigger.click()
   await expectModelPill(false)
-  await expect(page.getByTestId('solo-model-select-panel')).not.toContainText(primary)
-  await page.getByTestId('solo-effort-open').click()
-  await expect(page.getByTestId('solo-effort-slider')).toHaveValue('1')
-  await page.getByTestId('solo-effort-slider').press('Home')
+  await expect(page.getByTestId('conversation-model-select-panel')).not.toContainText(primary)
+  await page.getByTestId('conversation-effort-open').click()
+  await expect(page.getByTestId('conversation-effort-slider')).toHaveValue('1')
+  await page.getByTestId('conversation-effort-slider').press('Home')
   await expect.poll(() => modelWrites.at(-1)).toEqual({ reasoningEffort: 'low' })
-  await page.getByTestId('solo-effort-slider').press('End')
+  await page.getByTestId('conversation-effort-slider').press('End')
   await expect.poll(() => modelWrites.at(-1)).toEqual({ reasoningEffort: 'high' })
-  await page.getByTestId('solo-effort-slider').press('Home')
-  await page.getByTestId('solo-effort-reset').click()
+  await page.getByTestId('conversation-effort-slider').press('Home')
+  await page.getByTestId('conversation-effort-reset').click()
   await expect.poll(() => modelWrites.at(-1)).toEqual({ reasoningEffort: 'high' })
   await page.setViewportSize({ width: 390, height: 900 })
   await expect.poll(async () => {
-    const box = await page.getByTestId('solo-model-select-panel').boundingBox()
+    const box = await page.getByTestId('conversation-model-select-panel').boundingBox()
     return box ? box.x + box.width : Number.POSITIVE_INFINITY
   }).toBeLessThanOrEqual(391)
-  const panel = await page.getByTestId('solo-model-select-panel').boundingBox()
+  const panel = await page.getByTestId('conversation-model-select-panel').boundingBox()
   expect(panel!.x).toBeGreaterThanOrEqual(0)
   await settleVisualTransitions(page)
-  await page.screenshot({ path: testInfo.outputPath('solo-model-effort-session-mobile.png'), animations: 'disabled' })
-  await page.getByTestId('solo-effort-back').click()
-  await page.getByTestId(`solo-model-option-${auxiliary}`).click()
+  await page.screenshot({ path: testInfo.outputPath('conversation-model-effort-session-mobile.png'), animations: 'disabled' })
+  await page.getByTestId('conversation-effort-back').click()
+  await page.getByTestId(`conversation-model-option-${auxiliary}`).click()
   await expect.poll(() => modelWrites.at(-1)?.modelId).toBe(auxiliary)
   await expect(trigger).toContainText('Kimi 2.5')
-  await expect(page.getByTestId('solo-model-effort-label')).toHaveCount(0)
+  await expect(page.getByTestId('conversation-model-effort-label')).toHaveCount(0)
 })
 
 for (const scenario of [
@@ -1186,16 +1095,16 @@ for (const scenario of [
   { backend: 'claude_code', theme: 'dark', width: 1280, ending: 'error' },
   { backend: 'deepseek_harness', theme: 'light', width: 390, ending: 'cancel' },
 ] as const) {
-  test(`Solo activity remains visible between CLI events (${scenario.backend})`, async ({ page }, testInfo) => {
+  test(`Conversation activity remains visible between CLI events (${scenario.backend})`, async ({ page }, testInfo) => {
     const state = await setup(page)
-    state.agents.push({ name: 'Solo', acpBackend: scenario.backend, files: [], mcp: [], env: {}, layout: {} })
-    const session = { id: 'solo-activity', title: '分析项目', agentName: 'Solo', userId: 'preview', status: 'running', createdAt: '2026-10-27T00:00:00Z', updatedAt: '2026-10-27T00:00:00Z', restarts: 0, busy: false, waiting: 0, repos: [] }
+    state.agents.push({ name: 'Conversation', acpBackend: scenario.backend, files: [], mcp: [], env: {}, layout: {} })
+    const session = { id: 'conversation-activity', title: '分析项目', agentName: 'Conversation', userId: 'preview', status: 'running', createdAt: '2026-10-27T00:00:00Z', updatedAt: '2026-10-27T00:00:00Z', restarts: 0, busy: false, waiting: 0, repos: [] }
     let history: Record<string, unknown>[] = []
     let socket: WebSocketRoute | undefined
     let connections = 0
     let cancelled = false
     const emit = (frame: Record<string, unknown>) => {
-      if (!socket) throw new Error('Solo socket has not opened')
+      if (!socket) throw new Error('Conversation socket has not opened')
       socket.send(JSON.stringify(frame))
     }
     const update = (body: Record<string, unknown>) => emit({ type: 'acp', data: { op: 'event', data: { type: 'session_update', update: body } } })
@@ -1206,20 +1115,20 @@ for (const scenario of [
         { id: 'answer', sessionId: session.id, role: 'assistant', content: '正在整理分析结果。', status: ending === 'error' ? 'failed' : ending === 'cancel' ? 'stopped' : 'ok', error: ending === 'error' ? 'Model connection failed' : undefined, createdAt: session.updatedAt },
       ]
       emit(ending === 'error'
-        ? { type: 'session', event: 'error', message: 'Model connection failed' }
-        : { type: 'session', event: 'turn_done', interrupted: ending === 'cancel' })
+        ? { type: 'session', event: 'error', sessionGeneration: 1, revision: 3, message: 'Model connection failed' }
+        : { type: 'session', event: 'turn_done', sessionGeneration: 1, revision: 3, interrupted: ending === 'cancel' })
     }
-    await routeApi(page, '**/api/solo/sessions**', async route => {
+    await routeApi(page, '**/api/conversations**', async route => {
       const pathname = new URL(route.request().url()).pathname
-      if (pathname === '/api/solo/sessions') return route.fulfill({ json: { sessions: [session], maxSandboxes: 8 } })
-      if (pathname.endsWith('/messages')) return route.fulfill({ json: history })
+      if (pathname === '/api/conversations') return route.fulfill({ json: { sessions: [session], maxSandboxes: 8 } })
+      if (pathname.endsWith('/messages')) return route.fulfill({ json: { messages: history, hasMore: false } })
       if (pathname.endsWith('/env')) return route.fulfill({ json: [] })
       return route.fulfill({ json: session })
     })
-    await page.routeWebSocket('**/api/solo/sessions/*/chat*', ws => {
+    await page.routeWebSocket('**/api/conversations/*/chat*', ws => {
       socket = ws
       connections++
-      ws.send(JSON.stringify({ type: 'session', event: 'queue_state', busy: session.busy, phase: session.busy ? 'running' : '', items: [] }))
+      ws.send(JSON.stringify({ type: 'session', event: 'queue_state', streamId: 'stream', sessionGeneration: 1, revision: 1, busy: session.busy, phase: session.busy ? 'running' : '', items: [] }))
       ws.onMessage(message => {
         if (JSON.parse(String(message)).type === 'cancel') {
           cancelled = true
@@ -1228,14 +1137,14 @@ for (const scenario of [
       })
     })
     await page.setViewportSize({ width: scenario.width, height: 820 })
-    await page.goto(`/workspace-config.html?view=/solo/${session.id}&theme=${scenario.theme}`)
-    await expect(page.getByTestId('solo-session-pane')).toBeVisible()
+    await page.goto(`/installation-config.html?view=/conversations/${session.id}&theme=${scenario.theme}`)
+    await expect(page.getByTestId('conversation-session-pane')).toBeVisible()
     await expect.poll(() => connections).toBe(1)
-    const activity = page.getByTestId('solo-agent-activity')
+    const activity = page.getByTestId('conversation-agent-activity')
     await expect(activity).toHaveCount(0)
 
     session.busy = true
-    emit({ type: 'session', event: 'turn_begin', item: { id: 'question', text: '分析这个项目', images: [] } })
+    emit({ type: 'session', event: 'turn_begin', sessionGeneration: 1, revision: 2, item: { id: 'question', text: '分析这个项目', images: [] } })
     await expect(activity).toHaveAttribute('role', 'status')
     await expect(activity).toHaveText('等待沙箱就绪…')
     emit({ type: 'session', event: 'phase', phase: 'running' })
@@ -1247,7 +1156,7 @@ for (const scenario of [
     update({ sessionUpdate: 'tool_call_update', toolCallId: 'read-1', status: 'completed' })
     await expect(page.getByTestId('agent-tool-group')).toHaveAttribute('data-state', 'done')
     await expect(activity).toBeVisible()
-    await expect(page.getByTestId('solo-stop')).toBeVisible()
+    await expect(page.getByTestId('conversation-stop')).toBeVisible()
 
     // No new model events arrive here. The live cue must keep moving even
     // though the last tool truthfully has a completed checkmark.
@@ -1255,7 +1164,7 @@ for (const scenario of [
     const initialTime = await lamp.evaluate(el => Number(el.getAnimations()[0]?.currentTime ?? -1))
     expect(initialTime).toBeGreaterThanOrEqual(0)
     await expect.poll(() => lamp.evaluate(el => Number(el.getAnimations()[0]?.currentTime ?? -1))).toBeGreaterThan(initialTime)
-    await page.screenshot({ path: testInfo.outputPath(`solo-activity-${scenario.backend}-${scenario.theme}.png`) })
+    await page.screenshot({ path: testInfo.outputPath(`conversation-activity-${scenario.backend}-${scenario.theme}.png`) })
 
     if (scenario.backend === 'opencode') {
       await socket!.close({ code: 1012, reason: 'reconnect activity regression' })
@@ -1267,7 +1176,7 @@ for (const scenario of [
     await expect(page.getByTestId('agent-timeline-thought')).toContainText('继续检查项目结构。')
     await expect(activity).toBeVisible()
     update({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: '正在整理分析结果。' } })
-    await expect(page.getByTestId('solo-agent-message')).toHaveText('正在整理分析结果。')
+    await expect(page.getByTestId('conversation-agent-message')).toHaveText('正在整理分析结果。')
     await expect(activity).toBeVisible()
     update({ sessionUpdate: 'tool_call', toolCallId: 'read-2', title: 'Read', status: 'pending', rawInput: { file_path: 'package.json' } })
     await expect(page.getByTestId('agent-tool-group').last()).toHaveAttribute('data-state', 'running')
@@ -1277,18 +1186,18 @@ for (const scenario of [
     await expect(activity).toBeVisible()
 
     if (scenario.ending === 'cancel') {
-      await page.getByTestId('solo-stop').click()
+      await page.getByTestId('conversation-stop').click()
       await expect.poll(() => cancelled).toBe(true)
     } else finish(scenario.ending)
     await expect(activity).toHaveCount(0)
-    await expect(page.getByTestId('solo-stop')).toHaveCount(0)
-    await expect(page.getByTestId('solo-agent-message')).toHaveText('正在整理分析结果。')
-    if (scenario.ending === 'error') await expect(page.getByTestId('solo-transcript')).toContainText('Model connection failed')
-    if (scenario.ending === 'cancel') await expect(page.getByTestId('solo-transcript')).toContainText('已停止')
+    await expect(page.getByTestId('conversation-stop')).toHaveCount(0)
+    await expect(page.getByTestId('conversation-agent-message')).toHaveText('正在整理分析结果。')
+    if (scenario.ending === 'error') await expect(page.getByTestId('conversation-transcript')).toContainText('Model connection failed')
+    if (scenario.ending === 'cancel') await expect(page.getByTestId('conversation-transcript')).toContainText('已停止')
   })
 }
 
-test('Solo distinguishes equal model IDs across tools and synchronizes saved groups across tabs', async ({ page, context }) => {
+test('Conversation distinguishes equal model IDs across tools and synchronizes saved groups across tabs', async ({ page, context }) => {
   const modelId = 'vendor/shared-model'
   const first = { ...connection('account-a', 'openai-responses', modelId), models: [{ id: modelId, name: 'Shared real model', source: 'manual' }] }
   const second = { ...connection('account-b', 'openai-responses', modelId), models: [{ id: modelId, name: 'Shared real model', source: 'manual' }] }
@@ -1297,14 +1206,15 @@ test('Solo distinguishes equal model IDs across tools and synchronizes saved gro
     { id: 'group-a', name: 'Direct team', backend: 'codex', state: 'active', revision: 1, binding: { kind: 'connection', connectionId: first.id, modelId } },
     { id: 'group-b', name: 'Gateway team', backend: 'opencode', state: 'active', revision: 1, binding: { kind: 'connection', connectionId: second.id, modelId } },
   )
-  state.agents.push({ name: 'Solo', acpBackend: 'codex', modelBinding: { kind: 'configuration', configurationId: 'group-a', configurationIds: ['group-a', 'group-b'] }, files: [], mcp: [], env: {}, layout: {} })
-  const session = { id: 'multi-group', title: 'One continuous task', agentName: 'Solo', userId: 'preview', status: 'running', createdAt: '', updatedAt: '', restarts: 0, busy: false, waiting: 0, repos: [], currentModelSet: true, currentModelId: modelId, currentConfigurationId: 'group-a', backend: 'codex', reasoningEffort: '', reasoningEfforts: [] }
+  state.agents.push({ name: 'Conversation', acpBackend: 'codex', modelBinding: { kind: 'configuration', configurationId: 'group-a', configurationIds: ['group-a', 'group-b'] }, files: [], mcp: [], env: {}, layout: {} })
+  const session = { id: 'multi-group', title: 'One continuous task', agentName: 'Conversation', userId: 'preview', status: 'running', createdAt: '', updatedAt: '', restarts: 0, busy: false, waiting: 0, repos: [], currentModelId: modelId, currentConfigurationId: 'group-a', backend: 'codex', reasoningEffort: '', reasoningEfforts: [] }
   const writes: Record<string, unknown>[] = []
   async function mockSession(target: Page) {
-    await routeApi(target, '**/api/solo/sessions**', async route => {
+    await routeApi(target, '**/api/conversations**', async route => {
       const path = new URL(route.request().url()).pathname
-      if (path === '/api/solo/sessions') return route.fulfill({ json: { sessions: [session], maxSandboxes: 8 } })
-      if (path.endsWith('/messages') || path.endsWith('/env')) return route.fulfill({ json: [] })
+      if (path === '/api/conversations') return route.fulfill({ json: { sessions: [session], maxSandboxes: 8 } })
+      if (path.endsWith('/messages')) return route.fulfill({ json: { messages: [], hasMore: false } })
+      if (path.endsWith('/env')) return route.fulfill({ json: [] })
       if (path.endsWith('/model')) {
         const body = route.request().postDataJSON()
         writes.push(body)
@@ -1314,14 +1224,14 @@ test('Solo distinguishes equal model IDs across tools and synchronizes saved gro
       }
       return route.fulfill({ json: session })
     })
-    await target.routeWebSocket('**/api/solo/sessions/*/chat*', ws => ws.send(JSON.stringify({ type: 'session', event: 'queue_state', busy: false, items: [] })))
+    await target.routeWebSocket('**/api/conversations/*/chat*', ws => ws.send(JSON.stringify({ type: 'session', event: 'queue_state', streamId: 'stream', sessionGeneration: 1, revision: 1, busy: false, items: [] })))
   }
   await mockSession(page)
-  await page.goto('/workspace-config.html?view=/solo/multi-group')
-  const trigger = page.getByTestId('solo-model-select-trigger')
+  await page.goto('/installation-config.html?view=/conversations/multi-group')
+  const trigger = page.getByTestId('conversation-model-select-trigger')
   await trigger.click()
   await expect(page.getByRole('option').filter({ hasText: 'Shared real model' })).toHaveCount(2)
-  const optionId = `solo-model-option-@group:${JSON.stringify(['group-b', modelId])}`
+  const optionId = `conversation-model-option-@group:${JSON.stringify(['group-b', modelId])}`
   const selectedOption = page.getByTestId(optionId)
   await selectedOption.click()
   await expect.poll(() => writes.length).toBe(1)
@@ -1332,36 +1242,36 @@ test('Solo distinguishes equal model IDs across tools and synchronizes saved gro
   const sibling = await context.newPage()
   await setup(sibling, [first, second])
   await routeApi(sibling, '**/api/agents', route => route.fulfill({ json: state.agents }))
-  await routeApi(sibling, '**/api/workspace/model-configurations', route => route.fulfill({ json: { items: state.configurations } }))
-  await routeApi(sibling, '**/api/workspace/model-configurations/group-b', async route => {
+  await routeApi(sibling, '**/api/installation/model-configurations', route => route.fulfill({ json: { items: state.configurations } }))
+  await routeApi(sibling, '**/api/installation/model-configurations/group-b', async route => {
     const body = route.request().postDataJSON()
     state.configurations[1] = { ...state.configurations[1]!, ...body }
     await route.fulfill({ json: state.configurations[1] })
   })
   await mockSession(sibling)
-  await sibling.goto('/workspace-config.html?view=/solo/multi-group')
-  const siblingTrigger = sibling.getByTestId('solo-model-select-trigger')
+  await sibling.goto('/installation-config.html?view=/conversations/multi-group')
+  const siblingTrigger = sibling.getByTestId('conversation-model-select-trigger')
   await siblingTrigger.click()
   const siblingOption = sibling.getByTestId(optionId)
   await expect(siblingOption).toHaveAttribute('aria-selected', 'true')
   await trigger.click()
   await expect(selectedOption).toHaveAttribute('aria-selected', 'true')
-  const apiSource = '/@fs' + fileURLToPath(new URL('../src/lib/api/api.ts', import.meta.url))
+  const apiSource = '/@fs' + fileURLToPath(new URL('../../plugins/agent/web/contracts/client.ts', import.meta.url))
   await sibling.evaluate(async (source) => {
     const { api } = await import(/* @vite-ignore */ source)
     await api.updateModelConfiguration('group-b', { name: 'Updated gateway team' })
   }, apiSource)
-  await expect(page.getByTestId('solo-model-select-panel')).toContainText('Updated gateway team')
-  await expect(sibling.getByTestId('solo-model-select-panel')).toContainText('Updated gateway team')
+  await expect(page.getByTestId('conversation-model-select-panel')).toContainText('Updated gateway team')
+  await expect(sibling.getByTestId('conversation-model-select-panel')).toContainText('Updated gateway team')
   await expect(selectedOption).toHaveAttribute('aria-selected', 'true')
   await expect(siblingOption).toHaveAttribute('aria-selected', 'true')
   await sibling.evaluate(async (source) => {
     const { api } = await import(/* @vite-ignore */ source)
     await api.updateModelConfiguration('group-b', { state: 'disabled' })
   }, apiSource)
-  await expect(page.getByTestId('solo-model-invalid-notice')).toBeVisible()
-  await page.getByTestId('solo-input').fill('Continue with existing context')
-  await expect(page.getByTestId('solo-send')).toBeDisabled()
+  await expect(page.getByTestId('conversation-model-invalid-notice')).toBeVisible()
+  await page.getByTestId('conversation-input').fill('Continue with existing context')
+  await expect(page.getByTestId('conversation-send')).toBeDisabled()
   expect(writes).toHaveLength(1)
   await sibling.close()
 })

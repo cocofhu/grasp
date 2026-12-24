@@ -24,8 +24,7 @@ func TestColdResumeRefreshesCurrentToolInputsWithoutChangingWorkloadLayout(t *te
 				config = &driver.ConfigInject{ConfigRoot: "/root/.shared", HostPath: "/host/shared-config"}
 			}
 			sb, err := svc.Create(t.Context(), CreateRequest{
-				Image: "retained-image:version", WorkspaceDir: "/data/original-workspace", Ports: []int{5173},
-				Mounts: []string{"/host/shared:/shared:ro"}, Config: config,
+				Image: "retained-image:version", WorkspaceDir: "/data/original-workspace", Mounts: []string{"/host/shared:/shared:ro"}, Config: config,
 				CPUCores: 4, MemoryMB: 8192, DiskGi: 50, Labels: map[string]string{"owner": "restore-test"},
 				Env: map[string]string{"SSH_KEY": "retained-key", "WORKSPACE_DIR": "/data/original-workspace",
 					"AGENT_PROVIDER": "old-tool", "OLD_TOOL_TOKEN": "old-secret", "REMOVED_CUSTOM": "old-value",
@@ -54,7 +53,7 @@ func TestColdResumeRefreshesCurrentToolInputsWithoutChangingWorkloadLayout(t *te
 			waitSvcRunning(t, svc, sb.ID)
 			got := drv.LastCreate()
 			if got.Image != original.Image || got.ID != original.ID || got.WorkspaceDir != original.WorkspaceDir || got.Resources != original.Resources ||
-				!reflect.DeepEqual(got.Mounts, original.Mounts) || !reflect.DeepEqual(got.Ports, original.Ports) || !reflect.DeepEqual(got.Labels, original.Labels) {
+				!reflect.DeepEqual(got.Mounts, original.Mounts) || !reflect.DeepEqual(got.Labels, original.Labels) {
 				t.Fatalf("tool refresh changed the saved workload: before=%+v after=%+v", original, got)
 			}
 			if hostConfig && !reflect.DeepEqual(got.Config, original.Config) || !hostConfig && got.Config != nil {
@@ -74,7 +73,11 @@ func TestColdResumeRefreshesCurrentToolInputsWithoutChangingWorkloadLayout(t *te
 				t.Fatal("refresh lost the existing SSH grant")
 			}
 			row, err := svc.Get(sb.ID)
-			if err != nil || !reflect.DeepEqual(row.Env(), got.Env) || svc.WorkspaceDir(row) != original.WorkspaceDir {
+			if err != nil {
+				t.Fatal(err)
+			}
+			saved, err := loadSpec(row)
+			if err != nil || !reflect.DeepEqual(saved.Env, got.Env) || saved.WorkspaceDir != original.WorkspaceDir {
 				t.Fatalf("restore did not persist its effective inputs: %+v %v", row, err)
 			}
 		})
@@ -110,7 +113,7 @@ func TestColdResumeInputPatchIsAtomicWithAcceptedCreation(t *testing.T) {
 	}
 	assertProvisioningFinished(t, svc, sb.ID)
 	after, err := svc.Get(sb.ID)
-	if err != nil || after.Status != models.StatusStopped || !after.WorkloadReleased || after.SpecJSON != before.SpecJSON || !reflect.DeepEqual(after.Env(), before.Env()) {
+	if err != nil || after.Status != models.StatusStopped || !after.WorkloadReleased || after.SpecJSON != before.SpecJSON || after.EnvJSON != before.EnvJSON {
 		t.Fatalf("rejected refresh changed recovery inputs: %+v %v", after, err)
 	}
 	if status, _ := drv.Status(t.Context(), sb.ID); status != driver.StatusNotFound {
@@ -159,31 +162,11 @@ func TestColdResumeRejectsWorkspaceMoveAndWarmResumeIgnoresEnvironmentPatch(t *t
 				waitSvcRunning(t, svc, sb.ID)
 			}
 			after, err := svc.Get(sb.ID)
-			if err != nil || after.SpecJSON != before.SpecJSON || !reflect.DeepEqual(after.Env(), before.Env()) {
+			if err != nil || after.SpecJSON != before.SpecJSON || after.EnvJSON != before.EnvJSON {
 				t.Fatalf("patch unexpectedly changed recovery data: %+v %v", after, err)
 			}
 			if cold && (after.Status != models.StatusStopped || !after.WorkloadReleased) {
 				t.Fatal("rejected workspace move lost the restore point")
-			}
-		})
-	}
-}
-
-func TestWorkspaceDirUsesSavedWorkloadBeforeChangedDefaults(t *testing.T) {
-	svc, _, _ := testService(t)
-	svc.cfg.WorkspaceDir = "/changed/default"
-	for _, tc := range []struct{ name, spec, env, want string }{
-		{"saved", `{"WorkspaceDir":"/original"}`, "/different-env", "/original"},
-		{"old-record", "", "/legacy", "/legacy"},
-		{"default", "", "", "/changed/default"},
-		{"old-spec", `{}`, "/legacy", "/legacy"},
-		{"invalid-spec", `{`, "/legacy", "/legacy"},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			sb := &models.Sandbox{SpecJSON: tc.spec}
-			sb.SetEnv(map[string]string{"WORKSPACE_DIR": tc.env})
-			if got := svc.WorkspaceDir(sb); got != tc.want {
-				t.Fatalf("workspace=%q want %q", got, tc.want)
 			}
 		})
 	}

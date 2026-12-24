@@ -1,0 +1,720 @@
+/conversations/{id}/task-info:
+  parameters:
+    - name: id
+      in: path
+      required: true
+      schema: {type: string}
+  get:
+    operationId: getConversationTaskInfo
+    tags: [conversation]
+    summary: Read usage for an owned Conversation
+    security:
+      - {InstallationSession: []}
+    responses:
+      '200':
+        description: Usage across the session's sandboxes, including completeness and known costs.
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ConversationTaskInfo'}
+      '401': {$ref: '#/components/responses/ArtifactUnauthorized'}
+      '403': {$ref: '#/components/responses/ArtifactCrossOrigin'}
+      '404':
+        description: The Conversation is missing or belongs to a different user.
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Error'}
+            example: {code: session_not_found, id: Conversation.SessionNotFound, kind: NotFound, message: conversation not found}
+      '500': {$ref: '#/components/responses/ArtifactRequestFailed'}
+      '503':
+        description: Conversation is unavailable.
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Error'}
+            example: {code: conversation_unavailable, id: Conversation.ConversationUnavailable, kind: Unavailable, message: conversation unavailable}
+/conversations:
+  get:
+    operationId: listConversations
+    tags:
+    - conversation
+    summary: List owned Conversations and sandbox capacity
+    security:
+    - InstallationSession: []
+    parameters:
+    - name: status
+      in: query
+      required: false
+      schema:
+        type: string
+      description: Use active for starting, running and closing sessions. Other values return the full owned list.
+    responses:
+      '200':
+        description: Owned sessions and installation-wide sandbox capacity.
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - sessions
+              - maxSandboxes
+              - usedSandboxes
+              properties:
+                sessions:
+                  type: array
+                  items:
+                    $ref: '#/components/schemas/ConversationView'
+                maxSandboxes:
+                  type: integer
+                usedSandboxes:
+                  type: integer
+      '401':
+        $ref: '#/components/responses/IdentitySessionUnauthorized'
+      '500':
+        description: The Conversation operation did not complete.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Error'
+      '503':
+        description: The Conversation service is unavailable.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Error'
+  post:
+    operationId: createConversation
+    tags:
+    - conversation
+    summary: Create an empty session in an existing project
+    security:
+    - InstallationSession: []
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [projectId, agentName]
+            properties:
+              agentName:
+                type: string
+              title:
+                type: string
+              projectId: {type: string}
+              spaceId: {type: string, description: The default workspace of the task.}
+              workspaceMode: {type: string, enum: [inherit, isolated], default: inherit, description: An isolated copy requires a requestId.}
+              requestId:
+                type: string
+                description: An optional creation key of up to 128 UTF-8 bytes. Nonempty keys must contain a non-whitespace character. Reuse a key only for an identical request.
+              initialModelId:
+                type: string
+              initialConfigurationId:
+                type: string
+              reasoningEffort:
+                type: string
+              serviceTier:
+                type: string
+    responses:
+      '200':
+        description: The owned Conversation and its current view.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ConversationView'
+      '400':
+        description: The request, Agent, repository or initial model is invalid.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Error'
+      '401':
+        $ref: '#/components/responses/IdentitySessionUnauthorized'
+      '409':
+        description: The creation key was reused for different input, the workspace is unavailable, or sandbox capacity is exhausted.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Error'
+      '500':
+        description: The Conversation operation did not complete.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Error'
+      '503':
+        description: The Conversation service is unavailable.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Error'
+/conversations/{id}:
+  parameters:
+  - name: id
+    in: path
+    required: true
+    schema:
+      type: string
+  get:
+    operationId: getConversation
+    tags:
+    - conversation
+    summary: Read an owned Conversation
+    parameters:
+    - name: turnId
+      in: query
+      description: Repeat for each acknowledged server user message ID to reconcile independently of pagination.
+      schema:
+        type: array
+        maxItems: 32
+        items: {type: string, minLength: 1, maxLength: 191}
+      style: form
+      explode: true
+    security:
+    - InstallationSession: []
+    responses:
+      '400':
+        description: Invalid turn ID or too many IDs.
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Error'}
+      '200':
+        description: The owned Conversation and its current view.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ConversationView'
+      '401':
+        $ref: '#/components/responses/IdentitySessionUnauthorized'
+      '404':
+        description: The Conversation is missing or is not owned by the caller (session_not_found).
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Error'
+      '500':
+        description: The Conversation operation did not complete.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Error'
+      '503':
+        description: The Conversation service is unavailable.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Error'
+  patch:
+    operationId: updateConversation
+    tags:
+    - conversation
+    summary: Change the title or avatar of an owned Conversation
+    security:
+    - InstallationSession: []
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            minProperties: 1
+            properties:
+              title:
+                type: string
+              avatar:
+                $ref: '#/components/schemas/SessionAvatar'
+    responses:
+      '200':
+        description: The saved Conversation record.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ConversationRecord'
+      '400':
+        description: Provide a nonblank title or a complete avatar with supported shape and color.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Error'
+      '401':
+        $ref: '#/components/responses/IdentitySessionUnauthorized'
+      '404':
+        description: The Conversation is missing or is not owned by the caller (session_not_found).
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Error'
+      '500':
+        description: The Conversation operation did not complete.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Error'
+      '503':
+        description: The Conversation service is unavailable.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Error'
+  delete:
+    operationId: deleteConversation
+    tags:
+    - conversation
+    summary: Delete a Conversation and its saved history
+    security:
+    - InstallationSession: []
+    responses:
+      '200':
+        description: The session was deleted.
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - ok
+              properties:
+                ok:
+                  type: boolean
+      '409':
+        description: Only a closed or failed conversation can be deleted.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Error'
+      '401':
+        $ref: '#/components/responses/IdentitySessionUnauthorized'
+      '404':
+        description: The Conversation is missing or is not owned by the caller (session_not_found).
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Error'
+      '500':
+        description: The Conversation operation did not complete.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Error'
+      '503':
+        description: The Conversation service is unavailable.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Error'
+/conversations/{id}/env:
+  parameters:
+  - name: id
+    in: path
+    required: true
+    schema:
+      type: string
+  get:
+    operationId: listConversationEnvironmentKeys
+    tags:
+    - conversation
+    summary: List injected environment keys and their sources
+    security:
+    - InstallationSession: []
+    responses:
+      '200':
+        description: Environment keys in source and name order.
+        content:
+          application/json:
+            schema:
+              type: array
+              items:
+                $ref: '#/components/schemas/ConversationEnvironmentKey'
+      '401':
+        $ref: '#/components/responses/IdentitySessionUnauthorized'
+      '404':
+        description: The Conversation is missing or is not owned by the caller (session_not_found).
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Error'
+      '500':
+        description: The Conversation operation did not complete.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Error'
+      '503':
+        description: The Conversation service is unavailable.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Error'
+/conversations/{id}/messages:
+  parameters:
+  - name: id
+    in: path
+    required: true
+    schema:
+      type: string
+  get:
+    operationId: listConversationMessages
+    tags:
+    - conversation
+    summary: Read the saved Conversation transcript
+    security:
+    - InstallationSession: []
+    parameters:
+    - name: cursor
+      in: query
+      required: false
+      schema:
+        type: string
+      description: The oldest message ID already fetched for this conversation.
+    - name: limit
+      in: query
+      required: false
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 20
+      description: Maximum messages per page. A limit of 1 is raised to 2 to keep a turn together.
+    responses:
+      '200':
+        description: A page of saved messages in chronological order. Use the oldest ID as the next cursor when hasMore is true.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ConversationSavedMessagesPage'
+      '400':
+        description: Invalid page limit.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Error'
+      '401':
+        $ref: '#/components/responses/IdentitySessionUnauthorized'
+      '404':
+        description: The Conversation is missing or is not owned by the caller (session_not_found).
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Error'
+      '500':
+        description: The Conversation operation did not complete.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Error'
+      '503':
+        description: The Conversation service is unavailable.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Error'
+/conversations/{id}/resources:
+  parameters:
+  - name: id
+    in: path
+    required: true
+    schema:
+      type: string
+  get:
+    operationId: getConversationResources
+    tags:
+    - conversation
+    summary: Read the Conversation preview and artifacts
+    security:
+    - InstallationSession: []
+    responses:
+      '200':
+        description: The current preview and artifacts, including an empty sandbox view.
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - sessionId
+              - artifacts
+              - previewArtifact
+              - preview
+              properties:
+                sessionId:
+                  type: string
+                artifacts:
+                  type: array
+                  nullable: true
+                  items:
+                    $ref: '#/components/schemas/ArtifactListItem'
+                previewArtifact:
+                  type: string
+                preview:
+                  $ref: '#/components/schemas/SessionPreview'
+      '401':
+        $ref: '#/components/responses/IdentitySessionUnauthorized'
+      '404':
+        description: The Conversation is missing or is not owned by the caller (session_not_found).
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Error'
+      '500':
+        description: The Conversation operation did not complete.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Error'
+      '503':
+        description: The Conversation service is unavailable.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Error'
+/embed-api/conversations/{sessionId}:
+  servers:
+  - url: /
+  parameters:
+  - name: sessionId
+    in: path
+    required: true
+    schema:
+      type: string
+  get:
+    operationId: getEmbeddedConversation
+    tags:
+    - conversation
+    summary: Read the Conversation bound to the current drawer
+    parameters:
+    - name: turnId
+      in: query
+      description: Repeat for each acknowledged server user message ID to reconcile independently of pagination.
+      schema:
+        type: array
+        maxItems: 32
+        items: {type: string, minLength: 1, maxLength: 191}
+      style: form
+      explode: true
+    security:
+    - ConversationEmbedBearer: []
+    responses:
+      '400':
+        description: Invalid turn ID or too many IDs.
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Error'}
+      '200':
+        description: The owned Conversation and its current view.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ConversationView'
+        headers:
+          Cache-Control:
+            schema:
+              type: string
+              enum:
+              - no-store
+      '401':
+        $ref: '#/components/responses/ConversationQueueEmbedUnauthorized'
+      '404':
+        description: The Conversation is missing or is not owned by the caller (session_not_found).
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Error'
+      '500':
+        description: The Conversation operation did not complete.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Error'
+      '503':
+        description: The Conversation service is unavailable.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Error'
+/embed-api/conversations/{sessionId}/messages:
+  servers:
+  - url: /
+  parameters:
+  - name: sessionId
+    in: path
+    required: true
+    schema:
+      type: string
+  get:
+    operationId: listEmbeddedConversationMessages
+    tags:
+    - conversation
+    summary: Read the saved Conversation drawer transcript
+    security:
+    - ConversationEmbedBearer: []
+    parameters:
+    - name: cursor
+      in: query
+      required: false
+      schema:
+        type: string
+      description: The oldest message ID already fetched for this conversation.
+    - name: limit
+      in: query
+      required: false
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 20
+      description: Maximum messages per page. A limit of 1 is raised to 2 to keep a turn together.
+    responses:
+      '200':
+        description: A page of saved messages in chronological order. Use the oldest ID as the next cursor when hasMore is true.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ConversationSavedMessagesPage'
+        headers:
+          Cache-Control:
+            schema:
+              type: string
+              enum:
+              - no-store
+      '400':
+        description: Invalid page limit.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Error'
+      '401':
+        $ref: '#/components/responses/ConversationQueueEmbedUnauthorized'
+      '404':
+        description: The Conversation is missing or is not owned by the caller (session_not_found).
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Error'
+      '500':
+        description: The Conversation operation did not complete.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Error'
+      '503':
+        description: The Conversation service is unavailable.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Error'
+/embed-api/conversations/{sessionId}/messages/{messageId}/blobs/{blobId}:
+  servers:
+  - url: /
+  parameters:
+  - name: sessionId
+    in: path
+    required: true
+    schema:
+      type: string
+  - name: messageId
+    in: path
+    required: true
+    schema:
+      type: string
+  - name: blobId
+    in: path
+    required: true
+    schema:
+      type: string
+  get:
+    operationId: getEmbeddedConversationMessageBlob
+    tags:
+    - conversation
+    summary: Read an attachment from an authorized Conversation message
+    security:
+    - ConversationEmbedBearer: []
+    parameters:
+    - name: Range
+      in: header
+      required: false
+      schema:
+        type: string
+    responses:
+      '200':
+        description: The original attachment bytes.
+        headers:
+          Cache-Control:
+            schema:
+              type: string
+              enum:
+              - no-store
+          Content-Security-Policy:
+            schema:
+              type: string
+          X-Content-Type-Options:
+            schema:
+              type: string
+              enum:
+              - nosniff
+          Content-Disposition:
+            schema:
+              type: string
+        content:
+          '*/*':
+            schema:
+              type: string
+              format: binary
+      '206':
+        description: A byte range for a seekable attachment.
+        headers:
+          Cache-Control:
+            schema:
+              type: string
+              enum:
+              - no-store
+          Content-Security-Policy:
+            schema:
+              type: string
+          X-Content-Type-Options:
+            schema:
+              type: string
+              enum:
+              - nosniff
+          Content-Disposition:
+            schema:
+              type: string
+          Content-Range:
+            schema:
+              type: string
+        content:
+          '*/*':
+            schema:
+              type: string
+              format: binary
+      '400':
+        description: The blob identifier is invalid.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Error'
+      '401':
+        $ref: '#/components/responses/ConversationQueueEmbedUnauthorized'
+      '404':
+        description: The attachment is absent from this message or its bytes are missing.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Error'
+      '416':
+        description: The requested byte range is unsatisfiable.
+        headers:
+          Content-Range:
+            schema:
+              type: string
+        content:
+          text/plain:
+            schema:
+              type: string
+      '500':
+        description: The Conversation operation did not complete.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Error'
+      '503':
+        description: The Conversation service is unavailable.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Error'

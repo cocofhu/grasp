@@ -2,7 +2,7 @@
   "number": 6,
   "season": 2,
   "title": {"zh-CN": "仓库与 Git 授权", "en": "Repositories and Git access"},
-  "description": {"zh-CN": "登记项目、关联分支并配置 Git 访问。", "en": "Register projects, work with branches, and configure Git access."},
+  "description": {"zh-CN": "登记仓库、关联分支并配置 Git 访问。", "en": "Register repositories, work with branches, and configure Git access."},
   "episodes": [
     {
       "id": "101",
@@ -238,22 +238,22 @@
       "id": "111",
       "zh-CN": {
         "title": "临时换条分支干活",
-        "summary": "临时分支在任务启动页单次切换，别动全局默认！",
+        "summary": "创建项目时选择分支，别动全局默认！",
         "dialogue": [
           [["DeepSeek娘", "新需求走`feat/order-v2`，先改全局默认分支吧？"]],
-          [["Claude娘", "住手！启动任务时顺手切本次分支就行！"]],
+          [["Claude娘", "住手！新建项目时选择分支就行！"]],
           [["GLM娘", "好险，差点把全队共享默认分支给换了！"]],
-          [["Claude娘", "默认留给全局，临时需求启动时随手切！"]]
+          [["Claude娘", "默认留给全局，新项目按需选分支！"]]
         ]
       },
       "en": {
-        "title": "Switch Branch Per Run",
-        "summary": "Pick one-off branches on the task launch screen—don't edit the global default!",
+        "title": "Choose a Project Branch",
+        "summary": "Pick one-off branches when creating a project—don't edit the global default!",
         "dialogue": [
           [["DeepSeek-chan", "New feature uses feat/order-v2—let me change the global default first!"]],
-          [["Claude-chan", "Hold it! Just switch the branch right on the task launch screen!"]],
+          [["Claude-chan", "Hold it! Just switch the branch when creating a project!"]],
           [["GLM-chan", "Phew! You nearly swapped the whole team's shared default branch!"]],
-          [["Claude-chan", "Keep defaults global, and switch branches per run whenever you need!"]]
+          [["Claude-chan", "Keep defaults global, and select a project branch whenever you need!"]]
         ]
       }
     },
@@ -330,22 +330,22 @@
       "id": "115",
       "zh-CN": {
         "title": "开工后改设置不算",
-        "summary": "运行启动即锁定仓库配置快照，新配置需新建运行！",
+        "summary": "创建项目时保存仓库配置，默认值改动不影响已有项目！",
         "dialogue": [
           [["豆包娘", "我刚把默认分支改了，在跑的任务会立刻切吗？"]],
-          [["Claude娘", "不会！启动那刻仓库顺序、URL和分支就锁死了！"]],
+          [["Claude娘", "不会！创建项目时已保存仓库和分支！"]],
           [["GPT娘", "半路换马只会把AI上下文整乱，稳着跑才对。"]],
-          [["Claude娘", "想生效新配置请新建运行，在跑任务不半路变脸！"]]
+          [["Claude娘", "新建项目再选分支，手头项目不受影响！"]]
         ]
       },
       "en": {
-        "title": "Mid-Run Config Is Locked",
-        "summary": "Repo snapshots lock at launch—start a new run to apply updated settings!",
+        "title": "Project Branch Defaults",
+        "summary": "Changing a default branch leaves existing projects alone.",
         "dialogue": [
-          [["Doubao-chan", "I just changed the default branch—will my active run switch right away?"]],
-          [["Claude-chan", "Nope! Repo order, URLs, and branches lock the moment a run starts!"]],
+          [["Doubao-chan", "I just changed the default branch—will my project switch right away?"]],
+          [["Claude-chan", "Nope! The project already has its own branch selection!"]],
           [["GPT-chan", "Swapping horses mid-run just scrambles the AI's context. Stay steady."]],
-          [["Claude-chan", "Want new settings to kick in? Start a new run—active ones stay put!"]]
+          [["Claude-chan", "Pick your branch when you create a project."]]
         ]
       }
     },

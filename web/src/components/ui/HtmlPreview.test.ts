@@ -12,8 +12,9 @@ import {
   INSPECT_CANCELED_TYPE,
   INSPECT_MESSAGE_TYPE,
   contentFitPreviewCapPx,
-} from '@/lib/shared/htmlPreviewSandbox'
-import { CONVERSATION_PANEL_SHOWN_EVENT } from '@/lib/chat/conversationArtifacts'
+} from '@/plugins/api/shared/htmlPreviewSandbox'
+import { CONVERSATION_PANEL_SHOWN_EVENT } from '@plugins/conversation/web/contracts/conversationArtifacts'
+import { htmlPreviewHost } from '@plugins/conversation/web/contracts/htmlPreviewHost'
 import HtmlPreview from './HtmlPreview.vue'
 
 const FIXED_ID = 'html-preview-test-instance'
@@ -36,6 +37,7 @@ function mountPreview(props: Record<string, unknown> = {}, slots: Record<string,
   return mount(HtmlPreview, {
     props: {
       html: '<!doctype html><html><body><p>hi</p></body></html>',
+      host: htmlPreviewHost,
       enlargeable: false,
       mode: 'default',
       fitContent: true,
@@ -111,20 +113,6 @@ describe('HtmlPreview content-fit clamp', () => {
     const iframe = wrapper.find('iframe')
     expect((iframe.element as HTMLIFrameElement).style.height).toBe('240px')
     expect(iframe.attributes('scrolling')).toBe('no')
-    wrapper.unmount()
-  })
-
-  it('subtracts contentHeightOffsetPx from the clamp (reviewing strip)', async () => {
-    const wrapper = mountPreview({ contentHeightOffsetPx: 28 })
-    await flushPromises()
-
-    const expectedCap =
-      contentFitPreviewCapPx(1000, 60) - HTML_PREVIEW_DEFAULT_TOOLBAR_PX - 28
-    await sendResize(wrapper, 2000)
-
-    const iframe = wrapper.find('iframe')
-    expect((iframe.element as HTMLIFrameElement).style.height).toBe(`${expectedCap}px`)
-    expect(iframe.attributes('scrolling')).toBe('auto')
     wrapper.unmount()
   })
 
@@ -853,6 +841,21 @@ describe('HtmlPreview unmount cleanup', () => {
   afterEach(() => {
     vi.restoreAllMocks()
     vi.unstubAllGlobals()
+  })
+
+  it('subscribes only while an owning panel is present and disposes each subscription', async () => {
+    const release = vi.fn()
+    const host = Object.freeze({ editor: htmlPreviewHost.editor, whenShown: vi.fn(() => release) })
+    const wrapper = mountPreview({ host: undefined })
+    expect(wrapper.find('[data-testid="comment-pin-inspect-card"]').exists()).toBe(false)
+    await wrapper.setProps({ host })
+    expect(host.whenShown).toHaveBeenCalledOnce()
+    await wrapper.setProps({ mode: 'demo' })
+    expect(release).toHaveBeenCalledOnce()
+    await wrapper.setProps({ mode: 'default' })
+    expect(host.whenShown).toHaveBeenCalledTimes(2)
+    wrapper.unmount()
+    expect(release).toHaveBeenCalledTimes(2)
   })
 
   it('clears the pending height settle callback on unmount', async () => {

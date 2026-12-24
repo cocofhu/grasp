@@ -1,0 +1,6 @@
+{
+  "attachments": "Send /new or /compact on its own, without attachments, references or annotations",
+  "skill": "Use the skill {{printf \"%q\" .Name}} for this turn. Read {{printf \"%q\" .Path}} first and handle this turn's task by its guidance. Relative paths in the skill are relative to {{printf \"%q\" .Root}}.",
+  "skill_required": "Type /skill and a skill name; you may add this turn's task after the name",
+  "skill_unknown": "This Agent has no skill named \"{{.Skill}}\""
+}

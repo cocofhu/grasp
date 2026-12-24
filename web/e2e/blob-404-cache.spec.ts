@@ -38,7 +38,7 @@ async function openHarness(page: import('@playwright/test').Page) {
     await route.fulfill({
       status: 404,
       contentType: 'application/json',
-      body: JSON.stringify({ error: 'blob not found' }),
+      body: JSON.stringify({ code: 'blob_not_found', message: 'blob not found' }),
     })
   })
 
@@ -46,7 +46,7 @@ async function openHarness(page: import('@playwright/test').Page) {
   await page.goto('/blob-404-cache.html')
   await expect(page.getByTestId('blob-404-root')).toBeVisible({ timeout: 20_000 })
   await expect
-    .poll(async () => page.getByTestId('composite-image-failed').count(), { timeout: 15_000 })
+    .poll(async () => page.locator('[data-image-failed]').count(), { timeout: 15_000 })
     .toBeGreaterThanOrEqual(6)
 
   return { blobGets, restored }
@@ -79,7 +79,7 @@ test.describe('blob 404 negative cache (orphan /api/blobs)', () => {
       await page.waitForTimeout(100)
     }
     expect(blobGets.length, 'poll must not trigger new blob GETs').toBe(baseline)
-    await expect(page.getByTestId('panel-vars').getByTestId('composite-image-failed')).toHaveCount(3)
+    await expect(page.getByTestId('panel-vars').locator('[data-image-failed]')).toHaveCount(3)
     await expect(page.locator('#app img[src*="/api/blobs/"]')).toHaveCount(0)
     await page.screenshot({
       path: path.join(shotDir, '02-after-poll-still-placeholder.png'),
@@ -125,11 +125,11 @@ test.describe('blob 404 negative cache (orphan /api/blobs)', () => {
     await page.getByTestId('chat-thumb-a-retry').click()
     await expect(page.getByTestId('chat-thumb-a')).toContainText('点击放大', { timeout: 5_000 })
     await expect
-      .poll(async () => page.getByTestId('panel-vars').getByTestId('composite-image-ok').count(), {
+      .poll(async () => page.getByTestId('panel-vars').locator('img').count(), {
         timeout: 5_000,
       })
       .toBe(1)
-    await expect(page.getByTestId('panel-out').getByTestId('composite-image-ok')).toHaveCount(1)
+    await expect(page.getByTestId('panel-out').locator('img')).toHaveCount(1)
     // The retry GET carries ?_r=, so the strips may share one more GET of the plain URL.
     const afterRestore = blobGets.filter((x) => x === ORPHAN_A).length
     expect(afterRestore).toBeGreaterThanOrEqual(aBefore + 2)

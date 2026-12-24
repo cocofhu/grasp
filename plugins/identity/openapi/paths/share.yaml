@@ -1,0 +1,240 @@
+/conversations/{id}/embed-ticket:
+  parameters:
+  - name: id
+    in: path
+    required: true
+    schema: {type: string}
+    description: Session ID.
+  post:
+    operationId: issueConversationEmbedTicket
+    tags: [share]
+    summary: Issue a Conversation embed ticket
+    security:
+    - InstallationSession: []
+    responses:
+      '200':
+        description: Short-lived, single-use drawer ticket. This response does not start an embed session.
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/EmbedTicket'}
+      '401': {$ref: '#/components/responses/ArtifactUnauthorized'}
+      '403': {$ref: '#/components/responses/ArtifactCrossOrigin'}
+      '404':
+        description: The owned session cannot be found.
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Error'}
+      '409':
+        description: The requested direct preview is unavailable (direct_preview_unavailable).
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Error'}
+      '500':
+        description: The embed ticket could not be issued (embed_ticket_failed).
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Error'}
+      '503':
+        description: Share services are unavailable or the server is halting. A drain response includes status and grace_remaining_seconds.
+        content:
+          application/json:
+            schema:
+              anyOf:
+              - allOf:
+                - {$ref: '#/components/schemas/Error'}
+                - type: object
+                  required: [status, grace_remaining_seconds]
+                  properties:
+                    status: {type: string, enum: [shutting_down]}
+                    grace_remaining_seconds: {type: integer}
+              - {$ref: '#/components/schemas/Error'}
+/embed/sessions/{sessionId}/chat:
+  servers:
+  - {url: /}
+  parameters:
+  - name: sessionId
+    in: path
+    required: true
+    schema: {type: string}
+    description: Session ID.
+  get:
+    operationId: openShareEmbedChat
+    tags: [share]
+    summary: Open the embedded chat shell
+    description: The shell is public; protected content requires a separately redeemed drawer credential.
+    responses:
+      '200': {$ref: '#/components/responses/ShareEmbedPage'}
+/embed/sessions/{sessionId}/image:
+  servers:
+  - {url: /}
+  parameters:
+  - name: sessionId
+    in: path
+    required: true
+    schema: {type: string}
+    description: Session ID.
+  get:
+    operationId: openShareEmbedImage
+    tags: [share]
+    summary: Open the embedded image shell
+    description: The shell is public; protected content requires a separately redeemed drawer credential.
+    responses:
+      '200': {$ref: '#/components/responses/ShareEmbedPage'}
+/embed/sessions/{sessionId}/demo:
+  servers:
+  - {url: /}
+  parameters:
+  - name: sessionId
+    in: path
+    required: true
+    schema: {type: string}
+    description: Session ID.
+  get:
+    operationId: openShareEmbedDemo
+    tags: [share]
+    summary: Open the embedded demo shell
+    description: The shell is public; protected content requires a separately redeemed drawer credential.
+    responses:
+      '200': {$ref: '#/components/responses/ShareEmbedPage'}
+/embed-api/session:
+  servers:
+  - {url: /}
+  post:
+    operationId: redeemShareEmbedTicket
+    tags: [share]
+    summary: Redeem an authenticated preview drawer ticket
+    description: Consumes a one-time ticket for a Conversation. Public approval and preview credentials are invalid.
+    parameters:
+    - name: X-Grasp-Embed
+      in: header
+      required: true
+      schema: {type: string, enum: ['1']}
+      description: First-party embed request marker.
+    - name: Origin
+      in: header
+      required: true
+      schema: {type: string}
+      description: Must be the Grasp request origin.
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              ticket: {type: string}
+    responses:
+      '200':
+        description: Embed session scoped to the ticket target.
+        headers: {Cache-Control: {$ref: '#/components/headers/ShareNoStore'}}
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ShareEmbedSession'}
+      '400':
+        description: Malformed JSON (invalid_request_body).
+        headers: {Cache-Control: {$ref: '#/components/headers/ShareNoStore'}}
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Error'}
+      '401':
+        description: The ticket is missing, invalid, expired or already used (embed_ticket_invalid).
+        headers: {Cache-Control: {$ref: '#/components/headers/ShareNoStore'}}
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Error'}
+      '403':
+        description: Wrong request marker or Origin (csrf).
+        headers: {Cache-Control: {$ref: '#/components/headers/ShareNoStore'}}
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Error'}
+      '500':
+        description: The embed session could not be opened (embed_session_failed).
+        headers: {Cache-Control: {$ref: '#/components/headers/ShareNoStore'}}
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Error'}
+      '503':
+        description: The embed service is unavailable (embed_unavailable).
+        headers: {Cache-Control: {$ref: '#/components/headers/ShareNoStore'}}
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Error'}
+/embed-api/origin/{sessionId}:
+  servers:
+  - {url: /}
+  parameters:
+  - name: sessionId
+    in: path
+    required: true
+    schema: {type: string}
+    description: Session ID.
+  get:
+    operationId: getShareEmbedOrigin
+    tags: [share]
+    summary: Check the embed origin without redeeming a ticket
+    parameters:
+    - name: ticket
+      in: query
+      required: true
+      schema: {type: string}
+      description: Unredeemed short-lived embed ticket.
+    responses:
+      '200':
+        description: Grasp origin and ticket target.
+        headers: {Cache-Control: {$ref: '#/components/headers/ShareNoStore'}}
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ShareEmbedOrigin'}
+      '404':
+        description: The ticket is missing, invalid, expired, used or not bound to the requested target (embed_ticket_invalid).
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Error'}
+        headers:
+          Cache-Control: {$ref: '#/components/headers/ShareNoStore'}
+      '503':
+        description: The embed service is unavailable (embed_unavailable).
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Error'}
+        headers:
+          Cache-Control: {$ref: '#/components/headers/ShareNoStore'}
+/mcp/sessions/{sessionId}/embed-origin:
+  servers:
+  - {url: /}
+  parameters:
+  - name: sessionId
+    in: path
+    required: true
+    schema: {type: string}
+    description: Session ID.
+  get:
+    operationId: getMcpShareEmbedOrigin
+    tags: [share]
+    summary: Read the embed origin under an MCP session credential
+    security:
+    - McpSessionBearer: []
+    parameters:
+    - name: ticket
+      in: query
+      required: true
+      schema: {type: string}
+      description: Unredeemed short-lived embed ticket.
+    responses:
+      '200':
+        description: Grasp origin and ticket target.
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ShareEmbedOrigin'}
+      '401': {$ref: '#/components/responses/ArtifactUnauthorized'}
+      '404':
+        description: The ticket is missing, invalid, expired, used or not bound to the requested target (embed_ticket_invalid).
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Error'}
+      '503':
+        description: The embed service is unavailable (embed_unavailable).
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Error'}

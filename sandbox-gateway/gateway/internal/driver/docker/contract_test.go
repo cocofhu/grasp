@@ -63,7 +63,7 @@ func TestDriverContract(t *testing.T) {
 		return drivertest.Fixture{
 			Driver: drv,
 			Name:   "docker",
-			Spec:   driver.Spec{ID: id, Image: "contract-image", Ports: []int{drivertest.SessionPort}},
+			Spec:   driver.Spec{ID: id, Image: "contract-image"},
 		}
 	})
 }

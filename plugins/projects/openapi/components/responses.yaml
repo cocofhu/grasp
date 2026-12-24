@@ -1,0 +1,21 @@
+RepositoryFailure:
+  description: The request, session or repository could not be accepted. The error code identifies the reason.
+  content:
+    application/json:
+      schema: {$ref: '#/components/schemas/Error'}
+RepositoryUnavailable:
+  description: The repository catalog or credential resolution is unavailable, or the server is draining writes.
+  content:
+    application/json:
+      schema:
+        allOf:
+          - {$ref: '#/components/schemas/Error'}
+          - type: object
+            properties:
+              status: {type: string, enum: [shutting_down]}
+              grace_remaining_seconds: {type: integer}
+RepositoryWritten:
+  description: The saved repository settings.
+  content:
+    application/json:
+      schema: {$ref: '#/components/schemas/RepositoryView'}

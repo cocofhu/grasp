@@ -1,43 +1,15 @@
 #!/bin/bash
-# Long-running Grasp services inside the sandbox (backend / ACP bridge, the
-# direct-preview injector and the E2B guest cache cap). startup.sh starts them
-# through here, and Grasp calls `restart` over SSH after installing a new
-# runtime bundle, so a new bundle takes over without restarting the container.
-#
-# Usage: services.sh <start|stop|restart|status> <backend|preview-inject|memory-cap> [--if-idle]
-# Exit:  0 ok · 1 failed · 2 usage · 3 backend busy (with --if-idle; retry later)
-set -u
-
+set -eu
+umask 077
 RUN_DIR="${GRASP_RUNTIME_RUN_DIR:-/run/grasp-runtime}"
-ENV_FILE="$RUN_DIR/env"
-BIN_DIR="${GRASP_RUNTIME_BIN_DIR:-/usr/local/bin}"
-SHARE_DIR="${GRASP_RUNTIME_SHARE_DIR:-/usr/local/share/backend}"
-INJECT_PID_FILE="${PREVIEW_INJECT_PID_DIR:-/tmp/sandbox-preview-inject}/preview-inject.pid"
 # Scripts that are not linked into BIN_DIR by the image live next to this one
 # in the installed bundle; resolve through the /usr/local/bin symlink.
 SCRIPT_DIR="$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")"
-
-# SSH sessions do not inherit PID1's environment; startup.sh saves it here.
-# Sourced at top level so `declare -x` lines stay global.
-if [ -r "$ENV_FILE" ]; then
-  # shellcheck disable=SC1090
-  . "$ENV_FILE"
-fi
-
-truthy() {
-  case "${1:-}" in
-    1|true|TRUE|yes|YES) return 0 ;;
-    *) return 1 ;;
-  esac
-}
-
-backend_port() { echo "${ACP_BRIDGE_PORT:-8765}"; }
 
 pid_alive() { [ -n "${1:-}" ] && kill -0 "$1" 2>/dev/null; }
 
 read_pid() { [ -f "$1" ] && cat "$1" 2>/dev/null; }
 
-port_open() { (echo >/dev/tcp/127.0.0.1/"$1") >/dev/null 2>&1; }
 
 # Restarts come from an SSH session: write to the container log and detach.
 # GRASP_SERVICES_LOG names a provider's collected log (E2B: bootstrap.log). A
@@ -64,94 +36,6 @@ stop_pid() {
     sleep 0.1
   done
   kill -KILL "$pid" 2>/dev/null || true
-}
-
-configure_vnc_clipboard() {
-  if pid_alive "$(read_pid "${VNC_PID_DIR:-/tmp/sandbox-vnc}/x11vnc.pid")"; then
-    timeout 3s x11vnc -display "${DISPLAY:-:99}" -sync -R seldir:recv ||
-      echo "services: could not update the running x11vnc clipboard direction" >&2
-  fi
-}
-
-start_backend() {
-  local port pid_file="$RUN_DIR/backend.pid" pw
-  port="$(backend_port)"
-  if pid_alive "$(read_pid "$pid_file")"; then
-    echo "services: backend already running"
-    return 0
-  fi
-  if [ ! -x "$BIN_DIR/backend" ] || [ ! -d "$SHARE_DIR/web" ]; then
-    echo "services: backend binary or web assets missing" >&2
-    return 1
-  fi
-  configure_vnc_clipboard
-  local args=(-listen "0.0.0.0:${port}" -web "$SHARE_DIR/web" -gin-mode release)
-  pw="${ACP_BRIDGE_PASSWORD:-}"
-  [ -n "$pw" ] && args+=(-password "$pw")
-  (
-    service_log_redirect
-    cd "${WORKSPACE_DIR:-/root/workspace}" || exit 1
-    export DISPLAY="${DISPLAY:-:99}"
-    exec setsid "$BIN_DIR/backend" "${args[@]}" </dev/null
-  ) &
-  echo $! >"$pid_file"
-  echo "services: backend started (pid $!, port ${port})"
-}
-
-wait_backend() {
-  local port i
-  port="$(backend_port)"
-  for i in $(seq 1 "${GRASP_SERVICES_WAIT:-60}"); do
-    port_open "$port" && return 0
-    sleep 1
-  done
-  echo "services: backend not listening on :${port}" >&2
-  return 1
-}
-
-backend_busy() {
-  local port out rc
-  port="$(backend_port)"
-  out="$(curl -sS -m 3 -o - -w '\n%{http_code}' "http://127.0.0.1:${port}/api/runtime/busy" 2>/dev/null)"
-  rc=$?
-  # Not listening: nothing to interrupt.
-  [ "$rc" = 7 ] && return 1
-  [ "$rc" = 0 ] || return 0
-  [ "${out##*$'\n'}" = 200 ] || return 0
-  case "${out%$'\n'*}" in
-    *'"busy":false'*) return 1 ;;
-    *) return 0 ;;
-  esac
-}
-
-stop_backend() {
-  stop_pid "$(read_pid "$RUN_DIR/backend.pid")"
-  rm -f "$RUN_DIR/backend.pid"
-}
-
-start_preview_inject() {
-  local pid_file="$RUN_DIR/preview-inject.pid"
-  if ! truthy "${PREVIEW_DIRECT:-}"; then
-    echo "services: PREVIEW_DIRECT not set, preview-inject skipped"
-    return 0
-  fi
-  if pid_alive "$(read_pid "$pid_file")"; then
-    echo "services: preview-inject already running"
-    return 0
-  fi
-  (
-    service_log_redirect
-    exec setsid "$BIN_DIR/preview-inject.sh" </dev/null
-  ) &
-  echo $! >"$pid_file"
-  echo "services: preview-inject started (pid $!)"
-}
-
-stop_preview_inject() {
-  # TERM lets preview-inject.sh drop its iptables rules and stop the binary.
-  stop_pid "$(read_pid "$RUN_DIR/preview-inject.pid")"
-  stop_pid "$(read_pid "$INJECT_PID_FILE")"
-  rm -f "$RUN_DIR/preview-inject.pid"
 }
 
 MEMCAP_UNIT=grasp-memory-cap
@@ -233,61 +117,14 @@ status_of() {
   fi
 }
 
-usage() {
-  echo "usage: services.sh <start|stop|restart|status> <backend|preview-inject|memory-cap> [--if-idle]" >&2
-  exit 2
-}
 
-main() {
-  local action="${1:-}" name="${2:-}" if_idle=0
-  [ "${3:-}" = "--if-idle" ] && if_idle=1
-  case "$name" in backend|preview-inject|memory-cap) ;; *) usage ;; esac
-  mkdir -p "$RUN_DIR"
-  chmod 700 "$RUN_DIR" 2>/dev/null || true
-  case "$action" in
-    start)
-      case "$name" in
-        backend) start_backend ;;
-        preview-inject) start_preview_inject ;;
-        memory-cap) start_memory_cap ;;
-      esac
-      ;;
-    stop)
-      case "$name" in
-        backend) stop_backend ;;
-        preview-inject) stop_preview_inject ;;
-        memory-cap) stop_memory_cap ;;
-      esac
-      ;;
-    restart)
-      if [ "$name" = memory-cap ]; then
-        stop_memory_cap
-        start_memory_cap || exit 1
-      elif [ "$name" = backend ]; then
-        if [ "$if_idle" = 1 ] && backend_busy; then
-          echo "services: backend busy, restart deferred"
-          exit 3
-        fi
-        stop_backend
-        start_backend || exit 1
-        wait_backend || exit 1
-      else
-        # Runtime updates restart this service while the desktop stays running.
-        configure_vnc_clipboard
-        if [ -x "$BIN_DIR/desktop-session.sh" ]; then
-          "$BIN_DIR/desktop-session.sh" refresh-launchers || echo "services: could not refresh desktop launchers" >&2
-        fi
-        if ! truthy "${PREVIEW_DIRECT:-}"; then
-          echo "services: PREVIEW_DIRECT not set, preview-inject skipped"
-          exit 0
-        fi
-        stop_preview_inject
-        start_preview_inject || exit 1
-      fi
-      ;;
-    status) status_of "$name" ;;
-    *) usage ;;
-  esac
-}
-
-main "$@"
+mkdir -p "$RUN_DIR"
+chmod 700 "$RUN_DIR"
+[[ $# == 2 && "$2" == memory-cap ]] || exit 2
+case "$1" in
+  start) start_memory_cap ;;
+  stop) stop_memory_cap ;;
+  restart) stop_memory_cap; start_memory_cap ;;
+  status) status_of memory-cap ;;
+  *) exit 2 ;;
+esac

@@ -89,8 +89,8 @@ func TestNativeKimiReasoningRequests(t *testing.T) {
 	}
 	// Keep two native processes alive together. Their config/model watchers
 	// share persistence but must never change each other's selected strength.
-	low, max := open("kimi-k3.1-pro", "low"), open("kimi-k3.1-pro", "max")
-	sameRoute := open("kimi-k3.1-pro", "low")
+	low, max := open("k3.1-pro", "low"), open("k3.1-pro", "max")
+	sameRoute := open("k3.1-pro", "low")
 	for _, tc := range []struct {
 		panel *acp.Panel
 		want  string
@@ -125,7 +125,7 @@ func TestNativeKimiReasoningRequests(t *testing.T) {
 			t.Fatal("native default reset did not reach the local model endpoint")
 		}
 	}
-	for _, model := range []string{"k3", "k3-256k", "k3.1-pro-highspeed", "kimi-for-coding", "kimi-k3", "kimi-k3.1-pro-highspeed"} {
+	for _, model := range []string{"k3", "k3-256k", "k3.1-pro-highspeed", "kimi-for-coding"} {
 		for _, effort := range []string{"max", ""} {
 			panel := open(model, effort)
 			if _, err := panel.Prompt(ctx, "Reply OK only.", nil); err != nil {
@@ -134,16 +134,15 @@ func TestNativeKimiReasoningRequests(t *testing.T) {
 			select {
 			case request := <-requests:
 				thinking, _ := request["thinking"].(map[string]any)
-				wire, _ := canonicalModel(model)
 				want := effort
 				if want == "" {
 					want = defaultReasoningEffort(model)
 				}
-				if request["model"] != wire || thinking["effort"] != want {
-					t.Fatalf("%s/%q reached wire model=%v thinking=%v; want %s/%s", model, effort, request["model"], thinking, wire, want)
+				if request["model"] != model || thinking["effort"] != want {
+					t.Fatalf("%s/%q reached wire model=%v thinking=%v; want %s/%s", model, effort, request["model"], thinking, model, want)
 				}
 			case <-ctx.Done():
-				t.Fatal("native alias/default request did not reach the local model endpoint")
+				t.Fatal("native model request did not reach the local model endpoint")
 			}
 			_ = panel.Close()
 		}
@@ -173,13 +172,13 @@ func TestIsolatedHomeConcurrentCreation(t *testing.T) {
 	var workers sync.WaitGroup
 	for range 4 {
 		workers.Go(func() {
-			home, err := isolatedHome(root, intlBase, "kimi-k3", "low")
+			home, err := isolatedHome(root, intlBase, "k3", "low")
 			if err != nil {
 				t.Error(err)
 				return
 			}
 			defer func() { _ = home.Close() }()
-			if err := writeConfigAt(home, intlBase, "kimi-k3", "low"); err != nil {
+			if err := writeConfigAt(home, intlBase, "k3", "low"); err != nil {
 				t.Error(err)
 			}
 		})
@@ -190,7 +189,7 @@ func TestIsolatedHomeConcurrentCreation(t *testing.T) {
 		t.Fatalf("concurrent callers did not reuse one bounded config: %d %v", len(entries), err)
 	}
 	path := filepath.Join(root, ".grasp-configs", entries[0].Name(), "config.toml")
-	if body, err := os.ReadFile(path); err != nil || string(body) != renderConfig(intlBase, "kimi-k3", "low") {
+	if body, err := os.ReadFile(path); err != nil || string(body) != renderConfig(intlBase, "k3", "low") {
 		t.Fatal("concurrent publication exposed incomplete configuration", err)
 	}
 }

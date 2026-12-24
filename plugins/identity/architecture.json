@@ -1,0 +1,71 @@
+{
+  "modules": {
+    "identity": {
+      "dir": "accounts",
+      "layer": "domain",
+      "context": "平台通用",
+      "summary": "安装、账户、会话与认证密钥",
+      "routes": [
+        "/api/admin/accounts",
+        "/api/auth",
+        "/api/me/ssh-keys"
+      ]
+    },
+    "audit": {
+      "dir": "audit",
+      "layer": "domain",
+      "context": "平台通用",
+      "summary": "审计事件记录",
+      "routes": [
+        "/api/installation/audit"
+      ]
+    },
+    "installation": {
+      "dir": "installation",
+      "layer": "domain",
+      "context": "平台通用",
+      "summary": "平台信息、设置与变量",
+      "routes": [
+        "/api/settings",
+        "/api/installation"
+      ],
+      "deps": [
+        "tokenledger",
+        "audit"
+      ]
+    },
+    "share": {
+      "dir": "share",
+      "layer": "domain",
+      "context": "产物、预览与工具",
+      "summary": "登录用户的预览抽屉票据与嵌入会话",
+      "routes": [
+        "/api/conversations/:id/embed-ticket",
+        "/embed/sessions/:sessionId",
+        "/embed-api/origin",
+        "/embed-api/session",
+        "/mcp/sessions/:sessionId/embed-origin"
+      ]
+    },
+    "tokenledger": {
+      "dir": "usage",
+      "layer": "domain",
+      "context": "平台通用",
+      "summary": "Token 用量账本与汇总"
+    }
+  },
+  "packages": {
+    "routes": "http",
+    "settings": "platform",
+    ".": "root",
+    "accounts/httpapi": "http",
+    "accounts/identitytest": "testkit",
+    "audit/audittest": "testkit",
+    "audit/httpapi": "http",
+    "share/sharetest": "testkit",
+    "usage/ledgertest": "testkit",
+    "accounts/api/sshkey": "platform",
+    "api/errcodes": "platform",
+    "accounts/authtest": "testkit"
+  }
+}

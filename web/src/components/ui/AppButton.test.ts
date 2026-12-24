@@ -5,7 +5,7 @@ import { h } from 'vue'
 import { describe, expect, it } from 'vitest'
 import common from '@/locales/zh-CN/common.json'
 import pages from '@/locales/zh-CN/pages.json'
-import { vHoverInk } from '@/lib/shared/hoverInkDirective'
+import { vHoverInk } from '@/plugins/api/shared/hoverInkDirective'
 import AppButton from './AppButton.vue'
 
 function mountBtn(props: Record<string, unknown> = {}, slot = '保存') {
@@ -150,7 +150,7 @@ describe('AppButton', () => {
     const { compileStyle } = await import('@vue/compiler-sfc')
 
     const source = readFileSync(
-      join(dirname(fileURLToPath(import.meta.url)), '../agent/VendorMark.vue'),
+      join(dirname(fileURLToPath(import.meta.url)), '../../../../plugins/agent/web/contracts/VendorMark.vue'),
       'utf8',
     )
     const block = source.match(/<style scoped>([\s\S]*?)<\/style>/)
@@ -313,7 +313,7 @@ describe('AppButton', () => {
       props: { variant: 'primary', icon: 'plus' },
       slots: {
         default: () => [
-          h('span', { 'data-slot-label': '' }, '新建工作流'),
+          h('span', { 'data-slot-label': '' }, '新建会话'),
           h('svg', { 'data-slot-icon': '' }),
         ],
       },

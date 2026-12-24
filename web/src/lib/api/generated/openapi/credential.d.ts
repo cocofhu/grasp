@@ -6,102 +6,25 @@
 import type { components } from './components';
 
 export interface paths {
-    "/workspace/credentials": {
+    "/installation/credentials": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /** List current credentials and read-only workflow keys */
-        get: operations["listWorkspaceCredentials"];
+        /** List current credentials */
+        get: operations["listInstallationCredentials"];
         put?: never;
-        /** Store a workspace credential */
-        post: operations["createWorkspaceCredential"];
+        /** Store a installation credential */
+        post: operations["createInstallationCredential"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/workspace/credentials/{credentialId}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                credentialId: string;
-            };
-            cookie?: never;
-        };
-        get?: never;
-        /** Update a current workspace credential */
-        put: operations["updateWorkspaceCredential"];
-        post?: never;
-        /** Clear the saved secret and keep the credential */
-        delete: operations["clearWorkspaceCredential"];
-        options?: never;
-        head?: never;
-        /** Apply the same credential update through PATCH */
-        patch: operations["patchWorkspaceCredential"];
-        trace?: never;
-    };
-    "/workspace/credentials/github/device": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Read GitHub device sign-in availability */
-        get: operations["getGitHubDeviceLogin"];
-        put?: never;
-        /** Start GitHub device sign-in */
-        post: operations["startGitHubDeviceLogin"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/workspace/credentials/github/device/{sessionId}/poll": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                sessionId: string;
-            };
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Poll the existing GitHub device session */
-        post: operations["pollGitHubDeviceLogin"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/workspace/credentials/github/device/{sessionId}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                sessionId: string;
-            };
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post?: never;
-        /** Cancel the caller’s GitHub device session */
-        delete: operations["cancelGitHubDeviceLogin"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/workspace/credentials/codex/device": {
+    "/installation/credentials/codex/device": {
         parameters: {
             query?: never;
             header?: never;
@@ -119,26 +42,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/workspace/credentials/codex/device/{sessionId}/poll": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                sessionId: string;
-            };
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Poll the existing Codex device session */
-        post: operations["pollCodexDeviceLogin"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/workspace/credentials/codex/device/{sessionId}": {
+    "/installation/credentials/codex/device/{sessionId}": {
         parameters: {
             query?: never;
             header?: never;
@@ -157,7 +61,103 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/workspace/credentials/{credentialId}/account": {
+    "/installation/credentials/codex/device/{sessionId}/poll": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sessionId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Poll the existing Codex device session */
+        post: operations["pollCodexDeviceLogin"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/installation/credentials/github/device": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read GitHub device sign-in availability */
+        get: operations["getGitHubDeviceLogin"];
+        put?: never;
+        /** Start GitHub device sign-in */
+        post: operations["startGitHubDeviceLogin"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/installation/credentials/github/device/{sessionId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sessionId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Cancel the caller’s GitHub device session */
+        delete: operations["cancelGitHubDeviceLogin"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/installation/credentials/github/device/{sessionId}/poll": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sessionId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Poll the existing GitHub device session */
+        post: operations["pollGitHubDeviceLogin"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/installation/credentials/{credentialId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                credentialId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /** Update a current installation credential */
+        put: operations["updateInstallationCredential"];
+        post?: never;
+        /** Clear the saved secret and keep the credential */
+        delete: operations["clearInstallationCredential"];
+        options?: never;
+        head?: never;
+        /** Apply the same credential update through PATCH */
+        patch: operations["patchInstallationCredential"];
+        trace?: never;
+    };
+    "/installation/credentials/{credentialId}/account": {
         parameters: {
             query?: never;
             header?: never;
@@ -169,14 +169,14 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        /** Remove the workspace credential account */
-        delete: operations["removeWorkspaceCredentialAccount"];
+        /** Remove the installation credential account */
+        delete: operations["removeInstallationCredentialAccount"];
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/workspace/credentials/{credentialId}/revoke": {
+    "/installation/credentials/{credentialId}/revoke": {
         parameters: {
             query?: never;
             header?: never;
@@ -187,8 +187,8 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Revoke the workspace credential */
-        post: operations["revokeWorkspaceCredential"];
+        /** Revoke the installation credential */
+        post: operations["revokeInstallationCredential"];
         delete?: never;
         options?: never;
         head?: never;
@@ -197,7 +197,7 @@ export interface paths {
     };
 }
 export interface operations {
-    listWorkspaceCredentials: {
+    listInstallationCredentials: {
         parameters: {
             query?: never;
             header?: never;
@@ -213,17 +213,17 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
-                        items: components["schemas"]["WorkspaceCredentialView"][];
+                        items: components["schemas"]["InstallationCredentialView"][];
                     };
                 };
             };
-            401: components["responses"]["WorkspaceWorkflowCredentialError"];
-            403: components["responses"]["WorkspaceWorkflowCredentialError"];
-            500: components["responses"]["WorkspaceWorkflowCredentialError"];
-            503: components["responses"]["WorkspaceWorkflowCredentialError"];
+            401: components["responses"]["CredentialError"];
+            403: components["responses"]["CredentialError"];
+            500: components["responses"]["CredentialError"];
+            503: components["responses"]["CredentialError"];
         };
     };
-    createWorkspaceCredential: {
+    createInstallationCredential: {
         parameters: {
             query?: never;
             header?: never;
@@ -232,213 +232,22 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["WorkspaceCredentialInput"] & {
-                    purpose: string;
+                "application/json": components["schemas"]["InstallationCredentialInput"] & {
                     name: string;
+                    purpose: string;
                     value: string;
                 };
             };
         };
         responses: {
-            200: components["responses"]["WorkspaceCredentialView"];
-            400: components["responses"]["WorkspaceWorkflowCredentialError"];
-            401: components["responses"]["WorkspaceWorkflowCredentialError"];
-            403: components["responses"]["WorkspaceWorkflowCredentialError"];
-            409: components["responses"]["WorkspaceWorkflowCredentialError"];
-            412: components["responses"]["WorkspaceWorkflowCredentialError"];
-            500: components["responses"]["WorkspaceWorkflowCredentialError"];
-            503: components["responses"]["WorkspaceWorkflowCredentialError"];
-        };
-    };
-    updateWorkspaceCredential: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                credentialId: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["WorkspaceCredentialInput"];
-            };
-        };
-        responses: {
-            200: components["responses"]["WorkspaceCredentialView"];
-            400: components["responses"]["WorkspaceWorkflowCredentialError"];
-            401: components["responses"]["WorkspaceWorkflowCredentialError"];
-            403: components["responses"]["WorkspaceWorkflowCredentialError"];
-            404: components["responses"]["WorkspaceWorkflowCredentialError"];
-            409: components["responses"]["WorkspaceWorkflowCredentialError"];
-            412: components["responses"]["WorkspaceWorkflowCredentialError"];
-            500: components["responses"]["WorkspaceWorkflowCredentialError"];
-            503: components["responses"]["WorkspaceWorkflowCredentialError"];
-        };
-    };
-    clearWorkspaceCredential: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                credentialId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Credential secret cleared */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        /** @enum {string} */
-                        status: "cleared";
-                    };
-                };
-            };
-            401: components["responses"]["WorkspaceWorkflowCredentialError"];
-            403: components["responses"]["WorkspaceWorkflowCredentialError"];
-            404: components["responses"]["WorkspaceWorkflowCredentialError"];
-            500: components["responses"]["WorkspaceWorkflowCredentialError"];
-            503: components["responses"]["WorkspaceWorkflowCredentialError"];
-        };
-    };
-    patchWorkspaceCredential: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                credentialId: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["WorkspaceCredentialInput"];
-            };
-        };
-        responses: {
-            200: components["responses"]["WorkspaceCredentialView"];
-            400: components["responses"]["WorkspaceWorkflowCredentialError"];
-            401: components["responses"]["WorkspaceWorkflowCredentialError"];
-            403: components["responses"]["WorkspaceWorkflowCredentialError"];
-            404: components["responses"]["WorkspaceWorkflowCredentialError"];
-            409: components["responses"]["WorkspaceWorkflowCredentialError"];
-            412: components["responses"]["WorkspaceWorkflowCredentialError"];
-            500: components["responses"]["WorkspaceWorkflowCredentialError"];
-            503: components["responses"]["WorkspaceWorkflowCredentialError"];
-        };
-    };
-    getGitHubDeviceLogin: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Device sign-in configuration */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["GitHubDeviceLoginStatus"];
-                };
-            };
-            401: components["responses"]["WorkspaceWorkflowCredentialError"];
-            403: components["responses"]["WorkspaceWorkflowCredentialError"];
-        };
-    };
-    startGitHubDeviceLogin: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["WorkspaceDeviceLoginInput"];
-            };
-        };
-        responses: {
-            /** @description Caller-owned session with a user code */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["WorkspaceDeviceLoginSession"];
-                };
-            };
-            400: components["responses"]["WorkspaceWorkflowCredentialError"];
-            401: components["responses"]["WorkspaceWorkflowCredentialError"];
-            403: components["responses"]["WorkspaceWorkflowCredentialError"];
-            404: components["responses"]["WorkspaceWorkflowCredentialError"];
-            409: components["responses"]["WorkspaceWorkflowCredentialError"];
-            500: components["responses"]["WorkspaceWorkflowCredentialError"];
-            502: components["responses"]["WorkspaceWorkflowCredentialError"];
-            503: components["responses"]["WorkspaceWorkflowCredentialError"];
-        };
-    };
-    pollGitHubDeviceLogin: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                sessionId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Current poll state, and the masked credential if sign-in completed */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["GitHubDeviceLoginPoll"];
-                };
-            };
-            401: components["responses"]["WorkspaceWorkflowCredentialError"];
-            403: components["responses"]["WorkspaceWorkflowCredentialError"];
-            404: components["responses"]["WorkspaceWorkflowCredentialError"];
-            503: components["responses"]["WorkspaceWorkflowCredentialError"];
-        };
-    };
-    cancelGitHubDeviceLogin: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                sessionId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Cancellation acknowledged, including an already completed session */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        /** @enum {string} */
-                        status: "cancelled";
-                    };
-                };
-            };
-            401: components["responses"]["WorkspaceWorkflowCredentialError"];
-            403: components["responses"]["WorkspaceWorkflowCredentialError"];
-            404: components["responses"]["WorkspaceWorkflowCredentialError"];
-            503: components["responses"]["WorkspaceWorkflowCredentialError"];
+            200: components["responses"]["InstallationCredentialView"];
+            400: components["responses"]["CredentialError"];
+            401: components["responses"]["CredentialError"];
+            403: components["responses"]["CredentialError"];
+            409: components["responses"]["CredentialError"];
+            412: components["responses"]["CredentialError"];
+            500: components["responses"]["CredentialError"];
+            503: components["responses"]["CredentialError"];
         };
     };
     getCodexDeviceLogin: {
@@ -459,8 +268,8 @@ export interface operations {
                     "application/json": components["schemas"]["CodexDeviceLoginStatus"];
                 };
             };
-            401: components["responses"]["WorkspaceWorkflowCredentialError"];
-            403: components["responses"]["WorkspaceWorkflowCredentialError"];
+            401: components["responses"]["CredentialError"];
+            403: components["responses"]["CredentialError"];
         };
     };
     startCodexDeviceLogin: {
@@ -472,7 +281,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["WorkspaceDeviceLoginInput"];
+                "application/json": components["schemas"]["InstallationDeviceLoginInput"];
             };
         };
         responses: {
@@ -482,43 +291,17 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["WorkspaceDeviceLoginSession"];
+                    "application/json": components["schemas"]["InstallationDeviceLoginSession"];
                 };
             };
-            400: components["responses"]["WorkspaceWorkflowCredentialError"];
-            401: components["responses"]["WorkspaceWorkflowCredentialError"];
-            403: components["responses"]["WorkspaceWorkflowCredentialError"];
-            404: components["responses"]["WorkspaceWorkflowCredentialError"];
-            409: components["responses"]["WorkspaceWorkflowCredentialError"];
-            500: components["responses"]["WorkspaceWorkflowCredentialError"];
-            502: components["responses"]["WorkspaceWorkflowCredentialError"];
-            503: components["responses"]["WorkspaceWorkflowCredentialError"];
-        };
-    };
-    pollCodexDeviceLogin: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                sessionId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Current poll state, and the masked credential if sign-in completed */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["CodexDeviceLoginPoll"];
-                };
-            };
-            401: components["responses"]["WorkspaceWorkflowCredentialError"];
-            403: components["responses"]["WorkspaceWorkflowCredentialError"];
-            404: components["responses"]["WorkspaceWorkflowCredentialError"];
-            503: components["responses"]["WorkspaceWorkflowCredentialError"];
+            400: components["responses"]["CredentialError"];
+            401: components["responses"]["CredentialError"];
+            403: components["responses"]["CredentialError"];
+            404: components["responses"]["CredentialError"];
+            409: components["responses"]["CredentialError"];
+            500: components["responses"]["CredentialError"];
+            502: components["responses"]["CredentialError"];
+            503: components["responses"]["CredentialError"];
         };
     };
     cancelCodexDeviceLogin: {
@@ -544,13 +327,230 @@ export interface operations {
                     };
                 };
             };
-            401: components["responses"]["WorkspaceWorkflowCredentialError"];
-            403: components["responses"]["WorkspaceWorkflowCredentialError"];
-            404: components["responses"]["WorkspaceWorkflowCredentialError"];
-            503: components["responses"]["WorkspaceWorkflowCredentialError"];
+            401: components["responses"]["CredentialError"];
+            403: components["responses"]["CredentialError"];
+            404: components["responses"]["CredentialError"];
+            503: components["responses"]["CredentialError"];
         };
     };
-    removeWorkspaceCredentialAccount: {
+    pollCodexDeviceLogin: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sessionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Current poll state, and the masked credential if sign-in completed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CodexDeviceLoginPoll"];
+                };
+            };
+            401: components["responses"]["CredentialError"];
+            403: components["responses"]["CredentialError"];
+            404: components["responses"]["CredentialError"];
+            503: components["responses"]["CredentialError"];
+        };
+    };
+    getGitHubDeviceLogin: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Device sign-in configuration */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GitHubDeviceLoginStatus"];
+                };
+            };
+            401: components["responses"]["CredentialError"];
+            403: components["responses"]["CredentialError"];
+        };
+    };
+    startGitHubDeviceLogin: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InstallationDeviceLoginInput"];
+            };
+        };
+        responses: {
+            /** @description Caller-owned session with a user code */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InstallationDeviceLoginSession"];
+                };
+            };
+            400: components["responses"]["CredentialError"];
+            401: components["responses"]["CredentialError"];
+            403: components["responses"]["CredentialError"];
+            404: components["responses"]["CredentialError"];
+            409: components["responses"]["CredentialError"];
+            500: components["responses"]["CredentialError"];
+            502: components["responses"]["CredentialError"];
+            503: components["responses"]["CredentialError"];
+        };
+    };
+    cancelGitHubDeviceLogin: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sessionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Cancellation acknowledged, including an already completed session */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        status: "cancelled";
+                    };
+                };
+            };
+            401: components["responses"]["CredentialError"];
+            403: components["responses"]["CredentialError"];
+            404: components["responses"]["CredentialError"];
+            503: components["responses"]["CredentialError"];
+        };
+    };
+    pollGitHubDeviceLogin: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sessionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Current poll state, and the masked credential if sign-in completed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GitHubDeviceLoginPoll"];
+                };
+            };
+            401: components["responses"]["CredentialError"];
+            403: components["responses"]["CredentialError"];
+            404: components["responses"]["CredentialError"];
+            503: components["responses"]["CredentialError"];
+        };
+    };
+    updateInstallationCredential: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                credentialId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InstallationCredentialInput"];
+            };
+        };
+        responses: {
+            200: components["responses"]["InstallationCredentialView"];
+            400: components["responses"]["CredentialError"];
+            401: components["responses"]["CredentialError"];
+            403: components["responses"]["CredentialError"];
+            404: components["responses"]["CredentialError"];
+            409: components["responses"]["CredentialError"];
+            412: components["responses"]["CredentialError"];
+            500: components["responses"]["CredentialError"];
+            503: components["responses"]["CredentialError"];
+        };
+    };
+    clearInstallationCredential: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                credentialId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Credential secret cleared */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        status: "cleared";
+                    };
+                };
+            };
+            401: components["responses"]["CredentialError"];
+            403: components["responses"]["CredentialError"];
+            404: components["responses"]["CredentialError"];
+            500: components["responses"]["CredentialError"];
+            503: components["responses"]["CredentialError"];
+        };
+    };
+    patchInstallationCredential: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                credentialId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InstallationCredentialInput"];
+            };
+        };
+        responses: {
+            200: components["responses"]["InstallationCredentialView"];
+            400: components["responses"]["CredentialError"];
+            401: components["responses"]["CredentialError"];
+            403: components["responses"]["CredentialError"];
+            404: components["responses"]["CredentialError"];
+            409: components["responses"]["CredentialError"];
+            412: components["responses"]["CredentialError"];
+            500: components["responses"]["CredentialError"];
+            503: components["responses"]["CredentialError"];
+        };
+    };
+    removeInstallationCredentialAccount: {
         parameters: {
             query?: never;
             header?: never;
@@ -573,14 +573,14 @@ export interface operations {
                     };
                 };
             };
-            401: components["responses"]["WorkspaceWorkflowCredentialError"];
-            403: components["responses"]["WorkspaceWorkflowCredentialError"];
-            404: components["responses"]["WorkspaceWorkflowCredentialError"];
-            500: components["responses"]["WorkspaceWorkflowCredentialError"];
-            503: components["responses"]["WorkspaceWorkflowCredentialError"];
+            401: components["responses"]["CredentialError"];
+            403: components["responses"]["CredentialError"];
+            404: components["responses"]["CredentialError"];
+            500: components["responses"]["CredentialError"];
+            503: components["responses"]["CredentialError"];
         };
     };
-    revokeWorkspaceCredential: {
+    revokeInstallationCredential: {
         parameters: {
             query?: never;
             header?: never;
@@ -603,11 +603,11 @@ export interface operations {
                     };
                 };
             };
-            401: components["responses"]["WorkspaceWorkflowCredentialError"];
-            403: components["responses"]["WorkspaceWorkflowCredentialError"];
-            404: components["responses"]["WorkspaceWorkflowCredentialError"];
-            500: components["responses"]["WorkspaceWorkflowCredentialError"];
-            503: components["responses"]["WorkspaceWorkflowCredentialError"];
+            401: components["responses"]["CredentialError"];
+            403: components["responses"]["CredentialError"];
+            404: components["responses"]["CredentialError"];
+            500: components["responses"]["CredentialError"];
+            503: components["responses"]["CredentialError"];
         };
     };
 }

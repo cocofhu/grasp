@@ -1,0 +1,24 @@
+{
+  "errors": {
+    "command_has_attachments": "Remove attachments, references, and annotations and send /new or /compact on its own.",
+    "content_required": "Enter a message.",
+    "direct_preview_unavailable": "There is no active direct preview for this app.",
+    "feedback_content_required": "Enter feedback or attach an image.",
+    "preview_feedback_unavailable": "Preview feedback is unavailable.",
+    "skill_not_found": "This Agent has no skill named \"{skill}\".",
+    "skill_required": "Enter /skill followed by a skill name and an optional task.",
+    "title_required": "Enter a title."
+  },
+  "agentCapabilities": {
+    "tools": {
+      "set_preview": {
+        "label": "App preview",
+        "desc": "Run an app in the sandbox and inspect page elements."
+      },
+      "agent_handoff": {
+        "label": "Hand off a task",
+        "desc": "Start another agent in a new chat. Stop it at any time."
+      }
+    }
+  }
+}

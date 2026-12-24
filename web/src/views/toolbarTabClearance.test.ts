@@ -8,12 +8,12 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 
-const root = join(dirname(fileURLToPath(import.meta.url)), '..')
+const root = join(dirname(fileURLToPath(import.meta.url)), '../../../plugins/agent/web')
 const read = (rel: string) => readFileSync(join(root, rel), 'utf8')
 
-const globalCss = read('styles/global.css')
+const globalCss = read('../../../web/src/styles/global.css')
 const studioSrc = read('views/AgentStudioView.vue')
-const sharedSrc = read('components/workspace/WorkspaceSharedAgentPanel.vue')
+const sharedSrc = read('components/installation/InstallationSharedAgentPanel.vue')
 const mcpSrc = read('components/agent/AgentMcpPanel.vue')
 const envSrc = read('components/agent/AgentEnvPanel.vue')
 const capsSrc = read('components/agent/AgentCapabilitiesPanel.vue')
@@ -54,7 +54,7 @@ describe('same-row toolbars leave the border-b (g1.3)', () => {
     expect(mcpSrc).toMatch(/class="toolbar-inline-row flex items-center gap-2 border-b border-line px-4"/)
     expect(envSrc).toMatch(/class="toolbar-inline-row flex items-center gap-2 border-b border-line px-4"/)
     expect(capsSrc).toMatch(
-      /class="toolbar-inline-row flex items-center justify-between gap-2 border-b border-line px-4"/,
+      /<header class="toolbar-inline-row flex flex-wrap items-center justify-between gap-3"/,
     )
   })
 })

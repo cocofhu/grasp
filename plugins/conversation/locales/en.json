@@ -1,0 +1,744 @@
+{
+  "errors": {
+    "attachment_not_found": "The attachment was not found.",
+    "client_message_id_invalid": "The message ID must be a UUID.",
+    "conversation_queue_full": "The Conversation queue is full. Wait a moment.",
+    "conversation_unavailable": "The Conversation service is unavailable.",
+    "dashboard_unavailable": "The dashboard is unavailable.",
+    "notification_session_required": "Select a session for this notification.",
+    "notifications_unavailable": "Notifications are unavailable.",
+    "queue_full": "The message queue is full. Wait a moment.",
+    "queue_item_active": "This message is already running.",
+    "queue_item_cannot_remove": "This message is running and cannot be removed from the queue.",
+    "queue_item_id_required": "Select a queued message.",
+    "queue_order_duplicate": "Each queued message can appear only once in the new order.",
+    "queue_order_incomplete": "The queue has changed. Refresh it before reordering the messages.",
+    "queue_order_required": "Provide the new order of the queued messages.",
+    "reference_scope_unavailable": "Reference search is unavailable for this preview.",
+    "session_busy": "Wait for the current reply to finish before stopping the session.",
+    "session_close_required": "Close the session before deleting it.",
+    "session_closed": "The session is closed. Restart it first.",
+    "session_error": "The sandbox is unavailable. Restart the session.",
+    "session_not_found": "The Conversation was not found.",
+    "session_recovering": "The workspace and message queue are recovering. Try again shortly.",
+    "stats_range_invalid": "The token usage date range is invalid.",
+    "stats_timezone_invalid": "Choose a valid time zone for token usage.",
+    "stats_window_invalid": "Choose a valid time window for token usage.",
+    "steer_delivery_unknown": "We could not confirm whether the Agent received this message. Check the conversation before sending it again.",
+    "token_pricing_invalid": "The token pricing settings are invalid.",
+    "token_stats_timeout": "The token usage query timed out. Try again.",
+    "turn_not_found": "The queued message was not found.",
+    "utc_offset_invalid": "The UTC offset must be a number of minutes."
+  },
+  "pages": {
+    "tokenAnalytics": {
+      "sourceConversation": "Conversation",
+      "accountingIncomplete": "Some usage is incomplete, pending or from unverified historical records. These totals show recorded usage and may differ from actual consumption.",
+      "title": "Token usage",
+      "analysisRange": "Analysis scope",
+      "unknownBadge": "Unknown",
+      "sections": {
+        "overview": "Usage overview",
+        "overviewHint": "Reported usage for the current filters",
+        "breakdown": "Composition and rankings",
+        "patterns": "Timing and execution",
+        "details": "Model and session details"
+      },
+      "loading": "Loading…",
+      "loadFailed": "Load failed. Please retry.",
+      "retry": "Retry",
+      "emptyTitle": "No token data",
+      "emptyHint": "No reported token usage for the current filters; unreported usage is not shown as zero.",
+      "clearFilters": "Clear filters",
+      "modelAll": "Model: all",
+      "kpiTotal": "Total tokens",
+      "kpiInOutCache": "Input / output",
+      "kpiScope": "Reported chats",
+      "kpiModels": "{n} models",
+      "noPrev": "—",
+      "linePrevWindow": "Previous period",
+      "lineModes": {
+        "total": "Total (vs previous period)",
+        "model": "By model",
+        "cost": "Cost & cache hit"
+      },
+      "areaModes": {
+        "source": "By source",
+        "comp": "By input/output/cache",
+        "status": "By outcome"
+      },
+      "barDimensions": {
+        "model": "Model",
+        "source": "Source",
+        "status": "Status",
+        "phase": "Phase"
+      },
+      "charts": {
+        "lines": "Usage trend",
+        "pies": "Share",
+        "piesHint": "Click a slice for details",
+        "bars": "Consumption ranking",
+        "barsHints": {
+          "model": "Stacked usage by model",
+          "source": "Stacked usage by source",
+          "status": "Stacked usage by status",
+          "phase": "Stacked usage by phase"
+        },
+        "area": "Usage composition over time",
+        "areaHint": "Source, input/output/cache, or outcome over time",
+        "heat": "Models vs workspaces",
+        "sourcePie": "By source",
+        "compPie": "Input/output/cache",
+        "projPie": "By workspace",
+        "modelPie": "By model",
+        "heatHint": "Click a cell for details",
+        "statusPie": "Call status",
+        "phasePie": "Phase",
+        "costRank": "Cost ranking",
+        "costRankHint": "Estimated from configured prices",
+        "weekHour": "Time-of-week",
+        "weekHourHint": "Weekday × hour (local time)",
+        "executionMix": "Execution composition"
+      },
+      "structure": {
+        "title": "Usage structure",
+        "hint": "Ranked by usage. Select an item for details.",
+        "showMore": "Show all ({count})",
+        "showLess": "Show less",
+        "shareLabel": "Share"
+      },
+      "tables": {
+        "breakdown": "Usage details",
+        "colModel": "Model",
+        "colTotal": "Total",
+        "colInput": "Input",
+        "colOutput": "Output",
+        "models": "Models",
+        "colCost": "Cost",
+        "colCache": "Cache r/w",
+        "colShare": "Share"
+      },
+      "filterApplied": "Filtered: {name}",
+      "statusAll": "Status: all",
+      "phaseAll": "Phase: all",
+      "statuses": {
+        "ok": "Succeeded",
+        "failed": "Failed",
+        "cancelled": "Cancelled",
+        "failedOrCancelled": "Failed / cancelled"
+      },
+      "phases": {
+        "chat": "Chat"
+      },
+      "granularity": {
+        "aria": "Time granularity",
+        "auto": "Granularity: auto",
+        "hour": "Hourly",
+        "day": "Daily",
+        "week": "Weekly"
+      },
+      "windowCustom": "Custom",
+      "rangeFrom": "Start date",
+      "rangeTo": "End date",
+      "refresh": "Refresh",
+      "noData": "No data",
+      "kpiCost": "Estimated cost",
+      "kpiCostUnpriced": "No prices set",
+      "kpiCostConfigure": "Set model prices",
+      "kpiCostUnpricedModels": "{n} models unpriced (excluded from cost)",
+      "cacheHit": "Cache hit rate",
+      "kpiCacheDetail": "Cache read {read} · write {write}",
+      "kpiFailed": "Failed / cancelled usage",
+      "kpiFailedShare": "{pct} of total",
+      "unknownModel": "Unknown model",
+      "exportCsv": "Export CSV",
+      "fxFilter": "Filter",
+      "fxAll": "All",
+      "fxModel": "Model",
+      "fxStatus": "Status",
+      "fxPhase": "Phase",
+      "fxClearAll": "Clear all",
+      "fxChipLabel": "{name}: {value}",
+      "fxChipRemove": "Clear filter: {name}",
+      "weekdays": {
+        "0": "Mon",
+        "1": "Tue",
+        "2": "Wed",
+        "3": "Thu",
+        "4": "Fri",
+        "5": "Sat",
+        "6": "Sun"
+      },
+      "drill": {
+        "title": "Usage details",
+        "dims": {
+          "model": "Model",
+          "source": "Source",
+          "status": "Status",
+          "phase": "Phase",
+          "bucket": "Time",
+          "session": "Session"
+        },
+        "tabs": {
+          "overview": "Overview",
+          "breakdown": "Breakdown",
+          "events": "Calls ({n})"
+        },
+        "calls": "Calls",
+        "nestedHint": "Click any chart element here to drill further; use the path above to go back",
+        "apply": "Apply as page filter",
+        "openSession": "Open session"
+      },
+      "events": {
+        "sortBy": "Sort",
+        "sort": {
+          "time": "Time",
+          "total": "Usage",
+          "cost": "Cost"
+        },
+        "colTime": "Time",
+        "colSource": "Source / phase",
+        "colScope": "Session",
+        "thread": "Thread",
+        "empty": "No calls"
+      },
+      "pricing": {
+        "button": "Model prices",
+        "title": "Model pricing",
+        "hint": "Prices are per 1M tokens; cost is estimated at query time with the current prices. Models without a price are excluded. Model names match exactly first, then case-insensitively.",
+        "readOnly": "Only admins can change prices",
+        "currency": "Currency",
+        "updatedAt": "Updated {at}",
+        "fields": {
+          "input": "Input / 1M",
+          "output": "Output / 1M",
+          "cacheRead": "Cache read / 1M",
+          "cacheWrite": "Cache write / 1M"
+        },
+        "modelPh": "Model name, e.g. claude-sonnet-4",
+        "empty": "No models",
+        "add": "Add model",
+        "remove": "Remove",
+        "saved": "Prices saved",
+        "saveFailed": "Save failed"
+      },
+      "displayNameTooLong": "The display name can be at most {max} characters. Shorten it and save again.",
+      "kpiSessions": "{n} reported chats"
+    },
+    "board": {
+      "tokenStats": {
+        "windowAria": "Time window",
+        "windows": {
+          "24h": "Last 24 hours",
+          "7d": "Last 7 days",
+          "30d": "Last 30 days",
+          "90d": "Last 90 days",
+          "all": "All time"
+        }
+      }
+    },
+    "notifications": {
+      "title": "Conversation notifications",
+      "loading": "Loading notifications…",
+      "filterEmpty": "No notifications match this filter",
+      "filterEmptyHint": "Try All / Unread / Read",
+      "pagerSummary": "{total} items · {pageSize} per page",
+      "filter": {
+        "all": "All",
+        "unread": "Unread",
+        "read": "Read"
+      }
+    },
+    "clarify": {
+      "choicePrefix": "My choices:",
+      "recommended": "Recommended",
+      "single": "Single",
+      "multiple": "Multiple",
+      "otherPlaceholder": "Other (optional)…",
+      "prev": "Previous",
+      "next": "Next",
+      "applyRecommended": "Adopt recommendation",
+      "applyRecommendedTitle": "Auto-fill recommended (or first) options and submit",
+      "submitChoices": "Confirm selection",
+      "formPrefix": "My form:",
+      "formsThisRound": "Forms this turn · {n}",
+      "submitForm": "Submit form",
+      "thought": "Thought process",
+      "thoughtInterrupted": "Interrupted",
+      "explored": "Explored",
+      "exploreFiles": "{n} file | {n} files",
+      "exploreSearches": "{n} search | {n} searches",
+      "exploreLists": "{n} listing | {n} listings",
+      "toolSentence": {
+        "done": {
+          "read": "Read {target}",
+          "edit": "Edited {target}",
+          "write": "Wrote {target}",
+          "delete": "Deleted {target}",
+          "grep": "Searched for “{target}”",
+          "glob": "Found files matching {target}",
+          "ls": "Listed files in {target}",
+          "webFetch": "Opened {target}",
+          "webSearch": "Searched the web for “{target}”",
+          "lsHere": "Listed files"
+        },
+        "running": {
+          "read": "Reading {target}",
+          "edit": "Editing {target}",
+          "write": "Writing {target}",
+          "delete": "Deleting {target}",
+          "grep": "Searching for “{target}”",
+          "glob": "Finding files matching {target}",
+          "ls": "Listing files in {target}",
+          "webFetch": "Opening {target}",
+          "webSearch": "Searching the web for “{target}”",
+          "lsHere": "Listing files"
+        },
+        "failed": {
+          "shell": "Command failed ({target})"
+        }
+      },
+      "thoughtDone": "Thought",
+      "toolRunning": "Running",
+      "toolFailed": "Failed",
+      "toolInput": "Input",
+      "toolOutput": "Output",
+      "toolOpenArtifact": "View",
+      "toolOpenPreview": "Open preview",
+      "toolFailedCount": "{n} failed",
+      "toolRawName": "Tool",
+      "toolDuration": "Took {d}",
+      "tools": {
+        "shell": "Run command",
+        "read": "Read file",
+        "edit": "Edit file",
+        "write": "Write file",
+        "delete": "Delete file",
+        "grep": "Search code",
+        "glob": "Find files",
+        "ls": "List directory",
+        "webFetch": "Fetch page",
+        "webSearch": "Web search",
+        "mcpTools": "Look up tool",
+        "lints": "Check lints",
+        "task": "Subtask",
+        "grasp": {
+          "write_artifact": "Write artifact",
+          "read_artifact": "Read artifact",
+          "list_artifacts": "List artifacts",
+          "upload_image_artifact": "Upload image",
+          "upload_file_artifact": "Upload files",
+          "send_file": "Send files",
+          "send_artifact": "Send artifacts",
+          "set_artifact_preview": "Pin preview",
+          "set_preview": "Register preview",
+          "ask_question": "Ask you",
+          "ask_form": "Ask for a form",
+          "get_history": "Read history",
+          "read_reference": "Read references",
+          "workspace_create": "Create a workspace",
+          "agent_handoff": "Hand off a task"
+        }
+      },
+      "turnElapsed": "Took {time}",
+      "turnProcess": "This turn",
+      "demoEnlarge": "Enlarge",
+      "demoSelected": "Selected",
+      "readonly": "Read-only",
+      "queueDragTitle": "Drag to reorder",
+      "queueTitle": "Outbound queue · {n}",
+      "queueDragAria": "Drag to change send order",
+      "queueEditTitle": "Re-edit",
+      "queueEditAria": "Re-edit queued item",
+      "queueCancelTitle": "Cancel",
+      "queueCancelAria": "Remove from queue",
+      "queueSteerTitle": "Steer now: joins the running turn when the agent supports it, otherwise interrupts it and runs next",
+      "queueSteerAria": "Handle this queued message now",
+      "queueSteerPendingTitle": "The agent is connecting; steering is available once it is confirmed",
+      "queueSteering": "Steering",
+      "queueSteeringTitle": "Adding to the running turn; the agent sees it at its next step",
+      "queueSteerQueuedBadge": "After this turn",
+      "queueSteerQueuedTitle": "The running turn did not take this message; it is sent when the turn finishes",
+      "steerLabel": "Steer",
+      "queueAttachmentBadge": "Files×{n}",
+      "queueAnnotationBadge": "Note"
+    },
+    "reviewComposer": {
+      "chipField": "Whole field",
+      "chipQuote": "Excerpt",
+      "chipUnbound": "Unbound field",
+      "chipTruncated": "Truncated",
+      "removeChip": "Remove reference"
+    },
+    "appPreview": {
+      "loading": "Loading preview…",
+      "noPorts": "The Agent's sandbox has not started yet; no desktop to watch",
+      "loadFailed": "Failed to load the preview. Retry available.",
+      "sandboxRecycled": "Sandbox recycled; preview unavailable",
+      "directOpenTab": "Open in new tab",
+      "directOpenTabShort": "Open directly in new tab",
+      "externalUrlHint": "External URL opens directly; pick-annotate is unavailable on cross-origin sites.",
+      "feedback": {
+        "title": "Report issue · to the agent",
+        "empty": "No feedback yet. Spot a problem in the preview? Write it down for the agent.",
+        "placeholder": "Describe the problem you found in the preview…",
+        "send": "Submit issue",
+        "sending": "Submitting…",
+        "hint": "Ctrl/⌘ + Enter to submit",
+        "attached": "Attached element:",
+        "detach": "Remove",
+        "delete": "Delete this issue",
+        "expandHistory": "Show history ({n})",
+        "collapseHistory": "Hide history",
+        "requirePick": "You can pick an element in the preview to locate the issue (optional)",
+        "mustPick": "Pick an element in the preview before submitting",
+        "requireScreenshot": "Element screenshot is required; cannot submit if capture failed",
+        "requireBody": "Enter issue text before submitting",
+        "status": {
+          "open": "Open",
+          "resolved": "Resolved"
+        }
+      },
+      "directLauncherHint": "Click the address or Open in new tab to include the agent chat. Opening the address directly leaves Pick and Chat disabled until you reopen it from here.",
+      "directChatUnavailable": "The preview opened without the chat drawer this time. Continue the conversation here.",
+      "directPopupBlocked": "The browser blocked the new tab. Click here to open the preview."
+    },
+    "clarifyBootLoader": {
+      "stepPulling": {
+        "title": "Pulling image…",
+        "hint": "First use of this Agent backend downloads the sandbox runtime; this can take a while."
+      },
+      "stepSandbox": {
+        "title": "Preparing the workspace…"
+      },
+      "stepAcp": {
+        "title": "Connecting to the Agent…"
+      },
+      "checklist": {
+        "title": "Starting Agent",
+        "done": "Environment ready",
+        "doneMeta": "{n} steps · {d}",
+        "doneMetaNoTime": "{n} steps",
+        "sandbox": "Start sandbox",
+        "workspace": "Prepare workspace",
+        "agent": "Connect Agent"
+      }
+    },
+    "embedChat": {
+      "connecting": "Connecting to the Grasp chat…",
+      "expiredTitle": "This chat has disconnected",
+      "expiredHint": "Reopen the preview from Grasp to continue the conversation.",
+      "networkError": "Could not reach Grasp. Check the connection and try again."
+    },
+    "chatNavigation": {
+      "ariaLabel": "Conversation navigation",
+      "jumpTo": "Jump to: {title}",
+      "loadedHistory": "Loaded questions only",
+      "loadEarlier": "Load earlier messages",
+      "loadingEarlier": "Loading earlier messages…",
+      "attachmentMessage": "Image or attachment message"
+    },
+    "conversationWorkspace": {
+      "conversation": "Conversation",
+      "resources": "Resources",
+      "resourceTip": "Resource",
+      "openResources": "Open resources",
+      "closeResources": "Close resources",
+      "artifacts": "Artifacts",
+      "openArtifacts": "Open artifacts",
+      "closeArtifacts": "Close artifacts",
+      "openArtifactsUnread": "Open artifacts, {n} unviewed",
+      "openArtifactsUnreadCap": "Open artifacts, 99 or more unviewed",
+      "backToChat": "Back to chat",
+      "resizePanel": "Resize artifact preview"
+    },
+    "chatMessageInfo": {
+      "title": "Statistics",
+      "started": "Started",
+      "time": "Finished",
+      "tool": "Coding tool",
+      "model": "Model",
+      "effort": "Reasoning effort",
+      "duration": "Duration",
+      "notReported": "Not reported",
+      "copy": "Copy",
+      "copyMessage": "Copy message",
+      "copied": "Copied",
+      "copyFailed": "Copy failed"
+    },
+    "chatCommands": {
+      "menu": "Slash commands",
+      "new": {
+        "title": "New chat",
+        "description": "Start a fresh context in this workspace",
+        "status": "New chat started",
+        "detail": "The next message starts with a fresh conversation context."
+      },
+      "compact": {
+        "title": "Compact context",
+        "description": "Continue with key requirements and recent messages",
+        "status": "Context compaction scheduled",
+        "detail": "The next message will carry key requirements and recent messages."
+      },
+      "skill": {
+        "title": "Use a skill",
+        "description": "Choose a skill for this turn"
+      },
+      "chooseSkill": "Choose a skill",
+      "skillHint": "Enter a configured skill name, followed by an optional task.",
+      "back": "Back to commands",
+      "move": "Navigate",
+      "insert": "Insert",
+      "close": "Close"
+    },
+    "conversation": {
+      "emptyActive": "No running sessions",
+      "untitled": "Untitled session",
+      "limitTitle": "Sandbox limit reached",
+      "limitHint": "Up to {max} sandboxes can run at once. Stop an idle environment and try again.",
+      "limitUsage": "{used} of {max} sandbox slots are in use. Chats in a project share one sandbox. Stop an idle sandbox in sandbox management and try again.",
+      "manageSandboxes": "Manage sandboxes",
+      "limitOthers": "{count} more slots belong to other sandboxes or are still being released.",
+      "limitFreed": "A slot is free, you can start again",
+      "status": {
+        "starting": "Starting",
+        "running": "Running",
+        "closed": "Closed",
+        "error": "Error",
+        "closing": "Closing"
+      },
+      "phase": {
+        "preparing": "Waiting for the sandbox…",
+        "running": "Agent is working"
+      },
+      "modelSelect": {
+        "label": "Model",
+        "placeholder": "Choose a model",
+        "search": "Search models",
+        "empty": "This Agent has no available model",
+        "noMatch": "No matching model",
+        "unavailable": "Unavailable",
+        "unavailableSelection": "The selected model or group is unavailable. Choose another model to continue.",
+        "catalogFailed": "The model list did not load. The saved model stays selected.",
+        "catalogFailedDefault": "The model list did not load. The default primary model stays in use.",
+        "reasoningEffort": "Reasoning effort",
+        "fastMode": "Fast mode",
+        "fastModeHint": "Faster responses, higher usage",
+        "fastModeNextTurn": "Fast mode saved. It applies from the next turn.",
+        "effortReset": "Restore default reasoning effort",
+        "backToModels": "Back to models",
+        "effortResetNotice": "The selected reasoning effort is unavailable. Using this model's default reasoning effort.",
+        "effortLevels": {
+          "off": "Off",
+          "none": "None",
+          "minimal": "Minimal",
+          "low": "Low",
+          "medium": "Medium",
+          "high": "High",
+          "xhigh": "Extra high",
+          "max": "Max",
+          "ultra": "Ultra"
+        }
+      },
+      "agentSelect": {
+        "placeholder": "Choose Agent",
+        "search": "Search Agent or CLI",
+        "empty": "No matching Agent",
+        "noAgents": "No Agents yet. Create one in Agent Studio first.",
+        "manage": "Manage Agents"
+      },
+      "home": {
+        "start": "Start Chat",
+        "noAgent": "Choose an Agent first"
+      },
+      "link": {
+        "reconnecting": "Connection lost, reconnecting…"
+      },
+      "startup": {
+        "hint": "You can send a message now; it runs once the sandbox is ready.",
+        "hintPulling": "The first image pull can take a few minutes. You can send a message now; it runs once the sandbox is ready."
+      },
+      "errorCard": {
+        "title": "Sandbox unavailable",
+        "unknown": "The sandbox failed to start or was destroyed.",
+        "retry": "Restart",
+        "logs": "Open sandbox",
+        "edit": "Edit repository",
+        "editRepo": "Edit {name}"
+      },
+      "chat": {
+        "loadingHistory": "Loading messages…",
+        "historyFailed": "Couldn’t load messages",
+        "historySyncFailed": "Couldn’t sync the latest messages",
+        "unsent": "Unsent message",
+        "sendUnconfirmed": "Delivery unconfirmed. Check the conversation before resending.",
+        "recover": "Restore draft",
+        "draftKeptSeparate": "Your new draft was kept separate to preserve its references and selections.",
+        "recoverWhenEmpty": "Empty the composer to restore",
+        "placeholder": "Message {agent}. Enter to send, Shift+Enter for a new line",
+        "send": "Send",
+        "stop": "Stop",
+        "attach": "Attach files",
+        "cancelFailed": "Could not confirm the stop. Queued messages may still run. Check the queue before retrying.",
+        "turnFailed": "This turn failed",
+        "stopped": "Stopped",
+        "waitingSandbox": "Runs once the sandbox is ready",
+        "plan": "Plan"
+      },
+      "closedBar": {
+        "readOnly": "Read-only",
+        "workspaceDeleted": "This workspace was deleted. You can still read this chat or delete it.",
+        "text": "This chat is closed. Restart it to continue in the project workspace.",
+        "restart": "Restart",
+        "backup": "Saved {time} · {size}",
+        "closing": "Closing chat…"
+      },
+      "close": {
+        "title": "Close chat",
+        "body": "Chat history and files stay in place. Other chats in this project can continue working.",
+        "busy": "The Agent is working; closing interrupts the current task.",
+        "confirm": "Close chat"
+      },
+      "delete": {
+        "title": "Delete session",
+        "body": "This deletes the session and all its messages. It cannot be undone.",
+        "bodyActive": "Permanently remove this chat and its messages. Files in the project are retained.",
+        "confirm": "Delete"
+      },
+      "env": {
+        "remoteDefault": "Remote default branch"
+      },
+      "reference": {
+        "menu": {
+          "pick": "Pick an element",
+          "upload": "Upload file"
+        }
+      },
+      "wake": {
+        "action": "Resume environment",
+        "waking": "Resuming…",
+        "hint": "The platform paused this sandbox. Click, or just send a message, to resume it"
+      },
+      "pausedStage": {
+        "title": "Sandbox paused",
+        "waking": "Resuming the sandbox…",
+        "saving": "Saving the snapshot. Try again in this session in a moment.",
+        "hint": "The environment is paused, so the browser, terminal and IDE are temporarily disconnected. Resume or send a message to reconnect and continue."
+      },
+      "toolFallback": "Tool call",
+      "tools": {
+        "read_file": "Read file",
+        "write": "Write file",
+        "write_file": "Write file",
+        "search_replace": "Search & replace",
+        "edit_file": "Edit file",
+        "delete_file": "Delete file",
+        "list_dir": "List directory",
+        "glob_file_search": "Glob search",
+        "grep": "Text search",
+        "codebase_search": "Codebase search",
+        "read_lints": "Read diagnostics",
+        "run_terminal_cmd": "Terminal command",
+        "web_search": "Web search",
+        "fetch": "Fetch URL",
+        "todo_write": "Todo list",
+        "plan": "Plan"
+      }
+    },
+    "selectionChat": {
+      "crossField": "Select text within one field",
+      "empty": "Nothing is selected",
+      "toolbar": "Selection actions",
+      "add": "Add to Chat"
+    },
+    "commentPins": {
+      "inspectTitle": "Inspect / annotate element",
+      "placeholder": "Comment on this element…",
+      "savePin": "Comment",
+      "sendToChat": "Send to chat",
+      "noScreenshot": "No screenshot · selector kept",
+      "shotPreview": "Element screenshot"
+    },
+    "tokenBreakdown": {
+      "partInput": "Input",
+      "partOutput": "Output",
+      "partCacheRead": "Cache read",
+      "partCacheWrite": "Cache write"
+    }
+  },
+  "nav": {
+    "dashboard": "New request",
+    "stats": "Usage",
+    "notifications": "Notifications",
+    "groupActivity": "Activity"
+  },
+  "route": {
+    "dashboard": "New request",
+    "stats": "Token usage",
+    "notifications": "Notifications",
+    "embedChat": "Preview chat",
+    "embedImage": "Image preview",
+    "embedDemo": "Enlarged preview",
+    "conversation": "Chats"
+  },
+  "agentCapabilities": {
+    "tools": {
+      "ask_question": {
+        "label": "Ask questions",
+        "desc": "Ask the user to choose from a list of options."
+      },
+      "ask_form": {
+        "label": "Collect form responses",
+        "desc": "Collect plain text, such as environment URLs, in a form."
+      },
+      "get_history": {
+        "label": "Read history",
+        "desc": "Look up earlier messages in this chat."
+      }
+    }
+  },
+  "shell": {
+    "statusMetrics": {
+      "accountingIncomplete": "Some usage is incomplete, pending or from unverified historical records. Values show recorded usage.",
+      "aria": "Platform status metrics",
+      "tokens": "Cumulative tokens",
+      "today": "Today's tokens",
+      "running": "Running",
+      "cardTokenTitle": "Token",
+      "openStats": "Open statistics",
+      "openChats": "Open chats",
+      "cardSessionTitle": "Active chats"
+    },
+    "notifications": {
+      "title": "Conversation notifications",
+      "unreadCount": "{n} unread",
+      "empty": "No notifications",
+      "emptyHint": "Conversations appear here when they close or encounter an error.",
+      "moreHint": "{n} more not shown",
+      "viewAll": "View all notifications",
+      "markAllRead": "Mark all read",
+      "beforeBaseline": "Before baseline · not unread",
+      "clickForDetail": "Open conversation",
+      "neutralTitle": "{name} · {status}",
+      "emptySessionsHint": "Open a conversation to follow work in progress.",
+      "loadError": "Could not load conversation notifications",
+      "saveError": "Could not save read status. Try again.",
+      "status": {
+        "completed": "Closed",
+        "failed": "Error",
+        "unknown": "Unknown status"
+      }
+    }
+  },
+  "common": {
+    "steer": {
+      "image": "{n} image",
+      "images": "{n} images",
+      "attachments": "[attachments] {list}"
+    },
+    "modelChoice": {
+      "auto": "Auto",
+      "autoHint": "Let the coding tool choose"
+    }
+  }
+}

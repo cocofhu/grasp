@@ -1,0 +1,199 @@
+package config
+
+import (
+	"context"
+	"errors"
+	"os"
+	"path/filepath"
+	"testing"
+	"time"
+
+	"github.com/fsnotify/fsnotify"
+
+	source "github.com/cocofhu/grasp/kernel/config"
+)
+
+func TestTTLAndDurationGetters(t *testing.T) {
+	c := &Config{}
+	c.Sandbox.ChatIdleTimeoutSeconds = 40
+
+	if c.ChatIdleTimeout() != 40*time.Second {
+		t.Error("ChatIdleTimeout")
+	}
+}
+
+func TestMergeEnvListViaEnv(t *testing.T) {
+	c := &Config{}
+	t.Setenv("GRASP_SANDBOX_ENV", "A=1, B=2 , =skip, C , D=3")
+	if err := applyEnvOverrides(c); err != nil {
+		t.Fatal(err)
+	}
+	if c.Sandbox.Env["A"] != "1" || c.Sandbox.Env["B"] != "2" || c.Sandbox.Env["D"] != "3" {
+		t.Fatalf("env merge: %+v", c.Sandbox.Env)
+	}
+	if _, ok := c.Sandbox.Env["C"]; ok {
+		t.Error("bare key without = should be skipped")
+	}
+	if _, ok := c.Sandbox.Env[""]; ok {
+		t.Error("empty key should be skipped")
+	}
+}
+
+func TestEnvIntInvalid(t *testing.T) {
+	t.Setenv("GRASP_PORT", "not-a-number")
+	if v := source.Env(os.Getenv).Int("GRASP_PORT"); v != 0 {
+		t.Errorf("invalid int should be 0, got %d", v)
+	}
+}
+
+func TestApplyAllEnvOverrides(t *testing.T) {
+	c := &Config{}
+	t.Setenv("GRASP_MCP_ADVERTISE", "http://adv")
+	t.Setenv("GRASP_DB_DSN", "postgres://grasp@db/grasp")
+	t.Setenv("GRASP_CHAT_IDLE_SEC", "12")
+	t.Setenv("GRASP_SANDBOX_WORK_DIR", "/wd")
+	if err := applyEnvOverrides(c); err != nil {
+		t.Fatal(err)
+	}
+	if c.Server.MCPAdvertise != "http://adv" || c.Database.DSN != "postgres://grasp@db/grasp" ||
+		c.Sandbox.ChatIdleTimeoutSeconds != 12 ||
+		c.Sandbox.WorkDir != "/wd" ||
+		c.Storage.S3.Bucket != "" {
+		t.Fatalf("env overrides not fully applied: %+v", c)
+	}
+}
+
+func TestWatchAndReload(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "config.yaml")
+	if err := os.WriteFile(path, []byte("sandbox:\n  max_sandboxes: 1\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := Load(path); err != nil {
+		t.Fatal(err)
+	}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	reloaded := make(chan struct{}, 1)
+	if err := WatchAndReload(ctx, path, func(old, new_ *Config) {
+		select {
+		case reloaded <- struct{}{}:
+		default:
+		}
+	}); err != nil {
+		t.Fatalf("watch: %v", err)
+	}
+
+	// Trigger a change; the watcher debounces ~1s before reloading.
+	time.Sleep(100 * time.Millisecond)
+	if err := os.WriteFile(path, []byte("sandbox:\n  max_sandboxes: 6\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-reloaded:
+		if GetConfig().Sandbox.MaxSandboxes != 6 {
+			t.Errorf("reload did not apply: %d", GetConfig().Sandbox.MaxSandboxes)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("watcher did not reload within 5s")
+	}
+}
+
+func TestWatchAndReloadBadDir(t *testing.T) {
+	origNew := watcherNewFn
+	origAdd := watcherAddFn
+	origClose := watcherCloseFn
+	t.Cleanup(func() {
+		watcherNewFn = origNew
+		watcherAddFn = origAdd
+		watcherCloseFn = origClose
+	})
+
+	stub := &fsnotify.Watcher{
+		Events: make(chan fsnotify.Event),
+		Errors: make(chan error),
+	}
+	watcherNewFn = func() (*fsnotify.Watcher, error) { return stub, nil }
+	watcherAddFn = func(w *fsnotify.Watcher, path string) error {
+		return errors.New("no such file or directory")
+	}
+	watcherCloseFn = func(w *fsnotify.Watcher) error { return nil }
+
+	ctx := context.Background()
+	err := WatchAndReload(ctx, filepath.Join(t.TempDir(), "nope", "config.yaml"))
+	if err == nil {
+		t.Fatal("expected error watching missing dir")
+	}
+	if isInotifyLimitError(err) {
+		t.Fatalf("expected non-inotify error, got: %v", err)
+	}
+}
+
+func TestLogReloadDiff(t *testing.T) {
+	// Exercises the diff branches (nil old, port/db change) without asserting logs.
+	logReloadDiff(nil, &Config{})
+	old := &Config{}
+	old.Server.Port = 1
+	old.Database.DSN = "a"
+	new_ := &Config{}
+	new_.Server.Port = 2
+	new_.Database.DSN = "b"
+	logReloadDiff(old, new_)
+}
+
+func TestAuthConfigDurations(t *testing.T) {
+	a := AuthConfig{SessionTTL: "7d"}
+	if a.SessionTTLDuration() != 7*24*time.Hour {
+		t.Fatal("session 7d")
+	}
+	def := AuthConfig{}
+	if def.SessionTTLDuration() != 7*24*time.Hour {
+		t.Fatal("default session")
+	}
+	bad := AuthConfig{SessionTTL: "invalid"}
+	if bad.SessionTTLDuration() != 7*24*time.Hour {
+		t.Fatal("bad session fallback")
+	}
+}
+
+func TestFrameAncestorOrigins(t *testing.T) {
+	s := ServerConfig{FrameAncestors: "https://Portal.example, http://10.0.0.5:8080/ https://portal.example *.example https://x.example/path javascript:alert(1)"}
+	origins, invalid := s.FrameAncestorOrigins()
+	if len(origins) != 2 || origins[0] != "https://portal.example" || origins[1] != "http://10.0.0.5:8080" {
+		t.Fatalf("origins: %v", origins)
+	}
+	if len(invalid) != 3 {
+		t.Fatalf("invalid: %v", invalid)
+	}
+	t.Setenv("GRASP_FRAME_ANCESTORS", "https://env.example")
+	c := &Config{}
+	if err := applyEnvOverrides(c); err != nil {
+		t.Fatal(err)
+	}
+	if c.Server.FrameAncestors != "https://env.example" {
+		t.Fatalf("env override: %q", c.Server.FrameAncestors)
+	}
+}
+
+func TestSandboxLifecycleDefaultsAndOverrides(t *testing.T) {
+	c := &Config{}
+	setDefaults(c)
+	idle, every, cache := c.SandboxMemoryTrim()
+	if c.Sandbox.IdleTTLMinutes != 360 || idle != 10*time.Minute || every != 30*time.Minute || cache != 1024 {
+		t.Fatalf("defaults: ttl=%dm trim=%v/%v/%d", c.Sandbox.IdleTTLMinutes, idle, every, cache)
+	}
+
+	c = &Config{}
+	t.Setenv("GRASP_SANDBOX_MEMORY_TRIM_IDLE_MIN", "-1")
+	t.Setenv("GRASP_SANDBOX_MEMORY_TRIM_INTERVAL_MIN", "45")
+	t.Setenv("GRASP_SANDBOX_MEMORY_TRIM_MIN_CACHE_MB", "2048")
+	if err := applyEnvOverrides(c); err != nil {
+		t.Fatal(err)
+	}
+	setDefaults(c)
+	idle, every, cache = c.SandboxMemoryTrim()
+	if idle >= 0 || every != 45*time.Minute || cache != 2048 {
+		t.Fatalf("overrides: trim=%v/%v/%d", idle, every, cache)
+	}
+}

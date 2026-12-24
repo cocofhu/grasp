@@ -1,0 +1,20 @@
+{
+  "cleanup_empty": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "failed": 0,
+      "skipped": 0,
+      "stopped": 0
+    }
+  },
+  "stop_already_stopped": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "status": "stopped"
+    }
+  }
+}

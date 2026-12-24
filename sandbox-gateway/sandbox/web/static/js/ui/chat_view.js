@@ -174,13 +174,23 @@ export class ChatView {
     }
 
     _countTurnsInEvents(events) {
-        let count = 0;
-        for (const ev of events) {
-            let parsed;
-            try { parsed = typeof ev === 'string' ? JSON.parse(ev) : ev; } catch { continue; }
-            if (parsed && parsed.type === 'prompt_begin') count++;
+        return events.filter(frame => frame.data?.type === 'prompt_begin').length || 1;
+    }
+
+    _replayTurns(frames) {
+        for (const {data} of frames) {
+            if (data?.type === 'prompt_begin') {
+                const text = String(data.text || '').trim();
+                const images = Array.isArray(data.imageURLs) ? data.imageURLs : [];
+                if (text || images.length) this.appendUser(text, images);
+                continue;
+            }
+            try {
+                this.handleEvent(data);
+            } catch (e) {
+                console.warn('acp-bridge: 重放事件失败', e);
+            }
         }
-        return count || 1;
     }
 
     _prependEvents(events) {
@@ -203,47 +213,7 @@ export class ChatView {
         this._persistSessionId = '';
         this._replaying = true;
 
-        // 按轮次分组并重放
-        const turns = [];
-        let currentTurn = null;
-        for (const ev of events) {
-            let parsed;
-            try {
-                parsed = typeof ev === 'string' ? JSON.parse(ev) : ev;
-            } catch { continue; }
-            if (parsed && parsed.type === 'prompt_begin') {
-                if (currentTurn) turns.push(currentTurn);
-                currentTurn = {userText: '', imageURLs: [], events: [ev]};
-                currentTurn.userText = String(parsed.promptText != null ? parsed.promptText : parsed.text || '').trim();
-                if (Array.isArray(parsed.imageURLs) && parsed.imageURLs.length > 0) {
-                    currentTurn.imageURLs = parsed.imageURLs.filter(u => typeof u === 'string' && u);
-                }
-            } else if (currentTurn) {
-                currentTurn.events.push(ev);
-            } else {
-                if (!turns.length) {
-                    currentTurn = {userText: '', imageURLs: [], events: []};
-                }
-                currentTurn?.events.push(ev);
-            }
-        }
-        if (currentTurn) turns.push(currentTurn);
-
-        for (const turn of turns) {
-            if (turn.userText || (turn.imageURLs && turn.imageURLs.length > 0)) {
-                this.appendUser(turn.userText, turn.imageURLs || []);
-            }
-            for (const ev of turn.events) {
-                try {
-                    let parsed;
-                    try { parsed = typeof ev === 'string' ? JSON.parse(ev) : ev; } catch { parsed = null; }
-                    if (parsed && parsed.type === 'prompt_begin') continue;
-                    this.handleEvent(ev);
-                } catch (e) {
-                    console.warn('acp-bridge: 重放旧事件失败', e);
-                }
-            }
-        }
+        this._replayTurns(events);
         this.endStream();
         this._finishAssistantTurn();
 
@@ -572,10 +542,9 @@ export class ChatView {
     /**
      * 从后端事件日志重放恢复聊天界面（替代 localStorage 恢复）。
      * 按 prompt_begin / prompt_done 边界将事件分成轮次，确保 Q→A→Q→A 交替。
-     * @param {Array<object>} events  后端 eventLog（每条为 handleEvent 可处理的原始 JSON）
-     * @param {Array<object>} userTimeline  后端 userTimeline（含 done/running/queued 条目）
+     * @param {Array<object>} events  后端 eventLog
      */
-    replayEventLog(events, _userTimeline) {
+    replayEventLog(events) {
         if (!Array.isArray(events) || events.length === 0) return;
         // 清空当前聊天区域
         const emptyEl = this._emptyEl();
@@ -591,62 +560,7 @@ export class ChatView {
         const origPersistId = this._persistSessionId;
         this._persistSessionId = '';
 
-        // 将事件按轮次分组：每个 prompt_begin 开始一个新轮次
-        const turns = [];
-        let currentTurn = null;
-        for (const ev of events) {
-            let parsed;
-            try {
-                parsed = typeof ev === 'string' ? JSON.parse(ev) : ev;
-            } catch {
-                continue;
-            }
-            if (parsed && parsed.type === 'prompt_begin') {
-                // 新轮次开始
-                currentTurn = {userText: '', imageURLs: [], events: [ev]};
-                currentTurn.userText = String(
-                    parsed.promptText != null ? parsed.promptText : parsed.text || ''
-                ).trim();
-                // 提取图片 data URL（后端在 prompt_begin 中附带）
-                if (Array.isArray(parsed.imageURLs) && parsed.imageURLs.length > 0) {
-                    currentTurn.imageURLs = parsed.imageURLs.filter((u) => typeof u === 'string' && u);
-                }
-                turns.push(currentTurn);
-            } else if (currentTurn) {
-                currentTurn.events.push(ev);
-            } else {
-                // prompt_begin 之前的事件（不应该出现，但兜底处理）
-                if (!turns.length) {
-                    turns.push({userText: '', events: []});
-                    currentTurn = turns[0];
-                }
-                currentTurn?.events.push(ev);
-            }
-        }
-
-        // 按轮次重放：先插入用户消息，再重放该轮次的助手事件
-        for (const turn of turns) {
-            // 插入用户消息（Q）—— 包含图片 URL（如有）
-            if (turn.userText || (turn.imageURLs && turn.imageURLs.length > 0)) {
-                this.appendUser(turn.userText, turn.imageURLs || []);
-            }
-            // 重放该轮次的事件（A）—— 跳过 prompt_begin（用户消息已手动插入）
-            for (const ev of turn.events) {
-                try {
-                    let parsed;
-                    try {
-                        parsed = typeof ev === 'string' ? JSON.parse(ev) : ev;
-                    } catch {
-                        parsed = null;
-                    }
-                    // 跳过 prompt_begin，因为用户消息已通过 appendUser 插入
-                    if (parsed && parsed.type === 'prompt_begin') continue;
-                    this.handleEvent(ev);
-                } catch (e) {
-                    console.warn('acp-bridge: 重放事件失败', e, ev);
-                }
-            }
-        }
+        this._replayTurns(events);
 
         // 恢复持久化并落盘
         this._replaying = false;
@@ -941,7 +855,7 @@ export class ChatView {
             if (!el.matches(agentMatch)) continue;
             while (di < done.length) {
                 const e = done[di];
-                const t = String(e.content ?? e.text ?? '').trim();
+                const t = String(e.text ?? '').trim();
                 di++;
                 if (!t) continue;
                 this.logEl.insertBefore(this._createUserRow(t), el);
@@ -951,7 +865,7 @@ export class ChatView {
         const leftover = [];
         while (di < done.length) {
             const e = done[di++];
-            const t = String(e.content ?? e.text ?? '').trim();
+            const t = String(e.text ?? '').trim();
             if (t) leftover.push(t);
         }
         const firstAgent = this.logEl.querySelector(agentQSel);  /* agentQSel 含 :scope > 前缀，只匹配直接子节点 */
@@ -965,7 +879,7 @@ export class ChatView {
             }
         }
         if (running) {
-            const rt = String(running.content ?? running.text ?? '').trim();
+            const rt = String(running.text ?? '').trim();
             if (rt) {
                 /* running 对应的 agent 输出是最后一组 agent 块；user 行应插在它之前，而非末尾 */
                 /* agentQSel 含 :scope > 前缀，只匹配 logEl 直接子节点，不会误选嵌套的 cc-tool-wrap/cc-tool-group */
@@ -1308,7 +1222,7 @@ export class ChatView {
                 this.endStream();
                 this.resetToolsForNewTurn();
                 this._contextCommandOp = '';
-                const full = String(u.promptText != null ? u.promptText : u.text || '').trim();
+                const full = String(u.text || '').trim();
                 if (full) {
                     this._finishAssistantTurn();
                     const pending = this._pendingUserMessages.shift();

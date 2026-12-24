@@ -59,21 +59,37 @@ func stopReasonOf(f wsFrame) string {
 	return d.StopReason
 }
 
+func TestManagedChatReportsStallWithoutInventingAnotherPrompt(t *testing.T) {
+	t.Setenv("GRASP_CHAT_WORKER", "my-chat")
+	sess := &blockingSess{stubSess: stubSess{id: "managed"}}
+	b := newTestBridge(sess)
+	b.turnIdle, b.turnMax = 80*time.Millisecond, 0
+	c := dialBridge(t, b)
+	if err := b.ChatWithLimits("reviewed draft", Operation{OpID: "op-A"}, "chat", nil, 0, 0); err != nil {
+		t.Fatal(err)
+	}
+	done := readUntil(t, c, func(f wsFrame) bool { return f.Op == "event" && dataType(f) == "prompt_done" })
+	waitIdle(t, b)
+	if done.OpID != "op-A" || stopReasonOf(done) != "stuck" || sess.prompts.Load() != 1 {
+		t.Fatalf("completion=%+v, calls=%d", done, sess.prompts.Load())
+	}
+}
+
 func TestWatchdogIdleEndsTurnAndPumpsNext(t *testing.T) {
 	sess := &blockingSess{stubSess: stubSess{id: "s1"}}
 	b := newTestBridge(sess)
 	b.turnIdle, b.turnMax = 80*time.Millisecond, 0
 	c := dialBridge(t, b)
 
-	_ = b.ChatWithLimits("hangs", "op-A", "chat", nil, 0, 0)
-	_ = b.ChatWithLimits("next", "op-B", "chat", nil, 0, 0)
+	_ = b.ChatWithLimits("hangs", Operation{OpID: "op-A"}, "chat", nil, 0, 0)
+	_ = b.ChatWithLimits("next", Operation{OpID: "op-B"}, "chat", nil, 0, 0)
 
 	seg := readUntil(t, c, func(f wsFrame) bool { return f.Op == "event" && dataType(f) == "turn_segment" })
 	if seg.OpID != "op-A" {
 		t.Fatalf("turn_segment=%+v", seg)
 	}
 	et := readUntil(t, c, func(f wsFrame) bool { return f.Op == "event" && errorText(f) != "" })
-	if et.OpID != "op-A" || !strings.Contains(errorText(et), "没有任何输出") || !strings.Contains(errorText(et), "回合已停止") {
+	if et.OpID != "op-A" || !strings.Contains(errorText(et), "no output") || !strings.Contains(errorText(et), "turn was stopped") {
 		t.Fatalf("timeout explanation=%+v text=%q", et, errorText(et))
 	}
 	if strings.Contains(errorText(et), "setsid") || strings.Contains(errorText(et), "nohup") {
@@ -87,7 +103,7 @@ func TestWatchdogIdleEndsTurnAndPumpsNext(t *testing.T) {
 	if n := sess.prompts.Load(); n < 2 {
 		t.Fatalf("first idle must resume once, prompts=%d", n)
 	}
-	b.CancelPromptOp("op-B")
+	b.CancelPromptOp(Operation{OpID: "op-B"})
 	waitIdle(t, b)
 }
 
@@ -106,9 +122,9 @@ func TestWatchdogContinueDoesNotResetMaxDuration(t *testing.T) {
 			time.Sleep(5 * time.Millisecond)
 		}
 	}()
-	_ = b.ChatWithLimits("hangs", "op-A", "chat", nil, 0, 0)
+	_ = b.ChatWithLimits("hangs", Operation{OpID: "op-A"}, "chat", nil, 0, 0)
 	et := readUntil(t, c, func(f wsFrame) bool { return f.Op == "event" && errorText(f) != "" })
-	if !strings.Contains(errorText(et), "总时长") {
+	if !strings.Contains(errorText(et), "turn ran longer") {
 		t.Fatalf("continuation must still honor the original max, got %q", errorText(et))
 	}
 	if elapsed := time.Since(start); elapsed > 250*time.Millisecond {
@@ -122,7 +138,7 @@ func TestWatchdogActivityKeepsTurnAlive(t *testing.T) {
 	b := newTestBridge(sess)
 	b.turnIdle, b.turnMax = 100*time.Millisecond, 0
 
-	_ = b.ChatWithLimits("busy", "op-A", "chat", nil, 0, 0)
+	_ = b.ChatWithLimits("busy", Operation{OpID: "op-A"}, "chat", nil, 0, 0)
 	stop := time.After(400 * time.Millisecond)
 	tick := time.NewTicker(20 * time.Millisecond)
 	defer tick.Stop()
@@ -138,7 +154,7 @@ loop:
 	if b.activeOpID() != "op-A" {
 		t.Fatalf("turn with steady output was killed (active=%q)", b.activeOpID())
 	}
-	b.CancelPromptOp("op-A")
+	b.CancelPromptOp(Operation{OpID: "op-A"})
 	waitIdle(t, b)
 }
 
@@ -155,7 +171,7 @@ func TestWatchdogDoesNotErrorAfterEndTurn(t *testing.T) {
 	b.turnIdle, b.turnMax = 80*time.Millisecond, 0
 	c := dialBridge(t, b)
 
-	_ = b.ChatWithLimits("already done", "op-A", "chat", nil, 0, 0)
+	_ = b.ChatWithLimits("already done", Operation{OpID: "op-A"}, "chat", nil, 0, 0)
 	waitIdle(t, b)
 
 	_ = c.SetReadDeadline(time.Now().Add(200 * time.Millisecond))
@@ -186,7 +202,7 @@ func TestWatchdogPerChatMaxDuration(t *testing.T) {
 	}()
 	_ = b.ChatWithDeadline("long", "op-A", "chat", nil, 120*time.Millisecond)
 	et := readUntil(t, c, func(f wsFrame) bool { return f.Op == "event" && errorText(f) != "" })
-	if !strings.Contains(errorText(et), "总时长") {
+	if !strings.Contains(errorText(et), "turn ran longer") {
 		t.Fatalf("want total-duration reason, got %q", errorText(et))
 	}
 	waitIdle(t, b)

@@ -9,15 +9,17 @@ keywords: [Kubernetes, K8s, kubectl, RBAC, ServiceAccount, PVC, StorageClass, In
 
 ![Animation: stack.example.yaml is edited, RBAC is applied and checked with kubectl auth can-i, then the control plane is deployed and rolled out. The control plane runs in grasp-system and the gateway's ServiceAccount creates sandbox Pods and PVCs in grasp-sandboxes. Finally each item is checked.](/assets/help/video/deploy-k8s-en.mp4)
 
-The reference deployment has three parts: Grasp and the sandbox gateway in the control-plane namespace `grasp-system`, sandbox workloads in `grasp-sandboxes`, and an optional Ingress. This baseline is a single-replica SQLite deployment updated with `Recreate` (no high availability); simply raising `replicas` or placing SQLite on NFS does not provide multi-replica support.
+The `grasp-system` namespace runs Grasp, Runner and one PostgreSQL 16 StatefulSet. Grasp and Runner use separate databases and credentials. Sandboxes run in `grasp-sandboxes`. Ingress is optional. The single database instance does not provide high availability.
 
 | File | Purpose |
 | --- | --- |
 | `rbac.example.yaml` | Both namespaces, ServiceAccounts, and scoped RBAC |
-| `stack.example.yaml` | ConfigMaps, PVCs, Deployments, and ClusterIP Services for both control-plane services |
+| `stack.example.yaml` | PostgreSQL StatefulSet and internal Service, Server and Runner configuration and Deployments, plus the `grasp` and `grasp-links` Services for Server |
 | `ingress.example.yaml` | Optional HTTPS ingress (requires an existing Ingress controller and TLS certificate) |
 
 ## Before you start {#before}
+
+> Start with an empty PostgreSQL volume and a dedicated sandbox namespace.
 
 ```bash
 kubectl get nodes -L kubernetes.io/arch
@@ -26,7 +28,7 @@ kubectl get ingressclass
 ```
 
 - Published images target Linux amd64. Sandbox Pods carry no `nodeSelector`, so every node eligible to schedule sandboxes must be amd64.
-- A StorageClass supporting `ReadWriteOnce` is required for both control-plane PVCs and each sandbox PVC.
+- A StorageClass supporting `ReadWriteOnce` is required for the PostgreSQL volume and each sandbox PVC.
 - Sandboxes run as `privileged` containers, so Pod Security labels and admission policies on `grasp-sandboxes` must permit them. This deployment does not isolate mutually untrusted tenants.
 - With a private container registry, create an image pull Secret in both namespaces (Secrets cannot be referenced cross-namespace), and set the sandbox Secret name in the gateway's `kubernetes.imagePullSecret`.
 
@@ -45,9 +47,9 @@ Replace the domain, Ingress class, image digests, storage class, and capacity se
 | `server.public_advertise` | `https://grasp.example.com`, the external URL browsers use |
 | `server.mcp_advertise` | `http://grasp.grasp-system.svc.cluster.local:8080`, in-cluster address sandboxes use to call Grasp |
 | `server.trusted_proxies` | `192.0.2.0/24` is a placeholder; replace with the CIDR from which Ingress controller Pods connect to Grasp (Pod IPs change, so avoid a single `/32`); use `[]` when accessing directly |
-| `sandbox.gateway_url` | `http://sandbox-gateway.grasp-system.svc.cluster.local:8080` |
-| `sandbox.gateway_transport` | `gateway`, routing all sandbox traffic through the gateway so nothing dials Pod IPs directly |
-| `kubernetes.enableLoadBalancer` | `false`; sandboxes need only ClusterIP Services rather than external IPs |
+| `sandbox.runners[0].id` | `cluster` |
+| `sandbox.runners[0].api_key_env` | `GRASP_RUNNER_SECRET` |
+| `GRASP_RUNNER_SERVERS` | Grasp HTTPS ingress with WebSocket support for both machine paths |
 
 Images and compute limits live solely in the gateway configuration: `kubernetes.image` and `kubernetes.resources.default/max` (default `2` CPU / `4096` MiB / `25` GiB; max `8` CPU / `16384` MiB / `500` GiB). Grasp configures no image, and `sandbox_memory_mb: 0` defers to the gateway.
 
@@ -59,37 +61,55 @@ kubectl auth can-i create deployments.apps -n grasp-sandboxes \
   --as=system:serviceaccount:grasp-system:sandbox-gateway
 kubectl auth can-i get pods --subresource=log -n grasp-sandboxes \
   --as=system:serviceaccount:grasp-system:sandbox-gateway
+kubectl auth can-i get secrets -n grasp-sandboxes \
+  --as=system:serviceaccount:grasp-system:sandbox-gateway
+kubectl auth can-i delete pods -n grasp-sandboxes \
+  --as=system:serviceaccount:grasp-system:sandbox-gateway
 ```
 
-Both checks should return `yes`. The gateway is scoped strictly to managing Deployments, Services, Secrets, and PVCs and reading Pods inside `grasp-sandboxes`; never grant it `cluster-admin`.
+Every check should return `yes`. Runner manages Deployments, Secrets and PVCs in `grasp-sandboxes`. It reads individual Secrets to confirm deletion, reads Pod status and logs, and deletes residual Pods. Cluster-wide permissions cover only the named sandbox namespace and its labels. Keep unrelated credentials outside this namespace.
 
-Generate secrets on first install (during migrations, restore the original encryption key from backup instead):
+Generate secrets for a new deployment with the following commands. When restoring a backup of the same version, use its original encryption key.
 
 ```bash
 (
   set -eC
   umask 077
-  openssl rand -hex 32 | tr -d '\n' > "$grasp_k8s_dir/gateway-api-key"
+  openssl rand -hex 32 | tr -d '\n' > "$grasp_k8s_dir/runner-secret"
   openssl rand -base64 32 | tr -d '\n' > "$grasp_k8s_dir/secrets-key"
 )
 ```
 
 Verify the key files contain no trailing newline, then create the Secret:
 
+Provision the S3 bucket before starting Grasp. Put `GRASP_STORAGE_S3_BUCKET`, `GRASP_STORAGE_S3_ACCESS_KEY_ID` and `GRASP_STORAGE_S3_SECRET_ACCESS_KEY` in a protected `$grasp_k8s_dir/s3.env` outside the repository. Include endpoint, region and path-style settings when needed. Allow the Grasp Pod to reach the bucket. Back up this installation prefix and both SSH keys with the database. On first start PostgreSQL uses `grasp-postgres-init` to initialize the empty volume with `grasp` and `grasp_gateway`. Keep `postgres.env` private. Updating the Secret alone does not change existing database passwords.
+
 ```bash
+bash deploy/postgres/credentials.sh "$grasp_k8s_dir/postgres.env"
+kubectl -n grasp-system create secret generic grasp-postgres --from-env-file="$grasp_k8s_dir/postgres.env"
+kubectl -n grasp-system create configmap grasp-postgres-init --from-file=10-grasp.sql=deploy/postgres/init.sql
+ssh-keygen -q -t ed25519 -N '' -f "$grasp_k8s_dir/sandbox"
+ssh-keygen -q -t ed25519 -N '' -f "$grasp_k8s_dir/gateway"
+kubectl -n grasp-system create secret generic grasp-object-store \
+  --from-env-file="$grasp_k8s_dir/s3.env"
 kubectl -n grasp-system create secret generic grasp-secrets \
-  --from-file=gateway-api-key="$grasp_k8s_dir/gateway-api-key" \
-  --from-file=secrets-key="$grasp_k8s_dir/secrets-key"
+  --from-file=runner-secret="$grasp_k8s_dir/runner-secret" \
+  --from-file=secrets-key="$grasp_k8s_dir/secrets-key" \
+  --from-file=sandbox="$grasp_k8s_dir/sandbox" \
+  --from-file=gateway="$grasp_k8s_dir/gateway"
 ```
 
 ## 3. Deploy and expose {#deploy}
 
+Set up TLS and DNS first. The two machine paths use `grasp-links` during startup so Runner can connect before browser readiness. Set `GRASP_RUNNER_SERVERS` to the HTTPS origin of the ingress.
+
 ```bash
 kubectl apply --dry-run=server -f "$grasp_k8s_dir/stack.example.yaml"
 kubectl apply -f "$grasp_k8s_dir/stack.example.yaml"
+kubectl apply -f "$grasp_k8s_dir/ingress.example.yaml"
+kubectl -n grasp-system rollout status statefulset/grasp-postgres --timeout=5m
 kubectl -n grasp-system rollout status deployment/sandbox-gateway --timeout=5m
 kubectl -n grasp-system rollout status deployment/grasp --timeout=5m
-kubectl apply -f "$grasp_k8s_dir/ingress.example.yaml"
 curl --fail --silent https://grasp.example.com/api/health
 ```
 
@@ -99,16 +119,16 @@ Once Grasp is ready, issue a one-time installation code and create the first adm
 kubectl -n grasp-system exec deployment/grasp -- /app/grasp-server setup-code
 ```
 
-A fresh deployment expects empty PVCs, separate databases, and a dedicated sandbox namespace. Both control-plane PVCs must reach `Bound`; sandbox PVCs are created on demand when the first sandbox starts. Ensure the Ingress supports WebSocket upgrades, long connection timeouts, large file uploads, and preserves the `Host` header with port. Expose only Grasp—keep the gateway, CDP, and noVNC internal to the cluster.
+A fresh deployment expects empty PVCs, separate databases, and a dedicated sandbox namespace. The PostgreSQL PVC `data-grasp-postgres-0` must reach `Bound`. Sandbox PVCs are created on demand when the first sandbox starts. Ensure the Ingress supports WebSocket upgrades, long connection timeouts, large file uploads, and preserves the `Host` header with port. Expose only Grasp—keep the gateway, CDP, and noVNC internal to the cluster.
 
 ## 4. Networking {#network}
 
 | Direction | Required access |
 | --- | --- |
 | Ingress → Grasp | TCP `8080` (HTTP and WebSocket) |
-| Grasp → gateway | TCP `8080` (control API and v2 WebSocket) |
+| Grasp and Runner → PostgreSQL | TCP `5432` on `grasp-postgres` |
+| Runner / Runtime → Grasp | HTTPS 443, WebSocket `/_grasp/runner`, `/_grasp/runtime` |
 | Gateway → Kubernetes API | Cluster API server address (typically `443`) |
-| Gateway → sandbox | SSH `22`, session `8765`, IDE `8744`, CDP `9222`, noVNC `6080`, and registered app ports |
 | Sandbox → Grasp | Port `8080` on `mcp_advertise` |
 | Pods → DNS and upstream services | Cluster DNS `53`, plus Git, model endpoints, and proxies |
 
@@ -117,7 +137,7 @@ In default-deny clusters, create NetworkPolicies covering every row above. Wheth
 ## 5. Verify the deployment {#verify}
 
 ```bash
-kubectl -n grasp-sandboxes get deployments,pods,pvc,services
+kubectl -n grasp-sandboxes get deployments,pods,pvc
 kubectl -n grasp-system logs deployment/sandbox-gateway --tail=100
 ```
 
@@ -134,8 +154,8 @@ Configure model and Git credentials in Grasp and launch a test session. Once the
 
 ## Data and upgrades {#data}
 
-Gateway **Stop** scales a sandbox Deployment to `0` while keeping its PVC; **Destroy** deletes its Deployment, Service, Secret, and PVC. Grasp stop and cleanup operations may invoke Destroy. Never delete the namespace to restart services, as that deletes all PVCs inside it.
+When stopping a project sandbox, Grasp archives the workspace, verifies the backup, seals the workspace mount and rechecks its contents. Runner then deletes the Deployment, Secret and PVC. On wake, Runner recreates the workload and Grasp restores the workspace from the backup. Keep backups on independent persistent storage. The StorageClass reclaim policy determines what happens to the old PV. Never delete a namespace to restart a service.
 
-Before upgrading, pause new tasks and writes, and back up both control-plane PVCs, any sandbox volumes you need to keep, ConfigMaps, Secrets, and current image digests. After modifying a ConfigMap or Secret, run `kubectl rollout restart`. During disaster recovery, keep `orphanGC.enabled: false` until the database and cluster state match so active sandboxes are not pruned prematurely.
+Before upgrading, pause new tasks and writes, and back up both PostgreSQL databases, the S3 installation prefix, any sandbox volumes you need to keep, ConfigMaps, Secrets, and current image digests. After modifying a ConfigMap or Secret, run `kubectl rollout restart`. During disaster recovery, keep `orphanGC.enabled: false` until the database and cluster state match so active sandboxes are not pruned prematurely.
 
 See the repository's full [Kubernetes deployment guide](https://github.com/cocofhu/grasp/blob/main/sandbox-gateway/deploy/k8s/README.md).

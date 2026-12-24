@@ -6,7 +6,87 @@
 import type { components } from './components';
 
 export interface paths {
-    "/workspace/model-connections": {
+    "/acp-backends/{backend}/models": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Coding tool identifier. */
+                backend: string;
+            };
+            cookie?: never;
+        };
+        /** List a coding tool’s platform models */
+        get: operations["listCliBackendModels"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/embed-api/conversations/{sessionId}/model-catalog": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Session bound to the drawer. */
+                sessionId: string;
+            };
+            cookie?: never;
+        };
+        /** Read the model catalog scoped to this preview */
+        get: operations["getConversationEmbedModelCatalog"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/installation/model-configurations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List saved model configurations */
+        get: operations["listModelConfigurations"];
+        put?: never;
+        /** Save a model configuration */
+        post: operations["createModelConfiguration"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/installation/model-configurations/{configurationId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Saved configuration identifier. */
+                configurationId: string;
+            };
+            cookie?: never;
+        };
+        /** Read a saved model configuration */
+        get: operations["getModelConfiguration"];
+        /** Replace a saved model configuration */
+        put: operations["updateModelConfiguration"];
+        post?: never;
+        /** Remove a saved model configuration */
+        delete: operations["deleteModelConfiguration"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/installation/model-connections": {
         parameters: {
             query?: never;
             header?: never;
@@ -24,7 +104,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/workspace/model-connections/{connectionId}": {
+    "/installation/model-connections/{connectionId}": {
         parameters: {
             query?: never;
             header?: never;
@@ -47,7 +127,7 @@ export interface paths {
         patch: operations["patchModelConnection"];
         trace?: never;
     };
-    "/workspace/model-connections/{connectionId}/models": {
+    "/installation/model-connections/{connectionId}/models": {
         parameters: {
             query?: never;
             header?: never;
@@ -67,47 +147,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/workspace/model-configurations": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** List saved model configurations */
-        get: operations["listModelConfigurations"];
-        put?: never;
-        /** Save a model configuration */
-        post: operations["createModelConfiguration"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/workspace/model-configurations/{configurationId}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description Saved configuration identifier. */
-                configurationId: string;
-            };
-            cookie?: never;
-        };
-        /** Read a saved model configuration */
-        get: operations["getModelConfiguration"];
-        /** Replace a saved model configuration */
-        put: operations["updateModelConfiguration"];
-        post?: never;
-        /** Remove a saved model configuration */
-        delete: operations["deleteModelConfiguration"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/workspace/tool-capabilities": {
+    "/installation/tool-capabilities": {
         parameters: {
             query?: never;
             header?: never;
@@ -116,26 +156,6 @@ export interface paths {
         };
         /** List model routing support by coding tool */
         get: operations["listToolCapabilities"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/acp-backends/{backend}/models": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description Coding tool identifier. */
-                backend: string;
-            };
-            cookie?: never;
-        };
-        /** List a coding tool’s platform models */
-        get: operations["listCliBackendModels"];
         put?: never;
         post?: never;
         delete?: never;
@@ -181,472 +201,123 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/embed-api/solo/{runId}/model-catalog": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description Synthetic run identifier for the owned Solo sandbox. */
-                runId: string;
-            };
-            cookie?: never;
-        };
-        /** Read the model catalog scoped to this preview */
-        get: operations["getSoloEmbedModelCatalog"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
 }
 export interface operations {
-    listModelConnections: {
+    listCliBackendModels: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Optional vendor site for tools with separate site catalogs. */
+                site?: string;
+            };
             header?: never;
-            path?: never;
+            path: {
+                /** @description Coding tool identifier. */
+                backend: string;
+            };
             cookie?: never;
         };
         requestBody?: never;
         responses: {
-            /** @description Saved non-secret connection metadata. */
+            /** @description The site list or its platform fallback. An unknown tool yields an empty list. */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
                     "application/json": {
-                        items: components["schemas"]["ModelconfigConnection"][];
+                        models: components["schemas"]["ModelconfigCLIModel"][];
                     };
                 };
             };
-            /** @description Workspace authentication is required. */
+            /** @description Authentication is required. */
             401: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The workspace rejected the cross-origin request. */
+            /** @description The server rejected the cross-origin request. */
             403: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The model configuration store could not complete the operation. */
-            500: {
+            /** @description The upstream model catalog could not be read. */
+            502: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
         };
     };
-    createModelConnection: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ModelconfigConnectionInput"];
-            };
-        };
-        responses: {
-            /** @description Created connection with its assigned identifier and revision. */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ModelconfigConnection"];
-                };
-            };
-            /** @description The body is malformed or the requested model routing information is invalid. */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ArtifactError"];
-                };
-            };
-            /** @description Workspace authentication is required. */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ArtifactError"];
-                };
-            };
-            /** @description The workspace rejected the cross-origin request. */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ArtifactError"];
-                };
-            };
-            /** @description The requested connection or its saved credential was not found. */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ArtifactError"];
-                };
-            };
-            /** @description The model configuration store could not complete the operation. */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ArtifactError"];
-                };
-            };
-        };
-    };
-    getModelConnection: {
+    getConversationEmbedModelCatalog: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                /** @description Saved connection identifier. */
-                connectionId: string;
+                /** @description Session bound to the drawer. */
+                sessionId: string;
             };
             cookie?: never;
         };
         requestBody?: never;
         responses: {
-            /** @description Non-secret connection metadata. */
+            /** @description Allowed model metadata and availability, with connection and credential details redacted. */
             200: {
                 headers: {
+                    "Cache-Control": components["headers"]["ShareNoStore"];
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ModelconfigConnection"];
+                    "application/json": components["schemas"]["ModelconfigScopedCatalog"];
                 };
             };
-            /** @description Workspace authentication is required. */
+            /** @description The drawer token is missing, expired or outside this resource. */
             401: {
                 headers: {
+                    "Cache-Control": components["headers"]["ShareNoStore"];
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The workspace rejected the cross-origin request. */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ArtifactError"];
-                };
-            };
-            /** @description The requested connection or its saved credential was not found. */
+            /** @description The owned session could not be found. */
             404: {
                 headers: {
+                    "Cache-Control": components["headers"]["ShareNoStore"];
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The model configuration store could not complete the operation. */
+            /** @description The owned session could not be read. */
             500: {
                 headers: {
+                    "Cache-Control": components["headers"]["ShareNoStore"];
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
-        };
-    };
-    updateModelConnection: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description Saved connection identifier. */
-                connectionId: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ModelconfigConnectionInput"];
-            };
-        };
-        responses: {
-            /** @description Saved metadata and incremented revision. */
-            200: {
+            /** @description The model catalog for the bound Agent is unavailable. */
+            503: {
                 headers: {
+                    "Cache-Control": components["headers"]["ShareNoStore"];
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ModelconfigConnection"];
-                };
-            };
-            /** @description The body is malformed or the requested model routing information is invalid. */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ArtifactError"];
-                };
-            };
-            /** @description Workspace authentication is required. */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ArtifactError"];
-                };
-            };
-            /** @description The workspace rejected the cross-origin request. */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ArtifactError"];
-                };
-            };
-            /** @description The requested connection or its saved credential was not found. */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ArtifactError"];
-                };
-            };
-            /** @description The model configuration store could not complete the operation. */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ArtifactError"];
-                };
-            };
-        };
-    };
-    deleteModelConnection: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description Saved connection identifier. */
-                connectionId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description The connection was removed. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        /** @enum {string} */
-                        status: "ok";
-                    };
-                };
-            };
-            /** @description Workspace authentication is required. */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ArtifactError"];
-                };
-            };
-            /** @description The workspace rejected the cross-origin request. */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ArtifactError"];
-                };
-            };
-            /** @description The requested connection or its saved credential was not found. */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ArtifactError"];
-                };
-            };
-            /** @description The model configuration store could not complete the operation. */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ArtifactError"];
-                };
-            };
-        };
-    };
-    patchModelConnection: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description Saved connection identifier. */
-                connectionId: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ModelconfigConnectionInput"];
-            };
-        };
-        responses: {
-            /** @description The existing PATCH route applies the same validation and replacement as PUT. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ModelconfigConnection"];
-                };
-            };
-            /** @description The body is malformed or the requested model routing information is invalid. */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ArtifactError"];
-                };
-            };
-            /** @description Workspace authentication is required. */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ArtifactError"];
-                };
-            };
-            /** @description The workspace rejected the cross-origin request. */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ArtifactError"];
-                };
-            };
-            /** @description The requested connection or its saved credential was not found. */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ArtifactError"];
-                };
-            };
-            /** @description The model configuration store could not complete the operation. */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ArtifactError"];
-                };
-            };
-        };
-    };
-    discoverConnectionModels: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description Saved connection identifier. */
-                connectionId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Advertised metadata without changing the saved catalog. Upstream failures return an empty list and an application code. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        models: components["schemas"]["ModelconfigCatalogModel"][];
-                        /** @description Application error code when the upstream catalog is unavailable. */
-                        code?: string;
-                        error?: string;
-                        message?: string;
-                    };
-                };
-            };
-            /** @description Workspace authentication is required. */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ArtifactError"];
-                };
-            };
-            /** @description The workspace rejected the cross-origin request. */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ArtifactError"];
-                };
-            };
-            /** @description The requested connection or its saved credential was not found. */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ArtifactError"];
-                };
-            };
-            /** @description The model configuration store could not complete the operation. */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
         };
@@ -671,22 +342,22 @@ export interface operations {
                     };
                 };
             };
-            /** @description Workspace authentication is required. */
+            /** @description Authentication is required. */
             401: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The workspace rejected the cross-origin request. */
+            /** @description The server rejected the cross-origin request. */
             403: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
             /** @description The model configuration store could not complete the operation. */
@@ -695,7 +366,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
         };
@@ -728,25 +399,25 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description Workspace authentication is required. */
+            /** @description Authentication is required. */
             401: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The workspace rejected the cross-origin request. */
+            /** @description The server rejected the cross-origin request. */
             403: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
             /** @description The model configuration store could not complete the operation. */
@@ -755,7 +426,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
         };
@@ -781,22 +452,22 @@ export interface operations {
                     "application/json": components["schemas"]["ModelconfigConfiguration"];
                 };
             };
-            /** @description Workspace authentication is required. */
+            /** @description Authentication is required. */
             401: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The workspace rejected the cross-origin request. */
+            /** @description The server rejected the cross-origin request. */
             403: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
             /** @description The requested model configuration was not found. */
@@ -805,7 +476,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
             /** @description The model configuration store could not complete the operation. */
@@ -814,7 +485,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
         };
@@ -850,25 +521,25 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description Workspace authentication is required. */
+            /** @description Authentication is required. */
             401: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The workspace rejected the cross-origin request. */
+            /** @description The server rejected the cross-origin request. */
             403: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
             /** @description The requested model configuration was not found. */
@@ -877,7 +548,16 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Another update committed first. Reload the current settings before retrying. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
                 };
             };
             /** @description The model configuration store could not complete the operation. */
@@ -886,7 +566,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
         };
@@ -915,22 +595,22 @@ export interface operations {
                     };
                 };
             };
-            /** @description Workspace authentication is required. */
+            /** @description Authentication is required. */
             401: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The workspace rejected the cross-origin request. */
+            /** @description The server rejected the cross-origin request. */
             403: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
             /** @description The requested model configuration was not found. */
@@ -939,7 +619,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
             /** @description The model configuration store could not complete the operation. */
@@ -948,7 +628,478 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    listModelConnections: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Saved non-secret connection metadata. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: components["schemas"]["ModelconfigConnection"][];
+                    };
+                };
+            };
+            /** @description Authentication is required. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The server rejected the cross-origin request. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The model configuration store could not complete the operation. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    createModelConnection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ModelconfigConnectionInput"];
+            };
+        };
+        responses: {
+            /** @description Created connection with its assigned identifier and revision. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelconfigConnection"];
+                };
+            };
+            /** @description The body is malformed or the requested model routing information is invalid. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Authentication is required. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The server rejected the cross-origin request. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The requested connection or its saved credential was not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The model configuration store could not complete the operation. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getModelConnection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Saved connection identifier. */
+                connectionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Non-secret connection metadata. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelconfigConnection"];
+                };
+            };
+            /** @description Authentication is required. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The server rejected the cross-origin request. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The requested connection or its saved credential was not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The model configuration store could not complete the operation. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    updateModelConnection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Saved connection identifier. */
+                connectionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ModelconfigConnectionInput"];
+            };
+        };
+        responses: {
+            /** @description Saved metadata and incremented revision. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelconfigConnection"];
+                };
+            };
+            /** @description The body is malformed or the requested model routing information is invalid. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Authentication is required. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The server rejected the cross-origin request. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The requested connection or its saved credential was not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Another update committed first. Reload the current settings before retrying. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The model configuration store could not complete the operation. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    deleteModelConnection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Saved connection identifier. */
+                connectionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The connection was removed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        status: "ok";
+                    };
+                };
+            };
+            /** @description Authentication is required. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The server rejected the cross-origin request. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The requested connection or its saved credential was not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The model configuration store could not complete the operation. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    patchModelConnection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Saved connection identifier. */
+                connectionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ModelconfigConnectionInput"];
+            };
+        };
+        responses: {
+            /** @description The existing PATCH route applies the same validation and replacement as PUT. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelconfigConnection"];
+                };
+            };
+            /** @description The body is malformed or the requested model routing information is invalid. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Authentication is required. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The server rejected the cross-origin request. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The requested connection or its saved credential was not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Another update committed first. Reload the current settings before retrying. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The model configuration store could not complete the operation. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    discoverConnectionModels: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Saved connection identifier. */
+                connectionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Advertised metadata without changing the saved catalog. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        models: components["schemas"]["ModelconfigCatalogModel"][];
+                    };
+                };
+            };
+            /** @description Authentication is required. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The server rejected the cross-origin request. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The requested connection or its saved credential was not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The model configuration store could not complete the operation. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The upstream model catalog could not be read. */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
                 };
             };
         };
@@ -973,72 +1124,22 @@ export interface operations {
                     };
                 };
             };
-            /** @description Workspace authentication is required. */
+            /** @description Authentication is required. */
             401: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The workspace rejected the cross-origin request. */
+            /** @description The server rejected the cross-origin request. */
             403: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
-                };
-            };
-        };
-    };
-    listCliBackendModels: {
-        parameters: {
-            query?: {
-                /** @description Optional vendor site for tools with separate site catalogs. */
-                site?: string;
-            };
-            header?: never;
-            path: {
-                /** @description Coding tool identifier. */
-                backend: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description The site list or its platform fallback. An unknown tool yields an empty list. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        models: components["schemas"]["ModelconfigCLIModel"][];
-                        /** @description Application error code when the upstream catalog is unavailable. */
-                        code?: string;
-                        error?: string;
-                        message?: string;
-                    };
-                };
-            };
-            /** @description Workspace authentication is required. */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ArtifactError"];
-                };
-            };
-            /** @description The workspace rejected the cross-origin request. */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
         };
@@ -1052,39 +1153,44 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Provider metadata and fetch time, or an empty list and error code when an upstream request fails. */
+            /** @description Provider metadata and fetch time. */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
                     "application/json": {
-                        providers: components["schemas"]["ModelconfigOpenCodeProvider"][];
                         /** Format: date-time */
                         fetchedAt?: string;
-                        /** @description Application error code when the upstream catalog is unavailable. */
-                        code?: string;
-                        error?: string;
-                        message?: string;
+                        providers: components["schemas"]["ModelconfigOpenCodeProvider"][];
                     };
                 };
             };
-            /** @description Workspace authentication is required. */
+            /** @description Authentication is required. */
             401: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The workspace rejected the cross-origin request. */
+            /** @description The server rejected the cross-origin request. */
             403: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The upstream model catalog could not be read. */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
                 };
             };
             /** @description The OpenCode catalog service is not configured. */
@@ -1093,7 +1199,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
         };
@@ -1121,10 +1227,6 @@ export interface operations {
                             id: string;
                             name: string;
                         }[];
-                        /** @description Application error code when the upstream catalog is unavailable. */
-                        code?: string;
-                        error?: string;
-                        message?: string;
                     };
                 };
             };
@@ -1134,25 +1236,34 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description Workspace authentication is required. */
+            /** @description Authentication is required. */
             401: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The workspace rejected the cross-origin request. */
+            /** @description The server rejected the cross-origin request. */
             403: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The upstream model catalog could not be read. */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
                 };
             };
             /** @description The OpenCode catalog service is not configured. */
@@ -1161,71 +1272,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
-                };
-            };
-        };
-    };
-    getSoloEmbedModelCatalog: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description Synthetic run identifier for the owned Solo sandbox. */
-                runId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Allowed model metadata and availability, with connection and credential details redacted. */
-            200: {
-                headers: {
-                    "Cache-Control": components["headers"]["ShareNoStore"];
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ModelconfigScopedCatalog"];
-                };
-            };
-            /** @description The drawer token is missing, expired or outside this resource. */
-            401: {
-                headers: {
-                    "Cache-Control": components["headers"]["ShareNoStore"];
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ArtifactError"];
-                };
-            };
-            /** @description The owned session could not be found. */
-            404: {
-                headers: {
-                    "Cache-Control": components["headers"]["ShareNoStore"];
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ArtifactError"];
-                };
-            };
-            /** @description The owned session could not be read. */
-            500: {
-                headers: {
-                    "Cache-Control": components["headers"]["ShareNoStore"];
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ArtifactError"];
-                };
-            };
-            /** @description The model catalog for the bound Agent is unavailable. */
-            503: {
-                headers: {
-                    "Cache-Control": components["headers"]["ShareNoStore"];
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
         };

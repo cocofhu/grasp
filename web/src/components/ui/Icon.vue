@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { useIconMotion } from '@/lib/composables/useIconMotion'
+import { useIconMotion } from '@/plugins/api/composables/useIconMotion'
 import { resolveIcon, type IconName } from '@/lib/icons/catalog'
 import '@/styles/icon-motion.css'
 

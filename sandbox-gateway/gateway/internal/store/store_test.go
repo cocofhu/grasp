@@ -6,17 +6,15 @@ import (
 	"path/filepath"
 	"testing"
 
-	"sandbox-gateway/internal/config"
 	"sandbox-gateway/internal/database"
 	"sandbox-gateway/internal/models"
+
+	"github.com/glebarez/sqlite"
 )
 
 func testStore(t *testing.T) *Store {
 	t.Helper()
-	db, err := database.Open(config.DBConfig{
-		Driver: "sqlite",
-		Path:   filepath.Join(t.TempDir(), "store.db"),
-	})
+	db, err := database.OpenWithDialector(sqlite.Open(filepath.Join(t.TempDir(), "store.db")))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -28,7 +26,6 @@ func TestStoreCRUD(t *testing.T) {
 	sb := &models.Sandbox{ID: "a1", Name: "n1", Status: models.StatusCreating, Image: "img"}
 	sb.SetEnv(map[string]string{"K": "V"})
 	sb.SetLabels(map[string]string{"l": "1"})
-	sb.SetEndpoints(map[int]string{80: "h:80"})
 	if err := st.Create(context.Background(), sb); err != nil {
 		t.Fatal(err)
 	}
@@ -36,8 +33,10 @@ func TestStoreCRUD(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got.Env()["K"] != "V" || got.Labels()["l"] != "1" || got.Endpoints()[80] != "h:80" {
-		t.Fatalf("%+v env=%v", got, got.Env())
+	env, envErr := got.Env()
+	labels, labelsErr := got.Labels()
+	if envErr != nil || labelsErr != nil || env["K"] != "V" || labels["l"] != "1" {
+		t.Fatalf("unexpected saved record: %+v", got)
 	}
 
 	got.Status = models.StatusRunning
@@ -107,11 +106,21 @@ func TestListLabelFilter(t *testing.T) {
 	}
 }
 
+func TestLabelFilterRejectsMalformedLabels(t *testing.T) {
+	st := testStore(t)
+	sb := &models.Sandbox{ID: "bad", LabelsJSON: `{"owner":"matching","bad":null}`}
+	if err := st.Create(t.Context(), sb); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := st.List(t.Context(), ListFilter{Labels: map[string]string{"owner": "matching"}}); err == nil || got != nil {
+		t.Fatalf("partial label match returned %v, %v", got, err)
+	}
+}
+
 func TestTransitionStatusYieldsToConcurrentWrites(t *testing.T) {
 	st := testStore(t)
 	ctx := context.Background()
 	sb := &models.Sandbox{ID: "a1", Name: "n1", Status: models.StatusRunning, Image: "img"}
-	sb.SetEndpoints(map[int]string{80: "new:80"})
 	if err := st.Create(ctx, sb); err != nil {
 		t.Fatal(err)
 	}
@@ -122,7 +131,7 @@ func TestTransitionStatusYieldsToConcurrentWrites(t *testing.T) {
 		t.Fatalf("matching transition not applied: %v %v", changed, err)
 	}
 	got, err := st.Get(ctx, "a1")
-	if err != nil || got.Status != models.StatusError || got.Error != "gone" || got.Endpoints()[80] != "new:80" {
+	if err != nil || got.Status != models.StatusError || got.Error != "gone" {
 		t.Fatalf("transition changed more than status: %+v %v", got, err)
 	}
 	if err := st.Delete(ctx, "a1"); err != nil {

@@ -3,7 +3,8 @@
 # The universal sandbox image is built separately from sandbox/Dockerfile.
 
 FROM golang:1.26-bookworm AS build
-WORKDIR /src
+WORKDIR /src/gateway
+COPY link/ /src/link/
 
 # 国内 Go 模块代理
 ENV GOPROXY=https://goproxy.cn,direct \
@@ -24,5 +25,5 @@ COPY --from=docker:27-cli /usr/local/bin/docker /usr/local/bin/docker
 
 COPY --from=build /out/sandbox-gateway /usr/local/bin/sandbox-gateway
 
-EXPOSE 8080
+ENV SBGW_DB_DRIVER=postgres
 ENTRYPOINT ["/usr/local/bin/sandbox-gateway"]

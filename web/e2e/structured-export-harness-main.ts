@@ -1,12 +1,12 @@
 import '../src/styles/global.css'
 import { createApp, defineComponent, h, ref } from 'vue'
-import { i18n } from '../src/lib/shared/i18n'
-import { initLocale, setLocale } from '../src/lib/shared/locale'
-import { setTheme } from '../src/lib/shared/theme'
+import { i18n } from '../src/plugins/api/shared/i18n'
+import { initLocale, setLocale } from '../src/plugins/api/shared/locale'
+import { setTheme } from '../src/plugins/api/shared/theme'
 import { installIdleScrollbar } from '../src/lib/shared/idleScrollbar'
-import ArtifactPreview from '../src/components/run/ArtifactPreview.vue'
-import type { Artifact } from '../src/lib/shared/types'
-import { api } from '../src/lib/api/api'
+import ArtifactPreview from '../../plugins/artifact/web/components/conversation/ArtifactPreview.vue'
+import type { Artifact } from '../src/plugins/api/shared/types'
+import { api } from '../../plugins/artifact/web/lib/api/api'
 
 const params = new URLSearchParams(location.search)
 const scenario = params.get('scenario') || 'structured'
@@ -21,7 +21,7 @@ const clarifiedDoc = {
   in_scope: ['inline 与 Zoom 并列文字按钮', '所见 DOM 完整捕获'],
   out_of_scope: ['服务端渲染', '替换原始下载'],
   personas: [
-    { id: 'u1', name: '工作流审查者', description: '导出带样式文档' },
+    { id: 'u1', name: '会话审查者', description: '导出带样式文档' },
     { id: 'u2', name: '实现/测试工程师', description: '验证入口与文件名' },
   ],
   functional_requirements: [
@@ -40,9 +40,8 @@ const structuredArtifact: Artifact = {
   id: 'art-structured-1',
   name: 'clarified_requirement.json',
   kind: 'json',
-  nodeId: 'react',
-  runId: 'run-1',
-  workflowName: '测试工作流',
+  sessionId: 'run-1',
+
   sizeBytes: 2048,
   createdAt: '2026-07-26T01:00:00Z',
 }
@@ -75,7 +74,7 @@ const App = defineComponent({
           class: 'mx-auto flex h-[720px] max-w-3xl flex-col border border-line',
           'data-testid': 'export-harness-root',
         },
-        [h(ArtifactPreview, { artifact: current.value, scope: 'run' })],
+        [h(ArtifactPreview, { artifact: current.value, scope: 'session' })],
       )
   },
 })

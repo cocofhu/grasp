@@ -1,0 +1,82 @@
+IdentityAdminForbidden:
+  description: Administrator access is required (access_denied), or the browser origin check failed (cross_origin_session_request).
+  headers: {Cache-Control: {$ref: '#/components/headers/IdentityNoStore'}}
+  content:
+    application/json:
+      schema: {$ref: '#/components/schemas/Error'}
+IdentityInvalidAuthJSON:
+  description: The JSON request body could not be read (request_invalid).
+  content:
+    application/json:
+      schema: {$ref: '#/components/schemas/Error'}
+IdentityAuthBodyTooLarge:
+  description: The request body exceeds the 4 KiB authentication endpoint limit (body_too_large).
+  content:
+    application/json:
+      schema: {$ref: '#/components/schemas/Error'}
+IdentityAuthRateLimited:
+  description: Too many authentication attempts (rate_limited).
+  headers: {Cache-Control: {$ref: '#/components/headers/IdentityNoStore'}, Retry-After: {$ref: '#/components/headers/IdentityRetryAfter'}}
+  content:
+    application/json:
+      schema: {$ref: '#/components/schemas/Error'}
+IdentityAuthUnavailable:
+  description: Authentication storage is unavailable (auth_unavailable).
+  headers: {Cache-Control: {$ref: '#/components/headers/IdentityNoStore'}}
+  content:
+    application/json:
+      schema: {$ref: '#/components/schemas/Error'}
+IdentityAuthWriteUnavailable:
+  description: Authentication storage is unavailable (auth_unavailable), or the server is shutting down (server_halting).
+  headers: {Cache-Control: {$ref: '#/components/headers/IdentityNoStore'}}
+  content:
+    application/json:
+      schema:
+        anyOf:
+        - allOf:
+          - {$ref: '#/components/schemas/Error'}
+          - type: object
+            required: [status, grace_remaining_seconds]
+            properties:
+              status: {type: string, enum: [shutting_down]}
+              grace_remaining_seconds: {type: integer}
+        - {$ref: '#/components/schemas/Error'}
+IdentityAccountNotFound:
+  description: No such account (account_not_found).
+  headers: {Cache-Control: {$ref: '#/components/headers/IdentityNoStore'}}
+  content:
+    application/json:
+      schema: {$ref: '#/components/schemas/Error'}
+IdentitySSHKeysUnavailable:
+  description: SSH key storage is disabled (ssh_keys_unavailable).
+  content:
+    application/json:
+      schema: {$ref: '#/components/schemas/Error'}
+IdentitySSHKeysWriteUnavailable:
+  description: SSH key storage is disabled (ssh_keys_unavailable), or the server is shutting down (server_halting).
+  content:
+    application/json:
+      schema:
+        anyOf:
+        - allOf:
+          - {$ref: '#/components/schemas/Error'}
+          - type: object
+            required: [status, grace_remaining_seconds]
+            properties:
+              status: {type: string, enum: [shutting_down]}
+              grace_remaining_seconds: {type: integer}
+        - {$ref: '#/components/schemas/Error'}
+IdentityLoginResult:
+  description: Browser session issued and redirect path returned.
+  headers: {Cache-Control: {$ref: '#/components/headers/IdentityNoStore'}, Set-Cookie: {$ref: '#/components/headers/IdentitySetSessionCookie'}}
+  content:
+    application/json:
+      schema: {$ref: '#/components/schemas/IdentityLoginResponse'}
+ShareWebSocketHandshake:
+  description: WebSocket upgrade. JSON frames after the upgrade are outside the HTTP response.
+  headers: {Upgrade: {$ref: '#/components/headers/ShareWebSocketUpgrade'}}
+InstallationDetailsMissing:
+  description: The installation has not been initialized (installation_missing).
+  content:
+    application/json:
+      schema: {$ref: '#/components/schemas/Error'}

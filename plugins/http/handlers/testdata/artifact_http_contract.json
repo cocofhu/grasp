@@ -1,0 +1,181 @@
+{
+  "detail_file": {
+    "content": "",
+    "createdAt": "2026-01-02T03:04:05Z",
+    "etag": "W/\"1767326645000000000-e3b0c44298fc1c14\"",
+    "id": "contract-report",
+    "kind": "pdf",
+    "mimeType": "application/pdf",
+    "name": "report.pdf",
+    "revision": 2,
+    "sessionId": "artifact-contract-session",
+    "sha256": "",
+    "sizeBytes": 9,
+    "updatedAt": "2026-01-02T04:04:05Z"
+  },
+  "detail_first_revision": {
+    "content": "notes",
+    "createdAt": "2026-01-02T03:04:06Z",
+    "etag": "W/\"1767323046000000000-ab5aa97074c454a0\"",
+    "id": "contract-notes",
+    "kind": "text",
+    "mimeType": "",
+    "name": "notes.txt",
+    "revision": 1,
+    "sessionId": "conversation-contract",
+    "sha256": "",
+    "sizeBytes": 5,
+    "updatedAt": "2026-01-02T03:04:06Z"
+  },
+  "detail_not_found": {
+    "code": "artifact_record_not_found",
+    "id": "Artifact.ArtifactRecordNotFound",
+    "kind": "NotFound",
+    "message": "artifact not found"
+  },
+  "embed_empty": {
+    "artifacts": []
+  },
+  "embed_metadata": {
+    "artifacts": [
+      {
+        "createdAt": "2026-01-02T03:04:05Z",
+        "id": "embedded-note",
+        "kind": "text",
+        "name": "note.txt",
+        "revision": 1,
+        "sessionId": "conversation-embed-session",
+        "sizeBytes": 14,
+        "updatedAt": "2026-01-02T03:04:05Z"
+      }
+    ]
+  },
+  "embed_wrong_session": {
+    "code": "embed_session_invalid",
+    "id": "Identity.EmbedSessionInvalid",
+    "kind": "Unauthorized",
+    "message": "The embedded session has expired or is invalid. Reopen the preview"
+  },
+  "file_bad_revision": {
+    "code": "artifact_revision_invalid",
+    "id": "Artifact.ArtifactRevisionInvalid",
+    "kind": "InvalidArgument",
+    "message": "The artifact revision must be a positive integer"
+  },
+  "file_missing_revision": {
+    "code": "artifact_record_not_found",
+    "id": "Artifact.ArtifactRecordNotFound",
+    "kind": "NotFound",
+    "message": "artifact not found"
+  },
+  "list_empty_page": {
+    "hasMore": false,
+    "items": [],
+    "page": 2,
+    "pageSize": 1,
+    "total": 1
+  },
+  "list_filtered": {
+    "hasMore": false,
+    "items": [
+      {
+        "createdAt": "2026-01-02T03:04:05Z",
+        "id": "contract-report",
+        "kind": "pdf",
+        "mimeType": "application/pdf",
+        "name": "report.pdf",
+        "revision": 2,
+        "sessionId": "artifact-contract-session",
+        "sessionTitle": "Contract Session",
+        "sizeBytes": 9,
+        "updatedAt": "2026-01-02T04:04:05Z"
+      }
+    ],
+    "page": 1,
+    "pageSize": 1,
+    "total": 1
+  },
+  "list_grouped": {
+    "hasMore": false,
+    "items": [
+      {
+        "createdAt": "2026-01-02T03:04:06Z",
+        "id": "contract-notes",
+        "kind": "text",
+        "name": "notes.txt",
+        "revision": 1,
+        "sessionId": "conversation-contract",
+        "sizeBytes": 5,
+        "updatedAt": "2026-01-02T03:04:06Z"
+      }
+    ],
+    "page": 1,
+    "pageSize": 1,
+    "total": 1
+  },
+  "mcp_missing_token": {
+    "code": "authentication_required",
+    "id": "Kernel.Unauthorized",
+    "kind": "Unauthorized",
+    "message": "unauthorized"
+  },
+  "pack_missing_session": {
+    "code": "session_not_found",
+    "id": "Conversation.SessionNotFound",
+    "kind": "NotFound",
+    "message": "conversation not found"
+  },
+  "session_metadata": [
+    {
+      "createdAt": "2026-01-02T03:04:05Z",
+      "id": "contract-report",
+      "kind": "pdf",
+      "mimeType": "application/pdf",
+      "name": "report.pdf",
+      "revision": 2,
+      "sessionId": "artifact-contract-session",
+      "sizeBytes": 9,
+      "updatedAt": "2026-01-02T04:04:05Z"
+    }
+  ],
+  "session_metadata_missing_session": {
+    "code": "session_not_found",
+    "id": "Conversation.SessionNotFound",
+    "kind": "NotFound",
+    "message": "conversation not found"
+  },
+  "version_content": {
+    "artifactId": "contract-report",
+    "content": "",
+    "createdAt": "2026-01-02T03:04:05Z",
+    "kind": "pdf",
+    "mimeType": "",
+    "revision": 1,
+    "sessionId": "artifact-contract-session",
+    "sha256": "",
+    "sizeBytes": 9
+  },
+  "version_invalid": {
+    "code": "artifact_revision_invalid",
+    "id": "Artifact.ArtifactRevisionInvalid",
+    "kind": "InvalidArgument",
+    "message": "invalid revision"
+  },
+  "version_not_found": {
+    "code": "artifact_version_not_found",
+    "id": "Artifact.ArtifactVersionNotFound",
+    "kind": "NotFound",
+    "message": "artifact version not found"
+  },
+  "versions": [
+    {
+      "artifactId": "contract-report",
+      "createdAt": "2026-01-02T03:04:05Z",
+      "kind": "pdf",
+      "revision": 1,
+      "sessionId": "artifact-contract-session",
+      "sizeBytes": 9
+    }
+  ],
+  "versions_empty": []
+}

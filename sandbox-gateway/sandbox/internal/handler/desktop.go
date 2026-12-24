@@ -8,11 +8,15 @@ import (
 	"time"
 
 	"backend/internal/desktop"
-	"backend/internal/service"
 
 	"github.com/gin-gonic/gin"
 	"golang.design/x/clipboard"
 )
+
+// Runtime reports activity across the chats sharing a desktop.
+type Runtime interface {
+	RuntimeActivity() (bool, string)
+}
 
 // Leave room for the ChangeProperty header in a standard X11 request.
 const desktopClipboardMaxBytes = 128 << 10
@@ -35,14 +39,9 @@ func (m *ClipboardMonitor) Set(writeText func(context.Context, string) error) gi
 			c.Status(http.StatusServiceUnavailable)
 			return
 		}
-		if c.Query("state") != "1" {
-			c.Status(http.StatusNoContent)
-			return
-		}
 		state, err := m.written(ctx)
 		if err != nil {
-			// The text was written even when the observer is unavailable.
-			c.Status(http.StatusNoContent)
+			c.Status(http.StatusServiceUnavailable)
 			return
 		}
 		c.JSON(http.StatusOK, state)
@@ -59,7 +58,7 @@ func WriteDesktopClipboard(ctx context.Context, text string) error {
 
 // DesktopStatus answers GET /api/desktop/status: mode, shell readiness,
 // whether an agent turn is running and who holds the keyboard and mouse.
-func DesktopStatus(chats *service.ChatManager, paths desktop.Paths, store *desktop.ControlStore) gin.HandlerFunc {
+func DesktopStatus(chats Runtime, paths desktop.Paths, store *desktop.ControlStore) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		busy := false
 		if chats != nil {
@@ -71,7 +70,7 @@ func DesktopStatus(chats *service.ChatManager, paths desktop.Paths, store *deskt
 
 // DesktopControl answers PUT /api/desktop/control {holder, client}. A user
 // hold lasts desktop.ControlTTL and must be renewed.
-func DesktopControl(chats *service.ChatManager, paths desktop.Paths, store *desktop.ControlStore) gin.HandlerFunc {
+func DesktopControl(chats Runtime, paths desktop.Paths, store *desktop.ControlStore) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		var body struct {
 			Holder string `json:"holder"`

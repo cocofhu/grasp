@@ -4,16 +4,13 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"maps"
 	"math"
-	"net"
 	"net/http"
 	"os"
 	"sort"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -51,7 +48,6 @@ type Options struct {
 type Driver struct {
 	opts      Options
 	client    *Client
-	tunnels   *TunnelManager
 	mu        sync.Mutex
 	entries   map[string]*entry
 	cancel    context.CancelFunc
@@ -64,11 +60,6 @@ type Driver struct {
 const resumeConnectAttempts = 3
 
 var resumeConnectBackoff = 250 * time.Millisecond
-
-// resumeReadyAttempts covers the short interval in which Embed has accepted
-// resume but its private relay route is not serving yet. It retries only the
-// health/publish convergence on the same provider guest.
-const resumeReadyAttempts = 3
 
 // connectForResume tolerates a provider returning a transient 5xx while a
 // paused Embed guest is becoming reachable again. A connect request only
@@ -110,38 +101,6 @@ func (d *Driver) connectForResume(ctx context.Context, providerID string) (*Sand
 	return nil, errors.New("E2B resume connect attempts exhausted")
 }
 
-func (d *Driver) convergeResumed(ctx context.Context, r *record) error {
-	var last error
-	for attempt := 0; attempt < resumeReadyAttempts; attempt++ {
-		if err := d.waitHealthy(ctx, r, false); err != nil {
-			last = err
-		} else if err := d.publish(ctx, r); err != nil {
-			last = err
-		} else {
-			return nil
-		}
-		if attempt+1 >= resumeReadyAttempts {
-			break
-		}
-		delay := resumeConnectBackoff * time.Duration(1<<attempt)
-		timer := time.NewTimer(delay)
-		select {
-		case <-timer.C:
-		case <-ctx.Done():
-			if !timer.Stop() {
-				select {
-				case <-timer.C:
-				default:
-				}
-			}
-			return ctx.Err()
-		}
-	}
-	return last
-}
-
-var _ driver.Driver = (*Driver)(nil)
-
 func New(opts Options) (*Driver, error) {
 	if !providerIDPattern.MatchString(opts.OwnerID) || opts.StateDir == "" || len(opts.Profiles) == 0 {
 		return nil, errors.New("E2B requires a stable ownerID, private stateDir and prepared template profiles")
@@ -172,24 +131,18 @@ func New(opts Options) (*Driver, error) {
 	if err != nil {
 		return nil, err
 	}
-	t, err := NewTunnelManager(opts.SandboxURL)
-	if err != nil {
-		return nil, err
-	}
-	d := &Driver{opts: opts, client: c, tunnels: t, entries: map[string]*entry{}, done: make(chan struct{})}
+	d := &Driver{opts: opts, client: c, entries: map[string]*entry{}, done: make(chan struct{})}
 	if err = d.load(); err != nil {
 		if d.lockFile != nil {
 			_ = d.lockFile.Close()
 		}
-		_ = t.CloseAll()
 		return nil, err
 	}
-	if err = d.restoreEndpoints(); err != nil {
-		_ = t.CloseAll()
+	if err = d.restoreAllocations(); err != nil {
 		if d.lockFile != nil {
 			_ = d.lockFile.Close()
 		}
-		return nil, fmt.Errorf("restore E2B endpoints: %w", err)
+		return nil, fmt.Errorf("restore E2B allocations: %w", err)
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	d.cancel = cancel
@@ -197,20 +150,7 @@ func New(opts Options) (*Driver, error) {
 	return d, nil
 }
 
-func (d *Driver) restoreEndpoints() error {
-	// Reserve every running and paused guest's saved bindings before provider
-	// HTTP connections can take them from the host's ephemeral port range.
-	for _, e := range d.entries {
-		r := &e.record
-		if r.Phase != "running" && r.Phase != "paused" && r.Phase != "releasing" {
-			continue
-		}
-		for port, local := range r.Ports {
-			if _, _, err := d.tunnels.reserveMapped(r.Provider.ID, port, r.Targets[port], local); err != nil {
-				return err
-			}
-		}
-	}
+func (d *Driver) restoreAllocations() error {
 	for _, e := range d.entries {
 		if e.record.Phase != "running" {
 			continue
@@ -233,7 +173,6 @@ func (d *Driver) Close() error {
 	d.closeOnce.Do(func() {
 		d.cancel()
 		<-d.done
-		d.closeErr = d.tunnels.CloseAll()
 		if d.lockFile != nil {
 			if err := d.lockFile.Close(); d.closeErr == nil {
 				d.closeErr = err
@@ -277,14 +216,6 @@ func (d *Driver) lockEntry(id string) (*entry, error) {
 	}
 	return e, nil
 }
-func randomKey() (string, error) {
-	var b [32]byte
-	if _, err := rand.Read(b[:]); err != nil {
-		return "", errors.New("cannot generate E2B relay secret")
-	}
-	return hex.EncodeToString(b[:]), nil
-}
-
 func (d *Driver) profile(spec driver.Spec) (TemplateProfile, error) {
 	for _, p := range d.opts.Profiles {
 		if p.Image == spec.Image && p.CPUCores == spec.Resources.CPUCores && p.MemoryMB == spec.Resources.MemoryMB && p.DiskGi == spec.Resources.DiskGi {
@@ -309,17 +240,12 @@ func (d *Driver) Create(parent context.Context, spec driver.Spec) (result *drive
 	if env == nil {
 		env = map[string]string{}
 	}
-	if spec.WorkspaceDir != "" {
-		env["WORKSPACE_DIR"] = spec.WorkspaceDir
-	}
+	env["WORKSPACE_DIR"] = spec.WorkspaceDir
 	if env["PATH"] == "" {
 		env["PATH"] = "/root/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/local/go/bin:/root/go/bin"
 	}
 	if env["PLAYWRIGHT_BROWSERS_PATH"] == "" {
 		env["PLAYWRIGHT_BROWSERS_PATH"] = "/ms-playwright"
-	}
-	if env["WORKSPACE_DIR"] == "" {
-		env["WORKSPACE_DIR"] = "/root/workspace"
 	}
 	if spec.Config != nil {
 		if spec.Config.ConfigRoot != "" {
@@ -336,52 +262,18 @@ func (d *Driver) Create(parent context.Context, spec driver.Spec) (result *drive
 	if env["GRASP_RUNTIME_URL"] == "" {
 		return nil, errors.New("E2B requires GRASP_RUNTIME_URL")
 	}
-	ports := append(append([]int{}, spec.Ports...), spec.InternalPorts...)
-	if env["PREVIEW_DIRECT"] == "1" || env["PREVIEW_DIRECT"] == "true" {
-		previewPort := driver.DefaultK8sPreviewPort
-		if raw := env["PREVIEW_PORT"]; raw != "" {
-			n, parseErr := strconv.Atoi(raw)
-			if parseErr != nil || !validTunnelPort(n) {
-				return nil, errors.New("invalid E2B preview port")
-			}
-			previewPort = n
-		}
-		switch previewPort {
-		case 22, 8765, 8744, 9222, 6080, 17980:
-			return nil, errors.New("E2B preview port conflicts with a sandbox service")
-		}
-		env["PREVIEW_PORT"] = strconv.Itoa(previewPort)
-		ports = driver.AppendPort(ports, previewPort)
-	}
-	// Serialize after E2B has supplied its guest-local preview ingress.
 	envText, err := shellEnvironment(env)
 	if err != nil {
 		return nil, err
 	}
 
-	for _, port := range ports {
-		if !validTunnelPort(port) {
-			return nil, errors.New("invalid or reserved E2B sandbox port")
-		}
-	}
-	key, err := randomKey()
-	if err != nil {
-		return nil, err
-	}
 	ctx, cancel := context.WithTimeout(parent, d.opts.BootTimeout)
 	defer cancel()
-	e := &entry{record: record{ID: spec.ID, Profile: p, Phase: "creating", RelayKey: key, CreatedAt: time.Now().UTC(), Ports: map[int]int{}, Targets: map[int]int{}}, cancel: cancel}
+	e := &entry{record: record{ID: spec.ID, Profile: p, Phase: "creating", CreatedAt: time.Now().UTC()}, cancel: cancel}
 	for _, v := range env {
 		if v != "" {
 			e.record.Secrets = append(e.record.Secrets, v)
 		}
-	}
-	for _, port := range ports {
-		target := port
-		if (env["PREVIEW_DIRECT"] == "1" || env["PREVIEW_DIRECT"] == "true") && strconv.Itoa(port) == env["PREVIEW_PORT"] {
-			target = 17980
-		}
-		e.record.Targets[port] = target
 	}
 	e.mu.Lock()
 	defer e.mu.Unlock()
@@ -447,17 +339,11 @@ func (d *Driver) Create(parent context.Context, spec driver.Spec) (result *drive
 	if err = d.provision(ctx, &e.record, envText, env["WORKSPACE_DIR"]); err != nil {
 		return nil, err
 	}
-	if err = d.waitHealthy(ctx, &e.record, true); err != nil {
-		return nil, err
-	}
-	if err = d.publish(ctx, &e.record); err != nil {
-		return nil, err
-	}
 	e.record.Phase = "running"
 	if err = d.save(&e.record); err != nil {
 		return nil, err
 	}
-	return handle(&e.record, d.tunnels.List(s.ID), driver.StatusRunning), nil
+	return handle(&e.record, driver.StatusRunning), nil
 }
 
 func shellEnvironment(env map[string]string) (string, error) {
@@ -488,45 +374,21 @@ func validEnvKey(k string) bool {
 }
 func shellQuote(s string) string { return "'" + strings.ReplaceAll(s, "'", "'\"'\"'") + "'" }
 
-func (d *Driver) credentials(r *record) (RelayCredentials, error) {
-	u, _, err := d.client.SandboxEndpoint(&r.Provider, relayPort)
-	if err != nil {
-		return RelayCredentials{}, err
-	}
-	return RelayCredentials{SandboxID: r.Provider.ID, TrafficToken: r.Provider.TrafficAccessToken, RelayKey: r.RelayKey, EndpointURL: u.String()}, nil
-}
-
 func (d *Driver) provision(ctx context.Context, r *record, environment, workspace string) error {
-	root := "/run/grasp-e2b"
+	root := bootstrapRoot
 	// envd writes inherit its umask. Create a root-only parent before uploading
 	// any credential, instead of staging readable files in /tmp.
-	if _, err := d.client.StartDetached(ctx, &r.Provider, "install -d -m 700 "+root); err != nil {
+	if err := d.prepareWorkspace(ctx, r, workspace); err != nil {
 		return err
 	}
-	// StartDetached returns the first PID, so wait for mkdir by retrying the
-	// non-secret relay source. Secret-bearing files are written only afterwards.
-	deadline, cancel := context.WithTimeout(ctx, 10*time.Second)
-	defer cancel()
-	for {
-		err := d.client.WriteFile(deadline, &r.Provider, root+"/relay.py", []byte(GuestRelaySource))
-		if err == nil {
-			break
-		}
-		select {
-		case <-deadline.Done():
-			return errors.New("cannot initialize private E2B guest state")
-		case <-time.After(50 * time.Millisecond):
-		}
-	}
-	config, _ := json.Marshal(map[string]any{"secret": r.RelayKey, "marker": r.ID, "ports": []int{22, 8765, 8744}, "workspace": workspace})
 	bootstrap := "#!/bin/bash\nset -u\nsource /run/grasp-e2b/env.sh\nexport GRASP_SERVICES_LOG=/run/grasp-e2b/bootstrap.log\nmkdir -p -- \"$WORKSPACE_DIR\"\n/grasp-bootstrap.sh fetch\ncode=$?\nprintf '%s' \"$code\" > /run/grasp-e2b/bootstrap.exit\nexit \"$code\"\n"
-	files := map[string][]byte{"relay.json": config, "env.sh": []byte(environment), "bootstrap.sh": []byte(bootstrap)}
-	for _, name := range []string{"relay.json", "env.sh", "bootstrap.sh"} {
+	files := map[string][]byte{"env.sh": []byte(environment), "bootstrap.sh": []byte(bootstrap)}
+	for _, name := range []string{"env.sh", "bootstrap.sh"} {
 		if err := d.client.WriteFile(ctx, &r.Provider, root+"/"+name, files[name]); err != nil {
 			return err
 		}
 	}
-	command := "umask 077; chmod 600 /run/grasp-e2b/*; nohup python3 /run/grasp-e2b/relay.py /run/grasp-e2b >/run/grasp-e2b/relay.log 2>&1 </dev/null & nohup bash /run/grasp-e2b/bootstrap.sh >/run/grasp-e2b/bootstrap.log 2>&1 </dev/null & wait"
+	command := "umask 077; chmod 600 /run/grasp-e2b/*; nohup bash /run/grasp-e2b/bootstrap.sh >/run/grasp-e2b/bootstrap.log 2>&1 </dev/null & wait"
 	_, err := d.client.StartDetached(ctx, &r.Provider, command)
 	return err
 }
@@ -542,123 +404,20 @@ func validTemplateRef(value string) bool {
 	}
 	return true
 }
-
-type health struct {
-	Marker        string          `json:"marker"`
-	Ports         map[string]bool `json:"ports"`
-	BootstrapExit *int            `json:"bootstrapExit"`
-	Workspace     *struct {
-		AvailableBytes int64 `json:"availableBytes"`
-	} `json:"workspace"`
-}
-
-func (d *Driver) waitHealthy(ctx context.Context, r *record, checkCapacity bool) error {
-	creds, err := d.credentials(r)
-	if err != nil {
-		return err
-	}
-	ticker := time.NewTicker(250 * time.Millisecond)
-	defer ticker.Stop()
-	last := "relay not ready"
-	for {
-		var h health
-		if err := d.tunnels.Control(ctx, creds, http.MethodGet, "/_bridge/health", nil, &h); err != nil {
-			last = err.Error()
-		} else {
-			if h.Marker != r.ID {
-				return errors.New("E2B relay identity mismatch")
-			}
-			if h.BootstrapExit != nil && *h.BootstrapExit != 0 {
-				return d.bootstrapFailure(ctx, r, *h.BootstrapExit)
-			}
-			if h.Ports["22"] && h.Ports["8765"] && h.Ports["8744"] {
-				if checkCapacity && (h.Workspace == nil || h.Workspace.AvailableBytes < r.Profile.DiskGi*(1<<30)) {
-					return errors.New("E2B prepared template has insufficient initial workspace capacity")
-				}
-				return nil
-			}
-			last = "waiting for SSH, session backend and IDE"
-		}
-		select {
-		case <-ctx.Done():
-			return fmt.Errorf("E2B guest readiness failed (%s): %w", last, ctx.Err())
-		case <-ticker.C:
-		}
-	}
-}
-
-func (d *Driver) publish(ctx context.Context, r *record) error {
-	creds, err := d.credentials(r)
-	if err != nil {
-		return err
-	}
-	for port, target := range r.Targets {
-		endpoint, err := d.tunnels.StartMapped(ctx, creds, port, target, r.Ports[port])
-		if err != nil {
-			return err
-		}
-		_, local, _ := net.SplitHostPort(endpoint)
-		r.Ports[port], _ = strconv.Atoi(local)
-	}
-	return nil
-}
-
-// published reports that a running guest already serves every tunnel, so a
-// refresh only has to observe it. Re-running the readiness wait here would
-// hold the entry lock while an overloaded guest's IDE or relay times out,
-// stalling every status read of that sandbox.
-func (d *Driver) published(r *record) bool {
-	if r.Phase != "running" || len(r.Targets) == 0 {
-		return false
-	}
-	live := d.tunnels.List(r.Provider.ID)
-	for port := range r.Targets {
-		if _, ok := live[port]; !ok {
-			return false
-		}
-	}
-	return true
-}
-
-var observeTimeout = 2 * time.Second
-
-// observe makes one bounded relay probe. Unlike waitHealthy it neither
-// retries nor requires SSH, the session backend or the IDE to be listening.
-func (d *Driver) observe(ctx context.Context, r *record) error {
-	creds, err := d.credentials(r)
-	if err != nil {
-		return err
-	}
-	ctx, cancel := context.WithTimeout(ctx, observeTimeout)
-	defer cancel()
-	var h health
-	if err := d.tunnels.Control(ctx, creds, http.MethodGet, "/_bridge/health", nil, &h); err != nil {
-		return fmt.Errorf("E2B guest relay unreachable: %w", err)
-	}
-	if h.Marker != r.ID {
-		return errors.New("E2B relay identity mismatch")
-	}
-	if h.BootstrapExit != nil && *h.BootstrapExit != 0 {
-		return d.bootstrapFailure(ctx, r, *h.BootstrapExit)
-	}
-	return nil
-}
-
 func (d *Driver) refresh(ctx context.Context, r *record) (*driver.Handle, error) {
 	if r.Restore != nil {
 		// An uncertain creation may own compute even when the old guest is gone.
 		if !r.Restore.Dispatched {
-			return handle(r, nil, driver.StatusStopped), nil
+			return handle(r, driver.StatusStopped), nil
 		}
-		return handle(r, nil, driver.StatusPending), nil
+		return handle(r, driver.StatusPending), nil
 	}
 	s, err := d.client.Get(ctx, r.Provider.ID)
 	if errors.Is(err, ErrNotFound) {
-		_ = d.tunnels.Close(r.Provider.ID)
 		if (r.Phase == "paused" || r.Phase == "releasing") && latestRecoveryPoint(r) != nil {
-			return handle(r, nil, driver.StatusStopped), nil
+			return handle(r, driver.StatusStopped), nil
 		}
-		return handle(r, nil, driver.StatusNotFound), nil
+		return handle(r, driver.StatusNotFound), nil
 	}
 	if err != nil {
 		return nil, err
@@ -671,7 +430,7 @@ func (d *Driver) refresh(ctx context.Context, r *record) (*driver.Handle, error)
 		if s.State == "paused" || s.State == "stopped" {
 			status = driver.StatusStopped
 		}
-		return handle(r, nil, status), nil
+		return handle(r, status), nil
 	}
 	if s.State == "paused" || s.State == "stopped" {
 		if r.Phase != "paused" {
@@ -680,20 +439,10 @@ func (d *Driver) refresh(ctx context.Context, r *record) (*driver.Handle, error)
 				return nil, err
 			}
 		}
-		d.tunnels.Suspend(r.Provider.ID)
-		return handle(r, nil, driver.StatusStopped), nil
+		return handle(r, driver.StatusStopped), nil
 	}
 	if r.Phase == "creating" {
-		return handle(r, nil, driver.StatusPending), nil
-	}
-	if d.published(r) {
-		if err := d.observe(ctx, r); err != nil {
-			return nil, err
-		}
-		return handle(r, d.tunnels.List(r.Provider.ID), driver.StatusRunning), nil
-	}
-	if err = d.convergeResumed(ctx, r); err != nil {
-		return nil, err
+		return handle(r, driver.StatusPending), nil
 	}
 	if r.Phase != "running" {
 		r.Phase, r.LatestSnapshotID = "running", ""
@@ -701,7 +450,7 @@ func (d *Driver) refresh(ctx context.Context, r *record) (*driver.Handle, error)
 			return nil, err
 		}
 	}
-	return handle(r, d.tunnels.List(r.Provider.ID), driver.StatusRunning), nil
+	return handle(r, driver.StatusRunning), nil
 }
 
 func (d *Driver) Get(ctx context.Context, id string) (*driver.Handle, error) {
@@ -734,16 +483,6 @@ func (d *Driver) Status(ctx context.Context, id string) (driver.Status, error) {
 	return h.Status, nil
 }
 
-func (d *Driver) Endpoints(ctx context.Context, id string) (map[int]string, error) {
-	h, err := d.Get(ctx, id)
-	if err != nil {
-		return nil, err
-	}
-	if h.Status != driver.StatusRunning {
-		return nil, errors.New("E2B sandbox is not running")
-	}
-	return h.Endpoints, nil
-}
 func (d *Driver) List(ctx context.Context) ([]*driver.Handle, error) {
 	d.mu.Lock()
 	ids := make([]string, 0, len(d.entries))
@@ -766,34 +505,6 @@ func (d *Driver) List(ctx context.Context) ([]*driver.Handle, error) {
 		}
 	}
 	return result, nil
-}
-
-func (d *Driver) PublishPort(ctx context.Context, id string, port int) error {
-	if !validTunnelPort(port) {
-		return errors.New("invalid or reserved E2B port")
-	}
-	e, err := d.lockEntry(id)
-	if err != nil {
-		return err
-	}
-	defer e.mu.Unlock()
-	if e.record.Phase != "running" {
-		return errors.New("E2B sandbox is not running")
-	}
-	current, getErr := d.client.Get(ctx, e.record.Provider.ID)
-	if getErr != nil {
-		return getErr
-	}
-	if !d.owns(current, id) {
-		return errors.New("E2B provider ownership mismatch")
-	}
-	if _, exists := e.record.Targets[port]; !exists {
-		e.record.Targets[port] = port
-	}
-	if err = d.publish(ctx, &e.record); err != nil {
-		return err
-	}
-	return d.save(&e.record)
 }
 
 func (d *Driver) Stop(ctx context.Context, id string) error {
@@ -880,7 +591,6 @@ func (d *Driver) PauseSnapshot(ctx context.Context, id string, keep int) error {
 	}
 	r.PausePending = false
 	r.Phase, r.CaptureName, r.LatestSnapshotID, r.BackupKeep = "paused", "", "", keep
-	d.tunnels.Suspend(r.Provider.ID)
 	if err := d.save(r); err != nil {
 		return err
 	}
@@ -904,7 +614,6 @@ func (d *Driver) finishSnapshotRelease(ctx context.Context, r *record, keep int)
 	if err := d.deleteConfirmed(ctx, r.Provider.ID); err != nil {
 		return err
 	}
-	d.tunnels.Suspend(r.Provider.ID)
 	r.Phase, r.BackupKeep = "paused", keep
 	if err := d.save(r); err != nil {
 		return err
@@ -970,9 +679,6 @@ func (d *Driver) Start(ctx context.Context, id string) error {
 	if err != nil {
 		return err
 	}
-	if err = d.convergeResumed(ctx, &e.record); err != nil {
-		return err
-	}
 	e.record.PausePending = false
 	e.record.Phase, e.record.LatestSnapshotID = "running", ""
 	return d.save(&e.record)
@@ -1004,7 +710,6 @@ func (d *Driver) cleanup(ctx context.Context, e *entry) error {
 			return err
 		}
 	}
-	_ = d.tunnels.Close(r.Provider.ID)
 	// A timed-out POST may have created a sandbox before its response was
 	// received. Discover only our reserved owner+gateway metadata to retire it.
 	if r.Provider.ID == "" {
@@ -1148,26 +853,21 @@ func (d *Driver) Logs(ctx context.Context, id string, tail int) (string, error) 
 // masking every matching character of the log.
 const minRedactLen = 8
 
-// guestLog reads the bootstrap log through the relay with every known secret masked.
+// guestLog reads a bounded bootstrap log from the same authenticated envd
+// service that installs the bundle. No additional guest listener is required.
 func (d *Driver) guestLog(ctx context.Context, r *record) (string, error) {
-	creds, err := d.credentials(r)
+	content, err := d.client.bootstrapFile(ctx, &r.Provider, "bootstrap.log")
 	if err != nil {
 		return "", err
 	}
-	var response struct {
-		Content string `json:"content"`
-	}
-	if err = d.tunnels.Control(ctx, creds, http.MethodGet, "/_bridge/logs", nil, &response); err != nil {
-		return "", err
-	}
-	secrets := append(append([]string{}, r.Secrets...), d.opts.APIKey, r.RelayKey, r.Provider.EnvdAccessToken, r.Provider.TrafficAccessToken)
+	secrets := append(append([]string{}, r.Secrets...), d.opts.APIKey, r.Provider.EnvdAccessToken, r.Provider.TrafficAccessToken)
 	sort.Slice(secrets, func(i, j int) bool { return len(secrets[i]) > len(secrets[j]) })
 	for _, secret := range secrets {
 		if len(secret) >= minRedactLen {
-			response.Content = strings.ReplaceAll(response.Content, secret, "[redacted]")
+			content = strings.ReplaceAll(content, secret, "[redacted]")
 		}
 	}
-	return response.Content, nil
+	return content, nil
 }
 
 func tailLines(content string, n int) string {
@@ -1178,22 +878,6 @@ func tailLines(content string, n int) string {
 	return strings.Join(lines, "\n")
 }
 
-const bootstrapErrorLines = 20
-
-// bootstrapFailure attaches the log tail so the cause survives the guest's
-// cleanup after a failed create. The fetch stays within the caller's deadline:
-// observe runs under the entry lock and must remain a bounded probe.
-func (d *Driver) bootstrapFailure(ctx context.Context, r *record, code int) error {
-	err := fmt.Errorf("E2B bootstrap exited with code %d", code)
-	logCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
-	defer cancel()
-	content, logErr := d.guestLog(logCtx, r)
-	content = strings.TrimSpace(content)
-	if logErr != nil || content == "" {
-		return err
-	}
-	return fmt.Errorf("%w:\n%s", err, tailLines(content, bootstrapErrorLines))
-}
 func (d *Driver) maintain(ctx context.Context) {
 	defer close(d.done)
 	d.sweep(ctx)

@@ -4,14 +4,7 @@ import fs from 'node:fs'
 
 const OUT = path.join('/tmp', 'wizard-e2e-shots')
 
-async function customizeInheritance(page: Page) {
-  const toggle = page.getByTestId('agent-inherit-model')
-  if (await toggle.getAttribute('aria-checked') === 'true') await toggle.click()
-  await expect(toggle).toHaveAttribute('aria-checked', 'false')
-}
-
 async function selectBindingValue(page: Page, testId: string, value: string) {
-  if (testId === 'model-binding-configuration-select') await customizeInheritance(page)
   await page.getByTestId(testId).locator('[data-test="app-select-trigger"]').click()
   const panel = page.locator('[data-test="app-select-panel"]:not([aria-hidden="true"])')
   await panel.locator('[data-test="app-select-search"]').fill(value)
@@ -50,11 +43,11 @@ test('新建 Agent 三步向导浏览器验收', async ({ page }) => {
       })
       return
     }
-    if (url.pathname === '/api/workspace/credentials') return route.fulfill({ json: { items: [{ id: 'cursor-key', name: 'Cursor team', purpose: 'tool_auth', toolId: 'cursor', configured: true }, { id: 'gitlab-access', name: 'GitLab team', purpose:'git', provider: 'gitlab', host: 'https://git.example.test', envKey: 'GITLAB_TOKEN', configured: true }, { id: 'github-access', name: 'GitHub shared', purpose:'git', provider: 'github', envKey: 'GITHUB_TOKEN', configured: true }] } })
-    if (url.pathname === '/api/workspace/model-connections') return route.fulfill({ json: { items: [] } })
-    if (url.pathname === '/api/workspace/model-configurations') return route.fulfill({ json: { items: [{ id: 'cursor-profile', name: 'Cursor 日常模型', backend: 'cursor', binding: { kind: 'platform', credentialId: 'cursor-key', modelId: 'composer-1' }, state: 'active', revision: 1 }] } })
-    if (url.pathname === '/api/workspace/tool-capabilities') return route.fulfill({ json: { items: [{ toolId: 'cursor', modes: ['platform'], protocols: [], adapterState: 'existing' }] } })
-    if (url.pathname === '/api/workspace') return route.fulfill({ json: { name: 'Workspace' } })
+    if (url.pathname === '/api/installation/credentials') return route.fulfill({ json: { items: [{ id: 'cursor-key', name: 'Cursor team', purpose: 'tool_auth', toolId: 'cursor', configured: true }, { id: 'gitlab-access', name: 'GitLab team', purpose:'git', provider: 'gitlab', host: 'https://git.example.test', envKey: 'GITLAB_TOKEN', configured: true }, { id: 'github-access', name: 'GitHub shared', purpose:'git', provider: 'github', envKey: 'GITHUB_TOKEN', configured: true }] } })
+    if (url.pathname === '/api/installation/model-connections') return route.fulfill({ json: { items: [] } })
+    if (url.pathname === '/api/installation/model-configurations') return route.fulfill({ json: { items: [{ id: 'cursor-profile', name: 'Cursor 日常模型', backend: 'cursor', binding: { kind: 'platform', credentialId: 'cursor-key', modelId: 'composer-1' }, state: 'active', revision: 1 }] } })
+    if (url.pathname === '/api/installation/tool-capabilities') return route.fulfill({ json: { items: [{ toolId: 'cursor', modes: ['platform'], protocols: [], adapterState: 'existing' }] } })
+    if (url.pathname === '/api/installation') return route.fulfill({ json: { name: 'Workspace' } })
     await route.fulfill({ status: 200, contentType: 'application/json', body: '[]' })
   })
 
@@ -78,7 +71,6 @@ test('新建 Agent 三步向导浏览器验收', async ({ page }) => {
   await expect(page.getByTestId('coding-tool-picker')).toHaveCount(0)
   await expect(page.locator('.sec-head h3')).toHaveText('工具与模型')
   await expect(page.getByTestId('model-binding-editor')).toBeVisible()
-  await customizeInheritance(page)
   await expectSavedModelPickerOnly(page)
   await expect(page.getByRole('button', { name: /^下一步/ })).toBeDisabled()
   await selectBindingValue(page, 'model-binding-configuration-select', 'cursor-profile')
@@ -108,35 +100,6 @@ test('新建 Agent 三步向导浏览器验收', async ({ page }) => {
   await expect(page.locator('.wiz-rail')).toHaveCount(0)
 })
 
-test('English template dropdown shows localized names without Chinese or internal names', async ({ page }) => {
-  await page.route('**/api/**', async (route) => {
-    const url = new URL(route.request().url())
-    if (!url.pathname.startsWith('/api/')) return route.continue()
-    if (url.pathname === '/api/workspace') return route.fulfill({ json: { name: 'Workspace' } })
-    if (url.pathname === '/api/agent-teams/templates') {
-      return route.fulfill({
-        json: {
-          items: [
-            { id: 'clarify', embedName: 'ClarifyAgent', roleLabelZh: '需求澄清', summary: '多轮对话澄清需求、写出计划' },
-            { id: 'implement', embedName: 'ImplementAgent', roleLabelZh: '实现', summary: '按计划实现' },
-            { id: 'test_review', embedName: 'TestReviewAgent', roleLabelZh: '测试评审', summary: '执行测试并做代码评审' },
-          ],
-        },
-      })
-    }
-    return route.fulfill({ json: [] })
-  })
-  await page.goto('/agent-create-wizard.html?lang=en', { waitUntil: 'networkidle' })
-  await page.getByTestId('agent-template-select-trigger').click()
-  const list = page.getByTestId('agent-template-select-list')
-  await expect(list.getByTestId('agent-template-select-option-clarify')).toContainText('Clarify')
-  await expect(list.getByTestId('agent-template-select-option-test_review')).toContainText('Test & review')
-  const text = await list.innerText()
-  expect(text).not.toMatch(/[\u3400-\u9fff]/)
-  expect(text).not.toMatch(/ClarifyAgent|ImplementAgent|TestReviewAgent/)
-  await page.screenshot({ path: path.join(OUT, 'en-template-select.png') })
-})
-
 for (const lang of ['zh-CN', 'en']) {
   test(`DeepSeek Harness selects a saved model configuration (${lang})`, async ({ page }) => {
     const nextLabel = lang === 'en' ? /^Next/ : /^下一步/
@@ -149,17 +112,17 @@ for (const lang of ['zh-CN', 'en']) {
         created = route.request().postDataJSON()
         return route.fulfill({ json: { name: 'deepseek-agent' } })
       }
-      if (url.pathname === '/api/workspace/credentials') return route.fulfill({ json: { items: [
+      if (url.pathname === '/api/installation/credentials') return route.fulfill({ json: { items: [
         { id: 'dsh-key', name: 'DeepSeek team', purpose: 'model_api', issuer: 'deepseek', configured: true },
       ] } })
-      if (url.pathname === '/api/workspace/model-connections') return route.fulfill({ json: { items: [
+      if (url.pathname === '/api/installation/model-connections') return route.fulfill({ json: { items: [
         { id: 'deepseek-connection', name: 'DeepSeek service', providerId: 'deepseek', protocol: 'anthropic-messages', baseUrl: 'https://api.deepseek.com/anthropic', credentialId: 'dsh-key', auth: { scheme: 'x-api-key' }, models: [{ id: 'deepseek-flash', source: 'manual' }], state: 'active', revision: 1 },
       ] } })
-      if (url.pathname === '/api/workspace/tool-capabilities') return route.fulfill({ json: { items: [
+      if (url.pathname === '/api/installation/tool-capabilities') return route.fulfill({ json: { items: [
         { toolId: 'deepseek_harness', modes: ['connection'], protocols: ['anthropic-messages'], routeProfiles: ['deepseek-native'], adapterState: 'existing' },
       ] } })
-      if (url.pathname === '/api/workspace/model-configurations') return route.fulfill({ json: { items: [{ id: 'deepseek-profile', name: 'DeepSeek native', backend: 'deepseek_harness', binding: { kind: 'connection', connectionId: 'deepseek-connection', modelId: 'deepseek-flash', toolSettings: { routeProfile: 'deepseek-native' } }, state: 'active', revision: 1 }] } })
-      if (url.pathname === '/api/workspace') return route.fulfill({ json: { name: 'Workspace' } })
+      if (url.pathname === '/api/installation/model-configurations') return route.fulfill({ json: { items: [{ id: 'deepseek-profile', name: 'DeepSeek native', backend: 'deepseek_harness', binding: { kind: 'connection', connectionId: 'deepseek-connection', modelId: 'deepseek-flash', toolSettings: { routeProfile: 'deepseek-native' } }, state: 'active', revision: 1 }] } })
+      if (url.pathname === '/api/installation') return route.fulfill({ json: { name: 'Workspace' } })
       return route.fulfill({ json: [] })
     })
     await page.setViewportSize({ width: 1179, height: 900 })
@@ -174,7 +137,6 @@ for (const lang of ['zh-CN', 'en']) {
     const horizontalOverflow = await page.locator('.step-pane').evaluate((el) => el.scrollWidth - el.clientWidth)
     expect(horizontalOverflow).toBeLessThanOrEqual(1)
     if (lang === 'en') expect(await page.locator('.step-pane').innerText()).not.toMatch(/[\u3400-\u9fff]/)
-    await customizeInheritance(page)
   await expectSavedModelPickerOnly(page)
     await expect(page.getByRole('button', { name: nextLabel })).toBeDisabled()
     await selectBindingValue(page, 'model-binding-configuration-select', 'deepseek-profile')
@@ -199,11 +161,11 @@ test('model-derived coding tools and searchable models work at 320px', async ({ 
       created = route.request().postDataJSON()
       return route.fulfill({ json: { name: 'compact-tools-agent' } })
     }
-    if (url.pathname === '/api/workspace/credentials') return route.fulfill({ json: { items: [{ id: 'team-key', name: '团队账号', purpose: 'tool_auth', toolId: 'codebuddy', configured: true }, { id: 'git-key', name: '团队 GitHub', purpose:'git', provider: 'github', envKey: 'GITHUB_TOKEN', configured: true }] } })
-    if (url.pathname === '/api/workspace/model-configurations') return route.fulfill({ json: { items: [{ id: 'production-profile', name: '团队生产模型', backend: 'codebuddy', binding: { kind: 'platform', credentialId: 'team-key', modelId: 'vendor/main' }, state: 'active', revision: 1 }] } })
-    if (url.pathname === '/api/workspace/tool-capabilities') return route.fulfill({ json: { items: [{ toolId: 'codebuddy', modes: ['platform'], protocols: [], adapterState: 'existing' }] } })
-    if (url.pathname === '/api/workspace/model-connections') return route.fulfill({ json: { items: [] } })
-    if (url.pathname === '/api/workspace') return route.fulfill({ json: { name: 'Workspace' } })
+    if (url.pathname === '/api/installation/credentials') return route.fulfill({ json: { items: [{ id: 'team-key', name: '团队账号', purpose: 'tool_auth', toolId: 'codebuddy', configured: true }, { id: 'git-key', name: '团队 GitHub', purpose:'git', provider: 'github', envKey: 'GITHUB_TOKEN', configured: true }] } })
+    if (url.pathname === '/api/installation/model-configurations') return route.fulfill({ json: { items: [{ id: 'production-profile', name: '团队生产模型', backend: 'codebuddy', binding: { kind: 'platform', credentialId: 'team-key', modelId: 'vendor/main' }, state: 'active', revision: 1 }] } })
+    if (url.pathname === '/api/installation/tool-capabilities') return route.fulfill({ json: { items: [{ toolId: 'codebuddy', modes: ['platform'], protocols: [], adapterState: 'existing' }] } })
+    if (url.pathname === '/api/installation/model-connections') return route.fulfill({ json: { items: [] } })
+    if (url.pathname === '/api/installation') return route.fulfill({ json: { name: 'Workspace' } })
     return route.fulfill({ json: [] })
   })
   await page.goto('/agent-create-wizard.html')
@@ -211,7 +173,6 @@ test('model-derived coding tools and searchable models work at 320px', async ({ 
   await page.getByRole('button', { name: /^下一步/ }).click()
   await expect(page.locator('.sec-head h3')).toHaveText('工具与模型')
   await expect(page.getByTestId('coding-tool-picker')).toHaveCount(0)
-  await customizeInheritance(page)
   await page.getByTestId('model-binding-configuration-select').locator('[data-test="app-select-trigger"]').click()
   const panel = page.locator('[data-test="app-select-panel"]:not([aria-hidden="true"])')
   const search = panel.locator('[data-test="app-select-search"]')
@@ -222,7 +183,6 @@ test('model-derived coding tools and searchable models work at 320px', async ({ 
   expect(box!.x + box!.width).toBeLessThanOrEqual(320)
   await search.press('Enter')
   await expect(page.getByTestId('model-binding-configuration-select').locator('[data-test="app-select-trigger"]')).toContainText('团队生产模型')
-  await customizeInheritance(page)
   await expectSavedModelPickerOnly(page)
   await expect(page.getByTestId('agent-model-region')).toHaveCount(0)
   expect(await page.locator('.step-pane').evaluate((element) => element.scrollWidth <= element.clientWidth + 1)).toBe(true)

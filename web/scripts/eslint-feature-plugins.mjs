@@ -12,6 +12,7 @@ function inside(parent, child) {
 }
 
 function importedPath(file, value) {
+  if (value.startsWith('@plugins/')) return path.resolve(plugins, value.slice(9))
   if (value.startsWith('@/')) return path.resolve(src, value.slice(2))
   if (value.startsWith('./') || value.startsWith('../')) return path.resolve(path.dirname(file), value)
   return undefined
@@ -22,15 +23,29 @@ function pluginName(file) {
   return undefined
 }
 
-function boundaryProblem(file, imported) {
+function typeOnly(node) {
+  if (node.importKind === 'type' || node.exportKind === 'type') return true
+  return node.specifiers?.length > 0 && node.specifiers.every(spec => spec.importKind === 'type' || spec.exportKind === 'type')
+}
+
+function boundaryProblem(file, imported, node) {
   const owner = pluginName(file)
   const provider = pluginName(imported)
   if (provider !== undefined) {
     if (owner === provider) return undefined
     const entry = path.join(plugins, provider, 'web')
-    if (file === registry && (imported === entry || imported === path.join(entry, 'index.ts'))) return undefined
+    if (inside(path.join(entry, 'contracts'), imported)) {
+      // A public contract can expose a component or client, not only types.
+      // Runtime dependencies enter the shell through its selected registry.
+      if (inside(src, file) && !file.endsWith('.test.ts') && !inside(path.join(src, 'test'), file) && !typeOnly(node)) {
+        return 'Use registered capabilities or pass a component through its owner. The Web core can only import plugin contract types.'
+      }
+      return undefined
+    }
+    if (file === registry && (imported === path.join(entry, 'plugin') || path.dirname(imported) === path.join(entry, 'parts'))) return undefined
     return 'Import feature plugins through the generated registry.'
   }
+  if (file.endsWith('.test.ts') && ['test', 'locales'].some(dir => inside(path.join(src, dir), imported))) return undefined
   if (owner && inside(web, imported) && !inside(path.join(src, 'plugins/api'), imported) && !inside(path.join(src, 'components/ui'), imported)) {
     return 'A feature plugin may only import the public plugin API and common UI components from the Web core.'
   }
@@ -45,7 +60,7 @@ export const featurePluginBoundary = {
       const value = source?.type === 'Literal' ? source.value : source?.type === 'TemplateLiteral' ? source.quasis[0]?.value.cooked : undefined
       if (typeof value !== 'string') return
       const imported = importedPath(context.filename, value)
-      const problem = imported && boundaryProblem(context.filename, imported)
+      const problem = imported && boundaryProblem(context.filename, imported, node)
       if (problem) context.report({ node, message: problem })
     }
     return {

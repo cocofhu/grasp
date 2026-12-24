@@ -1,9 +1,44 @@
 # 工作区改动
 
-工作区改动插件在 Solo 会话、运行详情和澄清对话中显示 Agent 改动了哪些文件：工具栏的分支按钮打开整个工作区的改动，Solo 输入框上方显示最近一轮完成后的改动，点击文件查看 diff。默认构建通过根 `plugins.yaml` 启用。
+[工作区改动](plugin.yaml) 在 `full` 和 `development` 的聊天工具栏显示「改动」。点击可以查看当前工作区内各仓库相对初始快照的文件差异，也可以在沙箱运行期间手动刷新。`headless` 保留服务端接口，`minimal` 移除整个插件。
 
-前端的入口、对话框、diff 高亮和请求客户端都在 `web/` 中，通过 `FeatureRegistry.registerConversationWidget` 登记到工具栏（`toolbar`）和输入框上方（`composer`）两个位置。宿主只传入通用的会话工作区范围（`ConversationWorkspace`），不认识插件的组件。
+同一工作区的会话共用一份记录。它包含手动编辑和多个助手的改动，无法据此判断某个助手具体改了哪些文件。每个工作区单独记录。
 
-服务端的 `server/` 只做一件事：向核心 `workspacechanges` 模块的 `changesapi.Feature` 槽提供启用标记，对应 `plugin.yaml` 中的 `coreModules: [workspacechanges]`。快照表、每轮的捕获规则、清理和查看接口仍由核心模块提供，Run 与 Solo 删除时的清理也不变。未选中本插件的构建不记录轮次快照，6 个查看接口返回现有的“工作区改动不可用”错误，界面不显示入口。
+## 从工作区到工具栏
 
-查看接口的处理代码目前仍在核心的 `internal/handlers`，等插件可以登记路由（#1656）后再移入本插件。 [功能级插件开发](../../docs/dev/feature-plugins.md) · [workspacechanges 模块](../../server/internal/workspacechanges/MODULE.md)
+1. [Storage](../storage/plugin.go) 提供数据库和大小上限，[Projects](../projects/plugin.go) 提供工作区锁和仓库成员查询。生成器从两个插件的 `Outputs` 直接填入本插件的 `Inputs`。成员查询只返回已就绪的仓库。
+2. [Register](plugin.go) 返回 `Outputs.Observers`，生成器把 [capture.Hooks](../projects/workspaces/api/changes/capture/capture.go) 传给 Agent Loop 和 HTTP。沙箱提供工作区归属校验、目录访问和脚本传输。插件在[沙箱备份前](module.go)逐个工作区捕获最后一次差异，并在[手动刷新](httpapi/changes.go)时按需连接运行中的工作区。[快照实现](internal/app/workspace_changes.go)随插件一起裁剪。会话服务提供授权后的工作区信息，删除时在原事务内通知插件。
+3. [前端入口](web/plugin.ts) 通过 `FeatureRegistry.registerConversationWidget` 注册工具栏按钮。[路由](routes/routes.go)负责查询、刷新和读取单个快照中的文件。
+
+## 配置和启停
+
+`Register` 用 `env.DecodeConfig` 读取自己的配置段，省略时每分钟检查一次待回收的归档。以下示例改为每五分钟检查一次。
+
+```yaml
+plugins:
+  workspace-changes:
+    cleanup_interval: 5m
+```
+
+间隔必须是正时长，未知字段会使注册失败。修改配置后重启生效。`env.OnStart` 在注册时登记[清理循环](module.go)，宿主启动时先执行一次回收，再按间隔执行。退出时 `Close` 等待后台工作释放资源。归档与保留规则见[服务端模块说明](MODULE.md)。
+
+## 按钮和差异请求
+
+[工具栏入口](web/WorkspaceChangesEntry.vue) 取得当前工作区和会话上下文，打开[差异对话框](web/WorkspaceChangesDialog.vue)。上下文遵循宿主的 [ConversationWidget 接口](../../web/src/plugins/api/conversation.ts)。[请求客户端](web/workspaceChangesClient.ts) 通过 `featureHttp` 请求快照、手动刷新和文件差异。该功能直接挂在会话工具栏，无需单独的页面路由。
+
+[OpenAPI](openapi/paths/changes.yaml) 描述三个操作，快照和文件结构在 [components](openapi/components/)。工具栏标题、对话框和[错误码](errors.yaml)对应的文案来自[浏览器词典](locales/)。移除插件时，按钮、请求客户端和对应的服务端挂载一起移除。
+
+## 边界与评审
+
+记录以工作区为单位，快照与差异不能归因于最后一个发消息的人。工作区的创建、合并与删除仍由 Projects 控制。检查多个会话共享目录、归档和回收并发，以及未编入本插件时项目和会话仍能独立关闭。
+
+## 验证
+
+前端测试使用 [Web 工程](../web/README.md) 的依赖，首次运行前在仓库根目录执行 `npm --prefix web ci`。
+
+在仓库根目录运行以下测试，检查缺失依赖、观察器注册和启停过程。
+
+```bash
+go test ./plugins/workspace-changes -run '^TestPluginEnablesWorkspaceChanges$' -count=1
+(cd web && npm test -- ../plugins/workspace-changes/web/workspaceDiffHighlight.test.ts)
+```

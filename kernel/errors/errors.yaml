@@ -1,0 +1,13 @@
+APIServiceUnavailable: {code: api_service_unavailable, kind: Unavailable, id: Unavailable}
+AccessDenied: {code: access_denied, kind: PermissionDenied, id: PermissionDenied}
+AuthenticationRequired: {code: authentication_required, kind: Unauthorized, id: Unauthorized}
+BodyTooLarge: {code: body_too_large, kind: ResourceExhausted}
+InvalidRequestBody: {code: invalid_request_body, kind: InvalidArgument}
+RateLimited: {code: rate_limited, kind: ResourceExhausted, id: ResourceExhausted}
+RequestConflict: {code: request_conflict, kind: Conflict, id: Conflict}
+RequestFailed: {code: request_failed, kind: InternalError, id: InternalError}
+RequestInvalid: {code: request_invalid, kind: InvalidArgument, id: InvalidArgument}
+RequestTimeout: {code: request_timeout, kind: Timeout, id: Timeout}
+ResourceAlreadyExists: {code: resource_already_exists, kind: AlreadyExists, id: AlreadyExists}
+ResourceNotFound: {code: resource_not_found, kind: NotFound, id: NotFound}
+UpstreamUnavailable: {code: upstream_unavailable, kind: Unavailable}

@@ -3,9 +3,9 @@ name: ci-web
 on:
   push:
     branches: [main, "release/modules"]
-    paths: ["web/**", "plugins/**/web/**", "plugins/**/plugin.yaml", "plugins*.yaml", "server/openapi/**", ".github/workflows/ci-web.yml", ".github/scripts/coverage-badge-color.sh", ".github/scripts/publish-coverage-badge.sh"]
+    paths: ["web/**", "plugins/**/web/**", "plugins/tsconfig.json", "plugins/agent/codingtools/**", "plugins/page-harness/assets/**", "kernel/errors/**", "plugins/*/locales/**", "plugins/*/errors.yaml", "plugins/**/plugin.yaml", "profiles/**", "plugins/agent/modelconfig/api/toolpolicy/**", "plugins/*/openapi/**", "cmd/gen-openapi/**", "internal/openapi/**", ".github/workflows/ci-web.yml", ".github/scripts/coverage-badge-color.sh", ".github/scripts/publish-coverage-badge.sh"]
   pull_request:
-    paths: ["web/**", "plugins/**/web/**", "plugins/**/plugin.yaml", "plugins*.yaml", "server/openapi/**", ".github/workflows/ci-web.yml", ".github/scripts/coverage-badge-color.sh", ".github/scripts/publish-coverage-badge.sh"]
+    paths: ["web/**", "plugins/**/web/**", "plugins/tsconfig.json", "plugins/agent/codingtools/**", "plugins/page-harness/assets/**", "kernel/errors/**", "plugins/*/locales/**", "plugins/*/errors.yaml", "plugins/**/plugin.yaml", "profiles/**", "plugins/agent/modelconfig/api/toolpolicy/**", "plugins/*/openapi/**", "cmd/gen-openapi/**", "internal/openapi/**", ".github/workflows/ci-web.yml", ".github/scripts/coverage-badge-color.sh", ".github/scripts/publish-coverage-badge.sh"]
 
 permissions:
   contents: read
@@ -32,6 +32,10 @@ jobs:
           cache: npm
           cache-dependency-path: web/package-lock.json
       - run: npm ci --no-audit --no-fund
+      - uses: actions/setup-go@v7
+        with:
+          go-version: "1.26.12"
+          cache-dependency-path: go.sum
       - run: npm run check:openapi
       - run: npm run lint
       - run: npx vue-tsc --noEmit

@@ -2,7 +2,7 @@ name: ci-sandbox
 
 # Path-filtered suite for the universal sandbox image + the runtime bundle the
 # Grasp server serves to it (scripts/build-sandbox-runtime.sh; built into the
-# server image by server/Dockerfile). The image only starts with a bundle, so
+# server image by deploy/grasp/Dockerfile). The image only starts with a bundle, so
 # the image jobs always run image + bundle together.
 # PR CI: scripts/Go + runtime bundle + cli-tools fast check + full final
 # sandbox image build (aligned with publish-sandbox; push:false).
@@ -11,9 +11,10 @@ on:
     branches: [main]
     paths:
       - "sandbox-gateway/sandbox/**"
+      - "sandbox-gateway/link/**"
       - "sandbox-gateway/scripts/**"
       - "scripts/build-sandbox-runtime.sh"
-      - "server/Dockerfile"
+      - "deploy/grasp/Dockerfile"
       - ".github/workflows/ci-sandbox.yml"
       - ".github/scripts/trivy-image.sh"
       - ".github/trivy-sandbox-ignore.yaml"
@@ -23,9 +24,10 @@ on:
   pull_request:
     paths:
       - "sandbox-gateway/sandbox/**"
+      - "sandbox-gateway/link/**"
       - "sandbox-gateway/scripts/**"
       - "scripts/build-sandbox-runtime.sh"
-      - "server/Dockerfile"
+      - "deploy/grasp/Dockerfile"
       - ".github/workflows/ci-sandbox.yml"
       - ".github/scripts/trivy-image.sh"
       - ".github/trivy-sandbox-ignore.yaml"
@@ -59,7 +61,6 @@ jobs:
           bash -n sandbox/scripts/claude-env.sh
           bash -n sandbox/scripts/vnc-preview.sh
           bash -n sandbox/scripts/desktop-session.sh
-          bash -n sandbox/scripts/preview-inject.sh
           bash -n sandbox/scripts/grasp-bootstrap.sh
           bash -n sandbox/scripts/services.sh
           bash -n ../scripts/build-sandbox-runtime.sh
@@ -69,7 +70,6 @@ jobs:
           bash -n scripts/test-runtime-e2e.sh
           bash -n scripts/test-desktop-e2e.sh
           bash -n scripts/test-inject.sh
-          bash -n scripts/test-preview-inject-upstream.sh
           bash -n scripts/test-git-auth.sh
           bash -n scripts/test-agent-connect.sh
           bash -n scripts/test-desktop-session.sh
@@ -91,7 +91,7 @@ jobs:
       - name: Mock chat model contract
         run: node --test scripts/mock-chat-model.test.mjs
 
-  # The bundle the server image ships (server/Dockerfile stage) must be the one
+  # The bundle the server image ships (deploy/grasp/Dockerfile stage) must be the one
   # tested here: rebuild it twice with the same toolchain and require identical
   # bytes, then hand that file to the image jobs.
   runtime-bundle:
@@ -100,9 +100,9 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: docker/setup-buildx-action@v4
-      - name: Build bundle (server/Dockerfile --target sandbox-runtime-export)
+      - name: Build bundle (deploy/grasp/Dockerfile --target sandbox-runtime-export)
         run: |
-          docker buildx build -f server/Dockerfile --target sandbox-runtime-export \
+          docker buildx build -f deploy/grasp/Dockerfile --target sandbox-runtime-export \
             --output type=local,dest=out/docker .
       - name: Rebuild twice with the same toolchain (reproducible)
         run: |
@@ -123,12 +123,11 @@ jobs:
           grep -qx 'arch=amd64' out/x/MANIFEST
           grep -qx "min_image=$(tr -d '[:space:]' <sandbox-gateway/sandbox/IMAGE_LEVEL)" out/x/MANIFEST
           test -x out/x/bin/backend
-          test -x out/x/bin/preview-inject
           test -f out/x/share/backend/web/index.html
-          for s in startup preview-inject vnc-preview services claude-env; do test -x "out/x/scripts/$s.sh"; done
-          cmp web/public/preview-pick.js sandbox-gateway/sandbox/internal/previewinject/preview-pick.js
-          python3 -c 'import sys; sys.exit(open(sys.argv[1],"rb").read() not in open(sys.argv[2],"rb").read())' \
-            web/public/preview-pick.js out/x/bin/preview-inject
+          # Go embeds the same plugin asset that Vite publishes. Reject duplicate copies.
+          test "$(git ls-files '*/preview-pick.js')" = plugins/page-harness/assets/preview-pick.js
+          test -s plugins/page-harness/assets/preview-pick.js
+          for s in startup vnc-preview services claude-env; do test -x "out/x/scripts/$s.sh"; done
       - uses: actions/upload-artifact@v7
         with:
           name: sandbox-runtime
@@ -184,10 +183,6 @@ jobs:
       - name: go vet
         working-directory: sandbox-gateway/sandbox
         run: go vet ./...
-      # Real preview-inject binary + preview-inject.sh set-upstream, no iptables:
-      # switch, no-steal busy, stale fallback, denied ports, reset, saved env.
-      - name: preview-inject set-upstream smoke
-        run: ./scripts/test-preview-inject-upstream.sh
       - name: Sandbox Go coverage gate
         id: cover
         run: ./scripts/cover-check-sandbox.sh 90
@@ -270,6 +265,10 @@ jobs:
             USE_CN_MIRROR=false
           cache-from: type=gha,scope=sandbox-image
           cache-to: type=gha,mode=max,scope=sandbox-image,ignore-error=true
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: sandbox-gateway/link/go.mod
+          cache-dependency-path: sandbox-gateway/link/go.sum
       - uses: actions/setup-node@v7
         with:
           node-version: "24"

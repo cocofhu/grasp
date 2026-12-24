@@ -1,0 +1,25 @@
+{
+  "embed_csrf": {
+    "code": "csrf",
+    "id": "Identity.CSRF",
+    "kind": "PermissionDenied",
+    "message": "request failed the security check"
+  },
+  "embed_ticket_invalid": {
+    "code": "embed_ticket_invalid",
+    "id": "Identity.EmbedTicketInvalid",
+    "kind": "Unauthorized",
+    "message": "The preview ticket is invalid or has expired. Reopen the preview"
+  },
+  "conversation_embed_session": {
+    "expiresAt": "\u003cpersisted-expiry\u003e",
+    "kind": "conversation",
+    "sessionId": "contract-conversation-session",
+    "token": "\u003cpersisted-session-token\u003e"
+  },
+  "conversation_embed_ticket": {
+    "expiresAt": "\u003cpersisted-expiry\u003e",
+    "sessionId": "contract-conversation-session",
+    "ticket": "\u003cpersisted-ticket\u003e"
+  }
+}

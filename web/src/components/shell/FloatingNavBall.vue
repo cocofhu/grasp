@@ -7,8 +7,8 @@ import {
   showDesktopSidebar,
   sidebarHidden,
 } from '@/lib/shared/sidebarHidden'
-import { useBreakpoint } from '@/lib/composables/useBreakpoint'
-import { inlineMobileNavHosts } from '@/lib/shared/mobileNav'
+import { useBreakpoint } from '@/plugins/api/composables/useBreakpoint'
+import { inlineMobileNavHosts } from '@/plugins/api/shared/mobileNav'
 
 const props = defineProps<{
   /** When true (mobile drawer open), ball stays hidden. */

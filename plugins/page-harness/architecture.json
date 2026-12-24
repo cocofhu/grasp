@@ -1,0 +1,19 @@
+{
+  "modules": {
+    "pageharness": {
+      "dir": ".",
+      "layer": "entry",
+      "context": "入口",
+      "summary": "页面预览选取脚本",
+      "routes": [
+        "/preview-pick.js"
+      ],
+      "deps": [
+        "http"
+      ]
+    }
+  },
+  "packages": {
+    "routes": "http"
+  }
+}

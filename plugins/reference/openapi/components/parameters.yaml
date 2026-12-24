@@ -1,0 +1,25 @@
+ReferenceLaneQuery:
+  name: lane
+  in: query
+  required: true
+  schema: {$ref: '#/components/schemas/ReferenceSearchLane'}
+ReferenceQuery:
+  name: q
+  in: query
+  description: Search text or an exact reference accepted by the selected lane.
+  schema: {type: string}
+ReferenceKindQuery:
+  name: kind
+  in: query
+  description: Optional candidate kind filter for the GitHub lane.
+  schema: {type: string}
+ReferenceStateQuery:
+  name: state
+  in: query
+  description: GitHub state filter, normally open or all.
+  schema: {type: string}
+ReferencePageQuery:
+  name: page
+  in: query
+  description: Result page; omitted or unrecognized values start at the first page.
+  schema: {type: integer, default: 1}

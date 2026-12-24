@@ -1,0 +1,509 @@
+{
+  "anonymous": {
+    "status": 401,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "authentication_required",
+      "id": "Kernel.Unauthorized",
+      "kind": "Unauthorized",
+      "message": "unauthorized"
+    }
+  },
+  "backend_without_binding": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "env": {},
+      "files": [],
+      "layout": {
+        "configRoot": "/root/.cursor",
+        "workspaceDir": "/root/workspace"
+      },
+      "mcp": []
+    }
+  },
+  "bad_shared_body": {
+    "status": 400,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "invalid_request_body",
+      "id": "Kernel.InvalidRequestBody",
+      "kind": "InvalidArgument",
+      "message": "invalid request body"
+    }
+  },
+  "create_agent": {
+    "status": 201,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "acpBackend": "opencode",
+      "env": {},
+      "files": [
+        {
+          "content": "Original instructions\n",
+          "path": "AGENTS.md"
+        }
+      ],
+      "layout": {
+        "configRoot": "/root/.config/opencode",
+        "workspaceDir": "/root/workspace"
+      },
+      "mcp": [],
+      "name": "reviewer"
+    }
+  },
+  "create_second": {
+    "status": 201,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "acpBackend": "opencode",
+      "env": {},
+      "files": null,
+      "layout": {
+        "configRoot": "/root/.config/opencode",
+        "workspaceDir": "/root/workspace"
+      },
+      "mcp": [],
+      "name": "analyst"
+    }
+  },
+  "cross_site_update": {
+    "status": 403,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "cross_origin_session_request",
+      "id": "Identity.CrossOriginSessionRequest",
+      "kind": "PermissionDenied",
+      "message": "cross_origin_session_request"
+    }
+  },
+  "delete_agent": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "status": "deleted"
+    }
+  },
+  "delete_already_missing": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "status": "deleted"
+    }
+  },
+  "duplicate_create": {
+    "status": 409,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "agent_name_taken",
+      "id": "Agent.AgentNameTaken",
+      "kind": "AlreadyExists",
+      "message": "agent already exists"
+    }
+  },
+  "empty_after_rejected_create": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": []
+  },
+  "empty_agents": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": []
+  },
+  "empty_shared": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "env": {},
+      "files": [],
+      "layout": {
+        "configRoot": "/root/.cursor",
+        "workspaceDir": "/root/workspace"
+      },
+      "mcp": []
+    }
+  },
+  "list_after_delete": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": [
+      {
+        "acpBackend": "opencode",
+        "env": {},
+        "files": null,
+        "layout": {
+          "configRoot": "/root/.config/opencode",
+          "workspaceDir": "/root/workspace"
+        },
+        "mcp": [],
+        "name": "analyst"
+      }
+    ]
+  },
+  "malformed_create": {
+    "status": 400,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "invalid_request_body",
+      "id": "Kernel.InvalidRequestBody",
+      "kind": "InvalidArgument",
+      "message": "invalid request body"
+    }
+  },
+  "mcp_presets": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "presets": [
+        {
+          "id": "grasp-tool",
+          "requiresDesktop": false,
+          "server": {
+            "headers": {
+              "Authorization": "Bearer ${GRASP_ARTIFACT_TOKEN}"
+            },
+            "name": "grasp-tool",
+            "url": "${GRASP_ARTIFACT_URL}"
+          }
+        },
+        {
+          "id": "browser",
+          "requiresDesktop": false,
+          "server": {
+            "args": [
+              "--browser-url=http://127.0.0.1:9222"
+            ],
+            "command": "chrome-devtools-mcp",
+            "name": "chrome-devtools"
+          }
+        },
+        {
+          "id": "desktop",
+          "requiresDesktop": true,
+          "server": {
+            "args": [
+              "mcp"
+            ],
+            "command": "/opt/grasp-runtime/current/bin/grasp-desktop",
+            "name": "desktop"
+          }
+        },
+        {
+          "id": "blender",
+          "requiresDesktop": true,
+          "server": {
+            "command": "/usr/local/bin/blender-mcp",
+            "env": {
+              "BLENDER_MCP_HOST": "127.0.0.1",
+              "BLENDER_MCP_PORT": "6092"
+            },
+            "name": "blender"
+          }
+        }
+      ]
+    }
+  },
+  "missing_agent": {
+    "status": 404,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "agent_not_found",
+      "id": "Agent.AgentNotFound",
+      "kind": "NotFound",
+      "message": "agent not found",
+      "params": {
+        "agent": "reviewer"
+      }
+    }
+  },
+  "old_name_missing": {
+    "status": 404,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "agent_not_found",
+      "id": "Agent.AgentNotFound",
+      "kind": "NotFound",
+      "message": "agent not found",
+      "params": {
+        "agent": "reviewer"
+      }
+    }
+  },
+  "read_created": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "acpBackend": "opencode",
+      "env": {},
+      "files": [
+        {
+          "content": "Original instructions\n",
+          "path": "AGENTS.md"
+        }
+      ],
+      "layout": {
+        "configRoot": "/root/.config/opencode",
+        "workspaceDir": "/root/workspace"
+      },
+      "mcp": [],
+      "name": "reviewer"
+    }
+  },
+  "read_renamed": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "acpBackend": "opencode",
+      "env": {},
+      "files": [
+        {
+          "content": "Original instructions\n",
+          "path": "AGENTS.md"
+        }
+      ],
+      "layout": {
+        "configRoot": "/root/.config/opencode",
+        "workspaceDir": "/root/workspace"
+      },
+      "mcp": [],
+      "name": "review"
+    }
+  },
+  "read_shared": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "env": {
+        "EDITOR": "example"
+      },
+      "files": [
+        {
+          "content": "Shared instructions\n",
+          "path": "AGENTS.md"
+        }
+      ],
+      "layout": {
+        "configRoot": "/root/config",
+        "workspaceDir": "/root/workspace"
+      },
+      "mcp": [
+        {
+          "command": "mcp-local",
+          "name": "local"
+        }
+      ]
+    }
+  },
+  "read_shared_unavailable": {
+    "status": 404,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "shared_agent_unavailable",
+      "id": "Agent.SharedAgentUnavailable",
+      "kind": "Unavailable",
+      "message": "Shared Agent settings are unavailable"
+    }
+  },
+  "reject_shared_secret": {
+    "status": 400,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "secret_env_key",
+      "id": "Agent.SecretEnvKey",
+      "kind": "InvalidArgument",
+      "message": "configure secrets as installation credentials; environment variables cannot hold ANTHROPIC_API_KEY",
+      "params": {
+        "keys": [
+          "ANTHROPIC_API_KEY"
+        ]
+      }
+    }
+  },
+  "rename_agent": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "acpBackend": "opencode",
+      "env": {},
+      "files": [
+        {
+          "content": "Original instructions\n",
+          "path": "AGENTS.md"
+        }
+      ],
+      "layout": {
+        "configRoot": "/root/.config/opencode",
+        "workspaceDir": "/root/workspace"
+      },
+      "mcp": [],
+      "name": "review"
+    }
+  },
+  "rename_missing": {
+    "status": 404,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "agent_not_found",
+      "id": "Agent.AgentNotFound",
+      "kind": "NotFound",
+      "message": "agent not found",
+      "params": {
+        "agent": "missing"
+      }
+    }
+  },
+  "rename_taken": {
+    "status": 409,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "agent_name_taken",
+      "id": "Agent.AgentNameTaken",
+      "kind": "AlreadyExists",
+      "message": "agent already exists"
+    }
+  },
+  "rename_unchanged": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "acpBackend": "opencode",
+      "env": {},
+      "files": [
+        {
+          "content": "Original instructions\n",
+          "path": "AGENTS.md"
+        }
+      ],
+      "layout": {
+        "configRoot": "/root/.config/opencode",
+        "workspaceDir": "/root/workspace"
+      },
+      "mcp": [],
+      "name": "reviewer"
+    }
+  },
+  "save_shared": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "env": {
+        "EDITOR": "example"
+      },
+      "files": [
+        {
+          "content": "Shared instructions\n",
+          "path": "AGENTS.md"
+        }
+      ],
+      "layout": {
+        "configRoot": "/root/config",
+        "workspaceDir": "/root/workspace"
+      },
+      "mcp": [
+        {
+          "command": "mcp-local",
+          "name": "local"
+        }
+      ]
+    }
+  },
+  "save_shared_unavailable": {
+    "status": 500,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "shared_agent_unavailable",
+      "id": "Agent.SharedAgentUnavailable",
+      "kind": "Unavailable",
+      "message": "shared agent unavailable"
+    }
+  },
+  "shared_after_rejected_write": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "env": {
+        "EDITOR": "example"
+      },
+      "files": [
+        {
+          "content": "Shared instructions\n",
+          "path": "AGENTS.md"
+        }
+      ],
+      "layout": {
+        "configRoot": "/root/config",
+        "workspaceDir": "/root/workspace"
+      },
+      "mcp": [
+        {
+          "command": "mcp-local",
+          "name": "local"
+        }
+      ]
+    }
+  },
+  "sorted_agents": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": [
+      {
+        "acpBackend": "opencode",
+        "env": {},
+        "files": null,
+        "layout": {
+          "configRoot": "/root/.config/opencode",
+          "workspaceDir": "/root/workspace"
+        },
+        "mcp": [],
+        "name": "analyst"
+      },
+      {
+        "acpBackend": "opencode",
+        "env": {},
+        "files": [
+          {
+            "content": "Original instructions\n",
+            "path": "AGENTS.md"
+          }
+        ],
+        "layout": {
+          "configRoot": "/root/.config/opencode",
+          "workspaceDir": "/root/workspace"
+        },
+        "mcp": [],
+        "name": "reviewer"
+      }
+    ]
+  }
+}

@@ -7,7 +7,7 @@ import {
   placeFixedOverlayAbove,
   useFixedOverlayAboveListeners,
   type FixedOverlayAboveStyle,
-} from '@/lib/composables/useFixedOverlayAbove'
+} from '@/plugins/api/composables/useFixedOverlayAbove'
 
 const props = withDefaults(defineProps<{ username: string; initials: string; visible?: boolean }>(), {
   visible: true,

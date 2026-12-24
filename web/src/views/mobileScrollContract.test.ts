@@ -19,14 +19,14 @@ const SCROLL_EXIT = /overflow-y-auto/
 
 describe('mobile scroll contract — list A (plan g1 / g3.1)', () => {
   it('SettingsView delegates vertical scrolling to the settings shell', () => {
-    const src = read('SettingsView.vue')
+    const src = read('../../../plugins/identity/web/views/SettingsView.vue')
     expect(src).toMatch(/data-testid="settings-panel"/)
     expect(src).toMatch(/class="settings-page"/)
     expect(src).not.toMatch(/overflow-y-auto|class="flex h-full min-h-0 flex-col"/)
   })
 
   it('SandboxListView: fill root; mobile list scrolls; desktop table scrolls (g1.2)', () => {
-    const src = read('SandboxListView.vue')
+    const src = read('../../../plugins/sandbox/web/views/SandboxListView.vue')
     expect(src).toMatch(FILL_ROOT)
     expect(src).toMatch(/mb-5 flex shrink-0/)
     expect(src).toMatch(/v-if="isMobile"[\s\S]*?class="min-h-0 flex-1 overflow-y-auto py-0\.5"/)
@@ -35,9 +35,9 @@ describe('mobile scroll contract — list A (plan g1 / g3.1)', () => {
   })
 
   it('DashboardView: always h-full + content overflow-y-auto (g1.4)', () => {
-    const src = read('DashboardView.vue')
-    expect(src).toMatch(/data-testid="dashboard-view"[^>]*h-full min-h-0/)
-    expect(src).toMatch(/home-shell__content[^>]*overflow-y-auto/)
+    const src = read('../../../plugins/conversation/web/views/DashboardView.vue')
+    expect(src).toMatch(/fd-home scroll-area/)
+    expect(src).toMatch(/overflow-y:\s*auto/)
   })
 })
 
@@ -56,13 +56,6 @@ describe('mobile scroll contract — shell single-exit lock (plan g3.2)', () => 
   })
 
   it('sampling fill pages still declare internal overflow-y-auto', () => {
-    expect(read('RunListView.vue')).toMatch(/overflow-y-auto/)
-    expect(read('NotificationsView.vue')).toMatch(/min-h-0 flex-1 overflow-y-auto/)
-    // The artifact canvas delegates independent scrolling to its file and
-    // preview panes; the view must keep both height-constrained.
-    expect(read('ArtifactsView.vue')).toMatch(/artifact-browser min-h-0 flex-1/)
-    const artifactComponents = join(dir, '../components/run')
-    expect(readFileSync(join(artifactComponents, 'ArtifactList.vue'), 'utf8')).toMatch(/overflow-y-auto/)
-    expect(readFileSync(join(artifactComponents, 'ArtifactPreview.vue'), 'utf8')).toMatch(/overflow-y-auto/)
+    expect(read('../../../plugins/conversation/web/views/NotificationsView.vue')).toMatch(/min-h-0 flex-1 overflow-y-auto/)
   })
 })

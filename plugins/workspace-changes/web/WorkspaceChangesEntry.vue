@@ -9,7 +9,6 @@ import { workspaceChangesClient, type WorkspaceChangesTarget, type WorkspaceChan
 const props = defineProps<{
   target: WorkspaceChangesTarget
   revision?: string
-  workspaceLabels?: Record<string, string>
 }>()
 const { t, locale } = useI18n()
 const cardOpen = ref(false)
@@ -26,37 +25,22 @@ const dialogTarget = shallowRef<WorkspaceChangesTarget>()
 const initialRepository = ref<string>()
 const loading = ref(false)
 const dialogError = ref(false)
-const requestedWorkspace = ref<string>()
-const switchingWorkspace = computed(() => loading.value && !!requestedWorkspace.value &&
-  requestedWorkspace.value !== dialogView.value?.snapshot?.workspace)
 let summaryController: AbortController | undefined
 let dialogController: AbortController | undefined
-const turn = computed(() => !!props.target.turnId)
 const ready = computed(() => !!props.target.id)
 const repos = computed(() => view.value?.snapshot?.repos ?? [])
-const totals = computed(() => repos.value.reduce((total, repo) => ({
-  files: total.files + repo.fileCount,
-  added: total.added + repo.added,
-  deleted: total.deleted + repo.deleted,
-}), { files: 0, added: 0, deleted: 0 }))
-const firstChanged = computed(() => repos.value.find(repo => repo.files.length)?.files[0]?.path.split('/').at(-1))
 const changedRepos = computed(() => repos.value.filter(repo => repo.fileCount > 0))
-const workspaceCount = computed(() => view.value?.workspaces?.length ?? 0)
-const cardContext = computed(() => {
-  const nodeId = view.value?.snapshot?.nodeId
-  return nodeId && workspaceCount.value > 1 ? props.workspaceLabels?.[nodeId] || nodeId : ''
-})
 const cardStatus = computed(() => {
-  if (!view.value && summaryLoading.value) return t('common.loading')
+  if (!view.value && summaryLoading.value) return t('common.loading.inProgress')
   if (repos.value.some(repo => !repo.unavailable)) return t('pages.workspaceChanges.empty')
   return t(view.value?.status === 'pending' ? 'pages.workspaceChanges.pending' : 'pages.workspaceChanges.unavailable')
 })
-const label = computed(() => t('pages.workspaceChanges.' + (turn.value ? 'turn' : 'changes')))
+const label = computed(() => t('pages.workspaceChanges.changes'))
 const number = (value: number) => new Intl.NumberFormat(locale.value).format(value)
 const scopeKey = computed(() => targetKey(props.target))
 
 function targetKey(target: WorkspaceChangesTarget) {
-  return JSON.stringify([target.kind, target.id, target.nodeId, target.iteration, target.turnId])
+  return target.id
 }
 
 async function loadSummary() {
@@ -67,7 +51,7 @@ async function loadSummary() {
   summaryLoading.value = true
   summaryError.value = false
   try {
-    const result = await workspaceChangesClient.list(props.target, undefined, controller.signal)
+    const result = await workspaceChangesClient.list(props.target, controller.signal)
     if (controller.signal.aborted) return
     view.value = result
   } catch {
@@ -150,11 +134,10 @@ function openDialog(repository?: string) {
   dialogView.value = view.value
   dialogTarget.value = { ...props.target }
   initialRepository.value = repository
-  requestedWorkspace.value = undefined
   dialogError.value = false
   open.value = true
   // A card row refers to the saved snapshot it is displaying.
-  if (turn.value || !dialogView.value?.snapshot) void loadDialog()
+  if (!dialogView.value?.snapshot) void loadDialog()
 }
 
 function closeDialog() {
@@ -163,22 +146,20 @@ function closeDialog() {
   loading.value = false
 }
 
-async function loadDialog(workspace?: string, refresh = false) {
+async function loadDialog(refresh = false) {
   const target = dialogTarget.value
   if (!target) return
   dialogController?.abort()
   const controller = new AbortController()
   dialogController = controller
   dialogError.value = false
-  requestedWorkspace.value = workspace
   loading.value = true
   try {
     const call = refresh ? workspaceChangesClient.refresh : workspaceChangesClient.list
-    const result = await call(target, workspace, controller.signal)
+    const result = await call(target, controller.signal)
     if (controller.signal.aborted) return
     dialogView.value = result
-    if (targetKey(target) === scopeKey.value &&
-      (!workspace || (refresh && view.value?.snapshot?.workspace === result.snapshot?.workspace))) {
+    if (targetKey(target) === scopeKey.value) {
       view.value = result
     }
   } catch {
@@ -194,9 +175,9 @@ watch(scopeKey, () => {
   closeCard()
 }, { flush: 'sync' })
 watch(() => view.value?.status, status => { if (status === 'no_repositories') closeCard() })
-watch(() => [props.target.kind, props.target.id].join('/'), closeDialog, { flush: 'sync' })
+watch(scopeKey, closeDialog, { flush: 'sync' })
 watch([scopeKey, () => props.revision], () => {
-  if (turn.value || cardOpen.value || open.value) void loadSummary()
+  if (cardOpen.value || open.value) void loadSummary()
 }, { immediate: true })
 onBeforeUnmount(() => {
   summaryController?.abort()
@@ -206,24 +187,7 @@ onBeforeUnmount(() => {
 
 <template>
   <button
-    v-if="turn && totals.files > 0"
-    type="button"
-    class="turn-changes ui-pressable"
-    data-testid="workspace-turn-changes"
-    :aria-label="`${label} · ${t('pages.workspaceChanges.fileCount', { n: totals.files })}`"
-    @click="openDialog()"
-  >
-    <span class="turn-changes-label"><Icon name="branch" :size="15" />{{ label }}</span>
-    <span class="turn-changes-file" v-if="totals.files === 1 && firstChanged">{{ firstChanged }}</span>
-    <span v-else class="turn-changes-file">{{ t('pages.workspaceChanges.fileCount', { n: totals.files }) }}</span>
-    <span class="change-counts">
-      <span class="text-ok">+{{ number(totals.added) }}</span>
-      <span class="text-err">−{{ number(totals.deleted) }}</span>
-    </span>
-    <Icon name="chevron-right" :size="14" class="ml-1 shrink-0 text-txt3" />
-  </button>
-  <button
-    v-else-if="!turn && view?.status !== 'no_repositories'"
+    v-if="view?.status !== 'no_repositories'"
     ref="cardAnchor"
     type="button"
     class="conversation-mode-toggle"
@@ -252,7 +216,6 @@ onBeforeUnmount(() => {
     >
       <div class="changes-card-heading">
         <h2 :id="cardId + '-title'">{{ label }}</h2>
-        <span v-if="cardContext" class="truncate" :title="cardContext">{{ cardContext }}</span>
       </div>
       <div v-if="summaryError" class="changes-card-feedback">
         <span role="status">{{ t('pages.workspaceChanges.loadError') }}</span>
@@ -283,7 +246,7 @@ onBeforeUnmount(() => {
       </button>
       <p v-if="!changedRepos.length && (!summaryError || view)" class="changes-card-feedback" role="status">{{ cardStatus }}</p>
       <button
-        v-if="!changedRepos.length && (view?.canRefresh || workspaceCount > 1)"
+        v-if="!changedRepos.length && view?.canRefresh"
         type="button"
         class="changes-card-row ui-pressable"
         data-testid="workspace-changes-card-open"
@@ -301,14 +264,11 @@ onBeforeUnmount(() => {
     :target="dialogTarget"
     :view="dialogView"
     :loading="loading"
-    :workspace-loading="switchingWorkspace"
     :error="dialogError"
     :initial-repository="initialRepository"
-    :workspace-labels="workspaceLabels"
     @close="closeDialog"
-    @select-workspace="loadDialog($event)"
-    @refresh="loadDialog(dialogView?.snapshot?.workspace, true)"
-    @retry="loadDialog(requestedWorkspace)"
+    @refresh="loadDialog(true)"
+    @retry="loadDialog()"
   />
 </template>
 
@@ -336,13 +296,4 @@ onBeforeUnmount(() => {
   display: flex; align-items: center; justify-content: space-between; gap: 0.5rem;
   padding: 0.45rem 0.55rem; font-size: 12px; color: rgb(var(--c-txt3));
 }
-.turn-changes {
-  display: flex; width: 100%; min-height: 36px; align-items: center; gap: 0.6rem; margin-bottom: 0.55rem;
-  padding: 0.35rem 0.65rem; border: 1px solid rgb(var(--c-line)); border-radius: 9px;
-  color: rgb(var(--c-txt2)); background: rgb(var(--c-surface)); text-align: left; font-size: 12px;
-}
-.turn-changes:hover { background: rgb(var(--c-elevated)); }
-.turn-changes:focus-visible { outline: 2px solid rgb(var(--c-accent)); outline-offset: 2px; }
-.turn-changes-label { display: inline-flex; align-items: center; gap: 0.35rem; flex: none; font-weight: 600; color: rgb(var(--c-txt)); }
-.turn-changes-file { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 </style>

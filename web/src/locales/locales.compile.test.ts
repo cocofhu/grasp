@@ -5,14 +5,15 @@
  *
  * plan coverage: g2.1 / g2.2 / g2.3 — full zh-CN+en JSON scan via `npm test`.
  */
-import { readdirSync, readFileSync } from 'node:fs'
-import { dirname, join } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import zhPlugins from 'virtual:grasp/plugin-messages/zh-CN'
+import zhErrors from 'virtual:grasp/error-messages/zh-CN'
+import enPlugins from 'virtual:grasp/plugin-messages/en'
+import enErrors from 'virtual:grasp/error-messages/en'
 import { describe, expect, it } from 'vitest'
 import { baseCompile, CompileErrorCodes, detectHtmlTag } from '@intlify/message-compiler'
 
-const LOCALES_ROOT = dirname(fileURLToPath(import.meta.url))
-const LOCALE_DIRS = ['zh-CN', 'en'] as const
+// Use the same Vite transformations as the app so plugin-owned page text is scanned too.
+const files = import.meta.glob('./{zh-CN,en}/*.json', { eager: true, import: 'default' })
 
 type Leaf = { keyPath: string; value: string }
 
@@ -34,12 +35,12 @@ function collectStringLeaves(node: unknown, prefix: string, out: Leaf[]): void {
 
 function loadAllLocaleLeaves(): Leaf[] {
   const leaves: Leaf[] = []
-  for (const locale of LOCALE_DIRS) {
-    const dir = join(LOCALES_ROOT, locale)
-    for (const file of readdirSync(dir).filter((f) => f.endsWith('.json'))) {
-      const json = JSON.parse(readFileSync(join(dir, file), 'utf8')) as unknown
-      collectStringLeaves(json, `${locale}/${file}`, leaves)
-    }
+  collectStringLeaves(zhPlugins, 'zh-CN', leaves)
+  collectStringLeaves(zhErrors, 'zh-CN', leaves)
+  collectStringLeaves(enPlugins, 'en', leaves)
+  collectStringLeaves(enErrors, 'en', leaves)
+  for (const [path, messages] of Object.entries(files)) {
+    collectStringLeaves(messages, path.slice(2), leaves)
   }
   return leaves
 }

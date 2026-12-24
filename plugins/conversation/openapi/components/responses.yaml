@@ -1,0 +1,34 @@
+NotificationFailure:
+  description: The notification request, caller or storage could not be accepted. The error code identifies the reason.
+  content:
+    application/json:
+      schema: {$ref: '#/components/schemas/Error'}
+NotificationUnavailable:
+  description: The notification service is unavailable or the server is draining writes.
+  content:
+    application/json:
+      schema:
+        allOf:
+          - {$ref: '#/components/schemas/Error'}
+          - type: object
+            properties:
+              status: {type: string, enum: [shutting_down]}
+              grace_remaining_seconds: {type: integer}
+NotificationMarkSuccess:
+  description: The notification read state has been recorded. Repeating the request succeeds.
+  content:
+    application/json:
+      schema: {$ref: '#/components/schemas/NotificationMarkResult'}
+TokenStatsInvalidQuery:
+  description: Invalid UTC offset (utc_offset_invalid), timezone (stats_timezone_invalid), window or granularity (stats_window_invalid),
+    or date range (stats_range_invalid).
+  content:
+    application/json:
+      schema: {$ref: '#/components/schemas/Error'}
+      example: {code: stats_range_invalid, id: Conversation.StatsRangeInvalid, kind: InvalidArgument, message: invalid token-stats range}
+TokenStatsAggregationTimeout:
+  description: The token-statistics query exceeded its deadline. Clients can retry.
+  content:
+    application/json:
+      schema: {$ref: '#/components/schemas/TokenStatsRetryableError'}
+      example: {code: token_stats_timeout, id: Conversation.TokenStatsTimeout, kind: Timeout, message: token-stats aggregation timed out, retryable: true}

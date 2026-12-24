@@ -1,13 +1,12 @@
 import '../src/styles/global.css'
 import { createApp, defineComponent, h, ref } from 'vue'
-import { i18n } from '../src/lib/shared/i18n'
-import { initLocale } from '../src/lib/shared/locale'
-import { setTheme } from '../src/lib/shared/theme'
-import CompositeImageStrip from '../src/components/ui/CompositeImageStrip.vue'
+import { i18n } from '../src/plugins/api/shared/i18n'
+import { initLocale } from '../src/plugins/api/shared/locale'
+import { setTheme } from '../src/plugins/api/shared/theme'
 import ChatImageThumb from '../src/components/ui/ChatImageThumb.vue'
 import ChatImagePreviewModal from '../src/components/ui/ChatImagePreviewModal.vue'
-import { useChatImagePreview } from '../src/lib/composables/useChatImagePreview'
-import { resetBlobMissingCacheForTests } from '../src/lib/shared/blobMissingCache'
+import { useChatImagePreview } from '../src/plugins/api/composables/useChatImagePreview'
+import { resetBlobMissingCacheForTests } from '../src/plugins/api/shared/blobMissingCache'
 
 initLocale()
 setTheme('dark')
@@ -16,28 +15,17 @@ const ORPHAN_A = 'e54381fb9ce8471dbe0765d99fc0239f'
 const ORPHAN_B = '5b32f70529a64bdebafade19ca497a35'
 const ORPHAN_C = '6f70eb9a67f2432983d16bc26a1bb420'
 
-function compositeValue(ids: string[]) {
-  return {
-    text: '合成图',
-    images: ids.map((id, i) => ({
-      mime: 'image/png',
-      ref: `blob:${id}`,
-      name: `orphan-${i}.png`,
-    })),
-  }
-}
-
 const App = defineComponent({
   name: 'Blob404CacheHarness',
   setup() {
     const poll = ref(0)
-    const stripValue = ref(compositeValue([ORPHAN_A, ORPHAN_B, ORPHAN_C]))
+    const stripValue = ref([ORPHAN_A, ORPHAN_B, ORPHAN_C])
     const { preview, openChatImagePreview, closeChatImagePreview } = useChatImagePreview()
 
     function doPoll() {
       poll.value += 1
-      // New object identity, same blob ids — mirrors RunDetailView run.value = r
-      stripValue.value = compositeValue([ORPHAN_A, ORPHAN_B, ORPHAN_C])
+      // New object identity, same blob ids — mirrors polling session messages
+      stripValue.value = [ORPHAN_A, ORPHAN_B, ORPHAN_C]
     }
 
     // Expose for Playwright
@@ -78,12 +66,12 @@ const App = defineComponent({
           ),
         ]),
         h('section', { class: 'space-y-2', 'data-testid': 'panel-vars' }, [
-          h('div', { class: 'text-xs text-txt3' }, 'VariablesPanel 条带'),
-          h(CompositeImageStrip, { value: stripValue.value, size: 'lg' }),
+          h('div', { class: 'text-xs text-txt3' }, '消息内缩略图'),
+          ...stripValue.value.map(id => h(ChatImageThumb, {key: id, src: `/api/blobs/${id}`, label: id, mode:'previewable'})),
         ]),
         h('section', { class: 'space-y-2', 'data-testid': 'panel-out' }, [
-          h('div', { class: 'text-xs text-txt3' }, 'NodeOutputPanel 条带（同 id）'),
-          h(CompositeImageStrip, { value: stripValue.value, size: 'lg' }),
+          h('div', { class: 'text-xs text-txt3' }, '预览内缩略图'),
+          ...stripValue.value.map(id => h(ChatImageThumb, {key: id, src: `/api/blobs/${id}`, label: id, mode:'previewable'})),
         ]),
         h('section', { class: 'space-y-2', 'data-testid': 'panel-chat' }, [
           h('div', { class: 'text-xs text-txt3' }, 'ChatImageThumb（可重试）'),

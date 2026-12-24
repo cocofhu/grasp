@@ -1,0 +1,6 @@
+{
+  "repo_credential_host": "仓库地址不在凭据的主机上",
+  "repo_credential_missing": "凭据不存在、已清空或已吊销，或不是 Git token / SSH 私钥",
+  "repo_credential_protocol": "SSH 私钥只能用于 SSH 地址，token 只能用于 HTTP(S) 地址",
+  "repo_credential_token": "token 含有换行等非法字符"
+}

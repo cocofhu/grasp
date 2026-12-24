@@ -118,12 +118,12 @@ func TestDesktopClipboardWriteReturnsObservedRevision(t *testing.T) {
 		}
 		return s
 	}
-	before := state(http.MethodPut, "/clipboard?state=1", `{"text":"first write"}`)
+	before := state(http.MethodPut, "/clipboard", `{"text":"first write"}`)
 	if !before.Owned {
 		t.Fatal("first write must report the new selection owner")
 	}
 	for range 3 {
-		written := state(http.MethodPut, "/clipboard?state=1", `{"text":"local text"}`)
+		written := state(http.MethodPut, "/clipboard", `{"text":"local text"}`)
 		if !written.Owned || written.Generation != before.Generation || written.Revision <= before.Revision {
 			t.Fatalf("before = %+v, written = %+v", before, written)
 		}

@@ -1,11 +1,10 @@
 {
   "generatedFor": "feature/frontend-lib-domain-refactor g2",
-  "scan": "104 production modules; 55 value exports with no external lexical refs in src/e2e",
   "policy": "Every candidate must converge or keep with reason; no silent skips. No knip/ESLint changes.",
   "decisions": [
     {
       "symbol": "flattenUpdate",
-      "file": "run/acpUnpack.ts",
+      "file": "conversation/acpUnpack.ts",
       "decision": "converge",
       "reason": "module-internal helper; no external refs"
     },
@@ -46,14 +45,8 @@
       "reason": "IO-internal helper"
     },
     {
-      "symbol": "teamDraftAsWizardDraft",
-      "file": "agent/agentTeamWizard.ts",
-      "decision": "converge",
-      "reason": "wizard-internal mapper"
-    },
-    {
       "symbol": "UNNAMED_WORKFLOW_SNAPSHOT",
-      "file": "run/artifactGroups.ts",
+      "file": "conversation/artifactGroups.ts",
       "decision": "converge",
       "reason": "grouping-internal constant"
     },
@@ -70,118 +63,34 @@
       "reason": "attachment-internal constant"
     },
     {
-      "symbol": "GAP_X",
-      "file": "run/canvasLayout.ts",
-      "decision": "converge",
-      "reason": "layout-internal constant"
-    },
-    {
-      "symbol": "GAP_Y",
-      "file": "run/canvasLayout.ts",
-      "decision": "converge",
-      "reason": "layout-internal constant"
-    },
-    {
-      "symbol": "NODE_W",
-      "file": "run/canvasLayout.ts",
-      "decision": "converge",
-      "reason": "layout-internal constant"
-    },
-    {
-      "symbol": "sanitizeCoord",
-      "file": "run/canvasPath.ts",
-      "decision": "converge",
-      "reason": "path-internal helper"
-    },
-    {
-      "symbol": "sanitizePoint",
-      "file": "run/canvasPath.ts",
-      "decision": "converge",
-      "reason": "path-internal helper"
-    },
-    {
-      "symbol": "formatImageCountBadge",
-      "file": "shared/compositeText.ts",
-      "decision": "converge",
-      "reason": "text-internal helper"
-    },
-    {
       "symbol": "captureStructuredElement",
-      "file": "run/exportStructuredArtifact.ts",
+      "file": "conversation/exportStructuredArtifact.ts",
       "decision": "converge",
       "reason": "export-internal helper"
     },
     {
       "symbol": "measureStructuredExportBox",
-      "file": "run/exportStructuredArtifact.ts",
+      "file": "conversation/exportStructuredArtifact.ts",
       "decision": "converge",
       "reason": "export-internal helper"
     },
     {
       "symbol": "TEST_SCREENSHOT_WAIT_MS",
-      "file": "run/exportStructuredArtifact.ts",
+      "file": "conversation/exportStructuredArtifact.ts",
       "decision": "converge",
       "reason": "export-internal test timing constant"
     },
     {
       "symbol": "triggerBlobDownload",
-      "file": "run/exportStructuredArtifact.ts",
+      "file": "conversation/exportStructuredArtifact.ts",
       "decision": "converge",
       "reason": "export-internal helper"
-    },
-    {
-      "symbol": "GATE_SHARE_REQUEST_HEADER",
-      "file": "inbox/gateShareLink.ts",
-      "decision": "converge",
-      "reason": "share-internal header name"
-    },
-    {
-      "symbol": "GATE_SHARE_TOKEN_HEADER",
-      "file": "inbox/gateShareLink.ts",
-      "decision": "converge",
-      "reason": "share-internal header name"
-    },
-    {
-      "symbol": "isAppPreviewInboxItem",
-      "file": "inbox/gateShareLink.ts",
-      "decision": "converge",
-      "reason": "share-internal predicate"
-    },
-    {
-      "symbol": "isReviewInboxItem",
-      "file": "inbox/gateShareLink.ts",
-      "decision": "converge",
-      "reason": "share-internal predicate"
-    },
-    {
-      "symbol": "shareMemoryKey",
-      "file": "inbox/gateShareLink.ts",
-      "decision": "converge",
-      "reason": "share-internal key helper"
     },
     {
       "symbol": "injectIntoHtml",
       "file": "shared/htmlPreviewSandbox.ts",
       "decision": "converge",
       "reason": "sandbox-internal helper"
-    },
-    {
-      "symbol": "clearLiveLogSnapshotsForRun",
-      "file": "run/liveLogSnapshotCache.ts",
-      "decision": "converge",
-      "reason": "cache-internal helper"
-    },
-    {
-      "symbol": "eventsFromSnapshot",
-      "file": "run/liveLogSnapshotCache.ts",
-      "decision": "converge",
-      "reason": "cache-internal helper"
-    },
-    {
-      "symbol": "snapshotCacheKey",
-      "file": "run/liveLogSnapshotCache.ts",
-      "decision": "converge",
-      "reason": "cache-internal helper"
     },
     {
       "symbol": "isTimeoutError",
@@ -196,12 +105,6 @@
       "reason": "locale-internal helper"
     },
     {
-      "symbol": "clearOnboardingDismiss",
-      "file": "onboarding/onboardingWizard.ts",
-      "decision": "converge",
-      "reason": "onboarding-internal helper"
-    },
-    {
       "symbol": "MANAGED_REGION_KEYS",
       "file": "shared/regionPolicy.ts",
       "decision": "converge",
@@ -212,54 +115,6 @@
       "file": "shared/regionPolicy.ts",
       "decision": "converge",
       "reason": "policy-internal table; public surface is helpers"
-    },
-    {
-      "symbol": "colorForType",
-      "file": "run/runStats.ts",
-      "decision": "converge",
-      "reason": "stats-internal helper"
-    },
-    {
-      "symbol": "HUMAN_WAIT_TYPES",
-      "file": "run/runStats.ts",
-      "decision": "converge",
-      "reason": "stats-internal constant"
-    },
-    {
-      "symbol": "RUN_TAG_PATTERN",
-      "file": "run/runTags.ts",
-      "decision": "converge",
-      "reason": "tags-internal pattern"
-    },
-    {
-      "symbol": "DASHBOARD_COLUMNS",
-      "file": "run/useRunBoard.ts",
-      "decision": "converge",
-      "reason": "board-internal column set"
-    },
-    {
-      "symbol": "FULL_MAIN_COLUMNS",
-      "file": "run/useRunBoard.ts",
-      "decision": "converge",
-      "reason": "board-internal column set"
-    },
-    {
-      "symbol": "RUN_TERMINAL_POLL_MS",
-      "file": "run/useRunTerminalNotifications.ts",
-      "decision": "converge",
-      "reason": "composable-internal poll interval"
-    },
-    {
-      "symbol": "VALID_RUN_STATUSES",
-      "file": "composables/useStatusFilter.ts",
-      "decision": "converge",
-      "reason": "filter-internal allowlist"
-    },
-    {
-      "symbol": "EXPORT_SCHEMA_VERSION",
-      "file": "run/workflowIO.ts",
-      "decision": "converge",
-      "reason": "IO-internal schema version constant"
     }
   ],
   "kept": [],

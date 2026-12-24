@@ -1,0 +1,15 @@
+BranchInvalid: {code: branch_invalid, kind: InvalidArgument}
+BranchInvalidRepo: {code: branch_invalid_repo, kind: InvalidArgument}
+CommitEmailInvalid: {code: commit_email_invalid, kind: InvalidArgument}
+CommitNameInvalid: {code: commit_name_invalid, kind: InvalidArgument}
+NameRequired: {code: name_required, kind: InvalidArgument}
+NameTaken: {code: name_taken, kind: AlreadyExists}
+NameTooLong: {code: name_too_long, kind: InvalidArgument}
+RepoDirConflict: {code: repo_dir_conflict, kind: Conflict}
+RepoDirInvalid: {code: repo_dir_invalid, kind: InvalidArgument}
+RepoURLInvalid: {code: repo_url_invalid, kind: InvalidArgument}
+RepositoryInUse: {code: repository_in_use, kind: Conflict}
+RepositoryNotFound: {code: repository_not_found, kind: NotFound}
+SandboxCheckoutMismatch: {code: sandbox_checkout_mismatch, kind: Conflict}
+WorkspaceNestedRepository: {code: workspace_nested_repository, kind: Conflict}
+WorkspaceUnavailable: {code: workspace_unavailable, kind: Unavailable}

@@ -1,0 +1,7 @@
+{
+  "errors": {
+    "blob_id_invalid": "The attachment ID is invalid.",
+    "blob_read_failed": "The attachment could not be read.",
+    "blob_store_unavailable": "Attachment storage is unavailable."
+  }
+}

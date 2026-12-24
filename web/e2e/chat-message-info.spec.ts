@@ -15,15 +15,15 @@ for (const theme of ['dark', 'light']) {
     await expect(glm.getByTestId('compact-mark').locator('[data-vendor-mark]')).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
     await expect(glm.getByTestId('compact-mark').locator('img')).toHaveCSS('filter', 'none')
     for (const row of await page.locator('[data-provider-logo]').all()) await expect(row).toHaveCSS('background-color', theme === 'dark' ? 'rgb(20, 20, 23)' : 'rgb(255, 255, 255)')
-    await page.getByTestId('solo-model-select-trigger').click()
-    await expect(page.getByTestId('solo-model-option-glm-current').locator('[data-vendor-mark]')).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
+    await page.getByTestId('conversation-model-select-trigger').click()
+    await expect(page.getByTestId('conversation-model-option-glm-current').locator('[data-vendor-mark]')).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
     await page.screenshot({ path: test.info().outputPath(`provider-marks-${theme}.png`), fullPage: true })
   })
 }
 
-test('Solo and workflow use the same timestamp and reply information controls', async ({ page }) => {
+test('Conversation and handoff use the same timestamp and reply information controls', async ({ page }) => {
   await page.goto('/chat-message-info.html')
-  for (const kind of ['solo', 'workflow']) {
+  for (const kind of ['conversation', 'handoff']) {
     const chat = page.getByTestId('chat-'+kind)
     await expect(chat.locator('[data-testid="agent-timeline-message"]')).toHaveAttribute('title', '2026-10-28 16:00')
     await chat.getByTestId('chat-message-info').scrollIntoViewIfNeeded()
@@ -50,7 +50,7 @@ test('Solo and workflow use the same timestamp and reply information controls', 
 test('reply information supports touch and stays within a narrow viewport', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto('/chat-message-info.html?theme=light')
-  const button = page.getByTestId('chat-workflow').getByTestId('chat-message-info')
+  const button = page.getByTestId('chat-handoff').getByTestId('chat-message-info')
   await button.scrollIntoViewIfNeeded()
   await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))))
   await button.click()
@@ -64,9 +64,9 @@ test('reply information supports touch and stays within a narrow viewport', asyn
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
 })
 
-test('completed Solo and workflow process collapses on load and after streaming, with click to expand', async ({ page }) => {
+test('completed Conversation and handoff process collapses on load and after streaming, with click to expand', async ({ page }) => {
   await page.goto('/chat-message-info.html')
-  for (const kind of ['solo', 'workflow']) {
+  for (const kind of ['conversation', 'handoff']) {
     const row = page.getByTestId('fold-'+kind)
     const fold = row.getByTestId('agent-timeline-elapsed')
     await expect(fold).toHaveAttribute('aria-expanded', 'false')
@@ -94,6 +94,6 @@ test('completed Solo and workflow process collapses on load and after streaming,
     await expect(thoughtBody).toBeHidden()
   }
   await page.reload()
-  await expect(page.getByTestId('fold-solo').getByTestId('agent-timeline-elapsed')).toHaveAttribute('aria-expanded', 'false')
-  await expect(page.getByTestId('fold-workflow').getByTestId('agent-timeline-elapsed')).toHaveAttribute('aria-expanded', 'false')
+  await expect(page.getByTestId('fold-conversation').getByTestId('agent-timeline-elapsed')).toHaveAttribute('aria-expanded', 'false')
+  await expect(page.getByTestId('fold-handoff').getByTestId('agent-timeline-elapsed')).toHaveAttribute('aria-expanded', 'false')
 })

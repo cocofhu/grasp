@@ -27,21 +27,17 @@ func TestAppServerArgs(t *testing.T) {
 	for _, tc := range []struct {
 		name      string
 		opts      provider.OpenOptions
-		env       map[string]string
 		want, not []string
 	}{
-		{name: "plain", not: []string{"model_reasoning_effort", "service_tier"}},
+		{name: "plain", want: []string{`service_tier="default"`}, not: []string{"model_reasoning_effort", "fast_mode"}},
 		{name: "auto effort", opts: provider.OpenOptions{ReasoningEffort: "auto"}, not: []string{"model_reasoning_effort"}},
-		{name: "env fallback", env: map[string]string{envReasoningEffort: "medium", envServiceTier: "fast"},
-			want: []string{`model_reasoning_effort="medium"`, "features.fast_mode=true"}},
-		{name: "explicit clear beats env", opts: provider.OpenOptions{ReasoningEffortSet: true, ServiceTierSet: true},
-			env:  map[string]string{envReasoningEffort: "medium", envServiceTier: "fast"},
-			want: []string{`service_tier="default"`}, not: []string{"model_reasoning_effort", "fast_mode"}},
+		{name: "selected effort and fast tier", opts: provider.OpenOptions{ReasoningEffort: "medium", ServiceTier: "fast"},
+			want: []string{`model_reasoning_effort="medium"`, "features.fast_mode=true", `service_tier="fast"`}},
 		{name: "unknown tier is standard", opts: provider.OpenOptions{ServiceTier: "turbo"}, want: []string{`service_tier="default"`}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			t.Setenv(envReasoningEffort, tc.env[envReasoningEffort])
-			t.Setenv(envServiceTier, tc.env[envServiceTier])
+			t.Setenv("ACP_BRIDGE_REASONING_EFFORT", "high")
+			t.Setenv("ACP_BRIDGE_SERVICE_TIER", "fast")
 			args := strings.Join(appServerArgs(tc.opts, []string{"-c", "model=\"m\""}), " ")
 			if !strings.HasPrefix(args, `app-server -c model="m"`) {
 				t.Fatalf("args = %q", args)

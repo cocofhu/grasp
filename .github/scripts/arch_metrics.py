@@ -19,9 +19,10 @@ import subprocess
 from code_health import git, markdown_table
 
 
+SERVER = ("server/", "cmd/", "internal/", "plugins/", "kernel/")
 SCOPES = {
-    "server + web": ("server/", "web/"),
-    "server": ("server/",),
+    "server + web": SERVER + ("web/",),
+    "server": SERVER,
     "web": ("web/",),
 }
 ARCHGUARD_HEADERS = ("Archguard check", "Allowlist entries")
@@ -92,7 +93,7 @@ def change_spread(commits):
 
 def package_sizes(repo, ref):
     sources = []
-    tree = git(repo, "ls-tree", "-r", "-z", ref, "--", "server/")
+    tree = git(repo, "ls-tree", "-r", "-z", ref, "--", *SERVER)
     for entry in tree.removesuffix(b"\0").split(b"\0") if tree else ():
         metadata, name = entry.split(b"\t", 1)
         mode, _, oid = metadata.split()
@@ -159,7 +160,7 @@ def archguard_counts(report):
 
 def report(repo, ref, counts):
     sha = git(repo, "rev-parse", "--verify", "--end-of-options", f"{ref}^{{commit}}").decode().strip()
-    end = datetime.fromisoformat(git(repo, "show", "-s", "--format=%cI", sha).decode().strip()).astimezone(timezone.utc)
+    end = datetime.fromisoformat(git(repo, "show", "-s", "--format=%cI", sha).decode().strip().replace("Z", "+00:00")).astimezone(timezone.utc)
     start = end - timedelta(days=90)
     commits = list(commit_changes(repo, sha, start, end))
     sizes = package_sizes(repo, sha)
@@ -176,7 +177,7 @@ def report(repo, ref, counts):
         "vendor and hidden or underscore-prefixed paths.",
         markdown_table(("Scope", "Sampled commits", "Median packages", "Median files"), change_spread(commits)),
         "## Server source lines",
-        f"`server/internal/services` has **{sizes['server/internal/services']}** non-test Go lines.",
+        f"`internal/services` has **{sizes['internal/services']}** non-test Go lines.",
         "The five largest package directories are measured from tracked non-test Go files. "
         "Line counts include comments and blank lines across all build tags.",
         markdown_table(("Package directory", "Non-test Go lines"), largest),

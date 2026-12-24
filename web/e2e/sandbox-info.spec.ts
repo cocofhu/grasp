@@ -11,7 +11,7 @@ async function openPanel(page: import('@playwright/test').Page, query: string) {
 for (const theme of ['dark', 'light']) {
   test(`running sandbox panel stays inside the viewport under its trigger (${theme})`, async ({ page }) => {
     const panel = await openPanel(page, `theme=${theme}`)
-    await expect(panel.getByRole('heading', { name: 'grasp-solo-7f3a' })).toHaveCSS('color', await panel.evaluate(el => getComputedStyle(el).color))
+    await expect(panel.getByRole('heading', { name: 'grasp-conversation-7f3a' })).toHaveCSS('color', await panel.evaluate(el => getComputedStyle(el).color))
     await expect(page.getByTestId('sandbox-info-state')).toHaveText('运行中')
     await expect(page.getByTestId('sandbox-info-reclaim')).toHaveText(/\d+ 小时 \d+ 分钟后/)
     await expect(page.getByTestId('sandbox-info-lifecycle')).not.toContainText(/到期先保存环境|本地 IDE 连接期间暂停计时/)
@@ -39,13 +39,6 @@ for (const theme of ['dark', 'light']) {
     const taskValue = page.getByTestId('sandbox-info-task-value')
     await expect(taskValue).toHaveText('$7.24')
     await expect(details).not.toContainText(/参考|估算|未计价/)
-    const workflows = page.getByTestId('sandbox-info-workflow-runs')
-    await expect(workflows).toHaveText('发布检查')
-    await expect(workflows.getByRole('link', { name: '发布检查' })).toHaveAttribute('href', '/runs/verify-sandbox')
-    const tokenValue = (await page.getByTestId('sandbox-info-task-tokens').boundingBox())!
-    const workflowValue = (await workflows.boundingBox())!
-    expect(workflowValue.y).toBeGreaterThan(tokenValue.y + tokenValue.height)
-    expect(workflowValue.x + workflowValue.width).toBeCloseTo(tokenValue.x + tokenValue.width)
     await panel.screenshot({ path: test.info().outputPath(`sandbox-info-expanded-${theme}.png`) })
     const pricingTrigger = taskValue.getByRole('button', { name: '$7.24' })
     const pricingBreakdown = page.getByTestId('sandbox-info-task-value-breakdown')
@@ -101,7 +94,7 @@ for (const theme of ['dark', 'light']) {
   })
 }
 
-for (const state of ['busy', 'connected', 'paused', 'docker', 'stopped', 'error', 'starting']) {
+for (const state of ['busy', 'connected', 'paused', 'docker', 'closing', 'closed', 'error', 'starting']) {
   test(`sandbox info panel renders the ${state} state`, async ({ page }) => {
     await openPanel(page, `state=${state}`)
     await page.screenshot({ path: test.info().outputPath(`sandbox-info-${state}.png`) })
@@ -202,18 +195,7 @@ test('narrow screens get a bottom sheet', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 720 })
   await page.getByTestId('sandbox-info-details-toggle').click()
   const tokens = page.getByTestId('sandbox-info-task-tokens')
-  const workflows = page.getByTestId('sandbox-info-workflow-runs')
   await expect(tokens).toHaveText('1,268,330')
-  await expect(workflows).toHaveText('发布检查')
-  // The bottom sheet moves as its details expand. Sample both rows together.
-  const [tokenBottom, workflowTop] = await panel.evaluate(async (element) => {
-    const details = element.querySelector('[data-testid="sandbox-info-details"]')!
-    await Promise.allSettled(details.getAnimations({ subtree: true }).map(animation => animation.finished))
-    const tokens = details.querySelector('[data-testid="sandbox-info-task-tokens"]')!
-    const workflows = details.querySelector('[data-testid="sandbox-info-workflow-runs"]')!
-    return [tokens.getBoundingClientRect().bottom, workflows.getBoundingClientRect().top]
-  })
-  expect(workflowTop).toBeGreaterThan(tokenBottom)
   expect(await panel.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
   await panel.screenshot({ path: test.info().outputPath('sandbox-info-expanded-mobile.png') })
 })

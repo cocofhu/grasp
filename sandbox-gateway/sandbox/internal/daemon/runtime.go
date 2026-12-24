@@ -1,0 +1,140 @@
+// Package daemon runs the project services behind outbound Grasp links.
+package daemon
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net"
+	"net/http"
+	"os"
+	"os/signal"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"sync"
+	"syscall"
+	"time"
+
+	"github.com/rs/zerolog/log"
+
+	"github.com/cocofhu/grasp/link"
+)
+
+type runtime struct {
+	activity func() (bool, string)
+	dir      string
+	editor   editor
+}
+
+// Run starts the authenticated project API on a private Unix socket. The
+// instance identity must leave the environment before starting children.
+func Run(api http.Handler, activity func() (bool, string)) error {
+	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer cancel()
+	agent := link.Agent{RootCA: os.Getenv(link.RuntimeCAEnv), Pool: os.Getenv(link.PoolEnv), Instance: os.Getenv(link.RuntimeInstanceEnv), Key: os.Getenv(link.RuntimeKeyEnv)}
+	origins := strings.Split(os.Getenv(link.RuntimeServersEnv), ",")
+	for _, key := range []string{link.RuntimeCAEnv, link.RuntimeKeyEnv, link.RuntimeInstanceEnv, link.RuntimeServersEnv, link.PoolEnv} {
+		if err := os.Unsetenv(key); err != nil {
+			return err
+		}
+	}
+	if agent.Binding() == "" {
+		return errors.New("invalid runtime identity")
+	}
+	return run(ctx, api, agent, origins, activity, "/run")
+}
+
+func run(ctx context.Context, api http.Handler, agent link.Agent, origins []string, activity func() (bool, string), root string) error {
+	dir, err := os.MkdirTemp(root, "grasp-")
+	if err != nil {
+		return err
+	}
+	defer func() { _ = os.RemoveAll(dir) }()
+	ln, err := net.Listen("unix", filepath.Join(dir, "api.sock"))
+	if err != nil {
+		return err
+	}
+	ctx, cancel := context.WithCancel(ctx)
+	srv := &http.Server{Handler: api, ReadHeaderTimeout: 15 * time.Second}
+	served := make(chan error, 1)
+	go func() { served <- srv.Serve(ln); cancel() }()
+	rt := runtime{dir: dir, activity: activity, editor: editor{ctx: ctx, dir: dir}}
+	err = agent.Run(ctx, origins, rt.serve, func(err error) { log.Warn().Err(err).Msg("runtime reconnecting") })
+	cancel()
+	_ = srv.Close()
+	rt.editor.wg.Wait()
+	if e := <-served; !errors.Is(e, http.ErrServerClosed) {
+		return e
+	}
+	if errors.Is(err, context.Canceled) {
+		return nil
+	}
+	return err
+}
+
+func (r *runtime) serve(ctx context.Context, ln net.Listener) {
+	var tasks sync.WaitGroup
+	defer tasks.Wait()
+	for {
+		c, err := ln.Accept()
+		if err != nil {
+			return
+		}
+		tasks.Go(func() {
+			defer func() { _ = c.Close() }()
+			_ = link.ServeService(c, func(t link.Target) (func(net.Conn), func(), error) { return r.open(ctx, t) })
+		})
+	}
+}
+
+func (r *runtime) open(ctx context.Context, t link.Target) (func(net.Conn), func(), error) {
+	if !t.Valid() {
+		return nil, nil, link.ErrService
+	}
+	if t.Service == link.Activity {
+		return func(c net.Conn) {
+			_, _ = c.Write([]byte{activityStatus(r.activity())})
+		}, nil, nil
+	}
+	if t.Service == link.SSH {
+		return serveSSH(ctx)
+	}
+	local, err := r.dial(ctx, t)
+	if err != nil {
+		return nil, nil, err
+	}
+	return func(c net.Conn) { link.Relay(ctx, c, local) }, func() { _ = local.Close() }, nil
+}
+
+func activityStatus(busy bool, reason string) byte {
+	switch {
+	case !busy:
+		return link.ActivityIdle
+	case reason == "background":
+		return link.ActivityBackground
+	case reason == "chat", strings.HasPrefix(reason, "turn:"), strings.HasPrefix(reason, "queue:"):
+		return link.ActivityModel
+	default:
+		// Unreachable workers and binding changes cannot establish idleness.
+		return link.ActivityUnknown
+	}
+}
+
+func (r *runtime) dial(ctx context.Context, t link.Target) (net.Conn, error) {
+	d := net.Dialer{Timeout: 5 * time.Second}
+	switch t.Service {
+	case link.Session:
+		return d.DialContext(ctx, "unix", filepath.Join(r.dir, "api.sock"))
+	case link.IDE:
+		return r.editor.dial(ctx)
+	case link.Browser:
+		return d.DialContext(ctx, "tcp", "127.0.0.1:9222")
+	case link.Desktop:
+		return d.DialContext(ctx, "tcp", "127.0.0.1:6080")
+	case link.Application:
+		return d.DialContext(ctx, "tcp", "127.0.0.1:"+strconv.Itoa(int(t.Port)))
+	default:
+		return nil, fmt.Errorf("unsupported service %d", t.Service)
+	}
+}

@@ -11,7 +11,7 @@ import {
   markMissing,
   parseBlobId,
   subscribe,
-} from '@/lib/shared/blobMissingCache'
+} from '@/plugins/api/shared/blobMissingCache'
 
 const props = withDefaults(
   defineProps<{

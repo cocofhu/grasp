@@ -1,0 +1,17 @@
+name: knowledge
+version: 1.0.0
+description: Search a small catalog shared by HTTP and MCP.
+server: true
+web: true
+extension: true
+exports: [knowledge]
+requires: [storage, http, mcp]
+imports: [agent]
+schemas: [plugins/knowledge]
+tables:
+  - knowledge_documents
+mount: true
+routes:
+  - GET /api/knowledge
+tools:
+  - {name: search_knowledge, group: conversation, preset: false}

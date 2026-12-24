@@ -1,0 +1,71 @@
+openapi: 3.0.3
+info:
+  title: Grasp Platform API (partial)
+  version: 0.1.0
+  description: |
+    OpenAPI contract for selected platform endpoints.
+
+    **Pagination pattern (shared):** GET /api/installation/audit returns the paginated
+    envelope `{ items, total, page, pageSize, hasMore }` as implemented in
+    `plugins/http/handlers/pagination.go` (`parsePagination`, `paginatedResponse`).
+    Omitted `page` / `pageSize` default to `1` / `20`; `maxPageSize=100`;
+    `hasMore = page × pageSize < total`.
+
+servers:
+  - url: /api
+    description: Platform HTTP API (session cookie)
+
+tags:
+  - name: artifact
+    description: Platform-wide artifact catalog
+  - name: agentcatalog
+    description: Agent profiles, shared defaults, templates, workspace history and ZIP exchange
+
+  - name: reporting
+    description: Installation analytics and platform status
+  - name: conversation
+    description: Conversations and usage
+  - name: repositories
+    description: Git repositories available to Conversations
+  - name: installation
+    description: Installation settings and totals
+
+  - name: audit
+    description: Installation audit events, filters and export
+
+  - name: notification
+    description: Session notifications and account-specific read state
+
+  - name: changes
+    description: Session workspace snapshots and file changes
+
+  - name: share
+    description: Authenticated preview tickets and embedded sessions
+
+  - name: identity
+    description: Installation, browser sessions, accounts, SSH public keys
+
+  - name: reference
+    description: Search candidates scoped to a Conversation
+
+  - name: sandbox
+    description: Sandbox observation and admission capacity
+
+  - name: conversationops
+    description: Conversation turn execution and its waiting queue
+  - name: preview
+    description: Mounted previews and feedback
+  - name: mcp
+    description: Session-scoped Model Context Protocol transport
+
+  - name: root
+    description: Server status and local diagnostics
+  - name: http
+    description: Application shell and browser attachment transport
+  - name: sshgateway
+    description: Installation SSH gateway connection information
+
+  - name: onboarding
+    description: First-install Assistant provisioning
+  - name: projects
+    description: Account-owned projects, independent project workspaces, repository review and merge

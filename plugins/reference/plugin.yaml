@@ -1,12 +1,20 @@
 name: reference
 version: 1.0.0
 description: Mention sessions, code hosting items, and artifacts in conversations.
-coreModules:
-  - reference
-  - artifact
-  - platform
-  - solo
 provides:
   - reference-sources
 server: true
 web: true
+extension: true
+exports: [reference]
+imports: [agent, code-hosting, mcp, projects]
+requires: [conversation, http]
+parts: [conversation, github, artifact]
+routes:
+  - GET /mcp/sessions/:sessionId/references/:refId
+  - GET /api/conversations/:id/references/search
+  - GET /api/conversations/references/search
+  - GET /embed-api/conversations/:sessionId/references/search
+tools:
+  - {name: read_reference, group: conversation, preset: true}
+mount: true

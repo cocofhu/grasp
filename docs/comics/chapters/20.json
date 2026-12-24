@@ -8,22 +8,22 @@
       "id": "381",
       "zh-CN": {
         "title": "一个大池子管所有名额",
-        "summary": "max_sandboxes是全局总池，三类任务共用额度！",
+        "summary": "max_sandboxes是全局总池，项目沙箱共用额度！",
         "dialogue": [
-          [["DeepSeek娘", "上限设的10，工作流才4个、Solo 4个、调试2个，咋就排队了？！"]],
-          [["GLM娘", "它们可不单算！Solo、工作流和Agent对话测试共用这一个大池子！"]],
-          [["DeepSeek娘", "难怪！要是三类各给10个名额，同时飙30间机器早被压垮了！"]],
-          [["GPT娘", "统一总池控并发防挤爆，算容量记得把三类任务加一块算～"]]
+          [["DeepSeek娘", "上限设的10，我只开了4个项目，咋就排队了？！"]],
+          [["GLM娘", "所有人的项目都用这个池子！同事还开了6个沙箱！"]],
+          [["DeepSeek娘", "难怪！要是每人都给10个名额，机器早被压垮了！"]],
+          [["GPT娘", "算容量时，把大家用的项目沙箱加一块算～"]]
         ]
       },
       "en": {
         "title": "One Pool Rules All Slots",
-        "summary": "max_sandboxes is one global pool—Solo, workflows, and tests share the same quota!",
+        "summary": "All project sandboxes share the max_sandboxes limit.",
         "dialogue": [
-          [["DeepSeek-chan", "Limit is 10—Workflow has 4, Solo 4, Debug 2! Why is #11 already queued?!"]],
-          [["GLM-chan", "They don't get separate quotas—Solo, workflows, and agent tests share one global pool!"]],
-          [["DeepSeek-chan", "Whoa! If each mode got 10 slots, 30 rooms would crush our host!"]],
-          [["GPT-chan", "One global gate stops overload—always sum all three workloads when sizing capacity."]]
+          [["DeepSeek-chan", "The limit is ten. Why am I queued after only four projects?"]],
+          [["GLM-chan", "Everyone shares the pool! Your teammates use six more sandboxes."]],
+          [["DeepSeek-chan", "Ten per teammate would overwhelm the host!"]],
+          [["GPT-chan", "Count all active project sandboxes when planning capacity."]]
         ]
       }
     },
@@ -128,7 +128,7 @@
           [["DeepSeek娘", "急着发版容量满啦！我直接上宿主机`docker rm -f`砍几个容器腾坑！"]],
           [["Claude娘", "住手！硬`rm -f`会把同事未提交的代码剁碎，去Grasp沙箱页！"]],
           [["DeepSeek娘", "好险没剁下去！去沙箱页文明腾坑按啥顺序下手？"], ["Grok娘", "按文明三步优先级下手！"]],
-          [["Claude娘", "先对闲置Solo点停止归档释放，再关结案会话，再取消卡死运行！"]]
+          [["Claude娘", "先对闲置Conversation点停止归档释放，再关结案会话，再取消卡死运行！"]]
         ]
       },
       "en": {
@@ -138,7 +138,7 @@
           [["DeepSeek-chan", "Slots are full before release! Let me docker rm -f a few host containers!"]],
           [["Claude-chan", "Drop the axe! Force-removing destroys uncommitted code—use the Grasp Sandboxes page!"]],
           [["DeepSeek-chan", "Close call! In what polite order should I reclaim slots on this page?"], ["Grok-chan", "Follow the safe three-step priority!"]],
-          [["Claude-chan", "Stop idle Solo to archive first, close done chats second, cancel stuck runs last!"]]
+          [["Claude-chan", "Stop idle Conversation to archive first, close done chats second, cancel stuck runs last!"]]
         ]
       }
     },
@@ -215,20 +215,20 @@
       "id": "390",
       "zh-CN": {
         "title": "归档进 S3",
-        "summary": "S3给4权8M直传，MinIO必开path_style！",
+        "summary": "按前缀授权，允许列举对象和分片上传。",
         "dialogue": [
           [["DeepSeek娘", "切S3/MinIO/COS/OSS存归档，直接开桶管理员全权限省事吧？"]],
-          [["Claude娘", "别乱给全权！最小权限只要Put、Get、Delete和中止分片四项！"]],
+          [["Claude娘", "限制到部署前缀，允许列举、读写、删除和中止分片。"]],
           [["DeepSeek娘", "哇，8 MiB分片直传还不占本地盘！自建MinIO有额外坑吗？"]],
           [["千问娘", "自建MinIO千万别忘开`path_style: true`，最小权限丝滑上云！"]]
         ]
       },
       "en": {
         "title": "Archiving to S3 Safely",
-        "summary": "Give S3 4 minimal perms for 8 MiB streaming; enable path_style for MinIO!",
+        "summary": "Scope S3 permissions to the deployment prefix.",
         "dialogue": [
           [["DeepSeek-chan", "Moving archives to S3/MinIO/COS/OSS—just hand it full bucket-admin rights, right?"]],
-          [["Claude-chan", "Skip admin rights! Only grant Put, Get, Delete, and AbortMultipartUpload!"]],
+          [["Claude-chan", "Allow listing the prefix, object reads, writes, deletes and aborting multipart uploads."]],
           [["DeepSeek-chan", "8 MiB multipart streaming with zero local disk! Any extra gotcha for self-hosted MinIO?"]],
           [["Qwen-chan", "Self-hosted MinIO MUST enable path_style: true—minimal permissions, smooth cloud uploads!"]]
         ]
@@ -237,46 +237,46 @@
     {
       "id": "391",
       "zh-CN": {
-        "title": "S3 不存附件",
-        "summary": "S3只存工作区归档，本地blobs_root必同备！",
+        "title": "附件也在 S3",
+        "summary": "备份整个 S3 安装前缀，保留数据库和密钥。",
         "dialogue": [
           [["DeepSeek娘", "归档都上S3了，服务器本地盘彻底不用备了吧？"]],
-          [["千问娘", "重大避坑警报！S3只存工作区归档，根本不存聊天附件和产物！"]],
-          [["DeepSeek娘", "`storage.blobs_root`还在本地卷里，不备本地盘全变裂图？！"]],
-          [["Kimi娘", "S3管工作区归档，本地卷管附件与产物，两边一个不能漏备！"]]
+          [["千问娘", "要把安装前缀整个备份，里面还有聊天附件和产物！"]],
+          [["DeepSeek娘", "那消息正文和 Agent 的版本呢？"]],
+          [["Kimi娘", "它们也在 S3。别忘了同时备份数据库和部署密钥！"]]
         ]
       },
       "en": {
-        "title": "S3 Doesn't Store Attachments",
-        "summary": "S3 stores workspace archives only—always back up local storage.blobs_root too!",
+        "title": "Attachments live in S3 too",
+        "summary": "Back up the whole S3 installation prefix with the database and keys.",
         "dialogue": [
           [["DeepSeek-chan", "Archives are on S3 now—I can finally shut off local server disk backups, right?"]],
-          [["Qwen-chan", "Huge trap! S3 ONLY holds workspace archives—never chat attachments or artifacts!"]],
-          [["DeepSeek-chan", "Wait—storage.blobs_root still sits on local disk, so skipping it breaks every image?!"]],
-          [["Kimi-chan", "S3 backs up workspaces, local disk holds blobs—always back up both together!"]]
+          [["Qwen-chan", "Back up the entire S3 prefix. It also contains chat attachments and artifacts!"]],
+          [["DeepSeek-chan", "Where do message bodies and Agent versions live?"]],
+          [["Kimi-chan", "In S3 too. Save the database and deployment keys with it!"]]
         ]
       }
     },
     {
       "id": "392",
       "zh-CN": {
-        "title": "三大数据库选型",
-        "summary": "单机轻装选SQLite，集群多副本上MySQL或PG！",
+        "title": "数据库选型",
+        "summary": "Docker 和 K8s 都用 PostgreSQL 16，两个服务各用一个库。",
         "dialogue": [
-          [["DeepSeek娘", "SQLite、MySQL、PostgreSQL都支持，咱到底该翻哪位的牌子？"]],
-          [["Kimi娘", "按体量一秒定！单机试用或小团队选SQLite，单文件零运维最爽！"]],
+          [["DeepSeek娘", "第一次启动要自己装数据库吗？"]],
+          [["Kimi娘", "Docker 和 K8s 都会启动 PostgreSQL 16，给 Grasp 和 Runner 分别建库。"]],
           [["DeepSeek娘", "那公司已有数据库集群，或打算上K8s多副本高可用呢？"]],
-          [["GPT娘", "直接接MySQL或PostgreSQL！起步轻快用SQLite，高可用上专业库～"]]
+          [["GPT娘", "可以单独部署 PostgreSQL 或 MySQL。记得给两个服务各配一个库。"]]
         ]
       },
       "en": {
-        "title": "Picking Among 3 Databases",
-        "summary": "Start simple with single-file SQLite; choose MySQL or PostgreSQL for HA clusters!",
+        "title": "Choosing a Database",
+        "summary": "Docker and Kubernetes run PostgreSQL 16 with separate databases for each service.",
         "dialogue": [
-          [["DeepSeek-chan", "SQLite, MySQL, and PostgreSQL are all supported—which one should we pick?"]],
-          [["Kimi-chan", "Easy pick by scale! Single-node trials or small teams love zero-ops single-file SQLite!"]],
+          [["DeepSeek-chan", "Do we need to install a database before we start?"]],
+          [["Kimi-chan", "Docker and Kubernetes start PostgreSQL 16 and create a database each for Grasp and Runner."]],
           [["DeepSeek-chan", "What if we already run a database cluster or want multi-replica K8s HA?"]],
-          [["GPT-chan", "Plug straight into MySQL or PostgreSQL—start light on SQLite, scale HA on external DBs."]]
+          [["GPT-chan", "You can run PostgreSQL or MySQL separately. Give each service its own database."]]
         ]
       }
     },
@@ -284,9 +284,9 @@
       "id": "393",
       "zh-CN": {
         "title": "严禁混用一库",
-        "summary": "Grasp与网关均有sandboxes表，严禁混用！",
+        "summary": "Grasp与 Runner 均有sandboxes表，严禁混用！",
         "dialogue": [
-          [["DeepSeek娘", "申一个库省事，让Grasp和网关共用`grasp`库行吧？"]],
+          [["DeepSeek娘", "申一个库省事，让Grasp和 Runner 共用`grasp`库行吧？"]],
           [["Grok娘", "绝对禁止！俩服务各自都有同名`sandboxes`表，结构不同混用必炸！"]],
           [["DeepSeek娘", "嘶——表名撞车结构还不同，放一库直接把对方干废呀！"]],
           [["Kimi娘", "死守铁律：Grasp与Gateway必须建两独立库加两独立账号！"]]
@@ -294,12 +294,12 @@
       },
       "en": {
         "title": "Never Share One Database",
-        "summary": "Both Grasp and gateway have sandboxes tables—always use two separate DBs and accounts!",
+        "summary": "Both Grasp and Runner have sandboxes tables—always use two separate DBs and accounts!",
         "dialogue": [
-          [["DeepSeek-chan", "One database ticket is simpler—can Grasp and gateway share the same grasp DB?"]],
+          [["DeepSeek-chan", "One database ticket is simpler—can Grasp and Runner share the same grasp DB?"]],
           [["Grok-chan", "Hard no! Both services own a sandboxes table with different schemas—sharing blows up!"]],
           [["DeepSeek-chan", "Yikes—same table name, totally different columns? They'd wreck each other instantly!"]],
-          [["Kimi-chan", "Iron rule: give Grasp and Gateway two separate databases with two separate accounts!"]]
+          [["Kimi-chan", "Iron rule: give Grasp and Runner two separate databases with two separate accounts!"]]
         ]
       }
     },
@@ -307,22 +307,22 @@
       "id": "394",
       "zh-CN": {
         "title": "库与附件同备",
-        "summary": "数据库与blobs_root须同时间点成套备，防裂图！",
+        "summary": "为数据库和 S3 对象保留一致的恢复点。",
         "dialogue": [
           [["DeepSeek娘", "我把数据库和附件备份错开两小时跑，不抢磁盘IO多机智呀！"]],
-          [["Kimi娘", "错出时空裂痕啦！2点账本配4点附件盘，全变库里有号盘无图！"]],
-          [["DeepSeek娘", "哎呀，数据库和`blobs_root`原来是一对连体婴，不能拆开错峰备！"]],
-          [["海螺娘", "数据库与`storage.blobs_root`必须同时间点成套备份，不留时间差～"]]
+          [["Kimi娘", "如果中间删过附件，恢复后数据库指向的对象就找不到了。"]],
+          [["DeepSeek娘", "得让 S3 对象和数据库里的引用对得上！"]],
+          [["海螺娘", "暂停写入，再一起备份数据库和 S3 对象。"]]
         ]
       },
       "en": {
         "title": "Snapshot DB and Blobs Together",
-        "summary": "Snapshot your DB and storage.blobs_root at the exact same time to prevent broken images!",
+        "summary": "Use a consistent recovery point for the database and S3 objects.",
         "dialogue": [
           [["DeepSeek-chan", "I scheduled DB at 2 AM and blobs at 4 AM—clever, right?"]],
-          [["Kimi-chan", "Time rift! A 2 AM DB plus 4 AM blobs causes missing images!"]],
-          [["DeepSeek-chan", "Oops—the database and blobs_root are joined at the hip and can't be staggered!"]],
-          [["MiniMax-chan", "Always snapshot your database and storage.blobs_root at the exact same timestamp!"]]
+          [["Kimi-chan", "A deletion between those backups could leave a broken reference."]],
+          [["DeepSeek-chan", "So we need the matching S3 objects for every reference!"]],
+          [["MiniMax-chan", "Pause writes and back up the database and S3 objects together."]]
         ]
       }
     },
@@ -330,22 +330,22 @@
       "id": "395",
       "zh-CN": {
         "title": "救命备份六件",
-        "summary": "库、附件、归档、主密钥、配置与网关六件必齐备！",
+        "summary": "备份数据库、对象、配置、主密钥、SSH 密钥和 Runner 状态。",
         "dialogue": [
           [["DeepSeek娘", "万一机房真起火，手里必须攥哪几样，才能在新机100%满血复活？"]],
-          [["Kimi娘", "先收上层三件数据：Grasp库、`blobs_root`和本地或S3工作区归档！"]],
+          [["Kimi娘", "先保存 Grasp 数据库、S3 安装前缀和部署配置。"]],
           [["DeepSeek娘", "下层这三件看着小，缺了会怎样呀？"]],
-          [["Claude娘", "缺主密钥凭据全废！六件套齐备，塌房也能复活！"]]
+          [["Claude娘", "还要保存主密钥、SSH 私钥和 Runner 的状态！"]]
         ]
       },
       "en": {
         "title": "The 6 Lifesaving Backups",
-        "summary": "Keep all 6: DB, blobs, archives, master key, profiles_root, and gateway DB & configs!",
+        "summary": "Save the DB, objects, config, master key, SSH keys and Runner state.",
         "dialogue": [
           [["DeepSeek-chan", "If the datacenter burns down, what exact backups guarantee 100% full recovery?"]],
-          [["Kimi-chan", "Top tray holds three data pillars: Grasp DB, blobs_root, and local or S3 archives!"]],
+          [["Kimi-chan", "Start with the Grasp database, the whole S3 prefix and deployment config."]],
           [["DeepSeek-chan", "Those bottom three look tiny—what happens if we forget them?"]],
-          [["Claude-chan", "Lose the master key and credentials brick! Keep all six to survive anything!"]]
+          [["Claude-chan", "Add the master key, SSH keys and Runner state!"]]
         ]
       }
     },
@@ -376,21 +376,21 @@
       "id": "397",
       "zh-CN": {
         "title": "显式主密钥",
-        "summary": "生产或外部库必显式配GRASP_SECRETS_KEY！",
+        "summary": "所有部署都要提供固定的主密钥。",
         "dialogue": [
-          [["DeepSeek娘", "本地SQLite没配主密钥跑得欢，切`production`咋就翻脸罢工了？！"]],
-          [["Kimi娘", "非生产配SQLite会自动生成`secrets.key`，方便本地尝鲜！"]],
-          [["DeepSeek娘", "可一旦切`production`模式，或者换用MySQL和PostgreSQL呢？"]],
+          [["DeepSeek娘", "本地启动时，我怎么没填主密钥？"]],
+          [["Kimi娘", "`start.sh` 会生成主密钥，保存在 `.env` 里。"]],
+          [["DeepSeek娘", "如果手动部署或者增加控制器呢？"]],
           [["Claude娘", "必须显式配好主密钥，绝不让它随容器销毁丢失！"]]
         ]
       },
       "en": {
-        "title": "Explicit Master Key in Prod",
-        "summary": "Always set GRASP_SECRETS_KEY explicitly in production or with external databases!",
+        "title": "Providing a Master Key",
+        "summary": "Every deployment needs a stable GRASP_SECRETS_KEY.",
         "dialogue": [
-          [["DeepSeek-chan", "Local SQLite booted fine with no key—why did production mode refuse to start?!"]],
-          [["Kimi-chan", "Non-prod with SQLite quietly auto-generates secrets.key for easy local trials!"]],
-          [["DeepSeek-chan", "What changes once we switch to production mode or use MySQL and PostgreSQL?"]],
+          [["DeepSeek-chan", "Why didn’t I need to type a master key when I started locally?"]],
+          [["Kimi-chan", "The start.sh script generates one and saves it in .env."]],
+          [["DeepSeek-chan", "What if I deploy manually or add more controllers?"]],
           [["Claude-chan", "You must set GRASP_SECRETS_KEY explicitly so it can never vanish with a container!"]]
         ]
       }
@@ -399,22 +399,22 @@
       "id": "398",
       "zh-CN": {
         "title": "恢复后图全裂",
-        "summary": "恢复裂图查blobs_root：核路径权限、同点还原！",
+        "summary": "恢复后图片缺失，先检查 S3 对象与权限。",
         "dialogue": [
           [["DeepSeek娘", "能登录聊天字都在，怎么历史截图全`blob:`裂图404，备份坏啦？！"]],
-          [["Grok娘", "备份没坏！只恢库、漏拷或挂错`blobs_root`了！"]],
-          [["DeepSeek娘", "哎呀真挂歪一级！难怪按编号找硬盘截图全是404！"]],
-          [["Kimi娘", "核对路径权限、还原同时间点`blobs_root`，裂图一秒原地复活！"]]
+          [["Grok娘", "先看 S3 安装前缀里有没有备份的附件。"]],
+          [["DeepSeek娘", "安装标记在，附件对象漏恢复了！"]],
+          [["Kimi娘", "核对访问权限，恢复数据库引用的那批对象。"]]
         ]
       },
       "en": {
         "title": "Fixing Broken Images After Restore",
-        "summary": "Broken images after restore? Verify storage.blobs_root path, permissions, and timestamp!",
+        "summary": "Check the S3 prefix, object permissions and backup consistency.",
         "dialogue": [
           [["DeepSeek-chan", "Login and text restored fine, but every image is blob: 404—is our backup corrupt?!"]],
-          [["Grok-chan", "Backup isn't corrupt! You restored the DB, then forgot or mis-mounted blobs_root!"]],
-          [["DeepSeek-chan", "Aha, mounted one folder level off! No wonder every blob lookup returned 404!"]],
-          [["Kimi-chan", "Fix path and permissions, restore matching-timestamp blobs_root—every image returns instantly!"]]
+          [["Grok-chan", "Check the restored S3 prefix for the attachment objects."]],
+          [["DeepSeek-chan", "The installation marker is there, but the attachments are missing!"]],
+          [["Kimi-chan", "Verify access and restore the objects referenced by your database."]]
         ]
       }
     },

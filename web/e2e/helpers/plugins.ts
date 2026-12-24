@@ -1,6 +1,4 @@
-import { readFileSync } from 'node:fs'
+import { selectedPlugins } from '../../src/plugins/selection.generated'
 
-const registry = readFileSync(new URL('../../src/plugins/registry.generated.ts', import.meta.url), 'utf8')
-
-/** True when the build leaves out the @ reference plugin, as plugins.minimal.yaml does. */
-export const withoutReference = !registry.includes('/plugins/reference/web')
+export const withoutReference = !selectedPlugins.has('reference')
+export const withoutPageHarness = !selectedPlugins.has('page-harness')

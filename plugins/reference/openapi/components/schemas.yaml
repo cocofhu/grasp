@@ -1,0 +1,104 @@
+ConversationSubmitReference:
+  type: object
+  required: [kind, target]
+  properties:
+    kind:
+      oneOf:
+        - {type: string, enum: [conversation, github_issue, github_pr, github_discussion, artifact]}
+        - {$ref: '#/components/schemas/ReferenceExtensionId'}
+    target: {type: string}
+    revision:
+      type: integer
+      description: An artifact revision to pin. The current revision is used when a positive revision is not supplied.
+ReferenceExtensionId:
+  type: string
+  description: A compiled reference source. The server accepts only installed identifiers.
+  pattern: '^x_[a-z][a-z0-9_]*$'
+BuiltinReferenceSearchLane:
+  type: string
+  enum: [conversation, github, discussion, artifact]
+ReferenceSearchLane:
+  oneOf:
+    - {$ref: '#/components/schemas/BuiltinReferenceSearchLane'}
+    - {$ref: '#/components/schemas/ReferenceExtensionId'}
+ExtensionReferenceCandidate:
+  type: object
+  required: [kind, target, title]
+  properties:
+    kind: {$ref: '#/components/schemas/ReferenceExtensionId'}
+    target: {type: string}
+    title: {type: string}
+    subtitle: {type: string}
+ConversationReferenceCandidate:
+  type: object
+  required: [kind, target, title, status]
+  properties:
+    kind: {type: string, enum: [conversation]}
+    target: {type: string}
+    title: {type: string}
+    status: {type: string}
+    lastActiveAt: {type: string, format: date-time}
+GitHubReferenceCandidate:
+  type: object
+  required: [kind, target, title, state, url, comments, updatedAt, repo, number]
+  properties:
+    kind: {type: string, enum: [github_issue, github_pr, github_discussion]}
+    target: {type: string}
+    title: {type: string}
+    state: {type: string}
+    url: {type: string}
+    comments: {type: integer}
+    updatedAt: {type: string}
+    repo: {type: string}
+    number: {type: integer}
+ArtifactReferenceCandidate:
+  type: object
+  required: [kind, target, title, fileKind]
+  properties:
+    kind: {type: string, enum: [artifact]}
+    target: {type: string}
+    title: {type: string}
+    fileKind: {type: string, enum: [markdown, json, yaml, html, image, text, video, audio, pdf, file]}
+    source: {type: string}
+ReferenceSearchError:
+  type: object
+  required: [code, message, reason]
+  properties:
+    code: {type: string, description: Stable error code.}
+    id: {type: string, description: Owner-qualified error identifier.}
+    kind: {type: string, description: General error category shared across owners.}
+    message: {type: string}
+    params: {type: object, additionalProperties: true}
+    reason: {type: string}
+    retryAfterMs: {type: integer, format: int64}
+ReferenceSearchResult:
+  type: object
+  required: [lane, items]
+  properties:
+    lane: {$ref: '#/components/schemas/ReferenceSearchLane'}
+    items:
+      type: array
+      items:
+        oneOf:
+          - {$ref: '#/components/schemas/ConversationReferenceCandidate'}
+          - {$ref: '#/components/schemas/GitHubReferenceCandidate'}
+          - {$ref: '#/components/schemas/ArtifactReferenceCandidate'}
+          - {$ref: '#/components/schemas/ExtensionReferenceCandidate'}
+    total: {type: integer}
+    nextPage: {type: integer}
+    incomplete: {type: boolean}
+    source: {type: string}
+    hint: {type: string}
+    rateLimit:
+      type: object
+      required: [remaining, resetAt]
+      properties:
+        remaining: {type: integer}
+        resetAt: {type: string, format: date-time}
+    counts:
+      type: object
+      description: Available GitHub issue and pull request counts for the query.
+      properties:
+        issue: {type: integer}
+        pr: {type: integer}
+    error: {$ref: '#/components/schemas/ReferenceSearchError'}

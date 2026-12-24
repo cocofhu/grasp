@@ -8,7 +8,7 @@ async function vncConnectCount(page: import('@playwright/test').Page): Promise<n
   })
 }
 
-const TAB_ORDER = ['终端', 'IDE', 'Agent', '浏览器', '日志'] as const
+const TAB_ORDER = ['终端', 'IDE', '浏览器', '日志'] as const
 
 test.describe('SandboxConsole Tab / noVNC', () => {
   test('can confirm or cancel desktop takeover in fullscreen', async ({ page }) => {
@@ -28,22 +28,23 @@ test.describe('SandboxConsole Tab / noVNC', () => {
     await expect(control).toHaveAttribute('aria-pressed', 'true')
   })
 
-  test('顶栏顺序 terminal|ide|acp|novnc|log 且仅一个 Agent', async ({ page }) => {
+  test('沙箱顶栏只展示终端、IDE、浏览器和日志', async ({ page }) => {
     await page.goto('/console.html')
-    const tabs = page.locator('.ml-4.flex.gap-1 button')
-    await expect(tabs).toHaveCount(5)
+    const tabs = page.locator('button[data-active]')
+    await expect(tabs).toHaveCount(TAB_ORDER.length)
     for (let i = 0; i < TAB_ORDER.length; i++) {
       await expect(tabs.nth(i)).toContainText(TAB_ORDER[i])
     }
-    await expect(page.getByRole('button', { name: /^Agent$/ })).toHaveCount(1)
+    await expect(page.getByRole('button', { name: /^Agent$/ })).toHaveCount(0)
     await expect(page.getByRole('button', { name: /ACP 原生|ACP Native/ })).toHaveCount(0)
   })
 
-  test('?tab=acp 进入 ACP bridge', async ({ page }) => {
+  test('已移除的 ACP 标签链接回到终端，不加载未绑定会话', async ({ page }) => {
     await page.goto('/console.html?tab=acp')
-    await expect(page.getByRole('button', { name: /^Agent$/ })).toHaveAttribute('data-active', 'true')
-    await expect(page.getByRole('button', { name: '终端' })).toHaveAttribute('data-active', 'false')
-    await expect(page.locator('iframe[title="ACP bridge"]')).toBeVisible()
+    await expect(page.getByRole('button', { name: '终端', exact: true })).toHaveAttribute('data-active', 'true')
+    await expect(page.locator('button[data-active="true"]')).toHaveCount(1)
+    await expect(page.getByRole('button', { name: /^Agent$/ })).toHaveCount(0)
+    await expect(page.locator('iframe[title="ACP bridge"]')).toHaveCount(0)
   })
 
   test('sandboxId 精简工具栏无 Pick', async ({ page }) => {
@@ -72,7 +73,7 @@ test.describe('SandboxConsole Tab / noVNC', () => {
   test('连接失败展示 empty-state', async ({ page }) => {
     await page.goto('/console.html?tab=novnc&vncFail=1')
     await expect(page.getByText('未启动浏览器组件')).toBeVisible({ timeout: 10_000 })
-    await expect(page.getByText(/预览栈未启动|画面启动失败/)).toBeVisible()
+    await expect(page.getByText('当前沙箱的预览未启动或加载失败。可切换到终端继续操作。')).toBeVisible()
     // Auto-reconnect hides the button until retries finish. Either state is the empty state.
     const reconnecting = page.getByText(/正在重新连接/)
     const reconnect = page.getByRole('button', { name: '重新连接' })

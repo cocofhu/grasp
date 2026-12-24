@@ -7,11 +7,10 @@ vi.mock('@/lib/shared/routePending', () => ({ installRoutePendingGuards: () => {
 
 // These tests exercise the real route table, redirects and URL state. Stub view
 // rendering so navigating lazy routes does not compile their unrelated UI trees.
-vi.mock('@/views/LoginView.vue', () => ({ default: { render: () => null } }))
-vi.mock('@/views/DashboardView.vue', () => ({ default: { render: () => null } }))
-vi.mock('@/views/RunDetailView.vue', () => ({ default: { render: () => null } }))
-vi.mock('@/views/RunLiveView.vue', () => ({ default: { render: () => null } }))
-vi.mock('@/views/SettingsView.vue', () => ({ default: { render: () => null } }))
+vi.mock('@plugins/identity/web/views/LoginView.vue', () => ({ default: { render: () => null } }))
+vi.mock('@plugins/conversation/web/views/DashboardView.vue', () => ({ default: { render: () => null } }))
+vi.mock('@plugins/conversation/web/views/ConversationPage.vue', () => ({ default: { render: () => null } }))
+vi.mock('@plugins/identity/web/views/SettingsView.vue', () => ({ default: { render: () => null } }))
 
 const { createAppRouter } = await import('./index')
 
@@ -29,7 +28,7 @@ describe('unknown routes', () => {
     expect(router.currentRoute.value.fullPath).not.toContain('/nodes/')
   })
 
-  it.each(['/board', '/runs/run-1/nodes/clarify', '/public/approvals', '/public/approvals/app'])(
+  it.each(['/board', '/runs/run-1', '/runs/run-1/live', '/sessions', '/runs/run-1/nodes/clarify', '/public/approvals', '/public/approvals/app'])(
     'does not expose %s', async (path) => {
       const router = createAppRouter(createMemoryHistory())
       await router.push(path + '?share=secret')
@@ -37,12 +36,19 @@ describe('unknown routes', () => {
     },
   )
 
-  it('keeps the conversation and canvas under the run id', async () => {
+  it('accepts workspace creation parameters only on a current route', async () => {
     const router = createAppRouter(createMemoryHistory())
-    await router.push('/runs/run-1')
-    expect(router.currentRoute.value.name).toBe('run-detail')
-    await router.push('/runs/run-1/live?wf=wf-1&tag=urgent')
-    expect(router.currentRoute.value.name).toBe('run-live')
-    expect(router.currentRoute.value.query).toMatchObject({ wf: 'wf-1', tag: 'urgent' })
+    await router.push('/conversations?q=past#list')
+    expect(router.currentRoute.value.fullPath).toBe('/dashboard')
+    await router.push('/conversations?new=1&space=branch&agent=Builder')
+    expect(router.currentRoute.value.fullPath).toBe('/dashboard')
+    await router.push('/dashboard?new=1&space=branch&agent=Builder')
+    expect(router.currentRoute.value.fullPath).toBe('/dashboard?new=1&space=branch&agent=Builder')
+  })
+
+  it('opens a session directly by id', async () => {
+    const router = createAppRouter(createMemoryHistory())
+    await router.push('/conversations/s-1')
+    expect(router.currentRoute.value.name).toBe('conversation-session')
   })
 })

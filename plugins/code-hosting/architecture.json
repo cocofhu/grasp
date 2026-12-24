@@ -1,0 +1,14 @@
+{
+  "packages": {
+    ".": "root",
+    "api": "platform",
+    "api/gitcredential": "platform",
+    "hosts": "platform",
+    "provider/github": "platform",
+    "provider/gitlab": "platform",
+    "remote": "platform",
+    "codehostingtest": "testkit",
+    "messages": "platform",
+    "api/gitref": "platform"
+  }
+}

@@ -51,52 +51,6 @@
       }
     },
     {
-      "id": "483",
-      "zh-CN": {
-        "title": "双开不打架",
-        "summary": "每任务独享沙箱副本，同仓库并发双开改文件零冲突！",
-        "dialogue": [
-          [["Grok娘", "俩AI并发改同一仓库，代码不搅成一锅粥我倒立喝可乐！"]],
-          [["GLM娘", "吵一天不如跑一分钟！同库同文件并发双开走起！"]],
-          [["DeepSeek娘", "快看！左改第5行右改第50行，两边干干净净零串味！"]],
-          [["GLM娘", "每任务独立沙箱副本，并发双开零冲突，一分钟圈粉！"]]
-        ]
-      },
-      "en": {
-        "title": "Parallel Runs Never Collide",
-        "summary": "Each run gets an isolated sandbox copy—parallel edits on the same repo never clash!",
-        "dialogue": [
-          [["Grok-chan", "Two AIs editing one repo concurrently? Zero conflicts, or I chug cola upside-down!"]],
-          [["GLM-chan", "Less arguing, more running! Launching two parallel edits on the exact same file!"]],
-          [["DeepSeek-chan", "Look! Line 5 on the left, line 50 on the right—spotless diffs, zero cross-talk!"]],
-          [["GLM-chan", "Every run gets its own isolated sandbox copy—zero conflicts, instant believers!"]]
-        ]
-      }
-    },
-    {
-      "id": "484",
-      "zh-CN": {
-        "title": "约好谁审批",
-        "summary": "人机协作先签审批三约定：停哪关、谁主审、超时谁顶班！",
-        "dialogue": [
-          [["DeepSeek娘", "大伙嫌流太慢，一查AI只干5分钟，门禁卡了两天没人批！"]],
-          [["千问娘", "机器飞奔人掉链子，不约审批规则肯定堵成停车场！"]],
-          [["DeepSeek娘", "那试点启动前，我们得先把哪三件事白纸黑字定死？"]],
-          [["GLM娘", "约好停哪门禁、谁是一审、超时谁顶班，不断档秒起飞！"]]
-        ]
-      },
-      "en": {
-        "title": "Agree Approval Rules Upfront",
-        "summary": "Set three approval rules upfront: which gates pause, primary owner, and timeout backup!",
-        "dialogue": [
-          [["DeepSeek-chan", "Folks called it slow—turns out AI ran 5 minutes while gates sat unapproved 48h!"]],
-          [["Qwen-chan", "Fast AI, empty tollbooth! Without approval rules, every workflow jams into traffic!"]],
-          [["DeepSeek-chan", "Which three approval rules should we write down before kicking off a pilot?"]],
-          [["GLM-chan", "Lock down which gates pause, who approves first, and who covers timeouts!"]]
-        ]
-      }
-    },
-    {
       "id": "485",
       "zh-CN": {
         "title": "数据交答卷",
@@ -116,29 +70,6 @@
           [["Qwen-chan", "Skip gut feelings! Put four hard before-and-after metrics right on screen!"]],
           [["GLM-chan", "Spill the list! Which four core numbers make the strongest pilot scorecard?"]],
           [["Qwen-chan", "First-pass rate, rework rounds, prompt-to-PR time, and combined token plus sandbox cost!"]]
-        ]
-      }
-    },
-    {
-      "id": "486",
-      "zh-CN": {
-        "title": "公共与专精流",
-        "summary": "保留「澄清→门禁→交付」公共基线，按技术栈拆专精小流！",
-        "dialogue": [
-          [["DeepSeek娘", "三技术栈塞一条大流，画布咋越改越像毛线球？！"]],
-          [["GPT娘", "构建测试天差地别，硬炖一锅必串味！公共复用、专精拆开！"]],
-          [["DeepSeek娘", "瞬间舒服多啦！那公共基线思路留哪一串最实用？"]],
-          [["GLM娘", "『澄清→门禁→交付』当公共基线，差异大的栈拆专精小流！"]]
-        ]
-      },
-      "en": {
-        "title": "Shared Baseline, Focused Flows",
-        "summary": "Share a Clarify -> Gate -> Deliver baseline; split specialized flows per tech stack!",
-        "dialogue": [
-          [["DeepSeek-chan", "I stuffed all three stacks into one workflow—why does it look like yarn?!"]],
-          [["GPT-chan", "Builds and tests differ wildly! Reuse one common spine, split specialized stacks!"]],
-          [["DeepSeek-chan", "So much cleaner! What sequence works best as our reusable shared baseline?"]],
-          [["GLM-chan", "Keep Clarify -> Gate -> Deliver as baseline, and split divergent stacks cleanly!"]]
         ]
       }
     },
@@ -169,22 +100,22 @@
       "id": "488",
       "zh-CN": {
         "title": "先查升级方式",
-        "summary": "升级先翻变更日志，旧文件迁移盯deferred=0！",
+        "summary": "新装前先阅读变更日志，准备两套空库并保留原部署。",
         "dialogue": [
           [["DeepSeek娘", "出新版啦！直接`pull`最新镜像原地重启，三分钟收工！"]],
           [["Kimi娘", "停！升级第一件事永远先翻`CHANGELOG.md`，防破坏性变更！"]],
-          [["DeepSeek娘", "要看支持原地还是空库新装！旧文件迁移咋验迁干净了？"]],
-          [["GPT娘", "先跑文件迁移盯紧`deferred=0`，再切新版！"]]
+          [["DeepSeek娘", "这版要全新安装。数据目录怎么准备？"]],
+          [["GPT娘", "Grasp 和 Runner 各用空库和新目录，保留原部署以便回退！"]]
         ]
       },
       "en": {
         "title": "Check Changelog Before Upgrading",
-        "summary": "Always read CHANGELOG.md before upgrading and verify deferred=0 on file migration!",
+        "summary": "Check the release notes, prepare fresh databases and retain the original deployment.",
         "dialogue": [
           [["DeepSeek-chan", "New release dropped! Just pull the latest image and restart—done in 3 minutes!"]],
           [["Kimi-chan", "Halt! Step one of every upgrade is reading CHANGELOG.md for breaking changes!"]],
-          [["DeepSeek-chan", "Got it—check in-place versus fresh install! How do I verify file migration?"]],
-          [["GPT-chan", "Run cmd/migrate-files and confirm deferred=0 before cutting over to the new version!"]]
+          [["DeepSeek-chan", "This version needs a fresh install. What data directories should I use?"]],
+          [["GPT-chan", "Give Grasp and the Runner separate empty databases and directories. Keep the old stack for rollback!"]]
         ]
       }
     },
@@ -240,7 +171,7 @@
         "title": "升级完新老会话都要验",
         "summary": "升级完必须双线验收：新沙箱对话预览，老会话恢复续聊！",
         "dialogue": [
-          [["DeepSeek娘", "新Solo聊两句没报错，升级收工！下班吃火锅去咯！"]],
+          [["DeepSeek娘", "新Conversation聊两句没报错，升级收工！下班吃火锅去咯！"]],
           [["Claude娘", "火锅先放放！只验新会话，明天老同事唤醒旧会话全炸咋办？"]],
           [["DeepSeek娘", "有道理！完整的升级验收具体要查哪两条线才不漏老用户？"]],
           [["Kimi娘", "双线验收：新沙箱对话预览，老暂停停止会话恢复续聊！"]]
@@ -250,7 +181,7 @@
         "title": "Verify New & Old Sessions",
         "summary": "Verify upgrades on two tracks: new sandbox chat/preview AND resuming old sessions!",
         "dialogue": [
-          [["DeepSeek-chan", "New Solo replied without error—upgrade verified! Time to go eat hotpot!"]],
+          [["DeepSeek-chan", "New Conversation replied without error—upgrade verified! Time to go eat hotpot!"]],
           [["Claude-chan", "Hold the hotpot! Only checking new chats—what if old paused sessions crash tomorrow?"]],
           [["DeepSeek-chan", "Good catch! What two tracks make a complete post-upgrade acceptance check?"]],
           [["Kimi-chan", "Dual check: new sandbox chat plus preview, and old paused sessions resume cleanly!"]]
@@ -286,7 +217,7 @@
         "title": "改界面源码从哪进门",
         "summary": "改前端三站进门：整页、复用组件与状态逻辑！",
         "dialogue": [
-          [["DeepSeek娘", "我想改首页和画布样式，进`web/src/`一堆目录该先迈哪脚？"]],
+          [["DeepSeek娘", "我想改首页和会话样式，进`web/src/`一堆目录该先迈哪脚？"]],
           [["Gemini娘", "别在目录树绕晕！认准前端三站速通图，五分钟摸清家底！"]],
           [["DeepSeek娘", "整页入口、复用组件和状态交互逻辑分得明明白白！"]],
           [["Gemini娘", "三站直通整页、复用组件和状态逻辑，前端秒懂！"]]
@@ -296,7 +227,7 @@
         "title": "3-Stop Frontend Source Map",
         "summary": "Navigate web/src/ in 3 stops: views/ for pages, components/ for UI, composables/ for state!",
         "dialogue": [
-          [["DeepSeek-chan", "I want to tweak homepage and canvas UI—where do I even start inside web/src/?"]],
+          [["DeepSeek-chan", "I want to tweak homepage and session UI—where do I even start inside web/src/?"]],
           [["Gemini-chan", "Don't get lost in folders! Follow this 3-stop subway map—five minutes to master!"]],
           [["DeepSeek-chan", "Pages, reusable components, and reactive state logic—split so cleanly!"]],
           [["Gemini-chan", "Three stops straight to pages, reusable UI, and state logic—frontend unlocked!"]]
@@ -327,48 +258,25 @@
       }
     },
     {
-      "id": "495",
-      "zh-CN": {
-        "title": "节点前后端对齐",
-        "summary": "节点单一真相在Go注册表，自动生成对齐前端！",
-        "dialogue": [
-          [["DeepSeek娘", "6种节点属性校验前端Vue一套、后端Go一套，不会写岔吗？"]],
-          [["GPT娘", "单一真相源！前端清单不是手抄的，是从Go模具自动生成的！"]],
-          [["Gemini娘", "难怪自动生成！改节点只需动Go注册表再同步！"]],
-          [["GPT娘", "改`registry.go`自动生成前端清单，永不打架！"]]
-        ]
-      },
-      "en": {
-        "title": "Auto-Sync Canvas Node Specs",
-        "summary": "Go's nodereg registry is the single truth—run cmd/gen-nodereg to keep Vue in sync!",
-        "dialogue": [
-          [["DeepSeek-chan", "Six node schemas in Vue and Go separately—won't frontend and backend drift apart?"]],
-          [["GPT-chan", "Single source of truth! Frontend manifests aren't hand-typed—Go generates them!"]],
-          [["Gemini-chan", "No wonder it says generated! Just edit the Go registry and run codegen!"]],
-          [["GPT-chan", "Update registry.go and auto-generate the frontend manifest—zero drift ever!"]]
-        ]
-      }
-    },
-    {
       "id": "496",
       "zh-CN": {
-        "title": "WSP 与 ACP 分界",
-        "summary": "外走WSP/1连8765，内走ACP接各家CLI！",
+        "title": "会话协议与编码工具",
+        "summary": "会话经 Runtime 到达桥接服务，再交给 CLI。",
         "dialogue": [
-          [["DeepSeek娘", "读底层源码一会WSP一会ACP，它俩到底谁管哪一段路啊？！"]],
-          [["Kimi娘", "认准沙箱那堵墙就秒懂！一段管进门前，一段管进门后！"]],
-          [["DeepSeek娘", "通透啦！跨界连`8765`归`WSP/1`，屋内接CLI归ACP和桥接！"]],
-          [["GPT娘", "外`WSP/1`连`8765`，内ACP桥接CLI，秒读透！"]]
+          [["DeepSeek娘", "会话和编码工具是怎么连起来的？"]],
+          [["Kimi娘", "Grasp 通过 Runtime 连接发送会话消息。"]],
+          [["DeepSeek娘", "接下来就到 CLI 了吗？"]],
+          [["GPT娘", "桥接服务用 ACP 或工具原生协议调用它。"]]
         ]
       },
       "en": {
-        "title": "WSP vs ACP Boundary Line",
-        "summary": "Use WSP/1 to sandbox port 8765 outside, and ACP bridges to CLIs inside!",
+        "title": "Chat and coding tools",
+        "summary": "Runtime carries chat messages to the agent bridge.",
         "dialogue": [
-          [["DeepSeek-chan", "Reading agent code—WSP here, ACP there! Which one handles which leg?!"]],
-          [["Kimi-chan", "Look at the sandbox wall! One crosses into the box, one talks inside!"]],
-          [["DeepSeek-chan", "Crystal clear! WSP/1 crosses to port 8765, and ACP bridges CLIs inside!"]],
-          [["GPT-chan", "Outside uses WSP/1 to port 8765; inside uses ACP to each CLI—mastered!"]]
+          [["DeepSeek-chan", "How does a chat reach a coding tool?"]],
+          [["Kimi-chan", "Grasp sends messages over the Runtime link."]],
+          [["DeepSeek-chan", "Does that reach the CLI?"]],
+          [["GPT-chan", "The bridge calls it via ACP or its native protocol."]]
         ]
       }
     },
@@ -379,7 +287,7 @@
         "summary": "接新工具禁skip，补齐能力注册、镜像与全切换E2E！",
         "dialogue": [
           [["DeepSeek娘", "我想加新沙箱驱动或第9种编码工具，测试顺手`skip`能过PR吧？"]],
-          [["Claude娘", "绝不许缺工具凭据就偷偷`skip`！"], ["GPT娘", "新驱动先看网关契约！"]],
+          [["Claude娘", "绝不许缺工具凭据就偷偷`skip`！"], ["GPT娘", "新驱动先看 Runner 契约！"]],
           [["DeepSeek娘", "佩服较真劲！接新编码工具要同步改齐哪几处？"]],
           [["GPT娘", "补齐能力注册、镜像安装和全切换E2E才算数！"]]
         ]
@@ -389,7 +297,7 @@
         "summary": "Never skip new-tool tests—update capabilities, sandbox image CLI, and full switching E2E!",
         "dialogue": [
           [["DeepSeek-chan", "Adding a new driver or 9th coding tool—can I skip tests without creds?"]],
-          [["Claude-chan", "Never silently skip tests when a binary or credential is missing!"], ["GPT-chan", "Check the gateway driver contract first!"]],
+          [["Claude-chan", "Never silently skip tests when a binary or credential is missing!"], ["GPT-chan", "Check the Runner driver contract first!"]],
           [["DeepSeek-chan", "Respect the rigor! Which exact files must a new coding tool update together?"]],
           [["GPT-chan", "Register capabilities, install CLI in the image, and pass full-matrix switching E2E!"]]
         ]

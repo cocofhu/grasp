@@ -1,0 +1,182 @@
+package mcp
+
+import (
+	"context"
+	"errors"
+	"math"
+	"strconv"
+	"strings"
+	"testing"
+
+	"github.com/cocofhu/grasp/internal/plugintest"
+	"github.com/cocofhu/grasp/kernel/i18n"
+	grantsapi "github.com/cocofhu/grasp/plugins/agent/api/grants"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/attachments"
+)
+
+type testFileTools struct {
+	err      error
+	called   string
+	session  string
+	revision int
+}
+
+func (f *testFileTools) result(tool, session string) (attachments.ArtifactAttachment, error) {
+	f.called, f.session = tool, session
+	return attachments.ArtifactAttachment{ArtifactID: "file-1", Revision: 3, Name: "report.pdf", Kind: "pdf", SizeBytes: 20}, f.err
+}
+func (f *testFileTools) Import(_ context.Context, session, _, _ string) (attachments.ArtifactAttachment, error) {
+	return f.result("import", session)
+}
+func (f *testFileTools) SendFile(_ context.Context, session, _, _, _ string) (attachments.ArtifactAttachment, error) {
+	return f.result("send", session)
+}
+func (f *testFileTools) SendExisting(_ context.Context, session, _ string, revision int, _ string) (attachments.ArtifactAttachment, error) {
+	f.revision = revision
+	return f.result("existing", session)
+}
+
+type fileMetadataStore struct {
+	memStore
+	row attachments.Artifact
+}
+
+func (s *fileMetadataStore) ArtifactSession(_ context.Context, id string) (string, bool, error) {
+	return s.row.SessionID, id == s.row.ID, nil
+}
+func (s *fileMetadataStore) GetRecord(_ context.Context, session, name string) (attachments.Artifact, bool, error) {
+	return s.row, session == s.row.SessionID && name == s.row.Name, nil
+}
+
+func TestFileToolsScopeDispatchAndAvailability(t *testing.T) {
+	plugintest.Requires(t, "artifact")
+	store := &fileMetadataStore{row: attachments.Artifact{ID: "file-1", SessionID: "conversation-files", Name: "report.pdf", Kind: "pdf", Revision: 3}}
+	h := newToolHost(store)
+	token := grantScope(h, "conversation-files")
+	h.SetActiveSession("conversation-files", capsFiles)
+	f := &testFileTools{}
+	if _, failed := h.runTool(t.Context(), "conversation-files", "bad", "send_file", nil); !failed {
+		t.Fatal("unauthorized call accepted")
+	}
+	if _, failed := h.runTool(t.Context(), "conversation-files", token, "send_file", nil); !failed {
+		t.Fatal("missing service accepted")
+	}
+	h.SetArtifactDelivery(f, nil)
+	for name, want := range map[string]string{"send_file": "send", "upload_file_artifact": "import", "send_artifact": "existing"} {
+		args := map[string]any{"path": "output/report.pdf"}
+		if name == "send_artifact" {
+			args = map[string]any{"artifact_id": "file-1", "revision": 3}
+		}
+		out, failed := h.runTool(t.Context(), "conversation-files", token, name, args)
+		if failed || f.called != want || f.session != "conversation-files" || !strings.Contains(out, `"revision":3`) {
+			t.Fatalf("%s out=%s f=%+v failed=%v", name, out, f, failed)
+		}
+	}
+	for _, args := range []map[string]any{{"artifact_id": "file-1", "revision": -1}, {"artifact_id": "file-1", "revision": 0}, {"artifact_id": "other"}} {
+		if _, failed := h.runTool(t.Context(), "conversation-files", token, "send_artifact", args); !failed {
+			t.Fatal("invalid artifact accepted")
+		}
+	}
+	store.row.SessionID = "another-session"
+	if _, failed := h.runTool(t.Context(), "conversation-files", token, "send_artifact", map[string]any{"artifact_id": "file-1"}); !failed {
+		t.Fatal("cross-session artifact accepted")
+	}
+	f.err = errors.New("source unavailable")
+	if _, failed := h.runTool(t.Context(), "conversation-files", token, "send_file", nil); !failed {
+		t.Fatal("source error ignored")
+	}
+	if _, failed := h.runTool(t.Context(), "conversation-files", token, "unknown", nil); !failed {
+		t.Fatal("unknown tool accepted")
+	}
+	plain := newToolHost(&memStore{})
+	plainToken := grantScope(plain, "plain")
+	plain.SetArtifactDelivery(f, nil)
+	plain.SetActiveSession("plain", capsFiles)
+	if _, failed := plain.runTool(t.Context(), "plain", plainToken, "send_artifact", nil); !failed {
+		t.Fatal("missing metadata accepted")
+	}
+	if len(fileTools(i18n.ZH)) != 3 {
+		t.Fatal("missing file tool schemas")
+	}
+	store.row.SessionID = "conversation-files"
+	h.SetActiveSession("conversation-files", &grantsapi.AgentCapabilities{Tools: []string{"read_artifact"}})
+	body, failed := h.runTool(t.Context(), "conversation-files", token, "read_artifact", map[string]any{"name": "report.pdf"})
+	if failed || !strings.Contains(body, `"artifactId":"file-1"`) {
+		t.Fatalf("binary read=%s err=%v", body, failed)
+	}
+}
+
+func TestFileBodiesAreOmittedFromAudit(t *testing.T) {
+	h := newToolHost(&memStore{})
+	token := grantScope(h, "r")
+	h.SetActiveSession("r", capsFiles)
+	audited := 0
+	h.SetAuditHook(func(_, _ string, args map[string]any, result string, _ bool) {
+		audited++
+		if strings.Contains(result, "PRIVATE-FILE-BODY") || args["content"] == "PRIVATE-FILE-BODY" {
+			t.Error("audit duplicated body")
+		}
+	})
+	call(t, h, "r", token, `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"write_artifact","arguments":{"name":"report.md","content":"PRIVATE-FILE-BODY"}}}`)
+	call(t, h, "r", token, `{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"read_artifact","arguments":{"name":"report.md"}}}`)
+	if audited != 2 {
+		t.Fatalf("audit calls: %d", audited)
+	}
+	args := redactToolArgs("upload_image_artifact", map[string]any{"content": "BASE64-IMAGE", "name": "shot.png"})
+	if args["content"] == "BASE64-IMAGE" || args["name"] != "shot.png" {
+		t.Fatalf("image trace=%v", args)
+	}
+}
+
+func TestSendArtifactRequiresAnExactRevision(t *testing.T) {
+	plugintest.Requires(t, "artifact")
+	const sid = "conversation-files"
+	h := newToolHost(&fileMetadataStore{row: attachments.Artifact{ID: "file-1", SessionID: sid, Revision: 3}})
+	token := grantScope(h, sid)
+	h.SetActiveSession(sid, capsFiles)
+	files := &testFileTools{}
+	h.SetArtifactDelivery(files, nil)
+	invoke := func(extra string) bool {
+		t.Helper()
+		*files = testFileTools{}
+		body := `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"send_artifact","arguments":{"artifact_id":"file-1"` + extra + `}}}`
+		_, failed := toolText(t, call(t, h, sid, token, body))
+		return failed
+	}
+	for extra, want := range map[string]int{
+		"":                                   0,
+		`,"revision":2,"caption":"selected"`: 2,
+		`,"revision":` + strconv.Itoa(math.MaxInt): math.MaxInt,
+	} {
+		if invoke(extra) || files.called != "existing" || files.revision != want {
+			t.Errorf("arguments %s: delivery %+v, want revision %d", extra, files, want)
+		}
+	}
+	for _, extra := range []string{
+		`,"revision":1.9`, `,"revision":1.00000000000000000001`, `,"revision":0`, `,"revision":-1`,
+		`,"revision":9223372036854775808`, `,"revision":1e400`, `,"revision":"2"`, `,"revision":null`,
+		`,"revision":false`, `,"Revision":2`, `,"revision":2,"Revision":1`, `,"caption":null`,
+	} {
+		if !invoke(extra) || files.called != "" {
+			t.Errorf("invalid arguments %s sent a file: %+v", extra, files)
+		}
+	}
+}
+
+func TestFileToolParametersMustMatchDeclaredStrings(t *testing.T) {
+	plugintest.Requires(t, "artifact")
+	h := newToolHost(&memStore{})
+	token := grantScope(h, "files")
+	files := &testFileTools{}
+	h.SetArtifactDelivery(files, nil)
+	h.SetActiveSession("files", capsFiles)
+	for _, tool := range []string{"upload_file_artifact", "send_file"} {
+		for _, args := range []map[string]any{
+			{"path": nil}, {"path": 7}, {"path": " "}, {"path": "ok", "name": false}, {"path": "ok", "caption": 42}, {"path": "ok", "unsupported": true},
+		} {
+			if _, failed := h.runTool(t.Context(), "files", token, tool, args); !failed || files.called != "" {
+				t.Fatalf("%s accepted %v", tool, args)
+			}
+		}
+	}
+}

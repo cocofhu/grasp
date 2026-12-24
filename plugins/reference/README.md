@@ -1,15 +1,53 @@
 # @ 引用
 
-引用插件为会话、工作流首页、运行对话和公开预览提供候选搜索、输入中的标签和引用读取。会话、代码托管与产物来源分别登记，GitHub Issue 与 PR 共用搜索通道。
+引用插件为会话、新建会话页面和预览抽屉提供候选搜索、输入中的标签和引用读取。会话、代码托管与产物来源分别登记，GitHub Issue 与 PR 共用搜索通道。
 
-服务端的引用调度由 `server/` 提供，前端选择器和标签由 `web/` 提供。默认构建通过根 `plugins.yaml` 启用引用。数据读取复用核心的会话范围、仓库权限、凭据及产物版本检查，记录由原模块保存。
+服务端的引用调度由 [module.go](module.go) 提供，前端选择器和标签由 [web/](web/) 提供。数据读取复用核心的会话范围、仓库权限、凭据及产物版本检查，记录由原模块保存。
 
-服务端导入插件契约 `internal/plugin`、引用模块的 `internal/reference/api`、产物模块的 `internal/artifact/api`、Solo 模块的 `internal/solo/api` 和平台层的代码托管接口 `internal/codehosting/api`，对应 `plugin.yaml` 中的 `coreModules: [reference, artifact, platform, solo]` 与 `provides: [reference-sources]`。五类来源都在插件中实现，核心只提供能力槽：
+## 来源如何装配
 
-- Solo 会话：`server/solo_actions.go`，通过 `soloapi.References` 搜索和固定会话，通过 `soloapi.ReferenceHistory` 渲染摘要并读取被引用的对话；
-- GitHub Issue、PR 与 Discussion：`server/github_actions.go`，通过 `hostingapi.GitHubReferenceCapability` 取得共用的 GitHub 客户端和沙箱会使用的仓库凭据；
-- 产物：`server/artifact_actions.go`，通过 `artifactapi.References` 访问产物。
+[插件清单](plugin.yaml) 声明可用来源。[生成代码](../../cmd/grasp/plugins_gen.go) 按产品中的 `parts.reference` 顺序给每个来源的 `Install` 传入各自的 `Inputs`，把结果汇总为 `Inputs.Sources`。[Register](plugin.go) 通过 `Outputs.References` 返回查询和读取服务。生成器把该服务传给 Agent Loop 的 [Bindings.References](../agent-loop/execution/api/bindings.go)，没有启用引用插件时使用[缺省实现](../conversation/records/api/chatref/reference_service.go)。[共享搜索通道](api/registry.go) 使用最先登记的来源执行搜索，调整顺序会改变搜索行为。
 
-候选搜索的 7 条路由（`references/search`）由插件的 `server/http.go` 认领：核心在原位置注册路由，保留中间件，并先完成登录校验和会话、运行、工作流或公开预览的范围解析，再把范围交给插件处理。未选中插件的构建不注册这些路由。
+`full` 和 `headless` 包含会话、GitHub 和产物来源，其中 `headless` 不提供浏览器页面。`development` 只保留会话和产物来源。`minimal` 移除整个引用插件。
 
-新增来源时，按现有接口分别在服务端的 `server/source/` 和前端的 `web/source/` 实现并登记。 [引用来源契约](../../server/internal/reference/api/SEAM.md) · [功能级插件开发](../../docs/dev/feature-plugins.md)
+会话仅暴露授权范围和引用读写契约。注册表、查找、去重和实际来源都由插件装配。
+
+- [会话来源](parts/conversation/actions.go)通过 `conversationapi.ReferenceIndex` 搜索和固定会话，通过 `conversationapi.ReferenceReader` 渲染摘要并读取被引用的对话。
+- [GitHub 来源](parts/github/actions.go)按安装创建查询客户端，使用 Code Hosting 的 `Outputs.GitHub` 提供的 API 地址，安装该来源时才从 `hostingapi.RepositoryAccess` 绑定 GitHub 选择器。每次请求按当前仓库范围选择凭据。
+- [产物来源](parts/artifact/actions.go)通过 `attachments.ReferenceAccess` 读取[产物插件](../artifact/README.md)提供的版本和文件。
+
+候选搜索的三条路由由 `routes/routes.go` 挂载。HTTP 插件提供已鉴权的用户，`Outputs.Search` 提供按用户和仓库限定范围的查询接口。只有产物来源入选时才挂载固定版本的下载路由。每个来源可以在一条 `api.Contribution.Help` 中提供双语说明，按安装顺序加入 `read_reference`。会话读取检查所有者，启动前的查询按所选仓库解析范围。编译时移除 Reference 会同时移除路由、工具、来源与前端组件。
+
+新增来源时在 `parts/<名称>/` 返回服务端贡献，在 `web/parts/<名称>.ts` 导出 `sources` 列表，随后在插件和选用的构建清单中登记。参见[引用来源契约](api/SEAM.md)和[插件开发指南](../../docs/dev/feature-plugins.md)。
+
+## 增加通用文本来源
+
+已经内置的会话、GitHub 和产物来源有各自的字段。只需要标题、目标和可选副标题的新来源可使用通用候选。按以下步骤添加一个命名为 `guide` 的来源。
+
+1. 在 `parts/guide` 定义 `type Inputs struct{}` 并提供 `func Install(Inputs) ([]api.Contribution, error)`。为新来源定义作用域内唯一的目标键。用相同标识 `x_guide` 登记种类和搜索通道。搜索时用传入的授权范围筛选，在准备和读取时重新校验授权，禁止信任客户端提供的标题、版本或地址。
+2. 候选包含 `kind`、`target`、`title`，可选 `subtitle`。客户端只提交 `kind` 与 `target`。来源负责解析目标、生成展示信息、固定版本并按版本读取。使用已有 `read_reference` 工具及其授权。
+3. 在 `web/parts/guide.ts` 导出来源列表。`kind`、`lane` 和 `tab` 使用同一个满足 `^x_[a-z][a-z0-9_]*$` 的标识。提供本地化 `tabLabel`、键、标题、图标和跳转函数。没有安全的跳转目标时让 `href` 返回空字符串。按可用范围声明 `workspace`。
+4. 在本插件的 `plugin.yaml` 和所需产品的 `parts.reference` 清单中加入 `guide`，重新生成并构建。使用其他来源时替换来源名称和标识。
+
+## 选择器与浏览器契约
+
+[浏览器入口](web/plugin.ts) 接收生成器按产品挑选的[来源列表](web/parts/)，向注册表提供[搜索客户端](web/contracts/client.ts)、候选选择器、历史标签和编辑器标签。嵌入抽屉用自己的会话请求函数创建查询客户端。每个来源按 [ReferenceSource](../../web/src/plugins/api/reference.ts) 声明类型、通道、标题和链接。选入[产物来源](web/parts/artifact.ts)时必须同时提供 `artifact.preview`。[会话输入](../conversation/web/contracts/useReferenceComposer.ts) 对已移除的来源保留纯文本，避免重新提交无效的结构化引用。
+
+[搜索接口](openapi/paths/reference.yaml) 覆盖会话内、发起前和嵌入场景。[MCP 引用读取](openapi/paths/artifact.yaml) 沿用 `artifact` 标签，路径归 Reference 所有。[浏览器词典](locales/) 提供选择器、工具授权和错误文案，[服务端消息](messages/) 提供引用内容与提示。
+
+## 边界与评审
+
+来源负责候选查询和固定引用，原始数据的所有者负责授权与读取规则。分别验证只选会话来源、添加产物来源和关闭整个插件。检查所选类型、选择器、专属下载路径与 OpenAPI 一致，区分共享搜索入口和仅适用于某一来源的操作。
+
+## 验证
+
+前端测试使用 [Web 工程](../web/README.md) 的依赖，首次运行前在仓库根目录执行 `npm --prefix web ci`。
+
+在仓库根目录运行来源注册的契约测试。
+
+```bash
+go test ./plugins/reference -run '^TestSourceContributedThroughConstructor$' -count=1
+(cd web && npm test -- ../plugins/conversation/web/contracts/useReferenceComposer.test.ts ../plugins/conversation/web/contracts/referenceTokens.test.ts)
+```
+
+可运行的最小示例位于 [testdata/guide](testdata/guide/)。执行 `cd web && npm ci` 后，回到仓库根执行 `python3 scripts/check-reference-source.py`。脚本在独立目录加入示例，用真实 Go 搜索结果测试选择器和引用标签，随后物理删除示例并验证未再编入或发出请求。示例只读取固定公开文本，不示范第三方鉴权。四种发布配置都不包含示例。

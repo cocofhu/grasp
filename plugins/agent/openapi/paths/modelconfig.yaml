@@ -1,0 +1,850 @@
+/installation/model-connections:
+  get:
+    operationId: listModelConnections
+    tags:
+    - modelconfig
+    summary: List saved model connections
+    security:
+    - InstallationSession: []
+    responses:
+      '200':
+        description: Saved non-secret connection metadata.
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - items
+              properties:
+                items:
+                  type: array
+                  items:
+                    $ref: '#/components/schemas/ModelconfigConnection'
+      '401':
+        description: Authentication is required.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Error'
+      '403':
+        description: The server rejected the cross-origin request.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Error'
+      '500':
+        description: The model configuration store could not complete the operation.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Error'
+  post:
+    operationId: createModelConnection
+    tags:
+    - modelconfig
+    summary: Save a model connection
+    security:
+    - InstallationSession: []
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ModelconfigConnectionInput'
+    responses:
+      '201':
+        description: Created connection with its assigned identifier and revision.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ModelconfigConnection'
+      '400':
+        description: The body is malformed or the requested model routing information is invalid.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Error'
+      '401':
+        description: Authentication is required.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Error'
+      '403':
+        description: The server rejected the cross-origin request.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Error'
+      '404':
+        description: The requested connection or its saved credential was not found.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Error'
+      '500':
+        description: The model configuration store could not complete the operation.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Error'
+/installation/model-connections/{connectionId}:
+  parameters:
+  - name: connectionId
+    in: path
+    required: true
+    description: Saved connection identifier.
+    schema:
+      type: string
+  get:
+    operationId: getModelConnection
+    tags:
+    - modelconfig
+    summary: Read a saved model connection
+    security:
+    - InstallationSession: []
+    responses:
+      '200':
+        description: Non-secret connection metadata.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ModelconfigConnection'
+      '401':
+        description: Authentication is required.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Error'
+      '403':
+        description: The server rejected the cross-origin request.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Error'
+      '404':
+        description: The requested connection or its saved credential was not found.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Error'
+      '500':
+        description: The model configuration store could not complete the operation.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Error'
+  put:
+    operationId: updateModelConnection
+    tags:
+    - modelconfig
+    summary: Replace a saved model connection
+    security:
+    - InstallationSession: []
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ModelconfigConnectionInput'
+    responses:
+      '200':
+        description: Saved metadata and incremented revision.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ModelconfigConnection'
+      '400':
+        description: The body is malformed or the requested model routing information is invalid.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Error'
+      '401':
+        description: Authentication is required.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Error'
+      '403':
+        description: The server rejected the cross-origin request.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Error'
+      '404':
+        description: The requested connection or its saved credential was not found.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Error'
+      '409':
+        description: Another update committed first. Reload the current settings before retrying.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Error'
+      '500':
+        description: The model configuration store could not complete the operation.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Error'
+  patch:
+    operationId: patchModelConnection
+    tags:
+    - modelconfig
+    summary: Replace a saved model connection through the PATCH alias
+    security:
+    - InstallationSession: []
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ModelconfigConnectionInput'
+    responses:
+      '200':
+        description: The existing PATCH route applies the same validation and replacement as PUT.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ModelconfigConnection'
+      '400':
+        description: The body is malformed or the requested model routing information is invalid.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Error'
+      '401':
+        description: Authentication is required.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Error'
+      '403':
+        description: The server rejected the cross-origin request.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Error'
+      '404':
+        description: The requested connection or its saved credential was not found.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Error'
+      '409':
+        description: Another update committed first. Reload the current settings before retrying.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Error'
+      '500':
+        description: The model configuration store could not complete the operation.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Error'
+  delete:
+    operationId: deleteModelConnection
+    tags:
+    - modelconfig
+    summary: Remove a saved model connection
+    security:
+    - InstallationSession: []
+    responses:
+      '200':
+        description: The connection was removed.
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - status
+              properties:
+                status:
+                  type: string
+                  enum:
+                  - ok
+      '401':
+        description: Authentication is required.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Error'
+      '403':
+        description: The server rejected the cross-origin request.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Error'
+      '404':
+        description: The requested connection or its saved credential was not found.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Error'
+      '500':
+        description: The model configuration store could not complete the operation.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Error'
+/installation/model-connections/{connectionId}/models:
+  parameters:
+  - name: connectionId
+    in: path
+    required: true
+    description: Saved connection identifier.
+    schema:
+      type: string
+  get:
+    operationId: discoverConnectionModels
+    tags:
+    - modelconfig
+    summary: Read models advertised by the saved connection
+    security:
+    - InstallationSession: []
+    responses:
+      '200':
+        description: Advertised metadata without changing the saved catalog.
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - models
+              properties:
+                models:
+                  type: array
+                  items:
+                    $ref: '#/components/schemas/ModelconfigCatalogModel'
+      '502':
+        description: The upstream model catalog could not be read.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Error'
+      '401':
+        description: Authentication is required.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Error'
+      '403':
+        description: The server rejected the cross-origin request.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Error'
+      '404':
+        description: The requested connection or its saved credential was not found.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Error'
+      '500':
+        description: The model configuration store could not complete the operation.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Error'
+/installation/model-configurations:
+  get:
+    operationId: listModelConfigurations
+    tags:
+    - modelconfig
+    summary: List saved model configurations
+    security:
+    - InstallationSession: []
+    responses:
+      '200':
+        description: Saved configurations and their binding references.
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - items
+              properties:
+                items:
+                  type: array
+                  items:
+                    $ref: '#/components/schemas/ModelconfigConfiguration'
+      '401':
+        description: Authentication is required.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Error'
+      '403':
+        description: The server rejected the cross-origin request.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Error'
+      '500':
+        description: The model configuration store could not complete the operation.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Error'
+  post:
+    operationId: createModelConfiguration
+    tags:
+    - modelconfig
+    summary: Save a model configuration
+    security:
+    - InstallationSession: []
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ModelconfigConfigurationCreateInput'
+    responses:
+      '201':
+        description: Created configuration with its assigned identifier and revision.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ModelconfigConfiguration'
+      '400':
+        description: The body is malformed or the requested model routing information is invalid.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Error'
+      '401':
+        description: Authentication is required.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Error'
+      '403':
+        description: The server rejected the cross-origin request.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Error'
+      '500':
+        description: The model configuration store could not complete the operation.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Error'
+/installation/model-configurations/{configurationId}:
+  parameters:
+  - name: configurationId
+    in: path
+    required: true
+    description: Saved configuration identifier.
+    schema:
+      type: string
+  get:
+    operationId: getModelConfiguration
+    tags:
+    - modelconfig
+    summary: Read a saved model configuration
+    security:
+    - InstallationSession: []
+    responses:
+      '200':
+        description: The saved model selection and binding references.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ModelconfigConfiguration'
+      '401':
+        description: Authentication is required.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Error'
+      '403':
+        description: The server rejected the cross-origin request.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Error'
+      '404':
+        description: The requested model configuration was not found.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Error'
+      '500':
+        description: The model configuration store could not complete the operation.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Error'
+  put:
+    operationId: updateModelConfiguration
+    tags:
+    - modelconfig
+    summary: Replace a saved model configuration
+    security:
+    - InstallationSession: []
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ModelconfigConfigurationInput'
+    responses:
+      '200':
+        description: Revised configuration with the same coding tool.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ModelconfigConfiguration'
+      '400':
+        description: The body is malformed or the requested model routing information is invalid.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Error'
+      '401':
+        description: Authentication is required.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Error'
+      '403':
+        description: The server rejected the cross-origin request.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Error'
+      '404':
+        description: The requested model configuration was not found.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Error'
+      '409':
+        description: Another update committed first. Reload the current settings before retrying.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Error'
+      '500':
+        description: The model configuration store could not complete the operation.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Error'
+  delete:
+    operationId: deleteModelConfiguration
+    tags:
+    - modelconfig
+    summary: Remove a saved model configuration
+    security:
+    - InstallationSession: []
+    responses:
+      '200':
+        description: The configuration was removed.
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - status
+              properties:
+                status:
+                  type: string
+                  enum:
+                  - ok
+      '401':
+        description: Authentication is required.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Error'
+      '403':
+        description: The server rejected the cross-origin request.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Error'
+      '404':
+        description: The requested model configuration was not found.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Error'
+      '500':
+        description: The model configuration store could not complete the operation.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Error'
+/installation/tool-capabilities:
+  get:
+    operationId: listToolCapabilities
+    tags:
+    - modelconfig
+    summary: List model routing support by coding tool
+    security:
+    - InstallationSession: []
+    responses:
+      '200':
+        description: Coding tool protocols, adapter state and recorded evidence.
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - items
+              properties:
+                items:
+                  type: array
+                  items:
+                    $ref: '#/components/schemas/ModelconfigToolCapability'
+      '401':
+        description: Authentication is required.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Error'
+      '403':
+        description: The server rejected the cross-origin request.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Error'
+/acp-backends/{backend}/models:
+  parameters:
+  - name: backend
+    in: path
+    required: true
+    description: Coding tool identifier.
+    schema:
+      type: string
+  get:
+    operationId: listCliBackendModels
+    tags:
+    - modelconfig
+    summary: List a coding tool’s platform models
+    security:
+    - InstallationSession: []
+    parameters:
+    - name: site
+      in: query
+      required: false
+      description: Optional vendor site for tools with separate site catalogs.
+      schema:
+        type: string
+    responses:
+      '200':
+        description: The site list or its platform fallback. An unknown tool yields an empty list.
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - models
+              properties:
+                models:
+                  type: array
+                  items:
+                    $ref: '#/components/schemas/ModelconfigCLIModel'
+      '502':
+        description: The upstream model catalog could not be read.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Error'
+      '401':
+        description: Authentication is required.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Error'
+      '403':
+        description: The server rejected the cross-origin request.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Error'
+/opencode/providers:
+  get:
+    operationId: listOpenCodeProviders
+    tags:
+    - modelconfig
+    summary: List provider metadata from the OpenCode catalog
+    security:
+    - InstallationSession: []
+    responses:
+      '200':
+        description: Provider metadata and fetch time.
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - providers
+              properties:
+                providers:
+                  type: array
+                  items:
+                    $ref: '#/components/schemas/ModelconfigOpenCodeProvider'
+                fetchedAt:
+                  type: string
+                  format: date-time
+      '502':
+        description: The upstream model catalog could not be read.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Error'
+      '401':
+        description: Authentication is required.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Error'
+      '403':
+        description: The server rejected the cross-origin request.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Error'
+      '503':
+        description: The OpenCode catalog service is not configured.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Error'
+/opencode/providers/{provider}/models:
+  parameters:
+  - name: provider
+    in: path
+    required: true
+    description: Provider identifier.
+    schema:
+      type: string
+  get:
+    operationId: listOpenCodeProviderModels
+    tags:
+    - modelconfig
+    summary: List one OpenCode provider’s models
+    security:
+    - InstallationSession: []
+    responses:
+      '200':
+        description: Provider model identifiers and labels. An unknown provider returns an empty list.
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - models
+              properties:
+                models:
+                  type: array
+                  items:
+                    type: object
+                    required:
+                    - id
+                    - name
+                    properties:
+                      id:
+                        type: string
+                      name:
+                        type: string
+      '502':
+        description: The upstream model catalog could not be read.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Error'
+      '400':
+        description: A provider identifier is required.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Error'
+      '401':
+        description: Authentication is required.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Error'
+      '403':
+        description: The server rejected the cross-origin request.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Error'
+      '503':
+        description: The OpenCode catalog service is not configured.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Error'
+/embed-api/conversations/{sessionId}/model-catalog:
+  servers:
+  - url: /
+  parameters:
+  - name: sessionId
+    in: path
+    required: true
+    description: Session bound to the drawer.
+    schema:
+      type: string
+  get:
+    operationId: getConversationEmbedModelCatalog
+    tags:
+    - modelconfig
+    summary: Read the model catalog scoped to this preview
+    security:
+    - ConversationEmbedBearer: []
+    responses:
+      '200':
+        description: Allowed model metadata and availability, with connection and credential details redacted.
+        headers:
+          Cache-Control:
+            $ref: '#/components/headers/ShareNoStore'
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ModelconfigScopedCatalog'
+      '401':
+        description: The drawer token is missing, expired or outside this resource.
+        headers:
+          Cache-Control:
+            $ref: '#/components/headers/ShareNoStore'
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Error'
+      '503':
+        description: The model catalog for the bound Agent is unavailable.
+        headers:
+          Cache-Control:
+            $ref: '#/components/headers/ShareNoStore'
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Error'
+      '404':
+        description: The owned session could not be found.
+        headers:
+          Cache-Control:
+            $ref: '#/components/headers/ShareNoStore'
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Error'
+      '500':
+        description: The owned session could not be read.
+        headers:
+          Cache-Control:
+            $ref: '#/components/headers/ShareNoStore'
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Error'

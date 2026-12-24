@@ -5,7 +5,11 @@
  */
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 
-const loaders = import.meta.glob('@/lib/**/*.ts')
+const loaders = import.meta.glob([
+  '@/lib/**/*.ts',
+  '@/plugins/api/{shared,transport}/**/*.ts',
+  '../../../plugins/*/web/{api,lib,contracts}/**/*.ts',
+])
 
 // Helpers called with dummy args schedule timers (for example the 240 ms theme
 // motion cleanup) that would otherwise run after the environment tears down.
@@ -49,7 +53,7 @@ describe('lib export smoke coverage (vitest 4 remapping)', () => {
   it('invokes exported lib functions with dummy args', async () => {
     let invoked = 0
     for (const [path, load] of Object.entries(loaders)) {
-      if (path.endsWith('.test.ts')) continue
+      if (/\.(test|d)\.ts$/.test(path)) continue
       if (/\/use[A-Z]/.test(path)) continue
       let mod: Record<string, unknown>
       try {

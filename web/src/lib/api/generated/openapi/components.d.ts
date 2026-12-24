@@ -6,728 +6,385 @@
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
-        EngineNodeAnnotation: {
-            jsonPath?: string;
-            selector?: string;
-            url?: string;
-            label?: string;
-            note?: string;
-            quote?: string;
-            truncated?: boolean;
-            tagName?: string;
-            text?: string;
-            outerHTML?: string;
-        };
-        /** @enum {string} */
-        EngineNodeReferenceKind: "solo" | "github_issue" | "github_pr" | "github_discussion" | "artifact";
-        EngineNodeReplyInput: {
-            text?: string;
-            images?: {
-                data?: string;
-                ref?: string;
-                mimeType?: string;
-                name?: string;
-                /** Format: int64 */
-                sizeBytes?: number;
-                history?: boolean;
-            }[];
-            annotations?: components["schemas"]["EngineNodeAnnotation"][];
-            /** @description Confirms the dialogue and continues the workflow. */
-            force?: boolean;
-            /** @description Interrupts the active session turn before submitting the reply. */
-            abortRunning?: boolean;
-            /** @description Empty or a client-generated UUID. */
-            clientMessageId?: string;
-            references?: {
-                kind: components["schemas"]["EngineNodeReferenceKind"];
-                target: string;
-                /** @description Zero or omitted selects the latest revision of an artifact. */
-                revision?: number;
-            }[];
-        };
-        EngineNodeTurnAcknowledged: {
-            /** @enum {string} */
-            status: "ok";
-        };
-        EngineNodeUnavailable: components["schemas"]["ArtifactError"] & {
-            /** @enum {string} */
-            status?: "shutting_down";
-            grace_remaining_seconds?: number;
-        };
-        RootReadinessReady: {
-            /** @enum {string} */
-            status: "ok";
-            /** @enum {boolean} */
-            ready: true;
-            vnc_preview: boolean;
-            /** @description The abbreviated build commit when available. */
-            commit?: string;
-        };
-        RootReadinessUnavailable: {
-            /** @enum {string} */
-            status: "db_error";
-            /** @enum {boolean} */
-            ready: false;
-            message: string;
-        } | {
-            /** @enum {string} */
-            status: "shutting_down";
-            /** @enum {boolean} */
-            ready: false;
-            message: string;
-            grace_remaining_seconds: number;
-        };
-        RootLiveness: {
-            /** @enum {string} */
-            status: "alive";
-        };
-        /** @description The assembled server supplies the four listed fields. The handler preserves additional fields and null values returned by the registered callback. */
-        RootWorkspaceMaintenanceStatus: ({
-            draining?: boolean;
-            workflowDrivers?: number;
-            soloTurns?: number;
-            safeToStop?: boolean;
-        } & {
-            [key: string]: unknown;
-        }) | null;
-        RootWorkspaceMaintenanceConflict: components["schemas"]["ArtifactError"] & {
-            status: components["schemas"]["RootWorkspaceMaintenanceStatus"];
-        };
-        RootDoctorArtifactSession: {
-            /** Format: uuid */
-            id: string;
-            run_a: string;
-            token_a: string;
-            run_b: string;
-            token_b: string;
-            /** Format: uuid */
-            cleanup_token: string;
-        };
-        TokenPricingTable: {
-            /** @description Currency for all model prices, typically USD or CNY. */
-            currency: string;
-            /** @description Prices keyed by model ID. */
-            models: {
-                [key: string]: components["schemas"]["TokenPricingModel"];
+        AgentCatalogAgent: {
+            acpBackend: string;
+            capabilities?: components["schemas"]["AgentCatalogCapabilities"];
+            credentialBindings?: {
+                [key: string]: string | null;
             };
-            /**
-             * Format: date-time
-             * @description Time the table was last saved.
-             */
-            updatedAt?: string;
-        };
-        /** @description Prices per million tokens for the four usage components. */
-        TokenPricingModel: {
-            /** Format: double */
-            input: number;
-            /** Format: double */
-            output: number;
-            /** Format: double */
-            cacheRead: number;
-            /** Format: double */
-            cacheWrite: number;
-        };
-        TokenPricingTableInput: {
-            /** @description USD or CNY after trimming whitespace and converting to uppercase. An omitted, null or empty value uses USD. */
-            currency?: string | null;
-            /** @description Replacement model prices. Keys are trimmed and blank keys are discarded. An omitted or null map clears the table. */
-            models?: {
-                [key: string]: components["schemas"]["TokenPricingModelInput"];
-            } | null;
-            /**
-             * Format: date-time
-             * @description A supplied timestamp is replaced by the server's saved timestamp.
-             */
-            updatedAt?: string | null;
-        } | null;
-        /** @description Nonnegative finite prices per million tokens. An omitted or null entry or usage component uses zero. */
-        TokenPricingModelInput: {
-            /** Format: double */
-            input?: number | null;
-            /** Format: double */
-            output?: number | null;
-            /** Format: double */
-            cacheRead?: number | null;
-            /** Format: double */
-            cacheWrite?: number | null;
-        } | null;
-        WorkspaceSshGatewayDisabled: {
-            /** @enum {boolean} */
-            enabled: false;
-        };
-        WorkspaceSshGatewayEnabled: {
-            /** @enum {boolean} */
-            enabled: true;
-            host: string;
-            port: number;
-            hostKeyFingerprint: string;
-            adminsOnly: boolean;
-            allowed: boolean;
-            hasKey: boolean;
-        };
-        McpRunRequest: {
-            jsonrpc?: string;
-            /** @description JSON-RPC request ID. A missing or null ID identifies a notification. */
-            id?: unknown;
-            method?: string;
-            /** @description Parameters for the requested MCP method. */
-            params?: unknown;
-        };
-        McpRunResponse: {
-            /** @enum {string} */
-            jsonrpc: "2.0";
-            /** @description JSON-RPC request ID, when available. */
-            id?: unknown;
-            /** @description Result value for the requested method. */
-            result?: unknown;
-            error?: {
-                code: number;
-                message: string;
+            env: {
+                [key: string]: string;
             };
-        };
-        WorkflowCatalogItem: {
-            id: string;
-            name: string;
-            description: string;
-            /** @enum {string} */
-            status: "draft" | "published";
-            version: number;
-            publishedVersion: number;
-            needsRepo: boolean;
-            showOnHome: boolean;
-            /** Format: date-time */
-            updatedAt: string;
-            /** Format: date-time */
-            lastRunAt: string | null;
-        };
-        WorkflowView: components["schemas"]["WorkflowCatalogItem"] & {
-            nodes: components["schemas"]["ImportedWorkflowNode"][];
-            edges: components["schemas"]["StoredWorkflowEdge"][] | null;
-            variables: components["schemas"]["PortableWorkflowVariable"][] | null;
-            language: string;
-            defaults: components["schemas"]["PortableWorkflowDefaults"];
-            publishedSnapshot?: components["schemas"]["WorkflowPublishedSnapshot"];
-        };
-        WorkflowPublishedSnapshot: {
-            version: number;
-            name: string;
-            description: string;
-            nodes: components["schemas"]["ImportedWorkflowNode"][];
-            edges: components["schemas"]["StoredWorkflowEdge"][] | null;
-            language: string;
-        };
-        /** @description Only input, agent and output nodes and success or rollback edges are accepted. Conditional edges are rejected on save, publish and launch. */
-        WorkflowSaveInput: {
-            nodes?: components["schemas"]["PortableWorkflowNode"][] | null;
-            edges?: components["schemas"]["PortableWorkflowEdge"][] | null;
-            variables?: components["schemas"]["PortableWorkflowVariable"][] | null;
-            language?: string;
-            id?: string;
-            name: string;
-            description?: string;
-            needsRepo?: boolean;
-            showOnHome?: boolean;
-            defaults?: components["schemas"]["PortableWorkflowDefaults"];
-        };
-        WorkflowHomeVisibilityInput: {
-            showOnHome: boolean;
-        };
-        WorkflowCopyInput: {
+            files: components["schemas"]["AgentCatalogFile"][] | null;
+            icon?: components["schemas"]["AgentCatalogIcon"];
+            layout: components["schemas"]["AgentCatalogLayout"];
+            mcp: components["schemas"]["AgentCatalogMCPServer"][] | null;
+            modelBinding?: components["schemas"]["AgentCatalogModelBinding"];
             name: string;
         };
-        WorkflowCopyPreview: {
-            suggestedName: string;
-            sourceName: string;
-            sourceId: string;
+        AgentCatalogCapabilities: {
+            tools?: string[];
         };
-        WorkflowSavedGraph: {
-            nodes: components["schemas"]["ImportedWorkflowNode"][];
-            edges: components["schemas"]["StoredWorkflowEdge"][] | null;
-            variables: components["schemas"]["PortableWorkflowVariable"][] | null;
-            language: string;
-        };
-        WorkflowVersionMetadata: {
-            workflowId: string;
+        AgentCatalogCreateInput: components["schemas"]["AgentCatalogSaveInput"] & {
             name: string;
-            description: string;
-            version: number;
-            nodeCount: number;
-            /** @enum {string} */
-            source: "save" | "restore" | "import";
-            restoredFrom?: number;
-            /** Format: date-time */
-            createdAt: string;
-            /** Format: date-time */
-            publishedAt?: string;
-        };
-        ProjectInput: {
-            /** @description Repository name, at most 80 characters after trimming. */
-            name: string;
-            description?: string;
-            /** @description Clone URL, including SSH and scp-style Git URLs. */
-            repoUrl: string;
-            defaultBranch?: string;
-            /** @description The flat workspace directory. An empty value derives the name from the URL. */
-            repoDirName?: string;
-            /** @description Optional workspace credential scoped to this clone URL. */
-            credentialId?: string;
-            commitName?: string;
-            commitEmail?: string;
-        };
-        ProjectView: {
-            id: string;
-            name: string;
-            description?: string;
-            repoUrl: string;
-            defaultBranch?: string;
-            repoDirName?: string;
-            credentialId?: string;
-            commitName?: string;
-            commitEmail?: string;
-            createdBy?: string;
-            /** Format: date-time */
-            lastUsedAt?: string;
-            /** Format: date-time */
-            createdAt: string;
-            /** Format: date-time */
-            updatedAt: string;
-        };
-        ProjectDetail: {
-            project: components["schemas"]["ProjectView"];
-            activeSessions: number;
         };
         AgentCatalogFile: {
-            path: string;
             content: string;
+            path: string;
         };
-        OnboardingBootstrapRequest: {
-            modelConfigurationId: string;
-            modelConfigurationIds?: string[];
-            language?: string;
-            region?: string;
-            repoUrl?: string;
-            repoBranch?: string;
-            repoCredentialId?: string;
-            commitName?: string;
-            commitEmail?: string;
-            agents?: {
-                templateId: string;
-                name?: string;
-                modelConfigurationId?: string;
-                modelConfigurationIds?: string[];
-            }[];
+        AgentCatalogIcon: {
+            color: string;
+            iconId: string;
         };
-        OnboardingBootstrapResult: {
-            agentIds: string[];
-            soloAgentId: string;
-            soloLanguageKept?: boolean;
-            workflowId: string;
-            published: boolean;
-        };
-        TeamBootstrapRequest: {
-            prefix: string;
-            modelConfigurationId: string;
-            modelConfigurationIds?: string[];
-            region?: string;
-            mcp?: components["schemas"]["AgentCatalogMCPServer"][];
-            env?: {
-                [key: string]: string;
-            };
-        };
-        TeamBootstrapSession: {
-            id: string;
-            /** @enum {string} */
-            status: "starting" | "running" | "ready" | "failed";
-            error?: string;
-            prefix?: string;
-            agentNames?: string[];
-            events: {
-                kind: string;
-                message: string;
-                /** Format: date-time */
-                at: string;
-            }[] | null;
-            resources: {
-                /** @enum {string} */
-                kind: "workspace" | "agent";
-                name: string;
-                detail?: string;
-            }[] | null;
-            /** Format: date-time */
-            createdAt: string;
-            /** Format: date-time */
-            updatedAt: string;
-        };
-        AgentCatalogMCPServer: {
-            name: string;
-            url?: string;
-            headers?: {
-                [key: string]: string;
-            };
-            command?: string;
-            args?: string[];
-            env?: {
-                [key: string]: string;
-            };
+        AgentCatalogLayout: {
+            configRoot?: string;
+            workspaceDir?: string;
         };
         AgentCatalogMCPPreset: {
             id: string;
             requiresDesktop: boolean;
             server: components["schemas"]["AgentCatalogMCPServer"];
         };
-        AgentCatalogLayout: {
-            configRoot?: string;
-            workspaceDir?: string;
-        };
-        AgentCatalogIcon: {
-            iconId: string;
-            color: string;
-        };
-        AgentCatalogCapabilities: {
-            interaction: string;
-            tools?: string[];
-            reads?: string[];
-            writes?: {
-                schema: string;
-                required?: boolean;
-            }[];
-            maxRounds?: number;
-        };
-        /** @description Saved execution uses configuration references. Read representations can include existing legacy binding fields. */
-        AgentCatalogModelBinding: {
-            kind: string;
-            configurationId?: string;
-            configurationIds?: string[];
-            allConfigurations?: boolean;
-            credentialId?: string;
-            connectionId?: string;
-            modelId?: string;
-            auxiliaryModelIds?: string[];
-            toolSettings?: {
-                modelRoles?: {
-                    [key: string]: string;
-                };
-                routeProfile?: string;
-                modelEfforts?: {
-                    [key: string]: string;
-                };
-                site?: string;
-            };
-        } | null;
-        AgentCatalogAgent: {
-            name: string;
-            inheritModel: boolean;
-            modelBinding?: components["schemas"]["AgentCatalogModelBinding"];
-            credentialBindings?: {
-                [key: string]: string | null;
-            };
-            acpBackend: string;
-            language?: string;
-            files: components["schemas"]["AgentCatalogFile"][] | null;
-            mcp: components["schemas"]["AgentCatalogMCPServer"][] | null;
-            env: {
-                [key: string]: string;
-            };
-            layout: components["schemas"]["AgentCatalogLayout"];
-            capabilities?: components["schemas"]["AgentCatalogCapabilities"];
-            icon?: components["schemas"]["AgentCatalogIcon"];
-        };
-        AgentCatalogSharedInput: {
-            acpBackend?: string;
-            modelBinding?: components["schemas"]["AgentCatalogModelBinding"];
-            files?: components["schemas"]["AgentCatalogFile"][] | null;
-            mcp?: components["schemas"]["AgentCatalogMCPServer"][] | null;
+        AgentCatalogMCPServer: {
+            args?: string[];
+            command?: string;
             env?: {
                 [key: string]: string;
-            } | null;
-            layout?: components["schemas"]["AgentCatalogLayout"];
-        } | null;
-        AgentCatalogSharedSettings: {
-            acpBackend: string;
-            modelBinding: components["schemas"]["AgentCatalogModelBinding"];
-            files: components["schemas"]["AgentCatalogFile"][];
-            mcp: components["schemas"]["AgentCatalogMCPServer"][];
-            env: {
+            };
+            headers?: {
                 [key: string]: string;
             };
-            layout: components["schemas"]["AgentCatalogLayout"];
+            name: string;
+            url?: string;
+        };
+        /** @description A reference to saved model configurations for this agent. */
+        AgentCatalogModelBinding: {
+            allConfigurations?: boolean;
+            configurationId: string;
+            configurationIds?: string[];
+            /** @enum {string} */
+            kind: "configuration";
+        } | null;
+        AgentCatalogRevision: {
+            author: string;
+            changes: {
+                fromPath?: string;
+                op: string;
+                path: string;
+            }[] | null;
+            /** Format: date-time */
+            createdAt: string;
+            parentSha?: string;
+            reason: string;
+            sha: string;
+            source: string;
         };
         AgentCatalogSaveInput: components["schemas"]["AgentCatalogSharedInput"] & {
-            /** @default true */
-            inheritModel: boolean;
+            acpBackend?: string;
+            capabilities?: components["schemas"]["AgentCatalogCapabilities"];
             credentialBindings?: {
                 [key: string]: string | null;
             };
-            language?: string;
-            capabilities?: components["schemas"]["AgentCatalogCapabilities"];
             icon?: components["schemas"]["AgentCatalogIcon"];
+            modelBinding?: components["schemas"]["AgentCatalogModelBinding"];
             reason?: string;
-        };
-        AgentCatalogCreateInput: components["schemas"]["AgentCatalogSaveInput"] & {
-            name: string;
-            templateId?: string;
         };
         AgentCatalogSaveResult: {
             /** @enum {string} */
             status: "saved";
-            language: string;
         };
-        AgentCatalogRoleTemplate: {
-            id: string;
-            embedName: string;
-            roleLabelZh: string;
-            capabilities?: components["schemas"]["AgentCatalogCapabilities"];
+        AgentCatalogSharedInput: {
+            env?: {
+                [key: string]: string;
+            } | null;
+            files?: components["schemas"]["AgentCatalogFile"][] | null;
+            layout?: components["schemas"]["AgentCatalogLayout"];
+            mcp?: components["schemas"]["AgentCatalogMCPServer"][] | null;
+        } | null;
+        AgentCatalogSharedSettings: {
+            env: {
+                [key: string]: string;
+            };
+            files: components["schemas"]["AgentCatalogFile"][];
+            layout: components["schemas"]["AgentCatalogLayout"];
+            mcp: components["schemas"]["AgentCatalogMCPServer"][];
         };
-        AgentCatalogRevision: {
-            sha: string;
-            parentSha?: string;
+        ArtifactContent: {
+            content: string;
             /** Format: date-time */
             createdAt: string;
-            author: string;
-            source: string;
-            reason: string;
-            changes: {
-                path: string;
-                op: string;
-                fromPath?: string;
-            }[] | null;
+            etag: string;
+            id: string;
+            kind: string;
+            mimeType: string;
+            name: string;
+            revision: number;
+            sessionId: string;
+            sha256: string;
+            sizeBytes: number;
+            /** Format: date-time */
+            updatedAt?: string;
         };
-        NotificationItem: {
-            runId: string;
+        /**
+         * @description Lightweight artifact metadata without the content body. Sessions return
+         *     an empty list when the product does not support artifacts.
+         */
+        ArtifactListItem: {
+            /** Format: date-time */
+            createdAt: string;
+            id: string;
+            kind: string;
+            name: string;
+            sessionId: string;
+            /** @description Title of the owning session, omitted when empty */
+            sessionTitle?: string;
+            sizeBytes: number;
+        };
+        ArtifactMetadata: {
+            /** Format: date-time */
+            createdAt: string;
+            id: string;
+            kind: string;
+            mimeType?: string;
+            name: string;
+            revision: number;
+            sessionId: string;
+            sessionTitle?: string;
+            sha256?: string;
+            sizeBytes: number;
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        ArtifactPaginatedResponse: components["schemas"]["PaginatedResponseBase"] & {
+            /** @description Always an array; empty results are `[]` not `null` */
+            items: components["schemas"]["ArtifactListItem"][];
+        };
+        ArtifactReferenceCandidate: {
             /** @enum {string} */
-            status: "completed" | "failed";
+            fileKind: "markdown" | "json" | "yaml" | "html" | "image" | "text" | "video" | "audio" | "pdf" | "file";
+            /** @enum {string} */
+            kind: "artifact";
+            source?: string;
+            target: string;
             title: string;
-            /** @description The display title substitutes the workflow or run identifier for progress wording. */
-            titleNeutral: boolean;
-            workflowName: string;
-            /** @description RFC 3339 timestamp, or an empty string when unavailable. */
-            startedAt: string;
-            /** @description RFC 3339 approximation based on the start and recorded duration, or an empty string when unavailable. */
-            finishedApprox: string;
-            unread: boolean;
-            /** @description The run finished at or before the account baseline, so it is read without an explicit marker. */
-            beforeBaseline: boolean;
         };
-        NotificationPage: {
-            items: components["schemas"]["NotificationItem"][];
-            page: number;
-            pageSize: number;
-            /**
-             * Format: int64
-             * @description Count matching the selected read filter.
-             */
-            total: number;
-            /** Format: int64 */
-            allCount: number;
-            /** Format: int64 */
-            unreadCount: number;
-            /** Format: int64 */
-            readCount: number;
+        ArtifactVersion: {
+            artifactId: string;
+            /** Format: date-time */
+            createdAt: string;
+            kind: string;
+            mimeType?: string;
+            revision: number;
+            sessionId: string;
+            sha256?: string;
+            sizeBytes: number;
         };
-        MarkNotificationReadInput: {
-            /** @description Run identifier with surrounding whitespace removed. A nonempty identifier is required. */
-            runId: string;
-        };
-        NotificationMarkResult: {
-            /** @enum {string} */
-            status: "ok";
+        ArtifactVersionContent: {
+            artifactId: string;
+            content: string;
+            /** Format: date-time */
+            createdAt: string;
+            kind: string;
+            mimeType: string;
+            revision: number;
+            sessionId: string;
+            sha256: string;
+            sizeBytes: number;
         };
         AuditEvent: {
+            action: string;
+            actor: string;
+            /**
+             * @description Attribution class resolved when the event is recorded.
+             * @enum {string}
+             */
+            callerKind: "member" | "apikey" | "system" | "external";
             id: string;
             /** Format: date-time */
             occurredAt: string;
-            actor: string;
-            unattributable: boolean;
-            /** @description Attribution class such as member, apikey, system or external. Old entries may carry an empty string. */
-            callerKind: string;
-            action: string;
-            resourceType: string;
-            resourceId: string;
-            /** @description Resource type and ID joined by a slash when both are present. */
-            resource: string;
-            /** @description Empty when there is no associated run. */
-            runId: string;
-            /** @description Empty when there is no associated node. */
-            nodeId: string;
             outcome: string;
-            summary: string;
             payload: {
                 [key: string]: unknown;
             } | null;
+            /** @description Resource type and ID joined by a slash when both are present. */
+            resource: string;
+            resourceId: string;
+            resourceType: string;
+            /** @description Empty when there is no associated session. */
+            sessionId: string;
+            summary: string;
+            unattributable: boolean;
+        };
+        AuditFacetResource: {
+            resource: string;
+            resourceId: string;
+            resourceType: string;
+        };
+        AuditFacetSession: {
+            failed: boolean;
+            label: string;
+            mcp: boolean;
+            sessionId: string;
+        };
+        AuditFacets: {
+            resources: components["schemas"]["AuditFacetResource"][];
+            sessions: components["schemas"]["AuditFacetSession"][];
+        };
+        AuditPage: {
+            hasMore: boolean;
+            items: components["schemas"]["AuditEvent"][];
+            page: number;
+            pageSize: number;
+            stats: components["schemas"]["AuditStats"];
+            /** Format: int64 */
+            total: number;
         };
         AuditStats: {
             /** Format: int64 */
-            total: number;
+            fail: number;
             /** Format: int64 */
             mcp: number;
             /** Format: int64 */
-            fail: number;
-        };
-        AuditPage: {
-            items: components["schemas"]["AuditEvent"][];
-            /** Format: int64 */
             total: number;
-            page: number;
-            pageSize: number;
-            hasMore: boolean;
-            stats: components["schemas"]["AuditStats"];
         };
-        AuditFacetRun: {
-            runId: string;
-            label: string;
-            failed: boolean;
-            mcp: boolean;
-        };
-        AuditFacetNode: {
-            nodeId: string;
-            label: string;
-        };
-        AuditFacetResource: {
-            resourceType: string;
-            resourceId: string;
-            resource: string;
-        };
-        AuditFacets: {
-            runs: components["schemas"]["AuditFacetRun"][];
-            nodes: components["schemas"]["AuditFacetNode"][];
-            resources: components["schemas"]["AuditFacetResource"][];
-        };
-        SoloSessionRecord: {
-            id: string;
-            userId: string;
-            title: string;
-            agentName: string;
-            agentLanguage: string;
-            initialModelId?: string;
-            initialConfigurationId?: string;
-            currentModelId?: string;
-            currentModelSet?: boolean;
-            currentConfigurationId?: string;
-            reasoningEffort: string;
-            serviceTier: string;
-            modelNotice?: string;
-            repos?: components["schemas"]["SoloSessionRepository"][];
-            sandboxId?: number;
-            /** @enum {string} */
-            status: "starting" | "running" | "stopping" | "stopped" | "closed" | "error";
+        /** @enum {string} */
+        BuiltinReferenceSearchLane: "conversation" | "github" | "discussion" | "artifact";
+        CodexDeviceLoginPoll: {
+            /** @description Existing display name on an alias conflict. */
+            alias?: string;
+            credential?: components["schemas"]["InstallationCredentialView"];
+            email?: string;
+            /** @description Application or provider error code. */
             error?: string;
-            keepAlive: boolean;
-            restarts: number;
-            /** Format: date-time */
-            lastActiveAt?: string;
+            /** @description Remaining seconds when pending. */
+            expiresIn?: number;
+            /** @description Seconds before polling again when pending. */
+            interval?: number;
+            /** @enum {string} */
+            status: "pending" | "success" | "denied" | "expired" | "error";
+            /** @description Returned as true when an existing account was refreshed. */
+            updated?: boolean;
+        };
+        CodexDeviceLoginStatus: {
+            enabled: boolean;
+        };
+        ConversationAgentCapabilities: {
+            tools?: string[];
+        };
+        ConversationDeliveredAttachment: {
+            artifactId: string;
+            caption?: string;
+            kind: string;
+            mimeType?: string;
+            name: string;
+            revision: number;
+            sizeBytes: number;
+        };
+        ConversationEnvironmentKey: {
+            key: string;
+            /** @description Typically credential, repository, agent, platform or system. */
+            source: string;
+        };
+        /** @description Omitted or null choices keep their applicable current settings. Explicit empty choices request the defaults. */
+        ConversationModelInput: {
+            configurationId?: string | null;
+            modelId?: string | null;
+            reasoningEffort?: string | null;
+            serviceTier?: string | null;
+        } | null;
+        ConversationQueueAcknowledged: {
+            /** @enum {boolean} */
+            ok: true;
+        };
+        ConversationQueueEmbedInvalid: {
+            /** @enum {string} */
+            code: "embed_session_invalid";
+            /** @enum {string} */
+            id?: "Identity.EmbedSessionInvalid";
+            /** @enum {string} */
+            kind?: "Unauthorized";
+            message: string;
+        };
+        ConversationQueueOrder: {
+            ids?: string[] | null;
+        } | null;
+        ConversationQueueSteered: {
+            /** @enum {string} */
+            steer: "joined" | "next" | "queued";
+        };
+        ConversationRecord: {
+            agentName: string;
+            avatar: components["schemas"]["SessionAvatar"];
             /** Format: date-time */
             closedAt?: string;
             /** Format: date-time */
             createdAt: string;
+            currentConfigurationId?: string;
+            /** @description An empty or omitted ID selects the primary model. */
+            currentModelId?: string;
+            error?: string;
+            id: string;
+            initialConfigurationId?: string;
+            initialModelId?: string;
+            /** Format: date-time */
+            lastActiveAt?: string;
+            projectId: string;
+            reasoningEffort: string;
+            repos?: components["schemas"]["ConversationRepository"][];
+            restarts: number;
+            sandboxId?: number;
+            serviceTier: string;
+            sourceSessionId?: string;
+            spaceId: string;
+            /** @enum {string} */
+            status: "starting" | "running" | "closing" | "closed" | "error";
+            taskId: string;
+            title: string;
             /** Format: date-time */
             updatedAt: string;
+            userId: string;
+            workDir: string;
+            workspaceDeleted?: boolean;
+            /** @enum {string} */
+            workspaceKind: "default" | "isolated";
         };
-        SoloSavedMessage: {
-            id: string;
-            sessionId: string;
-            turnId?: string;
+        ConversationReferenceCandidate: {
+            /** @enum {string} */
+            kind: "conversation";
             /** Format: date-time */
-            createdAt: string;
-            /** @enum {string} */
-            role: "user" | "assistant" | "system";
-            content: string;
-            /** @enum {string} */
-            status?: "ok" | "failed" | "stopped" | "context_new" | "context_compact";
-            error?: string;
-            /** Format: int64 */
-            durationMs?: number;
-            images?: components["schemas"]["SoloSubmitImage"][];
-            annotations?: components["schemas"]["SoloSubmitAnnotation"][];
-            /** @description Original ACP event JSON in saved order. Payloads are provider-specific. */
-            events?: unknown[];
-            eventsTruncated?: boolean;
-            files?: components["schemas"]["SoloDeliveredAttachment"][];
-            references?: components["schemas"]["SoloSavedReference"][];
-            questions?: components["schemas"]["SoloSavedQuestion"][];
-            forms?: components["schemas"]["SoloSavedForm"][];
-            usage?: components["schemas"]["SoloSavedTokenUsage"];
-            usageByModel?: {
-                [key: string]: components["schemas"]["SoloSavedModelUsage"];
-            };
-            execution?: components["schemas"]["SoloSavedExecution"];
-        };
-        SoloSavedMessagesPage: {
-            messages: components["schemas"]["SoloSavedMessage"][];
-            hasMore: boolean;
-        };
-        SoloDeliveredAttachment: {
-            artifactId: string;
-            revision: number;
-            name: string;
-            kind: string;
-            mimeType?: string;
-            sizeBytes: number;
-            caption?: string;
-        };
-        SoloSavedReference: {
-            id: string;
-            kind: string;
+            lastActiveAt?: string;
+            status: string;
             target: string;
             title: string;
-            url?: string;
-            anchor?: string;
-            messages?: number;
+        };
+        ConversationRepository: {
+            branch?: string;
+            name: string;
+            position: number;
+            repoDirName: string;
+            repoUrl: string;
+            repositoryId: string;
+        };
+        ConversationResidentView: {
+            connected: boolean;
+            containerStatus?: string;
             /** Format: date-time */
-            createdAt: string;
-            /** @enum {string} */
-            state?: "open" | "closed" | "merged";
-            /** @enum {string} */
-            access?: "ok" | "denied" | "unchecked";
+            createdAt?: string;
+            /** Format: date-time */
+            destroyAt?: string;
             error?: string;
+            externalSessions?: number;
+            hasCodeServer: boolean;
+            id: number;
+            keepAlive: boolean;
+            /** Format: date-time */
+            modelActiveAt?: string;
+            name: string;
+            paused?: boolean;
+            recoveryKind?: string;
+            status: string;
         };
-        SoloSavedQuestion: {
-            id: string;
-            prompt: string;
-            allowMultiple?: boolean;
-            options: {
-                id: string;
-                label: string;
-                recommended?: boolean;
-                demoHtml?: string;
-            }[] | null;
-        };
-        SoloSavedForm: {
-            title?: string;
-            fields: {
-                name: string;
-                label: string;
-                /** @enum {string} */
-                type?: "text" | "url";
-                placeholder?: string;
-                value?: string;
-                required?: boolean;
-                why?: string;
-            }[] | null;
-        };
-        SoloSavedTokenUsage: {
-            /** Format: int64 */
-            inputTokens: number;
-            /** Format: int64 */
-            outputTokens: number;
-            /** Format: int64 */
-            cacheReadTokens: number;
-            /** Format: int64 */
-            cacheWriteTokens: number;
-        };
-        SoloSavedModelUsage: {
-            /** Format: int64 */
-            inputTokens: number;
-            /** Format: int64 */
-            outputTokens: number;
-            /** Format: int64 */
-            cacheReadTokens: number;
-            /** Format: int64 */
-            cacheWriteTokens: number;
-            /** @enum {string} */
-            source?: "upstream" | "via ACP_BRIDGE_MODEL" | "unknown";
-            filled?: boolean;
-        };
-        SoloSavedExecution: {
+        ConversationSavedExecution: {
             agentName: string;
             backend: string;
             configurationId?: string;
@@ -737,394 +394,441 @@ export interface components {
             /** Format: date-time */
             startedAt: string;
         };
-        SoloEnvironmentKey: {
-            key: string;
-            /** @description Typically credential, project, agent, platform or system. */
-            source: string;
+        ConversationSavedForm: {
+            fields: {
+                label: string;
+                name: string;
+                placeholder?: string;
+                required?: boolean;
+                /** @enum {string} */
+                type?: "text" | "url";
+                value?: string;
+                why?: string;
+            }[] | null;
+            title?: string;
+        };
+        ConversationSavedMessage: {
+            annotations?: components["schemas"]["ConversationSubmitAnnotation"][];
+            content: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: int64 */
+            durationMs?: number;
+            error?: string;
+            /** @description Original ACP event JSON in saved order. Payloads are provider-specific. */
+            events?: unknown[];
+            execution?: components["schemas"]["ConversationSavedExecution"];
+            files?: components["schemas"]["ConversationDeliveredAttachment"][];
+            forms?: components["schemas"]["ConversationSavedForm"][];
+            id: string;
+            images?: components["schemas"]["ConversationSubmitImage"][];
+            questions?: components["schemas"]["ConversationSavedQuestion"][];
+            references?: components["schemas"]["ConversationSavedReference"][];
+            /** @enum {string} */
+            role: "user" | "assistant" | "system";
+            sessionId: string;
+            /** @enum {string} */
+            status?: "ok" | "failed" | "stopped" | "context_new" | "context_compact";
+            turnId?: string;
+            usage?: components["schemas"]["ConversationSavedTokenUsage"];
+            usageByModel?: {
+                [key: string]: components["schemas"]["ConversationSavedModelUsage"];
+            };
+        };
+        ConversationSavedMessagesPage: {
+            hasMore: boolean;
+            messages: components["schemas"]["ConversationSavedMessage"][];
+        };
+        ConversationSavedModelUsage: {
+            /** Format: int64 */
+            cacheReadTokens: number;
+            /** Format: int64 */
+            cacheWriteTokens: number;
+            filled?: boolean;
+            /** Format: int64 */
+            inputTokens: number;
+            /** Format: int64 */
+            outputTokens: number;
+            /** @enum {string} */
+            source?: "upstream" | "via ACP_BRIDGE_MODEL" | "unknown";
+        };
+        ConversationSavedQuestion: {
+            allowMultiple?: boolean;
+            id: string;
+            options: {
+                demoHtml?: string;
+                id: string;
+                label: string;
+                recommended?: boolean;
+            }[] | null;
+            prompt: string;
+        };
+        ConversationSavedReference: {
+            /** @enum {string} */
+            access?: "ok" | "denied" | "unchecked";
+            anchor?: string;
+            /** Format: date-time */
+            createdAt: string;
+            error?: string;
+            id: string;
+            kind: string;
+            messages?: number;
+            /** @enum {string} */
+            state?: "open" | "closed" | "merged";
+            target: string;
+            title: string;
+            url?: string;
+        };
+        ConversationSavedTokenUsage: {
+            /** Format: int64 */
+            cacheReadTokens: number;
+            /** Format: int64 */
+            cacheWriteTokens: number;
+            /** Format: int64 */
+            inputTokens: number;
+            /** Format: int64 */
+            outputTokens: number;
+        };
+        ConversationSubmitAnnotation: {
+            jsonPath?: string;
+            label?: string;
+            note?: string;
+            outerHTML?: string;
+            quote?: string;
+            selector?: string;
+            tagName?: string;
+            text?: string;
+            truncated?: boolean;
+            url?: string;
+        };
+        /** @description An attachment with inline base64 data or a stored blob reference. */
+        ConversationSubmitImage: {
+            data?: string;
+            history?: boolean;
+            mimeType?: string;
+            name?: string;
+            ref?: string;
+            /** Format: int64 */
+            sizeBytes?: number;
+        };
+        ConversationSubmitInput: {
+            annotations?: components["schemas"]["ConversationSubmitAnnotation"][] | null;
+            /**
+             * Format: uuid
+             * @description Idempotency key scoped to the session. Look up its receipt before retrying an interrupted submission.
+             */
+            clientMessageId: string;
+            images?: components["schemas"]["ConversationSubmitImage"][] | null;
+            references?: components["schemas"]["ConversationSubmitReference"][] | null;
+            steer?: boolean;
+            text?: string;
+        };
+        ConversationSubmitReference: {
+            kind: ("conversation" | "github_issue" | "github_pr" | "github_discussion" | "artifact") | components["schemas"]["ReferenceExtensionId"];
+            /** @description An artifact revision to pin. The current revision is used when a positive revision is not supplied. */
+            revision?: number;
+            target: string;
+        };
+        ConversationSubmitWaiting: {
+            /**
+             * Format: uuid
+             * @description Server-assigned message ID, stable across retries with the same clientMessageId.
+             */
+            userMsgId: string;
+            /** @description Pending count when this turn joins the queue. It includes this turn and excludes the active turn. */
+            waiting: number;
+        };
+        ConversationTaskInfo: {
+            usage: components["schemas"]["ConversationTaskUsage"];
+        };
+        ConversationTaskUsage: {
+            byModel?: {
+                [key: string]: components["schemas"]["ModelTokenUsage"];
+            };
+            /** Format: int64 */
+            cacheReadTokens: number;
+            /** Format: int64 */
+            cacheWriteTokens: number;
+            /**
+             * Format: double
+             * @description Present for a priced share of usage or a complete reported zero.
+             */
+            cost?: number;
+            currency: string;
+            incomplete: boolean;
+            /** Format: int64 */
+            inputTokens: number;
+            /** Format: int64 */
+            outputTokens: number;
+            reported: boolean;
+            /** Format: int64 */
+            total: number;
+            /**
+             * Format: int64
+             * @description Omitted when all tokens are priced, including reported zero.
+             */
+            unpricedTotal?: number;
         };
         /**
          * @description A server message's queue or saved state. Absent means no evidence in this session, not authorization to resend. Unknown means recovery is pending.
          * @enum {string}
          */
-        SoloTurnState: "unknown" | "pending" | "queued" | "active" | "recorded" | "succeeded" | "failed" | "stopped" | "joined" | "absent";
-        SoloSessionView: {
-            id: string;
-            userId: string;
-            title: string;
+        ConversationTurnState: "unknown" | "pending" | "queued" | "active" | "recorded" | "succeeded" | "failed" | "stopped" | "joined" | "absent";
+        ConversationView: {
             agentName: string;
-            agentLanguage: string;
-            initialModelId?: string;
-            initialConfigurationId?: string;
-            currentModelId?: string;
-            currentModelSet?: boolean;
-            currentConfigurationId?: string;
-            reasoningEffort: string;
-            serviceTier: string;
-            modelNotice?: string;
-            repos?: components["schemas"]["SoloSessionRepository"][];
-            sandboxId?: number;
-            /** @enum {string} */
-            status: "starting" | "running" | "stopping" | "stopped" | "closed" | "error";
-            error?: string;
-            keepAlive: boolean;
-            restarts: number;
+            avatar: components["schemas"]["SessionAvatar"];
+            backend?: string;
             /** Format: date-time */
-            lastActiveAt?: string;
+            backupAt?: string;
+            /** Format: int64 */
+            backupSize?: number;
+            busy: boolean;
+            capabilities?: components["schemas"]["ConversationAgentCapabilities"];
             /** Format: date-time */
             closedAt?: string;
             /** Format: date-time */
             createdAt: string;
+            currentConfigurationId?: string;
+            /** @description An empty or omitted ID selects the primary model. */
+            currentModelId?: string;
+            defaultReasoningEffort?: string;
+            error?: string;
+            id: string;
+            idleReclaimExempt?: boolean;
+            initialConfigurationId?: string;
+            initialModelId?: string;
             /** Format: date-time */
-            updatedAt: string;
-            busy: boolean;
-            waiting: number;
-            /** @description Delivery IDs of user replies awaiting workflow dispatch. Present on session detail reads by a workflow writer. An empty array confirms none are pending. */
-            workflowPendingIds?: string[];
+            lastActiveAt?: string;
+            model?: string;
+            projectId: string;
+            reasoningEffort: string;
+            reasoningEfforts: string[];
+            repos?: components["schemas"]["ConversationRepository"][];
+            restarts: number;
+            sandbox?: components["schemas"]["ConversationResidentView"];
+            sandboxId?: number;
+            serviceTier: string;
+            serviceTiers: string[];
+            skills?: string[];
+            sourceSessionId?: string;
+            spaceId: string;
+            /** @enum {string} */
+            status: "starting" | "running" | "closing" | "closed" | "error";
+            steerable?: boolean;
+            taskId: string;
+            title: string;
             /** @description Present only when turnId is supplied. Keys are server user message IDs. */
             turnStates?: {
-                [key: string]: components["schemas"]["SoloTurnState"];
+                [key: string]: components["schemas"]["ConversationTurnState"];
             };
-            sandbox?: components["schemas"]["SoloResidentView"];
-            artifactRunId?: string;
-            capabilities?: components["schemas"]["SoloAgentCapabilities"];
-            reasoningEfforts: string[];
-            defaultReasoningEffort?: string;
-            serviceTiers: string[];
-            steerable?: boolean;
-            idleReclaimExempt?: boolean;
-            backend?: string;
-            model?: string;
-            skills?: string[];
-            /** Format: int64 */
-            backupSize?: number;
             /** Format: date-time */
-            backupAt?: string;
-        };
-        SoloSessionRepository: {
-            position: number;
-            projectId: string;
-            name: string;
-            repoUrl: string;
-            repoDirName: string;
-            branch?: string;
-        };
-        SoloResidentView: {
-            id: number;
-            name: string;
-            status: string;
-            containerStatus?: string;
-            connected: boolean;
-            hasCodeServer: boolean;
-            paused?: boolean;
-            error?: string;
-            /** Format: date-time */
-            createdAt?: string;
-            recoveryKind?: string;
-            /** Format: date-time */
-            modelActiveAt?: string;
-            /** Format: date-time */
-            destroyAt?: string;
-            externalSessions?: number;
-        };
-        SoloAgentCapabilities: {
-            /** @enum {string} */
-            interaction: "clarify" | "auto";
-            tools?: string[];
-            reads?: string[];
-            writes?: {
-                schema: string;
-                required?: boolean;
-            }[];
-            maxRounds?: number;
-        };
-        /** @description An empty body or empty JSON value. The operation uses the newest successful backup. */
-        SoloResumeInput: Record<string, never> | null;
-        /** @description Omitted or null choices keep their applicable current settings. Explicit empty choices request the defaults. */
-        SoloModelInput: {
-            configurationId?: string | null;
-            modelId?: string | null;
-            reasoningEffort?: string | null;
-            serviceTier?: string | null;
-        } | null;
-        SoloSubmitInput: {
-            /**
-             * Format: uuid
-             * @description Optional correlation ID echoed in queued and active items for a regular turn.
-             */
-            clientMessageId?: string;
-            text?: string;
-            images?: components["schemas"]["SoloSubmitImage"][] | null;
-            annotations?: components["schemas"]["SoloSubmitAnnotation"][] | null;
-            references?: components["schemas"]["SoloSubmitReference"][] | null;
-            steer?: boolean;
-        } | null;
-        /** @description An attachment with inline base64 data or a stored blob reference. */
-        SoloSubmitImage: {
-            mimeType?: string;
-            data?: string;
-            ref?: string;
-            name?: string;
-            /** Format: int64 */
-            sizeBytes?: number;
-            history?: boolean;
-        };
-        SoloSubmitAnnotation: {
-            jsonPath?: string;
-            selector?: string;
-            url?: string;
-            label?: string;
-            note?: string;
-            quote?: string;
-            truncated?: boolean;
-            tagName?: string;
-            text?: string;
-            outerHTML?: string;
-        };
-        SoloSubmitReference: {
-            /** @enum {string} */
-            kind: "solo" | "github_issue" | "github_pr" | "github_discussion" | "artifact";
-            target: string;
-            /** @description An artifact revision to pin. The current revision is used when a positive revision is not supplied. */
-            revision?: number;
-        };
-        SoloSubmitWaiting: {
-            /**
-             * @description Admission stage for a correlated request. The scheduler can accept a request before the queue sees it.
-             * @enum {string}
-             */
-            admission?: "queue" | "scheduler";
-            /** @description Server-assigned user message ID when the request supplied a clientMessageId. */
-            userMsgId?: string;
-            /** @description Pending count when this turn joins the queue. It includes this turn and excludes the active turn. */
+            updatedAt: string;
+            userId: string;
             waiting: number;
-        };
-        SoloQueueOrder: {
-            ids?: string[] | null;
-        } | null;
-        SoloQueueAcknowledged: {
-            /** @enum {boolean} */
-            ok: true;
-        };
-        SoloQueueSteered: {
+            workDir: string;
+            workspaceDeleted?: boolean;
             /** @enum {string} */
-            steer: "joined" | "next" | "queued";
+            workspaceKind: "default" | "isolated";
         };
-        SoloQueueEmbedInvalid: {
-            /** @enum {string} */
-            code: "embed_session_invalid";
-            /** @enum {string} */
-            error: "invalid_session";
-            message: string;
-        };
-        SandboxView: {
-            id: number;
-            name: string;
-            profile: string;
-            purpose: string;
-            status: string;
-            repoUrl?: string;
-            runId?: string;
-            workflowId?: string;
-            workflowName?: string;
-            nodeId?: string;
-            threadId?: string;
-            shared?: boolean;
-            error?: string;
+        EmbedTicket: {
             /** Format: date-time */
-            lastActiveAt?: string;
-            /** Format: date-time */
-            modelActiveAt?: string;
-            recoveryKind?: string;
-            cleanupPending?: boolean;
-            /**
-             * Format: date-time
-             * @description Earliest idle reclamation deadline when available.
-             */
-            destroyAt?: string;
-            /** Format: date-time */
-            createdAt: string;
-            /** Format: date-time */
-            updatedAt: string;
-            containerStatus: string;
-            busy: boolean;
-            connected: boolean;
-            hasCodeServer: boolean;
-            hasAcp: boolean;
-            /** @description Direct sandbox login password when configured. */
-            password?: string;
-            /** @description Public session, IDE and SSH endpoints available in the detail response. */
-            endpoints?: {
-                [key: string]: string;
-            };
-            /** @enum {string} */
-            endpointTransport?: "gateway";
+            expiresAt: string;
+            sessionId: string;
+            ticket: string;
         };
-        SandboxCapacity: {
-            used: number;
-            limit: number;
-        };
-        SandboxStopResult: {
-            /** @enum {string} */
-            status: "stopped";
-        };
-        SandboxCleanupResult: {
-            destroyed: number;
-            skipped: number;
-        };
-        SandboxDestroyResult: {
-            /** @enum {string} */
-            status: "deleted";
-        };
-        RunNodeSandboxResult: components["schemas"]["SandboxView"] | {
-            /** @enum {boolean} */
-            found: false;
-        };
-        SandboxDesktopStatus: {
-            /** @description Current bundle mode such as desktop or browser. */
-            mode: string;
-            shellReady: boolean;
-            agentActive: boolean;
-            /** @description Current desktop controller such as user or agent. */
-            holder: string;
-            expiresAt?: string;
-            fallbackReason?: string;
-            apps: string[];
-        };
-        SandboxLogView: {
-            content: string;
-            live: boolean;
-            found: boolean;
-            /**
-             * @description Registered apperr.Code present on a log read failure.
-             * @enum {string}
-             */
-            code?: "sandbox_log_unavailable";
-            message?: string;
-            error?: string;
-        };
-        /** @enum {string} */
-        ReferenceSearchLane: "solo" | "github" | "discussion" | "artifact";
-        SoloReferenceCandidate: {
-            /** @enum {string} */
-            kind: "solo";
-            target: string;
-            title: string;
-            status: string;
-            /** Format: date-time */
-            lastActiveAt?: string;
-        };
-        GitHubReferenceCandidate: {
-            /** @enum {string} */
-            kind: "github_issue" | "github_pr" | "github_discussion";
-            target: string;
-            title: string;
-            state: string;
-            url: string;
-            comments: number;
-            updatedAt: string;
-            repo: string;
-            number: number;
-        };
-        ArtifactReferenceCandidate: {
-            /** @enum {string} */
-            kind: "artifact";
-            target: string;
-            title: string;
-            /** @enum {string} */
-            fileKind: "markdown" | "json" | "yaml" | "html" | "image" | "text" | "video" | "audio" | "pdf" | "file";
-            source?: string;
-        };
-        ReferenceSearchError: {
-            /** @description Registered apperr.Code identifier */
+        Error: {
+            /** @description Stable error code or a forwarded upstream code. */
             code: string;
+            /** @description Owner-qualified identifier for registered codes. */
+            id?: string;
+            /** @description General error category for registered codes. */
+            kind?: string;
             message: string;
             params?: {
                 [key: string]: unknown;
             };
-            reason: string;
+        };
+        ExtensionReferenceCandidate: {
+            kind: components["schemas"]["ReferenceExtensionId"];
+            subtitle?: string;
+            target: string;
+            title: string;
+        };
+        GitHubDeviceLoginPoll: {
+            /** @description Existing display name on an alias conflict. */
+            alias?: string;
+            credential?: components["schemas"]["InstallationCredentialView"];
+            /** @description Application or provider error code. */
+            error?: string;
+            /** @description Remaining seconds when pending. */
+            expiresIn?: number;
+            githubLogin?: string;
+            /** @description Seconds before polling again when pending. */
+            interval?: number;
+            scopeWarning?: boolean;
+            scopes?: string[];
+            /** @enum {string} */
+            status: "pending" | "authorized" | "denied" | "expired" | "error";
+            /** @description Returned as true when an existing account was refreshed. */
+            updated?: boolean;
+        };
+        GitHubDeviceLoginStatus: {
+            enabled: boolean;
+            host: string;
+            scopes: string[];
+        };
+        GitHubReferenceCandidate: {
+            comments: number;
+            /** @enum {string} */
+            kind: "github_issue" | "github_pr" | "github_discussion";
+            number: number;
+            repo: string;
+            state: string;
+            target: string;
+            title: string;
+            updatedAt: string;
+            url: string;
+        };
+        GlobalTokenStats: {
+            accounting: components["schemas"]["TokenAccountingStatus"];
+            bucketWidth: string;
+            composition: components["schemas"]["TokenStatsComposition"];
+            currency: string;
+            empty: boolean;
+            filterOptions: components["schemas"]["GlobalTokenStatsFilterOptions"];
+            kpi: components["schemas"]["GlobalTokenStatsKPI"];
+            modelRanking: components["schemas"]["TokenStatsModel"][];
+            modelTrends: components["schemas"]["GlobalTokenStatsSeries"][];
+            phases: components["schemas"]["GlobalTokenStatsNamedBucket"][];
+            prevTrend: components["schemas"]["TokenStatsTrendBucket"][];
+            range: components["schemas"]["GlobalTokenStatsRange"];
+            sources: components["schemas"]["GlobalTokenStatsNamedBucket"][];
+            statuses: components["schemas"]["GlobalTokenStatsNamedBucket"][];
+            timezone: string;
+            tree: components["schemas"]["GlobalTokenStatsTreeNode"][];
+            trend: components["schemas"]["TokenStatsTrendBucket"][];
+            unpricedModels: string[];
+            /** @description Seven weekdays, starting Monday, each containing 24 local-hour totals. */
+            weekHour: number[][];
+            window: string;
+        };
+        GlobalTokenStatsFilterOption: {
+            key: string;
+            name: string;
+        };
+        GlobalTokenStatsFilterOptions: {
+            models: components["schemas"]["GlobalTokenStatsFilterOption"][];
+        };
+        GlobalTokenStatsKPI: {
+            /** Format: double */
+            cacheHitRate: number;
             /** Format: int64 */
-            retryAfterMs?: number;
+            cacheReadTokens: number;
+            /** Format: int64 */
+            cacheWriteTokens: number;
+            /** Format: int64 */
+            conversationTotal: number;
+            /** Format: double */
+            cost: number;
+            /** Format: double */
+            costDeltaPct?: number;
+            /** Format: double */
+            deltaPct?: number;
+            eventCount: number;
+            /** Format: int64 */
+            failedTotal: number;
+            /** Format: int64 */
+            inputTokens: number;
+            modelCount: number;
+            /** Format: int64 */
+            outputTokens: number;
+            /** Format: double */
+            prevCost?: number;
+            /** Format: int64 */
+            prevTotal?: number;
+            threadCount: number;
+            /** Format: int64 */
+            total: number;
+            /** Format: int64 */
+            unpricedTotal: number;
         };
-        ReferenceSearchResult: {
-            lane: components["schemas"]["ReferenceSearchLane"];
-            items: (components["schemas"]["SoloReferenceCandidate"] | components["schemas"]["GitHubReferenceCandidate"] | components["schemas"]["ArtifactReferenceCandidate"])[];
-            total?: number;
-            nextPage?: number;
-            incomplete?: boolean;
-            source?: string;
-            hint?: string;
-            rateLimit?: {
-                remaining: number;
-                /** Format: date-time */
-                resetAt: string;
-            };
-            /** @description Available GitHub issue and pull request counts for the query. */
-            counts?: {
-                issue?: number;
-                pr?: number;
-            };
-            error?: components["schemas"]["ReferenceSearchError"];
+        GlobalTokenStatsNamedBucket: {
+            /** Format: int64 */
+            cacheReadTokens?: number;
+            /** Format: int64 */
+            cacheWriteTokens?: number;
+            /** Format: double */
+            cost?: number;
+            count?: number;
+            /** Format: int64 */
+            inputTokens?: number;
+            key?: string;
+            name: string;
+            other?: boolean;
+            /** Format: int64 */
+            outputTokens?: number;
+            /** Format: int64 */
+            total: number;
         };
-        IdentityLoginRequest: {
+        GlobalTokenStatsRange: {
+            /**
+             * Format: date-time
+             * @description Inclusive end of the selected range.
+             */
+            end: string;
+            /** Format: date-time */
+            start?: string;
+        };
+        GlobalTokenStatsSeries: {
+            key: string;
+            name: string;
+            trend: components["schemas"]["TokenStatsTrendBucket"][];
+        };
+        GlobalTokenStatsTreeNode: {
+            children?: components["schemas"]["GlobalTokenStatsTreeNode"][];
+            /** Format: double */
+            cost?: number;
+            key: string;
+            kind: string;
+            name: string;
+            /** Format: int64 */
+            value: number;
+        };
+        IdentityAccount: {
+            /** Format: date-time */
+            created_at: string;
+            disabled: boolean;
+            is_admin: boolean;
+            /** Format: date-time */
+            updated_at: string;
+            username: string;
+        };
+        IdentityAccountCreate: {
+            /** @default false */
+            is_admin: boolean;
+            /**
+             * Format: password
+             * @description At least 12 characters and at most 72 bytes.
+             */
+            password: string;
             /** @description The server trims surrounding whitespace and lowercases the username. */
             username: string;
+        };
+        IdentityAccountPatch: {
+            disabled?: boolean | null;
+            is_admin?: boolean | null;
+        };
+        IdentityLoginRequest: {
             /** Format: password */
             password: string;
             /** @description Optional platform path. Unsafe or missing values are replaced by / in the response. */
             redirect?: string;
-        };
-        IdentitySetupRequest: {
             /** @description The server trims surrounding whitespace and lowercases the username. */
             username: string;
-            /**
-             * Format: password
-             * @description At least 12 characters and at most 72 bytes.
-             */
-            password: string;
-            /** @description Single-use installation code issued by the server command. */
-            setup_code: string;
-            /** @description Optional platform path. Unsafe or missing values are replaced by / in the response. */
-            redirect?: string;
-        };
-        IdentitySetupStatus: {
-            required: boolean;
-        };
-        IdentitySession: {
-            username: string;
-            /**
-             * Format: date-time
-             * @description Session expiry in UTC at whole-second precision.
-             */
-            expires_at: string;
-            is_admin: boolean;
         };
         IdentityLoginResponse: components["schemas"]["IdentitySession"] & {
             /** @description Validated platform path for the browser to visit. */
             redirect: string;
-        };
-        IdentityAccount: {
-            username: string;
-            is_admin: boolean;
-            disabled: boolean;
-            /** Format: date-time */
-            created_at: string;
-            /** Format: date-time */
-            updated_at: string;
-        };
-        IdentityAccountCreate: {
-            /** @description The server trims surrounding whitespace and lowercases the username. */
-            username: string;
-            /**
-             * Format: password
-             * @description At least 12 characters and at most 72 bytes.
-             */
-            password: string;
-            /** @default false */
-            is_admin: boolean;
-        };
-        IdentityAccountPatch: {
-            is_admin?: boolean | null;
-            disabled?: boolean | null;
         };
         IdentityPasswordChange: {
             /** Format: password */
@@ -1143,22 +847,19 @@ export interface components {
             new_password: string;
         };
         IdentitySSHKey: {
-            /** Format: int64 */
-            id: number;
-            name: string;
-            /** @description Canonical single-line authorized key without a comment. */
-            publicKey: string;
-            fingerprint: string;
             /** Format: date-time */
             createdAt: string;
+            fingerprint: string;
+            /** Format: int64 */
+            id: number;
             /**
              * Format: date-time
              * @description Omitted until the key has been used.
              */
             lastUsedAt?: string;
-        };
-        IdentitySSHKeyList: {
-            keys: components["schemas"]["IdentitySSHKey"][];
+            name: string;
+            /** @description Canonical single-line authorized key without a comment. */
+            publicKey: string;
         };
         IdentitySSHKeyCreate: {
             /** @description Blank names use the key comment, then the algorithm name. */
@@ -1166,259 +867,929 @@ export interface components {
             /** @description One authorized-keys public key line. */
             publicKey: string;
         };
-        IdentityWorkflowAPIKey: {
+        IdentitySSHKeyList: {
+            keys: components["schemas"]["IdentitySSHKey"][];
+        };
+        IdentitySession: {
+            /**
+             * Format: date-time
+             * @description Session expiry in UTC at whole-second precision.
+             */
+            expires_at: string;
+            is_admin: boolean;
+            username: string;
+        };
+        IdentitySetupRequest: {
+            /**
+             * Format: password
+             * @description At least 12 characters and at most 72 bytes.
+             */
+            password: string;
+            /** @description Optional platform path. Unsafe or missing values are replaced by / in the response. */
+            redirect?: string;
+            /** @description Single-use installation code issued by the server command. */
+            setupCode: string;
+            /** @description The server trims surrounding whitespace and lowercases the username. */
+            username: string;
+        };
+        IdentitySetupStatus: {
+            required: boolean;
+        };
+        InstallationBrandSettings: {
+            home_subtitle: string;
+            product_name: string;
+        };
+        InstallationCredentialInput: {
+            clear?: boolean;
+            enabled?: boolean | null;
+            envKey?: string;
+            /** @description Git hosting origin; HTTPS is assumed when no scheme is supplied. */
+            host?: string;
+            issuer?: string;
+            /** @description SSH keys only. Omit or send null to retain the stored text; an empty string clears it. */
+            knownHosts?: string | null;
+            metadata?: {
+                [key: string]: unknown;
+            } | null;
+            name?: string;
+            provider?: string;
+            purpose?: string;
+            secretKind?: string;
+            target?: string;
+            targetId?: string;
+            targetType?: string;
+            toolId?: string;
+            type?: string;
+            /** @description For updates, omit or leave blank to preserve the stored secret unless clear is true. */
+            value?: string;
+        };
+        InstallationCredentialView: {
+            codexLogin?: {
+                email?: string;
+                /** Format: date-time */
+                lastRefresh?: string;
+                status: string;
+            };
+            configured: boolean;
+            /** Format: date-time */
+            createdAt: string;
+            enabled: boolean;
+            envKey?: string;
+            host?: string;
+            id: string;
+            issuer?: string;
+            knownHosts?: string;
+            masked?: string;
+            metadata?: {
+                [key: string]: unknown;
+            };
+            name: string;
+            provider?: string;
+            purpose?: string;
+            /** Format: date-time */
+            revokedAt?: string;
+            secretKind?: string;
+            /** Format: int64 */
+            secretRevision: number;
+            target?: string;
+            targetId?: string;
+            targetType?: string;
+            toolId?: string;
+            type: string;
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        InstallationDetails: {
+            /** Format: date-time */
+            createdAt: string;
+            description: string;
+            name: string;
+            /**
+             * Format: int64
+             * @description Token total for all sources. Null if nothing was reported.
+             */
+            totalTokens: number | null;
+            unknownModelDisplayName: string;
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        InstallationDetailsUpdate: {
+            /** @description Null or omitted leaves the description unchanged. */
+            description?: string | null;
+            /** @description Trimmed on write. Null or omitted leaves the name unchanged. */
+            name?: string | null;
+            /** @description Optional display alias of up to 64 characters after trimming. Empty resets to the default. */
+            unknownModelDisplayName?: string | null;
+        };
+        InstallationDeviceLoginInput: {
+            /** @description Existing credential to sign in again. */
+            credentialId?: string;
+            /** @description Display name used when creating a new credential. */
+            name?: string;
+        };
+        InstallationDeviceLoginSession: {
+            /** @description Seconds until this session expires. */
+            expiresIn: number;
+            /** @description Seconds to wait between polls. */
+            interval: number;
+            /** @description ID of the active device session owned by this caller. */
+            sessionId: string;
+            /** @description Code the user enters on the provider authorization page. */
+            userCode: string;
+            /** @description Provider authorization page. */
+            verificationUri: string;
+        };
+        InstallationSettingItem: {
+            /** @enum {string} */
+            key: "sandbox_idle_ttl_minutes" | "max_sandboxes" | "sandbox_memory_mb" | "agent_idle_timeout_minutes";
+            /** @description True when an environment value controls this setting. */
+            locked: boolean;
+            /** @description Omitted for settings without a maximum. */
+            max?: number;
+            min: number;
+            /** @enum {string} */
+            source: "env" | "db" | "config";
+            value: number;
+        };
+        InstallationSettingsPatch: {
+            agent_idle_timeout_minutes?: number | null;
+            /** @description Up to 80 characters after trimming. An empty value restores the default. */
+            brand_home_subtitle?: string | null;
+            /** @description Up to 40 characters after trimming. An empty value restores the default. */
+            brand_product_name?: string | null;
+            max_sandboxes?: number | null;
+            sandbox_idle_ttl_minutes?: number | null;
+            /** @description Zero follows the gateway, or specify at least 1024 MiB. */
+            sandbox_memory_mb?: number | null;
+        } | null;
+        InstallationSettingsResponse: {
+            brand: components["schemas"]["InstallationBrandSettings"];
+            items: components["schemas"]["InstallationSettingItem"][];
+        };
+        InstallationSshGatewayDisabled: {
+            /** @enum {boolean} */
+            enabled: false;
+        };
+        InstallationSshGatewayEnabled: {
+            adminsOnly: boolean;
+            allowed: boolean;
+            /** @enum {boolean} */
+            enabled: true;
+            hasKey: boolean;
+            host: string;
+            hostKeyFingerprint: string;
+            port: number;
+        };
+        MarkNotificationReadInput: {
+            /** @description Session identifier with surrounding whitespace removed. A nonempty identifier is required. */
+            sessionId: string;
+        };
+        McpSessionRequest: {
+            /** @description JSON-RPC request ID. A missing or null ID identifies a notification. */
+            id?: unknown;
+            jsonrpc?: string;
+            method?: string;
+            /** @description Parameters for the requested MCP method. */
+            params?: unknown;
+        };
+        McpSessionResponse: {
+            error?: {
+                code: number;
+                message: string;
+            };
+            /** @description JSON-RPC request ID, when available. */
+            id?: unknown;
+            /** @enum {string} */
+            jsonrpc: "2.0";
+            /** @description Result value for the requested method. */
+            result?: unknown;
+        };
+        ModelTokenUsage: {
+            /** Format: int64 */
+            cacheReadTokens: number;
+            /** Format: int64 */
+            cacheWriteTokens: number;
+            filled?: boolean;
+            /** Format: int64 */
+            inputTokens: number;
+            /** Format: int64 */
+            outputTokens: number;
+            source?: string;
+        };
+        ModelconfigBinding: {
+            auxiliaryModelIds?: string[];
+            connectionId?: string;
+            credentialId?: string;
+            /** @enum {string} */
+            kind: "platform" | "connection";
+            modelId?: string;
+            toolSettings?: {
+                modelEfforts?: {
+                    [key: string]: string;
+                };
+                modelRoles?: {
+                    [key: string]: string;
+                };
+                routeProfile?: string;
+                site?: string;
+            };
+        };
+        ModelconfigCLIModel: {
+            context?: number;
+            defaultEffort?: string;
+            efforts?: string[];
             id: string;
             name: string;
-            /** @description Display prefix with the final four characters of the key. */
-            key_prefix: string;
-            /** Format: date-time */
-            created_at: string;
+            recommended?: boolean;
+            serviceTiers?: string[];
+            tags?: string[];
+            vendor: string;
         };
-        IdentityCreatedWorkflowAPIKey: components["schemas"]["IdentityWorkflowAPIKey"] & {
-            /** @description Plaintext workflow API key returned at creation. Save it before leaving this response. */
-            key: string;
+        ModelconfigCatalogModel: {
+            capabilities: {
+                reasoning?: boolean;
+                toolCalls?: boolean;
+                vision?: boolean;
+            };
+            contextWindow?: number;
+            id: string;
+            input?: ("text" | "image")[];
+            maxTokens?: number;
+            name?: string;
+            reasoningEfforts?: string[];
+            /** @enum {string} */
+            source: "manual" | "discovered";
         };
-        EmbedTicket: {
-            ticket: string;
-            runId: string;
-            nodeId: string;
+        ModelconfigConfiguration: {
+            backend: string;
+            binding: components["schemas"]["ModelconfigBinding"];
             /** Format: date-time */
-            expiresAt: string;
+            createdAt: string;
+            id: string;
+            name: string;
+            revision: number;
+            /** @enum {string} */
+            state: "active" | "disabled";
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        ModelconfigConfigurationCreateInput: {
+            backend: string;
+            binding: components["schemas"]["ModelconfigBinding"];
+            name: string;
+            /** @enum {string} */
+            state?: "" | "active" | "disabled";
+        };
+        ModelconfigConfigurationInput: {
+            backend?: string;
+            binding: components["schemas"]["ModelconfigBinding"];
+            name: string;
+            /** @enum {string} */
+            state?: "" | "active" | "disabled";
+        };
+        ModelconfigConnection: {
+            auth: {
+                headerName?: string;
+                /** @enum {string} */
+                scheme: "bearer" | "x-api-key";
+            };
+            baseUrl: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** @description Saved credential identifier. */
+            credentialId: string;
+            id: string;
+            modelServiceTiers?: {
+                [key: string]: string[];
+            };
+            models: components["schemas"]["ModelconfigCatalogModel"][];
+            name: string;
+            /** @enum {string} */
+            protocol: "openai-chat-completions" | "openai-responses" | "anthropic-messages";
+            providerId: string;
+            revision: number;
+            service: {
+                product?: string;
+                region?: string;
+            };
+            /** @enum {string} */
+            state: "active" | "disabled";
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        ModelconfigConnectionInput: {
+            auth?: {
+                /** @enum {string} */
+                headerName?: "";
+                /** @enum {string} */
+                scheme?: "" | "bearer" | "x-api-key";
+            };
+            baseUrl: string;
+            /** @description Saved credential identifier. */
+            credentialId: string;
+            models?: {
+                capabilities?: {
+                    reasoning?: boolean;
+                    toolCalls?: boolean;
+                    vision?: boolean;
+                };
+                contextWindow?: number;
+                id: string;
+                input?: ("text" | "image")[];
+                maxTokens?: number;
+                name?: string;
+                reasoningEfforts?: string[];
+                /** @enum {string} */
+                source?: "manual" | "discovered";
+            }[];
+            name: string;
+            /** @enum {string} */
+            protocol: "openai-chat-completions" | "openai-responses" | "anthropic-messages";
+            providerId: string;
+            service?: {
+                product?: string;
+                region?: string;
+            };
+            /** @enum {string} */
+            state?: "" | "active" | "disabled";
+        };
+        ModelconfigOpenCodeProvider: {
+            api?: string;
+            id: string;
+            keyEnv?: string;
+            models: number;
+            name?: string;
+        };
+        ModelconfigScopedCatalog: {
+            agent: {
+                modelBinding: {
+                    allConfigurations?: boolean;
+                    configurationId?: string;
+                    configurationIds?: string[];
+                    /** @enum {string} */
+                    kind: "configuration";
+                } | null;
+                name: string;
+            };
+            cliFailed: boolean;
+            cliModels: {
+                [key: string]: components["schemas"]["ModelconfigCLIModel"][];
+            };
+            configurations: components["schemas"]["ModelconfigConfiguration"][];
+            connections: {
+                auth: {
+                    /** @enum {string} */
+                    scheme: "";
+                };
+                /** @description Empty in the shared projection. */
+                baseUrl: string;
+                /** Format: date-time */
+                createdAt: string;
+                /** @description Empty in the shared projection. */
+                credentialId: string;
+                id: string;
+                modelServiceTiers?: {
+                    [key: string]: string[];
+                };
+                models: components["schemas"]["ModelconfigCatalogModel"][];
+                name: string;
+                /** @enum {string} */
+                protocol: "";
+                providerId: string;
+                revision: number;
+                service: {
+                    product?: string;
+                    region?: string;
+                };
+                /** @enum {string} */
+                state: "active" | "disabled";
+                /** Format: date-time */
+                updatedAt: string;
+            }[];
+            efforts: {
+                [key: string]: {
+                    [key: string]: string[] | null;
+                };
+            };
+            unavailableConfigurationIds: string[];
+        };
+        ModelconfigToolCapability: {
+            adapterState: string;
+            evidence: {
+                kind: string;
+                url: string;
+            }[] | null;
+            modes: ("platform" | "connection")[];
+            protocols: ("openai-chat-completions" | "openai-responses" | "anthropic-messages")[] | null;
+            roleNames?: string[];
+            routeProfiles?: string[];
+            toolId: string;
+            transport: string;
+            verification: string;
+            versionConstraint: string;
+        };
+        NotificationItem: {
+            /** @description The session finished at or before the account baseline, so it is read without an explicit marker. */
+            beforeBaseline: boolean;
+            /** @description RFC 3339 closure time, falling back to the last update and then the creation time. Empty when unavailable. */
+            finishedApprox: string;
+            sessionId: string;
+            /** @description RFC 3339 timestamp, or an empty string when unavailable. */
+            startedAt: string;
+            /**
+             * @description A closed session is completed, including a manual close. A session in the error state is failed.
+             * @enum {string}
+             */
+            status: "completed" | "failed";
+            title: string;
+            /** @description The display title substitutes the session identifier for progress wording. */
+            titleNeutral: boolean;
+            unread: boolean;
+        };
+        NotificationMarkResult: {
+            /** @enum {string} */
+            status: "ok";
+        };
+        NotificationPage: {
+            /** Format: int64 */
+            allCount: number;
+            items: components["schemas"]["NotificationItem"][];
+            page: number;
+            pageSize: number;
+            /** Format: int64 */
+            readCount: number;
+            /**
+             * Format: int64
+             * @description Count matching the selected read filter.
+             */
+            total: number;
+            /** Format: int64 */
+            unreadCount: number;
+        };
+        OnboardingBootstrapRequest: {
+            modelConfigurationId: string;
+            modelConfigurationIds?: string[];
+            region?: string;
+        };
+        OnboardingBootstrapResult: {
+            defaultAgentId: string;
+        };
+        /**
+         * @description Shared pagination envelope used by GET /api/artifacts and
+         *     GET /api/installation/audit (see pagination.go).
+         */
+        PaginatedResponseBase: {
+            /** @description True when `page × pageSize < total` */
+            hasMore: boolean;
+            /** @description Current 1-based page */
+            page: number;
+            /** @description Requested page size (default 20, max 100) */
+            pageSize: number;
+            /** @description Total matching rows before paging */
+            total: number;
+        };
+        PlatformStatusMetrics: {
+            accounting: components["schemas"]["TokenAccountingStatus"];
+            /** Format: date-time */
+            asOf: string;
+            /**
+             * Format: int64
+             * @description Null until usage is reported. A reported total of zero remains zero.
+             */
+            cumulativeTokens: number | null;
+            /** Format: int64 */
+            runningCount: number;
+            timezone: string;
+            /**
+             * Format: int64
+             * @description Token total for the current calendar day in the selected timezone. Null until any usage is reported.
+             */
+            todayTokens: number | null;
+        };
+        Project: {
+            /** Format: uuid */
+            defaultSpaceId: string;
+            icon?: components["schemas"]["ProjectIcon"];
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** Format: int64 */
+            revision: number;
+            setupScripts?: {
+                [key: string]: string;
+            };
+            spaces: components["schemas"]["TaskSpace"][];
+        };
+        ProjectIcon: {
+            color: number;
+            /** @description A preset or glyph name or a PNG data URL up to 128 by 128 pixels. */
+            name: string;
+            /** @enum {string} */
+            type: "preset" | "icon" | "image";
+        };
+        ProjectInput: {
+            icon?: components["schemas"]["ProjectIcon"];
+            name: string;
+            repos?: {
+                /** @description Omit or leave blank to follow the remote HEAD at initial checkout. */
+                branch?: string;
+                repositoryId: string;
+            }[];
+            /** Format: uuid */
+            requestId: string;
+        };
+        ProjectSetupInput: {
+            repositoryId: string;
+            /** @description Bash command for future worktrees. An empty string clears it. */
+            script: string;
+        };
+        /** @description A compiled reference source. The server accepts only installed identifiers. */
+        ReferenceExtensionId: string;
+        ReferenceSearchError: {
+            /** @description Stable error code. */
+            code: string;
+            /** @description Owner-qualified error identifier. */
+            id?: string;
+            /** @description General error category shared across owners. */
+            kind?: string;
+            message: string;
+            params?: {
+                [key: string]: unknown;
+            };
+            reason: string;
+            /** Format: int64 */
+            retryAfterMs?: number;
+        };
+        ReferenceSearchLane: components["schemas"]["BuiltinReferenceSearchLane"] | components["schemas"]["ReferenceExtensionId"];
+        ReferenceSearchResult: {
+            /** @description Available GitHub issue and pull request counts for the query. */
+            counts?: {
+                issue?: number;
+                pr?: number;
+            };
+            error?: components["schemas"]["ReferenceSearchError"];
+            hint?: string;
+            incomplete?: boolean;
+            items: (components["schemas"]["ConversationReferenceCandidate"] | components["schemas"]["GitHubReferenceCandidate"] | components["schemas"]["ArtifactReferenceCandidate"] | components["schemas"]["ExtensionReferenceCandidate"])[];
+            lane: components["schemas"]["ReferenceSearchLane"];
+            nextPage?: number;
+            rateLimit?: {
+                remaining: number;
+                /** Format: date-time */
+                resetAt: string;
+            };
+            source?: string;
+            total?: number;
+        };
+        RepositoryDetail: {
+            activeSessions: number;
+            repository: components["schemas"]["RepositoryView"];
+        };
+        RepositoryInput: {
+            commitEmail?: string;
+            commitName?: string;
+            /** @description Optional installation credential scoped to this clone URL. */
+            credentialId?: string;
+            defaultBranch?: string;
+            description?: string;
+            /** @description Repository name, at most 80 characters after trimming. */
+            name: string;
+            /** @description The flat workspace directory. An empty value derives the name from the URL. */
+            repoDirName?: string;
+            /** @description Clone URL, including SSH and scp-style Git URLs. */
+            repoUrl: string;
+        };
+        RepositoryView: {
+            commitEmail?: string;
+            commitName?: string;
+            /** Format: date-time */
+            createdAt: string;
+            createdBy?: string;
+            credentialId?: string;
+            defaultBranch?: string;
+            description?: string;
+            id: string;
+            /** Format: date-time */
+            lastUsedAt?: string;
+            name: string;
+            repoDirName?: string;
+            repoUrl: string;
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        RootDoctorArtifactSession: {
+            /** Format: uuid */
+            cleanup_token: string;
+            /** Format: uuid */
+            id: string;
+            session_a: string;
+            session_b: string;
+            token_a: string;
+            token_b: string;
+        };
+        RootInstallationMaintenanceConflict: components["schemas"]["Error"] & {
+            status: components["schemas"]["RootInstallationMaintenanceStatus"];
+        };
+        /** @description The assembled server supplies the listed fields. The handler preserves additional fields and null values returned by the registered callback. */
+        RootInstallationMaintenanceStatus: ({
+            conversationTurns?: number;
+            draining?: boolean;
+            safeToStop?: boolean;
+        } & {
+            [key: string]: unknown;
+        }) | null;
+        RootLiveness: {
+            /** @enum {string} */
+            status: "alive";
+        };
+        RootReadinessReady: {
+            /** @description The abbreviated build commit when available. */
+            commit?: string;
+            /** @enum {boolean} */
+            ready: true;
+            /** @enum {string} */
+            status: "ok";
+            vnc_preview: boolean;
+        };
+        RootReadinessUnavailable: {
+            message: string;
+            /** @enum {boolean} */
+            ready: false;
+            /** @enum {string} */
+            status: "db_error";
+        } | {
+            grace_remaining_seconds: number;
+            message: string;
+            /** @enum {boolean} */
+            ready: false;
+            /** @enum {string} */
+            status: "shutting_down";
+        };
+        SandboxCapacity: {
+            limit: number;
+            used: number;
+        };
+        SandboxCleanupResult: {
+            failed: number;
+            skipped: number;
+            stopped: number;
+        };
+        SandboxClipboardState: {
+            generation: string;
+            owned: boolean;
+            revision: number;
+        };
+        SandboxDesktopStatus: {
+            agentActive: boolean;
+            apps: string[];
+            expiresAt?: string;
+            fallbackReason?: string;
+            /** @description Current desktop controller such as user or agent. */
+            holder: string;
+            /** @description Current bundle mode such as desktop or browser. */
+            mode: string;
+            shellReady: boolean;
+        };
+        SandboxLogView: {
+            content: string;
+            found: boolean;
+            live: boolean;
+        };
+        SandboxStopResult: {
+            /** @enum {string} */
+            status: "stopped";
+        };
+        SandboxView: {
+            busy: boolean;
+            cleanupPending?: boolean;
+            connected: boolean;
+            containerStatus: string;
+            /** Format: date-time */
+            createdAt: string;
+            /**
+             * Format: date-time
+             * @description Earliest idle reclamation deadline when available.
+             */
+            destroyAt?: string;
+            error?: string;
+            hasAcp: boolean;
+            hasCodeServer: boolean;
+            id: number;
+            keepAlive: boolean;
+            /** Format: date-time */
+            lastActiveAt?: string;
+            /** Format: date-time */
+            modelActiveAt?: string;
+            name: string;
+            projectId?: string;
+            recoveryKind?: string;
+            status: string;
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        SessionAvatar: {
+            /** @enum {string} */
+            color: "ink" | "clay" | "red" | "orange" | "amber" | "green" | "teal" | "blue" | "violet" | "pink" | "slate";
+            /** @enum {string} */
+            shape: "circle" | "cloud" | "diamond" | "spark" | "clover" | "heart" | "bloom" | "drop" | "capsule" | "triangle" | "house" | "burst" | "hexagon";
+        };
+        SessionPreview: {
+            directUrl?: string;
+            healthy: boolean;
+            keepalivePid?: number;
+            kind?: string;
+            label?: string;
+            mode?: string;
+            port: number;
+            proxyUrl: string;
+            /** Format: date-time */
+            registeredAt: string;
+            sessionId: string;
+            url?: string;
+        } | null;
+        SessionPreviewIssue: {
+            body: string;
+            /** Format: date-time */
+            createdAt: string;
+            id: string;
+            images?: components["schemas"]["SharePromptImage"][];
+            port?: number;
+            selector?: string;
+            sessionId: string;
+            status: string;
+        };
+        SessionReceipt: {
+            /** @enum {string} */
+            state: "accepted" | "absent" | "unknown";
+            userMsgId?: string;
         };
         ShareEmbedOrigin: {
-            origin: string;
-            runId: string;
-            nodeId: string;
             /** @enum {string} */
-            kind: "solo";
+            kind: "conversation";
+            origin: string;
+            sessionId: string;
         };
         ShareEmbedSession: {
-            token: string;
-            runId: string;
-            nodeId: string;
-            /** @enum {string} */
-            kind: "solo";
             /** Format: date-time */
             expiresAt: string;
+            /** @enum {string} */
+            kind: "conversation";
+            sessionId: string;
+            token: string;
         };
         SharePromptImage: {
-            mimeType: string;
             data?: string;
+            history?: boolean;
+            mimeType: string;
             name?: string;
             ref?: string;
             /** Format: int64 */
             sizeBytes?: number;
-            history?: boolean;
         };
-        GlobalTokenStatsKPI: {
-            /** Format: int64 */
-            total: number;
-            /** Format: int64 */
-            prevTotal?: number;
-            /** Format: double */
-            deltaPct?: number;
-            /** Format: int64 */
-            inputTokens: number;
-            /** Format: int64 */
-            outputTokens: number;
-            /** Format: int64 */
-            cacheReadTokens: number;
-            /** Format: int64 */
-            cacheWriteTokens: number;
-            /** Format: int64 */
-            workflowTotal: number;
-            /** Format: int64 */
-            soloTotal: number;
-            /** Format: int64 */
-            failedTotal: number;
-            runCount: number;
-            threadCount: number;
-            modelCount: number;
-            eventCount: number;
-            /** Format: double */
-            cacheHitRate: number;
-            /** Format: double */
-            avgPerRun: number;
-            /** Format: double */
-            cost: number;
-            /** Format: double */
-            prevCost?: number;
-            /** Format: double */
-            costDeltaPct?: number;
-            /** Format: int64 */
-            unpricedTotal: number;
+        SpaceDeleteInput: {
+            /** @description Delete chats of removed workspaces. By default retain read-only history. */
+            deleteSessions?: boolean;
+            /** @description Confirm removal of the task and its isolated copies. */
+            deleteTask?: boolean;
+            /** @description Required when deleteSessions is true. List all affected chat IDs. Send [] to confirm there are none. */
+            expectedSessionIds?: string[];
+            /** @description Required when deleteTask is true. Include the default workspace and all its isolated copies. */
+            expectedSpaceIds?: string[];
+        } & (({
+            /** @enum {boolean} */
+            deleteTask?: false;
+        } | {
+            /** @description Required when deleteTask is true. Include the default workspace and all its isolated copies. */
+            expectedSpaceIds: string[];
+        }) & ({
+            /** @enum {boolean} */
+            deleteSessions?: false;
+        } | {
+            /** @description Required when deleteSessions is true. List all affected chat IDs. Send [] to confirm there are none. */
+            expectedSessionIds: string[];
+        }));
+        SpaceMergeInput: {
+            branch: string;
+            headSha: string;
+            repositoryId: string;
+            targetBranch: string;
+            /** Format: uuid */
+            targetId: string;
+            targetSha: string;
         };
-        GlobalTokenStatsRunRow: {
-            runId: string;
-            title: string;
-            workflowId?: string;
-            workflowName: string;
-            modelKey: string;
-            modelName: string;
-            /** Format: int64 */
-            total: number;
-            /** Format: int64 */
-            inputTokens: number;
-            /** Format: int64 */
-            outputTokens: number;
-            /** Format: int64 */
-            cacheReadTokens: number;
-            /** Format: int64 */
-            cacheWriteTokens: number;
-            /** Format: double */
-            cost: number;
-            nodeCount: number;
-            status: string;
-            /** Format: date-time */
-            firstAt: string;
+        SpaceMergeResult: {
+            /** @description The target retains a conflicted merge for manual resolution. */
+            conflict: boolean;
+            merged: boolean;
+            /** @description Target HEAD after the attempt. */
+            sha: string;
         };
-        GlobalTokenStatsNamedBucket: {
-            key?: string;
+        SpaceRemovalPreview: {
+            sessions: {
+                id: string;
+                spaceId: string;
+                title: string;
+            }[];
+        };
+        SpaceRepository: {
+            autoBranch?: boolean;
+            baseRef?: string;
+            baseSha?: string;
+            branch: string;
+            /** @enum {string} */
+            error?: "branchConflict" | "invalidBranch" | "ambiguousBase" | "missingBase" | "unsafeDirectory" | "nestedRepository" | "cloneFailed" | "unavailable" | "gitFailed";
+            /** @description Workspace-relative path that prevented snapshot creation. */
+            errorPath?: string;
             name: string;
-            /** Format: int64 */
-            total: number;
-            /** Format: int64 */
-            inputTokens?: number;
-            /** Format: int64 */
-            outputTokens?: number;
-            /** Format: int64 */
-            cacheReadTokens?: number;
-            /** Format: int64 */
-            cacheWriteTokens?: number;
-            /** Format: double */
-            cost?: number;
-            count?: number;
-            other?: boolean;
+            ready: boolean;
+            repoDirName: string;
+            repositoryId: string;
+            /** @description Defaults to true. */
+            required?: boolean;
+            setup?: components["schemas"]["WorktreeSetup"];
+            skippedChanges?: boolean;
+            skippedFiles?: string[];
+            skippedTruncated?: boolean;
         };
-        GlobalTokenStatsTreeNode: {
-            key: string;
-            name: string;
-            kind: string;
-            /** Format: int64 */
-            value: number;
-            /** Format: double */
-            cost?: number;
-            children?: components["schemas"]["GlobalTokenStatsTreeNode"][];
+        SpaceRepositoryInput: {
+            /** @description A branch, tag or commit. Defaults to main or the configured repository default. */
+            baseRef?: string;
+            /** @description Overrides the common new branch name. */
+            branch?: string;
+            repositoryId: string;
+            /** @description Defaults to true. */
+            required?: boolean;
         };
-        GlobalTokenStatsSeries: {
-            key: string;
-            name: string;
-            trend: components["schemas"]["TokenStatsTrendBucket"][];
+        SpaceReview: {
+            branch: string;
+            conflict: boolean;
+            /** @description Committed changes since the merge base. */
+            diff: string;
+            dirty: boolean;
+            headSha: string;
+            mergeable: boolean;
+            /** @description A local path prevents installing the merged files. */
+            pathBlocked?: boolean;
+            repositoryId: string;
+            summaryOnly?: boolean;
+            targetBranch: string;
+            targetDirty: boolean;
+            /** Format: uuid */
+            targetId: string;
+            targetSha: string;
+            /** @description The target uses sparse checkout and cannot accept a workspace merge. */
+            targetSparse?: boolean;
+            truncated: boolean;
         };
-        GlobalTokenStatsFilterOption: {
-            key: string;
-            name: string;
-        };
-        GlobalTokenStatsFilterOptions: {
-            models: components["schemas"]["GlobalTokenStatsFilterOption"][];
-            workflows: components["schemas"]["GlobalTokenStatsFilterOption"][];
-            nodeTypes: components["schemas"]["GlobalTokenStatsFilterOption"][];
-        };
-        GlobalTokenStatsRange: {
-            /** Format: date-time */
-            start?: string;
+        SpaceReviewInput: {
+            repositoryId: string;
+            /** @description Check merge readiness without computing the diff. */
+            summaryOnly?: boolean;
             /**
-             * Format: date-time
-             * @description Inclusive end of the selected range.
+             * Format: uuid
+             * @description Target workspace in the same project.
              */
-            end: string;
+            targetId: string;
         };
-        GlobalTokenStats: {
-            accounting: components["schemas"]["TokenAccountingStatus"];
-            window: string;
-            bucketWidth: string;
-            timezone: string;
-            range: components["schemas"]["GlobalTokenStatsRange"];
-            currency: string;
-            empty: boolean;
-            kpi: components["schemas"]["GlobalTokenStatsKPI"];
-            trend: components["schemas"]["TokenStatsTrendBucket"][];
-            prevTrend: components["schemas"]["TokenStatsTrendBucket"][];
-            composition: components["schemas"]["TokenStatsComposition"];
-            modelRanking: components["schemas"]["TokenStatsModel"][];
-            nodeTypes: components["schemas"]["GlobalTokenStatsNamedBucket"][];
-            sources: components["schemas"]["GlobalTokenStatsNamedBucket"][];
-            statuses: components["schemas"]["GlobalTokenStatsNamedBucket"][];
-            phases: components["schemas"]["GlobalTokenStatsNamedBucket"][];
-            workflows: components["schemas"]["TokenStatsWorkflow"][];
-            /** @description Seven weekdays, starting Monday, each containing 24 local-hour totals. */
-            weekHour: number[][];
-            tree: components["schemas"]["GlobalTokenStatsTreeNode"][];
-            topRuns: components["schemas"]["GlobalTokenStatsRunRow"][];
-            modelTrends: components["schemas"]["GlobalTokenStatsSeries"][];
-            unpricedModels: string[];
-            filterOptions: components["schemas"]["GlobalTokenStatsFilterOptions"];
-        };
-        TokenStatsTrendBucket: {
-            bucket: string;
-            /** Format: int64 */
-            total: number;
-            /** Format: int64 */
-            workflowTotal: number;
-            /** Format: int64 */
-            inputTokens: number;
-            /** Format: int64 */
-            outputTokens: number;
-            /** Format: int64 */
-            cacheReadTokens: number;
-            /** Format: int64 */
-            cacheWriteTokens: number;
-            /** Format: int64 */
-            soloTotal?: number;
-            /** Format: int64 */
-            failedTotal?: number;
-            /** Format: double */
-            cost?: number;
-        };
-        TokenStatsComposition: {
-            /** Format: int64 */
-            inputTokens: number;
-            /** Format: int64 */
-            outputTokens: number;
-            /** Format: int64 */
-            cacheReadTokens: number;
-            /** Format: int64 */
-            cacheWriteTokens: number;
-            /** Format: int64 */
-            total: number;
-        };
-        TokenStatsWorkflow: {
-            workflowId?: string;
+        TaskSpace: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            kind: "default" | "isolated";
             name: string;
+            /** Format: uuid */
+            projectId: string;
+            /** @description All required checkouts are ready and at least one checkout succeeded, or the workspace is intentionally empty. */
+            ready: boolean;
+            removalPending?: boolean;
+            repos: components["schemas"]["SpaceRepository"][];
             /** Format: int64 */
-            total: number;
-            /** Format: int64 */
-            inputTokens?: number;
-            /** Format: int64 */
-            outputTokens?: number;
-            /** Format: int64 */
-            cacheReadTokens?: number;
-            /** Format: int64 */
-            cacheWriteTokens?: number;
-            other?: boolean;
-            kind?: string;
-            /** Format: double */
-            cost?: number;
+            revision: number;
+            /** Format: uuid */
+            sourceSpaceId?: string;
+            /** Format: uuid */
+            taskId: string;
         };
-        TokenStatsModel: {
-            modelKey: string;
+        TaskSpaceInput: {
+            /** @description New branch name for repositories without overrides. Omit to generate a unique branch from the workspace name. */
+            branch?: string;
             name: string;
-            /** Format: int64 */
-            total: number;
-            /** Format: int64 */
-            inputTokens?: number;
-            /** Format: int64 */
-            outputTokens?: number;
-            /** Format: int64 */
-            cacheReadTokens?: number;
-            /** Format: int64 */
-            cacheWriteTokens?: number;
-            unknown?: boolean;
-            other?: boolean;
-            filled?: boolean;
-            source?: string;
-            /** Format: double */
-            cost?: number;
+            /** @description Omit to use the project's default repository selection. An explicit empty list prepares an empty directory. */
+            repos?: components["schemas"]["SpaceRepositoryInput"][];
+            /** Format: uuid */
+            requestId: string;
+        };
+        TaskSpaceRetryInput: {
+            /** @description Remove failed repository IDs from the workspace. Only the default workspace can be left with no repositories. */
+            exclude?: string[];
+            /** @description Optional corrections for failed members. Successful checkouts are never recreated. */
+            repos?: {
+                /** @description Non-default workspaces only. Omit to keep the saved starting point. */
+                baseRef?: string;
+                /** @description Omit to keep the current selection. An empty string selects remote HEAD for the default workspace or a generated branch for other workspaces. */
+                branch?: string;
+                repositoryId: string;
+            }[];
         };
         TokenAccountingStatus: {
             /** @description Some receipts are incomplete or reports are pending. */
@@ -1431,30 +1802,115 @@ export interface components {
             /** @description Reports waiting for the ledger writer. */
             pendingReports: number;
         };
+        /** @description Prices per million tokens for the four usage components. */
+        TokenPricingModel: {
+            /** Format: double */
+            cacheRead: number;
+            /** Format: double */
+            cacheWrite: number;
+            /** Format: double */
+            input: number;
+            /** Format: double */
+            output: number;
+        };
+        /** @description Nonnegative finite prices per million tokens. An omitted or null entry or usage component uses zero. */
+        TokenPricingModelInput: {
+            /** Format: double */
+            cacheRead?: number | null;
+            /** Format: double */
+            cacheWrite?: number | null;
+            /** Format: double */
+            input?: number | null;
+            /** Format: double */
+            output?: number | null;
+        } | null;
+        TokenPricingTable: {
+            /** @description Currency for all model prices, typically USD or CNY. */
+            currency: string;
+            /** @description Prices keyed by model ID. */
+            models: {
+                [key: string]: components["schemas"]["TokenPricingModel"];
+            };
+            /**
+             * Format: date-time
+             * @description Time the table was last saved.
+             */
+            updatedAt?: string;
+        };
+        TokenPricingTableInput: {
+            /** @description USD or CNY after trimming whitespace and converting to uppercase. An omitted, null or empty value uses USD. */
+            currency?: string | null;
+            /** @description Replacement model prices. Keys are trimmed and blank keys are discarded. An omitted or null map clears the table. */
+            models?: {
+                [key: string]: components["schemas"]["TokenPricingModelInput"];
+            } | null;
+            /**
+             * Format: date-time
+             * @description A supplied timestamp is replaced by the server's saved timestamp.
+             */
+            updatedAt?: string | null;
+        } | null;
+        TokenStatsComposition: {
+            /** Format: int64 */
+            cacheReadTokens: number;
+            /** Format: int64 */
+            cacheWriteTokens: number;
+            /** Format: int64 */
+            inputTokens: number;
+            /** Format: int64 */
+            outputTokens: number;
+            /** Format: int64 */
+            total: number;
+        };
+        TokenStatsModel: {
+            /** Format: int64 */
+            cacheReadTokens?: number;
+            /** Format: int64 */
+            cacheWriteTokens?: number;
+            /** Format: double */
+            cost?: number;
+            filled?: boolean;
+            /** Format: int64 */
+            inputTokens?: number;
+            modelKey: string;
+            name: string;
+            other?: boolean;
+            /** Format: int64 */
+            outputTokens?: number;
+            source?: string;
+            /** Format: int64 */
+            total: number;
+            unknown?: boolean;
+        };
+        TokenStatsRetryableError: components["schemas"]["Error"] & {
+            /** @enum {boolean} */
+            retryable: true;
+        };
+        TokenStatsTrendBucket: {
+            bucket: string;
+            /** Format: int64 */
+            cacheReadTokens: number;
+            /** Format: int64 */
+            cacheWriteTokens: number;
+            /** Format: int64 */
+            conversationTotal?: number;
+            /** Format: double */
+            cost?: number;
+            /** Format: int64 */
+            failedTotal?: number;
+            /** Format: int64 */
+            inputTokens: number;
+            /** Format: int64 */
+            outputTokens: number;
+            /** Format: int64 */
+            total: number;
+        };
         TokenUsageEventRow: {
-            id: number;
             /**
              * Format: date-time
              * @description Recorded time in the requested timezone.
              */
             at: string;
-            source: string;
-            phase?: string;
-            status: string;
-            workflowId?: string;
-            workflowName?: string;
-            runId?: string;
-            runTitle?: string;
-            nodeId?: string;
-            nodeType?: string;
-            threadId?: string;
-            modelKey: string;
-            /** Format: int64 */
-            total: number;
-            /** Format: int64 */
-            inputTokens: number;
-            /** Format: int64 */
-            outputTokens: number;
             /** Format: int64 */
             cacheReadTokens: number;
             /** Format: int64 */
@@ -1464,1193 +1920,553 @@ export interface components {
              * @description Estimated cost in the response currency.
              */
             cost: number;
+            id: number;
+            /** Format: int64 */
+            inputTokens: number;
+            modelKey: string;
+            /** Format: int64 */
+            outputTokens: number;
+            phase?: string;
             /** @description Whether the model has configured pricing. */
             priced: boolean;
+            sessionId?: string;
+            source: string;
+            status: string;
+            /** Format: int64 */
+            total: number;
         };
         TokenUsageEventsPage: {
-            total: number;
-            page: number;
-            pageSize: number;
             currency: string;
             items: components["schemas"]["TokenUsageEventRow"][];
-        };
-        PlatformStatusMetrics: {
-            /**
-             * Format: int64
-             * @description Null until usage is reported. A reported total of zero remains zero.
-             */
-            cumulativeTokens: number | null;
-            /**
-             * Format: int64
-             * @description Token total for the current calendar day in the selected timezone. Null until any usage is reported.
-             */
-            todayTokens: number | null;
-            /** Format: int64 */
-            runningCount: number;
-            /** Format: int64 */
-            queuedCount: number;
-            /** Format: date-time */
-            asOf: string;
-            timezone: string;
-            accounting: components["schemas"]["TokenAccountingStatus"];
-        };
-        SoloTaskInfo: {
-            usage: components["schemas"]["SoloTaskUsage"];
-            workflowRuns: components["schemas"]["SoloTaskRun"][];
-        };
-        SoloTaskRun: {
-            id: string;
-            workflowName: string;
-        };
-        SoloTaskUsage: {
-            /** Format: int64 */
-            inputTokens: number;
-            /** Format: int64 */
-            outputTokens: number;
-            /** Format: int64 */
-            cacheReadTokens: number;
-            /** Format: int64 */
-            cacheWriteTokens: number;
-            /** Format: int64 */
+            page: number;
+            pageSize: number;
             total: number;
-            reported: boolean;
-            incomplete: boolean;
-            byModel?: {
-                [key: string]: components["schemas"]["ModelTokenUsage"];
-            };
-            /**
-             * Format: double
-             * @description Present for a priced share of usage or a complete reported zero.
-             */
-            cost?: number;
-            currency: string;
-            /**
-             * Format: int64
-             * @description Omitted when all tokens are priced, including reported zero.
-             */
-            unpricedTotal?: number;
         };
-        ModelTokenUsage: {
-            /** Format: int64 */
-            inputTokens: number;
-            /** Format: int64 */
-            outputTokens: number;
-            /** Format: int64 */
-            cacheReadTokens: number;
-            /** Format: int64 */
-            cacheWriteTokens: number;
-            source?: string;
-            filled?: boolean;
-        };
-        WorkspaceDetails: {
-            name: string;
-            description: string;
-            /** Format: int64 */
-            workflowCount: number;
-            /**
-             * Format: int64
-             * @description Token total for all sources. Null if nothing was reported.
-             */
-            totalTokens: number | null;
-            /**
-             * Format: int64
-             * @description Token total for workflows. Null if workflows have no reported usage.
-             */
-            workflowTokens: number | null;
-            unknownModelDisplayName: string;
-            /** Format: date-time */
-            createdAt: string;
-            /** Format: date-time */
-            updatedAt: string;
-        };
-        WorkspaceDetailsUpdate: {
-            /** @description Trimmed on write. Null or omitted leaves the name unchanged. */
-            name?: string | null;
-            /** @description Null or omitted leaves the description unchanged. */
-            description?: string | null;
-            /** @description Optional display alias of up to 64 characters after trimming. Empty resets to the default. */
-            unknownModelDisplayName?: string | null;
-        };
-        WorkspaceSettingsResponse: {
-            items: components["schemas"]["WorkspaceSettingItem"][];
-            brand: components["schemas"]["WorkspaceBrandSettings"];
-        };
-        WorkspaceSettingItem: {
-            /** @enum {string} */
-            key: "sandbox_idle_ttl_minutes" | "max_sandboxes" | "node_auto_retry_max" | "sandbox_memory_mb" | "agent_idle_timeout_minutes";
-            value: number;
-            min: number;
-            /** @description Omitted for settings without a maximum. */
-            max?: number;
-            /** @enum {string} */
-            source: "env" | "db" | "config";
-            /** @description True when an environment value controls this setting. */
-            locked: boolean;
-        };
-        WorkspaceBrandSettings: {
-            product_name: string;
-            home_subtitle: string;
-        };
-        WorkspaceSettingsPatch: {
-            sandbox_idle_ttl_minutes?: number | null;
-            max_sandboxes?: number | null;
-            node_auto_retry_max?: number | null;
-            /** @description Zero follows the gateway, or specify at least 1024 MiB. */
-            sandbox_memory_mb?: number | null;
-            agent_idle_timeout_minutes?: number | null;
-            /** @description Up to 40 characters after trimming. An empty value restores the default. */
-            brand_product_name?: string | null;
-            /** @description Up to 80 characters after trimming. An empty value restores the default. */
-            brand_home_subtitle?: string | null;
-        } | null;
-        TokenStatsRetryableError: components["schemas"]["ArtifactError"] & {
-            /** @enum {boolean} */
-            retryable: true;
-        };
-        WorkspaceChangesView: {
-            /** @enum {string} */
-            status: "ready" | "unavailable" | "pending" | "no_repositories";
-            canRefresh: boolean;
-            snapshot?: components["schemas"]["WorkspaceChangeSnapshot"];
-            workspaces?: components["schemas"]["WorkspaceChangesWorkspace"][];
-        };
-        WorkspaceChangesWorkspace: {
-            id: string;
-            nodeId?: string;
-            /** Format: date-time */
-            capturedAt: string;
+        WorkspaceChangeFile: {
+            /** @description Recorded new content when present. A recorded empty file is an empty string. */
+            after?: string;
+            /** @description Recorded previous content when present. A recorded empty file is an empty string. */
+            before?: string;
+            /** @description Recorded unified diff when present. */
+            patch?: string;
         };
         WorkspaceChangeSnapshot: {
-            id: string;
-            workspace: string;
-            nodeId?: string;
-            iteration?: number;
-            turnId?: string;
-            interrupted?: boolean;
             /** Format: date-time */
             capturedAt: string;
+            id: string;
+            interrupted?: boolean;
+            iteration?: number;
             repos: components["schemas"]["WorkspaceChangedRepository"][];
-        };
-        WorkspaceChangedRepository: {
-            name: string;
-            directory: string;
-            branch: string;
-            baseBranch: string;
-            baseSha: string;
-            headSha: string;
-            from: string;
-            to: string;
-            unavailable?: boolean;
-            added: number;
-            deleted: number;
-            fileCount: number;
-            files: components["schemas"]["WorkspaceChangedPath"][];
+            turnId?: string;
+            workspace: string;
         };
         WorkspaceChangedPath: {
+            added: number | null;
+            deleted: number | null;
+            hasAfter: boolean;
+            hasBefore: boolean;
+            hasPatch: boolean;
             id: string;
             path: string;
             previousPath?: string;
             /** @description Git change status letter. */
             status: string;
-            added: number | null;
-            deleted: number | null;
-            hasPatch: boolean;
-            hasBefore: boolean;
-            hasAfter: boolean;
         };
-        WorkspaceChangeFile: {
-            /** @description Recorded unified diff when present. */
-            patch?: string;
-            /** @description Recorded previous content when present. A recorded empty file is an empty string. */
-            before?: string;
-            /** @description Recorded new content when present. A recorded empty file is an empty string. */
-            after?: string;
-        };
-        WorkspaceChangesRefreshError: components["schemas"]["ArtifactError"] & {
-            status?: string;
-            grace_remaining_seconds?: number;
-        };
-        ArtifactError: {
-            /** @description Registered apperr.Code identifier */
-            code: string;
-            message: string;
-            /** @description Legacy message or symbolic error alias */
-            error: string;
-            /** @description Error parameters when present */
-            params?: {
-                [key: string]: unknown;
-            };
-        };
-        ArtifactTree: {
-            /** Format: int64 */
-            count: number;
-            /**
-             * Format: int64
-             * @description Artifacts without an associated workflow
-             */
-            sessionCount: number;
-            workflows: components["schemas"]["ArtifactTreeWorkflow"][];
-        };
-        ArtifactTreeWorkflow: {
-            workflowId: string;
-            workflowName: string;
-            /** Format: int64 */
-            count: number;
-        };
-        ArtifactMetadata: {
-            id: string;
-            runId: string;
-            nodeId: string;
-            workflowId: string;
-            workflowName: string;
-            name: string;
-            kind: string;
-            sizeBytes: number;
-            mimeType?: string;
-            sha256?: string;
-            sessionId?: string;
-            runTitle?: string;
-            /** Format: date-time */
-            createdAt: string;
-            /** Format: date-time */
-            updatedAt: string;
-            revision: number;
-        };
-        ArtifactContent: {
-            id: string;
-            runId: string;
-            nodeId: string;
-            workflowId: string;
-            workflowName: string;
-            name: string;
-            kind: string;
-            sizeBytes: number;
-            mimeType: string;
-            sha256: string;
-            /** Format: date-time */
-            createdAt: string;
-            /** Format: date-time */
-            updatedAt?: string;
-            content: string;
-            etag: string;
-            /** @description Legacy unset revisions appear as 1 */
-            revision: number;
-        };
-        ArtifactVersion: {
-            artifactId: string;
-            runId: string;
-            nodeId: string;
-            revision: number;
-            kind: string;
-            sizeBytes: number;
-            /** Format: date-time */
-            createdAt: string;
-            mimeType?: string;
-            sha256?: string;
-        };
-        ArtifactVersionContent: {
-            artifactId: string;
-            revision: number;
-            nodeId: string;
-            kind: string;
-            mimeType: string;
-            sha256: string;
-            sizeBytes: number;
-            /** Format: date-time */
-            createdAt: string;
-            content: string;
-        };
-        V1Error: components["schemas"]["Error"] & {
-            /** @description Registered apperr.Code identifier */
-            code: string;
-            /** @description Diagnostic message */
-            message: string;
-            /** @description Error parameters, present when non-empty */
-            params?: {
-                [key: string]: unknown;
-            };
-        };
-        V1StartRunRequest: {
-            /** @description Value map for inputs defined by the published workflow */
-            inputs?: {
-                [key: string]: unknown;
-            } | null;
-            /**
-             * @description Omitted or blank defaults to api. Otherwise manual or api, after trimming surrounding whitespace.
-             * @default api
-             */
-            trigger: string | null;
-            /** @description Tags are trimmed, empty entries dropped, and duplicates removed before the limit of eight. Each normalized tag permits up to 32 Unicode letters, digits or punctuation from _ - . /. */
-            tags?: (string | null)[] | null;
-            /** @description Run-scoped sandbox environment. Empty rows are ignored, and duplicate or restricted keys are rejected. */
-            env?: components["schemas"]["V1RunEnvInput"][] | null;
-        } | null;
-        V1RunEnvInput: {
-            key?: string | null;
-            value?: string | null;
-            secret?: boolean | null;
-        } | null;
-        V1StartRunResponse: {
-            run_id: string;
-            /** @enum {string} */
-            status: "queued";
-        };
-        V1Run: {
-            run_id: string;
-            /**
-             * @description The status waiting_human means the workflow is waiting for your reply or confirmation in the run conversation. Poll until completed, failed or cancelled.
-             * @enum {string}
-             */
-            status: "queued" | "running" | "waiting_human" | "completed" | "failed" | "cancelled";
-            /** @description Stored run trigger. Current codes are manual and api. */
-            trigger: string;
-            /** @description Run-scoped environment, with secrets masked and an empty array when absent */
-            sandbox_env: components["schemas"]["V1RunEnv"][];
-            /** @description Current resolved node ID, when available */
-            current_node?: string;
-            /** @description Display reason for a failed run, when present */
-            error?: string;
-        };
-        V1RunEnv: {
-            key: string;
-            /** @description Value or the mask '****' for a secret */
-            value: string;
-            /**
-             * @description Present when the environment entry is secret
-             * @enum {boolean}
-             */
-            secret?: true;
-        };
-        V1Artifact: {
-            artifact_id: string;
-            name: string;
-            kind: string;
-            /** Format: int64 */
-            size_bytes: number;
-        };
-        V1CancelResponse: {
-            /** @enum {string} */
-            status: "cancelled";
-        };
-        Error: {
-            error: string;
-        };
-        WorkspaceWorkflowCredentialError: {
-            /** @description Legacy message or symbolic error alias. */
-            error: string;
-            /** @description Registered apperr.Code identifier. */
-            code: string;
-            message: string;
-            params?: {
-                [key: string]: unknown;
-            };
-        };
-        PortableWorkflowImport: {
-            /** @enum {integer} */
-            schemaVersion: 1;
-            /** Format: date-time */
-            exportedAt?: string | null;
-            name: string;
-            description?: string;
-            needsRepo?: boolean;
-            defaults?: components["schemas"]["PortableWorkflowDefaults"];
-            graph: {
-                nodes: components["schemas"]["PortableWorkflowNode"][];
-                edges: components["schemas"]["PortableWorkflowEdge"][];
-                variables?: components["schemas"]["PortableWorkflowVariable"][] | null;
-                language?: string;
-            };
-        };
-        PortableWorkflowNode: {
-            id: string;
-            /** @enum {string} */
-            type: "input" | "agent" | "output";
-            label?: string;
-            position?: {
-                x?: number;
-                y?: number;
-            };
-            config?: {
-                [key: string]: unknown;
-            } | null;
-            checkpoint?: boolean;
-            language?: string;
-            caps?: components["schemas"]["SoloAgentCapabilities"];
-        };
-        /** @description A saved edge may contain unsupported settings from an older installation. Edit the canvas before starting the workflow. */
-        StoredWorkflowEdge: {
-            id: string;
-            source: string;
-            sourceHandle?: string;
-            target: string;
-            when?: string;
-            label?: string;
-            kind?: string;
-            carry?: string[];
-            maxAttempts?: number;
-        };
-        /** @description An omitted kind means success. Conditions (when) are unsupported. */
-        PortableWorkflowEdge: {
-            id: string;
-            source: string;
-            sourceHandle?: string;
-            target: string;
-            label?: string;
-            /** @enum {string} */
-            kind?: "success" | "rollback";
-            carry?: string[];
-            maxAttempts?: number;
-        };
-        PortableWorkflowVariable: {
-            name: string;
-            type: string;
-            value?: unknown;
-            desc?: string;
-            ask?: boolean;
-            required?: boolean;
-            editable?: boolean;
-            options?: string;
-        };
-        PortableWorkflowDefaults: {
-            variables: (components["schemas"]["PortableWorkflowVariable"] & {
-                secret?: boolean;
-            })[] | null;
-            repos?: {
-                projectId: string;
-                branch?: string;
-            }[];
-        } | null;
-        ImportedWorkflow: {
-            id: string;
-            name: string;
-            description: string;
-            /** @enum {string} */
-            status: "draft";
-            version: number;
-            publishedVersion: number;
-            defaults: components["schemas"]["PortableWorkflowDefaults"];
-            needsRepo: boolean;
-            showOnHome: boolean;
-            /** Format: date-time */
-            updatedAt: string;
-            /** Format: date-time */
-            lastRunAt: string | null;
-            nodes: components["schemas"]["ImportedWorkflowNode"][];
-            edges: components["schemas"]["StoredWorkflowEdge"][];
-            variables: components["schemas"]["PortableWorkflowVariable"][] | null;
-            language: string;
-        };
-        ImportedWorkflowNode: {
-            id: string;
-            type: string;
-            label: string;
-            position: {
-                x: number;
-                y: number;
-            };
-            config: {
-                [key: string]: unknown;
-            };
-            checkpoint: boolean;
-            caps?: components["schemas"]["SoloAgentCapabilities"];
-        };
-        WorkspaceDeviceLoginInput: {
-            /** @description Display name used when creating a new credential. */
-            name?: string;
-            /** @description Existing credential to sign in again. */
-            credentialId?: string;
-        };
-        WorkspaceDeviceLoginSession: {
-            /** @description ID of the active device session owned by this caller. */
-            sessionId: string;
-            /** @description Code the user enters on the provider authorization page. */
-            userCode: string;
-            /** @description Provider authorization page. */
-            verificationUri: string;
-            /** @description Seconds until this session expires. */
-            expiresIn: number;
-            /** @description Seconds to wait between polls. */
-            interval: number;
-        };
-        GitHubDeviceLoginStatus: {
-            enabled: boolean;
-            host: string;
-            scopes: string[];
-        };
-        CodexDeviceLoginStatus: {
-            enabled: boolean;
-        };
-        GitHubDeviceLoginPoll: {
-            /** @enum {string} */
-            status: "pending" | "authorized" | "denied" | "expired" | "error";
-            /** @description Seconds before polling again when pending. */
-            interval?: number;
-            /** @description Remaining seconds when pending. */
-            expiresIn?: number;
-            credential?: components["schemas"]["WorkspaceCredentialView"];
-            githubLogin?: string;
-            scopes?: string[];
-            scopeWarning?: boolean;
-            /** @description Application or provider error code. */
-            error?: string;
-            /** @description Existing display name on an alias conflict. */
-            alias?: string;
-            /** @description Returned as true when an existing account was refreshed. */
-            updated?: boolean;
-        };
-        CodexDeviceLoginPoll: {
-            /** @enum {string} */
-            status: "pending" | "success" | "denied" | "expired" | "error";
-            /** @description Seconds before polling again when pending. */
-            interval?: number;
-            /** @description Remaining seconds when pending. */
-            expiresIn?: number;
-            credential?: components["schemas"]["WorkspaceCredentialView"];
-            email?: string;
-            /** @description Application or provider error code. */
-            error?: string;
-            /** @description Existing display name on an alias conflict. */
-            alias?: string;
-            /** @description Returned as true when an existing account was refreshed. */
-            updated?: boolean;
-        };
-        WorkspaceCredentialInput: {
-            purpose?: string;
-            issuer?: string;
-            toolId?: string;
-            secretKind?: string;
-            /** @description Git hosting origin; HTTPS is assumed when no scheme is supplied. */
-            host?: string;
-            type?: string;
-            provider?: string;
-            name?: string;
-            target?: string;
-            targetType?: string;
-            targetId?: string;
-            envKey?: string;
-            /** @description For updates, omit or leave blank to preserve the stored secret unless clear is true. */
-            value?: string;
-            metadata?: {
-                [key: string]: unknown;
-            } | null;
-            enabled?: boolean | null;
-            clear?: boolean;
-            /** @description SSH keys only. Omit or send null to retain the stored text; an empty string clears it. */
-            knownHosts?: string | null;
-        };
-        WorkspaceCredentialView: {
-            id: string;
-            purpose?: string;
-            issuer?: string;
-            toolId?: string;
-            secretKind?: string;
-            host?: string;
-            type: string;
-            provider?: string;
-            name: string;
-            target?: string;
-            targetType?: string;
-            targetId?: string;
-            envKey?: string;
-            knownHosts?: string;
-            masked?: string;
-            source?: string;
-            /** Format: int64 */
-            secretRevision: number;
-            configured: boolean;
-            enabled: boolean;
-            /** Format: date-time */
-            revokedAt?: string;
-            /** Format: date-time */
-            createdAt: string;
-            /** Format: date-time */
-            updatedAt: string;
-            metadata?: {
-                [key: string]: unknown;
-            };
-            codexLogin?: {
-                email?: string;
-                /** Format: date-time */
-                lastRefresh?: string;
-                status: string;
-            };
-        };
-        CreateBaselineWorkflowRequest: {
-            /** @description Required workflow display name; trimmed and unique */
-            name: string;
-            /** @description Registered repositories bound to the new workflow, in clone order */
-            repos: {
-                /** @description Repository id from /api/projects */
-                projectId: string;
-                /** @description Branch to check out; empty uses the repository's default branch */
-                branch?: string;
-            }[];
-        };
-        BaselineWorkflow: {
-            id: string;
-            name: string;
-            /** @enum {string} */
-            status: "published";
-            /** @description Always true on a successful from-baseline create */
-            showOnHome?: boolean;
-        };
-        /**
-         * @description Lightweight artifact metadata for list endpoints. Does **not** include
-         *     `content` (use GET /artifacts/{id}/content for full body).
-         */
-        ArtifactListItem: {
-            id: string;
-            runId: string;
-            nodeId: string;
-            workflowId?: string;
-            workflowName?: string;
-            name: string;
-            kind: string;
-            sizeBytes: number;
-            /** Format: date-time */
-            createdAt: string;
-            /** @description From LEFT JOIN runs.title; omitted when empty */
-            runTitle?: string;
-        };
-        /**
-         * @description Shared pagination envelope used by GET /api/artifacts, GET /api/runs,
-         *     and GET /api/workspace/audit (see pagination.go).
-         */
-        PaginatedResponseBase: {
-            /** @description Total matching rows before paging */
-            total: number;
-            /** @description Current 1-based page */
-            page: number;
-            /** @description Requested page size (default 20, max 100) */
-            pageSize: number;
-            /** @description True when `page × pageSize < total` */
-            hasMore: boolean;
-        };
-        ArtifactPaginatedResponse: components["schemas"]["PaginatedResponseBase"] & {
-            /** @description Always an array; empty results are `[]` not `null` */
-            items: components["schemas"]["ArtifactListItem"][];
-        };
-        ModelconfigCatalogModel: {
-            id: string;
-            name?: string;
-            /** @enum {string} */
-            source: "manual" | "discovered";
-            capabilities: {
-                toolCalls?: boolean;
-                vision?: boolean;
-                reasoning?: boolean;
-            };
-            input?: ("text" | "image")[];
-            contextWindow?: number;
-            maxTokens?: number;
-            reasoningEfforts?: string[];
-        };
-        ModelconfigConnectionInput: {
-            name: string;
-            providerId: string;
-            /** @enum {string} */
-            protocol: "openai-chat-completions" | "openai-responses" | "anthropic-messages";
-            baseUrl: string;
-            /** @description Saved credential identifier. */
-            credentialId: string;
-            auth?: {
-                /** @enum {string} */
-                scheme?: "" | "bearer" | "x-api-key";
-                /** @enum {string} */
-                headerName?: "";
-            };
-            service?: {
-                region?: string;
-                product?: string;
-            };
-            models?: {
-                id: string;
-                name?: string;
-                /** @enum {string} */
-                source?: "manual" | "discovered";
-                capabilities?: {
-                    toolCalls?: boolean;
-                    vision?: boolean;
-                    reasoning?: boolean;
-                };
-                input?: ("text" | "image")[];
-                contextWindow?: number;
-                maxTokens?: number;
-                reasoningEfforts?: string[];
-            }[];
-            /** @enum {string} */
-            state?: "" | "active" | "disabled";
-        };
-        ModelconfigConnection: {
-            id: string;
-            name: string;
-            providerId: string;
-            /** @enum {string} */
-            protocol: "openai-chat-completions" | "openai-responses" | "anthropic-messages";
-            baseUrl: string;
-            /** @description Saved credential identifier. */
-            credentialId: string;
-            auth: {
-                /** @enum {string} */
-                scheme: "bearer" | "x-api-key";
-                headerName?: string;
-            };
-            service: {
-                region?: string;
-                product?: string;
-            };
-            models: components["schemas"]["ModelconfigCatalogModel"][];
-            /** @enum {string} */
-            state: "active" | "disabled";
-            revision: number;
-            /** Format: date-time */
-            createdAt: string;
-            /** Format: date-time */
-            updatedAt: string;
-            modelServiceTiers?: {
-                [key: string]: string[];
-            };
-        };
-        ModelconfigBinding: {
-            /** @enum {string} */
-            kind: "platform" | "connection";
-            credentialId?: string;
-            connectionId?: string;
-            modelId?: string;
-            auxiliaryModelIds?: string[];
-            toolSettings?: {
-                modelRoles?: {
-                    [key: string]: string;
-                };
-                routeProfile?: string;
-                modelEfforts?: {
-                    [key: string]: string;
-                };
-                site?: string;
-            };
-        };
-        ModelconfigConfigurationInput: {
-            name: string;
-            backend?: string;
-            binding: components["schemas"]["ModelconfigBinding"];
-            /** @enum {string} */
-            state?: "" | "active" | "disabled";
-        };
-        ModelconfigConfigurationCreateInput: {
-            name: string;
-            backend: string;
-            binding: components["schemas"]["ModelconfigBinding"];
-            /** @enum {string} */
-            state?: "" | "active" | "disabled";
-        };
-        ModelconfigConfiguration: {
-            id: string;
-            name: string;
-            backend: string;
-            binding: components["schemas"]["ModelconfigBinding"];
-            /** @enum {string} */
-            state: "active" | "disabled";
-            revision: number;
-            /** Format: date-time */
-            createdAt: string;
-            /** Format: date-time */
-            updatedAt: string;
-        };
-        ModelconfigToolCapability: {
-            toolId: string;
-            modes: ("platform" | "connection")[];
-            protocols: ("openai-chat-completions" | "openai-responses" | "anthropic-messages")[] | null;
-            transport: string;
-            versionConstraint: string;
-            adapterState: string;
-            verification: string;
-            routeProfiles?: string[];
-            roleNames?: string[];
-            evidence: {
-                kind: string;
-                url: string;
-            }[] | null;
-        };
-        ModelconfigCLIModel: {
-            id: string;
-            name: string;
-            vendor: string;
-            tags?: string[];
-            aliases?: string[];
-            context?: number;
-            recommended?: boolean;
-            efforts?: string[];
-            defaultEffort?: string;
-            serviceTiers?: string[];
-        };
-        ModelconfigOpenCodeProvider: {
-            id: string;
-            name?: string;
-            api?: string;
-            keyEnv?: string;
-            models: number;
-        };
-        ModelconfigScopedCatalog: {
-            agent: {
-                name: string;
-                modelBinding: {
-                    /** @enum {string} */
-                    kind: "configuration";
-                    configurationId?: string;
-                    configurationIds?: string[];
-                    allConfigurations?: boolean;
-                } | null;
-            };
-            configurations: components["schemas"]["ModelconfigConfiguration"][];
-            connections: {
-                id: string;
-                name: string;
-                providerId: string;
-                /** @enum {string} */
-                protocol: "";
-                /** @description Empty in the shared projection. */
-                baseUrl: string;
-                /** @description Empty in the shared projection. */
-                credentialId: string;
-                auth: {
-                    /** @enum {string} */
-                    scheme: "";
-                };
-                service: {
-                    region?: string;
-                    product?: string;
-                };
-                models: components["schemas"]["ModelconfigCatalogModel"][];
-                /** @enum {string} */
-                state: "active" | "disabled";
-                revision: number;
-                /** Format: date-time */
-                createdAt: string;
-                /** Format: date-time */
-                updatedAt: string;
-                modelServiceTiers?: {
-                    [key: string]: string[];
-                };
-            }[];
-            cliModels: {
-                [key: string]: components["schemas"]["ModelconfigCLIModel"][];
-            };
-            cliFailed: boolean;
-            efforts: {
-                [key: string]: {
-                    [key: string]: string[] | null;
-                };
-            };
-            unavailableConfigurationIds: string[];
-        };
-        RunCurrentNode: {
-            id: string;
-            name: string;
-            iteration: number;
-            kind: string;
-            mode: string;
-            state: string;
-            task?: string;
-        };
-        /** @description Session execution binding and the signed-in member's permissions. Omitted on legacy runs. */
-        WorkflowRunSession: {
-            /** @description Session ID, available after the session is opened. */
-            id?: string;
-            canWrite: boolean;
-            /** @description Current node that the member may confirm and continue. */
-            confirmNodeId?: string;
-            /** @description Delivery ownership in the run detail. No message bodies or private instructions. */
-            transcript?: {
-                agentReady?: boolean;
-                nodeId: string;
-                visitId: number;
-                /** @description Indexed by the stable session delivery ID. */
-                turns: {
-                    [key: string]: {
-                        nodeId: string;
-                        visitId: number;
-                        /** @description The engine generated the input. User-authored confirmations remain visible. */
-                        control?: boolean;
-                    };
-                };
-            };
-        };
-        RunBrowserSummary: {
-            workflowSession?: components["schemas"]["WorkflowRunSession"];
-            id: string;
-            workflowId: string;
-            workflowName: string;
-            workflowVersion: number;
-            status: string;
-            trigger: string;
-            /** Format: date-time */
-            startedAt: string;
-            /** Format: date-time */
-            lastActivityAt: string;
-            durationSec: number;
-            progress: number;
+        WorkspaceChangedRepository: {
+            added: number;
+            baseBranch: string;
+            baseSha: string;
             branch: string;
-            title: string;
-            priority: string;
-            tags: string[];
-            /** Format: date-time */
-            createdAt: string;
-            keepAlive: boolean;
-            idleReclaimExempt?: boolean;
-            currentNodeLabel?: string;
-            currentNode?: components["schemas"]["RunCurrentNode"];
-        };
-        RunBrowserPage: {
-            items: components["schemas"]["RunBrowserSummary"][];
-            total: number;
-            page: number;
-            pageSize: number;
-            hasMore: boolean;
-        };
-        RunBrowserDetail: {
-            id: string;
-            workflowSession?: components["schemas"]["WorkflowRunSession"];
-            workflowId: string;
-            workflowName: string;
-            workflowVersion: number;
-            status: string;
-            trigger: string;
-            /** Format: date-time */
-            startedAt: string;
-            /** Format: date-time */
-            lastActivityAt: string;
-            durationSec: number;
-            progress: number;
-            branch: string;
-            title: string;
-            priority: string;
-            tags: string[];
-            attempt: number;
-            nodeRuns: {
-                [key: string]: components["schemas"]["RunExecutionView"];
-            };
-            nodeExecutions: {
-                [key: string]: components["schemas"]["RunExecutionView"][];
-            };
-            artifacts: {
-                [key: string]: unknown;
-            }[];
-            vars: {
-                [key: string]: unknown;
-            }[];
-            trace: {
-                [key: string]: unknown;
-            }[] | null;
-            sandboxEnv: {
-                key: string;
-                value: string;
-                secret?: boolean;
-            }[];
-            nodes: {
-                [key: string]: unknown;
-            }[];
-            edges: {
-                [key: string]: unknown;
-            }[] | null;
-            repos?: components["schemas"]["SoloSessionRepository"][];
-            git?: {
-                [key: string]: unknown;
-            };
-            error?: string;
-            failedReason?: string;
-            failedNode?: string;
-            noSandboxLog?: boolean;
-            failureNeedsCredentials?: boolean;
-            logSummaryOrRef?: string;
-            currentNode?: components["schemas"]["RunCurrentNode"];
-        };
-        RunNodePreview: {
-            runId: string;
-            nodeId: string;
-            kind?: string;
-            port: number;
-            url?: string;
-            label?: string;
-            proxyUrl: string;
-            mode?: string;
-            directUrl?: string;
-            healthy: boolean;
-            keepalivePid?: number;
-            /** Format: date-time */
-            registeredAt: string;
-        } | null;
-        RunNodePreviewIssue: {
-            id: string;
-            runId: string;
-            nodeId: string;
-            workflowId: string;
-            workflowName: string;
-            body: string;
-            selector?: string;
-            port?: number;
-            images?: components["schemas"]["SharePromptImage"][];
-            status: string;
-            /** Format: date-time */
-            createdAt: string;
-        };
-        RunLaunchInput: {
-            inputs?: {
-                [key: string]: unknown;
-            };
-            trigger?: string;
-            priority?: string;
-            tags?: string[];
-            env?: {
-                key: string;
-                value: string;
-                secret?: boolean;
-            }[];
-            title?: string;
-            publishedSnapshot?: boolean;
-            launchConfigurationId?: string;
-            launchModelId?: string;
-            launchReasoningEffort?: string;
-            launchServiceTier?: string;
-            repos?: {
-                projectId: string;
-                branch?: string;
-            }[];
-            firstMessage?: {
-                text?: string;
-                images?: {
-                    data?: string;
-                    ref?: string;
-                    mimeType?: string;
-                    name?: string;
-                    sizeBytes?: number;
-                    history?: boolean;
-                }[];
-                references?: components["schemas"]["SoloSubmitReference"][];
-            };
-        };
-        RunPriorityResult: {
-            id: string;
-            status: string;
-            priority: string;
-        };
-        RunPriorityInput: {
-            priority?: string;
-        };
-        RunTitleInput: {
-            title: string;
-        };
-        RunTitleResult: {
-            id: string;
-            title: string;
-        };
-        RunKeepAliveInput: {
-            keepAlive: boolean;
-        };
-        RunKeepAliveResult: {
-            id: string;
-            keepAlive: boolean;
-        };
-        RunResumeInput: {
-            nodeId?: string;
-        };
-        RunTagsResult: {
-            tags: string[];
-        };
-        RunVariable: {
-            runId: string;
+            deleted: number;
+            directory: string;
+            fileCount: number;
+            files: components["schemas"]["WorkspaceChangedPath"][];
+            from: string;
+            headSha: string;
             name: string;
-            type: string;
-            value: unknown;
-            secret?: boolean;
-        };
-        RunAgentEvent: {
-            t: number;
-            kind: string;
-            title?: string;
-            text?: string;
-            status?: string;
-            artifact?: {
-                [key: string]: unknown;
-            };
-            at?: string;
-            usage?: {
-                [key: string]: unknown;
-            };
-        };
-        RunExecutionView: {
-            /** @description Stable execution ID matching the visitId of the session's transcript turns. */
-            visitId?: number;
-            id?: number;
-            nodeId: string;
-            nodeType?: string;
-            iteration: number;
-            status: string;
-            durationSec: number;
-            events: components["schemas"]["RunAgentEvent"][] | null;
-            mcpCalls: {
-                [key: string]: unknown;
-            }[] | null;
-            mode?: string;
-            outputMd?: string;
-            outputs?: {
-                [key: string]: unknown;
-            } | null;
-            varsSnapshot?: {
-                [key: string]: unknown;
-            } | null;
-            /** Format: date-time */
-            startedAt?: string;
-            usage?: {
-                [key: string]: unknown;
-            };
-            usageByModel?: {
-                [key: string]: unknown;
-            };
-            execution?: {
-                [key: string]: unknown;
-            };
-            error?: string;
-            /** Format: date-time */
-            takenOverAt?: string;
-            files?: {
-                [key: string]: unknown;
-            }[];
-        };
-        RunLlmTranscript: {
-            executions: components["schemas"]["RunExecutionView"][];
-            inflight?: {
-                [key: string]: {
-                    prompt: string;
-                    imageCount?: number;
-                    at: string;
-                };
-            };
-        };
-        RunNodeEvents: {
-            events: components["schemas"]["RunAgentEvent"][] | null;
-            live: boolean;
-            nextCursor?: string;
-            hasMore?: boolean;
-            task?: string;
+            to: string;
             unavailable?: boolean;
-            code?: string;
-            message?: string;
-            error?: string;
+        };
+        WorkspaceChangesRefreshError: components["schemas"]["Error"] & {
+            grace_remaining_seconds?: number;
+            status?: string;
+        };
+        WorkspaceChangesView: {
+            canRefresh: boolean;
+            snapshot?: components["schemas"]["WorkspaceChangeSnapshot"];
+            /** @enum {string} */
+            status: "ready" | "unavailable" | "pending" | "no_repositories";
+            workspaces?: components["schemas"]["WorkspaceChangesWorkspace"][];
+        };
+        WorkspaceChangesWorkspace: {
+            /** Format: date-time */
+            capturedAt: string;
+            id: string;
+        };
+        WorktreeSetup: {
+            copied?: number;
+            log?: string;
+            /** Format: date-time */
+            startedAt: string;
+            /** @enum {string} */
+            state: "queued" | "running" | "succeeded" | "failed";
+        };
+        WorktreeSetupInput: {
+            repositoryId: string;
         };
     };
     responses: {
-        /** @description Missing, invalid or out-of-scope run credential. The optional MCP host returns an application error when unavailable. */
-        McpRunUnauthorized: {
+        /** @description The server is draining and cannot accept an Agent catalog write. */
+        AgentCatalogDraining: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"] & {
+                    grace_remaining_seconds: number;
+                    /** @enum {string} */
+                    status: "shutting_down";
+                };
+            };
+        };
+        /** @description The error code identifies the request, access or storage failure. */
+        AgentCatalogFailure: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
+        /** @description Invalid artifact revision (artifact_revision_invalid) */
+        ArtifactBadFileRevision: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                /**
+                 * @example {
+                 *       "code": "artifact_revision_invalid",
+                 *       "id": "Artifact.ArtifactRevisionInvalid",
+                 *       "kind": "InvalidArgument",
+                 *       "message": "The artifact revision must be a positive integer"
+                 *     }
+                 */
+                "application/json": components["schemas"]["Error"];
+            };
+        };
+        /** @description Cross-origin login session request rejected (cross_origin_session_request) */
+        ArtifactCrossOrigin: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
+        /** @description Complete attachment using the stored type when valid, with application/octet-stream as the usual fallback */
+        ArtifactDownloadBytes: {
+            headers: {
+                "Accept-Ranges": components["headers"]["V1ArtifactAcceptRanges"];
+                "Cache-Control": components["headers"]["V1ArtifactCacheControl"];
+                /** @description Inline or attachment disposition with the artifact filename, as determined by the route and media type */
+                "Content-Disposition"?: string;
+                "Content-Length": components["headers"]["ArtifactFileLength"];
+                /** @description The raw PDF viewer policy or the sandbox policy for other file responses */
+                "Content-Security-Policy"?: string;
+                ETag: components["headers"]["V1ArtifactETag"];
+                "Last-Modified": components["headers"]["V1ArtifactLastModified"];
+                "X-Content-Type-Options": components["headers"]["V1ArtifactContentTypeOptions"];
+                [name: string]: unknown;
+            };
+            content: {
+                "*/*": string;
+                "application/octet-stream": string;
+            };
+        };
+        /** @description Requested byte range or multipart byte ranges */
+        ArtifactDownloadRange: {
+            headers: {
+                "Accept-Ranges": components["headers"]["V1ArtifactAcceptRanges"];
+                "Cache-Control": components["headers"]["V1ArtifactCacheControl"];
+                /** @description Inline or attachment disposition with the artifact filename, as determined by the route and media type */
+                "Content-Disposition"?: string;
+                "Content-Length": components["headers"]["ArtifactFileLength"];
+                "Content-Range": components["headers"]["ArtifactContentRange"];
+                /** @description The raw PDF viewer policy or the sandbox policy for other file responses */
+                "Content-Security-Policy"?: string;
+                ETag: components["headers"]["V1ArtifactETag"];
+                "Last-Modified": components["headers"]["V1ArtifactLastModified"];
+                "X-Content-Type-Options": components["headers"]["V1ArtifactContentTypeOptions"];
+                [name: string]: unknown;
+            };
+            content: {
+                "*/*": string;
+                "multipart/byteranges": string;
+            };
+        };
+        /** @description File or requested revision was not found after resolving the artifact */
+        ArtifactFileNotFound: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                /**
+                 * @example {
+                 *       "code": "artifact_record_not_found",
+                 *       "id": "Artifact.ArtifactRecordNotFound",
+                 *       "kind": "NotFound",
+                 *       "message": "artifact not found"
+                 *     }
+                 */
+                "application/json": components["schemas"]["Error"];
+            };
+        };
+        /** @description The requested bytes could not be opened (artifact_file_unavailable) */
+        ArtifactFileUnavailable: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                /**
+                 * @example {
+                 *       "code": "artifact_file_unavailable",
+                 *       "id": "Artifact.ArtifactFileUnavailable",
+                 *       "kind": "Unavailable",
+                 *       "message": "The artifact file is unavailable"
+                 *     }
+                 */
+                "application/json": components["schemas"]["Error"];
+            };
+        };
+        /** @description Headers that would be returned for the complete file */
+        ArtifactHead: {
+            headers: {
+                "Accept-Ranges": components["headers"]["V1ArtifactAcceptRanges"];
+                "Cache-Control": components["headers"]["V1ArtifactCacheControl"];
+                /** @description Inline or attachment disposition with the artifact filename, as determined by the route and media type */
+                "Content-Disposition"?: string;
+                "Content-Length": components["headers"]["ArtifactFileLength"];
+                /** @description The raw PDF viewer policy or the sandbox policy for other file responses */
+                "Content-Security-Policy"?: string;
+                ETag: components["headers"]["V1ArtifactETag"];
+                "Last-Modified": components["headers"]["V1ArtifactLastModified"];
+                "X-Content-Type-Options": components["headers"]["V1ArtifactContentTypeOptions"];
+                [name: string]: unknown;
+            };
+            content?: never;
+        };
+        /** @description Headers that would be returned for the requested byte range */
+        ArtifactHeadRange: {
+            headers: {
+                "Accept-Ranges": components["headers"]["V1ArtifactAcceptRanges"];
+                "Cache-Control": components["headers"]["V1ArtifactCacheControl"];
+                /** @description Inline or attachment disposition with the artifact filename, as determined by the route and media type */
+                "Content-Disposition"?: string;
+                "Content-Length": components["headers"]["ArtifactFileLength"];
+                "Content-Range": components["headers"]["ArtifactContentRange"];
+                /** @description The raw PDF viewer policy or the sandbox policy for other file responses */
+                "Content-Security-Policy"?: string;
+                ETag: components["headers"]["V1ArtifactETag"];
+                "Last-Modified": components["headers"]["V1ArtifactLastModified"];
+                "X-Content-Type-Options": components["headers"]["V1ArtifactContentTypeOptions"];
+                [name: string]: unknown;
+            };
+            content?: never;
+        };
+        /** @description Requested byte range is invalid or unsatisfiable */
+        ArtifactInvalidRange: {
+            headers: {
+                "Content-Range": components["headers"]["ArtifactContentRange"];
+                [name: string]: unknown;
+            };
+            content: {
+                "text/plain": string;
+            };
+        };
+        /** @description Cached representation is current */
+        ArtifactNotModified: {
+            headers: {
+                "Cache-Control": components["headers"]["V1ArtifactCacheControl"];
+                ETag: components["headers"]["V1ArtifactETag"];
+                "Last-Modified": components["headers"]["V1ArtifactLastModified"];
+                [name: string]: unknown;
+            };
+            content?: never;
+        };
+        /** @description Complete artifact with the detected or stored media type */
+        ArtifactRawBytes: {
+            headers: {
+                "Accept-Ranges": components["headers"]["V1ArtifactAcceptRanges"];
+                "Cache-Control": components["headers"]["V1ArtifactCacheControl"];
+                /** @description Inline or attachment disposition with the artifact filename, as determined by the route and media type */
+                "Content-Disposition"?: string;
+                "Content-Length": components["headers"]["ArtifactFileLength"];
+                /** @description The raw PDF viewer policy or the sandbox policy for other file responses */
+                "Content-Security-Policy"?: string;
+                ETag: components["headers"]["V1ArtifactETag"];
+                "Last-Modified": components["headers"]["V1ArtifactLastModified"];
+                "X-Content-Type-Options": components["headers"]["V1ArtifactContentTypeOptions"];
+                [name: string]: unknown;
+            };
+            content: {
+                "*/*": string;
+            };
+        };
+        /** @description Artifact record not found (artifact_record_not_found) */
+        ArtifactRecordNotFound: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                /**
+                 * @example {
+                 *       "code": "artifact_record_not_found",
+                 *       "id": "Artifact.ArtifactRecordNotFound",
+                 *       "kind": "NotFound",
+                 *       "message": "artifact not found"
+                 *     }
+                 */
+                "application/json": components["schemas"]["Error"];
+            };
+        };
+        /** @description Operation failed (request_failed) */
+        ArtifactRequestFailed: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
+        /** @description The server is shutting down and accepts no new writes (server_halting) */
+        ArtifactServerHalting: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"] & {
+                    grace_remaining_seconds?: number;
+                    status?: string;
+                };
+            };
+        };
+        /** @description Missing, invalid or out-of-scope session credential */
+        ArtifactUnauthorized: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                /**
+                 * @example {
+                 *       "code": "authentication_required",
+                 *       "id": "Kernel.Unauthorized",
+                 *       "kind": "Unauthorized",
+                 *       "message": "unauthorized"
+                 *     }
+                 */
+                "application/json": components["schemas"]["Error"];
+            };
+        };
+        /** @description The request did not negotiate a WebSocket upgrade. */
+        ConversationChatInvalidUpgrade: {
             headers: {
                 [name: string]: unknown;
             };
             content: {
                 "text/plain": string;
-                "application/json": components["schemas"]["ArtifactError"];
+            };
+        };
+        /** @description The drawer credential is absent or outside the currently owned Conversation sandbox scope. */
+        ConversationQueueEmbedUnauthorized: {
+            headers: {
+                "Cache-Control": components["headers"]["IdentityNoStore"];
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["ConversationQueueEmbedInvalid"];
+            };
+        };
+        /** @description The queue could not be saved, the Conversation service is unavailable or the server is draining. */
+        ConversationQueueUnavailable: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"] & {
+                    grace_remaining_seconds?: number;
+                    /** @enum {string} */
+                    status?: "shutting_down";
+                };
+            };
+        };
+        /** @description The session is recovering, the queue could not be saved, Conversation is unavailable, or the server is draining. */
+        ConversationSubmitUnavailable: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"] & {
+                    grace_remaining_seconds?: number;
+                    /** @enum {string} */
+                    status?: "shutting_down";
+                };
+            };
+        };
+        /** @description Request could not be completed */
+        CredentialError: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
+        /** @description No such account (account_not_found). */
+        IdentityAccountNotFound: {
+            headers: {
+                "Cache-Control": components["headers"]["IdentityNoStore"];
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
+        /** @description Administrator access is required (access_denied), or the browser origin check failed (cross_origin_session_request). */
+        IdentityAdminForbidden: {
+            headers: {
+                "Cache-Control": components["headers"]["IdentityNoStore"];
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
+        /** @description The request body exceeds the 4 KiB authentication endpoint limit (body_too_large). */
+        IdentityAuthBodyTooLarge: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
+        /** @description Too many authentication attempts (rate_limited). */
+        IdentityAuthRateLimited: {
+            headers: {
+                "Cache-Control": components["headers"]["IdentityNoStore"];
+                "Retry-After": components["headers"]["IdentityRetryAfter"];
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
+        /** @description Authentication storage is unavailable (auth_unavailable). */
+        IdentityAuthUnavailable: {
+            headers: {
+                "Cache-Control": components["headers"]["IdentityNoStore"];
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
+        /** @description Authentication storage is unavailable (auth_unavailable), or the server is shutting down (server_halting). */
+        IdentityAuthWriteUnavailable: {
+            headers: {
+                "Cache-Control": components["headers"]["IdentityNoStore"];
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": (components["schemas"]["Error"] & {
+                    grace_remaining_seconds: number;
+                    /** @enum {string} */
+                    status: "shutting_down";
+                }) | components["schemas"]["Error"];
+            };
+        };
+        /** @description The JSON request body could not be read (request_invalid). */
+        IdentityInvalidAuthJSON: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
+        /** @description Browser session issued and redirect path returned. */
+        IdentityLoginResult: {
+            headers: {
+                "Cache-Control": components["headers"]["IdentityNoStore"];
+                "Set-Cookie": components["headers"]["IdentitySetSessionCookie"];
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["IdentityLoginResponse"];
+            };
+        };
+        /** @description SSH key storage is disabled (ssh_keys_unavailable). */
+        IdentitySSHKeysUnavailable: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
+        /** @description SSH key storage is disabled (ssh_keys_unavailable), or the server is shutting down (server_halting). */
+        IdentitySSHKeysWriteUnavailable: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": (components["schemas"]["Error"] & {
+                    grace_remaining_seconds: number;
+                    /** @enum {string} */
+                    status: "shutting_down";
+                }) | components["schemas"]["Error"];
+            };
+        };
+        /** @description The browser session is missing, invalid or ambiguous (authentication_required). An ambiguous session can clear cookie copies. */
+        IdentitySessionUnauthorized: {
+            headers: {
+                "Set-Cookie": components["headers"]["IdentityClearSessionCookies"];
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
+        /** @description The resulting credential metadata and masked value */
+        InstallationCredentialView: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["InstallationCredentialView"];
+            };
+        };
+        /** @description The installation has not been initialized (installation_missing). */
+        InstallationDetailsMissing: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
+        /** @description Installation unavailable (installation_unavailable), or a storage error. */
+        InstallationDetailsUnavailable: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
             };
         };
         /** @description The supplied Origin is invalid for this endpoint. */
-        McpRunInvalidOrigin: {
+        McpSessionInvalidOrigin: {
             headers: {
                 [name: string]: unknown;
             };
@@ -2658,20 +2474,81 @@ export interface components {
                 "text/plain": string;
             };
         };
-        /** @description The session could not be found or adopted for this run. */
-        McpRunSessionNotFound: {
+        /** @description The requested session could not be found. */
+        McpSessionSessionNotFound: {
             headers: {
                 [name: string]: unknown;
             };
             content: {
                 "text/plain": string;
+            };
+        };
+        /** @description Missing, invalid or out-of-scope session credential. The optional MCP host returns an application error when unavailable. */
+        McpSessionUnauthorized: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+                "text/plain": string;
+            };
+        };
+        /** @description The notification request, caller or storage could not be accepted. The error code identifies the reason. */
+        NotificationFailure: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
+        /** @description The notification read state has been recorded. Repeating the request succeeds. */
+        NotificationMarkSuccess: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["NotificationMarkResult"];
+            };
+        };
+        /** @description The notification service is unavailable or the server is draining writes. */
+        NotificationUnavailable: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"] & {
+                    grace_remaining_seconds?: number;
+                    /** @enum {string} */
+                    status?: "shutting_down";
+                };
+            };
+        };
+        /** @description The service is unavailable or the server is draining. */
+        OnboardingDraining: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"] & {
+                    grace_remaining_seconds?: number;
+                };
+            };
+        };
+        /** @description The error code identifies the request, access, configuration or provisioning failure. */
+        OnboardingFailure: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
             };
         };
         /** @description Public browser script served as JavaScript with UTF-8 charset. */
         PageBridgeScript: {
             headers: {
-                "Cache-Control"?: "public, max-age=300";
                 "Access-Control-Allow-Origin"?: "*";
+                "Cache-Control"?: "public, max-age=300";
                 "Cross-Origin-Resource-Policy"?: "cross-origin";
                 [name: string]: unknown;
             };
@@ -2685,25 +2562,16 @@ export interface components {
                 [name: string]: unknown;
             };
             content: {
-                "application/json": components["schemas"]["ArtifactError"];
+                "application/json": components["schemas"]["Error"];
             };
         };
-        /** @description The feedback run does not exist (run_not_found). */
-        PreviewFeedbackRunMissing: {
+        /** @description The requested session was not found. */
+        PreviewFeedbackSessionMissing: {
             headers: {
                 [name: string]: unknown;
             };
             content: {
-                "application/json": components["schemas"]["ArtifactError"];
-            };
-        };
-        /** @description Could not read attachments or persist the requested feedback change. */
-        PreviewFeedbackWriteFailed: {
-            headers: {
-                [name: string]: unknown;
-            };
-            content: {
-                "application/json": components["schemas"]["ArtifactError"];
+                "application/json": components["schemas"]["Error"];
             };
         };
         /** @description The feedback service is unavailable (preview_feedback_unavailable). */
@@ -2712,29 +2580,29 @@ export interface components {
                 [name: string]: unknown;
             };
             content: {
-                "application/json": components["schemas"]["ArtifactError"];
+                "application/json": components["schemas"]["Error"];
+            };
+        };
+        /** @description Could not read attachments or persist the requested feedback change. */
+        PreviewFeedbackWriteFailed: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
+        /** @description The upstream address is invalid or the preview transport failed. */
+        PreviewMountedBadGateway: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "text/plain": string;
             };
         };
         /** @description The port was missing or invalid (bad port). */
         PreviewMountedBadPort: {
-            headers: {
-                [name: string]: unknown;
-            };
-            content: {
-                "text/plain": string;
-            };
-        };
-        /** @description The preview is not registered for the requested port (preview not registered). */
-        PreviewMountedUnregistered: {
-            headers: {
-                [name: string]: unknown;
-            };
-            content: {
-                "text/plain": string;
-            };
-        };
-        /** @description The sandbox could not be restored for the preview. */
-        PreviewMountedRecoveryUnavailable: {
             headers: {
                 [name: string]: unknown;
             };
@@ -2751,8 +2619,8 @@ export interface components {
                 "text/plain": string;
             };
         };
-        /** @description The upstream address is invalid or the preview transport failed. */
-        PreviewMountedBadGateway: {
+        /** @description The sandbox could not be restored for the preview. */
+        PreviewMountedRecoveryUnavailable: {
             headers: {
                 [name: string]: unknown;
             };
@@ -2769,6 +2637,15 @@ export interface components {
                 "text/plain": string;
             };
         };
+        /** @description The preview is not registered for the requested port (preview not registered). */
+        PreviewMountedUnregistered: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "text/plain": string;
+            };
+        };
         /** @description The upstream preview determines the HTTP status, content type, and payload. Grasp rewrites mounted HTML and removes platform session cookies. */
         PreviewMountedUpstream: {
             headers: {
@@ -2778,208 +2655,78 @@ export interface components {
                 "*/*": string;
             };
         };
-        /** @description The workflow request could not be completed. */
-        WorkflowOperationFailure: {
-            headers: {
-                [name: string]: unknown;
-            };
-            content: {
-                "application/json": components["schemas"]["ArtifactError"];
-            };
-        };
-        /** @description The server is draining workflow writes. */
-        WorkflowWriteUnavailable: {
-            headers: {
-                [name: string]: unknown;
-            };
-            content: {
-                "application/json": components["schemas"]["ArtifactError"] & {
-                    /** @enum {string} */
-                    status?: "shutting_down";
-                    grace_remaining_seconds?: number;
-                };
-            };
-        };
-        /** @description The request, session or repository could not be accepted. The error code identifies the reason. */
+        /** @description Request refused. A missing or unauthorized project or workspace is reported identically. */
         ProjectFailure: {
             headers: {
                 [name: string]: unknown;
             };
             content: {
-                "application/json": components["schemas"]["ArtifactError"];
+                "application/json": components["schemas"]["Error"];
             };
         };
-        /** @description Solo or credential resolution is unavailable, or the server is draining writes. */
-        ProjectUnavailable: {
+        /** @description The request, caller or scope could not be accepted. The error code identifies the reason. */
+        ReferenceSearchFailure: {
             headers: {
                 [name: string]: unknown;
             };
             content: {
-                "application/json": components["schemas"]["ArtifactError"] & {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
+        /** @description Candidates and pagination for the requested picker lane. Upstream failures can appear in the lane's error field. */
+        ReferenceSearchResult: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["ReferenceSearchResult"];
+            };
+        };
+        /** @description The request, session or repository could not be accepted. The error code identifies the reason. */
+        RepositoryFailure: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
+        /** @description The repository catalog or credential resolution is unavailable, or the server is draining writes. */
+        RepositoryUnavailable: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"] & {
+                    grace_remaining_seconds?: number;
                     /** @enum {string} */
                     status?: "shutting_down";
-                    grace_remaining_seconds?: number;
                 };
             };
         };
         /** @description The saved repository settings. */
-        ProjectWritten: {
+        RepositoryWritten: {
             headers: {
                 [name: string]: unknown;
             };
             content: {
-                "application/json": components["schemas"]["ProjectView"];
-            };
-        };
-        /** @description The error code identifies the request, access, configuration or provisioning failure. */
-        OnboardingFailure: {
-            headers: {
-                [name: string]: unknown;
-            };
-            content: {
-                "application/json": components["schemas"]["ArtifactError"];
-            };
-        };
-        /** @description The service is unavailable or the server is draining. */
-        OnboardingDraining: {
-            headers: {
-                [name: string]: unknown;
-            };
-            content: {
-                "application/json": components["schemas"]["ArtifactError"] & {
-                    grace_remaining_seconds?: number;
-                };
-            };
-        };
-        /** @description The error code identifies the request, access or storage failure. */
-        AgentCatalogFailure: {
-            headers: {
-                [name: string]: unknown;
-            };
-            content: {
-                "application/json": components["schemas"]["ArtifactError"];
-            };
-        };
-        /** @description The server is draining and cannot accept an Agent catalog write. */
-        AgentCatalogDraining: {
-            headers: {
-                [name: string]: unknown;
-            };
-            content: {
-                "application/json": components["schemas"]["ArtifactError"] & {
-                    /** @enum {string} */
-                    status: "shutting_down";
-                    grace_remaining_seconds: number;
-                };
-            };
-        };
-        /** @description The notification request, caller or storage could not be accepted. The error code identifies the reason. */
-        NotificationFailure: {
-            headers: {
-                [name: string]: unknown;
-            };
-            content: {
-                "application/json": components["schemas"]["ArtifactError"];
-            };
-        };
-        /** @description The notification service is unavailable or the server is draining writes. */
-        NotificationUnavailable: {
-            headers: {
-                [name: string]: unknown;
-            };
-            content: {
-                "application/json": components["schemas"]["ArtifactError"] & {
-                    /** @enum {string} */
-                    status?: "shutting_down";
-                    grace_remaining_seconds?: number;
-                };
-            };
-        };
-        /** @description The notification read state has been recorded. Repeating the request succeeds. */
-        NotificationMarkSuccess: {
-            headers: {
-                [name: string]: unknown;
-            };
-            content: {
-                "application/json": components["schemas"]["NotificationMarkResult"];
-            };
-        };
-        /** @description Request could not be completed */
-        WorkspaceWorkflowCredentialError: {
-            headers: {
-                [name: string]: unknown;
-            };
-            content: {
-                "application/json": components["schemas"]["WorkspaceWorkflowCredentialError"];
-            };
-        };
-        /** @description The resulting credential metadata and masked value */
-        WorkspaceCredentialView: {
-            headers: {
-                [name: string]: unknown;
-            };
-            content: {
-                "application/json": components["schemas"]["WorkspaceCredentialView"];
-            };
-        };
-        /** @description The session is recovering, the queue could not be saved, Solo is unavailable, or the server is draining. */
-        SoloSubmitUnavailable: {
-            headers: {
-                [name: string]: unknown;
-            };
-            content: {
-                "application/json": components["schemas"]["ArtifactError"] & {
-                    /** @enum {string} */
-                    status?: "shutting_down";
-                    grace_remaining_seconds?: number;
-                };
-            };
-        };
-        /** @description The request did not negotiate a WebSocket upgrade. */
-        SoloChatInvalidUpgrade: {
-            headers: {
-                [name: string]: unknown;
-            };
-            content: {
-                "text/plain": string;
-            };
-        };
-        /** @description The drawer credential is absent or outside the currently owned Solo sandbox scope. */
-        SoloQueueEmbedUnauthorized: {
-            headers: {
-                "Cache-Control": components["headers"]["IdentityNoStore"];
-                [name: string]: unknown;
-            };
-            content: {
-                "application/json": components["schemas"]["SoloQueueEmbedInvalid"];
-            };
-        };
-        /** @description The queue could not be saved, the Solo service is unavailable or the server is draining. */
-        SoloQueueUnavailable: {
-            headers: {
-                [name: string]: unknown;
-            };
-            content: {
-                "application/json": components["schemas"]["ArtifactError"] & {
-                    /** @enum {string} */
-                    status?: "shutting_down";
-                    grace_remaining_seconds?: number;
-                };
-            };
-        };
-        /** @description Sandbox transport or request could not be established. */
-        SandboxTransportTextFailure: {
-            headers: {
-                [name: string]: unknown;
-            };
-            content: {
-                "text/plain": string;
+                "application/json": components["schemas"]["RepositoryView"];
             };
         };
         /** @description A browser without a session is directed to sign in. The upstream may also redirect. */
         SandboxProxyLogin: {
             headers: {
                 Location?: string;
+                [name: string]: unknown;
+            };
+            content?: never;
+        };
+        /** @description The platform answered the preflight without contacting the sandbox. */
+        SandboxProxyPreflight: {
+            headers: {
+                "Access-Control-Allow-Headers"?: string;
+                "Access-Control-Allow-Methods"?: string;
+                "Access-Control-Allow-Origin"?: string;
                 [name: string]: unknown;
             };
             content?: never;
@@ -2993,175 +2740,31 @@ export interface components {
                 "text/html": string;
             };
         };
-        /** @description The platform answered the preflight without contacting the sandbox. */
-        SandboxProxyPreflight: {
-            headers: {
-                "Access-Control-Allow-Origin"?: string;
-                "Access-Control-Allow-Methods"?: string;
-                "Access-Control-Allow-Headers"?: string;
-                [name: string]: unknown;
-            };
-            content?: never;
-        };
         /** @description Coded error for a sandbox read request. */
         SandboxReadFailure: {
             headers: {
                 [name: string]: unknown;
             };
             content: {
-                "application/json": components["schemas"]["ArtifactError"];
+                "application/json": components["schemas"]["Error"];
             };
         };
-        /** @description Candidates and pagination for the requested picker lane. Upstream failures can appear in the lane's error field. */
-        ReferenceSearchResult: {
+        /** @description Sandbox transport or request could not be established. */
+        SandboxTransportTextFailure: {
             headers: {
                 [name: string]: unknown;
             };
             content: {
-                "application/json": components["schemas"]["ReferenceSearchResult"];
-            };
-        };
-        /** @description The request, caller or scope could not be accepted. The error code identifies the reason. */
-        ReferenceSearchFailure: {
-            headers: {
-                [name: string]: unknown;
-            };
-            content: {
-                "application/json": components["schemas"]["ArtifactError"];
-            };
-        };
-        /** @description The browser session is missing, invalid or ambiguous (authentication_required). An ambiguous session can clear cookie copies. */
-        IdentitySessionUnauthorized: {
-            headers: {
-                "Set-Cookie": components["headers"]["IdentityClearSessionCookies"];
-                [name: string]: unknown;
-            };
-            content: {
-                "application/json": components["schemas"]["ArtifactError"];
-            };
-        };
-        /** @description Administrator access is required (access_denied), or the browser origin check failed (cross_origin_session_request). */
-        IdentityAdminForbidden: {
-            headers: {
-                "Cache-Control": components["headers"]["IdentityNoStore"];
-                [name: string]: unknown;
-            };
-            content: {
-                "application/json": components["schemas"]["ArtifactError"];
-            };
-        };
-        /** @description The JSON request body could not be read (request_invalid). */
-        IdentityInvalidAuthJSON: {
-            headers: {
-                [name: string]: unknown;
-            };
-            content: {
-                "application/json": components["schemas"]["ArtifactError"];
-            };
-        };
-        /** @description The request body exceeds the 4 KiB authentication endpoint limit (body_too_large). */
-        IdentityAuthBodyTooLarge: {
-            headers: {
-                [name: string]: unknown;
-            };
-            content: {
-                "application/json": components["schemas"]["ArtifactError"];
-            };
-        };
-        /** @description Too many authentication attempts (rate_limited). */
-        IdentityAuthRateLimited: {
-            headers: {
-                "Cache-Control": components["headers"]["IdentityNoStore"];
-                "Retry-After": components["headers"]["IdentityRetryAfter"];
-                [name: string]: unknown;
-            };
-            content: {
-                "application/json": components["schemas"]["ArtifactError"];
-            };
-        };
-        /** @description Authentication storage is unavailable (auth_unavailable). */
-        IdentityAuthUnavailable: {
-            headers: {
-                "Cache-Control": components["headers"]["IdentityNoStore"];
-                [name: string]: unknown;
-            };
-            content: {
-                "application/json": components["schemas"]["ArtifactError"];
-            };
-        };
-        /** @description Authentication storage is unavailable (auth_unavailable), or the server is shutting down (server_halting). */
-        IdentityAuthWriteUnavailable: {
-            headers: {
-                "Cache-Control": components["headers"]["IdentityNoStore"];
-                [name: string]: unknown;
-            };
-            content: {
-                "application/json": (components["schemas"]["ArtifactError"] & {
-                    /** @enum {string} */
-                    status: "shutting_down";
-                    grace_remaining_seconds: number;
-                }) | components["schemas"]["ArtifactError"];
-            };
-        };
-        /** @description No such account (account_not_found). */
-        IdentityAccountNotFound: {
-            headers: {
-                "Cache-Control": components["headers"]["IdentityNoStore"];
-                [name: string]: unknown;
-            };
-            content: {
-                "application/json": components["schemas"]["ArtifactError"];
-            };
-        };
-        /** @description The workflow was not found (workflow_not_found). */
-        IdentityWorkflowNotFound: {
-            headers: {
-                [name: string]: unknown;
-            };
-            content: {
-                "application/json": components["schemas"]["ArtifactError"];
-            };
-        };
-        /** @description SSH key storage is disabled (ssh_keys_unavailable). */
-        IdentitySSHKeysUnavailable: {
-            headers: {
-                [name: string]: unknown;
-            };
-            content: {
-                "application/json": components["schemas"]["ArtifactError"];
-            };
-        };
-        /** @description SSH key storage is disabled (ssh_keys_unavailable), or the server is shutting down (server_halting). */
-        IdentitySSHKeysWriteUnavailable: {
-            headers: {
-                [name: string]: unknown;
-            };
-            content: {
-                "application/json": (components["schemas"]["ArtifactError"] & {
-                    /** @enum {string} */
-                    status: "shutting_down";
-                    grace_remaining_seconds: number;
-                }) | components["schemas"]["ArtifactError"];
-            };
-        };
-        /** @description Browser session issued and redirect path returned. */
-        IdentityLoginResult: {
-            headers: {
-                "Cache-Control": components["headers"]["IdentityNoStore"];
-                "Set-Cookie": components["headers"]["IdentitySetSessionCookie"];
-                [name: string]: unknown;
-            };
-            content: {
-                "application/json": components["schemas"]["IdentityLoginResponse"];
+                "text/plain": string;
             };
         };
         /** @description Embed shell, with an HTML source text fallback when the compiled web distribution is absent. */
         ShareEmbedPage: {
             headers: {
                 "Cache-Control": components["headers"]["ShareNoStore"];
+                "Content-Security-Policy": components["headers"]["ShareContentSecurityPolicy"];
                 "Referrer-Policy": components["headers"]["ShareNoReferrer"];
                 "X-Content-Type-Options": components["headers"]["ShareNoSniff"];
-                "Content-Security-Policy": components["headers"]["ShareContentSecurityPolicy"];
                 [name: string]: unknown;
             };
             content: {
@@ -3177,22 +2780,6 @@ export interface components {
             };
             content?: never;
         };
-        /** @description Invalid UTC offset (utc_offset_invalid), timezone (stats_timezone_invalid), window or granularity (stats_window_invalid), or date range (stats_range_invalid). */
-        TokenStatsInvalidQuery: {
-            headers: {
-                [name: string]: unknown;
-            };
-            content: {
-                /**
-                 * @example {
-                 *       "code": "stats_range_invalid",
-                 *       "message": "invalid token-stats range",
-                 *       "error": "invalid token-stats range"
-                 *     }
-                 */
-                "application/json": components["schemas"]["ArtifactError"];
-            };
-        };
         /** @description The token-statistics query exceeded its deadline. Clients can retry. */
         TokenStatsAggregationTimeout: {
             headers: {
@@ -3202,40 +2789,48 @@ export interface components {
                 /**
                  * @example {
                  *       "code": "token_stats_timeout",
+                 *       "id": "Conversation.TokenStatsTimeout",
+                 *       "kind": "Timeout",
                  *       "message": "token-stats aggregation timed out",
-                 *       "error": "token-stats aggregation timed out",
                  *       "retryable": true
                  *     }
                  */
                 "application/json": components["schemas"]["TokenStatsRetryableError"];
             };
         };
-        /** @description The workspace has not been initialized (workspace_missing). */
-        WorkspaceDetailsMissing: {
+        /** @description Invalid UTC offset (utc_offset_invalid), timezone (stats_timezone_invalid), window or granularity (stats_window_invalid), or date range (stats_range_invalid). */
+        TokenStatsInvalidQuery: {
             headers: {
                 [name: string]: unknown;
             };
             content: {
-                "application/json": components["schemas"]["ArtifactError"];
+                /**
+                 * @example {
+                 *       "code": "stats_range_invalid",
+                 *       "id": "Conversation.StatsRangeInvalid",
+                 *       "kind": "InvalidArgument",
+                 *       "message": "invalid token-stats range"
+                 *     }
+                 */
+                "application/json": components["schemas"]["Error"];
             };
         };
-        /** @description Workspace unavailable (workspace_unavailable), or a storage error. */
-        WorkspaceDetailsUnavailable: {
-            headers: {
-                [name: string]: unknown;
-            };
-            content: {
-                "application/json": components["schemas"]["ArtifactError"];
-            };
-        };
-        /** @description Workspace change availability, refresh eligibility, and snapshot information when available. */
-        WorkspaceChangesViewResponse: {
+        /** @description The workspace cannot be refreshed or a retired scope or turnId filter was supplied. Changes belong to the shared directory (workspace_unavailable). */
+        WorkspaceChangesBlocked: {
             headers: {
                 "Cache-Control": components["headers"]["WorkspaceChangesCacheControl"];
                 [name: string]: unknown;
             };
             content: {
-                "application/json": components["schemas"]["WorkspaceChangesView"];
+                /**
+                 * @example {
+                 *       "code": "workspace_unavailable",
+                 *       "id": "Projects.WorkspaceUnavailable",
+                 *       "kind": "Unavailable",
+                 *       "message": "workspace is unavailable"
+                 *     }
+                 */
+                "application/json": components["schemas"]["Error"];
             };
         };
         /** @description Recorded text for the requested file. Files without text payloads return an empty object. */
@@ -3248,41 +2843,8 @@ export interface components {
                 "application/json": components["schemas"]["WorkspaceChangeFile"];
             };
         };
-        /** @description The requested workspace cannot be refreshed (workspace_unavailable). */
-        WorkspaceChangesRefreshBlocked: {
-            headers: {
-                "Cache-Control": components["headers"]["WorkspaceChangesCacheControl"];
-                [name: string]: unknown;
-            };
-            content: {
-                /**
-                 * @example {
-                 *       "code": "workspace_unavailable",
-                 *       "message": "workspace is unavailable",
-                 *       "error": "workspace is unavailable"
-                 *     }
-                 */
-                "application/json": components["schemas"]["ArtifactError"];
-            };
-        };
-        /** @description Run unavailable (run_not_found). */
-        WorkspaceChangesOwnerRunMissing: {
-            headers: {
-                [name: string]: unknown;
-            };
-            content: {
-                /**
-                 * @example {
-                 *       "code": "run_not_found",
-                 *       "message": "run not found",
-                 *       "error": "run not found"
-                 *     }
-                 */
-                "application/json": components["schemas"]["ArtifactError"];
-            };
-        };
         /** @description The session does not exist or belongs to another account (session_not_found). */
-        WorkspaceChangesOwnerSoloMissing: {
+        WorkspaceChangesOwnerConversationMissing: {
             headers: {
                 [name: string]: unknown;
             };
@@ -3290,31 +2852,15 @@ export interface components {
                 /**
                  * @example {
                  *       "code": "session_not_found",
-                 *       "message": "solo session not found",
-                 *       "error": "solo session not found"
+                 *       "id": "Conversation.SessionNotFound",
+                 *       "kind": "NotFound",
+                 *       "message": "conversation not found"
                  *     }
                  */
-                "application/json": components["schemas"]["ArtifactError"];
+                "application/json": components["schemas"]["Error"];
             };
         };
-        /** @description Workspace changes could not be read (workspace_changes_unavailable), or the Solo service is unavailable (solo_unavailable). */
-        WorkspaceChangesServiceUnavailable: {
-            headers: {
-                "Cache-Control": components["headers"]["WorkspaceChangesCacheControl"];
-                [name: string]: unknown;
-            };
-            content: {
-                /**
-                 * @example {
-                 *       "code": "workspace_changes_unavailable",
-                 *       "message": "workspace changes unavailable",
-                 *       "error": "workspace changes unavailable"
-                 *     }
-                 */
-                "application/json": components["schemas"]["ArtifactError"];
-            };
-        };
-        /** @description Workspace changes could not be read (workspace_changes_unavailable), the Solo service is unavailable (solo_unavailable), or the server is draining (server_halting). */
+        /** @description Workspace changes could not be read (workspace_changes_unavailable), the Conversation service is unavailable (conversation_unavailable), or the server is draining (server_halting). */
         WorkspaceChangesRefreshUnavailable: {
             headers: {
                 "Cache-Control": components["headers"]["WorkspaceChangesCacheControl"];
@@ -3324,374 +2870,105 @@ export interface components {
                 /**
                  * @example {
                  *       "code": "workspace_changes_unavailable",
-                 *       "message": "workspace changes unavailable",
-                 *       "error": "workspace changes unavailable"
+                 *       "id": "WorkspaceChanges.WorkspaceChangesUnavailable",
+                 *       "kind": "Unavailable",
+                 *       "message": "workspace changes unavailable"
                  *     }
                  */
                 "application/json": components["schemas"]["WorkspaceChangesRefreshError"];
             };
         };
-        /** @description Missing, invalid or out-of-scope session or run credential */
-        ArtifactUnauthorized: {
+        /** @description Workspace changes could not be read (workspace_changes_unavailable), or the Conversation service is unavailable (conversation_unavailable). */
+        WorkspaceChangesServiceUnavailable: {
             headers: {
+                "Cache-Control": components["headers"]["WorkspaceChangesCacheControl"];
                 [name: string]: unknown;
             };
             content: {
                 /**
                  * @example {
-                 *       "code": "authentication_required",
-                 *       "message": "unauthorized",
-                 *       "error": "unauthorized"
+                 *       "code": "workspace_changes_unavailable",
+                 *       "id": "WorkspaceChanges.WorkspaceChangesUnavailable",
+                 *       "kind": "Unavailable",
+                 *       "message": "workspace changes unavailable"
                  *     }
                  */
-                "application/json": components["schemas"]["ArtifactError"];
+                "application/json": components["schemas"]["Error"];
             };
         };
-        /** @description Cross-origin workspace session request rejected (cross_origin_session_request) */
-        ArtifactCrossOrigin: {
+        /** @description Workspace change availability, refresh eligibility, and snapshot information when available. */
+        WorkspaceChangesViewResponse: {
             headers: {
+                "Cache-Control": components["headers"]["WorkspaceChangesCacheControl"];
                 [name: string]: unknown;
             };
             content: {
-                "application/json": components["schemas"]["ArtifactError"];
-            };
-        };
-        /** @description Operation failed (request_failed) */
-        ArtifactRequestFailed: {
-            headers: {
-                [name: string]: unknown;
-            };
-            content: {
-                "application/json": components["schemas"]["ArtifactError"];
-            };
-        };
-        /** @description The server is shutting down and accepts no new writes (server_halting) */
-        ArtifactServerHalting: {
-            headers: {
-                [name: string]: unknown;
-            };
-            content: {
-                "application/json": components["schemas"]["ArtifactError"] & {
-                    status?: string;
-                    grace_remaining_seconds?: number;
-                };
-            };
-        };
-        /** @description Artifact record not found (artifact_record_not_found) */
-        ArtifactRecordNotFound: {
-            headers: {
-                [name: string]: unknown;
-            };
-            content: {
-                /**
-                 * @example {
-                 *       "code": "artifact_record_not_found",
-                 *       "message": "artifact not found",
-                 *       "error": "artifact not found"
-                 *     }
-                 */
-                "application/json": components["schemas"]["ArtifactError"];
-            };
-        };
-        /** @description File or requested revision was not found after resolving the artifact */
-        ArtifactFileNotFound: {
-            headers: {
-                [name: string]: unknown;
-            };
-            content: {
-                /**
-                 * @example {
-                 *       "code": "artifact_record_not_found",
-                 *       "message": "artifact not found",
-                 *       "error": "artifact_not_found"
-                 *     }
-                 */
-                "application/json": components["schemas"]["ArtifactError"];
-            };
-        };
-        /** @description The requested bytes could not be opened (artifact_file_unavailable) */
-        ArtifactFileUnavailable: {
-            headers: {
-                [name: string]: unknown;
-            };
-            content: {
-                /**
-                 * @example {
-                 *       "code": "artifact_file_unavailable",
-                 *       "message": "The artifact file is unavailable",
-                 *       "error": "artifact_file_unavailable"
-                 *     }
-                 */
-                "application/json": components["schemas"]["ArtifactError"];
-            };
-        };
-        /** @description Invalid artifact revision (artifact_revision_invalid, legacy error invalid_revision) */
-        ArtifactBadFileRevision: {
-            headers: {
-                [name: string]: unknown;
-            };
-            content: {
-                /**
-                 * @example {
-                 *       "code": "artifact_revision_invalid",
-                 *       "message": "The artifact revision must be a positive integer",
-                 *       "error": "invalid_revision"
-                 *     }
-                 */
-                "application/json": components["schemas"]["ArtifactError"];
-            };
-        };
-        /** @description Cached representation is current */
-        ArtifactNotModified: {
-            headers: {
-                ETag: components["headers"]["V1ArtifactETag"];
-                "Last-Modified": components["headers"]["V1ArtifactLastModified"];
-                "Cache-Control": components["headers"]["V1ArtifactCacheControl"];
-                [name: string]: unknown;
-            };
-            content?: never;
-        };
-        /** @description Requested byte range is invalid or unsatisfiable */
-        ArtifactInvalidRange: {
-            headers: {
-                "Content-Range": components["headers"]["ArtifactContentRange"];
-                [name: string]: unknown;
-            };
-            content: {
-                "text/plain": string;
-            };
-        };
-        /** @description Complete artifact with the detected or stored media type */
-        ArtifactRawBytes: {
-            headers: {
-                /** @description Inline or attachment disposition with the artifact filename, as determined by the route and media type */
-                "Content-Disposition"?: string;
-                "Content-Length": components["headers"]["ArtifactFileLength"];
-                ETag: components["headers"]["V1ArtifactETag"];
-                "Last-Modified": components["headers"]["V1ArtifactLastModified"];
-                "Accept-Ranges": components["headers"]["V1ArtifactAcceptRanges"];
-                "Cache-Control": components["headers"]["V1ArtifactCacheControl"];
-                /** @description The raw PDF viewer policy or the sandbox policy for other file responses */
-                "Content-Security-Policy"?: string;
-                "X-Content-Type-Options": components["headers"]["V1ArtifactContentTypeOptions"];
-                [name: string]: unknown;
-            };
-            content: {
-                "*/*": string;
-            };
-        };
-        /** @description Complete attachment using the stored type when valid, with application/octet-stream as the usual fallback */
-        ArtifactDownloadBytes: {
-            headers: {
-                /** @description Inline or attachment disposition with the artifact filename, as determined by the route and media type */
-                "Content-Disposition"?: string;
-                "Content-Length": components["headers"]["ArtifactFileLength"];
-                ETag: components["headers"]["V1ArtifactETag"];
-                "Last-Modified": components["headers"]["V1ArtifactLastModified"];
-                "Accept-Ranges": components["headers"]["V1ArtifactAcceptRanges"];
-                "Cache-Control": components["headers"]["V1ArtifactCacheControl"];
-                /** @description The raw PDF viewer policy or the sandbox policy for other file responses */
-                "Content-Security-Policy"?: string;
-                "X-Content-Type-Options": components["headers"]["V1ArtifactContentTypeOptions"];
-                [name: string]: unknown;
-            };
-            content: {
-                "application/octet-stream": string;
-                "*/*": string;
-            };
-        };
-        /** @description Requested byte range or multipart byte ranges */
-        ArtifactDownloadRange: {
-            headers: {
-                /** @description Inline or attachment disposition with the artifact filename, as determined by the route and media type */
-                "Content-Disposition"?: string;
-                "Content-Length": components["headers"]["ArtifactFileLength"];
-                ETag: components["headers"]["V1ArtifactETag"];
-                "Last-Modified": components["headers"]["V1ArtifactLastModified"];
-                "Accept-Ranges": components["headers"]["V1ArtifactAcceptRanges"];
-                "Cache-Control": components["headers"]["V1ArtifactCacheControl"];
-                /** @description The raw PDF viewer policy or the sandbox policy for other file responses */
-                "Content-Security-Policy"?: string;
-                "X-Content-Type-Options": components["headers"]["V1ArtifactContentTypeOptions"];
-                "Content-Range": components["headers"]["ArtifactContentRange"];
-                [name: string]: unknown;
-            };
-            content: {
-                "*/*": string;
-                "multipart/byteranges": string;
-            };
-        };
-        /** @description Headers that would be returned for the complete file */
-        ArtifactHead: {
-            headers: {
-                /** @description Inline or attachment disposition with the artifact filename, as determined by the route and media type */
-                "Content-Disposition"?: string;
-                "Content-Length": components["headers"]["ArtifactFileLength"];
-                ETag: components["headers"]["V1ArtifactETag"];
-                "Last-Modified": components["headers"]["V1ArtifactLastModified"];
-                "Accept-Ranges": components["headers"]["V1ArtifactAcceptRanges"];
-                "Cache-Control": components["headers"]["V1ArtifactCacheControl"];
-                /** @description The raw PDF viewer policy or the sandbox policy for other file responses */
-                "Content-Security-Policy"?: string;
-                "X-Content-Type-Options": components["headers"]["V1ArtifactContentTypeOptions"];
-                [name: string]: unknown;
-            };
-            content?: never;
-        };
-        /** @description Headers that would be returned for the requested byte range */
-        ArtifactHeadRange: {
-            headers: {
-                /** @description Inline or attachment disposition with the artifact filename, as determined by the route and media type */
-                "Content-Disposition"?: string;
-                "Content-Length": components["headers"]["ArtifactFileLength"];
-                ETag: components["headers"]["V1ArtifactETag"];
-                "Last-Modified": components["headers"]["V1ArtifactLastModified"];
-                "Accept-Ranges": components["headers"]["V1ArtifactAcceptRanges"];
-                "Cache-Control": components["headers"]["V1ArtifactCacheControl"];
-                /** @description The raw PDF viewer policy or the sandbox policy for other file responses */
-                "Content-Security-Policy"?: string;
-                "X-Content-Type-Options": components["headers"]["V1ArtifactContentTypeOptions"];
-                "Content-Range": components["headers"]["ArtifactContentRange"];
-                [name: string]: unknown;
-            };
-            content?: never;
-        };
-        /** @description Missing, invalid or revoked workflow Bearer credentials, or an absent workflow binding */
-        V1Unauthorized: {
-            headers: {
-                [name: string]: unknown;
-            };
-            content: {
-                "application/json": components["schemas"]["V1Error"];
-            };
-        };
-        /** @description Run missing or outside the API key's workflow */
-        V1RunNotFound: {
-            headers: {
-                [name: string]: unknown;
-            };
-            content: {
-                /**
-                 * @example {
-                 *       "code": "run_not_found",
-                 *       "message": "run not found",
-                 *       "error": "run not found"
-                 *     }
-                 */
-                "application/json": components["schemas"]["V1Error"];
+                "application/json": components["schemas"]["WorkspaceChangesView"];
             };
         };
     };
     parameters: {
         AgentCatalogName: string;
         AgentCatalogRevisionSHA: string;
-        /** @description Time window. Select 24h, 7d, 30d or all. Missing and unrecognized values use 24h. */
-        AuditTime: string;
-        /** @description Inclusive start time that overrides the window start. */
-        AuditFrom: string;
-        /** @description Inclusive end time. */
-        AuditTo: string;
-        /** @description Match the associated run ID. In facets this scopes node and resource options. */
-        AuditRunID: string;
+        /**
+         * @description Omit to page by artifact. Set to `session` to page by conversation.
+         *     In this mode total and pageSize count sessions, and items contains
+         *     all artifacts for the selected sessions in a flat list.
+         */
+        ArtifactGroupByQuery: "session";
+        ArtifactID: string;
+        ArtifactIfMatch: string;
+        ArtifactIfModifiedSince: string;
+        ArtifactIfNoneMatch: string;
+        ArtifactIfRange: string;
+        ArtifactIfUnmodifiedSince: string;
+        ArtifactRange: string;
+        /** @description Positive revision number. Omission or an empty value selects the current revision. */
+        ArtifactRevision: number;
+        /**
+         * @description Case-insensitive search on artifact name and session title.
+         *     With `groupBy=session`, all artifacts of matching sessions are returned.
+         */
+        ArtifactSearchQuery: string;
+        ArtifactSessionID: string;
+        /** @description Match an action exactly or match a namespace and its descendants. */
+        AuditAction: string;
         /** @description Match the exact actor username. */
         AuditActor: string;
         /** @description Match the exact attribution class. */
         AuditCallerKind: string;
-        /** @description Match an action exactly or match a namespace and its descendants. */
-        AuditAction: string;
-        /** @description Match a resource type and ID or search resource fields and summary. */
-        AuditResource: string;
-        /** @description Match the associated node ID. */
-        AuditNodeID: string;
-        /** @description Search summary, resource type, resource ID and action. */
-        AuditSearch: string;
+        /** @description Inclusive start time that overrides the window start. */
+        AuditFrom: string;
         /** @description Page number, starting at one. Export validates the value and returns every match up to its cap. */
         AuditPageNumber: number;
         /** @description Maximum events on a list page. Export validates the value and returns every match up to its cap. */
         AuditPageSize: number;
-        /** @description Stream identifier from the previous queue_state snapshot. A mismatch ignores after and replays the entire active turn. */
-        SoloChatStreamID: string;
+        /** @description Match a resource type and ID or search resource fields and summary. */
+        AuditResource: string;
+        /** @description Search summary, resource type, resource ID and action. */
+        AuditSearch: string;
+        /** @description Match the associated session ID. In facets this scopes resource options. */
+        AuditSessionID: string;
+        /** @description Time window. Select 24h, 7d, 30d or all. Missing and unrecognized values use 24h. */
+        AuditTime: string;
+        /** @description Inclusive end time. */
+        AuditTo: string;
         /** @description Skip active-turn frames at or before this sequence. A missing or malformed value leaves the full active replay available. */
-        SoloChatAfter: number;
-        /** @description The owned Solo session. */
-        SoloQueueSessionID: string;
-        /** @description Run identifier of the sandbox currently bound to the Solo drawer. */
-        SoloQueueEmbedRunID: string;
+        ConversationChatAfter: number;
+        /** @description Stream identifier from the previous queue_state snapshot. A missing or mismatched streamId ignores after and replays the entire active turn. */
+        ConversationChatStreamID: string;
+        /** @description Session bound to the drawer. */
+        ConversationQueueEmbedSessionID: string;
+        /** @description The owned Conversation. */
+        ConversationQueueSessionID: string;
         /** @description The original queued turn identifier. */
-        SoloQueueTurnID: string;
-        /** @description Sandbox record ID. */
-        SandboxReadID: number;
-        ReferenceLaneQuery: components["schemas"]["ReferenceSearchLane"];
-        /** @description Search text or an exact reference accepted by the selected lane. */
-        ReferenceQuery: string;
-        /** @description Optional candidate kind filter for the GitHub lane. */
-        ReferenceKindQuery: string;
-        /** @description GitHub state filter, normally open or all. */
-        ReferenceStateQuery: string;
-        /** @description Result page; omitted or unrecognized values start at the first page. */
-        ReferencePageQuery: number;
+        ConversationQueueTurnID: string;
         /** @description same-origin accepts the browser request. same-site or cross-site rejects it. Otherwise the Origin header is checked when present. */
         IdentityFetchSite: string;
-        /** @description When applicable, the HTTP(S) origin must match the request host and effective port. */
-        IdentityOrigin: string;
         /** @description The value https also marks newly set or expired session cookies Secure. */
         IdentityForwardedProto: string;
-        /** @description Preset 24h, 7d, 30d, 90d or all. An explicit date range takes precedence. */
-        TokenStatsWindowQuery: string;
-        /** @description First local date in the inclusive custom range. Required when to is supplied. */
-        TokenStatsFromQuery: string;
-        /** @description Last local date in the inclusive custom range. Defaults to the current time and is capped at that time. */
-        TokenStatsToQuery: string;
-        /** @description Preferred bucket size: hour, day, or week. The range can require wider buckets. */
-        TokenStatsGranularityQuery: string;
-        /** @description IANA timezone or UTC. A valid zone takes precedence over utcOffsetMinutes. */
-        TokenStatsTimezoneQuery: string;
-        /** @description Timezone fallback in minutes east of UTC. */
-        TokenStatsOffsetQuery: number;
-        /** @description Filter by workflow, solo, or all sources. */
-        TokenStatsSourceQuery: string;
-        /** @description Filter by recorded status, such as ok, failed, or cancelled. */
-        TokenStatsStatusQuery: string;
-        /** @description Filter by production, interactive, or chat phase. */
-        TokenStatsPhaseQuery: string;
-        /** @description Filter by the effective model key. */
-        TokenStatsModelKeyQuery: string;
-        /** @description Filter by workflow ID. */
-        TokenStatsWorkflowIDQuery: string;
-        /** @description Filter by workflow node type. */
-        TokenStatsNodeTypeQuery: string;
-        /** @description Filter by recorded run ID. */
-        TokenStatsRunIDQuery: string;
-        /** @description Run or Solo session ID for the requested workspace. */
-        WorkspaceChangesOwnerID: string;
-        /** @description ID of a snapshot belonging to the owner in the path. */
-        WorkspaceChangesSnapshotID: string;
-        /** @description ID of a file in the specified snapshot. */
-        WorkspaceChangesFileID: string;
-        /** @description Workspace name. Omit it to let the server choose the current workspace or a recorded one. */
-        WorkspaceChangesWorkspaceQuery: string;
-        /** @description Use turn to select a turn comparison. Refresh is available for workspace comparisons. */
-        WorkspaceChangesScopeQuery: string;
-        /** @description Optional turn ID for the recorded comparison. */
-        WorkspaceChangesTurnIDQuery: string;
-        /** @description Select a run node for the default workspace or the requested turn. */
-        WorkspaceChangesNodeIDQuery: string;
-        /** @description Run iteration for a turn comparison. An omitted or invalid value uses zero. */
-        WorkspaceChangesIterationQuery: number;
-        ArtifactID: string;
-        ArtifactRunID: string;
-        /** @description Positive revision number. Omission or an empty value selects the current revision. */
-        ArtifactRevision: number;
-        ArtifactRange: string;
-        ArtifactIfRange: string;
-        ArtifactIfMatch: string;
-        ArtifactIfNoneMatch: string;
-        ArtifactIfModifiedSince: string;
-        ArtifactIfUnmodifiedSince: string;
-        /** @description ID of the workflow, run or artifact in the path */
-        V1PathID: string;
-        /** @description Preferred language for localizable error parameters */
-        V1AcceptLanguage: string;
+        /** @description When applicable, the HTTP(S) origin must match the request host and effective port. */
+        IdentityOrigin: string;
         /**
          * @description 1-based page index. Defaults to `1`.
          *     Must be a positive integer (≥ 1).
@@ -3702,79 +2979,88 @@ export interface components {
          *     Maximum `100`; values above 100 return HTTP 400.
          */
         PageSizeQuery: number;
-        /** @description Filter by workflow ID. Cannot be combined with `session=1`. */
-        ArtifactWorkflowIdQuery: string;
-        /**
-         * @description `1` lists artifacts with no workflow (`workflow_id` IS NULL or empty),
-         *     i.e. Agent-session artifacts. Any other value is ignored. Cannot be
-         *     combined with `workflowId`.
-         */
-        ArtifactSessionQuery: string;
-        /**
-         * @deprecated
-         * @description Not read by the server; earlier versions of this document listed it by
-         *     mistake. Use `workflowId`, or `session=1` for artifacts with no workflow.
-         */
-        WfQuery: string;
-        /**
-         * @description Case-insensitive substring search against artifact `name`, `nodeId`,
-         *     and associated run `title` (SQL `LOWER LIKE` with `%` wildcards).
-         *     With `groupBy=run`, `q` selects which Runs qualify; expansion returns
-         *     the full Run (see operation description).
-         */
-        ArtifactSearchQuery: string;
-        /**
-         * @description Pagination grouping mode.
-         *     Omit or use any value other than `run` to page by artifact row
-         *     (`total` / `pageSize` = artifact count).
-         *     Set to `run` to page by Run (`total` / `pageSize` = Run count;
-         *     `items` = flat whole-Run artifact lists for the page).
-         */
-        ArtifactGroupByQuery: "run";
+        /** @description Optional candidate kind filter for the GitHub lane. */
+        ReferenceKindQuery: string;
+        ReferenceLaneQuery: components["schemas"]["ReferenceSearchLane"];
+        /** @description Result page; omitted or unrecognized values start at the first page. */
+        ReferencePageQuery: number;
+        /** @description Search text or an exact reference accepted by the selected lane. */
+        ReferenceQuery: string;
+        /** @description GitHub state filter, normally open or all. */
+        ReferenceStateQuery: string;
+        /** @description Sandbox record ID. */
+        SandboxReadID: number;
+        /** @description First local date in the inclusive custom range. Required when to is supplied. */
+        TokenStatsFromQuery: string;
+        /** @description Preferred bucket size: hour, day, or week. The range can require wider buckets. */
+        TokenStatsGranularityQuery: string;
+        /** @description Filter by the effective model key. */
+        TokenStatsModelKeyQuery: string;
+        /** @description Timezone fallback in minutes east of UTC. */
+        TokenStatsOffsetQuery: number;
+        /** @description Filter by chat phase. */
+        TokenStatsPhaseQuery: string;
+        /** @description Filter by chat session ID. */
+        TokenStatsSessionIDQuery: string;
+        /** @description Filter by conversation or all sources. */
+        TokenStatsSourceQuery: string;
+        /** @description Filter by recorded status, such as ok, failed, or cancelled. */
+        TokenStatsStatusQuery: string;
+        /** @description IANA timezone or UTC. A valid zone takes precedence over utcOffsetMinutes. */
+        TokenStatsTimezoneQuery: string;
+        /** @description Last local date in the inclusive custom range. Defaults to the current time and is capped at that time. */
+        TokenStatsToQuery: string;
+        /** @description Preset 24h, 7d, 30d, 90d or all. An explicit date range takes precedence. */
+        TokenStatsWindowQuery: string;
+        /** @description ID of a file in the specified snapshot. */
+        WorkspaceChangesFileID: string;
+        /** @description Session ID for the requested workspace. */
+        WorkspaceChangesOwnerID: string;
+        /** @description ID of a snapshot belonging to the owner in the path. */
+        WorkspaceChangesSnapshotID: string;
+        /** @description Workspace name. Omit it to let the server choose the current workspace or a recorded one. */
+        WorkspaceChangesWorkspaceQuery: string;
     };
     requestBodies: never;
     headers: {
-        /** @description Prevent storage of this identity response. */
-        IdentityNoStore: "no-store";
-        /** @description Sets cf_session with Path=/, HttpOnly and SameSite=Lax. Secure is set for TLS or X-Forwarded-Proto https. Max-Age is derived from the session expiry. */
-        IdentitySetSessionCookie: string;
+        /** @description Weak ETag returned with the JSON content or edit response */
+        ArtifactContentETag: string;
+        /** @description Byte range for a single-range response or representation size for an unsatisfiable range */
+        ArtifactContentRange: string;
+        /** @description Length in bytes of the selected body or, for HEAD, the body that GET would send */
+        ArtifactFileLength: number;
+        ArtifactNoStore: "no-store";
         /** @description Expires cf_session with Path=/, HttpOnly and SameSite=Lax. Secure is set for TLS or X-Forwarded-Proto https. */
         IdentityClearSessionCookie: string;
         /** @description Expires cf_session. Multiple presented values can cause repeated headers to clear matching path and host variants. */
         IdentityClearSessionCookies: string;
+        /** @description Prevent storage of this identity response. */
+        IdentityNoStore: "no-store";
         /** @description Seconds advertised before another attempt. */
         IdentityRetryAfter: 60;
-        /** @description The response must not be stored. */
-        ShareNoStore: "no-store";
+        /** @description Sets cf_session with Path=/, HttpOnly and SameSite=Lax. Secure is set for TLS or X-Forwarded-Proto https. Max-Age is derived from the session expiry. */
+        IdentitySetSessionCookie: string;
+        /** @description Framing or sandbox restrictions for this response. */
+        ShareContentSecurityPolicy: string;
         /** @description Suppress the Referer header on navigation. */
         ShareNoReferrer: "no-referrer";
         /** @description Disable MIME sniffing. */
         ShareNoSniff: "nosniff";
-        /** @description Framing or sandbox restrictions for this response. */
-        ShareContentSecurityPolicy: string;
+        /** @description The response must not be stored. */
+        ShareNoStore: "no-store";
         /** @description Switch protocols to WebSocket. */
         ShareWebSocketUpgrade: "websocket";
-        /** @description Set for responses after the request reaches the workspace changes service. */
-        WorkspaceChangesCacheControl: "private, no-store";
-        /** @description Weak ETag returned with the JSON content or edit response */
-        ArtifactContentETag: string;
-        /** @description Length in bytes of the selected body or, for HEAD, the body that GET would send */
-        ArtifactFileLength: number;
-        /** @description Byte range for a single-range response or representation size for an unsatisfiable range */
-        ArtifactContentRange: string;
-        ArtifactNoStore: "no-store";
+        V1ArtifactAcceptRanges: "bytes";
+        V1ArtifactCacheControl: "private, no-cache";
+        V1ArtifactContentTypeOptions: "nosniff";
         /** @description Attachment disposition with the artifact filename */
         V1ArtifactDisposition: string;
-        /** @description Number of bytes in the response body */
-        V1ArtifactLength: number;
         /** @description Quoted digest when the stored revision has one */
         V1ArtifactETag: string;
         /** @description Stored revision's last modification time as an HTTP date, when available */
         V1ArtifactLastModified: string;
-        V1ArtifactAcceptRanges: "bytes";
-        V1ArtifactCacheControl: "private, no-cache";
-        V1ArtifactCSP: "sandbox; default-src 'none'";
-        V1ArtifactContentTypeOptions: "nosniff";
+        /** @description Set for responses after the request reaches the workspace changes service. */
+        WorkspaceChangesCacheControl: "private, no-store";
     };
     pathItems: never;
 }

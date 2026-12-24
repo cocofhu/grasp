@@ -6,10 +6,10 @@ import { describe, expect, it } from 'vitest'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const web = join(here, '../../..')
-const media = join(web, '../media')
+const media = join(web, '../docs/media')
 const read = (p: string) => readFileSync(p, 'utf8')
 
-const characterVue = read(join(web, 'src/components/shell/BrandCharacterMark.vue'))
+const characterVue = read(join(web, 'src/components/ui/BrandCharacterMark.vue'))
 const catBody = characterVue.match(/<path\s+d="(M58 160[^"]+)"/)?.[1] ?? ''
 
 const LOGOS = ['logo-mark.svg', 'logo-light.svg', 'logo-dark.svg'] as const

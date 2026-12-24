@@ -48,7 +48,7 @@ func TestConsoleCommandsReuseWorkspaceAndKeepQueue(t *testing.T) {
 		return next, nil
 	}
 	for i, input := range []string{"old requirement", "/compact", "continue", "/new chat", "/skill review check draft", "plain"} {
-		if err := b.ChatWithLimits(input, string(rune('a'+i)), UserChatCommand, nil, 0, 0); err != nil {
+		if err := b.ChatWithLimits(input, Operation{OpID: string(rune('a' + i))}, UserChatCommand, nil, 0, 0); err != nil {
 			t.Fatal(err)
 		}
 	}

@@ -1,0 +1,49 @@
+{
+  "layers": [
+    "platform",
+    "domain",
+    "app",
+    "entry",
+    "root"
+  ],
+  "unitsOfWork": [
+    "internal/flow/remove.go#Operations.Registered",
+    "internal/orders/cases.go#RegisteredDomain"
+  ],
+  "seams": {},
+  "modules": {
+    "artifacts": {
+      "dir": "internal/artifacts",
+      "layer": "domain",
+      "context": "Artifacts",
+      "summary": "Fixture",
+      "deps": []
+    },
+    "flow": {
+      "dir": "internal/flow",
+      "layer": "app",
+      "context": "Removal",
+      "summary": "Fixture",
+      "deps": [
+        "orders",
+        "artifacts"
+      ]
+    },
+    "models": {
+      "dir": "internal/rows",
+      "layer": "platform",
+      "context": "Database",
+      "summary": "Fixture",
+      "deps": []
+    },
+    "orders": {
+      "dir": "internal/orders",
+      "layer": "domain",
+      "context": "Orders",
+      "summary": "Fixture",
+      "deps": [
+        "artifacts"
+      ]
+    }
+  }
+}

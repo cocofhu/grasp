@@ -1,0 +1,146 @@
+{
+  "layers": [
+    "platform",
+    "domain",
+    "app",
+    "entry",
+    "root"
+  ],
+  "unitsOfWork": [
+    "plugins/conversation/queue/pending.go#PendingStore.save",
+    "plugins/agent/lifecycle/credential.go#CredentialRemoval.RemoveCredential",
+    "plugins/agent/lifecycle/credential.go#ConnectionWriter.Write",
+    "plugins/projects/lifecycle/repository.go#RepositoryLifecycle.RemoveRepository",
+    "plugins/projects/lifecycle/repository.go#RepositoryLifecycle.PublishReferences",
+    "plugins/sandbox/manager/admission.go#Admission.Create",
+    "plugins/sandbox/manager/admission.go#Admission.Reserve",
+    "plugins/artifact/internal/delivery/file_delivery.go#Commit",
+    "plugins/agent-loop/execution/session/turn_events.go#Service.StoreInteraction",
+    "plugins/agent-loop/execution/session/project_recovery.go#Service.applyStartup",
+    "plugins/agent-loop/execution/session/records.go#Service.publishSession"
+  ],
+  "seams": {
+    "code-hosting": {
+      "definition": "plugins/code-hosting/api",
+      "providers": [
+        "plugins/code-hosting/provider/github",
+        "plugins/code-hosting/provider/gitlab"
+      ],
+      "config": ""
+    },
+    "filestore": {
+      "definition": "plugins/storage/filestore/api",
+      "providers": [
+        "plugins/storage/filestore/s3"
+      ],
+      "config": ""
+    },
+    "mcp-tools": {
+      "definition": "plugins/mcp/api",
+      "providers": [
+        "plugins/conversation/tools",
+        "plugins/projects/tools",
+        "plugins/agent-loop/tools",
+        "plugins/artifact/tools",
+        "plugins/reference/tools"
+      ],
+      "config": ""
+    },
+    "previewexpose": {
+      "definition": "plugins/preview-expose/api",
+      "providers": [
+        "plugins/preview-expose/provider/none",
+        "plugins/preview-expose/provider/subdomain"
+      ],
+      "config": "preview.expose.strategy"
+    },
+    "reference-sources": {
+      "definition": "plugins/reference/api",
+      "providers": [
+        "plugins/reference/parts/artifact/source",
+        "plugins/reference/parts/github/source",
+        "plugins/reference/parts/conversation/source"
+      ],
+      "config": ""
+    }
+  },
+  "modules": {
+    "root": {
+      "dir": "cmd/grasp",
+      "layer": "root",
+      "context": "组合根",
+      "summary": "服务装配、诊断和代码生成命令",
+      "routes": [
+        "/_internal/doctor",
+        "/api/health",
+        "/api/live",
+        "/api/installation/maintenance"
+      ],
+      "deps": [
+        "agentcatalog",
+        "artifact",
+        "artifactdelivery",
+        "audit",
+        "browser",
+        "codexlogin",
+        "conversation",
+        "conversationops",
+        "credential",
+        "history",
+        "http",
+        "identity",
+        "installation",
+        "lifecycle",
+        "mcp",
+        "modelconfig",
+        "notification",
+        "onboarding",
+        "pageharness",
+        "preview",
+        "projects",
+        "reference",
+        "reporting",
+        "repositories",
+        "runtime",
+        "sandbox",
+        "sandboxops",
+        "share",
+        "sshgateway",
+        "tokenledger",
+        "turnqueue",
+        "web",
+        "changes",
+        "gateway",
+        "tooling"
+      ]
+    },
+    "platform": {
+      "dir": "kernel",
+      "layer": "platform",
+      "context": "平台基础",
+      "summary": "只依赖标准库的插件注册、生命周期、配置读取、错误和国际化机制"
+    },
+    "testkit": {
+      "dir": "internal/databasetest",
+      "layer": "testkit",
+      "summary": "测试数据库及表结构辅助代码"
+    },
+    "tooling": {
+      "dir": "internal",
+      "layer": "root",
+      "summary": "构建清单检查、架构约束与开发工具",
+      "context": "工程工具"
+    }
+  },
+  "packages": {
+    "cmd/acpsmoke": "root",
+    "cmd/doctor": "root",
+    "cmd/gen-codingtools": "root",
+    "cmd/gen-configdoc": "root",
+    "cmd/gen-errcodes": "root",
+    "cmd/gen-openapi": "root",
+    "cmd/genauthhash": "root",
+    "cmd/gen-plugins": "root",
+    "internal/plugintest": "testkit"
+  }
+}

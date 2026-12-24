@@ -1,23 +1,22 @@
 ---
 title: Databases, file storage, and backups
 navTitle: Storage and backups
-description: Choose SQLite, MySQL, or PostgreSQL, configure attachment storage and S3 workspace backups, and plan consistent backup and restore procedures.
+description: Configure the database, S3 and deployment keys and restore a complete installation.
 section: deploy
 order: 12
-keywords: [database, SQLite, MySQL, PostgreSQL, DSN, S3, MinIO, backup, solo_backup, blobs_root, secrets_key, restore]
+keywords: [database, MySQL, PostgreSQL, DSN, S3, MinIO, backup, sandbox_backup, storage.s3, secrets_key, restore]
 ---
 
-Grasp stores persistent data in four places: the **database**, **attachment and artifact files**, **sandbox workspace archives**, and the **credential encryption master key**. Keep all four on persistent volumes or managed services and back them up as a unit. The sandbox gateway maintains its own separate database for sandbox state and creation specs.
+Grasp stores persistent files in **S3-compatible object storage**. The database holds permissions, queues, receipts, leases, versions and file references. Redis can accelerate notifications. Each controller can start with empty scratch space.
 
 ## Database {#database}
 
 | Driver | When to use | Settings |
 | --- | --- | --- |
-| `sqlite` (default) | Single-instance deployments and local evaluation | `database.path` / `GRASP_DB`, default `grasp.db`; containers typically mount `/data/grasp.db` on a persistent volume |
 | `mysql` | Existing MySQL service | `database.driver: mysql` and `database.dsn` / `GRASP_DB_DSN` |
-| `postgres` | Existing PostgreSQL service | `database.driver: postgres` and `database.dsn` / `GRASP_DB_DSN` |
+| `postgres` | Docker and Kubernetes default, or external PostgreSQL | `database.driver: postgres` and `database.dsn` / `GRASP_DB_DSN` |
 
-When no driver is explicitly specified, a DSN beginning with `postgresql://` selects `postgres`, while any other non-empty DSN selects `mysql`. Tables are created automatically on first start.
+Docker and Kubernetes deploy PostgreSQL 16 with separate databases and users for Grasp and Runner. Standalone binaries can use external databases. Set the driver and DSN for each service. Grasp creates its tables on first start.
 
 ```dotenv
 # MySQL: Grasp passes the DSN as-is, so include charset and time parsing parameters
@@ -29,18 +28,18 @@ GRASP_DB_DRIVER=postgres
 GRASP_DB_DSN='postgresql://grasp:PASSWORD@db.example.com:5432/grasp?sslmode=verify-full&connect_timeout=10'
 ```
 
-Configure the gateway database independently (`SBGW_DB_DRIVER`, `SBGW_DB_DSN`). Because Grasp and the gateway define different `sandboxes` table schemas, give each service its own database when sharing one server instance, and grant each account privileges to create tables and indexes and read/write its own schema. A MySQL gateway also supports split `database.host`, `port`, `user`, `password`, and `name` fields, appending `charset=utf8mb4&parseTime=True&loc=Local` when parameters are omitted.
+Configure the gateway database independently (`SBGW_DB_DRIVER`, `SBGW_DB_DSN`). Because Grasp and the gateway define different `sandboxes` table schemas, give each service its own database when sharing one server instance, and grant each account privileges to create tables and indexes and read/write its own schema. For a MySQL gateway, choose either a DSN or separate connection fields. The separate fields require `database.host`, `user`, and `name`, with optional `port` and `password`. The gateway adds `charset=utf8mb4&parseTime=True&loc=Local` when `params` is omitted.
 
 ## Credential encryption master key {#secrets-key}
 
-Workspace credentials (API keys, Git tokens, SSH keys) are encrypted in the database using a 32-byte random key supplied as Base64 via `security.secrets_key` or `GRASP_SECRETS_KEY`:
+Installation credentials (API keys, Git tokens, SSH keys) are encrypted in the database using a 32-byte random key supplied as Base64 via `security.secrets_key` or `GRASP_SECRETS_KEY`:
 
 ```bash
 head -c 32 /dev/urandom | base64
 ```
 
-- **Do not rotate**: changing the master key renders previously encrypted credentials unreadable.
-- **Set explicitly in production**: Grasp auto-generates `secrets.key` next to the database only in non-`production` mode with SQLite. With MySQL, PostgreSQL, or `production` mode, nothing is generated and saving credentials fails until a key is provided. `./start.sh` generates one into `.env`.
+- Supply the master key at startup. Stop writes before rotating it offline with `grasp rotate-secrets`.
+- Mount the same read-only SSH private key at `GRASP_SANDBOX_SSH_KEY_PATH` on every controller. Set `GRASP_SSH_GATEWAY_HOST_KEY_PATH` to a separate stable host key when enabling the SSH gateway.
 - Inject the key via a secret manager or environment variable, never commit it to Git, and store it alongside your database backups.
 
 ## Attachment and artifact files {#files}
@@ -49,13 +48,15 @@ Attachments, artifact bodies, file revisions, and conversation payloads are stor
 
 | Setting | Default | Meaning |
 | --- | --- | --- |
-| `storage.blobs_root` / `GRASP_BLOBS_ROOT` | `data/blobs` | Root storage directory; artifact and message payloads live under `payloads/sha256/` |
 | `storage.max_file_bytes` / `GRASP_MAX_FILE_BYTES` | `134217728` (128 MiB) | Maximum size for a single agent file import; read at startup |
-| `storage.driver` / `GRASP_STORAGE_DRIVER` | `local` | Only local filesystem storage is currently implemented |
 
-Mount this entire directory on a persistent volume. Multiple Grasp replicas sharing one database must mount the **same** shared directory backed by a filesystem supporting atomic rename and `fsync`; ephemeral container storage or per-instance disks will corrupt references. Attachment storage does not yet support object storage—S3 applies only to workspace archives below.
+Use the same bucket and prefix on every controller. Setup commits the installation ID to SQL and conditionally creates `<prefix>/<tenant>/installation`. Missing or mismatched markers prevent startup on an existing installation.
 
-## Workspace archives: local directory or S3 {#workspace-archives}
+Within the installation prefix, `payloads/` contains messages, artifact revisions, workspace changes, forwarded inputs and Agent snapshots including Git history. `attachments/` holds uploads and cleanup intents, `backups/` holds sandbox archives and `usage/` holds pending reports.
+
+Provide prefix listing, conditional creates, range reads, writes, multipart upload and delete access. Configure lifecycle cleanup for incomplete multipart uploads. Keep objects referenced by SQL out of expiration policies.
+
+## Workspace archives in S3 {#workspace-archives}
 
 ![Animation: on stop the workspace becomes a gzip archive that skips dependency and cache folders, uploads to S3 in 8 MiB parts, the old restore point is pruned only after the new one verifies, and the latest archive is downloaded on restore.](/assets/help/video/s3backup-en.mp4)
 
@@ -63,61 +64,59 @@ Before stopping a Docker or Kubernetes sandbox, Grasp archives and verifies the 
 
 | Setting | Default | Meaning |
 | --- | --- | --- |
-| `solo_backup.local_dir` / `GRASP_SOLO_BACKUP_DIR` | `data/solo-backups` | Local archive directory when S3 is not configured |
-| `solo_backup.max_bytes` / `GRASP_SOLO_BACKUP_MAX_BYTES` | `4294967296` (4 GiB) | Size limit per compressed archive; oversized workspaces refuse to stop |
-| `solo_backup.keep` / `GRASP_SOLO_BACKUP_KEEP` | `1` | Successful restore points kept per sandbox (shared with E2B snapshots); older points are pruned only after a new save succeeds |
+| `sandbox_backup.max_bytes` / `GRASP_SANDBOX_BACKUP_MAX_BYTES` | `4294967296` (4 GiB) | Size limit per compressed archive; oversized workspaces refuse to stop |
+| `sandbox_backup.keep` / `GRASP_SANDBOX_BACKUP_KEEP` | `1` | Successful restore points kept per sandbox (shared with E2B snapshots); older points are pruned only after a new save succeeds |
 
 ### Configure S3 {#s3}
 
-Setting `solo_backup.s3.bucket` switches workspace archives to S3; leaving it unset uses the local directory. AWS S3 and S3-compatible services such as MinIO, Ceph RGW, and cloud S3 endpoints are supported.
+Single-node and cluster deployments both require an existing S3-compatible bucket. For a local demo, `./start.sh` can provision MinIO in a separate container.
 
 | YAML | Environment variable | Default | Meaning |
 | --- | --- | --- | --- |
-| `solo_backup.s3.bucket` | `GRASP_SOLO_BACKUP_S3_BUCKET` | empty | Bucket name; enables S3 when set |
-| `solo_backup.s3.region` | `GRASP_SOLO_BACKUP_S3_REGION` | `us-east-1` | Region |
-| `solo_backup.s3.endpoint` | `GRASP_SOLO_BACKUP_S3_ENDPOINT` | empty | Compatible service endpoint (such as `https://minio.example.com:9000`); blank uses the AWS endpoint for the region |
-| `solo_backup.s3.prefix` | `GRASP_SOLO_BACKUP_S3_PREFIX` | empty | Relative object key prefix (for example `prod/solo`) |
-| `solo_backup.s3.access_key_id` | `GRASP_SOLO_BACKUP_S3_ACCESS_KEY_ID` | empty | Access key ID |
-| `solo_backup.s3.secret_access_key` | `GRASP_SOLO_BACKUP_S3_SECRET_ACCESS_KEY` | empty | Secret access key |
-| `solo_backup.s3.path_style` | `GRASP_SOLO_BACKUP_S3_PATH_STYLE` | `false` | Path-style bucket addressing; typically required for MinIO and self-hosted object stores |
+| `storage.s3.bucket` | `GRASP_STORAGE_S3_BUCKET` | Required | Bucket for all persistent files |
+| `storage.s3.region` | `GRASP_STORAGE_S3_REGION` | `us-east-1` | Region |
+| `storage.s3.endpoint` | `GRASP_STORAGE_S3_ENDPOINT` | empty | Compatible service endpoint (such as `https://minio.example.com:9000`); blank uses the AWS endpoint for the region |
+| `storage.s3.prefix` | `GRASP_STORAGE_S3_PREFIX` | empty | Relative object key prefix (for example `prod/conversation`) |
+| `storage.s3.access_key_id` | `GRASP_STORAGE_S3_ACCESS_KEY_ID` | empty | Access key ID |
+| `storage.s3.secret_access_key` | `GRASP_STORAGE_S3_SECRET_ACCESS_KEY` | empty | Secret access key |
+| `storage.s3.path_style` | `GRASP_STORAGE_S3_PATH_STYLE` | `false` | Path-style bucket addressing; typically required for MinIO and self-hosted object stores |
 
 AWS S3 example:
 
 ```yaml
-solo_backup:
+sandbox_backup:
   keep: 1
+storage:
   s3:
     bucket: grasp-backups
     region: ap-northeast-1
-    prefix: prod/solo
+    prefix: prod/conversation
 ```
 
 MinIO example with environment credentials:
 
 ```dotenv
-GRASP_SOLO_BACKUP_S3_BUCKET=grasp-backups
-GRASP_SOLO_BACKUP_S3_ENDPOINT=https://minio.example.com:9000
-GRASP_SOLO_BACKUP_S3_PATH_STYLE=true
-GRASP_SOLO_BACKUP_S3_ACCESS_KEY_ID=grasp
-GRASP_SOLO_BACKUP_S3_SECRET_ACCESS_KEY=CHANGE_ME
+GRASP_STORAGE_S3_BUCKET=grasp-backups
+GRASP_STORAGE_S3_ENDPOINT=https://minio.example.com:9000
+GRASP_STORAGE_S3_PATH_STYLE=true
+GRASP_STORAGE_S3_ACCESS_KEY_ID=grasp
+GRASP_STORAGE_S3_SECRET_ACCESS_KEY=CHANGE_ME
 ```
 
-Grant the key minimum IAM permissions on `bucket/prefix/*`: `s3:PutObject`, `s3:GetObject`, `s3:DeleteObject`, and `s3:AbortMultipartUpload`. Grasp uploads in `8 MiB` parts and never lists the bucket. Provision the bucket beforehand; manage bucket versioning or lifecycle rules in your object store while Grasp prunes its own older restore points according to `keep`.
+Pre-create the bucket. Grant `s3:PutObject`, `s3:GetObject`, `s3:DeleteObject` and `s3:AbortMultipartUpload` on objects in the deployment prefix. Grant `s3:ListBucket` on the bucket with an `s3:prefix` condition for that prefix. Installation requires conditional puts with `If-None-Match: *`. Archives use 8 MiB parts. The `keep` setting controls sandbox restore points only. Avoid blanket expiry rules on live application objects.
 
-Restart Grasp after saving configuration. To verify, stop a Solo session on Docker or Kubernetes, confirm a new object appears under `prefix/`, then restore the session and verify workspace files are intact. Access-denied errors usually point to endpoint, region, `path_style`, or credential mismatches.
+Restart Grasp after changing the configuration. Choose an idle test project and stop its Docker or Kubernetes sandbox. Verify a new object under `prefix/`. After restoring, check files, branches and uncommitted changes in the primary workspace and all other workspaces. One archive covers all workspaces in that sandbox. Keep it intact when backing up and restoring. For access errors, check endpoint, region, `path_style` and credentials.
 
 ## Backup and restore {#backup}
 
 | Back up | Location |
 | --- | --- |
-| Grasp database | SQLite file, or MySQL / PostgreSQL database |
-| Attachment and artifact files | Entire `storage.blobs_root` directory |
-| Workspace archives | `solo_backup.local_dir`, or the S3 bucket |
-| Credential encryption master key | `GRASP_SECRETS_KEY`, plus the auto-generated `secrets.key` in non-`production` mode |
-| Agent profiles | `engine.profiles_root` (default `data/profiles`) |
-| Gateway database | `gateway.db` in the Docker example |
+| Grasp database | PostgreSQL database `grasp` or the configured external database |
+| S3 | Entire `<prefix>/<tenant>/`, including the installation marker and pending cleanup and usage events |
+| Secrets | `GRASP_SECRETS_KEY`, sandbox SSH key and optional SSH gateway host key |
+| Gateway database | `grasp_gateway` in the Docker example |
 | Deployment configuration | Grasp and gateway YAML files and `.env` |
 
-The safest backup procedure pauses writes and snapshots the database and file directory together. For online backups, snapshot the database first, then copy the file directory while retaining every file referenced during the window. Always restore the database and file directory from the same backup set; images rendering as `blob:` or returning `404` indicate mismatched backup timestamps. See [Quick start](/en/guide/quick-start/#backup) for the release stack's directory layout.
+Pause writes and capture the database, object versions and Runner state at the same recovery point. Restore in isolation and check message history, downloads, Agent revisions and workspace recovery before resuming writes.
 
-After an upgrade, older inline payloads migrate to file references in the background. To verify completion manually, run `go run ./cmd/migrate-files -config /path/to/config.yaml` inside `server/`; migration is complete only when the summary reports zero failures and `deferred=0`. Older server versions cannot read a migrated database, so rollbacks must restore both the pre-upgrade database and file directory together.
+Start with an empty database and a fresh S3 namespace. This release provides no import from an older deployment.

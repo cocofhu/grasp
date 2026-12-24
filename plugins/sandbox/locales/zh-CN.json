@@ -1,0 +1,343 @@
+{
+  "errors": {
+    "desktop_control_unavailable": "桌面控制暂不可用。",
+    "desktop_holder_invalid": "桌面控制权只能分配给用户或 Agent。",
+    "desktop_preview_unavailable": "远程桌面预览暂不可用。",
+    "desktop_status_unavailable": "桌面状态暂不可用。",
+    "keep_alive_required": "请为 keepAlive 指定 true 或 false。",
+    "pause_pending": "沙箱正在保存快照，请稍后重试",
+    "sandbox_backup_too_large": "工作区压缩备份超过上限，沙箱仍在运行。可在沙箱终端运行 /opt/grasp-runtime/current/scripts/retained-worktrees.py 查看保留工作树占用，或联系管理员检查 sandbox_backup.max_bytes。",
+    "sandbox_bridge_not_ready": "沙箱已启动但会话服务尚未就绪：{detail}",
+    "sandbox_capacity_unavailable": "沙箱容量信息暂不可用。",
+    "sandbox_destroy_busy": "沙箱正在执行任务，无法销毁",
+    "sandbox_id_invalid": "沙箱 ID 无效。",
+    "sandbox_id_required": "请指定沙箱 ID。",
+    "sandbox_limit": "已达到沙箱总上限（{max}），请等待空闲沙箱回收或停止不用的环境",
+    "sandbox_log_unavailable": "无法读取沙箱日志。",
+    "sandbox_not_found": "沙箱 {sandbox} 不存在或无权访问",
+    "sandbox_not_ready": "沙箱尚未就绪",
+    "sandbox_not_running": "沙箱容器不在运行（状态：{status}）",
+    "sandbox_recovery_failed": "沙箱恢复未完成，可重试：{detail}",
+    "sandbox_service_unavailable": "沙箱服务暂不可用。",
+    "sandbox_workspace_busy": "沙箱仍在运行。请断开本地 IDE 的 SSH 连接，等工作区文件停止变化后再试。"
+  },
+  "pages": {
+    "sandboxes": {
+      "title": "沙箱",
+      "runtimeLabel": "Agent 运行环境",
+      "listTitle": "全部沙箱",
+      "noMatching": "没有匹配的沙箱",
+      "filters": {
+        "label": "沙箱状态筛选",
+        "all": "全部",
+        "running": "运行中",
+        "busy": "对话中",
+        "creating": "创建中"
+      },
+      "stats": {
+        "total": "全部沙箱",
+        "running": "运行中",
+        "busy": "对话中",
+        "creating": "创建中",
+        "instances": "个实例",
+        "totalHint": "整个平台",
+        "runningHint": "资源正在使用",
+        "busyHint": "Agent 正在工作",
+        "creatingHint": "正在准备资源"
+      },
+      "errorPrefix": "出错:",
+      "empty": "暂无沙箱。首次使用项目时会按需创建。",
+      "copyId": "复制 ID",
+      "copied": "已复制",
+      "cleanupTitle": "回收空闲沙箱",
+      "cleanupWarning": "保存空闲沙箱的环境后释放资源，再次使用时自动恢复。正在执行任务或有活动的沙箱会跳过；保存失败时保留环境。",
+      "cleanupResult": "已停止 {stopped} 个沙箱，跳过 {skipped} 个，失败 {failed} 个。",
+      "cleanupFailed": "无法清理空闲沙箱，请重试。",
+      "cleanupConfirm": "确认回收当前空闲的沙箱吗？",
+      "meta": {
+        "source": "项目",
+        "created": "创建"
+      },
+      "status": {
+        "busy": "对话中",
+        "pulling": "拉取镜像中",
+        "creating": "创建中",
+        "error": "启动失败",
+        "stopped": "已停止",
+        "running": "运行中",
+        "notFound": "容器丢失"
+      },
+      "ttl": {
+        "busy": "运行中(暂停回收)",
+        "soon": "即将回收"
+      },
+      "detail": {
+        "title": "沙箱详情",
+        "sectionMeta": "元数据",
+        "sectionProxy": "平台代理 URL",
+        "sectionProxyHint": "登录 Grasp 后可访问编辑器和远程桌面。",
+        "loadFailed": "加载沙箱详情失败",
+        "copy": "复制",
+        "copied": "已复制",
+        "close": "关闭",
+        "fields": {
+          "id": "id",
+          "name": "name",
+          "status": "status",
+          "ttl": "空闲回收倒计时",
+          "source": "项目",
+          "createdAt": "createdAt",
+          "error": "error"
+        },
+        "proxy": {
+          "ide": "ide",
+          "vnc": "VNC WS",
+          "openPreview": "打开预览"
+        }
+      }
+    },
+    "sandboxConsole": {
+      "back": "返回",
+      "fallbackName": "沙箱 #{id}",
+      "tabs": {
+        "terminal": "终端",
+        "ide": "IDE",
+        "novnc": "浏览器",
+        "computer": "电脑",
+        "log": "日志"
+      },
+      "terminalStatus": {
+        "open": "已连接",
+        "closed": "已断开",
+        "connecting": "连接中…"
+      },
+      "ideUnavailable": "该沙箱镜像未提供 code-server，无法内嵌 IDE。可使用终端标签进行操作。",
+      "ideLoading": "正在启动 IDE",
+      "novncUnavailable": "未启动浏览器组件",
+      "novncUnavailableHint": "当前沙箱的预览未启动或加载失败。可切换到终端继续操作。",
+      "novncConnecting": "正在检测浏览器组件…",
+      "novncOpen": "打开",
+      "novncAddressPlaceholder": "about:blank",
+      "logTitle": "沙箱容器日志 · stdout/stderr",
+      "logEmpty": "暂无日志(容器可能尚未产生输出或已回收且未归档)",
+      "logFailed": "日志请求失败，请重试。",
+      "logRefreshing": "正在刷新日志…",
+      "disconnected": "[连接已断开]",
+      "mobile": {
+        "title": "推荐在桌面操作",
+        "desc": "终端、IDE iframe 与 noVNC 依赖大视口。手机端不提供完整远程操作。",
+        "peek": "查看会话摘要",
+        "summaryLabel": "会话摘要（只读）",
+        "empty": "暂无会话数据",
+        "loading": "正在加载会话…",
+        "desktopHint": "终端 / IDE / noVNC 请使用桌面",
+        "name": "name",
+        "status": "status",
+        "containerStatus": "containerStatus",
+        "uptime": "uptime"
+      }
+    },
+    "sandboxLog": {
+      "title": "沙箱容器日志 · stdout/stderr",
+      "live": "live",
+      "archived": "archived",
+      "errorBadge": "error",
+      "errorTitle": "无法读取沙箱日志",
+      "liveEmpty": "（已连接 · 当前无 stdout/stderr 输出）",
+      "pending": "暂无沙箱日志",
+      "empty": "暂无沙箱日志(容器可能尚未创建或已回收且未归档)"
+    },
+    "sandboxStage": {
+      "fixedIdeTitle": "IDE",
+      "fixedTerminalTitle": "Terminal",
+      "fixedBrowserTitle": "浏览器",
+      "fixedComputerTitle": "电脑",
+      "fixedLogTitle": "日志",
+      "appCardTitle": "应用预览",
+      "novncMissing": "当前会话没有可用沙箱，无法打开 noVNC。",
+      "ideMissing": "当前会话没有可用沙箱，无法打开 IDE。",
+      "terminalMissing": "当前会话没有可用沙箱，无法打开终端。",
+      "terminalReconnecting": "沙箱连接已断开，正在重新连接…"
+    },
+    "appPreview": {
+      "desktop": {
+        "title": "电脑",
+        "holderYou": "你正在控制",
+        "holderAgent": "Agent 控制中",
+        "holderOther": "其他查看者正在控制",
+        "agentBusy": "Agent 运行中",
+        "agentIdle": "Agent 空闲",
+        "starting": "桌面启动中…",
+        "takeoverTip": "Agent 正在运行：你接管期间它的键鼠操作会被拒绝，归还后继续。",
+        "takeoverHint": "Agent 正在操作电脑；接管会暂停它的键鼠操作。",
+        "takeoverConfirmTitle": "Agent 还在运行，确认接管？",
+        "takeoverConfirmBody": "接管期间 Agent 的鼠标和键盘操作会被拒绝，可能打断它正在做的事。点「交还」后它可以继续操作。",
+        "takeoverConfirmOk": "确认接管"
+      },
+      "novnc": {
+        "back": "后退",
+        "forward": "前进",
+        "reload": "刷新",
+        "fullscreen": "全屏",
+        "exitFullscreen": "退出全屏",
+        "inspect": "取点标注",
+        "cancelInspect": "取消标注",
+        "takeOver": "接管",
+        "returnControl": "交还",
+        "controlBanner": "你正在操作这个页面，完成后点「交还」",
+        "watchOnlyHint": "仅观看 · 点击画面接管，本次点击不会操作页面",
+        "clipboard": {
+          "title": "剪贴板",
+          "takeOverHint": "接管后可使用剪贴板",
+          "shortcutHint": "剪贴板 · 聚焦画面后可用 {shortcut}",
+          "inputLabel": "把本机文本粘贴到这里",
+          "copyToSandbox": "放入沙箱剪贴板",
+          "pasteNow": "粘贴到当前窗口",
+          "terminalPaste": "终端粘贴（Ctrl+Shift+V）",
+          "tooLarge": "单次最多可粘贴 128 KiB 文本，请分段粘贴。",
+          "failed": "无法写入沙箱剪贴板，请重试。"
+        },
+        "usePick": "添加到聊天 ⤴",
+        "clearPick": "清除",
+        "pickedLabel": "已选出",
+        "selectorLabel": "selector",
+        "urlLabel": "url",
+        "windowNotReady": "窗口未就绪，无法可靠取点。请等待预览窗口铺满后再试。",
+        "describeFailed": "未能识别该元素，请重试",
+        "inspectOffFailed": "页面可能仍在取点模式，请再点一次「取消标注」或刷新预览",
+        "reconnect": "重新连接",
+        "reconnectingAttempt": "正在重新连接（第 {n}/{max} 次）",
+        "closedReason": {
+          "idle": "长时间无操作已断开",
+          "desktop-closed": "沙箱桌面已关闭",
+          "superseded": "已在其他窗口打开，这里不再自动重连",
+          "evicted": "预览连接过多，这里被断开",
+          "disconnect": "连接已断开"
+        },
+        "error": "noVNC 预览连接失败",
+        "connectingTitle": "正在启动预览环境…",
+        "connectingHint": "首次启动约需 30–60s(需在沙箱内拉起浏览器),请稍候。",
+        "maybeStuck": "可能卡死 · 请求仍在进行，可继续等待或重试",
+        "fps": "FPS",
+        "fpsTooltip": "VNC 按需刷新：画面静止时帧率接近 0 属正常，不代表采样失败。此指标反映预览流刷新流畅度，不等于被测页面渲染性能。",
+        "status": {
+          "connecting": "连接中…",
+          "live": "已连接",
+          "closed": "已断开",
+          "reconnecting": "重连中…",
+          "error": "错误"
+        },
+        "audio": {
+          "off": "打开声音",
+          "connecting": "正在连接声音…",
+          "on": "关闭声音",
+          "error": "声音不可用（沙箱镜像未带音频组件或连接失败），点击重试"
+        }
+      }
+    },
+    "conversation": {
+      "sandboxInfo": {
+        "button": "沙箱信息",
+        "title": "沙箱",
+        "state": {
+          "preparing": "准备中",
+          "running": "运行中",
+          "busy": "运行中 · Agent 执行中",
+          "paused": "已暂停",
+          "waking": "唤醒中…",
+          "closed": "已关闭",
+          "error": "异常",
+          "closing": "关闭中…"
+        },
+        "step": {
+          "pulling": "正在拉取镜像",
+          "creating": "正在创建环境"
+        },
+        "action": {
+          "wake": "唤醒",
+          "restart": "重新开始"
+        },
+        "lifecycle": {
+          "kindSnapshot": "E2B",
+          "kindFiles": "Docker / Kubernetes",
+          "autoPause": "自动暂停",
+          "idlePolicy": "空闲策略",
+          "countdown": "{time}后",
+          "duration": {
+            "hours": "{hours} 小时 {minutes} 分钟",
+            "minutes": "{minutes} 分钟 {seconds} 秒",
+            "seconds": "{seconds} 秒"
+          },
+          "soon": "即将保存并暂停",
+          "exempt": "持续运行",
+          "keptAlive": "已关闭",
+          "connected": "计时已暂停",
+          "afterDisconnect": "全部断开后重新计时",
+          "afterTurn": "任务结束后计时",
+          "keepAlive": "项目沙箱保持运行",
+          "lastModel": "最近模型活动",
+          "lastModelHint": "模型回合结束且队列为空时，开始空闲计时",
+          "backup": "最近保存"
+        },
+        "ide": {
+          "connections": "{n} 个本地 IDE 连接",
+          "pausedHint": "沙箱已暂停，连接时会自动唤醒；唤醒可能需要几十秒。",
+          "command": "SSH 命令",
+          "commandHint": "不需要任何配置，可直接在终端运行",
+          "config": "可选：SSH 主机别名",
+          "hostKey": "网关主机指纹",
+          "noKey": "先登记 SSH 公钥，才能从本地连接",
+          "addKey": "登记公钥",
+          "adminsOnly": "SSH 连接只对管理员开放",
+          "unavailable": {
+            "preparing": "环境准备好后才能连接",
+            "closed": "会话已关闭，不能再连接",
+            "error": "环境异常，暂时不能连接",
+            "closing": "会话关闭中，暂时不能连接"
+          },
+          "sshConnect": "SSH 连接",
+          "cnEdition": "中国版",
+          "info": "SSH 连接信息",
+          "user": "用户名",
+          "host": "主机",
+          "port": "端口",
+          "path": "项目目录"
+        },
+        "details": {
+          "title": "基本信息",
+          "totalTokens": "累计 Token",
+          "taskValue": "任务价值",
+          "pricedTokens": "已计价 Token",
+          "unpricedTokens": "未计价 Token",
+          "modelBackfill": "含配置补全",
+          "incompleteUsage": "用量可能不完整",
+          "sandbox": "沙箱",
+          "agent": "Agent",
+          "repo": "仓库",
+          "workdir": "工作目录",
+          "created": "创建时间",
+          "emptyRepo": "空工作区"
+        },
+        "copy": "复制",
+        "copied": "已复制",
+        "webIde": "浏览器 IDE"
+      }
+    },
+    "tokenByModel": {
+      "modelTableTitle": "按模型用量"
+    },
+    "settings": {
+      "capacity": {
+        "activeSandboxes": "已用沙箱"
+      },
+      "usageRefreshFailed": "用量刷新失败"
+    }
+  },
+  "nav": {
+    "sandboxes": "沙箱"
+  },
+  "route": {
+    "sandboxes": "沙箱",
+    "sandboxConsole": "沙箱控制台"
+  }
+}

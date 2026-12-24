@@ -25,10 +25,8 @@ yarn-error.log*
 
 # --- Go / backend ---
 # compiled binaries
-server/server
-server/approving
-server/qqsmoke
-/server/cmd/server/server
+/grasp
+/cmd/grasp/grasp
 *.exe
 *.test
 *.out
@@ -42,18 +40,17 @@ server/data/
 *.db-wal
 
 # 本地配置(从 config.example.yaml 拷贝而来,可能填了 cursor_api_key 等密钥)
+deploy/grasp/config.yaml
 server/config.yaml
 
 # --- local docker-compose dev env (see start.sh) ---
 /.env
+postgres.env
 /.devdata/
 /.localdata/
 /release-evidence/
 
-# dev-compose 运行时数据根(docker-compose 里 ./data:/app/data),整棵树都不提交:
-#   profiles/ 与 shared-agent/agent.json 含 API key 等密钥
-#   blobs/ 是附件与剪贴板图片等运行时产物
-#   platform-rules/ 是首启动从 server 内嵌 skills_embed/rules 落地的副本(供 UI 覆盖)
+# Keep private local databases and runtime data out of Git.
 /data/
 
 # --- Python bytecode (local test and script runs) ---
@@ -67,7 +64,7 @@ Thumbs.db
 .idea/
 .vscode/
 
-# restart-reattach e2e (server/e2e)
+# restart-reattach e2e (internal/e2e)
 /.localdata-e2e/
 /e2e-artifacts/
 

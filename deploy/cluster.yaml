@@ -1,0 +1,29 @@
+# Two or more identical replicas. Use the same database and S3 prefix.
+# Provide credentials and the installation ID through deployment secrets.
+server:
+  port: 8080
+  deployment_mode: production
+  cluster: true
+  public_advertise: https://grasp.example.org
+  mcp_advertise: https://grasp.example.org
+  trusted_proxies: []
+database:
+  driver: postgres
+  max_open_conns: 12
+engine:
+  max_concurrent_turns: 8
+storage:
+  # Supply the bucket, credentials and optional endpoint using GRASP_STORAGE_S3_*.
+  s3:
+    prefix: grasp
+  max_file_bytes: 134217728
+sandbox_backup:
+  max_bytes: 4294967296
+  keep: 3
+sandbox:
+  ssh_key_path: /run/grasp-keys/sandbox
+  default_runner: primary
+  runners:
+    - id: primary
+      api_key_env: GRASP_RUNNER_SECRET
+  max_sandboxes: 12

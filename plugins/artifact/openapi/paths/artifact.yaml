@@ -1,0 +1,369 @@
+/artifacts:
+  get:
+    operationId: listArtifacts
+    tags: [artifact]
+    summary: List platform artifacts (paginated)
+    description: Lists artifacts from sessions owned by the current account.
+    parameters:
+      - $ref: '#/components/parameters/PageQuery'
+      - $ref: '#/components/parameters/PageSizeQuery'
+      - {name: sessionId, in: query, schema: {type: string}}
+      - $ref: '#/components/parameters/ArtifactSearchQuery'
+      - $ref: '#/components/parameters/ArtifactGroupByQuery'
+    responses:
+      '200':
+        description: Paginated artifact list
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ArtifactPaginatedResponse'
+      '400': {description: Invalid pagination}
+      '401':
+        description: Missing or invalid session / API key
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Error'
+      '503':
+        description: Artifact storage is temporarily unavailable
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Error'
+
+/artifacts/{id}:
+  parameters:
+    - $ref: '#/components/parameters/ArtifactID'
+  delete:
+    operationId: deleteArtifact
+    tags: [artifact]
+    summary: Delete an artifact
+    description: Delete an owned artifact.
+    security:
+      - InstallationSession: []
+    responses:
+      '204':
+        description: Artifact deleted
+      '401': { $ref: '#/components/responses/ArtifactUnauthorized' }
+      '403': { $ref: '#/components/responses/ArtifactCrossOrigin' }
+      '404': { $ref: '#/components/responses/ArtifactRecordNotFound' }
+      '409':
+        description: The artifact's session is still active (artifact_delete_session_active)
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Error' }
+      '500': { $ref: '#/components/responses/ArtifactRequestFailed' }
+      '503': { $ref: '#/components/responses/ArtifactServerHalting' }
+/artifacts/{id}/content:
+  parameters:
+    - $ref: '#/components/parameters/ArtifactID'
+  get:
+    operationId: getArtifactContent
+    tags: [artifact]
+    summary: Read artifact content and metadata
+    security:
+      - InstallationSession: []
+    responses:
+      '200':
+        description: Current artifact. The content is an empty string for audio, video, PDF and file artifacts.
+        headers:
+          ETag: { $ref: '#/components/headers/ArtifactContentETag' }
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ArtifactContent' }
+      '401': { $ref: '#/components/responses/ArtifactUnauthorized' }
+      '403': { $ref: '#/components/responses/ArtifactCrossOrigin' }
+      '404': { $ref: '#/components/responses/ArtifactRecordNotFound' }
+/artifacts/{id}/versions:
+  parameters:
+    - $ref: '#/components/parameters/ArtifactID'
+  get:
+    operationId: listArtifactVersions
+    tags: [artifact]
+    summary: List archived artifact versions
+    security:
+      - InstallationSession: []
+    responses:
+      '200':
+        description: Archived metadata in ascending revision order
+        content:
+          application/json:
+            schema:
+              type: array
+              items: { $ref: '#/components/schemas/ArtifactVersion' }
+      '401': { $ref: '#/components/responses/ArtifactUnauthorized' }
+      '403': { $ref: '#/components/responses/ArtifactCrossOrigin' }
+      '404': { $ref: '#/components/responses/ArtifactRecordNotFound' }
+      '503':
+        description: Artifact storage is temporarily unavailable
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Error'
+/artifacts/{id}/versions/{rev}/content:
+  parameters:
+    - $ref: '#/components/parameters/ArtifactID'
+    - name: rev
+      in: path
+      required: true
+      schema: { type: integer, minimum: 1 }
+  get:
+    operationId: getArtifactVersionContent
+    tags: [artifact]
+    summary: Read archived artifact content and metadata
+    security:
+      - InstallationSession: []
+    responses:
+      '200':
+        description: Archived revision. The content is an empty string for audio, video, PDF and file artifacts.
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ArtifactVersionContent' }
+      '400':
+        description: Invalid revision (artifact_revision_invalid)
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Error' }
+      '401': { $ref: '#/components/responses/ArtifactUnauthorized' }
+      '403': { $ref: '#/components/responses/ArtifactCrossOrigin' }
+      '404':
+        description: Current artifact missing (artifact_record_not_found) or archived revision missing (artifact_version_not_found)
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Error' }
+/artifacts/{id}/raw:
+  parameters:
+    - $ref: '#/components/parameters/ArtifactID'
+    - $ref: '#/components/parameters/ArtifactRevision'
+  get:
+    operationId: getRawArtifact
+    tags: [artifact]
+    summary: Read raw artifact bytes
+    description: Safe preview types may display inline. Other types are attachments.
+    security:
+      - InstallationSession: []
+    parameters: &artifactFileConditions
+      - $ref: '#/components/parameters/ArtifactRange'
+      - $ref: '#/components/parameters/ArtifactIfRange'
+      - $ref: '#/components/parameters/ArtifactIfMatch'
+      - $ref: '#/components/parameters/ArtifactIfNoneMatch'
+      - $ref: '#/components/parameters/ArtifactIfModifiedSince'
+      - $ref: '#/components/parameters/ArtifactIfUnmodifiedSince'
+    responses:
+      '200': { $ref: '#/components/responses/ArtifactRawBytes' }
+      '206': { $ref: '#/components/responses/ArtifactDownloadRange' }
+      '304': { $ref: '#/components/responses/ArtifactNotModified' }
+      '400': { $ref: '#/components/responses/ArtifactBadFileRevision' }
+      '401': { $ref: '#/components/responses/ArtifactUnauthorized' }
+      '403': { $ref: '#/components/responses/ArtifactCrossOrigin' }
+      '404': { $ref: '#/components/responses/ArtifactFileNotFound' }
+      '412':
+        description: A request precondition failed
+      '416': { $ref: '#/components/responses/ArtifactInvalidRange' }
+      '503': { $ref: '#/components/responses/ArtifactFileUnavailable' }
+  head:
+    operationId: headRawArtifact
+    tags: [artifact]
+    summary: Inspect raw artifact response headers
+    description: Uses the same media type, byte range and conditions as GET, with an empty body.
+    security:
+      - InstallationSession: []
+    parameters: *artifactFileConditions
+    responses:
+      '200': { $ref: '#/components/responses/ArtifactHead' }
+      '206': { $ref: '#/components/responses/ArtifactHeadRange' }
+      '304': { $ref: '#/components/responses/ArtifactNotModified' }
+      '400':
+        description: Invalid revision (artifact_revision_invalid)
+      '401':
+        description: Missing or invalid login session (authentication_required)
+      '403':
+        description: Cross-origin login session request rejected (cross_origin_session_request)
+      '404':
+        description: File or requested revision missing (artifact_record_not_found)
+      '412':
+        description: A request precondition failed
+      '416':
+        description: Requested byte range is invalid or unsatisfiable
+        headers:
+          Content-Range: { $ref: '#/components/headers/ArtifactContentRange' }
+      '503':
+        description: File could not be opened (artifact_file_unavailable)
+/artifacts/{id}/download:
+  parameters:
+    - $ref: '#/components/parameters/ArtifactID'
+    - $ref: '#/components/parameters/ArtifactRevision'
+  get:
+    operationId: downloadArtifact
+    tags: [artifact]
+    summary: Download artifact bytes
+    description: Attachment using the stored type when valid, with application/octet-stream as the usual fallback.
+    security:
+      - InstallationSession: []
+    parameters: *artifactFileConditions
+    responses:
+      '200': { $ref: '#/components/responses/ArtifactDownloadBytes' }
+      '206': { $ref: '#/components/responses/ArtifactDownloadRange' }
+      '304': { $ref: '#/components/responses/ArtifactNotModified' }
+      '400': { $ref: '#/components/responses/ArtifactBadFileRevision' }
+      '401': { $ref: '#/components/responses/ArtifactUnauthorized' }
+      '403': { $ref: '#/components/responses/ArtifactCrossOrigin' }
+      '404': { $ref: '#/components/responses/ArtifactFileNotFound' }
+      '412':
+        description: A request precondition failed
+      '416': { $ref: '#/components/responses/ArtifactInvalidRange' }
+      '503': { $ref: '#/components/responses/ArtifactFileUnavailable' }
+  head:
+    operationId: headDownloadArtifact
+    tags: [artifact]
+    summary: Inspect download artifact response headers
+    description: Uses the same media type, byte range and conditions as GET, with an empty body.
+    security:
+      - InstallationSession: []
+    parameters: *artifactFileConditions
+    responses:
+      '200': { $ref: '#/components/responses/ArtifactHead' }
+      '206': { $ref: '#/components/responses/ArtifactHeadRange' }
+      '304': { $ref: '#/components/responses/ArtifactNotModified' }
+      '400':
+        description: Invalid revision (artifact_revision_invalid)
+      '401':
+        description: Missing or invalid login session (authentication_required)
+      '403':
+        description: Cross-origin login session request rejected (cross_origin_session_request)
+      '404':
+        description: File or requested revision missing (artifact_record_not_found)
+      '412':
+        description: A request precondition failed
+      '416':
+        description: Requested byte range is invalid or unsatisfiable
+        headers:
+          Content-Range: { $ref: '#/components/headers/ArtifactContentRange' }
+      '503':
+        description: File could not be opened (artifact_file_unavailable)
+/conversations/{id}/artifacts:
+  parameters:
+    - $ref: '#/components/parameters/ArtifactID'
+  get:
+    operationId: listSessionArtifacts
+    tags: [artifact]
+    summary: List metadata for artifacts in a session
+    security:
+      - InstallationSession: []
+    responses:
+      '200':
+        description: Metadata in creation order. A session with no matching artifacts returns an empty collection.
+        content:
+          application/json:
+            schema:
+              type: array
+              items: { $ref: '#/components/schemas/ArtifactMetadata' }
+      '401': { $ref: '#/components/responses/ArtifactUnauthorized' }
+      '403': { $ref: '#/components/responses/ArtifactCrossOrigin' }
+      '503':
+        description: Artifact storage is temporarily unavailable
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Error' }
+/conversations/{id}/artifacts/pack:
+  parameters:
+    - $ref: '#/components/parameters/ArtifactID'
+  get:
+    operationId: packSessionArtifacts
+    tags: [artifact]
+    summary: Download a ZIP of artifacts in a session
+    security:
+      - InstallationSession: []
+    parameters: *artifactFileConditions
+    responses:
+      '200':
+        description: ZIP archive with the session title or ID in its filename
+        headers: &artifactArchiveHeaders
+          Content-Disposition: { $ref: '#/components/headers/V1ArtifactDisposition' }
+          Content-Length: { $ref: '#/components/headers/ArtifactFileLength' }
+          Last-Modified:
+            description: Session start time as an HTTP date, when available
+            schema: { type: string }
+          Accept-Ranges: { $ref: '#/components/headers/V1ArtifactAcceptRanges' }
+        content:
+          application/zip:
+            schema: { type: string, format: binary }
+      '206':
+        description: Requested byte range of the archive or multipart byte ranges
+        headers:
+          <<: *artifactArchiveHeaders
+          Content-Range: { $ref: '#/components/headers/ArtifactContentRange' }
+        content:
+          application/zip:
+            schema: { type: string, format: binary }
+          multipart/byteranges:
+            schema: { type: string, format: binary }
+      '304':
+        description: Cached archive is current
+      '401': { $ref: '#/components/responses/ArtifactUnauthorized' }
+      '403': { $ref: '#/components/responses/ArtifactCrossOrigin' }
+      '404':
+        description: Session not found
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Error' }
+      '412':
+        description: A request precondition failed
+      '416': { $ref: '#/components/responses/ArtifactInvalidRange' }
+      '500':
+        description: Archive could not be read after creation
+      '503':
+        description: Archive could not be prepared (artifact_pack_unavailable)
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Error' }
+            example:
+              code: artifact_pack_unavailable
+              id: Artifact.ArtifactPackUnavailable
+              kind: Unavailable
+              message: The artifact archive could not be prepared
+/embed-api/conversations/{sessionId}/artifacts:
+  servers:
+    - url: /
+  parameters:
+    - $ref: '#/components/parameters/ArtifactSessionID'
+  get:
+    operationId: listConversationEmbedArtifacts
+    tags: [artifact]
+    summary: List artifact metadata for the embedded Conversation drawer
+    description: The drawer credential is bound to the requested session and its currently owned Conversation sandbox.
+    security:
+      - ConversationEmbedBearer: []
+    responses:
+      '200':
+        description: Artifacts in creation order
+        headers:
+          Cache-Control: { $ref: '#/components/headers/ArtifactNoStore' }
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [artifacts]
+              properties:
+                artifacts:
+                  type: array
+                  items: { $ref: '#/components/schemas/ArtifactMetadata' }
+      '401':
+        description: Embedded session expired, invalid or out of scope
+        headers:
+          Cache-Control: { $ref: '#/components/headers/ArtifactNoStore' }
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Error' }
+            example:
+              code: embed_session_invalid
+              id: Identity.EmbedSessionInvalid
+              kind: Unauthorized
+              message: The embedded session has expired or is invalid. Reopen the preview
+      '503':
+        description: Artifact storage is temporarily unavailable
+        headers:
+          Cache-Control: { $ref: '#/components/headers/ArtifactNoStore' }
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Error' }

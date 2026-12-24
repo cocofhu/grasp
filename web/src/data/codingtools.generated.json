@@ -1589,7 +1589,7 @@
       ]
     },
     "kimi_code": {
-      "source": "Shipped Kimi Code model shortlist and exact saved aliases",
+      "source": "Shipped Kimi Code model shortlist",
       "models": [
         {
           "id": "k3.1-pro",
@@ -1598,9 +1598,6 @@
           "tags": [
             "vision",
             "reasoning"
-          ],
-          "aliases": [
-            "kimi-k3.1-pro"
           ],
           "context": 1000,
           "recommended": true,
@@ -1618,9 +1615,6 @@
             "vision",
             "reasoning"
           ],
-          "aliases": [
-            "kimi-k3.1-pro-highspeed"
-          ],
           "context": 1000,
           "efforts": [
             "low",
@@ -1635,9 +1629,6 @@
           "tags": [
             "vision",
             "reasoning"
-          ],
-          "aliases": [
-            "kimi-k3"
           ],
           "context": 1000,
           "efforts": [

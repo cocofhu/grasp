@@ -1,0 +1,22 @@
+{
+  "modules": {
+    "changes": {
+      "dir": ".",
+      "layer": "domain",
+      "context": "产物、预览与工具",
+      "summary": "工作区基线、快照与差异数据",
+      "routes": [
+        "/api/conversations/:id/changes"
+      ],
+      "deps": [
+        "projects"
+      ]
+    }
+  },
+  "packages": {
+    "changestest": "testkit",
+    "httpapi": "http",
+    "routes": "http",
+    "api/errcodes": "platform"
+  }
+}

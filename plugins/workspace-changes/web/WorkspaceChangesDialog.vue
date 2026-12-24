@@ -3,8 +3,6 @@ import { computed, defineAsyncComponent, nextTick, ref, shallowRef, watch } from
 import { useI18n } from 'vue-i18n'
 import AppButton from '@/components/ui/AppButton.vue'
 import AppModal from '@/components/ui/AppModal.vue'
-import AppSelect from '@/components/ui/AppSelect.vue'
-import AppSpinner from '@/components/ui/AppSpinner.vue'
 import Icon from '@/components/ui/Icon.vue'
 import { renderMarkdown } from '@/plugins/api'
 import {
@@ -18,17 +16,14 @@ const props = defineProps<{
   target: WorkspaceChangesTarget
   view?: WorkspaceChangesView
   loading: boolean
-  workspaceLoading: boolean
   error: boolean
   initialRepository?: string
-  workspaceLabels?: Record<string, string>
 }>()
-const emit = defineEmits<{ close: []; refresh: []; 'select-workspace': [id: string]; retry: [] }>()
+const emit = defineEmits<{ close: []; refresh: []; retry: [] }>()
 const { t, locale } = useI18n()
 const word = (key: string) => t('pages.workspaceChanges.' + key)
 const numerals = computed(() => new Intl.NumberFormat(locale.value))
-const turn = computed(() => !!props.target.turnId)
-const title = computed(() => word(turn.value ? 'turn' : props.target.kind === 'solo' ? 'sessionTitle' : 'runTitle'))
+const title = computed(() => word('changes'))
 const snapshot = computed(() => props.view?.snapshot)
 const repositories = computed(() => snapshot.value?.repos ?? [])
 const totals = computed(() => repositories.value.reduce((total, repo) => ({
@@ -80,23 +75,6 @@ function formatTimestamp(raw?: string) {
   return Number.isFinite(date.getTime()) ? dateFormat.value.format(date) : ''
 }
 const timestamp = computed(() => formatTimestamp(snapshot.value?.capturedAt))
-const workspaceOptions = computed(() => {
-  const choices = turn.value ? [] : props.view?.workspaces ?? []
-  const names = choices.map(({ nodeId }, index) =>
-    (nodeId && (props.workspaceLabels?.[nodeId] || nodeId)) || t('pages.workspaceChanges.workspaceNumber', { n: index + 1 }))
-  return choices.map(({ id, capturedAt }, index) => ({
-    value: id,
-    label: names[index],
-    hint: names.indexOf(names[index]) !== names.lastIndexOf(names[index]) ? formatTimestamp(capturedAt) : undefined,
-  }))
-})
-const currentWorkspace = computed(() => snapshot.value?.workspace || '')
-const currentWorkspaceName = computed(() => workspaceOptions.value.find(option => option.value === currentWorkspace.value)?.label)
-
-function selectWorkspace(id: string) {
-  if (id !== currentWorkspace.value || props.workspaceLoading || props.error) emit('select-workspace', id)
-}
-
 watch(snapshot, () => {
   if (!files.value.some(row => row.key === chosen.value)) {
     chosen.value = files.value.find(row => row.repo.directory === props.initialRepository)?.key || files.value[0]?.key || ''
@@ -156,39 +134,12 @@ function fileStatus(status: string) {
       <div class="changes-heading">
         <Icon name="branch" :size="17" class="shrink-0 text-accent-2" />
         <span class="truncate text-sm font-semibold text-txt">{{ title }}</span>
-        <span v-if="snapshot?.interrupted" class="shrink-0 rounded bg-warn/10 px-1.5 py-0.5 text-[11px] text-warn">{{ word('interrupted') }}</span>
       </div>
     </template>
 
     <div class="changes-dialog" data-testid="workspace-changes-dialog">
-      <div v-if="snapshot || view?.canRefresh || workspaceOptions.length > 1" class="changes-overview">
+      <div v-if="snapshot || view?.canRefresh" class="changes-overview">
         <div class="changes-context">
-          <AppSelect
-            v-if="workspaceOptions.length > 1"
-            :model-value="currentWorkspace"
-            :options="workspaceOptions"
-            :aria-label="word('workspace')"
-            :placeholder="word('chooseWorkspace')"
-            :title="currentWorkspaceName"
-            :menu-min-width="220"
-            variant="ghost"
-            size="sm"
-            class="changes-workspace"
-            @update:model-value="selectWorkspace"
-          >
-            <template #leading>
-              <span class="changes-workspace-label" aria-hidden="true">
-                <Icon name="layers" :size="14" :interactive="false" />
-                {{ word('workspace') }}
-              </span>
-            </template>
-            <template #trailing>
-              <span v-if="workspaceLoading" role="status" class="inline-flex shrink-0 text-txt3">
-                <AppSpinner :size="13" />
-                <span class="sr-only">{{ t('common.loading') }}</span>
-              </span>
-            </template>
-          </AppSelect>
           <div v-if="snapshot" class="changes-summary" data-testid="workspace-change-summary">
             <span v-if="available" class="changes-totals">
               <span class="font-semibold text-txt">{{ t('pages.workspaceChanges.fileCount', { n: totals.count }) }}</span>
@@ -199,13 +150,12 @@ function fileStatus(status: string) {
           </div>
         </div>
         <AppButton
-          v-if="!turn && view?.canRefresh"
+          v-if="view?.canRefresh"
           variant="ghost"
           size="sm"
           icon="refresh"
           class="changes-refresh"
-          :disabled="workspaceLoading"
-          :loading="loading && !workspaceLoading"
+          :loading="loading"
           @click="emit('refresh')"
         >{{ t('common.buttons.refresh') }}</AppButton>
       </div>
@@ -268,7 +218,7 @@ function fileStatus(status: string) {
             <div class="min-w-0 flex-1">
               <div class="truncate font-mono text-[12px] font-semibold text-txt" :title="selected.file.path">{{ selected.file.path }}</div>
               <div v-if="selected.file.previousPath" class="mt-1 truncate text-[11px] text-txt3" :title="selected.file.previousPath">{{ selected.file.previousPath }} → {{ selected.file.path }}</div>
-              <div v-else-if="selected.repo.baseSha && !turn" class="mt-1 truncate text-[11px] text-txt3" :title="selected.repo.baseSha">
+              <div v-else-if="selected.repo.baseSha" class="mt-1 truncate text-[11px] text-txt3" :title="selected.repo.baseSha">
                 {{ word('base') }} {{ selected.repo.baseBranch }} @ {{ selected.repo.baseSha.slice(0, 7) }}
               </div>
             </div>
@@ -280,7 +230,7 @@ function fileStatus(status: string) {
             <span v-if="selected.file.status === 'D'" class="changes-deleted">{{ word('beforeDeletion') }}</span>
           </div>
 
-          <div v-if="fileState === 'loading'" class="changes-empty" role="status">{{ t('common.loading') }}</div>
+          <div v-if="fileState === 'loading'" class="changes-empty" role="status">{{ t('common.loading.inProgress') }}</div>
           <div v-else-if="fileState === 'error'" class="changes-empty" role="alert">
             <span>{{ word('fileError') }}</span>
             <AppButton size="sm" @click="fileRetry++">{{ t('common.buttons.retry') }}</AppButton>
@@ -312,7 +262,7 @@ function fileStatus(status: string) {
       </div>
       <div v-else class="changes-empty" role="status">
         <Icon v-if="!loading" name="branch" :size="22" class="text-txt3" />
-        {{ loading ? t('common.loading') : available ? word('empty') : view?.status === 'pending' ? word('pending') : word('unavailable') }}
+        {{ loading ? t('common.loading.inProgress') : available ? word('empty') : view?.status === 'pending' ? word('pending') : word('unavailable') }}
       </div>
     </div>
   </AppModal>
@@ -327,10 +277,6 @@ function fileStatus(status: string) {
 .changes-totals { display: inline-flex; flex-wrap: wrap; gap: 0.45rem; }
 .changes-time { color: rgb(var(--c-txt3)); font-size: 11px; }
 .changes-refresh { min-height: 30px; flex: none; }
-.changes-workspace { max-width: min(17rem, 100%); }
-.changes-workspace :deep(.app-select-trigger) { border-radius: 8px; color: rgb(var(--c-txt)); font-weight: 600; }
-.changes-workspace :deep(.app-select-trigger:not(:hover, :focus-visible, [aria-expanded="true"])) { background: rgb(var(--c-base)); border-color: rgb(var(--c-line)); }
-.changes-workspace-label { display: inline-flex; flex: none; align-items: center; gap: 0.3rem; padding-inline-end: 0.45rem; border-inline-end: 1px solid rgb(var(--c-line)); color: rgb(var(--c-txt2)); font-weight: 400; white-space: nowrap; }
 .changes-banner { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; padding: 0.45rem 0.65rem; margin-bottom: 0.55rem; border-radius: 7px; background: rgb(var(--c-warn) / 0.09); color: rgb(var(--c-txt2)); font-size: 12px; }
 .changes-layout { min-height: 0; flex: 1; display: grid; grid-template-columns: minmax(165px, 245px) minmax(0, 1fr); border: 1px solid rgb(var(--c-line)); border-radius: 10px; overflow: hidden; }
 .changes-files { overflow: auto; background: rgb(var(--c-base)); border-inline-end: 1px solid rgb(var(--c-line)); }
@@ -376,7 +322,7 @@ function fileStatus(status: string) {
 
 @media (max-width: 700px) {
   .changes-dialog { height: min(69dvh, 590px); }
-  .changes-workspace :deep(.app-select-trigger), .changes-refresh { min-height: 36px; }
+  .changes-refresh { min-height: 36px; }
   .changes-layout { grid-template-columns: minmax(0, 1fr); }
   .changes-files { border-inline-end: 0; }
   .changes-file-pane { display: none; }

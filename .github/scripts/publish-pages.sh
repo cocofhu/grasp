@@ -88,6 +88,6 @@ if git diff --cached --quiet; then
 fi
 
 sha="${GITHUB_SHA:-local}"
-git commit -m "deploy: approving site from ${sha}"
+git commit -m "deploy: Grasp site from ${sha}"
 "$retry_network" git push -u origin "HEAD:${PAGES_BRANCH}"
 echo "published ${PAGES_REPO}@${PAGES_BRANCH}"

@@ -41,7 +41,12 @@ die() {
 }
 in_box() { docker exec -e DISPLAY=:99 "$name" "$@"; }
 api() { in_box curl -fsS -H 'Content-Type: application/json' "$@"; }
-status_field() { api http://127.0.0.1:8765/api/desktop/status | python3 -c "import json,sys; print(json.load(sys.stdin).get('$1'))"; }
+desktop_api() {
+  local path=$1
+  shift
+  curl -fsS -H 'Content-Type: application/json' "$@" "$session_url/api/desktop/$path"
+}
+status_field() { desktop_api status | python3 -c "import json,sys; print(json.load(sys.stdin).get('$1'))"; }
 
 # mcp CMD... : stdio JSON-RPC client inside the box. Reads one JSON request per
 # stdin line (initialize is sent first) and prints each response line.
@@ -86,6 +91,7 @@ print_memory() {
 }
 
 start_runtime_server "$bundle"
+session_url="http://127.0.0.1:$(cat "$RUNTIME_HOST_DIR/session")"
 docker run -d --privileged --name "$name" "${RUNTIME_DOCKER_ARGS[@]}" \
   -e AGENT_PROVIDER=cursor -e ROOT_PASSWORD=ci-e2e "$image" >/dev/null
 
@@ -178,13 +184,13 @@ in_box grep -q '桌面 E2E hello' "$target" || die "Mousepad 没有保存 $targe
 log "3. 桌面 MCP 写文件：通过"
 
 # --- 4. 软互锁 ---
-api -X PUT -d '{"holder":"user","client":"e2e"}' http://127.0.0.1:8765/api/desktop/control >/dev/null
+desktop_api control -X PUT -d '{"holder":"user","client":"e2e"}' >/dev/null
 [ "$(status_field holder)" = user ] || die "接管后 holder 不是 user"
 out="$({ tool click '{"x":10,"y":10}'; tool screenshot; } | mcp "$desk" mcp)"
 head -1 <<<"$out" | grep -q '"isError": true' || die "用户接管时 click 应被拒绝"
 head -1 <<<"$out" | grep -q '用户正在控制桌面' || die "拒绝信息不对：$(head -1 <<<"$out")"
 sed -n 2p <<<"$out" | grep -q '"type": "image"' || die "用户接管时截图应可用"
-api -X PUT -d '{"holder":"agent","client":"e2e"}' http://127.0.0.1:8765/api/desktop/control >/dev/null
+desktop_api control -X PUT -d '{"holder":"agent","client":"e2e"}' >/dev/null
 out="$(tool click '{"x":10,"y":10}' | mcp "$desk" mcp)"
 grep -q '"isError": true' <<<"$out" && die "交还后 click 仍失败：$out"
 log "4. 软互锁：通过"

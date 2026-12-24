@@ -1,0 +1,52 @@
+# Conversation
+
+## Context
+
+Conversation and sessions.
+
+## Responsibilities
+
+The record store scopes queries and conditional writes by the session owner. The stored UserID is the stable local account key. The [catalog relation](internal/store/session_access.go) exposes only ID and title for the requested owner, including retained history and excluding internal sessions. Consumers can join it within a transaction without inspecting the session table.
+
+The record store owns session identity, membership in a project and workspace, environment key provenance, selected and applied model settings, messages, attachments, and creation keys. Pagination keeps a turn together. A pinned reference reads through the committed message sequence of its anchor. In-progress deliveries become visible to references only when the reply receives its final sequence. Recovery links a reply to its user message by turn ID and marks unfinished replies interrupted without losing files already delivered. The opening model records the initial choice. The current model selects the next turn. The applied model identifies the running operation during recovery. An empty selection uses the primary model.
+
+## Owned tables
+
+<!-- BEGIN GENERATED: owned tables -->
+- `Conversation`
+- `ConversationAttachment`
+- `ConversationCreationKey`
+- `ConversationMessage`
+<!-- END GENERATED: owned tables -->
+
+## Public API
+
+[Storage operations](api/storage/records.go) expose session reads, writes and idempotent creation. [Turn data](api/turn/data.go) records prompt inputs and results. [Transcript queries](api/transcript/history.go) scope history and reference reads to an authorized session. `CountActiveForPlatform` counts starting sessions and running sessions whose IDs occur in the supplied subquery. Conversation flow owns the queue, worker, and handoff operation. The project service owns workspace preparation. `LockHandoffSource` checks the active source and its token under a row lock until the new conversation and its first receipt commit.
+
+Conversation owns the [history payload](api/message/history.go), [delivered file snapshot](api/attachments/snapshot.go) and [reference lookup contract](api/chatref/reference_service.go). These records and their JSON shapes remain available when the Artifact or Reference plugin is omitted.
+
+## Allowed dependencies
+
+<!-- BEGIN GENERATED: allowed dependencies -->
+- `tokenledger`
+<!-- END GENERATED: allowed dependencies -->
+
+## Invariants
+
+Context commands lock the session and check the active turn's claim in the same transaction that writes the reset and transcript marker. A reopened session can have the same ID as a retired worker's session.
+
+Only the account owner may read a session. Each session has its own revocable chat binding. Lifecycle writes compare the binding version. While closing a chat, tool grants are revoked and the saved binding remains available for cleanup retries. Deleting a session leaves only the digest of its creation key so a replay cannot reclaim the former artifact namespace. Deleting a workspace retains its conversation history as read-only unless the user explicitly chooses to delete those conversations too.
+
+Session creation assigns a built-in avatar shape and color. Replaying the creation key returns the stored session, including later avatar edits. Title and avatar updates are independent. The store updates both avatar fields together and scopes the write to the owner and a live workspace.
+
+## In-process state
+
+The record store has no independent goroutines.
+
+## Tests
+
+Run `go test ./plugins/conversation/records/...` from the repository root.
+
+## Workspace copy receipts
+
+An isolated checkout reserves the owner-scoped creation key and the full input digest in the same transaction as the workspace. Matching retries can complete it after a restart. Publication binds the session ID and clears the pending digest atomically. Deletion leaves both values empty and permanently consumes the key.

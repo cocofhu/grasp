@@ -1,0 +1,37 @@
+package router
+
+import (
+	"net/http"
+	"net/http/httptest"
+	"testing"
+
+	"backend/internal/projectchat"
+	"backend/internal/service"
+
+	"github.com/gin-gonic/gin"
+)
+
+func TestActivityStaysOnPrivateWorkerSocket(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	chats := service.NewChatManager()
+	defer chats.Close()
+	api := New(&Dependencies{Chats: chats, WebRoot: t.TempDir()})
+	for _, route := range api.Routes() {
+		if route.Path == projectchat.ActivityPath || route.Path == "/api/runtime/activity" || route.Path == "/api/runtime/busy" {
+			t.Fatalf("activity published on session API at %s", route.Path)
+		}
+	}
+	worker := workerRouter(chats, []byte("test-worker"))
+	for _, tc := range []struct {
+		token string
+		want  int
+	}{{"", http.StatusForbidden}, {"wrong", http.StatusForbidden}, {"test-worker", http.StatusOK}} {
+		req := httptest.NewRequest(http.MethodGet, projectchat.ActivityPath, nil)
+		req.Header.Set("X-Grasp-Worker", tc.token)
+		res := httptest.NewRecorder()
+		worker.ServeHTTP(res, req)
+		if res.Code != tc.want || (tc.want == http.StatusOK && res.Body.String() != `{"busy":false}`) {
+			t.Fatalf("activity returned %d %s, want %d", res.Code, res.Body.String(), tc.want)
+		}
+	}
+}

@@ -1,4 +1,4 @@
-#!/usr/bin/env sh
+#!/usr/bin/env bash
 set -eu
 
 COMPOSE_FILE="${COMPOSE_FILE:-compose.release.yaml}"
@@ -29,18 +29,23 @@ require_digest SANDBOX_IMAGE
 # It is generated automatically and deliberately omitted from smoke evidence.
 GRASP_DOCTOR_TOKEN="${GRASP_DOCTOR_TOKEN:-$(od -An -N32 -tx1 /dev/urandom | tr -d ' \n')}"
 export GRASP_DOCTOR_TOKEN
-SANDBOX_GATEWAY_API_KEY="${SANDBOX_GATEWAY_API_KEY:-grasp-local-demo}"
-export SANDBOX_GATEWAY_API_KEY
-export GRASP_SANDBOX_GATEWAY_API_KEY="${GRASP_SANDBOX_GATEWAY_API_KEY:-$SANDBOX_GATEWAY_API_KEY}"
-export SBGW_API_KEYS="${SBGW_API_KEYS:-$SANDBOX_GATEWAY_API_KEY}"
 
 GRASP_LOCALDATA_DIR="$(mktemp -d /tmp/grasp-smoke-XXXXXXXX)"
 project="$(basename "$GRASP_LOCALDATA_DIR" | tr '[:upper:]' '[:lower:]')"
 export GRASP_LOCALDATA_DIR
-export GRASP_DB_DRIVER=sqlite SBGW_DB_DRIVER=sqlite GRASP_DB_DSN= SBGW_DB_DSN=
+GRASP_RUNNER_SECRET="$(openssl rand -hex 32)"
+export GRASP_RUNNER_SECRET
+GRASP_SECRETS_KEY="$(openssl rand -base64 32)"
+export GRASP_SECRETS_KEY
+# shellcheck source=scripts/local-storage.sh
+source scripts/local-storage.sh
+prepare_local_storage "$GRASP_LOCALDATA_DIR"
+bash scripts/runner-tls.sh "$GRASP_LOCALDATA_DIR/link-tls"
+unset GRASP_PG_ADMIN_PASSWORD GRASP_PG_SERVER_PASSWORD GRASP_PG_RUNNER_PASSWORD
+bash deploy/postgres/credentials.sh "$GRASP_LOCALDATA_DIR/postgres.env"
 
 compose() {
-  docker compose -p "$project" -f "$COMPOSE_FILE" "$@"
+  docker compose --env-file "$GRASP_LOCALDATA_DIR/postgres.env" -p "$project" -f "$COMPOSE_FILE" "$@"
 }
 
 cleanup() {
@@ -106,7 +111,7 @@ def request(path, expected, payload=None):
 if not request("setup", 200)["required"]:
     raise RuntimeError("the fresh database did not require setup")
 credentials = {
-    "setup_code": os.environ["GRASP_SMOKE_SETUP_CODE"],
+    "setupCode": os.environ["GRASP_SMOKE_SETUP_CODE"],
     "username": "release-smoke",
     "password": secrets.token_urlsafe(24),
 }

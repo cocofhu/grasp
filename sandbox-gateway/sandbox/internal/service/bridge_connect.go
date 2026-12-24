@@ -7,7 +7,6 @@ import (
 	"log"
 	"os"
 	"reflect"
-	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -18,41 +17,13 @@ import (
 	"backend/internal/provider"
 )
 
-// ConnectPayload 与前端 WebSocket `op: connect` 对齐（argv 由服务端固定，仅解析目录与 MCP）。
-type ConnectPayload struct {
-	Op             string          `json:"op"`
-	Cwd            string          `json:"cwd"`
-	FsRoot         string          `json:"fsRoot"`
-	McpServers     json.RawMessage `json:"mcpServers"`
-	AutoPermission *bool           `json:"autoPermission"`
-	Params         json.RawMessage `json:"params"`
-}
-
-type connectInner struct {
-	Cwd            string          `json:"cwd"`
-	FsRoot         string          `json:"fsRoot"`
-	McpServers     json.RawMessage `json:"mcpServers"`
-	AutoPermission *bool           `json:"autoPermission"`
-}
-
-// ParseConnect 解析连接参数（支持扁平或 params 嵌套）。
-func ParseConnect(raw []byte) (cwd, fsRoot string, mcp json.RawMessage, auto *bool, err error) {
-	var body ConnectPayload
-	if err = json.Unmarshal(raw, &body); err != nil {
-		return
-	}
-	if len(body.Params) > 0 && string(body.Params) != "null" {
-		var inner connectInner
-		if err = json.Unmarshal(body.Params, &inner); err != nil {
-			return
-		}
-		return inner.Cwd, inner.FsRoot, inner.McpServers, inner.AutoPermission, nil
-	}
-	return body.Cwd, body.FsRoot, body.McpServers, body.AutoPermission, nil
-}
-
 // ConnectedPayload 返回 op:connected 元数据 + PromptQueueSnapshot()（队列与 userTimeline 单一路径，避免重复字段与双算时间线）。
 func (b *Bridge) ConnectedPayload(p provider.Session) map[string]any {
+	state := b.connectedState(p)
+	return withRecentEvents(state, b.evLog.snapshot())
+}
+
+func (b *Bridge) connectedState(p provider.Session) map[string]any {
 	info := p.Info()
 	agentInfo := map[string]any{
 		"name":    info.Name,
@@ -103,8 +74,11 @@ func (b *Bridge) ConnectedPayload(p provider.Session) map[string]any {
 	for k, v := range b.PromptQueueSnapshot() {
 		m[k] = v
 	}
-	// 附带最近 10 轮事件日志，供前端刷新后重放恢复聊天界面
-	events, totalTurns, hasMore := b.EventLogRecentTurns(10)
+	return m
+}
+
+func withRecentEvents(m map[string]any, snapshot []json.RawMessage) map[string]any {
+	events, totalTurns, hasMore := recentTurns(snapshot, 10)
 	m["eventLog"] = events
 	m["totalTurns"] = totalTurns
 	m["hasMoreTurns"] = hasMore
@@ -195,10 +169,13 @@ func mcpEmpty(m json.RawMessage) bool {
 }
 
 // mcpChanged reports whether a connect brings MCP servers the session does
-// not have yet. An empty list keeps the current servers.
+// not have yet. Omission is a passive observer. An explicit empty list revokes.
 func mcpChanged(current, incoming json.RawMessage) bool {
-	if mcpEmpty(incoming) {
+	if len(incoming) == 0 {
 		return false
+	}
+	if mcpEmpty(incoming) {
+		return !mcpEmpty(current)
 	}
 	if mcpEmpty(current) {
 		return true
@@ -239,7 +216,7 @@ func mcpServerSummary(mcp json.RawMessage) (count int, names []string) {
 
 // connect 启动或替换 Agent 会话（由 AGENT_PROVIDER 选定的 provider 负责拉起对应 transport）。
 func (b *Bridge) connect(spec openSpec) (provider.Session, error) {
-	cwd, fsRoot, mcp := b.inheritFromDefault(spec.cwd, spec.fsRoot, spec.mcp)
+	cwd, fsRoot, mcp := spec.cwd, spec.fsRoot, spec.mcp
 	auto := spec.auto
 	if cwd == "" {
 		wd, err := os.Getwd()
@@ -306,17 +283,15 @@ func (b *Bridge) connect(spec openSpec) (provider.Session, error) {
 	}
 	autoPerm := auto != nil && *auto
 	sess, err := b.agent().Open(ctx, handshakeCtx, provider.OpenOptions{
-		Cwd:                cwd,
-		FSRoot:             fsEff,
-		Model:              m,
-		ReasoningEffort:    b.ReasoningEffort(),
-		ReasoningEffortSet: true,
-		ServiceTier:        b.ServiceTier(),
-		ServiceTierSet:     true,
-		McpServers:         mcp,
-		AutoPermission:     autoPerm,
-		ResumeSessionID:    spec.resumeID,
-		StateDir:           b.stateDir(),
+		Cwd:             cwd,
+		FSRoot:          fsEff,
+		Model:           m,
+		ReasoningEffort: b.ReasoningEffort(),
+		ServiceTier:     b.ServiceTier(),
+		McpServers:      mcp,
+		AutoPermission:  autoPerm,
+		ResumeSessionID: spec.resumeID,
+		StateDir:        b.stateDir(),
 	}, onEvent, perm)
 	if err != nil {
 		return nil, err
@@ -330,9 +305,7 @@ func (b *Bridge) connect(spec openSpec) (provider.Session, error) {
 	}
 	b.sess, b.reviving, b.opened = sess, false, true
 	b.sessHistory = spec.resumeHistory && spec.resumeID != "" && sess.SessionID() == spec.resumeID
-	b.browserUploadPending = slices.Contains(names, "chrome-devtools")
 	b.sessConfig = configStamp(sess)
-	b.sessToolsGen = b.toolsGen
 	b.sessOpened, b.sessThaw = time.Now(), thawCount()
 	if len(mcp) > 0 && string(mcp) != "null" {
 		b.lastMCP = append(json.RawMessage(nil), mcp...)

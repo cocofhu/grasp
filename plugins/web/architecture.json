@@ -1,0 +1,20 @@
+{
+  "modules": {
+    "web": {
+      "dir": ".",
+      "layer": "entry",
+      "context": "入口",
+      "summary": "Web 应用入口与静态资源",
+      "routes": [
+        "/",
+        "/assets",
+        "/favicon.ico",
+        "/fonts"
+      ],
+      "deps": []
+    }
+  },
+  "packages": {
+    "routes": "http"
+  }
+}

@@ -1,0 +1,109 @@
+{
+  "modules": {
+    "browser": {
+      "dir": "browser",
+      "layer": "entry",
+      "context": "入口",
+      "summary": "浏览器连接、页面控制与桌面预览",
+      "routes": [
+        "/sandbox-audio/:sandboxId/ws",
+        "/sandbox-vnc/:sandboxId/ws"
+      ]
+    },
+    "chatcmd": {
+      "dir": "chatcmd",
+      "layer": "app",
+      "context": "会话与消息",
+      "summary": "对话命令解析及执行约定",
+      "deps": [
+        "conversation"
+      ]
+    },
+    "codexlogin": {
+      "dir": "codexlogin",
+      "layer": "app",
+      "context": "Agent 与模型",
+      "summary": "Codex 登录续期与运行沙箱通知",
+      "deps": [
+        "credential",
+        "runtime"
+      ]
+    },
+    "conversationops": {
+      "dir": "execution",
+      "layer": "app",
+      "context": "会话与消息",
+      "summary": "会话执行、消息回执与任务交接",
+      "routes": [
+        "/api/conversations/:id/chat",
+        "/api/conversations/:id/close",
+        "/api/conversations/:id/model",
+        "/api/conversations/:id/queue",
+        "/api/conversations/:id/receipts/:clientMessageId",
+        "/api/conversations/:id/restart",
+        "/api/conversations/:id/turns",
+        "/embed-api/conversations/:sessionId/chat",
+        "/embed-api/conversations/:sessionId/model",
+        "/embed-api/conversations/:sessionId/queue",
+        "/embed-api/conversations/:sessionId/turns"
+      ],
+      "deps": [
+        "projects",
+        "agentcatalog",
+        "chatcmd",
+        "turnqueue",
+        "history",
+        "modelconfig",
+        "repositories",
+        "reporting",
+        "runtime",
+        "sandbox",
+        "sandboxops",
+        "conversation",
+        "tokenledger",
+        "gateway"
+      ]
+    },
+    "history": {
+      "dir": "history",
+      "layer": "app",
+      "context": "查询与引导",
+      "summary": "跨会话的对话历史查询",
+      "deps": [
+        "mcp",
+        "sandbox",
+        "conversation",
+        "gateway"
+      ]
+    },
+    "preview": {
+      "dir": "preview",
+      "layer": "domain",
+      "context": "产物、预览与工具",
+      "summary": "应用预览、取点标注与问题反馈",
+      "routes": [
+        "/api/conversations/:id/preview",
+        "/api/conversations/:id/preview-issues",
+        "/preview/:sessionId/:port"
+      ],
+      "deps": [
+        "agentcatalog",
+        "conversation",
+        "sandbox"
+      ]
+    }
+  },
+  "packages": {
+    "routes": "http",
+    "settings": "platform",
+    ".": "root",
+    "codexlogin/codexlogintest": "testkit",
+    "execution/session/sessiontest": "testkit",
+    "history/historytest": "testkit",
+    "preview/previewtest": "testkit",
+    "tools": "mcp",
+    "messages": "platform",
+    "internal/acpchunk": "conversationops",
+    "api/errcodes": "platform"
+  }
+}

@@ -1,0 +1,88 @@
+import { describe, expect, it } from 'vitest'
+import type { Agent } from '@/plugins/api/transport/apiTypes'
+import { draftPayloadJson, fromDraft, fromDraftRaw, hydrateStudioDraft, toDraft } from './agentStudioDraft'
+
+const baseAgent: Agent = {
+  name: '综合代码审查工程师',
+  acpBackend: 'cursor',
+  files: [],
+  mcp: [],
+  env: {},
+  layout: { configRoot: '/root/.cursor', workspaceDir: '/root/workspace' },
+}
+
+describe('capabilities draft round-trip', () => {
+  it('toDraft deep-clones capabilities and keeps null when undeclared', () => {
+    const caps = { tools: ['agent_handoff'] }
+    const d = toDraft({ ...baseAgent, capabilities: caps })
+    expect(d.capabilities).toEqual(caps)
+    d.capabilities!.tools!.push('workspace_create')
+    expect(caps.tools).toEqual(['agent_handoff'])
+    expect(toDraft({ ...baseAgent }).capabilities).toBeNull()
+  })
+
+  it('fromDraft normalizes capabilities and omits them when undeclared', () => {
+    const d = hydrateStudioDraft({
+      ...baseAgent,
+      capabilities: { tools: ['ask_question', 'ask_question'] },
+    })
+    expect(fromDraft(d).capabilities).toEqual({ tools: ['ask_question'] })
+    expect(fromDraftRaw(d).capabilities).toEqual(fromDraft(d).capabilities)
+    expect('capabilities' in fromDraft(toDraft({ ...baseAgent }))).toBe(false)
+  })
+
+  it('draftPayloadJson matches the canonical payload', () => {
+    const d = hydrateStudioDraft({
+      ...baseAgent,
+      env: { FOO: '1' },
+      capabilities: {},
+    })
+    const canonical = fromDraft(d)
+    expect(canonical.env).toEqual({ FOO: '1' })
+    expect(canonical).not.toHaveProperty('language')
+    expect(JSON.parse(draftPayloadJson(d))).toEqual(canonical)
+  })
+})
+
+describe('credential binding round-trip', () => {
+  it('omits an empty model reference and preserves a selected local model', () => {
+    const draft = toDraft({ ...baseAgent, modelBinding: { kind: 'configuration', configurationId: '' } })
+    expect(fromDraftRaw(draft)).not.toHaveProperty('modelBinding')
+    expect(fromDraft(draft)).not.toHaveProperty('modelBinding')
+    draft.modelBinding = { kind: 'configuration', configurationId: 'local-model' }
+    expect(fromDraft(draft).modelBinding).toEqual(draft.modelBinding)
+    expect(draft.modelBinding.configurationId).toBe('local-model')
+  })
+  it('serializes only custom environment credential bindings alongside the named model', () => {
+    const draft = toDraft({ ...baseAgent, modelBinding: { kind: 'configuration', configurationId: 'cfg' }, credentialBindings: { OPENAI_API_KEY: 'model-key', GITHUB_TOKEN: 'git', SENTRY_TOKEN: 'custom' } })
+    expect(fromDraft(draft).credentialBindings).toEqual({ SENTRY_TOKEN: 'custom' })
+    expect(fromDraft(draft).modelBinding).toEqual({ kind: 'configuration', configurationId: 'cfg' })
+    expect(fromDraft(draft)).not.toHaveProperty('gitBindings')
+    expect(fromDraft(draft)).not.toHaveProperty('inheritGit')
+  })
+  it('preserves explicit IDs, disabled keys and the distinction from inheritance', () => {
+    const bindings = { SENTRY_TOKEN: 'cred-1', CUSTOM_TOKEN: null }
+    const draft = toDraft({ ...baseAgent, credentialBindings: bindings })
+    expect(fromDraft(draft).credentialBindings).toEqual(bindings)
+    draft.credentialBindings!.SENTRY_TOKEN = 'cred-2'
+    expect(bindings.SENTRY_TOKEN).toBe('cred-1')
+    expect(fromDraftRaw(draft).credentialBindings).toEqual({ SENTRY_TOKEN: 'cred-2', CUSTOM_TOKEN: null })
+    expect(fromDraft(toDraft(baseAgent))).not.toHaveProperty('credentialBindings')
+  })
+
+  it('round-trips an identity icon and treats a clear as dirty against the saved mark', () => {
+    const saved = { iconId: 'flask', color: 'purple' as const }
+    const draft = toDraft({ ...baseAgent, icon: saved })
+    expect(draft.icon).toEqual(saved)
+    draft.icon!.color = 'red'
+    expect(saved.color).toBe('purple')
+    expect(fromDraft(draft).icon).toEqual({ iconId: 'flask', color: 'red' })
+    const original = draftPayloadJson(toDraft({ ...baseAgent, icon: saved }))
+    expect(draftPayloadJson(draft)).not.toBe(original)
+    draft.icon = null
+    expect(fromDraft(draft)).not.toHaveProperty('icon')
+    expect(draftPayloadJson(draft)).not.toBe(original)
+    expect(fromDraft(toDraft(baseAgent))).not.toHaveProperty('icon')
+    expect(draftPayloadJson(toDraft(baseAgent))).toBe(draftPayloadJson({ ...toDraft(baseAgent), icon: null }))
+  })
+})

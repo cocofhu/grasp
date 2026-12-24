@@ -39,7 +39,7 @@ jobs:
       - name: Gate
         run: |
           echo "Branch protection gate OK."
-          echo "server/ → ci-server; web/ → ci-web; sandbox-gateway/sandbox|scripts → ci-sandbox; sandbox-gateway/gateway → ci-gateway; docs/ → ci-docs."
+          echo "Go application → ci-server; web/ → ci-web; sandbox-gateway/sandbox|scripts → ci-sandbox; sandbox-gateway/gateway → ci-gateway; docs/ → ci-docs."
       - name: Assert no Approving brand remnants
         run: node scripts/assert-no-approving-brand.mjs
       - name: CI tool download regressions
@@ -65,15 +65,17 @@ jobs:
       - uses: actions/setup-go@v7
         with:
           go-version: ${{ env.GO_VERSION }}
-          cache-dependency-path: server/go.sum
+          cache-dependency-path: go.sum
       - name: Coding tool projection drift
-        working-directory: server
+        working-directory: .
         run: go run ./cmd/gen-codingtools -check
       - name: Feature plugin registry drift
-        working-directory: server
-        run: go run ./cmd/gen-plugins -check
+        working-directory: .
+        run: |
+          go run ./cmd/gen-plugins -check
+          go test ./cmd/gen-plugins ./internal/buildmanifest
       - name: Architecture documentation and comment language
-        working-directory: server
+        working-directory: .
         run: go test ./internal/docguard ./internal/i18nguard -run '^(TestModuleDocumentation|TestNoChineseComments)$' -count=1
 
   changes:
@@ -86,6 +88,7 @@ jobs:
       server: ${{ github.event_name != 'pull_request' || steps.filter.outputs.server == 'true' }}
       gateway: ${{ github.event_name != 'pull_request' || steps.filter.outputs.gateway == 'true' }}
       sandbox: ${{ github.event_name != 'pull_request' || steps.filter.outputs.sandbox == 'true' }}
+      plugin_bindings: ${{ github.event_name != 'pull_request' || steps.filter.outputs.plugin_bindings == 'true' }}
       server_image: ${{ github.event_name != 'pull_request' || steps.filter.outputs.server_image == 'true' }}
     steps:
       - uses: actions/checkout@v7
@@ -95,24 +98,71 @@ jobs:
         if: github.event_name == 'pull_request'
         with:
           filters: |
-            server:
-              - "server/**"
+            plugin_bindings:
+              - "cmd/gen-plugins/**"
+              - "cmd/grasp/**"
+              - "kernel/**"
+              - "internal/buildmanifest/**"
+              - "internal/archguard/**"
+              - "profiles/**"
               - "plugins/**"
-              - "plugins*.yaml"
-              - "codingtools/**"
+              - "web/src/plugins/**"
+              - "web/scripts/**"
+              - ".github/workflows/ci.yml"
+            server:
+              - "sandbox-gateway/link/**"
+              - "deploy/grasp/**"
+              - "scripts/**"
+              - "docs/reference/CONFIGURATION.md"
+              - "cmd/**"
+              - "internal/**"
+              - "kernel/**"
+              - "profiles/**"
+              - "architecture.json"
+              - "go.mod"
+              - "go.sum"
+              - "plugins/**"
+              - "scripts/build-profile.py"
+              - "scripts/check-reference-source.py"
+              - "plugins/reference/testdata/guide/**"
+              - "scripts/check-cluster.py"
+              - "scripts/backend_probe.py"
+              - "scripts/real-backend-smoke.py"
+              - "deploy/**"
+              - "scripts/check-postgres-ha.py"
+              - "scripts/check-object-store.py"
               - "web/src/data/**"
               - ".github/workflows/ci.yml"
             gateway:
+              - "sandbox-gateway/link/**"
               - "sandbox-gateway/gateway/**"
               - ".github/workflows/ci.yml"
             sandbox:
+              - "sandbox-gateway/link/**"
               - "sandbox-gateway/sandbox/**"
               - ".github/workflows/ci.yml"
             server_image:
-              - "server/**"
+              - "sandbox-gateway/link/**"
+              - "deploy/grasp/**"
+              - "scripts/**"
+              - "docs/reference/CONFIGURATION.md"
+              - "cmd/**"
+              - "internal/**"
+              - "kernel/**"
+              - "profiles/**"
+              - "architecture.json"
+              - "go.mod"
+              - "go.sum"
               - "plugins/**"
-              - "plugins*.yaml"
-              - "codingtools/**"
+              - "scripts/build-profile.py"
+              - "scripts/check-reference-source.py"
+              - "plugins/reference/testdata/guide/**"
+              - "scripts/check-cluster.py"
+              - "scripts/backend_probe.py"
+              - "scripts/real-backend-smoke.py"
+              - "deploy/**"
+              - "scripts/check-postgres-ha.py"
+              - "scripts/check-object-store.py"
               - "web/**"
               - "sandbox-gateway/sandbox/**"
               - "scripts/build-sandbox-runtime.sh"
@@ -134,10 +184,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {name: server, dir: server, key: server}
-          - {name: plugin-reference, dir: plugins/reference/server, key: server}
-          - {name: plugin-workspace-changes, dir: plugins/workspace-changes/server, key: server}
+          - {name: server, dir: ., key: server}
           - {name: gateway, dir: sandbox-gateway/gateway, key: gateway}
+          - {name: link, dir: sandbox-gateway/link, key: gateway}
           - {name: sandbox, dir: sandbox-gateway/sandbox, key: sandbox}
     defaults:
       run:
@@ -173,11 +222,12 @@ jobs:
         run: |
           go mod tidy
           git diff --exit-code -- go.mod go.sum || { echo "::error::run go mod tidy in ${{ matrix.dir }}"; exit 1; }
-      - name: Generated code drift (gen-nodereg)
+      - name: Verify kernel dependency isolation
         if: needs.changes.outputs[matrix.key] == 'true' && matrix.name == 'server'
-        run: |
-          go generate ./internal/nodereg/
-          git diff --exit-code || { echo "::error::generated files are stale: run go generate ./internal/nodereg/ in server/"; exit 1; }
+        run: go test ./internal/archguard -run '^TestKernelDependencies$' -count=1
+      - name: Session module contract drift
+        if: needs.changes.outputs[matrix.key] == 'true' && matrix.name == 'server'
+        run: go test ./internal/docguard ./plugins/http/router
 
   # Concurrency-heavy run / sandbox / bridge code: race detector per module.
   # server is split so no single job runs much over ~10 minutes.
@@ -191,12 +241,12 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {name: server-core, dir: server, key: server, pkgs: "./internal/engine/... ./internal/sandboxgw/... ./internal/runtime/... ./internal/sandboxops/resident/... ./internal/soloflow/session/... ./internal/chatsession/..."}
-          - {name: server-handlers, dir: server, key: server, pkgs: "./internal/handlers/..."}
-          - {name: server-rest, dir: server, key: server, pkgs: "REST"}
-          - {name: plugins, dir: plugins, key: server, pkgs: "PLUGINS", sum: "plugins/*/server/go.sum"}
-          - {name: gateway, dir: sandbox-gateway/gateway, key: gateway, pkgs: "./..."}
-          - {name: sandbox, dir: sandbox-gateway/sandbox, key: sandbox, pkgs: "./..."}
+          - {name: server-core, dir: ., key: server}
+          - {name: server-handlers, dir: ., key: server}
+          - {name: server-rest, dir: ., key: server}
+          - {name: gateway, dir: sandbox-gateway/gateway, key: gateway}
+          - {name: link, dir: sandbox-gateway/link, key: gateway}
+          - {name: sandbox, dir: sandbox-gateway/sandbox, key: sandbox}
     defaults:
       run:
         working-directory: ${{ matrix.dir }}
@@ -207,31 +257,37 @@ jobs:
         if: needs.changes.outputs[matrix.key] == 'true'
         with:
           go-version: ${{ env.GO_VERSION }}
-          cache-dependency-path: ${{ matrix.sum || format('{0}/go.sum', matrix.dir) }}
+          cache-dependency-path: ${{ format('{0}/go.sum', matrix.dir) }}
       - name: go test -race
         if: needs.changes.outputs[matrix.key] == 'true'
         env:
           CGO_ENABLED: "1"
-          PKGS: ${{ matrix.pkgs }}
+          GROUP: ${{ matrix.name }}
         run: |
           set -euo pipefail
-          if [[ "$PKGS" == "PLUGINS" ]]; then
-            for dir in */server; do
-              (cd "$dir" && go test -race -count=1 -timeout 25m ./...)
-            done
-            exit 0
+          targets=(./...)
+          if [[ "$GROUP" == server-* ]]; then
+            # Assign each root package once. New packages default to server-rest.
+            packages="$(go list ./...)"
+            targets=()
+            while read -r pkg; do
+              case "${pkg#github.com/cocofhu/grasp/}/" in
+                plugins/projects/workspaces/*|plugins/sandbox/gateway/*|plugins/sandbox/runtime/*|plugins/sandbox/manager/resident/*|plugins/agent-loop/execution/session/*|plugins/conversation/queue/*)
+                  group=server-core ;;
+                plugins/http/handlers/*) group=server-handlers ;;
+                *) group=server-rest ;;
+              esac
+              if [[ "$group" == "$GROUP" ]]; then targets+=("$pkg"); fi
+            done <<< "$packages"
+            test "${#targets[@]}" -gt 0
           fi
-          if [[ "$PKGS" == "REST" ]]; then
-            PKGS="$(go list ./... | grep -vE '/internal/(engine|sandboxgw|runtime|sandboxops/resident|soloflow/session|handlers|chatsession)(/|$)' | tr '\n' ' ')"
-          fi
-          # shellcheck disable=SC2086 # PKGS is a space-separated package list
-          go test -race -count=1 -timeout 25m $PKGS
+          go test -race -count=1 -timeout 25m "${targets[@]}"
       - name: Repeat asynchronous chat regressions
         if: needs.changes.outputs[matrix.key] == 'true' && matrix.name == 'server-core'
         run: >-
           go test -race -count=20 -timeout 5m
-          -run '^(TestSessionDefaultWorkflowRollsBackUsingFreshReviewProducts|TestSessionPanickingTurnPublishesErrorAndKeepsPumping|TestFirstMessageReferencesReachTheClarifyTurn|TestSessionRecoveryDoesNotRedeliverTheOpeningMessage|TestSessionRecoveryAdvancesACommittedResultOnce|TestSessionCancellationWinsAgainstALateCompletion|TestWorkflowMessageWakesTheIdleResident|TestWorkflowRecoveryReattachesClaimedTurnWithoutRepeatingIt|TestSoloSendPinsReferencesWhenTheTurnBegins)$'
-          ./internal/engine ./internal/chatsession ./internal/soloflow/session
+          -run '^(TestSessionPanickingTurnPublishesErrorAndKeepsPumping|TestMessageReceiptAcrossReplays|TestConcurrentConversationsShareOneProject|TestHandoffConcurrentAndRestartReplay|TestHandoffIndependentControllersShareOneAdmission|TestInlineWorkspaceHandoffNeedsReadyCheckoutAndLiveGrants|TestConversationQueuedTurnsSurviveRestart|TestConversationSendPinsReferencesWhenTheTurnBegins)$'
+          ./plugins/agent-loop/execution ./plugins/conversation/queue ./plugins/agent-loop/execution/session
 
   # Build and scan the Grasp server+web image (same context/file as
   # publish-image). No push, no secrets, so fork PRs run it too.
@@ -243,11 +299,11 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: docker/setup-buildx-action@v4
-      - name: Build server/Dockerfile (no push)
+      - name: Build deploy/grasp/Dockerfile (no push)
         uses: docker/build-push-action@v7
         with:
           context: .
-          file: server/Dockerfile
+          file: deploy/grasp/Dockerfile
           push: false
           load: true
           tags: grasp-server:ci
@@ -268,6 +324,61 @@ jobs:
           name: trivy-server
           path: ${{ runner.temp }}/trivy-server.json
 
+  real-backend-e2e:
+    needs: changes
+    if: needs.changes.outputs.server == 'true' || needs.changes.outputs.server_image == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        profile: [full, development, headless, minimal, without-page-harness]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache-dependency-path: go.sum
+      - uses: actions/setup-node@v7
+        if: matrix.profile == 'full' || matrix.profile == 'development' || matrix.profile == 'without-page-harness'
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Install browser dependencies
+        if: matrix.profile == 'full' || matrix.profile == 'development' || matrix.profile == 'without-page-harness'
+        working-directory: web
+        run: |
+          npm ci --no-audit --no-fund
+          npx playwright install-deps chromium
+      - name: Install isolated S3 test server
+        run: |
+          python3 -m venv "$RUNNER_TEMP/s3-test"
+          "$RUNNER_TEMP/s3-test/bin/pip" install --quiet "moto[server]==5.2.7"
+          echo "$RUNNER_TEMP/s3-test/bin" >> "$GITHUB_PATH"
+      - name: Build after physically removing unselected plugin sources and exercise the resulting release
+        env:
+          PROFILE: ${{ matrix.profile }}
+        run: python3 scripts/build-profile.py "$PROFILE" --output "$RUNNER_TEMP/$PROFILE" --verify --smoke
+      - name: Verify plugin installation, shared HTTP and MCP service, Web build and physical removal
+        if: matrix.profile == 'full' && needs.changes.outputs.plugin_bindings == 'true'
+        run: bash cmd/gen-plugins/testdata/knowledge-example/verify.sh
+      - name: Verify reordered providers and single-tool onboarding
+        if: matrix.profile == 'minimal'
+        run: |
+          profile=cmd/gen-plugins/testdata/reference-first-codex.yaml
+          go run ./cmd/gen-plugins -manifest "$profile"
+          go run ./cmd/gen-codingtools -manifest "$profile"
+          go test ./plugins/mcp/host ./plugins/agent/onboarding ./internal/plugintest
+      - name: Upload smoke diagnostics
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: real-backend-${{ matrix.profile }}
+          path: ${{ runner.temp }}/${{ matrix.profile }}-smoke
+          retention-days: 7
+          if-no-files-found: ignore
+
   minimal-feature-build:
     needs: changes
     if: needs.changes.outputs.server == 'true' || needs.changes.outputs.server_image == 'true'
@@ -275,89 +386,65 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
-      GRASP_PLUGINS: plugins.minimal.yaml
+      GRASP_PLUGINS: profiles/minimal.yaml
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
         with:
           go-version: ${{ env.GO_VERSION }}
-          cache-dependency-path: server/go.sum
+          cache-dependency-path: go.sum
       - uses: actions/setup-node@v7
         with:
           node-version: "24"
           cache: npm
           cache-dependency-path: web/package-lock.json
       - name: Select the minimal feature set
-        working-directory: server
+        working-directory: .
         run: |
           go run ./cmd/gen-plugins
           go run ./cmd/gen-codingtools
       - name: Compile and test the server core without the reference plugin
-        working-directory: server
+        working-directory: .
         run: |
-          go build -o "$RUNNER_TEMP/grasp-server-minimal" ./cmd/server
-          go list -deps ./cmd/server > "$RUNNER_TEMP/minimal-go-deps.txt"
-          if grep -q '^github.com/cocofhu/grasp/plugins/' "$RUNNER_TEMP/minimal-go-deps.txt"; then
+          go build -o "$RUNNER_TEMP/grasp-server-minimal" ./cmd/grasp
+          go list -deps ./cmd/grasp > "$RUNNER_TEMP/minimal-go-deps.txt"
+          if grep -Eq '^github\.com/cocofhu/grasp/plugins/(artifact|web|redis|reference|workspace-changes)(/|$)' "$RUNNER_TEMP/minimal-go-deps.txt"; then
             echo "::error::minimal server links a feature plugin"
             exit 1
           fi
           # Tests that need a feature plugin call plugintest.Requires and skip here.
           go test ./...
-      - name: Compile and test the web core without feature plugins
+      - name: Select a browser build with artifacts but without optional picker and comparison widgets
+        run: go run ./cmd/gen-plugins -manifest internal/buildmanifest/testdata/web-without-extensions.yaml
+      - name: Compile and test the web core without reference and workspace changes
         working-directory: web
         run: |
           npm ci --no-audit --no-fund
           npx vue-tsc --noEmit
           npx vite build --sourcemap
-          if grep -R -q -E --include='*.map' '\.\./plugins/[a-z0-9-]+/web/' dist; then
-            echo "::error::minimal web assets contain feature plugin modules"
+          if grep -R -q -E --include='*.map' '\.\./plugins/(reference|workspace-changes)/web/' dist; then
+            echo "::error::minimal web assets contain unselected reference or workspace changes modules"
             exit 1
           fi
           # Cases that need a feature plugin call it.skipIf(withoutReference) or similar from src/test/plugins.ts.
           npm test
-      - name: Smoke-test sign-in, Run, Solo and artifacts without feature plugins
+      - name: Add and remove a guide source without changing the kernel or clients
+        run: python3 scripts/check-reference-source.py
+      - name: Smoke-test sign-in, Run, Conversation and artifacts without reference and workspace changes
         working-directory: web
         run: |
           npx playwright install --with-deps chromium
           npm run test:e2e:minimal
-
-  # The production web build against a real server binary on SQLite in
-  # Chromium: first-run setup, a saved workflow and every main page.
-  real-backend-e2e:
-    needs: changes
-    if: needs.changes.outputs.server_image == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-go@v7
-        with:
-          go-version: ${{ env.GO_VERSION }}
-          cache-dependency-path: server/go.sum
-      - uses: actions/setup-node@v7
-        with:
-          node-version: "24"
-          cache: npm
-          cache-dependency-path: web/package-lock.json
-      - name: Build the server
-        working-directory: server
-        run: go build -o "$RUNNER_TEMP/grasp-server" ./cmd/server
-      - name: Build the web app
-        working-directory: web
+      - name: Install isolated S3 test server
         run: |
-          npm ci --no-audit --no-fund
-          npm run build
-          npx playwright install --with-deps chromium
-      - name: Smoke-test the web app against the real server
-        run: python3 scripts/real-backend-smoke.py --server "$RUNNER_TEMP/grasp-server" --web-dist web/dist --web web --output "$RUNNER_TEMP/real-backend"
-      - name: Upload the server log and failure screenshots
-        if: failure()
-        uses: actions/upload-artifact@v7
-        with:
-          name: real-backend-e2e
-          path: ${{ runner.temp }}/real-backend
-          retention-days: 7
-          if-no-files-found: ignore
+          python3 -m venv "$RUNNER_TEMP/s3-test"
+          "$RUNNER_TEMP/s3-test/bin/pip" install --quiet "moto[server]==5.2.7"
+          echo "$RUNNER_TEMP/s3-test/bin" >> "$GITHUB_PATH"
+      - name: Remove Artifact from the source tree and verify both browser compositions
+        run: |
+          for profile in web-without-artifact web-without-artifact-with-reference; do
+            python3 scripts/build-profile.py "$profile" --output "$RUNNER_TEMP/$profile" --verify --smoke
+          done
 
   ci-required:
     name: ci-required

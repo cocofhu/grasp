@@ -1,0 +1,5 @@
+{
+  "restart_stopped": "The server restarted, so this reply was interrupted.",
+  "turn_failed": "The Agent failed this turn (stopReason=failed).",
+  "turn_panicked": "The turn failed unexpectedly. Please retry."
+}

@@ -1,0 +1,17 @@
+name: web
+version: 1.0.0
+description: Browser application and static assets.
+web: true
+exports: [web]
+requires: [http]
+server: true
+mount: true
+routes:
+  - GET /
+  - HEAD /
+  - GET /assets/*filepath
+  - HEAD /assets/*filepath
+  - GET /fonts/*filepath
+  - HEAD /fonts/*filepath
+  - GET /favicon.ico
+  - HEAD /favicon.ico

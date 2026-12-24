@@ -6,118 +6,38 @@
 import type { components } from './components';
 
 export interface paths {
-    "/solo/sessions/{id}/embed-ticket": {
+    "/conversations/{id}/embed-ticket": {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                /** @description Workflow run ID or Solo session ID, as named by the path. */
+                /** @description Session ID. */
                 id: string;
             };
             cookie?: never;
         };
         get?: never;
         put?: never;
-        /** Issue a Solo session embed ticket */
-        post: operations["issueSoloEmbedTicket"];
+        /** Issue a Conversation embed ticket */
+        post: operations["issueConversationEmbedTicket"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/embed/runs/{runId}/nodes/{nodeId}/chat": {
+    "/embed-api/origin/{sessionId}": {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                /** @description Workflow run ID. */
-                runId: string;
-                /** @description Workflow node ID. */
-                nodeId: string;
+                /** @description Session ID. */
+                sessionId: string;
             };
             cookie?: never;
         };
-        /**
-         * Open the embedded chat shell
-         * @description The shell is public; protected content requires a separately redeemed drawer credential.
-         */
-        get: operations["openShareEmbedChat"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/embed/runs/{runId}/nodes/{nodeId}/artifacts": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description Workflow run ID. */
-                runId: string;
-                /** @description Workflow node ID. */
-                nodeId: string;
-            };
-            cookie?: never;
-        };
-        /**
-         * Open the embedded artifact list shell
-         * @description The shell is public; protected content requires a separately redeemed drawer credential.
-         */
-        get: operations["openShareEmbedArtifacts"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/embed/runs/{runId}/nodes/{nodeId}/image": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description Workflow run ID. */
-                runId: string;
-                /** @description Workflow node ID. */
-                nodeId: string;
-            };
-            cookie?: never;
-        };
-        /**
-         * Open the embedded image shell
-         * @description The shell is public; protected content requires a separately redeemed drawer credential.
-         */
-        get: operations["openShareEmbedImage"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/embed/runs/{runId}/nodes/{nodeId}/demo": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description Workflow run ID. */
-                runId: string;
-                /** @description Workflow node ID. */
-                nodeId: string;
-            };
-            cookie?: never;
-        };
-        /**
-         * Open the embedded demo shell
-         * @description The shell is public; protected content requires a separately redeemed drawer credential.
-         */
-        get: operations["openShareEmbedDemo"];
+        /** Check the embed origin without redeeming a ticket */
+        get: operations["getShareEmbedOrigin"];
         put?: never;
         post?: never;
         delete?: never;
@@ -137,7 +57,7 @@ export interface paths {
         put?: never;
         /**
          * Redeem an authenticated preview drawer ticket
-         * @description Consumes a one-time ticket for a Solo session, including the session attached to a workflow run. Public approval and preview credentials are invalid.
+         * @description Consumes a one-time ticket for a Conversation. Public approval and preview credentials are invalid.
          */
         post: operations["redeemShareEmbedTicket"];
         delete?: never;
@@ -146,18 +66,21 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/embed-api/origin/{runId}": {
+    "/embed/sessions/{sessionId}/artifacts": {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                /** @description Workflow run ID. */
-                runId: string;
+                /** @description Session ID. */
+                sessionId: string;
             };
             cookie?: never;
         };
-        /** Check the embed origin without redeeming a ticket */
-        get: operations["getShareEmbedOrigin"];
+        /**
+         * Open the embedded artifact list shell
+         * @description The shell is public; protected content requires a separately redeemed drawer credential.
+         */
+        get: operations["openShareEmbedArtifacts"];
         put?: never;
         post?: never;
         delete?: never;
@@ -166,17 +89,86 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/mcp/runs/{runId}/embed-origin": {
+    "/embed/sessions/{sessionId}/chat": {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                /** @description Workflow run ID. */
-                runId: string;
+                /** @description Session ID. */
+                sessionId: string;
             };
             cookie?: never;
         };
-        /** Read the embed origin under an MCP run credential */
+        /**
+         * Open the embedded chat shell
+         * @description The shell is public; protected content requires a separately redeemed drawer credential.
+         */
+        get: operations["openShareEmbedChat"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/embed/sessions/{sessionId}/demo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Session ID. */
+                sessionId: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * Open the embedded demo shell
+         * @description The shell is public; protected content requires a separately redeemed drawer credential.
+         */
+        get: operations["openShareEmbedDemo"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/embed/sessions/{sessionId}/image": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Session ID. */
+                sessionId: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * Open the embedded image shell
+         * @description The shell is public; protected content requires a separately redeemed drawer credential.
+         */
+        get: operations["openShareEmbedImage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/mcp/sessions/{sessionId}/embed-origin": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Session ID. */
+                sessionId: string;
+            };
+            cookie?: never;
+        };
+        /** Read the embed origin under an MCP session credential */
         get: operations["getMcpShareEmbedOrigin"];
         put?: never;
         post?: never;
@@ -188,12 +180,12 @@ export interface paths {
     };
 }
 export interface operations {
-    issueSoloEmbedTicket: {
+    issueConversationEmbedTicket: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                /** @description Workflow run ID or Solo session ID, as named by the path. */
+                /** @description Session ID. */
                 id: string;
             };
             cookie?: never;
@@ -211,13 +203,13 @@ export interface operations {
             };
             401: components["responses"]["ArtifactUnauthorized"];
             403: components["responses"]["ArtifactCrossOrigin"];
-            /** @description The run, node or owned Solo session cannot be found. */
+            /** @description The owned session cannot be found. */
             404: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
             /** @description The requested direct preview is unavailable (direct_preview_unavailable). */
@@ -226,7 +218,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
             /** @description The embed ticket could not be issued (embed_ticket_failed). */
@@ -235,7 +227,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
             /** @description Share services are unavailable or the server is halting. A drain response includes status and grace_remaining_seconds. */
@@ -244,81 +236,60 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": (components["schemas"]["ArtifactError"] & {
+                    "application/json": (components["schemas"]["Error"] & {
+                        grace_remaining_seconds: number;
                         /** @enum {string} */
                         status: "shutting_down";
-                        grace_remaining_seconds: number;
-                    }) | components["schemas"]["ArtifactError"];
+                    }) | components["schemas"]["Error"];
                 };
             };
         };
     };
-    openShareEmbedChat: {
+    getShareEmbedOrigin: {
         parameters: {
-            query?: never;
+            query: {
+                /** @description Unredeemed short-lived embed ticket. */
+                ticket: string;
+            };
             header?: never;
             path: {
-                /** @description Workflow run ID. */
-                runId: string;
-                /** @description Workflow node ID. */
-                nodeId: string;
+                /** @description Session ID. */
+                sessionId: string;
             };
             cookie?: never;
         };
         requestBody?: never;
         responses: {
-            200: components["responses"]["ShareEmbedPage"];
-        };
-    };
-    openShareEmbedArtifacts: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description Workflow run ID. */
-                runId: string;
-                /** @description Workflow node ID. */
-                nodeId: string;
+            /** @description Grasp origin and ticket target. */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["ShareNoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShareEmbedOrigin"];
+                };
             };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: components["responses"]["ShareEmbedPage"];
-        };
-    };
-    openShareEmbedImage: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description Workflow run ID. */
-                runId: string;
-                /** @description Workflow node ID. */
-                nodeId: string;
+            /** @description The ticket is missing, invalid, expired, used or not bound to the requested target (embed_ticket_invalid). */
+            404: {
+                headers: {
+                    "Cache-Control": components["headers"]["ShareNoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
             };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: components["responses"]["ShareEmbedPage"];
-        };
-    };
-    openShareEmbedDemo: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description Workflow run ID. */
-                runId: string;
-                /** @description Workflow node ID. */
-                nodeId: string;
+            /** @description The embed service is unavailable (embed_unavailable). */
+            503: {
+                headers: {
+                    "Cache-Control": components["headers"]["ShareNoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
             };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: components["responses"]["ShareEmbedPage"];
         };
     };
     redeemShareEmbedTicket: {
@@ -351,34 +322,34 @@ export interface operations {
                     "application/json": components["schemas"]["ShareEmbedSession"];
                 };
             };
-            /** @description Malformed JSON (invalid_request_body; legacy invalid_body). */
+            /** @description Malformed JSON (invalid_request_body). */
             400: {
                 headers: {
                     "Cache-Control": components["headers"]["ShareNoStore"];
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The ticket is missing, invalid, expired or already used (embed_ticket_invalid; legacy invalid_ticket). */
+            /** @description The ticket is missing, invalid, expired or already used (embed_ticket_invalid). */
             401: {
                 headers: {
                     "Cache-Control": components["headers"]["ShareNoStore"];
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description Wrong request marker or Origin (csrf; legacy csrf). */
+            /** @description Wrong request marker or Origin (csrf). */
             403: {
                 headers: {
                     "Cache-Control": components["headers"]["ShareNoStore"];
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
             /** @description The embed session could not be opened (embed_session_failed). */
@@ -388,7 +359,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
             /** @description The embed service is unavailable (embed_unavailable). */
@@ -398,58 +369,69 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
         };
     };
-    getShareEmbedOrigin: {
+    openShareEmbedArtifacts: {
         parameters: {
-            query: {
-                /** @description Unredeemed short-lived embed ticket. */
-                ticket: string;
-                /** @description The node bound to this ticket. */
-                nodeId: string;
-            };
+            query?: never;
             header?: never;
             path: {
-                /** @description Workflow run ID. */
-                runId: string;
+                /** @description Session ID. */
+                sessionId: string;
             };
             cookie?: never;
         };
         requestBody?: never;
         responses: {
-            /** @description Grasp origin and ticket target. */
-            200: {
-                headers: {
-                    "Cache-Control": components["headers"]["ShareNoStore"];
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ShareEmbedOrigin"];
-                };
+            200: components["responses"]["ShareEmbedPage"];
+        };
+    };
+    openShareEmbedChat: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Session ID. */
+                sessionId: string;
             };
-            /** @description The ticket is missing, invalid, expired, used or not bound to the requested target (embed_ticket_invalid; legacy invalid_ticket). */
-            404: {
-                headers: {
-                    "Cache-Control": components["headers"]["ShareNoStore"];
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ArtifactError"];
-                };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["ShareEmbedPage"];
+        };
+    };
+    openShareEmbedDemo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Session ID. */
+                sessionId: string;
             };
-            /** @description The embed service is unavailable (embed_unavailable). */
-            503: {
-                headers: {
-                    "Cache-Control": components["headers"]["ShareNoStore"];
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ArtifactError"];
-                };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["ShareEmbedPage"];
+        };
+    };
+    openShareEmbedImage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Session ID. */
+                sessionId: string;
             };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["ShareEmbedPage"];
         };
     };
     getMcpShareEmbedOrigin: {
@@ -457,13 +439,11 @@ export interface operations {
             query: {
                 /** @description Unredeemed short-lived embed ticket. */
                 ticket: string;
-                /** @description When present, the node required to match this ticket. */
-                nodeId?: string;
             };
             header?: never;
             path: {
-                /** @description Workflow run ID. */
-                runId: string;
+                /** @description Session ID. */
+                sessionId: string;
             };
             cookie?: never;
         };
@@ -479,13 +459,13 @@ export interface operations {
                 };
             };
             401: components["responses"]["ArtifactUnauthorized"];
-            /** @description The ticket is missing, invalid, expired, used or not bound to the requested target (embed_ticket_invalid; legacy invalid_ticket). */
+            /** @description The ticket is missing, invalid, expired, used or not bound to the requested target (embed_ticket_invalid). */
             404: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
             /** @description The embed service is unavailable (embed_unavailable). */
@@ -494,7 +474,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArtifactError"];
+                    "application/json": components["schemas"]["Error"];
                 };
             };
         };

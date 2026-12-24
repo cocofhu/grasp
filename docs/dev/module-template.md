@@ -4,10 +4,9 @@ Use the module name as the title and write the eight sections below in English.
 Write Go comments in English. Follow the existing i18n rules for user-facing
 text. Prefer relative links to files or package directories in the repository.
 
-Place the file at `server/internal/<module>/MODULE.md`. A module registered at
-`plugins/<module>/server` keeps its description in that package directory.
-Refresh both marked sections from [the module manifest](../../server/modules/) `server/modules/<name>.json`
-by running this command from `server/`.
+Place the file in the module's `dir`, relative to its `architecture.json`.
+Refresh both marked sections from the plugin's schema providers and declared
+dependencies by running this command from the repository root.
 
 ```sh
 go test ./internal/docguard -run '^TestModuleDocumentation$' -args -update-module-docs

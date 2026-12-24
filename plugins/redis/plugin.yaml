@@ -1,0 +1,8 @@
+name: redis
+version: 1.0.0
+description: Optional notifications for database-backed work.
+server: true
+exports: [redis]
+service: true
+requires: [identity]
+ownsResources: true

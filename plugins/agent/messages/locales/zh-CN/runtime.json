@@ -1,0 +1,3 @@
+{
+  "codex_login_rejected": "Codex 登录已失效或无法刷新，请在平台凭据中用设备码重新登录 ChatGPT，或请重新粘贴登录文件（~/.codex/auth.json）"
+}

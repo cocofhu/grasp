@@ -1,0 +1,193 @@
+// Package settings owns storage deployment options and their environment overrides.
+package settings
+
+import (
+	"fmt"
+	"net/url"
+	"strconv"
+	"strings"
+
+	"gorm.io/gorm"
+
+	source "github.com/cocofhu/grasp/kernel/config"
+)
+
+// DatabaseDriver selects the GORM database dialect.
+//
+//grasp:enum
+type DatabaseDriver string
+
+const (
+	DatabaseDriverUnset    DatabaseDriver = ""
+	DatabaseDriverMySQL    DatabaseDriver = "mysql"
+	DatabaseDriverPostgres DatabaseDriver = "postgres"
+)
+
+const DefaultMaxOpenConns = 20
+
+type DatabaseConfig struct {
+	MaxOpenConns int `yaml:"max_open_conns"`
+	// TenantID pins this process to a pre-provisioned installation.
+	TenantID string `yaml:"tenant_id"`
+	// Driver defaults to PostgreSQL.
+	Driver DatabaseDriver `yaml:"driver"`
+	// Connector injects an in-process database for tests. Deployment files
+	// can select only the supported network drivers.
+	Connector interface{ Open() (*gorm.DB, error) } `yaml:"-" json:"-"`
+	// DSN is the connection string for a network database.
+	DSN string `yaml:"dsn"`
+}
+
+func (c *DatabaseConfig) ApplyEnv(env source.Env) {
+	if v := env("GRASP_TENANT_ID"); v != "" {
+		c.TenantID = v
+	}
+	if v := env("GRASP_DB_DRIVER"); v != "" {
+		c.Driver = DatabaseDriver(v)
+	}
+	if v := env("GRASP_DB_DSN"); v != "" {
+		c.DSN = v
+	}
+	if v := env("GRASP_DB_MAX_OPEN_CONNS"); v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil || n <= 0 {
+			n = -1
+		}
+		c.MaxOpenConns = n
+	}
+}
+
+func (c *DatabaseConfig) SetDefaults(cluster bool) {
+	if c.MaxOpenConns == 0 {
+		c.MaxOpenConns = DefaultMaxOpenConns
+	}
+	c.Driver = DatabaseDriver(strings.ToLower(strings.TrimSpace(string(c.Driver))))
+	if c.Driver == DatabaseDriverUnset {
+		c.Driver = DatabaseDriverPostgres
+	}
+	if !cluster && c.Driver == DatabaseDriverPostgres && c.DSN == "" {
+		c.DSN = "postgresql://grasp@127.0.0.1:15432/grasp?sslmode=disable"
+	}
+}
+
+func (c DatabaseConfig) Validate() error {
+	if c.MaxOpenConns < 0 {
+		return fmt.Errorf("database.max_open_conns must be positive")
+	}
+	switch c.Driver {
+	case DatabaseDriverMySQL, DatabaseDriverPostgres:
+		if strings.TrimSpace(c.DSN) == "" {
+			return fmt.Errorf("database.driver %s requires database.dsn", c.Driver)
+		}
+	default:
+		return fmt.Errorf("database.driver must be postgres or mysql")
+	}
+	return nil
+}
+
+// StorageConfig selects how attachment bytes are persisted (DB keeps refs only).
+type StorageConfig struct {
+	// S3 stores every persistent file for this installation.
+	S3 S3Config `yaml:"s3"`
+	// MaxFileBytes limits one Agent file import (default 128 MiB).
+	MaxFileBytes int64 `yaml:"max_file_bytes"`
+}
+
+// S3Config is an S3-compatible bucket (AWS, MinIO, COS, OSS...).
+type S3Config struct {
+	// Endpoint is an HTTP(S) origin. Empty uses the AWS endpoint for Region.
+	Endpoint        string `yaml:"endpoint"`
+	Region          string `yaml:"region"`
+	Bucket          string `yaml:"bucket"`
+	Prefix          string `yaml:"prefix"`
+	AccessKeyID     string `yaml:"access_key_id"`
+	SecretAccessKey string `yaml:"secret_access_key"`
+	// PathStyle addresses the bucket in the path; most self-hosted servers need it.
+	PathStyle bool `yaml:"path_style"`
+}
+
+func (c *StorageConfig) ApplyEnv(env source.Env) {
+	if v := env("GRASP_MAX_FILE_BYTES"); v != "" {
+		c.MaxFileBytes, _ = strconv.ParseInt(v, 10, 64)
+	}
+	for key, dst := range map[string]*string{
+		"GRASP_STORAGE_S3_ENDPOINT":          &c.S3.Endpoint,
+		"GRASP_STORAGE_S3_REGION":            &c.S3.Region,
+		"GRASP_STORAGE_S3_BUCKET":            &c.S3.Bucket,
+		"GRASP_STORAGE_S3_PREFIX":            &c.S3.Prefix,
+		"GRASP_STORAGE_S3_ACCESS_KEY_ID":     &c.S3.AccessKeyID,
+		"GRASP_STORAGE_S3_SECRET_ACCESS_KEY": &c.S3.SecretAccessKey,
+	} {
+		if v := env(key); v != "" {
+			*dst = v
+		}
+	}
+	if v := env("GRASP_STORAGE_S3_PATH_STYLE"); v != "" {
+		c.S3.PathStyle, _ = strconv.ParseBool(v)
+	}
+}
+
+func (c *StorageConfig) SetDefaults() {
+	if c.MaxFileBytes <= 0 {
+		c.MaxFileBytes = 128 << 20
+	}
+}
+
+const (
+	httpScheme  = "http"
+	httpsScheme = "https"
+)
+
+// Validate requires a complete S3 backend for every controller.
+func (s S3Config) Validate() error {
+	if strings.TrimSpace(s.Bucket) == "" {
+		return fmt.Errorf("storage.s3.bucket is required")
+	}
+	if s.Bucket != strings.TrimSpace(s.Bucket) || strings.ContainsAny(s.Bucket, "/\\\r\n") {
+		return fmt.Errorf("storage.s3.bucket must be a bucket name")
+	}
+	if strings.TrimSpace(s.AccessKeyID) == "" || strings.TrimSpace(s.SecretAccessKey) == "" {
+		return fmt.Errorf("storage.s3 requires access_key_id and secret_access_key")
+	}
+	if s.Endpoint != "" {
+		u, err := url.Parse(strings.TrimSpace(s.Endpoint))
+		if err != nil || u.Hostname() == "" || (u.Scheme != httpScheme && u.Scheme != httpsScheme) ||
+			u.User != nil || u.RawQuery != "" || u.Fragment != "" || (u.Path != "" && u.Path != "/") {
+			return fmt.Errorf("storage.s3.endpoint must be an HTTP(S) origin")
+		}
+	}
+	return nil
+}
+
+// SandboxBackupConfig controls workspace restore points and retention.
+type SandboxBackupConfig struct {
+	// MaxBytes caps one compressed archive; a larger workspace cannot stop.
+	MaxBytes int64 `yaml:"max_bytes"`
+	// Keep is the number of successful restore points retained per sandbox, for both files and E2B snapshots. 0 = 1.
+	Keep int `yaml:"keep"`
+}
+
+func (b *SandboxBackupConfig) ApplyEnv(env source.Env) {
+	if v := env("GRASP_SANDBOX_BACKUP_MAX_BYTES"); v != "" {
+		b.MaxBytes, _ = strconv.ParseInt(v, 10, 64)
+	}
+	if v := env("GRASP_SANDBOX_BACKUP_KEEP"); v != "" {
+		b.Keep, _ = strconv.Atoi(v)
+	}
+}
+
+func (b *SandboxBackupConfig) SetDefaults() {
+	if b.MaxBytes <= 0 {
+		b.MaxBytes = 4 << 30
+	}
+	if b.Keep <= 0 {
+		b.Keep = 1
+	}
+}
+
+// Config contains the startup sections needed to open storage and backups.
+type Config struct {
+	Database      DatabaseConfig
+	Storage       StorageConfig
+	SandboxBackup SandboxBackupConfig
+}

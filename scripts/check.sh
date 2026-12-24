@@ -153,7 +153,7 @@ if have node; then
 else
   skip "gate: brand text" "install Node 24"
 fi
-if touched '.github/*' '*.sh' 'scripts/*' 'server/scripts/*' 'sandbox-gateway/*'; then
+if touched '.github/*' '*.sh' 'scripts/*' 'sandbox-gateway/*'; then
   run "gate: actionlint" . ./.github/scripts/actionlint.sh
   run "gate: shellcheck (error)" . ./.github/scripts/shellcheck-error.sh
 fi
@@ -164,32 +164,43 @@ if touched '.github/*'; then
 fi
 
 # Server (ci-server, ci.yml go-hygiene and gate).
-if touched 'server/*' 'plugins/*/server/*' 'codingtools/*' 'plugins.yaml' 'plugins.minimal.yaml' '.golangci*.yml'; then
-  go_module server server
+if touched 'deploy/grasp/*' 'scripts/*' 'docs/reference/CONFIGURATION.md' 'plugins/*' 'go.*' 'architecture.json' 'cmd/*' 'internal/*' 'kernel/*' 'profiles/*' '.golangci*.yml'; then
+  go_module . server
   if have go; then
     if have golangci-lint && [[ -n "$base" ]]; then
       run "server: complexity of changed code" . ./.github/scripts/complexity-ratchet.sh "$base"
     elif ! have golangci-lint; then
       skip "server: complexity of changed code" "needs golangci-lint"
     fi
-    run "server: gen-configdoc -check" server go run ./cmd/gen-configdoc -out CONFIGURATION.md -check
-    run "server: gen-codingtools -check" server go run ./cmd/gen-codingtools -check
-    run "server: gen-plugins -check" server go run ./cmd/gen-plugins -check
-    run "server: architecture guards" server go test -count=1 ./internal/archguard ./internal/enumguard ./internal/i18nguard ./internal/docguard ./internal/router ./internal/apperr
+    run "server: gen-configdoc -check" . go run ./cmd/gen-configdoc -out docs/reference/CONFIGURATION.md -check
+    run "server: gen-codingtools -check" . go run ./cmd/gen-codingtools -check
+    run "server: gen-errcodes -check" . go run ./cmd/gen-errcodes -check
+    run "server: gen-plugins -check" . go run ./cmd/gen-plugins -check
+    run "server: architecture guards" . go test -count=1 ./internal/archguard ./internal/enumguard ./internal/i18nguard ./internal/docguard ./plugins/http/router ./kernel/errors ./cmd/gen-errcodes
+    # The restart suite lives behind the e2ereal tag. Exercise its local
+    # contracts separately without launching the full Docker stack.
+    if touched 'internal/e2e/*'; then
+      run "server: restart contracts" . go test -tags=e2ereal -run '^TestRestartReattach(ComposeReadsOnlyStdout|OnboardingContract)$' ./internal/e2e
+    fi
     if [[ "$full" -eq 1 ]]; then
-      run "server: go test ./... (SQLite)" server go test ./...
+      run "server: go test ./... (SQLite)" . go test ./...
     else
       go_pkgs=()
       while IFS= read -r pkg; do
         go_pkgs+=("$pkg")
       done < <(
         for path in ${changed[@]+"${changed[@]}"}; do
-          [[ "$path" == server/*.go ]] || continue
-          [[ -d "$(dirname "$path")" ]] && echo "./$(dirname "${path#server/}")"
+          [[ "$path" =~ ^(internal|cmd|kernel|plugins)/.*\.go$ ]] || continue
+          [[ "$path" != internal/e2e/* ]] || continue
+          # A removed package can still have a directory on disk. Keep a
+          # package in scope when only some of its Go files were deleted.
+          dir=$(dirname "$path")
+          compgen -G "$dir/*.go" >/dev/null || continue
+          echo "./$(dirname "$path")"
         done | sort -u
       )
       if [[ -n "${go_pkgs[0]:-}" ]]; then
-        run "server: go test (changed packages)" server go test "${go_pkgs[@]}"
+        run "server: go test (changed packages)" . go test "${go_pkgs[@]}"
       else
         skip "server: go test" "no changed server packages; use --full for go test ./..."
       fi
@@ -197,16 +208,10 @@ if touched 'server/*' 'plugins/*/server/*' 'codingtools/*' 'plugins.yaml' 'plugi
   fi
 fi
 
-if touched 'plugins/*/server/*' 'server/internal/reference/*' 'server/internal/workspacechanges/api/*'; then
-  for plugin_dir in plugins/*/server; do
-    [[ -f "$plugin_dir/go.mod" ]] || continue
-    go_module "$plugin_dir" "$plugin_dir"
-    have go && run "$plugin_dir: go test" "$plugin_dir" go test ./...
-  done
-fi
-
 # Web (ci-web).
-if touched 'web/*' 'plugins/*/web/*' 'server/openapi/*'; then
+if touched 'web/*' 'plugins/*/web/*' 'plugins/tsconfig.json' 'plugins/agent/codingtools/*' 'plugins/page-harness/assets/*' \
+    'plugins/*/openapi/*' 'cmd/gen-openapi/*' 'internal/openapi/*' 'plugins/*/locales/*' 'plugins/*/errors.yaml' \
+    'kernel/errors/*' 'plugins/*/plugin.yaml' 'profiles/*' 'plugins/agent/modelconfig/api/toolpolicy/*'; then
   if ! have npm; then
     skip "web: checks" "install Node 24"
   elif [[ ! -d web/node_modules ]]; then
@@ -218,13 +223,16 @@ if touched 'web/*' 'plugins/*/web/*' 'server/openapi/*'; then
     if [[ "$full" -eq 1 ]]; then
       run "web: unit tests" web npm test
     elif [[ -n "$base" ]]; then
+      if touched 'plugins/*/locales/*' 'plugins/*/errors.yaml' 'kernel/errors/*'; then
+        run "web: plugin translations" web npx vitest run src/locales src/plugins/api/transport/httpCore.errors.test.ts
+      fi
       run "web: unit tests (changed)" web npx vitest run --changed "$base" --passWithNoTests
     fi
   fi
 fi
 
 # Docs (ci-docs).
-if touched 'docs/*'; then
+if touched 'docs/*' 'plugins/agent/web/assets/provider-logos/*' 'web/public/fonts/*'; then
   if ! have npm; then
     skip "docs: build" "install Node 24"
   elif [[ ! -d docs/node_modules ]]; then

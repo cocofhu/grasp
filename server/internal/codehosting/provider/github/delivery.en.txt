@@ -1,1 +1,0 @@
-   - GitHub (the remote is github.com or the `GITHUB_URL` host): first `gh pr list --base <target> --head <source> --state open`, otherwise `gh pr create --base <target> --head <source> --fill`

@@ -4,7 +4,7 @@ import { Badge, C, Caret, Card, Cursor, FONT, Hud, Icon, Lang, MONO, Ripple, Sce
 
 const T = {
   zh: {
-    label: "Grasp · 应用预览与标注", chat: "Solo · 设置页", preview: "预览 · 前端 :5173", page: "外观", toggle: "深色模式", save: "保存设置",
+    label: "Grasp · 应用预览与标注", chat: "Conversation · 设置页", preview: "预览 · 前端 :5173", page: "外观", toggle: "深色模式", save: "保存设置",
     pick: "取点", feedback: "对比度不够，按钮看不清", submit: "提交给 Agent", sent: "标注 · button.save", fix: "已提高按钮对比度",
     allow: "允许 Agent 操作页面", privacy: "页面内容会出现在会话里，建议用测试账号", picked: "采用候选 2",
     tools: ["set_preview · port 5173", "edit src/views/Settings.vue", "page_click · 深色模式", "page_state · 已切换"],
@@ -17,7 +17,7 @@ const T = {
     ],
   },
   en: {
-    label: "Grasp · App preview and annotation", chat: "Solo · Settings", preview: "Preview · frontend :5173", page: "Appearance", toggle: "Dark mode", save: "Save settings",
+    label: "Grasp · App preview and annotation", chat: "Conversation · Settings", preview: "Preview · frontend :5173", page: "Appearance", toggle: "Dark mode", save: "Save settings",
     pick: "Pick", feedback: "Contrast is too low on this button", submit: "Send to agent", sent: "Annotation · button.save", fix: "Raised the button contrast",
     allow: "Let the agent operate the page", privacy: "Page content appears in the session; use a test account", picked: "Picked candidate 2",
     tools: ["set_preview · port 5173", "edit src/views/Settings.vue", "page_click · Dark mode", "page_state · switched"],

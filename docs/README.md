@@ -33,19 +33,30 @@ BASE_PATH=/ npm run server    # local preview at http://localhost:4000
 
 A normal clone contains the homepage illustrations and catalog. The navigation
 builds with a setup note on readers that need artwork. To install the rendered
-editions for local reading, run the following with Python 3 available.
+editions for local reading, use Node 24 and Python 3. This follows the same
+steps that CI runs when it detects missing or changed translations.
 
 ```bash
 cd docs
+npm ci --no-audit --no-fund
 npm run comics:fetch
+if [ "$(node scripts/comic-editions.mjs pending)" != 0 ]; then
+  npm run comics:fetch-source
+  npm ci --prefix comics/lettering --no-audit --no-fund
+  npm exec --prefix comics/lettering -- playwright install --only-shell chromium
+  npm run comics:render
+fi
 npm run build -- --require-comics
 ```
 
 The fetch command verifies the SHA-256 in `comics/assets.json`. Pass
 `-- /path/to/grasp-comics-v2.zip` to install the same archive offline. CI uses
 this [rendered release](https://github.com/cocofhu/grasp/releases/tag/comics-assets-v2)
-when its cache is empty. If a title or line has changed since that release,
-build the changed editions using the steps below.
+when its cache is empty. The site publishes only episodes listed in
+`comics/chapters/`. Keep existing episode IDs when retiring a chapter so
+that links to the other comics remain valid. Update `comics/directory.json`
+and remove the corresponding speaker entries. The source manifest describes
+the complete pinned archive, including any unused masters.
 
 ### Edit and render comics
 
@@ -61,7 +72,7 @@ npm run comics:fetch
 npm run comics:fetch-source
 npm ci --prefix comics/lettering --no-audit --no-fund
 npm exec --prefix comics/lettering -- playwright install --only-shell chromium
-npm run comics:render -- 001
+npm run comics:render -- 085
 npm run build
 ```
 
@@ -110,7 +121,7 @@ for cross-page links. The build also resolves relative links to Markdown
 source files.
 
 The configuration indexes import keys and defaults from the repository's
-`CONFIGURATION.md` and `server/CONFIGURATION.md`. When adding an option or changing
+`CONFIGURATION.md` and `docs/reference/CONFIGURATION.md`. When adding an option or changing
 its effect, update the corresponding translated description in `reference/`.
 The build checks that each imported option has a translation.
 

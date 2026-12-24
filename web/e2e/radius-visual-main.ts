@@ -7,7 +7,7 @@ import pages from '../src/locales/zh-CN/pages.json'
 import shell from '../src/locales/zh-CN/shell.json'
 import AppSidebar from '../src/components/shell/AppSidebar.vue'
 import { installIdleScrollbar } from '../src/lib/shared/idleScrollbar'
-import { useAuth } from '../src/lib/composables/useAuth'
+import { useAuth } from '../src/plugins/api/composables/useAuth'
 
 installIdleScrollbar()
 

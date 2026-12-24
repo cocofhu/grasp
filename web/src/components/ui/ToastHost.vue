@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { useToast } from '@/lib/composables/useToast'
+import { useToast } from '@/plugins/api/composables/useToast'
 
 const { toasts, runAction } = useToast()
 </script>

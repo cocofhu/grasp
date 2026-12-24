@@ -1,0 +1,23 @@
+# One local Grasp process. Supply the matching Runner pool key separately.
+server:
+  port: 8080
+  deployment_mode: local-demo
+  cluster: false
+database:
+  driver: postgres
+  # Supply GRASP_DB_DSN through the deployment environment.
+engine:
+  max_concurrent_turns: 2
+storage:
+  # Supply the bucket, credentials and optional endpoint using GRASP_STORAGE_S3_*.
+  s3:
+    prefix: grasp
+sandbox_backup:
+  keep: 2
+sandbox:
+  ssh_key_path: /run/grasp-keys/sandbox
+  default_runner: local
+  runners:
+    - id: local
+      api_key_env: GRASP_RUNNER_SECRET
+  max_sandboxes: 2

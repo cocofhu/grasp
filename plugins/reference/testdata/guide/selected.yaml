@@ -1,0 +1,3 @@
+plugins: [storage, code-hosting, identity, conversation, agent, agent-loop, sandbox, projects, artifact, reference, preview-expose, mcp, http, page-harness, web]
+parts:
+  reference: [guide]

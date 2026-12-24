@@ -15,7 +15,6 @@ describe('global loading reduced-motion (g4.4)', () => {
     expect(css).toMatch(/\.animate-pulse/)
     expect(css).toMatch(/\.drawer-fade-enter-active/)
     expect(css).toMatch(/\.toast-enter-active/)
-    expect(css).toMatch(/\.home-to-gates-enter-active/)
     expect(css).toMatch(/width:\s*100%/)
     expect(css).toMatch(/\.app-desktop-sidebar/)
     expect(css).toMatch(/transition:\s*none/)
@@ -40,8 +39,6 @@ describe('global loading reduced-motion (g4.4)', () => {
   it('source-contracts: filters and overlays use shared motion and board rows do not lift', () => {
     const root = join(dirname(fileURLToPath(import.meta.url)), '../..')
     const read = (rel: string) => readFileSync(join(root, rel), 'utf8')
-    expect(read('components/ui/StatusFilter.vue')).toMatch(/name="overlay-pop"/)
-    expect(read('components/ui/WorkflowFilter.vue')).toMatch(/name="overlay-pop"/)
     expect(read('components/ui/LangSelect.vue')).toMatch(/name="overlay-pop"/)
     expect(read('components/ui/AppModal.vue')).toMatch(/var\(--dur-overlay\)/)
     expect(read('components/ui/AppDrawer.vue')).toMatch(/var\(--dur-overlay\)/)

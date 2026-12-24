@@ -13,14 +13,14 @@ import unittest
 GITHUB = Path(__file__).resolve().parents[1]
 POLICY = ".github/pr-policy.json"
 SCRIPT = ".github/scripts/pr_policy.py"
-ARCHGUARD = "server/internal/archguard/allowlist.json"
-ENUMGUARD = "server/internal/enumguard/allowlist.json"
-FIELD_ALLOWLIST = "server/internal/enumguard/field_allowlist.json"
-I18NGUARD = "server/internal/i18nguard/allowlist.json"
-COMMENT_ALLOWLIST = "server/internal/i18nguard/comment_allowlist.json"
-ROUTES = "server/internal/router/route_allowlist.json"
-SCHEMA = "server/internal/database/testdata/schema/sqlite.golden"
-MANIFEST = "server/modules.json"
+ARCHGUARD = "internal/archguard/allowlist.json"
+ENUMGUARD = "internal/enumguard/allowlist.json"
+FIELD_ALLOWLIST = "internal/enumguard/field_allowlist.json"
+I18NGUARD = "internal/i18nguard/allowlist.json"
+COMMENT_ALLOWLIST = "internal/i18nguard/comment_allowlist.json"
+ROUTES = "plugins/http/router/route_allowlist.json"
+SCHEMA = "plugins/storage/database/testdata/schema/sqlite.golden"
+MANIFEST = "architecture.json"
 WORKFLOW_COMMAND = textwrap.dedent(
     (GITHUB / "workflows/pr-policy.yml")
     .read_text(encoding="utf-8")
@@ -146,7 +146,7 @@ class PRPolicyTest(unittest.TestCase):
     def test_divergent_base_preserves_protected_paths_and_allowlists(self):
         self.install()
         common = self.commit("install policy")
-        self.write("server/modules.json", "{}\n")
+        self.write(MANIFEST, "{}\n")
         self.write_json(ARCHGUARD, {"internal/engine": "6001: current cap"})
         base = self.commit("base-only guard changes")
         self.git("checkout", "--quiet", "--detach", common)
@@ -155,16 +155,17 @@ class PRPolicyTest(unittest.TestCase):
         result, report = self.run_policy(base, head)
         self.assert_passes(result)
         self.assertIn(f"| `{ARCHGUARD}` | 0 | 0 |", report)
-        self.assertNotIn("server/modules.json", result.stderr)
+        self.assertNotIn(MANIFEST, result.stderr)
         self.assert_fails(self.run_policy(base, head, candidate=head)[0], "tested merge")
 
     def manifest(self, **modules):
         return {
             "layers": ["platform", "domain", "app"],
             "unitsOfWork": ["internal/app/work.go#Work.Run"],
+            "packages": {"internal/api": "artifact"},
             "modules": modules or {
-                "artifact": {"layer": "domain", "deps": [], "paths": ["internal/artifact"], "tables": ["Artifact"]},
-                "run": {"layer": "domain", "deps": [], "paths": ["internal/run"]},
+                "artifact": {"layer": "domain", "deps": [], "dir": "plugins/artifact"},
+                "run": {"layer": "domain", "deps": [], "dir": "internal/run"},
             },
         }
 
@@ -174,15 +175,26 @@ class PRPolicyTest(unittest.TestCase):
         self.write_json(MANIFEST, manifest)
         base = self.commit("install policy and manifest")
         artifact = manifest["modules"]["artifact"]
-        artifact["paths"] += ["internal/artifact/api", "internal/artifact/internal/store"]
-        artifact["tables"].append("ArtifactVersion")
+        manifest["packages"]["internal/conversationwire/artifact/api"] = "artifact"
         artifact["routes"] = ["/api/artifacts"]
-        manifest["modules"]["run"]["paths"].insert(0, "internal/run/api")
+        manifest["packages"]["cmd/run"] = "run"
         self.write_json(MANIFEST, manifest)
         head = self.commit("register new artifact code")
         result, report = self.run_policy(base, head)
         self.assert_passes(result)
-        self.assertIn(f"`{MANIFEST}`: 5 new registrations, 0 changes", report)
+        self.assertIn(f"`{MANIFEST}`: 3 new registrations, 0 changes", report)
+
+    def test_new_override_cannot_move_an_inherited_package(self):
+        self.install()
+        manifest = self.manifest()
+        self.write_json(MANIFEST, manifest)
+        self.write("plugins/artifact/worker/x.go", "package worker\n")
+        base = self.commit("existing worker belongs to artifact")
+        manifest["packages"]["plugins/artifact/worker"] = "run"
+        self.write_json(MANIFEST, manifest)
+        head = self.commit("override existing owner")
+        self.assert_fails(self.run_policy(base, head)[0], "transferred package 'plugins/artifact/worker'")
+        self.assert_passes(self.run_policy(base, head, "arch-exception")[0])
 
     def test_manifest_structure_changes_need_label(self):
         self.install()
@@ -191,7 +203,7 @@ class PRPolicyTest(unittest.TestCase):
         base = self.commit("install policy and manifest")
         manifest["layers"].append("entry")
         manifest["modules"]["artifact"]["deps"] = ["run"]
-        manifest["modules"]["share"] = {"layer": "domain", "deps": [], "paths": ["internal/share"]}
+        manifest["modules"]["share"] = {"layer": "domain", "deps": [], "dir": "plugins/identity/share"}
         self.write_json(MANIFEST, manifest)
         head = self.commit("change the architecture")
         failed, report = self.run_policy(base, head)
@@ -211,59 +223,58 @@ class PRPolicyTest(unittest.TestCase):
         manifest = self.manifest()
         self.write_json(MANIFEST, manifest)
         base = self.commit("install policy and manifest")
-        manifest["modules"]["artifact"]["tables"] = []
-        manifest["modules"]["run"]["tables"] = ["Artifact"]
-        del manifest["modules"]["run"]["paths"]
+        manifest["packages"]["internal/api"] = "run"
+        manifest["modules"]["run"]["dir"] = "internal/other"
         self.write_json(MANIFEST, manifest)
-        head = self.commit("move a table and drop paths")
+        head = self.commit("move a package and change the root")
         failed, report = self.run_policy(base, head)
         self.assert_fails(
             failed,
-            "removed 'Artifact' from 'tables' of module 'artifact'",
-            "changed 'paths' of module 'run'",
+            "removed 'internal/api' from 'paths' of module 'artifact'",
+            "changed 'dir' of module 'run'",
         )
-        self.assertIn("1 new registrations, 2 changes", report)
+        self.assertIn("2 new registrations, 3 changes", report)
         manifest["modules"].pop("run")
+        manifest["packages"].clear()
         self.write_json(MANIFEST, manifest)
         removed = self.commit("remove a module")
         self.assert_fails(self.run_policy(base, removed)[0], "removed module 'run'")
         self.assert_passes(self.run_policy(base, removed, "arch-exception")[0])
 
-    def write_split(self, manifest):
-        modules = manifest.pop("modules")
-        self.write_json("server/architecture.json", manifest)
-        for name, module in modules.items():
-            self.write_json(f"server/modules/{name}.json", module)
-
-    def test_split_manifests_compare_by_content(self):
+    def test_plugin_manifest_compares_resolved_paths(self):
         self.install()
-        self.write_json(MANIFEST, self.manifest())
+        manifest = self.manifest()
+        self.write_json(MANIFEST, manifest)
         base = self.commit("install policy and manifest")
-        (self.repo / MANIFEST).unlink()
-        self.write_split(self.manifest())
-        split = self.commit("split the manifest")
+        local = manifest["modules"].pop("artifact")
+        local["dir"] = "."
+        self.write_json(MANIFEST, manifest)
+        file = "plugins/artifact/architecture.json"
+        self.write_json(file, {"modules": {"artifact": local}})
+        split = self.commit("move declaration to the owning plugin")
         result, report = self.run_policy(base, split)
         self.assert_passes(result)
         self.assertNotIn("Module manifest", report)
-        manifest = self.manifest()
-        manifest["modules"]["artifact"]["deps"] = ["run"]
-        manifest["modules"]["run"]["paths"].append("internal/run/api")
-        self.write_split(manifest)
+        local["deps"] = ["run"]
+        self.write_json(file, {"modules": {"artifact": local}, "packages": {"extra": "run"}})
         head = self.commit("change one module")
         failed, report = self.run_policy(split, head)
-        self.assert_fails(failed, "'server/modules': changed 'deps' of module 'artifact'", "arch-exception")
-        self.assertIn("`server/modules`: 1 new registrations, 1 changes", report)
+        self.assert_fails(failed, "changed 'deps' of module 'artifact'", "arch-exception")
+        self.assertIn("1 new registrations, 1 changes", report)
 
-    def test_split_manifests_reject_stray_files(self):
+    def test_plugin_cannot_override_other_owners_or_global_rules(self):
         self.install()
-        self.write_split(self.manifest())
-        base = self.commit("install policy and manifest")
-        self.write_json("server/modules/Not-A-Module.json", {})
-        head = self.commit("add a stray file")
-        self.assert_fails(self.run_policy(base, head, "arch-exception")[0], "expected only <name>.json module manifests")
         self.write_json(MANIFEST, self.manifest())
-        both = self.commit("restore the single file")
-        self.assert_fails(self.run_policy(base, both, "arch-exception")[0], "remove 'server/modules.json'")
+        base = self.commit("install manifest")
+        for local, message in [
+            ({"modules": {"run": {"dir": "."}}}, "duplicate module"),
+            ({"packages": {"../other": "run"}}, "invalid package"),
+            ({"layers": []}, "global architecture"),
+            ({"packages": {"routes": "stray"}}, "unknown module"),
+        ]:
+            self.write_json("plugins/new/architecture.json", local)
+            head = self.commit("malformed plugin")
+            self.assert_fails(self.run_policy(base, head, "arch-exception")[0], message)
 
     def test_invalid_manifest_fails_even_with_label(self):
         self.install()
@@ -287,7 +298,7 @@ class PRPolicyTest(unittest.TestCase):
             return any(path == entry.rstrip("/") or path.startswith(entry) and entry.endswith("/") for entry in owned)
 
         manifest = config["manifest"]
-        paths = [*config["protected_paths"], *config["allowlists"], manifest["architecture"], manifest["modules"] + "/"]
+        paths = [*config["protected_paths"], *config["allowlists"], manifest["architecture"], manifest["plugins"]]
         paths.append(config["schema_snapshot"].rpartition("/")[0] + "/")
         self.assertEqual([path for path in paths if not covered(path)], [])
 
@@ -309,7 +320,7 @@ class PRPolicyTest(unittest.TestCase):
         self.install()
         self.write_json(ARCHGUARD, {
             "internal/engine": "7200: package cap",
-            "internal/artifact/api": "45: API cap",
+            "internal/conversationwire/artifact/api": "45: API cap",
             "internal/other/api": "50: API cap",
         })
         self.write_json(ENUMGUARD, {"old": "enum reason"})
@@ -318,14 +329,14 @@ class PRPolicyTest(unittest.TestCase):
         base = self.commit("existing allowlists")
         self.write_json(ARCHGUARD, {
             "internal/engine": "7300: larger package cap",
-            "internal/artifact/api": "46: larger API cap",
+            "internal/conversationwire/artifact/api": "46: larger API cap",
             "internal/other/api": "49: smaller API cap",
         })
         self.write_json(ENUMGUARD, {"new": "enum reason"})
         self.write_json(I18NGUARD, {"stays": "updated reason"})
         head = self.commit("propose allowlist updates")
         result, report = self.run_policy(base, head)
-        self.assert_fails(result, "'new'", "'internal/engine' from 7200 to 7300", "'internal/artifact/api' from 45 to 46")
+        self.assert_fails(result, "'new'", "'internal/engine' from 7200 to 7300", "'internal/conversationwire/artifact/api' from 45 to 46")
         self.assertNotIn("internal/other/api", result.stderr)
         self.assertIn(f"| `{ARCHGUARD}` | 0 | 0 |", report)
         self.assertIn(f"| `{ENUMGUARD}` | 1 | 1 |", report)
@@ -379,8 +390,8 @@ class PRPolicyTest(unittest.TestCase):
         self.install()
         base = self.commit("install doc guard policy")
         paths = (
-            "server/internal/docguard/documentation_test.go",
-            "server/internal/i18nguard/comments_test.go",
+            "internal/docguard/documentation_test.go",
+            "internal/i18nguard/comments_test.go",
             "docs/dev/module-template.md",
             "docs/dev/seam-template.md",
             COMMENT_ALLOWLIST,

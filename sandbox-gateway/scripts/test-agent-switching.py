@@ -19,10 +19,14 @@ import shutil
 import signal
 import socket
 import subprocess
+
+from runner_fixture import provision_postgres, provision_storage, remove_test_guests, runner_environment
 import tempfile
 import time
 import urllib.error
 import urllib.request
+import urllib.parse
+import uuid
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent.parent
@@ -114,7 +118,7 @@ class E2E:
         self.data = Path(tempfile.mkdtemp(prefix='grasp-agent-e2e-'))
         self.base = f'http://127.0.0.1:{free_port()}'
         self.processes, self.handles, self.sessions, self.cases = [], [], [], []
-        self.gateway, self.gateway_key = None, 'agent-e2e-'+secrets.token_hex(12)
+        self.pool, self.runner_key = None, secrets.token_hex(32)
         self.client = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
         self.tools = json.loads((HERE/'agent-e2e-matrix.json').read_text())['tools']
         self.groups = {}
@@ -170,14 +174,15 @@ class E2E:
         env = {key: value for key, value in os.environ.items() if key in ['PATH', 'HOME', 'LANG', 'LC_ALL', 'TMPDIR', 'TZ', 'DOCKER_HOST']}
         self.launch(['node', str(HERE/'mock-agent-model.mjs'), '--listen', '0.0.0.0', '--port', str(model_port), '--report-file', str(self.output/'model-report.json')], env, 'model')
         self.wait(lambda: self.request('/health', base=self.model), 'mock model')
-        self.gateway = f'http://127.0.0.1:{free_port()}'
-        gateway_env = {**env, 'SBGW_LISTEN': self.gateway.removeprefix('http://'), 'SBGW_DB_PATH': str(self.data/'gateway.db'), 'SBGW_DRIVER': 'docker', 'SBGW_DOCKER_IMAGE': self.args.sandbox_image, 'SBGW_API_KEYS': self.gateway_key}
+        postgres = provision_postgres()
+        runner = runner_environment(self.data, self.runner_key, free_port(), env)
+        self.pool = runner['GRASP_RUNNER_ID']
+        gateway_env = {**env, **runner, **postgres.runner, 'SBGW_DRIVER': 'docker', 'SBGW_DOCKER_IMAGE': self.args.sandbox_image}
         self.launch([str(Path(self.args.gateway).resolve())], gateway_env, 'gateway')
-        self.wait(lambda: self.request('/healthz', base=self.gateway) is not None, 'sandbox gateway')
-        env.update({'GRASP_BLOBS_ROOT': str(self.data/'blobs'), 'GIT_ASKPASS': '/bin/false', 'GIT_TERMINAL_PROMPT': '0'})
+        env.update({'GIT_ASKPASS': '/bin/false', 'GIT_TERMINAL_PROMPT': '0'})
         port = int(self.base.rsplit(':', 1)[1])
-        config = {'server': {'port': port, 'deployment_mode': 'local-demo', 'mcp_advertise': f'http://host.docker.internal:{port}', 'public_advertise': self.base}, 'database': {'path': str(self.data/'grasp.db')}, 'engine': {'profiles_root': str(self.data/'profiles')}, 'sandbox': {'gateway_url': self.gateway, 'gateway_api_key': self.gateway_key, 'runtime_bundle': str(Path(self.args.runtime_bundle).resolve()), 'work_dir': str(self.data/'configs'), 'chat_idle_timeout_seconds': 90}}
-        config['solo_backup'] = {'local_dir': str(self.data/'solo-backups')}
+        config = {'server': {'port': port, 'deployment_mode': 'local-demo', 'mcp_advertise': f'http://host.docker.internal:{port}', 'public_advertise': self.base}, 'sandbox': {'runners': [{'id': self.pool, 'api_key': self.runner_key}], 'runtime_bundle': str(Path(self.args.runtime_bundle).resolve()), 'work_dir': str(self.data/'configs'), 'chat_idle_timeout_seconds': 90}}
+        provision_storage(config, self.data, postgres)
         config_path = self.data/'config.json'
         config_path.write_text(json.dumps(config)); config_path.chmod(0o600)
         self.launch([str(Path(self.args.server).resolve()), str(config_path)], env, 'server')
@@ -187,9 +192,9 @@ class E2E:
             cwd=ROOT, env=env, text=True,
         ).strip()
         self.request('/api/auth/setup', {
-            'username': 'e2e-admin', 'password': 'fixture-agent-test-password', 'setup_code': code,
+            'username': 'e2e-admin', 'password': 'fixture-agent-test-password', 'setupCode': code,
         })
-        validate_inventory(self.tools, self.request('/api/workspace/tool-capabilities')['items'])
+        validate_inventory(self.tools, self.request('/api/installation/tool-capabilities')['items'])
         if self.args.tools:
             wanted = self.args.tools.split(',')
             self.tools = [tool for tool in self.tools if tool['id'] in wanted]
@@ -197,25 +202,25 @@ class E2E:
                 raise AssertionError('unknown --tools selection')
 
     def seed(self):
-        credential = self.request('/api/workspace/credentials', {'purpose': 'model_api', 'issuer': 'custom', 'name': 'E2E localhost only', 'secretKind': 'api_key', 'value': 'synthetic-local-model-key'})
+        credential = self.request('/api/installation/credentials', {'purpose': 'model_api', 'issuer': 'custom', 'name': 'E2E localhost only', 'secretKind': 'api_key', 'value': 'synthetic-local-model-key'})
         connections = {}
         for protocol in {tool['protocol'] for tool in self.tools if tool['mode'] == 'native-cli'}:
             models = [{'id': model, 'name': model, 'source': 'manual', 'capabilities': {'toolCalls': True, 'reasoning': True}, 'reasoningEfforts': ['low', 'high'], 'contextWindow': 200000, 'maxTokens': 4096} for model in ['gpt-5', 'claude-sonnet-4-6', 'e2e-auxiliary']]
             # OpenCode's documented effort catalog is selected explicitly by
             # provider, never inferred from a model name at a custom endpoint.
             provider = 'openai' if protocol == 'openai-chat-completions' else 'custom'
-            connections[protocol] = self.request('/api/workspace/model-connections', {'name': 'Local '+protocol, 'providerId': provider, 'protocol': protocol, 'baseUrl': self.sandbox_model+'/v1', 'credentialId': credential['id'], 'auth': {'scheme': 'x-api-key' if protocol == 'anthropic-messages' else 'bearer'}, 'models': models, 'state': 'active'})['id']
+            connections[protocol] = self.request('/api/installation/model-connections', {'name': 'Local '+protocol, 'providerId': provider, 'protocol': protocol, 'baseUrl': self.sandbox_model+'/v1', 'credentialId': credential['id'], 'auth': {'scheme': 'x-api-key' if protocol == 'anthropic-messages' else 'bearer'}, 'models': models, 'state': 'active'})['id']
         for tool in self.tools:
             if tool['mode'] == 'native-cli':
                 binding = {'kind': 'connection', 'connectionId': connections[tool['protocol']], 'modelId': tool['model'], 'auxiliaryModelIds': ['e2e-auxiliary']}
             else:
-                key = self.request('/api/workspace/credentials', {'purpose': 'tool_auth', 'toolId': tool['id'], 'name': 'Synthetic '+tool['id'], 'value': 'synthetic-platform-wire-key'})
+                key = self.request('/api/installation/credentials', {'purpose': 'tool_auth', 'toolId': tool['id'], 'name': 'Synthetic '+tool['id'], 'value': 'synthetic-platform-wire-key'})
                 binding = {'kind': 'platform', 'credentialId': key['id'], 'modelId': tool['model']}
                 if tool.get('auxiliaryModels'):
                     binding['auxiliaryModelIds'] = tool['auxiliaryModels']
-            self.groups[tool['id']] = self.request('/api/workspace/model-configurations', {'name': 'CI '+tool['id'], 'backend': tool['id'], 'binding': binding, 'state': 'active'})['id']
+            self.groups[tool['id']] = self.request('/api/installation/model-configurations', {'name': 'CI '+tool['id'], 'backend': tool['id'], 'binding': binding, 'state': 'active'})['id']
         ids = list(self.groups.values())
-        self.request('/api/agents', {'name': 'AgentMatrixE2E', 'inheritModel': False, 'acpBackend': self.tools[0]['id'], 'modelBinding': {'kind': 'configuration', 'configurationId': ids[0], 'configurationIds': ids}, 'env': {'SKIP_INNER_DOCKER': '1', 'IS_SANDBOX': '1', 'GRASP_CI_MOCK_URL': self.sandbox_model}, 'files': [{'path': 'AGENTS.md', 'content': 'This is an isolated deterministic CI task. Use only the local model and scoped grasp-tool. Do not access other workspaces, deploy, or submit Git changes.'}]})
+        self.request('/api/agents', {'name': 'AgentMatrixE2E', 'capabilities': {'tools': ['get_history']}, 'acpBackend': self.tools[0]['id'], 'modelBinding': {'kind': 'configuration', 'configurationId': ids[0], 'configurationIds': ids}, 'env': {'SKIP_INNER_DOCKER': '1', 'IS_SANDBOX': '1', 'GRASP_CI_MOCK_URL': self.sandbox_model}, 'files': [{'path': 'AGENTS.md', 'content': 'This is an isolated deterministic CI task. Use only the local model and scoped grasp-tool. Do not access other workspaces, deploy, or submit Git changes.'}]})
 
     def scenario(self, walk):
         turns = []
@@ -232,7 +237,9 @@ class E2E:
             turn_id = 't'+str(index)
             current = f'{self.nonce}:step={index}'
             actions = []
-            assertions = [{'source': 'current_user' if index == 0 else 'prior_context', 'contains': seed_phrase}]
+            # A fresh provider must retrieve earlier turns through the
+            # explicitly granted session MCP tool, without a history preamble.
+            assertions = [{'source': 'current_user', 'contains': seed_phrase if not index else 'Continue the existing task.'}]
             if index:
                 actions.append({'kind': 'history', 'paginate': True, 'expectRole': 'user', 'maxPages': 10, 'arguments': {'view': 'messages', 'limit': 50}, 'expect': [seed_phrase]})
                 actions.append({'kind': 'shell', 'command': 'cat '+self.marker, 'expect': [self.nonce+':step='+str(index-1)]})
@@ -242,9 +249,25 @@ class E2E:
             step.update({'id': turn_id, 'reply': reply})
         self.request('/__mock/scenarios', {'id': self.run, 'turns': turns}, base=self.model)
 
+    def messages(self, session_id):
+        """Walk newest pages first, then restore transcript order for the matrix."""
+        path = '/api/conversations/'+session_id+'/messages?limit=100'
+        pages, seen = [], set()
+        url = path
+        while True:
+            page = self.request(url)
+            rows = page['messages']
+            pages.append(rows)
+            if not page['hasMore']:
+                return list(itertools.chain.from_iterable(reversed(pages)))
+            if not rows or rows[0]['id'] in seen:
+                raise AssertionError('message cursor did not advance')
+            seen.add(rows[0]['id'])
+            url = path+'&'+urllib.parse.urlencode({'cursor': rows[0]['id']})
+
     def completed(self, session_id, expected):
-        state = self.request('/api/solo/sessions/'+session_id)
-        messages = self.request('/api/solo/sessions/'+session_id+'/messages')
+        state = self.request('/api/conversations/'+session_id)
+        messages = self.messages(session_id)
         self.last_messages = messages
         if state.get('status') == 'error':
             raise AssertionError(f'Grasp session failed: {state.get("error")}')
@@ -282,11 +305,12 @@ class E2E:
             prompt = f'[GRASP_MOCK run={self.run} turn={step["id"]}] Continue the existing task.'
             if index == 0:
                 prompt += ' Remember the task nonce '+self.nonce+'.'
-                session = self.request('/api/solo/sessions', {'agentName': 'AgentMatrixE2E', 'initialConfigurationId': self.groups[step['backend']], 'initialModelId': next(tool['model'] for tool in self.tools if tool['id'] == step['backend']), 'text': prompt, 'title': 'Credential-free all-agent switch matrix'})
+                project = self.request('/api/projects', {'name': 'Agent switch matrix', 'requestId': str(uuid.uuid4())})
+                session = self.request('/api/conversations', {'projectId': project['id'], 'spaceId': project['defaultSpaceId'], 'agentName': 'AgentMatrixE2E', 'initialConfigurationId': self.groups[step['backend']], 'initialModelId': next(tool['model'] for tool in self.tools if tool['id'] == step['backend']), 'title': 'Credential-free all-agent switch matrix'})
                 session_id = session['id']; self.sessions.append(session_id)
             else:
-                self.request('/api/solo/sessions/'+session_id+'/model', {'configurationId': self.groups[step['backend']], 'modelId': step.get('model', ''), 'reasoningEffort': step.get('effort', '')})
-                self.request('/api/solo/sessions/'+session_id+'/turns', {'text': prompt})
+                self.request('/api/conversations/'+session_id+'/model', {'configurationId': self.groups[step['backend']], 'modelId': step.get('model', ''), 'reasoningEffort': step.get('effort', '')})
+            self.request('/api/conversations/'+session_id+'/turns', {'clientMessageId': str(uuid.uuid4()), 'text': prompt})
             # The first turn also creates and boots the sandbox.
             timeout = self.args.start_timeout if index == 0 else self.args.turn_timeout
             state, message = self.wait(lambda: self.completed(session_id, index+1), 'turn '+step['id']+' / '+step['backend'], timeout)
@@ -345,7 +369,7 @@ class E2E:
             elif step['backend'] == 'kimi_code' and any(any(key in (request.get('reasoning') or {}) for key in ['thinking_effort', 'reasoning_effort', 'effort', 'output_effort']) for request in main_requests):
                 raise AssertionError('unsupported Kimi model received a reasoning strength')
         self.check_efforts(session_id)
-        persisted = [message for message in self.request('/api/solo/sessions/'+session_id+'/messages') if message['role'] == 'assistant']
+        persisted = [message for message in self.messages(session_id) if message['role'] == 'assistant']
         if len(persisted) != len(self.plan):
             raise AssertionError('assistant replies were dropped or duplicated')
         for message, step in zip(persisted, self.plan):
@@ -361,7 +385,7 @@ class E2E:
         for tool in self.tools:
             models = ['']+(tool.get('auxiliaryModels', []) if tool.get('modelEfforts') else [])
             for model in models:
-                state = self.request('/api/solo/sessions/'+session_id+'/model', {'configurationId': self.groups[tool['id']], 'modelId': model})
+                state = self.request('/api/conversations/'+session_id+'/model', {'configurationId': self.groups[tool['id']], 'modelId': model})
                 available = state.get('reasoningEfforts') or []
                 expected = model_efforts(tool, model or tool['model'])
                 if expected:
@@ -374,7 +398,7 @@ class E2E:
                     unsupported = ['high']
                 for effort in unsupported:
                     try:
-                        self.request('/api/solo/sessions/'+session_id+'/model', {'reasoningEffort': effort})
+                        self.request('/api/conversations/'+session_id+'/model', {'reasoningEffort': effort})
                     except urllib.error.HTTPError as error:
                         if error.code != 400:
                             raise
@@ -389,13 +413,18 @@ class E2E:
             return
         output = self.output/'codex-fast-mode'
         output.mkdir(mode=0o700, exist_ok=True)
+        peer = self.data/'fast-peer'
+        subprocess.run(['bash', str(ROOT/'scripts/runner-tls.sh'), str(peer)], check=True, stderr=subprocess.DEVNULL)
+        subprocess.run(['go', 'build', '-o', str(peer/'host'), './testdata/runtimehost'],
+                       cwd=HERE.parent/'link', env={**os.environ, 'CGO_ENABLED': '0'}, check=True)
         container = 'grasp-codex-fast-probe-'+secrets.token_hex(6)
         argv = ['docker', 'run', '--rm', '--name', container,
                 '-v', str(HERE)+':/probe-scripts:ro',
                 '-v', str(Path(self.args.runtime_bundle).resolve())+':/probe-runtime.tgz:ro',
                 '-v', str(output)+':/probe-output',
+                '-v', str(peer)+':/probe-peer:ro',
                 '--entrypoint', '/bin/bash', self.args.sandbox_image, '-lc',
-                'mkdir -p /probe-runtime && tar -xzf /probe-runtime.tgz -C /probe-runtime && exec node /probe-scripts/codex-fast-mode-probe.mjs /probe-runtime /probe-output']
+                'mkdir -p /probe-runtime && tar -xzf /probe-runtime.tgz -C /probe-runtime && exec node /probe-scripts/codex-fast-mode-probe.mjs /probe-runtime /probe-output /probe-peer']
         try:
             with (output/'probe.log').open('w') as log:
                 subprocess.run(argv, cwd=ROOT, stdout=log, stderr=subprocess.STDOUT, check=True, timeout=240)
@@ -427,20 +456,15 @@ class E2E:
         errors = []
         for session in self.sessions:
             try:
-                result = self.request('/api/solo/sessions/'+session+'/close', {})
+                result = self.request('/api/conversations/'+session+'/close', {})
                 if result.get('status') != 'closed':
                     errors.append('session did not close: '+session)
             except Exception as error:
                 errors.append('session cleanup failed: '+str(error))
-        if self.gateway:
-            # Never leave a sandbox container behind, even when Grasp failed
-            # before it could release one.
-            auth = {'Authorization': 'Bearer '+self.gateway_key}
-            try:
-                for sandbox in (self.request('/api/v1/sandboxes', base=self.gateway, headers=auth) or {}).get('sandboxes') or []:
-                    self.request('/api/v1/sandboxes/'+sandbox['id'], method='DELETE', base=self.gateway, headers=auth)
-            except Exception as error:
-                errors.append('sandbox cleanup failed: '+str(error))
+        try:
+            remove_test_guests(self.pool)
+        except Exception as error:
+            errors.append('sandbox cleanup failed: '+str(error))
         for proc in reversed(self.processes):
             if proc.poll() is None:
                 try:

@@ -47,13 +47,8 @@ type OpenOptions struct {
 	FSRoot          string
 	Model           string
 	ReasoningEffort string
-	// ReasoningEffortSet distinguishes an explicit tool-default reset from
-	// callers that still follow the legacy process environment.
-	ReasoningEffortSet bool
 	// ServiceTier is the chat's speed tier; empty is the tool's standard tier.
-	ServiceTier string
-	// ServiceTierSet makes an explicit standard reset override inherited CLI config.
-	ServiceTierSet  bool
+	ServiceTier     string
 	McpServers      json.RawMessage
 	ResumeSessionID string // one-shot resume pointer; empty for a fresh session
 	CustomArgs      []string

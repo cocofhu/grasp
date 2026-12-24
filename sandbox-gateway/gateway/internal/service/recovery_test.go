@@ -4,31 +4,23 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"reflect"
 	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
 
-	"sandbox-gateway/internal/config"
 	"sandbox-gateway/internal/database"
 	"sandbox-gateway/internal/driver"
 	"sandbox-gateway/internal/driver/fake"
 	"sandbox-gateway/internal/models"
 	"sandbox-gateway/internal/store"
 
+	"github.com/glebarez/sqlite"
 	"gorm.io/gorm"
 )
 
-// changingEndpointDriver gives every incarnation a different SSH endpoint. The
-// session listener stays real so recreate still has to pass the readiness probe.
-type changingEndpointDriver struct {
-	*fake.Driver
-	generation atomic.Int32
-}
-
-// A provider timeout can return an error after creating the actual workload.
-// Cold-recovery eligibility is not proof that this new resource was released.
 type partialRestoreDriver struct {
 	*fake.Driver
 	failCreate atomic.Bool
@@ -99,36 +91,12 @@ func TestPartialColdRestoreNeverReusesPreviousReleaseProof(t *testing.T) {
 	}
 }
 
-func (d *changingEndpointDriver) Create(ctx context.Context, spec driver.Spec) (*driver.Handle, error) {
-	d.generation.Add(1)
-	h, err := d.Driver.Create(ctx, spec)
-	if err == nil {
-		h.Endpoints, err = d.Endpoints(ctx, spec.ID)
-	}
-	return h, err
-}
-
-func (d *changingEndpointDriver) Endpoints(ctx context.Context, id string) (map[int]string, error) {
-	eps, err := d.Driver.Endpoints(ctx, id)
-	if err != nil {
-		return nil, err
-	}
-	copy := make(map[int]string, len(eps))
-	for port, address := range eps {
-		copy[port] = address
-	}
-	copy[22] = fmt.Sprintf("127.0.0.1:%d", 32000+d.generation.Load())
-	return copy, nil
-}
-
-func TestColdStopRecreatesStableIDFromDurableSpecAndFreshEndpoints(t *testing.T) {
+func TestColdStopRecreatesStableIDFromDurableSpecAndFreshBinding(t *testing.T) {
 	svc, base, st := testService(t)
-	drv := &changingEndpointDriver{Driver: base}
+	drv := base
 	svc.drv = drv
-	svc.cfg.InternalPorts = []int{9222}
 	sb, err := svc.Create(t.Context(), CreateRequest{
-		Image: "custom-image:pinned", WorkspaceDir: "/workspace/custom", Ports: []int{5173},
-		Mounts: []string{"/host/shared:/shared:ro", "/host/config:/config"},
+		Image: "custom-image:pinned", WorkspaceDir: "/workspace/custom", Mounts: []string{"/host/shared:/shared:ro", "/host/config:/config"},
 		Config: &driver.ConfigInject{HostPath: "/host/agent", ConfigRoot: "/root/.agent"},
 		Env:    map[string]string{"GRASP_RUNTIME_URL": "http://old.invalid/runtime", "SANDBOX_INJECT": "http://expired.invalid/config", "SSH_KEY": "retained-key"},
 		Labels: map[string]string{"owner": "test"}, CPUCores: 4, MemoryMB: 8192, DiskGi: 50,
@@ -149,8 +117,7 @@ func TestColdStopRecreatesStableIDFromDurableSpecAndFreshEndpoints(t *testing.T)
 		t.Fatalf("stop retained the workload: %s", live)
 	}
 	// A process restart and changed defaults must not invalidate a saved sandbox.
-	restarted := New(drv, st, Config{Image: "different-default", Ports: []int{8765}, SessionPort: 8765,
-		WorkspaceDir: "/different/default", FinalizeTimeout: 2 * time.Second, Resources: testResources()})
+	restarted := New(drv, st, Config{Pool: fixturePool(), Image: "different-default", WorkspaceDir: "/different/default", FinalizeTimeout: 2 * time.Second, Resources: testResources()})
 	restarted.ReconcileOnStartup(t.Context())
 	stopped, err := restarted.Get(sb.ID)
 	if err != nil || stopped.Status != models.StatusStopped || !stopped.WorkloadReleased || stopped.Error != "" {
@@ -168,13 +135,12 @@ func TestColdStopRecreatesStableIDFromDurableSpecAndFreshEndpoints(t *testing.T)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got.ID != sb.ID || got.WorkloadReleased || got.Endpoints()[22] == first.Endpoints()[22] {
-		t.Fatalf("recreation lost identity or kept stale endpoints: %+v", got)
+	if got.ID != sb.ID || got.WorkloadReleased || mustBinding(t, got) == mustBinding(t, first) {
+		t.Fatalf("recreation lost identity or kept stale bindings: %+v", got)
 	}
 	created := base.LastCreate()
 	if created.ID != original.ID || created.Image != original.Image || created.WorkspaceDir != original.WorkspaceDir ||
 		!reflect.DeepEqual(created.Mounts, original.Mounts) || !reflect.DeepEqual(created.Config, original.Config) ||
-		!reflect.DeepEqual(created.Ports, original.Ports) || !reflect.DeepEqual(created.InternalPorts, original.InternalPorts) ||
 		!reflect.DeepEqual(created.Labels, original.Labels) || created.Resources != original.Resources {
 		t.Fatalf("recreated with different source inputs:\noriginal=%+v\ncreated=%+v", original, created)
 	}
@@ -222,7 +188,7 @@ func TestColdResumeDropsExpiredURLConfigAndKeepsRecoveryStateOnCreateFailure(t *
 
 func TestStopDoesNotReleaseWorkloadWhenSaveIntentFails(t *testing.T) {
 	svc, drv, _ := testService(t)
-	db, err := database.Open(config.DBConfig{Driver: "sqlite", Path: fmt.Sprintf("file:%s-intent-%d?mode=memory&cache=shared", t.Name(), time.Now().UnixNano())})
+	db, err := database.OpenWithDialector(sqlite.Open(fmt.Sprintf("file:%s-intent-%d?mode=memory&cache=shared", t.Name(), time.Now().UnixNano())))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -254,6 +220,49 @@ func TestStopDoesNotReleaseWorkloadWhenSaveIntentFails(t *testing.T) {
 	got, err := svc.Get(sb.ID)
 	if err != nil || got.Status != models.StatusRunning {
 		t.Fatalf("save failure damaged record: %+v %v", got, err)
+	}
+}
+
+func TestFileStopRequiresLatestTicketForCurrentWorkload(t *testing.T) {
+	svc, base, st := testService(t)
+	ctx := t.Context()
+	sb, err := svc.Create(ctx, CreateRequest{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitSvcRunning(t, svc, sb.ID)
+	prepare := func() string {
+		t.Helper()
+		ticket, running, err := svc.PrepareFileStop(ctx, sb.ID)
+		if err != nil || !running || ticket == "" {
+			t.Fatalf("prepare running workload: running=%t err=%v", running, err)
+		}
+		return ticket
+	}
+	first, current := prepare(), prepare()
+	for _, ticket := range []string{"", first} {
+		if err := svc.ConfirmFileStop(ctx, sb.ID, 1, ticket); err == nil {
+			t.Fatal("accepted missing or superseded release ticket")
+		}
+	}
+	if err := New(base, st, svc.cfg).ConfirmFileStop(ctx, sb.ID, 1, current); err == nil {
+		t.Fatal("another gateway accepted a ticket issued before restart")
+	}
+	if status, err := base.Status(ctx, sb.ID); err != nil || status != driver.StatusRunning {
+		t.Fatalf("rejected ticket released workload: status=%s err=%v", status, err)
+	}
+	if err := svc.ConfirmFileStop(ctx, sb.ID, 1, current); err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.ConfirmFileStop(ctx, sb.ID, 1, current); err == nil {
+		t.Fatal("accepted a replayed release ticket")
+	}
+	retry, running, err := svc.PrepareFileStop(ctx, sb.ID)
+	if err != nil || running || retry == "" {
+		t.Fatalf("prepare released workload: running=%t err=%v", running, err)
+	}
+	if err := svc.ConfirmFileStop(ctx, sb.ID, 1, retry); err != nil {
+		t.Fatal(err)
 	}
 }
 
@@ -488,64 +497,12 @@ func TestDeleteWaitsForRecreationAndCannotLeaveResurrectedWorkload(t *testing.T)
 	}
 }
 
-type captureSpecDriver struct {
-	*fake.Driver
-	captureErr error
-}
-
-func (d *captureSpecDriver) CaptureSpec(_ context.Context, spec driver.Spec) (driver.Spec, error) {
-	if d.captureErr != nil {
-		return spec, d.captureErr
-	}
-	spec.Mounts = []string{"/original/data:/workspace:rw"}
-	spec.Config = &driver.ConfigInject{HostPath: "/original/config", ConfigRoot: "/root/.config"}
-	return spec, nil
-}
-
-func TestStopAdoptsUnrecordedMountsBeforeReleasingExistingWorkload(t *testing.T) {
-	svc, base, st := testService(t)
-	sb, err := svc.Create(t.Context(), CreateRequest{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	waitSvcRunning(t, svc, sb.ID)
-	row, err := svc.Get(sb.ID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	row.SpecJSON = ""
-	if err := st.Save(t.Context(), row); err != nil {
-		t.Fatal(err)
-	}
-	failure := errors.New("cannot inspect existing binds")
-	drv := &captureSpecDriver{Driver: base, captureErr: failure}
-	svc.drv = drv
-	if err := svc.Stop(t.Context(), sb.ID, 1); !errors.Is(err, failure) {
-		t.Fatalf("ignored inspection failure: %v", err)
-	}
-	if status, _ := base.Status(t.Context(), sb.ID); status != driver.StatusRunning {
-		t.Fatal("released before preserving mount configuration")
-	}
-	drv.captureErr = nil
-	if err := svc.Stop(t.Context(), sb.ID, 1); err != nil {
-		t.Fatal(err)
-	}
-	if err := svc.StartPrepared(t.Context(), sb.ID, driver.StartOptions{}); err != nil {
-		t.Fatal(err)
-	}
-	waitSvcRunning(t, svc, sb.ID)
-	created := base.LastCreate()
-	if !reflect.DeepEqual(created.Mounts, []string{"/original/data:/workspace:rw"}) || created.Config == nil || created.Config.HostPath != "/original/config" {
-		t.Fatalf("adopted source configuration lost during recreation: %+v", created)
-	}
-}
-
 func TestReinstallPreservesOriginalWorkspaceMountsAndConfig(t *testing.T) {
 	svc, base, _ := testService(t)
 	sb, err := svc.Create(t.Context(), CreateRequest{
 		WorkspaceDir: "/custom/workspace", Mounts: []string{"/host/shared:/shared:ro"},
 		Config: &driver.ConfigInject{HostPath: "/host/config", ConfigRoot: "/root/.agent"},
-		Ports:  []int{5173}, Env: map[string]string{"TOKEN": "retained"}, Labels: map[string]string{"owner": "original"},
+		Env:    map[string]string{"TOKEN": "retained"}, Labels: map[string]string{"owner": "original"},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -553,7 +510,6 @@ func TestReinstallPreservesOriginalWorkspaceMountsAndConfig(t *testing.T) {
 	waitSvcRunning(t, svc, sb.ID)
 	original := base.LastCreate()
 	svc.cfg.WorkspaceDir = "/changed/default"
-	svc.cfg.Ports = []int{8765, 8888}
 	if err := svc.Reinstall(t.Context(), sb.ID, true); err != nil {
 		t.Fatal(err)
 	}
@@ -561,7 +517,7 @@ func TestReinstallPreservesOriginalWorkspaceMountsAndConfig(t *testing.T) {
 	spec, preserve, called := base.LastReinstall()
 	if !called || !preserve || spec.ID != original.ID || spec.WorkspaceDir != original.WorkspaceDir ||
 		!reflect.DeepEqual(spec.Mounts, original.Mounts) || !reflect.DeepEqual(spec.Config, original.Config) ||
-		!reflect.DeepEqual(spec.Env, original.Env) || !reflect.DeepEqual(spec.Labels, original.Labels) {
+		!sameInputs(spec.Env, original.Env) || !reflect.DeepEqual(spec.Labels, original.Labels) {
 		t.Fatalf("reinstall lost original source configuration: %+v preserve=%v", spec, preserve)
 	}
 	if err := svc.Stop(t.Context(), sb.ID, 1); err != nil {
@@ -640,14 +596,14 @@ type blockingFinalizeDriver struct {
 	release chan struct{}
 }
 
-func (d *blockingFinalizeDriver) Endpoints(ctx context.Context, id string) (map[int]string, error) {
+func (d *blockingFinalizeDriver) Status(ctx context.Context, id string) (driver.Status, error) {
 	close(d.entered)
 	select {
 	case <-d.release:
 	case <-ctx.Done():
-		return nil, ctx.Err()
+		return "", ctx.Err()
 	}
-	return d.Driver.Endpoints(ctx, id)
+	return d.Driver.Status(ctx, id)
 }
 
 func TestDeleteWaitsForRetainedStartReadiness(t *testing.T) {
@@ -785,74 +741,6 @@ func TestReconcileSerializesConcurrentStopAndDelete(t *testing.T) {
 	}
 }
 
-type blockingPublishDriver struct {
-	*fake.Driver
-	entered chan struct{}
-	release chan struct{}
-}
-
-func (d *blockingPublishDriver) PublishPort(ctx context.Context, id string, port int) error {
-	spec, ok := d.SpecOf(id)
-	if !ok {
-		return errors.New("sandbox workload not found")
-	}
-	close(d.entered)
-	select {
-	case <-d.release:
-	case <-ctx.Done():
-		return ctx.Err()
-	}
-	// Like Kubernetes' ensure-Service path, publishing can create resources
-	// after an earlier read. It must not run across a completed lifecycle delete.
-	spec.Ports = append(append([]int{}, spec.Ports...), port)
-	return d.Driver.Reinstall(ctx, spec, true)
-}
-
-func TestDeleteSerializesPortPublishAndCannotLeaveOrphanResources(t *testing.T) {
-	svc, base, _ := testService(t)
-	sb, err := svc.Create(t.Context(), CreateRequest{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	waitSvcRunning(t, svc, sb.ID)
-	drv := &blockingPublishDriver{Driver: base, entered: make(chan struct{}), release: make(chan struct{})}
-	svc.drv = drv
-	published := make(chan error, 1)
-	go func() { _, err := svc.PublishPort(t.Context(), sb.ID, 5173); published <- err }()
-	select {
-	case <-drv.entered:
-	case <-time.After(2 * time.Second):
-		t.Fatal("port publish did not start")
-	}
-	done := make(chan error, 1)
-	go func() { done <- svc.Destroy(t.Context(), sb.ID) }()
-	select {
-	case err := <-done:
-		close(drv.release)
-		<-published
-		t.Fatalf("delete raced resource publication: %v", err)
-	case <-time.After(25 * time.Millisecond):
-	}
-	close(drv.release)
-	if err := <-published; err != nil {
-		t.Fatal(err)
-	}
-	select {
-	case err := <-done:
-		if err != nil {
-			t.Fatal(err)
-		}
-	case <-time.After(2 * time.Second):
-		t.Fatal("delete blocked after port publication completed")
-	}
-	if _, err := svc.Get(sb.ID); !errors.Is(err, store.ErrNotFound) {
-		t.Fatalf("port publish resurrected record: %v", err)
-	}
-	if status, _ := base.Status(t.Context(), sb.ID); status != driver.StatusNotFound {
-		t.Fatalf("port publish resurrected deleted resources: %s", status)
-	}
-}
-
 type selectiveReconcileDriver struct {
 	*fake.Driver
 	blockID string
@@ -860,16 +748,16 @@ type selectiveReconcileDriver struct {
 	release chan struct{}
 }
 
-func (d *selectiveReconcileDriver) Endpoints(ctx context.Context, id string) (map[int]string, error) {
+func (d *selectiveReconcileDriver) Status(ctx context.Context, id string) (driver.Status, error) {
 	if id == d.blockID {
 		close(d.entered)
 		select {
 		case <-d.release:
 		case <-ctx.Done():
-			return nil, ctx.Err()
+			return "", ctx.Err()
 		}
 	}
-	return d.Driver.Endpoints(ctx, id)
+	return d.Driver.Status(ctx, id)
 }
 
 func TestReconcileReloadsEachRecordAfterReadingStartupInventory(t *testing.T) {
@@ -909,31 +797,6 @@ func TestReconcileReloadsEachRecordAfterReadingStartupInventory(t *testing.T) {
 	}
 	if _, err := svc.Get(rows[1].ID); !errors.Is(err, store.ErrNotFound) {
 		t.Fatalf("stale startup inventory resurrected deleted record: %v", err)
-	}
-}
-
-func TestPublishPortRejectsUnavailableSandboxEvenWithCachedEndpoint(t *testing.T) {
-	for _, state := range []string{models.StatusStopping, models.StatusDeleting, models.StatusStopped} {
-		t.Run(state, func(t *testing.T) {
-			svc, _, st := testService(t)
-			sb, err := svc.Create(t.Context(), CreateRequest{})
-			if err != nil {
-				t.Fatal(err)
-			}
-			waitSvcRunning(t, svc, sb.ID)
-			sb, err = svc.Get(sb.ID)
-			if err != nil {
-				t.Fatal(err)
-			}
-			sb.Status = state
-			sb.WorkloadReleased = state == models.StatusStopped
-			if err := st.Save(t.Context(), sb); err != nil {
-				t.Fatal(err)
-			}
-			if endpoint, err := svc.PublishPort(t.Context(), sb.ID, 8765); err == nil || endpoint != "" {
-				t.Fatalf("unavailable sandbox returned stale endpoint: %q %v", endpoint, err)
-			}
-		})
 	}
 }
 
@@ -1002,4 +865,12 @@ func TestPendingCleanupReleasesCapacityOnlyAfterConfirmedRuntimeExit(t *testing.
 			}
 		})
 	}
+}
+
+func sameInputs(a, b map[string]string) bool {
+	a = maps.Clone(a)
+	b = maps.Clone(b)
+	delete(a, "GRASP_RUNTIME_KEY")
+	delete(b, "GRASP_RUNTIME_KEY")
+	return maps.Equal(a, b)
 }

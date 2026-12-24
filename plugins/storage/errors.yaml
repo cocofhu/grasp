@@ -1,0 +1,3 @@
+BlobIDInvalid: {code: blob_id_invalid, kind: InvalidArgument}
+BlobReadFailed: {code: blob_read_failed, kind: InternalError}
+BlobStoreUnavailable: {code: blob_store_unavailable, kind: Unavailable}

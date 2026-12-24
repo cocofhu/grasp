@@ -1,72 +1,65 @@
 ---
-title: 用 API 触发工作流
-navTitle: 工作流 API
-description: 为已发布的工作流创建 API Key，从外部系统启动运行、查询状态、下载产物和取消运行。
+title: 项目、仓库与会话接口
+navTitle: 会话 API
+description: 查看客户端怎样创建项目和工作区、跟踪交接、核实消息送达状态与检查仓库差异。
 section: use
 order: 25
-keywords: [API, /v1, API Key, Bearer, CI, 外部触发, run_id, waiting_human, 产物下载, 取消]
+keywords: [API, OpenAPI, 项目, 会话, 消息回执, 工作区, 交接]
 ---
 
-外部系统（CI、工单系统、内部平台等）可通过独立的 `/v1` 接口触发工作流。该接口与浏览器使用的 `/api` 分开鉴权，仅允许启动**已发布**的工作流版本。
+以下接口供已登录的 Grasp 客户端调用。请求使用当前账号的登录会话，接口前缀为 `/api`。不要把登录 Cookie、沙箱令牌或凭据发给其他人。请求字段与响应结构见[服务端 OpenAPI 定义](https://github.com/cocofhu/grasp/tree/main/plugins/http/openapi)。
 
-## 创建 API Key {#keys}
+## 选择工作位置 {#projects}
 
-1. 发布工作流后，在工作流编辑器中打开「访问 API」。
-2. 点击「创建 Key」，填写可辨识用途的名称（例如 `ci-pipeline`）。
-3. 复制完整 Key。明文仅展示这一次，此后列表仅显示前缀与末四位。
-
-每个 Key 仅对当前工作流有效。同一工作流可创建多个命名 Key 并分别吊销。服务端只保存 Key 哈希；请将其妥善存放在外部系统的密钥管理服务中，不要写入前端代码或公开仓库。「访问 API」页同时会根据输入节点的配置列出该工作流接受的 `inputs` 字段。
-
-## 接口 {#endpoints}
-
-所有请求均需携带 `Authorization: Bearer <API_KEY>`。鉴权失败返回 `401`；工作流 ID 与 Key 不匹配，或访问不属于该工作流的资源时返回 `404`。
-
-| 方法与路径 | 作用 |
+| 请求 | 作用 |
 | --- | --- |
-| `POST /v1/workflows/{id}/runs` | 启动一次运行，返回 `run_id` 与初始 `status` |
-| `GET /v1/runs/{id}` | 查询运行状态 |
-| `GET /v1/runs/{id}/artifacts` | 列出本次运行产出的产物 |
-| `GET /v1/artifacts/{id}/download` | 下载产物文件 |
-| `POST /v1/runs/{id}/cancel` | 取消运行 |
+| `GET /repositories` | 列出可供项目和工作区选择的 Git 仓库。 |
+| `POST /repositories` | 用 `name` 和 `repoUrl` 登记仓库。需要授权时加上 `credentialId`。 |
+| `GET /projects` | 按创建时间从新到旧列出当前账号的项目和工作区。新账号返回空列表。 |
+| `POST /projects` | 创建项目和默认工作区。仓库列表可以为空。检查返回的工作区和各仓库的 `ready` 字段。 |
+| `POST /projects/{projectId}/spaces` | 创建任务和默认工作区，检查返回的 `taskId`、`id` 和 `ready`。 |
+| `PATCH /projects/{projectId}/icon` | 用 `type`、`name` 和 `color` 更新项目图标。类型为 `preset`、`icon` 或 `image`，图片传入最大 128 × 128 的 PNG 数据 URL。 |
+| `PATCH /projects/{projectId}/setup` | 用 `repositoryId` 指定项目中的仓库，为它设置初始化脚本 `script`。空脚本可停用后续执行。 |
 
-启动请求体中的各字段均为可选：
+要为新项目选择仓库，先调用 `GET /api/repositories`，把选中仓库的 `id` 填入 `repos` 的 `repositoryId` 字段。下面是 `POST /api/projects` 的示例请求体。新建项目时请替换示例仓库编号并生成新的 `requestId`。
 
-| 字段 | 说明 |
-| --- | --- |
-| `inputs` | 输入变量，键名见「访问 API」页 |
-| `trigger` | `api`（默认）或 `manual` |
-| `tags` | 运行标签 |
-| `env` | 本次运行注入沙箱的环境变量，格式为 `[{"key": "…", "value": "…", "secret": true}]`；查询时密钥值会被遮盖 |
-
-```bash
-export GRASP=https://grasp.example.com
-curl -X POST "$GRASP/v1/workflows/wf_9f2/runs" \
-  -H "Authorization: Bearer $GRASP_KEY" -H "Content-Type: application/json" \
-  -d '{"inputs": {"requirement": "给设置页加上深色模式"}}'
-# {"run_id":"run_42","status":"queued"}
-
-curl -H "Authorization: Bearer $GRASP_KEY" "$GRASP/v1/runs/run_42"
-# {"run_id":"run_42","status":"waiting_human","current_node":"clarify", …}
-
-curl -H "Authorization: Bearer $GRASP_KEY" "$GRASP/v1/runs/run_42/artifacts"
-# [{"artifact_id":"a_17","name":"spec.md","kind":"…","size_bytes":12700}]
-
-curl -OJ -H "Authorization: Bearer $GRASP_KEY" "$GRASP/v1/artifacts/a_17/download"
+```json
+{
+  "requestId": "b961114a-3df6-452a-9363-0b56310c0e09",
+  "name": "Storefront",
+  "repos": [
+    { "repositoryId": "31cf4220-7f66-4f92-9062-c96d9a86f59d", "branch": "main" }
+  ]
+}
 ```
 
-## 运行状态 {#status}
+响应中的 `id` 是项目编号，`defaultSpaceId` 指向项目基础目录。发送新任务的第一条消息时会新建该任务的默认工作区。
 
-| 状态 | 含义 |
+以下路径相对于 `/api/projects/{projectId}/spaces/{spaceId}`。
+
+| 请求 | 作用 |
 | --- | --- |
-| `queued` | 排队等待启动（例如等待沙箱容量） |
-| `running` | 正在执行，`current_node` 为当前节点 |
-| `waiting_human` | 等你回复。打开运行会话回答问题或确认流转 |
-| `completed` | 已完成 |
-| `failed` | 执行失败，`error` 字段说明原因 |
-| `cancelled` | 已取消 |
+| `POST /retry` | 发送 `{}` 重试全部失败项，用 `repos` 选择要重试的仓库，或用 `exclude` 排除失败的仓库编号。默认工作区可改分支或移除全部失败项。只有非默认工作区可指定 `baseRef`。省略字段可保留原值，传入空的 `branch` 可让默认工作区跟随远端默认分支，或让非默认工作区自动取名。已准备好的工作树会保留。 |
+| `POST /setup` | 指定 `repositoryId`，在已签出的子工作树中重试失败的初始化。已成功或正在执行的脚本不会重复运行。 |
+| `POST /review` | 指定 `repositoryId` 和 `targetId`。可先用 `summaryOnly: true` 查询状态，再获取完整差异供审查。 |
+| `POST /merge` | 提交相同的 `repositoryId`、`targetId` 和已审查的 `branch`、`targetBranch`、`headSha`、`targetSha`，在本地合并单个仓库。 |
+| `GET /removal-preview` | 查看整个任务或所选独立副本涉及的会话。 |
+| `POST /delete` | 移除工作区并保留 Git 分支。删除任务及全部副本时设置 `deleteTask`。 |
 
-外部系统可以继续轮询。看到 `waiting_human` 时，请通知 API Key 的创建者打开运行会话。重新提交启动请求会创建另一次运行。旧版本历史运行只读，取消请求返回 `403`。
+设置 `deleteTask: true` 时，用 `expectedSpaceIds` 确认任务包含的全部工作区。对话默认转为只读。设置 `deleteSessions: true` 时要用 `expectedSessionIds` 确认会话清单。收到 HTTP 409 时重新核对影响范围。
 
-## 当前限制 {#limits}
+同一个创建请求重试时，保留原来的 `requestId`。即使收到 HTTP 200，也要检查各个仓库的状态。工作区就绪时，仍可能有可选仓库失败或初始化脚本正在运行。合并前任意一端的分支或提交改变，都要重新审查。参见[项目与工作区](/guide/workspaces/)。
 
-目前不支持 Webhook 回调、SSE 或 WebSocket 实时推送、通过外部接口回复运行会话、OpenAPI 导出，以及跨工作流的平台级 Key。通过 API 触发的运行会在审计日志中记录为「用户 API Key」调用。
+## 交接与消息送达 {#handoff}
+
+`POST /api/conversations` 接收 `projectId` 和 `agentName`。传入任务的默认 `spaceId`，可用 `workspaceMode` 选择共享目录（`inherit`）或独立快照（`isolated`）。根据 `taskId` 归组，按 `spaceId` 判断是否共用文件，根据 `workspaceKind` 标记独立副本。
+
+1. 每次调用 `POST /turns` 都必须传入 UUID 格式的 `clientMessageId`，包括插话。新消息使用新 ID，重试时保持原 ID 和原内容。普通入队响应含服务端分配的 `userMsgId` 和排队数 `waiting`。如果连接中断，先查 `GET /receipts/{clientMessageId}`。未确认送达时保留草稿，避免重复发送。
+2. `GET /messages` 返回 `messages` 和 `hasMore`，每页按时间从早到晚排列。默认读取最近 20 条，最多 100 条。若 `hasMore` 为真，将本页首条消息的 ID 作为 `cursor` 获取更早的消息。
+3. `GET /artifacts` 和 `GET /preview` 查询指定会话的产物与预览。`GET /changes` 展示该会话所在工作区的文件变化，同目录内其他会话的改动也可能出现。
+
+## 会话与沙箱 {#lifecycle}
+
+`POST /api/conversations/{id}/close` 只关闭当前会话。用 `POST /api/conversations/{id}/restart` 在原工作区重启已关闭或失败的会话。停止当前任务使用 `POST /api/conversations/{id}/turns/cancel`。
+
+同一项目的会话共享一个 `sandboxId`。用 `PUT /api/sandboxes/{sandboxId}/keep-alive` 和 `{"keepAlive":true}` 阻止自动回收。显式停止和唤醒分别使用 `POST /api/sandboxes/{sandboxId}/stop` 与 `POST /api/sandboxes/{sandboxId}/wake`。这些操作影响整个项目。

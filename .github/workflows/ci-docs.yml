@@ -9,9 +9,9 @@ on:
     paths:
       - "docs/**"
       - "CONFIGURATION.md"
-      - "server/CONFIGURATION.md"
-      - "media/screenshots/**"
-      - "web/src/assets/provider-logos/**"
+      - "docs/reference/CONFIGURATION.md"
+      - "docs/media/screenshots/**"
+      - "plugins/agent/web/assets/provider-logos/**"
       - "web/public/fonts/**"
       - ".github/workflows/ci-docs.yml"
       - ".github/scripts/publish-pages.sh"
@@ -21,9 +21,9 @@ on:
     paths:
       - "docs/**"
       - "CONFIGURATION.md"
-      - "server/CONFIGURATION.md"
-      - "media/screenshots/**"
-      - "web/src/assets/provider-logos/**"
+      - "docs/reference/CONFIGURATION.md"
+      - "docs/media/screenshots/**"
+      - "plugins/agent/web/assets/provider-logos/**"
       - "web/public/fonts/**"
       - ".github/workflows/ci-docs.yml"
       - ".github/scripts/publish-pages.sh"
@@ -132,7 +132,7 @@ jobs:
           if [[ -z "${PAGES_DEPLOY_KEY}" ]]; then
             echo "PAGES_DEPLOY_KEY secret is not set; skip deploy."
             echo "Add a write deploy key on cocofhu/approving-pages, then store the"
-            echo "private key as repo secret PAGES_DEPLOY_KEY on cocofhu/approving."
+            echo "private key as repo secret PAGES_DEPLOY_KEY on cocofhu/grasp."
             exit 0
           fi
           ./.github/scripts/publish-pages.sh

@@ -1,0 +1,169 @@
+{
+  "issue_bad_json": {
+    "status": 400,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "invalid_request_body",
+      "id": "Kernel.InvalidRequestBody",
+      "kind": "InvalidArgument",
+      "message": "invalid request body"
+    }
+  },
+  "issue_create_no_service": {
+    "status": 503,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "preview_feedback_unavailable",
+      "id": "AgentLoop.PreviewFeedbackUnavailable",
+      "kind": "Unavailable",
+      "message": "preview feedback unavailable"
+    }
+  },
+  "issue_create_trim": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "body": "layout is misaligned",
+      "createdAt": "\u003cpersisted-request-time\u003e",
+      "id": "\u003cpersisted-preview-issue-id\u003e",
+      "port": 3001,
+      "selector": ".card",
+      "sessionId": "m4-preview",
+      "status": "open"
+    }
+  },
+  "issue_delete": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "status": "ok"
+    }
+  },
+  "issue_delete_no_service": {
+    "status": 503,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "preview_feedback_unavailable",
+      "id": "AgentLoop.PreviewFeedbackUnavailable",
+      "kind": "Unavailable",
+      "message": "preview feedback unavailable"
+    }
+  },
+  "issue_empty": {
+    "status": 400,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "feedback_content_required",
+      "id": "AgentLoop.FeedbackContentRequired",
+      "kind": "InvalidArgument",
+      "message": "body or images required"
+    }
+  },
+  "issue_other_session_delete": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "status": "ok"
+    }
+  },
+  "issue_session_missing": {
+    "status": 404,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "session_not_found",
+      "id": "Conversation.SessionNotFound",
+      "kind": "NotFound",
+      "message": "conversation not found"
+    }
+  },
+  "issues_after_delete": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "issues": []
+    }
+  },
+  "issues_empty": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "issues": []
+    }
+  },
+  "issues_list": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "issues": [
+        {
+          "body": "layout is misaligned",
+          "createdAt": "\u003cpersisted-request-time\u003e",
+          "id": "\u003cpersisted-preview-issue-id\u003e",
+          "port": 3001,
+          "selector": ".card",
+          "sessionId": "m4-preview",
+          "status": "open"
+        }
+      ]
+    }
+  },
+  "issues_no_service": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "issues": []
+    }
+  },
+  "preview_empty": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "preview": null
+    }
+  },
+  "preview_registered": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "preview": {
+        "healthy": true,
+        "kind": "port",
+        "label": "Initial",
+        "port": 3000,
+        "proxyUrl": "/preview/m4-preview/3000/",
+        "registeredAt": "2025-01-02T12:00:00Z",
+        "sessionId": "m4-preview"
+      }
+    }
+  },
+  "preview_replaced": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "preview": {
+        "healthy": false,
+        "kind": "port",
+        "label": "Replacement",
+        "port": 3001,
+        "proxyUrl": "/preview/m4-preview/3001/",
+        "registeredAt": "2025-01-02T12:01:00Z",
+        "sessionId": "m4-preview"
+      }
+    }
+  }
+}

@@ -4,21 +4,13 @@
 # Values below are program defaults. SBGW_* overrides: ../../CONFIGURATION.md.
 driver: docker
 server:
-  listen: ":8080" # use 127.0.0.1:8899 alongside Grasp on the same host
   finalizeTimeoutSeconds: 1200
 database:
-  driver: sqlite
-  path: gateway.db
-ports:
-  session: 8765
-  codeServer: 8744
-  ssh: 22
-  cdp: 9222 # internal only
-  novnc: 6080 # internal only
-  app: [80, 443, 2222, 3000, 3306, 4200, 5000, 5173, 5432, 5500, 6379, 8000, 8080, 8443, 8888, 9090, 9200, 9229]
+  driver: postgres
+  # Override with SBGW_DB_DSN when using an external database.
+  dsn: postgresql://grasp_gateway@127.0.0.1:15432/grasp_gateway?sslmode=disable
 docker:
   image: universal-sandbox:local # real OCI image, built from ../sandbox
-  bindIP: "127.0.0.1"
   network: ""
   shmSize: 1g
   resources:
@@ -27,7 +19,7 @@ docker:
   # diskGi validates requests; Docker does not enforce a disk quota.
   profiles: {} # optional named environments, e.g. universal: {image: my/image:tag}
 auth:
-  apiKeys: [] # set SBGW_API_KEYS; required for authenticated gateway transport
+  apiKeys: [] # Set SBGW_API_KEYS to the shared Runner secret.
 orphanGC:
   enabled: false
   intervalSeconds: 300

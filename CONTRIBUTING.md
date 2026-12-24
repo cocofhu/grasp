@@ -13,11 +13,11 @@ Before contributing, read [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md) and
   full test suites, `--base REF` to compare with another branch). Missing tools
   show as `SKIP` with an install hint. MySQL/PostgreSQL, coverage, `-race`,
   Playwright and Agent E2E still run only in CI.
-- Backend: `cd server && go test ./...`
-- Web: `cd web && npm ci && npm test && npx vue-tsc --noEmit`
+- Backend: `go test ./...`
+- Web and plugin front ends: `cd web && npm ci && npm run lint && npm test && npx vue-tsc --noEmit`
 - Web critical e2e (same subset as CI `web-e2e`): see [Critical-path Playwright e2e](#critical-path-playwright-e2e)
 - Docs site: `cd docs && npm ci && npm run build` (preview: `BASE_PATH=/ npm run server`)
-- Configuration doc: `cd server && go run ./cmd/gen-configdoc -check`
+- Configuration doc: `go run ./cmd/gen-configdoc -out docs/reference/CONFIGURATION.md -check`
 - Full local development stack: `./start.sh dev -d` (source/HMR; gateway
   sources live in `sandbox-gateway/`). Default `./start.sh -d` pulls published
   GHCR images via `compose.release.yaml`.
@@ -37,7 +37,7 @@ then from each module directory:
 ```bash
 # from repo root
 ROOT="$PWD"
-(cd server && golangci-lint run --config "$ROOT/.golangci.yml" ./...)
+(golangci-lint run --config "$ROOT/.golangci.yml" ./...)
 (cd sandbox-gateway/gateway && golangci-lint run --config "$ROOT/.golangci.yml" ./...)
 (cd sandbox-gateway/sandbox && golangci-lint run --config "$ROOT/.golangci.yml" ./...)
 ```
@@ -63,7 +63,7 @@ failures up to three times, extract only after a complete download, and remove
 temporary files on failure. Lint failures are never retried.
 
 `actionlint` checks every file under `.github/workflows`. `shellcheck-error.sh`
-runs shellcheck `--severity=error` on repo-root `*.sh`, `server/scripts`,
+runs shellcheck `--severity=error` on repo-root `*.sh`,
 `scripts`, `sandbox-gateway`, and `.github/scripts`. Warnings do not fail.
 An exemption is a `# shellcheck` directive with a reason comment, and it must
 not change the script's behavior. A workflow syntax or expression error, or a
@@ -95,45 +95,18 @@ Non-web path changes do not trigger `ci-web`, so these three are not in play;
 the always-on `ci` / `gate` job is **not** a substitute for `web-e2e`.
 
 `test:e2e:ci` covers the critical paths below; the exact spec list is maintained
-in [`web/package.json`](web/package.json). This is a subset of the full suite
-(target wall time usually under 5–8 minutes with `workers: 1`). Coverage includes:
+in [`web/package.json`](web/package.json). The suite exercises project and
+conversation workspaces, file attachments, artifact previews, installation
+settings, onboarding, model routing and mobile browser behavior.
 
-- `gate-mobile-fill.spec.ts` — gate mobile approve / reject
-- `clarify-inbox-product.spec.ts` — clarify inbox product surface
-- `delete-run-list.spec.ts` — run list delete / cancel / placeholders
-- `cancel-run.spec.ts` — cancel run across statuses
-- `agent-create-wizard.spec.ts` — agent create wizard happy path
-- `board-workspace.spec.ts` — workspace board and its separate usage entry
-- `workspace-{credentials,shared-env,audit}.spec.ts` — workspace
-  configuration, secret masking and execution audit
-- `artifact-library.spec.ts`, `conversation-workspace.spec.ts` — artifact
-  filtering/version previews and chat-side artifact panels
-- `clarify-question-layout.spec.ts` — long question metadata clearance,
-  Chinese/English, narrow screens and selection/submission after resizing
-- `run-detail-mobile.spec.ts` — run detail mobile layout (assertions aligned to
-  5 KPI cards: wall / node-sum / gap / total-tokens / token-rate; trim further
-  if CI flake appears)
-- `yume-motion.spec.ts` — character tail attachment, sidebar motion, and
-  reduced-motion behavior without shifting the surrounding layout
-- `confirm-flow-clip.spec.ts` — draft-dependent confirm visibility, smooth
-  toolbar transitions, reduced motion, and narrow input layouts
-- `artifacts-page-version.spec.ts` — artifact versions, read-only historical
-  previews, and responsive HTML preview toolbar actions
-- `desktop-sidebar-hide.spec.ts` — hide/reopen persistence and mobile drawer
-  behavior when returning to desktop
-- `mobile-browser-contract.spec.ts` — every production workspace route plus the
-  public approval shell at mobile Chromium and WebKit widths, with viewport
-  overflow, load-time scale, and focused-form scale assertions
-
-Reproduce locally (same entry as CI):
+Run the CI suite locally with
 
 ```bash
 cd web && npm ci && npx playwright install chromium webkit && npm run test:e2e:ci
 ```
 
-For the broader mobile interaction matrix (Agent Studio, gates, run detail,
-workspace settings, audit, credentials, preview shell and responsive artifact
-toolbars) run both mobile engines locally:
+Run the mobile projects, settings, navigation and artifact checks on both
+Chromium and WebKit with
 
 ```bash
 cd web && npm run test:e2e:mobile:critical
@@ -163,10 +136,14 @@ organization-only URLs to public examples.
 
 ```
 grasp/
-├── server/                 Go backend (FSM + sandbox client + artifact MCP)
-├── web/                    Vue3 + Vue Flow UI
-├── plugins/                Built-in feature plugins (server + web), selected by plugins.yaml
-├── codingtools/            One description per coding tool; generated into server, web and sandbox manifests
+├── cmd/                    Main service (cmd/grasp), generators and diagnostics
+├── kernel/                 Plugin registry, lifecycle and scope
+├── profiles/               Product selections for full, development, headless and minimal
+├── plugins/                Plugin-owned APIs, implementations, messages and Web contributions
+├── internal/               Process infrastructure, generated assembly, guards and test helpers
+├── deploy/grasp/           Image definitions and server configuration
+├── web/                    Vue 3 application and dependencies for plugin front ends
+├── scripts/                Build, packaging and end-to-end checks
 ├── sandbox-gateway/        Vendored gateway + universal sandbox image
 ├── docs/                   Project site (static HTML) + help (Markdown)
 ├── docker-compose.yml      Dev/source stack (./start.sh dev)
@@ -194,7 +171,7 @@ when Secret `PAGES_DEPLOY_KEY` is configured.
    `ssh-keygen -t ed25519 -C approving-pages-deploy -f approving-pages-deploy -N ""`.
 4. On `cocofhu/approving-pages`, add the **public** key as a Deploy key with
    **Allow write access**.
-5. On `cocofhu/approving`, add the **private** key as Secret `PAGES_DEPLOY_KEY`.
+5. On `cocofhu/grasp`, add the **private** key as Secret `PAGES_DEPLOY_KEY`.
 6. Optional: set the Grasp repo Homepage to
    `https://www.approving-ai.com/`.
 
@@ -249,8 +226,8 @@ export SANDBOX_IMAGE='ghcr.io/cocofhu/universal-sandbox@sha256:...'
 ./release-smoke.sh
 ```
 
-The smoke script creates a temporary Compose project with empty SQLite data
-directories. It checks first-admin setup with Python 3 before running the demo.
+The smoke script creates a temporary Compose project with a fresh PostgreSQL
+instance and separate Server and Runner databases. It checks first-admin setup with Python 3 before running the demo.
 
 Optional future: a weekly/nightly `schedule` for maintainers — not required for
 merge quality gates today.
@@ -308,7 +285,7 @@ of them set `continue-on-error`.
 cd docs && npm_config_registry=https://registry.npmjs.org npm run audit:check
 ```
 
-- `govulncheck` v1.1.4 scans `server`, `sandbox-gateway/gateway`, and
+- `govulncheck` v1.1.4 scans the root Go module, `sandbox-gateway/gateway`, and
   `sandbox-gateway/sandbox` for called-symbol vulnerabilities. Use Go 1.26.x
   with a patch of at least 1.26.12, matching the version pinned in CI. Called
   findings fail unless listed in `govulncheck-allowlist.json` with `id`,
@@ -326,7 +303,7 @@ cd docs && npm_config_registry=https://registry.npmjs.org npm run audit:check
   for maintainers).
 - Easy residual patterns: incomplete multi-character sanitization (e.g. strip
   tags with `/<[^>]+>/g` then re-interpret HTML — see
-  `web/src/lib/highlightJson.test.ts`); boolean / flag “sanitizers” that do not
+  `web/src/plugins/api/shared/highlightJson.test.ts`); boolean / flag “sanitizers” that do not
   break taint for CodeQL; DOM reinterpret after encode. Prefer sink hardening
   and fixture tests over dismissing alerts.
 - CodeQL is **not** currently a branch-protection required check; treat
@@ -348,28 +325,42 @@ badge outage. There is no coverage SaaS.
 
 ## Contributing under the module architecture
 
-The server is a modular monolith. One manifest per module in
-[`server/modules/`](server/modules/) assigns every server Go file, table and HTTP route prefix to one module, puts
-each module in a layer (platform < domain < app < entry < root) and lists the
-modules it may use; [`server/architecture.json`](server/architecture.json)
-holds the layers, units of work and seams. [`server/internal/archguard`](server/internal/archguard)
+The server compiles the plugins selected by a product profile into one binary.
+[`profiles/full.yaml`](profiles/full.yaml) selects all 17 plugins. Each plugin
+has a `README.md`, a `plugin.yaml` manifest, an `architecture.json` module map
+and a `plugin.go` entry point. Declare external dependencies in `Inputs` and
+publish the capabilities other plugins can use in `Outputs`. The generator
+checks their types and writes the calls to `Register` in dependency order.
+Run `go run ./cmd/gen-plugins` after changing the wiring and
+`go run ./cmd/gen-plugins -check` to verify generated files. See the
+[plugin guide](docs/dev/feature-plugins.md) for profile builds and tests.
+
+The root [`architecture.json`](architecture.json) defines layers, host packages,
+units of work and seams. Each plugin keeps its
+own modules, permitted dependencies and route prefixes in
+`plugins/<name>/architecture.json`. A package belongs to the nearest module
+directory unless an exact `packages` entry assigns it elsewhere. Each table
+belongs to the module that registers its model through a schema provider.
+[`internal/archguard`](internal/archguard)
 and the other guards check these rules in CI. The full rules are item 10 to 12
 of the known pitfalls in [`AGENTS.md`](AGENTS.md).
 
 Before you open a server pull request:
 
-- **Find the owning module.** Look up the package or table in
-  `server/modules/` and read the module's `MODULE.md`. Put new code in the
-  module that owns its tables. The
-  [“Where new behavior goes”](docs/content/en/guide/modules.md#where-new-behavior-goes)
-  table lists where common additions belong, such as a coding tool, a node
-  type, a built-in tool, an @ reference source or a feature plugin.
+- **Find the owning module.** Check the plugin's `README.md`, the nearest
+  `architecture.json` and the module's `MODULE.md`. Put new code in the module
+  that owns its tables. Keep reusable domain types in the owning plugin's API,
+  such as `plugins/code-hosting/api/gitref` for Git references or
+  `plugins/preview-expose/api` for preview exposure policies.
+  [Where new behavior goes](docs/content/en/guide/modules.md#where-new-behavior-goes)
+  covers coding tools, built-in tools, @ reference sources and plugins.
 - **Call other modules through their `api` package.** Some existing code still
   imports implementation packages of other modules. Do not copy that pattern.
-- **Register what you add.** A new package, table or route prefix goes into
-  the module's `server/modules/<name>.json` in the same pull request. A new or changed HTTP route
-  also updates the module's `server/openapi/paths/<module>.yaml` (shared schemas
-  live in `server/openapi/components.yaml`); then run `npm run gen:openapi` in `web/`
+- **Register what you add.** Register tables with the owning plugin's schema
+  provider and add route prefixes to its `architecture.json`. A package
+  under a module's `dir` inherits its owner automatically. A new or changed HTTP route
+  also updates the module's `plugins/<name>/openapi/paths/<module>.yaml` (shared schemas
+  live in `plugins/http/openapi/components/`). Then run `npm run gen:openapi` in `web/`
   to refresh the generated types.
 - **When a guard fails, fix the dependency.** Do not add an allowlist entry,
   raise a cap or weaken a rule. If you think an exception is needed, explain
@@ -378,15 +369,15 @@ Before you open a server pull request:
   schema snapshot).
 - **Keep moves separate from changes.** A commit whose subject starts with
   `move:` may only rename files and adjust imports. `pr-policy` checks this.
-- **Write in English** in Go comments, `MODULE.md` and `SEAM.md`. User-facing
-  text goes through the existing catalogs (`web/src/locales`,
-  `server/internal/prompts`).
+- **Write in English** in Go comments, `MODULE.md` and `SEAM.md`. UI copy
+  belongs in `web/src/locales`. Keep server translations in the owning
+  plugin's `messages/locales/` catalogs. Declare API error codes in that
+  plugin's `errors.yaml` and run `go run ./cmd/gen-errcodes`.
 - **Add a development log entry** as described in
   [`docs/dev/devlog/README.md`](docs/dev/devlog/README.md). Edit
   `CHANGELOG.md` only for user-visible changes.
-- **Resolving conflicts in shared files.** Each module has its own manifest,
-  so pull requests that touch different modules no longer conflict there.
-  The OpenAPI sources are split the same way (`server/openapi/paths/<module>.yaml`),
+- **Resolving conflicts in shared files.** Each plugin has its own manifest.
+  The OpenAPI sources are split the same way (`plugins/<name>/openapi/paths/<module>.yaml`),
   and the generated types in `web/src/lib/api/generated/` have one file per
   module. When a rebase conflicts in a module manifest or an OpenAPI source,
   keep both sides' entries, then run the architecture guards. Never resolve
@@ -397,11 +388,9 @@ Pull requests from forks:
 
 - `pr-policy` fails when a protected path in
   [`.github/pr-policy.json`](.github/pr-policy.json) changes without the
-  maintainer's label. In `server/modules/<name>.json`, adding `paths`, `routes` or
-  `tables` entries to an existing module needs no label once #1652 is merged;
-  any other manifest change (dependencies, a new or removed module, a moved
-  entry, or anything in `server/architecture.json`: layers, units of work,
-  seams) does.
+  maintainer's label. You may add a new package registration or route prefix
+  to an existing module. Changes to module definitions, moved or removed
+  registrations and changes to global architecture policy need the label.
 - Workflows on fork pull requests run without repository secrets. The Agent
   connection test in `ci-sandbox` then skips the handshakes that need vendor
   credentials and only checks that those clients load. If you change an Agent
@@ -412,7 +401,7 @@ Pull requests from forks:
 
 1. Create a focused branch from the current default branch.
 2. Add tests for behavior changes and update `README.md` /
-   `server/README.md` / `GATEWAY.md` / `server/CONFIGURATION.md` when public
+   `deploy/grasp/README.md` / `GATEWAY.md` / `docs/reference/CONFIGURATION.md` when public
    behavior, commands, configuration, or links change.
 3. Run the relevant checks above. Generated configuration docs must be current
    (`go run ./cmd/gen-configdoc`).

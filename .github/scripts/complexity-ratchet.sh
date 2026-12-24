@@ -23,7 +23,8 @@ lint() {
   local tree="$1" report="$2" status=0
   cp "$root/.golangci.new.yml" "$tree/.golangci.ratchet.yml"
   (
-    cd "$tree/server"
+    cd "$tree"
+    if [[ ! -f go.mod ]]; then cd server; fi
     GOLANGCI_LINT_CACHE="$work/lint-cache-${tree##*/}" \
       golangci-lint run --config "$tree/.golangci.ratchet.yml" --issues-exit-code=0 \
       --max-issues-per-linter=0 --max-same-issues=0 \
@@ -31,7 +32,7 @@ lint() {
   ) || status=$?
   rm -f "$tree/.golangci.ratchet.yml"
   if [[ "$status" -ne 0 ]]; then
-    echo "::error::golangci-lint failed with status $status in $tree/server"
+    echo "::error::golangci-lint failed with status $status in $tree"
     return "$status"
   fi
 }

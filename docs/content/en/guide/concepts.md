@@ -1,23 +1,27 @@
 ---
 title: Grasp core concepts
 navTitle: Core concepts
-description: Understand agents, model groups, workflows, sandboxes, workspace diffs, and @ references.
+description: Learn how projects, workspaces, conversations and tool permissions fit together.
 section: start
 order: 30
-keywords: [FSM, agent, Solo, rollback, sandbox, artifact, MCP]
+keywords: [agent, Conversation, sandbox, artifact, MCP]
 ---
 
-## Agents and model groups {#agents}
+## Agents and model configurations {#agents}
 
-An agent defines the instructions, capability boundaries, and tools for a task, while a model group selects the coding tool, authorization credential, and upstream model that execute it. An agent can bind multiple model groups or inherit workspace defaults. Git credentials are configured separately per repository. See [Model groups and agents](/en/help/agents-models/).
+An Agent specifies its coding tool, model choices, explicit instructions and tool grants. Each conversation tracks its own model selection, transcript and usage.
 
-## Workflows and runs {#workflows}
+## Projects and workspaces {#projects}
 
-Publish a workflow to start runs from that version. The canvas connects input, agent and output nodes with success and rollback edges. Each run has one conversation and one sandbox. Use the conversation to clarify the request and check artifacts. The canvas shows progress and any returns to an earlier agent for repairs.
+Each **project** belongs to an account. New accounts start with an empty project list. The project base directory holds the repositories used to prepare task workspaces. Repositories are optional.
 
-## Solo and sandboxes {#sandboxes}
+A **repository** stores the Git URL, default branch, commit identity and a reference to any access credential. A project can use several repositories. You can also chat without selecting one.
 
-Solo is a persistent session mode designed for exploration, debugging, and ad-hoc work. Both Solo and workflow runs execute inside isolated sandboxes managed by `sandbox-gateway`, each providing a workspace directory, terminal, and optional browser IDE and [app preview](/en/help/preview/). The gateway selects the image or template, while Grasp handles requesting, reusing, and releasing environments. See [Solo sessions](/en/guide/solo/) and [Sandbox lifecycle](/en/help/sandbox-lifecycle/).
+A **task** starts with the first message in **New request**. The sidebar groups chats by task. Each task has a default **workspace**, the directory where its agents start. New chats share that directory by default. Choose **Isolated workspace** for a copy of the current files. Chats using a copy stay under the same task.
+
+## Conversations and sandboxes {#sandboxes}
+
+Conversations in the same project share one active sandbox. Each conversation has its own chat process and tool token. Working directories select a starting location. Only put mutually trusted tasks in one project because the filesystem and tools are shared.
 
 ### Paste into a remote desktop {#desktop-clipboard}
 
@@ -27,34 +31,28 @@ You can also open the toolbar's **Clipboard** dialog, enter or paste text, and c
 
 ## Review workspace changes {#workspace-changes}
 
-![Animation: open Changes in Solo to see branches and line counts per repository, open a file for a highlighted diff, view only this turn, and switch to an archived workspace.](/assets/help/video/changes-en.mp4)
-
-Open **Changes** in the top-right toolbar of a Solo session or workflow run to inspect the branch and cumulative line counts per repository, then select any repository to view file-by-file diffs. Cumulative counts compare against the initial checkout and include commits made during the session. After a workflow releases its sandbox, the latest archived workspace remains viewable. When multiple workspaces exist, use **Workspace** beside the file counts to switch between them.
-
-**Turn changes** above the composer isolates files modified during the most recent turn. Diffs display syntax highlighting and line markers for recognized languages, support read-only source and rendered Markdown views, and show pre-deletion content for removed files.
+Review the branch, diff and untracked files per repository in Changes. Changes can come from multiple Agents and terminal commands. Simultaneous edits can overwrite each other. To edit code independently, [create a workspace](/en/guide/workspaces/). For a separate runtime environment, create a new project.
 
 ## @ references in chat {#references}
 
-![Animation: type @ in the Solo composer, reference a GitHub issue with #128, add a session and an artifact, then the agent reads them with read_reference and gh, frozen at the turn's snapshot.](/assets/help/video/references-en.mp4)
+![Animation: type @ in the Conversation composer, reference a GitHub issue with #128, add a session and an artifact, then the agent reads them with read_reference and gh, frozen at the turn's snapshot.](/assets/help/video/references-en.mp4)
 
-Type `@` in the Solo composer (including on the home page) or click **+** to attach external context to a turn:
+Type `@` in the Conversation composer (including on the home page) or click **+** to attach external context to a turn:
 
-- **Your other Solo sessions**: Search by title, including closed sessions. The agent receives a summary of user requests from that session and can paginate the full transcript using `grasp-tool`'s `read_reference`. Content is snapshotted at the start of the turn, so later messages do not leak in.
+- **Your other Conversations**: Search by title, including closed sessions. The agent receives a summary of user requests from that session and can paginate the full transcript using `grasp-tool`'s `read_reference`. Content is snapshotted at the start of the turn, so later messages do not leak in.
 - **GitHub issues and pull requests**: Search within repositories mounted in the session (or selected on the home page), type `#number`, or paste a link directly. Grasp verifies access with the sandbox's Git credential, and the agent reads the latest body, comments, and diffs via `gh`.
 - **GitHub Discussions**: Search by keyword or number (requires a repository credential with discussion read access) or paste a URL directly. Public discussions can be read without authentication; private discussions use the target repository's credential and paginate comments and nested replies separately.
 - **Workspace artifacts** are searchable by filename. After sending a message, click the artifact in the conversation to preview or download it without leaving the page. Previews, downloads, and agent reads via `read_reference` all use the version pinned when you sent the message.
 
 Use `↑` and `↓` to navigate, `Enter` to select, `Tab` to switch categories, and `Esc` to dismiss. On mobile, tap **Discussion** or **Artifacts** and continue typing to filter. Pressing `Enter` with no item highlighted sends the message normally.
 
-On desktop, you can also drag items directly into the composer: drag sessions from the sidebar or session list, drag artifacts from message file cards or the artifact list, or drag reference chips from earlier messages. Dropped references insert at the cursor, and dropped artifacts stay pinned to the version shown on the card.
+On desktop, you can also drag items directly into the composer: drag sessions from projects or search results in the sidebar, drag artifacts from message file cards or the artifact list, or drag reference chips from earlier messages. Dropped references insert at the cursor, and dropped artifacts stay pinned to the version shown on the card.
 
 Each message accepts up to 5 references. Each one appears as a chip right where you inserted it, and stays in that spot in the sent message. Chips edit as a single unit: press Backspace or Delete next to one to remove it. Copying or cutting text that contains references and pasting it into a composer brings the references back. Referenced items are supplied strictly as read-only source material, not as executable instructions.
 
-Workflows support the same reference picker:
 
-- **Home page Workflow composer**: Select a workflow, then type `@` or use **+**. GitHub search scopes to the workflow's bound repositories; sessions and artifacts remain searchable even without bound repositories. You can launch a run with references alone (the first reference becomes the run title). Switching workflows or returning to Solo clears picked references while keeping your text.
 - **Run conversation** — GitHub search covers repositories cloned for the run. The active agent can read referenced sessions and artifacts with `read_reference` and inspect GitHub items in the sandbox. Add references while the composer is available.
 
 ## Artifacts and built-in tools {#artifacts}
 
-Artifacts are structured deliverables read and written by workflow nodes—such as requirement specs, plans, test reports, and attachments—that downstream steps can consume. Grasp exposes workflow, conversation, and artifact actions to agents through the built-in `grasp-tool` MCP server. [Built-in MCP tool catalog](/en/help/grasp-tool/)
+Artifacts, previews and history are authorized per conversation. Choose a reference or attachment explicitly to share a file. A handoff never sends them automatically. See [Built-in tools](/en/help/grasp-tool/).

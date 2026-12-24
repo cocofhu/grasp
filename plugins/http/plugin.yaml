@@ -1,0 +1,10 @@
+name: http
+version: 1.1.0
+description: HTTP routes, websocket streams and middleware.
+server: true
+exports: [http]
+imports: [agent-loop, code-hosting, mcp, sandbox]
+requires: [preview-expose, identity, agent, projects, conversation, storage]
+public: [api/errcodes, router, handlers, mount, artifacts, download]
+shared:
+  - kernel/lifecycle

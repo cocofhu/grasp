@@ -1,0 +1,247 @@
+package session
+
+import (
+	"context"
+	"crypto/rand"
+	"errors"
+	"net/http"
+	"strings"
+	"time"
+
+	"github.com/google/uuid"
+
+	apperr "github.com/cocofhu/grasp/kernel/errors"
+	conversationops "github.com/cocofhu/grasp/plugins/agent-loop/execution"
+	conversationopsapi "github.com/cocofhu/grasp/plugins/agent-loop/execution/api"
+	"github.com/cocofhu/grasp/plugins/agent-loop/execution/handoff"
+	"github.com/cocofhu/grasp/plugins/agent-loop/execution/selection"
+	"github.com/cocofhu/grasp/plugins/agent/api/agenterr"
+	agentcodes "github.com/cocofhu/grasp/plugins/agent/api/errcodes"
+	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
+	messageapi "github.com/cocofhu/grasp/plugins/conversation/records/api/message"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
+	projectscodes "github.com/cocofhu/grasp/plugins/projects/api/errcodes"
+	projectapi "github.com/cocofhu/grasp/plugins/projects/workspaces/api"
+	workspaceapi "github.com/cocofhu/grasp/plugins/projects/workspaces/api/workspace"
+	sandboxops "github.com/cocofhu/grasp/plugins/sandbox/manager"
+	"github.com/cocofhu/grasp/plugins/sandbox/records/api/sandboxstate"
+)
+
+func conversationTitle(in conversationopsapi.CreateInput, agent string) string {
+	if t := strings.TrimSpace(in.Title); t != "" {
+		return truncRunes(t, 60)
+	}
+	return agent + " · " + time.Now().Format("01-02 15:04")
+}
+
+func truncRunes(s string, n int) string {
+	r := []rune(s)
+	if len(r) <= n {
+		return s
+	}
+	return string(r[:n]) + "…"
+}
+
+func (s *Service) resolveSessionLocation(ctx context.Context, user string, in conversationopsapi.CreateInput) (projectapi.Location, error) {
+	loc, err := s.projects.Resolve(ctx, user, in.ProjectID, in.SpaceID)
+	if err != nil {
+		return projectapi.Location{}, err
+	}
+	if !loc.Ready {
+		return projectapi.Location{}, conversationErr(http.StatusConflict, apperr.RequestConflict, "workspace is not ready")
+	}
+	if in.SourceSessionID != "" {
+		source, err := s.requireWritable(in.SourceSessionID, user)
+		if err != nil {
+			return projectapi.Location{}, err
+		}
+		if source.ProjectID != loc.ProjectID {
+			return projectapi.Location{}, conversationErr(http.StatusConflict, apperr.RequestConflict, "source belongs to another project")
+		}
+	}
+	return loc, nil
+}
+
+// Creation is idempotent even when the response is lost before the first
+// message is sent. The key is scoped to the authenticated account.
+func (s *Service) Create(ctx context.Context, user string, in conversationopsapi.CreateInput) (*ConversationView, error) {
+	digest, err := conversationops.ContentDigest(in)
+	if err != nil {
+		return nil, err
+	}
+	row, err := s.reserveSession(ctx, user, in, digest, nil)
+	if err != nil {
+		return nil, err
+	}
+	return s.Get(ctx, row.ID, user)
+}
+
+// reserveSession binds the complete request digest to the new session.
+// For a handoff the first turn is part of the same database transaction.
+func (s *Service) reserveSession(ctx context.Context, user string, in conversationopsapi.CreateInput, digest string, first *handoff.Task) (*conversationapi.Session, error) {
+	if s.sbx == nil || s.agents == nil || s.projects == nil || s.env == nil {
+		return nil, errors.New("project service unavailable")
+	}
+	key, err := conversationops.CreationKey(user, in.RequestID)
+	if err != nil {
+		return nil, err
+	}
+	if in.RequestID != "" {
+		existing, err := s.existingSession(ctx, key, user, in.SourceSessionID, digest)
+		if existing != nil || err != nil {
+			return existing, err
+		}
+	}
+	loc, err := s.resolveSessionLocation(ctx, user, in)
+	if err != nil {
+		return nil, err
+	}
+	row, err := s.openingSession(user, in)
+	if err != nil {
+		return nil, err
+	}
+	if first == nil {
+		loc, err = s.manualWorkspace(ctx, user, in, loc, key, digest)
+		if err != nil {
+			return nil, err
+		}
+	}
+	row.Repos = loc.SpaceRepos
+	row.TaskID, row.WorkspaceKind = loc.TaskID, loc.WorkspaceKind
+	row.CreateDigest = digest
+	row.ProjectID, row.SpaceID, row.SourceSessionID, row.WorkDir = loc.ProjectID, loc.SpaceID, in.SourceSessionID, loc.Dir
+	row.ToolToken, row.ChatID = rand.Text()+rand.Text(), uuid.NewString()
+	sb, err := s.env.ProjectSandbox(ctx, loc.ProjectOwner, loc.ProjectID, loc.Repos)
+	if err != nil {
+		var lim sandboxops.ErrSandboxLimit
+		if errors.As(err, &lim) {
+			return nil, sandboxLimit(lim)
+		}
+		return nil, err
+	}
+	row.SandboxID = sb.ID
+	if !starting(sb.Status) {
+		row.Status = sessionstate.Running
+	}
+	if first == nil {
+		err = s.publishSession(ctx, user, loc, func(txCtx context.Context) error {
+			return s.CreateSessionWithKey(txCtx, key, row)
+		})
+	} else {
+		err = s.WorkspaceTools().Publish(ctx, loc, key, row, first, s.runtime, s.publishSession)
+	}
+	if err != nil {
+		if in.RequestID != "" {
+			existing, lookupErr := s.existingSession(ctx, key, user, in.SourceSessionID, digest)
+			if existing != nil || lookupErr != nil {
+				return existing, lookupErr
+			}
+		}
+		return nil, err
+	}
+	if s.repositories != nil {
+		for _, repo := range loc.SpaceRepos {
+			s.repositories.Touch(repo.RepositoryID)
+		}
+	}
+	// A very fast launch can finish between reservation and insertion.
+	if row.Status == sessionstate.Starting {
+		s.syncStartup(row)
+	}
+	return row, nil
+}
+
+// Manual chats may only select the task default. Handoffs have already
+// resolved their source or reserved their own copy before reaching this point.
+func (s *Service) manualWorkspace(ctx context.Context, user string, in conversationopsapi.CreateInput, loc projectapi.Location, key, digest string) (projectapi.Location, error) {
+	if loc.WorkspaceKind == workspaceapi.WorkspaceIsolated {
+		return projectapi.Location{}, conversationErr(http.StatusBadRequest, apperr.InvalidRequestBody, "choose a task default workspace")
+	}
+	reservationID := uuid.NewSHA1(uuid.NameSpaceURL, []byte("session/"+key)).String()
+	if len(in.WorkspaceMode) == 0 || in.WorkspaceMode == workspaceapi.WorkspaceInherit {
+		return loc, nil
+	}
+	if in.WorkspaceMode != workspaceapi.WorkspaceIsolate {
+		return projectapi.Location{}, conversationErr(http.StatusBadRequest, apperr.InvalidRequestBody, "unknown workspace mode")
+	}
+	if in.RequestID == "" {
+		return projectapi.Location{}, conversationErr(http.StatusBadRequest, apperr.InvalidRequestBody, "workspace copy requires a request ID")
+	}
+	// Display titles may contain a timestamp. A retry must reproduce the
+	// exact reservation, even across a server restart.
+	name := strings.TrimSpace(in.Title)
+	if name == "" {
+		name = strings.TrimSpace(in.AgentName)
+	}
+	space, err := s.projects.CreateSpace(ctx, user, loc.ProjectID, projectapi.SpaceInput{
+		RequestID:      reservationID,
+		ReserveSession: func(tx context.Context) error { return s.ReserveCreation(tx, key, digest) },
+		Name:           truncRunes(name, 60), Isolated: true, SourceSpaceID: loc.SpaceID, HandoffDigest: digest,
+	})
+	if err != nil {
+		return projectapi.Location{}, err
+	}
+	if !space.Ready {
+		if path := space.NestedRepositoryPath(); path != "" {
+			return projectapi.Location{}, conversationErrParams(http.StatusConflict, projectscodes.WorkspaceNestedRepository,
+				"cannot snapshot nested Git repository %q", map[string]any{"path": path}, path)
+		}
+		return projectapi.Location{}, conversationErr(http.StatusConflict, apperr.RequestConflict, "snapshot unavailable")
+	}
+	in.SpaceID = space.ID
+	return s.resolveSessionLocation(ctx, user, in)
+}
+
+func starting(status sandboxstate.SandboxStatus) bool {
+	return status == sandboxstate.SandboxStatusCreating || status == sandboxstate.SandboxStatusPulling
+}
+
+func (s *Service) syncStartup(row *conversationapi.Session) {
+	if sb, err := s.sbx.Get(row.SandboxID); err == nil {
+		s.applyStartup(row, sb)
+	}
+}
+
+func (s *Service) openingSession(user string, in conversationopsapi.CreateInput) (*conversationapi.Session, error) {
+	agentName := strings.TrimSpace(in.AgentName)
+	agent, ok := s.agents.Get(agentName)
+	if !ok {
+		return nil, agenterr.NewAgentNotFound(agentName)
+	}
+	if strings.TrimSpace(string(s.sbx.EffectiveAgent(agent).AcpBackend)) == "" {
+		return nil, conversationErrParams(http.StatusBadRequest, agentcodes.AgentNoBackend, "agent %q has no coding CLI configured",
+			map[string]any{"agent": agentName}, agentName)
+	}
+	route, err := s.selection.Initial(agent, selection.Route{
+		ConfigurationID: in.InitialConfigurationID, ModelID: in.InitialModelID,
+		ReasoningEffort: in.ReasoningEffort, ServiceTier: in.ServiceTier,
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	now := time.Now()
+	return &conversationapi.Session{
+		ID: messageapi.IDPrefix + uuid.NewString(), UserID: user, Title: conversationTitle(in, agentName), AgentName: agentName,
+		InitialModelID: route.ModelID, Status: sessionstate.Starting, LastActiveAt: &now,
+		InitialConfigurationID: route.ConfigurationID, CurrentConfigurationID: route.ConfigurationID, AppliedConfigurationID: route.ConfigurationID,
+		CurrentModelID: route.ModelID, AppliedModelID: route.ModelID,
+		CurrentReasoningEffort: route.ReasoningEffort, AppliedReasoningEffort: route.ReasoningEffort,
+		CurrentServiceTier: route.ServiceTier, AppliedServiceTier: route.ServiceTier,
+	}, nil
+}
+
+func (s *Service) existingSession(ctx context.Context, key, user, source, digest string) (*conversationapi.Session, error) {
+	id, err := s.CreationSessionID(ctx, key, digest)
+	if err != nil || id == "" {
+		return nil, err
+	}
+	prev, err := s.Require(id, user)
+	if err != nil {
+		return nil, err
+	}
+	if prev.CreateDigest != digest || prev.SourceSessionID != source {
+		return nil, conversationErr(http.StatusConflict, apperr.RequestConflict, "creation id already used")
+	}
+	return prev, nil
+}

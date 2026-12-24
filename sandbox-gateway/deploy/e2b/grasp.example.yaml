@@ -5,14 +5,13 @@ server:
   deployment_mode: production
   # Inject browser-facing and sandbox-reachable origins through Compose env.
 database:
-  driver: sqlite
-  path: /data/grasp.db
+  driver: postgres
+  # Supply GRASP_DB_DSN through the deployment environment.
 sandbox:
-  gateway_url: http://127.0.0.1:8899
-  gateway_transport: direct # Compose shares the Linux host network
-  private_endpoints: true
+  runners:
+    - id: local
+      api_key_env: GRASP_RUNNER_SECRET
   sandbox_memory_mb: 0 # use the selected template's memory
-  # Omit image: use the gateway's default template.
   runtime_bundle: /app/sandbox-runtime/sandbox-runtime.tgz
   sandbox_create_timeout_seconds: 1200
   chat_idle_timeout_seconds: 1200
@@ -21,5 +20,5 @@ sandbox:
   max_sandboxes: 15
 # Inject the encryption key and Gateway key through the Compose environment.
 
-solo_backup:
+sandbox_backup:
   keep: 1

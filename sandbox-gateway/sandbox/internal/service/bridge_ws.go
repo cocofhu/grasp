@@ -21,12 +21,15 @@ func (b *Bridge) Broadcast(v any) {
 	}
 	payload = b.stampUsageEvent(payload)
 
-	// 自动将 op:event 的 data 字段记录到事件日志，供刷新后重放
-	b.tryRecordBroadcast(payload)
-
+	record := isEventBroadcast(payload)
 	deadline := time.Now().Add(10 * time.Second)
 
+	// Commit the exact envelope and choose its live recipients together.
+	// A new subscriber sees this frame in either its snapshot or its socket.
 	b.mu.Lock()
+	if record {
+		b.evLog.append(payload)
+	}
 	list := make([]*wsClient, 0, len(b.clients))
 	for _, wc := range b.clients {
 		list = append(list, wc)
@@ -104,17 +107,49 @@ func (b *Bridge) unregisterClientLocked(c *websocket.Conn) {
 	b.mu.Unlock()
 }
 
-// RegisterClient 登记客户端；会话已删除时直接关闭连接并返回 false。
+// RegisterClient takes a snapshot at the boundary between replay and live
+// events. Only this socket's write lock spans serialization and network I/O.
 func (b *Bridge) RegisterClient(c *websocket.Conn) bool {
-	b.mu.Lock()
-	if b.closed {
+	wc := &wsClient{conn: c}
+	wc.mu.Lock()
+	defer wc.mu.Unlock()
+
+	for {
+		// Provider metadata and queue state can acquire other locks. Read
+		// them first and retry if the session changed under us.
+		p := b.Session()
+		var state map[string]any
+		if p != nil {
+			state = b.connectedState(p)
+		}
+
+		b.mu.Lock()
+		if b.closed {
+			b.mu.Unlock()
+			logging.WarnErr(c.Close(), "ws close on deleted chat", nil)
+			return false
+		}
+		if b.sessionLocked() != p {
+			b.mu.Unlock()
+			continue
+		}
+		b.clients[c] = wc
+		if p == nil {
+			b.mu.Unlock()
+			return true
+		}
+		snapshot := b.evLog.snapshot()
 		b.mu.Unlock()
-		logging.WarnErr(c.Close(), "ws close on deleted chat", nil)
-		return false
+
+		payload := withRecentEvents(state, snapshot)
+		if err := wc.writeJSONLocked(payload, time.Now().Add(10*time.Second)); err != nil {
+			b.UnregisterClient(c)
+			log.Printf("bridge %s: syncing connected failed: %v", b.AgentLogPrefix(), err)
+			logging.WarnErr(c.Close(), "ws close after sync failure", nil)
+			return false
+		}
+		return true
 	}
-	b.clients[c] = &wsClient{conn: c}
-	b.mu.Unlock()
-	return true
 }
 
 func (b *Bridge) UnregisterClient(c *websocket.Conn) {

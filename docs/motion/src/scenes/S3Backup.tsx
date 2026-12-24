@@ -84,7 +84,7 @@ export const S3Backup: React.FC<{ lang: Lang }> = ({ lang }) => {
           <div style={{ width: 64, height: 64, borderRadius: 18, display: "grid", placeItems: "center", background: "#fff4e0" }}><Icon name="archive" size={36} color={C.amber} /></div>
           <div><div style={{ fontFamily: FONT, fontSize: 28, fontWeight: 600, color: C.ink }}>{t.bucket}</div><div style={{ fontFamily: MONO, fontSize: 16, color: C.sub }}>grasp-backups · path_style</div></div>
         </div>
-        <div style={{ margin: "6px 26px 18px", padding: "10px 14px", borderRadius: 12, background: "#f7f6fb", fontFamily: MONO, fontSize: 15, color: C.sub }}>prod/solo/…/archive.tar.gz</div>
+        <div style={{ margin: "6px 26px 18px", padding: "10px 14px", borderRadius: 12, background: "#f7f6fb", fontFamily: MONO, fontSize: 15, color: C.sub }}>prod/conversation/…/archive.tar.gz</div>
         <div style={{ margin: "0 26px", height: 10, borderRadius: 5, background: "#f3ecdd", overflow: "hidden" }}><div style={{ width: `${uploaded * 100}%`, height: "100%", background: `linear-gradient(90deg,${C.amber},#f7c56b)` }} /></div>
         <div style={{ margin: "22px 26px 10px", fontSize: 16, fontWeight: 600, letterSpacing: "0.08em", color: C.faint }}>{t.points.toUpperCase()} · keep: 1</div>
         {[

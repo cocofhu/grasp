@@ -3,7 +3,7 @@ import path from "node:path";
 import yaml from "js-yaml";
 
 const gateway = [
-  { id: "common", source: "## Gateway 公共配置", en: "Gateway common settings", zh: "网关公共设置" },
+  { id: "common", source: "## Runner 公共配置", en: "Runner common settings", zh: "Runner 公共设置" },
   { id: "docker", source: "## Docker 配置", en: "Docker settings", zh: "Docker 设置" },
   { id: "kubernetes", source: "## Kubernetes 配置", en: "Kubernetes settings", zh: "Kubernetes 设置" },
   { id: "e2b", source: "### E2B 字段与默认值", en: "E2B settings", zh: "E2B 设置" },
@@ -58,7 +58,7 @@ function translateTable(lines, descriptions, section) {
 
 export async function appendReference(root, page) {
   if (page.reference === "server") {
-    const source = await fs.readFile(path.join(root, "../server/CONFIGURATION.md"), "utf8");
+    const source = await fs.readFile(path.join(root, "reference/CONFIGURATION.md"), "utf8");
     // Use the generated table for authoritative option names, types and defaults.
     const table = source.indexOf("| Environment variable |");
     if (table < 0) throw new Error("Missing server configuration table");

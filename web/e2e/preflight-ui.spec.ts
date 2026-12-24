@@ -6,7 +6,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const shotDir = path.join(__dirname, '..', '..', 'test-screenshots')
 
 test.describe('preflight UI acceptance', () => {
-  test('FormCard plaintext + no asterisk + hide confirm; PreflightView shows password', async ({
+  test('FormCard plaintext + no asterisk; PreflightView shows password', async ({
     page,
   }) => {
     await page.goto('/preflight-ui-harness.html')
@@ -44,10 +44,6 @@ test.describe('preflight UI acceptance', () => {
     const whyFromChild = await whyHost.locator('[title]').first().getAttribute('title').catch(() => null)
     const why = titleAttr || whyFromChild || ''
     expect(why).toContain('明文凭据')
-
-    // Confirm & continue hidden for preflight
-    await expect(page.getByTestId('clarify-confirm-flow')).toHaveCount(0)
-    await expect(page.getByText('确认并流转')).toHaveCount(0)
 
     // Fill and submit
     await inputs.nth(0).fill('http://127.0.0.1:18080')

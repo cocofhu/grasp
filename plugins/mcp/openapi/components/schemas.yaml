@@ -1,0 +1,24 @@
+McpSessionRequest:
+  type: object
+  properties:
+    jsonrpc: {type: string}
+    id:
+      description: JSON-RPC request ID. A missing or null ID identifies a notification.
+    method: {type: string}
+    params:
+      description: Parameters for the requested MCP method.
+McpSessionResponse:
+  type: object
+  required: [jsonrpc]
+  properties:
+    jsonrpc: {type: string, enum: ['2.0']}
+    id:
+      description: JSON-RPC request ID, when available.
+    result:
+      description: Result value for the requested method.
+    error:
+      type: object
+      required: [code, message]
+      properties:
+        code: {type: integer}
+        message: {type: string}

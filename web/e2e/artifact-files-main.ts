@@ -1,10 +1,10 @@
 import '../src/styles/global.css'
 import { createApp, defineComponent, h } from 'vue'
-import { i18n } from '../src/lib/shared/i18n'
-import { initLocale } from '../src/lib/shared/locale'
-import { setTheme } from '../src/lib/shared/theme'
-import ArtifactFileAttachments from '../src/components/chat/ArtifactFileAttachments.vue'
-import type { ArtifactAttachment } from '../src/lib/shared/types'
+import { i18n } from '../src/plugins/api/shared/i18n'
+import { initLocale } from '../src/plugins/api/shared/locale'
+import { setTheme } from '../src/plugins/api/shared/theme'
+import ArtifactFileAttachments from '../../plugins/artifact/web/components/chat/ArtifactFileAttachments.vue'
+import type { ArtifactAttachment } from '../src/plugins/api/shared/types'
 
 initLocale()
 setTheme(new URLSearchParams(location.search).get('theme') === 'dark' ? 'dark' : 'light')

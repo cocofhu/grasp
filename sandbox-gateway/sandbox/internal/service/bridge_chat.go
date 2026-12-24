@@ -11,7 +11,6 @@ import (
 	"time"
 
 	"backend/internal/acp"
-	"backend/internal/correl"
 	"backend/internal/i18n"
 	"backend/internal/provider"
 )
@@ -88,9 +87,6 @@ func (b *Bridge) pumpPromptQueue() {
 	}
 
 	oid := item.OpID
-	if oid == "" {
-		oid = correl.ID()
-	}
 	turnCtx, cancelCause := context.WithCancelCause(ctx)
 	cancelTurn := func() { cancelCause(context.Canceled) }
 	th := &promptTurn{cancel: cancelTurn, cancelCause: cancelCause, opID: oid, userText: item.Text, imageCount: userImageCount(item.Images), started: time.Now(), loopC: make(chan struct{}, 1)}
@@ -104,11 +100,10 @@ func (b *Bridge) pumpPromptQueue() {
 	b.BroadcastQueueState()
 	// 每轮 prompt 边界：避免上一轮未收到 prompt_done 时前端仍把新正文流式接到同一助手块（见 chat_view appendStreamAgent）
 	promptBeginData := map[string]any{
-		"type":       "prompt_begin",
-		"sessionId":  p.SessionID(),
-		"opId":       oid,
-		"text":       item.Text,
-		"promptText": item.Text,
+		"type":      "prompt_begin",
+		"sessionId": p.SessionID(),
+		"opId":      oid,
+		"text":      item.Text,
 	}
 	addAttachmentPreview(promptBeginData, item.Images)
 	b.Broadcast(eventEnvelope(promptBeginData, oid))
@@ -145,10 +140,6 @@ func addAttachmentPreview(data map[string]any, images []PromptImage) {
 		data["fileNames"] = fileNames
 	}
 }
-
-// soloChatAction marks a normal Solo message from the platform. Skills and
-// workflow prompts use the plain chat action.
-const soloChatAction = "solo_chat"
 
 func (b *Bridge) continueAfterStall(p provider.Session, item queuedPrompt, th *promptTurn) (provider.TurnResult, error) {
 	th.continued.Store(true)
@@ -238,18 +229,10 @@ func (b *Bridge) executePrompt(p provider.Session, turnCtx context.Context, item
 	}
 
 	b.mu.Lock()
-	introduceBrowserUpload := item.Action == soloChatAction && b.sess == p && b.browserUploadPending
 	compactPreamble := b.compactPreamble
 	b.mu.Unlock()
-	var promptContext string
-	if introduceBrowserUpload {
-		promptContext = i18n.T(i18n.BrowserUploadIntro) + "\n\n"
-	}
 	if compactPreamble != "" {
-		promptContext += i18n.T(i18n.EarlierConversation) + compactPreamble + "\n\n"
-	}
-	if promptContext != "" {
-		text = promptContext + i18n.T(i18n.CurrentUserMessage) + text
+		text = i18n.T(i18n.EarlierConversation) + compactPreamble + "\n\n" + i18n.T(i18n.CurrentUserMessage) + text
 	}
 	idle, max := b.turnLimits(item)
 	stopWatch := b.watchTurn(p, th, idle, max)
@@ -258,9 +241,6 @@ func (b *Bridge) executePrompt(p provider.Session, turnCtx context.Context, item
 	b.mu.Lock()
 	if b.sess == p {
 		b.sessHistory = true
-		if introduceBrowserUpload && err == nil {
-			b.browserUploadPending = false
-		}
 	}
 	b.mu.Unlock()
 	if err == nil && res.StopReason == "end_turn" {
@@ -388,8 +368,12 @@ const (
 
 // CancelPromptOp 只取消 opID 对应的回合：正在执行的就取消它（不清空后续队列），排队中的就只移除这一条。
 // opID 为空时等同 CancelPrompt（取消当前回合并清空队列）。每次都会广播 op:cancel_ack 作为回执。
-func (b *Bridge) CancelPromptOp(opID string) string {
-	opID = strings.TrimSpace(opID)
+func (b *Bridge) CancelPromptOp(op Operation) string {
+	op.OpID = strings.TrimSpace(op.OpID)
+	if !b.controls(op) {
+		return CancelAckUnknown
+	}
+	opID := op.OpID
 	if opID == "" {
 		b.CancelPrompt()
 		return CancelAckCancelling
@@ -467,38 +451,80 @@ func (b *Bridge) canQueuePrompt() bool {
 	return sessionUsable(b.sess) || b.reviving
 }
 
-// ChatWithLimits 与 WebSocket 单次 chat 帧共用 oid（与 InMessage.ID 一致）；action 默认 chat，
-// 无 oid 时自动生成。maxDuration>0 时限制本回合总时长，idleTimeout>0 时覆盖本回合的无动作时限。
-func (b *Bridge) ChatWithLimits(text, opID, action string, images []PromptImage, maxDuration, idleTimeout time.Duration) error {
+// ObservePrompt closes admission before a recovery snapshot is published.
+// If ChatWithLimits won the race, preserve the accepted operation so the
+// observer can follow its queue entry, running turn or completed events.
+func (b *Bridge) ObservePrompt(op Operation) error {
+	b.enqueueMu.Lock()
+	defer b.enqueueMu.Unlock()
+	if !strings.HasPrefix(op.OpID, "g-") {
+		return ErrStaleExecution
+	}
+	if err := b.advanceExecution(op); err != nil {
+		return err
+	}
+	opID := op.OpID
+	if b.admittedOps == nil {
+		b.admittedOps = make(map[string]bool)
+	}
+	if _, seen := b.admittedOps[opID]; !seen {
+		b.admittedOps[opID] = false
+	}
+	return nil
+}
+
+// ChatWithLimits queues a caller-identified operation. Positive limits
+// override the configured total duration and idle timeout for this turn.
+func (b *Bridge) ChatWithLimits(text string, op Operation, action string, images []PromptImage, maxDuration, idleTimeout time.Duration) error {
+	op.OpID = strings.TrimSpace(op.OpID)
+	opID := op.OpID
 	t := strings.TrimSpace(text)
 	if t == "" && len(images) == 0 {
 		return errors.New("empty message")
 	}
-	if opID == "" {
-		opID = correl.ID()
-	}
-	action = strings.TrimSpace(action)
-	if action == "" {
-		action = "chat"
+	if strings.TrimSpace(opID) == "" {
+		return errors.New("missing chat operation ID")
 	}
 	b.enqueueMu.Lock()
+	if err := b.advanceExecution(op); err != nil {
+		b.enqueueMu.Unlock()
+		return err
+	}
 	if !b.canQueuePrompt() {
 		b.enqueueMu.Unlock()
 		if err := b.retryPendingRebuild(); err != nil {
 			return err
 		}
 		b.enqueueMu.Lock()
+		if err := b.advanceExecution(op); err != nil {
+			b.enqueueMu.Unlock()
+			return err
+		}
 		if !b.canQueuePrompt() {
 			b.enqueueMu.Unlock()
 			return errors.New("not connected; send connect first")
 		}
 	}
 
+	if accepted, ok := b.admittedOps[opID]; ok {
+		b.enqueueMu.Unlock()
+		if !accepted {
+			return errors.New("chat operation was retired during recovery")
+		}
+		b.BroadcastQueueState()
+		return nil
+	}
 	b.queueMu.Lock()
 	if len(b.promptQueue) >= MaxPromptQueueItems {
 		b.queueMu.Unlock()
 		b.enqueueMu.Unlock()
 		return fmt.Errorf(i18n.F(i18n.QueueFull), MaxPromptQueueItems)
+	}
+	if strings.HasPrefix(opID, "g-") {
+		if b.admittedOps == nil {
+			b.admittedOps = make(map[string]bool)
+		}
+		b.admittedOps[opID] = true
 	}
 	b.promptQueue = append(b.promptQueue, queuedPrompt{Text: t, OpID: opID, Action: action, Images: images, MaxDuration: maxDuration, IdleTimeout: idleTimeout})
 	b.queueMu.Unlock()

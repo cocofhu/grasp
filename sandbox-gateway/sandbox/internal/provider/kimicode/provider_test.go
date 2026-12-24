@@ -40,7 +40,7 @@ func TestOpenRequiresAdvertisedConfirmedStrengthAndRetainsSafeConfiguration(t *t
 			root := setupKimiFixture(t, mode)
 			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 			defer cancel()
-			session, err := New().Open(ctx, ctx, provider.OpenOptions{Cwd: t.TempDir(), Model: "k3.1-pro", ReasoningEffort: "max", ReasoningEffortSet: true}, nil, nil)
+			session, err := New().Open(ctx, ctx, provider.OpenOptions{Cwd: t.TempDir(), Model: "k3.1-pro", ReasoningEffort: "max"}, nil, nil)
 			if mode == "success" {
 				if err != nil {
 					t.Fatal(err)
@@ -76,7 +76,7 @@ func TestOpenEmptyResetIgnoresInheritedEffortAndRejectsUnknownModels(t *testing.
 	root := setupKimiFixture(t, "success")
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	session, err := New().Open(ctx, ctx, provider.OpenOptions{Cwd: t.TempDir(), ReasoningEffortSet: true}, nil, nil)
+	session, err := New().Open(ctx, ctx, provider.OpenOptions{Cwd: t.TempDir()}, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -115,7 +115,7 @@ func TestOpenKeepsModelAndNativeEnvOverridesOutOfConfigurationRoot(t *testing.T)
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	session, err := New().Open(ctx, ctx, provider.OpenOptions{
-		Cwd: otherHome, Model: "kimi-k3.1-pro", ReasoningEffort: "max", ReasoningEffortSet: true,
+		Cwd: otherHome, Model: "k3.1-pro", ReasoningEffort: "max",
 	}, nil, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -130,9 +130,9 @@ func TestOpenKeepsModelAndNativeEnvOverridesOutOfConfigurationRoot(t *testing.T)
 }
 
 func TestReasoningOptionRequiresThoughtLevelAndExactValue(t *testing.T) {
-	options := []acp.ConfigOption{{ID: "native-thinking", Category: "thought_level", CurrentValue: "low", Groups: []acp.ConfigOptionGroup{{Options: []acp.ConfigOptionValue{{Value: "low"}, {Value: "max"}}}}}}
+	options := []acp.ConfigOption{{ID: "native-thinking", Category: "thought_level", CurrentValue: "low", Options: []acp.ConfigOptionValue{{Value: "low"}, {Value: "max"}}}}
 	if option, ok := reasoningOption(options, "max"); !ok || option.ID != "native-thinking" {
-		t.Fatal("advertised grouped effort was not resolved")
+		t.Fatal("advertised effort was not resolved")
 	}
 	if _, ok := reasoningOption(options, "high"); ok {
 		t.Fatal("unadvertised effort accepted")

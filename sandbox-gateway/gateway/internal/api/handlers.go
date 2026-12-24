@@ -1,11 +1,11 @@
 package api
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"net/http"
-	"sort"
 	"strconv"
 	"strings"
 
@@ -22,17 +22,16 @@ import (
 // Handler holds dependencies for the control-plane HTTP handlers.
 type Handler struct {
 	svc      *service.SandboxService
-	ports    config.PortsConfig
 	profiles map[string]config.ProfileConfig
 }
 
 // NewHandler builds a Handler.
-func NewHandler(svc *service.SandboxService, ports config.PortsConfig) *Handler {
-	return &Handler{svc: svc, ports: ports}
+func NewHandler(svc *service.SandboxService) *Handler {
+	return &Handler{svc: svc}
 }
 
-// createRequest is the POST /sandboxes body.
-type createRequest struct {
+// createSandboxBody is the POST /sandboxes body.
+type createSandboxBody struct {
 	Profile string `json:"profile"`
 	Image   string `json:"image"`
 	// Provider selects the agent CLI (e.g. "cursor", "claude_code", "opencode").
@@ -42,7 +41,6 @@ type createRequest struct {
 	Env          map[string]string `json:"env"`
 	Labels       map[string]string `json:"labels"`
 	WorkspaceDir string            `json:"workspaceDir"`
-	Ports        []int             `json:"ports"`
 	Mounts       []string          `json:"mounts"`
 	Config       *configInject     `json:"config"`
 	Resources    *resourceRequest  `json:"resources"`
@@ -65,17 +63,17 @@ type configInject struct {
 
 // sandboxDTO is the API representation of a sandbox.
 type sandboxDTO struct {
-	ID           string            `json:"id"`
-	Name         string            `json:"name"`
-	Status       string            `json:"status"`
-	Image        string            `json:"image"`
-	Namespace    string            `json:"namespace,omitempty"`
-	Error        string            `json:"error,omitempty"`
-	Endpoints    map[string]string `json:"endpoints"`
-	Labels       map[string]string `json:"labels,omitempty"`
-	Resources    *resourceDTO      `json:"resources,omitempty"`
-	EnvKeys      []string          `json:"envKeys"`
-	WorkspaceDir string            `json:"workspaceDir"`
+	RuntimeBinding string            `json:"runtimeBinding,omitempty"`
+	ID             string            `json:"id"`
+	Name           string            `json:"name"`
+	Status         string            `json:"status"`
+	Image          string            `json:"image"`
+	Namespace      string            `json:"namespace,omitempty"`
+	Error          string            `json:"error,omitempty"`
+	Labels         map[string]string `json:"labels,omitempty"`
+	Resources      *resourceDTO      `json:"resources,omitempty"`
+	EnvKeys        []string          `json:"envKeys"`
+	WorkspaceDir   string            `json:"workspaceDir"`
 }
 
 type resourceDTO struct {
@@ -84,40 +82,24 @@ type resourceDTO struct {
 	DiskGi   int64   `json:"diskGi"`
 }
 
-// toDTO renders a Sandbox with named endpoints (session/ide/ssh/cdp/novnc + raw port keys).
-func (h *Handler) toDTO(sb *models.Sandbox) sandboxDTO {
-	eps := sb.Endpoints()
-	named := map[string]string{}
-	for port, addr := range eps {
-		named[strconv.Itoa(port)] = addr
-	}
-	for name, port := range map[string]int{
-		"session": h.ports.Session,
-		"ide":     h.ports.CodeServer,
-		"ssh":     h.ports.SSH,
-		"cdp":     h.ports.CDP,
-		"novnc":   h.ports.NoVNC,
-	} {
-		if addr := eps[port]; addr != "" {
-			named[name] = addr
-		}
+// toDTO renders a Sandbox with an allocation binding.
+func (h *Handler) toDTO(sb *models.Sandbox) (sandboxDTO, error) {
+	metadata, err := service.SavedMetadata(sb)
+	if err != nil {
+		return sandboxDTO{}, err
 	}
 	dto := sandboxDTO{
-		ID:           sb.ID,
-		Name:         sb.Name,
-		Status:       sb.Status,
-		Image:        sb.Image,
-		Namespace:    sb.Namespace,
-		Error:        sb.Error,
-		Endpoints:    named,
-		Labels:       sb.Labels(),
-		EnvKeys:      make([]string, 0),
-		WorkspaceDir: h.svc.WorkspaceDir(sb),
+		RuntimeBinding: metadata.RuntimeBinding,
+		ID:             sb.ID,
+		Name:           sb.Name,
+		Status:         sb.Status,
+		Image:          sb.Image,
+		Namespace:      sb.Namespace,
+		Error:          sb.Error,
+		Labels:         metadata.Labels,
+		EnvKeys:        metadata.EnvKeys,
+		WorkspaceDir:   metadata.WorkspaceDir,
 	}
-	for key := range sb.Env() {
-		dto.EnvKeys = append(dto.EnvKeys, key)
-	}
-	sort.Strings(dto.EnvKeys)
 	if sb.CPUCores > 0 || sb.MemoryMB > 0 || sb.DiskGi > 0 {
 		dto.Resources = &resourceDTO{
 			CPUCores: sb.CPUCores,
@@ -125,57 +107,70 @@ func (h *Handler) toDTO(sb *models.Sandbox) sandboxDTO {
 			DiskGi:   sb.DiskGi,
 		}
 	}
-	return dto
+	return dto, nil
+}
+
+func (h *Handler) writeSandbox(c *gin.Context, status int, sb *models.Sandbox) {
+	dto, err := h.toDTO(sb)
+	if err != nil {
+		h.notFoundOr500(c, err)
+		return
+	}
+	c.JSON(status, dto)
+}
+
+// serviceRequest flattens the resource limits after profile resolution.
+func (body createSandboxBody) serviceRequest() service.CreateRequest {
+	var cfg *driver.ConfigInject
+	if body.Config != nil {
+		cfg = &driver.ConfigInject{
+			ConfigRoot: body.Config.ConfigRoot,
+			HostPath:   body.Config.HostPath,
+			BundleURL:  body.Config.BundleURL,
+			Headers:    body.Config.Headers,
+		}
+	}
+	create := service.CreateRequest{
+		Image:        body.Image,
+		Provider:     body.Provider,
+		Env:          body.Env,
+		Labels:       body.Labels,
+		WorkspaceDir: body.WorkspaceDir,
+		Mounts:       body.Mounts,
+		Config:       cfg,
+	}
+	if body.Resources != nil {
+		create.CPUCores = body.Resources.CPUCores
+		create.MemoryMB = body.Resources.MemoryMB
+		create.DiskGi = body.Resources.DiskGi
+	}
+	return create
 }
 
 // Create handles POST /sandboxes.
 func (h *Handler) Create(c *gin.Context) {
-	var req createRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
+	var body createSandboxBody
+	if err := c.ShouldBindJSON(&body); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
-	if req.Profile != "" {
-		profile, ok := h.profiles[req.Profile]
+	if body.Profile != "" {
+		profile, ok := h.profiles[body.Profile]
 		if !ok || strings.TrimSpace(profile.Image) == "" {
 			c.JSON(http.StatusBadRequest, gin.H{"error": "unknown sandbox environment profile"})
 			return
 		}
-		if req.Image != "" && req.Image != profile.Image {
+		if body.Image != "" && body.Image != profile.Image {
 			c.JSON(http.StatusBadRequest, gin.H{"error": "image conflicts with sandbox environment profile"})
 			return
 		}
-		req.Image = profile.Image
+		body.Image = profile.Image
 	}
-	var cfg *driver.ConfigInject
-	if req.Config != nil {
-		cfg = &driver.ConfigInject{
-			ConfigRoot: req.Config.ConfigRoot,
-			HostPath:   req.Config.HostPath,
-			BundleURL:  req.Config.BundleURL,
-			Headers:    req.Config.Headers,
-		}
-	}
-	create := service.CreateRequest{
-		Image:        req.Image,
-		Provider:     req.Provider,
-		Env:          req.Env,
-		Labels:       req.Labels,
-		WorkspaceDir: req.WorkspaceDir,
-		Ports:        req.Ports,
-		Mounts:       req.Mounts,
-		Config:       cfg,
-	}
-	if req.Resources != nil {
-		create.CPUCores = req.Resources.CPUCores
-		create.MemoryMB = req.Resources.MemoryMB
-		create.DiskGi = req.Resources.DiskGi
-	}
-	sb, err := h.svc.Create(c.Request.Context(), create)
+	record, err := h.svc.Create(c.Request.Context(), body.serviceRequest())
 	if err != nil {
-		// validation errors (bad resource bounds) are client faults
+		// Input validation errors are client faults.
 		status := http.StatusInternalServerError
-		if isClientResourceError(err) {
+		if errors.Is(err, service.ErrWorkspaceDir) || isClientResourceError(err) {
 			status = http.StatusBadRequest
 			log.Warn().Err(err).Msg("create sandbox rejected")
 		} else {
@@ -184,8 +179,8 @@ func (h *Handler) Create(c *gin.Context) {
 		c.JSON(status, gin.H{"error": err.Error()})
 		return
 	}
-	log.Info().Str("sandbox_id", sb.ID).Str("image", sb.Image).Msg("sandbox create accepted")
-	c.JSON(http.StatusAccepted, h.toDTO(sb))
+	log.Info().Str("sandbox_id", record.ID).Str("image", record.Image).Msg("sandbox create accepted")
+	h.writeSandbox(c, http.StatusAccepted, record)
 }
 
 func isClientResourceError(err error) bool {
@@ -215,7 +210,12 @@ func (h *Handler) List(c *gin.Context) {
 	}
 	out := make([]sandboxDTO, 0, len(items))
 	for i := range items {
-		out = append(out, h.toDTO(&items[i]))
+		dto, err := h.toDTO(&items[i])
+		if err != nil {
+			h.notFoundOr500(c, err)
+			return
+		}
+		out = append(out, dto)
 	}
 	c.JSON(http.StatusOK, gin.H{"sandboxes": out})
 }
@@ -243,7 +243,7 @@ func (h *Handler) Get(c *gin.Context) {
 		h.notFoundOr500(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, h.toDTO(sb))
+	h.writeSandbox(c, http.StatusOK, sb)
 }
 
 // Start handles POST /sandboxes/:id/start.
@@ -261,6 +261,34 @@ func (h *Handler) Start(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"status": "starting"})
+}
+
+// PrepareFileStop returns an offer without changing workload state.
+func (h *Handler) PrepareFileStop(c *gin.Context) {
+	ticket, seal, err := h.svc.PrepareFileStop(c.Request.Context(), c.Param("id"))
+	if err != nil {
+		h.notFoundOr500(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"ticket": ticket, "seal": seal})
+}
+
+// ConfirmFileStop releases only the workload observed during preparation.
+func (h *Handler) ConfirmFileStop(c *gin.Context) {
+	var opts struct {
+		Ticket     string `json:"ticket"`
+		BackupKeep int    `json:"backupKeep"`
+	}
+	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 1024)
+	if err := c.ShouldBindJSON(&opts); err != nil || opts.BackupKeep < 1 || opts.Ticket == "" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid file release"})
+		return
+	}
+	if err := h.svc.ConfirmFileStop(c.Request.Context(), c.Param("id"), opts.BackupKeep, opts.Ticket); err != nil {
+		h.notFoundOr500(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"status": "stopped"})
 }
 
 // Stop handles POST /sandboxes/:id/stop.
@@ -289,16 +317,35 @@ func (h *Handler) Destroy(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"status": "destroyed"})
 }
 
+// Read exactly one explicit decision. Decoding into a bool field would
+// accept missing, null or duplicate keys and could silently discard a volume.
+func readPreserveData(body io.Reader) (bool, bool) {
+	d := json.NewDecoder(body)
+	if tok, err := d.Token(); err != nil || tok != json.Delim('{') {
+		return false, false
+	}
+	if key, err := d.Token(); err != nil || key != "preserveData" {
+		return false, false
+	}
+	value, err := d.Token()
+	preserve, ok := value.(bool)
+	if err != nil || !ok {
+		return false, false
+	}
+	if tok, err := d.Token(); err != nil || tok != json.Delim('}') {
+		return false, false
+	}
+	_, err = d.Token()
+	return preserve, errors.Is(err, io.EOF)
+}
+
 // Reinstall handles POST /sandboxes/:id/reinstall.
-// Body: {"preserveData": true} — keep PVC/volumes; false or omit wipes data volumes.
 func (h *Handler) Reinstall(c *gin.Context) {
-	var req struct {
-		PreserveData bool `json:"preserveData"`
+	preserve, ok := readPreserveData(http.MaxBytesReader(c.Writer, c.Request.Body, 1024))
+	if !ok {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "expected a single preserveData boolean"})
+		return
 	}
-	if err := c.ShouldBindJSON(&req); err != nil && !errors.Is(err, io.EOF) {
-		log.Warn().Err(err).Str("sandbox_id", c.Param("id")).Msg("reinstall body parse failed; using defaults")
-	}
-	preserve := req.PreserveData
 
 	if err := h.svc.Reinstall(c.Request.Context(), c.Param("id"), preserve); err != nil {
 		h.notFoundOr500(c, err)
@@ -327,47 +374,6 @@ func (h *Handler) Status(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"status": string(st)})
 }
 
-// Host handles GET /sandboxes/:id/hosts/:port.
-func (h *Handler) Host(c *gin.Context) {
-	port, err := strconv.Atoi(c.Param("port"))
-	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid port"})
-		return
-	}
-	addr, err := h.svc.Host(c.Request.Context(), c.Param("id"), port)
-	if err != nil {
-		if errors.Is(err, service.ErrEndpointNotFound) {
-			c.JSON(http.StatusNotFound, gin.H{"error": err.Error()})
-			return
-		}
-		h.notFoundOr500(c, err)
-		return
-	}
-	c.JSON(http.StatusOK, gin.H{"port": port, "address": addr})
-}
-
-// PublishPort handles POST /sandboxes/:id/ports {port:N} — k8s Service mapping.
-func (h *Handler) PublishPort(c *gin.Context) {
-	var req struct {
-		Port int `json:"port"`
-	}
-	if err := c.ShouldBindJSON(&req); err != nil || req.Port < 1 || req.Port > 65535 {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid port"})
-		return
-	}
-	addr, err := h.svc.PublishPort(c.Request.Context(), c.Param("id"), req.Port)
-	if err != nil {
-		if errors.Is(err, service.ErrEndpointNotFound) {
-			c.JSON(http.StatusNotFound, gin.H{"error": err.Error()})
-			return
-		}
-		h.notFoundOr500(c, err)
-		return
-	}
-	c.JSON(http.StatusOK, gin.H{"port": req.Port, "address": addr})
-}
-
-// Logs handles GET /sandboxes/:id/logs?tail= — synchronous PID1 stdout/stderr.
 func (h *Handler) Logs(c *gin.Context) {
 	tail := 5000
 	if raw := strings.TrimSpace(c.Query("tail")); raw != "" {

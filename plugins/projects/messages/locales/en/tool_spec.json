@@ -1,0 +1,3 @@
+{
+  "workspace_create": "Prepare a workspace in the current project. Reuse requestId on retries. Omit repos to use the current workspace’s ready repositories, or use [] for none. Each baseRef accepts a branch or commit and defaults to main, falling back to the repository default. Omit branch to derive a new branch from the workspace name. Each repository is required by default. Set required to false for optional repositories. If all checkouts fail, work pauses. No conversation or task is sent."
+}

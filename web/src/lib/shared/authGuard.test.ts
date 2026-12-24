@@ -3,17 +3,18 @@ import { defineComponent } from 'vue'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { flushPromises } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { getAuthState, useAuth } from '../composables/useAuth'
+import { getAuthState, useAuth } from '../../plugins/api/composables/useAuth'
 
 const me = vi.fn()
 
-vi.mock('@/lib/api/api', () => ({
+vi.mock('@plugins/identity/web/contracts/client', () => ({
   authApi: {
     me: (...args: unknown[]) => me(...args),
+    logout: async () => {},
   },
 }))
 
-import { installAuthGuard, isFramed } from './authGuard'
+import { installAuthGuard, isFramed, signOut } from './authGuard'
 
 function resetAuth() {
   const s = getAuthState()
@@ -72,6 +73,61 @@ describe('installAuthGuard', () => {
     expect(me).not.toHaveBeenCalled()
     expect(getAuthState().ready).toBe(true)
     expect(router.currentRoute.value.path).toBe('/dashboard')
+  })
+
+  it.each(['/login?redirect=/dashboard', '/dashboard'])('ignores a delayed probe from %s after navigation', async (initial) => {
+    const router = createRouter({
+      history: createMemoryHistory(),
+      routes: [
+        { path: '/login', name: 'login', component: {}, meta: { public: true } },
+        { path: '/dashboard', component: {} },
+        { path: '/settings', component: {} },
+      ],
+    })
+    let settle!: () => void
+    me.mockImplementationOnce(() => new Promise((resolve, reject) => {
+      settle = () => initial.startsWith('/login') ? resolve({ username: 'old' }) : reject(new Error('offline'))
+    })).mockResolvedValue({ username: 'current', expires_at: '2099' })
+    installAuthGuard(router)
+    await router.push(initial)
+    await router.push('/settings')
+    await flushPromises()
+    expect(getAuthState().user?.username).toBe('current')
+    settle()
+    await flushPromises()
+    expect(router.currentRoute.value.fullPath).toBe('/settings')
+    expect(getAuthState().user?.username).toBe('current')
+  })
+
+  it('discards an earlier probe after sign-out even before navigation', async () => {
+    const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/dashboard', component: {} }] })
+    let finish!: () => void
+    me.mockImplementationOnce(() => new Promise(resolve => { finish = () => resolve({ username: 'old' }) }))
+    installAuthGuard(router)
+    await router.push('/dashboard')
+    await signOut()
+    finish()
+    await flushPromises()
+    expect(getAuthState().user).toBeNull()
+  })
+
+  it.each([true, false])('preserves the intended query when login resolves with cached user %s', async cached => {
+    if (cached) useAuth().setUser({ username: 'u', expiresAt: 't' })
+    else me.mockResolvedValue({ username: 'u', expires_at: 't' })
+    const component = { template: '<div />' }
+    const router = createRouter({
+      history: createMemoryHistory(),
+      routes: [
+        { path: '/login', name: 'login', component, meta: { public: true } },
+        { path: '/conversations/:id', component },
+      ],
+    })
+    installAuthGuard(router)
+    const redirect = '/conversations/r1?focus=reply&tab=artifacts#latest'
+    await router.push({ path: '/login', query: { redirect } })
+    await flushPromises()
+    expect(router.currentRoute.value.fullPath).toBe(redirect)
+    expect(me).toHaveBeenCalledTimes(cached ? 0 : 1)
   })
 
   it('login stays non-blocking and uses string authRedirectPath', async () => {

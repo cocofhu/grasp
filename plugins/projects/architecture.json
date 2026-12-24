@@ -1,0 +1,37 @@
+{
+  "modules": {
+    "repositories": {
+      "dir": "repositories",
+      "layer": "domain",
+      "context": "平台通用",
+      "summary": "Git 仓库目录",
+      "routes": [
+        "/api/repositories"
+      ]
+    },
+    "projects": {
+      "dir": "workspaces",
+      "layer": "domain",
+      "context": "会话与消息",
+      "summary": "项目、工作区与多仓库工作树",
+      "routes": [
+        "/api/projects"
+      ],
+      "deps": [
+        "repositories"
+      ]
+    }
+  },
+  "packages": {
+    "routes": "http",
+    "repositories/httpapi": "http",
+    ".": "root",
+    "lifecycle": "lifecycle",
+    "repositories/api/reporef": "platform",
+    "repositories/repositorytest": "testkit",
+    "tools": "mcp",
+    "workspaces/api/workspace": "platform",
+    "messages": "platform",
+    "api/errcodes": "platform"
+  }
+}

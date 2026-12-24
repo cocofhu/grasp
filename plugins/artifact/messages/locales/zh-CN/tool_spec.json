@@ -1,0 +1,22 @@
+{
+  "list_artifacts": "列出本会话中的产物。",
+  "read_artifact": "读取本会话内指定名称的产物。",
+  "read_artifact_name": "产物文件名",
+  "send_artifact": "将当前会话中有权读取的产物发送给用户。消息固定引用该版本，重复调用会去重。",
+  "send_artifact_artifact_id": "产物ID",
+  "send_artifact_caption": "可选说明",
+  "send_artifact_revision": "可选版本，缺省当前版本",
+  "send_file": "把当前沙箱工作区中的文件发送给当前对话的用户。平台导入文件并登记消息附件，支持图片、音视频、PDF及其他文件。只传文件路径，禁止内联base64；重复发送同一版本会去重。",
+  "send_file_caption": "可选文件说明",
+  "send_file_name": "可选显示文件名",
+  "send_file_path": "当前沙箱内文件路径，建议相对工作区",
+  "set_artifact_preview": "将本会话中已有的产物固定到预览面板。",
+  "set_artifact_preview_name": "要预览的产物名(必填,须已存在)",
+  "upload_file_artifact": "把沙箱中的文件导入当前会话并返回产物 ID 和版本。文件不会自动发送给用户。",
+  "upload_file_artifact_name": "可选产物文件名",
+  "upload_file_artifact_path": "当前沙箱内文件路径",
+  "write_artifact": "在当前会话中保存文本产物并返回产物 ID。上传图片请使用 artifact-upload。",
+  "write_artifact_content": "产物完整文本内容;禁止内联图片 base64 或 data:image/...",
+  "write_artifact_kind": "可选:markdown|json|yaml|html|text,默认按扩展名推断;图片请用 artifact-upload,不要用本工具传图",
+  "write_artifact_name": "产物文件名,如 design.md / result.json / page.html"
+}

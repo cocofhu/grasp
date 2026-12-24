@@ -76,7 +76,7 @@ func TestRecoveryStatePreservesCaptureRestoreAndCleanupAcrossRestart(t *testing.
 				t.Fatal(err)
 			}
 			got := d.entries[r.ID].record
-			if got.Version != 2 || got.BackupKeep != r.BackupKeep || got.CaptureName != r.CaptureName || got.LatestSnapshotID != r.LatestSnapshotID || !reflect.DeepEqual(got.Restore, r.Restore) || !reflect.DeepEqual(got.RecoveryPoints, r.RecoveryPoints) {
+			if got.Version != 3 || got.BackupKeep != r.BackupKeep || got.CaptureName != r.CaptureName || got.LatestSnapshotID != r.LatestSnapshotID || !reflect.DeepEqual(got.Restore, r.Restore) || !reflect.DeepEqual(got.RecoveryPoints, r.RecoveryPoints) {
 				t.Fatal("journal reload lost the pending capture/restore/cleanup intent")
 			}
 		})

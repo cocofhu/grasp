@@ -52,8 +52,8 @@ func TestAgentExitDetachesBeforeReapingAndDoesNotDisturbReconnect(t *testing.T) 
 	oldCtx, oldCancel := context.WithCancel(context.Background())
 	defer oldCancel()
 	b.agentCtx, b.agentCancel = oldCtx, oldCancel
-	b.evLog.append(json.RawMessage(`{"type":"prompt_begin","promptText":"failed turn"}`))
-	b.userDoneBuf.appendDone(PromptQueueEntry{ID: "old-turn", Content: "failed turn"})
+	b.evLog.append(json.RawMessage(`{"op":"event","opId":"old-turn","data":{"type":"prompt_begin","text":"failed turn"}}`))
+	b.userDoneBuf.appendDone(PromptQueueEntry{OpID: "old-turn", Text: "failed turn"})
 	c := dialBridge(t, b)
 	finished := make(chan struct{})
 	go func() { b.watchAgentConn(old); close(finished) }()
@@ -70,7 +70,7 @@ func TestAgentExitDetachesBeforeReapingAndDoesNotDisturbReconnect(t *testing.T) 
 	if len(b.evLog.snapshot()) != 1 || len(b.userDoneBuf.snapshotDone()) != 1 {
 		t.Fatal("unexpected exit erased the conversation evidence")
 	}
-	if err := b.ChatWithLimits("must reject", "bad", "chat", nil, 0, 0); err == nil {
+	if err := b.ChatWithLimits("must reject", Operation{OpID: "bad"}, "chat", nil, 0, 0); err == nil {
 		t.Fatal("chat accepted an unavailable session")
 	}
 	newCtx, newCancel := context.WithCancel(context.Background())
@@ -128,7 +128,7 @@ func TestClosedSessionRejectedBeforeWatcherRuns(t *testing.T) {
 	if b.Session() != nil || b.info("").Connected {
 		t.Fatal("closed session still advertised as connected")
 	}
-	if err := b.ChatWithLimits("hello", "closed", "chat", nil, 0, 0); err == nil {
+	if err := b.ChatWithLimits("hello", Operation{OpID: "closed"}, "chat", nil, 0, 0); err == nil {
 		t.Fatal("closed session accepted another prompt")
 	}
 	if n, _, _ := b.PromptQueueInfo(); n != 0 {
@@ -271,7 +271,7 @@ func TestBridgeRecoversAfterACPProtocolFailure(t *testing.T) {
 	if _, err := b.EnsureAgent("", "", nil, nil); err != nil {
 		t.Fatal(err)
 	}
-	if err := b.ChatWithLimits("first turn", "bad", "chat", nil, 0, 0); err != nil {
+	if err := b.ChatWithLimits("first turn", Operation{OpID: "bad"}, "chat", nil, 0, 0); err != nil {
 		t.Fatal(err)
 	}
 	awaitSignal(t, watcherDone)
@@ -283,16 +283,15 @@ func TestBridgeRecoversAfterACPProtocolFailure(t *testing.T) {
 	if _, err := b.EnsureAgent("", "", nil, nil); err != nil {
 		t.Fatal(err)
 	}
-	if err := b.ChatWithLimits("retry explicitly", "good", "chat", nil, 0, 0); err != nil {
+	if err := b.ChatWithLimits("retry explicitly", Operation{OpID: "good"}, "chat", nil, 0, 0); err != nil {
 		t.Fatal(err)
 	}
 	waitIdle(t, b)
 	for _, raw := range b.evLog.snapshot() {
 		var ev struct {
-			Type       string `json:"type"`
-			StopReason string `json:"stopReason"`
+			Data struct{ Type, StopReason string }
 		}
-		if json.Unmarshal(raw, &ev) == nil && ev.Type == "prompt_done" && ev.StopReason == "end_turn" {
+		if json.Unmarshal(raw, &ev) == nil && ev.Data.Type == "prompt_done" && ev.Data.StopReason == "end_turn" {
 			return
 		}
 	}
@@ -326,7 +325,7 @@ func TestAgentExitMidTurnFailsTheTurn(t *testing.T) {
 	defer cancel()
 	b.agentCtx, b.agentCancel = ctx, cancel
 	c := dialBridge(t, b)
-	if err := b.ChatWithLimits("work", "op-A", "chat", nil, 0, 0); err != nil {
+	if err := b.ChatWithLimits("work", Operation{OpID: "op-A"}, "chat", nil, 0, 0); err != nil {
 		t.Fatal(err)
 	}
 	awaitSignal(t, sess.started)
@@ -342,7 +341,7 @@ func TestAgentExitMidTurnFailsTheTurn(t *testing.T) {
 		t.Fatal("turn did not end when its agent exited")
 	}
 	readUntil(t, c, func(f wsFrame) bool {
-		return f.Op == "error" && f.OpID == "op-A" && strings.Contains(f.Message, "意外退出")
+		return f.Op == "error" && f.OpID == "op-A" && strings.Contains(f.Message, "exited unexpectedly")
 	})
 	awaitSignal(t, watched)
 }

@@ -1,13 +1,11 @@
 import type { Component } from 'vue'
 
-export type ConversationSurface = 'conversation' | 'solo' | 'run-detail' | 'clarify'
+export type ConversationSurface = 'conversation'
 
 /** The workspace a conversation surface shows. A turn id narrows it to one completed turn. */
 export type ConversationWorkspaceTarget = {
-  kind: 'solo' | 'run'
+  kind: 'conversation'
   id: string
-  nodeId?: string
-  iteration?: number
   turnId?: string
 }
 
@@ -15,8 +13,6 @@ export type ConversationWorkspace = {
   target: ConversationWorkspaceTarget
   /** Changes when the host's session state may have changed the workspace. */
   revision?: string
-  /** Display names for the workspaces of a run, keyed by node id. */
-  workspaceLabels?: Record<string, string>
 }
 
 /** What a host tells feature widgets. A widget without the data it needs stays hidden. */

@@ -1,4 +1,4 @@
-# 构建上下文 = 仓库根(server/Dockerfile 需要 server/ + web/)。
+# 构建上下文 = 仓库根(deploy/grasp/Dockerfile 使用仓库根目录)。
 # 只保留构建二进制与前端产物所需内容,其余排除以缩小上下文。
 .git
 .gitignore
@@ -6,7 +6,9 @@
 # 依赖与构建产物(镜像内会重新拉取/构建)
 **/node_modules/
 web/dist/
-server/.cache/
+deploy/grasp/config.yaml
+server/config.yaml
+docs/media/
 **/*_test.go
 
 # 运行期数据 / 二进制
@@ -17,6 +19,8 @@ server/grasp-server
 
 # 网关源码(由 sandbox-gateway/Dockerfile 单独构建);沙箱运行时包源码需要进上下文
 sandbox-gateway/
+!sandbox-gateway/link
+!sandbox-gateway/link/**
 !sandbox-gateway/sandbox
 !sandbox-gateway/sandbox/**
 !sandbox-gateway/scripts
@@ -25,14 +29,11 @@ sandbox-gateway/scripts/**
 
 # 本地开发数据
 .devdata/
+.localdata/
+.localdata-e2e/
+**/postgres.env
 .env
 .github/
 
-# 文档缩小上下文；但 go:embed 依赖的 .md 必须进镜像
+# Keep documentation out of the image build context.
 **/*.md
-!server/internal/sandboxgw/confighome/skills_embed/
-!server/internal/sandboxgw/confighome/skills_embed/**/*.md
-!server/internal/services/first_install_embed/
-!server/internal/services/first_install_embed/**/*.md
-!server/internal/agentcatalog/internal/app/team_embed/
-!server/internal/agentcatalog/internal/app/team_embed/**/*.md

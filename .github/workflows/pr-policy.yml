@@ -60,4 +60,16 @@ jobs:
           if git cat-file -e "${oasdiff_ref}:.github/scripts/oasdiff-connect.py" 2>/dev/null; then
             git show "${oasdiff_ref}:.github/scripts/oasdiff-connect.py" > "$tools_dir/oasdiff-connect.py"
           fi
+          if git cat-file -e "${oasdiff_ref}:.github/scripts/oasdiff-plugins.py" 2>/dev/null; then
+            git show "${oasdiff_ref}:.github/scripts/oasdiff-plugins.py" > "$tools_dir/oasdiff-plugins.py"
+          elif git cat-file -e "${PR_CANDIDATE}:plugins/http/openapi/document.yaml" 2>/dev/null; then
+            # Bootstrap the new input layout only. Keep the comparator, downloader
+            # and CONNECT policy from the base branch, and leave the checkout intact.
+            git show "${PR_CANDIDATE}:.github/scripts/oasdiff-plugins.py" > "$tools_dir/oasdiff-plugins.py"
+            objects="$(git rev-parse --path-format=absolute --git-path objects)"
+            mkdir "$tools_dir/objects"
+            export GIT_ALTERNATE_OBJECT_DIRECTORIES="$objects"
+            export GIT_OBJECT_DIRECTORY="$tools_dir/objects"
+            PR_CANDIDATE="$(python3 -I "$tools_dir/oasdiff-plugins.py" "$PR_CANDIDATE" --legacy)"
+          fi
           bash "$tools_dir/oasdiff.sh" "$PR_BASE" "$PR_CANDIDATE"

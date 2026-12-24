@@ -1,19 +1,18 @@
 <script setup lang="ts">
+import { signOut } from '@/lib/shared/authGuard'
 import { computed } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import AppSidebarNav from './AppSidebarNav.vue'
-import BrandCharacterMark from './BrandCharacterMark.vue'
-import BrandLogo from './BrandLogo.vue'
+import BrandCharacterMark from '../ui/BrandCharacterMark.vue'
+import BrandLogo from '../ui/BrandLogo.vue'
 import ShellChromeControls from './ShellChromeControls.vue'
 import Icon from '../ui/Icon.vue'
 import SidebarAccountMenu from './SidebarAccountMenu.vue'
-import { authApi } from '@/lib/api/api'
-import { useAuth } from '@/lib/composables/useAuth'
-import { clearAllEmbedSessions } from '@/lib/inbox/embedChat'
-import { isRunSectionPath, isHomeSectionPath, sidebarNavGroups } from '@/data/sidebarNav'
-import { useSidebarNavigation } from '@/lib/composables/useSidebarNavigation'
-import { useBreakpoint } from '@/lib/composables/useBreakpoint'
+import { useAuth } from '@/plugins/api/composables/useAuth'
+import { isHomeSectionPath, sidebarNavGroups } from '@/data/sidebarNav'
+import { useSidebarNavigation } from '@/plugins/api/composables/useSidebarNavigation'
+import { useBreakpoint } from '@/plugins/api/composables/useBreakpoint'
 import {
   focusDesktopNavControl,
   hideDesktopSidebar,
@@ -23,7 +22,7 @@ import {
 const { t } = useI18n()
 const router = useRouter()
 const route = useRoute()
-const { user, clearUser } = useAuth()
+const { user } = useAuth()
 const { isMobile } = useBreakpoint()
 const { settingsChrome, settingsToggleTo, requestMode } = useSidebarNavigation()
 const railItems = sidebarNavGroups[0]?.items.filter((item) => item.to !== '/settings') ?? []
@@ -31,7 +30,6 @@ const railItems = sidebarNavGroups[0]?.items.filter((item) => item.to !== '/sett
 function isRailActive(to: string) {
   if (settingsChrome.value) return false
   if (to === '/dashboard' && isHomeSectionPath(route.path)) return true
-  if (to === '/runs') return isRunSectionPath(route.path)
   return route.path === to || route.path.startsWith(to + '/')
 }
 
@@ -41,13 +39,7 @@ const initials = computed(() => {
 })
 
 async function logout() {
-  try {
-    await authApi.logout()
-  } catch {
-    // ignore — cookie cleared server-side when possible
-  }
-  clearUser()
-  clearAllEmbedSessions()
+  await signOut()
   await router.push('/login')
 }
 
@@ -83,7 +75,7 @@ async function onHideNav() {
         :title="t(item.labelKey)"
         :aria-current="isRailActive(item.to) ? 'page' : undefined"
       >
-        <Icon :name="item.to === '/dashboard' ? 'home-start' : item.icon" :size="20" />
+        <Icon :name="item.icon" :size="20" />
       </RouterLink>
       <div class="sidebar-app-rail__bottom">
         <RouterLink
@@ -229,7 +221,7 @@ async function onHideNav() {
 }
 .sidebar-footer :deep([data-testid="lang-select-trigger"]),
 .sidebar-footer :deep([data-testid="shell-theme-toggle"]),
-.sidebar-footer :deep([data-testid="run-notifications-bell"]) {
+.sidebar-footer :deep([data-testid="session-notifications-bell"]) {
   border-radius: 8px;
   color: rgb(var(--c-txt2));
 }

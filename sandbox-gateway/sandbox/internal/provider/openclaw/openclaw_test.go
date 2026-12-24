@@ -49,27 +49,14 @@ func TestOpenclawWholeDocumentWithLogPreamble(t *testing.T) {
 	}
 }
 
-func TestOpenclawNDJSONFallback(t *testing.T) {
+func TestOpenclawRejectsNonResultOutput(t *testing.T) {
 	c := &codec{}
-	stream := strings.Join([]string{
-		`{"type":"text","sessionId":"s1","text":"streamed"}`,
-		`{"type":"tool_use","tool":"bash","callId":"c1","input":{"cmd":"ls"}}`,
-		`{"type":"tool_result","callId":"c1","text":"out"}`,
-		`{"type":"step_finish","usage":{"inputTokens":5,"outputTokens":6}}`,
-	}, "\n")
-	r := c.ParseAll([]byte(stream))
-	if r.SessionID != "s1" {
-		t.Fatalf("session id = %q, want s1", r.SessionID)
-	}
-	var kinds []oneshot.MsgKind
-	for _, m := range r.Msgs {
-		kinds = append(kinds, m.Kind)
-	}
-	if len(kinds) != 3 {
-		t.Fatalf("expected text+tooluse+toolresult, got %+v", r.Msgs)
-	}
-	if r.Usage["openclaw"].InputTokens != 5 || r.Usage["openclaw"].OutputTokens != 6 {
-		t.Fatalf("usage = %+v", r.Usage)
+	for _, output := range []string{"", "startup failed", "{}", `{"type":"text","text":"partial"}
+{"type":"step_finish"}`} {
+		r := c.ParseAll([]byte(output))
+		if r.StopReason != "failed" || len(r.Msgs) != 1 || r.Msgs[0].Kind != oneshot.KindError {
+			t.Fatalf("unexpected parse result for %q: %+v", output, r)
+		}
 	}
 }
 

@@ -2,7 +2,7 @@
 
 Report vulnerabilities privately through GitHub
 [Private vulnerability reporting](https://docs.github.com/en/code-security/security-advisories/guidance-on-reporting-and-writing-information-about-vulnerabilities/privately-reporting-a-security-vulnerability)
-on [github.com/cocofhu/approving](https://github.com/cocofhu/approving).
+on [github.com/cocofhu/grasp](https://github.com/cocofhu/grasp).
 
 Do not disclose suspected vulnerabilities in public issues, pull requests,
 discussions, logs, or screenshots.
@@ -19,19 +19,18 @@ security fixes until a longer support matrix is published.
 - Coordinated disclosure: agree on a public date after a fix or mitigation is
   available, or after a reasonable remediation window
 
-## Workflow sessions and preview access
+## Project and session access
 
-Only the initiator and administrators can operate a workflow session.
-Other workspace members have read-only access. Administrator actions are
-audited. The signed-in preview drawer uses a short-lived, single-use ticket
-bound to the account and session. It checks access to the current sandbox.
-Treat tickets and session credentials as secrets and keep them out of URLs
-in reports, logs and screenshots.
+Treat a project as a shared filesystem. Sessions in it may read each other's
+files and use the same toolchain. A Git worktree separates edits but does
+not isolate untrusted code. Keep workloads with different trust requirements
+in separate sandboxes. Treat preview tickets and session credentials as secrets
+and keep them out of reports, logs and screenshots.
 
-Public workflow approval and preview links stop working after the upgrade.
-Restoring a pre-upgrade database can restore old credentials as well. Check
-and revoke any remaining links before reopening access after a rollback.
-See the [upgrade and rollback guide](docs/dev/workflow-session-upgrade.md).
+This release requires a fresh database and separate storage. Keep the
+previous deployment's database, files and keys together. Before reopening
+access after rollback, review any credentials and links the old version can
+restore. See the [deployment and rollback guide](docs/dev/project-release.md).
 
 ## Safe harbor
 
@@ -46,35 +45,17 @@ We will not pursue legal action against researchers who:
 
 ## Sandbox data-plane trust boundary (CDP / noVNC)
 
-Unauthenticated Chromium CDP (`:9222`, socat) and noVNC/websockify (`:6080`,
-`x11vnc -nopw`) must not be reachable from users or untrusted networks.
+The sandbox starts Chromium CDP and the VNC WebSocket bridge on loopback.
+Keep these services private. They carry browser state and desktop input.
 
-- **Users** reach the desktop only through Grasp WebSocket proxies:
-  `/sandbox-vnc/:sandboxId/ws` (one desktop per sandbox; app ports are pages
-  on it).
-  When platform Auth is injected (always on outside local-demo), these require
-  a valid session cookie. Auth checks **Session validity only** — it does **not**
-  check sandbox or run ownership; any logged-in user who knows the URL can
-  connect. The UI does not expose or copy direct `cdp` / `novnc` addresses.
-- **session / ide / ssh** may still be published. They use their own passwords
-  or SSH keys (`ROOT_PASSWORD` / `SSH_KEY` / IDE password). Direct CDP/noVNC
-  is not a substitute.
-- **Grasp** can dial private CDP/noVNC directly from the provider network, or
-  use the opt-in authenticated gateway TCP transport from outside that network.
-  Its local adapter binds loopback only. The gateway resolves the target from
-  a known sandbox and declared guest port; client-supplied hosts/URLs and
-  browser Origin requests are rejected. v2 transport requires explicit API-key
-  authentication even when legacy v1 auth is disabled. Gateway keys stay on
-  servers; browser session and preview-origin authorization remain unchanged.
-- **Residual risk**: pods on the same cluster / Docker network can still reach
-  `:9222` / `:6080`. This change does not add NetworkPolicy.
-- **Docker inventory**: already-running containers keep their existing `-p`
-  mappings until TTL expiry or Reinstall. Old `host:9222` / `host:6080`
-  bookmarks becoming unreachable is an **expected breaking change**.
-- **Kubernetes inventory**: existing `*-lb` Services that still list 9222/6080
-  stay exposed until gateway **startup reconcile** (`ReconcileOnStartup`),
-  `Start`, or `Reinstall` updates `Spec.Ports`. Until that heal completes, old
-  bookmarks and untrusted scans may still succeed. After converge, Endpoints
-  report ClusterIP DNS for CDP/noVNC; LB Ingress IPs are public ports only.
-- Do not rely on traditional VNC 8-character passwords; isolation is by
-  publish surface + platform Session, not RFB auth.
+- Browsers use the Grasp desktop endpoint at `/sandbox-vnc/:sandboxId/ws`.
+  The desktop handler checks the login session when authentication is
+  enabled. It does not enforce a separate sandbox ownership check.
+- Runner manages resources. Each project Runtime establishes a separate
+  authenticated WebSocket to Grasp. Grasp verifies the pool and allocation
+  before opening a stream for a named service on that connection.
+- Session and IDE traffic use private Unix sockets inside the sandbox.
+  SSH starts on demand. The reference drivers publish no sandbox ports.
+  Keep the Grasp host's loopback adapters private as well.
+- During a fresh deployment, review older containers and Kubernetes Services
+  separately. New registrations leave their port mappings unchanged.

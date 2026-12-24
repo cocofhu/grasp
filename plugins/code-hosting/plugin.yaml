@@ -1,0 +1,8 @@
+name: code-hosting
+version: 1.0.0
+description: Git host credential rules and GitHub repository references.
+server: true
+service: true
+exports: [code-hosting]
+provides: [code-hosting]
+public: [api, api/gitcredential, hosts, api/gitref]

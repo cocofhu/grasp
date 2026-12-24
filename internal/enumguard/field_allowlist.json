@@ -1,0 +1,4 @@
+{
+  "plugins/agent/credentials/api.CredentialView.ToolID": "凭据视图原样回传存储的工具标识，其中 Git、SSH、MCP、自定义凭据可能包含 AcpBackend 之外的值",
+  "plugins/agent/credentials/internal/store.Credential.ToolID": "凭据表存储编码工具以及 Git、SSH、MCP、自定义凭据的工具标识，必须保留既有的任意取值"
+}

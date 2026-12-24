@@ -1,16 +1,16 @@
 import '../src/styles/global.css'
 import { createApp, h, reactive } from 'vue'
 import { createMemoryHistory, createRouter } from 'vue-router'
-import { i18n } from '../src/lib/shared/i18n'
-import { initLocale, setLocale } from '../src/lib/shared/locale'
-import { setTheme } from '../src/lib/shared/theme'
-import AgentMetaPanel from '../src/components/agent/AgentMetaPanel.vue'
-import AgentEnvPanel from '../src/components/agent/AgentEnvPanel.vue'
-import CliModelSelect from '../src/components/agent/CliModelSelect.vue'
+import { i18n } from '../src/plugins/api/shared/i18n'
+import { initLocale, setLocale } from '../src/plugins/api/shared/locale'
+import { setTheme } from '../src/plugins/api/shared/theme'
+import AgentMetaPanel from '../../plugins/agent/web/components/agent/AgentMetaPanel.vue'
+import AgentEnvPanel from '../../plugins/agent/web/components/agent/AgentEnvPanel.vue'
+import CliModelSelect from '../../plugins/agent/web/components/agent/CliModelSelect.vue'
 import ToastHost from '../src/components/ui/ToastHost.vue'
-import WorkspaceSharedAgentPanel from '../src/components/workspace/WorkspaceSharedAgentPanel.vue'
-import { api } from '../src/lib/api/api'
-import type { CliCatalogModel } from '../src/lib/api/apiTypes'
+import InstallationSharedAgentPanel from '../../plugins/agent/web/components/installation/InstallationSharedAgentPanel.vue'
+import { api } from '../../plugins/agent/web/contracts/client'
+import type { CliCatalogModel } from '../src/plugins/api/transport/apiTypes'
 
 const vr = ['vision', 'reasoning'] as const
 const codexEfforts = ['low', 'medium', 'high', 'xhigh', 'max', 'ultra']
@@ -125,7 +125,7 @@ async function boot() {
   if (model) env.unshift({ k: 'ACP_BRIDGE_MODEL', v: model })
   if (params.get('effort')) env.push({ k: 'ACP_BRIDGE_REASONING_EFFORT', v: params.get('effort')! })
   const draft = reactive({
-    name: 'ImplementAgent',
+    name: 'Assistant',
     acpBackend: backend,
     aiCredentialId: backend === 'codex' ? 'c2' : 'c1',
     openCodeCredentialId: '',
@@ -148,10 +148,10 @@ async function boot() {
         h('div', { class: 'mx-auto flex max-w-[860px] flex-col', 'data-testid': 'harness' }, [
           view === 'meta'
             ? h('div', { class: 'flex h-[900px] flex-col', 'data-testid': 'shot' }, [
-                h(AgentMetaPanel, { draft: draft as never, agentName: 'ImplementAgent' }),
+                h(AgentMetaPanel, { draft: draft as never, agentName: 'Assistant' }),
               ])
             : view === 'shared'
-              ? h('div', { class: 'flex h-[1100px] flex-col', 'data-testid': 'shot' }, [h(WorkspaceSharedAgentPanel)])
+              ? h('div', { class: 'flex h-[1100px] flex-col', 'data-testid': 'shot' }, [h(InstallationSharedAgentPanel)])
             : view === 'env'
               ? h('div', { class: 'flex h-[560px] flex-col', 'data-testid': 'shot' }, [h(AgentEnvPanel, { draft: draft as never })])
               : h('div', { class: 'w-[440px] p-6', 'data-testid': 'shot' }, [

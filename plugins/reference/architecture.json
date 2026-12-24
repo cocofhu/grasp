@@ -1,0 +1,24 @@
+{
+  "modules": {
+    "reference": {
+      "dir": ".",
+      "layer": "app",
+      "context": "会话与消息",
+      "summary": "会话、产物与代码的引用搜索",
+      "routes": [
+        "/api/conversations/references/search",
+        "/api/conversations/:id/references/search",
+        "/embed-api/conversations/:sessionId/references/search"
+      ],
+      "deps": [
+        "conversation"
+      ]
+    }
+  },
+  "packages": {
+    "routes": "http",
+    "tools": "mcp",
+    "messages": "platform",
+    "api/errcodes": "platform"
+  }
+}

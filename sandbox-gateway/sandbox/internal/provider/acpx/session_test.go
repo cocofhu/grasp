@@ -33,7 +33,7 @@ func TestACPXAgentHelperProcess(t *testing.T) {
 	options := func() []any {
 		return []any{
 			map[string]any{"id": "model", "currentValue": model, "options": []any{map[string]any{"value": "m1"}, map[string]any{"value": "m2"}}},
-			map[string]any{"id": "effort", "category": "thought_level", "currentValue": effort, "groups": []any{map[string]any{"group": "g", "options": []any{map[string]any{"value": "low"}, map[string]any{"value": "high"}}}}},
+			map[string]any{"id": "effort", "category": "thought_level", "currentValue": effort, "options": []any{map[string]any{"group": "g", "options": []any{map[string]any{"value": "low"}, map[string]any{"value": "high"}}}}},
 		}
 	}
 	usage := map[string]any{"inputTokens": 30, "outputTokens": 4, "cachedReadTokens": 10, "totalTokens": 34}
@@ -198,7 +198,7 @@ func TestOpenRejectsConfigTheAgentDoesNotOffer(t *testing.T) {
 		"effort": {ReasoningEffort: "max"},
 	} {
 		t.Run(name, func(t *testing.T) {
-			if _, _, err := openHelper(t, Spec{AuthMethodFn: keyAuth, ConfigModel: true}, opts); err == nil || !strings.Contains(err.Error(), "helper 不") {
+			if _, _, err := openHelper(t, Spec{AuthMethodFn: keyAuth, ConfigModel: true}, opts); err == nil || !strings.Contains(err.Error(), "helper does not") {
 				t.Fatalf("err = %v", err)
 			}
 		})

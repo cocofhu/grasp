@@ -32,8 +32,10 @@ const (
 
 // SteerTurn delivers text (and attachments) into the running turn opID and
 // broadcasts op:steer_ack. The returned status is that ack's status.
-func (b *Bridge) SteerTurn(opID, steerID, text string, images []PromptImage) string {
-	status, message := b.steer(strings.TrimSpace(opID), steerID, strings.TrimSpace(text), images)
+func (b *Bridge) SteerTurn(op Operation, steerID, text string, images []PromptImage) string {
+	op.OpID = strings.TrimSpace(op.OpID)
+	opID := op.OpID
+	status, message := b.steer(op, steerID, strings.TrimSpace(text), images)
 	ack := map[string]any{"op": "steer_ack", "steerId": steerID, "turnOpId": opID, "status": status}
 	if message != "" {
 		ack["message"] = message
@@ -43,7 +45,11 @@ func (b *Bridge) SteerTurn(opID, steerID, text string, images []PromptImage) str
 	return status
 }
 
-func (b *Bridge) steer(opID, steerID, text string, images []PromptImage) (status, message string) {
+func (b *Bridge) steer(op Operation, steerID, text string, images []PromptImage) (status, message string) {
+	if !b.controls(op) {
+		return SteerNoTurn, ""
+	}
+	opID := op.OpID
 	if text == "" && len(images) == 0 {
 		return SteerFailed, "empty message"
 	}
@@ -75,7 +81,7 @@ func (b *Bridge) steer(opID, steerID, text string, images []PromptImage) (status
 	b.turnMu.Lock()
 	th := b.activeTurn
 	b.turnMu.Unlock()
-	if th == nil || th.opID != opID {
+	if th == nil || th.opID != opID || !b.controls(op) {
 		return SteerNoTurn, ""
 	}
 	b.holdPromptDone()

@@ -1,0 +1,23 @@
+# Built-in MCP tools
+
+## Capability
+
+Each business plugin supplies the actions, session requirements and localized declarations of its own MCP tools. The application selects contributors at build time.
+
+## Roles
+
+The [Agent tool API](../../agent/api/tool/tool.go) defines the invocation and handler signatures for producers. [Registry](registry.go) freezes the handler table used for both discovery and invocation. The [generated list](../host/tools_gen.go) binds the host to each selected tool package. [Assembly](../host/module.go) checks the registered tool names against the manifest and rejects missing or extra bindings. Each provider has an explicit host interface.
+
+- [Conversation](../../conversation/tools/tools.go) owns questions, forms and history.
+- [Projects](../../projects/tools/tools.go) owns workspace creation.
+- [Agent execution](../../agent-loop/tools/tools.go) owns handoff and preview.
+- [Artifacts](../../artifact/tools/tools.go) owns the catalog, file transfer and artifact preview.
+- [References](../../reference/tools/tools.go) owns pinned reference reads.
+
+## Contract tests
+
+Each package runs the [shared contract](../toolregtest/contract.go) for metadata and invocation scope. The production registry verifies selected tools against grants. Unselected names fail discovery and direct dispatch even if sent in a grant.
+
+## Add a provider
+
+Declare the tools in plugin.yaml and implement Bind in the plugin's tools package. New providers inherit the mcp-tools import checks. Bind can receive a local Inputs value as its final argument. Installation happens after feature construction. Run the generator and verify discovery, explicit grants, direct dispatch and removal in the product profiles.

@@ -3,8 +3,6 @@ package drivertest
 
 import (
 	"context"
-	"net"
-	"strconv"
 	"testing"
 	"time"
 
@@ -52,7 +50,6 @@ func RunContractTests(t *testing.T, newProvider func(*testing.T) Fixture) {
 	}
 	requireActiveHandle(t, handle, spec.ID)
 	requireInventory(t, ctx, drv, spec.ID, 1)
-	requireSessionEndpoint(t, ctx, drv, spec.ID)
 
 	if err := drv.Stop(ctx, spec.ID); err != nil {
 		t.Fatalf("Stop(%q): %v", spec.ID, err)
@@ -66,7 +63,6 @@ func RunContractTests(t *testing.T, newProvider func(*testing.T) Fixture) {
 		t.Fatalf("Get(%q) after start: %v", spec.ID, err)
 	}
 	requireActiveHandle(t, handle, spec.ID)
-	requireSessionEndpoint(t, ctx, drv, spec.ID)
 
 	for attempt := 1; attempt <= 2; attempt++ {
 		if err := drv.Destroy(ctx, spec.ID); err != nil {
@@ -109,21 +105,5 @@ func requireInventory(t *testing.T, ctx context.Context, drv driver.Driver, id s
 	}
 	if count != want {
 		t.Fatalf("List() has %d handles for %q, want %d", count, id, want)
-	}
-}
-
-func requireSessionEndpoint(t *testing.T, ctx context.Context, drv driver.Driver, id string) {
-	t.Helper()
-	endpoints, err := drv.Endpoints(ctx, id)
-	if err != nil {
-		t.Fatalf("Endpoints(%q): %v", id, err)
-	}
-	endpoint := endpoints[SessionPort]
-	host, port, err := net.SplitHostPort(endpoint)
-	if err != nil || host == "" {
-		t.Fatalf("session endpoint = %q, want host:port", endpoint)
-	}
-	if value, err := strconv.ParseUint(port, 10, 16); err != nil || value == 0 {
-		t.Fatalf("session endpoint = %q, want a valid mapped port", endpoint)
 	}
 }

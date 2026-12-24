@@ -18,12 +18,11 @@ import {
   parseInspectPickMessage,
   isValidInspectCanceledMessage,
   buildInspectCommand,
+  type HtmlPreviewHost,
   type InspectElementStyle,
-} from '@/lib/shared/htmlPreviewSandbox'
-import { CONVERSATION_PANEL_SHOWN_EVENT } from '@/lib/chat/conversationArtifacts'
+} from '@/plugins/api/shared/htmlPreviewSandbox'
 import Icon from './Icon.vue'
 import AppModal from './AppModal.vue'
-import CommentPinInspectCard from '../run/CommentPinInspectCard.vue'
 
 const emit = defineEmits<{
   (
@@ -62,6 +61,7 @@ type HtmlPreviewAnnotateDraft = {
 const props = withDefaults(
   defineProps<{
     html: string
+    host?: HtmlPreviewHost
     enlargeable?: boolean
     mode?: 'default' | 'inline' | 'demo'
     modalTitle?: string
@@ -77,21 +77,12 @@ const props = withDefaults(
      */
     maxContentHeightVh?: number
     /**
-     * Extra chrome above this preview inside the content-fit shell
-     * (e.g. GateApproval reviewing-upstream strip). Subtracted from the vh cap
-     * so toolbar + strip + iframe stay within the shell without nested scroll.
-     */
-    contentHeightOffsetPx?: number
-    /**
      * When true, inject inspect script and show a pick-element control.
      * Opaque-origin iframe posts selector + element screenshot to parent.
      */
     inspectable?: boolean
     /**
-     * Fill the parent box instead of sizing from document scrollHeight.
-     * Used by Run-detail mobile visual gates and desktop Inbox/Run-detail
-     * visual HTML (shell = flex remainder ∩ ≈60vh): iframe scrolls internally;
-     * short docs leave blank space inside the frame (top-aligned).
+     * Fill the artifact panel and let the iframe scroll internally.
      */
     fillParent?: boolean
     /** CommentPin badges overlaid on the iframe viewport (opaque-origin bounds). */
@@ -108,7 +99,6 @@ const props = withDefaults(
     enlargeable: true,
     mode: 'default',
     fitContent: false,
-    contentHeightOffsetPx: 0,
     inspectable: false,
     fillParent: false,
     commentPins: () => [],
@@ -186,7 +176,7 @@ const iframeScrolling = computed(() => {
   return contentDegraded.value || contentCapped.value ? 'auto' : 'no'
 })
 
-/** Effective iframe pixel cap after deducting toolbar / outer chrome. */
+/** Effective iframe pixel cap after deducting the toolbar. */
 function resolveContentHeightCapPx(): number | null {
   const vh = props.maxContentHeightVh
   if (vh == null || vh <= 0) return null
@@ -195,8 +185,6 @@ function resolveContentHeightCapPx(): number | null {
     const toolbarH = toolbarRef.value?.offsetHeight || HTML_PREVIEW_DEFAULT_TOOLBAR_PX
     cap -= toolbarH
   }
-  const offset = props.contentHeightOffsetPx ?? 0
-  if (offset > 0) cap -= offset
   return Math.max(INLINE_FALLBACK_HEIGHT, cap)
 }
 
@@ -540,11 +528,6 @@ async function measureUntilSettled(attempt = 0) {
   }
 }
 
-function onConversationPanelShown() {
-  if (props.mode === 'demo') return
-  void measureUntilSettled()
-}
-
 function bindBoxObserver() {
   boxObserver?.disconnect()
   boxObserver = null
@@ -600,8 +583,14 @@ onMounted(() => {
   if (needsMessageListener.value) {
     window.addEventListener('message', handlePreviewMessage)
   }
+  watch(
+    [() => props.mode, () => props.host],
+    ([mode, host], _, onCleanup) => {
+      if (mode !== 'demo' && host) onCleanup(host.whenShown(() => { void measureUntilSettled() }))
+    },
+    { immediate: true },
+  )
   if (props.mode !== 'demo') {
-    window.addEventListener(CONVERSATION_PANEL_SHOWN_EVENT, onConversationPanelShown)
     bindBoxObserver()
     scheduleMeasure()
   }
@@ -611,7 +600,6 @@ onBeforeUnmount(() => {
   disposed = true
   reloadGen += 1
   window.removeEventListener('message', handlePreviewMessage)
-  window.removeEventListener(CONVERSATION_PANEL_SHOWN_EVENT, onConversationPanelShown)
   boxObserver?.disconnect()
   boxObserver = null
   clearResizeTimeout()
@@ -627,7 +615,6 @@ watch(
       props.fitContent,
       props.fillParent,
       props.maxContentHeightVh,
-      props.contentHeightOffsetPx,
       props.inspectable,
     ] as const,
   (next, prev) => {
@@ -639,8 +626,7 @@ watch(
       next[2] !== prev[2] ||
       next[3] !== prev[3] ||
       next[4] !== prev[4] ||
-      next[5] !== prev[5] ||
-      next[6] !== prev[6]
+      next[5] !== prev[5]
 
     if (structuralChanged && needsContentHeight.value) {
       resetContentHeightState()
@@ -755,7 +741,9 @@ watch(needsMessageListener, (enabled, wasEnabled) => {
             {{ pin.seq }}
           </button>
         </div>
-        <CommentPinInspectCard
+        <component
+          v-if="host"
+          :is="host.editor"
           :open="!!annotateDraft"
           :selector="annotateDraft?.selector || ''"
           :image-data-url="annotateDraft?.imageDataUrl"
@@ -944,7 +932,9 @@ watch(needsMessageListener, (enabled, wasEnabled) => {
             {{ pin.seq }}
           </button>
         </div>
-        <CommentPinInspectCard
+        <component
+          v-if="host"
+          :is="host.editor"
           :open="!!annotateDraft"
           :selector="annotateDraft?.selector || ''"
           :image-data-url="annotateDraft?.imageDataUrl"
@@ -972,7 +962,7 @@ watch(needsMessageListener, (enabled, wasEnabled) => {
     @close="closeEnlarge"
   >
     <div class="h-[80vh]" data-testid="html-preview-enlarge-body">
-      <HtmlPreview :html="html" :enlargeable="false" :inspectable="false" />
+      <HtmlPreview :html="html" :host="host" :enlargeable="false" :inspectable="false" />
     </div>
   </AppModal>
 </template>

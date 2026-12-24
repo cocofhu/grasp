@@ -52,7 +52,7 @@ if (!domOk) {
     });
     if (statusEl) {
         statusEl.textContent =
-            '页面不完整（缺少按钮或输入框）。请强制刷新 (Ctrl+Shift+R) 或用 http://本机:8765 打开，勿用旧的离线 HTML。';
+            '页面加载不完整，请刷新页面。';
         setHeaderConnLive(statusEl, false);
     }
 }

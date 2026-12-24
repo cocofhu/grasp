@@ -77,9 +77,9 @@
       "id": "164",
       "zh-CN": {
         "title": "自带端口不让登",
-        "summary": "禁登`8765`/`6080`等系统端口，新业务端口自动顶旧！",
+        "summary": "禁登`9222`/`6080`等系统端口，新业务端口自动顶旧！",
         "dialogue": [
-          [["DeepSeek娘", "把`8765`和`6080`登记预览，咋直接被系统拦了？"]],
+          [["DeepSeek娘", "把`9222`和`6080`登记预览，咋直接被系统拦了？"]],
           [["Claude娘", "禁止挂系统自带端口！业务端口重登会自动顶替旧的！"]],
           [["Grok娘", "把沙箱自己后门代理成预览，亏你想得出来！"]],
           [["Claude娘", "系统端口严禁乱挂，业务端口随时替换最防呆！"]]
@@ -87,9 +87,9 @@
       },
       "en": {
         "title": "System Ports Are Blocked",
-        "summary": "System ports 8765/6080 are blocked; registering a new app port replaces the old!",
+        "summary": "System ports 9222/6080 are blocked; registering a new app port replaces the old!",
         "dialogue": [
-          [["DeepSeek-chan", "I passed 8765 and 6080 into set_preview—why did the system block them?"]],
+          [["DeepSeek-chan", "I passed 9222 and 6080 into set_preview—why did the system block them?"]],
           [["Claude-chan", "System ports are off-limits! Registering a new app port swaps out the old one!"]],
           [["Grok-chan", "Trying to proxy the sandbox's own admin ports—only you would try that!"]],
           [["Claude-chan", "System ports stay locked down; app ports swap in seamlessly anytime!"]]
@@ -436,7 +436,7 @@
         "dialogue": [
           [["DeepSeek-chan", "My local Cursor feels like home—can I edit the cloud sandbox directly from it?"]],
           [["Claude-chan", "Once admins enable built-in SSH gateway, paste your public key to connect!"]],
-          [["GPT-chan", "Local plugins plus cloud sandbox sharing one folder—dream workflow."]],
+          [["GPT-chan", "My local plugins and the sandbox share one folder!"]],
           [["Claude-chan", "Add your SSH public key to connect—AI does heavy lifting, you polish locally!"]]
         ]
       }

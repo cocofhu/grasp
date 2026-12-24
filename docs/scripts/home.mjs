@@ -4,7 +4,7 @@ import { runtimeArt } from "./runtime-art.mjs";
 import { renderComicSection } from "./comics.mjs";
 
 const providers = ["e2b", "kubernetes", "docker", "cloud"];
-// Agent Studio accepts these eight backends (server/internal/runtime/acp_backend.go).
+// Agent Studio accepts these eight backends (plugins/sandbox/runtime/acp_backend.go).
 export const codingTools = [
   ["codex", "Codex"], ["claude", "Claude Code"], ["cursor", "Cursor"], ["opencode", "OpenCode"],
   ["codebuddy", "CodeBuddy"], ["trae", "Trae"], ["deepseek", "DeepSeek Harness"], ["kimi", "Kimi Code"],
@@ -12,10 +12,10 @@ export const codingTools = [
 // Additional providers registered by the standalone in-sandbox bridge.
 const runtimeAdapters = ["Antigravity", "DevEco", "Gemini CLI", "GitHub Copilot CLI", "Grok", "Hermes", "Kiro", "OpenClaw", "Pi", "Qoder"];
 const connections = [
-  ["e2b-v1", "E2B_GATEWAY_KEY"], ["k8s-v1", "K8S_GATEWAY_KEY"],
-  ["docker-v1", "DOCKER_GATEWAY_KEY"], ["cloud-v1", "CLOUD_GATEWAY_KEY"],
+  ["e2b-v1", "E2B_RUNNER_SECRET"], ["k8s-v1", "K8S_RUNNER_SECRET"],
+  ["docker-v1", "DOCKER_RUNNER_SECRET"], ["cloud-v1", "CLOUD_RUNNER_SECRET"],
 ];
-const storyModes = ["solo", "preview", "ssh"];
+const storyModes = ["conversation", "preview", "ssh"];
 const copy = {
   "zh-CN": {
     title: "Grasp · 代码和数据不出你的云",
@@ -35,34 +35,33 @@ const copy = {
       eyebrow: "部署边界", title: "代码、模型与凭据如何部署？",
       items: [
         ["代码与工作区", "代码仓库直接克隆至你的沙箱，编辑、构建和测试都在沙箱内完成。", "仓库与授权", "/help/repositories/"],
-        ["运行环境", "沙箱运行在你的 E2B、腾讯云 Agent Sandbox、Kubernetes 或 Docker 环境中。", "沙箱网关", "/help/gateway/"],
+        ["运行环境", "沙箱运行在你的 E2B、腾讯云 Agent Sandbox、Kubernetes 或 Docker 环境中。", "沙箱 Runner", "/help/gateway/"],
         ["模型调用", "自主配置 API Base URL，所有模型请求直连你指定的服务或内网网关。", "凭据与模型组", "/help/agents-models/#credentials"],
-        ["凭据与审计", "凭据使用你的主密钥加密保存，审批链接的创建、使用与吊销均记入审计日志。", "审计日志", "/help/tracking/#audit"],
+        ["凭据与审计", "凭据使用你的主密钥加密保存。审计日志记录操作者、时间和操作结果。", "审计日志", "/help/tracking/#audit"],
       ],
       facts: [["8", "款原生编码工具，另扩展 10 种适配"], ["4", "类沙箱运行时后端"], ["MIT", "开源许可，支持完整自托管"]],
     },
-    boardImage: "/assets/home-board-zh.webp", boardAlt: "Grasp 看板：运行中的 Agent 任务、等待人工处理的审批和最近完成的执行。",
     tools: "编码工具", toolGuide: "配置模型组", moreTools: "查看其余 10 种适配",
     adapterNote: "以下工具通过沙箱内桥接运行时扩展支持，需在沙箱中安装对应 CLI 并配置凭据。", adapterGuide: "接入说明",
     backends: [["E2B", "E2B 部署指南"], ["Kubernetes", "Kubernetes 部署指南"], ["Docker", "Docker 部署指南"], ["公有云沙箱", "公有云接入契约"]],
     access: "云端开发工作区", overview: "全图", inspect: "聚焦界面细节",
-    practice: ["工作方式", ["从任务下发，", "到可审查的交付。"], "在看板上统一追踪每个 Agent 的进展：它在隔离沙箱中完成编码与测试，你在实时应用预览中标注反馈，也可随时通过本地 IDE 接管同一份工作区。"],
+    practice: ["工作方式", ["从任务下发，", "到可审查的交付。"], "同一项目的会话共用沙箱。Agent 在各仓库目录中编码和测试，你可以在应用预览中标注反馈、交接任务，也能通过本地 IDE 打开同一份工作区。"],
     sandbox: "云端沙箱", changed: "改动文件", sshConnected: "已通过 Grasp SSH 网关连接到 Agent 的工作区", reply: "设置页已加上深色模式，12 项测试全部通过。可打开预览检查效果。",
     scenes: [
-      ["Solo", "在持久化沙箱中编码并验证。", "发起任务后，Agent 读取代码、完成修改并运行测试，结果与改动差异实时回传。", "查看 Solo 界面"],
+      ["Conversation", "在持久化沙箱中编码并验证。", "发起任务后，Agent 读取代码、完成修改并运行测试，结果与改动差异实时回传。", "查看 Conversation 界面"],
       ["应用预览", "在实时预览中直接标注修改点。", "选取页面元素并附带截图反馈，直接发回给 Agent 迭代调整。", "预览指南"],
       ["本地 IDE", "随时用本地 IDE 接管工作区。", "通过内置 SSH 网关直连沙箱，在本地编辑器中打开 Agent 正在使用的工作目录。", "连接指南"],
     ],
     request: "给设置页加上深色模式。", agentSteps: ["读取设置页代码", "加入深色主题与切换开关", "运行测试，12 项通过"], seeResult: "查看这次请求的页面预览",
-    soloAlt: "Grasp Solo 界面中的诊断结果和修复选项。", previewAlt: "Grasp 预览中的外观设置和页面标注工具。",
+    conversationAlt: "Grasp Conversation 界面中的诊断结果和修复选项。", previewAlt: "Grasp 预览中的外观设置和页面标注工具。",
     focus: [["设置页", "检查 Agent 交付的主题设置。"], ["标注", "选中页面上的元素，将意见发回给 Agent。"]],
     ssh: ["本地 IDE", "Grasp SSH 网关", "云端工作区"], close: "关闭大图",
-    integrations: "对接你的运行环境。", bridge: "沙箱网关", control: "控制面", controlRole: "调度 Agent、审批与预览", choose: "选择运行环境",
-    bridgeRole: "创建、连接、回收沙箱", bridgeNote: "每个网关运行一种驱动，控制面可登记多个",
+    integrations: "对接你的运行环境。", bridge: "沙箱 Runner", control: "控制面", controlRole: "管理项目、会话与预览", choose: "选择运行环境",
+    bridgeRole: "创建、连接、回收沙箱", bridgeNote: "每个 Runner 运行一种驱动，控制面可登记多个",
     drivers: ["E2B 驱动", "Kubernetes 驱动", "Docker 驱动", "厂商适配"], links: ["控制 API", "会话与预览"],
-    config: "配置示例", boot: "启动服务", register: "网关配置", setupTabs: "部署示例",
+    config: "配置示例", boot: "启动服务", register: "Runner 配置", setupTabs: "部署示例",
     switchRuntime: "运行环境", changeRuntime: "更换运行环境",
-    setup: "适用于已安装 Docker 和 Compose 的 Linux 主机。", envNote: "替换为实际网关地址，并在 Grasp 服务环境中设置对应密钥。",
+    setup: "适用于已安装 Docker 和 Compose 的 Linux 主机。", envNote: "为每个 Runner 设置独立密钥，并在 Grasp 服务环境中配置同一密钥。",
     handbook: "帮助中心", openSource: "开源 · MIT 许可证",
     toolsTitle: "接入你常用的编码工具。", closing: ["几分钟内，", "在你的基础设施上启动 Grasp。"], closingNote: "只需一台装好 Docker 与 Compose 的 Linux 主机。快速开始、配置项索引与常见问题都在帮助中心。",
   },
@@ -84,34 +83,33 @@ const copy = {
       eyebrow: "Deployment boundary", title: "Where do code, models, and credentials live?",
       items: [
         ["Code and workspaces", "Repositories clone directly into your sandboxes, where all edits, builds, and tests execute.", "Repositories and access", "/help/repositories/"],
-        ["Sandbox runtimes", "Sandboxes run on your E2B, Tencent Cloud Agent Sandbox, Kubernetes, or Docker infrastructure.", "Sandbox gateway", "/help/gateway/"],
+        ["Sandbox runtimes", "Sandboxes run on your E2B, Tencent Cloud Agent Sandbox, Kubernetes, or Docker infrastructure.", "Sandbox Runner", "/help/gateway/"],
         ["Model requests", "Configure any compatible API base URL; model traffic goes straight to your chosen service or internal gateway.", "Credentials and model groups", "/help/agents-models/#credentials"],
-        ["Credentials and audit", "Credentials are encrypted with your master key, and every approval link creation, use, and revocation is recorded.", "Audit log", "/help/tracking/#audit"],
+        ["Credentials and audit", "Your master key protects stored credentials. The audit log records who acted, when, and what happened.", "Audit log", "/help/tracking/#audit"],
       ],
       facts: [["8", "built-in coding CLIs, plus 10 adapters"], ["4", "sandbox runtime backends"], ["MIT", "open source and self-hosted"]],
     },
-    boardImage: "/assets/home-board.webp", boardAlt: "The Grasp board: active agent runs, approvals waiting for human review, and recent completions.",
     tools: "Coding tools", toolGuide: "Configure model groups", moreTools: "10 more adapters",
     adapterNote: "These tools are supported through the in-sandbox bridge runtime and require the corresponding CLI and credentials inside the sandbox.", adapterGuide: "Integration guide",
     backends: [["E2B", "E2B deployment guide"], ["Kubernetes", "Kubernetes deployment guide"], ["Docker", "Docker deployment guide"], ["Public cloud", "Public-cloud integration contract"]],
     access: "Cloud development workspace", overview: "Overview", inspect: "Inspect interface details",
-    practice: ["How it works", ["From task assignment", "to reviewable delivery."], "Track every agent on one board. It edits code and runs tests inside an isolated sandbox, while you annotate the live preview or take over the same workspace in your local IDE."],
+    practice: ["How it works", ["From task assignment", "to reviewable delivery."], "Sessions in a project share a sandbox. Agents edit and test code across repositories. Annotate the live preview, hand off a task, or open the same workspace in your local IDE."],
     sandbox: "Cloud sandbox", changed: "Changed file", sshConnected: "Connected to the agent workspace through the Grasp SSH gateway", reply: "Dark mode is added to the settings page and all 12 tests pass. Open the preview to inspect the changes.",
     scenes: [
-      ["Solo", "Code and test inside a persistent sandbox.", "Send a task and let the agent inspect the repo, apply changes, and run tests with live diffs and execution logs.", "View Solo interface"],
+      ["Conversation", "Code and test inside a persistent sandbox.", "Send a task and let the agent inspect the repo, apply changes, and run tests with live diffs and execution logs.", "View Conversation interface"],
       ["App preview", "Annotate changes on the live preview.", "Select UI elements with an automatic screenshot and send targeted feedback directly back to the agent.", "Preview guide"],
       ["Local IDE", "Take over in your own IDE at any time.", "Connect through the built-in SSH gateway to open the exact working directory the agent is using.", "Connection guide"],
     ],
     request: "Add a dark mode setting.", agentSteps: ["Read the settings page", "Add a dark theme and toggle", "Run tests · 12 passed"], seeResult: "See the page preview for this request",
-    soloAlt: "Performance findings and proposed fixes in the Grasp Solo interface.", previewAlt: "The Appearance settings and annotation tools in Grasp preview.",
+    conversationAlt: "Performance findings and proposed fixes in the Grasp Conversation interface.", previewAlt: "The Appearance settings and annotation tools in Grasp preview.",
     focus: [["Appearance", "Inspect the theme settings delivered by the agent."], ["Annotate", "Select an element on the page to send feedback back to the agent."]],
     ssh: ["Local IDE", "Grasp SSH gateway", "Cloud workspace"], close: "Close image",
-    integrations: "Connect your sandbox runtimes.", bridge: "Sandbox gateway", control: "Control plane", controlRole: "Schedules agents, approvals, and previews", choose: "Choose a runtime",
-    bridgeRole: "Creates, connects, and reclaims sandboxes", bridgeNote: "One driver per gateway; register multiple gateways.",
+    integrations: "Connect your sandbox runtimes.", bridge: "Sandbox Runner", control: "Control plane", controlRole: "Manages projects, sessions, and previews", choose: "Choose a runtime",
+    bridgeRole: "Creates, connects, and reclaims sandboxes", bridgeNote: "Each Runner manages a pool with one driver.",
     drivers: ["E2B driver", "Kubernetes driver", "Docker driver", "Vendor adapter"], links: ["Control API", "Sessions and previews"],
-    config: "Configuration examples", boot: "Start Grasp", register: "Gateway settings", setupTabs: "Deployment examples",
+    config: "Configuration examples", boot: "Start Grasp", register: "Runner settings", setupTabs: "Deployment examples",
     switchRuntime: "Runtime", changeRuntime: "Change runtime",
-    setup: "For Linux hosts with Docker and Compose installed.", envNote: "Replace the gateway URL and set the matching key in the Grasp server environment.",
+    setup: "For Linux hosts with Docker and Compose installed.", envNote: "Give each Runner a separate key and configure the matching value in the Grasp server environment.",
     handbook: "Help Center", openSource: "Open source · MIT license",
     toolsTitle: "Bring the coding tools your team already uses.", closing: ["Self-hosted.", "Running on your own infrastructure."], closingNote: "Start with a Linux host running Docker and Compose. Quick start, configuration index, and troubleshooting live in the Help Center.",
   },
@@ -194,8 +192,8 @@ const testLines = [
   ["pass", "✓ app/persist-theme.spec.ts (3)"], ["total", "Tests  12 passed (12)"], ["muted", "Duration  2.41s"],
   ["prompt gap", "$ git commit -am \"feat: dark mode\""], ["muted", "[feat/dark-mode 3f9c2a1] +42 −3"],
 ];
-function soloTerminal() {
-  return `<div class="solo-terminal" aria-hidden="true"><div class="solo-terminal__bar"><i></i><i></i><i></i><span>workspace · bash</span></div>
+function conversationTerminal() {
+  return `<div class="conversation-terminal" aria-hidden="true"><div class="conversation-terminal__bar"><i></i><i></i><i></i><span>workspace · bash</span></div>
     <pre>${testLines.map(([kind, text], i) => `<span class="${kind.split(" ").map(k => "term-" + k).join(" ")}" style="--at:${.66 + i * .035}">${text}</span>`).join("\n")}</pre></div>`;
 }
 
@@ -230,20 +228,20 @@ function editorScene(c) {
 }
 
 function access(c, href, url) {
-  const composer = `<div class="composer-scene"><div class="solo-chat">
-    <div class="solo-head"><img src="${url("/assets/logo-mark.svg")}" width="26" height="26" alt="Grasp"><strong>Solo</strong><span>${c.sandbox}</span></div>
+  const composer = `<div class="composer-scene"><div class="conversation-chat">
+    <div class="conversation-head"><img src="${url("/assets/logo-mark.svg")}" width="26" height="26" alt="Grasp"><strong>Conversation</strong><span>${c.sandbox}</span></div>
     <div class="composer-request"><p><span class="sr-only">${c.request}</span><span aria-hidden="true" data-typed>${c.request}</span><i class="composer-caret" aria-hidden="true"></i></p><div><span><img src="${url("/assets/coding-tools/claude.svg")}" width="18" height="18" alt=""> Claude Code</span>
     <a href="#case-preview" aria-label="${c.seeResult}" title="${c.seeResult}">${arrow("up")}</a></div></div>
     <ol class="composer-steps">${c.agentSteps.map((step, i) => `<li style="--at:${.4 + i * .08}">${step}</li>`).join("")}</ol>
-    <p class="solo-diff" style="--at:.64"><span>${c.changed}</span><code>src/views/SettingsView.vue</code><b>+42</b><i>−3</i></p>
-    <p class="solo-reply" style="--at:.9"><img src="${url("/assets/coding-tools/claude.svg")}" width="16" height="16" alt="">${c.reply}</p>
-  </div>${soloTerminal()}</div>`;
+    <p class="conversation-diff" style="--at:.64"><span>${c.changed}</span><code>src/views/SettingsView.vue</code><b>+42</b><i>−3</i></p>
+    <p class="conversation-reply" style="--at:.9"><img src="${url("/assets/coding-tools/claude.svg")}" width="16" height="16" alt="">${c.reply}</p>
+  </div>${conversationTerminal()}</div>`;
   const graphics = [composer, inspection(c, url("/assets/home-preview.webp")), editorScene(c)];
-  const links = [url("/assets/home-solo.webp"), href("/help/gateway/#preview"), href("/help/local-ide/")];
-  return `<section class="evidence-band" id="solo" aria-labelledby="practice-title" data-access><div class="home-wrap access">
+  const links = [url("/assets/home-conversation.webp"), href("/help/gateway/#preview"), href("/help/local-ide/")];
+  return `<section class="evidence-band" id="conversation" aria-labelledby="practice-title" data-access><div class="home-wrap access">
     <header class="section-head"><p class="eyebrow">${c.practice[0]}</p><h2 id="practice-title">${c.practice[1].map(line => `<span>${line}</span>`).join(" ")}</h2><p>${c.practice[2]}</p></header>
     <figure class="app-window"><div class="app-window__bar" aria-hidden="true"><i></i><i></i><i></i><span>grasp.example.com</span></div>
-      <img src="${url(c.boardImage)}" alt="${c.boardAlt}" width="1920" height="1200" loading="lazy"></figure>
+      <img src="${url("/assets/home-conversation.webp")}" alt="${c.conversationAlt}" width="1920" height="1200" loading="lazy"></figure>
     <div class="story-flow" data-story><div class="story-stage">
       <div class="story-screen" data-screen hidden>
         <div class="story-screen__window" data-window></div>
@@ -253,7 +251,7 @@ function access(c, href, url) {
       <div class="story-chapters">${storyModes.map((id, i) => `<article id="case-${id}" data-interface="${id}" class="story-step" aria-labelledby="title-${id}">
         <header><p class="story-role">${c.scenes[i][0]}</p><h2 id="title-${id}">${c.scenes[i][1]}</h2></header>
         <div class="case-visual" data-visual="${id}">${graphics[i]}</div>
-        <div class="case-detail"><p>${c.scenes[i][2]}</p><a class="text-link" href="${links[i]}"${i ? "" : ` data-enlarge data-image-alt="${c.soloAlt}" aria-label="${c.scenes[i][3]}"`}>${c.scenes[i][3]}</a></div>
+        <div class="case-detail"><p>${c.scenes[i][2]}</p><a class="text-link" href="${links[i]}"${i ? "" : ` data-enlarge data-image-alt="${c.conversationAlt}" aria-label="${c.scenes[i][3]}"`}>${c.scenes[i][3]}</a></div>
       </article>`).join("")}</div>
     </div></div>
     <dialog class="product-dialog" data-image-dialog aria-label="${c.access}"><button type="button" data-close-image>${c.close}</button><img alt="" width="1600" height="1000"></dialog>
@@ -263,12 +261,10 @@ function access(c, href, url) {
 function configurationSample(i) {
   const [id, key] = connections[i];
   return `<pre><code><span class="code-key">sandbox:</span>
-  <span class="code-key">default_gateway:</span> ${id}
-  <span class="code-key">gateways:</span>
+  <span class="code-key">default_runner:</span> ${id}
+  <span class="code-key">runners:</span>
     - <span class="code-key">id:</span> ${id}
-      <span class="code-key">url:</span> https://gateway.example.test
-      <span class="code-key">api_key_env:</span> ${key}
-      <span class="code-key">transport:</span> gateway</code></pre>`;
+      <span class="code-key">api_key_env:</span> ${key}</code></pre>`;
 }
 
 function deployment(c) {
@@ -317,7 +313,7 @@ export function renderHome(locale, url) {
         <h1 id="hero-title">${c.headline.map(line => `<span>${escape(line)}</span>`).join(" ")}</h1>
         <p class="hero-summary">${escape(c.intro)}</p>
         <div class="hero-actions"><a class="button home-deploy" href="${href("/guide/quick-start/")}">${c.deploy}</a>
-          <a class="button hero-explore" href="#solo">${c.explore}</a></div>
+          <a class="button hero-explore" href="#conversation">${c.explore}</a></div>
         <a class="hero-integration" href="${tencentGuide}">
           <span class="hero-integration__mark">AGS</span>
           <span><strong>${c.tencent}</strong> <span class="hero-integration__guide">${c.integrationGuide}</span></span>

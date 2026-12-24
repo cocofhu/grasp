@@ -1,0 +1,7 @@
+(System notice) The user compacted the conversation context. Continue the current task from the requirements and recent messages below:
+
+
+---
+
+
+The user's message for this turn:

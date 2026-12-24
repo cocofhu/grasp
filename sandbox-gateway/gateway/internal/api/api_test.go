@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -18,13 +19,20 @@ import (
 	"sandbox-gateway/internal/store"
 
 	"github.com/gin-gonic/gin"
+	"github.com/glebarez/sqlite"
 )
 
 func init() { gin.SetMode(gin.TestMode) }
 
 func testRouter(t *testing.T, apiKeys []string) (*gin.Engine, *fake.Driver, *service.SandboxService) {
 	t.Helper()
-	db, err := database.Open(config.DBConfig{Driver: "sqlite", Path: filepath.Join(t.TempDir(), "api.db")})
+	r, drv, svc, _ := testRouterWithStore(t, apiKeys)
+	return r, drv, svc
+}
+
+func testRouterWithStore(t *testing.T, apiKeys []string) (*gin.Engine, *fake.Driver, *service.SandboxService, *store.Store) {
+	t.Helper()
+	db, err := database.OpenWithDialector(sqlite.Open(filepath.Join(t.TempDir(), "api.db")))
 	if err != nil {
 		t.Fatalf("db: %v", err)
 	}
@@ -35,14 +43,8 @@ func testRouter(t *testing.T, apiKeys []string) (*gin.Engine, *fake.Driver, *ser
 	t.Cleanup(func() { _ = sqlDB.Close() })
 	st := store.New(db)
 	drv := fake.New()
-	if err := drv.WithSessionListener(8765); err != nil {
-		t.Fatalf("listener: %v", err)
-	}
-	t.Cleanup(drv.Close)
-	svc := service.New(drv, st, service.Config{
+	svc := service.New(drv, st, service.Config{Pool: service.Pool{ID: "local", Servers: "https://server.example", Secret: strings.Repeat("a", 40)},
 		Image:           "test-image:local",
-		Ports:           []int{8765, 22},
-		SessionPort:     8765,
 		WorkspaceDir:    "/root/workspace",
 		FinalizeTimeout: 5 * time.Second,
 		Resources: config.ResourcePolicy{Defaults: config.ResourceDefaults{
@@ -53,12 +55,11 @@ func testRouter(t *testing.T, apiKeys []string) (*gin.Engine, *fake.Driver, *ser
 	// Create/Reinstall return before the driver finishes. A still-running
 	// provision writes sqlite (WAL) into TempDir while RemoveAll runs.
 	t.Cleanup(func() { waitSettled(t, svc) })
-	ports := config.PortsConfig{Session: 8765, CodeServer: 8744, SSH: 22, CDP: 9222, NoVNC: 6080}
-	h := NewHandler(svc, ports)
+	h := NewHandler(svc)
 	cfg := config.Default()
-	cfg.Driver = "fake"
+	cfg.Docker.Profiles = map[string]config.ProfileConfig{"universal": {Image: "approved-environment"}}
 	cfg.Auth.APIKeys = apiKeys
-	return NewRouter(h, cfg), drv, svc
+	return NewControlRouter(h, cfg), drv, svc, st
 }
 
 func TestAPIKeyAuthDisabled(t *testing.T) {
@@ -91,7 +92,7 @@ func TestAPIKeyAuthRequired(t *testing.T) {
 	}
 }
 
-func TestCreateAndHost(t *testing.T) {
+func TestCreateAndRejectHostLookup(t *testing.T) {
 	r, _, svc := testRouter(t, nil)
 	body := `{"config":{"bundleUrl":"http://x/b.tgz","configRoot":"/root/.cursor"},"labels":{"t":"api"}}`
 	w := httptest.NewRecorder()
@@ -112,8 +113,8 @@ func TestCreateAndHost(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if sb.Env()["SANDBOX_INJECT"] != "http://x/b.tgz|/root/.cursor" {
-		t.Fatalf("inject not persisted: %v", sb.Env())
+	if env, err := sb.Env(); err != nil || env["SANDBOX_INJECT"] != "http://x/b.tgz|/root/.cursor" {
+		t.Fatalf("inject not persisted: %v, %v", env, err)
 	}
 
 	deadline := time.Now().Add(3 * time.Second)
@@ -127,7 +128,7 @@ func TestCreateAndHost(t *testing.T) {
 
 	w = httptest.NewRecorder()
 	r.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/api/v1/sandboxes/"+id+"/hosts/8765", nil))
-	if w.Code != 200 {
+	if w.Code != 404 {
 		t.Fatalf("hosts exposed=%d %s", w.Code, w.Body.String())
 	}
 	w = httptest.NewRecorder()
@@ -230,18 +231,6 @@ func TestCreateBadJSON(t *testing.T) {
 	w := httptest.NewRecorder()
 	r.ServeHTTP(w, httptest.NewRequest(http.MethodPost, "/api/v1/sandboxes",
 		bytes.NewBufferString(`{not-json`)))
-	if w.Code != http.StatusBadRequest {
-		t.Fatalf("want 400, got %d %s", w.Code, w.Body.String())
-	}
-}
-
-func TestInvalidHostPort(t *testing.T) {
-	r, _, svc := testRouter(t, nil)
-	id := createSandbox(t, r)
-	waitRunning(t, svc, id)
-
-	w := httptest.NewRecorder()
-	r.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/api/v1/sandboxes/"+id+"/hosts/notaport", nil))
 	if w.Code != http.StatusBadRequest {
 		t.Fatalf("want 400, got %d %s", w.Code, w.Body.String())
 	}
@@ -366,35 +355,59 @@ func TestLifecycleStartStopDestroyStatusList(t *testing.T) {
 }
 
 func TestReinstallAccepted(t *testing.T) {
-	r, _, svc := testRouter(t, nil)
+	for _, tc := range []struct {
+		name, body string
+		preserve   bool
+	}{
+		{"keep volumes", `{"preserveData":true}`, true},
+		{"wipe volumes", `{"preserveData":false}`, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r, drv, svc := testRouter(t, nil)
+			id := createSandbox(t, r)
+			waitRunning(t, svc, id)
+			w := httptest.NewRecorder()
+			r.ServeHTTP(w, httptest.NewRequest(http.MethodPost, "/api/v1/sandboxes/"+id+"/reinstall", bytes.NewBufferString(tc.body)))
+			var body map[string]any
+			if w.Code != http.StatusAccepted || json.Unmarshal(w.Body.Bytes(), &body) != nil ||
+				body["status"] != "reinstalling" || body["preserveData"] != tc.preserve {
+				t.Fatalf("reinstall: %d %s", w.Code, w.Body.String())
+			}
+			waitRunning(t, svc, id)
+			if spec, preserve, called := drv.LastReinstall(); !called || spec.ID != id || preserve != tc.preserve {
+				t.Fatalf("driver reinstall called=%t preserveData=%t, want %t", called, preserve, tc.preserve)
+			}
+		})
+	}
+}
+
+func TestReinstallRequiresExplicitStorageChoice(t *testing.T) {
+	r, drv, svc := testRouter(t, nil)
 	id := createSandbox(t, r)
 	waitRunning(t, svc, id)
+	for _, body := range []string{
+		"", " ", "null", "{}", `{"preserveData":null}`, `{"preserveData":1}`, `{"preserveData":"false"}`,
+		`{"preserveData":false`, `{"preserveData":false}{}`, `{"preserveData":false,"preserveData":true}`,
+		`{"preserveData":true,"unknown":"private-value"}`,
+		`{"PreserveData":true}`, `{"preserveData":false}` + strings.Repeat(" ", 1024),
+	} {
+		w := httptest.NewRecorder()
+		r.ServeHTTP(w, httptest.NewRequest(http.MethodPost, "/api/v1/sandboxes/"+id+"/reinstall", bytes.NewBufferString(body)))
+		if w.Code != http.StatusBadRequest || bytes.Contains(w.Body.Bytes(), []byte("private-value")) {
+			t.Fatalf("reinstall with %q: %d %s", body, w.Code, w.Body.String())
+		}
+	}
+	if _, _, called := drv.LastReinstall(); called {
+		t.Fatal("invalid storage choice reached the reinstall driver")
+	}
+	if sb, err := svc.Get(id); err != nil || sb.Status != models.StatusRunning {
+		t.Fatalf("invalid reinstall changed the running sandbox: %v", err)
+	}
 
 	w := httptest.NewRecorder()
-	req := httptest.NewRequest(http.MethodPost, "/api/v1/sandboxes/"+id+"/reinstall",
-		bytes.NewBufferString(`{"preserveData":true}`))
-	r.ServeHTTP(w, req)
-	if w.Code != http.StatusAccepted {
-		t.Fatalf("reinstall want 202 got %d %s", w.Code, w.Body.String())
-	}
-	var body map[string]any
-	if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil {
-		t.Fatal(err)
-	}
-	if body["status"] != "reinstalling" {
-		t.Fatalf("%v", body)
-	}
-	if body["preserveData"] != true {
-		t.Fatalf("preserveData: %v", body)
-	}
-	// Async reinstall must finish before TempDir cleanup (sqlite still open otherwise).
-	waitRunning(t, svc, id)
-
-	// missing sandbox
-	w = httptest.NewRecorder()
 	r.ServeHTTP(w, httptest.NewRequest(http.MethodPost, "/api/v1/sandboxes/missing/reinstall",
-		bytes.NewBufferString(`{}`)))
-	if w.Code != 404 {
+		bytes.NewBufferString(`{"preserveData":true}`)))
+	if w.Code != http.StatusNotFound {
 		t.Fatalf("missing reinstall want 404 got %d", w.Code)
 	}
 }
@@ -407,6 +420,7 @@ func TestLifecycleNotFound(t *testing.T) {
 		{http.MethodPost, "/api/v1/sandboxes/nope/start"},
 		{http.MethodPost, "/api/v1/sandboxes/nope/stop"},
 		{http.MethodGet, "/api/v1/sandboxes/nope/status"},
+		{http.MethodGet, "/api/v1/sandboxes/nope/hosts/8765"},
 		{http.MethodGet, "/api/v1/sandboxes/nope/logs"},
 		{http.MethodGet, "/api/v1/sandboxes/nope/exit"},
 	} {
@@ -494,47 +508,6 @@ func TestSandboxExitEndpoint(t *testing.T) {
 	}
 }
 
-func TestPublishPortEndpoint(t *testing.T) {
-	r, _, svc := testRouter(t, nil)
-	id := createSandbox(t, r)
-	waitRunning(t, svc, id)
-
-	w := httptest.NewRecorder()
-	r.ServeHTTP(w, httptest.NewRequest(http.MethodPost, "/api/v1/sandboxes/"+id+"/ports",
-		bytes.NewBufferString(`{"port":8765}`)))
-	if w.Code != 200 {
-		t.Fatalf("existing port=%d %s", w.Code, w.Body.String())
-	}
-
-	w = httptest.NewRecorder()
-	r.ServeHTTP(w, httptest.NewRequest(http.MethodPost, "/api/v1/sandboxes/"+id+"/ports",
-		bytes.NewBufferString(`{"port":5173}`)))
-	if w.Code != 404 {
-		t.Fatalf("unpublished port want 404 got %d %s", w.Code, w.Body.String())
-	}
-
-	w = httptest.NewRecorder()
-	r.ServeHTTP(w, httptest.NewRequest(http.MethodPost, "/api/v1/sandboxes/"+id+"/ports",
-		bytes.NewBufferString(`{"port":0}`)))
-	if w.Code != 400 {
-		t.Fatalf("port 0 want 400 got %d", w.Code)
-	}
-
-	w = httptest.NewRecorder()
-	r.ServeHTTP(w, httptest.NewRequest(http.MethodPost, "/api/v1/sandboxes/"+id+"/ports",
-		bytes.NewBufferString(`{`)))
-	if w.Code != 400 {
-		t.Fatalf("bad json want 400 got %d", w.Code)
-	}
-
-	w = httptest.NewRecorder()
-	r.ServeHTTP(w, httptest.NewRequest(http.MethodPost, "/api/v1/sandboxes/missing/ports",
-		bytes.NewBufferString(`{"port":80}`)))
-	if w.Code != 404 {
-		t.Fatalf("missing sandbox want 404 got %d", w.Code)
-	}
-}
-
 func TestE2BTemplateErrorsAreClientFaults(t *testing.T) {
 	policy := config.ResourcePolicy{Templates: map[string]config.E2BTemplateConfig{
 		"standard": {TemplateID: "tpl", CPUCores: 2, MemoryMB: 3072, DiskGi: 20},
@@ -546,6 +519,19 @@ func TestE2BTemplateErrorsAreClientFaults(t *testing.T) {
 		_, _, _, err := policy.Resolve(tc.image, 0, tc.memory, 0)
 		if err == nil || !isClientResourceError(err) {
 			t.Fatalf("%s/%d must be a client fault: %v", tc.image, tc.memory, err)
+		}
+	}
+}
+
+func TestControlRejectsDataPlane(t *testing.T) {
+	router, _, _ := testRouter(t, nil)
+	for _, path := range []string{"/api/v2/info", "/api/v2/connect", "/api/v1/sandboxes/id/ports/5173", "/api/v1/sandboxes/id/hosts/5173"} {
+		for _, method := range []string{"GET", "POST"} {
+			w := httptest.NewRecorder()
+			router.ServeHTTP(w, httptest.NewRequest(method, path, nil))
+			if w.Code != 404 {
+				t.Fatalf("unexpected %s %s: %d", method, path, w.Code)
+			}
 		}
 	}
 }

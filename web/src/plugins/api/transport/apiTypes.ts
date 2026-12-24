@@ -1,0 +1,530 @@
+import type {
+  Artifact,
+  ArtifactAttachment,
+  ClarifyImage,
+  ChatExecution,
+  ReactAnnotation,
+  ReactForm,
+  ReactQuestion,
+  TokenUsage,
+  TokenUsageByModel,
+} from '../shared/types'
+import type { BackendId } from '../shared/regionPolicy'
+import type { components } from '../../../lib/api/generated/openapi'
+import type { components as ReferenceModel } from '@/lib/api/generated/reference'
+
+export type TokenAccountingStatus = components['schemas']['TokenAccountingStatus']
+export type TokenUsageEventRow = components['schemas']['TokenUsageEventRow']
+export type TokenUsageEventsPage = components['schemas']['TokenUsageEventsPage']
+
+export interface PaginatedResponse<T> {
+  items: T[]
+  total: number
+  page: number
+  pageSize: number
+  hasMore: boolean
+}
+
+export interface PreviewPort {
+  sessionId: string
+  kind: 'port' | 'url' | string
+  port: number
+  /** External absolute URL when kind=url. */
+  url?: string
+  label?: string
+  proxyUrl: string
+  healthy: boolean
+  registeredAt?: string
+  /** "direct" when direct preview is on. */
+  mode?: 'direct' | 'vnc' | string
+  /** Browser-facing http://IP:port/ when mode=direct. */
+  directUrl?: string
+}
+
+export interface PreviewIssue {
+  id: string
+  sessionId: string
+  body: string
+  selector?: string
+  port?: number
+  images?: ClarifyImage[]
+  status: string
+  createdAt: string
+}
+
+
+export interface MCPServer {
+  name: string
+  url?: string
+  headers?: Record<string, string>
+  command?: string
+  args?: string[]
+  env?: Record<string, string>
+}
+
+export type DesktopStatus = components['schemas']['SandboxDesktopStatus']
+
+/** Built-in MCP template (GET /api/mcp-presets); the server is the only definition. */
+export interface MCPPreset {
+  id: 'grasp-tool' | 'browser' | 'desktop' | 'blender'
+  /** Works only on the desktop sandbox image. */
+  requiresDesktop: boolean
+  server: MCPServer
+}
+
+export interface AgentFile {
+  path: string
+  content: string
+}
+
+export interface WorkspaceRevisionChange {
+  path: string
+  op: string
+  fromPath?: string
+}
+
+export interface WorkspaceRevision {
+  sha: string
+  parentSha?: string
+  createdAt?: string
+  author: string
+  source: string
+  reason: string
+  changes?: WorkspaceRevisionChange[]
+}
+
+export interface AgentLayout {
+  configRoot?: string
+  workspaceDir?: string
+}
+
+export interface AgentCapabilities {
+  tools?: string[]
+}
+
+type ModelConnectionContract = components['schemas']['ModelconfigConnection']
+type ModelConfigurationContract = components['schemas']['ModelconfigConfiguration']
+type ModelCatalogEntry = components['schemas']['ModelconfigCatalogModel']
+type ToolCapabilityContract = components['schemas']['ModelconfigToolCapability']
+
+export type ModelProtocol = ModelConnectionContract['protocol']
+export type ModelRoles = Partial<Record<'main' | 'fast' | 'reasoning' | 'subagent' | 'opus' | 'sonnet' | 'haiku', string>>
+export type ModelEfforts = Record<string, string>
+export type ConcreteModelBinding =
+  | { kind: 'platform'; credentialId: string; modelId?: string; auxiliaryModelIds?: string[]; toolSettings?: { modelRoles?: ModelRoles; routeProfile?: string; modelEfforts?: ModelEfforts; site?: string } }
+  | { kind: 'connection'; connectionId: string; modelId: string; auxiliaryModelIds?: string[]; toolSettings?: { modelRoles?: ModelRoles; routeProfile?: string; modelEfforts?: ModelEfforts } }
+export type ModelBinding = { kind: 'configuration'; configurationId: string; configurationIds?: string[]; allConfigurations?: boolean }
+export interface ModelConfiguration extends Pick<ModelConfigurationContract, 'id' | 'name' | 'backend' | 'state' | 'revision'> {
+  binding: ConcreteModelBinding
+  createdAt?: ModelConfigurationContract['createdAt']
+  updatedAt?: ModelConfigurationContract['updatedAt']
+}
+export type ModelConfigurationBody = Pick<ModelConfiguration, 'name' | 'backend' | 'binding'> & { state?: ModelConfiguration['state'] }
+export interface ModelConnection extends Pick<ModelConnectionContract, 'id' | 'name' | 'providerId' | 'protocol' | 'baseUrl' | 'credentialId' | 'modelServiceTiers' | 'state' | 'revision'> {
+  auth: { scheme: ModelConnectionContract['auth']['scheme'] | 'custom-header'; headerName?: string }
+  service?: ModelConnectionContract['service']
+  models: (Omit<ModelCatalogEntry, 'capabilities'> & Partial<Pick<ModelCatalogEntry, 'capabilities'>>)[]
+  discovery?: { checkedAt: string; status: 'ok' | 'unavailable' | 'failed' }
+}
+export type ModelConnectionBody = Omit<ModelConnection, 'id' | 'revision' | 'discovery' | 'modelServiceTiers'>
+export interface ToolCapability extends Pick<ToolCapabilityContract, 'toolId' | 'modes' | 'roleNames' | 'routeProfiles'> {
+  versionConstraint?: string
+  transport?: string
+  protocols?: ModelProtocol[]
+  requiredRoles?: string[]
+  adapterState: 'existing' | 'planned' | 'unsupported'
+  verification?: string
+  evidence?: { url: string; scope?: string; checkedAt?: string; kind?: string }[]
+}
+
+/** One built-in linear identity icon. Absent means the initial-letter mark. */
+export interface AgentIcon {
+  iconId: string
+  color: 'black' | 'red' | 'orange' | 'yellow' | 'green' | 'blue' | 'purple' | 'pink'
+}
+
+export interface Agent {
+  modelBinding?: ModelBinding
+  /** Missing inherits, null disables injection, and a credential ID binds explicitly. */
+  credentialBindings?: Record<string, string | null>
+  name: string
+  acpBackend: BackendId
+  files?: AgentFile[]
+  mcp?: MCPServer[]
+  env?: Record<string, string>
+  layout?: AgentLayout
+  capabilities?: AgentCapabilities
+  /** Optional linear identity icon. Omitted when the Agent uses its initial. */
+  icon?: AgentIcon | null
+}
+
+/** Installation-wide shared Agent baseline (extend layer; Agent overlays on top). */
+export interface SharedAgentConfig {
+  files: AgentFile[]
+  mcp: MCPServer[]
+  env: Record<string, string>
+  layout: AgentLayout
+}
+
+/** Installation-owned credential metadata. Secret values are never returned by GET. */
+export interface CredentialItem {
+  purpose?: 'tool_auth' | 'model_api' | 'git' | 'ssh' | 'mcp' | 'custom'
+  issuer?: string
+  toolId?: string
+  secretKind?: 'api_key' | 'token' | 'login_file' | 'ssh_private_key'
+  secretRevision?: number
+  hasSecret?: boolean
+  state?: 'active' | 'cleared' | 'revoked'
+  id: string
+  /** Credential type (ai, git, ssh, mcp, custom, …). */
+  type: string
+  name: string
+  target?: string
+  targetType?: string
+  targetId?: string
+  provider?: string
+  /** Git hosting origin; HTTPS is assumed when no scheme is supplied. */
+  host?: string
+  envKey?: string
+  /** OpenSSH known_hosts of an SSH key; public host keys, absent when none are set. */
+  knownHosts?: string
+  configured: boolean
+  /** Masked display value (for example, a key prefix); never the plaintext secret. */
+  masked?: string
+  enabled?: boolean
+  metadata?: Record<string, unknown>
+  createdAt?: string
+  updatedAt?: string
+  revokedAt?: string
+  /** Codex ChatGPT login state kept by the platform; never carries tokens. */
+  codexLogin?: CodexLoginInfo
+}
+
+/** The platform renews Codex logins; needs_relogin means the user must sign in again. */
+export interface CodexLoginInfo {
+  email?: string
+  lastRefresh?: string
+  status: 'ok' | 'needs_relogin' | 'network_error'
+}
+
+export interface CredentialsResponse {
+  items: CredentialItem[]
+}
+
+type InstallationCredentialInput = components['schemas']['InstallationCredentialInput']
+
+export interface CredentialPutBody extends InstallationCredentialInput {
+  purpose?: CredentialItem['purpose']
+  secretKind?: CredentialItem['secretKind']
+  metadata?: Record<string, unknown>
+  enabled?: boolean
+  knownHosts?: string
+}
+
+export type DeviceLoginStartBody = components['schemas']['InstallationDeviceLoginInput']
+
+type GitHubDeviceStatusResponse = components['schemas']['GitHubDeviceLoginStatus']
+export type GitHubDeviceLoginStatus = Pick<GitHubDeviceStatusResponse, 'enabled'>
+  & Partial<Pick<GitHubDeviceStatusResponse, 'host' | 'scopes'>>
+
+export type GitHubDeviceLoginSession = components['schemas']['InstallationDeviceLoginSession']
+export type GitHubDeviceLoginPoll = Omit<components['schemas']['GitHubDeviceLoginPoll'], 'credential'> & {
+  credential?: CredentialItem
+}
+
+export type CodexDeviceLoginStatus = components['schemas']['CodexDeviceLoginStatus']
+export type CodexDeviceLoginSession = components['schemas']['InstallationDeviceLoginSession']
+export type CodexDeviceLoginPoll = Omit<components['schemas']['CodexDeviceLoginPoll'], 'credential'> & {
+  credential?: CredentialItem
+}
+
+/** Result of POST /installation/agents/import. */
+export interface InstallationAgentsImportResult {
+  created?: string[]
+  overwritten?: string[]
+  renamed?: Record<string, string>
+}
+
+export type SandboxCapacity = components['schemas']['SandboxCapacity']
+export type SandboxView = components['schemas']['SandboxView']
+export type SandboxLogView = components['schemas']['SandboxLogView']
+export type SandboxStopResult = components['schemas']['SandboxStopResult']
+export type SandboxCleanupResult = components['schemas']['SandboxCleanupResult']
+
+/** GET /stats/platform-status — StatusMetrics snapshot (shell chrome). */
+export interface PlatformStatusMetrics {
+  accounting?: TokenAccountingStatus
+  /** Platform cumulative tokens; null = never reported (UI "—"). */
+  cumulativeTokens: number | null
+  /** Client-timezone calendar-day token sum; null when unavailable. */
+  todayTokens: number | null
+  runningCount: number
+  asOf: string
+  timezone?: string
+}
+
+/** A setting's configured value, source, and editability. */
+export type SettingItem = components['schemas']['InstallationSettingItem'] & {
+  /** Optional reason supplied for a locked sandbox memory setting. */
+  lockReason?: 'template' | 'unavailable'
+}
+
+export type BrandSettings = components['schemas']['InstallationBrandSettings']
+
+export type HealthResponse = {
+  status: string
+  ready: boolean
+  vnc_preview?: boolean
+  /** Optional 7-char (or longer) service-program SHA; omitted when unavailable. */
+  commit?: string
+}
+
+export interface AuthMeResponse {
+  username: string
+  expires_at: string
+  is_admin?: boolean
+}
+
+export interface AuthLoginResponse {
+  username: string
+  expires_at: string
+  is_admin?: boolean
+  redirect?: string
+}
+
+export interface Account {
+  username: string
+  is_admin: boolean
+  disabled: boolean
+}
+
+export type NotificationListItem = components['schemas']['NotificationItem']
+
+export type CliModelTag = 'vision' | 'reasoning' | 'fast'
+
+/** One entry of a coding CLI's shipped model shortlist. `id` goes to `--model` verbatim. */
+export interface CliCatalogModel {
+  id: string
+  name: string
+  vendor: string
+  tags?: CliModelTag[]
+  /** Context window in thousands of tokens. */
+  context?: number
+  recommended?: boolean
+  /** Reasoning levels the CLI accepts for this model; absent means none. */
+  efforts?: string[]
+  /** The level the coding tool runs the model at when none is chosen. */
+  defaultEffort?: string
+  /** Fast mode is declared by the coding-tool catalog. */
+  serviceTiers?: string[]
+}
+
+export interface CliModelsResponse {
+  models: CliCatalogModel[]
+}
+
+export type NotificationListResponse = components['schemas']['NotificationPage']
+
+/** A registered Git repository with its own access credential and commit author. */
+export type Repository = components['schemas']['RepositoryView']
+export type RepositoryInput = components['schemas']['RepositoryInput']
+
+export type ConversationStatus = components['schemas']['ConversationView']['status']
+export type ConversationSandboxInfo = components['schemas']['ConversationResidentView']
+
+/** GET /api/ssh-gateway. Host empty means the host name the page was opened with. */
+export interface SSHGatewayInfo {
+  enabled: boolean
+  host?: string
+  port?: number
+  hostKeyFingerprint?: string
+  adminsOnly?: boolean
+  /** False when the gateway is limited to admins and the user is not one. */
+  allowed?: boolean
+  hasKey?: boolean
+}
+
+export type UserSSHKey = components['schemas']['IdentitySSHKey']
+
+/** One repository frozen into a Conversation at launch. */
+export interface SessionRepo {
+  position: number
+  repositoryId: string
+  name: string
+  repoUrl: string
+  repoDirName: string
+  branch?: string
+}
+
+export type SessionAvatar = components['schemas']['SessionAvatar']
+
+export interface Conversation {
+  avatar?: SessionAvatar
+  projectId?: string
+  workDir?: string
+  spaceId?: string
+  taskId?: string
+  workspaceKind?: components['schemas']['TaskSpace']['kind']
+  sourceSessionId?: string
+  workspaceDeleted?: boolean
+  turnStates?: Record<string, components['schemas']['ConversationTurnState']>
+  id: string
+  userId: string
+  title: string
+  agentName: string
+  /** Opening model. Empty follows the Agent configuration's primary model. */
+  initialModelId?: string
+  initialConfigurationId?: string
+  /** Model and configuration for the next turn. Empty selects the defaults. */
+  currentModelId?: string
+  currentConfigurationId?: string
+  /** Session reasoning effort; empty follows the coding tool's default. */
+  reasoningEffort?: string
+  /** Exact supported levels for the current model. Empty/absent means unsupported. */
+  reasoningEfforts?: string[]
+  /** The listed level the coding tool itself runs the model at, when known. */
+  defaultReasoningEffort?: string
+  serviceTier?: string
+  serviceTiers?: string[]
+  /** Ordered repositories frozen at launch. Empty means an empty workspace. */
+  repos?: SessionRepo[]
+  sandboxId?: number
+  status: ConversationStatus
+  error?: string
+  /** Docker/Kubernetes environments are never idle-reclaimed; keep-alive does not apply. */
+  idleReclaimExempt?: boolean
+  restarts: number
+  /** Newest successful recovery point (archive bytes when available). */
+  backupSize?: number
+  backupAt?: string
+  lastActiveAt?: string
+  closedAt?: string
+  createdAt: string
+  updatedAt: string
+  busy: boolean
+  waiting: number
+  steerable?: boolean
+  sandbox?: ConversationSandboxInfo
+  backend?: BackendId | string
+  skills?: string[]
+  model?: string
+  capabilities?: AgentCapabilities
+}
+
+export interface ConversationResources {
+  sessionId: string
+  artifacts: Artifact[]
+  previewArtifact: string
+  /** The active preview, null when none is registered. */
+  preview: PreviewPort | null
+}
+
+export interface ConversationTaskInfo {
+  usage: TokenUsage & {
+    total: number
+    reported: boolean
+    incomplete: boolean
+    byModel?: TokenUsageByModel
+    cost?: number
+    currency?: string
+    unpricedTotal?: number
+  }
+}
+
+export interface ConversationList {
+  sessions: Conversation[]
+  maxSandboxes: number
+  /** Global sandbox slots in use across all backends and purposes. */
+  usedSandboxes?: number
+}
+
+/** A registered repository picked for a project or workspace. */
+export interface RepoChoice {
+  repositoryId: string
+  /** Empty uses the repository's default branch. */
+  branch?: string
+}
+
+export interface ConversationCreateBody {
+  workspaceMode?: 'inherit' | 'isolated'
+  agentName: string
+  projectId: string
+  spaceId: string
+  requestId: string
+  /** Empty follows the Agent configuration's primary model. */
+  initialModelId?: string
+  initialConfigurationId?: string
+  reasoningEffort?: string
+  serviceTier?: string
+  title?: string
+}
+
+// Stored messages and clipboard data may describe sources outside this
+// product. The selected source registry decides what can be submitted.
+export type ReferenceExtensionId = `x_${string}`
+export type ExtensionReferenceCandidate = Omit<ReferenceModel['schemas']['ExtensionReferenceCandidate'], 'kind'> & { kind: ReferenceExtensionId }
+export type ReferenceKind = ReferenceExtensionId | 'conversation' | 'github_issue' | 'github_pr' | 'github_discussion' | 'artifact'
+
+/** What the composer submits; the server resolves everything else. */
+export type ReferenceInput = ReferenceModel['schemas']['ConversationSubmitReference'] & {
+  kind: ReferenceKind
+}
+
+/** A reference as stored on a user message (or shown on a queued/local one). */
+export interface MessageReference extends ReferenceInput {
+  id?: string
+  title: string
+  url?: string
+  anchor?: string
+  messages?: number
+  state?: string
+  access?: 'ok' | 'denied' | 'unchecked'
+  error?: string
+}
+
+export type ConversationReferenceCandidate = ReferenceModel['schemas']['ConversationReferenceCandidate']
+export type GitHubReferenceCandidate = ReferenceModel['schemas']['GitHubReferenceCandidate']
+export type ArtifactReferenceCandidate = ReferenceModel['schemas']['ArtifactReferenceCandidate']
+export type ReferenceSearchLane = ReferenceModel['schemas']['BuiltinReferenceSearchLane'] | ReferenceExtensionId
+export type ReferenceSearchResult<T> = Omit<ReferenceModel['schemas']['ReferenceSearchResult'], 'items'> & { items: T[] }
+
+/**
+ * A queue item's steer state from the server: being offered to the running
+ * turn, or handed back and waiting for that turn to finish.
+ */
+export type QueueSteerMark = 'pending' | 'queued'
+
+export function queueSteerMark(raw: unknown): QueueSteerMark | undefined {
+  return raw === 'pending' || raw === 'queued' ? raw : undefined
+}
+
+export interface ConversationMessage {
+  files?: ArtifactAttachment[]
+  turnId?: string
+  id: string
+  sessionId: string
+  role: 'user' | 'assistant' | 'system'
+  content: string
+  images?: ClarifyImage[]
+  annotations?: ReactAnnotation[]
+  references?: MessageReference[]
+  /** Raw ACP frames of an assistant turn, replayed into the timeline. */
+  events?: unknown[]
+  /** Assistant turn: raised through ask_question / ask_form, answered by the next user message. */
+  questions?: ReactQuestion[]
+  forms?: ReactForm[]
+  status?: '' | 'ok' | 'failed' | 'stopped' | 'context_new' | 'context_compact'
+  error?: string
+  usage?: TokenUsage
+  usageByModel?: TokenUsageByModel
+  durationMs?: number
+  execution?: ChatExecution
+  createdAt: string
+}
+
+/** One page of a Conversation history, oldest first. */
+export interface ConversationMessagePage {
+  messages: ConversationMessage[]
+  /** Older messages precede the page. */
+  hasMore: boolean
+}

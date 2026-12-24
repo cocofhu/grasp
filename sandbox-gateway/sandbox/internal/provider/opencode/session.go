@@ -96,6 +96,12 @@ func newSession(srv *server, opts provider.OpenOptions, env []string, onEvent fu
 	}
 }
 
+// Probe checks the native conversation, since a live serve process can stop
+// answering requests. Never retry a prompt to establish readiness.
+func (s *session) Probe(ctx context.Context) error {
+	return s.srv.call(ctx, http.MethodGet, sprintfPath("/session/%s", s.id), nil, nil)
+}
+
 // handshake waits for the server, subscribes to its events and opens the
 // native session: the resumed one when it still exists, otherwise a new one.
 func (s *session) handshake(ctx context.Context, resumeID string) error {

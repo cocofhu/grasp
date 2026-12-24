@@ -1,0 +1,30 @@
+{
+  "gateway_bootstrap": [
+    "BASE TABLE",
+    "CREATE UNIQUE INDEX gateway_bootstrap_pkey ON gateway_bootstrap USING btree (id)",
+    "column complete boolean NO \u003cnull\u003e",
+    "column id bigint NO \u003cnull\u003e",
+    "column installation_id character varying 24 NO \u003cnull\u003e"
+  ],
+  "sandboxes": [
+    "BASE TABLE",
+    "CREATE INDEX idx_sandboxes_name ON sandboxes USING btree (name)",
+    "CREATE INDEX idx_sandboxes_status ON sandboxes USING btree (status)",
+    "CREATE UNIQUE INDEX sandboxes_pkey ON sandboxes USING btree (id)",
+    "column cpu_cores numeric YES \u003cnull\u003e",
+    "column created_at timestamp with time zone YES \u003cnull\u003e",
+    "column disk_gi bigint YES \u003cnull\u003e",
+    "column env text YES \u003cnull\u003e",
+    "column error text YES \u003cnull\u003e",
+    "column id text NO \u003cnull\u003e",
+    "column image text YES \u003cnull\u003e",
+    "column labels text YES \u003cnull\u003e",
+    "column memory_mb bigint YES \u003cnull\u003e",
+    "column name text YES \u003cnull\u003e",
+    "column namespace text YES \u003cnull\u003e",
+    "column spec text YES \u003cnull\u003e",
+    "column status text YES \u003cnull\u003e",
+    "column updated_at timestamp with time zone YES \u003cnull\u003e",
+    "column workload_released boolean YES \u003cnull\u003e"
+  ]
+}

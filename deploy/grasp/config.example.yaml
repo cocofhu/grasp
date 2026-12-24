@@ -1,0 +1,145 @@
+# Grasp 配置示例。完整配置项、默认值与沙箱/gateway 的区别见 CONFIGURATION.md。
+#
+# 上线形态:deploy 阶段由 CI 从部署者选择的配置源获取此 YAML，写入 ConfigMap，
+# 以只读卷挂到 CONFIG_PATH;进程读取它。**不要把真实配置提交进 git / 打进镜像**。
+#
+# 本地开发:`cp config.example.yaml config.yaml` 后改值即可;或完全不写文件,
+# 仅用环境变量(env > 文件 > 默认)。这里的优先级适用于平台服务配置。
+#
+# 优先级:显式环境变量 > 本文件(经 ConfigMap 下发)> 代码默认值。
+# 设置页管理的参数另有数据库覆盖：环境变量 > 设置页保存值 > 本文件 > 默认值。
+# 平台服务的高敏密钥生产走 K8s Secret 注入环境变量,不放本文件。
+# ACP / Git 运行时凭据只在平台凭据 UI 管理，不在本文件配置。
+#
+# 每个仓库分别选择代码托管地址和平台凭据。平台无需固定的 GitLab 地址或令牌。
+
+server:
+  port: 8080
+  # 多节点示例见 deploy/cluster.yaml。
+  cluster: false
+  # Behind a reverse proxy, list the actual source IPs or CIDRs that forward client IPs.
+  # Use [] to disable forwarded client IP headers.
+  trusted_proxies: ["127.0.0.1", "::1"]
+  # 共享或正式部署使用 production。
+  deployment_mode: local-demo
+  # 沙箱内 agent / MCP 客户端回连宿主会话级 grasp-tool MCP 的 base URL。
+  # 留空默认 http://host.docker.internal:<port>(本地 Docker / DinD 预览可用)。
+  #
+  # 部署时务必设为沙箱容器内可达、且已挂载 /mcp/sessions/:sessionId 的 API 基址。
+  # 禁止把未挂载 MCP 的前端 SPA 入口域名配到这里。
+  #
+  # 生产值请显式写 API 入口(示例):
+  #   mcp_advertise: "https://grasp-api.example.com"
+  # DinD/本地请留空以使用 host.docker.internal。
+  mcp_advertise: ""
+
+# 浏览器预览策略可按资源池覆盖。strategy 可选 auto、subdomain 或 none。
+# 配置 subdomain.base_url 后，Server 验证预览登记并代理当前 Runtime。
+# 会签发随机子域名作为 DirectURL（支持新标签打开、取点、浮动对话与分享）；未配置时
+# 保持仅 noVNC。production 模式要求 https 且与 public_advertise 分属不同根域。
+preview:
+  expose:
+    strategy: auto
+    subdomain:
+      base_url: ""
+
+database:
+  driver: postgres
+  # Supply GRASP_DB_DSN through the deployment environment.
+  max_open_conns: 20
+
+# 通过环境变量注入 GRASP_STORAGE_S3_BUCKET、GRASP_STORAGE_S3_ACCESS_KEY_ID 和 GRASP_STORAGE_S3_SECRET_ACCESS_KEY。
+storage:
+  s3:
+    prefix: grasp
+
+engine:
+  # 首次启动时固定租户所有副本合计的并发回合数，0 表示不限制。
+  max_concurrent_turns: 0
+
+sandbox:
+  # 沙箱镜像只在 sandbox-gateway 配置（docker/kubernetes 的 image / profiles，
+  # E2B 的 defaultTemplate / templates）；Grasp 通过 GET /api/v1/capabilities 读取。
+  # Runner 与项目 Runtime 分别回连 Grasp。每个资源池使用独立密钥。
+  # 多池部署指定 default_runner，已有项目保留原有绑定。
+  runners:
+    - id: local
+      api_key_env: GRASP_RUNNER_SECRET
+  default_runner: local
+  # 通用环境变量透传(厂商无关):逐条注入沙箱容器。
+  # 默认 SKIP_INNER_DOCKER=0(启用 DinD);设为 "1" 则不启动内层 dockerd。
+  env: {}
+  # ACP 后端非密钥选项(厂商中立):合并进沙箱 Env。密钥请在平台凭据中配置。
+  acp_env: {}
+  # Agent 无动作时限(秒):沙箱判定 Agent 既无输出、也无 CPU/IO 活动这么久,
+  # 先续跑一次,仍无活动则中断本轮。正在编译、测试、下载的命令算作有活动。
+  # 设置页可在运行时修改;用 GRASP_CHAT_IDLE_SEC 设置后页面只读。
+  chat_idle_timeout_seconds: 1200
+  # 仅 E2B：模型回合结束且无排队请求达到此时长，保存后释放资源。
+  # 页面、IDE、预览和终端访问不续期。可为项目沙箱开启「永不自动回收」，对项目内所有会话生效。
+  # 再次使用时恢复最新成功备份。设置页可修改。Docker/K8s 不因空闲回收。
+  idle_ttl_minutes: 360
+  # 仅 E2B：模型回合结束 N 分钟后清理沙箱页面缓存并整理内存，把空闲内存还给主机；
+  # 持续空闲时每隔 interval 分钟、且缓存超过 min_cache_mb 才再次清理。负数关闭。
+  memory_trim_idle_minutes: 10
+  memory_trim_interval_minutes: 30
+  memory_trim_min_cache_mb: 1024
+  # 全局沙箱数量上限，创建和恢复使用同一配额；降低不会终止已有沙箱。
+  max_sandboxes: 15
+  # 内存覆盖（MiB）：0 跟随网关/所选模板；非零至少 1024。
+  # Docker/K8s 受各自 resources.max 限制，E2B 必须与模板 memoryMB 一致。
+  # 设置页可改；GRASP_SANDBOX_MEMORY_MB 环境变量优先且锁定设置页。
+  sandbox_memory_mb: 0
+  # Agent 配置根(config home)在宿主侧的落地基目录,打包后经 gateway
+  # config.bundleUrl / SSH 注入沙箱。留空=系统临时目录(本地开发与 K8s 预览均可)。
+  # 沙箱 SSH 私钥由部署挂载，同一安装的控制器使用相同密钥。
+  ssh_key_path: /run/grasp-keys/sandbox
+  work_dir: ""
+
+# VNC preview (sandbox-side Chromium + noVNC; Grasp only proxies WS).
+# Always enabled; Settings max_preview_tabs overrides max_tabs at runtime.
+# Users connect via /sandbox-vnc/:sandboxId/ws (one desktop and one active app
+# preview per sandbox) — never host:6080 / host:9222.
+browser:
+  # Global LRU cap on concurrent preview tabs (one per viewer session).
+  max_tabs: 16
+  # One desktop per sandbox; viewers of the same sandbox share it.
+  max_tabs_per_container: 1
+  # Idle tab / empty container reclamation (seconds).
+  tab_idle_ttl_seconds: 300
+  container_idle_ttl_seconds: 600
+  # Close an unwatched sandbox preview page after this long; 0 keeps it (and
+  # its screen state) for the sandbox's lifetime.
+  desktop_idle_ttl_seconds: 0
+
+# 网页首次安装使用部署终端签发的一次性安装码。账号保存在数据库中。
+auth:
+  session_ttl: 168h
+
+# secrets_key 是存储加密主密钥(AES-256),用于加密平台凭据
+# 在 DB 里的密文。轮换时请停写并使用 grasp rotate-secrets。
+# 生成方式为 `head -c 32 /dev/urandom | base64`。生产建议经 K8s Secret
+# 注入环境变量 GRASP_SECRETS_KEY 覆盖本值,不要把真实密钥提交进 git。
+# 启动时必须注入主密钥。本地 ./start.sh 会生成并写入 .env。
+security:
+  secrets_key: ""
+
+# 可选:「用 GitHub 登录」(OAuth Device Flow)添加 github.com 平台凭据。
+# 在 GitHub 注册自己的 OAuth App 并勾选 Enable Device Flow,填其 Client ID;
+# 无需 client secret。环境变量 GRASP_GITHUB_OAUTH_CLIENT_ID 优先。留空则只能粘贴 Token。
+github:
+  oauth_client_id: ""
+
+# Codex ChatGPT 登录由平台统一续期:平台是唯一持有 refresh_token 的地方,
+# 沙箱只拿到去掉 refresh_token 的副本。到 auth_base_url 的请求遵循 HTTPS_PROXY。
+# 环境变量 GRASP_CODEX_LOGIN_REFRESH_LEAD / _CHECK_INTERVAL / _AUTH_BASE_URL 优先。
+codex_login:
+  refresh_lead: 96h
+  check_interval: 10m
+  auth_base_url: https://auth.openai.com
+
+# 文件备份与 E2B 快照共用保留数量；仅保存/停止时产生，始终恢复最新成功版本。
+sandbox_backup:
+  # 单份工作区压缩备份的字节上限。保留工作树也计入备份，超限时沙箱保持运行。
+  max_bytes: 4294967296
+  keep: 1

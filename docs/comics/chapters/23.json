@@ -74,29 +74,6 @@
       }
     },
     {
-      "id": "444",
-      "zh-CN": {
-        "title": "工作流绑错组",
-        "summary": "Solo能聊工作流报缺？进工作室查绑组和默认组！",
-        "dialogue": [
-          [["DeepSeek娘", "同一模型Solo好好的，进工作流报不可用，搞歧视啊？！"]],
-          [["Grok娘", "哪是模型挑食，你压根没在Agent Studio给角色绑组！"]],
-          [["DeepSeek娘", "绑进槽里啦，咋还是报错不肯跑呀？"]],
-          [["Gemini娘", "多组绑定还要核对『默认组』指对没，一挪就绿！"]]
-        ]
-      },
-      "en": {
-        "title": "Check Workflow Model Binding",
-        "summary": "Works in Solo, missing in Workflow? Check role binding and Default Group!",
-        "dialogue": [
-          [["DeepSeek-chan", "Same model chats great in Solo but fails in Workflow—favoritism?!"]],
-          [["Grok-chan", "Not picky—you never bound a model group to that role in Agent Studio!"]],
-          [["DeepSeek-chan", "I bound the group! Why is the workflow still refusing to run?"]],
-          [["Gemini-chan", "With multiple groups bound, check that the Default Group flag points right!"]]
-        ]
-      }
-    },
-    {
       "id": "445",
       "zh-CN": {
         "title": "单模型找不到",
@@ -160,7 +137,7 @@
         "dialogue": [
           [["DeepSeek-chan", "It went red in one second saying branch not found—whose fault is this?!"]],
           [["Grok-chan", "Check side one first: typo in launch branch, or already deleted after merge!"]],
-          [["DeepSeek-chan", "The main repo branch exists! Why does this multi-repo run still fail fast?"]],
+          [["DeepSeek-chan", "The main repo branch exists! Why does this multi-repo project still fail fast?"]],
           [["Grok-chan", "Check secondary repos! Any missing permission or branch aborts the whole clone!"]]
         ]
       }
@@ -169,7 +146,7 @@
       "id": "448",
       "zh-CN": {
         "title": "准备中卡住",
-        "summary": "沙箱卡准备中别瞎刷，看网关与 E2B 引导日志尾部定因！",
+        "summary": "沙箱卡准备中别瞎刷，看 Runner 与 E2B 引导日志尾部定因！",
         "dialogue": [
           [["DeepSeek娘", "卡『准备中』半天不动（默认冷启超时20分），到底咋了？！"]],
           [["Kimi娘", "别傻刷新！看`sandbox-gateway`和E2B引导日志尾部！"]],
@@ -215,22 +192,22 @@
       "id": "450",
       "zh-CN": {
         "title": "起好却不就绪",
-        "summary": "网关起好控制面超时？沙箱curl查mcp回连！",
+        "summary": "先检查 Runtime 的注册连接。",
         "dialogue": [
-          [["DeepSeek娘", "网关说沙箱起好了，控制面咋死活不就绪直接超时？！"]],
-          [["Claude娘", "这是『回连断路』！沙箱醒了，却摸不到控制面门牌！"]],
-          [["Grok娘", "进沙箱`curl`一下`mcp_advertise`，果然连不上控制面！"]],
-          [["Claude娘", "修通`mcp_advertise`回连，秒亮绿灯！"]]
+          [["DeepSeek娘", "Runner 创建了沙箱，为什么还在等？"]],
+          [["Claude娘", "检查 Runtime 到 Grasp 的连接。"]],
+          [["Grok娘", "反向代理要查什么？"]],
+          [["Claude娘", "确认 /_grasp/runtime 支持 WebSocket 并保留认证头。"]]
         ]
       },
       "en": {
-        "title": "Running Yet Never Ready",
-        "summary": "Gateway says up but control plane times out? Curl mcp_advertise from inside the sandbox!",
+        "title": "Started but waiting",
+        "summary": "Check whether Runtime has registered.",
         "dialogue": [
-          [["DeepSeek-chan", "Gateway says sandbox is running—why does the control plane time out?!"]],
-          [["Claude-chan", "Broken callback! The sandbox woke up but can't reach your control plane!"]],
-          [["Grok-chan", "Ran curl on mcp_advertise inside the sandbox—sure enough, unreachable!"]],
-          [["Claude-chan", "Fix the reachable mcp_advertise address and firewall—turns green in seconds!"]]
+          [["DeepSeek-chan", "Runner started the sandbox. Why are we waiting?"]],
+          [["Claude-chan", "Check the Runtime link to Grasp."]],
+          [["Grok-chan", "What about the reverse proxy?"]],
+          [["Claude-chan", "Allow WebSockets at /_grasp/runtime and keep auth headers."]]
         ]
       }
     },
@@ -376,20 +353,20 @@
       "id": "457",
       "zh-CN": {
         "title": "卡在保存中",
-        "summary": "卡「保存中」别急着删会话，看网关日志等大快照落盘！",
+        "summary": "卡「保存中」别急着删会话，看 Runner 日志等大快照落盘！",
         "dialogue": [
           [["DeepSeek娘", "卡『保存中』烦死了！干脆删掉重开个新会话算了！"]],
-          [["Kimi娘", "别拆家！翻网关日志看，几GB内存快照正落盘呢！"]],
+          [["Kimi娘", "别拆家！翻 Runner 日志看，几GB内存快照正落盘呢！"]],
           [["DeepSeek娘", "好险没删！等它落完盘，原沙箱和代码都能找回吗？"]],
           [["Grok娘", "落盘完再唤醒，原沙箱和改动分毫不差全回来！"]]
         ]
       },
       "en": {
         "title": "Don't Delete Saving Sandboxes",
-        "summary": "Stuck on Saving? Never delete—check gateway logs and let the snapshot finish flushing!",
+        "summary": "Stuck on Saving? Never delete—check Runner logs and let the snapshot finish flushing!",
         "dialogue": [
           [["DeepSeek-chan", "Stuck on Saving forever! I'll just delete this session and start fresh!"]],
-          [["Kimi-chan", "Don't nuke it! Gateway logs show a multi-GB RAM snapshot flushing to disk!"]],
+          [["Kimi-chan", "Don't nuke it! Runner logs show a multi-GB RAM snapshot flushing to disk!"]],
           [["DeepSeek-chan", "Good thing I waited! Once it finishes saving, will all my code come back?"]],
           [["Grok-chan", "Wake it once flushed—your exact sandbox, terminals, and edits return intact!"]]
         ]

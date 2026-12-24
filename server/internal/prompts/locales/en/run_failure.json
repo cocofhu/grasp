@@ -1,6 +1,0 @@
-{
-  "default_reason": "The run failed without a recorded reason.",
-  "log_degraded": "No sandbox logs available (archiving or pulling live logs failed)",
-  "no_sandbox_log": "No sandbox logs available",
-  "reason_on_node": "{{.Reason}} (node {{.Node}})"
-}

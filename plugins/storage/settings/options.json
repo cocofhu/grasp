@@ -1,0 +1,16 @@
+[
+  {"env": "GRASP_TENANT_ID", "yaml": "database.tenant_id", "type": "string", "zh": "校验已创建的数据库租户标识，不匹配时拒绝启动", "en": "Pin this node to an existing installation. A mismatched database fails startup."},
+  {"env": "GRASP_DB_DRIVER", "yaml": "database.driver", "type": "enum", "default": "postgres", "zh": "数据库默认使用 PostgreSQL，可显式选择 MySQL", "en": "Defaults to PostgreSQL. Set mysql to use a MySQL server."},
+  {"env": "GRASP_DB_MAX_OPEN_CONNS", "yaml": "database.max_open_conns", "type": "integer", "default": "20", "zh": "每个节点的数据库连接数上限", "en": "Per-node database connection limit."},
+  {"env": "GRASP_DB_DSN", "yaml": "database.dsn", "type": "string", "sensitive": true, "zh": "PostgreSQL 连接串或自定义 MySQL 连接串", "en": "PostgreSQL connection string or a custom MySQL DSN.", "default": "postgresql://grasp@127.0.0.1:15432/grasp?sslmode=disable"},
+  {"env": "GRASP_MAX_FILE_BYTES", "yaml": "storage.max_file_bytes", "type": "int", "default": "134217728", "zh": "Agent 单文件导入大小上限（字节）", "en": "Maximum bytes per Agent file import"},
+  {"env": "GRASP_SANDBOX_BACKUP_MAX_BYTES", "yaml": "sandbox_backup.max_bytes", "type": "int", "default": "4294967296", "zh": "单个沙箱工作区压缩备份上限（字节）；超出则不能停止", "en": "Maximum bytes of one compressed sandbox workspace archive; larger workspaces cannot stop"},
+  {"env": "GRASP_SANDBOX_BACKUP_KEEP", "yaml": "sandbox_backup.keep", "type": "int", "default": "1", "zh": "每个沙箱保留的成功恢复点数量，文件备份和 E2B 快照共用；新保存成功后清理旧版本", "en": "Successful restore points kept per sandbox, shared by file archives and E2B snapshots; older points are removed only after a new save succeeds"},
+  {"env": "GRASP_STORAGE_S3_ENDPOINT", "yaml": "storage.s3.endpoint", "type": "URL", "default": "", "zh": "S3 兼容服务地址；留空使用 region 对应的 AWS 地址", "en": "S3-compatible endpoint origin; empty uses the AWS endpoint for the region"},
+  {"env": "GRASP_STORAGE_S3_REGION", "yaml": "storage.s3.region", "type": "string", "default": "us-east-1", "zh": "S3 区域", "en": "S3 region"},
+  {"env": "GRASP_STORAGE_S3_BUCKET", "yaml": "storage.s3.bucket", "type": "string", "default": "", "zh": "必填，所有持久化业务文件使用的 S3 桶", "en": "Required S3 bucket for all persistent application files"},
+  {"env": "GRASP_STORAGE_S3_PREFIX", "yaml": "storage.s3.prefix", "type": "string", "default": "", "zh": "S3 对象键前缀", "en": "S3 object key prefix"},
+  {"env": "GRASP_STORAGE_S3_ACCESS_KEY_ID", "yaml": "storage.s3.access_key_id", "type": "string", "sensitive": true, "zh": "S3 访问密钥 ID", "en": "S3 access key ID"},
+  {"env": "GRASP_STORAGE_S3_SECRET_ACCESS_KEY", "yaml": "storage.s3.secret_access_key", "type": "string", "sensitive": true, "zh": "S3 访问密钥", "en": "S3 secret access key"},
+  {"env": "GRASP_STORAGE_S3_PATH_STYLE", "yaml": "storage.s3.path_style", "type": "boolean", "default": "false", "zh": "使用路径式桶地址（MinIO 等自托管服务通常需要）", "en": "Use path-style bucket addressing (usually required by MinIO and other self-hosted servers)"}
+]

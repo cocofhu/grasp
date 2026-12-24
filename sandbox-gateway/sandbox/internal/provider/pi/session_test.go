@@ -215,7 +215,7 @@ func TestALateSteerAnswerDecidesTheTurn(t *testing.T) {
 			}
 		}
 		err := <-out
-		if c.fails != (err != nil) || (c.fails && !strings.Contains(err.Error(), "引导未送达")) {
+		if c.fails != (err != nil) || (c.fails && !strings.Contains(err.Error(), "steering message was not delivered")) {
 			t.Fatalf("steers %q: %v", c.steers, err)
 		}
 		if n := len(rec.ofType("prompt_done")); n != 1 {
@@ -434,7 +434,7 @@ func TestUnconfirmedAbortKillsTheProcess(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("process kept running after ignoring the abort")
 	}
-	if msg, _ := s.ExitInfo(); !strings.Contains(msg, "Pi 已退出") {
+	if msg, _ := s.ExitInfo(); !strings.Contains(msg, "Pi exited") {
 		t.Fatalf("exit banner %q", msg)
 	}
 }
@@ -536,7 +536,7 @@ func TestStartupFailureReportsTheOutput(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	_, err := New(Config{Bin: "pi", SessionDir: t.TempDir()}).Open(ctx, ctx, provider.OpenOptions{Cwd: dir}, nil, nil)
-	if err == nil || !strings.Contains(err.Error(), "no api key") || !strings.Contains(err.Error(), "退出码=3") {
+	if err == nil || !strings.Contains(err.Error(), "no api key") || !strings.Contains(err.Error(), "exit code 3") {
 		t.Fatalf("startup failure: %v", err)
 	}
 }

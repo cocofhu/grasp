@@ -1,0 +1,55 @@
+TokenStatsWindowQuery:
+  name: window
+  in: query
+  description: Preset 24h, 7d, 30d, 90d or all. An explicit date range takes precedence.
+  schema: {type: string, default: all}
+TokenStatsFromQuery:
+  name: from
+  in: query
+  description: First local date in the inclusive custom range. Required when to is supplied.
+  schema: {type: string, format: date}
+TokenStatsToQuery:
+  name: to
+  in: query
+  description: Last local date in the inclusive custom range. Defaults to the current time and is capped at that time.
+  schema: {type: string, format: date}
+TokenStatsGranularityQuery:
+  name: granularity
+  in: query
+  description: 'Preferred bucket size: hour, day, or week. The range can require wider buckets.'
+  schema: {type: string}
+TokenStatsTimezoneQuery:
+  name: timezone
+  in: query
+  description: IANA timezone or UTC. A valid zone takes precedence over utcOffsetMinutes.
+  schema: {type: string}
+TokenStatsOffsetQuery:
+  name: utcOffsetMinutes
+  in: query
+  description: Timezone fallback in minutes east of UTC.
+  schema: {type: integer, minimum: -840, maximum: 840}
+TokenStatsSourceQuery:
+  name: source
+  in: query
+  description: Filter by conversation or all sources.
+  schema: {type: string, default: all}
+TokenStatsStatusQuery:
+  name: status
+  in: query
+  description: Filter by recorded status, such as ok, failed, or cancelled.
+  schema: {type: string}
+TokenStatsPhaseQuery:
+  name: phase
+  in: query
+  description: Filter by chat phase.
+  schema: {type: string}
+TokenStatsModelKeyQuery:
+  name: modelKey
+  in: query
+  description: Filter by the effective model key.
+  schema: {type: string}
+TokenStatsSessionIDQuery:
+  name: sessionId
+  in: query
+  description: Filter by chat session ID.
+  schema: {type: string}

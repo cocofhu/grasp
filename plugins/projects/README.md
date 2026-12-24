@@ -1,0 +1,43 @@
+# 项目、仓库与工作区
+
+[Projects](plugin.yaml) 管理仓库目录、项目以及项目中的工作区。所有构建配置都包含它。同一项目使用共享沙箱，任务可以沿用现有工作区，也可以从当前工作区复制独立快照。
+
+[Register](plugin.go) 只接收上下文、Storage 的数据库访问接口和 Agent 的凭据接口。`Outputs` 提供项目服务和仓库目录。`projects.lock-space` 提供事务内的工作区锁，`projects.members` 通过 [ReadyMembers](workspaces/lock.go) 只返回已就绪的仓库，`projects.lookup` 供执行时解析仓库凭据。此时可以查询仓库，工作区执行还要等宿主接好沙箱。
+
+[路由入口](routes/routes.go) 通过 `projects.repositories` 获得仓库服务。[仓库请求](repositories/httpapi/) 负责校验请求、查询占用并调用审计接口。
+
+## 启动分两步
+
+- [New](service.go) 先从 Storage 获取数据库，从 Agent 获取 Git 凭据解析函数。它创建[仓库目录](repositories/MODULE.md)，并在仓库变更时协调工作区对仓库的引用。
+- 宿主创建[沙箱管理服务](../sandbox/README.md)后，调用 `Service.Open` 传入 `AcquireProject`。此时[工作区服务](workspaces/MODULE.md)才具备检出和准备工作目录的能力。会话服务随后接入，用于检查工作区的使用情况。
+
+## 修改与排查
+
+- 通过 [workspace_create](tools/tools.go) 新建工作区时需要显式授权。再次提交同一创建请求前，先查看各仓库已记录的检出结果。
+- 独立副本的创建与恢复从 [snapshot.go](workspaces/snapshot.go) 开始排查。检查原始检出来源和目标工作区的快照状态。
+- 需要查看用户界面上的文件差异时，转到[工作区改动插件](../workspace-changes/README.md)。
+
+## 仓库页面与项目树
+
+[浏览器入口](web/plugin.ts) 将 `/settings/repositories` 登记到设置菜单。[仓库页](web/views/RepositoriesView.vue) 和[项目树](web/contracts/ProjectTree.vue)使用[项目客户端](web/api/projectsClient.ts)。跨插件引用项目树、工作区状态和项目操作时使用 [web/contracts](web/contracts/)。修改仓库凭据选择器时查看 [Agent 提供的组件](../agent/web/contracts/RepoCredentialSelect.vue)。
+
+[仓库契约](openapi/paths/repositories.yaml) 负责目录读写，[项目契约](openapi/paths/projects.yaml) 覆盖项目和工作区操作。[浏览器词典](locales/) 包含 `projects`、`pages.repositories`、菜单和错误文案。服务端检出提示与对外错误分别在 [messages](messages/) 和 [errors.yaml](errors.yaml)。
+
+## 边界与评审
+
+[项目归属](workspaces/internal/store/access.go)由 Projects 维护。列表和单项操作以当前操作者为准，项目创建请求按所有者去重。更改图标、初始化脚本和仓库选择以及预留删除时，数据库写入同时核对项目、原所有者与版本。
+
+[Resolve](workspaces/projects.go) 从项目记录返回沙箱所属账户 `Location.ProjectOwner`，这一内部字段不进入 JSON。会话创建和恢复时，[LockSession](workspaces/lifecycle.go) 在事务内用原操作者重新查询项目，并核对所有者、工作区和仓库选择。排查重试或权限变更时运行 [归属测试](workspaces/access_test.go)。
+
+同一项目可有多个工作区，同一工作区可有多个会话。目录就绪、隔离副本和删除由 Projects 管理。改动快照交给 Workspace Changes，消息保留交给 Conversation。验证工作区删除后历史仍可按原归属读取，旧会话不能重新修改目录。
+
+## 验证
+
+前端测试使用 [Web 工程](../web/README.md) 的依赖，首次运行前在仓库根目录执行 `npm --prefix web ci`。
+
+在仓库根目录验证独立快照如何复制多仓库中的暂存、未暂存和已删除文件。
+
+```bash
+go test ./plugins/projects/workspaces -run '^TestIsolatedSnapshot$' -count=1
+(cd web && npm test -- ../plugins/projects/web/lib/projects/repositoryForm.test.ts ../plugins/projects/web/components/projects/workspaces.test.ts)
+```

@@ -1,16 +1,14 @@
 # Docker-only local Compose config. Grasp follows its image/resource defaults.
 driver: docker
-server:
-  listen: ":8080"
 database:
-  driver: sqlite
-  path: gateway.db
+  driver: postgres
+  # Override with SBGW_DB_DSN when using an external database.
+  dsn: postgresql://grasp_gateway@127.0.0.1:15432/grasp_gateway?sslmode=disable
 docker:
   image: universal-sandbox:local # override with SBGW_DOCKER_IMAGE
-  bindIP: "127.0.0.1"
   resources:
     # 0 = no --cpus/--memory: sandboxes share host CPU and memory.
     default: {cpuCores: 0, memoryMB: 0, diskGi: 0}
     max: {cpuCores: 8, memoryMB: 16384, diskGi: 500}
 auth:
-  apiKeys: [] # local demo only; set SBGW_API_KEYS for gateway transport
+  apiKeys: [] # Set SBGW_API_KEYS to the shared Runner secret.

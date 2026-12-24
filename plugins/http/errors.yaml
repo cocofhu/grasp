@@ -1,0 +1,7 @@
+LimitInvalid: {code: limit_invalid, kind: InvalidArgument}
+LimitTooLarge: {code: limit_too_large, kind: ResourceExhausted}
+PageInvalid: {code: page_invalid, kind: InvalidArgument}
+PageSizeInvalid: {code: page_size_invalid, kind: InvalidArgument}
+PageSizeTooLarge: {code: page_size_too_large, kind: ResourceExhausted}
+ServerHalting: {code: server_halting, kind: Unavailable}
+UploadFileRequired: {code: upload_file_required, kind: InvalidArgument}

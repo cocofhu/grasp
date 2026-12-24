@@ -1,0 +1,231 @@
+{
+  "close": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "agentName": "",
+      "avatar": {
+        "color": "blue",
+        "shape": "circle"
+      },
+      "busy": false,
+      "closedAt": "\u003cpersisted-request-time\u003e",
+      "createdAt": "2025-01-03T01:02:03Z",
+      "id": "no-resident",
+      "lastActiveAt": "\u003cpersisted-request-time\u003e",
+      "projectId": "",
+      "reasoningEffort": "",
+      "reasoningEfforts": [],
+      "restarts": 0,
+      "serviceTier": "",
+      "serviceTiers": [],
+      "spaceId": "",
+      "status": "closed",
+      "taskId": "",
+      "title": "",
+      "updatedAt": "\u003cpersisted-request-time\u003e",
+      "userId": "admin",
+      "waiting": 0,
+      "workDir": "/root/workspace",
+      "workspaceKind": ""
+    }
+  },
+  "close_idempotent": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "agentName": "",
+      "avatar": {
+        "color": "blue",
+        "shape": "circle"
+      },
+      "busy": false,
+      "closedAt": "\u003cpersisted-request-time\u003e",
+      "createdAt": "2025-01-03T01:02:03Z",
+      "id": "no-resident",
+      "lastActiveAt": "\u003cpersisted-request-time\u003e",
+      "projectId": "",
+      "reasoningEffort": "",
+      "reasoningEfforts": [],
+      "restarts": 0,
+      "serviceTier": "",
+      "serviceTiers": [],
+      "spaceId": "",
+      "status": "closed",
+      "taskId": "",
+      "title": "",
+      "updatedAt": "\u003cpersisted-request-time\u003e",
+      "userId": "admin",
+      "waiting": 0,
+      "workDir": "/root/workspace",
+      "workspaceKind": ""
+    }
+  },
+  "embed_model_anonymous": {
+    "status": 401,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "no-store",
+    "body": {
+      "code": "embed_session_invalid",
+      "id": "Identity.EmbedSessionInvalid",
+      "kind": "Unauthorized",
+      "message": "The embedded session has expired or is invalid. Reopen the preview"
+    }
+  },
+  "embed_model_explicit_primary": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "no-store",
+    "body": {
+      "agentName": "M4Conversation",
+      "avatar": {
+        "color": "blue",
+        "shape": "circle"
+      },
+      "backend": "codex",
+      "busy": false,
+      "createdAt": "2025-01-03T01:02:03Z",
+      "currentConfigurationId": "m4-conversation-model-config",
+      "id": "with-model",
+      "model": "gpt-6.1-sol",
+      "projectId": "project-with-model",
+      "reasoningEffort": "",
+      "reasoningEfforts": [
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max",
+        "ultra"
+      ],
+      "restarts": 0,
+      "sandbox": {
+        "connected": false,
+        "containerStatus": "running",
+        "createdAt": "2025-01-03T01:02:03Z",
+        "hasCodeServer": false,
+        "id": 1,
+        "keepAlive": false,
+        "name": "gw_local_bTQtY29udmVyc2F0aW9uLWxpZmVjeWNsZQ",
+        "status": "running"
+      },
+      "sandboxId": 1,
+      "serviceTier": "",
+      "serviceTiers": [
+        "fast"
+      ],
+      "spaceId": "root",
+      "status": "running",
+      "taskId": "",
+      "title": "Retain next-session choice",
+      "updatedAt": "\u003cpersisted-request-time\u003e",
+      "userId": "admin",
+      "waiting": 0,
+      "workDir": "/root/workspace",
+      "workspaceKind": ""
+    }
+  },
+  "embed_model_invalid_effort": {
+    "status": 400,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "no-store",
+    "body": {
+      "code": "reasoning_effort_unavailable",
+      "id": "Agent.ReasoningEffortUnavailable",
+      "kind": "InvalidArgument",
+      "message": "model does not support this reasoning effort"
+    }
+  },
+  "model_effort": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "agentName": "M4Conversation",
+      "avatar": {
+        "color": "blue",
+        "shape": "circle"
+      },
+      "backend": "codex",
+      "busy": false,
+      "createdAt": "2025-01-03T01:02:03Z",
+      "currentConfigurationId": "m4-conversation-model-config",
+      "currentModelId": "gpt-6-astra",
+      "id": "with-model",
+      "model": "gpt-6.1-sol",
+      "projectId": "project-with-model",
+      "reasoningEffort": "ultra",
+      "reasoningEfforts": [
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max",
+        "ultra"
+      ],
+      "restarts": 0,
+      "sandbox": {
+        "connected": false,
+        "containerStatus": "running",
+        "createdAt": "2025-01-03T01:02:03Z",
+        "hasCodeServer": false,
+        "id": 1,
+        "keepAlive": false,
+        "name": "gw_local_bTQtY29udmVyc2F0aW9uLWxpZmVjeWNsZQ",
+        "status": "running"
+      },
+      "sandboxId": 1,
+      "serviceTier": "",
+      "serviceTiers": [
+        "fast"
+      ],
+      "spaceId": "root",
+      "status": "running",
+      "taskId": "",
+      "title": "Retain next-session choice",
+      "updatedAt": "\u003cpersisted-request-time\u003e",
+      "userId": "admin",
+      "waiting": 0,
+      "workDir": "/root/workspace",
+      "workspaceKind": ""
+    }
+  },
+  "model_malformed": {
+    "status": 400,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "invalid_request_body",
+      "id": "Kernel.InvalidRequestBody",
+      "kind": "InvalidArgument",
+      "message": "invalid request body"
+    }
+  },
+  "restart_active": {
+    "status": 409,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "request_conflict",
+      "id": "Kernel.Conflict",
+      "kind": "Conflict",
+      "message": "only closed or failed sessions can restart"
+    }
+  },
+  "restart_agent_missing": {
+    "status": 400,
+    "contentType": "application/json; charset=utf-8",
+    "cacheControl": "",
+    "body": {
+      "code": "agent_not_found",
+      "id": "Agent.AgentNotFound",
+      "kind": "NotFound",
+      "message": "agent \"Missing\" not found",
+      "params": {
+        "agent": "Missing"
+      }
+    }
+  }
+}

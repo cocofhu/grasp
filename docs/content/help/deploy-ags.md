@@ -7,7 +7,6 @@ order: 18.5
 keywords: [腾讯云, Agent Sandbox, AGS, Agent Runtime, TCR, CCR, CAM, 沙箱工具, prepare-ags-template, tencent-ags, envd]
 ---
 
-![动画：网关 YAML 沿用 E2B 驱动并设置 dialect: tencent-ags、地域 apiURL 和沙箱工具 ID；构建机用 ags.Dockerfile 加入 envd 并推送，prepare-ags-template.py 预热镜像、创建沙箱工具并探针验证；Grasp 与网关同机，网关用 AGS API Key 调用控制 API，经 8081 中继连到沙箱；最后验收创建、暂停恢复和各个连接。](/assets/help/video/deploy-ags-zh.mp4)
 
 腾讯云 Agent Sandbox（AGS，隶属 Agent Runtime 产品）提供与 E2B 兼容的控制接口及私有流量通道。Grasp 可直接复用内置 E2B 网关驱动，只需在网关配置中设置 `e2b.dialect: tencent-ags`，无需额外编写适配网关。沙箱同样支持**保留内存状态的暂停与恢复**，自动空闲回收机制与标准 E2B 一致。
 
@@ -19,7 +18,7 @@ keywords: [腾讯云, Agent Sandbox, AGS, Agent Runtime, TCR, CCR, CAM, 沙箱�
 4. 配置沙箱网关与 Grasp 并启动；
 5. 完成端到端验证。
 
-部署边界（Grasp 与网关同机共享 host 网络、凭据仅驻留网关等）与 [E2B 部署](/help/deploy-e2b/#boundary)一致，此处不再赘述。
+按 [E2B 部署边界](/help/deploy-e2b/#boundary) 配置连接。Runner 和沙箱内的 Runtime 主动连接 Grasp，服务商凭据保存在 Runner。
 
 ## 与标准 E2B 的区别 {#differences}
 
@@ -42,7 +41,7 @@ keywords: [腾讯云, Agent Sandbox, AGS, Agent Runtime, TCR, CCR, CAM, 沙箱�
 | 地域 | 选定单个 AGS 地域（如 `ap-guangzhou`）；镜像仓库、镜像预热与沙箱工具均位于该地域 |
 | 镜像仓库 | 同地域 **TCR 企业版**（推荐用于生产）或 **CCR 个人版**（适用于试用） |
 | 构建机 | Linux amd64 主机，已安装 Docker 与 Python 3；建议与目标仓库同地域（完整镜像约 4 GB，跨区推送耗时可能超过 10 分钟） |
-| 运行主机 | 同 [E2B 部署](/help/deploy-e2b/#boundary)：Linux amd64、Docker Compose，Grasp 与网关同机部署 |
+| 运行主机 | Linux amd64 和 Docker Compose。Runner 与 AGS 沙箱均须能通过 HTTPS 和 WebSocket 访问 `GRASP_RUNNER_SERVERS`。 |
 | 回连地址 | 一个**公网可达的 HTTPS 地址**，供 AGS 沙箱访问 Grasp 回连入口（`GRASP_MCP_ADVERTISE`） |
 
 ### 1. 拉取镜像的 CAM 角色 {#role}
@@ -130,7 +129,7 @@ python3 -m venv /tmp/grasp-ags-builder
 | `--registry-type` | `enterprise`（TCR 企业版）或 `personal`（CCR 个人版） |
 | `--role-arn` | 前一步创建的镜像拉取角色 ARN |
 | `--tool-name` | 新建沙箱工具名称；每次发布递增版本号（如 `grasp-standard-v2`） |
-| `--name` | 网关 YAML 中的模板名，对应 Grasp 命名连接里的 `profile` |
+| `--name` | 网关 YAML 中的模板名，对应 `sandbox.runners[]` 里的 `profile` |
 | `--cpu-count` / `--memory-mb` | 沙箱计算规格；内存须为 `1024` 的整数倍 |
 | `--storage-gib` | 磁盘档位，默认 `20`，可选 `1`、`5`、`10`、`20` |
 | `--minimum-workspace-gib` | 创建时 `/root/workspace` 最低可用空间，默认为磁盘档位减 `1` 且须小于磁盘档位 |
@@ -140,7 +139,7 @@ python3 -m venv /tmp/grasp-ags-builder
 脚本按序执行三个阶段：
 
 1. **预热镜像**：使用完整 `tag@digest` 引用发起预热，若 tag 指向变更会被平台直接拒绝；脚本完成后会二次校验预热摘要。
-2. **创建沙箱工具**：沿用同一 `tag@digest`，配置启动命令 `/usr/bin/envd`、`/health` 健康检查、声明端口 `49983`（envd）与 `8081`（网关中继）及公网网络模式，等待进入 `ACTIVE` 后再次核验摘要。
+2. **创建沙箱工具**：沿用同一 `tag@digest`，配置启动命令 `/usr/bin/envd`、`/health` 健康检查、声明端口 `49983`（envd）及公网网络模式，等待进入 `ACTIVE` 后再次核验摘要。
 3. **探针验证**：基于该工具启动一个禁公网出入站、5 分钟自动销毁的临时沙箱，逐项校验引导程序、`IMAGE_LEVEL`、各 Agent CLI、`envd` 版本（不低于 `0.3.0`）及实际可用空间，完成后自动清理。
 
 参考耗时：标准镜像预热约 4 分钟，桌面镜像约 6 分钟，创建工具与探针各约十余秒；同一 tag 重复执行会自动复用已有预热缓存。
@@ -196,14 +195,15 @@ e2b:
 GRASP_CONFIG=/absolute/private/grasp.yaml
 E2B_GATEWAY_CONFIG=/absolute/private/gateway.ags.yaml
 E2B_API_KEY=<AGS API Key>
-SANDBOX_GATEWAY_API_KEY=<Grasp 与网关共享的 key>
+GRASP_RUNNER_SECRET=replace-with-random-32-byte-secret
+GRASP_RUNNER_SERVERS=https://grasp.example.com
 GRASP_SECRETS_KEY=<稳定的加密密钥>
 GRASP_PUBLIC_ADVERTISE=https://grasp.example.com
 GRASP_MCP_ADVERTISE=https://grasp-callback.example.com
 ```
 
 - `E2B_API_KEY` 填写 AGS API Key，供沙箱网关调用 AGS 控制面。
-- `GRASP_MCP_ADVERTISE` 必须为 AGS 沙箱公网可达的 HTTPS 地址，且仅放行 `/mcp/`、`/sandbox-inject/` 与 `GET /embed-api/origin/<runID>`，详见 [E2B 部署边界](/help/deploy-e2b/#boundary)。
+- `GRASP_MCP_ADVERTISE` 必须为 AGS 沙箱公网可达的 HTTPS 地址，且仅放行 `/mcp/`、`/sandbox-inject/` 与 `GET /embed-api/origin/<sessionId>`，详见 [E2B 部署边界](/help/deploy-e2b/#boundary)。
 - `dialect` 与 `apiURL` 也可改由环境文件通过 `E2B_DIALECT=tencent-ags` 和 `E2B_API_URL=https://api.ap-guangzhou.tencentags.com` 传入；同时配置时以环境变量为准。
 
 启动服务并签发安装码：
@@ -214,11 +214,11 @@ docker compose --env-file /absolute/private/grasp-ags.env -f compose.e2b.yaml up
 docker compose --env-file /absolute/private/grasp-ags.env -f compose.e2b.yaml exec -T server /app/grasp-server setup-code
 ```
 
-在网页端使用安装码创建首位管理员。如需启用桌面模板，在 Grasp 命名连接中指定 `profile: desktop`。
+在网页端使用安装码创建首位管理员。如需启用桌面模板，在 `sandbox.runners[]` 中指定 `profile: desktop`。
 
 ## 第 4 步：部署验证与已知限制 {#verify}
 
-模板探针无法替代完整业务验证。请在 Grasp 中新建 Solo 会话逐项核验：
+模板探针无法替代完整业务验证。请在 Grasp 中新建 会话逐项核验：
 
 - 会话启动成功，Agent 可正常读写 `/root/workspace` 并完成完整回合；
 - 终端、浏览器 IDE（code-server）与应用预览均可用，Agent 的 MCP 调用可正常回连 Grasp；
@@ -227,13 +227,13 @@ docker compose --env-file /absolute/private/grasp-ags.env -f compose.e2b.yaml ex
 - 桌面模板可正常展示远程桌面，桌面 MCP 支持截图与启动应用，Blender MCP 可正常操作场景；
 - 删除会话后，确认 AGS 控制台对应沙箱实例已释放。
 
-**已验证状态与当前限制**：在广州地域（`ap-guangzhou`）的基准验证中，沙箱创建就绪约 10–13 秒、暂停约 10 秒、恢复约 1–4 秒，SSH、IDE、预览、CDP、noVNC、桌面 MCP 与 Blender MCP 均正常工作，恢复后进程与场景保持完整。当前暂未在 AGS 上完成验证的能力包括：沙箱内 Docker-in-Docker、多份快照保留（`solo_backup.keep > 1`）以及 VPC 私有网络模式。
+**已验证状态与当前限制**：在广州地域（`ap-guangzhou`）的基准验证中，沙箱创建就绪约 10–13 秒、暂停约 10 秒、恢复约 1–4 秒，SSH、IDE、预览、CDP、noVNC、桌面 MCP 与 Blender MCP 均正常工作，恢复后进程与场景保持完整。当前暂未在 AGS 上完成验证的能力包括：沙箱内 Docker-in-Docker、多份快照保留（`sandbox_backup.keep > 1`）以及 VPC 私有网络模式。
 
 ## 发布新版本与回滚 {#release}
 
 - 升级环境镜像时，请构建新 tag（切勿覆盖已有 tag），使用新的 `--tool-name` 重新发布，将网关 YAML 中的 `templateID` 替换为新工具 ID 后重启网关。
 - 保留上一版沙箱工具以便快速回滚：出现异常时将 `templateID` 切回旧值并重启网关即可，运行中的既有沙箱不受影响。
-- 如需灰度放量，可在同一网关下同时登记新旧模板名或部署独立灰度网关，通过 Grasp 命名连接的 `profile` 或 `default_gateway` 切换流量。
+- 灰度验证时可部署独立 Runner，用 `sandbox.default_runner` 指定新沙箱使用的资源池。
 - 多地域部署时，各地域分别完成镜像预热与工具创建，并为每个地域运行独立沙箱网关（配置各自的 `apiURL` 与 `stateDir`）。
 - 废弃的旧工具与预热缓存可在 AGS 控制台删除；仍被活动沙箱引用的预热缓存会被平台保护并拒绝删除。
 

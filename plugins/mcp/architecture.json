@@ -1,0 +1,25 @@
+{
+  "modules": {
+    "mcp": {
+      "dir": "host",
+      "layer": "app",
+      "context": "产物、预览与工具",
+      "summary": "内置 MCP 服务与结构化工具协议",
+      "routes": [
+        "/mcp/sessions/:sessionId"
+      ],
+      "deps": [
+        "conversation",
+        "audit"
+      ]
+    }
+  },
+  "packages": {
+    ".": "root",
+    "api": "mcp",
+    "host/mcptest": "testkit",
+    "toolregtest": "testkit",
+    "api/preview": "platform",
+    "messages": "platform"
+  }
+}

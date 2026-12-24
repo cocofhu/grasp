@@ -59,12 +59,12 @@ func TestResolveModel(t *testing.T) {
 func TestResolveModelRejectsWhatCursorDoesNotOffer(t *testing.T) {
 	catalog := loadCatalog(t)
 	for _, tc := range []struct{ model, effort, tier, want string }{
-		{"auto", "high", "", "自动选择"},
-		{"gpt-4", "", "", "不提供模型"},
-		{"claude-opus-4-5", "high", "", "不支持设置思考强度"},
-		{"gpt-5.5", "max", "", "不支持思考强度"},
-		{"claude-opus-4-5", "", "fast", "没有 fast 档位"},
-		{"gpt-5.5", "", "flex", "不支持速度档位"},
+		{"auto", "high", "", "picks the model automatically"},
+		{"gpt-4", "", "", "does not offer the model"},
+		{"claude-opus-4-5", "high", "", "does not support setting a reasoning effort"},
+		{"gpt-5.5", "max", "", "does not support the reasoning effort"},
+		{"claude-opus-4-5", "", "fast", "has no fast tier"},
+		{"gpt-5.5", "", "flex", "does not support the speed tier"},
 		{"gpt-5.5", "none", "fast", ""},
 	} {
 		_, err := resolveModel(catalog, tc.model, tc.effort, tc.tier)

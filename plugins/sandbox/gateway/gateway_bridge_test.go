@@ -1,0 +1,367 @@
+package gateway
+
+import (
+	"bytes"
+	"context"
+	"crypto/rand"
+	"encoding/json"
+	"errors"
+	"io"
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"strconv"
+	"strings"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/go-rod/rod/lib/launcher"
+	"github.com/gorilla/websocket"
+	"golang.org/x/crypto/ssh"
+
+	"github.com/cocofhu/grasp/link"
+	"github.com/cocofhu/grasp/plugins/sandbox/settings"
+)
+
+func transportFixture(t *testing.T, driver string, targets map[int]string) (*GatewayClient, *httptest.Server, *atomic.Int32) {
+	t.Helper()
+	var channels atomic.Int32
+	key := rand.Text() + rand.Text()
+	g, err := NewConfiguredGatewayClient(settings.SandboxConfig{Runners: []settings.RunnerConfig{{ID: "local", APIKey: key}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	server := httptest.NewServer(g.WithMachineLinks(http.NotFoundHandler()))
+	t.Cleanup(server.Close)
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+	t.Cleanup(func() { cancel(); _ = g.Close() })
+	runner := link.Agent{Pool: g.id, Key: key}
+	guest := link.Agent{Pool: g.id, Key: link.Issue(key, g.id, "sb-one"), Instance: "sb-one"}
+	api := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "Bearer "+key {
+			http.Error(w, "denied", 401)
+			return
+		}
+		switch r.URL.Path {
+		case "/api/v1/capabilities":
+			_ = json.NewEncoder(w).Encode(GatewayInfo{Driver: driver, Version: 2})
+		case "/api/v1/sandboxes/sb-one":
+			_ = json.NewEncoder(w).Encode(GWSandbox{ID: "sb-one", Status: "running", Labels: map[string]string{gatewayBindingLabel: g.id}, RuntimeBinding: guest.Binding()})
+		default:
+			http.NotFound(w, r)
+		}
+	})
+	go func() {
+		_ = runner.Run(ctx, []string{server.URL}, func(_ context.Context, l net.Listener) { _ = http.Serve(l, api) }, nil)
+	}()
+	if err := g.WaitTransportReady(ctx); err != nil {
+		t.Fatal(err)
+	}
+	go func() {
+		_ = guest.Run(ctx, []string{server.URL}, func(ctx context.Context, l net.Listener) {
+			for {
+				c, err := l.Accept()
+				if err != nil {
+					return
+				}
+				go func() {
+					defer func() { _ = c.Close() }()
+					_ = link.ServeService(c, func(t link.Target) (func(net.Conn), func(), error) {
+						port := map[link.Service]int{link.Session: 8765, link.SSH: 22, link.IDE: 8744, link.Desktop: 6080, link.Browser: 9222, link.Application: int(t.Port)}[t.Service]
+						conn, err := net.DialTimeout("tcp", targets[port], time.Second)
+						if err != nil {
+							return nil, nil, err
+						}
+						channels.Add(1)
+						return func(stream net.Conn) { link.Relay(ctx, stream, conn) }, func() { _ = conn.Close() }, nil
+					})
+				}()
+			}
+		}, nil)
+	}()
+	for !g.guests.Connected(guest.Binding()) {
+		if ctx.Err() != nil {
+			t.Fatal("runtime unavailable")
+		}
+		time.Sleep(time.Millisecond)
+	}
+	return g, server, &channels
+}
+
+func TestRuntimeHTTPWebSocketCDPAndPreview(t *testing.T) {
+	for _, backend := range []string{"docker", "kubernetes", "e2b"} {
+		t.Run(backend, func(t *testing.T) {
+			g, channels, keyLeaked := runtimeTestServer(t, backend)
+			ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
+			defer cancel()
+			sb := runtimeSandbox(t, ctx, g)
+			client := &http.Client{Timeout: 5 * time.Second}
+			defer client.CloseIdleConnections()
+			checkRuntimeHTTPAndWS(t, ctx, sb, client)
+			checkRuntimeCDP(t, ctx, sb)
+			checkRuntimePreview(t, ctx, g, client, channels, keyLeaked)
+		})
+	}
+}
+
+func runtimeTestServer(t *testing.T, backend string) (*GatewayClient, *atomic.Int32, *atomic.Bool) {
+	t.Helper()
+	keyLeaked := new(atomic.Bool)
+	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "" {
+			keyLeaked.Store(true)
+		}
+		if r.URL.Path == "/json/version" {
+			_ = json.NewEncoder(w).Encode(map[string]string{"webSocketDebuggerUrl": "ws://192.0.2.200:9222/devtools/browser/retained"})
+			return
+		}
+		if websocket.IsWebSocketUpgrade(r) {
+			ws, err := (&websocket.Upgrader{}).Upgrade(w, r, nil)
+			if err != nil {
+				return
+			}
+			defer func() { _ = ws.Close() }()
+			for {
+				kind, data, err := ws.ReadMessage()
+				if err != nil {
+					return
+				}
+				if ws.WriteMessage(kind, data) != nil {
+					return
+				}
+			}
+		}
+		w.Header().Set("X-Target-Cookie", r.Header.Get("Cookie"))
+		if r.Method == http.MethodPost {
+			body, _ := io.ReadAll(r.Body)
+			_, _ = w.Write(body)
+		} else {
+			_, _ = io.WriteString(w, "retained-workspace")
+		}
+	}))
+	t.Cleanup(target.Close)
+	targets := map[int]string{}
+	for _, port := range []int{8765, 8744, 9222, 6080, 5173} {
+		targets[port] = strings.TrimPrefix(target.URL, "http://")
+	}
+	g, _, channels := transportFixture(t, backend, targets)
+	return g, channels, keyLeaked
+}
+
+func runtimeSandbox(t *testing.T, ctx context.Context, g *GatewayClient) *GWSandbox {
+	t.Helper()
+	if err := g.WaitTransportReady(ctx); err != nil {
+		t.Fatal(err)
+	}
+	sb, err := g.Get(ctx, qualifiedGatewayID("local", "sb-one"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return sb
+}
+
+func checkRuntimeHTTPAndWS(t *testing.T, ctx context.Context, sb *GWSandbox, httpClient *http.Client) {
+	t.Helper()
+	payload := bytes.Repeat([]byte{0, 1, 2, 255}, 40_000)
+	for _, key := range []string{"session", "ide", "novnc"} {
+		addr := sb.Endpoint(key)
+		if !strings.HasPrefix(addr, "127.0.0.1:") || addr == "192.0.2.200:40000" {
+			t.Fatalf("not adapted: %s", addr)
+		}
+		req, _ := http.NewRequestWithContext(ctx, http.MethodPost, "http://"+addr+"/api/events", bytes.NewReader(payload))
+		req.Header.Set("Cookie", "agentchat_session=retained")
+		resp, err := httpClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		body, err := io.ReadAll(resp.Body)
+		_ = resp.Body.Close()
+		if err != nil || !bytes.Equal(body, payload) || resp.Header.Get("X-Target-Cookie") != "agentchat_session=retained" {
+			t.Fatalf("%s HTTP body/cookie changed: status=%d bytes=%d cookie=%q err=%v", key, resp.StatusCode, len(body), resp.Header.Get("X-Target-Cookie"), err)
+		}
+		ws, _, err := websocket.DefaultDialer.DialContext(ctx, "ws://"+addr+"/websocket", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := ws.WriteMessage(websocket.BinaryMessage, payload); err != nil {
+			t.Fatal(err)
+		}
+		kind, body, err := ws.ReadMessage()
+		_ = ws.Close()
+		if err != nil || kind != websocket.BinaryMessage || !bytes.Equal(body, payload) {
+			t.Fatalf("%s WS data changed: %v", key, err)
+		}
+	}
+}
+
+func checkRuntimeCDP(t *testing.T, ctx context.Context, sb *GWSandbox) {
+	t.Helper()
+	wsURL, err := launcher.ResolveURL("http://" + sb.Endpoint("cdp"))
+	if err != nil || !strings.HasPrefix(wsURL, "ws://"+sb.Endpoint("cdp")+"/devtools/") {
+		t.Fatalf("CDP discovery escaped the gateway: %s %v", wsURL, err)
+	}
+	ws, _, err := websocket.DefaultDialer.DialContext(ctx, wsURL, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = ws.Close()
+}
+
+func checkRuntimePreview(t *testing.T, ctx context.Context, g *GatewayClient, httpClient *http.Client, channels *atomic.Int32, keyLeaked *atomic.Bool) {
+	t.Helper()
+	mgr := NewManager(g, ManagerOptions{InstallationID: testInstallationID})
+	preview, err := mgr.HostForPort(ctx, qualifiedGatewayID("local", "sb-one"), 5173)
+	if err != nil {
+		t.Fatal(err)
+	}
+	reused, err := mgr.HostForPort(ctx, qualifiedGatewayID("local", "sb-one"), 5173)
+	if err != nil || reused != preview {
+		t.Fatalf("dynamic preview mapping: %s %s %v", preview, reused, err)
+	}
+	resp, err := httpClient.Get("http://" + preview)
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, _ := io.ReadAll(resp.Body)
+	_ = resp.Body.Close()
+	if string(body) != "retained-workspace" || keyLeaked.Load() || channels.Load() < 8 {
+		t.Fatalf("transport changed application behavior: body=%s leaked=%t channels=%d", body, keyLeaked.Load(), channels.Load())
+	}
+	if err := g.Destroy(ctx, qualifiedGatewayID("local", "sb-one")); err != nil {
+		t.Fatal(err)
+	}
+	if conn, err := net.DialTimeout("tcp", preview, time.Second); err == nil {
+		_ = conn.Close()
+		t.Fatal("destroy retained a listener")
+	}
+}
+
+func TestRuntimeSSHInputOutputAndExitStatus(t *testing.T) {
+	output := bytes.Repeat([]byte{0, 1, 255, 'a'}, 32_000)
+	creds := startSSHOutputServer(t, func(channel ssh.Channel, command string, input []byte) uint32 {
+		if string(input) != "retained-file-contents" || !strings.Contains(command, "bash") {
+			return 90
+		}
+		_, _ = channel.Write(output)
+		_, _ = io.WriteString(channel.Stderr(), "stderr-retained")
+		return 7
+	})
+	g, _, _ := transportFixture(t, "e2b", map[int]string{22: net.JoinHostPort(creds.host, strconv.Itoa(creds.port)), 8765: net.JoinHostPort(creds.host, strconv.Itoa(creds.port))})
+	sb, err := g.Get(context.Background(), qualifiedGatewayID("local", "sb-one"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	creds.host, creds.port = hostPortOf(sb.Endpoint("ssh"))
+	command, _ := newSafeCmd("bash", "-s")
+	got, err := creds.runInput(context.Background(), 5*time.Second, command, strings.NewReader("retained-file-contents"))
+	var exit *ssh.ExitError
+	// The two SSH channels can be read in either order. Preserve all bytes
+	// without assuming stderr cannot land between two stdout packets.
+	stdout := bytes.Replace(got, []byte("stderr-retained"), nil, 1)
+	if !errors.As(err, &exit) || exit.ExitStatus() != 7 || !bytes.Equal(stdout, output) || !bytes.Contains(got, []byte("stderr-retained")) {
+		t.Fatalf("SSH streams or exit lost: bytes=%d err=%v", len(got), err)
+	}
+}
+
+func TestRuntimeTCPHalfCloseAndCancellation(t *testing.T) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = ln.Close() })
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		conn, err := ln.Accept()
+		if err != nil {
+			return
+		}
+		defer func() { _ = conn.Close() }()
+		body, _ := io.ReadAll(conn)
+		_, _ = conn.Write(append([]byte("after-stdin-eof:"), body...))
+	}()
+	g, _, _ := transportFixture(t, "docker", map[int]string{8765: ln.Addr().String()})
+	sb, err := g.Get(context.Background(), qualifiedGatewayID("local", "sb-one"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	conn, err := net.DialTimeout("tcp", sb.Endpoint("session"), time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = conn.SetDeadline(time.Now().Add(5 * time.Second))
+	_, _ = io.WriteString(conn, "retained")
+	_ = conn.(*net.TCPConn).CloseWrite()
+	body, err := io.ReadAll(conn)
+	_ = conn.Close()
+	if err != nil || string(body) != "after-stdin-eof:retained" {
+		t.Fatalf("half-close truncated output: %q %v", body, err)
+	}
+	<-done
+	if err := g.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := g.bridge.listen("sb-one", 0, "closed", link.Target{Service: link.Session}); err == nil {
+		t.Fatal("closed bridge accepted endpoint")
+	}
+}
+
+func TestRunnerDiscoveryAndProfileFailClosed(t *testing.T) {
+	g := poolClient(t)
+	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Millisecond)
+	defer cancel()
+	if g.WaitTransportReady(ctx) == nil {
+		t.Fatal("disconnected pool ready")
+	}
+	g.profile = "unknown"
+	if _, err := g.Create(ctx, GWCreateRequest{}); err == nil || GatewayRecordMissing(err) {
+		t.Fatal("unavailable pool mistaken for missing allocation")
+	}
+}
+
+func TestRuntimeClosesActiveConnections(t *testing.T) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = ln.Close() })
+	accepted, stopped := make(chan struct{}), make(chan struct{})
+	go func() {
+		defer close(stopped)
+		conn, err := ln.Accept()
+		if err != nil {
+			return
+		}
+		defer func() { _ = conn.Close() }()
+		close(accepted)
+		_, _ = io.Copy(io.Discard, conn)
+	}()
+	g, _, _ := transportFixture(t, "docker", map[int]string{8765: ln.Addr().String()})
+	sb, err := g.Get(context.Background(), qualifiedGatewayID("local", "sb-one"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	conn, err := net.DialTimeout("tcp", sb.Endpoint("session"), time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = conn.Close() }()
+	select {
+	case <-accepted:
+	case <-time.After(2 * time.Second):
+		t.Fatal("channel never connected")
+	}
+	closed := make(chan struct{})
+	go func() { _ = g.Close(); close(closed) }()
+	select {
+	case <-closed:
+	case <-time.After(2 * time.Second):
+		t.Fatal("shutdown retained an active channel")
+	}
+	select {
+	case <-stopped:
+	case <-time.After(2 * time.Second):
+		t.Fatal("shutdown retained the provider socket")
+	}
+}

@@ -1,0 +1,965 @@
+AgentCatalogFile:
+  type: object
+  required: [path, content]
+  properties:
+    path: {type: string}
+    content: {type: string}
+OnboardingBootstrapRequest:
+  type: object
+  required: [modelConfigurationId]
+  properties:
+    modelConfigurationId: {type: string}
+    modelConfigurationIds: {type: array, items: {type: string}}
+    region: {type: string}
+
+OnboardingBootstrapResult:
+  type: object
+  required: [defaultAgentId]
+  properties:
+    defaultAgentId: {type: string}
+AgentCatalogMCPServer:
+  type: object
+  required: [name]
+  properties:
+    name: {type: string}
+    url: {type: string}
+    headers:
+      type: object
+      additionalProperties: {type: string}
+    command: {type: string}
+    args: {type: array, items: {type: string}}
+    env:
+      type: object
+      additionalProperties: {type: string}
+AgentCatalogMCPPreset:
+  type: object
+  required: [id, requiresDesktop, server]
+  properties:
+    id: {type: string}
+    requiresDesktop: {type: boolean}
+    server: {$ref: '#/components/schemas/AgentCatalogMCPServer'}
+AgentCatalogLayout:
+  type: object
+  properties:
+    configRoot: {type: string}
+    workspaceDir: {type: string}
+AgentCatalogIcon:
+  type: object
+  additionalProperties: false
+  required: [iconId, color]
+  properties:
+    iconId: {type: string}
+    color: {type: string}
+AgentCatalogCapabilities:
+  type: object
+  properties:
+    tools: {type: array, items: {type: string}}
+AgentCatalogModelBinding:
+  type: object
+  nullable: true
+  additionalProperties: false
+  required: [kind, configurationId]
+  description: A reference to saved model configurations for this agent.
+  properties:
+    kind: {type: string, enum: [configuration]}
+    configurationId: {type: string}
+    configurationIds: {type: array, items: {type: string}}
+    allConfigurations: {type: boolean}
+AgentCatalogAgent:
+  type: object
+  required: [name, acpBackend, files, mcp, env, layout]
+  properties:
+    name: {type: string}
+    modelBinding: {$ref: '#/components/schemas/AgentCatalogModelBinding'}
+    credentialBindings:
+      type: object
+      additionalProperties: {type: string, nullable: true}
+    acpBackend: {type: string}
+    files:
+      type: array
+      nullable: true
+      items: {$ref: '#/components/schemas/AgentCatalogFile'}
+    mcp:
+      type: array
+      nullable: true
+      items: {$ref: '#/components/schemas/AgentCatalogMCPServer'}
+    env:
+      type: object
+      additionalProperties: {type: string}
+    layout: {$ref: '#/components/schemas/AgentCatalogLayout'}
+    capabilities: {$ref: '#/components/schemas/AgentCatalogCapabilities'}
+    icon: {$ref: '#/components/schemas/AgentCatalogIcon'}
+AgentCatalogSharedInput:
+  type: object
+  nullable: true
+  properties:
+    files:
+      type: array
+      nullable: true
+      items: {$ref: '#/components/schemas/AgentCatalogFile'}
+    mcp:
+      type: array
+      nullable: true
+      items: {$ref: '#/components/schemas/AgentCatalogMCPServer'}
+    env:
+      type: object
+      nullable: true
+      additionalProperties: {type: string}
+    layout: {$ref: '#/components/schemas/AgentCatalogLayout'}
+AgentCatalogSharedSettings:
+  type: object
+  required: [files, mcp, env, layout]
+  properties:
+    files:
+      type: array
+      items: {$ref: '#/components/schemas/AgentCatalogFile'}
+    mcp:
+      type: array
+      items: {$ref: '#/components/schemas/AgentCatalogMCPServer'}
+    env:
+      type: object
+      additionalProperties: {type: string}
+    layout: {$ref: '#/components/schemas/AgentCatalogLayout'}
+AgentCatalogSaveInput:
+  allOf:
+    - {$ref: '#/components/schemas/AgentCatalogSharedInput'}
+    - type: object
+      properties:
+        acpBackend: {type: string}
+        modelBinding: {$ref: '#/components/schemas/AgentCatalogModelBinding'}
+        credentialBindings:
+          type: object
+          additionalProperties: {type: string, nullable: true}
+        capabilities: {$ref: '#/components/schemas/AgentCatalogCapabilities'}
+        icon: {$ref: '#/components/schemas/AgentCatalogIcon'}
+        reason: {type: string}
+AgentCatalogCreateInput:
+  allOf:
+    - {$ref: '#/components/schemas/AgentCatalogSaveInput'}
+    - type: object
+      required: [name]
+      properties:
+        name: {type: string}
+AgentCatalogSaveResult:
+  type: object
+  required: [status]
+  properties:
+    status: {type: string, enum: [saved]}
+AgentCatalogRevision:
+  type: object
+  required: [sha, createdAt, author, source, reason, changes]
+  properties:
+    sha: {type: string}
+    parentSha: {type: string}
+    createdAt: {type: string, format: date-time}
+    author: {type: string}
+    source: {type: string}
+    reason: {type: string}
+    changes:
+      type: array
+      nullable: true
+      items:
+        type: object
+        required: [path, op]
+        properties:
+          path: {type: string}
+          op: {type: string}
+          fromPath: {type: string}
+
+InstallationDeviceLoginInput:
+  type: object
+  properties:
+    name:
+      type: string
+      description: Display name used when creating a new credential.
+    credentialId:
+      type: string
+      description: Existing credential to sign in again.
+InstallationDeviceLoginSession:
+  type: object
+  required:
+  - sessionId
+  - userCode
+  - verificationUri
+  - expiresIn
+  - interval
+  properties:
+    sessionId:
+      type: string
+      description: ID of the active device session owned by this caller.
+    userCode:
+      type: string
+      description: Code the user enters on the provider authorization page.
+    verificationUri:
+      type: string
+      description: Provider authorization page.
+    expiresIn:
+      type: integer
+      description: Seconds until this session expires.
+    interval:
+      type: integer
+      description: Seconds to wait between polls.
+GitHubDeviceLoginStatus:
+  type: object
+  required:
+  - enabled
+  - host
+  - scopes
+  properties:
+    enabled:
+      type: boolean
+    host:
+      type: string
+    scopes:
+      type: array
+      items:
+        type: string
+CodexDeviceLoginStatus:
+  type: object
+  required:
+  - enabled
+  properties:
+    enabled:
+      type: boolean
+GitHubDeviceLoginPoll:
+  type: object
+  required:
+  - status
+  properties:
+    status:
+      type: string
+      enum:
+      - pending
+      - authorized
+      - denied
+      - expired
+      - error
+    interval:
+      type: integer
+      description: Seconds before polling again when pending.
+    expiresIn:
+      type: integer
+      description: Remaining seconds when pending.
+    credential:
+      $ref: '#/components/schemas/InstallationCredentialView'
+    githubLogin:
+      type: string
+    scopes:
+      type: array
+      items:
+        type: string
+    scopeWarning:
+      type: boolean
+    error:
+      type: string
+      description: Application or provider error code.
+    alias:
+      type: string
+      description: Existing display name on an alias conflict.
+    updated:
+      type: boolean
+      description: Returned as true when an existing account was refreshed.
+CodexDeviceLoginPoll:
+  type: object
+  required:
+  - status
+  properties:
+    status:
+      type: string
+      enum:
+      - pending
+      - success
+      - denied
+      - expired
+      - error
+    interval:
+      type: integer
+      description: Seconds before polling again when pending.
+    expiresIn:
+      type: integer
+      description: Remaining seconds when pending.
+    credential:
+      $ref: '#/components/schemas/InstallationCredentialView'
+    email:
+      type: string
+    error:
+      type: string
+      description: Application or provider error code.
+    alias:
+      type: string
+      description: Existing display name on an alias conflict.
+    updated:
+      type: boolean
+      description: Returned as true when an existing account was refreshed.
+InstallationCredentialInput:
+  type: object
+  properties:
+    purpose:
+      type: string
+    issuer:
+      type: string
+    toolId:
+      type: string
+    secretKind:
+      type: string
+    host:
+      type: string
+      description: Git hosting origin; HTTPS is assumed when no scheme is supplied.
+    type:
+      type: string
+    provider:
+      type: string
+    name:
+      type: string
+    target:
+      type: string
+    targetType:
+      type: string
+    targetId:
+      type: string
+    envKey:
+      type: string
+    value:
+      type: string
+      writeOnly: true
+      description: For updates, omit or leave blank to preserve the stored secret unless clear is true.
+    metadata:
+      type: object
+      additionalProperties: true
+      nullable: true
+    enabled:
+      type: boolean
+      nullable: true
+    clear:
+      type: boolean
+    knownHosts:
+      type: string
+      nullable: true
+      description: SSH keys only. Omit or send null to retain the stored text; an empty string clears it.
+InstallationCredentialView:
+  type: object
+  required:
+  - id
+  - type
+  - name
+  - secretRevision
+  - configured
+  - enabled
+  - createdAt
+  - updatedAt
+  properties:
+    id:
+      type: string
+    purpose:
+      type: string
+    issuer:
+      type: string
+    toolId:
+      type: string
+    secretKind:
+      type: string
+    host:
+      type: string
+    type:
+      type: string
+    provider:
+      type: string
+    name:
+      type: string
+    target:
+      type: string
+    targetType:
+      type: string
+    targetId:
+      type: string
+    envKey:
+      type: string
+    knownHosts:
+      type: string
+    masked:
+      type: string
+    secretRevision:
+      type: integer
+      format: int64
+    configured:
+      type: boolean
+    enabled:
+      type: boolean
+    revokedAt:
+      type: string
+      format: date-time
+    createdAt:
+      type: string
+      format: date-time
+    updatedAt:
+      type: string
+      format: date-time
+    metadata:
+      type: object
+      additionalProperties: true
+    codexLogin:
+      type: object
+      required:
+      - status
+      properties:
+        email:
+          type: string
+        lastRefresh:
+          type: string
+          format: date-time
+        status:
+          type: string
+# Model configuration and catalog types
+ModelconfigCatalogModel:
+  type: object
+  required:
+  - id
+  - source
+  - capabilities
+  properties:
+    id:
+      type: string
+    name:
+      type: string
+    source:
+      type: string
+      enum:
+      - manual
+      - discovered
+    capabilities:
+      type: object
+      properties:
+        toolCalls:
+          type: boolean
+        vision:
+          type: boolean
+        reasoning:
+          type: boolean
+    input:
+      type: array
+      items:
+        type: string
+        enum:
+        - text
+        - image
+    contextWindow:
+      type: integer
+    maxTokens:
+      type: integer
+    reasoningEfforts:
+      type: array
+      items:
+        type: string
+ModelconfigConnectionInput:
+  type: object
+  required:
+  - name
+  - providerId
+  - protocol
+  - baseUrl
+  - credentialId
+  properties:
+    name:
+      type: string
+    providerId:
+      type: string
+    protocol:
+      type: string
+      enum:
+      - openai-chat-completions
+      - openai-responses
+      - anthropic-messages
+    baseUrl:
+      type: string
+    credentialId:
+      type: string
+      description: Saved credential identifier.
+    auth:
+      type: object
+      properties:
+        scheme:
+          type: string
+          enum:
+          - ''
+          - bearer
+          - x-api-key
+        headerName:
+          type: string
+          enum:
+          - ''
+    service:
+      type: object
+      properties:
+        region:
+          type: string
+        product:
+          type: string
+    models:
+      type: array
+      items:
+        type: object
+        required:
+        - id
+        properties:
+          id:
+            type: string
+          name:
+            type: string
+          source:
+            type: string
+            enum:
+            - manual
+            - discovered
+          capabilities:
+            type: object
+            properties:
+              toolCalls:
+                type: boolean
+              vision:
+                type: boolean
+              reasoning:
+                type: boolean
+          input:
+            type: array
+            items:
+              type: string
+              enum:
+              - text
+              - image
+          contextWindow:
+            type: integer
+          maxTokens:
+            type: integer
+          reasoningEfforts:
+            type: array
+            items:
+              type: string
+    state:
+      type: string
+      enum:
+      - ''
+      - active
+      - disabled
+ModelconfigConnection:
+  type: object
+  required:
+  - id
+  - name
+  - providerId
+  - protocol
+  - baseUrl
+  - credentialId
+  - auth
+  - service
+  - models
+  - state
+  - revision
+  - createdAt
+  - updatedAt
+  properties:
+    id:
+      type: string
+    name:
+      type: string
+    providerId:
+      type: string
+    protocol:
+      type: string
+      enum:
+      - openai-chat-completions
+      - openai-responses
+      - anthropic-messages
+    baseUrl:
+      type: string
+    credentialId:
+      type: string
+      description: Saved credential identifier.
+    auth:
+      type: object
+      required:
+      - scheme
+      properties:
+        scheme:
+          type: string
+          enum:
+          - bearer
+          - x-api-key
+        headerName:
+          type: string
+    service:
+      type: object
+      properties:
+        region:
+          type: string
+        product:
+          type: string
+    models:
+      type: array
+      items:
+        $ref: '#/components/schemas/ModelconfigCatalogModel'
+    state:
+      type: string
+      enum:
+      - active
+      - disabled
+    revision:
+      type: integer
+    createdAt:
+      type: string
+      format: date-time
+    updatedAt:
+      type: string
+      format: date-time
+    modelServiceTiers:
+      type: object
+      additionalProperties:
+        type: array
+        items:
+          type: string
+ModelconfigBinding:
+  type: object
+  required:
+  - kind
+  properties:
+    kind:
+      type: string
+      enum:
+      - platform
+      - connection
+    credentialId:
+      type: string
+    connectionId:
+      type: string
+    modelId:
+      type: string
+    auxiliaryModelIds:
+      type: array
+      items:
+        type: string
+    toolSettings:
+      type: object
+      properties:
+        modelRoles:
+          type: object
+          additionalProperties:
+            type: string
+        routeProfile:
+          type: string
+        modelEfforts:
+          type: object
+          additionalProperties:
+            type: string
+        site:
+          type: string
+ModelconfigConfigurationInput:
+  type: object
+  required:
+  - name
+  - binding
+  properties:
+    name:
+      type: string
+    backend:
+      type: string
+    binding:
+      $ref: '#/components/schemas/ModelconfigBinding'
+    state:
+      type: string
+      enum:
+      - ''
+      - active
+      - disabled
+ModelconfigConfigurationCreateInput:
+  type: object
+  required:
+  - name
+  - backend
+  - binding
+  properties:
+    name:
+      type: string
+    backend:
+      type: string
+    binding:
+      $ref: '#/components/schemas/ModelconfigBinding'
+    state:
+      type: string
+      enum:
+      - ''
+      - active
+      - disabled
+ModelconfigConfiguration:
+  type: object
+  required:
+  - id
+  - name
+  - backend
+  - binding
+  - state
+  - revision
+  - createdAt
+  - updatedAt
+  properties:
+    id:
+      type: string
+    name:
+      type: string
+    backend:
+      type: string
+    binding:
+      $ref: '#/components/schemas/ModelconfigBinding'
+    state:
+      type: string
+      enum:
+      - active
+      - disabled
+    revision:
+      type: integer
+    createdAt:
+      type: string
+      format: date-time
+    updatedAt:
+      type: string
+      format: date-time
+ModelconfigToolCapability:
+  type: object
+  required:
+  - toolId
+  - modes
+  - protocols
+  - transport
+  - versionConstraint
+  - adapterState
+  - verification
+  - evidence
+  properties:
+    toolId:
+      type: string
+    modes:
+      type: array
+      items:
+        type: string
+        enum:
+        - platform
+        - connection
+    protocols:
+      type: array
+      items:
+        type: string
+        enum:
+        - openai-chat-completions
+        - openai-responses
+        - anthropic-messages
+      nullable: true
+    transport:
+      type: string
+    versionConstraint:
+      type: string
+    adapterState:
+      type: string
+    verification:
+      type: string
+    routeProfiles:
+      type: array
+      items:
+        type: string
+    roleNames:
+      type: array
+      items:
+        type: string
+    evidence:
+      type: array
+      items:
+        type: object
+        required:
+        - kind
+        - url
+        properties:
+          kind:
+            type: string
+          url:
+            type: string
+      nullable: true
+ModelconfigCLIModel:
+  type: object
+  required:
+  - id
+  - name
+  - vendor
+  properties:
+    id:
+      type: string
+    name:
+      type: string
+    vendor:
+      type: string
+    tags:
+      type: array
+      items:
+        type: string
+    context:
+      type: integer
+    recommended:
+      type: boolean
+    efforts:
+      type: array
+      items:
+        type: string
+    defaultEffort:
+      type: string
+    serviceTiers:
+      type: array
+      items:
+        type: string
+ModelconfigOpenCodeProvider:
+  type: object
+  required:
+  - id
+  - models
+  properties:
+    id:
+      type: string
+    name:
+      type: string
+    api:
+      type: string
+    keyEnv:
+      type: string
+    models:
+      type: integer
+ModelconfigScopedCatalog:
+  type: object
+  required:
+  - agent
+  - configurations
+  - connections
+  - cliModels
+  - cliFailed
+  - efforts
+  - unavailableConfigurationIds
+  properties:
+    agent:
+      type: object
+      required:
+      - name
+      - modelBinding
+      properties:
+        name:
+          type: string
+        modelBinding:
+          type: object
+          required:
+          - kind
+          properties:
+            kind:
+              type: string
+              enum:
+              - configuration
+            configurationId:
+              type: string
+            configurationIds:
+              type: array
+              items:
+                type: string
+            allConfigurations:
+              type: boolean
+          nullable: true
+    configurations:
+      type: array
+      items:
+        $ref: '#/components/schemas/ModelconfigConfiguration'
+    connections:
+      type: array
+      items:
+        type: object
+        required:
+        - id
+        - name
+        - providerId
+        - protocol
+        - baseUrl
+        - credentialId
+        - auth
+        - service
+        - models
+        - state
+        - revision
+        - createdAt
+        - updatedAt
+        properties:
+          id:
+            type: string
+          name:
+            type: string
+          providerId:
+            type: string
+          protocol:
+            type: string
+            enum:
+            - ''
+          baseUrl:
+            type: string
+            description: Empty in the shared projection.
+          credentialId:
+            type: string
+            description: Empty in the shared projection.
+          auth:
+            type: object
+            required:
+            - scheme
+            properties:
+              scheme:
+                type: string
+                enum:
+                - ''
+          service:
+            type: object
+            properties:
+              region:
+                type: string
+              product:
+                type: string
+          models:
+            type: array
+            items:
+              $ref: '#/components/schemas/ModelconfigCatalogModel'
+          state:
+            type: string
+            enum:
+            - active
+            - disabled
+          revision:
+            type: integer
+          createdAt:
+            type: string
+            format: date-time
+          updatedAt:
+            type: string
+            format: date-time
+          modelServiceTiers:
+            type: object
+            additionalProperties:
+              type: array
+              items:
+                type: string
+    cliModels:
+      type: object
+      additionalProperties:
+        type: array
+        items:
+          $ref: '#/components/schemas/ModelconfigCLIModel'
+    cliFailed:
+      type: boolean
+    efforts:
+      type: object
+      additionalProperties:
+        type: object
+        additionalProperties:
+          type: array
+          items:
+            type: string
+          nullable: true
+    unavailableConfigurationIds:
+      type: array
+      items:
+        type: string

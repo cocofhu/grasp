@@ -176,9 +176,8 @@ func preserveOpenCodeManagedConfig(config map[string]any, root string) {
 	}
 }
 
-// Anthropic's native SDK (also used by DSH) appends /v1/messages. Accept a
-// versioned root saved by an older OpenCode credential without duplicating v1;
-// remove only this terminal segment, preserving any gateway path prefix.
+// Anthropic's native SDK and DSH append /v1/messages. Normalize the terminal
+// version segment while retaining the gateway path prefix.
 func nativeBaseURL(c *Connection) string {
 	if c.Protocol == Messages {
 		return strings.TrimSuffix(strings.TrimRight(c.BaseURL, "/"), "/v1")
@@ -197,7 +196,7 @@ func openCodeBaseURL(c *Connection) string {
 
 func prepareCodex(p Prepared) Prepared {
 	c := p.Connection
-	// Explicit command-line provider selection outranks old config.toml; the
+	// Explicit command-line provider selection outranks config.toml. The
 	// custom provider never consults the platform auth.json (which is preserved).
 	// Resolve the catalog entry again so -c model= cannot keep a request body
 	// that merely compared equal to an entry.

@@ -1,0 +1,11 @@
+{
+  "errors": {
+    "limit_invalid": "返回条数上限必须是正整数。",
+    "limit_too_large": "每次最多可请求 100 条记录。",
+    "page_invalid": "页码必须是正整数。",
+    "page_size_invalid": "每页条数必须是正整数。",
+    "page_size_too_large": "每页最多可包含 100 条记录。",
+    "server_halting": "服务正在关闭，请在服务重启后重试。",
+    "upload_file_required": "请选择要上传的文件。"
+  }
+}

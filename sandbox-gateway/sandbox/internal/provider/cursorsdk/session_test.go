@@ -185,9 +185,7 @@ func TestOpenRejectsAConfigRootTheSDKDoesNotRead(t *testing.T) {
 	if got := s.ConfigFiles(); len(got) != 2 || got[0] != filepath.Join(home, ".cursor", "mcp.json") {
 		t.Fatalf("config files %v", got)
 	}
-	if l, ok := any(s).(provider.StartupToolLoader); !ok || !l.LoadsToolsAtStart() {
-		t.Fatal("the SDK agent keeps the tools it loaded at open; the bridge must know")
-	}
+
 }
 
 func TestOpenRejectsAnUnofferedModel(t *testing.T) {
@@ -195,7 +193,7 @@ func TestOpenRejectsAnUnofferedModel(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	_, err := New(c).Open(context.Background(), ctx, provider.OpenOptions{Cwd: t.TempDir(), Model: "gpt-4"}, nil, nil)
-	if err == nil || !strings.Contains(err.Error(), "不提供模型") {
+	if err == nil || !strings.Contains(err.Error(), "does not offer the model") {
 		t.Fatalf("err %v", err)
 	}
 }

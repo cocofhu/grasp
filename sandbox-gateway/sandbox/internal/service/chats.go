@@ -1,7 +1,6 @@
 package service
 
 import (
-	"encoding/json"
 	"errors"
 	"log"
 	"os"
@@ -45,6 +44,7 @@ type ChatInfo struct {
 type ChatManager struct {
 	mu           sync.Mutex
 	chats        map[string]*Bridge
+	primary      string
 	order        []string
 	maxChats     int
 	defaultModel string
@@ -52,18 +52,26 @@ type ChatManager struct {
 
 // NewChatManager 创建只含 default 会话的管理器。
 func NewChatManager() *ChatManager {
+	return NewSessionManager(DefaultChatID)
+}
+
+// NewSessionManager creates a manager for a particular primary chat.
+// A managed worker never accepts an absent or unknown chat identifier.
+func NewSessionManager(primary string) *ChatManager {
 	m := &ChatManager{
+		primary:  primary,
 		chats:    make(map[string]*Bridge),
-		maxChats: maxChatsFromEnv(),
+		maxChats: MaxChatsFromEnv(),
 	}
 	def := NewBridge()
 	def.mgr = m
-	m.chats[DefaultChatID] = def
-	m.order = []string{DefaultChatID}
+	def.id = primary
+	m.chats[primary] = def
+	m.order = []string{primary}
 	return m
 }
 
-func maxChatsFromEnv() int {
+func MaxChatsFromEnv() int {
 	v := strings.TrimSpace(os.Getenv("SANDBOX_MAX_CHATS"))
 	if v == "" {
 		return DefaultMaxChats
@@ -97,7 +105,7 @@ func (m *ChatManager) MaxChats() int { return m.maxChats }
 func (m *ChatManager) Default() *Bridge {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	return m.chats[DefaultChatID]
+	return m.chats[m.primary]
 }
 
 // Get 按 id 取会话；空 id 视为 default。
@@ -136,19 +144,9 @@ func (m *ChatManager) List() []ChatInfo {
 	return out
 }
 
-// RuntimeBusy 报告是否不宜重启 backend：任一会话有进行中的回合、排队消息或已连接的
-// WebSocket 客户端（重启会断开平台或浏览器的连接）。
-func (m *ChatManager) RuntimeBusy() (busy bool, reason string) {
-	return m.runtimeBusy(true)
-}
-
 // RuntimeActivity ignores idle WebSocket subscribers. Only executing turns or
 // queued prompts prevent recoverable idle suspension.
 func (m *ChatManager) RuntimeActivity() (busy bool, reason string) {
-	return m.runtimeBusy(false)
-}
-
-func (m *ChatManager) runtimeBusy(includeClients bool) (busy bool, reason string) {
 	m.mu.Lock()
 	list := make([]*Bridge, 0, len(m.order))
 	for _, id := range m.order {
@@ -164,12 +162,6 @@ func (m *ChatManager) runtimeBusy(includeClients bool) (busy bool, reason string
 		}
 		if waiting, _, _ := b.PromptQueueInfo(); waiting > 0 {
 			return true, "queue:" + b.id
-		}
-		b.mu.Lock()
-		clients := len(b.clients)
-		b.mu.Unlock()
-		if includeClients && clients > 0 {
-			return true, "clients:" + b.id
 		}
 	}
 	return false, ""
@@ -238,7 +230,7 @@ func (m *ChatManager) Rename(id, title string) (*Bridge, error) {
 
 // Delete 结束会话的 Agent、断开它的 WebSocket 客户端并移除；default 不可删。
 func (m *ChatManager) Delete(id string) error {
-	if id == DefaultChatID {
+	if id == m.primary {
 		return ErrDefaultChatDel
 	}
 	m.mu.Lock()
@@ -284,32 +276,6 @@ func normalizeChatTitle(t string) string {
 		t = string(r[:maxChatTitleLen])
 	}
 	return t
-}
-
-// inheritFromDefault 让新会话复用 default 会话的工作目录与 MCP（浏览器 connect 不带这些），
-// 使各 Tab 的 Agent 拥有与平台注入一致的工具与工作区。default 自身或显式传入时原样返回。
-func (b *Bridge) inheritFromDefault(cwd, fsRoot string, mcp json.RawMessage) (string, string, json.RawMessage) {
-	if b.mgr == nil || b.id == DefaultChatID {
-		return cwd, fsRoot, mcp
-	}
-	def := b.mgr.Default()
-	if def == nil {
-		return cwd, fsRoot, mcp
-	}
-	def.mu.Lock()
-	defer def.mu.Unlock()
-	if p := def.sess; p != nil {
-		if cwd == "" {
-			cwd = p.CWD()
-		}
-		if fsRoot == "" {
-			fsRoot = p.FSRoot()
-		}
-	}
-	if mcpEmpty(mcp) && !mcpEmpty(def.lastMCP) {
-		mcp = append(json.RawMessage(nil), def.lastMCP...)
-	}
-	return cwd, fsRoot, mcp
 }
 
 // closeAgent stops the Agent for good and waits for its process to end.

@@ -1,0 +1,76 @@
+{
+  "modules": {
+    "gateway": {
+      "dir": "gateway",
+      "layer": "app",
+      "context": "沙箱与执行",
+      "summary": "沙箱网关、SSH 与 WSP 客户端",
+      "deps": [
+        "conversation",
+        "tokenledger",
+        "sandbox",
+        "projects",
+        "audit"
+      ]
+    },
+    "sandboxops": {
+      "dir": "manager",
+      "layer": "app",
+      "context": "沙箱与执行",
+      "summary": "共用沙箱生命周期的编排与接线",
+      "deps": [
+        "agentcatalog",
+        "mcp",
+        "modelconfig",
+        "runtime",
+        "sandbox",
+        "conversation",
+        "tokenledger",
+        "installation",
+        "projects",
+        "gateway",
+        "audit"
+      ]
+    },
+    "sandbox": {
+      "dir": "records",
+      "layer": "domain",
+      "context": "沙箱与执行",
+      "summary": "沙箱状态、容量、绑定与日志",
+      "routes": [
+        "/api/sandboxes",
+        "/sandbox/:id",
+        "/sandbox-inject/:id"
+      ]
+    },
+    "runtime": {
+      "dir": "runtime",
+      "layer": "app",
+      "context": "沙箱与执行",
+      "summary": "Agent 启动配置、提示词与凭据绑定",
+      "deps": [
+        "turnqueue",
+        "modelconfig",
+        "conversation",
+        "gateway"
+      ]
+    },
+    "sshgateway": {
+      "dir": "ssh",
+      "layer": "entry",
+      "context": "入口",
+      "summary": "沙箱 SSH 接入与客户端认证",
+      "routes": [
+        "/api/ssh-gateway"
+      ]
+    }
+  },
+  "packages": {
+    "routes": "http",
+    "settings": "platform",
+    ".": "root",
+    "gateway/sandboxtest": "testkit",
+    "messages": "platform",
+    "api/errcodes": "platform"
+  }
+}

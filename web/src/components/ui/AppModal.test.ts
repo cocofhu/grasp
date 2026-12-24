@@ -7,7 +7,7 @@ import { mount } from '@vue/test-utils'
 import { h, nextTick } from 'vue'
 import { describe, expect, it, vi } from 'vitest'
 import common from '@/locales/zh-CN/common.json'
-import { vHoverInk } from '@/lib/shared/hoverInkDirective'
+import { vHoverInk } from '@/plugins/api/shared/hoverInkDirective'
 import AppButton from './AppButton.vue'
 import AppModal from './AppModal.vue'
 

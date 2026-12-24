@@ -1,0 +1,356 @@
+// Command grasp boots the Grasp backend: config, logging, database +
+// seed, the grasp-tool MCP host, the session service
+// engine, and the HTTP/WS API.
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net"
+	"net/http"
+	"os"
+	"os/signal"
+	"sort"
+	"strconv"
+	"sync/atomic"
+	"syscall"
+	"time"
+
+	"github.com/gin-gonic/gin"
+	"github.com/rs/zerolog/log"
+
+	"github.com/cocofhu/grasp/cmd/grasp/config"
+	"github.com/cocofhu/grasp/cmd/grasp/logging"
+	"github.com/cocofhu/grasp/cmd/grasp/serverschema"
+	"github.com/cocofhu/grasp/kernel/lifecycle"
+	conversationops "github.com/cocofhu/grasp/plugins/agent-loop/execution"
+	"github.com/cocofhu/grasp/plugins/agent/credentials/api/crypto"
+	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
+)
+
+const (
+	initCommand   = "init"
+	setupCommand  = "setup-code"
+	rotateCommand = "rotate-secrets"
+
+	// shutdownHTTPTimeout bounds how long shutdown waits for in-flight HTTP
+	// requests. It is also the grace shown on the draining banner.
+	shutdownHTTPTimeout = 10 * time.Second
+)
+
+func main() {
+	logging.Setup()
+	// A signal during runner discovery must interrupt the wait before any
+	// reconciliation starts. Later signals take the normal drain path.
+	process, stopSignals := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
+	defer stopSignals()
+
+	cfg, cfgPath, action := loadServerConfig(os.Args[1:])
+	if cfg.Server.Cluster && action != initCommand && cfg.Database.TenantID == "" {
+		log.Fatal().Msg("set GRASP_TENANT_ID to the identifier returned by grasp init")
+	}
+	switch action {
+	case initCommand:
+		id, err := initialize(process, cfg)
+		if err != nil {
+			log.Fatal().Err(err).Msg("initialize installation")
+		}
+		if _, err := fmt.Println(id); err != nil {
+			log.Fatal().Err(err).Msg("print installation id")
+		}
+		return
+	case rotateCommand:
+		if err := rotateSecrets(process, cfg); err != nil {
+			log.Fatal().Err(err).Msg("rotate credential key")
+		}
+		log.Info().Msg("credential key rotated")
+		return
+	case setupCommand:
+		if err := printSetupCode(cfg); err != nil {
+			log.Fatal().Err(err).Msg("issue installation code")
+		}
+		return
+	}
+	if err := runServer(process, cfg, cfgPath); err != nil {
+		log.Fatal().Err(err).Msg("server stopped")
+	}
+	log.Info().Msg("exit")
+}
+
+// initialize prepares the same installation as server startup without
+// exposing listeners or requiring the runner to be online.
+func initialize(ctx context.Context, cfg *config.Config) (string, error) {
+	core, release, err := assemble(ctx, cfg)
+	if err != nil {
+		return "", err
+	}
+	id := core.Identity.Service.TenantID()
+	if err := release(context.WithoutCancel(ctx)); err != nil {
+		return "", err
+	}
+	return id, nil
+}
+
+func assemble(ctx context.Context, cfg *config.Config) (services, lifecycle.Stop, error) {
+	if cfg.SecretsKey() == "" {
+		return services{}, nil, errors.New("security.secrets_key is required")
+	}
+	configureKeySource(cfg)
+	var in serviceInputs
+	in.Storage.Schema = serverschema.New()
+	return openServices(ctx, cfg, in)
+}
+
+func runServer(process context.Context, cfg *config.Config, cfgPath string) (result error) {
+	process, stop := context.WithCancelCause(process)
+	defer stop(nil)
+	services, release, err := assemble(process, cfg)
+	if err != nil {
+		return err
+	}
+	defer func() { result = errors.Join(result, release(context.WithoutCancel(process))) }()
+	sbxGateway, err := gateway.NewConfiguredGatewayClient(cfg.Sandbox)
+	if err != nil {
+		return fmt.Errorf("invalid sandbox gateway configuration: %w", err)
+	}
+	defer func() { _ = sbxGateway.Close() }()
+	gatewayTimers := sbxGateway.ConnectionTimers()
+	gatewayTimers.Start()
+	defer gatewayTimers.Stop()
+	port := strconv.Itoa(cfg.Server.Port)
+	node := serverNode{gateway: sbxGateway, services: services}
+	srv, err := serveMachineLinks(cfg, sbxGateway, &node.app, port, stop)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = srv.Close() }()
+	err = waitSandboxGatewayReady(process, cfg, sbxGateway)
+	if process.Err() != nil {
+		log.Info().Msg("shutdown during runner discovery")
+		return serverCause(process)
+	}
+	if err != nil {
+		return fmt.Errorf("runner unavailable before startup reconciliation: %w", err)
+	}
+	go logSandboxGatewayEnvironment(process, sbxGateway)
+
+	return node.serve(process, cfg, cfgPath, srv)
+}
+
+type serverNode struct {
+	services
+	gateway *gateway.GatewayClient
+	app     atomic.Pointer[http.Handler]
+}
+
+func (node *serverNode) serve(process context.Context, cfg *config.Config, cfgPath string, srv *http.Server) (result error) {
+	if process.Err() != nil {
+		return serverCause(process)
+	}
+	// Reload on ConfigMap writes. Values captured below at boot
+	// (port, db, provider options) need a restart; the watcher logs a warning
+	// when those change so ops know to roll the pod.
+	var configWatcher config.Watcher
+	if err := configWatcher.Start(process, cfgPath); err != nil {
+		log.Warn().Err(err).Msg("config watcher failed to start (hot-reload disabled)")
+	}
+
+	defer configWatcher.Stop()
+	gin.SetMode(gin.ReleaseMode)
+
+	core, err := startInstallationServices(process, cfg, node.services)
+	if err != nil {
+		return err
+	}
+	defer func() { result = errors.Join(result, core.close(context.WithoutCancel(process))) }()
+	// Follow process cancellation while starting workers. Once the router is
+	// published, only the drain sequence below may cancel them.
+	sweeperCtx, stopSweeper := context.WithCancel(context.WithoutCancel(process))
+	defer stopSweeper()
+	detach := context.AfterFunc(process, stopSweeper)
+	defer detach()
+	project, err := startProjectServices(process, sweeperCtx, core, node.gateway, node.Identity.Service.TenantID())
+	if err != nil {
+		if err == process.Err() {
+			return serverCause(process)
+		}
+		return err
+	}
+	defer project.close()
+	if process.Err() != nil {
+		return serverCause(process)
+	}
+	coord := lifecycle.NewCoordinator(shutdownHTTPTimeout)
+	sshKeys := node.Identity.Service.SSHKeys
+	sshGateway, sshGatewayInfo, err := startSSHGateway(cfg.SSHGateway, sshKeys, project.sandboxes, projectSSHAudit(project.sandboxes.Get, core.Identity.Service.Audit))
+	if err != nil {
+		return fmt.Errorf("ssh gateway: %w", err)
+	}
+	if sshGateway != nil {
+		defer func() { _ = sshGateway.Stop() }()
+	}
+	r, err := core.Http.Router(project.httpRuntime(cfg, coord, sshKeys, sshGatewayInfo))
+	if err != nil {
+		return fmt.Errorf("bind HTTP runtime: %w", err)
+	}
+	if process.Err() != nil {
+		return serverCause(process)
+	}
+	stopBackground, err := startBackground(sweeperCtx, project)
+	if err != nil {
+		return fmt.Errorf("start background services: %w", err)
+	}
+	var public http.Handler = r
+	// Agent MCP clients hold a tool-list SSE stream open for the whole run.
+	srv.RegisterOnShutdown(core.Mcp.Host.CloseToolStreams)
+
+	// A canceled startup must roll back the acquired workers without
+	// exposing a router or starting conversation recovery.
+	if !detach() || process.Err() != nil {
+		stopSweeper()
+		rollback, cancel := context.WithTimeout(context.WithoutCancel(process), shutdownHTTPTimeout)
+		defer cancel()
+		return errors.Join(serverCause(process), stopBackground(rollback))
+	}
+	node.app.Store(&public)
+	log.Info().Int("port", cfg.Server.Port).
+		Str("config_path", cfgPath).Msg("grasp server starting")
+
+	// Resume cold residents only after their bootstrap/MCP URLs are reachable.
+	// Retry pending chat releases after restart and on each recovery sweep.
+	conversationRecovery := conversationops.NewRecoveryProcess(project.sandboxes, func() {
+		project.sessions.RecoverSessions(sweeperCtx)
+	})
+	conversationRecovery.Start(sweeperCtx)
+
+	<-process.Done()
+	log.Info().Str("signal", context.Cause(process).Error()).Msg("signal received")
+
+	coord.BeginDraining()
+	log.Info().Msg("drain started")
+
+	// Sandboxes and ACP connections are left alone on purpose: closing an ACP
+	// client makes the in-flight turn fail and discard its sandbox, while the
+	// next process recovers session receipts and resumes pending turns.
+	stopSweeper()
+	project.sessions.StopQueueEdits()
+	drain, cancelDrain := context.WithTimeout(context.Background(), shutdownHTTPTimeout)
+	if err := conversationRecovery.Close(drain); err != nil {
+		log.Warn().Err(err).Msg("drain conversation recovery")
+	}
+	if err := stopBackground(drain); err != nil {
+		log.Warn().Err(err).Msg("drain background services")
+	}
+	cancelDrain()
+	shutdownCtx, cancelShutdown := context.WithTimeout(context.Background(), shutdownHTTPTimeout)
+	defer cancelShutdown()
+	if err := srv.Shutdown(shutdownCtx); err != nil {
+		log.Warn().Err(err).Msg("http server shutdown")
+	}
+
+	return serverCause(process)
+}
+
+func serverCause(ctx context.Context) error {
+	cause := context.Cause(ctx)
+	if errors.Is(cause, context.Canceled) {
+		return nil
+	}
+	return cause
+}
+
+func configureKeySource(cfg *config.Config) {
+	// The server must never start writing with a different key on config reload.
+	key := cfg.SecretsKey()
+	crypto.SetKeySource(func() string { return key })
+}
+
+func serveMachineLinks(cfg *config.Config, sbxGateway *gateway.GatewayClient, app *atomic.Pointer[http.Handler], port string, stop context.CancelCauseFunc) (*http.Server, error) {
+	srv := &http.Server{Handler: sbxGateway.WithMachineLinks(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		if h := app.Load(); h != nil {
+			(*h).ServeHTTP(w, req)
+			return
+		}
+		http.Error(w, "starting", http.StatusServiceUnavailable)
+	}))}
+	if err := sbxGateway.ServeMachineTLS(srv, cfg.Server.LinkTLSAddr, cfg.Server.LinkTLSDir); err != nil {
+		return nil, fmt.Errorf("start machine link HTTPS: %w", err)
+	}
+	ln, err := net.Listen("tcp", ":"+port)
+	if err != nil {
+		_ = srv.Close()
+		return nil, fmt.Errorf("listen on %s: %w", port, err)
+	}
+	go func() {
+		if err := srv.Serve(ln); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			stop(fmt.Errorf("server exited: %w", err))
+		}
+	}()
+	return srv, nil
+}
+
+func loadServerConfig(args []string) (*config.Config, string, string) {
+	// Config: single YAML file (CONFIG_PATH, default "config.yaml"); on K8s
+	// it is typically mounted from a ConfigMap at deploy time.
+	cfgPath := os.Getenv("CONFIG_PATH")
+	if cfgPath == "" {
+		cfgPath = "config.yaml"
+	}
+	action := ""
+	if len(args) > 0 && (args[0] == setupCommand || args[0] == rotateCommand || args[0] == initCommand) {
+		action = args[0]
+		args = args[1:]
+	}
+	if len(args) > 0 {
+		cfgPath = args[0]
+	}
+	if err := config.Load(cfgPath); err != nil {
+		log.Fatal().Err(err).Str("path", cfgPath).Msg("load config failed")
+	}
+	return config.GetConfig(), cfgPath, action
+}
+
+func waitSandboxGatewayReady(parent context.Context, cfg *config.Config, gw *gateway.GatewayClient) error {
+	ctx, cancel := context.WithTimeout(parent, cfg.SandboxCreateTimeout())
+	defer cancel()
+	return gw.WaitTransportReady(ctx)
+}
+
+// logSandboxGatewayEnvironment reports the image the gateway owns, since it is
+// no longer part of the Grasp configuration. Failure is informational only.
+func logSandboxGatewayEnvironment(parent context.Context, gw *gateway.GatewayClient) {
+	ctx, cancel := context.WithTimeout(parent, 10*time.Second)
+	defer cancel()
+	defer gw.DiscoverDrivers(ctx)
+	info, err := gw.Capabilities(ctx)
+	if err != nil {
+		log.Warn().Err(err).Msg("sandbox gateway capabilities unavailable")
+		return
+	}
+	profiles := make([]string, 0, len(info.Profiles))
+	for name := range info.Profiles {
+		profiles = append(profiles, name)
+	}
+	sort.Strings(profiles)
+	log.Info().Str("driver", info.Driver).Str("default_image", info.DefaultImage).
+		Strs("profiles", profiles).Msg("sandbox gateway environment")
+}
+
+// startBackground starts only the services selected for this process.
+// Acquisition and cleanup share one entry so they cannot drift apart.
+func startBackground(ctx context.Context, project *projectServices) (lifecycle.Stop, error) {
+	steps := []lifecycle.Step{
+		{Name: "features", Start: func(ctx context.Context) (lifecycle.Stop, error) {
+			if err := project.plugins.Start(ctx); err != nil {
+				return nil, err
+			}
+			return project.plugins.Stop, nil
+		}},
+		{Name: "sandbox", Start: func(ctx context.Context) (lifecycle.Stop, error) {
+			project.sweeper.Start(ctx)
+			return project.sweeper.Close, nil
+		}},
+	}
+	return lifecycle.Start(ctx, steps...)
+}

@@ -11,11 +11,11 @@ import {
   setSidebarHidden,
   sidebarHidden,
 } from '@/lib/shared/sidebarHidden'
-import { inlineMobileNavHosts } from '@/lib/shared/mobileNav'
+import { inlineMobileNavHosts } from '@/plugins/api/shared/mobileNav'
 
 const isMobileRef = ref(false)
 
-vi.mock('@/lib/composables/useBreakpoint', () => ({
+vi.mock('@/plugins/api/composables/useBreakpoint', () => ({
   useBreakpoint: () => ({ isMobile: isMobileRef }),
 }))
 

@@ -104,8 +104,7 @@ export class BrowserSession {
             } catch (_) {
             }
             this._status(
-                '无法连接 WebSocket（超时）。请用浏览器打开运行 acp-bridge 的地址（例如 http://127.0.0.1:8765 ），不要双击本地 HTML；若走反向代理需转发 WebSocket 到与页面同前缀的 /ws。当前尝试: ' +
-                url,
+                '连接超时。请重新打开会话，并检查入口是否允许 WebSocket 连接。',
                 false
             );
             this._setConn(false);
@@ -119,12 +118,13 @@ export class BrowserSession {
         };
 
         const ws = new WebSocket(url);
+        const connectId = requestId();
         this.ws = ws;
         ws.onopen = () => {
             clearHang();
             this._status('正在与 Agent 握手…', false);
             const msg = {
-                op: 'connect',
+                op: 'connect', connectId,
                 cwd: this.opts.getCwd(),
                 fsRoot: '',
                 mcpServers: null,
@@ -134,7 +134,7 @@ export class BrowserSession {
             this._syncRestartBtn();
         };
         ws.onmessage = (ev) => {
-            if (this._closed) return;
+            if (this._closed || this.ws !== ws) return;
             let m;
             try {
                 m = JSON.parse(ev.data);
@@ -142,6 +142,7 @@ export class BrowserSession {
                 return;
             }
             if (m.op === 'connected') {
+                if (!this.panelReady && m.connectId !== connectId) return;
                 this._lastErrSig = '';
                 this._lastErrAt = 0;
                 const sid = m.sessionId || '';
@@ -162,7 +163,7 @@ export class BrowserSession {
                     const eventLog = Array.isArray(m.eventLog) ? m.eventLog : [];
                     void (async () => {
                         if (eventLog.length > 0) {
-                            this.opts.chat.replayEventLog(eventLog, m.userTimeline || []);
+                            this.opts.chat.replayEventLog(eventLog);
                         } else {
                             await this.opts.chat.restorePersistedIfSession(this._persistKey(sid));
                             this.opts.chat.applyUserTimelineFromServer(m.userTimeline || []);
@@ -293,11 +294,8 @@ export class BrowserSession {
         if (!this.panelReady) {
             throw new Error('请先等待 Agent 握手完成（状态为「已连接」后再发消息）');
         }
-        const opId =
-            typeof crypto !== 'undefined' && crypto.randomUUID
-                ? crypto.randomUUID()
-                : `c-${Date.now()}-${Math.random().toString(36).slice(2, 11)}`;
-        const msg = {op: 'chat', text, opId};
+        const opId = requestId();
+        const msg = {op: 'chat_command', text, opId};
         if (images.length > 0) msg.images = images;
         this.ws.send(JSON.stringify(msg));
     }
@@ -323,4 +321,11 @@ export class BrowserSession {
             this.ws.readyState === WebSocket.OPEN
         );
     }
+}
+
+
+function requestId() {
+    return typeof crypto !== 'undefined' && crypto.randomUUID
+        ? crypto.randomUUID()
+        : `c-${Date.now()}-${Math.random().toString(36).slice(2, 11)}`;
 }

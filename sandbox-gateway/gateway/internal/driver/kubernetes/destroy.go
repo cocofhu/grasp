@@ -27,18 +27,6 @@ func (d *Driver) Destroy(ctx context.Context, id string) error {
 	if err := d.deletePVC(ctx, id); err != nil {
 		errs = append(errs, fmt.Errorf("delete pvc: %w", err))
 	}
-	for _, name := range []string{d.resourceName(id), d.lbName(id)} {
-		if err := ignoreNotFound(d.cs.CoreV1().Services(ns).Delete(ctx, name, metav1.DeleteOptions{})); err != nil {
-			errs = append(errs, fmt.Errorf("delete service %s: %w", name, err))
-			continue
-		}
-		if err := waitDeleted(ctx, func() error {
-			_, err := d.cs.CoreV1().Services(ns).Get(ctx, name, metav1.GetOptions{})
-			return err
-		}); err != nil {
-			errs = append(errs, fmt.Errorf("service %s deletion unconfirmed: %w", name, err))
-		}
-	}
 	if err := ignoreNotFound(d.cs.CoreV1().Secrets(ns).Delete(ctx, d.secretName(id), metav1.DeleteOptions{})); err != nil {
 		errs = append(errs, fmt.Errorf("delete secret: %w", err))
 	} else if err := waitDeleted(ctx, func() error {

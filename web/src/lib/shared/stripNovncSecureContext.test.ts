@@ -46,7 +46,7 @@ describe('stripNovncSecureContextCheck', () => {
     expect(isNovncRfbModule('/app/node_modules/@novnc/novnc/lib/rfb.js')).toBe(true)
     expect(isNovncRfbModule('/app/node_modules/.vite/deps/@novnc_novnc_lib_rfb__js.js?v=4d4890b9')).toBe(true)
     expect(isNovncRfbModule('/app/node_modules/@novnc/novnc/lib/display.js')).toBe(false)
-    expect(isNovncRfbModule('/app/src/components/run/NovncPreviewPanel.vue')).toBe(false)
+    expect(isNovncRfbModule('/app/src/components/conversation/NovncPreviewPanel.vue')).toBe(false)
   })
 
   it('returns null when the snippet is absent', () => {

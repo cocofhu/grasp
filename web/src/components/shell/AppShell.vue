@@ -1,14 +1,14 @@
 <script setup lang="ts">
-import { useRoute, useRouter } from 'vue-router'
+import { getFeatures } from '@/plugins/api/features'
+import { useRoute } from 'vue-router'
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import AppSidebar from './AppSidebar.vue'
 import AppSidebarNav from './AppSidebarNav.vue'
-import BrandLogo from './BrandLogo.vue'
+import BrandLogo from '../ui/BrandLogo.vue'
 import FloatingNavBall from './FloatingNavBall.vue'
 import ShellChromeControls from './ShellChromeControls.vue'
 import Icon from '../ui/Icon.vue'
-import RunLaunchModal from '@/components/workflow/RunLaunchModal.vue'
 import {
   drainToast,
   formatGrace,
@@ -17,21 +17,19 @@ import {
   shutdownState,
   startShutdownPolling,
   stopShutdownPolling,
-} from '@/lib/composables/useShutdownState'
-import { useAuth } from '@/lib/composables/useAuth'
+} from '@/plugins/api/composables/useShutdownState'
+import { useAuth } from '@/plugins/api/composables/useAuth'
 import { useRefreshChrome } from '@/lib/shared/refreshChrome'
 import { useRoutePending } from '@/lib/shared/routePending'
-import { useWorkflowRunLaunch } from '@/lib/run/useWorkflowRunLaunch'
 import ServiceCommitBadge from './ServiceCommitBadge.vue'
 import { sidebarHidden } from '@/lib/shared/sidebarHidden'
-import { provideMobileNavOpener } from '@/lib/shared/mobileNav'
-import { loadBrandSettings } from '@/lib/composables/useBrandSettings'
-import { provideSidebarNavigation } from '@/lib/composables/useSidebarNavigation'
+import { provideMobileNavOpener } from '@/plugins/api/shared/mobileNav'
+import { provideSidebarNavigation } from '@/plugins/api/composables/useSidebarNavigation'
 
-const { settingsChrome } = provideSidebarNavigation()
+const { widgets } = getFeatures()
+const { settingsChrome, chatFilter } = provideSidebarNavigation()
 
 const route = useRoute()
-const router = useRouter()
 const { t } = useI18n()
 const full = computed(() => route.meta.full === true)
 const draining = computed(() => isDraining())
@@ -39,19 +37,6 @@ const offline = computed(() => isOffline())
 const auth = useAuth()
 const refresh = useRefreshChrome()
 const routePending = useRoutePending()
-const launch = useWorkflowRunLaunch()
-const {
-  open: launchOpen,
-  target: launchTarget,
-  runFields: launchFields,
-  runInputs: launchInputs,
-  runImages: launchImages,
-  draftRestored: launchDraftRestored,
-  closeLaunch,
-  saveRunDraftClick: saveShellRunDraft,
-  onStarted: onShellRunStarted,
-} = launch
-
 const showRefreshBar = computed(() => refresh.showTopBar.value)
 const dimContent = computed(() => refresh.dimContent.value)
 const mainAriaBusy = computed(() => {
@@ -62,17 +47,6 @@ const mainAriaBusy = computed(() => {
 
 const drawerOpen = ref(false)
 
-// A launch form belongs to the current account, including any in-flight field hydration.
-watch(() => auth.user.value?.username, () => closeLaunch(), { flush: 'sync' })
-
-watch(
-  () => auth.user.value,
-  (user) => {
-    if (user) void loadBrandSettings()
-  },
-  { immediate: true },
-)
-
 watch(
   () => route.path,
   () => {
@@ -81,6 +55,7 @@ watch(
 )
 
 function closeDrawer() {
+  chatFilter.value = null
   drawerOpen.value = false
 }
 
@@ -88,10 +63,6 @@ function openDrawer() {
   drawerOpen.value = true
 }
 provideMobileNavOpener(openDrawer)
-
-function onShellViewRun(runId: string) {
-  void router.push('/runs/' + runId)
-}
 
 onMounted(() => startShutdownPolling(4000))
 onUnmounted(() => stopShutdownPolling())
@@ -226,21 +197,7 @@ onUnmounted(() => stopShutdownPolling())
       </Transition>
     </Teleport>
 
-    <!-- Shell singleton: sidebar quick-launch opens the same RunLaunchModal as list「运行」 -->
-    <RunLaunchModal
-      v-if="launchTarget"
-      :open="launchOpen"
-      :workflow-id="launchTarget.id"
-      :workflow-name="launchTarget.name"
-      :fields="launchFields"
-      :run-inputs="launchInputs"
-      :run-images="launchImages"
-      :draft-restored="launchDraftRestored"
-      @close="closeLaunch()"
-      @view-run="onShellViewRun"
-      @save-draft="saveShellRunDraft()"
-      @started="onShellRunStarted()"
-    />
+    <component v-for="item in widgets('shell.overlay')" :key="item.id" :is="item.component" />
   </div>
 </template>
 

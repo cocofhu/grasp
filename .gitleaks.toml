@@ -1,16 +1,13 @@
-# Minimal allowlist for confirmed documentation false positives only.
+# Public model identifiers that resemble API keys.
 # Do not broaden into a global disable of secret scanning.
-# Target: web/src/components/workflow/WorkflowApiTab.vue curl-auth-header
-# examples that use the placeholder YOUR_API_KEY (lines ~109/111/113/115/117).
-title = "approving gitleaks"
+title = "Grasp gitleaks"
 
 [extend]
 useDefault = true
 
 [allowlist]
-description = "Confirmed placeholders and public model identifiers that resemble API keys"
+description = "Public model identifiers that resemble API keys"
 regexes = [
-  '''YOUR_API_KEY''',
   '''cursor-grok-4\.5-high-fast''',
   '''gpt-5\.6-sol-medium''',
 ]
