@@ -9,14 +9,16 @@ import (
 	"github.com/gin-gonic/gin"
 
 	apperr "github.com/cocofhu/grasp/kernel/errors"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/attachments"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/chatref"
+	transport "github.com/cocofhu/grasp/plugins/http/artifacts"
 	"github.com/cocofhu/grasp/plugins/http/mount"
 	referencecodes "github.com/cocofhu/grasp/plugins/reference/api/errcodes"
 )
 
 type Handlers interface {
 	ResolveReferenceSearch(*gin.Context) (string, chatref.ReferenceSearcher, func(*gin.Context, error))
-	MCPReferenceArtifact(*gin.Context, error, error)
+	ReferenceDownloadConfig() transport.ReferenceDownload
 }
 
 func Mount(g mount.Groups, h Handlers) {
@@ -24,11 +26,37 @@ func Mount(g mount.Groups, h Handlers) {
 	g.API.GET("/conversations/references/search", search(h, true))
 	g.Conversation.GET("/references/search", session)
 	g.Embed.GET("/references/search", session)
-	g.Public.GET("/mcp/sessions/:sessionId/references/:refId", func(c *gin.Context) {
-		h.MCPReferenceArtifact(c,
-			apperr.New(http.StatusNotFound, referencecodes.ReferenceArtifactNotFound, "artifact reference not found", nil),
-			apperr.New(http.StatusServiceUnavailable, apperr.APIServiceUnavailable, "artifact reference service unavailable", nil))
-	})
+	g.Public.GET("/mcp/sessions/:sessionId/references/:refId", download(h))
+}
+
+// download streams only the revision attached to the destination session.
+func download(h Handlers) gin.HandlerFunc {
+	missing := apperr.New(http.StatusNotFound, referencecodes.ReferenceArtifactNotFound, "artifact reference not found", nil)
+	unavailable := apperr.New(http.StatusServiceUnavailable, apperr.APIServiceUnavailable, "artifact reference service unavailable", nil)
+	return func(c *gin.Context) {
+		cfg := h.ReferenceDownloadConfig()
+		if cfg.Resolver == nil || cfg.Files == nil {
+			cfg.WriteError(c, unavailable)
+			return
+		}
+		ctx := c.Request.Context()
+		id, rev, err := cfg.Resolver.ResolveArtifactReference(ctx, c.Param("sessionId"), cfg.Bearer(c.GetHeader("Authorization")), c.Param("refId"))
+		if transport.IsUnauthorized(err) {
+			cfg.WriteError(c, cfg.Unauthorized)
+			return
+		}
+		if err != nil {
+			cfg.WriteError(c, missing)
+			return
+		}
+		file, err := cfg.Files.OpenFile(ctx, attachments.FileRef{ID: id, Revision: rev})
+		if err != nil {
+			cfg.WriteError(c, err)
+			return
+		}
+		defer func() { _ = file.Reader.Close() }()
+		transport.ServeOpenedArtifact(c, file, true)
+	}
 }
 
 // Resolve the user before interpreting a session or repository selection.

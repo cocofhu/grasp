@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -98,6 +99,7 @@ func TestCompiledRuntimeBindings(t *testing.T) {
 		t.Fatal("HTTP did not receive the selected preview policy")
 	}
 	checkPageHarness(t, router, h)
+	checkArtifactMount(t, components, router)
 	if h.WebEnabled != plugintest.Selected("web") {
 		t.Fatalf("Web delivery enabled=%t", h.WebEnabled)
 	}
@@ -203,5 +205,52 @@ func checkSandboxHelpers(t *testing.T, manager *gateway.Manager) {
 	manager.EnsureHelpers(t.Context(), &gateway.Sandbox{ID: "compiled"})
 	if installs > 1 || (installs == 1) != plugintest.Selected("artifact") {
 		t.Fatalf("helper installs = %d, artifact selected = %v", installs, plugintest.Selected("artifact"))
+	}
+}
+
+// Exercise the generated HTTP mount, live MCP store and teardown together.
+func checkArtifactMount(t *testing.T, components runtimePlugins, first http.Handler) {
+	t.Helper()
+	const endpoint = "/_internal/doctor/artifact-sessions"
+	const key = "local-diagnostic-test"
+	t.Setenv("GRASP_DOCTOR_TOKEN", key)
+	request := func(r http.Handler, method, path, token, cleanup, body string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(method, path, bytes.NewBufferString(body))
+		req.RemoteAddr = "127.0.0.1:1234"
+		req.Header.Set("Authorization", "Bearer "+token)
+		req.Header.Set("X-Grasp-Doctor-Cleanup", cleanup)
+		req.Header.Set("Content-Type", "application/json")
+		w := httptest.NewRecorder()
+		r.ServeHTTP(w, req)
+		return w
+	}
+	second := components.Http.Router()
+	w := request(second, http.MethodPost, endpoint, key, "", "")
+	if !plugintest.Selected("artifact") {
+		if w.Code != http.StatusNotFound {
+			t.Fatalf("unexpected diagnostic route: %d", w.Code)
+		}
+		return
+	}
+	var scope map[string]string
+	if w.Code != http.StatusCreated || json.Unmarshal(w.Body.Bytes(), &scope) != nil {
+		t.Fatalf("create scope: %d", w.Code)
+	}
+	const write = `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"write_artifact","arguments":{"name":"probe.txt","content":"round trip"}}}`
+	sessionID := scope["session_a"]
+	w = request(first, http.MethodPost, "/mcp/sessions/"+sessionID, scope["token_a"], "", write)
+	if w.Code != http.StatusOK || !bytes.Contains(w.Body.Bytes(), []byte("ok: wrote")) {
+		t.Fatalf("write: %d %s", w.Code, w.Body)
+	}
+	store := components.Http.Handlers.Arts
+	if data, ok, err := store.LookupContent(t.Context(), sessionID, "probe.txt"); err != nil || !ok || data != "round trip" {
+		t.Fatalf("read: %q %t %v", data, ok, err)
+	}
+	w = request(first, http.MethodDelete, endpoint+"/"+scope["id"], key, scope["cleanup_token"], "")
+	if w.Code != http.StatusNoContent {
+		t.Fatalf("cleanup: %d", w.Code)
+	}
+	if _, found, err := store.LookupContent(t.Context(), sessionID, "probe.txt"); err != nil || found {
+		t.Fatalf("after cleanup: %t %v", found, err)
 	}
 }

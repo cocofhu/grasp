@@ -6,12 +6,13 @@
 
 ## 注册时有哪些输入和输出
 
-[生成的装配代码](../../cmd/grasp/plugins_gen.go) 从 [Storage](../storage/plugin.go) 取得数据库和文件大小上限，从 [Conversation](../conversation/plugin.go) 取得会话锁。[plugin.go](plugin.go) 在 `Inputs` 中声明这些依赖。数据库按类型匹配，大小和锁分别通过 `storage.max-file-bytes` 和 `conversation.lock-session` 匹配。`Register` 检查数据库和锁，构造一次服务，返回以下两个 `Outputs` 字段。
+[生成的装配代码](../../cmd/grasp/plugins_gen.go) 从 [Storage](../storage/plugin.go) 取得数据库和文件大小上限，从 [Conversation](../conversation/plugin.go) 取得会话锁。[plugin.go](plugin.go) 在 `Inputs` 中声明这些依赖。数据库按类型匹配，大小和锁分别通过 `storage.max-file-bytes` 和 `conversation.lock-session` 匹配。`Register` 检查数据库和锁，构造一次服务，返回以下三个 `Outputs` 字段。
 
 | 输出 | 谁使用 |
 | --- | --- |
+| `Outputs.Service` | MCP 与 HTTP 共用同一服务。目录、嵌入页与诊断会话都从 HTTP 绑定读取，重复构造路由沿用同一 MCP 宿主的诊断会话。 |
 | [Outputs.References](../conversation/records/api/attachments/references.go) | Reference 的[产物来源](../reference/parts/artifact/actions.go)用它搜索、固定版本并读取文件 |
-| [Outputs.Provider](../conversation/records/api/attachments/plugin.go) | 宿主把文件服务、会话读取和交付能力接入会话与 MCP |
+| [Outputs.Provider](../conversation/records/api/attachments/plugin.go) | 插件通过[工作区绑定](workspace.go)解析来源文件和固定预览，宿主提供授权后的会话、目录与文件读取能力 |
 
 ## 追踪文件版本
 

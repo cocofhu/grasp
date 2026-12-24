@@ -279,7 +279,6 @@ func loadFeatures(host *registry.Host, boot config.Bootstrap, out services, resu
 		routes := result.Http.Routes
 		routes.Agent.Catalog = out.Agent.Catalog
 		routes.Projects.Repositories = out.Projects.Repositories
-		routes.Artifact.Service = feature_artifactOut.Service
 		return nil
 	})
 }

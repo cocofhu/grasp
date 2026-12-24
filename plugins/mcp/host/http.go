@@ -230,7 +230,10 @@ func (h *Host) CloseToolStreams() {
 func (h *Host) Start() { h.streamTickers.Start() }
 
 // Stop releases stream timers after the HTTP shutdown hook drains tool streams.
-func (h *Host) Stop() { h.streamTickers.Stop() }
+func (h *Host) Stop() {
+	h.streamTickers.Stop()
+	h.closeToolScopes()
+}
 
 func (h *Host) notifyToolSessionsLocked(sessionID string) {
 	for _, session := range h.toolSessions[sessionID] {

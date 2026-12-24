@@ -2,6 +2,8 @@
 package transport
 
 import (
+	"context"
+	"errors"
 	"mime"
 	"net/http"
 	"path/filepath"
@@ -14,11 +16,24 @@ import (
 	mcp "github.com/cocofhu/grasp/plugins/mcp/host"
 )
 
+// ReferenceDownload exposes the session-scoped reader and common HTTP conventions.
+type ReferenceDownload struct {
+	Resolver interface {
+		ResolveArtifactReference(context.Context, string, string, string) (string, int, error)
+	}
+	Files        attachments.Files
+	Bearer       func(string) string
+	Unauthorized error
+	WriteError   func(*gin.Context, error)
+}
+
+func IsUnauthorized(err error) bool { return errors.Is(err, mcp.ErrUnauthorized) }
+
 // Config binds the existing HTTP writers and dependencies to the artifact routes.
 type Config struct {
 	AuthorizeDoctor func(*gin.Context) bool
 	MCP             interface {
-		AddToolScope(mcp.ScopeSource, []string)
+		InstallToolScope(string, mcp.ToolScope, []string) mcp.ToolScope
 		ReleaseSession(string, string)
 	}
 	Artifacts func() attachments.Service

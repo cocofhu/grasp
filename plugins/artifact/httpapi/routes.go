@@ -13,6 +13,12 @@ func RegisterSessionArtifacts(session gin.IRoutes, config transport.Config) {
 	session.GET("/artifacts/pack", h.PackSessionArtifacts)
 }
 
+// RegisterEmbeddedArtifacts relies on the embed group's session authorization.
+func RegisterEmbeddedArtifacts(group gin.IRoutes, config transport.Config) {
+	h := &artifactRoutes{config}
+	group.GET("/artifacts", h.EmbeddedArtifacts)
+}
+
 func RegisterArtifactCatalog(routes gin.IRoutes, config transport.Config) {
 	h := &artifactRoutes{config}
 	routes.GET("/artifacts", h.ListArtifacts)

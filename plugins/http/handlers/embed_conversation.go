@@ -93,15 +93,6 @@ func (h *Handlers) ConversationEmbedChat(c *gin.Context) {
 	h.serveConversationChat(c, c.GetString(conversationEmbedUserKey), u, claims.ExpiresAt, sb.ID)
 }
 
-func (h *Handlers) ConversationEmbedArtifacts(c *gin.Context) {
-	arts, err := h.Arts.BySession(c.Request.Context(), c.Param("id"))
-	if err != nil {
-		writeError(c, apperr.Wrap(err, http.StatusServiceUnavailable, apperr.APIServiceUnavailable, "failed to load artifacts", nil))
-		return
-	}
-	c.JSON(http.StatusOK, gin.H{"artifacts": arts})
-}
-
 func (h *Handlers) ConversationEmbedAttachment(c *gin.Context) {
 	id := c.Param("blobId")
 	if !h.Conversation.MessageHasAttachment(c.Param("id"), c.Param("messageId"), "blob:"+id) {

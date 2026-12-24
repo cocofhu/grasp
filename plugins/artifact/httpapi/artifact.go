@@ -194,12 +194,25 @@ func (h *artifactRoutes) SessionArtifacts(c *gin.Context) {
 	if _, _, ok := h.Session(c, id); !ok {
 		return
 	}
-	arts, err := h.Artifacts().BySession(c.Request.Context(), id)
+	if rows, ok := h.sessionRows(c); ok {
+		c.JSON(http.StatusOK, rows)
+	}
+}
+
+// EmbeddedArtifacts lists a session already authorized by the embed middleware.
+func (h *artifactRoutes) EmbeddedArtifacts(c *gin.Context) {
+	if rows, ok := h.sessionRows(c); ok {
+		c.JSON(http.StatusOK, gin.H{"artifacts": rows})
+	}
+}
+
+func (h *artifactRoutes) sessionRows(c *gin.Context) ([]attachments.Artifact, bool) {
+	arts, err := h.Artifacts().BySession(c.Request.Context(), c.Param("id"))
 	if err != nil {
 		h.WriteError(c, apperr.Wrap(err, http.StatusServiceUnavailable, apperr.APIServiceUnavailable, "failed to load artifacts", nil))
-		return
+		return nil, false
 	}
-	c.JSON(http.StatusOK, arts)
+	return arts, true
 }
 
 func (h *artifactRoutes) DeleteArtifact(c *gin.Context) {

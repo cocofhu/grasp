@@ -88,11 +88,21 @@ def verify_binary(binary, product):
     if "github" not in product["Parts"].get("reference", []) and "githubRefClient" in symbols:
         raise ValueError("GitHub reference client linked without reference/github")
     if "artifact" not in product["Plugins"]:
-        for method in ("RunFileTool", "WriteArtifact", "UploadImageArtifact", "DoctorArtifactSession"):
+        for method in (
+            "RunFileTool", "WriteArtifact", "UploadImageArtifact", "DoctorArtifactSession",
+            "OpenArtifactSource", "PinConversationArtifact", "ConversationEmbedArtifacts",
+            "EmbeddedArtifacts", "serveArtifactVersion",
+        ):
             if "." + method in symbols:
                 raise ValueError(f"artifact implementation linked without artifact: {method}")
+    if "reference" not in product["Plugins"] and ".MCPReferenceArtifact" in symbols:
+        raise ValueError("reference download linked without reference")
     if "workspace-changes" not in product["Plugins"]:
-        for method in ("CaptureWorkspaceTrees", "CompareWorkspaceTrees", "ExportWorkspaceTree", "RestoreWorkspaceTree"):
+        for method in (
+            "CaptureWorkspaceTrees", "CompareWorkspaceTrees", "ExportWorkspaceTree", "RestoreWorkspaceTree",
+            "RefreshWorkspaceChanges", "WorkspaceChanges).Archive", "WorkspaceChanges).Refresh",
+            "WorkspaceChanges.Archive", "WorkspaceChanges.Refresh",
+        ):
             if "." + method in symbols:
                 raise ValueError(f"workspace change method linked without workspace-changes: {method}")
     # Read from the original tree, before product source pruning.

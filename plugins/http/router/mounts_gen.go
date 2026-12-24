@@ -21,7 +21,6 @@ import (
 type RouteInputs struct {
 	Agent    routes_agent.Inputs
 	Projects routes_projects.Inputs
-	Artifact routes_artifact.Inputs
 }
 
 func mountRoutes(groups func(string) mount.Groups, h *handlers.Handlers, inputs RouteInputs) {
@@ -31,7 +30,7 @@ func mountRoutes(groups func(string) mount.Groups, h *handlers.Handlers, inputs 
 	routes_conversation.Mount(groups("conversation"), h)
 	routes_sandbox.Mount(groups("sandbox"), h)
 	routes_agent_loop.Mount(groups("agent-loop"), h)
-	routes_artifact.Mount(groups("artifact"), h, inputs.Artifact)
+	routes_artifact.Mount(groups("artifact"), h)
 	routes_reference.Mount(groups("reference"), h)
 	routes_workspace_changes.Mount(groups("workspace-changes"), h)
 	routes_page_harness.Mount(groups("page-harness"), h)

@@ -97,18 +97,41 @@ func (h *Host) AddScopeSource(src ScopeSource) {
 	h.mu.Unlock()
 }
 
-type toolScope struct {
-	resolve ScopeSource
-	tools   []string
+// ToolScope owns a restricted namespace for one installation. An ended
+// session stays owned so no ordinary resolver can revive it.
+type ToolScope interface {
+	ResolveScope(sessionID string) (token string, live, owned bool)
+	Close()
 }
 
-// AddToolScope registers a dedicated namespace with fixed, limited grants.
-// These owners take precedence over the ordinary session lookup for both
-// token validation and capability resolution, including after revocation.
-func (h *Host) AddToolScope(resolve ScopeSource, tools []string) {
+type toolScope struct {
+	name  string
+	owner ToolScope
+	tools []string
+}
+
+// InstallToolScope reuses the namespace owner on repeated HTTP mounts.
+// Only a newly installed owner is retained and closed by the host.
+func (h *Host) InstallToolScope(name string, owner ToolScope, tools []string) ToolScope {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	h.toolScopes = append(h.toolScopes, toolScope{resolve: resolve, tools: slices.Clone(tools)})
+	for _, scope := range h.toolScopes {
+		if scope.name == name {
+			return scope.owner
+		}
+	}
+	h.toolScopes = append(h.toolScopes, toolScope{name: name, owner: owner, tools: slices.Clone(tools)})
+	return owner
+}
+
+func (h *Host) closeToolScopes() {
+	h.mu.RLock()
+	scopes := h.toolScopes
+	h.mu.RUnlock()
+	// Close can release sessions and re-enter the host.
+	for _, scope := range scopes {
+		scope.owner.Close()
+	}
 }
 
 // SetSessionSource makes persisted session grants authoritative on every call.
@@ -152,7 +175,7 @@ func (h *Host) ActiveCaps(sessionID string) *grantsapi.AgentCapabilities {
 	caps, src, scoped := h.activeCaps[sessionID], h.activeSrc, h.toolScopes
 	h.mu.RUnlock()
 	for _, scope := range scoped {
-		if _, live, owned := scope.resolve(sessionID); owned {
+		if _, live, owned := scope.owner.ResolveScope(sessionID); owned {
 			if !live {
 				return nil
 			}
@@ -197,7 +220,7 @@ func (h *Host) resolveScope(sessionID string) (string, bool, bool) {
 	scoped, scopes := h.toolScopes, h.scopes
 	h.mu.RUnlock()
 	for _, scope := range scoped {
-		if token, live, owned := scope.resolve(sessionID); owned {
+		if token, live, owned := scope.owner.ResolveScope(sessionID); owned {
 			return token, live, true
 		}
 	}

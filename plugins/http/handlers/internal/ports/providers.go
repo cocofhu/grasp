@@ -25,7 +25,7 @@ type RuntimeBundles interface {
 // MCP authorizes scoped tool calls and resolves preview resources.
 type MCP interface {
 	ActivePreview(sessionID string) (mcp.PreviewPort, bool)
-	AddToolScope(mcp.ScopeSource, []string)
+	InstallToolScope(string, mcp.ToolScope, []string) mcp.ToolScope
 	AuthorizeSession(sessionID string, token string) bool
 	PreviewByExposeKey(key string) (mcp.PreviewPort, bool)
 	ReleaseSession(sessionID string, reason string)
