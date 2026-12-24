@@ -239,7 +239,6 @@ database:
 sandbox:
   max_sandboxes: 9
   runners: [{id: file, api_key: file_key}]
-  agent_chat_timeout_seconds: 120
 `
 	if err := os.WriteFile(path, []byte(yamlBody), 0o644); err != nil {
 		t.Fatal(err)

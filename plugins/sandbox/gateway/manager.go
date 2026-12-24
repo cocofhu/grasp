@@ -51,7 +51,6 @@ type Manager struct {
 	dataPlanePassword func(sandboxID string) string
 
 	syncConfigHome bool
-	mcpHostProxy   bool
 	uploadScript   string
 
 	inputs inputPublisher
@@ -85,8 +84,6 @@ type ManagerOptions struct {
 	DataPlanePassword func(sandboxID string) string
 	// SyncConfigHome probes and repairs missing configuration after injection.
 	SyncConfigHome bool
-	// MCPHostProxy opts into the deployment-specific ingress mapping.
-	MCPHostProxy bool
 	// InjectStore holds ConfigHome .tgz blobs referenced by SANDBOX_INJECT.
 	InjectStore *BundleStore
 	// InjectAdvertise is the sandbox-reachable base URL for /sandbox-inject/*
@@ -202,7 +199,6 @@ func NewManager(gw *GatewayClient, opts ManagerOptions) *Manager {
 		SSHUser:           opts.SSHUser,
 		dataPlanePassword: opts.DataPlanePassword,
 		syncConfigHome:    opts.SyncConfigHome,
-		mcpHostProxy:      opts.MCPHostProxy,
 		inputs:            inputPublisher{store: opts.InjectStore, advertise: opts.InjectAdvertise},
 		createTimeout:     createTimeout,
 		blobs:             opts.Blobs,

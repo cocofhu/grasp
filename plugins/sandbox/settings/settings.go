@@ -18,8 +18,6 @@ type SandboxConfig struct {
 	// only; existing opaque sandbox IDs retain their original connection.
 	Runners       []RunnerConfig `yaml:"runners"`
 	DefaultRunner string         `yaml:"default_runner"`
-	// MCPHostProxy installs the optional ingress proxy on sandbox startup.
-	MCPHostProxy bool `yaml:"mcp_host_proxy"`
 	// OpenCodeCatalogURL overrides where the OpenCode model catalog is read from
 	// (models.dev by default). Point it at a mirror when egress is restricted.
 	OpenCodeCatalogURL string `yaml:"opencode_catalog_url"`
@@ -29,8 +27,6 @@ type SandboxConfig struct {
 	// AcpEnv is the vendor-neutral map of ACP backend options merged into
 	// every sandbox container's environment (after Env).
 	AcpEnv map[string]string `yaml:"acp_env"`
-	// ChatIdleTimeoutSeconds. Ignored with a startup warning when set.
-	AgentChatTimeoutSeconds int `yaml:"agent_chat_timeout_seconds"`
 	// ChatIdleTimeoutSeconds is the Agent no-activity limit: the sandbox bridge
 	// ends a turn that has shown no output, CPU or IO for this long (after one
 	// resume). 0 = default 1200. The settings page can override it at runtime.

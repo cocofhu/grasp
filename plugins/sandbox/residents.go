@@ -18,7 +18,6 @@ func (in Inputs) newManager(client *gateway.GatewayClient, installationID string
 		InstallationID:    installationID,
 		WorkspaceDir:      "/root/workspace",
 		SyncConfigHome:    true,
-		MCPHostProxy:      cfg.Sandbox.MCPHostProxy,
 		InjectStore:       bundles,
 		InjectAdvertise:   cfg.MCPAdvertise,
 		CreateTimeout:     cfg.Sandbox.SandboxCreateTimeout(),

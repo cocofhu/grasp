@@ -4,7 +4,7 @@
 
 [Register](plugin.go) 取得数据库、附件及备份存储、安装设置、用量记录、Agent 目录、凭据、模型绑定、仓库查询和 MCP。`Outputs` 提供注入包存储、登录中心、网关配置、沙箱管理服务工厂和对账入口。宿主在所有服务端插件启动后调用 `ConfigureGateway` 检查运行包并设置 SSH 密钥路径和工作目录。
 
-启动时会检查并修复沙箱内的配置目录。只有启用 [Artifact](../artifact/README.md) 时才安装上传工具。需要在沙箱内提供 MCP 入口代理的部署可设置 `sandbox.mcp_host_proxy: true`，默认关闭。
+启动时会检查并修复沙箱内的配置目录。只有启用 [Artifact](../artifact/README.md) 时才安装上传工具。请将 `server.mcp_advertise` 设为沙箱可直接访问的 API 基址。
 
 [路由入口](routes/routes.go) 负责沙箱和桌面端点。[容量组件](web/components/sandbox/CapacityUsage.vue) 挂到 Identity 提供的资源设置位置，离开页面时撤销轮询。
 
@@ -13,6 +13,8 @@
 1. [宿主](../../cmd/grasp/services.go) 将 Runner 连接和安装标识交给 [OpenResidents](residents.go) 构造管理服务。Runner 选择和工作目录来自 `sandbox` 配置，容量和空闲策略来自安装设置。新建沙箱、恢复沙箱或生成会话 MCP 地址时，网关和会话服务都通过 `Inputs.Config.MCPAdvertise` 读取当前地址。
 2. [AcquireProject](manager/resident/project.go) 为项目操作提供有期限的访问权。[会话桥接](manager/resident/session_bridge.go) 负责单个聊天的绑定、运行和关闭。Git 检出与工作区校验由 [Projects](../projects/README.md) 负责。
 3. 宿主绑定工作区变更、会话和安装设置后，`Reconcile` 接入备份存储与保留策略，再通过[启动对账](manager/startup_reconcile.go)核实分配记录和运行环境。节点无法完整列出目标资源池时，应保留尚未确认缺失的记录。启动后宿主运行定期清理任务，退出时等待任务结束。
+
+[SSH 转发连接](gateway/ssh_forward.go) 使用[共享工作区租约](manager/resident/sandbox_external_sessions.go)。续租失败会关闭连接。网关在底层连接设置早于租约到期的读写截止时间，进程恢复运行时也会先检查写入期限。
 
 ## 按问题找代码
 
