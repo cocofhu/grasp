@@ -41,7 +41,7 @@ func (o Outputs) Connect(b Bindings) error {
 	if b.Artifacts != nil && (b.Artifacts.Service == nil || b.Artifacts.Reads == nil || b.Artifacts.Delivery == nil) {
 		return errors.New("incomplete artifact capabilities")
 	}
-	if b.Changes != nil && (b.Changes.Reader == nil || b.Changes.Bind == nil || b.Changes.Retire == nil) {
+	if b.Changes != nil && (b.Changes.Reader == nil || b.Changes.Bind == nil || b.Changes.Archive == nil || b.Changes.Retire == nil) {
 		return errors.New("incomplete workspace observers")
 	}
 	if b.References == nil {
@@ -61,7 +61,7 @@ type Workspaces interface {
 type Residents interface {
 	sessionapp.ConversationResidents
 	sandboxops.ProjectRuntime
-	SetWorkspaceChanges(capture.BindCapture)
+	SetWorkspaceChanges(capture.Resident)
 	Manager() *gateway.Manager
 }
 
@@ -88,7 +88,7 @@ func (p *Project) Open(workspaces Workspaces, residents Residents) (*sessionapp.
 		residents.Manager().SetArtifactUpload(provider.UploadScript)
 	}
 	if hooks := p.bindings.Changes; hooks != nil {
-		residents.SetWorkspaceChanges(hooks.Bind)
+		residents.SetWorkspaceChanges(hooks.Resident)
 		service.SetWorkspaceRetirement(hooks.Retire)
 	}
 	service.SetBlobStore(in.Blobs)

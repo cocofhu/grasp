@@ -159,7 +159,7 @@ func TestWorkspaceChangesHTTPContracts(t *testing.T) {
 	hn := newHarness(t)
 	module := changestest.NewModule(hn.db, projects.LockSpace)
 	hn.h.Changes = module.Reader()
-	hn.sandboxService().SetWorkspaceChanges(module.Bind)
+	hn.sandboxService().SetWorkspaceChanges(module.Resident())
 	hn.h.Conversation = sessionapp.New(hn.db, hn.sandboxService(), hn.h.Agents, nil)
 	created := seedWorkspaceChangesHTTPContract(t, hn)
 
@@ -220,7 +220,7 @@ func TestRetainedWorkspaceHistoryReadsSnapshotsWithoutRefresh(t *testing.T) {
 	hn := newHarness(t)
 	module := changestest.NewModule(hn.db, projects.LockSpace)
 	hn.h.Changes = module.Reader()
-	hn.sandboxService().SetWorkspaceChanges(module.Bind)
+	hn.sandboxService().SetWorkspaceChanges(module.Resident())
 	service := sessionapp.New(hn.db, hn.sandboxService(), hn.h.Agents, nil)
 	hn.h.Conversation = service
 	created := seedWorkspaceChangesHTTPContract(t, hn)

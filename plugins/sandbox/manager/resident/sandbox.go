@@ -64,8 +64,7 @@ type Service struct {
 	sweepRecovery    func(context.Context)
 	idleSweep        idleSweeper
 	startup          startupReconciler
-	changes          captureapi.BindCapture
-	workspaceCapture workspaceCapture
+	changes          captureapi.Resident
 	backupKeep       atomic.Int64
 	conversationBusy func(uint) bool
 	// conversationOnDestroy updates all conversations when their shared sandbox is removed.

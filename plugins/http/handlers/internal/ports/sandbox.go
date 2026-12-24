@@ -7,7 +7,6 @@ import (
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 	sandboxops "github.com/cocofhu/grasp/plugins/sandbox/manager"
 	sandboxapi "github.com/cocofhu/grasp/plugins/sandbox/records/api"
-	sandboxrecord "github.com/cocofhu/grasp/plugins/sandbox/records/api/record"
 )
 
 // Sandbox serves sandbox connections, observations, and lifecycle commands.
@@ -59,10 +58,9 @@ type SandboxLogs interface {
 	SandboxLogByID(ctx context.Context, id uint) (content string, live bool, err error)
 }
 
-// SandboxWorkspace refreshes and identifies a workspace for changes capture.
+// SandboxWorkspace identifies an authorized checkout without waking a sandbox.
 type SandboxWorkspace interface {
-	RefreshWorkspaceChanges(ctx context.Context, scope changesapi.Scope, workspace string) error
-	WorkspaceForChanges(ctx context.Context, scope changesapi.Scope, workspace string) (*sandboxrecord.WorkspaceResident, error)
+	WorkspaceForChanges(ctx context.Context, scope changesapi.Scope, workspace string) (changesapi.OpenCheckout, error)
 }
 
 // SandboxActivity records activity on a sandbox guest.

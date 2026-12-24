@@ -47,6 +47,6 @@ func Register(env registry.Env, in Inputs) (Outputs, error) {
 		m.Start(ctx)
 		return m.Close, nil
 	})
-	hooks := capture.Hooks{Reader: m.Reader(), Bind: m.Bind, Retire: app.RetireSpaces}
+	hooks := capture.Hooks{Reader: m.Reader(), Resident: m.Resident(), Retire: app.RetireSpaces}
 	return Outputs{Observers: &hooks}, nil
 }

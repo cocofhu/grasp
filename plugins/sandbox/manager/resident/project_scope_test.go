@@ -14,20 +14,44 @@ import (
 	changesapi "github.com/cocofhu/grasp/plugins/projects/workspaces/api/changes"
 	captureapi "github.com/cocofhu/grasp/plugins/projects/workspaces/api/changes/capture"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
+	sandboxrecord "github.com/cocofhu/grasp/plugins/sandbox/records/api/record"
 	"github.com/cocofhu/grasp/plugins/sandbox/records/api/sandboxstate"
 	sandboxrecords "github.com/cocofhu/grasp/plugins/sandbox/records/api/storage"
 )
 
 type capturedChanges struct {
+	changesapi.Capture
 	dirs      []string
-	finished  []changesapi.Scope
+	checkouts []captureapi.Checkout
 	refreshed []changesapi.Scope
 }
 
-func (c *capturedChanges) Initialize(context.Context, changesapi.Scope) {}
-func (c *capturedChanges) Finish(_ context.Context, s changesapi.Scope) {
-	c.finished = append(c.finished, s)
+func inspectCheckouts(t *testing.T, inspect func(captureapi.Checkout, captureapi.Guest)) func(context.Context, captureapi.VisitCheckouts) {
+	t.Helper()
+	return func(_ context.Context, visit captureapi.VisitCheckouts) {
+		t.Helper()
+		err := visit(func(checkout captureapi.Checkout) error {
+			guest, err := checkout.Open()
+			if err != nil {
+				return err
+			}
+			inspect(checkout, guest)
+			return nil
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
 }
+
+func TestDisabledWorkspaceObserverSkipsResidentAccess(t *testing.T) {
+	s := &Service{}
+	s.beforeWorkspaceRelease(t.Context(), &sandboxrecord.Resident{Status: sandboxstate.SandboxStatusRunning}, nil)
+	if open, err := s.WorkspaceForChanges(t.Context(), changesapi.Scope{}, ""); open != nil || !errors.Is(err, changesapi.ErrUnavailable) {
+		t.Fatalf("disabled capture resolved a workspace: %v", err)
+	}
+}
+
 func (c *capturedChanges) Refresh(_ context.Context, s changesapi.Scope) error {
 	c.refreshed = append(c.refreshed, s)
 	return nil
@@ -64,20 +88,19 @@ func TestFinalGitCapturePrecedesWorkspaceBackup(t *testing.T) {
 	git(repo, "-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "-qm", "initial")
 	write("draft")
 	var ref string
-	capture := &capturedChanges{}
-	f.sbx.SetWorkspaceChanges(func(captureapi.Guest) changesapi.Capture {
-		// Record the dirty tree without changing the live checkout. The
-		// optional plugin's capture implementation has its own Git tests.
+	visits := 0
+	f.sbx.SetWorkspaceChanges(captureapi.Resident{Archive: inspectCheckouts(t, func(captureapi.Checkout, captureapi.Guest) {
+		visits++
+		// Record a dirty tree without changing the live checkout.
 		ref = strings.TrimSpace(git(repo, "-c", "user.name=Test", "-c", "user.email=test@example.com", "stash", "create"))
 		if ref == "" {
 			t.Fatal("missing dirty tree")
 		}
-		return capture
-	})
+	})})
 	f.stop(t)
 	f.resume(t)
 	repo = filepath.Join(restored, "web")
-	if len(capture.finished) != 1 || git(repo, "show", ref+":draft.txt") != "draft" ||
+	if visits != 1 || git(repo, "show", ref+":draft.txt") != "draft" ||
 		git(repo, "status", "--porcelain") != " M draft.txt\n" {
 		t.Fatal("backup did not preserve both the captured tree and the uncommitted edit")
 	}
@@ -103,25 +126,39 @@ func TestProjectSnapshotsBelongToTheCheckout(t *testing.T) {
 		}
 	}
 	got := &capturedChanges{}
-	f.sbx.SetWorkspaceChanges(func(checkout captureapi.Guest) changesapi.Capture {
-		got.dirs = append(got.dirs, checkout.WorkspacePath())
-		return got
+	f.sbx.SetWorkspaceChanges(captureapi.Resident{
+		Bind: func(checkout captureapi.Guest) changesapi.Capture {
+			got.dirs = append(got.dirs, checkout.WorkspacePath())
+			return got
+		},
+		Archive: inspectCheckouts(t, func(checkout captureapi.Checkout, guest captureapi.Guest) {
+			got.dirs = append(got.dirs, guest.WorkspacePath())
+			got.checkouts = append(got.checkouts, checkout)
+		}),
 	})
 	guest, err := f.sbx.Get(row.SandboxID)
 	if err != nil {
 		t.Fatal(err)
 	}
-	f.sbx.archiveWorkspaceChanges(ctx, guest, nil)
-	if len(got.finished) != 2 {
-		t.Fatalf("want one snapshot per checkout, got %v", got.finished)
+	f.sbx.beforeWorkspaceRelease(ctx, guest, nil)
+	if len(got.checkouts) != 2 {
+		t.Fatalf("want one snapshot per checkout, got %v", got.checkouts)
 	}
-	for _, scope := range got.finished {
-		if scope.SessionID != "" || scope.SpaceID == "hidden" || len(scope.Repos) != 1 {
-			t.Fatalf("snapshot leaked owner %+v", scope)
+	for _, entry := range got.checkouts {
+		if entry.SpaceID == "hidden" || len(entry.Repos) != 1 {
+			t.Fatalf("snapshot leaked owner %+v", entry)
 		}
 	}
 	scope := captureapi.SpaceScope("other-space", "child", row.Repos)
-	if err := f.sbx.RefreshWorkspaceChanges(ctx, scope, scope.SpaceID); err != nil {
+	open, err := f.sbx.WorkspaceForChanges(ctx, scope, scope.SpaceID)
+	if err != nil || open == nil || len(got.dirs) != 2 {
+		t.Fatalf("lookup unexpectedly failed or opened checkout: %v %v", err, got.dirs)
+	}
+	snapshot, err := open()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := snapshot.Refresh(ctx, scope); err != nil {
 		t.Fatal(err)
 	}
 	if len(got.refreshed) != 1 || got.dirs[len(got.dirs)-1] != "/root/workspace/.grasp-spaces/child" {

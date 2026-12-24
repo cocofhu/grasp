@@ -39,8 +39,24 @@ func repoRefs(repos []reporef.SessionRepo) []changesapi.Repo {
 	return refs
 }
 
+// Checkout opens one owned worktree on the current resident, without waking it.
+type Checkout struct {
+	SpaceID string
+	Repos   []reporef.SessionRepo
+	Open    func() (Guest, error)
+}
+
+// VisitCheckouts enumerates each physical checkout once during release.
+type VisitCheckouts func(func(Checkout) error) error
+
+// Resident supplies the optional turn and pre-release observers.
+type Resident struct {
+	Bind    BindCapture
+	Archive func(context.Context, VisitCheckouts)
+}
+
 type Hooks struct {
+	Resident
 	Reader changesapi.Reader
-	Bind   BindCapture
 	Retire func(*gorm.DB, []string) error
 }

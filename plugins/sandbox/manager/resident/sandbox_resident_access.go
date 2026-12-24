@@ -25,7 +25,7 @@ func (s *Service) AttachResident(ctx context.Context, id uint) (*gateway.Sandbox
 }
 
 func (s *Service) WorkspaceCaptureBinder() captureapi.BindCapture {
-	return s.changes
+	return s.changes.Bind
 }
 
 func (s *Service) GitCredentialResolver() envauth.GitCredentialFunc {

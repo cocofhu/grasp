@@ -85,8 +85,10 @@ func verifySteerBeforeDispatch(t *testing.T, baseline bool, annotations []messag
 		if err := s.db.Model(&conversationschema.Conversation{}).Where("id = ?", row.ID).Select("Repos").Updates((*conversationschema.Conversation)(row)).Error; err != nil {
 			t.Fatal(err)
 		}
-		s.sbx.(interface{ SetWorkspaceChanges(captureapi.BindCapture) }).SetWorkspaceChanges(func(captureapi.Guest) changesapi.Capture {
-			return blockingBaseline{entered: &entered, release: proceed}
+		s.sbx.(interface{ SetWorkspaceChanges(captureapi.Resident) }).SetWorkspaceChanges(captureapi.Resident{
+			Bind: func(captureapi.Guest) changesapi.Capture {
+				return blockingBaseline{entered: &entered, release: proceed}
+			},
 		})
 	}
 	send := func(text string, picks []messageapi.ReactAnnotation) string {

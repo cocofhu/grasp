@@ -58,7 +58,7 @@ func TestSelectedOutputsReachTheirConsumers(t *testing.T) {
 		t.Fatal("inconsistent artifact capability")
 	}
 	hooks, hasHooks := h.Changes, h.Changes != nil
-	if hasHooks != Selected("workspace-changes") || hasHooks && (hooks.Bind == nil || hooks.Retire == nil || hooks.Reader == nil) {
+	if hasHooks != Selected("workspace-changes") || hasHooks && (hooks.Bind == nil || hooks.Archive == nil || hooks.Retire == nil || hooks.Reader == nil) {
 		t.Fatal("inconsistent observers")
 	}
 	if (h.References != nil) != Selected("reference") {

@@ -2,6 +2,7 @@
 package httpapi
 
 import (
+	"context"
 	"errors"
 	"net/http"
 
@@ -14,7 +15,7 @@ import (
 )
 
 func Serve(c *gin.Context, opts *changesapi.Access, writeError func(*gin.Context, error)) {
-	scope, live := opts.Scope, opts.Live
+	scope := opts.Scope
 	if opts.Reader == nil {
 		writeError(c, unavailable())
 		return
@@ -35,23 +36,18 @@ func Serve(c *gin.Context, opts *changesapi.Access, writeError func(*gin.Context
 		return
 	}
 	workspace := c.Query("workspace")
-	var current string
-	var canRefresh bool
-	if live && opts.CurrentWorkspace != nil && len(scope.Repos) > 0 {
-		current, canRefresh = opts.CurrentWorkspace(ctx, scope, workspace)
-	}
+	open, err := currentCheckout(ctx, opts, workspace)
 	if c.Request.Method == http.MethodPost {
-		if !canRefresh {
-			writeError(c, changesapi.ErrUnavailable)
-			return
+		if err == nil {
+			err = refresh(ctx, scope, open)
 		}
-		if err := opts.Refresh(ctx, scope, current); err != nil {
+		if err != nil {
 			writeLookupError(c, err, writeError)
 			return
 		}
-		workspace = current
-	} else if canRefresh && workspace == "" {
-		workspace = current
+	}
+	if open != nil {
+		workspace = scope.SpaceID
 	}
 	view, err := opts.Reader.List(ctx, scope, workspace)
 	if err != nil {
@@ -61,7 +57,26 @@ func Serve(c *gin.Context, opts *changesapi.Access, writeError func(*gin.Context
 	c.JSON(http.StatusOK, struct {
 		changesapi.View
 		CanRefresh bool `json:"canRefresh"`
-	}{view, canRefresh})
+	}{view, open != nil})
+}
+
+// Historical snapshots remain readable when the live guest is unavailable.
+func currentCheckout(ctx context.Context, opts *changesapi.Access, workspace string) (changesapi.OpenCheckout, error) {
+	if !opts.Live || opts.Workspace == nil || len(opts.Scope.Repos) == 0 {
+		return nil, changesapi.ErrUnavailable
+	}
+	return opts.Workspace(ctx, opts.Scope, workspace)
+}
+
+func refresh(ctx context.Context, scope changesapi.Scope, open changesapi.OpenCheckout) error {
+	if open == nil {
+		return changesapi.ErrUnavailable
+	}
+	snapshot, err := open()
+	if err != nil {
+		return err
+	}
+	return snapshot.Refresh(ctx, scope)
 }
 
 func unavailable() *apperr.Error {

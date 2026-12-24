@@ -32,8 +32,27 @@ func (m *Module) RunCleanup(ctx context.Context) { m.service.RunCleanup(ctx, m.c
 // Start schedules archive cleanup with the same immediate first collection.
 func (m *Module) Start(ctx context.Context) { m.cleanup.Start(ctx, m.RunCleanup) }
 
-// Stop cancels archive cleanup at the drain boundary.
-func (m *Module) Stop() { m.cleanup.Stop() }
+// Resident connects turn capture and the final comparison before backup.
+func (m *Module) Resident() capture.Resident {
+	return capture.Resident{Bind: m.Bind, Archive: archiveCheckouts(m.Bind)}
+}
+
+// Archive failures must not block the sandbox's own recovery point.
+func archiveCheckouts(bind capture.BindCapture) func(context.Context, capture.VisitCheckouts) {
+	return func(ctx context.Context, visit capture.VisitCheckouts) {
+		_ = visit(func(checkout capture.Checkout) error {
+			if err := ctx.Err(); err != nil {
+				return err
+			}
+			guest, err := checkout.Open()
+			if err != nil {
+				return err
+			}
+			bind(guest).Finish(ctx, capture.SpaceScope(checkout.SpaceID, "", checkout.Repos))
+			return nil
+		})
+	}
+}
 
 func (m *Module) Bind(sb capture.Guest) changesapi.Capture {
 	if sb == nil {

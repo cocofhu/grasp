@@ -46,7 +46,7 @@ func (s *Service) loadRemoval(id uint, owner string) (sandboxops.Removal, error)
 		Name: row.Name,
 		Busy: func() bool { return s.modelBusy(row) },
 		ArchiveWorkspace: func(ctx context.Context) {
-			s.archiveWorkspaceChanges(ctx, row, nil)
+			s.beforeWorkspaceRelease(ctx, row, nil)
 		},
 		BeginCleanup: func() error { return records.BeginOwnedRemoval(id, owner, row.Name) },
 		CloseAndArchive: func(ctx context.Context) {

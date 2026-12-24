@@ -160,7 +160,7 @@ func (s *Service) openReclaimWorkspace(ctx context.Context, id uint, row *sandbo
 			row.RecoveryPoints[0].WorkspaceStamp = before
 			return nil
 		},
-		Archive: func(ctx context.Context) { s.archiveWorkspaceChanges(ctx, row, sb) },
+		Archive: func(ctx context.Context) { s.beforeWorkspaceRelease(ctx, row, sb) },
 		Recheck: func(ctx context.Context, idleSince time.Time) error {
 			if err := s.recheckBeforeRelease(ctx, row, sb, idleSince, idleOnly); err != nil {
 				return err

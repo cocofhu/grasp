@@ -106,11 +106,13 @@ type ChangedPath struct {
 	HasAfter     bool   `json:"hasAfter"`
 }
 
+// OpenCheckout attaches to an authorized, running workspace on demand.
+type OpenCheckout func() (Capture, error)
+
 // Access is resolved after the caller has authorized a conversation.
 type Access struct {
-	Scope            Scope
-	Live             bool
-	Reader           Reader
-	CurrentWorkspace func(context.Context, Scope, string) (string, bool)
-	Refresh          func(context.Context, Scope, string) error
+	Scope     Scope
+	Live      bool
+	Reader    Reader
+	Workspace func(context.Context, Scope, string) (OpenCheckout, error)
 }
