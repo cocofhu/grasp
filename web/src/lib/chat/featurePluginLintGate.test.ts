@@ -12,7 +12,7 @@ const eslint = new ESLint({
 // so the first rule assertion has the same work as subsequent assertions.
 beforeAll(async () => {
   await eslint.calculateConfigForFile('web/src/plugins/direct.ts')
-})
+}, 30_000)
 
 async function boundaryProblems(filePath: string, source: string) {
   const [result] = await eslint.lintText(source, { filePath })

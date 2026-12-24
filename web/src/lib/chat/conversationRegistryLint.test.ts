@@ -10,7 +10,7 @@ const eslint = new ESLint({ cwd, overrideConfigFile: fileURLToPath(new URL('../.
 // so the first rule assertion has the same work as subsequent assertions.
 beforeAll(async () => {
   await eslint.calculateConfigForFile('plugins/conversation/web/components/chat/ConversationWorkspace.vue')
-})
+}, 30_000)
 
 async function lintRegistryImports(filePath: string, code: string) {
   const [result] = await eslint.lintText(`

@@ -160,7 +160,8 @@ describe('collapsed reply spacing', () => {
 const chromiumReady = existsSync(chromium.executablePath())
 
 describe('rendered timeline gaps', () => {
-  it.skipIf(!chromiumReady)('measures the open output against the next status row', async () => {
+  // This case launches Chromium before it can measure the rendered layout.
+  it.skipIf(!chromiumReady)('measures the open output against the next status row', { timeout: 30_000 }, async () => {
     const browser = await chromium.launch()
     try {
       const page = await browser.newPage()
