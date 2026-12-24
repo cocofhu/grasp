@@ -306,9 +306,14 @@ func (m manifest) transactionFindings(filename string, file *ast.File, scan tran
 	return findings
 }
 
-func storageFieldFindings(filename string, file *ast.File, files *token.FileSet, info *types.Info) []finding {
+func internalStorageFile(filename string) bool {
 	parts := strings.Split(filename, "/")
-	if len(parts) < 4 || parts[0] != "internal" || parts[2] != "internal" {
+	return len(parts) >= 4 && (parts[0] == "plugins" || parts[0] == "internal") &&
+		slices.Contains(parts[2:len(parts)-1], "internal")
+}
+
+func storageFieldFindings(filename string, file *ast.File, files *token.FileSet, info *types.Info) []finding {
+	if !internalStorageFile(filename) {
 		return nil
 	}
 	names := make(map[*ast.StructType]string)

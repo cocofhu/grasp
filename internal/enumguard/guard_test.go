@@ -98,6 +98,8 @@ func TestGuardSample(t *testing.T) {
 		if pkg.PkgPath != serverModule+strings.TrimPrefix(fixture, ".") {
 			continue
 		}
+		// Exercise the same binding checks as a production plugin store.
+		pkg.PkgPath = serverModule + "/plugins/conversation/records/internal/store"
 		var want, got []string
 		for _, file := range pkg.GoFiles {
 			data, err := os.ReadFile(file)
@@ -274,7 +276,6 @@ func (g enumGuard) check(t *testing.T, root string, pkg *packages.Package) []fin
 	t.Helper()
 	var out []finding
 	info := pkg.TypesInfo
-	bindings := checkBindings(pkg.PkgPath)
 	for _, file := range pkg.Syntax {
 		filename := pkg.Fset.Position(file.Pos()).Filename
 		path, err := filepath.Rel(root, filename)
@@ -293,7 +294,7 @@ func (g enumGuard) check(t *testing.T, root string, pkg *packages.Package) []fin
 					g.checkConstantAliases(info, d.node.(*ast.ValueSpec), filename, report)
 				}
 				ast.Inspect(d.node, func(n ast.Node) bool {
-					return g.inspectNode(info, n, pkg.PkgPath, filename, key, constSpec, bindings, report)
+					return g.inspectNode(info, n, pkg.PkgPath, filename, key, constSpec, report)
 				})
 			}
 		}
@@ -301,7 +302,7 @@ func (g enumGuard) check(t *testing.T, root string, pkg *packages.Package) []fin
 	return out
 }
 
-func (g enumGuard) inspectNode(info *types.Info, n ast.Node, pkgPath, filename, key string, constSpec, bindings bool, report func(rule, ast.Node, string, string)) bool {
+func (g enumGuard) inspectNode(info *types.Info, n ast.Node, pkgPath, filename, key string, constSpec bool, report func(rule, ast.Node, string, string)) bool {
 	if spec, ok := n.(*ast.TypeSpec); ok && g.invalid[spec] {
 		report(invalidMarker, spec.Name, "", "//grasp:enum requires a named type with underlying type string")
 	}
@@ -324,11 +325,10 @@ func (g enumGuard) inspectNode(info *types.Info, n ast.Node, pkgPath, filename, 
 	g.checkFieldComparisons(info, n, func(expr ast.Expr, key, message string) {
 		report(plainEnumField, expr, key, message)
 	})
-	if bindings {
-		g.checkBindings(info, n, func(expr ast.Expr, column, value string) {
-			report(plainBinding, expr, value, fmt.Sprintf("%q used for %s as a plain string; use the matching models constant, or add %q to enumguard/allowlist.json with the reason if it is another concept", value, column, key))
-		})
-	}
+	// Check every loaded package so moving a store or handler cannot disable this rule.
+	g.checkBindings(info, n, func(expr ast.Expr, column, value string) {
+		report(plainBinding, expr, value, fmt.Sprintf("%q used for %s as a plain string; use the matching enum constant, or add %q to enumguard/allowlist.json with the reason if it is another concept", value, column, key))
+	})
 	return true
 }
 
@@ -451,14 +451,6 @@ func namedTypeID(t types.Type) string {
 		return ""
 	}
 	return named.Obj().Pkg().Path() + "." + named.Obj().Name()
-}
-
-func checkBindings(path string) bool {
-	switch strings.TrimPrefix(path, serverModule+"/internal/") {
-	case "handlers", "models", "conversation/api", "conversation/internal/store", "conversationops/session":
-		return true
-	}
-	return path == serverModule+"/internal/enumguard/testdata/sample"
 }
 
 const enumSQLColumn = "(\"(?:status|kind)\"|\x60(?:status|kind)\x60|\\b(?:status|kind)\\b)"

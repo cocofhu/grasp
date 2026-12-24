@@ -155,7 +155,7 @@ func (s *HTTP) LogoutHandler(c *gin.Context) {
 		clearSessionCookieCopies(c)
 	}
 	ClearSessionCookie(c)
-	c.JSON(http.StatusOK, gin.H{"status": "ok"})
+	c.JSON(http.StatusOK, gin.H{"status": statusOK})
 }
 
 // MeHandler handles GET /api/auth/me (requires valid session via middleware).

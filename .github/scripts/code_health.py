@@ -11,7 +11,7 @@ import os
 from pathlib import Path, PurePosixPath
 import subprocess
 
-from pr_policy import local_modules, package_owner, read_manifest
+from pr_policy import combine_manifests, local_modules, package_owner
 
 
 MANIFEST = "modules.json"
@@ -67,7 +67,18 @@ def manifest_modules(repo, ref=None):
         return local_modules(repo)
     architecture = git_json(repo, ref, ARCHITECTURE)
     if architecture is not None and "modules" in architecture:
-        return read_manifest(repo, ref, {"architecture": ARCHITECTURE, "plugins": "plugins/*/architecture.json"})["modules"]
+        listing = git(repo, "ls-tree", "-rz", "--name-only", ref, "--", "plugins/")
+        plugins = []
+        for raw in listing.split(b"\0"):
+            path = PurePosixPath(os.fsdecode(raw))
+            if len(path.parts) != 3 or path.name != ARCHITECTURE:
+                continue
+            rules = git_json(repo, ref, str(path))
+            # During migration, plugin manifests also declared assembly edges.
+            # These do not affect historical module ownership or table counts.
+            rules.pop("assembly", None)
+            plugins.append((path.parent, rules))
+        return combine_manifests(architecture, plugins)["modules"]
     if architecture is None:
         return (git_json(repo, ref, MANIFEST) or {}).get("modules", {})
     listing = git(repo, "ls-tree", "-z", "--name-only", ref, "--", MODULES + "/").split(b"\0")

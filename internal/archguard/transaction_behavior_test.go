@@ -59,3 +59,18 @@ func TestTransactionRules(t *testing.T) {
 		t.Errorf("got:\n%s\n\nwant:\n%s", strings.Join(actual, "\n"), strings.Join(want, "\n"))
 	}
 }
+
+func TestInternalStorageFile(t *testing.T) {
+	for path, want := range map[string]bool{
+		"plugins/artifact/internal/store/files.go":             true,
+		"plugins/conversation/records/internal/store/turns.go": true,
+		"plugins/agent/credentials/internal/app/service.go":    true,
+		"plugins/storage/database/handle.go":                   false,
+		"plugins/identity/internalize/foo.go":                  false,
+		"internal/orders/internal/store/fields.go":             true,
+	} {
+		if internalStorageFile(path) != want {
+			t.Errorf("internalStorageFile(%q) should be %v", path, want)
+		}
+	}
+}

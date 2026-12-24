@@ -68,6 +68,13 @@ class CodeHealthTests(unittest.TestCase):
         current = code_health.manifest_modules(self.root)
         self.assertEqual(current, code_health.manifest_modules(self.root, "HEAD"))
         self.assertEqual(code_health.owner_of("plugins/alpha/records/api/x.go", current), "alpha")
+        self.write("plugins/alpha/architecture.json", json.dumps({
+            "assembly": ["alpha"], "modules": {"alpha": {"dir": "records"}},
+        }))
+        self.commit("2026-12-03", "transitional assembly metadata")
+        self.assertEqual(current, code_health.manifest_modules(self.root, "HEAD"))
+        with self.assertRaises(ValueError):
+            code_health.manifest_modules(self.root)
 
     def git(self, *args, on_date="2026-12-07"):
         timestamp = f"{on_date}T12:00:00Z"

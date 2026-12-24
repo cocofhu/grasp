@@ -12,7 +12,7 @@ import (
 )
 
 const (
-	keyStatusOK      = "ok"
+	statusOK         = "ok"
 	keyStatusRevoked = "revoked"
 )
 
@@ -75,7 +75,7 @@ func (h KeyHandlers) DeleteSSHKey(c *gin.Context) {
 		h.WriteError(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"status": keyStatusOK})
+	c.JSON(http.StatusOK, gin.H{"status": statusOK})
 }
 
 func (h KeyHandlers) sshKeyUser(c *gin.Context) (string, bool) {
