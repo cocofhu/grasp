@@ -111,6 +111,25 @@ describe('installAuthGuard', () => {
     expect(getAuthState().user).toBeNull()
   })
 
+  it.each([true, false])('preserves the intended query when login resolves with cached user %s', async cached => {
+    if (cached) useAuth().setUser({ username: 'u', expiresAt: 't' })
+    else me.mockResolvedValue({ username: 'u', expires_at: 't' })
+    const component = { template: '<div />' }
+    const router = createRouter({
+      history: createMemoryHistory(),
+      routes: [
+        { path: '/login', name: 'login', component, meta: { public: true } },
+        { path: '/conversations/:id', component },
+      ],
+    })
+    installAuthGuard(router)
+    const redirect = '/conversations/r1?focus=reply&tab=artifacts#latest'
+    await router.push({ path: '/login', query: { redirect } })
+    await flushPromises()
+    expect(router.currentRoute.value.fullPath).toBe(redirect)
+    expect(me).toHaveBeenCalledTimes(cached ? 0 : 1)
+  })
+
   it('login stays non-blocking and uses string authRedirectPath', async () => {
     me.mockReturnValue(new Promise(() => {}))
     const router = createRouter({

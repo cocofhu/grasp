@@ -25,9 +25,9 @@ export function installAuthGuard(router: Router) {
     const login = to.meta.public && to.name === 'login'
     if (to.meta.public && !login) return true
 
-    const redirect = authRedirectPath(typeof to.query.redirect === 'string' ? to.query.redirect : '/')
+    const redirect = typeof to.query.redirect === 'string' ? to.query.redirect : '/'
     if (getAuthState().user) {
-      if (login) return redirect
+      if (login) return authRedirectPath(redirect)
       markAuthReady()
       return true
     }
@@ -37,7 +37,7 @@ export function installAuthGuard(router: Router) {
       .then((me) => {
         if (!current()) return
         useAuth().setUser({ username: me.username, expiresAt: me.expires_at, isAdmin: !!me.is_admin })
-        if (login) return router.replace(redirect)
+        if (login) return router.replace(authRedirectPath(redirect))
       })
       .catch(() => {
         if (!current()) return

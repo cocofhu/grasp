@@ -12,6 +12,7 @@
         {
           "key": "sandbox_idle_ttl_minutes",
           "locked": false,
+          "max": 153722867,
           "min": 1,
           "source": "config",
           "value": 60
@@ -65,6 +66,7 @@
         {
           "key": "sandbox_idle_ttl_minutes",
           "locked": false,
+          "max": 153722867,
           "min": 1,
           "source": "config",
           "value": 60
@@ -129,6 +131,7 @@
         {
           "key": "sandbox_idle_ttl_minutes",
           "locked": false,
+          "max": 153722867,
           "min": 1,
           "source": "config",
           "value": 60
@@ -171,6 +174,7 @@
         {
           "key": "sandbox_idle_ttl_minutes",
           "locked": false,
+          "max": 153722867,
           "min": 1,
           "source": "config",
           "value": 60
@@ -239,6 +243,7 @@
         {
           "key": "sandbox_idle_ttl_minutes",
           "locked": false,
+          "max": 153722867,
           "min": 1,
           "source": "config",
           "value": 60
@@ -292,6 +297,7 @@
         {
           "key": "sandbox_idle_ttl_minutes",
           "locked": false,
+          "max": 153722867,
           "min": 1,
           "source": "config",
           "value": 60
@@ -348,6 +354,7 @@
         {
           "key": "sandbox_idle_ttl_minutes",
           "locked": false,
+          "max": 153722867,
           "min": 1,
           "source": "config",
           "value": 60
