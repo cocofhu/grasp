@@ -17,7 +17,7 @@ type adapter struct {
 	host bool
 }
 
-func readAdapter(pkg *packages.Package, name string, prefix int) (*adapter, error) {
+func readAdapter(pkg *packages.Package, name string, prefix int, contracts packageTypes) (*adapter, error) {
 	fn, ok := pkg.Types.Scope().Lookup(name).(*types.Func)
 	if !ok {
 		return nil, fmt.Errorf("%s: missing %s", pkg.PkgPath, name)
@@ -32,10 +32,13 @@ func readAdapter(pkg *packages.Package, name string, prefix int) (*adapter, erro
 		if count != 1 {
 			return nil, fmt.Errorf("%s: %s requires Inputs", pkg.PkgPath, name)
 		}
-		return nil, nil
+		return nil, contracts.validate(pkg.PkgPath, name, sig, true)
 	}
 	if !types.Identical(sig.Params().At(sig.Params().Len()-1).Type(), in.Type()) {
 		return nil, fmt.Errorf("%s: last %s argument must be Inputs", pkg.PkgPath, name)
+	}
+	if err := contracts.validate(pkg.PkgPath, name, sig, count == 2); err != nil {
+		return nil, err
 	}
 	fields, err := readFields(pkg, "Inputs")
 	if err != nil {
@@ -44,17 +47,23 @@ func readAdapter(pkg *packages.Package, name string, prefix int) (*adapter, erro
 	return &adapter{entry: entry{inputs: fields}, host: count == 2}, nil
 }
 
-func (plan *featurePlan) addAdapters(p buildmanifest.Plugin, pkgs map[string]*packages.Package) error {
+func (plan *featurePlan) addAdapters(p buildmanifest.Plugin, pkgs map[string]*packages.Package, contracts packageTypes) error {
 	base := "plugins/" + p.Name + "/"
 	if p.Mount {
-		a, err := readAdapter(pkgs[base+"routes"], "Mount", 1)
+		if pkgs["plugins/http"] == nil {
+			return fmt.Errorf("%s adapter needs http", p.Name)
+		}
+		a, err := readAdapter(pkgs[base+"routes"], "Mount", 1, contracts)
 		if err != nil {
 			return err
 		}
 		plan.routes[p.Name] = a
 	}
 	if len(p.Tools) != 0 {
-		a, err := readAdapter(pkgs[base+"tools"], "Bind", 0)
+		if pkgs["plugins/mcp"] == nil {
+			return fmt.Errorf("%s adapter needs mcp", p.Name)
+		}
+		a, err := readAdapter(pkgs[base+"tools"], "Bind", 0, contracts)
 		if err != nil {
 			return err
 		}
@@ -139,6 +148,7 @@ func (plan *featurePlan) renderAdapters(body *strings.Builder) {
 
 func (a *adapter) assign(body *strings.Builder, variable, owner string) {
 	for _, in := range a.inputs {
-		fmt.Fprintf(body, "%s.%s.%s=%s\n", variable, serviceName(owner), in.name, in.expr)
+		target := variable + "." + serviceName(owner) + "." + in.name
+		fmt.Fprintf(body, "%s=%s\n", target, in.value(target+"[:0:0]"))
 	}
 }

@@ -36,5 +36,5 @@ func (e *entry) renderConnect(body *strings.Builder, name, variable string) {
 	if e == nil || e.connect == nil {
 		return
 	}
-	fmt.Fprintf(body, "if err:=%s.Connect(%s.Bindings{%s});err!=nil{return fmt.Errorf(%q,err)}\n", variable, e.alias, e.connect.arguments(), "connect "+name+": %w")
+	fmt.Fprintf(body, "if err:=%s.Connect(%s.Bindings{%s});err!=nil{return fmt.Errorf(%q,err)}\n", variable, e.alias, e.connect.argumentsFor(e.alias+".Bindings"), "connect "+name+": %w")
 }

@@ -23,7 +23,7 @@ const (
 
 // One Load gives all contracts the same Go type identity, including aliases.
 // Neither generated composition root is needed to bootstrap this pass.
-func loadContracts(root string, plugins []buildmanifest.Plugin) (map[string]*packages.Package, error) {
+func loadContracts(root string, plugins []buildmanifest.Plugin, contracts packageTypes) (map[string]*packages.Package, error) {
 	paths := []string{hostConfigPath, "kernel/registry"}
 	for _, p := range plugins {
 		if p.Mount {
@@ -52,13 +52,12 @@ func loadContracts(root string, plugins []buildmanifest.Plugin) (map[string]*pac
 		return nil, err
 	}
 	loaded := make(map[string]*packages.Package)
-	visited := make(map[*types.Package]bool)
 	for _, pkg := range pkgs {
 		if len(pkg.Errors) > 0 {
 			return nil, fmt.Errorf("%s: %s", pkg.PkgPath, pkg.Errors[0])
 		}
 		if strings.HasPrefix(pkg.PkgPath, modulePath+"plugins/") {
-			if err := checkConfigImports(pkg.Types, visited); err != nil {
+			if err := checkConfigImports(pkg.Types, contracts); err != nil {
 				return nil, err
 			}
 		}
@@ -74,11 +73,11 @@ func loadContracts(root string, plugins []buildmanifest.Plugin) (map[string]*pac
 
 // An imported host package could expose the full snapshot outside the
 // plugin's bootstrap scope, even through a helper or a blank import.
-func checkConfigImports(pkg *types.Package, visited map[*types.Package]bool) error {
-	if visited[pkg] {
+func checkConfigImports(pkg *types.Package, visited packageTypes) error {
+	if visited[pkg.Path()] != nil {
 		return nil
 	}
-	visited[pkg] = true
+	visited[pkg.Path()] = pkg
 	for _, dep := range pkg.Imports() {
 		if dep.Path() == modulePath+hostConfigPath {
 			return fmt.Errorf("%s cannot import %s (declare plugin settings in Inputs)", pkg.Path(), hostConfigPath)
@@ -96,6 +95,8 @@ type field struct {
 	name, path, capability, recipient string
 	typ                               types.Type
 	optional, parts                   bool
+	group                             string
+	items                             []string
 	// Bound expressions refer to a prior result or an explicitly optional nil.
 	expr string
 }
@@ -138,25 +139,44 @@ func readFields(pkg *packages.Package, name string) ([]field, error) {
 		if !f.Exported() || f.Embedded() {
 			return nil, fmt.Errorf("%s: expected exported, explicit field", path)
 		}
-		capName, named := tag.Lookup("cap")
-		if named && (strings.TrimSpace(capName) == "" || strings.TrimSpace(capName) != capName) {
-			return nil, fmt.Errorf("%s: invalid capability name", path)
+		value := field{name: f.Name(), path: path, typ: f.Type()}
+		if err := value.readTags(tag, name); err != nil {
+			return nil, err
 		}
-		recipient, scoped := tag.Lookup("plugin")
-		if scoped && (name != "Bootstrap" || recipient == "" || strings.TrimSpace(recipient) != recipient) {
-			return nil, fmt.Errorf("%s: invalid bootstrap recipient", path)
-		}
-		optional, opt := tag.Lookup("optional")
-		parts, group := tag.Lookup("parts")
-		if opt && ((name != "Inputs" && name != "Bindings") || optional != enabledTag || !optionalType(f.Type())) {
-			return nil, fmt.Errorf("%s: optional input must be an interface or pointer", path)
-		}
-		if group && (name != "Inputs" || parts != enabledTag || opt || named) {
-			return nil, fmt.Errorf("%s: invalid parts field", path)
-		}
-		result = append(result, field{name: f.Name(), path: path, typ: f.Type(), capability: capName, recipient: recipient, optional: opt, parts: group})
+		result = append(result, value)
 	}
 	return result, nil
+}
+
+func (f *field) readTags(tag reflect.StructTag, name string) error {
+	capName, named := tag.Lookup("cap")
+	if named && (capName == "" || strings.TrimSpace(capName) != capName) {
+		return fmt.Errorf("%s: invalid capability name", f.path)
+	}
+	recipient, scoped := tag.Lookup("plugin")
+	if scoped && (name != "Bootstrap" || recipient == "" || strings.TrimSpace(recipient) != recipient) {
+		return fmt.Errorf("%s: invalid bootstrap recipient", f.path)
+	}
+	optional, opt := tag.Lookup("optional")
+	parts, hasParts := tag.Lookup("parts")
+	if group, ok := tag.Lookup("group"); ok {
+		if named || scoped || opt || hasParts || group == "" || strings.TrimSpace(group) != group || name == "Bootstrap" {
+			return fmt.Errorf("%s: invalid group tag, use a non-empty name without cap, plugin, parts or optional", f.path)
+		}
+		if _, ok := f.typ.Underlying().(*types.Slice); name != "Outputs" && !ok {
+			return fmt.Errorf("%s: group %q requires a slice input", f.path, group)
+		}
+		f.group = group
+		return nil
+	}
+	if opt && ((name != "Inputs" && name != "Bindings") || optional != enabledTag || !optionalType(f.typ)) {
+		return fmt.Errorf("%s: optional input must be an interface or pointer", f.path)
+	}
+	if hasParts && (name != "Inputs" || parts != enabledTag || opt || named) {
+		return fmt.Errorf("%s: invalid parts field", f.path)
+	}
+	f.capability, f.recipient, f.optional, f.parts = capName, recipient, opt, hasParts
+	return nil
 }
 
 func optionalType(t types.Type) bool {
@@ -239,7 +259,8 @@ func planFeatures(root string, plugins []buildmanifest.Plugin) (*featurePlan, er
 		runtime: make(map[string]*entry), selected: make(map[string]*entry),
 		services: make(map[string]*entry), order: plugins,
 	}
-	pkgs, err := loadContracts(root, plugins)
+	contracts := make(packageTypes)
+	pkgs, err := loadContracts(root, plugins, contracts)
 	if err != nil {
 		return nil, err
 	}
@@ -253,7 +274,7 @@ func planFeatures(root string, plugins []buildmanifest.Plugin) (*featurePlan, er
 	}
 	for _, p := range plugins {
 		path := "plugins/" + p.Name
-		if err := plan.addAdapters(p, pkgs); err != nil {
+		if err := plan.addAdapters(p, pkgs, contracts); err != nil {
 			return nil, err
 		}
 		if !p.Server {

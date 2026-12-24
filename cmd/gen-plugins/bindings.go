@@ -21,6 +21,9 @@ type providers []provider
 func (set providers) find(in field, recipient string) *provider {
 	for i, src := range set {
 		out := src.output
+		if out.group != "" || in.group != "" {
+			continue
+		}
 		if out.recipient != "" && recipient != "" && out.recipient != recipient {
 			continue
 		}
@@ -37,7 +40,13 @@ func (set providers) find(in field, recipient string) *provider {
 
 func (set *providers) add(owner, expr string, fields []field) error {
 	for _, out := range fields {
-		if prev := set.find(out, out.recipient); prev != nil {
+		if out.group != "" {
+			for _, prev := range *set {
+				if prev.owner == owner && out.group == prev.output.group {
+					return fmt.Errorf("duplicate group %q contribution by %s: %s and %s", out.group, owner, prev.output.path, out.path)
+				}
+			}
+		} else if prev := set.find(out, out.recipient); prev != nil {
 			return fmt.Errorf("duplicate providers %s and %s for %s %q", prev.output.path, out.path, out.typ, out.capability)
 		}
 		*set = append(*set, provider{owner, out, expr + "." + out.name})
@@ -61,12 +70,12 @@ func (plan *featurePlan) bind() error {
 	for _, decl := range plugins {
 		id := decl.Name
 		if e := plan.services[id]; e != nil {
-			if err := b.connectService(id, e, b.late); err != nil {
+			if err := b.connectService(id, e, b.late[len(b.early):]); err != nil {
 				return err
 			}
 		}
 		if e := plan.runtime[id]; e != nil {
-			if err := b.connect(id, e, b.runtime, b.late, false); err != nil {
+			if err := b.connect(id, e, b.runtime, b.late[len(b.runtime):], false); err != nil {
 				return err
 			}
 		}
@@ -147,6 +156,12 @@ func (b *bindings) connect(id string, e *entry, available, later providers, allo
 			}
 			continue
 		}
+		if in.group != "" {
+			if err := b.collect(id, &e.inputs[i], available, later); err != nil {
+				return err
+			}
+			continue
+		}
 		src := available.find(in, id)
 		if src == nil {
 			if future := later.find(in, id); future != nil {
@@ -165,6 +180,30 @@ func (b *bindings) connect(id string, e *entry, available, later providers, allo
 			b.deps[id] = append(b.deps[id], src.owner)
 		}
 		e.inputs[i].expr = src.expr
+	}
+	return nil
+}
+
+// Collection entries follow phase and resolved manifest order. A partial
+// group is never silently injected when another selected owner starts later.
+func (b *bindings) collect(id string, in *field, available, later providers) error {
+	elem := in.typ.Underlying().(*types.Slice).Elem()
+	for _, src := range later {
+		if src.output.group == in.group {
+			return fmt.Errorf("%s: group %q cannot depend on later output %s, use Connect", in.path, in.group, src.output.path)
+		}
+	}
+	for _, src := range available {
+		if src.output.group != in.group {
+			continue
+		}
+		if !types.AssignableTo(src.output.typ, elem) {
+			return fmt.Errorf("%s: group %q needs %s, but %s supplies %s", in.path, in.group, elem, src.output.path, src.output.typ)
+		}
+		if b.deps != nil {
+			b.deps[id] = append(b.deps[id], src.owner)
+		}
+		in.items = append(in.items, src.expr)
 	}
 	return nil
 }

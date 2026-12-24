@@ -32,7 +32,7 @@ func renderGo(packageName string, plan *featurePlan) ([]byte, error) {
 	} else if loop := plan.runtime["agent-loop"]; loop != nil && loop.connect != nil {
 		// Tests exercise the same optional bindings without importing the
 		// running service (which would create cycles in its own tests).
-		fmt.Fprintf(&body, "result.bind(Bindings{%s})\n", loop.connect.arguments())
+		fmt.Fprintf(&body, "result.bind(Bindings{%s})\n", loop.connect.argumentsFor("Bindings"))
 	}
 	fmt.Fprintln(&body, "return nil\n})\n}")
 	if strings.Contains(body.String(), "fmt.Errorf(") {
@@ -72,11 +72,27 @@ func renderGo(packageName string, plan *featurePlan) ([]byte, error) {
 	return format.Source([]byte(src.String()))
 }
 
+// The receiving field supplies the slice type, even for private element
+// interfaces. Build a fresh slice for each consumer without new imports.
+func (f field) value(empty string) string {
+	if f.group == "" {
+		return f.expr
+	}
+	if len(f.items) == 0 {
+		return "nil"
+	}
+	return "append(" + empty + ", " + strings.Join(f.items, ", ") + ")"
+}
+
 func (e *entry) arguments() string {
+	return e.argumentsFor(e.alias + ".Inputs")
+}
+
+func (e *entry) argumentsFor(typ string) string {
 	var args strings.Builder
 	for _, in := range e.inputs {
 		if !in.parts {
-			fmt.Fprintf(&args, "%s:%s,\n", in.name, in.expr)
+			fmt.Fprintf(&args, "%s:%s,\n", in.name, in.value(typ+"{}."+in.name))
 		}
 	}
 	if args.Len() == 0 {
