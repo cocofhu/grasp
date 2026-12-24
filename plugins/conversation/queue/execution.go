@@ -33,6 +33,12 @@ const heartbeatInterval = leaseDuration / 3
 
 func clockMillis(tx *gorm.DB) string { return sqlutil.ClockMillis(tx) }
 
+func databaseMillis(tx *gorm.DB) (int64, error) {
+	var now int64
+	err := tx.Raw("SELECT " + clockMillis(tx)).Scan(&now).Error
+	return now, err
+}
+
 func claimOf(payload []byte) string {
 	var head struct{ Claim string }
 	if json.Unmarshal(payload, &head) != nil {
@@ -88,8 +94,8 @@ func (p *PendingStore) transitionExecution(tx *gorm.DB, key string, before []tur
 			return 0, err
 		}
 	}
-	var now int64
-	if err := tx.Raw("SELECT " + clockMillis(tx)).Scan(&now).Error; err != nil {
+	now, err := databaseMillis(tx)
+	if err != nil {
 		return 0, err
 	}
 	if err := p.checkTransition(row, prev, next, now, revoke); err != nil {

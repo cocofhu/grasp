@@ -67,7 +67,6 @@ func (p *PendingStore) ForwardEdit(ctx context.Context, key string, action EditA
 func (p *PendingStore) sendEdit(ctx context.Context, key, head, claim string, action EditAction, ids []string, requestID string) (SteerOutcome, error) {
 	edit := turnqueueschema.ChatQueueEdit{
 		ID: rand.Text(), SessionID: key, Claim: claim, Action: int(action),
-		ExpiresAt: time.Now().Add(editWindow).UnixMilli(),
 	}
 	for _, id := range ids {
 		edit.ItemIDs = append(edit.ItemIDs, strings.TrimSpace(id))
@@ -75,9 +74,15 @@ func (p *PendingStore) sendEdit(ctx context.Context, key, head, claim string, ac
 	db := p.db.WithContext(ctx)
 	// Requests are normally removed by the caller. Bound crash leftovers
 	// without making a worker retry a delivery of unknown outcome.
-	if err := db.Where("expires_at < ?", time.Now().Add(-24*time.Hour).UnixMilli()).Delete(&turnqueueschema.ChatQueueEdit{}).Error; err != nil {
+	if err := db.Where("expires_at < "+clockMillis(db)+" - ?", (24 * time.Hour).Milliseconds()).Delete(&turnqueueschema.ChatQueueEdit{}).Error; err != nil {
 		return SteerOutcomeUnset, err
 	}
+	// Every controller compares this deadline with the primary's clock.
+	now, err := databaseMillis(db)
+	if err != nil {
+		return SteerOutcomeUnset, err
+	}
+	edit.ExpiresAt = now + editWindow.Milliseconds()
 	if err := db.Create(&edit).Error; err != nil {
 		return SteerOutcomeUnset, err
 	}
@@ -134,7 +139,8 @@ func (p *PendingStore) waitEdit(ctx context.Context, edit turnqueueschema.ChatQu
 		case <-time.After(delay):
 		}
 		var row turnqueueschema.ChatQueueEdit
-		err := p.db.WithContext(ctx).Select("taken", "done", "error_code", "steer_outcome").Where("id = ?", edit.ID).Take(&row).Error
+		err := p.db.WithContext(ctx).Select("taken", "done", "error_code", "steer_outcome", "expires_at").
+			Where("id = ?", edit.ID).Take(&row).Error
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return SteerOutcomeUnset, missingEditReply(edit)
 		}
@@ -152,7 +158,11 @@ func (p *PendingStore) waitEdit(ctx context.Context, edit turnqueueschema.ChatQu
 				return out, err
 			}
 		}
-		if time.Now().UnixMilli() < edit.ExpiresAt {
+		now, err := databaseMillis(p.db.WithContext(ctx))
+		if err != nil {
+			return SteerOutcomeUnset, err
+		}
+		if now < row.ExpiresAt {
 			continue
 		}
 		if settled {
@@ -177,7 +187,7 @@ func (p *PendingStore) waitEdit(ctx context.Context, edit turnqueueschema.ChatQu
 // A stale read can race with takeEdit. A successful withdrawal proves the
 // worker never received the edit. Otherwise the caller must read again.
 func (p *PendingStore) withdrawExpired(ctx context.Context, edit turnqueueschema.ChatQueueEdit, head string) error {
-	withdrawn := p.db.WithContext(ctx).Where("id = ? AND taken = ?", edit.ID, false).Delete(&turnqueueschema.ChatQueueEdit{})
+	withdrawn := p.db.WithContext(ctx).Where("id = ? AND taken = ? AND expires_at <= "+clockMillis(p.db), edit.ID, false).Delete(&turnqueueschema.ChatQueueEdit{})
 	if withdrawn.Error != nil || withdrawn.RowsAffected == 0 {
 		return withdrawn.Error
 	}

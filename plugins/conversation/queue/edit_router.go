@@ -66,7 +66,11 @@ func (s *Session[T]) ServeEdits(p *PendingStore, key, claim string, owner func(T
 			if owner(active) != claim {
 				return ErrQueueReplaced
 			}
-			if time.Now().UnixMilli() >= edit.ExpiresAt {
+			now, err := databaseMillis(p.db.WithContext(ctx))
+			if err != nil {
+				return err
+			}
+			if now >= edit.ExpiresAt {
 				return ErrEditExpired
 			}
 			return nil
@@ -166,7 +170,7 @@ func (r *editRouter) poll(ctx context.Context, db *gorm.DB) {
 		}
 		for batch := range slices.Chunk(claims, 256) {
 			var edits []turnqueueschema.ChatQueueEdit
-			if err := db.WithContext(ctx).Where("claim IN ? AND taken = ? AND expires_at > ?", batch, false, time.Now().UnixMilli()).Order("expires_at asc").Limit(64).Find(&edits).Error; err != nil {
+			if err := db.WithContext(ctx).Where("claim IN ? AND taken = ? AND expires_at > "+clockMillis(db), batch, false).Order("expires_at asc").Limit(64).Find(&edits).Error; err != nil {
 				continue
 			}
 			for _, edit := range edits {
@@ -182,7 +186,7 @@ func (r *editRouter) takeEdit(ctx context.Context, conn *gorm.DB, w *editWorker,
 	// A caller may withdraw an unclaimed request. The conditional update
 	// serializes acceptance against expiry and any overlapping poll.
 	db := conn.Model(&turnqueueschema.ChatQueueEdit{}).Where("id = ?", edit.ID)
-	taken := db.WithContext(ctx).Where("taken = ? AND expires_at > ?", false, time.Now().UnixMilli()).Update("taken", true)
+	taken := db.WithContext(ctx).Where("taken = ? AND expires_at > "+clockMillis(db), false).Update("taken", true)
 	if taken.Error != nil || taken.RowsAffected != 1 {
 		return
 	}

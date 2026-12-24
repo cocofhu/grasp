@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"gorm.io/gorm"
@@ -18,6 +19,20 @@ import (
 	"github.com/cocofhu/grasp/plugins/storage/database"
 	config "github.com/cocofhu/grasp/plugins/storage/settings"
 )
+
+// The native SQLite clock stays on real UTC while synctest moves the Go
+// process decades either side of it. Both directions exceed editWindow.
+func TestForwardEditClockSkew(t *testing.T) {
+	for _, offset := range []time.Duration{0, 50 * 365 * 24 * time.Hour} {
+		t.Run(offset.String(), func(t *testing.T) {
+			db := databasetest.TemporarySQLite(t)
+			synctest.Test(t, func(t *testing.T) {
+				time.Sleep(offset)
+				checkForwardEdit(t, db)
+			})
+		})
+	}
+}
 
 func TestForwardEdit(t *testing.T) {
 	testQueueStores(t, checkForwardEdit)
@@ -50,6 +65,7 @@ type editTurn struct{ ID, Claim string }
 func checkForwardEdit(t *testing.T, db *gorm.DB) {
 	t.Helper()
 	store := NewPendingStore(db)
+	defer store.StopEdits()
 	writer := store.Fenced()
 	peer := NewPendingStore(db)
 	gate := make(chan struct{})
@@ -104,7 +120,11 @@ func checkForwardEdit(t *testing.T, db *gorm.DB) {
 	if err := peer.Save("session", saved); err != nil {
 		t.Fatal(err)
 	}
-	edit := turnqueueschema.ChatQueueEdit{ID: "late", SessionID: "session", Claim: "active", Action: int(EditRemove), ItemIDs: []string{"one"}, ExpiresAt: time.Now().Add(editWindow).UnixMilli()}
+	now, err := databaseMillis(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	edit := turnqueueschema.ChatQueueEdit{ID: "late", SessionID: "session", Claim: "active", Action: int(EditRemove), ItemIDs: []string{"one"}, ExpiresAt: now + editWindow.Milliseconds()}
 	if err := db.Create(&edit).Error; err != nil {
 		t.Fatal(err)
 	}
