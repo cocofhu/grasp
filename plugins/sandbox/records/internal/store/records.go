@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"time"
 
@@ -22,15 +23,51 @@ func (s *Records) connection() *gorm.DB { return s.db.For(context.Background()) 
 
 // Get loads the persisted sandbox without consulting the gateway.
 func (s *Records) Get(id uint) (*sandboxrecord.Resident, error) {
+	return readResident(s.connection(), id)
+}
+
+func readResident(db *gorm.DB, id uint) (*sandboxrecord.Resident, error) {
 	var row sandboxschema.Sandbox
-	if err := s.connection().First(&row, id).Error; err != nil {
+	if err := db.First(&row, id).Error; err != nil {
 		return nil, err
 	}
-	if err := liveWorkspace(s.connection(), &row); err != nil {
+	if err := liveWorkspace(db, &row); err != nil {
 		return nil, err
 	}
 	resident := sandboxrecord.Resident(row)
 	return &resident, nil
+}
+
+// Bind the predicate before decoding any resident, including its serialized
+// workspace and recovery data. Never treat an empty owner as an unscoped read.
+func (s *Records) owned(ctx context.Context, owner string) *gorm.DB {
+	return s.db.For(ctx).WithContext(ctx).Where(projectBinding).Where("project_owner = ?", owner)
+}
+
+func (s *Records) GetOwned(ctx context.Context, id uint, owner string) (*sandboxrecord.Resident, error) {
+	if owner == "" {
+		return nil, gorm.ErrRecordNotFound
+	}
+	row, err := readResident(s.owned(ctx, owner), id)
+	if err != nil {
+		return nil, err
+	}
+	if !row.OwnedBy(owner) {
+		return nil, gorm.ErrRecordNotFound
+	}
+	return row, nil
+}
+
+func (s *Records) ListOwned(ctx context.Context, owner string) ([]sandboxrecord.Resident, error) {
+	if owner == "" {
+		return []sandboxrecord.Resident{}, nil
+	}
+	rows, err := readResidents(s.owned(ctx, owner).Order("created_at desc"))
+	if err != nil {
+		return nil, err
+	}
+	// A case-insensitive database collation can match a different principal.
+	return slices.DeleteFunc(rows, func(row sandboxrecord.Resident) bool { return !row.OwnedBy(owner) }), nil
 }
 
 // DataPlanePassword resolves only the credential needed for a gateway dial.

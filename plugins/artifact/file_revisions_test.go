@@ -13,6 +13,7 @@ import (
 	"github.com/cocofhu/grasp/plugins/artifact"
 	artifactschema "github.com/cocofhu/grasp/plugins/artifact/schema"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/attachments"
+	conversation "github.com/cocofhu/grasp/plugins/conversation/records/api/storage"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 	sandboxops "github.com/cocofhu/grasp/plugins/sandbox/manager"
 	"github.com/cocofhu/grasp/plugins/storage/filestore"
@@ -74,7 +75,7 @@ func TestArtifactFileImportVersionsAndSQLReferences(t *testing.T) {
 func TestArtifactDeliveryDurableIdempotentAndTurnBound(t *testing.T) {
 	db := databasetest.TemporarySQLite(t)
 	arts := artifact.New(db, 0).Store
-	s := arts.NewDelivery(nil, sandboxops.NewFileDelivery(db))
+	s := arts.NewDelivery(nil, sandboxops.NewFileDelivery(db, conversation.NewFileDeliveryReplies(db)))
 	turn := attachments.Turn{SessionID: "conversation-session", TurnID: "human-1", SandboxID: 3}
 	if err := db.Create(&conversationschema.Conversation{ID: turn.SessionID}).Error; err != nil {
 		t.Fatal(err)

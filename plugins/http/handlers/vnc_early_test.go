@@ -30,10 +30,11 @@ func TestSandboxVNCRecycledAndBadHost(t *testing.T) {
 	mgr := gateway.NewManager(fg.Client(), gateway.ManagerOptions{InstallationID: sandboxtest.InstallationID, WorkspaceDir: "/root/workspace"})
 	skills := agentcatalogtest.New(t.TempDir())
 	hostMCP := mcptest.NewHost(artifact.New(db, 0).API())
-	sbx := resident.New(db, mgr, skills, hostMCP, resident.Options{Max: 2, IdleTTL: time.Minute}, ledgertest.Writer(db))
+	sbx := resident.New(sandboxtest.ResidentStores(db), mgr, skills, hostMCP, resident.Options{Max: 2, IdleTTL: time.Minute}, ledgertest.Writer(db))
 	bsvc := browser.New(&nopSandboxExec{}, browser.Config{})
 	h := &Handlers{Browser: bsvc, Sbx: sbx}
 	r := gin.New()
+	r.Use(desktopViewerSession("alice"))
 	r.GET("/ws/sandboxes/:sandboxId/vnc", h.SandboxVNC)
 
 	row := sandboxschema.Sandbox{Name: "sb-gone", ProjectID: "vnc", ProjectOwner: "alice", Status: "running"}

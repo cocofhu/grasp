@@ -139,7 +139,7 @@ func TestPreviewServiceConversationSetPreview(t *testing.T) {
 		t.Fatal(err)
 	}
 	host.SetPreviewExposePolicy(exposePolicy)
-	host.AddScopeSource(sandboxops.SessionScopeSource(db, agents))
+	host.AddScopeSource(sandboxops.SessionScopeSource(sandboxtest.ResidentStores(db), agents))
 	const sessionID = "chat-id"
 	project := "f"
 	token := mcp.NewToken()

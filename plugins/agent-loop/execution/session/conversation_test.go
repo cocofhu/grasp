@@ -134,7 +134,7 @@ func newConversationFixtureWithManager(t *testing.T, acpPort, maxConversation in
 	}
 	host := mcptest.NewHost(nil)
 	fixture := &conversationFixtureResident{resolve: sandboxTestModelResolver}
-	sbx := NewSandboxService(db, mgr, skills, host, SandboxOptions{
+	sbx := NewSandboxService(sandboxtest.ResidentStores(db), mgr, skills, host, SandboxOptions{
 		MCPEndpoint: func() string { return "http://mcp.local" }, IdleTTL: time.Minute, Max: maxConversation,
 		BridgeReady: func(context.Context, *gateway.Sandbox) error { return nil },
 		ModelBinding: func(backend string, binding *modelrouting.AgentBinding) (modelrouting.Resolved, error) {

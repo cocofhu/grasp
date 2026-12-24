@@ -28,18 +28,15 @@ type IdleSweeper struct {
 	ReclaimLocked  func(context.Context, uint, bool) error
 }
 
-// CleanupIdle saves and releases all currently idle environments.
+// CleanupIdle saves and releases the active owner's idle environments.
 func (s IdleSweeper) CleanupIdle(ctx context.Context, owner string) (sandboxapi.CleanupResult, error) {
 	var result sandboxapi.CleanupResult
-	rows, err := s.Records.RunningResidents()
+	ids, err := s.Records.RunningOwnedIDs(ctx, owner)
 	if err != nil {
 		return result, err
 	}
-	for _, row := range rows {
-		if owner == "" || row.ProjectOwner != owner {
-			continue
-		}
-		if err := s.cleanupOne(ctx, row.ID, owner, &result); err != nil {
+	for _, id := range ids {
+		if err := s.cleanupOne(ctx, id, owner, &result); err != nil {
 			result.Failed++
 		}
 	}
@@ -58,7 +55,7 @@ func (s IdleSweeper) cleanupOne(ctx context.Context, id uint, owner string, resu
 	if err != nil {
 		return err
 	}
-	if row.ProjectOwner != owner || row.KeepAlive || s.ModelBusy(row) || s.ExternalBusy(row) {
+	if !row.OwnedBy(owner) || row.KeepAlive || s.ModelBusy(row) || s.ExternalBusy(row) {
 		result.Skipped++
 		return nil
 	}

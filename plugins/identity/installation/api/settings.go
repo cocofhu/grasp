@@ -1,6 +1,17 @@
 package api
 
-import "time"
+import (
+	"context"
+	"time"
+)
+
+// CapacityPolicy reads the current installation limits and serializes admissions
+// with settings updates on the transaction supplied by the caller.
+type CapacityPolicy interface {
+	Acquire(context.Context) error
+	Limit(context.Context, int) (int, error)
+	IdleTTL(context.Context, time.Duration) (time.Duration, error)
+}
 
 // SandboxLimits holds the effective settings for project allocation and Agent turns.
 type SandboxLimits struct {

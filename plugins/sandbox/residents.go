@@ -7,6 +7,7 @@ import (
 
 	installationapi "github.com/cocofhu/grasp/plugins/identity/installation/api"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
+	sandboxops "github.com/cocofhu/grasp/plugins/sandbox/manager"
 	"github.com/cocofhu/grasp/plugins/sandbox/manager/resident"
 	sandboxrecords "github.com/cocofhu/grasp/plugins/sandbox/records/api/storage"
 )
@@ -33,7 +34,8 @@ func (in Inputs) newResidents(manager *gateway.Manager) *resident.Service {
 	log.Info().Str("default_runner", cfg.Sandbox.DefaultRunner).
 		Int("runners", len(cfg.Sandbox.Runners)).Msg("sandbox connections configured")
 	trimIdle, trimEvery, trimCache := cfg.Sandbox.SandboxMemoryTrim()
-	return resident.New(in.DB, manager, in.Catalog, in.MCP, resident.Options{
+	stores := sandboxops.ResidentStores{DB: in.DB, Capacity: in.Capacity, Sessions: in.Sessions}
+	return resident.New(stores, manager, in.Catalog, in.MCP, resident.Options{
 		MCPEndpoint:          cfg.MCPAdvertise,
 		Env:                  cfg.Sandbox.Env,
 		IdleTTL:              time.Duration(in.Settings.Value(installationapi.KeySandboxIdleTTLMin)) * time.Minute,

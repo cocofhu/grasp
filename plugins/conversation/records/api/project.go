@@ -20,8 +20,9 @@ type ChatBinding struct {
 	Running                                                    bool
 }
 
-// ProjectSessions provides the read side of guest authorization and activity.
+// ProjectSessions provides current guest bindings and prepares sessions for recovery.
 type ProjectSessions interface {
+	PrepareRestoredSessions(context.Context, uint) error
 	ChatBinding(context.Context, string) (ChatBinding, error)
 	VisitWorkspaces(context.Context, uint, string, string, func(spaceID, dir string, repos []reporef.SessionRepo) error) error
 }

@@ -7,7 +7,7 @@ import (
 	"github.com/rs/zerolog/log"
 	"gorm.io/gorm"
 
-	"github.com/cocofhu/grasp/plugins/identity/installation/api/capacity"
+	installationapi "github.com/cocofhu/grasp/plugins/identity/installation/api"
 	"github.com/cocofhu/grasp/plugins/sandbox/records/api/sandboxstate"
 	sandboxrecords "github.com/cocofhu/grasp/plugins/sandbox/records/api/storage"
 	"github.com/cocofhu/grasp/plugins/storage/database"
@@ -18,14 +18,14 @@ import (
 type Admission struct {
 	db         database.Handle
 	records    sandboxrecords.Records
-	lock       *capacity.Lock
+	lock       installationapi.CapacityPolicy
 	maximum    func() int
 	limitError func(int) error
 }
 
-func NewAdmission(db *gorm.DB, maximum func() int, limitError func(int) error) *Admission {
+func NewAdmission(db *gorm.DB, policy installationapi.CapacityPolicy, maximum func() int, limitError func(int) error) *Admission {
 	return &Admission{
-		db: database.NewHandle(db), records: sandboxrecords.NewRecords(db), lock: capacity.NewLock(db),
+		db: database.NewHandle(db), records: sandboxrecords.NewRecords(db), lock: policy,
 		maximum: maximum, limitError: limitError,
 	}
 }

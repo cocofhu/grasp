@@ -1,29 +1,40 @@
 package sandboxops
 
 import (
+	"context"
+	"strings"
+
 	"gorm.io/gorm"
 
 	agentapi "github.com/cocofhu/grasp/plugins/agent/catalog/api"
-	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
-	conversationrecords "github.com/cocofhu/grasp/plugins/conversation/records/api/storage"
+	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
+	installationapi "github.com/cocofhu/grasp/plugins/identity/installation/api"
 	mcp "github.com/cocofhu/grasp/plugins/mcp/host"
 	"github.com/cocofhu/grasp/plugins/sandbox/records/api/sandboxstate"
 	sandboxrecords "github.com/cocofhu/grasp/plugins/sandbox/records/api/storage"
 )
 
+// ResidentStores groups the sandbox database with the capabilities acquired
+// from Conversation and Identity for the same installation.
+type ResidentStores struct {
+	DB       *gorm.DB
+	Sessions conversationapi.ProjectSessions
+	Capacity installationapi.CapacityPolicy
+}
+
 // SessionScopeSource verifies the individual bearer and its project on every request.
-func SessionScopeSource(db *gorm.DB, agents agentapi.Getter) mcp.ScopeSource {
-	residents, sessions := sandboxrecords.NewRecords(db), conversationrecords.NewRecords(db)
+func SessionScopeSource(stores ResidentStores, agents agentapi.Getter) mcp.ScopeSource {
+	residents := sandboxrecords.NewRecords(stores.DB)
 	return func(sessionID string) (string, bool, bool) {
-		row, err := sessions.Load(sessionID)
+		row, err := stores.Sessions.ChatBinding(context.Background(), strings.TrimSpace(sessionID))
 		if err != nil {
 			return "", false, false
 		}
-		if row.Status != sessionstate.Running || row.ToolToken == "" || row.ChatID == "" {
+		if !row.Running || row.ToolToken == "" || row.ChatID == "" {
 			return "", false, true
 		}
-		sb, err := residents.Get(row.SandboxID)
-		if err != nil || sb.Status != sandboxstate.SandboxStatusRunning || sb.CleanupPending || !sb.OwnedBy(row.UserID) || sb.ProjectID != row.ProjectID {
+		sb, err := residents.GetOwned(context.Background(), row.SandboxID, row.UserID)
+		if err != nil || sb.Status != sandboxstate.SandboxStatusRunning || sb.CleanupPending || sb.ProjectID != row.ProjectID {
 			return "", false, true
 		}
 		if agents != nil {

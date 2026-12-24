@@ -20,23 +20,23 @@ func (h *Handlers) SandboxVNC(c *gin.Context) {
 		return
 	}
 	h.Sbx.TouchActivity(row.ID)
-	h.serveDesktopVNC(c, row.Name, ip, h.desktopClipboardOptions(row, sessionUsername(c)))
+	h.serveDesktopVNC(c, row.Name, ip, h.desktopClipboardOptions(c.Request.Context(), row, sessionUsername(c)))
 }
 
-func (h *Handlers) desktopClipboardOptions(row *sandboxapi.ConnectionRecord, username string) desktopVNCOptions {
-	if !h.canWriteSandboxClipboard(row, username) {
+func (h *Handlers) desktopClipboardOptions(ctx context.Context, row *sandboxapi.ConnectionRecord, username string) desktopVNCOptions {
+	if !h.Sbx.CanWriteClipboard(ctx, row, username) {
 		return desktopVNCOptions{}
 	}
 	var session gateway.BridgeSession
 	return desktopVNCOptions{
 		setClipboard: func(ctx context.Context, text string) (gateway.DesktopClipboardState, error) {
-			if !h.canWriteSandboxClipboard(row, username) {
+			if !h.Sbx.CanWriteClipboard(ctx, row, username) {
 				return gateway.DesktopClipboardState{}, errors.New("sandbox clipboard access denied")
 			}
 			return h.Sbx.SetDesktopClipboard(ctx, row.ID, &session, text)
 		},
 		clipboardState: func(ctx context.Context, after gateway.DesktopClipboardState) (gateway.DesktopClipboardState, error) {
-			if !h.canWriteSandboxClipboard(row, username) {
+			if !h.Sbx.CanWriteClipboard(ctx, row, username) {
 				return gateway.DesktopClipboardState{}, errors.New("sandbox clipboard access denied")
 			}
 			return h.Sbx.DesktopClipboardState(ctx, row.ID, &session, after)
@@ -83,7 +83,11 @@ func (h *Handlers) desktopViewerSandbox(c *gin.Context, wake bool) (*sandboxapi.
 		return nil, ""
 	}
 
-	row, err := h.Sbx.ConnectionRecord(id)
+	user, ok := h.sandboxUser(c)
+	if !ok {
+		return nil, ""
+	}
+	row, err := h.Sbx.ConnectionRecord(c.Request.Context(), id, user)
 	if err != nil || row == nil || row.Name == "" {
 		c.String(http.StatusNotFound, "sandbox not found")
 		return nil, ""

@@ -18,6 +18,30 @@ func (s *Records) RunningResidents() ([]sandboxrecord.Resident, error) {
 	return readResidents(s.connection().Where(projectBinding).Where("status = ?", sandboxstate.SandboxStatusRunning))
 }
 
+// RunningOwnedIDs limits manual cleanup to the requesting owner. The caller
+// reloads each resident under its recovery lock before attempting a save.
+func (s *Records) RunningOwnedIDs(ctx context.Context, owner string) ([]uint, error) {
+	if owner == "" {
+		return nil, nil
+	}
+	var rows []struct {
+		ID           uint
+		ProjectOwner string
+	}
+	err := s.owned(ctx, owner).Model(&sandboxschema.Sandbox{}).Select("id", "project_owner").
+		Where("status = ?", sandboxstate.SandboxStatusRunning).Find(&rows).Error
+	if err != nil {
+		return nil, err
+	}
+	ids := make([]uint, 0, len(rows))
+	for _, row := range rows {
+		if row.ProjectOwner == owner {
+			ids = append(ids, row.ID)
+		}
+	}
+	return ids, nil
+}
+
 func (s *Records) IdleSweepResidents() ([]sandboxrecord.Resident, error) {
 	return readResidents(s.connection().Where(projectBinding).Where("status = ? AND cleanup_pending = ?", sandboxstate.SandboxStatusRunning, false))
 }

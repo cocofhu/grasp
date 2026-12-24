@@ -196,6 +196,9 @@ func (m manifest) inspectPackages(root string, pkgs []*packages.Package, owners 
 			}
 			findings = append(findings, m.transactionFindings(filename, file, scan)...)
 			findings = append(findings, storageFieldFindings(filename, file, pkg.Fset, info)...)
+			if m.Modules[from].Layer != "testkit" {
+				inspectPluginAssembly(filename, file, info, report)
+			}
 			m.inspectFileReferences(scan, filename, file, report, used)
 		}
 	}

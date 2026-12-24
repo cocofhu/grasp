@@ -23,9 +23,9 @@ type Sandbox interface {
 // SandboxCatalog reads sandbox records and admission state.
 type SandboxCatalog interface {
 	Capacity() (sandboxapi.Capacity, error)
-	ConnectionRecord(id uint) (*sandboxapi.ConnectionRecord, error)
+	ConnectionRecord(ctx context.Context, id uint, owner string) (*sandboxapi.ConnectionRecord, error)
 	GetView(ctx context.Context, id uint) (*sandboxops.ResidentView, error)
-	List(ctx context.Context) ([]sandboxapi.View, error)
+	ListOwned(ctx context.Context, owner string) ([]sandboxapi.View, error)
 }
 
 // SandboxCommands controls the lifetime and availability of sandbox guests.
@@ -47,6 +47,7 @@ type SandboxConnections interface {
 
 // SandboxDesktop reads and updates a sandbox desktop.
 type SandboxDesktop interface {
+	CanWriteClipboard(ctx context.Context, row *sandboxapi.ConnectionRecord, owner string) bool
 	DesktopClipboardState(ctx context.Context, id uint, session *gateway.BridgeSession, after gateway.DesktopClipboardState) (gateway.DesktopClipboardState, error)
 	DesktopStatus(ctx context.Context, id uint) (gateway.DesktopStatus, error)
 	SetDesktopClipboard(ctx context.Context, id uint, session *gateway.BridgeSession, text string) (gateway.DesktopClipboardState, error)

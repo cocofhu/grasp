@@ -12,7 +12,6 @@ import (
 
 	apperr "github.com/cocofhu/grasp/kernel/errors"
 	"github.com/cocofhu/grasp/kernel/i18n"
-	"github.com/cocofhu/grasp/plugins/identity/installation/api/capacity"
 	sandboxcodes "github.com/cocofhu/grasp/plugins/sandbox/api/errcodes"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 	sandboxmsg "github.com/cocofhu/grasp/plugins/sandbox/messages"
@@ -91,7 +90,7 @@ func (s *Service) idleDue(row *sandboxrecord.Resident, now time.Time) bool {
 }
 
 func (s *Service) sharedIdleTTL(ctx context.Context) (time.Duration, error) {
-	return capacity.NewLock(s.db).IdleTTL(ctx, s.IdleTTL())
+	return s.policy.IdleTTL(ctx, s.IdleTTL())
 }
 
 // modelBusy reports control-plane turns and queued requests.

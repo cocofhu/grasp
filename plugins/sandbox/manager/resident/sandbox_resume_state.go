@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/kernel/i18n"
-	conversationrecords "github.com/cocofhu/grasp/plugins/conversation/records/api/storage"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 	sandboxops "github.com/cocofhu/grasp/plugins/sandbox/manager"
 	sandboxmsg "github.com/cocofhu/grasp/plugins/sandbox/messages"
@@ -167,7 +166,7 @@ func (s *Service) resumeTarget(id uint, row *sandboxrecord.Resident, claim func(
 					if err := check(ctx); err != nil {
 						return err
 					}
-					return conversationrecords.NewRecords(s.db).PrepareRestoredSessions(ctx, id)
+					return s.sessions.PrepareRestoredSessions(ctx, id)
 				},
 			}, true
 		},

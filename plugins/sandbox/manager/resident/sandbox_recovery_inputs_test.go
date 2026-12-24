@@ -8,6 +8,7 @@ import (
 
 	"gorm.io/gorm"
 
+	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
@@ -86,5 +87,29 @@ func TestColdRestoreRetriesMissingWorkloadWithoutDiscardingGatewaySpec(t *testin
 	sb, warm, err := f.sbx.EnsureRunning(context.Background(), row.ID)
 	if err != nil || warm || sb.ID != row.Name || len(f.exec.restoredArchives()) != 1 {
 		t.Fatalf("explicit retry failed: sb=%+v warm=%v err=%v", sb, warm, err)
+	}
+}
+
+type restoreGate struct {
+	conversationapi.ProjectSessions
+	calledFor uint
+}
+
+func (g *restoreGate) PrepareRestoredSessions(_ context.Context, id uint) error {
+	g.calledFor = id
+	return errors.New("conversation recovery unavailable")
+}
+
+func TestColdRestoreWaitsForInjectedConversationPreparation(t *testing.T) {
+	f := newStopFixture(t)
+	f.stop(t)
+	row := f.recovery(t)
+	gate := &restoreGate{ProjectSessions: f.sbx.sessions}
+	f.sbx.sessions = gate
+	if _, _, err := f.sbx.EnsureRunning(t.Context(), row.ID); err == nil || gate.calledFor != row.ID {
+		t.Fatalf("restore bypassed conversation preparation: id=%d err=%v", gate.calledFor, err)
+	}
+	if current := f.recovery(t); current.Status == "running" || len(current.RecoveryPoints) != 1 || current.RecoveryPoints[0].Key != row.RecoveryPoints[0].Key {
+		t.Fatalf("failed preparation exposed a guest or dropped its archive: %+v", current)
 	}
 }

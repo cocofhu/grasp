@@ -18,6 +18,7 @@ import (
 	"github.com/cocofhu/grasp/plugins/projects/repositories"
 	projects "github.com/cocofhu/grasp/plugins/projects/workspaces"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
+	"github.com/cocofhu/grasp/plugins/sandbox/gateway/sandboxtest"
 )
 
 type exitPublisherAtWake struct{ ConversationResidents }
@@ -38,7 +39,7 @@ func TestPeriodicRecoveryAfterHandoffWorkerExit(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		sb := NewSandboxService(db, stub.sbx.(*conversationFixtureResident).Manager(), conversationFixtureAgentCatalog(stub), nil, SandboxOptions{
+		sb := NewSandboxService(sandboxtest.ResidentStores(db), stub.sbx.(*conversationFixtureResident).Manager(), conversationFixtureAgentCatalog(stub), nil, SandboxOptions{
 			MCPEndpoint: func() string { return "http://mcp.local" }, IdleTTL: time.Minute, Max: 1,
 			BridgeReady:  func(context.Context, *gateway.Sandbox) error { return nil },
 			ModelBinding: sandboxTestModelResolver,

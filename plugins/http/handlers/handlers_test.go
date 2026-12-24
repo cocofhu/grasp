@@ -120,7 +120,7 @@ func newHarness(t *testing.T, options ...sessionapp.Option) *harness {
 	skills := agentcatalogtest.New(profilesRoot)
 	fg := sandboxtest.New(t)
 	mgr := gateway.NewManager(fg.Client(), gateway.ManagerOptions{InstallationID: sandboxtest.InstallationID, WorkspaceDir: "/root/workspace"})
-	sbx := resident.New(db, mgr, skills, host, resident.Options{
+	sbx := resident.New(sandboxtest.ResidentStores(db), mgr, skills, host, resident.Options{
 		Max: 2, IdleTTL: time.Minute,
 		ModelBinding: func(backend string, binding *modelrouting.AgentBinding) (modelrouting.Resolved, error) {
 			if err := modelrouting.ValidateConfigurationReference(binding); err != nil {
@@ -803,4 +803,26 @@ func parseJSON(t *testing.T, w *httptest.ResponseRecorder) map[string]any {
 		t.Fatalf("json: %v body=%s", err, w.Body.String())
 	}
 	return m
+}
+
+func TestSandboxOwnerBoundRequests(t *testing.T) {
+	h := newHarness(t)
+	rows := []sandboxschema.Sandbox{
+		{ProjectID: "mine", ProjectOwner: "admin", Name: sandboxtest.LocalID("mine"), Status: "stopped"},
+		{ProjectID: "foreign", ProjectOwner: "other", Name: sandboxtest.LocalID("foreign"), Status: "running", SupportsIDE: true},
+	}
+	if err := h.db.Create(&rows).Error; err != nil {
+		t.Fatal(err)
+	}
+	list := h.do(http.MethodGet, "/api/sandboxes", nil)
+	var views []struct{ ID uint }
+	if list.Code != http.StatusOK || json.Unmarshal(list.Body.Bytes(), &views) != nil || len(views) != 1 || views[0].ID != rows[0].ID {
+		t.Fatalf("owner inventory: %d %s", list.Code, list.Body.String())
+	}
+	id := uintToStr(rows[1].ID)
+	for _, path := range []string{"/api/sandboxes/" + id, "/api/sandboxes/" + id + "/desktop", "/sandbox/" + id + "/", "/sandbox-vnc/" + id + "/ws", "/sandbox-audio/" + id + "/ws"} {
+		if w := h.do(http.MethodGet, path, nil); w.Code != http.StatusNotFound {
+			t.Errorf("%s: expected hidden sandbox, got %d %s", path, w.Code, w.Body.String())
+		}
+	}
 }

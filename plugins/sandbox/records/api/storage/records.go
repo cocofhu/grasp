@@ -28,6 +28,8 @@ type Records interface {
 func NewRecords(db *gorm.DB) Records { return store.NewRecords(db) }
 
 type Inventory interface {
+	GetOwned(ctx context.Context, id uint, owner string) (*sandboxrecord.Resident, error)
+	ListOwned(ctx context.Context, owner string) ([]sandboxrecord.Resident, error)
 	Get(id uint) (*sandboxrecord.Resident, error)
 	DataPlanePassword(name string) string
 	ByName(name string) (*sandboxrecord.Resident, error)
@@ -115,6 +117,7 @@ type Recovery interface {
 }
 
 type Residents interface {
+	RunningOwnedIDs(ctx context.Context, owner string) ([]uint, error)
 	RunningResidents() ([]sandboxrecord.Resident, error)
 	IdleSweepResidents() ([]sandboxrecord.Resident, error)
 	StartupResidents() ([]sandboxrecord.Resident, error)

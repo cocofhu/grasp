@@ -4,10 +4,7 @@ import (
 	"context"
 	"errors"
 
-	"gorm.io/gorm"
-
 	agentapi "github.com/cocofhu/grasp/plugins/agent/catalog/api"
-	conversationrecords "github.com/cocofhu/grasp/plugins/conversation/records/api/storage"
 	ledgerapi "github.com/cocofhu/grasp/plugins/identity/usage/api"
 	mcp "github.com/cocofhu/grasp/plugins/mcp/host"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
@@ -17,11 +14,12 @@ import (
 )
 
 // New builds the service.
-func New(db *gorm.DB, mgr *gateway.Manager, skills agentapi.RuntimeProfiles, host *mcp.Host, opts Options, ledger ledgerapi.Writer) *Service {
+func New(stores sandboxops.ResidentStores, mgr *gateway.Manager, skills agentapi.RuntimeProfiles, host *mcp.Host, opts Options, ledger ledgerapi.Writer) *Service {
+	db := stores.DB
 	s := newSandboxState(db, mgr, skills, opts, ledger)
 	s.SetCodexLogins(nil)
-	s.sessions = conversationrecords.ProjectSessions(db)
-	s.admission = sandboxops.NewAdmission(db, s.MaxSandboxes, func(limit int) error { return sandboxops.ErrSandboxLimit{Max: limit} })
+	s.sessions, s.policy = stores.Sessions, stores.Capacity
+	s.admission = sandboxops.NewAdmission(db, s.policy, s.MaxSandboxes, func(limit int) error { return sandboxops.ErrSandboxLimit{Max: limit} })
 	s.archives = sandboxops.RecoveryArchives{Store: func() objectstore.Store { return s.backups }}
 	sandboxRows := sandboxrecords.NewRecords(db)
 	s.sweepRecovery = (sandboxops.RecoverySweep{
@@ -47,7 +45,7 @@ func New(db *gorm.DB, mgr *gateway.Manager, skills agentapi.RuntimeProfiles, hos
 	s.finishSavedGuestRelease = reclaimer.FinishSavedReleaseLocked
 	s.resumeGuest = (sandboxops.Resumer{Gateway: s.Manager}).EnsureRunningLocked
 	if host != nil {
-		host.AddScopeSource(sandboxops.SessionScopeSource(db, skills))
+		host.AddScopeSource(sandboxops.SessionScopeSource(stores, skills))
 		s.tools = host
 	}
 	return s

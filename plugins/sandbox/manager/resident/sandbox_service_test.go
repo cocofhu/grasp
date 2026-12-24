@@ -14,6 +14,7 @@ import (
 	agentapi "github.com/cocofhu/grasp/plugins/agent/catalog/api"
 	"github.com/cocofhu/grasp/plugins/agent/catalog/api/clicatalog"
 	"github.com/cocofhu/grasp/plugins/artifact"
+	installationapi "github.com/cocofhu/grasp/plugins/identity/installation/api"
 	"github.com/cocofhu/grasp/plugins/identity/usage/ledgertest"
 	mcp "github.com/cocofhu/grasp/plugins/mcp/host"
 	"github.com/cocofhu/grasp/plugins/mcp/host/mcptest"
@@ -67,7 +68,7 @@ func newSandboxService(t *testing.T, db *gorm.DB, ds *dockerState) *SandboxServi
 		t.Fatal(err)
 	}
 	ds.host = mcptest.NewHost(artifact.New(db, 0).API())
-	s := NewSandboxService(db, mgr, skills, ds.host, SandboxOptions{
+	s := NewSandboxService(sandboxtest.ResidentStores(db), mgr, skills, ds.host, SandboxOptions{
 		MCPEndpoint:  func() string { return "http://mcp.local" },
 		IdleTTL:      time.Minute,
 		Max:          2,
@@ -97,7 +98,7 @@ func TestSandboxServiceDefaults(t *testing.T) {
 	skills := agentcatalogtest.New(t.TempDir())
 	host := mcptest.NewHost(artifact.New(db, 0).API())
 	// Zero options -> defaults filled in.
-	s := NewSandboxService(db, mgr, skills, host, SandboxOptions{}, ledgertest.Writer(db))
+	s := NewSandboxService(sandboxtest.ResidentStores(db), mgr, skills, host, SandboxOptions{}, ledgertest.Writer(db))
 	if s.IdleTTL() <= 0 || s.MaxSandboxes() <= 0 {
 		t.Fatalf("defaults not applied: %+v", s)
 	}
@@ -471,4 +472,70 @@ func TestSandboxServiceSetters(t *testing.T) {
 
 func residentRecord(row *sandboxschema.Sandbox) *sandboxrecord.Resident {
 	return (*sandboxrecord.Resident)(row)
+}
+
+type observedIdlePolicy struct {
+	installationapi.CapacityPolicy
+	reads int
+}
+
+func (p *observedIdlePolicy) IdleTTL(ctx context.Context, fallback time.Duration) (time.Duration, error) {
+	p.reads++
+	return p.CapacityPolicy.IdleTTL(ctx, fallback)
+}
+
+func TestSandboxListSelectsOwnedRowsBeforeObservation(t *testing.T) {
+	db := newTestDB(t)
+	s := newSandboxService(t, db, &dockerState{failPs: true})
+	rows := []sandboxschema.Sandbox{
+		{Name: "one", ProjectID: "p1", ProjectOwner: "alice", Status: "running", RecoveryKind: sandboxstate.SandboxRecoveryKindSnapshot},
+		{Name: "two", ProjectID: "p2", ProjectOwner: "alice", Status: "running", RecoveryKind: sandboxstate.SandboxRecoveryKindSnapshot},
+		{Name: "other", ProjectID: "p3", ProjectOwner: "bob", Status: "running"},
+		{Name: "unbound", ProjectOwner: "alice", Status: "running"},
+	}
+	if err := db.Create(&rows).Error; err != nil {
+		t.Fatal(err)
+	}
+	if all, err := s.List(t.Context()); err != nil || len(all) != len(rows) {
+		t.Fatalf("installation inventory: %d, %v", len(all), err)
+	}
+	var reads []int64
+	const callback = "test:count_selected_residents"
+	if err := db.Callback().Query().After("gorm:query").Register(callback, func(tx *gorm.DB) {
+		if tx.Statement.Table == "sandboxes" {
+			reads = append(reads, tx.RowsAffected)
+		}
+	}); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = db.Callback().Query().Remove(callback) })
+	policy := &observedIdlePolicy{CapacityPolicy: s.policy}
+	s.policy = policy
+	var evaluated []uint
+	s.SetConversationBusyLookup(func(id uint) bool {
+		evaluated = append(evaluated, id)
+		return false
+	})
+	if empty, err := s.ListOwned(t.Context(), ""); err != nil || empty == nil || len(empty) != 0 {
+		t.Fatalf("empty principal: %+v, %v", empty, err)
+	}
+	views, err := s.ListOwned(t.Context(), "alice")
+	if err != nil || len(views) != 2 || len(reads) != 1 || reads[0] != 2 || len(evaluated) != 2 || policy.reads != 1 {
+		t.Fatalf("views=%+v, query sizes=%v, evaluations=%v, policy reads=%d, err=%v", views, reads, evaluated, policy.reads, err)
+	}
+	for i, v := range views {
+		if v.ID != evaluated[i] || v.ProjectOwner != "alice" || v.ProjectID == "" || v.ContainerStatus != "unknown" || v.DestroyAt == nil {
+			t.Errorf("unexpected view under gateway outage: %+v", v)
+		}
+	}
+	reads = nil
+	s.SetConversationBusyLookup(func(uint) bool { return true })
+	if result, err := s.CleanupIdle(t.Context(), "alice"); err != nil || result.Skipped != 2 || len(reads) != 3 || reads[0] != 2 {
+		t.Fatalf("cleanup scope: result=%+v reads=%v err=%v", result, reads, err)
+	}
+	for _, id := range []uint{rows[2].ID, rows[3].ID} {
+		if record, err := s.ConnectionRecord(t.Context(), id, "alice"); err == nil || record != nil {
+			t.Fatalf("connection returned for inaccessible sandbox %d", id)
+		}
+	}
 }

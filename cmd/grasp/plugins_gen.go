@@ -61,6 +61,8 @@ func loadRuntime(host *registry.Host, boot config.Bootstrap, out services) (runt
 			Blobs:       out.Storage.Blobs,
 			Backups:     out.Storage.Backups,
 			Settings:    out.Identity.Settings,
+			Capacity:    out.Identity.Capacity,
+			Sessions:    out.Conversation.ProjectSessions,
 			BindSandbox: out.Identity.BindSandbox,
 			Usage:       out.Identity.Usage,
 			Catalog:     out.Agent.Catalog,
@@ -88,19 +90,20 @@ func loadRuntime(host *registry.Host, boot config.Bootstrap, out services) (runt
 			return fmt.Errorf("sandbox.Outputs.Reconcile is nil")
 		}
 		result.AgentLoop, err = registry.Register(host, "agent-loop", pluginAgentLoop.Inputs{
-			CodexLogin:      boot.CodexLogin,
-			Browser:         boot.Browser,
-			DB:              out.Storage.DB,
-			MCP:             result.Mcp.Host,
-			Blobs:           out.Storage.Blobs,
-			Credentials:     out.Agent.Credentials,
-			Logins:          result.Sandbox.Logins,
-			Catalog:         out.Agent.Catalog,
-			Queues:          out.Conversation.Queues,
-			Repositories:    out.Projects.Repositories,
-			Lookup:          out.Projects.Lookup,
-			Records:         out.Conversation.Records,
-			CheckMembership: out.Identity.CheckMembership,
+			CodexLogin:          boot.CodexLogin,
+			Browser:             boot.Browser,
+			DB:                  out.Storage.DB,
+			MCP:                 result.Mcp.Host,
+			Blobs:               out.Storage.Blobs,
+			Credentials:         out.Agent.Credentials,
+			Logins:              result.Sandbox.Logins,
+			Catalog:             out.Agent.Catalog,
+			Queues:              out.Conversation.Queues,
+			Repositories:        out.Projects.Repositories,
+			Lookup:              out.Projects.Lookup,
+			Records:             out.Conversation.Records,
+			FileDeliveryReplies: out.Conversation.FileDeliveryReplies,
+			CheckMembership:     out.Identity.CheckMembership,
 		}, pluginAgentLoop.Register)
 		if err != nil {
 			return err

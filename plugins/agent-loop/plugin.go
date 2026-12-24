@@ -36,19 +36,20 @@ type Catalog interface {
 }
 
 type Inputs struct {
-	CodexLogin      agent.CodexLoginConfig
-	Browser         execution.BrowserConfig
-	DB              *gorm.DB
-	MCP             *mcp.Host
-	Blobs           blob.Store
-	Credentials     *credential.Service `cap:"agent.credentials"`
-	Logins          *runtime.CodexLoginHub
-	Catalog         Catalog `cap:"agent.catalog"`
-	Queues          *turnqueue.PendingStore
-	Repositories    *repositories.Service    `cap:"projects.repositories"`
-	Lookup          envauth.RepositoryLookup `cap:"projects.lookup"`
-	Records         records.Records
-	CheckMembership func(context.Context, string) error `cap:"identity.membership"`
+	CodexLogin          agent.CodexLoginConfig
+	Browser             execution.BrowserConfig
+	DB                  *gorm.DB
+	MCP                 *mcp.Host
+	Blobs               blob.Store
+	Credentials         *credential.Service `cap:"agent.credentials"`
+	Logins              *runtime.CodexLoginHub
+	Catalog             Catalog `cap:"agent.catalog"`
+	Queues              *turnqueue.PendingStore
+	Repositories        *repositories.Service    `cap:"projects.repositories"`
+	Lookup              envauth.RepositoryLookup `cap:"projects.lookup"`
+	Records             records.Records
+	FileDeliveryReplies conversationapi.FileDeliveryReplies
+	CheckMembership     func(context.Context, string) error `cap:"identity.membership"`
 }
 
 type Outputs struct {

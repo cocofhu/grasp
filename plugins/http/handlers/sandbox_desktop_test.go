@@ -48,7 +48,7 @@ func newDesktopFixture(t *testing.T) *desktopFixture {
 	fg := sandboxtest.New(t)
 	mgr := gateway.NewManager(fg.Client(), gateway.ManagerOptions{InstallationID: sandboxtest.InstallationID, WorkspaceDir: "/root/workspace"})
 	agents := agentcatalogtest.New(t.TempDir())
-	sbx := resident.New(db, mgr, agents, mcptest.NewHost(artifact.New(db, 0).API()), resident.Options{Max: 2, IdleTTL: time.Minute}, ledgertest.Writer(db))
+	sbx := resident.New(sandboxtest.ResidentStores(db), mgr, agents, mcptest.NewHost(artifact.New(db, 0).API()), resident.Options{Max: 2, IdleTTL: time.Minute}, ledgertest.Writer(db))
 	f := &desktopFixture{fg: fg, db: db, clipboard: make(chan string, 1)}
 	f.h = &Handlers{Sbx: sbx, Agents: agents, Conversation: sessionapp.New(db, nil, agents, nil)}
 	f.r = gin.New()
@@ -194,6 +194,12 @@ func TestSandboxDesktopRejects(t *testing.T) {
 	}
 }
 
+func desktopViewerSession(username string) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		c.Set("auth_session", &identityapi.Session{Username: username})
+	}
+}
+
 func TestSandboxDesktopProjectOwnerOnly(t *testing.T) {
 	f := newDesktopFixture(t)
 
@@ -217,14 +223,14 @@ func TestDesktopClipboardWriterRequiresProjectOwner(t *testing.T) {
 	f := newDesktopFixture(t)
 
 	id := f.sandbox(t, sandboxschema.Sandbox{})
-	row, err := f.h.Sbx.ConnectionRecord(id)
+	row, err := f.h.Sbx.ConnectionRecord(t.Context(), id, "alice")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if opts := f.h.desktopClipboardOptions(row, "bob"); opts.setClipboard != nil || opts.clipboardState != nil {
+	if opts := f.h.desktopClipboardOptions(t.Context(), row, "bob"); opts.setClipboard != nil || opts.clipboardState != nil {
 		t.Fatal("non-owner received a VNC clipboard writer")
 	}
-	opts := f.h.desktopClipboardOptions(row, "alice")
+	opts := f.h.desktopClipboardOptions(t.Context(), row, "alice")
 	write := opts.setClipboard
 	if write == nil {
 		t.Fatal("owner did not receive a VNC clipboard writer")
@@ -250,7 +256,7 @@ func TestDesktopClipboardWriterRequiresProjectOwner(t *testing.T) {
 	if _, err := opts.clipboardState(t.Context(), gateway.DesktopClipboardState{}); err == nil {
 		t.Fatal("clipboard state must reject after the project owner changes")
 	}
-	if f.h.desktopClipboardOptions(&sandboxapi.ConnectionRecord{}, "alice").setClipboard != nil {
+	if f.h.desktopClipboardOptions(t.Context(), &sandboxapi.ConnectionRecord{}, "alice").setClipboard != nil {
 		t.Fatal("Sandbox without an owner received a clipboard writer")
 	}
 }

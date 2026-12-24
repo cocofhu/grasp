@@ -41,7 +41,7 @@ func TestArtifactFileMCPDeliveryAndHTTPRange(t *testing.T) {
 		ProjectID: project, SpaceID: "root", Status: sessionstate.Running, SandboxID: sb.ID})
 	arts := artifact.New(h.db, 0).Store
 	arts.LockSession = conversation.NewRecords(h.db).LockSession
-	delivery := arts.NewDelivery(nil, sandboxops.NewFileDelivery(h.db))
+	delivery := arts.NewDelivery(nil, sandboxops.NewFileDelivery(h.db, conversation.NewFileDeliveryReplies(h.db)))
 	body := []byte("%PDF-1.7\noriginal report bytes\n")
 	delivery.OpenSource = func(_ context.Context, sessionID, path string) (io.ReadCloser, string, error) {
 		if sessionID != "conversation-files" || path != "output/report.pdf" {

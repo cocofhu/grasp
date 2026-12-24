@@ -39,7 +39,7 @@ func TestLookupPreviewAndResolveDesktop(t *testing.T) {
 	mgr := gateway.NewManager(fg.Client(), gateway.ManagerOptions{InstallationID: sandboxtest.InstallationID, WorkspaceDir: "/root/workspace"})
 	skills := agentcatalogtest.New(t.TempDir())
 	hostMCP := mcptest.NewHost(artifact.New(db, 0).API())
-	sbx := resident.New(db, mgr, skills, hostMCP, resident.Options{Max: 2, IdleTTL: time.Minute}, ledgertest.Writer(db))
+	sbx := resident.New(sandboxtest.ResidentStores(db), mgr, skills, hostMCP, resident.Options{Max: 2, IdleTTL: time.Minute}, ledgertest.Writer(db))
 	preview := previewtest.New(db, mgr, preview.Options{})
 	hostMCP.SetPreviewStore(preview)
 
@@ -85,7 +85,7 @@ func TestSandboxVNCDisabledPaths(t *testing.T) {
 	mgr := gateway.NewManager(fg.Client(), gateway.ManagerOptions{InstallationID: sandboxtest.InstallationID, WorkspaceDir: "/root/workspace"})
 	skills := agentcatalogtest.New(t.TempDir())
 	hostMCP := mcptest.NewHost(artifact.New(db, 0).API())
-	sbx := resident.New(db, mgr, skills, hostMCP, resident.Options{Max: 2, IdleTTL: time.Minute}, ledgertest.Writer(db))
+	sbx := resident.New(sandboxtest.ResidentStores(db), mgr, skills, hostMCP, resident.Options{Max: 2, IdleTTL: time.Minute}, ledgertest.Writer(db))
 
 	h := &Handlers{Sbx: sbx} // Browser nil
 	r := gin.New()

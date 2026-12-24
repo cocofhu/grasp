@@ -36,6 +36,7 @@ type Service struct {
 	projectStarts           sync.Map
 	chatLocks               sync.Map
 	sessions                conversationapi.ProjectSessions
+	policy                  installationapi.CapacityPolicy
 	chats                   map[string]*sessionBridge
 	validateWorkspace       func(context.Context, string, string, worktree.Validator) error
 	db                      *gorm.DB

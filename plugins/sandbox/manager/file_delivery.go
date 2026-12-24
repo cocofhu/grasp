@@ -8,7 +8,6 @@ import (
 	turnqueue "github.com/cocofhu/grasp/plugins/conversation/queue"
 	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/attachments"
-	conversationrecords "github.com/cocofhu/grasp/plugins/conversation/records/api/storage"
 	"github.com/cocofhu/grasp/plugins/storage/database"
 )
 
@@ -19,8 +18,8 @@ type FileDelivery struct {
 	conversation conversationapi.FileDeliveryReplies
 }
 
-func NewFileDelivery(db *gorm.DB) *FileDelivery {
-	return &FileDelivery{db: database.NewHandle(db), conversation: conversationrecords.NewFileDeliveryReplies(db)}
+func NewFileDelivery(db *gorm.DB, replies conversationapi.FileDeliveryReplies) *FileDelivery {
+	return &FileDelivery{db: database.NewHandle(db), conversation: replies}
 }
 
 func (s *FileDelivery) CommitDelivery(ctx context.Context, target attachments.DeliveryTarget, file attachments.Attachment, receipt attachments.DeliveryReceiptWriter) (bool, error) {

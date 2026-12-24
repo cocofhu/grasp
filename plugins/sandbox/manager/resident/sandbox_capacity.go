@@ -5,7 +5,6 @@ import (
 	"errors"
 	"time"
 
-	"github.com/cocofhu/grasp/plugins/identity/installation/api/capacity"
 	sandboxapi "github.com/cocofhu/grasp/plugins/sandbox/records/api"
 	sandboxrecord "github.com/cocofhu/grasp/plugins/sandbox/records/api/record"
 	"github.com/cocofhu/grasp/plugins/sandbox/records/api/sandboxstate"
@@ -19,7 +18,7 @@ func workloadReleasedStatus(status string) bool {
 }
 
 func (s *Service) Capacity() (SandboxCapacity, error) {
-	limit, err := capacity.NewLock(s.db).Limit(context.Background(), s.MaxSandboxes())
+	limit, err := s.policy.Limit(context.Background(), s.MaxSandboxes())
 	if err != nil {
 		return SandboxCapacity{}, err
 	}

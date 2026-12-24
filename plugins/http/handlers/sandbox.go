@@ -125,24 +125,25 @@ func (h *Handlers) SandboxCapacity(c *gin.Context) {
 	c.JSON(http.StatusOK, capacity)
 }
 
-// ListSandboxes returns all interactive sandboxes.
+func (h *Handlers) sandboxUser(c *gin.Context) (string, bool) {
+	if session, ok := auth.GetSession(c); ok {
+		return session.Username, true
+	}
+	return h.sessionUser(c)
+}
+
+// ListSandboxes returns the current user's interactive sandboxes.
 func (h *Handlers) ListSandboxes(c *gin.Context) {
-	views, err := h.Sbx.List(c.Request.Context())
+	user, ok := h.sandboxUser(c)
+	if !ok {
+		return
+	}
+	views, err := h.Sbx.ListOwned(c.Request.Context(), user)
 	if err != nil {
 		writeError(c, err)
 		return
 	}
-	user, ok := h.sessionUser(c)
-	if !ok {
-		return
-	}
-	owned := make([]sandboxapi.View, 0, len(views))
-	for _, v := range views {
-		if v.ProjectID != "" && user != "" && v.ProjectOwner == user {
-			owned = append(owned, v)
-		}
-	}
-	c.JSON(http.StatusOK, owned)
+	c.JSON(http.StatusOK, views)
 }
 
 // StopSandbox saves a recovery point and releases runtime resources.
@@ -160,7 +161,7 @@ func (h *Handlers) StopSandbox(c *gin.Context) {
 }
 
 func (h *Handlers) CleanupSandboxes(c *gin.Context) {
-	user, ok := h.sessionUser(c)
+	user, ok := h.sandboxUser(c)
 	if !ok {
 		return
 	}
@@ -255,7 +256,11 @@ func (h *Handlers) SandboxProxy(c *gin.Context) {
 		c.String(http.StatusBadRequest, "bad id")
 		return
 	}
-	row, err := h.Sbx.ConnectionRecord(id)
+	user, ok := h.sandboxUser(c)
+	if !ok {
+		return
+	}
+	row, err := h.Sbx.ConnectionRecord(c.Request.Context(), id, user)
 	if err != nil || !row.SupportsIDE {
 		c.String(http.StatusNotFound, "no code-server for this sandbox")
 		return
@@ -403,7 +408,7 @@ func (h *Handlers) ProjectSandboxAccess(c *gin.Context) {
 			return
 		}
 	}
-	user, ok := h.sessionUser(c)
+	user, ok := h.sandboxUser(c)
 	if !ok {
 		c.Abort()
 		return
@@ -418,8 +423,7 @@ func (h *Handlers) ProjectSandboxAccess(c *gin.Context) {
 		c.Abort()
 		return
 	}
-	row, err := h.Sbx.ConnectionRecord(id)
-	if err != nil || row == nil || user == "" || row.ProjectOwner != user {
+	if _, err := h.Sbx.ConnectionRecord(c.Request.Context(), id, user); err != nil {
 		writeError(c, apperr.New(http.StatusNotFound, sandboxcodes.SandboxNotFound, "sandbox not found", map[string]any{"sandbox": id}))
 		c.Abort()
 	}

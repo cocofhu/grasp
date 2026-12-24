@@ -15,15 +15,25 @@ type cleanupInventory struct {
 	rows []sandboxrecord.Resident
 }
 
-func (i cleanupInventory) RunningResidents() ([]sandboxrecord.Resident, error) {
-	return i.rows, nil
+func (i cleanupInventory) RunningOwnedIDs(_ context.Context, owner string) ([]uint, error) {
+	var ids []uint
+	for _, row := range i.rows {
+		if row.ProjectOwner == owner {
+			ids = append(ids, row.ID)
+		}
+	}
+	return ids, nil
 }
 
 func (i cleanupInventory) Get(id uint) (*sandboxrecord.Resident, error) {
 	for _, row := range i.rows {
 		if row.ID == id {
 			// Simulate a concurrent policy change after the initial list.
+			row.ProjectID = "bound"
 			row.KeepAlive = id == 4
+			if id == 7 {
+				row.ProjectOwner = "bob"
+			}
 			return &row, nil
 		}
 	}
@@ -39,6 +49,7 @@ func TestCleanupCountsOnlyOwnedResidentsAndSeparatesFailures(t *testing.T) {
 			{ID: 4, ProjectOwner: "alice"},
 			{ID: 5, ProjectOwner: "alice"},
 			{ID: 6, ProjectOwner: "alice"},
+			{ID: 7, ProjectOwner: "alice"},
 		}},
 		ModelBusy:    func(r *sandboxrecord.Resident) bool { return r.ID == 2 },
 		ExternalBusy: func(row *sandboxrecord.Resident) bool { return row.ID == 3 },
@@ -53,7 +64,7 @@ func TestCleanupCountsOnlyOwnedResidentsAndSeparatesFailures(t *testing.T) {
 			return nil
 		},
 	}
-	want := sandboxapi.CleanupResult{Stopped: 1, Skipped: 3, Failed: 1}
+	want := sandboxapi.CleanupResult{Stopped: 1, Skipped: 4, Failed: 1}
 	if got, err := sweeper.CleanupIdle(t.Context(), "alice"); err != nil || got != want {
 		t.Fatalf("cleanup = %+v, %v, want %+v", got, err, want)
 	}

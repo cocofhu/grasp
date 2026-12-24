@@ -19,13 +19,15 @@ type Inputs struct {
 }
 
 type Outputs struct {
-	Reporting     *reporting.Service
-	Dashboard     *reporting.Dashboard
-	Queues        *turnqueue.PendingStore
-	Records       records.Records
-	Notifications *notification.Service               `cap:"conversation.notifications"`
-	LockSession   func(context.Context, string) error `cap:"conversation.lock-session"`
-	Conversations api.ReferenceIndex
+	Reporting           *reporting.Service
+	Dashboard           *reporting.Dashboard
+	Queues              *turnqueue.PendingStore
+	Records             records.Records
+	ProjectSessions     api.ProjectSessions
+	FileDeliveryReplies api.FileDeliveryReplies
+	Notifications       *notification.Service               `cap:"conversation.notifications"`
+	LockSession         func(context.Context, string) error `cap:"conversation.lock-session"`
+	Conversations       api.ReferenceIndex
 }
 
 func Register(_ registry.Env, in Inputs) (Outputs, error) {
@@ -35,7 +37,9 @@ func Register(_ registry.Env, in Inputs) (Outputs, error) {
 	}
 	db := in.Storage.Database()
 	return Outputs{
-		Reporting: reporting.New(db), Dashboard: reporting.NewDashboard(db), Queues: s.Queues, Records: s.Records, Notifications: s.Notifications,
-		LockSession: s.Records.LockSession, Conversations: records.ReferenceIndex(s.Records),
+		Reporting: reporting.New(db), Dashboard: reporting.NewDashboard(db), Queues: s.Queues,
+		Records: s.Records, ProjectSessions: s.Records, FileDeliveryReplies: records.NewFileDeliveryReplies(db),
+		Notifications: s.Notifications,
+		LockSession:   s.Records.LockSession, Conversations: records.ReferenceIndex(s.Records),
 	}, nil
 }

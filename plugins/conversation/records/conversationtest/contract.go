@@ -98,6 +98,7 @@ func checkOwnedOrder(t *testing.T, open func(*testing.T, Seed) Records) {
 		{"alice", false, []string{"closed", "starting", "closing", "oldest"}},
 		{"alice", true, []string{"starting", "closing", "oldest"}},
 		{"bob", true, []string{"other"}},
+		{"bob", false, []string{"other"}},
 		{"unseen", false, []string{}},
 	} {
 		rows, err := records.ListOwned(tc.user, tc.active)
@@ -107,6 +108,26 @@ func checkOwnedOrder(t *testing.T, open func(*testing.T, Seed) Records) {
 		}
 		if err != nil || !slices.Equal(got, tc.ids) {
 			t.Errorf("ListOwned(%q, %t) = %v, %v; want %v", tc.user, tc.active, got, err, tc.ids)
+		}
+		if !tc.active {
+			checkDetailVisibility(t, records, tc.user, got)
+		}
+	}
+}
+
+func checkDetailVisibility(t *testing.T, records Records, user string, listed []string) {
+	t.Helper()
+	for _, id := range []string{"closed", "oldest", "other", "closing", "starting"} {
+		row, err := records.Require(id, user)
+		if !slices.Contains(listed, id) {
+			if row != nil {
+				t.Fatalf("unlisted session %q visible to %q", id, user)
+			}
+			requireNotFound(t, err)
+			continue
+		}
+		if err != nil || row == nil || row.ID != id || row.UserID != user {
+			t.Fatalf("listed session %q for %q: %+v, %v", id, user, row, err)
 		}
 	}
 }

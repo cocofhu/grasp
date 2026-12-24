@@ -10,6 +10,7 @@ import (
 	installationapi "github.com/cocofhu/grasp/plugins/identity/installation/api"
 	identityconfig "github.com/cocofhu/grasp/plugins/identity/settings"
 	"github.com/cocofhu/grasp/plugins/identity/usage/ledgertest"
+	"github.com/cocofhu/grasp/plugins/sandbox/gateway/sandboxtest"
 	sandboxrecord "github.com/cocofhu/grasp/plugins/sandbox/records/api/record"
 	"github.com/cocofhu/grasp/plugins/storage/database"
 )
@@ -22,7 +23,7 @@ func TestPeerIdlePolicy(t *testing.T) {
 			t.Fatal(e)
 		}
 		t.Cleanup(func() { _ = database.Close(db) })
-		s := NewSandboxService(db, nil, nil, nil, SandboxOptions{Max: 3}, ledgertest.Writer(db))
+		s := NewSandboxService(sandboxtest.ResidentStores(db), nil, nil, nil, SandboxOptions{Max: 3}, ledgertest.Writer(db))
 		c := installation.NewSettingsService(db, nil, func() *identityconfig.Config { return &identityconfig.Config{IdleTTLMinutes: 5, MaxSandboxes: 3} })
 		c.Bind(s)
 		return s, c

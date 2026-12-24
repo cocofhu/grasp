@@ -109,7 +109,7 @@ func (p *Project) StartPreview(manager PreviewSandbox) (*browser.Service, *previ
 		workspace := provider.BindWorkspace(service.ActiveWorkspace)
 		p.in.MCP.SetArtifactPreviewHook(workspace.PinConversationArtifact)
 		files := provider.Delivery(attachments.DeliveryOptions{
-			Open: workspace.OpenArtifactSource, Commit: sandboxops.NewFileDelivery(p.in.DB),
+			Open: workspace.OpenArtifactSource, Commit: sandboxops.NewFileDelivery(p.in.DB, p.in.FileDeliveryReplies),
 			CurrentTurn: p.sessions.CurrentArtifactTurn, Published: p.sessions.ArtifactDelivered,
 		})
 		p.in.MCP.SetArtifactFiles(mcp.NewArtifactFiles(files, records.MessageAttachment))

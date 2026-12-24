@@ -106,7 +106,7 @@ func checkStartupHandoff(t *testing.T, exited bool) {
 		leaveAbandonedHead(t, s, id)
 	}
 	observing.Store(true)
-	env2 := NewSandboxService(s.db, env.Manager(), conversationFixtureAgentCatalog(s), nil, SandboxOptions{}, ledgertest.Writer(s.db))
+	env2 := NewSandboxService(sandboxtest.ResidentStores(s.db), env.Manager(), conversationFixtureAgentCatalog(s), nil, SandboxOptions{}, ledgertest.Writer(s.db))
 	other := New(s.db, env2, s.agents, s.repositories)
 	other.SetProjects(s.projects, env2)
 	other.RestoreQueuedTurns()

@@ -182,7 +182,7 @@ func TestConnectionRequiresProjectBinding(t *testing.T) {
 			t.Errorf("allowed SSH to %s", row.Name)
 		}
 		if !row.CleanupPending {
-			if got, err := s.ConnectionRecord(row.ID); err == nil || got != nil {
+			if got, err := s.ConnectionRecord(t.Context(), row.ID, "alice"); err == nil || got != nil {
 				t.Errorf("connection details returned for %s", row.Name)
 			}
 		}

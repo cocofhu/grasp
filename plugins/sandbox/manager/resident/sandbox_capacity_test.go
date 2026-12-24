@@ -1,6 +1,7 @@
 package resident
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"path/filepath"
@@ -14,6 +15,7 @@ import (
 	installationapi "github.com/cocofhu/grasp/plugins/identity/installation/api"
 	identityconfig "github.com/cocofhu/grasp/plugins/identity/settings"
 	"github.com/cocofhu/grasp/plugins/identity/usage/ledgertest"
+	"github.com/cocofhu/grasp/plugins/sandbox/gateway/sandboxtest"
 	sandboxapi "github.com/cocofhu/grasp/plugins/sandbox/records/api"
 	sandboxrecord "github.com/cocofhu/grasp/plugins/sandbox/records/api/record"
 	sandboxschema "github.com/cocofhu/grasp/plugins/sandbox/records/schema"
@@ -53,7 +55,7 @@ func checkSharedCapacityAcrossIndependentServiceConnections(t *testing.T, open f
 			t.Fatal(err)
 		}
 		t.Cleanup(func() { _ = database.Close(db) })
-		services = append(services, NewSandboxService(db, nil, nil, nil, SandboxOptions{Max: 3}, ledgertest.Writer(db)))
+		services = append(services, NewSandboxService(sandboxtest.ResidentStores(db), nil, nil, nil, SandboxOptions{Max: 3}, ledgertest.Writer(db)))
 	}
 	results := make(chan error, 20)
 	var wg sync.WaitGroup
@@ -109,7 +111,7 @@ func checkLivePolicy(t *testing.T, a, b *SandboxService) {
 
 func TestSharedCapacityConcurrentProjects(t *testing.T) {
 	db := newTestDB(t)
-	svc := NewSandboxService(db, nil, nil, nil, SandboxOptions{Max: 3}, ledgertest.Writer(db))
+	svc := NewSandboxService(sandboxtest.ResidentStores(db), nil, nil, nil, SandboxOptions{Max: 3}, ledgertest.Writer(db))
 	var wg sync.WaitGroup
 	results := make(chan error, 30)
 	for i := range 30 {
@@ -143,7 +145,7 @@ func TestSharedCapacityConcurrentProjects(t *testing.T) {
 
 func TestSharedCapacityResumeAndUncertainRelease(t *testing.T) {
 	db := newTestDB(t)
-	svc := NewSandboxService(db, nil, nil, nil, SandboxOptions{Max: 1}, ledgertest.Writer(db))
+	svc := NewSandboxService(sandboxtest.ResidentStores(db), nil, nil, nil, SandboxOptions{Max: 1}, ledgertest.Writer(db))
 	row := sandboxschema.Sandbox{Name: "restore", Status: "stopped"}
 	if err := db.Create(&row).Error; err != nil {
 		t.Fatal(err)
@@ -182,7 +184,7 @@ func TestSharedCapacityResumeAndUncertainRelease(t *testing.T) {
 
 func TestSharedCapacityDatabaseFailureIsNotZero(t *testing.T) {
 	db := newTestDB(t)
-	svc := NewSandboxService(db, nil, nil, nil, SandboxOptions{Max: 2}, ledgertest.Writer(db))
+	svc := NewSandboxService(sandboxtest.ResidentStores(db), nil, nil, nil, SandboxOptions{Max: 2}, ledgertest.Writer(db))
 	if err := db.Migrator().DropTable(&sandboxschema.Sandbox{}); err != nil {
 		t.Fatal(err)
 	}
@@ -196,7 +198,7 @@ func TestSharedCapacityDatabaseFailureIsNotZero(t *testing.T) {
 
 func TestSharedCapacityHandoffDoesNotPublishRunning(t *testing.T) {
 	db := newTestDB(t)
-	svc := NewSandboxService(db, nil, nil, nil, SandboxOptions{Max: 1}, ledgertest.Writer(db))
+	svc := NewSandboxService(sandboxtest.ResidentStores(db), nil, nil, nil, SandboxOptions{Max: 1}, ledgertest.Writer(db))
 	row := sandboxschema.Sandbox{Name: "incomplete-restore", Status: "stopped"}
 	if err := db.Create(&row).Error; err != nil {
 		t.Fatal(err)
@@ -232,5 +234,57 @@ func TestSharedCapacityHandoffDoesNotPublishRunning(t *testing.T) {
 	}
 	if !errors.Is(err, sandboxapi.ErrCapacity) {
 		t.Fatalf("capacity rejection does not match the runtime sentinel: %v", err)
+	}
+}
+
+type admissionPolicy struct {
+	installationapi.CapacityPolicy
+	db           database.Handle
+	locked       *gorm.DB
+	limitFailure error
+}
+
+func (p *admissionPolicy) Acquire(ctx context.Context) error {
+	if !database.InTransaction(ctx) {
+		return errors.New("missing capacity transaction")
+	}
+	p.locked = p.db.For(ctx)
+	return p.CapacityPolicy.Acquire(ctx)
+}
+
+func (p *admissionPolicy) Limit(ctx context.Context, fallback int) (int, error) {
+	if !database.InTransaction(ctx) {
+		return p.CapacityPolicy.Limit(ctx, fallback)
+	}
+	if p.locked == nil || p.locked != p.db.For(ctx) {
+		return 0, errors.New("capacity limit read before lock or on another transaction")
+	}
+	p.locked = nil
+	return 0, p.limitFailure
+}
+
+func TestInjectedCapacityPolicyBlocksCreationAndRestoration(t *testing.T) {
+	db := newTestDB(t)
+	stores := sandboxtest.ResidentStores(db)
+	failure := errors.New("installation policy unavailable")
+	stores.Capacity = &admissionPolicy{CapacityPolicy: stores.Capacity, db: database.NewHandle(db), limitFailure: failure}
+	svc := NewSandboxService(stores, nil, nil, nil, SandboxOptions{Max: 2}, ledgertest.Writer(db))
+	if err := svc.createSandboxRow(&sandboxrecord.Resident{Name: "new", ProjectID: "new", ProjectOwner: "alice", Status: "creating"}); !errors.Is(err, failure) {
+		t.Fatalf("creation ignored policy failure: %v", err)
+	}
+	row := sandboxschema.Sandbox{Name: "restore", Status: "stopped", ProjectID: "existing", ProjectOwner: "alice"}
+	if err := db.Create(&row).Error; err != nil {
+		t.Fatal(err)
+	}
+	owner, unpin, err := svc.holdWorkspace(t.Context(), row.ID, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer unpin()
+	if release, err := svc.reserveSandbox(row.ID, owner); !errors.Is(err, failure) || release != nil {
+		t.Fatalf("recovery ignored policy failure: %v", err)
+	}
+	if c, err := svc.Capacity(); err != nil || c.Used != 0 {
+		t.Fatalf("failed admission leaked a slot: %+v %v", c, err)
 	}
 }

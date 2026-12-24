@@ -20,14 +20,6 @@ func (h *Handlers) ListMCPPresets(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"presets": profile.MCPPresets()})
 }
 
-func (h *Handlers) canWriteSandboxClipboard(row *sandboxapi.ConnectionRecord, username string) bool {
-	if row == nil || username == "" || row.ProjectOwner != username {
-		return false
-	}
-	current, err := h.Sbx.ConnectionRecord(row.ID)
-	return err == nil && current != nil && current.ProjectOwner == username && current.Name == row.Name && current.Running
-}
-
 // desktopSandbox resolves the sandbox for the desktop routes. Conversation sandboxes
 // are visible to their owner only.
 func (h *Handlers) desktopSandbox(c *gin.Context) (*sandboxapi.ConnectionRecord, bool) {
@@ -40,12 +32,12 @@ func (h *Handlers) desktopSandbox(c *gin.Context) (*sandboxapi.ConnectionRecord,
 		writeError(c, errSandboxIDInvalid)
 		return nil, false
 	}
-	row, err := h.Sbx.ConnectionRecord(id)
-	if err != nil || row == nil {
-		writeError(c, apperr.New(http.StatusNotFound, sandboxcodes.SandboxNotFound, "sandbox not found", map[string]any{"sandbox": id}))
+	user, ok := h.sandboxUser(c)
+	if !ok {
 		return nil, false
 	}
-	if user := sessionUsername(c); row.ProjectOwner == "" || row.ProjectOwner != user {
+	row, err := h.Sbx.ConnectionRecord(c.Request.Context(), id, user)
+	if err != nil || row == nil {
 		writeError(c, apperr.New(http.StatusNotFound, sandboxcodes.SandboxNotFound, "sandbox not found", map[string]any{"sandbox": id}))
 		return nil, false
 	}
@@ -118,7 +110,7 @@ func (h *Handlers) SandboxDesktopClipboard(c *gin.Context) {
 	if !ok {
 		return
 	}
-	if !h.canWriteSandboxClipboard(row, sessionUsername(c)) {
+	if !h.Sbx.CanWriteClipboard(c.Request.Context(), row, sessionUsername(c)) {
 		writeError(c, apperr.New(http.StatusNotFound, sandboxcodes.SandboxNotFound, "sandbox not found", map[string]any{"sandbox": row.ID}))
 		return
 	}

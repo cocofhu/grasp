@@ -83,6 +83,9 @@ func openServices(ctx context.Context, cfg *config.Config, in serviceInputs) (se
 			if value.Settings == nil {
 				return stop, fmt.Errorf("identity.Outputs.Settings is nil")
 			}
+			if value.Capacity == nil {
+				return stop, fmt.Errorf("identity.Outputs.Capacity is nil")
+			}
 			if value.BindSandbox == nil {
 				return stop, fmt.Errorf("identity.Outputs.BindSandbox is nil")
 			}
@@ -211,6 +214,12 @@ func openServices(ctx context.Context, cfg *config.Config, in serviceInputs) (se
 			}
 			if value.Records == nil {
 				return stop, fmt.Errorf("conversation.Outputs.Records is nil")
+			}
+			if value.ProjectSessions == nil {
+				return stop, fmt.Errorf("conversation.Outputs.ProjectSessions is nil")
+			}
+			if value.FileDeliveryReplies == nil {
+				return stop, fmt.Errorf("conversation.Outputs.FileDeliveryReplies is nil")
 			}
 			if value.Notifications == nil {
 				return stop, fmt.Errorf("conversation.Outputs.Notifications is nil")
