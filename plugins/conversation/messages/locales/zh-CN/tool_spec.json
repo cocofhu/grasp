@@ -14,7 +14,7 @@
   "ask_question_questions_item_allowMultiple": "是否允许多选,默认单选",
   "ask_question_questions_item_id": "可选:问题标识,不填按序号生成",
   "ask_question_questions_item_options": "候选选项(对象 {id?,label} 或纯字符串)",
-  "ask_question_questions_item_options_item_demoHtml": "可选:完整 HTML 文档(<!doctype html> 开头),用于 UI/交互/布局类视觉决策的 iframe 预览;运行于 Gates HtmlPreview sandbox(allow-scripts allow-forms,无 allow-same-origin,opaque origin),禁止依赖 localStorage/sessionStorage/cookie;完整 SPA/持久化请改用 set_preview 应用预览,勿引导恢复 allow-same-origin;允许 CDN 外链;缺省时不展示 Demo",
+  "ask_question_questions_item_options_item_demoHtml": "可选:完整 HTML 文档(<!doctype html> 开头),用于 UI/交互/布局类视觉决策的 iframe 预览;运行于 HTML 预览沙箱(allow-scripts allow-forms,无 allow-same-origin,opaque origin),禁止依赖 localStorage/sessionStorage/cookie;完整 SPA/持久化请改用 set_preview 应用预览,勿引导恢复 allow-same-origin;允许 CDN 外链;缺省时不展示 Demo",
   "ask_question_questions_item_options_item_id": "可选:选项标识",
   "ask_question_questions_item_options_item_label": "选项显示文本",
   "ask_question_questions_item_options_item_recommended": "可选:是否推荐;单选每题最多 1 个,多选应标记 1 个或多个;界面高亮,自动模式会选中全部推荐项(未标记则回退该题首项)",

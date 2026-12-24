@@ -68,7 +68,7 @@
                   "items": {
                     "properties": {
                       "demoHtml": {
-                        "description": "可选:完整 HTML 文档(\u003c!doctype html\u003e 开头),用于 UI/交互/布局类视觉决策的 iframe 预览;运行于 Gates HtmlPreview sandbox(allow-scripts allow-forms,无 allow-same-origin,opaque origin),禁止依赖 localStorage/sessionStorage/cookie;完整 SPA/持久化请改用 set_preview 应用预览,勿引导恢复 allow-same-origin;允许 CDN 外链;缺省时不展示 Demo",
+                        "description": "可选:完整 HTML 文档(\u003c!doctype html\u003e 开头),用于 UI/交互/布局类视觉决策的 iframe 预览;运行于 HTML 预览沙箱(allow-scripts allow-forms,无 allow-same-origin,opaque origin),禁止依赖 localStorage/sessionStorage/cookie;完整 SPA/持久化请改用 set_preview 应用预览,勿引导恢复 allow-same-origin;允许 CDN 外链;缺省时不展示 Demo",
                         "type": "string"
                       },
                       "id": {

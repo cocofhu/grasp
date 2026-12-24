@@ -11,8 +11,8 @@ import (
 
 	"github.com/cocofhu/grasp/kernel/i18n"
 	toolapi "github.com/cocofhu/grasp/plugins/agent/api/tool"
+	artifactmsg "github.com/cocofhu/grasp/plugins/artifact/messages"
 	toolregistry "github.com/cocofhu/grasp/plugins/mcp/api"
-	mcpmsg "github.com/cocofhu/grasp/plugins/mcp/messages"
 )
 
 type artifactActions struct {
@@ -81,17 +81,17 @@ func (a artifactActions) save(ctx context.Context, c toolapi.Invocation, name, c
 
 func validateImage(name, content string) error {
 	if strings.TrimSpace(name) == "" {
-		return i18n.NewError(mcpmsg.McpArtifactNameEmpty, nil)
+		return i18n.NewError(artifactmsg.McpArtifactNameEmpty, nil)
 	}
 	if content == "" {
-		return i18n.NewError(mcpmsg.McpImageUploadEmpty, nil)
+		return i18n.NewError(artifactmsg.McpImageUploadEmpty, nil)
 	}
 	raw, err := base64.StdEncoding.DecodeString(content)
 	if err != nil {
-		return i18n.NewError(mcpmsg.McpImageUploadNotBase64, nil)
+		return i18n.NewError(artifactmsg.McpImageUploadNotBase64, nil)
 	}
 	if mime := http.DetectContentType(raw); !strings.HasPrefix(mime, "image/") {
-		return i18n.NewError(mcpmsg.McpImageUploadNotImage, i18n.Args{"MIME": mime})
+		return i18n.NewError(artifactmsg.McpImageUploadNotImage, i18n.Args{"MIME": mime})
 	}
 	return nil
 }
@@ -159,20 +159,20 @@ func (a artifactActions) setPreview(ctx context.Context, c toolapi.Invocation) (
 		return "set_artifact_preview failed: 'name' is required", true
 	}
 	if access.Store == nil {
-		return i18n.Text(i18n.EN, mcpmsg.McpArtifactPreviewConversationUnavailable, nil), true
+		return i18n.Text(i18n.EN, artifactmsg.McpArtifactPreviewConversationUnavailable, nil), true
 	}
 	_, ok, err := access.Store.GetRecord(ctx, c.SessionID, name)
 	if err != nil {
 		return "set_artifact_preview failed: artifact storage unavailable", true
 	}
 	if !ok {
-		return i18n.Text(i18n.EN, mcpmsg.McpArtifactPreviewMissing, i18n.Args{"Name": name}), true
+		return i18n.Text(i18n.EN, artifactmsg.McpArtifactPreviewMissing, i18n.Args{"Name": name}), true
 	}
 	if access.Pin == nil {
-		return i18n.Text(i18n.EN, mcpmsg.McpArtifactPreviewConversationUnavailable, nil), true
+		return i18n.Text(i18n.EN, artifactmsg.McpArtifactPreviewConversationUnavailable, nil), true
 	}
 	if err := access.Pin(ctx, c.SessionID, name); err != nil {
 		return "set_artifact_preview failed: " + i18n.Message(i18n.EN, err), true
 	}
-	return i18n.Text(i18n.EN, mcpmsg.McpArtifactPreviewOk, i18n.Args{"Name": name}), false
+	return i18n.Text(i18n.EN, artifactmsg.McpArtifactPreviewOk, i18n.Args{"Name": name}), false
 }

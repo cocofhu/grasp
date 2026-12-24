@@ -1,4 +1,12 @@
 {
+  "mcp.artifact_kind_image_forbidden": "fafb9833edc672a2",
+  "mcp.artifact_name_empty": "73a8c4eeede295ca",
+  "mcp.artifact_preview_conversation_unavailable": "f05f19e4e09fbeba",
+  "mcp.artifact_preview_missing": "769d7e407bc9c17e",
+  "mcp.artifact_preview_ok": "789a1e0ed7cddfd9",
+  "mcp.image_upload_empty": "8c61017b861bd0a2",
+  "mcp.image_upload_not_base64": "f24fb29cd696b575",
+  "mcp.image_upload_not_image": "257f1ad6965ca8ed",
   "tool_spec.list_artifacts": "281e4e9831587474",
   "tool_spec.read_artifact": "a2a01d04dc306cb2",
   "tool_spec.read_artifact_name": "c55fa1742fba0691",

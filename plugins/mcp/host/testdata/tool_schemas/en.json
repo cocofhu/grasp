@@ -68,7 +68,7 @@
                   "items": {
                     "properties": {
                       "demoHtml": {
-                        "description": "Optional: a complete HTML document (starting with \u003c!doctype html\u003e) for an iframe preview of a visual UI/interaction/layout decision; it runs in the Gates HtmlPreview sandbox (allow-scripts allow-forms, no allow-same-origin, opaque origin), so it must not rely on localStorage/sessionStorage/cookie; for a full SPA or persistence use a set_preview app preview instead, and do not suggest restoring allow-same-origin; external CDN links are allowed; no demo is shown when omitted",
+                        "description": "Optional: a complete HTML document (starting with \u003c!doctype html\u003e) for an iframe preview of a visual UI/interaction/layout decision; it runs in the HTML preview sandbox (allow-scripts allow-forms, no allow-same-origin, opaque origin), so it must not rely on localStorage/sessionStorage/cookie; for a full SPA or persistence use a set_preview app preview instead, and do not suggest restoring allow-same-origin; external CDN links are allowed; no demo is shown when omitted",
                         "type": "string"
                       },
                       "id": {
