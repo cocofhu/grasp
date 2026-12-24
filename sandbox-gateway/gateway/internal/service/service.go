@@ -202,7 +202,8 @@ func (s *SandboxService) Create(_ context.Context, req CreateRequest) (*models.S
 		if !s.ownsProvisioning(id, attempt) {
 			return
 		}
-		if current, err := s.store.Get(context.Background(), id); err != nil || current.Status != models.StatusCreating {
+		current, err := s.store.Get(context.Background(), id)
+		if err != nil || current.Status != models.StatusCreating {
 			return
 		}
 		bg, cancel := context.WithTimeout(context.Background(), s.cfg.FinalizeTimeout)
@@ -214,7 +215,7 @@ func (s *SandboxService) Create(_ context.Context, req CreateRequest) (*models.S
 			Int64("memory_mb", mem).
 			Int64("disk_gi", disk).
 			Msg("sandbox provision starting")
-		if err := s.ensureImageBeforeCreate(bg, id, image); err != nil {
+		if err := s.ensureImageBeforeCreate(bg, current, image); err != nil {
 			s.fail(id, fmt.Sprintf("pull image: %v", err))
 			return
 		}
@@ -240,7 +241,7 @@ func (s *SandboxService) Create(_ context.Context, req CreateRequest) (*models.S
 // ensureImageBeforeCreate pulls the runtime image when missing. Sets store
 // status to pulling for the duration so GET /sandboxes/:id reports a distinct
 // phase. Concurrent Creates for the same image share one pull.
-func (s *SandboxService) ensureImageBeforeCreate(ctx context.Context, sandboxID, image string) error {
+func (s *SandboxService) ensureImageBeforeCreate(ctx context.Context, sb *models.Sandbox, image string) error {
 	ensurer, ok := s.drv.(imageEnsurer)
 	if !ok || strings.TrimSpace(image) == "" {
 		return nil
@@ -253,13 +254,20 @@ func (s *SandboxService) ensureImageBeforeCreate(ctx context.Context, sandboxID,
 		return nil
 	}
 
-	s.setStatus(sandboxID, models.StatusPulling, "")
-	log.Info().Str("sandbox_id", sandboxID).Str("image", image).Msg("sandbox image pull starting")
+	// Keep the caller's optimistic version current through both transitions.
+	sb.Status, sb.Error = models.StatusPulling, ""
+	if err := s.store.Save(ctx, sb); err != nil {
+		return err
+	}
+	log.Info().Str("sandbox_id", sb.ID).Str("image", image).Msg("sandbox image pull starting")
 	if err := s.pullImageOnce(ctx, image, ensurer); err != nil {
 		return err
 	}
-	s.setStatus(sandboxID, models.StatusCreating, "")
-	log.Info().Str("sandbox_id", sandboxID).Str("image", image).Msg("sandbox image pull ok")
+	sb.Status = models.StatusCreating
+	if err := s.store.Save(ctx, sb); err != nil {
+		return err
+	}
+	log.Info().Str("sandbox_id", sb.ID).Str("image", image).Msg("sandbox image pull ok")
 	return nil
 }
 
@@ -289,17 +297,6 @@ func (s *SandboxService) pullImageOnce(ctx context.Context, image string, ensure
 	close(f.done)
 	s.imagePullMu.Unlock()
 	return err
-}
-
-func (s *SandboxService) setStatus(id, status, errMsg string) {
-	sb, err := s.store.Get(context.Background(), id)
-	if err != nil {
-		log.Error().Err(err).Str("sandbox_id", id).Str("status", status).Msg("setStatus: load failed")
-		return
-	}
-	sb.Status = status
-	sb.Error = errMsg
-	s.persist(sb, "persist "+status+" status")
 }
 
 // finalize observes provider readiness independently of Runtime registration.
@@ -403,7 +400,7 @@ func (s *SandboxService) Reinstall(ctx context.Context, id string, preserveData 
 		if err != nil || current.Status != models.StatusCreating {
 			return
 		}
-		if err := s.ensureImageBeforeCreate(bg, id, spec.Image); err != nil {
+		if err := s.ensureImageBeforeCreate(bg, current, spec.Image); err != nil {
 			s.fail(id, fmt.Sprintf("pull image: %v", err))
 			return
 		}

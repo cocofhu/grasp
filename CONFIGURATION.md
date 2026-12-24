@@ -196,8 +196,8 @@ GitHub 设备码登录（`github.oauth_client_id`，默认空）、Codex 登录�
 | `server.finalizeTimeoutSeconds` | `SBGW_FINALIZE_TIMEOUT_SEC` | `1200` | 创建/重装就绪期限 |
 | `database.driver` | `SBGW_DB_DRIVER` | `postgres` | Gateway 只支持 PostgreSQL |
 | `database.dsn` | `SBGW_DB_DSN` | 必填 | Gateway 专用数据库 |
-| — | `SBGW_CONTROL_ADDR` | 空 | 监听集群内控制 API 的地址，留空使用 Runner 主动连接 |
-| — | `SBGW_REDIS_URL` | 共享模式及 E2B 必填 | Redis 锁和定期任务协调 |
+| — | `SBGW_CONTROL_ADDR` | 空 | Kubernetes 和 E2B 的集群内控制地址，留空使用主动连接。Docker 只支持单副本主动连接 |
+| — | `SBGW_REDIS_URL` | 共享模式及 E2B 必填 | Redis 锁和定期任务协调，Docker 须留空 |
 | — | `SBGW_STATE_KEY` | 共享模式及 E2B 必填 | 32 字节随机密钥的 Base64，同池副本须相同 |
 | `auth.apiKeys` | `SBGW_API_KEYS` | 必填 | 每个 Runner 只配置一个独立密钥 |
 | — | `GRASP_RUNNER_ID` | 必填 | Server 上登记的资源池 ID |

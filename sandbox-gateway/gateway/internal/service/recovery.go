@@ -190,7 +190,7 @@ func (s *SandboxService) recreate(id string, attempt *provisioningAttempt) {
 		err = s.drv.Destroy(ctx, id)
 	}
 	if err == nil {
-		err = s.ensureImageBeforeCreate(ctx, id, spec.Image)
+		err = s.ensureImageBeforeCreate(ctx, sb, spec.Image)
 	}
 	if err == nil {
 		var h *driver.Handle

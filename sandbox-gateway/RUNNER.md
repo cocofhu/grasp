@@ -34,7 +34,12 @@ can still bind their own ports inside the sandbox.
 
 ## Replicated control plane
 
-For a fresh installation with one pool, run two or more interchangeable
+Use a shared Kubernetes cluster and namespace or a shared E2B provider for
+all replicas of one pool. Docker requires one outbound Runner per database.
+Leave `SBGW_CONTROL_ADDR` and `SBGW_REDIS_URL` unset for Docker. Separate Docker
+daemons cannot confirm deletion of each other's containers.
+
+For a fresh Kubernetes or E2B installation, run two or more interchangeable
 Gateway instances behind a private Service. Set
 `GRASP_GATEWAY_ADDR=gateway:8090` on each Server and
 `SBGW_CONTROL_ADDR=:8090` on each Gateway replica. Configure
@@ -55,6 +60,11 @@ of the pool needs identical values for these variables.
 | `SBGW_DB_DSN` | PostgreSQL URI for the pool |
 | `SBGW_REDIS_URL` | Redis URL for lifecycle coordination |
 | `SBGW_STATE_KEY` | Base64 encoding of 32 random bytes, generated once |
+
+The first replica atomically stores an encrypted verification record bound to
+the installation. Each replica authenticates it on startup and during readiness
+checks, even before the first sandbox is created. Changing the key alone
+will prevent startup. Restore the original key with the database.
 
 E2B also requires these settings in outbound mode. Back up the key
 separately. The database holds encrypted provider credentials, pending

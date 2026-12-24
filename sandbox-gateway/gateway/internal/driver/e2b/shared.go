@@ -3,6 +3,7 @@ package e2b
 import (
 	"context"
 	"errors"
+	"sync"
 	"time"
 
 	"sandbox-gateway/internal/driver"
@@ -13,21 +14,31 @@ import (
 // Shared reloads just the target's encrypted journal inside its lifecycle
 // guard. An async bootstrap never shares mutable provider data with a reader.
 type Shared struct {
-	opts   Options
-	client *Client
-	cancel context.CancelFunc
+	opts       Options
+	client     *Client
+	cancel     context.CancelFunc
+	background sync.WaitGroup
 }
 
 func (s *Shared) Name() string { return "e2b" }
-func (s *Shared) Close() error { s.cancel(); return nil }
+func (s *Shared) Close() error {
+	s.cancel()
+	s.background.Wait()
+	return nil
+}
+
 func (s *Shared) with(ctx context.Context, id string, fn func(*Driver) error) error {
 	unlock, err := s.opts.Cluster.Lock(ctx, "provider/"+id)
 	if err != nil {
 		return err
 	}
 	defer unlock()
+	return s.loaded(ctx, id, fn)
+}
+
+func (s *Shared) loaded(ctx context.Context, id string, fn func(*Driver) error) error {
 	d := &Driver{opts: s.opts, client: s.client, entries: make(map[string]*entry)}
-	if err = d.load(ctx, id); err != nil {
+	if err := d.load(ctx, id); err != nil {
 		return err
 	}
 	return fn(d)
@@ -97,30 +108,52 @@ func (s *Shared) List(ctx context.Context) ([]*driver.Handle, error) {
 	}
 	return out, nil
 }
+
+// Try the provider lock before claiming the interval. Busy guests can be
+// retried on the next tick without waiting for another full renewal period.
+func (s *Shared) maintainGuest(ctx context.Context, id string) error {
+	unlock, err := s.opts.Cluster.TryLock(ctx, "provider/"+id)
+	if err != nil || unlock == nil {
+		return err
+	}
+	defer unlock()
+	if !s.opts.Cluster.Due(ctx, "renew/"+id, s.opts.RenewInterval*3/4) {
+		return nil
+	}
+	return s.loaded(ctx, id, func(d *Driver) error {
+		if e := d.entries[id]; e != nil {
+			d.sweepEntry(ctx, e)
+		}
+		return nil
+	})
+}
+
 func (s *Shared) maintain(ctx context.Context) {
-	period := s.opts.RenewInterval
-	tick := time.NewTicker(period / 4)
+	// A slow provider request or cleanup must not block unrelated renewals.
+	work := make(chan string)
+	var workers sync.WaitGroup
+	for range 8 {
+		workers.Go(func() {
+			for id := range work {
+				if err := s.maintainGuest(ctx, id); err != nil && ctx.Err() == nil {
+					log.Warn().Err(err).Str("sandbox_id", id).Msg("maintain guest failed")
+				}
+			}
+		})
+	}
+	defer func() { close(work); workers.Wait() }()
+	tick := time.NewTicker(s.opts.RenewInterval / 4)
 	defer tick.Stop()
 	for {
 		ids, err := s.ids(ctx)
-		if err != nil {
+		if err != nil && ctx.Err() == nil {
 			log.Warn().Err(err).Msg("list gateway renewals failed")
 		}
 		for _, id := range ids {
-			if ctx.Err() != nil {
+			select {
+			case <-ctx.Done():
 				return
-			}
-			if !s.opts.Cluster.Due(ctx, "renew/"+id, period*3/4) {
-				continue
-			}
-			err = s.with(ctx, id, func(d *Driver) error {
-				if e := d.entries[id]; e != nil {
-					d.sweepEntry(ctx, e)
-				}
-				return nil
-			})
-			if err != nil {
-				log.Warn().Err(err).Str("sandbox_id", id).Msg("maintain guest failed")
+			case work <- id:
 			}
 		}
 		select {

@@ -65,3 +65,20 @@ func TestDefaultConfigPathUsesMountedFileOnly(t *testing.T) {
 		t.Fatalf("mounted file ignored: %q", got)
 	}
 }
+
+func TestDockerDoesNotAcceptSharedControl(t *testing.T) {
+	for _, tc := range []struct {
+		driver, addr, redis string
+		ok                  bool
+	}{
+		{"docker", "", "", true},
+		{"docker", ":8090", "", false},
+		{"docker", "", "redis://localhost", false},
+		{"kubernetes", ":8090", "redis://localhost", true},
+		{"e2b", ":8090", "redis://localhost", true},
+	} {
+		if err := validateControlMode(tc.driver, tc.addr, tc.redis); (err == nil) != tc.ok {
+			t.Errorf("control mode %+v: %v", tc, err)
+		}
+	}
+}

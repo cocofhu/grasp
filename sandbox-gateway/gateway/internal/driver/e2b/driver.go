@@ -105,7 +105,7 @@ func New(opts Options) (*Shared, error) {
 	ctx, cancel := context.WithCancel(context.Background())
 	s.cancel = cancel
 	if opts.Cluster.DB != nil {
-		go s.maintain(ctx)
+		s.background.Go(func() { s.maintain(ctx) })
 	}
 	return s, nil
 }
@@ -251,6 +251,7 @@ func (d *Driver) Create(parent context.Context, spec driver.Spec) (result *drive
 		e.cancel = nil
 		d.mu.Unlock()
 		if err != nil && d.currentEntry(e) {
+			e.record.IncompleteCreate = true
 			e.record.Phase = "deleting"
 			_ = d.save(&e.record)
 			cleanupCtx, cleanupCancel := context.WithTimeout(context.Background(), 30*time.Second)
@@ -367,6 +368,11 @@ func validTemplateRef(value string) bool {
 	return true
 }
 func (d *Driver) refresh(ctx context.Context, r *record) (*driver.Handle, error) {
+	// A live VM is not evidence that the previous owner completed bootstrap.
+	// Keep the provider identity for cleanup without promoting the workload.
+	if r.IncompleteCreate {
+		return handle(r, driver.StatusError), nil
+	}
 	if r.Restore != nil {
 		// An uncertain creation may own compute even when the old guest is gone.
 		if !r.Restore.Dispatched {

@@ -163,3 +163,55 @@ func TestKeyIsolation(t *testing.T) {
 		t.Fatal("cancelled lock")
 	}
 }
+
+func TestEmptyStoreRejectsDifferentStateKeys(t *testing.T) {
+	url := os.Getenv("TEST_REDIS_URL")
+	if url == "" {
+		t.Skip("dedicated Redis required")
+	}
+	cfg, _ := dbtest.Postgres(t)
+	db, err := database.Open(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pg, err := db.DB()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = pg.Close() }()
+	owner, err := database.InstallationID(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	start := make(chan struct{})
+	winners := make(chan *cluster.Cluster, 2)
+	for _, v := range []string{"x", "y"} {
+		go func() {
+			<-start
+			c, _ := cluster.Open(pg, owner, url, base64.StdEncoding.EncodeToString([]byte(strings.Repeat(v, 32))))
+			winners <- c
+		}()
+	}
+	close(start)
+	a, b := <-winners, <-winners
+	for _, c := range []*cluster.Cluster{a, b} {
+		if c != nil {
+			defer c.Close()
+		}
+	}
+	if (a == nil) == (b == nil) {
+		t.Fatal("exactly one state key must win concurrent initialization")
+	}
+	if a == nil {
+		a = b
+	}
+	if err := a.Ready(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pg.Exec("UPDATE gateway_state SET body='invalid'"); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.Ready(t.Context()); err == nil {
+		t.Fatal("unreadable key verification record reported ready")
+	}
+}

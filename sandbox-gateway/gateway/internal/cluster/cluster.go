@@ -53,17 +53,31 @@ func Open(db *sql.DB, owner, url, key string) (*Cluster, error) {
 	c.cache = redis.NewClient(options)
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	if err = c.Ready(ctx); err != nil {
+	// Concurrent first starts may race. Only the first insert wins, and every
+	// replica must then authenticate that same installation-bound record.
+	if err = c.cache.Ping(ctx).Err(); err == nil {
+		_, err = c.DB.ExecContext(ctx, "INSERT INTO gateway_state(name,body,revision) VALUES($1,$2,$3) ON CONFLICT DO NOTHING", keyCheck, c.Encode(keyCheck, keyCheck), rand.Text())
+	}
+	if err == nil {
+		err = c.Ready(ctx)
+	}
+	if err != nil {
 		c.Close()
 		return nil, err
 	}
 	return c, nil
 }
 
+const keyCheck = "gateway/state-key/v1"
+
 func (c *Cluster) Close() { _ = c.cache.Close() }
 func (c *Cluster) Ready(ctx context.Context) error {
-	if err := c.DB.PingContext(ctx); err != nil {
-		return err
+	value, _, err := c.Read(ctx, keyCheck)
+	if err != nil {
+		return fmt.Errorf("verify gateway state key: %w", err)
+	}
+	if value != keyCheck {
+		return errors.New("invalid gateway state key verification record")
 	}
 	return c.cache.Ping(ctx).Err()
 }
@@ -85,6 +99,16 @@ func (c *Cluster) Decode(name, encoded string) (string, error) {
 // Keep the database lock until release even during a Redis restart. The
 // transaction only owns the lock. Journal writes commit before provider calls.
 func (c *Cluster) Lock(ctx context.Context, name string) (func(), error) {
+	return c.acquire(ctx, name, true)
+}
+
+// TryLock attempts both coordination layers once. A nil release and nil error
+// mean that a lifecycle operation already owns the resource.
+func (c *Cluster) TryLock(ctx context.Context, name string) (func(), error) {
+	return c.acquire(ctx, name, false)
+}
+
+func (c *Cluster) acquire(ctx context.Context, name string, wait bool) (func(), error) {
 	key, token := c.prefix+"lock:"+name, rand.Text()
 	bounded, stop := context.WithTimeout(ctx, 55*time.Second)
 	defer stop()
@@ -133,6 +157,9 @@ func (c *Cluster) Lock(ctx context.Context, name string) (func(), error) {
 			if e != nil {
 				return nil, e
 			}
+		}
+		if !wait {
+			return nil, nil
 		}
 		select {
 		case <-bounded.Done():

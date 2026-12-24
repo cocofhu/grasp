@@ -23,6 +23,15 @@ import (
 	"github.com/rs/zerolog/log"
 )
 
+// A Docker daemon only knows its own containers. A second daemon could
+// acknowledge deletion of a workload still running on the first host.
+func validateControlMode(backend, addr, redisURL string) error {
+	if backend == "docker" && (addr != "" || redisURL != "") {
+		return fmt.Errorf("Docker requires a single outbound Runner per database; shared control supports Kubernetes and E2B")
+	}
+	return nil
+}
+
 func main() {
 	logging.Init("sandbox-gateway")
 
@@ -33,6 +42,10 @@ func main() {
 	cfg, err := config.Load(*configPath)
 	if err != nil {
 		log.Fatal().Err(err).Str("config_path", *configPath).Msg("load config failed")
+	}
+	addr := os.Getenv("SBGW_CONTROL_ADDR")
+	if err := validateControlMode(cfg.Driver, addr, os.Getenv("SBGW_REDIS_URL")); err != nil {
+		log.Fatal().Err(err).Msg("invalid gateway control mode")
 	}
 	if *configPath == "" && !*healthcheck {
 		log.Warn().Str("driver", cfg.Driver).Msg("no config file; using built-in backend defaults and SBGW_* environment")
@@ -64,7 +77,6 @@ func main() {
 	if err != nil {
 		log.Fatal().Err(err).Msg("load Gateway installation identity")
 	}
-	addr := os.Getenv("SBGW_CONTROL_ADDR")
 	st := store.New(db)
 	var coord *cluster.Cluster
 	if addr != "" || cfg.Driver == "e2b" || os.Getenv("SBGW_REDIS_URL") != "" {

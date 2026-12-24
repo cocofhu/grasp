@@ -2,6 +2,7 @@ package e2b
 
 import (
 	"context"
+	"crypto/rand"
 	"errors"
 	"os"
 	"testing"
@@ -103,5 +104,109 @@ func TestTwoReplicasShareProviderJournal(t *testing.T) {
 	}
 	if _, err := b.List(ctx); err == nil {
 		t.Fatal("malformed journal accepted")
+	}
+}
+
+func newManualMaintenanceGateway(t *testing.T, provider *lifecycleProvider) *Shared {
+	t.Helper()
+	url := os.Getenv("TEST_REDIS_URL")
+	if url == "" {
+		t.Skip("dedicated Redis required")
+	}
+	o := lifecycleOptions(t, provider)
+	coord, err := cluster.Open(o.Cluster.DB, rand.Text(), url, "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(coord.Close)
+	o.Cluster = coord
+	o.Lease = 30 * time.Second
+	o.RenewInterval = time.Second
+	s, err := newShared(o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return s
+}
+
+func TestInterruptedBootstrapBeforeCleanup(t *testing.T) {
+	p := newLifecycleProvider(t)
+	s := newManualMaintenanceGateway(t, p)
+	ctx := t.Context()
+	id := "interrupted"
+	if _, err := s.Create(ctx, lifecycleSpec(id)); err != nil {
+		t.Fatal(err)
+	}
+	// Model a crash after the provider ID is durable but before bootstrap commits.
+	err := s.with(ctx, id, func(d *Driver) error {
+		r := &d.entries[id].record
+		r.Phase = "creating"
+		return d.save(r)
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if status, err := s.Status(ctx, id); err != nil || status != driver.StatusError {
+		t.Fatalf("interrupted guest advertised as %s: %v", status, err)
+	}
+	if h, err := s.Get(ctx, id); err != nil || h.Status != driver.StatusError {
+		t.Fatalf("incomplete bootstrap returned as ready: %v", err)
+	}
+	if err = s.with(ctx, id, func(d *Driver) error { d.sweepEntry(ctx, d.entries[id]); return nil }); err != nil {
+		t.Fatal(err)
+	}
+	if st, err := s.Status(ctx, id); err != nil || st != driver.StatusNotFound {
+		t.Fatalf("cleanup: %s %v", st, err)
+	}
+}
+
+func TestMaintenanceSkipsBusyGuest(t *testing.T) {
+	p := newLifecycleProvider(t)
+	s := newManualMaintenanceGateway(t, p)
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	for _, id := range []string{"a-busy", "b-running"} {
+		if _, err := s.Create(ctx, lifecycleSpec(id)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	unlock, err := s.opts.Cluster.Lock(ctx, "provider/a-busy")
+	if err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan struct{})
+	go func() { defer close(done); s.maintain(ctx) }()
+	defer func() {
+		cancel()
+		<-done
+		if unlock != nil {
+			unlock()
+		}
+	}()
+	deadline := time.Now().Add(2500 * time.Millisecond)
+	for {
+		p.mu.Lock()
+		n := p.renewed
+		p.mu.Unlock()
+		if n > 0 {
+			cancel()
+			<-done
+			unlock()
+			unlock = nil
+			// A busy guest must not have consumed its renewal interval.
+			if err := s.maintainGuest(t.Context(), "a-busy"); err != nil {
+				t.Fatal(err)
+			}
+			p.mu.Lock()
+			defer p.mu.Unlock()
+			if p.renewed != n+1 {
+				t.Fatal("retry after lock release skipped renewal")
+			}
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("busy guest blocked renewal of an independent guest")
+		}
+		time.Sleep(10 * time.Millisecond)
 	}
 }

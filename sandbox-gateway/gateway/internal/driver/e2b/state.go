@@ -15,7 +15,9 @@ import (
 // GET response does not return private traffic credentials. Losing the encrypted record
 // loses the ability to reconnect; the provider lease still bounds guest life.
 type record struct {
-	revision         string
+	revision string
+	// Interrupted or failed bootstrap is distinct from deleting a previously ready guest.
+	IncompleteCreate bool             `json:"incompleteCreate,omitempty"`
 	Restore          *snapshotRestore `json:"restore,omitempty"`
 	RecoveryPoints   []recoveryPoint  `json:"recoveryPoints,omitempty"`
 	CaptureName      string           `json:"captureName,omitempty"`
@@ -99,6 +101,7 @@ func (d *Driver) load(ctx context.Context, id string) error {
 	// An interrupted create never completed gateway readiness. Retire it
 	// rather than exposing a partially configured guest after restart.
 	if r.Phase == "creating" {
+		r.IncompleteCreate = true
 		r.Phase = "deleting"
 	}
 	d.entries[r.ID] = &entry{record: r}

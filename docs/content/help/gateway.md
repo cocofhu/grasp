@@ -15,6 +15,8 @@ Runner 设置 `GRASP_RUNNER_ID`、`SBGW_API_KEYS` 和 `GRASP_RUNNER_SERVERS`。�
 
 ## 多副本网关 {#replicas}
 
+多副本模式要求同池副本连接同一 Kubernetes 集群和命名空间，或同一 E2B 服务。Docker 每个数据库只运行一个主动连接的 Runner，留空 `SBGW_CONTROL_ADDR` 和 `SBGW_REDIS_URL`。
+
 把同一个池的 Gateway 副本放在集群内的 Service 后面。在每个副本设置 `SBGW_CONTROL_ADDR=:8090`，在 Server 上设置 `GRASP_GATEWAY_ADDR=gateway:8090`。限制该端口仅供 Server 访问。沙箱内的 Runtime 仍通过 WSS 回连 Grasp Server。
 
 同池副本使用同一个独立的 PostgreSQL 数据库、Redis 地址和状态密钥。配置 `SBGW_DB_DSN`、`SBGW_REDIS_URL` 和 `SBGW_STATE_KEY`。用 `openssl rand -base64 32` 为每个池生成一次密钥，单独备份。E2B 单副本也需要这三个设置。
