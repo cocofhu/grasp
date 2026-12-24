@@ -1,10 +1,11 @@
 package message
 
-//grasp:enum
-type FormFieldType string
+import "github.com/cocofhu/grasp/plugins/conversation/api/interaction"
+
+type FormFieldType = interaction.FormFieldType
 
 const (
-	FormFieldTypeUnset FormFieldType = ""
-	FormFieldTypeText  FormFieldType = "text"
-	FormFieldTypeURL   FormFieldType = "url"
+	FormFieldTypeUnset = interaction.FormFieldTypeUnset
+	FormFieldTypeText  = interaction.FormFieldTypeText
+	FormFieldTypeURL   = interaction.FormFieldTypeURL
 )

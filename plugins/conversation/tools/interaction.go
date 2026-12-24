@@ -5,7 +5,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/cocofhu/grasp/plugins/conversation/records/api/message"
+	"github.com/cocofhu/grasp/plugins/conversation/api/interaction"
 )
 
 // Reserve explicit IDs, including those after an omitted ID. Only missing
@@ -43,12 +43,12 @@ func fillIDs[T any](items []T, prefix string, key func(*T) *string) bool {
 // parseQuestions coerces the loosely-typed ask_question arguments into
 // structured ReactQuestions. Missing ids are filled positionally so the UI can
 // key/answer them; options accept either {id,label} objects or bare strings.
-func parseQuestions(v any) []message.ReactQuestion {
+func parseQuestions(v any) []interaction.ReactQuestion {
 	raw, ok := v.([]any)
 	if !ok {
 		return nil
 	}
-	out := make([]message.ReactQuestion, 0, len(raw))
+	out := make([]interaction.ReactQuestion, 0, len(raw))
 	for _, item := range raw {
 		m, ok := item.(map[string]any)
 		if !ok {
@@ -61,7 +61,7 @@ func parseQuestions(v any) []message.ReactQuestion {
 		if prompt == "" {
 			continue
 		}
-		q := message.ReactQuestion{
+		q := interaction.ReactQuestion{
 			ID:            asString(m["id"]),
 			Prompt:        prompt,
 			AllowMultiple: asBool(m["allowMultiple"]),
@@ -69,26 +69,26 @@ func parseQuestions(v any) []message.ReactQuestion {
 		if opts, ok := m["options"].([]any); ok {
 			appendQuestionOptions(&q, opts)
 		}
-		if !fillIDs(q.Options, "o", func(o *message.ReactOption) *string { return &o.ID }) {
+		if !fillIDs(q.Options, "o", func(o *interaction.ReactOption) *string { return &o.ID }) {
 			return nil
 		}
 		out = append(out, q)
 	}
-	if !fillIDs(out, "q", func(q *message.ReactQuestion) *string { return &q.ID }) {
+	if !fillIDs(out, "q", func(q *interaction.ReactQuestion) *string { return &q.ID }) {
 		return nil
 	}
 	return out
 }
 
-func appendQuestionOptions(q *message.ReactQuestion, opts []any) {
+func appendQuestionOptions(q *interaction.ReactQuestion, opts []any) {
 	recommendedSeen := false
 	for _, o := range opts {
-		var opt message.ReactOption
+		var opt interaction.ReactOption
 		switch ov := o.(type) {
 		case string:
-			opt = message.ReactOption{Label: ov}
+			opt = interaction.ReactOption{Label: ov}
 		case map[string]any:
-			opt = message.ReactOption{
+			opt = interaction.ReactOption{
 				ID:          asString(ov["id"]),
 				Label:       firstNonEmpty(asString(ov["label"]), asString(ov["value"])),
 				Recommended: asBool(ov["recommended"]),
@@ -117,18 +117,18 @@ func appendQuestionOptions(q *message.ReactQuestion, opts []any) {
 // parseForms coerces ask_form arguments into ReactForm(s). Accepts either
 // top-level fields[] (one form) or forms[] of {title?, fields[]}. Type is
 // text|url only (default text). Each field requires name+label.
-func parseForms(args map[string]any) []message.ReactForm {
+func parseForms(args map[string]any) []interaction.ReactForm {
 	if args == nil {
 		return nil
 	}
 	if raw, ok := args["forms"].([]any); ok && len(raw) > 0 {
-		out := make([]message.ReactForm, 0, len(raw))
+		out := make([]interaction.ReactForm, 0, len(raw))
 		for _, item := range raw {
 			m, ok := item.(map[string]any)
 			if !ok {
 				continue
 			}
-			f := message.ReactForm{Title: strings.TrimSpace(asString(m["title"]))}
+			f := interaction.ReactForm{Title: strings.TrimSpace(asString(m["title"]))}
 			f.Fields = parseFormFields(m["fields"])
 			if len(f.Fields) == 0 {
 				continue
@@ -141,18 +141,18 @@ func parseForms(args map[string]any) []message.ReactForm {
 	if len(fields) == 0 {
 		return nil
 	}
-	return []message.ReactForm{{
+	return []interaction.ReactForm{{
 		Title:  strings.TrimSpace(asString(args["title"])),
 		Fields: fields,
 	}}
 }
 
-func parseFormFields(v any) []message.ReactFormField {
+func parseFormFields(v any) []interaction.ReactFormField {
 	raw, ok := v.([]any)
 	if !ok {
 		return nil
 	}
-	out := make([]message.ReactFormField, 0, len(raw))
+	out := make([]interaction.ReactFormField, 0, len(raw))
 	for _, item := range raw {
 		m, ok := item.(map[string]any)
 		if !ok {
@@ -163,11 +163,11 @@ func parseFormFields(v any) []message.ReactFormField {
 		if name == "" || label == "" {
 			continue
 		}
-		typ := message.FormFieldType(strings.ToLower(strings.TrimSpace(asString(m["type"]))))
+		typ := interaction.FormFieldType(strings.ToLower(strings.TrimSpace(asString(m["type"]))))
 		switch typ {
-		case message.FormFieldTypeUnset, message.FormFieldTypeText:
-			typ = message.FormFieldTypeText
-		case message.FormFieldTypeURL:
+		case interaction.FormFieldTypeUnset, interaction.FormFieldTypeText:
+			typ = interaction.FormFieldTypeText
+		case interaction.FormFieldTypeURL:
 			// ok
 		default:
 			continue // reject password and other types
@@ -176,7 +176,7 @@ func parseFormFields(v any) []message.ReactFormField {
 		if why == "" {
 			why = strings.TrimSpace(asString(m["reason"]))
 		}
-		out = append(out, message.ReactFormField{
+		out = append(out, interaction.ReactFormField{
 			Name:        name,
 			Label:       label,
 			Type:        typ,
@@ -201,7 +201,8 @@ func asBool(v any) bool {
 	case bool:
 		return b
 	case string:
-		return b == "true" || b == "1"
+		const jsonTrue, numericTrue = "true", "1"
+		return b == jsonTrue || b == numericTrue
 	default:
 		return false
 	}

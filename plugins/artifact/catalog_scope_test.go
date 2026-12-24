@@ -13,7 +13,7 @@ import (
 	"github.com/cocofhu/grasp/plugins/artifact"
 	artifactschema "github.com/cocofhu/grasp/plugins/artifact/schema"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/attachments"
-	records "github.com/cocofhu/grasp/plugins/conversation/records/api/storage"
+	conversation "github.com/cocofhu/grasp/plugins/conversation/records/api/storage"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 	"github.com/cocofhu/grasp/plugins/storage/database"
 	config "github.com/cocofhu/grasp/plugins/storage/settings"
@@ -31,7 +31,7 @@ func TestCatalogUsesInjectedSessionScope(t *testing.T) {
 		}
 	}
 	out, err := registry.Register(registry.NewHost(), "artifact", artifact.Inputs{
-		DB: db, LockSession: records.NewRecords(db).LockSession,
+		DB: db, LockSession: conversation.NewRecords(db).LockSession,
 		ArtifactSessions: func(request context.Context, owner string) clause.Expression {
 			if request != ctx || owner != "alice" {
 				t.Fatalf("catalog request lost its scope for %q", owner)
@@ -66,7 +66,7 @@ func TestCatalogUsesInjectedSessionScope(t *testing.T) {
 
 func TestArtifactCatalogTransaction(t *testing.T) {
 	withArtifactDatabases(t, func(t *testing.T, _ config.DatabaseDriver, db *gorm.DB, trace *fileSaveTrace) {
-		sessions := records.NewRecords(db)
+		sessions := conversation.NewRecords(db)
 		module, err := artifact.New(artifact.Inputs{DB: db, LockSession: sessions.LockSession, ArtifactSessions: sessions.ArtifactSessions})
 		if err != nil {
 			t.Fatal(err)

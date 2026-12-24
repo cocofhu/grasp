@@ -12,9 +12,9 @@ import (
 
 	"github.com/gorilla/websocket"
 
-	api "github.com/cocofhu/grasp/plugins/agent-loop/execution/api"
+	conversationopsapi "github.com/cocofhu/grasp/plugins/agent-loop/execution/api"
 	turnqueue "github.com/cocofhu/grasp/plugins/conversation/queue"
-	message "github.com/cocofhu/grasp/plugins/conversation/records/api/message"
+	messageapi "github.com/cocofhu/grasp/plugins/conversation/records/api/message"
 	"github.com/cocofhu/grasp/plugins/identity/usage/api/tokens"
 	"github.com/cocofhu/grasp/plugins/storage/blob"
 )
@@ -24,7 +24,7 @@ type leaseObserver struct {
 	release chan struct{}
 }
 
-func (c *leaseObserver) ChatWithTimeout(ctx context.Context, _ uint, text string, _ []blob.PromptImage, _ time.Duration, _ *message.ChatExecution, _ func(json.RawMessage)) (*tokens.TokenUsage, tokens.TokenUsageByModel, error) {
+func (c *leaseObserver) ChatWithTimeout(ctx context.Context, _ uint, text string, _ []blob.PromptImage, _ time.Duration, _ *messageapi.ChatExecution, _ func(json.RawMessage)) (*tokens.TokenUsage, tokens.TokenUsageByModel, error) {
 	c.started <- ctx
 	select {
 	case <-ctx.Done():
@@ -43,7 +43,7 @@ func TestExpiredOwnerEditReleasesLocalWorker(t *testing.T) {
 			s.RestoreQueuedTurns()
 			chat := &leaseObserver{make(chan context.Context, 4), make(chan struct{})}
 			s.SetChatterForTest(chat)
-			_, err := s.QueueTurn(row.ID, row.UserID, api.TurnInput{ClientMessageID: "first", Text: "run"})
+			_, err := s.QueueTurn(row.ID, row.UserID, conversationopsapi.TurnInput{ClientMessageID: "first", Text: "run"})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -57,7 +57,7 @@ func TestExpiredOwnerEditReleasesLocalWorker(t *testing.T) {
 			leaveAbandonedHead(t, s, row.ID)
 			switch mode {
 			case "append":
-				_, err = s.QueueTurn(row.ID, row.UserID, api.TurnInput{ClientMessageID: "next", Text: "second"})
+				_, err = s.QueueTurn(row.ID, row.UserID, conversationopsapi.TurnInput{ClientMessageID: "next", Text: "second"})
 			case "cancel":
 				err = s.Cancel(row.ID, row.UserID)
 			}
@@ -65,7 +65,7 @@ func TestExpiredOwnerEditReleasesLocalWorker(t *testing.T) {
 				t.Fatal("edit accepted after losing ownership")
 			}
 			waitFor(t, "idle after fence", s.findQueue(row.ID).Idle)
-			if cause := context.Cause(running); !errors.Is(cause, message.ErrExecutionLost) {
+			if cause := context.Cause(running); !errors.Is(cause, messageapi.ErrExecutionLost) {
 				t.Fatalf("observer stopped with %v", cause)
 			}
 			s.RestoreQueuedTurns()
@@ -118,7 +118,7 @@ func TestReplacedOwnerCannotSendNativeCancel(t *testing.T) {
 		}
 	}()
 	s.RestoreQueuedTurns()
-	_, err := s.QueueTurn(row.ID, row.UserID, api.TurnInput{ClientMessageID: "first", Text: "run"})
+	_, err := s.QueueTurn(row.ID, row.UserID, conversationopsapi.TurnInput{ClientMessageID: "first", Text: "run"})
 	if err != nil {
 		t.Fatal(err)
 	}

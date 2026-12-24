@@ -57,6 +57,7 @@
     "reporting/httpapi": "http",
     "tools": "mcp",
     "messages": "platform",
-    "api/errcodes": "platform"
+    "api/errcodes": "platform",
+    "api/interaction": "platform"
   }
 }

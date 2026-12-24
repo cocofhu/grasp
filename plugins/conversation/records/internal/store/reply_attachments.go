@@ -14,6 +14,8 @@ import (
 	"github.com/cocofhu/grasp/plugins/storage/database"
 )
 
+const replyFilesColumn = "files"
+
 type FileDeliveryReplies struct{ db database.Handle }
 
 func NewFileDeliveryReplies(db *gorm.DB) *FileDeliveryReplies {
@@ -54,7 +56,7 @@ func (s *FileDeliveryReplies) patch(ctx context.Context, sessionID, turnID, cont
 	result := db.Model(&reply).Select(cols).Updates(&reply)
 	// Appending a file always changes the row. An identical interaction
 	// rewrite can be a no-op on MySQL.
-	if len(cols) == 1 && cols[0] == "files" {
+	if len(cols) == 1 && cols[0] == replyFilesColumn {
 		return requireReplyWrite(result)
 	}
 	return result.Error
@@ -80,7 +82,7 @@ func (s *FileDeliveryReplies) StoreInteraction(ctx context.Context, target attac
 }
 
 func (s *FileDeliveryReplies) AppendDeliveryToReply(ctx context.Context, sessionID, turnID, contextID string, file attachments.Attachment) error {
-	if err := s.patch(ctx, sessionID, turnID, contextID, []string{"files"}, func(reply *conversationschema.ConversationMessage) {
+	if err := s.patch(ctx, sessionID, turnID, contextID, []string{replyFilesColumn}, func(reply *conversationschema.ConversationMessage) {
 		reply.Files = append(reply.Files, file.Model())
 	}); err != nil {
 		return err
