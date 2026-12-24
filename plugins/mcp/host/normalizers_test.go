@@ -55,6 +55,12 @@ func TestRPCNumericLimitsAndPreviewPorts(t *testing.T) {
 	h.SetActiveSession(id, capsHistory)
 	reader := &referenceFake{}
 	h.SetConversationHistoryProvider(reader)
+	for _, value := range []string{"0", "-1", "51", "2.5", "false", "null", "[]", "{}", "\"abc\"", "\"2\""} {
+		invoke("get_history", "{\"limit\":"+value+"}", true)
+		if plugintest.Selected("reference") {
+			invoke("read_reference", "{\"ref\":\"attached\",\"limit\":"+value+"}", true)
+		}
+	}
 	invoke("get_history", `{"limit":2.0}`, false)
 	invoke("get_history", `{"limit":2.0000000000000000001}`, true)
 	if reader.conversationHistoryFake.calls != 1 || reader.req.Limit != 2 {

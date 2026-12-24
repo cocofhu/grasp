@@ -235,25 +235,32 @@ func exactJSONInt(n json.Number) (int, error) {
 	return strconv.Atoi(digits)
 }
 
-// Reject malformed numeric limits before zero can select the default page size.
-func asInt(v any) int {
-	switch n := v.(type) {
+// Only an omitted argument selects the default. The wire decoder uses
+// json.Number so a fractional value cannot be rounded into a valid limit.
+func historyLimit(args map[string]any) (int, bool) {
+	value, present := args[string(historyArgLimit)]
+	if !present {
+		return 20, true
+	}
+	var limit int
+	switch n := value.(type) {
 	case json.Number:
 		i, err := exactJSONInt(n)
 		if err != nil {
-			return -1
+			return 0, false
 		}
-		return i
+		limit = i
 	case float64:
-		return int(n)
+		if n < 1 || n > 50 || float64(int(n)) != n {
+			return 0, false
+		}
+		limit = int(n)
 	case int:
-		return n
-	case string:
-		i, _ := strconv.Atoi(n)
-		return i
+		limit = n
 	default:
-		return 0
+		return 0, false
 	}
+	return limit, limit >= 1 && limit <= 50
 }
 
 func asString(v any) string {

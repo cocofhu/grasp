@@ -44,7 +44,7 @@ func (h *Host) GetConversationHistory(ctx context.Context, call toolapi.Invocati
 			return fmt.Sprintf("get_history failed: unsupported argument %q", key), true
 		}
 	}
-	req := ConversationHistoryRequest{View: message.ConversationHistoryView(asString(args["view"])), Cursor: asString(args["cursor"]), Limit: asInt(args["limit"]),
+	req := ConversationHistoryRequest{View: message.ConversationHistoryView(asString(args["view"])), Cursor: asString(args["cursor"]),
 		Language: i18n.EN}
 	if req.View == message.ConversationHistoryViewUnset {
 		req.View = message.ConversationHistoryViewSummary
@@ -52,12 +52,11 @@ func (h *Host) GetConversationHistory(ctx context.Context, call toolapi.Invocati
 	if req.View != message.ConversationHistoryViewSummary && req.View != message.ConversationHistoryViewMessages {
 		return "get_history failed: view must be summary or messages", true
 	}
-	if req.Limit == 0 {
-		req.Limit = 20
-	}
-	if req.Limit < 1 || req.Limit > 50 {
+	limit, ok := historyLimit(args)
+	if !ok {
 		return "get_history failed: limit must be between 1 and 50", true
 	}
+	req.Limit = limit
 	page, err := provider.ReadConversationHistory(ctx, sessionID, req)
 	if err != nil {
 		return "get_history failed: " + toolMessage(err), true

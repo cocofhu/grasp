@@ -70,7 +70,7 @@ func (h *Host) ReadReference(ctx context.Context, call toolapi.Invocation) (stri
 	if ref == "" {
 		return "read_reference failed: ref is required", true
 	}
-	req := ConversationHistoryRequest{View: message.ConversationHistoryView(asString(args["view"])), Cursor: asString(args["cursor"]), Limit: asInt(args["limit"]),
+	req := ConversationHistoryRequest{View: message.ConversationHistoryView(asString(args["view"])), Cursor: asString(args["cursor"]),
 		Language: i18n.EN}
 	if req.View == message.ConversationHistoryViewUnset {
 		req.View = message.ConversationHistoryViewSummary
@@ -78,12 +78,11 @@ func (h *Host) ReadReference(ctx context.Context, call toolapi.Invocation) (stri
 	if req.View != message.ConversationHistoryViewSummary && req.View != message.ConversationHistoryViewMessages {
 		return "read_reference failed: view must be summary or messages", true
 	}
-	if req.Limit == 0 {
-		req.Limit = 20
-	}
-	if req.Limit < 1 || req.Limit > 50 {
+	limit, ok := historyLimit(args)
+	if !ok {
 		return "read_reference failed: limit must be between 1 and 50", true
 	}
+	req.Limit = limit
 	page, err := reader.ReadReference(ctx, sessionID, ref, req)
 	if err != nil {
 		var hint *ReferenceHintError
