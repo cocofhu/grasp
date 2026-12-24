@@ -192,3 +192,40 @@ func TestSweepDuringArchiveVerificationDoesNotChangeRevision(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestLateIDECleanupUsesTheSameDeadlineOnBothControllers(t *testing.T) {
+	f := newStopFixture(t)
+	local := f.sbx
+	id := f.recovery(t).ID
+	local.SetIdleTTL(5 * time.Minute)
+	expireModelIdle(t, local, id)
+	// Use a long renewal period so the test can advance the stored deadline
+	// without racing a heartbeat. The cleanup still uses the real lease owner.
+	release, err := local.holdExternalSession(t.Context(), id, nil, time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(release)
+	row := f.recovery(t)
+	if len(row.WorkspaceLeases.External) != 1 {
+		t.Fatal("missing external lease")
+	}
+	deadline := time.Now().UTC().Add(-time.Minute)
+	for owner := range row.WorkspaceLeases.External {
+		row.WorkspaceLeases.External[owner] = deadline
+	}
+	if err := f.db.Model(row).Select("workspace_leases").UpdateColumns(row).Error; err != nil {
+		t.Fatal(err)
+	}
+	release()
+	peer := newSandboxService(t, f.db, &dockerState{})
+	for _, controller := range []*Service{peer, local} {
+		got, err := controller.Get(id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if since := controller.reclaimIdleSince(got); !since.Equal(deadline) {
+			t.Fatalf("idle interval started at %v, want lease expiry %v", since, deadline)
+		}
+	}
+}

@@ -81,6 +81,11 @@ func (s *Service) releaseExternalSession(id uint) {
 	defer s.mu.Unlock()
 	if s.externalSessions[id] <= 1 {
 		delete(s.externalSessions, id)
+		// The shared lease records the last disconnect or expiry before this
+		// callback. A late local cleanup must not restart that interval.
+		if s.db != nil {
+			return
+		}
 		if s.externalEnded == nil {
 			s.externalEnded = map[uint]time.Time{}
 		}

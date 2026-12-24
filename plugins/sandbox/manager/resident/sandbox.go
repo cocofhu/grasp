@@ -84,7 +84,7 @@ type Service struct {
 	// recovery mutex across long guest commands.
 	projectUses map[uint]int
 	// externalSessions counts open user connections (SSH gateway) per sandbox;
-	// externalEnded is when the last one closed and restarts the idle interval.
+	// externalEnded records the final disconnect on services without a lease store.
 	externalSessions map[uint]int
 	externalEnded    map[uint]time.Time
 	memoryTrims      map[uint]*memoryTrimState
