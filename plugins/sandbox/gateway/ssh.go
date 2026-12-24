@@ -94,6 +94,7 @@ type sshCreds struct {
 	user      string
 	sandboxID string // gateway sandbox id; empty keeps the pin strict
 	hostKeys  *hostKeyCache
+	forward   *SSHForward
 }
 
 // authObserver records the password passed into a data-plane dial. Tests only.
@@ -291,6 +292,10 @@ func (c sshCreds) dialOnce(ctx context.Context) (*ssh.Client, error) {
 		deadline = d
 	}
 	_ = conn.SetDeadline(deadline)
+	if c.forward != nil {
+		c.forward.socket = &forwardSocket{Conn: conn}
+		conn = c.forward.socket
+	}
 	stop := context.AfterFunc(ctx, func() { _ = conn.Close() })
 	sshConn, chans, reqs, err := ssh.NewClientConn(conn, addr, c.clientConfig())
 	if !stop() && err == nil {
@@ -546,8 +551,16 @@ func (t *SSHTerminal) Close() error {
 
 // DialSSH opens an authenticated root SSH client to this sandbox with the same
 // credentials as the platform's own terminal. Callers must Close it.
-func (s *Sandbox) DialSSH(ctx context.Context) (*ssh.Client, error) {
-	return s.creds().dial(ctx)
+func (s *Sandbox) DialSSH(ctx context.Context) (*SSHForward, error) {
+	var forward SSHForward
+	creds := s.creds()
+	creds.forward = &forward
+	client, err := creds.dial(ctx)
+	if err != nil {
+		return nil, err
+	}
+	forward.Client = client
+	return &forward, nil
 }
 
 // openTerminal starts an interactive login shell with a PTY over SSH.

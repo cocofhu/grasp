@@ -2,12 +2,14 @@ package resident
 
 import (
 	"context"
+	"errors"
 	"sync"
 	"time"
 
 	"github.com/google/uuid"
 	"github.com/rs/zerolog/log"
 
+	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 	sandboxrecord "github.com/cocofhu/grasp/plugins/sandbox/records/api/record"
 	sandboxrecords "github.com/cocofhu/grasp/plugins/sandbox/records/api/storage"
 )
@@ -27,16 +29,35 @@ func (s *Service) AcquireExternalSession(id uint) (release func()) {
 }
 
 func (s *Service) acquireExternalSession(ctx context.Context, id uint) (func(), error) {
+	return s.holdExternalSession(ctx, id, nil, workspaceLease)
+}
+
+func (s *Service) holdExternalSession(ctx context.Context, id uint, forward *gateway.SSHForward, ttl time.Duration) (func(), error) {
 	if s == nil || id == 0 {
 		return func() {}, nil
 	}
 	var unpin func()
 	if s.db != nil {
 		owner := uuid.NewString()
-		if err := sandboxrecords.NewRecords(s.db).AcquireExternal(ctx, id, owner, workspaceLease); err != nil {
+		started := time.Now()
+		records := sandboxrecords.NewRecords(s.db)
+		if err := records.AcquireExternal(ctx, id, owner, ttl); err != nil {
 			return nil, err
 		}
-		unpin = s.keepLease(ctx, id, owner, nil, workspaceLease)
+		var lost context.CancelFunc
+		var renewed func(time.Time) error
+		if forward != nil {
+			// Measure from before each round trip. A delayed database reply
+			// cannot buy the gateway additional time to write.
+			lost = func() { _ = forward.Close() }
+			renewed = func(start time.Time) error { return forward.Limit(start.Add(ttl * 3 / 4)) }
+			if err := renewed(started); err != nil {
+				cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+				defer cancel()
+				return nil, errors.Join(err, records.ReleaseWorkspace(cleanup, id, owner))
+			}
+		}
+		unpin = s.keepLease(ctx, id, owner, lost, renewed, ttl)
 	}
 	s.mu.Lock()
 	if s.externalSessions == nil {
@@ -45,6 +66,9 @@ func (s *Service) acquireExternalSession(ctx context.Context, id uint) (func(), 
 	s.externalSessions[id]++
 	s.mu.Unlock()
 	return sync.OnceFunc(func() {
+		if forward != nil {
+			_ = forward.Close()
+		}
 		if unpin != nil {
 			unpin()
 		}

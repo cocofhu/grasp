@@ -39,10 +39,10 @@ func (s *Service) watchWorkspace(ctx context.Context, id uint, exclusive bool, l
 	if err := records.AcquireWorkspace(ctx, id, owner, exclusive, workspaceLease); err != nil {
 		return "", nil, err
 	}
-	return owner, s.keepLease(ctx, id, owner, lost, workspaceLease), nil
+	return owner, s.keepLease(ctx, id, owner, lost, nil, workspaceLease), nil
 }
 
-func (s *Service) keepLease(ctx context.Context, id uint, owner string, lost context.CancelFunc, ttl time.Duration) func() {
+func (s *Service) keepLease(ctx context.Context, id uint, owner string, lost context.CancelFunc, renewed func(time.Time) error, ttl time.Duration) func() {
 	records := sandboxrecords.NewRecords(s.db)
 	lifetime := context.WithoutCancel(ctx)
 	renew, stop := context.WithCancel(lifetime)
@@ -56,9 +56,13 @@ func (s *Service) keepLease(ctx context.Context, id uint, owner string, lost con
 			case <-renew.Done():
 				return
 			case <-ticker.C:
+				started := time.Now()
 				attempt, cancel := context.WithTimeout(renew, ttl/3)
 				err := records.RenewWorkspace(attempt, id, owner, ttl)
 				cancel()
+				if err == nil && renewed != nil && renew.Err() == nil {
+					err = renewed(started)
+				}
 				if err != nil && renew.Err() == nil {
 					log.Warn().Err(err).Uint("sandbox", id).Msg("renew workspace lease")
 					if lost != nil {

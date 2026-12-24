@@ -84,6 +84,10 @@ func (s *Service) resumeForAccess(ctx context.Context, row *sandboxrecord.Reside
 // and taking the hold share the recovery lock, so an idle save either finishes
 // before the wake or sees the hold.
 func (s *Service) DialSSH(ctx context.Context, id uint) (*ssh.Client, func(), error) {
+	return s.dialSSH(ctx, id, workspaceLease)
+}
+
+func (s *Service) dialSSH(ctx context.Context, id uint, ttl time.Duration) (*ssh.Client, func(), error) {
 	row, err := s.Get(id)
 	if err != nil {
 		return nil, nil, errSSHNoAccess(id)
@@ -104,12 +108,12 @@ func (s *Service) DialSSH(ctx context.Context, id uint) (*ssh.Client, func(), er
 	if err != nil {
 		return nil, nil, err
 	}
-	release, err := s.acquireExternalSession(ctx, row.ID)
+	release, err := s.holdExternalSession(ctx, row.ID, cli, ttl)
 	if err != nil {
 		_ = cli.Close()
 		return nil, nil, err
 	}
-	return cli, release, nil
+	return cli.Client, release, nil
 }
 
 // AuthorizeSSH does not reveal whether another user's project exists.

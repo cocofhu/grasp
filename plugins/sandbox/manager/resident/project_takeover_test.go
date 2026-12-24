@@ -265,7 +265,7 @@ func TestProjectTakeoverCancelsLostHeartbeat(t *testing.T) {
 	if err := records.AcquireWorkspace(ctx, row.ID, "peer", true, workspaceLease); err != nil {
 		t.Fatal(err)
 	}
-	release := f.sbx.keepLease(ctx, row.ID, "old", cancel, 30*time.Millisecond)
+	release := f.sbx.keepLease(ctx, row.ID, "old", cancel, nil, 30*time.Millisecond)
 	defer release()
 	select {
 	case <-ctx.Done():
