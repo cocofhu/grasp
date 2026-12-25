@@ -152,8 +152,31 @@ func checkReferenceContract(t *testing.T, name string, schemas object) {
 	}
 }
 
+func TestCoreOnlyProduct(t *testing.T) {
+	minimal, _ := reproducibleProduct(t, "profiles/minimal.yaml")
+	picker := slices.Index(minimal.Plugins, "page-harness")
+	if picker < 0 {
+		t.Fatal("minimal must still include Page Harness")
+	}
+	core, api := reproducibleProduct(t, "cmd/gen-plugins/testdata/core-only.yaml")
+	want := slices.Delete(minimal.Plugins, picker, picker+1)
+	if len(core.Plugins) != 11 || !slices.Equal(core.Plugins, want) {
+		t.Fatalf("expected the 11 plugins from minimal without Page Harness %v, got %v", want, core.Plugins)
+	}
+	checkWithoutPageHarness(t, core, api)
+	checkMinimalComponents(t, api.Components)
+}
+
 func TestPageHarnessCanBeOmittedWithWeb(t *testing.T) {
 	inventory, api := reproducibleProduct(t, "cmd/gen-plugins/testdata/without-page-harness.yaml")
+	checkWithoutPageHarness(t, inventory, api)
+	if !slices.Contains(inventory.Plugins, "web") || api.Paths["/"] == nil || api.Paths["/preview/{sessionId}/{port}/{path}"] == nil {
+		t.Fatal("Web or mounted preview lost when excluding the picker")
+	}
+}
+
+func checkWithoutPageHarness(t *testing.T, inventory product, api productContract) {
+	t.Helper()
 	checkEmbedContract(t, inventory, api.Paths)
 	checkOwnedRoutes(t, inventory, api)
 	if slices.Contains(inventory.Plugins, "page-harness") || slices.Contains(inventory.Routes, "GET /preview-pick.js") || api.Paths["/preview-pick.js"] != nil {
@@ -161,9 +184,6 @@ func TestPageHarnessCanBeOmittedWithWeb(t *testing.T) {
 	}
 	if at(api.Components, "responses", "PageBridgeScript") != nil {
 		t.Fatal("orphaned Page Harness response definition")
-	}
-	if !slices.Contains(inventory.Plugins, "web") || api.Paths["/"] == nil || api.Paths["/preview/{sessionId}/{port}/{path}"] == nil {
-		t.Fatal("Web or mounted preview lost when excluding the picker")
 	}
 }
 
