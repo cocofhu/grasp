@@ -158,3 +158,49 @@ func TestTransitionStatusYieldsToConcurrentWrites(t *testing.T) {
 		t.Fatalf("deleted record resurrected: %v", err)
 	}
 }
+
+func TestDeleteErrorPreservesCancellationVersion(t *testing.T) {
+	st := testStore(t)
+	ctx := t.Context()
+	sb := &models.Sandbox{ID: "cleanup", Status: models.StatusRunning}
+	if err := st.Create(ctx, sb); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.RecordDeleteError(ctx, sb); err == nil {
+		t.Fatal("annotated live workload")
+	}
+	before := *sb
+	sb.Status = models.StatusDeleting
+	if err := st.Save(ctx, sb); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.RecordDeleteError(ctx, &before); err == nil {
+		t.Fatal("accepted stale version")
+	}
+	// Compare stored timestamps at PostgreSQL precision.
+	sb, err := st.Get(ctx, sb.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, diagnostic := range []string{"temporary outage", "version conflict"} {
+		sb.Error = diagnostic
+		if err := st.RecordDeleteError(ctx, sb); err != nil {
+			t.Fatal(err)
+		}
+		got, err := st.Get(ctx, sb.ID)
+		if err != nil || got.Error != diagnostic || !got.UpdatedAt.Equal(sb.UpdatedAt) || got.Status != models.StatusDeleting {
+			t.Fatal("changed cancellation window", err)
+		}
+	}
+	cancelled, stop := context.WithCancel(ctx)
+	stop()
+	if err := st.RecordDeleteError(cancelled, sb); !errors.Is(err, context.Canceled) {
+		t.Fatal("ignored failed write", err)
+	}
+	if err := st.Delete(ctx, sb.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.RecordDeleteError(ctx, sb); err == nil {
+		t.Fatal("annotated retired workload")
+	}
+}

@@ -36,16 +36,19 @@ func (d *Driver) matchesCreate(dep *appsv1.Deployment, spec driver.Spec) bool {
 // CreateCommitted is a read-only check of the last dispatched write.
 func (d *Driver) CreateCommitted(ctx context.Context, spec driver.Spec) (bool, error) {
 	obj, err := d.pendingObject(ctx, spec)
-	return obj != nil, err
+	if err != nil || obj == nil {
+		return false, err
+	}
+	// A pre-update Secret with the same UID is safe to cancel, but does
+	// not prove that a replacement of its contents has committed.
+	return spec.PendingResource == "" || matchesOperation(obj.GetAnnotations(), spec), nil
 }
 
-// Return the exact object that passed the operation check. Cancellation uses
-// its UID and resourceVersion directly, without a second lookup by name.
-func (d *Driver) pendingObject(ctx context.Context, spec driver.Spec) (metav1.Object, error) {
-	ns, id := d.opts.Namespace, spec.ID
+func (d *Driver) readObject(ctx context.Context, id, resource string) (metav1.Object, error) {
+	ns := d.opts.Namespace
 	var obj metav1.Object
 	var err error
-	switch spec.PendingResource {
+	switch resource {
 	case secretResource:
 		obj, err = d.cs.CoreV1().Secrets(ns).Get(ctx, d.secretName(id), metav1.GetOptions{})
 	case volumeResource:
@@ -61,6 +64,16 @@ func (d *Driver) pendingObject(ctx context.Context, spec driver.Spec) (metav1.Ob
 	if err != nil {
 		return nil, err
 	}
+	return obj, nil
+}
+
+// Return the exact object that passed the operation check. Cancellation uses
+// its UID and resourceVersion directly, without a second lookup by name.
+func (d *Driver) pendingObject(ctx context.Context, spec driver.Spec) (metav1.Object, error) {
+	obj, err := d.readObject(ctx, spec.ID, spec.PendingResource)
+	if err != nil || obj == nil {
+		return nil, err
+	}
 	if dep, ok := obj.(*appsv1.Deployment); ok {
 		if !d.matchesCreate(dep, spec) {
 			return nil, errors.New("deployment does not match pending creation")
@@ -72,7 +85,7 @@ func (d *Driver) pendingObject(ctx context.Context, spec driver.Spec) (metav1.Ob
 		if spec.PendingUID != "" {
 			matched = string(obj.GetUID()) == spec.PendingUID
 		}
-		if !d.owns(obj, id) || !matched {
+		if !d.owns(obj, spec.ID) || !matched {
 			return nil, errors.New("resource does not match pending allocation")
 		}
 	}

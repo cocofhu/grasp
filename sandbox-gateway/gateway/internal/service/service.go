@@ -474,6 +474,9 @@ func (s *SandboxService) Reinstall(ctx context.Context, id string, preserveData 
 	}
 	if sb.WorkloadReleased {
 		err := s.startCold(guard, sb, spec, driver.StartOptions{}, true)
+		if errors.Is(err, ErrRestoreInputs) {
+			return fmt.Errorf("%w: %w", ErrReinstallRejected, err)
+		}
 		handed = err == nil
 		return err
 	}
@@ -519,7 +522,7 @@ func (s *SandboxService) Reinstall(ctx context.Context, id string, preserveData 
 			return
 		}
 		spec.CreateID, spec.PendingResource, spec.PendingUID = "", "", ""
-		spec.ReinstallID = prep.ID
+		spec.ReinstallID, spec.Previous = prep.ID, nil
 		sent, err := s.dispatchReplacement(bg, current, spec, preserveData)
 		if !sent {
 			log.Warn().Err(err).Str("sandbox_id", id).Msg("reinstall stopped before provider dispatch")
@@ -531,6 +534,11 @@ func (s *SandboxService) Reinstall(ctx context.Context, id string, preserveData 
 			if errors.As(err, &write) {
 				// No workload was sent after a failed prerequisite. Save the
 				// exact cleanup target without depending on another API read.
+				spec, err := loadSpec(current)
+				if err != nil {
+					s.deferReplacement(id, err)
+					return
+				}
 				spec.PendingResource, spec.PendingUID = write.Resource, write.UID
 				current.Status, current.Error = models.StatusError, errUnconfirmedReinstall.Error()
 				if err := saveSpec(current, spec); err != nil {
@@ -709,16 +717,18 @@ func (s *SandboxService) SweepOrphans(ctx context.Context) (int, error) {
 		err := collector.WalkOrphans(ctx, known, visit)
 		return removed, err
 	}
-	live, err := s.drv.List(ctx)
-	if err != nil {
-		return 0, fmt.Errorf("list driver workloads: %w", err)
+	live, listErr := s.drv.List(ctx)
+	if listErr != nil {
+		listErr = fmt.Errorf("list driver workloads: %w", listErr)
 	}
+	// Partial results are only candidates. Each one still goes through
+	// the locked store recheck and the driver's ownership checks.
 	for _, h := range live {
 		if err := visit(h); err != nil {
-			return removed, err
+			return removed, errors.Join(listErr, err)
 		}
 	}
-	return removed, nil
+	return removed, listErr
 }
 
 func (s *SandboxService) sweepOne(ctx context.Context, h *driver.Handle) (bool, error) {

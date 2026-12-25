@@ -53,11 +53,13 @@ type Resources struct {
 type Spec struct {
 	// CreateID correlates an initial allocation with a late provider commit.
 	CreateID string `json:"createId,omitempty"`
-	// PendingResource identifies an earlier write that timed out before
-	// the workload request could be sent. Empty means the workload itself.
+	// PendingResource identifies the current replacement step or an
+	// unconfirmed prerequisite. Empty means the workload request.
 	PendingResource string `json:"pendingResource,omitempty"`
 	// An update can only affect the original object, even if its reply is lost.
 	PendingUID string `json:"pendingUID,omitempty"`
+	// Previous records the resources observed before a multi-step replacement.
+	Previous *ReplacementInventory `json:"previous,omitempty"`
 	// ReinstallID is an opaque, non-secret identifier for an unconfirmed replacement.
 	ReinstallID  string            `json:"reinstallId,omitempty"`
 	ID           string            // gateway-assigned id (also seeds the resource name)
@@ -68,6 +70,23 @@ type Spec struct {
 	Config       *ConfigInject     // optional rules/skills/mcp injection
 	Labels       map[string]string // caller-supplied labels/metadata
 	Resources    Resources         // CPU / memory / disk limits
+}
+
+// ResourceIdentity survives version changes, but never a name reuse.
+type ResourceIdentity struct {
+	UID         string
+	CreateID    string
+	ReinstallID string
+}
+
+type ReplacementInventory struct {
+	Resources map[string]ResourceIdentity
+}
+
+// TrackedReinstaller checkpoints the original inventory and the next
+// possible write before each step, including across owner failure.
+type TrackedReinstaller interface {
+	ReinstallTracked(ctx context.Context, spec Spec, keep bool, checkpoint func(Spec) error) error
 }
 
 // ReinstallValidator checks driver-specific options without changing any
@@ -111,6 +130,8 @@ type PendingCleaner interface {
 // A nil removal means that the workload has not appeared. The caller must
 // persist its retry intent before invoking the removal under the same guard.
 type ColdRepairer interface {
+	// CreateCommitted verifies the operation ID on the last requested resource.
+	CreateCommitted(context.Context, Spec) (bool, error)
 	PrepareColdRepair(context.Context, Spec) (func(context.Context) error, error)
 }
 

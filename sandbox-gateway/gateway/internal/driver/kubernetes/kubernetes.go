@@ -432,25 +432,40 @@ func (d *Driver) ensureSecret(ctx context.Context, spec driver.Spec) error {
 		StringData: injectConfigEnv(spec.Env, spec.Config),
 	}
 	secrets := d.cs.CoreV1().Secrets(d.opts.Namespace)
-	_, err := secrets.Create(ctx, sec, metav1.CreateOptions{})
-	if apierrors.IsAlreadyExists(err) {
+	// A retried cold allocation may reuse the previous Secret. Prefer a
+	// conditional update so an ambiguous POST cannot mask the old object.
+	if spec.CreateID != "" {
 		current, err := secrets.Get(ctx, name, metav1.GetOptions{})
-		if err != nil {
+		if err == nil {
+			return d.updateSecret(ctx, spec, sec, current)
+		}
+		if !apierrors.IsNotFound(err) {
 			return err
 		}
-		if !d.owns(current, id) {
-			return errors.New("cannot update another installation's secret")
-		}
-		sec.ResourceVersion, sec.UID = current.ResourceVersion, current.UID
-		_, err = secrets.Update(ctx, sec, metav1.UpdateOptions{})
-		result := writeResult(spec, secretResource, err)
-		var pending *driver.PendingWrite
-		if errors.As(result, &pending) {
-			pending.UID = string(current.UID)
-		}
-		return result
 	}
-	return writeResult(spec, secretResource, err)
+	_, err := secrets.Create(ctx, sec, metav1.CreateOptions{})
+	if !apierrors.IsAlreadyExists(err) {
+		return writeResult(spec, secretResource, err)
+	}
+	current, err := secrets.Get(ctx, name, metav1.GetOptions{})
+	if err != nil {
+		return err
+	}
+	return d.updateSecret(ctx, spec, sec, current)
+}
+
+func (d *Driver) updateSecret(ctx context.Context, spec driver.Spec, sec, current *corev1.Secret) error {
+	if !d.owns(current, spec.ID) || !originalResource(spec, secretResource, current) {
+		return errors.New("cannot update a different sandbox secret")
+	}
+	sec.ResourceVersion, sec.UID = current.ResourceVersion, current.UID
+	_, err := d.cs.CoreV1().Secrets(d.opts.Namespace).Update(ctx, sec, metav1.UpdateOptions{})
+	result := writeResult(spec, secretResource, err)
+	var pending *driver.PendingWrite
+	if errors.As(result, &pending) {
+		pending.UID = string(current.UID)
+	}
+	return result
 }
 
 func (d *Driver) ensurePVC(ctx context.Context, spec driver.Spec, diskGi int64) error {
@@ -461,7 +476,7 @@ func (d *Driver) ensurePVC(ctx context.Context, spec driver.Spec, diskGi int64) 
 	name := d.pvcName(id)
 	current, err := d.cs.CoreV1().PersistentVolumeClaims(d.opts.Namespace).Get(ctx, name, metav1.GetOptions{})
 	if err == nil {
-		if !d.owns(current, id) {
+		if !d.owns(current, id) || !originalResource(spec, volumeResource, current) {
 			return errors.New("cannot reuse another installation's volume")
 		}
 		return nil
@@ -501,7 +516,7 @@ func (d *Driver) ensurePVC(ctx context.Context, spec driver.Spec, diskGi int64) 
 	_, err = d.cs.CoreV1().PersistentVolumeClaims(d.opts.Namespace).Create(ctx, pvc, metav1.CreateOptions{})
 	if apierrors.IsAlreadyExists(err) {
 		current, err = d.cs.CoreV1().PersistentVolumeClaims(d.opts.Namespace).Get(ctx, name, metav1.GetOptions{})
-		if err == nil && !d.owns(current, id) {
+		if err == nil && (!d.owns(current, id) || !originalResource(spec, volumeResource, current)) {
 			return errors.New("cannot reuse another installation's volume")
 		}
 		return err
@@ -636,34 +651,10 @@ func (d *Driver) ReinstallID(ctx context.Context, id string) (string, error) {
 // Reinstall rebuilds the Deployment (and optionally the data PVC), keeping
 // on this driver; ConfigInject rides through env/SANDBOX_INJECT on recreate.
 func (d *Driver) Reinstall(ctx context.Context, spec driver.Spec, preserveData bool) error {
-	if err := d.checkBoundNamespace(ctx); err != nil {
-		return err
-	}
-	id := spec.ID
-	res := d.resolveResources(spec.Resources)
-
-	if err := d.deleteDeployment(ctx, id, nil); err != nil {
-		return fmt.Errorf("delete deployment: %w", err)
-	}
-	if !preserveData {
-		if err := d.deletePVC(ctx, id, nil); err != nil {
-			return fmt.Errorf("delete pvc: %w", err)
-		}
-	}
-
-	if err := d.ensureSecret(ctx, spec); err != nil {
-		return err
-	}
-	if err := d.ensurePVC(ctx, spec, res.DiskGi); err != nil {
-		return err
-	}
-	if err := d.ensureDeployment(ctx, spec, res); err != nil {
-		return err
-	}
-	return nil
+	return d.reinstall(ctx, spec, preserveData, nil, nil)
 }
 
-func (d *Driver) deleteDeployment(ctx context.Context, id string, write *checkedWrite) error {
+func (d *Driver) deleteDeployment(ctx context.Context, id string, write checkedObjects) error {
 	ns := d.opts.Namespace
 	name := d.resourceName(id)
 	fg := metav1.DeletePropagationForeground
@@ -686,7 +677,7 @@ func (d *Driver) deleteDeployment(ctx context.Context, id string, write *checked
 	return d.waitDeploymentGone(ctx, name, 2*time.Minute)
 }
 
-func (d *Driver) deletePVC(ctx context.Context, id string, write *checkedWrite) error {
+func (d *Driver) deletePVC(ctx context.Context, id string, write checkedObjects) error {
 	ns := d.opts.Namespace
 	name := d.pvcName(id)
 	volumes := d.cs.CoreV1().PersistentVolumeClaims(ns)
@@ -795,12 +786,11 @@ func (d *Driver) List(ctx context.Context) ([]*driver.Handle, error) {
 		return nil, err
 	}
 
-	secrets, err := d.listSecretMetadata(ctx, opts)
-	if apierrors.IsForbidden(err) {
+	secrets, secretErr := d.listSecretMetadata(ctx, opts)
+	if apierrors.IsForbidden(secretErr) {
 		// Minimal roles can still confirm named Secrets on every delete.
 		log.Debug().Str("namespace", ns).Msg("Secret-only orphan discovery unavailable")
-	} else if err != nil {
-		return nil, err
+		secretErr = nil
 	}
 
 	byID := map[string]*driver.Handle{}
@@ -861,7 +851,8 @@ func (d *Driver) List(ctx context.Context) ([]*driver.Handle, error) {
 	for _, h := range byID {
 		handles = append(handles, h)
 	}
-	return handles, nil
+	// A Secret inventory outage does not invalidate Deployment or PVC observations.
+	return handles, secretErr
 }
 
 func (d *Driver) Status(ctx context.Context, id string) (driver.Status, error) {

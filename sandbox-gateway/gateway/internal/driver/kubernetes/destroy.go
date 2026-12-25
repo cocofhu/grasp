@@ -19,29 +19,33 @@ func (d *Driver) Destroy(ctx context.Context, id string) error {
 	return d.destroy(ctx, id, nil)
 }
 
-type checkedWrite struct {
-	resource string
-	object   metav1.Object
-}
+type checkedObjects map[string]metav1.Object
 
 func (d *Driver) DestroyPending(ctx context.Context, spec driver.Spec) (bool, error) {
+	if spec.Previous != nil {
+		objects, confirmed, err := d.replacementCleanup(ctx, spec)
+		if err != nil {
+			return false, err
+		}
+		return confirmed, d.destroy(ctx, spec.ID, objects)
+	}
 	obj, err := d.pendingObject(ctx, spec)
 	if err != nil {
 		return false, err
 	}
-	return obj != nil, d.destroy(ctx, spec.ID, &checkedWrite{spec.PendingResource, obj})
+	return obj != nil, d.destroy(ctx, spec.ID, checkedObjects{spec.PendingResource: obj})
 }
 
 // Reuse the checked version or its absence for the dispatched step. Earlier
 // resources still need their own ownership checks before removal.
-func (w *checkedWrite) lookup(resource string, get func() (metav1.Object, error)) (metav1.Object, error) {
-	if w != nil && w.resource == resource {
-		return w.object, nil
+func (w checkedObjects) lookup(resource string, get func() (metav1.Object, error)) (metav1.Object, error) {
+	if obj, ok := w[resource]; ok {
+		return obj, nil
 	}
 	return get()
 }
 
-func (d *Driver) destroy(ctx context.Context, id string, write *checkedWrite) error {
+func (d *Driver) destroy(ctx context.Context, id string, write checkedObjects) error {
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 	defer cancel()
 	if err := d.deleteDeployment(ctx, id, write); err != nil {
@@ -70,7 +74,7 @@ func (d *Driver) deletionOptions(ctx context.Context, id string, obj metav1.Obje
 	return metav1.DeleteOptions{Preconditions: &metav1.Preconditions{UID: &uid, ResourceVersion: &version}}, d.checkBoundNamespace(ctx)
 }
 
-func (d *Driver) deleteSecret(ctx context.Context, id string, write *checkedWrite) error {
+func (d *Driver) deleteSecret(ctx context.Context, id string, write checkedObjects) error {
 	secrets := d.cs.CoreV1().Secrets(d.opts.Namespace)
 	name := d.secretName(id)
 	secret, err := write.lookup(secretResource, func() (metav1.Object, error) {

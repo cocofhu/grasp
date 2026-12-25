@@ -123,6 +123,22 @@ func (s *Store) Save(ctx context.Context, sb *models.Sandbox) error {
 	return nil
 }
 
+// RecordDeleteError only annotates a pending cancellation. The transition
+// into deleting anchors the confirmation window across retries and replicas.
+// Updating this diagnostic must not advance that transition's timestamp.
+func (s *Store) RecordDeleteError(ctx context.Context, sb *models.Sandbox) error {
+	res := s.sess(ctx).Model(&models.Sandbox{}).
+		Where("id = ? AND status = ? AND updated_at = ?", sb.ID, models.StatusDeleting, sb.UpdatedAt).
+		UpdateColumn("error", sb.Error)
+	if res.Error != nil {
+		return res.Error
+	}
+	if res.RowsAffected != 1 {
+		return errors.New("stale sandbox deletion")
+	}
+	return nil
+}
+
 // TransitionStatus sets status and error only while the record still has the
 // observed status and version, so a concurrent lifecycle write wins. It reports
 // whether the record changed.

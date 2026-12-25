@@ -131,24 +131,42 @@ allocation can report an error and still be recognized if it appears later.
 A slow Kubernetes probe has a two-second budget. GET uses a separate
 budget to read the persisted state under the same lock.
 
-If a cold restore times out with a matching but unready Deployment,
-request a start or a reinstall with `preserveData=true`. Gateway checks the
-saved binding, volume, namespace and operation before replacing the failed
-Deployment. It keeps the PVC. The delete is conditional on the Deployment
-UID and resource version, so a concurrent readiness update can still be
-adopted. If the Deployment never appeared, retry the start. A poll alone
-never triggers a replacement.
+If a Secret or PVC write times out during cold restore, no Deployment
+request follows. While that write is unconfirmed, a new start returns HTTP
+503 with `error_code=restore_pending`. A poll or recovery pass reports a
+retryable error as soon as it confirms the write or the window expires.
+Server can also retry directly with fresh inputs. A poll alone never
+creates a workload.
+
+Retry a failed cold rollout through `POST /api/v1/sandboxes/{id}/start`.
+Server publishes new Runtime and configuration grants for the request.
+When the saved attempt used download URLs, a start without refreshed
+inputs and a reinstall with `preserveData=true` both return HTTP 400.
+The reinstall endpoint only accepts a storage choice. For workloads
+without download URLs, preserve-data reinstall remains available for
+a matching unready Deployment.
+
+Gateway checks the saved binding, volume, namespace and operation before
+replacing an unready Deployment. It keeps the PVC. The delete is conditional
+on the Deployment UID and resource version. After an initial miss the
+worker checks again with the original binding and operation ID. A matching
+Deployment that has become ready can be adopted without another request.
 
 Cancelling an uncertain create or dispatched reinstall persists `deleting`
-and blocks registration. Gateway checks the operation ID on the last
-dispatched resource, which can be a Secret, PVC or Deployment. A reinstall
-still in preparation does not by itself require a confirmation window.
-If the resource has yet to appear, DELETE returns HTTP 503 with
-`error_code=delete_pending`. Cleanup checks again on subsequent passes.
-It retires the record after removing the matching workload or confirming
-absence after one finalization window from cancellation. A repeated DELETE
-does not restart the window. Do not treat a pending response as proof of
-release.
+and blocks registration. Before replacing a workload, Gateway records the
+original resource UIDs and operation IDs. It checkpoints removal of the old
+workload and each subsequent Secret, PVC and Deployment step. An explicit
+DELETE checks ownership and uses UID and resource version preconditions.
+A failed removal can be cleaned up immediately. Deleting an old Secret
+does not confirm that a timed-out POST for its replacement has settled.
+
+When the dispatched write has yet to appear, DELETE returns HTTP 503 with
+`error_code=delete_pending`. Keep the capacity reservation until cleanup
+succeeds. Gateway retires the record after removing the matching object
+or observing absence after one finalization window from cancellation.
+A lookup that began before the deadline requires another check even if
+cleanup finishes later. Repeated requests and temporary lookup errors
+preserve the original cancellation time.
 
 The [minimal role](deploy/k8s/rbac.example.yaml) supports cleanup by
 Secret name. Where the Runner already has `list` on Secrets in the dedicated
@@ -156,6 +174,10 @@ sandbox namespace, the orphan sweep also requests metadata for Secrets
 labelled with its installation ID. This discovers untracked Secrets left
 without a Deployment or PVC. Granting that verb allows access to all
 Secrets in the namespace. Keep unrelated credentials outside it.
+A temporary Secret inventory failure is reported even when the sweep
+can process Deployment and PVC candidates. Each candidate still requires
+a fresh check of the database record and resource ownership under the
+sandbox lifecycle lock.
 
 If a reinstall was interrupted, the gateway checks the replacement ID
 on the provider workload. A temporary lookup failure schedules another

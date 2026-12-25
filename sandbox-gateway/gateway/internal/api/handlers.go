@@ -433,6 +433,14 @@ func (h *Handler) LastExit(c *gin.Context) {
 }
 
 func (h *Handler) notFoundOr500(c *gin.Context, err error) {
+	if errors.Is(err, service.ErrRestoreInputs) {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+	if errors.Is(err, service.ErrRestorePending) {
+		c.JSON(http.StatusServiceUnavailable, gin.H{"error": err.Error(), "error_code": "restore_pending"})
+		return
+	}
 	if errors.Is(err, service.ErrDeleteAwaitingCreate) {
 		c.JSON(http.StatusServiceUnavailable, gin.H{"error": err.Error(), "error_code": "delete_pending"})
 		return
