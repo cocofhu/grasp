@@ -33,7 +33,7 @@ const (
 // NewContainerName returns a fresh, unique correlation id used as a placeholder
 // DB name (and a gateway label) before the gateway assigns the real sandbox id.
 func NewContainerName() string {
-	return containerPrefix + uuid.NewString()[:8]
+	return containerPrefix + uuid.NewString()
 }
 
 // Manager creates and destroys sandboxes through the sandbox-gateway control
@@ -300,10 +300,10 @@ func (m *Manager) Create(ctx context.Context, spec Spec) (*Sandbox, error) {
 	}
 
 	labels := make(map[string]string, len(spec.Labels)+2)
+	maps.Copy(labels, spec.Labels)
 	if spec.Name != "" {
 		labels[reservationLabel] = spec.Name
 	}
-	maps.Copy(labels, spec.Labels)
 	labels[managedByLabel] = m.installationID
 
 	req := GWCreateRequest{

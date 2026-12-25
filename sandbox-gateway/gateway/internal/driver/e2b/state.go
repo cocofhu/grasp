@@ -1,22 +1,27 @@
 package e2b
 
 import (
+	"context"
+	"crypto/hmac"
+	"crypto/sha256"
+	"database/sql"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"os"
-	"path/filepath"
 	"sync"
 	"time"
 
 	"sandbox-gateway/internal/driver"
-
-	"golang.org/x/sys/unix"
 )
 
 // This is a private recovery journal, separate from gateway API records. E2B's
-// GET response does not return private traffic credentials. Losing this volume
+// GET response does not return private traffic credentials. Losing the encrypted record
 // loses the ability to reconnect; the provider lease still bounds guest life.
 type record struct {
+	revision     string
+	CredentialID string `json:"credentialID"`
+	// Interrupted or failed bootstrap is distinct from deleting a previously ready guest.
+	IncompleteCreate bool             `json:"incompleteCreate,omitempty"`
 	Restore          *snapshotRestore `json:"restore,omitempty"`
 	RecoveryPoints   []recoveryPoint  `json:"recoveryPoints,omitempty"`
 	CaptureName      string           `json:"captureName,omitempty"`
@@ -52,110 +57,78 @@ type entry struct {
 	cancel func()
 }
 
-func (d *Driver) statePath(id string) string { return filepath.Join(d.opts.StateDir, id+".json") }
+// Journal commits can survive client disconnects, but must stop on lock loss.
+func (d *Driver) journalContext() context.Context {
+	if d.lifetime != nil {
+		return d.lifetime
+	}
+	return context.Background()
+}
+
+// The API has no portable account identifier across E2B and AGS. Pin
+// the configured credential so a foreign account's 404 cannot retire a guest.
+func (o Options) credentialID() string {
+	mac := hmac.New(sha256.New, []byte(o.APIKey))
+	mac.Write([]byte("gateway/e2b/credential/v1/" + o.OwnerID))
+	return hex.EncodeToString(mac.Sum(nil))
+}
 
 func (d *Driver) save(r *record) error {
+	r.CredentialID = d.opts.credentialID()
 	r.Version, r.Owner = 3, d.opts.OwnerID
 	r.EnvdToken, r.TrafficToken = r.Provider.EnvdAccessToken, r.Provider.TrafficAccessToken
 	data, err := json.Marshal(r)
 	if err != nil {
 		return errors.New("cannot encode private E2B recovery state")
 	}
-	f, err := os.CreateTemp(d.opts.StateDir, ".pending-")
-	if err != nil {
-		return errors.New("cannot create private E2B recovery state")
+	ctx, cancel := context.WithTimeout(d.journalContext(), 8*time.Second)
+	defer cancel()
+	rev, err := d.opts.Cluster.Write(ctx, "e2b/"+r.ID, r.revision, string(data))
+	if err == nil {
+		r.revision = rev
 	}
-	name := f.Name()
-	defer func() { _ = os.Remove(name) }()
-	if _, err = f.Write(data); err == nil {
-		err = f.Sync()
-	}
-	closeErr := f.Close()
-	if err != nil || closeErr != nil {
-		return errors.New("cannot write private E2B recovery state")
-	}
-	if err = os.Rename(name, d.statePath(r.ID)); err != nil {
-		return errors.New("cannot replace private E2B recovery state")
-	}
-	dir, err := os.Open(d.opts.StateDir)
-	if err != nil {
-		return errors.New("cannot open private E2B state directory")
-	}
-	err = dir.Sync()
-	_ = dir.Close()
-	if err != nil {
-		return errors.New("cannot sync private E2B recovery state")
-	}
-	return nil
+	return err
 }
 
-func (d *Driver) load() error {
-	if !filepath.IsAbs(d.opts.StateDir) {
-		return errors.New("E2B stateDir must be absolute")
+func (d *Driver) load(ctx context.Context, id string) error {
+	data, rev, err := d.opts.Cluster.Read(ctx, "e2b/"+id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil
 	}
-	if err := os.MkdirAll(d.opts.StateDir, 0700); err != nil {
-		return errors.New("cannot create E2B state directory")
-	}
-	info, err := os.Lstat(d.opts.StateDir)
-	if err != nil || !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
-		return errors.New("invalid E2B state directory")
-	}
-	if err := os.Chmod(d.opts.StateDir, 0700); err != nil {
-		return errors.New("cannot protect E2B state directory")
-	}
-	lock, err := os.OpenFile(filepath.Join(d.opts.StateDir, ".lock"), os.O_CREATE|os.O_RDWR|unix.O_NOFOLLOW, 0600)
 	if err != nil {
-		return errors.New("cannot open E2B state lock")
+		return err
 	}
-	if err = unix.Flock(int(lock.Fd()), unix.LOCK_EX|unix.LOCK_NB); err != nil {
-		_ = lock.Close()
-		return errors.New("E2B state directory is already in use")
+	var r record
+	if len(data) > 8<<20 || json.Unmarshal([]byte(data), &r) != nil || r.Version != 3 || r.Owner != d.opts.OwnerID || !providerIDPattern.MatchString(r.ID) || r.ID != id {
+		return errors.New("invalid private E2B journal")
 	}
-	d.lockFile = lock
+	if r.CredentialID != d.opts.credentialID() {
+		return errors.New("E2B journal belongs to a different provider credential")
+	}
+	r.revision = rev
+	if r.Provider.ID != "" && !d.owns(&r.Provider, r.ID) {
+		return errors.New("E2B recovery provider ownership mismatch")
+	}
+	if err := validateRecovery(&r); err != nil {
+		return err
+	}
+	switch r.Phase {
+	case "creating", "running", "paused", "releasing", "deleting":
+	default:
+		return errors.New("invalid E2B recovery phase")
+	}
+	if (r.Phase == "running" || r.Phase == "paused" || r.Phase == "releasing") && (r.Provider.ID == "" || r.TrafficToken == "" || r.EnvdToken == "") {
+		return errors.New("incomplete private E2B recovery credentials")
+	}
 
-	files, err := os.ReadDir(d.opts.StateDir)
-	if err != nil {
-		return errors.New("cannot read E2B recovery state")
+	r.Provider.EnvdAccessToken, r.Provider.TrafficAccessToken = r.EnvdToken, r.TrafficToken
+	// An interrupted create never completed gateway readiness. Retire it
+	// rather than exposing a partially configured guest after restart.
+	if r.Phase == "creating" {
+		r.IncompleteCreate = true
+		r.Phase = "deleting"
 	}
-	for _, f := range files {
-		if filepath.Ext(f.Name()) != ".json" {
-			continue
-		}
-		info, err := f.Info()
-		if err != nil || !info.Mode().IsRegular() || info.Mode().Perm()&0077 != 0 {
-			return errors.New("E2B recovery files must be private regular files")
-		}
-		data, err := os.ReadFile(filepath.Join(d.opts.StateDir, f.Name()))
-		if err != nil || len(data) > 8<<20 {
-			return errors.New("cannot read E2B recovery record")
-		}
-		var r record
-		if json.Unmarshal(data, &r) != nil || r.Version != 3 || r.Owner != d.opts.OwnerID || !providerIDPattern.MatchString(r.ID) || f.Name() != r.ID+".json" {
-			return errors.New("invalid E2B recovery record or owner mismatch")
-		}
-		if r.Provider.ID != "" && !d.owns(&r.Provider, r.ID) {
-			return errors.New("E2B recovery provider ownership mismatch")
-		}
-		if err := validateRecovery(&r); err != nil {
-			return err
-		}
-		switch r.Phase {
-		case "creating", "running", "paused", "releasing", "deleting":
-		default:
-			return errors.New("invalid E2B recovery phase")
-		}
-		if (r.Phase == "running" || r.Phase == "paused" || r.Phase == "releasing") && (r.Provider.ID == "" || r.TrafficToken == "" || r.EnvdToken == "") {
-			return errors.New("incomplete private E2B recovery credentials")
-		}
-
-		r.Provider.EnvdAccessToken, r.Provider.TrafficAccessToken = r.EnvdToken, r.TrafficToken
-		// An interrupted create never completed gateway readiness. Retire it
-		// rather than exposing a partially configured guest after restart.
-		if r.Phase == "creating" {
-			r.Phase = "deleting"
-		}
-		d.entries[r.ID] = &entry{record: r}
-	}
+	d.entries[r.ID] = &entry{record: r}
 	return nil
 }
 

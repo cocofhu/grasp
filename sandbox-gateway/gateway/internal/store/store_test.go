@@ -3,18 +3,19 @@ package store
 import (
 	"context"
 	"errors"
-	"path/filepath"
+
 	"testing"
 
 	"sandbox-gateway/internal/database"
 	"sandbox-gateway/internal/models"
 
-	"github.com/glebarez/sqlite"
+	"sandbox-gateway/internal/dbtest"
 )
 
 func testStore(t *testing.T) *Store {
 	t.Helper()
-	db, err := database.OpenWithDialector(sqlite.Open(filepath.Join(t.TempDir(), "store.db")))
+	pg, _ := dbtest.Postgres(t)
+	db, err := database.Open(pg)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -108,8 +109,12 @@ func TestListLabelFilter(t *testing.T) {
 
 func TestLabelFilterRejectsMalformedLabels(t *testing.T) {
 	st := testStore(t)
+	// Inject a corrupt stored row independently of admission validation.
 	sb := &models.Sandbox{ID: "bad", LabelsJSON: `{"owner":"matching","bad":null}`}
-	if err := st.Create(t.Context(), sb); err != nil {
+	if err := st.Create(t.Context(), sb); err == nil {
+		t.Fatal("admission accepted malformed labels")
+	}
+	if err := st.db.Create(sb).Error; err != nil {
 		t.Fatal(err)
 	}
 	if got, err := st.List(t.Context(), ListFilter{Labels: map[string]string{"owner": "matching"}}); err == nil || got != nil {
@@ -124,10 +129,19 @@ func TestTransitionStatusYieldsToConcurrentWrites(t *testing.T) {
 	if err := st.Create(ctx, sb); err != nil {
 		t.Fatal(err)
 	}
-	if changed, err := st.TransitionStatus(ctx, "a1", models.StatusStopped, models.StatusRunning, ""); err != nil || changed {
+	stale := *sb
+	stale.Status = models.StatusStopped
+	if changed, err := st.TransitionStatus(ctx, &stale, models.StatusRunning, ""); err != nil || changed {
 		t.Fatalf("stale from-status applied: %v %v", changed, err)
 	}
-	if changed, err := st.TransitionStatus(ctx, "a1", models.StatusRunning, models.StatusError, "gone"); err != nil || !changed {
+	stale = *sb
+	if err := st.Save(ctx, sb); err != nil {
+		t.Fatal(err)
+	}
+	if changed, err := st.TransitionStatus(ctx, &stale, models.StatusError, "stale"); err != nil || changed {
+		t.Fatalf("stale version applied: %v %v", changed, err)
+	}
+	if changed, err := st.TransitionStatus(ctx, sb, models.StatusError, "gone"); err != nil || !changed {
 		t.Fatalf("matching transition not applied: %v %v", changed, err)
 	}
 	got, err := st.Get(ctx, "a1")
@@ -137,10 +151,87 @@ func TestTransitionStatusYieldsToConcurrentWrites(t *testing.T) {
 	if err := st.Delete(ctx, "a1"); err != nil {
 		t.Fatal(err)
 	}
-	if changed, err := st.TransitionStatus(ctx, "a1", models.StatusError, models.StatusRunning, ""); err != nil || changed {
+	if changed, err := st.TransitionStatus(ctx, got, models.StatusRunning, ""); err != nil || changed {
 		t.Fatalf("transition touched a deleted record: %v %v", changed, err)
 	}
 	if _, err := st.Get(ctx, "a1"); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("deleted record resurrected: %v", err)
+	}
+}
+
+func TestDeleteErrorPreservesCancellationVersion(t *testing.T) {
+	st := testStore(t)
+	ctx := t.Context()
+	sb := &models.Sandbox{ID: "cleanup", Status: models.StatusRunning}
+	if err := st.Create(ctx, sb); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.RecordDeleteError(ctx, sb); err == nil {
+		t.Fatal("annotated live workload")
+	}
+	before := *sb
+	sb.Status = models.StatusDeleting
+	if err := st.Save(ctx, sb); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.RecordDeleteError(ctx, &before); err == nil {
+		t.Fatal("accepted stale version")
+	}
+	// Compare stored timestamps at PostgreSQL precision.
+	sb, err := st.Get(ctx, sb.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, diagnostic := range []string{"temporary outage", "version conflict"} {
+		sb.Error = diagnostic
+		if err := st.RecordDeleteError(ctx, sb); err != nil {
+			t.Fatal(err)
+		}
+		got, err := st.Get(ctx, sb.ID)
+		if err != nil || got.Error != diagnostic || !got.UpdatedAt.Equal(sb.UpdatedAt) || got.Status != models.StatusDeleting {
+			t.Fatal("changed cancellation window", err)
+		}
+	}
+	cancelled, stop := context.WithCancel(ctx)
+	stop()
+	if err := st.RecordDeleteError(cancelled, sb); !errors.Is(err, context.Canceled) {
+		t.Fatal("ignored failed write", err)
+	}
+	if err := st.Delete(ctx, sb.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.RecordDeleteError(ctx, sb); err == nil {
+		t.Fatal("annotated retired workload")
+	}
+}
+
+func TestDeleteProgressPreservesVersion(t *testing.T) {
+	ctx := t.Context()
+	st := testStore(t)
+	sb := &models.Sandbox{ID: "one", Status: models.StatusDeleting, SpecJSON: "old"}
+	if err := st.Create(ctx, sb); err != nil {
+		t.Fatal(err)
+	}
+	original, err := st.Get(ctx, sb.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sb.SpecJSON = "confirmed"
+	if err := st.RecordDeleteProgress(ctx, sb); err != nil {
+		t.Fatal(err)
+	}
+	sb.Error = "cleanup failure"
+	if err := st.RecordDeleteError(ctx, sb); err != nil {
+		t.Fatal(err)
+	}
+	after, err := st.Get(ctx, sb.ID)
+	if err != nil || after.SpecJSON != "confirmed" || after.Error != sb.Error || !after.UpdatedAt.Equal(original.UpdatedAt) {
+		t.Fatal("lost deletion progress or changed its deadline", err)
+	}
+	if err := st.Delete(ctx, sb.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.RecordDeleteProgress(ctx, sb); err == nil {
+		t.Fatal("accepted checkpoint after deletion")
 	}
 }

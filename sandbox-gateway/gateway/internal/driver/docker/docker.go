@@ -101,6 +101,9 @@ func (d *Driver) Create(ctx context.Context, spec driver.Spec) (*driver.Handle, 
 		"--add-host", "host.docker.internal:host-gateway",
 		"--shm-size=" + d.shmSize,
 	}
+	if spec.ReinstallID != "" {
+		args = append(args, "--label", "sandbox-gateway.io/reinstall="+spec.ReinstallID)
+	}
 	if id := spec.Labels["grasp.gateway.id"]; id != "" {
 		args = append(args, "--label", "grasp.runner.id="+id)
 	}
@@ -206,7 +209,7 @@ func isNoSuchContainer(err error) bool {
 		return false
 	}
 	msg := strings.ToLower(err.Error())
-	return strings.Contains(msg, "no such container")
+	return strings.Contains(msg, "no such container") || strings.Contains(msg, "no such object")
 }
 
 func (d *Driver) Get(ctx context.Context, id string) (*driver.Handle, error) {
@@ -271,6 +274,14 @@ func parseDockerCreatedAt(s string) time.Time {
 	return time.Time{}
 }
 
+func (d *Driver) ReinstallID(ctx context.Context, id string) (string, error) {
+	out, err := d.run(ctx, 10*time.Second, "inspect", "--format", `{{index .Config.Labels "sandbox-gateway.io/reinstall"}}`, d.containerName(id))
+	if isNoSuchContainer(err) {
+		return "", nil
+	}
+	return strings.TrimSpace(out), err
+}
+
 func (d *Driver) Status(ctx context.Context, id string) (driver.Status, error) {
 	return d.status(ctx, d.containerName(id))
 }
@@ -278,7 +289,7 @@ func (d *Driver) Status(ctx context.Context, id string) (driver.Status, error) {
 func (d *Driver) status(ctx context.Context, name string) (driver.Status, error) {
 	out, err := d.run(ctx, 10*time.Second, "inspect", "--format", "{{.State.Status}}", name)
 	if err != nil {
-		if isNoSuchContainer(err) || strings.Contains(strings.ToLower(err.Error()), "no such object") {
+		if isNoSuchContainer(err) {
 			return driver.StatusNotFound, nil
 		}
 		return "", fmt.Errorf("inspect sandbox status: %w", err)

@@ -8,6 +8,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"os"
 	"path/filepath"
 	"strings"
 	"time"
@@ -30,6 +31,19 @@ func (g *GatewayClient) configureRunner(clients map[string]*GatewayClient) error
 	g.http.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 	g.control = &link.Registry{}
 	g.guests = &link.Registry{}
+	if addr := os.Getenv("GRASP_GATEWAY_ADDR"); addr != "" {
+		if len(clients) > 0 {
+			return errors.New("direct gateway requires one pool per deployment")
+		}
+		host, port, err := net.SplitHostPort(addr)
+		if err != nil || host == "" || port == "" || strings.ContainsAny(host, "/?#@") {
+			return errors.New("invalid internal gateway address")
+		}
+		g.direct = true
+		dial := net.Dialer{Timeout: 5 * time.Second}
+		g.http.Transport = &http.Transport{DisableKeepAlives: true, DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) { return dial.DialContext(ctx, "tcp", addr) }}
+		return nil
+	}
 	// The authority is local to HTTP framing. Dialing never consults DNS,
 	// environment proxies, redirects or a previously published port.
 	g.http.Transport = &http.Transport{DisableKeepAlives: true, DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) { return g.control.Open(ctx, g.id) }}
@@ -58,7 +72,7 @@ func (g *GatewayClient) registerMachine(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	if r.URL.Path == link.RunnerPath {
-		if instance != "" || subtle.ConstantTimeCompare([]byte(child.apiKey), []byte(token)) != 1 {
+		if child.direct || instance != "" || subtle.ConstantTimeCompare([]byte(child.apiKey), []byte(token)) != 1 {
 			http.Error(w, "unauthorized", http.StatusUnauthorized)
 			return
 		}
@@ -95,7 +109,7 @@ func (g *GatewayClient) verifyInstance(ctx context.Context, id, key string) (str
 }
 
 func (g *GatewayClient) waitPeer(ctx context.Context) error {
-	if !g.control.Connected(g.id) {
+	if !g.direct && !g.control.Connected(g.id) {
 		return link.ErrOffline
 	}
 	_, err := g.capabilities(ctx)

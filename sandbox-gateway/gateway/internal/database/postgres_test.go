@@ -65,7 +65,7 @@ func TestPostgresSandboxPersistence(t *testing.T) {
 	if err := st.Create(ctx, sb); err != nil {
 		t.Fatal(err)
 	}
-	changed, err := st.TransitionStatus(ctx, sb.ID, models.StatusCreating, models.StatusRunning, "")
+	changed, err := st.TransitionStatus(ctx, sb, models.StatusRunning, "")
 	if err != nil || !changed {
 		t.Fatalf("sandbox transition: changed=%v err=%v", changed, err)
 	}

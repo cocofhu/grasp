@@ -170,7 +170,9 @@ func (h *Handler) Create(c *gin.Context) {
 	if err != nil {
 		// Input validation errors are client faults.
 		status := http.StatusInternalServerError
-		if errors.Is(err, service.ErrWorkspaceDir) || isClientResourceError(err) {
+		if errors.Is(err, store.ErrClosedReservation) || errors.Is(err, store.ErrDuplicateReservation) {
+			status = http.StatusConflict
+		} else if errors.Is(err, service.ErrWorkspaceDir) || isClientResourceError(err) {
 			status = http.StatusBadRequest
 			log.Warn().Err(err).Msg("create sandbox rejected")
 		} else {
@@ -193,6 +195,24 @@ func isClientResourceError(err error) bool {
 		strings.Contains(msg, "diskGi") ||
 		strings.Contains(msg, "E2B template") ||
 		strings.Contains(msg, "E2B resources")
+}
+
+// CloseReservation acknowledges absence only after excluding late creation.
+func (h *Handler) CloseReservation(c *gin.Context) {
+	var body struct {
+		Installation string `json:"installation" binding:"required"`
+		Name         string `json:"name" binding:"required"`
+	}
+	if err := c.ShouldBindJSON(&body); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+	closed, err := h.svc.CloseReservation(c.Request.Context(), body.Installation, body.Name)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"closed": closed})
 }
 
 // List handles GET /sandboxes.
@@ -238,7 +258,7 @@ func parseLabelQuery(raw []string) (map[string]string, error) {
 
 // Get handles GET /sandboxes/:id.
 func (h *Handler) Get(c *gin.Context) {
-	sb, err := h.svc.Get(c.Param("id"))
+	sb, err := h.svc.Poll(c.Request.Context(), c.Param("id"))
 	if err != nil {
 		h.notFoundOr500(c, err)
 		return
@@ -348,6 +368,10 @@ func (h *Handler) Reinstall(c *gin.Context) {
 	}
 
 	if err := h.svc.Reinstall(c.Request.Context(), c.Param("id"), preserve); err != nil {
+		if errors.Is(err, service.ErrReinstallRejected) {
+			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+			return
+		}
 		h.notFoundOr500(c, err)
 		return
 	}
@@ -409,6 +433,18 @@ func (h *Handler) LastExit(c *gin.Context) {
 }
 
 func (h *Handler) notFoundOr500(c *gin.Context, err error) {
+	if errors.Is(err, service.ErrRestoreInputs) {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+	if errors.Is(err, service.ErrRestorePending) {
+		c.JSON(http.StatusServiceUnavailable, gin.H{"error": err.Error(), "error_code": "restore_pending"})
+		return
+	}
+	if errors.Is(err, service.ErrDeleteAwaitingCreate) {
+		c.JSON(http.StatusServiceUnavailable, gin.H{"error": err.Error(), "error_code": "delete_pending"})
+		return
+	}
 	if errors.Is(err, driver.ErrPausePending) {
 		c.JSON(http.StatusServiceUnavailable, gin.H{"error": driver.ErrPausePending.Error(), "error_code": driver.PausePendingCode})
 		return

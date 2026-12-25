@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -165,6 +166,28 @@ func parseOrigin(value string) (*url.URL, error) {
 	u.Path = ""
 	u.RawPath = ""
 	return u, nil
+}
+
+// sandboxOriginID describes the configured proxy using its effective port.
+// An empty origin selects the provider's per-sandbox domain. Keep IPv6
+// zone identifiers case sensitive and do not change the outbound URL.
+func (c *Client) sandboxOriginID() string {
+	u := c.sandboxOrigin
+	if u == nil {
+		return ""
+	}
+	host := u.Hostname()
+	if !strings.Contains(host, ":") {
+		host = strings.ToLower(host)
+	}
+	port, _ := strconv.Atoi(u.Port()) // parseOrigin has validated any explicit port.
+	if port == 0 {
+		port = 443
+		if u.Scheme == "http" {
+			port = 80
+		}
+	}
+	return u.Scheme + "://" + net.JoinHostPort(host, strconv.Itoa(port))
 }
 
 func validProviderDomain(domain string) bool {

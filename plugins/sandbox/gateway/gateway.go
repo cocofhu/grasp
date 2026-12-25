@@ -33,6 +33,7 @@ type RuntimeServices interface {
 // control link. Runtime services use a separate, allocation-bound link.
 type GatewayClient struct {
 	control          *link.Registry
+	direct           bool
 	guests           *link.Registry
 	apiKey           string // Authorization: Bearer <key>; empty = no auth header
 	http             *http.Client

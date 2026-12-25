@@ -103,8 +103,8 @@ func TestDatabaseDriverSelection(t *testing.T) {
 	}{
 		{"default", "", "", true},
 		{"PostgreSQL keywords", "driver: postgres", "host=db dbname=gateway", true},
-		{"MySQL DSN", "driver: mysql", "user:pass@tcp(db:3306)/gateway", true},
-		{"MySQL fields", "driver: mysql, host: db, user: user, name: gateway", "", true},
+		{"MySQL DSN", "driver: mysql", "user:pass@tcp(db:3306)/gateway", false},
+		{"MySQL fields", "driver: mysql, host: db, user: user, name: gateway", "", false},
 		{"implicit PostgreSQL", "", "postgres://user@db/gateway", true},
 		{"reject SQLite", "driver: sqlite", "", false},
 		{"SQLite with DSN", "driver: sqlite", "user:pass@tcp(db:3306)/gateway", false},
@@ -164,7 +164,7 @@ func TestRemovedEnvironmentNamesTheirReplacement(t *testing.T) {
 func TestBackendYAMLAndEnvironment(t *testing.T) {
 	t.Setenv("SBGW_DRIVER", "kubernetes")
 	for k, v := range map[string]string{
-		"SBGW_DB_DRIVER": "mysql", "SBGW_DB_HOST": "db", "SBGW_DB_PORT": "3307", "SBGW_DB_USER": "user", "SBGW_DB_PASSWORD": "test-password", "SBGW_DB_NAME": "name",
+		"SBGW_DB_DRIVER": "postgres", "SBGW_DB_DSN": "postgres://user@db/name",
 		"SBGW_API_KEYS": "first, second, ,third", "SBGW_K8S_IMAGE": "custom:image", "SBGW_K8S_IN_CLUSTER": "true", "SBGW_K8S_KUBECONFIG": "/kube", "SBGW_K8S_NAMESPACE": "custom", "SBGW_K8S_STORAGE_CLASS": "fast", "SBGW_K8S_IMAGE_PULL_POLICY": "Always",
 		"SBGW_ORPHAN_GC_ENABLED": "true", "SBGW_ORPHAN_GC_INTERVAL_SEC": "60", "SBGW_ORPHAN_GC_MIN_AGE_SEC": "0", "SBGW_FINALIZE_TIMEOUT_SEC": "100", "SBGW_LOG_LEVEL": "info", "SBGW_LOG_PRETTY": "false", "SBGW_CONFIG": "unused",
 	} {
@@ -183,7 +183,7 @@ kubernetes:
 	if err != nil {
 		t.Fatal(err)
 	}
-	if c.DefaultImage() != "custom:image" || c.Database.Driver != "mysql" || c.Database.Port != 3307 || len(c.Auth.APIKeys) != 3 {
+	if c.DefaultImage() != "custom:image" || c.Database.Driver != "postgres" || c.Database.DSN != "postgres://user@db/name" || len(c.Auth.APIKeys) != 3 {
 		t.Fatal("environment overlay failed")
 	}
 	if c.Kubernetes.CPURequestCores != 0 || c.Kubernetes.MemoryRequestMB != 0 || c.Kubernetes.Resources.Default.DiskGi != 50 || c.Kubernetes.PVCAnnotations["example.com/owner"] != "gateway" {
@@ -327,5 +327,12 @@ func TestKubernetesRoleAllowsReleaseAndRecovery(t *testing.T) {
 			t.Error("Runner does not need a secret inventory or sandbox Services")
 		}
 		return
+	}
+}
+
+func TestRemovedE2BDirectoryNamesSharedSettings(t *testing.T) {
+	t.Setenv("SBGW_E2B_STATE_DIR", "/unused")
+	if _, err := Load(""); err == nil || !strings.Contains(err.Error(), "SBGW_STATE_KEY") {
+		t.Fatal(err)
 	}
 }

@@ -96,7 +96,6 @@ type E2BConfig struct {
 	APIURL               string                       `yaml:"apiURL"`
 	SandboxURL           string                       `yaml:"sandboxURL"`
 	APIKey               string                       `yaml:"apiKey" json:"-"`
-	StateDir             string                       `yaml:"stateDir"`
 	BootTimeoutSeconds   int                          `yaml:"bootTimeoutSeconds"`
 	LeaseSeconds         int                          `yaml:"leaseSeconds"`
 	RenewIntervalSeconds int                          `yaml:"renewIntervalSeconds"`

@@ -180,7 +180,6 @@ driver: e2b
 e2b:
   dialect: tencent-ags
   apiURL: https://api.ap-guangzhou.tencentags.com
-  stateDir: /data/e2b
   defaultTemplate: standard
   templates:
     standard: {templateID: sdt-xxxxxxxx, cpuCores: 4, memoryMB: 8192, diskGi: 19}
@@ -195,12 +194,16 @@ Create a permission-restricted env file outside the repository (for example `/ab
 GRASP_CONFIG=/absolute/private/grasp.yaml
 E2B_GATEWAY_CONFIG=/absolute/private/gateway.ags.yaml
 E2B_API_KEY=<AGS-API-key>
+SBGW_REDIS_URL=redis://redis.example.internal:6379/0
+SBGW_STATE_KEY=replace-with-base64-encoded-32-byte-key
 GRASP_RUNNER_SECRET=replace-with-random-32-byte-secret
 GRASP_RUNNER_SERVERS=https://grasp.example.com
 GRASP_SECRETS_KEY=<stable-encryption-key>
 GRASP_PUBLIC_ADVERTISE=https://grasp.example.com
 GRASP_MCP_ADVERTISE=https://grasp-callback.example.com
 ```
+
+Use a Redis instance reachable from the gateway. Generate a dedicated state key once per pool with `openssl rand -base64 32` and keep a separate backup. All gateway replicas in a pool must use the same key, Redis URL and PostgreSQL database. Compose sets `SBGW_DB_DSN` for the gateway. Set it explicitly for a standalone deployment.
 
 - `E2B_API_KEY` holds the AGS API key used by the gateway.
 - `GRASP_MCP_ADVERTISE` must be an internet-reachable HTTPS URL exposing only `/mcp/`, `/sandbox-inject/`, and `GET /embed-api/origin/<sessionId>`; see [E2B deployment boundary](/en/help/deploy-e2b/#boundary).
@@ -209,9 +212,10 @@ GRASP_MCP_ADVERTISE=https://grasp-callback.example.com
 Start the stack and issue an installation code:
 
 ```bash
-docker compose --env-file /absolute/private/grasp-ags.env -f compose.e2b.yaml config --quiet
-docker compose --env-file /absolute/private/grasp-ags.env -f compose.e2b.yaml up -d --build
-docker compose --env-file /absolute/private/grasp-ags.env -f compose.e2b.yaml exec -T server /app/grasp-server setup-code
+bash deploy/postgres/credentials.sh /absolute/private/postgres.env
+docker compose --env-file /absolute/private/grasp-ags.env --env-file /absolute/private/postgres.env -f compose.e2b.yaml config --quiet
+docker compose --env-file /absolute/private/grasp-ags.env --env-file /absolute/private/postgres.env -f compose.e2b.yaml up -d --build
+docker compose --env-file /absolute/private/grasp-ags.env --env-file /absolute/private/postgres.env -f compose.e2b.yaml exec -T server /app/grasp-server setup-code
 ```
 
 Create the initial admin using the installation code in the web UI. To route sessions to the desktop template, configure `profile: desktop` on `sandbox.runners[]`.
@@ -234,7 +238,7 @@ The template probe does not replace end-to-end verification. Launch a Conversati
 - To upgrade the environment image, push a new tag (never overwrite an existing tag), publish with a new `--tool-name`, update `templateID` in the gateway YAML, and restart the gateway.
 - Retain the previous sandbox tool so rolling back requires only restoring the previous `templateID`; existing sandboxes continue unaffected.
 - For a gradual rollout, deploy a separate Runner and select it for new allocations with `sandbox.default_runner`.
-- For multi-region deployments, precache and create tools per region and run one gateway per region with distinct `apiURL` and `stateDir`.
+- For multi-region deployments, precache and create tools per region and run one gateway per region with a separate `apiURL`, gateway database and state key.
 - Delete retired tools and precaches in the AGS console; precaches still referenced by active sandboxes are protected against deletion.
 
 Billing covers AGS CPU/memory runtime and storage, with paused sandboxes, precache, and registry billed separately; see [Tencent Cloud billing](https://cloud.tencent.com/document/product/1814/133249).

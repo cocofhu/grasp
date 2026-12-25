@@ -202,7 +202,6 @@ driver: e2b
 e2b:
   dialect: tencent-ags
   apiURL: https://api.ap-guangzhou.tencentags.com
-  stateDir: /data/e2b
   templates:
     standard: {templateID: sdt-xxxxxxxx, cpuCores: 4, memoryMB: 8192, diskGi: 19}
 ```
@@ -257,7 +256,6 @@ driver: e2b
 e2b:
   apiURL: https://api.e2b.example.com
   sandboxURL: https://sandbox.e2b.example.com
-  stateDir: /data/e2b
   templates:
     standard:
       templateID: replace-with-resolved-template-id
@@ -288,6 +286,8 @@ e2b:
 GRASP_CONFIG=/absolute/private/grasp.yaml
 E2B_GATEWAY_CONFIG=/absolute/private/gateway.e2b.yaml
 E2B_API_KEY=replace-with-provider-key
+SBGW_REDIS_URL=redis://redis.example.internal:6379/0
+SBGW_STATE_KEY=replace-with-base64-encoded-32-byte-key
 GRASP_RUNNER_SECRET=replace-with-random-32-byte-secret
 GRASP_RUNNER_SERVERS=https://grasp.example.com
 GRASP_STORAGE_S3_BUCKET=grasp
@@ -318,13 +318,13 @@ docker compose --env-file /absolute/private/grasp-e2b.env --env-file /absolute/p
 Grasp 就绪后，使用相同的 Compose 环境文件和配置文件，执行 `exec -T server /app/grasp-server setup-code`。在网页使用安装码创建首位管理员。新部署使用空卷。Gateway 从自己的数据库获取 E2B 资源归属。
 
 
-直接部署二进制时，按 [Runner 部署说明](../../RUNNER.md) 配置连接，使用 `-config gateway.e2b.yaml` 和 `CONFIG_PATH=grasp.yaml`。可用的 provider 环境变量有 `SBGW_E2B_API_KEY`、`SBGW_E2B_API_URL`、`SBGW_E2B_SANDBOX_URL`、`SBGW_E2B_DIALECT` 和 `SBGW_E2B_STATE_DIR`。完整字段、默认值和优先级见 [配置总览](../../../CONFIGURATION.md#e2b-字段与默认值)。
+直接部署二进制时，按 [Runner 部署说明](../../RUNNER.md) 配置连接，使用 `-config gateway.e2b.yaml` 和 `CONFIG_PATH=grasp.yaml`。可用的 provider 环境变量有 `SBGW_E2B_API_KEY`、`SBGW_E2B_API_URL`、`SBGW_E2B_SANDBOX_URL`、`SBGW_E2B_DIALECT` 、`SBGW_STATE_KEY` 和 `SBGW_REDIS_URL`。完整字段、默认值和优先级见 [配置总览](../../../CONFIGURATION.md#e2b-字段与默认值)。
 
 首次部署应在目标 provider 上验证创建、暂停/恢复、SSH、文件、Agent/MCP 往返、IDE、预览及 CDP/noVNC。模板构建探针不替代这些运行验证。
 
 ## 状态与生命周期
 
-`e2b-gateway-data` 保存 `/data/e2b` 私有恢复记录。恢复记录包含连接 private guest 所需的 envd 和 traffic 凭据，目录权限是 `0700`、记录是 `0600`，须作为凭据备份与保护。不要公开挂载、提交到仓库、输出内容，或用 `docker compose down -v` 删除后期待恢复。Gateway 重启会恢复同一批 loopback 端口。端口被其他进程占用时会报错。恢复卷与两个数据库应一并保留。
+E2B 恢复记录和访问凭证保存在 Gateway 的 PostgreSQL 数据库中。创建独立的 32 字节密钥（例如运行 `openssl rand -base64 32`）并通过 `SBGW_STATE_KEY` 注入。用 `SBGW_REDIS_URL` 配置 Redis。请分别备份数据库和该密钥。缺少密钥会导致已有沙箱无法重新连接。
 
 gateway 恢复 guest、连接凭据和 Runtime 绑定，Grasp 保留原沙箱记录。内存快照不等于网络连接快照，终端、模型请求和 Agent 控制连接仍需重建，不承诺正在进行的网络请求无缝继续。
 

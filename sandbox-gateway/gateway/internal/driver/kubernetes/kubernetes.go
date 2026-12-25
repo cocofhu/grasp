@@ -2,11 +2,14 @@ package kubernetes
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
+	"net"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"sandbox-gateway/internal/driver"
@@ -19,14 +22,19 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/labels"
 	"k8s.io/client-go/kubernetes"
+	"k8s.io/client-go/metadata"
 	"k8s.io/client-go/rest"
 	"k8s.io/client-go/tools/clientcmd"
 )
 
 const (
-	managedByLabel   = "grasp-gateway"
-	sandboxContainer = "sandbox"
-	defaultLogsTail  = 5000
+	secretResource      = "secrets"
+	volumeResource      = "persistentvolumeclaims"
+	createAnnotation    = "sandbox-gateway.io/create"
+	reinstallAnnotation = "sandbox-gateway.io/reinstall"
+	managedByLabel      = "grasp-gateway"
+	sandboxContainer    = "sandbox"
+	defaultLogsTail     = 5000
 )
 
 // podLogReader reads a pod container log stream (overridable in unit tests).
@@ -54,9 +62,12 @@ type Options struct {
 }
 
 type Driver struct {
-	cs         kubernetes.Interface
-	opts       Options
-	getPodLogs podLogReader
+	cs             kubernetes.Interface
+	secretMetadata metadata.ResourceInterface
+	opts           Options
+	getPodLogs     podLogReader
+	apiServer      string
+	boundUID       atomic.Pointer[string]
 }
 
 // New builds a kubernetes driver from a kubeconfig or in-cluster config.
@@ -70,7 +81,14 @@ func New(o Options) (*Driver, error) {
 	if err != nil {
 		return nil, fmt.Errorf("create k8s client: %w", err)
 	}
-	return NewFromClient(cs, o), nil
+	meta, err := metadata.NewForConfig(cfg)
+	if err != nil {
+		return nil, err
+	}
+	d := NewFromClient(cs, o)
+	d.secretMetadata = meta.Resource(corev1.SchemeGroupVersion.WithResource(secretResource)).Namespace(o.Namespace)
+	d.apiServer = cfg.Host
+	return d, nil
 }
 
 // NewFromClient builds a Driver over an existing client (used by unit tests
@@ -142,6 +160,38 @@ func loadConfig(o Options) (*rest.Config, error) {
 
 func (d *Driver) Name() string { return "kubernetes" }
 
+func (d *Driver) Target() driver.Target {
+	return driver.Target{Kind: d.Name(), Endpoint: d.apiServer, Namespace: d.opts.Namespace, NamespaceIdentity: d}
+}
+
+func (d *Driver) NamespaceUID(ctx context.Context) (string, error) {
+	bounded, cancel := context.WithTimeout(ctx, 8*time.Second)
+	defer cancel()
+	ns, err := d.cs.CoreV1().Namespaces().Get(bounded, d.opts.Namespace, metav1.GetOptions{})
+	if err != nil {
+		return "", fmt.Errorf("read sandbox namespace identity: %w", err)
+	}
+	if ns.UID == "" || ns.DeletionTimestamp != nil {
+		return "", fmt.Errorf("sandbox namespace %q has no active identity", d.opts.Namespace)
+	}
+	// ValidateStore reads the UID before admission starts. Pin that identity
+	// for the lifetime of this client, including detached allocation steps.
+	uid := string(ns.UID)
+	d.boundUID.CompareAndSwap(nil, &uid)
+	if *d.boundUID.Load() != uid {
+		return "", fmt.Errorf("sandbox namespace %q was replaced", ns.Name)
+	}
+	return uid, nil
+}
+
+func (d *Driver) checkBoundNamespace(ctx context.Context) error {
+	if d.boundUID.Load() == nil {
+		return nil
+	}
+	_, err := d.NamespaceUID(ctx)
+	return err
+}
+
 func (d *Driver) resourceName(id string) string { return d.opts.NamePrefix + id }
 func (d *Driver) secretName(id string) string   { return d.opts.NamePrefix + id + "-env" }
 func (d *Driver) pvcName(id string) string      { return d.opts.NamePrefix + id + "-data" }
@@ -161,6 +211,24 @@ func (d *Driver) managedBy() string {
 }
 
 func (d *Driver) Create(ctx context.Context, spec driver.Spec) (*driver.Handle, error) {
+	return d.CreateTracked(ctx, spec, nil)
+}
+
+type writeCheckpoint func(resource, uid string) error
+
+func (d *Driver) checkpointPrerequisite(ctx context.Context, save writeCheckpoint, resource, uid string) error {
+	if save == nil {
+		return nil
+	}
+	if err := save(resource, uid); err != nil {
+		return err
+	}
+	// A database round trip separates the inventory read from the write.
+	return d.checkBoundNamespace(ctx)
+}
+
+func (d *Driver) CreateTracked(ctx context.Context, spec driver.Spec, checkpoint func(string, string) error) (*driver.Handle, error) {
+	save := writeCheckpoint(checkpoint)
 	ns := d.opts.Namespace
 	id := spec.ID
 	res := d.resolveResources(spec.Resources)
@@ -181,14 +249,21 @@ func (d *Driver) Create(ctx context.Context, spec driver.Spec) (*driver.Handle, 
 		return nil, err
 	}
 	if err := step("ensure_secret", func() error {
-		return d.ensureSecret(ctx, id, injectConfigEnv(spec.Env, spec.Config))
+		return d.ensureSecretTracked(ctx, spec, save)
 	}); err != nil {
 		return nil, err
 	}
-	if err := step("ensure_pvc", func() error { return d.ensurePVC(ctx, id, res.DiskGi) }); err != nil {
+	if err := step("ensure_pvc", func() error { return d.ensurePVCTracked(ctx, spec, res.DiskGi, save) }); err != nil {
 		return nil, err
 	}
-	if err := step("ensure_deployment", func() error { return d.ensureDeployment(ctx, spec, res) }); err != nil {
+	if err := step("ensure_deployment", func() error {
+		if save != nil {
+			if err := save("", ""); err != nil {
+				return err
+			}
+		}
+		return d.ensureDeployment(ctx, spec, res)
+	}); err != nil {
 		return nil, err
 	}
 	return &driver.Handle{ID: id, Name: d.resourceName(id), Namespace: ns, Status: driver.StatusPending}, nil
@@ -279,6 +354,14 @@ func namespaceLabels() map[string]string {
 func (d *Driver) ensureNamespace(ctx context.Context, ns string) error {
 	want := namespaceLabels()
 	existing, err := d.cs.CoreV1().Namespaces().Get(ctx, ns, metav1.GetOptions{})
+	if bound := d.boundUID.Load(); bound != nil {
+		if err != nil {
+			return err
+		}
+		if existing.DeletionTimestamp != nil || string(existing.UID) != *bound {
+			return fmt.Errorf("sandbox namespace %q no longer matches the bound pool", ns)
+		}
+	}
 	if err == nil {
 		if existing.Labels == nil {
 			existing.Labels = map[string]string{}
@@ -331,27 +414,110 @@ func injectConfigEnv(env map[string]string, cfg *driver.ConfigInject) map[string
 	return out
 }
 
-func (d *Driver) ensureSecret(ctx context.Context, id string, env map[string]string) error {
-	name := d.secretName(id)
-	data := map[string]string{}
-	for k, v := range env {
-		data[k] = v
+func operationAnnotations(spec driver.Spec) map[string]string {
+	if spec.ReinstallID != "" {
+		return map[string]string{reinstallAnnotation: spec.ReinstallID}
 	}
-	sec := &corev1.Secret{
-		ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: d.opts.Namespace, Labels: d.selector(id)},
-		StringData: data,
+	if spec.CreateID != "" {
+		return map[string]string{createAnnotation: spec.CreateID}
 	}
-	_, err := d.cs.CoreV1().Secrets(d.opts.Namespace).Create(ctx, sec, metav1.CreateOptions{})
-	if apierrors.IsAlreadyExists(err) {
-		_, err = d.cs.CoreV1().Secrets(d.opts.Namespace).Update(ctx, sec, metav1.UpdateOptions{})
-	}
-	return err
+	return nil
 }
 
-func (d *Driver) ensurePVC(ctx context.Context, id string, diskGi int64) error {
+// Only classify errors returned by the write itself. A failed lookup, a
+// policy rejection or a validation error cannot hide an accepted write.
+func writeResult(spec driver.Spec, resource string, err error) error {
+	if err == nil || (spec.CreateID == "" && spec.ReinstallID == "") {
+		return err
+	}
+	var status apierrors.APIStatus
+	var transport net.Error
+	if errors.As(err, &status) {
+		if status.Status().Code < 500 && !apierrors.IsTimeout(err) {
+			return err
+		}
+	} else if resource != "" && !errors.As(err, &transport) && !errors.Is(err, context.Canceled) &&
+		!errors.Is(err, io.EOF) && !errors.Is(err, io.ErrUnexpectedEOF) {
+		return err
+	}
+	if resource != "" {
+		return &driver.PendingWrite{Resource: resource, Cause: err}
+	}
+	return errors.Join(driver.ErrCreateUncertain, err)
+}
+
+func (d *Driver) ensureSecret(ctx context.Context, spec driver.Spec) error {
+	return d.ensureSecretTracked(ctx, spec, nil)
+}
+
+func (d *Driver) ensureSecretTracked(ctx context.Context, spec driver.Spec, save writeCheckpoint) error {
+	id := spec.ID
+	if err := d.checkBoundNamespace(ctx); err != nil {
+		return err
+	}
+	name := d.secretName(id)
+	sec := &corev1.Secret{
+		ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: d.opts.Namespace, Labels: d.selector(id), Annotations: operationAnnotations(spec)},
+		StringData: injectConfigEnv(spec.Env, spec.Config),
+	}
+	secrets := d.cs.CoreV1().Secrets(d.opts.Namespace)
+	// A retried cold allocation may reuse the previous Secret. Prefer a
+	// conditional update so an ambiguous POST cannot mask the old object.
+	if spec.CreateID != "" {
+		current, err := secrets.Get(ctx, name, metav1.GetOptions{})
+		if err == nil {
+			return d.updateSecret(ctx, spec, sec, current, save)
+		}
+		if !apierrors.IsNotFound(err) {
+			return err
+		}
+	}
+	if err := d.checkpointPrerequisite(ctx, save, secretResource, ""); err != nil {
+		return err
+	}
+	_, err := secrets.Create(ctx, sec, metav1.CreateOptions{})
+	if !apierrors.IsAlreadyExists(err) {
+		return writeResult(spec, secretResource, err)
+	}
+	current, err := secrets.Get(ctx, name, metav1.GetOptions{})
+	if err != nil {
+		return err
+	}
+	return d.updateSecret(ctx, spec, sec, current, save)
+}
+
+func (d *Driver) updateSecret(ctx context.Context, spec driver.Spec, sec, current *corev1.Secret, save writeCheckpoint) error {
+	if !d.owns(current, spec.ID) || !originalResource(spec, secretResource, current) {
+		return errors.New("cannot update a different sandbox secret")
+	}
+	sec.ResourceVersion, sec.UID = current.ResourceVersion, current.UID
+	if err := d.checkpointPrerequisite(ctx, save, secretResource, string(current.UID)); err != nil {
+		return err
+	}
+	_, err := d.cs.CoreV1().Secrets(d.opts.Namespace).Update(ctx, sec, metav1.UpdateOptions{})
+	result := writeResult(spec, secretResource, err)
+	var pending *driver.PendingWrite
+	if errors.As(result, &pending) {
+		pending.UID = string(current.UID)
+	}
+	return result
+}
+
+func (d *Driver) ensurePVC(ctx context.Context, spec driver.Spec, diskGi int64) error {
+	return d.ensurePVCTracked(ctx, spec, diskGi, nil)
+}
+
+func (d *Driver) ensurePVCTracked(ctx context.Context, spec driver.Spec, diskGi int64, save writeCheckpoint) error {
+	id := spec.ID
+	if err := d.checkBoundNamespace(ctx); err != nil {
+		return err
+	}
 	name := d.pvcName(id)
-	_, err := d.cs.CoreV1().PersistentVolumeClaims(d.opts.Namespace).Get(ctx, name, metav1.GetOptions{})
+	current, err := d.cs.CoreV1().PersistentVolumeClaims(d.opts.Namespace).Get(ctx, name, metav1.GetOptions{})
 	if err == nil {
+		if !d.owns(current, id) || !originalResource(spec, volumeResource, current) {
+			return errors.New("cannot reuse another installation's volume")
+		}
 		return nil
 	}
 	if !apierrors.IsNotFound(err) {
@@ -376,18 +542,34 @@ func (d *Driver) ensurePVC(ctx context.Context, id string, diskGi int64) error {
 			},
 		},
 	}
+	for key, value := range operationAnnotations(spec) {
+		if pvc.Annotations == nil {
+			pvc.Annotations = make(map[string]string)
+		}
+		pvc.Annotations[key] = value
+	}
 	if d.opts.StorageClass != "" {
 		sc := d.opts.StorageClass
 		pvc.Spec.StorageClassName = &sc
 	}
+	if err := d.checkpointPrerequisite(ctx, save, volumeResource, ""); err != nil {
+		return err
+	}
 	_, err = d.cs.CoreV1().PersistentVolumeClaims(d.opts.Namespace).Create(ctx, pvc, metav1.CreateOptions{})
 	if apierrors.IsAlreadyExists(err) {
-		return nil
+		current, err = d.cs.CoreV1().PersistentVolumeClaims(d.opts.Namespace).Get(ctx, name, metav1.GetOptions{})
+		if err == nil && (!d.owns(current, id) || !originalResource(spec, volumeResource, current)) {
+			return errors.New("cannot reuse another installation's volume")
+		}
+		return err
 	}
-	return err
+	return writeResult(spec, volumeResource, err)
 }
 
 func (d *Driver) ensureDeployment(ctx context.Context, spec driver.Spec, resLimits driver.Resources) error {
+	if err := d.checkBoundNamespace(ctx); err != nil {
+		return err
+	}
 	id := spec.ID
 	name := d.resourceName(id)
 	labels := d.selector(id)
@@ -450,15 +632,17 @@ func (d *Driver) ensureDeployment(ctx context.Context, spec driver.Spec, resLimi
 			},
 		},
 	}
+	dep.Spec.Template.Annotations = operationAnnotations(spec)
 	if d.opts.ImagePullSecret != "" {
 		dep.Spec.Template.Spec.ImagePullSecrets = []corev1.LocalObjectReference{{Name: d.opts.ImagePullSecret}}
 	}
 
 	_, err := d.cs.AppsV1().Deployments(d.opts.Namespace).Create(ctx, dep, metav1.CreateOptions{})
-	if apierrors.IsAlreadyExists(err) {
+	// Never stamp a new operation ID onto an existing Deployment.
+	if apierrors.IsAlreadyExists(err) && spec.ReinstallID == "" && spec.CreateID == "" {
 		_, err = d.cs.AppsV1().Deployments(d.opts.Namespace).Update(ctx, dep, metav1.UpdateOptions{})
 	}
-	return err
+	return writeResult(spec, "", err)
 }
 
 func (d *Driver) Start(ctx context.Context, id string) error {
@@ -476,6 +660,9 @@ func (d *Driver) Stop(ctx context.Context, id string) error {
 }
 
 func (d *Driver) scale(ctx context.Context, id string, replicas int32) error {
+	if err := d.checkBoundNamespace(ctx); err != nil {
+		return err
+	}
 	name := d.resourceName(id)
 	dep, err := d.cs.AppsV1().Deployments(d.opts.Namespace).Get(ctx, name, metav1.GetOptions{})
 	if err != nil {
@@ -486,48 +673,67 @@ func (d *Driver) scale(ctx context.Context, id string, replicas int32) error {
 	return err
 }
 
+func (d *Driver) ReinstallID(ctx context.Context, id string) (string, error) {
+	if err := d.checkBoundNamespace(ctx); err != nil {
+		return "", err
+	}
+	dep, err := d.cs.AppsV1().Deployments(d.opts.Namespace).Get(ctx, d.resourceName(id), metav1.GetOptions{})
+	if apierrors.IsNotFound(err) {
+		return "", nil
+	}
+	if err != nil {
+		return "", err
+	}
+	if dep.DeletionTimestamp != nil || !d.owns(dep, id) || !labels.SelectorFromSet(d.selector(id)).Matches(labels.Set(dep.Spec.Template.Labels)) {
+		return "", nil
+	}
+	return dep.Spec.Template.Annotations[reinstallAnnotation], nil
+}
+
 // Reinstall rebuilds the Deployment (and optionally the data PVC), keeping
 // on this driver; ConfigInject rides through env/SANDBOX_INJECT on recreate.
 func (d *Driver) Reinstall(ctx context.Context, spec driver.Spec, preserveData bool) error {
-	id := spec.ID
-	res := d.resolveResources(spec.Resources)
-
-	if err := d.deleteDeployment(ctx, id); err != nil {
-		return fmt.Errorf("delete deployment: %w", err)
-	}
-	if !preserveData {
-		if err := d.deletePVC(ctx, id); err != nil {
-			return fmt.Errorf("delete pvc: %w", err)
-		}
-	}
-
-	if err := d.ensureSecret(ctx, id, injectConfigEnv(spec.Env, spec.Config)); err != nil {
-		return err
-	}
-	if err := d.ensurePVC(ctx, id, res.DiskGi); err != nil {
-		return err
-	}
-	if err := d.ensureDeployment(ctx, spec, res); err != nil {
-		return err
-	}
-	return nil
+	return d.reinstall(ctx, spec, preserveData, nil, nil)
 }
 
-func (d *Driver) deleteDeployment(ctx context.Context, id string) error {
+func (d *Driver) deleteDeployment(ctx context.Context, id string, write checkedObjects) error {
 	ns := d.opts.Namespace
 	name := d.resourceName(id)
 	fg := metav1.DeletePropagationForeground
-	err := d.cs.AppsV1().Deployments(ns).Delete(ctx, name, metav1.DeleteOptions{PropagationPolicy: &fg})
+	deployments := d.cs.AppsV1().Deployments(ns)
+	dep, err := write.lookup("", func() (metav1.Object, error) {
+		return deployments.Get(ctx, name, metav1.GetOptions{})
+	})
+	if err != nil || dep == nil {
+		return ignoreNotFound(err)
+	}
+	opts, err := d.deletionOptions(ctx, id, dep)
+	if err != nil {
+		return err
+	}
+	opts.PropagationPolicy = &fg
+	err = deployments.Delete(ctx, name, opts)
 	if err != nil && !apierrors.IsNotFound(err) {
 		return err
 	}
 	return d.waitDeploymentGone(ctx, name, 2*time.Minute)
 }
 
-func (d *Driver) deletePVC(ctx context.Context, id string) error {
+func (d *Driver) deletePVC(ctx context.Context, id string, write checkedObjects) error {
 	ns := d.opts.Namespace
 	name := d.pvcName(id)
-	err := d.cs.CoreV1().PersistentVolumeClaims(ns).Delete(ctx, name, metav1.DeleteOptions{})
+	volumes := d.cs.CoreV1().PersistentVolumeClaims(ns)
+	pvc, err := write.lookup(volumeResource, func() (metav1.Object, error) {
+		return volumes.Get(ctx, name, metav1.GetOptions{})
+	})
+	if err != nil || pvc == nil {
+		return ignoreNotFound(err)
+	}
+	opts, err := d.deletionOptions(ctx, id, pvc)
+	if err != nil {
+		return err
+	}
+	err = volumes.Delete(ctx, name, opts)
 	if err != nil && !apierrors.IsNotFound(err) {
 		return err
 	}
@@ -585,6 +791,27 @@ func (d *Driver) Get(ctx context.Context, id string) (*driver.Handle, error) {
 	return h, nil
 }
 
+// Use metadata only for inventory. The injected client used by tests has
+// no separate metadata transport.
+func (d *Driver) listSecretMetadata(ctx context.Context, opts metav1.ListOptions) ([]metav1.PartialObjectMetadata, error) {
+	if d.secretMetadata != nil {
+		items, err := d.secretMetadata.List(ctx, opts)
+		if err != nil {
+			return nil, err
+		}
+		return items.Items, nil
+	}
+	secrets, err := d.cs.CoreV1().Secrets(d.opts.Namespace).List(ctx, opts)
+	if err != nil {
+		return nil, err
+	}
+	items := make([]metav1.PartialObjectMetadata, len(secrets.Items))
+	for i := range secrets.Items {
+		items[i].ObjectMeta = secrets.Items[i].ObjectMeta
+	}
+	return items, nil
+}
+
 func (d *Driver) List(ctx context.Context) ([]*driver.Handle, error) {
 	sel := "app.kubernetes.io/managed-by=" + d.managedBy()
 	ns := d.opts.Namespace
@@ -599,6 +826,22 @@ func (d *Driver) List(ctx context.Context) ([]*driver.Handle, error) {
 	pvcs, err := d.cs.CoreV1().PersistentVolumeClaims(ns).List(ctx, opts)
 	if err != nil {
 		return nil, err
+	}
+
+	// Secret-only discovery is optional. Bound it independently so a stalled
+	// metadata endpoint cannot consume the time needed to verify and remove
+	// the Deployment and volume candidates already collected.
+	budget := 5 * time.Second
+	if deadline, ok := ctx.Deadline(); ok {
+		budget = min(budget, time.Until(deadline)/5)
+	}
+	metadataCtx, cancel := context.WithTimeout(ctx, budget)
+	secrets, secretErr := d.listSecretMetadata(metadataCtx, opts)
+	cancel()
+	if apierrors.IsForbidden(secretErr) {
+		// Minimal roles can still confirm named Secrets on every delete.
+		log.Debug().Str("namespace", ns).Msg("Secret-only orphan discovery unavailable")
+		secretErr = nil
 	}
 
 	byID := map[string]*driver.Handle{}
@@ -647,14 +890,26 @@ func (d *Driver) List(ctx context.Context) ([]*driver.Handle, error) {
 		remember(id, d.resourceName(id), "", pvc.CreationTimestamp.Time)
 	}
 
+	for i := range secrets {
+		secret := &secrets[i]
+		id := secret.Labels["sandbox-gateway.io/id"]
+		if id != "" && secret.Name == d.secretName(id) && d.owns(secret, id) {
+			remember(id, d.resourceName(id), "", secret.CreationTimestamp.Time)
+		}
+	}
+
 	handles := make([]*driver.Handle, 0, len(byID))
 	for _, h := range byID {
 		handles = append(handles, h)
 	}
-	return handles, nil
+	// A Secret inventory outage does not invalidate Deployment or PVC observations.
+	return handles, secretErr
 }
 
 func (d *Driver) Status(ctx context.Context, id string) (driver.Status, error) {
+	if err := d.checkBoundNamespace(ctx); err != nil {
+		return driver.StatusError, err
+	}
 	dep, err := d.cs.AppsV1().Deployments(d.opts.Namespace).Get(ctx, d.resourceName(id), metav1.GetOptions{})
 	if err != nil {
 		if apierrors.IsNotFound(err) {
