@@ -332,7 +332,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        profile: [full, development, headless, minimal, without-page-harness]
+        profile: [full, development, headless, minimal, core-only, without-page-harness]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7

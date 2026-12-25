@@ -102,12 +102,16 @@ python3 scripts/build-profile.py minimal --output /tmp/grasp-minimal --verify --
 
 发布脚本只复制 Git 已跟踪的文件。新增文件应先加入索引。每次构建使用私有工作目录，先生成代码并核对路由、声明和授权，再物理删除未选择的插件及来源，检查 `go list -deps` 并重新构建和测试。带 Web 的冒烟测试需要在仓库的 `web` 安装 Playwright 及 Chromium。输出含 `grasp`、`profile.json`、`openapi.json`、`packages.txt`，带 Web 的产品还含 `web/dist`。清单记录文件 SHA-256 和产品契约标识。
 
-要验证只含 Core 的服务端，在独立的 Git 副本中复制 `profiles/minimal.yaml` 为 `profiles/core-check.yaml`，只从新文件的 `plugins` 列表中去掉 `page-harness`。按 [CI 配置](../../.github/workflows/ci.yml)准备带 `moto[server]` 的 Python 环境，用本地模拟的 S3 服务完成启动检查。在该副本的根目录运行以下命令，临时清单无需提交。
+[只含 Core 的测试清单](../../cmd/gen-plugins/testdata/core-only.yaml) 从 `minimal` 去掉 `page-harness`，保留 11 个插件。启动 Docker 后，在仓库根目录运行以下命令。脚本使用独立的 PostgreSQL 16 容器和本地模拟的 S3 服务，无需修改工作树或 Git 索引。
 
 ```bash
-git add -- profiles/core-check.yaml
-python3 scripts/build-profile.py core-check --output "$(mktemp -d)/product" --verify --smoke
+work="$(mktemp -d)"
+python3 -m venv "$work/venv"
+"$work/venv/bin/pip" install 'moto[server]==5.2.7'
+PATH="$work/venv/bin:$PATH" python3 scripts/build-profile.py core-only --output "$work/product" --verify --smoke
 ```
+
+构建会在私有副本中删除 `artifact`、`reference`、`workspace-changes`、`redis`、`web` 和 `page-harness` 目录，检查剩余目录和 `go list -deps ./cmd/grasp`。可在 `$work/product/profile.json` 和 `$work/product/packages.txt` 核对结果。冒烟测试从空库安装，用新会话登录，重复提交同一创建请求，确认两次返回同一 ID 且项目列表只有这一项，并检查 `/preview-pick.js` 返回 404。
 
 ## 依赖怎样进入二进制
 
@@ -378,7 +382,7 @@ python3 scripts/build-profile.py web-without-artifact-with-reference --output /t
 
 ## 验证插件的加入与移除
 
-[产品构建工作流](../../.github/workflows/ci.yml)在已有四种产品之外，构建[保留 Web、去除 Page Harness 的测试组合](../../cmd/gen-plugins/testdata/without-page-harness.yaml)。它还关闭了 Redis 与 GitHub 引用来源。启动测试核对预览页和工具栏资源是否随选择变化。
+[产品构建工作流](../../.github/workflows/ci.yml)在四种标准产品之外，独立构建并启动两种去掉 Page Harness 的测试组合。[只含 Core 的组合](../../cmd/gen-plugins/testdata/core-only.yaml)同时移除 Web，[保留 Web 的组合](../../cmd/gen-plugins/testdata/without-page-harness.yaml)还关闭了 Redis 与 GitHub 引用来源。启动测试核对预览页和工具栏资源是否随选择变化。
 
 涉及插件、装配、协议或 Web 注册的变更还会在完整产品任务中运行[增删验证](../../cmd/gen-plugins/testdata/knowledge-example/verify.sh)。脚本从 Git 跟踪的文件复制一份独立工作区，安装 Knowledge，确认 HTTP 和 MCP 复用同一个数据库服务，构建页面，然后物理删除源码并核对产品清单、OpenAPI、SQLite 快照和 Web 产物。新增的文件需先纳入 Git 跟踪。
 

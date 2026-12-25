@@ -13,7 +13,8 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parent.parent
 PROFILES = {p.stem: str(p.relative_to(ROOT)) for p in (ROOT / "profiles").glob("*.yaml")}
-WEB_FIXTURES = {
+FIXTURES = {
+    "core-only": "cmd/gen-plugins/testdata/core-only.yaml",
     "web-without-artifact": "cmd/gen-plugins/testdata/web-without-artifact.yaml",
     "web-without-artifact-with-reference": "cmd/gen-plugins/testdata/web-without-artifact-with-reference.yaml",
     "web-without-extensions": "internal/buildmanifest/testdata/web-without-extensions.yaml",
@@ -135,7 +136,7 @@ def verify_binary(binary, product):
 
 
 def compile_product(source, output, profile, verify):
-    manifest = (PROFILES | WEB_FIXTURES)[profile]
+    manifest = (PROFILES | FIXTURES)[profile]
     select = ("-manifest", manifest)
     # Replace embed inputs only in the private build copy, after repository checks.
     snapshots = source / ".selected-schemas"
@@ -166,6 +167,12 @@ def compile_product(source, output, profile, verify):
                     raise ValueError(f"{name} changed after source pruning")
     deps = run(source, "go", "list", "-deps", "./cmd/grasp", capture=True)
     verify_packages(product, deps)
+    if verify:
+        remaining = {p.name for p in (source / "plugins").iterdir() if p.is_dir()}
+        mismatch = remaining ^ set(product["Plugins"])
+        if mismatch:
+            raise ValueError(f"plugin directories after pruning differ from selection: {sorted(mismatch)}")
+        print(f"ok   {len(remaining)} selected plugin directories, no unselected packages in go list -deps", flush=True)
     (output / "packages.txt").write_text(deps)
     run(source, "go", "build", "-trimpath", "-buildvcs=false", "-o", str(output / "grasp"), "./cmd/grasp")
     if verify:
@@ -211,7 +218,7 @@ def compile_product(source, output, profile, verify):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("profile", choices=sorted(PROFILES | WEB_FIXTURES))
+    parser.add_argument("profile", choices=sorted(PROFILES | FIXTURES))
     parser.add_argument("--output", required=True, type=Path, help="New directory for the build")
     parser.add_argument("--verify", action="store_true", help="Check generated sources and product contracts")
     parser.add_argument("--smoke", action="store_true", help="Start a Runner and exercise this product after building")
@@ -226,6 +233,8 @@ def main():
         copy_project(source)
         compile_product(source, stage, args.profile, args.verify or args.smoke)
         if args.smoke:
+            # Let the container's postgres user read the bind mount on umask 077 checkouts.
+            (source / "deploy/postgres/init.sql").chmod(0o644)
             runner = Path(workspace) / "runner"
             run(source / "sandbox-gateway/gateway", "go", "build", "-o", str(runner), "./cmd/server")
             if (stage / "web/dist").exists():

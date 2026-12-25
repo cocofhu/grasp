@@ -133,6 +133,7 @@ def check_page_harness(url, product, plugins):
             script = response.read()
     except HTTPError as error:
         if not enabled and error.code == 404:
+            print("ok   GET /preview-pick.js returned 404")
             return
         raise RuntimeError(f"unexpected Page Harness status {error.code}") from error
     if b"__graspPreviewPick" not in script or (asset.is_file() and asset.read_bytes() != script):
@@ -140,7 +141,8 @@ def check_page_harness(url, product, plugins):
 
 
 def exercise_api(url, setup_code, plugins, switch=None):
-    client = build_opener(HTTPCookieProcessor(CookieJar()))
+    cookies = CookieJar()
+    client = build_opener(HTTPCookieProcessor(cookies))
 
     def call(path, body=None, expected=(200,)):
         data = json.dumps(body).encode() if body is not None else None
@@ -159,10 +161,16 @@ def exercise_api(url, setup_code, plugins, switch=None):
 
     if switch is None:
         call("/", expected=(404,))
-    call("/api/auth/setup", {"username": "smoke-admin", "password": secrets.token_urlsafe(24),
-                            "setupCode": setup_code, "redirect": "/"}, expected=(201,))
+    credentials = {"username": "smoke-admin", "password": secrets.token_urlsafe(24)}
+    call("/api/auth/setup", {**credentials, "setupCode": setup_code, "redirect": "/"}, expected=(201,))
     call("/api/auth/me")
+    cookies.clear()
+    call("/api/auth/login", credentials)
+    if call("/api/auth/me")["username"] != credentials["username"]:
+        raise RuntimeError("login did not authenticate the installed account")
     path = "/api/projects"
+    if call(path)["projects"]:
+        raise RuntimeError("new account already has projects")
     project = {"requestId": str(uuid.uuid4()), "name": "Smoke project", "repos": []}
     first = call(path, project, (200, 201))
     if switch:
@@ -173,4 +181,4 @@ def exercise_api(url, setup_code, plugins, switch=None):
         raise RuntimeError("project retry did not reuse the first receipt")
     call("/api/artifacts", expected=(200,) if "artifact" in plugins else (404,))
     call("/api/conversations/references/search", expected=(200, 400) if "reference" in plugins else (404,))
-    print("ok   HTTP setup, authenticated requests, project retry and selected feature routes")
+    print("ok   HTTP setup, login, two project requests with one project and selected feature routes")
