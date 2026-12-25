@@ -16,6 +16,7 @@ import (
 
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/client-go/kubernetes/fake"
@@ -23,6 +24,15 @@ import (
 )
 
 func TestHTTPInterruptedColdRestore(t *testing.T) {
+	checkColdInputs(t, false)
+}
+
+func TestHTTPRejectedColdRestore(t *testing.T) {
+	checkColdInputs(t, true)
+}
+
+func checkColdInputs(t *testing.T, rejected bool) {
+	t.Helper()
 	ctx := t.Context()
 	_, _, _, st := testRouterWithStore(t, nil)
 	cs := fake.NewSimpleClientset(&corev1.Namespace{ObjectMeta: metav1.ObjectMeta{Name: "sandboxes", UID: "A"}})
@@ -51,17 +61,28 @@ func TestHTTPInterruptedColdRestore(t *testing.T) {
 		t.Fatal(err)
 	}
 	var late *corev1.Secret
-	cs.PrependReactor("create", "secrets", func(a ktesting.Action) (bool, runtime.Object, error) {
-		if late != nil {
+	if rejected {
+		once := true
+		cs.PrependReactor("create", "deployments", func(a ktesting.Action) (bool, runtime.Object, error) {
+			if once {
+				once = false
+				return true, nil, apierrors.NewBadRequest("admission denied")
+			}
 			return false, nil, nil
-		}
-		late = a.(ktesting.CreateAction).GetObject().(*corev1.Secret).DeepCopy()
-		return true, nil, context.DeadlineExceeded
-	})
+		})
+	} else {
+		cs.PrependReactor("create", "secrets", func(a ktesting.Action) (bool, runtime.Object, error) {
+			if late != nil {
+				return false, nil, nil
+			}
+			late = a.(ktesting.CreateAction).GetObject().(*corev1.Secret).DeepCopy()
+			return true, nil, context.DeadlineExceeded
+		})
+	}
 	if err := s.StartPrepared(ctx, sb.ID, driver.StartOptions{RuntimeURL: "https://old.invalid/package"}); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.Drain(ctx); err != nil || late == nil {
+	if err := s.Drain(ctx); err != nil || (!rejected && late == nil) {
 		t.Fatal(err)
 	}
 	peer := service.New(d, st, cfg)
@@ -71,19 +92,30 @@ func TestHTTPInterruptedColdRestore(t *testing.T) {
 		w := httptest.NewRecorder()
 		router.ServeHTTP(w, httptest.NewRequest(http.MethodPost, "/api/v1/sandboxes/"+sb.ID+"/"+action, strings.NewReader(body)))
 		if w.Code != code || !strings.Contains(w.Body.String(), part) || strings.Contains(w.Body.String(), "old.invalid") {
+			_ = peer.Drain(ctx)
 			t.Fatalf("%s expected %d %s, got %d", action, code, part, w.Code)
 		}
 	}
 	fresh := `{"runtimeUrl":"https://fresh.invalid/runtime","runtimeHeaders":"new-grant"}`
-	request("start", fresh, http.StatusServiceUnavailable, "restore_pending")
-	if err := cs.Tracker().Create(corev1.SchemeGroupVersion.WithResource("secrets"), late, "sandboxes"); err != nil {
-		t.Fatal(err)
+	if !rejected {
+		request("start", fresh, http.StatusServiceUnavailable, "restore_pending")
+		if err := cs.Tracker().Create(corev1.SchemeGroupVersion.WithResource("secrets"), late, "sandboxes"); err != nil {
+			t.Fatal(err)
+		}
 	}
 	if row, err := peer.Poll(ctx, sb.ID); err != nil || row.Status != models.StatusError {
 		t.Fatal("restore not retryable", err)
 	}
-	request("reinstall", `{"preserveData":true}`, http.StatusBadRequest, "/start")
+	if !rejected {
+		request("reinstall", `{"preserveData":true}`, http.StatusBadRequest, "/start")
+	}
+	cs.ClearActions()
 	request("start", "{}", http.StatusBadRequest, "fresh runtime")
+	for _, a := range cs.Actions() {
+		if a.GetVerb() != "get" {
+			t.Fatal("empty retry modified Kubernetes", a.GetVerb())
+		}
+	}
 	request("start", fresh, http.StatusOK, "starting")
 	if err := peer.Drain(ctx); err != nil {
 		t.Fatal(err)
@@ -92,7 +124,7 @@ func TestHTTPInterruptedColdRestore(t *testing.T) {
 	if err != nil || row.Status != models.StatusRunning || row.WorkloadReleased {
 		t.Fatal("restore failed", err)
 	}
-	sec, err := cs.CoreV1().Secrets("sandboxes").Get(ctx, late.Name, metav1.GetOptions{})
+	sec, err := cs.CoreV1().Secrets("sandboxes").Get(ctx, "sbx-"+sb.ID+"-env", metav1.GetOptions{})
 	if err != nil || sec.StringData["GRASP_RUNTIME_URL"] != "https://fresh.invalid/runtime" || sec.StringData["SANDBOX_INJECT_HEADERS"] != "new-grant" {
 		t.Fatal("stale bootstrap configuration", err)
 	}

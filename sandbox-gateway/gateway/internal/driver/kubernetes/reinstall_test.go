@@ -180,3 +180,142 @@ func TestReinstallSecretTimeoutSeparatesCreateAndUpdate(t *testing.T) {
 		})
 	}
 }
+
+func TestLateWriteRecheckedAtReplacementCheckpoint(t *testing.T) {
+	for _, mode := range []string{"adopt", "wrong-id", "unknown", "lookup-error", "lost-checkpoint", "not-yet-visible"} {
+		t.Run(mode, func(t *testing.T) {
+			ctx := t.Context()
+			d, cs, spec := boundGateway(t)
+			if _, err := d.Create(ctx, spec); err != nil {
+				t.Fatal(err)
+			}
+			deps := cs.AppsV1().Deployments("guests")
+			late, err := deps.Get(ctx, d.resourceName(spec.ID), metav1.GetOptions{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if mode != "unknown" {
+				if err := deps.Delete(ctx, late.Name, metav1.DeleteOptions{}); err != nil {
+					t.Fatal(err)
+				}
+			}
+			spec.Previous = &driver.ReplacementInventory{Earlier: []driver.InFlightWrite{{ResourceIdentity: driver.ResourceIdentity{CreateID: "initial"}}}}
+			spec.CreateID, spec.ReinstallID = "", "next"
+			if mode == "unknown" {
+				spec.Previous.Earlier[0].CreateID = "another"
+			}
+			if mode == "wrong-id" {
+				late.Spec.Template.Annotations[createAnnotation] = "different"
+			}
+			late.UID, late.ResourceVersion = "late", "21"
+			cs.ClearActions()
+			writes := 0
+			var saved driver.Spec
+			err = d.ReinstallTracked(ctx, spec, true, func(next driver.Spec) error {
+				writes++
+				if writes == 1 {
+					switch mode {
+					case "lookup-error":
+						cs.PrependReactor("get", "deployments", func(ktesting.Action) (bool, runtime.Object, error) {
+							return true, nil, apierrors.NewServiceUnavailable("retry")
+						})
+					case "not-yet-visible":
+					default:
+						if err := cs.Tracker().Create(appsv1.SchemeGroupVersion.WithResource("deployments"), late, "guests"); err != nil {
+							return err
+						}
+					}
+				}
+				if writes == 2 && mode == "lost-checkpoint" {
+					return errors.New("unavailable")
+				}
+				saved = next
+				return nil
+			})
+			if mode == "adopt" || mode == "not-yet-visible" {
+				if err != nil {
+					t.Fatal(err)
+				}
+				if mode == "adopt" {
+					if len(saved.Previous.Earlier) != 0 || saved.Previous.Resources[""].UID != "late" {
+						t.Fatal("missing observed identity")
+					}
+				} else if len(saved.Previous.Earlier) != 1 {
+					t.Fatal("lost earlier write")
+				}
+				return
+			}
+			if err == nil {
+				t.Fatal("accepted unverified deployment")
+			}
+			if mode == "unknown" && writes != 0 {
+				t.Fatal("persisted an unrelated object")
+			}
+			for _, a := range cs.Actions() {
+				if a.GetVerb() != "get" {
+					t.Fatal("mutated before verification", a.GetVerb())
+				}
+			}
+			if mode == "lost-checkpoint" {
+				if len(saved.Previous.Earlier) != 1 {
+					t.Fatal("changed the durable checkpoint")
+				}
+				if done, err := d.DestroyPending(ctx, saved); err != nil || !done {
+					t.Fatal("cannot clean up earlier write", done, err)
+				}
+			}
+		})
+	}
+}
+
+func TestDeleteConfirmationBeforeMutation(t *testing.T) {
+	for _, mode := range []string{"initial", "replacement", "earlier"} {
+		t.Run(mode, func(t *testing.T) {
+			ctx := t.Context()
+			d, cs, spec := boundGateway(t)
+			if mode != "initial" {
+				spec.CreateID, spec.ReinstallID = "", "attempt"
+			}
+			if _, err := d.Create(ctx, spec); err != nil {
+				t.Fatal(err)
+			}
+			if mode == "replacement" {
+				spec.Previous = &driver.ReplacementInventory{}
+			}
+			if mode == "earlier" {
+				objects, err := d.replacementObjects(ctx, spec.ID)
+				if err != nil {
+					t.Fatal(err)
+				}
+				spec.Previous = &driver.ReplacementInventory{Resources: map[string]driver.ResourceIdentity{secretResource: identity(objects[secretResource]), volumeResource: identity(objects[volumeResource])},
+					Earlier: []driver.InFlightWrite{{ResourceIdentity: driver.ResourceIdentity{ReinstallID: "attempt"}}}}
+				spec.ReinstallID, spec.PendingResource = "newer", removingOriginal
+			}
+			cs.ClearActions()
+			reject := errors.New("checkpoint was not persisted")
+			if _, err := d.DestroyPendingTracked(ctx, spec, func(driver.Spec) error { return reject }); !errors.Is(err, reject) {
+				t.Fatal("ignored persistence failure", err)
+			}
+			for _, a := range cs.Actions() {
+				if a.GetVerb() == "delete" {
+					t.Fatal("deleted evidence before persistence")
+				}
+			}
+			var observed driver.Spec
+			if done, err := d.DestroyPendingTracked(ctx, spec, func(s driver.Spec) error { observed = s; return nil }); err != nil || !done {
+				t.Fatal("missed confirmation", err)
+			}
+			if mode == "earlier" {
+				if len(observed.Previous.Earlier) != 0 || len(spec.Previous.Earlier) != 1 {
+					t.Fatal("incorrect earlier write retirement")
+				}
+			} else if !observed.DeleteConfirmed {
+				t.Fatal("unconfirmed current write")
+			}
+			// A later cleanup step can fail even after the workload disappeared.
+			if done, err := d.DestroyPendingTracked(ctx, observed, func(driver.Spec) error { return reject }); err != nil || !done {
+				t.Fatal("waited for the same write twice", err)
+			}
+		})
+	}
+}

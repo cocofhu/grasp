@@ -60,6 +60,8 @@ type Spec struct {
 	PendingUID string `json:"pendingUID,omitempty"`
 	// Previous records the resources observed before a multi-step replacement.
 	Previous *ReplacementInventory `json:"previous,omitempty"`
+	// DeleteConfirmed survives a partial cleanup of a known generation.
+	DeleteConfirmed bool `json:"deleteConfirmed,omitempty"`
 	// ReinstallID is an opaque, non-secret identifier for an unconfirmed replacement.
 	ReinstallID  string            `json:"reinstallId,omitempty"`
 	ID           string            // gateway-assigned id (also seeds the resource name)
@@ -79,8 +81,17 @@ type ResourceIdentity struct {
 	ReinstallID string
 }
 
+// InFlightWrite identifies one outstanding request from an earlier
+// allocation. An empty UID denotes a POST, not a conditional update.
+type InFlightWrite struct {
+	Resource string
+	ResourceIdentity
+}
+
 type ReplacementInventory struct {
 	Resources map[string]ResourceIdentity
+	Earlier   []InFlightWrite   `json:"earlier,omitempty"`
+	Completed *ResourceIdentity `json:"completed,omitempty"`
 }
 
 // TrackedReinstaller checkpoints the original inventory and the next
@@ -123,8 +134,11 @@ type CreateObserver interface {
 // PendingCleaner confirms and removes the exact dispatched resource. A false
 // result with no error means that the write has not been seen yet.
 type PendingCleaner interface {
-	DestroyPending(context.Context, Spec) (bool, error)
+	DestroyPendingTracked(context.Context, Spec, func(Spec) error) (bool, error)
 }
+
+// ErrColdReady leaves the original operation eligible for adoption.
+var ErrColdReady = errors.New("cold restore already has a ready workload")
 
 // ColdRepairer prepares a conditional removal of an unready allocation.
 // A nil removal means that the workload has not appeared. The caller must
@@ -133,6 +147,9 @@ type ColdRepairer interface {
 	// CreateCommitted verifies the operation ID on the last requested resource.
 	CreateCommitted(context.Context, Spec) (bool, error)
 	PrepareColdRepair(context.Context, Spec) (func(context.Context) error, error)
+	// RestoreInventory pins retained prerequisites across cold repair when
+	// an older replacement still needs to be tracked for cancellation.
+	RestoreInventory(context.Context, Spec) (*ReplacementInventory, error)
 }
 
 // ReinstallObserver reads the generation of the actual workload after an

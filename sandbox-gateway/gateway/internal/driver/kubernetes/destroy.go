@@ -22,18 +22,41 @@ func (d *Driver) Destroy(ctx context.Context, id string) error {
 type checkedObjects map[string]metav1.Object
 
 func (d *Driver) DestroyPending(ctx context.Context, spec driver.Spec) (bool, error) {
+	return d.DestroyPendingTracked(ctx, spec, nil)
+}
+
+// Save confirmation before deleting anything. If a later PVC or Secret
+// operation fails, another owner can resume without waiting for a write
+// whose only evidence was the resource we just deleted.
+func (d *Driver) DestroyPendingTracked(ctx context.Context, spec driver.Spec, checkpoint func(driver.Spec) error) (bool, error) {
+	confirmed := spec.DeleteConfirmed
+	var writes checkedObjects
+	var changed, settled bool
 	if spec.Previous != nil {
-		objects, confirmed, err := d.replacementCleanup(ctx, spec)
+		count := len(spec.Previous.Earlier)
+		var err error
+		writes, err = d.replacementCleanup(ctx, &spec)
 		if err != nil {
 			return false, err
 		}
-		return confirmed, d.destroy(ctx, spec.ID, objects)
+		changed = count != len(spec.Previous.Earlier)
+		current := spec.DeleteConfirmed || spec.PendingResource == removingOriginal || spec.Previous.Completed != nil
+		settled = current && len(spec.Previous.Earlier) == 0
+	} else {
+		obj, err := d.pendingObject(ctx, spec)
+		if err != nil {
+			return false, err
+		}
+		spec.DeleteConfirmed = spec.DeleteConfirmed || obj != nil
+		settled = spec.DeleteConfirmed
+		writes = checkedObjects{spec.PendingResource: obj}
 	}
-	obj, err := d.pendingObject(ctx, spec)
-	if err != nil {
-		return false, err
+	if checkpoint != nil && (changed || confirmed != spec.DeleteConfirmed) {
+		if err := checkpoint(spec); err != nil {
+			return false, err
+		}
 	}
-	return obj != nil, d.destroy(ctx, spec.ID, checkedObjects{spec.PendingResource: obj})
+	return settled, d.destroy(ctx, spec.ID, writes)
 }
 
 // Reuse the checked version or its absence for the dispatched step. Earlier

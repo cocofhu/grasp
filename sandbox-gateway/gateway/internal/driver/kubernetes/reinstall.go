@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 
 	"sandbox-gateway/internal/driver"
 
@@ -53,16 +54,105 @@ func (d *Driver) replacementObjects(ctx context.Context, id string) (checkedObje
 	return objects, d.checkBoundNamespace(ctx)
 }
 
+// Earlier writes are scoped to both the operation and the resource kind.
+// Seeing a Secret from a previous attempt cannot settle its Deployment POST.
+func matchesEarlier(w driver.InFlightWrite, obj metav1.Object) bool {
+	if obj == nil {
+		return false
+	}
+	return sameWrite(w.ResourceIdentity, identity(obj))
+}
+
+func sameWrite(w, actual driver.ResourceIdentity) bool {
+	return (w.UID == "" || actual.UID == w.UID) &&
+		(w.CreateID != "" || w.ReinstallID != "") &&
+		actual.CreateID == w.CreateID && actual.ReinstallID == w.ReinstallID
+}
+
+// A retry must not turn an unrelated object into an original by taking a
+// new inventory. The last request also identifies earlier successful steps
+// of that rollout, such as its Secret before a timed-out Deployment.
+func knownBeforeRetry(spec driver.Spec, resource string, obj metav1.Object) bool {
+	if originalResource(spec, resource, obj) {
+		return true
+	}
+	inventory := spec.Previous
+	current := identity(obj)
+	if spec.CreateID != "" && sameWrite(driver.ResourceIdentity{CreateID: spec.CreateID}, current) {
+		return true
+	}
+	if inventory.Completed != nil && sameWrite(*inventory.Completed, current) {
+		return true
+	}
+	for _, w := range inventory.Earlier {
+		if w.Resource == resource && matchesEarlier(w, obj) {
+			return true
+		}
+	}
+	if len(inventory.Earlier) == 0 || inventory.Completed != nil {
+		return false
+	}
+	last := inventory.Earlier[len(inventory.Earlier)-1]
+	prerequisite := (last.Resource == volumeResource && resource == secretResource) ||
+		(last.Resource == "" && resource != "")
+	// The update UID applies only to the last step itself.
+	last.UID = ""
+	return prerequisite && matchesEarlier(last, obj)
+}
+
+// Move a confirmed request into the inventory, pinning its UID before a
+// later delete can make it disappear. Never mutate a previous checkpoint.
+func observeEarlier(previous *driver.ReplacementInventory, objects checkedObjects) *driver.ReplacementInventory {
+	next := &driver.ReplacementInventory{Resources: make(map[string]driver.ResourceIdentity), Completed: previous.Completed}
+	maps.Copy(next.Resources, previous.Resources)
+	for _, w := range previous.Earlier {
+		if w.Resource == removingOriginal {
+			continue
+		}
+		if obj := objects[w.Resource]; matchesEarlier(w, obj) {
+			next.Resources[w.Resource] = identity(obj)
+		} else {
+			next.Earlier = append(next.Earlier, w)
+		}
+	}
+	return next
+}
+
+func nextInventory(spec driver.Spec, objects checkedObjects) (*driver.ReplacementInventory, error) {
+	inventory := &driver.ReplacementInventory{Resources: make(map[string]driver.ResourceIdentity)}
+	if spec.Previous != nil {
+		inventory.Earlier = spec.Previous.Earlier
+	}
+	for resource, obj := range objects {
+		if obj != nil {
+			if !knownBeforeRetry(spec, resource, obj) {
+				return nil, errors.New("resource does not match any previous allocation")
+			}
+			inventory.Resources[resource] = identity(obj)
+		}
+	}
+	return observeEarlier(inventory, objects), nil
+}
+
+func (d *Driver) RestoreInventory(ctx context.Context, spec driver.Spec) (*driver.ReplacementInventory, error) {
+	objects, err := d.replacementObjects(ctx, spec.ID)
+	if err != nil {
+		return nil, err
+	}
+	if objects[""] != nil {
+		return nil, errors.New("deployment appeared before cold restore")
+	}
+	return nextInventory(spec, objects)
+}
+
 func (d *Driver) ReinstallTracked(ctx context.Context, spec driver.Spec, keep bool, checkpoint func(driver.Spec) error) error {
 	objects, err := d.replacementObjects(ctx, spec.ID)
 	if err != nil {
 		return err
 	}
-	spec.Previous = &driver.ReplacementInventory{Resources: make(map[string]driver.ResourceIdentity)}
-	for resource, obj := range objects {
-		if obj != nil {
-			spec.Previous.Resources[resource] = identity(obj)
-		}
+	spec.Previous, err = nextInventory(spec, objects)
+	if err != nil {
+		return err
 	}
 	return d.reinstall(ctx, spec, keep, objects, checkpoint)
 }
@@ -80,6 +170,28 @@ func (d *Driver) reinstall(ctx context.Context, spec driver.Spec, keep bool, obj
 	}
 	if err := before(removingOriginal); err != nil {
 		return err
+	}
+	if spec.Previous != nil && len(spec.Previous.Earlier) != 0 {
+		// The earlier write may have committed while this checkpoint was
+		// being saved. Only the expected generation may join the inventory.
+		fresh, err := d.replacementObjects(ctx, spec.ID)
+		if err != nil {
+			return err
+		}
+		updated := observeEarlier(spec.Previous, fresh)
+		changed := len(updated.Earlier) != len(spec.Previous.Earlier)
+		spec.Previous = updated
+		for resource, obj := range fresh {
+			if obj != nil && !originalResource(spec, resource, obj) {
+				return errors.New("resource changed during replacement handoff")
+			}
+		}
+		if changed {
+			if err := before(removingOriginal); err != nil {
+				return err
+			}
+		}
+		objects = fresh
 	}
 	if err := d.deleteDeployment(ctx, spec.ID, objects); err != nil {
 		return fmt.Errorf("delete deployment: %w", err)
@@ -111,32 +223,34 @@ func (d *Driver) reinstall(ctx context.Context, spec driver.Spec, keep bool, obj
 // An original object can be removed on explicit cancellation, but its
 // presence cannot confirm a later POST. A conditional update is different:
 // deleting its exact UID also precludes a delayed update of that object.
-func (d *Driver) replacementCleanup(ctx context.Context, spec driver.Spec) (checkedObjects, bool, error) {
+func (d *Driver) replacementCleanup(ctx context.Context, spec *driver.Spec) (checkedObjects, error) {
 	objects, err := d.replacementObjects(ctx, spec.ID)
 	if err != nil {
-		return nil, false, err
+		return nil, err
 	}
-	confirmed := spec.PendingResource == removingOriginal
+	spec.Previous = observeEarlier(spec.Previous, objects)
+	active := driver.ResourceIdentity{CreateID: spec.CreateID, ReinstallID: spec.ReinstallID}
+	if spec.Previous.Completed != nil {
+		active = *spec.Previous.Completed
+	}
 	for resource, obj := range objects {
 		if obj == nil {
 			continue
 		}
-		original := originalResource(spec, resource, obj)
 		current := identity(obj)
-		replacement := spec.ReinstallID != "" && current.ReinstallID == spec.ReinstallID && current.CreateID == ""
-		if !original && !replacement {
-			return nil, false, errors.New("resource does not match original or replacement")
+		replacement := sameWrite(active, current)
+		pinned, recorded := spec.Previous.Resources[resource]
+		if !(recorded && current == pinned) && !replacement {
+			return nil, errors.New("resource does not match original or replacement")
 		}
 		if resource == spec.PendingResource {
-			if spec.PendingUID != "" {
-				if current.UID != spec.PendingUID {
-					return nil, false, errors.New("replacement update target changed")
-				}
-				confirmed = true
-			} else {
-				confirmed = replacement
+			if spec.PendingUID != "" && current.UID != spec.PendingUID {
+				return nil, errors.New("replacement update target changed")
+			}
+			if replacement || spec.PendingUID != "" {
+				spec.DeleteConfirmed = true
 			}
 		}
 	}
-	return objects, confirmed, nil
+	return objects, nil
 }

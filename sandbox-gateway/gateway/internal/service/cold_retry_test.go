@@ -120,6 +120,15 @@ func TestRetryColdPrerequisite(t *testing.T) {
 }
 
 func TestColdRetryPreservesLateDeployment(t *testing.T) {
+	checkLateColdRetry(t, true)
+}
+
+func TestColdRetryRepairsLateFailedRollout(t *testing.T) {
+	checkLateColdRetry(t, false)
+}
+
+func checkLateColdRetry(t *testing.T, ready bool) {
+	t.Helper()
 	ctx := t.Context()
 	s, cs, id := archivedCluster(t)
 	var late *appsv1.Deployment
@@ -128,11 +137,16 @@ func TestColdRetryPreservesLateDeployment(t *testing.T) {
 			return false, nil, nil
 		}
 		late = a.(ktesting.CreateAction).GetObject().(*appsv1.Deployment).DeepCopy()
-		late.Status.ReadyReplicas = 1
+		if ready {
+			late.Status.ReadyReplicas = 1
+		} else {
+			late.Status.Conditions = []appsv1.DeploymentCondition{{Type: appsv1.DeploymentProgressing, Status: "False", Reason: "ProgressDeadlineExceeded"}}
+		}
+		late.ResourceVersion = "21"
 		late.UID = "late-original"
 		return true, nil, context.DeadlineExceeded
 	})
-	if err := s.StartPrepared(ctx, id, driver.StartOptions{}); err != nil {
+	if err := s.StartPrepared(ctx, id, driver.StartOptions{RuntimeURL: "https://runtime.invalid/old"}); err != nil {
 		t.Fatal(err)
 	}
 	if err := s.Drain(ctx); err != nil || late == nil {
@@ -158,11 +172,38 @@ func TestColdRetryPreservesLateDeployment(t *testing.T) {
 		}
 		return true, nil, apierrors.NewNotFound(appsv1.Resource("deployments"), late.Name)
 	})
-	if err := peer.StartPrepared(ctx, id, driver.StartOptions{RestoreEnv: map[string]string{"DIFFERENT": "1"}}); err != nil {
+	if err := peer.StartPrepared(ctx, id, driver.StartOptions{RuntimeURL: "https://runtime.invalid/new", RestoreEnv: map[string]string{"DIFFERENT": "1"}}); err != nil {
 		t.Fatal(err)
 	}
 	if err := peer.Drain(ctx); err != nil || !committed {
 		t.Fatal(err)
+	}
+	if !ready {
+		var deletes, creates int
+		for _, a := range cs.Actions() {
+			if a.Matches("delete", "persistentvolumeclaims") {
+				t.Error("deleted the restore volume")
+			}
+			if a.Matches("create", "deployments") {
+				creates++
+			}
+			if a.Matches("delete", "deployments") {
+				deletes++
+				p := a.(ktesting.DeleteAction).GetDeleteOptions().Preconditions
+				if p == nil || p.UID == nil || *p.UID != "late-original" || p.ResourceVersion == nil || *p.ResourceVersion != "21" {
+					t.Error("lost failed rollout identity")
+				}
+			}
+		}
+		cur, err := peer.Poll(ctx, id)
+		if err != nil || cur.Status != models.StatusRunning || cur.WorkloadReleased || deletes != 1 || creates != 1 {
+			t.Fatal("retry did not replace the failed workload", deletes, creates, err)
+		}
+		env, err := cur.Env()
+		if err != nil || env["DIFFERENT"] != "1" || env["GRASP_RUNTIME_URL"] != "https://runtime.invalid/new" || mustBinding(t, cur) == original {
+			t.Error("lost fresh inputs", err)
+		}
+		return
 	}
 	for _, a := range cs.Actions() {
 		if a.GetVerb() == "delete" || a.GetVerb() == "create" || a.GetVerb() == "update" {

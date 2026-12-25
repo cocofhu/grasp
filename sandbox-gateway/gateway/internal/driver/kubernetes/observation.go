@@ -160,6 +160,9 @@ func (d *Driver) PrepareColdRepair(ctx context.Context, spec driver.Spec) (func(
 	if err != nil {
 		return nil, err
 	}
+	if valid && deploymentStatus(dep) == driver.StatusRunning && dep.Status.ObservedGeneration >= dep.Generation {
+		return nil, driver.ErrColdReady
+	}
 	if !valid || dep.Status.ReadyReplicas != 0 {
 		return nil, errors.New("cold restore no longer matches an unready workload")
 	}

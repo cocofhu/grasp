@@ -123,13 +123,23 @@ func (s *Store) Save(ctx context.Context, sb *models.Sandbox) error {
 	return nil
 }
 
+// RecordDeleteProgress durably confirms observed writes before deletion
+// can erase their evidence. The lifecycle guard serializes these updates.
+func (s *Store) RecordDeleteProgress(ctx context.Context, sb *models.Sandbox) error {
+	return s.updateDeleting(ctx, sb, "spec", s.encode(sb).SpecJSON)
+}
+
 // RecordDeleteError only annotates a pending cancellation. The transition
 // into deleting anchors the confirmation window across retries and replicas.
 // Updating this diagnostic must not advance that transition's timestamp.
 func (s *Store) RecordDeleteError(ctx context.Context, sb *models.Sandbox) error {
+	return s.updateDeleting(ctx, sb, "error", sb.Error)
+}
+
+func (s *Store) updateDeleting(ctx context.Context, sb *models.Sandbox, column, value string) error {
 	res := s.sess(ctx).Model(&models.Sandbox{}).
 		Where("id = ? AND status = ? AND updated_at = ?", sb.ID, models.StatusDeleting, sb.UpdatedAt).
-		UpdateColumn("error", sb.Error)
+		UpdateColumn(column, value)
 	if res.Error != nil {
 		return res.Error
 	}

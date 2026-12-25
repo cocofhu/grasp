@@ -204,3 +204,34 @@ func TestDeleteErrorPreservesCancellationVersion(t *testing.T) {
 		t.Fatal("annotated retired workload")
 	}
 }
+
+func TestDeleteProgressPreservesVersion(t *testing.T) {
+	ctx := t.Context()
+	st := testStore(t)
+	sb := &models.Sandbox{ID: "one", Status: models.StatusDeleting, SpecJSON: "old"}
+	if err := st.Create(ctx, sb); err != nil {
+		t.Fatal(err)
+	}
+	original, err := st.Get(ctx, sb.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sb.SpecJSON = "confirmed"
+	if err := st.RecordDeleteProgress(ctx, sb); err != nil {
+		t.Fatal(err)
+	}
+	sb.Error = "cleanup failure"
+	if err := st.RecordDeleteError(ctx, sb); err != nil {
+		t.Fatal(err)
+	}
+	after, err := st.Get(ctx, sb.ID)
+	if err != nil || after.SpecJSON != "confirmed" || after.Error != sb.Error || !after.UpdatedAt.Equal(original.UpdatedAt) {
+		t.Fatal("lost deletion progress or changed its deadline", err)
+	}
+	if err := st.Delete(ctx, sb.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.RecordDeleteProgress(ctx, sb); err == nil {
+		t.Fatal("accepted checkpoint after deletion")
+	}
+}

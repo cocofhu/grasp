@@ -71,7 +71,8 @@ func pendingReinstall(sb *models.Sandbox) bool {
 		return false
 	}
 	var intent savedSpec
-	return json.Unmarshal([]byte(sb.SpecJSON), &intent) != nil || intent.Preparing != nil || intent.ReinstallID != ""
+	return json.Unmarshal([]byte(sb.SpecJSON), &intent) != nil || intent.Preparing != nil || intent.ReinstallID != "" ||
+		(sb.Status == models.StatusDeleting && intent.Previous != nil)
 }
 
 func preparing(sb *models.Sandbox, id string) bool {
@@ -163,8 +164,40 @@ func (s *SandboxService) abortPreparation(ctx context.Context, sb *models.Sandbo
 	}
 }
 
-func (s *SandboxService) confirmReplacement(ctx context.Context, sb *models.Sandbox, spec driver.Spec) error {
-	spec.ReinstallID, spec.PendingResource, spec.PendingUID, spec.Previous = "", "", "", nil
+// Preparation retains the old intent unchanged. Only the next dispatch
+// moves a possibly committed request into the new owner's inventory.
+func rememberEarlierWrite(spec *driver.Spec) {
+	if spec.CreateID == "" && spec.ReinstallID == "" {
+		return
+	}
+	if spec.Previous == nil {
+		spec.Previous = &driver.ReplacementInventory{}
+	}
+	spec.Previous.Earlier = append(spec.Previous.Earlier, driver.InFlightWrite{
+		Resource:         spec.PendingResource,
+		ResourceIdentity: driver.ResourceIdentity{UID: spec.PendingUID, CreateID: spec.CreateID, ReinstallID: spec.ReinstallID},
+	})
+}
+
+// A completed request cannot rule out an earlier POST committing after
+// DELETE frees the name. Even a denied rollout can leave prerequisites.
+func finishGeneration(spec *driver.Spec) {
+	if spec.Previous != nil && len(spec.Previous.Earlier) != 0 {
+		spec.Previous.Completed = &driver.ResourceIdentity{CreateID: spec.CreateID, ReinstallID: spec.ReinstallID}
+	} else {
+		spec.Previous = nil
+	}
+	spec.ReinstallID, spec.CreateID, spec.PendingResource, spec.PendingUID = "", "", "", ""
+}
+
+func (s *SandboxService) confirmReplacement(ctx context.Context, sb *models.Sandbox) error {
+	// The last durable checkpoint includes any earlier write that the
+	// driver accounted for during the handoff.
+	spec, err := loadSpec(sb)
+	if err != nil {
+		return err
+	}
+	finishGeneration(&spec)
 	if err := saveSpec(sb, spec); err != nil {
 		return err
 	}
@@ -269,7 +302,7 @@ func (s *SandboxService) allocationFailed(ctx context.Context, sb *models.Sandbo
 		s.deferProbe(sb.ID)
 		log.Warn().Err(err).Str("sandbox_id", sb.ID).Msg("allocation awaiting confirmation")
 	} else {
-		spec.CreateID = ""
+		finishGeneration(&spec)
 		if saveSpec(sb, spec) != nil {
 			s.deferProbe(sb.ID)
 			return
@@ -336,7 +369,7 @@ func (s *SandboxService) recoverCreate(ctx context.Context, sb *models.Sandbox) 
 		}
 		return
 	}
-	spec.CreateID, spec.PendingResource, spec.PendingUID = "", "", ""
+	finishGeneration(&spec)
 	sb.Name, sb.Status, sb.Error, sb.WorkloadReleased = h.Name, models.StatusRunning, "", false
 	if saveSpec(sb, spec) != nil || !s.persist(ctx, sb, "confirm initial creation") {
 		s.deferProbe(sb.ID)
@@ -362,7 +395,7 @@ func (s *SandboxService) recoverReplacement(ctx context.Context, sb *models.Sand
 			}
 		}
 		if err == nil && generation == spec.ReinstallID {
-			err = s.confirmReplacement(ctx, sb, spec)
+			err = s.confirmReplacement(ctx, sb)
 			if err == nil {
 				return true
 			}
@@ -514,9 +547,9 @@ func refreshesDownloads(spec driver.Spec, opts driver.StartOptions) bool {
 // A released record is the durable proof of the preceding archive stop.
 func (s *SandboxService) startCold(guard *cluster.Guard, sb *models.Sandbox, spec driver.Spec, opts driver.StartOptions, requireExisting bool) error {
 	var remove func(context.Context) error
+	repairer, canRepair := s.drv.(driver.ColdRepairer)
 	if spec.CreateID != "" {
-		repairer, ok := s.drv.(driver.ColdRepairer)
-		if !ok {
+		if !canRepair {
 			return errUnconfirmedCreate
 		}
 		if spec.PendingResource != "" {
@@ -526,11 +559,13 @@ func (s *SandboxService) startCold(guard *cluster.Guard, sb *models.Sandbox, spe
 		} else if sb.Status != models.StatusError {
 			return errUnconfirmedCreate
 		}
-		// Only Server can publish fresh grants. A preserve-data reinstall
-		// carries no inputs and must not silently replay a saved URL.
-		if !refreshesDownloads(spec, opts) {
-			return ErrRestoreInputs
-		}
+	}
+	// Only Server can publish fresh grants. A definitive rejection clears
+	// the operation ID, but the saved URLs can still have expired.
+	if canRepair && !refreshesDownloads(spec, opts) {
+		return ErrRestoreInputs
+	}
+	if spec.CreateID != "" {
 		var err error
 		remove, err = repairer.PrepareColdRepair(guard.Context, spec)
 		if err != nil {
@@ -564,8 +599,8 @@ func (s *SandboxService) startCold(guard *cluster.Guard, sb *models.Sandbox, spe
 	return nil
 }
 
-// prepareRecreation returns true if the original generation appeared during
-// handoff. Its saved binding remains authoritative until recovery decides.
+// prepareRecreation returns true only for an original generation that is
+// ready for adoption. A failed rollout still needs the caller's fresh inputs.
 func (s *SandboxService) prepareRecreation(ctx context.Context, spec driver.Spec, remove func(context.Context) error) (bool, error) {
 	if err := s.verifyTarget(ctx); err != nil {
 		return false, err
@@ -580,10 +615,16 @@ func (s *SandboxService) prepareRecreation(ctx context.Context, spec driver.Spec
 	if !ok {
 		return false, errUnconfirmedCreate
 	}
-	// A miss never authorizes a destructive lookup by name. Check the
-	// Deployment again and reuse owned prerequisites if it is still absent.
-	spec.PendingResource, spec.PendingUID = "", ""
-	return repairer.CreateCommitted(ctx, spec)
+	// After an initial 404 use the same conditional repair as a foreground
+	// hit. A readiness change invalidates the delete via resourceVersion.
+	late, err := repairer.PrepareColdRepair(ctx, spec)
+	if errors.Is(err, driver.ErrColdReady) {
+		return true, nil
+	}
+	if err != nil || late == nil {
+		return false, err
+	}
+	return false, late(ctx)
 }
 
 func (s *SandboxService) recreate(life context.Context, id string, remove func(context.Context) error, next driver.Spec) {
@@ -599,9 +640,9 @@ func (s *SandboxService) recreate(life context.Context, id string, remove func(c
 	}
 	spec, err := s.specForStart(sb)
 	if err == nil {
-		var appeared bool
-		appeared, err = s.prepareRecreation(ctx, spec, remove)
-		if err == nil && appeared {
+		var ready bool
+		ready, err = s.prepareRecreation(ctx, spec, remove)
+		if err == nil && ready {
 			s.recoverCreate(ctx, sb)
 			return
 		}
@@ -612,6 +653,10 @@ func (s *SandboxService) recreate(life context.Context, id string, remove func(c
 	}
 	if err == nil {
 		err = s.ensureImageBeforeCreate(ctx, sb, spec.Image)
+	}
+	if repairer, ok := s.drv.(driver.ColdRepairer); ok && err == nil && spec.Previous != nil {
+		// A repair keeps its PVC, which still carries the prior operation ID.
+		spec.Previous, err = repairer.RestoreInventory(ctx, spec)
 	}
 	if _, ok := s.drv.(driver.CreateObserver); ok && err == nil {
 		// Persist the generation before dispatch. Keep the backup authoritative
@@ -894,11 +939,17 @@ func (s *SandboxService) cleanupWorkload(ctx context.Context, sb *models.Sandbox
 		if err != nil {
 			return false, false, err
 		}
-		if spec.CreateID != "" || spec.ReinstallID != "" {
+		if spec.CreateID != "" || spec.ReinstallID != "" || spec.Previous != nil {
 			// A miss must be observed after the cancellation deadline.
 			// Pod cleanup or finalizers may outlast the remaining window.
 			inWindow := time.Since(sb.UpdatedAt) < s.cfg.FinalizeTimeout
-			committed, err := cleaner.DestroyPending(ctx, spec)
+			committed, err := cleaner.DestroyPendingTracked(ctx, spec, func(progress driver.Spec) error {
+				next := *sb
+				if err := saveSpec(&next, progress); err != nil {
+					return err
+				}
+				return s.store.RecordDeleteProgress(ctx, &next)
+			})
 			return true, !committed && inWindow, err
 		}
 	}

@@ -141,8 +141,11 @@ creates a workload.
 Retry a failed cold rollout through `POST /api/v1/sandboxes/{id}/start`.
 Server publishes new Runtime and configuration grants for the request.
 When the saved attempt used download URLs, a start without refreshed
-inputs and a reinstall with `preserveData=true` both return HTTP 400.
-The reinstall endpoint only accepts a storage choice. For workloads
+inputs returns HTTP 400. This applies even after Kubernetes rejected the
+last create request and Gateway cleared its operation ID.
+For an unconfirmed rollout that needs new download URLs, a reinstall
+with `preserveData=true` also returns HTTP 400. The reinstall endpoint
+only accepts a storage choice. For workloads
 without download URLs, preserve-data reinstall remains available for
 a matching unready Deployment.
 
@@ -151,17 +154,28 @@ replacing an unready Deployment. It keeps the PVC. The delete is conditional
 on the Deployment UID and resource version. After an initial miss the
 worker checks again with the original binding and operation ID. A matching
 Deployment that has become ready can be adopted without another request.
+If the matching Deployment appeared late and is still unready, the worker
+uses the same conditional replacement process with the new start inputs.
 
 Cancelling an uncertain create or dispatched reinstall persists `deleting`
 and blocks registration. Before replacing a workload, Gateway records the
 original resource UIDs and operation IDs. It checkpoints removal of the old
 workload and each subsequent Secret, PVC and Deployment step. An explicit
 DELETE checks ownership and uses UID and resource version preconditions.
-A failed removal can be cleaned up immediately. Deleting an old Secret
-does not confirm that a timed-out POST for its replacement has settled.
+Deleting an old Secret does not confirm that a timed-out POST for its
+replacement has settled.
 
-When the dispatched write has yet to appear, DELETE returns HTTP 503 with
-`error_code=delete_pending`. Keep the capacity reservation until cleanup
+When a reinstall follows an ambiguous write, Gateway saves the earlier
+operation ID and resource kind alongside the new inventory in PostgreSQL.
+It checks the inventory again after saving the new ID. A late object must
+match a known request and pass the ownership checks before removal. A
+failed volume removal or a successful later rollout can still leave an
+earlier request outstanding. Gateway records which requests it confirmed
+before deleting their objects. If cleanup fails partway through, another
+replica can retry without waiting again for a confirmed write.
+
+While any tracked write is still awaiting confirmation, DELETE returns HTTP
+503 with `error_code=delete_pending`. Keep the capacity reservation until cleanup
 succeeds. Gateway retires the record after removing the matching object
 or observing absence after one finalization window from cancellation.
 A lookup that began before the deadline requires another check even if
@@ -174,6 +188,8 @@ sandbox namespace, the orphan sweep also requests metadata for Secrets
 labelled with its installation ID. This discovers untracked Secrets left
 without a Deployment or PVC. Granting that verb allows access to all
 Secrets in the namespace. Keep unrelated credentials outside it.
+The optional Secret metadata request has a five-second limit, reduced
+to one fifth of the remaining sweep time when that is shorter.
 A temporary Secret inventory failure is reported even when the sweep
 can process Deployment and PVC candidates. Each candidate still requires
 a fresh check of the database record and resource ownership under the

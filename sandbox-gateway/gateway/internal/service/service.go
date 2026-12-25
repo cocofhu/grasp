@@ -521,8 +521,11 @@ func (s *SandboxService) Reinstall(ctx context.Context, id string, preserveData 
 			s.abortPreparation(life, current, fmt.Sprintf("pull image: %v", err))
 			return
 		}
+		if _, tracked := s.drv.(driver.TrackedReinstaller); tracked {
+			rememberEarlierWrite(&spec)
+		}
 		spec.CreateID, spec.PendingResource, spec.PendingUID = "", "", ""
-		spec.ReinstallID, spec.Previous = prep.ID, nil
+		spec.ReinstallID = prep.ID
 		sent, err := s.dispatchReplacement(bg, current, spec, preserveData)
 		if !sent {
 			log.Warn().Err(err).Str("sandbox_id", id).Msg("reinstall stopped before provider dispatch")
@@ -556,7 +559,7 @@ func (s *SandboxService) Reinstall(ctx context.Context, id string, preserveData 
 			if life.Err() != nil || !s.recoverReplacement(probe, current) {
 				return
 			}
-		} else if err := s.confirmReplacement(life, current, spec); err != nil {
+		} else if err := s.confirmReplacement(life, current); err != nil {
 			s.deferReplacement(id, err)
 			return
 		}

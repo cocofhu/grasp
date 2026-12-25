@@ -786,7 +786,16 @@ func (d *Driver) List(ctx context.Context) ([]*driver.Handle, error) {
 		return nil, err
 	}
 
-	secrets, secretErr := d.listSecretMetadata(ctx, opts)
+	// Secret-only discovery is optional. Bound it independently so a stalled
+	// metadata endpoint cannot consume the time needed to verify and remove
+	// the Deployment and volume candidates already collected.
+	budget := 5 * time.Second
+	if deadline, ok := ctx.Deadline(); ok {
+		budget = min(budget, time.Until(deadline)/5)
+	}
+	metadataCtx, cancel := context.WithTimeout(ctx, budget)
+	secrets, secretErr := d.listSecretMetadata(metadataCtx, opts)
+	cancel()
 	if apierrors.IsForbidden(secretErr) {
 		// Minimal roles can still confirm named Secrets on every delete.
 		log.Debug().Str("namespace", ns).Msg("Secret-only orphan discovery unavailable")
