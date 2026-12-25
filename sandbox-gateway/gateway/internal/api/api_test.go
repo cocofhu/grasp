@@ -54,8 +54,7 @@ func testRouterWithStore(t *testing.T, apiKeys []string) (*gin.Engine, *fake.Dri
 			MaxCPUCores: 8, MaxMemoryMB: 16384, MaxDiskGi: 500,
 		}},
 	})
-	// Create/Reinstall return before the driver finishes. A still-running
-	// provision writes sqlite (WAL) into TempDir while RemoveAll runs.
+	// Allow asynchronous writes to finish before closing the test database.
 	t.Cleanup(func() { waitSettled(t, svc) })
 	h := NewHandler(svc)
 	cfg := config.Default()
@@ -535,5 +534,35 @@ func TestControlRejectsDataPlane(t *testing.T) {
 				t.Fatalf("unexpected %s %s: %d", method, path, w.Code)
 			}
 		}
+	}
+}
+
+func TestCloseReservationSerializesWithAdmission(t *testing.T) {
+	r, _, svc := testRouter(t, nil)
+	post := func(path, body string, want int) string {
+		t.Helper()
+		w := httptest.NewRecorder()
+		r.ServeHTTP(w, httptest.NewRequest(http.MethodPost, "/api/v1/"+path, strings.NewReader(body)))
+		if w.Code != want {
+			t.Fatalf("%s: got %d, want %d: %s", path, w.Code, want, w.Body)
+		}
+		return w.Body.String()
+	}
+	const closePath = "reservations/close"
+	const reservation = `{"installation":"server","name":"r1"}`
+	const create = `{"labels":{"grasp.managed":"server","grasp.name":"r1"}}`
+	post(closePath, "{}", http.StatusBadRequest)
+	for range 2 {
+		if body := post(closePath, reservation, http.StatusOK); !strings.Contains(body, `"closed":true`) {
+			t.Fatal(body)
+		}
+	}
+	post("sandboxes", create, http.StatusConflict)
+	post("sandboxes", strings.Replace(create, "server", "peer", 1), http.StatusAccepted)
+	if body := post(closePath, strings.Replace(reservation, "server", "peer", 1), http.StatusOK); !strings.Contains(body, `"closed":false`) {
+		t.Fatal(body)
+	}
+	if rows, err := svc.List(service.ListFilter{}); err != nil || len(rows) != 1 {
+		t.Fatal(len(rows), err)
 	}
 }

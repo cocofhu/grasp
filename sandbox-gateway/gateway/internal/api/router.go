@@ -26,6 +26,7 @@ func NewControlRouter(h *Handler, cfg *config.Config) *gin.Engine {
 	v1.Use(APIKeyAuth(cfg.Auth.APIKeys))
 	{
 		v1.GET("/capabilities", gatewayCapabilities(cfg))
+		v1.POST("/reservations/close", h.CloseReservation)
 		v1.POST("/sandboxes", h.Create)
 		v1.GET("/sandboxes", h.List)
 		v1.GET("/sandboxes/:id", h.Get)

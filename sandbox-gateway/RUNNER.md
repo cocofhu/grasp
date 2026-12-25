@@ -32,6 +32,16 @@ HTTP, WebSocket and SSH clients to named streams. Use a dedicated Server
 network namespace. Do not share it with untrusted workloads. Applications
 can still bind their own ports inside the sandbox.
 
+## Coordinating Server and Gateway upgrades
+
+Roll out the Gateway replicas first, then update Server. An older replica
+can still accept a delayed request after another replica closes the same
+reservation. Keep all pools configured until outstanding requests settle.
+After a lost create response, Server holds the slot until it finds the
+guest or all Gateways
+[confirm closure of the reservation](gateway/docs/API.md#resolve-a-lost-create-response).
+The check uses the existing Gateway database and pool credential.
+
 ## Replicated control plane
 
 Use a shared Kubernetes cluster and namespace or a shared E2B provider for

@@ -52,10 +52,11 @@ func TestImagePullFailureDoesNotReplaceWorkloadOnReinstall(t *testing.T) {
 	if err := svc.Reinstall(ctx, sb.ID, false); err != nil {
 		t.Fatal(err)
 	}
-	if msg := waitSvcError(t, svc, sb.ID); !strings.Contains(msg, unavailable.Error()) {
-		t.Fatalf("lost reinstall failure: %q", msg)
-	}
+	assertProvisioningFinished(t, svc, sb.ID)
 	after, err := st.Get(ctx, sb.ID)
+	if err != nil || after.Status != models.StatusRunning || !strings.Contains(after.Error, unavailable.Error()) {
+		t.Fatalf("lost reinstall failure or original status: %v %v", after, err)
+	}
 	if err != nil || before.EnvJSON != after.EnvJSON || before.SpecJSON != after.SpecJSON || pendingReinstall(after) {
 		t.Fatal("failed image preparation rotated the existing Runtime binding", err)
 	}
@@ -65,7 +66,11 @@ func TestImagePullFailureDoesNotReplaceWorkloadOnReinstall(t *testing.T) {
 	if status, err := base.Status(ctx, sb.ID); err != nil || status != driver.StatusRunning {
 		t.Fatalf("previous workload stopped: %s %v", status, err)
 	}
-	if err := svc.Stop(ctx, sb.ID, 1); err != nil {
+	ticket, running, err := svc.PrepareFileStop(ctx, sb.ID)
+	if err != nil || !running || ticket == "" {
+		t.Fatal("original workload cannot be archived", err)
+	}
+	if err := svc.ConfirmFileStop(ctx, sb.ID, 1, ticket); err != nil {
 		t.Fatal("original workload no longer manageable", err)
 	}
 }

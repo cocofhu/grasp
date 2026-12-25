@@ -124,7 +124,33 @@ Response body (initial `status` is usually `creating`):
 }
 ```
 
-Server waits for both provider readiness and the Runtime link.
+Server waits for both provider readiness and the Runtime link. Cancellation
+while waiting for admission stops the create request. Once PostgreSQL commits
+the record, provisioning can continue after the client disconnects.
+
+### Resolve a lost create response
+
+Grasp Server assigns each attempt a new reservation name. The labels
+`grasp.managed` and `grasp.name` identify the installation and reservation.
+After a lost response, Server checks all pools for a matching record. If
+the inventory is complete and empty for this reservation, Server calls
+the authenticated endpoint on every pool.
+
+```http
+POST /api/v1/reservations/close
+Content-Type: application/json
+Authorization: Bearer <key>
+
+{"installation":"installation-id","name":"grasp-sb-unique-attempt"}
+```
+
+The check and create admission serialize on the same PostgreSQL lock.
+An accepted guest returns `{"closed":false}` and remains available for
+adoption on the next inventory pass. If the reservation is absent, Gateway
+records its closure and returns `{"closed":true}`. Repeating the close is
+safe. A delayed create with the closed pair receives `409 Conflict`.
+Only explicit closure by every pool releases quota. An unavailable pool,
+an older Gateway or an inconclusive response leaves the reservation pending.
 
 ## List sandboxes
 
@@ -213,13 +239,20 @@ workload or volume is changed.
 | `true` | Rebuild the container while retaining the PVC or Docker volume. |
 | `false` | Delete the volume and rebuild with empty storage. |
 
-Host configuration mounts remain intact. On `202 Accepted`, poll
-`GET /api/v1/sandboxes/:id` until `running` or `error`.
+Host configuration mounts remain intact. A `202 Accepted` means the operation
+ID and preparation phase are durable. Poll `GET /api/v1/sandboxes/:id` while
+the status is `pulling` or `creating`. Check the `error` field even when the
+status returns to `running`. If preparation fails before replacement, the
+original workload keeps its status, data and Runtime binding. Its `error`
+field reports the failed reinstall. Once replacement may have started,
+Gateway checks the provider's generation before confirming success. A
+mismatch requires an explicit retry. A transient probe failure is retried.
 
 ## Status values
 
 | status     | meaning                                                    |
 |------------|------------------------------------------------------------|
+| `pulling`  | image preparation in progress |
 | `creating` | record persisted, resource provisioning / not yet ready    |
 | `running`  | provider workload running                               |
 | `stopped`  | recoverable metadata retained; workload released or paused |

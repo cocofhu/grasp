@@ -248,6 +248,23 @@ func (s *Shared) renewalBudget(count int) time.Duration {
 	return min(30*time.Second, budget)
 }
 
+// Allow one slow wave up front. Faster waves return their unused time to
+// the queue, so a healthy GET + timeout update can use the same allowance
+// at either end. A continuously stalled queue still gets a bounded share
+// per wave, leaving half the post-interval lease for another pass.
+func (s *Shared) queuedBudget(count, index int, elapsed time.Duration) time.Duration {
+	share := s.renewalBudget(count)
+	limit := min(30*time.Second, s.opts.Lease/10)
+	if count <= renewalWorkers || share >= limit {
+		return share
+	}
+	// Pay for the first wave's extra allowance from the later waves.
+	remaining := time.Duration((count - 1) / renewalWorkers)
+	step := share - (limit-share)/remaining
+	deadline := limit + time.Duration(index/renewalWorkers)*step
+	return min(limit, max(step, deadline-elapsed))
+}
+
 // Try the provider lock before claiming the interval. Return cleanup work
 // only after releasing the guard so the cleanup pool can reacquire it.
 func (s *Shared) maintainGuest(ctx context.Context, id string, budget time.Duration) (bool, error) {
@@ -325,8 +342,9 @@ func (s *Shared) maintenancePlan(ctx context.Context) (running, cleanup []string
 
 func (s *Shared) maintain(ctx context.Context) {
 	type renewal struct {
-		id     string
-		budget time.Duration
+		id           string
+		started      time.Time
+		count, index int
 	}
 	work := make(chan renewal)
 	cleanup := make(chan string, 2*renewalWorkers)
@@ -346,7 +364,8 @@ func (s *Shared) maintain(ctx context.Context) {
 	for range renewalWorkers {
 		renewers.Go(func() {
 			for job := range work {
-				pending, err := s.maintainGuest(ctx, job.id, job.budget)
+				budget := s.queuedBudget(job.count, job.index, time.Since(job.started))
+				pending, err := s.maintainGuest(ctx, job.id, budget)
 				if err != nil && ctx.Err() == nil {
 					log.Warn().Err(err).Str("sandbox_id", job.id).Msg("maintain guest failed")
 				}
@@ -362,6 +381,7 @@ func (s *Shared) maintain(ctx context.Context) {
 		})
 	}
 	defer func() { close(work); renewers.Wait(); close(cleanup); cleaners.Wait() }()
+	var nextCleanup int
 	tick := time.NewTicker(s.opts.RenewInterval / 4)
 	defer tick.Stop()
 	for {
@@ -375,18 +395,24 @@ func (s *Shared) maintain(ctx context.Context) {
 		if err != nil && ctx.Err() == nil {
 			log.Warn().Err(err).Msg("list gateway renewals failed")
 		}
-		for _, id := range pending {
+		// Resume at the first guest that did not fit. A retained snapshot
+		// can stay in the journal indefinitely without monopolizing the queue.
+	offer:
+		for range pending {
+			nextCleanup %= len(pending)
 			select {
-			case cleanup <- id:
+			case cleanup <- pending[nextCleanup]:
+				nextCleanup++
 			default:
+				break offer
 			}
 		}
-		budget := s.renewalBudget(len(ids))
-		for _, id := range ids {
+		started := time.Now()
+		for i, id := range ids {
 			select {
 			case <-ctx.Done():
 				return
-			case work <- renewal{id: id, budget: budget}:
+			case work <- renewal{id: id, started: started, count: len(ids), index: i}:
 			}
 		}
 		select {

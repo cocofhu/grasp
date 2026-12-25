@@ -170,7 +170,9 @@ func (h *Handler) Create(c *gin.Context) {
 	if err != nil {
 		// Input validation errors are client faults.
 		status := http.StatusInternalServerError
-		if errors.Is(err, service.ErrWorkspaceDir) || isClientResourceError(err) {
+		if errors.Is(err, store.ErrClosedReservation) {
+			status = http.StatusConflict
+		} else if errors.Is(err, service.ErrWorkspaceDir) || isClientResourceError(err) {
 			status = http.StatusBadRequest
 			log.Warn().Err(err).Msg("create sandbox rejected")
 		} else {
@@ -193,6 +195,24 @@ func isClientResourceError(err error) bool {
 		strings.Contains(msg, "diskGi") ||
 		strings.Contains(msg, "E2B template") ||
 		strings.Contains(msg, "E2B resources")
+}
+
+// CloseReservation acknowledges absence only after excluding late creation.
+func (h *Handler) CloseReservation(c *gin.Context) {
+	var body struct {
+		Installation string `json:"installation" binding:"required"`
+		Name         string `json:"name" binding:"required"`
+	}
+	if err := c.ShouldBindJSON(&body); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+	closed, err := h.svc.CloseReservation(c.Request.Context(), body.Installation, body.Name)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"closed": closed})
 }
 
 // List handles GET /sandboxes.

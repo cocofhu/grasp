@@ -39,8 +39,9 @@ func provisioningService(t *testing.T) (*SandboxService, *fake.Driver, *gorm.DB)
 
 func assertProvisioningFinished(t *testing.T, svc *SandboxService, id string) {
 	t.Helper()
-	unlock := svc.lockLifecycle(id)
-	defer unlock()
+	mu := svc.lifecycleMutex(id)
+	mu.Lock()
+	defer mu.Unlock()
 	if _, active := svc.provisioning.Load(id); active {
 		t.Fatal("finished provisioning still suppresses startup recovery")
 	}

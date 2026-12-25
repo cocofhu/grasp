@@ -109,8 +109,12 @@ func TestListLabelFilter(t *testing.T) {
 
 func TestLabelFilterRejectsMalformedLabels(t *testing.T) {
 	st := testStore(t)
+	// Inject a corrupt stored row independently of admission validation.
 	sb := &models.Sandbox{ID: "bad", LabelsJSON: `{"owner":"matching","bad":null}`}
-	if err := st.Create(t.Context(), sb); err != nil {
+	if err := st.Create(t.Context(), sb); err == nil {
+		t.Fatal("admission accepted malformed labels")
+	}
+	if err := st.db.Create(sb).Error; err != nil {
 		t.Fatal(err)
 	}
 	if got, err := st.List(t.Context(), ListFilter{Labels: map[string]string{"owner": "matching"}}); err == nil || got != nil {

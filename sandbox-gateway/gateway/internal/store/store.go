@@ -79,8 +79,27 @@ func (s *Store) Create(ctx context.Context, sb *models.Sandbox) error {
 	if err := s.Prepare(ctx); err != nil {
 		return err
 	}
+	labels, err := sb.Labels()
+	if err != nil {
+		return err
+	}
 	v := s.encode(sb)
-	if err := s.sess(ctx).Create(&v).Error; err != nil {
+	owner, name := labels[managedLabel], labels[reservationLabel]
+	if owner == "" || name == "" {
+		err = s.sess(ctx).Create(&v).Error
+	} else {
+		err = s.withReservation(ctx, owner, name, func(tx *gorm.DB, key string) error {
+			var closed bool
+			if err := tx.Raw("SELECT EXISTS (SELECT 1 FROM gateway_state WHERE name=?)", key).Scan(&closed).Error; err != nil {
+				return err
+			}
+			if closed {
+				return ErrClosedReservation
+			}
+			return tx.Create(&v).Error
+		})
+	}
+	if err != nil {
 		return err
 	}
 	sb.CreatedAt, sb.UpdatedAt = v.CreatedAt, v.UpdatedAt

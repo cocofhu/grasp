@@ -164,7 +164,7 @@ type CreateRequest struct {
 // Driver provisioning (Namespace/Secret/PVC/Deployment/LB or docker run) and
 // readiness finalize run in the background under FinalizeTimeout — same contract
 // as Reinstall. This avoids hanging clients when the apiserver/CSI/storage is slow.
-func (s *SandboxService) Create(_ context.Context, req CreateRequest) (*models.Sandbox, error) {
+func (s *SandboxService) Create(ctx context.Context, req CreateRequest) (*models.Sandbox, error) {
 	image := req.Image
 	if image == "" {
 		image = s.cfg.Image
@@ -235,7 +235,7 @@ func (s *SandboxService) Create(_ context.Context, req CreateRequest) (*models.S
 	if err := saveSpec(sb, spec); err != nil {
 		return nil, err
 	}
-	persistCtx, persistCancel := context.WithTimeout(context.Background(), 8*time.Second)
+	persistCtx, persistCancel := context.WithTimeout(ctx, 8*time.Second)
 	defer persistCancel()
 	log.Info().Str("sandbox_id", id).Msg("persist creating record")
 	guard, err := s.acquire(persistCtx, id, true)
@@ -379,6 +379,12 @@ func (s *SandboxService) persist(ctx context.Context, sb *models.Sandbox, msg st
 	logging.SaveErr(s.store.Save(ctx, sb), msg, map[string]any{"sandbox_id": sb.ID, "status": sb.Status})
 }
 
+// CloseReservation prevents an unacknowledged create from arriving after
+// its Server releases capacity. Accepted guests retain their reservation.
+func (s *SandboxService) CloseReservation(ctx context.Context, installation, name string) (bool, error) {
+	return s.store.CloseReservation(ctx, installation, name)
+}
+
 // Get returns a sandbox record, refreshing endpoints if it is running.
 func (s *SandboxService) Get(id string) (*models.Sandbox, error) {
 	return s.store.Get(context.Background(), id)
@@ -445,8 +451,11 @@ func (s *SandboxService) Reinstall(ctx context.Context, id string, preserveData 
 	if err := s.cfg.Pool.attach(id, spec.Env, spec.Labels); err != nil {
 		return err
 	}
-	// Keep the old credentials and intent until the image is available.
-	// Even a crash during a pull must leave the original workload usable.
+	// Record acceptance without rotating the original Runtime binding.
+	prep := &reinstallPreparation{ID: uuid.NewString(), PreviousStatus: sb.Status}
+	if err := saveIntent(sb, spec, prep); err != nil {
+		return err
+	}
 	sb.Status, sb.Error = models.StatusCreating, ""
 	attempt := &provisioningAttempt{reinstall: true}
 	s.provisioning.Store(id, attempt)
@@ -459,18 +468,22 @@ func (s *SandboxService) Reinstall(ctx context.Context, id string, preserveData 
 		bg, cancel := context.WithTimeout(life, s.cfg.FinalizeTimeout)
 		defer cancel()
 		current, err := s.store.Get(bg, id)
-		if err != nil || current.Status != models.StatusCreating {
+		if err != nil {
+			s.deferReplacement(id, err)
+			return
+		}
+		if current.Status != models.StatusCreating {
 			return
 		}
 		if err := s.ensureImageBeforeCreate(bg, current, spec.Image); err != nil {
-			s.fail(life, id, fmt.Sprintf("pull image: %v", err))
+			s.abortPreparation(life, current, fmt.Sprintf("pull image: %v", err))
 			return
 		}
 		// Persist the replacement ID and fresh Runtime binding together before
 		// the first possibly destructive operation.
-		spec.ReinstallID = uuid.NewString()
+		spec.ReinstallID = prep.ID
 		if err := saveSpec(current, spec); err != nil {
-			s.fail(life, id, err.Error())
+			s.abortPreparation(life, current, err.Error())
 			return
 		}
 		current.SetEnv(spec.Env)
@@ -549,7 +562,7 @@ func (s *SandboxService) syncObservedStatus(ctx context.Context, sb *models.Sand
 	default:
 		return
 	}
-	if s.store.C != nil && !held {
+	if !held {
 		guard, err := s.acquire(ctx, sb.ID, false)
 		if err != nil {
 			log.Warn().Err(err).Str("sandbox_id", sb.ID).Msg("guard observed status")
@@ -788,7 +801,10 @@ func (s *SandboxService) reconcileOne(ctx context.Context, id string) {
 			// can advance the record, with no detached per-replica status pollers.
 			defer s.finishProvisioning(id, attempt)
 			if err != nil {
-				st = driver.StatusPending
+				// Even an overdue attempt needs a successful observation.
+				// An unavailable provider gives no evidence of a timeout.
+				log.Warn().Err(err).Str("sandbox_id", id).Msg("recovery probe deferred")
+				return
 			}
 			s.observeRecovery(ctx, attempt, st, time.Since(sb.UpdatedAt) >= s.cfg.FinalizeTimeout)
 		} else if err != nil || !s.observeRecovery(ctx, attempt, st, false) {

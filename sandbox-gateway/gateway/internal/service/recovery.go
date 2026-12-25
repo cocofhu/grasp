@@ -25,14 +25,18 @@ func (s *SandboxService) acquire(ctx context.Context, id string, wait bool) (*cl
 		}
 		return c.Lock(ctx, "lifecycle/"+id)
 	}
-	return &cluster.Guard{Context: ctx, Lifetime: context.Background(), Release: s.lockLifecycle(id)}, nil
+	mu := s.lifecycleMutex(id)
+	if wait {
+		mu.Lock()
+	} else if !mu.TryLock() {
+		return nil, nil
+	}
+	return &cluster.Guard{Context: ctx, Lifetime: context.Background(), Release: mu.Unlock}, nil
 }
 
-func (s *SandboxService) lockLifecycle(id string) func() {
+func (s *SandboxService) lifecycleMutex(id string) *sync.Mutex {
 	lock, _ := s.lifecycleLocks.LoadOrStore(id, &sync.Mutex{})
-	mu := lock.(*sync.Mutex)
-	mu.Lock()
-	return mu.Unlock
+	return lock.(*sync.Mutex)
 }
 
 // A non-zero-size token identifies one async attempt across the lock handoff.
@@ -65,10 +69,25 @@ func pendingReinstall(sb *models.Sandbox) bool {
 	if sb.SpecJSON == "" {
 		return false
 	}
-	var intent struct {
-		ReinstallID string `json:"reinstallId"`
+	var intent savedSpec
+	return json.Unmarshal([]byte(sb.SpecJSON), &intent) != nil || intent.Preparing != nil || intent.ReinstallID != ""
+}
+
+// No driver call is possible while the preparation marker is present.
+// Restore the original workload state and expose the failed operation on GET.
+func (s *SandboxService) abortPreparation(ctx context.Context, sb *models.Sandbox, reason string) {
+	var intent savedSpec
+	if err := json.Unmarshal([]byte(sb.SpecJSON), &intent); err != nil || intent.Preparing == nil {
+		return
 	}
-	return json.Unmarshal([]byte(sb.SpecJSON), &intent) != nil || intent.ReinstallID != ""
+	if err := saveSpec(sb, intent.Spec); err != nil {
+		s.deferReplacement(sb.ID, err)
+		return
+	}
+	sb.Status, sb.Error = intent.Preparing.PreviousStatus, "reinstall failed before replacement: "+reason
+	if err := s.store.Save(ctx, sb); err != nil {
+		s.deferReplacement(sb.ID, err)
+	}
 }
 
 func (s *SandboxService) confirmReplacement(ctx context.Context, sb *models.Sandbox, spec driver.Spec) error {
@@ -100,6 +119,11 @@ func (s *SandboxService) deferReplacement(id string, err error) {
 }
 
 func (s *SandboxService) recoverReplacement(ctx context.Context, sb *models.Sandbox) bool {
+	var intent savedSpec
+	if json.Unmarshal([]byte(sb.SpecJSON), &intent) == nil && intent.Preparing != nil {
+		s.abortPreparation(ctx, sb, "preparation interrupted")
+		return false
+	}
 	observer, ok := s.drv.(driver.ReinstallObserver)
 	spec, err := loadSpec(sb)
 	if ok && err == nil && spec.ReinstallID != "" {
