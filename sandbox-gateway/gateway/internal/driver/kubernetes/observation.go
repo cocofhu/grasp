@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"time"
 
 	"sandbox-gateway/internal/driver"
 
@@ -15,28 +16,70 @@ import (
 	"k8s.io/apimachinery/pkg/labels"
 )
 
-func (d *Driver) matchesCreate(dep *appsv1.Deployment, spec driver.Spec) bool {
-	owner := labels.SelectorFromSet(d.selector(spec.ID))
-	template := dep.Spec.Template
-	return spec.CreateID != "" && dep.Namespace == d.opts.Namespace && owner.Matches(labels.Set(dep.Labels)) &&
-		owner.Matches(labels.Set(template.Labels)) && template.Annotations[createAnnotation] == spec.CreateID &&
-		template.Annotations[reinstallAnnotation] == ""
+func (d *Driver) owns(obj metav1.Object, id string) bool {
+	return obj.GetNamespace() == d.opts.Namespace &&
+		labels.SelectorFromSet(d.selector(id)).Matches(labels.Set(obj.GetLabels()))
 }
 
-// CreateCommitted distinguishes an absent workload from the matching late
-// creation. Cancellation must never target a foreign generation.
+func matchesOperation(annotations map[string]string, spec driver.Spec) bool {
+	return (spec.CreateID != "" || spec.ReinstallID != "") &&
+		annotations[createAnnotation] == spec.CreateID && annotations[reinstallAnnotation] == spec.ReinstallID
+}
+
+func (d *Driver) matchesCreate(dep *appsv1.Deployment, spec driver.Spec) bool {
+	template := dep.Spec.Template
+	return dep.Name == d.resourceName(spec.ID) && d.owns(dep, spec.ID) &&
+		labels.SelectorFromSet(d.selector(spec.ID)).Matches(labels.Set(template.Labels)) &&
+		matchesOperation(template.Annotations, spec)
+}
+
+// CreateCommitted is a read-only check of the last dispatched write.
 func (d *Driver) CreateCommitted(ctx context.Context, spec driver.Spec) (bool, error) {
-	dep, err := d.cs.AppsV1().Deployments(d.opts.Namespace).Get(ctx, d.resourceName(spec.ID), metav1.GetOptions{})
+	obj, err := d.pendingObject(ctx, spec)
+	return obj != nil, err
+}
+
+// Return the exact object that passed the operation check. Cancellation uses
+// its UID and resourceVersion directly, without a second lookup by name.
+func (d *Driver) pendingObject(ctx context.Context, spec driver.Spec) (metav1.Object, error) {
+	ns, id := d.opts.Namespace, spec.ID
+	var obj metav1.Object
+	var err error
+	switch spec.PendingResource {
+	case secretResource:
+		obj, err = d.cs.CoreV1().Secrets(ns).Get(ctx, d.secretName(id), metav1.GetOptions{})
+	case volumeResource:
+		obj, err = d.cs.CoreV1().PersistentVolumeClaims(ns).Get(ctx, d.pvcName(id), metav1.GetOptions{})
+	case "":
+		obj, err = d.cs.AppsV1().Deployments(ns).Get(ctx, d.resourceName(id), metav1.GetOptions{})
+	default:
+		return nil, errors.New("unknown pending Kubernetes resource")
+	}
 	if apierrors.IsNotFound(err) {
-		return false, nil
+		return nil, nil
 	}
 	if err != nil {
-		return false, err
+		return nil, err
 	}
-	if !d.matchesCreate(dep, spec) {
-		return false, errors.New("deployment does not match pending creation")
+	if dep, ok := obj.(*appsv1.Deployment); ok {
+		if !d.matchesCreate(dep, spec) {
+			return nil, errors.New("deployment does not match pending creation")
+		}
+	} else {
+		// A timed-out conditional update may still show the pre-update
+		// annotations. Its original UID is sufficient to fence that case.
+		matched := matchesOperation(obj.GetAnnotations(), spec)
+		if spec.PendingUID != "" {
+			matched = string(obj.GetUID()) == spec.PendingUID
+		}
+		if !d.owns(obj, id) || !matched {
+			return nil, errors.New("resource does not match pending allocation")
+		}
 	}
-	return true, d.checkBoundNamespace(ctx)
+	if err := d.checkBoundNamespace(ctx); err != nil {
+		return nil, err
+	}
+	return obj, nil
 }
 
 // ObserveCreate confirms a delayed allocation, never creating or relabeling
@@ -50,22 +93,31 @@ func (d *Driver) ObserveCreate(ctx context.Context, spec driver.Spec) (*driver.H
 	if err != nil {
 		return nil, err
 	}
-	owner := labels.SelectorFromSet(d.selector(id))
-	template := dep.Spec.Template
-	if !d.matchesCreate(dep, spec) || dep.DeletionTimestamp != nil ||
-		deploymentStatus(dep) != driver.StatusRunning || dep.Status.ObservedGeneration < dep.Generation ||
-		!usesRuntimeSecret(template.Spec.Containers, d.secretName(id), spec.Image) {
+	if deploymentStatus(dep) != driver.StatusRunning || dep.Status.ObservedGeneration < dep.Generation {
 		return nil, nil
+	}
+	valid, err := d.matchesBinding(ctx, spec, dep)
+	if err != nil || !valid {
+		return nil, err
+	}
+	return &driver.Handle{ID: id, Name: dep.Name, Namespace: ns, Status: driver.StatusRunning}, nil
+}
+
+func (d *Driver) matchesBinding(ctx context.Context, spec driver.Spec, dep *appsv1.Deployment) (bool, error) {
+	ns, id := d.opts.Namespace, spec.ID
+	if !d.matchesCreate(dep, spec) || dep.DeletionTimestamp != nil ||
+		!usesRuntimeSecret(dep.Spec.Template.Spec.Containers, d.secretName(id), spec.Image) {
+		return false, nil
 	}
 	secret, err := d.cs.CoreV1().Secrets(ns).Get(ctx, d.secretName(id), metav1.GetOptions{})
 	if apierrors.IsNotFound(err) {
-		return nil, nil
+		return false, nil
 	}
 	if err != nil {
-		return nil, err
+		return false, err
 	}
-	if secret.Namespace != ns || secret.DeletionTimestamp != nil || !owner.Matches(labels.Set(secret.Labels)) {
-		return nil, nil
+	if secret.DeletionTimestamp != nil || !d.owns(secret, id) {
+		return false, nil
 	}
 	for _, key := range runtimeKeys {
 		value, ok := secret.StringData[key]
@@ -73,13 +125,49 @@ func (d *Driver) ObserveCreate(ctx context.Context, spec driver.Spec) (*driver.H
 			value = string(secret.Data[key])
 		}
 		if value != spec.Env[key] {
-			return nil, nil
+			return false, nil
 		}
 	}
-	if err := d.checkBoundNamespace(ctx); err != nil {
+	return true, d.checkBoundNamespace(ctx)
+}
+
+// PrepareColdRepair fences an explicit retry to the failed rollout. A later
+// readiness update changes resourceVersion and invalidates the removal.
+func (d *Driver) PrepareColdRepair(ctx context.Context, spec driver.Spec) (func(context.Context) error, error) {
+	ns, id := d.opts.Namespace, spec.ID
+	deps := d.cs.AppsV1().Deployments(ns)
+	dep, err := deps.Get(ctx, d.resourceName(id), metav1.GetOptions{})
+	if apierrors.IsNotFound(err) {
+		return nil, nil
+	}
+	if err != nil {
 		return nil, err
 	}
-	return &driver.Handle{ID: id, Name: dep.Name, Namespace: ns, Status: driver.StatusRunning}, nil
+	valid, err := d.matchesBinding(ctx, spec, dep)
+	if err != nil {
+		return nil, err
+	}
+	if !valid || dep.Status.ReadyReplicas != 0 {
+		return nil, errors.New("cold restore no longer matches an unready workload")
+	}
+	pvc, err := d.cs.CoreV1().PersistentVolumeClaims(ns).Get(ctx, d.pvcName(id), metav1.GetOptions{})
+	if err != nil {
+		return nil, err
+	}
+	if pvc.DeletionTimestamp != nil || !d.owns(pvc, id) {
+		return nil, errors.New("cold restore volume does not match the workload")
+	}
+	return func(ctx context.Context) error {
+		if err := d.checkBoundNamespace(ctx); err != nil {
+			return err
+		}
+		fg := metav1.DeletePropagationForeground
+		opts := metav1.DeleteOptions{PropagationPolicy: &fg, Preconditions: &metav1.Preconditions{UID: &dep.UID, ResourceVersion: &dep.ResourceVersion}}
+		if err := deps.Delete(ctx, dep.Name, opts); err != nil {
+			return err
+		}
+		return d.waitDeploymentGone(ctx, dep.Name, 2*time.Minute)
+	}, nil
 }
 
 var runtimeKeys = []string{link.RuntimeKeyEnv, link.RuntimeInstanceEnv, link.RuntimeServersEnv, link.PoolEnv, link.RuntimeCAEnv}

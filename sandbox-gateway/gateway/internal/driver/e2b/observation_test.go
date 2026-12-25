@@ -330,3 +330,69 @@ func TestOrphanCursorSurvivesInterruptedSweep(t *testing.T) {
 		t.Fatal("lost scan progress", visits)
 	}
 }
+
+func TestOrphanSweepRetiresMissingRestoredGuest(t *testing.T) {
+	p := newLifecycleProvider(t)
+	s, st, cfg, sb := liveService(t, p)
+	svc := service.New(s, st, cfg)
+	ctx := t.Context()
+	if err := s.PauseSnapshot(ctx, sb.ID, 2); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Start(ctx, sb.ID); err != nil {
+		t.Fatal(err)
+	}
+	h, err := s.Get(ctx, sb.ID)
+	if err != nil || h.Status != driver.StatusRunning {
+		t.Fatal("missing restored guest", err)
+	}
+	p.mu.Lock()
+	guest := p.sandboxes[h.Name]
+	delete(p.sandboxes, h.Name)
+	p.mu.Unlock()
+	checkRetained := func(failure bool) {
+		t.Helper()
+		if n, err := svc.SweepOrphans(ctx); n != 0 || (err != nil) != failure {
+			t.Fatal("unexpected orphan cleanup", n, err)
+		}
+		p.mu.Lock()
+		defer p.mu.Unlock()
+		if len(p.snapshots) != 1 {
+			t.Fatal("lost checkpoint before confirmation")
+		}
+	}
+	checkRetained(false)
+	if err := st.Delete(ctx, sb.ID); err != nil {
+		t.Fatal(err)
+	}
+	p.mu.Lock()
+	p.getStatus = http.StatusServiceUnavailable
+	p.mu.Unlock()
+	checkRetained(true)
+	p.mu.Lock()
+	p.getStatus = 0
+	guest.Metadata[ownerLabel] = "another"
+	p.sandboxes[h.Name] = guest
+	p.mu.Unlock()
+	checkRetained(true)
+	p.mu.Lock()
+	delete(p.sandboxes, h.Name)
+	p.mu.Unlock()
+	if n, err := svc.SweepOrphans(ctx); n != 1 || err != nil {
+		t.Fatal("missing guest left an orphan journal", n, err)
+	}
+	if n, err := svc.SweepOrphans(ctx); n != 0 || err != nil {
+		t.Fatal("cleanup not idempotent", n, err)
+	}
+	if _, err := s.Get(ctx, sb.ID); !errors.Is(err, ErrNotFound) {
+		t.Fatal("journal retained", err)
+	}
+	if running, cleanup, err := s.maintenancePlan(ctx); err != nil || len(running)+len(cleanup) != 0 {
+		t.Fatal("orphan scheduled for maintenance", running, cleanup, err)
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if len(p.snapshots) != 0 || p.snapshotDeleted != 1 {
+		t.Fatal("snapshot retained", len(p.snapshots))
+	}
+}

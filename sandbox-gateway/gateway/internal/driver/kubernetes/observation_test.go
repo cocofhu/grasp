@@ -147,7 +147,7 @@ func TestObserveInitialDeployment(t *testing.T) {
 		t.Fatal(err)
 	}
 	observe(false, false)
-	if err := d.ensureSecret(ctx, spec.ID, spec.Env); err != nil {
+	if err := d.ensureSecret(ctx, spec); err != nil {
 		t.Fatal(err)
 	}
 	observe(true, false)

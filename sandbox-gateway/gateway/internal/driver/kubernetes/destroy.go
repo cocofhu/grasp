@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"time"
 
+	"sandbox-gateway/internal/driver"
+
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/labels"
@@ -14,28 +16,80 @@ import (
 // Destroy confirms removal, including finalizers, before returning the capacity
 // slot. A successful DELETE response alone only acknowledges deletion intent.
 func (d *Driver) Destroy(ctx context.Context, id string) error {
+	return d.destroy(ctx, id, nil)
+}
+
+type checkedWrite struct {
+	resource string
+	object   metav1.Object
+}
+
+func (d *Driver) DestroyPending(ctx context.Context, spec driver.Spec) (bool, error) {
+	obj, err := d.pendingObject(ctx, spec)
+	if err != nil {
+		return false, err
+	}
+	return obj != nil, d.destroy(ctx, spec.ID, &checkedWrite{spec.PendingResource, obj})
+}
+
+// Reuse the checked version or its absence for the dispatched step. Earlier
+// resources still need their own ownership checks before removal.
+func (w *checkedWrite) lookup(resource string, get func() (metav1.Object, error)) (metav1.Object, error) {
+	if w != nil && w.resource == resource {
+		return w.object, nil
+	}
+	return get()
+}
+
+func (d *Driver) destroy(ctx context.Context, id string, write *checkedWrite) error {
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 	defer cancel()
-	if err := d.deleteDeployment(ctx, id); err != nil {
+	if err := d.deleteDeployment(ctx, id, write); err != nil {
 		return fmt.Errorf("delete deployment: %w", err)
 	}
 	if err := d.deleteRemainingPods(ctx, id); err != nil {
 		return fmt.Errorf("delete sandbox pods: %w", err)
 	}
-	ns := d.opts.Namespace
 	var errs []error
-	if err := d.deletePVC(ctx, id); err != nil {
+	if err := d.deletePVC(ctx, id, write); err != nil {
 		errs = append(errs, fmt.Errorf("delete pvc: %w", err))
 	}
-	if err := ignoreNotFound(d.cs.CoreV1().Secrets(ns).Delete(ctx, d.secretName(id), metav1.DeleteOptions{})); err != nil {
+	if err := d.deleteSecret(ctx, id, write); err != nil {
 		errs = append(errs, fmt.Errorf("delete secret: %w", err))
-	} else if err := waitDeleted(ctx, func() error {
-		_, err := d.cs.CoreV1().Secrets(ns).Get(ctx, d.secretName(id), metav1.GetOptions{})
-		return err
-	}); err != nil {
-		errs = append(errs, fmt.Errorf("secret deletion unconfirmed: %w", err))
 	}
 	return errors.Join(errs...)
+}
+
+// Inventory may be stale. Verify the installation and pin the delete to
+// the observed object so a name reused in another namespace is not enough.
+func (d *Driver) deletionOptions(ctx context.Context, id string, obj metav1.Object) (metav1.DeleteOptions, error) {
+	if !d.owns(obj, id) {
+		return metav1.DeleteOptions{}, errors.New("resource does not belong to this sandbox installation")
+	}
+	uid, version := obj.GetUID(), obj.GetResourceVersion()
+	return metav1.DeleteOptions{Preconditions: &metav1.Preconditions{UID: &uid, ResourceVersion: &version}}, d.checkBoundNamespace(ctx)
+}
+
+func (d *Driver) deleteSecret(ctx context.Context, id string, write *checkedWrite) error {
+	secrets := d.cs.CoreV1().Secrets(d.opts.Namespace)
+	name := d.secretName(id)
+	secret, err := write.lookup(secretResource, func() (metav1.Object, error) {
+		return secrets.Get(ctx, name, metav1.GetOptions{})
+	})
+	if err != nil || secret == nil {
+		return ignoreNotFound(err)
+	}
+	opts, err := d.deletionOptions(ctx, id, secret)
+	if err != nil {
+		return err
+	}
+	if err := ignoreNotFound(secrets.Delete(ctx, name, opts)); err != nil {
+		return err
+	}
+	return waitDeleted(ctx, func() error {
+		_, err := secrets.Get(ctx, name, metav1.GetOptions{})
+		return err
+	})
 }
 
 func (d *Driver) deleteRemainingPods(ctx context.Context, id string) error {

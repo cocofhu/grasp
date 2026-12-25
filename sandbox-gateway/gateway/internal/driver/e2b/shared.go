@@ -400,7 +400,9 @@ func (s *Shared) walkOrphans(ctx context.Context, known map[string]struct{}, swe
 			failures = append(failures, err)
 			continue
 		}
-		if h != nil {
+		// A missing VM is absent from live inventory, but its journal and
+		// retained snapshots still need the guarded orphan cleanup path.
+		if h != nil && (sweep || h.Status != driver.StatusNotFound) {
 			if err := visit(h); err != nil {
 				return errors.Join(append(failures, err)...)
 			}
@@ -427,7 +429,7 @@ func (s *Shared) orphanCandidate(ctx context.Context, id string, budget time.Dur
 	}
 	r := &snapshot.entries[id].record
 	h, err := snapshot.inspect(ctx, r)
-	if err != nil || h.Status == driver.StatusNotFound {
+	if err != nil {
 		return nil, err
 	}
 	h.Revision = r.revision

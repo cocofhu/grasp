@@ -459,7 +459,7 @@ func (s *SandboxService) Reinstall(ctx context.Context, id string, preserveData 
 	if err != nil {
 		return err
 	}
-	if sb.Status == models.StatusDeleting || sb.Status == models.StatusStopping || sb.WorkloadReleased {
+	if sb.Status == models.StatusDeleting || sb.Status == models.StatusStopping || (sb.WorkloadReleased && !(preserveData && awaitingCreate(sb))) {
 		return fmt.Errorf("restore the sandbox before reinstalling")
 	}
 	if _, active := s.provisioning.Load(id); active || sb.Status == models.StatusCreating || sb.Status == models.StatusPulling {
@@ -470,6 +470,11 @@ func (s *SandboxService) Reinstall(ctx context.Context, id string, preserveData 
 		return err
 	}
 	if err := s.verifyTarget(ctx); err != nil {
+		return err
+	}
+	if sb.WorkloadReleased {
+		err := s.startCold(guard, sb, spec, driver.StartOptions{}, true)
+		handed = err == nil
 		return err
 	}
 	if validator, ok := s.drv.(driver.ReinstallValidator); ok {
@@ -513,7 +518,7 @@ func (s *SandboxService) Reinstall(ctx context.Context, id string, preserveData 
 			s.abortPreparation(life, current, fmt.Sprintf("pull image: %v", err))
 			return
 		}
-		spec.CreateID = ""
+		spec.CreateID, spec.PendingResource, spec.PendingUID = "", "", ""
 		spec.ReinstallID = prep.ID
 		sent, err := s.dispatchReplacement(bg, current, spec, preserveData)
 		if !sent {
@@ -522,6 +527,19 @@ func (s *SandboxService) Reinstall(ctx context.Context, id string, preserveData 
 			return
 		}
 		if err != nil {
+			var write *driver.PendingWrite
+			if errors.As(err, &write) {
+				// No workload was sent after a failed prerequisite. Save the
+				// exact cleanup target without depending on another API read.
+				spec.PendingResource, spec.PendingUID = write.Resource, write.UID
+				current.Status, current.Error = models.StatusError, errUnconfirmedReinstall.Error()
+				if err := saveSpec(current, spec); err != nil {
+					s.deferReplacement(id, err)
+				} else if !s.persist(life, current, "persist pending replacement write") {
+					s.deferProbe(id)
+				}
+				return
+			}
 			// A lost reply may hide a successful replacement. Use a fresh
 			// deadline under the same guard and never replay the operation.
 			log.Warn().Err(err).Str("sandbox_id", id).Msg("checking uncertain reinstall result")

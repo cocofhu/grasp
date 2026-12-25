@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"sandbox-gateway/internal/config"
+	"sandbox-gateway/internal/driver"
 	k8sdriver "sandbox-gateway/internal/driver/kubernetes"
 	"sandbox-gateway/internal/models"
 	"sandbox-gateway/internal/service"
@@ -27,6 +28,27 @@ import (
 // delayed API server commit. No background sweep is needed to answer a poll.
 func lateCreateRouter(t *testing.T) (*gin.Engine, *service.SandboxService, func() error) {
 	t.Helper()
+	return delayedRouter(t, 0)
+}
+
+type slowKubernetes struct {
+	*k8sdriver.Driver
+	delay time.Duration
+}
+
+func (d slowKubernetes) ObserveCreate(ctx context.Context, spec driver.Spec) (*driver.Handle, error) {
+	if d.delay > 0 {
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-time.After(d.delay):
+		}
+	}
+	return d.Driver.ObserveCreate(ctx, spec)
+}
+
+func delayedRouter(t *testing.T, delay time.Duration) (*gin.Engine, *service.SandboxService, func() error) {
+	t.Helper()
 	_, _, _, st := testRouterWithStore(t, nil)
 	cs := fake.NewSimpleClientset(&corev1.Namespace{ObjectMeta: metav1.ObjectMeta{Name: "sandboxes", UID: "A"}})
 	d := k8sdriver.NewFromClient(cs, k8sdriver.Options{Namespace: "sandboxes", InstallationID: "first"})
@@ -34,7 +56,7 @@ func lateCreateRouter(t *testing.T) (*gin.Engine, *service.SandboxService, func(
 	if err := pool.ValidateStore(t.Context(), st); err != nil {
 		t.Fatal(err)
 	}
-	s := service.New(d, st, service.Config{Pool: pool, Image: "test-image:local", FinalizeTimeout: time.Minute,
+	s := service.New(slowKubernetes{d, delay}, st, service.Config{Pool: pool, Image: "test-image:local", FinalizeTimeout: time.Minute,
 		Resources: config.ResourcePolicy{Defaults: config.ResourceDefaults{DefaultCPUCores: 2, DefaultMemoryMB: 4096, DefaultDiskGi: 25}}})
 	ready := make(chan *appsv1.Deployment, 1)
 	cs.PrependReactor("create", "deployments", func(a ktesting.Action) (bool, runtime.Object, error) {
@@ -88,5 +110,26 @@ func TestHTTPPollTracksLateDeployment(t *testing.T) {
 			}
 			request(http.MethodGet, http.StatusOK, models.StatusRunning)
 		})
+	}
+}
+
+func TestHTTPPollSurvivesSlowObservation(t *testing.T) {
+	router, svc, commit := delayedRouter(t, 2500*time.Millisecond)
+	id := createSandbox(t, router)
+	if err := svc.Drain(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	w := httptest.NewRecorder()
+	router.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/api/v1/sandboxes/"+id, nil))
+	var body struct{ Status string }
+	if w.Code != http.StatusOK || json.Unmarshal(w.Body.Bytes(), &body) != nil || body.Status != models.StatusCreating {
+		t.Fatalf("slow probe lost persisted state: HTTP %d, status %q", w.Code, body.Status)
+	}
+	if err := commit(); err != nil {
+		t.Fatal(err)
+	}
+	svc.ReconcileOnStartup(t.Context())
+	if row, err := svc.Get(id); err != nil || row.Status != models.StatusRunning {
+		t.Fatal("could not confirm the deployment on a longer background probe", err)
 	}
 }

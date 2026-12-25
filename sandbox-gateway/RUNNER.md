@@ -128,14 +128,34 @@ operation ID. Its Runtime Secret must be attached and match the stored
 binding. Cold restore keeps the archive authoritative until confirmation.
 After the configured `SBGW_FINALIZE_TIMEOUT_SEC` window, an unconfirmed
 allocation can report an error and still be recognized if it appears later.
+A slow Kubernetes probe has a two-second budget. GET uses a separate
+budget to read the persisted state under the same lock.
 
-Cancelling an uncertain create persists `deleting` and blocks registration.
-If the Deployment has yet to appear, DELETE returns HTTP 503 with
+If a cold restore times out with a matching but unready Deployment,
+request a start or a reinstall with `preserveData=true`. Gateway checks the
+saved binding, volume, namespace and operation before replacing the failed
+Deployment. It keeps the PVC. The delete is conditional on the Deployment
+UID and resource version, so a concurrent readiness update can still be
+adopted. If the Deployment never appeared, retry the start. A poll alone
+never triggers a replacement.
+
+Cancelling an uncertain create or dispatched reinstall persists `deleting`
+and blocks registration. Gateway checks the operation ID on the last
+dispatched resource, which can be a Secret, PVC or Deployment. A reinstall
+still in preparation does not by itself require a confirmation window.
+If the resource has yet to appear, DELETE returns HTTP 503 with
 `error_code=delete_pending`. Cleanup checks again on subsequent passes.
 It retires the record after removing the matching workload or confirming
 absence after one finalization window from cancellation. A repeated DELETE
 does not restart the window. Do not treat a pending response as proof of
 release.
+
+The [minimal role](deploy/k8s/rbac.example.yaml) supports cleanup by
+Secret name. Where the Runner already has `list` on Secrets in the dedicated
+sandbox namespace, the orphan sweep also requests metadata for Secrets
+labelled with its installation ID. This discovers untracked Secrets left
+without a Deployment or PVC. Granting that verb allows access to all
+Secrets in the namespace. Keep unrelated credentials outside it.
 
 If a reinstall was interrupted, the gateway checks the replacement ID
 on the provider workload. A temporary lookup failure schedules another
@@ -171,6 +191,10 @@ checking other candidates if a lookup fails. It processes each candidate
 as it is confirmed, verifying database absence, journal revision and
 provider identity before deletion. Each lookup has a bounded share of the
 sweep deadline. Redis stores the last attempted ID for the next sweep.
+If the provider reports a missing VM (HTTP 404), an orphan journal can
+still own snapshots. After the same checks, cleanup retires those snapshots
+and the journal. A managed guest retains its recovery points. Provider
+errors and ownership conflicts prevent cleanup.
 
 Recovery and deletion retries use separate workers. Each background
 attempt has a 20-second deadline. Replicas share a cursor for each queue

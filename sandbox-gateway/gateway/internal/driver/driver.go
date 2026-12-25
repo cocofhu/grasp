@@ -53,6 +53,11 @@ type Resources struct {
 type Spec struct {
 	// CreateID correlates an initial allocation with a late provider commit.
 	CreateID string `json:"createId,omitempty"`
+	// PendingResource identifies an earlier write that timed out before
+	// the workload request could be sent. Empty means the workload itself.
+	PendingResource string `json:"pendingResource,omitempty"`
+	// An update can only affect the original object, even if its reply is lost.
+	PendingUID string `json:"pendingUID,omitempty"`
 	// ReinstallID is an opaque, non-secret identifier for an unconfirmed replacement.
 	ReinstallID  string            `json:"reinstallId,omitempty"`
 	ID           string            // gateway-assigned id (also seeds the resource name)
@@ -80,12 +85,33 @@ type ReinstallAdmitter interface {
 // ErrCreateUncertain marks a dispatched creation whose result was lost.
 var ErrCreateUncertain = errors.New("workload creation outcome is unknown")
 
+// PendingWrite identifies an uncertain prerequisite of an allocation.
+type PendingWrite struct {
+	Resource string
+	UID      string
+	Cause    error
+}
+
+func (w *PendingWrite) Error() string   { return w.Cause.Error() }
+func (w *PendingWrite) Unwrap() []error { return []error{ErrCreateUncertain, w.Cause} }
+
 // CreateObserver checks ownership, binding and readiness without replaying
 // a timed-out allocation. A nil handle means the creation is unconfirmed.
 type CreateObserver interface {
 	ObserveCreate(context.Context, Spec) (*Handle, error)
-	// CreateCommitted also recognizes an unready workload for cancellation.
-	CreateCommitted(context.Context, Spec) (bool, error)
+}
+
+// PendingCleaner confirms and removes the exact dispatched resource. A false
+// result with no error means that the write has not been seen yet.
+type PendingCleaner interface {
+	DestroyPending(context.Context, Spec) (bool, error)
+}
+
+// ColdRepairer prepares a conditional removal of an unready allocation.
+// A nil removal means that the workload has not appeared. The caller must
+// persist its retry intent before invoking the removal under the same guard.
+type ColdRepairer interface {
+	PrepareColdRepair(context.Context, Spec) (func(context.Context) error, error)
 }
 
 // ReinstallObserver reads the generation of the actual workload after an

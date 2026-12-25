@@ -157,7 +157,7 @@ func (s *SandboxService) abortPreparation(ctx context.Context, sb *models.Sandbo
 }
 
 func (s *SandboxService) confirmReplacement(ctx context.Context, sb *models.Sandbox, spec driver.Spec) error {
-	spec.ReinstallID = ""
+	spec.ReinstallID, spec.PendingResource, spec.PendingUID = "", "", ""
 	if err := saveSpec(sb, spec); err != nil {
 		return err
 	}
@@ -219,9 +219,7 @@ func (s *SandboxService) Poll(ctx context.Context, id string) (*models.Sandbox, 
 	if err != nil || !awaitingCreate(sb) {
 		return sb, err
 	}
-	bounded, cancel := context.WithTimeout(ctx, 2*time.Second)
-	defer cancel()
-	guard, err := s.acquire(bounded, id, false)
+	guard, err := s.acquire(ctx, id, false)
 	if err != nil || guard == nil {
 		return sb, err
 	}
@@ -230,9 +228,14 @@ func (s *SandboxService) Poll(ctx context.Context, id string) (*models.Sandbox, 
 	if err != nil || !awaitingCreate(current) {
 		return current, err
 	}
-	s.recoverCreate(guard.Context, current)
-	// Never advertise an observation whose database write failed.
-	return s.store.Get(guard.Context, id)
+	// A slow provider must not spend the database readback budget. Both
+	// operations still stop if the caller cancels or the guard is lost.
+	probe, cancel := context.WithTimeout(guard.Context, 2*time.Second)
+	s.recoverCreate(probe, current)
+	cancel()
+	read, stop := context.WithTimeout(guard.Context, 2*time.Second)
+	defer stop()
+	return s.store.Get(read, id)
 }
 
 // A dispatched request may have committed. Keep its ID and the pollable
@@ -243,6 +246,14 @@ func (s *SandboxService) allocationFailed(ctx context.Context, sb *models.Sandbo
 		return
 	}
 	if errors.Is(err, driver.ErrCreateUncertain) {
+		var write *driver.PendingWrite
+		if errors.As(err, &write) {
+			spec.PendingResource, spec.PendingUID = write.Resource, write.UID
+			if saveSpec(sb, spec) != nil {
+				s.deferProbe(sb.ID)
+				return
+			}
+		}
 		sb.Status, sb.Error = models.StatusCreating, ""
 		s.deferProbe(sb.ID)
 		log.Warn().Err(err).Str("sandbox_id", sb.ID).Msg("allocation awaiting confirmation")
@@ -282,7 +293,7 @@ func (s *SandboxService) recoverCreate(ctx context.Context, sb *models.Sandbox) 
 		}
 		return
 	}
-	spec.CreateID = ""
+	spec.CreateID, spec.PendingResource, spec.PendingUID = "", "", ""
 	sb.Name, sb.Status, sb.Error, sb.WorkloadReleased = h.Name, models.StatusRunning, "", false
 	if saveSpec(sb, spec) != nil || !s.persist(ctx, sb, "confirm initial creation") {
 		s.deferProbe(sb.ID)
@@ -388,45 +399,16 @@ func (s *SandboxService) StartPrepared(ctx context.Context, id string, opts driv
 	if err := s.verifyTarget(ctx); err != nil {
 		return err
 	}
-	if spec.CreateID != "" {
-		// Only an explicit cold-start retry after the confirmation window
-		// may replace an absent attempt. Never discard a late workload.
-		observer, ok := s.drv.(driver.CreateObserver)
-		if !ok || !sb.WorkloadReleased || sb.Status != models.StatusError {
-			return errUnconfirmedCreate
-		}
-		committed, err := observer.CreateCommitted(ctx, spec)
-		if err != nil {
-			return err
-		}
-		if committed {
-			return errUnconfirmedCreate
-		}
-		spec.CreateID = ""
-	}
 	if spec.ReinstallID != "" {
 		return errUnconfirmedReinstall
 	}
 	if sb.WorkloadReleased {
-		if err := applyColdRestoreOptions(&spec, opts); err != nil {
-			return err
-		}
-		if err := s.cfg.Pool.attach(id, spec.Env, spec.Labels); err != nil {
-			return err
-		}
-		sb.SetEnv(spec.Env)
-		if err := saveSpec(sb, spec); err != nil {
-			return err
-		}
-		sb.Status, sb.Error = models.StatusCreating, ""
-		attempt := s.beginProvisioning(id)
-		if err := s.store.Save(ctx, sb); err != nil {
-			s.finishProvisioning(id, attempt)
-			return err
-		}
-		handed = true
-		s.handoff(guard, id, attempt, func(life context.Context) { s.recreate(life, id) })
-		return nil
+		err := s.startCold(guard, sb, spec, opts, false)
+		handed = err == nil
+		return err
+	}
+	if spec.CreateID != "" {
+		return errUnconfirmedCreate
 	}
 	// Existing retained workloads can still contain the sole copy of their
 	// files. Repair their bootstrap in place instead of discarding that data.
@@ -470,7 +452,50 @@ func (s *SandboxService) StartPrepared(ctx context.Context, id string, opts driv
 	return nil
 }
 
-func (s *SandboxService) recreate(life context.Context, id string) {
+// startCold is also the preserve-data repair path for a failed cold rollout.
+// A released record is the durable proof of the preceding archive stop.
+func (s *SandboxService) startCold(guard *cluster.Guard, sb *models.Sandbox, spec driver.Spec, opts driver.StartOptions, requireExisting bool) error {
+	var remove func(context.Context) error
+	if spec.CreateID != "" {
+		repairer, ok := s.drv.(driver.ColdRepairer)
+		if !ok || sb.Status != models.StatusError {
+			return errUnconfirmedCreate
+		}
+		var err error
+		remove, err = repairer.PrepareColdRepair(guard.Context, spec)
+		if err != nil {
+			return err
+		}
+	}
+	if requireExisting && remove == nil {
+		return errUnconfirmedCreate
+	}
+	if err := applyColdRestoreOptions(&spec, opts); err != nil {
+		return err
+	}
+	if err := s.cfg.Pool.attach(sb.ID, spec.Env, spec.Labels); err != nil {
+		return err
+	}
+	if remove == nil {
+		spec.CreateID, spec.PendingResource, spec.PendingUID = "", "", ""
+		sb.SetEnv(spec.Env)
+		if err := saveSpec(sb, spec); err != nil {
+			return err
+		}
+	}
+	// For a conditional removal keep the old binding until it succeeds.
+	// If the rollout became ready, recovery can still adopt that generation.
+	sb.Status, sb.Error = models.StatusCreating, ""
+	attempt := s.beginProvisioning(sb.ID)
+	if err := s.store.Save(guard.Context, sb); err != nil {
+		s.finishProvisioning(sb.ID, attempt)
+		return err
+	}
+	s.handoff(guard, sb.ID, attempt, func(life context.Context) { s.recreate(life, sb.ID, remove, spec) })
+	return nil
+}
+
+func (s *SandboxService) recreate(life context.Context, id string, remove func(context.Context) error, next driver.Spec) {
 	ctx, cancel := context.WithTimeout(life, s.cfg.FinalizeTimeout)
 	defer cancel()
 	sb, err := s.store.Get(ctx, id)
@@ -488,7 +513,15 @@ func (s *SandboxService) recreate(life context.Context, id string) {
 		err = s.verifyTarget(ctx)
 	}
 	if err == nil {
-		err = s.drv.Destroy(ctx, id)
+		if remove != nil {
+			err = remove(ctx)
+			if err == nil {
+				spec = next
+				sb.SetEnv(spec.Env)
+			}
+		} else {
+			err = s.drv.Destroy(ctx, id)
+		}
 	}
 	if err == nil {
 		err = s.ensureImageBeforeCreate(ctx, sb, spec.Image)
@@ -496,7 +529,7 @@ func (s *SandboxService) recreate(life context.Context, id string) {
 	if _, ok := s.drv.(driver.CreateObserver); ok && err == nil {
 		// Persist the generation before dispatch. Keep the backup authoritative
 		// until the matching Runtime binding is ready, even on a normal ACK.
-		spec.CreateID = uuid.NewString()
+		spec.CreateID, spec.PendingResource, spec.PendingUID = uuid.NewString(), "", ""
 		if err = saveSpec(sb, spec); err == nil {
 			err = s.store.Save(ctx, sb)
 		}
@@ -729,30 +762,9 @@ func (s *SandboxService) destroy(ctx context.Context, id string, retry bool) err
 	}
 	bg, cancel := context.WithTimeout(parent, destroyDriverTimeout)
 	defer cancel()
-	awaitCommit := false
-	if pendingCreate(sb) {
-		observer, ok := s.drv.(driver.CreateObserver)
-		if !ok {
-			return errUnconfirmedCreate
-		}
-		spec, err := loadSpec(sb)
-		if err != nil {
-			return err
-		}
-		committed, err := observer.CreateCommitted(bg, spec)
-		if err != nil {
-			return err
-		}
-		awaitCommit = !committed && time.Since(sb.UpdatedAt) < s.cfg.FinalizeTimeout
-	}
-	if retry {
-		var attempted bool
-		attempted, err = s.tryDestroy(bg, sb.ID)
-		if !attempted {
-			return err
-		}
-	} else {
-		err = s.drv.Destroy(bg, sb.ID)
+	attempted, awaitCommit, err := s.cleanupWorkload(bg, sb, retry)
+	if !attempted {
+		return err
 	}
 	if err != nil {
 		sb.Error = err.Error()
@@ -777,6 +789,31 @@ func (s *SandboxService) destroy(ctx context.Context, id string, retry bool) err
 		return err
 	}
 	return s.store.Delete(bg, sb.ID)
+}
+
+// Preparing alone never sent a request. If it preserved a previous
+// unconfirmed operation, that earlier write still needs confirmation.
+func (s *SandboxService) cleanupWorkload(ctx context.Context, sb *models.Sandbox, retry bool) (attempted, awaitCommit bool, err error) {
+	cleaner, ok := s.drv.(driver.PendingCleaner)
+	creating := pendingCreate(sb)
+	if creating && !ok {
+		return false, false, errUnconfirmedCreate
+	}
+	if ok && (creating || pendingReinstall(sb)) {
+		spec, err := loadSpec(sb)
+		if err != nil {
+			return false, false, err
+		}
+		if spec.CreateID != "" || spec.ReinstallID != "" {
+			committed, err := cleaner.DestroyPending(ctx, spec)
+			return true, !committed && time.Since(sb.UpdatedAt) < s.cfg.FinalizeTimeout, err
+		}
+	}
+	if retry {
+		attempted, err := s.tryDestroy(ctx, sb.ID)
+		return attempted, false, err
+	}
+	return true, false, s.drv.Destroy(ctx, sb.ID)
 }
 
 // ReconcileOnStartup reserves independent progress for recovery and

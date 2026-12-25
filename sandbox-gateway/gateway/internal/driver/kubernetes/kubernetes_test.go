@@ -895,10 +895,10 @@ func TestReinstallWipesPVC(t *testing.T) {
 func TestEnsurePVCAlreadyExists(t *testing.T) {
 	d := testDriver(t)
 	ctx := context.Background()
-	if err := d.ensurePVC(ctx, "p1", 10); err != nil {
+	if err := d.ensurePVC(ctx, driver.Spec{ID: "p1"}, 10); err != nil {
 		t.Fatal(err)
 	}
-	if err := d.ensurePVC(ctx, "p1", 10); err != nil {
+	if err := d.ensurePVC(ctx, driver.Spec{ID: "p1"}, 10); err != nil {
 		t.Fatalf("second ensurePVC: %v", err)
 	}
 }
@@ -915,7 +915,7 @@ func TestEnsurePVCAnnotations(t *testing.T) {
 		},
 	})
 	ctx := context.Background()
-	if err := d.ensurePVC(ctx, "ann1", 10); err != nil {
+	if err := d.ensurePVC(ctx, driver.Spec{ID: "ann1"}, 10); err != nil {
 		t.Fatal(err)
 	}
 	pvc, err := d.cs.CoreV1().PersistentVolumeClaims("sandboxes").Get(ctx, "sbx-ann1-data", metav1.GetOptions{})
@@ -934,7 +934,7 @@ func TestEnsurePVCAnnotations(t *testing.T) {
 	if _, err := d.cs.CoreV1().PersistentVolumeClaims("sandboxes").Update(ctx, pvc, metav1.UpdateOptions{}); err != nil {
 		t.Fatal(err)
 	}
-	if err := d.ensurePVC(ctx, "ann1", 10); err != nil {
+	if err := d.ensurePVC(ctx, driver.Spec{ID: "ann1"}, 10); err != nil {
 		t.Fatal(err)
 	}
 	pvc2, err := d.cs.CoreV1().PersistentVolumeClaims("sandboxes").Get(ctx, "sbx-ann1-data", metav1.GetOptions{})
