@@ -25,7 +25,9 @@ type Shared struct {
 	cancel      context.CancelFunc
 	background  sync.WaitGroup
 	statuses    sync.Map // sandbox ID -> runningObservation
+	probes      sync.Map // journal revision -> completion channel
 	renewalPass atomic.Uint64
+	timeouts    sync.Map // journal revision -> lookupTimeout
 }
 
 func (s *Shared) Name() string { return "e2b" }
@@ -51,6 +53,7 @@ func (s *Shared) Close() error {
 }
 
 type operation func(context.Context, *Driver) error
+type providerLock func(context.Context, string, operation) error
 
 func (s *Shared) with(ctx context.Context, id string, fn operation) error {
 	guard, err := s.opts.Cluster.Lock(ctx, "provider/"+id)
@@ -83,9 +86,12 @@ func (s *Shared) Create(ctx context.Context, v driver.Spec) (h *driver.Handle, e
 	err = s.with(ctx, v.ID, func(ctx context.Context, d *Driver) error { var e error; h, e = d.Create(ctx, v); return e })
 	return
 }
-func (s *Shared) Get(ctx context.Context, id string) (h *driver.Handle, err error) {
-	err = s.with(ctx, id, func(ctx context.Context, d *Driver) error { var e error; h, e = d.Get(ctx, id); return e })
-	return
+func (s *Shared) Get(ctx context.Context, id string) (*driver.Handle, error) {
+	h, _, err := s.probe(ctx, id, true, false)
+	if h == nil && err == nil {
+		return nil, ErrNotFound
+	}
+	return h, err
 }
 
 const statusTTL = 2 * time.Second
@@ -95,39 +101,118 @@ type runningObservation struct {
 	at       time.Time
 }
 
-// Each call loads a new entry under the provider lock. Only reuse a
-// successful probe while the authoritative revision is unchanged.
-func (s *Shared) status(ctx context.Context, d *Driver, id string) (driver.Status, error) {
-	e := d.entries[id]
-	if cached, ok := s.statuses.Load(id); ok {
-		hit := cached.(runningObservation)
-		if e != nil && e.record.Phase == "running" && hit.revision == e.record.revision && time.Since(hit.at) < statusTTL {
-			return driver.StatusRunning, nil
+// Take a private snapshot, release the provider guard for network I/O,
+// then validate the observation under a fresh guard before publishing it.
+// In particular a delayed paused response cannot stop a replacement lease.
+func (s *Shared) probe(ctx context.Context, id string, wait, cache bool) (*driver.Handle, bool, error) {
+	lock := s.tryWith
+	if wait {
+		lock = s.with
+	}
+	for {
+		var pending, done chan struct{}
+		var snapshot *Driver
+		var cached *driver.Handle
+		checked := false
+		err := lock(ctx, id, func(_ context.Context, d *Driver) error {
+			checked = true
+			e := d.entries[id]
+			if e == nil {
+				return nil
+			}
+			if hit, ok := s.statuses.Load(id); ok && cache && e.record.Phase == "running" {
+				v := hit.(runningObservation)
+				if v.revision == e.record.revision && time.Since(v.at) < statusTTL {
+					cached = handle(&e.record, driver.StatusRunning)
+					return nil
+				}
+			}
+			if cache && e.record.Phase == "running" {
+				// Wait for a concurrent preview request outside the guard.
+				// A replacement can be probed independently.
+				done = make(chan struct{})
+				if v, exists := s.probes.LoadOrStore(e.record.revision, done); exists {
+					pending = v.(chan struct{})
+					return nil
+				}
+			}
+			snapshot = d
+			return nil
+		})
+		if pending != nil {
+			if !wait {
+				return nil, false, nil
+			}
+			select {
+			case <-pending:
+				continue
+			case <-ctx.Done():
+				return nil, false, ctx.Err()
+			}
 		}
-		s.statuses.Delete(id)
+		if err != nil || snapshot == nil {
+			return cached, checked, err
+		}
+		if done != nil {
+			defer close(done)
+			defer s.probes.Delete(snapshot.entries[id].record.revision)
+		}
+		return s.observe(ctx, id, lock, snapshot, cache)
 	}
-	st, err := d.Status(ctx, id)
-	if err == nil && st == driver.StatusRunning && e != nil && e.record.Phase == "running" {
-		s.statuses.Store(id, runningObservation{e.record.revision, e.statusAt})
+}
+
+func (s *Shared) observe(ctx context.Context, id string, lock providerLock, snapshot *Driver, cache bool) (*driver.Handle, bool, error) {
+	r := &snapshot.entries[id].record
+	h, err := snapshot.inspect(ctx, r)
+	if err != nil {
+		return nil, true, err
 	}
+	observed := time.Now()
+	checked := false
+	err = lock(ctx, id, func(_ context.Context, d *Driver) error {
+		e := d.entries[id]
+		if e == nil || e.record.revision != r.revision || e.record.Provider.ID != r.Provider.ID {
+			return errors.New("E2B guest changed during status lookup")
+		}
+		if e.record.Phase != r.Phase {
+			e.record.Phase, e.record.LatestSnapshotID = r.Phase, r.LatestSnapshotID
+			if err := d.save(&e.record); err != nil {
+				return err
+			}
+		}
+		if cache && h.Status == driver.StatusRunning && e.record.Phase == "running" {
+			s.statuses.Store(id, runningObservation{e.record.revision, observed})
+		}
+		checked = true
+		return nil
+	})
+	if err != nil || !checked {
+		return nil, false, err
+	}
+	return h, true, nil
+}
+
+func (s *Shared) status(ctx context.Context, id string, wait bool) (driver.Status, bool, error) {
+	h, checked, err := s.probe(ctx, id, wait, true)
+	if err != nil || !checked {
+		return driver.StatusError, checked, err
+	}
+	if h == nil {
+		return driver.StatusNotFound, true, nil
+	}
+	return h.Status, true, nil
+}
+
+func (s *Shared) Status(ctx context.Context, id string) (driver.Status, error) {
+	st, _, err := s.status(ctx, id, true)
 	return st, err
 }
 
-func (s *Shared) Status(ctx context.Context, id string) (st driver.Status, err error) {
-	err = s.with(ctx, id, func(ctx context.Context, d *Driver) error { var e error; st, e = s.status(ctx, d, id); return e })
-	return
+// TryStatus is the nonblocking provider probe used during recovery.
+func (s *Shared) TryStatus(ctx context.Context, id string) (driver.Status, bool, error) {
+	return s.status(ctx, id, false)
 }
 
-// TryStatus is the nonblocking provider probe used during recovery.
-func (s *Shared) TryStatus(ctx context.Context, id string) (st driver.Status, checked bool, err error) {
-	err = s.tryWith(ctx, id, func(ctx context.Context, d *Driver) error {
-		checked = true
-		var e error
-		st, e = s.status(ctx, d, id)
-		return e
-	})
-	return
-}
 func (s *Shared) Logs(ctx context.Context, id string, n int) (string, error) {
 	// Each loaded driver owns a private snapshot. Slow guest I/O must not
 	// hold a provider guard or a foreground slot needed by another request.
@@ -179,34 +264,40 @@ func (s *Shared) TryDestroy(ctx context.Context, id string) (attempted bool, err
 // ReinstallID requires the journal and the live provider to identify the
 // same completed bootstrap. Never infer replacement from the gateway ID.
 func (s *Shared) ReinstallID(ctx context.Context, id string) (string, error) {
-	var generation string
-	checked := false
-	err := s.tryWith(ctx, id, func(ctx context.Context, d *Driver) error {
-		checked = true
-		e := d.entries[id]
-		if e == nil || e.record.IncompleteCreate || e.record.Phase == "deleting" {
-			return nil
-		}
-		expected := e.record.Provider.Metadata[reinstallLabel]
-		if expected == "" {
-			return nil
-		}
-		live, err := d.client.Get(ctx, e.record.Provider.ID)
-		if errors.Is(err, ErrNotFound) {
-			return nil
-		}
-		if err != nil {
-			return err
-		}
-		if d.owns(live, id) && live.Metadata[reinstallLabel] == expected {
-			generation = expected
-		}
-		return nil
-	})
-	if err == nil && !checked {
+	var snapshot *Driver
+	err := s.tryWith(ctx, id, func(_ context.Context, d *Driver) error { snapshot = d; return nil })
+	if err != nil {
+		return "", err
+	}
+	if snapshot == nil {
 		return "", errors.New("E2B replacement is busy")
 	}
-	return generation, err
+	e := snapshot.entries[id]
+	if e == nil || e.record.IncompleteCreate || e.record.Phase == "deleting" {
+		return "", nil
+	}
+	expected := e.record.Provider.Metadata[reinstallLabel]
+	if expected == "" {
+		return "", nil
+	}
+	live, err := snapshot.client.Get(ctx, e.record.Provider.ID)
+	if errors.Is(err, ErrNotFound) {
+		return "", nil
+	}
+	if err != nil {
+		return "", err
+	}
+	if !snapshot.owns(live, id) || live.Metadata[reinstallLabel] != expected {
+		return "", nil
+	}
+	_, rev, err := s.opts.Cluster.Read(ctx, "e2b/"+id)
+	if err != nil {
+		return "", err
+	}
+	if rev != e.record.revision {
+		return "", errors.New("E2B guest changed during replacement lookup")
+	}
+	return expected, nil
 }
 
 func (s *Shared) ValidateReinstall(spec driver.Spec, preserveData bool) error {
@@ -250,7 +341,11 @@ func (s *Shared) ids(ctx context.Context) ([]string, error) {
 }
 
 func (s *Shared) List(ctx context.Context) ([]*driver.Handle, error) {
-	return s.ListOrphans(ctx, nil)
+	all, err := s.ListOrphans(ctx, nil)
+	if err != nil {
+		return nil, err
+	}
+	return all, nil
 }
 
 func (s *Shared) ListOrphans(ctx context.Context, known map[string]struct{}) ([]*driver.Handle, error) {
@@ -259,7 +354,11 @@ func (s *Shared) ListOrphans(ctx context.Context, known map[string]struct{}) ([]
 		return nil, err
 	}
 	var out []*driver.Handle
+	var failures []error
 	for _, id := range ids {
+		if ctx.Err() != nil {
+			return out, errors.Join(append(failures, ctx.Err())...)
+		}
 		if _, ok := known[id]; ok {
 			continue
 		}
@@ -271,7 +370,8 @@ func (s *Shared) ListOrphans(ctx context.Context, known map[string]struct{}) ([]
 			return nil
 		})
 		if err != nil {
-			return nil, err
+			failures = append(failures, err)
+			continue
 		}
 		if snapshot == nil {
 			continue
@@ -279,14 +379,15 @@ func (s *Shared) ListOrphans(ctx context.Context, known map[string]struct{}) ([]
 		r := &snapshot.entries[id].record
 		h, err := snapshot.inspect(ctx, r)
 		if err != nil {
-			return nil, err
+			failures = append(failures, err)
+			continue
 		}
 		if h.Status != driver.StatusNotFound {
 			h.Revision = r.revision
 			out = append(out, h)
 		}
 	}
-	return out, nil
+	return out, errors.Join(failures...)
 }
 
 // The service rechecks database absence under its lifecycle guard. Recheck
@@ -304,6 +405,14 @@ func (s *Shared) TryDestroyOrphan(ctx context.Context, h *driver.Handle) (attemp
 }
 
 const renewalWorkers = cluster.RenewalSlots
+
+// Scheduling hints only. A short lookup is inconclusive and gets a full
+// window on retry. A guest that used that full window goes to the back.
+// Replacements never inherit their predecessor's priority.
+type lookupTimeout struct {
+	short bool
+	at    time.Time
+}
 
 // Bound stalled provider lookups when a backlog needs another pass.
 // A successful lookup unlocks the full request budget for the update.
@@ -352,11 +461,18 @@ func (s *Shared) maintainGuest(ctx context.Context, id string, budget time.Durat
 		}
 		// A healthy guest with a live lease must keep its normal lookup
 		// window even if several unrelated guests have just stalled.
-		if remaining > 0 {
-			budget = max(budget, min(30*time.Second, s.opts.Lease/10))
+		limit := min(30*time.Second, s.opts.Lease/10)
+		previous, _ := s.timeouts.Load(revision)
+		if remaining > 0 || (previous != nil && previous.(lookupTimeout).short) {
+			budget = max(budget, limit)
 		}
 		var renewalErr error
 		cleanup, renewalErr = d.renewEntry(ctx, e, budget)
+		if errors.Is(renewalErr, context.DeadlineExceeded) && ctx.Err() == nil {
+			s.timeouts.Store(revision, lookupTimeout{budget < limit, time.Now()})
+		} else {
+			s.timeouts.Delete(revision)
+		}
 		if renewalErr != nil || e.record.Phase != "running" {
 			return renewalErr
 		}
@@ -426,13 +542,28 @@ func (s *Shared) maintenancePlan(ctx context.Context) (running, cleanup []string
 	if len(active) > 1 {
 		ttl := s.opts.Cluster.RenewalRemaining(ctx, active)
 		remaining := func(id string) time.Duration { return ttl[revisions[id]] }
-		sort.SliceStable(running, func(i, j int) bool { return remaining(running[i]) < remaining(running[j]) })
+		rank := make(map[string]int)
+		for _, id := range running {
+			if v, ok := s.timeouts.Load(revisions[id]); ok && remaining(id) == 0 {
+				rank[id] = 1
+				if v.(lookupTimeout).short {
+					rank[id] = -1
+				}
+			}
+		}
+		sort.SliceStable(running, func(i, j int) bool {
+			a, b := running[i], running[j]
+			if rank[a] != rank[b] {
+				return rank[a] < rank[b]
+			}
+			return remaining(a) < remaining(b)
+		})
 		// Rotate each tied cohort independently. Guests with no successful
 		// update must not face the same stalled lookups at every retry.
 		pass := s.renewalPass.Add(1) - 1
 		for group := running; len(group) > 1; {
 			end := 1
-			for end < len(group) && remaining(group[end]) == remaining(group[0]) {
+			for end < len(group) && rank[group[end]] == rank[group[0]] && remaining(group[end]) == remaining(group[0]) {
 				end++
 			}
 			rotateRenewals(group[:end], pass)
@@ -510,6 +641,12 @@ func (s *Shared) maintain(ctx context.Context) {
 	tick := time.NewTicker(s.opts.RenewInterval / 4)
 	defer tick.Stop()
 	for pass := uint64(1); ; pass++ {
+		s.timeouts.Range(func(rev, v any) bool {
+			if time.Since(v.(lookupTimeout).at) >= s.opts.Lease {
+				s.timeouts.CompareAndDelete(rev, v)
+			}
+			return true
+		})
 		s.statuses.Range(func(id, v any) bool {
 			if time.Since(v.(runningObservation).at) >= statusTTL {
 				s.statuses.CompareAndDelete(id, v)

@@ -4,6 +4,8 @@ All notable public-release changes are documented here.
 
 ## Unreleased
 
+- Gateway 能确认超时后才就绪的 Kubernetes 首次创建请求。命名空间重建后，原 Gateway 停止报告就绪并拒绝新分配。修复 E2B 多批查询超时、慢状态查询导致的漏续租，以及单个孤儿查询失败阻断其他回收的问题。单机模式会重试启动清单、待删除任务和创建后的数据库回读。
+
 - Kubernetes 重装请求超时后，后续就绪的新实例可按操作 ID 恢复注册。Gateway 会校验沙箱命名空间 UID，同名重建后要使用新池数据库。修复 E2B 队首超时和孤儿扫描阻塞续租的问题，单机模式会重查启动扫描遗漏或状态写入失败的实例。
 
 - E2B 重装排队超时会保留原 Runtime 绑定，替换后遇到临时查询失败会重试。修复批量慢请求和日志下载导致的漏续租。Gateway 校验同池 E2B 或 AGS 副本的服务商 API Key，换密钥需要新池数据库。Server 并发确认各池预留，全部确认后才释放配额。

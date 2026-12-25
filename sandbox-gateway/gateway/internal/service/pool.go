@@ -206,9 +206,19 @@ func (p Pool) targetDigest(ctx context.Context) (string, error) {
 	return hex.EncodeToString(mac.Sum(nil)), nil
 }
 
+// Ready checks the shared dependencies and the current pool identity.
+func (s *SandboxService) Ready(ctx context.Context) error {
+	if c := s.store.C; c != nil {
+		if err := c.Ready(ctx); err != nil {
+			return err
+		}
+	}
+	return s.verifyTarget(ctx)
+}
+
 // A namespace can be recreated after startup. Never interpret an empty
 // inventory in a different cluster as proof that the workload was deleted.
-func (s *SandboxService) verifyDeleteTarget(ctx context.Context) error {
+func (s *SandboxService) verifyTarget(ctx context.Context) error {
 	target := driver.TargetOf(s.drv)
 	if target.Kind != "kubernetes" {
 		return nil

@@ -130,7 +130,8 @@ func newManualMaintenanceGateway(t *testing.T, provider *lifecycleProvider) *Sha
 		t.Skip("dedicated Redis required")
 	}
 	o := lifecycleOptions(t, provider)
-	coord, err := cluster.Open(o.Cluster.DB, rand.Text(), url, "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=")
+	o.OwnerID = rand.Text()
+	coord, err := cluster.Open(o.Cluster.DB, o.OwnerID, url, "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=")
 	if err != nil {
 		t.Fatal(err)
 	}

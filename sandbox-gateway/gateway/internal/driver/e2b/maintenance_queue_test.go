@@ -27,6 +27,10 @@ func TestStalledHeadDoesNotTruncateHealthyRenewals(t *testing.T) {
 	testSlowQueue(t, true, renewalWorkers)
 }
 
+func TestThreeStalledBatchesAllowFreshLeases(t *testing.T) {
+	testSlowQueue(t, true, 3*renewalWorkers)
+}
+
 func testSlowQueue(t *testing.T, all bool, blocked int) {
 	t.Helper()
 	p := newLifecycleProvider(t)
@@ -52,10 +56,17 @@ func testSlowQueue(t *testing.T, all bool, blocked int) {
 				return
 			}
 			r.Body = io.NopCloser(bytes.NewReader(body))
+			delay := 600 * time.Millisecond
+			if blocked > renewalWorkers {
+				delay = 900 * time.Millisecond
+				if r.Method == http.MethodPost {
+					delay = 300 * time.Millisecond
+				}
+			}
 			select {
 			case <-r.Context().Done():
 				return
-			case <-time.After(600 * time.Millisecond):
+			case <-time.After(delay):
 			}
 			p.serve(w, r)
 			if r.Context().Err() == nil && strings.HasSuffix(r.URL.Path, "/timeout") {
@@ -83,6 +94,9 @@ func testSlowQueue(t *testing.T, all bool, blocked int) {
 			wait[fmt.Sprintf("guest-%d", i)] = true
 		}
 		limit = 23 * time.Second
+		if blocked > renewalWorkers {
+			limit = 29 * time.Second
+		}
 	}
 	deadline := time.After(limit)
 	for len(wait) > 0 {

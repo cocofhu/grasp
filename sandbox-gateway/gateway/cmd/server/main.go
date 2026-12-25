@@ -165,12 +165,12 @@ func runGateway(parent context.Context, cfg *config.Config, pool service.Pool, a
 	}
 	router := api.NewControlRouter(api.NewHandler(svc), cfg)
 	if addr == "" {
-		err = runPool(ctx, pool, router)
+		err = runPool(ctx, pool, router, svc.Ready)
 	} else {
 		var listener net.Listener
 		listener, err = net.Listen("tcp", addr)
 		if err == nil {
-			err = serveControl(ctx, listener, controlHandler(ctx, coord.Ready, router))
+			err = serveControl(ctx, listener, controlHandler(ctx, svc.Ready, router))
 		}
 	}
 	stop()

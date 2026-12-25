@@ -241,6 +241,13 @@ func (s *Store) ReconcileIDs(ctx context.Context) (observe, remove []string, err
 	return observe, remove, nil
 }
 
+// DeletingIDs selects durable cleanup intents without loading private specs.
+func (s *Store) DeletingIDs(ctx context.Context) ([]string, error) {
+	var ids []string
+	err := s.sess(ctx).Model(&models.Sandbox{}).Where("status = ?", models.StatusDeleting).Order(`id COLLATE "C" DESC`).Pluck("id", &ids).Error
+	return ids, err
+}
+
 const poolRecord = "gateway/pool/v1"
 
 // ClaimPool is immutable across restarts, including when no sandbox exists.

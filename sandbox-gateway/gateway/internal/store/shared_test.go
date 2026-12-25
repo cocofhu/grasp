@@ -84,6 +84,9 @@ func TestPoolVerificationAndRecoveryInventory(t *testing.T) {
 	if _, err := db.ExecContext(ctx, "UPDATE sandboxes SET env='unreadable' WHERE id='two'"); err != nil {
 		t.Fatal(err)
 	}
+	if ids, err := s.DeletingIDs(ctx); err != nil || len(ids) != 1 || ids[0] != "two" {
+		t.Fatal("deletion inventory must isolate pending IDs", ids, err)
+	}
 	observe, remove, err := s.ReconcileIDs(ctx)
 	if err != nil || len(observe) != 1 || observe[0] != "one" || len(remove) != 1 || remove[0] != "two" {
 		t.Fatal("inventory did not isolate damaged records", observe, remove, err)

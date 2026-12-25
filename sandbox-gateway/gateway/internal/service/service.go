@@ -7,6 +7,7 @@ import (
 	"maps"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"sandbox-gateway/internal/cluster"
@@ -62,6 +63,7 @@ type SandboxService struct {
 	imagePullWait  map[string]*imagePullFlight
 	lifecycleLocks sync.Map
 	fileStops      sync.Map
+	retryInventory atomic.Bool
 	retryProbes    sync.Map // local sandbox ID -> preparation ID, or empty for a general probe
 	// Process-local attempts distinguish an active async handoff from a
 	// creating record left behind by an earlier crashed gateway process.
@@ -174,6 +176,9 @@ func (s *SandboxService) Create(ctx context.Context, req CreateRequest) (*models
 		return nil, err
 	}
 
+	if err := s.verifyTarget(ctx); err != nil {
+		return nil, err
+	}
 	id := uuid.NewString()[:12]
 	workspace := req.WorkspaceDir
 	if workspace == "" {
@@ -232,6 +237,9 @@ func (s *SandboxService) Create(ctx context.Context, req CreateRequest) (*models
 		WorkspaceDir: workspace, Mounts: req.Mounts, Config: req.Config, Labels: req.Labels,
 		Resources: driver.Resources{CPUCores: cpu, MemoryMB: mem, DiskGi: disk},
 	}
+	if _, ok := s.drv.(driver.CreateObserver); ok {
+		spec.CreateID = uuid.NewString()
+	}
 	if err := saveSpec(sb, spec); err != nil {
 		return nil, err
 	}
@@ -255,7 +263,11 @@ func (s *SandboxService) Create(ctx context.Context, req CreateRequest) (*models
 	// half-applied Deployment/PVC without a matching store error flip.
 	s.handoff(guard, id, attempt, func(life context.Context) {
 		current, err := s.store.Get(life, id)
-		if err != nil || current.Status != models.StatusCreating {
+		if err != nil {
+			s.deferProbe(id)
+			return
+		}
+		if current.Status != models.StatusCreating {
 			return
 		}
 		bg, cancel := context.WithTimeout(life, s.cfg.FinalizeTimeout)
@@ -274,16 +286,30 @@ func (s *SandboxService) Create(ctx context.Context, req CreateRequest) (*models
 		h, err := s.drv.Create(bg, spec)
 		if err != nil {
 			s.fail(life, id, fmt.Sprintf("create: %v", err))
+			if spec.CreateID != "" {
+				s.deferProbe(id)
+			}
 			return
 		}
 		cur, getErr := s.store.Get(life, id)
 		if getErr != nil {
+			s.deferProbe(id)
 			log.Error().Err(getErr).Str("sandbox_id", id).Msg("create: reload after provision failed")
 			return
 		}
 		cur.Name = h.Name
 		cur.Namespace = h.Namespace
-		s.persist(life, cur, "persist create provisional status")
+		if spec.CreateID != "" {
+			spec.CreateID = ""
+			if err := saveSpec(cur, spec); err != nil {
+				s.deferProbe(id)
+				return
+			}
+		}
+		if !s.persist(life, cur, "persist create provisional status") {
+			s.deferProbe(id)
+			return
+		}
 		s.finalize(life, id)
 	})
 
@@ -445,7 +471,7 @@ func (s *SandboxService) Reinstall(ctx context.Context, id string, preserveData 
 	if err != nil {
 		return err
 	}
-	if err := s.verifyDeleteTarget(ctx); err != nil {
+	if err := s.verifyTarget(ctx); err != nil {
 		return err
 	}
 	if validator, ok := s.drv.(driver.ReinstallValidator); ok {
@@ -489,6 +515,7 @@ func (s *SandboxService) Reinstall(ctx context.Context, id string, preserveData 
 			s.abortPreparation(life, current, fmt.Sprintf("pull image: %v", err))
 			return
 		}
+		spec.CreateID = ""
 		spec.ReinstallID = prep.ID
 		sent, err := s.dispatchReplacement(bg, current, spec, preserveData)
 		if !sent {
@@ -523,10 +550,10 @@ func (s *SandboxService) Status(ctx context.Context, id string) (driver.Status, 
 	if active, ok := s.provisioning.Load(id); ok && active.(*provisioningAttempt).reinstall {
 		return driver.StatusPending, nil
 	}
-	if sb.Status == models.StatusError && pendingReinstall(sb) {
+	if sb.Status == models.StatusError && (pendingReinstall(sb) || pendingCreate(sb)) {
 		return driver.StatusError, nil
 	}
-	if (sb.Status == models.StatusCreating || sb.Status == models.StatusPulling) && (s.store.C != nil || pendingReinstall(sb)) {
+	if (sb.Status == models.StatusCreating || sb.Status == models.StatusPulling) && (s.store.C != nil || pendingReinstall(sb) || pendingCreate(sb)) {
 		return driver.StatusPending, nil
 	}
 	if sb.Status == models.StatusDeleting && sb.WorkloadReleased {
@@ -638,8 +665,9 @@ func (s *SandboxService) SweepOrphans(ctx context.Context) (int, error) {
 	}
 
 	var live []*driver.Handle
+	var partial error
 	if collector, ok := s.drv.(driver.OrphanCollector); ok {
-		live, err = collector.ListOrphans(ctx, known)
+		live, partial = collector.ListOrphans(ctx, known)
 	} else {
 		live, err = s.drv.List(ctx)
 	}
@@ -649,7 +677,7 @@ func (s *SandboxService) SweepOrphans(ctx context.Context) (int, error) {
 	removed := 0
 	for _, h := range live {
 		if err := ctx.Err(); err != nil {
-			return removed, err
+			return removed, errors.Join(partial, err)
 		}
 		if h == nil || h.ID == "" {
 			continue
@@ -667,13 +695,13 @@ func (s *SandboxService) SweepOrphans(ctx context.Context) (int, error) {
 		}
 		deleted, err := s.sweepOne(ctx, h)
 		if err != nil {
-			return removed, err
+			return removed, errors.Join(partial, err)
 		}
 		if deleted {
 			removed++
 		}
 	}
-	return removed, nil
+	return removed, partial
 }
 
 func (s *SandboxService) sweepOne(ctx context.Context, h *driver.Handle) (bool, error) {
@@ -689,7 +717,7 @@ func (s *SandboxService) sweepOne(ctx context.Context, h *driver.Handle) (bool, 
 	} else if !errors.Is(err, store.ErrNotFound) {
 		return false, fmt.Errorf("recheck orphan %s: %w", h.ID, err)
 	}
-	if err := s.verifyDeleteTarget(guard.Context); err != nil {
+	if err := s.verifyTarget(guard.Context); err != nil {
 		return false, err
 	}
 	log.Info().Str("sandbox_id", h.ID).Str("name", h.Name).Str("driver", s.drv.Name()).Msg("orphan gc: destroying workload with no store record")
@@ -802,7 +830,12 @@ func (s *SandboxService) reconcileOne(ctx context.Context, id string) {
 	// A timed-out create may become visible after the first negative
 	// observation. Check its generation again, without replaying the request.
 	if sb.Status == models.StatusCreating || sb.Status == models.StatusPulling || sb.Status == models.StatusError {
-		if pendingReinstall(sb) && !s.recoverReplacement(ctx, sb) {
+		if pendingReinstall(sb) {
+			if !s.recoverReplacement(ctx, sb) {
+				return
+			}
+		} else if pendingCreate(sb) {
+			s.recoverCreate(ctx, sb)
 			return
 		}
 	}

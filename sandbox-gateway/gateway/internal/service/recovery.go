@@ -164,9 +164,18 @@ func (s *SandboxService) confirmReplacement(ctx context.Context, sb *models.Sand
 	return s.store.Save(ctx, sb)
 }
 
-// RetryReinstallProbes revisits only deferred IDs on a single-process
-// gateway. Shared gateways already repeat the full reconciliation scan.
+// RetryReinstallProbes retries the initial inventory until it succeeds.
+// Local deletion intents are durable even when orphan collection is off.
 func (s *SandboxService) RetryReinstallProbes(ctx context.Context) {
+	if s.retryInventory.Swap(false) {
+		s.ReconcileOnStartup(ctx)
+		return
+	}
+	var cleanup sync.WaitGroup
+	if s.store.C == nil {
+		cleanup.Go(func() { s.retryDeletes(ctx) })
+		defer cleanup.Wait()
+	}
 	s.retryProbes.Range(func(id, _ any) bool {
 		if ctx.Err() != nil {
 			return false
@@ -187,6 +196,43 @@ func (s *SandboxService) deferProbe(id string) {
 func (s *SandboxService) deferReplacement(id string, err error) {
 	s.deferProbe(id)
 	log.Warn().Err(err).Str("sandbox_id", id).Msg("replacement confirmation deferred")
+}
+
+var errUnconfirmedCreate = errors.New("initial creation not confirmed")
+
+func pendingCreate(sb *models.Sandbox) bool {
+	var intent savedSpec
+	return json.Unmarshal([]byte(sb.SpecJSON), &intent) == nil && intent.CreateID != ""
+}
+
+// Caller holds the lifecycle guard. Keep the intent on a miss, including
+// after reporting an interrupted create, so a later commit can be adopted.
+func (s *SandboxService) recoverCreate(ctx context.Context, sb *models.Sandbox) {
+	observer, ok := s.drv.(driver.CreateObserver)
+	spec, err := s.specForStart(sb)
+	if !ok || err != nil || s.verifyTarget(ctx) != nil {
+		s.deferProbe(sb.ID)
+		return
+	}
+	h, err := observer.ObserveCreate(ctx, spec)
+	if err != nil {
+		s.deferProbe(sb.ID)
+		log.Warn().Err(err).Str("sandbox_id", sb.ID).Msg("initial creation probe deferred")
+		return
+	}
+	if h == nil || h.ID != sb.ID || h.Namespace != sb.Namespace || h.Status != driver.StatusRunning {
+		s.deferProbe(sb.ID)
+		if sb.Status != models.StatusError && time.Since(sb.UpdatedAt) >= s.cfg.FinalizeTimeout {
+			sb.Status, sb.Error = models.StatusError, errUnconfirmedCreate.Error()
+			s.persist(ctx, sb, "persist interrupted creation")
+		}
+		return
+	}
+	spec.CreateID = ""
+	sb.Name, sb.Status, sb.Error = h.Name, models.StatusRunning, ""
+	if saveSpec(sb, spec) != nil || !s.persist(ctx, sb, "confirm initial creation") {
+		s.deferProbe(sb.ID)
+	}
 }
 
 func (s *SandboxService) recoverReplacement(ctx context.Context, sb *models.Sandbox) bool {
@@ -285,6 +331,12 @@ func (s *SandboxService) StartPrepared(ctx context.Context, id string, opts driv
 	if err != nil {
 		return err
 	}
+	if spec.CreateID != "" {
+		return errUnconfirmedCreate
+	}
+	if err := s.verifyTarget(ctx); err != nil {
+		return err
+	}
 	if spec.ReinstallID != "" {
 		return errUnconfirmedReinstall
 	}
@@ -358,7 +410,7 @@ func (s *SandboxService) recreate(life context.Context, id string) {
 	// A failed previous recreation may have left partial exclusive resources.
 	// The durable recovery point remains authoritative until restoration succeeds.
 	if err == nil {
-		err = s.verifyDeleteTarget(ctx)
+		err = s.verifyTarget(ctx)
 	}
 	if err == nil {
 		err = s.drv.Destroy(ctx, id)
@@ -460,7 +512,7 @@ func (s *SandboxService) stop(ctx context.Context, id string, keep int, ticket s
 	if err := s.checkNamespace(sb); err != nil {
 		return err
 	}
-	if err := s.verifyDeleteTarget(ctx); err != nil {
+	if err := s.verifyTarget(ctx); err != nil {
 		return err
 	}
 	if ticket != "" {
@@ -485,6 +537,8 @@ func (s *SandboxService) stop(ctx context.Context, id string, keep int, ticket s
 	}
 	if spec, err := loadSpec(sb); err != nil {
 		return err
+	} else if spec.CreateID != "" {
+		return errUnconfirmedCreate
 	} else if spec.ReinstallID != "" {
 		return errUnconfirmedReinstall
 	}
@@ -565,7 +619,7 @@ func (s *SandboxService) destroy(ctx context.Context, id string, retry bool) err
 	if retry && sb.Status != models.StatusDeleting {
 		return nil
 	}
-	if err := s.verifyDeleteTarget(ctx); err != nil {
+	if err := s.verifyTarget(ctx); err != nil {
 		return err
 	}
 	// A failed cold recreation may have allocated resources even though its
@@ -606,7 +660,7 @@ func (s *SandboxService) destroy(ctx context.Context, id string, retry bool) err
 		}
 		return err
 	}
-	if err := s.verifyDeleteTarget(bg); err != nil {
+	if err := s.verifyTarget(bg); err != nil {
 		return err
 	}
 	if err := s.clearFileStop(bg, sb.ID); err != nil {
@@ -620,6 +674,9 @@ func (s *SandboxService) destroy(ctx context.Context, id string, retry bool) err
 func (s *SandboxService) ReconcileOnStartup(ctx context.Context) {
 	observe, remove, err := s.store.ReconcileIDs(ctx)
 	if err != nil {
+		if s.store.C == nil {
+			s.retryInventory.Store(true)
+		}
 		log.Error().Err(err).Msg("reconcile: list records failed")
 		return
 	}
@@ -664,8 +721,10 @@ func (s *SandboxService) retryDelete(ctx context.Context, id string) {
 }
 
 func (s *SandboxService) retryDeletes(ctx context.Context) {
-	_, remove, err := s.store.ReconcileIDs(ctx)
-	if err == nil {
-		s.scanIDs(ctx, "orphan-delete", remove, s.retryDelete)
+	remove, err := s.store.DeletingIDs(ctx)
+	if err != nil {
+		log.Warn().Err(err).Msg("list pending sandbox deletions")
+		return
 	}
+	s.scanIDs(ctx, "orphan-delete", remove, s.retryDelete)
 }

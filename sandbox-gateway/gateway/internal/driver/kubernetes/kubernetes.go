@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"sandbox-gateway/internal/driver"
@@ -24,6 +25,7 @@ import (
 )
 
 const (
+	createAnnotation    = "sandbox-gateway.io/create"
 	reinstallAnnotation = "sandbox-gateway.io/reinstall"
 	managedByLabel      = "grasp-gateway"
 	sandboxContainer    = "sandbox"
@@ -59,6 +61,7 @@ type Driver struct {
 	opts       Options
 	getPodLogs podLogReader
 	apiServer  string
+	boundUID   atomic.Pointer[string]
 }
 
 // New builds a kubernetes driver from a kubeconfig or in-cluster config.
@@ -160,7 +163,22 @@ func (d *Driver) NamespaceUID(ctx context.Context) (string, error) {
 	if ns.UID == "" || ns.DeletionTimestamp != nil {
 		return "", fmt.Errorf("sandbox namespace %q has no active identity", d.opts.Namespace)
 	}
-	return string(ns.UID), nil
+	// ValidateStore reads the UID before admission starts. Pin that identity
+	// for the lifetime of this client, including detached allocation steps.
+	uid := string(ns.UID)
+	d.boundUID.CompareAndSwap(nil, &uid)
+	if *d.boundUID.Load() != uid {
+		return "", fmt.Errorf("sandbox namespace %q was replaced", ns.Name)
+	}
+	return uid, nil
+}
+
+func (d *Driver) checkBoundNamespace(ctx context.Context) error {
+	if d.boundUID.Load() == nil {
+		return nil
+	}
+	_, err := d.NamespaceUID(ctx)
+	return err
 }
 
 func (d *Driver) resourceName(id string) string { return d.opts.NamePrefix + id }
@@ -300,6 +318,14 @@ func namespaceLabels() map[string]string {
 func (d *Driver) ensureNamespace(ctx context.Context, ns string) error {
 	want := namespaceLabels()
 	existing, err := d.cs.CoreV1().Namespaces().Get(ctx, ns, metav1.GetOptions{})
+	if bound := d.boundUID.Load(); bound != nil {
+		if err != nil {
+			return err
+		}
+		if existing.DeletionTimestamp != nil || string(existing.UID) != *bound {
+			return fmt.Errorf("sandbox namespace %q no longer matches the bound pool", ns)
+		}
+	}
 	if err == nil {
 		if existing.Labels == nil {
 			existing.Labels = map[string]string{}
@@ -353,6 +379,9 @@ func injectConfigEnv(env map[string]string, cfg *driver.ConfigInject) map[string
 }
 
 func (d *Driver) ensureSecret(ctx context.Context, id string, env map[string]string) error {
+	if err := d.checkBoundNamespace(ctx); err != nil {
+		return err
+	}
 	name := d.secretName(id)
 	data := map[string]string{}
 	for k, v := range env {
@@ -370,6 +399,9 @@ func (d *Driver) ensureSecret(ctx context.Context, id string, env map[string]str
 }
 
 func (d *Driver) ensurePVC(ctx context.Context, id string, diskGi int64) error {
+	if err := d.checkBoundNamespace(ctx); err != nil {
+		return err
+	}
 	name := d.pvcName(id)
 	_, err := d.cs.CoreV1().PersistentVolumeClaims(d.opts.Namespace).Get(ctx, name, metav1.GetOptions{})
 	if err == nil {
@@ -409,6 +441,9 @@ func (d *Driver) ensurePVC(ctx context.Context, id string, diskGi int64) error {
 }
 
 func (d *Driver) ensureDeployment(ctx context.Context, spec driver.Spec, resLimits driver.Resources) error {
+	if err := d.checkBoundNamespace(ctx); err != nil {
+		return err
+	}
 	id := spec.ID
 	name := d.resourceName(id)
 	labels := d.selector(id)
@@ -473,14 +508,16 @@ func (d *Driver) ensureDeployment(ctx context.Context, spec driver.Spec, resLimi
 	}
 	if spec.ReinstallID != "" {
 		dep.Spec.Template.Annotations = map[string]string{reinstallAnnotation: spec.ReinstallID}
+	} else if spec.CreateID != "" {
+		dep.Spec.Template.Annotations = map[string]string{createAnnotation: spec.CreateID}
 	}
 	if d.opts.ImagePullSecret != "" {
 		dep.Spec.Template.Spec.ImagePullSecrets = []corev1.LocalObjectReference{{Name: d.opts.ImagePullSecret}}
 	}
 
 	_, err := d.cs.AppsV1().Deployments(d.opts.Namespace).Create(ctx, dep, metav1.CreateOptions{})
-	// Do not stamp a replacement generation onto an existing Deployment.
-	if apierrors.IsAlreadyExists(err) && spec.ReinstallID == "" {
+	// Never stamp a new operation ID onto an existing Deployment.
+	if apierrors.IsAlreadyExists(err) && spec.ReinstallID == "" && spec.CreateID == "" {
 		_, err = d.cs.AppsV1().Deployments(d.opts.Namespace).Update(ctx, dep, metav1.UpdateOptions{})
 	}
 	return err
@@ -501,6 +538,9 @@ func (d *Driver) Stop(ctx context.Context, id string) error {
 }
 
 func (d *Driver) scale(ctx context.Context, id string, replicas int32) error {
+	if err := d.checkBoundNamespace(ctx); err != nil {
+		return err
+	}
 	name := d.resourceName(id)
 	dep, err := d.cs.AppsV1().Deployments(d.opts.Namespace).Get(ctx, name, metav1.GetOptions{})
 	if err != nil {
@@ -512,6 +552,9 @@ func (d *Driver) scale(ctx context.Context, id string, replicas int32) error {
 }
 
 func (d *Driver) ReinstallID(ctx context.Context, id string) (string, error) {
+	if err := d.checkBoundNamespace(ctx); err != nil {
+		return "", err
+	}
 	dep, err := d.cs.AppsV1().Deployments(d.opts.Namespace).Get(ctx, d.resourceName(id), metav1.GetOptions{})
 	if apierrors.IsNotFound(err) {
 		return "", nil
@@ -528,6 +571,9 @@ func (d *Driver) ReinstallID(ctx context.Context, id string) (string, error) {
 // Reinstall rebuilds the Deployment (and optionally the data PVC), keeping
 // on this driver; ConfigInject rides through env/SANDBOX_INJECT on recreate.
 func (d *Driver) Reinstall(ctx context.Context, spec driver.Spec, preserveData bool) error {
+	if err := d.checkBoundNamespace(ctx); err != nil {
+		return err
+	}
 	id := spec.ID
 	res := d.resolveResources(spec.Resources)
 
@@ -694,6 +740,9 @@ func (d *Driver) List(ctx context.Context) ([]*driver.Handle, error) {
 }
 
 func (d *Driver) Status(ctx context.Context, id string) (driver.Status, error) {
+	if err := d.checkBoundNamespace(ctx); err != nil {
+		return driver.StatusError, err
+	}
 	dep, err := d.cs.AppsV1().Deployments(d.opts.Namespace).Get(ctx, d.resourceName(id), metav1.GetOptions{})
 	if err != nil {
 		if apierrors.IsNotFound(err) {

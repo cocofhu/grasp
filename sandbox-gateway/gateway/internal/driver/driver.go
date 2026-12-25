@@ -51,6 +51,8 @@ type Resources struct {
 // all integration behavior rides through Env (e.g. GIT_REPOS, AGENT_PROVIDER,
 // ROOT_PASSWORD, SSH_KEY, ACP_BRIDGE_PASSWORD). The gateway stays kind-agnostic.
 type Spec struct {
+	// CreateID correlates an initial allocation with a late provider commit.
+	CreateID string `json:"createId,omitempty"`
 	// ReinstallID is an opaque, non-secret identifier for an unconfirmed replacement.
 	ReinstallID  string            `json:"reinstallId,omitempty"`
 	ID           string            // gateway-assigned id (also seeds the resource name)
@@ -75,6 +77,12 @@ type ReinstallAdmitter interface {
 	ReinstallWithAdmission(ctx context.Context, spec Spec, keep bool, commit func(context.Context) error) error
 }
 
+// CreateObserver checks ownership, binding and readiness without replaying
+// a timed-out allocation. A nil handle means the creation is unconfirmed.
+type CreateObserver interface {
+	ObserveCreate(context.Context, Spec) (*Handle, error)
+}
+
 // ReinstallObserver reads the generation of the actual workload after an
 // interrupted replacement. An old workload can still be running under the same ID.
 type ReinstallObserver interface {
@@ -82,6 +90,7 @@ type ReinstallObserver interface {
 }
 
 // OrphanCollector can filter known IDs before contacting a remote provider.
+// A partial result contains only confirmed candidates and may accompany an error.
 // Destruction is conditional on the same observed workload still existing.
 type OrphanCollector interface {
 	ListOrphans(context.Context, map[string]struct{}) ([]*Handle, error)
