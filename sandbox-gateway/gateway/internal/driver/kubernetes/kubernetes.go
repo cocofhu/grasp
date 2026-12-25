@@ -211,6 +211,24 @@ func (d *Driver) managedBy() string {
 }
 
 func (d *Driver) Create(ctx context.Context, spec driver.Spec) (*driver.Handle, error) {
+	return d.CreateTracked(ctx, spec, nil)
+}
+
+type writeCheckpoint func(resource, uid string) error
+
+func (d *Driver) checkpointPrerequisite(ctx context.Context, save writeCheckpoint, resource, uid string) error {
+	if save == nil {
+		return nil
+	}
+	if err := save(resource, uid); err != nil {
+		return err
+	}
+	// A database round trip separates the inventory read from the write.
+	return d.checkBoundNamespace(ctx)
+}
+
+func (d *Driver) CreateTracked(ctx context.Context, spec driver.Spec, checkpoint func(string, string) error) (*driver.Handle, error) {
+	save := writeCheckpoint(checkpoint)
 	ns := d.opts.Namespace
 	id := spec.ID
 	res := d.resolveResources(spec.Resources)
@@ -231,14 +249,21 @@ func (d *Driver) Create(ctx context.Context, spec driver.Spec) (*driver.Handle, 
 		return nil, err
 	}
 	if err := step("ensure_secret", func() error {
-		return d.ensureSecret(ctx, spec)
+		return d.ensureSecretTracked(ctx, spec, save)
 	}); err != nil {
 		return nil, err
 	}
-	if err := step("ensure_pvc", func() error { return d.ensurePVC(ctx, spec, res.DiskGi) }); err != nil {
+	if err := step("ensure_pvc", func() error { return d.ensurePVCTracked(ctx, spec, res.DiskGi, save) }); err != nil {
 		return nil, err
 	}
-	if err := step("ensure_deployment", func() error { return d.ensureDeployment(ctx, spec, res) }); err != nil {
+	if err := step("ensure_deployment", func() error {
+		if save != nil {
+			if err := save("", ""); err != nil {
+				return err
+			}
+		}
+		return d.ensureDeployment(ctx, spec, res)
+	}); err != nil {
 		return nil, err
 	}
 	return &driver.Handle{ID: id, Name: d.resourceName(id), Namespace: ns, Status: driver.StatusPending}, nil
@@ -422,6 +447,10 @@ func writeResult(spec driver.Spec, resource string, err error) error {
 }
 
 func (d *Driver) ensureSecret(ctx context.Context, spec driver.Spec) error {
+	return d.ensureSecretTracked(ctx, spec, nil)
+}
+
+func (d *Driver) ensureSecretTracked(ctx context.Context, spec driver.Spec, save writeCheckpoint) error {
 	id := spec.ID
 	if err := d.checkBoundNamespace(ctx); err != nil {
 		return err
@@ -437,11 +466,14 @@ func (d *Driver) ensureSecret(ctx context.Context, spec driver.Spec) error {
 	if spec.CreateID != "" {
 		current, err := secrets.Get(ctx, name, metav1.GetOptions{})
 		if err == nil {
-			return d.updateSecret(ctx, spec, sec, current)
+			return d.updateSecret(ctx, spec, sec, current, save)
 		}
 		if !apierrors.IsNotFound(err) {
 			return err
 		}
+	}
+	if err := d.checkpointPrerequisite(ctx, save, secretResource, ""); err != nil {
+		return err
 	}
 	_, err := secrets.Create(ctx, sec, metav1.CreateOptions{})
 	if !apierrors.IsAlreadyExists(err) {
@@ -451,14 +483,17 @@ func (d *Driver) ensureSecret(ctx context.Context, spec driver.Spec) error {
 	if err != nil {
 		return err
 	}
-	return d.updateSecret(ctx, spec, sec, current)
+	return d.updateSecret(ctx, spec, sec, current, save)
 }
 
-func (d *Driver) updateSecret(ctx context.Context, spec driver.Spec, sec, current *corev1.Secret) error {
+func (d *Driver) updateSecret(ctx context.Context, spec driver.Spec, sec, current *corev1.Secret, save writeCheckpoint) error {
 	if !d.owns(current, spec.ID) || !originalResource(spec, secretResource, current) {
 		return errors.New("cannot update a different sandbox secret")
 	}
 	sec.ResourceVersion, sec.UID = current.ResourceVersion, current.UID
+	if err := d.checkpointPrerequisite(ctx, save, secretResource, string(current.UID)); err != nil {
+		return err
+	}
 	_, err := d.cs.CoreV1().Secrets(d.opts.Namespace).Update(ctx, sec, metav1.UpdateOptions{})
 	result := writeResult(spec, secretResource, err)
 	var pending *driver.PendingWrite
@@ -469,6 +504,10 @@ func (d *Driver) updateSecret(ctx context.Context, spec driver.Spec, sec, curren
 }
 
 func (d *Driver) ensurePVC(ctx context.Context, spec driver.Spec, diskGi int64) error {
+	return d.ensurePVCTracked(ctx, spec, diskGi, nil)
+}
+
+func (d *Driver) ensurePVCTracked(ctx context.Context, spec driver.Spec, diskGi int64, save writeCheckpoint) error {
 	id := spec.ID
 	if err := d.checkBoundNamespace(ctx); err != nil {
 		return err
@@ -512,6 +551,9 @@ func (d *Driver) ensurePVC(ctx context.Context, spec driver.Spec, diskGi int64) 
 	if d.opts.StorageClass != "" {
 		sc := d.opts.StorageClass
 		pvc.Spec.StorageClassName = &sc
+	}
+	if err := d.checkpointPrerequisite(ctx, save, volumeResource, ""); err != nil {
+		return err
 	}
 	_, err = d.cs.CoreV1().PersistentVolumeClaims(d.opts.Namespace).Create(ctx, pvc, metav1.CreateOptions{})
 	if apierrors.IsAlreadyExists(err) {

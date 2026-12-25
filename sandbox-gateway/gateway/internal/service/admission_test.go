@@ -4,14 +4,65 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"sync/atomic"
 	"testing"
 	"time"
 
+	"sandbox-gateway/internal/driver"
 	"sandbox-gateway/internal/models"
 	"sandbox-gateway/internal/store"
 
 	"gorm.io/gorm"
 )
+
+type admissionCounter struct {
+	driver.Driver
+	calls atomic.Int32
+}
+
+func (d *admissionCounter) Create(ctx context.Context, spec driver.Spec) (*driver.Handle, error) {
+	d.calls.Add(1)
+	return d.Driver.Create(ctx, spec)
+}
+
+func TestDuplicateReservationAcrossReplicas(t *testing.T) {
+	ctx := t.Context()
+	s, base := sharedService(t)
+	d := &admissionCounter{Driver: base}
+	s.drv = d
+	peer := New(d, replicaStore(t), s.cfg)
+	req := CreateRequest{Labels: map[string]string{"grasp.managed": "owner", "grasp.name": "one-attempt", "extra": "present"}}
+	start := make(chan struct{})
+	results := make(chan error, 2)
+	for _, owner := range []*SandboxService{s, peer} {
+		go func() {
+			<-start
+			_, err := owner.Create(ctx, req)
+			results <- err
+		}()
+	}
+	close(start)
+	accepted := 0
+	for range 2 {
+		if err := <-results; err == nil {
+			accepted++
+		} else if !errors.Is(err, store.ErrDuplicateReservation) {
+			t.Error("unexpected admission failure", err)
+		}
+	}
+	for _, owner := range []*SandboxService{s, peer} {
+		if err := owner.Drain(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	rows, err := peer.List(ListFilter{Labels: req.Labels})
+	if err != nil || len(rows) != 1 || accepted != 1 || d.calls.Load() != 1 {
+		t.Fatalf("accepted=%d rows=%d creates=%d err=%v", accepted, len(rows), d.calls.Load(), err)
+	}
+	if closed, err := s.CloseReservation(ctx, "owner", "one-attempt"); err != nil || closed {
+		t.Fatal("accepted guest became unavailable to reconciliation", err)
+	}
+}
 
 func TestCanceledCreateDoesNotOutliveAdmission(t *testing.T) {
 	s, d := sharedService(t)

@@ -669,20 +669,16 @@ func (s *SandboxService) recreate(life context.Context, id string, remove func(c
 		// A repair keeps its PVC, which still carries the prior operation ID.
 		spec.Previous, err = repairer.RestoreInventory(ctx, spec)
 	}
-	if _, ok := s.drv.(driver.CreateObserver); ok && err == nil {
-		// Persist the generation before dispatch. Keep the backup authoritative
-		// until the matching Runtime binding is ready, even on a normal ACK.
-		spec.CreateID, spec.PendingResource, spec.PendingUID = uuid.NewString(), "", ""
-		if err = saveSpec(sb, spec); err == nil {
-			err = s.store.Save(ctx, sb)
-		}
-	}
 	if err != nil {
 		s.fail(life, id, fmt.Sprintf("restore workload: %v", err))
 		return
 	}
-	h, err := s.drv.Create(ctx, spec)
+	h, err := s.dispatchColdCreate(ctx, sb, &spec)
 	if err != nil {
+		if errors.Is(err, errColdCheckpoint) {
+			s.failColdCheckpoint(life, sb, spec.CreateID)
+			return
+		}
 		s.allocationFailed(life, sb, spec, fmt.Errorf("restore workload: %w", err))
 		return
 	}
@@ -696,6 +692,71 @@ func (s *SandboxService) recreate(life context.Context, id string, remove func(c
 		return
 	}
 	s.finalize(life, id)
+}
+
+var errColdCheckpoint = errors.New("could not record cold restore step")
+
+// Save the binding, operation ID and actual write target together. Publishing
+// a bare operation ID first would make a crash look like a Deployment POST.
+func (s *SandboxService) dispatchColdCreate(ctx context.Context, sb *models.Sandbox, spec *driver.Spec) (*driver.Handle, error) {
+	if _, ok := s.drv.(driver.CreateObserver); !ok {
+		return s.drv.Create(ctx, *spec)
+	}
+	spec.CreateID, spec.PendingResource, spec.PendingUID = uuid.NewString(), "", ""
+	checkpoint := func(resource, uid string) error {
+		spec.PendingResource, spec.PendingUID = resource, uid
+		next := *sb
+		if err := saveSpec(&next, *spec); err != nil {
+			return errors.Join(errColdCheckpoint, err)
+		}
+		if err := s.store.Save(ctx, &next); err != nil {
+			return errors.Join(errColdCheckpoint, err)
+		}
+		*sb = next
+		return nil
+	}
+	if tracked, ok := s.drv.(driver.TrackedCreator); ok {
+		return tracked.CreateTracked(ctx, *spec, checkpoint)
+	}
+	if err := checkpoint("", ""); err != nil {
+		return nil, err
+	}
+	return s.drv.Create(ctx, *spec)
+}
+
+// A failed checkpoint may have committed. The worker knows it did not
+// issue that write. Only settle its own generation, retaining older requests.
+func (s *SandboxService) failColdCheckpoint(ctx context.Context, expected *models.Sandbox, generation string) {
+	id := expected.ID
+	sb, err := s.store.Get(ctx, id)
+	if err != nil {
+		s.deferProbe(id)
+		return
+	}
+	if sb.Status != models.StatusCreating || !sb.WorkloadReleased {
+		return
+	}
+	spec, err := loadSpec(sb)
+	if err != nil {
+		s.deferProbe(id)
+		return
+	}
+	// A rejected first checkpoint leaves the prior generation unchanged.
+	// A later attempt, however, must not be marked as failed by this worker.
+	if spec.CreateID != generation && !sb.UpdatedAt.Equal(expected.UpdatedAt) {
+		return
+	}
+	if spec.CreateID == generation {
+		finishGeneration(&spec)
+		if err := saveSpec(sb, spec); err != nil {
+			s.deferProbe(id)
+			return
+		}
+	}
+	sb.Status, sb.Error = models.StatusError, errColdCheckpoint.Error()
+	if !s.persist(ctx, sb, "record unsent cold restore step") {
+		s.deferProbe(id)
+	}
 }
 
 // Stop releases runtime resources after the caller has committed its file

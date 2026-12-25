@@ -114,6 +114,13 @@ type TrackedReinstaller interface {
 	ReinstallTracked(ctx context.Context, spec Spec, keep bool, checkpoint func(Spec) error) error
 }
 
+// TrackedCreator records the request about to leave the driver during a
+// cold restore. An empty resource denotes Deployment. Only conditional
+// updates carry the UID of the object that they can modify.
+type TrackedCreator interface {
+	CreateTracked(ctx context.Context, spec Spec, checkpoint func(resource, uid string) error) (*Handle, error)
+}
+
 // ReinstallValidator checks driver-specific options without changing any
 // workload. The service calls it before issuing new Runtime credentials.
 type ReinstallValidator interface {
@@ -261,6 +268,7 @@ type NamespaceIdentity interface {
 type Target struct {
 	Kind              string
 	Endpoint          string
+	SandboxOrigin     string `json:"-"`
 	Namespace         string
 	NamespaceIdentity NamespaceIdentity `json:"-"`
 	Dialect           string

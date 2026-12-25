@@ -736,6 +736,50 @@ func TestRenewalRetryAndPeerSuppression(t *testing.T) {
 	}
 }
 
+func TestPoolBindsSandboxOrigin(t *testing.T) {
+	for _, tc := range []struct{ name, initial, dialect string }{
+		{"provider-domain", "", ""},
+		{"proxy", "https://Proxy.example:443/", ""},
+		{"ags", "https://Proxy.example:443/", DialectTencentAGS},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := t.Context()
+			s := newManualMaintenanceGateway(t, newLifecycleProvider(t))
+			db, err := gorm.Open(postgres.New(postgres.Config{Conn: s.opts.Cluster.DB}))
+			if err != nil {
+				t.Fatal(err)
+			}
+			st := store.New(db)
+			st.C = s.opts.Cluster
+			start := func(origin string) error {
+				opts := s.opts
+				opts.SandboxURL, opts.Dialect = origin, tc.dialect
+				peer, err := NewUnstarted(opts)
+				if err != nil {
+					t.Fatal(err)
+				}
+				pool := service.Pool{ID: "local", Servers: "https://server.example", Secret: strings.Repeat("a", 40), Target: peer.Target()}
+				return pool.ValidateStore(ctx, st)
+			}
+			if err := start(tc.initial); err != nil {
+				t.Fatal(err)
+			}
+			matching, different := "https://proxy.example", ""
+			if tc.initial == "" {
+				matching, different = different, matching
+			}
+			if err := start(matching); err != nil {
+				t.Fatal("same routing mode and origin rejected", err)
+			}
+			for _, origin := range []string{different, "https://other.example", "http://proxy.example", "https://proxy.example:8443"} {
+				if err := start(origin); err == nil {
+					t.Errorf("admitted replica using a different sandbox endpoint %q", origin)
+				}
+			}
+		})
+	}
+}
+
 func TestRejectMismatchedProviderAccount(t *testing.T) {
 	p := newLifecycleProvider(t)
 	s, st, cfg, sb := liveService(t, p)

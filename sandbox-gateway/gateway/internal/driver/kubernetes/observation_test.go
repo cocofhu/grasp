@@ -75,6 +75,37 @@ func TestCreateChecksIdentityAtEachStep(t *testing.T) {
 	}
 }
 
+func TestColdCheckpointRechecksNamespace(t *testing.T) {
+	for _, resource := range []string{secretResource, volumeResource, "deployments"} {
+		t.Run(resource, func(t *testing.T) {
+			d, cs, spec := boundGateway(t)
+			ctx := t.Context()
+			changed := false
+			_, err := d.CreateTracked(ctx, spec, func(target, uid string) error {
+				if target == "" {
+					target = "deployments"
+				}
+				if target == resource {
+					ns := &corev1.Namespace{ObjectMeta: metav1.ObjectMeta{Name: "guests", UID: "second"}}
+					if _, err := cs.CoreV1().Namespaces().Update(ctx, ns, metav1.UpdateOptions{}); err != nil {
+						t.Fatal(err)
+					}
+					changed = true
+				}
+				return nil
+			})
+			if !changed || err == nil {
+				t.Fatal("lost namespace binding during checkpoint", err)
+			}
+			for _, a := range cs.Actions() {
+				if a.Matches("create", resource) || a.Matches("update", resource) {
+					t.Fatal("wrote to replacement namespace", resource)
+				}
+			}
+		})
+	}
+}
+
 func TestObserveInitialDeployment(t *testing.T) {
 	d, cs, spec := boundGateway(t)
 	ctx := t.Context()

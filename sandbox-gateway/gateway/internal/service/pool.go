@@ -184,6 +184,15 @@ func (p Pool) targetDigest(ctx context.Context) (string, error) {
 	if p.Target.CredentialID != "" {
 		identity = append(identity, p.Target.CredentialID)
 	}
+	if p.Target.Kind == "e2b" {
+		// The control plane and the recipient of sandbox traffic are
+		// separate choices. Validate both before starting any workers.
+		if p.Target.SandboxOrigin == "" {
+			identity = append(identity, "provider-domain")
+		} else {
+			identity = append(identity, "sandbox-proxy", p.Target.SandboxOrigin)
+		}
+	}
 	if p.Target.Kind == "kubernetes" {
 		if p.Target.NamespaceIdentity == nil {
 			return "", errors.New("cannot verify Kubernetes namespace identity")

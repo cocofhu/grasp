@@ -559,6 +559,7 @@ func TestCloseReservationSerializesWithAdmission(t *testing.T) {
 	}
 	post("sandboxes", create, http.StatusConflict)
 	post("sandboxes", strings.Replace(create, "server", "peer", 1), http.StatusAccepted)
+	post("sandboxes", strings.Replace(create, "server", "peer", 1), http.StatusConflict)
 	if body := post(closePath, strings.Replace(reservation, "server", "peer", 1), http.StatusOK); !strings.Contains(body, `"closed":false`) {
 		t.Fatal(body)
 	}

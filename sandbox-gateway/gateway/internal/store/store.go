@@ -96,6 +96,13 @@ func (s *Store) Create(ctx context.Context, sb *models.Sandbox) error {
 			if closed {
 				return ErrClosedReservation
 			}
+			present, err := reservationPresent(tx, owner, name)
+			if err != nil {
+				return err
+			}
+			if present {
+				return ErrDuplicateReservation
+			}
 			return tx.Create(&v).Error
 		})
 	}

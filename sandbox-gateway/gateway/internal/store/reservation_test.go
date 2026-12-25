@@ -36,6 +36,11 @@ func TestReservationAdmissionAndRetirement(t *testing.T) {
 			if err := s.Create(ctx, guest); err != nil {
 				t.Fatal(err)
 			}
+			duplicate := &models.Sandbox{ID: "duplicate", Status: models.StatusCreating}
+			duplicate.SetLabels(map[string]string{managedLabel: "one", reservationLabel: "attempt", "extra": "y"})
+			if err := s.Create(ctx, duplicate); !errors.Is(err, ErrDuplicateReservation) {
+				t.Fatal("accepted another guest with different extra labels", err)
+			}
 			closed("one", "attempt", false)
 			closed("two", "attempt", true)
 			closed("one", "other", true)

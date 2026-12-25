@@ -132,6 +132,12 @@ the record, provisioning can continue after the client disconnects.
 
 Grasp Server assigns each attempt a new reservation name. The labels
 `grasp.managed` and `grasp.name` identify the installation and reservation.
+While a sandbox with this pair exists in the pool, another create with
+the same pair receives `409 Conflict`, even if other labels differ. This
+includes provisioning and pending deletion. Gateway keeps the original
+record and does not dispatch another create. A conflict alone cannot
+confirm closure.
+
 After a lost response, Server checks all pools for a matching record. If
 the inventory is complete and empty for this reservation, Server calls
 the authenticated endpoint on every pool.

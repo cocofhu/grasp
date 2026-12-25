@@ -4,6 +4,8 @@ All notable public-release changes are documented here.
 
 ## Unreleased
 
+- Kubernetes 冷恢复中断后，其他 Gateway 副本会按实际写入步骤接管。同一资源池重复提交已有实例的预留会返回 HTTP 409。E2B 和 AGS 启动时会核对沙箱代理地址。已使用旧版资源池标识的 E2B 或 AGS 部署需先排空原池，再使用新池数据库。
+
 - Kubernetes 连续冷恢复超时后，Gateway 会逐次核对迟到的资源。归档停机后仍会清理已确认归属的旧请求，保留归档。启动重试首次查询就发现原实例就绪时可直接接管。重装被明确拒绝或 Secret 条件更新已失效时，删除不再多等一个确认窗口。
 
 - 修复 Kubernetes 连续重装后遗漏迟到资源、删除重试重复等待的问题。冷恢复重试会接管已就绪的实例，或保留数据卷并用新下载地址替换未就绪的实例。Secret 清单查询超时后仍会清理已发现的孤儿资源。

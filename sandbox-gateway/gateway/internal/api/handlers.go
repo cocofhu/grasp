@@ -170,7 +170,7 @@ func (h *Handler) Create(c *gin.Context) {
 	if err != nil {
 		// Input validation errors are client faults.
 		status := http.StatusInternalServerError
-		if errors.Is(err, store.ErrClosedReservation) {
+		if errors.Is(err, store.ErrClosedReservation) || errors.Is(err, store.ErrDuplicateReservation) {
 			status = http.StatusConflict
 		} else if errors.Is(err, service.ErrWorkspaceDir) || isClientResourceError(err) {
 			status = http.StatusBadRequest

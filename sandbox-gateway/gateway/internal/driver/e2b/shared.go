@@ -32,7 +32,10 @@ type Shared struct {
 
 func (s *Shared) Name() string { return "e2b" }
 func (s *Shared) Target() driver.Target {
-	return driver.Target{Kind: s.Name(), Endpoint: s.client.apiOrigin.String(), Dialect: s.client.dialect, CredentialID: s.opts.credentialID()}
+	return driver.Target{
+		Kind: s.Name(), Endpoint: s.client.apiOrigin.String(), Dialect: s.client.dialect,
+		SandboxOrigin: s.client.sandboxOriginID(), CredentialID: s.opts.credentialID(),
+	}
 }
 
 func (s *Shared) StartMaintenance() {
