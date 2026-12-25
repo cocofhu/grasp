@@ -426,6 +426,15 @@ func (c *Cluster) SweepStart(ctx context.Context, name string, ids []string) int
 	if err != nil {
 		return 0
 	}
+	return SweepAfter(ids, last)
+}
+
+// SweepAfter resumes a descending inventory past the prior attempt,
+// including when the attempted row has since disappeared.
+func SweepAfter(ids []string, last string) int {
+	if len(ids) == 0 || last == "" {
+		return 0
+	}
 	return sort.Search(len(ids), func(i int) bool { return ids[i] < last }) % len(ids)
 }
 

@@ -63,6 +63,7 @@ type SandboxService struct {
 	imagePullWait  map[string]*imagePullFlight
 	lifecycleLocks sync.Map
 	fileStops      sync.Map
+	deleteCursor   atomic.Pointer[string]
 	retryInventory atomic.Bool
 	retryProbes    sync.Map // local sandbox ID -> preparation ID, or empty for a general probe
 	// Process-local attempts distinguish an active async handoff from a
@@ -285,10 +286,7 @@ func (s *SandboxService) Create(ctx context.Context, req CreateRequest) (*models
 		}
 		h, err := s.drv.Create(bg, spec)
 		if err != nil {
-			s.fail(life, id, fmt.Sprintf("create: %v", err))
-			if spec.CreateID != "" {
-				s.deferProbe(id)
-			}
+			s.allocationFailed(life, current, spec, fmt.Errorf("create: %w", err))
 			return
 		}
 		cur, getErr := s.store.Get(life, id)
@@ -664,26 +662,16 @@ func (s *SandboxService) SweepOrphans(ctx context.Context) (int, error) {
 		known[records[i].ID] = struct{}{}
 	}
 
-	var live []*driver.Handle
-	var partial error
-	if collector, ok := s.drv.(driver.OrphanCollector); ok {
-		live, partial = collector.ListOrphans(ctx, known)
-	} else {
-		live, err = s.drv.List(ctx)
-	}
-	if err != nil {
-		return 0, fmt.Errorf("list driver workloads: %w", err)
-	}
 	removed := 0
-	for _, h := range live {
+	visit := func(h *driver.Handle) error {
 		if err := ctx.Err(); err != nil {
-			return removed, errors.Join(partial, err)
+			return err
 		}
 		if h == nil || h.ID == "" {
-			continue
+			return nil
 		}
 		if _, ok := known[h.ID]; ok {
-			continue
+			return nil
 		}
 		if s.cfg.OrphanGCMinAge > 0 && !h.CreatedAt.IsZero() && time.Since(h.CreatedAt) < s.cfg.OrphanGCMinAge {
 			log.Debug().
@@ -691,17 +679,28 @@ func (s *SandboxService) SweepOrphans(ctx context.Context) (int, error) {
 				Str("name", h.Name).
 				Dur("age", time.Since(h.CreatedAt)).
 				Msg("orphan gc: skip young workload")
-			continue
+			return nil
 		}
 		deleted, err := s.sweepOne(ctx, h)
-		if err != nil {
-			return removed, errors.Join(partial, err)
-		}
 		if deleted {
 			removed++
 		}
+		return err
 	}
-	return removed, partial
+	if collector, ok := s.drv.(driver.OrphanCollector); ok {
+		err := collector.WalkOrphans(ctx, known, visit)
+		return removed, err
+	}
+	live, err := s.drv.List(ctx)
+	if err != nil {
+		return 0, fmt.Errorf("list driver workloads: %w", err)
+	}
+	for _, h := range live {
+		if err := visit(h); err != nil {
+			return removed, err
+		}
+	}
+	return removed, nil
 }
 
 func (s *SandboxService) sweepOne(ctx context.Context, h *driver.Handle) (bool, error) {
@@ -820,6 +819,10 @@ func (s *SandboxService) reconcileOne(ctx context.Context, id string) {
 	if sb.Status == models.StatusDeleting || sb.Status == models.StatusStopping {
 		return
 	}
+	if awaitingCreate(sb) {
+		s.recoverCreate(ctx, sb)
+		return
+	}
 	if sb.WorkloadReleased {
 		if sb.Status == models.StatusCreating || sb.Status == models.StatusPulling {
 			sb.Status, sb.Error = models.StatusError, "cold restore interrupted by gateway restart"
@@ -830,12 +833,7 @@ func (s *SandboxService) reconcileOne(ctx context.Context, id string) {
 	// A timed-out create may become visible after the first negative
 	// observation. Check its generation again, without replaying the request.
 	if sb.Status == models.StatusCreating || sb.Status == models.StatusPulling || sb.Status == models.StatusError {
-		if pendingReinstall(sb) {
-			if !s.recoverReplacement(ctx, sb) {
-				return
-			}
-		} else if pendingCreate(sb) {
-			s.recoverCreate(ctx, sb)
+		if pendingReinstall(sb) && !s.recoverReplacement(ctx, sb) {
 			return
 		}
 	}

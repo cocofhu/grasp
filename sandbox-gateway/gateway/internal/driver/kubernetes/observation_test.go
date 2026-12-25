@@ -9,6 +9,7 @@ import (
 	"github.com/cocofhu/grasp/link"
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/client-go/kubernetes/fake"
@@ -172,5 +173,37 @@ func TestObserveInitialDeployment(t *testing.T) {
 	for _, resource := range []string{"secrets", "deployments"} {
 		cs.PrependReactor("get", resource, func(ktesting.Action) (bool, runtime.Object, error) { return true, nil, errors.New("unavailable") })
 		observe(false, true)
+	}
+}
+
+func TestCancellationIdentifiesCommittedCreate(t *testing.T) {
+	d, cs, spec := boundGateway(t)
+	ctx := t.Context()
+	if found, err := d.CreateCommitted(ctx, spec); err != nil || found {
+		t.Fatal("premature commit", err)
+	}
+	if _, err := d.Create(ctx, spec); err != nil {
+		t.Fatal(err)
+	}
+	if found, err := d.CreateCommitted(ctx, spec); err != nil || !found {
+		t.Fatal("missed unready deployment", err)
+	}
+	other := spec
+	other.CreateID = "another"
+	if found, err := d.CreateCommitted(ctx, other); err == nil || found {
+		t.Fatal("accepted foreign creation")
+	}
+	if _, err := d.Create(ctx, other); !apierrors.IsAlreadyExists(err) || errors.Is(err, driver.ErrCreateUncertain) {
+		t.Fatal("treated rejected operation as ambiguous", err)
+	}
+	cs.PrependReactor("get", "deployments", func(ktesting.Action) (bool, runtime.Object, error) { return true, nil, errors.New("unavailable") })
+	if found, err := d.CreateCommitted(ctx, spec); err == nil || found {
+		t.Fatal("accepted failed lookup")
+	}
+	cs.PrependReactor("create", "deployments", func(ktesting.Action) (bool, runtime.Object, error) {
+		return true, nil, apierrors.NewTimeoutError("slow commit", 1)
+	})
+	if _, err := d.Create(ctx, other); !errors.Is(err, driver.ErrCreateUncertain) {
+		t.Fatal("lost ambiguous creation", err)
 	}
 }

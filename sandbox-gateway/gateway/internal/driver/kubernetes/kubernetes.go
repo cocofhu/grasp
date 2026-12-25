@@ -2,6 +2,7 @@ package kubernetes
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -516,6 +517,14 @@ func (d *Driver) ensureDeployment(ctx context.Context, spec driver.Spec, resLimi
 	}
 
 	_, err := d.cs.AppsV1().Deployments(d.opts.Namespace).Create(ctx, dep, metav1.CreateOptions{})
+	if err != nil && spec.CreateID != "" {
+		// A transport failure, request timeout or server error after dispatch
+		// can hide a successful write. A definitive rejection must fail fast.
+		var status apierrors.APIStatus
+		if !errors.As(err, &status) || status.Status().Code >= 500 || apierrors.IsTimeout(err) {
+			return errors.Join(driver.ErrCreateUncertain, err)
+		}
+	}
 	// Never stamp a new operation ID onto an existing Deployment.
 	if apierrors.IsAlreadyExists(err) && spec.ReinstallID == "" && spec.CreateID == "" {
 		_, err = d.cs.AppsV1().Deployments(d.opts.Namespace).Update(ctx, dep, metav1.UpdateOptions{})

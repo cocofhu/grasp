@@ -31,7 +31,16 @@ func TestThreeStalledBatchesAllowFreshLeases(t *testing.T) {
 	testSlowQueue(t, true, 3*renewalWorkers)
 }
 
+func TestPostTimeoutDoesNotDisplaceShortLookups(t *testing.T) {
+	testRenewalQueue(t, true, 5*renewalWorkers, http.MethodPost)
+}
+
 func testSlowQueue(t *testing.T, all bool, blocked int) {
+	t.Helper()
+	testRenewalQueue(t, all, blocked, http.MethodGet)
+}
+
+func testRenewalQueue(t *testing.T, all bool, blocked int, method string) {
 	t.Helper()
 	p := newLifecycleProvider(t)
 	s := newManualMaintenanceGateway(t, p)
@@ -46,6 +55,11 @@ func testSlowQueue(t *testing.T, all bool, blocked int) {
 		id := strings.TrimSuffix(strings.TrimPrefix(r.URL.Path, "/sandboxes/"), "/timeout")
 		for i := 1; i <= blocked; i++ {
 			if id == fmt.Sprintf("guest-%d", i) {
+				if r.Method != method {
+					p.serve(w, r)
+					return
+				}
+				_, _ = io.Copy(io.Discard, r.Body)
 				<-r.Context().Done()
 				return
 			}

@@ -118,11 +118,24 @@ failure. A PostgreSQL advisory transaction prevents a second owner during
 Redis failover. Losing that connection cancels the affected operation.
 A periodic recovery pass skips busy guests and checks each interrupted
 creation once. Subsequent passes pick up work that is still pending.
-For an initial Kubernetes create with a lost response, the gateway keeps
-the operation ID and checks the Deployment without resending the create.
-To recover a running sandbox, the Deployment must be ready in the original
-namespace, belong to this installation and carry the same operation ID.
-Its Runtime Secret must be attached and match the stored binding.
+
+For Kubernetes, initial creation and cold restore each get a fresh operation
+ID. If the Deployment request times out, the record stays in `creating`
+while Server polls. Both the sandbox GET and periodic recovery can confirm
+a delayed commit without resending the request. The Deployment must be ready
+in the original namespace, belong to this installation and carry the same
+operation ID. Its Runtime Secret must be attached and match the stored
+binding. Cold restore keeps the archive authoritative until confirmation.
+After the configured `SBGW_FINALIZE_TIMEOUT_SEC` window, an unconfirmed
+allocation can report an error and still be recognized if it appears later.
+
+Cancelling an uncertain create persists `deleting` and blocks registration.
+If the Deployment has yet to appear, DELETE returns HTTP 503 with
+`error_code=delete_pending`. Cleanup checks again on subsequent passes.
+It retires the record after removing the matching workload or confirming
+absence after one finalization window from cancellation. A repeated DELETE
+does not restart the window. Do not treat a pending response as proof of
+release.
 
 If a reinstall was interrupted, the gateway checks the replacement ID
 on the provider workload. A temporary lookup failure schedules another
@@ -144,29 +157,30 @@ with shorter remaining leases normally go first. Each replica gives a
 new guest that timed out on a shortened lookup priority and a full lookup
 window on retry. Guests that exhausted a full window without a recorded
 renewal move behind the others. Equal priorities and deadlines rotate.
-A successful lookup still leaves the rest of the normal time budget for
-the renewal request. Paused guests do not consume renewal time. Each
-replica reserves eight provider slots for renewals and four for other
-provider work.
+The renewal POST uses the time left after the GET. A POST timeout counts
+as using the full window. Only an expired short GET gets priority.
+Paused guests do not consume renewal time. Each replica reserves eight
+provider slots for renewals and four for other provider work.
 
 Status checks, log downloads and orphan inventory release the provider
 lock before remote reads. Before publishing a status, Gateway reacquires
 the lock and checks the journal revision and provider ID. Successful running
 status probes can be reused for two seconds while the revision is unchanged.
 The orphan collector skips IDs already present in the database and continues
-checking other candidates if a lookup fails. It verifies database absence,
-journal revision and provider identity before deleting a candidate, then
-reports any lookup errors.
+checking other candidates if a lookup fails. It processes each candidate
+as it is confirmed, verifying database absence, journal revision and
+provider identity before deletion. Each lookup has a bounded share of the
+sweep deadline. Redis stores the last attempted ID for the next sweep.
 
 Recovery and deletion retries use separate workers. Each background
 attempt has a 20-second deadline. Replicas share a cursor for each queue
 and resume after the last attempted sandbox ID, even as new guests arrive.
 A single-process gateway retries the initial inventory until it succeeds.
 It revisits IDs skipped on timeout and rechecks readiness after a failed
-database read or status write during creation. Pending deletions are
-retried even with orphan collection disabled. Explicit deletion still waits
-for confirmation. An unknown or different Kubernetes namespace
-UID prevents deletion of the database record.
+database read or status write during creation or resume. Its local deletion
+cursor advances across timeouts, even with orphan collection disabled.
+Explicit deletion still waits for confirmation. An unknown or different
+Kubernetes namespace UID prevents deletion of the database record.
 
 Each replica opens at most 32 PostgreSQL connections. Up to 24 can hold
 coordination locks, leaving at least eight slots for ordinary queries.

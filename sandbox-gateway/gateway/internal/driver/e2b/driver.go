@@ -898,11 +898,18 @@ func (d *Driver) cleanupEntry(ctx context.Context, e *entry) error {
 	return d.cleanupSnapshots(bounded, &e.record)
 }
 
+// Only a lookup that exhausted its own deadline can benefit from more
+// lookup time. A timeout during SetTimeout used the full renewal window.
+var errLeaseLookupTimeout = errors.New("E2B renewal lookup timed out")
+
 func (d *Driver) renewLease(ctx context.Context, e *entry, lookupBudget time.Duration) error {
 	lookup, cancel := context.WithTimeout(ctx, lookupBudget)
+	defer cancel()
 	s, err := d.client.Get(lookup, e.record.Provider.ID)
-	cancel()
 	if err != nil {
+		if errors.Is(lookup.Err(), context.DeadlineExceeded) && ctx.Err() == nil {
+			return errors.Join(errLeaseLookupTimeout, err)
+		}
 		return err
 	}
 	if !d.owns(s, e.record.ID) {

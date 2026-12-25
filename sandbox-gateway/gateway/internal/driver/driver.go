@@ -77,10 +77,15 @@ type ReinstallAdmitter interface {
 	ReinstallWithAdmission(ctx context.Context, spec Spec, keep bool, commit func(context.Context) error) error
 }
 
+// ErrCreateUncertain marks a dispatched creation whose result was lost.
+var ErrCreateUncertain = errors.New("workload creation outcome is unknown")
+
 // CreateObserver checks ownership, binding and readiness without replaying
 // a timed-out allocation. A nil handle means the creation is unconfirmed.
 type CreateObserver interface {
 	ObserveCreate(context.Context, Spec) (*Handle, error)
+	// CreateCommitted also recognizes an unready workload for cancellation.
+	CreateCommitted(context.Context, Spec) (bool, error)
 }
 
 // ReinstallObserver reads the generation of the actual workload after an
@@ -90,10 +95,10 @@ type ReinstallObserver interface {
 }
 
 // OrphanCollector can filter known IDs before contacting a remote provider.
-// A partial result contains only confirmed candidates and may accompany an error.
+// Each candidate is passed to the visitor as soon as its probe succeeds.
 // Destruction is conditional on the same observed workload still existing.
 type OrphanCollector interface {
-	ListOrphans(context.Context, map[string]struct{}) ([]*Handle, error)
+	WalkOrphans(context.Context, map[string]struct{}, func(*Handle) error) error
 	TryDestroyOrphan(context.Context, *Handle) (bool, error)
 }
 

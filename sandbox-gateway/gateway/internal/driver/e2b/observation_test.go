@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"os"
+	"strings"
 	"testing"
 	"time"
 
@@ -247,5 +248,85 @@ func TestOverlappingStatusUsesOneLookup(t *testing.T) {
 	}
 	if len(entered) != 0 {
 		t.Fatal("duplicate provider lookup")
+	}
+}
+
+func TestOrphanSweepProgressPastSlowQueries(t *testing.T) {
+	p := newLifecycleProvider(t)
+	s, st, cfg, _ := liveService(t, p)
+	ctx := t.Context()
+	for _, id := range []string{"a", "b", "c", "d", "e"} {
+		if _, err := s.Create(ctx, lifecycleSpec(id)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	delayed := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodGet {
+			switch r.URL.Path {
+			case "/sandboxes/guest-3", "/sandboxes/guest-4", "/sandboxes/guest-5":
+				<-r.Context().Done()
+				return
+			}
+		}
+		p.serve(w, r)
+	}))
+	defer delayed.Close()
+	original := s.client.apiOrigin
+	var err error
+	s.client.apiOrigin, err = url.Parse(delayed.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	svc := service.New(s, st, cfg)
+	removed := 0
+	for range 3 {
+		sweep, cancel := context.WithTimeout(ctx, 600*time.Millisecond)
+		n, err := svc.SweepOrphans(sweep)
+		cancel()
+		if err == nil {
+			t.Error("slow orphan query was not reported")
+		}
+		removed += n
+		if removed == 2 {
+			break
+		}
+	}
+	if removed != 2 {
+		t.Error("missed healthy orphans", removed)
+	}
+	s.client.apiOrigin = original
+	if n, err := svc.SweepOrphans(ctx); err != nil || n != 3 {
+		t.Error("unconfirmed guests lost", n, err)
+	}
+}
+
+func TestOrphanCursorSurvivesInterruptedSweep(t *testing.T) {
+	p := newLifecycleProvider(t)
+	s := newManualMaintenanceGateway(t, p)
+	ctx := t.Context()
+	for _, id := range []string{"a", "b", "c"} {
+		if _, err := s.Create(ctx, lifecycleSpec(id)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	peer, err := NewUnstarted(s.opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var visits []string
+	for _, gw := range []*Shared{s, peer, s, peer} {
+		scan, cancel := context.WithCancel(ctx)
+		err := gw.WalkOrphans(scan, nil, func(h *driver.Handle) error {
+			visits = append(visits, h.ID)
+			cancel()
+			return nil
+		})
+		cancel()
+		if !errors.Is(err, context.Canceled) {
+			t.Fatal("cancellation lost", err)
+		}
+	}
+	if strings.Join(visits, "") != "cbac" {
+		t.Fatal("lost scan progress", visits)
 	}
 }

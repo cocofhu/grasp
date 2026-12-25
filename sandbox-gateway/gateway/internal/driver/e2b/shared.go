@@ -349,45 +349,89 @@ func (s *Shared) List(ctx context.Context) ([]*driver.Handle, error) {
 }
 
 func (s *Shared) ListOrphans(ctx context.Context, known map[string]struct{}) ([]*driver.Handle, error) {
+	var out []*driver.Handle
+	err := s.walkOrphans(ctx, known, false, func(h *driver.Handle) error {
+		out = append(out, h)
+		return nil
+	})
+	return out, err
+}
+
+// WalkOrphans hands off a verified candidate before probing another guest.
+// Cleanup runs after the snapshot guard has been released.
+func (s *Shared) WalkOrphans(ctx context.Context, known map[string]struct{}, visit func(*driver.Handle) error) error {
+	return s.walkOrphans(ctx, known, true, visit)
+}
+
+func (s *Shared) walkOrphans(ctx context.Context, known map[string]struct{}, sweep bool, visit func(*driver.Handle) error) error {
 	ids, err := s.ids(ctx)
 	if err != nil {
+		return err
+	}
+	ids = slices.DeleteFunc(ids, func(id string) bool { _, managed := known[id]; return managed })
+	var start int
+	var last string
+	var budget time.Duration
+	var cutoff time.Time
+	if sweep && len(ids) > 0 {
+		// Keep a fixed allowance throughout this pass. Do not mark tail IDs
+		// attempted with a vanishing deadline. Reserve a slot for cleanup.
+		budget = 20 * time.Second
+		if deadline, ok := ctx.Deadline(); ok {
+			budget = min(budget, time.Until(deadline)/6)
+			cutoff = deadline.Add(-2 * budget)
+		}
+		// Use the same descending byte order as the shared recovery cursor.
+		sort.Sort(sort.Reverse(sort.StringSlice(ids)))
+		start = s.opts.Cluster.SweepStart(ctx, "e2b-orphans", ids)
+		defer func() { s.opts.Cluster.FinishSweep(ctx, "e2b-orphans", last) }()
+	}
+	var failures []error
+	for i := range ids {
+		if ctx.Err() != nil {
+			return errors.Join(append(failures, ctx.Err())...)
+		}
+		if !cutoff.IsZero() && time.Now().After(cutoff) {
+			break
+		}
+		last = ids[(start+i)%len(ids)]
+		h, err := s.orphanCandidate(ctx, last, budget)
+		if err != nil {
+			failures = append(failures, err)
+			continue
+		}
+		if h != nil {
+			if err := visit(h); err != nil {
+				return errors.Join(append(failures, err)...)
+			}
+		}
+	}
+	return errors.Join(failures...)
+}
+
+func (s *Shared) orphanCandidate(ctx context.Context, id string, budget time.Duration) (*driver.Handle, error) {
+	if budget > 0 {
+		bounded, cancel := context.WithTimeout(ctx, budget)
+		defer cancel()
+		ctx = bounded
+	}
+	var snapshot *Driver
+	err := s.tryWith(ctx, id, func(_ context.Context, d *Driver) error {
+		if d.entries[id] != nil {
+			snapshot = d
+		}
+		return nil
+	})
+	if err != nil || snapshot == nil {
 		return nil, err
 	}
-	var out []*driver.Handle
-	var failures []error
-	for _, id := range ids {
-		if ctx.Err() != nil {
-			return out, errors.Join(append(failures, ctx.Err())...)
-		}
-		if _, ok := known[id]; ok {
-			continue
-		}
-		var snapshot *Driver
-		err := s.tryWith(ctx, id, func(_ context.Context, d *Driver) error {
-			if d.entries[id] != nil {
-				snapshot = d
-			}
-			return nil
-		})
-		if err != nil {
-			failures = append(failures, err)
-			continue
-		}
-		if snapshot == nil {
-			continue
-		}
-		r := &snapshot.entries[id].record
-		h, err := snapshot.inspect(ctx, r)
-		if err != nil {
-			failures = append(failures, err)
-			continue
-		}
-		if h.Status != driver.StatusNotFound {
-			h.Revision = r.revision
-			out = append(out, h)
-		}
+	r := &snapshot.entries[id].record
+	h, err := snapshot.inspect(ctx, r)
+	if err != nil || h.Status == driver.StatusNotFound {
+		return nil, err
 	}
-	return out, errors.Join(failures...)
+	h.Revision = r.revision
+	return h, nil
 }
 
 // The service rechecks database absence under its lifecycle guard. Recheck
@@ -469,7 +513,7 @@ func (s *Shared) maintainGuest(ctx context.Context, id string, budget time.Durat
 		var renewalErr error
 		cleanup, renewalErr = d.renewEntry(ctx, e, budget)
 		if errors.Is(renewalErr, context.DeadlineExceeded) && ctx.Err() == nil {
-			s.timeouts.Store(revision, lookupTimeout{budget < limit, time.Now()})
+			s.timeouts.Store(revision, lookupTimeout{short: budget < limit && errors.Is(renewalErr, errLeaseLookupTimeout), at: time.Now()})
 		} else {
 			s.timeouts.Delete(revision)
 		}

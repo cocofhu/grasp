@@ -258,7 +258,7 @@ func parseLabelQuery(raw []string) (map[string]string, error) {
 
 // Get handles GET /sandboxes/:id.
 func (h *Handler) Get(c *gin.Context) {
-	sb, err := h.svc.Get(c.Param("id"))
+	sb, err := h.svc.Poll(c.Request.Context(), c.Param("id"))
 	if err != nil {
 		h.notFoundOr500(c, err)
 		return
@@ -433,6 +433,10 @@ func (h *Handler) LastExit(c *gin.Context) {
 }
 
 func (h *Handler) notFoundOr500(c *gin.Context, err error) {
+	if errors.Is(err, service.ErrDeleteAwaitingCreate) {
+		c.JSON(http.StatusServiceUnavailable, gin.H{"error": err.Error(), "error_code": "delete_pending"})
+		return
+	}
 	if errors.Is(err, driver.ErrPausePending) {
 		c.JSON(http.StatusServiceUnavailable, gin.H{"error": driver.ErrPausePending.Error(), "error_code": driver.PausePendingCode})
 		return

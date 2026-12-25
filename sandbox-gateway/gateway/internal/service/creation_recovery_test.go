@@ -5,6 +5,7 @@ import (
 	"errors"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"sandbox-gateway/internal/driver"
 	"sandbox-gateway/internal/driver/fake"
@@ -44,6 +45,8 @@ func TestKubernetesLateInitialCreate(t *testing.T) {
 		t.Fatal(err)
 	}
 	peer := New(d, s.store, s.cfg)
+	// Exercise continued confirmation after the pollable window expires.
+	peer.cfg.FinalizeTimeout = time.Nanosecond
 	reject := func(reason string) {
 		t.Helper()
 		peer.ReconcileOnStartup(ctx)
