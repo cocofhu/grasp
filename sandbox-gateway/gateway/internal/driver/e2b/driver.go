@@ -837,22 +837,22 @@ func tailLines(content string, n int) string {
 
 // A retired generation must not renew or clean up a newly created guest
 // that reuses the same gateway ID.
-func (d *Driver) renewEntry(ctx context.Context, e *entry, budget time.Duration) bool {
+func (d *Driver) renewEntry(ctx context.Context, e *entry, budget time.Duration) (bool, error) {
 	if !e.mu.TryLock() {
-		return false
+		return false, nil
 	}
 	defer e.mu.Unlock()
 	if !d.currentEntry(e) {
-		return false
+		return false, nil
 	}
 	if e.record.Phase == "running" {
 		// The journal's EndAt describes creation, not the latest accepted
 		// timeout. Only the live GET in renewLease can report a provider cap.
 		bounded, cancel := context.WithTimeout(ctx, budget)
 		defer cancel()
-		d.renewLease(bounded, e)
+		return e.needsCleanup(), d.renewLease(bounded, e)
 	}
-	return e.needsCleanup()
+	return e.needsCleanup(), nil
 }
 
 func (e *entry) needsCleanup() bool {
@@ -888,26 +888,19 @@ func (d *Driver) cleanupEntry(ctx context.Context, e *entry) error {
 	return d.cleanupSnapshots(bounded, &e.record)
 }
 
-func (d *Driver) renewLease(ctx context.Context, e *entry) {
+func (d *Driver) renewLease(ctx context.Context, e *entry) error {
 	s, err := d.client.Get(ctx, e.record.Provider.ID)
-	if errors.Is(err, ErrNotFound) {
-		return
-	}
 	if err != nil {
-		log.Warn().Err(err).Str("sandbox_id", e.record.ID).Msg("E2B lease renewal skipped: provider lookup failed")
-		return
+		return err
 	}
 	if !d.owns(s, e.record.ID) {
-		log.Warn().Str("sandbox_id", e.record.ID).Msg("E2B lease renewal skipped: provider ownership mismatch")
-		return
+		return errors.New("E2B lease renewal ownership mismatch")
 	}
 	if s.State == "paused" || s.State == "stopped" {
-		return
+		return errors.New("E2B guest is not running")
 	}
 	d.checkLeaseCap(e, s, time.Now())
-	if err = d.client.SetTimeout(ctx, s.ID, int(d.opts.Lease/time.Second)); err != nil {
-		log.Warn().Err(err).Str("sandbox_id", e.record.ID).Msg("E2B lease renewal failed; provider expiry remains in force")
-	}
+	return d.client.SetTimeout(ctx, s.ID, int(d.opts.Lease/time.Second))
 }
 
 // checkLeaseCap reports a provider that accepted earlier renewals but kept an

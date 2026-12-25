@@ -175,3 +175,34 @@ func checkInventoryRetirement(t *testing.T, ctx context.Context, g *GatewayClien
 		t.Fatalf("guest %s left %d listeners", id, count())
 	}
 }
+
+func TestCloseReservationWaitsForAllPoolsConcurrently(t *testing.T) {
+	for _, allowed := range []bool{true, false} {
+		t.Run(fmt.Sprintf("peer-closed-%t", allowed), func(t *testing.T) {
+			var calls atomic.Int32
+			both := make(chan struct{})
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				_ = r.Body.Close()
+				if calls.Add(1) == 2 {
+					close(both)
+				}
+				select {
+				case <-r.Context().Done():
+					return
+				case <-both:
+					_ = json.NewEncoder(w).Encode(map[string]bool{"closed": allowed || r.Header.Get("Authorization") != "Bearer peer"})
+				}
+			}))
+			defer server.Close()
+			g := fixtureRunnerClient(server.URL, "local")
+			g.runners["peer"] = NewRunnerClient("peer", "peer", fixtureControl(server.URL), &fixtureServices{})
+			defer func() { _ = g.Close() }()
+			m := &Manager{gw: g, installationID: "test"}
+			ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
+			defer cancel()
+			if got := m.CloseReservation(ctx, "busy"); got != allowed || calls.Load() != 2 {
+				t.Fatalf("closed=%v requests=%d", got, calls.Load())
+			}
+		})
+	}
+}

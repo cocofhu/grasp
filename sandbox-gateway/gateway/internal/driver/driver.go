@@ -69,6 +69,12 @@ type ReinstallValidator interface {
 	ValidateReinstall(spec Spec, preserveData bool) error
 }
 
+// ReinstallAdmitter acquires provider capacity and loads its journal before
+// invoking commit. A failed commit must prevent all destructive calls.
+type ReinstallAdmitter interface {
+	ReinstallWithAdmission(ctx context.Context, spec Spec, keep bool, commit func(context.Context) error) error
+}
+
 // ReinstallObserver reads the generation of the actual workload after an
 // interrupted replacement. An old workload can still be running under the same ID.
 type ReinstallObserver interface {
@@ -143,10 +149,11 @@ type SnapshotPauser interface {
 // Target identifies the control plane that owns the pool's workloads.
 // It never contains provider access credentials.
 type Target struct {
-	Kind      string
-	Endpoint  string
-	Namespace string
-	Dialect   string
+	Kind         string
+	Endpoint     string
+	Namespace    string
+	Dialect      string
+	CredentialID string `json:"-"`
 }
 
 func TargetOf(d Driver) Target {

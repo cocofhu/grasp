@@ -58,11 +58,11 @@ type SandboxService struct {
 
 	// imagePullMu + imagePullWait dedupe concurrent pulls of the same image
 	// so multiple Creates share one docker pull (plan g2.2 / f9).
-	imagePullMu     sync.Mutex
-	imagePullWait   map[string]*imagePullFlight
-	lifecycleLocks  sync.Map
-	fileStops       sync.Map
-	retryReinstalls sync.Map // interrupted outbound replacements awaiting a probe
+	imagePullMu    sync.Mutex
+	imagePullWait  map[string]*imagePullFlight
+	lifecycleLocks sync.Map
+	fileStops      sync.Map
+	retryProbes    sync.Map // local sandbox ID -> preparation ID, or empty for a general probe
 	// Process-local attempts distinguish an active async handoff from a
 	// creating record left behind by an earlier crashed gateway process.
 	provisioning sync.Map
@@ -460,9 +460,14 @@ func (s *SandboxService) Reinstall(ctx context.Context, id string, preserveData 
 	attempt := &provisioningAttempt{reinstall: true}
 	s.provisioning.Store(id, attempt)
 	if err := s.store.Save(ctx, sb); err != nil {
+		// The write may have committed before the connection failed.
+		if s.store.C == nil {
+			s.retryProbes.Store(id, prep.ID)
+		}
 		s.finishProvisioning(id, attempt)
 		return err
 	}
+	s.retryProbes.Delete(id)
 	handed = true
 	s.handoff(guard, id, attempt, func(life context.Context) {
 		bg, cancel := context.WithTimeout(life, s.cfg.FinalizeTimeout)
@@ -472,26 +477,21 @@ func (s *SandboxService) Reinstall(ctx context.Context, id string, preserveData 
 			s.deferReplacement(id, err)
 			return
 		}
-		if current.Status != models.StatusCreating {
+		if current.Status != models.StatusCreating || !preparing(current, prep.ID) {
 			return
 		}
 		if err := s.ensureImageBeforeCreate(bg, current, spec.Image); err != nil {
 			s.abortPreparation(life, current, fmt.Sprintf("pull image: %v", err))
 			return
 		}
-		// Persist the replacement ID and fresh Runtime binding together before
-		// the first possibly destructive operation.
 		spec.ReinstallID = prep.ID
-		if err := saveSpec(current, spec); err != nil {
-			s.abortPreparation(life, current, err.Error())
+		sent, err := s.dispatchReplacement(bg, current, spec, preserveData)
+		if !sent {
+			log.Warn().Err(err).Str("sandbox_id", id).Msg("reinstall stopped before provider dispatch")
+			s.cancelUnsent(life, current, prep.ID)
 			return
 		}
-		current.SetEnv(spec.Env)
-		if err := s.store.Save(bg, current); err != nil {
-			s.deferReplacement(id, err)
-			return
-		}
-		if err := s.drv.Reinstall(bg, spec, preserveData); err != nil {
+		if err != nil {
 			// A lost reply may hide a successful replacement. Use a fresh
 			// deadline under the same guard and never replay the operation.
 			log.Warn().Err(err).Str("sandbox_id", id).Msg("checking uncertain reinstall result")
@@ -746,6 +746,7 @@ func (s *SandboxService) reconcileOne(ctx context.Context, id string) {
 	}
 	guard, err := s.acquire(ctx, id, false)
 	if err != nil || guard == nil {
+		s.deferProbe(id)
 		return
 	}
 	defer guard.Release()
@@ -756,11 +757,15 @@ func (s *SandboxService) reconcileOne(ctx context.Context, id string) {
 	sb, err := s.store.Get(ctx, id)
 	if err != nil {
 		if errors.Is(err, store.ErrNotFound) {
-			s.retryReinstalls.Delete(id)
+			s.retryProbes.Delete(id)
+		} else {
+			s.deferProbe(id)
 		}
 		return
 	}
-	s.retryReinstalls.Delete(id)
+	if expected, ok := s.retryProbes.LoadAndDelete(id); ok && expected != "" && !preparing(sb, expected.(string)) {
+		return
+	}
 	if err := s.checkNamespace(sb); err != nil {
 		log.Warn().Err(err).Str("sandbox_id", id).Msg("skip mismatched workload")
 		return
@@ -808,7 +813,7 @@ func (s *SandboxService) reconcileOne(ctx context.Context, id string) {
 			}
 			s.observeRecovery(ctx, attempt, st, time.Since(sb.UpdatedAt) >= s.cfg.FinalizeTimeout)
 		} else if err != nil || !s.observeRecovery(ctx, attempt, st, false) {
-			s.workers.Go(func() { s.pollRecovery(attempt) })
+			s.workers.Go(func() { s.pollRecovery(attempt, err != nil) })
 		}
 		return
 	}

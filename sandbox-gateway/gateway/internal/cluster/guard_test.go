@@ -199,12 +199,20 @@ func TestHeartbeatRecoversMissingKeyAndIsolatesLostTransaction(t *testing.T) {
 
 func TestIndependentSweepPositions(t *testing.T) {
 	c := testCluster(t)
+	ctx := t.Context()
+	ids := []string{"z", "m", "a"}
 	for i, want := range []int{0, 1, 2, 0} {
-		if got := c.SweepStart(t.Context(), "observe", 3); got != want {
+		got := c.SweepStart(ctx, "observe", ids)
+		if got != want {
 			t.Fatalf("pass %d starts at %d", i, got)
 		}
+		c.FinishSweep(ctx, "observe", ids[got])
 	}
-	if c.SweepStart(t.Context(), "delete", 2) != 0 || c.SweepStart(t.Context(), "observe", 0) != 0 {
+	if c.SweepStart(ctx, "delete", ids) != 0 || c.SweepStart(ctx, "observe", nil) != 0 {
 		t.Fatal("delete and recovery positions must be independent")
+	}
+	c.FinishSweep(ctx, "observe", "m")
+	if c.SweepStart(ctx, "observe", []string{"z", "t", "q", "a"}) != 3 {
+		t.Fatal("lost position after deletion")
 	}
 }

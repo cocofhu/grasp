@@ -37,8 +37,8 @@ can still bind their own ports inside the sandbox.
 Roll out the Gateway replicas first, then update Server. An older replica
 can still accept a delayed request after another replica closes the same
 reservation. Keep all pools configured until outstanding requests settle.
-After a lost create response, Server holds the slot until it finds the
-guest or all Gateways
+After a lost create response, Server queries all pools concurrently. It
+holds the slot until it finds the guest or all Gateways
 [confirm closure of the reservation](gateway/docs/API.md#resolve-a-lost-create-response).
 The check uses the existing Gateway database and pool credential.
 
@@ -76,7 +76,11 @@ of the pool needs identical values for these variables.
 Before accepting traffic or starting provider maintenance, Gateway registers
 a keyed verification value for the pool ID, ordered Server origins, pool
 signing key and backend. Kubernetes replicas must agree on the API server
-address and namespace. E2B replicas must agree on the API origin and dialect.
+address and namespace. E2B and AGS replicas must agree on the API origin,
+dialect and provider API key. The pool and each encrypted journal entry
+bind to a fingerprint of that credential. Even a second key for the same
+account will fail validation. For a key change, drain the original pool
+with the original key and provision a fresh pool database.
 A mismatch blocks startup even when there are no sandboxes. Restore the
 original settings for that database. For a different pool use a new database.
 The pool signing key and `SBGW_STATE_KEY` serve different purposes. Generate
@@ -111,19 +115,25 @@ an error state. Verify the workspace retention choice before retrying.
 
 For E2B, a reinstall request with `preserveData=true` returns HTTP 400
 before changing the running instance's Runtime credentials. The gateway
-never retries these requests with data preservation disabled.
+never retries these requests with data preservation disabled. It waits
+for a provider slot and loads the journal before rotating the binding.
+A timeout in this queue preserves the previous binding. Temporary readiness
+errors after replacement trigger another status check.
 
-E2B schedules renewals at the configured interval. The provider lookup
-and timeout update share a deadline based on the configured lease,
-renewal interval and number of running guests. Paused guests do not
-consume renewal time. Each replica reserves eight provider slots for
+E2B checks guests with the least remaining lease time first, using Redis
+to track successful renewals per journal revision. Failed calls can retry
+on the next pass. Slow successful calls do not shorten the time available
+for later guests. Log downloads release the provider lock and discard
+results if the journal changes. Paused guests do not consume renewal time.
+Each replica reserves eight provider slots for
 renewals and four for other provider work, including cleanup.
 Successful running status probes can be reused for two seconds while
 the journal revision remains unchanged.
 
 Recovery and deletion retries use separate workers. Each background
-attempt has a 20-second deadline, and the first record rotates across
-replicas. Explicit deletion still waits for confirmation. A namespace
+attempt has a 20-second deadline. Replicas share a cursor for each queue
+and resume after the last attempted sandbox ID, even as new guests arrive.
+Explicit deletion still waits for confirmation. A namespace
 mismatch prevents deletion and leaves the database record intact.
 
 Each replica opens at most 32 PostgreSQL connections. Up to 24 can hold

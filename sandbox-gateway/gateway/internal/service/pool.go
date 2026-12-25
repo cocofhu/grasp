@@ -61,12 +61,17 @@ func (s *SandboxService) finalizeRuntime(ctx, life context.Context, id string) {
 			s.persist(life, sb, "persist workload status")
 			return
 		}
-		if st == driver.StatusStopped || st == driver.StatusError {
+		if err == nil && (st == driver.StatusStopped || st == driver.StatusError) {
 			s.fail(life, id, "runtime workload stopped")
 			return
 		}
 		select {
 		case <-ctx.Done():
+			if err != nil {
+				// A failed lookup is not evidence that the replacement stopped.
+				s.deferProbe(id)
+				return
+			}
 			s.fail(life, id, "runtime workload not ready")
 			return
 		case <-time.After(500 * time.Millisecond):
@@ -107,7 +112,7 @@ func (s *SandboxService) observeRecovery(ctx context.Context, attempt *provision
 	return true
 }
 
-func (s *SandboxService) pollRecovery(attempt *provisioningAttempt) {
+func (s *SandboxService) pollRecovery(attempt *provisioningAttempt, lookupFailed bool) {
 	ctx, cancel := context.WithTimeout(s.workCtx, s.cfg.FinalizeTimeout)
 	defer cancel()
 	id := attempt.recovery.ID
@@ -116,6 +121,11 @@ func (s *SandboxService) pollRecovery(attempt *provisioningAttempt) {
 	for {
 		select {
 		case <-ctx.Done():
+			if lookupFailed {
+				s.deferProbe(id)
+				s.finishProvisioning(id, attempt)
+				return
+			}
 			s.observeRecovery(s.workCtx, attempt, driver.StatusPending, true)
 			return
 		case <-ticker.C:
@@ -123,6 +133,7 @@ func (s *SandboxService) pollRecovery(attempt *provisioningAttempt) {
 				return
 			}
 			st, err := s.drv.Status(ctx, id)
+			lookupFailed = err != nil
 			if err == nil && s.observeRecovery(s.workCtx, attempt, st, false) {
 				return
 			}
@@ -155,7 +166,11 @@ func (p Pool) ValidateStore(ctx context.Context, st *store.Store) error {
 	}
 	// Bind the signing key to the complete target without persisting the
 	// key or any of the server addresses in plaintext.
-	data, err := json.Marshal([]string{"gateway/pool/v1", p.ID, p.Servers, p.Target.Kind, p.Target.Endpoint, p.Target.Namespace, p.Target.Dialect})
+	identity := []string{"gateway/pool/v1", p.ID, p.Servers, p.Target.Kind, p.Target.Endpoint, p.Target.Namespace, p.Target.Dialect}
+	if p.Target.CredentialID != "" {
+		identity = append(identity, p.Target.CredentialID)
+	}
+	data, err := json.Marshal(identity)
 	if err != nil {
 		return err
 	}

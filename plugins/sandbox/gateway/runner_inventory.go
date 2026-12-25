@@ -133,13 +133,17 @@ func (m *Manager) CloseReservation(ctx context.Context, name string) bool {
 	body := map[string]string{"installation": m.installationID, "name": name}
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
-	for _, client := range clients {
-		var result struct {
-			Closed bool `json:"closed"`
-		}
-		if err := client.requestControl(ctx, http.MethodPost, "/api/v1/reservations/close", body, &result); err != nil || !result.Closed {
-			return false
-		}
+	confirmed := make([]bool, len(clients))
+	var group sync.WaitGroup
+	for i, client := range clients {
+		group.Go(func() {
+			var result struct {
+				Closed bool `json:"closed"`
+			}
+			err := client.requestControl(ctx, http.MethodPost, "/api/v1/reservations/close", body, &result)
+			confirmed[i] = err == nil && result.Closed
+		})
 	}
-	return len(clients) > 0
+	group.Wait()
+	return len(clients) > 0 && !slices.Contains(confirmed, false)
 }

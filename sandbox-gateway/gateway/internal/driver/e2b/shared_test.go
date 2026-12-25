@@ -370,8 +370,9 @@ func TestReinstallGenerationChecksLiveGuest(t *testing.T) {
 	}
 }
 
-func TestReinstallRefusalKeepsLiveRuntimeBinding(t *testing.T) {
-	s := newManualMaintenanceGateway(t, newLifecycleProvider(t))
+func liveService(t *testing.T, p *lifecycleProvider) (*Shared, *store.Store, service.Config, *models.Sandbox) {
+	t.Helper()
+	s := newManualMaintenanceGateway(t, p)
 	db, err := gorm.Open(postgres.New(postgres.Config{Conn: s.opts.Cluster.DB}))
 	if err != nil {
 		t.Fatal(err)
@@ -397,6 +398,54 @@ func TestReinstallRefusalKeepsLiveRuntimeBinding(t *testing.T) {
 	if err != nil || before.Status != models.StatusRunning {
 		t.Fatal("missing running sandbox", err)
 	}
+	return s, st, cfg, before
+}
+
+func TestQueuedReinstallRetainsBinding(t *testing.T) {
+	p := newLifecycleProvider(t)
+	s, st, cfg, before := liveService(t, p)
+	ctx := t.Context()
+	cfg.FinalizeTimeout = 300 * time.Millisecond
+	svc := service.New(s, st, cfg)
+	var guards []*cluster.Guard
+	for i := range 4 {
+		g, err := s.opts.Cluster.Lock(ctx, fmt.Sprintf("provider/busy-%d", i))
+		if err != nil {
+			t.Fatal(err)
+		}
+		guards = append(guards, g)
+	}
+	if err := svc.Reinstall(ctx, before.ID, false); err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.Drain(ctx); err != nil {
+		t.Fatal(err)
+	}
+	for _, g := range guards {
+		g.Release()
+	}
+	peer := service.New(s, st, cfg)
+	for range 3 {
+		peer.ReconcileOnStartup(ctx)
+	}
+	after, err := st.Get(ctx, before.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if after.Status != models.StatusRunning || after.Error == "" || after.EnvJSON != before.EnvJSON || after.SpecJSON != before.SpecJSON {
+		t.Errorf("admission timeout changed the original workload: %s %s", after.Status, after.Error)
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.created != 1 || p.deleted != 0 {
+		t.Fatal("queued operation reached provider")
+	}
+}
+
+func TestReinstallRefusalKeepsLiveRuntimeBinding(t *testing.T) {
+	s, st, cfg, before := liveService(t, newLifecycleProvider(t))
+	ctx := t.Context()
+	sb := before
 	svc := service.New(s, st, cfg)
 	router := api.NewControlRouter(api.NewHandler(svc), &config.Config{Driver: "e2b", E2B: &config.E2BConfig{}})
 	w := httptest.NewRecorder()
@@ -600,4 +649,156 @@ func delayRenewal(t *testing.T, p *lifecycleProvider, s *Shared, delay time.Dura
 		t.Fatal(err)
 	}
 	return renewed
+}
+
+func TestLogDownloadDoesNotBlockRenewal(t *testing.T) {
+	p := newLifecycleProvider(t)
+	p.logs = "original guest"
+	s, _, _, sb := liveService(t, p)
+	ctx := t.Context()
+	peer, err := NewUnstarted(s.opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	entered, release := make(chan struct{}), make(chan struct{})
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		close(entered)
+		<-release
+		p.serve(w, r)
+	}))
+	defer server.Close()
+	s.client.sandboxOrigin, err = url.Parse(server.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan bool, 1)
+	go func() {
+		logs, err := s.Logs(ctx, sb.ID, 1)
+		done <- logs == "" && err != nil && strings.Contains(err.Error(), "guest changed")
+	}()
+	select {
+	case <-entered:
+	case <-time.After(3 * time.Second):
+		close(release)
+		t.Fatal("log download not started")
+	}
+	if _, err := peer.maintainGuest(ctx, sb.ID, time.Second); err != nil {
+		t.Error(err)
+	}
+	p.mu.Lock()
+	if p.renewed != 1 {
+		t.Error("download prevented lease renewal")
+	}
+	p.mu.Unlock()
+	err = peer.tryWith(ctx, sb.ID, func(_ context.Context, d *Driver) error { return d.save(&d.entries[sb.ID].record) })
+	if err != nil {
+		t.Error(err)
+	}
+	close(release)
+	if !<-done {
+		t.Fatal("expected stale log download to be discarded")
+	}
+	if logs, err := peer.Logs(ctx, sb.ID, 1); err != nil || !strings.Contains(logs, "original guest") {
+		t.Fatal("could not fetch current logs", err)
+	}
+}
+
+func TestRenewalRetryAndPeerSuppression(t *testing.T) {
+	p := newLifecycleProvider(t)
+	s := newManualMaintenanceGateway(t, p)
+	s.opts.RenewInterval = 10 * time.Second
+	ctx := t.Context()
+	const id = "retry"
+	if _, err := s.Create(ctx, lifecycleSpec(id)); err != nil {
+		t.Fatal(err)
+	}
+	peer, err := NewUnstarted(s.opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p.mu.Lock()
+	p.getStatus = 503
+	p.mu.Unlock()
+	_, _ = s.maintainGuest(ctx, id, time.Second)
+	p.mu.Lock()
+	p.getStatus = 0
+	p.mu.Unlock()
+	for _, g := range []*Shared{peer, s} {
+		if _, err := g.maintainGuest(ctx, id, time.Second); err != nil {
+			t.Fatal(err)
+		}
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.renewed != 1 {
+		t.Fatalf("expected one accepted renewal after retry, got %d", p.renewed)
+	}
+}
+
+func TestRejectMismatchedProviderAccount(t *testing.T) {
+	p := newLifecycleProvider(t)
+	s, st, cfg, sb := liveService(t, p)
+	ctx := t.Context()
+	cfg.Pool.Target = s.Target()
+	if err := cfg.Pool.ValidateStore(ctx, st); err != nil {
+		t.Fatal(err)
+	}
+	other := s.opts
+	other.APIKey = "other-account"
+	peer, err := NewUnstarted(other)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg.Pool.Target = peer.Target()
+	if err = cfg.Pool.ValidateStore(ctx, st); err == nil {
+		t.Error("accepted a different account on the same endpoint")
+	}
+	p.mu.Lock()
+	p.getStatus = 404
+	p.mu.Unlock()
+	if err = peer.Destroy(ctx, sb.ID); err == nil {
+		t.Error("discarded the original account's private state")
+	}
+	p.mu.Lock()
+	p.getStatus = 0
+	p.mu.Unlock()
+	if _, err = s.Get(ctx, sb.ID); err != nil {
+		t.Fatal("lost journal", err)
+	}
+}
+
+func TestReplacementSurvivesReadiness503(t *testing.T) {
+	p := newLifecycleProvider(t)
+	s, st, cfg, before := liveService(t, p)
+	cfg.FinalizeTimeout = 4 * time.Second
+	ctx := t.Context()
+	reads := 0
+	p.mu.Lock()
+	p.beforeRequest = func(r *http.Request) {
+		if r.Method == http.MethodGet && r.URL.Path == "/sandboxes/guest-2" {
+			reads++
+			p.getStatus = 0
+			// The first read validates the template before bootstrap.
+			if reads == 2 {
+				p.getStatus = http.StatusServiceUnavailable
+			}
+		}
+	}
+	p.mu.Unlock()
+	svc := service.New(s, st, cfg)
+	if err := svc.Reinstall(ctx, before.ID, false); err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.Drain(ctx); err != nil {
+		t.Fatal(err)
+	}
+	after, err := st.Get(ctx, before.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if reads < 3 || p.created != 2 || p.deleted != 1 || after.Status != models.StatusRunning || after.EnvJSON == before.EnvJSON {
+		t.Fatalf("temporary failure after bootstrap: reads=%d status=%s", reads, after.Status)
+	}
 }

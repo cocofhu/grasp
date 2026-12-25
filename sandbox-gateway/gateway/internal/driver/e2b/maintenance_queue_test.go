@@ -16,6 +16,15 @@ import (
 // Exercise both ends of the queue. Each guest needs two requests to
 // complete a renewal. No paused or cached guests dilute the running count.
 func TestActiveQueueAllowsSerialRenewal(t *testing.T) {
+	testSlowQueue(t, false)
+}
+
+func TestUniformlySlowActiveQueue(t *testing.T) {
+	testSlowQueue(t, true)
+}
+
+func testSlowQueue(t *testing.T, all bool) {
+	t.Helper()
 	p := newLifecycleProvider(t)
 	s := newManualMaintenanceGateway(t, p)
 	s.opts.RenewInterval = 10 * time.Second
@@ -24,10 +33,10 @@ func TestActiveQueueAllowsSerialRenewal(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	renewed := make(chan string, 4)
+	renewed := make(chan string, 160)
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		id := strings.TrimSuffix(strings.TrimPrefix(r.URL.Path, "/sandboxes/"), "/timeout")
-		if id == "guest-80" || id == "guest-1" {
+		if all || id == "guest-80" || id == "guest-1" {
 			body, err := io.ReadAll(r.Body)
 			if err != nil {
 				return
@@ -57,7 +66,14 @@ func TestActiveQueueAllowsSerialRenewal(t *testing.T) {
 	go func() { defer close(done); s.maintain(ctx) }()
 	defer func() { cancel(); <-done }()
 	wait := map[string]bool{"guest-1": true, "guest-80": true}
-	deadline := time.After(4 * time.Second)
+	limit := 4 * time.Second
+	if all {
+		for i := 1; i <= 80; i++ {
+			wait[fmt.Sprintf("guest-%d", i)] = true
+		}
+		limit = 23 * time.Second
+	}
+	deadline := time.After(limit)
 	for len(wait) > 0 {
 		select {
 		case id := <-renewed:
@@ -134,5 +150,46 @@ func TestQueuedRenewalKeepsRetryWindow(t *testing.T) {
 	}
 	if got := s.queuedBudget(total, total-1, 500*time.Millisecond); got != 3*time.Second {
 		t.Fatalf("fast queue left only %s", got)
+	}
+}
+
+func TestRenewalOrderTracksJournalRevisions(t *testing.T) {
+	p := newLifecycleProvider(t)
+	s := newManualMaintenanceGateway(t, p)
+	peer, err := NewUnstarted(s.opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := t.Context()
+	for _, id := range []string{"a", "z"} {
+		if _, err := s.Create(ctx, lifecycleSpec(id)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := s.maintainGuest(ctx, "a", time.Second); err != nil {
+		t.Fatal(err)
+	}
+	assertFirst := func(want string) {
+		t.Helper()
+		ids, _, err := peer.maintenancePlan(ctx)
+		if err != nil || len(ids) != 2 || ids[0] != want {
+			t.Fatalf("want %s first, got %v (%v)", want, ids, err)
+		}
+	}
+	assertFirst("z")
+	if _, err := s.maintainGuest(ctx, "z", time.Second); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Reinstall(ctx, lifecycleSpec("a"), false); err != nil {
+		t.Fatal(err)
+	}
+	assertFirst("a")
+	if _, err := peer.maintainGuest(ctx, "a", time.Second); err != nil {
+		t.Fatal(err)
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.renewed != 3 {
+		t.Fatal("new generation inherited a previous renewal")
 	}
 }

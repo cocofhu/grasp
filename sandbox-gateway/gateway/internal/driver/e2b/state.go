@@ -2,7 +2,10 @@ package e2b
 
 import (
 	"context"
+	"crypto/hmac"
+	"crypto/sha256"
 	"database/sql"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"sync"
@@ -15,7 +18,8 @@ import (
 // GET response does not return private traffic credentials. Losing the encrypted record
 // loses the ability to reconnect; the provider lease still bounds guest life.
 type record struct {
-	revision string
+	revision     string
+	CredentialID string `json:"credentialID"`
 	// Interrupted or failed bootstrap is distinct from deleting a previously ready guest.
 	IncompleteCreate bool             `json:"incompleteCreate,omitempty"`
 	Restore          *snapshotRestore `json:"restore,omitempty"`
@@ -61,7 +65,16 @@ func (d *Driver) journalContext() context.Context {
 	return context.Background()
 }
 
+// The API has no portable account identifier across E2B and AGS. Pin
+// the configured credential so a foreign account's 404 cannot retire a guest.
+func (o Options) credentialID() string {
+	mac := hmac.New(sha256.New, []byte(o.APIKey))
+	mac.Write([]byte("gateway/e2b/credential/v1/" + o.OwnerID))
+	return hex.EncodeToString(mac.Sum(nil))
+}
+
 func (d *Driver) save(r *record) error {
+	r.CredentialID = d.opts.credentialID()
 	r.Version, r.Owner = 3, d.opts.OwnerID
 	r.EnvdToken, r.TrafficToken = r.Provider.EnvdAccessToken, r.Provider.TrafficAccessToken
 	data, err := json.Marshal(r)
@@ -88,6 +101,9 @@ func (d *Driver) load(ctx context.Context, id string) error {
 	var r record
 	if len(data) > 8<<20 || json.Unmarshal([]byte(data), &r) != nil || r.Version != 3 || r.Owner != d.opts.OwnerID || !providerIDPattern.MatchString(r.ID) || r.ID != id {
 		return errors.New("invalid private E2B journal")
+	}
+	if r.CredentialID != d.opts.credentialID() {
+		return errors.New("E2B journal belongs to a different provider credential")
 	}
 	r.revision = rev
 	if r.Provider.ID != "" && !d.owns(&r.Provider, r.ID) {

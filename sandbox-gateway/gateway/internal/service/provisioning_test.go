@@ -335,6 +335,44 @@ func (d *replacementResult) Reinstall(ctx context.Context, spec driver.Spec, kee
 	return nil
 }
 
+type transientReadiness struct {
+	*replacementResult
+	failed atomic.Bool
+}
+
+func (d *transientReadiness) Status(ctx context.Context, id string) (driver.Status, error) {
+	if d.calls.Load() > 0 && d.failed.CompareAndSwap(false, true) {
+		return driver.StatusError, errors.New("provider returned 503")
+	}
+	return d.Driver.Status(ctx, id)
+}
+
+func TestReinstallRetriesReadiness(t *testing.T) {
+	for _, lost := range []bool{true, false} {
+		t.Run(fmt.Sprintf("lost-reply-%t", lost), func(t *testing.T) {
+			s, base := sharedService(t)
+			ctx := t.Context()
+			d := &transientReadiness{replacementResult: &replacementResult{Driver: base, timeout: lost}}
+			s.drv = d
+			sb, err := s.Create(ctx, CreateRequest{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			waitSvcRunning(t, s, sb.ID)
+			if err = s.Reinstall(ctx, sb.ID, true); err != nil {
+				t.Fatal(err)
+			}
+			if err = s.Drain(ctx); err != nil {
+				t.Fatal(err)
+			}
+			cur, err := s.Get(sb.ID)
+			if err != nil || !d.failed.Load() || cur.Status != models.StatusRunning || pendingReinstall(cur) || d.calls.Load() != 1 {
+				t.Fatal("failed to recover readiness after temporary lookup failure", err)
+			}
+		})
+	}
+}
+
 func TestReinstallChecksAmbiguousResult(t *testing.T) {
 	s, base := sharedService(t)
 	ctx := t.Context()
@@ -393,5 +431,69 @@ func TestSingleProcessRetriesReinstallCommit(t *testing.T) {
 	cur, err := s.Get(sb.ID)
 	if err != nil || cur.Status != models.StatusRunning || pendingReinstall(cur) || d.calls.Load() != 1 {
 		t.Fatal("failed to retry confirmation without repeating reinstall", err)
+	}
+}
+
+func TestLostPreparationReply(t *testing.T) {
+	s, base, db := provisioningService(t)
+	ctx := t.Context()
+	d := &replacementResult{Driver: base}
+	s.drv = d
+	sb, err := s.Create(ctx, CreateRequest{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitSvcRunning(t, s, sb.ID)
+	assertProvisioningFinished(t, s, sb.ID)
+	before, err := s.Get(sb.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var lost atomic.Bool
+	if err = db.Callback().Update().After("gorm:commit_or_rollback_transaction").Register("test:lost-preparation", func(tx *gorm.DB) {
+		if v, ok := tx.Statement.Dest.(*models.Sandbox); ok && pendingReinstall(v) && lost.CompareAndSwap(false, true) {
+			tx.AddError(errors.New("lost reply"))
+		}
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err = s.Reinstall(ctx, sb.ID, false); err == nil || !lost.Load() {
+		t.Fatal("expected lost reply")
+	}
+	for range 3 {
+		s.RetryReinstallProbes(ctx)
+	}
+	cur, err := s.Get(sb.ID)
+	if err != nil || cur.Status != models.StatusRunning || cur.EnvJSON != before.EnvJSON || pendingReinstall(cur) || d.calls.Load() != 0 {
+		t.Fatal("preparation was not safely cancelled", err)
+	}
+	if err = s.Reinstall(ctx, sb.ID, false); err != nil {
+		t.Fatal(err)
+	}
+	assertProvisioningFinished(t, s, sb.ID)
+	if d.calls.Load() != 1 {
+		t.Fatal("explicit retry did not run once")
+	}
+}
+
+func TestLocalStartupRetriesBusyGuest(t *testing.T) {
+	s, d, _ := provisioningService(t)
+	ctx := t.Context()
+	const id = "busy"
+	if err := s.store.Create(ctx, &models.Sandbox{ID: id, Status: models.StatusPulling}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := d.Create(ctx, driver.Spec{ID: id}); err != nil {
+		t.Fatal(err)
+	}
+	lock := s.lifecycleMutex(id)
+	lock.Lock()
+	s.ReconcileOnStartup(ctx)
+	s.RetryReinstallProbes(ctx)
+	lock.Unlock()
+	s.RetryReinstallProbes(ctx)
+	sb, err := s.Get(id)
+	if err != nil || sb.Status != models.StatusRunning {
+		t.Fatal("busy startup guest was not revisited", err)
 	}
 }

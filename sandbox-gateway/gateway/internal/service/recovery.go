@@ -73,6 +73,71 @@ func pendingReinstall(sb *models.Sandbox) bool {
 	return json.Unmarshal([]byte(sb.SpecJSON), &intent) != nil || intent.Preparing != nil || intent.ReinstallID != ""
 }
 
+func preparing(sb *models.Sandbox, id string) bool {
+	var intent savedSpec
+	return json.Unmarshal([]byte(sb.SpecJSON), &intent) == nil && intent.Preparing != nil && intent.Preparing.ID == id
+}
+
+// The provider may queue for longer than the request deadline. Keep the old
+// binding until admission, and distinguish a rejected operation from a lost reply.
+func (s *SandboxService) dispatchReplacement(ctx context.Context, sb *models.Sandbox, spec driver.Spec, keep bool) (bool, error) {
+	sent := false
+	commit := func(ctx context.Context) error {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		next := *sb
+		if err := saveSpec(&next, spec); err != nil {
+			return err
+		}
+		next.SetEnv(spec.Env)
+		if err := s.store.Save(ctx, &next); err != nil {
+			return err
+		}
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		*sb = next
+		sent = true
+		return nil
+	}
+	if gate, ok := s.drv.(driver.ReinstallAdmitter); ok {
+		err := gate.ReinstallWithAdmission(ctx, spec, keep, commit)
+		return sent, err
+	}
+	if err := commit(ctx); err != nil {
+		return false, err
+	}
+	return true, s.drv.Reinstall(ctx, spec, keep)
+}
+
+// A failed binding write may still have committed. Only the worker that
+// knows it never dispatched the replacement may restore the prior binding.
+// Compare the operation ID and use the observed version for the CAS.
+func (s *SandboxService) cancelUnsent(ctx context.Context, original *models.Sandbox, id string) {
+	current, err := s.store.Get(ctx, original.ID)
+	if err != nil {
+		s.deferReplacement(original.ID, err)
+		return
+	}
+	if current.Status != models.StatusCreating {
+		return
+	}
+	var intent savedSpec
+	if json.Unmarshal([]byte(current.SpecJSON), &intent) != nil {
+		return
+	}
+	if intent.Preparing != nil {
+		if intent.Preparing.ID != id {
+			return
+		}
+	} else if intent.ReinstallID != id {
+		return
+	}
+	original.UpdatedAt = current.UpdatedAt
+	s.abortPreparation(ctx, original, "provider request was not sent")
+}
+
 // No driver call is possible while the preparation marker is present.
 // Restore the original workload state and expose the failed operation on GET.
 func (s *SandboxService) abortPreparation(ctx context.Context, sb *models.Sandbox, reason string) {
@@ -102,7 +167,7 @@ func (s *SandboxService) confirmReplacement(ctx context.Context, sb *models.Sand
 // RetryReinstallProbes revisits only deferred IDs on a single-process
 // gateway. Shared gateways already repeat the full reconciliation scan.
 func (s *SandboxService) RetryReinstallProbes(ctx context.Context) {
-	s.retryReinstalls.Range(func(id, _ any) bool {
+	s.retryProbes.Range(func(id, _ any) bool {
 		if ctx.Err() != nil {
 			return false
 		}
@@ -111,10 +176,14 @@ func (s *SandboxService) RetryReinstallProbes(ctx context.Context) {
 	})
 }
 
-func (s *SandboxService) deferReplacement(id string, err error) {
+func (s *SandboxService) deferProbe(id string) {
 	if s.store.C == nil {
-		s.retryReinstalls.Store(id, struct{}{})
+		s.retryProbes.LoadOrStore(id, "")
 	}
+}
+
+func (s *SandboxService) deferReplacement(id string, err error) {
+	s.deferProbe(id)
 	log.Warn().Err(err).Str("sandbox_id", id).Msg("replacement confirmation deferred")
 }
 
@@ -542,7 +611,9 @@ func (s *SandboxService) ReconcileOnStartup(ctx context.Context) {
 }
 
 func (s *SandboxService) scanIDs(ctx context.Context, name string, ids []string, visit func(context.Context, string)) {
-	start := s.store.C.SweepStart(ctx, name, len(ids))
+	start := s.store.C.SweepStart(ctx, name, ids)
+	var last string
+	defer func() { s.store.C.FinishSweep(ctx, name, last) }()
 	for i := range ids {
 		if ctx.Err() != nil {
 			return
@@ -551,7 +622,8 @@ func (s *SandboxService) scanIDs(ctx context.Context, name string, ids []string,
 		// even when a provider never replies. Explicit deletes keep their
 		// full deadline and still require confirmed removal.
 		probe, cancel := context.WithTimeout(ctx, 20*time.Second)
-		visit(probe, ids[(start+i)%len(ids)])
+		last = ids[(start+i)%len(ids)]
+		visit(probe, last)
 		cancel()
 	}
 }

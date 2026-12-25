@@ -564,3 +564,39 @@ func TestRecoveryRotatesBetweenReplicas(t *testing.T) {
 		t.Fatal("slow first probe starved later rows", err)
 	}
 }
+
+func TestRecoveryProgressWhileInventoryGrows(t *testing.T) {
+	s, d := sharedService(t)
+	peers := []*SandboxService{s, New(d, s.store, s.cfg)}
+	ctx := t.Context()
+	for _, id := range []string{"a", "b", "c", "d", "e", "f"} {
+		if err := s.store.Create(ctx, &models.Sandbox{ID: id, Status: models.StatusCreating}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	seen := map[string]bool{}
+	for pass := range 6 {
+		if err := s.store.Create(ctx, &models.Sandbox{ID: string(rune('p' + pass)), Status: models.StatusCreating}); err != nil {
+			t.Fatal(err)
+		}
+		ids, _, err := s.store.ReconcileIDs(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		bounded, cancel := context.WithCancel(ctx)
+		visits := 0
+		peers[pass%2].scanIDs(bounded, "observe", ids, func(_ context.Context, id string) {
+			seen[id] = true
+			visits++
+			if visits == 2 {
+				cancel()
+			}
+		})
+		cancel()
+	}
+	for _, id := range []string{"a", "b", "c", "d", "e", "f"} {
+		if !seen[id] {
+			t.Fatalf("unvisited %s, saw %v", id, seen)
+		}
+	}
+}

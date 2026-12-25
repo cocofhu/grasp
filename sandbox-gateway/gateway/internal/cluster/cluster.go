@@ -10,6 +10,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -348,6 +349,29 @@ func (c *Cluster) release(key, token string) {
 	_ = c.cache.Eval(ctx, "if redis.call('get',KEYS[1])==ARGV[1] then return redis.call('del',KEYS[1]) end", []string{key}, token).Err()
 }
 
+// RenewalRemaining returns the remaining time on successful lease updates.
+// A cache miss prioritizes a probe. The provider remains authoritative.
+func (c *Cluster) RenewalRemaining(ctx context.Context, revisions []string) map[string]time.Duration {
+	pipe := c.cache.Pipeline()
+	commands := make(map[string]*redis.DurationCmd, len(revisions))
+	for _, rev := range revisions {
+		commands[rev] = pipe.PTTL(ctx, c.prefix+"renewed:"+rev)
+	}
+	if _, err := pipe.Exec(ctx); err != nil {
+		return nil
+	}
+	ttl := make(map[string]time.Duration, len(commands))
+	for rev, cmd := range commands {
+		ttl[rev] = max(0, cmd.Val())
+	}
+	return ttl
+}
+
+// RecordRenewal runs under the same provider guard as the successful POST.
+func (c *Cluster) RecordRenewal(ctx context.Context, revision string, lease time.Duration) error {
+	return c.cache.Set(ctx, c.prefix+"renewed:"+revision, "1", lease).Err()
+}
+
 // Every replica offers to run periodic work. Only one starts each interval.
 func (c *Cluster) Due(ctx context.Context, name string, interval time.Duration) bool {
 	ok, err := c.cache.SetNX(ctx, c.prefix+"due:"+name, "1", interval).Result()
@@ -392,15 +416,28 @@ func (c *Cluster) Delete(ctx context.Context, name, rev string) error {
 	return nil
 }
 
-// SweepStart rotates the first record even if another replica owns the next
-// scan. A lost Redis cursor only resets the order, never the durable work.
-func (c *Cluster) SweepStart(ctx context.Context, name string, count int) int {
-	if c == nil || count < 2 {
+// SweepStart seeks past the last attempted ID, even if the record has
+// since been removed. The store orders IDs by descending byte value.
+func (c *Cluster) SweepStart(ctx context.Context, name string, ids []string) int {
+	if c == nil || len(ids) < 2 {
 		return 0
 	}
-	n, err := c.cache.Incr(ctx, c.prefix+"cursor:"+name).Result()
-	if err != nil || n <= 0 {
+	last, err := c.cache.Get(ctx, c.prefix+"cursor:"+name).Result()
+	if err != nil {
 		return 0
 	}
-	return int((n - 1) % int64(count))
+	return sort.Search(len(ids), func(i int) bool { return ids[i] < last }) % len(ids)
+}
+
+func (c *Cluster) FinishSweep(ctx context.Context, name, last string) {
+	if c == nil || last == "" {
+		return
+	}
+	// A scan typically yields because its deadline expired. Bound this
+	// independent checkpoint. A lost cursor affects order only.
+	bounded, cancel := context.WithTimeout(context.WithoutCancel(ctx), time.Second)
+	defer cancel()
+	if err := c.cache.Set(bounded, c.prefix+"cursor:"+name, last, 0).Err(); err != nil {
+		log.Warn().Err(err).Str("sweep", name).Msg("could not checkpoint recovery scan")
+	}
 }

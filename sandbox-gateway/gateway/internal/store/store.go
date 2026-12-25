@@ -225,9 +225,10 @@ func (s *Store) Delete(ctx context.Context, id string) error {
 
 // ReconcileIDs separates cleanup from observation. Workers fetch the full
 // record again under the lifecycle guard, so no credentials need decoding here.
+// Use a stable unique key with the same ordering as Cluster.SweepStart.
 func (s *Store) ReconcileIDs(ctx context.Context) (observe, remove []string, err error) {
 	var rows []models.Sandbox
-	if err := s.sess(ctx).Select("id", "status").Order("created_at DESC, id").Find(&rows).Error; err != nil {
+	if err := s.sess(ctx).Select("id", "status").Order("id COLLATE \"C\" DESC").Find(&rows).Error; err != nil {
 		return nil, nil, err
 	}
 	for _, row := range rows {

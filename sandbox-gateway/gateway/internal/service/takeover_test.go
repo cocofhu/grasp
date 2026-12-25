@@ -28,7 +28,7 @@ func (p *stalledPull) PullImage(ctx context.Context, _ string) error {
 }
 
 func TestInterruptedReinstallPreparation(t *testing.T) {
-	for _, stage := range []string{"pull", "persist"} {
+	for _, stage := range []string{"pull", "persist", "lost-commit"} {
 		t.Run(stage, func(t *testing.T) {
 			s, d, db := provisioningService(t)
 			ctx := t.Context()
@@ -46,12 +46,18 @@ func TestInterruptedReinstallPreparation(t *testing.T) {
 			var rejected atomic.Bool
 			if stage == "pull" {
 				s.drv = pull
-			} else if err := db.Callback().Update().Before("gorm:update").Register("test:reject-replacement", func(tx *gorm.DB) {
-				if v, ok := tx.Statement.Dest.(*models.Sandbox); ok && v.EnvJSON != before.EnvJSON && rejected.CompareAndSwap(false, true) {
-					tx.AddError(errors.New("commit failed"))
+			} else {
+				hook := db.Callback().Update().Before("gorm:update")
+				if stage == "lost-commit" {
+					hook = db.Callback().Update().After("gorm:commit_or_rollback_transaction")
 				}
-			}); err != nil {
-				t.Fatal(err)
+				if err := hook.Register("test:reject-replacement", func(tx *gorm.DB) {
+					if v, ok := tx.Statement.Dest.(*models.Sandbox); ok && v.EnvJSON != before.EnvJSON && rejected.CompareAndSwap(false, true) {
+						tx.AddError(errors.New("commit failed"))
+					}
+				}); err != nil {
+					t.Fatal(err)
+				}
 			}
 			if err := s.Reinstall(ctx, sb.ID, false); err != nil {
 				t.Fatal(err)
@@ -67,7 +73,7 @@ func TestInterruptedReinstallPreparation(t *testing.T) {
 			if err := s.Drain(ctx); err != nil {
 				t.Fatal(err)
 			}
-			if stage == "persist" && !rejected.Load() {
+			if stage != "pull" && !rejected.Load() {
 				t.Fatal("missing failed write")
 			}
 			peer := New(d, s.store, s.cfg)
@@ -190,4 +196,61 @@ func TestLocalStatusYieldsToStartPrepared(t *testing.T) {
 		t.Fatal(err)
 	}
 	waitSvcRunning(t, s, sb.ID)
+}
+
+func TestLocalLookupOutageBeyondReadinessDeadline(t *testing.T) {
+	s, d, _ := provisioningService(t)
+	ctx := t.Context()
+	s.cfg.FinalizeTimeout = 75 * time.Millisecond
+	probe := &uncertainProbe{Driver: d, err: errors.New("unavailable")}
+	s.drv = probe
+	sb, err := s.Create(ctx, CreateRequest{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertProvisioningFinished(t, s, sb.ID)
+	// The first deadline covers finalize, the next covers startup-style polling.
+	s.RetryReinstallProbes(ctx)
+	s.workers.Wait()
+	current, err := s.Get(sb.ID)
+	if err != nil || current.Status != models.StatusCreating {
+		t.Fatal("temporary outage became terminal", err)
+	}
+	probe.err = nil
+	s.RetryReinstallProbes(ctx)
+	waitSvcRunning(t, s, sb.ID)
+}
+
+func TestUnsentRollbackChecksOperation(t *testing.T) {
+	s, _, _ := provisioningService(t)
+	ctx := t.Context()
+	original, err := s.Create(ctx, CreateRequest{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitSvcRunning(t, s, original.ID)
+	assertProvisioningFinished(t, s, original.ID)
+	current, err := s.Get(original.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	spec, err := loadSpec(current)
+	if err != nil {
+		t.Fatal(err)
+	}
+	current.Status = models.StatusCreating
+	if err := saveIntent(current, spec, &reinstallPreparation{ID: "other", PreviousStatus: models.StatusRunning}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.store.Save(ctx, current); err != nil {
+		t.Fatal(err)
+	}
+	old := *current
+	s.cancelUnsent(ctx, &old, "earlier")
+	s.retryProbes.Store(original.ID, "earlier")
+	s.RetryReinstallProbes(ctx)
+	after, err := s.Get(original.ID)
+	if err != nil || after.Status != models.StatusCreating || !preparing(after, "other") {
+		t.Fatal("stale worker reverted a newer preparation", err)
+	}
 }

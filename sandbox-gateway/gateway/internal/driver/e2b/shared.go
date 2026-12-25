@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -26,7 +27,7 @@ type Shared struct {
 
 func (s *Shared) Name() string { return "e2b" }
 func (s *Shared) Target() driver.Target {
-	return driver.Target{Kind: s.Name(), Endpoint: s.client.apiOrigin.String(), Dialect: s.client.dialect}
+	return driver.Target{Kind: s.Name(), Endpoint: s.client.apiOrigin.String(), Dialect: s.client.dialect, CredentialID: s.opts.credentialID()}
 }
 
 func (s *Shared) StartMaintenance() {
@@ -124,10 +125,34 @@ func (s *Shared) TryStatus(ctx context.Context, id string) (st driver.Status, ch
 	})
 	return
 }
-func (s *Shared) Logs(ctx context.Context, id string, n int) (v string, err error) {
-	err = s.with(ctx, id, func(ctx context.Context, d *Driver) error { var e error; v, e = d.Logs(ctx, id, n); return e })
-	return
+func (s *Shared) Logs(ctx context.Context, id string, n int) (string, error) {
+	// Each loaded driver owns a private snapshot. Slow guest I/O must not
+	// hold a provider guard or a foreground slot needed by another request.
+	var snapshot *Driver
+	if err := s.with(ctx, id, func(_ context.Context, d *Driver) error {
+		if d.entries[id] == nil {
+			return ErrNotFound
+		}
+		snapshot = d
+		return nil
+	}); err != nil {
+		return "", err
+	}
+	content, err := snapshot.Logs(ctx, id, n)
+	if err != nil {
+		return "", err
+	}
+	// A journal revision changes on every write, including replacement.
+	_, rev, err := s.opts.Cluster.Read(ctx, "e2b/"+id)
+	if err != nil {
+		return "", err
+	}
+	if rev != snapshot.entries[id].record.revision {
+		return "", errors.New("E2B guest changed during log download")
+	}
+	return content, nil
 }
+
 func (s *Shared) Start(ctx context.Context, id string) error {
 	return s.with(ctx, id, func(ctx context.Context, d *Driver) error { return d.Start(ctx, id) })
 }
@@ -189,6 +214,18 @@ func (s *Shared) Reinstall(ctx context.Context, v driver.Spec, keep bool) error 
 	return s.with(ctx, v.ID, func(ctx context.Context, d *Driver) error { return d.Reinstall(ctx, v, keep) })
 }
 
+func (s *Shared) ReinstallWithAdmission(ctx context.Context, v driver.Spec, keep bool, commit func(context.Context) error) error {
+	return s.with(ctx, v.ID, func(ctx context.Context, d *Driver) error {
+		if err := d.ValidateReinstall(v, keep); err != nil {
+			return err
+		}
+		if err := commit(ctx); err != nil {
+			return err
+		}
+		return d.Reinstall(ctx, v, keep)
+	})
+}
+
 // Use an alphanumeric index range even for locales that ignore punctuation.
 const journalRows = " FROM gateway_state WHERE name >= 'e2b' AND name < 'e2c' AND starts_with(name,'e2b/') ORDER BY name"
 
@@ -248,10 +285,8 @@ func (s *Shared) renewalBudget(count int) time.Duration {
 	return min(30*time.Second, budget)
 }
 
-// Allow one slow wave up front. Faster waves return their unused time to
-// the queue, so a healthy GET + timeout update can use the same allowance
-// at either end. A continuously stalled queue still gets a bounded share
-// per wave, leaving half the post-interval lease for another pass.
+// Only charge stalls against the retry reserve. A successful, uniformly
+// slow GET + POST must have the same allowance at both ends of the queue.
 func (s *Shared) queuedBudget(count, index int, elapsed time.Duration) time.Duration {
 	share := s.renewalBudget(count)
 	limit := min(30*time.Second, s.opts.Lease/10)
@@ -265,7 +300,7 @@ func (s *Shared) queuedBudget(count, index int, elapsed time.Duration) time.Dura
 	return min(limit, max(step, deadline-elapsed))
 }
 
-// Try the provider lock before claiming the interval. Return cleanup work
+// Recheck the last success after acquiring the guard. Return cleanup work
 // only after releasing the guard so the cleanup pool can reacquire it.
 func (s *Shared) maintainGuest(ctx context.Context, id string, budget time.Duration) (bool, error) {
 	guard, err := s.opts.Cluster.TryRenewal(ctx, id)
@@ -273,17 +308,23 @@ func (s *Shared) maintainGuest(ctx context.Context, id string, budget time.Durat
 		return false, err
 	}
 	defer guard.Release()
-	if !s.opts.Cluster.Due(guard.Context, "renew/"+id, s.opts.RenewInterval*3/4) {
-		return false, nil
-	}
 	cleanup := false
 	err = s.loaded(guard, id, func(ctx context.Context, d *Driver) error {
 		e := d.entries[id]
 		if e == nil {
 			return nil
 		}
-		cleanup = d.renewEntry(ctx, e, budget)
-		return nil
+		revision := e.record.revision
+		c := s.opts.Cluster
+		if c.RenewalRemaining(ctx, []string{revision})[revision] > s.opts.Lease-s.opts.RenewInterval*3/4 {
+			return nil
+		}
+		var renewalErr error
+		cleanup, renewalErr = d.renewEntry(ctx, e, budget)
+		if renewalErr != nil || e.record.Phase != "running" {
+			return renewalErr
+		}
+		return c.RecordRenewal(ctx, revision, s.opts.Lease)
 	})
 	return cleanup, err
 }
@@ -303,14 +344,16 @@ func (s *Shared) cleanupGuest(ctx context.Context, id string) error {
 // Schedule from the encrypted journal without holding provider locks.
 // Workers reload and validate the current record before taking any action.
 func (s *Shared) maintenancePlan(ctx context.Context) (running, cleanup []string, err error) {
-	rows, err := s.opts.Cluster.DB.QueryContext(ctx, "SELECT name,body"+journalRows)
+	rows, err := s.opts.Cluster.DB.QueryContext(ctx, "SELECT name,body,revision"+journalRows)
 	if err != nil {
 		return nil, nil, err
 	}
 	defer func() { _ = rows.Close() }()
+	revisions := make(map[string]string)
+	var active []string
 	for rows.Next() {
-		var name, body string
-		if err := rows.Scan(&name, &body); err != nil {
+		var name, body, rev string
+		if err := rows.Scan(&name, &body, &rev); err != nil {
 			return nil, nil, err
 		}
 		data, err := s.opts.Cluster.Decode(name, body)
@@ -326,6 +369,8 @@ func (s *Shared) maintenancePlan(ctx context.Context) (running, cleanup []string
 		switch r.Phase {
 		case "running":
 			running = append(running, id)
+			revisions[id] = rev
+			active = append(active, rev)
 		case "creating", "deleting":
 			cleanup = append(cleanup, id)
 		default:
@@ -337,13 +382,22 @@ func (s *Shared) maintenancePlan(ctx context.Context) (running, cleanup []string
 			}
 		}
 	}
-	return running, cleanup, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, nil, err
+	}
+	// Order by Redis TTL to compare successful updates across replicas without
+	// relying on synchronized clocks or rewriting the encrypted journal.
+	if len(active) > 1 {
+		ttl := s.opts.Cluster.RenewalRemaining(ctx, active)
+		sort.SliceStable(running, func(i, j int) bool { return ttl[revisions[running[i]]] < ttl[revisions[running[j]]] })
+	}
+	return running, cleanup, nil
 }
 
 func (s *Shared) maintain(ctx context.Context) {
 	type renewal struct {
 		id           string
-		started      time.Time
+		pass         uint64
 		count, index int
 	}
 	work := make(chan renewal)
@@ -363,9 +417,18 @@ func (s *Shared) maintain(ctx context.Context) {
 	}
 	for range renewalWorkers {
 		renewers.Go(func() {
+			var pass uint64
+			var stalled time.Duration
 			for job := range work {
-				budget := s.queuedBudget(job.count, job.index, time.Since(job.started))
+				if pass != job.pass {
+					pass, stalled = job.pass, 0
+				}
+				budget := s.queuedBudget(job.count, job.index, stalled)
+				start := time.Now()
 				pending, err := s.maintainGuest(ctx, job.id, budget)
+				if err != nil {
+					stalled += time.Since(start)
+				}
 				if err != nil && ctx.Err() == nil {
 					log.Warn().Err(err).Str("sandbox_id", job.id).Msg("maintain guest failed")
 				}
@@ -384,7 +447,7 @@ func (s *Shared) maintain(ctx context.Context) {
 	var nextCleanup int
 	tick := time.NewTicker(s.opts.RenewInterval / 4)
 	defer tick.Stop()
-	for {
+	for pass := uint64(1); ; pass++ {
 		s.statuses.Range(func(id, v any) bool {
 			if time.Since(v.(runningObservation).at) >= statusTTL {
 				s.statuses.CompareAndDelete(id, v)
@@ -407,12 +470,11 @@ func (s *Shared) maintain(ctx context.Context) {
 				break offer
 			}
 		}
-		started := time.Now()
 		for i, id := range ids {
 			select {
 			case <-ctx.Done():
 				return
-			case work <- renewal{id: id, started: started, count: len(ids), index: i}:
+			case work <- renewal{id: id, pass: pass, count: len(ids), index: i}:
 			}
 		}
 		select {
