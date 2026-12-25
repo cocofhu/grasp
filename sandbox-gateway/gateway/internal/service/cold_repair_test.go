@@ -107,16 +107,16 @@ func TestColdRepairAfterFailedRollout(t *testing.T) {
 				if _, err := deps.Update(ctx, dep, metav1.UpdateOptions{}); err != nil {
 					t.Fatal(err)
 				}
-				if err := peer.StartPrepared(ctx, id, driver.StartOptions{}); err == nil {
-					t.Fatal("replaced an ineligible workload")
-				}
 				if err := peer.Reinstall(ctx, id, true); err == nil {
 					t.Fatal("reinstalled an ineligible workload")
 				}
+				err := peer.StartPrepared(ctx, id, driver.StartOptions{})
 				if mode == "ready" {
-					if row, e := peer.Poll(ctx, id); e != nil || row.Status != models.StatusRunning || row.WorkloadReleased {
-						t.Fatal("missed late readiness", e)
+					if row, e := peer.Get(id); err != nil || e != nil || row.Status != models.StatusRunning || row.WorkloadReleased {
+						t.Fatal("missed late readiness", err, e)
 					}
+				} else if err == nil {
+					t.Fatal("replaced an ineligible workload")
 				}
 				if calls != 2 {
 					t.Fatal("replayed create")

@@ -9,20 +9,28 @@ import (
 	"time"
 
 	"sandbox-gateway/internal/cluster"
+	"sandbox-gateway/internal/config"
 	"sandbox-gateway/internal/database"
 	"sandbox-gateway/internal/driver"
 	"sandbox-gateway/internal/driver/fake"
 	"sandbox-gateway/internal/models"
 	"sandbox-gateway/internal/store"
+
+	"gorm.io/gorm"
 )
 
 func sharedService(t *testing.T) (*SandboxService, *fake.Driver) {
 	t.Helper()
-	url := os.Getenv("TEST_REDIS_URL")
-	if url == "" {
+	if os.Getenv("TEST_REDIS_URL") == "" {
 		t.Skip("dedicated Redis required")
 	}
 	s, d, db := provisioningService(t)
+	s.store.C = openTestCluster(t, db)
+	return s, d
+}
+
+func openTestCluster(t *testing.T, db *gorm.DB) *cluster.Cluster {
+	t.Helper()
 	pg, err := db.DB()
 	if err != nil {
 		t.Fatal(err)
@@ -31,12 +39,33 @@ func sharedService(t *testing.T) (*SandboxService, *fake.Driver) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s.store.C, err = cluster.Open(pg, owner, url, "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=")
+	c, err := cluster.Open(pg, owner, os.Getenv("TEST_REDIS_URL"), "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=")
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(s.store.C.Close)
-	return s, d
+	t.Cleanup(c.Close)
+	return c
+}
+
+// Open another connection pool and Redis client for the same private schema.
+func replicaStore(t *testing.T) *store.Store {
+	t.Helper()
+	cfg, err := config.Load("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	db, err := database.Open(cfg.Database)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pg, err := db.DB()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = pg.Close() })
+	st := store.New(db)
+	st.C = openTestCluster(t, db)
+	return st
 }
 
 func TestSharedReconcileSkipsBusyRecords(t *testing.T) {

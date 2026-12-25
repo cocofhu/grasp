@@ -203,6 +203,10 @@ func checkLateColdRetry(t *testing.T, ready bool) {
 		if err != nil || env["DIFFERENT"] != "1" || env["GRASP_RUNTIME_URL"] != "https://runtime.invalid/new" || mustBinding(t, cur) == original {
 			t.Error("lost fresh inputs", err)
 		}
+		if err := New(s.drv, s.store, s.cfg).Destroy(ctx, id); err != nil {
+			t.Fatal("waited for a conditionally removed deployment", err)
+		}
+		assertCleanupComplete(t, s, id)
 		return
 	}
 	for _, a := range cs.Actions() {

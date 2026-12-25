@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"slices"
 
 	"sandbox-gateway/internal/driver"
 
@@ -111,6 +112,9 @@ func observeEarlier(previous *driver.ReplacementInventory, objects checkedObject
 		}
 		if obj := objects[w.Resource]; matchesEarlier(w, obj) {
 			next.Resources[w.Resource] = identity(obj)
+		} else if w.UID != "" && (obj == nil || string(obj.GetUID()) != w.UID) {
+			// A conditional update cannot recreate its deleted target.
+			continue
 		} else {
 			next.Earlier = append(next.Earlier, w)
 		}
@@ -141,6 +145,11 @@ func (d *Driver) RestoreInventory(ctx context.Context, spec driver.Spec) (*drive
 	}
 	if objects[""] != nil {
 		return nil, errors.New("deployment appeared before cold restore")
+	}
+	if spec.Previous == nil && spec.CreateID != "" {
+		// A first repair may reuse its own prerequisites, never an
+		// unrelated Secret or PVC that just acquired the same name.
+		spec.Previous = &driver.ReplacementInventory{}
 	}
 	return nextInventory(spec, objects)
 }
@@ -205,19 +214,36 @@ func (d *Driver) reinstall(ctx context.Context, spec driver.Spec, keep bool, obj
 		return err
 	}
 	if err := d.ensureSecret(ctx, spec); err != nil {
-		return err
+		return replacementResult(err)
+	}
+	if spec.Previous != nil && len(spec.Previous.Earlier) != 0 {
+		// The successful write has advanced the version or created a new
+		// UID. Old conditional updates can no longer take effect. An earlier
+		// POST, however, can still commit when the name becomes free.
+		next := *spec.Previous
+		next.Earlier = slices.DeleteFunc(slices.Clone(next.Earlier), func(w driver.InFlightWrite) bool {
+			return w.Resource == secretResource && w.UID != ""
+		})
+		spec.Previous = &next
 	}
 	res := d.resolveResources(spec.Resources)
 	if err := before(volumeResource); err != nil {
 		return err
 	}
 	if err := d.ensurePVC(ctx, spec, res.DiskGi); err != nil {
-		return err
+		return replacementResult(err)
 	}
 	if err := before(""); err != nil {
 		return err
 	}
-	return d.ensureDeployment(ctx, spec, res)
+	return replacementResult(d.ensureDeployment(ctx, spec, res))
+}
+
+func replacementResult(err error) error {
+	if err == nil || errors.Is(err, driver.ErrCreateUncertain) {
+		return err
+	}
+	return errors.Join(driver.ErrReplacementRejected, err)
 }
 
 // An original object can be removed on explicit cancellation, but its

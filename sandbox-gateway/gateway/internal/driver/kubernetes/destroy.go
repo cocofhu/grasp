@@ -16,7 +16,7 @@ import (
 // Destroy confirms removal, including finalizers, before returning the capacity
 // slot. A successful DELETE response alone only acknowledges deletion intent.
 func (d *Driver) Destroy(ctx context.Context, id string) error {
-	return d.destroy(ctx, id, nil)
+	return d.destroy(ctx, id, nil, true)
 }
 
 type checkedObjects map[string]metav1.Object
@@ -32,6 +32,7 @@ func (d *Driver) DestroyPendingTracked(ctx context.Context, spec driver.Spec, ch
 	confirmed := spec.DeleteConfirmed
 	var writes checkedObjects
 	var changed, settled bool
+	archived := spec.Previous != nil && spec.Previous.Completed == nil && spec.CreateID == "" && spec.ReinstallID == ""
 	if spec.Previous != nil {
 		count := len(spec.Previous.Earlier)
 		var err error
@@ -40,14 +41,17 @@ func (d *Driver) DestroyPendingTracked(ctx context.Context, spec driver.Spec, ch
 			return false, err
 		}
 		changed = count != len(spec.Previous.Earlier)
-		current := spec.DeleteConfirmed || spec.PendingResource == removingOriginal || spec.Previous.Completed != nil
-		settled = current && len(spec.Previous.Earlier) == 0
+		// Only use this result after destroy succeeds. An update with a UID
+		// precondition cannot race a successful removal to recreate its target.
+		current := archived || spec.DeleteConfirmed || spec.PendingUID != "" ||
+			spec.PendingResource == removingOriginal || spec.Previous.Completed != nil
+		settled = current && len(spec.Previous.EarlierCreates()) == 0
 	} else {
 		obj, err := d.pendingObject(ctx, spec)
 		if err != nil {
 			return false, err
 		}
-		spec.DeleteConfirmed = spec.DeleteConfirmed || obj != nil
+		spec.DeleteConfirmed = spec.DeleteConfirmed || obj != nil || spec.PendingUID != ""
 		settled = spec.DeleteConfirmed
 		writes = checkedObjects{spec.PendingResource: obj}
 	}
@@ -56,7 +60,9 @@ func (d *Driver) DestroyPendingTracked(ctx context.Context, spec driver.Spec, ch
 			return false, err
 		}
 	}
-	return settled, d.destroy(ctx, spec.ID, writes)
+	// A stopped allocation has no active Pod set. Only remove verified
+	// late objects, using foreground deletion for a late Deployment.
+	return settled, d.destroy(ctx, spec.ID, writes, !archived)
 }
 
 // Reuse the checked version or its absence for the dispatched step. Earlier
@@ -68,14 +74,16 @@ func (w checkedObjects) lookup(resource string, get func() (metav1.Object, error
 	return get()
 }
 
-func (d *Driver) destroy(ctx context.Context, id string, write checkedObjects) error {
+func (d *Driver) destroy(ctx context.Context, id string, write checkedObjects, removePods bool) error {
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 	defer cancel()
 	if err := d.deleteDeployment(ctx, id, write); err != nil {
 		return fmt.Errorf("delete deployment: %w", err)
 	}
-	if err := d.deleteRemainingPods(ctx, id); err != nil {
-		return fmt.Errorf("delete sandbox pods: %w", err)
+	if removePods {
+		if err := d.deleteRemainingPods(ctx, id); err != nil {
+			return fmt.Errorf("delete sandbox pods: %w", err)
+		}
 	}
 	var errs []error
 	if err := d.deletePVC(ctx, id, write); err != nil {

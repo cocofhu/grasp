@@ -4,6 +4,8 @@ All notable public-release changes are documented here.
 
 ## Unreleased
 
+- Kubernetes 连续冷恢复超时后，Gateway 会逐次核对迟到的资源。归档停机后仍会清理已确认归属的旧请求，保留归档。启动重试首次查询就发现原实例就绪时可直接接管。重装被明确拒绝或 Secret 条件更新已失效时，删除不再多等一个确认窗口。
+
 - 修复 Kubernetes 连续重装后遗漏迟到资源、删除重试重复等待的问题。冷恢复重试会接管已就绪的实例，或保留数据卷并用新下载地址替换未就绪的实例。Secret 清单查询超时后仍会清理已发现的孤儿资源。
 
 - 修复 Kubernetes 重装中断后无法删除、取消创建后遗漏迟到资源的问题。冷恢复会在前置写入确认后允许重试，接管已就绪的原实例。需要刷新下载地址时，请通过 Server 重新启动。Secret 清单查询失败时，网关仍会处理已发现的无主 Deployment 和 PVC。

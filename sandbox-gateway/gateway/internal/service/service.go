@@ -534,16 +534,24 @@ func (s *SandboxService) Reinstall(ctx context.Context, id string, preserveData 
 		}
 		if err != nil {
 			var write *driver.PendingWrite
-			if errors.As(err, &write) {
-				// No workload was sent after a failed prerequisite. Save the
-				// exact cleanup target without depending on another API read.
+			if errors.As(err, &write) || errors.Is(err, driver.ErrReplacementRejected) {
+				// Keep the prior inventory even on rejection. Only a write
+				// with an uncertain result still needs a confirmation.
 				spec, err := loadSpec(current)
 				if err != nil {
 					s.deferReplacement(id, err)
 					return
 				}
-				spec.PendingResource, spec.PendingUID = write.Resource, write.UID
-				current.Status, current.Error = models.StatusError, errUnconfirmedReinstall.Error()
+				current.Status = models.StatusError
+				if write != nil {
+					spec.PendingResource, spec.PendingUID = write.Resource, write.UID
+					current.Error = errUnconfirmedReinstall.Error()
+				} else {
+					if spec.Previous != nil {
+						spec.Previous.Completed = &driver.ResourceIdentity{ReinstallID: spec.ReinstallID}
+					}
+					current.Error = driver.ErrReplacementRejected.Error()
+				}
 				if err := saveSpec(current, spec); err != nil {
 					s.deferReplacement(id, err)
 				} else if !s.persist(life, current, "persist pending replacement write") {
@@ -855,7 +863,9 @@ func (s *SandboxService) reconcileOne(ctx context.Context, id string) {
 		return
 	}
 	if sb.WorkloadReleased {
-		if sb.Status == models.StatusCreating || sb.Status == models.StatusPulling {
+		if sb.Status == models.StatusStopped {
+			s.reconcileArchive(ctx, sb)
+		} else if sb.Status == models.StatusCreating || sb.Status == models.StatusPulling {
 			sb.Status, sb.Error = models.StatusError, "cold restore interrupted by gateway restart"
 			s.persist(ctx, sb, "reconcile: persist interrupted restore")
 		}

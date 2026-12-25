@@ -90,8 +90,22 @@ type InFlightWrite struct {
 
 type ReplacementInventory struct {
 	Resources map[string]ResourceIdentity
-	Earlier   []InFlightWrite   `json:"earlier,omitempty"`
+	Earlier   []InFlightWrite `json:"earlier,omitempty"`
+	// Completed identifies resources from a settled operation. A rejection
+	// settles the last write, but earlier steps may have created objects.
 	Completed *ResourceIdentity `json:"completed,omitempty"`
+}
+
+// EarlierCreates returns only the requests which could recreate an object
+// after all of the checked UIDs have been removed.
+func (i *ReplacementInventory) EarlierCreates() []InFlightWrite {
+	var posts []InFlightWrite
+	for _, w := range i.Earlier {
+		if w.UID == "" {
+			posts = append(posts, w)
+		}
+	}
+	return posts
 }
 
 // TrackedReinstaller checkpoints the original inventory and the next
@@ -114,6 +128,10 @@ type ReinstallAdmitter interface {
 
 // ErrCreateUncertain marks a dispatched creation whose result was lost.
 var ErrCreateUncertain = errors.New("workload creation outcome is unknown")
+
+// ErrReplacementRejected marks a replacement step that cannot commit
+// later. It never describes a failed database checkpoint.
+var ErrReplacementRejected = errors.New("replacement write rejected")
 
 // PendingWrite identifies an uncertain prerequisite of an allocation.
 type PendingWrite struct {

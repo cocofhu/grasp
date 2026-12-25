@@ -145,15 +145,16 @@ inputs returns HTTP 400. This applies even after Kubernetes rejected the
 last create request and Gateway cleared its operation ID.
 For an unconfirmed rollout that needs new download URLs, a reinstall
 with `preserveData=true` also returns HTTP 400. The reinstall endpoint
-only accepts a storage choice. For workloads
-without download URLs, preserve-data reinstall remains available for
-a matching unready Deployment.
+only accepts a storage choice. For workloads without download URLs,
+preserve-data reinstall remains available for a matching unready Deployment.
 
 Gateway checks the saved binding, volume, namespace and operation before
 replacing an unready Deployment. It keeps the PVC. The delete is conditional
 on the Deployment UID and resource version. After an initial miss the
-worker checks again with the original binding and operation ID. A matching
-Deployment that has become ready can be adopted without another request.
+worker checks again with the original binding and operation ID. If either
+check finds the matching Deployment ready, Gateway can adopt it without
+another create request. When the first check finds it ready, the start
+handler confirms the binding and saves `running` before returning HTTP 200.
 If the matching Deployment appeared late and is still unready, the worker
 uses the same conditional replacement process with the new start inputs.
 
@@ -165,14 +166,26 @@ DELETE checks ownership and uses UID and resource version preconditions.
 Deleting an old Secret does not confirm that a timed-out POST for its
 replacement has settled.
 
-When a reinstall follows an ambiguous write, Gateway saves the earlier
-operation ID and resource kind alongside the new inventory in PostgreSQL.
-It checks the inventory again after saving the new ID. A late object must
+When a reinstall or cold restore follows an ambiguous write, Gateway saves
+each outstanding operation ID and resource kind in PostgreSQL. Two empty
+reads during a cold restore retry cannot rule out a delayed POST. A
+reinstall checks the inventory again after saving the new ID. A late object must
 match a known request and pass the ownership checks before removal. A
 failed volume removal or a successful later rollout can still leave an
 earlier request outstanding. Gateway records which requests it confirmed
 before deleting their objects. If cleanup fails partway through, another
 replica can retry without waiting again for a confirmed write.
+
+An explicit admission rejection settles that write. Earlier successful
+steps may still require cleanup. A Secret update fenced by UID and
+resource version can no longer take effect once a later update succeeds
+or the original UID is gone. Neither event settles a separate pending POST.
+
+After an archive stop, the regular recovery pass keeps checking outstanding
+writes even with orphan collection disabled. It only removes matching late
+resources and keeps the stopped record available for restore. Recovery and
+start use the same lifecycle lock. Once a restore starts, the recovery pass
+checks the current operation before taking any action.
 
 While any tracked write is still awaiting confirmation, DELETE returns HTTP
 503 with `error_code=delete_pending`. Keep the capacity reservation until cleanup
