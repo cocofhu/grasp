@@ -3,11 +3,67 @@ package store
 import (
 	"context"
 	"errors"
+	"maps"
 	"testing"
 
 	"sandbox-gateway/internal/cluster"
 	"sandbox-gateway/internal/models"
 )
+
+func TestInvalidReservationInputBeforeWrite(t *testing.T) {
+	// Leave the database unset so even preparing the store would fail the test.
+	s := New(nil)
+	for _, tc := range []struct {
+		name   string
+		labels map[string]string
+	}{
+		{"unmanaged key", map[string]string{"a\x00b": "value"}},
+		{"extra value", map[string]string{managedLabel: "server", reservationLabel: "job", "extra": "a\x00b"}},
+		{"installation", map[string]string{managedLabel: "srv\x00", reservationLabel: "job"}},
+		{"name", map[string]string{managedLabel: "server", reservationLabel: "\x00job"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			sb := &models.Sandbox{}
+			sb.SetLabels(tc.labels)
+			if err := s.Create(t.Context(), sb); !errors.Is(err, ErrInvalidLabel) {
+				t.Fatalf("Create returned %v, want ErrInvalidLabel", err)
+			}
+			if err := s.Save(t.Context(), sb); !errors.Is(err, ErrInvalidLabel) {
+				t.Fatalf("Save returned %v, want ErrInvalidLabel", err)
+			}
+		})
+	}
+	for _, tc := range []struct{ owner, name string }{{"srv\x00", "job"}, {"server", "\x00job"}} {
+		if closed, err := s.CloseReservation(t.Context(), tc.owner, tc.name); closed || !errors.Is(err, ErrInvalidLabel) {
+			t.Fatalf("CloseReservation(%q, %q) = %v, %v", tc.owner, tc.name, closed, err)
+		}
+	}
+}
+
+func TestValidReservationLabels(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		labels map[string]string
+	}{
+		{"omitted", nil},
+		{"ordinary", map[string]string{managedLabel: "server", reservationLabel: "job", "team": "ops"}},
+		{"literal escapes", map[string]string{managedLabel: `srv\u0000`, reservationLabel: `\u0000job`, `a\u0000b`: `x\u0000y`}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			sb := &models.Sandbox{}
+			sb.SetLabels(tc.labels)
+			got, err := labelsForWrite(sb)
+			if err != nil || !maps.Equal(got, tc.labels) {
+				t.Fatalf("decoded labels = %q, %v", got, err)
+			}
+			if tc.labels != nil {
+				if err := validateReservationIdentity(got[managedLabel], got[reservationLabel]); err != nil {
+					t.Fatal(err)
+				}
+			}
+		})
+	}
+}
 
 func TestReservationAdmissionAndRetirement(t *testing.T) {
 	for _, mode := range []string{"plain", "shared"} {

@@ -168,6 +168,9 @@ type CreateRequest struct {
 // readiness finalize run in the background under FinalizeTimeout — same contract
 // as Reinstall. This avoids hanging clients when the apiserver/CSI/storage is slow.
 func (s *SandboxService) Create(ctx context.Context, req CreateRequest) (*models.Sandbox, error) {
+	if err := store.ValidateLabels(req.Labels); err != nil {
+		return nil, err
+	}
 	image := req.Image
 	if image == "" {
 		image = s.cfg.Image

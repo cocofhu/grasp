@@ -172,7 +172,7 @@ func (h *Handler) Create(c *gin.Context) {
 		status := http.StatusInternalServerError
 		if errors.Is(err, store.ErrClosedReservation) || errors.Is(err, store.ErrDuplicateReservation) {
 			status = http.StatusConflict
-		} else if errors.Is(err, service.ErrWorkspaceDir) || isClientResourceError(err) {
+		} else if errors.Is(err, store.ErrInvalidLabel) || errors.Is(err, service.ErrWorkspaceDir) || isClientResourceError(err) {
 			status = http.StatusBadRequest
 			log.Warn().Err(err).Msg("create sandbox rejected")
 		} else {
@@ -209,7 +209,11 @@ func (h *Handler) CloseReservation(c *gin.Context) {
 	}
 	closed, err := h.svc.CloseReservation(c.Request.Context(), body.Installation, body.Name)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		status := http.StatusInternalServerError
+		if errors.Is(err, store.ErrInvalidLabel) {
+			status = http.StatusBadRequest
+		}
+		c.JSON(status, gin.H{"error": err.Error()})
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"closed": closed})
