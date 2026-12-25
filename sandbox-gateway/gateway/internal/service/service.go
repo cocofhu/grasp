@@ -375,8 +375,10 @@ func (s *SandboxService) fail(ctx context.Context, id, msg string) {
 }
 
 // persist writes sb and records any store error (logging-spec: never silence failures).
-func (s *SandboxService) persist(ctx context.Context, sb *models.Sandbox, msg string) {
-	logging.SaveErr(s.store.Save(ctx, sb), msg, map[string]any{"sandbox_id": sb.ID, "status": sb.Status})
+func (s *SandboxService) persist(ctx context.Context, sb *models.Sandbox, msg string) bool {
+	err := s.store.Save(ctx, sb)
+	logging.SaveErr(err, msg, map[string]any{"sandbox_id": sb.ID, "status": sb.Status})
+	return err == nil
 }
 
 // CloseReservation prevents an unacknowledged create from arriving after
@@ -441,6 +443,9 @@ func (s *SandboxService) Reinstall(ctx context.Context, id string, preserveData 
 	}
 	spec, err := s.specForStart(sb)
 	if err != nil {
+		return err
+	}
+	if err := s.verifyDeleteTarget(ctx); err != nil {
 		return err
 	}
 	if validator, ok := s.drv.(driver.ReinstallValidator); ok {
@@ -623,10 +628,6 @@ func (s *SandboxService) LastExit(ctx context.Context, id string) (*driver.ExitI
 // Workloads younger than OrphanGCMinAge (when set and CreatedAt is known) are
 // skipped to avoid racing create/read-replica lag.
 func (s *SandboxService) SweepOrphans(ctx context.Context) (int, error) {
-	live, err := s.drv.List(ctx)
-	if err != nil {
-		return 0, fmt.Errorf("list driver workloads: %w", err)
-	}
 	records, err := s.store.List(ctx, ListFilter{})
 	if err != nil {
 		return 0, fmt.Errorf("list store records: %w", err)
@@ -636,6 +637,15 @@ func (s *SandboxService) SweepOrphans(ctx context.Context) (int, error) {
 		known[records[i].ID] = struct{}{}
 	}
 
+	var live []*driver.Handle
+	if collector, ok := s.drv.(driver.OrphanCollector); ok {
+		live, err = collector.ListOrphans(ctx, known)
+	} else {
+		live, err = s.drv.List(ctx)
+	}
+	if err != nil {
+		return 0, fmt.Errorf("list driver workloads: %w", err)
+	}
 	removed := 0
 	for _, h := range live {
 		if err := ctx.Err(); err != nil {
@@ -679,10 +689,18 @@ func (s *SandboxService) sweepOne(ctx context.Context, h *driver.Handle) (bool, 
 	} else if !errors.Is(err, store.ErrNotFound) {
 		return false, fmt.Errorf("recheck orphan %s: %w", h.ID, err)
 	}
+	if err := s.verifyDeleteTarget(guard.Context); err != nil {
+		return false, err
+	}
 	log.Info().Str("sandbox_id", h.ID).Str("name", h.Name).Str("driver", s.drv.Name()).Msg("orphan gc: destroying workload with no store record")
 	bg, cancel := context.WithTimeout(guard.Context, destroyDriverTimeout)
 	defer cancel()
-	deleted, err := s.tryDestroy(bg, h.ID)
+	var deleted bool
+	if collector, ok := s.drv.(driver.OrphanCollector); ok {
+		deleted, err = collector.TryDestroyOrphan(bg, h)
+	} else {
+		deleted, err = s.tryDestroy(bg, h.ID)
+	}
 	if err != nil {
 		log.Warn().Err(err).Str("sandbox_id", h.ID).Msg("orphan gc: destroy failed")
 	}
@@ -781,7 +799,9 @@ func (s *SandboxService) reconcileOne(ctx context.Context, id string) {
 		}
 		return
 	}
-	if sb.Status == models.StatusCreating || sb.Status == models.StatusPulling {
+	// A timed-out create may become visible after the first negative
+	// observation. Check its generation again, without replaying the request.
+	if sb.Status == models.StatusCreating || sb.Status == models.StatusPulling || sb.Status == models.StatusError {
 		if pendingReinstall(sb) && !s.recoverReplacement(ctx, sb) {
 			return
 		}
@@ -818,6 +838,9 @@ func (s *SandboxService) reconcileOne(ctx context.Context, id string) {
 		return
 	}
 	if err != nil {
+		if ctx.Err() != nil {
+			s.deferProbe(id)
+		}
 		log.Warn().Err(err).Str("sandbox_id", sb.ID).Msg("reconcile: driver status failed")
 		return
 	}

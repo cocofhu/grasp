@@ -241,6 +241,8 @@ func (s *Store) ReconcileIDs(ctx context.Context) (observe, remove []string, err
 	return observe, remove, nil
 }
 
+const poolRecord = "gateway/pool/v1"
+
 // ClaimPool is immutable across restarts, including when no sandbox exists.
 // PostgreSQL serializes competing inserts on the primary key. A second
 // statement observes the winner even when the insertion waited for a peer.
@@ -252,7 +254,7 @@ func (s *Store) ClaimPool(ctx context.Context, digest string) error {
 	if err != nil {
 		return err
 	}
-	const name = "gateway/pool/v1"
+	const name = poolRecord
 	body := digest
 	if s.C != nil {
 		body = s.C.Encode(name, digest)
@@ -260,6 +262,16 @@ func (s *Store) ClaimPool(ctx context.Context, digest string) error {
 	if _, err := db.ExecContext(ctx, "INSERT INTO gateway_state(name,body,revision) VALUES($1,$2,$3) ON CONFLICT DO NOTHING", name, body, rand.Text()); err != nil {
 		return err
 	}
+	return s.VerifyPool(ctx, digest)
+}
+
+// VerifyPool compares the existing claim without initializing a missing one.
+func (s *Store) VerifyPool(ctx context.Context, digest string) error {
+	db, err := s.db.DB()
+	if err != nil {
+		return err
+	}
+	const name = poolRecord
 	var saved string
 	if err := db.QueryRowContext(ctx, "SELECT body FROM gateway_state WHERE name=$1", name).Scan(&saved); err != nil {
 		return err

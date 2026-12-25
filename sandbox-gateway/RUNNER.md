@@ -76,7 +76,13 @@ of the pool needs identical values for these variables.
 Before accepting traffic or starting provider maintenance, Gateway registers
 a keyed verification value for the pool ID, ordered Server origins, pool
 signing key and backend. Kubernetes replicas must agree on the API server
-address and namespace. E2B and AGS replicas must agree on the API origin,
+address, namespace name and namespace UID. Create the sandbox namespace
+before starting Gateway and grant the Runner permission to read it, as in
+[the RBAC example](deploy/k8s/rbac.example.yaml). Gateway reads the UID
+directly from Kubernetes. Recreating the namespace changes its UID even if
+the name stays the same. Use a new pool database for that new namespace.
+
+E2B and AGS replicas must agree on the API origin,
 dialect and provider API key. The pool and each encrypted journal entry
 bind to a fingerprint of that credential. Even a second key for the same
 account will fail validation. For a key change, drain the original pool
@@ -111,7 +117,10 @@ creation once. Subsequent passes pick up work that is still pending.
 If a reinstall was interrupted, the gateway checks the replacement ID
 on the provider workload. A temporary lookup failure schedules another
 check without replaying the reinstall. A mismatch leaves the sandbox in
-an error state. Verify the workspace retention choice before retrying.
+an error state. The gateway keeps checking the saved operation ID. A late
+Deployment can become ready and register automatically when its ID matches.
+The old instance cannot register using the replacement binding. Verify the
+workspace retention choice before retrying manually.
 
 For E2B, a reinstall request with `preserveData=true` returns HTTP 400
 before changing the running instance's Runtime credentials. The gateway
@@ -122,19 +131,26 @@ errors after replacement trigger another status check.
 
 E2B checks guests with the least remaining lease time first, using Redis
 to track successful renewals per journal revision. Failed calls can retry
-on the next pass. Slow successful calls do not shorten the time available
-for later guests. Log downloads release the provider lock and discard
-results if the journal changes. Paused guests do not consume renewal time.
-Each replica reserves eight provider slots for
-renewals and four for other provider work, including cleanup.
+on the next pass. Guests with equal deadlines take turns at the front.
+A queue of stalled lookups can shorten the next lookup, but a successful
+lookup still leaves the rest of the normal time budget for the renewal
+request. Paused guests do not consume renewal time. Each replica reserves
+eight provider slots for renewals and four for other provider work.
+
+Log downloads and orphan inventory release the provider lock before remote
+reads. The orphan collector skips IDs already present in the database.
+It verifies database absence, journal revision and provider identity before
+deleting a candidate.
 Successful running status probes can be reused for two seconds while
 the journal revision remains unchanged.
 
 Recovery and deletion retries use separate workers. Each background
 attempt has a 20-second deadline. Replicas share a cursor for each queue
 and resume after the last attempted sandbox ID, even as new guests arrive.
-Explicit deletion still waits for confirmation. A namespace
-mismatch prevents deletion and leaves the database record intact.
+A single-process gateway revisits IDs skipped when the initial scan times
+out and rechecks readiness after a failed status write. Explicit deletion
+still waits for confirmation. An unknown or different Kubernetes namespace
+UID prevents deletion of the database record.
 
 Each replica opens at most 32 PostgreSQL connections. Up to 24 can hold
 coordination locks, leaving at least eight slots for ordinary queries.

@@ -55,10 +55,15 @@ func (s *SandboxService) finalizeRuntime(ctx, life context.Context, id string) {
 		if err == nil && st == driver.StatusRunning {
 			sb, e := s.store.Get(ctx, id)
 			if e != nil {
+				s.deferProbe(id)
 				return
 			}
 			sb.Status, sb.Error = models.StatusRunning, ""
-			s.persist(life, sb, "persist workload status")
+			if !s.persist(life, sb, "persist workload status") {
+				// Reload under the lifecycle guard on the next pass. Never replay
+				// this write against a different version or a newer operation.
+				s.deferProbe(id)
+			}
 			return
 		}
 		if err == nil && (st == driver.StatusStopped || st == driver.StatusError) {
@@ -107,6 +112,7 @@ func (s *SandboxService) observeRecovery(ctx context.Context, attempt *provision
 		if !expired {
 			return false
 		}
+		s.deferProbe(sb.ID)
 	}
 	s.finishProvisioning(sb.ID, attempt)
 	return true
@@ -164,19 +170,56 @@ func (p Pool) ValidateStore(ctx context.Context, st *store.Store) error {
 			return errInvalidSpec
 		}
 	}
+	digest, err := p.targetDigest(ctx)
+	if err != nil {
+		return err
+	}
+	return st.ClaimPool(ctx, digest)
+}
+
+func (p Pool) targetDigest(ctx context.Context) (string, error) {
 	// Bind the signing key to the complete target without persisting the
 	// key or any of the server addresses in plaintext.
 	identity := []string{"gateway/pool/v1", p.ID, p.Servers, p.Target.Kind, p.Target.Endpoint, p.Target.Namespace, p.Target.Dialect}
 	if p.Target.CredentialID != "" {
 		identity = append(identity, p.Target.CredentialID)
 	}
+	if p.Target.Kind == "kubernetes" {
+		if p.Target.NamespaceIdentity == nil {
+			return "", errors.New("cannot verify Kubernetes namespace identity")
+		}
+		uid, err := p.Target.NamespaceIdentity.NamespaceUID(ctx)
+		if err != nil {
+			return "", err
+		}
+		if uid == "" {
+			return "", errors.New("empty Kubernetes namespace identity")
+		}
+		identity = append(identity, uid)
+	}
 	data, err := json.Marshal(identity)
 	if err != nil {
-		return err
+		return "", err
 	}
 	mac := hmac.New(sha256.New, []byte(p.Secret))
 	mac.Write(data)
-	return st.ClaimPool(ctx, hex.EncodeToString(mac.Sum(nil)))
+	return hex.EncodeToString(mac.Sum(nil)), nil
+}
+
+// A namespace can be recreated after startup. Never interpret an empty
+// inventory in a different cluster as proof that the workload was deleted.
+func (s *SandboxService) verifyDeleteTarget(ctx context.Context) error {
+	target := driver.TargetOf(s.drv)
+	if target.Kind != "kubernetes" {
+		return nil
+	}
+	pool := s.cfg.Pool
+	pool.Target = target
+	digest, err := pool.targetDigest(ctx)
+	if err != nil {
+		return err
+	}
+	return s.store.VerifyPool(ctx, digest)
 }
 
 func (s *SandboxService) checkNamespace(sb *models.Sandbox) error {

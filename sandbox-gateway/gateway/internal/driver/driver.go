@@ -81,6 +81,13 @@ type ReinstallObserver interface {
 	ReinstallID(context.Context, string) (string, error)
 }
 
+// OrphanCollector can filter known IDs before contacting a remote provider.
+// Destruction is conditional on the same observed workload still existing.
+type OrphanCollector interface {
+	ListOrphans(context.Context, map[string]struct{}) ([]*Handle, error)
+	TryDestroyOrphan(context.Context, *Handle) (bool, error)
+}
+
 // Handle is the driver's view of a live sandbox.
 type Handle struct {
 	ID        string // gateway id
@@ -90,6 +97,7 @@ type Handle struct {
 	// CreatedAt is when the underlying workload first appeared (zero if unknown).
 	// Used by orphan GC age filtering.
 	CreatedAt time.Time
+	Revision  string // private journal version observed during inventory
 }
 
 // ExitInfo is the most recent termination of a sandbox's main container.
@@ -146,14 +154,21 @@ type SnapshotPauser interface {
 	PauseSnapshot(context.Context, string, int) error
 }
 
+// NamespaceIdentity resolves the Kubernetes namespace in the live cluster.
+// In-cluster API addresses and namespace names alone can coincide.
+type NamespaceIdentity interface {
+	NamespaceUID(context.Context) (string, error)
+}
+
 // Target identifies the control plane that owns the pool's workloads.
 // It never contains provider access credentials.
 type Target struct {
-	Kind         string
-	Endpoint     string
-	Namespace    string
-	Dialect      string
-	CredentialID string `json:"-"`
+	Kind              string
+	Endpoint          string
+	Namespace         string
+	NamespaceIdentity NamespaceIdentity `json:"-"`
+	Dialect           string
+	CredentialID      string `json:"-"`
 }
 
 func TargetOf(d Driver) Target {

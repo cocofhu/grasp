@@ -156,7 +156,9 @@ func TestRunnerRecoversInterruptedCreate(t *testing.T) {
 func TestPoolPinsEmptyInstallation(t *testing.T) {
 	s, _ := sharedService(t)
 	p := s.cfg.Pool
-	p.Target = driver.Target{Kind: "kubernetes", Endpoint: "https://cluster.example", Namespace: "original"}
+	_, d := poolCluster("uid")
+	p.Target = d.Target()
+	p.Target.Endpoint = "https://cluster.example"
 	ctx := t.Context()
 	if err := p.ValidateStore(ctx, s.store); err != nil {
 		t.Fatal(err)

@@ -802,3 +802,194 @@ func TestReplacementSurvivesReadiness503(t *testing.T) {
 		t.Fatalf("temporary failure after bootstrap: reads=%d status=%s", reads, after.Status)
 	}
 }
+
+func TestSweepSkipsManagedGuestsBeforeProviderLookup(t *testing.T) {
+	p := newLifecycleProvider(t)
+	s, st, cfg, sb := liveService(t, p)
+	ctx := t.Context()
+	peer, err := NewUnstarted(s.opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	blocked, release := make(chan struct{}), make(chan struct{})
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodGet && r.URL.Path == "/sandboxes/guest-1" {
+			close(blocked)
+			<-release
+		}
+		p.serve(w, r)
+	}))
+	defer server.Close()
+	defer close(release)
+	s.client.apiOrigin, err = url.Parse(server.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error, 1)
+	go func() { _, err := service.New(s, st, cfg).SweepOrphans(ctx); done <- err }()
+	select {
+	case <-blocked:
+		t.Error("requested a managed guest during orphan collection")
+	case err := <-done:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("orphan sweep stalled")
+	}
+	if _, err := peer.maintainGuest(ctx, sb.ID, time.Second); err != nil {
+		t.Fatal(err)
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.renewed != 1 || p.deleted != 0 {
+		t.Fatal("orphan scan blocked a renewal or deleted the managed guest")
+	}
+}
+
+func TestOrphanSnapshotRechecksGeneration(t *testing.T) {
+	p := newLifecycleProvider(t)
+	s := newManualMaintenanceGateway(t, p)
+	peer, err := NewUnstarted(s.opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := t.Context()
+	const id = "untracked"
+	if _, err := s.Create(ctx, lifecycleSpec(id)); err != nil {
+		t.Fatal(err)
+	}
+	entered, release := make(chan struct{}), make(chan struct{})
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodGet && r.URL.Path == "/sandboxes/guest-1" {
+			close(entered)
+			<-release
+		}
+		p.serve(w, r)
+	}))
+	defer server.Close()
+	s.client.apiOrigin, err = url.Parse(server.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	result := make(chan []*driver.Handle, 1)
+	go func() {
+		rows, err := s.ListOrphans(ctx, nil)
+		if err != nil {
+			t.Error(err)
+		}
+		result <- rows
+	}()
+	select {
+	case <-entered:
+	case <-time.After(3 * time.Second):
+		close(release)
+		t.Fatal("scan did not reach provider")
+	}
+	if _, err := peer.maintainGuest(ctx, id, time.Second); err != nil {
+		t.Error(err)
+	}
+	if err := peer.tryWith(ctx, id, func(_ context.Context, d *Driver) error { return d.save(&d.entries[id].record) }); err != nil {
+		t.Error(err)
+	}
+	close(release)
+	candidates := <-result
+	if len(candidates) != 1 {
+		t.Fatal("expected the prior inventory snapshot")
+	}
+	if attempted, err := peer.TryDestroyOrphan(ctx, candidates[0]); err != nil || attempted {
+		t.Fatal("outdated orphan snapshot triggered deletion", err)
+	}
+	p.mu.Lock()
+	updates, deletes := p.renewed, p.deleted
+	p.mu.Unlock()
+	if updates != 1 || deletes != 0 {
+		t.Fatal("inventory held the provider guard", updates, deletes)
+	}
+	live, err := peer.ListOrphans(ctx, nil)
+	if err != nil || len(live) != 1 {
+		t.Fatal("fresh orphan inventory failed", err)
+	}
+	if attempted, err := peer.TryDestroyOrphan(ctx, live[0]); !attempted || err != nil {
+		t.Fatal("verified orphan not removed", err)
+	}
+}
+
+func TestOrphanSweepRechecksConcurrentAdmission(t *testing.T) {
+	p := newLifecycleProvider(t)
+	s, st, cfg, live := liveService(t, p)
+	ctx := t.Context()
+	const id = "just-admitted"
+	if _, err := s.Create(ctx, lifecycleSpec(id)); err != nil {
+		t.Fatal(err)
+	}
+	svc := service.New(s, st, cfg)
+	observed, resume := make(chan struct{}), make(chan struct{})
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodGet && r.URL.Path == "/sandboxes/guest-2" {
+			close(observed)
+			<-resume
+		}
+		p.serve(w, r)
+	}))
+	defer server.Close()
+	api := s.client.apiOrigin
+	var err error
+	s.client.apiOrigin, err = url.Parse(server.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan int, 1)
+	go func() {
+		n, err := svc.SweepOrphans(ctx)
+		if err != nil {
+			t.Error(err)
+		}
+		done <- n
+	}()
+	select {
+	case <-observed:
+	case <-time.After(3 * time.Second):
+		close(resume)
+		t.Fatal("missing orphan probe")
+	}
+	err = st.Create(ctx, &models.Sandbox{ID: id, Status: models.StatusCreating})
+	close(resume)
+	if n := <-done; err != nil || n != 0 {
+		t.Fatal("deleted a concurrent admission", err, n)
+	}
+	s.client.apiOrigin = api
+	if err := st.Delete(ctx, id); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := svc.SweepOrphans(ctx); err != nil || n != 1 {
+		t.Fatal("failed to remove confirmed orphan", err, n)
+	}
+	if _, err := s.Get(ctx, live.ID); err != nil {
+		t.Fatal("lost managed guest", err)
+	}
+}
+
+func TestKnownLeaseRetainsLookupBudget(t *testing.T) {
+	p := newLifecycleProvider(t)
+	s := newManualMaintenanceGateway(t, p)
+	ctx := t.Context()
+	const id = "renewed"
+	if _, err := s.Create(ctx, lifecycleSpec(id)); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.with(ctx, id, func(ctx context.Context, d *Driver) error {
+		return s.opts.Cluster.RecordRenewal(ctx, d.entries[id].record.revision, 10*time.Second)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	renewed := delayRenewal(t, p, s, 100*time.Millisecond)
+	if _, err := s.maintainGuest(ctx, id, 10*time.Millisecond); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-renewed:
+	case <-time.After(time.Second):
+		t.Fatal("previous successful renewal was ignored")
+	}
+}

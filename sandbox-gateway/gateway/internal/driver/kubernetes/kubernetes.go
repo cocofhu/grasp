@@ -147,7 +147,20 @@ func loadConfig(o Options) (*rest.Config, error) {
 func (d *Driver) Name() string { return "kubernetes" }
 
 func (d *Driver) Target() driver.Target {
-	return driver.Target{Kind: d.Name(), Endpoint: d.apiServer, Namespace: d.opts.Namespace}
+	return driver.Target{Kind: d.Name(), Endpoint: d.apiServer, Namespace: d.opts.Namespace, NamespaceIdentity: d}
+}
+
+func (d *Driver) NamespaceUID(ctx context.Context) (string, error) {
+	bounded, cancel := context.WithTimeout(ctx, 8*time.Second)
+	defer cancel()
+	ns, err := d.cs.CoreV1().Namespaces().Get(bounded, d.opts.Namespace, metav1.GetOptions{})
+	if err != nil {
+		return "", fmt.Errorf("read sandbox namespace identity: %w", err)
+	}
+	if ns.UID == "" || ns.DeletionTimestamp != nil {
+		return "", fmt.Errorf("sandbox namespace %q has no active identity", d.opts.Namespace)
+	}
+	return string(ns.UID), nil
 }
 
 func (d *Driver) resourceName(id string) string { return d.opts.NamePrefix + id }

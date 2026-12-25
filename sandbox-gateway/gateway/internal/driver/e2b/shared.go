@@ -4,9 +4,11 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"sandbox-gateway/internal/cluster"
@@ -18,11 +20,12 @@ import (
 // Shared reloads just the target's encrypted journal inside its lifecycle
 // guard. An async bootstrap never shares mutable provider data with a reader.
 type Shared struct {
-	opts       Options
-	client     *Client
-	cancel     context.CancelFunc
-	background sync.WaitGroup
-	statuses   sync.Map // sandbox ID -> runningObservation
+	opts        Options
+	client      *Client
+	cancel      context.CancelFunc
+	background  sync.WaitGroup
+	statuses    sync.Map // sandbox ID -> runningObservation
+	renewalPass atomic.Uint64
 }
 
 func (s *Shared) Name() string { return "e2b" }
@@ -245,37 +248,65 @@ func (s *Shared) ids(ctx context.Context) ([]string, error) {
 	}
 	return ids, rows.Err()
 }
+
 func (s *Shared) List(ctx context.Context) ([]*driver.Handle, error) {
+	return s.ListOrphans(ctx, nil)
+}
+
+func (s *Shared) ListOrphans(ctx context.Context, known map[string]struct{}) ([]*driver.Handle, error) {
 	ids, err := s.ids(ctx)
 	if err != nil {
 		return nil, err
 	}
 	var out []*driver.Handle
 	for _, id := range ids {
-		var h *driver.Handle
-		err := s.tryWith(ctx, id, func(ctx context.Context, d *Driver) error {
-			var e error
-			h, e = d.Get(ctx, id)
-			return e
-		})
-		if errors.Is(err, ErrNotFound) {
+		if _, ok := known[id]; ok {
 			continue
 		}
+		var snapshot *Driver
+		err := s.tryWith(ctx, id, func(_ context.Context, d *Driver) error {
+			if d.entries[id] != nil {
+				snapshot = d
+			}
+			return nil
+		})
 		if err != nil {
 			return nil, err
 		}
-		if h != nil && h.Status != driver.StatusNotFound {
+		if snapshot == nil {
+			continue
+		}
+		r := &snapshot.entries[id].record
+		h, err := snapshot.inspect(ctx, r)
+		if err != nil {
+			return nil, err
+		}
+		if h.Status != driver.StatusNotFound {
+			h.Revision = r.revision
 			out = append(out, h)
 		}
 	}
 	return out, nil
 }
 
+// The service rechecks database absence under its lifecycle guard. Recheck
+// the private journal as well before Destroy verifies live ownership.
+func (s *Shared) TryDestroyOrphan(ctx context.Context, h *driver.Handle) (attempted bool, err error) {
+	err = s.tryWith(ctx, h.ID, func(ctx context.Context, d *Driver) error {
+		e := d.entries[h.ID]
+		if e == nil || h.Revision == "" || e.record.revision != h.Revision || e.record.Provider.ID != h.Name {
+			return nil
+		}
+		attempted = true
+		return d.Destroy(ctx, h.ID)
+	})
+	return
+}
+
 const renewalWorkers = cluster.RenewalSlots
 
-// RenewInterval controls when work is due. The provider lookup and renewal
-// share a separate deadline, with half the remaining lease reserved for retries.
-// With a backlog, cap each batch at a tenth of the lease to let others through.
+// Bound stalled provider lookups when a backlog needs another pass.
+// A successful lookup unlocks the full request budget for the update.
 func (s *Shared) renewalBudget(count int) time.Duration {
 	batches := max(1, (count+renewalWorkers-1)/renewalWorkers)
 	budget := (s.opts.Lease - s.opts.RenewInterval) / 2 / time.Duration(batches)
@@ -285,8 +316,7 @@ func (s *Shared) renewalBudget(count int) time.Duration {
 	return min(30*time.Second, budget)
 }
 
-// Only charge stalls against the retry reserve. A successful, uniformly
-// slow GET + POST must have the same allowance at both ends of the queue.
+// A slow queue can shorten the lookup, never the following timeout update.
 func (s *Shared) queuedBudget(count, index int, elapsed time.Duration) time.Duration {
 	share := s.renewalBudget(count)
 	limit := min(30*time.Second, s.opts.Lease/10)
@@ -316,8 +346,14 @@ func (s *Shared) maintainGuest(ctx context.Context, id string, budget time.Durat
 		}
 		revision := e.record.revision
 		c := s.opts.Cluster
-		if c.RenewalRemaining(ctx, []string{revision})[revision] > s.opts.Lease-s.opts.RenewInterval*3/4 {
+		remaining := c.RenewalRemaining(ctx, []string{revision})[revision]
+		if remaining > s.opts.Lease-s.opts.RenewInterval*3/4 {
 			return nil
+		}
+		// A healthy guest with a live lease must keep its normal lookup
+		// window even if several unrelated guests have just stalled.
+		if remaining > 0 {
+			budget = max(budget, min(30*time.Second, s.opts.Lease/10))
 		}
 		var renewalErr error
 		cleanup, renewalErr = d.renewEntry(ctx, e, budget)
@@ -389,9 +425,33 @@ func (s *Shared) maintenancePlan(ctx context.Context) (running, cleanup []string
 	// relying on synchronized clocks or rewriting the encrypted journal.
 	if len(active) > 1 {
 		ttl := s.opts.Cluster.RenewalRemaining(ctx, active)
-		sort.SliceStable(running, func(i, j int) bool { return ttl[revisions[running[i]]] < ttl[revisions[running[j]]] })
+		remaining := func(id string) time.Duration { return ttl[revisions[id]] }
+		sort.SliceStable(running, func(i, j int) bool { return remaining(running[i]) < remaining(running[j]) })
+		// Rotate each tied cohort independently. Guests with no successful
+		// update must not face the same stalled lookups at every retry.
+		pass := s.renewalPass.Add(1) - 1
+		for group := running; len(group) > 1; {
+			end := 1
+			for end < len(group) && remaining(group[end]) == remaining(group[0]) {
+				end++
+			}
+			rotateRenewals(group[:end], pass)
+			group = group[end:]
+		}
 	}
 	return running, cleanup, nil
+}
+
+func rotateRenewals(ids []string, pass uint64) {
+	if len(ids) <= renewalWorkers {
+		return
+	}
+	start := int(pass%uint64((len(ids)+renewalWorkers-1)/renewalWorkers)) * renewalWorkers
+	if start > 0 {
+		slices.Reverse(ids[:start])
+		slices.Reverse(ids[start:])
+		slices.Reverse(ids)
+	}
 }
 
 func (s *Shared) maintain(ctx context.Context) {
@@ -428,6 +488,8 @@ func (s *Shared) maintain(ctx context.Context) {
 				pending, err := s.maintainGuest(ctx, job.id, budget)
 				if err != nil {
 					stalled += time.Since(start)
+				} else {
+					stalled = 0
 				}
 				if err != nil && ctx.Err() == nil {
 					log.Warn().Err(err).Str("sandbox_id", job.id).Msg("maintain guest failed")

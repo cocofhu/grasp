@@ -16,14 +16,18 @@ import (
 // Exercise both ends of the queue. Each guest needs two requests to
 // complete a renewal. No paused or cached guests dilute the running count.
 func TestActiveQueueAllowsSerialRenewal(t *testing.T) {
-	testSlowQueue(t, false)
+	testSlowQueue(t, false, 0)
 }
 
 func TestUniformlySlowActiveQueue(t *testing.T) {
-	testSlowQueue(t, true)
+	testSlowQueue(t, true, 0)
 }
 
-func testSlowQueue(t *testing.T, all bool) {
+func TestStalledHeadDoesNotTruncateHealthyRenewals(t *testing.T) {
+	testSlowQueue(t, true, renewalWorkers)
+}
+
+func testSlowQueue(t *testing.T, all bool, blocked int) {
 	t.Helper()
 	p := newLifecycleProvider(t)
 	s := newManualMaintenanceGateway(t, p)
@@ -36,6 +40,12 @@ func testSlowQueue(t *testing.T, all bool) {
 	renewed := make(chan string, 160)
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		id := strings.TrimSuffix(strings.TrimPrefix(r.URL.Path, "/sandboxes/"), "/timeout")
+		for i := 1; i <= blocked; i++ {
+			if id == fmt.Sprintf("guest-%d", i) {
+				<-r.Context().Done()
+				return
+			}
+		}
 		if all || id == "guest-80" || id == "guest-1" {
 			body, err := io.ReadAll(r.Body)
 			if err != nil {
@@ -68,7 +78,8 @@ func testSlowQueue(t *testing.T, all bool) {
 	wait := map[string]bool{"guest-1": true, "guest-80": true}
 	limit := 4 * time.Second
 	if all {
-		for i := 1; i <= 80; i++ {
+		clear(wait)
+		for i := blocked + 1; i <= 80; i++ {
 			wait[fmt.Sprintf("guest-%d", i)] = true
 		}
 		limit = 23 * time.Second
@@ -191,5 +202,28 @@ func TestRenewalOrderTracksJournalRevisions(t *testing.T) {
 	defer p.mu.Unlock()
 	if p.renewed != 3 {
 		t.Fatal("new generation inherited a previous renewal")
+	}
+}
+
+func TestRenewalTiesRotateAcrossPasses(t *testing.T) {
+	s := newManualMaintenanceGateway(t, newLifecycleProvider(t))
+	ctx := t.Context()
+	for i := range 2*renewalWorkers + 1 {
+		if _, err := s.Create(ctx, lifecycleSpec(fmt.Sprintf("queued-%02d", i))); err != nil {
+			t.Fatal(err)
+		}
+	}
+	seen := map[string]bool{}
+	for range 3 {
+		ids, _, err := s.maintenancePlan(ctx)
+		if err != nil || len(ids) != 2*renewalWorkers+1 {
+			t.Fatal("incomplete inventory", err)
+		}
+		for _, id := range ids[:renewalWorkers] {
+			seen[id] = true
+		}
+	}
+	if len(seen) != 2*renewalWorkers+1 {
+		t.Fatal("equal deadlines left some guests without a full attempt")
 	}
 }

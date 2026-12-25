@@ -171,7 +171,9 @@ func (s *SandboxService) RetryReinstallProbes(ctx context.Context) {
 		if ctx.Err() != nil {
 			return false
 		}
-		s.reconcileOne(ctx, id.(string))
+		probe, cancel := context.WithTimeout(ctx, 20*time.Second)
+		s.reconcileOne(probe, id.(string))
+		cancel()
 		return true
 	})
 }
@@ -197,6 +199,14 @@ func (s *SandboxService) recoverReplacement(ctx context.Context, sb *models.Sand
 	spec, err := loadSpec(sb)
 	if ok && err == nil && spec.ReinstallID != "" {
 		generation, err := observer.ReinstallID(ctx, sb.ID)
+		if err == nil && generation != spec.ReinstallID {
+			// Keep the explicit retry path available while waiting for a late
+			// provider commit. Repeated misses must not rewrite the same row.
+			s.deferProbe(sb.ID)
+			if sb.Status == models.StatusError {
+				return false
+			}
+		}
 		if err == nil && generation == spec.ReinstallID {
 			err = s.confirmReplacement(ctx, sb, spec)
 			if err == nil {
@@ -348,6 +358,9 @@ func (s *SandboxService) recreate(life context.Context, id string) {
 	// A failed previous recreation may have left partial exclusive resources.
 	// The durable recovery point remains authoritative until restoration succeeds.
 	if err == nil {
+		err = s.verifyDeleteTarget(ctx)
+	}
+	if err == nil {
 		err = s.drv.Destroy(ctx, id)
 	}
 	if err == nil {
@@ -445,6 +458,9 @@ func (s *SandboxService) stop(ctx context.Context, id string, keep int, ticket s
 		return err
 	}
 	if err := s.checkNamespace(sb); err != nil {
+		return err
+	}
+	if err := s.verifyDeleteTarget(ctx); err != nil {
 		return err
 	}
 	if ticket != "" {
@@ -549,6 +565,9 @@ func (s *SandboxService) destroy(ctx context.Context, id string, retry bool) err
 	if retry && sb.Status != models.StatusDeleting {
 		return nil
 	}
+	if err := s.verifyDeleteTarget(ctx); err != nil {
+		return err
+	}
 	// A failed cold recreation may have allocated resources even though its
 	// release flag still preserves eligibility to retry from the saved spec.
 	// Only a completed stop or an earlier confirmed deletion is exit proof.
@@ -587,6 +606,9 @@ func (s *SandboxService) destroy(ctx context.Context, id string, retry bool) err
 		}
 		return err
 	}
+	if err := s.verifyDeleteTarget(bg); err != nil {
+		return err
+	}
 	if err := s.clearFileStop(bg, sb.ID); err != nil {
 		return err
 	}
@@ -616,6 +638,13 @@ func (s *SandboxService) scanIDs(ctx context.Context, name string, ids []string,
 	defer func() { s.store.C.FinishSweep(ctx, name, last) }()
 	for i := range ids {
 		if ctx.Err() != nil {
+			// Local gateways run the full scan only at startup. Their cursor
+			// starts at zero and subsequent ticks process just the deferred IDs.
+			if s.store.C == nil && name == "observe" {
+				for _, id := range ids[i:] {
+					s.deferProbe(id)
+				}
+			}
 			return
 		}
 		// A shared scan lasts two minutes. Leave time for other workloads

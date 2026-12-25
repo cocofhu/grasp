@@ -372,6 +372,19 @@ func validTemplateRef(value string) bool {
 	return true
 }
 func (d *Driver) refresh(ctx context.Context, r *record) (*driver.Handle, error) {
+	before := r.Phase
+	h, err := d.inspect(ctx, r)
+	if err == nil && r.Phase != before {
+		if err := d.save(r); err != nil {
+			return nil, err
+		}
+	}
+	return h, err
+}
+
+// inspect updates only the supplied snapshot. Inventory never persists a
+// remote observation made after releasing its provider lock.
+func (d *Driver) inspect(ctx context.Context, r *record) (*driver.Handle, error) {
 	// A live VM is not evidence that the previous owner completed bootstrap.
 	// Keep the provider identity for cleanup without promoting the workload.
 	if r.IncompleteCreate {
@@ -407,9 +420,6 @@ func (d *Driver) refresh(ctx context.Context, r *record) (*driver.Handle, error)
 	if s.State == "paused" || s.State == "stopped" {
 		if r.Phase != "paused" {
 			r.Phase, r.LatestSnapshotID = "paused", ""
-			if err := d.save(r); err != nil {
-				return nil, err
-			}
 		}
 		return handle(r, driver.StatusStopped), nil
 	}
@@ -418,9 +428,6 @@ func (d *Driver) refresh(ctx context.Context, r *record) (*driver.Handle, error)
 	}
 	if r.Phase != "running" {
 		r.Phase, r.LatestSnapshotID = "running", ""
-		if err := d.save(r); err != nil {
-			return nil, err
-		}
 	}
 	return handle(r, driver.StatusRunning), nil
 }
@@ -848,9 +855,12 @@ func (d *Driver) renewEntry(ctx context.Context, e *entry, budget time.Duration)
 	if e.record.Phase == "running" {
 		// The journal's EndAt describes creation, not the latest accepted
 		// timeout. Only the live GET in renewLease can report a provider cap.
-		bounded, cancel := context.WithTimeout(ctx, budget)
+		// A backlog can bound a stuck GET, but a responding guest still needs
+		// time for a second network round trip. Bound both by the normal limit.
+		limit := max(budget, min(30*time.Second, d.opts.Lease/10))
+		bounded, cancel := context.WithTimeout(ctx, limit)
 		defer cancel()
-		return e.needsCleanup(), d.renewLease(bounded, e)
+		return e.needsCleanup(), d.renewLease(bounded, e, budget)
 	}
 	return e.needsCleanup(), nil
 }
@@ -888,8 +898,10 @@ func (d *Driver) cleanupEntry(ctx context.Context, e *entry) error {
 	return d.cleanupSnapshots(bounded, &e.record)
 }
 
-func (d *Driver) renewLease(ctx context.Context, e *entry) error {
-	s, err := d.client.Get(ctx, e.record.Provider.ID)
+func (d *Driver) renewLease(ctx context.Context, e *entry, lookupBudget time.Duration) error {
+	lookup, cancel := context.WithTimeout(ctx, lookupBudget)
+	s, err := d.client.Get(lookup, e.record.Provider.ID)
+	cancel()
 	if err != nil {
 		return err
 	}
