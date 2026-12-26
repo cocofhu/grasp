@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 
+	"gopkg.in/yaml.v3"
+
 	"github.com/cocofhu/grasp/internal/buildmanifest"
 	"github.com/cocofhu/grasp/internal/openapi"
 )
@@ -152,19 +154,88 @@ func checkReferenceContract(t *testing.T, name string, schemas object) {
 	}
 }
 
+const coreOnlyManifest = "cmd/gen-plugins/testdata/core-only.yaml"
+
 func TestCoreOnlyProduct(t *testing.T) {
 	minimal, _ := reproducibleProduct(t, "profiles/minimal.yaml")
 	picker := slices.Index(minimal.Plugins, "page-harness")
 	if picker < 0 {
 		t.Fatal("minimal must still include Page Harness")
 	}
-	core, api := reproducibleProduct(t, "cmd/gen-plugins/testdata/core-only.yaml")
+	core, api := reproducibleProduct(t, coreOnlyManifest)
 	want := slices.Delete(minimal.Plugins, picker, picker+1)
 	if len(core.Plugins) != 11 || !slices.Equal(core.Plugins, want) {
 		t.Fatalf("expected the 11 plugins from minimal without Page Harness %v, got %v", want, core.Plugins)
 	}
 	checkWithoutPageHarness(t, core, api)
 	checkMinimalComponents(t, api.Components)
+}
+
+func TestCorePluginsRequired(t *testing.T) {
+	root := coreGeneratorFixture(t)
+	core, err := buildmanifest.Read(root, coreOnlyManifest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Pin the failing dependency independently of the manifests. A different
+	// consumer could still reject the selection if this edge became optional.
+	want := map[string]string{
+		"storage":        `identity -> missing service "storage"`,
+		"code-hosting":   `conversation -> agent -> missing imported plugin "code-hosting"`,
+		"identity":       `conversation -> agent -> missing imported plugin "identity"`,
+		"conversation":   `agent-loop -> missing service "conversation"`,
+		"agent":          `conversation -> missing imported plugin "agent"`,
+		"agent-loop":     `http -> missing imported plugin "agent-loop"`,
+		"sandbox":        `agent-loop -> missing service "sandbox"`,
+		"projects":       `conversation -> missing imported plugin "projects"`,
+		"preview-expose": `agent-loop -> sandbox -> mcp -> missing service "preview-expose"`,
+		"mcp":            `agent-loop -> sandbox -> missing service "mcp"`,
+		"http":           "identity adapter needs http",
+	}
+	if len(core.Plugins) != len(want) {
+		t.Fatalf("expected %d core plugins, got %v", len(want), core.Plugins)
+	}
+	for i, name := range core.Plugins {
+		t.Run(name, func(t *testing.T) {
+			without := core
+			without.Plugins = slices.Concat(core.Plugins[:i], core.Plugins[i+1:])
+			data, err := yaml.Marshal(without)
+			if err != nil {
+				t.Fatal(err)
+			}
+			const reduced = "without.yaml"
+			fixture(t, root, reduced, string(data))
+			err = run(root, reduced, false)
+			if diagnostic := want[name]; diagnostic == "" || err == nil || !strings.HasSuffix(err.Error(), diagnostic) {
+				t.Fatalf("without %s: want %q, got %v", name, diagnostic, err)
+			}
+		})
+	}
+	if err := run(root, coreOnlyManifest, false); err != nil {
+		t.Fatalf("restored core selection: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(root, "cmd/grasp/plugins_gen.go")); err != nil {
+		t.Fatalf("missing generated core registry: %v", err)
+	}
+}
+
+// Run the real generator, including successful writes, outside the checkout.
+func coreGeneratorFixture(t *testing.T) string {
+	t.Helper()
+	root := t.TempDir()
+	for _, file := range []string{"go.mod", "go.sum", "architecture.json", coreOnlyManifest} {
+		data, err := os.ReadFile(filepath.Join("../..", file))
+		if err != nil {
+			t.Fatal(err)
+		}
+		fixture(t, root, file, string(data))
+	}
+	for _, dir := range []string{"cmd/grasp/config", "kernel", "plugins", "sandbox-gateway/link"} {
+		if err := os.CopyFS(filepath.Join(root, dir), os.DirFS(filepath.Join("../..", dir))); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return root
 }
 
 func TestPageHarnessCanBeOmittedWithWeb(t *testing.T) {
