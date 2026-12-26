@@ -4,6 +4,8 @@ All notable public-release changes are documented here.
 
 ## Unreleased
 
+- 新产品可单独选择 `ssh-gateway` 插件。SSH 监听配置移至 `plugins.ssh-gateway`，沿用 `GRASP_SSH_GATEWAY_*` 环境变量，默认关闭。`minimal` 保留账户公钥管理，不包含 SSH 监听器。
+
 - 直连预览无法申请嵌入票据时，启动面板仍显示应用地址和打开按钮，不再提示可附带 Agent 对话和取点。
 
 - 只有同时选用 Web 和 Page Harness 的产品才提供预览聊天抽屉、嵌入页及其接口。其他组合仍可代理应用预览，单独选用 Page Harness 时仍提供取点脚本。

@@ -24,7 +24,6 @@ type GitHubConfig = agent.GitHubConfig
 type SecurityConfig = agent.SecurityConfig
 type EngineConfig = execution.EngineConfig
 type SandboxConfig = sandbox.SandboxConfig
-type SSHGatewayConfig = sandbox.SSHGatewayConfig
 type RunnerConfig = sandbox.RunnerConfig
 type AuthConfig = identity.AuthConfig
 type PreviewConfig = preview.PreviewConfig

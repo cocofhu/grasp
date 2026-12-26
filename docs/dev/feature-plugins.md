@@ -55,6 +55,7 @@ sandbox-gateway/                  独立发布的 Runner、Runtime 和连接协�
 | [agent](../../plugins/agent/README.md) | Agent 目录、凭据、模型绑定与工具授权 |
 | [projects](../../plugins/projects/README.md) | 仓库、项目、多仓工作区与独立快照 |
 | [sandbox](../../plugins/sandbox/README.md) | 共享沙箱、网关、运行时和恢复 |
+| [ssh-gateway](../../plugins/ssh-gateway/README.md) | 本地 IDE 和终端的 SSH 监听、验证与连接清理 |
 | [conversation](../../plugins/conversation/README.md) | 会话、消息、队列、租约、回执和事件 |
 | [redis](../../plugins/redis/README.md) | 可选的跨节点通知与轮询 |
 | [agent-loop](../../plugins/agent-loop/README.md) | 轮次执行、任务交接与会话分配查询 |
@@ -74,12 +75,12 @@ sandbox-gateway/                  独立发布的 Runner、Runtime 和连接协�
 
 | Profile | 插件数 | MCP 工具绑定 | Web | 引用来源 | 工作区改动 | Redis 支持 |
 | --- | ---: | ---: | --- | --- | --- | --- |
-| full | 19 | 15 | 有 | 会话、产物、GitHub | 有 | 可选 |
-| headless | 18 | 15 | 无 | 会话、产物、GitHub | 有 | 可选 |
-| development | 18 | 15 | 有 | 会话、产物 | 有 | 无 |
+| full | 20 | 15 | 有 | 会话、产物、GitHub | 有 | 可选 |
+| headless | 19 | 15 | 无 | 会话、产物、GitHub | 有 | 可选 |
+| development | 19 | 15 | 有 | 会话、产物 | 有 | 无 |
 | minimal | 13 | 6 | 无 | 无 | 无 | 无 |
 
-`full`、`development` 和 `headless` 选择 Desktop Browser。`minimal` 和[无桌面测试清单](../../cmd/gen-plugins/testdata/without-desktop-browser.yaml)保留应用预览，移除桌面服务和六个入口。
+`full`、`development` 和 `headless` 选择 Desktop Browser 和 SSH Gateway。`minimal` 保留账户公钥管理，移除 SSH 监听器及其配置。`minimal` 和[无桌面测试清单](../../cmd/gen-plugins/testdata/without-desktop-browser.yaml)保留应用预览，移除桌面服务和六个入口。
 
 四个产品默认包含 [Page Harness](../../plugins/page-harness/README.md)，它与 Web 可以独立裁剪。[无工具栏的测试清单](../../cmd/gen-plugins/testdata/without-page-harness.yaml) 保留 Web 和预览代理。[产品选择](../../internal/buildmanifest/manifest.go) 将 Web 与 Page Harness 同时入选的结果写入 [Gin 挂载表](../../plugins/http/router/mounts_gen.go) 和[浏览器清单](../../web/src/plugins/selection.generated.ts)。只有此时才装配 Page Harness 的 `embed` 部分，挂载嵌入路由、发布嵌入页并为直接预览申请聊天抽屉票据。新库随该部分创建 `embed_tickets` 和 `embed_sessions` 两张表。单独选中 Page Harness 时，取点只在预览页显示元素路径。
 

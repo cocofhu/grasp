@@ -14,6 +14,7 @@ import (
 	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
 	installationapi "github.com/cocofhu/grasp/plugins/identity/installation/api"
 	mcp "github.com/cocofhu/grasp/plugins/mcp/host"
+	"github.com/cocofhu/grasp/plugins/sandbox/api/sshaccess"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 	"github.com/cocofhu/grasp/plugins/sandbox/manager/resident"
 	sandboxrecords "github.com/cocofhu/grasp/plugins/sandbox/records/api/storage"
@@ -48,6 +49,7 @@ type Inputs struct {
 
 type Outputs struct {
 	ExecutionResidents sandboxrecords.ExecutionResidents
+	SSHSessions        func() sshaccess.Sessions `cap:"sandbox.ssh-sessions"`
 	Bundles            *gateway.BundleStore
 	Logins             *runtime.CodexLoginHub `cap:"sandbox.codex-notifier"`
 	ConfigureGateway   func()
@@ -67,9 +69,11 @@ func Register(_ registry.Env, in Inputs) (Outputs, error) {
 	logins := runtime.NewCodexLoginHub(in.Logins)
 	records := sandboxrecords.NewRecords(in.DB)
 	var manager *gateway.Manager
+	var sessions sshaccess.Sessions
 	return Outputs{
 		Manager:            func() *gateway.Manager { return manager },
 		ExecutionResidents: records,
+		SSHSessions:        func() sshaccess.Sessions { return sessions },
 		Bundles:            bundles, Logins: logins,
 		// Publish process defaults only after all server plugins have started.
 		ConfigureGateway: func() {
@@ -82,6 +86,7 @@ func Register(_ registry.Env, in Inputs) (Outputs, error) {
 			manager = in.newManager(client, installationID, bundles, bundle, key, records.DataPlanePassword)
 			service := in.newResidents(manager)
 			service.SetCodexLogins(logins)
+			sessions = service
 			return service
 		},
 		// Feature callbacks and idle policy must be bound before reconciliation.

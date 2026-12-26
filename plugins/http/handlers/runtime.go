@@ -13,8 +13,8 @@ import (
 	previewapi "github.com/cocofhu/grasp/plugins/preview/api"
 )
 
-// Runtime supplies the ports available only after project recovery and SSH
-// startup. SSH keys remain available when the optional gateway is disabled.
+// Runtime supplies the ports available only after project recovery.
+// SSH keys remain available when the optional gateway is disabled.
 type Runtime struct {
 	Sandbox         ports.Sandbox
 	Projects        ProjectRoutes
@@ -23,7 +23,6 @@ type Runtime struct {
 	Shutdown        ports.Shutdown
 	Maintenance     func(context.Context, bool) (map[string]any, error)
 	SSHKeys         identityapi.SSHKeys
-	SSHGateway      *SSHGatewayInfo
 	PublicAdvertise string
 }
 
@@ -87,7 +86,7 @@ func (h *Handlers) BindRuntime(r Runtime) error {
 	h.Conversation = r.Conversation
 	h.Preview = r.Preview
 	h.Shutdown, h.Maintenance = r.Shutdown, r.Maintenance
-	h.SSHKeys, h.SSHGateway = r.SSHKeys, r.SSHGateway
+	h.SSHKeys = r.SSHKeys
 	h.PublicAdvertise = r.PublicAdvertise
 	h.runtimeBound = true
 	return nil

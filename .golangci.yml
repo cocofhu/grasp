@@ -97,7 +97,7 @@ linters:
               desc: Platform code cannot depend on Agent orchestration.
             - pkg: github.com/cocofhu/grasp/internal/services
               desc: Platform code cannot depend on domain or application services.
-            - pkg: github.com/cocofhu/grasp/plugins/sandbox/ssh
+            - pkg: github.com/cocofhu/grasp/plugins/ssh-gateway
               desc: Platform code cannot depend on the SSH entry point.
             - pkg: github.com/cocofhu/grasp/plugins/usage
               desc: Platform code cannot depend on the tokenledger module.

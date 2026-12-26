@@ -60,7 +60,7 @@ func startKnowledgeServer(t *testing.T, caps *grants.AgentCapabilities) (*instal
 		t.Fatal(err)
 	}
 	t.Cleanup(project.close)
-	runtime := project.httpRuntime(cfg, lifecycle.NewCoordinator(shutdownHTTPTimeout), core.Identity.Service.SSHKeys, nil)
+	runtime := project.httpRuntime(cfg, lifecycle.NewCoordinator(shutdownHTTPTimeout), core.Identity.Service.SSHKeys)
 	router, err := core.Http.Router(runtime)
 	if err != nil {
 		t.Fatal(err)

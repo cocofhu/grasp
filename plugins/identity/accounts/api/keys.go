@@ -27,6 +27,17 @@ type SSHIdentity struct {
 	Fingerprint string
 }
 
+// SSHPolicy is the gateway policy applied to one authorization check.
+type SSHPolicy struct {
+	AdminsOnly bool
+}
+
 type SSHKeyAuthorizer interface {
-	AuthorizeSSHKey(ctx context.Context, fingerprint, canonicalPublicKey string) (SSHIdentity, error)
+	AuthorizeSSHKey(ctx context.Context, fingerprint, canonicalPublicKey string, policy *SSHPolicy) (SSHIdentity, error)
+}
+
+// SSHGatewayKeys shares revocation notifications with the same authorizer.
+type SSHGatewayKeys interface {
+	SSHKeyAuthorizer
+	SetRevokeHook(func(fingerprint string))
 }
