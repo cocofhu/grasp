@@ -139,8 +139,6 @@ func loadRuntime(host *registry.Host, boot config.Bootstrap, out services) (runt
 			Embedding:           out.Identity.Embedding,
 			Catalog:             out.Agent.Catalog,
 			Credentials:         out.Agent.Credentials,
-			GitHubDevice:        out.Agent.GitHubDevice,
-			CodexDevice:         out.Agent.CodexDevice,
 			Shared:              out.Agent.Shared,
 			ModelConnections:    out.Agent.ModelConnections,
 			ModelConfigurations: out.Agent.ModelConfigurations,
@@ -299,6 +297,8 @@ func loadFeatures(host *registry.Host, boot config.Bootstrap, out services, resu
 		routes.Usage.Ledger = out.Usage.Ledger
 		routes.Usage.Pricing = out.Identity.Pricing
 		routes.Agent.Catalog = out.Agent.Catalog
+		routes.Agent.GitHubDevice = out.Agent.GitHubDevice
+		routes.Agent.CodexDevice = out.Agent.CodexDevice
 		routes.Projects.Repositories = out.Projects.Repositories
 		routes.Conversation.PlatformStatus = out.Conversation.PlatformStatus
 		return nil

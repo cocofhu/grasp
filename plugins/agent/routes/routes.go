@@ -6,6 +6,7 @@ import (
 
 	agentapi "github.com/cocofhu/grasp/plugins/agent/catalog/api"
 	cataloghttp "github.com/cocofhu/grasp/plugins/agent/catalog/httpapi"
+	deviceapi "github.com/cocofhu/grasp/plugins/agent/credentials/api/device"
 	credentialhttp "github.com/cocofhu/grasp/plugins/agent/credentials/httpapi"
 	modelconfighttp "github.com/cocofhu/grasp/plugins/agent/modelconfig/httpapi"
 )
@@ -22,7 +23,7 @@ type CredentialHandlers interface {
 	RemoveCredential(*gin.Context)
 	RevokeCredential(*gin.Context)
 	UpdateCredential(*gin.Context)
-	CredentialDeviceRouteConfig() credentialhttp.DeviceConfig
+	CredentialTransport() credentialhttp.Transport
 }
 
 type InstallationHandlers interface {
@@ -54,6 +55,8 @@ type Inputs struct {
 		agentapi.Profiles
 		agentapi.Workspace
 	} `cap:"agent.catalog"`
+	GitHubDevice deviceapi.GitHubDeviceFlow
+	CodexDevice  deviceapi.CodexDeviceFlow
 }
 
 func Mount(g Groups, h Handlers, in Inputs) {
@@ -70,7 +73,7 @@ func Mount(g Groups, h Handlers, in Inputs) {
 	api.POST("/installation/bootstrap-onboarding", h.BootstrapOnboarding)
 	api.GET("/installation/credentials", h.ListCredentials)
 	api.POST("/installation/credentials", h.CreateCredential)
-	credentialhttp.RegisterDeviceRoutes(api, h.CredentialDeviceRouteConfig())
+	credentialhttp.RegisterDeviceRoutes(api, h.CredentialTransport(), in.GitHubDevice, in.CodexDevice)
 	api.PUT("/installation/credentials/:credentialId", h.UpdateCredential)
 	api.PATCH("/installation/credentials/:credentialId", h.UpdateCredential)
 	api.DELETE("/installation/credentials/:credentialId", h.ClearCredential)

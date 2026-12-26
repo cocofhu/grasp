@@ -6,7 +6,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
-	"sync/atomic"
 	"testing"
 	"time"
 
@@ -21,18 +20,24 @@ func codexTestJWT(claims map[string]any) string {
 	return "e30." + base64.RawURLEncoding.EncodeToString(body) + ".sig"
 }
 
-func newDeviceOpenAI(t *testing.T, authorized *atomic.Bool, disabled bool) *httptest.Server {
+func newDeviceOpenAI(t *testing.T, provider *deviceProvider) *httptest.Server {
 	t.Helper()
 	mux := http.NewServeMux()
 	mux.HandleFunc("/api/accounts/deviceauth/usercode", func(w http.ResponseWriter, _ *http.Request) {
-		if disabled {
+		provider.starts.Add(1)
+		if provider.disabled {
 			http.NotFound(w, nil)
 			return
 		}
 		_ = json.NewEncoder(w).Encode(map[string]any{"device_auth_id": "dev-secret", "user_code": "WXYZ-0000", "interval": "5"})
 	})
 	mux.HandleFunc("/api/accounts/deviceauth/token", func(w http.ResponseWriter, _ *http.Request) {
-		if !authorized.Load() {
+		if provider.pollError != "" {
+			w.WriteHeader(http.StatusBadRequest)
+			_ = json.NewEncoder(w).Encode(map[string]string{"error": provider.pollError})
+			return
+		}
+		if !provider.authorized.Load() {
 			w.WriteHeader(http.StatusForbidden)
 			return
 		}
@@ -70,12 +75,12 @@ func TestCodexDeviceRoutesSignIn(t *testing.T) {
 	setSecretsKey(t)
 	hn := newHarness(t)
 	hn.h.Credentials = lifecycletest.NewCredentialService(hn.db, modelconfig.DeleteConnectionsForCredential)
-	var authorized atomic.Bool
-	api := newDeviceOpenAI(t, &authorized, false)
+	var provider deviceProvider
+	api := newDeviceOpenAI(t, &provider)
 	svc := credential.NewCodexDeviceFlow(hn.credentials(), api.URL)
 	clock := time.Now()
 	svc.SetClock(func() time.Time { return clock })
-	hn.h.CodexDevice = svc
+	hn.useDeviceFlows(nil, svc)
 
 	if w := hn.do(http.MethodGet, "/api/installation/credentials/codex/device", nil); !strings.Contains(w.Body.String(), `"enabled":true`) {
 		t.Fatalf("status %s", w.Body.String())
@@ -94,7 +99,7 @@ func TestCodexDeviceRoutesSignIn(t *testing.T) {
 	if w := hn.do(http.MethodPost, poll, nil); !strings.Contains(w.Body.String(), `"status":"pending"`) {
 		t.Fatalf("pending %s", w.Body.String())
 	}
-	authorized.Store(true)
+	provider.authorized.Store(true)
 	clock = clock.Add(6 * time.Second)
 	w = hn.do(http.MethodPost, poll, nil)
 	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"status":"success"`) || strings.Contains(w.Body.String(), "rt-handler-secret") {
@@ -119,9 +124,8 @@ func TestCodexDeviceRoutesNotEnabledAndUpstream(t *testing.T) {
 	setSecretsKey(t)
 	hn := newHarness(t)
 	hn.h.Credentials = lifecycletest.NewCredentialService(hn.db, modelconfig.DeleteConnectionsForCredential)
-	var authorized atomic.Bool
-	api := newDeviceOpenAI(t, &authorized, true)
-	hn.h.CodexDevice = credential.NewCodexDeviceFlow(hn.credentials(), api.URL)
+	api := newDeviceOpenAI(t, &deviceProvider{disabled: true})
+	hn.useDeviceFlows(nil, credential.NewCodexDeviceFlow(hn.credentials(), api.URL))
 	w := hn.do(http.MethodPost, "/api/installation/credentials/codex/device", map[string]any{"name": "x"})
 	if w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), `"code":"codex_device_not_enabled"`) {
 		t.Fatalf("not enabled=%d %s", w.Code, w.Body.String())
@@ -165,7 +169,7 @@ func TestCodexDeviceRoutesUpstreamDisconnect(t *testing.T) {
 				_ = conn.Close()
 			}))
 			t.Cleanup(api.Close)
-			hn.h.CodexDevice = credential.NewCodexDeviceFlow(hn.credentials(), api.URL)
+			hn.useDeviceFlows(nil, credential.NewCodexDeviceFlow(hn.credentials(), api.URL))
 			w := hn.do(http.MethodPost, "/api/installation/credentials/codex/device", map[string]any{"name": "ChatGPT"})
 			if w.Code != http.StatusBadGateway || !strings.Contains(w.Body.String(), `"code":"codex_sign_in_upstream_failed"`) {
 				t.Fatalf("%s: upstream=%d %s", failure, w.Code, w.Body.String())
