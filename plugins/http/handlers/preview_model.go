@@ -11,6 +11,7 @@ import (
 	"github.com/cocofhu/grasp/plugins/agent/catalog/api/clicatalog"
 	modelconfigapi "github.com/cocofhu/grasp/plugins/agent/modelconfig/api"
 	"github.com/cocofhu/grasp/plugins/agent/modelconfig/api/modelrouting"
+	"github.com/cocofhu/grasp/plugins/http/mount"
 )
 
 func writeModelCatalogUnavailable(c *gin.Context, cause error) {
@@ -79,7 +80,7 @@ func (h *Handlers) writePreviewModelCatalog(c *gin.Context, agent agentapi.Agent
 }
 
 func (h *Handlers) ConversationEmbedModelCatalog(c *gin.Context) {
-	row, err := h.Conversation.SessionRecord(c.Param("id"), c.GetString(conversationEmbedUserKey))
+	row, err := h.Conversation.SessionRecord(c.Param("id"), c.GetString(mount.DrawerUserKey))
 	if err != nil {
 		writePublicServiceError(c, http.StatusInternalServerError, err)
 		return

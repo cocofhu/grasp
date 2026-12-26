@@ -81,13 +81,13 @@ sandbox-gateway/                  独立发布的 Runner、Runtime 和连接协�
 
 `full`、`development` 和 `headless` 选择 Desktop Browser。`minimal` 和[无桌面测试清单](../../cmd/gen-plugins/testdata/without-desktop-browser.yaml)保留应用预览，移除桌面服务和六个入口。
 
-四个产品默认包含 [Page Harness](../../plugins/page-harness/README.md)，它与 Web 可以独立裁剪。[无工具栏的测试清单](../../cmd/gen-plugins/testdata/without-page-harness.yaml) 保留 Web 和预览代理。[产品选择](../../cmd/gen-plugins/product.go) 将 Web 与 Page Harness 同时入选的结果写入 [Gin 挂载表](../../plugins/http/router/mounts_gen.go) 和[浏览器清单](../../web/src/plugins/selection.generated.ts)。只有此时才挂载嵌入路由、发布嵌入页并为直接预览申请聊天抽屉票据。
+四个产品默认包含 [Page Harness](../../plugins/page-harness/README.md)，它与 Web 可以独立裁剪。[无工具栏的测试清单](../../cmd/gen-plugins/testdata/without-page-harness.yaml) 保留 Web 和预览代理。[产品选择](../../internal/buildmanifest/manifest.go) 将 Web 与 Page Harness 同时入选的结果写入 [Gin 挂载表](../../plugins/http/router/mounts_gen.go) 和[浏览器清单](../../web/src/plugins/selection.generated.ts)。只有此时才装配 Page Harness 的 `embed` 部分，挂载嵌入路由、发布嵌入页并为直接预览申请聊天抽屉票据。新库随该部分创建 `embed_tickets` 和 `embed_sessions` 两张表。单独选中 Page Harness 时，取点只在预览页显示元素路径。
 
 | 构建清单 | Web | Page Harness | 嵌入操作数 | 应用代理 | `GET /preview-pick.js` |
 | --- | --- | --- | ---: | --- | --- |
 | `full` | 有 | 有 | 21 | 有 | 200 |
 | `without-page-harness` | 有 | 无 | 0 | 有 | 404 |
-| `headless` | 无 | 有 | 0 | 有 | 200 |
+| `headless`、`minimal` | 无 | 有 | 0 | 有 | 200 |
 | `core-only` | 无 | 无 | 0 | 有 | 404 |
 
 [诊断命令](../../cmd/doctor/main.go) 和服务端使用同一份构建选择。`doctor --run-demo` 始终验证沙箱创建和清理。构建未选择 Artifact 时会打印跳过隔离检查的原因，选中后诊断端点返回 404 会导致检查失败。
@@ -209,8 +209,8 @@ type Outputs struct {
 | 阶段 | 选择条件与完整产品的注册顺序 | 何时执行 |
 | --- | --- | --- |
 | 基础服务 | `service: true`。Storage、Code Hosting、Identity、Redis、Agent、Projects、Conversation | [openServices](../../cmd/grasp/services_gen.go) 逐个注册并启动。`grasp init` 到此为止，随后释放资源。 |
-| 节点 | `server: true` 且未标记 `service` 或 `extension`。MCP、Sandbox、Agent Loop、Preview、HTTP、Page Harness、Web | Runner 就绪后，[loadRuntime](../../cmd/grasp/plugins_gen.go) 注册节点插件。MCP 和 HTTP 共同使用 Preview 提供的服务。 |
-| 项目功能 | `extension: true`。Artifact、Reference、Workspace Changes | 节点注册后、启动前，[loadFeatures](../../cmd/grasp/plugins_gen.go) 注册功能及所选来源，随后连接各插件的输出，安装 MCP 工具并填充 HTTP 路由输入。 |
+| 节点 | `server: true` 且未标记 `service` 或 `extension`。MCP、Sandbox、Agent Loop、Preview、HTTP、Web | Runner 就绪后，[loadRuntime](../../cmd/grasp/plugins_gen.go) 注册节点插件。MCP 和 HTTP 共同使用 Preview 提供的服务。 |
+| 项目功能 | `extension: true`。Artifact、Reference、Workspace Changes、Page Harness | 节点注册后、启动前，[loadFeatures](../../cmd/grasp/plugins_gen.go) 注册功能及所选来源，随后连接各插件的输出，安装 MCP 工具并填充 HTTP 路由输入。 |
 
 每个插件只在一个阶段注册。各阶段都能使用 [Bootstrap](../../cmd/grasp/config/bootstrap.go)、前面阶段及本阶段前序插件的输出。`Options` 只传给声明它的基础服务。缺少必需输入、重复提供、依赖成环或提前依赖后续阶段都会让生成失败。可选依赖一旦入选也要遵守阶段顺序。
 

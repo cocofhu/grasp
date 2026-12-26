@@ -14,6 +14,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"gopkg.in/yaml.v3"
+	"gorm.io/gorm"
 
 	"github.com/cocofhu/grasp/internal/buildmanifest"
 	"github.com/cocofhu/grasp/internal/databasetest"
@@ -29,6 +30,15 @@ func newPlatform(h *handlers.Handlers, trustedProxies []string) *gin.Engine {
 	return RouteInputs{}.platform(h, trustedProxies)
 }
 
+func installPicker(t *testing.T, h *handlers.Handlers, db *gorm.DB) {
+	t.Helper()
+	if picker := plugintest.Assemble(t, db).PageHarness; picker != nil {
+		if err := h.InstallPageHarness(*picker); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
 func TestRoutesContract(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	db, err := databasetest.OpenSQLiteTest(filepath.Join(t.TempDir(), "routes.db"))
@@ -36,6 +46,7 @@ func TestRoutesContract(t *testing.T) {
 		t.Fatal(err)
 	}
 	h := &handlers.Handlers{Projects: projects.New(db, nil, nil, nil), Auth: &auth.HTTP{}}
+	installPicker(t, h, db)
 	routes := newPlatform(h, nil).Routes()
 
 	prefixes := routeContractPrefixes(t)
@@ -136,6 +147,7 @@ func checkRouteOwners(t *testing.T, owners []buildmanifest.Plugin, h *handlers.H
 		api := r.Group("/api")
 		g := mount.Groups{Public: r, API: api, Conversation: api.Group("/conversations/:id")}
 		if embedEnabled {
+			g.Drawer = h.Embed
 			g.Embed = r.Group("/embed-api/conversations/:sessionId")
 		}
 		return g

@@ -45,6 +45,6 @@ func mountRoutes(groups func(string) mount.Groups, h *handlers.Handlers, inputs 
 	routes_reference.Mount(groups("reference").WithParts("conversation", "github", "artifact"), h, inputs.Reference)
 	routes_workspace_changes.Mount(groups("workspace-changes"), h, inputs.WorkspaceChanges)
 	routes_desktop_browser.Mount(groups("desktop-browser"), h, inputs.DesktopBrowser)
-	routes_page_harness.Mount(groups("page-harness"), h)
+	routes_page_harness.Mount(groups("page-harness").WithParts("embed"), h)
 	routes_web.Mount(groups("web"), h)
 }

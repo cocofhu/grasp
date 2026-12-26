@@ -12,13 +12,16 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"net/http"
 	"strings"
 	"time"
 
 	"gorm.io/gorm"
 
-	shareapi "github.com/cocofhu/grasp/plugins/identity/share/api"
-	sharestore "github.com/cocofhu/grasp/plugins/identity/share/internal/store"
+	apperr "github.com/cocofhu/grasp/kernel/errors"
+	identitycodes "github.com/cocofhu/grasp/plugins/identity/api/errcodes"
+	embedapi "github.com/cocofhu/grasp/plugins/page-harness/embed/api"
+	"github.com/cocofhu/grasp/plugins/page-harness/embed/internal/store"
 	"github.com/cocofhu/grasp/plugins/storage/database"
 )
 
@@ -32,16 +35,13 @@ const (
 )
 
 var (
-	ErrInvalid = errors.New("invalid embed claims")
+	errUnavailable = apperr.New(http.StatusServiceUnavailable, identitycodes.EmbedUnavailable, "embed unavailable", nil)
+	errInvalid     = errors.New("invalid embed claims")
+	errSpent       = apperr.Wrap(embedapi.ErrEmbedTicketSpent, http.StatusUnauthorized, identitycodes.EmbedTicketInvalid, "The preview ticket is invalid or has expired. Reopen the preview", nil)
 )
 
-// Claims is what a ticket or session is bound to.
-type Claims struct {
-	Kind        shareapi.EmbedKind
-	SessionID   string
-	Username    string
-	GraspOrigin string
-	ExpiresAt   time.Time
+func issueFailure(err error) error {
+	return apperr.Wrap(err, http.StatusInternalServerError, identitycodes.EmbedTicketFailed, "The embedded preview ticket could not be issued", nil)
 }
 
 type Store struct {
@@ -83,26 +83,26 @@ func IsSessionToken(s string) bool {
 	return ok && validSecretShape(secret)
 }
 
-func validClaims(c Claims) bool {
-	return c.Kind == shareapi.EmbedConversation && strings.TrimSpace(c.SessionID) != "" && strings.TrimSpace(c.Username) != ""
+func validClaims(c embedapi.EmbedClaims) bool {
+	return c.Kind == embedapi.EmbedConversation && strings.TrimSpace(c.SessionID) != "" && strings.TrimSpace(c.Username) != ""
 }
 
 // IssueTicket mints a one-shot ticket. GraspOrigin is the browser-facing
 // origin the drawer must be loaded from.
-func (s *Store) IssueTicket(c Claims) (string, time.Time, error) {
-	if s == nil || s.db.For(context.Background()) == nil {
-		return "", time.Time{}, errors.New("embed store unavailable")
+func (s *Store) IssueTicket(ctx context.Context, c embedapi.EmbedClaims) (string, time.Time, error) {
+	if s == nil || s.db.For(ctx) == nil {
+		return "", time.Time{}, errUnavailable
 	}
 	if !validClaims(c) || strings.TrimSpace(c.GraspOrigin) == "" {
-		return "", time.Time{}, ErrInvalid
+		return "", time.Time{}, issueFailure(errInvalid)
 	}
 	ticket, err := newSecret()
 	if err != nil {
-		return "", time.Time{}, err
+		return "", time.Time{}, issueFailure(err)
 	}
 	now := s.now()
 	exp := now.Add(TicketTTL)
-	row := sharestore.EmbedTicket{
+	row := store.EmbedTicket{
 		TicketHash:  hashSecret(ticket),
 		Kind:        c.Kind,
 		SessionID:   strings.TrimSpace(c.SessionID),
@@ -110,20 +110,20 @@ func (s *Store) IssueTicket(c Claims) (string, time.Time, error) {
 		GraspOrigin: strings.TrimRight(strings.TrimSpace(c.GraspOrigin), "/"),
 		ExpiresAt:   exp,
 	}
-	err = s.db.For(context.Background()).Transaction(func(tx *gorm.DB) error {
-		if err := tx.Where("expires_at <= ?", now).Delete(&sharestore.EmbedTicket{}).Error; err != nil {
+	err = s.db.For(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := tx.Where("expires_at <= ?", now).Delete(&store.EmbedTicket{}).Error; err != nil {
 			return err
 		}
 		return tx.Create(&row).Error
 	})
 	if err != nil {
-		return "", time.Time{}, err
+		return "", time.Time{}, issueFailure(err)
 	}
 	return ticket, exp, nil
 }
 
-func ticketClaims(row sharestore.EmbedTicket) *Claims {
-	return &Claims{
+func ticketClaims(row store.EmbedTicket) *embedapi.EmbedClaims {
+	return &embedapi.EmbedClaims{
 		Kind:        row.Kind,
 		SessionID:   row.SessionID,
 		Username:    row.Username,
@@ -134,12 +134,12 @@ func ticketClaims(row sharestore.EmbedTicket) *Claims {
 
 // PeekTicket returns the claims of an unexpired, unconsumed ticket without
 // consuming it. The sandbox uses it to learn which origin serves the drawer.
-func (s *Store) PeekTicket(ticket string) (*Claims, bool) {
-	if s == nil || s.db.For(context.Background()) == nil || !ValidTicketShape(ticket) {
+func (s *Store) PeekTicket(ctx context.Context, ticket string) (*embedapi.EmbedClaims, bool) {
+	if s == nil || s.db.For(ctx) == nil || !ValidTicketShape(ticket) {
 		return nil, false
 	}
-	var row sharestore.EmbedTicket
-	err := s.db.For(context.Background()).Where("ticket_hash = ? AND consumed_at IS NULL AND expires_at > ?", hashSecret(ticket), s.now()).
+	var row store.EmbedTicket
+	err := s.db.For(ctx).Where("ticket_hash = ? AND consumed_at IS NULL AND expires_at > ?", hashSecret(ticket), s.now()).
 		First(&row).Error
 	if err != nil {
 		return nil, false
@@ -151,44 +151,44 @@ func (s *Store) PeekTicket(ticket string) (*Claims, bool) {
 	return claims, true
 }
 
-func redeemTicketTx(tx *gorm.DB, ticket string, now time.Time) (*Claims, error) {
+func redeemTicketTx(tx *gorm.DB, ticket string, now time.Time) (*embedapi.EmbedClaims, error) {
 	h := hashSecret(ticket)
-	res := tx.Model(&sharestore.EmbedTicket{}).
+	res := tx.Model(&store.EmbedTicket{}).
 		Where("ticket_hash = ? AND consumed_at IS NULL AND expires_at > ?", h, now).
 		Update("consumed_at", now)
 	if res.Error != nil {
 		return nil, res.Error
 	}
 	if res.RowsAffected != 1 {
-		return nil, shareapi.ErrEmbedTicketSpent
+		return nil, embedapi.ErrEmbedTicketSpent
 	}
-	var row sharestore.EmbedTicket
+	var row store.EmbedTicket
 	if err := tx.Where("ticket_hash = ?", h).First(&row).Error; err != nil {
 		return nil, err
 	}
 	claims := ticketClaims(row)
 	if !validClaims(*claims) || claims.GraspOrigin == "" {
-		return nil, shareapi.ErrEmbedTicketSpent
+		return nil, embedapi.ErrEmbedTicketSpent
 	}
 	return claims, nil
 }
 
 // ExchangeTicket redeems a ticket and mints its drawer token in one
 // transaction, so a failed insert leaves the ticket redeemable.
-func (s *Store) ExchangeTicket(ticket string) (*Claims, string, time.Time, error) {
-	if s == nil || s.db.For(context.Background()) == nil {
-		return nil, "", time.Time{}, errors.New("embed store unavailable")
+func (s *Store) ExchangeTicket(ctx context.Context, ticket string) (*embedapi.EmbedClaims, string, time.Time, error) {
+	if s == nil || s.db.For(ctx) == nil {
+		return nil, "", time.Time{}, errUnavailable
 	}
 	if !ValidTicketShape(ticket) {
-		return nil, "", time.Time{}, shareapi.ErrEmbedTicketSpent
+		return nil, "", time.Time{}, errSpent
 	}
 	var (
-		claims *Claims
+		claims *embedapi.EmbedClaims
 		token  string
 		exp    time.Time
 	)
 	now := s.now()
-	err := s.db.For(context.Background()).Transaction(func(tx *gorm.DB) error {
+	err := s.db.For(ctx).Transaction(func(tx *gorm.DB) error {
 		c, err := redeemTicketTx(tx, ticket, now)
 		if err != nil {
 			return err
@@ -197,30 +197,30 @@ func (s *Store) ExchangeTicket(ticket string) (*Claims, string, time.Time, error
 		token, exp, err = createSessionTx(tx, *c, now)
 		return err
 	})
+	if errors.Is(err, embedapi.ErrEmbedTicketSpent) {
+		return nil, "", time.Time{}, errSpent
+	}
 	if err != nil {
-		return nil, "", time.Time{}, err
+		return nil, "", time.Time{}, apperr.Wrap(err, http.StatusInternalServerError, identitycodes.EmbedSessionFailed, "The embedded session could not be opened", nil)
 	}
 	return claims, token, exp, nil
 }
 
-func createSessionTx(tx *gorm.DB, c Claims, now time.Time) (string, time.Time, error) {
-	if !validClaims(c) {
-		return "", time.Time{}, ErrInvalid
-	}
+func createSessionTx(tx *gorm.DB, c embedapi.EmbedClaims, now time.Time) (string, time.Time, error) {
 	secret, err := newSecret()
 	if err != nil {
 		return "", time.Time{}, err
 	}
 	token := SessionPrefix + secret
 	exp := now.Add(SessionTTL)
-	row := sharestore.EmbedSession{
+	row := store.EmbedSession{
 		TokenHash: hashSecret(token),
 		Kind:      c.Kind,
 		SessionID: strings.TrimSpace(c.SessionID),
 		Username:  strings.TrimSpace(c.Username),
 		ExpiresAt: exp,
 	}
-	if err := tx.Where("expires_at <= ?", now).Delete(&sharestore.EmbedSession{}).Error; err != nil {
+	if err := tx.Where("expires_at <= ?", now).Delete(&store.EmbedSession{}).Error; err != nil {
 		return "", time.Time{}, err
 	}
 	if err := tx.Create(&row).Error; err != nil {
@@ -230,16 +230,16 @@ func createSessionTx(tx *gorm.DB, c Claims, now time.Time) (string, time.Time, e
 }
 
 // LookupSession resolves an unexpired drawer bearer token.
-func (s *Store) LookupSession(token string) (*Claims, bool) {
-	if s == nil || s.db.For(context.Background()) == nil || !IsSessionToken(token) {
+func (s *Store) LookupSession(ctx context.Context, token string) (*embedapi.EmbedClaims, bool) {
+	if s == nil || s.db.For(ctx) == nil || !IsSessionToken(token) {
 		return nil, false
 	}
-	var row sharestore.EmbedSession
-	err := s.db.For(context.Background()).Where("token_hash = ? AND expires_at > ?", hashSecret(token), s.now()).First(&row).Error
+	var row store.EmbedSession
+	err := s.db.For(ctx).Where("token_hash = ? AND expires_at > ?", hashSecret(token), s.now()).First(&row).Error
 	if err != nil {
 		return nil, false
 	}
-	claims := &Claims{
+	claims := &embedapi.EmbedClaims{
 		Kind:      row.Kind,
 		SessionID: row.SessionID,
 		Username:  row.Username,

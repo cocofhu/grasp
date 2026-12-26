@@ -15,9 +15,9 @@ import (
 	"github.com/cocofhu/grasp/plugins/agent/catalog/api/clicatalog"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
-	"github.com/cocofhu/grasp/plugins/identity/share"
-	shareapi "github.com/cocofhu/grasp/plugins/identity/share/api"
 	previewtypes "github.com/cocofhu/grasp/plugins/mcp/api/preview"
+	"github.com/cocofhu/grasp/plugins/page-harness/embed"
+	embedapi "github.com/cocofhu/grasp/plugins/page-harness/embed/api"
 	previewsettings "github.com/cocofhu/grasp/plugins/preview/settings"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway/sandboxtest"
 	"github.com/cocofhu/grasp/plugins/sandbox/records/api/sandboxstate"
@@ -64,11 +64,11 @@ func normalizeShareContractEmbedTicket(t *testing.T, hn *harness, body map[strin
 	if !regexp.MustCompile(`^[0-9a-f]{32}$`).MatchString(ticket) || body["sessionId"] != sessionID {
 		t.Fatal("ticket does not match the expected response scope")
 	}
-	claims, ok := hn.h.Embed.PeekTicket(context.Background(), ticket)
-	if !ok || shareapi.EmbedKind(claims.Kind) != shareapi.EmbedConversation || claims.SessionID != sessionID {
+	claims, ok := hn.drawer.PeekTicket(context.Background(), ticket)
+	if !ok || claims.Kind != embedapi.EmbedConversation || claims.SessionID != sessionID {
 		t.Fatal("ticket does not match the persisted claims")
 	}
-	shareContractExpiry(t, body, claims.ExpiresAt, start.Add(share.EmbedTicketTTL), time.Now().Add(share.EmbedTicketTTL))
+	shareContractExpiry(t, body, claims.ExpiresAt, start.Add(embed.TicketTTL), time.Now().Add(embed.TicketTTL))
 	if claims.Username != "admin" {
 		t.Fatal("Conversation ticket is not bound to the session owner")
 	}
@@ -86,14 +86,14 @@ func redeemShareContractTicket(t *testing.T, hn *harness, ticket, sessionID stri
 	}
 	body := shareContractJSON(t, w, http.StatusOK)
 	token, _ := body["token"].(string)
-	if !regexp.MustCompile(`^gse_[0-9a-f]{32}$`).MatchString(token) || body["kind"] != string(shareapi.EmbedConversation) || body["sessionId"] != sessionID {
+	if !regexp.MustCompile(`^gse_[0-9a-f]{32}$`).MatchString(token) || body["kind"] != string(embedapi.EmbedConversation) || body["sessionId"] != sessionID {
 		t.Fatal("redeemed session does not match expected response scope")
 	}
-	claims, ok := hn.h.Embed.LookupSession(context.Background(), token)
-	if !ok || shareapi.EmbedKind(claims.Kind) != shareapi.EmbedConversation || claims.SessionID != sessionID {
+	claims, ok := hn.drawer.LookupSession(context.Background(), token)
+	if !ok || claims.Kind != embedapi.EmbedConversation || claims.SessionID != sessionID {
 		t.Fatal("redeemed session does not match the persisted claims")
 	}
-	ttl := share.EmbedSessionTTL
+	ttl := embed.SessionTTL
 	shareContractExpiry(t, body, claims.ExpiresAt, start.Add(ttl), time.Now().Add(ttl))
 	if claims.Username != "admin" {
 		t.Fatal("Conversation embed session is not bound to the session owner")

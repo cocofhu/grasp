@@ -13,6 +13,8 @@ import (
 	pluginConversation "github.com/cocofhu/grasp/plugins/conversation"
 	feature_desktop_browser "github.com/cocofhu/grasp/plugins/desktop-browser"
 	pluginIdentity "github.com/cocofhu/grasp/plugins/identity"
+	feature_page_harness "github.com/cocofhu/grasp/plugins/page-harness"
+	part_page_harness_0_embed "github.com/cocofhu/grasp/plugins/page-harness/parts/embed"
 	pluginProjects "github.com/cocofhu/grasp/plugins/projects"
 	pluginRedis "github.com/cocofhu/grasp/plugins/redis"
 	feature_reference "github.com/cocofhu/grasp/plugins/reference"
@@ -30,6 +32,7 @@ type NodeInputs struct {
 	For_part_reference_0_conversation part_reference_0_conversation.Inputs
 	For_part_reference_1_github       part_reference_1_github.Inputs
 	For_feature_desktop_browser       feature_desktop_browser.Inputs
+	For_feature_page_harness          feature_page_harness.Inputs
 }
 
 func setNodeDefault[T any](dst *T, value any) {
@@ -59,6 +62,9 @@ func (n *NodeInputs) applyDefaults(capability string, value any) {
 	if capability == "preview.desktop" && n.For_feature_desktop_browser.Bind == nil {
 		setNodeDefault(&n.For_feature_desktop_browser.Bind, value)
 	}
+	if capability == "http.page-harness" && n.For_feature_page_harness.Install == nil {
+		setNodeDefault(&n.For_feature_page_harness.Install, value)
+	}
 }
 func (n *NodeInputs) validate() error {
 	if registry.IsNil(n.For_feature_artifact.Project) {
@@ -81,6 +87,9 @@ func (n *NodeInputs) validate() error {
 	}
 	if registry.IsNil(n.For_feature_desktop_browser.Bind) {
 		return fmt.Errorf("missing NodeInputs.For_feature_desktop_browser.Bind for plugins/desktop-browser.Inputs.Bind")
+	}
+	if registry.IsNil(n.For_feature_page_harness.Install) {
+		return fmt.Errorf("missing NodeInputs.For_feature_page_harness.Install for plugins/page-harness.Inputs.Install")
 	}
 	return nil
 }
@@ -194,6 +203,21 @@ func loadFeatures(host *registry.Host, boot config.Bootstrap, out services, resu
 		if feature_desktop_browserOut.Browser == nil {
 			return fmt.Errorf("desktop-browser.Outputs.Browser is nil")
 		}
+		feature_page_harnessIn := feature_page_harness.Inputs{
+			Install: result.inputs.For_feature_page_harness.Install,
+		}
+		part_page_harness_0_embedItems, err := part_page_harness_0_embed.Install(part_page_harness_0_embed.Inputs{
+			DB: out.Storage.DB,
+		})
+		if err != nil {
+			return fmt.Errorf("install page-harness/embed: %w", err)
+		}
+		feature_page_harnessIn.Drawers = append(feature_page_harnessIn.Drawers, part_page_harness_0_embedItems...)
+		feature_page_harnessOut, err := registry.Register(host, "page-harness", feature_page_harnessIn, feature_page_harness.Register)
+		if err != nil {
+			return err
+		}
+		_ = feature_page_harnessOut
 		result.bind(Bindings{
 			Artifacts:  feature_artifactOut.Provider,
 			Changes:    feature_workspace_changesOut.Observers,
@@ -225,5 +249,6 @@ var selectedPlugins = map[string]bool{
 	"workspace-changes":      true,
 	"desktop-browser":        true,
 	"page-harness":           true,
+	"page-harness/embed":     true,
 	"web":                    true,
 }

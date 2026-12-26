@@ -16,12 +16,11 @@ import (
 	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/attachments"
 	"github.com/cocofhu/grasp/plugins/http/handlers/internal/chatsocket"
+	"github.com/cocofhu/grasp/plugins/http/mount"
 	auth "github.com/cocofhu/grasp/plugins/identity/accounts/httpapi"
 	previewtypes "github.com/cocofhu/grasp/plugins/mcp/api/preview"
 	sandboxcodes "github.com/cocofhu/grasp/plugins/sandbox/api/errcodes"
 )
-
-const conversationEmbedUserKey = "conversation_embed_user"
 
 // sessionUser returns the signed-in username, or writes 401. Without auth the
 // caller is "anonymous".
@@ -47,7 +46,7 @@ func (h *Handlers) conversationReady(c *gin.Context) (string, bool) {
 		writeError(c, apperr.New(http.StatusServiceUnavailable, conversationcodes.ConversationUnavailable, "conversation unavailable", nil))
 		return "", false
 	}
-	if user := c.GetString(conversationEmbedUserKey); user != "" {
+	if user := c.GetString(mount.DrawerUserKey); user != "" {
 		return user, true
 	}
 	return h.sessionUser(c)

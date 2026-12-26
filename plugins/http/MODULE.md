@@ -40,14 +40,13 @@ Router supplies route groups and middleware. Handlers use the bound module reade
 - `repositories`
 - `sandbox`
 - `sandboxops`
-- `share`
 - `tokenledger`
 - `turnqueue`
 <!-- END GENERATED: allowed dependencies -->
 
 ## Invariants
 
-The router separates preview hosts from the main application. Embed tickets and drawer credentials bind access to one session. The sandbox desktop route checks the authenticated project owner.
+The router separates preview hosts from the main application. Page Harness supplies the optional drawer handlers and authentication middleware. The sandbox desktop route checks the authenticated project owner.
 
 ## In-process state
 

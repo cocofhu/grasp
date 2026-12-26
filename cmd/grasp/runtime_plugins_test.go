@@ -321,6 +321,9 @@ func checkPreviewBindings(t *testing.T, core *installationServices, project *pro
 func checkPageHarness(t *testing.T, router http.Handler, h *handlers.Handlers) {
 	t.Helper()
 	selected := plugintest.Selected("page-harness")
+	if want := selected && plugintest.Selected("web"); (h.Embed != nil) != want {
+		t.Fatalf("expected drawer authentication installed=%t", want)
+	}
 	if selected != (h.PageHarness != nil) {
 		t.Fatalf("page harness selected=%t, installed=%t", selected, h.PageHarness != nil)
 	}
@@ -353,7 +356,7 @@ func checkPageHarness(t *testing.T, router http.Handler, h *handlers.Handlers) {
 
 func checkHTTPBindings(t *testing.T, h *handlers.Handlers, s services) {
 	t.Helper()
-	if h == nil || h.Auth == nil || h.Settings != s.Identity.Settings || h.Embed != s.Identity.Embedding || h.Audit != s.Identity.Audit {
+	if h == nil || h.Auth == nil || h.Settings != s.Identity.Settings || h.Audit != s.Identity.Audit {
 		t.Fatal("HTTP did not receive the registered identity services")
 	}
 	if h.Agents != s.Agent.Catalog {

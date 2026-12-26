@@ -63,6 +63,9 @@ def select_sources(root, product):
 def verify_packages(product, deps):
     prefix = "github.com/cocofhu/grasp/"
     selected = set(product["Plugins"])
+    drawer = {"web", "page-harness"} <= selected
+    if ("embed" in product["Parts"].get("page-harness", [])) != drawer:
+        raise ValueError("drawer dependency disagrees with the Web and Page Harness selection")
     linked = set()
     for line in deps.splitlines():
         if line.startswith("github.com/go-rod/rod") and "desktop-browser" not in selected:
@@ -75,6 +78,8 @@ def verify_packages(product, deps):
         if path[0] != "plugins" or len(path) < 2:
             continue
         owner = path[1]
+        if not drawer and path[1:3] == ["page-harness", "embed"]:
+            raise ValueError(f"drawer service linked without the drawer: {line}")
         if owner not in selected:
             raise ValueError(f"unselected plugin linked by product: {line}")
         if len(path) > 3 and path[2] == "parts":
@@ -129,8 +134,13 @@ def verify_binary(binary, product):
         ):
             if "." + method in symbols:
                 raise ValueError(f"workspace change method linked without workspace-changes: {method}")
+    for name in ("embed_sessions", "embed_tickets"):
+        present = f'table "{name}"\n'.encode() in data
+        if present != ("embed" in product["Parts"].get("page-harness", [])):
+            raise ValueError(f"{name} schema disagrees with the drawer selection")
     # Read from the original tree, before product source pruning.
     for plugin, resource in (
+        ("page-harness", "assets/preview-pick.js"),
         ("workspace-changes", "internal/app/workspace_changes.py"),
         ("artifact", "assets/artifact-upload"),
     ):

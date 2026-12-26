@@ -56,8 +56,12 @@ func checkOptionalProduct(t *testing.T, root string, selected buildmanifest.Sele
 	// The generator orders plugins by dependency, but preserves part order.
 	got := slices.Sorted(slices.Values(profile.Plugins))
 	want := slices.Sorted(slices.Values(selected.Plugins))
-	if !slices.Equal(got, want) || !maps.EqualFunc(profile.Parts, selected.Parts, slices.Equal[[]string]) {
-		t.Fatalf("want plugins %v and parts %v, got %v and %v", want, selected.Parts, got, profile.Parts)
+	parts := maps.Clone(selected.Parts)
+	if slices.Contains(want, "page-harness") && slices.Contains(want, "web") {
+		parts["page-harness"] = []string{"embed"}
+	}
+	if !slices.Equal(got, want) || !maps.EqualFunc(profile.Parts, parts, slices.Equal[[]string]) {
+		t.Fatalf("want plugins %v and parts %v, got %v and %v", want, parts, got, profile.Parts)
 	}
 	checkOwnedRoutes(t, profile, api)
 	checkReferenceContract(t, selected.Parts["reference"], profile, api)

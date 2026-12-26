@@ -123,7 +123,7 @@ func run(root, manifest string, check bool) error {
 func renderSelection(plugins []buildmanifest.Plugin) []byte {
 	var source strings.Builder
 	source.WriteString(generated)
-	fmt.Fprintf(&source, "export const embedEnabled = %t\n\n", embedEnabled(plugins))
+	fmt.Fprintf(&source, "export const embedEnabled = %t\n\n", buildmanifest.EmbedEnabled(plugins))
 	source.WriteString("export const selectedPlugins: ReadonlySet<string> = new Set([\n")
 	for _, plugin := range plugins {
 		fmt.Fprintf(&source, "  '%s',\n", plugin.Name)

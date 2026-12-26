@@ -48,7 +48,9 @@ func verifyProduct(t *testing.T, driver config.DatabaseDriver) {
 	if got := pool.Stats().MaxOpenConnections; got != want {
 		t.Fatalf("pool size %d, want %d", got, want)
 	}
+	drawer := plugintest.Selected("page-harness") && plugintest.Selected("web")
 	for table, present := range map[string]bool{
+		"embed_tickets": drawer, "embed_sessions": drawer,
 		"conversations": true, "accounts": true,
 		"session_preview_ports": true, "preview_issues": true,
 		"token_usage_events": true, "token_usage_reports": true,

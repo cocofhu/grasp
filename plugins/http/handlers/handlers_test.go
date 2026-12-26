@@ -51,10 +51,10 @@ import (
 	installationapi "github.com/cocofhu/grasp/plugins/identity/installation/api"
 	pricingconfig "github.com/cocofhu/grasp/plugins/identity/installation/api/pricing"
 	config "github.com/cocofhu/grasp/plugins/identity/settings"
-	"github.com/cocofhu/grasp/plugins/identity/share"
 	mcp "github.com/cocofhu/grasp/plugins/mcp/host"
 	"github.com/cocofhu/grasp/plugins/mcp/host/mcptest"
 	"github.com/cocofhu/grasp/plugins/mcp/toolregtest"
+	"github.com/cocofhu/grasp/plugins/page-harness/embed"
 	preview "github.com/cocofhu/grasp/plugins/preview"
 	previewtest "github.com/cocofhu/grasp/plugins/preview/previewtest"
 	previewsettings "github.com/cocofhu/grasp/plugins/preview/settings"
@@ -82,6 +82,7 @@ type harness struct {
 	agents                 *agentcatalog.Service
 	sharedAgent            *agentcatalog.Shared
 	db                     *gorm.DB
+	drawer                 *embed.Store
 	payloadRoot            string
 	host                   *mcp.Host
 	cookie                 string
@@ -149,7 +150,6 @@ func newHarnessWithInputs(t *testing.T, inputs plugintest.NodeInputs, options ..
 	}, ledgertest.Writer(db))
 	issues := preview.NewIssues(db, nil)
 	auditSvc := audit.New(db)
-	embedStore := share.EmbeddingFor(db)
 	t.Cleanup(func() {
 		_ = database.Close(db)
 	})
@@ -212,8 +212,12 @@ func newHarnessWithInputs(t *testing.T, inputs plugintest.NodeInputs, options ..
 		Issues:     issues,
 		Audit:      auditSvc,
 		Onboarding: onboarding.New(skills, sharedAgent, onboardingModels),
-		Embed:      embedStore,
-		WebEnabled: true,
+		WebEnabled: plugintest.Selected("web"),
+	}
+	if features.PageHarness != nil {
+		if err := h.InstallPageHarness(*features.PageHarness); err != nil {
+			t.Fatal(err)
+		}
 	}
 	var routes router.RouteInputs
 	routes.Usage.Ledger = ledgerqueries.ReaderFor(db)
@@ -226,6 +230,9 @@ func newHarnessWithInputs(t *testing.T, inputs plugintest.NodeInputs, options ..
 		agents: skills, sharedAgent: sharedAgent,
 		payloadRoot: filepath.Join(dbDir, "payloads"), fg: fg, mgr: mgr,
 		onboardingCredentials: onboardingCredentials, onboardingRepositories: onboardingRepositories,
+	}
+	if embedSelected() {
+		hn.drawer = embed.NewStore(db)
 	}
 	hn.mountFileRoutes(artifactStore)
 	hn.cookie = hn.login(t)

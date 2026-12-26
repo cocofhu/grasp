@@ -10,6 +10,7 @@ import (
 	"path"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 
 	"gopkg.in/yaml.v3"
@@ -59,7 +60,7 @@ func RepositorySchemaProviders(root string) ([]Plugin, error) {
 		return nil, err
 	}
 	g := graph{schemas: make(map[string]string)}
-	var providers []Plugin
+	plugins := make([]Plugin, 0, len(manifests))
 	for _, file := range manifests {
 		plugin, err := ReadPlugin(root, path.Base(path.Dir(file)))
 		if err != nil {
@@ -68,11 +69,12 @@ func RepositorySchemaProviders(root string) ([]Plugin, error) {
 		if err := g.addSchemas(plugin); err != nil {
 			return nil, fmt.Errorf("%s: %w", file, err)
 		}
-		if len(plugin.Schemas) > 0 {
-			providers = append(providers, plugin)
-		}
+		plugins = append(plugins, plugin)
 	}
-	return providers, nil
+	// A release build regenerates the fixture after pruning plugin sources.
+	// Resolve the drawer against that tree before dropping schema-less Web.
+	selectDrawer(plugins)
+	return slices.DeleteFunc(plugins, func(p Plugin) bool { return len(p.Schemas) == 0 }), nil
 }
 
 var (
@@ -198,7 +200,34 @@ func (s Selection) LoadPlugins(root string) ([]Plugin, error) {
 		}
 		plugins = append(plugins, p)
 	}
-	return resolve(s, plugins)
+	resolved, err := resolve(s, plugins)
+	if err != nil {
+		return nil, err
+	}
+	selectDrawer(resolved)
+	return resolved, nil
+}
+
+// The picker works on its own. The drawer and its tables require Web.
+func selectDrawer(plugins []Plugin) {
+	if EmbedEnabled(plugins) {
+		return
+	}
+	for i, p := range plugins {
+		if p.Name == "page-harness" {
+			plugins[i].Parts = nil
+			plugins[i].Schemas = nil
+			plugins[i].Tables = nil
+		}
+	}
+}
+
+// EmbedEnabled controls the drawer, its tables, HTTP routes and Web pages.
+func EmbedEnabled(plugins []Plugin) bool {
+	has := func(name string) bool {
+		return slices.ContainsFunc(plugins, func(p Plugin) bool { return p.Name == name })
+	}
+	return has("web") && has("page-harness")
 }
 
 func checkNames(kind string, names []string, valid func(string) bool) error {

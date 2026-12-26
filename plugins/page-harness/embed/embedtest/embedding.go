@@ -1,4 +1,4 @@
-package sharetest
+package embedtest
 
 import (
 	"context"
@@ -10,7 +10,7 @@ import (
 
 	apperr "github.com/cocofhu/grasp/kernel/errors"
 	identitycodes "github.com/cocofhu/grasp/plugins/identity/api/errcodes"
-	"github.com/cocofhu/grasp/plugins/identity/share/api"
+	"github.com/cocofhu/grasp/plugins/page-harness/embed/api"
 )
 
 const (

@@ -202,5 +202,3 @@ func writeCodedError(c *gin.Context, err *apperr.Error, extra gin.H) {
 	maps.Copy(body, extra)
 	c.JSON(err.Status, body)
 }
-
-var errPublicCSRF = apperr.New(http.StatusForbidden, identitycodes.CSRF, "request failed the security check", nil)

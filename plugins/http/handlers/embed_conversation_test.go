@@ -19,8 +19,8 @@ import (
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/attachments"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
-	shareapi "github.com/cocofhu/grasp/plugins/identity/share/api"
 	previewtypes "github.com/cocofhu/grasp/plugins/mcp/api/preview"
+	embedapi "github.com/cocofhu/grasp/plugins/page-harness/embed/api"
 	previewsettings "github.com/cocofhu/grasp/plugins/preview/settings"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway/sandboxtest"
 	"github.com/cocofhu/grasp/plugins/sandbox/records/api/sandboxstate"
@@ -153,13 +153,13 @@ func TestConversationEmbedChatDisconnectsWhenSandboxChanges(t *testing.T) {
 		assertEmbedSocketAbsent(t, server, path)
 		return
 	}
-	ticket, _, err := hn.h.Embed.IssueTicket(context.Background(), shareapi.EmbedClaims{
-		Kind: shareapi.EmbedConversation, SessionID: session.ID, Username: session.UserID, GraspOrigin: server.URL,
+	ticket, _, err := hn.drawer.IssueTicket(context.Background(), embedapi.EmbedClaims{
+		Kind: embedapi.EmbedConversation, SessionID: session.ID, Username: session.UserID, GraspOrigin: server.URL,
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, token, _, err := hn.h.Embed.ExchangeTicket(context.Background(), ticket)
+	_, token, _, err := hn.drawer.ExchangeTicket(context.Background(), ticket)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -298,12 +298,12 @@ func issueOwnedEmbedToken(t *testing.T, hn *harness, row *conversationschema.Con
 		}
 	}
 	origin := hn.doEmbed(http.MethodGet, originPath+"?ticket="+ticket, nil, nil)
-	if origin.Code != http.StatusOK || parseJSON(t, origin)["kind"] != string(shareapi.EmbedConversation) {
+	if origin.Code != http.StatusOK || parseJSON(t, origin)["kind"] != string(embedapi.EmbedConversation) {
 		t.Fatalf("injector origin: %d %s", origin.Code, origin.Body)
 	}
 	claims := redeem(t, hn, ticket)
 	token, _ := claims["token"].(string)
-	if claims["kind"] != string(shareapi.EmbedConversation) || claims["sessionId"] != sessionID || token == "" {
+	if claims["kind"] != string(embedapi.EmbedConversation) || claims["sessionId"] != sessionID || token == "" {
 		t.Fatalf("wrong claims: kind=%v session=%v", claims["kind"], claims["sessionId"])
 	}
 	return token

@@ -1,4 +1,4 @@
-package sharetest
+package embedtest
 
 import (
 	"encoding/hex"
@@ -10,7 +10,7 @@ import (
 
 	apperr "github.com/cocofhu/grasp/kernel/errors"
 	identitycodes "github.com/cocofhu/grasp/plugins/identity/api/errcodes"
-	"github.com/cocofhu/grasp/plugins/identity/share/api"
+	"github.com/cocofhu/grasp/plugins/page-harness/embed/api"
 )
 
 // RunEmbeddingContract checks the ticket and drawer behavior of a fresh store.

@@ -11,8 +11,8 @@ import (
 	"gorm.io/gorm"
 	"gorm.io/gorm/logger"
 
-	shareapi "github.com/cocofhu/grasp/plugins/identity/share/api"
-	sharestore "github.com/cocofhu/grasp/plugins/identity/share/internal/store"
+	embedapi "github.com/cocofhu/grasp/plugins/page-harness/embed/api"
+	"github.com/cocofhu/grasp/plugins/page-harness/embed/internal/store"
 )
 
 func newTestStore(t *testing.T) *Store {
@@ -23,15 +23,15 @@ func newTestStore(t *testing.T) *Store {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := db.AutoMigrate(&sharestore.EmbedTicket{}, &sharestore.EmbedSession{}); err != nil {
+	if err := db.AutoMigrate(&store.EmbedTicket{}, &store.EmbedSession{}); err != nil {
 		t.Fatal(err)
 	}
 	return NewStore(db)
 }
 
-func sessionClaims() Claims {
-	return Claims{
-		Kind:        shareapi.EmbedConversation,
+func sessionClaims() embedapi.EmbedClaims {
+	return embedapi.EmbedClaims{
+		Kind:        embedapi.EmbedConversation,
 		SessionID:   "session-1",
 		Username:    "admin",
 		GraspOrigin: "http://grasp.example/",
@@ -40,80 +40,80 @@ func sessionClaims() Claims {
 
 func TestTicketPeekRedeemOnce(t *testing.T) {
 	s := newTestStore(t)
-	ticket, exp, err := s.IssueTicket(sessionClaims())
+	ticket, exp, err := s.IssueTicket(t.Context(), sessionClaims())
 	if err != nil {
 		t.Fatal(err)
 	}
 	if !ValidTicketShape(ticket) || time.Until(exp) > TicketTTL || time.Until(exp) <= 0 {
 		t.Fatalf("ticket=%q exp=%v", ticket, exp)
 	}
-	peek, ok := s.PeekTicket(ticket)
+	peek, ok := s.PeekTicket(t.Context(), ticket)
 	if !ok || peek.GraspOrigin != "http://grasp.example" || peek.SessionID != "session-1" {
 		t.Fatalf("peek ok=%v %+v", ok, peek)
 	}
-	if _, ok := s.PeekTicket(ticket); !ok {
+	if _, ok := s.PeekTicket(t.Context(), ticket); !ok {
 		t.Fatal("peek must not consume")
 	}
-	got, token, _, err := s.ExchangeTicket(ticket)
+	got, token, _, err := s.ExchangeTicket(t.Context(), ticket)
 	if err != nil || got.Username != "admin" || got.SessionID != "session-1" || !IsSessionToken(token) {
 		t.Fatalf("exchange err=%v %+v", err, got)
 	}
-	if sess, ok := s.LookupSession(token); !ok || sess.SessionID != "session-1" {
+	if sess, ok := s.LookupSession(t.Context(), token); !ok || sess.SessionID != "session-1" {
 		t.Fatalf("session ok=%v %+v", ok, sess)
 	}
-	if _, _, _, err := s.ExchangeTicket(ticket); !errors.Is(err, shareapi.ErrEmbedTicketSpent) {
+	if _, _, _, err := s.ExchangeTicket(t.Context(), ticket); !errors.Is(err, embedapi.ErrEmbedTicketSpent) {
 		t.Fatalf("ticket redeemed twice: %v", err)
 	}
-	if _, ok := s.PeekTicket(ticket); ok {
+	if _, ok := s.PeekTicket(t.Context(), ticket); ok {
 		t.Fatal("consumed ticket still peekable")
 	}
 }
 
 func TestTicketExpires(t *testing.T) {
 	s := newTestStore(t)
-	ticket, _, err := s.IssueTicket(sessionClaims())
+	ticket, _, err := s.IssueTicket(t.Context(), sessionClaims())
 	if err != nil {
 		t.Fatal(err)
 	}
 	s.now = func() time.Time { return time.Now().Add(TicketTTL + time.Second) }
-	if _, ok := s.PeekTicket(ticket); ok {
+	if _, ok := s.PeekTicket(t.Context(), ticket); ok {
 		t.Fatal("expired ticket peekable")
 	}
-	if _, _, _, err := s.ExchangeTicket(ticket); !errors.Is(err, shareapi.ErrEmbedTicketSpent) {
+	if _, _, _, err := s.ExchangeTicket(t.Context(), ticket); !errors.Is(err, embedapi.ErrEmbedTicketSpent) {
 		t.Fatalf("expired ticket redeemed: %v", err)
 	}
 }
 
 func TestExchangeKeepsTicketWhenSessionInsertFails(t *testing.T) {
 	s := newTestStore(t)
-	ticket, _, err := s.IssueTicket(sessionClaims())
+	ticket, _, err := s.IssueTicket(t.Context(), sessionClaims())
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := s.db.For(context.Background()).Migrator().DropTable(&sharestore.EmbedSession{}); err != nil {
+	if err := s.db.For(context.Background()).Migrator().DropTable(&store.EmbedSession{}); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, _, err := s.ExchangeTicket(ticket); err == nil || errors.Is(err, shareapi.ErrEmbedTicketSpent) {
+	if _, _, _, err := s.ExchangeTicket(t.Context(), ticket); err == nil || errors.Is(err, embedapi.ErrEmbedTicketSpent) {
 		t.Fatalf("want insert failure, got %v", err)
 	}
-	if err := s.db.For(context.Background()).AutoMigrate(&sharestore.EmbedSession{}); err != nil {
+	if err := s.db.For(context.Background()).AutoMigrate(&store.EmbedSession{}); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, _, err := s.ExchangeTicket(ticket); err != nil {
+	if _, _, _, err := s.ExchangeTicket(t.Context(), ticket); err != nil {
 		t.Fatalf("ticket lost after failed insert: %v", err)
 	}
 }
 
 func TestIssueRejectsIncompleteClaims(t *testing.T) {
 	s := newTestStore(t)
-	bad := []Claims{
-		{Kind: shareapi.EmbedConversation, SessionID: "r", GraspOrigin: "http://g"},
+	bad := []embedapi.EmbedClaims{
+		{Kind: embedapi.EmbedConversation, SessionID: "r", GraspOrigin: "http://g"},
 		{Kind: "share", SessionID: "r", GraspOrigin: "http://g"},
 		{Kind: "other", SessionID: "r", Username: "u", GraspOrigin: "http://g"},
-		{Kind: shareapi.EmbedConversation, SessionID: "r", Username: "u"},
+		{Kind: embedapi.EmbedConversation, SessionID: "r", Username: "u"},
 	}
 	for i, c := range bad {
-		if _, _, err := s.IssueTicket(c); err == nil {
+		if _, _, err := s.IssueTicket(t.Context(), c); err == nil {
 			t.Fatalf("case %d: expected error", i)
 		}
 	}
@@ -128,17 +128,17 @@ func TestSessionLookup(t *testing.T) {
 	if !strings.HasPrefix(token, SessionPrefix) || !IsSessionToken(token) {
 		t.Fatalf("token shape %q", token)
 	}
-	c, ok := s.LookupSession(token)
-	if !ok || c.Username != "admin" || c.Kind != shareapi.EmbedConversation {
+	c, ok := s.LookupSession(t.Context(), token)
+	if !ok || c.Username != "admin" || c.Kind != embedapi.EmbedConversation {
 		t.Fatalf("lookup ok=%v %+v", ok, c)
 	}
-	if _, ok := s.LookupSession(strings.TrimPrefix(token, SessionPrefix)); ok {
+	if _, ok := s.LookupSession(t.Context(), strings.TrimPrefix(token, SessionPrefix)); ok {
 		t.Fatal("unprefixed token accepted")
 	}
 }
 
 func TestPreUpgradePublicCredentialsCannotAuthorizeADrawer(t *testing.T) {
-	for _, kind := range []shareapi.EmbedKind{"share", "app-preview", "session"} {
+	for _, kind := range []embedapi.EmbedKind{"share", "app-preview", "session"} {
 		t.Run(string(kind), func(t *testing.T) {
 			s := newTestStore(t)
 			db := s.db.For(t.Context())
@@ -149,20 +149,20 @@ func TestPreUpgradePublicCredentialsCannotAuthorizeADrawer(t *testing.T) {
 			token := SessionPrefix + secret
 			expiry := time.Now().Add(time.Hour)
 			for _, row := range []any{
-				&sharestore.EmbedTicket{TicketHash: hashSecret(secret), Kind: kind, SessionID: "session", Username: "owner", GraspOrigin: "http://grasp.example", ExpiresAt: expiry},
-				&sharestore.EmbedSession{TokenHash: hashSecret(token), Kind: kind, SessionID: "session", Username: "owner", ExpiresAt: expiry},
+				&store.EmbedTicket{TicketHash: hashSecret(secret), Kind: kind, SessionID: "session", Username: "owner", GraspOrigin: "http://grasp.example", ExpiresAt: expiry},
+				&store.EmbedSession{TokenHash: hashSecret(token), Kind: kind, SessionID: "session", Username: "owner", ExpiresAt: expiry},
 			} {
 				if err := db.Create(row).Error; err != nil {
 					t.Fatal(err)
 				}
 			}
-			if c, ok := s.PeekTicket(secret); ok || c != nil {
+			if c, ok := s.PeekTicket(t.Context(), secret); ok || c != nil {
 				t.Fatalf("old ticket visible: %v", c)
 			}
-			if _, issued, _, err := s.ExchangeTicket(secret); !errors.Is(err, shareapi.ErrEmbedTicketSpent) || issued != "" {
+			if _, issued, _, err := s.ExchangeTicket(t.Context(), secret); !errors.Is(err, embedapi.ErrEmbedTicketSpent) || issued != "" {
 				t.Fatalf("old ticket redeemed: %v", err)
 			}
-			if c, ok := s.LookupSession(token); ok || c != nil {
+			if c, ok := s.LookupSession(t.Context(), token); ok || c != nil {
 				t.Fatalf("old session granted: %v", c)
 			}
 		})
@@ -176,7 +176,7 @@ func TestSessionExpires(t *testing.T) {
 		t.Fatal(err)
 	}
 	s.now = func() time.Time { return time.Now().Add(SessionTTL + time.Second) }
-	if _, ok := s.LookupSession(token); ok {
+	if _, ok := s.LookupSession(t.Context(), token); ok {
 		t.Fatal("expired session accepted")
 	}
 }

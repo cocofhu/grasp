@@ -22,6 +22,8 @@ All notable public-release changes are documented here.
 
 - `set_preview` 登记端口时可用 `path` 指定应用入口，例如 `/orders/42?tab=items`。路径代理和独立子域名都会保留路径与查询参数。
 
+- 全新安装时，只有启用预览聊天抽屉的产品才创建嵌入票据表和会话表。单独选用 Page Harness 时，取点会在预览页显示元素路径。
+
 - 产品清单可独立选择 `desktop-browser`，桌面连接与空闲回收配置位于 `plugins.desktop-browser`。省略此插件时隐藏桌面入口，聊天、应用预览和 HTML 产物取点标注仍可使用。
 
 - Agent 可用 `pin_artifact` 按 ID 固定会话中的产物。同名文件可以分别打开，指定版本后可在文件更新时继续查看原版本。固定产物不会添加消息附件或替换应用预览。

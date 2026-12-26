@@ -133,6 +133,33 @@ func TestRepositoryTablesRemainVisibleOutsideSelectedProduct(t *testing.T) {
 	}
 }
 
+func TestDrawerTablesFollowSourcePruning(t *testing.T) {
+	root := t.TempDir()
+	for _, plugin := range []string{"page-harness", "web"} {
+		name := filepath.Join("plugins", plugin, "plugin.yaml")
+		data, err := os.ReadFile(filepath.Join("../..", name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		fixture(t, root, name, string(data))
+	}
+	check := func(want bool) {
+		t.Helper()
+		source, err := renderRepositoryTables(root)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := strings.Contains(string(source), "plugins/page-harness/embed/schema"); got != want {
+			t.Fatalf("drawer schema in repository fixture = %t, want %t", got, want)
+		}
+	}
+	check(true)
+	if err := os.RemoveAll(filepath.Join(root, "plugins/web")); err != nil {
+		t.Fatal(err)
+	}
+	check(false)
+}
+
 func TestRouteReorderReopensInstalledProduct(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "product.db")
 	open := func(path string, routes []string) error {

@@ -104,6 +104,14 @@ var embedOperations = []string{
 func checkEmbedContract(t *testing.T, profile product, api productContract) {
 	t.Helper()
 	enabled := slices.Contains(profile.Plugins, "web") && slices.Contains(profile.Plugins, "page-harness")
+	if slices.Contains(profile.Parts["page-harness"], "embed") != enabled {
+		t.Errorf("expected drawer implementation selected=%t", enabled)
+	}
+	for _, name := range []string{"EmbedTicket", "ShareEmbedSession", "ShareEmbedOrigin"} {
+		if (at(api.Components, "schemas", name) != nil) != enabled {
+			t.Errorf("expected %s present=%t", name, enabled)
+		}
+	}
 	for _, op := range embedOperations {
 		method, path, _ := strings.Cut(op, " ")
 		want := enabled

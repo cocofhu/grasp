@@ -8,6 +8,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
+	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/plugintest"
 	"github.com/cocofhu/grasp/plugins/http/handlers"
 )
@@ -42,7 +43,9 @@ func TestCompiledEmbedEndpoints(t *testing.T) {
 	if err := os.WriteFile("web/dist/index.html", []byte(index), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	r := newPlatform(&handlers.Handlers{}, nil)
+	h := &handlers.Handlers{}
+	installPicker(t, h, databasetest.TemporarySQLite(t))
+	r := newPlatform(h, nil)
 	enabled := plugintest.Selected("web") && plugintest.Selected("page-harness")
 	for _, page := range []string{"chat", "image", "demo", "artifacts"} {
 		path := "/embed/sessions/test/" + page

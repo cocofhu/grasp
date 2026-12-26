@@ -35,6 +35,9 @@ func (h *Handlers) InstallPageHarness(value mount.PageHarness) error {
 		return errors.New("incomplete page harness")
 	}
 	value.Script = slices.Clone(value.Script)
+	if value.NewDrawer != nil {
+		h.Embed = value.NewDrawer(h.drawerHost())
+	}
 	h.PageHarness = &value
 	return nil
 }

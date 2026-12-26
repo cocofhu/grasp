@@ -13,6 +13,7 @@ import (
 type Groups struct {
 	parts                    []string
 	Public                   *gin.Engine
+	Drawer                   Drawer
 	API, Conversation, Embed *gin.RouterGroup
 }
 

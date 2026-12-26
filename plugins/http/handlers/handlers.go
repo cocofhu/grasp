@@ -18,7 +18,6 @@ import (
 	identityapi "github.com/cocofhu/grasp/plugins/identity/accounts/api"
 	auditapi "github.com/cocofhu/grasp/plugins/identity/audit/api"
 	installationapi "github.com/cocofhu/grasp/plugins/identity/installation/api"
-	shareapi "github.com/cocofhu/grasp/plugins/identity/share/api"
 	previewapi "github.com/cocofhu/grasp/plugins/preview/api"
 	repositoryapi "github.com/cocofhu/grasp/plugins/projects/repositories/api"
 	projectapi "github.com/cocofhu/grasp/plugins/projects/workspaces/api"
@@ -67,7 +66,7 @@ type Handlers struct {
 	ModelConfigurations modelconfigapi.Configurations
 	Onboarding          onboardingapi.Onboarding
 	// Embed backs the preview-page chat drawer (tickets + bearer sessions).
-	Embed shareapi.Embedding
+	Embed mount.Drawer
 	// PublicAdvertise is the browser-facing base for preview links.
 	PublicAdvertise string
 	// WebEnabled records the Web plugin installation, independent of framing policy and files on disk.

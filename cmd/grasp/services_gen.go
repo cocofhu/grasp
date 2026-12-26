@@ -116,9 +116,6 @@ func openServices(ctx context.Context, cfg *config.Config, in serviceInputs) (se
 			if value.Pricing == nil {
 				return stop, fmt.Errorf("identity.Outputs.Pricing is nil")
 			}
-			if registry.IsNil(value.Embedding) {
-				return stop, fmt.Errorf("identity.Outputs.Embedding is nil")
-			}
 			if registry.IsNil(value.Audit) {
 				return stop, fmt.Errorf("identity.Outputs.Audit is nil")
 			}
