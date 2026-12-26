@@ -9,8 +9,8 @@ import (
 
 	"github.com/gin-gonic/gin"
 
+	"github.com/cocofhu/grasp/cmd/grasp/config"
 	"github.com/cocofhu/grasp/internal/plugintest"
-
 	"github.com/cocofhu/grasp/plugins/agent/api/grants"
 	toolapi "github.com/cocofhu/grasp/plugins/agent/api/tool"
 	agentapi "github.com/cocofhu/grasp/plugins/agent/catalog/api"
@@ -26,7 +26,7 @@ import (
 	sandboxschema "github.com/cocofhu/grasp/plugins/sandbox/records/schema"
 )
 
-func previewInstallation(t *testing.T) *installationServices {
+func previewInstallation(t *testing.T) (*installationServices, *config.Config) {
 	t.Helper()
 	cfg, services := openCompiledServices(t)
 	core, err := startInstallationServices(t.Context(), cfg, services)
@@ -38,11 +38,18 @@ func previewInstallation(t *testing.T) *installationServices {
 			t.Error(err)
 		}
 	})
-	return core
+	return core, cfg
+}
+
+func closePreviewTestResource(t *testing.T, resource io.Closer) {
+	t.Helper()
+	if err := resource.Close(); err != nil {
+		t.Error(err)
+	}
 }
 
 func TestPreviewSurvivesDesktopStop(t *testing.T) {
-	core := previewInstallation(t)
+	core, _ := previewInstallation(t)
 	fg := sandboxtest.New(t)
 	residents := core.Sandbox.OpenResidents(fg.Client(), sandboxtest.InstallationID)
 	workspaces := core.Projects.Service.Open(residents.AcquireProject)
@@ -84,7 +91,7 @@ func TestPreviewSurvivesDesktopStop(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		defer resp.Body.Close()
+		defer closePreviewTestResource(t, resp.Body)
 		body, err := io.ReadAll(resp.Body)
 		if err != nil || resp.StatusCode != http.StatusOK || string(body) != "hello" {
 			t.Fatalf("proxy: HTTP %d %q, %v", resp.StatusCode, body, err)
@@ -153,7 +160,7 @@ func seedPreviewApp(t *testing.T, core *installationServices, fg *sandboxtest.Fa
 }
 
 func TestProjectCloseReleasesDesktopAndPreview(t *testing.T) {
-	core := previewInstallation(t)
+	core, _ := previewInstallation(t)
 	fg := sandboxtest.New(t)
 	project, err := startProjectServices(t.Context(), t.Context(), core, fg.Client(), sandboxtest.InstallationID)
 	if err != nil {
