@@ -10,7 +10,6 @@ import (
 	previewapi "github.com/cocofhu/grasp/plugins/agent-loop/preview/api"
 	agentapi "github.com/cocofhu/grasp/plugins/agent/catalog/api"
 	credentialapi "github.com/cocofhu/grasp/plugins/agent/credentials/api"
-	deviceapi "github.com/cocofhu/grasp/plugins/agent/credentials/api/device"
 	modelconfigapi "github.com/cocofhu/grasp/plugins/agent/modelconfig/api"
 	onboardingapi "github.com/cocofhu/grasp/plugins/agent/onboarding/api"
 	notificationapi "github.com/cocofhu/grasp/plugins/conversation/notification/api"
@@ -62,8 +61,6 @@ type Handlers struct {
 	Browser             ports.Browser
 	Audit               auditapi.Service
 	Credentials         credentialapi.Management
-	GitHubDevice        deviceapi.GitHubDeviceFlow
-	CodexDevice         deviceapi.CodexDeviceFlow
 	ModelConnections    modelconfigapi.Connections
 	ModelConfigurations modelconfigapi.Configurations
 	Onboarding          onboardingapi.Onboarding

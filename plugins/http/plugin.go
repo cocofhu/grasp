@@ -9,7 +9,6 @@ import (
 	previewapi "github.com/cocofhu/grasp/plugins/agent-loop/preview/api"
 	agentapi "github.com/cocofhu/grasp/plugins/agent/catalog/api"
 	credentialapi "github.com/cocofhu/grasp/plugins/agent/credentials/api"
-	deviceapi "github.com/cocofhu/grasp/plugins/agent/credentials/api/device"
 	modelconfigapi "github.com/cocofhu/grasp/plugins/agent/modelconfig/api"
 	onboardingapi "github.com/cocofhu/grasp/plugins/agent/onboarding/api"
 	"github.com/cocofhu/grasp/plugins/agent/opencodecatalog"
@@ -48,8 +47,6 @@ type Inputs struct {
 	Embedding           shareapi.Embedding
 	Catalog             Catalog                  `cap:"agent.catalog"`
 	Credentials         credentialapi.Management `cap:"agent.credentials"`
-	GitHubDevice        deviceapi.GitHubDeviceFlow
-	CodexDevice         deviceapi.CodexDeviceFlow
 	Shared              agentapi.SharedSettings
 	ModelConnections    modelconfigapi.Connections
 	ModelConfigurations modelconfigapi.Configurations
@@ -78,7 +75,6 @@ func Register(env registry.Env, in Inputs) (Outputs, error) {
 		Notifications: in.Notifications, Issues: in.Issues,
 		Ping: in.Ping, Auth: auth, Settings: in.Settings, Audit: in.Audit, Installation: in.Installation, Embed: in.Embedding,
 		Agents: in.Catalog, AgentWorkspace: in.Catalog, SharedAgent: in.Shared, Credentials: in.Credentials,
-		GitHubDevice: in.GitHubDevice, CodexDevice: in.CodexDevice,
 		ModelConnections: in.ModelConnections, ModelConfigurations: in.ModelConfigurations,
 		Onboarding: in.Onboarding, OpenCodeCatalog: in.OpenCode,
 		Repositories: in.Repositories,

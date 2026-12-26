@@ -5,17 +5,14 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	deviceapi "github.com/cocofhu/grasp/plugins/agent/credentials/api/device"
 	credentialhttp "github.com/cocofhu/grasp/plugins/agent/credentials/httpapi"
 	auth "github.com/cocofhu/grasp/plugins/identity/accounts/httpapi"
 	auditapi "github.com/cocofhu/grasp/plugins/identity/audit/api"
 )
 
-// CredentialDeviceRouteConfig shares session ownership, auditing, and error mapping with device login.
-func (h *Handlers) CredentialDeviceRouteConfig() credentialhttp.DeviceConfig {
-	return credentialhttp.DeviceConfig{
-		GitHub: func() deviceapi.GitHubDeviceFlow { return h.GitHubDevice },
-		Codex:  func() deviceapi.CodexDeviceFlow { return h.CodexDevice },
+// CredentialTransport supplies the session, audit and error conventions for credential requests.
+func (h *Handlers) CredentialTransport() credentialhttp.Transport {
+	return credentialhttp.Transport{
 		Owner: func(c *gin.Context) string {
 			if sess, ok := auth.GetSession(c); ok && sess != nil {
 				return strings.TrimSpace(sess.Username)
