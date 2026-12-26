@@ -68,13 +68,13 @@ func TestDesktopConnectionAndStop(t *testing.T) {
 	}
 }
 
-type desktopTestServer struct {
+type sandboxTestServer struct {
 	core    *installationServices
 	server  *httptest.Server
 	sandbox sandboxschema.Sandbox
 }
 
-func startDesktopTestServer(t *testing.T, fg *sandboxtest.FakeGateway) *desktopTestServer {
+func startDesktopTestServer(t *testing.T, fg *sandboxtest.FakeGateway) *sandboxTestServer {
 	t.Helper()
 	core, cfg := previewInstallation(t)
 	project, err := startProjectServices(t.Context(), t.Context(), core, fg.Client(), sandboxtest.InstallationID)
@@ -102,7 +102,7 @@ func startDesktopTestServer(t *testing.T, fg *sandboxtest.FakeGateway) *desktopT
 		t.Fatal(err)
 	}
 	fg.Seed(sb.Name)
-	return &desktopTestServer{core: core, server: server, sandbox: sb}
+	return &sandboxTestServer{core: core, server: server, sandbox: sb}
 }
 
 func serveTestDesktopStream(w http.ResponseWriter, r *http.Request) {
@@ -122,7 +122,7 @@ func serveTestDesktopStream(w http.ResponseWriter, r *http.Request) {
 	_, _, _ = conn.ReadMessage()
 }
 
-func (s *desktopTestServer) login(t *testing.T, user string) string {
+func (s *sandboxTestServer) login(t *testing.T, user string) string {
 	t.Helper()
 	authtest.SeedAccount(t, s.core.Storage.DB, user, "fixture-password", false)
 	body := fmt.Sprintf(`{"username":%q,"password":"fixture-password"}`, user)
@@ -132,7 +132,7 @@ func (s *desktopTestServer) login(t *testing.T, user string) string {
 	}
 	defer closePreviewTestResource(t, resp.Body)
 	for _, cookie := range resp.Cookies() {
-		if cookie.Name == auth.CookieName {
+		if resp.StatusCode == http.StatusOK && cookie.Name == auth.CookieName {
 			return cookie.Name + "=" + cookie.Value
 		}
 	}
@@ -141,7 +141,7 @@ func (s *desktopTestServer) login(t *testing.T, user string) string {
 	return ""
 }
 
-func (s *desktopTestServer) dial(t *testing.T, stream, cookie string, want int) *websocket.Conn {
+func (s *sandboxTestServer) dial(t *testing.T, stream, cookie string, want int) *websocket.Conn {
 	t.Helper()
 	u := fmt.Sprintf("ws%s/sandbox-%s/%d/ws", strings.TrimPrefix(s.server.URL, "http"), stream, s.sandbox.ID)
 	h := http.Header{"Origin": {s.server.URL}, "Cookie": {cookie}}

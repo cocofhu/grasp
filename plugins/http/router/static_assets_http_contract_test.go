@@ -18,7 +18,7 @@ import (
 
 func TestApplicationStaticAssetsHTTPContract(t *testing.T) {
 	plugintest.Requires(t, "web")
-	snapshot := newHTTPContractSnapshot(t, "static_assets_http_contract.json")
+	snapshot := plugintest.NewHTTPContractSnapshot(t, "testdata/static_assets_http_contract.json")
 	read := func(name string) []byte {
 		t.Helper()
 		data, err := os.ReadFile(filepath.Join("..", "..", "..", "web", "public", name))
@@ -69,8 +69,8 @@ func TestApplicationStaticAssetsHTTPContract(t *testing.T) {
 	methods := []string{http.MethodGet, http.MethodHead}
 	capture := func(name, method, path string, headers map[string]string, status int, mediaType string) {
 		t.Helper()
-		responseHeaders, body := snapshot.record(srv, name, method, path, nil, headers, status)
-		snapshotStaticAsset(t, &snapshot.actual[len(snapshot.actual)-1], responseHeaders, body, mediaType)
+		responseHeaders, body := snapshot.Record(srv, name, method, path, nil, headers, status)
+		snapshotStaticAsset(t, snapshot.Last(), responseHeaders, body, mediaType)
 	}
 	for _, file := range files {
 		mediaType := mime.TypeByExtension(filepath.Ext(file.path))
@@ -101,10 +101,10 @@ func TestApplicationStaticAssetsHTTPContract(t *testing.T) {
 			capture("directory_without_index", method, path+"/", nil, http.StatusNotFound, "")
 		}
 	}
-	snapshot.assert()
+	snapshot.Assert()
 }
 
-func snapshotStaticAsset(t *testing.T, capture *httpResponseSnapshot, headers http.Header, body []byte, mediaType string) {
+func snapshotStaticAsset(t *testing.T, capture *plugintest.HTTPResponseSnapshot, headers http.Header, body []byte, mediaType string) {
 	t.Helper()
 	const fileMediaType = "<file media type>"
 	for _, key := range []string{"Access-Control-Allow-Origin", "Access-Control-Allow-Methods", "Access-Control-Allow-Headers", "Cache-Control", "Expires", "Location"} {

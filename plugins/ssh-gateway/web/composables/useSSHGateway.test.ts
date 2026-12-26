@@ -1,9 +1,9 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { resetSSHGatewayForTest, useSSHGateway } from './useSSHGateway'
+import { clearSSHGateway, useSSHGateway } from './useSSHGateway'
 
 describe('useSSHGateway', () => {
-  beforeEach(() => resetSSHGatewayForTest())
+  beforeEach(() => clearSSHGateway())
   afterEach(() => vi.unstubAllGlobals())
 
   it('caches the status, shares in-flight loads and refreshes on demand', async () => {
@@ -16,8 +16,18 @@ describe('useSSHGateway', () => {
     expect(info.value).toEqual({ enabled: true, port: 2222 })
     await load()
     expect(fetchMock).toHaveBeenCalledTimes(1)
+    expect(fetchMock).toHaveBeenCalledWith('/api/ssh-gateway', expect.objectContaining({ credentials: 'include' }))
     await load(true)
     expect(fetchMock).toHaveBeenCalledTimes(2)
+  })
+
+  it('discards a response that arrived after sign-out', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => Response.json({ enabled: true, allowed: true })))
+    const { info, load } = useSSHGateway()
+    const previous = load()
+    clearSSHGateway()
+    await previous
+    expect(info.value).toBeNull()
   })
 
   it('treats a failed lookup as disabled', async () => {

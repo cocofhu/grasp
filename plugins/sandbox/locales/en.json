@@ -196,30 +196,6 @@
           "lastModelHint": "Idle time starts when the model turn ends and the queue is empty",
           "backup": "Last saved"
         },
-        "ide": {
-          "connections": "{n} local IDE connection | {n} local IDE connections",
-          "pausedHint": "The sandbox is paused and wakes when you connect; this can take tens of seconds.",
-          "command": "SSH command",
-          "commandHint": "Runs in any terminal without configuration",
-          "config": "Optional: SSH host alias",
-          "hostKey": "Gateway host fingerprint",
-          "noKey": "Register an SSH public key to connect from your machine",
-          "addKey": "Add key",
-          "adminsOnly": "SSH access is limited to admins",
-          "unavailable": {
-            "preparing": "Available once the environment is ready",
-            "closed": "The session is closed",
-            "error": "The environment has an error",
-            "closing": "This chat is closing"
-          },
-          "sshConnect": "SSH connection",
-          "cnEdition": "China edition",
-          "info": "SSH connection details",
-          "user": "User",
-          "host": "Host",
-          "port": "Port",
-          "path": "Project folder"
-        },
         "details": {
           "title": "Details",
           "totalTokens": "Total tokens",

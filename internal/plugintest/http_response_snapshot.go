@@ -1,4 +1,4 @@
-package router
+package plugintest
 
 import (
 	"encoding/json"
@@ -13,9 +13,11 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+
+	auth "github.com/cocofhu/grasp/plugins/identity/accounts/httpapi"
 )
 
-type httpResponseSnapshot struct {
+type HTTPResponseSnapshot struct {
 	Name    string            `json:"name"`
 	Method  string            `json:"method"`
 	Status  int               `json:"status"`
@@ -23,26 +25,26 @@ type httpResponseSnapshot struct {
 	Body    any               `json:"body"`
 }
 
-type httpContractSnapshot struct {
+type HTTPContractSnapshot struct {
 	t        *testing.T
-	expected []httpResponseSnapshot
-	actual   []httpResponseSnapshot
+	expected []HTTPResponseSnapshot
+	actual   []HTTPResponseSnapshot
 }
 
-func newHTTPContractSnapshot(t *testing.T, filename string) *httpContractSnapshot {
+func NewHTTPContractSnapshot(t *testing.T, filename string) *HTTPContractSnapshot {
 	t.Helper()
-	data, err := os.ReadFile(filepath.Join("testdata", filename))
+	data, err := os.ReadFile(filename)
 	if err != nil {
 		t.Fatal(err)
 	}
-	snapshot := &httpContractSnapshot{t: t}
+	snapshot := &HTTPContractSnapshot{t: t}
 	if err := json.Unmarshal(data, &snapshot.expected); err != nil {
 		t.Fatal(err)
 	}
 	return snapshot
 }
 
-func (s *httpContractSnapshot) record(server *httptest.Server, name, method, path string, cookie *http.Cookie, headers map[string]string, wantStatus int) (http.Header, []byte) {
+func (s *HTTPContractSnapshot) Record(server *httptest.Server, name, method, path string, cookie *http.Cookie, headers map[string]string, wantStatus int) (http.Header, []byte) {
 	s.t.Helper()
 	req, err := http.NewRequestWithContext(s.t.Context(), method, server.URL+path, nil)
 	if err != nil {
@@ -58,7 +60,11 @@ func (s *httpContractSnapshot) record(server *httptest.Server, name, method, pat
 	if err != nil {
 		s.t.Fatalf("%s: %v", name, err)
 	}
-	defer resp.Body.Close()
+	defer func() {
+		if err := resp.Body.Close(); err != nil {
+			s.t.Error(err)
+		}
+	}()
 	body, err := io.ReadAll(resp.Body)
 	if err != nil {
 		s.t.Fatal(err)
@@ -69,7 +75,7 @@ func (s *httpContractSnapshot) record(server *httptest.Server, name, method, pat
 	if method == http.MethodHead && len(body) != 0 {
 		s.t.Fatalf("%s sent a HEAD body %q", name, body)
 	}
-	capture := httpResponseSnapshot{
+	capture := HTTPResponseSnapshot{
 		Name: name, Method: method, Status: resp.StatusCode, Body: string(body),
 		Headers: make(map[string]string),
 	}
@@ -123,7 +129,7 @@ func snapshotByteRanges(t *testing.T, body, boundary string) []any {
 	}
 }
 
-func (s *httpContractSnapshot) assert() {
+func (s *HTTPContractSnapshot) Assert() {
 	s.t.Helper()
 	if len(s.actual) != len(s.expected) {
 		s.t.Fatalf("captured %d responses, want %d", len(s.actual), len(s.expected))
@@ -134,4 +140,53 @@ func (s *httpContractSnapshot) assert() {
 			s.t.Errorf("%s %s\ngot:  %+v\nwant: %+v", got.Method, got.Name, got, want)
 		}
 	}
+}
+
+// Last returns the captured response for media-specific normalization.
+func (s *HTTPContractSnapshot) Last() *HTTPResponseSnapshot {
+	return &s.actual[len(s.actual)-1]
+}
+
+// BlobAndSSHContracts partitions one checked-in snapshot between its two
+// owners. Every row must belong to exactly one contract, in recorded order.
+func BlobAndSSHContracts(t *testing.T) (blobs, ssh *HTTPContractSnapshot) {
+	t.Helper()
+	path := filepath.Join("..", "..", "http", "router", "testdata", "blob_ssh_http_contract.json")
+	all := NewHTTPContractSnapshot(t, path)
+	blobs, ssh = &HTTPContractSnapshot{t: t}, &HTTPContractSnapshot{t: t}
+	for _, row := range all.expected {
+		switch {
+		case strings.HasPrefix(row.Name, "blob_"):
+			blobs.expected = append(blobs.expected, row)
+		case strings.HasPrefix(row.Name, "ssh_"):
+			ssh.expected = append(ssh.expected, row)
+		default:
+			t.Fatalf("unrecognized HTTP contract case %q", row.Name)
+		}
+	}
+	return blobs, ssh
+}
+
+func LoginHTTPContract(t *testing.T, srv *httptest.Server, username, password string) *http.Cookie {
+	t.Helper()
+	body := strings.NewReader(`{"username":"` + username + `","password":"` + password + `"}`)
+	resp, err := srv.Client().Post(srv.URL+"/api/auth/login", "application/json", body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		if err := resp.Body.Close(); err != nil {
+			t.Error(err)
+		}
+	}()
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("fixture login: %d", resp.StatusCode)
+	}
+	for _, cookie := range resp.Cookies() {
+		if cookie.Name == auth.CookieName {
+			return cookie
+		}
+	}
+	t.Fatal("fixture login did not return a session")
+	return nil
 }

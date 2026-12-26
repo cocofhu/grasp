@@ -23,7 +23,6 @@ routes:
   - DELETE /sandbox/:id/*path
   - OPTIONS /sandbox/:id/*path
   - TRACE /sandbox/:id/*path
-  - GET /api/ssh-gateway
 web: true
 exports: [sandbox]
 imports: [code-hosting]

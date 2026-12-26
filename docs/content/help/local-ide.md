@@ -15,7 +15,7 @@ SSH 用户名用于定位目标沙箱：`sbx-<沙箱 ID>`。网关使用你在 G
 
 ## 管理员：开启网关 {#admin}
 
-产品清单需选入 `ssh-gateway` 插件。`full`、`headless` 和 `development` 已选入，`minimal` 未选入。
+产品清单需选入 `ssh-gateway` 插件。`full`、`headless` 和 `development` 已选入，`minimal` 未选入。未选入时，沙箱信息面板没有本地 IDE 入口，公钥管理、内置终端和浏览器 IDE 仍可使用。选入后若尚未开启监听，公钥页会提示网关未开启。
 
 | 配置 | 环境变量 | 说明 |
 | --- | --- | --- |

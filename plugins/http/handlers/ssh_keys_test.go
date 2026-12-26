@@ -23,7 +23,6 @@ import (
 	identityfixtures "github.com/cocofhu/grasp/plugins/identity/accounts/fixtures"
 	auth "github.com/cocofhu/grasp/plugins/identity/accounts/httpapi"
 	config "github.com/cocofhu/grasp/plugins/identity/settings"
-	"github.com/cocofhu/grasp/plugins/sandbox/api/sshaccess"
 )
 
 func sshKeyLine(t *testing.T) string {
@@ -36,11 +35,7 @@ func sshKeyLine(t *testing.T) string {
 	return strings.TrimSpace(string(ssh.MarshalAuthorizedKey(key))) + " me@laptop"
 }
 
-type gatewayState struct{ info *sshaccess.Info }
-
-func (g gatewayState) Info() *sshaccess.Info { return g.info }
-
-func setupSSHKeyHandlers(t *testing.T, gateway sshaccess.Gateway) (*gin.Engine, *Handlers) {
+func setupSSHKeyHandlers(t *testing.T) (*gin.Engine, *Handlers) {
 	t.Helper()
 	gin.SetMode(gin.TestMode)
 	db, err := gorm.Open(sqlite.Open(filepath.Join(t.TempDir(), "h.db")), &gorm.Config{})
@@ -54,14 +49,13 @@ func setupSSHKeyHandlers(t *testing.T, gateway sshaccess.Gateway) (*gin.Engine, 
 	authtest.SeedAccount(t, db, "alice", "fixture-password", false)
 	authtest.SeedAccount(t, db, "admin", "fixture-password", true)
 	getCfg := func() *config.Config { return cfg }
-	h := &Handlers{SSHKeys: identity.NewSSHKeys(db), SSHGateway: gateway, Auth: auth.NewHTTP(identity.NewAuth(db, getCfg).Ports)}
+	h := &Handlers{SSHKeys: identity.NewSSHKeys(db), Auth: auth.NewHTTP(identity.NewAuth(db, getCfg).Ports)}
 	r := gin.New()
 	r.Use(func(c *gin.Context) {
 		if user := c.GetHeader("X-Test-User"); user != "" {
 			c.Set("auth_session", &identityapi.Session{Username: user})
 		}
 	})
-	r.GET("/api/ssh-gateway", h.GetSSHGateway)
 	r.GET("/api/me/ssh-keys", h.ListSSHKeys)
 	r.POST("/api/me/ssh-keys", h.AddSSHKey)
 	r.DELETE("/api/me/ssh-keys/:id", h.DeleteSSHKey)
@@ -80,7 +74,7 @@ func doJSON(r http.Handler, method, path, user, body string) *httptest.ResponseR
 }
 
 func TestSSHKeyHandlersCRUD(t *testing.T) {
-	r, _ := setupSSHKeyHandlers(t, nil)
+	r, h := setupSSHKeyHandlers(t)
 	line := sshKeyLine(t)
 	body, _ := json.Marshal(map[string]string{"publicKey": line})
 
@@ -126,38 +120,6 @@ func TestSSHKeyHandlersCRUD(t *testing.T) {
 	if w := doJSON(r, http.MethodDelete, "/api/me/ssh-keys/"+id, "alice", ""); w.Code != http.StatusOK {
 		t.Fatalf("delete = %d", w.Code)
 	}
-}
-
-func TestSSHGatewayInfoHandler(t *testing.T) {
-	r, h := setupSSHKeyHandlers(t, nil)
-	if w := doJSON(r, http.MethodGet, "/api/ssh-gateway", "alice", ""); w.Body.String() != `{"enabled":false}` {
-		t.Fatalf("disabled = %s", w.Body)
-	}
-	if w := doJSON(r, http.MethodGet, "/api/ssh-gateway", "", ""); w.Code != http.StatusUnauthorized {
-		t.Fatalf("anonymous = %d", w.Code)
-	}
-
-	h.SSHGateway = gatewayState{&sshaccess.Info{PublicHost: "ssh.example.com", PublicPort: 2222, HostKeyFingerprint: "SHA256:host", AdminsOnly: true}}
-	var got struct {
-		Enabled, AdminsOnly, Allowed, HasKey bool
-		Host, HostKeyFingerprint             string
-		Port                                 int
-	}
-	w := doJSON(r, http.MethodGet, "/api/ssh-gateway", "alice", "")
-	_ = json.Unmarshal(w.Body.Bytes(), &got)
-	if !got.Enabled || got.Host != "ssh.example.com" || got.Port != 2222 || got.HostKeyFingerprint != "SHA256:host" ||
-		!got.AdminsOnly || got.Allowed || got.HasKey {
-		t.Fatalf("regular user = %s", w.Body)
-	}
-	if _, err := h.SSHKeys.Add(t.Context(), "admin", "", sshKeyLine(t)); err != nil {
-		t.Fatal(err)
-	}
-	w = doJSON(r, http.MethodGet, "/api/ssh-gateway", "admin", "")
-	_ = json.Unmarshal(w.Body.Bytes(), &got)
-	if !got.Allowed || !got.HasKey {
-		t.Fatalf("admin = %s", w.Body)
-	}
-
 	h.SSHKeys = nil
 	if w := doJSON(r, http.MethodGet, "/api/me/ssh-keys", "alice", ""); w.Code != http.StatusServiceUnavailable {
 		t.Fatalf("no service = %d", w.Code)

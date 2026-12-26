@@ -30,7 +30,7 @@
 
 [浏览器入口](web/plugin.ts) 登记 `/sandboxes` 和 `/sandboxes/:id/console`。列表进入设置菜单，控制台按需加载。[请求客户端](web/api/sandboxesClient.ts) 负责沙箱操作。[公开组件和状态](web/contracts/)供会话与产物预览复用，包括终端、日志、桌面和暂停占位。跨插件获取桌面图像时使用 [useDesktopImage](web/contracts/useDesktopImage.ts)。
 
-[OpenAPI](openapi/paths/) 定义沙箱及 SSH 网关信息接口。用户自己的 SSH 密钥由 [Identity](../identity/README.md) 管理。[浏览器词典](locales/) 维护列表、控制台、日志及[错误](errors.yaml)文案。运行时与网关的服务端提示见 [messages](messages/)。
+[OpenAPI](openapi/paths/) 定义沙箱和内置终端接口。沙箱信息面板保留浏览器 IDE 入口，由 [SSH 接入插件](../ssh-gateway/web/plugin.ts) 注册本地 IDE 入口和连接数。用户自己的 SSH 密钥由 [Identity](../identity/README.md) 管理。[浏览器词典](locales/) 维护列表、控制台、日志及[错误](errors.yaml)文案。运行时与网关的服务端提示见 [messages](messages/)。
 
 ## 边界与评审
 

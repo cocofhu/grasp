@@ -1,3 +1,4 @@
+import { SANDBOX_WORKSPACE } from '../contracts/sandboxDisplayState'
 import { origin, req, wsUrl } from '@/plugins/api/transport/httpCore'
 import type { operations } from '@/plugins/api/schemas'
 import type {
@@ -21,7 +22,7 @@ export const sandboxesClient = {
   stopSandbox: (id: number) => req<SandboxStopResult>(`/sandboxes/${id}/stop`, { method: 'POST' }),
   cleanupSandboxes: () => req<SandboxCleanupResult>('/sandboxes/cleanup', { method: 'POST' }),
   sandboxTerminalWsUrl: (id: number) => wsUrl(`/sandboxes/${id}/terminal`),
-  sandboxIdeUrl: (id: number) => `${origin()}/sandbox/${id}/?folder=/root/workspace`,
+  sandboxIdeUrl: (id: number) => `${origin()}/sandbox/${id}/?folder=${SANDBOX_WORKSPACE}`,
   sandboxLog: (id: number, opts?: { signal?: AbortSignal }) =>
     req<SandboxLogView>(
       `/sandboxes/${id}/log`,

@@ -284,19 +284,30 @@ func checkRuntimeRouter(t *testing.T, components runtimePlugins, runtime handler
 	if h.Conversation != runtime.Conversation {
 		t.Fatal("incomplete conversation bindings")
 	}
-	gateway := h.SSHGateway
-	if (gateway != nil) != plugintest.Selected("ssh-gateway") || (gateway != nil && gateway.Info() != nil) {
-		t.Fatal("unexpected SSH gateway availability before startup")
-	}
+	checkGatewayMount(t, r)
 	if h.Shutdown != runtime.Shutdown || h.Maintenance == nil || h.SSHKeys != runtime.SSHKeys {
 		t.Fatal("incomplete server bindings")
 	}
 	replacement := runtime
 	replacement.SSHKeys = nil
-	if duplicate, err := components.Http.Router(replacement); err == nil || duplicate != nil || h.SSHGateway != gateway || h.SSHKeys != runtime.SSHKeys {
+	if duplicate, err := components.Http.Router(replacement); err == nil || duplicate != nil || h.SSHKeys != runtime.SSHKeys {
 		t.Fatal("replaced published HTTP runtime")
 	}
+	checkGatewayMount(t, r)
 	return r
+}
+
+func checkGatewayMount(t *testing.T, router http.Handler) {
+	t.Helper()
+	want := http.StatusNotFound
+	if plugintest.Selected("ssh-gateway") {
+		want = http.StatusUnauthorized
+	}
+	w := httptest.NewRecorder()
+	router.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/api/ssh-gateway", nil))
+	if w.Code != want {
+		t.Fatalf("SSH gateway before startup: got HTTP %d, want %d", w.Code, want)
+	}
 }
 
 func checkPreviewBindings(t *testing.T, core *installationServices, project *projectServices) {

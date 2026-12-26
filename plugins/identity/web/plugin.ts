@@ -6,7 +6,7 @@ import { useBrandSettings } from './contracts/useBrandSettings'
 const { productName } = useBrandSettings()
 
 export default defineWebPlugin({
-  provides: ['identity.resources'],
+  provides: ['identity.resources', 'identity.sshKeys'],
   session: {
     me: () => authApi.me(),
     logout: () => authApi.logout(),

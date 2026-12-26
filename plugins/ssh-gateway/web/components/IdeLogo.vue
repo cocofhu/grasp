@@ -1,12 +1,12 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import vscodeLogo from '../../assets/ide-logos/vscode.svg'
-import cursorLogo from '../../assets/ide-logos/cursor.svg'
-import codebuddyLogo from '../../assets/ide-logos/codebuddy.svg'
-import traeLogo from '../../assets/ide-logos/trae.svg'
-import antigravityLogo from '../../assets/ide-logos/antigravity.svg'
-import codexLogo from '../../assets/ide-logos/codex.svg'
-import type { RemoteIDE } from '../../lib/sandbox/sshConnect'
+import vscodeLogo from '../assets/ide-logos/vscode.svg'
+import cursorLogo from '../assets/ide-logos/cursor.svg'
+import codebuddyLogo from '../assets/ide-logos/codebuddy.svg'
+import traeLogo from '../assets/ide-logos/trae.svg'
+import antigravityLogo from '../assets/ide-logos/antigravity.svg'
+import codexLogo from '../assets/ide-logos/codex.svg'
+import type { RemoteIDE } from '../lib/sshConnect'
 
 const props = withDefaults(defineProps<{ ide: RemoteIDE; size?: number }>(), { size: 16 })
 

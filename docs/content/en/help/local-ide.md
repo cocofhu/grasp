@@ -15,7 +15,7 @@ The SSH username identifies the target sandbox: `sbx-<sandbox-id>`. The gateway 
 
 ## Admins: enable the gateway {#admin}
 
-Select `ssh-gateway` in the product profile. It is included in `full`, `headless` and `development` and omitted from `minimal`.
+Select `ssh-gateway` in the product profile. It is included in `full`, `headless` and `development` and omitted from `minimal`. Products without the plugin omit the local IDE controls and keep public key management, the built-in terminal and the browser IDE. When the plugin is present but the listener is disabled, the SSH keys page shows a notice.
 
 | Setting | Environment variable | Meaning |
 | --- | --- | --- |
