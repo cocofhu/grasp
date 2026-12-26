@@ -71,6 +71,7 @@
     ".": "root",
     "gateway/sandboxtest": "testkit",
     "messages": "platform",
+    "api/sshaccess": "platform",
     "api/errcodes": "platform"
   }
 }

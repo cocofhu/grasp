@@ -366,6 +366,7 @@ func TestSandboxAccessIsCheckedBeforeDialAndOnRevalidate(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("losing sandbox access kept the connection")
 	}
+	waitUntil(t, "release after access loss", func() bool { return h.sbx.activeFor(1) == 0 })
 }
 
 func TestKeyRevokedDuringHandshakeNeverReachesSandbox(t *testing.T) {
@@ -438,18 +439,27 @@ func TestDisconnectByFingerprintAndUser(t *testing.T) {
 func TestSandboxDisconnectClosesClient(t *testing.T) {
 	h := newHarness(t, Options{})
 	cli := h.mustDial(t, "sbx-1")
-	waitUntil(t, "connected", func() bool { return h.srv.connections(1) == 1 })
-	h.srv.mu.Lock()
-	var c *gatewayConn
-	for k := range h.srv.conns {
-		c = k
+	if _, err := cli.NewSession(); err != nil {
+		t.Fatal(err)
 	}
-	h.srv.mu.Unlock()
-	c.close("test")
-	if err := cli.Wait(); err == nil {
-		t.Log("client saw a clean close")
+	if h.sbx.activeFor(1) != 1 || h.srv.connections(1) != 1 {
+		t.Fatal("missing active lease")
 	}
-	waitUntil(t, "release", func() bool { return h.sbx.activeFor(1) == 0 })
+	h.sandbox.mu.Lock()
+	remote := h.sandbox.lastConn
+	h.sandbox.mu.Unlock()
+	_ = remote.Close()
+	done := make(chan struct{})
+	go func() {
+		_ = cli.Wait()
+		close(done)
+	}()
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("remote exit kept the client connected")
+	}
+	waitUntil(t, "release", func() bool { return h.sbx.activeFor(1) == 0 && h.srv.connections(1) == 0 })
 }
 
 func TestCloseDisconnectsAndStopsServing(t *testing.T) {

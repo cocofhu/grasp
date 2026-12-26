@@ -2,7 +2,7 @@
 
 ## Context
 
-HTTP entry points.
+External SSH access to project sandboxes.
 
 ## Responsibilities
 
@@ -16,7 +16,7 @@ None.
 
 ## Public API
 
-The server owns listener, host key, rate limit, and proxy handling. Identity supplies authorized SSH keys.
+The [server](server.go) owns the listener, host key, connection limits and channel policy. `Authorizer` resolves a registered public key. `ExternalSessions` checks the target, acquires a [lease](../api/sshaccess/lease.go) for the authenticated user and records activity.
 
 ## Allowed dependencies
 
@@ -26,7 +26,7 @@ None.
 
 ## Invariants
 
-Client authorization preserves the existing fingerprint matching and closes the corresponding connections after revocation.
+Check both the key and sandbox access before acquiring a lease. The forward only opens allowed channels and reports when the upstream ends. The [lease owner](../manager/resident/sandbox_external_sessions.go) renews the hold and enforces the forwarding deadline. Key revocation, lost access, renewal failure and either peer disconnecting all end the connection and release its hold.
 
 ## In-process state
 
@@ -34,4 +34,4 @@ The listener tracks active connections and login limits.
 
 ## Tests
 
-Run `go test ./plugins/sandbox/ssh/...` from the repository root.
+Run `go test ./plugins/sandbox/ssh` for local client and proxy tests. Run `go test ./plugins/sandbox/manager/resident -run 'TestSSH|TestDialSSH'` for lease timing, ownership and cleanup.

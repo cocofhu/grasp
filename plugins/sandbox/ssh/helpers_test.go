@@ -18,6 +18,7 @@ import (
 	"golang.org/x/crypto/ssh"
 
 	"github.com/cocofhu/grasp/internal/databasetest/objecttest"
+	"github.com/cocofhu/grasp/plugins/sandbox/api/sshaccess"
 )
 
 // fakeSandbox is a minimal sandbox sshd: exec, shell, sftp and direct-tcpip.
@@ -27,6 +28,7 @@ type fakeSandbox struct {
 
 	mu       sync.Mutex
 	requests []string
+	lastConn *ssh.ServerConn
 }
 
 func (f *fakeSandbox) record(kind string) {
@@ -87,6 +89,9 @@ func (f *fakeSandbox) serve(nc net.Conn, cfg *ssh.ServerConfig) {
 		return
 	}
 	defer func() { _ = sconn.Close() }()
+	f.mu.Lock()
+	f.lastConn = sconn
+	f.mu.Unlock()
 	go ssh.DiscardRequests(reqs)
 	for nch := range chans {
 		switch nch.ChannelType() {
@@ -114,6 +119,11 @@ func forwardTestChannel(nch ssh.NewChannel) {
 		}
 		if err := ssh.Unmarshal(nch.ExtraData(), &target); err != nil {
 			_ = nch.Reject(ssh.ConnectionFailed, "bad payload")
+			return
+		}
+		// Simulate a refused service without probing a local port.
+		if target.Port == 1 {
+			_ = nch.Reject(ssh.ConnectionFailed, "connection refused")
 			return
 		}
 		network, address = "tcp", net.JoinHostPort(target.Host, strconv.Itoa(int(target.Port)))
@@ -248,7 +258,7 @@ func (s *fakeSandboxes) deny(id uint, denied bool) {
 	s.denied[id] = denied
 }
 
-func (s *fakeSandboxes) DialSSH(ctx context.Context, id uint) (*ssh.Client, func(), error) {
+func (s *fakeSandboxes) AcquireSSH(ctx context.Context, username string, id uint) (sshaccess.Lease, error) {
 	s.mu.Lock()
 	s.dials++
 	err, gate := s.dialErr, s.dialGate
@@ -257,20 +267,20 @@ func (s *fakeSandboxes) DialSSH(ctx context.Context, id uint) (*ssh.Client, func
 		select {
 		case <-gate:
 		case <-ctx.Done():
-			return nil, nil, ctx.Err()
+			return sshaccess.Lease{}, ctx.Err()
 		}
 	}
 	if err != nil {
-		return nil, nil, err
+		return sshaccess.Lease{}, err
 	}
-	if id != 1 && id != 2 {
-		return nil, nil, errors.New("not found")
+	if username != "alice" || id != 1 && id != 2 {
+		return sshaccess.Lease{}, errors.New("not found")
 	}
 	cli, err := ssh.Dial("tcp", s.upstream.addr, &ssh.ClientConfig{
 		User: "root", HostKeyCallback: ssh.InsecureIgnoreHostKey(), Timeout: 5 * time.Second,
 	})
 	if err != nil {
-		return nil, nil, err
+		return sshaccess.Lease{}, err
 	}
 	s.mu.Lock()
 	if s.active == nil {
@@ -279,11 +289,13 @@ func (s *fakeSandboxes) DialSSH(ctx context.Context, id uint) (*ssh.Client, func
 	s.active[id]++
 	s.acquired++
 	s.mu.Unlock()
-	return cli, func() {
+	release := sync.OnceFunc(func() {
+		_ = cli.Close()
 		s.mu.Lock()
 		s.active[id]--
 		s.mu.Unlock()
-	}, nil
+	})
+	return sshaccess.Lease{Forward: cli, Release: release}, nil
 }
 
 func (s *fakeSandboxes) dialCount() int {
