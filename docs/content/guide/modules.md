@@ -92,14 +92,14 @@ keywords: [模块, modules, 包, package, plugins, plugin.go, conversationops, r
 | `sandbox/manager`、`sandbox/runtime` | 分配和回收项目沙箱，管理恢复点，生成启动配置、提示词及凭据绑定 |
 | `mcp/host` | 为会话签发工具端点和令牌，核对工具授权，调用所选插件提供的工具 |
 | `reference` | 按产品选择会话、GitHub 和产物来源，在授权范围内解析并固定 @ 引用 |
-| `conversation/reporting`、`agent/onboarding` | 生成用量统计，完成首次安装与默认助手配置 |
+| `conversation/platformstatus`、`agent/onboarding` | 查询平台状态，完成首次安装与默认助手配置 |
 
 ### 领域层 {#server-domain}
 
 | 目录 | 职责 |
 | --- | --- |
 | `identity` | 管理账户、认证、安装设置、审计和预览抽屉票据 |
-| `usage` | 管理 Token 用量账本、S3 报告和启动重放。用量类型在 `usage/api/tokens` |
+| `usage` | 管理 Token 用量账本、S3 报告和启动重放，提供统计、明细和模型计价。用量类型在 `usage/api/tokens` |
 | `agent` | 管理 Agent 目录、模型路由、凭据和工具授权。`agent/api/tool` 定义工具声明与调用类型 |
 | `projects` | 管理 Git 仓库设置、项目与多仓库工作区。`projects/workspaces/api/worktree` 定义签出、校验、合并、移除及快照接口 |
 | `conversation/records` | 保存会话和消息。`api/message`、`api/sessionstate`、`api/chatref` 和 `api/attachments` 分别定义消息、会话状态、引用和附件契约 |

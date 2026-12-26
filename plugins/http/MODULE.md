@@ -41,6 +41,7 @@ Router supplies route groups and middleware. Handlers use the bound module reade
 - `sandbox`
 - `sandboxops`
 - `share`
+- `tokenledger`
 - `turnqueue`
 <!-- END GENERATED: allowed dependencies -->
 

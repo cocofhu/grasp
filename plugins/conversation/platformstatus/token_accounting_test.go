@@ -1,4 +1,4 @@
-package reporting
+package platformstatus
 
 import (
 	"context"
@@ -9,17 +9,18 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/cocofhu/grasp/internal/databasetest"
-	"github.com/cocofhu/grasp/plugins/conversation/api/statstime"
-	"github.com/cocofhu/grasp/plugins/conversation/platformstatus"
-	statusapi "github.com/cocofhu/grasp/plugins/conversation/platformstatus/api"
+	"github.com/cocofhu/grasp/plugins/conversation/platformstatus/api"
+	pricingconfig "github.com/cocofhu/grasp/plugins/identity/installation/api/pricing"
 	ledgerqueries "github.com/cocofhu/grasp/plugins/usage/api/queries"
+	"github.com/cocofhu/grasp/plugins/usage/api/stats"
+	"github.com/cocofhu/grasp/plugins/usage/api/statstime"
 	"github.com/cocofhu/grasp/plugins/usage/api/tokens"
 	"github.com/cocofhu/grasp/plugins/usage/api/usageinput"
 	"github.com/cocofhu/grasp/plugins/usage/ledgertest"
 )
 
-func testStatus(db *gorm.DB) statusapi.Reader {
-	return platformstatus.New(ledgerqueries.ReaderFor(db), func(context.Context) (int64, error) { return 0, nil })
+func testStats(db *gorm.DB) *stats.Service {
+	return &stats.Service{Ledger: ledgerqueries.ReaderFor(db), Pricing: pricingconfig.New(db)}
 }
 
 func TestTokenAccountingDistinguishesMissingZeroAndProvisionalReports(t *testing.T) {
@@ -27,7 +28,7 @@ func TestTokenAccountingDistinguishesMissingZeroAndProvisionalReports(t *testing
 	if err != nil {
 		t.Fatal(err)
 	}
-	w := New(db)
+	w := testStats(db)
 	d := testStatus(db)
 	now := time.Date(2026, 8, 12, 12, 0, 0, 0, time.UTC)
 	writer := ledgertest.Writer(db)
@@ -35,14 +36,14 @@ func TestTokenAccountingDistinguishesMissingZeroAndProvisionalReports(t *testing
 	writer.Report(t.Context(), entry)
 	assertStatus := func(wantTokens *int64, incomplete bool) {
 		t.Helper()
-		status, err := d.PlatformStatus(context.Background(), statusapi.Query{Timezone: "UTC", Now: now})
+		status, err := d.PlatformStatus(context.Background(), api.Query{Timezone: "UTC", Now: now})
 		if err != nil {
 			t.Fatal(err)
 		}
 		if (status.CumulativeTokens == nil) != (wantTokens == nil) || wantTokens != nil && *status.CumulativeTokens != *wantTokens || status.Accounting.Incomplete != incomplete {
 			t.Fatalf("platform=%+v expected=%v incomplete=%v", status, wantTokens, incomplete)
 		}
-		global, err := w.GlobalTokenStats(context.Background(), GlobalTokenStatsQuery{Window: TokenStatsWindowAll, Timezone: "UTC", Now: now})
+		global, err := w.GlobalTokenStats(context.Background(), stats.GlobalTokenStatsQuery{Window: stats.TokenStatsWindowAll, Timezone: "UTC", Now: now})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -100,7 +101,7 @@ func TestPlatformStatus_allLedgerSources(t *testing.T) {
 					},
 				)
 			}
-			got, err := reader.PlatformStatus(context.Background(), statusapi.Query{
+			got, err := reader.PlatformStatus(context.Background(), api.Query{
 				UTCOffsetMinutes: new(8 * 60), Now: now.UTC(),
 			})
 			if err != nil {
@@ -114,8 +115,8 @@ func TestPlatformStatus_allLedgerSources(t *testing.T) {
 			if got.TodayTokens == nil || *got.TodayTokens != wantToday {
 				t.Fatalf("today=%v want %d", got.TodayTokens, wantToday)
 			}
-			global, err := New(db).GlobalTokenStats(context.Background(), GlobalTokenStatsQuery{
-				Window: TokenStatsWindowAll, UTCOffsetMinutes: new(8 * 60), Now: now.UTC(),
+			global, err := testStats(db).GlobalTokenStats(context.Background(), stats.GlobalTokenStatsQuery{
+				Window: stats.TokenStatsWindowAll, UTCOffsetMinutes: new(8 * 60), Now: now.UTC(),
 			})
 			if err != nil {
 				t.Fatal(err)

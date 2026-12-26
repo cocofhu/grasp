@@ -1,4 +1,4 @@
-package reporting
+package stats
 
 import (
 	"fmt"

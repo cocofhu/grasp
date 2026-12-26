@@ -38,7 +38,6 @@ import (
 	turnqueue "github.com/cocofhu/grasp/plugins/conversation/queue"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/attachments"
 	conversation "github.com/cocofhu/grasp/plugins/conversation/records/api/storage"
-	"github.com/cocofhu/grasp/plugins/conversation/reporting"
 	"github.com/cocofhu/grasp/plugins/http/handlers"
 	"github.com/cocofhu/grasp/plugins/http/router"
 	identity "github.com/cocofhu/grasp/plugins/identity/accounts"
@@ -47,6 +46,7 @@ import (
 	"github.com/cocofhu/grasp/plugins/identity/audit"
 	"github.com/cocofhu/grasp/plugins/identity/installation"
 	installationapi "github.com/cocofhu/grasp/plugins/identity/installation/api"
+	pricingconfig "github.com/cocofhu/grasp/plugins/identity/installation/api/pricing"
 	config "github.com/cocofhu/grasp/plugins/identity/settings"
 	"github.com/cocofhu/grasp/plugins/identity/share"
 	mcp "github.com/cocofhu/grasp/plugins/mcp/host"
@@ -186,7 +186,6 @@ func newHarnessWithInputs(t *testing.T, inputs plugintest.NodeInputs, options ..
 		return sqlDB.PingContext(ctx)
 	}, Repositories: onboardingRepositories, Conversation: conversationSvc, Projects: projectSvc,
 		Installation:   installationSvc,
-		Reporting:      reporting.New(db),
 		Arts:           artifactStore,
 		Agents:         skills,
 		AgentWorkspace: skills,
@@ -203,6 +202,8 @@ func newHarnessWithInputs(t *testing.T, inputs plugintest.NodeInputs, options ..
 		PreviewExpose: exposePolicy,
 	}
 	var routes router.RouteInputs
+	routes.Usage.Ledger = ledgerqueries.ReaderFor(db)
+	routes.Usage.Pricing = pricingconfig.New(db)
 	routes.Conversation.PlatformStatus = platformstatus.New(ledgerqueries.ReaderFor(db), conversation.PlatformCounter(sessionRecords, turnqueue.NewPendingStore(db).StartedSessionIDs))
 	hn := &harness{
 		r: routes.Router(h, nil), h: h, db: db, host: host,

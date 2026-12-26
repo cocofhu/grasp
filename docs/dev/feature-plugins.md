@@ -51,7 +51,7 @@ sandbox-gateway/                  独立发布的 Runner、Runtime 和连接协�
 | [storage](../../plugins/storage/README.md) | 数据库连接池、初始化、消息负载、附件和恢复点 |
 | [code-hosting](../../plugins/code-hosting/README.md) | GitHub 和 GitLab 仓库地址、凭据范围及 GitHub API 地址 |
 | [identity](../../plugins/identity/README.md) | 安装标识、账户权限、审计和分享 |
-| [usage](../../plugins/usage/README.md) | Token 用量账本、S3 报告和启动重放 |
+| [usage](../../plugins/usage/README.md) | Token 用量账本、报告恢复、统计、明细和计价 |
 | [agent](../../plugins/agent/README.md) | Agent 目录、凭据、模型绑定与工具授权 |
 | [projects](../../plugins/projects/README.md) | 仓库、项目、多仓工作区与独立快照 |
 | [sandbox](../../plugins/sandbox/README.md) | 共享沙箱、网关、运行时和恢复 |

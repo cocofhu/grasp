@@ -2,7 +2,7 @@
 
 [Conversation](plugin.yaml) 保存会话记录、消息、轮次请求和回执。所有构建配置都包含它。用户在发送后断线时，服务可以按原请求 ID 查询接收结果，执行节点也可据持久化状态恢复待处理任务。
 
-[Register](plugin.go) 在基础服务阶段接收上下文、并发上限 `Inputs.MaxConcurrentTurns`、Storage 和可选的 Redis 通知能力。`Outputs` 提供队列、会话记录、消息通知、报表和引用索引。Sandbox 通过 `ProjectSessions` 读取和恢复项目下的会话关联。Agent Loop 通过 `FileDeliveryReplies` 取得交付能力。任务写入继续在事务内检查认领状态。Artifact 通过 `conversation.lock-session` 获取会话写入锁，通过 `conversation.artifact-sessions` 取得限定归属的会话 ID 和标题。数据库连接的生命周期由 Storage 管理。
+[Register](plugin.go) 在基础服务阶段接收上下文、并发上限 `Inputs.MaxConcurrentTurns`、Storage 和可选的 Redis 通知能力。`Outputs` 提供队列、会话记录、消息通知、平台状态和引用索引。Sandbox 通过 `ProjectSessions` 读取和恢复项目下的会话关联。Agent Loop 通过 `FileDeliveryReplies` 取得交付能力。任务写入继续在事务内检查认领状态。Artifact 通过 `conversation.lock-session` 获取会话写入锁，通过 `conversation.artifact-sessions` 取得限定归属的会话 ID 和标题。数据库连接的生命周期由 Storage 管理。
 
 [会话路由](routes/routes.go) 和 [Web 入口](web/plugin.ts) 分别登记接口与主界面组件。会话插件协调项目切换、未读提示、用量统计和退出后的本地清理。
 
@@ -20,7 +20,7 @@
 
 ## 从页面追到请求
 
-[浏览器入口](web/plugin.ts) 将 `/dashboard` 声明为首页，同时登记会话、通知、用量和聊天、图片、演示的嵌入页。[页面](web/views/)调用[会话、通知、预览和报表客户端](web/api/)。会话记录、通知、用量的接口定义在 [OpenAPI](openapi/paths/)，执行与预览操作见 [Agent Loop](../agent-loop/openapi/paths/)。
+[浏览器入口](web/plugin.ts) 将 `/dashboard` 声明为首页，同时登记会话、通知、用量和聊天、图片、演示的嵌入页。[页面](web/views/)调用[会话、通知、预览和报表客户端](web/api/)。会话记录、通知和平台状态的接口定义在 [OpenAPI](openapi/paths/)，用量统计与定价见 [Usage](../usage/README.md)，执行与预览操作见 [Agent Loop](../agent-loop/openapi/paths/)。
 
 [web/contracts](web/contracts/) 提供会话状态、引用输入和预览通信接口。插件通过 `conversation.panel` 提供会话侧栏插槽。[面板注册表](web/lib/chat/conversationPanelRegistry.ts) 按产品选择解析面板，[工具栏注册表](web/contracts/conversationToolbarRegistry.ts) 接收扩展按钮。新增面板或工具栏按钮时，在提供方的 `web/plugin.ts` 登记，避免会话直接导入可选插件的组件。
 

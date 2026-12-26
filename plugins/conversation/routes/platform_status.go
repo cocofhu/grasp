@@ -7,8 +7,8 @@ import (
 
 	apperr "github.com/cocofhu/grasp/kernel/errors"
 	conversationcodes "github.com/cocofhu/grasp/plugins/conversation/api/errcodes"
-	"github.com/cocofhu/grasp/plugins/conversation/api/statstime"
 	statusapi "github.com/cocofhu/grasp/plugins/conversation/platformstatus/api"
+	"github.com/cocofhu/grasp/plugins/usage/api/statstime"
 )
 
 func platformStatus(reader statusapi.Reader, writeError func(*gin.Context, error)) gin.HandlerFunc {

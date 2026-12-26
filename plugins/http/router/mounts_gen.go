@@ -14,11 +14,13 @@ import (
 	routes_projects "github.com/cocofhu/grasp/plugins/projects/routes"
 	routes_reference "github.com/cocofhu/grasp/plugins/reference/routes"
 	routes_sandbox "github.com/cocofhu/grasp/plugins/sandbox/routes"
+	routes_usage "github.com/cocofhu/grasp/plugins/usage/routes"
 	routes_web "github.com/cocofhu/grasp/plugins/web/routes"
 	routes_workspace_changes "github.com/cocofhu/grasp/plugins/workspace-changes/routes"
 )
 
 type RouteInputs struct {
+	Usage            routes_usage.Inputs
 	Agent            routes_agent.Inputs
 	Projects         routes_projects.Inputs
 	Conversation     routes_conversation.Inputs
@@ -26,6 +28,7 @@ type RouteInputs struct {
 }
 
 func mountRoutes(groups func(string) mount.Groups, h *handlers.Handlers, inputs RouteInputs) {
+	routes_usage.Mount(groups("usage"), h, inputs.Usage)
 	routes_identity.Mount(groups("identity"), h)
 	routes_agent.Mount(groups("agent"), h, inputs.Agent)
 	routes_projects.Mount(groups("projects"), h, inputs.Projects)

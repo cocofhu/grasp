@@ -14,29 +14,31 @@ import (
 	conversationplugin "github.com/cocofhu/grasp/plugins/conversation"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
-	"github.com/cocofhu/grasp/plugins/conversation/reporting"
-	reportinghttp "github.com/cocofhu/grasp/plugins/conversation/reporting/httpapi"
 	httpplugin "github.com/cocofhu/grasp/plugins/http"
 	identity "github.com/cocofhu/grasp/plugins/identity/accounts"
 	"github.com/cocofhu/grasp/plugins/identity/accounts/authtest"
+	pricingconfig "github.com/cocofhu/grasp/plugins/identity/installation/api/pricing"
 	config "github.com/cocofhu/grasp/plugins/identity/settings"
 	"github.com/cocofhu/grasp/plugins/storage"
+	ledgerapi "github.com/cocofhu/grasp/plugins/usage/api"
+	"github.com/cocofhu/grasp/plugins/usage/api/stats"
 	"github.com/cocofhu/grasp/plugins/usage/api/tokens"
 	"github.com/cocofhu/grasp/plugins/usage/api/usageinput"
 	"github.com/cocofhu/grasp/plugins/usage/ledgertest"
 )
 
 type failingReport struct {
-	reportinghttp.TokenStats
+	stats.Ledger
 	calls int
+	err   error
 }
 
-func (r *failingReport) GlobalTokenStats(context.Context, reporting.GlobalTokenStatsQuery) (reporting.GlobalTokenStatsResult, error) {
+func (r *failingReport) ScanEvents(context.Context, ledgerapi.EventFilter, func([]ledgerapi.Event)) error {
 	r.calls++
-	return reporting.GlobalTokenStatsResult{}, errors.New("report failed")
+	return r.err
 }
 
-func startStatusAPI(t *testing.T, reports reportinghttp.TokenStats) *harness {
+func startStatusAPI(t *testing.T, reports stats.Ledger) *harness {
 	t.Helper()
 	db := databasetest.TemporarySQLite(t)
 	host := registry.NewHost()
@@ -48,13 +50,14 @@ func startStatusAPI(t *testing.T, reports reportinghttp.TokenStats) *harness {
 	}
 	authtest.SeedAccount(t, db, "admin", "fixture-password", false)
 	server, err := registry.Register(host, "http", httpplugin.Inputs{
-		Auth:      identity.NewAuth(db, func() *config.Config { return &config.Config{} }).Ports,
-		Reporting: reports,
+		Auth: identity.NewAuth(db, func() *config.Config { return &config.Config{} }).Ports,
 	}, httpplugin.Register)
 	if err != nil {
 		t.Fatal(err)
 	}
 	server.Routes.Conversation.PlatformStatus = services.PlatformStatus
+	server.Routes.Usage.Ledger = reports
+	server.Routes.Usage.Pricing = pricingconfig.New(db)
 	if err := host.Start(t.Context()); err != nil {
 		t.Fatal(err)
 	}
@@ -85,11 +88,11 @@ func TestPlatformStatusIndependentOfReporting(t *testing.T) {
 	const path = "/api/stats/platform-status?timezone=UTC&utcOffsetMinutes=480"
 	for _, tc := range []struct {
 		name    string
-		reports reportinghttp.TokenStats
+		reports stats.Ledger
 		code    string
 	}{
 		{"missing", nil, "installation_unavailable"},
-		{"failing", &failingReport{}, "request_failed"},
+		{"failing", &failingReport{err: errors.New("report failed")}, "request_failed"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			hn := startStatusAPI(t, tc.reports)
@@ -117,5 +120,16 @@ func TestPlatformStatusIndependentOfReporting(t *testing.T) {
 				t.Fatalf("report calls = %d, want only the explicit token request", report.calls)
 			}
 		})
+	}
+}
+
+func TestUsageStatsTimeout(t *testing.T) {
+	hn := startStatusAPI(t, &failingReport{err: context.DeadlineExceeded})
+	wire := newM4HTTPContract(t, hn)
+	for _, path := range []string{"/api/stats/token", "/api/stats/token/events"} {
+		failure := wire.request(path, http.MethodGet, path, nil, http.StatusServiceUnavailable).(map[string]any)
+		if failure["code"] != "token_stats_timeout" || failure["id"] != "Conversation.TokenStatsTimeout" || failure["retryable"] != true {
+			t.Fatalf("unexpected timeout for %s: %v", path, failure)
+		}
 	}
 }

@@ -16,7 +16,6 @@ import (
 	notificationapi "github.com/cocofhu/grasp/plugins/conversation/notification/api"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/attachments"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/chatref"
-	reportinghttp "github.com/cocofhu/grasp/plugins/conversation/reporting/httpapi"
 	"github.com/cocofhu/grasp/plugins/http/handlers/internal/ports"
 	"github.com/cocofhu/grasp/plugins/http/mount"
 	identityapi "github.com/cocofhu/grasp/plugins/identity/accounts/api"
@@ -43,7 +42,6 @@ type Handlers struct {
 	Projects         ProjectRoutes
 	Maintenance      func(context.Context, bool) (map[string]any, error)
 	Installation     ports.Installation
-	Reporting        reportinghttp.TokenStats
 	Arts             attachments.Service
 	Agents           agentapi.Profiles
 	AgentWorkspace   agentapi.Workspace
