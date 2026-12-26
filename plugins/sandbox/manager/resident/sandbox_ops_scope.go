@@ -45,7 +45,6 @@ func New(stores sandboxops.ResidentStores, mgr *gateway.Manager, skills agentapi
 	s.finishSavedGuestRelease = reclaimer.FinishSavedReleaseLocked
 	s.resumeGuest = (sandboxops.Resumer{Gateway: s.Manager}).EnsureRunningLocked
 	if host != nil {
-		host.AddScopeSource(sandboxops.SessionScopeSource(stores, skills))
 		s.tools = host
 	}
 	return s

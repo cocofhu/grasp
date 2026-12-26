@@ -118,7 +118,7 @@ func TestCompiledRuntimeBindings(t *testing.T) {
 		return "test-token", id == "unbound", id == "unbound"
 	})
 	if _, failed := components.Mcp.Host.GetConversationHistory(t.Context(), toolapi.Invocation{SessionID: "unbound", Token: "test-token"}); !failed {
-		t.Fatal("history authorized a session before preview bindings were installed")
+		t.Fatal("history authorized an unbound session before feature connection")
 	}
 	t.Cleanup(func() {
 		if err := host.Stop(context.WithoutCancel(t.Context())); err != nil {

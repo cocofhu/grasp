@@ -2,7 +2,6 @@ package agentloop
 
 import (
 	"context"
-	"sync/atomic"
 
 	"gorm.io/gorm"
 
@@ -10,10 +9,10 @@ import (
 	"github.com/cocofhu/grasp/kernel/registry"
 	"github.com/cocofhu/grasp/plugins/agent-loop/codexlogin"
 	"github.com/cocofhu/grasp/plugins/agent-loop/execution/references"
+	sessionapp "github.com/cocofhu/grasp/plugins/agent-loop/execution/session"
 	"github.com/cocofhu/grasp/plugins/agent-loop/history"
 	"github.com/cocofhu/grasp/plugins/agent-loop/preview"
 	execution "github.com/cocofhu/grasp/plugins/agent-loop/settings"
-	"github.com/cocofhu/grasp/plugins/agent/api/grants"
 	agentapi "github.com/cocofhu/grasp/plugins/agent/catalog/api"
 	credential "github.com/cocofhu/grasp/plugins/agent/credentials"
 	"github.com/cocofhu/grasp/plugins/agent/credentials/api/envauth"
@@ -24,7 +23,6 @@ import (
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/chatref"
 	mcp "github.com/cocofhu/grasp/plugins/mcp/host"
 	"github.com/cocofhu/grasp/plugins/projects/repositories"
-	sandboxapi "github.com/cocofhu/grasp/plugins/sandbox/records/api"
 	sandboxrecords "github.com/cocofhu/grasp/plugins/sandbox/records/api/storage"
 	"github.com/cocofhu/grasp/plugins/sandbox/runtime"
 	"github.com/cocofhu/grasp/plugins/storage/blob"
@@ -72,28 +70,16 @@ func Register(env registry.Env, in Inputs) (Outputs, error) {
 		return func(context.Context) error { manager.Stop(); return nil }, nil
 	})
 	refs := references.New(in.ExecutionRecords.Active, history.ReferenceInstructions)
-	// MCP authorization stays unavailable until the live preview service is bound.
-	var live atomic.Pointer[preview.Service]
-	reader := history.New(in.ExecutionRecords.Active, func(id string) (sandboxapi.PreviewBinding, bool) {
-		service := live.Load()
-		if service == nil {
-			return sandboxapi.PreviewBinding{}, false
-		}
-		row, _, ok := service.ConversationMCPBinding(id)
-		return row, ok
-	})
+	access := sessionapp.BindingLookup{
+		ChatBinding: in.ExecutionRecords.Active.ChatBinding, Residents: in.ExecutionResidents,
+		Agents: in.Catalog, CheckMembership: in.CheckMembership,
+	}
+	reader := history.New(in.ExecutionRecords.Active, access.History)
 	return Outputs{
-		Project: &Project{in: in, refs: refs, reader: reader, live: &live},
-		SessionSource: func(id string) (*grants.AgentCapabilities, bool) {
-			service := live.Load()
-			if service == nil {
-				return nil, false
-			}
-			_, caps, ok := service.ConversationMCPBinding(id)
-			return caps, ok
-		},
-		StartLogins: func(ctx context.Context) { manager.Start(ctx) },
-		Issues:      preview.NewIssues(in.DB, in.Blobs),
+		Project:       &Project{in: in, refs: refs, reader: reader, access: access},
+		SessionSource: access.Capabilities,
+		StartLogins:   func(ctx context.Context) { manager.Start(ctx) },
+		Issues:        preview.NewIssues(in.DB, in.Blobs),
 	}, nil
 }
 

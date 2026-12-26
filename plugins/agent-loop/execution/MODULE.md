@@ -8,6 +8,8 @@ Conversation and sessions.
 
 The session service resolves a project and workspace, selects an Agent and creates an empty conversation. The project owns the sandbox. Each chat binds its own worker, working directory, credentials, model, and revocable tool token. Closing a chat leaves the sandbox and other conversations intact.
 
+[Binding lookup](session/bindings.go) checks membership and the current project allocation for each request. MCP requires a running resident, a current chat outside the release queue and a stored Agent. The transport checks the chat bearer and the tool catalog uses a fresh copy of the Agent grants. History receives just the identifiers and chat version needed to recheck the binding.
+
 The [session service](session/service.go) wires together three independent use cases.
 
 - [Model selection](selection/resolver.go) validates initial settings and changes to the next turn against read-only catalog data. Live reasoning options only apply to the selected chat and model.

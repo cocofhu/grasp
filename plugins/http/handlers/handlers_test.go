@@ -145,7 +145,8 @@ func newHarness(t *testing.T, options ...sessiontest.Chatter) *harness {
 		_ = database.Close(db)
 	})
 	authtest.SeedAccount(t, db, "admin", "fixture-password", false)
-	authSvc := auth.NewHTTP(identity.NewAuth(db, func() *config.Config { return &config.Config{} }).Ports)
+	accounts := identity.NewAuth(db, func() *config.Config { return &config.Config{} })
+	authSvc := auth.NewHTTP(accounts.Ports)
 	installationSvc := installation.New(db)
 	sharedAgent := agentcatalogtest.NewShared(t.TempDir())
 	onboardingCredentials := lifecycletest.NewCredentialService(db, modelconfig.DeleteConnectionsForCredential)
@@ -158,9 +159,15 @@ func newHarness(t *testing.T, options ...sessiontest.Chatter) *harness {
 	if len(options) > 0 {
 		backend = sessiontest.Backend{Chat: options[0]}
 	}
-	conversationSvc := sessionapp.Open(sessiontest.Stores(db, onboardingRepositories), sbx, skills, backend)
+	stores := sessiontest.Stores(db, onboardingRepositories)
+	conversationSvc := sessionapp.Open(stores, sbx, skills, backend)
 	projectSvc.SetWorkspaceSessions(conversationSvc)
 	conversationSvc.SetProjects(projectSvc, sbx)
+	bindings := sessionapp.BindingLookup{
+		ChatBinding: stores.Turns.Active.ChatBinding, Residents: stores.Residents,
+		Agents: skills, CheckMembership: accounts.CheckMembership,
+	}
+	host.AddScopeSource(bindings.Scope)
 	host.SetWorkspaceTool(conversationSvc.WorkspaceTools().Execute)
 	h := &handlers.Handlers{Ping: func(ctx context.Context) error {
 		sqlDB, err := db.DB()

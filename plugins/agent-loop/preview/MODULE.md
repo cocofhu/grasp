@@ -17,7 +17,7 @@ Register app previews and user feedback for an authenticated chat. HTTP and MCP 
 
 ## Public API
 
-The Preview contracts live in `api`. [Binding resolution](bindings.go) combines the session and sandbox read interfaces. It checks the user, project and live allocation before returning a preview target.
+The Preview contracts live in `api`. [Binding resolution](bindings.go) maps the allocation authorized by the session service to a preview target. The drawer and artifact workspace require a running allocation.
 
 ## Allowed dependencies
 

@@ -3,13 +3,11 @@ package session
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"net/http"
 	"sync"
 	"time"
 
 	"github.com/rs/zerolog/log"
-	"gorm.io/gorm"
 
 	conversationops "github.com/cocofhu/grasp/plugins/agent-loop/execution"
 	"github.com/cocofhu/grasp/plugins/agent-loop/execution/references"
@@ -213,20 +211,8 @@ func (s *Service) ActiveRepositorySessionCount(ctx context.Context, id string) (
 // sessionSandboxRunning verifies the project binding before allowing live access.
 // A session keeps its stored artifacts even when its guest has been removed.
 func (s *Service) sessionSandboxRunning(row *conversationapi.Session) (bool, error) {
-	if row.SandboxID == 0 {
-		return false, nil
-	}
-	resident, err := s.residentRecords.Get(row.SandboxID)
-	if errors.Is(err, gorm.ErrRecordNotFound) {
-		return false, nil
-	}
-	if err != nil {
-		return false, err
-	}
-	if !resident.MatchesProject(row.ProjectID, row.UserID) {
-		return false, conversationErr(http.StatusNotFound, conversationcodes.SessionNotFound, "session resource unavailable")
-	}
-	return !resident.CleanupPending && resident.Status == sandboxstate.SandboxStatusRunning, nil
+	resident, err := projectResident(s.residentRecords, row.SandboxID, row.ProjectID, row.UserID)
+	return resident != nil && resident.Status == sandboxstate.SandboxStatusRunning, err
 }
 
 func (s *Service) SetProjects(projects projectapi.Service, env sandboxops.ProjectRuntime) {

@@ -14,7 +14,8 @@ type PreviewSandbox interface {
 }
 
 // Each project owns its desktop sweeper and stops it before sandbox teardown.
-func openPreview(in Inputs, manager PreviewSandbox) (*browser.Service, *preview.Service) {
+func (p *Project) openPreview(manager PreviewSandbox) (*browser.Service, *preview.Service) {
+	in := p.in
 	cfg := in.Browser
 	desktop := browser.New(manager, browser.Config{
 		MaxTabs:             cfg.MaxTabs,
@@ -27,9 +28,8 @@ func openPreview(in Inputs, manager PreviewSandbox) (*browser.Service, *preview.
 	log.Info().Int("max_tabs", cfg.MaxTabs).Msg("in-sandbox vnc preview enabled")
 
 	service := preview.New(in.DB, manager, preview.Options{
-		Agents: in.Catalog, Sessions: in.ExecutionRecords.Active, Residents: in.ExecutionResidents,
-		CheckMembership: in.CheckMembership,
-		ShowDesktopURL:  desktop.ShowURL,
+		Agents: in.Catalog, Allocation: p.access.Allocation, PinPreview: in.ExecutionRecords.Active.PinPreview,
+		ShowDesktopURL: desktop.ShowURL,
 	})
 	in.MCP.SetPreviewStore(service)
 	in.MCP.SetPreviewSandboxOps(service)

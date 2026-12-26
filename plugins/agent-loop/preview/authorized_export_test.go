@@ -26,12 +26,14 @@ func TestArtifactSourceRequiresAnActiveBindingAndReportsExportFailureInThatChat(
 	testGateway := sandboxtest.New(t)
 	manager := gateway.NewManager(testGateway.Client(), gateway.ManagerOptions{InstallationID: sandboxtest.InstallationID, WorkspaceDir: "/root/workspace"})
 	var access error
-	svc := previewtest.New(db, manager, preview.Options{CheckMembership: func(_ context.Context, owner string) error {
+	accessLookup := previewtest.Bindings(db)
+	accessLookup.CheckMembership = func(_ context.Context, owner string) error {
 		if owner != "owner" {
 			t.Fatalf("unexpected owner %q", owner)
 		}
 		return access
-	}})
+	}
+	svc := previewtest.New(db, manager, preview.Options{Allocation: accessLookup.Allocation})
 	files := artifact.BindWorkspace(svc.ActiveWorkspace)
 	project := "project"
 	sb := sandboxschema.Sandbox{ProjectID: project, ProjectOwner: "owner", Name: sandboxtest.LocalID("resident"), Status: "running"}

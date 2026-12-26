@@ -25,7 +25,6 @@ import (
 	previewexpose "github.com/cocofhu/grasp/plugins/preview-expose"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway/sandboxtest"
-	sandboxops "github.com/cocofhu/grasp/plugins/sandbox/manager"
 	sandboxschema "github.com/cocofhu/grasp/plugins/sandbox/records/schema"
 )
 
@@ -140,7 +139,9 @@ func TestPreviewServiceConversationSetPreview(t *testing.T) {
 		t.Fatal(err)
 	}
 	host.SetPreviewExposePolicy(exposePolicy)
-	host.AddScopeSource(sandboxops.SessionScopeSource(sandboxtest.ResidentStores(db), agents))
+	bindings := previewtest.Bindings(db)
+	bindings.Agents = agents
+	host.AddScopeSource(bindings.Scope)
 	const sessionID = "chat-id"
 	project := "f"
 	token := mcp.NewToken()
@@ -221,7 +222,7 @@ func (tc previewAccessCase) check(t *testing.T) {
 	}}
 	project := "f"
 	sb := sandboxschema.Sandbox{ID: 312, Name: sandboxtest.LocalID("sb-conversation"), ProjectID: project, ProjectOwner: "owner", Token: "persisted-token", Status: "running"}
-	session := conversationschema.Conversation{ID: "session", UserID: "owner", ProjectID: project, AgentName: agent.Name, SandboxID: sb.ID, Status: sessionstate.Running}
+	session := conversationschema.Conversation{ID: "session", ChatID: "current", ToolToken: mcp.NewToken(), UserID: "owner", ProjectID: project, AgentName: agent.Name, SandboxID: sb.ID, Status: sessionstate.Running}
 	if tc.change != nil {
 		tc.change(&sb, &session, &agent)
 	}
@@ -250,9 +251,15 @@ func (tc previewAccessCase) check(t *testing.T) {
 	if got := svc.DirectPreview(session.ID); got != tc.wantDirect {
 		t.Fatalf("DirectPreview = %v; want %v", got, tc.wantDirect)
 	}
-	binding, caps, ok := svc.ConversationMCPBinding(session.ID)
-	if ok != tc.wantBinding || (ok && (binding.ID != sb.ID || binding.Token != sb.Token)) {
-		t.Fatalf("ConversationMCPBinding = %+v, %v; want binding %v", binding, ok, tc.wantBinding)
+	binding, ok := svc.PreviewSandbox(session.ID)
+	if ok != tc.wantLookup || (ok && (binding.ID != sb.ID || binding.Token != sb.Token)) {
+		t.Fatalf("wrong preview binding for %q", session.ID)
+	}
+	bindings := previewtest.Bindings(db)
+	bindings.Agents = opts.Agents
+	caps, ok := bindings.Capabilities(session.ID)
+	if ok != tc.wantBinding {
+		t.Fatalf("session binding = %v, want %v", ok, tc.wantBinding)
 	}
 	if ok && caps.CanPreview() != agent.Capabilities.CanPreview() {
 		t.Fatalf("binding capabilities = %+v; want %+v", caps, agent.Capabilities)
