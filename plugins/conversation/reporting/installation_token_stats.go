@@ -5,9 +5,9 @@ import (
 	"fmt"
 	"sort"
 	"strconv"
-	"strings"
 	"time"
 
+	"github.com/cocofhu/grasp/plugins/conversation/api/statstime"
 	pricingconfig "github.com/cocofhu/grasp/plugins/identity/installation/api/pricing"
 	"github.com/cocofhu/grasp/plugins/identity/usage/api/tokens"
 )
@@ -21,9 +21,6 @@ const (
 var (
 	// ErrInvalidTokenStatsWindow is returned for unknown window query values.
 	ErrInvalidTokenStatsWindow = errors.New("invalid token-stats window")
-	// ErrInvalidTokenStatsTimezone is returned when IANA timezone cannot be loaded
-	// and no usable utcOffsetMinutes fallback is available.
-	ErrInvalidTokenStatsTimezone = errors.New("invalid token-stats timezone")
 	// ErrTokenStatsTimeout is returned when aggregation exceeds the soft deadline
 	// (clients should treat as retryable).
 	ErrTokenStatsTimeout = errors.New("token-stats aggregation timed out")
@@ -100,37 +97,6 @@ func parseTokenStatsWindow(window TokenStatsWindow) (tokenStatsWindowSpec, error
 	default:
 		return tokenStatsWindowSpec{}, ErrInvalidTokenStatsWindow
 	}
-}
-
-func resolveTokenStatsLocation(iana string, offsetMinutes *int) (*time.Location, string, error) {
-	iana = strings.TrimSpace(iana)
-	if iana != "" {
-		loc, err := time.LoadLocation(iana)
-		if err == nil {
-			return loc, iana, nil
-		}
-		// Fall through to offset if provided.
-		if offsetMinutes == nil {
-			return nil, "", fmt.Errorf("%w: %s", ErrInvalidTokenStatsTimezone, iana)
-		}
-	}
-	if offsetMinutes != nil {
-		mins := *offsetMinutes
-		if mins < -14*60 || mins > 14*60 {
-			return nil, "", ErrInvalidTokenStatsTimezone
-		}
-		name := fmt.Sprintf("UTC%+d", mins)
-		return time.FixedZone(name, mins*60), name, nil
-	}
-	if iana == "" {
-		return time.UTC, "UTC", nil
-	}
-	return nil, "", ErrInvalidTokenStatsTimezone
-}
-
-func truncateLocalDay(t time.Time) time.Time {
-	y, m, d := t.Date()
-	return time.Date(y, m, d, 0, 0, 0, 0, t.Location())
 }
 
 func truncateLocalHour(t time.Time) time.Time {
@@ -212,7 +178,7 @@ func fillBucketKeys(nowLocal, windowStart time.Time, hasStart bool, width TokenS
 
 	start := windowStart
 	if !hasStart {
-		start = truncateLocalDay(nowLocal)
+		start = statstime.StartOfDay(nowLocal)
 		for k := range present {
 			t, err := time.ParseInLocation("2006-01-02", k, nowLocal.Location())
 			if err != nil {
@@ -223,7 +189,7 @@ func fillBucketKeys(nowLocal, windowStart time.Time, hasStart bool, width TokenS
 			}
 		}
 	}
-	end := truncateLocalDay(nowLocal)
+	end := statstime.StartOfDay(nowLocal)
 	var keys []string
 	for t := start; !t.After(end); t = t.AddDate(0, 0, 1) {
 		keys = append(keys, t.Format("2006-01-02"))
@@ -232,7 +198,7 @@ func fillBucketKeys(nowLocal, windowStart time.Time, hasStart bool, width TokenS
 }
 
 func startOfISOWeek(t time.Time) time.Time {
-	t = truncateLocalDay(t)
+	t = statstime.StartOfDay(t)
 	// Go Weekday: Sunday=0 … Saturday=6; ISO week starts Monday.
 	wd := int(t.Weekday())
 	if wd == 0 {

@@ -49,7 +49,6 @@ type Handlers struct {
 	Agents           agentapi.Profiles
 	AgentWorkspace   agentapi.Workspace
 	SharedAgent      agentapi.SharedSettings
-	Dash             reportinghttp.Dashboard
 	Sbx              ports.Sandbox
 	Changes          changesapi.Reader
 	MCP              ports.MCP

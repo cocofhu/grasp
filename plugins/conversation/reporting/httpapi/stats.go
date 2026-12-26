@@ -10,6 +10,7 @@ import (
 
 	apperr "github.com/cocofhu/grasp/kernel/errors"
 	conversationcodes "github.com/cocofhu/grasp/plugins/conversation/api/errcodes"
+	"github.com/cocofhu/grasp/plugins/conversation/api/statstime"
 	"github.com/cocofhu/grasp/plugins/conversation/reporting"
 )
 
@@ -31,21 +32,18 @@ func (h *handlers) parseGlobalTokenStatsQuery(c *gin.Context) (reporting.GlobalT
 		ModelKey:    strings.TrimSpace(c.Query("modelKey")),
 		SessionID:   strings.TrimSpace(c.Query("sessionId")),
 	}
-	if raw := strings.TrimSpace(c.Query("utcOffsetMinutes")); raw != "" {
-		mins, err := strconv.Atoi(raw)
-		if err != nil {
-			h.WriteError(c, apperr.New(http.StatusBadRequest, conversationcodes.UTCOffsetInvalid, "invalid utcOffsetMinutes", nil))
-			return q, false
-		}
-		q.UTCOffsetMinutes = &mins
+	offset, err := statstime.ParseOffset(c.Query("utcOffsetMinutes"))
+	if err != nil {
+		h.WriteError(c, err)
+		return q, false
 	}
+	q.UTCOffsetMinutes = offset
 	return q, true
 }
 
 func (h *handlers) writeTokenStatsError(c *gin.Context, err error) {
 	switch {
 	case errors.Is(err, reporting.ErrInvalidTokenStatsWindow),
-		errors.Is(err, reporting.ErrInvalidTokenStatsTimezone),
 		errors.Is(err, reporting.ErrInvalidTokenStatsRange):
 		h.WriteErrorStatus(c, http.StatusBadRequest, err)
 	case errors.Is(err, reporting.ErrTokenStatsTimeout):

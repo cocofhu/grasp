@@ -16,7 +16,7 @@ import (
 	notificationapi "github.com/cocofhu/grasp/plugins/conversation/notification/api"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/attachments"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/chatref"
-	"github.com/cocofhu/grasp/plugins/conversation/reporting"
+	reportinghttp "github.com/cocofhu/grasp/plugins/conversation/reporting/httpapi"
 	"github.com/cocofhu/grasp/plugins/http/handlers"
 	"github.com/cocofhu/grasp/plugins/http/internal/version"
 	"github.com/cocofhu/grasp/plugins/http/mount"
@@ -58,8 +58,7 @@ type Inputs struct {
 	ModelConfigurations modelconfigapi.Configurations
 	Onboarding          onboardingapi.Onboarding
 	OpenCode            *opencodecatalog.Store
-	Reporting           *reporting.Service
-	Dashboard           *reporting.Dashboard
+	Reporting           reportinghttp.TokenStats `cap:"conversation.reporting" optional:"true"`
 	MCP                 *mcp.Host
 	Repositories        repositoryapi.Repositories `cap:"projects.repositories"`
 	Blobs               blob.Store
@@ -86,7 +85,7 @@ func Register(env registry.Env, in Inputs) (Outputs, error) {
 		GitHubDevice: in.GitHubDevice, CodexDevice: in.CodexDevice,
 		ModelConnections: in.ModelConnections, ModelConfigurations: in.ModelConfigurations,
 		Onboarding: in.Onboarding, OpenCodeCatalog: in.OpenCode,
-		Reporting: in.Reporting, Dash: in.Dashboard, Repositories: in.Repositories,
+		Reporting: in.Reporting, Repositories: in.Repositories,
 		Blobs: in.Blobs, InjectBundles: in.Bundles, PreviewExpose: in.PreviewExpose,
 	}
 

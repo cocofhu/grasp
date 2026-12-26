@@ -19,15 +19,16 @@ import (
 )
 
 type RouteInputs struct {
-	Agent    routes_agent.Inputs
-	Projects routes_projects.Inputs
+	Agent        routes_agent.Inputs
+	Projects     routes_projects.Inputs
+	Conversation routes_conversation.Inputs
 }
 
 func mountRoutes(groups func(string) mount.Groups, h *handlers.Handlers, inputs RouteInputs) {
 	routes_identity.Mount(groups("identity"), h)
 	routes_agent.Mount(groups("agent"), h, inputs.Agent)
 	routes_projects.Mount(groups("projects"), h, inputs.Projects)
-	routes_conversation.Mount(groups("conversation"), h)
+	routes_conversation.Mount(groups("conversation"), h, inputs.Conversation)
 	routes_sandbox.Mount(groups("sandbox"), h)
 	routes_agent_loop.Mount(groups("agent-loop"), h)
 	routes_artifact.Mount(groups("artifact"), h)

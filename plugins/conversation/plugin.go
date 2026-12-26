@@ -7,10 +7,13 @@ import (
 
 	"github.com/cocofhu/grasp/kernel/registry"
 	"github.com/cocofhu/grasp/plugins/conversation/notification"
+	"github.com/cocofhu/grasp/plugins/conversation/platformstatus"
+	statusapi "github.com/cocofhu/grasp/plugins/conversation/platformstatus/api"
 	turnqueue "github.com/cocofhu/grasp/plugins/conversation/queue"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api"
 	records "github.com/cocofhu/grasp/plugins/conversation/records/api/storage"
 	"github.com/cocofhu/grasp/plugins/conversation/reporting"
+	ledgerqueries "github.com/cocofhu/grasp/plugins/identity/usage/api/queries"
 )
 
 type Inputs struct {
@@ -21,8 +24,8 @@ type Inputs struct {
 }
 
 type Outputs struct {
-	Reporting           *reporting.Service
-	Dashboard           *reporting.Dashboard
+	Reporting           *reporting.Service `cap:"conversation.reporting"`
+	PlatformStatus      statusapi.Reader
 	Queues              *turnqueue.PendingStore
 	ExecutionRecords    *turnqueue.ExecutionRecords
 	ProjectSessions     api.ProjectSessions
@@ -40,7 +43,7 @@ func Register(_ registry.Env, in Inputs) (Outputs, error) {
 	db := in.Storage.Database()
 	return Outputs{
 		Reporting:        reporting.New(db),
-		Dashboard:        reporting.NewDashboard(db, records.PlatformCounter(s.Records, s.Queues.StartedSessionIDs)),
+		PlatformStatus:   platformstatus.New(ledgerqueries.ReaderFor(db), records.PlatformCounter(s.Records, s.Queues.StartedSessionIDs)),
 		Queues:           s.Queues,
 		ExecutionRecords: turnqueue.NewExecutionRecords(db),
 		ProjectSessions:  s.Records, FileDeliveryReplies: records.NewFileDeliveryReplies(db),

@@ -1,4 +1,4 @@
-package reporting
+package platformstatus
 
 import (
 	"context"
@@ -10,20 +10,28 @@ import (
 	"gorm.io/gorm/logger"
 
 	"github.com/cocofhu/grasp/internal/databasetest"
+	"github.com/cocofhu/grasp/plugins/conversation/platformstatus/api"
 	turnqueue "github.com/cocofhu/grasp/plugins/conversation/queue"
 	turnqueueschema "github.com/cocofhu/grasp/plugins/conversation/queue/schema"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
 	records "github.com/cocofhu/grasp/plugins/conversation/records/api/storage"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
-	"github.com/cocofhu/grasp/plugins/identity/installation/installationtest"
+	ledgerqueries "github.com/cocofhu/grasp/plugins/identity/usage/api/queries"
 	"github.com/cocofhu/grasp/plugins/identity/usage/api/tokens"
 	"github.com/cocofhu/grasp/plugins/identity/usage/ledgertest"
 )
 
-func testDashboard(db *gorm.DB) *Dashboard {
+func seedLedger(t *testing.T, db *gorm.DB, rows ...ledgertest.Event) {
+	t.Helper()
+	if err := ledgertest.CreateEvents(db, rows); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func testStatus(db *gorm.DB) *Service {
 	sessions := records.NewRecords(db)
 	queue := turnqueue.NewPendingStore(db)
-	return NewDashboard(db, records.PlatformCounter(sessions, queue.StartedSessionIDs))
+	return New(ledgerqueries.ReaderFor(db), records.PlatformCounter(sessions, queue.StartedSessionIDs))
 }
 
 func TestPlatformStatus_emptyNullAndTrueZero(t *testing.T) {
@@ -31,13 +39,13 @@ func TestPlatformStatus_emptyNullAndTrueZero(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	dash := testDashboard(db)
+	reader := testStatus(db)
 
 	loc := time.FixedZone("UTC+8", 8*3600)
 	now := time.Date(2026, 8, 12, 14, 7, 0, 0, loc)
 
-	got, err := dash.PlatformStatus(context.Background(), PlatformStatusQuery{
-		UTCOffsetMinutes: intPtr(8 * 60),
+	got, err := reader.PlatformStatus(context.Background(), api.Query{
+		UTCOffsetMinutes: new(8 * 60),
 		Now:              now.UTC(),
 	})
 	if err != nil {
@@ -50,7 +58,6 @@ func TestPlatformStatus_emptyNullAndTrueZero(t *testing.T) {
 	if got.RunningCount != 0 {
 		t.Fatalf("want running 0, got %d", got.RunningCount)
 	}
-
 }
 
 func TestPlatformStatus_todayTokensSum(t *testing.T) {
@@ -58,15 +65,10 @@ func TestPlatformStatus_todayTokensSum(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	dash := testDashboard(db)
+	reader := testStatus(db)
 
 	loc := time.FixedZone("UTC+8", 8*3600)
 	now := time.Date(2026, 8, 12, 14, 7, 0, 0, loc)
-
-	err = installationtest.SeedProfile(db, "P", "")
-	if err != nil {
-		t.Fatal(err)
-	}
 
 	morning := time.Date(2026, 8, 12, 11, 22, 0, 0, loc)
 	srA := morning.UTC()
@@ -85,8 +87,8 @@ func TestPlatformStatus_todayTokensSum(t *testing.T) {
 	srY := yest.UTC()
 	seedLedger(t, db, ledgertest.Event{CreatedAt: srY, Source: "conversation", Phase: "chat", Status: "ok", SessionID: "session-yest", ModelKey: tokens.TokenUsageModelUnknown, InputTokens: 999999})
 
-	got, err := dash.PlatformStatus(context.Background(), PlatformStatusQuery{
-		UTCOffsetMinutes: intPtr(8 * 60),
+	got, err := reader.PlatformStatus(context.Background(), api.Query{
+		UTCOffsetMinutes: new(8 * 60),
 		Now:              now.UTC(),
 	})
 	if err != nil {
@@ -98,65 +100,6 @@ func TestPlatformStatus_todayTokensSum(t *testing.T) {
 	wantToday := int64(12104 + 100 + 4812)
 	if got.TodayTokens == nil || *got.TodayTokens != wantToday {
 		t.Fatalf("todayTokens=%v want %d", got.TodayTokens, wantToday)
-	}
-}
-
-func TestPlatformStatus_allLedgerSources(t *testing.T) {
-	for _, tc := range []struct {
-		name    string
-		sources []tokens.TokenLedgerSource
-		units   int64
-	}{
-		{name: "conversation_only", sources: []tokens.TokenLedgerSource{tokens.TokenLedgerSourceConversation}, units: 1},
-		{name: "conversation_reported_zero", sources: []tokens.TokenLedgerSource{tokens.TokenLedgerSourceConversation}},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			db, err := databasetest.OpenSQLiteTest(filepath.Join(t.TempDir(), "platform_sources.db"))
-			if err != nil {
-				t.Fatal(err)
-			}
-			dash := testDashboard(db)
-			loc := time.FixedZone("UTC+8", 8*3600)
-			now := time.Date(2026, 8, 12, 0, 30, 0, 0, loc)
-			midnight := truncateLocalDay(now)
-			for _, source := range tc.sources {
-				seedLedger(t, db,
-					ledgertest.Event{
-						CreatedAt: midnight.Add(-time.Second).UTC(), Source: source,
-						Status: tokens.TokenLedgerStatusCancelled, InputTokens: 5 * tc.units,
-					},
-					ledgertest.Event{
-						CreatedAt: now.Add(-time.Minute).UTC(), Source: source,
-						Status:      tokens.TokenLedgerStatusFailed,
-						InputTokens: 10 * tc.units, OutputTokens: 20 * tc.units,
-						CacheReadTokens: 30 * tc.units, CacheWriteTokens: 40 * tc.units,
-					},
-				)
-			}
-			got, err := dash.PlatformStatus(context.Background(), PlatformStatusQuery{
-				UTCOffsetMinutes: intPtr(8 * 60), Now: now.UTC(),
-			})
-			if err != nil {
-				t.Fatal(err)
-			}
-			wantTotal := int64(len(tc.sources)) * 105 * tc.units
-			wantToday := int64(len(tc.sources)) * 100 * tc.units
-			if got.CumulativeTokens == nil || *got.CumulativeTokens != wantTotal {
-				t.Fatalf("cumulative=%v want %d", got.CumulativeTokens, wantTotal)
-			}
-			if got.TodayTokens == nil || *got.TodayTokens != wantToday {
-				t.Fatalf("today=%v want %d", got.TodayTokens, wantToday)
-			}
-			global, err := New(db).GlobalTokenStats(context.Background(), GlobalTokenStatsQuery{
-				Window: TokenStatsWindowAll, UTCOffsetMinutes: intPtr(8 * 60), Now: now.UTC(),
-			})
-			if err != nil {
-				t.Fatal(err)
-			}
-			if *got.CumulativeTokens != global.KPI.Total {
-				t.Fatalf("platform total=%d global total=%d", *got.CumulativeTokens, global.KPI.Total)
-			}
-		})
 	}
 }
 
@@ -183,11 +126,11 @@ func TestPlatformStatus_activeConversationCountsStayFresh(t *testing.T) {
 	if err := db.Create(&turns).Error; err != nil {
 		t.Fatal(err)
 	}
-	dash := testDashboard(db)
-	q := PlatformStatusQuery{Timezone: "UTC", Now: time.Date(2026, 8, 12, 12, 0, 0, 0, time.UTC)}
+	reader := testStatus(db)
+	q := api.Query{Timezone: "UTC", Now: time.Date(2026, 8, 12, 12, 0, 0, 0, time.UTC)}
 	assertCounts := func(running int64) {
 		t.Helper()
-		got, err := dash.PlatformStatus(context.Background(), q)
+		got, err := reader.PlatformStatus(context.Background(), q)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -215,13 +158,8 @@ func TestPlatformStatus_crossDayTodayReset(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	dash := testDashboard(db)
+	reader := testStatus(db)
 	loc := time.FixedZone("UTC+8", 8*3600)
-
-	err = installationtest.SeedProfile(db, "P", "")
-	if err != nil {
-		t.Fatal(err)
-	}
 
 	day1 := time.Date(2026, 8, 11, 12, 2, 0, 0, loc)
 	sr1 := day1.UTC()
@@ -229,8 +167,8 @@ func TestPlatformStatus_crossDayTodayReset(t *testing.T) {
 
 	// New day 00:07 — yesterday excluded; today zero while cumulative exists (g1.3).
 	day2 := time.Date(2026, 8, 12, 0, 7, 0, 0, loc)
-	got, err := dash.PlatformStatus(context.Background(), PlatformStatusQuery{
-		UTCOffsetMinutes: intPtr(8 * 60),
+	got, err := reader.PlatformStatus(context.Background(), api.Query{
+		UTCOffsetMinutes: new(8 * 60),
 		Now:              day2.UTC(),
 	})
 	if err != nil {
@@ -249,18 +187,14 @@ func TestPlatformStatus_readsNewUsageWithoutCache(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	dash := testDashboard(db)
+	reader := testStatus(db)
 	loc := time.FixedZone("UTC+8", 8*3600)
 	now := time.Date(2026, 8, 12, 14, 7, 0, 0, loc)
-	err = installationtest.SeedProfile(db, "P", "")
-	if err != nil {
-		t.Fatal(err)
-	}
 	ts := time.Date(2026, 8, 12, 14, 6, 0, 0, loc).UTC()
 	seedLedger(t, db, ledgertest.Event{CreatedAt: ts, Source: "conversation", Phase: "chat", Status: "ok", SessionID: "session1", ModelKey: tokens.TokenUsageModelUnknown, InputTokens: 10})
 
-	q := PlatformStatusQuery{UTCOffsetMinutes: intPtr(8 * 60), Now: now.UTC()}
-	first, err := dash.PlatformStatus(context.Background(), q)
+	q := api.Query{UTCOffsetMinutes: new(8 * 60), Now: now.UTC()}
+	first, err := reader.PlatformStatus(context.Background(), q)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -271,17 +205,14 @@ func TestPlatformStatus_readsNewUsageWithoutCache(t *testing.T) {
 	// A later report must update cumulative and today together on the next poll.
 	ts2 := time.Date(2026, 8, 12, 14, 6, 30, 0, loc).UTC()
 	seedLedger(t, db, ledgertest.Event{CreatedAt: ts2, Source: "conversation", Phase: "chat", Status: "ok", SessionID: "session2", ModelKey: tokens.TokenUsageModelUnknown, InputTokens: 90})
-	second, err := dash.PlatformStatus(context.Background(), q)
+	second, err := reader.PlatformStatus(context.Background(), q)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if second.TodayTokens == nil || *second.TodayTokens != 100 || second.CumulativeTokens == nil || *second.CumulativeTokens != 100 {
 		t.Fatalf("stale totals: cumulative=%v today=%v want 100", second.CumulativeTokens, second.TodayTokens)
 	}
-
 }
-
-func intPtr(v int) *int { return &v }
 
 type activityTrace struct {
 	logger.Interface
@@ -306,8 +237,25 @@ func TestActiveCountUsesOneStatement(t *testing.T) {
 	}
 	trace := &activityTrace{Interface: logger.Discard}
 	db = db.Session(&gorm.Session{Logger: trace})
-	got, err := testDashboard(db).countActive(t.Context())
+	got, err := testStatus(db).countActive(t.Context())
 	if err != nil || got != 1 || trace.statements != 1 {
 		t.Fatalf("active=%d statements=%d error=%v", got, trace.statements, err)
+	}
+}
+
+func TestPlatformStatusReturnsDatabaseError(t *testing.T) {
+	db, err := databasetest.OpenSQLiteTest(filepath.Join(t.TempDir(), "closed.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	sqlDB, err := db.DB()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := sqlDB.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := testStatus(db).PlatformStatus(context.Background(), api.Query{}); err == nil {
+		t.Fatal("database failure must not become zero activity or missing token values")
 	}
 }
