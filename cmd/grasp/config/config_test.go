@@ -233,14 +233,14 @@ database:
   dsn: "postgresql://grasp@db/grasp"
 sandbox:
   max_sandboxes: 9
-  runners: [{id: file, api_key: file_key}]
+  runners: [{id: file, control_url: http://file.test, api_key: file_key}]
 `
 	if err := os.WriteFile(path, []byte(yamlBody), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	// env wins over file for port + the gateway secret.
 	t.Setenv("GRASP_PORT", "7777")
-	t.Setenv("GRASP_SANDBOX_RUNNERS", `[{"id":"env","api_key":"env_key"}]`)
+	t.Setenv("GRASP_SANDBOX_RUNNERS", `[{"id":"env","control_url":"https://env.test","api_key":"env_key"}]`)
 
 	if err := Load(path); err != nil {
 		t.Fatalf("Load: %v", err)

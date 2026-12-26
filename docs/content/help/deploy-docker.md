@@ -71,7 +71,8 @@ GRASP_MCP_ADVERTISE=http://10.20.30.10:8080
 | --- | --- |
 | `GRASP_PUBLIC_ADVERTISE` | 浏览器访问 Grasp 的对外地址（含协议及非默认端口） |
 | `GRASP_MCP_ADVERTISE` | **沙箱内部**可访问的 Grasp 地址，用于拉取运行时包、调用 MCP 及回连服务；注意容器内的 `127.0.0.1` 指向容器自身 |
-| Runner / Runtime → Server | `https://host.docker.internal:18443` |
+| Server → Gateway | `http://127.0.0.1:8090` |
+| Runtime → Server | `https://host.docker.internal:18443` |
 | 沙箱 → 内网 | 容器 DNS、Docker 网络路由、宿主机转发及目标服务 ACL 均需放行 |
 
 反向代理对外终止 HTTPS 并转发至 `8080`，须保留原始 Host（含端口，如 Nginx 中的 `proxy_set_header Host $http_host`）、透传 WebSocket Upgrade 并调大长连接超时。应用预览通过 `/preview/...` 代理，无需额外配置预览域名。请在宿主机防火墙中限制 `8080` 仅允许反向代理与沙箱回连，切勿向公网暴露 Docker socket、沙箱网关、CDP 或 noVNC 端口。

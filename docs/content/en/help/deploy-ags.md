@@ -18,7 +18,7 @@ This guide covers the complete setup sequence:
 4. Configure and start the gateway and Grasp.
 5. Verify the deployment end to end.
 
-Follow the [E2B deployment boundary](/en/help/deploy-e2b/#boundary). Runner and the guest Runtime open outbound WebSockets to Grasp. Keep provider credentials on Runner.
+Follow the [E2B deployment boundary](/en/help/deploy-e2b/#boundary). Grasp calls the Gateway control URL. The guest Runtime connects to Grasp over WSS. Keep provider credentials on Runner.
 
 ## Differences from standard E2B {#differences}
 
@@ -41,7 +41,7 @@ Under `tencent-ags`, the gateway adapts in two places: AGS always reports `envd`
 | Region | Choose one AGS region (such as `ap-guangzhou`); the registry, precache, and sandbox tools all live in that region |
 | Registry | **TCR Enterprise** in the same region (recommended for production) or **CCR Personal** (for trials) |
 | Build host | Linux amd64 with Docker and Python 3, ideally in the same Tencent Cloud region (full images are ~4 GB; cross-region pushes can exceed 10 minutes) |
-| Runtime hosts | Linux amd64 and Docker Compose. Both Runner and AGS guests must reach `GRASP_RUNNER_SERVERS` over HTTPS and WebSocket. |
+| Runtime hosts | Linux amd64 and Docker Compose. AGS guests must reach `GRASP_RUNNER_SERVERS` over HTTPS and WebSocket. |
 | Callback address | An **internet-reachable HTTPS address** for sandbox callbacks to Grasp (`GRASP_MCP_ADVERTISE`) |
 
 ### 1. CAM role for image pulls {#role}

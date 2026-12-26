@@ -77,7 +77,7 @@ func TestInventoryReleasesDeletedGuestsOnlyAfterCompleteObservation(t *testing.T
 
 func TestHealthyRunnerRemainsAvailableWithOfflineSibling(t *testing.T) {
 	cfg := settings.SandboxConfig{Runners: []settings.RunnerConfig{{ID: "default", APIKey: rand.Text() + rand.Text()}, {ID: "offline", APIKey: rand.Text() + rand.Text()}}, DefaultRunner: "default"}
-	g, err := NewConfiguredGatewayClient(cfg)
+	g, err := registrationFixture(cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -109,7 +109,7 @@ func TestHealthyRunnerRemainsAvailableWithOfflineSibling(t *testing.T) {
 	if err := g.WaitTransportReady(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if !g.CanCreate() || g.runners["offline"].CanCreate() {
+	if g.CheckCreate(ctx, "default") != nil || g.CheckCreate(ctx, "offline") == nil {
 		t.Fatal("unexpected create routing")
 	}
 	if list, err := g.List(ctx); err == nil || list != nil {
@@ -195,7 +195,7 @@ func TestCloseReservationWaitsForAllPoolsConcurrently(t *testing.T) {
 			}))
 			defer server.Close()
 			g := fixtureRunnerClient(server.URL, "local")
-			g.runners["peer"] = NewRunnerClient("peer", "peer", fixtureControl(server.URL), &fixtureServices{})
+			g.runners["peer"] = NewRunnerClient("peer", "peer", server.URL, http.DefaultTransport, &fixtureServices{})
 			defer func() { _ = g.Close() }()
 			m := &Manager{gw: g, installationID: "test"}
 			ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)

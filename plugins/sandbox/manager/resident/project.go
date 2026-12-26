@@ -34,6 +34,19 @@ func (s *Service) SetProjectValidator(validate func(context.Context, string, str
 // ProjectSandbox allocates compute independently of agents. No conversation
 // profile, token or provider is used to bootstrap the shared container.
 func (s *Service) ProjectSandbox(ctx context.Context, projectOwner, projectID string, repos []reporef.SessionRepo) (*sandboxrecord.Resident, error) {
+	return s.projectSandbox(ctx, projectOwner, projectID, repos, "")
+}
+
+// ProjectSandboxInPool receives a pool already authorized by the caller for
+// this project. No client-supplied label or sandbox environment selects it.
+func (s *Service) ProjectSandboxInPool(ctx context.Context, projectOwner, projectID string, repos []reporef.SessionRepo, pool string) (*sandboxrecord.Resident, error) {
+	if pool == "" {
+		return nil, errors.New("missing authorized sandbox pool")
+	}
+	return s.projectSandbox(ctx, projectOwner, projectID, repos, pool)
+}
+
+func (s *Service) projectSandbox(ctx context.Context, projectOwner, projectID string, repos []reporef.SessionRepo, pool string) (*sandboxrecord.Resident, error) {
 	if projectID == "" || projectOwner == "" {
 		return nil, errors.New("missing project ownership")
 	}
@@ -51,16 +64,18 @@ func (s *Service) ProjectSandbox(ctx context.Context, projectOwner, projectID st
 		if row.CleanupPending || row.Status == sandboxstate.SandboxStatusDeleting || (row.Status == sandboxstate.SandboxStatusError && row.StartState != sandboxstate.SandboxStartNormal) {
 			return nil, errors.New("project environment unavailable")
 		}
-		return row, nil
+		return s.checkProjectPool(row, pool)
 	}
-	if s.mgr != nil && s.mgr.Gateway() != nil && !s.mgr.Gateway().CanCreate() {
-		return nil, apperr.New(http.StatusServiceUnavailable, sandboxcodes.SandboxServiceUnavailable, "default Runner is offline", nil)
+	if s.mgr != nil && s.mgr.Gateway() != nil {
+		if err := s.mgr.Gateway().CheckCreate(ctx, pool); err != nil {
+			return nil, apperr.Wrap(err, http.StatusServiceUnavailable, sandboxcodes.SandboxServiceUnavailable, "sandbox pool unavailable", nil)
+		}
 	}
 	if row == nil {
 		row = &sandboxrecord.Resident{ProjectID: projectID, ProjectOwner: projectOwner, Name: gateway.NewContainerName(), Token: mcp.NewToken(), Repos: repos, Status: sandboxstate.SandboxStatusCreating, StartState: sandboxstate.SandboxStartAllocating}
 		if err := s.createSandboxRow(row); err != nil {
 			if existing, getErr := records.ProjectResident(ctx, projectOwner, projectID); getErr == nil && existing != nil {
-				return existing, nil
+				return s.checkProjectPool(existing, pool)
 			}
 			return nil, err
 		}
@@ -74,7 +89,19 @@ func (s *Service) ProjectSandbox(ctx context.Context, projectOwner, projectID st
 			return nil, err
 		}
 	}
-	go s.startProject(*row)
+	go s.startProject(*row, pool)
+	return row, nil
+}
+
+// A reservation has no confirmed pool until the Gateway acknowledges it.
+// Never hand a caller with an explicit grant an unverified or different pool.
+func (s *Service) checkProjectPool(row *sandboxrecord.Resident, pool string) (*sandboxrecord.Resident, error) {
+	if pool != "" {
+		owner, err := s.mgr.Gateway().ConnectionID(row.Name)
+		if err != nil || owner != pool {
+			return nil, errors.New("project sandbox does not match authorized pool")
+		}
+	}
 	return row, nil
 }
 
@@ -98,7 +125,7 @@ func (s *Service) projectSpec(row *sandboxrecord.Resident, recovering bool) (gat
 	return spec.ForProject(), nil
 }
 
-func (s *Service) startProject(row sandboxrecord.Resident) {
+func (s *Service) startProject(row sandboxrecord.Resident, pool string) {
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Minute)
 	defer cancel()
 	records := sandboxrecords.NewRecords(s.db)
@@ -120,6 +147,7 @@ func (s *Service) startProject(row sandboxrecord.Resident) {
 		fail(err)
 		return
 	}
+	spec.PoolID = pool
 	row.GitBindingsFingerprint = gitBindingsFingerprint(spec.GitCredentials)
 	sb, err := s.mgr.Create(ctx, spec)
 	if err != nil {

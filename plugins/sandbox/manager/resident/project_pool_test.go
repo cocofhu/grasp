@@ -1,0 +1,239 @@
+package resident
+
+import (
+	"context"
+	"crypto/ed25519"
+	"crypto/rand"
+	"crypto/tls"
+	"crypto/x509"
+	"encoding/json"
+	"encoding/pem"
+	"math/big"
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/cocofhu/grasp/link"
+	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
+	"github.com/cocofhu/grasp/plugins/sandbox/gateway/sandboxtest"
+	"github.com/cocofhu/grasp/plugins/sandbox/settings"
+)
+
+type projectPool struct {
+	cfg      settings.RunnerConfig
+	guest    link.Agent
+	created  chan string
+	mu       sync.Mutex
+	requests []string
+}
+
+func (p *projectPool) calls() []string {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return slices.Clone(p.requests)
+}
+
+// httptest's default TLS certificate is shared. Give each origin an
+// independent trust anchor so that swapping the two CA files really fails.
+func newProjectPool(t *testing.T, id, driver string) *projectPool {
+	t.Helper()
+	pub, key, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cert := &x509.Certificate{
+		SerialNumber: big.NewInt(1), IPAddresses: []net.IP{net.IPv4(127, 0, 0, 1)},
+		NotBefore: time.Now().Add(-time.Hour), NotAfter: time.Now().Add(time.Hour),
+		IsCA: true, BasicConstraintsValid: true,
+		KeyUsage: x509.KeyUsageCertSign | x509.KeyUsageDigitalSignature,
+	}
+	der, err := x509.CreateCertificate(rand.Reader, cert, cert, pub, key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ca := filepath.Join(t.TempDir(), "pool.pem")
+	if err := os.WriteFile(ca, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}), 0600); err != nil {
+		t.Fatal(err)
+	}
+	secret := rand.Text() + rand.Text()
+	p := &projectPool{
+		cfg:     settings.RunnerConfig{ID: id, CAFile: ca, APIKeyEnv: "TEST_POOL_" + id, Profile: id + "-profile"},
+		guest:   link.Agent{Pool: id, Instance: "same", Key: link.Issue(secret, id, "same")},
+		created: make(chan string, 2),
+	}
+	t.Setenv(p.cfg.APIKeyEnv, secret)
+	server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		call := r.Method + " " + r.URL.RequestURI()
+		p.mu.Lock()
+		p.requests = append(p.requests, call)
+		p.mu.Unlock()
+		if r.Header.Get("Authorization") != "Bearer "+secret || r.TLS == nil {
+			t.Errorf("wrong identity on %s", id)
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		sb := gateway.GWSandbox{ID: "same", Status: "running", RuntimeBinding: p.guest.Binding(), Labels: map[string]string{"grasp.gateway.id": id},
+			Image: driver, WorkspaceDir: "/root/workspace", EnvKeys: []string{"GRASP_PROJECT_RUNTIME"}}
+		switch call {
+		case "GET /api/v1/capabilities":
+			_ = json.NewEncoder(w).Encode(map[string]any{"version": 2, "driver": driver, "profiles": map[string]any{p.cfg.Profile: map[string]string{"image": driver}}})
+		case "POST /api/v1/sandboxes":
+			var req gateway.GWCreateRequest
+			if json.NewDecoder(r.Body).Decode(&req) != nil || req.Labels["grasp.gateway.id"] != id || req.Profile != p.cfg.Profile || req.Env["GRASP_PROJECT_RUNTIME"] != "1" {
+				t.Errorf("wrong project create on %s", id)
+				w.WriteHeader(http.StatusBadRequest)
+				return
+			}
+			p.created <- req.Labels[gateway.CorrelationNameKey()]
+			_ = json.NewEncoder(w).Encode(sb)
+		case "GET /api/v1/sandboxes/same":
+			_ = json.NewEncoder(w).Encode(sb)
+		case "POST /api/v1/sandboxes/same/start":
+			var opts gateway.GWStartOptions
+			if json.NewDecoder(r.Body).Decode(&opts) != nil || opts.RestoreEnv["GRASP_PROJECT_RUNTIME"] != "1" {
+				t.Errorf("wrong restore inputs on %s", id)
+			}
+			w.WriteHeader(http.StatusNoContent)
+		default:
+			t.Errorf("unexpected %s on %s", call, id)
+			w.WriteHeader(http.StatusBadRequest)
+		}
+	}))
+	server.TLS = &tls.Config{Certificates: []tls.Certificate{{Certificate: [][]byte{der}, PrivateKey: key}}}
+	server.StartTLS()
+	t.Cleanup(server.Close)
+	p.cfg.ControlURL = server.URL
+	return p
+}
+
+func projectPoolClient(t *testing.T, cfg settings.SandboxConfig) *gateway.GatewayClient {
+	t.Helper()
+	client, err := gateway.NewConfiguredGatewayClient(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = client.Close() })
+	return client
+}
+
+func TestAuthorizedProjectPools(t *testing.T) {
+	k8s, e2b := newProjectPool(t, "east", "kubernetes"), newProjectPool(t, "west", "e2b")
+	cfg := settings.SandboxConfig{DefaultRunner: k8s.cfg.ID, Runners: []settings.RunnerConfig{k8s.cfg, e2b.cfg}}
+	g := projectPoolClient(t, cfg)
+	public := httptest.NewServer(g.WithMachineLinks(http.NotFoundHandler()))
+	defer public.Close()
+	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
+	defer cancel()
+	mgr := gateway.NewManager(g, gateway.ManagerOptions{
+		InstallationID: sandboxtest.InstallationID, CreateTimeout: 10 * time.Second,
+		InjectStore: gateway.NewBundleStore(), InjectAdvertise: func() string { return public.URL },
+	})
+	svc := New(sandboxtest.ResidentStores(newTestDB(t)), mgr, nil, nil, Options{BridgeReady: bridgeAlwaysReady}, nil)
+	settled := make(chan uint, 2)
+	svc.SetConversationSandboxRecoveredHook(func(id uint) { settled <- id })
+
+	// Start both projects through one service with the same default. Neither
+	// guest connects until both allocations are in flight.
+	projects := map[*projectPool]uint{}
+	for _, p := range []*projectPool{e2b, k8s} {
+		row, err := svc.ProjectSandboxInPool(ctx, "alice", "project-"+p.cfg.ID, nil, p.cfg.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		select {
+		case name := <-p.created:
+			if name != row.Name {
+				t.Fatal("reservation reached the wrong pool")
+			}
+		case <-ctx.Done():
+			t.Fatal("missing create for", p.cfg.ID)
+		}
+		projects[p] = row.ID
+	}
+	for p := range projects {
+		go func() {
+			_ = p.guest.Run(ctx, []string{public.URL}, func(life context.Context, _ net.Listener) { <-life.Done() }, nil)
+		}()
+	}
+	for range projects {
+		select {
+		case <-settled:
+		case <-ctx.Done():
+			t.Fatal("allocation did not settle")
+		}
+	}
+	names := map[*projectPool]string{}
+	for p, id := range projects {
+		row, err := svc.Get(id)
+		if err != nil || row.Name != "gw_"+p.cfg.ID+"_c2FtZQ" || row.Status != "running" {
+			t.Fatal("missing pool-qualified allocation", p.cfg.ID, err)
+		}
+		names[p] = row.Name
+	}
+	for _, p := range []*projectPool{k8s, e2b} {
+		sb, err := g.Get(ctx, names[p])
+		if err != nil || sb.RuntimeBinding != p.guest.Binding() {
+			t.Fatal("misrouted get", err)
+		}
+	}
+	for _, p := range []*projectPool{e2b, k8s} {
+		sb, err := mgr.ResumePrepared(ctx, names[p], gateway.Spec{}.ForProject())
+		if err != nil || sb.ID != names[p] {
+			t.Fatal("misrouted resume", err)
+		}
+	}
+
+	cfg.DefaultRunner = e2b.cfg.ID
+	next := projectPoolClient(t, cfg)
+	for _, p := range []*projectPool{k8s, e2b} {
+		before := len(p.calls())
+		sb, err := next.Get(ctx, names[p])
+		if err != nil || sb.RuntimeBinding != p.guest.Binding() {
+			t.Fatal("default switch redirected lookup", err)
+		}
+		if err = next.StartPrepared(ctx, names[p], gateway.GWStartOptions{RestoreEnv: map[string]string{"GRASP_PROJECT_RUNTIME": "1"}}); err != nil {
+			t.Fatal(err)
+		}
+		calls := p.calls()
+		if !slices.Equal(calls[before:], []string{"GET /api/v1/sandboxes/same", "POST /api/v1/sandboxes/same/start"}) ||
+			strings.Count(strings.Join(calls, "\n"), "POST /api/v1/sandboxes/same/start") != 2 || len(p.created) != 0 {
+			t.Fatalf("unexpected calls to %s: %v", p.cfg.ID, calls)
+		}
+	}
+
+	before := len(k8s.calls()) + len(e2b.calls())
+	for _, pool := range []string{"", "absent", "west"} {
+		if _, err := svc.ProjectSandboxInPool(ctx, "alice", "project-east", nil, pool); err == nil {
+			t.Fatal("accepted mismatched pool", pool)
+		}
+	}
+	if _, err := svc.ProjectSandboxInPool(ctx, "alice", "new", nil, "unknown"); err == nil {
+		t.Fatal("unknown pool allocated")
+	}
+	unknown := strings.Replace(names[k8s], "gw_east_", "gw_unknown_", 1)
+	if _, err := next.Get(ctx, unknown); err == nil {
+		t.Fatal("unknown pool queried")
+	}
+	if err := next.StartPrepared(ctx, unknown, gateway.GWStartOptions{}); err == nil {
+		t.Fatal("unknown pool resumed")
+	}
+
+	// A valid certificate for the sibling is not trusted on either route.
+	cfg.Runners[0].CAFile, cfg.Runners[1].CAFile = cfg.Runners[1].CAFile, cfg.Runners[0].CAFile
+	wrong := projectPoolClient(t, cfg)
+	for _, p := range []*projectPool{k8s, e2b} {
+		if _, err := wrong.Get(ctx, names[p]); err == nil || strings.Contains(err.Error(), os.Getenv(p.cfg.APIKeyEnv)) {
+			t.Fatal("incorrect trust or credential disclosure")
+		}
+	}
+	if before != len(k8s.calls())+len(e2b.calls()) {
+		t.Fatal("invalid selection or trust reached a gateway")
+	}
+}

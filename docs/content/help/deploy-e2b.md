@@ -1,7 +1,7 @@
 ---
 title: 用 E2B 部署
 navTitle: E2B 部署
-description: 从固定摘要镜像构建 E2B 模板，配置 Runner 和 Runtime 回连 Grasp，验证内网访问、沙箱暂停和恢复。
+description: 从固定摘要镜像构建 E2B 模板，配置 Gateway 控制地址和 Runtime 回连，验证内网访问、沙箱暂停和恢复。
 section: deploy
 order: 18
 keywords: [E2B, Embed, AGS, 腾讯云, 模板, prepare-template, templateID, compose.e2b.yaml, 暂停, 恢复, 快照, ALLOW_SANDBOX_INTERNAL_CIDRS, 部署]
@@ -12,9 +12,9 @@ E2B 驱动支持 E2B Cloud、自托管 E2B / Embed 和[腾讯云 Agent Sandbox](
 ## 部署边界 {#boundary}
 
 - Linux amd64 宿主机，模板与宿主机架构保持一致。
-- Compose 示例使用 host 网络。Server 和 Runner 可以分开部署。Runner 和每台沙箱都要能访问 `GRASP_RUNNER_SERVERS` 中的每个 HTTPS 地址。
-- 入口须在 Server 就绪前放行 `/_grasp/runner` 和 `/_grasp/runtime` 的 WebSocket 升级，保留鉴权和身份请求头。Runner 负责创建、暂停和恢复，沙箱内的 Runtime 承载 SSH、IDE、会话和预览流量。
-- E2B 凭据只交给 Runner。用户通过 Grasp 访问沙箱，无需为 Runner 开放入站端口或映射沙箱端口。
+- Compose 示例使用 host 网络。Server 通过 `http://127.0.0.1:8090` 访问 Gateway。每台沙箱都要能访问 `GRASP_RUNNER_SERVERS` 中的每个 HTTPS 地址。
+- 入口须在 Server 就绪前放行 `/_grasp/runtime` 的 WebSocket 升级，保留鉴权和身份请求头。Runner 负责创建、暂停和恢复，沙箱内的 Runtime 承载 SSH、IDE、会话和预览流量。
+- E2B 凭据只交给 Runner。用户通过 Grasp 访问沙箱，控制端口仅供 Server 访问，无需映射沙箱端口。
 - `GRASP_MCP_ADVERTISE` 指向独立的沙箱回调入口，只转发 `/mcp/`、`/sandbox-inject/` 和 `GET /embed-api/origin/<sessionId>`。用户通过 `GRASP_PUBLIC_ADVERTISE` 访问网页。
 
 ## 1. 从固定镜像构建模板 {#template}

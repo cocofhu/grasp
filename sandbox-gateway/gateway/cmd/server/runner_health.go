@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"net/http"
 	"os"
 	"path/filepath"
 	"sync/atomic"
@@ -14,7 +15,35 @@ import (
 	"time"
 )
 
-// The exec probe has no HTTP routes, filesystem input or control operations.
+// Probe the same listener as the Server in HTTP mode. A wildcard binding
+// is reachable locally without publishing the probe outside the Gateway.
+func probeControl(pool, addr string) error {
+	if addr == "" {
+		return probeRunner(pool)
+	}
+	host, port, err := net.SplitHostPort(addr)
+	if err != nil {
+		return err
+	}
+	if host == "" || net.ParseIP(host).IsUnspecified() {
+		host = "127.0.0.1"
+	}
+	client := http.Client{
+		Timeout: 2 * time.Second, Transport: &http.Transport{DisableKeepAlives: true},
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+	}
+	resp, err := client.Get("http://" + net.JoinHostPort(host, port) + "/readyz")
+	if err != nil {
+		return err
+	}
+	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode != http.StatusOK {
+		return errors.New("gateway is not ready")
+	}
+	return nil
+}
+
+// The registration probe has no HTTP routes, filesystem input or control operations.
 // Its Unix socket is private to the service account.
 func healthPath(pool string) (string, error) {
 	root, err := os.UserCacheDir()

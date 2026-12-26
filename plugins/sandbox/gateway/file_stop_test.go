@@ -26,7 +26,7 @@ func TestPrepareFileStopUsesCurrentBoundRunnerCapabilities(t *testing.T) {
 	}))
 	defer server.Close()
 	g := fixtureRunnerClient(server.URL, "default")
-	g.runners["owner"] = NewRunnerClient("owner", "owner", fixtureControl(server.URL), &fixtureServices{})
+	g.runners["owner"] = NewRunnerClient("owner", "owner", server.URL, http.DefaultTransport, &fixtureServices{})
 	defer func() { _ = g.Close() }()
 	m := &Manager{gw: g}
 	if _, err := m.PrepareFileStop(t.Context(), localID("exists")); !errors.Is(err, ErrFileStopUnsupported) {

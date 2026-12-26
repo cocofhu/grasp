@@ -32,7 +32,7 @@ func TestPreviewExposeConfigAndEnv(t *testing.T) {
 	t.Cleanup(func() { config.StoreConfig(before) })
 
 	t.Run("subdomain base url from env; retired alias ignored", func(t *testing.T) {
-		t.Setenv("GRASP_SANDBOX_RUNNERS", `[{id: test, api_key: fixture}]`)
+		t.Setenv("GRASP_SANDBOX_RUNNERS", `[{id: test, control_url: http://test.local, api_key: fixture}]`)
 		t.Setenv("GRASP_PUBLIC_ADVERTISE", "http://grasp.example.com")
 		t.Setenv("GRASP_PREVIEW_ADVERTISE", "http://alias.other-site.com")
 		path := filepath.Join(t.TempDir(), "config.yaml")
@@ -73,8 +73,10 @@ sandbox:
   default_runner: test
   runners:
     - id: test
+      control_url: https://k8s.local
       api_key_env: K8S_KEY
     - id: e2b
+      control_url: https://e2b.local
       api_key_env: E2B_KEY
       preview_expose:
         strategy: subdomain
@@ -103,6 +105,7 @@ server:
 sandbox:
   runners:
     - id: e2b
+      control_url: https://e2b.local
       api_key: secret
       preview_expose:
         strategy: direct

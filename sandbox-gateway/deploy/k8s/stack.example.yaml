@@ -113,6 +113,18 @@ data:
     orphanGC:
       enabled: false
 ---
+apiVersion: v1
+kind: Service
+metadata:
+  name: sandbox-gateway
+  namespace: grasp-system
+spec:
+  selector:
+    app: sandbox-gateway
+  ports:
+    - name: control
+      port: 8090
+---
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -151,6 +163,18 @@ spec:
               value: cluster
             - name: GRASP_RUNNER_SERVERS
               value: https://grasp.example.com
+            - name: SBGW_CONTROL_ADDR
+              value: ":8090"
+            - name: SBGW_REDIS_URL
+              valueFrom:
+                secretKeyRef:
+                  name: gateway-state
+                  key: SBGW_REDIS_URL
+            - name: SBGW_STATE_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: gateway-state
+                  key: SBGW_STATE_KEY
             - name: SBGW_CONFIG
               value: /etc/sandbox-gateway/config.yaml
             - name: SBGW_API_KEYS
@@ -200,6 +224,7 @@ data:
       ssh_key_path: /run/grasp-keys/sandbox
       runners:
         - id: cluster
+          control_url: http://sandbox-gateway:8090
           api_key_env: GRASP_RUNNER_SECRET
       sandbox_memory_mb: 0  # use the gateway's resource defaults
     # Local IDEs (VS Code / Cursor Remote-SSH) open sandboxes over SSH. An

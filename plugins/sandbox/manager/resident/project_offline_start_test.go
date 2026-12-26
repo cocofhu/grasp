@@ -4,14 +4,12 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/json"
-	"net"
 	"net/http"
 	"net/http/httptest"
 	"sync/atomic"
 	"testing"
 	"time"
 
-	"github.com/cocofhu/grasp/link"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 	sandboxrecord "github.com/cocofhu/grasp/plugins/sandbox/records/api/record"
 	"github.com/cocofhu/grasp/plugins/sandbox/records/api/sandboxstate"
@@ -21,9 +19,15 @@ import (
 func TestInterruptedCreateProbesOfflineRuntime(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 12*time.Second)
 	defer cancel()
+	peer := httptest.NewUnstartedServer(nil)
+	defer peer.Close()
+	offline := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusServiceUnavailable)
+	}))
+	defer offline.Close()
 	key := rand.Text() + rand.Text()
 	g, err := gateway.NewConfiguredGatewayClient(settings.SandboxConfig{
-		Runners:       []settings.RunnerConfig{{ID: "offline", APIKey: rand.Text() + rand.Text()}, {ID: "p", APIKey: key}},
+		Runners:       []settings.RunnerConfig{{ID: "offline", ControlURL: offline.URL, APIKey: rand.Text() + rand.Text()}, {ID: "p", ControlURL: "http://" + peer.Listener.Addr().String(), APIKey: key}},
 		DefaultRunner: "offline",
 	})
 	if err != nil {
@@ -79,15 +83,8 @@ func TestInterruptedCreateProbesOfflineRuntime(t *testing.T) {
 			t.Errorf("encode %s: %v", r.URL.Path, err)
 		}
 	})
-	public := httptest.NewServer(g.WithMachineLinks(http.NotFoundHandler()))
-	defer public.Close()
-	runner := link.Agent{Pool: "p", Key: key}
-	done := make(chan struct{})
-	go func() {
-		defer close(done)
-		_ = runner.Run(ctx, []string{public.URL}, func(_ context.Context, l net.Listener) { _ = http.Serve(l, api) }, nil)
-	}()
-	defer func() { cancel(); <-done }()
+	peer.Config.Handler = api
+	peer.Start()
 	if err := g.WaitTransportReady(ctx); err != nil {
 		t.Fatal(err)
 	}

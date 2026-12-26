@@ -1,5 +1,5 @@
 [
-  {"env": "GRASP_SANDBOX_RUNNERS", "yaml": "sandbox.runners", "type": "string", "sensitive": true, "default": "local (GRASP_RUNNER_SECRET)", "zh": "Runner 资源池列表，使用 YAML 或 JSON 数组，密钥优先使用 api_key_env", "en": "Runner pools as YAML or JSON. Use api_key_env for secrets."},
+  {"env": "GRASP_SANDBOX_RUNNERS", "yaml": "sandbox.runners", "type": "string", "sensitive": true, "default": "", "zh": "资源池的 YAML 或 JSON 列表。每池指定 id、control_url 和独立密钥 api_key_env，HTTPS 可选 ca_file", "en": "Required YAML or JSON array of pools with id, control_url and a distinct credential (prefer api_key_env). HTTPS can use a private ca_file."},
   {"env": "GRASP_SANDBOX_DEFAULT_RUNNER", "yaml": "sandbox.default_runner", "type": "string", "default": "", "zh": "新沙箱使用的Runner 资源池；已有沙箱保持原绑定", "en": "Runner pool for new sandboxes; existing sandboxes retain their binding"},
   {"env": "GRASP_OPENCODE_CATALOG_URL", "yaml": "sandbox.opencode_catalog_url", "type": "URL", "default": "https://models.dev/api.json", "zh": "OpenCode 模型目录地址；出网受限时改指镜像", "en": "OpenCode model catalog URL; point at a mirror when egress is restricted"},
   {"env": "GRASP_SANDBOX_ENV", "yaml": "sandbox.env", "type": "key-value list", "sensitive": true, "zh": "注入所有沙箱的通用环境变量", "en": "Generic environment injected into every sandbox"},

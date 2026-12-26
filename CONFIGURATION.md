@@ -28,7 +28,7 @@ Grasp 默认跟随网关：镜像为空、内存覆盖为 `0`。镜像、模板�
 | 项目 | 程序默认值 | 说明 |
 | --- | --- | --- |
 | Grasp 监听 | `8080` | 浏览器与机器连接可以共用 HTTPS 入口 |
-| Grasp 资源池 | `local` | Runner 和 Runtime 分别主动连接 Server，资源池使用独立密钥 |
+| Grasp 资源池 | 必填 | Server 逐池调用控制 API，Runtime 通过 WSS 回连 Server |
 | Grasp image | 空 | 使用网关默认镜像或模板 |
 | Grasp 内存覆盖 | `0` | 使用所选环境的内存 |
 | Docker/K8s 镜像 | `universal-sandbox:local` | 发布栈通过 `SANDBOX_IMAGE` 给 Docker 网关指定镜像 |
@@ -51,6 +51,7 @@ server:
 sandbox:
   runners:
     - id: local
+      control_url: http://127.0.0.1:8090
       api_key_env: GRASP_RUNNER_SECRET
   sandbox_memory_mb: 0
 ```
@@ -66,7 +67,7 @@ docker:
     max: {cpuCores: 8, memoryMB: 16384, diskGi: 500}
 ```
 
-请使用同一提交构建 Server、Runner 和 Runtime 包。首次部署使用独立数据库和存储目录。Server 设置 `GRASP_RUNNER_SECRET`，Runner 将同一个至少 32 字节的随机密钥设置为 `SBGW_API_KEYS`。Runner 设置 `GRASP_RUNNER_ID=local` 和 `GRASP_RUNNER_SERVERS=https://grasp.example.com`，地址必须同时允许 Runner 和沙箱访问。入口需要转发 `/_grasp/runner` 和 `/_grasp/runtime` 的 WebSocket 升级。机器连接必须在应用就绪前可达。
+请使用同一提交构建 Server、Runner 和 Runtime 包。首次部署使用独立数据库和存储目录。Server 设置 `GRASP_RUNNER_SECRET`，Runner 将同一个至少 32 字节的随机密钥设置为 `SBGW_API_KEYS`。Runner 设置 `SBGW_CONTROL_ADDR=127.0.0.1:8090`、`GRASP_RUNNER_ID=local` 和 `GRASP_RUNNER_SERVERS=https://grasp.example.com`。后者供沙箱内的 Runtime 回连，请在入口转发 `/_grasp/runtime` 的 WebSocket 升级。
 
 本机 Docker 可使用 `./start.sh dev` 自动生成证书。独立部署可在 Server 设置 `GRASP_LINK_TLS_ADDR` 和 `GRASP_LINK_TLS_DIR`，目录中放入 `tls.crt` 和 `tls.key`。私有 CA 通过 Runner 的 `GRASP_RUNNER_CA_FILE` 下发公有证书。私钥仅存放在 Server。
 
@@ -142,14 +143,16 @@ plugins:
 
 | YAML 路径 | 环境变量 | 程序默认值 | 用途 |
 | --- | --- | --- | --- |
-| `sandbox.runners` | `GRASP_SANDBOX_RUNNERS` | `local` 使用 `GRASP_RUNNER_SECRET` | 非空 YAML 或 JSON 数组 |
+| `sandbox.runners` | `GRASP_SANDBOX_RUNNERS` | Server 启动时必填 | 非空 YAML 或 JSON 数组 |
 | `sandbox.default_runner` | `GRASP_SANDBOX_DEFAULT_RUNNER` | 单池时自动选择 | 多池时必填，已有沙箱保留绑定 |
 | `sandbox.env` | `GRASP_SANDBOX_ENV` | 空 map | 传给沙箱的非敏感环境选项；环境变量入口使用 `K=V,K2=V2` 格式 |
 | `sandbox.acp_env` | — | 空 map | Agent 的非敏感环境选项；配置加载末尾合并到 `sandbox.env`，同名时 `acp_env` 覆盖已有值，建议避免重复键 |
 | `sandbox.work_dir` | `GRASP_SANDBOX_WORK_DIR` | 空，使用系统临时目录 | Grasp 宿主侧暂存配置包的目录，不是沙箱内工作目录 |
 | `sandbox.runtime_bundle` | `GRASP_SANDBOX_RUNTIME_BUNDLE` | `/app/sandbox-runtime/sandbox-runtime.tgz` | Grasp 下发的运行时包；服务端镜像已包含该文件，直接运行二进制时要提供实际构建产物 |
 
-每个资源池需要唯一 `id`，密钥由 `api_key_env` 或 `api_key` 指定。可选 `profile` 指定资源环境，`preview_expose` 指定该池的独立预览域名。修改列表后重启 Grasp。更多说明见 [Runner 部署](sandbox-gateway/RUNNER.md)。
+每个资源池需要唯一 `id` 和 `control_url`。控制地址仅含 HTTP(S) 协议、主机和可选端口。HTTP 仅用于回环或受保护的内部网络。HTTPS 按主机名验证证书，默认信任系统根证书。设置 `ca_file` 时，仅该池使用文件内的 PEM 证书作为信任根。该文件与 Runtime 回连用的 `GRASP_RUNNER_CA_FILE` 分开。
+
+每池通过 `api_key_env` 或 `api_key` 二选一配置独立凭据，与该 Gateway 的 `SBGW_API_KEYS` 一致。业务侧可在创建时指定已授权的池，未指定时使用默认池。找不到指定池或控制请求失败时不会改投其他池。可选 `profile` 指定资源环境，`preview_expose` 指定该池的独立预览域名。修改列表后重启 Grasp。更多说明见 [Runner 部署](sandbox-gateway/RUNNER.md)。
 
 **沙箱镜像只在 gateway 配置**：Docker/K8s 用 `image` 与可选 `profiles`，E2B 用 `defaultTemplate` 与 `templates`。Grasp 创建时不传镜像，只在命名连接指定 `profile` 时传环境名；所有 Agent 后端共用同一环境。网关通过 `GET /api/v1/capabilities` 公布 `defaultImage` 和 `profiles`，Grasp 启动日志与 `doctor` 会显示该值。
 
@@ -196,7 +199,7 @@ GitHub 设备码登录（`github.oauth_client_id`，默认空）、Codex 登录�
 | `server.finalizeTimeoutSeconds` | `SBGW_FINALIZE_TIMEOUT_SEC` | `1200` | 创建/重装就绪期限 |
 | `database.driver` | `SBGW_DB_DRIVER` | `postgres` | Gateway 只支持 PostgreSQL |
 | `database.dsn` | `SBGW_DB_DSN` | 必填 | Gateway 专用数据库 |
-| — | `SBGW_CONTROL_ADDR` | 空 | Kubernetes 和 E2B 的集群内控制地址，留空使用主动连接。Docker 只支持单副本主动连接 |
+| — | `SBGW_CONTROL_ADDR` | 空 | Gateway 内部 HTTP 监听地址。Docker 只支持单副本和回环 IP，如 `127.0.0.1:8090` |
 | — | `SBGW_REDIS_URL` | 共享模式及 E2B 必填 | Redis 锁和定期任务协调，Docker 须留空 |
 | — | `SBGW_STATE_KEY` | 共享模式及 E2B 必填 | 32 字节随机密钥的 Base64，同池副本须相同 |
 | `auth.apiKeys` | `SBGW_API_KEYS` | 必填 | 每个 Runner 只配置一个独立密钥 |

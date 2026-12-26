@@ -12,9 +12,9 @@ The E2B driver supports E2B Cloud, self-hosted E2B / Embed, and [Tencent Cloud A
 ## Deployment boundary {#boundary}
 
 - A Linux amd64 host matching the template architecture.
-- This Compose example uses host networking. Server and Runner can run on separate hosts. Runner and every guest need HTTPS access to each origin in `GRASP_RUNNER_SERVERS`.
-- Forward WebSocket upgrades for `/_grasp/runner` and `/_grasp/runtime` to Server **before** it reports ready. Preserve authorization and identity headers. Runner manages lifecycle operations. The guest Runtime carries SSH, IDE, session and preview traffic.
-- Keep E2B credentials on Runner. Clients connect through Grasp. Runner needs no inbound port, and guests need no published ports.
+- This Compose example uses host networking. Server calls the Gateway at `http://127.0.0.1:8090`. Each guest needs HTTPS access to each origin in `GRASP_RUNNER_SERVERS`.
+- Forward WebSocket upgrades for `/_grasp/runtime` to Server **before** it reports ready. Preserve authorization and identity headers. Runner manages lifecycle operations. The guest Runtime carries SSH, IDE, session and preview traffic.
+- Keep E2B credentials on Runner. Clients connect through Grasp. Restrict the control port to Server. Guests need no published ports.
 - Configure `GRASP_MCP_ADVERTISE` for guest callbacks. Allow only `/mcp/`, `/sandbox-inject/` and `GET /embed-api/origin/<sessionId>` on the dedicated callback host. Keep the web UI on `GRASP_PUBLIC_ADVERTISE`.
 
 ## 1. Build a template from a pinned image {#template}

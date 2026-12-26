@@ -123,10 +123,11 @@ class Run:
         postgres = provision_postgres()
         runner = runner_environment(self.data, key, free_port(), env)
         self.pool = runner['GRASP_RUNNER_ID']
+        runner['SBGW_CONTROL_ADDR'] = f'127.0.0.1:{free_port()}'
         self.launch([str(Path(self.args.gateway).resolve())], {**env, **runner, **postgres.runner, 'SBGW_DRIVER': 'docker', 'SBGW_DOCKER_IMAGE': self.args.sandbox_image}, 'gateway')
         port = int(self.base.rsplit(':', 1)[1])
         config = {'server': {'port': port, 'deployment_mode': 'local-demo', 'mcp_advertise': f'http://host.docker.internal:{port}', 'public_advertise': self.base},
-                  'sandbox': {'runners': [{'id': self.pool, 'api_key': key}], 'runtime_bundle': str(Path(self.args.runtime_bundle).resolve()), 'work_dir': str(self.data/'configs')},
+                  'sandbox': {'runners': [{'id': self.pool, 'control_url': 'http://' + runner['SBGW_CONTROL_ADDR'], 'api_key': key}], 'runtime_bundle': str(Path(self.args.runtime_bundle).resolve()), 'work_dir': str(self.data/'configs')},
                   }
         provision_storage(config, self.data, postgres)
         cfg = self.data/'config.json'

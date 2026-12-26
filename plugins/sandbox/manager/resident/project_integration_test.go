@@ -281,7 +281,7 @@ func projectGateway(t *testing.T) (*gateway.Manager, integrationRepos) {
 	srv := &http.Server{Handler: mux, ReadHeaderTimeout: 5 * time.Second}
 	go func() { _ = srv.Serve(ln) }()
 	t.Cleanup(func() { _ = srv.Close() })
-	gw, err := gateway.NewConfiguredGatewayClient(settings.SandboxConfig{Runners: []settings.RunnerConfig{{ID: "local", APIKeyEnv: "GRASP_RUNNER_SECRET"}}})
+	gw, err := gateway.NewConfiguredGatewayClient(settings.SandboxConfig{Runners: []settings.RunnerConfig{{ID: "local", ControlURL: os.Getenv("GRASP_LIVE_RUNNER"), APIKeyEnv: "GRASP_RUNNER_SECRET"}}})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -2,7 +2,10 @@ package settings
 
 import (
 	"fmt"
+	"net"
+	"net/url"
 	"regexp"
+	"strconv"
 	"strings"
 )
 
@@ -10,6 +13,8 @@ import (
 // when an operator selects a different default for new allocations.
 type RunnerConfig struct {
 	ID            string               `yaml:"id"`
+	ControlURL    string               `yaml:"control_url" json:"-"`
+	CAFile        string               `yaml:"ca_file" json:"-"`
 	APIKey        string               `yaml:"api_key" json:"-"`
 	APIKeyEnv     string               `yaml:"api_key_env"`
 	Profile       string               `yaml:"profile"`
@@ -38,6 +43,26 @@ type PreviewConnection struct {
 
 var runnerIDPattern = regexp.MustCompile(`^[a-z][a-z0-9-]{0,31}$`)
 
+// A control endpoint is an origin, never a template for request paths.
+// Do not include the supplied URL in diagnostics, even when parsing fails.
+func validControlURL(raw string) bool {
+	u, err := url.Parse(raw)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Hostname() == "" ||
+		u.User != nil || strings.ContainsAny(raw, "?#%") || strings.HasSuffix(u.Host, ":") ||
+		(u.Path != "" && u.Path != "/") {
+		return false
+	}
+	if port := u.Port(); port != "" {
+		if n, err := strconv.ParseUint(port, 10, 16); err != nil || n == 0 {
+			return false
+		}
+	}
+	if strings.ContainsAny(u.Hostname(), ":[]") || strings.HasPrefix(u.Host, "[") {
+		return net.ParseIP(u.Hostname()) != nil && strings.HasPrefix(u.Host, "[")
+	}
+	return !strings.ContainsAny(u.Host, "*\\")
+}
+
 func (c SandboxConfig) ValidateRunners() error {
 	if len(c.Runners) == 0 {
 		return fmt.Errorf("sandbox.runners requires at least one pool")
@@ -51,6 +76,12 @@ func (c SandboxConfig) ValidateRunners() error {
 			return fmt.Errorf("sandbox.runners: invalid or duplicate id %q", pool.ID)
 		}
 		seen[pool.ID] = true
+		if !validControlURL(pool.ControlURL) {
+			return fmt.Errorf("runner %q requires an HTTP(S) origin in control_url", pool.ID)
+		}
+		if pool.CAFile != "" && !strings.HasPrefix(pool.ControlURL, "https://") {
+			return fmt.Errorf("runner %q ca_file requires HTTPS", pool.ID)
+		}
 		if (pool.APIKey == "") == (pool.APIKeyEnv == "") || strings.ContainsAny(pool.APIKey+pool.APIKeyEnv, "\r\n\t ") || strings.Contains(pool.APIKeyEnv, "=") {
 			return fmt.Errorf("runner %q requires exactly one pool credential", pool.ID)
 		}

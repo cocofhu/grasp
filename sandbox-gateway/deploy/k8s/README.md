@@ -50,7 +50,8 @@ cp sandbox-gateway/deploy/k8s/*.example.yaml "$grasp_k8s_dir/"
 | Grasp `server.trusted_proxies` | `192.0.2.0/24` 是文档占位值。通过 Ingress 部署时必须替换为 Ingress controller Pod 连接 Grasp 时所在的网段，例如其专用 Pod 子网。Pod 重启后 IP 会变化，不要只填单个 `/32` 地址。未替换时，代理后的用户会共用一个登录额度。只使用直连时填 `[]` |
 | Grasp `server.mcp_advertise` | `http://grasp.grasp-system.svc.cluster.local:8080`，沙箱 Pod 回连 Grasp；自定义 cluster domain 时修改后缀 |
 | Grasp `sandbox.runners[0].id` | `cluster` |
-| Grasp `sandbox.runners[0].api_key_env` | `GRASP_RUNNER_SECRET` |
+| Grasp `sandbox.runners[0].control_url` | `http://sandbox-gateway:8090` |
+| `sandbox.runners[0].api_key_env` | `GRASP_RUNNER_SECRET` |
 | Runner `GRASP_RUNNER_SERVERS` | Grasp 的 HTTPS 入口，允许机器连接路径升级为 WebSocket |
 
 gateway 配置通过 `SBGW_CONFIG` 加载，Grasp 配置通过 `CONFIG_PATH` 加载，不能交换变量名。公共配置放 ConfigMap；Runner 密钥和加密密钥通过 Secret 注入。两端引用同一个 `runner-secret`，避免 key 不一致。
@@ -90,6 +91,8 @@ kubectl auth can-i delete pods -n grasp-sandboxes \
 
 先创建 S3 桶，在仓库外的 `$grasp_k8s_dir/s3.env` 中填写 `GRASP_STORAGE_S3_BUCKET`、`GRASP_STORAGE_S3_ACCESS_KEY_ID` 和 `GRASP_STORAGE_S3_SECRET_ACCESS_KEY`，按需配置端点、区域和路径式寻址。限制文件访问权限，并允许 Grasp Pod 访问对象存储。备份数据库时保留同一安装的完整 S3 前缀及两把 SSH 私钥。首次启动时，PostgreSQL 从 `grasp-postgres-init` 初始化空卷，创建 `grasp` 和 `grasp_gateway`。请保管 `postgres.env`。仅修改 Secret 无法更新库内密码。
 
+准备供 Gateway 协调使用的 Redis。在部署目录创建仅管理员可读的 `gateway.env`，填写 `SBGW_REDIS_URL` 和通过 `openssl rand -base64 32` 一次性生成的固定 `SBGW_STATE_KEY`。限制内部 Gateway Service 仅供 Server 访问。
+
 ```bash
 for key_file in runner-secret secrets-key; do
   tr -d '\r\n' < "$grasp_k8s_dir/$key_file" > "$grasp_k8s_dir/$key_file.tmp"
@@ -97,6 +100,7 @@ for key_file in runner-secret secrets-key; do
   mv "$grasp_k8s_dir/$key_file.tmp" "$grasp_k8s_dir/$key_file"
 done
 bash deploy/postgres/credentials.sh "$grasp_k8s_dir/postgres.env"
+kubectl -n grasp-system create secret generic gateway-state --from-env-file="$grasp_k8s_dir/gateway.env"
 kubectl -n grasp-system create secret generic grasp-postgres --from-env-file="$grasp_k8s_dir/postgres.env"
 kubectl -n grasp-system create configmap grasp-postgres-init --from-file=10-grasp.sql=deploy/postgres/init.sql
 ssh-keygen -q -t ed25519 -N '' -f "$grasp_k8s_dir/sandbox"
@@ -114,7 +118,7 @@ kubectl -n grasp-system create secret generic grasp-secrets \
 
 ## 3. 启动与配置浏览器入口
 
-先准备 TLS 和 DNS，将 `GRASP_RUNNER_SERVERS` 设置为 Ingress 的 HTTPS 地址。两个机器连接路径在应用就绪前经 `grasp-links` 接入，确保 Runner 能在启动阶段注册。
+先准备 TLS 和 DNS，将 `GRASP_RUNNER_SERVERS` 设置为 Ingress 的 HTTPS 地址。Runtime 通过 `grasp-links` 回连。
 
 ```bash
 kubectl apply --dry-run=server -f "$grasp_k8s_dir/stack.example.yaml"
@@ -149,7 +153,8 @@ curl --fail --silent https://grasp.example.com/api/health
 |---|---|
 | 入口 controller → Grasp | TCP 8080，HTTP 与 WebSocket |
 | Grasp、Runner → PostgreSQL | `grasp-postgres` 的 TCP `5432` |
-| Runner / Runtime → Grasp | HTTPS 443, WebSocket `/_grasp/runner`, `/_grasp/runtime` |
+| Grasp → Gateway | HTTP `sandbox-gateway:8090` |
+| Runtime → Grasp | HTTPS 443, WebSocket `/_grasp/runtime` |
 | gateway → Kubernetes API | 集群 API 的实际地址/端口（通常 443）和 ServiceAccount 认证 |
 | 沙箱 → Grasp | `mcp_advertise` 对应的 8080；下载 runtime/config、MCP 及代理回连 |
 | 各 Pod → DNS/依赖 | 集群 DNS 的 UDP/TCP 53；所需 Git、模型、代理和制品服务 |
@@ -179,7 +184,7 @@ curl --connect-timeout 5 --max-time 15 -I https://git.internal.example.com
 | Pod 被准入拒绝 | 沙箱命名空间 PSA 标签、额外准入策略是否允许 privileged |
 | `ImagePullBackOff` / `exec format error` | 仓库连通性、同命名空间拉取 Secret、镜像与节点架构 |
 | bootstrap 超时/退出 | 沙箱到 Grasp Service 的 DNS/路由/策略，运行时下载日志与鉴权；不输出整个 Secret 或 Pod 环境 |
-| Runner 探针持续失败 | 核对证书、资源池 ID、共享密钥，以及 `/_grasp/runner` 在 Server 就绪前能否升级为 WebSocket |
+| Runner 探针持续失败 | 检查内部控制地址、Redis、状态密钥及 `/readyz` |
 | 停止一直等待 | 工作区是否仍有写入、备份容量、Pod 和 PVC 的删除事件 |
 | UI 通但终端/预览失败 | Ingress WebSocket/Host/超时、Runtime 回连状态和应用端口注册 |
 | 多个用户同时登录返回 429 | 核对 `server.trusted_proxies` 和 Ingress 设置的客户端 IP 头 |

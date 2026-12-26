@@ -29,13 +29,13 @@ type RuntimeServices interface {
 	Application(context.Context, *GWSandbox, int) (string, error)
 }
 
-// GatewayClient carries lifecycle requests over the Runner's authenticated
-// control link. Runtime services use a separate, allocation-bound link.
+// GatewayClient carries lifecycle requests to a configured HTTP(S) origin. Runtime services use a separate, allocation-bound link.
 type GatewayClient struct {
 	control          *link.Registry
 	direct           bool
 	guests           *link.Registry
-	apiKey           string // Authorization: Bearer <key>; empty = no auth header
+	apiKey           string
+	controlURL       string
 	http             *http.Client
 	id               string
 	profile          string
@@ -66,8 +66,14 @@ func GatewayRecordMissing(err error) bool {
 
 // NewRunnerClient constructs a single pool client over the supplied control
 // transport. Runtime service discovery is independent of control responses.
-func NewRunnerClient(id, key string, control http.RoundTripper, services RuntimeServices) *GatewayClient {
-	g := &GatewayClient{id: id, apiKey: key, services: services, http: &http.Client{Timeout: 60 * time.Second, Transport: control, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}
+func NewRunnerClient(id, key, controlURL string, control http.RoundTripper, services RuntimeServices) *GatewayClient {
+	g := &GatewayClient{
+		id: id, apiKey: key, services: services, controlURL: strings.TrimSuffix(controlURL, "/"),
+		http: &http.Client{
+			Timeout: 60 * time.Second, Transport: control,
+			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+		},
+	}
 	g.runners = map[string]*GatewayClient{id: g}
 	return g
 }
@@ -129,6 +135,8 @@ func hostPortOf(addr string) (string, int) {
 // GWCreateRequest is the POST /api/v1/sandboxes body. It has no image: the
 // gateway resolves its default image or the named Profile.
 type GWCreateRequest struct {
+	// PoolID is a Server-side decision. Only the resolved binding is sent.
+	PoolID       string            `json:"-"`
 	Profile      string            `json:"profile,omitempty"`
 	Env          map[string]string `json:"env,omitempty"`
 	Labels       map[string]string `json:"labels,omitempty"`
@@ -155,9 +163,9 @@ func (g *GatewayClient) requestControl(ctx context.Context, method, path string,
 		}
 		rdr = bytes.NewReader(b)
 	}
-	req, err := http.NewRequestWithContext(ctx, method, "http://runner.invalid"+path, rdr)
+	req, err := http.NewRequestWithContext(ctx, method, g.controlURL+path, rdr)
 	if err != nil {
-		return fmt.Errorf("new request: %w", err)
+		return fmt.Errorf("gateway %q: invalid control request", g.id)
 	}
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")
@@ -167,12 +175,16 @@ func (g *GatewayClient) requestControl(ctx context.Context, method, path string,
 	}
 	resp, err := g.http.Do(req)
 	if err != nil {
-		return fmt.Errorf("%s %s: %w", method, path, err)
+		// Transport errors can include a URL or a peer-controlled redirect.
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		return fmt.Errorf("gateway %q: %s control request failed", g.id, method)
 	}
 	defer func() { _ = resp.Body.Close() }()
 	data, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
 	if err != nil {
-		return fmt.Errorf("read %s %s response: %w", method, path, err)
+		return fmt.Errorf("gateway %q: cannot read %s response", g.id, method)
 	}
 	if resp.StatusCode == http.StatusServiceUnavailable {
 		var failure struct {
@@ -184,11 +196,11 @@ func (g *GatewayClient) requestControl(ctx context.Context, method, path string,
 	}
 	if resp.StatusCode >= 300 {
 		return &GatewayHTTPError{StatusCode: resp.StatusCode,
-			message: fmt.Sprintf("gateway %s %s: %d %s", method, path, resp.StatusCode, strings.TrimSpace(string(data)))}
+			message: fmt.Sprintf("gateway %q: %s returned HTTP %d", g.id, method, resp.StatusCode)}
 	}
 	if out != nil && len(data) > 0 {
 		if err := json.Unmarshal(data, out); err != nil {
-			return fmt.Errorf("decode %s %s response: %w", method, path, err)
+			return fmt.Errorf("gateway %q: invalid %s response", g.id, method)
 		}
 	}
 	return nil
@@ -197,14 +209,18 @@ func (g *GatewayClient) requestControl(ctx context.Context, method, path string,
 // Create provisions a sandbox and returns the initial record (status usually
 // "creating"; poll WaitRunning for endpoints).
 func (g *GatewayClient) Create(ctx context.Context, req GWCreateRequest) (*GWSandbox, error) {
-	if err := g.prepareCreate(ctx, &req); err != nil {
+	client, err := g.creationPool(req.PoolID)
+	if err != nil {
+		return nil, err
+	}
+	if err := client.prepareCreate(ctx, &req); err != nil {
 		return nil, err
 	}
 	var sb GWSandbox
-	if err := g.requestControl(ctx, http.MethodPost, "/api/v1/sandboxes", req, &sb); err != nil {
+	if err := client.requestControl(ctx, http.MethodPost, "/api/v1/sandboxes", req, &sb); err != nil {
 		return nil, err
 	}
-	return g.adaptSandbox(&sb, true)
+	return client.adaptSandbox(&sb, true)
 }
 
 // Get returns one sandbox by gateway id.

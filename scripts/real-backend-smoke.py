@@ -56,12 +56,13 @@ def main():
             (work / "web").mkdir()
             (work / "web" / "dist").symlink_to(product / "web/dist", target_is_directory=True)
         postgres = TestPostgres()
-        config, url = write_config(work, free_port(), database=postgres.server)
+        control = f"127.0.0.1:{free_port()}"
+        config, url = write_config(work, free_port(), database=postgres.server, control=control)
         server = product / "grasp"
         check_nonempty_database(server, config, work, postgres)
         with (output / "server.log").open("w") as log:
             key = secrets.token_hex(32)
-            runner_env = dict(SAFE_ENV, GRASP_RUNNER_ID="local", GRASP_RUNNER_SERVERS=url,
+            runner_env = dict(SAFE_ENV, SBGW_CONTROL_ADDR=control, GRASP_RUNNER_ID="local", GRASP_RUNNER_SERVERS=url,
                               SBGW_API_KEYS=key, **postgres.runner)
             runner = subprocess.Popen([args.runner.resolve()], cwd=work, env=runner_env, stdout=log, stderr=subprocess.STDOUT)
             process = subprocess.Popen([server, config], cwd=work, env=dict(SAFE_ENV, GRASP_RUNNER_SECRET=key), stdout=log, stderr=subprocess.STDOUT)
