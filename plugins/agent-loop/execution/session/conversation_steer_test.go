@@ -15,9 +15,9 @@ import (
 	messageapi "github.com/cocofhu/grasp/plugins/conversation/records/api/message"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
-	"github.com/cocofhu/grasp/plugins/identity/usage/api/tokens"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 	"github.com/cocofhu/grasp/plugins/storage/blob"
+	"github.com/cocofhu/grasp/plugins/usage/api/tokens"
 )
 
 // steerChat is a gateChat whose running turn answers steers with status. A

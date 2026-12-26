@@ -16,9 +16,9 @@ import (
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
 	records "github.com/cocofhu/grasp/plugins/conversation/records/api/storage"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
-	ledgerqueries "github.com/cocofhu/grasp/plugins/identity/usage/api/queries"
-	"github.com/cocofhu/grasp/plugins/identity/usage/api/tokens"
-	"github.com/cocofhu/grasp/plugins/identity/usage/ledgertest"
+	ledgerqueries "github.com/cocofhu/grasp/plugins/usage/api/queries"
+	"github.com/cocofhu/grasp/plugins/usage/api/tokens"
+	"github.com/cocofhu/grasp/plugins/usage/ledgertest"
 )
 
 func seedLedger(t *testing.T, db *gorm.DB, rows ...ledgertest.Event) {

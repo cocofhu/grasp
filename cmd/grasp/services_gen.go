@@ -16,6 +16,7 @@ import (
 	pluginProjects "github.com/cocofhu/grasp/plugins/projects"
 	pluginRedis "github.com/cocofhu/grasp/plugins/redis"
 	pluginStorage "github.com/cocofhu/grasp/plugins/storage"
+	pluginUsage "github.com/cocofhu/grasp/plugins/usage"
 )
 
 type serviceInputs struct {
@@ -24,6 +25,7 @@ type serviceInputs struct {
 type services struct {
 	Storage      pluginStorage.Outputs
 	CodeHosting  pluginCodeHosting.Outputs
+	Usage        pluginUsage.Outputs
 	Identity     pluginIdentity.Outputs
 	Redis        pluginRedis.Outputs
 	Agent        pluginAgent.Outputs
@@ -73,11 +75,24 @@ func openServices(ctx context.Context, cfg *config.Config, in serviceInputs) (se
 			out.CodeHosting = value
 			return stop, nil
 		}},
+		lifecycle.Step{Name: "usage", Start: func(ctx context.Context) (lifecycle.Stop, error) {
+			value, stop, err := registry.Open(ctx, cfg.DecodePlugin, "usage", true, pluginUsage.Inputs{
+				DB:     out.Storage.DB,
+				Bucket: out.Storage.UsageBucket,
+			}, pluginUsage.Register)
+			if err != nil {
+				return stop, err
+			}
+			if registry.IsNil(value.Reporter) {
+				return stop, fmt.Errorf("usage.Outputs.Reporter is nil")
+			}
+			out.Usage = value
+			return stop, nil
+		}},
 		lifecycle.Step{Name: "identity", Start: func(ctx context.Context) (lifecycle.Stop, error) {
-			value, stop, err := registry.Open(ctx, cfg.DecodePlugin, "identity", true, pluginIdentity.Inputs{
+			value, stop, err := registry.Open(ctx, cfg.DecodePlugin, "identity", false, pluginIdentity.Inputs{
 				Context:       boot.Context,
 				CurrentConfig: boot.Identity,
-				UsageBucket:   out.Storage.UsageBucket,
 				Storage:       out.Storage.Service,
 			}, pluginIdentity.Register)
 			if err != nil {
@@ -91,9 +106,6 @@ func openServices(ctx context.Context, cfg *config.Config, in serviceInputs) (se
 			}
 			if value.BindSandbox == nil {
 				return stop, fmt.Errorf("identity.Outputs.BindSandbox is nil")
-			}
-			if registry.IsNil(value.Usage) {
-				return stop, fmt.Errorf("identity.Outputs.Usage is nil")
 			}
 			if registry.IsNil(value.Installation) {
 				return stop, fmt.Errorf("identity.Outputs.Installation is nil")

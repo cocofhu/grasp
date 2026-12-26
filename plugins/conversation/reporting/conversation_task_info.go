@@ -6,8 +6,8 @@ import (
 	"gorm.io/gorm"
 
 	pricingconfig "github.com/cocofhu/grasp/plugins/identity/installation/api/pricing"
-	ledgerqueries "github.com/cocofhu/grasp/plugins/identity/usage/api/queries"
-	"github.com/cocofhu/grasp/plugins/identity/usage/api/tokens"
+	ledgerqueries "github.com/cocofhu/grasp/plugins/usage/api/queries"
+	"github.com/cocofhu/grasp/plugins/usage/api/tokens"
 )
 
 type ConversationTaskInfo struct {

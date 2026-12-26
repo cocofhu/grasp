@@ -9,8 +9,8 @@ import (
 
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/plugins/conversation/api/statstime"
-	"github.com/cocofhu/grasp/plugins/identity/usage/api/tokens"
-	"github.com/cocofhu/grasp/plugins/identity/usage/ledgertest"
+	"github.com/cocofhu/grasp/plugins/usage/api/tokens"
+	"github.com/cocofhu/grasp/plugins/usage/ledgertest"
 )
 
 func TestReadConversationTaskTotalsAcrossResidentsExcludeSiblingConversations(t *testing.T) {

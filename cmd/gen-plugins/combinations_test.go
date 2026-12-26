@@ -99,6 +99,9 @@ func checkOptionalBindings(t *testing.T, root string, profile product) {
 	}
 
 	server := read("cmd/grasp/plugins_gen.go")
+	if strings.Count(services, "pluginUsage.Register") != 1 || strings.Count(server, "out.Usage.Reporter") != 2 {
+		t.Error("expected a single usage service shared by Sandbox and Agent Loop")
+	}
 	browser := read("web/src/plugins/registry.generated.ts")
 	web := slices.Contains(profile.Plugins, "web")
 	for _, source := range []string{"conversation", "github", "artifact"} {

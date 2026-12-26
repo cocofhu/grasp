@@ -13,15 +13,12 @@ import (
 	config "github.com/cocofhu/grasp/plugins/identity/settings"
 	"github.com/cocofhu/grasp/plugins/identity/share"
 	shareapi "github.com/cocofhu/grasp/plugins/identity/share/api"
-	"github.com/cocofhu/grasp/plugins/identity/usage/api/usageinput"
-	"github.com/cocofhu/grasp/plugins/storage/objectstore"
 )
 
 type Inputs struct {
 	Context       context.Context
 	CurrentConfig func() *config.Config
-	UsageBucket   objectstore.Bucket `cap:"storage.usage"`
-	Storage       Storage            `cap:"storage"`
+	Storage       Storage `cap:"storage"`
 }
 
 type Outputs struct {
@@ -29,7 +26,6 @@ type Outputs struct {
 	Settings        installationapi.Settings
 	Capacity        installationapi.CapacityPolicy
 	BindSandbox     func(installationapi.SandboxTuner) `cap:"identity.sandbox-limits"`
-	Usage           usageinput.Reporter
 	Installation    installationapi.Service
 	Embedding       shareapi.Embedding
 	Audit           auditapi.Service                    `cap:"identity.audit"`
@@ -38,11 +34,7 @@ type Outputs struct {
 }
 
 func Register(env registry.Env, in Inputs) (Outputs, error) {
-	s, err := New(in.Context, in.CurrentConfig, in.UsageBucket, in.Storage)
-	// The token ledger may have acquired resources even on startup failure.
-	if s != nil {
-		env.OnStop(s.Close)
-	}
+	s, err := New(in.Context, in.CurrentConfig, in.Storage)
 	if err != nil {
 		return Outputs{}, err
 	}
@@ -58,7 +50,7 @@ func Register(env registry.Env, in Inputs) (Outputs, error) {
 	return Outputs{
 		Service: s, Audit: s.Audit, CheckMembership: s.Auth.CheckMembership,
 		Auth: s.Auth.Ports, Settings: s.Settings, Capacity: capacity.NewLock(in.Storage.Database()),
-		BindSandbox: s.Settings.Bind, Usage: s.Usage,
+		BindSandbox:  s.Settings.Bind,
 		Installation: s.Installation, Embedding: share.EmbeddingFor(in.Storage.Database()),
 	}, nil
 }

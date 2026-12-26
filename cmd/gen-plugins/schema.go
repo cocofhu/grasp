@@ -108,22 +108,5 @@ func productID(plugins []buildmanifest.Plugin, codingTools []string) (string, er
 	if err != nil {
 		return "", err
 	}
-	return installedProductID(fmt.Sprintf("%x", sha256.Sum256(data))), nil
-}
-
-// Preserve the exact installation IDs of the four contracts shipped before
-// route normalization (f9aa97292, 2026-12-24). Match the whole contract, never
-// just a profile name. Keep these pairs frozen until support for databases
-// created by those builds ends. New contracts use the canonical ID directly.
-func installedProductID(canonical string) string {
-	previous := map[string]string{
-		"f38a0c4d78798fdb158fa810570ce8c58f1167a4b58ed85a6024d0b0f933fe36": "ae40b8c21750ca08186647d11f774c08f223eec02f27c2c81c868e0b1a164594", // full
-		"5ea565daa77c888c59eb65793acfbb59037ea6f8d3ca8558dad96755ba84fa75": "21acd056b98d08163ca2b6a7047cda5a07fac4ce8ff2b1c3dd73053fd8958352", // development
-		"74704e8a49057912a8c6ee0bba3742baa0dcccfa575e4e0a7c6e4e7c95dc8510": "6037d5010cd5a152d8c4dfdf356ca1e5a30653eb801a559566abdefcc92b86ad", // headless
-		"bf0a357bf7b7ec4d00d57dea6ae64e2f3e90cec45ea8bf4bbd252c9d3489ab2e": "16a6e12a14de15c317cd0ceea0cb00df99ece44bc826041238b4a16cc3bdd1c5", // minimal
-	}
-	if id, ok := previous[canonical]; ok {
-		return id
-	}
-	return canonical
+	return fmt.Sprintf("%x", sha256.Sum256(data)), nil
 }

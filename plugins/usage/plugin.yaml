@@ -1,0 +1,13 @@
+name: usage
+version: 1.0.0
+description: Token usage journal, replay and accounting.
+server: true
+exports: [usage]
+requires: [storage]
+service: true
+ownsResources: true
+public: [api, api/queries, api/usageinput, api/tokens]
+schemas: [plugins/usage]
+tables:
+  - token_usage_events
+  - token_usage_reports

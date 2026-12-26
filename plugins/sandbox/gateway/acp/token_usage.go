@@ -6,7 +6,7 @@ import (
 	"errors"
 	"strings"
 
-	"github.com/cocofhu/grasp/plugins/identity/usage/api/tokens"
+	"github.com/cocofhu/grasp/plugins/usage/api/tokens"
 )
 
 // UsageStatus describes the actual turn, including failures with no reply text.

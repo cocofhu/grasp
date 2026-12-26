@@ -21,7 +21,7 @@ PKGS=(
   ./plugins/agent/api/tool
   ./plugins/agent/api/agenterr
   ./plugins/conversation/records/api/message
-  ./plugins/identity/usage/api/tokens
+  ./plugins/usage/api/tokens
   ./plugins/mcp/api/preview
   ./plugins/code-hosting/api/gitref
   ./plugins/storage/blob

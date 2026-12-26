@@ -104,6 +104,12 @@ func checkEmbedContract(t *testing.T, profile product, paths map[string]object) 
 
 func checkOwnedRoutes(t *testing.T, profile product, api productContract) {
 	t.Helper()
+	if !slices.Contains(profile.Plugins, "usage") {
+		t.Error("missing usage ledger")
+	}
+	for _, path := range []string{"/api/stats/token", "/api/stats/token/events", "/api/stats/token/pricing"} {
+		checkProductGET(t, profile, api, path, true)
+	}
 	for owner, path := range map[string]string{
 		"web":               "/",
 		"page-harness":      "/preview-pick.js",
@@ -195,8 +201,8 @@ func TestCoreOnlyProduct(t *testing.T) {
 	}
 	core, api := reproducibleProduct(t, "../..", coreOnlyManifest)
 	want := slices.Delete(minimal.Plugins, picker, picker+1)
-	if len(core.Plugins) != 11 || !slices.Equal(core.Plugins, want) {
-		t.Fatalf("expected the 11 plugins from minimal without Page Harness %v, got %v", want, core.Plugins)
+	if len(core.Plugins) != 12 || !slices.Equal(core.Plugins, want) {
+		t.Fatalf("expected the 12 plugins from minimal without Page Harness %v, got %v", want, core.Plugins)
 	}
 	checkWithoutPageHarness(t, core, api)
 	checkMinimalComponents(t, api.Components)
@@ -214,6 +220,7 @@ func TestCorePluginsRequired(t *testing.T) {
 		"storage":        `identity -> missing service "storage"`,
 		"code-hosting":   `conversation -> agent -> missing imported plugin "code-hosting"`,
 		"identity":       `conversation -> agent -> missing imported plugin "identity"`,
+		"usage":          `identity -> missing imported plugin "usage"`,
 		"conversation":   `agent-loop -> missing service "conversation"`,
 		"agent":          `conversation -> missing imported plugin "agent"`,
 		"agent-loop":     `http -> missing imported plugin "agent-loop"`,

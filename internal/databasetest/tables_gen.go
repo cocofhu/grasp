@@ -11,14 +11,14 @@ import (
 	schema7 "github.com/cocofhu/grasp/plugins/conversation/notification/schema"
 	schema6 "github.com/cocofhu/grasp/plugins/conversation/queue/schema"
 	schema5 "github.com/cocofhu/grasp/plugins/conversation/records/schema"
-	schema10 "github.com/cocofhu/grasp/plugins/identity/accounts/schema"
-	schema11 "github.com/cocofhu/grasp/plugins/identity/audit/schema"
-	schema9 "github.com/cocofhu/grasp/plugins/identity/installation/schema"
-	schema12 "github.com/cocofhu/grasp/plugins/identity/share/schema"
-	schema8 "github.com/cocofhu/grasp/plugins/identity/usage/schema"
-	schema13 "github.com/cocofhu/grasp/plugins/projects/repositories/schema"
-	schema14 "github.com/cocofhu/grasp/plugins/projects/workspaces/schema"
-	schema15 "github.com/cocofhu/grasp/plugins/sandbox/records/schema"
+	schema9 "github.com/cocofhu/grasp/plugins/identity/accounts/schema"
+	schema10 "github.com/cocofhu/grasp/plugins/identity/audit/schema"
+	schema8 "github.com/cocofhu/grasp/plugins/identity/installation/schema"
+	schema11 "github.com/cocofhu/grasp/plugins/identity/share/schema"
+	schema12 "github.com/cocofhu/grasp/plugins/projects/repositories/schema"
+	schema13 "github.com/cocofhu/grasp/plugins/projects/workspaces/schema"
+	schema14 "github.com/cocofhu/grasp/plugins/sandbox/records/schema"
+	schema15 "github.com/cocofhu/grasp/plugins/usage/schema"
 	schema16 "github.com/cocofhu/grasp/plugins/workspace-changes/schema"
 )
 
@@ -31,13 +31,13 @@ func visitSchemas(visit func(string, []any)) {
 	visit("plugins/conversation/records/schema", schema5.Tables())
 	visit("plugins/conversation/queue/schema", schema6.Tables())
 	visit("plugins/conversation/notification/schema", schema7.Tables())
-	visit("plugins/identity/usage/schema", schema8.Tables())
-	visit("plugins/identity/installation/schema", schema9.Tables())
-	visit("plugins/identity/accounts/schema", schema10.Tables())
-	visit("plugins/identity/audit/schema", schema11.Tables())
-	visit("plugins/identity/share/schema", schema12.Tables())
-	visit("plugins/projects/repositories/schema", schema13.Tables())
-	visit("plugins/projects/workspaces/schema", schema14.Tables())
-	visit("plugins/sandbox/records/schema", schema15.Tables())
+	visit("plugins/identity/installation/schema", schema8.Tables())
+	visit("plugins/identity/accounts/schema", schema9.Tables())
+	visit("plugins/identity/audit/schema", schema10.Tables())
+	visit("plugins/identity/share/schema", schema11.Tables())
+	visit("plugins/projects/repositories/schema", schema12.Tables())
+	visit("plugins/projects/workspaces/schema", schema13.Tables())
+	visit("plugins/sandbox/records/schema", schema14.Tables())
+	visit("plugins/usage/schema", schema15.Tables())
 	visit("plugins/workspace-changes/schema", schema16.Tables())
 }

@@ -10,8 +10,8 @@ import (
 	"github.com/cocofhu/grasp/plugins/identity/installation/api"
 	"github.com/cocofhu/grasp/plugins/identity/installation/internal/store"
 	installationschema "github.com/cocofhu/grasp/plugins/identity/installation/schema"
-	ledgerapi "github.com/cocofhu/grasp/plugins/identity/usage/api"
-	ledgerqueries "github.com/cocofhu/grasp/plugins/identity/usage/api/queries"
+	ledgerapi "github.com/cocofhu/grasp/plugins/usage/api"
+	ledgerqueries "github.com/cocofhu/grasp/plugins/usage/api/queries"
 )
 
 type Service struct {

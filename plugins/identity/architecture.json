@@ -46,12 +46,6 @@
         "/embed-api/session",
         "/mcp/sessions/:sessionId/embed-origin"
       ]
-    },
-    "tokenledger": {
-      "dir": "usage",
-      "layer": "domain",
-      "context": "平台通用",
-      "summary": "Token 用量账本与汇总"
     }
   },
   "packages": {
@@ -63,7 +57,6 @@
     "audit/audittest": "testkit",
     "audit/httpapi": "http",
     "share/sharetest": "testkit",
-    "usage/ledgertest": "testkit",
     "accounts/api/sshkey": "platform",
     "api/errcodes": "platform",
     "accounts/authtest": "testkit"
