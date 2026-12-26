@@ -8,11 +8,6 @@ import (
 // EventPageSize is the maximum number of events returned for one cursor.
 const EventPageSize = 2000
 
-// Writer records usage through the ledger's existing persistence path.
-type Writer interface {
-	Record(ctx context.Context, entry Entry)
-}
-
 type Reader interface {
 	SessionReader
 	Events(ctx context.Context, filter EventFilter, cursor EventCursor) ([]Event, error)

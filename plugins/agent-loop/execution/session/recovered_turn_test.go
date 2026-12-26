@@ -25,7 +25,7 @@ import (
 	conversationrecords "github.com/cocofhu/grasp/plugins/conversation/records/api/storage"
 	conversationturn "github.com/cocofhu/grasp/plugins/conversation/records/api/turn"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
-	"github.com/cocofhu/grasp/plugins/identity/usage/api/tokens"
+	"github.com/cocofhu/grasp/plugins/identity/usage/api/usageinput"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 	sandboxops "github.com/cocofhu/grasp/plugins/sandbox/manager"
 	"github.com/cocofhu/grasp/plugins/sandbox/records/api/sandboxstate"
@@ -41,16 +41,16 @@ type recoveringGuest struct {
 	result  error
 }
 
-func (g *recoveringGuest) ResumeTurn(ctx context.Context, row conversationapi.ChatBinding, _ agentapi.Agent, turnID string, _ *messageapi.ChatExecution, on func(json.RawMessage)) (*tokens.TokenUsage, tokens.TokenUsageByModel, error) {
+func (g *recoveringGuest) ResumeTurn(ctx context.Context, row conversationapi.ChatBinding, _ agentapi.Agent, turnID string, _ *messageapi.ChatExecution, on func(json.RawMessage)) (*usageinput.Report, error) {
 	if g.result == nil {
 		on(conversationChunk("g-"+turnID, "agent_message_chunk", "recovered"))
 	}
 	g.entered <- row.ChatID + "/" + turnID
 	select {
 	case <-ctx.Done():
-		return nil, nil, ctx.Err()
+		return nil, ctx.Err()
 	case <-g.proceed:
-		return nil, nil, g.result
+		return nil, g.result
 	}
 }
 
@@ -144,7 +144,8 @@ func checkRecoveredGuest(t *testing.T, result error) {
 	}
 	checkRecoveredScope(t, svc, row, result == nil)
 	unblock()
-	waitFor(t, "resumed chat completion", func() bool { return svc.lookup(row.ID).sess.Ready() })
+	// CurrentConversationTurn reads the durable queue. Wait for the terminal save.
+	waitFor(t, "resumed chat completion", svc.findQueue(row.ID).Idle)
 	if start, err := svc.UnfinishedTurnStart(row.ID, "request"); err != nil || !start.IsZero() {
 		t.Fatalf("completed turn remained resumable: %v %v", start, err)
 	}
@@ -256,7 +257,7 @@ type retryGuest struct {
 	copies   int
 }
 
-func (g *retryGuest) ResumeTurn(ctx context.Context, row conversationapi.ChatBinding, a agentapi.Agent, id string, exec *messageapi.ChatExecution, on func(json.RawMessage)) (*tokens.TokenUsage, tokens.TokenUsageByModel, error) {
+func (g *retryGuest) ResumeTurn(ctx context.Context, row conversationapi.ChatBinding, a agentapi.Agent, id string, exec *messageapi.ChatExecution, on func(json.RawMessage)) (*usageinput.Report, error) {
 	g.attempts++
 	for i := 1; i < g.copies; i++ {
 		on(conversationChunk("g-"+id, "agent_message_chunk", "recovered"))
@@ -265,7 +266,7 @@ func (g *retryGuest) ResumeTurn(ctx context.Context, row conversationapi.ChatBin
 		if g.partial {
 			on(conversationChunk("g-"+id, "agent_message_chunk", "recovered"))
 		}
-		return nil, nil, gateway.ErrConnClosed
+		return nil, gateway.ErrConnClosed
 	}
 	return g.recoveringGuest.ResumeTurn(ctx, row, a, id, exec, on)
 }
@@ -374,15 +375,15 @@ func (g *lostCancelAckGuest) ObservingTurn(sessionID, turnID string) bool {
 	return g.sessionID == sessionID && turnID == "request"
 }
 
-func (g *lostCancelAckGuest) ResumeTurn(ctx context.Context, row conversationapi.ChatBinding, a agentapi.Agent, id string, exec *messageapi.ChatExecution, on func(json.RawMessage)) (*tokens.TokenUsage, tokens.TokenUsageByModel, error) {
+func (g *lostCancelAckGuest) ResumeTurn(ctx context.Context, row conversationapi.ChatBinding, a agentapi.Agent, id string, exec *messageapi.ChatExecution, on func(json.RawMessage)) (*usageinput.Report, error) {
 	if g.first {
 		g.first = false
 		g.entered <- id
 		select {
 		case <-ctx.Done():
-			return nil, nil, gateway.ErrResumePending
+			return nil, gateway.ErrResumePending
 		case <-g.proceed:
-			return nil, nil, gateway.ErrTurnUnavailable
+			return nil, gateway.ErrTurnUnavailable
 		}
 	}
 	return g.recoveringGuest.ResumeTurn(ctx, row, a, id, exec, on)

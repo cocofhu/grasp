@@ -5,6 +5,7 @@ import (
 
 	"github.com/cocofhu/grasp/plugins/agent-loop/execution/references"
 	turnqueue "github.com/cocofhu/grasp/plugins/conversation/queue"
+	"github.com/cocofhu/grasp/plugins/identity/usage/api/usageinput"
 	repositoryapi "github.com/cocofhu/grasp/plugins/projects/repositories/api"
 	sandboxrecords "github.com/cocofhu/grasp/plugins/sandbox/records/api/storage"
 )
@@ -18,4 +19,5 @@ type SessionStores struct {
 	Queues       *turnqueue.PendingStore
 	Turns        *turnqueue.ExecutionRecords
 	Residents    sandboxrecords.ExecutionResidents
+	Usage        usageinput.Reporter
 }

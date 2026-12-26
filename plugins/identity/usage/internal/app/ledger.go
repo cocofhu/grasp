@@ -14,29 +14,14 @@ import (
 	"gorm.io/gorm/clause"
 
 	"github.com/cocofhu/grasp/plugins/identity/usage/api/tokens"
+	"github.com/cocofhu/grasp/plugins/identity/usage/api/usageinput"
 	"github.com/cocofhu/grasp/plugins/identity/usage/internal/store"
 )
-
-// UsageReport contains the token deltas for one operation. The ID is unique
-// within its conversation.
-type UsageReport struct {
-	// ID identifies the actual ACP operation, retained across replay/retries.
-	ID        string
-	Partial   bool // the bridge has not confirmed a final measurement yet
-	At        time.Time
-	Source    tokens.TokenLedgerSource
-	Phase     tokens.TokenLedgerPhase
-	Status    tokens.TokenLedgerStatus
-	SessionID string
-	SandboxID uint
-	Usage     *tokens.TokenUsage
-	ByModel   tokens.TokenUsageByModel
-}
 
 // Rows projects a report into one ledger row per model bucket. When the
 // per-model breakdown does not cover the flattened total, the remainder is
 // attributed to the unknown bucket so totals are never lost.
-func Rows(e UsageReport) []store.TokenUsageEvent {
+func Rows(e usageinput.Report) []store.TokenUsageEvent {
 	if e.Usage != nil && !e.Usage.Valid() {
 		return nil
 	}
@@ -122,7 +107,7 @@ func positive(v int64) int64 {
 
 // Record records one actual operation. The production recorder journals reports
 // before writing SQL and replays uncommitted reports after an outage/restart.
-func Record(db *gorm.DB, e UsageReport) {
+func Record(db *gorm.DB, e usageinput.Report) {
 	if db == nil || e.Usage != nil && e.Usage.LedgerRecorded || (e.ID == "" && e.Usage == nil && len(e.ByModel) == 0) {
 		return
 	}

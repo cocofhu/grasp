@@ -116,7 +116,7 @@ func TestProjectIntegration(t *testing.T) {
 	svc, _ = open()
 	var replay strings.Builder
 	agent := agentapi.Agent{Name: b.AgentName, AcpBackend: clicatalog.BackendOpenCode, ModelBinding: sandboxtest.FixtureModelBinding()}
-	_, _, err = svc.ResumeTurn(gateway.WithExecution(ctx, "continue", 3), fixtureBinding(&b), agent, "continue", nil, func(raw json.RawMessage) { replay.Write(raw) })
+	_, err = svc.ResumeTurn(gateway.WithExecution(ctx, "continue", 3), fixtureBinding(&b), agent, "continue", nil, func(raw json.RawMessage) { replay.Write(raw) })
 	if err != nil || !strings.Contains(replay.String(), "verified-continue") || strings.Contains(replay.String(), "verified-read") {
 		t.Fatalf("replay after server restart did not recover the exact operation: %v", err)
 	}

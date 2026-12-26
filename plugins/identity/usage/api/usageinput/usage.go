@@ -1,4 +1,4 @@
-// Package usageinput adapts Agent usage measurements to the ledger contract.
+// Package usageinput defines how Agent operations report token measurements.
 package usageinput
 
 import (
