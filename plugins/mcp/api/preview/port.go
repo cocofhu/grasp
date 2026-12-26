@@ -1,6 +1,7 @@
 package previewtypes
 
 import (
+	"context"
 	"time"
 
 	"github.com/cocofhu/grasp/kernel/i18n"
@@ -35,7 +36,7 @@ type PreviewPort struct {
 	ExposeKey string `json:"-"`
 	// Mode is "direct" for a registered public origin; empty/vnc otherwise.
 	Mode PreviewMode `json:"mode,omitempty"`
-	// DirectURL is the registered browser-facing origin.
+	// DirectURL is the complete browser-facing URL on the isolated origin.
 	DirectURL string `json:"directUrl,omitempty"`
 	// Healthy is true when ProbeHTTPPort succeeded at registration time.
 	// set_preview requires a healthy endpoint.
@@ -67,8 +68,14 @@ func (e *AttachedListenerError) Text(l i18n.Tag) string {
 	return i18n.Text(l, mcpmsg.McpPreviewAttached, i18n.Args{"Port": e.Port, "PID": e.PID, "Dir": cwd, "Cmd": cmd})
 }
 
+// Addresses binds and displays registered app entries on the current Runner.
+type Addresses interface {
+	Bind(ctx context.Context, rec *PreviewPort, previous PreviewPort, path string) (entry string, degraded bool, err error)
+	DirectURL(ctx context.Context, rec PreviewPort) string
+}
+
 // Desktop optionally puts a registered app port on the sandbox desktop
 // (the VNC screen the Agent's browser also drives) after set_preview.
 type Desktop interface {
-	ShowPreviewOnDesktop(sandboxName string, port int)
+	ShowPreviewOnDesktop(sandboxName string, port int, entry string)
 }

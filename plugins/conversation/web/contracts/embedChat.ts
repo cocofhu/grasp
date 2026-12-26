@@ -40,35 +40,9 @@ export type EmbedSession = {
 
 type RedeemResponse = Omit<EmbedSession, 'kind'> & { kind?: string; sessionId?: string; error?: string }
 
-function isLoopbackHostname(hostname: string): boolean {
-  const host = hostname.trim().toLowerCase().replace(/^\[|\]$/g, '')
-  return host === 'localhost' || host === '127.0.0.1' || host === '::1'
-}
-
-/**
- * Host the reviewer's browser can open. Docker publishes the preview on every
- * interface when bindIP is loopback, but the stored direct URL still says
- * 127.0.0.1. A page opened at a real host must use that host and the same port.
- */
-export function directPreviewReachableUrl(directUrl: string, pageHost?: string): string {
-  const raw = directUrl.trim()
-  if (!raw) return directUrl
-  let u: URL
-  try {
-    u = new URL(raw)
-  } catch {
-    return directUrl
-  }
-  if (!isLoopbackHostname(u.hostname)) return directUrl
-  const host = (pageHost ?? (typeof window !== 'undefined' ? window.location.hostname : '')).trim()
-  if (!host || isLoopbackHostname(host)) return directUrl
-  u.hostname = host
-  return u.toString()
-}
-
 /** Direct preview URL carrying a drawer ticket for the in-page pick script (preview-pick.js). */
 export function directPreviewEmbedUrl(directUrl: string, t: EmbedTicket, theme: ThemeName, lang?: string): string {
-  const base = directPreviewReachableUrl(directUrl).split('#')[0]
+  const base = directUrl.split('#')[0]
   const q = new URLSearchParams({ sessionId: t.sessionId, ticket: t.ticket, theme })
   if (lang) q.set('lang', lang)
   return `${base}#__grasp_embed&${q.toString()}`

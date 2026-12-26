@@ -62,7 +62,6 @@ sandbox-gateway/                  独立发布的 Runner、Runtime 和连接协�
 | [artifact](../../plugins/artifact/README.md) | 产物版本、文件交付和读写接口 |
 | [reference](../../plugins/reference/README.md) | 引用搜索、来源注册和前端组件 |
 | [workspace-changes](../../plugins/workspace-changes/README.md) | 改动捕获、快照查询和归档回收 |
-| [preview-expose](../../plugins/preview-expose/README.md) | Runner 预览域名策略及 HTTP 和 MCP 共用的地址选择器 |
 | [page-harness](../../plugins/page-harness/README.md) | HTML 预览中的元素选取、聊天抽屉和同源脚本 |
 | [http](../../plugins/http/README.md) | HTTP 路由、中间件与 WebSocket |
 | [mcp](../../plugins/mcp/README.md) | 会话授权、工具发现与调用 |
@@ -74,10 +73,10 @@ sandbox-gateway/                  独立发布的 Runner、Runtime 和连接协�
 
 | Profile | 插件数 | MCP 工具绑定 | Web | 引用来源 | 工作区改动 | Redis 支持 |
 | --- | ---: | ---: | --- | --- | --- | --- |
-| full | 19 | 15 | 有 | 会话、产物、GitHub | 有 | 可选 |
-| headless | 18 | 15 | 无 | 会话、产物、GitHub | 有 | 可选 |
-| development | 18 | 15 | 有 | 会话、产物 | 有 | 无 |
-| minimal | 13 | 6 | 无 | 无 | 无 | 无 |
+| full | 18 | 15 | 有 | 会话、产物、GitHub | 有 | 可选 |
+| headless | 17 | 15 | 无 | 会话、产物、GitHub | 有 | 可选 |
+| development | 17 | 15 | 有 | 会话、产物 | 有 | 无 |
+| minimal | 12 | 6 | 无 | 无 | 无 | 无 |
 
 `full`、`development` 和 `headless` 选择 Desktop Browser。`minimal` 和[无桌面测试清单](../../cmd/gen-plugins/testdata/without-desktop-browser.yaml)保留应用预览，移除桌面服务和六个入口。
 
@@ -106,7 +105,7 @@ python3 scripts/build-profile.py minimal --output /tmp/grasp-minimal --verify --
 
 发布脚本只复制 Git 已跟踪的文件。新增文件应先加入索引。每次构建使用私有工作目录，先生成代码并核对路由、声明和授权，再物理删除未选择的插件及来源，检查 `go list -deps` 并重新构建和测试。带 Web 的冒烟测试需要在仓库的 `web` 安装 Playwright 及 Chromium。输出含 `grasp`、`profile.json`、`openapi.json`、`packages.txt`，带 Web 的产品还含 `web/dist`。清单记录文件 SHA-256 和产品契约标识。
 
-[只含 Core 的测试清单](../../cmd/gen-plugins/testdata/core-only.yaml) 从 `minimal` 去掉 `page-harness`，保留 12 个插件。启动 Docker 后，在仓库根目录运行以下命令。脚本使用独立的 PostgreSQL 16 容器和本地模拟的 S3 服务，无需修改工作树或 Git 索引。
+[只含 Core 的测试清单](../../cmd/gen-plugins/testdata/core-only.yaml) 从 `minimal` 去掉 `page-harness`，保留 11 个插件。启动 Docker 后，在仓库根目录运行以下命令。脚本使用独立的 PostgreSQL 16 容器和本地模拟的 S3 服务，无需修改工作树或 Git 索引。
 
 ```bash
 work="$(mktemp -d)"
@@ -202,7 +201,7 @@ type Outputs struct {
 | 阶段 | 选择条件与完整产品的注册顺序 | 何时执行 |
 | --- | --- | --- |
 | 基础服务 | `service: true`。Storage、Code Hosting、Identity、Redis、Agent、Projects、Conversation | [openServices](../../cmd/grasp/services_gen.go) 逐个注册并启动。`grasp init` 到此为止，随后释放资源。 |
-| 节点 | `server: true` 且未标记 `service` 或 `extension`。Preview Expose、MCP、Sandbox、Agent Loop、HTTP、Page Harness、Web | Runner 就绪后，[loadRuntime](../../cmd/grasp/plugins_gen.go) 注册节点插件。例如 Preview Expose 向 MCP 和 HTTP 提供同一地址选择器。 |
+| 节点 | `server: true` 且未标记 `service` 或 `extension`。MCP、Sandbox、Agent Loop、HTTP、Page Harness、Web | Runner 就绪后，[loadRuntime](../../cmd/grasp/plugins_gen.go) 注册节点插件。Agent Loop 启动的预览服务供 MCP 和 HTTP 共同使用。 |
 | 项目功能 | `extension: true`。Artifact、Reference、Workspace Changes | 节点注册后、启动前，[loadFeatures](../../cmd/grasp/plugins_gen.go) 注册功能及所选来源，随后连接各插件的输出，安装 MCP 工具并填充 HTTP 路由输入。 |
 
 每个插件只在一个阶段注册。各阶段都能使用 [Bootstrap](../../cmd/grasp/config/bootstrap.go)、前面阶段及本阶段前序插件的输出。`Options` 只传给声明它的基础服务。缺少必需输入、重复提供、依赖成环或提前依赖后续阶段都会让生成失败。可选依赖一旦入选也要遵守阶段顺序。
@@ -246,7 +245,7 @@ func Mount(g mount.Groups, in Inputs) {
 
 ### 配置从哪里来
 
-- 必选插件在 `plugins/<name>/settings/` 定义部署配置的类型、默认值、环境变量和校验逻辑。[进程配置](../../cmd/grasp/config/sections.go) 汇总各插件的顶层配置段，环境变量优先于 YAML 文件，文件优先于默认值。`Bootstrap` 只共享 `Context`。其他字段用 `plugin:"名称"` 限定接收者，插件只取得所属配置、指定的值或读取本分区的函数。生成器会拒绝跨插件读取和从插件导入宿主配置。例如 [Preview Expose](../../plugins/preview-expose/plugin.go) 用启动快照生成策略，修改后重启生效。
+- 必选插件在 `plugins/<name>/settings/` 定义部署配置的类型、默认值、环境变量和校验逻辑。[进程配置](../../cmd/grasp/config/sections.go) 汇总各插件的顶层配置段，环境变量优先于 YAML 文件，文件优先于默认值。`Bootstrap` 只共享 `Context`。其他字段用 `plugin:"名称"` 限定接收者，插件只取得所属配置、指定的值或读取本分区的函数。生成器会拒绝跨插件读取和从插件导入宿主配置。例如 [Agent Loop](../../plugins/agent-loop/plugin.go) 用启动快照生成预览地址策略，修改后重启生效。
 - 可裁剪插件可以在 `Register` 中设置默认值，再用 [`env.DecodeConfig`](../../kernel/registry/feature.go) 严格读取 `plugins.<插件名>`，最后检查业务约束。插件未入选时无需加载该段。示例见[工作区改动的清理间隔](../../plugins/workspace-changes/README.md)。
 - [配置文档生成器](../../cmd/gen-configdoc/options.go) 汇总 `cmd/grasp/config/options.json` 和各插件的 `settings/options.json`。修改配置说明后执行 `go run ./cmd/gen-configdoc -out docs/reference/CONFIGURATION.md`。
 

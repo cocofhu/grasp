@@ -6,7 +6,7 @@ import pages from '@/locales/zh-CN/pages.json'
 import { locale } from '@/plugins/api/shared/locale'
 import DirectPreviewLauncher from './DirectPreviewLauncher.vue'
 
-const DIRECT = 'http://127.0.0.1:18081/'
+const DIRECT = 'https://p-ticket.apps.test:8443/shop/a%2Fb?tag=a%2Bb&tag=x+y&empty='
 
 function mountLauncher(issueTicket?: () => Promise<unknown>, compact = false) {
   const i18n = createI18n({ legacy: false, locale: 'zh-CN', messages: { 'zh-CN': pages } })

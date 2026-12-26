@@ -51,6 +51,7 @@ func declareSetPreview(l i18n.Tag) map[string]any {
 			"type": "object",
 			"properties": map[string]any{
 				"port":  map[string]any{"type": "integer", "description": d(agentloopmsg.ToolSpecSetPreviewPort)},
+				"path":  toolapi.StringProperty(d(agentloopmsg.ToolSpecSetPreviewPath)),
 				"url":   toolapi.StringProperty(d(agentloopmsg.ToolSpecSetPreviewURL)),
 				"label": toolapi.StringProperty(d(agentloopmsg.ToolSpecSetPreviewLabel)),
 			},

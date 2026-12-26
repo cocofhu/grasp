@@ -25,6 +25,7 @@ import (
 	"github.com/cocofhu/grasp/plugins/agent-loop/execution/session/sessiontest"
 	preview "github.com/cocofhu/grasp/plugins/agent-loop/preview"
 	previewtest "github.com/cocofhu/grasp/plugins/agent-loop/preview/previewtest"
+	previewsettings "github.com/cocofhu/grasp/plugins/agent-loop/preview/settings"
 	agentcatalog "github.com/cocofhu/grasp/plugins/agent/catalog"
 	"github.com/cocofhu/grasp/plugins/agent/catalog/agentcatalogtest"
 	agentapi "github.com/cocofhu/grasp/plugins/agent/catalog/api"
@@ -55,7 +56,6 @@ import (
 	mcp "github.com/cocofhu/grasp/plugins/mcp/host"
 	"github.com/cocofhu/grasp/plugins/mcp/host/mcptest"
 	"github.com/cocofhu/grasp/plugins/mcp/toolregtest"
-	previewexpose "github.com/cocofhu/grasp/plugins/preview-expose"
 	projectlifecycle "github.com/cocofhu/grasp/plugins/projects/lifecycle"
 	"github.com/cocofhu/grasp/plugins/projects/repositories"
 	projects "github.com/cocofhu/grasp/plugins/projects/workspaces"
@@ -64,12 +64,14 @@ import (
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway/sandboxtest"
 	"github.com/cocofhu/grasp/plugins/sandbox/manager/resident"
 	sandboxschema "github.com/cocofhu/grasp/plugins/sandbox/records/schema"
+	sandboxsettings "github.com/cocofhu/grasp/plugins/sandbox/settings"
 	"github.com/cocofhu/grasp/plugins/storage/database"
 	ledgerqueries "github.com/cocofhu/grasp/plugins/usage/api/queries"
 	"github.com/cocofhu/grasp/plugins/usage/ledgertest"
 )
 
 type harness struct {
+	previewPolicy          *preview.Policy
 	artifacts              attachments.Service
 	routes                 router.RouteInputs
 	r                      http.Handler
@@ -105,7 +107,7 @@ func newPreviewFixture(db *gorm.DB, mgr preview.Runtime) *preview.Service {
 }
 
 func (hn *harness) agentPreview() *preview.Service {
-	return previewtest.New(hn.db, hn.mgr, preview.Options{Agents: hn.agents})
+	return previewtest.New(hn.db, hn.mgr, preview.Options{Agents: hn.agents, Policy: hn.previewPolicy})
 }
 
 func newHarness(t *testing.T, options ...sessiontest.Chatter) *harness {
@@ -133,13 +135,12 @@ func newHarnessWithInputs(t *testing.T, inputs plugintest.NodeInputs, options ..
 	if err := host.InstallTools(tools); err != nil {
 		t.Fatal(err)
 	}
-	exposePolicy, _, err := previewexpose.NewPolicy(previewexpose.PolicyOptions{
-		PublicAdvertise: "https://grasp.example.com", Connections: []previewexpose.ConnSpec{{ConnID: "local", BaseURL: "https://apps.other.test"}},
+	exposePolicy, _, err := preview.NewPolicy(previewsettings.PolicyOptions{
+		PublicAdvertise: "https://grasp.example.com", Connections: []sandboxsettings.PreviewConnection{{ConnID: "local", BaseURL: "https://apps.other.test"}},
 	})
 	if err != nil {
 		t.Fatalf("preview expose policy: %v", err)
 	}
-	host.SetPreviewExposePolicy(exposePolicy)
 	profilesRoot := t.TempDir()
 	skills := agentcatalogtest.New(profilesRoot)
 	fg := sandboxtest.New(t)
@@ -198,20 +199,20 @@ func newHarnessWithInputs(t *testing.T, inputs plugintest.NodeInputs, options ..
 		Sbx:            sbx,
 		MCP:            host,
 
-		Auth:          authSvc,
-		Issues:        issues,
-		Audit:         auditSvc,
-		Onboarding:    onboarding.New(skills, sharedAgent, onboardingModels),
-		Embed:         embedStore,
-		WebEnabled:    true,
-		PreviewExpose: exposePolicy,
+		Auth:       authSvc,
+		Issues:     issues,
+		Audit:      auditSvc,
+		Onboarding: onboarding.New(skills, sharedAgent, onboardingModels),
+		Embed:      embedStore,
+		WebEnabled: true,
 	}
 	var routes router.RouteInputs
 	routes.Usage.Ledger = ledgerqueries.ReaderFor(db)
 	routes.Usage.Pricing = pricingconfig.New(db)
 	routes.Conversation.PlatformStatus = platformstatus.New(ledgerqueries.ReaderFor(db), conversation.PlatformCounter(sessionRecords, turnqueue.NewPendingStore(db).StartedSessionIDs))
 	hn := &harness{
-		routes: routes, h: h, db: db, host: host,
+		previewPolicy: exposePolicy,
+		routes:        routes, h: h, db: db, host: host,
 		agents: skills, sharedAgent: sharedAgent,
 		payloadRoot: filepath.Join(dbDir, "payloads"), fg: fg, mgr: mgr,
 		onboardingCredentials: onboardingCredentials, onboardingRepositories: onboardingRepositories,

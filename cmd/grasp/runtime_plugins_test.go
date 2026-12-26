@@ -187,8 +187,8 @@ func TestCompiledRuntimeBindings(t *testing.T) {
 	checkHTTPBindings(t, h, services)
 	runtime := project.httpRuntime(cfg, lifecycle.NewCoordinator(shutdownHTTPTimeout), services.Identity.Service.SSHKeys, nil)
 	router := checkRuntimeRouter(t, components, runtime)
-	if h.PreviewExpose == nil || h.PreviewExpose != components.PreviewExpose.Selector {
-		t.Fatal("HTTP did not receive the selected preview policy")
+	if h.Preview != project.preview {
+		t.Fatal("HTTP must use the same preview service as MCP")
 	}
 	if err := features.Start(t.Context()); err != nil {
 		t.Fatal(err)

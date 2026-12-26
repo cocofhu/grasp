@@ -8,7 +8,10 @@ import (
 	"testing"
 	"time"
 
-	previewexpose "github.com/cocofhu/grasp/plugins/preview-expose"
+	preview "github.com/cocofhu/grasp/plugins/agent-loop/preview"
+	previewsettings "github.com/cocofhu/grasp/plugins/agent-loop/preview/settings"
+	previewtypes "github.com/cocofhu/grasp/plugins/mcp/api/preview"
+	sandboxsettings "github.com/cocofhu/grasp/plugins/sandbox/settings"
 )
 
 type memPreviewStore struct {
@@ -43,6 +46,7 @@ func (m *memPreviewStore) ActivePreview(sessionID string) (*PreviewPort, error) 
 }
 
 type fakePreviewOps struct {
+	policy  *preview.Policy
 	name    string
 	ok      bool
 	healthy bool
@@ -98,7 +102,7 @@ func TestSetPreviewProbesBeforeDetachCheck(t *testing.T) {
 	h := newToolHost(&memStore{})
 	ops := &fakePreviewOps{name: "sb", ok: true, healthy: true, probeSeq: []bool{false, false}, up: "http://10.0.0.1:1"}
 	h.SetPreviewSandboxOps(ops)
-	if _, err := h.setPreviewPort(t.Context(), "r", 3000, ""); err != nil {
+	if _, err := h.setPreviewPort(t.Context(), "r", 3000, "", ""); err != nil {
 		t.Fatalf("app that binds on the third probe should register: %v", err)
 	}
 	if ops.detachChecks != 1 || ops.detachProbes != 3 {
@@ -114,7 +118,7 @@ func TestSetPreviewUnreachableSkipsDetachCheck(t *testing.T) {
 	h := newToolHost(&memStore{})
 	ops := &fakePreviewOps{name: "sb", ok: true, healthy: false}
 	h.SetPreviewSandboxOps(ops)
-	_, err := h.setPreviewPort(t.Context(), "r", 3000, "")
+	_, err := h.setPreviewPort(t.Context(), "r", 3000, "", "")
 	if err == nil {
 		t.Fatal("unreachable port should fail")
 	}
@@ -148,7 +152,7 @@ func TestSetPreviewUnreachableNamesListenAddress(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			h := newToolHost(&memStore{})
 			h.SetPreviewSandboxOps(&listenPreviewOps{fakePreviewOps: &fakePreviewOps{name: "sb", ok: true, up: tc.up}, addrs: tc.addrs, err: tc.err})
-			_, err := h.setPreviewPort(t.Context(), "r", 3000, "")
+			_, err := h.setPreviewPort(t.Context(), "r", 3000, "", "")
 			if err == nil {
 				t.Fatal("want error")
 			}
@@ -166,7 +170,7 @@ func TestSetPreviewDetachCheckErrorCarriesReason(t *testing.T) {
 	h := newToolHost(&memStore{})
 	ops := &fakePreviewOps{name: "sb", ok: true, healthy: true, detachErr: errors.New("preview: cannot see the process listening on port 3000 (exit status 1)")}
 	h.SetPreviewSandboxOps(ops)
-	_, err := h.setPreviewPort(t.Context(), "r", 3000, "")
+	_, err := h.setPreviewPort(t.Context(), "r", 3000, "", "")
 	if err == nil || !strings.Contains(err.Error(), "cannot see the process") || !strings.Contains(err.Error(), "可以访问") {
 		t.Fatalf("check failure should keep the script reason: %v", err)
 	}
@@ -179,7 +183,7 @@ func TestSetPreviewRefusesListenerAttachedToAgent(t *testing.T) {
 	h.SetPreviewStore(store)
 	attached := &AttachedListenerError{Port: 3000, PID: 41, Cwd: "/root/workspace", Cmd: "npm run dev"}
 	h.SetPreviewSandboxOps(&fakePreviewOps{name: "sb", ok: true, healthy: true, detachErr: attached})
-	_, err := h.setPreviewPort(t.Context(), "r", 3000, "")
+	_, err := h.setPreviewPort(t.Context(), "r", 3000, "", "")
 	if err == nil || err.Error() != attached.Error() {
 		t.Fatalf("the Agent must get the relaunch hint verbatim: %v", err)
 	}
@@ -202,22 +206,24 @@ func (f *fakePreviewOps) PreviewUpstream(context.Context, string, int) (string, 
 	}
 	return f.up, true
 }
-func (f *fakePreviewOps) ShowPreviewOnDesktop(sandboxName string, port int) {
-	f.shown = append(f.shown, fmt.Sprintf("%s:%d", sandboxName, port))
+func (f *fakePreviewOps) ShowPreviewOnDesktop(sandboxName string, port int, entry string) {
+	f.shown = append(f.shown, fmt.Sprintf("%s:%d%s", sandboxName, port, entry))
 }
-func (f *fakePreviewOps) DirectPreview(string) bool               { return f.direct }
-func (f *fakePreviewOps) PreviewConnection(string) (string, bool) { return "", true }
+func (f *fakePreviewOps) DirectPreview(string) bool { return f.direct }
+func (f *fakePreviewOps) PreviewAddresses(string) previewtypes.Addresses {
+	return f.policy.Addresses("", true)
+}
 
 // useDirectExposure gives h the policy of a single direct gateway connection.
-func useDirectExposure(t *testing.T, h *Host) {
+func useDirectExposure(t *testing.T, ops *fakePreviewOps) {
 	t.Helper()
-	pol, _, err := previewexpose.NewPolicy(previewexpose.PolicyOptions{
-		PublicAdvertise: "https://grasp.example.com", Connections: []previewexpose.ConnSpec{{BaseURL: "https://apps.other.test"}},
+	pol, _, err := preview.NewPolicy(previewsettings.PolicyOptions{
+		PublicAdvertise: "https://grasp.example.com", Connections: []sandboxsettings.PreviewConnection{{BaseURL: "https://apps.other.test"}},
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	h.SetPreviewExposePolicy(pol)
+	ops.policy = pol
 }
 
 func TestParsePreviewPortTypes(t *testing.T) {
@@ -274,7 +280,7 @@ func TestActivePreviewUsesSharedStoreWhenConfigured(t *testing.T) {
 		t.Fatalf("persisted registration not visible: %+v", active)
 	}
 
-	reg, err := h.setPreviewPort(t.Context(), "r", 3000, "web")
+	reg, err := h.setPreviewPort(t.Context(), "r", 3000, "web", "")
 	if err != nil || reg.ProxyURL == "" {
 		t.Fatalf("setPreviewPort: %v %+v", err, reg)
 	}
@@ -284,13 +290,13 @@ func TestActivePreviewUsesSharedStoreWhenConfigured(t *testing.T) {
 	if active, ok := h.ActivePreview("r"); !ok || active.Port != 3001 {
 		t.Fatalf("another controller replaced the preview: %+v", active)
 	}
-	if len(ops.shown) != 1 || ops.shown[0] != "sb:3000" {
+	if len(ops.shown) != 1 || ops.shown[0] != "sb:3000/" {
 		t.Fatalf("shown=%v", ops.shown)
 	}
-	if _, err := h.setPreviewPort(t.Context(), "r", 0, ""); err == nil {
+	if _, err := h.setPreviewPort(t.Context(), "r", 0, "", ""); err == nil {
 		t.Fatal("port 0")
 	}
-	if _, err := h.setPreviewPort(t.Context(), "r", 70000, ""); err == nil {
+	if _, err := h.setPreviewPort(t.Context(), "r", 70000, "", ""); err == nil {
 		t.Fatal("port high")
 	}
 	_ = time.Second
@@ -305,15 +311,15 @@ func TestSetPreviewDirectStillShowsDesktopAndSetsDirectURL(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(unbind)
-	useDirectExposure(t, h)
-	if _, err := h.setPreviewPort(t.Context(), "r", 18081, "web"); err != nil {
+	useDirectExposure(t, ops)
+	if _, err := h.setPreviewPort(t.Context(), "r", 18081, "web", "/demo?x=1"); err != nil {
 		t.Fatal(err)
 	}
-	if len(ops.shown) != 1 || ops.shown[0] != "sb:18081" {
+	if len(ops.shown) != 1 || ops.shown[0] != "sb:18081/demo?x=1" {
 		t.Fatalf("direct mode must still show the app on the desktop: %v", ops.shown)
 	}
 	active, ok := h.ActivePreview("r")
-	if !ok || active.Mode != "direct" || active.ExposeKey == "" || active.DirectURL != "https://"+active.ExposeKey+".apps.other.test/" {
+	if !ok || active.Mode != "direct" || active.ExposeKey == "" || active.DirectURL != "https://"+active.ExposeKey+".apps.other.test/demo?x=1" {
 		t.Fatalf("active=%+v ok=%v", active, ok)
 	}
 }

@@ -5,8 +5,8 @@ import (
 	"context"
 	"strings"
 
-	"github.com/cocofhu/grasp/plugins/preview-expose/api"
-	"github.com/cocofhu/grasp/plugins/preview-expose/origin"
+	"github.com/cocofhu/grasp/plugins/agent-loop/preview/internal/address"
+	"github.com/cocofhu/grasp/plugins/agent-loop/preview/internal/origin"
 )
 
 type exposer struct {
@@ -14,35 +14,35 @@ type exposer struct {
 }
 
 var (
-	_ api.Exposer = (*exposer)(nil)
-	_ api.Inbound = (*exposer)(nil)
+	_ address.Exposer = (*exposer)(nil)
+	_ address.Inbound = (*exposer)(nil)
 )
 
 // New builds a subdomain exposer for a validated base origin.
-func New(_ context.Context, base origin.Base) api.Exposer {
+func New(_ context.Context, base origin.Base) address.Exposer {
 	return &exposer{base: base}
 }
 
-func (s *exposer) Name() string { return api.StrategySubdomain }
+func (s *exposer) Name() string { return address.StrategySubdomain }
 
-func (s *exposer) Bind(ctx context.Context) (api.Binding, error) {
+func (s *exposer) Bind(ctx context.Context) (address.Binding, error) {
 	if ctx != nil {
 		if err := ctx.Err(); err != nil {
-			return api.Binding{}, err
+			return address.Binding{}, err
 		}
 	}
 	key, err := origin.NewKey()
 	if err != nil {
-		return api.Binding{}, err
+		return address.Binding{}, err
 	}
-	return api.Binding{Strategy: api.Subdomain, Key: key}, nil
+	return address.Binding{Strategy: address.Subdomain, Key: key}, nil
 }
 
-func (s *exposer) URL(_ context.Context, b api.Binding) string {
-	if b.Strategy != api.Subdomain || !origin.ValidKey(b.Key) {
+func (s *exposer) URL(_ context.Context, b address.Binding, target address.Target) string {
+	if b.Strategy != address.Subdomain || !origin.ValidKey(b.Key) {
 		return ""
 	}
-	return s.base.URL(b.Key)
+	return strings.TrimSuffix(s.base.URL(b.Key), "/") + target.Entry
 }
 
 // MatchHost claims requests targeting the base host or any of its subdomains.

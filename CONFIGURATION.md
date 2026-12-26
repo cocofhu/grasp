@@ -128,7 +128,7 @@ plugins:
 | `sandbox_backup.max_bytes` | `GRASP_SANDBOX_BACKUP_MAX_BYTES` | `4294967296`（4 GiB） | 单个压缩备份上限 |
 | `sandbox_backup.keep` | `GRASP_SANDBOX_BACKUP_KEEP` | `1` | 每个沙箱保留的成功恢复点，文件备份和 E2B 快照共用；取消运行删除全部 |
 
-`GRASP_PUBLIC_ADVERTISE` 面向浏览器，`GRASP_MCP_ADVERTISE` 面向沙箱。独立预览域名由 Server 通过 `preview_expose.subdomain.base_url` 配置。
+`GRASP_PUBLIC_ADVERTISE` 面向浏览器，`GRASP_MCP_ADVERTISE` 面向沙箱。独立预览域名由 Server 通过 `preview.expose.subdomain.base_url` 配置。
 
 ## 首次创建管理员
 

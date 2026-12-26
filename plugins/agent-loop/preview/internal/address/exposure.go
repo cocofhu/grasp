@@ -1,12 +1,12 @@
-// Package api defines browser preview exposure for configured gateways.
-package api
+// Package address defines browser preview exposure for configured gateways.
+package address
 
 import (
 	"context"
 	"maps"
 	"slices"
 
-	"github.com/cocofhu/grasp/plugins/preview-expose/origin"
+	"github.com/cocofhu/grasp/plugins/agent-loop/preview/internal/origin"
 )
 
 // Name identifies a registered provider.
@@ -30,24 +30,23 @@ type Binding struct {
 	Key      string
 }
 
+// Target keeps the platform mount separate from the application request URI.
+type Target struct {
+	Mount string
+	Entry string
+}
+
 // Exposer binds a preview and computes its browser-facing URL.
 type Exposer interface {
 	Name() string
 	Bind(ctx context.Context) (Binding, error)
-	URL(ctx context.Context, binding Binding) string
+	URL(ctx context.Context, binding Binding, target Target) string
 }
 
 // Inbound is the optional Host matcher. A claimed host stays inside the
 // preview trust boundary even when its key is empty or unknown.
 type Inbound interface {
 	MatchHost(ctx context.Context, authority string) (key string, claimed bool)
-}
-
-// Selector exposes the configured policy's read side to callers.
-type Selector interface {
-	For(ctx context.Context, connID string, known bool) Exposer
-	Inbounds(ctx context.Context) []Inbound
-	RetiredTicketHost(ctx context.Context, authority string) bool
 }
 
 type Provider func(ctx context.Context, base origin.Base) Exposer

@@ -13,6 +13,7 @@ import (
 	"gorm.io/gorm"
 
 	preview "github.com/cocofhu/grasp/plugins/agent-loop/preview"
+	previewsettings "github.com/cocofhu/grasp/plugins/agent-loop/preview/settings"
 	agentapi "github.com/cocofhu/grasp/plugins/agent/catalog/api"
 	"github.com/cocofhu/grasp/plugins/agent/catalog/api/clicatalog"
 	credentialapi "github.com/cocofhu/grasp/plugins/agent/credentials/api"
@@ -26,7 +27,6 @@ import (
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 	"github.com/cocofhu/grasp/plugins/http/router"
 	mcp "github.com/cocofhu/grasp/plugins/mcp/host"
-	previewexpose "github.com/cocofhu/grasp/plugins/preview-expose"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway/sandboxtest"
 	"github.com/cocofhu/grasp/plugins/sandbox/records/api/sandboxstate"
 	sandboxschema "github.com/cocofhu/grasp/plugins/sandbox/records/schema"
@@ -299,8 +299,8 @@ func TestM4ModelconfigSharedCatalogHTTPContract(t *testing.T) {
 
 	preview := hn.h.Preview.(*preview.Service)
 	if err := preview.ReplacePreview(t.Context(), mcp.PreviewPort{
-		SessionID: conversationID, Port: 18080, SandboxName: sandbox.Name,
-		Healthy: true, ExposeStrategy: previewexpose.StrategySubdomain, ExposeKey: embedKey,
+		SessionID: conversationID, Port: 18080, ProxyURL: "/preview/" + conversationID + "/18080/", SandboxName: sandbox.Name,
+		Healthy: true, ExposeStrategy: previewsettings.StrategySubdomain, ExposeKey: embedKey,
 	}); err != nil {
 		t.Fatal(err)
 	}

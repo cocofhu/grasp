@@ -108,6 +108,26 @@ func TestSetPreviewMutualExclusive(t *testing.T) {
 	}
 }
 
+func TestSetPreviewRejectsInvalidEntry(t *testing.T) {
+	h := newToolHost(&memStore{})
+	h.SetPreviewSandboxOps(&fakePreviewOps{name: "sb", ok: true, healthy: true})
+	tok := grantScope(h, "r1")
+	h.SetActiveSession("r1", capsPreview)
+	for _, args := range []string{
+		`{"url":"https://x.example/","path":"/app"}`,
+		`{"port":8080,"path":42}`,
+		`{"port":8080,"path":"//other.test/app"}`,
+	} {
+		resp := callPreviewTool(t, h, "r1", tok, `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"set_preview","arguments":`+args+`}}`)
+		if !previewResultIsError(resp) || !strings.Contains(previewResultText(t, resp), "path") {
+			t.Fatalf("expected an entry error for %s, got %v", args, resp)
+		}
+	}
+	if _, ok := h.ActivePreview("r1"); ok {
+		t.Fatal("invalid path replaced registration")
+	}
+}
+
 func TestValidatePreviewURL(t *testing.T) {
 	cases := []struct {
 		in   string

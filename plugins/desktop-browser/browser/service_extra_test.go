@@ -139,11 +139,11 @@ func TestStopDrainsDesktopWork(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		s, sb, _ := newFakeService(Config{MaxTabs: 4, MaxTabsPerContainer: 1})
 		s.Start()
-		s.ShowPreviewOnDesktop("", 3080)
-		s.ShowPreviewOnDesktop("ignored", 0)
-		s.ShowPreviewOnDesktop("app", 3080)
+		s.ShowPreviewOnDesktop("", 3080, "/")
+		s.ShowPreviewOnDesktop("ignored", 0, "/")
+		s.ShowPreviewOnDesktop("app", 3080, "/app/a%2Fb?tag=x&tag=y")
 		synctest.Wait()
-		if len(s.desktops) != 1 || s.desktops["app"] == nil || s.desktops["app"].page.(*fakePage).url != "http://127.0.0.1:3080/" {
+		if len(s.desktops) != 1 || s.desktops["app"] == nil || s.desktops["app"].page.(*fakePage).url != "http://127.0.0.1:3080/app/a%2Fb?tag=x&tag=y" {
 			t.Fatalf("desktop target: %v", s.desktops)
 		}
 		engine := s.containers["app"].engine.(*fakeEngine)
@@ -155,7 +155,7 @@ func TestStopDrainsDesktopWork(t *testing.T) {
 			<-ctx.Done()
 			return false
 		})
-		s.ShowPreviewOnDesktop("pending", 3080)
+		s.ShowPreviewOnDesktop("pending", 3080, "/")
 		result := make(chan error, 1)
 		go func() {
 			_, err := s.OpenInSandbox(t.Context(), "viewer", "10.0.0.9", "about:blank")
@@ -168,7 +168,7 @@ func TestStopDrainsDesktopWork(t *testing.T) {
 			t.Fatalf("viewer error: %v", err)
 		}
 		s.Start()
-		s.ShowPreviewOnDesktop("late", 3080)
+		s.ShowPreviewOnDesktop("late", 3080, "/")
 		synctest.Wait()
 		if engine.closes != 1 || len(entered) != 0 || len(sb.execs) != 0 || s.Stats().ContainerCount != 0 {
 			t.Fatal("desktop work survived or resumed after shutdown")

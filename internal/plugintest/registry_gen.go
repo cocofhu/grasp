@@ -202,7 +202,6 @@ var selectedPlugins = map[string]bool{
 	"agent":                  true,
 	"projects":               true,
 	"conversation":           true,
-	"preview-expose":         true,
 	"mcp":                    true,
 	"sandbox":                true,
 	"agent-loop":             true,

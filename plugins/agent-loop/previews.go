@@ -19,7 +19,7 @@ func (p *Project) StartPreview(manager preview.Runtime) (*preview.Service, func(
 	}
 	in := p.in
 	service := preview.New(in.DB, manager, preview.Options{
-		Agents: in.Catalog, Allocation: p.access.Allocation,
+		Policy: p.previewPolicy, Agents: in.Catalog, Allocation: p.access.Allocation,
 	})
 	in.MCP.SetPreviewStore(service)
 	in.MCP.SetPreviewSandboxOps(service)

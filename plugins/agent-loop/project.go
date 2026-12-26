@@ -9,6 +9,7 @@ import (
 	"github.com/cocofhu/grasp/plugins/agent-loop/execution/references"
 	sessionapp "github.com/cocofhu/grasp/plugins/agent-loop/execution/session"
 	"github.com/cocofhu/grasp/plugins/agent-loop/history"
+	"github.com/cocofhu/grasp/plugins/agent-loop/preview"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/chatref"
 	projectapi "github.com/cocofhu/grasp/plugins/projects/workspaces/api"
 	changesapi "github.com/cocofhu/grasp/plugins/projects/workspaces/api/changes"
@@ -25,6 +26,7 @@ type Project struct {
 	refs           *references.Service
 	reader         *history.Service
 	access         sessionapp.BindingLookup
+	previewPolicy  *preview.Policy
 	previewStarted atomic.Bool
 	bindings       *Bindings
 	sessions       *sessionapp.Service

@@ -11,13 +11,13 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/plugintest"
+	previewsettings "github.com/cocofhu/grasp/plugins/agent-loop/preview/settings"
 	"github.com/cocofhu/grasp/plugins/agent/api/grants"
 	agentapi "github.com/cocofhu/grasp/plugins/agent/catalog/api"
 	"github.com/cocofhu/grasp/plugins/agent/catalog/api/clicatalog"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 	mcp "github.com/cocofhu/grasp/plugins/mcp/host"
-	previewexpose "github.com/cocofhu/grasp/plugins/preview-expose"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway/sandboxtest"
 	"github.com/cocofhu/grasp/plugins/sandbox/records/api/sandboxstate"
 	sandboxschema "github.com/cocofhu/grasp/plugins/sandbox/records/schema"
@@ -139,9 +139,9 @@ func seedDirectPreview(t *testing.T, hn *harness, sessionID string) {
 	seedM4HTTPRows(t, hn, &sb)
 	seedM4HTTPRows(t, hn, &conversationschema.Conversation{ID: sessionID, UserID: "admin", AgentName: "frame-agent", ProjectID: project, SpaceID: "root", SandboxID: sb.ID, Status: sessionstate.Running})
 	if err := preview.ReplacePreview(t.Context(), mcp.PreviewPort{
-		SessionID: sessionID, Port: 18080, Label: "Direct", SandboxName: sb.Name,
+		SessionID: sessionID, Port: 18080, ProxyURL: "/preview/" + sessionID + "/18080/", Label: "Direct", SandboxName: sb.Name,
 		Healthy: true, RegisteredAt: time.Now(),
-		ExposeStrategy: previewexpose.StrategySubdomain, ExposeKey: embedKey,
+		ExposeStrategy: previewsettings.StrategySubdomain, ExposeKey: embedKey,
 	}); err != nil {
 		t.Fatal(err)
 	}

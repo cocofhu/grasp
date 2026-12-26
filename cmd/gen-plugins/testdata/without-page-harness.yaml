@@ -1,4 +1,4 @@
 # Keep the Web shell and direct previews, omit only the optional toolbar.
-plugins: [storage, code-hosting, identity, usage, conversation, agent, agent-loop, sandbox, projects, artifact, reference, workspace-changes, preview-expose, mcp, http, desktop-browser, web]
+plugins: [storage, code-hosting, identity, usage, conversation, agent, agent-loop, sandbox, projects, artifact, reference, workspace-changes, mcp, http, desktop-browser, web]
 parts:
   reference: [conversation, artifact]

@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"errors"
-	"fmt"
 	"io"
 	"net/http"
 	"net/http/httputil"
@@ -112,7 +111,11 @@ func (h *Handlers) PreviewProxy(c *gin.Context) {
 		return
 	}
 
-	prefix := fmt.Sprintf("/preview/%s/%d/", sessionID, port)
+	prefix, ok := h.Preview.StripPreviewMount(c.Request.URL, sessionID, port)
+	if !ok {
+		c.String(http.StatusBadRequest, "bad preview path")
+		return
+	}
 
 	proxy := httputil.NewSingleHostReverseProxy(target)
 	proxy.FlushInterval = 100 * time.Millisecond
@@ -189,15 +192,8 @@ func (h *Handlers) probePreview(ctx context.Context, c *gin.Context, reg mcp.Pre
 	return address, true
 }
 
-// servePreviewUpstream strips the mount prefix so the app sees root paths,
-// sets the forwarding headers it needs to build public URLs, and proxies the
-// request to target.
+// servePreviewUpstream forwards the app path with its public mount headers.
 func servePreviewUpstream(c *gin.Context, proxy *httputil.ReverseProxy, target *url.URL, prefix string) {
-	path := c.Param("path")
-	if path == "" {
-		path = "/"
-	}
-	c.Request.URL.Path = path
 	// Ask upstream for identity encoding so ModifyResponse can rewrite HTML
 	// bodies (a gzipped body can't be sub_filtered without decoding first).
 	c.Request.Header.Set("Accept-Encoding", "identity")
@@ -230,8 +226,8 @@ func servePreviewUpstream(c *gin.Context, proxy *httputil.ReverseProxy, target *
 // so the sandboxed app needs no base/path awareness:
 //   - 3xx Location headers pointing at a root-absolute path get the prefix
 //     prepended (this is what kills the redirect loop when the app redirects "/").
-//   - HTML bodies get a <base href="prefix"> injected (relative URLs) and their
-//     root-absolute src/href/action attributes rewritten (default SPA builds).
+//   - HTML bodies get root-absolute src/href/action attributes rewritten.
+//     Preserve the document URL as the base for nested paths and queries.
 //
 // JS/CSS bodies are intentionally left untouched to avoid corrupting bundles;
 // once the entry HTML points at the right asset URLs, Vite/webpack chunks load
@@ -269,7 +265,7 @@ func rewritePreviewResponse(prefix, headHTML string) func(*http.Response) error 
 		html = reRootAbsSgl.ReplaceAllString(html, sglRepl)
 
 		head := headHTML
-		if !reHasBase.MatchString(html) {
+		if (resp.Request == nil || resp.Request.URL.RequestURI() == "/") && !reHasBase.MatchString(html) {
 			head = `<base href="` + prefix + `">` + head
 		}
 		if head != "" {

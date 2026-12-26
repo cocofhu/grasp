@@ -9,12 +9,10 @@ import (
 	auditapi "github.com/cocofhu/grasp/plugins/identity/audit/api"
 	previewtypes "github.com/cocofhu/grasp/plugins/mcp/api/preview"
 	host "github.com/cocofhu/grasp/plugins/mcp/host"
-	exposure "github.com/cocofhu/grasp/plugins/preview-expose/api"
 )
 
 type Inputs struct {
-	PreviewExpose exposure.Selector `cap:"preview-expose.selector"`
-	Audit         auditapi.Recorder `cap:"identity.audit"`
+	Audit auditapi.Recorder `cap:"identity.audit"`
 }
 
 type Outputs struct {
@@ -27,7 +25,6 @@ func Register(env registry.Env, in Inputs) (Outputs, error) {
 		return Outputs{}, errors.New("mcp requires an audit recorder")
 	}
 	h := host.NewTransport()
-	h.SetPreviewExposePolicy(in.PreviewExpose)
 	h.SetAuditHook(auditHook(in.Audit))
 	env.OnStart(func(context.Context) (lifecycle.Stop, error) {
 		h.Start()

@@ -4,22 +4,16 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/cocofhu/grasp/plugins/preview-expose/api"
-	"github.com/cocofhu/grasp/plugins/preview-expose/origin"
+	"github.com/cocofhu/grasp/plugins/agent-loop/preview/internal/address"
+	"github.com/cocofhu/grasp/plugins/agent-loop/preview/internal/origin"
+	sandbox "github.com/cocofhu/grasp/plugins/sandbox/settings"
 )
 
 const (
 	StrategyAuto      = "auto"
-	StrategySubdomain = api.StrategySubdomain
-	StrategyNone      = api.StrategyNone
+	StrategySubdomain = address.StrategySubdomain
+	StrategyNone      = address.StrategyNone
 )
-
-// ConnSpec describes one gateway connection's preview exposure inputs.
-type ConnSpec struct {
-	ConnID   string // sandbox.runners[].id
-	Strategy string // Connection-level preview_expose.strategy ("" inherits global)
-	BaseURL  string // Connection-level preview_expose.subdomain.base_url ("" inherits global)
-}
 
 // PolicyOptions configures a Policy across all gateway connections.
 type PolicyOptions struct {
@@ -27,7 +21,7 @@ type PolicyOptions struct {
 	GlobalBaseURL   string
 	PublicAdvertise string
 	Production      bool
-	Connections     []ConnSpec
+	Connections     []sandbox.PreviewConnection
 }
 
 // Resolved describes the canonical, validated origin for one Runner. A zero
@@ -102,7 +96,7 @@ func checkBaseOverlap(label string, base origin.Base, bases []origin.Base) error
 	return nil
 }
 
-func resolveStrategy(conn ConnSpec, globalStrategy, globalBase string) (string, string, error) {
+func resolveStrategy(conn sandbox.PreviewConnection, globalStrategy, globalBase string) (string, string, error) {
 	rawStrategy := strings.ToLower(strings.TrimSpace(conn.Strategy))
 	if rawStrategy == "" || rawStrategy == StrategyAuto {
 		rawStrategy = globalStrategy

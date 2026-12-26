@@ -12,6 +12,7 @@ import (
 	"github.com/cocofhu/grasp/internal/databasetest"
 	preview "github.com/cocofhu/grasp/plugins/agent-loop/preview"
 	previewtest "github.com/cocofhu/grasp/plugins/agent-loop/preview/previewtest"
+	previewsettings "github.com/cocofhu/grasp/plugins/agent-loop/preview/settings"
 	"github.com/cocofhu/grasp/plugins/agent/api/grants"
 	"github.com/cocofhu/grasp/plugins/agent/catalog/agentcatalogtest"
 	agentapi "github.com/cocofhu/grasp/plugins/agent/catalog/api"
@@ -20,10 +21,10 @@ import (
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 	mcp "github.com/cocofhu/grasp/plugins/mcp/host"
 	"github.com/cocofhu/grasp/plugins/mcp/host/mcptest"
-	previewexpose "github.com/cocofhu/grasp/plugins/preview-expose"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway/sandboxtest"
 	sandboxschema "github.com/cocofhu/grasp/plugins/sandbox/records/schema"
+	sandboxsettings "github.com/cocofhu/grasp/plugins/sandbox/settings"
 )
 
 func TestPreviewServiceConversationLookupAndPermissions(t *testing.T) {
@@ -116,17 +117,16 @@ func TestPreviewServiceConversationSetPreview(t *testing.T) {
 	fg.Seed(sandboxtest.LocalID("sb-conversation"))
 	fg.SetEndpoints(sandboxtest.LocalID("sb-conversation"), map[string]string{"session": "127.0.0.1:34567", "ssh": "127.0.0.1:2222", "3080": app.Listener.Addr().String()})
 	mgr := gateway.NewManager(fg.Client(), gateway.ManagerOptions{Executor: fg.Commands.Run, InstallationID: sandboxtest.InstallationID, WorkspaceDir: "/root/workspace"})
-	svc := previewtest.New(db, mgr, preview.Options{Agents: agents})
-	host := mcptest.NewHost()
-	host.SetPreviewStore(svc)
-	host.SetPreviewSandboxOps(svc)
-	exposePolicy, _, err := previewexpose.NewPolicy(previewexpose.PolicyOptions{
-		PublicAdvertise: "https://grasp.example.com", Connections: []previewexpose.ConnSpec{{ConnID: "local", BaseURL: "https://apps.other.test"}},
+	exposePolicy, _, err := preview.NewPolicy(previewsettings.PolicyOptions{
+		PublicAdvertise: "https://grasp.example.com", Connections: []sandboxsettings.PreviewConnection{{ConnID: "local", BaseURL: "https://apps.other.test"}},
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	host.SetPreviewExposePolicy(exposePolicy)
+	svc := previewtest.New(db, mgr, preview.Options{Agents: agents, Policy: exposePolicy})
+	host := mcptest.NewHost()
+	host.SetPreviewStore(svc)
+	host.SetPreviewSandboxOps(svc)
 	bindings := previewtest.Bindings(db)
 	bindings.Agents = agents
 	host.AddScopeSource(bindings.Scope)
