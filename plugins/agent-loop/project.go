@@ -10,7 +10,6 @@ import (
 	sessionapp "github.com/cocofhu/grasp/plugins/agent-loop/execution/session"
 	"github.com/cocofhu/grasp/plugins/agent-loop/history"
 	"github.com/cocofhu/grasp/plugins/agent-loop/preview"
-	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/chatref"
 	projectapi "github.com/cocofhu/grasp/plugins/projects/workspaces/api"
 	changesapi "github.com/cocofhu/grasp/plugins/projects/workspaces/api/changes"
@@ -101,14 +100,6 @@ func (p *Project) Open(workspaces Workspaces, residents Residents) (*sessionapp.
 	service.SetBlobStore(in.Blobs)
 	p.sessions = service
 	return service, nil
-}
-
-// WorkspaceAccess supplies the two project services available after Open.
-func (p *Project) WorkspaceAccess() (func(id, user string) (conversationapi.SessionRecord, error), changesapi.Workspaces) {
-	if p.sessions == nil {
-		return nil, nil
-	}
-	return p.sessions.SessionRecord, p.residents
 }
 
 // StartPreview is called once sandboxes have reconciled.
