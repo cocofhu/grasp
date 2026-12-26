@@ -1,4 +1,4 @@
-// Package api defines the token ledger's recording and query contracts.
+// Package api defines the token ledger's query contracts.
 package api
 
 import "time"
@@ -63,21 +63,6 @@ type ModelUsage struct {
 	CacheWriteTokens int64       `json:"cacheWriteTokens"`
 	Source           ModelSource `json:"source,omitempty"`
 	Filled           bool        `json:"filled,omitempty"`
-}
-
-// Entry is the token delta for one operation. A nil Usage denotes an
-// unavailable flattened measurement. A non-nil zero Usage is a measured zero.
-type Entry struct {
-	ID        string
-	Partial   bool
-	At        time.Time
-	Source    Source
-	Phase     Phase
-	Status    Status
-	SessionID string
-	SandboxID uint
-	Usage     *Usage
-	ByModel   map[string]ModelUsage
 }
 
 // Event is the recorded usage of one model for an operation.

@@ -19,7 +19,9 @@ The SQL tables are `token_usage_events` and `token_usage_reports`. Their definit
 
 ## Public API
 
-[Writer, Reader, and SessionReader](api/ledger.go), plus [usage input](api/usage.go). The writer converts each API entry into a [usage report](internal/app/ledger.go) for recording and per-model attribution. The composition root wires the write side with [`Module`](module.go) and manages its journal. Callers use [`ReaderFor` and `SessionReaderFor`](api/queries/reader.go) to bind a database or the caller's transaction.
+Identity supplies the same [Reporter](api/usageinput/report.go) to Sandbox and Agent Loop. Sandbox reports each live operation before combining login attempts. On recovery Agent Loop submits the report returned by the observer with the original operation ID, time, outcome and per-model measurements. The [module](module.go) owns the journal and [projects reports into events](internal/app/ledger.go).
+
+[Reader and SessionReader](api/ledger.go) expose [usage and event data](api/usage.go). Callers use [ReaderFor and SessionReaderFor](api/queries/reader.go) to bind a database or the caller's transaction.
 
 ## Allowed dependencies
 

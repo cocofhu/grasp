@@ -14,6 +14,7 @@ import (
 
 	"github.com/cocofhu/grasp/plugins/identity/usage/api"
 	"github.com/cocofhu/grasp/plugins/identity/usage/api/tokens"
+	"github.com/cocofhu/grasp/plugins/identity/usage/api/usageinput"
 )
 
 // Fake keeps operation receipts and their event projections in memory.
@@ -24,7 +25,7 @@ type Fake struct {
 }
 
 type memoryReceipt struct {
-	entry  api.Entry
+	entry  usageinput.Report
 	events []api.Event
 	total  int64
 }
@@ -35,11 +36,11 @@ func NewFake() *Fake {
 }
 
 var (
-	_ api.Reader = (*Fake)(nil)
-	_ api.Writer = (*Fake)(nil)
+	_ api.Reader          = (*Fake)(nil)
+	_ usageinput.Reporter = (*Fake)(nil)
 )
 
-func (f *Fake) Record(_ context.Context, entry api.Entry) {
+func (f *Fake) Report(_ context.Context, entry usageinput.Report) {
 	if entry.Usage != nil && entry.Usage.LedgerRecorded || entry.ID == "" && entry.Usage == nil && len(entry.ByModel) == 0 {
 		return
 	}
@@ -77,15 +78,10 @@ func (f *Fake) Record(_ context.Context, entry api.Entry) {
 	f.receipts[reportID] = memoryReceipt{entry: entry, events: events, total: total}
 }
 
-func projectEvents(entry api.Entry, reportID string) []api.Event {
+func projectEvents(entry usageinput.Report, reportID string) []api.Event {
 	buckets := make(tokens.TokenUsageByModel, len(entry.ByModel))
 	var covered tokens.TokenUsage
-	for key, usage := range entry.ByModel {
-		bucket := tokens.ModelTokenUsage{
-			InputTokens: usage.InputTokens, OutputTokens: usage.OutputTokens,
-			CacheReadTokens: usage.CacheReadTokens, CacheWriteTokens: usage.CacheWriteTokens,
-			Source: tokens.ModelTokenUsageSource(usage.Source), Filled: usage.Filled,
-		}
+	for key, bucket := range entry.ByModel {
 		part := bucket.AsTokenUsage()
 		if !part.Valid() {
 			return nil
@@ -94,7 +90,7 @@ func projectEvents(entry api.Entry, reportID string) []api.Event {
 		tokens.AddTokenUsage(&covered, &part)
 	}
 	if entry.Usage != nil {
-		usage := tokens.TokenUsage(*entry.Usage)
+		usage := entry.Usage
 		if !usage.Valid() {
 			return nil
 		}
@@ -110,12 +106,12 @@ func projectEvents(entry api.Entry, reportID string) []api.Event {
 				tokens.TokenUsageByModel{tokens.TokenUsageModelUnknown: remainder})
 		}
 	}
-	status := entry.Status
+	status := api.Status(entry.Status)
 	if status == api.StatusUnset {
 		status = api.StatusOK
 	}
 	base := api.Event{
-		ReportID: reportID, CreatedAt: entry.At, Source: entry.Source, Phase: entry.Phase, Status: status,
+		ReportID: reportID, CreatedAt: entry.At, Source: api.Source(entry.Source), Phase: api.Phase(entry.Phase), Status: status,
 		SessionID: entry.SessionID, SandboxID: entry.SandboxID,
 	}
 	events := make([]api.Event, 0, len(buckets))
@@ -178,13 +174,13 @@ func (f *Fake) Accounting(ctx context.Context, filter api.ReceiptFilter) (api.Ac
 	return out, nil
 }
 
-func matchesReceipt(f api.ReceiptFilter, e api.Entry) bool {
+func matchesReceipt(f api.ReceiptFilter, e usageinput.Report) bool {
 	return (f.Since == nil || !e.At.Before(*f.Since)) &&
 		(f.Through == nil || !e.At.After(*f.Through)) &&
-		(len(f.Source) == 0 || e.Source == f.Source) &&
+		(len(f.Source) == 0 || api.Source(e.Source) == f.Source) &&
 		(f.SessionID == "" || e.SessionID == f.SessionID) &&
-		(f.Phase == api.PhaseUnset || e.Phase == f.Phase) &&
-		(f.Status == api.StatusUnset || e.Status == f.Status)
+		(f.Phase == api.PhaseUnset || api.Phase(e.Phase) == f.Phase) &&
+		(f.Status == api.StatusUnset || api.Status(e.Status) == f.Status)
 }
 
 func (f *Fake) PlatformTotals(ctx context.Context, since, through time.Time) (api.Totals, error) {
@@ -228,7 +224,7 @@ func (f *Fake) SessionUsage(ctx context.Context, sessionID string) (api.UsageByM
 	var out api.UsageByModel
 	buckets := make(map[string]api.ModelUsage)
 	for _, receipt := range f.snapshot() {
-		if receipt.entry.Source == api.SourceConversation && receipt.entry.SessionID == sessionID {
+		if receipt.entry.Source == tokens.TokenLedgerSourceConversation && receipt.entry.SessionID == sessionID {
 			if len(receipt.events) > 0 {
 				out.Reported++
 			}

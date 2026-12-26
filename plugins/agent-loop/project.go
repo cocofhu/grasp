@@ -76,7 +76,7 @@ func (p *Project) Open(workspaces Workspaces, residents Residents) (*sessionapp.
 		return nil, errors.New("missing workspace or sandbox service")
 	}
 	in := p.in
-	stores := conversationops.SessionStores{References: p.refs, Repositories: in.Repositories, DB: in.DB, Queues: in.Queues, Turns: in.ExecutionRecords, Residents: in.ExecutionResidents}
+	stores := conversationops.SessionStores{References: p.refs, Repositories: in.Repositories, DB: in.DB, Queues: in.Queues, Turns: in.ExecutionRecords, Residents: in.ExecutionResidents, Usage: in.Usage}
 	service := sessionapp.Open(stores, residents, in.Catalog, nil,
 		sessionapp.WithFileDeliveryReplies(in.FileDeliveryReplies), sessionapp.WithMembershipCheck(in.CheckMembership))
 	workspaces.SetWorkspaceSessions(service)

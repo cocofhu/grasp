@@ -7,6 +7,7 @@ import (
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/plugins/identity/usage/api"
 	ledgerqueries "github.com/cocofhu/grasp/plugins/identity/usage/api/queries"
+	"github.com/cocofhu/grasp/plugins/identity/usage/api/usageinput"
 	"github.com/cocofhu/grasp/plugins/identity/usage/ledgertest"
 	"github.com/cocofhu/grasp/plugins/storage/database"
 )
@@ -30,8 +31,8 @@ func TestSQLiteLedgerContract(t *testing.T) {
 			}
 		})
 		return struct {
-			api.Writer
+			usageinput.Reporter
 			api.Reader
-		}{Writer: ledgertest.Writer(db), Reader: ledgerqueries.ReaderFor(db)}
+		}{Reporter: ledgertest.Writer(db), Reader: ledgerqueries.ReaderFor(db)}
 	})
 }

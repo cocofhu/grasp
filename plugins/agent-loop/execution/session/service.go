@@ -24,6 +24,7 @@ import (
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/workspaceowner"
 	"github.com/cocofhu/grasp/plugins/identity/usage/api/tokens"
+	"github.com/cocofhu/grasp/plugins/identity/usage/api/usageinput"
 	repositoryapi "github.com/cocofhu/grasp/plugins/projects/repositories/api"
 	projectapi "github.com/cocofhu/grasp/plugins/projects/workspaces/api"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
@@ -71,6 +72,7 @@ type Service struct {
 	agents       conversationAgentCatalog
 	repositories repositoryapi.Repositories
 	backend      Backend
+	usage        usageinput.Reporter
 	runtime      *conversationops.Runtime[conversationChat]
 	releasing    sync.Map // concurrent user and recovery attempts, keyed by session ID
 
@@ -136,7 +138,7 @@ func Open(stores conversationops.SessionStores, sbx ConversationResidents, agent
 		conversationRows: conversationRows{db: db, Records: stores.Turns.Active, residentRecords: stores.Residents},
 		sbx:              sbx, agents: agents, repositories: stores.Repositories,
 		pausedSandboxes: map[uint]bool{},
-		References:      stores.References, backend: backend,
+		References:      stores.References, backend: backend, usage: stores.Usage,
 	}
 	s.selection = selection.Resolver{Catalog: modelcatalog.NewSelection(db), Agents: agents}
 	if sbx != nil {

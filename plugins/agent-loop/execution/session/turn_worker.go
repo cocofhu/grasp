@@ -500,7 +500,13 @@ func (c *conversationChat) runAgent(ctx context.Context, prep conversationTurnPr
 			if err != nil {
 				return nil, nil, err
 			}
-			return s.env.ResumeTurn(ctx, conversationrecords.BindingFor(prep.row), a, prep.resumeID, prep.execution, c.onAcp)
+			report, err := s.env.ResumeTurn(ctx, conversationrecords.BindingFor(prep.row), a, prep.resumeID, prep.execution, c.onAcp)
+			if report == nil {
+				return nil, nil, err
+			}
+			// A stopped or failed operation may still have consumed tokens.
+			s.usage.Report(ctx, *report)
+			return report.Usage, report.ByModel, err
 		}
 		return s.backend.Run(ctx, id, prep.row, prompt, images, prep.execution, c.onAcp)
 	}

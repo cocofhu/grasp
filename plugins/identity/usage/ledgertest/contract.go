@@ -7,11 +7,12 @@ import (
 
 	"github.com/cocofhu/grasp/plugins/identity/usage/api"
 	"github.com/cocofhu/grasp/plugins/identity/usage/api/tokens"
+	"github.com/cocofhu/grasp/plugins/identity/usage/api/usageinput"
 )
 
 // Ledger is the recorded usage and read projection exercised by the contract.
 type Ledger interface {
-	api.Writer
+	usageinput.Reporter
 	api.Reader
 }
 
@@ -56,37 +57,37 @@ func requireAccounting(t *testing.T, ledger api.Reader, filter api.ReceiptFilter
 func checkFinalization(t *testing.T, ledger Ledger, at time.Time) {
 	ctx := t.Context()
 	const writer, reviewer = "writer", "reviewer"
-	entry := api.Entry{ID: "operation", At: at, Source: api.SourceConversation, SessionID: writer, Partial: true}
-	ledger.Record(ctx, entry)
+	entry := usageinput.Report{ID: "operation", At: at, Source: tokens.TokenLedgerSourceConversation, SessionID: writer, Partial: true}
+	ledger.Report(ctx, entry)
 	if rows := readEvents(t, ledger, api.EventFilter{}, api.EventCursor{}); len(rows) != 0 {
 		t.Fatalf("unavailable report wrote events: %+v", rows)
 	}
 	requireAccounting(t, ledger, api.ReceiptFilter{}, 1)
 
-	entry.Usage = &api.Usage{InputTokens: 12}
-	ledger.Record(ctx, entry)
-	ledger.Record(ctx, entry)
+	entry.Usage = &tokens.TokenUsage{InputTokens: 12}
+	ledger.Report(ctx, entry)
+	ledger.Report(ctx, entry)
 	partial := readEvents(t, ledger, api.EventFilter{}, api.EventCursor{})
 	if len(partial) != 1 || partial[0].Total() != 12 || partial[0].Status != api.StatusOK {
 		t.Fatalf("partial report = %+v", partial)
 	}
-	entry.Usage = &api.Usage{InputTokens: 15}
-	ledger.Record(ctx, entry)
+	entry.Usage = &tokens.TokenUsage{InputTokens: 15}
+	ledger.Report(ctx, entry)
 	if rows := readEvents(t, ledger, api.EventFilter{}, api.EventCursor{}); len(rows) != 1 || rows[0].Total() != 15 {
 		t.Fatalf("larger partial report = %+v", rows)
 	}
 
 	final := entry
 	final.Partial = false
-	final.Usage = &api.Usage{InputTokens: 5, OutputTokens: 2}
-	ledger.Record(ctx, final)
+	final.Usage = &tokens.TokenUsage{InputTokens: 5, OutputTokens: 2}
+	ledger.Report(ctx, final)
 	settled := readEvents(t, ledger, api.EventFilter{}, api.EventCursor{})
 	if len(settled) != 1 || settled[0].Total() != 7 || settled[0].ReportID != partial[0].ReportID {
 		t.Fatalf("final report = %+v, partial = %+v", settled, partial)
 	}
-	ledger.Record(ctx, final)
-	entry.Usage = &api.Usage{InputTokens: 90}
-	ledger.Record(ctx, entry)
+	ledger.Report(ctx, final)
+	entry.Usage = &tokens.TokenUsage{InputTokens: 90}
+	ledger.Report(ctx, entry)
 	if rows := readEvents(t, ledger, api.EventFilter{}, api.EventCursor{}); len(rows) != 1 ||
 		rows[0].ID != settled[0].ID || rows[0].Total() != 7 {
 		t.Fatalf("replay changed the settled report: %+v", rows)
@@ -94,7 +95,7 @@ func checkFinalization(t *testing.T, ledger Ledger, at time.Time) {
 	requireAccounting(t, ledger, api.ReceiptFilter{}, 0)
 
 	final.SessionID = reviewer
-	ledger.Record(ctx, final)
+	ledger.Report(ctx, final)
 	rows := readEvents(t, ledger, api.EventFilter{}, api.EventCursor{})
 	if len(rows) != 2 || rows[0].SessionID != writer || rows[1].SessionID != reviewer ||
 		rows[0].ReportID == rows[1].ReportID {
@@ -105,21 +106,21 @@ func checkFinalization(t *testing.T, ledger Ledger, at time.Time) {
 func checkMeasuredZero(t *testing.T, ledger Ledger, at time.Time) {
 	ctx := t.Context()
 	const thread = "empty-then-zero"
-	ledger.Record(ctx, api.Entry{})
+	ledger.Report(ctx, usageinput.Report{})
 	totals, err := ledger.PlatformTotals(ctx, at, at)
 	if err != nil || totals != (api.Totals{}) {
 		t.Fatalf("empty totals = %+v, %v", totals, err)
 	}
 	requireAccounting(t, ledger, api.ReceiptFilter{}, 0)
 
-	missing := api.Entry{ID: "missing-measurement", Source: api.SourceConversation, At: at, SessionID: thread}
-	ledger.Record(ctx, missing)
+	missing := usageinput.Report{ID: "missing-measurement", Source: tokens.TokenLedgerSourceConversation, At: at, SessionID: thread}
+	ledger.Report(ctx, missing)
 	if rows := readEvents(t, ledger, api.EventFilter{}, api.EventCursor{}); len(rows) != 0 {
 		t.Fatalf("missing usage wrote events: %+v", rows)
 	}
 	missing.ID = "measured-zero"
-	missing.Usage = &api.Usage{}
-	ledger.Record(ctx, missing)
+	missing.Usage = &tokens.TokenUsage{}
+	ledger.Report(ctx, missing)
 	rows := readEvents(t, ledger, api.EventFilter{}, api.EventCursor{})
 	if len(rows) != 1 || rows[0].Total() != 0 || rows[0].ModelKey != tokens.TokenUsageModelUnknown ||
 		rows[0].ModelSource != api.ModelSourceUnknown {
@@ -131,11 +132,11 @@ func checkMeasuredZero(t *testing.T, ledger Ledger, at time.Time) {
 	}
 
 	missing.ID = "invalid-measurement"
-	missing.Usage = &api.Usage{InputTokens: -1}
-	ledger.Record(ctx, missing)
+	missing.Usage = &tokens.TokenUsage{InputTokens: -1}
+	ledger.Report(ctx, missing)
 	missing.ID = "already-recorded"
-	missing.Usage = &api.Usage{InputTokens: 90, LedgerRecorded: true}
-	ledger.Record(ctx, missing)
+	missing.Usage = &tokens.TokenUsage{InputTokens: 90, LedgerRecorded: true}
+	ledger.Report(ctx, missing)
 	requireAccounting(t, ledger, api.ReceiptFilter{}, 2)
 	if rows = readEvents(t, ledger, api.EventFilter{}, api.EventCursor{}); len(rows) != 1 || rows[0].Total() != 0 {
 		t.Fatalf("invalid or already-recorded usage changed events: %+v", rows)
@@ -149,16 +150,16 @@ func checkMeasuredZero(t *testing.T, ledger Ledger, at time.Time) {
 func checkEventBounds(t *testing.T, ledger Ledger, start time.Time) {
 	ctx := t.Context()
 	end := start.Add(2 * time.Second)
-	for _, entry := range []api.Entry{
-		{ID: "before", At: start.Add(-time.Second), Source: api.SourceConversation, Usage: &api.Usage{InputTokens: 3}},
+	for _, entry := range []usageinput.Report{
+		{ID: "before", At: start.Add(-time.Second), Source: tokens.TokenLedgerSourceConversation, Usage: &tokens.TokenUsage{InputTokens: 3}},
 		{
-			ID: "start", At: start, Source: api.SourceConversation, Usage: &api.Usage{InputTokens: 9, OutputTokens: 5},
-			ByModel: map[string]api.ModelUsage{" model-a ": {InputTokens: 4, OutputTokens: 5, Source: api.ModelSourceUpstream}},
+			ID: "start", At: start, Source: tokens.TokenLedgerSourceConversation, Usage: &tokens.TokenUsage{InputTokens: 9, OutputTokens: 5},
+			ByModel: tokens.TokenUsageByModel{" model-a ": {InputTokens: 4, OutputTokens: 5, Source: tokens.TokenUsageSourceUpstream}},
 		},
-		{ID: "end", At: end, Source: api.SourceConversation, Usage: &api.Usage{InputTokens: 7}},
-		{ID: "after", At: end.Add(time.Second), Source: api.SourceConversation, Usage: &api.Usage{InputTokens: 11}},
+		{ID: "end", At: end, Source: tokens.TokenLedgerSourceConversation, Usage: &tokens.TokenUsage{InputTokens: 7}},
+		{ID: "after", At: end.Add(time.Second), Source: tokens.TokenLedgerSourceConversation, Usage: &tokens.TokenUsage{InputTokens: 11}},
 	} {
-		ledger.Record(ctx, entry)
+		ledger.Report(ctx, entry)
 	}
 	filter := api.EventFilter{Since: &start, Sources: []api.Source{api.SourceConversation}}
 	rows := readEvents(t, ledger, filter, api.EventCursor{})
@@ -191,29 +192,29 @@ func checkEventBounds(t *testing.T, ledger Ledger, start time.Time) {
 func checkReceiptFilters(t *testing.T, ledger Ledger, start time.Time) {
 	ctx := t.Context()
 	end := start.Add(2 * time.Second)
-	entry := api.Entry{
-		ID: "start-receipt", At: start, Source: api.SourceConversation, Phase: api.PhaseChat, Status: api.StatusFailed,
+	entry := usageinput.Report{
+		ID: "start-receipt", At: start, Source: tokens.TokenLedgerSourceConversation, Phase: tokens.TokenLedgerPhaseChat, Status: tokens.TokenLedgerStatusFailed,
 		SessionID: "target",
 	}
-	ledger.Record(ctx, entry)
+	ledger.Report(ctx, entry)
 	last := entry
 	last.ID, last.At = "end-receipt", end
-	ledger.Record(ctx, last)
-	for i, change := range []func(*api.Entry){
-		func(e *api.Entry) { e.At = start.Add(-time.Second) },
-		func(e *api.Entry) { e.At = end.Add(time.Second) },
-		func(e *api.Entry) { e.SessionID = "other-session" },
-		func(e *api.Entry) { e.Phase = api.PhaseUnset },
-		func(e *api.Entry) { e.Status = api.StatusCancelled },
-		func(e *api.Entry) { e.Usage = &api.Usage{} },
+	ledger.Report(ctx, last)
+	for i, change := range []func(*usageinput.Report){
+		func(e *usageinput.Report) { e.At = start.Add(-time.Second) },
+		func(e *usageinput.Report) { e.At = end.Add(time.Second) },
+		func(e *usageinput.Report) { e.SessionID = "other-session" },
+		func(e *usageinput.Report) { e.Phase = tokens.TokenLedgerPhaseUnset },
+		func(e *usageinput.Report) { e.Status = tokens.TokenLedgerStatusCancelled },
+		func(e *usageinput.Report) { e.Usage = &tokens.TokenUsage{} },
 	} {
 		record := entry
 		record.ID = fmt.Sprintf("excluded-%d", i)
 		change(&record)
-		ledger.Record(ctx, record)
+		ledger.Report(ctx, record)
 	}
 	requireAccounting(t, ledger, api.ReceiptFilter{
-		Since: &start, Through: &end, Source: entry.Source, Phase: entry.Phase, Status: entry.Status,
+		Since: &start, Through: &end, Source: api.Source(entry.Source), Phase: api.Phase(entry.Phase), Status: api.Status(entry.Status),
 		SessionID: entry.SessionID,
 	}, 2)
 }
@@ -221,24 +222,24 @@ func checkReceiptFilters(t *testing.T, ledger Ledger, start time.Time) {
 func checkSessionUsage(t *testing.T, ledger Ledger, at time.Time) {
 	ctx := t.Context()
 	const thread = "target-thread"
-	entries := []api.Entry{
+	entries := []usageinput.Report{
 		{
-			ID: "case-one", At: at, Source: api.SourceConversation, SessionID: thread,
-			ByModel: map[string]api.ModelUsage{"Model-X": {InputTokens: 4, OutputTokens: 2}},
+			ID: "case-one", At: at, Source: tokens.TokenLedgerSourceConversation, SessionID: thread,
+			ByModel: tokens.TokenUsageByModel{"Model-X": {InputTokens: 4, OutputTokens: 2}},
 		},
 		{
-			ID: "case-two", At: at, Source: api.SourceConversation, SessionID: thread, Partial: true,
-			ByModel: map[string]api.ModelUsage{"Model-X": {InputTokens: 6, CacheReadTokens: 1, Source: api.ModelSourceBridge}},
+			ID: "case-two", At: at, Source: tokens.TokenLedgerSourceConversation, SessionID: thread, Partial: true,
+			ByModel: tokens.TokenUsageByModel{"Model-X": {InputTokens: 6, CacheReadTokens: 1, Source: tokens.TokenUsageSourceBridge}},
 		},
 		{
-			ID: "other-case", At: at, Source: api.SourceConversation, SessionID: thread,
-			ByModel: map[string]api.ModelUsage{"model-x": {InputTokens: 11, CacheWriteTokens: 2}},
+			ID: "other-case", At: at, Source: tokens.TokenLedgerSourceConversation, SessionID: thread,
+			ByModel: tokens.TokenUsageByModel{"model-x": {InputTokens: 11, CacheWriteTokens: 2}},
 		},
-		{ID: "unavailable-thread", At: at, Source: api.SourceConversation, SessionID: thread},
-		{ID: "unrelated-thread", At: at, Source: api.SourceConversation, SessionID: "other-thread", Usage: &api.Usage{InputTokens: 99}},
+		{ID: "unavailable-thread", At: at, Source: tokens.TokenLedgerSourceConversation, SessionID: thread},
+		{ID: "unrelated-thread", At: at, Source: tokens.TokenLedgerSourceConversation, SessionID: "other-thread", Usage: &tokens.TokenUsage{InputTokens: 99}},
 	}
 	for _, entry := range entries {
-		ledger.Record(ctx, entry)
+		ledger.Report(ctx, entry)
 	}
 	got, err := ledger.SessionUsage(ctx, thread)
 	if err != nil || got.Reported != 3 || got.Incomplete != 2 || len(got.Buckets) != 2 {

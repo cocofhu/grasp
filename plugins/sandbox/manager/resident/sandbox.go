@@ -14,7 +14,7 @@ import (
 	"github.com/cocofhu/grasp/plugins/agent/modelconfig/api/modelrouting"
 	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
 	installationapi "github.com/cocofhu/grasp/plugins/identity/installation/api"
-	ledgerapi "github.com/cocofhu/grasp/plugins/identity/usage/api"
+	"github.com/cocofhu/grasp/plugins/identity/usage/api/usageinput"
 	captureapi "github.com/cocofhu/grasp/plugins/projects/workspaces/api/changes/capture"
 	"github.com/cocofhu/grasp/plugins/projects/workspaces/api/worktree"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
@@ -47,7 +47,7 @@ type Service struct {
 	reclaimWithGuest        func(context.Context, sandboxops.ReclaimTarget, bool) error
 	finishSavedGuestRelease func(context.Context, sandboxops.ReclaimRelease) error
 	resumeGuest             func(context.Context, sandboxops.ResumeTarget, func() (gateway.Spec, error)) (*gateway.Sandbox, bool, error)
-	ledger                  ledgerapi.Writer
+	usage                   usageinput.Reporter
 	mcpEndpoint             settings.Endpoint
 	env                     map[string]string
 	credentialReferences    func() map[string]string
@@ -120,7 +120,7 @@ type Options struct {
 	Repository envauth.RepositoryLookup
 }
 
-func newSandboxState(db *gorm.DB, mgr *gateway.Manager, skills agentapi.RuntimeProfiles, opts Options, ledger ledgerapi.Writer) *Service {
+func newSandboxState(db *gorm.DB, mgr *gateway.Manager, skills agentapi.RuntimeProfiles, opts Options, usage usageinput.Reporter) *Service {
 	if opts.IdleTTL <= 0 {
 		opts.IdleTTL = 6 * time.Hour
 	}
@@ -128,7 +128,7 @@ func newSandboxState(db *gorm.DB, mgr *gateway.Manager, skills agentapi.RuntimeP
 		opts.Max = 15
 	}
 	s := &Service{
-		db: db, mgr: mgr, skills: skills, ledger: ledger,
+		db: db, mgr: mgr, skills: skills, usage: usage,
 		mcpEndpoint:             opts.MCPEndpoint,
 		env:                     opts.Env,
 		credentialReferences:    opts.CredentialReferences,

@@ -12,6 +12,7 @@ import (
 
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/plugins/identity/usage/api/tokens"
+	"github.com/cocofhu/grasp/plugins/identity/usage/api/usageinput"
 	"github.com/cocofhu/grasp/plugins/identity/usage/internal/app"
 	"github.com/cocofhu/grasp/plugins/identity/usage/internal/store"
 	"github.com/cocofhu/grasp/plugins/storage/database"
@@ -54,8 +55,8 @@ func checkRecorderRestart(t *testing.T, dir string, open func() (*gorm.DB, error
 	}); err != nil {
 		t.Fatal(err)
 	}
-	app.Record(db, app.UsageReport{ID: "actual-turn", Source: "conversation", Usage: &tokens.TokenUsage{InputTokens: 20, CacheReadTokens: 30}})
-	app.Record(db, app.UsageReport{ID: "actual-turn", Source: "conversation", Partial: true, Usage: &tokens.TokenUsage{InputTokens: 10}})
+	app.Record(db, usageinput.Report{ID: "actual-turn", Source: "conversation", Usage: &tokens.TokenUsage{InputTokens: 20, CacheReadTokens: 30}})
+	app.Record(db, usageinput.Report{ID: "actual-turn", Source: "conversation", Partial: true, Usage: &tokens.TokenUsage{InputTokens: 10}})
 	if got := app.Pending(db); got != 2 {
 		t.Fatalf("pending=%d want 2", got)
 	}
@@ -98,7 +99,7 @@ func checkRecorderRestart(t *testing.T, dir string, open func() (*gorm.DB, error
 		t.Fatal(err)
 	}
 	r2.Flush()
-	app.Record(db2, app.UsageReport{ID: "actual-turn", Source: "conversation", Usage: &tokens.TokenUsage{InputTokens: 20, CacheReadTokens: 30}})
+	app.Record(db2, usageinput.Report{ID: "actual-turn", Source: "conversation", Usage: &tokens.TokenUsage{InputTokens: 20, CacheReadTokens: 30}})
 	assertLedgerTotal(t, db2, 1, 50)
 	if got := app.Pending(db2); got != 0 {
 		t.Fatalf("pending after replay=%d", got)
@@ -121,7 +122,7 @@ func TestRecordConcurrentReplayAndIncompleteUpgrade(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	entry := app.UsageReport{ID: "one-op", Source: "conversation", Partial: true}
+	entry := usageinput.Report{ID: "one-op", Source: "conversation", Partial: true}
 	app.Record(db, entry)
 	assertLedgerTotal(t, db, 0, 0)
 	entry.Usage = &tokens.TokenUsage{InputTokens: 10}
@@ -136,7 +137,7 @@ func TestRecordConcurrentReplayAndIncompleteUpgrade(t *testing.T) {
 	wg.Wait()
 	assertLedgerTotal(t, db, 1, 37)
 	// A stale provisional report must never overwrite the completed one.
-	app.Record(db, app.UsageReport{ID: "one-op", Source: "conversation", Partial: true, Usage: &tokens.TokenUsage{InputTokens: 10}})
+	app.Record(db, usageinput.Report{ID: "one-op", Source: "conversation", Partial: true, Usage: &tokens.TokenUsage{InputTokens: 10}})
 	assertLedgerTotal(t, db, 1, 37)
 	var receipts []store.TokenUsageReport
 	if err := db.Find(&receipts).Error; err != nil {
@@ -161,7 +162,7 @@ func TestIdempotencyDoesNotDependOnDriverRowsAffected(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	entry := app.UsageReport{ID: "same-operation", Source: "conversation", Usage: &tokens.TokenUsage{InputTokens: 12}}
+	entry := usageinput.Report{ID: "same-operation", Source: "conversation", Usage: &tokens.TokenUsage{InputTokens: 12}}
 	app.Record(db, entry)
 	app.Record(db, entry)
 	assertLedgerTotal(t, db, 1, 12)
@@ -194,7 +195,7 @@ func TestRecorderRetriesMemoryReportsWhenOnlySQLRecovers(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	entry := app.UsageReport{ID: "memory-operation", Source: "conversation", Usage: &tokens.TokenUsage{InputTokens: 23}}
+	entry := usageinput.Report{ID: "memory-operation", Source: "conversation", Usage: &tokens.TokenUsage{InputTokens: 23}}
 	app.Record(db, entry)
 	assertLedgerTotal(t, db, 0, 0)
 	blocked.Store(false)
@@ -239,11 +240,11 @@ func TestMemoryRetryKeepsPeerFinalReport(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(journal, "reports"), nil, 0600); err != nil {
 		t.Fatal(err)
 	}
-	app.Record(first, app.UsageReport{ID: "overlap", Source: "conversation", Partial: true, Usage: &tokens.TokenUsage{InputTokens: 5}})
+	app.Record(first, usageinput.Report{ID: "overlap", Source: "conversation", Partial: true, Usage: &tokens.TokenUsage{InputTokens: 5}})
 	if err := os.Remove(filepath.Join(journal, "reports")); err != nil {
 		t.Fatal(err)
 	}
-	app.Record(second, app.UsageReport{ID: "overlap", Source: "conversation", Usage: &tokens.TokenUsage{InputTokens: 31}})
+	app.Record(second, usageinput.Report{ID: "overlap", Source: "conversation", Usage: &tokens.TokenUsage{InputTokens: 31}})
 	blocked = false
 	a.Flush()
 	assertLedgerTotal(t, first, 1, 31)
