@@ -10,7 +10,6 @@ import (
 	sessionapp "github.com/cocofhu/grasp/plugins/agent-loop/execution/session"
 	"github.com/cocofhu/grasp/plugins/agent-loop/history"
 	"github.com/cocofhu/grasp/plugins/agent-loop/preview"
-	"github.com/cocofhu/grasp/plugins/conversation/records/api/attachments"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/chatref"
 	projectapi "github.com/cocofhu/grasp/plugins/projects/workspaces/api"
 	"github.com/cocofhu/grasp/plugins/projects/workspaces/api/changes/capture"
@@ -29,6 +28,7 @@ type Project struct {
 	previewStarted bool
 	bindings       *Bindings
 	sessions       *sessionapp.Service
+	manager        *gateway.Manager
 }
 
 func (o Outputs) Connect(b Bindings) error {
@@ -36,7 +36,7 @@ func (o Outputs) Connect(b Bindings) error {
 	if p.bindings != nil {
 		return errors.New("project bindings already installed")
 	}
-	if b.Artifacts != nil && (b.Artifacts.Service == nil || b.Artifacts.Reads == nil || b.Artifacts.Delivery == nil || b.Artifacts.BindWorkspace == nil) {
+	if b.Artifacts != nil && (b.Artifacts.Service == nil || b.Artifacts.Reads == nil || b.Artifacts.Delivery == nil) {
 		return errors.New("incomplete artifact capabilities")
 	}
 	if b.Changes != nil && (b.Changes.Reader == nil || b.Changes.Bind == nil || b.Changes.Archive == nil || b.Changes.Retire == nil) {
@@ -86,7 +86,8 @@ func (p *Project) Open(workspaces Workspaces, residents Residents) (*sessionapp.
 	in.MCP.SetWorkspaceTool(service.WorkspaceTools().Execute)
 	if provider := p.bindings.Artifacts; provider != nil {
 		service.SetDeliveries(provider.Reads)
-		residents.Manager().SetArtifactUpload(provider.UploadScript)
+		p.manager = residents.Manager()
+		p.manager.SetArtifactUpload(provider.UploadScript)
 	}
 	if hooks := p.bindings.Changes; hooks != nil {
 		residents.SetWorkspaceChanges(hooks.Resident)
@@ -106,13 +107,6 @@ func (p *Project) StartPreview(manager PreviewSandbox) (*browser.Service, *previ
 		return nil, nil, errors.New("preview already started")
 	}
 	desktop, service := p.openPreview(manager)
-	if provider := p.bindings.Artifacts; provider != nil {
-		files := provider.Delivery(attachments.DeliveryOptions{
-			Open: provider.BindWorkspace(service.ActiveWorkspace), Replies: p.in.FileDeliveryReplies,
-			CurrentTurn: p.sessions.CurrentConversationTurn, NotifySession: p.sessions.NotifySession,
-		})
-		p.in.MCP.SetArtifactDelivery(files, p.sessions.CurrentConversationTurn)
-	}
 	p.previewStarted = true
 	return desktop, service, nil
 }

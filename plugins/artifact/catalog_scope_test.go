@@ -11,6 +11,7 @@ import (
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/kernel/registry"
 	"github.com/cocofhu/grasp/plugins/artifact"
+	"github.com/cocofhu/grasp/plugins/artifact/artifacttest"
 	artifactschema "github.com/cocofhu/grasp/plugins/artifact/schema"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/attachments"
 	conversation "github.com/cocofhu/grasp/plugins/conversation/records/api/storage"
@@ -32,6 +33,7 @@ func TestCatalogUsesInjectedSessionScope(t *testing.T) {
 	}
 	sessions := conversation.NewRecords(db)
 	out, err := registry.Register(registry.NewHost(), "artifact", artifact.Inputs{
+		Project: artifacttest.Project{}, Replies: conversation.NewFileDeliveryReplies(db),
 		DB: db, LockSession: sessions.LockSession, ArtifactPins: sessions,
 		ArtifactSessions: func(request context.Context, owner string) clause.Expression {
 			if request != ctx || owner != "alice" {

@@ -20,7 +20,16 @@ import (
 //go:embed assets/artifact-upload
 var artifactUploadScript string
 
+// Project resolves the live conversation and sandbox for each file operation.
+type Project interface {
+	ActiveWorkspace(context.Context, string) (attachments.Workspace, bool)
+	CurrentConversationTurn(context.Context, string) (attachments.Turn, error)
+	NotifySession(string)
+}
+
 type Inputs struct {
+	Project          Project `cap:"agent-loop.project"`
+	Replies          conversationapi.FileDeliveryReplies
 	DB               *gorm.DB
 	MaxFileBytes     int64                                           `cap:"storage.max-file-bytes"`
 	ArtifactPins     conversationapi.ArtifactPins                    `cap:"conversation.artifact-pins"`
@@ -29,7 +38,8 @@ type Inputs struct {
 }
 
 type Outputs struct {
-	Service    attachments.Service `cap:"artifact.service"`
+	Service    attachments.Service  `cap:"artifact.service"`
+	Delivery   attachments.Delivery `cap:"artifact.delivery"`
 	References attachments.ReferenceAccess
 	Provider   *attachments.Capabilities
 }
@@ -39,15 +49,21 @@ func Register(_ registry.Env, in Inputs) (Outputs, error) {
 	if err != nil {
 		return Outputs{}, err
 	}
+	if registry.IsNil(in.Project) || registry.IsNil(in.Replies) {
+		return Outputs{}, errors.New("artifact requires a project and a reply writer")
+	}
 	service := m.API()
+	files := m.Store.NewDelivery(attachments.DeliveryOptions{
+		Open: BindWorkspace(in.Project.ActiveWorkspace), Replies: in.Replies,
+		CurrentTurn: in.Project.CurrentConversationTurn, NotifySession: in.Project.NotifySession,
+	}, delivery.Commit)
 	out := Outputs{
 		Service:    service,
+		Delivery:   files,
 		References: referenceAccess{ReferenceReader: m.Store, Files: service},
 		Provider: &attachments.Capabilities{
-			BindWorkspace: BindWorkspace, UploadScript: artifactUploadScript,
-			Service: service, Reads: ConversationReads(in.DB), Delivery: func(options attachments.DeliveryOptions) attachments.Delivery {
-				return m.Store.NewDelivery(options, delivery.Commit)
-			},
+			UploadScript: artifactUploadScript, Reads: ConversationReads(in.DB),
+			Service: service, Delivery: files,
 		},
 	}
 	return out, nil

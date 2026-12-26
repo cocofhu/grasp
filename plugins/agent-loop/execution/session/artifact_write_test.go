@@ -1,6 +1,7 @@
 package session
 
 import (
+	"context"
 	"net/http/httptest"
 	"strings"
 	"testing"
@@ -8,14 +9,29 @@ import (
 	"github.com/cocofhu/grasp/internal/plugintest"
 	grantsapi "github.com/cocofhu/grasp/plugins/agent/api/grants"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/attachments"
+	mcp "github.com/cocofhu/grasp/plugins/mcp/host"
 	"github.com/cocofhu/grasp/plugins/mcp/host/mcptest"
+	"github.com/cocofhu/grasp/plugins/mcp/toolregtest"
 )
+
+type deliveryProject struct{ *Service }
+
+func (deliveryProject) ActiveWorkspace(context.Context, string) (attachments.Workspace, bool) {
+	return attachments.Workspace{}, false
+}
+
+func sessionArtifacts(t *testing.T, s *Service) *attachments.Capabilities {
+	t.Helper()
+	var in plugintest.NodeInputs
+	in.UseProject(deliveryProject{s})
+	return plugintest.AssembleWithNodeInputs(t, s.db, in).Artifacts
+}
 
 func sessionArtifactWriter(t *testing.T, s *Service, id string) (*attachments.Capabilities, func(args string) string) {
 	t.Helper()
-	out := plugintest.Assemble(t, s.db).Artifacts
-	h := mcptest.NewHost(out.Service)
-	h.SetArtifactDelivery(out.Delivery(attachments.DeliveryOptions{CurrentTurn: s.CurrentConversationTurn}), s.CurrentConversationTurn)
+	out := sessionArtifacts(t, s)
+	h := mcp.NewTransport()
+	toolregtest.InstallArtifacts(h, out.Service, out.Delivery)
 	token := mcptest.Grant(h, id)
 	t.Cleanup(func() { mcptest.End(h, id) })
 	h.SetActiveSession(id, &grantsapi.AgentCapabilities{Tools: []string{"write_artifact"}})

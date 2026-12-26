@@ -16,7 +16,6 @@ import (
 	"github.com/cocofhu/grasp/plugins/agent/catalog/agentcatalogtest"
 	agentapi "github.com/cocofhu/grasp/plugins/agent/catalog/api"
 	"github.com/cocofhu/grasp/plugins/agent/catalog/api/clicatalog"
-	"github.com/cocofhu/grasp/plugins/artifact/artifacttest"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 	mcp "github.com/cocofhu/grasp/plugins/mcp/host"
@@ -118,7 +117,7 @@ func TestPreviewServiceConversationSetPreview(t *testing.T) {
 	fg.SetEndpoints(sandboxtest.LocalID("sb-conversation"), map[string]string{"session": "127.0.0.1:34567", "ssh": "127.0.0.1:2222", "3080": app.Listener.Addr().String()})
 	mgr := gateway.NewManager(fg.Client(), gateway.ManagerOptions{Executor: fg.Commands.Run, InstallationID: sandboxtest.InstallationID, WorkspaceDir: "/root/workspace"})
 	svc := previewtest.New(db, mgr, preview.Options{Agents: agents})
-	host := mcptest.NewHost(artifacttest.New(t, db, 0).API())
+	host := mcptest.NewHost()
 	host.SetPreviewStore(svc)
 	host.SetPreviewSandboxOps(svc)
 	exposePolicy, _, err := previewexpose.NewPolicy(previewexpose.PolicyOptions{

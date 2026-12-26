@@ -6,6 +6,7 @@ import (
 	grantsapi "github.com/cocofhu/grasp/plugins/agent/api/grants"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/attachments"
 	toolregistry "github.com/cocofhu/grasp/plugins/mcp/api"
+	"github.com/cocofhu/grasp/plugins/mcp/toolregtest"
 )
 
 var (
@@ -50,12 +51,11 @@ func (*memoryArtifacts) PinArtifact(context.Context, string, string, attachments
 }
 
 func newToolHost(store toolregistry.ArtifactStore) *Host {
+	return newFileHost(store, &testFileTools{})
+}
+
+func newFileHost(store toolregistry.ArtifactStore, files toolregistry.ArtifactFiles) *Host {
 	h := NewTransport()
-	if store != nil {
-		h.BindArtifactStore(store)
-	}
-	if err := h.InstallTools(h.ToolInputs()); err != nil {
-		panic(err)
-	}
+	toolregtest.InstallArtifacts(h, store, files)
 	return h
 }

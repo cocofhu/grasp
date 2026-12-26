@@ -53,7 +53,7 @@ func TestMCPWithoutPreview(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	h := mcptest.NewHost(nil)
+	h := mcptest.NewHost()
 	var membership error
 	out, err := registry.Register(registry.NewHost(), "agent-loop", agentloop.Inputs{
 		DB: db, MCP: h, Catalog: agents, ExecutionRecords: stores.Turns, ExecutionResidents: stores.Residents,

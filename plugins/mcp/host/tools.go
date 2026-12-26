@@ -16,13 +16,14 @@ func (h *Host) runTool(ctx context.Context, sessionID, token, name string, args 
 	if !ok {
 		return "unknown tool: " + name, true
 	}
-	if !h.authorize(sessionID, token) || !h.sessionToolAllowed(sessionID, name) {
+	scope := h.resolveScope(sessionID)
+	if scope.check(token) != "" || !h.sessionToolAllowed(sessionID, name) {
 		return h.toolDeniedMsg(sessionID, name), true
 	}
 	if err := ctx.Err(); err != nil {
 		return err.Error(), true
 	}
-	return tool.Call(ctx, toolapi.Invocation{SessionID: sessionID, Token: token, Arguments: args})
+	return tool.Call(ctx, toolapi.Invocation{SessionID: sessionID, Token: token, Restricted: scope.restricted, Arguments: args})
 }
 
 // sessionToolAllowed gates a tool by the active Agent's capabilities.

@@ -33,9 +33,6 @@ type Host struct {
 	tools            *toolregistry.Registry
 	mu               sync.RWMutex
 	activeCaps       map[string]*grantsapi.AgentCapabilities // sessionID -> tool grants
-	store            toolregistry.ArtifactStore
-	artifactFiles    toolregistry.ArtifactFiles
-	artifactTurn     toolregistry.ArtifactTurn
 	// conversationHistory reads the current conversation from its original
 	// message store. The session token supplies scope; callers never choose a thread.
 	conversationHistory ConversationHistoryProvider
@@ -278,14 +275,6 @@ func (h *Host) ReleaseSession(sessionID, reason string) {
 	delete(h.toolsListGen, sessionID)
 	h.mu.Unlock()
 	log.Info().Str("session_id", sessionID).Str("reason", reason).Msg("mcp session released")
-}
-
-// BindArtifactStore runs during assembly before the first session is served.
-func (h *Host) BindArtifactStore(store toolregistry.ArtifactStore) {
-	if h.store != nil || store == nil {
-		panic("invalid artifact binding")
-	}
-	h.store = store
 }
 
 // NewToken mints a per-session MCP bearer token. crypto/rand failing is

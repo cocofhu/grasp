@@ -2,7 +2,6 @@ package api
 
 import (
 	"context"
-	"errors"
 
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/attachments"
 )
@@ -21,33 +20,6 @@ type ArtifactStore interface {
 
 // ArtifactFiles delivers products for a server-selected sandbox and turn.
 type ArtifactFiles = attachments.Delivery
-
-// ArtifactTurn resolves the active conversation at the start of a write.
-type ArtifactTurn func(context.Context, string) (attachments.Turn, error)
-
-// ArtifactAccess is captured per invocation. File delivery is
-// connected after the session transport and the store have been installed.
-type ArtifactAccess struct {
-	Store       ArtifactStore
-	CurrentTurn ArtifactTurn
-	Files       ArtifactFiles
-}
-
-// Save pins a conversation write to the originating turn. Restricted
-// diagnostic scopes have no chat or queue and retain their own namespace.
-func (a ArtifactAccess) Save(ctx context.Context, session, name, kind, content string) (string, error) {
-	if a.CurrentTurn != nil {
-		turn, err := a.CurrentTurn(ctx, session)
-		if err != nil || turn.SessionID != session || turn.TurnID == "" {
-			return "", errors.New("no active conversation turn")
-		}
-		ctx = attachments.WithTurn(ctx, turn.TurnID)
-	}
-	if err := ctx.Err(); err != nil {
-		return "", err
-	}
-	return a.Store.Save(ctx, session, name, kind, content)
-}
 
 // DeliveredFile is the transport representation returned by a file tool.
 type DeliveredFile = attachments.ArtifactAttachment
