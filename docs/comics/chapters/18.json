@@ -266,7 +266,7 @@
           [["DeepSeek娘", "云上沙箱要访问哪些路径？"]],
           [["Claude娘", "Runtime 需要 /_grasp/runtime 的 WebSocket 升级。"]],
           [["DeepSeek娘", "工具呢？"], ["Claude娘", "放行 /mcp/。"]],
-          [["Claude娘", "运行包走 /sandbox-inject/。"], ["GPT娘", "Runner 用 /_grasp/runner。"]]
+          [["Claude娘", "运行包走 /sandbox-inject/。"], ["GPT娘", "Grasp 通过内网调用 Runner。"]]
         ]
       },
       "en": {
@@ -276,7 +276,7 @@
           [["DeepSeek-chan", "What does my cloud sandbox need?"]],
           [["Claude-chan", "Enable WebSocket upgrades at /_grasp/runtime."]],
           [["DeepSeek-chan", "And tools?"], ["Claude-chan", "Allow /mcp/."]],
-          [["Claude-chan", "Bundles use /sandbox-inject/."], ["GPT-chan", "Runner uses /_grasp/runner."]]
+          [["Claude-chan", "Bundles use /sandbox-inject/."], ["GPT-chan", "Grasp calls the private Runner API."]]
         ]
       }
     },

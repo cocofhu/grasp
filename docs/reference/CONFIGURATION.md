@@ -10,8 +10,8 @@ configured as installation credentials, not in this platform config table.
 
 | Environment variable | YAML path | Type | Default | Property | Description |
 | --- | --- | --- | --- | --- | --- |
-| `GRASP_LINK_TLS_ADDR` | `server.link_tls_addr` | string | `Not set` | Public | Optional HTTPS listener for machine links. Set together with link_tls_dir. |
-| `GRASP_LINK_TLS_DIR` | `server.link_tls_dir` | string | `Not set` | Public | Directory with tls.crt and tls.key for the machine link listener. |
+| `GRASP_LINK_TLS_ADDR` | `server.link_tls_addr` | string | `Not set` | Public | Optional HTTPS listener for sandbox Runtime connections. Set together with link_tls_dir. |
+| `GRASP_LINK_TLS_DIR` | `server.link_tls_dir` | string | `Not set` | Public | Directory with tls.crt and tls.key for the Runtime listener. |
 | `GRASP_PORT` | `server.port` | integer | `8080` | Public | HTTP listen port |
 | `GRASP_TRUSTED_PROXIES` | `server.trusted_proxies` | IP/CIDR list | `127.0.0.1, ::1` | Public | Proxy IPs or CIDRs trusted to forward client IPs. Separate environment values with commas. An empty YAML list disables forwarded client IP headers |
 | `GRASP_CLUSTER` | `server.cluster` | boolean | `false` | Public | Require a network database, explicit secrets key and pinned tenant on all cluster replicas. |

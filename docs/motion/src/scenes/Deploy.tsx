@@ -99,8 +99,8 @@ const docker: Driver = {
     ],
     config: [["GRASP_IMAGE=", "ghcr.io/cocofhu/grasp:<tag>"], ["SANDBOX_IMAGE=", "…/universal-sandbox:<tag>"], ["GRASP_RUNNER_SECRET=", "••••••••"], ["GRASP_SECRETS_KEY=", "•••••••• 保持不变"], ["GRASP_TRUSTED_PROXIES=", "127.0.0.1,::1"], ["GRASP_PUBLIC_ADVERTISE=", "https://grasp.example.com"], ["GRASP_MCP_ADVERTISE=", "http://10.20.30.10:8080"]],
     commands: [["$ docker compose … config --quiet"], ["$ docker compose … pull"], ["$ docker pull …/universal-sandbox:<tag>"], ["$ docker compose … up -d"], ["✓ grasp  runner  running", "ok"], ["$ curl -f 127.0.0.1:8080/api/health"], ["✓ ok", "ok"], ["$ docker compose … exec runner sandbox-gateway -healthcheck"], ["✓ ok", "ok"], ["$ docker compose … exec -T grasp … setup-code"]],
-    topo: [{ icon: "browser", title: "HTTPS 反向代理", sub: "保留 Host · WebSocket" }, { icon: "", logo: "grasp", title: "Grasp", sub: "host 网络 · :8080" }, { icon: "gateway", title: "Docker Runner", sub: "WSS · docker.sock" }, { icon: "cube", title: "沙箱容器", sub: "privileged · DinD" }],
-    links: ["HTTPS", "WSS", "bridge 网络"],
+    topo: [{ icon: "browser", title: "HTTPS 反向代理", sub: "保留 Host · WebSocket" }, { icon: "", logo: "grasp", title: "Grasp", sub: "host 网络 · :8080" }, { icon: "gateway", title: "Docker Runner", sub: "HTTP · docker.sock" }, { icon: "cube", title: "沙箱容器", sub: "privileged · DinD" }],
+    links: ["HTTPS", "HTTP(S)", "bridge 网络"],
     checks: ["用安装码创建首位管理员", "沙箱启动，终端能执行命令", "文件在会话之间保留", "Agent 与 MCP 往返成功", "IDE 的 HTTP 和 WebSocket", "注册的应用预览", "noVNC 桌面"],
   },
   en: {
@@ -113,8 +113,8 @@ const docker: Driver = {
     ],
     config: [["GRASP_IMAGE=", "ghcr.io/cocofhu/grasp:<tag>"], ["SANDBOX_IMAGE=", "…/universal-sandbox:<tag>"], ["GRASP_RUNNER_SECRET=", "••••••••"], ["GRASP_SECRETS_KEY=", "•••••••• keep stable"], ["GRASP_TRUSTED_PROXIES=", "127.0.0.1,::1"], ["GRASP_PUBLIC_ADVERTISE=", "https://grasp.example.com"], ["GRASP_MCP_ADVERTISE=", "http://10.20.30.10:8080"]],
     commands: [["$ docker compose … config --quiet"], ["$ docker compose … pull"], ["$ docker pull …/universal-sandbox:<tag>"], ["$ docker compose … up -d"], ["✓ grasp  runner  running", "ok"], ["$ curl -f 127.0.0.1:8080/api/health"], ["✓ ok", "ok"], ["$ docker compose … exec runner sandbox-gateway -healthcheck"], ["✓ ok", "ok"], ["$ docker compose … exec -T grasp … setup-code"]],
-    topo: [{ icon: "browser", title: "HTTPS proxy", sub: "keeps Host · WebSocket" }, { icon: "", logo: "grasp", title: "Grasp", sub: "host network · :8080" }, { icon: "gateway", title: "Docker Runner", sub: "WSS · docker.sock" }, { icon: "cube", title: "Sandbox container", sub: "privileged · DinD" }],
-    links: ["HTTPS", "WSS", "bridge network"],
+    topo: [{ icon: "browser", title: "HTTPS proxy", sub: "keeps Host · WebSocket" }, { icon: "", logo: "grasp", title: "Grasp", sub: "host network · :8080" }, { icon: "gateway", title: "Docker Runner", sub: "HTTP · docker.sock" }, { icon: "cube", title: "Sandbox container", sub: "privileged · DinD" }],
+    links: ["HTTPS", "HTTP(S)", "bridge network"],
     checks: ["First admin via installation code", "Sandbox starts, terminal runs", "Files persist across sessions", "Agent and MCP round trip", "IDE over HTTP and WebSocket", "Registered app preview", "noVNC desktop"],
   },
 };
@@ -131,7 +131,7 @@ const kubernetes: Driver = {
     config: [["server.public_advertise:", "https://grasp.example.com"], ["server.mcp_advertise:", "http://grasp.grasp-system.svc…:8080"], ["sandbox.runners[0].id:", "cluster"], ["sandbox_memory_mb:", "0  # 跟随网关"], ["kubernetes.image:", "…/universal-sandbox@sha256:…"], ["kubernetes.storageClass:", "fast-rwo"], ["GRASP_RUNNER_SERVERS=", "https://grasp.example.com"]],
     commands: [["$ kubectl apply -f rbac.example.yaml"], ["$ kubectl auth can-i create deployments.apps \\"], ["    -n grasp-sandboxes --as=…:sandbox-gateway", "dim"], ["yes", "ok"], ["$ kubectl -n grasp-system create secret …"], ["$ kubectl apply -f stack.example.yaml"], ["$ kubectl rollout status deployment/grasp"], ["✓ successfully rolled out", "ok"], ["$ kubectl apply -f ingress.example.yaml"], ["$ kubectl exec deployment/grasp -- … setup-code"]],
     topo: [{ icon: "browser", title: "Ingress", sub: "HTTPS · WebSocket · Host" }, { icon: "", logo: "grasp", title: "Grasp", sub: "grasp-system · 单副本 SQLite" }, { icon: "gateway", title: "Kubernetes Runner", sub: "ServiceAccount · RBAC" }, { icon: "cube", title: "沙箱 Pod + PVC", sub: "grasp-sandboxes · Runtime" }],
-    links: [":8080", "WSS", "Deployment · PVC"],
+    links: [":8080", "HTTP(S)", "Deployment · PVC"],
     checks: ["沙箱 PVC Bound，Pod Running", "终端与文件", "Agent 与 MCP 往返成功", "IDE WebSocket", "注册的应用预览", "noVNC 桌面"],
   },
   en: {
@@ -145,7 +145,7 @@ const kubernetes: Driver = {
     config: [["server.public_advertise:", "https://grasp.example.com"], ["server.mcp_advertise:", "http://grasp.grasp-system.svc…:8080"], ["sandbox.runners[0].id:", "cluster"], ["sandbox_memory_mb:", "0  # follow gateway"], ["kubernetes.image:", "…/universal-sandbox@sha256:…"], ["kubernetes.storageClass:", "fast-rwo"], ["GRASP_RUNNER_SERVERS=", "https://grasp.example.com"]],
     commands: [["$ kubectl apply -f rbac.example.yaml"], ["$ kubectl auth can-i create deployments.apps \\"], ["    -n grasp-sandboxes --as=…:sandbox-gateway", "dim"], ["yes", "ok"], ["$ kubectl -n grasp-system create secret …"], ["$ kubectl apply -f stack.example.yaml"], ["$ kubectl rollout status deployment/grasp"], ["✓ successfully rolled out", "ok"], ["$ kubectl apply -f ingress.example.yaml"], ["$ kubectl exec deployment/grasp -- … setup-code"]],
     topo: [{ icon: "browser", title: "Ingress", sub: "HTTPS · WebSocket · Host" }, { icon: "", logo: "grasp", title: "Grasp", sub: "grasp-system · one replica" }, { icon: "gateway", title: "Kubernetes Runner", sub: "ServiceAccount · RBAC" }, { icon: "cube", title: "Sandbox Pod + PVC", sub: "grasp-sandboxes · Runtime" }],
-    links: [":8080", "WSS", "Deployment · PVC"],
+    links: [":8080", "HTTP(S)", "Deployment · PVC"],
     checks: ["Sandbox PVC Bound, Pod Running", "Terminal and files", "Agent and MCP round trip", "IDE WebSocket", "Registered app preview", "noVNC desktop"],
   },
 };
@@ -162,13 +162,13 @@ const e2b: Driver = {
     steps: [
       ["写好网关配置", "配置 E2B 地址和模板。网关使用独立的 PostgreSQL 数据库、Redis 和状态密钥。", "配置"],
       ["构建模板并启动", "从 @sha256 固定的镜像构建模板，探针 guest 核对依赖和空间，结果填回配置后用 compose.e2b.yaml 启动。", "启动"],
-      ["两条回连", "Runner 管理 E2B 资源。项目 Runtime 独立回连 Grasp。", "拓扑"],
+      ["控制与回连", "Runner 管理 E2B 资源。项目 Runtime 独立回连 Grasp。", "拓扑"],
       ["验收暂停与恢复", "模板探针不替代运行验证：还要实测创建、暂停恢复和各个连接。", "验收"],
     ],
     config: [["driver:", "e2b"], ["e2b.apiURL:", "https://api.e2b.example.com"], ["e2b.sandboxURL:", "https://sandbox.e2b.example.com"], ["e2b.defaultTemplate:", "standard"], ...gatewayState("zh"), ["templates.standard.templateID:", "实际返回的 ID"], ["cpuCores · memoryMB · diskGi:", "2 · 3072 · 20"]],
     commands: [["$ python prepare-template.py \\"], ["    --image …/universal-sandbox@sha256:… \\", "dim"], ["    --alias grasp-production-v1 --name standard", "dim"], ["✓ probe guest · bootstrap · IMAGE_LEVEL · CLIs", "ok"], ["✓ workspaceAvailableBytes ≥ 20 GiB", "ok"], ["→ gatewayTemplates.standard", "dim"], ["$ docker compose --env-file … \\"], ["    -f compose.e2b.yaml up -d --build", "dim"], ["✓ Runner connected", "ok"], ["$ docker compose … exec -T server … setup-code"]],
-    topo: [{ icon: "browser", title: "浏览器", sub: "/preview/… 路径代理" }, { icon: "", logo: "grasp", title: "Grasp", sub: "host 网络 · 同一宿主" }, { icon: "gateway", title: "E2B Runner", sub: "WSS · 恢复记录" }, { icon: "cube", title: "E2B guest", sub: "模板 · 暂停 / 恢复" }],
-    links: ["HTTPS", "WSS", "envd · traffic token"],
+    topo: [{ icon: "browser", title: "浏览器", sub: "/preview/… 路径代理" }, { icon: "", logo: "grasp", title: "Grasp", sub: "host 网络 · 同一宿主" }, { icon: "gateway", title: "E2B Runner", sub: "HTTP · 恢复记录" }, { icon: "cube", title: "E2B guest", sub: "模板 · 暂停 / 恢复" }],
+    links: ["HTTPS", "HTTP(S)", "envd · traffic token"],
     checks: ["创建 guest", "暂停后恢复原 guest", "SSH 与文件", "Agent 与 MCP 往返成功", "IDE 与应用预览", "CDP 与 noVNC"],
   },
   en: {
@@ -176,13 +176,13 @@ const e2b: Driver = {
     steps: [
       ["Write the gateway config", "Set E2B endpoints and templates. Provide a dedicated PostgreSQL database, Redis and a separate state key.", "Config"],
       ["Build the template and start", "Build from an @sha256-pinned image; a probe guest checks dependencies and space, then start with compose.e2b.yaml.", "Start"],
-      ["Outbound links", "The Runner manages E2B resources. Each project Runtime connects to Grasp separately.", "Topology"],
+      ["Control and Runtime", "The Runner manages E2B resources. Each project Runtime connects to Grasp separately.", "Topology"],
       ["Accept pause and resume", "The template probe is not a run check: also test create, pause and resume, and every connection.", "Accept"],
     ],
     config: [["driver:", "e2b"], ["e2b.apiURL:", "https://api.e2b.example.com"], ["e2b.sandboxURL:", "https://sandbox.e2b.example.com"], ["e2b.defaultTemplate:", "standard"], ...gatewayState("en"), ["templates.standard.templateID:", "ID from the build"], ["cpuCores · memoryMB · diskGi:", "2 · 3072 · 20"]],
     commands: [["$ python prepare-template.py \\"], ["    --image …/universal-sandbox@sha256:… \\", "dim"], ["    --alias grasp-production-v1 --name standard", "dim"], ["✓ probe guest · bootstrap · IMAGE_LEVEL · CLIs", "ok"], ["✓ workspaceAvailableBytes ≥ 20 GiB", "ok"], ["→ gatewayTemplates.standard", "dim"], ["$ docker compose --env-file … \\"], ["    -f compose.e2b.yaml up -d --build", "dim"], ["✓ Runner connected", "ok"], ["$ docker compose … exec -T server … setup-code"]],
-    topo: [{ icon: "browser", title: "Browser", sub: "/preview/… path proxy" }, { icon: "", logo: "grasp", title: "Grasp", sub: "host network · same host" }, { icon: "gateway", title: "E2B Runner", sub: "WSS · resume records" }, { icon: "cube", title: "E2B guest", sub: "template · pause / resume" }],
-    links: ["HTTPS", "WSS", "envd · traffic token"],
+    topo: [{ icon: "browser", title: "Browser", sub: "/preview/… path proxy" }, { icon: "", logo: "grasp", title: "Grasp", sub: "host network · same host" }, { icon: "gateway", title: "E2B Runner", sub: "HTTP · resume records" }, { icon: "cube", title: "E2B guest", sub: "template · pause / resume" }],
+    links: ["HTTPS", "HTTP(S)", "envd · traffic token"],
     checks: ["Create a guest", "Pause, then resume the same guest", "SSH and files", "Agent and MCP round trip", "IDE and app preview", "CDP and noVNC"],
   },
 };
@@ -199,7 +199,7 @@ const ags: Driver = {
     config: [["driver:", "e2b"], ["e2b.dialect:", "tencent-ags"], ["e2b.apiURL:", "https://api.ap-guangzhou.tencentags.com"], ...gatewayState("zh"), ["templates.standard.templateID:", "sdt-xxxxxxxx"], ["cpuCores · memoryMB · diskGi:", "4 · 8192 · 19"], ["E2B_API_KEY=", "•••••••• AGS API Key"]],
     commands: [["$ docker build -f ags.Dockerfile -t …/grasp-ags:v1 ."], ["$ docker push …/grasp-ags:v1"], ["$ python prepare-ags-template.py \\"], ["    --image …:v1@sha256:… --registry-type enterprise", "dim"], ["✓ precache · digest matches", "ok"], ["✓ sandbox tool sdt-… ACTIVE", "ok"], ["✓ probe · envd 0.5.14 · 19.6 GiB free", "ok"], ["→ gatewayE2B · gatewayTemplates", "dim"], ["$ docker compose … -f compose.e2b.yaml up -d"], ["✓ Runner connected", "ok"]],
     topo: [{ icon: "", logo: "grasp", title: "Grasp", sub: "host 网络 · 同一宿主" }, { icon: "gateway", title: "E2B Runner", sub: "dialect: tencent-ags" }, { icon: "chip", title: "AGS 控制 API", sub: "api.<地域>.tencentags.com" }, { icon: "cube", title: "AGS 沙箱", sub: "沙箱工具 · 暂停 / 恢复" }],
-    links: ["WSS", "HTTPS · API Key", "创建 · 暂停 · 恢复"],
+    links: ["HTTP(S)", "HTTPS · API Key", "创建 · 暂停 · 恢复"],
     checks: ["创建并就绪", "暂停后恢复原沙箱", "SSH 与文件", "Agent 与 MCP 往返成功", "IDE 与应用预览", "CDP、noVNC 与桌面 MCP"],
   },
   en: {
@@ -213,7 +213,7 @@ const ags: Driver = {
     config: [["driver:", "e2b"], ["e2b.dialect:", "tencent-ags"], ["e2b.apiURL:", "https://api.ap-guangzhou.tencentags.com"], ...gatewayState("en"), ["templates.standard.templateID:", "sdt-xxxxxxxx"], ["cpuCores · memoryMB · diskGi:", "4 · 8192 · 19"], ["E2B_API_KEY=", "•••••••• AGS API key"]],
     commands: [["$ docker build -f ags.Dockerfile -t …/grasp-ags:v1 ."], ["$ docker push …/grasp-ags:v1"], ["$ python prepare-ags-template.py \\"], ["    --image …:v1@sha256:… --registry-type enterprise", "dim"], ["✓ precache · digest matches", "ok"], ["✓ sandbox tool sdt-… ACTIVE", "ok"], ["✓ probe · envd 0.5.14 · 19.6 GiB free", "ok"], ["→ gatewayE2B · gatewayTemplates", "dim"], ["$ docker compose … -f compose.e2b.yaml up -d"], ["✓ Runner connected", "ok"]],
     topo: [{ icon: "", logo: "grasp", title: "Grasp", sub: "host network · same host" }, { icon: "gateway", title: "E2B Runner", sub: "dialect: tencent-ags" }, { icon: "chip", title: "AGS control API", sub: "api.<region>.tencentags.com" }, { icon: "cube", title: "AGS sandbox", sub: "sandbox tool · pause / resume" }],
-    links: ["WSS", "HTTPS · API key", "create · pause · resume"],
+    links: ["HTTP(S)", "HTTPS · API key", "create · pause · resume"],
     checks: ["Create and become ready", "Pause, then resume the same sandbox", "SSH and files", "Agent and MCP round trip", "IDE and app preview", "CDP, noVNC and desktop MCP"],
   },
 };
@@ -223,14 +223,14 @@ const cloud: Driver = {
     label: "Grasp · 接入公有云沙箱", file: "资源池配置", term: "控制面 · Runner", checksTitle: "适配网关验收",
     steps: [
       ["登记资源池", "指定 Runner 标识，为每个资源池单独设置密钥。", "资源池"],
-      ["验证回连", "在 Runner 的服务环境中检查连接，再创建项目验证 Runtime。", "验证"],
+      ["验证连接", "在 Runner 的服务环境中检查就绪状态，再创建项目验证 Runtime。", "验证"],
       ["映射厂商 API", "Runner 通过驱动管理云资源，沙箱中的 Runtime 独立回连。", "拓扑"],
       ["逐项验收", "用一次真实的创建、连接和清理核对平台需要的每项能力。", "验收"],
     ],
     config: [["sandbox:", ""], ["  runners:", ""], ["    - id:", "cloud"], ["      control_url:", "https://gateway.example.com"], ["      api_key_env:", "CLOUD_RUNNER_SECRET"], ["  default_runner:", "cloud"]],
     commands: [["$ sandbox-gateway -healthcheck"], ["✓ Runner", "ok"], ["→ create project"], ["✓ Runtime", "ok"]],
     topo: [{ icon: "", logo: "grasp", title: "Grasp", sub: "命名连接 · cloud" }, { icon: "gateway", title: "Runner", sub: "资源池 · cloud" }, { icon: "chip", title: "厂商沙箱 API", sub: "创建 · 查询 · 销毁" }, { icon: "cube", title: "厂商沙箱", sub: "引导程序 · 会话端点" }],
-    links: ["WSS", "厂商 SDK / API", "启动 Runtime"],
+    links: ["HTTP(S)", "厂商 SDK / API", "启动 Runtime"],
     checks: ["健康检查", "创建后进入 running 并给出 session", "按标签列出", "读取日志", "删除并确认清理", "Runtime 回连"],
   },
   en: {
@@ -244,7 +244,7 @@ const cloud: Driver = {
     config: [["sandbox:", ""], ["  runners:", ""], ["    - id:", "cloud"], ["      control_url:", "https://gateway.example.com"], ["      api_key_env:", "CLOUD_RUNNER_SECRET"], ["  default_runner:", "cloud"]],
     commands: [["$ sandbox-gateway -healthcheck"], ["✓ Runner", "ok"], ["→ create project"], ["✓ Runtime", "ok"]],
     topo: [{ icon: "", logo: "grasp", title: "Grasp", sub: "named connection · cloud" }, { icon: "gateway", title: "Runner", sub: "Resource pool · cloud" }, { icon: "chip", title: "Vendor API", sub: "create · get · delete" }, { icon: "cube", title: "Vendor sandbox", sub: "bootstrap · session endpoint" }],
-    links: ["WSS", "vendor SDK / API", "start Runtime"],
+    links: ["HTTP(S)", "vendor SDK / API", "start Runtime"],
     checks: ["Health check", "Create reaches running with a session", "List by label", "Read logs", "Delete and confirm cleanup", "Runtime registration"],
   },
 };

@@ -11,7 +11,7 @@ keywords: [Gateway, 网关, preview, 预览, Runner, Runtime, subdomain, E2B, he
 
 使用同一提交构建 Server、Gateway 和 Runtime 包。为 `sandbox.runners` 中的每个池填写唯一的 `id`、HTTP(S) 控制地址 `control_url` 和独立密钥的环境变量名 `api_key_env`。HTTPS 默认使用系统根证书校验主机名，可通过 `ca_file` 为该池指定独立的 PEM 信任根。多池时必须设置 `sandbox.default_runner`，供未指定池的新分配使用。已有项目保留原绑定。
 
-Runner 设置 `GRASP_RUNNER_ID`、`SBGW_API_KEYS` 和 `GRASP_RUNNER_SERVERS`。每个池使用一个至少 32 字节的随机密钥，在 Server 与 Runner 分别注入相同值。Server 的 HTTPS 地址必须允许沙箱访问。
+Runner 设置内部 HTTP 监听地址 `SBGW_CONTROL_ADDR`、`GRASP_RUNNER_ID`、`SBGW_API_KEYS` 和 `GRASP_RUNNER_SERVERS`。每个池使用一个至少 32 字节的随机密钥，在 Server 与 Runner 分别注入相同值。Server 的 HTTPS 地址必须允许沙箱访问。
 
 全新安装时，Gateway 在 PostgreSQL 中登记池 ID、签名密钥和驱动资源目标的校验值。重启时，即使池内没有沙箱也会核对。Kubernetes 会核对 API 地址、命名空间名称及其实际 UID。E2B 和 AGS 会核对 API 地址、协议、凭据指纹和沙箱流量目标。包含 Server 列表的旧摘要无法复用。
 

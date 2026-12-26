@@ -171,9 +171,13 @@ func TestGatewayBindingsFailClosed(t *testing.T) {
 	if len(f.requests) != 0 {
 		t.Fatalf("fallback network calls: %v", f.requests)
 	}
-	_, _, err := g.routePath("/api/v1/sandboxes/%zz/logs")
-	if err == nil {
-		t.Fatal("invalid URL escape accepted")
+	for _, invalid := range []string{"%zz", qualifiedGatewayID("local", "same-id") + "/logs", qualifiedGatewayID("local", "same-id") + "?extra"} {
+		if _, err := g.Logs(t.Context(), invalid, 1); err == nil {
+			t.Fatal("invalid ID or URL escape accepted", invalid)
+		}
+	}
+	if len(f.requests) != 0 {
+		t.Fatal("malformed ID reached a pool")
 	}
 }
 

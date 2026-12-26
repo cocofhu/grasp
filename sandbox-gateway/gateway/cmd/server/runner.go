@@ -1,39 +1,44 @@
 package main
 
 import (
-	"context"
 	"crypto/x509"
 	"encoding/base64"
 	"errors"
-	"fmt"
-	"net"
-	"net/http"
 	"os"
-
+	"regexp"
 	"strings"
-	"sync/atomic"
-
-	"time"
-
-	"github.com/rs/zerolog/log"
-
-	"github.com/cocofhu/grasp/link"
 
 	"sandbox-gateway/internal/config"
 	"sandbox-gateway/internal/service"
+
+	"github.com/cocofhu/grasp/link"
 )
 
+var poolIDPattern = regexp.MustCompile(`^[a-z][a-z0-9-]{0,31}$`)
+
+// Server origins and their trust roots are bootstrap inputs for the Runtime.
+// The Gateway never dials these origins with the pool credential.
 func runnerConfig(c *config.Config) (service.Pool, error) {
 	id := os.Getenv(link.PoolEnv)
 	hosts := os.Getenv(link.ServersEnv)
-	if id == "" || hosts == "" || len(c.Auth.APIKeys) != 1 || len(c.Auth.APIKeys[0]) < 32 || len(c.Auth.APIKeys[0]) > 512 {
+	if !poolIDPattern.MatchString(id) || hosts == "" || len(c.Auth.APIKeys) != 1 {
 		return service.Pool{}, errors.New("runner requires an ID, Server origins and one strong pool key")
 	}
-	a := link.Agent{Pool: id, Key: c.Auth.APIKeys[0]}
-	for _, s := range strings.Split(hosts, ",") {
-		if _, err := a.Endpoint(strings.TrimSpace(s)); err != nil {
+	key := c.Auth.APIKeys[0]
+	if len(key) < 32 || len(key) > 512 || strings.IndexFunc(key, func(r rune) bool { return r < '!' || r > '~' }) >= 0 {
+		return service.Pool{}, errors.New("expected a 32–512 byte printable pool key without whitespace")
+	}
+	pool := service.Pool{ID: id, Servers: hosts, Secret: key}
+	seen := make(map[string]bool)
+	for s := range strings.SplitSeq(hosts, ",") {
+		endpoint, err := link.RuntimeEndpoint(strings.TrimSpace(s))
+		if err != nil {
 			return service.Pool{}, err
 		}
+		if seen[endpoint] {
+			return service.Pool{}, errors.New("duplicate Grasp Server origin")
+		}
+		seen[endpoint] = true
 	}
 	if path := os.Getenv("GRASP_RUNNER_CA_FILE"); path != "" {
 		pem, err := os.ReadFile(path)
@@ -43,29 +48,7 @@ func runnerConfig(c *config.Config) (service.Pool, error) {
 		if !x509.NewCertPool().AppendCertsFromPEM(pem) {
 			return service.Pool{}, errors.New("invalid GRASP_RUNNER_CA_FILE")
 		}
-		a.RootCA = base64.StdEncoding.EncodeToString(pem)
+		pool.RootCA = base64.StdEncoding.EncodeToString(pem)
 	}
-	return service.Pool{ID: id, Servers: hosts, Secret: c.Auth.APIKeys[0], RootCA: a.RootCA}, nil
-}
-
-func runPool(ctx context.Context, pool service.Pool, api http.Handler, ready func(context.Context) error) error {
-	var active atomic.Int32
-	if err := healthListener(ctx, pool.ID, &active, ready); err != nil {
-		return err
-	}
-	a := link.Agent{Pool: pool.ID, Key: pool.Secret, RootCA: pool.RootCA}
-	serve := func(lifetime context.Context, l net.Listener) {
-		active.Add(1)
-		defer active.Add(-1)
-		server := &http.Server{Handler: api, ReadHeaderTimeout: 10 * time.Second, BaseContext: func(net.Listener) context.Context { return lifetime }}
-		defer func() { _ = server.Close() }()
-		if err := server.Serve(l); err != nil && lifetime.Err() == nil && !errors.Is(err, net.ErrClosed) {
-			log.Debug().Err(err).Msg("runner control stream closed")
-		}
-	}
-	err := a.Run(ctx, strings.Split(pool.Servers, ","), serve, func(err error) { log.Warn().Err(err).Str("pool", pool.ID).Msg("runner reconnecting") })
-	if errors.Is(err, context.Canceled) {
-		return nil
-	}
-	return fmt.Errorf("runner stopped: %w", err)
+	return pool, nil
 }

@@ -24,12 +24,19 @@ func TestHeartbeatLeavesTimeToRefreshWriteDeadline(t *testing.T) {
 
 func TestRegistrationIdentity(t *testing.T) {
 	a := Agent{Pool: "demo", Key: "pool-secret"}
+	if _, err := a.Endpoint("https://example.org/"); err == nil {
+		t.Fatal("pool without a Runtime instance can register")
+	}
+	if err := a.Run(t.Context(), []string{"https://example.org"}, nil, nil); err == nil {
+		t.Fatal("pool without a Runtime instance can dial")
+	}
+	a.Instance = "i"
 	for _, u := range []string{"http://example.net", "https://server/a", "https://user@server", "https://s?q", "https://s#f", "http://localhost", "ws://127.0.0.1", "https://"} {
 		if _, err := a.Endpoint(u); err == nil {
 			t.Errorf("accepted %s", u)
 		}
 	}
-	if got, err := a.Endpoint("https://example.org/"); err != nil || got != "wss://example.org"+RunnerPath {
+	if got, err := a.Endpoint("https://example.org/"); err != nil || got != "wss://example.org"+RuntimePath {
 		t.Fatal(got, err)
 	}
 	if err := a.Run(t.Context(), []string{"https://s", "https://s/"}, nil, nil); err == nil {
@@ -38,7 +45,6 @@ func TestRegistrationIdentity(t *testing.T) {
 	if err := a.Run(t.Context(), nil, nil, nil); err == nil {
 		t.Error("no server")
 	}
-	a.Instance = "i"
 	if got, err := a.Endpoint("http://[::1]"); err != nil || got != "ws://[::1]"+RuntimePath {
 		t.Fatal(got, err)
 	}
@@ -99,7 +105,7 @@ func TestSeparateReplicas(t *testing.T) {
 	var origins []string
 	for _, reg := range []*Registry{first, second} {
 		s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if r.URL.Path != RunnerPath || r.Header.Get(PoolHeader) != "pool" || r.Header.Get("Authorization") != "Bearer good" {
+			if r.URL.Path != RuntimePath || r.Header.Get(PoolHeader) != "pool" || r.Header.Get(InstanceHeader) != "guest" || r.Header.Get("Authorization") != "Bearer good" {
 				http.Error(w, "unauthorized", 401)
 				return
 			}
@@ -109,7 +115,7 @@ func TestSeparateReplicas(t *testing.T) {
 		defer reg.Close()
 		origins = append(origins, s.URL)
 	}
-	a := Agent{Key: "good", Pool: "pool"}
+	a := Agent{Key: "good", Pool: "pool", Instance: "guest"}
 	done := make(chan error, 1)
 	go func() { done <- a.Run(ctx, origins, echo, nil) }()
 	until(t, func() bool { return first.Connected("pool") && second.Connected("pool") })

@@ -38,7 +38,7 @@ Server 通过 HTTP(S) 调用各池的内部 Gateway。请保留 `/_grasp/runtime
 
 使用同一提交构建 Server、Gateway 和 Runtime 包。为 `sandbox.runners` 中的每个池填写唯一的 `id`、HTTP(S) 控制地址 `control_url` 和独立密钥的环境变量名 `api_key_env`。HTTPS 默认使用系统根证书校验主机名，可通过 `ca_file` 为该池指定独立的 PEM 信任根。多池时必须设置 `sandbox.default_runner`，供未指定池的新分配使用。已有项目保留原绑定。
 
-Runner 设置 `GRASP_RUNNER_ID`、`SBGW_API_KEYS` 和 `GRASP_RUNNER_SERVERS`。每个池使用一个至少 32 字节的随机密钥，在 Server 与 Runner 分别注入相同值。Server 的 HTTPS 地址必须允许沙箱访问。
+Runner 设置内部 HTTP 监听地址 `SBGW_CONTROL_ADDR`、`GRASP_RUNNER_ID`、`SBGW_API_KEYS` 和 `GRASP_RUNNER_SERVERS`。每个池使用一个至少 32 字节的随机密钥，在 Server 与 Runner 分别注入相同值。Server 的 HTTPS 地址必须允许沙箱访问。
 
 任一已配置的 Runner 通过能力探测后，Server 即可启动对账。离线池中的沙箱显示状态未知，其他池继续服务已有项目。默认池离线时，新建项目环境会失败，请在该池恢复后重试。尚未确认的创建请求仍占用配额，直到找到对应实例或所有资源池都返回完整清单。
 

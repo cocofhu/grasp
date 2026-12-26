@@ -3,7 +3,6 @@ package gateway
 import (
 	"bytes"
 	"context"
-	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"io"
@@ -21,24 +20,19 @@ import (
 	"golang.org/x/crypto/ssh"
 
 	"github.com/cocofhu/grasp/link"
-	"github.com/cocofhu/grasp/plugins/sandbox/settings"
 )
 
 func transportFixture(t *testing.T, driver string, targets map[int]string) (*GatewayClient, *httptest.Server, *atomic.Int32) {
 	t.Helper()
 	var channels atomic.Int32
-	key := rand.Text() + rand.Text()
-	g, err := registrationFixture(settings.SandboxConfig{Runners: []settings.RunnerConfig{{ID: "local", APIKey: key}}})
-	if err != nil {
-		t.Fatal(err)
-	}
+	g, control := testPool(t, "local")
+	key := g.apiKey
 	server := httptest.NewServer(g.WithMachineLinks(http.NotFoundHandler()))
 	t.Cleanup(server.Close)
 	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
-	t.Cleanup(func() { cancel(); _ = g.Close() })
-	runner := link.Agent{Pool: g.id, Key: key}
+	t.Cleanup(cancel)
 	guest := link.Agent{Pool: g.id, Key: link.Issue(key, g.id, "sb-one"), Instance: "sb-one"}
-	api := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	control.Config.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("Authorization") != "Bearer "+key {
 			http.Error(w, "denied", 401)
 			return
@@ -52,9 +46,7 @@ func transportFixture(t *testing.T, driver string, targets map[int]string) (*Gat
 			http.NotFound(w, r)
 		}
 	})
-	go func() {
-		_ = runner.Run(ctx, []string{server.URL}, func(_ context.Context, l net.Listener) { _ = http.Serve(l, api) }, nil)
-	}()
+	control.Start()
 	if err := g.WaitTransportReady(ctx); err != nil {
 		t.Fatal(err)
 	}
@@ -308,7 +300,7 @@ func TestRuntimeTCPHalfCloseAndCancellation(t *testing.T) {
 }
 
 func TestRunnerDiscoveryAndProfileFailClosed(t *testing.T) {
-	g := poolClient(t)
+	g := offlinePool(t)
 	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Millisecond)
 	defer cancel()
 	if g.WaitTransportReady(ctx) == nil {

@@ -21,7 +21,7 @@ services:
     environment:
       SBGW_CONFIG: /etc/sandbox-gateway/config.yaml
       GRASP_RUNNER_ID: local
-      GRASP_RUNNER_SERVERS: ${GRASP_RUNNER_SERVERS:?Set a TLS origin reachable from E2B guests and Runner}
+      GRASP_RUNNER_SERVERS: ${GRASP_RUNNER_SERVERS:?Set a TLS origin reachable from E2B guests}
       SBGW_CONTROL_ADDR: 127.0.0.1:8090
       SBGW_API_KEYS: ${GRASP_RUNNER_SECRET:?Set a strong Runner secret}
       SBGW_DRIVER: e2b

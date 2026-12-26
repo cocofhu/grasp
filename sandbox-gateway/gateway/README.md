@@ -1,6 +1,8 @@
 # Grasp resource Runner
 
-The resource Runner opens a mutually authenticated pool connection to Server.
+Set `SBGW_CONTROL_ADDR` to a private HTTP listener. Grasp Server calls the
+pool's `control_url` using its bearer credential. For HTTPS, terminate TLS at
+the private Gateway service. The listener address is independent of the pool ID.
 It handles sandbox lifecycle, recovery, logs and capacity. Project traffic flows
 between each Runtime and Server over a separate authenticated WebSocket.
 

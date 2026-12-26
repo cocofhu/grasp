@@ -70,7 +70,7 @@ See the [Configuration index](/en/help/configuration-reference/) for the complet
 
 ## Verify the deployment {#verify}
 
-1. Check Grasp at `/api/health`. In each Runner container run `/usr/local/bin/sandbox-gateway -healthcheck` with the service configuration. Success confirms at least one connection to a Server. Check the configured pool and driver in the startup logs.
+1. Check Grasp at `/api/health`. In each Runner container run `/usr/local/bin/sandbox-gateway -healthcheck` with the service configuration. Success confirms that the local Gateway control listener returned HTTP 200 at `/readyz`. Check the configured pool and driver in the startup logs.
 2. Open Settings → General to confirm effective values, value sources, and environment lock states.
 3. Start a Conversation with your target agent and confirm its Runner pool, template, resources, and preview URL; follow [First run](/en/guide/first-run/) to validate models and repository cloning.
 4. For Runner and sandbox runtime keys, see [Runner options](/en/help/gateway-reference/) and the full [deployment reference](https://github.com/cocofhu/grasp/blob/main/CONFIGURATION.md).
