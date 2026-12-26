@@ -30,7 +30,6 @@ var (
 	AnnotationUnbound                                      = catalog.Key("annotation.unbound")
 	CommonListSeparator                                    = catalog.Key("common.list_separator")
 	HistoryUnavailable                                     = catalog.Key("history.unavailable")
-	ReferenceArtifactInvalid                               = catalog.Key("reference.artifact_invalid")
 	StatusRestartStopped                                   = catalog.Key("status.restart_stopped")
 	StatusTurnFailed                                       = catalog.Key("status.turn_failed")
 	StatusTurnPanicked                                     = catalog.Key("status.turn_panicked")

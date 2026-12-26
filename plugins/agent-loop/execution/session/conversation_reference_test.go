@@ -19,6 +19,7 @@ import (
 	hostingapi "github.com/cocofhu/grasp/plugins/code-hosting/api"
 	"github.com/cocofhu/grasp/plugins/code-hosting/api/gitref"
 	"github.com/cocofhu/grasp/plugins/code-hosting/codehostingtest"
+	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/chatref"
 	messageapi "github.com/cocofhu/grasp/plugins/conversation/records/api/message"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
@@ -41,19 +42,10 @@ func seedConversationMessages(t *testing.T, db *gorm.DB, sessionID string, at ti
 	}
 }
 
-func readAttachedReference(svc interface {
-	LookupAttached(context.Context, i18n.Tag, string, string) (chatref.Attached, error)
-}, ctx context.Context, sessionID, refID string, req messageapi.ConversationHistoryRequest) (messageapi.ConversationHistoryPage, error) {
-	attached, err := svc.LookupAttached(ctx, req.Language, sessionID, refID)
-	if err != nil {
-		return messageapi.ConversationHistoryPage{}, err
-	}
-	return attached.Read(ctx, req)
-}
-
 func TestReadReferenceUsesPinnedSnapshotAndOwnCursor(t *testing.T) {
 	plugintest.Requires(t, "reference")
 	svc, db, sb := conversationHistoryFixture(t)
+	reader := plugintest.WithHistory(t, db, plugintest.NodeInputs{}, svc).Reader()
 	at := time.Date(2026, 10, 28, 1, 0, 0, 0, time.UTC)
 	for _, s := range []conversationschema.Conversation{
 		{ID: "other", UserID: "alice", Title: "登录重构", Status: sessionstate.Closed},
@@ -81,47 +73,59 @@ func TestReadReferenceUsesPinnedSnapshotAndOwnCursor(t *testing.T) {
 	// A non-user row naming the ref must not attach it.
 	seedConversationMessages(t, db, sb.SessionID, at.Add(time.Minute), conversationschema.ConversationMessage{ID: "c2", Role: "assistant", Content: "x", References: []chatref.Reference{{ID: "ref-fake", Kind: chatref.ReferenceKindConversation, Target: "other"}}})
 
-	first, err := readAttachedReference(svc, t.Context(), sb.SessionID, "ref-conversation", messageapi.ConversationHistoryRequest{View: "messages", Limit: 2})
+	if !plugintest.Selected("reference/conversation") {
+		_, err := reader.ReadAttached(t.Context(), sb.SessionID, "ref-conversation", messageapi.ConversationHistoryRequest{})
+		if !errors.Is(err, conversationapi.ErrReferenceTargetNotFound) {
+			t.Fatalf("unselected conversation handle: %v", err)
+		}
+		return
+	}
+	first, err := reader.ReadAttached(t.Context(), sb.SessionID, "ref-conversation", messageapi.ConversationHistoryRequest{View: "messages", Limit: 2})
 	if err != nil || first.Ref != "ref-conversation" || first.ConversationID != "other" || len(first.Messages) != 2 || first.Messages[1].ID != "o3" || !first.HasMore {
 		t.Fatalf("first page: %+v %v", first, err)
 	}
-	second, err := readAttachedReference(svc, t.Context(), sb.SessionID, "ref-conversation", messageapi.ConversationHistoryRequest{View: "summary", Limit: 2, Cursor: first.NextCursor})
+	second, err := reader.ReadAttached(t.Context(), sb.SessionID, "ref-conversation", messageapi.ConversationHistoryRequest{View: "summary", Limit: 2, Cursor: first.NextCursor})
 	if err != nil || len(second.Messages) != 1 || second.Messages[0].ID != "o1" || !strings.Contains(second.Summary, "保留圆角") || strings.Contains(second.Summary, "新消息") {
 		t.Fatalf("second page leaked past the anchor: %+v %v", second, err)
 	}
-	if _, err := readAttachedReference(svc, t.Context(), sb.SessionID, "ref-empty", messageapi.ConversationHistoryRequest{Cursor: first.NextCursor}); err == nil {
+	if _, err := reader.ReadAttached(t.Context(), sb.SessionID, "ref-empty", messageapi.ConversationHistoryRequest{Cursor: first.NextCursor}); err == nil {
 		t.Fatal("cursor reused across references")
 	}
 	own, _ := svc.ReadConversationHistory(t.Context(), sb.SessionID, messageapi.ConversationHistoryRequest{View: "messages", Limit: 1})
-	if _, err := readAttachedReference(svc, t.Context(), sb.SessionID, "ref-conversation", messageapi.ConversationHistoryRequest{Cursor: own.HistoryVersion}); err == nil {
+	if _, err := reader.ReadAttached(t.Context(), sb.SessionID, "ref-conversation", messageapi.ConversationHistoryRequest{Cursor: own.HistoryVersion}); err == nil {
 		t.Fatal("v1 history cursor accepted for a reference")
 	}
 	if _, err := svc.ReadConversationHistory(t.Context(), sb.SessionID, messageapi.ConversationHistoryRequest{Cursor: first.NextCursor}); err == nil {
 		t.Fatal("reference cursor accepted for own history")
 	}
-	if empty, err := readAttachedReference(svc, t.Context(), sb.SessionID, "ref-empty", messageapi.ConversationHistoryRequest{}); err != nil || len(empty.Messages) != 0 || !strings.Contains(empty.Summary, "尚无历史") {
+	if empty, err := reader.ReadAttached(t.Context(), sb.SessionID, "ref-empty", messageapi.ConversationHistoryRequest{}); err != nil || len(empty.Messages) != 0 || !strings.Contains(empty.Summary, "尚无历史") {
 		t.Fatalf("empty reference: %+v %v", empty, err)
 	}
 	var hint *chatref.ReferenceHintError
-	if _, err := readAttachedReference(svc, t.Context(), sb.SessionID, "ref-gh", messageapi.ConversationHistoryRequest{}); !errors.As(err, &hint) || !strings.Contains(hint.Hint, "gh pr view 7") {
-		t.Fatalf("github hint: %v", err)
+	_, githubErr := reader.ReadAttached(t.Context(), sb.SessionID, "ref-gh", messageapi.ConversationHistoryRequest{})
+	if plugintest.Selected("reference/github") {
+		if !errors.As(githubErr, &hint) || !strings.Contains(hint.Hint, "gh pr view 7") {
+			t.Fatalf("github hint: %v", githubErr)
+		}
+	} else if githubErr == nil || errors.As(githubErr, &hint) {
+		t.Fatalf("unselected GitHub handle resolved: %v", githubErr)
 	}
 	for _, ref := range []string{"ref-bob", "ref-fake", "ref-missing", "", "ref"} {
-		if _, err := readAttachedReference(svc, t.Context(), sb.SessionID, ref, messageapi.ConversationHistoryRequest{}); err == nil {
+		if _, err := reader.ReadAttached(t.Context(), sb.SessionID, ref, messageapi.ConversationHistoryRequest{}); err == nil {
 			t.Fatalf("%q readable", ref)
 		}
 	}
-	if _, err := readAttachedReference(svc, t.Context(), "other-run", "ref-conversation", messageapi.ConversationHistoryRequest{}); err == nil {
+	if _, err := reader.ReadAttached(t.Context(), "other-run", "ref-conversation", messageapi.ConversationHistoryRequest{}); err == nil {
 		t.Fatal("foreign run")
 	}
 	// A deleted target stops being readable even with a valid handle.
 	db.Delete(&conversationschema.Conversation{ID: "other"})
-	if _, err := readAttachedReference(svc, t.Context(), sb.SessionID, "ref-conversation", messageapi.ConversationHistoryRequest{}); err == nil || !strings.Contains(err.Error(), "已被删除") {
+	if _, err := reader.ReadAttached(t.Context(), sb.SessionID, "ref-conversation", messageapi.ConversationHistoryRequest{}); err == nil || !strings.Contains(err.Error(), "已被删除") {
 		t.Fatalf("deleted target: %v", err)
 	}
 	// Closed or idle sessions still serve their history to references.
 	db.Model(&conversationschema.Conversation{}).Where("id = ?", "empty").Update("status", sessionstate.Closed)
-	if _, err := readAttachedReference(svc, t.Context(), sb.SessionID, "ref-empty", messageapi.ConversationHistoryRequest{}); err != nil {
+	if _, err := reader.ReadAttached(t.Context(), sb.SessionID, "ref-empty", messageapi.ConversationHistoryRequest{}); err != nil {
 		t.Fatalf("closed target: %v", err)
 	}
 }
@@ -133,6 +137,10 @@ func TestPastedDiscussionReferenceWithoutRepositoryCredentials(t *testing.T) {
 	refs, err := prepareFixtureReferences(conversation, context.Background(), chatref.ReferenceScope{UserID: "alice"}, []chatref.ReferenceInput{
 		{Kind: string(chatref.ReferenceKindGitHubDiscussion), Target: link + "#discussioncomment-7"},
 	})
+	if !plugintest.Selected("reference/github") {
+		requireReferenceError(t, err, "reference_kind_invalid")
+		return
+	}
 	if err != nil || len(refs) != 1 || refs[0].Kind != chatref.ReferenceKindGitHubDiscussion ||
 		refs[0].Target != "acme/web#42" || refs[0].URL != link || refs[0].Access != chatref.ReferenceAccessUnchecked {
 		t.Fatalf("prepared Discussion: %+v %v", refs, err)
@@ -180,13 +188,6 @@ func TestConversationSendPinsReferencesWhenTheTurnBegins(t *testing.T) {
 	}
 	seedConversationMessages(t, db, "older", at, conversationschema.ConversationMessage{ID: "x1", Role: "user", Content: "要求：保留圆角"})
 
-	assertInvalidReferences(t, conversation, id)
-	gate := newGateChat(true)
-	conversation.SetChatterForTest(gate)
-	if _, err := conversation.SendWithReferences(id, "alice", "第一轮", nil, nil); err != nil {
-		t.Fatal(err)
-	}
-	<-gate.start
 	refs := []chatref.ReferenceInput{
 		{Kind: "conversation", Target: "older"},
 		{Kind: "github_issue", Target: "https://github.com/acme/web/pull/7"},
@@ -194,6 +195,22 @@ func TestConversationSendPinsReferencesWhenTheTurnBegins(t *testing.T) {
 		{Kind: "github_issue", Target: "acme/secret#1"},
 		{Kind: "github_issue", Target: "acme/down#1"},
 	}
+	if !plugintest.Selected("reference/conversation") || !plugintest.Selected("reference/github") {
+		// A mixed submission must fail atomically if either source is absent.
+		_, err := conversation.SendWithReferences(id, "alice", "mixed", nil, refs)
+		requireReferenceError(t, err, "reference_kind_invalid")
+		if msgs, err := conversation.Messages(id, "alice"); err != nil || len(msgs) != 0 {
+			t.Fatalf("partially accepted mixed references: %+v %v", msgs, err)
+		}
+		return
+	}
+	assertInvalidReferences(t, conversation, id)
+	gate := newGateChat(true)
+	conversation.SetChatterForTest(gate)
+	if _, err := conversation.SendWithReferences(id, "alice", "第一轮", nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	<-gate.start
 	if _, err := conversation.SendWithReferences(id, "alice", "参考 @登录重构 和 @#7", nil, refs); err != nil {
 		t.Fatal(err)
 	}
@@ -285,13 +302,24 @@ func TestPinReferencesMarksMissingTargets(t *testing.T) {
 		{ID: "ref-b", Kind: "conversation", Target: "fresh"},
 		{ID: "ref-c", Kind: chatref.ReferenceKindGitHubIssue, Target: "acme/web#3"},
 	})
-	if out[0].Error != chatref.ReferenceErrorDeleted || out[1].Anchor != "" || out[1].Messages != 0 || out[1].Title != "新会话" || out[2].Anchor != "" {
+	if len(out) != 3 || out[2].Anchor != "" {
 		t.Fatalf("pins: %+v", out)
 	}
+	withConversation := plugintest.Selected("reference/conversation")
+	if withConversation {
+		if out[0].Error != chatref.ReferenceErrorDeleted || out[1].Anchor != "" || out[1].Messages != 0 || out[1].Title != "新会话" {
+			t.Fatalf("conversation pins: %+v", out)
+		}
+	} else if out[0].Error != "" || out[1].Title != "" {
+		t.Fatalf("unselected conversation source resolved targets: %+v", out)
+	}
 	block := conversation.References.RenderBlock(i18n.ZH, append(out, chatref.Reference{ID: "ref-d", Kind: "conversation", Target: "x", Title: "坏", Error: "snapshot_unavailable"}))
-	for _, want := range []string{"已被删除", "还没有消息", "暂时无法读取", "gh issue view 3"} {
-		if !strings.Contains(block, want) {
-			t.Fatalf("block missing %q:\n%s", want, block)
+	for text, want := range map[string]bool{
+		"已被删除": withConversation, "还没有消息": withConversation, "暂时无法读取": withConversation,
+		"gh issue view 3": plugintest.Selected("reference/github"),
+	} {
+		if strings.Contains(block, text) != want {
+			t.Fatalf("block contains %q, want %t:\n%s", text, want, block)
 		}
 	}
 	if conversation.References.RenderBlock(i18n.ZH, nil) != "" {
@@ -319,6 +347,12 @@ func TestReferenceBlockStaysWithinBudget(t *testing.T) {
 	if n := len([]rune(block)); n > references.BlockBudget+500 {
 		t.Fatalf("block too long: %d", n)
 	}
+	if !plugintest.Selected("reference/conversation") {
+		if strings.Contains(block, "ref-big") || strings.Contains(block, strings.Repeat("长", 10)) || strings.Contains(block, "引用块已达长度上限") {
+			t.Fatalf("unselected conversation rendered: %s", block)
+		}
+		return
+	}
 	if !strings.Contains(block, `read_reference(ref="ref-big0") 的 messages 分页回查`) || strings.Contains(block, "get_history") || !strings.Contains(block, "引用块已达长度上限") {
 		t.Fatalf("truncation markers missing:\n%s", block)
 	}
@@ -343,25 +377,7 @@ func TestSearchReferences(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	res, err := search.SearchReferences(ctx, id, "alice", chatref.ReferenceSearchQuery{Lane: "conversation", Query: "登录"})
-	items := res.Items.([]chatref.ConversationCandidate)
-	if err != nil || len(items) != 20 || res.NextPage != 2 || items[0].Target != "s00" || items[0].Kind != "conversation" {
-		t.Fatalf("page 1: %d next=%d %v", len(items), res.NextPage, err)
-	}
-	res, _ = search.SearchReferences(ctx, id, "alice", chatref.ReferenceSearchQuery{Lane: "conversation", Query: "登录", Page: 2})
-	if items := res.Items.([]chatref.ConversationCandidate); len(items) != 2 || res.NextPage != 0 {
-		t.Fatalf("page 2: %+v", items)
-	}
-	res, _ = search.SearchReferences(ctx, id, "alice", chatref.ReferenceSearchQuery{Lane: "conversation", Query: "%"})
-	if items := res.Items.([]chatref.ConversationCandidate); len(items) != 1 || items[0].Target != "pct" {
-		t.Fatalf("LIKE escaping: %+v", items)
-	}
-	res, _ = search.SearchReferences(ctx, id, "alice", chatref.ReferenceSearchQuery{Lane: "conversation"})
-	for _, it := range res.Items.([]chatref.ConversationCandidate) {
-		if it.Target == id || it.Target == "bob1" {
-			t.Fatalf("leaked %s", it.Target)
-		}
-	}
+	assertSessionConversations(t, search, id)
 	if _, err := search.SearchReferences(ctx, id, "bob", chatref.ReferenceSearchQuery{Lane: "conversation"}); err == nil {
 		t.Fatal("foreign session searchable")
 	}
@@ -369,16 +385,24 @@ func TestSearchReferences(t *testing.T) {
 		t.Fatal("unknown lane")
 	}
 
-	res, err = search.SearchReferences(ctx, id, "alice", chatref.ReferenceSearchQuery{Lane: "github", Query: "bug", Kinds: []string{"github_issue"}})
-	if err != nil || res.Error != nil || res.Source != "search" || len(res.Items.([]hostingapi.GitHubItem)) != 1 {
-		t.Fatalf("github search: %+v %v", res, err)
+	res, err := search.SearchReferences(ctx, id, "alice", chatref.ReferenceSearchQuery{Lane: "github", Query: "bug", Kinds: []string{"github_issue"}})
+	if !checkReferenceLane(t, "github", res, err) {
+		if gh.Count("/search/issues") != 0 {
+			t.Fatal("unselected GitHub source made a request")
+		}
+		return
 	}
-	if q := gh.Queries[len(gh.Queries)-1]; !strings.HasPrefix(q, "repo:acme/web ") {
-		t.Fatalf("scoped to session repo: %q", q)
+	items, ok := res.Items.([]hostingapi.GitHubItem)
+	if !ok || res.Source != "search" || len(items) != 1 || items[0].Title != "Bug" {
+		t.Fatalf("github search: %+v", res)
 	}
-	res, _ = search.SearchReferences(ctx, id, "alice", chatref.ReferenceSearchQuery{Lane: "github", Query: "repo:x/y"})
-	if res.Error == nil || res.Error.Reason != gitref.GitHubInvalid || string(res.Error.Code) != "github_qualifier_scoped" || res.Error.Params["qualifier"] != "repo" || len(res.Items.([]hostingapi.GitHubItem)) != 0 {
-		t.Fatalf("lane error: %+v", res)
+	if len(gh.Queries) == 0 || !strings.HasPrefix(gh.Queries[len(gh.Queries)-1], "repo:acme/web ") {
+		t.Fatalf("scoped to session repo: %v", gh.Queries)
+	}
+	res, err = search.SearchReferences(ctx, id, "alice", chatref.ReferenceSearchQuery{Lane: "github", Query: "repo:x/y"})
+	items, ok = res.Items.([]hostingapi.GitHubItem)
+	if err != nil || !ok || res.Error == nil || res.Error.Reason != gitref.GitHubInvalid || string(res.Error.Code) != "github_qualifier_scoped" || res.Error.Params["qualifier"] != "repo" || len(items) != 0 {
+		t.Fatalf("lane error: %+v %v", res, err)
 	}
 	gh.Mu.Lock()
 	gh.Handler = func(w http.ResponseWriter, r *http.Request) bool {
@@ -387,10 +411,38 @@ func TestSearchReferences(t *testing.T) {
 		return true
 	}
 	gh.Mu.Unlock()
-	res, _ = search.SearchReferences(ctx, id, "alice", chatref.ReferenceSearchQuery{Lane: "github", Query: "acme/web#55"})
-	if res.Error == nil || res.Error.Reason != gitref.GitHubRateLimited || string(res.Error.Code) != "github_rate_limited" ||
+	res, err = search.SearchReferences(ctx, id, "alice", chatref.ReferenceSearchQuery{Lane: "github", Query: "acme/web#55"})
+	if err != nil || res.Error == nil || res.Error.Reason != gitref.GitHubRateLimited || string(res.Error.Code) != "github_rate_limited" ||
 		res.Error.ID != "Reference.GitHubRateLimited" || res.Error.Kind != apperr.KindResourceExhausted || res.Error.RetryAfterMs != 3000 {
 		t.Fatalf("rate limited: %+v", res.Error)
+	}
+}
+
+func assertSessionConversations(t *testing.T, search chatref.ReferenceSearcher, id string) {
+	t.Helper()
+	for _, tc := range []struct {
+		q                 string
+		page, count, next int
+		first             string
+	}{
+		{"登录", 0, 20, 2, "s00"},
+		{"登录", 2, 2, 0, "s20"},
+		{"%", 0, 1, 0, "pct"},
+		{"", 0, 20, 2, ""},
+	} {
+		res, err := search.SearchReferences(t.Context(), id, "alice", chatref.ReferenceSearchQuery{Lane: "conversation", Query: tc.q, Page: tc.page})
+		if !checkReferenceLane(t, "conversation", res, err) {
+			continue
+		}
+		items, ok := res.Items.([]chatref.ConversationCandidate)
+		if !ok || len(items) != tc.count || res.NextPage != tc.next || (tc.first != "" && items[0].Target != tc.first) {
+			t.Fatalf("conversation search %+v: %+v", tc, res)
+		}
+		for _, it := range items {
+			if it.Kind != "conversation" || it.Target == id || it.Target == "bob1" {
+				t.Fatalf("unexpected candidate %+v", it)
+			}
+		}
 	}
 }
 
@@ -412,28 +464,52 @@ func TestConversationReferencesArePinnedOnlyOnExplicitSend(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _, _ = conversation.Close(context.Background(), view.ID, "alice") })
-	if _, err = conversation.SendWithReferences(view.ID, "alice", "x", nil, []chatref.ReferenceInput{{Kind: "conversation", Target: "bobs-or-missing"}}); err == nil {
-		t.Fatal("foreign reference accepted")
+	_, err = conversation.SendWithReferences(view.ID, "alice", "x", nil, []chatref.ReferenceInput{{Kind: "conversation", Target: "bobs-or-missing"}})
+	withConversation, withGitHub := plugintest.Selected("reference/conversation"), plugintest.Selected("reference/github")
+	if withConversation {
+		requireReferenceError(t, err, "reference_session_not_found")
+	} else {
+		requireReferenceError(t, err, "reference_kind_invalid")
 	}
 	if msgs, err := conversation.Messages(view.ID, "alice"); err != nil || len(msgs) > 0 {
 		t.Fatalf("unexpected messages %v: %v", msgs, err)
 	}
-	if _, err = conversation.SendWithReferences(view.ID, "alice", "", nil, []chatref.ReferenceInput{{Kind: "conversation", Target: "older"}, {Kind: "github_pr", Target: "acme/web#7"}}); err != nil {
+	var inputs []chatref.ReferenceInput
+	if withConversation {
+		inputs = append(inputs, chatref.ReferenceInput{Kind: "conversation", Target: "older"})
+	}
+	if withGitHub {
+		inputs = append(inputs, chatref.ReferenceInput{Kind: "github_pr", Target: "acme/web#7"})
+	}
+	if len(inputs) == 0 {
+		return
+	}
+	if _, err = conversation.SendWithReferences(view.ID, "alice", "", nil, inputs); err != nil {
 		t.Fatal(err)
 	}
 	var msgs []conversationschema.ConversationMessage
 	waitFor(t, "first turn", func() bool {
 		msgs, _ = conversation.Messages(view.ID, "alice")
-		return len(msgs) > 0 && len(msgs[0].References) == 2
+		return len(msgs) > 0 && len(msgs[0].References) == len(inputs)
 	})
-	if msgs[0].References[0].Anchor != "y1" || msgs[0].References[1].Access != chatref.ReferenceAccessOK {
-		t.Fatalf("pinned refs: %+v", msgs[0].References)
+	pinned := msgs[0].References
+	if withConversation && (pinned[0].Kind != "conversation" || pinned[0].Anchor != "y1") {
+		t.Fatalf("conversation pin: %+v", pinned)
+	}
+	if last := pinned[len(pinned)-1]; withGitHub && (last.Kind != chatref.ReferenceKindGitHubPR || last.Access != chatref.ReferenceAccessOK) {
+		t.Fatalf("GitHub pin: %+v", pinned)
 	}
 	waitFor(t, "prompt", func() bool {
 		gate.mu.Lock()
 		defer gate.mu.Unlock()
-		return len(gate.prompts) == 1 && strings.Contains(gate.prompts[0], "保留圆角") && !strings.Contains(gate.prompts[0], "（见引用）")
+		return len(gate.prompts) == 1
 	})
+	gate.mu.Lock()
+	defer gate.mu.Unlock()
+	prompt := gate.prompts[0]
+	if strings.Contains(prompt, "保留圆角") != withConversation || strings.Contains(prompt, "gh pr view 7 -R acme/web") != withGitHub || strings.Contains(prompt, "（见引用）") {
+		t.Fatalf("unexpected reference prompt: %s", prompt)
+	}
 }
 
 func TestSearchLaunchReferences(t *testing.T) {
@@ -444,26 +520,12 @@ func TestSearchLaunchReferences(t *testing.T) {
 	if err := db.Create(&conversationschema.Conversation{ID: "bob1", UserID: "bob", Title: "bob 的", Status: sessionstate.Closed}).Error; err != nil {
 		t.Fatal(err)
 	}
-	res, err := search.SearchLaunchReferences(ctx, "alice", "agentA", nil, chatref.ReferenceSearchQuery{Lane: "conversation"})
-	items := res.Items.([]chatref.ConversationCandidate)
-	if err != nil || len(items) != 1 || items[0].Target != id {
-		t.Fatalf("launch conversation lane lists every own session: %+v %v", items, err)
-	}
-	res, _ = search.SearchLaunchReferences(ctx, "alice", "agentA", nil, chatref.ReferenceSearchQuery{Lane: "github", Query: "bug"})
-	if res.Source != "none" || res.Hint != referenceHintNoRepo {
-		t.Fatalf("no repos picked: %+v", res)
-	}
+	assertLaunchConversations(t, search, nil, id)
 	var p repositorytest.Row
 	if err := repositorytest.First(db.Where("name = ?", "web"), &p); err != nil {
 		t.Fatal(err)
 	}
-	res, err = search.SearchLaunchReferences(ctx, "alice", "agentA", []string{" " + p.ID, ""}, chatref.ReferenceSearchQuery{Lane: "github", Query: "bug"})
-	if err != nil || res.Error != nil || res.Source != "search" {
-		t.Fatalf("picked repo: %+v %v", res, err)
-	}
-	if q := gh.Queries[len(gh.Queries)-1]; !strings.HasPrefix(q, "repo:acme/web ") {
-		t.Fatalf("scoped to picked repo: %q", q)
-	}
+	assertLaunchGitHub(t, search, gh, []string{" " + p.ID, ""})
 	if _, err := search.SearchLaunchReferences(ctx, "alice", "agentA", []string{"missing"}, chatref.ReferenceSearchQuery{Lane: "github"}); err == nil {
 		t.Fatal("unknown repository accepted")
 	}

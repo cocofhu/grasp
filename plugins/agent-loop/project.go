@@ -49,9 +49,7 @@ func (o Outputs) Connect(b Bindings) error {
 		b.References = chatref.Unavailable()
 	}
 	p.refs.UseReferences(b.References)
-	p.reader.UseReferences(b.References)
 	p.in.MCP.AddScopeSource(p.access.Scope)
-	p.in.MCP.SetReferenceReader(p.reader)
 	p.bindings = &b
 	return nil
 }

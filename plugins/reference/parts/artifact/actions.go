@@ -109,24 +109,47 @@ func artifactReadError(l i18n.Tag, err error) error {
 	return errors.New(i18n.Text(l, referencemsg.ReferenceArtifactUnreadable, nil))
 }
 
+var errInvalidArtifact = fmt.Errorf("invalid artifact reference: %w", attachments.ErrReferenceNotFound)
+
+// pinnedFile checks current visibility, but never substitutes the current
+// revision for the one chosen when the reference was prepared.
+func pinnedFile(ctx context.Context, artifacts attachments.ReferenceReader, ref chatref.Reference) (attachments.FileRef, error) {
+	revision, err := strconv.Atoi(ref.Anchor)
+	if ref.Kind != chatref.ReferenceKindArtifact || ref.Target == "" || ref.UserID == "" || err != nil || revision < 1 {
+		return attachments.FileRef{}, errInvalidArtifact
+	}
+	if _, err := artifacts.ArtifactReferenceRecord(ctx, ref.UserID, ref.Target); err != nil {
+		return attachments.FileRef{}, err
+	}
+	return attachments.FileRef{ID: ref.Target, Revision: revision}, nil
+}
+
+func inlinesExcerpt(kind string) bool {
+	switch attachments.ArtifactKind(kind) {
+	case attachments.ArtifactKindText, attachments.ArtifactKindMarkdown, attachments.ArtifactKindJSON, attachments.ArtifactKindYAML, attachments.ArtifactKindHTML:
+		return true
+	} //exhaustive:ignore Only these text formats supply an inline excerpt.
+	return false
+}
+
 func readArtifact(ctx context.Context, artifacts attachments.ReferenceAccess, req chatref.ReferenceReadRequest) (message.ConversationHistoryPage, error) {
 	l, ref := req.Page.Language, req.Reference
 	page := message.ConversationHistoryPage{Ref: ref.ID, HistoryVersion: ref.Anchor, Messages: []message.ConversationHistoryMessage{}}
-	revision, err := chatref.ArtifactRevision(l, ref)
-	if err != nil {
-		return page, err
+	pin, err := pinnedFile(ctx, artifacts, ref)
+	if errors.Is(err, errInvalidArtifact) {
+		return page, errors.New(i18n.Text(l, referencemsg.ReferenceArtifactInvalid, nil))
 	}
-	if _, err := artifacts.ArtifactReferenceRecord(ctx, ref.UserID, ref.Target); err != nil {
+	if err != nil {
 		return page, artifactReadError(l, err)
 	}
-	file, err := artifacts.OpenFile(ctx, attachments.FileRef{ID: ref.Target, Revision: revision})
+	file, err := artifacts.OpenFile(ctx, pin)
 	if err != nil {
 		return page, artifactReadError(l, err)
 	}
 	defer func() { _ = file.Reader.Close() }()
 	page.Artifact = &message.ReferenceArtifact{Name: file.Artifact.Name, Kind: file.Artifact.Kind, MIMEType: file.MimeType,
-		Revision: revision, Download: artifactDownload(ref.ID)}
-	if chatref.InlinesArtifactExcerpt(file.Artifact.Kind) {
+		Revision: pin.Revision, Download: artifactDownload(ref.ID)}
+	if inlinesExcerpt(file.Artifact.Kind) {
 		data, err := io.ReadAll(io.LimitReader(file.Reader, artifactExcerptBytes+1))
 		if err != nil {
 			return page, errors.New(i18n.Text(l, referencemsg.ReferenceArtifactUnreadable, nil))
@@ -171,5 +194,9 @@ func Install(in Inputs) ([]api.Contribution, error) {
 	if artifacts == nil {
 		return nil, errors.New("missing artifact reader")
 	}
-	return []api.Contribution{{Help: readHelp, Kind: chatref.ReferenceKindArtifact, Entry: source.New(artifactActions(artifacts))}}, nil
+	entry := source.New(artifactActions(artifacts))
+	entry.File = func(ctx context.Context, ref chatref.Reference) (attachments.FileRef, error) {
+		return pinnedFile(ctx, artifacts, ref)
+	}
+	return []api.Contribution{{Help: readHelp, Kind: chatref.ReferenceKindArtifact, Entry: entry}}, nil
 }

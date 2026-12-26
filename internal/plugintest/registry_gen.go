@@ -44,6 +44,9 @@ func (n *NodeInputs) applyDefaults(capability string, value any) {
 	if capability == "agent-loop.project" && n.For_feature_reference.Project == nil {
 		setNodeDefault(&n.For_feature_reference.Project, value)
 	}
+	if capability == "agent-loop.attached-reference" && n.For_feature_reference.LookupAttached == nil {
+		setNodeDefault(&n.For_feature_reference.LookupAttached, value)
+	}
 	if capability == "agent-loop.project" && n.For_part_reference_0_conversation.Project == nil {
 		setNodeDefault(&n.For_part_reference_0_conversation.Project, value)
 	}
@@ -63,6 +66,9 @@ func (n *NodeInputs) validate() error {
 	}
 	if registry.IsNil(n.For_feature_reference.Project) {
 		return fmt.Errorf("missing NodeInputs.For_feature_reference.Project for plugins/reference.Inputs.Project")
+	}
+	if registry.IsNil(n.For_feature_reference.LookupAttached) {
+		return fmt.Errorf("missing NodeInputs.For_feature_reference.LookupAttached for plugins/reference.Inputs.LookupAttached")
 	}
 	if registry.IsNil(n.For_part_reference_0_conversation.Project) {
 		return fmt.Errorf("missing NodeInputs.For_part_reference_0_conversation.Project for plugins/reference/parts/conversation.Inputs.Project")
@@ -121,8 +127,9 @@ func loadFeatures(host *registry.Host, boot config.Bootstrap, out services, resu
 			return fmt.Errorf("artifact.Outputs.Provider is nil")
 		}
 		feature_referenceIn := feature_reference.Inputs{
-			Repositories: out.Projects.Repositories,
-			Project:      result.inputs.For_feature_reference.Project,
+			Repositories:   out.Projects.Repositories,
+			Project:        result.inputs.For_feature_reference.Project,
+			LookupAttached: result.inputs.For_feature_reference.LookupAttached,
 		}
 		part_reference_0_conversationItems, err := part_reference_0_conversation.Install(part_reference_0_conversation.Inputs{
 			DB:      out.Storage.DB,
@@ -153,6 +160,9 @@ func loadFeatures(host *registry.Host, boot config.Bootstrap, out services, resu
 		}
 		if registry.IsNil(feature_referenceOut.Search) {
 			return fmt.Errorf("reference.Outputs.Search is nil")
+		}
+		if registry.IsNil(feature_referenceOut.Reader) {
+			return fmt.Errorf("reference.Outputs.Reader is nil")
 		}
 		if registry.IsNil(feature_referenceOut.References) {
 			return fmt.Errorf("reference.Outputs.References is nil")

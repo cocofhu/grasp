@@ -118,7 +118,6 @@ func TestDeselectedToolsAreUnavailableEvenWithAnExplicitGrant(t *testing.T) {
 	h := newToolHost(&memStore{})
 	id := "profile"
 	token := grantScope(h, id)
-	h.SetReferenceReader(&referenceFake{})
 	for owner, names := range map[string][]string{
 		"reference": {"read_reference"},
 		"artifact":  {"read_artifact", "list_artifacts", "write_artifact", "pin_artifact", "send_artifact", "upload_file_artifact", "upload_image_artifact", "send_file"},

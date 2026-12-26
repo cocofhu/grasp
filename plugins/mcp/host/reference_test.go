@@ -20,25 +20,24 @@ type referenceFake struct {
 	calls int
 }
 
-func (f *referenceFake) LookupAttached(_ context.Context, _ i18n.Tag, sessionID, refID string) (chatref.Attached, error) {
+func (f *referenceFake) ReadAttached(_ context.Context, sessionID, refID string, req message.ConversationHistoryRequest) (message.ConversationHistoryPage, error) {
 	f.calls++
-	f.sessionID, f.refID = sessionID, refID
-	return chatref.Attached{Read: func(_ context.Context, req message.ConversationHistoryRequest) (message.ConversationHistoryPage, error) {
-		f.req = req
-		return message.ConversationHistoryPage{ConversationID: "other", Ref: refID, Messages: []message.ConversationHistoryMessage{{ID: "m1", Role: "user", Content: "登录重构要求"}}}, f.err
-	}}, nil
+	f.sessionID, f.refID, f.req = sessionID, refID, req
+	return message.ConversationHistoryPage{ConversationID: "other", Ref: refID, Messages: []message.ConversationHistoryMessage{{ID: "m1", Role: "user", Content: "登录重构要求"}}}, f.err
 }
 
 func TestReadReferenceAuthorizesAndValidates(t *testing.T) {
 	plugintest.Requires(t, "reference")
-	h := newToolHost(&memStore{})
+	h := newToolHostWithReferences(&memStore{}, nil, nil, nil)
 	token := grantScope(h, "current")
 	h.SetActiveSession("current", capsHistory)
 	if text, failed := h.runTool(t.Context(), "current", token, "read_reference", map[string]any{"ref": "ref-1"}); !failed || !strings.Contains(text, "unavailable") {
 		t.Fatalf("missing reader must fail: %s", text)
 	}
 	f := &referenceFake{}
-	h.SetReferenceReader(f)
+	h = newToolHostWithReferences(&memStore{}, nil, nil, f)
+	token = grantScope(h, "current")
+	h.SetActiveSession("current", capsHistory)
 	for _, tc := range []struct {
 		name  string
 		token string
@@ -49,6 +48,8 @@ func TestReadReferenceAuthorizesAndValidates(t *testing.T) {
 		{"non-text ref", token, map[string]any{"ref": 3}},
 		{"non-text cursor", token, map[string]any{"ref": "ref-1", "cursor": false}},
 		{"session selector", token, map[string]any{"ref": "ref-1", "sessionId": "x"}},
+		{"source override", token, map[string]any{"ref": "ref-1", "kind": "artifact"}},
+		{"revision override", token, map[string]any{"ref": "ref-1", "revision": 2}},
 		{"unknown view", token, map[string]any{"ref": "ref-1", "view": "all"}},
 		{"limit too large", token, map[string]any{"ref": "ref-1", "limit": 51}},
 		{"negative limit", token, map[string]any{"ref": "ref-1", "limit": -2}},
@@ -81,7 +82,7 @@ func TestReadReferenceAuthorizesAndValidates(t *testing.T) {
 
 func TestReadReferenceAlwaysListedForConversation(t *testing.T) {
 	plugintest.Requires(t, "reference")
-	h := newToolHost(&memStore{})
+	h := newToolHostWithReferences(&memStore{}, nil, &conversationHistoryFake{}, nil)
 	grantScope(h, "current")
 	h.SetActiveSession("current", capsHistory)
 	listed := func() bool {
@@ -95,13 +96,18 @@ func TestReadReferenceAlwaysListedForConversation(t *testing.T) {
 	if listed() {
 		t.Fatal("history-only provider cannot read references")
 	}
-	h.SetReferenceReader(&referenceFake{})
+	h = newToolHost(&memStore{})
+	token := grantScope(h, "current")
+	h.SetActiveSession("current", capsHistory)
 	if !listed() {
 		t.Fatal("read_reference must be listed before the first @")
 	}
 	h.SetActiveSession("current", nil)
 	if listed() {
 		t.Fatal("revoked access")
+	}
+	if text, failed := h.runTool(t.Context(), "current", token, "read_reference", map[string]any{"ref": "ref-1"}); !failed {
+		t.Fatalf("direct call after revocation: %s", text)
 	}
 	grantScope(h, "idle")
 	for _, tool := range h.listedTools("idle") {
@@ -116,10 +122,9 @@ func TestReadReferenceAlwaysListedForConversation(t *testing.T) {
 
 func TestHistoryToolsUseEnglish(t *testing.T) {
 	f := &referenceFake{}
-	h := newToolHostWithHistory(&memStore{}, &f.conversationHistoryFake)
+	h := newToolHostWithReferences(&memStore{}, nil, &f.conversationHistoryFake, f)
 	sessionID := message.IDPrefix + "en"
 	token := grantScope(h, sessionID)
-	h.SetReferenceReader(f)
 	h.SetActiveSession(sessionID, capsHistory)
 	if _, failed := h.runTool(t.Context(), sessionID, token, "get_history", nil); failed || f.req.Language != i18n.EN {
 		t.Fatalf("get_history language = %q", f.req.Language)
@@ -176,44 +181,4 @@ func TestHistoryDiscoveryFollowsGrants(t *testing.T) {
 			}
 		}
 	}
-}
-
-type pinnedArtifactReader struct {
-	referenceFake
-	language i18n.Tag
-}
-
-func (r *pinnedArtifactReader) LookupAttached(_ context.Context, l i18n.Tag, sessionID, refID string) (chatref.Attached, error) {
-	r.calls++
-	r.language, r.sessionID, r.refID = l, sessionID, refID
-	return chatref.Attached{Reference: chatref.Reference{Target: "artifact-id", Anchor: "4"}}, nil
-}
-
-func TestLookupAttachedUsesLiveDestinationAndPinnedRevision(t *testing.T) {
-	h := newToolHost(&memStore{})
-	token := grantScope(h, "destination")
-	if ref, err := h.LookupAttached(t.Context(), "destination", token, "ref-1"); err == nil || ref.Target != "" || ref.Anchor != "" {
-		t.Fatalf("reader without artifact support returned %q, %q, %v", ref.Target, ref.Anchor, err)
-	}
-
-	reader := &pinnedArtifactReader{}
-	h.SetReferenceReader(reader)
-	assertDenied := func(callToken string) {
-		t.Helper()
-		calls := reader.calls
-		ref, err := h.LookupAttached(t.Context(), "destination", callToken, "ref-1")
-		if !errors.Is(err, ErrUnauthorized) || ref.Target != "" || ref.Anchor != "" || reader.calls != calls {
-			t.Fatalf("unauthorized resolution returned %q, %q, %v, provider calls=%d", ref.Target, ref.Anchor, err, reader.calls)
-		}
-	}
-	assertDenied(grantScope(h, "other"))
-	ref, err := h.LookupAttached(t.Context(), "destination", token, "ref-1")
-	if err != nil || ref.Target != "artifact-id" || ref.Anchor != "4" {
-		t.Fatalf("pinned revision: %q, %q, %v", ref.Target, ref.Anchor, err)
-	}
-	if reader.calls != 1 || reader.sessionID != "destination" || reader.refID != "ref-1" || reader.language != i18n.EN {
-		t.Fatalf("unexpected request: %+v", reader)
-	}
-	endScope(h, "destination")
-	assertDenied(token)
 }

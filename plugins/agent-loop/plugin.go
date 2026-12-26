@@ -50,10 +50,11 @@ type Inputs struct {
 }
 
 type Outputs struct {
-	Project       *Project `cap:"agent-loop.project"`
-	SessionSource mcp.SessionSource
-	GetHistory    toolapi.Handler `cap:"agent-loop.get-history"`
-	Issues        *preview.Issues `cap:"agent-loop.issues"`
+	Project        *Project `cap:"agent-loop.project"`
+	SessionSource  mcp.SessionSource
+	LookupAttached chatref.AttachmentLookup `cap:"agent-loop.attached-reference"`
+	GetHistory     toolapi.Handler          `cap:"agent-loop.get-history"`
+	Issues         *preview.Issues          `cap:"agent-loop.issues"`
 }
 
 func Register(_ registry.Env, in Inputs) (Outputs, error) {
@@ -68,10 +69,11 @@ func Register(_ registry.Env, in Inputs) (Outputs, error) {
 	}
 	reader := history.New(in.ExecutionRecords.Active, access.History)
 	return Outputs{
-		Project:       &Project{in: in, previewPolicy: policy, refs: refs, reader: reader, access: access},
-		SessionSource: access.Capabilities,
-		GetHistory:    history.GetHistory(in.MCP.RequireSession, reader.ReadConversationHistory),
-		Issues:        preview.NewIssues(in.DB, in.Blobs),
+		Project:        &Project{in: in, previewPolicy: policy, refs: refs, reader: reader, access: access},
+		SessionSource:  access.Capabilities,
+		LookupAttached: reader.LookupAttached,
+		GetHistory:     history.GetHistory(in.MCP.RequireSession, reader.ReadConversationHistory),
+		Issues:         preview.NewIssues(in.DB, in.Blobs),
 	}, nil
 }
 

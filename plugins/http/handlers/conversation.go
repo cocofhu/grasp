@@ -15,7 +15,6 @@ import (
 	conversationcodes "github.com/cocofhu/grasp/plugins/conversation/api/errcodes"
 	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/attachments"
-	"github.com/cocofhu/grasp/plugins/conversation/records/api/chatref"
 	"github.com/cocofhu/grasp/plugins/http/handlers/internal/chatsocket"
 	auth "github.com/cocofhu/grasp/plugins/identity/accounts/httpapi"
 	mcp "github.com/cocofhu/grasp/plugins/mcp/host"
@@ -279,19 +278,6 @@ func (h *Handlers) GetConversationEnv(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusOK, rows)
-}
-
-// ResolveReferenceSearch provides the authenticated subject and scoped reader.
-func (h *Handlers) ResolveReferenceSearch(c *gin.Context) (string, chatref.ReferenceSearcher, func(*gin.Context, error)) {
-	user, ok := h.conversationReady(c)
-	if !ok {
-		return "", nil, nil
-	}
-	if h.ConversationRefs == nil {
-		writeError(c, apperr.New(http.StatusServiceUnavailable, conversationcodes.ConversationUnavailable, "conversation unavailable", nil))
-		return "", nil, nil
-	}
-	return user, h.ConversationRefs, writeError
 }
 
 // StartConversationTurn handles POST /api/conversations/:id/turns.

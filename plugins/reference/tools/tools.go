@@ -9,41 +9,49 @@ import (
 
 	"github.com/cocofhu/grasp/kernel/i18n"
 	toolapi "github.com/cocofhu/grasp/plugins/agent/api/tool"
-	mcpapi "github.com/cocofhu/grasp/plugins/mcp/api"
+	toolregistry "github.com/cocofhu/grasp/plugins/mcp/api"
 	referencemsg "github.com/cocofhu/grasp/plugins/reference/messages"
 )
 
 type Host interface {
-	LookupAttached(context.Context, string, string, string) (mcpapi.Attached, error)
+	RequireSession(sessionID, token string) error
 }
 
-type Inputs struct{ ReadHelp referencemsg.ReadHelp }
+type Inputs struct {
+	Reader   toolregistry.ReferenceReader `cap:"reference.reader"`
+	ReadHelp referencemsg.ReadHelp
+}
 
 func Bind(host Host, in Inputs) []toolapi.Tool {
-	return []toolapi.Tool{
-		{Name: "read_reference", OmitBody: "reference", Group: toolapi.Conversation, Call: readReference(host),
-			Metadata: func(l i18n.Tag) map[string]any { return declareReadReference(l, in.ReadHelp) }},
+	tool := toolapi.Tool{Name: "read_reference", OmitBody: "reference", Group: toolapi.Conversation}
+	if in.Reader == nil {
+		tool.Call = func(context.Context, toolapi.Invocation) (string, bool) {
+			return "read_reference failed: " + i18n.Text(i18n.EN, referencemsg.ToolReferenceUnavailable, nil), true
+		}
+	} else {
+		tool.Metadata = func(l i18n.Tag) map[string]any { return declareReadReference(l, in.ReadHelp) }
+		tool.Call = readReference(host, in.Reader)
 	}
+	return []toolapi.Tool{tool}
 }
 
-func readReference(host Host) toolapi.Handler {
+func readReference(host Host, reader toolregistry.ReferenceReader) toolapi.Handler {
 	return func(ctx context.Context, call toolapi.Invocation) (string, bool) {
 		const failure = "read_reference failed: "
 		ref, _ := call.Arguments["ref"].(string)
 		if strings.TrimSpace(ref) == "" {
 			return failure + "ref is required", true
 		}
-		req, err := mcpapi.ParseReferencePage(call.Arguments)
+		req, err := toolregistry.ParseReferencePage(call.Arguments)
 		if err != nil {
 			return failure + i18n.Message(i18n.EN, err), true
 		}
-		attached, err := host.LookupAttached(ctx, call.SessionID, call.Token, ref)
-		if err != nil {
+		if err := host.RequireSession(call.SessionID, call.Token); err != nil {
 			return failure + i18n.Message(i18n.EN, err), true
 		}
-		page, err := attached.Read(ctx, req)
+		page, err := reader.ReadAttached(ctx, call.SessionID, ref, req)
 		if err != nil {
-			var hint *mcpapi.ReferenceHintError
+			var hint *toolregistry.ReferenceHintError
 			if errors.As(err, &hint) {
 				return hint.Hint, false
 			}

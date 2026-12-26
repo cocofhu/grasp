@@ -176,15 +176,18 @@ func historyToolErrors(t *testing.T, l i18n.Tag, svc *history.Service, db *gorm.
 	var out []string
 	_, err := (&history.Service{}).ReadConversationHistory(t.Context(), "x", messageapi.ConversationHistoryRequest{Language: l})
 	out = append(out, err.Error())
-	_, err = chatref.ArtifactRevision(l, chatref.Reference{})
-	out = append(out, err.Error())
-	_, err = plugintest.References(t, db).Read(t.Context(), chatref.ReferenceReadRequest{
-		Reference: chatref.Reference{Kind: chatref.ReferenceKindArtifact, Target: "missing", UserID: "alice", Anchor: "1"},
-		Page:      messageapi.ConversationHistoryRequest{Language: l},
+	reader := plugintest.WithHistory(t, db, plugintest.NodeInputs{}, svc).Reader()
+	seedConversationMessages(t, db, "current-generation", time.Now(), conversationschema.ConversationMessage{
+		ID: "invalid", Role: messageapi.ConversationMessageRoleUser,
+		References: []chatref.Reference{{ID: "ref-invalid", Kind: chatref.ReferenceKindArtifact, Target: "missing"}},
 	})
-	out = append(out, err.Error())
-	_, err = readAttachedReference(svc, t.Context(), "current-generation", "ref-x", messageapi.ConversationHistoryRequest{View: "summary", Language: l})
-	out = append(out, err.Error())
+	for _, id := range []string{"ref-invalid", "ref-a", "ref-x"} {
+		_, err = reader.ReadAttached(t.Context(), "current-generation", id, messageapi.ConversationHistoryRequest{View: "summary", Language: l})
+		if err == nil {
+			t.Fatalf("unexpectedly read %s", id)
+		}
+		out = append(out, err.Error())
+	}
 	return out
 }
 

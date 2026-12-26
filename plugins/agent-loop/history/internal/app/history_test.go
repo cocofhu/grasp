@@ -13,7 +13,6 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/cocofhu/grasp/internal/databasetest"
-	"github.com/cocofhu/grasp/internal/plugintest"
 	"github.com/cocofhu/grasp/kernel/i18n"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/chatref"
 	messageapi "github.com/cocofhu/grasp/plugins/conversation/records/api/message"
@@ -47,7 +46,6 @@ func conversationHistoryFixture(t *testing.T) (*ConversationHistoryService, *gor
 	svc := New(storage.NewRecords(db), func(_ context.Context, sessionID string) (sandboxapi.SessionBinding, bool) {
 		return binding, sessionID == session.ID
 	})
-	plugintest.UseReferences(t, db, svc)
 	return svc, db, binding
 }
 

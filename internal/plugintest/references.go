@@ -36,6 +36,7 @@ type capabilities struct {
 }
 
 type conversationReads interface {
+	LookupAttached(context.Context, i18n.Tag, string, string) (chatref.Reference, error)
 	ReadConversationReference(context.Context, string, chatref.Reference, message.ConversationHistoryRequest) (message.ConversationHistoryPage, error)
 }
 
@@ -125,6 +126,17 @@ func (a Assembly) Searcher() chatref.ReferenceSearcher {
 	return search
 }
 
+// Reader returns the installed handle-based reader, if selected.
+func (a Assembly) Reader() chatref.AttachedReader {
+	reader, _ := a.References.(chatref.AttachedReader)
+	return reader
+}
+
+// UseAttachmentLookup supplies a live destination for reference tests.
+func (n *NodeInputs) UseAttachmentLookup(lookup chatref.AttachmentLookup) {
+	n.applyDefaults("agent-loop.attached-reference", lookup)
+}
+
 func projectOutputs(db *gorm.DB, c capabilities) (services, runtimePlugins) {
 	if c.scopes == nil {
 		c.scopes = unavailableScopes{}
@@ -161,6 +173,7 @@ func projectOutputs(db *gorm.DB, c capabilities) (services, runtimePlugins) {
 	// installed reference sources. Explicit per-consumer inputs win.
 	runtime.inputs.applyDefaults("sandbox.manager", func() *gateway.Manager { return &gateway.Manager{} })
 	runtime.inputs.applyDefaults("mcp.preview-desktop", func(previewtypes.Desktop) (func(), error) { return func() {}, nil })
+	runtime.inputs.UseAttachmentLookup(c.reads.LookupAttached)
 	runtime.inputs.UseProject(testProject{history: conversationReader{c.reads, c.summary}, scopes: c.scopes})
 	return out, runtime
 }
@@ -188,9 +201,6 @@ func useReferences(t testing.TB, db *gorm.DB, c capabilities, users ...Reference
 		if r, ok := user.(chatref.ReferenceScopes); ok {
 			c.scopes = r
 		}
-		if r, ok := user.(conversationReads); ok {
-			c.reads = r
-		}
 		if r, ok := user.(conversationSummary); ok {
 			c.summary = r
 		}
@@ -203,11 +213,11 @@ func useReferences(t testing.TB, db *gorm.DB, c capabilities, users ...Reference
 	return plugins
 }
 
-// References builds the reference service of the default plugin selection
-// from db alone.
-func References(t testing.TB, db *gorm.DB) chatref.ReferenceService {
+// WithHistory binds the active transcript as the attachment lookup and
+// conversation content reader without giving history the source registry.
+func WithHistory(t testing.TB, db *gorm.DB, inputs NodeInputs, history conversationReads, users ...ReferenceUser) Assembly {
 	t.Helper()
-	return Assemble(t, db).references()
+	return useReferences(t, db, capabilities{inputs: inputs, reads: history}, users...)
 }
 
 func (a Assembly) references() chatref.ReferenceService {
@@ -230,6 +240,10 @@ func Selected(name string) bool { return selectedPlugins[name] }
 
 // unavailableHistory stands in for services a test does not use.
 type unavailableHistory struct{}
+
+func (unavailableHistory) LookupAttached(context.Context, i18n.Tag, string, string) (chatref.Reference, error) {
+	return chatref.Reference{}, conversationapi.ErrReferenceTargetNotFound
+}
 
 func (unavailableHistory) ReadConversationReference(context.Context, string, chatref.Reference, message.ConversationHistoryRequest) (message.ConversationHistoryPage, error) {
 	return message.ConversationHistoryPage{}, errors.New("conversation history is not part of this test")

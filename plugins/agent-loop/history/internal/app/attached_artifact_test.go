@@ -17,14 +17,13 @@ func TestArtifactReferenceMustBelongToThisChatAndContext(t *testing.T) {
 	saved := conversationschema.ConversationMessage{ID: "request", SessionID: sb.SessionID, Role: messageapi.ConversationMessageRoleUser,
 		References: []chatref.Reference{
 			{ID: "ref_%", Kind: chatref.ReferenceKindArtifact, Target: "file", Anchor: "4"},
-			{ID: "invalid", Kind: chatref.ReferenceKindArtifact, Target: "file", Anchor: "0"},
 		}}
 	if err := db.Create(&saved).Error; err != nil {
 		t.Fatal(err)
 	}
 	ref, err := svc.LookupAttached(t.Context(), i18n.EN, sb.SessionID, "ref_%")
-	if err != nil || ref.Target != "file" || ref.Anchor != "4" {
-		t.Fatalf("resolved %+v: %v", ref.Reference, err)
+	if err != nil || ref.Target != "file" || ref.Anchor != "4" || ref.UserID != sb.UserID || ref.Kind != chatref.ReferenceKindArtifact {
+		t.Fatalf("resolved %+v: %v", ref, err)
 	}
 	for _, key := range []string{"", "ref", "missing"} {
 		if _, err := svc.LookupAttached(t.Context(), i18n.EN, sb.SessionID, key); !errors.Is(err, recordsapi.ErrReferenceTargetNotFound) {
@@ -47,7 +46,7 @@ func TestArtifactReferenceLookupHidesStorageErrors(t *testing.T) {
 		}
 		want := i18n.Text(i18n.EN, conversationmsg.HistoryUnavailable, nil)
 		ref, err := svc.LookupAttached(t.Context(), i18n.EN, sb.SessionID, "ref")
-		if err == nil || err.Error() != want || ref.Target != "" || ref.Read != nil {
+		if err == nil || err.Error() != want || ref != (chatref.Reference{}) {
 			t.Errorf("lookup without %T: %q, %v", table, ref.Target, err)
 		}
 	}

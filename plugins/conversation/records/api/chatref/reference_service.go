@@ -8,6 +8,7 @@ import (
 	"github.com/cocofhu/grasp/kernel/i18n"
 	"github.com/cocofhu/grasp/plugins/code-hosting/api/gitref"
 	conversationcodes "github.com/cocofhu/grasp/plugins/conversation/api/errcodes"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/attachments"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/message"
 )
 
@@ -55,12 +56,20 @@ type ReferenceSearcher interface {
 	SearchLaunchReferences(context.Context, string, string, []string, ReferenceSearchQuery) (SearchResult, error)
 }
 
-// ReferenceService is the reference service used by core conversation endpoints.
+// AttachmentLookup resolves an exact user-message handle in the live destination context.
+type AttachmentLookup func(ctx context.Context, language i18n.Tag, sessionID, refID string) (Reference, error)
+
+// AttachedReader accepts only a destination and a saved handle. The selected
+// source authorizes the target and interprets the stored anchor on every call.
+type AttachedReader interface {
+	ReadAttached(ctx context.Context, sessionID, refID string, page message.ConversationHistoryRequest) (message.ConversationHistoryPage, error)
+	AttachedFile(ctx context.Context, sessionID, refID string) (attachments.FileRef, error)
+}
+
+// ReferenceService is the part of the reference plugin needed by the turn loop.
 type ReferenceService interface {
-	Search(context.Context, ReferenceScope, ReferenceSearchQuery) (SearchResult, error)
 	Prepare(context.Context, ReferenceScope, []ReferenceInput) ([]Reference, error)
 	Pin(context.Context, ReferenceScope, []Reference) []Reference
-	Read(context.Context, ReferenceReadRequest) (message.ConversationHistoryPage, error)
 	Describe(context.Context, ReferenceDisplayRequest) ReferenceDisplay
 }
 
@@ -69,10 +78,6 @@ type ReferenceService interface {
 func Unavailable() ReferenceService { return unavailableReferences{} }
 
 type unavailableReferences struct{}
-
-func (unavailableReferences) Search(context.Context, ReferenceScope, ReferenceSearchQuery) (SearchResult, error) {
-	return SearchResult{}, unavailableError()
-}
 
 func (unavailableReferences) Prepare(_ context.Context, _ ReferenceScope, inputs []ReferenceInput) ([]Reference, error) {
 	if len(inputs) == 0 {
@@ -85,21 +90,10 @@ func (unavailableReferences) Pin(_ context.Context, _ ReferenceScope, refs []Ref
 	return refs
 }
 
-func (unavailableReferences) Read(context.Context, ReferenceReadRequest) (message.ConversationHistoryPage, error) {
-	return message.ConversationHistoryPage{}, unavailableError()
-}
-
 func (unavailableReferences) Describe(context.Context, ReferenceDisplayRequest) ReferenceDisplay {
 	return ReferenceDisplay{}
 }
 
 func unavailableError() error {
 	return apperr.New(http.StatusBadRequest, conversationcodes.ReferenceScopeUnavailable, "reference scope unavailable", nil)
-}
-
-// Attached is the reference visible in the current session and context.
-// Read is bound to that exact reference and delegates to its installed source.
-type Attached struct {
-	Reference
-	Read func(context.Context, message.ConversationHistoryRequest) (message.ConversationHistoryPage, error)
 }

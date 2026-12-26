@@ -15,14 +15,18 @@ conversation. The `reference` module owns the
 | Provider | [`parts/github`](../parts/github/source/source.go) | Issues and pull requests share a search lane. Discussions have a dedicated lane. |
 | Provider | [`source/artifact`](../parts/artifact/source/source.go) | Artifact display, search, version pins and file reads come from the plugin's [`parts/artifact/actions.go`](../parts/artifact/actions.go) over the `attachments.ReferenceAccess` capability |
 | Consumer | [`reference`](../module.go) | Select the source, deduplicate, and assign local handles |
-| Consumer | `agent-loop/execution/session`, `agent-loop/history` and `http/handlers` | Validate caller scope and use the registered operations on the existing entrances |
-| Consumer | [`routes/routes.go`](../routes/routes.go) | Mount the selected endpoints and invoke the scoped reader with the authenticated subject |
-| Consumer | `mcp` | Authorize the current endpoint and pass the attached reference to the conversation reader |
-| Composition | `cmd/grasp` | Pass the project through the narrow interface declared by each selected part. Bind search, history and tool descriptions before starting node workers. |
+| Provider | [Agent Loop history](../../agent-loop/history/internal/app/history.go) | Check the live destination and find the handle on a user message in the current context |
+| Consumer | [Turn loop](../../agent-loop/execution/references/) | Prepare, pin and describe user selections |
+| Consumer | [HTTP routes](../routes/routes.go) | Scope searches to the authenticated subject and serve authorized file downloads |
+| Consumer | [Reference tools](../tools/tools.go) | Check the live MCP bearer and request a page by handle |
+| Composition | [Generated bindings](../../../cmd/grasp/plugins_gen.go) | Install only the selected sources and inject the resulting services into each entry point |
 
-The host passes each source its typed `Inputs` and collects the results in profile order. The [entry point](../plugin.go) returns `Outputs.References`, available to consumers through [chatref.ReferenceService](../../conversation/records/api/chatref/reference_service.go). Without the
-plugin, Agent Loop uses `chatref.Unavailable()`, a service that keeps plain conversations working and
-reports reference requests as unavailable.
+The [entry point](../plugin.go) returns `Outputs.Search`, `Outputs.Reader` and
+`Outputs.References` through the [conversation contracts](../../conversation/records/api/chatref/reference_service.go).
+Every page and download resolves the saved handle again. The registry looks up the
+stored kind before passing the target and anchor to the source. The optional
+[`Entry.File`](registry.go) resolves an authorized revision for file delivery.
+Without the plugin, Agent Loop uses `chatref.Unavailable()` to keep plain conversations working.
 
 The profile selects sources from the plugin manifest. Issue and PR use the same
 search implementation, counts and case-folded target key. Discussion has a

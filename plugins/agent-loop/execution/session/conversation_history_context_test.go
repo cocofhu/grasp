@@ -10,7 +10,6 @@ import (
 
 	"gorm.io/gorm"
 
-	"github.com/cocofhu/grasp/internal/plugintest"
 	"github.com/cocofhu/grasp/kernel/i18n"
 	"github.com/cocofhu/grasp/plugins/agent-loop/history"
 	"github.com/cocofhu/grasp/plugins/agent-loop/history/historytest"
@@ -39,7 +38,6 @@ func conversationHistoryFixture(t *testing.T) (*history.Service, *gorm.DB, sandb
 	svc := history.New(conversationrecords.NewRecords(db), func(_ context.Context, sessionID string) (sandboxapi.SessionBinding, bool) {
 		return binding, sessionID == session.ID
 	})
-	plugintest.UseReferences(t, db, svc)
 	return svc, db, binding
 }
 

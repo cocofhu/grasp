@@ -1,6 +1,7 @@
 {
   "reference.artifact_deleted": "ce586976886a1b89",
   "reference.artifact_entry": "9de5e72c5fc9e5e3",
+  "reference.artifact_invalid": "8c2d35b7f8278f6d",
   "reference.artifact_missing": "f1173fb430965fb1",
   "reference.artifact_unavailable": "661ad522f16e9188",
   "reference.artifact_unreadable": "5fdc71cca44e0824",
@@ -25,5 +26,6 @@
   "reference.session_unavailable": "e668f9bddf01d843",
   "tools.read_reference_cursor": "055964e07ce5f772",
   "tools.read_reference_description": "6d55f4ff7b376901",
-  "tools.read_reference_ref": "8b81371c93696a05"
+  "tools.read_reference_ref": "8b81371c93696a05",
+  "tools.reference_unavailable": "0823c3bd094fff14"
 }
