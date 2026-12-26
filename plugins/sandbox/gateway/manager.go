@@ -52,7 +52,7 @@ type Manager struct {
 	// process-wide password.
 	dataPlanePassword func(sandboxID string) string
 
-	uploadScript   string
+	uploadScript string
 
 	inputs inputPublisher
 
