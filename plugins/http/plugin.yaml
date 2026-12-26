@@ -5,6 +5,6 @@ server: true
 exports: [http]
 imports: [agent-loop, code-hosting, mcp, sandbox, usage]
 requires: [preview-expose, identity, agent, projects, conversation, storage]
-public: [api/errcodes, router, handlers, mount, artifacts, download]
+public: [api/errcodes, router, handlers, mount, download]
 shared:
   - kernel/lifecycle

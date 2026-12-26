@@ -78,7 +78,7 @@ func TestM4ConversationRecordWritesAndExtras(t *testing.T) {
 
 func TestConversationResourcesWithoutArtifactProvider(t *testing.T) {
 	hn := newHarness(t)
-	hn.h.Arts = nil
+	hn.h.SessionArtifacts = nil
 	seedM4HTTPRows(t, hn, &conversationschema.Conversation{
 		ID: "chat-no-artifacts", UserID: "admin", AgentName: "records-agent",
 		Status: sessionstate.Closed, CreatedAt: time.Now(),

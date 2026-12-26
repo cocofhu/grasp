@@ -1,4 +1,4 @@
-package httpapi_test
+package routes
 
 import (
 	"context"
@@ -15,9 +15,7 @@ import (
 
 	"github.com/cocofhu/grasp/internal/plugintest"
 	apperr "github.com/cocofhu/grasp/kernel/errors"
-	"github.com/cocofhu/grasp/plugins/artifact/httpapi"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/attachments"
-	transport "github.com/cocofhu/grasp/plugins/http/artifacts"
 	mcp "github.com/cocofhu/grasp/plugins/mcp/host"
 	"github.com/cocofhu/grasp/plugins/mcp/toolregtest"
 )
@@ -52,11 +50,9 @@ func startDoctor(t *testing.T, host *mcp.Host, store *doctorStore) (map[string]s
 	if err := host.InstallTools(tools); err != nil {
 		t.Fatal(err)
 	}
-	h := httpapi.DoctorSessions(transport.Config{
-		MCP: host, Artifacts: func() attachments.Service { return store },
-		AuthorizeDoctor: func(*gin.Context) bool { return true },
-		WriteError:      func(c *gin.Context, err error) { c.AbortWithStatus(err.(*apperr.Error).Status) },
-	})
+	in := Inputs{MCP: host, Service: store}
+	h := in.doctorHandler(func(*gin.Context) bool { return true },
+		func(c *gin.Context, err error) { c.AbortWithStatus(err.(*apperr.Error).Status) })
 	r := gin.New()
 	r.POST("/", h)
 	r.DELETE("/:id", h)

@@ -54,6 +54,20 @@ func (h *Handlers) conversationReady(c *gin.Context) (string, bool) {
 	return h.sessionUser(c)
 }
 
+// OwnedSession resolves a session in the authenticated user's scope.
+func (h *Handlers) OwnedSession(c *gin.Context, id string) (conversationapi.SessionRecord, bool) {
+	user, ok := h.conversationReady(c)
+	if !ok {
+		return conversationapi.SessionRecord{}, false
+	}
+	session, err := h.Conversation.SessionRecord(id, user)
+	if err != nil {
+		writeError(c, err)
+		return conversationapi.SessionRecord{}, false
+	}
+	return session, true
+}
+
 // ListConversations handles GET /api/conversations?status=active.
 func (h *Handlers) ListConversations(c *gin.Context) {
 	user, ok := h.conversationReady(c)
@@ -133,8 +147,8 @@ func (h *Handlers) GetConversationResources(c *gin.Context) {
 		return
 	}
 	artifacts := []attachments.Artifact{}
-	if h.Arts != nil {
-		artifacts, err = h.Arts.BySession(c.Request.Context(), sessionID)
+	if h.SessionArtifacts != nil {
+		artifacts, err = h.SessionArtifacts.BySession(c.Request.Context(), sessionID)
 		if err != nil {
 			writeError(c, apperr.Wrap(err, http.StatusServiceUnavailable, apperr.APIServiceUnavailable, "failed to load artifacts", nil))
 			return

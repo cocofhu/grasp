@@ -30,6 +30,11 @@ type cursorParams struct {
 	Limit  int
 }
 
+// Pagination supplies the shared request validation and response envelope.
+func (*Handlers) Pagination() (func(*gin.Context) (int, int, bool), func(any, int, int, int) gin.H) {
+	return parsePage, paginatedResponse
+}
+
 // parsePage exposes the shared pagination query to module HTTP adapters.
 func parsePage(c *gin.Context) (page, size int, ok bool) {
 	p, ok := parsePagination(c)

@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"reflect"
 	"strconv"
 	"strings"
 	"testing"
@@ -34,6 +35,8 @@ import (
 	modelcatalog "github.com/cocofhu/grasp/plugins/agent/modelconfig/api/catalog"
 	"github.com/cocofhu/grasp/plugins/agent/modelconfig/api/modelrouting"
 	"github.com/cocofhu/grasp/plugins/agent/onboarding"
+	artifacthttp "github.com/cocofhu/grasp/plugins/artifact/httpapi"
+	artifactroutes "github.com/cocofhu/grasp/plugins/artifact/routes"
 	"github.com/cocofhu/grasp/plugins/conversation/platformstatus"
 	turnqueue "github.com/cocofhu/grasp/plugins/conversation/queue"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/attachments"
@@ -56,6 +59,7 @@ import (
 	projectlifecycle "github.com/cocofhu/grasp/plugins/projects/lifecycle"
 	"github.com/cocofhu/grasp/plugins/projects/repositories"
 	projects "github.com/cocofhu/grasp/plugins/projects/workspaces"
+	referenceroutes "github.com/cocofhu/grasp/plugins/reference/routes"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway/sandboxtest"
 	"github.com/cocofhu/grasp/plugins/sandbox/manager/resident"
@@ -66,6 +70,8 @@ import (
 )
 
 type harness struct {
+	artifacts              attachments.Service
+	routes                 router.RouteInputs
 	r                      http.Handler
 	h                      *handlers.Handlers
 	agents                 *agentcatalog.Service
@@ -186,7 +192,6 @@ func newHarnessWithInputs(t *testing.T, inputs plugintest.NodeInputs, options ..
 		return sqlDB.PingContext(ctx)
 	}, Repositories: onboardingRepositories, Conversation: conversationSvc, Projects: projectSvc,
 		Installation:   installationSvc,
-		Arts:           artifactStore,
 		Agents:         skills,
 		AgentWorkspace: skills,
 		SharedAgent:    sharedAgent,
@@ -206,13 +211,31 @@ func newHarnessWithInputs(t *testing.T, inputs plugintest.NodeInputs, options ..
 	routes.Usage.Pricing = pricingconfig.New(db)
 	routes.Conversation.PlatformStatus = platformstatus.New(ledgerqueries.ReaderFor(db), conversation.PlatformCounter(sessionRecords, turnqueue.NewPendingStore(db).StartedSessionIDs))
 	hn := &harness{
-		r: routes.Router(h, nil), h: h, db: db, host: host,
+		routes: routes, h: h, db: db, host: host,
 		agents: skills, sharedAgent: sharedAgent,
 		payloadRoot: filepath.Join(dbDir, "payloads"), fg: fg, mgr: mgr,
 		onboardingCredentials: onboardingCredentials, onboardingRepositories: onboardingRepositories,
 	}
+	hn.mountFileRoutes(artifactStore)
 	hn.cookie = hn.login(t)
 	return hn
+}
+
+func (hn *harness) mountFileRoutes(artifactStore attachments.Service) {
+	hn.artifacts, hn.h.SessionArtifacts = artifactStore, artifactStore
+	// Optional fields disappear from the generated table in reduced profiles.
+	table := reflect.ValueOf(&hn.routes).Elem()
+	if field := table.FieldByName("Artifact"); field.IsValid() {
+		field.Set(reflect.ValueOf(artifactroutes.Inputs{Service: artifactStore, MCP: hn.host}))
+	}
+	if field := table.FieldByName("Reference"); field.IsValid() {
+		in := referenceroutes.Inputs{MCP: hn.host}
+		if artifactStore != nil {
+			in.Downloads = artifacthttp.Downloads{Files: artifactStore}
+		}
+		field.Set(reflect.ValueOf(in))
+	}
+	hn.r = hn.routes.Router(hn.h, nil)
 }
 
 func (hn *harness) login(t *testing.T) string {

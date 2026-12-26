@@ -8,7 +8,6 @@ import (
 
 	"github.com/cocofhu/grasp/kernel/registry"
 	previewapi "github.com/cocofhu/grasp/plugins/agent-loop/preview/api"
-	"github.com/cocofhu/grasp/plugins/conversation/records/api/attachments"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/chatref"
 	"github.com/cocofhu/grasp/plugins/http/handlers/internal/ports"
 	"github.com/cocofhu/grasp/plugins/http/mount"
@@ -53,11 +52,11 @@ func (h *Handlers) InstallWeb(origins []string) error {
 
 // BindFeatures finishes the feature stage even in products with neither
 // optional store. Both binding stages run on the single startup goroutine.
-func (h *Handlers) BindFeatures(artifacts attachments.Service, search chatref.ReferenceSearcher) error {
+func (h *Handlers) BindFeatures(artifacts SessionArtifacts, search chatref.ReferenceSearcher) error {
 	if h.featuresBound {
 		return errors.New("HTTP features already connected")
 	}
-	h.Arts, h.ConversationRefs = artifacts, search
+	h.SessionArtifacts, h.ConversationRefs = artifacts, search
 	h.featuresBound = true
 	return nil
 }

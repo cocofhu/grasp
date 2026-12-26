@@ -7,7 +7,6 @@ import (
 
 	"github.com/cocofhu/grasp/plugins/agent-loop/browser"
 	"github.com/cocofhu/grasp/plugins/agent/opencodecatalog"
-	"github.com/cocofhu/grasp/plugins/conversation/records/api/chatref"
 	installationapi "github.com/cocofhu/grasp/plugins/identity/installation/api"
 	mcp "github.com/cocofhu/grasp/plugins/mcp/host"
 )
@@ -26,11 +25,8 @@ type RuntimeBundles interface {
 // MCP authorizes scoped tool calls and resolves preview resources.
 type MCP interface {
 	ActivePreview(sessionID string) (mcp.PreviewPort, bool)
-	InstallToolScope(string, mcp.ToolScope, []string) mcp.ToolScope
 	AuthorizeSession(sessionID string, token string) bool
 	PreviewByExposeKey(key string) (mcp.PreviewPort, bool)
-	ReleaseSession(sessionID string, reason string)
-	LookupAttached(ctx context.Context, sessionID string, token string, refID string) (chatref.Attached, error)
 	ServeSessionHTTP(w http.ResponseWriter, r *http.Request, sessionID string, token string)
 }
 

@@ -13,16 +13,13 @@ import (
 	apperr "github.com/cocofhu/grasp/kernel/errors"
 	artifactcodes "github.com/cocofhu/grasp/plugins/artifact/api/errcodes"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/attachments"
-	transport "github.com/cocofhu/grasp/plugins/http/artifacts"
 )
 
 const artifactGroupingSession = "session"
 
-type artifactRoutes struct{ transport.Config }
-
 var errArtifactRecordNotFound = apperr.New(http.StatusNotFound, artifactcodes.ArtifactRecordNotFound, "artifact not found", nil)
 
-func (h *artifactRoutes) serveFile(c *gin.Context, download bool) {
+func (h Config) serveFile(c *gin.Context, download bool) {
 	var revision int
 	if raw := c.Query("revision"); raw != "" {
 		value, err := strconv.Atoi(raw)
@@ -33,17 +30,13 @@ func (h *artifactRoutes) serveFile(c *gin.Context, download bool) {
 		revision = value
 	}
 	ref := attachments.FileRef{ID: c.Param("id"), Revision: revision}
-	file, err := h.Artifacts().OpenFile(c.Request.Context(), ref)
-	if err != nil {
+	if err := serveRevision(c, h.Artifacts, ref, download); err != nil {
 		h.WriteError(c, err)
-		return
 	}
-	defer func() { _ = file.Reader.Close() }()
-	transport.ServeOpenedArtifact(c, file, download)
 }
 
 // ListArtifacts pages only the requesting user's conversations.
-func (h *artifactRoutes) ListArtifacts(c *gin.Context) {
+func (h Config) ListArtifacts(c *gin.Context) {
 	user, ok := h.User(c)
 	if !ok {
 		return
@@ -53,9 +46,9 @@ func (h *artifactRoutes) ListArtifacts(c *gin.Context) {
 	if !ok {
 		return
 	}
-	list := h.Artifacts().AllPage
+	list := h.Artifacts.AllPage
 	if c.Query("groupBy") == artifactGroupingSession {
-		list = h.Artifacts().AllPageBySession
+		list = h.Artifacts.AllPageBySession
 	}
 	arts, total, err := list(c.Request.Context(), f, page, size)
 	if err != nil {
@@ -67,13 +60,13 @@ func (h *artifactRoutes) ListArtifacts(c *gin.Context) {
 
 // authorize checks every artifact, including stream and revision requests,
 // without loading its content.
-func (h *artifactRoutes) authorize(c *gin.Context) {
+func (h Config) authorize(c *gin.Context) {
 	user, ok := h.User(c)
 	if !ok {
 		c.Abort()
 		return
 	}
-	owned, err := h.Artifacts().Owned(c.Request.Context(), c.Param("id"), user)
+	owned, err := h.Artifacts.Owned(c.Request.Context(), c.Param("id"), user)
 	if err != nil {
 		h.lookupFailed(c, err)
 		c.Abort()
@@ -85,14 +78,14 @@ func (h *artifactRoutes) authorize(c *gin.Context) {
 	}
 }
 
-func (h *artifactRoutes) lookupFailed(c *gin.Context, err error) {
+func (h Config) lookupFailed(c *gin.Context, err error) {
 	h.WriteError(c, apperr.Wrap(err, http.StatusServiceUnavailable, apperr.APIServiceUnavailable, "failed to load artifact", nil))
 }
 
 // ArtifactContent returns a single artifact's full record including its
 // content (the list/session DTOs omit content to stay lightweight).
-func (h *artifactRoutes) ArtifactContent(c *gin.Context) {
-	a, found, err := h.Artifacts().GetByID(c.Request.Context(), c.Param("id"))
+func (h Config) ArtifactContent(c *gin.Context) {
+	a, found, err := h.Artifacts.GetByID(c.Request.Context(), c.Param("id"))
 	if err != nil {
 		h.lookupFailed(c, err)
 		return
@@ -124,8 +117,8 @@ func (h *artifactRoutes) ArtifactContent(c *gin.Context) {
 }
 
 // ArtifactVersions lists archived snapshots for one artifact (metadata only).
-func (h *artifactRoutes) ArtifactVersions(c *gin.Context) {
-	versions, err := h.Artifacts().ListVersions(c.Request.Context(), c.Param("id"))
+func (h Config) ArtifactVersions(c *gin.Context) {
+	versions, err := h.Artifacts.ListVersions(c.Request.Context(), c.Param("id"))
 	if err != nil {
 		h.WriteError(c, apperr.Wrap(err, http.StatusServiceUnavailable, apperr.APIServiceUnavailable, "failed to load artifact versions", nil))
 		return
@@ -134,13 +127,13 @@ func (h *artifactRoutes) ArtifactVersions(c *gin.Context) {
 }
 
 // ArtifactVersionContent returns one archived snapshot including its content.
-func (h *artifactRoutes) ArtifactVersionContent(c *gin.Context) {
+func (h Config) ArtifactVersionContent(c *gin.Context) {
 	rev, err := strconv.Atoi(c.Param("rev"))
 	if err != nil || rev < 1 {
 		h.WriteError(c, apperr.New(http.StatusBadRequest, artifactcodes.ArtifactRevisionInvalid, "invalid revision", nil))
 		return
 	}
-	ver, ok, err := h.Artifacts().GetVersion(c.Request.Context(), c.Param("id"), rev)
+	ver, ok, err := h.Artifacts.GetVersion(c.Request.Context(), c.Param("id"), rev)
 	if err != nil {
 		h.lookupFailed(c, err)
 		return
@@ -166,17 +159,17 @@ func (h *artifactRoutes) ArtifactVersionContent(c *gin.Context) {
 	})
 }
 
-func (h *artifactRoutes) DownloadArtifact(c *gin.Context) {
+func (h Config) DownloadArtifact(c *gin.Context) {
 	h.serveFile(c, true)
 }
 
 // ArtifactRaw serves browser media with native Range/HEAD support. Only safe
 // preview types are inline; active documents use the existing isolated preview.
-func (h *artifactRoutes) ArtifactRaw(c *gin.Context) { h.serveFile(c, false) }
+func (h Config) ArtifactRaw(c *gin.Context) { h.serveFile(c, false) }
 
-func (h *artifactRoutes) SessionArtifacts(c *gin.Context) {
+func (h Config) SessionArtifacts(c *gin.Context) {
 	id := c.Param("id")
-	if _, _, ok := h.Session(c, id); !ok {
+	if _, ok := h.Session(c, id); !ok {
 		return
 	}
 	if rows, ok := h.sessionRows(c); ok {
@@ -185,14 +178,14 @@ func (h *artifactRoutes) SessionArtifacts(c *gin.Context) {
 }
 
 // EmbeddedArtifacts lists a session already authorized by the embed middleware.
-func (h *artifactRoutes) EmbeddedArtifacts(c *gin.Context) {
+func (h Config) EmbeddedArtifacts(c *gin.Context) {
 	if rows, ok := h.sessionRows(c); ok {
 		c.JSON(http.StatusOK, gin.H{"artifacts": rows})
 	}
 }
 
-func (h *artifactRoutes) sessionRows(c *gin.Context) ([]attachments.Artifact, bool) {
-	arts, err := h.Artifacts().BySession(c.Request.Context(), c.Param("id"))
+func (h Config) sessionRows(c *gin.Context) ([]attachments.Artifact, bool) {
+	arts, err := h.Artifacts.BySession(c.Request.Context(), c.Param("id"))
 	if err != nil {
 		h.WriteError(c, apperr.Wrap(err, http.StatusServiceUnavailable, apperr.APIServiceUnavailable, "failed to load artifacts", nil))
 		return nil, false
@@ -200,8 +193,8 @@ func (h *artifactRoutes) sessionRows(c *gin.Context) ([]attachments.Artifact, bo
 	return arts, true
 }
 
-func (h *artifactRoutes) DeleteArtifact(c *gin.Context) {
-	if err := h.Artifacts().DeleteByID(c.Request.Context(), c.Param("id")); err != nil {
+func (h Config) DeleteArtifact(c *gin.Context) {
+	if err := h.Artifacts.DeleteByID(c.Request.Context(), c.Param("id")); err != nil {
 		switch {
 		case errors.Is(err, attachments.ErrNotFound):
 			h.WriteError(c, errArtifactRecordNotFound)

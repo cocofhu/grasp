@@ -17,10 +17,10 @@ import (
 	"github.com/cocofhu/grasp/plugins/artifact"
 	"github.com/cocofhu/grasp/plugins/artifact/artifacttest"
 	"github.com/cocofhu/grasp/plugins/artifact/httpapi"
+	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/attachments"
 	records "github.com/cocofhu/grasp/plugins/conversation/records/api/storage"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
-	transport "github.com/cocofhu/grasp/plugins/http/artifacts"
 )
 
 func sharedCatalog(t *testing.T) (artifact.Outputs, string) {
@@ -68,25 +68,26 @@ func TestCatalogIsolation(t *testing.T) {
 		t.Fatalf("picker %+v, %v", page, err)
 	}
 	engine := gin.New()
-	cfg := transport.Config{
-		Artifacts: func() attachments.Service { return checkedFiles{service, otherID, t} }, User: func(*gin.Context) (string, bool) { return "alice", true },
-		Session: func(c *gin.Context, id string) (string, time.Time, bool) {
+	cfg := httpapi.Config{
+		Artifacts: checkedFiles{service, otherID, t}, User: func(*gin.Context) (string, bool) { return "alice", true },
+		Session: func(c *gin.Context, id string) (conversationapi.SessionRecord, bool) {
 			if id != "chat-alice" {
 				c.AbortWithStatus(http.StatusNotFound)
-				return "", time.Time{}, false
+				return conversationapi.SessionRecord{}, false
 			}
-			return "alice", time.Now(), true
+			return conversationapi.SessionRecord{Title: "alice", CreatedAt: time.Now()}, true
 		},
 		WriteError: func(c *gin.Context, _ error) { c.AbortWithStatus(http.StatusNotFound) },
-		Attachment: func(name string) string { return name },
 	}
 	httpapi.RegisterArtifactCatalog(engine, cfg)
 	httpapi.RegisterSessionArtifacts(engine.Group("/sessions/:id"), cfg)
-	for _, endpoint := range []string{"GET /content", "GET /versions", "GET /versions/1/content", "GET /download", "GET /raw", "HEAD /download", "HEAD /raw", "DELETE "} {
+	for _, endpoint := range []string{"GET /content", "GET /versions", "GET /versions/1/content", "GET /download", "GET /raw", "GET /download?revision=1", "GET /raw?revision=0", "HEAD /download", "HEAD /raw", "DELETE "} {
 		method, path, _ := strings.Cut(endpoint, " ")
 		w := httptest.NewRecorder()
-		engine.ServeHTTP(w, httptest.NewRequest(method, "/artifacts/"+otherID+path, nil))
-		if w.Code != http.StatusNotFound || bytes.Contains(w.Body.Bytes(), []byte("bob")) {
+		req := httptest.NewRequest(method, "/artifacts/"+otherID+path, nil)
+		req.Header.Set("Range", "bytes=0-2")
+		engine.ServeHTTP(w, req)
+		if w.Code != http.StatusNotFound || bytes.Contains(w.Body.Bytes(), []byte("bob")) || w.Header().Get("Content-Disposition") != "" || w.Header().Get("Content-Range") != "" {
 			t.Fatalf("foreign %s: %d %q", endpoint, w.Code, w.Body)
 		}
 	}

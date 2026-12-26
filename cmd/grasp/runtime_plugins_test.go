@@ -23,6 +23,7 @@ import (
 	"github.com/cocofhu/grasp/kernel/registry"
 	"github.com/cocofhu/grasp/plugins/agent/api/grants"
 	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/attachments"
 	"github.com/cocofhu/grasp/plugins/http/handlers"
 	"github.com/cocofhu/grasp/plugins/identity/accounts/authtest"
 	auth "github.com/cocofhu/grasp/plugins/identity/accounts/httpapi"
@@ -149,7 +150,7 @@ func TestCompiledRuntimeBindings(t *testing.T) {
 	if status != http.StatusOK || !bytes.Contains(response, []byte(`"isError":true`)) || !bytes.Contains(response, []byte("conversation history is unavailable")) {
 		t.Fatalf("history for an unbound session: HTTP %d %s", status, response)
 	}
-	if (components.Http.Handlers.Arts != nil) != plugintest.Selected("artifact") {
+	if (components.Http.Handlers.SessionArtifacts != nil) != plugintest.Selected("artifact") {
 		t.Fatal("optional routes do not match selected features")
 	}
 	sessions, err := components.AgentLoop.Project.Open(workspaces, residents)
@@ -395,6 +396,16 @@ func checkArtifactMount(t *testing.T, components runtimePlugins, first http.Hand
 	// Re-mount the already bound handlers to verify reuse of the diagnostic
 	// scope. The runtime binding itself must remain single-use.
 	second := components.Http.Routes.Router(components.Http.Handlers, nil)
+	// The authenticated file endpoints disappear along with the provider.
+	want := http.StatusUnauthorized
+	if !plugintest.Selected("artifact") {
+		want = http.StatusNotFound
+	}
+	for _, path := range []string{"/api/artifacts", "/api/artifacts/doc/raw", "/api/artifacts/doc/download?revision=1", "/api/conversations/chat/artifacts/pack"} {
+		if response := request(first, http.MethodGet, path, "", "", ""); response.Code != want {
+			t.Fatalf("GET %s: got %d, want %d", path, response.Code, want)
+		}
+	}
 	w := request(second, http.MethodPost, endpoint, key, "", "")
 	if !plugintest.Selected("artifact") {
 		if w.Code != http.StatusNotFound {
@@ -412,7 +423,7 @@ func checkArtifactMount(t *testing.T, components runtimePlugins, first http.Hand
 	if w.Code != http.StatusOK || !bytes.Contains(w.Body.Bytes(), []byte("ok: wrote")) {
 		t.Fatalf("write: %d %s", w.Code, w.Body)
 	}
-	store := components.Http.Handlers.Arts
+	store := components.Http.Handlers.SessionArtifacts.(attachments.Service)
 	if data, ok, err := store.LookupContent(t.Context(), sessionID, "probe.txt"); err != nil || !ok || data != "round trip" {
 		t.Fatalf("read: %q %t %v", data, ok, err)
 	}

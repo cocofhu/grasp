@@ -1,20 +1,25 @@
 package handlers_test
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"reflect"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/cocofhu/grasp/internal/plugintest"
+	"github.com/cocofhu/grasp/kernel/i18n"
 	artifactschema "github.com/cocofhu/grasp/plugins/artifact/schema"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/attachments"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/chatref"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 )
 
@@ -194,5 +199,105 @@ func assertArtifactReadMode(t *testing.T, hn *harness, base, mode, payload, dige
 				}
 			}
 		})
+	}
+}
+
+// Run through net/http so the length of an error response includes only the
+// error body, even where ServeContent leaves Content-Length to the server.
+func TestArtifactRevisionHTTPContract(t *testing.T) {
+	plugintest.Requires(t, "artifact")
+	hn := newHarness(t)
+	seedArtifactOwner(t, hn.db, "versions")
+	const previous, current = "old bytes", "new bytes and more"
+	var id string
+	for i, body := range []string{previous, current} {
+		file, err := hn.artifacts.SaveFile(t.Context(), "versions", "report v1.txt", strings.NewReader(body))
+		if err != nil || file.Revision != i+1 || i > 0 && file.ID != id {
+			t.Fatalf("save revision %d: %+v, %v", i+1, file, err)
+		}
+		id = file.ID
+	}
+	server := httptest.NewServer(hn.r)
+	defer server.Close()
+	const unauthorized = `{"id":"Kernel.Unauthorized","kind":"Unauthorized","code":"authentication_required","message":"unauthorized"}`
+	for _, rev := range []struct{ query, body string }{
+		{"", current}, {"?revision=1", previous}, {"?revision=2", current},
+	} {
+		size := strconv.Itoa(len(rev.body))
+		for _, mode := range []string{"raw", "download"} {
+			disposition := "inline"
+			if mode == "download" {
+				disposition = "attachment"
+			}
+			path := "/api/artifacts/" + id + "/" + mode + rev.query
+			filename := disposition + `; filename="report v1.txt"`
+			for _, tc := range []struct {
+				name, byteRange                 string
+				status                          int
+				body, contentRange, disposition string
+			}{
+				{"full", "", http.StatusOK, rev.body, "", filename},
+				{"partial", "bytes=0-2", http.StatusPartialContent, rev.body[:3], "bytes 0-2/" + size, filename},
+				{"past-end", "bytes=" + size + "-", http.StatusRequestedRangeNotSatisfiable, "invalid range: failed to overlap\n", "bytes */" + size, filename},
+				{"anonymous", "bytes=0-2", http.StatusUnauthorized, unauthorized, "", ""},
+			} {
+				t.Run(mode+rev.query+"/"+tc.name, func(t *testing.T) {
+					req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, server.URL+path, nil)
+					if err != nil {
+						t.Fatal(err)
+					}
+					if tc.status != http.StatusUnauthorized {
+						req.Header = hn.wsHeader()
+					}
+					if tc.byteRange != "" {
+						req.Header.Set("Range", tc.byteRange)
+					}
+					res, err := server.Client().Do(req)
+					if err != nil {
+						t.Fatal(err)
+					}
+					defer func() { _ = res.Body.Close() }()
+					body, err := io.ReadAll(res.Body)
+					if err != nil || res.StatusCode != tc.status || string(body) != tc.body || res.ContentLength != int64(len(tc.body)) ||
+						res.Header.Get("Content-Range") != tc.contentRange || res.Header.Get("Content-Disposition") != tc.disposition {
+						t.Fatalf("status=%d length=%d headers=%v body=%q err=%v", res.StatusCode, res.ContentLength, res.Header, body, err)
+					}
+				})
+			}
+		}
+	}
+}
+
+type pinnedFile struct{ id string }
+
+func (f pinnedFile) LookupAttached(context.Context, i18n.Tag, string, string) (chatref.Attached, error) {
+	return chatref.Attached{Reference: chatref.Reference{Kind: chatref.ReferenceKindArtifact, Target: f.id, UserID: "admin", Anchor: "1"}}, nil
+}
+
+func TestPinnedArtifactDownload(t *testing.T) {
+	plugintest.Requires(t, "reference/artifact")
+	hn := newHarness(t)
+	seedArtifactOwner(t, hn.db, "source")
+	var file attachments.Artifact
+	for _, text := range []string{"pinned", "latest version"} {
+		var err error
+		file, err = hn.artifacts.SaveFile(t.Context(), "source", "note.txt", strings.NewReader(text))
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	hn.host.AddScopeSource(func(id string) (string, bool, bool) { return "bound", true, id == "destination" })
+	hn.host.SetReferenceReader(pinnedFile{file.ID})
+	const path = "/mcp/sessions/destination/references/ref?revision=2"
+	headers := map[string]string{"Authorization": "Bearer bound", "Range": "bytes=0-2"}
+	w := requestArtifactContract(hn, http.MethodGet, path, headers)
+	if w.Code != http.StatusPartialContent || w.Body.String() != "pin" || w.Header().Get("Content-Range") != "bytes 0-2/6" ||
+		w.Header().Get("Content-Length") != "3" || w.Header().Get("Content-Disposition") != "attachment; filename=note.txt" {
+		t.Fatalf("pinned download: %d %v %q", w.Code, w.Header(), w.Body)
+	}
+	headers["Authorization"] = "Bearer wrong"
+	w = requestArtifactContract(hn, http.MethodGet, path, headers)
+	if w.Code != http.StatusUnauthorized || w.Header().Get("Content-Disposition") != "" || w.Header().Get("Content-Range") != "" {
+		t.Fatalf("invalid credential: %d %v %q", w.Code, w.Header(), w.Body)
 	}
 }

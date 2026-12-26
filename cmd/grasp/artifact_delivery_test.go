@@ -88,7 +88,7 @@ func TestCompiledArtifactDeliveryBeforePreview(t *testing.T) {
 	}
 	write := map[string]any{"name": "report.txt", "content": "ready"}
 	call("write_artifact", write, false)
-	file, ok, err := core.Http.Handlers.Arts.GetRecord(t.Context(), chat.ID, "report.txt")
+	file, ok, err := core.Http.Handlers.SessionArtifacts.(attachments.Service).GetRecord(t.Context(), chat.ID, "report.txt")
 	if err != nil || !ok || file.Revision != 1 {
 		t.Fatalf("saved file: %+v, %v", file, err)
 	}
