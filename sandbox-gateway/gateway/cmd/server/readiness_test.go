@@ -10,9 +10,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/stdlib"
-	"gorm.io/driver/postgres"
 	"sandbox-gateway/internal/api"
 	"sandbox-gateway/internal/config"
 	"sandbox-gateway/internal/database"
@@ -20,6 +17,10 @@ import (
 	"sandbox-gateway/internal/driver/docker"
 	"sandbox-gateway/internal/service"
 	"sandbox-gateway/internal/store"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/stdlib"
+	"gorm.io/driver/postgres"
 )
 
 func TestReadinessDockerDatabaseOutageAndRecovery(t *testing.T) {
