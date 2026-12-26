@@ -27,7 +27,7 @@ func sharedCatalog(t *testing.T) (artifact.Outputs, string) {
 	db := databasetest.TemporarySQLite(t)
 	sessions := records.NewRecords(db)
 	out, err := registry.Register(registry.NewHost(), "artifact", artifact.Inputs{
-		DB: db, LockSession: sessions.LockSession, ArtifactSessions: sessions.ArtifactSessions,
+		DB: db, LockSession: sessions.LockSession, ArtifactPins: sessions, ArtifactSessions: sessions.ArtifactSessions,
 	}, artifact.Register)
 	if err != nil {
 		t.Fatal(err)

@@ -14,15 +14,16 @@ func TestProviderRequiresSessionOwner(t *testing.T) {
 	sessions := records.NewRecords(db)
 	for _, in := range []Inputs{
 		{}, {DB: db},
-		{DB: db, LockSession: sessions.LockSession},
-		{DB: db, ArtifactSessions: sessions.ArtifactSessions},
-		{LockSession: sessions.LockSession, ArtifactSessions: sessions.ArtifactSessions},
+		{DB: db, ArtifactPins: sessions, LockSession: sessions.LockSession},
+		{DB: db, ArtifactPins: sessions, ArtifactSessions: sessions.ArtifactSessions},
+		{DB: db, LockSession: sessions.LockSession, ArtifactSessions: sessions.ArtifactSessions},
+		{ArtifactPins: sessions, LockSession: sessions.LockSession, ArtifactSessions: sessions.ArtifactSessions},
 	} {
 		if _, err := registry.Register(registry.NewHost(), "artifact", in, Register); err == nil {
 			t.Fatal("missing attachment ownership was accepted")
 		}
 	}
-	options := Inputs{DB: db, LockSession: sessions.LockSession, ArtifactSessions: sessions.ArtifactSessions}
+	options := Inputs{DB: db, ArtifactPins: sessions, LockSession: sessions.LockSession, ArtifactSessions: sessions.ArtifactSessions}
 	out, err := registry.Register(registry.NewHost(), "artifact", options, Register)
 	if err != nil {
 		t.Fatal(err)

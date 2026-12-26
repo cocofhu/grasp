@@ -295,7 +295,7 @@ func (f *Fake) List(ctx context.Context, sessionID string) ([]attachments.Info, 
 	}
 	result := make([]attachments.Info, 0, len(rows))
 	for _, row := range rows {
-		result = append(result, attachments.Info{Name: row.Name, Size: row.SizeBytes})
+		result = append(result, attachments.Info{ID: row.ID, Revision: row.Revision, Name: row.Name, Size: row.SizeBytes})
 	}
 	return result, nil
 }

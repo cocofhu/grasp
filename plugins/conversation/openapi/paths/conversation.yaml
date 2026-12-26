@@ -440,7 +440,16 @@
                   items:
                     $ref: '#/components/schemas/ArtifactListItem'
                 previewArtifact:
-                  type: string
+                  type: object
+                  nullable: true
+                  required: [artifactId]
+                  properties:
+                    artifactId:
+                      type: string
+                    revision:
+                      type: integer
+                      minimum: 1
+                      description: Fixed revision. When omitted the preview follows the latest revision.
                 preview:
                   $ref: '#/components/schemas/SessionPreview'
       '401':

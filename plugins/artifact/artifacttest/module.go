@@ -14,8 +14,9 @@ import (
 // files without seeding a parent chat, so only the write lock is a substitute.
 func New(t testing.TB, db *gorm.DB, limit int64) *artifact.Module {
 	t.Helper()
+	sessions := records.NewRecords(db)
 	m, err := artifact.New(artifact.Inputs{
-		DB: db, MaxFileBytes: limit, ArtifactSessions: records.NewRecords(db).ArtifactSessions,
+		DB: db, MaxFileBytes: limit, ArtifactPins: sessions, ArtifactSessions: sessions.ArtifactSessions,
 		LockSession: func(context.Context, string) error { return nil },
 	})
 	if err != nil {

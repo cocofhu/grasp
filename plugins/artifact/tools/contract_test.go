@@ -10,7 +10,7 @@ import (
 func TestProviderContract(t *testing.T) {
 	toolregtest.RunContractTests(t, func() []toolapi.Tool {
 		return declarations(actions{
-			SetArtifactPreview:  toolregtest.Action(t, "set_artifact_preview"),
+			PinArtifact:         toolregtest.Action(t, "pin_artifact"),
 			ListArtifacts:       toolregtest.Action(t, "list_artifacts"),
 			ReadArtifact:        toolregtest.Action(t, "read_artifact"),
 			WriteArtifact:       toolregtest.Action(t, "write_artifact"),

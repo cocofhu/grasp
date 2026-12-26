@@ -130,12 +130,12 @@ func (s *ArtifactService) LookupContent(ctx context.Context, sessionID, name str
 // List returns the session's artifact metadata (scoped to the session only).
 func (s *ArtifactService) List(ctx context.Context, sessionID string) ([]attachments.Info, error) {
 	var arts []artifactschema.Artifact
-	if err := s.db.For(ctx).WithContext(ctx).Select("name", "size_bytes").Where("session_id = ?", sessionID).Find(&arts).Error; err != nil {
+	if err := s.db.For(ctx).WithContext(ctx).Select("id", "revision", "name", "size_bytes").Where("session_id = ?", sessionID).Find(&arts).Error; err != nil {
 		return nil, err
 	}
 	out := make([]attachments.Info, 0, len(arts))
 	for _, a := range arts {
-		out = append(out, attachments.Info{Name: a.Name, Size: a.SizeBytes})
+		out = append(out, attachments.Info{ID: a.ID, Revision: a.Revision, Name: a.Name, Size: a.SizeBytes})
 	}
 	return out, nil
 }

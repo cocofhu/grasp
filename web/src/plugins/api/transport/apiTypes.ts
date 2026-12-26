@@ -411,10 +411,15 @@ export interface Conversation {
   capabilities?: AgentCapabilities
 }
 
+export interface ArtifactPin {
+  artifactId: string
+  revision?: number
+}
+
 export interface ConversationResources {
   sessionId: string
   artifacts: Artifact[]
-  previewArtifact: string
+  previewArtifact: ArtifactPin | null
   /** The active preview, null when none is registered. */
   preview: PreviewPort | null
 }

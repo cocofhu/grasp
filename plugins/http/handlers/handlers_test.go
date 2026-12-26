@@ -111,7 +111,7 @@ func newHarness(t *testing.T, options ...sessiontest.Chatter) *harness {
 	}
 	sessionRecords := conversation.NewRecords(db)
 	artifactModule, err := artifact.New(artifact.Inputs{
-		DB: db, LockSession: sessionRecords.LockSession, ArtifactSessions: sessionRecords.ArtifactSessions,
+		DB: db, LockSession: sessionRecords.LockSession, ArtifactPins: sessionRecords, ArtifactSessions: sessionRecords.ArtifactSessions,
 	})
 	if err != nil {
 		t.Fatal(err)

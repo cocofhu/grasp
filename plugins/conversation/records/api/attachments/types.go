@@ -67,8 +67,8 @@ func (f Attachment) Model() ArtifactAttachment {
 
 // FileRef selects an artifact by ID. Revision zero selects the current revision.
 type FileRef struct {
-	ID       string
-	Revision int
+	ID       string `json:"artifactId"`
+	Revision int    `json:"revision,omitempty"`
 }
 
 // File contains a stream and its metadata. The caller closes the stream.
@@ -81,8 +81,9 @@ type File struct {
 
 // Info is a per-session artifact listing entry.
 type Info struct {
-	Name string `json:"name"`
-
-	Size int    `json:"size"`
-	Note string `json:"note,omitempty"`
+	ID       string `json:"id"`
+	Revision int    `json:"revision"`
+	Name     string `json:"name"`
+	Size     int    `json:"size"`
+	Note     string `json:"note,omitempty"`
 }

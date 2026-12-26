@@ -31,6 +31,7 @@ type Outputs struct {
 	ProjectSessions     api.ProjectSessions
 	FileDeliveryReplies api.FileDeliveryReplies
 	Notifications       *notification.Service                           `cap:"conversation.notifications"`
+	ArtifactPins        api.ArtifactPins                                `cap:"conversation.artifact-pins"`
 	ArtifactSessions    func(context.Context, string) clause.Expression `cap:"conversation.artifact-sessions"`
 	LockSession         func(context.Context, string) error             `cap:"conversation.lock-session"`
 }
@@ -47,7 +48,7 @@ func Register(_ registry.Env, in Inputs) (Outputs, error) {
 		Queues:           s.Queues,
 		ExecutionRecords: turnqueue.NewExecutionRecords(db),
 		ProjectSessions:  s.Records, FileDeliveryReplies: records.NewFileDeliveryReplies(db),
-		Notifications:    s.Notifications,
-		ArtifactSessions: s.Records.ArtifactSessions, LockSession: s.Records.LockSession,
+		Notifications: s.Notifications,
+		ArtifactPins:  s.Records, ArtifactSessions: s.Records.ArtifactSessions, LockSession: s.Records.LockSession,
 	}, nil
 }

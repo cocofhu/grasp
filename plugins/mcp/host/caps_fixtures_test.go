@@ -12,7 +12,7 @@ var (
 	capsHistory = &grantsapi.AgentCapabilities{Tools: []string{"read_reference", "get_history"}}
 	capsFiles   = &grantsapi.AgentCapabilities{Tools: []string{"send_file", "upload_file_artifact", "send_artifact"}}
 	capsPlain   = &grantsapi.AgentCapabilities{}
-	capsClarify = &grantsapi.AgentCapabilities{Tools: []string{"ask_question", "ask_form", "set_artifact_preview"}}
+	capsClarify = &grantsapi.AgentCapabilities{Tools: []string{"ask_question", "ask_form", "pin_artifact"}}
 	capsPreview = &grantsapi.AgentCapabilities{Tools: []string{"set_preview"}}
 )
 
@@ -43,6 +43,10 @@ func (m *memoryArtifacts) GetRecord(ctx context.Context, sessionID, name string)
 }
 func (*memoryArtifacts) ArtifactSession(context.Context, string) (string, bool, error) {
 	return "", false, nil
+}
+
+func (*memoryArtifacts) PinArtifact(context.Context, string, string, attachments.FileRef) error {
+	return attachments.ErrNotFound
 }
 
 func newToolHost(store toolregistry.ArtifactStore) *Host {

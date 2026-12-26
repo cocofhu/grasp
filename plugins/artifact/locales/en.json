@@ -307,9 +307,9 @@
   },
   "agentCapabilities": {
     "tools": {
-      "set_artifact_preview": {
-        "label": "Artifact preview",
-        "desc": "Show an artifact or page draft beside the chat."
+      "pin_artifact": {
+        "label": "Pin artifact",
+        "desc": "Pin a file from this chat by ID and optionally select a fixed revision."
       },
       "read_artifact": {
         "label": "Read artifacts",

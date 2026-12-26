@@ -330,7 +330,7 @@
           "upload_file_artifact": "上传文件",
           "send_file": "发送文件",
           "send_artifact": "发送产物",
-          "set_artifact_preview": "钉选预览",
+          "pin_artifact": "固定产物",
           "set_preview": "登记预览",
           "ask_question": "向你提问",
           "ask_form": "请你填写表单",

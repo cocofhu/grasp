@@ -43,7 +43,6 @@ type Options struct {
 	Agents agentapi.Getter
 
 	Allocation     func(ctx context.Context, sessionID, user string) (conversationapi.ChatBinding, *sandboxrecord.Resident)
-	PinPreview     func(context.Context, conversationapi.ChatBinding, string) error
 	ShowDesktopURL func(ctx context.Context, sandboxName, ip, url string) error
 }
 
@@ -139,8 +138,7 @@ func (s *Service) SandboxForSession(sessionID string) (string, bool) {
 
 // PreviewSandbox resolves the current sandbox of a session.
 func (s *Service) PreviewSandbox(sessionID string) (sandboxapi.PreviewBinding, bool) {
-	row, _, ok := s.binding(context.Background(), sessionID, "")
-	return row, ok
+	return s.binding(context.Background(), sessionID, "")
 }
 
 // ConversationPreviewSession checks the current Conversation sandbox against its owner.
@@ -148,7 +146,7 @@ func (s *Service) ConversationPreviewSession(sessionID, user string) (sandboxapi
 	if user == "" {
 		return sandboxapi.PreviewBinding{}, false
 	}
-	row, _, ok := s.binding(context.Background(), sessionID, user)
+	row, ok := s.binding(context.Background(), sessionID, user)
 	return row, ok && row.Running
 }
 

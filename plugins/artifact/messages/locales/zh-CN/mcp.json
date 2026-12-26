@@ -1,9 +1,6 @@
 {
   "artifact_kind_image_forbidden": "write_artifact 禁止 kind=image（name={{printf \"%q\" .Name}}）；图片请改用沙箱 `artifact-upload` 上传",
   "artifact_name_empty": "产物名不能为空",
-  "artifact_preview_missing": "set_artifact_preview failed: 产物不存在: {{.Name}}",
-  "artifact_preview_ok": "ok: 已设置产物预览 {{printf \"%q\" .Name}}",
-  "artifact_preview_conversation_unavailable": "set_artifact_preview failed: Conversation 产物预览不可用",
   "image_upload_empty": "upload_image_artifact: content 不能为空",
   "image_upload_not_base64": "upload_image_artifact: content 不是合法 base64",
   "image_upload_not_image": "upload_image_artifact: 只接受图片，检测到 {{.MIME}}；HTML/文本产物请改用 write_artifact"

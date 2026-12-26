@@ -41,16 +41,16 @@ type Conversation struct {
 	ChatVersion uint64 `gorm:"not null;default:0" json:"-"`
 	// HistoryRevision changes with transcript writes, including short turns
 	// that can start and finish between two reads of the pending queue.
-	HistoryRevision uint64 `gorm:"not null;default:0" json:"-"`
-	WorkDir         string `json:"-"`
-	PreviewArtifact string `json:"-"`
-	CreateDigest    string `json:"-"`
-	ID              string `gorm:"primaryKey" json:"id"`
-	UserID          string `gorm:"index" json:"userId"` // Stable account key of the session owner, empty for internal sessions.
-	Title           string `json:"title"`
-	AvatarShape     string `gorm:"size:16;not null;default:circle" json:"-"`
-	AvatarColor     string `gorm:"size:16;not null;default:blue" json:"-"`
-	AgentName       string `gorm:"index" json:"agentName"`
+	HistoryRevision uint64               `gorm:"not null;default:0" json:"-"`
+	WorkDir         string               `json:"-"`
+	PreviewArtifact *attachments.FileRef `gorm:"serializer:json" json:"-"`
+	CreateDigest    string               `json:"-"`
+	ID              string               `gorm:"primaryKey" json:"id"`
+	UserID          string               `gorm:"index" json:"userId"` // Stable account key of the session owner, empty for internal sessions.
+	Title           string               `json:"title"`
+	AvatarShape     string               `gorm:"size:16;not null;default:circle" json:"-"`
+	AvatarColor     string               `gorm:"size:16;not null;default:blue" json:"-"`
+	AgentName       string               `gorm:"index" json:"agentName"`
 	// InitialModelID is the model chosen for this session's first chat.
 	// Empty follows the Agent configuration's primary model and does not change it.
 	// Switching models later does not rewrite this value.
