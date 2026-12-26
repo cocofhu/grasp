@@ -8,9 +8,9 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/cocofhu/grasp/internal/databasetest"
-	ledger "github.com/cocofhu/grasp/plugins/identity/usage"
 	ledgerapi "github.com/cocofhu/grasp/plugins/identity/usage/api"
 	"github.com/cocofhu/grasp/plugins/identity/usage/api/tokens"
+	"github.com/cocofhu/grasp/plugins/identity/usage/api/usageinput"
 	"github.com/cocofhu/grasp/plugins/identity/usage/ledgertest"
 	"github.com/cocofhu/grasp/plugins/storage/database"
 	config "github.com/cocofhu/grasp/plugins/storage/settings"
@@ -44,9 +44,9 @@ func checkLedgerReplacementBetweenPages(t *testing.T, db *gorm.DB) {
 		t.Fatal(err)
 	}
 	pool.SetMaxOpenConns(2)
-	writer := ledger.New(db)
+	writer := ledgertest.Writer(db)
 	save := func(n int64, partial bool) {
-		writer.Record(t.Context(), ledgerapi.Entry{ID: "op", SessionID: "target", Source: ledgerapi.SourceConversation, Partial: partial, Usage: &ledgerapi.Usage{InputTokens: n}})
+		writer.Report(t.Context(), usageinput.Report{ID: "op", SessionID: "target", Source: tokens.TokenLedgerSourceConversation, Partial: partial, Usage: &tokens.TokenUsage{InputTokens: n}})
 	}
 	save(10, true)
 	for left := ledgerapi.EventPageSize - 1; left > 0; {

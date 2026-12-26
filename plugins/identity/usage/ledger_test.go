@@ -6,6 +6,7 @@ import (
 
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/plugins/identity/usage/api/tokens"
+	"github.com/cocofhu/grasp/plugins/identity/usage/api/usageinput"
 	"github.com/cocofhu/grasp/plugins/identity/usage/internal/app"
 	"github.com/cocofhu/grasp/plugins/identity/usage/internal/store"
 )
@@ -19,7 +20,7 @@ func sumRows(rows []store.TokenUsageEvent) int64 {
 }
 
 func TestRowsAttributesUncoveredRemainderToUnknown(t *testing.T) {
-	rows := app.Rows(app.UsageReport{
+	rows := app.Rows(usageinput.Report{
 		Source: tokens.TokenLedgerSourceConversation,
 		Usage:  &tokens.TokenUsage{InputTokens: 100, OutputTokens: 40},
 		ByModel: tokens.TokenUsageByModel{
@@ -43,15 +44,15 @@ func TestRowsAttributesUncoveredRemainderToUnknown(t *testing.T) {
 }
 
 func TestRowsLegacyFlatUsageAndExplicitZero(t *testing.T) {
-	rows := app.Rows(app.UsageReport{Usage: &tokens.TokenUsage{InputTokens: 5}})
+	rows := app.Rows(usageinput.Report{Usage: &tokens.TokenUsage{InputTokens: 5}})
 	if len(rows) != 1 || rows[0].ModelKey != tokens.TokenUsageModelUnknown || rows[0].Total() != 5 {
 		t.Fatalf("legacy rows=%+v", rows)
 	}
-	zero := app.Rows(app.UsageReport{Usage: &tokens.TokenUsage{}})
+	zero := app.Rows(usageinput.Report{Usage: &tokens.TokenUsage{}})
 	if len(zero) != 1 || zero[0].Total() != 0 {
 		t.Fatalf("explicit zero should keep one marker row, got %+v", zero)
 	}
-	if got := app.Rows(app.UsageReport{}); len(got) != 0 {
+	if got := app.Rows(usageinput.Report{}); len(got) != 0 {
 		t.Fatalf("nil usage should produce no rows, got %+v", got)
 	}
 }
@@ -61,7 +62,7 @@ func TestRecordThreadEvent(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	app.Record(db, app.UsageReport{Source: tokens.TokenLedgerSourceConversation, SessionID: "th1",
+	app.Record(db, usageinput.Report{Source: tokens.TokenLedgerSourceConversation, SessionID: "th1",
 		Status: tokens.TokenLedgerStatusCancelled, Usage: &tokens.TokenUsage{OutputTokens: 9}})
 	var r store.TokenUsageEvent
 	if err := db.First(&r).Error; err != nil {

@@ -13,7 +13,7 @@ import (
 	config "github.com/cocofhu/grasp/plugins/identity/settings"
 	"github.com/cocofhu/grasp/plugins/identity/share"
 	shareapi "github.com/cocofhu/grasp/plugins/identity/share/api"
-	ledgerapi "github.com/cocofhu/grasp/plugins/identity/usage/api"
+	"github.com/cocofhu/grasp/plugins/identity/usage/api/usageinput"
 	"github.com/cocofhu/grasp/plugins/storage/objectstore"
 )
 
@@ -29,7 +29,7 @@ type Outputs struct {
 	Settings        installationapi.Settings
 	Capacity        installationapi.CapacityPolicy
 	BindSandbox     func(installationapi.SandboxTuner) `cap:"identity.sandbox-limits"`
-	Usage           ledgerapi.Writer
+	Usage           usageinput.Reporter
 	Installation    installationapi.Service
 	Embedding       shareapi.Embedding
 	Audit           auditapi.Service                    `cap:"identity.audit"`
@@ -58,7 +58,7 @@ func Register(env registry.Env, in Inputs) (Outputs, error) {
 	return Outputs{
 		Service: s, Audit: s.Audit, CheckMembership: s.Auth.CheckMembership,
 		Auth: s.Auth.Ports, Settings: s.Settings, Capacity: capacity.NewLock(in.Storage.Database()),
-		BindSandbox: s.Settings.Bind, Usage: s.Usage.Writer(),
+		BindSandbox: s.Settings.Bind, Usage: s.Usage,
 		Installation: s.Installation, Embedding: share.EmbeddingFor(in.Storage.Database()),
 	}, nil
 }

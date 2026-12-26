@@ -98,6 +98,7 @@ func loadRuntime(host *registry.Host, boot config.Bootstrap, out services) (runt
 			DB:                  out.Storage.DB,
 			MCP:                 result.Mcp.Host,
 			Blobs:               out.Storage.Blobs,
+			Usage:               out.Identity.Usage,
 			Credentials:         out.Agent.Credentials,
 			Logins:              result.Sandbox.Logins,
 			Catalog:             out.Agent.Catalog,

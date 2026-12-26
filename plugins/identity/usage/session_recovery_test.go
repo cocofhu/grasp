@@ -7,7 +7,8 @@ import (
 
 	"github.com/cocofhu/grasp/internal/databasetest"
 	tokenledger "github.com/cocofhu/grasp/plugins/identity/usage"
-	"github.com/cocofhu/grasp/plugins/identity/usage/api"
+	"github.com/cocofhu/grasp/plugins/identity/usage/api/tokens"
+	"github.com/cocofhu/grasp/plugins/identity/usage/api/usageinput"
 	"github.com/cocofhu/grasp/plugins/identity/usage/ledgertest"
 	"github.com/cocofhu/grasp/plugins/storage/database"
 )
@@ -39,10 +40,10 @@ func TestSessionRecorderRequiresJournalBucket(t *testing.T) {
 
 func TestSessionTurnAccountingAfterRecorderRestart(t *testing.T) {
 	dir := t.TempDir()
-	entry := api.Entry{
-		ID: "turn-3", Source: api.SourceConversation, Phase: api.PhaseChat,
+	entry := usageinput.Report{
+		ID: "turn-3", Source: tokens.TokenLedgerSourceConversation, Phase: tokens.TokenLedgerPhaseChat,
 		SessionID: "writer", SandboxID: 17,
-		ByModel: map[string]api.ModelUsage{"primary": {InputTokens: 9, OutputTokens: 4, CacheReadTokens: 2, Source: api.ModelSourceUpstream}},
+		ByModel: tokens.TokenUsageByModel{"primary": {InputTokens: 9, OutputTokens: 4, CacheReadTokens: 2, Source: tokens.TokenUsageSourceUpstream}},
 	}
 	original := writeSessionTurn(t, dir, entry, 0)
 	if original == 0 {
@@ -53,7 +54,7 @@ func TestSessionTurnAccountingAfterRecorderRestart(t *testing.T) {
 	}
 }
 
-func writeSessionTurn(t *testing.T, dir string, entry api.Entry, previousID uint) uint {
+func writeSessionTurn(t *testing.T, dir string, entry usageinput.Report, previousID uint) uint {
 	t.Helper()
 	db, err := databasetest.OpenSQLite(filepath.Join(dir, "ledger.db"))
 	if err != nil {
@@ -71,11 +72,11 @@ func writeSessionTurn(t *testing.T, dir string, entry api.Entry, previousID uint
 			t.Fatalf("missing original event after restart: %+v, err=%v", persisted, err)
 		}
 	}
-	module.Writer().Record(t.Context(), entry)
+	module.Report(t.Context(), entry)
 	partial := entry
 	partial.Partial = true
-	partial.ByModel = map[string]api.ModelUsage{"primary": {InputTokens: 1}}
-	module.Writer().Record(t.Context(), partial)
+	partial.ByModel = tokens.TokenUsageByModel{"primary": {InputTokens: 1}}
+	module.Report(t.Context(), partial)
 	var rows []ledgertest.Event
 	if err := ledgertest.FindEvents(db, &rows); err != nil {
 		t.Fatal(err)

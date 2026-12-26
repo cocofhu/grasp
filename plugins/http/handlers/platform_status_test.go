@@ -20,7 +20,8 @@ import (
 	identity "github.com/cocofhu/grasp/plugins/identity/accounts"
 	"github.com/cocofhu/grasp/plugins/identity/accounts/authtest"
 	config "github.com/cocofhu/grasp/plugins/identity/settings"
-	ledgerapi "github.com/cocofhu/grasp/plugins/identity/usage/api"
+	"github.com/cocofhu/grasp/plugins/identity/usage/api/tokens"
+	"github.com/cocofhu/grasp/plugins/identity/usage/api/usageinput"
 	"github.com/cocofhu/grasp/plugins/identity/usage/ledgertest"
 	"github.com/cocofhu/grasp/plugins/storage"
 )
@@ -93,9 +94,9 @@ func TestPlatformStatusIndependentOfReporting(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			hn := startStatusAPI(t, tc.reports)
 			seedM4HTTPRows(t, hn, &conversationschema.Conversation{ID: "chat", Status: sessionstate.Starting})
-			ledgertest.Writer(hn.db).Record(t.Context(), ledgerapi.Entry{
-				ID: "turn", SessionID: "chat", At: time.Now().UTC().Add(-48 * time.Hour), Source: ledgerapi.SourceConversation,
-				Usage: &ledgerapi.Usage{InputTokens: 17}, Partial: true,
+			ledgertest.Writer(hn.db).Report(t.Context(), usageinput.Report{
+				ID: "turn", SessionID: "chat", At: time.Now().UTC().Add(-48 * time.Hour), Source: tokens.TokenLedgerSourceConversation,
+				Usage: &tokens.TokenUsage{InputTokens: 17}, Partial: true,
 			})
 			wire := newM4HTTPContract(t, hn)
 			failure := wire.request("report", http.MethodGet, "/api/stats/token", nil, http.StatusInternalServerError).(map[string]any)
