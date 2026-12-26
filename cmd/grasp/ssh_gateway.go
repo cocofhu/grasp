@@ -10,18 +10,21 @@ import (
 
 	"github.com/cocofhu/grasp/cmd/grasp/config"
 	"github.com/cocofhu/grasp/plugins/http/handlers"
-	identity "github.com/cocofhu/grasp/plugins/identity/accounts"
 	identityapi "github.com/cocofhu/grasp/plugins/identity/accounts/api"
 	"github.com/cocofhu/grasp/plugins/identity/accounts/api/sshkey"
 	auditapi "github.com/cocofhu/grasp/plugins/identity/audit/api"
-	"github.com/cocofhu/grasp/plugins/sandbox/manager/resident"
 	sandboxrecord "github.com/cocofhu/grasp/plugins/sandbox/records/api/record"
 	sshgateway "github.com/cocofhu/grasp/plugins/sandbox/ssh"
 )
 
+type sshGatewayKeys interface {
+	identityapi.SSHKeyAuthorizer
+	SetRevokeHook(func(fingerprint string))
+}
+
 // startSSHGateway serves the SSH gateway when enabled. Settings are read once
 // at startup; changing them needs a restart.
-func startSSHGateway(c config.SSHGatewayConfig, keys *identity.SSHKeys, sbx *resident.Service, connected ...func(sshgateway.Identity, uint)) (*sshgateway.Server, *handlers.SSHGatewayInfo, error) {
+func startSSHGateway(c config.SSHGatewayConfig, keys sshGatewayKeys, sessions sshgateway.ExternalSessions, connected ...func(sshgateway.Identity, uint)) (*sshgateway.Server, *handlers.SSHGatewayInfo, error) {
 	if !c.Enabled {
 		return nil, nil, nil
 	}
@@ -33,7 +36,7 @@ func startSSHGateway(c config.SSHGatewayConfig, keys *identity.SSHKeys, sbx *res
 	if len(connected) != 0 {
 		options.Connected = connected[0]
 	}
-	srv, err := sshgateway.New(options, sshGatewayAuthorization{keys: keys}, sbx)
+	srv, err := sshgateway.New(options, sshGatewayAuthorization{keys: keys}, sessions)
 	if err != nil {
 		return nil, nil, err
 	}

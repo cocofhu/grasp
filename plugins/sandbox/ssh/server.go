@@ -21,6 +21,7 @@ import (
 
 	"github.com/cocofhu/grasp/kernel/i18n"
 	"github.com/cocofhu/grasp/kernel/lifecycle"
+	"github.com/cocofhu/grasp/plugins/sandbox/api/sshaccess"
 	sandboxmsg "github.com/cocofhu/grasp/plugins/sandbox/messages"
 )
 
@@ -42,15 +43,14 @@ type Authorizer interface {
 	AuthorizeKey(key ssh.PublicKey) (Identity, error)
 }
 
-// Sandboxes is the sandbox side the gateway relays to.
-type Sandboxes interface {
+// ExternalSessions grants and revalidates access to one sandbox at a time.
+type ExternalSessions interface {
 	// AuthorizeSSH reports whether username may enter sandbox id. The error
 	// text is shown to the client, so it must not reveal whether id exists.
 	AuthorizeSSH(username string, id uint) error
-	// DialSSH returns a root SSH client to sandbox id, waking it if needed,
-	// and a release that ends its hold on idle reclaim. The hold is taken
-	// before idle reclaim can run again, so a fresh connection is never paused.
-	DialSSH(ctx context.Context, id uint) (*ssh.Client, func(), error)
+	// AcquireSSH wakes the authorized target and returns a renewable lease.
+	// The context bounds acquisition only. Loss of the lease ends the forward.
+	AcquireSSH(ctx context.Context, username string, id uint) (sshaccess.Lease, error)
 	// TouchActivity records access for display.
 	TouchActivity(id uint)
 }
@@ -126,12 +126,12 @@ const (
 
 // Server is an SSH gateway. Create it with New and run Serve.
 type Server struct {
-	opts    Options
-	auth    Authorizer
-	sbx     Sandboxes
-	config  *ssh.ServerConfig
-	hostKey ssh.Signer
-	limiter *failLimiter
+	opts     Options
+	auth     Authorizer
+	sessions ExternalSessions
+	config   *ssh.ServerConfig
+	hostKey  ssh.Signer
+	limiter  *failLimiter
 
 	ctx    context.Context
 	cancel context.CancelFunc
@@ -155,7 +155,6 @@ type gatewayConn struct {
 	identity Identity
 	key      ssh.PublicKey
 	sandbox  uint
-	remote   string
 	conn     *ssh.ServerConn
 	reason   atomic.Value
 	// ready is set once access was granted; revalidation skips connections
@@ -168,10 +167,10 @@ func (c *gatewayConn) close(reason string) {
 	_ = c.conn.Close()
 }
 
-// New loads (or creates) the host key and prepares a Server.
-func New(opts Options, auth Authorizer, sbx Sandboxes) (*Server, error) {
-	if auth == nil || sbx == nil {
-		return nil, errors.New("ssh gateway: authorizer and sandboxes are required")
+// New loads the provisioned host key and prepares a Server.
+func New(opts Options, auth Authorizer, sessions ExternalSessions) (*Server, error) {
+	if auth == nil || sessions == nil {
+		return nil, errors.New("ssh gateway: authorizer and external sessions are required")
 	}
 	opts.defaults()
 	hostKey, err := readHostKey(opts.HostKeyPath)
@@ -180,7 +179,7 @@ func New(opts Options, auth Authorizer, sbx Sandboxes) (*Server, error) {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	s := &Server{
-		opts: opts, auth: auth, sbx: sbx, hostKey: hostKey,
+		opts: opts, auth: auth, sessions: sessions, hostKey: hostKey,
 		limiter: newFailLimiter(opts.AuthFailLimit, opts.AuthFailWindow),
 		ctx:     ctx, cancel: cancel,
 		conns: map[*gatewayConn]struct{}{}, bySandbox: map[uint]int{}, bySource: map[string]int{},
@@ -364,7 +363,7 @@ func (s *Server) authorized(c *gatewayConn) error {
 	if err != nil || who.Username != c.identity.Username {
 		return errKeyRevoked
 	}
-	return s.sbx.AuthorizeSSH(c.identity.Username, c.sandbox)
+	return s.sessions.AuthorizeSSH(c.identity.Username, c.sandbox)
 }
 
 // reservePending admits one connection into the SSH handshake.
@@ -469,7 +468,7 @@ func (s *Server) handle(nc net.Conn) {
 	c := &gatewayConn{
 		id:       s.nextID.Add(1),
 		identity: Identity{Username: ext[extUser], Fingerprint: ext[extFingerprint]},
-		key:      key, sandbox: uint(sandboxID), remote: source, conn: sconn,
+		key:      key, sandbox: uint(sandboxID), conn: sconn,
 	}
 	logger := log.With().Uint64("conn", c.id).Str("user", c.identity.Username).
 		Str("fingerprint", c.identity.Fingerprint).Uint("sandbox", c.sandbox).Str("remote", source).Logger()
@@ -496,41 +495,17 @@ func (s *Server) handle(nc net.Conn) {
 	c.ready.Store(true)
 
 	ctx, cancel := context.WithTimeout(s.ctx, s.opts.DialTimeout)
-	upstream, release, err := s.sbx.DialSSH(ctx, c.sandbox)
+	lease, err := s.sessions.AcquireSSH(ctx, c.identity.Username, c.sandbox)
 	cancel()
 	if err != nil {
 		logger.Warn().Err(err).Msg("ssh gateway: sandbox unavailable")
 		s.refuse(sconn, chans, i18n.Text(i18n.EN, sandboxmsg.SshDialFailed, i18n.Args{"Sandbox": c.sandbox, "Detail": err}))
 		return
 	}
-	defer release()
-	defer func() { _ = upstream.Close() }()
-	s.connected(c)
 	started := time.Now()
 	logger.Info().Msg("ssh gateway: connected")
 
-	done := make(chan struct{})
-	defer close(done)
-	go func() {
-		_ = upstream.Wait()
-		c.close("sandbox connection closed")
-	}()
-	go s.touchLoop(c.sandbox, done)
-
-	var channels sync.WaitGroup
-	for nch := range chans {
-		if !forwardedChannels[nch.ChannelType()] {
-			_ = nch.Reject(ssh.Prohibited, "channel type not supported by the Grasp gateway")
-			continue
-		}
-		channels.Add(1)
-		go func() {
-			defer channels.Done()
-			proxyChannel(nch, upstream)
-		}()
-	}
-	_ = upstream.Close()
-	channels.Wait()
+	s.relay(c, chans, lease)
 	reason, _ := c.reason.Load().(string)
 	if reason == "" {
 		reason = "client disconnected"
@@ -538,8 +513,35 @@ func (s *Server) handle(nc net.Conn) {
 	logger.Info().Dur("duration", time.Since(started)).Str("reason", reason).Msg("ssh gateway: disconnected")
 }
 
+func (s *Server) relay(c *gatewayConn, chans <-chan ssh.NewChannel, lease sshaccess.Lease) {
+	// Releasing the lease closes the upstream and unblocks in-flight channels.
+	var workers sync.WaitGroup
+	defer workers.Wait()
+	defer lease.Release()
+	s.connected(c)
+	done := make(chan struct{})
+	defer close(done)
+	workers.Go(func() {
+		_ = lease.Wait()
+		select {
+		case <-done:
+		default:
+			c.close("sandbox connection closed")
+		}
+	})
+	workers.Go(func() { s.touchLoop(c.sandbox, done) })
+
+	for nch := range chans {
+		if !forwardedChannels[nch.ChannelType()] {
+			_ = nch.Reject(ssh.Prohibited, "channel type not supported by the Grasp gateway")
+			continue
+		}
+		workers.Go(func() { proxyChannel(nch, lease.Forward) })
+	}
+}
+
 func (s *Server) connected(c *gatewayConn) {
-	s.sbx.TouchActivity(c.sandbox)
+	s.sessions.TouchActivity(c.sandbox)
 	if s.opts.Connected != nil {
 		s.opts.Connected(c.identity, c.sandbox)
 	}
@@ -553,7 +555,7 @@ func (s *Server) touchLoop(id uint, done <-chan struct{}) {
 		case <-done:
 			return
 		case <-t.C:
-			s.sbx.TouchActivity(id)
+			s.sessions.TouchActivity(id)
 		}
 	}
 }

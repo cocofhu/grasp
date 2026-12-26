@@ -157,6 +157,9 @@ func TestSSHGatewayEndToEndThroughSandboxService(t *testing.T) {
 		t.Fatal("deleting the key did not disconnect the IDE")
 	}
 	waitFor(t, "released", func() bool { return f.sbx.ExternalSessions(row.ID) == 0 })
+	if len(f.recovery(t).WorkspaceLeases.External) != 0 {
+		t.Fatal("key revocation left an active lease")
+	}
 
 	if _, err := ssh.Dial("tcp", ln.Addr().String(), &ssh.ClientConfig{
 		User: fmt.Sprintf("sbx-%d", row.ID), Auth: []ssh.AuthMethod{ssh.PublicKeys(signer)},
@@ -183,21 +186,22 @@ func TestSSHLeaseLossClosesForwardBeforePeerArchive(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = f.db.Callback().Update().Remove(name) })
-	client, release, err := f.sbx.dialSSH(t.Context(), id, 3*time.Second)
+	lease, err := f.sbx.acquireSSH(t.Context(), "alice", id, 3*time.Second)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer release()
-	session, err := client.NewSession()
+	defer lease.Release()
+	session, requests, err := lease.OpenChannel("session", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
+	go ssh.DiscardRequests(requests)
 	if err := peer.PrepareInstallationMaintenance(t.Context()); err == nil || f.exec.archives != 0 {
 		t.Fatal("archive started while the forward was live")
 	}
 	reject.Store(true)
 	done := make(chan struct{})
-	go func() { _ = client.Wait(); close(done) }()
+	go func() { _ = lease.Wait(); close(done) }()
 	select {
 	case <-done:
 	case <-time.After(5 * time.Second):
@@ -206,10 +210,10 @@ func TestSSHLeaseLossClosesForwardBeforePeerArchive(t *testing.T) {
 	if reject.Load() {
 		t.Fatal("renewal never attempted")
 	}
-	if err := session.Run("write-after-loss"); err == nil {
+	if _, err := session.SendRequest("exec", true, ssh.Marshal(struct{ Command string }{"write-after-loss"})); err == nil {
 		t.Fatal("existing channel accepted a write after lease loss")
 	}
-	if _, err := client.NewSession(); err == nil {
+	if _, _, err := lease.OpenChannel("session", nil); err == nil {
 		t.Fatal("stale forward opened a new channel")
 	}
 	// As with a stalled gateway, no release callback has run on the owner.
@@ -221,7 +225,7 @@ func TestSSHLeaseLossClosesForwardBeforePeerArchive(t *testing.T) {
 	if err := peer.PrepareInstallationMaintenance(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	release()
+	lease.Release()
 	if f.exec.archives != 1 || f.sbx.ExternalSessions(id) != 0 {
 		t.Fatalf("archives=%d sessions=%d", f.exec.archives, f.sbx.ExternalSessions(id))
 	}

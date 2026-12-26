@@ -6,6 +6,8 @@ import (
 	"sync"
 
 	"golang.org/x/crypto/ssh"
+
+	"github.com/cocofhu/grasp/plugins/sandbox/api/sshaccess"
 )
 
 // forwardedChannels are relayed to the sandbox sshd unchanged. Remote
@@ -24,7 +26,7 @@ var blockedRequests = map[string]bool{
 }
 
 // proxyChannel opens the same channel on upstream and relays it.
-func proxyChannel(nc ssh.NewChannel, upstream ssh.Conn) {
+func proxyChannel(nc ssh.NewChannel, upstream sshaccess.Forward) {
 	up, upReqs, err := upstream.OpenChannel(nc.ChannelType(), nc.ExtraData())
 	if err != nil {
 		var oce *ssh.OpenChannelError
