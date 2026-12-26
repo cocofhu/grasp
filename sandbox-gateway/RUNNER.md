@@ -264,6 +264,11 @@ can process Deployment and PVC candidates. Each candidate still requires
 a fresh check of the database record and resource ownership under the
 sandbox lifecycle lock.
 
+A definitive Kubernetes write rejection settles that step. Check the
+[sandbox error](gateway/docs/API.md#reinstall) for the affected resource
+and any recognized reason. Resolve a quota or validation failure before
+retrying. Gateway still tracks earlier writes that could arrive late.
+
 If a reinstall was interrupted, the gateway checks the replacement ID
 on the provider workload. A temporary lookup failure schedules another
 check without replaying the reinstall. A mismatch leaves the sandbox in

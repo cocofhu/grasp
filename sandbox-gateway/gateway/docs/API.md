@@ -256,6 +256,16 @@ field reports the failed reinstall. Once replacement may have started,
 Gateway checks the provider's generation before confirming success. A
 mismatch requires an explicit retry. A transient probe failure is retried.
 
+When Kubernetes rejects a replacement write, the sandbox detail and list
+responses report `status: "error"`. The `error` field identifies the step
+(`Secret`, `PersistentVolumeClaim` or `Deployment`) and can include the
+provider's HTTP status and a recognized reason. For example, a Secret
+update that exceeds quota reports
+`replacement write rejected for Secret (HTTP 403 Forbidden, quota exceeded)`.
+A validation failure can report `HTTP 422 Invalid`. Unknown reasons, provider
+messages, object names and submitted values are omitted. The provider
+status in this field does not change the HTTP status of the Gateway request.
+
 ## Status values
 
 | status     | meaning                                                    |

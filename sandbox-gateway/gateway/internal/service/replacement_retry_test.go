@@ -282,6 +282,92 @@ func TestReplacementRetryRejectsForeignGeneration(t *testing.T) {
 	}
 }
 
+func TestReinstallExistingSecretAndRejection(t *testing.T) {
+	const submitted = "test-only-secret-value"
+	quota := apierrors.NewForbidden(corev1.Resource("secrets"), submitted, errors.New("exceeded quota: "+submitted))
+	invalid := &apierrors.StatusError{ErrStatus: metav1.Status{Code: 422, Reason: metav1.StatusReasonInvalid, Message: submitted}}
+	unknown := &apierrors.StatusError{ErrStatus: metav1.Status{Code: 403, Reason: submitted, Message: submitted}}
+	for _, tc := range []struct {
+		name  string
+		cause error
+		want  string
+	}{
+		{"quota", quota, "replacement write rejected for Secret (HTTP 403 Forbidden, quota exceeded)"},
+		{"invalid", invalid, "replacement write rejected for Secret (HTTP 422 Invalid)"},
+		{"unknown-reason", unknown, "replacement write rejected for Secret (HTTP 403)"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			checkRejectedSecretUpdate(t, submitted, tc.cause, tc.want)
+		})
+	}
+	t.Run("untyped", func(t *testing.T) {
+		err := errors.Join(driver.ErrReplacementRejected, errors.New(submitted))
+		if replacementRejectionMessage(err) != driver.ErrReplacementRejected.Error() {
+			t.Fatal("published an untrusted error wrapper")
+		}
+	})
+}
+
+func checkRejectedSecretUpdate(t *testing.T, submitted string, cause error, want string) {
+	t.Helper()
+	ctx := t.Context()
+	s, cs := recoveryCluster(t)
+	sb, err := s.Create(ctx, CreateRequest{Env: map[string]string{"EXAMPLE": submitted}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitSvcRunning(t, s, sb.ID)
+	cs.ClearActions()
+	cs.PrependReactor("update", "secrets", func(a ktesting.Action) (bool, runtime.Object, error) {
+		sec := a.(ktesting.UpdateAction).GetObject().(*corev1.Secret)
+		if sec.UID != "original-secrets" || sec.StringData["EXAMPLE"] != submitted {
+			t.Error("expected a conditional update of the existing Secret")
+		}
+		return true, nil, cause
+	})
+	if err := s.Reinstall(ctx, sb.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Drain(ctx); err != nil {
+		t.Fatal(err)
+	}
+	peer := recoveryReplica(t, s, cs, replicaStore(t))
+	peer.ReconcileOnStartup(ctx)
+	row, err := peer.Poll(ctx, sb.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if row.Status != models.StatusError || row.Error != want {
+		t.Fatalf("expected persisted rejection %q, got %q", want, row.Error)
+	}
+	spec, err := loadSpec(row)
+	if err != nil || spec.ReinstallID == "" || spec.Previous == nil || spec.Previous.Completed == nil ||
+		spec.Previous.Completed.ReinstallID != spec.ReinstallID {
+		t.Fatal("rejection did not settle the dispatched operation", err)
+	}
+	checkRejectedSecretWrites(t, cs.Actions())
+	if err := peer.Destroy(ctx, sb.ID); err != nil {
+		t.Fatal("unexpected wait after rejection", err)
+	}
+	assertCleanupComplete(t, peer, sb.ID)
+}
+
+func checkRejectedSecretWrites(t *testing.T, actions []ktesting.Action) {
+	t.Helper()
+	updates := 0
+	for _, action := range actions {
+		switch {
+		case action.Matches("update", "secrets"):
+			updates++
+		case action.GetVerb() == "create" || action.GetVerb() == "update":
+			t.Fatal("unexpected write", action.GetVerb(), action.GetResource())
+		}
+	}
+	if updates != 1 {
+		t.Fatalf("got %d Secret updates, want one", updates)
+	}
+}
+
 func TestColdRestoreRetainsEarlierReinstall(t *testing.T) {
 	for _, mode := range []string{"ready", "rejected", "repaired"} {
 		t.Run(mode, func(t *testing.T) { checkRestoreCleanup(t, mode) })
