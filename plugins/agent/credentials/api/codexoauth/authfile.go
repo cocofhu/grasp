@@ -1,6 +1,7 @@
 package codexoauth
 
 import (
+	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -75,6 +76,16 @@ func mustRaw(v any) json.RawMessage {
 
 // AccessToken is tokens.access_token.
 func (a *AuthFile) AccessToken() string { return rawString(a.tokens, "access_token") }
+
+// TokenFingerprint lets turn snapshots compare tokens without retaining them.
+// An empty fingerprint means the token was not available.
+func TokenFingerprint(token string) string {
+	if token == "" {
+		return ""
+	}
+	sum := sha256.Sum256([]byte(token))
+	return base64.RawURLEncoding.EncodeToString(sum[:])
+}
 
 // RefreshToken is tokens.refresh_token.
 func (a *AuthFile) RefreshToken() string { return rawString(a.tokens, "refresh_token") }

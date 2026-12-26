@@ -71,6 +71,7 @@ func Register(env registry.Env, in Inputs) (Outputs, error) {
 		manager = codexlogin.New(in.Credentials, in.Logins, codexlogin.Config{
 			RefreshLead: cfg.CodexRefreshLead(), CheckInterval: cfg.CodexCheckInterval(), AuthBaseURL: cfg.CodexAuthBaseURL(),
 		})
+		in.Logins.SetSource(manager)
 		return func(context.Context) error { manager.Stop(); return nil }, nil
 	})
 	refs := references.New(in.ExecutionRecords.Active, history.ReferenceInstructions)

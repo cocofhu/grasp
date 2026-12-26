@@ -11,7 +11,6 @@ import (
 
 	credentialapi "github.com/cocofhu/grasp/plugins/agent/credentials/api"
 	"github.com/cocofhu/grasp/plugins/agent/credentials/api/codexoauth"
-	"github.com/cocofhu/grasp/plugins/sandbox/runtime"
 )
 
 const (
@@ -28,11 +27,6 @@ var (
 	codexSaveBackoff    = 200 * time.Millisecond
 )
 
-// codexRefresher is the OpenAI token endpoint (codexoauth.Client in production).
-type codexRefresher interface {
-	Refresh(ctx context.Context, refreshToken string) (codexoauth.Tokens, error)
-}
-
 // CredentialLogins reads and updates renewals in the Credential module.
 type CredentialLogins interface {
 	SetCodexLoginHooks(credentialapi.CodexLoginHooks)
@@ -41,10 +35,10 @@ type CredentialLogins interface {
 	SaveCodexLogin(credentialapi.StoredCodexLogin, string) (uint64, error)
 }
 
-// SandboxLogins registers the source and pushes sandbox-safe login copies.
-type SandboxLogins interface {
-	SetSource(runtime.CodexLoginSource)
-	Broadcast(credentialID, sandboxCopy, version string)
+// LoginNotifier updates running instances of one credential. The copy never
+// contains a refresh token. Forget invalidates it until the next sign-in.
+type LoginNotifier interface {
+	Broadcast(credentialID, loginCopy string) error
 	Forget(credentialID string)
 }
 
@@ -68,7 +62,6 @@ type codexFlight struct {
 	// renewal that finds one waits for it and then runs its own.
 	saveOnly bool
 	copy     string
-	version  string
 	err      error
 }
 
@@ -82,11 +75,11 @@ type codexUnsaved struct {
 // CodexLoginManager is the only holder and user of Codex refresh tokens. It
 // renews each installation login well before the access token expires, merges
 // concurrent renewals of one login, stores the result with a compare-and-swap
-// and only then pushes the token-free copy to running sandboxes.
+// and notifies running instances without sharing the refresh token.
 type CodexLoginManager struct {
 	creds    CredentialLogins
-	client   codexRefresher
-	hub      SandboxLogins
+	client   *codexoauth.Client
+	notifier LoginNotifier
 	lead     time.Duration
 	interval time.Duration
 	now      func() time.Time
@@ -103,15 +96,10 @@ type CodexLoginManager struct {
 	loop      sync.WaitGroup
 }
 
-// NewCodexLoginManager wires the manager as the hub's login source and the
-// credential service's Codex hooks.
-func NewCodexLoginManager(creds CredentialLogins, hub SandboxLogins, cfg CodexLoginManagerConfig) *CodexLoginManager {
-	return newCodexLoginManager(creds, hub, codexoauth.NewClient(cfg.AuthBaseURL), cfg)
-}
-
-func newCodexLoginManager(creds CredentialLogins, hub SandboxLogins, client codexRefresher, cfg CodexLoginManagerConfig) *CodexLoginManager {
+// NewCodexLoginManager installs the credential hooks before polling starts.
+func NewCodexLoginManager(creds CredentialLogins, notifier LoginNotifier, cfg CodexLoginManagerConfig) *CodexLoginManager {
 	m := &CodexLoginManager{
-		creds: creds, client: client, hub: hub,
+		creds: creds, client: codexoauth.NewClient(cfg.AuthBaseURL), notifier: notifier,
 		lead: cfg.RefreshLead, interval: cfg.CheckInterval, now: time.Now,
 		flights: map[string]*codexFlight{}, states: map[string]*codexLoginState{}, unsaved: map[string]codexUnsaved{},
 	}
@@ -121,7 +109,6 @@ func newCodexLoginManager(creds CredentialLogins, hub SandboxLogins, client code
 	if m.interval <= 0 {
 		m.interval = defaultCodexCheckInterval
 	}
-	hub.SetSource(m)
 	creds.SetCodexLoginHooks(m)
 	return m
 }
@@ -184,7 +171,7 @@ func (m *CodexLoginManager) Tick(ctx context.Context) {
 	m.retryUnsaved(ctx)
 	ids, err := m.creds.ListCodexLoginIDs()
 	if err != nil {
-		log.Warn().Err(err).Msg("list Codex logins for renewal failed")
+		log.Warn().Msg("list Codex logins for renewal failed")
 		return
 	}
 	for _, id := range ids {
@@ -195,7 +182,7 @@ func (m *CodexLoginManager) Tick(ctx context.Context) {
 		if err != nil || !m.needsRefresh(auth) || m.waiting(id, login.Revision) {
 			continue
 		}
-		if _, _, err := m.renew(ctx, id, false, ""); err != nil {
+		if _, err := m.renew(ctx, id, false, ""); err != nil {
 			log.Warn().Str("credential", id).Str("reason", codexErrSummary(err)).Msg("scheduled Codex login renewal failed")
 		}
 	}
@@ -204,46 +191,46 @@ func (m *CodexLoginManager) Tick(ctx context.Context) {
 // EnsureFresh returns the sandbox copy for a new sandbox, renewing first when
 // the login is due. A failed renewal still serves a login whose access token
 // has not expired.
-func (m *CodexLoginManager) EnsureFresh(ctx context.Context, credentialID string) (string, string, error) {
+func (m *CodexLoginManager) EnsureFresh(ctx context.Context, credentialID string) (string, error) {
 	login, auth, err := m.load(credentialID)
 	if err != nil {
-		return "", "", err
+		return "", err
 	}
 	if !m.needsRefresh(auth) || (m.waiting(credentialID, login.Revision) && m.accessValid(auth)) {
-		return sandboxCopy(auth)
+		return auth.SandboxCopy()
 	}
-	out, version, err := m.renew(ctx, credentialID, false, "")
+	out, err := m.renew(ctx, credentialID, false, "")
 	if err != nil {
-		if m.accessValid(auth) {
-			return sandboxCopy(auth)
+		if !errors.Is(err, credentialapi.ErrCredentialNotFound) && m.accessValid(auth) {
+			return auth.SandboxCopy()
 		}
-		return "", "", err
+		return "", err
 	}
-	return out, version, nil
+	return out, nil
 }
 
 // ForceRefresh renews a login a sandbox reported as refused. When the stored
-// access token already differs from staleAccess, someone renewed it and the
+// access token already differs from staleFingerprint, someone renewed it and the
 // current copy is returned without calling OpenAI.
-func (m *CodexLoginManager) ForceRefresh(ctx context.Context, credentialID, staleAccess string) (string, string, error) {
+func (m *CodexLoginManager) ForceRefresh(ctx context.Context, credentialID, staleFingerprint string) (string, error) {
 	login, auth, err := m.load(credentialID)
 	if err != nil {
-		return "", "", err
+		return "", err
 	}
-	if staleAccess != "" && auth.AccessToken() != staleAccess {
-		return sandboxCopy(auth)
+	if staleFingerprint != "" && codexoauth.TokenFingerprint(auth.AccessToken()) != staleFingerprint {
+		return auth.SandboxCopy()
 	}
 	if st := m.state(credentialID, login.Revision); st == credentialapi.CodexLoginNeedsRelogin {
-		return "", "", runtime.ErrCodexLoginRejected
+		return "", codexoauth.ErrLoginRejected
 	}
-	return m.renew(ctx, credentialID, true, staleAccess)
+	return m.renew(ctx, credentialID, true, staleFingerprint)
 }
 
 // Status is the token-free state of one login, or nil when it is not a usable
 // Codex login.
 func (m *CodexLoginManager) Status(credentialID string) *credentialapi.CodexLoginInfo {
 	login, auth, err := m.load(credentialID)
-	if errors.Is(err, runtime.ErrCodexLoginRejected) && !errors.Is(err, credentialapi.ErrCredentialNotFound) {
+	if errors.Is(err, codexoauth.ErrLoginRejected) && !errors.Is(err, credentialapi.ErrCredentialNotFound) {
 		return &credentialapi.CodexLoginInfo{Status: credentialapi.CodexLoginNeedsRelogin}
 	}
 	if err != nil {
@@ -283,11 +270,18 @@ func (m *CodexLoginManager) CodexLoginSaved(credentialID string) {
 		if err != nil {
 			return
 		}
-		out, version, err := sandboxCopy(auth)
-		if err == nil {
-			m.hub.Broadcast(credentialID, out, version)
+		if out, err := auth.SandboxCopy(); err == nil {
+			m.notify(credentialID, out)
 		}
 	}()
+}
+
+// A failed delivery cannot undo a token rotation. The source must still
+// serve the new login to other instances and to callers retrying a write.
+func (m *CodexLoginManager) notify(credentialID, loginCopy string) {
+	if err := m.notifier.Broadcast(credentialID, loginCopy); err != nil {
+		log.Warn().Str("credential", credentialID).Msg("Codex login notification failed")
+	}
 }
 
 // CodexLoginGone implements CodexLoginHooks.
@@ -296,14 +290,14 @@ func (m *CodexLoginManager) CodexLoginGone(credentialID string) {
 	delete(m.states, credentialID)
 	delete(m.unsaved, credentialID)
 	m.mu.Unlock()
-	m.hub.Forget(credentialID)
+	m.notifier.Forget(credentialID)
 }
 
 // load returns a parsed login or an error. Unparseable data must never reach a sandbox.
 func (m *CodexLoginManager) load(credentialID string) (credentialapi.StoredCodexLogin, *codexoauth.AuthFile, error) {
 	login, err := m.creds.ReadCodexLogin(credentialID)
 	if errors.Is(err, credentialapi.ErrCredentialNotFound) {
-		return login, nil, runtime.CodexLoginRejected(err)
+		return login, nil, fmt.Errorf("%w: %w", codexoauth.ErrLoginRejected, err)
 	}
 	if err != nil {
 		return login, nil, err
@@ -315,17 +309,9 @@ func (m *CodexLoginManager) load(credentialID string) (credentialapi.StoredCodex
 	m.mu.Unlock()
 	auth, perr := codexoauth.ParseAuthFile(login.Body)
 	if perr != nil {
-		return login, nil, runtime.ErrCodexLoginRejected
+		return login, nil, codexoauth.ErrLoginRejected
 	}
 	return login, auth, nil
-}
-
-func sandboxCopy(auth *codexoauth.AuthFile) (string, string, error) {
-	out, err := auth.SandboxCopy()
-	if err != nil {
-		return "", "", err
-	}
-	return out, runtime.CodexCopyVersion(out), nil
 }
 
 func (m *CodexLoginManager) needsRefresh(auth *codexoauth.AuthFile) bool {
@@ -391,16 +377,16 @@ func (m *CodexLoginManager) record(credentialID string, revision uint64, err err
 
 // renew runs one renewal per login however many callers ask at once. The
 // renewal outlives a cancelled caller: a rotated refresh token must be saved.
-func (m *CodexLoginManager) renew(ctx context.Context, credentialID string, force bool, stale string) (string, string, error) {
+func (m *CodexLoginManager) renew(ctx context.Context, credentialID string, force bool, stale string) (string, error) {
 	for {
 		m.mu.Lock()
 		if m.stopping {
 			m.mu.Unlock()
-			return "", "", context.Canceled
+			return "", context.Canceled
 		}
 		f := m.flights[credentialID]
 		if f == nil {
-			f = m.startFlight(ctx, credentialID, false, func(rctx context.Context) (string, string, error) {
+			f = m.startFlight(ctx, credentialID, false, func(rctx context.Context) (string, error) {
 				return m.renewOnce(rctx, credentialID, force, stale)
 			})
 		}
@@ -408,17 +394,17 @@ func (m *CodexLoginManager) renew(ctx context.Context, credentialID string, forc
 		select {
 		case <-f.done:
 		case <-ctx.Done():
-			return "", "", ctx.Err()
+			return "", ctx.Err()
 		}
 		if !f.saveOnly {
-			return f.copy, f.version, f.err
+			return f.copy, f.err
 		}
 	}
 }
 
 // startFlight runs fn as the login's single in-flight operation. m.mu must be
 // held.
-func (m *CodexLoginManager) startFlight(ctx context.Context, credentialID string, saveOnly bool, fn func(context.Context) (string, string, error)) *codexFlight {
+func (m *CodexLoginManager) startFlight(ctx context.Context, credentialID string, saveOnly bool, fn func(context.Context) (string, error)) *codexFlight {
 	f := &codexFlight{done: make(chan struct{}), saveOnly: saveOnly}
 	m.flights[credentialID] = f
 	m.refreshes.Add(1)
@@ -426,7 +412,7 @@ func (m *CodexLoginManager) startFlight(ctx context.Context, credentialID string
 	go func() {
 		defer m.refreshes.Done()
 		defer cancel()
-		f.copy, f.version, f.err = fn(rctx)
+		f.copy, f.err = fn(rctx)
 		m.mu.Lock()
 		delete(m.flights, credentialID)
 		m.mu.Unlock()
@@ -445,31 +431,31 @@ func (m *CodexLoginManager) awaitFlight(credentialID string) {
 	}
 }
 
-func (m *CodexLoginManager) renewOnce(ctx context.Context, credentialID string, force bool, stale string) (string, string, error) {
+func (m *CodexLoginManager) renewOnce(ctx context.Context, credentialID string, force bool, stale string) (string, error) {
 	login, auth, err := m.load(credentialID)
 	if err != nil {
-		return "", "", err
+		return "", err
 	}
-	if force && stale != "" && auth.AccessToken() != stale || !force && !m.needsRefresh(auth) {
-		return sandboxCopy(auth)
+	if force && stale != "" && codexoauth.TokenFingerprint(auth.AccessToken()) != stale || !force && !m.needsRefresh(auth) {
+		return auth.SandboxCopy()
 	}
 	if m.state(credentialID, login.Revision) == credentialapi.CodexLoginNeedsRelogin {
 		// OpenAI already refused this refresh token; only a new sign-in helps.
-		return "", "", runtime.ErrCodexLoginRejected
+		return "", codexoauth.ErrLoginRejected
 	}
 	tokens, err := m.client.Refresh(ctx, auth.RefreshToken())
 	if err != nil {
 		m.record(credentialID, login.Revision, err)
 		if codexoauth.IsTerminal(err) {
 			log.Warn().Str("credential", credentialID).Str("reason", codexErrSummary(err)).Msg("Codex login needs a new sign-in")
-			return "", "", runtime.CodexLoginRejected(errors.New(codexErrSummary(err)))
+			return "", fmt.Errorf("%w: %s", codexoauth.ErrLoginRejected, codexErrSummary(err))
 		}
-		return "", "", fmt.Errorf("renew Codex login: %w", err)
+		return "", fmt.Errorf("renew Codex login: %w", err)
 	}
 	auth.ApplyTokens(tokens, m.now())
 	content, err := auth.Encode()
 	if err != nil {
-		return "", "", err
+		return "", err
 	}
 	revision, err := m.save(login, content)
 	switch {
@@ -477,11 +463,11 @@ func (m *CodexLoginManager) renewOnce(ctx context.Context, credentialID string, 
 		// The user signed in again meanwhile; the stored login wins.
 		_, current, lerr := m.load(credentialID)
 		if lerr != nil {
-			return "", "", lerr
+			return "", lerr
 		}
-		return sandboxCopy(current)
+		return current.SandboxCopy()
 	case err != nil:
-		log.Error().Err(err).Str("credential", credentialID).Msg("save renewed Codex login failed; retrying on the next check")
+		log.Error().Str("credential", credentialID).Msg("save renewed Codex login failed; retrying on the next check")
 		m.mu.Lock()
 		m.unsaved[credentialID] = codexUnsaved{prev: login, content: content}
 		m.mu.Unlock()
@@ -492,12 +478,12 @@ func (m *CodexLoginManager) renewOnce(ctx context.Context, credentialID string, 
 		m.mu.Unlock()
 	}
 	m.record(credentialID, revision, nil)
-	out, version, err := sandboxCopy(auth)
+	out, err := auth.SandboxCopy()
 	if err != nil {
-		return "", "", err
+		return "", err
 	}
-	m.hub.Broadcast(credentialID, out, version)
-	return out, version, nil
+	m.notify(credentialID, out)
+	return out, nil
 }
 
 func (m *CodexLoginManager) save(prev credentialapi.StoredCodexLogin, content string) (uint64, error) {
@@ -528,9 +514,9 @@ func (m *CodexLoginManager) retryUnsaved(ctx context.Context) {
 		if m.flights[id] != nil {
 			continue
 		}
-		flights = append(flights, m.startFlight(ctx, id, true, func(context.Context) (string, string, error) {
+		flights = append(flights, m.startFlight(ctx, id, true, func(context.Context) (string, error) {
 			m.saveUnsaved(id)
-			return "", "", nil
+			return "", nil
 		}))
 	}
 	m.mu.Unlock()
@@ -548,7 +534,7 @@ func (m *CodexLoginManager) saveUnsaved(credentialID string) {
 	}
 	revision, err := m.creds.SaveCodexLogin(u.prev, u.content)
 	if err != nil && !errors.Is(err, credentialapi.ErrCodexLoginConflict) {
-		log.Error().Err(err).Str("credential", credentialID).Msg("save renewed Codex login failed again")
+		log.Error().Str("credential", credentialID).Msg("save renewed Codex login failed again")
 		return
 	}
 	m.mu.Lock()
@@ -561,14 +547,12 @@ func (m *CodexLoginManager) saveUnsaved(credentialID string) {
 	}
 }
 
-// codexErrSummary is a log-safe reason: codexoauth errors carry no tokens.
+// Only known codes and the HTTP status are safe to log. An upstream error
+// or a store failure may echo the request, including credential material.
 func codexErrSummary(err error) string {
 	var oe *codexoauth.Error
 	if errors.As(err, &oe) {
-		if oe.Code != "" {
-			return oe.Code
-		}
-		return fmt.Sprintf("http %d", oe.Status)
+		return oe.SafeReason()
 	}
-	return err.Error()
+	return "renewal failed"
 }

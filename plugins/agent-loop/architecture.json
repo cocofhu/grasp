@@ -25,8 +25,7 @@
       "context": "Agent 与模型",
       "summary": "Codex 登录续期与运行沙箱通知",
       "deps": [
-        "credential",
-        "runtime"
+        "credential"
       ]
     },
     "conversationops": {
