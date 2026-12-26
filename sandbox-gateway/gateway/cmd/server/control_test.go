@@ -63,7 +63,10 @@ func TestControlShutdownFinishesInflightRequest(t *testing.T) {
 }
 
 func testControlSignals(t *testing.T, first string) {
-	ctx, stop := gatewayLifetime()
+	// Observe the production receiver. A separate signal.Notify subscription
+	// could mask a premature return to the default signal behavior.
+	received := make(chan os.Signal, 3)
+	ctx, stop := gatewayLifetime(func(sig os.Signal) { received <- sig })
 	defer stop()
 	l, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -112,7 +115,16 @@ func testControlSignals(t *testing.T, first string) {
 		if err := syscall.Kill(os.Getpid(), sig); err != nil {
 			t.Fatal(err)
 		}
-		<-ctx.Done()
+		// Done stays closed after the first signal. Wait for this delivery
+		// before probing or letting the child unregister its handlers.
+		select {
+		case got := <-received:
+			if got != sig || ctx.Err() != context.Canceled {
+				t.Fatalf("got %v with lifetime %v, want %v and cancellation", got, ctx.Err(), sig)
+			}
+		case <-time.After(2 * time.Second):
+			t.Fatalf("did not receive %v", sig)
+		}
 		checkControlStatus(t, origin, "/readyz", 503)
 		checkControlStatus(t, origin, "/healthz", 200)
 		checkControlStatus(t, origin, "/new", 503)

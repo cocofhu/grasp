@@ -80,16 +80,35 @@ func main() {
 		Str("image", cfg.DefaultImage()).
 		Msg("runner starting")
 
-	ctx, stop := gatewayLifetime()
+	ctx, stop := gatewayLifetime(func(sig os.Signal) {
+		log.Debug().Str("signal", sig.String()).Msg("gateway shutdown signal received")
+	})
 	defer stop()
 	if err := runGateway(ctx, cfg, pool, addr); err != nil {
 		log.Fatal().Err(err).Msg("gateway failed")
 	}
 }
 
-// Keep both signals registered until the entire shutdown sequence returns.
-func gatewayLifetime() (context.Context, context.CancelFunc) {
-	return signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
+// Keep receiving both signals until shutdown completes. Cancellation is
+// idempotent, but each delivery is reported after admission has stopped.
+func gatewayLifetime(received func(os.Signal)) (context.Context, context.CancelFunc) {
+	ctx, cancel := context.WithCancel(context.Background())
+	signals := make(chan os.Signal, 2)
+	signal.Notify(signals, syscall.SIGTERM, syscall.SIGINT)
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		for sig := range signals {
+			cancel()
+			received(sig)
+		}
+	}()
+	return ctx, sync.OnceFunc(func() {
+		signal.Stop(signals)
+		close(signals)
+		<-done
+		cancel()
+	})
 }
 
 func runGateway(parent context.Context, cfg *config.Config, pool service.Pool, addr string) error {

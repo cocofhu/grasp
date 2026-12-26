@@ -30,8 +30,10 @@ selecting the Agent CLI independently of the environment profile.
 
 On the private control listener, `GET /healthz` returns 200 with `status: ok`
 and the `driver` used for recovery. `GET /readyz` returns 200 when the pool
-and its dependencies are ready, or 503 when unavailable. Both probes work
-without credentials. Server uses authenticated `GET /api/v1/capabilities`
+and its dependencies are ready, or 503 when unavailable. The two-second
+readiness check includes PostgreSQL for every driver. A database outage
+leaves liveness and driver discovery available. Both probes work without
+credentials. Server uses authenticated `GET /api/v1/capabilities`
 to verify the pool and selected profile.
 
 The first SIGTERM or SIGINT makes readiness and new control operations return

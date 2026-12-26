@@ -397,6 +397,10 @@ run `curl -q -fsS --noproxy '*' http://127.0.0.1:8090/readyz` inside the Runner
 container. Use the matching Gateway image, which includes curl. Kubernetes
 uses native HTTP probes. Keep the control port off the public ingress.
 
+All drivers require PostgreSQL for readiness. If Docker loses its database
+connection, `/readyz` returns 503 until a probe can reach PostgreSQL again.
+`/healthz` still returns 200 with the driver name.
+
 On SIGTERM or SIGINT, `/readyz` and new control operations return 503.
 `/healthz` keeps returning 200 with the driver until admitted requests finish
 or their 10-second HTTP drain expires. Further signals leave the deadline
