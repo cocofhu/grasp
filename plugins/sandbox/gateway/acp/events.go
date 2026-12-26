@@ -8,7 +8,7 @@ import (
 	"time"
 
 	messageapi "github.com/cocofhu/grasp/plugins/conversation/records/api/message"
-	"github.com/cocofhu/grasp/plugins/identity/usage/api/tokens"
+	"github.com/cocofhu/grasp/plugins/usage/api/tokens"
 )
 
 const jsonNull = "null"

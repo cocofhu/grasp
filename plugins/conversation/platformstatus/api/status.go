@@ -5,7 +5,7 @@ import (
 	"context"
 	"time"
 
-	ledgerapi "github.com/cocofhu/grasp/plugins/identity/usage/api"
+	ledgerapi "github.com/cocofhu/grasp/plugins/usage/api"
 )
 
 type Reader interface {

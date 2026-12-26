@@ -15,7 +15,6 @@ import (
 	agentapi "github.com/cocofhu/grasp/plugins/agent/catalog/api"
 	"github.com/cocofhu/grasp/plugins/agent/catalog/api/clicatalog"
 	installationapi "github.com/cocofhu/grasp/plugins/identity/installation/api"
-	"github.com/cocofhu/grasp/plugins/identity/usage/ledgertest"
 	mcp "github.com/cocofhu/grasp/plugins/mcp/host"
 	"github.com/cocofhu/grasp/plugins/mcp/host/mcptest"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
@@ -26,6 +25,7 @@ import (
 	sandboxrecords "github.com/cocofhu/grasp/plugins/sandbox/records/api/storage"
 	sandboxschema "github.com/cocofhu/grasp/plugins/sandbox/records/schema"
 	"github.com/cocofhu/grasp/plugins/sandbox/runtime"
+	"github.com/cocofhu/grasp/plugins/usage/ledgertest"
 )
 
 // dockerState wraps a fake sandbox-gateway so the service tests can drive

@@ -26,13 +26,14 @@
 
 #### 哪些插件必须保留
 
-从 [HTTP 入口](../../plugins/http/plugin.yaml) 出发，沿 `requires` 找到导出能力的提供者，沿 `imports` 找到直接导入的插件，再核对必需的类型化输入和[适配器](../../cmd/gen-plugins/adapters.go)。当前包括 `http` 自身、6 个必需服务的提供者和 4 个直接导入的插件，共 11 项。缺少必需项时应拒绝装配并指出缺失的依赖。
+从 [HTTP 入口](../../plugins/http/plugin.yaml) 出发，沿 `requires` 找到导出能力的提供者，沿 `imports` 找到直接导入的插件，再核对必需的类型化输入和[适配器](../../cmd/gen-plugins/adapters.go)。当前包括 `http` 自身、6 个必需服务的提供者、4 个直接导入的插件和执行链路依赖的 `usage`，共 12 项。缺少必需项时应拒绝装配并指出缺失的依赖。
 
 | 责任 | 当前必需插件 | 必须保留的行为 |
 | --- | --- | --- |
 | 安装与身份 | `storage`、`identity` | 管理数据库与文件存储，校验安装、账户和成员权限 |
 | 项目与执行环境 | `projects`、`sandbox` | 管理项目、仓库、工作区和沙箱绑定，关闭一个会话不影响其他活跃会话 |
 | 会话与执行 | `conversation`、`agent`、`agent-loop` | 保存消息与回执，解析模型和工具授权，执行、取消及恢复任务 |
+| 用量 | [`usage`](../../plugins/usage/README.md) | 实时执行和恢复都必须提交用量，重启后补记未确认报告。跳过上报会使会话用量和费用少计 |
 | 协议 | `http`、`mcp` | 接收请求、传输事件，按会话授权发现和调用工具 |
 | 共享策略 | `code-hosting`、`preview-expose` | 统一仓库凭据范围和预览地址策略。去掉 GitHub 引用或预览工具栏后仍有消费者 |
 
@@ -53,7 +54,7 @@
 | `web` | full、development | 移除站点和嵌入页面，产品 API 不再公开嵌入接口。旧嵌入请求仍应被拒绝 |
 | `page-harness` | 四种标准产品 | `/preview-pick.js` 返回 404，元素选取和浮动聊天入口消失。保留普通预览代理 |
 
-[标准 minimal](../../profiles/minimal.yaml) 选中 11 个 Core 插件和 `page-harness`。`page-harness` 与 `web` 可以独立选择，见[保留 Web 的无工具栏组合](../../cmd/gen-plugins/testdata/without-page-harness.yaml)。只含 Core 的组合用于验证边界，四种标准产品的默认选择保持不变。
+[标准 minimal](../../profiles/minimal.yaml) 选中 12 个 Core 插件和 `page-harness`。`page-harness` 与 `web` 可以独立选择，见[保留 Web 的无工具栏组合](../../cmd/gen-plugins/testdata/without-page-harness.yaml)。只含 Core 的组合用于验证边界，四种标准产品的默认选择保持不变。
 
 启用 `reference` 后，省略 `parts.reference` 会选中全部来源，显式选择时至少保留一个。去掉 `artifact` 后若只需会话引用，可使用[仅会话来源的配置](../../cmd/gen-plugins/testdata/web-without-artifact-with-reference.yaml)。`github` 来源仍可单独选用。若保留产物来源却移除 `artifact` 插件，则应[生成失败](../../cmd/gen-plugins/testdata/missing-artifact-provider.yaml)。不需要任何来源时，一并移除 `reference` 和对应的 `parts` 配置。
 
@@ -96,7 +97,7 @@
 [Storage](../../plugins/storage/README.md) 管理数据库连接和对象存储客户端。业务插件定义对象的用途、归属、保留期限与清理时机。控制器本地临时文件只供本进程暂存，跨节点恢复所需的内容要持久化。
 
 - SQL 记录指向对象时，先写入对象，再提交引用。说明事务回滚后如何回收未引用对象，以及提交结果未知时如何防止误删。列表与统计优先使用 SQL 元数据，避免为每一行下载对象。
-- 若两份记录可独立提交，明确任一存储失败时的重试和去重规则。[用量账本](../../plugins/identity/usage/MODULE.md)以 SQL 收据去重，S3 日志供重放。两边都失败时，进程退出可能丢失尚在内存中的报告。
+- 若两份记录可独立提交，明确任一存储失败时的重试和去重规则。[用量账本](../../plugins/usage/MODULE.md)以 SQL 收据去重，S3 日志供重放。两边都失败时，进程退出可能丢失尚在内存中的报告。
 
 ## 3. 每个插件的 README 写什么
 

@@ -7,7 +7,7 @@ import (
 
 	"github.com/gorilla/websocket"
 
-	"github.com/cocofhu/grasp/plugins/identity/usage/api/tokens"
+	"github.com/cocofhu/grasp/plugins/usage/api/tokens"
 )
 
 func TestRetryUsageRetainsAllAttemptsWithoutLeakingOldErrors(t *testing.T) {

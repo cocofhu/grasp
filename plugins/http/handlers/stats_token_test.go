@@ -7,8 +7,8 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/plugins/conversation/reporting"
-	"github.com/cocofhu/grasp/plugins/identity/usage/api/tokens"
-	"github.com/cocofhu/grasp/plugins/identity/usage/ledgertest"
+	"github.com/cocofhu/grasp/plugins/usage/api/tokens"
+	"github.com/cocofhu/grasp/plugins/usage/ledgertest"
 )
 
 func TestTokenStatsLedgerEndpoints(t *testing.T) {

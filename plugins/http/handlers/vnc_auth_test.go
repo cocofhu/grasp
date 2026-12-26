@@ -14,11 +14,11 @@ import (
 	identity "github.com/cocofhu/grasp/plugins/identity/accounts"
 	"github.com/cocofhu/grasp/plugins/identity/accounts/authtest"
 	auth "github.com/cocofhu/grasp/plugins/identity/accounts/httpapi"
-	"github.com/cocofhu/grasp/plugins/identity/usage/ledgertest"
 	"github.com/cocofhu/grasp/plugins/mcp/host/mcptest"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway/sandboxtest"
 	"github.com/cocofhu/grasp/plugins/sandbox/manager/resident"
+	"github.com/cocofhu/grasp/plugins/usage/ledgertest"
 )
 
 func TestSandboxVNCRequiresSessionWhenAuthEnabled(t *testing.T) {

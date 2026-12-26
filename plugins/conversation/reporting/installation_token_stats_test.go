@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cocofhu/grasp/plugins/identity/usage/api/tokens"
+	"github.com/cocofhu/grasp/plugins/usage/api/tokens"
 )
 
 func sumModelTotals(rows []TokenStatsModel) int64 {

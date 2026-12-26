@@ -15,10 +15,10 @@ import (
 	schema3 "github.com/cocofhu/grasp/plugins/identity/audit/schema"
 	schema1 "github.com/cocofhu/grasp/plugins/identity/installation/schema"
 	schema4 "github.com/cocofhu/grasp/plugins/identity/share/schema"
-	schema0 "github.com/cocofhu/grasp/plugins/identity/usage/schema"
 	schema8 "github.com/cocofhu/grasp/plugins/projects/repositories/schema"
 	schema9 "github.com/cocofhu/grasp/plugins/projects/workspaces/schema"
 	schema13 "github.com/cocofhu/grasp/plugins/sandbox/records/schema"
+	schema0 "github.com/cocofhu/grasp/plugins/usage/schema"
 	schema16 "github.com/cocofhu/grasp/plugins/workspace-changes/schema"
 	"gorm.io/gorm"
 )
@@ -55,4 +55,4 @@ func SeedInstallation(db *gorm.DB) error {
 }
 func TenantID(db *gorm.DB) (string, error) { return schema2.TenantID(db) }
 
-const ProductID = "7e3d8772837729337bdbf99082986669194ff3f8ba1b29a8facc7e61c4f2264e"
+const ProductID = "9e2d793794ece8badfb863ccd013d46a894cea099a0ea35eb94afb8b795548c8"

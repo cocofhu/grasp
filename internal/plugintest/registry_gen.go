@@ -19,6 +19,7 @@ import (
 	part_reference_0_conversation "github.com/cocofhu/grasp/plugins/reference/parts/conversation"
 	part_reference_1_github "github.com/cocofhu/grasp/plugins/reference/parts/github"
 	pluginStorage "github.com/cocofhu/grasp/plugins/storage"
+	pluginUsage "github.com/cocofhu/grasp/plugins/usage"
 	feature_workspace_changes "github.com/cocofhu/grasp/plugins/workspace-changes"
 )
 
@@ -67,6 +68,7 @@ func (n *NodeInputs) validate() error {
 type services struct {
 	Storage      pluginStorage.Outputs
 	CodeHosting  pluginCodeHosting.Outputs
+	Usage        pluginUsage.Outputs
 	Identity     pluginIdentity.Outputs
 	Redis        pluginRedis.Outputs
 	Agent        pluginAgent.Outputs
@@ -166,6 +168,7 @@ func loadFeatures(host *registry.Host, boot config.Bootstrap, out services, resu
 var selectedPlugins = map[string]bool{
 	"storage":                true,
 	"code-hosting":           true,
+	"usage":                  true,
 	"identity":               true,
 	"redis":                  true,
 	"agent":                  true,

@@ -12,10 +12,10 @@ import (
 	"github.com/cocofhu/grasp/plugins/conversation/api/statstime"
 	"github.com/cocofhu/grasp/plugins/conversation/platformstatus"
 	statusapi "github.com/cocofhu/grasp/plugins/conversation/platformstatus/api"
-	ledgerqueries "github.com/cocofhu/grasp/plugins/identity/usage/api/queries"
-	"github.com/cocofhu/grasp/plugins/identity/usage/api/tokens"
-	"github.com/cocofhu/grasp/plugins/identity/usage/api/usageinput"
-	"github.com/cocofhu/grasp/plugins/identity/usage/ledgertest"
+	ledgerqueries "github.com/cocofhu/grasp/plugins/usage/api/queries"
+	"github.com/cocofhu/grasp/plugins/usage/api/tokens"
+	"github.com/cocofhu/grasp/plugins/usage/api/usageinput"
+	"github.com/cocofhu/grasp/plugins/usage/ledgertest"
 )
 
 func testStatus(db *gorm.DB) statusapi.Reader {

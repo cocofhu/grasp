@@ -45,7 +45,7 @@ The main application in `web/` uses Vue 3, Vue Router, Pinia, vue-i18n and EChar
 
 ## Server {#server}
 
-The Go service uses Gin for HTTP and GORM for data access. The [full profile](https://github.com/cocofhu/grasp/blob/main/profiles/full.yaml) selects 17 plugins at build time. Each plugin has a `README.md`, a `plugin.yaml` manifest, an `architecture.json` module map and a `plugin.go` entry point.
+The Go service uses Gin for HTTP and GORM for data access. The [full profile](https://github.com/cocofhu/grasp/blob/main/profiles/full.yaml) selects 18 plugins at build time. Each plugin has a `README.md`, a `plugin.yaml` manifest, an `architecture.json` module map and a `plugin.go` entry point.
 
 `cmd/gen-plugins` reads the selected plugins and parts, checks the types of each plugin's `Inputs` and `Outputs`, and generates calls to `Register` in dependency order. `cmd/grasp` runs those calls. For example, `preview-expose` publishes `preview-expose.selector` so HTTP and MCP use the same preview domain policy. Each plugin constructs its own internal services.
 
@@ -81,7 +81,8 @@ The tables below use paths relative to `plugins/`. A plugin can contain several 
 
 | Directory | Responsibility |
 | --- | --- |
-| `identity` | Own accounts, authentication, installation settings, audit, embedded preview tickets and the token ledger. Usage types live in `identity/usage/api/tokens` |
+| `identity` | Own accounts, authentication, installation settings, audit and embedded preview tickets |
+| `usage` | Own the token ledger, S3 reports and startup replay. Usage types live in `usage/api/tokens` |
 | `agent` | Manage the agent catalog, model routing, credentials and tool grants. `agent/api/tool` defines tool declarations and invocation types |
 | `projects` | Manage repository settings, projects and multi-repository workspaces. `projects/workspaces/api/worktree` defines checkout, validation, merge, removal and snapshot operations |
 | `conversation/records` | Persist conversations and messages. `api/message`, `api/sessionstate`, `api/chatref` and `api/attachments` define contracts for messages, session state, references and attachments |

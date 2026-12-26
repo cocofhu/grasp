@@ -36,7 +36,7 @@ routes:
   - OPTIONS /preview/:sessionId/:port/*path
   - TRACE /preview/:sessionId/:port/*path
 exports: [agent-loop]
-requires: [storage, identity, conversation, agent, projects, sandbox, mcp, code-hosting]
+requires: [storage, identity, usage, conversation, agent, projects, sandbox, mcp, code-hosting]
 tools:
   - {name: agent_handoff, group: collaboration}
   - {name: set_preview, group: collaboration, preset: true}
