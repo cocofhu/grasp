@@ -105,7 +105,7 @@ docker pull ghcr.io/cocofhu/universal-sandbox:5.2.0
 "${grasp_compose[@]}" up -d
 "${grasp_compose[@]}" ps
 curl --fail --silent http://127.0.0.1:8080/api/health
-"${grasp_compose[@]}" exec -T runner /usr/local/bin/sandbox-gateway -healthcheck
+"${grasp_compose[@]}" exec -T runner curl -q -fsS --noproxy '*' http://127.0.0.1:8090/readyz
 ```
 
 服务就绪后，运行 `"${grasp_compose[@]}" exec -T grasp /app/grasp-server setup-code`。在网页输入安装码、用户名和密码创建首位管理员。
@@ -116,7 +116,7 @@ Compose 按 `-f` 顺序合并，所有相对路径相对于第一个文件，因
 
 ## 4. 验收与排障
 
-健康检查仅证明进程响应。还需在 Grasp 登录，配置工作区模型/Git 凭据，创建一个测试会话，验证沙箱启动、终端命令、文件保留、真实 Agent/MCP 往返、IDE HTTP/WebSocket、注册应用预览及 noVNC。通过 Grasp 创建时会注入 `GRASP_RUNTIME_URL` 和有作用域的下载鉴权；直接向 gateway 发一个只有 `AGENT_PROVIDER` 的 create 请求无法启动当前环境镜像。
+请使用自带 curl 的配套 Gateway 镜像。Compose 通过 `/readyz` 检查网关能否接收新工作。排空期间该端点返回 503，`/healthz` 仍返回 200。还需在 Grasp 登录，配置工作区模型/Git 凭据，创建一个测试会话，验证沙箱启动、终端命令、文件保留、真实 Agent/MCP 往返、IDE HTTP/WebSocket、注册应用预览及 noVNC。通过 Grasp 创建时会注入 `GRASP_RUNTIME_URL` 和有作用域的下载鉴权；直接向 gateway 发一个只有 `AGENT_PROVIDER` 的 create 请求无法启动当前环境镜像。
 
 从该沙箱的 Grasp 终端检查目标 DNS 和 HTTP 响应，例如（替换示例目标）：
 

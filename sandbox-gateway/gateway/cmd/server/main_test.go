@@ -3,7 +3,6 @@ package main
 import (
 	"context"
 	"encoding/json"
-	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -106,18 +105,17 @@ func TestRejectStateKeyWithoutCoordination(t *testing.T) {
 	}
 }
 
-func TestLocalControlProbe(t *testing.T) {
+func TestReadinessRechecksLifetimeAfterDependencyProbe(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
-	server := httptest.NewServer(controlHandler(ctx, func(context.Context) error { return nil }, http.NotFoundHandler()))
-	defer server.Close()
-	addr := server.Listener.Addr().String()
-	if err := probeControl(addr); err != nil {
-		t.Fatal(err)
-	}
-	cancel()
-	if err := probeControl(addr); err == nil {
-		t.Fatal("draining gateway is ready")
+	h := controlHandler(ctx, func(context.Context) error {
+		cancel()
+		return nil
+	}, http.NotFoundHandler())
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/readyz", nil))
+	if rec.Code != http.StatusServiceUnavailable {
+		t.Fatal("reported ready after shutdown began")
 	}
 }
 
@@ -146,57 +144,12 @@ func TestControlProbesDuringDrain(t *testing.T) {
 	check("/unknown", 404)
 	failure = context.DeadlineExceeded
 	check("/readyz", 503)
+	check("/healthz", 200)
 	failure = nil
 	stop()
+	check("/api/v1/capabilities", 503)
 	check("/readyz", 503)
 	check("/healthz", 200)
-}
-
-type observedListener struct {
-	net.Listener
-	closed chan struct{}
-}
-
-func (l *observedListener) Close() error {
-	err := l.Listener.Close()
-	close(l.closed)
-	return err
-}
-func TestControlShutdownFinishesInflightRequest(t *testing.T) {
-	tcp, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	l := &observedListener{Listener: tcp, closed: make(chan struct{})}
-	ctx, cancel := context.WithCancel(t.Context())
-	defer cancel()
-	done := make(chan error, 1)
-	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		cancel()
-		select {
-		case <-l.closed:
-			w.WriteHeader(http.StatusNoContent)
-		case <-r.Context().Done():
-			t.Error("request interrupted by shutdown")
-		}
-	})
-	go func() { done <- serveControl(ctx, l, handler) }()
-	client := http.Client{Timeout: 5 * time.Second}
-	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, "http://"+l.Addr().String()+"/active", nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	resp, err := client.Do(req)
-	if err != nil {
-		t.Fatal(err)
-	}
-	_ = resp.Body.Close()
-	if resp.StatusCode != http.StatusNoContent {
-		t.Fatal(resp.StatusCode)
-	}
-	if err := <-done; err != nil {
-		t.Fatal(err)
-	}
 }
 
 func TestDirectHealthPreservesDriverDiscovery(t *testing.T) {

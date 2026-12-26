@@ -29,6 +29,19 @@ type Store struct {
 // New builds a Store over the given GORM handle.
 func New(db *gorm.DB) *Store { return &Store{db: db} }
 
+// Ready checks the backing store within the probe's deadline. Shared stores
+// already read PostgreSQL when verifying the state key and checking Redis.
+func (s *Store) Ready(ctx context.Context) error {
+	if s.C != nil {
+		return s.C.Ready(ctx)
+	}
+	db, err := s.db.DB()
+	if err != nil {
+		return err
+	}
+	return db.PingContext(ctx)
+}
+
 // Prepare claims the plaintext marker once per store. Encrypted stores
 // already claimed and authenticated their marker in cluster.Open.
 func (s *Store) Prepare(ctx context.Context) error {

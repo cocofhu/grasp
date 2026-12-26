@@ -6,10 +6,6 @@ origin or an HTTPS service in front of it. Each pool has its own bearer
 credential. A private HTTPS service can use a pool-specific `ca_file`.
 For Docker use a single Gateway on loopback.
 
-`sandbox-gateway -healthcheck` calls `GET /readyz` on the control port.
-It returns 503 while draining or when readiness checks fail.
-`GET /healthz` reports liveness and the driver for recovery.
-
 A project Runtime registers separately at `/_grasp/runtime` with a scoped
 credential. The `runtimeBinding` returned by the control plane identifies that
 allocation. Grasp checks the current pool, instance, running state and binding.
@@ -32,8 +28,20 @@ selecting the Agent CLI independently of the environment profile.
 
 ## Health
 
-`GET /healthz` reports the driver on the control listener. Server uses
-`GET /api/v1/capabilities` to verify the pool and selected profile.
+On the private control listener, `GET /healthz` returns 200 with `status: ok`
+and the `driver` used for recovery. `GET /readyz` returns 200 when the pool
+and its dependencies are ready, or 503 when unavailable. The two-second
+readiness check includes PostgreSQL for every driver. A database outage
+leaves liveness and driver discovery available. Both probes work without
+credentials. Server uses authenticated `GET /api/v1/capabilities`
+to verify the pool and selected profile.
+
+The first SIGTERM or SIGINT makes readiness, new control operations and
+new downloads return 503. Only the control listener serves probes. Liveness
+stays available on fresh connections while either port has requests in
+flight. Both listeners close when those requests finish or after a shared
+10-second deadline. The Gateway then cancels unfinished requests and closes
+their connections. Additional signals do not restart the timer.
 
 ## Create a sandbox
 

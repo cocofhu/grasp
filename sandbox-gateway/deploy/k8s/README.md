@@ -184,7 +184,7 @@ curl --connect-timeout 5 --max-time 15 -I https://git.internal.example.com
 | Pod 被准入拒绝 | 沙箱命名空间 PSA 标签、额外准入策略是否允许 privileged |
 | `ImagePullBackOff` / `exec format error` | 仓库连通性、同命名空间拉取 Secret、镜像与节点架构 |
 | bootstrap 超时/退出 | 沙箱到 Grasp Service 的 DNS/路由/策略，运行时下载日志与鉴权；不输出整个 Secret 或 Pod 环境 |
-| Runner 探针持续失败 | 检查内部控制地址、Redis、状态密钥及 `/readyz` |
+| Runner 探针持续失败 | 在 Pod 的 8090 端口检查启动与存活探针 `/healthz`。若只有就绪探针 `/readyz` 返回 503，检查排空状态、Redis、状态密钥和池身份 |
 | 停止一直等待 | 工作区是否仍有写入、备份容量、Pod 和 PVC 的删除事件 |
 | UI 通但终端/预览失败 | Ingress WebSocket/Host/超时、Runtime 回连状态和应用端口注册 |
 | 多个用户同时登录返回 429 | 核对 `server.trusted_proxies` 和 Ingress 设置的客户端 IP 头 |

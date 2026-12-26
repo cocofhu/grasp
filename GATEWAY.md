@@ -22,7 +22,9 @@ With multiple pools, set `sandbox.default_runner`. Existing allocations stay bou
 original pool. Configure the pool ID in `GRASP_RUNNER_ID` and the secret in
 `SBGW_API_KEYS`. The Gateway passes `GRASP_RUNNER_SERVERS` to each Runtime for
 its outbound data connection. The Gateway makes no control connection to Server.
-Use `sandbox-gateway -healthcheck` in the Runner service environment.
+Probe each private control listener with `GET /readyz` for admission and
+`GET /healthz` for liveness. During shutdown the former returns 503 and the
+latter still reports the driver while admitted requests complete.
 
 See [setup and health checks](sandbox-gateway/RUNNER.md),
 [the internal control protocol](sandbox-gateway/gateway/docs/API.md) and

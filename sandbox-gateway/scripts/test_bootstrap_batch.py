@@ -32,7 +32,6 @@ def archive(files):
 
 def runtime():
     body = b'#!/bin/bash\nset -eu\n[[ ! -v SANDBOX_INJECT_HEADERS && ! -v GRASP_RUNTIME_URL ]]\necho new > "$MARKER"\n'
-    body = b'#!/bin/bash\nset -eu\n[[ ! -v SANDBOX_INJECT_HEADERS && ! -v GRASP_RUNTIME_URL ]]\necho new > "$MARKER"\n'
     version = sha(f"{sha(body)}  ./scripts/startup.sh\n./scripts/startup.sh\n".encode())
     arch = {"aarch64": "arm64", "x86_64": "amd64"}[platform.machine()]
     return archive({"scripts/startup.sh": body,

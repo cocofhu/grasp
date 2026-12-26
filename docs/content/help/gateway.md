@@ -39,6 +39,6 @@ Server 通过 HTTP(S) 调用各池的内部 Gateway。请保留 `/_grasp/runtime
 
 ## 排查启动异常 {#diagnose}
 
-在 Runner 服务环境执行 `sandbox-gateway -healthcheck`，再查看 Server 的 `/api/health`。如果资源已创建但项目没有就绪，检查沙箱内到 Server 的路由、证书信任和运行包下载。恢复时请成套使用原资源池密钥和数据库。
+在每个 Runner 的内部控制端口检查探针。排空时 `/readyz` 和新业务请求返回 503，`/healthz` 仍返回 200，直到在途请求完成或达到 10 秒期限。再查看 Server 的 `/api/health`。如果资源已创建但项目没有就绪，检查沙箱内到 Server 的路由、证书信任和运行包下载。恢复时请成套使用原资源池密钥和数据库。
 
 任一资源池可用时 Server 即可启动。离线池里的项目仍保留原绑定，实时状态暂时未知。新建沙箱失败时，请先检查默认池。Server 不会自动改用其他池。

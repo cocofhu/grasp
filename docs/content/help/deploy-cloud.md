@@ -46,4 +46,4 @@ sandbox:
 
 ## 验证 {#verify}
 
-在 Runner 服务环境中执行 `sandbox-gateway -healthcheck`。新建项目并发送消息，打开终端和编辑器，再重启 Runner 验证项目仍可打开。
+在每个 Runner 的内部控制端口确认 `GET /readyz` 返回 200。新建项目并发送消息，打开终端和编辑器，再重启 Runner 验证项目仍可打开。
