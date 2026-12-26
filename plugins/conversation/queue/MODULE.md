@@ -12,7 +12,7 @@ For queues configured with snapshot persistence, save each edit and the start ma
 
 PostgreSQL editors take a transaction-scoped advisory lock for the session before reading the FIFO. This also serializes two first submissions when there are no rows to lock. A superseded worker discards its saved expectation only after becoming idle. Its next submission must still verify that the durable queue is empty.
 
-The queue writer verifies the saved FIFO inside the edit transaction. It inserts new entries, deletes withdrawn entries and updates only changed columns. A reorder updates positions without rewriting unchanged payload files. The transaction also records receipt changes. Unexpected row counts abort the edit.
+The queue writer verifies the saved FIFO inside the edit transaction. It inserts new entries, deletes withdrawn entries and updates only changed columns. A reorder updates positions without rewriting unchanged payload files. The writer stages the new input and FIFO payloads before acquiring SQL locks. The admission guard saves the queued user row in the same transaction as the FIFO and the receipt. Unexpected row counts abort the edit.
 
 Each submission attempt holds an independent SQL reservation with a renewable deadline. A receipt lookup checks for active preparations before reading the committed receipt. For a forwarded append the sender uploads the bytes to an isolated S3 archive and publishes its reference while the reservation is live. The worker verifies the payload, acquires its own reservation and rechecks the sender before admission.
 
@@ -85,7 +85,7 @@ Per-session workers and replay buffers use the existing queue and stream locks. 
 
 A remote edit carries the operation, the active claim and IDs. An append also carries the transfer ID. On return, the sender retires the reservation before deleting its private S3 archive. Recovery retries deletion for expired transfers. Shared message objects live under a separate prefix.
 
-The reply records a steering outcome or a known rejection code. Unknown failures leave delivery unconfirmed. Only a confirmed change of ownership permits rerouting after checking the request receipt. The owner reconstructs the admission guard and commits the waiter and receipt together. A close cancels the addressed worker and leaves its claim in place through the last reply write. The worker takes it once, checks the claim and three-second start deadline under the mutation lock, and applies the normal fenced FIFO operation. A steer that has started can finish after the deadline. Callers remove completed or abandoned requests. A later submission removes crash leftovers older than one day. A replacement never replays a request for the previous claim.
+The reply records a steering outcome or a known rejection code. Unknown failures leave delivery unconfirmed. Only a confirmed change of ownership permits rerouting after checking the request receipt. The owner reconstructs the admission guard and commits the user row, waiter and receipt together. A close cancels the addressed worker and leaves its claim in place through the last reply write. The worker takes it once, checks the claim and three-second start deadline under the mutation lock, and applies the normal fenced FIFO operation. A steer that has started can finish after the deadline. Callers remove completed or abandoned requests. A later submission removes crash leftovers older than one day. A replacement never replays a request for the previous claim.
 
 ## Tests
 

@@ -124,6 +124,7 @@ table "chat_pending_turns"
   column "started" type="numeric" nullable=true default=none
   column "tenant_id" type="TEXT" nullable=false default=none
   primary key ("id", "tenant_id")
+  index "idx_chat_pending_head" ("tenant_id", "position", "started", "session_id") unique=false
   index "idx_chat_pending_session" ("session_id") unique=false
   index "sqlite_autoindex_chat_pending_turns_1" ("id", "tenant_id") unique=true
 

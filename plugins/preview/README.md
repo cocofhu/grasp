@@ -29,8 +29,10 @@ sandbox:
   default_runner: local
   runners:
     - id: local
+      control_url: http://127.0.0.1:8090
       api_key_env: GRASP_RUNNER_SECRET
     - id: private
+      control_url: https://gateway.example.org
       api_key_env: PRIVATE_RUNNER_SECRET
       preview_expose:
         strategy: none

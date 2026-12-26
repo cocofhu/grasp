@@ -40,7 +40,7 @@ func TestProjectTakeoverDuringInitialHandshake(t *testing.T) {
 		adopted = sb.ID
 		return errors.New("old controller timed out")
 	}
-	svc.startProject(row)
+	svc.startProject(row, "")
 	guests, err := svc.Manager().ListManaged(t.Context())
 	if err != nil || adopted == "" || len(guests) != 1 || guests[0].ID != adopted {
 		t.Fatalf("lost adopted guest %q: %v %v", adopted, guests, err)
@@ -200,7 +200,7 @@ func TestProjectTakeoverRetriesOnlyRejectedGuest(t *testing.T) {
 	}
 	state.fg.FailDelete = true
 	svc.conversationBridgeReady = func(context.Context, *gateway.Sandbox) error { return errors.New("offline") }
-	svc.startProject(row)
+	svc.startProject(row, "")
 	failed, err := svc.Get(row.ID)
 	if err != nil || failed.StartState != sandboxstate.SandboxStartDiscarding || failed.Name == row.Name || !state.fg.Has(failed.Name) {
 		t.Fatalf("lost cleanup intent: %v", err)

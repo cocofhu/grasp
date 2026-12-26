@@ -18,7 +18,7 @@ keywords: [腾讯云, Agent Sandbox, AGS, Agent Runtime, TCR, CCR, CAM, 沙箱�
 4. 配置沙箱网关与 Grasp 并启动；
 5. 完成端到端验证。
 
-按 [E2B 部署边界](/help/deploy-e2b/#boundary) 配置连接。Runner 和沙箱内的 Runtime 主动连接 Grasp，服务商凭据保存在 Runner。
+按 [E2B 部署边界](/help/deploy-e2b/#boundary) 配置连接。Grasp 访问 Gateway 的控制地址，沙箱内的 Runtime 主动连接 Grasp，服务商凭据保存在 Runner。
 
 ## 与标准 E2B 的区别 {#differences}
 

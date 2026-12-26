@@ -10,9 +10,9 @@ E2B 是 sandbox-gateway 的一种独立驱动，适用于 E2B Cloud 或自托管
 
 ## 部署边界
 
-- Compose 示例使用 host 网络。Server 和 Runner 可以分开部署。Runner 和每台沙箱都要能访问 `GRASP_RUNNER_SERVERS` 中的每个 HTTPS 地址。
-- 入口须在 Server 就绪前放行 `/_grasp/runner` 和 `/_grasp/runtime` 的 WebSocket 升级，保留鉴权和身份请求头。Runner 负责创建、暂停和恢复，沙箱内的 Runtime 承载 SSH、IDE、会话和预览流量。
-- E2B 凭据只交给 Runner。用户通过 Grasp 访问沙箱，无需为 Runner 开放入站端口或映射沙箱端口。 沙箱仍按作用域接收 MCP、模型和 Git 凭据。
+- Compose 示例使用 host 网络。Server 通过 `http://127.0.0.1:8090` 访问 Gateway。每台沙箱都要能访问 `GRASP_RUNNER_SERVERS` 中的每个 HTTPS 地址。
+- 入口须在 Server 就绪前放行 `/_grasp/runtime` 的 WebSocket 升级，保留鉴权和身份请求头。Runner 负责创建、暂停和恢复，沙箱内的 Runtime 承载 SSH、IDE、会话和预览流量。
+- E2B 凭据只交给 Runner。用户通过 Grasp 访问沙箱，控制端口仅供 Server 访问，无需映射沙箱端口。 沙箱仍按作用域接收 MCP、模型和 Git 凭据。
 - `GRASP_MCP_ADVERTISE` 指向独立的沙箱回调入口，只转发 `/mcp/`、`/sandbox-inject/` 和 `GET /embed-api/origin/<sessionId>`。用户通过 `GRASP_PUBLIC_ADVERTISE` 访问网页。
 - 用户平台来源与 guest 回连来源分开配置，例如 `https://grasp.example.com` 和 `https://callback.internal.example.com`。不配置子域名基址时预览仅走 noVNC，不需要额外域名或通配符证书；如需恢复新标签打开、取点、浮动对话与应用分享，可按连接或全局配置 `preview.expose.subdomain.base_url`（或 `GRASP_PREVIEW_EXPOSE_SUBDOMAIN_BASE_URL`），并提供通配 DNS、通配证书及保留原始 `Host` 的入口 TLS 终止（`production` 模式要求 `https` 且与平台分属不同可注册根域）。
 - 只有边缘代理应能访问平台 HTTP listener。用宿主防火墙保护 Grasp 原始端口，不要把 E2B 管理端口、CDP 或动态本地端口开放到公网。

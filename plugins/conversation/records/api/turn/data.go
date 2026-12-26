@@ -11,6 +11,7 @@ import (
 )
 
 type UserTurn struct {
+	Admitted    bool
 	Claim       string
 	ID          string
 	Text        string

@@ -18,10 +18,32 @@ import (
 	"github.com/cocofhu/grasp/plugins/sandbox/settings"
 )
 
+// Keep the registration protocol tests independent of production HTTP(S)
+// configuration. Only these tests dial the registered control stream.
+func registrationFixture(cfg settings.SandboxConfig) (*GatewayClient, error) {
+	for i := range cfg.Runners {
+		cfg.Runners[i].ControlURL = "http://runner.invalid"
+	}
+	g, err := NewConfiguredGatewayClient(cfg)
+	if err != nil {
+		return nil, err
+	}
+	for _, client := range g.runners {
+		client.direct = false
+		client.http.Transport = &http.Transport{
+			DisableKeepAlives: true,
+			DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
+				return client.control.Open(ctx, client.id)
+			},
+		}
+	}
+	return g, nil
+}
+
 func poolClient(t *testing.T) *GatewayClient {
 	t.Helper()
 	key := rand.Text() + rand.Text()
-	g, err := NewConfiguredGatewayClient(settings.SandboxConfig{Runners: []settings.RunnerConfig{{ID: "pool", APIKey: key}}})
+	g, err := registrationFixture(settings.SandboxConfig{Runners: []settings.RunnerConfig{{ID: "pool", APIKey: key}}})
 	if err != nil {
 		t.Fatal(err)
 	}

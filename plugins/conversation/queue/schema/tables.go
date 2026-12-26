@@ -11,11 +11,11 @@ import (
 type ChatPendingTurn struct {
 	ID string `gorm:"primaryKey;size:191"`
 
-	SessionID string `gorm:"size:191;not null;index:idx_chat_pending_session"`
-	Position  int
+	SessionID string `gorm:"size:191;not null;index:idx_chat_pending_session;index:idx_chat_pending_head,priority:4"`
+	Position  int    `gorm:"index:idx_chat_pending_head,priority:2"`
 	// Started marks the active turn. Its payload determines whether recovery
 	// can resume preparation or must observe an existing operation.
-	Started bool
+	Started bool `gorm:"index:idx_chat_pending_head,priority:3"`
 	// ActivationClaim is projected from a matching started payload during
 	// publication. Writers can check it under a SQL lock without fetching S3.
 	ActivationClaim  string `gorm:"size:64;not null"`
@@ -25,7 +25,7 @@ type ChatPendingTurn struct {
 	PayloadRef string `gorm:"->;-:migration;column:payload_ref" json:"-"`
 	Payload    []byte `gorm:"serializer:filebytes;type:text"`
 	CreatedAt  time.Time
-	TenantID   string `gorm:"primaryKey;size:32;not null;<-:create" json:"-"`
+	TenantID   string `gorm:"primaryKey;size:32;not null;<-:create;index:idx_chat_pending_head,priority:1" json:"-"`
 }
 
 // ChatReceipt survives changes to the FIFO, including completion and cancellation.

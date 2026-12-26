@@ -1,7 +1,7 @@
 # 本地源码开发请在仓库根目录运行 ./start.sh dev -d。
 # 脚本准备 Runner 的池密钥、TLS 证书和 Runtime 包。发布版用 ./start.sh -d。
-# Server 和 Runner 在 Linux 上使用主机网络。Runner 与项目 Runtime 分别通过
-# HTTPS 地址连接 Server。前端开发服务器代理本机的 8080 端口。
+# Server 和 Runner 在 Linux 上使用主机网络，控制请求通过本机 HTTP 发送。
+# 项目 Runtime 通过 WSS 连接 Server。前端开发服务器代理本机的 8080 端口。
 # GRASP_SANDBOX_WORK_DIR 保存 Server 准备的配置文件。
 
 services:
@@ -55,6 +55,7 @@ services:
     network_mode: host
     working_dir: /app
     environment:
+      GRASP_SANDBOX_RUNNERS: '[{"id":"local","control_url":"http://127.0.0.1:8090","api_key_env":"GRASP_RUNNER_SECRET"}]'
       GRASP_RUNNER_SECRET: ${GRASP_RUNNER_SECRET:?Run start.sh or configure a Runner secret}
       CONFIG_PATH: /etc/grasp/config.yaml
       GRASP_LINK_TLS_DIR: /link-tls
@@ -129,6 +130,7 @@ services:
       GRASP_RUNNER_ID: local
       GRASP_RUNNER_SERVERS: https://host.docker.internal:${GRASP_LINK_TLS_PORT:-18443}
       GRASP_RUNNER_CA_FILE: /runner.crt
+      SBGW_CONTROL_ADDR: 127.0.0.1:8090
       SBGW_API_KEYS: ${GRASP_RUNNER_SECRET:?Run start.sh or configure a Runner secret}
       SBGW_DRIVER: docker
       # 留空则用 config.local.yaml 的 docker.image(universal-sandbox:local)。

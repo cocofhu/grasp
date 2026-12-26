@@ -27,7 +27,7 @@ import (
 // recordQueuedTurn checks the generated ID before normalizing it in a snapshot.
 func (c *m4HTTPContract) recordQueuedTurn(name string, w *httptest.ResponseRecorder) string {
 	c.t.Helper()
-	body := c.record(name, w, http.StatusOK).(map[string]any)
+	body := c.record(name, w, http.StatusAccepted).(map[string]any)
 	id, _ := body["userMsgId"].(string)
 	if uuid.Validate(id) != nil {
 		c.t.Fatalf("%s: missing or invalid userMsgId in %v", name, body)
@@ -83,7 +83,7 @@ func TestM4ConversationQueueHTTPContract(t *testing.T) {
 		first = contract.recordQueuedTurn("embed_start", embedRequest(http.MethodPost, "/turns", waiting))
 	} else {
 		// Keep both waiters in the FIFO when the browser is the only client.
-		body := shareContractJSON(t, hn.do(http.MethodPost, browser+"/turns", waiting), http.StatusOK)
+		body := shareContractJSON(t, hn.do(http.MethodPost, browser+"/turns", waiting), http.StatusAccepted)
 		first, _ = body["userMsgId"].(string)
 	}
 	second := contract.recordQueuedTurn("browser_append", hn.do(http.MethodPost, browser+"/turns", map[string]any{"clientMessageId": uuid.NewString(), "text": "browser waiting"}))

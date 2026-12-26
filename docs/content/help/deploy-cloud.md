@@ -25,7 +25,7 @@ Server、Runner 和 Runtime 运行包应使用匹配的版本。镜像通过 `/g
 
 ## 数据通道 {#data-plane}
 
-Runner 和 Runtime 均需访问 `GRASP_RUNNER_SERVERS` 指定的 HTTPS 地址。启动期间就要允许 `/_grasp/runner` 和 `/_grasp/runtime` 升级为 WebSocket。会话、IDE、SSH、桌面与应用预览由 Runtime 提供，无需发布沙箱端口。
+Runtime 需访问 `GRASP_RUNNER_SERVERS` 指定的 HTTPS 地址。启动期间就要允许 `/_grasp/runtime` 升级为 WebSocket。会话、IDE、SSH、桌面与应用预览由 Runtime 提供，无需发布沙箱端口。
 
 ## 登记多个资源池 {#named-connections}
 
@@ -33,8 +33,11 @@ Runner 和 Runtime 均需访问 `GRASP_RUNNER_SERVERS` 指定的 HTTPS 地址。
 sandbox:
   runners:
     - id: docker-v1
+      control_url: http://127.0.0.1:8090
       api_key_env: DOCKER_RUNNER_SECRET
     - id: cloud-v1
+      control_url: https://cloud-gateway.example.com
+      ca_file: /run/grasp/cloud-ca.pem
       api_key_env: CLOUD_RUNNER_SECRET
   default_runner: cloud-v1
 ```

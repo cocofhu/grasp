@@ -72,7 +72,8 @@ chmod 600 "$grasp_deploy_dir/production.env"
 | `GRASP_PUBLIC_ADVERTISE` | 浏览器能访问的 Grasp 基址，含实际协议和非默认端口，不带 `/api` 后缀 |
 | `GRASP_TRUSTED_PROXIES` | 反向代理部署时必须配置实际连接 Grasp 的代理 IP 或专用网段，多个值用逗号分隔。示例适用于通过回环地址连接 Grasp 的代理 |
 | `GRASP_MCP_ADVERTISE` | **沙箱内部**能解析并访问的 Grasp API 基址，用于 runtime/config 下载、MCP、模型和 Git 代理等回连；不能填仅托管 SPA 的前端地址 |
-| Runner / Runtime → Server | `https://host.docker.internal:18443` |
+| Server → Gateway | `http://127.0.0.1:8090` |
+| Runtime → Server | `https://host.docker.internal:18443` |
 | sandbox → 内网/外网 | 容器 DNS、Docker 网络路由、宿主 FORWARD/NAT、防火墙和目标服务 ACL 都允许对应连接 |
 
 `10.20.30.10` 只是示例，替换为沙箱可达的宿主内网地址或受控回连代理地址。容器内 `127.0.0.1` 指向容器自身；宿主 `curl` 成功不能证明沙箱连通。Docker 没有 E2B 的 `ALLOW_SANDBOX_INTERNAL_CIDRS`，内网访问应检查 Docker daemon/DNS、路由、防火墙与 VPN 的转发规则。自定义 Docker network 要先创建，并在 override 中给 gateway 设置 `SBGW_DOCKER_NETWORK`。
@@ -127,7 +128,7 @@ curl --connect-timeout 5 --max-time 15 -I https://git.internal.example.com
 | Runner | `GRASP_RUNNER_SECRET`, `GRASP_LINK_TLS_PORT`, `tls.crt` |
 | 容器反复退出 / bootstrap 下载失败 | Runner 日志、沙箱日志、沙箱到 `GRASP_MCP_ADVERTISE` 的 DNS/路由/TLS；不要打印含 token 的完整环境 |
 | Git/模型回连超时 | 在沙箱内检查目标；再核对宿主转发、Docker DNS、代理和目标 ACL |
-| UI 正常，终端/IDE/noVNC 断开 | 反向代理的 WebSocket/超时和 Host；Runner 和 Runtime 的回连状态 |
+| UI 正常，终端/IDE/noVNC 断开 | 反向代理的 WebSocket/超时和 Host；控制地址和 Runtime 的回连状态 |
 | 预览空白 | 沙箱内可通过 `127.0.0.1` 访问应用、端口已注册、路径代理下使用相对 URL；Vite HMR 单独验收 |
 
 ## 5. 持久化、升级与恢复

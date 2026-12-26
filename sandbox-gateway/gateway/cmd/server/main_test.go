@@ -79,6 +79,11 @@ func TestDockerDoesNotAcceptSharedControl(t *testing.T) {
 	}{
 		{"docker", "", "", true},
 		{"docker", ":8090", "", false},
+		{"docker", "127.0.0.1:8090", "", true},
+		{"docker", "[::1]:8090", "", true},
+		{"docker", "0.0.0.0:8090", "", false},
+		{"docker", "10.0.0.1:8090", "", false},
+		{"docker", "127.0.0.1:8090", "redis://localhost", false},
 		{"docker", "", "redis://localhost", false},
 		{"kubernetes", ":8090", "redis://localhost", true},
 		{"e2b", ":8090", "redis://localhost", true},
@@ -94,6 +99,21 @@ func TestRejectStateKeyWithoutCoordination(t *testing.T) {
 		if err := validateControlMode(backend, "", "", "key"); err == nil {
 			t.Fatal(backend, "accepted unused key")
 		}
+	}
+}
+
+func TestLocalControlProbe(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	server := httptest.NewServer(controlHandler(ctx, func(context.Context) error { return nil }, http.NotFoundHandler()))
+	defer server.Close()
+	addr := server.Listener.Addr().String()
+	if err := probeControl("local", addr); err != nil {
+		t.Fatal(err)
+	}
+	cancel()
+	if err := probeControl("local", addr); err == nil {
+		t.Fatal("draining gateway is ready")
 	}
 }
 

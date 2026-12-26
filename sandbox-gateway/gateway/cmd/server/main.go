@@ -8,6 +8,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/netip"
 	"os"
 	"os/signal"
 	"sync"
@@ -35,8 +36,11 @@ func validateControlMode(backend, addr, redisURL, key string) error {
 	if key != "" && redisURL == "" {
 		return errors.New("SBGW_STATE_KEY requires SBGW_REDIS_URL")
 	}
-	if backend == "docker" && (addr != "" || redisURL != "") {
-		return fmt.Errorf("Docker requires a single outbound Runner per database; shared control supports Kubernetes and E2B")
+	if backend == "docker" {
+		local, err := netip.ParseAddrPort(addr)
+		if redisURL != "" || (addr != "" && (err != nil || !local.Addr().IsLoopback() || local.Port() == 0)) {
+			return errors.New("Docker requires one Runner per database with loopback-only control and no shared state")
+		}
 	}
 	return nil
 }
@@ -45,7 +49,7 @@ func main() {
 	logging.Init("sandbox-gateway")
 
 	configPath := flag.String("config", envOr("SBGW_CONFIG", defaultConfigPath(imageConfigPath)), "path to config YAML")
-	healthcheck := flag.Bool("healthcheck", false, "check the active Runner link and exit without initializing its driver")
+	healthcheck := flag.Bool("healthcheck", false, "check Runner readiness without initializing its driver")
 	flag.Parse()
 
 	cfg, err := config.Load(*configPath)
@@ -64,7 +68,7 @@ func main() {
 		log.Fatal().Err(err).Msg("invalid runner configuration")
 	}
 	if *healthcheck {
-		if err := probeRunner(pool.ID); err != nil {
+		if err := probeControl(pool.ID, addr); err != nil {
 			log.Fatal().Err(err).Msg("runner healthcheck failed")
 		}
 		return
@@ -101,7 +105,7 @@ func runGateway(parent context.Context, cfg *config.Config, pool service.Pool, a
 	}
 	st := store.New(db)
 	var coord *cluster.Cluster
-	if addr != "" || cfg.Driver == "e2b" || os.Getenv("SBGW_REDIS_URL") != "" {
+	if (addr != "" && cfg.Driver != "docker") || cfg.Driver == "e2b" || os.Getenv("SBGW_REDIS_URL") != "" {
 		coord, err = cluster.Open(pg, installationID, os.Getenv("SBGW_REDIS_URL"), os.Getenv("SBGW_STATE_KEY"))
 		if err != nil {
 			return fmt.Errorf("shared gateway state: %w", err)

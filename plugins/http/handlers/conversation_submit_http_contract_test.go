@@ -111,7 +111,7 @@ func TestM4ConversationSubmitHTTPContract(t *testing.T) {
 		var count struct {
 			Waiting int `json:"waiting"`
 		}
-		if w.Code != http.StatusOK || json.Unmarshal(w.Body.Bytes(), &count) != nil || count.Waiting != waiting {
+		if w.Code != http.StatusAccepted || json.Unmarshal(w.Body.Bytes(), &count) != nil || count.Waiting != waiting {
 			t.Fatalf("enqueue waiting %d: %d %s", waiting, w.Code, w.Body)
 		}
 	}

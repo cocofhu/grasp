@@ -32,7 +32,7 @@ func (s *Records) BoundHistorySession(ctx context.Context, sessionID string, san
 }
 
 func (s *Records) historyQuery(ctx context.Context, sessionID, contextID string) *gorm.DB {
-	query := s.db.For(ctx).WithContext(ctx).Model(&conversationschema.ConversationMessage{}).Where("session_id = ?", sessionID)
+	query := publishedMessages(s.db.For(ctx).WithContext(ctx)).Model(&conversationschema.ConversationMessage{}).Where("session_id = ?", sessionID)
 	if contextID != "" {
 		query = query.Where("context_id = ?", contextID)
 	}

@@ -86,7 +86,7 @@ def configure_storage(config, secrets_dir):
     config["storage"] = {"s3": test_bucket()}
 
 
-def write_config(work, port, *, database, cluster=False, secrets_dir=None, master_key=None):
+def write_config(work, port, *, database, control, cluster=False, secrets_dir=None, master_key=None):
     data = work / "data"
     data.mkdir(exist_ok=True)
     url = f"http://127.0.0.1:{port}"
@@ -95,7 +95,8 @@ def write_config(work, port, *, database, cluster=False, secrets_dir=None, maste
         "server": {"port": port, "cluster": cluster, "deployment_mode": "local-demo", "public_advertise": url},
         "database": database,
         "security": {"secrets_key": master_key or base64.b64encode(secrets.token_bytes(32)).decode("ascii")},
-        "sandbox": {"opencode_catalog_url": "http://127.0.0.1:1",
+        "sandbox": {"runners": [{"id": "local", "control_url": f"http://{control}", "api_key_env": "GRASP_RUNNER_SECRET"}],
+                    "opencode_catalog_url": "http://127.0.0.1:1",
                     "work_dir": str(data / "sandbox")},
         "plugins": {"ssh-gateway": {"enabled": False}},
     }

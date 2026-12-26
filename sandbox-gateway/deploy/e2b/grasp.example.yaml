@@ -10,6 +10,7 @@ database:
 sandbox:
   runners:
     - id: local
+      control_url: http://127.0.0.1:8090
       api_key_env: GRASP_RUNNER_SECRET
   sandbox_memory_mb: 0 # use the selected template's memory
   runtime_bundle: /app/sandbox-runtime/sandbox-runtime.tgz

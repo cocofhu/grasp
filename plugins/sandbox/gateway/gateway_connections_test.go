@@ -179,7 +179,7 @@ func TestGatewayBindingsFailClosed(t *testing.T) {
 
 func TestGatewayListRejectsUnboundAndIncompleteResults(t *testing.T) {
 	f := newRouteGateway(t, "key")
-	cfg := settings.SandboxConfig{Runners: []settings.RunnerConfig{{ID: "docker"}}}
+	cfg := settings.SandboxConfig{Runners: []settings.RunnerConfig{{ID: "docker", ControlURL: f.server.URL}}}
 	g := fixtureRunnerClient(f.server.URL, "key")
 	g.id = "docker"
 	g.runners = map[string]*GatewayClient{g.id: g}

@@ -1,18 +1,14 @@
 # Gateway control protocol
 
-In outbound mode the Runner registers at `/_grasp/runner` on each configured
-Grasp Server. The Server sends HTTP lifecycle requests over that connection.
-Use `sandbox-gateway -healthcheck` for readiness. It checks the Runner link
-over a local Unix socket.
+Set `SBGW_CONTROL_ADDR` to a private HTTP listener on each replica. Configure
+its pool's `sandbox.runners[].control_url` on Grasp Server with the corresponding
+origin or an HTTPS service in front of it. Each pool has its own bearer
+credential. A private HTTPS service can use a pool-specific `ca_file`.
+For Docker use a single Gateway on loopback.
 
-In direct mode Kubernetes or E2B replicas listen on the private HTTP address
-in `SBGW_CONTROL_ADDR`. Grasp Server reaches the pool via `GRASP_GATEWAY_ADDR`.
-Use `GET /readyz` on the control port to check admission, PostgreSQL and
-Redis. It returns 503 while draining or when the checks fail. Use
-`GET /healthz` for liveness and driver discovery. Forward its JSON body
-unchanged. Direct mode does not create the Runner probe socket.
-
-Both modes require the pool credential on lifecycle requests.
+`sandbox-gateway -healthcheck` calls `GET /readyz` on the control port.
+It returns 503 while draining or when readiness checks fail.
+`GET /healthz` reports liveness and the driver for recovery.
 
 A project Runtime registers separately at `/_grasp/runtime` with a scoped
 credential. The `runtimeBinding` returned by the control plane identifies that

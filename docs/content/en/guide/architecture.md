@@ -32,13 +32,13 @@ Projects own workspaces, checkouts and setup status for each repository. Convers
 
 ## Network and connection direction {#network}
 
-Allow WebSocket upgrades at `/_grasp/runner` and `/_grasp/runtime` before application readiness. The first connection handles lifecycle and the second carries named project services. Preserve authorization and machine headers. The project must also reach `server.mcp_advertise` for bundles and tools.
+Server calls each private Gateway over HTTP(S). Forward WebSocket upgrades at `/_grasp/runtime` to Server with authorization and identity headers. The project must also reach `server.mcp_advertise` for bundles and tools.
 
 ## Resource pools {#gateways}
 
-Build Grasp Server, Runner and the Runtime bundle from one revision. Give each pool a stable ID in `sandbox.runners` and an independent secret via `api_key_env`. The default pool is `local` using `GRASP_RUNNER_SECRET`. When there is more than one pool, set `sandbox.default_runner`. Existing allocations keep their pool.
+Build Server, Gateway and the Runtime bundle from one revision. In `sandbox.runners`, give each pool a unique `id`, an HTTP(S) origin in `control_url` and a separate credential via `api_key_env`. HTTPS verifies the host against system roots or the private PEM bundle in that pool’s `ca_file`. Set `sandbox.default_runner` for multiple pools. It applies only to new allocations without an explicit pool. Existing projects retain their binding.
 
-On Runner, set `GRASP_RUNNER_ID`, the same secret as `SBGW_API_KEYS` and a reachable HTTPS origin as `GRASP_RUNNER_SERVERS`. Both Runner and the projects need access to this origin. Use one random secret of at least 32 bytes per pool. Start with dedicated storage.
+On Runner, set `GRASP_RUNNER_ID`, the same secret as `SBGW_API_KEYS` and a reachable HTTPS origin as `GRASP_RUNNER_SERVERS`. The projects need access to this origin. Use one random secret of at least 32 bytes per pool. Start with dedicated storage.
 
 Server starts reconciliation when any configured Runner answers the capability probe. An offline pool reports unknown live status. The other pools keep serving their projects. If the default pool is offline, restore it before retrying a new allocation. An unconfirmed allocation keeps its quota until the responsible pool is known or every pool has returned a full inventory.
 

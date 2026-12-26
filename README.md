@@ -99,7 +99,7 @@ The web app connects to the Go server over HTTP and WebSocket. The project servi
 | Target | Guide |
 | --- | --- |
 | **Docker** | [Docker deployment](sandbox-gateway/deploy/docker/README.md): production Compose overrides, authentication, sandbox callbacks, backups |
-| **Kubernetes** | [Kubernetes guide and manifests](sandbox-gateway/deploy/k8s/README.md): namespaces, RBAC, Secrets, PVCs, services, ingress. Runner and Runtime connect to the Grasp ingress over WebSocket |
+| **Kubernetes** | [Kubernetes guide and manifests](sandbox-gateway/deploy/k8s/README.md): namespaces, RBAC, Secrets, PVCs, services, ingress. Server calls a private Gateway Service. Runtime connects to the Grasp ingress over WebSocket |
 | **E2B** | [E2B deployment](sandbox-gateway/deploy/e2b/README.md) with `compose.e2b.yaml`, for E2B Cloud or a compatible self-hosted control plane. Needs prepared environment templates and persistent Runner state |
 
 <details>

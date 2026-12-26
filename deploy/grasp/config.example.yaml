@@ -60,10 +60,12 @@ engine:
 sandbox:
   # 沙箱镜像只在 sandbox-gateway 配置（docker/kubernetes 的 image / profiles，
   # E2B 的 defaultTemplate / templates）；Grasp 通过 GET /api/v1/capabilities 读取。
-  # Runner 与项目 Runtime 分别回连 Grasp。每个资源池使用独立密钥。
+  # Server 访问每池的控制地址，项目 Runtime 回连 Grasp。每池使用独立密钥。
   # 多池部署指定 default_runner，已有项目保留原有绑定。
   runners:
     - id: local
+      control_url: http://127.0.0.1:8090
+      # ca_file: /run/ca/local.pem  # 仅在 HTTPS 使用私有 CA 时配置
       api_key_env: GRASP_RUNNER_SECRET
   default_runner: local
   # 通用环境变量透传(厂商无关):逐条注入沙箱容器。

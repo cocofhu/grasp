@@ -25,5 +25,6 @@ sandbox:
   default_runner: primary
   runners:
     - id: primary
+      control_url: https://gateway.example.com
       api_key_env: GRASP_RUNNER_SECRET
   max_sandboxes: 12

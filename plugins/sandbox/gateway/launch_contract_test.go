@@ -3,6 +3,7 @@
 package gateway
 
 import (
+	"net/http"
 	"os"
 	"strings"
 	"testing"
@@ -27,7 +28,7 @@ func TestLaunchAgainstGateway(t *testing.T) {
 	if url == "" {
 		t.Fatal("run through TestManagerLaunchContract in the Gateway module")
 	}
-	client := NewRunnerClient("local", "", fixtureControl(url), &readyRuntime{})
+	client := NewRunnerClient("local", "", url, http.DefaultTransport, &readyRuntime{})
 	cancel := os.Getenv("TEST_GATEWAY_CANCEL") == "true"
 	timeout := 10 * time.Second
 	if cancel {

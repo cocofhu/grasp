@@ -25,7 +25,7 @@ Use a matching Server, Runner and Runtime bundle. The image starts `/grasp-boots
 
 ## Data plane {#data-plane}
 
-Both the Runner and the Runtime must reach the HTTPS origins in `GRASP_RUNNER_SERVERS`. Allow WebSocket upgrades on `/_grasp/runner` and `/_grasp/runtime` during startup. The Runtime handles the session, IDE, SSH, desktop and application streams without publishing sandbox ports.
+The Runtime must reach the HTTPS origins in `GRASP_RUNNER_SERVERS`. Allow WebSocket upgrades on `/_grasp/runtime` during startup. The Runtime handles the session, IDE, SSH, desktop and application streams without publishing sandbox ports.
 
 ## Register resource pools {#named-connections}
 
@@ -33,8 +33,11 @@ Both the Runner and the Runtime must reach the HTTPS origins in `GRASP_RUNNER_SE
 sandbox:
   runners:
     - id: docker-v1
+      control_url: http://127.0.0.1:8090
       api_key_env: DOCKER_RUNNER_SECRET
     - id: cloud-v1
+      control_url: https://cloud-gateway.example.com
+      ca_file: /run/grasp/cloud-ca.pem
       api_key_env: CLOUD_RUNNER_SECRET
   default_runner: cloud-v1
 ```
