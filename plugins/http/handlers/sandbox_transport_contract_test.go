@@ -13,6 +13,7 @@ import (
 
 	"github.com/gorilla/websocket"
 
+	"github.com/cocofhu/grasp/internal/plugintest"
 	auth "github.com/cocofhu/grasp/plugins/identity/accounts/httpapi"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway/sandboxtest"
@@ -43,6 +44,10 @@ func TestM4SandboxBundleAndDesktopAuthenticationContracts(t *testing.T) {
 	for _, route := range []string{"/sandbox-vnc/531/ws", "/sandbox-audio/531/ws"} {
 		w := httptest.NewRecorder()
 		hn.r.ServeHTTP(w, httptest.NewRequest(http.MethodGet, route, nil))
+		if !plugintest.Selected("desktop-browser") {
+			assertDesktopRouteAbsent(t, w, route)
+			continue
+		}
 		if w.Code != http.StatusUnauthorized || !strings.Contains(w.Body.String(), `"code":"authentication_required"`) {
 			t.Fatalf("anonymous %s: status=%d body=%q", route, w.Code, w.Body.String())
 		}

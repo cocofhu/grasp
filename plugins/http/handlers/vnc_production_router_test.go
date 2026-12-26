@@ -12,6 +12,7 @@ import (
 
 	"github.com/gorilla/websocket"
 
+	"github.com/cocofhu/grasp/internal/plugintest"
 	sessionapp "github.com/cocofhu/grasp/plugins/agent-loop/execution/session"
 	"github.com/cocofhu/grasp/plugins/agent-loop/execution/session/sessiontest"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
@@ -44,12 +45,28 @@ func assertNoWSUpgrade(t *testing.T, w *httptest.ResponseRecorder) {
 	}
 }
 
+func assertDesktopRouteAbsent(t *testing.T, w *httptest.ResponseRecorder, path string) {
+	t.Helper()
+	// Distinguish the router's 404 from a mounted handler hiding a sandbox.
+	if w.Code != http.StatusNotFound || w.Body.String() != "not found: "+path {
+		t.Fatalf("expected unmounted %s, got %d %q", path, w.Code, w.Body.String())
+	}
+	assertNoWSUpgrade(t, w)
+}
+
+func desktopRouteStatus(selectedStatus int) int {
+	if !plugintest.Selected("desktop-browser") {
+		return http.StatusNotFound
+	}
+	return selectedStatus
+}
+
 func TestProductionSandboxVNCRequiresSessionNoCookie(t *testing.T) {
 	hn := newHarness(t)
 	w := httptest.NewRecorder()
 	hn.r.ServeHTTP(w, wsUpgradeRequest("/sandbox-vnc/1/ws"))
-	if w.Code != http.StatusUnauthorized {
-		t.Fatalf("want 401 got %d %s", w.Code, w.Body.String())
+	if want := desktopRouteStatus(http.StatusUnauthorized); w.Code != want {
+		t.Fatalf("want %d got %d %s", want, w.Code, w.Body.String())
 	}
 	assertNoWSUpgrade(t, w)
 }
@@ -58,8 +75,8 @@ func TestProductionSandboxAudioRequiresSession(t *testing.T) {
 	hn := newHarness(t)
 	w := httptest.NewRecorder()
 	hn.r.ServeHTTP(w, wsUpgradeRequest("/sandbox-audio/1/ws"))
-	if w.Code != http.StatusUnauthorized {
-		t.Fatalf("want 401 got %d %s", w.Code, w.Body.String())
+	if want := desktopRouteStatus(http.StatusUnauthorized); w.Code != want {
+		t.Fatalf("want %d got %d %s", want, w.Code, w.Body.String())
 	}
 	assertNoWSUpgrade(t, w)
 
@@ -67,10 +84,7 @@ func TestProductionSandboxAudioRequiresSession(t *testing.T) {
 	req := wsUpgradeRequest("/sandbox-audio/1/ws")
 	req.AddCookie(&http.Cookie{Name: auth.CookieName, Value: hn.cookie})
 	hn.r.ServeHTTP(w, req)
-	if w.Code != http.StatusNotFound && w.Code != http.StatusServiceUnavailable {
-		t.Fatalf("want 404/503 business response, got %d %s", w.Code, w.Body.String())
-	}
-	assertNoWSUpgrade(t, w)
+	assertDesktopSocketWithoutSandbox(t, w, req.URL.Path)
 }
 
 func TestProductionSandboxVNCValidSessionEntersHandler(t *testing.T) {
@@ -79,11 +93,17 @@ func TestProductionSandboxVNCValidSessionEntersHandler(t *testing.T) {
 	req := wsUpgradeRequest("/sandbox-vnc/1/ws")
 	req.AddCookie(&http.Cookie{Name: auth.CookieName, Value: hn.cookie})
 	hn.r.ServeHTTP(w, req)
-	if w.Code == http.StatusUnauthorized {
-		t.Fatalf("valid session must not 401: %s", w.Body.String())
+	assertDesktopSocketWithoutSandbox(t, w, req.URL.Path)
+}
+
+func assertDesktopSocketWithoutSandbox(t *testing.T, w *httptest.ResponseRecorder, path string) {
+	t.Helper()
+	if !plugintest.Selected("desktop-browser") {
+		assertDesktopRouteAbsent(t, w, path)
+		return
 	}
-	// sandbox 1 is missing → 404; Browser unset on harness → 503. Either is past RequireSession.
-	if w.Code != http.StatusNotFound && w.Code != http.StatusServiceUnavailable {
+	// A valid session reaches the missing sandbox (404) or unavailable desktop service (503).
+	if (w.Code != http.StatusNotFound && w.Code != http.StatusServiceUnavailable) || w.Body.String() == "not found: "+path {
 		t.Fatalf("want 404/503 business response, got %d %s", w.Code, w.Body.String())
 	}
 	assertNoWSUpgrade(t, w)
@@ -140,7 +160,7 @@ func TestProductionSandboxClipboardRequiresProjectOwner(t *testing.T) {
 			{http.MethodPut, strings.NewReader(`{"text":"clipboard test"}`), http.StatusOK},
 		} {
 			wantStatus, wantCalls := http.StatusNotFound, calls.Load()
-			if owner == "admin" {
+			if owner == "admin" && plugintest.Selected("desktop-browser") {
 				wantStatus = tc.status
 				wantCalls++
 			}
@@ -168,12 +188,14 @@ func TestProductionPreviewOriginCannotUseWorkspaceCookie(t *testing.T) {
 	for _, tc := range []struct {
 		method string
 		path   string
+		want   int
 	}{
-		{http.MethodGet, "/api/auth/me"},
-		{http.MethodGet, "/api/conversations/other-session/chat"},
-		{http.MethodGet, "/api/sandboxes/1/terminal"},
-		{http.MethodGet, "/sandbox-vnc/1/ws"},
-		{http.MethodPost, "/api/auth/logout"},
+		{http.MethodGet, "/api/auth/me", http.StatusForbidden},
+		{http.MethodGet, "/api/conversations/other-session/chat", http.StatusForbidden},
+		{http.MethodGet, "/api/sandboxes/1/terminal", http.StatusForbidden},
+		{http.MethodGet, "/sandbox-vnc/1/ws", desktopRouteStatus(http.StatusForbidden)},
+		{http.MethodGet, "/sandbox-audio/1/ws", desktopRouteStatus(http.StatusForbidden)},
+		{http.MethodPost, "/api/auth/logout", http.StatusForbidden},
 	} {
 		t.Run(tc.path, func(t *testing.T) {
 			req := wsUpgradeRequest(tc.path)
@@ -184,8 +206,8 @@ func TestProductionPreviewOriginCannotUseWorkspaceCookie(t *testing.T) {
 			req.AddCookie(&http.Cookie{Name: auth.CookieName, Value: hn.cookie})
 			w := httptest.NewRecorder()
 			hn.r.ServeHTTP(w, req)
-			if w.Code != http.StatusForbidden {
-				t.Fatalf("cross-origin session request got %d, want 403", w.Code)
+			if w.Code != tc.want {
+				t.Fatalf("cross-origin session request got %d, want %d", w.Code, tc.want)
 			}
 			assertNoWSUpgrade(t, w)
 		})
@@ -233,6 +255,10 @@ func TestProductionVNCAuthNilDoesNotRequireSession(t *testing.T) {
 	for _, path := range []string{"/sandbox-vnc/1/ws"} {
 		w := httptest.NewRecorder()
 		r.ServeHTTP(w, wsUpgradeRequest(path))
+		if !plugintest.Selected("desktop-browser") {
+			assertDesktopRouteAbsent(t, w, path)
+			continue
+		}
 		if w.Code == http.StatusUnauthorized {
 			t.Fatalf("%s Auth==nil must not 401: %s", path, w.Body.String())
 		}
