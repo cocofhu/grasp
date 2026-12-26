@@ -1,4 +1,4 @@
-package httpapi
+package routes
 
 import (
 	"context"
@@ -14,8 +14,6 @@ import (
 
 	apperr "github.com/cocofhu/grasp/kernel/errors"
 	artifactcodes "github.com/cocofhu/grasp/plugins/artifact/api/errcodes"
-	"github.com/cocofhu/grasp/plugins/conversation/records/api/attachments"
-	transport "github.com/cocofhu/grasp/plugins/http/artifacts"
 	mcp "github.com/cocofhu/grasp/plugins/mcp/host"
 )
 
@@ -25,13 +23,17 @@ type doctorSessions struct {
 	closed   bool
 }
 
-// DoctorSessions shares an installation's temporary scopes across both routes.
-func DoctorSessions(cfg transport.Config) gin.HandlerFunc {
+// Both routes and repeated mounts share the installation's temporary scopes.
+func (in Inputs) doctorHandler(authorize func(*gin.Context) bool, writeError func(*gin.Context, error)) gin.HandlerFunc {
 	h := &doctorSessions{sessions: make(map[string]*doctorArtifactSession)}
-	if cfg.MCP != nil {
-		h = cfg.MCP.InstallToolScope(doctorSessionPrefix, h, []string{"write_artifact", "read_artifact"}).(*doctorSessions)
+	if in.MCP != nil {
+		h = in.MCP.InstallToolScope(doctorSessionPrefix, h, []string{"write_artifact", "read_artifact"}).(*doctorSessions)
 	}
-	return func(c *gin.Context) { h.serve(c, cfg) }
+	return func(c *gin.Context) {
+		if authorize(c) {
+			h.serve(c, in, writeError)
+		}
+	}
 }
 
 const (
@@ -52,29 +54,22 @@ type doctorArtifactSession struct {
 
 // serve provisions short-lived session credentials for the local
 // doctor process. The caller then exercises the normal /mcp HTTP endpoint.
-func (h *doctorSessions) serve(c *gin.Context, cfg transport.Config) {
-	if !cfg.AuthorizeDoctor(c) {
-		return
-	}
-	var store attachments.Service
-	if cfg.Artifacts != nil {
-		store = cfg.Artifacts()
-	}
-	if cfg.MCP == nil || store == nil {
-		cfg.WriteError(c, apperr.New(http.StatusServiceUnavailable, artifactcodes.ArtifactServiceUnavailable, "artifact service unavailable", nil))
+func (h *doctorSessions) serve(c *gin.Context, in Inputs, writeError func(*gin.Context, error)) {
+	if in.MCP == nil || in.Service == nil {
+		writeError(c, apperr.New(http.StatusServiceUnavailable, artifactcodes.ArtifactServiceUnavailable, "artifact service unavailable", nil))
 		return
 	}
 
 	switch c.Request.Method {
 	case http.MethodPost:
-		h.startDoctorArtifactSession(c, cfg, store)
+		h.startDoctorArtifactSession(c, in, writeError)
 	case http.MethodDelete:
 		err := h.cleanupDoctorArtifactSession(c.Param("id"), c.GetHeader("X-Grasp-Doctor-Cleanup"))
 		switch {
 		case errors.Is(err, errDoctorNotFound):
-			cfg.WriteError(c, apperr.New(http.StatusNotFound, artifactcodes.DoctorSessionNotFound, "session not found", nil))
+			writeError(c, apperr.New(http.StatusNotFound, artifactcodes.DoctorSessionNotFound, "session not found", nil))
 		case err != nil:
-			cfg.WriteError(c, apperr.Wrap(err, http.StatusServiceUnavailable, artifactcodes.ArtifactServiceUnavailable, "artifact service unavailable", nil))
+			writeError(c, apperr.Wrap(err, http.StatusServiceUnavailable, artifactcodes.ArtifactServiceUnavailable, "artifact service unavailable", nil))
 		default:
 			c.Status(http.StatusNoContent)
 		}
@@ -83,7 +78,7 @@ func (h *doctorSessions) serve(c *gin.Context, cfg transport.Config) {
 	}
 }
 
-func (h *doctorSessions) startDoctorArtifactSession(c *gin.Context, cfg transport.Config, store attachments.Service) {
+func (h *doctorSessions) startDoctorArtifactSession(c *gin.Context, in Inputs, writeError func(*gin.Context, error)) {
 	created := doctorCredentials{
 		ID:       uuid.NewString(),
 		SessionA: doctorSessionPrefix + "a-" + uuid.NewString(), TokenA: mcp.NewToken(),
@@ -91,14 +86,14 @@ func (h *doctorSessions) startDoctorArtifactSession(c *gin.Context, cfg transpor
 		CleanupToken: uuid.NewString(),
 	}
 	session := &doctorArtifactSession{created: created, cleanup: func() error {
-		cfg.MCP.ReleaseSession(created.SessionA, "doctor_cleanup")
-		cfg.MCP.ReleaseSession(created.SessionB, "doctor_cleanup")
-		return store.DeleteForSessions(context.Background(), created.SessionA, created.SessionB)
+		in.MCP.ReleaseSession(created.SessionA, "doctor_cleanup")
+		in.MCP.ReleaseSession(created.SessionB, "doctor_cleanup")
+		return in.Service.DeleteForSessions(context.Background(), created.SessionA, created.SessionB)
 	}}
 	h.mu.Lock()
 	if h.closed {
 		h.mu.Unlock()
-		cfg.WriteError(c, apperr.New(http.StatusServiceUnavailable, artifactcodes.ArtifactServiceUnavailable, "artifact service unavailable", nil))
+		writeError(c, apperr.New(http.StatusServiceUnavailable, artifactcodes.ArtifactServiceUnavailable, "artifact service unavailable", nil))
 		return
 	}
 	session.timer = time.AfterFunc(doctorSessionTTL, func() {

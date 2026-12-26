@@ -30,13 +30,16 @@ func (h *Handlers) SandboxInject(c *gin.Context) {
 // and DELETE terminates only the identified MCP session.
 func (h *Handlers) MCPRPC(c *gin.Context) {
 	sessionID := c.Param("sessionId")
-	token := bearer(c.GetHeader("Authorization"))
+	token := h.BearerToken(c)
 	if h.MCP == nil {
 		writeError(c, apperr.New(http.StatusUnauthorized, apperr.AuthenticationRequired, "unauthorized", nil))
 		return
 	}
 	h.MCP.ServeSessionHTTP(c.Writer, c.Request, sessionID, token)
 }
+
+// BearerToken extracts the session credential for scoped routes.
+func (*Handlers) BearerToken(c *gin.Context) string { return bearer(c.GetHeader("Authorization")) }
 
 func bearer(h string) string {
 	if strings.HasPrefix(strings.ToLower(h), "bearer ") {

@@ -34,6 +34,11 @@ type ProjectRoutes interface {
 	Register(gin.IRoutes, func(*gin.Context) (string, bool), func(*gin.Context, error))
 }
 
+// SessionArtifacts lists metadata for the shared conversation resources view.
+type SessionArtifacts interface {
+	BySession(context.Context, string) ([]attachments.Artifact, error)
+}
+
 // Handlers bundles dependencies for route handlers.
 type Handlers struct {
 	BuildRevision    string
@@ -41,7 +46,7 @@ type Handlers struct {
 	Projects         ProjectRoutes
 	Maintenance      func(context.Context, bool) (map[string]any, error)
 	Installation     ports.Installation
-	Arts             attachments.Service
+	SessionArtifacts SessionArtifacts
 	Agents           agentapi.Profiles
 	AgentWorkspace   agentapi.Workspace
 	SharedAgent      agentapi.SharedSettings

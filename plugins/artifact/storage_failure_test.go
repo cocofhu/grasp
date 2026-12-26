@@ -23,7 +23,6 @@ import (
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
 	conversation "github.com/cocofhu/grasp/plugins/conversation/records/api/storage"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
-	transport "github.com/cocofhu/grasp/plugins/http/artifacts"
 	"github.com/cocofhu/grasp/plugins/storage/filestore"
 )
 
@@ -45,8 +44,8 @@ func historyRequest(t *testing.T, db *gorm.DB, id string) func(string) *httptest
 	t.Helper()
 	service := artifacttest.New(t, db, 0)
 	g := gin.New()
-	httpapi.RegisterArtifactCatalog(g.Group("/api"), transport.Config{
-		Artifacts: service.API,
+	httpapi.RegisterArtifactCatalog(g.Group("/api"), httpapi.Config{
+		Artifacts: service.API(),
 		User:      func(*gin.Context) (string, bool) { return "alice", true },
 		WriteError: func(c *gin.Context, e error) {
 			var failure *apperr.Error

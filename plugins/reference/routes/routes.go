@@ -14,62 +14,67 @@ import (
 	recordsapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/attachments"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/chatref"
-	transport "github.com/cocofhu/grasp/plugins/http/artifacts"
 	"github.com/cocofhu/grasp/plugins/http/mount"
+	mcp "github.com/cocofhu/grasp/plugins/mcp/host"
 	referencecodes "github.com/cocofhu/grasp/plugins/reference/api/errcodes"
 )
 
 type Handlers interface {
 	ResolveReferenceSearch(*gin.Context) (string, chatref.ReferenceSearcher, func(*gin.Context, error))
-	ReferenceDownloadConfig() transport.ReferenceDownload
+	BearerToken(*gin.Context) string
+	APIErrorWriter() func(*gin.Context, error)
 }
 
-func Mount(g mount.Groups, h Handlers) {
+type Inputs struct {
+	MCP       *mcp.Host
+	Downloads interface {
+		Download(*gin.Context, attachments.FileRef) error
+	} `cap:"artifact.downloads" optional:"true"`
+}
+
+func Mount(g mount.Groups, h Handlers, in Inputs) {
 	session := search(h, false)
 	g.API.GET("/conversations/references/search", search(h, true))
 	g.Conversation.GET("/references/search", session)
 	g.Embed.GET("/references/search", session)
 	if g.HasPart("artifact") {
-		g.Public.GET("/mcp/sessions/:sessionId/references/:refId", download(h))
+		g.Public.GET("/mcp/sessions/:sessionId/references/:refId", download(h, in))
 	}
 }
 
 // download streams only the revision attached to the destination session.
-func download(h Handlers) gin.HandlerFunc {
+func download(h Handlers, in Inputs) gin.HandlerFunc {
+	writeError := h.APIErrorWriter()
+	unauthorized := apperr.New(http.StatusUnauthorized, apperr.AuthenticationRequired, "unauthorized", nil)
 	missing := apperr.New(http.StatusNotFound, referencecodes.ReferenceArtifactNotFound, "artifact reference not found", nil)
 	unavailable := apperr.New(http.StatusServiceUnavailable, apperr.APIServiceUnavailable, "artifact reference service unavailable", nil)
 	return func(c *gin.Context) {
-		cfg := h.ReferenceDownloadConfig()
-		if cfg.Resolver == nil || cfg.Files == nil {
-			cfg.WriteError(c, unavailable)
+		if in.MCP == nil || in.Downloads == nil {
+			writeError(c, unavailable)
 			return
 		}
 		ctx := c.Request.Context()
-		ref, err := cfg.Resolver.LookupAttached(ctx, c.Param("sessionId"), cfg.Bearer(c.GetHeader("Authorization")), c.Param("refId"))
-		if transport.IsUnauthorized(err) {
-			cfg.WriteError(c, cfg.Unauthorized)
+		ref, err := in.MCP.LookupAttached(ctx, c.Param("sessionId"), h.BearerToken(c), c.Param("refId"))
+		if errors.Is(err, mcp.ErrUnauthorized) {
+			writeError(c, unauthorized)
 			return
 		}
 		if errors.Is(err, recordsapi.ErrReferenceTargetNotFound) {
-			cfg.WriteError(c, missing)
+			writeError(c, missing)
 			return
 		}
 		if err != nil {
-			cfg.WriteError(c, unavailable)
+			writeError(c, unavailable)
 			return
 		}
 		rev, err := chatref.ArtifactRevision(i18n.EN, ref.Reference)
 		if err != nil {
-			cfg.WriteError(c, missing)
+			writeError(c, missing)
 			return
 		}
-		file, err := cfg.Files.OpenFile(ctx, attachments.FileRef{ID: ref.Target, Revision: rev})
-		if err != nil {
-			cfg.WriteError(c, err)
-			return
+		if err := in.Downloads.Download(c, attachments.FileRef{ID: ref.Target, Revision: rev}); err != nil {
+			writeError(c, err)
 		}
-		defer func() { _ = file.Reader.Close() }()
-		transport.ServeOpenedArtifact(c, file, true)
 	}
 }
 

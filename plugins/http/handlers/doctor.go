@@ -22,7 +22,7 @@ import (
 // It exists only for the local doctor and is protected by the same loopback
 // token as the artifact diagnostic endpoint.
 func (h *Handlers) DoctorSandbox(c *gin.Context) {
-	if !authorizeDoctor(c) {
+	if !h.AuthorizeDoctor(c) {
 		return
 	}
 	if h.Sbx == nil || h.Sbx.Manager() == nil {
@@ -60,7 +60,8 @@ func (h *Handlers) DoctorSandbox(c *gin.Context) {
 	}
 }
 
-func authorizeDoctor(c *gin.Context) bool {
+// AuthorizeDoctor restricts diagnostic routes to authenticated loopback requests.
+func (*Handlers) AuthorizeDoctor(c *gin.Context) bool {
 	if !isLoopbackRequest(c.Request) || !validDoctorToken(c.GetHeader("Authorization")) {
 		writeError(c, errAuthenticationRequired)
 		return false

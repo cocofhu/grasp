@@ -9,7 +9,6 @@ import (
 
 	"github.com/cocofhu/grasp/internal/plugintest"
 	"github.com/cocofhu/grasp/plugins/agent/api/grants"
-	"github.com/cocofhu/grasp/plugins/http/router"
 )
 
 func TestDoctorUsesScopedSessionMCP(t *testing.T) {
@@ -75,7 +74,7 @@ func TestDoctorSessionInstallation(t *testing.T) {
 	const key = "doctor-local"
 	t.Setenv("GRASP_DOCTOR_TOKEN", key)
 	h := newHarness(t)
-	second := router.RouteInputs{}.Router(h.h, nil)
+	second := h.routes.Router(h.h, nil)
 	request := func(r http.Handler, method, path, token, cleanup, body string) *httptest.ResponseRecorder {
 		req := httptest.NewRequest(method, path, strings.NewReader(body))
 		req.RemoteAddr = "127.0.0.1:1234"
@@ -113,7 +112,7 @@ func TestDoctorSessionInstallation(t *testing.T) {
 	if h.host.ActiveCaps(a["session_a"]) != nil {
 		t.Fatal("scope still live after shutdown")
 	}
-	if _, ok, err := h.h.Arts.GetRecord(t.Context(), a["session_a"], "probe.txt"); err != nil || ok {
+	if _, ok, err := h.artifacts.GetRecord(t.Context(), a["session_a"], "probe.txt"); err != nil || ok {
 		t.Fatalf("cleanup: found=%v err=%v", ok, err)
 	}
 	if w := request(second, http.MethodPost, endpoint, key, "", ""); w.Code != http.StatusServiceUnavailable {

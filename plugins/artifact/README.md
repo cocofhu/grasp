@@ -2,7 +2,7 @@
 
 [Artifact](plugin.yaml) 把会话生成的文件保存为可查阅和下载的版本，支持通过 MCP 把指定版本发送到回复中。`full`、`headless` 和 `development` 包含该插件，`minimal` 移除它的路由、工具和表注册。
 
-[路由](routes/routes.go)和 [MCP 工具](tools/tools.go)共用 `artifact.service`。工具还直接接收 `artifact.delivery`。MCP 宿主校验会话令牌和授权，标明调用是否来自受限范围。[产物读写](tools/actions.go)、[文件发送](tools/files.go)和[本地诊断会话](httpapi/doctor.go)随插件一起装配和裁剪。
+[路由](routes/routes.go)和 [MCP 工具](tools/tools.go)共用 `artifact.service`。工具还直接接收 `artifact.delivery`。MCP 宿主校验会话令牌和授权，标明调用是否来自受限范围。[产物读写](tools/actions.go)、[文件发送](tools/files.go)和[本地诊断会话](routes/doctor.go)随插件一起装配和裁剪。
 
 ## 注册时有哪些输入和输出
 
@@ -10,12 +10,13 @@
 
 [目录查询](internal/app/artifact.go)在当前事务中联接 Conversation 提供的 ID 和标题。会话归属、内部会话排除及只读历史由 Conversation 决定。Artifact 负责文件条件、版本、计数和分页。列表、按会话分组、按 ID 核对归属和引用检索都沿用该查询。写入锁用于序列化文件更新，调用者仍须校验具体操作的权限。
 
-`Register` 构造一次服务，发布以下四个 `Outputs` 字段。
+`Register` 构造一次服务，发布以下五个 `Outputs` 字段。
 
 | 输出 | 谁使用 |
 | --- | --- |
-| `Outputs.Service` | MCP 与 HTTP 共用同一服务。目录、嵌入页与诊断会话都从 HTTP 绑定读取，重复构造路由沿用同一 MCP 宿主的诊断会话。 |
+| `Outputs.Service` | MCP 与 HTTP 共用同一服务。产物路由直接接收服务实例，重复挂载时沿用同一 MCP 宿主的诊断会话。 |
 | [Outputs.Delivery](internal/app/artifact_delivery.go) | 工具在写入前取得当前轮次。导入时按调用解析[工作区文件](workspace.go)，发送前再次核对轮次。受限诊断会话只可在自己的范围读写，无法发送文件。 |
+| [Outputs.Downloads](httpapi/file.go) | [引用下载路由](../reference/routes/routes.go)校验目标会话和令牌后，按引用固定的版本读取文件。请求中的 `revision` 无法覆盖该版本。 |
 | [Outputs.References](../conversation/records/api/attachments/references.go) | Reference 的[产物来源](../reference/parts/artifact/actions.go)用它搜索、固定版本并读取文件 |
 | [Outputs.Provider](../conversation/records/api/attachments/plugin.go) | Agent Loop 恢复会话时查询已交付的附件，并为所选沙箱安装上传脚本 |
 
