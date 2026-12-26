@@ -4,6 +4,7 @@ package routes
 import (
 	"github.com/gin-gonic/gin"
 
+	accounthttp "github.com/cocofhu/grasp/plugins/identity/accounts/httpapi"
 	audithttp "github.com/cocofhu/grasp/plugins/identity/audit/httpapi"
 )
 
@@ -11,13 +12,8 @@ type Groups interface {
 	Authenticated() *gin.RouterGroup
 }
 
-type KeyHandlers interface {
-	AddSSHKey(*gin.Context)
-	DeleteSSHKey(*gin.Context)
-	ListSSHKeys(*gin.Context)
-}
-
-type InstallationHandlers interface {
+type Handlers interface {
+	SSHKeyRoutes() accounthttp.KeyHandlers
 	GetInstallation(*gin.Context)
 	GetSettings(*gin.Context)
 	UpdateInstallation(*gin.Context)
@@ -25,19 +21,15 @@ type InstallationHandlers interface {
 	AuditRouteConfig() audithttp.Config
 }
 
-type Handlers interface {
-	KeyHandlers
-	InstallationHandlers
-}
-
 func Mount(g Groups, h Handlers) {
 	api := g.Authenticated()
 	api.GET("/settings", h.GetSettings)
 	api.PUT("/settings", h.UpdateSettings)
 
-	api.GET("/me/ssh-keys", h.ListSSHKeys)
-	api.POST("/me/ssh-keys", h.AddSSHKey)
-	api.DELETE("/me/ssh-keys/:id", h.DeleteSSHKey)
+	keys := h.SSHKeyRoutes()
+	api.GET("/me/ssh-keys", keys.ListSSHKeys)
+	api.POST("/me/ssh-keys", keys.AddSSHKey)
+	api.DELETE("/me/ssh-keys/:id", keys.DeleteSSHKey)
 
 	api.GET("/installation", h.GetInstallation)
 	audithttp.Register(api, h.AuditRouteConfig())

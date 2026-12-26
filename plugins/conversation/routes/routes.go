@@ -4,6 +4,7 @@ package routes
 import (
 	"github.com/gin-gonic/gin"
 
+	notificationapi "github.com/cocofhu/grasp/plugins/conversation/notification/api"
 	notificationhttp "github.com/cocofhu/grasp/plugins/conversation/notification/httpapi"
 	statusapi "github.com/cocofhu/grasp/plugins/conversation/platformstatus/api"
 )
@@ -23,7 +24,8 @@ type ActivityHandlers interface {
 	GetConversationResources(*gin.Context)
 	GetConversationTaskInfo(*gin.Context)
 	WriteStatsError(*gin.Context, error)
-	NotificationRouteConfig() notificationhttp.Config
+	AuthenticatedUsername(*gin.Context) (string, bool)
+	APIErrorWriter() func(*gin.Context, error)
 }
 
 type SessionHandlers interface {
@@ -43,12 +45,15 @@ type Handlers interface {
 
 type Inputs struct {
 	PlatformStatus statusapi.Reader
+	Notifications  notificationapi.Service `cap:"conversation.notifications"`
 }
 
 func Mount(g Groups, h Handlers, in Inputs) {
 	api, session := g.Authenticated(), g.SessionAPI()
 	api.GET("/stats/platform-status", platformStatus(in.PlatformStatus, h.WriteStatsError))
-	notificationhttp.Register(api, h.NotificationRouteConfig())
+	notificationhttp.Register(api, notificationhttp.Config{
+		Service: in.Notifications, Username: h.AuthenticatedUsername, WriteError: h.APIErrorWriter(),
+	})
 	api.GET("/conversations", h.ListConversations)
 	api.POST("/conversations", h.CreateConversation)
 	session.GET("", h.GetConversation)

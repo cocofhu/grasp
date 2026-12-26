@@ -17,11 +17,13 @@ import (
 	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 
+	"github.com/cocofhu/grasp/plugins/http/mount"
 	identity "github.com/cocofhu/grasp/plugins/identity/accounts"
 	identityapi "github.com/cocofhu/grasp/plugins/identity/accounts/api"
 	"github.com/cocofhu/grasp/plugins/identity/accounts/authtest"
 	identityfixtures "github.com/cocofhu/grasp/plugins/identity/accounts/fixtures"
 	auth "github.com/cocofhu/grasp/plugins/identity/accounts/httpapi"
+	identityroutes "github.com/cocofhu/grasp/plugins/identity/routes"
 	config "github.com/cocofhu/grasp/plugins/identity/settings"
 )
 
@@ -35,7 +37,7 @@ func sshKeyLine(t *testing.T) string {
 	return strings.TrimSpace(string(ssh.MarshalAuthorizedKey(key))) + " me@laptop"
 }
 
-func setupSSHKeyHandlers(t *testing.T) (*gin.Engine, *Handlers) {
+func setupSSHKeyHandlers(t *testing.T) *Handlers {
 	t.Helper()
 	gin.SetMode(gin.TestMode)
 	db, err := gorm.Open(sqlite.Open(filepath.Join(t.TempDir(), "h.db")), &gorm.Config{})
@@ -49,17 +51,18 @@ func setupSSHKeyHandlers(t *testing.T) (*gin.Engine, *Handlers) {
 	authtest.SeedAccount(t, db, "alice", "fixture-password", false)
 	authtest.SeedAccount(t, db, "admin", "fixture-password", true)
 	getCfg := func() *config.Config { return cfg }
-	h := &Handlers{SSHKeys: identity.NewSSHKeys(db), Auth: auth.NewHTTP(identity.NewAuth(db, getCfg).Ports)}
+	return &Handlers{SSHKeys: identity.NewSSHKeys(db), Auth: auth.NewHTTP(identity.NewAuth(db, getCfg).Ports)}
+}
+
+func sshKeyRouter(h *Handlers) *gin.Engine {
 	r := gin.New()
 	r.Use(func(c *gin.Context) {
 		if user := c.GetHeader("X-Test-User"); user != "" {
 			c.Set("auth_session", &identityapi.Session{Username: user})
 		}
 	})
-	r.GET("/api/me/ssh-keys", h.ListSSHKeys)
-	r.POST("/api/me/ssh-keys", h.AddSSHKey)
-	r.DELETE("/api/me/ssh-keys/:id", h.DeleteSSHKey)
-	return r, h
+	identityroutes.Mount(mount.Groups{API: r.Group("/api")}, h)
+	return r
 }
 
 func doJSON(r http.Handler, method, path, user, body string) *httptest.ResponseRecorder {
@@ -74,7 +77,8 @@ func doJSON(r http.Handler, method, path, user, body string) *httptest.ResponseR
 }
 
 func TestSSHKeyHandlersCRUD(t *testing.T) {
-	r, h := setupSSHKeyHandlers(t)
+	h := setupSSHKeyHandlers(t)
+	r := sshKeyRouter(h)
 	line := sshKeyLine(t)
 	body, _ := json.Marshal(map[string]string{"publicKey": line})
 
@@ -121,7 +125,8 @@ func TestSSHKeyHandlersCRUD(t *testing.T) {
 		t.Fatalf("delete = %d", w.Code)
 	}
 	h.SSHKeys = nil
-	if w := doJSON(r, http.MethodGet, "/api/me/ssh-keys", "alice", ""); w.Code != http.StatusServiceUnavailable {
+	r = sshKeyRouter(h)
+	if w := doJSON(r, http.MethodGet, "/api/me/ssh-keys", "alice", ""); w.Code != http.StatusServiceUnavailable || !strings.Contains(w.Body.String(), `"code":"ssh_keys_unavailable"`) {
 		t.Fatalf("no service = %d", w.Code)
 	}
 }

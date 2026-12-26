@@ -16,7 +16,6 @@ import (
 	modelconfigapi "github.com/cocofhu/grasp/plugins/agent/modelconfig/api"
 	onboardingapi "github.com/cocofhu/grasp/plugins/agent/onboarding/api"
 	"github.com/cocofhu/grasp/plugins/agent/opencodecatalog"
-	notificationapi "github.com/cocofhu/grasp/plugins/conversation/notification/api"
 	"github.com/cocofhu/grasp/plugins/http/handlers"
 	"github.com/cocofhu/grasp/plugins/http/internal/version"
 	"github.com/cocofhu/grasp/plugins/http/mount"
@@ -27,25 +26,18 @@ import (
 	installationapi "github.com/cocofhu/grasp/plugins/identity/installation/api"
 	mcp "github.com/cocofhu/grasp/plugins/mcp/host"
 	previewapi "github.com/cocofhu/grasp/plugins/preview/api"
-	repositoryapi "github.com/cocofhu/grasp/plugins/projects/repositories/api"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 	"github.com/cocofhu/grasp/plugins/storage/blob"
 )
 
-type Catalog interface {
-	agentapi.Profiles
-	agentapi.Workspace
-}
-
 type Inputs struct {
-	Notifications       notificationapi.Service     `cap:"conversation.notifications"`
 	Issues              previewapi.Feedback         `cap:"preview.issues"`
 	Ping                func(context.Context) error `cap:"storage.ping"`
 	Auth                identityapi.Auth
 	Settings            installationapi.Settings
 	Audit               auditapi.Service `cap:"identity.audit"`
 	Installation        installationapi.Service
-	Catalog             Catalog                  `cap:"agent.catalog"`
+	Catalog             handlers.AgentCatalog    `cap:"agent.catalog"`
 	Credentials         credentialapi.Management `cap:"agent.credentials"`
 	Shared              agentapi.SharedSettings
 	ModelConnections    modelconfigapi.Connections
@@ -53,7 +45,6 @@ type Inputs struct {
 	Onboarding          onboardingapi.Onboarding
 	OpenCode            *opencodecatalog.Store
 	MCP                 *mcp.Host
-	Repositories        repositoryapi.Repositories `cap:"projects.repositories"`
 	Blobs               blob.Store
 	Bundles             *gateway.BundleHandler
 	TrustedProxies      []string `cap:"server.trusted-proxies"`
@@ -71,13 +62,12 @@ func Register(env registry.Env, in Inputs) (Outputs, error) {
 	auth := authhttp.NewHTTP(in.Auth)
 	h := &handlers.Handlers{
 		BuildRevision: version.Revision(),
-		Notifications: in.Notifications, Issues: in.Issues,
-		Ping: in.Ping, Auth: auth, Settings: in.Settings, Audit: in.Audit, Installation: in.Installation,
-		Agents: in.Catalog, AgentWorkspace: in.Catalog, SharedAgent: in.Shared, Credentials: in.Credentials,
+		Issues:        in.Issues,
+		Ping:          in.Ping, Auth: auth, Settings: in.Settings, Audit: in.Audit, Installation: in.Installation,
+		Agents: in.Catalog, SharedAgent: in.Shared, Credentials: in.Credentials,
 		ModelConnections: in.ModelConnections, ModelConfigurations: in.ModelConfigurations,
 		Onboarding: in.Onboarding, OpenCodeCatalog: in.OpenCode,
-		Repositories: in.Repositories,
-		Blobs:        in.Blobs,
+		Blobs: in.Blobs,
 	}
 
 	// Keep the handler interface nil when a standalone router has no transport.
