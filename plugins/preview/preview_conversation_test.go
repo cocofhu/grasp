@@ -2,7 +2,6 @@ package preview_test
 
 import (
 	"context"
-	"encoding/json"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -11,6 +10,7 @@ import (
 
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/plugins/agent/api/grants"
+	toolapi "github.com/cocofhu/grasp/plugins/agent/api/tool"
 	"github.com/cocofhu/grasp/plugins/agent/catalog/agentcatalogtest"
 	agentapi "github.com/cocofhu/grasp/plugins/agent/catalog/api"
 	"github.com/cocofhu/grasp/plugins/agent/catalog/api/clicatalog"
@@ -124,9 +124,12 @@ func TestPreviewServiceConversationSetPreview(t *testing.T) {
 		t.Fatal(err)
 	}
 	svc := previewtest.New(db, mgr, preview.Options{Agents: agents, Policy: exposePolicy})
-	host := mcptest.NewHost()
-	host.SetPreviewStore(svc)
-	host.SetPreviewSandboxOps(svc)
+	host := mcp.NewTransport()
+	tools := host.ToolInputs()
+	tools.Preview.SetPreview = svc.SetPreview
+	if err := host.InstallTools(tools); err != nil {
+		t.Fatal(err)
+	}
 	bindings := previewtest.Bindings(db)
 	bindings.Agents = agents
 	host.AddScopeSource(bindings.Scope)
@@ -155,21 +158,8 @@ func TestPreviewServiceConversationSetPreview(t *testing.T) {
 		return nil, nil
 	}))
 
-	call := func() (bool, string) {
-		t.Helper()
-		status, body := host.ServeRPC(sessionID, token, []byte(`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"set_preview","arguments":{"port":3080,"label":"Conversation app"}}}`))
-		var response struct {
-			Result struct {
-				IsError bool                    `json:"isError"`
-				Content []struct{ Text string } `json:"content"`
-			} `json:"result"`
-		}
-		if err := json.Unmarshal(body, &response); err != nil || status != http.StatusOK || len(response.Result.Content) != 1 {
-			t.Fatalf("RPC response: status=%d body=%s err=%v", status, body, err)
-		}
-		return response.Result.IsError, response.Result.Content[0].Text
-	}
-	if isError, text := call(); isError || !strings.Contains(text, "picking script injected") {
+	call := toolapi.Invocation{SessionID: sessionID, Token: token, Arguments: map[string]any{"port": 3080, "label": "Conversation app"}}
+	if text, isError := mcptest.Call(t, host, grants.ToolSetPreview, call); isError || !strings.Contains(text, "picking script injected") {
 		t.Fatalf("set_preview: isError=%v text=%s", isError, text)
 	}
 	if !checked {
@@ -185,7 +175,7 @@ func TestPreviewServiceConversationSetPreview(t *testing.T) {
 	}
 
 	host.SetActiveSession(sessionID, &grants.AgentCapabilities{})
-	if isError, text := call(); !isError {
+	if text, isError := mcptest.Call(t, host, grants.ToolSetPreview, call); !isError {
 		t.Fatalf("ungranted Agent registered Conversation preview: %s", text)
 	}
 }

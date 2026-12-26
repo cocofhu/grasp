@@ -24,7 +24,7 @@ import (
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 	"github.com/cocofhu/grasp/plugins/http/router"
-	mcp "github.com/cocofhu/grasp/plugins/mcp/host"
+	previewtypes "github.com/cocofhu/grasp/plugins/mcp/api/preview"
 	preview "github.com/cocofhu/grasp/plugins/preview"
 	previewsettings "github.com/cocofhu/grasp/plugins/preview/settings"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway/sandboxtest"
@@ -264,8 +264,6 @@ func TestM4ModelconfigSharedCatalogHTTPContract(t *testing.T) {
 	const visitWireAgent, visitWireGroup = "visit-planner", "visit-official"
 	seedM4HTTPRows(t, hn, &modelconfigtest.Configuration{ID: visitWireGroup, Name: "Visit official", State: modelrouting.RoutingActive, Backend: clicatalog.BackendCodex, Binding: modelrouting.Binding{Kind: modelrouting.BindingPlatform, CredentialID: "fixture-key", ModelID: "gpt-6.2-sol", AuxiliaryModelIDs: []string{"gpt-6.2-astra"}}})
 	hn.h.Preview = hn.agentPreview()
-	hn.host.SetPreviewStore(hn.h.Preview.(*preview.Service))
-	hn.host.SetPreviewSandboxOps(hn.h.Preview.(*preview.Service))
 	const conversationID = "model-catalog-conversation"
 	project := "catalog-project"
 	if err := hn.agents.Save(agentapi.Agent{Name: visitWireAgent, AcpBackend: clicatalog.BackendCodex,
@@ -298,7 +296,7 @@ func TestM4ModelconfigSharedCatalogHTTPContract(t *testing.T) {
 		SandboxID: sandbox.ID, Status: sessionstate.Running})
 
 	preview := hn.h.Preview.(*preview.Service)
-	if err := preview.ReplacePreview(t.Context(), mcp.PreviewPort{
+	if err := preview.ReplacePreview(t.Context(), previewtypes.PreviewPort{
 		SessionID: conversationID, Port: 18080, ProxyURL: "/preview/" + conversationID + "/18080/", SandboxName: sandbox.Name,
 		Healthy: true, ExposeStrategy: previewsettings.StrategySubdomain, ExposeKey: embedKey,
 	}); err != nil {

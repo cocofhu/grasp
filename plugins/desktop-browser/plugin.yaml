@@ -6,7 +6,7 @@ extension: true
 web: true
 mount: true
 exports: [desktop-browser]
-requires: [sandbox, mcp, http, conversation]
+requires: [sandbox, preview, http, conversation]
 shared:
   - kernel/lifecycle
 routes:

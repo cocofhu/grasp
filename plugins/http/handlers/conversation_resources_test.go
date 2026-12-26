@@ -16,7 +16,10 @@ import (
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/attachments"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
+	previewtypes "github.com/cocofhu/grasp/plugins/mcp/api/preview"
 	mcp "github.com/cocofhu/grasp/plugins/mcp/host"
+	"github.com/cocofhu/grasp/plugins/preview"
+	"github.com/cocofhu/grasp/plugins/sandbox/gateway/sandboxtest"
 	sandboxschema "github.com/cocofhu/grasp/plugins/sandbox/records/schema"
 )
 
@@ -65,7 +68,7 @@ func TestConversationResourcesUseCurrentOwnedSandbox(t *testing.T) {
 
 	// A later registration on another controller must also replace the local URL.
 	const remoteURL = "https://app.example.com/third"
-	if err := f.preview.ReplacePreview(t.Context(), mcp.PreviewPort{SessionID: f.session.ID, URL: remoteURL, Healthy: true}); err != nil {
+	if err := f.preview.ReplacePreview(t.Context(), previewtypes.PreviewPort{SessionID: f.session.ID, URL: remoteURL, Healthy: true}); err != nil {
 		t.Fatal(err)
 	}
 	f.assertResources(t, pinned, remoteURL)
@@ -75,7 +78,7 @@ func TestConversationResourcesUseCurrentOwnedSandbox(t *testing.T) {
 type conversationResourcesFixture struct {
 	*harness
 	session conversationschema.Conversation
-	preview mcp.PreviewStore
+	preview *preview.Service
 }
 
 func newConversationResourcesFixture(t *testing.T) *conversationResourcesFixture {
@@ -85,12 +88,12 @@ func newConversationResourcesFixture(t *testing.T) *conversationResourcesFixture
 	inputs.UseProject(files)
 	hn := newHarnessWithInputs(t, inputs)
 	hn.h.Conversation = sessionapp.Open(sessiontest.Stores(hn.db, nil), nil, hn.agents, nil)
-	preview := newPreviewFixture(hn.db, nil)
-	hn.host.SetPreviewStore(preview)
+	preview := newPreviewFixture(hn.db, hn.mgr)
+	hn.h.Preview = preview
 	if err := hn.agents.Save(agentapi.Agent{Name: "agent", AcpBackend: clicatalog.BackendCursor}); err != nil {
 		t.Fatal(err)
 	}
-	sb := sandboxschema.Sandbox{Name: "current-sandbox", ProjectID: "current-project", ProjectOwner: "admin", Token: "guest", Status: "running"}
+	sb := sandboxschema.Sandbox{Name: sandboxtest.LocalID("current-sandbox"), ProjectID: "current-project", ProjectOwner: "admin", Token: "guest", Status: "running"}
 	if err := hn.db.Create(&sb).Error; err != nil {
 		t.Fatal(err)
 	}
@@ -140,13 +143,13 @@ func (f *conversationResourcesFixture) pin(t *testing.T, id string, revision int
 func (f *conversationResourcesFixture) registerApp(t *testing.T, url string) {
 	t.Helper()
 	// A local tool call replaces an earlier shared registration.
-	if err := f.preview.ReplacePreview(t.Context(), mcp.PreviewPort{SessionID: f.session.ID, Port: 8899, Healthy: true}); err != nil {
+	if err := f.preview.ReplacePreview(t.Context(), previewtypes.PreviewPort{SessionID: f.session.ID, Port: 8899, Healthy: true}); err != nil {
 		t.Fatal(err)
 	}
 	if !f.call(t, grants.ToolSetPreview, map[string]any{"url": url}) {
 		t.Fatal("set_preview failed")
 	}
-	if active, ok := f.host.ActivePreview(f.session.ID); !ok || active.URL != url {
+	if active, err := f.preview.ActivePreview(f.session.ID); err != nil || active == nil || active.URL != url {
 		t.Fatalf("active preview: %+v, want %s", active, url)
 	}
 	f.host.SetActiveSession(f.session.ID, &grants.AgentCapabilities{Tools: []string{grants.ToolPinArtifact, "write_artifact"}})
@@ -161,7 +164,7 @@ func (f *conversationResourcesFixture) assertResources(t *testing.T, want attach
 		SessionID       string
 		PreviewArtifact *attachments.FileRef
 		Artifacts       []artifactschema.Artifact
-		Preview         *mcp.PreviewPort
+		Preview         *previewtypes.PreviewPort
 	}
 	res := f.do(http.MethodGet, "/api/conversations/"+f.session.ID+"/resources", nil)
 	if err := json.Unmarshal(res.Body.Bytes(), &resources); err != nil || res.Code != http.StatusOK || resources.SessionID != f.session.ID {

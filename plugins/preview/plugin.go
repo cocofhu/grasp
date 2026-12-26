@@ -4,12 +4,15 @@ package preview
 import (
 	"context"
 	"errors"
+	"sync/atomic"
 
 	"gorm.io/gorm"
 
 	"github.com/cocofhu/grasp/kernel/registry"
+	toolapi "github.com/cocofhu/grasp/plugins/agent/api/tool"
 	agentapi "github.com/cocofhu/grasp/plugins/agent/catalog/api"
 	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
+	previewapi "github.com/cocofhu/grasp/plugins/preview/api"
 	"github.com/cocofhu/grasp/plugins/preview/settings"
 	sandboxrecord "github.com/cocofhu/grasp/plugins/sandbox/records/api/record"
 	"github.com/cocofhu/grasp/plugins/storage/blob"
@@ -28,8 +31,10 @@ type Inputs struct {
 }
 
 type Outputs struct {
-	Issues *Issues `cap:"preview.issues"`
-	Open   func(Runtime) (*Service, error)
+	Issues      *Issues                                  `cap:"preview.issues"`
+	SetPreview  toolapi.Handler                          `cap:"preview.set-preview"`
+	BindDesktop func(previewapi.Desktop) (func(), error) `cap:"preview.desktop"`
+	Open        func(Runtime) (*Service, func(), error)
 }
 
 // Register validates addresses at node startup. Project recovery supplies
@@ -39,14 +44,27 @@ func Register(_ registry.Env, in Inputs) (Outputs, error) {
 	if err != nil {
 		return Outputs{}, err
 	}
+	// Tool installation precedes project recovery. Never retain a closed
+	// project's manager or fall back to a process-local registration.
+	var current atomic.Pointer[Service]
 	return Outputs{
+		SetPreview: func(ctx context.Context, call toolapi.Invocation) (string, bool) {
+			return current.Load().SetPreview(ctx, call)
+		},
+		BindDesktop: func(desktop previewapi.Desktop) (func(), error) {
+			return current.Load().bindDesktop(desktop)
+		},
 		Issues: NewIssues(in.DB, in.Blobs),
-		Open: func(manager Runtime) (*Service, error) {
+		Open: func(manager Runtime) (*Service, func(), error) {
 			allocation := in.Project.SessionAllocation()
 			if allocation == nil || registry.IsNil(manager) {
-				return nil, errors.New("preview requires open project sessions and a sandbox manager")
+				return nil, nil, errors.New("preview requires open project sessions and a sandbox manager")
 			}
-			return New(in.DB, manager, Options{Policy: policy, Agents: in.Catalog, Allocation: allocation}), nil
+			svc := New(in.DB, manager, Options{Policy: policy, Agents: in.Catalog, Allocation: allocation})
+			if !current.CompareAndSwap(nil, svc) {
+				return nil, nil, errors.New("preview already started")
+			}
+			return svc, func() { current.CompareAndSwap(svc, nil) }, nil
 		},
 	}, nil
 }

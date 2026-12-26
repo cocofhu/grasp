@@ -7,7 +7,6 @@ import (
 
 	"github.com/cocofhu/grasp/plugins/agent/opencodecatalog"
 	installationapi "github.com/cocofhu/grasp/plugins/identity/installation/api"
-	mcp "github.com/cocofhu/grasp/plugins/mcp/host"
 )
 
 // RuntimeBundles serves gateway-requested runtime bundles.
@@ -15,11 +14,9 @@ type RuntimeBundles interface {
 	ServeHTTP(w http.ResponseWriter, r *http.Request, idParam string)
 }
 
-// MCP authorizes scoped tool calls and resolves preview resources.
+// MCP authorizes and serves scoped tool calls.
 type MCP interface {
-	ActivePreview(sessionID string) (mcp.PreviewPort, bool)
 	AuthorizeSession(sessionID string, token string) bool
-	PreviewByExposeKey(key string) (mcp.PreviewPort, bool)
 	ServeSessionHTTP(w http.ResponseWriter, r *http.Request, sessionID string, token string)
 }
 

@@ -1,8 +1,3 @@
 {
-  "agent_handoff": "在本任务内新建会话，发送最多 2048 个字符的任务说明。不转发历史、附件或执行结果。workspaceMode 为 inherit 时沿用当前工作区，包括独立工作区。isolated 需要 workspace_create 授权，复制当前文件。重试时复用 requestId。",
-  "set_preview": "登记当前会话的预览地址。指定监听端口或可访问的外部网址，两者只能选一个。",
-  "set_preview_label": "可选:UI 标签,如「前端」「Staging」",
-  "set_preview_path": "指定 port 时可选的应用路径和查询参数，以 / 开头，例如 /orders/42?tab=items。默认打开 /。",
-  "set_preview_port": "沙箱内服务监听端口(port 与 url 二选一)",
-  "set_preview_url": "外部绝对 http/https URL,可含端口(如 https://host:8443/path);port 与 url 二选一"
+  "agent_handoff": "在本任务内新建会话，发送最多 2048 个字符的任务说明。不转发历史、附件或执行结果。workspaceMode 为 inherit 时沿用当前工作区，包括独立工作区。isolated 需要 workspace_create 授权，复制当前文件。重试时复用 requestId。"
 }

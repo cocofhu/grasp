@@ -37,7 +37,6 @@ exports: [agent-loop]
 requires: [storage, identity, usage, conversation, agent, projects, sandbox, mcp, code-hosting]
 tools:
   - {name: agent_handoff, group: collaboration}
-  - {name: set_preview, group: collaboration, preset: true}
 public: [api/errcodes, execution, execution/api, execution/httpapi, execution/session, history, settings]
 shared:
   - kernel/config

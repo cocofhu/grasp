@@ -7,8 +7,31 @@ import (
 	"strings"
 	"time"
 
-	previewtypes "github.com/cocofhu/grasp/plugins/mcp/api/preview"
+	"github.com/cocofhu/grasp/kernel/i18n"
+	previewmsg "github.com/cocofhu/grasp/plugins/preview/messages"
 )
+
+// AttachedListenerError reports a preview listener that still runs inside an
+// Agent terminal and so ends with the Agent turn.
+type AttachedListenerError struct {
+	Port, PID int
+	// Cwd and Cmd are shell-quoted; empty when unreadable.
+	Cwd, Cmd string
+}
+
+func (e *AttachedListenerError) Error() string { return e.Text(i18n.Default) }
+
+// Text renders the error in language l.
+func (e *AttachedListenerError) Text(l i18n.Tag) string {
+	cwd, cmd := e.Cwd, e.Cmd
+	if cwd == "" {
+		cwd = i18n.Text(l, previewmsg.WorkdirPlaceholder, nil)
+	}
+	if cmd == "" {
+		cmd = i18n.Text(l, previewmsg.CommandPlaceholder, nil)
+	}
+	return i18n.Text(l, previewmsg.PreviewAttached, i18n.Args{"Port": e.Port, "PID": e.PID, "Dir": cwd, "Cmd": cmd})
+}
 
 // listenerFns defines listeners(), which prints "<local-addr> <pid>" for each
 // TCP listener on $port, 127.0.0.1-reachable addresses first. socat forwarders
@@ -50,7 +73,7 @@ listeners() {
 // the listener is detached only when every ancestor below PID 1 shares its
 // session: started via setsid, or orphaned once its launching shell exited.
 // It never restarts the listener; the Agent relaunches it (see
-// previewtypes.AttachedListenerError).
+// AttachedListenerError).
 const detachedCheck = `
 field() { ps -o "$1=" -p "$2" 2>/dev/null | tr -d ' ' || true; }
 
@@ -104,7 +127,7 @@ func listenerScript(port int, body string) string {
 }
 
 // DetachedListener returns the pid serving port once it no longer depends on
-// the Agent's terminal, or *previewtypes.AttachedListenerError while it still does.
+// the Agent's terminal, or *AttachedListenerError while it still does.
 func (s *Service) DetachedListener(ctx context.Context, sandboxName string, port int) (int, error) {
 	if s.mgr == nil || sandboxName == "" || port <= 0 {
 		return 0, nil
@@ -120,7 +143,7 @@ func (s *Service) DetachedListener(ctx context.Context, sandboxName string, port
 }
 
 func parseDetached(out string, port int) (int, error) {
-	var attached *previewtypes.AttachedListenerError
+	var attached *AttachedListenerError
 	for _, line := range strings.Split(out, "\n") {
 		line = strings.TrimSpace(line)
 		switch {
@@ -129,7 +152,7 @@ func parseDetached(out string, port int) (int, error) {
 				return pid, nil
 			}
 		case strings.HasPrefix(line, "ATTACHED pid="):
-			attached = &previewtypes.AttachedListenerError{Port: port, PID: atoiPositive(strings.TrimPrefix(line, "ATTACHED pid="))}
+			attached = &AttachedListenerError{Port: port, PID: atoiPositive(strings.TrimPrefix(line, "ATTACHED pid="))}
 		case attached != nil && strings.HasPrefix(line, "CWD "):
 			attached.Cwd = strings.TrimPrefix(line, "CWD ")
 		case attached != nil && strings.HasPrefix(line, "CMD "):

@@ -19,8 +19,9 @@ import (
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 	"github.com/cocofhu/grasp/plugins/http/handlers"
 	"github.com/cocofhu/grasp/plugins/identity/accounts/authtest"
+	previewtypes "github.com/cocofhu/grasp/plugins/mcp/api/preview"
 	mcp "github.com/cocofhu/grasp/plugins/mcp/host"
-	previewapi "github.com/cocofhu/grasp/plugins/preview/api"
+	"github.com/cocofhu/grasp/plugins/mcp/host/mcptest"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway/sandboxtest"
 	"github.com/cocofhu/grasp/plugins/sandbox/records/api/sandboxstate"
@@ -67,7 +68,7 @@ func openPreviewTestProject(t *testing.T, core *installationServices, fg *sandbo
 	}
 	t.Cleanup(sessions.StopQueueEdits)
 	manager := gateway.NewManager(fg.Client(), gateway.ManagerOptions{Executor: fg.Commands.Run, InstallationID: sandboxtest.InstallationID})
-	app, stopApp, err := core.startPreview(manager)
+	app, stopApp, err := core.Preview.Open(manager)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -81,23 +82,23 @@ func TestPreviewSurvivesDesktopStop(t *testing.T) {
 	project := openPreviewTestProject(t, core, fg)
 	call := seedPreviewApp(t, core, fg)
 	host := core.Mcp.Host
-	register := func() mcp.PreviewPort {
+	register := func() previewtypes.PreviewPort {
 		t.Helper()
-		if text, failed := host.ToolSetPreview(t.Context(), call); failed {
+		if text, failed := mcptest.Call(t, host, grants.ToolSetPreview, call); failed {
 			t.Fatal(text)
 		}
-		reg, ok := host.ActivePreview(call.SessionID)
-		if !ok || reg.Port != 3080 || reg.KeepalivePID != 4242 || reg.ProxyURL != "/preview/chat/3080/" {
+		reg, err := project.preview.ActivePreview(call.SessionID)
+		if err != nil || reg == nil || reg.Port != 3080 || reg.KeepalivePID != 4242 || reg.ProxyURL != "/preview/chat/3080/" {
 			t.Fatalf("set_preview registration: %+v", reg)
 		}
-		return reg
+		return *reg
 	}
 	h := &handlers.Handlers{MCP: host, Preview: project.preview, Sbx: project.sandboxes}
 	router := gin.New()
 	router.GET("/preview/:sessionId/:port/*path", h.PreviewProxy)
 	proxy := httptest.NewServer(router)
 	t.Cleanup(proxy.Close)
-	visit := func(reg mcp.PreviewPort) {
+	visit := func(reg previewtypes.PreviewPort) {
 		t.Helper()
 		resp, err := proxy.Client().Get(proxy.URL + reg.ProxyURL + "hello")
 		if err != nil {
@@ -108,7 +109,7 @@ func TestPreviewSurvivesDesktopStop(t *testing.T) {
 		if err != nil || resp.StatusCode != http.StatusOK || string(body) != "hello" {
 			t.Fatalf("proxy: HTTP %d %q, %v", resp.StatusCode, body, err)
 		}
-		if got, ok := host.ActivePreview(call.SessionID); !ok || got.RegistrationID != reg.RegistrationID {
+		if got, err := project.preview.ActivePreview(call.SessionID); err != nil || got == nil || got.RegistrationID != reg.RegistrationID {
 			t.Fatalf("lost registration %d: %+v", reg.RegistrationID, got)
 		}
 	}
@@ -171,15 +172,6 @@ func seedPreviewApp(t *testing.T, core *installationServices, fg *sandboxtest.Fa
 	return toolapi.Invocation{SessionID: chat.ID, Token: chat.ToolToken, Arguments: map[string]any{"port": 3080}}
 }
 
-func previewStore(t *testing.T, access previewapi.Access) mcp.PreviewStore {
-	t.Helper()
-	store, ok := access.(mcp.PreviewStore)
-	if !ok {
-		t.Fatal("HTTP preview does not provide the MCP store")
-	}
-	return store
-}
-
 func TestProjectCloseReleasesDesktopAndPreview(t *testing.T) {
 	core, _ := previewInstallation(t)
 	fg := sandboxtest.New(t)
@@ -193,20 +185,21 @@ func TestProjectCloseReleasesDesktopAndPreview(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = stop(context.WithoutCancel(t.Context())) })
-	reg := mcp.PreviewPort{SessionID: "close", Port: 3080}
-	store := previewStore(t, project.preview)
-	if err := store.ReplacePreview(t.Context(), reg); err != nil {
-		t.Fatal(err)
+	call := seedPreviewApp(t, core, fg)
+	call.Arguments = map[string]any{"url": "https://app.example.test"}
+	if text, failed := mcptest.Call(t, core.Mcp.Host, grants.ToolSetPreview, call); failed {
+		t.Fatal(text)
 	}
 	if err := stop(t.Context()); err != nil {
 		t.Fatal(err)
 	}
 	project.close()
 	project.close()
-	if _, ok := core.Mcp.Host.ActivePreview(reg.SessionID); ok {
-		t.Fatal("preview store still bound after project shutdown")
+	call.Arguments["url"] = "https://after-close.example.test"
+	if _, failed := core.Preview.SetPreview(t.Context(), call); !failed {
+		t.Fatal("tool still bound after project shutdown")
 	}
-	if got, err := store.ActivePreview(reg.SessionID); err != nil || got == nil || got.Port != reg.Port {
+	if got, err := project.preview.ActivePreview(call.SessionID); err != nil || got == nil || got.URL != "https://app.example.test" {
 		t.Fatalf("project shutdown lost persisted preview: %+v, %v", got, err)
 	}
 	if active := core.Http.Handlers.VNCPreview; active != nil && active() {

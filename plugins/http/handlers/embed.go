@@ -12,7 +12,7 @@ import (
 	"github.com/cocofhu/grasp/plugins/http/handlers/internal/previewrouting"
 	identitycodes "github.com/cocofhu/grasp/plugins/identity/api/errcodes"
 	shareapi "github.com/cocofhu/grasp/plugins/identity/share/api"
-	mcp "github.com/cocofhu/grasp/plugins/mcp/host"
+	previewtypes "github.com/cocofhu/grasp/plugins/mcp/api/preview"
 )
 
 var (
@@ -36,11 +36,8 @@ type embedTicketResponse struct {
 // directPreviewOrigin returns the active direct preview origin ("" when none).
 // Only this page may frame the chat drawer.
 func (h *Handlers) directPreviewOrigin(sessionID string) string {
-	if h.MCP == nil {
-		return ""
-	}
-	p, ok := h.MCP.ActivePreview(sessionID)
-	if !ok || p.Mode != mcp.PreviewModeDirect || !h.privatePreviewBound(p) {
+	p := h.activePreview(sessionID)
+	if p == nil || p.Mode != previewtypes.PreviewModeDirect || !h.privatePreviewBound(*p) {
 		return ""
 	}
 	return originOf(p.DirectURL)

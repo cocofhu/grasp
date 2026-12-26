@@ -12,13 +12,13 @@ import (
 	"github.com/cocofhu/grasp/kernel/registry"
 	"github.com/cocofhu/grasp/plugins/desktop-browser/browser"
 	"github.com/cocofhu/grasp/plugins/desktop-browser/settings"
-	previewtypes "github.com/cocofhu/grasp/plugins/mcp/api/preview"
+	previewapi "github.com/cocofhu/grasp/plugins/preview/api"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 )
 
 type Inputs struct {
-	Manager func() *gateway.Manager                    `cap:"sandbox.manager"`
-	Bind    func(previewtypes.Desktop) (func(), error) `cap:"mcp.preview-desktop"`
+	Manager func() *gateway.Manager                  `cap:"sandbox.manager"`
+	Bind    func(previewapi.Desktop) (func(), error) `cap:"preview.desktop"`
 }
 
 // Viewer resolves the currently running service for HTTP upgrades.

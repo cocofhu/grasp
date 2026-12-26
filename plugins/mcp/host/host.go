@@ -20,7 +20,6 @@ import (
 	grantsapi "github.com/cocofhu/grasp/plugins/agent/api/grants"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/message"
 	toolregistry "github.com/cocofhu/grasp/plugins/mcp/api"
-	previewtypes "github.com/cocofhu/grasp/plugins/mcp/api/preview"
 )
 
 // ErrUnauthorized is returned when a token does not match the session scope.
@@ -38,14 +37,7 @@ type Host struct {
 	scopes     []ScopeSource
 	toolScopes []toolScope
 	// When configured, session grants are refreshed from storage on every call.
-	activeSrc SessionSource
-	// Local registrations are used only when there is no shared store.
-	previewMem     map[string]PreviewPort
-	previewStore   PreviewStore
-	previewOps     PreviewSandboxOps
-	previewDesktop previewtypes.Desktop
-	// previewLocks serializes preview replacement per session and sandbox.
-	previewLocks  map[string]*previewLock
+	activeSrc     SessionSource
 	toolsListGen  map[string]int
 	toolSessions  map[string]map[string]*toolSession // sessionID -> MCP session ID -> subscription
 	streamTickers lifecycle.Tickers
@@ -73,7 +65,6 @@ type SessionSource func(sessionID string) (*grantsapi.AgentCapabilities, bool)
 func NewTransport() *Host {
 	return &Host{
 		activeCaps:   map[string]*grantsapi.AgentCapabilities{},
-		previewMem:   map[string]PreviewPort{},
 		toolsListGen: map[string]int{},
 		toolSessions: map[string]map[string]*toolSession{},
 	}
@@ -275,7 +266,6 @@ func (h *Host) ReleaseSession(sessionID, reason string) {
 		return
 	}
 	h.mu.Lock()
-	delete(h.previewMem, sessionID)
 	delete(h.activeCaps, sessionID)
 	h.closeToolSessionsLocked(sessionID)
 	delete(h.toolsListGen, sessionID)

@@ -18,6 +18,8 @@
     }
   },
   "packages": {
+    "tools": "mcp",
+    "messages": "platform",
     "previewtest": "testkit",
     "internal/addresstest": "testkit",
     "internal/origin": "platform"

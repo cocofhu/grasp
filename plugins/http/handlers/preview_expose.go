@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/rs/zerolog/log"
 
 	"github.com/cocofhu/grasp/plugins/http/handlers/internal/previewrouting"
 	auth "github.com/cocofhu/grasp/plugins/identity/accounts/httpapi"
@@ -48,17 +49,20 @@ func (h *Handlers) serveExposedPreview(c *gin.Context) {
 	}
 
 	key := c.Request.PathValue("previewKey")
-	if key == "" || h.MCP == nil {
+	if key == "" || h.Preview == nil {
 		c.String(http.StatusNotFound, "preview not found")
 		return
 	}
-	reg, ok := h.MCP.PreviewByExposeKey(key)
-	if !ok || reg.SandboxName == "" {
+	reg, err := h.Preview.PreviewByExposeKey(key)
+	if err != nil {
+		log.Warn().Err(err).Msg("load preview by expose key failed")
+	}
+	if err != nil || reg == nil || reg.SandboxName == "" {
 		c.String(http.StatusNotFound, "preview not found")
 		return
 	}
 
-	publicOrigin := h.Preview.PreviewOrigin(c.Request.Context(), c.Request.Host, reg)
+	publicOrigin := h.Preview.PreviewOrigin(c.Request.Context(), c.Request.Host, *reg)
 	if publicOrigin == "" {
 		c.String(http.StatusNotFound, "preview not found")
 		return
@@ -67,7 +71,7 @@ func (h *Handlers) serveExposedPreview(c *gin.Context) {
 
 	// Subdomain ingress unconditionally enforces generation binding, wakes paused
 	// sandboxes, touches activity, and refreshes dynamic bridge ports.
-	host, ok := h.livePreviewUpstream(c, reg)
+	host, ok := h.livePreviewUpstream(c, *reg)
 	if !ok {
 		return
 	}

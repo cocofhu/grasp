@@ -16,7 +16,7 @@ import (
 	"github.com/cocofhu/grasp/plugins/http/mount"
 	"github.com/cocofhu/grasp/plugins/http/router"
 	auth "github.com/cocofhu/grasp/plugins/identity/accounts/httpapi"
-	mcp "github.com/cocofhu/grasp/plugins/mcp/host"
+	previewtypes "github.com/cocofhu/grasp/plugins/mcp/api/preview"
 	preview "github.com/cocofhu/grasp/plugins/preview"
 	previewtest "github.com/cocofhu/grasp/plugins/preview/previewtest"
 	previewsettings "github.com/cocofhu/grasp/plugins/preview/settings"
@@ -44,8 +44,6 @@ func seedExposedSubdomainHarness(t *testing.T, baseA, baseB string, upstreamURL 
 	}
 	preview := previewtest.New(hn.db, hn.h.Sbx.Manager(), preview.Options{Policy: pol})
 	hn.h.Preview = preview
-	hn.host.SetPreviewStore(preview)
-	hn.host.SetPreviewSandboxOps(preview)
 	hn.r = router.RouteInputs{}.Router(hn.h, nil)
 
 	project := "project"
@@ -62,8 +60,8 @@ func seedExposedSubdomainHarness(t *testing.T, baseA, baseB string, upstreamURL 
 	})
 
 	key := strings.Repeat("a", 32)
-	if err := preview.ReplacePreview(t.Context(), mcp.PreviewPort{
-		SessionID: "chat-sub", Kind: mcp.PreviewKindPort, Port: 5173,
+	if err := preview.ReplacePreview(t.Context(), previewtypes.PreviewPort{
+		SessionID: "chat-sub", Kind: previewtypes.PreviewPortKindPort, Port: 5173,
 		ProxyURL:       "/preview/chat-sub/5173/",
 		ExposeStrategy: previewsettings.StrategySubdomain, ExposeKey: key,
 		SandboxName: row.Name, Healthy: true, RegisteredAt: time.Now(),

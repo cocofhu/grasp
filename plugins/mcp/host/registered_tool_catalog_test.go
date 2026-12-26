@@ -66,6 +66,21 @@ func selectedToolProviders(t *testing.T) []toolapi.ProviderName {
 	return providers
 }
 
+func TestPreviewToolOwnershipAndDiscovery(t *testing.T) {
+	host := newToolHost(nil)
+	tools := host.tools.ProviderTools("preview")
+	if len(tools) != 1 || tools[0].Name != grantsapi.ToolSetPreview || !slices.Contains(grantsapi.PresetTools(), grantsapi.ToolSetPreview) {
+		t.Fatalf("preview provider or preset missing: %+v", tools)
+	}
+	for _, caps := range []*grantsapi.AgentCapabilities{capsPreview, capsPlain, capsClarify} {
+		host.SetActiveSession("chat", caps)
+		names := toolNames(host.listedTools("chat"))
+		if slices.Contains(names, grantsapi.ToolSetPreview) != caps.CanPreview() {
+			t.Fatalf("preview grant %v: listed %v", caps.Tools, names)
+		}
+	}
+}
+
 func TestProductionToolRegistry(t *testing.T) {
 	registry := newToolHost(nil).tools
 	providers := selectedToolProviders(t)

@@ -9,7 +9,7 @@ import (
 	"sync/atomic"
 	"testing"
 
-	mcp "github.com/cocofhu/grasp/plugins/mcp/host"
+	previewtypes "github.com/cocofhu/grasp/plugins/mcp/api/preview"
 	"github.com/cocofhu/grasp/plugins/preview"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway/sandboxtest"
@@ -54,7 +54,7 @@ func TestRuntimeResolvesLocalAdaptersAndFailsWhenUnavailable(t *testing.T) {
 	}))
 	t.Cleanup(stalePreview.Close)
 	preview := preview.New(nil, s.mgr, preview.Options{})
-	if base, healthy := preview.ProbeRegisteredPort(context.Background(), mcp.PreviewPort{SandboxName: row.Name, URL: stalePreview.URL, Port: 5173}); healthy || base != "" || staleProbes.Load() != 0 {
+	if base, healthy := preview.ProbeRegisteredPort(context.Background(), previewtypes.PreviewPort{SandboxName: row.Name, URL: stalePreview.URL, Port: 5173}); healthy || base != "" || staleProbes.Load() != 0 {
 		t.Fatalf("preview probed a stale local endpoint: base=%s healthy=%t probes=%d", base, healthy, staleProbes.Load())
 	}
 	if _, _, _, err := s.acpConnection(context.Background(), row.ID); err == nil {

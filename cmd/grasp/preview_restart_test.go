@@ -9,10 +9,13 @@ import (
 
 	"github.com/cocofhu/grasp/cmd/grasp/config"
 	"github.com/cocofhu/grasp/kernel/lifecycle"
+	"github.com/cocofhu/grasp/plugins/agent/api/grants"
 	toolapi "github.com/cocofhu/grasp/plugins/agent/api/tool"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 	auth "github.com/cocofhu/grasp/plugins/identity/accounts/httpapi"
+	previewtypes "github.com/cocofhu/grasp/plugins/mcp/api/preview"
 	mcp "github.com/cocofhu/grasp/plugins/mcp/host"
+	"github.com/cocofhu/grasp/plugins/mcp/host/mcptest"
 	previewapi "github.com/cocofhu/grasp/plugins/preview/api"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway/sandboxtest"
 )
@@ -22,19 +25,19 @@ import (
 func TestPreviewRestartAndIsolation(t *testing.T) {
 	cfg := compiledServiceConfig(t)
 	fg := sandboxtest.New(t)
-	var port mcp.PreviewPort
+	var port *previewtypes.PreviewPort
 	var issue previewapi.Issue
 	if !t.Run("register", func(t *testing.T) {
 		core := openPreviewInstallation(t, cfg)
 		project := openPreviewTestProject(t, core, fg)
 		call := seedPreviewApp(t, core, fg)
 		call.Arguments["path"] = "/orders/a%2Fb?tab=1&tab=2"
-		if text, failed := core.Mcp.Host.ToolSetPreview(t.Context(), call); failed {
+		if text, failed := mcptest.Call(t, core.Mcp.Host, grants.ToolSetPreview, call); failed {
 			t.Fatal(text)
 		}
-		var ok bool
-		port, ok = core.Mcp.Host.ActivePreview(call.SessionID)
-		if !ok || port.RegistrationID == 0 || port.ProxyURL != "/preview/chat/3080/orders/a%2Fb?tab=1&tab=2" {
+		var err error
+		port, err = project.preview.ActivePreview(call.SessionID)
+		if err != nil || port == nil || port.RegistrationID == 0 || port.ProxyURL != "/preview/chat/3080/orders/a%2Fb?tab=1&tab=2" {
 			t.Fatalf("registered port: %+v", port)
 		}
 		request := previewRequests(t, cfg, core, project)
@@ -52,8 +55,8 @@ func TestPreviewRestartAndIsolation(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(project.close)
-	checkSiblingPreview(t, core)
-	if got, ok := core.Mcp.Host.ActivePreview(port.SessionID); !ok || got.RegistrationID != port.RegistrationID || got.Port != port.Port || got.ProxyURL != port.ProxyURL {
+	checkSiblingPreview(t, core, project.preview)
+	if got, err := project.preview.ActivePreview(port.SessionID); err != nil || got == nil || got.RegistrationID != port.RegistrationID || got.Port != port.Port || got.ProxyURL != port.ProxyURL {
 		t.Fatalf("registration changed after restart or sibling write: %+v", got)
 	}
 	request := previewRequests(t, cfg, core, project)
@@ -69,7 +72,7 @@ func TestPreviewRestartAndIsolation(t *testing.T) {
 	}
 }
 
-func checkSiblingPreview(t *testing.T, core *installationServices) {
+func checkSiblingPreview(t *testing.T, core *installationServices, previews previewapi.Access) {
 	t.Helper()
 	var sibling conversationschema.Conversation
 	db := core.Storage.DB
@@ -82,14 +85,14 @@ func checkSiblingPreview(t *testing.T, core *installationServices) {
 	}
 	host := core.Mcp.Host
 	call := toolapi.Invocation{SessionID: "chat", Token: sibling.ToolToken, Arguments: map[string]any{"url": "https://other.example.test/"}}
-	if _, failed := host.ToolSetPreview(t.Context(), call); !failed {
+	if _, failed := mcptest.Call(t, host, grants.ToolSetPreview, call); !failed {
 		t.Fatal("sibling token replaced the original registration")
 	}
 	call.SessionID = sibling.ID
-	if text, failed := host.ToolSetPreview(t.Context(), call); failed {
+	if text, failed := mcptest.Call(t, host, grants.ToolSetPreview, call); failed {
 		t.Fatal(text)
 	}
-	if got, ok := host.ActivePreview(sibling.ID); !ok || got.URL != "https://other.example.test/" {
+	if got, err := previews.ActivePreview(sibling.ID); err != nil || got == nil || got.URL != "https://other.example.test/" {
 		t.Fatalf("sibling registration: %+v", got)
 	}
 }
