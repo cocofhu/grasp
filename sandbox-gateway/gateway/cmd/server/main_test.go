@@ -2,7 +2,10 @@ package main
 
 import (
 	"context"
-	"fmt"
+	"encoding/json"
+	"net"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -10,6 +13,8 @@ import (
 	"testing"
 	"time"
 
+	"sandbox-gateway/internal/api"
+	"sandbox-gateway/internal/config"
 	"sandbox-gateway/internal/dbtest"
 )
 
@@ -33,7 +38,7 @@ func TestMainRejectsPreviousDatabaseBeforeOpeningE2BState(t *testing.T) {
 		t.Fatal(err)
 	}
 	filename := filepath.Join(dir, "gateway.json")
-	input := fmt.Sprintf(`{"driver":"e2b","e2b":{"apiURL":"https://api.example","apiKey":"synthetic-provider-key","stateDir":%q,"templates":{"approved-image":{"templateID":"prepared-template","cpuCores":2,"memoryMB":3072,"diskGi":20}}}}`, state)
+	input := (`{"driver":"e2b","e2b":{"apiURL":"https://api.example","apiKey":"synthetic-provider-key","templates":{"approved-image":{"templateID":"prepared-template","cpuCores":2,"memoryMB":3072,"diskGi":20}}}}`)
 	if err := os.WriteFile(filename, []byte(input), 0600); err != nil {
 		t.Fatal(err)
 	}
@@ -64,5 +69,126 @@ func TestDefaultConfigPathUsesMountedFileOnly(t *testing.T) {
 	}
 	if got := defaultConfigPath(file); got != file {
 		t.Fatalf("mounted file ignored: %q", got)
+	}
+}
+
+func TestDockerDoesNotAcceptSharedControl(t *testing.T) {
+	for _, tc := range []struct {
+		driver, addr, redis string
+		ok                  bool
+	}{
+		{"docker", "", "", true},
+		{"docker", ":8090", "", false},
+		{"docker", "", "redis://localhost", false},
+		{"kubernetes", ":8090", "redis://localhost", true},
+		{"e2b", ":8090", "redis://localhost", true},
+	} {
+		if err := validateControlMode(tc.driver, tc.addr, tc.redis, ""); (err == nil) != tc.ok {
+			t.Errorf("control mode %+v: %v", tc, err)
+		}
+	}
+}
+
+func TestRejectStateKeyWithoutCoordination(t *testing.T) {
+	for _, backend := range []string{"docker", "kubernetes"} {
+		if err := validateControlMode(backend, "", "", "key"); err == nil {
+			t.Fatal(backend, "accepted unused key")
+		}
+	}
+}
+
+func TestControlProbesDuringDrain(t *testing.T) {
+	ctx, stop := context.WithCancel(t.Context())
+	defer stop()
+	var failure error
+	router := api.NewControlRouter(api.NewHandler(nil), &config.Config{Driver: "kubernetes", Kubernetes: &config.KubernetesConfig{}})
+	h := controlHandler(ctx, func(context.Context) error { return failure }, router)
+	check := func(path string, want int) {
+		t.Helper()
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
+		if rec.Code != want {
+			t.Fatalf("GET %s: %d, want %d", path, rec.Code, want)
+		}
+		if path == "/healthz" {
+			var body struct{ Driver, Status string }
+			if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil || body.Driver != "kubernetes" || body.Status != "ok" {
+				t.Fatalf("invalid health response during drain: %q", rec.Body.String())
+			}
+		}
+	}
+	check("/healthz", 200)
+	check("/readyz", 200)
+	check("/unknown", 404)
+	failure = context.DeadlineExceeded
+	check("/readyz", 503)
+	failure = nil
+	stop()
+	check("/readyz", 503)
+	check("/healthz", 200)
+}
+
+type observedListener struct {
+	net.Listener
+	closed chan struct{}
+}
+
+func (l *observedListener) Close() error {
+	err := l.Listener.Close()
+	close(l.closed)
+	return err
+}
+func TestControlShutdownFinishesInflightRequest(t *testing.T) {
+	tcp, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	l := &observedListener{Listener: tcp, closed: make(chan struct{})}
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	done := make(chan error, 1)
+	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		cancel()
+		select {
+		case <-l.closed:
+			w.WriteHeader(http.StatusNoContent)
+		case <-r.Context().Done():
+			t.Error("request interrupted by shutdown")
+		}
+	})
+	go func() { done <- serveControl(ctx, l, handler) }()
+	client := http.Client{Timeout: 5 * time.Second}
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, "http://"+l.Addr().String()+"/active", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp, err := client.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = resp.Body.Close()
+	if resp.StatusCode != http.StatusNoContent {
+		t.Fatal(resp.StatusCode)
+	}
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestDirectHealthPreservesDriverDiscovery(t *testing.T) {
+	for _, cfg := range []*config.Config{
+		{Driver: "kubernetes", Kubernetes: &config.KubernetesConfig{}},
+		{Driver: "e2b", E2B: &config.E2BConfig{}},
+	} {
+		router := api.NewControlRouter(api.NewHandler(nil), cfg)
+		direct := controlHandler(t.Context(), func(context.Context) error { return nil }, router)
+		for _, handler := range []http.Handler{router, direct} {
+			rec := httptest.NewRecorder()
+			handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/healthz", nil))
+			var body struct{ Driver, Status string }
+			if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil || rec.Code != 200 || body.Driver != cfg.Driver || body.Status != "ok" {
+				t.Errorf("%s: driver discovery failed: %d %q", cfg.Driver, rec.Code, rec.Body.String())
+			}
+		}
 	}
 }

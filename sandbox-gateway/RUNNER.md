@@ -1,6 +1,8 @@
-# Outbound Runner deployment
+# Gateway deployment
 
-Grasp uses one connection model for Docker, Kubernetes and E2B. Deploy Server,
+## Outbound Runner
+
+Grasp defaults to outbound connections for Docker, Kubernetes and E2B. Deploy Server,
 Runner and the Runtime bundle from the same commit. Start with separate
 databases, work directories and backup storage. Keep previous installations
 isolated when retaining their data.
@@ -29,6 +31,258 @@ Grasp still uses process-local loopback listeners to connect its existing
 HTTP, WebSocket and SSH clients to named streams. Use a dedicated Server
 network namespace. Do not share it with untrusted workloads. Applications
 can still bind their own ports inside the sandbox.
+
+## Coordinating Server and Gateway upgrades
+
+Roll out the Gateway replicas first, then update Server. An older replica
+can still accept a delayed request after another replica closes the same
+reservation. Keep all pools configured until outstanding requests settle.
+After a lost create response, Server queries all pools concurrently. It
+holds the slot until it finds the guest or all Gateways
+[confirm closure of the reservation](gateway/docs/API.md#resolve-a-lost-create-response).
+The check uses the existing Gateway database and pool credential.
+Within one pool, a duplicate create for the same installation and reservation
+returns HTTP 409 while the first guest is recorded. Use the same recovery
+procedure to find the original guest. A conflict alone cannot release quota.
+
+## Replicated control plane
+
+Use a shared Kubernetes cluster and namespace or a shared E2B provider for
+all replicas of one pool. Docker requires one outbound Runner per database.
+Leave `SBGW_CONTROL_ADDR`, `SBGW_REDIS_URL` and `SBGW_STATE_KEY` unset for Docker.
+Separate Docker daemons cannot confirm deletion of each other's containers.
+
+For a fresh Kubernetes or E2B installation, run two or more interchangeable
+Gateway instances behind a private Service. Set
+`GRASP_GATEWAY_ADDR=gateway:8090` on each Server and
+`SBGW_CONTROL_ADDR=:8090` on each Gateway replica. Configure
+`GRASP_RUNNER_ID`, `GRASP_RUNNER_SERVERS`, the pool key and optional CA as
+below. Keep the Server origins stable. Each guest connects to each Server
+over WSS. Server calls the lifecycle API with the pool bearer key on a new
+connection per request. A lost response to a mutation does not trigger a
+blind replay. Allow access only from trusted Server pods. Use an encrypted
+cluster network or service mesh across trust boundaries. Configure HTTP
+readiness at `/readyz` and liveness at `/healthz` on the control port.
+Forward the JSON response from `/healthz` unchanged. Server reads its
+`driver` field to select the workspace backup and recovery method.
+
+Provision a dedicated empty PostgreSQL database per pool. Every replica
+of the pool needs identical values for these variables.
+
+| Variable | Value |
+|---|---|
+| `SBGW_DB_DRIVER` | `postgres` |
+| `SBGW_DB_DSN` | PostgreSQL URI for the pool |
+| `SBGW_REDIS_URL` | Redis URL for lifecycle coordination |
+| `SBGW_STATE_KEY` | Base64 encoding of 32 random bytes, generated once |
+
+Before accepting traffic or starting provider maintenance, Gateway registers
+a keyed verification value for the pool ID, ordered Server origins, pool
+signing key and backend. Kubernetes replicas must agree on the API server
+address, namespace name and namespace UID. Create the sandbox namespace
+before starting Gateway and grant the Runner permission to read it, as in
+[the RBAC example](deploy/k8s/rbac.example.yaml). Gateway reads the UID
+directly from Kubernetes. Recreating the namespace changes its UID even if
+the name stays the same. A running Gateway rechecks the UID at admission
+and before writing sandbox resources. If the namespace disappears, begins
+terminating or changes identity, both the HTTP readiness endpoint and the
+Runner exec probe fail and new allocations are refused. Use a new pool
+database for the new namespace.
+
+E2B and AGS replicas must agree on the API origin,
+dialect and provider API key. The pool and each encrypted journal entry
+bind to a fingerprint of that credential. Even a second key for the same
+account will fail validation. For a key change, drain the original pool
+with the original key and provision a fresh pool database.
+
+The pool also binds the sandbox traffic destination. Leave
+`SBGW_E2B_SANDBOX_URL` empty on every replica to use provider-supplied
+domains, or set the same proxy origin on every replica. Gateway compares
+the scheme, host and effective port. DNS case, a trailing slash and
+explicit default ports do not change the origin. Before upgrading an E2B
+or AGS pool initialized without this check, drain it with the old replicas
+and use a fresh pool database, even for provider-supplied domains.
+
+A mismatch blocks startup even when there are no sandboxes. Restore the
+original settings for that database. For a different pool use a new database.
+The pool signing key and `SBGW_STATE_KEY` serve different purposes. Generate
+them independently and keep both with the installation's protected backups.
+
+At startup, the first gateway to initialize the database records its
+storage mode under a PostgreSQL lock. Plaintext and encrypted gateways
+cannot share a database, even before the first sandbox is created or
+after the last one has been deleted. To switch modes, provision a new
+empty database.
+
+In encrypted mode, each replica authenticates the installation's verification
+record on startup and during readiness checks. Changing the key alone
+will prevent startup. Restore the original key with the database.
+
+E2B also requires these settings in outbound mode. Back up the key
+separately. The database holds encrypted provider credentials, pending
+snapshot operations and the environment used to restore workloads. The
+provider owns the actual snapshot objects. There is no migration of earlier
+local journals.
+
+The lock for a sandbox spans its asynchronous provisioning worker. Other
+replicas can process unrelated sandboxes. Redis ownership expires on worker
+failure. A PostgreSQL advisory transaction prevents a second owner during
+Redis failover. Losing that connection cancels the affected operation.
+A periodic recovery pass skips busy guests and checks each interrupted
+creation once. Subsequent passes pick up work that is still pending.
+
+For Kubernetes, initial creation and cold restore each get a fresh operation
+ID. If the Deployment request times out, the record stays in `creating`
+while Server polls. Both the sandbox GET and periodic recovery can confirm
+a delayed commit without resending the request. The Deployment must be ready
+in the original namespace, belong to this installation and carry the same
+operation ID. Its Runtime Secret must be attached and match the stored
+binding. Cold restore keeps the archive authoritative until confirmation.
+After the configured `SBGW_FINALIZE_TIMEOUT_SEC` window, an unconfirmed
+allocation can report an error and still be recognized if it appears later.
+A slow Kubernetes probe has a two-second budget. GET uses a separate
+budget to read the persisted state under the same lock.
+
+Before each cold restore write, Gateway records the operation ID and the
+target resource in PostgreSQL. A conditional Secret update also records
+the existing UID. Reusing a PVC requires no new write. If a replica stops
+before receiving a response, its successor checks the recorded step.
+If a Secret or PVC write times out during cold restore, no Deployment
+request follows. While that write is unconfirmed, a new start returns HTTP
+503 with `error_code=restore_pending`. A poll or recovery pass reports a
+retryable error as soon as it confirms the write or the window expires.
+Server can also retry directly with fresh inputs. A poll alone never
+creates a workload.
+
+Retry a failed cold rollout through `POST /api/v1/sandboxes/{id}/start`.
+Server publishes new Runtime and configuration grants for the request.
+When the saved attempt used download URLs, a start without refreshed
+inputs returns HTTP 400. This applies even after Kubernetes rejected the
+last create request and Gateway cleared its operation ID.
+For an unconfirmed rollout that needs new download URLs, a reinstall
+with `preserveData=true` also returns HTTP 400. The reinstall endpoint
+only accepts a storage choice. For workloads without download URLs,
+preserve-data reinstall remains available for a matching unready Deployment.
+
+Gateway checks the saved binding, volume, namespace and operation before
+replacing an unready Deployment. It keeps the PVC. The delete is conditional
+on the Deployment UID and resource version. After an initial miss the
+worker checks again with the original binding and operation ID. If either
+check finds the matching Deployment ready, Gateway can adopt it without
+another create request. When the first check finds it ready, the start
+handler confirms the binding and saves `running` before returning HTTP 200.
+If the matching Deployment appeared late and is still unready, the worker
+uses the same conditional replacement process with the new start inputs.
+
+Cancelling an uncertain create or dispatched reinstall persists `deleting`
+and blocks registration. Before replacing a workload, Gateway records the
+original resource UIDs and operation IDs. It checkpoints removal of the old
+workload and each subsequent Secret, PVC and Deployment step. An explicit
+DELETE checks ownership and uses UID and resource version preconditions.
+Deleting an old Secret does not confirm that a timed-out POST for its
+replacement has settled.
+
+When a reinstall or cold restore follows an ambiguous write, Gateway saves
+each outstanding operation ID and resource kind in PostgreSQL. Two empty
+reads during a cold restore retry cannot rule out a delayed POST. A
+reinstall checks the inventory again after saving the new ID. A late object must
+match a known request and pass the ownership checks before removal. A
+failed volume removal or a successful later rollout can still leave an
+earlier request outstanding. Gateway records which requests it confirmed
+before deleting their objects. If cleanup fails partway through, another
+replica can retry without waiting again for a confirmed write.
+
+An explicit admission rejection settles that write. Earlier successful
+steps may still require cleanup. A Secret update fenced by UID and
+resource version can no longer take effect once a later update succeeds
+or the original UID is gone. Neither event settles a separate pending POST.
+
+After an archive stop, the regular recovery pass keeps checking outstanding
+writes even with orphan collection disabled. It only removes matching late
+resources and keeps the stopped record available for restore. Recovery and
+start use the same lifecycle lock. Once a restore starts, the recovery pass
+checks the current operation before taking any action.
+
+While any tracked write is still awaiting confirmation, DELETE returns HTTP
+503 with `error_code=delete_pending`. Keep the capacity reservation until cleanup
+succeeds. Gateway retires the record after removing the matching object
+or observing absence after one finalization window from cancellation.
+A lookup that began before the deadline requires another check even if
+cleanup finishes later. Repeated requests and temporary lookup errors
+preserve the original cancellation time.
+
+The [minimal role](deploy/k8s/rbac.example.yaml) supports cleanup by
+Secret name. Where the Runner already has `list` on Secrets in the dedicated
+sandbox namespace, the orphan sweep also requests metadata for Secrets
+labelled with its installation ID. This discovers untracked Secrets left
+without a Deployment or PVC. Granting that verb allows access to all
+Secrets in the namespace. Keep unrelated credentials outside it.
+The optional Secret metadata request has a five-second limit, reduced
+to one fifth of the remaining sweep time when that is shorter.
+A temporary Secret inventory failure is reported even when the sweep
+can process Deployment and PVC candidates. Each candidate still requires
+a fresh check of the database record and resource ownership under the
+sandbox lifecycle lock.
+
+If a reinstall was interrupted, the gateway checks the replacement ID
+on the provider workload. A temporary lookup failure schedules another
+check without replaying the reinstall. A mismatch leaves the sandbox in
+an error state. The gateway keeps checking the saved operation ID. A late
+Deployment can become ready and register automatically when its ID matches.
+The old instance cannot register using the replacement binding. Verify the
+workspace retention choice before retrying manually.
+
+For E2B, a reinstall request with `preserveData=true` returns HTTP 400
+before changing the running instance's Runtime credentials. The gateway
+never retries these requests with data preservation disabled. It waits
+for a provider slot and loads the journal before rotating the binding.
+A timeout in this queue preserves the previous binding. Temporary readiness
+errors after replacement trigger another status check.
+
+E2B uses Redis to track successful renewals per journal revision. Guests
+with shorter remaining leases normally go first. Each replica gives a
+new guest that timed out on a shortened lookup priority and a full lookup
+window on retry. Guests that exhausted a full window without a recorded
+renewal move behind the others. Equal priorities and deadlines rotate.
+The renewal POST uses the time left after the GET. A POST timeout counts
+as using the full window. Only an expired short GET gets priority.
+Paused guests do not consume renewal time. Each replica reserves eight
+provider slots for renewals and four for other provider work.
+
+Status checks, log downloads and orphan inventory release the provider
+lock before remote reads. Before publishing a status, Gateway reacquires
+the lock and checks the journal revision and provider ID. Successful running
+status probes can be reused for two seconds while the revision is unchanged.
+The orphan collector skips IDs already present in the database and continues
+checking other candidates if a lookup fails. It processes each candidate
+as it is confirmed, verifying database absence, journal revision and
+provider identity before deletion. Each lookup has a bounded share of the
+sweep deadline. Redis stores the last attempted ID for the next sweep.
+If the provider reports a missing VM (HTTP 404), an orphan journal can
+still own snapshots. After the same checks, cleanup retires those snapshots
+and the journal. A managed guest retains its recovery points. Provider
+errors and ownership conflicts prevent cleanup.
+
+Recovery and deletion retries use separate workers. Each background
+attempt has a 20-second deadline. Replicas share a cursor for each queue
+and resume after the last attempted sandbox ID, even as new guests arrive.
+A single-process gateway retries the initial inventory until it succeeds.
+It revisits IDs skipped on timeout and rechecks readiness after a failed
+database read or status write during creation or resume. Its local deletion
+cursor advances across timeouts, even with orphan collection disabled.
+Explicit deletion still waits for confirmation. An unknown or different
+Kubernetes namespace UID prevents deletion of the database record.
+
+Each replica opens at most 32 PostgreSQL connections. Up to 24 can hold
+coordination locks, leaving at least eight slots for ordinary queries.
+Size the database for all replicas, including extra pods during a rollout.
+New lifecycle operations require both PostgreSQL and Redis.
+
+On SIGTERM or SIGINT the HTTP control endpoint stops reporting readiness
+and allows up to 10 seconds for requests to finish. Once scans stop, the
+gateway gives asynchronous provisioning up to 12 seconds to finish before
+cancelling outstanding work and closing the driver. A surviving replica
+can recover unfinished records on the next pass.
 
 ## Set up an isolated pool
 

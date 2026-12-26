@@ -290,6 +290,21 @@ func (fg *FakeGateway) handle(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case (r.URL.Path == "/healthz" || r.URL.Path == "/api/v1/capabilities") && r.Method == http.MethodGet:
 		fg.describe(w, r.URL.Path)
+	case r.URL.Path == "/api/v1/reservations/close" && r.Method == http.MethodPost:
+		var req struct{ Installation, Name string }
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil || req.Installation == "" || req.Name == "" {
+			http.Error(w, "invalid reservation", http.StatusBadRequest)
+			return
+		}
+		fg.mu.Lock()
+		defer fg.mu.Unlock()
+		for _, rec := range fg.recs {
+			if rec.labels[managedLabel] == req.Installation && rec.labels[gateway.CorrelationNameKey()] == req.Name {
+				writeJSON(w, map[string]bool{"closed": false})
+				return
+			}
+		}
+		writeJSON(w, map[string]bool{"closed": true})
 	case r.URL.Path == "/api/v1/sandboxes" && r.Method == http.MethodPost:
 		fg.create(w, r)
 	case r.URL.Path == "/api/v1/sandboxes" && r.Method == http.MethodGet:

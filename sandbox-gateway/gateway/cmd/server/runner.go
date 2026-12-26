@@ -9,10 +9,10 @@ import (
 	"net"
 	"net/http"
 	"os"
-	"os/signal"
+
 	"strings"
 	"sync/atomic"
-	"syscall"
+
 	"time"
 
 	"github.com/rs/zerolog/log"
@@ -48,11 +48,9 @@ func runnerConfig(c *config.Config) (service.Pool, error) {
 	return service.Pool{ID: id, Servers: hosts, Secret: c.Auth.APIKeys[0], RootCA: a.RootCA}, nil
 }
 
-func runPool(pool service.Pool, api http.Handler) error {
-	ctx, cancel := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
-	defer cancel()
+func runPool(ctx context.Context, pool service.Pool, api http.Handler, ready func(context.Context) error) error {
 	var active atomic.Int32
-	if err := healthListener(ctx, pool.ID, &active); err != nil {
+	if err := healthListener(ctx, pool.ID, &active, ready); err != nil {
 		return err
 	}
 	a := link.Agent{Pool: pool.ID, Key: pool.Secret, RootCA: pool.RootCA}

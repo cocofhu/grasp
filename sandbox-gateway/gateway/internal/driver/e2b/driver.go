@@ -5,16 +5,15 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
-	"fmt"
 	"maps"
 	"math"
 	"net/http"
-	"os"
 	"sort"
 	"strings"
 	"sync"
 	"time"
 
+	"sandbox-gateway/internal/cluster"
 	"sandbox-gateway/internal/driver"
 
 	"github.com/rs/zerolog/log"
@@ -23,6 +22,7 @@ import (
 const ownerLabel = "grasp.gateway.owner"
 const idLabel = "grasp.gateway.id"
 const driverLabel = "grasp.gateway.driver"
+const reinstallLabel = "grasp.gateway.reinstall"
 
 // TemplateProfile is an immutable, prepared E2B template. DiskGi is the
 // minimum initial available workspace capacity, not a dynamically sized PVC.
@@ -37,7 +37,7 @@ type TemplateProfile struct {
 type Options struct {
 	ClientOptions
 	OwnerID       string
-	StateDir      string
+	Cluster       *cluster.Cluster
 	Profiles      []TemplateProfile
 	BootTimeout   time.Duration
 	Lease         time.Duration
@@ -46,15 +46,13 @@ type Options struct {
 }
 
 type Driver struct {
-	opts      Options
-	client    *Client
-	mu        sync.Mutex
-	entries   map[string]*entry
-	cancel    context.CancelFunc
-	done      chan struct{}
-	lockFile  *os.File
-	closeOnce sync.Once
-	closeErr  error
+	lifetime context.Context
+	cancel   context.CancelFunc
+	done     chan struct{}
+	opts     Options
+	client   *Client
+	mu       sync.Mutex
+	entries  map[string]*entry
 }
 
 const resumeConnectAttempts = 3
@@ -101,9 +99,20 @@ func (d *Driver) connectForResume(ctx context.Context, providerID string) (*Sand
 	return nil, errors.New("E2B resume connect attempts exhausted")
 }
 
-func New(opts Options) (*Driver, error) {
-	if !providerIDPattern.MatchString(opts.OwnerID) || opts.StateDir == "" || len(opts.Profiles) == 0 {
-		return nil, errors.New("E2B requires a stable ownerID, private stateDir and prepared template profiles")
+func New(opts Options) (*Shared, error) {
+	s, err := NewUnstarted(opts)
+	if err != nil {
+		return nil, err
+	}
+	s.StartMaintenance()
+	return s, nil
+}
+
+// NewUnstarted validates the provider without touching any guests. The
+// server verifies the pool and target before starting background work.
+func NewUnstarted(opts Options) (*Shared, error) {
+	if !providerIDPattern.MatchString(opts.OwnerID) || opts.Cluster == nil || len(opts.Profiles) == 0 {
+		return nil, errors.New("E2B requires a stable ownerID, shared journal and prepared template profiles")
 	}
 	for i, p := range opts.Profiles {
 		if p.Image == "" || !validTemplateRef(p.TemplateID) || p.CPUCores <= 0 || math.IsInf(p.CPUCores, 0) || math.Trunc(p.CPUCores) != p.CPUCores || p.MemoryMB <= 0 || p.DiskGi <= 0 || p.DiskGi > 1<<30 {
@@ -131,56 +140,9 @@ func New(opts Options) (*Driver, error) {
 	if err != nil {
 		return nil, err
 	}
-	d := &Driver{opts: opts, client: c, entries: map[string]*entry{}, done: make(chan struct{})}
-	if err = d.load(); err != nil {
-		if d.lockFile != nil {
-			_ = d.lockFile.Close()
-		}
-		return nil, err
-	}
-	if err = d.restoreAllocations(); err != nil {
-		if d.lockFile != nil {
-			_ = d.lockFile.Close()
-		}
-		return nil, fmt.Errorf("restore E2B allocations: %w", err)
-	}
-	ctx, cancel := context.WithCancel(context.Background())
-	d.cancel = cancel
-	go d.maintain(ctx)
-	return d, nil
+	return &Shared{opts: opts, client: c}, nil
 }
-
-func (d *Driver) restoreAllocations() error {
-	for _, e := range d.entries {
-		if e.record.Phase != "running" {
-			continue
-		}
-		ctx, cancel := context.WithTimeout(context.Background(), d.opts.BootTimeout)
-		_, err := d.refresh(ctx, &e.record)
-		cancel()
-		if err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
 func (*Driver) Name() string { return "e2b" }
-
-// Close releases local resources only. Provider guests survive a gateway
-// restart and remain bounded by their provider leases.
-func (d *Driver) Close() error {
-	d.closeOnce.Do(func() {
-		d.cancel()
-		<-d.done
-		if d.lockFile != nil {
-			if err := d.lockFile.Close(); d.closeErr == nil {
-				d.closeErr = err
-			}
-		}
-	})
-	return d.closeErr
-}
 
 func (d *Driver) owns(s *Sandbox, id string) bool {
 	return s.Metadata[ownerLabel] == d.opts.OwnerID && s.Metadata[idLabel] == id && s.Metadata[driverLabel] == "e2b"
@@ -216,8 +178,8 @@ func (d *Driver) lockEntry(id string) (*entry, error) {
 	}
 	return e, nil
 }
-func (d *Driver) profile(spec driver.Spec) (TemplateProfile, error) {
-	for _, p := range d.opts.Profiles {
+func (o Options) profile(spec driver.Spec) (TemplateProfile, error) {
+	for _, p := range o.Profiles {
 		if p.Image == spec.Image && p.CPUCores == spec.Resources.CPUCores && p.MemoryMB == spec.Resources.MemoryMB && p.DiskGi == spec.Resources.DiskGi {
 			return p, nil
 		}
@@ -229,7 +191,7 @@ func (d *Driver) Create(parent context.Context, spec driver.Spec) (result *drive
 	if !providerIDPattern.MatchString(spec.ID) {
 		return nil, errors.New("invalid E2B gateway sandbox ID")
 	}
-	p, err := d.profile(spec)
+	p, err := d.opts.profile(spec)
 	if err != nil {
 		return nil, err
 	}
@@ -289,9 +251,10 @@ func (d *Driver) Create(parent context.Context, spec driver.Spec) (result *drive
 		e.cancel = nil
 		d.mu.Unlock()
 		if err != nil && d.currentEntry(e) {
+			e.record.IncompleteCreate = true
 			e.record.Phase = "deleting"
 			_ = d.save(&e.record)
-			cleanupCtx, cleanupCancel := context.WithTimeout(context.Background(), 30*time.Second)
+			cleanupCtx, cleanupCancel := context.WithTimeout(d.journalContext(), 30*time.Second)
 			defer cleanupCancel()
 			_ = d.cleanup(cleanupCtx, e)
 		}
@@ -306,6 +269,10 @@ func (d *Driver) Create(parent context.Context, spec driver.Spec) (result *drive
 	metadata[ownerLabel] = d.opts.OwnerID
 	metadata[idLabel] = spec.ID
 	metadata[driverLabel] = "e2b"
+	delete(metadata, reinstallLabel)
+	if spec.ReinstallID != "" {
+		metadata[reinstallLabel] = spec.ReinstallID
+	}
 	e.record.UncertainUntil = time.Now().Add(d.opts.Lease + time.Minute)
 	if err = d.save(&e.record); err != nil {
 		return nil, err
@@ -405,6 +372,24 @@ func validTemplateRef(value string) bool {
 	return true
 }
 func (d *Driver) refresh(ctx context.Context, r *record) (*driver.Handle, error) {
+	before := r.Phase
+	h, err := d.inspect(ctx, r)
+	if err == nil && r.Phase != before {
+		if err := d.save(r); err != nil {
+			return nil, err
+		}
+	}
+	return h, err
+}
+
+// inspect updates only the supplied snapshot. Inventory never persists a
+// remote observation made after releasing its provider lock.
+func (d *Driver) inspect(ctx context.Context, r *record) (*driver.Handle, error) {
+	// A live VM is not evidence that the previous owner completed bootstrap.
+	// Keep the provider identity for cleanup without promoting the workload.
+	if r.IncompleteCreate {
+		return handle(r, driver.StatusError), nil
+	}
 	if r.Restore != nil {
 		// An uncertain creation may own compute even when the old guest is gone.
 		if !r.Restore.Dispatched {
@@ -435,9 +420,6 @@ func (d *Driver) refresh(ctx context.Context, r *record) (*driver.Handle, error)
 	if s.State == "paused" || s.State == "stopped" {
 		if r.Phase != "paused" {
 			r.Phase, r.LatestSnapshotID = "paused", ""
-			if err := d.save(r); err != nil {
-				return nil, err
-			}
 		}
 		return handle(r, driver.StatusStopped), nil
 	}
@@ -446,9 +428,6 @@ func (d *Driver) refresh(ctx context.Context, r *record) (*driver.Handle, error)
 	}
 	if r.Phase != "running" {
 		r.Phase, r.LatestSnapshotID = "running", ""
-		if err := d.save(r); err != nil {
-			return nil, err
-		}
 	}
 	return handle(r, driver.StatusRunning), nil
 }
@@ -472,7 +451,7 @@ func (d *Driver) Status(ctx context.Context, id string) (driver.Status, error) {
 	defer e.mu.Unlock()
 	// Every private preview asset checks sandbox liveness. Bound remote probes
 	// to once per two seconds while retaining immediate local lifecycle changes.
-	if e.record.Phase == "running" && e.status == driver.StatusRunning && time.Since(e.statusAt) < 2*time.Second {
+	if e.record.Phase == "running" && e.status == driver.StatusRunning && time.Since(e.statusAt) < statusTTL {
 		return e.status, nil
 	}
 	h, err := d.refresh(ctx, &e.record)
@@ -481,30 +460,6 @@ func (d *Driver) Status(ctx context.Context, id string) (driver.Status, error) {
 	}
 	e.status, e.statusAt = h.Status, time.Now()
 	return h.Status, nil
-}
-
-func (d *Driver) List(ctx context.Context) ([]*driver.Handle, error) {
-	d.mu.Lock()
-	ids := make([]string, 0, len(d.entries))
-	for id := range d.entries {
-		ids = append(ids, id)
-	}
-	d.mu.Unlock()
-	sort.Strings(ids)
-	var result []*driver.Handle
-	for _, id := range ids {
-		h, err := d.Get(ctx, id)
-		if errors.Is(err, ErrNotFound) {
-			continue
-		}
-		if err != nil {
-			return nil, err
-		}
-		if h.Status != driver.StatusNotFound {
-			result = append(result, h)
-		}
-	}
-	return result, nil
 }
 
 func (d *Driver) Stop(ctx context.Context, id string) error {
@@ -787,7 +742,7 @@ func (d *Driver) cleanup(ctx context.Context, e *entry) error {
 	if d.entries[r.ID] != e {
 		return nil
 	}
-	if err := os.Remove(d.statePath(r.ID)); err != nil && !os.IsNotExist(err) {
+	if err := d.opts.Cluster.Delete(ctx, "e2b/"+r.ID, r.revision); err != nil {
 		return errors.New("cannot remove E2B recovery record")
 	}
 	delete(d.entries, r.ID)
@@ -813,11 +768,20 @@ func (d *Driver) Destroy(ctx context.Context, id string) error {
 	cleanupErr := d.cleanup(ctx, e)
 	return errors.Join(saveErr, cleanupErr)
 }
-func (d *Driver) Reinstall(ctx context.Context, spec driver.Spec, preserveData bool) error {
+func (o Options) validateReinstall(spec driver.Spec, preserveData bool) error {
 	if preserveData {
 		return errors.New("E2B reinstall with data preservation requires an explicit snapshot migration")
 	}
-	if _, err := d.profile(spec); err != nil {
+	_, err := o.profile(spec)
+	return err
+}
+
+func (d *Driver) ValidateReinstall(spec driver.Spec, preserveData bool) error {
+	return d.opts.validateReinstall(spec, preserveData)
+}
+
+func (d *Driver) Reinstall(ctx context.Context, spec driver.Spec, preserveData bool) error {
+	if err := d.ValidateReinstall(spec, preserveData); err != nil {
 		return err
 	}
 	if err := d.Destroy(ctx, spec.ID); err != nil {
@@ -878,79 +842,84 @@ func tailLines(content string, n int) string {
 	return strings.Join(lines, "\n")
 }
 
-func (d *Driver) maintain(ctx context.Context) {
-	defer close(d.done)
-	d.sweep(ctx)
-	ticker := time.NewTicker(d.opts.RenewInterval)
-	defer ticker.Stop()
-	for {
-		select {
-		case <-ctx.Done():
-			return
-		case <-ticker.C:
-			d.sweep(ctx)
-		}
-	}
-}
-func (d *Driver) sweep(ctx context.Context) {
-	d.mu.Lock()
-	entries := make([]*entry, 0, len(d.entries))
-	for _, e := range d.entries {
-		entries = append(entries, e)
-	}
-	d.mu.Unlock()
-	for _, e := range entries {
-		d.sweepEntry(ctx, e)
-	}
-}
-
-// sweepEntry also accepts snapshots that became stale while another entry was
-// being maintained. A retired generation must neither delete nor renew a new
-// provider guest that reused its gateway ID.
-func (d *Driver) sweepEntry(ctx context.Context, e *entry) {
+// A retired generation must not renew or clean up a newly created guest
+// that reuses the same gateway ID.
+func (d *Driver) renewEntry(ctx context.Context, e *entry, budget time.Duration) (bool, error) {
 	if !e.mu.TryLock() {
-		return
+		return false, nil
 	}
 	defer e.mu.Unlock()
 	if !d.currentEntry(e) {
-		return
+		return false, nil
 	}
-	bounded, cancel := context.WithTimeout(ctx, 30*time.Second)
-	defer cancel()
-	if e.record.Phase == "deleting" {
-		if err := d.cleanup(bounded, e); err != nil {
-			log.Warn().Err(err).Str("sandbox_id", e.record.ID).Msg("E2B deletion pending retry")
-		}
-	} else if e.record.Phase == "running" {
-		d.renewLease(bounded, e)
+	if e.record.Phase == "running" {
+		// The journal's EndAt describes creation, not the latest accepted
+		// timeout. Only the live GET in renewLease can report a provider cap.
+		// A backlog can bound a stuck GET, but a responding guest still needs
+		// time for a second network round trip. Bound both by the normal limit.
+		limit := max(budget, min(30*time.Second, d.opts.Lease/10))
+		bounded, cancel := context.WithTimeout(ctx, limit)
+		defer cancel()
+		return e.needsCleanup(), d.renewLease(bounded, e, budget)
 	}
-	if e.record.Phase != "deleting" {
-		if err := d.cleanupSnapshots(bounded, &e.record); err != nil {
-			log.Warn().Err(err).Str("sandbox_id", e.record.ID).Msg("E2B snapshot deletion pending retry")
-		}
-	}
+	return e.needsCleanup(), nil
 }
 
-func (d *Driver) renewLease(ctx context.Context, e *entry) {
-	s, err := d.client.Get(ctx, e.record.Provider.ID)
-	if errors.Is(err, ErrNotFound) {
-		return
+func (e *entry) needsCleanup() bool {
+	if e.record.Phase == "deleting" {
+		return true
 	}
+	for _, point := range e.record.RecoveryPoints {
+		if point.Deleting {
+			return true
+		}
+	}
+	return false
+}
+
+func (d *Driver) cleanupEntry(ctx context.Context, e *entry) error {
+	if !e.mu.TryLock() {
+		return nil
+	}
+	defer e.mu.Unlock()
+	if !d.currentEntry(e) {
+		return nil
+	}
+	limit := 30 * time.Second
+	if e.record.Phase == "running" {
+		// Snapshot pruning shares the provider lock with renewals for this guest.
+		limit = min(limit, d.opts.RenewInterval)
+	}
+	bounded, cancel := context.WithTimeout(ctx, limit)
+	defer cancel()
+	if e.record.Phase == "deleting" {
+		return d.cleanup(bounded, e)
+	}
+	return d.cleanupSnapshots(bounded, &e.record)
+}
+
+// Only a lookup that exhausted its own deadline can benefit from more
+// lookup time. A timeout during SetTimeout used the full renewal window.
+var errLeaseLookupTimeout = errors.New("E2B renewal lookup timed out")
+
+func (d *Driver) renewLease(ctx context.Context, e *entry, lookupBudget time.Duration) error {
+	lookup, cancel := context.WithTimeout(ctx, lookupBudget)
+	defer cancel()
+	s, err := d.client.Get(lookup, e.record.Provider.ID)
 	if err != nil {
-		log.Warn().Err(err).Str("sandbox_id", e.record.ID).Msg("E2B lease renewal skipped: provider lookup failed")
-		return
+		if errors.Is(lookup.Err(), context.DeadlineExceeded) && ctx.Err() == nil {
+			return errors.Join(errLeaseLookupTimeout, err)
+		}
+		return err
 	}
 	if !d.owns(s, e.record.ID) {
-		log.Warn().Str("sandbox_id", e.record.ID).Msg("E2B lease renewal skipped: provider ownership mismatch")
-		return
+		return errors.New("E2B lease renewal ownership mismatch")
 	}
 	if s.State == "paused" || s.State == "stopped" {
-		return
+		return errors.New("E2B guest is not running")
 	}
 	d.checkLeaseCap(e, s, time.Now())
-	if err = d.client.SetTimeout(ctx, s.ID, int(d.opts.Lease/time.Second)); err != nil {
-		log.Warn().Err(err).Str("sandbox_id", e.record.ID).Msg("E2B lease renewal failed; provider expiry remains in force")
-	}
+	return d.client.SetTimeout(ctx, s.ID, int(d.opts.Lease/time.Second))
 }
 
 // checkLeaseCap reports a provider that accepted earlier renewals but kept an

@@ -2,6 +2,7 @@ package e2b
 
 import (
 	"context"
+	"database/sql"
 	"encoding/binary"
 	"encoding/json"
 	"errors"
@@ -10,7 +11,7 @@ import (
 	"math"
 	"net/http"
 	"net/http/httptest"
-	"os"
+
 	"reflect"
 	"sort"
 	"strings"
@@ -413,7 +414,7 @@ func (f *lifecycleProvider) serve(w http.ResponseWriter, r *http.Request) {
 
 func lifecycleOptions(t *testing.T, f *lifecycleProvider) Options {
 	t.Helper()
-	return Options{ClientOptions: ClientOptions{APIURL: f.server.URL, SandboxURL: f.server.URL, APIKey: "api-secret"}, OwnerID: "test-owner", StateDir: t.TempDir(), Profiles: []TemplateProfile{{Image: "prepared-image", TemplateID: "template-one", CPUCores: 2, MemoryMB: 3072, DiskGi: 20}}, BootTimeout: time.Minute, Lease: time.Hour, RenewInterval: 10 * time.Minute}
+	return Options{ClientOptions: ClientOptions{APIURL: f.server.URL, SandboxURL: f.server.URL, APIKey: "api-secret"}, OwnerID: "test-owner", Cluster: testJournal(t), Profiles: []TemplateProfile{{Image: "prepared-image", TemplateID: "template-one", CPUCores: 2, MemoryMB: 3072, DiskGi: 20}}, BootTimeout: time.Minute, Lease: time.Hour, RenewInterval: 10 * time.Minute}
 }
 
 func lifecycleSpec(id string) driver.Spec {
@@ -422,7 +423,27 @@ func lifecycleSpec(id string) driver.Spec {
 
 func openLifecycleDriver(t *testing.T, opts Options) *Driver {
 	t.Helper()
-	d, err := New(opts)
+	s, err := NewUnstarted(opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	d := &Driver{opts: s.opts, client: s.client, entries: map[string]*entry{}, done: make(chan struct{})}
+	ids, err := s.ids(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range ids {
+		if err = d.load(t.Context(), id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	d.cancel = cancel
+	if err = d.restoreAllocations(); err != nil {
+		cancel()
+		t.Fatal(err)
+	}
+	go d.maintain(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -536,7 +557,7 @@ func TestDriverLifecyclePrivateStateAndStableRestart(t *testing.T) {
 	if err := d2.Destroy(t.Context(), spec.ID); err != nil {
 		t.Fatal("destroy is not idempotent")
 	}
-	if _, err := os.Stat(d2.statePath(spec.ID)); !os.IsNotExist(err) {
+	if err := d2.journalExists(t.Context(), spec.ID); !errors.Is(err, sql.ErrNoRows) {
 		t.Fatal("destroy retained private record")
 	}
 	if status, err := d2.Status(t.Context(), spec.ID); err != nil || status != driver.StatusNotFound {
@@ -633,7 +654,7 @@ func TestDriverCancelCreateAndCleanupRetry(t *testing.T) {
 	if err := d.Destroy(t.Context(), "retry"); err == nil {
 		t.Fatal("provider delete failure was hidden")
 	}
-	if _, err := os.Stat(d.statePath("retry")); err != nil {
+	if err := d.journalExists(t.Context(), "retry"); err != nil {
 		t.Fatal("failed delete lost recovery record")
 	}
 	if status, err := d.Status(t.Context(), "retry"); err != nil || status != driver.StatusRunning {
@@ -780,7 +801,7 @@ func TestDriverReinstallAndErrorResponses(t *testing.T) {
 
 func TestDriverOptionValidationAndShellEnvironment(t *testing.T) {
 	f := newLifecycleProvider(t)
-	for _, change := range []func(*Options){func(o *Options) { o.OwnerID = "" }, func(o *Options) { o.StateDir = "" }, func(o *Options) { o.Profiles = nil }, func(o *Options) { o.Profiles[0].CPUCores = .5 }, func(o *Options) { o.Profiles[0].CPUCores = math.NaN() }, func(o *Options) { o.Profiles[0].CPUCores = math.Inf(1) }, func(o *Options) { o.Profiles[0].MemoryMB = 0 }, func(o *Options) { o.Profiles[0].DiskGi = 0 }, func(o *Options) { o.Profiles = append(o.Profiles, o.Profiles[0]) }, func(o *Options) { o.Lease = 10 * time.Second }, func(o *Options) { o.RenewInterval = o.Lease / 2 }, func(o *Options) { o.APIURL = "file:///bad" }, func(o *Options) { o.SandboxURL = "http://host/path" }} {
+	for _, change := range []func(*Options){func(o *Options) { o.OwnerID = "" }, func(o *Options) { o.Cluster = nil }, func(o *Options) { o.Profiles = nil }, func(o *Options) { o.Profiles[0].CPUCores = .5 }, func(o *Options) { o.Profiles[0].CPUCores = math.NaN() }, func(o *Options) { o.Profiles[0].CPUCores = math.Inf(1) }, func(o *Options) { o.Profiles[0].MemoryMB = 0 }, func(o *Options) { o.Profiles[0].DiskGi = 0 }, func(o *Options) { o.Profiles = append(o.Profiles, o.Profiles[0]) }, func(o *Options) { o.Lease = 10 * time.Second }, func(o *Options) { o.RenewInterval = o.Lease / 2 }, func(o *Options) { o.APIURL = "file:///bad" }, func(o *Options) { o.SandboxURL = "http://host/path" }} {
 		opts := lifecycleOptions(t, f)
 		change(&opts)
 		if d, err := New(opts); err == nil {
@@ -921,9 +942,8 @@ func TestDriverDefaultsLockAndPeriodicLeaseRenewal(t *testing.T) {
 	if d.opts.BootTimeout <= 0 || d.opts.Lease != time.Hour || d.opts.RenewInterval != time.Hour/3 {
 		t.Fatal("driver defaults are invalid")
 	}
-	if second, err := New(opts); err == nil {
-		_ = second.Close()
-		t.Fatal("two gateways acquired the same private state")
+	if _, err := NewUnstarted(opts); err != nil {
+		t.Fatalf("second replica rejected: %v", err)
 	}
 	if err := d.Close(); err != nil {
 		t.Fatal(err)

@@ -2,12 +2,20 @@ package main
 
 import (
 	"context"
+	"errors"
 	"flag"
 	"fmt"
+	"io"
+	"net"
+	"net/http"
 	"os"
+	"os/signal"
+	"sync"
+	"syscall"
 	"time"
 
 	"sandbox-gateway/internal/api"
+	"sandbox-gateway/internal/cluster"
 	"sandbox-gateway/internal/config"
 	"sandbox-gateway/internal/database"
 	"sandbox-gateway/internal/driver"
@@ -21,6 +29,18 @@ import (
 	"github.com/rs/zerolog/log"
 )
 
+// A Docker daemon only knows its own containers. A second daemon could
+// acknowledge deletion of a workload still running on the first host.
+func validateControlMode(backend, addr, redisURL, key string) error {
+	if key != "" && redisURL == "" {
+		return errors.New("SBGW_STATE_KEY requires SBGW_REDIS_URL")
+	}
+	if backend == "docker" && (addr != "" || redisURL != "") {
+		return fmt.Errorf("Docker requires a single outbound Runner per database; shared control supports Kubernetes and E2B")
+	}
+	return nil
+}
+
 func main() {
 	logging.Init("sandbox-gateway")
 
@@ -31,6 +51,10 @@ func main() {
 	cfg, err := config.Load(*configPath)
 	if err != nil {
 		log.Fatal().Err(err).Str("config_path", *configPath).Msg("load config failed")
+	}
+	addr := os.Getenv("SBGW_CONTROL_ADDR")
+	if err := validateControlMode(cfg.Driver, addr, os.Getenv("SBGW_REDIS_URL"), os.Getenv("SBGW_STATE_KEY")); err != nil {
+		log.Fatal().Err(err).Msg("invalid gateway control mode")
 	}
 	if *configPath == "" && !*healthcheck {
 		log.Warn().Str("driver", cfg.Driver).Msg("no config file; using built-in backend defaults and SBGW_* environment")
@@ -54,27 +78,58 @@ func main() {
 		Str("image", cfg.DefaultImage()).
 		Msg("runner starting")
 
-	var stateDirs []string
-	if cfg.Driver == "e2b" {
-		stateDirs = append(stateDirs, cfg.E2B.StateDir)
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
+	defer stop()
+	if err := runGateway(ctx, cfg, pool, addr); err != nil {
+		log.Fatal().Err(err).Msg("gateway failed")
 	}
-	db, err := database.Open(cfg.Database, stateDirs...)
+}
+
+func runGateway(parent context.Context, cfg *config.Config, pool service.Pool, addr string) error {
+	db, err := database.Open(cfg.Database)
 	if err != nil {
-		log.Fatal().Err(err).Str("db_driver", cfg.Database.Driver).Msg("open database failed")
+		return fmt.Errorf("open database: %w", err)
 	}
+	pg, err := db.DB()
+	if err != nil {
+		return err
+	}
+	defer func() { _ = pg.Close() }()
 	installationID, err := database.InstallationID(db)
 	if err != nil {
-		log.Fatal().Err(err).Msg("load Gateway installation identity")
-	}
-	drv, err := buildDriver(cfg, installationID)
-	if err != nil {
-		log.Fatal().Err(err).Str("driver", cfg.Driver).Msg("build driver failed")
+		return fmt.Errorf("load Gateway installation identity: %w", err)
 	}
 	st := store.New(db)
-	if err := pool.ValidateStore(context.Background(), st); err != nil {
-		log.Fatal().Err(err).Msg("pool does not own this database")
+	var coord *cluster.Cluster
+	if addr != "" || cfg.Driver == "e2b" || os.Getenv("SBGW_REDIS_URL") != "" {
+		coord, err = cluster.Open(pg, installationID, os.Getenv("SBGW_REDIS_URL"), os.Getenv("SBGW_STATE_KEY"))
+		if err != nil {
+			return fmt.Errorf("shared gateway state: %w", err)
+		}
+		defer coord.Close()
+		st.C = coord
 	}
-
+	if err := st.Prepare(parent); err != nil {
+		return err
+	}
+	drv, err := buildDriver(cfg, installationID, coord)
+	if err != nil {
+		return fmt.Errorf("build driver failed: %w", err)
+	}
+	if closer, ok := drv.(io.Closer); ok {
+		defer func() {
+			if err := closer.Close(); err != nil {
+				log.Error().Err(err).Msg("close gateway driver")
+			}
+		}()
+	}
+	pool.Target = driver.TargetOf(drv)
+	if err := pool.ValidateStore(parent, st); err != nil {
+		return fmt.Errorf("pool does not own this database: %w", err)
+	}
+	if shared, ok := drv.(*e2bdriver.Shared); ok {
+		shared.StartMaintenance()
+	}
 	svc := service.New(drv, st, service.Config{
 		Pool:             pool,
 		Image:            cfg.DefaultImage(),
@@ -84,24 +139,89 @@ func main() {
 		OrphanGCMinAge:   cfg.OrphanGCMinAge(),
 	})
 
-	// Reconcile persisted records against live driver state on startup.
-	go func() {
-		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
-		defer cancel()
-		svc.ReconcileOnStartup(ctx)
-	}()
-
+	ctx, stop := context.WithCancel(parent)
+	defer stop()
+	var background sync.WaitGroup
+	background.Go(func() {
+		tick := time.NewTicker(30 * time.Second)
+		defer tick.Stop()
+		run := svc.ReconcileOnStartup
+		for {
+			scan, cancel := context.WithTimeout(ctx, 2*time.Minute)
+			coord.Periodic(scan, "reconcile", 50*time.Second, run)
+			cancel()
+			if coord == nil {
+				run = svc.RetryReinstallProbes
+			}
+			select {
+			case <-ctx.Done():
+				return
+			case <-tick.C:
+			}
+		}
+	})
 	if cfg.OrphanGC.Enabled {
-		go svc.RunOrphanGC(context.Background())
+		background.Go(func() { svc.RunOrphanGC(ctx) })
 	}
-
-	h := api.NewHandler(svc)
-	if err := runPool(pool, api.NewControlRouter(h, cfg)); err != nil {
-		log.Fatal().Err(err).Msg("runner failed")
+	router := api.NewControlRouter(api.NewHandler(svc), cfg)
+	if addr == "" {
+		err = runPool(ctx, pool, router, svc.Ready)
+	} else {
+		var listener net.Listener
+		listener, err = net.Listen("tcp", addr)
+		if err == nil {
+			err = serveControl(ctx, listener, controlHandler(ctx, svc.Ready, router))
+		}
 	}
+	stop()
+	background.Wait()
+	drain, cancel := context.WithTimeout(context.Background(), 12*time.Second)
+	defer cancel()
+	if e := svc.Drain(drain); e != nil {
+		log.Warn().Err(e).Msg("gateway drained with unfinished provisioning")
+	}
+	return err
 }
 
-func buildDriver(cfg *config.Config, installationID string) (driver.Driver, error) {
+func controlHandler(lifetime context.Context, ready func(context.Context) error, router http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// /healthz also identifies the recovery driver to Grasp Server.
+		if r.URL.Path == "/readyz" {
+			ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
+			defer cancel()
+			if lifetime.Err() != nil || ready(ctx) != nil {
+				http.Error(w, "unavailable", http.StatusServiceUnavailable)
+				return
+			}
+			w.WriteHeader(http.StatusOK)
+			return
+		}
+		router.ServeHTTP(w, r)
+	})
+}
+
+func serveControl(ctx context.Context, listener net.Listener, handler http.Handler) error {
+	server := &http.Server{Handler: handler, ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 60 * time.Second}
+	done := make(chan error, 1)
+	go func() { done <- server.Serve(listener) }()
+	select {
+	case err := <-done:
+		return err
+	case <-ctx.Done():
+	}
+	drain, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	if err := server.Shutdown(drain); err != nil {
+		_ = server.Close()
+		return err
+	}
+	if err := <-done; !errors.Is(err, http.ErrServerClosed) {
+		return err
+	}
+	return nil
+}
+
+func buildDriver(cfg *config.Config, installationID string, coord *cluster.Cluster) (driver.Driver, error) {
 	prefix := "gw-" + installationID + "-"
 	switch cfg.Driver {
 	case "docker":
@@ -138,12 +258,12 @@ func buildDriver(cfg *config.Config, installationID string) (driver.Driver, erro
 				CPUCores: template.CPUCores, MemoryMB: template.MemoryMB, DiskGi: template.DiskGi,
 			})
 		}
-		return e2bdriver.New(e2bdriver.Options{
+		return e2bdriver.NewUnstarted(e2bdriver.Options{
 			ClientOptions: e2bdriver.ClientOptions{
 				APIURL: cfg.E2B.APIURL, SandboxURL: cfg.E2B.SandboxURL,
 				APIKey: cfg.E2B.APIKey, Dialect: cfg.E2B.Dialect,
 			},
-			OwnerID: installationID, StateDir: cfg.E2B.StateDir, Profiles: profiles,
+			OwnerID: installationID, Cluster: coord, Profiles: profiles,
 			BootTimeout:   time.Duration(cfg.E2B.BootTimeoutSeconds) * time.Second,
 			Lease:         time.Duration(cfg.E2B.LeaseSeconds) * time.Second,
 			RenewInterval: time.Duration(cfg.E2B.RenewIntervalSeconds) * time.Second,

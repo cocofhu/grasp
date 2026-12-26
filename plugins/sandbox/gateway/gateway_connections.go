@@ -265,5 +265,5 @@ func (g *GatewayClient) WaitTransportReady(ctx context.Context) error {
 
 // CanCreate avoids reserving capacity when the default pool is known offline.
 func (g *GatewayClient) CanCreate() bool {
-	return g.control == nil || g.control.Connected(g.id)
+	return g.direct || g.control == nil || g.control.Connected(g.id)
 }

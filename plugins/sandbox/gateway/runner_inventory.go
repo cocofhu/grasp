@@ -124,3 +124,26 @@ func (g *GatewayClient) poolInventory(ctx context.Context, path string) ([]GWSan
 	}
 	return out.Sandboxes, nil
 }
+
+// CloseReservation requires every potential owner to reject delayed creates.
+// Missing support, a lost reply or an already admitted guest keeps the slot
+// reserved until another inventory pass can settle it.
+func (m *Manager) CloseReservation(ctx context.Context, name string) bool {
+	clients := m.gw.connections()
+	body := map[string]string{"installation": m.installationID, "name": name}
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	confirmed := make([]bool, len(clients))
+	var group sync.WaitGroup
+	for i, client := range clients {
+		group.Go(func() {
+			var result struct {
+				Closed bool `json:"closed"`
+			}
+			err := client.requestControl(ctx, http.MethodPost, "/api/v1/reservations/close", body, &result)
+			confirmed[i] = err == nil && result.Closed
+		})
+	}
+	group.Wait()
+	return len(clients) > 0 && !slices.Contains(confirmed, false)
+}

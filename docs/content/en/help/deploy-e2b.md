@@ -58,7 +58,6 @@ driver: e2b
 e2b:
   apiURL: https://api.e2b.example.com
   sandboxURL: https://sandbox.e2b.example.com
-  stateDir: /data/e2b
   templates:
     standard:
       templateID: replace-with-resolved-template-id
@@ -81,6 +80,8 @@ Store a permission-restricted env file outside the repository (for example `/abs
 GRASP_CONFIG=/absolute/private/grasp.yaml
 E2B_GATEWAY_CONFIG=/absolute/private/gateway.e2b.yaml
 E2B_API_KEY=replace-with-provider-key
+SBGW_REDIS_URL=redis://redis.example.internal:6379/0
+SBGW_STATE_KEY=replace-with-base64-encoded-32-byte-key
 GRASP_RUNNER_SECRET=replace-with-random-32-byte-secret
 GRASP_RUNNER_SERVERS=https://grasp.example.com
 GRASP_STORAGE_S3_BUCKET=grasp
@@ -92,6 +93,8 @@ GRASP_SECRETS_KEY=replace-with-stable-encryption-key
 GRASP_PUBLIC_ADVERTISE=https://grasp.example.com
 GRASP_MCP_ADVERTISE=https://grasp-callback.example.com
 ```
+
+Use a Redis instance reachable from the gateway. Generate a dedicated state key once per pool with `openssl rand -base64 32` and keep a separate backup. All gateway replicas in a pool must use the same key, Redis URL and PostgreSQL database. Compose sets `SBGW_DB_DSN` for the gateway. Set it explicitly for a standalone deployment.
 
 Create the S3 bucket first. Mount the SSH private keys named `sandbox` and `gateway` from `GRASP_SSH_SECRETS_DIR`. Every controller must use the same keys.
 
@@ -138,7 +141,7 @@ services:
 - With `sandbox_backup.keep: 1`, native memory pause is used and resume reconnects to the original guest; with `keep > 1`, named memory snapshots are created and the latest `N` are retained.
 - Ten minutes after a model turn finishes, Grasp drops guest page cache and compacts memory to return free blocks to the host without stopping the guest.
 - After resume, Runtime reconnects to Server. Reopen interrupted terminals or previews. Check the conversation before retrying a request.
-- The gateway data volume stores guest resume credentials (mode `0700` directory, `0600` files). Back it up alongside secrets and never remove it with `docker compose down -v`.
+- PostgreSQL stores encrypted guest resume credentials. Restoring them requires the original `SBGW_STATE_KEY`.
 
 See [Sandbox lifecycle](/en/help/sandbox-lifecycle/) for complete behavior.
 

@@ -1,245 +1,173 @@
 package e2b
 
 import (
-	"encoding/json"
-	"math"
-	"os"
-	"path/filepath"
+	"context"
+	"database/sql"
+	"errors"
+	"sandbox-gateway/internal/cluster"
+	"sandbox-gateway/internal/database"
+	"sandbox-gateway/internal/dbtest"
+	"sandbox-gateway/internal/driver"
+	"sort"
 	"strings"
 	"testing"
+	"time"
 )
+
+func testJournal(t *testing.T) *cluster.Cluster {
+	t.Helper()
+	cfg, _ := dbtest.Postgres(t)
+	db, err := database.Open(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pool, err := db.DB()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = pool.Close() })
+	c, err := cluster.NewJournal(pool, "test-installation", "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return c
+}
 
 func privateStateDriver(t *testing.T) *Driver {
 	t.Helper()
-	d := &Driver{opts: Options{OwnerID: "state-owner", StateDir: t.TempDir()}, entries: map[string]*entry{}}
-	t.Cleanup(func() {
-		if d.lockFile != nil {
-			_ = d.lockFile.Close()
-		}
-	})
-	return d
+	return &Driver{opts: Options{OwnerID: "state-owner", Cluster: testJournal(t)}, entries: map[string]*entry{}}
+}
+
+func (d *Driver) Close() error { d.cancel(); <-d.done; return nil }
+func (d *Driver) journalExists(ctx context.Context, id string) error {
+	_, _, err := d.opts.Cluster.Read(ctx, "e2b/"+id)
+	return err
+}
+func TestPrivateStateRoundTrip(t *testing.T) {
+	d := privateStateDriver(t)
+	r := privateStateRecord()
+	if err := d.save(&r); err != nil {
+		t.Fatal(err)
+	}
+	var raw string
+	err := d.opts.Cluster.DB.QueryRow("SELECT body FROM gateway_state WHERE name=$1", "e2b/"+r.ID).Scan(&raw)
+	if err != nil || strings.Contains(raw, "private-") {
+		t.Fatal("unencrypted journal", err)
+	}
+	if err = d.load(t.Context(), r.ID); err != nil {
+		t.Fatal(err)
+	}
+	if d.entries[r.ID].record.Provider.TrafficAccessToken != r.Provider.TrafficAccessToken {
+		t.Fatal("token not restored")
+	}
+	stale := r
+	r.Phase = "creating"
+	if err = d.save(&r); err != nil {
+		t.Fatal(err)
+	}
+	if err = d.save(&stale); err == nil {
+		t.Fatal("stale record update")
+	}
+	if err = d.load(t.Context(), r.ID); err != nil || d.entries[r.ID].record.Phase != "deleting" {
+		t.Fatal("interrupted create", err)
+	}
+	if !errors.Is(d.journalExists(t.Context(), "missing"), sql.ErrNoRows) {
+		t.Fatal("missing journal")
+	}
+}
+func TestRejectCorruptPrivateState(t *testing.T) {
+	for name, mutate := range map[string]func(*record){
+		"provider owner": func(r *record) { r.Provider.Metadata[ownerLabel] = "other" },
+		"phase":          func(r *record) { r.Phase = "invalid" },
+		"no envd":        func(r *record) { r.Provider.EnvdAccessToken = "" },
+		"no traffic":     func(r *record) { r.Provider.TrafficAccessToken = "" },
+	} {
+		t.Run(name, func(t *testing.T) {
+			d := privateStateDriver(t)
+			r := privateStateRecord()
+			mutate(&r)
+			if err := d.save(&r); err != nil {
+				t.Fatal(err)
+			}
+			if err := d.load(t.Context(), r.ID); err == nil {
+				t.Fatal("accepted invalid private record")
+			}
+		})
+	}
 }
 
 func privateStateRecord() record {
 	return record{ID: "state-id", Phase: "running", Provider: Sandbox{ID: "provider-id", EnvdAccessToken: "private-envd-token", TrafficAccessToken: "private-traffic-token", Metadata: map[string]string{ownerLabel: "state-owner", idLabel: "state-id", driverLabel: "e2b"}}, Secrets: []string{"private-user-value"}, Profile: TemplateProfile{Image: "image", TemplateID: "template", CPUCores: 2, MemoryMB: 3072, DiskGi: 20}}
 }
 
-func TestStatePrivateAtomicRoundTrip(t *testing.T) {
-	d := privateStateDriver(t)
-	r := privateStateRecord()
-	if err := d.save(&r); err != nil {
-		t.Fatal(err)
-	}
-	info, err := os.Stat(d.statePath(r.ID))
-	if err != nil || info.Mode().Perm() != 0600 {
-		t.Fatalf("private record permission %v %v", info, err)
-	}
-	data, err := os.ReadFile(d.statePath(r.ID))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !strings.Contains(string(data), "private-envd-token") || !strings.Contains(string(data), "private-traffic-token") {
-		t.Fatal("private recovery credentials were not durably stored")
-	}
-	r.Phase = "paused"
-	if err := d.save(&r); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(d.opts.StateDir, ".pending-ignored"), []byte("not a committed record"), 0600); err != nil {
-		t.Fatal(err)
-	}
-	loaded := &Driver{opts: d.opts, entries: map[string]*entry{}}
-	t.Cleanup(func() {
-		if loaded.lockFile != nil {
-			_ = loaded.lockFile.Close()
+func (d *Driver) restoreAllocations() error {
+	for _, e := range d.entries {
+		if e.record.Phase != "running" {
+			continue
 		}
-	})
-	if err := loaded.load(); err != nil {
-		t.Fatal(err)
-	}
-	got := loaded.entries[r.ID].record
-	if got.Phase != "paused" || got.Provider.EnvdAccessToken != r.Provider.EnvdAccessToken || got.Provider.TrafficAccessToken != r.Provider.TrafficAccessToken {
-		t.Fatal("recovery lost private credentials, phase or stable endpoints")
-	}
-	dir, err := os.Stat(d.opts.StateDir)
-	if err != nil || dir.Mode().Perm() != 0700 {
-		t.Fatal("state directory is not private")
-	}
-}
-
-func TestStateRejectsCorruptForeignAndInsecureRecords(t *testing.T) {
-	for name, change := range map[string]func(*record){"version": func(r *record) { r.Version = 2 }, "owner": func(r *record) { r.Owner = "other" }, "id": func(r *record) { r.ID = "../escape" }, "provider-owner": func(r *record) { r.Provider.Metadata[ownerLabel] = "other" },
-		"phase":         func(r *record) { r.Phase = "unknown" },
-		"traffic-token": func(r *record) { r.TrafficToken = "" },
-		"envd-token":    func(r *record) { r.EnvdToken = "" },
-	} {
-		t.Run(name, func(t *testing.T) {
-			d := privateStateDriver(t)
-			r := privateStateRecord()
-			if err := d.save(&r); err != nil {
-				t.Fatal(err)
-			}
-			change(&r)
-			b, _ := json.Marshal(r)
-			if err := os.WriteFile(d.statePath("state-id"), b, 0600); err != nil {
-				t.Fatal(err)
-			}
-			if err := d.load(); err == nil {
-				t.Fatal("unsafe recovery record accepted")
-			}
-		})
-	}
-	for _, name := range []string{"malformed", "oversized", "public-mode", "symlink", "directory", "wrong-name"} {
-		t.Run(name, func(t *testing.T) {
-			d := privateStateDriver(t)
-			r := privateStateRecord()
-			if err := d.save(&r); err != nil {
-				t.Fatal(err)
-			}
-			p := d.statePath(r.ID)
-			switch name {
-			case "malformed":
-				if err := os.WriteFile(p, []byte("{"), 0600); err != nil {
-					t.Fatal(err)
-				}
-			case "oversized":
-				if err := os.WriteFile(p, []byte(strings.Repeat("x", (8<<20)+1)), 0600); err != nil {
-					t.Fatal(err)
-				}
-			case "public-mode":
-				if err := os.Chmod(p, 0644); err != nil {
-					t.Fatal(err)
-				}
-			case "symlink":
-				if err := os.Rename(p, p+".target"); err != nil {
-					t.Fatal(err)
-				}
-				if err := os.Symlink(p+".target", p); err != nil {
-					t.Fatal(err)
-				}
-			case "directory":
-				if err := os.Remove(p); err != nil {
-					t.Fatal(err)
-				}
-				if err := os.Mkdir(p, 0700); err != nil {
-					t.Fatal(err)
-				}
-			case "wrong-name":
-				if err := os.Rename(p, d.statePath("other-id")); err != nil {
-					t.Fatal(err)
-				}
-			}
-			if err := d.load(); err == nil {
-				t.Fatal("unsafe recovery filesystem accepted")
-			}
-		})
-	}
-}
-
-func TestStateExclusiveOwnerLockAndSymlinkRefusal(t *testing.T) {
-	d := privateStateDriver(t)
-	if err := d.load(); err != nil {
-		t.Fatal(err)
-	}
-	second := privateStateDriver(t)
-	second.opts = d.opts
-	if err := second.load(); err == nil {
-		t.Fatal("second gateway acquired the same private recovery journal")
-	}
-	if err := d.lockFile.Close(); err != nil {
-		t.Fatal(err)
-	}
-	d.lockFile = nil
-	if err := second.load(); err != nil {
-		t.Fatalf("journal lock was not released: %v", err)
-	}
-	third := privateStateDriver(t)
-	target := filepath.Join(t.TempDir(), "owned-file")
-	if err := os.WriteFile(target, []byte("untouched"), 0600); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Symlink(target, filepath.Join(third.opts.StateDir, ".lock")); err != nil {
-		t.Fatal(err)
-	}
-	if err := third.load(); err == nil {
-		t.Fatal("state lock followed a symlink")
-	}
-	data, err := os.ReadFile(target)
-	if err != nil || string(data) != "untouched" {
-		t.Fatal("lock operation modified the symlink destination")
-	}
-}
-
-func TestStateDirectoryFailuresAndInterruptedCreate(t *testing.T) {
-	d := privateStateDriver(t)
-	d.opts.StateDir = "relative"
-	if err := d.load(); err == nil {
-		t.Fatal("relative private state directory accepted")
-	}
-	d = privateStateDriver(t)
-	file := filepath.Join(d.opts.StateDir, "file")
-	if err := os.WriteFile(file, nil, 0600); err != nil {
-		t.Fatal(err)
-	}
-	d.opts.StateDir = file
-	if err := d.load(); err == nil {
-		t.Fatal("regular file accepted as state directory")
-	}
-	d = privateStateDriver(t)
-	target := d.opts.StateDir
-	link := filepath.Join(t.TempDir(), "link")
-	if err := os.Symlink(target, link); err != nil {
-		t.Fatal(err)
-	}
-	d.opts.StateDir = link
-	if err := d.load(); err == nil {
-		t.Fatal("symlink state directory accepted")
-	}
-	d = privateStateDriver(t)
-	r := privateStateRecord()
-	r.Phase = "creating"
-	if err := d.save(&r); err != nil {
-		t.Fatal(err)
-	}
-	if err := d.load(); err != nil {
-		t.Fatal(err)
-	}
-	loaded := d.entries[r.ID].record
-	if loaded.Phase != "deleting" {
-		t.Fatal("interrupted create was published")
-	}
-	if h := handle(&r, "pending"); h.ID != r.ID || h.Name != r.Provider.ID || h.Status != "pending" {
-		t.Fatal("recovered handle identity changed")
-	}
-}
-
-func TestStateSaveFailuresLeaveNoCommittedOrPendingSecrets(t *testing.T) {
-	d := privateStateDriver(t)
-	r := privateStateRecord()
-	r.Profile.CPUCores = math.NaN()
-	if err := d.save(&r); err == nil {
-		t.Fatal("invalid record encoded")
-	}
-	r = privateStateRecord()
-	original := d.opts.StateDir
-	d.opts.StateDir = filepath.Join(original, "absent")
-	if err := d.save(&r); err == nil {
-		t.Fatal("save succeeded without a state directory")
-	}
-	d.opts.StateDir = original
-	if err := os.Mkdir(d.statePath(r.ID), 0700); err != nil {
-		t.Fatal(err)
-	}
-	if err := d.save(&r); err == nil {
-		t.Fatal("save replaced an existing directory")
-	}
-	files, err := os.ReadDir(original)
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, file := range files {
-		if strings.HasPrefix(file.Name(), ".pending-") {
-			t.Fatal("failed save retained a pending secret file")
+		ctx, cancel := context.WithTimeout(context.Background(), d.opts.BootTimeout)
+		_, err := d.refresh(ctx, &e.record)
+		cancel()
+		if err != nil {
+			return err
 		}
+	}
+	return nil
+}
+
+func (d *Driver) List(ctx context.Context) ([]*driver.Handle, error) {
+	d.mu.Lock()
+	ids := make([]string, 0, len(d.entries))
+	for id := range d.entries {
+		ids = append(ids, id)
+	}
+	d.mu.Unlock()
+	sort.Strings(ids)
+	var result []*driver.Handle
+	for _, id := range ids {
+		h, err := d.Get(ctx, id)
+		if errors.Is(err, ErrNotFound) {
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		if h.Status != driver.StatusNotFound {
+			result = append(result, h)
+		}
+	}
+	return result, nil
+}
+
+func (d *Driver) maintain(ctx context.Context) {
+	defer close(d.done)
+	d.sweep(ctx)
+	ticker := time.NewTicker(d.opts.RenewInterval)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			d.sweep(ctx)
+		}
+	}
+}
+func (d *Driver) sweep(ctx context.Context) {
+	d.mu.Lock()
+	entries := make([]*entry, 0, len(d.entries))
+	for _, e := range d.entries {
+		entries = append(entries, e)
+	}
+	d.mu.Unlock()
+	for _, e := range entries {
+		d.sweepEntry(ctx, e)
+	}
+}
+
+// The private driver runs both parts of a maintenance pass synchronously.
+func (d *Driver) sweepEntry(ctx context.Context, e *entry) {
+	if cleanup, _ := d.renewEntry(ctx, e, d.opts.RenewInterval); cleanup {
+		_ = d.cleanupEntry(ctx, e)
 	}
 }
