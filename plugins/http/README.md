@@ -2,12 +2,15 @@
 
 [HTTP](plugin.yaml) 在所有产品中提供服务端路由、中间件和会话事件流。即使构建时移除浏览器应用，服务端 API 仍然可用。
 
-[Register](plugin.go) 通过 `Inputs` 接收账户、凭据、消息通知、用量报表和代码仓库等接口。`Outputs.Handlers` 按节点独立创建，HTTP 和登录计时器由 `env.OnStart` 启动，节点关闭时逆序停止。Web 可以通过 `http.frame-ancestors` 设置页面嵌入策略。`Connect` 收齐项目扩展并关闭 Web 与 Page Harness 的登记。宿主在项目恢复和 SSH 初始化后调用 `Router`，一次传入包含预览服务的[运行依赖](handlers/runtime.go)。缺少必需接口或重复提交会返回错误。禁用 SSH 网关时仍可管理 SSH 公钥。
+[Register](plugin.go) 通过 `Inputs` 接收账户、凭据、模型配置和 MCP 传输等接口。`Outputs.Handlers` 按节点独立创建，HTTP 和登录计时器由 `env.OnStart` 启动，节点关闭时逆序停止。Web 可以通过 `http.frame-ancestors` 设置页面嵌入策略。`Connect` 收齐项目扩展并关闭 Web 与 Page Harness 的登记。宿主在项目恢复和 SSH 初始化后调用 `Router`，一次传入包含预览服务的[运行依赖](handlers/runtime.go)。缺少必需接口或重复提交会返回错误。禁用 SSH 网关时仍可管理 SSH 公钥。
 
 ## 从请求找到实现
 
-服务端通过 [RouteInputs.Router](router/router.go) 创建路由。生成器从各插件的 `Outputs` 填充路由各自的 `Inputs`。独立测试可以用 `router.RouteInputs{}.Router` 传入已有处理器。插件通过 `g.HasPart` 判断当前清单是否选中指定来源。可信代理范围由 `Inputs.TrustedProxies` 提供。
+服务端通过 [RouteInputs.Router](router/router.go) 创建路由。生成器从各插件的 `Outputs` 填充路由各自的 `Inputs`。独立测试调用 `RouteInputs.Router` 时，在挂载前填好待测路由的输入。插件通过 `g.HasPart` 判断当前清单是否选中指定来源。可信代理范围由 `Inputs.TrustedProxies` 提供。
 
+- [Projects](../projects/routes/routes.go) 从 `Projects.Repositories` 取得仓库目录，[Conversation](../conversation/routes/routes.go) 从 `Conversation.Notifications` 取得通知服务。HTTP 负责提供请求身份、错误响应，以及仓库操作的审计和活跃会话数查询。
+- [Agent](../agent/routes/routes.go) 的目录和版本操作只使用 `Agent.Catalog`。HTTP 的 [AgentCatalog](handlers/handlers.go) 只供嵌入页查询有效模型、整套 Agent 导入导出使用。
+- [Identity](../identity/routes/routes.go) 在挂载时一次绑定账户公钥处理器。SSH 网关状态用同一份公钥服务检查当前用户是否已有公钥。移除网关仍保留账户公钥的三个端点。
 - [router.go](router/router.go) 建立公共、已登录、会话和嵌入分组，统一应用中间件。Agent、Projects、Identity、Conversation、Sandbox 和 Agent Loop 在各自的 `routes` 目录登记端点。跨服务的请求上下文和流式传输仍由 [handlers](handlers/) 提供。
 - 可裁剪功能通过[生成的挂载表](router/mounts_gen.go) 调用各自的 `routes.Mount`。例如[工作区改动](../workspace-changes/routes/routes.go)自己定义授权分组和路径。
 - [Page Harness](../page-harness/README.md) 通过 `http.page-harness` 安装页面工具栏。两种预览共用一份脚本，HTTP 处理域名路由与内容安全策略。启用聊天抽屉时，HTTP 把票据和嵌入会话校验交给[可选接口](mount/page_harness.go)。
