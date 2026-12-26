@@ -124,14 +124,24 @@ func checkOwnedRoutes(t *testing.T, profile product, api productContract) {
 	} {
 		checkProductGET(t, profile, api, path, slices.Contains(profile.Plugins, owner))
 	}
+	const changes = "/api/conversations/{id}/changes"
+	selected := slices.Contains(profile.Plugins, "workspace-changes")
+	checkProductGET(t, profile, api, changes+"/{snapshotId}/files/{fileId}", selected)
+	checkProductOperation(t, profile, api, "POST", changes+"/refresh", selected)
 }
 
 func checkProductGET(t *testing.T, profile product, api productContract, path string, want bool) {
 	t.Helper()
+	checkProductOperation(t, profile, api, "GET", path, want)
+}
+
+func checkProductOperation(t *testing.T, profile product, api productContract, method, path string, want bool) {
+	t.Helper()
 	item, published := api.Paths[strings.TrimPrefix(path, "/api")]
-	listed := slices.Contains(profile.Routes, "GET "+path)
-	if published != want || listed != want || (want && item["get"] == nil) {
-		t.Errorf("GET %s: want %t, profile=%t, OpenAPI=%t", path, want, listed, item["get"] != nil)
+	listed := slices.Contains(profile.Routes, method+" "+path)
+	documented := item[strings.ToLower(method)] != nil
+	if published != want || listed != want || documented != want {
+		t.Errorf("%s %s: want %t, profile=%t, OpenAPI=%t", method, path, want, listed, documented)
 	}
 }
 

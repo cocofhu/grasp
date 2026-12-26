@@ -19,7 +19,7 @@ type deviceStartBody struct {
 }
 
 func (h *deviceHandlers) githubFlow(c *gin.Context) deviceapi.GitHubDeviceFlow {
-	svc := h.GitHub()
+	svc := h.github
 	if svc == nil || !svc.Enabled() {
 		h.writeGitHubDeviceErr(c, deviceapi.ErrGitHubDeviceFlowDisabled)
 		return nil
@@ -30,7 +30,7 @@ func (h *deviceHandlers) githubFlow(c *gin.Context) deviceapi.GitHubDeviceFlow {
 // githubDeviceStatus reports whether "Sign in with GitHub" is available.
 // GET /api/installation/credentials/github/device
 func (h *deviceHandlers) githubDeviceStatus(c *gin.Context) {
-	svc := h.GitHub()
+	svc := h.github
 	c.JSON(http.StatusOK, gin.H{"enabled": svc != nil && svc.Enabled(), "host": deviceapi.GitHubDeviceHost, "scopes": strings.Fields(deviceapi.GitHubDeviceScopes)})
 }
 

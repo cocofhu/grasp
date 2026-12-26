@@ -16,7 +16,7 @@ import (
 var errCodexDeviceUnavailable = errors.New("Codex sign-in is not available")
 
 func (h *deviceHandlers) codexFlow(c *gin.Context) deviceapi.CodexDeviceFlow {
-	svc := h.Codex()
+	svc := h.codex
 	if svc == nil {
 		h.WriteError(c, apperr.Wrap(errCodexDeviceUnavailable, http.StatusNotFound, agentcodes.CodexDeviceLoginDisabled, errCodexDeviceUnavailable.Error(), nil))
 	}
@@ -26,7 +26,7 @@ func (h *deviceHandlers) codexFlow(c *gin.Context) deviceapi.CodexDeviceFlow {
 // codexDeviceStatus reports whether "Sign in to ChatGPT with a device code" is available.
 // GET /api/installation/credentials/codex/device
 func (h *deviceHandlers) codexDeviceStatus(c *gin.Context) {
-	c.JSON(http.StatusOK, gin.H{"enabled": h.Codex() != nil})
+	c.JSON(http.StatusOK, gin.H{"enabled": h.codex != nil})
 }
 
 // startCodexDevice requests a user code. The device auth ID never leaves the server.

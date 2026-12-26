@@ -10,7 +10,6 @@ import (
 	previewapi "github.com/cocofhu/grasp/plugins/agent-loop/preview/api"
 	agentapi "github.com/cocofhu/grasp/plugins/agent/catalog/api"
 	credentialapi "github.com/cocofhu/grasp/plugins/agent/credentials/api"
-	deviceapi "github.com/cocofhu/grasp/plugins/agent/credentials/api/device"
 	modelconfigapi "github.com/cocofhu/grasp/plugins/agent/modelconfig/api"
 	onboardingapi "github.com/cocofhu/grasp/plugins/agent/onboarding/api"
 	notificationapi "github.com/cocofhu/grasp/plugins/conversation/notification/api"
@@ -25,7 +24,6 @@ import (
 	previewexposeapi "github.com/cocofhu/grasp/plugins/preview-expose/api"
 	repositoryapi "github.com/cocofhu/grasp/plugins/projects/repositories/api"
 	projectapi "github.com/cocofhu/grasp/plugins/projects/workspaces/api"
-	changesapi "github.com/cocofhu/grasp/plugins/projects/workspaces/api/changes"
 	"github.com/cocofhu/grasp/plugins/storage/blob"
 )
 
@@ -48,7 +46,6 @@ type Handlers struct {
 	AgentWorkspace   agentapi.Workspace
 	SharedAgent      agentapi.SharedSettings
 	Sbx              ports.Sandbox
-	Changes          changesapi.Reader
 	MCP              ports.MCP
 	Repositories     repositoryapi.Repositories
 	Conversation     ports.Conversation
@@ -64,8 +61,6 @@ type Handlers struct {
 	VNCPreview          func() bool
 	Audit               auditapi.Service
 	Credentials         credentialapi.Management
-	GitHubDevice        deviceapi.GitHubDeviceFlow
-	CodexDevice         deviceapi.CodexDeviceFlow
 	ModelConnections    modelconfigapi.Connections
 	ModelConfigurations modelconfigapi.Configurations
 	Onboarding          onboardingapi.Onboarding

@@ -145,8 +145,6 @@ func loadRuntime(host *registry.Host, boot config.Bootstrap, out services) (runt
 			Embedding:           out.Identity.Embedding,
 			Catalog:             out.Agent.Catalog,
 			Credentials:         out.Agent.Credentials,
-			GitHubDevice:        out.Agent.GitHubDevice,
-			CodexDevice:         out.Agent.CodexDevice,
 			Shared:              out.Agent.Shared,
 			ModelConnections:    out.Agent.ModelConnections,
 			ModelConfigurations: out.Agent.ModelConfigurations,
@@ -274,6 +272,9 @@ func loadFeatures(host *registry.Host, boot config.Bootstrap, out services, resu
 		if feature_workspace_changesOut.Observers == nil {
 			return fmt.Errorf("workspace-changes.Outputs.Observers is nil")
 		}
+		if registry.IsNil(feature_workspace_changesOut.Reader) {
+			return fmt.Errorf("workspace-changes.Outputs.Reader is nil")
+		}
 		feature_desktop_browserIn := feature_desktop_browser.Inputs{
 			Manager: result.Sandbox.Manager,
 			Bind:    result.Mcp.BindPreviewDesktop,
@@ -301,7 +302,6 @@ func loadFeatures(host *registry.Host, boot config.Bootstrap, out services, resu
 			VNCPreview: feature_desktop_browserOut.Browser,
 			Search:     feature_referenceOut.Search,
 			Artifacts:  feature_artifactOut.Service,
-			Changes:    feature_workspace_changesOut.Observers,
 		}); err != nil {
 			return fmt.Errorf("connect http: %w", err)
 		}
@@ -317,8 +317,12 @@ func loadFeatures(host *registry.Host, boot config.Bootstrap, out services, resu
 		routes.Usage.Ledger = out.Usage.Ledger
 		routes.Usage.Pricing = out.Identity.Pricing
 		routes.Agent.Catalog = out.Agent.Catalog
+		routes.Agent.GitHubDevice = out.Agent.GitHubDevice
+		routes.Agent.CodexDevice = out.Agent.CodexDevice
 		routes.Projects.Repositories = out.Projects.Repositories
 		routes.Conversation.PlatformStatus = out.Conversation.PlatformStatus
+		routes.WorkspaceChanges.Project = result.AgentLoop.Project
+		routes.WorkspaceChanges.Reader = feature_workspace_changesOut.Reader
 		routes.DesktopBrowser.Browser = feature_desktop_browserOut.Browser
 		return nil
 	})

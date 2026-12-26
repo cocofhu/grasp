@@ -134,6 +134,9 @@ func (*Handlers) WriteStatsError(c *gin.Context, err error) {
 	}
 }
 
+// APIErrorWriter shares the server's error format with plugin routes.
+func (*Handlers) APIErrorWriter() func(*gin.Context, error) { return writeError }
+
 func writeError(c *gin.Context, err error) {
 	writeErrorStatus(c, http.StatusInternalServerError, err)
 }

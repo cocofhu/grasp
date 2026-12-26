@@ -170,6 +170,9 @@ func loadFeatures(host *registry.Host, boot config.Bootstrap, out services, resu
 		if feature_workspace_changesOut.Observers == nil {
 			return fmt.Errorf("workspace-changes.Outputs.Observers is nil")
 		}
+		if registry.IsNil(feature_workspace_changesOut.Reader) {
+			return fmt.Errorf("workspace-changes.Outputs.Reader is nil")
+		}
 		feature_desktop_browserIn := feature_desktop_browser.Inputs{
 			Manager: result.inputs.For_feature_desktop_browser.Manager,
 			Bind:    result.inputs.For_feature_desktop_browser.Bind,

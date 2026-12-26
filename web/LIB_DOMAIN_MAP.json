@@ -85,7 +85,6 @@
       "conversationToolbarRegistry.ts",
       "embedChat.ts",
       "htmlPreviewHost.ts",
-      "previewFps.ts",
       "previewPickUrl.ts",
       "referenceDisplay.ts",
       "referenceDrag.ts",
@@ -144,6 +143,16 @@
       "reviewQuote.ts",
       "useReviewTextSelection.ts"
     ],
+    "plugins/desktop-browser/web/composables": [
+      "useDesktopAudio.ts",
+      "useDesktopControl.ts"
+    ],
+    "plugins/desktop-browser/web/lib/shared": [
+      "desktopAudio.ts",
+      "previewFps.ts",
+      "previewVncChannel.ts",
+      "vncReconnect.ts"
+    ],
     "plugins/identity/web/api": [
       "auth.ts",
       "settingsClient.ts",
@@ -180,10 +189,6 @@
     "plugins/sandbox/web/api": [
       "sandboxesClient.ts"
     ],
-    "plugins/sandbox/web/composables": [
-      "useDesktopAudio.ts",
-      "useDesktopControl.ts"
-    ],
     "plugins/sandbox/web/contracts": [
       "client.ts",
       "sandboxDisplayState.ts",
@@ -193,11 +198,6 @@
     "plugins/sandbox/web/lib/sandbox": [
       "sshConnect.ts",
       "useSandboxLog.ts"
-    ],
-    "plugins/sandbox/web/lib/shared": [
-      "desktopAudio.ts",
-      "previewVncChannel.ts",
-      "vncReconnect.ts"
     ],
     "web/src/lib/icons": [
       "catalog.ts",
@@ -292,10 +292,12 @@
     "plugins/artifact/web/lib/composables": 1,
     "plugins/artifact/web/lib/conversation": 6,
     "plugins/conversation/web/api": 5,
-    "plugins/conversation/web/contracts": 27,
+    "plugins/conversation/web/contracts": 26,
     "plugins/conversation/web/lib/chat": 7,
     "plugins/conversation/web/lib/conversation": 21,
     "plugins/conversation/web/lib/inbox": 7,
+    "plugins/desktop-browser/web/composables": 2,
+    "plugins/desktop-browser/web/lib/shared": 4,
     "plugins/identity/web/api": 3,
     "plugins/identity/web/contracts": 4,
     "plugins/identity/web/lib/shared": 1,
@@ -305,10 +307,8 @@
     "plugins/reference/web/contracts": 1,
     "plugins/reference/web/lib": 3,
     "plugins/sandbox/web/api": 1,
-    "plugins/sandbox/web/composables": 2,
     "plugins/sandbox/web/contracts": 4,
     "plugins/sandbox/web/lib/sandbox": 2,
-    "plugins/sandbox/web/lib/shared": 3,
     "web/src/lib/icons": 2,
     "web/src/lib/shared": 9,
     "web/src/plugins/api": 11,

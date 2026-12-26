@@ -9,7 +9,6 @@ import (
 	previewapi "github.com/cocofhu/grasp/plugins/agent-loop/preview/api"
 	agentapi "github.com/cocofhu/grasp/plugins/agent/catalog/api"
 	credentialapi "github.com/cocofhu/grasp/plugins/agent/credentials/api"
-	deviceapi "github.com/cocofhu/grasp/plugins/agent/credentials/api/device"
 	modelconfigapi "github.com/cocofhu/grasp/plugins/agent/modelconfig/api"
 	onboardingapi "github.com/cocofhu/grasp/plugins/agent/onboarding/api"
 	"github.com/cocofhu/grasp/plugins/agent/opencodecatalog"
@@ -28,8 +27,6 @@ import (
 	mcp "github.com/cocofhu/grasp/plugins/mcp/host"
 	exposure "github.com/cocofhu/grasp/plugins/preview-expose/api"
 	repositoryapi "github.com/cocofhu/grasp/plugins/projects/repositories/api"
-	changesapi "github.com/cocofhu/grasp/plugins/projects/workspaces/api/changes"
-	"github.com/cocofhu/grasp/plugins/projects/workspaces/api/changes/capture"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 	"github.com/cocofhu/grasp/plugins/storage/blob"
 )
@@ -50,8 +47,6 @@ type Inputs struct {
 	Embedding           shareapi.Embedding
 	Catalog             Catalog                  `cap:"agent.catalog"`
 	Credentials         credentialapi.Management `cap:"agent.credentials"`
-	GitHubDevice        deviceapi.GitHubDeviceFlow
-	CodexDevice         deviceapi.CodexDeviceFlow
 	Shared              agentapi.SharedSettings
 	ModelConnections    modelconfigapi.Connections
 	ModelConfigurations modelconfigapi.Configurations
@@ -80,7 +75,6 @@ func Register(env registry.Env, in Inputs) (Outputs, error) {
 		Notifications: in.Notifications, Issues: in.Issues,
 		Ping: in.Ping, Auth: auth, Settings: in.Settings, Audit: in.Audit, Installation: in.Installation, Embed: in.Embedding,
 		Agents: in.Catalog, AgentWorkspace: in.Catalog, SharedAgent: in.Shared, Credentials: in.Credentials,
-		GitHubDevice: in.GitHubDevice, CodexDevice: in.CodexDevice,
 		ModelConnections: in.ModelConnections, ModelConfigurations: in.ModelConfigurations,
 		Onboarding: in.Onboarding, OpenCodeCatalog: in.OpenCode,
 		Repositories: in.Repositories,
@@ -122,15 +116,10 @@ type Bindings struct {
 	VNCPreview interface{ Active() bool } `cap:"desktop-browser.service" optional:"true"`
 	Search     chatref.ReferenceSearcher  `optional:"true"`
 	Artifacts  attachments.Service        `cap:"artifact.service" optional:"true"`
-	Changes    *capture.Hooks             `optional:"true"`
 }
 
 func (o Outputs) Connect(in Bindings) error {
-	var reader changesapi.Reader
-	if in.Changes != nil {
-		reader = in.Changes.Reader
-	}
-	if err := o.Handlers.BindFeatures(in.Artifacts, reader, in.Search); err != nil {
+	if err := o.Handlers.BindFeatures(in.Artifacts, in.Search); err != nil {
 		return err
 	}
 	if in.VNCPreview != nil {
