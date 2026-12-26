@@ -6,7 +6,6 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { loadAppMessages } from '@/test/appMessages'
 import { i18n } from '@/plugins/api/shared/i18n'
 import { api as conversationApi } from '@plugins/conversation/web/contracts/client'
-import { api as identityApi } from '@plugins/identity/web/contracts/client'
 import { api as projectsApi } from '@plugins/projects/web/contracts/client'
 import type { Conversation } from '@/plugins/api/transport/apiTypes'
 import { useAuth } from '@/plugins/api/composables/useAuth'
@@ -33,7 +32,6 @@ const auth = useAuth()
 const tree = useProjects()
 
 function renderSandbox() {
-  vi.spyOn(identityApi, 'sshGateway').mockResolvedValue({ enabled: false })
   const conversationActions = { close: vi.fn(), remove: vi.fn() }
   const wrapper = mount(sandboxInfoToolbarEntry.component, {
     props: { session: source, busy: false, paused: false, waking: false, conversationActions },

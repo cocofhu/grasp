@@ -181,7 +181,7 @@
       "settings": {
         "sandbox_memory_mb": "只对新建沙箱生效。自定义内存至少为 1024 MiB。Docker 和 Kubernetes 受网关上限约束，E2B 的值须与所选模板一致。浏览器、Docker 和构建共用这份内存，超出可能触发 OOM。设置 GRASP_SANDBOX_MEMORY_MB 后页面只读。",
         "agent_idle_timeout_minutes": "助手长时间没有活动时尝试恢复。",
-        "sandbox_idle_ttl_minutes": "回合结束且没有排队请求时开始计时。网页 IDE、预览和普通终端不影响计时。通过 SSH 网关连接本地 IDE 时暂停回收，最后一个连接断开或租约过期后重新计时。到期后保存环境并释放资源，下次使用时恢复。可在沙箱信息中开启「项目沙箱保持运行」，对共用此沙箱的所有会话生效。",
+        "sandbox_idle_ttl_minutes": "回合结束且没有排队请求时开始计时。网页 IDE、预览和普通终端不影响计时。存在外部连接时暂停回收，最后一个连接断开或租约过期后重新计时。到期后保存环境并释放资源，下次使用时恢复。可在沙箱信息中开启「项目沙箱保持运行」，对共用此沙箱的所有会话生效。",
         "max_sandboxes": "每个项目最多使用一个活动沙箱。"
       },
       "units": {
@@ -236,7 +236,7 @@
     },
     "sshKeys": {
       "title": "SSH 公钥",
-      "subtitle": "登记公钥后，可以用本地 VS Code、Cursor 或终端通过 SSH 连接沙箱。公钥只保存在 Grasp，不会写入沙箱。",
+      "subtitle": "管理账号的 SSH 公钥。公钥只保存在 Grasp，不会写入沙箱。",
       "add": "添加公钥",
       "name": "名称",
       "namePlaceholder": "留空则使用公钥末尾的注释",
@@ -250,10 +250,7 @@
       "neverUsed": "尚未使用",
       "delete": "删除",
       "deleteTitle": "删除公钥",
-      "deleteBody": "删除后，使用「{name}」的 SSH 连接会立即断开。",
-      "gatewayOff": "管理员尚未开启 SSH 网关，登记的公钥暂时无法使用。",
-      "adminsOnly": "SSH 网关只对管理员开放。",
-      "howTo": "在 会话顶部点击信息图标，可以复制 SSH 命令，或一键用 VS Code / Cursor 打开沙箱。",
+      "deleteBody": "删除「{name}」后，使用这把公钥的 SSH 连接会立即断开。",
       "saved": "公钥已添加",
       "deleted": "公钥已删除"
     }

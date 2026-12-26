@@ -1,4 +1,5 @@
-package sshaccess
+// Package api describes the endpoint published by the SSH listener.
+package api
 
 // Info is the connection data users need for the SSH gateway.
 type Info struct {

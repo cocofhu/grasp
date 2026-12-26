@@ -12,21 +12,24 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/gin-gonic/gin"
 	"golang.org/x/crypto/ssh"
 
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/plugins/http/handlers"
+	"github.com/cocofhu/grasp/plugins/http/mount"
 	identity "github.com/cocofhu/grasp/plugins/identity/accounts"
 	"github.com/cocofhu/grasp/plugins/identity/accounts/authtest"
 	auth "github.com/cocofhu/grasp/plugins/identity/accounts/httpapi"
 	config "github.com/cocofhu/grasp/plugins/identity/settings"
-	"github.com/cocofhu/grasp/plugins/sandbox/api/sshaccess"
+	gatewayapi "github.com/cocofhu/grasp/plugins/ssh-gateway/api"
+	routes_ssh_gateway "github.com/cocofhu/grasp/plugins/ssh-gateway/routes"
 	"github.com/cocofhu/grasp/plugins/storage/blob"
 )
 
-type gatewayState struct{ info *sshaccess.Info }
+type gatewayState struct{ info *gatewayapi.Info }
 
-func (g gatewayState) Info() *sshaccess.Info { return g.info }
+func (g gatewayState) Info() *gatewayapi.Info { return g.info }
 
 type blobReadFailureStore struct{ blob.Store }
 type blobReadFailure struct{}
@@ -36,6 +39,30 @@ func (blobReadFailure) Close() error             { return nil }
 
 func (blobReadFailureStore) Open(context.Context, blob.Ref) (io.ReadCloser, blob.Meta, error) {
 	return blobReadFailure{}, blob.Meta{Name: "voice.mp3", MimeType: "audio/mpeg"}, nil
+}
+
+func loginBlobSSHContract(t *testing.T, srv *httptest.Server, username, password string) *http.Cookie {
+	t.Helper()
+	body := strings.NewReader(`{"username":"` + username + `","password":"` + password + `"}`)
+	resp, err := srv.Client().Post(srv.URL+"/api/auth/login", "application/json", body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		if err := resp.Body.Close(); err != nil {
+			t.Error(err)
+		}
+	}()
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("fixture login: %d", resp.StatusCode)
+	}
+	for _, cookie := range resp.Cookies() {
+		if cookie.Name == auth.CookieName {
+			return cookie
+		}
+	}
+	t.Fatal("fixture login did not return a session")
+	return nil
 }
 
 func TestBlobAndSSHGatewayHTTPContract(t *testing.T) {
@@ -73,33 +100,19 @@ func TestBlobAndSSHGatewayHTTPContract(t *testing.T) {
 	}
 	audioPath := "/api/blobs/" + ref.ID()
 	h := &handlers.Handlers{Auth: auth.NewHTTP(identity.NewAuth(db, getConfig).Ports), Blobs: store, SSHKeys: keys}
+	gateway := &gatewayState{}
 	start := func() *httptest.Server {
-		srv := httptest.NewServer(RouteInputs{}.Router(h, nil))
+		// Exercise the complete wire contract even when the current product omits SSH.
+		r := gin.New()
+		api, _ := registerSessionAPI(r, h)
+		routes_ssh_gateway.Mount(mount.Groups{API: api}, h, routes_ssh_gateway.Inputs{Gateway: gateway})
+		srv := httptest.NewServer(r)
 		t.Cleanup(srv.Close)
 		return srv
 	}
 	srv := start()
-	login := func(username string) *http.Cookie {
-		t.Helper()
-		body := strings.NewReader(`{"username":"` + username + `","password":"` + password + `"}`)
-		resp, err := srv.Client().Post(srv.URL+"/api/auth/login", "application/json", body)
-		if err != nil {
-			t.Fatal(err)
-		}
-		defer resp.Body.Close()
-		if resp.StatusCode != http.StatusOK {
-			t.Fatalf("fixture login: %d", resp.StatusCode)
-		}
-		for _, cookie := range resp.Cookies() {
-			if cookie.Name == auth.CookieName {
-				return cookie
-			}
-		}
-		t.Fatal("fixture login did not return a session")
-		return nil
-	}
-	reader := login("reader")
-	admin := login("admin")
+	reader := loginBlobSSHContract(t, srv, "reader", password)
+	admin := loginBlobSSHContract(t, srv, "admin", password)
 	snapshot := newHTTPContractSnapshot(t, "blob_ssh_http_contract.json")
 	record := func(name, method, path string, cookie *http.Cookie, headers map[string]string, status int) {
 		t.Helper()
@@ -112,10 +125,10 @@ func TestBlobAndSSHGatewayHTTPContract(t *testing.T) {
 
 	recordBlobReadContracts(record, audioPath, reader, crossSite)
 	srv.Close()
-	info := &sshaccess.Info{
+	info := &gatewayapi.Info{
 		PublicHost: "ssh.example.test", PublicPort: 2222, HostKeyFingerprint: "SHA256:fixture", AdminsOnly: true,
 	}
-	h.SSHGateway = gatewayState{info}
+	gateway.info = info
 	h.Blobs = nil
 	srv = start()
 	record("ssh_enabled_regular", http.MethodGet, sshPath, reader, nil, http.StatusOK)

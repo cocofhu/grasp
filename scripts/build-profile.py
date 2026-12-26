@@ -20,6 +20,7 @@ FIXTURES = {
     "web-without-artifact-with-reference": "cmd/gen-plugins/testdata/web-without-artifact-with-reference.yaml",
     "web-without-extensions": "internal/buildmanifest/testdata/web-without-extensions.yaml",
     "without-desktop-browser": "cmd/gen-plugins/testdata/without-desktop-browser.yaml",
+    "without-ssh-gateway": "cmd/gen-plugins/testdata/without-ssh-gateway.yaml",
     "without-page-harness": "cmd/gen-plugins/testdata/without-page-harness.yaml",
 }
 
@@ -96,8 +97,8 @@ def verify_binary(binary, product):
     symbols = run(binary.parent, "go", "tool", "nm", str(binary), capture=True)
     data = binary.read_bytes()
     if "ssh-gateway" not in product["Plugins"] and (
-            b"SSH-2.0-GraspGateway" in data or b"GRASP_SSH_GATEWAY_ENABLED" in data):
-        raise ValueError("SSH listener or settings linked without ssh-gateway")
+            b"SSH-2.0-GraspGateway" in data or b"GRASP_SSH_GATEWAY_ENABLED" in data or b"/ssh-gateway" in data):
+        raise ValueError("SSH listener, route or settings linked without ssh-gateway")
     if "reference" not in product["Plugins"] and ".SearchLaunchReferences" in symbols:
         raise ValueError("launch reference search linked without reference")
     if "conversation" not in product["Parts"].get("reference", []):
@@ -225,6 +226,11 @@ def compile_product(source, output, profile, verify):
                 code = chunk.read_bytes()
                 if any(path in code for path in (b"/embed/sessions/", b"/embed-api/", b"/embed-ticket")):
                     raise ValueError(f"embedded preview client bundled without page-harness: {chunk}")
+        if verify and "ssh-gateway" not in product["Plugins"]:
+            for chunk in (web / "dist").rglob("*.js"):
+                code = chunk.read_bytes()
+                if any(marker in code for marker in (b"/ssh-gateway", b"grasp.sandbox.localIde", b"ssh-remote+")):
+                    raise ValueError(f"SSH gateway client bundled without ssh-gateway: {chunk}")
         if verify and "desktop-browser" not in product["Plugins"]:
             for chunk in (web / "dist").rglob("*.js"):
                 code = chunk.read_bytes()

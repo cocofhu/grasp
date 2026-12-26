@@ -12,6 +12,8 @@
   },
   "packages": {
     ".": "root",
+    "api": "platform",
+    "routes": "http",
     "settings": "platform",
     "messages": "platform"
   }

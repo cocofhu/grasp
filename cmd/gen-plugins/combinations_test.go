@@ -86,7 +86,7 @@ func checkOptionalBindings(t *testing.T, root string, profile product) {
 
 	mounts := read("plugins/http/router/mounts_gen.go")
 	tools := read("plugins/mcp/host/tools_gen.go")
-	for _, name := range []string{"artifact", "reference", "workspace-changes", "desktop-browser", "page-harness", "web"} {
+	for _, name := range []string{"artifact", "reference", "workspace-changes", "ssh-gateway", "desktop-browser", "page-harness", "web"} {
 		owner, err := buildmanifest.ReadPlugin(root, name)
 		if err != nil {
 			t.Fatal(err)
@@ -103,16 +103,12 @@ func checkOptionalBindings(t *testing.T, root string, profile product) {
 	}
 
 	server := read("cmd/grasp/plugins_gen.go")
-	gateway := slices.Contains(profile.Plugins, "ssh-gateway")
-	if strings.Contains(server, "feature_ssh_gateway.Register") != gateway ||
-		strings.Contains(server, "plugins/ssh-gateway") != gateway {
-		t.Errorf("expected SSH listener registration and import present=%t", gateway)
-	}
 	if strings.Count(services, "pluginUsage.Register") != 1 || strings.Count(server, "out.Usage.Reporter") != 2 {
 		t.Error("expected a single usage service shared by Sandbox and Agent Loop")
 	}
 	browser := read("web/src/plugins/registry.generated.ts")
 	web := slices.Contains(profile.Plugins, "web")
+	checkSSHBindings(t, profile, server, browser, web)
 	desktop := slices.Contains(profile.Plugins, "desktop-browser")
 	if strings.Contains(server, "feature_desktop_browser.Register") != desktop ||
 		strings.Contains(browser, "plugins/desktop-browser/web/plugin'") != (web && desktop) {
@@ -124,5 +120,17 @@ func checkOptionalBindings(t *testing.T, root string, profile product) {
 			strings.Contains(browser, "plugins/reference/web/parts/"+source+"'") != (web && want) {
 			t.Errorf("reference/%s: expected server=%t, browser=%t", source, want, web && want)
 		}
+	}
+}
+
+func checkSSHBindings(t *testing.T, profile product, server, browser string, web bool) {
+	t.Helper()
+	gateway := slices.Contains(profile.Plugins, "ssh-gateway")
+	if strings.Contains(server, "feature_ssh_gateway.Register") != gateway ||
+		strings.Contains(server, "plugins/ssh-gateway") != gateway {
+		t.Errorf("expected SSH listener registration and import present=%t", gateway)
+	}
+	if strings.Contains(browser, "plugins/ssh-gateway/web/plugin'") != (web && gateway) {
+		t.Errorf("expected SSH Web contributions present=%t", web && gateway)
 	}
 }

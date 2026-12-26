@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, ref, useId, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { RouterLink } from 'vue-router'
+import { getFeatures } from '@/plugins/api/features'
 import ConversationActions from '@plugins/projects/web/contracts/ConversationActions.vue'
 import { fmtCost } from '@plugins/conversation/web/contracts/tokenAnalyticsShared'
 import Icon from '@/components/ui/Icon.vue'
@@ -14,11 +14,8 @@ import { fmtTokenCount } from '@plugins/conversation/web/contracts/tokenUsage'
 import { copyToClipboard } from '@/plugins/api/shared/copyToClipboard'
 import { formatBytes, relTime } from '@/plugins/api/shared/format'
 import { sessionRepos } from '@plugins/conversation/web/contracts/sessionRepos'
-import { sandboxDisplayState, sandboxLifecycle, type SandboxAction } from '../../contracts/sandboxDisplayState'
-import { SANDBOX_WORKSPACE } from '../../lib/sandbox/sshConnect'
-import { useSSHGateway } from '@plugins/identity/web/contracts/useSSHGateway'
+import { SANDBOX_WORKSPACE, sandboxDisplayState, sandboxLifecycle, type SandboxAction } from '../../contracts/sandboxDisplayState'
 import { formatRemaining } from './idleCountdown'
-import SandboxIdeMenu from './SandboxIdeMenu.vue'
 import SandboxTokenTooltip from './SandboxTokenTooltip.vue'
 
 const props = withDefaults(defineProps<{
@@ -44,7 +41,8 @@ const emit = defineEmits<{
 }>()
 
 const { t } = useI18n()
-const gateway = useSSHGateway()
+const connectors = getFeatures().widgets('sandbox.connect')
+const connectionLabels = getFeatures().widgets('sandbox.connections')
 
 const open = ref(false)
 const detailsOpen = ref(false)
@@ -124,23 +122,6 @@ const repoText = computed(() => {
   return branch ? `${names} · ${branch}` : names
 })
 
-const ssh = computed(() => gateway.info.value)
-const sshVisible = computed(() => !!ssh.value?.enabled && sandboxId.value > 0)
-const canUseSSH = computed(() => sshVisible.value && ssh.value?.allowed !== false && ssh.value?.hasKey === true)
-/** Why local IDE connections are unavailable right now, or '' when they work. */
-const ideBlocked = computed(() => {
-  switch (display.value.kind) {
-    case 'preparing':
-    case 'closing':
-    case 'closed':
-    case 'error':
-      return t(`pages.conversation.sandboxInfo.ide.unavailable.${display.value.kind}`)
-    default:
-      return ''
-  }
-})
-const ideWakes = computed(() => display.value.kind === 'paused' || display.value.kind === 'waking')
-
 const actionLabel = computed(() => display.value.action ? t(`pages.conversation.sandboxInfo.action.${display.value.action}`) : '')
 const actionIcon = computed(() => display.value.action === 'wake' ? 'play' : 'refresh')
 const webIdeUrl = computed(() => environmentRunning.value && props.session.sandbox?.hasCodeServer && sandboxId.value
@@ -201,7 +182,6 @@ async function show() {
   open.value = true
   now.value = Date.now()
   emit('refresh')
-  void gateway.load(true)
   tick = setInterval(() => { now.value = Date.now() }, 1000)
   refreshTimer = setInterval(() => emit('refresh'), REFRESH_MS)
   await nextTick()
@@ -227,10 +207,14 @@ function toggle() {
 function onDocPointer(e: Event) {
   const target = e.target as Node | null
   if (!target || trigger.value?.contains(target) || panel.value?.contains(target)) return
-  // IDE and usage popovers are teleported outside this panel.
+  // Widgets may teleport a picker or dialog outside this panel.
+  for (const control of panel.value?.querySelectorAll('[aria-controls]') ?? []) {
+    const popup = document.getElementById(control.getAttribute('aria-controls') || '')
+    if (popup?.contains(target)) return
+  }
   const el = target instanceof Element ? target : target.parentElement
   if (el?.closest(
-    '[data-testid="sandbox-ide-picker-panel"], [data-testid="sandbox-ide-details"], ' +
+    '[data-sandbox-info-overlay], ' +
     '[data-testid="sandbox-info-token-breakdown"], [data-testid="sandbox-info-task-value-breakdown"]',
   )) return
   hide()
@@ -336,21 +320,22 @@ function onIDELaunch() {
             {{ session.error || session.sandbox?.error }}
           </p>
 
-          <div v-if="sshVisible || webIdeUrl" class="sandbox-info-connect">
-            <div v-if="sshVisible && ssh" class="min-w-0" data-testid="sandbox-info-ide">
-              <p v-if="ssh.allowed === false" class="sandbox-info-note">{{ t('pages.conversation.sandboxInfo.ide.adminsOnly') }}</p>
-              <div v-else-if="!ssh.hasKey" class="sandbox-info-note flex flex-wrap items-center gap-x-2" data-testid="sandbox-info-no-key">
-                <span>{{ t('pages.conversation.sandboxInfo.ide.noKey') }}</span>
-                <RouterLink to="/settings/ssh-keys" class="sandbox-info-link" @click="hide()">{{ t('pages.conversation.sandboxInfo.ide.addKey') }}</RouterLink>
-              </div>
-              <SandboxIdeMenu v-else :sandbox-id="sandboxId" :info="ssh" :blocked="ideBlocked" @launch="onIDELaunch" />
-            </div>
+          <div class="sandbox-info-connect">
+            <template v-if="sandboxId > 0 && !readonly">
+              <component
+                v-for="item in connectors"
+                :is="item.component"
+                :key="item.id"
+                :sandbox-id="sandboxId"
+                :state="display.kind"
+                @launch="onIDELaunch"
+                @dismiss="hide()"
+              />
+            </template>
             <a v-if="webIdeUrl" :href="webIdeUrl" target="_blank" rel="noopener" class="sandbox-info-web-ide" data-testid="sandbox-info-web-ide">
               <Icon name="stage-ide" :size="14" aria-hidden="true" />{{ t('pages.conversation.sandboxInfo.webIde') }}
               <Icon name="arrow-right" :size="11" class="-rotate-45 text-txt3" aria-hidden="true" />
             </a>
-            <p v-if="canUseSSH && ideBlocked" class="sandbox-info-note basis-full" data-testid="sandbox-info-ide-blocked">{{ ideBlocked }}</p>
-            <p v-else-if="canUseSSH && ideWakes" class="sandbox-info-note basis-full">{{ t('pages.conversation.sandboxInfo.ide.pausedHint') }}</p>
           </div>
 
           <section v-if="showRuntimeStatus || keepAliveVisible || backupText" class="sandbox-info-runtime" data-testid="sandbox-info-lifecycle">
@@ -361,8 +346,8 @@ function onIDELaunch() {
                 </span>
                 <span class="text-right font-medium tabular-nums" data-testid="sandbox-info-reclaim">{{ reclaimText }}</span>
               </div>
-              <p v-if="lifecycle.connections" class="sandbox-info-note">
-                <span data-testid="sandbox-info-connections">{{ t('pages.conversation.sandboxInfo.ide.connections', lifecycle.connections) }}</span>
+              <p v-if="lifecycle.connections && connectionLabels.length" class="sandbox-info-note">
+                <component v-for="item in connectionLabels" :is="item.component" :key="item.id" :count="lifecycle.connections" />
                 <template v-if="lifecycle.reclaim === 'connected' && environmentRunning"> · {{ t('pages.conversation.sandboxInfo.lifecycle.afterDisconnect') }}</template>
               </p>
             </div>
@@ -535,6 +520,7 @@ function onIDELaunch() {
   display: inline-flex; align-items: center; gap: 6px; max-width: 52%;
   font-size: 11.5px; font-weight: 500; color: rgb(var(--c-txt2));
 }
+.sandbox-info-connect:empty { display: none; }
 .sandbox-info-connect { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin-top: 12px; }
 .sandbox-info-web-ide, .sandbox-info-details-toggle {
   display: inline-flex; align-items: center; gap: 5px; min-height: 28px;
@@ -575,8 +561,6 @@ function onIDELaunch() {
   font-size: 11.5px; line-height: 1.5;
   color: color-mix(in srgb, rgb(var(--c-txt3)), rgb(var(--c-txt2)) 45%);
 }
-.sandbox-info-link { font-size: 12px; color: rgb(var(--c-accent-2)); }
-.sandbox-info-link:hover { text-decoration: underline; }
 .sandbox-info-copy {
   display: inline-flex;
   width: 20px;

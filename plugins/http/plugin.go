@@ -23,7 +23,6 @@ import (
 	mcp "github.com/cocofhu/grasp/plugins/mcp/host"
 	previewapi "github.com/cocofhu/grasp/plugins/preview/api"
 	repositoryapi "github.com/cocofhu/grasp/plugins/projects/repositories/api"
-	"github.com/cocofhu/grasp/plugins/sandbox/api/sshaccess"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 	"github.com/cocofhu/grasp/plugins/storage/blob"
 )
@@ -108,7 +107,6 @@ func Register(env registry.Env, in Inputs) (Outputs, error) {
 
 // Bindings supplies the read ports used by shared session and embed endpoints.
 type Bindings struct {
-	SSHGateway sshaccess.Gateway          `optional:"true"`
 	VNCPreview interface{ Active() bool } `cap:"desktop-browser.service" optional:"true"`
 	Artifacts  handlers.SessionArtifacts  `cap:"artifact.service" optional:"true"`
 }
@@ -117,7 +115,6 @@ func (o Outputs) Connect(in Bindings) error {
 	if err := o.Handlers.BindFeatures(in.Artifacts); err != nil {
 		return err
 	}
-	o.Handlers.SSHGateway = in.SSHGateway
 	if in.VNCPreview != nil {
 		o.Handlers.VNCPreview = in.VNCPreview.Active
 	}

@@ -55,7 +55,7 @@ sandbox-gateway/                  独立发布的 Runner、Runtime 和连接协�
 | [agent](../../plugins/agent/README.md) | Agent 目录、凭据、模型绑定与工具授权 |
 | [projects](../../plugins/projects/README.md) | 仓库、项目、多仓工作区与独立快照 |
 | [sandbox](../../plugins/sandbox/README.md) | 共享沙箱、网关、运行时和恢复 |
-| [ssh-gateway](../../plugins/ssh-gateway/README.md) | 本地 IDE 和终端的 SSH 监听、验证与连接清理 |
+| [ssh-gateway](../../plugins/ssh-gateway/README.md) | SSH 监听、接入验证、状态接口和本地 IDE 入口 |
 | [conversation](../../plugins/conversation/README.md) | 会话、消息、队列、租约、回执和事件 |
 | [redis](../../plugins/redis/README.md) | 可选的跨节点通知与轮询 |
 | [agent-loop](../../plugins/agent-loop/README.md) | 轮次执行、任务交接与会话分配查询 |
@@ -80,7 +80,7 @@ sandbox-gateway/                  独立发布的 Runner、Runtime 和连接协�
 | development | 19 | 15 | 有 | 会话、产物 | 有 | 无 |
 | minimal | 13 | 6 | 无 | 无 | 无 | 无 |
 
-`full`、`development` 和 `headless` 选择 Desktop Browser 和 SSH Gateway。`minimal` 保留账户公钥管理，移除 SSH 监听器及其配置。`minimal` 和[无桌面测试清单](../../cmd/gen-plugins/testdata/without-desktop-browser.yaml)保留应用预览，移除桌面服务和六个入口。
+`full`、`development` 和 `headless` 选择 Desktop Browser 和 SSH Gateway。`minimal` 和[仅移除 SSH 网关的测试清单](../../cmd/gen-plugins/testdata/without-ssh-gateway.yaml)保留账户公钥管理、内置终端和浏览器 IDE，移除 SSH 监听器、配置、状态路由、OpenAPI 操作及配套页面组件。`minimal` 和[无桌面测试清单](../../cmd/gen-plugins/testdata/without-desktop-browser.yaml)保留应用预览，移除桌面服务和六个入口。
 
 四个产品默认包含 [Page Harness](../../plugins/page-harness/README.md)，它与 Web 可以独立裁剪。[无工具栏的测试清单](../../cmd/gen-plugins/testdata/without-page-harness.yaml) 保留 Web 和预览代理。[产品选择](../../internal/buildmanifest/manifest.go) 将 Web 与 Page Harness 同时入选的结果写入 [Gin 挂载表](../../plugins/http/router/mounts_gen.go) 和[浏览器清单](../../web/src/plugins/selection.generated.ts)。只有此时才装配 Page Harness 的 `embed` 部分，挂载嵌入路由、发布嵌入页并为直接预览申请聊天抽屉票据。新库随该部分创建 `embed_tickets` 和 `embed_sessions` 两张表。单独选中 Page Harness 时，取点只在预览页显示元素路径。
 
@@ -246,7 +246,7 @@ func Mount(g mount.Groups, in Inputs) {
 
 需要在全部构造完成后接收项目插件能力的插件，可定义 `type Bindings struct { ... }` 和 `func (o Outputs) Connect(in Bindings) error`。完整服务器会执行所有连接，独立项目装配也会执行已选项目扩展的连接并传递错误。独立装配使用节点替身，不启动节点服务。`grasp init` 只打开基础服务。`Connect` 必须用 `Outputs` 值接收器，指针接收器可替换已校验的字段，生成时会被拒绝。连接阶段只能把依赖交给已创建的服务，不应发布新的输出或发起业务请求。误用 `Inputs` 提前请求晚期能力会在生成时失败。缺少声明、类型不匹配和重复提供同样会阻止生成。
 
-[生成器](../../cmd/gen-plugins/transport.go) 按实际调用检查 `Mount` 与 `Bind` 的参数类型，以及 `Bind` 返回值能否赋给 `[]tool.Tool`。可以使用实际传入的宿主所实现的窄接口。由 [MCP.Connect](../../plugins/mcp/plugin.go) 接收 Agent Loop 的会话授权来源，工具整批安装成功后才能调用。项目服务和 SSH 状态确定后，宿主向 [HTTP](../../plugins/http/handlers/runtime.go) 一次交付 `handlers.Runtime`。必需依赖通过校验后才能构建路由。
+[生成器](../../cmd/gen-plugins/transport.go) 按实际调用检查 `Mount` 与 `Bind` 的参数类型，以及 `Bind` 返回值能否赋给 `[]tool.Tool`。可以使用实际传入的宿主所实现的窄接口。由 [MCP.Connect](../../plugins/mcp/plugin.go) 接收 Agent Loop 的会话授权来源，工具整批安装成功后才能调用。项目服务确定后，宿主向 [HTTP](../../plugins/http/handlers/runtime.go) 一次交付 `handlers.Runtime`。必需依赖通过校验后才能构建路由。
 
 [Agent Loop](../../plugins/agent-loop/project.go) 在 `Connect` 校验引用、交付与工作区观察器，再由 `Project.Open` 连接工作区、沙箱与会话。宿主依次恢复沙箱和会话索引，然后打开预览，最后对外提供服务。连接失败会中止启动，避免以部分装配的状态处理请求。
 

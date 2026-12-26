@@ -17,6 +17,7 @@ import (
 	"github.com/cocofhu/grasp/plugins/identity/accounts/api/sshkey"
 	auditapi "github.com/cocofhu/grasp/plugins/identity/audit/api"
 	"github.com/cocofhu/grasp/plugins/sandbox/api/sshaccess"
+	gatewayapi "github.com/cocofhu/grasp/plugins/ssh-gateway/api"
 	"github.com/cocofhu/grasp/plugins/ssh-gateway/settings"
 	sshgateway "github.com/cocofhu/grasp/plugins/ssh-gateway/ssh"
 )
@@ -28,14 +29,28 @@ type Inputs struct {
 }
 
 type Outputs struct {
-	Gateway sshaccess.Gateway
+	Gateway gatewayapi.Gateway
 }
 
 type gateway struct {
-	current atomic.Pointer[sshaccess.Info]
+	current atomic.Pointer[gatewayapi.Info]
+	decode  func(any) error
 }
 
-func (g *gateway) Info() *sshaccess.Info { return g.current.Load() }
+func (g *gateway) Info() *gatewayapi.Info {
+	endpoint := g.current.Load()
+	if endpoint == nil {
+		return nil
+	}
+	// Advertise the bound endpoint, but use the same live policy as key authorization.
+	cfg, err := settings.Load(g.decode)
+	if err != nil {
+		return nil
+	}
+	info := *endpoint
+	info.AdminsOnly = cfg.AdminsOnly
+	return &info
+}
 
 // Register validates the selected plugin before any workers start. Sessions
 // become available only after the sandbox service has opened.
@@ -44,16 +59,16 @@ func Register(env registry.Env, in Inputs) (Outputs, error) {
 	if err != nil {
 		return Outputs{}, err
 	}
-	g := &gateway{}
+	g := &gateway{decode: env.DecodeConfig}
 	if cfg.Enabled {
 		env.OnStart(func(ctx context.Context) (lifecycle.Stop, error) {
-			return g.start(ctx, cfg, in, env.DecodeConfig)
+			return g.start(ctx, cfg, in)
 		})
 	}
 	return Outputs{Gateway: g}, nil
 }
 
-func (g *gateway) start(ctx context.Context, cfg settings.Config, in Inputs, decode func(any) error) (lifecycle.Stop, error) {
+func (g *gateway) start(ctx context.Context, cfg settings.Config, in Inputs) (lifecycle.Stop, error) {
 	sessions := in.Sessions()
 	if registry.IsNil(sessions) {
 		return nil, errors.New("SSH gateway requires open sandbox sessions")
@@ -61,7 +76,7 @@ func (g *gateway) start(ctx context.Context, cfg settings.Config, in Inputs, dec
 	srv, err := sshgateway.New(sshgateway.Options{
 		HostKeyPath: cfg.HostKeyPath, MaxConns: cfg.MaxConns, MaxConnsPerSandbox: cfg.MaxConnsPerSandbox,
 		Connected: projectSSHAudit(sessions.AuthorizeSSH, in.Audit),
-	}, authorization{in.Keys, decode}, sessions)
+	}, authorization{in.Keys, g.decode}, sessions)
 	if err != nil {
 		return nil, err
 	}
@@ -72,7 +87,7 @@ func (g *gateway) start(ctx context.Context, cfg settings.Config, in Inputs, dec
 		return nil, err
 	}
 	in.Keys.SetRevokeHook(func(fp string) { srv.DisconnectFingerprint(fp) })
-	info := &sshaccess.Info{PublicHost: cfg.PublicHost, PublicPort: cfg.PublicPort,
+	info := &gatewayapi.Info{PublicHost: cfg.PublicHost, PublicPort: cfg.PublicPort,
 		HostKeyFingerprint: srv.HostKeyFingerprint(), AdminsOnly: cfg.AdminsOnly}
 	g.current.Store(info)
 	done := make(chan struct{})

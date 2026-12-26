@@ -196,30 +196,6 @@
           "lastModelHint": "模型回合结束且队列为空时，开始空闲计时",
           "backup": "最近保存"
         },
-        "ide": {
-          "connections": "{n} 个本地 IDE 连接",
-          "pausedHint": "沙箱已暂停，连接时会自动唤醒；唤醒可能需要几十秒。",
-          "command": "SSH 命令",
-          "commandHint": "不需要任何配置，可直接在终端运行",
-          "config": "可选：SSH 主机别名",
-          "hostKey": "网关主机指纹",
-          "noKey": "先登记 SSH 公钥，才能从本地连接",
-          "addKey": "登记公钥",
-          "adminsOnly": "SSH 连接只对管理员开放",
-          "unavailable": {
-            "preparing": "环境准备好后才能连接",
-            "closed": "会话已关闭，不能再连接",
-            "error": "环境异常，暂时不能连接",
-            "closing": "会话关闭中，暂时不能连接"
-          },
-          "sshConnect": "SSH 连接",
-          "cnEdition": "中国版",
-          "info": "SSH 连接信息",
-          "user": "用户名",
-          "host": "主机",
-          "port": "端口",
-          "path": "项目目录"
-        },
         "details": {
           "title": "基本信息",
           "totalTokens": "累计 Token",

@@ -5,21 +5,16 @@ import { createMemoryHistory, createRouter } from 'vue-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import pages from '@/locales/zh-CN/pages.json'
 import common from '@/locales/zh-CN/common.json'
-import type { Conversation, ConversationTaskInfo, SSHGatewayInfo } from '@/plugins/api/transport/apiTypes'
+import type { Conversation, ConversationTaskInfo } from '@/plugins/api/transport/apiTypes'
 import { api } from '@plugins/conversation/web/contracts/client'
-import { resetSSHGatewayForTest } from '@plugins/identity/web/contracts/useSSHGateway'
+import * as features from '@/plugins/api/features'
 import SandboxInfoButton from './SandboxInfoButton.vue'
 
-const gatewayInfo = vi.hoisted(() => ({ value: { enabled: false } as SSHGatewayInfo }))
+const gatewayInfo = vi.hoisted(() => ({ value: { enabled: false } as Record<string, unknown> }))
 const taskInfo = vi.hoisted(() => ({ value: undefined as ConversationTaskInfo | undefined }))
 vi.mock('@plugins/conversation/web/contracts/client', () => ({
   api: {
     getConversationTaskInfo: vi.fn(async () => taskInfo.value),
-  },
-}))
-vi.mock('@plugins/identity/web/contracts/client', () => ({
-  api: {
-    sshGateway: vi.fn(async () => gatewayInfo.value),
   },
 }))
 vi.mock('@plugins/sandbox/web/contracts/client', () => ({
@@ -77,7 +72,7 @@ function q(testId: string) {
 
 beforeEach(() => {
   vi.clearAllMocks()
-  resetSSHGatewayForTest()
+  vi.stubGlobal('fetch', vi.fn(async () => Response.json(gatewayInfo.value)))
   gatewayInfo.value = { enabled: false }
   taskInfo.value = {
     usage: { total: 0, inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0, reported: false, incomplete: false },
@@ -87,6 +82,8 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  vi.restoreAllMocks()
+  vi.unstubAllGlobals()
   while (mounted.length) mounted.pop()!.unmount()
   document.body.innerHTML = ''
 })
@@ -213,6 +210,23 @@ describe('SandboxInfoButton', () => {
     expect(q('sandbox-info-keep-alive')).toBeNull()
   })
 
+  it('keeps the browser IDE and shared controls independent of connection widgets', async () => {
+    vi.spyOn(features, 'getFeatures').mockReturnValue({ ...features.getFeatures(), widgets: () => [] })
+    const wrapper = await render()
+    await openPanel(wrapper)
+    expect(q('sandbox-info-web-ide')!.getAttribute('href')).toBe('/sandbox/12/?folder=/root/workspace')
+    expect(q('sandbox-info-keep-alive')).not.toBeNull()
+    expect(q('sandbox-info-ide')).toBeNull()
+    expect(fetch).not.toHaveBeenCalled()
+  })
+
+  it('does not request a signed-in connection from a read-only panel', async () => {
+    const wrapper = await render({ readonly: true })
+    await openPanel(wrapper)
+    expect(q('sandbox-info-ide')).toBeNull()
+    expect(fetch).not.toHaveBeenCalled()
+  })
+
   it('offers wake for a paused sandbox and wakes it when an IDE link is used', async () => {
     gatewayInfo.value = { enabled: true, host: 'ssh.example.com', port: 2222, allowed: true, hasKey: true, hostKeyFingerprint: 'SHA256:abc' }
     const wrapper = await render({ paused: true })
@@ -334,7 +348,6 @@ describe('SandboxInfoButton', () => {
     mounted.pop()
     document.body.innerHTML = ''
 
-    resetSSHGatewayForTest()
     gatewayInfo.value = { enabled: true, port: 2222, allowed: false, hasKey: true }
     wrapper = await render()
     let panel = await openPanel(wrapper)
@@ -343,7 +356,6 @@ describe('SandboxInfoButton', () => {
     mounted.pop()
     document.body.innerHTML = ''
 
-    resetSSHGatewayForTest()
     gatewayInfo.value = { enabled: true, port: 2222, allowed: true, hasKey: true }
     wrapper = await render({ session: session({ status: 'closed', backupAt: new Date().toISOString(), backupSize: 2048 }) })
     panel = await openPanel(wrapper)

@@ -4,13 +4,14 @@ import (
 	"crypto/ed25519"
 	"crypto/rand"
 	"fmt"
+	"io"
 	"net"
 	"testing"
 
 	"golang.org/x/crypto/ssh"
 )
 
-// StartEchoSSHD answers every exec with "sandbox:<command>".
+// StartEchoSSHD echoes shell input and answers every exec with "sandbox:<command>".
 func StartEchoSSHD(t *testing.T, cfg *ssh.ServerConfig) string {
 	t.Helper()
 	_, priv, _ := ed25519.GenerateKey(rand.Reader)
@@ -51,6 +52,11 @@ func serveEchoChannel(ch ssh.Channel, reqs <-chan *ssh.Request) {
 	defer func() { _ = ch.Close() }()
 	const requestExec = "exec"
 	for req := range reqs {
+		if req.Type == "shell" {
+			_ = req.Reply(true, nil)
+			_, _ = io.Copy(ch, ch)
+			return
+		}
 		if req.Type != requestExec {
 			_ = req.Reply(true, nil)
 			continue

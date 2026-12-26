@@ -20,6 +20,7 @@ import (
 	auditapi "github.com/cocofhu/grasp/plugins/identity/audit/api"
 	"github.com/cocofhu/grasp/plugins/sandbox/api/sshaccess"
 	sandboxrecord "github.com/cocofhu/grasp/plugins/sandbox/records/api/record"
+	gatewayapi "github.com/cocofhu/grasp/plugins/ssh-gateway/api"
 	"github.com/cocofhu/grasp/plugins/ssh-gateway/settings"
 	sshgateway "github.com/cocofhu/grasp/plugins/ssh-gateway/ssh"
 )
@@ -31,7 +32,7 @@ type testKeys struct {
 
 func (k *testKeys) SetRevokeHook(fn func(string)) { k.revoke = fn }
 
-func registerGateway(t *testing.T, cfg settings.Config, in Inputs) (*registry.Host, sshaccess.Gateway) {
+func registerGateway(t *testing.T, cfg settings.Config, in Inputs) (*registry.Host, gatewayapi.Gateway) {
 	t.Helper()
 	host := registry.NewConfiguredHost(func(name string, dst any) error {
 		if name != "ssh-gateway" {

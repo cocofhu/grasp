@@ -4,13 +4,13 @@ import { createI18n } from 'vue-i18n'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import pages from '@/locales/zh-CN/pages.json'
 import common from '@/locales/zh-CN/common.json'
-import type { SSHGatewayInfo, UserSSHKey } from '@/plugins/api/transport/apiTypes'
-import { resetSSHGatewayForTest } from '../contracts/useSSHGateway'
+import type { UserSSHKey } from '@/plugins/api/transport/apiTypes'
+import * as features from '@/plugins/api/features'
 import SSHKeysView from './SSHKeysView.vue'
 
 const state = vi.hoisted(() => ({
   keys: [] as UserSSHKey[],
-  gateway: { enabled: true, allowed: true } as SSHGatewayInfo,
+  gateway: { enabled: true, allowed: true } as { enabled: boolean; allowed?: boolean },
   addError: '' as string,
   listError: '' as string,
 }))
@@ -18,7 +18,6 @@ const toasts = vi.hoisted(() => [] as string[])
 
 vi.mock('@plugins/identity/web/contracts/client', () => ({
   api: {
-    sshGateway: vi.fn(async () => state.gateway),
     listSSHKeys: vi.fn(async () => {
       if (state.listError) throw new Error(state.listError)
       return { keys: state.keys }
@@ -48,7 +47,7 @@ async function render() {
 }
 
 beforeEach(() => {
-  resetSSHGatewayForTest()
+  vi.stubGlobal('fetch', vi.fn(async () => Response.json(state.gateway)))
   state.keys = [{ id: 1, name: 'laptop', publicKey: 'ssh-ed25519 AAAA', fingerprint: 'SHA256:old', createdAt: '2026-11-20T10:00:00Z' }]
   state.gateway = { enabled: true, allowed: true }
   state.addError = ''
@@ -58,10 +57,25 @@ beforeEach(() => {
 
 afterEach(() => {
   while (mounted.length) mounted.pop()!.unmount()
+  vi.restoreAllMocks()
+  vi.unstubAllGlobals()
   document.body.innerHTML = ''
 })
 
 describe('SSHKeysView', () => {
+  it('manages keys without loading gateway status when there is no contribution', async () => {
+    vi.spyOn(features, 'getFeatures').mockReturnValue({ ...features.getFeatures(), widgets: () => [] })
+    const wrapper = await render()
+    expect(wrapper.get('[data-testid="ssh-key-row"]').text()).toContain('SHA256:old')
+    expect(wrapper.find('[data-testid="ssh-keys-gateway-notice"]').exists()).toBe(false)
+    expect(wrapper.text()).not.toContain('VS Code')
+    await wrapper.get('[data-testid="ssh-keys-public-key"]').setValue('ssh-ed25519 BBBB')
+    await wrapper.get('[data-testid="ssh-keys-form"]').trigger('submit')
+    await flushPromises()
+    expect(wrapper.findAll('[data-testid="ssh-key-row"]')).toHaveLength(2)
+    expect(fetch).not.toHaveBeenCalled()
+  })
+
   it('lists keys, adds one and deletes one', async () => {
     const wrapper = await render()
     expect(wrapper.findAll('[data-testid="ssh-key-row"]')).toHaveLength(1)
@@ -103,7 +117,6 @@ describe('SSHKeysView', () => {
     wrapper.unmount()
     mounted.pop()
 
-    resetSSHGatewayForTest()
     state.gateway = { enabled: true, allowed: false }
     state.listError = 'boom'
     wrapper = await render()

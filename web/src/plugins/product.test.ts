@@ -13,6 +13,10 @@ it('assembles selected plugins without a browser and resolves every label in bot
     expect(ui.plugins).toEqual([])
     return
   }
+  expect(ui.pages.some(page => page.path === '/settings/ssh-keys')).toBe(true)
+  for (const target of ['identity.sshKeys', 'sandbox.connect', 'sandbox.connections']) {
+    expect(ui.widgets(target).some(item => item.id.startsWith('ssh-gateway.'))).toBe(browserEntries.has('ssh-gateway'))
+  }
   expect(!!ui.desktop).toBe(browserEntries.has('desktop-browser'))
   expect(ui.home).toBeTruthy()
   expect(ui.session?.me).toBeTypeOf('function')
@@ -26,6 +30,7 @@ it('assembles selected plugins without a browser and resolves every label in bot
       artifact: ['pages.product', 'pages.plan', 'pages.reactArtifactStage', 'common.artifactLabels', 'errors.artifact_record_not_found'],
       reference: ['common.referenceDrop', 'errors.github_rate_limited'],
       agent: ['common.routing', 'common.effort', 'pages.installation.credentials', 'pages.installation.sharedAgent', 'pages.settingsOverview.modelStatus'],
+      'ssh-gateway': ['pages.sshKeys.gatewayOff', 'pages.sshKeys.adminsOnly', 'pages.sshKeys.howTo', 'pages.conversation.sandboxInfo.ide'],
       'desktop-browser': ['pages.appPreview.desktop', 'pages.appPreview.novnc', 'pages.sandboxConsole.tabs.computer'],
       sandbox: ['pages.conversation.sandboxInfo', 'pages.sandboxStage.fixedIdeTitle', 'pages.sandboxStage.terminalMissing'],
       conversation: ['shell.statusMetrics', 'shell.notifications'],

@@ -6,6 +6,8 @@ import (
 	"crypto/rand"
 	"fmt"
 	"net"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"strings"
 	"testing"
@@ -18,7 +20,6 @@ import (
 	"github.com/cocofhu/grasp/internal/databasetest/objecttest"
 	"github.com/cocofhu/grasp/internal/plugintest"
 	"github.com/cocofhu/grasp/kernel/lifecycle"
-	"github.com/cocofhu/grasp/plugins/identity/accounts/authtest"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway/sandboxtest"
 	"github.com/cocofhu/grasp/plugins/sandbox/records/api/sandboxstate"
 	sandboxschema "github.com/cocofhu/grasp/plugins/sandbox/records/schema"
@@ -42,7 +43,7 @@ func TestCompiledSSHGatewaySelection(t *testing.T) {
 		if err == nil || !strings.Contains(err.Error(), "plugins.ssh-gateway.listen") {
 			t.Fatalf("invalid SSH configuration accepted: %v", err)
 		}
-	} else if err != nil || core.Http.Handlers.SSHGateway != nil {
+	} else if err != nil || core == nil {
 		t.Fatalf("removed gateway affected the product: %v", err)
 	}
 }
@@ -53,6 +54,7 @@ func TestSSHGatewayEndToEndThroughSandboxService(t *testing.T) {
 	plugintest.Requires(t, "ssh-gateway")
 	cfg := compiledServiceConfig(t)
 	gw := startCompiledSSHGateway(t, cfg)
+	gw.access.checkTools(t)
 	keys := gw.core.Identity.Service.SSHKeys
 
 	cli := gw.connect(t)
@@ -71,6 +73,9 @@ func TestSSHGatewayEndToEndThroughSandboxService(t *testing.T) {
 	}
 	config.StoreConfig(live)
 	gw.assertDenied(t, "live admin restriction ignored")
+	if info := gw.access.status(t); !info.Enabled || !info.AdminsOnly || info.Allowed || !info.HasKey {
+		t.Fatalf("status ignored live admin restriction: %+v", info)
+	}
 	config.StoreConfig(cfg)
 
 	cli = gw.connect(t)
@@ -78,7 +83,7 @@ func TestSSHGatewayEndToEndThroughSandboxService(t *testing.T) {
 		t.Fatal(err)
 	}
 	gw.stop(t)
-	if gw.core.Http.Handlers.SSHGateway.Info() != nil || gw.project.sandboxes.ExternalSessions(gw.sandboxID) != 0 {
+	if gw.access.status(t).Enabled || gw.project.sandboxes.ExternalSessions(gw.sandboxID) != 0 {
 		t.Fatal("stop returned before unpublishing and releasing SSH")
 	}
 	gw.assertDisconnected(t, cli, "shutdown")
@@ -92,6 +97,7 @@ type compiledSSHGateway struct {
 	core      *installationServices
 	project   *projectServices
 	sandboxID uint
+	access    sandboxAccess
 	addr      string
 	section   string
 	client    *ssh.ClientConfig
@@ -128,7 +134,9 @@ func startCompiledSSHGateway(t *testing.T, cfg *config.Config) *compiledSSHGatew
 	config.StoreConfig(cfg)
 
 	core := openPreviewInstallation(t, cfg)
-	project, id := openSSHSandbox(t, core, cfg)
+	project, access := openSSHSandbox(t, core, cfg)
+	id := access.sandbox.ID
+	access.checkOffline(t)
 	_, priv, err := ed25519.GenerateKey(rand.Reader)
 	if err != nil {
 		t.Fatal(err)
@@ -144,7 +152,7 @@ func startCompiledSSHGateway(t *testing.T, cfg *config.Config) *compiledSSHGatew
 	}
 
 	gw := &compiledSSHGateway{
-		core: core, project: project, sandboxID: id, addr: addr, section: section, keyID: stored.ID, publicKey: line,
+		core: core, project: project, access: access, sandboxID: id, addr: addr, section: section, keyID: stored.ID, publicKey: line,
 		client: &ssh.ClientConfig{
 			User: fmt.Sprintf("sbx-%d", id), Auth: []ssh.AuthMethod{ssh.PublicKeys(signer)},
 			HostKeyCallback: ssh.FixedHostKey(host.PublicKey()), Timeout: 5 * time.Second,
@@ -154,35 +162,44 @@ func startCompiledSSHGateway(t *testing.T, cfg *config.Config) *compiledSSHGatew
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { gw.stop(t) })
-	if info := core.Http.Handlers.SSHGateway.Info(); info == nil || info.PublicPort != port || info.HostKeyFingerprint != ssh.FingerprintSHA256(host.PublicKey()) {
+	info := access.status(t)
+	if !info.Enabled || !info.Allowed || !info.HasKey || info.Port != port || info.HostKeyFingerprint != ssh.FingerprintSHA256(host.PublicKey()) {
 		t.Fatalf("published endpoint: %+v", info)
 	}
 	return gw
 }
 
-func openSSHSandbox(t *testing.T, core *installationServices, cfg *config.Config) (*projectServices, uint) {
+func openSSHSandbox(t *testing.T, core *installationServices, cfg *config.Config) (*projectServices, sandboxAccess) {
 	t.Helper()
 	fg := sandboxtest.New(t)
 	project := openPreviewTestProject(t, core, fg)
 	runtime := project.httpRuntime(cfg, lifecycle.NewCoordinator(shutdownHTTPTimeout), core.Identity.Service.SSHKeys)
-	if _, err := core.Http.Router(runtime); err != nil {
+	router, err := core.Http.Router(runtime)
+	if err != nil {
 		t.Fatal(err)
 	}
+	server := httptest.NewServer(router)
+	t.Cleanup(server.Close)
+	ide := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = fmt.Fprint(w, r.URL.Path, "?folder=", r.URL.Query().Get("folder"))
+	}))
+	t.Cleanup(ide.Close)
 	db := core.Storage.DB
 	row := sandboxschema.Sandbox{
 		ProjectID: "project", ProjectOwner: "alice", Name: sandboxtest.LocalID("project-sandbox"),
-		Status: sandboxstate.SandboxStatusRunning, Token: "project-token", SupportsACP: true,
+		Status: sandboxstate.SandboxStatusRunning, Token: "project-token", SupportsACP: true, SupportsIDE: true,
 	}
 	if err := db.Create(&row).Error; err != nil {
 		t.Fatal(err)
 	}
 	fg.Seed(row.Name)
 	fg.SetEndpoints(row.Name, map[string]string{
-		"session": "127.0.0.1:34567",
+		"session": ide.Listener.Addr().String(),
+		"ide":     ide.Listener.Addr().String(),
 		"ssh":     sandboxtest.StartEchoSSHD(t, &ssh.ServerConfig{NoClientAuth: true}),
 	})
-	authtest.SeedAccount(t, db, "alice", "fixture-password", false)
-	return project, row.ID
+	host := &sandboxTestServer{core: core, server: server, sandbox: row}
+	return project, sandboxAccess{host, host.login(t, "alice")}
 }
 
 func (gw *compiledSSHGateway) stop(t *testing.T) {

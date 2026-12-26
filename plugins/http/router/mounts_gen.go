@@ -15,6 +15,7 @@ import (
 	routes_projects "github.com/cocofhu/grasp/plugins/projects/routes"
 	routes_reference "github.com/cocofhu/grasp/plugins/reference/routes"
 	routes_sandbox "github.com/cocofhu/grasp/plugins/sandbox/routes"
+	routes_ssh_gateway "github.com/cocofhu/grasp/plugins/ssh-gateway/routes"
 	routes_usage "github.com/cocofhu/grasp/plugins/usage/routes"
 	routes_web "github.com/cocofhu/grasp/plugins/web/routes"
 	routes_workspace_changes "github.com/cocofhu/grasp/plugins/workspace-changes/routes"
@@ -30,6 +31,7 @@ type RouteInputs struct {
 	Artifact         routes_artifact.Inputs
 	Reference        routes_reference.Inputs
 	WorkspaceChanges routes_workspace_changes.Inputs
+	SshGateway       routes_ssh_gateway.Inputs
 	DesktopBrowser   routes_desktop_browser.Inputs
 }
 
@@ -44,6 +46,7 @@ func mountRoutes(groups func(string) mount.Groups, h *handlers.Handlers, inputs 
 	routes_artifact.Mount(groups("artifact"), h, inputs.Artifact)
 	routes_reference.Mount(groups("reference").WithParts("conversation", "github", "artifact"), h, inputs.Reference)
 	routes_workspace_changes.Mount(groups("workspace-changes"), h, inputs.WorkspaceChanges)
+	routes_ssh_gateway.Mount(groups("ssh-gateway"), h, inputs.SshGateway)
 	routes_desktop_browser.Mount(groups("desktop-browser"), h, inputs.DesktopBrowser)
 	routes_page_harness.Mount(groups("page-harness").WithParts("embed"), h)
 	routes_web.Mount(groups("web"), h)

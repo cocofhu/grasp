@@ -34,5 +34,6 @@ export const browserEntries: ReadonlyMap<string, readonly string[]> = new Map([
   ['artifact', []],
   ['reference', ['conversation', 'github', 'artifact']],
   ['workspace-changes', []],
+  ['ssh-gateway', []],
   ['desktop-browser', []],
 ])
