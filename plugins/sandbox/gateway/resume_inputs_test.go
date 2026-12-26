@@ -14,6 +14,7 @@ import (
 	"time"
 
 	hostingapi "github.com/cocofhu/grasp/plugins/code-hosting/api"
+	sandboxschema "github.com/cocofhu/grasp/plugins/sandbox/records/schema"
 )
 
 func TestResumeRechecksOwnerAfterPreparingInputs(t *testing.T) {
@@ -29,22 +30,38 @@ func TestResumeRechecksOwnerAfterPreparingInputs(t *testing.T) {
 	store := testBundles(t, localID("saved"))
 	mgr := NewManager(fixtureRunnerClient(srv.URL, ""), ManagerOptions{InstallationID: testInstallationID, InjectStore: store, InjectAdvertise: func() string { return "http://control" }, Runtime: NewRuntimeBundle(runtimePath)})
 	lost := errors.New("lease lost")
-	check := func(context.Context) error { return lost }
+	check := func(context.Context) error {
+		var row sandboxschema.Sandbox
+		if err := store.db.First(&row).Error; err != nil || len(row.WorkspaceLeases.Bundles) != 1 {
+			t.Fatalf("expected one published grant before checking the writer: %v", err)
+		}
+		return lost
+	}
 	if _, err := mgr.ResumePreparedChecked(t.Context(), localID("saved"), Spec{}.ForProject(), check); !errors.Is(err, lost) {
 		t.Fatalf("prepared: %v", err)
 	}
+	store.assertNoGrants(t)
 	if _, err := mgr.ResumeChecked(t.Context(), localID("saved"), check); !errors.Is(err, lost) {
 		t.Fatalf("resume: %v", err)
 	}
 	store.assertNoGrants(t)
 }
 
-func TestColdResumeRebuildsConfigurationGitAndRuntimeInputs(t *testing.T) {
-	store := testBundles(t, localID("retained"))
+func coldResumeSpec(t *testing.T) Spec {
+	t.Helper()
 	home := t.TempDir()
 	if err := os.WriteFile(filepath.Join(home, "mcp.json"), []byte(`{"mcpServers":{"current":{"url":"http://current/mcp"}}}`), 0600); err != nil {
 		t.Fatal(err)
 	}
+	return Spec{
+		ConfigHome: home, ConfigRoot: "/root/.codex", WorkspaceDir: "/new/profile/workspace",
+		Env:            map[string]string{"AGENT_PROVIDER": "codex", "CONFIG_ROOT": "/root/.codex", "WORKSPACE_DIR": "/new/profile/workspace"},
+		GitCredentials: []hostingapi.GitCredential{{ID: "selected", Kind: hostingapi.CredentialGitHubHTTPS, Secret: "fresh-private-token"}},
+	}
+}
+
+func TestColdResumeRebuildsConfigurationGitAndRuntimeInputs(t *testing.T) {
+	store := testBundles(t, localID("retained"))
 	runtimePath := filepath.Join(t.TempDir(), "runtime.tgz")
 	runtimeData := writeRuntime(t, runtimePath, testVersion('b'), 2)
 	started := 0
@@ -75,7 +92,7 @@ func TestColdResumeRebuildsConfigurationGitAndRuntimeInputs(t *testing.T) {
 	}))
 	defer server.Close()
 	mgr := NewManager(fixtureRunnerClient(server.URL, ""), ManagerOptions{InstallationID: testInstallationID, WorkspaceDir: "/different/default", InjectStore: store, InjectAdvertise: func() string { return "http://control" }, Runtime: NewRuntimeBundle(runtimePath), CreateTimeout: time.Second})
-	sb, err := mgr.ResumePrepared(context.Background(), localID("retained"), Spec{ConfigHome: home, ConfigRoot: "/root/.codex", WorkspaceDir: "/new/profile/workspace", Env: map[string]string{"AGENT_PROVIDER": "codex", "CONFIG_ROOT": "/root/.codex", "WORKSPACE_DIR": "/new/profile/workspace"}, GitCredentials: []hostingapi.GitCredential{{ID: "selected", Kind: hostingapi.CredentialGitHubHTTPS, Secret: "fresh-private-token"}}})
+	sb, err := mgr.ResumePrepared(context.Background(), localID("retained"), coldResumeSpec(t))
 	if err != nil || started != 1 || sb.WorkspaceDir != "/original/workspace" || sb.ConfigRoot != "/root/.codex" {
 		t.Fatalf("restored=%+v starts=%d err=%v", sb, started, err)
 	}
@@ -88,6 +105,9 @@ func TestColdResumeRebuildsConfigurationGitAndRuntimeInputs(t *testing.T) {
 
 func checkResumeBundles(t *testing.T, store *bundleFixture, opts GWStartOptions, runtimeData []byte) []string {
 	t.Helper()
+	if opts.RestoreEnv["SANDBOX_INJECT_HEADERS"] != opts.RuntimeHeaders {
+		t.Error("cold-start runtime and injected bundles have different download headers")
+	}
 	var published []string
 	token := strings.TrimPrefix(opts.RuntimeHeaders, "Authorization: Bearer ")
 	for part := range strings.SplitSeq(opts.RestoreEnv["SANDBOX_INJECT"], ",") {

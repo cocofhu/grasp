@@ -83,7 +83,8 @@ func (m *Manager) ResumePreparedChecked(ctx context.Context, id string, spec Spe
 		BootstrapScript: bootstrap, RuntimeURL: plan.runtimeURL, RuntimeHeaders: plan.headers,
 		RestoreEnv: env, ReplaceEnvKeys: keys,
 	}); err != nil {
-		m.inputs.revoke(ctx, plan.grant)
+		// The gateway may already be recreating the guest. Its original
+		// inputs must remain downloadable even if the reply was lost.
 		return nil, fmt.Errorf("prepare cold sandbox resume: %w", err)
 	}
 	sb, err := m.WaitForRunning(ctx, id)
@@ -126,7 +127,7 @@ func (m *Manager) ResumeChecked(ctx context.Context, id string, check func(conte
 		if err := m.gw.StartPrepared(ctx, id, GWStartOptions{
 			BootstrapScript: bootstrap, RuntimeURL: plan.runtimeURL, RuntimeHeaders: plan.headers,
 		}); err != nil {
-			m.inputs.revoke(ctx, plan.grant)
+			// As with create, an unacknowledged start may need the grant until expiry.
 			return nil, fmt.Errorf("prepare sandbox resume: %w", err)
 		}
 	} else if err := check(ctx); err != nil {

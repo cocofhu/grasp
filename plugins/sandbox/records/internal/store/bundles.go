@@ -113,7 +113,11 @@ func (s *Bundles) commit(ctx context.Context, owner *sandboxschema.Sandbox, nonc
 			row.WorkspaceLeases.Bundles = make(map[string]sandboxrecord.BundleGrant)
 		}
 		row.WorkspaceLeases.Bundles[nonce] = grant
-		return tx.Model(&row).Select("workspace_leases").UpdateColumns(&row).Error
+		result := tx.Model(&row).Select("workspace_leases").UpdateColumns(&row)
+		if result.Error == nil && result.RowsAffected != 1 {
+			return errBundleUnavailable
+		}
+		return result.Error
 	})
 }
 

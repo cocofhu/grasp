@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"crypto/sha256"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -243,4 +244,40 @@ func concurrentGrants(t *testing.T, dsn string) {
 	}
 	rejectDownload(t, a, first.Refs[0], first.Token)
 	checkDownload(t, a, download{second.Refs[0], second.Token}, version(0))
+}
+
+// A trigger can suppress a row update without returning a SQL error.
+func TestBundlePublishRequiresGrantUpdate(t *testing.T) {
+	t.Run("SQLite", func(t *testing.T) { skippedGrantUpdate(t, "") })
+	t.Run("PostgreSQL", func(t *testing.T) { skippedGrantUpdate(t, databasetest.PostgresDSN(t)) })
+}
+
+func skippedGrantUpdate(t *testing.T, dsn string) {
+	dir, endpoint := t.TempDir(), testEndpoint(t)
+	a, _ := replica(t, dir, endpoint, dsn)
+	b, _ := replica(t, dir, endpoint, dsn)
+	seedOwner(t, a, "reserved")
+	previous := []sandboxrecord.BundleSet{publish(t, a, version(0)), publish(t, a, version(1))}
+
+	db := a.records.db.For(t.Context())
+	trigger := `CREATE TRIGGER skip_grant BEFORE UPDATE OF workspace_leases ON sandboxes
+		BEGIN SELECT RAISE(IGNORE); END`
+	if dsn != "" {
+		if err := db.Exec(`CREATE FUNCTION skip_grant() RETURNS trigger LANGUAGE plpgsql
+			AS $$ BEGIN RETURN NULL; END; $$`).Error; err != nil {
+			t.Fatal(err)
+		}
+		trigger = `CREATE TRIGGER skip_grant BEFORE UPDATE OF workspace_leases ON sandboxes
+			FOR EACH ROW EXECUTE FUNCTION skip_grant()`
+	}
+	if err := db.Exec(trigger).Error; err != nil {
+		t.Fatal(err)
+	}
+	set, err := a.Publish(t.Context(), "reserved", time.Minute, version(2), version(3))
+	if !errors.Is(err, errBundleUnavailable) || set.Grant != "" || set.Token != "" || len(set.Refs) != 0 {
+		t.Errorf("skipped grant update returned %d references, err %v", len(set.Refs), err)
+	}
+	for i, prev := range previous {
+		checkDownload(t, b, download{prev.Refs[0], prev.Token}, version(i))
+	}
 }

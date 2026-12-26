@@ -40,7 +40,7 @@ correlation name. Its owner is empty, so it has no project access and is
 excluded from user inventories. It consumes a slot until the startup
 reconciler confirms that the exact guest is gone.
 
-[Bootstrap grants](internal/store/bundles.go) share the resident lease row and its primary clock. Publishing commits a set of exact digests and sizes after every [object](internal/store/bundle_objects.go) has been verified. The project, owner and allocation secret remain bound when the gateway replaces the reservation name. A retry rotates the secret. Grants neither block workspace operations nor advance the allocation heartbeat.
+[Bootstrap grants](internal/store/bundles.go) share the resident lease row and its primary clock. Publishing commits a set of exact digests and sizes after every [object](internal/store/bundle_objects.go) has been verified. The publisher returns references only after the grant update affects exactly one resident and the transaction commits. The project, owner and allocation secret remain bound when the gateway replaces the reservation name. A retry rotates the secret. Grants neither block workspace operations nor advance the allocation heartbeat.
 
 The installation's bootstrap prefix groups content by the next half-hour boundary after grant expiry. No live grant points into a retired group. Sweeps can safely retry deletes after a crash, including uploads whose SQL publication failed. Revoking a grant leaves other readers of the same object intact.
 
