@@ -15,6 +15,13 @@ import (
 	"github.com/cocofhu/grasp/plugins/sandbox/settings"
 )
 
+func closeDirectClient(t *testing.T, client *GatewayClient) {
+	t.Helper()
+	if err := client.Close(); err != nil {
+		t.Errorf("close gateway client: %v", err)
+	}
+}
+
 func TestDirectControlKeepsRuntimeRegistrationSeparate(t *testing.T) {
 	key := strings.Repeat("k", 40)
 	peer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -31,7 +38,7 @@ func TestDirectControlKeepsRuntimeRegistrationSeparate(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer client.Close()
+	defer closeDirectClient(t, client)
 	if err = client.CheckCreate(t.Context(), "kubernetes"); err != nil {
 		t.Fatal("direct control unavailable", err)
 	}
@@ -74,7 +81,7 @@ func TestControlConfigurationErrorsIdentifyPoolOnly(t *testing.T) {
 			}}
 			g, err := NewConfiguredGatewayClient(cfg)
 			if err == nil {
-				_ = g.Close()
+				closeDirectClient(t, g)
 				t.Fatal("accepted invalid pool")
 			}
 			if !strings.Contains(err.Error(), "second") || strings.Contains(err.Error(), secret) || strings.Contains(err.Error(), env) || strings.Contains(err.Error(), cfg.Runners[0].APIKey) {
@@ -122,7 +129,7 @@ func TestControlFailureDoesNotLeakOrRedirect(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer g.Close()
+	defer closeDirectClient(t, g)
 	ctx := t.Context()
 	labels := map[string]string{gatewayBindingLabel: "sibling"}
 	_, createErr := g.Create(ctx, GWCreateRequest{PoolID: "owner", Labels: labels})

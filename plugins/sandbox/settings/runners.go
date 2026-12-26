@@ -43,11 +43,16 @@ type PreviewConnection struct {
 
 var runnerIDPattern = regexp.MustCompile(`^[a-z][a-z0-9-]{0,31}$`)
 
+const (
+	schemeHTTP  = "http"
+	schemeHTTPS = "https"
+)
+
 // A control endpoint is an origin, never a template for request paths.
 // Do not include the supplied URL in diagnostics, even when parsing fails.
 func validControlURL(raw string) bool {
 	u, err := url.Parse(raw)
-	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Hostname() == "" ||
+	if err != nil || (u.Scheme != schemeHTTP && u.Scheme != schemeHTTPS) || u.Hostname() == "" ||
 		u.User != nil || strings.ContainsAny(raw, "?#%") || strings.HasSuffix(u.Host, ":") ||
 		(u.Path != "" && u.Path != "/") {
 		return false
@@ -79,7 +84,7 @@ func (c SandboxConfig) ValidateRunners() error {
 		if !validControlURL(pool.ControlURL) {
 			return fmt.Errorf("runner %q requires an HTTP(S) origin in control_url", pool.ID)
 		}
-		if pool.CAFile != "" && !strings.HasPrefix(pool.ControlURL, "https://") {
+		if pool.CAFile != "" && !strings.HasPrefix(pool.ControlURL, schemeHTTPS+"://") {
 			return fmt.Errorf("runner %q ca_file requires HTTPS", pool.ID)
 		}
 		if (pool.APIKey == "") == (pool.APIKeyEnv == "") || strings.ContainsAny(pool.APIKey+pool.APIKeyEnv, "\r\n\t ") || strings.Contains(pool.APIKeyEnv, "=") {

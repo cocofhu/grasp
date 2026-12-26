@@ -136,13 +136,38 @@ func TestAuthorizedProjectPools(t *testing.T) {
 		InjectStore: gateway.NewBundleStore(), InjectAdvertise: func() string { return public.URL },
 	})
 	svc := New(sandboxtest.ResidentStores(newTestDB(t)), mgr, nil, nil, Options{BridgeReady: bridgeAlwaysReady}, nil)
-	settled := make(chan uint, 2)
+	names := startPoolProjects(t, ctx, svc, public.URL, e2b, k8s)
+	checkProjectPoolBindings(t, ctx, mgr, names, k8s, e2b)
+
+	cfg.DefaultRunner = e2b.cfg.ID
+	next := projectPoolClient(t, cfg)
+	checkSwitchedDefault(t, ctx, next, names, k8s, e2b)
+
+	before := len(k8s.calls()) + len(e2b.calls())
+	checkRejectedPoolRequests(t, ctx, svc, next, names[k8s])
+
+	// A valid certificate for the sibling is not trusted on either route.
+	cfg.Runners[0].CAFile, cfg.Runners[1].CAFile = cfg.Runners[1].CAFile, cfg.Runners[0].CAFile
+	wrong := projectPoolClient(t, cfg)
+	for _, p := range []*projectPool{k8s, e2b} {
+		if _, err := wrong.Get(ctx, names[p]); err == nil || strings.Contains(err.Error(), os.Getenv(p.cfg.APIKeyEnv)) {
+			t.Fatal("incorrect trust or credential disclosure")
+		}
+	}
+	if before != len(k8s.calls())+len(e2b.calls()) {
+		t.Fatal("invalid selection or trust reached a gateway")
+	}
+}
+
+func startPoolProjects(t *testing.T, ctx context.Context, svc *Service, publicURL string, pools ...*projectPool) map[*projectPool]string {
+	t.Helper()
+	settled := make(chan uint, len(pools))
 	svc.SetConversationSandboxRecoveredHook(func(id uint) { settled <- id })
 
 	// Start both projects through one service with the same default. Neither
 	// guest connects until both allocations are in flight.
 	projects := map[*projectPool]uint{}
-	for _, p := range []*projectPool{e2b, k8s} {
+	for _, p := range pools {
 		row, err := svc.ProjectSandboxInPool(ctx, "alice", "project-"+p.cfg.ID, nil, p.cfg.ID)
 		if err != nil {
 			t.Fatal(err)
@@ -159,7 +184,7 @@ func TestAuthorizedProjectPools(t *testing.T) {
 	}
 	for p := range projects {
 		go func() {
-			_ = p.guest.Run(ctx, []string{public.URL}, func(life context.Context, _ net.Listener) { <-life.Done() }, nil)
+			_ = p.guest.Run(ctx, []string{publicURL}, func(life context.Context, _ net.Listener) { <-life.Done() }, nil)
 		}()
 	}
 	for range projects {
@@ -177,8 +202,13 @@ func TestAuthorizedProjectPools(t *testing.T) {
 		}
 		names[p] = row.Name
 	}
+	return names
+}
+
+func checkProjectPoolBindings(t *testing.T, ctx context.Context, mgr *gateway.Manager, names map[*projectPool]string, k8s, e2b *projectPool) {
+	t.Helper()
 	for _, p := range []*projectPool{k8s, e2b} {
-		sb, err := g.Get(ctx, names[p])
+		sb, err := mgr.Gateway().Get(ctx, names[p])
 		if err != nil || sb.RuntimeBinding != p.guest.Binding() {
 			t.Fatal("misrouted get", err)
 		}
@@ -189,10 +219,11 @@ func TestAuthorizedProjectPools(t *testing.T) {
 			t.Fatal("misrouted resume", err)
 		}
 	}
+}
 
-	cfg.DefaultRunner = e2b.cfg.ID
-	next := projectPoolClient(t, cfg)
-	for _, p := range []*projectPool{k8s, e2b} {
+func checkSwitchedDefault(t *testing.T, ctx context.Context, next *gateway.GatewayClient, names map[*projectPool]string, pools ...*projectPool) {
+	t.Helper()
+	for _, p := range pools {
 		before := len(p.calls())
 		sb, err := next.Get(ctx, names[p])
 		if err != nil || sb.RuntimeBinding != p.guest.Binding() {
@@ -207,8 +238,10 @@ func TestAuthorizedProjectPools(t *testing.T) {
 			t.Fatalf("unexpected calls to %s: %v", p.cfg.ID, calls)
 		}
 	}
+}
 
-	before := len(k8s.calls()) + len(e2b.calls())
+func checkRejectedPoolRequests(t *testing.T, ctx context.Context, svc *Service, next *gateway.GatewayClient, eastName string) {
+	t.Helper()
 	for _, pool := range []string{"", "absent", "west"} {
 		if _, err := svc.ProjectSandboxInPool(ctx, "alice", "project-east", nil, pool); err == nil {
 			t.Fatal("accepted mismatched pool", pool)
@@ -217,23 +250,11 @@ func TestAuthorizedProjectPools(t *testing.T) {
 	if _, err := svc.ProjectSandboxInPool(ctx, "alice", "new", nil, "unknown"); err == nil {
 		t.Fatal("unknown pool allocated")
 	}
-	unknown := strings.Replace(names[k8s], "gw_east_", "gw_unknown_", 1)
+	unknown := strings.Replace(eastName, "gw_east_", "gw_unknown_", 1)
 	if _, err := next.Get(ctx, unknown); err == nil {
 		t.Fatal("unknown pool queried")
 	}
 	if err := next.StartPrepared(ctx, unknown, gateway.GWStartOptions{}); err == nil {
 		t.Fatal("unknown pool resumed")
-	}
-
-	// A valid certificate for the sibling is not trusted on either route.
-	cfg.Runners[0].CAFile, cfg.Runners[1].CAFile = cfg.Runners[1].CAFile, cfg.Runners[0].CAFile
-	wrong := projectPoolClient(t, cfg)
-	for _, p := range []*projectPool{k8s, e2b} {
-		if _, err := wrong.Get(ctx, names[p]); err == nil || strings.Contains(err.Error(), os.Getenv(p.cfg.APIKeyEnv)) {
-			t.Fatal("incorrect trust or credential disclosure")
-		}
-	}
-	if before != len(k8s.calls())+len(e2b.calls()) {
-		t.Fatal("invalid selection or trust reached a gateway")
 	}
 }
