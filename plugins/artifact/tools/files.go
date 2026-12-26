@@ -82,20 +82,17 @@ func decodeLocalFile(args map[string]any, send bool) (localFileInput, bool) {
 	return in, strings.TrimSpace(in.path) != ""
 }
 
-func (a artifactActions) fileTool(name toolapi.ToolName) toolapi.Handler {
+func (a Inputs) fileTool(name toolapi.ToolName) toolapi.Handler {
 	return func(ctx context.Context, c toolapi.Invocation) (string, bool) {
-		access, err := a.ArtifactAccess(c.SessionID, c.Token)
-		if err != nil {
-			return err.Error(), true
-		}
-		files := access.Files
-		if files == nil {
+		files := a.Files
+		if c.Restricted || files == nil {
 			return "file delivery is unavailable", true
 		}
 		args := c.Arguments
 		ctx, cancel := context.WithTimeout(ctx, 5*time.Minute)
 		defer cancel()
 		var file toolregistry.DeliveredFile
+		var err error
 		switch name {
 		case "upload_file_artifact", "send_file":
 			in, valid := decodeLocalFile(args, name == "send_file")
@@ -112,10 +109,10 @@ func (a artifactActions) fileTool(name toolapi.ToolName) toolapi.Handler {
 			if !valid {
 				return "send_artifact requires an artifact_id string and optional positive integer revision and string caption", true
 			}
-			if access.Store == nil {
+			if a.Store == nil {
 				return "artifact metadata is unavailable", true
 			}
-			sessionID, ok, lookupErr := access.Store.ArtifactSession(ctx, in.id)
+			sessionID, ok, lookupErr := a.Store.ArtifactSession(ctx, in.id)
 			if lookupErr != nil {
 				return "send_artifact failed: artifact storage unavailable", true
 			}

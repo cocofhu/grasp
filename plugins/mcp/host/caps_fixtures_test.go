@@ -7,6 +7,7 @@ import (
 	grantsapi "github.com/cocofhu/grasp/plugins/agent/api/grants"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/attachments"
 	toolregistry "github.com/cocofhu/grasp/plugins/mcp/api"
+	"github.com/cocofhu/grasp/plugins/mcp/toolregtest"
 )
 
 var (
@@ -55,14 +56,20 @@ func newToolHost(store toolregistry.ArtifactStore) *Host {
 }
 
 func newToolHostWithHistory(store toolregistry.ArtifactStore, reader *conversationHistoryFake) *Host {
+	return newToolHostWithProviders(store, &testFileTools{}, reader)
+}
+
+func newFileHost(store toolregistry.ArtifactStore, files toolregistry.ArtifactFiles) *Host {
+	return newToolHostWithProviders(store, files, &conversationHistoryFake{})
+}
+
+func newToolHostWithProviders(store toolregistry.ArtifactStore, files toolregistry.ArtifactFiles, reader *conversationHistoryFake) *Host {
 	h := NewTransport()
-	if store != nil {
-		h.BindArtifactStore(store)
-	}
 	inputs := h.ToolInputs()
 	if reader != nil {
 		inputs.Conversation.GetHistory = history.GetHistory(h.RequireSession, reader.ReadConversationHistory)
 	}
+	toolregtest.SetArtifacts(&inputs, store, files)
 	if err := h.InstallTools(inputs); err != nil {
 		panic(err)
 	}

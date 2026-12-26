@@ -13,18 +13,17 @@ import (
 
 	"github.com/cocofhu/grasp/internal/databasetest"
 	apperr "github.com/cocofhu/grasp/kernel/errors"
-	"github.com/cocofhu/grasp/kernel/registry"
 	toolapi "github.com/cocofhu/grasp/plugins/agent/api/tool"
-	"github.com/cocofhu/grasp/plugins/artifact"
+	artifactcodes "github.com/cocofhu/grasp/plugins/artifact/api/errcodes"
 	"github.com/cocofhu/grasp/plugins/artifact/artifacttest"
 	"github.com/cocofhu/grasp/plugins/artifact/httpapi"
+	"github.com/cocofhu/grasp/plugins/artifact/internal/delivery"
 	"github.com/cocofhu/grasp/plugins/artifact/tools"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/attachments"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
 	conversation "github.com/cocofhu/grasp/plugins/conversation/records/api/storage"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 	transport "github.com/cocofhu/grasp/plugins/http/artifacts"
-	toolregistry "github.com/cocofhu/grasp/plugins/mcp/api"
 	"github.com/cocofhu/grasp/plugins/storage/filestore"
 )
 
@@ -183,23 +182,16 @@ func TestPinArchivedVersionSurvivesMissingLiveFile(t *testing.T) {
 
 func TestSendArchivedVersionSurvivesMissingLiveFile(t *testing.T) {
 	db, id := missingLiveFile(t)
-	sessions := conversation.NewRecords(db)
-	out, err := artifact.Register(registry.Env{}, artifact.Inputs{
-		DB: db, ArtifactPins: sessions, ArtifactSessions: sessions.ArtifactSessions, LockSession: func(context.Context, string) error { return nil },
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
 	reply := &archivedReply{}
-	files := out.Provider.Delivery(attachments.DeliveryOptions{
+	module := artifacttest.New(t, db, 0)
+	files := module.Store.NewDelivery(attachments.DeliveryOptions{
 		Replies: reply,
 		CurrentTurn: func(context.Context, string) (attachments.Turn, error) {
 			return attachments.Turn{SessionID: "chat", TurnID: "turn"}, nil
 		},
-	})
-	host := artifactToolHost{toolregistry.ArtifactAccess{Store: out.Service, Files: files}}
+	}, delivery.Commit)
 	var send toolapi.Handler
-	for _, item := range tools.Bind(host) {
+	for _, item := range tools.Bind(tools.Inputs{Store: module.API(), Files: files}) {
 		if item.Name == "send_artifact" {
 			send = item.Call
 		}
@@ -213,8 +205,14 @@ func TestSendArchivedVersionSurvivesMissingLiveFile(t *testing.T) {
 	if msg, bad := invoke("other", 1); !bad || !strings.Contains(msg, "scope") {
 		t.Errorf("wrong session: %q", msg)
 	}
-	if _, bad := invoke("chat", 2); !bad {
-		t.Error("sent the missing live file")
+	if msg, bad := invoke("chat", 2); !bad || !strings.HasPrefix(msg, "send_artifact failed: ") || len(reply.files) != 0 {
+		t.Errorf("missing live file: %q, reply %+v", msg, reply.files)
+	}
+	for revision, code := range map[int]apperr.Code{2: artifactcodes.ArtifactFileUnavailable, 3: artifactcodes.ArtifactRecordNotFound} {
+		_, err := module.API().OpenFile(t.Context(), attachments.FileRef{ID: id, Revision: revision})
+		if !apperr.IsCode(err, code) {
+			t.Errorf("open revision %d: got %v, want %s", revision, err, code)
+		}
 	}
 	if msg, bad := invoke("chat", 1); bad || len(reply.files) != 1 || reply.files[0].ArtifactID != id || reply.files[0].Revision != 1 {
 		t.Errorf("send v1: %q, reply %+v", msg, reply.files)
@@ -242,16 +240,10 @@ func TestCanceledArtifactLookup(t *testing.T) {
 	}
 }
 
-type artifactToolHost struct{ access toolregistry.ArtifactAccess }
-
-func (h artifactToolHost) ArtifactAccess(string, string) (toolregistry.ArtifactAccess, error) {
-	return h.access, nil
-}
-
 func TestMCPListQueryError(t *testing.T) {
 	db := versionedArtifactDB(t)
 	var list, read toolapi.Handler
-	for _, item := range tools.Bind(artifactToolHost{toolregistry.ArtifactAccess{Store: artifacttest.New(t, db, 0).API()}}) {
+	for _, item := range tools.Bind(tools.Inputs{Store: artifacttest.New(t, db, 0).API()}) {
 		if item.Name == "list_artifacts" {
 			list = item.Call
 		} else if item.Name == "read_artifact" {

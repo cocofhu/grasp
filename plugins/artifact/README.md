@@ -2,21 +2,22 @@
 
 [Artifact](plugin.yaml) 把会话生成的文件保存为可查阅和下载的版本，支持通过 MCP 把指定版本发送到回复中。`full`、`headless` 和 `development` 包含该插件，`minimal` 移除它的路由、工具和表注册。
 
-[路由](routes/routes.go)和 [MCP 宿主](../mcp/plugin.go)通过 `artifact.service` 绑定同一份产物服务。宿主校验会话与权限后，[工具](tools/tools.go)从 [ArtifactAccess](../mcp/api/artifacts.go) 取得本次调用的产物服务和文件交付能力。[产物读写](tools/actions.go)、[文件发送](tools/files.go)和[本地诊断会话](httpapi/doctor.go)随插件一起装配和裁剪。
+[路由](routes/routes.go)和 [MCP 工具](tools/tools.go)共用 `artifact.service`。工具还直接接收 `artifact.delivery`。MCP 宿主校验会话令牌和授权，标明调用是否来自受限范围。[产物读写](tools/actions.go)、[文件发送](tools/files.go)和[本地诊断会话](httpapi/doctor.go)随插件一起装配和裁剪。
 
 ## 注册时有哪些输入和输出
 
-[生成的装配代码](../../cmd/grasp/plugins_gen.go) 从 [Storage](../storage/plugin.go) 取得数据库和文件大小上限，从 [Conversation](../conversation/plugin.go) 取得会话锁和限定归属的查询。[plugin.go](plugin.go) 按类型接收数据库，按 `storage.max-file-bytes`、`conversation.lock-session`、`conversation.artifact-sessions` 和 `conversation.artifact-pins` 接收其他输入。缺少数据库、锁、查询或固定能力时注册失败。
+[生成的装配代码](../../cmd/grasp/plugins_gen.go) 从 [Storage](../storage/plugin.go) 取得数据库和文件大小上限，从 [Conversation](../conversation/plugin.go) 取得会话锁、归属查询、固定能力和回复写入接口。[注册时](plugin.go)还通过 `agent-loop.project` 接收[当前轮次、工作区和通知接口](../agent-loop/files.go)。项目打开会话后即可交付，预览服务独立启动。
 
 [目录查询](internal/app/artifact.go)在当前事务中联接 Conversation 提供的 ID 和标题。会话归属、内部会话排除及只读历史由 Conversation 决定。Artifact 负责文件条件、版本、计数和分页。列表、按会话分组、按 ID 核对归属和引用检索都沿用该查询。写入锁用于序列化文件更新，调用者仍须校验具体操作的权限。
 
-`Register` 构造一次服务，发布以下三个 `Outputs` 字段。
+`Register` 构造一次服务，发布以下四个 `Outputs` 字段。
 
 | 输出 | 谁使用 |
 | --- | --- |
 | `Outputs.Service` | MCP 与 HTTP 共用同一服务。目录、嵌入页与诊断会话都从 HTTP 绑定读取，重复构造路由沿用同一 MCP 宿主的诊断会话。 |
+| [Outputs.Delivery](internal/app/artifact_delivery.go) | 工具在写入前取得当前轮次。导入时按调用解析[工作区文件](workspace.go)，发送前再次核对轮次。受限诊断会话只可在自己的范围读写，无法发送文件。 |
 | [Outputs.References](../conversation/records/api/attachments/references.go) | Reference 的[产物来源](../reference/parts/artifact/actions.go)用它搜索、固定版本并读取文件 |
-| [Outputs.Provider](../conversation/records/api/attachments/plugin.go) | 插件通过[工作区绑定](workspace.go)解析来源文件，宿主提供授权后的会话、目录与文件读取能力 |
+| [Outputs.Provider](../conversation/records/api/attachments/plugin.go) | Agent Loop 恢复会话时查询已交付的附件，并为所选沙箱安装上传脚本 |
 
 ## 追踪文件版本
 

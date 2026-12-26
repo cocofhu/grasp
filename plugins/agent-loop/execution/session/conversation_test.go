@@ -133,7 +133,7 @@ func newConversationFixtureWithManager(t *testing.T, acpPort, maxConversation in
 	}); err != nil {
 		t.Fatal(err)
 	}
-	host := mcptest.NewHost(nil)
+	host := mcptest.NewHost()
 	fixture := &conversationFixtureResident{commands: &fg.Commands, resolve: sandboxTestModelResolver}
 	resolveGit := func(id string) (envauth.GitCredentialValue, bool) {
 		if id == "cred-proj" {
@@ -164,7 +164,6 @@ func newConversationFixtureWithManager(t *testing.T, acpPort, maxConversation in
 	host.SetWorkspaceTool(conversation.WorkspaceTools().Execute)
 	plugins := plugintest.UseReferences(t, db, conversation.References)
 	if caps := plugins.Artifacts; caps != nil {
-		host.BindArtifactStore(caps.Service)
 		conversation.SetDeliveries(caps.Reads)
 	}
 	return conversation, sbx, fg, db, host

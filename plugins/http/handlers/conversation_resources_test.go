@@ -80,7 +80,10 @@ type conversationResourcesFixture struct {
 
 func newConversationResourcesFixture(t *testing.T) *conversationResourcesFixture {
 	t.Helper()
-	hn := newHarness(t)
+	files := &fileProject{}
+	var inputs plugintest.NodeInputs
+	inputs.UseProject(files)
+	hn := newHarnessWithInputs(t, inputs)
 	hn.h.Conversation = sessionapp.Open(sessiontest.Stores(hn.db, nil), nil, hn.agents, nil)
 	preview := newPreviewFixture(hn.db, nil)
 	hn.host.SetPreviewStore(preview)
@@ -98,6 +101,7 @@ func newConversationResourcesFixture(t *testing.T) *conversationResourcesFixture
 	if err := hn.db.Create(&row).Error; err != nil {
 		t.Fatal(err)
 	}
+	files.turn = attachments.Turn{SessionID: row.ID, TurnID: "request", SandboxID: sb.ID}
 	hn.host.SetActiveSession(row.ID, &grants.AgentCapabilities{Tools: []string{grants.ToolPinArtifact, grants.ToolSetPreview, "write_artifact"}})
 	return &conversationResourcesFixture{harness: hn, session: row, preview: preview}
 }

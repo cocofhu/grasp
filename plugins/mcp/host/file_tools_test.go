@@ -12,6 +12,7 @@ import (
 	"github.com/cocofhu/grasp/kernel/i18n"
 	grantsapi "github.com/cocofhu/grasp/plugins/agent/api/grants"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/attachments"
+	toolregistry "github.com/cocofhu/grasp/plugins/mcp/api"
 )
 
 type testFileTools struct {
@@ -21,6 +22,9 @@ type testFileTools struct {
 	revision int
 }
 
+func (f *testFileTools) WithCurrentTurn(ctx context.Context, _ string) (context.Context, error) {
+	return attachments.WithTurn(ctx, "active"), f.err
+}
 func (f *testFileTools) result(tool, session string) (attachments.ArtifactAttachment, error) {
 	f.called, f.session = tool, session
 	return attachments.ArtifactAttachment{ArtifactID: "file-1", Revision: 3, Name: "report.pdf", Kind: "pdf", SizeBytes: 20}, f.err
@@ -38,10 +42,12 @@ func (f *testFileTools) SendExisting(_ context.Context, session, _ string, revis
 
 type fileMetadataStore struct {
 	memStore
-	row attachments.Artifact
+	row     attachments.Artifact
+	lookups int
 }
 
 func (s *fileMetadataStore) ArtifactSession(_ context.Context, id string) (string, bool, error) {
+	s.lookups++
 	return s.row.SessionID, id == s.row.ID, nil
 }
 func (s *fileMetadataStore) GetRecord(_ context.Context, session, name string) (attachments.Artifact, bool, error) {
@@ -51,17 +57,19 @@ func (s *fileMetadataStore) GetRecord(_ context.Context, session, name string) (
 func TestFileToolsScopeDispatchAndAvailability(t *testing.T) {
 	plugintest.Requires(t, "artifact")
 	store := &fileMetadataStore{row: attachments.Artifact{ID: "file-1", SessionID: "conversation-files", Name: "report.pdf", Kind: "pdf", Revision: 3}}
-	h := newToolHost(store)
+	h := newFileHost(store, nil)
 	token := grantScope(h, "conversation-files")
 	h.SetActiveSession("conversation-files", capsFiles)
 	f := &testFileTools{}
 	if _, failed := h.runTool(t.Context(), "conversation-files", "bad", "send_file", nil); !failed {
 		t.Fatal("unauthorized call accepted")
 	}
-	if _, failed := h.runTool(t.Context(), "conversation-files", token, "send_file", nil); !failed {
-		t.Fatal("missing service accepted")
+	if msg, failed := h.runTool(t.Context(), "conversation-files", token, "send_file", nil); !failed || msg != "file delivery is unavailable" || len(h.listedTools("conversation-files")) != 0 {
+		t.Fatal("missing service accepted", msg)
 	}
-	h.SetArtifactDelivery(f, nil)
+	h = newFileHost(store, f)
+	token = grantScope(h, "conversation-files")
+	h.SetActiveSession("conversation-files", capsFiles)
 	for name, want := range map[string]string{"send_file": "send", "upload_file_artifact": "import", "send_artifact": "existing"} {
 		args := map[string]any{"path": "output/report.pdf"}
 		if name == "send_artifact" {
@@ -82,17 +90,16 @@ func TestFileToolsScopeDispatchAndAvailability(t *testing.T) {
 		t.Fatal("cross-session artifact accepted")
 	}
 	f.err = errors.New("source unavailable")
-	if _, failed := h.runTool(t.Context(), "conversation-files", token, "send_file", nil); !failed {
-		t.Fatal("source error ignored")
+	if msg, failed := h.runTool(t.Context(), "conversation-files", token, "send_file", map[string]any{"path": "missing"}); !failed || msg != "send_file failed: source unavailable" {
+		t.Fatal("source error ignored", msg)
 	}
 	if _, failed := h.runTool(t.Context(), "conversation-files", token, "unknown", nil); !failed {
 		t.Fatal("unknown tool accepted")
 	}
-	plain := newToolHost(&memStore{})
+	plain := newFileHost(nil, f)
 	plainToken := grantScope(plain, "plain")
-	plain.SetArtifactDelivery(f, nil)
 	plain.SetActiveSession("plain", capsFiles)
-	if _, failed := plain.runTool(t.Context(), "plain", plainToken, "send_artifact", nil); !failed {
+	if _, failed := plain.runTool(t.Context(), "plain", plainToken, "send_artifact", map[string]any{"artifact_id": "file-1"}); !failed {
 		t.Fatal("missing metadata accepted")
 	}
 	if len(fileTools(i18n.ZH)) != 3 {
@@ -131,11 +138,10 @@ func TestFileBodiesAreOmittedFromAudit(t *testing.T) {
 func TestSendArtifactRequiresAnExactRevision(t *testing.T) {
 	plugintest.Requires(t, "artifact")
 	const sid = "conversation-files"
-	h := newToolHost(&fileMetadataStore{row: attachments.Artifact{ID: "file-1", SessionID: sid, Revision: 3}})
+	files := &testFileTools{}
+	h := newFileHost(&fileMetadataStore{row: attachments.Artifact{ID: "file-1", SessionID: sid, Revision: 3}}, files)
 	token := grantScope(h, sid)
 	h.SetActiveSession(sid, capsFiles)
-	files := &testFileTools{}
-	h.SetArtifactDelivery(files, nil)
 	invoke := func(extra string) bool {
 		t.Helper()
 		*files = testFileTools{}
@@ -165,10 +171,9 @@ func TestSendArtifactRequiresAnExactRevision(t *testing.T) {
 
 func TestFileToolParametersMustMatchDeclaredStrings(t *testing.T) {
 	plugintest.Requires(t, "artifact")
-	h := newToolHost(&memStore{})
-	token := grantScope(h, "files")
 	files := &testFileTools{}
-	h.SetArtifactDelivery(files, nil)
+	h := newFileHost(&memStore{}, files)
+	token := grantScope(h, "files")
 	h.SetActiveSession("files", capsFiles)
 	for _, tool := range []string{"upload_file_artifact", "send_file"} {
 		for _, args := range []map[string]any{
@@ -178,5 +183,58 @@ func TestFileToolParametersMustMatchDeclaredStrings(t *testing.T) {
 				t.Fatalf("%s accepted %v", tool, args)
 			}
 		}
+	}
+}
+
+func TestHistoryAndFileProvidersAreIndependent(t *testing.T) {
+	const id = "conversation-files"
+	for _, tc := range []struct {
+		name    string
+		history *conversationHistoryFake
+		files   toolregistry.ArtifactFiles
+	}{
+		{"both", &conversationHistoryFake{}, &testFileTools{}},
+		{"history only", &conversationHistoryFake{}, nil},
+		{"files only", nil, &testFileTools{}},
+		{"neither", nil, nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h := newToolHostWithProviders(&memStore{}, tc.files, tc.history)
+			token := grantScope(h, id)
+			h.SetActiveSession(id, &grantsapi.AgentCapabilities{Tools: []string{"get_history", "send_file"}})
+			listed := map[string]bool{}
+			for _, item := range h.listedTools(id) {
+				listed[item["name"].(string)] = true
+			}
+			wantFiles := tc.files != nil && plugintest.Selected("artifact")
+			if listed["get_history"] != (tc.history != nil) || listed["send_file"] != wantFiles {
+				t.Fatalf("listed tools: %v", listed)
+			}
+			if text, failed := h.runTool(t.Context(), id, token, "get_history", nil); failed != (tc.history == nil) {
+				t.Fatalf("get_history: %s", text)
+			}
+			if text, failed := h.runTool(t.Context(), id, token, "send_file", map[string]any{"path": "report.pdf"}); failed == wantFiles {
+				t.Fatalf("send_file: %s", text)
+			}
+		})
+	}
+}
+
+func TestFileDeliveryRechecksBearerAfterGrantLookup(t *testing.T) {
+	plugintest.Requires(t, "artifact")
+	const id = "current"
+	store := &fileMetadataStore{row: attachments.Artifact{ID: "report", SessionID: id, Revision: 1}}
+	files := &testFileTools{}
+	h := newFileHost(store, files)
+	token := grantScope(h, id)
+	if err := h.SetSessionSource(func(session string) (*grantsapi.AgentCapabilities, bool) {
+		grantScope(h, session)
+		return capsFiles, true
+	}); err != nil {
+		t.Fatal(err)
+	}
+	text, failed := h.runTool(t.Context(), id, token, "send_artifact", map[string]any{"artifact_id": "report", "revision": 1})
+	if !failed || text != ErrUnauthorized.Error() || store.lookups != 0 || files.called != "" {
+		t.Fatalf("stale bearer: %q, lookups=%d, delivery=%q", text, store.lookups, files.called)
 	}
 }

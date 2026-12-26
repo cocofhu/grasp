@@ -7,6 +7,7 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/cocofhu/grasp/plugins/artifact"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/attachments"
 	records "github.com/cocofhu/grasp/plugins/conversation/records/api/storage"
 )
 
@@ -24,3 +25,14 @@ func New(t testing.TB, db *gorm.DB, limit int64) *artifact.Module {
 	}
 	return m
 }
+
+// Project provides a single turn without a live sandbox for catalog tests.
+type Project struct{}
+
+func (Project) ActiveWorkspace(context.Context, string) (attachments.Workspace, bool) {
+	return attachments.Workspace{}, false
+}
+func (Project) CurrentConversationTurn(context.Context, string) (attachments.Turn, error) {
+	return attachments.Turn{SessionID: "chat", TurnID: "turn"}, nil
+}
+func (Project) NotifySession(string) {}

@@ -195,6 +195,8 @@ func loadRuntime(host *registry.Host, boot config.Bootstrap, out services) (runt
 func loadFeatures(host *registry.Host, boot config.Bootstrap, out services, result runtimePlugins) error {
 	return host.Assemble(func() error {
 		feature_artifactIn := feature_artifact.Inputs{
+			Project:          result.AgentLoop.Project,
+			Replies:          out.Conversation.FileDeliveryReplies,
 			DB:               out.Storage.DB,
 			MaxFileBytes:     out.Storage.MaxFileBytes,
 			ArtifactPins:     out.Conversation.ArtifactPins,
@@ -207,6 +209,9 @@ func loadFeatures(host *registry.Host, boot config.Bootstrap, out services, resu
 		}
 		if registry.IsNil(feature_artifactOut.Service) {
 			return fmt.Errorf("artifact.Outputs.Service is nil")
+		}
+		if registry.IsNil(feature_artifactOut.Delivery) {
+			return fmt.Errorf("artifact.Outputs.Delivery is nil")
 		}
 		if registry.IsNil(feature_artifactOut.References) {
 			return fmt.Errorf("artifact.Outputs.References is nil")
@@ -266,7 +271,6 @@ func loadFeatures(host *registry.Host, boot config.Bootstrap, out services, resu
 		}
 		if err := result.Mcp.Connect(pluginMcp.Bindings{
 			SessionSource: result.AgentLoop.SessionSource,
-			Artifacts:     feature_artifactOut.Service,
 		}); err != nil {
 			return fmt.Errorf("connect mcp: %w", err)
 		}
@@ -286,6 +290,8 @@ func loadFeatures(host *registry.Host, boot config.Bootstrap, out services, resu
 		}
 		tools := result.Mcp.Host.ToolInputs()
 		tools.Conversation.GetHistory = result.AgentLoop.GetHistory
+		tools.Artifact.Store = feature_artifactOut.Service
+		tools.Artifact.Files = feature_artifactOut.Delivery
 		tools.Reference.ReadHelp = feature_referenceOut.ReadHelp
 		if err := result.Mcp.Host.InstallTools(tools); err != nil {
 			return err

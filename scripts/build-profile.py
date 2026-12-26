@@ -183,7 +183,7 @@ def compile_product(source, output, profile, verify):
             "./plugins/agent/onboarding", "./plugins/conversation/records/api/chatref",
             "./cmd/grasp/serverschema", "./internal/plugintest", "./kernel/...")
         run(source, "go", "test", "./plugins/agent-loop/execution/session", "-count=1",
-            "-run", "^Test(ConversationTurnDoesNotReplayEarlierMessages|RecheckMembershipBeforeEachDispatch|"
+            "-run", "^Test(ConversationSendExternalizesImages|ConversationTurnDoesNotReplayEarlierMessages|RecheckMembershipBeforeEachDispatch|"
             "HandoffUserMessageFailureRollsBackAndRetriesAfterRestart|HandoffRestoresCommittedPromptBeforeWorkerStarts)$")
     if "web" in product["Plugins"]:
         web = source / "web"
