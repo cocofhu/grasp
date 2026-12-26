@@ -10,7 +10,6 @@ import { api } from '@plugins/conversation/web/contracts/client'
 import * as features from '@/plugins/api/features'
 import SandboxInfoButton from './SandboxInfoButton.vue'
 
-const gatewayInfo = vi.hoisted(() => ({ value: { enabled: false } as Record<string, unknown> }))
 const taskInfo = vi.hoisted(() => ({ value: undefined as ConversationTaskInfo | undefined }))
 vi.mock('@plugins/conversation/web/contracts/client', () => ({
   api: {
@@ -72,8 +71,7 @@ function q(testId: string) {
 
 beforeEach(() => {
   vi.clearAllMocks()
-  vi.stubGlobal('fetch', vi.fn(async () => Response.json(gatewayInfo.value)))
-  gatewayInfo.value = { enabled: false }
+  vi.stubGlobal('fetch', vi.fn(async () => Response.json({ enabled: false })))
   taskInfo.value = {
     usage: { total: 0, inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0, reported: false, incomplete: false },
   }
@@ -212,10 +210,30 @@ describe('SandboxInfoButton', () => {
 
   it('keeps the browser IDE and shared controls independent of connection widgets', async () => {
     vi.spyOn(features, 'getFeatures').mockReturnValue({ ...features.getFeatures(), widgets: () => [] })
-    const wrapper = await render()
+    const active = session()
+    active.sandbox = { ...active.sandbox!, externalSessions: 2 }
+    const wrapper = await render({ session: active })
     await openPanel(wrapper)
     expect(q('sandbox-info-web-ide')!.getAttribute('href')).toBe('/sandbox/12/?folder=/root/workspace')
     expect(q('sandbox-info-keep-alive')).not.toBeNull()
+    expect(q('sandbox-info-ide')).toBeNull()
+    expect(q('sandbox-info-connections')).toBeNull()
+    expect(q('sandbox-ide-picker-trigger')).toBeNull()
+    expect(fetch).not.toHaveBeenCalled()
+  })
+
+  it('wakes a paused sandbox without a local IDE or a gateway request', async () => {
+    vi.spyOn(features, 'getFeatures').mockReturnValue({ ...features.getFeatures(), widgets: () => [] })
+    const wrapper = await render({ paused: true })
+    await openPanel(wrapper)
+    expect(q('sandbox-info-dot')?.dataset.tone).toBe('idle')
+    expect(q('sandbox-info-state')!.textContent).toBe('已暂停')
+    expect(q('sandbox-info-web-ide')).toBeNull()
+    expect(q('sandbox-ide-picker-trigger')).toBeNull()
+    q('sandbox-info-action')!.click()
+    expect(wrapper.emitted('action')).toEqual([['wake']])
+    await wrapper.setProps({ paused: false })
+    expect(q('sandbox-info-web-ide')!.getAttribute('href')).toBe('/sandbox/12/?folder=/root/workspace')
     expect(q('sandbox-info-ide')).toBeNull()
     expect(fetch).not.toHaveBeenCalled()
   })
@@ -225,155 +243,6 @@ describe('SandboxInfoButton', () => {
     await openPanel(wrapper)
     expect(q('sandbox-info-ide')).toBeNull()
     expect(fetch).not.toHaveBeenCalled()
-  })
-
-  it('offers wake for a paused sandbox and wakes it when an IDE link is used', async () => {
-    gatewayInfo.value = { enabled: true, host: 'ssh.example.com', port: 2222, allowed: true, hasKey: true, hostKeyFingerprint: 'SHA256:abc' }
-    const wrapper = await render({ paused: true })
-    const panel = await openPanel(wrapper)
-    expect(q('sandbox-info-dot')?.dataset.tone).toBe('idle')
-    expect(q('sandbox-info-state')!.textContent).toBe('已暂停')
-    const trigger = q('sandbox-ide-picker-trigger')!
-    expect(trigger.textContent).toContain('SSH 连接')
-    expect(trigger.querySelector('icon-stub')?.getAttribute('name')).toBe('terminal')
-    trigger.click()
-    await flushPromises()
-    const vscode = q('sandbox-ide-vscode')!
-    expect(vscode.getAttribute('href')).toBe('vscode://vscode-remote/ssh-remote+sbx-12@ssh.example.com:2222/root/workspace')
-    vscode.addEventListener('click', (e) => e.preventDefault())
-    vscode.click()
-    expect(wrapper.emitted('action')).toEqual([['wake']])
-    expect(panel.textContent).toContain('连接时会自动唤醒')
-    expect(q('sandbox-info-command')).toBeNull()
-
-    q('sandbox-ide-picker-trigger')!.click()
-    await flushPromises()
-    expect(q('sandbox-ide-picker-search')).toBeNull()
-    expect(q('sandbox-ide-cursor')!.getAttribute('href')).toBe('cursor://vscode-remote/ssh-remote+sbx-12@ssh.example.com:2222/root/workspace')
-    expect(q('sandbox-ide-trae-cn')!.getAttribute('href')).toMatch(/^trae-cn:\/\/vscode-remote\/ssh-remote\+sbx-12@/)
-    expect(q('sandbox-ide-trae-cn')!.textContent).toContain('Trae 中国版')
-    expect(q('sandbox-ide-codebuddy-cn')!.getAttribute('href')).toMatch(/^codebuddycn:\/\//)
-    expect(q('sandbox-ide-codebuddy-cn')!.textContent).toContain('CodeBuddy 中国版')
-    expect(q('sandbox-ide-picker-panel')!.querySelector('.ide-menu-cn')).toBeNull()
-    expect(q('sandbox-ide-antigravity')!.getAttribute('href')).toBe('antigravity://vscode-remote/ssh-remote+sbx-12@ssh.example.com:2222/root/workspace')
-    expect(q('sandbox-ide-antigravity')!.textContent).toContain('Antigravity')
-    expect(q('sandbox-ide-codex')!.getAttribute('href')).toBe('codex://vscode-remote/ssh-remote+sbx-12@ssh.example.com:2222/root/workspace')
-    expect(q('sandbox-ide-codex')!.textContent).toContain('Codex')
-    expect(q('sandbox-ide-jetbrains')).toBeNull()
-    expect(document.querySelectorAll('[data-ide-logo]').length).toBeGreaterThanOrEqual(9)
-    const trae = q('sandbox-ide-trae-cn')!
-    trae.dispatchEvent(new Event('pointerdown', { bubbles: true }))
-    expect(q('sandbox-info-panel')).not.toBeNull()
-    trae.addEventListener('click', (e) => e.preventDefault())
-    trae.click()
-    await flushPromises()
-    expect(q('sandbox-ide-picker-panel')).toBeNull()
-    expect(q('sandbox-ide-picker-trigger')!.textContent).toContain('Trae 中国版')
-    expect(JSON.parse(localStorage.getItem('grasp.sandbox.localIde')!)).toEqual({ id: 'trae', cn: true })
-
-    q('sandbox-ide-picker-trigger')!.click()
-    await flushPromises()
-    q('sandbox-ide-info')!.click()
-    await flushPromises()
-    expect(q('sandbox-info-command')!.textContent).toBe('ssh -p 2222 sbx-12@ssh.example.com')
-    expect(q('sandbox-info-config')!.textContent).toContain('HostName ssh.example.com')
-    q('sandbox-info-copy-command')!.click()
-    q('sandbox-ide-copy-port')!.click()
-    await flushPromises()
-    expect(copied).toEqual(['ssh -p 2222 sbx-12@ssh.example.com', '2222'])
-    expect(q('sandbox-ide-details')!.textContent).toContain('SHA256:abc')
-  })
-
-  it('SSH connection details open in a dialog', async () => {
-    gatewayInfo.value = { enabled: true, host: 'ssh.example.com', port: 2222, allowed: true, hasKey: true }
-    const wrapper = await render()
-    await openPanel(wrapper)
-    q('sandbox-ide-picker-trigger')!.click()
-    await flushPromises()
-    q('sandbox-ide-info')!.click()
-    await flushPromises()
-    expect(wrapper.emitted('action')).toBeUndefined()
-    expect(q('sandbox-ide-picker-panel')).toBeNull()
-    const details = q('sandbox-ide-details')!
-    expect(details.querySelector('[role="dialog"]')).not.toBeNull()
-    expect(q('sandbox-info-panel')!.contains(details)).toBe(false)
-    expect(details.textContent).toContain('sbx-12')
-    const closeButton = details.querySelector<HTMLButtonElement>('button[aria-label="关闭"]')!
-    expect(document.activeElement).toBe(closeButton)
-    details.dispatchEvent(new Event('pointerdown', { bubbles: true }))
-    expect(q('sandbox-info-panel')).not.toBeNull()
-    closeButton.click()
-    await flushPromises()
-    expect(q('sandbox-ide-details')).toBeNull()
-    expect(q('sandbox-info-panel')).not.toBeNull()
-    expect(document.activeElement).toBe(q('sandbox-ide-picker-trigger'))
-
-    q('sandbox-ide-picker-trigger')!.click()
-    await flushPromises()
-    q('sandbox-ide-picker-panel')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
-    await flushPromises()
-    expect(q('sandbox-ide-picker-panel')).toBeNull()
-    expect(q('sandbox-info-panel')).not.toBeNull()
-    q('sandbox-ide-picker-trigger')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
-    await flushPromises()
-    expect(q('sandbox-info-panel')).toBeNull()
-    await openPanel(wrapper)
-    q('sandbox-ide-picker-trigger')!.click()
-    await flushPromises()
-    document.body.dispatchEvent(new Event('pointerdown', { bubbles: true }))
-    await flushPromises()
-    expect(q('sandbox-ide-picker-panel')).toBeNull()
-  })
-
-  it('shows open connections and why the countdown is paused', async () => {
-    gatewayInfo.value = { enabled: true, port: 2222, allowed: true, hasKey: true }
-    const s = session()
-    s.sandbox = { ...s.sandbox!, externalSessions: 2, destroyAt: undefined }
-    const wrapper = await render({ session: s })
-    await openPanel(wrapper)
-    expect(q('sandbox-info-connections')!.textContent).toBe('2 个本地 IDE 连接')
-    expect(q('sandbox-info-reclaim')!.textContent).toBe('计时已暂停')
-    expect(q('sandbox-info-lifecycle')!.textContent).toContain('全部断开后重新计时')
-    q('sandbox-ide-picker-trigger')!.click()
-    await flushPromises()
-    expect(q('sandbox-ide-vscode')!.getAttribute('href')).toContain(`sbx-12@${window.location.hostname}:2222`)
-  })
-
-  it('guides users without a key or permission, and blocks closed chats', async () => {
-    gatewayInfo.value = { enabled: true, port: 2222, allowed: true, hasKey: false }
-    let wrapper = await render()
-    await openPanel(wrapper)
-    expect(q('sandbox-info-no-key')!.textContent).toContain('先登记 SSH 公钥')
-    wrapper.unmount()
-    mounted.pop()
-    document.body.innerHTML = ''
-
-    gatewayInfo.value = { enabled: true, port: 2222, allowed: false, hasKey: true }
-    wrapper = await render()
-    let panel = await openPanel(wrapper)
-    expect(panel.textContent).toContain('SSH 连接只对管理员开放')
-    wrapper.unmount()
-    mounted.pop()
-    document.body.innerHTML = ''
-
-    gatewayInfo.value = { enabled: true, port: 2222, allowed: true, hasKey: true }
-    wrapper = await render({ session: session({ status: 'closed', backupAt: new Date().toISOString(), backupSize: 2048 }) })
-    panel = await openPanel(wrapper)
-    expect(q('sandbox-info-ide-blocked')!.textContent).toBe('会话已关闭，不能再连接')
-    expect(q('sandbox-ide-picker-trigger')!.tagName).toBe('BUTTON')
-    q('sandbox-ide-picker-trigger')!.click()
-    await flushPromises()
-    expect(q('sandbox-ide-vscode')!.getAttribute('aria-disabled')).toBe('true')
-    expect(q('sandbox-ide-vscode')!.hasAttribute('disabled')).toBe(true)
-    expect(q('sandbox-ide-vscode')!.hasAttribute('href')).toBe(false)
-    expect(q('sandbox-ide-trae-cn')!.tagName).toBe('BUTTON')
-    expect(q('sandbox-ide-trae-cn')!.getAttribute('aria-disabled')).toBe('true')
-    expect(q('sandbox-ide-trae-cn')!.hasAttribute('href')).toBe(false)
-    expect(q('sandbox-info-action')!.textContent).toContain('重新')
-    expect(q('sandbox-info-keep-alive')).toBeNull()
-    expect(panel.textContent).toContain('2.0 KiB')
-    expect(q('sandbox-info-reclaim')).toBeNull()
-    expect(q('sandbox-info-web-ide')).toBeNull()
   })
 
   it('explains Docker environments, errors and preparing steps', async () => {

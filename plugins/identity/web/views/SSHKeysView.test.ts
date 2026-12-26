@@ -10,7 +10,6 @@ import SSHKeysView from './SSHKeysView.vue'
 
 const state = vi.hoisted(() => ({
   keys: [] as UserSSHKey[],
-  gateway: { enabled: true, allowed: true } as { enabled: boolean; allowed?: boolean },
   addError: '' as string,
   listError: '' as string,
 }))
@@ -47,9 +46,8 @@ async function render() {
 }
 
 beforeEach(() => {
-  vi.stubGlobal('fetch', vi.fn(async () => Response.json(state.gateway)))
+  vi.stubGlobal('fetch', vi.fn(async () => Response.json({ enabled: true, allowed: true })))
   state.keys = [{ id: 1, name: 'laptop', publicKey: 'ssh-ed25519 AAAA', fingerprint: 'SHA256:old', createdAt: '2026-11-20T10:00:00Z' }]
-  state.gateway = { enabled: true, allowed: true }
   state.addError = ''
   state.listError = ''
   toasts.length = 0
@@ -73,6 +71,11 @@ describe('SSHKeysView', () => {
     await wrapper.get('[data-testid="ssh-keys-form"]').trigger('submit')
     await flushPromises()
     expect(wrapper.findAll('[data-testid="ssh-key-row"]')).toHaveLength(2)
+    await wrapper.findAll('[data-testid="ssh-key-delete"]')[0]!.trigger('click')
+    await wrapper.get('[data-testid="ssh-key-delete-confirm"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.get('[data-testid="ssh-key-row"]').text()).toContain('SHA256:new')
+    expect(wrapper.find('[data-testid="ssh-keys-gateway-notice"]').exists()).toBe(false)
     expect(fetch).not.toHaveBeenCalled()
   })
 
@@ -110,21 +113,15 @@ describe('SSHKeysView', () => {
     expect(wrapper.get('[data-testid="ssh-keys-error"]').text()).toBe('无法识别的 SSH 公钥')
   })
 
-  it('warns when the gateway is off or admin-only, and retries a failed load', async () => {
-    state.gateway = { enabled: false }
-    let wrapper = await render()
-    expect(wrapper.get('[data-testid="ssh-keys-gateway-notice"]').text()).toContain('尚未开启 SSH 网关')
-    wrapper.unmount()
-    mounted.pop()
-
-    state.gateway = { enabled: true, allowed: false }
+  it('retries a failed key list without a gateway contribution', async () => {
+    vi.spyOn(features, 'getFeatures').mockReturnValue({ ...features.getFeatures(), widgets: () => [] })
     state.listError = 'boom'
-    wrapper = await render()
-    expect(wrapper.get('[data-testid="ssh-keys-gateway-notice"]').text()).toContain('只对管理员开放')
+    const wrapper = await render()
     expect(wrapper.text()).toContain('boom')
     state.listError = ''
     await wrapper.findAll('button').find((b) => b.text() === '重试')!.trigger('click')
     await flushPromises()
     expect(wrapper.findAll('[data-testid="ssh-key-row"]')).toHaveLength(1)
+    expect(fetch).not.toHaveBeenCalled()
   })
 })
