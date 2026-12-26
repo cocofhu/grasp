@@ -28,7 +28,7 @@ web: true
 exports: [sandbox]
 imports: [code-hosting]
 requires: [storage, identity, usage, conversation, agent, projects, mcp]
-public: [api/errcodes, ssh, records/api, records/api/record, records/api/storage, manager, manager/resident, gateway, runtime, records/api/sandboxstate, settings]
+public: [api/errcodes, api/sshaccess, records/api, records/api/record, records/api/storage, manager, manager/resident, gateway, runtime, records/api/sandboxstate, settings]
 shared:
   - kernel/config
   - kernel/lifecycle

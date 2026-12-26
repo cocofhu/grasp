@@ -22,6 +22,7 @@ type Inputs struct {
 
 type Outputs struct {
 	Auth            identityapi.Auth
+	GatewayKeys     identityapi.SSHGatewayKeys
 	Settings        installationapi.Settings
 	Capacity        installationapi.CapacityPolicy
 	BindSandbox     func(installationapi.SandboxTuner) `cap:"identity.sandbox-limits"`
@@ -47,7 +48,7 @@ func Register(env registry.Env, in Inputs) (Outputs, error) {
 		return func(context.Context) error { cancel(); <-done; return nil }, nil
 	})
 	return Outputs{
-		Service: s, Audit: s.Audit, CheckMembership: s.Auth.CheckMembership,
+		Service: s, GatewayKeys: s.SSHKeys, Audit: s.Audit, CheckMembership: s.Auth.CheckMembership,
 		Auth: s.Auth.Ports, Settings: s.Settings, Capacity: capacity.NewLock(in.Storage.Database()),
 		BindSandbox:  s.Settings.Bind,
 		Pricing:      pricing.New(in.Storage.Database()),

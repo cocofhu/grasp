@@ -362,11 +362,13 @@ sandbox:
       control_url: http://127.0.0.1:8090
       api_key_env: GRASP_WEST_POOL_SECRET
   default_runner: west
-ssh_gateway:
-  enabled: true
-  listen: ":2222"
-  public_host: ssh.example.org
-  public_port: 22
+plugins:
+  ssh-gateway:
+    enabled: true
+    listen: ":2222"
+    public_host: ssh.example.org
+    public_port: 22
+    host_key_path: /run/grasp-keys/gateway
 ```
 
 Expose TCP 22 on the SSH ingress and forward it to the **Server** on 2222.
@@ -452,7 +454,7 @@ recreation and Kubernetes API fixtures. Run each module from its directory.
 (cd sandbox-gateway/link && go test -race ./...)
 (cd sandbox-gateway/gateway && go test -race ./...)
 (cd sandbox-gateway/sandbox && go test -race ./internal/daemon)
-go test -race ./plugins/sandbox/gateway ./plugins/sandbox/ssh
+go test -race ./plugins/sandbox/gateway ./plugins/ssh-gateway/...
 ```
 
 Before production cutover, verify shared-database ownership and stale

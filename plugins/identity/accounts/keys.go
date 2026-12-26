@@ -5,7 +5,6 @@ import (
 
 	"github.com/cocofhu/grasp/plugins/identity/accounts/api"
 	"github.com/cocofhu/grasp/plugins/identity/accounts/internal/keys"
-	config "github.com/cocofhu/grasp/plugins/identity/settings"
 )
 
 type SSHKeys struct {
@@ -14,8 +13,8 @@ type SSHKeys struct {
 	setRevokeHook func(func(string))
 }
 
-func NewSSHKeys(db *gorm.DB, cfg func() *config.Config) *SSHKeys {
-	service := keys.NewSSHKeyService(db, cfg)
+func NewSSHKeys(db *gorm.DB) *SSHKeys {
+	service := keys.NewSSHKeyService(db)
 	return &SSHKeys{SSHKeys: service, SSHKeyAuthorizer: service, setRevokeHook: service.SetRevokeHook}
 }
 

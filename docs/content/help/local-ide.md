@@ -15,21 +15,23 @@ SSH 用户名用于定位目标沙箱：`sbx-<沙箱 ID>`。网关使用你在 G
 
 ## 管理员：开启网关 {#admin}
 
+产品清单需选入 `ssh-gateway` 插件。`full`、`headless` 和 `development` 已选入，`minimal` 未选入。
+
 | 配置 | 环境变量 | 说明 |
 | --- | --- | --- |
-| `ssh_gateway.enabled` | `GRASP_SSH_GATEWAY_ENABLED` | 设为 `true` 开启，默认关闭 |
-| `ssh_gateway.listen` | `GRASP_SSH_GATEWAY_LISTEN` | 监听地址，默认 `:2222` |
-| `ssh_gateway.public_host` | `GRASP_SSH_GATEWAY_PUBLIC_HOST` | 用户连接的主机名；留空则沿用浏览器访问 Grasp 的主机名 |
-| `ssh_gateway.public_port` | `GRASP_SSH_GATEWAY_PUBLIC_PORT` | 用户连接的端口；经过端口映射或负载均衡改写端口时需显式指定 |
-| `ssh_gateway.host_key_path` | `GRASP_SSH_GATEWAY_HOST_KEY_PATH` | 网关主机私钥路径，首次启动自动生成 |
-| `ssh_gateway.max_conns` / `ssh_gateway.max_conns_per_sandbox` | `GRASP_SSH_GATEWAY_MAX_CONNS` / `GRASP_SSH_GATEWAY_MAX_CONNS_PER_SANDBOX` | 全局 / 单沙箱连接上限，默认 `200` / `10` |
-| `ssh_gateway.admins_only` | `GRASP_SSH_GATEWAY_ADMINS_ONLY` | 仅允许管理员账号连接 |
+| `plugins.ssh-gateway.enabled` | `GRASP_SSH_GATEWAY_ENABLED` | 设为 `true` 开启，默认关闭 |
+| `plugins.ssh-gateway.listen` | `GRASP_SSH_GATEWAY_LISTEN` | 监听地址，默认 `:2222` |
+| `plugins.ssh-gateway.public_host` | `GRASP_SSH_GATEWAY_PUBLIC_HOST` | 用户连接的主机名；留空则沿用浏览器访问 Grasp 的主机名 |
+| `plugins.ssh-gateway.public_port` | `GRASP_SSH_GATEWAY_PUBLIC_PORT` | 用户连接的端口；经过端口映射或负载均衡改写端口时需显式指定 |
+| `plugins.ssh-gateway.host_key_path` | `GRASP_SSH_GATEWAY_HOST_KEY_PATH` | 启用时必填，指向预先挂载的只读主机私钥 |
+| `plugins.ssh-gateway.max_conns` / `plugins.ssh-gateway.max_conns_per_sandbox` | `GRASP_SSH_GATEWAY_MAX_CONNS` / `GRASP_SSH_GATEWAY_MAX_CONNS_PER_SANDBOX` | 全局 / 单沙箱连接上限，默认 `200` / `10` |
+| `plugins.ssh-gateway.admins_only` | `GRASP_SSH_GATEWAY_ADMINS_ONLY` | 仅允许管理员账号连接 |
 
 部署注意事项：
 
 - **放行 TCP 端口**：Docker Compose 示例采用主机网络，在防火墙放行监听端口即可。Kubernetes Ingress 仅转发 HTTP 流量，需额外创建 `LoadBalancer` 或 `NodePort` 类型的 Service（参考 `sandbox-gateway/deploy/k8s/stack.example.yaml` 末尾的 `grasp-ssh` 示例）。若企业网络仅放行 443 端口，该端口可能无法直连。
 - **持久化主机私钥**：所有沙箱共用同一把网关主机密钥，沙箱重建或 E2B 恢复后客户端不会触发「主机密钥已变更」告警。私钥文件必须存放在持久卷（示例中位于 `/data`），多副本部署时需跨副本共享，否则重新部署后客户端将反复报错。
-- **仅在启动时读取配置**：修改以上参数后需重启 Grasp 服务。
+- **配置生效时间**：修改监听配置后需重启 Grasp。网关在登录和定期复核权限时读取最新的管理员限制。
 
 ## 安全说明 {#security}
 

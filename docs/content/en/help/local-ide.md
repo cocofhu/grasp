@@ -15,21 +15,23 @@ The SSH username identifies the target sandbox: `sbx-<sandbox-id>`. The gateway 
 
 ## Admins: enable the gateway {#admin}
 
+Select `ssh-gateway` in the product profile. It is included in `full`, `headless` and `development` and omitted from `minimal`.
+
 | Setting | Environment variable | Meaning |
 | --- | --- | --- |
-| `ssh_gateway.enabled` | `GRASP_SSH_GATEWAY_ENABLED` | Set to `true` to enable; disabled by default |
-| `ssh_gateway.listen` | `GRASP_SSH_GATEWAY_LISTEN` | Listen address; defaults to `:2222` |
-| `ssh_gateway.public_host` | `GRASP_SSH_GATEWAY_PUBLIC_HOST` | Hostname clients connect to; defaults to the browser hostname if unset |
-| `ssh_gateway.public_port` | `GRASP_SSH_GATEWAY_PUBLIC_PORT` | Port clients connect to; set when a port mapping or load balancer translates ports |
-| `ssh_gateway.host_key_path` | `GRASP_SSH_GATEWAY_HOST_KEY_PATH` | Gateway host private key path; generated automatically on first start |
-| `ssh_gateway.max_conns` / `ssh_gateway.max_conns_per_sandbox` | `GRASP_SSH_GATEWAY_MAX_CONNS` / `GRASP_SSH_GATEWAY_MAX_CONNS_PER_SANDBOX` | Global and per-sandbox connection limits; defaults to `200` / `10` |
-| `ssh_gateway.admins_only` | `GRASP_SSH_GATEWAY_ADMINS_ONLY` | Restrict connections to administrator accounts |
+| `plugins.ssh-gateway.enabled` | `GRASP_SSH_GATEWAY_ENABLED` | Set to `true` to enable; disabled by default |
+| `plugins.ssh-gateway.listen` | `GRASP_SSH_GATEWAY_LISTEN` | Listen address; defaults to `:2222` |
+| `plugins.ssh-gateway.public_host` | `GRASP_SSH_GATEWAY_PUBLIC_HOST` | Hostname clients connect to; defaults to the browser hostname if unset |
+| `plugins.ssh-gateway.public_port` | `GRASP_SSH_GATEWAY_PUBLIC_PORT` | Port clients connect to; set when a port mapping or load balancer translates ports |
+| `plugins.ssh-gateway.host_key_path` | `GRASP_SSH_GATEWAY_HOST_KEY_PATH` | Required when enabled. Mount the provisioned host private key read-only. |
+| `plugins.ssh-gateway.max_conns` / `plugins.ssh-gateway.max_conns_per_sandbox` | `GRASP_SSH_GATEWAY_MAX_CONNS` / `GRASP_SSH_GATEWAY_MAX_CONNS_PER_SANDBOX` | Global and per-sandbox connection limits; defaults to `200` / `10` |
+| `plugins.ssh-gateway.admins_only` | `GRASP_SSH_GATEWAY_ADMINS_ONLY` | Restrict connections to administrator accounts |
 
 Deployment notes:
 
 - **Expose the TCP port**: Docker Compose examples use host networking, so opening the port in the host firewall is sufficient. A Kubernetes Ingress forwards HTTP only; create a `LoadBalancer` or `NodePort` Service such as the commented `grasp-ssh` manifest at the end of `sandbox-gateway/deploy/k8s/stack.example.yaml`. Corporate networks restricted to port 443 may block direct SSH traffic.
 - **Persist the host key**: All sandboxes share this single host key so rebuilt or resumed sandboxes never trigger "host key changed" warnings. Store it on a persistent volume (examples use `/data`) and share it across replicas; otherwise clients warn after every redeploy.
-- **Startup-only configuration**: Restart Grasp after modifying any SSH gateway setting.
+- **Restart Grasp after changing listener settings.** Login and periodic authorization checks use the latest admin restriction.
 
 ## Security notes {#security}
 

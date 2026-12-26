@@ -186,7 +186,7 @@ func TestCompiledRuntimeBindings(t *testing.T) {
 		t.Fatal("agent routes did not receive the registered device login services")
 	}
 	checkHTTPBindings(t, h, services)
-	runtime := project.httpRuntime(cfg, lifecycle.NewCoordinator(shutdownHTTPTimeout), services.Identity.Service.SSHKeys, nil)
+	runtime := project.httpRuntime(cfg, lifecycle.NewCoordinator(shutdownHTTPTimeout), services.Identity.Service.SSHKeys)
 	router := checkRuntimeRouter(t, components, runtime)
 	if h.Preview != project.preview {
 		t.Fatal("HTTP must use the same preview service as MCP")
@@ -284,12 +284,16 @@ func checkRuntimeRouter(t *testing.T, components runtimePlugins, runtime handler
 	if h.Conversation != runtime.Conversation {
 		t.Fatal("incomplete conversation bindings")
 	}
-	if h.Shutdown != runtime.Shutdown || h.Maintenance == nil || h.SSHGateway != nil || h.SSHKeys != runtime.SSHKeys {
+	gateway := h.SSHGateway
+	if (gateway != nil) != plugintest.Selected("ssh-gateway") || (gateway != nil && gateway.Info() != nil) {
+		t.Fatal("unexpected SSH gateway availability before startup")
+	}
+	if h.Shutdown != runtime.Shutdown || h.Maintenance == nil || h.SSHKeys != runtime.SSHKeys {
 		t.Fatal("incomplete server bindings")
 	}
 	replacement := runtime
-	replacement.SSHGateway = &handlers.SSHGatewayInfo{PublicHost: "late.invalid"}
-	if duplicate, err := components.Http.Router(replacement); err == nil || duplicate != nil || h.SSHGateway != nil {
+	replacement.SSHKeys = nil
+	if duplicate, err := components.Http.Router(replacement); err == nil || duplicate != nil || h.SSHGateway != gateway || h.SSHKeys != runtime.SSHKeys {
 		t.Fatal("replaced published HTTP runtime")
 	}
 	return r

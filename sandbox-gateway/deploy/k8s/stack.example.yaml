@@ -230,11 +230,12 @@ data:
     # Local IDEs (VS Code / Cursor Remote-SSH) open sandboxes over SSH. An
     # Ingress only carries HTTP: enabling this also needs the grasp-ssh
     # Service at the end of this file.
-    ssh_gateway:
-      enabled: false
-      listen: ":2222"
-      public_host: ssh.grasp.example.com
-      host_key_path: /run/grasp-keys/gateway
+    plugins:
+      ssh-gateway:
+        enabled: false
+        listen: ":2222"
+        public_host: ssh.grasp.example.com
+        host_key_path: /run/grasp-keys/gateway
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -348,8 +349,8 @@ spec:
     - name: http
       port: 8080
       targetPort: http
-# Uncomment with ssh_gateway.enabled. Point public_host's DNS at this load
-# balancer; set ssh_gateway.public_port if the external port differs.
+# Uncomment with plugins.ssh-gateway.enabled. Point public_host's DNS at this load
+# balancer; set plugins.ssh-gateway.public_port if the external port differs.
 # ---
 # apiVersion: v1
 # kind: Service

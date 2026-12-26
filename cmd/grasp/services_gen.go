@@ -101,6 +101,9 @@ func openServices(ctx context.Context, cfg *config.Config, in serviceInputs) (se
 			if err != nil {
 				return stop, err
 			}
+			if registry.IsNil(value.GatewayKeys) {
+				return stop, fmt.Errorf("identity.Outputs.GatewayKeys is nil")
+			}
 			if registry.IsNil(value.Settings) {
 				return stop, fmt.Errorf("identity.Outputs.Settings is nil")
 			}

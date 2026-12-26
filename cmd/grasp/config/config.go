@@ -43,8 +43,6 @@ type Config struct {
 	CodexLogin CodexLoginConfig `yaml:"codex_login"`
 	// SandboxBackup stores workspace archives and controls restore-point retention for all sandboxes.
 	SandboxBackup SandboxBackupConfig `yaml:"sandbox_backup"`
-	// SSHGateway lets local IDEs open sandboxes over Remote-SSH.
-	SSHGateway SSHGatewayConfig `yaml:"ssh_gateway"`
 }
 
 // GitHubOAuthClientID returns the trimmed device-flow client ID ("" = off).
@@ -208,7 +206,7 @@ func validateDeployment(c *Config) error {
 			return err
 		}
 	}
-	return c.SSHGateway.Validate()
+	return nil
 }
 
 // PreviewOptions projects the server and Runner sections into policy inputs.
@@ -267,7 +265,6 @@ func applyEnvOverrides(c *Config) error {
 	c.SandboxBackup.ApplyEnv(env)
 	c.GitHub.ApplyEnv(env)
 	c.CodexLogin.ApplyEnv(env)
-	c.SSHGateway.ApplyEnv(env)
 	return c.Sandbox.ApplyEnv(env, decode)
 }
 
@@ -283,7 +280,6 @@ func setDefaults(c *Config) {
 	c.Database.SetDefaults(c.Server.Cluster)
 	c.Storage.SetDefaults()
 	c.SandboxBackup.SetDefaults()
-	c.SSHGateway.SetDefaults()
 	c.Sandbox.SetDefaults()
 	if c.Server.MCPAdvertise == "" {
 		c.Server.MCPAdvertise = fmt.Sprintf("http://host.docker.internal:%d", c.Server.Port)

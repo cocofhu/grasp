@@ -1,0 +1,10 @@
+[
+  {"env": "GRASP_SSH_GATEWAY_ENABLED", "yaml": "plugins.ssh-gateway.enabled", "type": "boolean", "default": "false", "zh": "开启内置 SSH 网关，让本地 VS Code / Cursor 等 IDE 通过 Remote-SSH 连接沙箱（用户名 sbx-<沙箱 ID>，在设置页登记公钥）", "en": "Enable the built-in SSH gateway so local IDEs (VS Code, Cursor) open sandboxes over Remote-SSH (user sbx-<sandbox id>, keys registered in Settings)"},
+  {"env": "GRASP_SSH_GATEWAY_LISTEN", "yaml": "plugins.ssh-gateway.listen", "type": "host:port", "default": ":2222", "zh": "SSH 网关监听地址；需要在部署中对外开放这个 TCP 端口", "en": "SSH gateway listen address; expose this TCP port in the deployment"},
+  {"env": "GRASP_SSH_GATEWAY_PUBLIC_HOST", "yaml": "plugins.ssh-gateway.public_host", "type": "string", "default": "", "zh": "用户 ~/.ssh/config 里填写的网关主机名；留空使用浏览器访问 Grasp 的主机名", "en": "Gateway host name users put in ~/.ssh/config; empty uses the host name the browser opened Grasp with"},
+  {"env": "GRASP_SSH_GATEWAY_PUBLIC_PORT", "yaml": "plugins.ssh-gateway.public_port", "type": "integer", "default": "listen port", "zh": "用户连接的网关端口（端口映射或负载均衡改了端口时设置）", "en": "Gateway port users connect to (set when a port mapping or load balancer changes it)"},
+  {"env": "GRASP_SSH_GATEWAY_HOST_KEY_PATH", "yaml": "plugins.ssh-gateway.host_key_path", "type": "path", "sensitive": true, "zh": "启用 SSH 网关时必填，挂载为只读文件的网关主机私钥路径", "en": "Read-only host private key path required when the SSH gateway is enabled"},
+  {"env": "GRASP_SSH_GATEWAY_MAX_CONNS", "yaml": "plugins.ssh-gateway.max_conns", "type": "integer", "default": "200", "zh": "网关同时连接数上限", "en": "Maximum concurrent gateway connections"},
+  {"env": "GRASP_SSH_GATEWAY_MAX_CONNS_PER_SANDBOX", "yaml": "plugins.ssh-gateway.max_conns_per_sandbox", "type": "integer", "default": "10", "zh": "单个沙箱同时连接数上限", "en": "Maximum concurrent connections per sandbox"},
+  {"env": "GRASP_SSH_GATEWAY_ADMINS_ONLY", "yaml": "plugins.ssh-gateway.admins_only", "type": "boolean", "default": "false", "zh": "开启后仅管理员可通过 SSH 网关连接。关闭时，项目所有者可连接自己的沙箱", "en": "Restrict SSH gateway access to admins. When disabled, project owners can connect to their sandboxes"}
+]

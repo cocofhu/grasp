@@ -340,7 +340,7 @@ func (a *fakeAuth) remove(key ssh.PublicKey) {
 	a.mu.Unlock()
 }
 
-func (a *fakeAuth) AuthorizeKey(key ssh.PublicKey) (Identity, error) {
+func (a *fakeAuth) AuthorizeKey(_ context.Context, key ssh.PublicKey) (Identity, error) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	a.calls++

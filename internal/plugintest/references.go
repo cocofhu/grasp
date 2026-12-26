@@ -24,6 +24,7 @@ import (
 	previewapi "github.com/cocofhu/grasp/plugins/preview/api"
 	"github.com/cocofhu/grasp/plugins/projects/repositories"
 	projects "github.com/cocofhu/grasp/plugins/projects/workspaces"
+	"github.com/cocofhu/grasp/plugins/sandbox/api/sshaccess"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 )
 
@@ -178,6 +179,7 @@ func projectOutputs(db *gorm.DB, c capabilities) (services, runtimePlugins) {
 	out.Conversation.ArtifactSessions = records.ArtifactSessions
 	// One substitute satisfies the narrow interfaces requested by the
 	// installed reference sources. Explicit per-consumer inputs win.
+	runtime.inputs.applyDefaults("sandbox.ssh-sessions", func() sshaccess.Sessions { return nil })
 	runtime.inputs.applyDefaults("sandbox.manager", func() *gateway.Manager { return &gateway.Manager{} })
 	runtime.inputs.applyDefaults("preview.desktop", func(previewapi.Desktop) (func(), error) { return func() {}, nil })
 	runtime.inputs.UseAttachmentLookup(c.reads.LookupAttached)

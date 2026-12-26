@@ -52,7 +52,7 @@ keywords: [账号, 登录, 安装码, setup-code, 管理员, trusted_proxies, �
 - 保存「设置 → 常规」，见[常规设置](/help/settings/)；
 - 维护用量统计中的模型单价；
 - 执行工作区维护操作；
-- 通过 SSH 网关接入任意沙箱。普通成员仅可进入本人 会话的沙箱；开启 `ssh_gateway.admins_only` 后仅管理员可接入，见[本地 IDE](/help/local-ide/)。
+- 通过 SSH 网关接入任意沙箱。普通成员仅可进入本人 会话的沙箱；开启 `plugins.ssh-gateway.admins_only` 后仅管理员可接入，见[本地 IDE](/help/local-ide/)。
 
 ## 访问地址 {#addresses}
 

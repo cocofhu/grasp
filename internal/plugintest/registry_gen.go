@@ -21,6 +21,7 @@ import (
 	part_reference_2_artifact "github.com/cocofhu/grasp/plugins/reference/parts/artifact"
 	part_reference_0_conversation "github.com/cocofhu/grasp/plugins/reference/parts/conversation"
 	part_reference_1_github "github.com/cocofhu/grasp/plugins/reference/parts/github"
+	feature_ssh_gateway "github.com/cocofhu/grasp/plugins/ssh-gateway"
 	pluginStorage "github.com/cocofhu/grasp/plugins/storage"
 	pluginUsage "github.com/cocofhu/grasp/plugins/usage"
 	feature_workspace_changes "github.com/cocofhu/grasp/plugins/workspace-changes"
@@ -31,6 +32,7 @@ type NodeInputs struct {
 	For_feature_reference             feature_reference.Inputs
 	For_part_reference_0_conversation part_reference_0_conversation.Inputs
 	For_part_reference_1_github       part_reference_1_github.Inputs
+	For_feature_ssh_gateway           feature_ssh_gateway.Inputs
 	For_feature_desktop_browser       feature_desktop_browser.Inputs
 	For_feature_page_harness          feature_page_harness.Inputs
 }
@@ -55,6 +57,9 @@ func (n *NodeInputs) applyDefaults(capability string, value any) {
 	}
 	if capability == "agent-loop.project" && n.For_part_reference_1_github.Project == nil {
 		setNodeDefault(&n.For_part_reference_1_github.Project, value)
+	}
+	if capability == "sandbox.ssh-sessions" && n.For_feature_ssh_gateway.Sessions == nil {
+		setNodeDefault(&n.For_feature_ssh_gateway.Sessions, value)
 	}
 	if capability == "sandbox.manager" && n.For_feature_desktop_browser.Manager == nil {
 		setNodeDefault(&n.For_feature_desktop_browser.Manager, value)
@@ -81,6 +86,9 @@ func (n *NodeInputs) validate() error {
 	}
 	if registry.IsNil(n.For_part_reference_1_github.Project) {
 		return fmt.Errorf("missing NodeInputs.For_part_reference_1_github.Project for plugins/reference/parts/github.Inputs.Project")
+	}
+	if registry.IsNil(n.For_feature_ssh_gateway.Sessions) {
+		return fmt.Errorf("missing NodeInputs.For_feature_ssh_gateway.Sessions for plugins/ssh-gateway.Inputs.Sessions")
 	}
 	if registry.IsNil(n.For_feature_desktop_browser.Manager) {
 		return fmt.Errorf("missing NodeInputs.For_feature_desktop_browser.Manager for plugins/desktop-browser.Inputs.Manager")
@@ -192,6 +200,18 @@ func loadFeatures(host *registry.Host, boot config.Bootstrap, out services, resu
 		if registry.IsNil(feature_workspace_changesOut.Reader) {
 			return fmt.Errorf("workspace-changes.Outputs.Reader is nil")
 		}
+		feature_ssh_gatewayIn := feature_ssh_gateway.Inputs{
+			Keys:     out.Identity.GatewayKeys,
+			Sessions: result.inputs.For_feature_ssh_gateway.Sessions,
+			Audit:    out.Identity.Audit,
+		}
+		feature_ssh_gatewayOut, err := registry.Register(host, "ssh-gateway", feature_ssh_gatewayIn, feature_ssh_gateway.Register)
+		if err != nil {
+			return err
+		}
+		if registry.IsNil(feature_ssh_gatewayOut.Gateway) {
+			return fmt.Errorf("ssh-gateway.Outputs.Gateway is nil")
+		}
 		feature_desktop_browserIn := feature_desktop_browser.Inputs{
 			Manager: result.inputs.For_feature_desktop_browser.Manager,
 			Bind:    result.inputs.For_feature_desktop_browser.Bind,
@@ -247,6 +267,7 @@ var selectedPlugins = map[string]bool{
 	"reference/github":       true,
 	"reference/artifact":     true,
 	"workspace-changes":      true,
+	"ssh-gateway":            true,
 	"desktop-browser":        true,
 	"page-harness":           true,
 	"page-harness/embed":     true,

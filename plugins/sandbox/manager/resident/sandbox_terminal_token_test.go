@@ -23,7 +23,7 @@ func TestOpenTerminalPassesSandboxToken(t *testing.T) {
 		t.Fatal(err)
 	}
 	ds.setStatus(row.Name, "running")
-	endpoint := startEchoSSHD(t, &ssh.ServerConfig{
+	endpoint := sandboxtest.StartEchoSSHD(t, &ssh.ServerConfig{
 		PasswordCallback: func(_ ssh.ConnMetadata, password []byte) (*ssh.Permissions, error) {
 			if string(password) != token {
 				return nil, errors.New("unexpected terminal credential")

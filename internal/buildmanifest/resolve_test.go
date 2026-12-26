@@ -70,10 +70,10 @@ func TestRepositoryProfiles(t *testing.T) {
 		count, tools       int
 		web, github, redis bool
 	}{
-		{"full", 19, 15, true, true, true},
+		{"full", 20, 15, true, true, true},
 		{"minimal", 13, 6, false, false, false},
-		{"headless", 18, 15, false, true, true},
-		{"development", 18, 15, true, false, false},
+		{"headless", 19, 15, false, true, true},
+		{"development", 19, 15, true, false, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			profile, err := Read("../..", "profiles/"+tc.name+".yaml")
@@ -89,6 +89,9 @@ func TestRepositoryProfiles(t *testing.T) {
 				if !slices.Contains(profile.Plugins, required) {
 					t.Fatalf("missing default plugin %s", required)
 				}
+			}
+			if slices.Contains(profile.Plugins, "ssh-gateway") != (tc.name != "minimal") {
+				t.Fatalf("unexpected SSH gateway selection in %s", tc.name)
 			}
 			if slices.Contains(profile.Plugins, "desktop-browser") != (tc.name != "minimal") {
 				t.Fatalf("unexpected desktop selection in %s", tc.name)

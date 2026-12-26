@@ -98,7 +98,7 @@ def write_config(work, port, *, database, control, cluster=False, secrets_dir=No
         "sandbox": {"runners": [{"id": "local", "control_url": f"http://{control}", "api_key_env": "GRASP_RUNNER_SECRET"}],
                     "opencode_catalog_url": "http://127.0.0.1:1",
                     "work_dir": str(data / "sandbox")},
-        "ssh_gateway": {"enabled": False},
+        "plugins": {"ssh-gateway": {"enabled": False}},
     }
     configure_storage(settings, secrets_dir or work)
     config.write_text(json.dumps(settings))

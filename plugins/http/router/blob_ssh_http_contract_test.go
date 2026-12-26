@@ -20,8 +20,13 @@ import (
 	"github.com/cocofhu/grasp/plugins/identity/accounts/authtest"
 	auth "github.com/cocofhu/grasp/plugins/identity/accounts/httpapi"
 	config "github.com/cocofhu/grasp/plugins/identity/settings"
+	"github.com/cocofhu/grasp/plugins/sandbox/api/sshaccess"
 	"github.com/cocofhu/grasp/plugins/storage/blob"
 )
+
+type gatewayState struct{ info *sshaccess.Info }
+
+func (g gatewayState) Info() *sshaccess.Info { return g.info }
 
 type blobReadFailureStore struct{ blob.Store }
 type blobReadFailure struct{}
@@ -45,7 +50,7 @@ func TestBlobAndSSHGatewayHTTPContract(t *testing.T) {
 	authtest.SeedAccount(t, db, "admin", password, true)
 	cfg := &config.Config{Auth: config.AuthConfig{SessionTTL: "1h"}}
 	getConfig := func() *config.Config { return cfg }
-	keys := identity.NewSSHKeys(db, getConfig)
+	keys := identity.NewSSHKeys(db)
 	pub, _, err := ed25519.GenerateKey(rand.Reader)
 	if err != nil {
 		t.Fatal(err)
@@ -107,9 +112,10 @@ func TestBlobAndSSHGatewayHTTPContract(t *testing.T) {
 
 	recordBlobReadContracts(record, audioPath, reader, crossSite)
 	srv.Close()
-	h.SSHGateway = &handlers.SSHGatewayInfo{
+	info := &sshaccess.Info{
 		PublicHost: "ssh.example.test", PublicPort: 2222, HostKeyFingerprint: "SHA256:fixture", AdminsOnly: true,
 	}
+	h.SSHGateway = gatewayState{info}
 	h.Blobs = nil
 	srv = start()
 	record("ssh_enabled_regular", http.MethodGet, sshPath, reader, nil, http.StatusOK)
@@ -118,7 +124,7 @@ func TestBlobAndSSHGatewayHTTPContract(t *testing.T) {
 		record("blob_store_disabled", method, audioPath, reader, nil, http.StatusServiceUnavailable)
 	}
 	srv.Close()
-	h.SSHGateway.AdminsOnly = false
+	info.AdminsOnly = false
 	h.SSHKeys = nil
 	h.Blobs = blobReadFailureStore{Store: store}
 	srv = start()

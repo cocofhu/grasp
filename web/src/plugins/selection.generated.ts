@@ -19,6 +19,7 @@ export const selectedPlugins: ReadonlySet<string> = new Set([
   'artifact',
   'reference',
   'workspace-changes',
+  'ssh-gateway',
   'desktop-browser',
   'page-harness',
   'web',
