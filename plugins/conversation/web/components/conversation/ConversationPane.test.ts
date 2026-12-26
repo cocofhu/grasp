@@ -524,7 +524,7 @@ describe('ConversationPane', () => {
     const port = { sessionId: 'conversation-new', kind: 'port', port: 8899, proxyUrl: '/preview/new/', healthy: true }
     box.getResources
       .mockReturnValueOnce(oldRequest)
-      .mockResolvedValueOnce({ sessionId: 'conversation-new', artifacts: [], previewArtifact: 'demo.html', preview: port })
+      .mockResolvedValueOnce({ sessionId: 'conversation-new', artifacts: [], previewArtifact: { artifactId: 'demo', revision: 1 }, preview: port })
     sessionState.value = { ...initial, id: 's1' }
     const wrapper = mountPane(pages)
     try {
@@ -532,12 +532,12 @@ describe('ConversationPane', () => {
       await wrapper.setProps({ sessionId: 'conversation-new' })
       sessionState.value = { ...initial, id: 'conversation-new' }
       await flushPromises()
-      finishOld({ sessionId: 's1', artifacts: [], previewArtifact: 'old.html', preview: null })
+      finishOld({ sessionId: 's1', artifacts: [], previewArtifact: { artifactId: 'old' }, preview: null })
       await flushPromises()
       expect(box.getResources.mock.calls[0]?.[1].aborted).toBe(true)
       const stage = wrapper.getComponent(ConversationStage)
       expect(stage.props('sessionId')).toBe('conversation-new')
-      expect(stage.props('previewArtifact')).toBe('demo.html')
+      expect(stage.props('previewArtifact')).toEqual({ artifactId: 'demo', revision: 1 })
       expect(stage.props('registeredPreview')).toEqual(port)
     } finally {
       wrapper.unmount()

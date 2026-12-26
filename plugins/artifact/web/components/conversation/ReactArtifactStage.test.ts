@@ -332,7 +332,7 @@ describe('ReactArtifactStage', () => {
     const wrapper = mount(ReactArtifactStage, {
       props: {
         artifacts: [art({ id: 'old', name: 'report.html' }), art({ id: 'new', name })],
-        previewArtifact: name,
+        previewArtifact: { artifactId: 'new' },
         sessionId: 'exact-pin',
       },
       global: { plugins: [i18n()], stubs },
@@ -343,13 +343,63 @@ describe('ReactArtifactStage', () => {
     wrapper.unmount()
   })
 
+  it('keeps a fixed revision across edits and switches same-name tabs and revisions by ID', async () => {
+    const name = 'demo.html'
+    const first = art({ id: 'a', name, kind: 'html', revision: 1, content: '<p>A1</p>' })
+    const other = art({ id: 'b', name, kind: 'html', revision: 1, content: '<p>B1</p>' })
+    const pin = { artifactId: first.id, revision: 1 }
+    const wrapper = mount(ReactArtifactStage, {
+      props: { artifacts: [other, first], previewArtifact: pin, sessionId: 'run-twins', annotatable: true },
+      global: { plugins: [i18n()], stubs },
+    })
+    const render = (id: string) => wrapper.get(`[data-testid="react-artifact-preview-demo.html"][data-artifact-id="${id}"]`).text()
+    await flushPromises()
+    expect(render('a')).toContain('A1')
+    const edited = { ...first, content: '<p>A2</p>', revision: 2 }
+    await wrapper.setProps({ artifacts: [edited, other], previewArtifact: { ...pin } })
+    await flushPromises()
+    expect(render('a')).toBe('demo.html|off|<p>A1</p>')
+    await wrapper.setProps({ previewArtifact: { artifactId: other.id } })
+    expect(render('b')).toContain('B1')
+    expect(wrapper.findAll('[data-testid="react-artifact-tab-demo.html"]')).toHaveLength(2)
+    await wrapper.setProps({ previewArtifact: { artifactId: first.id, revision: 2 } })
+    await flushPromises()
+    expect(render('a')).toContain('A2')
+    await wrapper.setProps({ previewArtifact: { artifactId: first.id } })
+    await wrapper.setProps({ artifacts: [{ ...edited, revision: 3, content: '<p>A3</p>' }, other] })
+    expect(render('a')).toContain('A3')
+    await wrapper.setProps({ artifacts: [other] })
+    expect(wrapper.findAll('[data-testid="react-artifact-tab-demo.html"]')).toHaveLength(1)
+    expect(render('b')).toContain('B1')
+    wrapper.unmount()
+  })
+
+  it('reads the archive when a pin becomes historical during loading and never substitutes the live body', async () => {
+    const a = art({ id: 'live', name: 'demo.html', kind: 'html', revision: 1 })
+    const changed = { ...a, revision: 2, content: '<p>changed</p>' }
+    vi.mocked(api.artifactContent).mockResolvedValueOnce(changed)
+    const wrapper = mount(ReactArtifactStage, {
+      props: { artifacts: [a], previewArtifact: { artifactId: a.id, revision: 1 }, sessionId: 'run-race' },
+      global: { plugins: [i18n()], stubs },
+    })
+    await flushPromises()
+    expect(wrapper.get('[data-testid="artifact-preview"]').text()).toContain('<p>old</p>')
+    vi.mocked(api.artifactVersionContent).mockRejectedValueOnce(new Error('unavailable'))
+    await wrapper.setProps({ artifacts: [{ ...changed, revision: 3 }], previewArtifact: { artifactId: a.id, revision: 2 } })
+    await flushPromises()
+    expect(wrapper.find('[data-testid="artifact-preview"]').exists()).toBe(false)
+    expect(wrapper.get('[data-testid="react-artifact-preview-demo.html"]').text()).toContain('加载失败')
+    expect(wrapper.text()).not.toContain('changed')
+    wrapper.unmount()
+  })
+
   it('pins a preview tab when previewArtifact is set without dropping other open tabs', async () => {
     const first = art({ id: 'a1', name: 'page.html', kind: 'html', revision: 1, updatedAt: 't1' })
     const note = art({ id: 'a2', name: 'research.json', kind: 'json' })
     const wrapper = mount(ReactArtifactStage, {
       props: {
         artifacts: [first, note],
-        previewArtifact: 'page.html',
+        previewArtifact: { artifactId: 'a1' },
         sessionId: 'run-1',
       },
       global: { plugins: [i18n()], stubs },
@@ -362,7 +412,7 @@ describe('ReactArtifactStage', () => {
     expect(wrapper.get('[data-testid="react-artifact-tab-research.json"]').attributes('aria-selected')).toBe('true')
     await wrapper.setProps({
       artifacts: [{ ...first, revision: 2, updatedAt: 't2', sizeBytes: 99 }, note],
-      previewArtifact: 'page.html',
+      previewArtifact: { artifactId: 'a1' },
     })
     await flushPromises()
     expect(wrapper.find('[data-testid="react-artifact-tab-page.html"]').exists()).toBe(true)
@@ -375,7 +425,7 @@ describe('ReactArtifactStage', () => {
     const wrapper = mount(ReactArtifactStage, {
       props: {
         artifacts: [art({ id: 'a1', name: 'page.html', kind: 'html' })],
-        previewArtifact: 'page.html',
+        previewArtifact: { artifactId: 'a1' },
         sessionId: 'run-1',
         annotatable: true,
       },
@@ -394,7 +444,7 @@ describe('ReactArtifactStage', () => {
     const wrapper = mount(ReactArtifactStage, {
       props: {
         artifacts: [note],
-        previewArtifact: 'page.html',
+        previewArtifact: { artifactId: 'a1' },
         sessionId: 'run-1',
       },
       global: { plugins: [i18n()], stubs },
@@ -404,7 +454,7 @@ describe('ReactArtifactStage', () => {
     expect(wrapper.find('[data-testid="react-artifact-tab-preview"]').exists()).toBe(false)
     expect(wrapper.find('[data-testid="hard-load-layer"]').exists()).toBe(false)
     expect(wrapper.find('[data-testid="react-artifact-tab-page.html"]').exists()).toBe(false)
-    await wrapper.setProps({ artifacts: [note, page], previewArtifact: 'page.html' })
+    await wrapper.setProps({ artifacts: [note, page], previewArtifact: { artifactId: 'a1' } })
     await flushPromises()
     expect(wrapper.get('[data-testid="react-artifact-tab-page.html"]').attributes('aria-selected')).toBe('true')
     wrapper.unmount()
@@ -416,7 +466,7 @@ describe('ReactArtifactStage', () => {
     const wrapper = mount(ReactArtifactStage, {
       props: {
         artifacts: [note],
-        previewArtifact: 'page.html',
+        previewArtifact: { artifactId: 'a1' },
         sessionId: 'run-1',
       },
       global: { plugins: [i18n()], stubs },
@@ -424,7 +474,7 @@ describe('ReactArtifactStage', () => {
     await wrapper.get('[data-testid="react-artifact-card-research.json"]').trigger('click')
     await flushPromises()
     expect(wrapper.get('[data-testid="react-artifact-tab-research.json"]').attributes('aria-selected')).toBe('true')
-    await wrapper.setProps({ artifacts: [note, page], previewArtifact: 'page.html' })
+    await wrapper.setProps({ artifacts: [note, page], previewArtifact: { artifactId: 'a1' } })
     await flushPromises()
     // Pin must still appear on the tab bar (g2.1); focus stays on the open tab.
     expect(wrapper.find('[data-testid="react-artifact-tab-page.html"]').exists()).toBe(true)
@@ -441,7 +491,7 @@ describe('ReactArtifactStage', () => {
     const wrapper = mount(ReactArtifactStage, {
       props: {
         artifacts: [page, note],
-        previewArtifact: 'page.html',
+        previewArtifact: { artifactId: 'a1' },
         sessionId: 'run-1',
       },
       global: { plugins: [i18n()], stubs },
@@ -450,7 +500,7 @@ describe('ReactArtifactStage', () => {
     expect(wrapper.get('[data-testid="react-artifact-tab-page.html"]').attributes('aria-selected')).toBe('true')
     await wrapper.get('[data-testid="react-artifact-tab-grid"]').trigger('click')
     await wrapper.get('[data-testid="react-artifact-card-research.json"]').trigger('click')
-    await wrapper.setProps({ artifacts: [page, note, extra], previewArtifact: 'page.html' })
+    await wrapper.setProps({ artifacts: [page, note, extra], previewArtifact: { artifactId: 'a1' } })
     await flushPromises()
     expect(wrapper.get('[data-testid="react-artifact-tab-research.json"]').attributes('aria-selected')).toBe('true')
     wrapper.unmount()
@@ -1021,7 +1071,7 @@ describe('ReactArtifactStage', () => {
     const live = art({ id: 'live', name: 'page.html', kind: 'html' })
     const wrapper = mount(ReactArtifactStage, {
       props: {
-        previewArtifact: live.name,
+        previewArtifact: { artifactId: live.id },
         artifacts: [live],
         sessionId: 'run-1',
         remoteKind: 'off',
@@ -1048,7 +1098,7 @@ describe('ReactArtifactStage', () => {
     const wrapper = mount(ReactArtifactStage, {
       props: {
         artifacts: [html, md],
-        previewArtifact: 'note.md',
+        previewArtifact: { artifactId: 'm' },
         sessionId: 'run-1',
         remoteKind: 'off',
       },
@@ -1233,8 +1283,8 @@ describe('ReactArtifactStage', () => {
     sessionStorage.setItem(
       'grasp.reactStageOpen:run-gone',
       JSON.stringify({
-        openNames: ['page.html', 'gone.json', 'research.json'],
-        activeTab: 'preview:gone.json',
+        openIds: ['p', 'gone', 'r'],
+        activeTab: 'preview:gone',
         novncOpen: false,
       }),
     )
@@ -1368,7 +1418,7 @@ describe('ReactArtifactStage split drawer', () => {
       expect(wrapper.find('[data-testid="app-preview-stub"]').exists()).toBe(true)
       entry.mode = 'artifacts'
       await flushPromises()
-      await wrapper.setProps({ previewArtifact: 'demo.html' })
+      await wrapper.setProps({ previewArtifact: { artifactId: 'demo' } })
       expect(wrapper.get('[data-testid="react-artifact-tab-demo.html"]').attributes('aria-selected')).toBe('true')
     } finally {
       wrapper.unmount()

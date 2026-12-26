@@ -1,3 +1,4 @@
+import type { ArtifactPin } from '@/plugins/api/transport/apiTypes'
 import type { Artifact } from '@/plugins/api/shared/types'
 export const REACT_STAGE_TAB_GRID = 'grid'
 export const REACT_STAGE_TAB_NOVNC = 'novnc'
@@ -58,26 +59,25 @@ export function exactArtifactName(value: unknown): string {
   return typeof value === 'string' && value.trim() ? value : ''
 }
 
-export function previewTabId(name: string): string {
-  return PREVIEW_TAB_PREFIX + name
+export function previewTabId(id: string): string {
+  return PREVIEW_TAB_PREFIX + id
 }
 
-export function previewTabName(tabId: string): string | null {
+export function previewTabArtifactId(tabId: string): string | null {
   if (!tabId.startsWith(PREVIEW_TAB_PREFIX)) return null
   const n = tabId.slice(PREVIEW_TAB_PREFIX.length)
   return n || null
 }
 
 /** Append a preview tab; clicking an already-open artifact only focuses it. */
-export function openStagePreviewTab(openNames: string[], name: string): string[] {
-  const n = exactArtifactName(name)
-  if (!n) return openNames
-  if (openNames.includes(n)) return openNames
-  return [...openNames, n]
+export function openStagePreviewTab(openIds: string[], id: string): string[] {
+  if (!id) return openIds
+  if (openIds.includes(id)) return openIds
+  return [...openIds, id]
 }
 
-export function closeStagePreviewTab(openNames: string[], name: string): string[] {
-  return openNames.filter((n) => n !== name)
+export function closeStagePreviewTab(openIds: string[], id: string): string[] {
+  return openIds.filter((n) => n !== id)
 }
 
 const KIND_I18N: Record<string, string> = {
@@ -106,28 +106,19 @@ export function findArtifactByName(artifacts: Artifact[], name: string | null | 
 }
 
 export function resolveEffectivePreviewPin(opts: {
-  previewArtifact?: string | null
+  previewArtifact?: ArtifactPin | null
   artifacts: Artifact[]
-}): string {
-  return findArtifactByName(opts.artifacts, opts.previewArtifact)?.name ?? ''
+}): ArtifactPin | null {
+  const pin = opts.previewArtifact
+  return pin && opts.artifacts.some((a) => a.id === pin.artifactId) ? pin : null
 }
 
 function isHtmlStageArtifact(artifact: Pick<Artifact, 'kind' | 'name'>) {
   return artifact.kind === 'html' || /\.html?$/i.test(artifact.name)
 }
 
-export function shouldActivatePinnedPreview(
-  pin: string,
-  names: string[],
-  prevPin?: string,
-  prevNames?: string[],
-  userMoved = false,
-): boolean {
-  if (userMoved) return false
-  const n = exactArtifactName(pin)
-  if (!n || !names.includes(n)) return false
-  if (prevPin === undefined || prevNames === undefined) return true
-  return n !== prevPin || !prevNames.includes(n)
+export function shouldActivatePinnedPreview(pin: ArtifactPin | null, previous?: ArtifactPin | null): boolean {
+  return !!pin && (pin.artifactId !== previous?.artifactId || pin.revision !== previous.revision)
 }
 
 export function artifactFingerprint(a: Artifact | null | undefined): string {
@@ -146,7 +137,7 @@ export function isIdleStageTab(activeTab: string | null | undefined): boolean {
  * Whether to switch focus after ensuring a tab is open.
  * Idle chrome (empty/grid) always allows focus.
  * Auto-pin (onlyIdle) never yanks an already-open preview/remote tab.
- * Explicit set_artifact_preview may steal until the user has moved tabs.
+ * Explicit pin_artifact may steal until the user has moved tabs.
  */
 export function shouldFocusPinnedOrAutoTab(opts: {
   userMoved: boolean
@@ -161,26 +152,24 @@ export function shouldFocusPinnedOrAutoTab(opts: {
 
 export function markStageTabUnread(
   marks: Record<string, StageTabUnreadKind>,
-  name: string,
+  id: string,
   kind: StageTabUnreadKind,
 ): Record<string, StageTabUnreadKind> {
-  const n = exactArtifactName(name)
-  if (!n) return marks
-  const prev = marks[n]
+  if (!id) return marks
+  const prev = marks[id]
   // Prefer sticky "new" until the tab is opened; do not downgrade to "updated".
   if (prev === 'new' && kind === 'updated') return marks
   if (prev === kind) return marks
-  return { ...marks, [n]: kind }
+  return { ...marks, [id]: kind }
 }
 
 export function clearStageTabUnread(
   marks: Record<string, StageTabUnreadKind>,
-  name: string,
+  id: string,
 ): Record<string, StageTabUnreadKind> {
-  const n = exactArtifactName(name)
-  if (!n || !(n in marks)) return marks
+  if (!id || !(id in marks)) return marks
   const next = { ...marks }
-  delete next[n]
+  delete next[id]
   return next
 }
 
@@ -343,7 +332,7 @@ function normalizeFixedOpen(raw: unknown): string[] {
 }
 
 type StageOpenState = {
-  openNames: string[]
+  openIds: string[]
   activeTab: string
   novncOpen: boolean
   /** Open IDE / terminal / browser / log tabs. App preview stays on novncOpen. */
@@ -360,7 +349,7 @@ export function stageOpenStateStorageKey(sessionId?: string | null): string {
 function copyStageOpenState(state: StageOpenState): StageOpenState {
   const fixedOpen = normalizeFixedOpen(state.fixedOpen)
   const next: StageOpenState = {
-    openNames: [...state.openNames],
+    openIds: [...state.openIds],
     activeTab: state.activeTab,
     novncOpen: !!state.novncOpen,
   }
@@ -368,8 +357,8 @@ function copyStageOpenState(state: StageOpenState): StageOpenState {
   return next
 }
 
-function fallbackStageTab(openNames: string[], novncOpen: boolean, fixedOpen: string[]): string {
-  if (openNames.length) return previewTabId(openNames[openNames.length - 1])
+function fallbackStageTab(openIds: string[], novncOpen: boolean, fixedOpen: string[]): string {
+  if (openIds.length) return previewTabId(openIds[openIds.length - 1])
   if (novncOpen) return REACT_STAGE_TAB_NOVNC
   if (fixedOpen.length) return fixedOpen[fixedOpen.length - 1]
   return REACT_STAGE_TAB_GRID
@@ -391,11 +380,11 @@ export function loadStageOpenState(sessionId?: string | null): StageOpenState | 
     const raw = sessionStorage.getItem(key)
     if (!raw) return null
     const parsed = JSON.parse(raw) as Partial<StageOpenState>
-    if (!parsed || !Array.isArray(parsed.openNames)) return null
-    const openNames = parsed.openNames.map(exactArtifactName).filter(Boolean)
+    if (!parsed || !Array.isArray(parsed.openIds)) return null
+    const openIds = parsed.openIds.filter((id) => typeof id === 'string' && id.length > 0)
     const activeTab = restoredTabId(parsed.activeTab)
     const state = copyStageOpenState({
-      openNames,
+      openIds,
       activeTab,
       novncOpen: !!parsed.novncOpen,
       fixedOpen: parsed.fixedOpen,
@@ -438,42 +427,42 @@ export function clearStageOpenState(sessionId?: string | null): void {
   }
 }
 
-/** Apply persisted open state against currently available artifact names. */
+/** Apply persisted open state against currently available artifact IDs. */
 export function restoreStageOpenState(
   saved: StageOpenState | null | undefined,
-  availableNames: string[],
+  availableIds: string[],
 ): StageOpenState | null {
   if (!saved) return null
   const fixedOpen = normalizeFixedOpen(saved.fixedOpen)
-  const hasAny = saved.openNames.length > 0 || !!saved.novncOpen || fixedOpen.length > 0
+  const hasAny = saved.openIds.length > 0 || !!saved.novncOpen || fixedOpen.length > 0
   const savedTab = restoredTabId(saved.activeTab)
   if (!hasAny && savedTab === REACT_STAGE_TAB_GRID) return null
 
-  // Artifacts may not be loaded on first paint — keep names; gone-filter watch prunes later.
-  if (!availableNames.length) {
+  // Artifacts may not be loaded on first paint — keep IDs; gone-filter watch prunes later.
+  if (!availableIds.length) {
     return copyStageOpenState({
-      openNames: [...saved.openNames],
+      openIds: [...saved.openIds],
       activeTab: savedTab,
       novncOpen: !!saved.novncOpen,
       fixedOpen,
     })
   }
 
-  const nameSet = new Set(availableNames)
-  const openNames = saved.openNames.filter((n) => nameSet.has(n))
+  const idSet = new Set(availableIds)
+  const openIds = saved.openIds.filter((n) => idSet.has(n))
   let activeTab = savedTab
-  const activeName = previewTabName(activeTab)
+  const activeId = previewTabArtifactId(activeTab)
   const fixedActive = fixedOpen.includes(activeTab)
-  if (activeName && !openNames.includes(activeName)) {
-    activeTab = fallbackStageTab(openNames, !!saved.novncOpen, fixedOpen)
+  if (activeId && !openIds.includes(activeId)) {
+    activeTab = fallbackStageTab(openIds, !!saved.novncOpen, fixedOpen)
   } else if (activeTab === REACT_STAGE_TAB_NOVNC && !saved.novncOpen) {
-    activeTab = fallbackStageTab(openNames, false, fixedOpen)
+    activeTab = fallbackStageTab(openIds, false, fixedOpen)
   } else if (fixedActive === false && FIXED_STAGE_PANEL_IDS.has(activeTab)) {
-    activeTab = fallbackStageTab(openNames, !!saved.novncOpen, fixedOpen)
+    activeTab = fallbackStageTab(openIds, !!saved.novncOpen, fixedOpen)
   }
-  if (!openNames.length && !saved.novncOpen && !fixedOpen.length && activeTab === REACT_STAGE_TAB_GRID) return null
+  if (!openIds.length && !saved.novncOpen && !fixedOpen.length && activeTab === REACT_STAGE_TAB_GRID) return null
   return copyStageOpenState({
-    openNames,
+    openIds,
     activeTab,
     novncOpen: !!saved.novncOpen,
     fixedOpen,

@@ -15,7 +15,7 @@ interface ToolMeta {
 }
 
 /** Grasp MCP tools whose summary is the artifact name. */
-const NAMED_ARTIFACT = new Set(['write_artifact', 'read_artifact', 'set_artifact_preview', 'upload_image_artifact'])
+const NAMED_ARTIFACT = new Set(['write_artifact', 'read_artifact', 'upload_image_artifact'])
 
 const GRASP_KIND: Record<string, ToolKind> = {
   write_artifact: 'artifact',
@@ -25,7 +25,7 @@ const GRASP_KIND: Record<string, ToolKind> = {
   upload_file_artifact: 'artifact',
   send_file: 'artifact',
   send_artifact: 'artifact',
-  set_artifact_preview: 'preview',
+  pin_artifact: 'artifact',
   set_preview: 'preview',
   ask_question: 'ask',
   ask_form: 'ask',

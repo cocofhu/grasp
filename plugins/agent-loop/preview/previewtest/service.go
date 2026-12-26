@@ -17,7 +17,6 @@ func New(db *gorm.DB, mgr preview.Runtime, opts preview.Options) *preview.Servic
 	if opts.Allocation == nil {
 		opts.Allocation = Bindings(db).Allocation
 	}
-	opts.PinPreview = conversation.NewRecords(db).PinPreview
 	return preview.New(db, mgr, opts)
 }
 

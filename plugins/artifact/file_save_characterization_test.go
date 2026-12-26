@@ -122,7 +122,7 @@ func testArtifactFileSaveSQLAndRollback(t *testing.T, driver config.DatabaseDriv
 	t.Helper()
 	seedFileSaveOwners(t, db)
 	records := conversation.NewRecords(db)
-	module, err := artifact.New(artifact.Inputs{DB: db, LockSession: records.LockSession, ArtifactSessions: records.ArtifactSessions})
+	module, err := artifact.New(artifact.Inputs{DB: db, LockSession: records.LockSession, ArtifactPins: records, ArtifactSessions: records.ArtifactSessions})
 	if err != nil {
 		t.Fatal(err)
 	}

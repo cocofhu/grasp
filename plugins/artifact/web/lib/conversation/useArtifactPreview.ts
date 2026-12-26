@@ -37,6 +37,8 @@ export interface ArtifactPreviewProps {
   hideZoom?: boolean
   hideExport?: boolean
   hideVersionChip?: boolean
+  /** The parent already resolved this exact revision, including any media streams. */
+  fixedRevision?: number
   /** Hosts whose tab already names the artifact skip the name / meta row. */
   hideFileRow?: boolean
   annotatable?: boolean
@@ -113,6 +115,11 @@ const viewingHistorical = computed(() => {
   return !!sel && !sel.latest
 })
 
+function downloadUrl(a: Artifact) {
+  const revision = props.fixedRevision ?? (viewingHistorical.value ? selectedChoice.value?.revision : undefined)
+  return revision ? api.artifactDownloadUrl(a.id, revision) : api.artifactDownloadUrl(a.id)
+}
+
 function versionChipLabel(choice: ArtifactVersionChoice): string {
   if (choice.latest) return t('pages.reactArtifactStage.versionChipLatest', { n: choice.index })
   return t('pages.reactArtifactStage.versionChip', { n: choice.index })
@@ -141,7 +148,7 @@ watch(
   () => {
     selectedVersionIndex.value = null
     const id = props.artifact?.id
-    if (!id) return
+    if (!id || props.hideVersionChip) return
     void versions.ensureVersions(id, undefined, true).then(() => {
       const choices = versions.choicesFor(props.artifact)
       const latest = choices[choices.length - 1]
@@ -268,7 +275,7 @@ async function loadImageDownload(a: Artifact) {
   imageDownloadError.value = false
   imageDownloadLoading.value = true
   try {
-    const download = viewingHistorical.value ? api.artifactDownloadUrl(a.id, selectedChoice.value!.revision) : api.artifactDownloadUrl(a.id)
+    const download = downloadUrl(a)
     const res = await fetch(download, { credentials: 'include', signal: abort.signal })
     if (!res.ok) throw new Error(String(res.status))
     const blob = await res.blob()
@@ -300,6 +307,8 @@ async function loadContent(a: Artifact, opts?: { force?: boolean; silent?: boole
   if (isMediaPreviewKind(a.kind)) { loading.value = false; loadErr.value = ''; return }
   if (!opts?.force && contentCache.value[a.id] !== undefined) return
   if (typeof a.content === 'string') {
+    contentLoadAbort?.abort()
+    contentLoadGen++
     contentCache.value[a.id] = a.content
     loading.value = false
     loadErr.value = ''
@@ -344,7 +353,7 @@ async function copyContent() {
 function download() {
   const a = displayArtifact.value
   if (!a) return
-  window.open(viewingHistorical.value ? api.artifactDownloadUrl(a.id, selectedChoice.value!.revision) : api.artifactDownloadUrl(a.id), '_blank')
+  window.open(downloadUrl(a), '_blank')
 }
 
 function resolveExportRoot(): HTMLElement | null {
@@ -427,7 +436,7 @@ watch(
     const a = displayArtifact.value
     if (!a) return ''
     const sel = selectedChoice.value
-    return `${artifactFingerprint(a)}:${sel && !sel.latest ? sel.revision : 'live'}`
+    return `${artifactFingerprint(a)}:${props.fixedRevision ?? (sel && !sel.latest ? sel.revision : 'live')}`
   },
   (fp, prev) => {
     // Same content/version fingerprint: skip reload so iframe / StructuredArtifactView stay mounted (g2.2).

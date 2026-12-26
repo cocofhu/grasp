@@ -107,10 +107,8 @@ func (p *Project) StartPreview(manager PreviewSandbox) (*browser.Service, *previ
 	}
 	desktop, service := p.openPreview(manager)
 	if provider := p.bindings.Artifacts; provider != nil {
-		workspace := provider.BindWorkspace(service.ActiveWorkspace)
-		p.in.MCP.SetArtifactPreviewHook(workspace.PinConversationArtifact)
 		files := provider.Delivery(attachments.DeliveryOptions{
-			Open: workspace.OpenArtifactSource, Replies: p.in.FileDeliveryReplies,
+			Open: provider.BindWorkspace(service.ActiveWorkspace), Replies: p.in.FileDeliveryReplies,
 			CurrentTurn: p.sessions.CurrentConversationTurn, NotifySession: p.sessions.NotifySession,
 		})
 		p.in.MCP.SetArtifactDelivery(files, p.sessions.CurrentConversationTurn)

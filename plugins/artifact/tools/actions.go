@@ -149,30 +149,25 @@ func (a artifactActions) listArtifacts(ctx context.Context, c toolapi.Invocation
 	return string(data), false
 }
 
-func (a artifactActions) setPreview(ctx context.Context, c toolapi.Invocation) (string, bool) {
+func (a artifactActions) pinArtifact(ctx context.Context, c toolapi.Invocation) (string, bool) {
+	in, ok := decodeArtifact(c.Arguments, false)
+	if !ok {
+		return "pin_artifact requires an artifact_id string and optional positive integer revision", true
+	}
 	access, err := a.ArtifactAccess(c.SessionID, c.Token)
 	if err != nil {
-		return "set_artifact_preview failed: " + i18n.Message(i18n.EN, err), true
-	}
-	name, _ := c.Arguments["name"].(string)
-	if strings.TrimSpace(name) == "" {
-		return "set_artifact_preview failed: 'name' is required", true
+		return err.Error(), true
 	}
 	if access.Store == nil {
-		return i18n.Text(i18n.EN, artifactmsg.McpArtifactPreviewConversationUnavailable, nil), true
+		return "pin_artifact failed: artifact storage unavailable", true
 	}
-	_, ok, err := access.Store.GetRecord(ctx, c.SessionID, name)
+	ref := toolregistry.ArtifactRef{ID: in.id, Revision: in.rev}
+	if err := access.Store.PinArtifact(ctx, c.SessionID, c.Token, ref); err != nil {
+		return "pin_artifact failed: " + i18n.Message(i18n.EN, err), true
+	}
+	body, err := json.Marshal(ref)
 	if err != nil {
-		return "set_artifact_preview failed: artifact storage unavailable", true
+		return err.Error(), true
 	}
-	if !ok {
-		return i18n.Text(i18n.EN, artifactmsg.McpArtifactPreviewMissing, i18n.Args{"Name": name}), true
-	}
-	if access.Pin == nil {
-		return i18n.Text(i18n.EN, artifactmsg.McpArtifactPreviewConversationUnavailable, nil), true
-	}
-	if err := access.Pin(ctx, c.SessionID, name); err != nil {
-		return "set_artifact_preview failed: " + i18n.Message(i18n.EN, err), true
-	}
-	return i18n.Text(i18n.EN, artifactmsg.McpArtifactPreviewOk, i18n.Args{"Name": name}), false
+	return string(body), false
 }

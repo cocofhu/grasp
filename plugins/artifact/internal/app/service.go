@@ -11,13 +11,46 @@ import (
 	apperr "github.com/cocofhu/grasp/kernel/errors"
 	artifactcodes "github.com/cocofhu/grasp/plugins/artifact/api/errcodes"
 	artifactschema "github.com/cocofhu/grasp/plugins/artifact/schema"
+	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/attachments"
 )
 
-func (s *ArtifactService) API() attachments.Service { return serviceAdapter{store: s} }
+func (s *ArtifactService) API(pins conversationapi.ArtifactPins) attachments.Service {
+	return serviceAdapter{store: s, pins: pins}
+}
 
 type serviceAdapter struct {
 	store *ArtifactService
+	pins  conversationapi.ArtifactPins
+}
+
+// PinArtifact opens only the requested revision, after checking the session
+// namespace. Keep an omitted revision unset so the preview follows updates.
+func (s serviceAdapter) PinArtifact(ctx context.Context, sessionID, token string, ref attachments.FileRef) error {
+	chat, err := s.pins.ChatBinding(ctx, sessionID)
+	if err != nil || !chat.Running || chat.ID != sessionID || chat.UserID == "" ||
+		chat.ChatID == "" || token == "" || chat.ToolToken != token {
+		return errors.New("session is not active")
+	}
+	owner, found, err := s.ArtifactSession(ctx, ref.ID)
+	if err != nil {
+		return errors.New("artifact storage unavailable")
+	}
+	if !found || owner != sessionID {
+		return attachments.ErrNotFound
+	}
+	file, err := s.OpenFile(ctx, ref)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = file.Reader.Close() }()
+	if file.Artifact.ID != ref.ID || file.Artifact.SessionID != sessionID {
+		return attachments.ErrNotFound
+	}
+	if err := s.pins.SaveArtifactPin(ctx, chat, ref); err != nil {
+		return errors.New("cannot pin the artifact in the current conversation")
+	}
+	return nil
 }
 
 func (s serviceAdapter) LookupContent(ctx context.Context, sessionID, name string) (string, bool, error) {

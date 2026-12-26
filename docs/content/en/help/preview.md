@@ -21,7 +21,7 @@ After starting an app, an agent with `set_preview` permission can register it th
 - Once a port is registered, the browser inside the sandbox desktop navigates to that page, allowing the agent to test it in the same browser via the `chrome-devtools` MCP.
 - External URLs load directly in an iframe without server-side probing; cross-origin pages cannot be annotated.
 
-To pin a static HTML artifact instead of a live server, the agent calls `set_artifact_preview`. To compare several layouts side by side inside a question card, use the card's built-in HTML demo instead.
+The agent can pin a static HTML file from this chat with `pin_artifact(artifact_id, revision?)`. Supplying a revision keeps that version on display after edits. The app preview stays available. To compare several layouts side by side inside a question card, use the card's built-in HTML demo instead.
 
 ## Open the preview {#open}
 
