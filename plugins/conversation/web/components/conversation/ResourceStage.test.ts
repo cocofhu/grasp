@@ -2,6 +2,7 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { createI18n } from 'vue-i18n'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { selectedPlugins } from '@/plugins/api/product'
 import { stageLinksFor } from '../../lib/conversation/stageLinks'
 import ResourceStage from './ResourceStage.vue'
 
@@ -50,7 +51,9 @@ describe('resource-only conversation stage', () => {
   })
 
   it('preserves the terminal, sandbox resume control, logs and browser actions', async () => {
-    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ mode: 'browser' }))))
+    const hasDesktop = selectedPlugins.has('desktop-browser')
+    const fetcher = vi.fn(async () => new Response(JSON.stringify({ mode: 'browser' })))
+    vi.stubGlobal('fetch', fetcher)
     const w = mountResources()
     try {
       await w.setProps({ sandbox: { id: 7 }, sandboxPaused: true })
@@ -59,9 +62,14 @@ describe('resource-only conversation stage', () => {
       expect(w.emitted('resume')).toHaveLength(1)
       await w.setProps({ sandboxPaused: false })
       expect(w.get('[data-testid="surface"]').text()).toBe('terminal')
-      expect(stageLinksFor('s1')?.openUrl?.('http://localhost:3000')).toBe(true)
+      expect(stageLinksFor('s1')?.openUrl?.('http://localhost:3000')).toBe(hasDesktop)
       await flushPromises()
-      expect(w.get('[data-testid="browser"]').text()).toBe('http://localhost:3000')
+      if (hasDesktop) {
+        expect(w.get('[data-testid="browser"]').text()).toBe('http://localhost:3000')
+      } else {
+        expect(w.find('[data-testid="browser"]').exists()).toBe(false)
+        expect(fetcher).not.toHaveBeenCalled()
+      }
       await w.get('nav button').trigger('click')
       await w.get('[data-testid="resource-card-log"]').trigger('click')
       expect(w.findAll('[data-testid="surface"]').map(node => node.text())).toEqual(['terminal', 'log'])
