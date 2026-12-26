@@ -57,7 +57,7 @@ func (e *TokenEndpoint) serveToken(w http.ResponseWriter, r *http.Request) {
 	n := int(e.calls.Add(1))
 	e.mu.Lock()
 	reply := e.reply
-	e.seen = append(e.seen, r.Form.Get("refresh_token"))
+	e.seen = append(e.seen, codexoauth.TokenFingerprint(r.Form.Get("refresh_token")))
 	e.mu.Unlock()
 	if reply.Delay > 0 {
 		time.Sleep(reply.Delay)
@@ -92,10 +92,10 @@ func (e *TokenEndpoint) Set(update func(*TokenReply)) {
 
 func (e *TokenEndpoint) Calls() int32 { return e.calls.Load() }
 
-func (e *TokenEndpoint) RefreshTokens() []string {
+func (e *TokenEndpoint) UsedRefreshToken(index int, token string) bool {
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	return append([]string(nil), e.seen...)
+	return index >= 0 && index < len(e.seen) && e.seen[index] == codexoauth.TokenFingerprint(token)
 }
 
 type SandboxFile struct {
@@ -135,6 +135,6 @@ func AssertSandboxCopy(t *testing.T, body, wantAccess string) {
 		t.Fatal("refresh token reached a sandbox")
 	}
 	if wantAccess != "" && auth.AccessToken() != wantAccess {
-		t.Fatalf("sandbox access token = %q", auth.AccessToken())
+		t.Fatal("sandbox received a different access token")
 	}
 }

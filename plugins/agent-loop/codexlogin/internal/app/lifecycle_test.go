@@ -44,7 +44,7 @@ func checkCodexCredentialEditDuringRenewal(t *testing.T, edit string) {
 	done := make(chan error, 1)
 	go func() { _, err := fx.creds.Update(fx.id, input); done <- err }()
 	<-loaded
-	_, _, refreshErr := fx.m.ForceRefresh(context.Background(), fx.id, "")
+	_, refreshErr := fx.m.ForceRefresh(context.Background(), fx.id, "")
 	close(release)
 	if err := <-done; err != nil {
 		t.Fatal(err)
@@ -68,7 +68,7 @@ func checkCodexCredentialEditDuringRenewal(t *testing.T, edit string) {
 		wantToken, wantRevision = "rt-user", 3
 	}
 	if token := fx.stored(t).RefreshToken(); token != wantToken || view.SecretRevision != wantRevision {
-		t.Fatalf("edit restored an old token/revision: token=%s revision=%d", token, view.SecretRevision)
+		t.Fatalf("edit restored an old login or revision, revision=%d", view.SecretRevision)
 	}
 }
 
@@ -84,7 +84,7 @@ func TestCodexLoginManagerStopDrainsRenewal(t *testing.T) {
 				fx.m.Start(ctx)
 			} else {
 				done := make(chan error, 1)
-				go func() { _, _, err := fx.m.ForceRefresh(ctx, fx.id, ""); done <- err }()
+				go func() { _, err := fx.m.ForceRefresh(ctx, fx.id, ""); done <- err }()
 				<-entered
 				cancel()
 				if err := <-done; !errors.Is(err, context.Canceled) {
@@ -107,7 +107,7 @@ func TestCodexLoginManagerStopDrainsRenewal(t *testing.T) {
 			if early || fx.stored(t).RefreshToken() != "rt-1" {
 				t.Fatal("shutdown did not wait for the rotated token to be saved")
 			}
-			if _, _, err := fx.m.ForceRefresh(context.Background(), fx.id, ""); !errors.Is(err, context.Canceled) {
+			if _, err := fx.m.ForceRefresh(context.Background(), fx.id, ""); !errors.Is(err, context.Canceled) {
 				t.Fatalf("a stopped manager admitted a renewal: %v", err)
 			}
 			fx.m.Tick(context.Background())

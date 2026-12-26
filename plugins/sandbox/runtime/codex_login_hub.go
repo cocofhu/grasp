@@ -4,11 +4,13 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/rs/zerolog/log"
+	"golang.org/x/sync/errgroup"
 
 	"github.com/cocofhu/grasp/plugins/agent/credentials/api/codexoauth"
 )
@@ -20,20 +22,19 @@ type CodexFileIO interface {
 }
 
 // CodexLoginSource holds the full installation login and is the only place that
-// refreshes it. Both calls return the sandbox copy (no refresh token) and its
-// version.
+// refreshes it. Both calls return a copy without the refresh token.
 type CodexLoginSource interface {
-	EnsureFresh(ctx context.Context, credentialID string) (sandboxCopy, version string, err error)
-	ForceRefresh(ctx context.Context, credentialID, staleAccessToken string) (sandboxCopy, version string, err error)
+	EnsureFresh(ctx context.Context, credentialID string) (sandboxCopy string, err error)
+	ForceRefresh(ctx context.Context, credentialID, staleFingerprint string) (sandboxCopy string, err error)
 }
 
 // codexHubWriteTimeout bounds one sandbox write during a broadcast or turn.
 var codexHubWriteTimeout = 15 * time.Second
 
 type codexLatest struct {
-	body    string
-	version string
-	access  string
+	body        string
+	version     string
+	fingerprint string
 }
 
 type codexReg struct {
@@ -41,10 +42,10 @@ type codexReg struct {
 	key    string
 	path   string
 
-	mu      sync.Mutex
-	file    CodexFileIO
-	version string
-	access  string
+	mu          sync.Mutex
+	file        CodexFileIO
+	version     string
+	fingerprint string
 }
 
 // CodexLoginHub tracks every sandbox that runs on an installation Codex login and
@@ -82,18 +83,22 @@ func (h *CodexLoginHub) currentSource() CodexLoginSource {
 	return h.source
 }
 
-// CodexCopyVersion identifies one sandbox copy.
-func CodexCopyVersion(sandboxCopy string) string {
+// codexCopyVersion identifies one sandbox copy.
+func codexCopyVersion(sandboxCopy string) string {
 	sum := sha256.Sum256([]byte(sandboxCopy))
 	return hex.EncodeToString(sum[:8])
 }
 
-func codexCopyAccess(sandboxCopy string) string {
+func codexAccessFingerprint(sandboxCopy string) string {
 	a, err := codexoauth.ParseAuthFile(sandboxCopy)
 	if err != nil {
 		return ""
 	}
-	return a.AccessToken()
+	return codexoauth.TokenFingerprint(a.AccessToken())
+}
+
+func newCodexLatest(body string) codexLatest {
+	return codexLatest{body: body, version: codexCopyVersion(body), fingerprint: codexAccessFingerprint(body)}
 }
 
 // Prepare returns the copy to install in a new sandbox. With a source and a
@@ -105,20 +110,21 @@ func (h *CodexLoginHub) Prepare(ctx context.Context, credentialID, body string) 
 	if source == nil || credentialID == "" {
 		out, err := codexoauth.SandboxCopyOf(body)
 		if err != nil {
-			return "", "", ErrCodexLoginRejected
+			return "", "", codexoauth.ErrLoginRejected
 		}
-		return out, CodexCopyVersion(out), nil
+		return out, codexCopyVersion(out), nil
 	}
-	out, version, err := source.EnsureFresh(ctx, credentialID)
+	out, err := source.EnsureFresh(ctx, credentialID)
 	if err != nil {
 		return "", "", err
 	}
+	l := newCodexLatest(out)
 	h.mu.Lock()
 	if _, ok := h.latest[credentialID]; !ok {
-		h.latest[credentialID] = codexLatest{body: out, version: version, access: codexCopyAccess(out)}
+		h.latest[credentialID] = l
 	}
 	h.mu.Unlock()
-	return out, version, nil
+	return out, l.version, nil
 }
 
 // Register records a sandbox under key. file may be nil while the sandbox is
@@ -131,7 +137,7 @@ func (h *CodexLoginHub) Register(credentialID, key string, file CodexFileIO, pat
 	reg := &codexReg{credID: credentialID, key: key, path: path, file: file, version: version}
 	h.mu.Lock()
 	if l, ok := h.latest[credentialID]; ok && version != "" && l.version == version {
-		reg.access = l.access
+		reg.fingerprint = l.fingerprint
 	}
 	h.regs[key] = reg
 	h.mu.Unlock()
@@ -192,30 +198,30 @@ func (h *CodexLoginHub) regsFor(credentialID string) []*codexReg {
 }
 
 // Broadcast records a new copy for the credential and writes it to every
-// registered sandbox in parallel. A failed write is logged; that sandbox is
-// brought up to date before its next turn.
-func (h *CodexLoginHub) Broadcast(credentialID, sandboxCopy, version string) {
+// registered sandbox in parallel. A failed write leaves that registration
+// behind so BeforeTurn can retry it without another token rotation.
+func (h *CodexLoginHub) Broadcast(credentialID, sandboxCopy string) error {
 	if h == nil || credentialID == "" {
-		return
+		return nil
 	}
-	l := codexLatest{body: sandboxCopy, version: version, access: codexCopyAccess(sandboxCopy)}
+	l := newCodexLatest(sandboxCopy)
 	h.mu.Lock()
 	h.latest[credentialID] = l
 	h.mu.Unlock()
-	var wg sync.WaitGroup
+	var writes errgroup.Group
 	for _, reg := range h.regsFor(credentialID) {
-		wg.Add(1)
-		go func(reg *codexReg) {
-			defer wg.Done()
+		writes.Go(func() error {
 			ctx, cancel := context.WithTimeout(context.Background(), codexHubWriteTimeout)
 			defer cancel()
-			if err := reg.write(ctx, l); err != nil {
-				log.Warn().Err(err).Str("credential", credentialID).Str("sandbox", reg.key).
+			err := reg.write(ctx, l)
+			if err != nil {
+				log.Warn().Str("credential", credentialID).Str("sandbox", reg.key).
 					Msg("push Codex login to sandbox failed; retrying before its next turn")
 			}
-		}(reg)
+			return err
+		})
 	}
-	wg.Wait()
+	return writes.Wait()
 }
 
 // Forget drops the cached copy of a revoked, cleared or deleted credential so
@@ -245,11 +251,11 @@ func (h *CodexLoginHub) BeforeTurn(ctx context.Context, key string) error {
 		if source == nil {
 			return nil
 		}
-		out, version, err := source.EnsureFresh(ctx, reg.credID)
+		out, err := source.EnsureFresh(ctx, reg.credID)
 		if err != nil {
 			return err
 		}
-		l = codexLatest{body: out, version: version, access: codexCopyAccess(out)}
+		l = newCodexLatest(out)
 		h.mu.Lock()
 		if cur, ok := h.latest[reg.credID]; ok {
 			l = cur
@@ -263,24 +269,24 @@ func (h *CodexLoginHub) BeforeTurn(ctx context.Context, key string) error {
 	return reg.write(wctx, l)
 }
 
-// Snapshot is the copy version and access token a sandbox holds; a turn takes
-// it before it starts so Recover knows which login was refused.
-func (h *CodexLoginHub) Snapshot(key string) (version, access string) {
+// Snapshot identifies the installed copy and access token without exposing
+// either value. Recover compares these fingerprints after a refused turn.
+func (h *CodexLoginHub) Snapshot(key string) (version, fingerprint string) {
 	reg := h.reg(key)
 	if reg == nil {
 		return "", ""
 	}
 	reg.mu.Lock()
 	defer reg.mu.Unlock()
-	return reg.version, reg.access
+	return reg.version, reg.fingerprint
 }
 
 // Recover handles a turn whose Codex login was refused. seenVersion and
-// seenAccess are the turn's Snapshot. When a newer copy reached the sandbox
+// seenFingerprint are the turn's Snapshot. When a newer copy reached the sandbox
 // during the turn it is simply retried; otherwise the source renews the login
 // (once, however many sandboxes ask) and the new copy is installed. It reports
 // whether the turn should be retried.
-func (h *CodexLoginHub) Recover(ctx context.Context, key, seenVersion, seenAccess string) bool {
+func (h *CodexLoginHub) Recover(ctx context.Context, key, seenVersion, seenFingerprint string) bool {
 	reg := h.reg(key)
 	source := h.currentSource()
 	if reg == nil || source == nil {
@@ -292,10 +298,10 @@ func (h *CodexLoginHub) Recover(ctx context.Context, key, seenVersion, seenAcces
 	if current != "" && current != seenVersion {
 		return true
 	}
-	before, stale := seenVersion, seenAccess
+	before, stale := seenVersion, seenFingerprint
 	if stale == "" && file != nil {
 		if body, err := file.ReadFile(ctx, reg.path); err == nil {
-			stale = codexCopyAccess(string(body))
+			stale = codexAccessFingerprint(string(body))
 		}
 	}
 	if stale == "" && seenVersion != "" {
@@ -304,33 +310,33 @@ func (h *CodexLoginHub) Recover(ctx context.Context, key, seenVersion, seenAcces
 		h.mu.Unlock()
 		switch {
 		case ok && l.version == seenVersion:
-			stale = l.access
+			stale = l.fingerprint
 		case ok && l.version != "":
 			wctx, cancel := context.WithTimeout(ctx, codexHubWriteTimeout)
 			defer cancel()
 			if err := reg.write(wctx, l); err != nil {
-				log.Warn().Err(err).Str("credential", reg.credID).Str("sandbox", key).Msg("install latest Codex login failed")
+				log.Warn().Str("credential", reg.credID).Str("sandbox", key).Msg("install latest Codex login failed")
 				return false
 			}
 			return true
 		}
 	}
-	out, version, err := source.ForceRefresh(ctx, reg.credID, stale)
+	out, err := source.ForceRefresh(ctx, reg.credID, stale)
 	if err != nil {
-		log.Warn().Err(err).Str("credential", reg.credID).Str("sandbox", key).Msg("Codex login recovery failed")
+		log.Warn().Str("credential", reg.credID).Str("sandbox", key).Msg("Codex login recovery failed")
 		return false
 	}
-	l := codexLatest{body: out, version: version, access: codexCopyAccess(out)}
+	l := newCodexLatest(out)
 	h.mu.Lock()
 	h.latest[reg.credID] = l
 	h.mu.Unlock()
 	wctx, cancel := context.WithTimeout(ctx, codexHubWriteTimeout)
 	defer cancel()
 	if err := reg.write(wctx, l); err != nil {
-		log.Warn().Err(err).Str("credential", reg.credID).Str("sandbox", key).Msg("install recovered Codex login failed")
+		log.Warn().Str("credential", reg.credID).Str("sandbox", key).Msg("install recovered Codex login failed")
 		return false
 	}
-	return version != before
+	return l.version != before
 }
 
 func (r *codexReg) write(ctx context.Context, l codexLatest) error {
@@ -340,8 +346,9 @@ func (r *codexReg) write(ctx context.Context, l codexLatest) error {
 		return nil
 	}
 	if err := r.file.WriteFileAtomic(ctx, r.path, []byte(l.body)); err != nil {
-		return err
+		// A transport error may include the file content.
+		return errors.New("write Codex login copy failed")
 	}
-	r.version, r.access = l.version, l.access
+	r.version, r.fingerprint = l.version, l.fingerprint
 	return nil
 }

@@ -13,6 +13,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -30,6 +31,9 @@ const (
 	defaultDeviceInterval = 5 * time.Second
 	defaultDeviceTTL      = 15 * time.Minute
 	maxErrorDetail        = 200
+
+	missingRefreshTokenCode = "missing_refresh_token"
+	invalidResponseCode     = "invalid_response"
 )
 
 // terminalCodes are refresh failures that a retry cannot fix: the refresh
@@ -71,6 +75,14 @@ func (e *Error) Error() string {
 		parts = append(parts, e.Message)
 	}
 	return strings.Join(parts, ": ")
+}
+
+// SafeReason excludes untrusted codes and descriptions from renewal logs.
+func (e *Error) SafeReason() string {
+	if slices.Contains(terminalCodes, e.Code) || e.Code == missingRefreshTokenCode || e.Code == invalidResponseCode {
+		return e.Code
+	}
+	return "http " + strconv.Itoa(e.Status)
 }
 
 // IsTerminal reports a refresh failure that only a new sign-in can fix.
@@ -140,7 +152,7 @@ type tokenResponse struct {
 // (see IsTerminal) mean the login is gone.
 func (c *Client) Refresh(ctx context.Context, refreshToken string) (Tokens, error) {
 	if strings.TrimSpace(refreshToken) == "" {
-		return Tokens{}, &Error{Code: "missing_refresh_token", terminal: true}
+		return Tokens{}, &Error{Code: missingRefreshTokenCode, terminal: true}
 	}
 	form := url.Values{
 		"client_id":     {ClientID},
@@ -167,10 +179,10 @@ func (c *Client) tokenRequest(ctx context.Context, form url.Values, refresh bool
 	}
 	var tok tokenResponse
 	if err := json.Unmarshal(body, &tok); err != nil {
-		return Tokens{}, &Error{Status: status, Code: "invalid_response"}
+		return Tokens{}, &Error{Status: status, Code: invalidResponseCode}
 	}
 	if tok.AccessToken == "" {
-		return Tokens{}, &Error{Status: status, Code: "invalid_response", Message: "missing access_token"}
+		return Tokens{}, &Error{Status: status, Code: invalidResponseCode, Message: "missing access_token"}
 	}
 	return Tokens(tok), nil
 }
@@ -195,14 +207,14 @@ func (c *Client) StartDevice(ctx context.Context) (DeviceStart, error) {
 		ExpiresIn    json.RawMessage `json:"expires_in"`
 	}
 	if err := json.Unmarshal(body, &resp); err != nil {
-		return DeviceStart{}, &Error{Status: status, Code: "invalid_response"}
+		return DeviceStart{}, &Error{Status: status, Code: invalidResponseCode}
 	}
 	code := strings.TrimSpace(resp.UserCode)
 	if code == "" {
 		code = strings.TrimSpace(resp.UserCodeAlt)
 	}
 	if resp.DeviceAuthID == "" || code == "" {
-		return DeviceStart{}, &Error{Status: status, Code: "invalid_response", Message: "missing device code"}
+		return DeviceStart{}, &Error{Status: status, Code: invalidResponseCode, Message: "missing device code"}
 	}
 	interval := flexSeconds(resp.Interval, defaultDeviceInterval)
 	if interval < time.Second {
@@ -239,7 +251,7 @@ func (c *Client) PollDevice(ctx context.Context, d DeviceStart) (Tokens, bool, e
 		CodeVerifier      string `json:"code_verifier"`
 	}
 	if err := json.Unmarshal(body, &resp); err != nil || resp.AuthorizationCode == "" || resp.CodeVerifier == "" {
-		return Tokens{}, false, &Error{Status: status, Code: "invalid_response", Message: "missing authorization code"}
+		return Tokens{}, false, &Error{Status: status, Code: invalidResponseCode, Message: "missing authorization code"}
 	}
 	tok, err := c.tokenRequest(ctx, url.Values{
 		"grant_type":    {"authorization_code"},

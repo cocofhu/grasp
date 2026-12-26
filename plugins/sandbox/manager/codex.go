@@ -50,12 +50,12 @@ func (c *CodexResidents) turn(ctx context.Context, key string, send func() (*gat
 	if err := hub.BeforeTurn(ctx, key); err != nil {
 		return nil, fmt.Errorf("align Codex login before turn: %w", err)
 	}
-	seenVersion, seenAccess := hub.Snapshot(key)
+	seenVersion, seenFingerprint := hub.Snapshot(key)
 	result, err := send()
 	if ctx.Err() != nil || !liveCodexRefused(result, err) {
 		return result, err
 	}
-	if !hub.Recover(ctx, key, seenVersion, seenAccess) {
+	if !hub.Recover(ctx, key, seenVersion, seenFingerprint) {
 		return result, err
 	}
 	retried, retryErr := send()
