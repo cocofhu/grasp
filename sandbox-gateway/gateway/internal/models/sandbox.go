@@ -35,6 +35,8 @@ type Sandbox struct {
 	// EnvJSON / LabelsJSON persist maps as JSON columns.
 	EnvJSON    string `gorm:"column:env;type:text" json:"-"`
 	LabelsJSON string `gorm:"column:labels;type:text" json:"-"`
+	// ReservationKey is fixed at admission. Unreserved sandboxes store NULL.
+	ReservationKey *string `gorm:"uniqueIndex;<-:create" json:"-"`
 	// SpecJSON holds the workload layout. Env and labels have separate
 	// columns. Recovery never reads deployment defaults.
 	SpecJSON         string `gorm:"column:spec;type:text" json:"-"`

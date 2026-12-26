@@ -123,6 +123,89 @@ func TestReservationAdmissionAndRetirement(t *testing.T) {
 	}
 }
 
+func reservationSandbox(id, owner, name string) *models.Sandbox {
+	sb := &models.Sandbox{ID: id, Status: models.StatusCreating}
+	sb.SetLabels(map[string]string{managedLabel: owner, reservationLabel: name})
+	return sb
+}
+
+func TestReservationIgnoresUnrelatedLabels(t *testing.T) {
+	s := testStore(t)
+	ctx := t.Context()
+	other := reservationSandbox("other", "other-installation", "job")
+	if err := s.Create(ctx, other); err != nil {
+		t.Fatal(err)
+	}
+	// Simulate stored text that PostgreSQL cannot cast to jsonb, bypassing input validation.
+	other.SetLabels(map[string]string{managedLabel: "other-installation", reservationLabel: "job", "extra": "a\x00b"})
+	if err := s.db.Model(other).UpdateColumn("labels", other.LabelsJSON).Error; err != nil {
+		t.Fatal(err)
+	}
+
+	if err := s.Create(ctx, reservationSandbox("first", "server", "job")); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Create(ctx, reservationSandbox("second", "server", "job")); !errors.Is(err, ErrDuplicateReservation) {
+		t.Fatalf("duplicate admission returned %v", err)
+	}
+	if closed, err := s.CloseReservation(ctx, "server", "job"); err != nil || closed {
+		t.Fatalf("occupied reservation: closed=%v err=%v", closed, err)
+	}
+	if closed, err := s.CloseReservation(ctx, "server", "unused"); err != nil || !closed {
+		t.Fatalf("unused reservation: closed=%v err=%v", closed, err)
+	}
+	if err := s.Create(ctx, reservationSandbox("late", "server", "unused")); !errors.Is(err, ErrClosedReservation) {
+		t.Fatalf("late admission returned %v", err)
+	}
+}
+
+func TestReservationKeyIsUniqueAndStable(t *testing.T) {
+	s := testStore(t)
+	ctx := t.Context()
+	guest := reservationSandbox("first", "ab", "c")
+	if err := s.Create(ctx, guest); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Create(ctx, reservationSandbox("second", "a", "bc")); err != nil {
+		t.Fatal("distinct identities with the same concatenation", err)
+	}
+	// Full-row lifecycle updates must not release the original reservation.
+	guest.ReservationKey = nil
+	if err := s.Save(ctx, guest); err != nil {
+		t.Fatal(err)
+	}
+	saved, err := s.Get(ctx, guest.ID)
+	if err != nil || saved.ReservationKey == nil || *saved.ReservationKey == "" {
+		t.Fatalf("missing reservation key after save: %v", err)
+	}
+	// Exercise the unique index independently of the store's admission check.
+	result := s.db.Exec("INSERT INTO sandboxes (id, reservation_key) VALUES (?, ?) ON CONFLICT (reservation_key) DO NOTHING",
+		"duplicate", *saved.ReservationKey)
+	if result.Error != nil || result.RowsAffected != 0 {
+		t.Fatalf("duplicate key insert: rows=%d err=%v", result.RowsAffected, result.Error)
+	}
+}
+
+func TestReservationKeyRequiresBothLabels(t *testing.T) {
+	s := testStore(t)
+	ctx := t.Context()
+	for _, sb := range []*models.Sandbox{
+		{ID: "plain"},
+		reservationSandbox("owner-only", "server", ""),
+		reservationSandbox("name-only", "", "job"),
+	} {
+		stale := "unused"
+		sb.ReservationKey = &stale
+		if err := s.Create(ctx, sb); err != nil {
+			t.Fatal(err)
+		}
+		saved, err := s.Get(ctx, sb.ID)
+		if err != nil || saved.ReservationKey != nil {
+			t.Fatalf("%s: expected NULL reservation key, err=%v", sb.ID, err)
+		}
+	}
+}
+
 func TestReservationFailureIsNotConfirmation(t *testing.T) {
 	s := testStore(t)
 	ctx := t.Context()
