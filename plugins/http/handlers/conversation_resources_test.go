@@ -1,7 +1,6 @@
 package handlers_test
 
 import (
-	"context"
 	"encoding/json"
 	"net/http"
 	"strings"
@@ -23,163 +22,210 @@ import (
 
 func TestConversationResourcesUseCurrentOwnedSandbox(t *testing.T) {
 	plugintest.Requires(t, "artifact")
+	f := newConversationResourcesFixture(t)
+	if !f.write(t, "demo.html", "<p>demo</p>", "html") {
+		t.Fatal("artifact write failed")
+	}
+	const activeURL = "https://app.example.com/second"
+	f.registerApp(t, activeURL)
+
+	demo, ok, err := f.h.Arts.GetRecord(t.Context(), f.session.ID, "demo.html")
+	if err != nil || !ok {
+		t.Fatalf("demo: %v, %v", ok, err)
+	}
+	if !f.pin(t, demo.ID, 1) || !f.pin(t, demo.ID, 1) {
+		t.Fatal("pinning an existing conversation artifact should be idempotent")
+	}
+	if !f.write(t, "demo.html", "<p>changed</p>", "html") {
+		t.Fatal("updating the pinned file failed")
+	}
+	if f.pin(t, demo.ID, 3) || f.pin(t, "missing", 0) || f.pin(t, "demo.html", 0) {
+		t.Fatal("pinned a nonexistent ID or revision")
+	}
+	pinned := attachments.FileRef{ID: demo.ID, Revision: 1}
+	files := f.assertResources(t, pinned, activeURL)
+	if len(files) != 1 || files[0].ID != demo.ID || files[0].Name != "demo.html" || files[0].Revision != 2 {
+		t.Fatalf("live artifact after update: %+v", files)
+	}
+
+	twin := artifactschema.Artifact{ID: "twin", SessionID: f.session.ID, Name: demo.Name, Kind: "html", Content: "<p>twin</p>", Revision: 1}
+	if err := f.db.Create(&twin).Error; err != nil {
+		t.Fatal(err)
+	}
+	if !f.pin(t, twin.ID, 0) {
+		t.Fatal("cannot pin a different file with the same name")
+	}
+	if files := f.assertResources(t, attachments.FileRef{ID: twin.ID}, activeURL); len(files) != 2 {
+		t.Fatalf("same-name artifacts: %+v", files)
+	}
+	if !f.pin(t, demo.ID, 1) {
+		t.Fatal("cannot pin archived revision")
+	}
+	f.assertNoDeliveriesOrMessages(t)
+
+	// A later registration on another controller must also replace the local URL.
+	const remoteURL = "https://app.example.com/third"
+	if err := f.preview.ReplacePreview(t.Context(), mcp.PreviewPort{SessionID: f.session.ID, URL: remoteURL, Healthy: true}); err != nil {
+		t.Fatal(err)
+	}
+	f.assertResources(t, pinned, remoteURL)
+	f.assertSessionIsolation(t, remoteURL, pinned, twin.ID)
+}
+
+type conversationResourcesFixture struct {
+	*harness
+	session conversationschema.Conversation
+	preview mcp.PreviewStore
+}
+
+func newConversationResourcesFixture(t *testing.T) *conversationResourcesFixture {
+	t.Helper()
 	hn := newHarness(t)
 	hn.h.Conversation = sessionapp.Open(sessiontest.Stores(hn.db, nil), nil, hn.agents, nil)
 	preview := newPreviewFixture(hn.db, nil)
 	hn.host.SetPreviewStore(preview)
-
 	if err := hn.agents.Save(agentapi.Agent{Name: "agent", AcpBackend: clicatalog.BackendCursor}); err != nil {
 		t.Fatal(err)
 	}
-	const sessionID = "current"
-	token := mcp.NewToken()
-	hn.host.SetActiveSession(sessionID, &grants.AgentCapabilities{Tools: []string{grants.ToolPinArtifact, grants.ToolSetPreview, "write_artifact"}})
 	sb := sandboxschema.Sandbox{Name: "current-sandbox", ProjectID: "current-project", ProjectOwner: "admin", Token: "guest", Status: "running"}
 	if err := hn.db.Create(&sb).Error; err != nil {
 		t.Fatal(err)
 	}
-	row := conversationschema.Conversation{ID: sessionID, UserID: "admin", ProjectID: sb.ProjectID, ChatID: "worker", ToolToken: token, AgentName: "agent", SandboxID: sb.ID, Status: sessionstate.Running}
+	row := conversationschema.Conversation{
+		ID: "current", UserID: "admin", ProjectID: sb.ProjectID, ChatID: "worker", ToolToken: mcp.NewToken(),
+		AgentName: "agent", SandboxID: sb.ID, Status: sessionstate.Running,
+	}
 	if err := hn.db.Create(&row).Error; err != nil {
 		t.Fatal(err)
 	}
-	call := func(tool string, args map[string]any) bool {
-		t.Helper()
-		req, err := json.Marshal(map[string]any{"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": map[string]any{"name": tool, "arguments": args}})
-		if err != nil {
-			t.Fatal(err)
-		}
-		status, resp := hn.host.ServeRPC(sessionID, token, req)
-		var result struct{ Result *struct{ IsError bool } }
-		if err := json.Unmarshal(resp, &result); err != nil {
-			t.Fatal(err)
-		}
-		return status == http.StatusOK && result.Result != nil && !result.Result.IsError
-	}
-	write := func(name, content, kind string) bool {
-		return call("write_artifact", map[string]any{"name": name, "content": content, "kind": kind})
-	}
-	if !write("demo.html", "<p>demo</p>", "html") {
-		t.Fatal("artifact write failed")
-	}
-	// A local tool call replaces an earlier shared registration.
-	if err := preview.ReplacePreview(t.Context(), mcp.PreviewPort{SessionID: sessionID, Port: 8899, Healthy: true}); err != nil {
+	hn.host.SetActiveSession(row.ID, &grants.AgentCapabilities{Tools: []string{grants.ToolPinArtifact, grants.ToolSetPreview, "write_artifact"}})
+	return &conversationResourcesFixture{harness: hn, session: row, preview: preview}
+}
+
+func (f *conversationResourcesFixture) call(t *testing.T, tool string, args map[string]any) bool {
+	t.Helper()
+	req, err := json.Marshal(map[string]any{
+		"jsonrpc": "2.0", "id": 1, "method": "tools/call",
+		"params": map[string]any{"name": tool, "arguments": args},
+	})
+	if err != nil {
 		t.Fatal(err)
 	}
-	const activeURL = "https://app.example.com/second"
-	_, body := hn.host.ServeRPC(sessionID, token, []byte(`{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"set_preview","arguments":{"url":"`+activeURL+`"}}}`))
-	if active, ok := hn.host.ActivePreview(sessionID); !ok || active.URL != activeURL {
-		t.Fatalf("set_preview response: %s", body)
+	status, resp := f.host.ServeRPC(f.session.ID, f.session.ToolToken, req)
+	var result struct{ Result *struct{ IsError bool } }
+	if err := json.Unmarshal(resp, &result); err != nil {
+		t.Fatal(err)
 	}
-	demo, ok, err := hn.h.Arts.GetRecord(t.Context(), sessionID, "demo.html")
-	if err != nil || !ok {
-		t.Fatalf("demo: %v, %v", ok, err)
+	return status == http.StatusOK && result.Result != nil && !result.Result.IsError
+}
+
+func (f *conversationResourcesFixture) write(t *testing.T, name, content, kind string) bool {
+	t.Helper()
+	return f.call(t, "write_artifact", map[string]any{"name": name, "content": content, "kind": kind})
+}
+
+func (f *conversationResourcesFixture) pin(t *testing.T, id string, revision int) bool {
+	t.Helper()
+	args := map[string]any{"artifact_id": id}
+	if revision > 0 {
+		args["revision"] = revision
 	}
-	pin := func(id string, revision int) bool {
-		t.Helper()
-		args := map[string]any{"artifact_id": id}
-		if revision > 0 {
-			args["revision"] = revision
-		}
-		return call(grants.ToolPinArtifact, args)
+	return f.call(t, grants.ToolPinArtifact, args)
+}
+
+func (f *conversationResourcesFixture) registerApp(t *testing.T, url string) {
+	t.Helper()
+	// A local tool call replaces an earlier shared registration.
+	if err := f.preview.ReplacePreview(t.Context(), mcp.PreviewPort{SessionID: f.session.ID, Port: 8899, Healthy: true}); err != nil {
+		t.Fatal(err)
 	}
-	hn.host.SetActiveSession(sessionID, &grants.AgentCapabilities{Tools: []string{grants.ToolPinArtifact, "write_artifact"}})
-	if call(grants.ToolSetPreview, map[string]any{"url": "https://app.example.com/denied"}) {
+	if !f.call(t, grants.ToolSetPreview, map[string]any{"url": url}) {
+		t.Fatal("set_preview failed")
+	}
+	if active, ok := f.host.ActivePreview(f.session.ID); !ok || active.URL != url {
+		t.Fatalf("active preview: %+v, want %s", active, url)
+	}
+	f.host.SetActiveSession(f.session.ID, &grants.AgentCapabilities{Tools: []string{grants.ToolPinArtifact, "write_artifact"}})
+	if f.call(t, grants.ToolSetPreview, map[string]any{"url": "https://app.example.com/denied"}) {
 		t.Fatal("pinning a file granted access to app registration")
 	}
-	if !pin(demo.ID, 1) || !pin(demo.ID, 1) {
-		t.Fatal("pinning an existing conversation artifact should be idempotent")
-	}
-	if !write("demo.html", "<p>changed</p>", "html") {
-		t.Fatal("updating the pinned file failed")
-	}
-	if pin(demo.ID, 3) || pin("missing", 0) || pin("demo.html", 0) {
-		t.Fatal("pinned a nonexistent ID or revision")
-	}
-	want := attachments.FileRef{ID: demo.ID, Revision: 1}
+}
 
-	path := "/api/conversations/current/resources"
+func (f *conversationResourcesFixture) assertResources(t *testing.T, want attachments.FileRef, appURL string) []artifactschema.Artifact {
+	t.Helper()
 	var resources struct {
 		SessionID       string
 		PreviewArtifact *attachments.FileRef
 		Artifacts       []artifactschema.Artifact
 		Preview         *mcp.PreviewPort
 	}
-	res := hn.do(http.MethodGet, path, nil)
-	if err := json.Unmarshal(res.Body.Bytes(), &resources); err != nil || res.Code != http.StatusOK ||
-		resources.SessionID != sessionID || resources.PreviewArtifact == nil || *resources.PreviewArtifact != want ||
-		len(resources.Artifacts) != 1 || resources.Artifacts[0].Name != "demo.html" || resources.Artifacts[0].Revision != 2 ||
-		resources.Preview == nil || resources.Preview.URL != activeURL {
+	res := f.do(http.MethodGet, "/api/conversations/"+f.session.ID+"/resources", nil)
+	if err := json.Unmarshal(res.Body.Bytes(), &resources); err != nil || res.Code != http.StatusOK || resources.SessionID != f.session.ID {
 		t.Fatalf("resources: %d %s (%v)", res.Code, res.Body, err)
 	}
+	if got := resources.PreviewArtifact; got == nil || *got != want {
+		t.Fatalf("pinned artifact: %+v, want %+v", got, want)
+	}
+	if got := resources.Preview; got == nil || got.URL != appURL {
+		t.Fatalf("app preview: %+v, want %s", got, appURL)
+	}
+	return resources.Artifacts
+}
 
-	twin := artifactschema.Artifact{ID: "twin", SessionID: sessionID, Name: demo.Name, Kind: "html", Content: "<p>twin</p>", Revision: 1}
-	if err := hn.db.Create(&twin).Error; err != nil {
-		t.Fatal(err)
-	}
-	if !pin(twin.ID, 0) {
-		t.Fatal("cannot pin a different file with the same name")
-	}
-	want = attachments.FileRef{ID: twin.ID}
-	resources.PreviewArtifact = nil
-	res = hn.do(http.MethodGet, path, nil)
-	if err := json.Unmarshal(res.Body.Bytes(), &resources); err != nil || resources.PreviewArtifact == nil || *resources.PreviewArtifact != want || len(resources.Artifacts) != 2 {
-		t.Fatalf("same-name pin: %s (%v)", res.Body, err)
-	}
-	if !pin(demo.ID, 1) {
-		t.Fatal("cannot pin archived revision")
-	}
-	want = attachments.FileRef{ID: demo.ID, Revision: 1}
+func (f *conversationResourcesFixture) assertNoDeliveriesOrMessages(t *testing.T) {
+	t.Helper()
 	var deliveries, messages int64
-	if err := hn.db.Model(&artifactschema.ArtifactDelivery{}).Count(&deliveries).Error; err != nil || deliveries != 0 {
+	if err := f.db.Model(&artifactschema.ArtifactDelivery{}).Count(&deliveries).Error; err != nil || deliveries != 0 {
 		t.Fatalf("pin created a delivery: %d %v", deliveries, err)
 	}
-	if err := hn.db.Model(&conversationschema.ConversationMessage{}).Count(&messages).Error; err != nil || messages != 0 {
+	if err := f.db.Model(&conversationschema.ConversationMessage{}).Count(&messages).Error; err != nil || messages != 0 {
 		t.Fatalf("pin created a message: %d %v", messages, err)
 	}
+}
 
-	// A later registration on another controller must also replace the local URL.
-	const remoteURL = "https://app.example.com/third"
-	if err := preview.ReplacePreview(t.Context(), mcp.PreviewPort{SessionID: sessionID, URL: remoteURL, Healthy: true}); err != nil {
-		t.Fatal(err)
-	}
-	res = hn.do(http.MethodGet, path, nil)
-	resources.Preview = nil
-	if err := json.Unmarshal(res.Body.Bytes(), &resources); err != nil || res.Code != http.StatusOK ||
-		resources.Preview == nil || resources.Preview.URL != remoteURL || resources.PreviewArtifact == nil || *resources.PreviewArtifact != want {
-		t.Fatalf("updated preview: %d %s (%v)", res.Code, res.Body, err)
-	}
-
-	next := row
+func (f *conversationResourcesFixture) assertSessionIsolation(t *testing.T, appURL string, pinned attachments.FileRef, twinID string) {
+	t.Helper()
+	next := f.session
 	next.ID, next.ToolToken, next.ChatID = "conversation-next", mcp.NewToken(), "second-worker"
-	if err := hn.db.Create(&next).Error; err != nil {
+	if err := f.db.Create(&next).Error; err != nil {
 		t.Fatal(err)
 	}
-	foreign, err := hn.h.Arts.SaveFile(context.Background(), next.ID, "retained.txt", strings.NewReader("retained file"))
+	foreign, err := f.h.Arts.SaveFile(t.Context(), next.ID, "retained.txt", strings.NewReader("retained file"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if pin(foreign.ID, 1) {
+	if f.pin(t, foreign.ID, 1) {
 		t.Fatal("a shared sandbox granted access to another conversation")
 	}
-	if err := hn.db.Model(&row).Update("tool_token", mcp.NewToken()).Error; err != nil {
+	f.assertRevokedToken(t, pinned, twinID)
+
+	res := f.do(http.MethodGet, "/api/conversations/"+next.ID+"/resources", nil)
+	body := res.Body.String()
+	if res.Code != http.StatusOK || !strings.Contains(body, `"previewArtifact":null`) || !strings.Contains(body, next.ID) ||
+		strings.Contains(body, "demo.html") || strings.Contains(body, appURL) || !strings.Contains(body, "retained.txt") {
+		t.Fatalf("other conversation in shared sandbox: %d %s", res.Code, body)
+	}
+
+	if err := f.db.Model(&f.session).Update("user_id", "other-user").Error; err != nil {
 		t.Fatal(err)
 	}
-	if write("rejected.txt", "revoked", "text") || pin(twin.ID, 0) {
+	if res := f.do(http.MethodGet, "/api/conversations/"+f.session.ID+"/resources", nil); res.Code != http.StatusNotFound {
+		t.Fatalf("another user's resources: %d %s", res.Code, res.Body)
+	}
+}
+
+func (f *conversationResourcesFixture) assertRevokedToken(t *testing.T, pinned attachments.FileRef, twinID string) {
+	t.Helper()
+	// Keep the original token on the caller while replacing it in storage.
+	row := f.session
+	if err := f.db.Model(&row).Update("tool_token", mcp.NewToken()).Error; err != nil {
+		t.Fatal(err)
+	}
+	if f.write(t, "rejected.txt", "revoked", "text") || f.pin(t, twinID, 0) {
 		t.Fatal("the replaced session token still authorized")
 	}
 	var current conversationschema.Conversation
-	if err := hn.db.Take(&current, "id = ?", sessionID).Error; err != nil || current.PreviewArtifact == nil || *current.PreviewArtifact != want {
+	if err := f.db.Take(&current, "id = ?", f.session.ID).Error; err != nil || current.PreviewArtifact == nil || *current.PreviewArtifact != pinned {
 		t.Fatalf("failed pin changed the selection: %+v (%v)", current.PreviewArtifact, err)
-	}
-	res = hn.do(http.MethodGet, "/api/conversations/conversation-next/resources", nil)
-	if res.Code != http.StatusOK || !strings.Contains(res.Body.String(), `"previewArtifact":null`) || !strings.Contains(res.Body.String(), "conversation-next") || strings.Contains(res.Body.String(), "demo.html") || strings.Contains(res.Body.String(), remoteURL) || !strings.Contains(res.Body.String(), "retained.txt") {
-		t.Fatalf("other conversation in shared sandbox: %d %s", res.Code, res.Body)
-	}
-
-	if err := hn.db.Model(&row).Update("user_id", "other-user").Error; err != nil {
-		t.Fatal(err)
-	}
-	if res := hn.do(http.MethodGet, path, nil); res.Code != http.StatusNotFound {
-		t.Fatalf("another user's resources: %d %s", res.Code, res.Body)
 	}
 }
