@@ -33,6 +33,8 @@ Conversation owns the [history payload](api/message/history.go), [delivered file
 
 ## Invariants
 
+[Chat admission](internal/store/admission.go) persists a queued user message. Only the FIFO exposes waiting inputs. Transcript pages, reference grants and context reconstruction exclude them. Under the execution claim, the worker publishes that row in execution order with the current context and pinned references. A context command becomes a system marker. Withdrawing or joining an input removes its queued row and retains the receipt. An accepted steer keeps its attachments with the active turn.
+
 Context commands lock the session and check the active turn's claim in the same transaction that writes the reset and transcript marker. A reopened session can have the same ID as a retired worker's session.
 
 Only the account owner may read a session. Each session has its own revocable chat binding. Lifecycle writes compare the binding version. While closing a chat, tool grants are revoked and the saved binding remains available for cleanup retries. Deleting a session leaves only the digest of its creation key so a replay cannot reclaim the former artifact namespace. Deleting a workspace retains its conversation history as read-only unless the user explicitly chooses to delete those conversations too.

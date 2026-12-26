@@ -98,14 +98,17 @@
           schema: {$ref: '#/components/schemas/ConversationSubmitInput'}
     responses:
       '200':
-        description: The original queue's waiting count or the outcome of a steer request.
+        description: The outcome of an inline steer request.
         headers: {Cache-Control: {$ref: '#/components/headers/IdentityNoStore'}}
         content:
           application/json:
-            schema:
-              oneOf:
-                - {$ref: '#/components/schemas/ConversationSubmitWaiting'}
-                - {$ref: '#/components/schemas/ConversationQueueSteered'}
+            schema: {$ref: '#/components/schemas/ConversationQueueSteered'}
+      '202':
+        description: The input, queue entry and receipt committed together, or the original receipt was replayed.
+        headers: {Cache-Control: {$ref: '#/components/headers/IdentityNoStore'}}
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ConversationSubmitWaiting'}
       '401': {$ref: '#/components/responses/ConversationQueueEmbedUnauthorized'}
       '400':
         description: The request body, turn content, reference or command cannot be accepted.
@@ -439,13 +442,15 @@
           schema: {$ref: '#/components/schemas/ConversationSubmitInput'}
     responses:
       '200':
-        description: The original queue's waiting count or the outcome of a steer request.
+        description: The outcome of an inline steer request.
         content:
           application/json:
-            schema:
-              oneOf:
-                - {$ref: '#/components/schemas/ConversationSubmitWaiting'}
-                - {$ref: '#/components/schemas/ConversationQueueSteered'}
+            schema: {$ref: '#/components/schemas/ConversationQueueSteered'}
+      '202':
+        description: The input, queue entry and receipt committed together, or the original receipt was replayed.
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ConversationSubmitWaiting'}
       '401': {$ref: '#/components/responses/IdentitySessionUnauthorized'}
       '403': {$ref: '#/components/responses/ArtifactCrossOrigin'}
       '400':

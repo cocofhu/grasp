@@ -12,6 +12,8 @@
 2. [队列](queue/MODULE.md) 维护请求回执、执行租约与事件游标。[Agent Loop](../agent-loop/README.md) 取得执行权后才向运行中的 Agent 派发任务。
 3. [记录模块](records/MODULE.md) 负责消息和历史数据。[通知模块](notification/MODULE.md) 负责用户通知，和节点之间的队列唤醒分开处理。
 
+普通聊天提交在用户消息、队列条目和回执同事务提交后返回 HTTP 202。同一业务域和会话内，使用原客户端消息号和相同内容重发会返回原消息 ID。等待期间只有队列展示输入，消息历史、引用和 Agent 上下文要到轮次开始才可见。撤销后保留回执，重发不会恢复已撤销的轮次。
+
 ## 可选依赖与工具
 
 队列只依赖 [Wakeups](queue/wake.go) 中的 `Notify` 和 `Watch`。[Inputs.Wakeups](plugin.go) 用 `cap:"queue.wakeups" optional:"true"` 声明可选依赖。若产品包括 [Redis](../redis/README.md)，生成器将其 `Outputs.Wakeups` 填入 `Inputs.Wakeups`。未编入时传 `nil`，队列仍可轮询。此时显式设置 `GRASP_REDIS_URL` 会使启动失败。

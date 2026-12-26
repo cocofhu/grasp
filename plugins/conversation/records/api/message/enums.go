@@ -6,6 +6,8 @@ package message
 type ConversationMessageStatus string
 
 const (
+	// Queued inputs are durable but have not joined the transcript.
+	ConversationMessageStatusQueued         ConversationMessageStatus = "queued"
 	ConversationMessageStatusUnset          ConversationMessageStatus = ""
 	ConversationMessageStatusOK             ConversationMessageStatus = "ok"
 	ConversationMessageStatusFailed         ConversationMessageStatus = "failed"

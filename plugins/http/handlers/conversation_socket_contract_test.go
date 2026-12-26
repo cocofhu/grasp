@@ -235,7 +235,7 @@ func assertCorrelatedConversationQueue(t *testing.T, hn *harness, conn *websocke
 	for _, key := range clientIDs {
 		w := hn.do(http.MethodPost, path, map[string]any{"clientMessageId": key, "text": "hold this turn"})
 		var accepted struct{ UserMsgID string }
-		if w.Code != http.StatusOK || json.Unmarshal(w.Body.Bytes(), &accepted) != nil || accepted.UserMsgID == "" {
+		if w.Code != http.StatusAccepted || json.Unmarshal(w.Body.Bytes(), &accepted) != nil || accepted.UserMsgID == "" {
 			t.Fatalf("submit: %d %s", w.Code, w.Body)
 		}
 		ids = append(ids, accepted.UserMsgID)
@@ -260,7 +260,7 @@ func startM4ConversationSocketTurn(t *testing.T, hn *harness, first *websocket.C
 		t.Fatalf("invalid client message ID: %d %s", w.Code, w.Body)
 	}
 	w := hn.do(http.MethodPost, browserURI+"/turns", map[string]any{"text": "hold this turn", "clientMessageId": clientMessageID})
-	if w.Code != http.StatusOK {
+	if w.Code != http.StatusAccepted {
 		t.Fatalf("start resident turn: %d %s", w.Code, w.Body)
 	}
 	var accepted struct{ UserMsgID string }

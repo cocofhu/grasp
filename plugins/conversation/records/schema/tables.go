@@ -118,7 +118,7 @@ type ConversationMessage struct {
 	// ask_question / ask_form; the user answers them with the next message.
 	Questions []message.ReactQuestion `gorm:"serializer:json" json:"questions,omitempty"`
 	Forms     []message.ReactForm     `gorm:"serializer:json" json:"forms,omitempty"`
-	// Status: ok | failed | stopped for turns, or context_new | context_compact for system commands.
+	// Queued inputs are private until activation. Finished turns and system commands have terminal statuses.
 	Status       message.ConversationMessageStatus `json:"status,omitempty"`
 	Error        string                            `json:"error,omitempty"`
 	Usage        *tokens.TokenUsage                `gorm:"serializer:json" json:"usage,omitempty"`

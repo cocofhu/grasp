@@ -747,13 +747,22 @@ export interface operations {
             };
         };
         responses: {
-            /** @description The original queue's waiting count or the outcome of a steer request. */
+            /** @description The outcome of an inline steer request. */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ConversationSubmitWaiting"] | components["schemas"]["ConversationQueueSteered"];
+                    "application/json": components["schemas"]["ConversationQueueSteered"];
+                };
+            };
+            /** @description The input, queue entry and receipt committed together, or the original receipt was replayed. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConversationSubmitWaiting"];
                 };
             };
             /** @description The request body, turn content, reference or command cannot be accepted. */
@@ -1160,14 +1169,24 @@ export interface operations {
             };
         };
         responses: {
-            /** @description The original queue's waiting count or the outcome of a steer request. */
+            /** @description The outcome of an inline steer request. */
             200: {
                 headers: {
                     "Cache-Control": components["headers"]["IdentityNoStore"];
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ConversationSubmitWaiting"] | components["schemas"]["ConversationQueueSteered"];
+                    "application/json": components["schemas"]["ConversationQueueSteered"];
+                };
+            };
+            /** @description The input, queue entry and receipt committed together, or the original receipt was replayed. */
+            202: {
+                headers: {
+                    "Cache-Control": components["headers"]["IdentityNoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConversationSubmitWaiting"];
                 };
             };
             /** @description The request body, turn content, reference or command cannot be accepted. */

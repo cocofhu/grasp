@@ -119,6 +119,7 @@ type Settings interface {
 }
 
 type Queue interface {
+	DeleteQueuedUsers(ctx context.Context, sessionID string, ids []string) error
 	StopDiscardedInputs(ctx context.Context, sessionID string, ids []string) error
 	SessionsUsingSandbox(sandboxID uint) ([]string, error)
 	UnfinishedTurnStart(sessionID, turnID string) (time.Time, error)
@@ -132,6 +133,7 @@ type Turns interface {
 	ClaimRestoredContext(sessionID, contextID, turnID, claim string) error
 	FailTurnStorage(sessionID, turnID, claim string) error
 	SaveHandoffMessage(ctx context.Context, row *api.Session, turnID, text string) error
+	SaveQueuedUser(ctx context.Context, sessionID string, input conversationturn.UserTurn) error
 	SaveUserMessage(sessionID string, input conversationturn.UserTurn, started time.Time,
 		pin func(*api.Session, []chatref.Reference) []chatref.Reference,
 	) (conversationturn.SavedUser, error)

@@ -461,31 +461,38 @@ func (r *Runtime[C]) publishScan(keys []string) {
 }
 
 func (r *Runtime[C]) restoreConversationQueues(allowed map[string]bool) {
-	keys, err := r.pendingSessions()
-	if err != nil {
-		log.Error().Err(err).Msg("conversation: scan queued session IDs")
-		return
-	}
-	r.publishScan(keys)
-	// A peer may have emptied a deferred queue since the previous scan.
-	seen := make(map[string]bool, len(keys))
-	for _, id := range keys {
-		seen[id] = true
-	}
+	// Only retry discovery if the initial read failed. Periodic recovery
+	// already identified ready heads and expired leases by index.
 	r.restoreMu.Lock()
-	for id := range r.deferredRestores {
-		if !seen[id] {
-			keys = append(keys, id)
-		}
-	}
+	rescan := r.clearedBeforeScan != nil
 	r.restoreMu.Unlock()
+	if rescan {
+		keys, err := r.pendingSessions()
+		if err != nil {
+			log.Error().Err(err).Msg("conversation: scan queued session IDs")
+			return
+		}
+		r.publishScan(keys)
+	}
+	var keys []string
+	if allowed != nil {
+		keys = slices.Sorted(maps.Keys(allowed))
+	} else {
+		r.restoreMu.Lock()
+		keys = slices.Sorted(maps.Keys(r.deferredRestores))
+		r.restoreMu.Unlock()
+	}
 	for _, id := range keys {
-		if (allowed != nil && !allowed[id]) || !r.Deferred(id) {
+		if !r.Deferred(id) {
 			continue
 		}
 		// An unreadable FIFO remains deferred. Never synthesize an empty
 		// snapshot or take a partial queue past the damaged entry.
 		stored, err := r.pending.ReadQueue(context.Background(), id, true)
+		if err != nil {
+			// Retry only this read, never settlement or the external operation.
+			stored, err = r.pending.ReadQueue(context.Background(), id, true)
+		}
 		if err != nil {
 			log.Warn().Err(err).Str("session", id).Msg("conversation: defer unreadable queue")
 			continue

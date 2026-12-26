@@ -93,7 +93,7 @@ func (s *Records) Messages(id, user string) ([]conversationschema.ConversationMe
 		return nil, err
 	}
 	var rows []conversationschema.ConversationMessage
-	err := s.connection().Where("session_id = ?", id).Order("sequence asc").Find(&rows).Error
+	err := publishedMessages(s.connection()).Where("session_id = ?", id).Order("sequence asc").Find(&rows).Error
 	return rows, err
 }
 
@@ -107,10 +107,10 @@ func (s *Records) ReadMessagePage(id, user, before string, limit int) ([]convers
 		return empty, false, err
 	}
 	limit = min(max(limit, 2), conversationMessagePageMax)
-	q := s.connection().Where("session_id = ?", id)
+	q := publishedMessages(s.connection()).Where("session_id = ?", id)
 	if before != "" {
 		var anchor conversationschema.ConversationMessage
-		if err := s.connection().Select("id", "sequence").Where("session_id = ? AND id = ?", id, before).Limit(1).Find(&anchor).Error; err != nil || anchor.ID == "" {
+		if err := publishedMessages(s.connection()).Select("id", "sequence").Where("session_id = ? AND id = ?", id, before).Limit(1).Find(&anchor).Error; err != nil || anchor.ID == "" {
 			return empty, false, err
 		}
 		q = q.Where("sequence < ?", anchor.Sequence)
@@ -137,7 +137,7 @@ const conversationMessagePageMax = 100
 // message in the caller's already authorized Conversation.
 func (s *Records) MessageHasAttachment(sessionID, messageID, ref string) bool {
 	var message conversationschema.ConversationMessage
-	if s.connection().Select("images").Where("session_id = ? AND id = ?", sessionID, messageID).First(&message).Error != nil {
+	if publishedMessages(s.connection()).Select("images").Where("session_id = ? AND id = ?", sessionID, messageID).First(&message).Error != nil {
 		return false
 	}
 	for _, image := range message.Images {
@@ -197,7 +197,7 @@ func (s *Records) AppendSystem(id string, key i18n.Key, args i18n.Args) {
 
 func (s *Records) messageCount(id string) int64 {
 	var count int64
-	s.connection().Model(&conversationschema.ConversationMessage{}).Where("session_id = ? AND role <> ?", id, "system").Count(&count)
+	publishedMessages(s.connection()).Model(&conversationschema.ConversationMessage{}).Where("session_id = ? AND role <> ?", id, messageapi.ConversationMessageRoleSystem).Count(&count)
 	return count
 }
 

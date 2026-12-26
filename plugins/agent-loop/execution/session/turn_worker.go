@@ -100,7 +100,7 @@ func conversationSandboxSessionError(row *conversationapi.Session) error {
 	return nil
 }
 
-// execute runs one queued turn on the turnqueue worker: save the user
+// execute runs one queued turn on the turnqueue worker: publish the user
 // message, prepare the sandbox and model, build the prompt, call the Agent and
 // save the result. The bool reports a turn stopped by its context.
 func (c *conversationChat) execute(ctx context.Context, q *conversationTurn) (bool, error) {
@@ -151,10 +151,7 @@ func (c *conversationChat) execute(ctx context.Context, q *conversationTurn) (bo
 			var row conversationturn.SavedUser
 			err := c.retryTurnStore(ctx, q, func() error {
 				var err error
-				row, err = c.svc.SaveUserMessage(c.id, conversationturn.UserTurn{
-					Claim: q.Claim, ID: q.ID, Text: q.Text, Images: q.Images, Annotations: q.Annotations,
-					References: q.References,
-				}, started, c.svc.References.Pin)
+				row, err = c.svc.SaveUserMessage(c.id, userInput(q), started, c.svc.References.Pin)
 				return err
 			})
 			return conversationops.SavedTurn{ID: row.ID, ContextID: row.ContextID, References: row.References}, err

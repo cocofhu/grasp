@@ -1,6 +1,6 @@
 {
   "browser_append": {
-    "status": 200,
+    "status": 202,
     "contentType": "application/json; charset=utf-8",
     "cacheControl": "",
     "body": {
@@ -93,7 +93,7 @@
     }
   },
   "browser_start": {
-    "status": 200,
+    "status": 202,
     "contentType": "application/json; charset=utf-8",
     "cacheControl": "",
     "body": {
@@ -208,7 +208,7 @@
     }
   },
   "embed_start": {
-    "status": 200,
+    "status": 202,
     "contentType": "application/json; charset=utf-8",
     "cacheControl": "no-store",
     "body": {

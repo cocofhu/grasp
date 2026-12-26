@@ -126,6 +126,7 @@ table "chat_pending_turns"
   column "tenant_id" type="varchar(32)" nullable=false default=none
   primary key ("id", "tenant_id")
   index "PRIMARY" ("id", "tenant_id") unique=true
+  index "idx_chat_pending_head" ("tenant_id", "position", "started", "session_id") unique=false
   index "idx_chat_pending_session" ("session_id") unique=false
 
 table "chat_queue_edits"
