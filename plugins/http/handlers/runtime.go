@@ -7,10 +7,10 @@ import (
 	"slices"
 
 	"github.com/cocofhu/grasp/kernel/registry"
-	previewapi "github.com/cocofhu/grasp/plugins/agent-loop/preview/api"
 	"github.com/cocofhu/grasp/plugins/http/handlers/internal/ports"
 	"github.com/cocofhu/grasp/plugins/http/mount"
 	identityapi "github.com/cocofhu/grasp/plugins/identity/accounts/api"
+	previewapi "github.com/cocofhu/grasp/plugins/preview/api"
 )
 
 // Runtime supplies the ports available only after project recovery and SSH

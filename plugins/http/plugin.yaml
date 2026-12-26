@@ -4,7 +4,7 @@ description: HTTP routes, websocket streams and middleware.
 server: true
 exports: [http]
 imports: [agent-loop, code-hosting, mcp, sandbox, usage]
-requires: [identity, agent, projects, conversation, storage]
+requires: [identity, agent, projects, conversation, storage, preview]
 public: [api/errcodes, router, handlers, mount, download]
 shared:
   - kernel/lifecycle

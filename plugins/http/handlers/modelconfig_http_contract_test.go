@@ -12,8 +12,6 @@ import (
 
 	"gorm.io/gorm"
 
-	preview "github.com/cocofhu/grasp/plugins/agent-loop/preview"
-	previewsettings "github.com/cocofhu/grasp/plugins/agent-loop/preview/settings"
 	agentapi "github.com/cocofhu/grasp/plugins/agent/catalog/api"
 	"github.com/cocofhu/grasp/plugins/agent/catalog/api/clicatalog"
 	credentialapi "github.com/cocofhu/grasp/plugins/agent/credentials/api"
@@ -27,6 +25,8 @@ import (
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 	"github.com/cocofhu/grasp/plugins/http/router"
 	mcp "github.com/cocofhu/grasp/plugins/mcp/host"
+	preview "github.com/cocofhu/grasp/plugins/preview"
+	previewsettings "github.com/cocofhu/grasp/plugins/preview/settings"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway/sandboxtest"
 	"github.com/cocofhu/grasp/plugins/sandbox/records/api/sandboxstate"
 	sandboxschema "github.com/cocofhu/grasp/plugins/sandbox/records/schema"

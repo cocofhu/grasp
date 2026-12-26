@@ -1,0 +1,25 @@
+{
+  "modules": {
+    "preview": {
+      "dir": ".",
+      "layer": "domain",
+      "context": "产物、预览与工具",
+      "summary": "应用预览、取点标注与问题反馈",
+      "routes": [
+        "/api/conversations/:id/preview",
+        "/api/conversations/:id/preview-issues",
+        "/preview/:sessionId/:port"
+      ],
+      "deps": [
+        "agentcatalog",
+        "conversation",
+        "sandbox"
+      ]
+    }
+  },
+  "packages": {
+    "previewtest": "testkit",
+    "internal/addresstest": "testkit",
+    "internal/origin": "platform"
+  }
+}

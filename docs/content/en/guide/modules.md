@@ -45,9 +45,9 @@ The main application in `web/` uses Vue 3, Vue Router, Pinia, vue-i18n and EChar
 
 ## Server {#server}
 
-The Go service uses Gin for HTTP and GORM for data access. The [full profile](https://github.com/cocofhu/grasp/blob/main/profiles/full.yaml) selects 18 plugins at build time. Each plugin has a `README.md`, a `plugin.yaml` manifest, an `architecture.json` module map and a `plugin.go` entry point.
+The Go service uses Gin for HTTP and GORM for data access. The [full profile](https://github.com/cocofhu/grasp/blob/main/profiles/full.yaml) selects 19 plugins at build time. Each plugin has a `README.md`, a `plugin.yaml` manifest, an `architecture.json` module map and a `plugin.go` entry point.
 
-`cmd/gen-plugins` reads the selected plugins and parts, checks the types of each plugin's `Inputs` and `Outputs`, and generates calls to `Register` in dependency order. `cmd/grasp` runs those calls. For example, Agent Loop starts the preview service that handles MCP registration, browser addresses and HTTP proxy routing. Each plugin constructs its own internal services.
+`cmd/gen-plugins` reads the selected plugins and parts, checks the types of each plugin's `Inputs` and `Outputs`, and generates calls to `Register` in dependency order. `cmd/grasp` runs those calls. For example, Preview handles app registrations from MCP, browser addresses and feedback. The HTTP proxy reads the same registrations. Each plugin constructs its own internal services.
 
 ### Entry and access {#server-entry}
 
@@ -87,7 +87,7 @@ The tables below use paths relative to `plugins/`. A plugin can contain several 
 | `conversation/records` | Persist conversations and messages. `api/message`, `api/sessionstate`, `api/chatref` and `api/attachments` define contracts for messages, session state, references and attachments |
 | `sandbox/records` | Store sandbox state, capacity, bindings and logs |
 | `workspace-changes` | Save Git baselines and snapshots and compare files across sessions in one workspace |
-| `artifact`, `agent-loop/preview` | Manage artifact versions and delivery, and handle app registrations, preview addresses and issue reports |
+| `artifact`, `preview` | Manage artifact versions and delivery, and handle app registrations, preview addresses and issue reports |
 
 ### Platform services {#server-foundation}
 
@@ -142,7 +142,7 @@ Paths in this table are relative to the Runner client in `plugins/sandbox/gatewa
 | Add a feature-level plugin | Add `README.md`, `plugin.go`, `plugin.yaml` and `architecture.json` under `plugins/<name>/`, update the product profiles and run `go run ./cmd/gen-plugins`. [Feature plugin guide](https://github.com/cocofhu/grasp/blob/main/docs/dev/feature-plugins.md) |
 | Add file storage | Register a provider for artifacts and other payloads through the file storage seam. `blob.Store` stores attachments. [File storage SEAM.md](https://github.com/cocofhu/grasp/blob/main/plugins/storage/filestore/api/SEAM.md) |
 | Add a sandbox provider | Implement `driver.Driver` in the Runner module. Keep the Server and Runtime protocols shared across drivers. |
-| Add a preview exposure strategy | Register the provider in `plugins/agent-loop/preview/module.go`. [Preview exposure SEAM.md](https://github.com/cocofhu/grasp/blob/main/plugins/agent-loop/preview/internal/address/SEAM.md) |
+| Add a preview exposure strategy | Register the provider in `plugins/preview/module.go`. [Preview exposure SEAM.md](https://github.com/cocofhu/grasp/blob/main/plugins/preview/internal/address/SEAM.md) |
 | Add a code hosting provider | Register the provider, credential key and delivery instructions in `plugins/code-hosting/hosts/module.go`. [Code hosting SEAM.md](https://github.com/cocofhu/grasp/blob/main/plugins/code-hosting/api/SEAM.md) |
 | Add a chat command | Use `plugins/agent-loop/chatcmd`. |
 | Add an API error | Declare the code and kind in `plugins/<name>/errors.yaml`, run `go run ./cmd/gen-errcodes` and supply both translations in the plugin’s `locales/{en,zh-CN}.json`. |

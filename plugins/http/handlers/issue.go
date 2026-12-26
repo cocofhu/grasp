@@ -8,7 +8,7 @@ import (
 
 	apperr "github.com/cocofhu/grasp/kernel/errors"
 	agentloopcodes "github.com/cocofhu/grasp/plugins/agent-loop/api/errcodes"
-	previewapi "github.com/cocofhu/grasp/plugins/agent-loop/preview/api"
+	previewapi "github.com/cocofhu/grasp/plugins/preview/api"
 )
 
 // createPreviewIssueBody is the request payload for CreatePreviewIssue.

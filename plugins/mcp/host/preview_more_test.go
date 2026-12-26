@@ -8,9 +8,9 @@ import (
 	"testing"
 	"time"
 
-	preview "github.com/cocofhu/grasp/plugins/agent-loop/preview"
-	previewsettings "github.com/cocofhu/grasp/plugins/agent-loop/preview/settings"
 	previewtypes "github.com/cocofhu/grasp/plugins/mcp/api/preview"
+	preview "github.com/cocofhu/grasp/plugins/preview"
+	previewsettings "github.com/cocofhu/grasp/plugins/preview/settings"
 	sandboxsettings "github.com/cocofhu/grasp/plugins/sandbox/settings"
 )
 

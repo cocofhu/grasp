@@ -215,6 +215,7 @@ var selectedPlugins = map[string]bool{
 	"mcp":                    true,
 	"sandbox":                true,
 	"agent-loop":             true,
+	"preview":                true,
 	"http":                   true,
 	"artifact":               true,
 	"reference":              true,

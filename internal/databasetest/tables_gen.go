@@ -3,18 +3,18 @@
 package databasetest
 
 import (
-	schema3 "github.com/cocofhu/grasp/plugins/agent-loop/preview/schema"
 	schema0 "github.com/cocofhu/grasp/plugins/agent/catalog/schema"
 	schema1 "github.com/cocofhu/grasp/plugins/agent/credentials/schema"
 	schema2 "github.com/cocofhu/grasp/plugins/agent/modelconfig/schema"
-	schema4 "github.com/cocofhu/grasp/plugins/artifact/schema"
-	schema7 "github.com/cocofhu/grasp/plugins/conversation/notification/schema"
-	schema6 "github.com/cocofhu/grasp/plugins/conversation/queue/schema"
-	schema5 "github.com/cocofhu/grasp/plugins/conversation/records/schema"
-	schema9 "github.com/cocofhu/grasp/plugins/identity/accounts/schema"
-	schema10 "github.com/cocofhu/grasp/plugins/identity/audit/schema"
-	schema8 "github.com/cocofhu/grasp/plugins/identity/installation/schema"
-	schema11 "github.com/cocofhu/grasp/plugins/identity/share/schema"
+	schema3 "github.com/cocofhu/grasp/plugins/artifact/schema"
+	schema6 "github.com/cocofhu/grasp/plugins/conversation/notification/schema"
+	schema5 "github.com/cocofhu/grasp/plugins/conversation/queue/schema"
+	schema4 "github.com/cocofhu/grasp/plugins/conversation/records/schema"
+	schema8 "github.com/cocofhu/grasp/plugins/identity/accounts/schema"
+	schema9 "github.com/cocofhu/grasp/plugins/identity/audit/schema"
+	schema7 "github.com/cocofhu/grasp/plugins/identity/installation/schema"
+	schema10 "github.com/cocofhu/grasp/plugins/identity/share/schema"
+	schema11 "github.com/cocofhu/grasp/plugins/preview/schema"
 	schema12 "github.com/cocofhu/grasp/plugins/projects/repositories/schema"
 	schema13 "github.com/cocofhu/grasp/plugins/projects/workspaces/schema"
 	schema14 "github.com/cocofhu/grasp/plugins/sandbox/records/schema"
@@ -26,15 +26,15 @@ func visitSchemas(visit func(string, []any)) {
 	visit("plugins/agent/catalog/schema", schema0.Tables())
 	visit("plugins/agent/credentials/schema", schema1.Tables())
 	visit("plugins/agent/modelconfig/schema", schema2.Tables())
-	visit("plugins/agent-loop/preview/schema", schema3.Tables())
-	visit("plugins/artifact/schema", schema4.Tables())
-	visit("plugins/conversation/records/schema", schema5.Tables())
-	visit("plugins/conversation/queue/schema", schema6.Tables())
-	visit("plugins/conversation/notification/schema", schema7.Tables())
-	visit("plugins/identity/installation/schema", schema8.Tables())
-	visit("plugins/identity/accounts/schema", schema9.Tables())
-	visit("plugins/identity/audit/schema", schema10.Tables())
-	visit("plugins/identity/share/schema", schema11.Tables())
+	visit("plugins/artifact/schema", schema3.Tables())
+	visit("plugins/conversation/records/schema", schema4.Tables())
+	visit("plugins/conversation/queue/schema", schema5.Tables())
+	visit("plugins/conversation/notification/schema", schema6.Tables())
+	visit("plugins/identity/installation/schema", schema7.Tables())
+	visit("plugins/identity/accounts/schema", schema8.Tables())
+	visit("plugins/identity/audit/schema", schema9.Tables())
+	visit("plugins/identity/share/schema", schema10.Tables())
+	visit("plugins/preview/schema", schema11.Tables())
 	visit("plugins/projects/repositories/schema", schema12.Tables())
 	visit("plugins/projects/workspaces/schema", schema13.Tables())
 	visit("plugins/sandbox/records/schema", schema14.Tables())

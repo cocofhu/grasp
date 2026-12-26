@@ -24,7 +24,7 @@ import (
 	"gopkg.in/yaml.v3"
 
 	source "github.com/cocofhu/grasp/kernel/config"
-	preview "github.com/cocofhu/grasp/plugins/agent-loop/preview/settings"
+	preview "github.com/cocofhu/grasp/plugins/preview/settings"
 )
 
 // Config is the resolved server configuration.
@@ -212,7 +212,7 @@ func validateDeployment(c *Config) error {
 }
 
 // PreviewOptions projects the server and Runner sections into policy inputs.
-// Preview validates the snapshot before the Agent Loop starts.
+// Preview validates the snapshot before the node starts.
 func (c *Config) PreviewOptions() preview.PolicyOptions {
 	return preview.PolicyOptions{
 		GlobalStrategy:  c.Preview.Expose.Strategy,

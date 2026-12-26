@@ -14,6 +14,7 @@ import (
 	pluginHttp "github.com/cocofhu/grasp/plugins/http"
 	pluginMcp "github.com/cocofhu/grasp/plugins/mcp"
 	pluginPageHarness "github.com/cocofhu/grasp/plugins/page-harness"
+	pluginPreview "github.com/cocofhu/grasp/plugins/preview"
 	feature_reference "github.com/cocofhu/grasp/plugins/reference"
 	part_reference_2_artifact "github.com/cocofhu/grasp/plugins/reference/parts/artifact"
 	part_reference_0_conversation "github.com/cocofhu/grasp/plugins/reference/parts/conversation"
@@ -27,6 +28,7 @@ type runtimePlugins struct {
 	Mcp         pluginMcp.Outputs
 	Sandbox     pluginSandbox.Outputs
 	AgentLoop   pluginAgentLoop.Outputs
+	Preview     pluginPreview.Outputs
 	Http        pluginHttp.Outputs
 	PageHarness pluginPageHarness.Outputs
 	Web         pluginWeb.Outputs
@@ -90,7 +92,6 @@ func loadRuntime(host *registry.Host, boot config.Bootstrap, out services) (runt
 			return fmt.Errorf("sandbox.Outputs.Reconcile is nil")
 		}
 		result.AgentLoop, err = registry.Register(host, "agent-loop", pluginAgentLoop.Inputs{
-			Preview:             boot.Preview,
 			DB:                  out.Storage.DB,
 			MCP:                 result.Mcp.Host,
 			Blobs:               out.Storage.Blobs,
@@ -120,12 +121,25 @@ func loadRuntime(host *registry.Host, boot config.Bootstrap, out services) (runt
 		if result.AgentLoop.GetHistory == nil {
 			return fmt.Errorf("agent-loop.Outputs.GetHistory is nil")
 		}
-		if result.AgentLoop.Issues == nil {
-			return fmt.Errorf("agent-loop.Outputs.Issues is nil")
+		result.Preview, err = registry.Register(host, "preview", pluginPreview.Inputs{
+			Preview: boot.Preview,
+			DB:      out.Storage.DB,
+			Blobs:   out.Storage.Blobs,
+			Catalog: out.Agent.Catalog,
+			Project: result.AgentLoop.Project,
+		}, pluginPreview.Register)
+		if err != nil {
+			return err
+		}
+		if result.Preview.Issues == nil {
+			return fmt.Errorf("preview.Outputs.Issues is nil")
+		}
+		if result.Preview.Open == nil {
+			return fmt.Errorf("preview.Outputs.Open is nil")
 		}
 		result.Http, err = registry.Register(host, "http", pluginHttp.Inputs{
 			Notifications:       out.Conversation.Notifications,
-			Issues:              result.AgentLoop.Issues,
+			Issues:              result.Preview.Issues,
 			Ping:                out.Storage.Ping,
 			Auth:                out.Identity.Auth,
 			Settings:            out.Identity.Settings,

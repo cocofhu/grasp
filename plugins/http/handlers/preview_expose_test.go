@@ -11,15 +11,15 @@ import (
 
 	"github.com/gorilla/websocket"
 
-	preview "github.com/cocofhu/grasp/plugins/agent-loop/preview"
-	previewtest "github.com/cocofhu/grasp/plugins/agent-loop/preview/previewtest"
-	previewsettings "github.com/cocofhu/grasp/plugins/agent-loop/preview/settings"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 	"github.com/cocofhu/grasp/plugins/http/mount"
 	"github.com/cocofhu/grasp/plugins/http/router"
 	auth "github.com/cocofhu/grasp/plugins/identity/accounts/httpapi"
 	mcp "github.com/cocofhu/grasp/plugins/mcp/host"
+	preview "github.com/cocofhu/grasp/plugins/preview"
+	previewtest "github.com/cocofhu/grasp/plugins/preview/previewtest"
+	previewsettings "github.com/cocofhu/grasp/plugins/preview/settings"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway/sandboxtest"
 	sandboxschema "github.com/cocofhu/grasp/plugins/sandbox/records/schema"
 	sandboxsettings "github.com/cocofhu/grasp/plugins/sandbox/settings"

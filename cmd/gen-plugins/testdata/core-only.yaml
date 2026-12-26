@@ -1,2 +1,2 @@
 # Test minimal without Page Harness or any other optional plugin.
-plugins: [storage, code-hosting, identity, usage, conversation, agent, agent-loop, sandbox, projects, mcp, http]
+plugins: [storage, code-hosting, identity, usage, conversation, agent, agent-loop, preview, sandbox, projects, mcp, http]

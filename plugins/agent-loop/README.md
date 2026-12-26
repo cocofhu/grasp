@@ -2,7 +2,7 @@
 
 [Agent Loop](plugin.yaml) 把一次用户提交变成会话中可执行、可取消、可恢复的轮次。所有构建配置都包含它。Agent 的定义和模型配置在 [Agent](../agent/README.md)，消息和回执在 [Conversation](../conversation/README.md)。
 
-[Register](plugin.go) 从 `Inputs` 取得凭据、Agent 目录、队列、仓库、成员校验、MCP 和存储。`Outputs.Project` 通过 `agent-loop.project` 提供项目能力。引用插件通过窄接口取得查询范围。只有选中的来源才会请求 `GitHubReferences` 或 `ReferenceHistory`，沙箱驻留服务无需向会话暴露仓库凭据。宿主核对沙箱和会话引用后，先启动 [Agent 管理的 Codex 登录续期](../agent/codexlogin/MODULE.md)，再[启动应用预览](previews.go)。
+[Register](plugin.go) 从 `Inputs` 取得凭据、Agent 目录、队列、仓库、成员校验、MCP 和存储。`Outputs.Project` 通过 `agent-loop.project` 提供项目能力。引用插件通过窄接口取得查询范围。只有选中的来源才会请求 `GitHubReferences` 或 `ReferenceHistory`，沙箱驻留服务无需向会话暴露仓库凭据。宿主核对沙箱和会话引用后，先启动 [Agent 管理的 Codex 登录续期](../agent/codexlogin/MODULE.md)，再打开[应用预览](../preview/plugin.go)。
 
 [Project](project.go) 在 `Outputs.Connect` 中校验所选的交付、引用与工作区观察器，并接入 MCP 会话授权。`Outputs.LookupAttached` 供[引用插件](../reference/README.md)按当前会话和引用 ID 查询用户消息中保存的来源与版本。`Open` 一次性连接工作区、沙箱和会话。完成后宿主才开始恢复项目。
 
@@ -10,38 +10,7 @@
 
 `Project.Open` 接入已交付的附件和沙箱上传脚本。[工作区查询](files.go)逐次核对会话当前分配的运行中沙箱，供 Artifact 读取文件。
 
-`Project.StartPreview` 向 MCP 绑定应用登记、端口探测和代理所需的沙箱操作。选装的 [Desktop Browser](../desktop-browser/README.md) 可在端口登记后显示应用，独立停止桌面不影响已有登记。
-
-## 应用预览地址
-
-`Inputs.Preview` 提供启动时的配置快照。[地址策略](preview/policy.go) 按 Runner 选择路径代理或独立子域名。[配置校验](preview/settings/resolve.go) 在启动和重新加载时检查域名、端口及站点隔离要求。修改地址策略后需重启进程。
-
-```yaml
-server:
-  public_advertise: https://grasp.example.com
-  deployment_mode: production
-preview:
-  expose:
-    strategy: auto
-    subdomain:
-      base_url: https://apps.other-site.com
-sandbox:
-  default_runner: local
-  runners:
-    - id: local
-      api_key_env: GRASP_RUNNER_SECRET
-    - id: private
-      api_key_env: PRIVATE_RUNNER_SECRET
-      preview_expose:
-        strategy: none
-```
-
-- 在 `auto` 下，配置了子域名基址的 Runner 使用独立域名。未配置基址时仍可使用普通路径预览。
-- `subdomain` 要求有效的 DNS 基址。生产环境使用 HTTPS，并与平台使用不同的可注册域。
-- `none` 关闭独立域名。当前示例中 `private` 会覆盖默认策略。
-- `GRASP_PREVIEW_EXPOSE_STRATEGY` 和 `GRASP_PREVIEW_EXPOSE_SUBDOMAIN_BASE_URL` 可以覆盖文件中的全局默认值。
-
-`set_preview` 登记端口时可以传入 `path`，例如 `/orders/42?tab=items`。省略时打开 `/`。会话保存带路径和查询参数的 `proxyUrl`。有独立域名时，预览服务从同一登记生成 `directUrl`，并为 [HTTP 代理](../http/handlers/preview_expose.go) 校验入站域名和登记归属。修改地址生成方式前请阅读[内部接口约定](preview/internal/address/SEAM.md)。
+[会话分配查询](workspace_access.go)在 `Project.Open` 完成后可用。[Preview](../preview/README.md) 在登记端口和代理请求时用它校验当前会话与沙箱的绑定。
 
 ## 项目归属与执行
 
@@ -55,7 +24,7 @@ sandbox:
 
 ## 插件提供的操作
 
-[工具绑定](tools/tools.go) 把 `agent_handoff` 和 `set_preview` 加入 MCP。交接时，[接收方](execution/handoff/) 在新会话中执行明确的任务，沿用源工作区或创建独立副本。独立副本还需要 `workspace_create` 授权。[预览](preview/MODULE.md)维护应用登记和端口访问所需的会话状态。
+[工具绑定](tools/tools.go) 把 `agent_handoff` 和 `set_preview` 加入 MCP。交接时，[接收方](execution/handoff/) 在新会话中执行明确的任务，沿用源工作区或创建独立副本。独立副本还需要 `workspace_create` 授权。[Preview](../preview/MODULE.md) 负责维护应用登记和反馈。
 
 ## 浏览器与执行接口
 
@@ -73,6 +42,4 @@ sandbox:
 
 ```bash
 go test ./plugins/agent-loop/execution/session -run '^TestIndependentTurnsInOneWorkspace$' -count=1
-go test ./plugins/agent-loop/preview/... ./cmd/grasp/config
-go test ./plugins/http/handlers -run '^TestPreviewAddressRoundTrip$' -count=1
 ```
