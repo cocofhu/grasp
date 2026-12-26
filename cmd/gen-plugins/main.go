@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 
 	"github.com/cocofhu/grasp/internal/buildmanifest"
@@ -96,7 +95,7 @@ func run(root, manifest string, check bool) error {
 	}
 	// Doctor ships in the same image. A missing endpoint on a product
 	// that declares Artifact must fail the diagnostic, even on HTTP 404.
-	hasArtifact := slices.ContainsFunc(plugins, func(p buildmanifest.Plugin) bool { return p.Name == artifactPlugin })
+	hasArtifact := hasPlugin(plugins, artifactPlugin)
 	doctor := fmt.Appendf(nil, generated+"package main\n\nconst artifactEnabled = %t\n", hasArtifact)
 	outputs := []output{
 		{"cmd/doctor/selection_gen.go", doctor},
@@ -124,12 +123,13 @@ func run(root, manifest string, check bool) error {
 func renderSelection(plugins []buildmanifest.Plugin) []byte {
 	var source strings.Builder
 	source.WriteString(generated)
+	fmt.Fprintf(&source, "export const embedEnabled = %t\n\n", embedEnabled(plugins))
 	source.WriteString("export const selectedPlugins: ReadonlySet<string> = new Set([\n")
 	for _, plugin := range plugins {
 		fmt.Fprintf(&source, "  '%s',\n", plugin.Name)
 	}
 	source.WriteString("])\n\nexport const browserEntries: ReadonlyMap<string, readonly string[]> = new Map([\n")
-	if slices.ContainsFunc(plugins, func(p buildmanifest.Plugin) bool { return p.Name == webCarrier }) {
+	if hasPlugin(plugins, webCarrier) {
 		for _, p := range plugins {
 			if p.Web && p.Name != webCarrier {
 				var parts []string

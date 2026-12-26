@@ -77,10 +77,16 @@ func TestM4ConversationLifecycleHTTPContract(t *testing.T) {
 
 	model := base + session.ID + "/model"
 	embed := "/embed-api/conversations/" + session.ID + "/model"
-	valid := m4ConversationQueueBearer(t, hn, session.ID, session.UserID)
 	contract.request("model_malformed", http.MethodPost, model, "bad body", http.StatusBadRequest)
-	contract.record("embed_model_anonymous", hn.doEmbed(http.MethodPost, embed, map[string]any{}, nil), http.StatusUnauthorized)
-	contract.record("embed_model_invalid_effort", hn.doEmbed(http.MethodPost, embed, map[string]any{"reasoningEffort": "invalid"}, valid), http.StatusBadRequest)
+	var valid map[string]string
+	anonymous := hn.doEmbed(http.MethodPost, embed, map[string]any{}, nil)
+	if embedSelected() {
+		valid = m4ConversationQueueBearer(t, hn, session.ID, session.UserID)
+		contract.record("embed_model_anonymous", anonymous, http.StatusUnauthorized)
+		contract.record("embed_model_invalid_effort", hn.doEmbed(http.MethodPost, embed, map[string]any{"reasoningEffort": "invalid"}, valid), http.StatusBadRequest)
+	} else {
+		assertEmbedRouteAbsent(t, anonymous, embed)
+	}
 	before := time.Now()
 	toUltra := contract.request("model_effort", http.MethodPost, model, map[string]any{"reasoningEffort": "ultra"}, http.StatusOK)
 	after := time.Now()
@@ -90,12 +96,18 @@ func TestM4ConversationLifecycleHTTPContract(t *testing.T) {
 	}
 	m4HTTPRequestTime(t, toUltra, "updatedAt", current.UpdatedAt, before, after)
 	before = time.Now()
-	toPrimary := contract.record("embed_model_explicit_primary", hn.doEmbed(http.MethodPost, embed, map[string]any{"modelId": "", "reasoningEffort": ""}, valid), http.StatusOK)
+	primary := map[string]any{"modelId": "", "reasoningEffort": ""}
+	var toPrimary any
+	if embedSelected() {
+		toPrimary = contract.record("embed_model_explicit_primary", hn.doEmbed(http.MethodPost, embed, primary, valid), http.StatusOK)
+	} else {
+		toPrimary = shareContractJSON(t, hn.do(http.MethodPost, model, primary), http.StatusOK)
+	}
 	after = time.Now()
 	current = load(session.ID)
 	if current.CurrentModelID != "" || current.CurrentReasoningEffort != "" || current.AppliedModelID != "gpt-6-astra" {
 		t.Fatalf("unexpected explicit primary: %q %q %q", current.CurrentModelID, current.CurrentReasoningEffort, current.AppliedModelID)
 	}
 	m4HTTPRequestTime(t, toPrimary, "updatedAt", current.UpdatedAt, before, after)
-	contract.assertGolden("conversation_m4_lifecycle_contract.json")
+	contract.assertConversationGolden("conversation_m4_lifecycle_contract.json")
 }

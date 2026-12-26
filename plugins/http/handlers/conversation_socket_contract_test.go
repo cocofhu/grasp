@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -42,32 +43,16 @@ func TestM4ConversationSocketContract(t *testing.T) {
 	browserHeaders.Set("Cookie", (&http.Cookie{Name: "cf_session", Value: hn.cookie}).String())
 	wrongOrigin := browserHeaders.Clone()
 	wrongOrigin.Set("Origin", "https://unrelated.example")
-	newDrawerDialer := func(sessionID string) *websocket.Dialer {
-		token := strings.TrimPrefix(m4ConversationQueueBearer(t, hn, sessionID, session.UserID)["Authorization"], "Bearer ")
-		return &websocket.Dialer{HandshakeTimeout: 3 * time.Second, Subprotocols: []string{"grasp-conversation-embed", token}}
-	}
 	plain := &websocket.Dialer{HandshakeTimeout: 3 * time.Second}
-	drawer := newDrawerDialer(session.ID)
-	drawerHeaders := withOrigin.Clone()
-	drawerHeaders.Set("Sec-WebSocket-Protocol", strings.Join(drawer.Subprotocols, ", "))
-	for _, invalid := range []struct {
-		path, cacheControl string
-		headers            http.Header
-	}{
-		{browserURI + "/chat", "", browserHeaders},
-		{drawerURI, "no-store", drawerHeaders},
-	} {
-		assertM4InvalidSocketNegotiation(t, server, invalid.path, invalid.cacheControl, invalid.headers)
-	}
+	assertM4InvalidSocketNegotiation(t, server, browserURI+"/chat", "", browserHeaders)
 	for _, denied := range []m4ConversationSocketDenial{
 		{"browser_anonymous", browserURI + "/chat", "authentication_required", "", plain, withOrigin, 401},
 		{"browser_origin", browserURI + "/chat", "cross_origin_session_request", "", plain, wrongOrigin, 403},
 		{"browser_owner", "/api/conversations/wrong-owner/chat", "session_not_found", "", plain, browserHeaders, 404},
-		{"embed_missing_protocol", drawerURI, "embed_session_invalid", "", plain, withOrigin, 401},
-		{"embed_invalid_scope", drawerURI, "embed_session_invalid", "no-store", newDrawerDialer("another-session"), withOrigin, 401},
 	} {
 		assertM4ConversationSocketDenial(t, server.URL, denied)
 	}
+	drawer := checkM4DrawerHandshake(t, hn, server, drawerURI, session.ID, session.UserID)
 	connect := func(dialer *websocket.Dialer, path string, headers http.Header, protocol string) *websocket.Conn {
 		t.Helper()
 		conn, response, err := dialer.DialContext(t.Context(), wsURL(server.URL, path), headers)
@@ -117,13 +102,15 @@ func TestM4ConversationSocketContract(t *testing.T) {
 		t.Fatalf("wrong head and replay: %+v and %+v", current, later)
 	}
 
-	embedded := connect(drawer, drawerURI+"?after=invalid", withOrigin, "grasp-conversation-embed")
-	embeddedHead := readM4ConversationSocketFrame(t, embedded)
-	embeddedTurn := readM4ConversationSocketACP(t, embedded)
-	if embeddedHead.Event != "queue_state" || embeddedHead.UserMsgID != current.UserMsgID || embeddedTurn.Seq != later.Seq || embeddedTurn.Data.Data.Update.Content.Text != "earlier later" {
-		t.Fatalf("wrong original drawer replay: %+v and %+v", embeddedHead, embeddedTurn)
+	if drawer != nil {
+		embedded := connect(drawer, drawerURI+"?after=invalid", withOrigin, "grasp-conversation-embed")
+		embeddedHead := readM4ConversationSocketFrame(t, embedded)
+		embeddedTurn := readM4ConversationSocketACP(t, embedded)
+		if embeddedHead.Event != "queue_state" || embeddedHead.UserMsgID != current.UserMsgID || embeddedTurn.Seq != later.Seq || embeddedTurn.Data.Data.Update.Content.Text != "earlier later" {
+			t.Fatalf("wrong original drawer replay: %+v and %+v", embeddedHead, embeddedTurn)
+		}
+		assertM4ConversationDrawerCannotCancel(t, embedded, active.ctx)
 	}
-	assertM4ConversationDrawerCannotCancel(t, embedded, active.ctx)
 	assertCorrelatedConversationQueue(t, hn, reconnected, session.ID)
 
 	// Only the requester should reconnect. The original turn and both
@@ -132,6 +119,48 @@ func TestM4ConversationSocketContract(t *testing.T) {
 	assertM4ConversationCancelRetry(t, reconnected, userMsgID, func() *websocket.Conn {
 		return connect(plain, browserURI+"/chat", browserHeaders, "")
 	})
+}
+
+func assertEmbedSocketAbsent(t *testing.T, server *httptest.Server, path string) {
+	t.Helper()
+	dialer := websocket.Dialer{HandshakeTimeout: 3 * time.Second}
+	conn, response, err := dialer.DialContext(t.Context(), wsURL(server.URL, path), http.Header{"Origin": {server.URL}})
+	if conn != nil {
+		_ = conn.Close()
+	}
+	if !errors.Is(err, websocket.ErrBadHandshake) || response == nil || response.StatusCode != http.StatusNotFound {
+		t.Fatalf("expected unmounted %s, response=%v err=%v", path, response, err)
+	}
+	body, err := io.ReadAll(response.Body)
+	_ = response.Body.Close()
+	if err != nil || string(body) != "not found: "+path {
+		t.Fatalf("expected router 404 for %s, body=%q err=%v", path, body, err)
+	}
+}
+
+func checkM4DrawerHandshake(t *testing.T, hn *harness, server *httptest.Server, drawerURI, id, user string) *websocket.Dialer {
+	t.Helper()
+	if !embedSelected() {
+		assertEmbedSocketAbsent(t, server, drawerURI)
+		return nil
+	}
+	newDrawerDialer := func(sessionID string) *websocket.Dialer {
+		token := strings.TrimPrefix(m4ConversationQueueBearer(t, hn, sessionID, user)["Authorization"], "Bearer ")
+		return &websocket.Dialer{HandshakeTimeout: 3 * time.Second, Subprotocols: []string{"grasp-conversation-embed", token}}
+	}
+	withOrigin := http.Header{"Origin": {server.URL}}
+	plain := &websocket.Dialer{HandshakeTimeout: 3 * time.Second}
+	drawer := newDrawerDialer(id)
+	drawerHeaders := withOrigin.Clone()
+	drawerHeaders.Set("Sec-WebSocket-Protocol", strings.Join(drawer.Subprotocols, ", "))
+	assertM4InvalidSocketNegotiation(t, server, drawerURI, "no-store", drawerHeaders)
+	for _, denied := range []m4ConversationSocketDenial{
+		{"embed_missing_protocol", drawerURI, "embed_session_invalid", "", plain, withOrigin, 401},
+		{"embed_invalid_scope", drawerURI, "embed_session_invalid", "no-store", newDrawerDialer("another-session"), withOrigin, 401},
+	} {
+		assertM4ConversationSocketDenial(t, server.URL, denied)
+	}
+	return drawer
 }
 
 func assertStaleConversationCursor(t *testing.T, stale *websocket.Conn, streamID string) {

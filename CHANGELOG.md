@@ -4,6 +4,10 @@ All notable public-release changes are documented here.
 
 ## Unreleased
 
+- 直连预览无法申请嵌入票据时，启动面板仍显示应用地址和打开按钮，不再提示可附带 Agent 对话和取点。
+
+- 只有同时选用 Web 和 Page Harness 的产品才提供预览聊天抽屉、嵌入页及其接口。其他组合仍可代理应用预览，单独选用 Page Harness 时仍提供取点脚本。
+
 - Kubernetes 沙箱连续两次冷恢复超时后，即使第一轮资源先到，也可以再次启动。Gateway 会保留工作卷，清单查询短暂失败后也不会重复等待已确认的写入。
 
 - Kubernetes 首次创建沙箱时，如果只写入了 Secret 或 PVC，Gateway 确认写入后会立即报告首次创建中断。即使原副本已退出，也能按本次操作清理资源。

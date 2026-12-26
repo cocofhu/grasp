@@ -148,7 +148,7 @@ func (h *Handlers) servePreviewEmbedResource(c *gin.Context, sessionID string) b
 	}
 	if path == previewrouting.ScriptPath {
 		c.Data(http.StatusOK, "application/javascript; charset=utf-8", h.PageHarness.Script)
-	} else if c.Query("sessionId") != sessionID {
+	} else if !h.WebEnabled || c.Query("sessionId") != sessionID {
 		c.Status(http.StatusNotFound)
 	} else {
 		h.writeEmbedTicketOrigin(c, sessionID)

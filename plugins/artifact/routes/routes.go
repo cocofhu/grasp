@@ -33,8 +33,10 @@ func Mount(g mount.Groups, h Handlers, in Inputs) {
 	}
 	httpapi.RegisterSessionArtifacts(g.Conversation, cfg)
 	httpapi.RegisterArtifactCatalog(g.API, cfg)
-	g.Public.GET("/embed/sessions/:sessionId/artifacts", h.EmbedChatPage)
-	httpapi.RegisterEmbeddedArtifacts(g.Embed, cfg)
+	if g.Embed != nil {
+		g.Public.GET("/embed/sessions/:sessionId/artifacts", h.EmbedChatPage)
+		httpapi.RegisterEmbeddedArtifacts(g.Embed, cfg)
+	}
 	doctor := in.doctorHandler(h.AuthorizeDoctor, cfg.WriteError)
 	g.Public.POST("/_internal/doctor/artifact-sessions", doctor)
 	g.Public.DELETE("/_internal/doctor/artifact-sessions/:id", doctor)

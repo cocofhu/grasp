@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"strings"
 	"testing"
 	"time"
@@ -25,6 +24,18 @@ import (
 
 const embedKey = "0123456789abcdef0123456789abcdef"
 const embedDirectURL = "https://" + embedKey + ".apps.other.test/"
+
+func embedSelected() bool {
+	return plugintest.Selected("web") && plugintest.Selected("page-harness")
+}
+
+func assertEmbedRouteAbsent(t *testing.T, w *httptest.ResponseRecorder, path string) {
+	t.Helper()
+	// A mounted handler can also return 404 for an unknown resource.
+	if w.Code != http.StatusNotFound || w.Body.String() != "not found: "+path {
+		t.Fatalf("expected unmounted %s, got %d %q", path, w.Code, w.Body.String())
+	}
+}
 
 func (hn *harness) doEmbed(method, path string, body any, headers map[string]string) *httptest.ResponseRecorder {
 	b, _ := json.Marshal(body)
@@ -56,42 +67,6 @@ func bearerHeader(token string) map[string]string {
 	return map[string]string{"Authorization": "Bearer " + token}
 }
 
-func TestHeadlessRejectsStaleEmbedDelivery(t *testing.T) {
-	hn := newHarness(t)
-	const id = "headless"
-	seedDirectPreview(t, hn, id)
-	t.Chdir(t.TempDir())
-	if err := os.MkdirAll("web/dist", 0o750); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile("web/dist/index.html", []byte("stale-web-assets"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	// Web with no Page Harness may still serve independent embedded pages.
-	hn.h.PageHarness = nil
-	page := "/embed/sessions/" + id + "/chat"
-	if got := hn.doEmbed(http.MethodGet, page, nil, nil); got.Code != http.StatusOK || got.Body.String() != "stale-web-assets" {
-		t.Fatalf("Web embed without Page Harness: %d %s", got.Code, got.Body)
-	}
-	hn.h.WebEnabled = false
-	for _, kind := range []string{"chat", "artifacts", "image", "demo"} {
-		if got := hn.doEmbed(http.MethodGet, "/embed/sessions/"+id+"/"+kind, nil, nil); got.Code != http.StatusNotFound || strings.Contains(got.Body.String(), "stale-web-assets") {
-			t.Fatalf("headless %s: %d %s", kind, got.Code, got.Body)
-		}
-	}
-	for _, path := range []string{"/embed-api/origin/" + id, "/embed-api/conversations/" + id, "/embed-api/conversations/" + id + "/chat"} {
-		if got := hn.doEmbed(http.MethodGet, path, nil, nil); got.Code != http.StatusNotFound {
-			t.Fatalf("headless %s: %d %s", path, got.Code, got.Body)
-		}
-	}
-	if got := hn.do(http.MethodPost, "/api/conversations/"+id+"/embed-ticket", nil); got.Code != http.StatusNotFound {
-		t.Fatalf("headless ticket: %d %s", got.Code, got.Body)
-	}
-	if got := hn.doEmbed(http.MethodPost, "/embed-api/session", map[string]any{"ticket": "stale"}, redeemHeaders()); got.Code != http.StatusNotFound {
-		t.Fatalf("headless redemption: %d %s", got.Code, got.Body)
-	}
-}
-
 func TestEmbedChatPageFrameAncestors(t *testing.T) {
 	hn := newHarness(t)
 	seedDirectPreview(t, hn, "chat-emb-page")
@@ -103,10 +78,8 @@ func TestEmbedChatPageFrameAncestors(t *testing.T) {
 		"/embed/sessions/chat-emb-page/demo",
 	} {
 		w := hn.doEmbed(http.MethodGet, path, nil, nil)
-		if strings.HasSuffix(path, "/artifacts") && !plugintest.Selected("artifact") {
-			if w.Code != http.StatusNotFound {
-				t.Fatal("artifact route still mounted")
-			}
+		if !embedSelected() || (strings.HasSuffix(path, "/artifacts") && !plugintest.Selected("artifact")) {
+			assertEmbedRouteAbsent(t, w, path)
 			continue
 		}
 		if w.Code != http.StatusOK {
@@ -119,7 +92,12 @@ func TestEmbedChatPageFrameAncestors(t *testing.T) {
 			t.Fatalf("%s must not set X-Frame-Options", path)
 		}
 	}
-	w := hn.doEmbed(http.MethodGet, "/embed/sessions/unknown/chat", nil, nil)
+	const unknown = "/embed/sessions/unknown/chat"
+	w := hn.doEmbed(http.MethodGet, unknown, nil, nil)
+	if !embedSelected() {
+		assertEmbedRouteAbsent(t, w, unknown)
+		return
+	}
 	if csp := w.Header().Get("Content-Security-Policy"); csp != "frame-ancestors 'none'" {
 		t.Fatalf("unknown session csp: %q", csp)
 	}

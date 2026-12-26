@@ -20,7 +20,7 @@
 
 ## 从页面追到请求
 
-[浏览器入口](web/plugin.ts) 将 `/dashboard` 声明为首页，同时登记会话、通知、用量和聊天、图片、演示的嵌入页。[页面](web/views/)调用[会话、通知、预览和报表客户端](web/api/)。会话记录、通知和平台状态的接口定义在 [OpenAPI](openapi/paths/)，用量统计与定价见 [Usage](../usage/README.md)，执行与预览操作见 [Agent Loop](../agent-loop/openapi/paths/)。
+[浏览器入口](web/plugin.ts) 将 `/dashboard` 声明为首页，同时登记会话、通知和用量页。选中 [Page Harness](../page-harness/README.md) 时还会登记聊天、图片和演示的嵌入页。[页面](web/views/)调用[会话、通知、预览和报表客户端](web/api/)。会话记录、通知和平台状态的接口定义在 [OpenAPI](openapi/paths/)，用量统计与定价见 [Usage](../usage/README.md)，执行与预览操作见 [Agent Loop](../agent-loop/openapi/paths/)。
 
 [web/contracts](web/contracts/) 提供会话状态、引用输入和预览通信接口。插件通过 `conversation.panel` 提供会话侧栏插槽。[面板注册表](web/lib/chat/conversationPanelRegistry.ts) 按产品选择解析面板，[工具栏注册表](web/contracts/conversationToolbarRegistry.ts) 接收扩展按钮。新增面板或工具栏按钮时，在提供方的 `web/plugin.ts` 登记，避免会话直接导入可选插件的组件。
 

@@ -20,6 +20,15 @@ type product struct {
 	Checks    string
 }
 
+func hasPlugin(plugins []buildmanifest.Plugin, name string) bool {
+	return slices.ContainsFunc(plugins, func(p buildmanifest.Plugin) bool { return p.Name == name })
+}
+
+// The HTTP mounts, browser pages and published operations share this selection.
+func embedEnabled(plugins []buildmanifest.Plugin) bool {
+	return hasPlugin(plugins, webCarrier) && hasPlugin(plugins, "page-harness")
+}
+
 func writeProduct(root, profile, dir string) error {
 	selected, err := buildmanifest.Read(root, profile)
 	if err != nil {
@@ -47,9 +56,8 @@ func writeProduct(root, profile, dir string) error {
 	if err != nil {
 		return err
 	}
-	// Validate the mounted routes first. Compatibility handlers remain
-	// mounted to reject requests even when the feature is unavailable.
-	p.selectPaths(at(contract.Document, "paths"))
+	// Validate the owners' declarations before projecting the selected routes.
+	p.selectPaths(at(contract.Document, "paths"), embedEnabled(active))
 	contract.Operations, err = openapi.Operations(contract.Document)
 	if err != nil {
 		return err
@@ -75,8 +83,8 @@ func writeProduct(root, profile, dir string) error {
 
 type object = map[string]any
 
-func (p product) selectPaths(paths object) {
-	if !slices.Contains(p.Plugins, webCarrier) {
+func (p product) selectPaths(paths object, embed bool) {
+	if !embed {
 		for path := range paths {
 			if strings.HasPrefix(path, "/embed/sessions/") || strings.HasPrefix(path, "/embed-api/") ||
 				path == "/conversations/{id}/embed-ticket" || path == "/mcp/sessions/{sessionId}/embed-origin" {

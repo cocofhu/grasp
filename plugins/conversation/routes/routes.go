@@ -46,7 +46,7 @@ type Inputs struct {
 }
 
 func Mount(g Groups, h Handlers, in Inputs) {
-	api, session, conversationEmbed := g.Authenticated(), g.SessionAPI(), g.EmbeddedSession()
+	api, session := g.Authenticated(), g.SessionAPI()
 	api.GET("/stats/platform-status", platformStatus(in.PlatformStatus, h.WriteStatsError))
 	notificationhttp.Register(api, h.NotificationRouteConfig())
 	api.GET("/conversations", h.ListConversations)
@@ -58,7 +58,9 @@ func Mount(g Groups, h Handlers, in Inputs) {
 	session.GET("/resources", h.GetConversationResources)
 	session.GET("/task-info", h.GetConversationTaskInfo)
 	session.GET("/env", h.GetConversationEnv)
-	conversationEmbed.GET("", h.GetConversation)
-	conversationEmbed.GET("/messages", h.ListConversationMessages)
-	conversationEmbed.GET("/messages/:messageId/blobs/:blobId", h.ConversationEmbedAttachment)
+	if embed := g.EmbeddedSession(); embed != nil {
+		embed.GET("", h.GetConversation)
+		embed.GET("/messages", h.ListConversationMessages)
+		embed.GET("/messages/:messageId/blobs/:blobId", h.ConversationEmbedAttachment)
+	}
 }

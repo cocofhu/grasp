@@ -153,6 +153,8 @@ def compile_product(source, output, profile, verify):
             run(source, "go", "run", "./cmd/" + generator, *select, "-check")
         run(source, "go", "test", "./cmd/gen-plugins", "./internal/buildmanifest",
             "./plugins/http/router", "./plugins/mcp/host", "./cmd/grasp/serverschema", "./plugins/agent/api/grants", "./plugins/agent/onboarding")
+        # The proxy fixture uses a real upstream and imports optional test helpers.
+        run(source, "go", "test", "./plugins/http/handlers", "-run", "^TestPreviewProxySuccess$", "-count=1")
     select_sources(source, product)
     for snapshot in snapshots.glob("*.golden"):
         snapshot.replace(source / "plugins/storage/database/testdata/schema" / snapshot.name)
@@ -205,6 +207,11 @@ def compile_product(source, output, profile, verify):
                 "plugins/conversation/web/components/conversation/ConversationPane.queue.test.ts",
                 "plugins/conversation/web/views/DashboardView.references.test.ts")
         run(web, "npm", "run", "build")
+        if verify and "page-harness" not in product["Plugins"]:
+            for chunk in (web / "dist").rglob("*.js"):
+                code = chunk.read_bytes()
+                if any(path in code for path in (b"/embed/sessions/", b"/embed-api/", b"/embed-ticket")):
+                    raise ValueError(f"embedded preview client bundled without page-harness: {chunk}")
         if verify and "desktop-browser" not in product["Plugins"]:
             for chunk in (web / "dist").rglob("*.js"):
                 code = chunk.read_bytes()

@@ -1,4 +1,5 @@
 import { responseError } from '@/plugins/api/transport/apiErrors'
+import type { embedEnabled } from '@/plugins/api/product'
 import type { components } from '@/plugins/api/schemas'
 import { acceptLanguage } from '@/plugins/api/shared/i18n'
 import type { AppPreviewPickPayload } from './previewPickUrl'
@@ -30,7 +31,9 @@ export const EMBED_IMAGE_MESSAGE = 'grasp-embed:image'
 export const EMBED_DEMO_MESSAGE = 'grasp-embed:demo'
 /** Drawer → page: `{ok:false}` when the drawer session is invalid, expired or revoked. */
 export const EMBED_SESSION_MESSAGE = 'grasp-embed:session'
-export type EmbedTicket = components['schemas']['EmbedTicket']
+
+// The product OpenAPI only contains this response when the drawer is built.
+export type EmbedTicket = components['schemas'][typeof embedEnabled extends true ? 'EmbedTicket' : never]
 
 export type EmbedSession = {
   token: string
@@ -41,7 +44,7 @@ export type EmbedSession = {
 type RedeemResponse = Omit<EmbedSession, 'kind'> & { kind?: string; sessionId?: string; error?: string }
 
 /** Direct preview URL carrying a drawer ticket for the in-page pick script (preview-pick.js). */
-export function directPreviewEmbedUrl(directUrl: string, t: EmbedTicket, theme: ThemeName, lang?: string): string {
+export function directPreviewEmbedUrl(directUrl: string, t: { sessionId: string; ticket: string }, theme: ThemeName, lang?: string): string {
   const base = directUrl.split('#')[0]
   const q = new URLSearchParams({ sessionId: t.sessionId, ticket: t.ticket, theme })
   if (lang) q.set('lang', lang)
