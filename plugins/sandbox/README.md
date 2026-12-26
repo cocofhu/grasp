@@ -16,6 +16,8 @@
 2. [AcquireProject](manager/resident/project.go) 为项目操作提供有期限的访问权。[会话桥接](manager/resident/session_bridge.go) 负责单个聊天的绑定、运行和关闭。Git 检出与工作区校验由 [Projects](../projects/README.md) 负责。
 3. 宿主绑定工作区变更、会话和安装设置后，`Reconcile` 接入备份存储与保留策略，再通过[启动对账](manager/startup_reconcile.go)核实分配记录和运行环境。节点无法完整列出目标资源池时，应保留尚未确认缺失的记录。启动后宿主运行定期清理任务，退出时等待任务结束。
 
+可选的 [SSH 接入插件](../ssh-gateway/README.md) 在项目恢复后通过 [SSHSessions](api/sshaccess/lease.go) 取得访问检查、租约和活动记录能力。
+
 [SSH 转发连接](gateway/ssh_forward.go) 使用[共享工作区租约](manager/resident/sandbox_external_sessions.go)。续租失败会关闭连接。网关在底层连接设置早于租约到期的读写截止时间，进程恢复运行时也会先检查写入期限。
 
 ## 按问题找代码

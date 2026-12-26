@@ -40,7 +40,7 @@ func proxyChannel(nc ssh.NewChannel, upstream sshaccess.Forward) {
 	down, downReqs, err := nc.Accept()
 	if err != nil {
 		_ = up.Close()
-		go ssh.DiscardRequests(upReqs)
+		ssh.DiscardRequests(upReqs)
 		return
 	}
 	pipeChannels(down, downReqs, up, upReqs)

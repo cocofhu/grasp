@@ -99,7 +99,7 @@ func checkSiblingPreview(t *testing.T, core *installationServices, previews prev
 
 func previewRequests(t *testing.T, cfg *config.Config, core *installationServices, project *projectServices) func(string, string, string, any) {
 	t.Helper()
-	runtime := project.httpRuntime(cfg, lifecycle.NewCoordinator(shutdownHTTPTimeout), core.Identity.Service.SSHKeys, nil)
+	runtime := project.httpRuntime(cfg, lifecycle.NewCoordinator(shutdownHTTPTimeout), core.Identity.Service.SSHKeys)
 	router, err := core.Http.Router(runtime)
 	if err != nil {
 		t.Fatal(err)

@@ -1,0 +1,18 @@
+{
+  "modules": {
+    "sshgateway": {
+      "dir": "ssh",
+      "layer": "entry",
+      "context": "入口",
+      "summary": "沙箱 SSH 接入与客户端认证",
+      "routes": [
+        "/api/ssh-gateway"
+      ]
+    }
+  },
+  "packages": {
+    ".": "root",
+    "settings": "platform",
+    "messages": "platform"
+  }
+}

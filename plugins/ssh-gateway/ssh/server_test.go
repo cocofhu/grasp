@@ -489,6 +489,54 @@ func TestCloseDisconnectsAndStopsServing(t *testing.T) {
 	}
 }
 
+func TestCloseJoinsActiveAndAcquiringSessions(t *testing.T) {
+	h := newHarness(t, Options{})
+	active := h.mustDial(t, "sbx-1")
+	channel, err := active.NewSession()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := channel.Shell(); err != nil {
+		t.Fatal(err)
+	}
+	h.sbx.mu.Lock()
+	h.sbx.dialGate = make(chan struct{})
+	h.sbx.mu.Unlock()
+	acquiring := h.mustDial(t, "sbx-2")
+	waitUntil(t, "second acquisition", func() bool { return h.sbx.dialCount() == 2 })
+	// The timer scope closes only after the revalidation and activity loops exit.
+	timer := h.srv.tickers.NewTicker(time.Hour)
+	defer timer.Stop()
+	stopped := make(chan error, 1)
+	go func() { stopped <- h.srv.Close() }()
+	select {
+	case err := <-stopped:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("close waited for the acquisition or handshake deadline")
+	}
+	select {
+	case <-timer.Done():
+	default:
+		t.Fatal("gateway timers still running")
+	}
+	if h.sbx.activeFor(1) != 0 || h.sbx.activeFor(2) != 0 {
+		t.Fatal("close returned with live leases")
+	}
+	h.srv.mu.Lock()
+	defer h.srv.mu.Unlock()
+	if len(h.srv.sockets) != 0 || len(h.srv.conns) != 0 || h.srv.pending != 0 || h.srv.total != 0 {
+		t.Fatal("close returned with live handlers")
+	}
+	for _, client := range []*ssh.Client{active, acquiring} {
+		if _, err := client.NewSession(); err == nil {
+			t.Fatal("connection survived shutdown")
+		}
+	}
+}
+
 func TestDialTimeoutIsExplained(t *testing.T) {
 	h := newHarness(t, Options{DialTimeout: 50 * time.Millisecond})
 	h.sbx.mu.Lock()

@@ -30,7 +30,7 @@ func startInstallationServices(ctx context.Context, cfg *config.Config, componen
 	if err != nil {
 		return nil, fmt.Errorf("server plugins: %w", err)
 	}
-	core := &installationServices{services: components, runtimePlugins: plugins, plugins: host, features: registry.NewConfiguredHost(cfg.DecodePlugin)}
+	core := &installationServices{services: components, runtimePlugins: plugins, plugins: host, features: registry.NewConfiguredHost(cfg.DecodeCurrentPlugin)}
 	if err := core.connectAndStart(ctx, cfg); err != nil {
 		return nil, err
 	}
@@ -108,7 +108,7 @@ func startProjectServices(ctx, workers context.Context, core *installationServic
 	return project, nil
 }
 
-func (project *projectServices) httpRuntime(cfg *config.Config, coord *lifecycle.Coordinator, keys identityapi.SSHKeys, gateway *handlers.SSHGatewayInfo) handlers.Runtime {
+func (project *projectServices) httpRuntime(cfg *config.Config, coord *lifecycle.Coordinator, keys identityapi.SSHKeys) handlers.Runtime {
 	return handlers.Runtime{
 		Sandbox:         project.sandboxes,
 		Projects:        project.service,
@@ -118,7 +118,6 @@ func (project *projectServices) httpRuntime(cfg *config.Config, coord *lifecycle
 		Maintenance:     maintenanceHandler(coord, project.sessions.ActiveCount, project.sandboxes.PrepareInstallationMaintenance, project.sandboxes.CheckInstallationMaintenance),
 		PublicAdvertise: cfg.Server.PublicAdvertise,
 		SSHKeys:         keys,
-		SSHGateway:      gateway,
 	}
 }
 

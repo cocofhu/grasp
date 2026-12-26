@@ -95,6 +95,9 @@ def verify_binary(binary, product):
     """Check implementations and resources that package-level checks cannot see."""
     symbols = run(binary.parent, "go", "tool", "nm", str(binary), capture=True)
     data = binary.read_bytes()
+    if "ssh-gateway" not in product["Plugins"] and (
+            b"SSH-2.0-GraspGateway" in data or b"GRASP_SSH_GATEWAY_ENABLED" in data):
+        raise ValueError("SSH listener or settings linked without ssh-gateway")
     if "reference" not in product["Plugins"] and ".SearchLaunchReferences" in symbols:
         raise ValueError("launch reference search linked without reference")
     if "conversation" not in product["Parts"].get("reference", []):

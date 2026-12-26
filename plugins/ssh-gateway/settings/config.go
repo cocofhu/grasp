@@ -1,17 +1,19 @@
+// Package settings resolves the optional SSH gateway configuration.
 package settings
 
 import (
 	"fmt"
 	"net"
+	"os"
 	"strconv"
 	"strings"
 
 	source "github.com/cocofhu/grasp/kernel/config"
 )
 
-// SSHGatewayConfig is the built-in SSH gateway. The SSH user name selects the
+// Config is the built-in SSH gateway. The SSH user name selects the
 // sandbox ("sbx-<id>"); users authenticate with keys registered in Settings.
-type SSHGatewayConfig struct {
+type Config struct {
 	Enabled bool `yaml:"enabled"`
 	// Listen is the TCP address the gateway binds, e.g. ":2222".
 	Listen string `yaml:"listen"`
@@ -27,8 +29,19 @@ type SSHGatewayConfig struct {
 	AdminsOnly bool `yaml:"admins_only"`
 }
 
+// Load resolves environment overrides before deriving the advertised port.
+func Load(decode func(any) error) (Config, error) {
+	var cfg Config
+	if err := decode(&cfg); err != nil {
+		return Config{}, err
+	}
+	cfg.ApplyEnv(os.Getenv)
+	cfg.SetDefaults()
+	return cfg, cfg.Validate()
+}
+
 // ListenPort is the port part of Listen, or 0 when it has none.
-func (g SSHGatewayConfig) ListenPort() int {
+func (g Config) ListenPort() int {
 	_, port, err := net.SplitHostPort(g.Listen)
 	if err != nil {
 		return 0
@@ -37,7 +50,7 @@ func (g SSHGatewayConfig) ListenPort() int {
 	return n
 }
 
-func (g *SSHGatewayConfig) ApplyEnv(env source.Env) {
+func (g *Config) ApplyEnv(env source.Env) {
 	if v := env("GRASP_SSH_GATEWAY_ENABLED"); v != "" {
 		g.Enabled, _ = strconv.ParseBool(v)
 	}
@@ -64,7 +77,7 @@ func (g *SSHGatewayConfig) ApplyEnv(env source.Env) {
 	}
 }
 
-func (g *SSHGatewayConfig) SetDefaults() {
+func (g *Config) SetDefaults() {
 	if g.Listen == "" {
 		g.Listen = ":2222"
 	}
@@ -79,18 +92,18 @@ func (g *SSHGatewayConfig) SetDefaults() {
 	}
 }
 
-func (g SSHGatewayConfig) Validate() error {
+func (g Config) Validate() error {
 	if !g.Enabled {
 		return nil
 	}
 	if port := g.ListenPort(); port < 1 || port > 65535 {
-		return fmt.Errorf("ssh_gateway.listen must be host:port, got %q", g.Listen)
+		return fmt.Errorf("plugins.ssh-gateway.listen must be host:port, got %q", g.Listen)
 	}
 	if g.PublicPort < 0 || g.PublicPort > 65535 {
-		return fmt.Errorf("ssh_gateway.public_port must be a TCP port")
+		return fmt.Errorf("plugins.ssh-gateway.public_port must be a TCP port")
 	}
 	if strings.ContainsAny(g.PublicHost, " /:@\r\n") {
-		return fmt.Errorf("ssh_gateway.public_host must be a host name")
+		return fmt.Errorf("plugins.ssh-gateway.public_host must be a host name")
 	}
 	return nil
 }

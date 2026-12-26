@@ -52,7 +52,7 @@ Admin accounts can additionally:
 - save changes under Settings → General; see [General settings](/en/help/settings/);
 - edit model pricing in usage analytics;
 - run installation maintenance operations;
-- connect to any sandbox through the SSH gateway. Regular members may connect only to their own Conversation sandboxes, and `ssh_gateway.admins_only` restricts access solely to admins; see [Local IDE](/en/help/local-ide/).
+- connect to any sandbox through the SSH gateway. Regular members may connect only to their own Conversation sandboxes, and `plugins.ssh-gateway.admins_only` restricts access solely to admins; see [Local IDE](/en/help/local-ide/).
 
 ## Addresses {#addresses}
 

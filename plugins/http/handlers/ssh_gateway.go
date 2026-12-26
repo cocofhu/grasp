@@ -6,15 +6,8 @@ import (
 	"github.com/gin-gonic/gin"
 
 	auth "github.com/cocofhu/grasp/plugins/identity/accounts/httpapi"
+	"github.com/cocofhu/grasp/plugins/sandbox/api/sshaccess"
 )
-
-// SSHGatewayInfo is the connection data users need for the SSH gateway.
-type SSHGatewayInfo struct {
-	PublicHost         string
-	PublicPort         int
-	HostKeyFingerprint string
-	AdminsOnly         bool
-}
 
 // GetSSHGateway handles GET /api/ssh-gateway. A nil SSHGateway means disabled.
 func (h *Handlers) GetSSHGateway(c *gin.Context) {
@@ -22,7 +15,10 @@ func (h *Handlers) GetSSHGateway(c *gin.Context) {
 	if !ok {
 		return
 	}
-	g := h.SSHGateway
+	var g *sshaccess.Info
+	if h.SSHGateway != nil {
+		g = h.SSHGateway.Info()
+	}
 	if g == nil {
 		c.JSON(http.StatusOK, gin.H{"enabled": false})
 		return

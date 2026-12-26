@@ -40,7 +40,7 @@ func New(ctx context.Context, current func() *config.Config, storage Storage) (*
 		return nil, errors.New("missing tenant identity")
 	}
 	return &Service{
-		tenant: id, Auth: auth, SSHKeys: accounts.NewSSHKeys(db, current),
+		tenant: id, Auth: auth, SSHKeys: accounts.NewSSHKeys(db),
 		Audit: events, Installation: installation.New(db),
 		Settings: installation.NewSettingsService(db, nil, current),
 	}, nil

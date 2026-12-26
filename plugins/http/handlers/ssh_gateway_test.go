@@ -23,6 +23,7 @@ import (
 	identityfixtures "github.com/cocofhu/grasp/plugins/identity/accounts/fixtures"
 	auth "github.com/cocofhu/grasp/plugins/identity/accounts/httpapi"
 	config "github.com/cocofhu/grasp/plugins/identity/settings"
+	"github.com/cocofhu/grasp/plugins/sandbox/api/sshaccess"
 )
 
 func sshKeyLine(t *testing.T) string {
@@ -35,7 +36,11 @@ func sshKeyLine(t *testing.T) string {
 	return strings.TrimSpace(string(ssh.MarshalAuthorizedKey(key))) + " me@laptop"
 }
 
-func setupSSHKeyHandlers(t *testing.T, gateway *SSHGatewayInfo) (*gin.Engine, *Handlers) {
+type gatewayState struct{ info *sshaccess.Info }
+
+func (g gatewayState) Info() *sshaccess.Info { return g.info }
+
+func setupSSHKeyHandlers(t *testing.T, gateway sshaccess.Gateway) (*gin.Engine, *Handlers) {
 	t.Helper()
 	gin.SetMode(gin.TestMode)
 	db, err := gorm.Open(sqlite.Open(filepath.Join(t.TempDir(), "h.db")), &gorm.Config{})
@@ -49,7 +54,7 @@ func setupSSHKeyHandlers(t *testing.T, gateway *SSHGatewayInfo) (*gin.Engine, *H
 	authtest.SeedAccount(t, db, "alice", "fixture-password", false)
 	authtest.SeedAccount(t, db, "admin", "fixture-password", true)
 	getCfg := func() *config.Config { return cfg }
-	h := &Handlers{SSHKeys: identity.NewSSHKeys(db, getCfg), SSHGateway: gateway, Auth: auth.NewHTTP(identity.NewAuth(db, getCfg).Ports)}
+	h := &Handlers{SSHKeys: identity.NewSSHKeys(db), SSHGateway: gateway, Auth: auth.NewHTTP(identity.NewAuth(db, getCfg).Ports)}
 	r := gin.New()
 	r.Use(func(c *gin.Context) {
 		if user := c.GetHeader("X-Test-User"); user != "" {
@@ -132,7 +137,7 @@ func TestSSHGatewayInfoHandler(t *testing.T) {
 		t.Fatalf("anonymous = %d", w.Code)
 	}
 
-	h.SSHGateway = &SSHGatewayInfo{PublicHost: "ssh.example.com", PublicPort: 2222, HostKeyFingerprint: "SHA256:host", AdminsOnly: true}
+	h.SSHGateway = gatewayState{&sshaccess.Info{PublicHost: "ssh.example.com", PublicPort: 2222, HostKeyFingerprint: "SHA256:host", AdminsOnly: true}}
 	var got struct {
 		Enabled, AdminsOnly, Allowed, HasKey bool
 		Host, HostKeyFingerprint             string

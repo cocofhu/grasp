@@ -97,7 +97,7 @@ def write_config(work, port, *, database, cluster=False, secrets_dir=None, maste
         "security": {"secrets_key": master_key or base64.b64encode(secrets.token_bytes(32)).decode("ascii")},
         "sandbox": {"opencode_catalog_url": "http://127.0.0.1:1",
                     "work_dir": str(data / "sandbox")},
-        "ssh_gateway": {"enabled": False},
+        "plugins": {"ssh-gateway": {"enabled": False}},
     }
     configure_storage(settings, secrets_dir or work)
     config.write_text(json.dumps(settings))

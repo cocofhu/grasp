@@ -182,15 +182,7 @@ func (node *serverNode) serve(process context.Context, cfg *config.Config, cfgPa
 		return serverCause(process)
 	}
 	coord := lifecycle.NewCoordinator(shutdownHTTPTimeout)
-	sshKeys := node.Identity.Service.SSHKeys
-	sshGateway, sshGatewayInfo, err := startSSHGateway(cfg.SSHGateway, sshKeys, project.sandboxes, projectSSHAudit(project.sandboxes.Get, core.Identity.Service.Audit))
-	if err != nil {
-		return fmt.Errorf("ssh gateway: %w", err)
-	}
-	if sshGateway != nil {
-		defer func() { _ = sshGateway.Stop() }()
-	}
-	r, err := core.Http.Router(project.httpRuntime(cfg, coord, sshKeys, sshGatewayInfo))
+	r, err := core.Http.Router(project.httpRuntime(cfg, coord, node.Identity.Service.SSHKeys))
 	if err != nil {
 		return fmt.Errorf("bind HTTP runtime: %w", err)
 	}

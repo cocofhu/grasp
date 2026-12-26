@@ -22,6 +22,7 @@ import (
 	part_reference_0_conversation "github.com/cocofhu/grasp/plugins/reference/parts/conversation"
 	part_reference_1_github "github.com/cocofhu/grasp/plugins/reference/parts/github"
 	pluginSandbox "github.com/cocofhu/grasp/plugins/sandbox"
+	feature_ssh_gateway "github.com/cocofhu/grasp/plugins/ssh-gateway"
 	pluginWeb "github.com/cocofhu/grasp/plugins/web"
 	feature_workspace_changes "github.com/cocofhu/grasp/plugins/workspace-changes"
 )
@@ -70,6 +71,9 @@ func loadRuntime(host *registry.Host, boot config.Bootstrap, out services) (runt
 		}
 		if registry.IsNil(result.Sandbox.ExecutionResidents) {
 			return fmt.Errorf("sandbox.Outputs.ExecutionResidents is nil")
+		}
+		if result.Sandbox.SSHSessions == nil {
+			return fmt.Errorf("sandbox.Outputs.SSHSessions is nil")
 		}
 		if result.Sandbox.Bundles == nil {
 			return fmt.Errorf("sandbox.Outputs.Bundles is nil")
@@ -284,6 +288,18 @@ func loadFeatures(host *registry.Host, boot config.Bootstrap, out services, resu
 		if registry.IsNil(feature_workspace_changesOut.Reader) {
 			return fmt.Errorf("workspace-changes.Outputs.Reader is nil")
 		}
+		feature_ssh_gatewayIn := feature_ssh_gateway.Inputs{
+			Keys:     out.Identity.GatewayKeys,
+			Sessions: result.Sandbox.SSHSessions,
+			Audit:    out.Identity.Audit,
+		}
+		feature_ssh_gatewayOut, err := registry.Register(host, "ssh-gateway", feature_ssh_gatewayIn, feature_ssh_gateway.Register)
+		if err != nil {
+			return err
+		}
+		if registry.IsNil(feature_ssh_gatewayOut.Gateway) {
+			return fmt.Errorf("ssh-gateway.Outputs.Gateway is nil")
+		}
 		feature_desktop_browserIn := feature_desktop_browser.Inputs{
 			Manager: result.Sandbox.Manager,
 			Bind:    result.Preview.BindDesktop,
@@ -333,6 +349,7 @@ func loadFeatures(host *registry.Host, boot config.Bootstrap, out services, resu
 			return fmt.Errorf("connect agent-loop: %w", err)
 		}
 		if err := result.Http.Connect(pluginHttp.Bindings{
+			SSHGateway: feature_ssh_gatewayOut.Gateway,
 			VNCPreview: feature_desktop_browserOut.Browser,
 			Artifacts:  feature_artifactOut.Service,
 		}); err != nil {

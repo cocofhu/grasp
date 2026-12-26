@@ -22,7 +22,7 @@ import (
 	"github.com/cocofhu/grasp/kernel/i18n"
 	"github.com/cocofhu/grasp/kernel/lifecycle"
 	"github.com/cocofhu/grasp/plugins/sandbox/api/sshaccess"
-	sandboxmsg "github.com/cocofhu/grasp/plugins/sandbox/messages"
+	"github.com/cocofhu/grasp/plugins/ssh-gateway/messages"
 )
 
 const (
@@ -40,19 +40,7 @@ type Identity struct {
 type Authorizer interface {
 	// AuthorizeKey returns the account owning key, or an error when the key
 	// is not registered or its account no longer exists.
-	AuthorizeKey(key ssh.PublicKey) (Identity, error)
-}
-
-// ExternalSessions grants and revalidates access to one sandbox at a time.
-type ExternalSessions interface {
-	// AuthorizeSSH reports whether username may enter sandbox id. The error
-	// text is shown to the client, so it must not reveal whether id exists.
-	AuthorizeSSH(username string, id uint) error
-	// AcquireSSH wakes the authorized target and returns a renewable lease.
-	// The context bounds acquisition only. Loss of the lease ends the forward.
-	AcquireSSH(ctx context.Context, username string, id uint) (sshaccess.Lease, error)
-	// TouchActivity records access for display.
-	TouchActivity(id uint)
+	AuthorizeKey(ctx context.Context, key ssh.PublicKey) (Identity, error)
 }
 
 // Options configures a Server. Zero values take the defaults below.
@@ -128,7 +116,7 @@ const (
 type Server struct {
 	opts     Options
 	auth     Authorizer
-	sessions ExternalSessions
+	sessions sshaccess.Sessions
 	config   *ssh.ServerConfig
 	hostKey  ssh.Signer
 	limiter  *failLimiter
@@ -138,6 +126,7 @@ type Server struct {
 
 	mu        sync.Mutex
 	listeners []net.Listener
+	sockets   map[net.Conn]struct{}
 	conns     map[*gatewayConn]struct{}
 	total     int
 	bySandbox map[uint]int
@@ -168,7 +157,7 @@ func (c *gatewayConn) close(reason string) {
 }
 
 // New loads the provisioned host key and prepares a Server.
-func New(opts Options, auth Authorizer, sessions ExternalSessions) (*Server, error) {
+func New(opts Options, auth Authorizer, sessions sshaccess.Sessions) (*Server, error) {
 	if auth == nil || sessions == nil {
 		return nil, errors.New("ssh gateway: authorizer and external sessions are required")
 	}
@@ -182,7 +171,8 @@ func New(opts Options, auth Authorizer, sessions ExternalSessions) (*Server, err
 		opts: opts, auth: auth, sessions: sessions, hostKey: hostKey,
 		limiter: newFailLimiter(opts.AuthFailLimit, opts.AuthFailWindow),
 		ctx:     ctx, cancel: cancel,
-		conns: map[*gatewayConn]struct{}{}, bySandbox: map[uint]int{}, bySource: map[string]int{},
+		sockets: map[net.Conn]struct{}{}, conns: map[*gatewayConn]struct{}{},
+		bySandbox: map[uint]int{}, bySource: map[string]int{},
 	}
 	s.config = &ssh.ServerConfig{
 		ServerVersion:     "SSH-2.0-GraspGateway",
@@ -191,19 +181,6 @@ func New(opts Options, auth Authorizer, sessions ExternalSessions) (*Server, err
 	}
 	s.config.AddHostKey(hostKey)
 	return s, nil
-}
-
-// Start begins revalidating connections within the gateway lifecycle.
-func (s *Server) Start() {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.closed || s.started {
-		return
-	}
-	s.started = true
-	s.tickers.Start()
-	s.wg.Add(1)
-	go s.revalidateLoop()
 }
 
 // HostKeyFingerprint is the SHA256 fingerprint clients see on first connect.
@@ -234,7 +211,7 @@ func (s *Server) authenticate(meta ssh.ConnMetadata, key ssh.PublicKey) (*ssh.Pe
 	if err != nil {
 		return nil, err
 	}
-	who, err := s.auth.AuthorizeKey(key)
+	who, err := s.auth.AuthorizeKey(s.ctx, key)
 	if err != nil {
 		return nil, err
 	}
@@ -248,13 +225,20 @@ func (s *Server) authenticate(meta ssh.ConnMetadata, key ssh.PublicKey) (*ssh.Pe
 
 // Serve accepts connections on ln until Close. It returns nil after Close.
 func (s *Server) Serve(ln net.Listener) error {
-	s.Start()
 	s.mu.Lock()
 	if s.closed {
 		s.mu.Unlock()
 		_ = ln.Close()
 		return nil
 	}
+	if !s.started {
+		s.started = true
+		s.tickers.Start()
+		s.wg.Go(s.revalidateLoop)
+	}
+	// Keep the group live while Accept can still add a handler.
+	s.wg.Add(1)
+	defer s.wg.Done()
 	s.listeners = append(s.listeners, ln)
 	s.mu.Unlock()
 	for {
@@ -270,11 +254,21 @@ func (s *Server) Serve(ln net.Listener) error {
 			}
 			return err
 		}
-		s.wg.Add(1)
-		go func() {
-			defer s.wg.Done()
+		// Track the raw socket through handshake, admission and refusal.
+		s.mu.Lock()
+		if s.closed {
+			s.mu.Unlock()
+			_ = nc.Close()
+			return nil
+		}
+		s.sockets[nc] = struct{}{}
+		s.mu.Unlock()
+		s.wg.Go(func() {
 			s.handle(nc)
-		}()
+			s.mu.Lock()
+			delete(s.sockets, nc)
+			s.mu.Unlock()
+		})
 	}
 }
 
@@ -291,16 +285,16 @@ func (s *Server) Close() error {
 		_ = ln.Close()
 	}
 	for c := range s.conns {
-		c.close("gateway shutdown")
+		c.reason.CompareAndSwap(nil, "gateway shutdown")
+	}
+	for nc := range s.sockets {
+		_ = nc.Close()
 	}
 	s.mu.Unlock()
 	s.wg.Wait()
 	s.tickers.Stop()
 	return nil
 }
-
-// Stop closes the gateway and releases its periodic work.
-func (s *Server) Stop() error { return s.Close() }
 
 // DisconnectFingerprint closes every connection authenticated with the key.
 func (s *Server) DisconnectFingerprint(fingerprint string) int {
@@ -323,7 +317,6 @@ func (s *Server) disconnect(match func(*gatewayConn) bool, reason string) int {
 }
 
 func (s *Server) revalidateLoop() {
-	defer s.wg.Done()
 	t := s.tickers.NewTicker(s.opts.RevalidateInterval)
 	defer t.Stop()
 	for {
@@ -359,7 +352,7 @@ var errKeyRevoked = errors.New("key no longer authorized")
 
 // authorized re-checks the key and the account's access to the sandbox.
 func (s *Server) authorized(c *gatewayConn) error {
-	who, err := s.auth.AuthorizeKey(c.key)
+	who, err := s.auth.AuthorizeKey(s.ctx, c.key)
 	if err != nil || who.Username != c.identity.Username {
 		return errKeyRevoked
 	}
@@ -457,7 +450,7 @@ func (s *Server) handle(nc net.Conn) {
 	}
 	_ = nc.SetDeadline(time.Time{})
 	defer func() { _ = sconn.Close() }()
-	go replyGlobalRequests(reqs)
+	s.wg.Go(func() { replyGlobalRequests(reqs) })
 
 	ext := sconn.Permissions.Extensions
 	key, err := ssh.ParsePublicKey([]byte(ext[extKey]))
@@ -474,12 +467,12 @@ func (s *Server) handle(nc net.Conn) {
 		Str("fingerprint", c.identity.Fingerprint).Uint("sandbox", c.sandbox).Str("remote", source).Logger()
 	if !s.reserveTotal() {
 		logger.Warn().Msg("ssh gateway: connection limit reached")
-		s.refuse(sconn, chans, i18n.Text(i18n.EN, sandboxmsg.SshGatewayFull, nil))
+		s.refuse(nc, chans, i18n.Text(i18n.EN, messages.GatewayFull, nil))
 		return
 	}
 	defer s.releaseTotal()
 	if !s.register(c) {
-		s.refuse(sconn, chans, i18n.Text(i18n.EN, sandboxmsg.SshSandboxFull, i18n.Args{"Sandbox": c.sandbox, "Max": s.opts.MaxConnsPerSandbox}))
+		s.refuse(nc, chans, i18n.Text(i18n.EN, messages.SandboxFull, i18n.Args{"Sandbox": c.sandbox, "Max": s.opts.MaxConnsPerSandbox}))
 		return
 	}
 	defer s.unregister(c)
@@ -489,7 +482,7 @@ func (s *Server) handle(nc net.Conn) {
 		logger.Warn().Err(err).Msg("ssh gateway: access denied")
 		// Unregistered so revalidation does not cut the explanation short.
 		s.unregister(c)
-		s.refuse(sconn, chans, i18n.Message(i18n.EN, err))
+		s.refuse(nc, chans, i18n.Message(i18n.EN, err))
 		return
 	}
 	c.ready.Store(true)
@@ -499,7 +492,7 @@ func (s *Server) handle(nc net.Conn) {
 	cancel()
 	if err != nil {
 		logger.Warn().Err(err).Msg("ssh gateway: sandbox unavailable")
-		s.refuse(sconn, chans, i18n.Text(i18n.EN, sandboxmsg.SshDialFailed, i18n.Args{"Sandbox": c.sandbox, "Detail": err}))
+		s.refuse(nc, chans, i18n.Text(i18n.EN, messages.DialFailed, i18n.Args{"Sandbox": c.sandbox, "Detail": err}))
 		return
 	}
 	started := time.Now()
@@ -573,13 +566,9 @@ func replyGlobalRequests(reqs <-chan *ssh.Request) {
 // refuse explains why the connection cannot proceed. Session channels get the
 // message on stderr and exit status 1 so OpenSSH and IDE logs show it. The
 // client closes the connection itself; closing it here first makes OpenSSH
-// report a broken pipe and exit 255 instead of 1. The timer bounds the wait.
-func (s *Server) refuse(conn *ssh.ServerConn, chans <-chan ssh.NewChannel, msg string) {
-	timer := time.AfterFunc(s.opts.RefuseLinger, func() { _ = conn.Close() })
-	defer timer.Stop()
-	// Refused connections are not registered, so Close reaches them here.
-	stop := context.AfterFunc(s.ctx, func() { _ = conn.Close() })
-	defer stop()
+// report a broken pipe and exit 255 instead of 1. The deadline bounds the wait.
+func (s *Server) refuse(conn net.Conn, chans <-chan ssh.NewChannel, msg string) {
+	_ = conn.SetDeadline(time.Now().Add(s.opts.RefuseLinger))
 	for nch := range chans {
 		if nch.ChannelType() != sshSessionChannel {
 			_ = nch.Reject(ssh.ConnectionFailed, msg)
@@ -589,7 +578,7 @@ func (s *Server) refuse(conn *ssh.ServerConn, chans <-chan ssh.NewChannel, msg s
 		if err != nil {
 			continue
 		}
-		go explain(ch, reqs, msg)
+		s.wg.Go(func() { explain(ch, reqs, msg) })
 	}
 }
 

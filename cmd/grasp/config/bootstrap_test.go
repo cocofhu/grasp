@@ -26,9 +26,20 @@ func TestBootstrapSnapshots(t *testing.T) {
 	cfg.Storage.S3.Bucket = "files"
 	cfg.Engine.MaxConcurrentTurns = 19
 	cfg.SandboxBackup.Keep = 3
-	cfg.SSHGateway.AdminsOnly = true
+	if err := decode([]byte("plugins: {ssh-gateway: {admins_only: true}}"), cfg); err != nil {
+		t.Fatal(err)
+	}
+	adminsOnly := func() bool {
+		var policy struct {
+			AdminsOnly bool `yaml:"admins_only"`
+		}
+		if err := cfg.DecodeCurrentPlugin("ssh-gateway", &policy); err != nil {
+			t.Fatal(err)
+		}
+		return policy.AdminsOnly
+	}
 	boot := NewBootstrap(t.Context(), cfg)
-	if boot.Agent.GitHubOAuthClientID() != "boot" || boot.Sandbox.MCPAdvertise.URL() != "http://boot" || !boot.Identity().AdminsOnly {
+	if boot.Agent.GitHubOAuthClientID() != "boot" || boot.Sandbox.MCPAdvertise.URL() != "http://boot" || !adminsOnly() {
 		t.Fatal("missing startup defaults before the first live snapshot")
 	}
 	live := &Config{}
@@ -37,7 +48,7 @@ func TestBootstrapSnapshots(t *testing.T) {
 	live.Auth.SessionTTL = "1h"
 	live.Server.TrustedProxies = []string{}
 	StoreConfig(live)
-	if boot.Agent.GitHubOAuthClientID() != "live" || boot.Sandbox.MCPAdvertise.URL() != "https://live" || boot.Identity().AdminsOnly || boot.Identity().Auth.SessionTTLDuration() != time.Hour {
+	if boot.Agent.GitHubOAuthClientID() != "live" || boot.Sandbox.MCPAdvertise.URL() != "https://live" || adminsOnly() || boot.Identity().Auth.SessionTTLDuration() != time.Hour {
 		t.Fatal("the dynamic providers did not follow reload")
 	}
 	if boot.Storage.Storage.S3.Bucket != "files" || boot.ConcurrentTurns != 19 || boot.Sandbox.BackupKeep != 3 || !slices.Equal(boot.TrustedProxies, []string{"127.0.0.1", "::1"}) {

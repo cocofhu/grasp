@@ -18,7 +18,7 @@ func TestOptionalPluginCombinations(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, name := range []string{"redis", "artifact", "reference", "workspace-changes", "desktop-browser", "page-harness", "web"} {
+	for _, name := range []string{"redis", "ssh-gateway", "artifact", "reference", "workspace-changes", "desktop-browser", "page-harness", "web"} {
 		t.Run("without-"+name, func(t *testing.T) {
 			selected := full
 			selected.Plugins = withoutName(t, full.Plugins, name)
@@ -103,6 +103,11 @@ func checkOptionalBindings(t *testing.T, root string, profile product) {
 	}
 
 	server := read("cmd/grasp/plugins_gen.go")
+	gateway := slices.Contains(profile.Plugins, "ssh-gateway")
+	if strings.Contains(server, "feature_ssh_gateway.Register") != gateway ||
+		strings.Contains(server, "plugins/ssh-gateway") != gateway {
+		t.Errorf("expected SSH listener registration and import present=%t", gateway)
+	}
 	if strings.Count(services, "pluginUsage.Register") != 1 || strings.Count(server, "out.Usage.Reporter") != 2 {
 		t.Error("expected a single usage service shared by Sandbox and Agent Loop")
 	}

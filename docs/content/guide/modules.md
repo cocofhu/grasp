@@ -75,7 +75,7 @@ keywords: [模块, modules, 包, package, plugins, plugin.go, conversationops, r
 | `http/router`、`http/handlers` | 注册 API、WebSocket、沙箱代理和预览路由，校验预览请求并重写响应 |
 | `web` | 挂载 Web 应用和静态资源，设置允许嵌入的来源 |
 | `page-harness` | 通过 HTTP 扩展点提供页面选取、标注和聊天窗口。移除插件仍可使用基础预览 |
-| `sandbox/ssh` | 本地 IDE 的 SSH 入口，按 `sbx-<id>` 用户名选择沙箱，用登记的公钥认证 |
+| `ssh-gateway/ssh` | 本地 IDE 的 SSH 入口，按 `sbx-<id>` 用户名选择沙箱，用登记的公钥认证 |
 | `desktop-browser/browser` | 通过 CDP（`9222`）控制页面，经 noVNC 显示 websockify（`6080`）传回的桌面 |
 
 ### 编排与会话层 {#server-orchestration}

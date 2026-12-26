@@ -1,0 +1,10 @@
+name: ssh-gateway
+version: 1.0.0
+description: Local IDE and terminal access to leased sandbox SSH connections.
+server: true
+extension: true
+exports: [ssh-gateway]
+requires: [identity, sandbox]
+shared:
+  - kernel/config
+  - kernel/lifecycle

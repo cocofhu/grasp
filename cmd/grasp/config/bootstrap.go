@@ -29,12 +29,7 @@ func NewBootstrap(ctx context.Context, cfg *Config) Bootstrap {
 	if cfg == nil {
 		cfg = &Config{}
 	}
-	current := func() *Config {
-		if live := GetConfig(); live != nil {
-			return live
-		}
-		return cfg
-	}
+	current := cfg.current
 	ancestors, _ := cfg.Server.FrameAncestorOrigins()
 	return Bootstrap{
 		Context:  ctx,
@@ -58,7 +53,7 @@ func NewBootstrap(ctx context.Context, cfg *Config) Bootstrap {
 
 func (c *Config) identitySettings() *identity.Config {
 	return &identity.Config{
-		Auth: c.Auth, AdminsOnly: c.SSHGateway.AdminsOnly,
+		Auth:           c.Auth,
 		IdleTTLMinutes: c.Sandbox.IdleTTLMinutes, MaxSandboxes: c.Sandbox.MaxSandboxes,
 		MemoryMB: c.Sandbox.MemoryMB, ChatIdleTimeoutSeconds: c.Sandbox.ChatIdleTimeoutSeconds,
 	}

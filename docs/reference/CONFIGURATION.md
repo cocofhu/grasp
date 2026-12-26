@@ -42,14 +42,14 @@ configured as installation credentials, not in this platform config table.
 | `GRASP_SANDBOX_SSH_KEY_PATH` | `sandbox.ssh_key_path` | path | `Not set` | Sensitive | Required path to the read-only SSH private key used to reach sandboxes |
 | `GRASP_SANDBOX_WORK_DIR` | `sandbox.work_dir` | path | `Not set` | Public | Host work directory for ConfigHome |
 | `GRASP_SANDBOX_RUNTIME_BUNDLE` | `sandbox.runtime_bundle` | path | `/app/sandbox-runtime/sandbox-runtime.tgz` | Public | Runtime bundle served to sandboxes (built by scripts/build-sandbox-runtime.sh) |
-| `GRASP_SSH_GATEWAY_ENABLED` | `ssh_gateway.enabled` | boolean | `false` | Public | Enable the built-in SSH gateway so local IDEs (VS Code, Cursor) open sandboxes over Remote-SSH (user sbx-<sandbox id>, keys registered in Settings) |
-| `GRASP_SSH_GATEWAY_LISTEN` | `ssh_gateway.listen` | host:port | `:2222` | Public | SSH gateway listen address; expose this TCP port in the deployment |
-| `GRASP_SSH_GATEWAY_PUBLIC_HOST` | `ssh_gateway.public_host` | string | `Not set` | Public | Gateway host name users put in ~/.ssh/config; empty uses the host name the browser opened Grasp with |
-| `GRASP_SSH_GATEWAY_PUBLIC_PORT` | `ssh_gateway.public_port` | integer | `listen port` | Public | Gateway port users connect to (set when a port mapping or load balancer changes it) |
-| `GRASP_SSH_GATEWAY_HOST_KEY_PATH` | `ssh_gateway.host_key_path` | path | `Not set` | Sensitive | Read-only host private key path required when the SSH gateway is enabled |
-| `GRASP_SSH_GATEWAY_MAX_CONNS` | `ssh_gateway.max_conns` | integer | `200` | Public | Maximum concurrent gateway connections |
-| `GRASP_SSH_GATEWAY_MAX_CONNS_PER_SANDBOX` | `ssh_gateway.max_conns_per_sandbox` | integer | `10` | Public | Maximum concurrent connections per sandbox |
-| `GRASP_SSH_GATEWAY_ADMINS_ONLY` | `ssh_gateway.admins_only` | boolean | `false` | Public | Restrict SSH gateway access to admins. When disabled, project owners can connect to their sandboxes |
+| `GRASP_SSH_GATEWAY_ENABLED` | `plugins.ssh-gateway.enabled` | boolean | `false` | Public | Enable the built-in SSH gateway so local IDEs (VS Code, Cursor) open sandboxes over Remote-SSH (user sbx-<sandbox id>, keys registered in Settings) |
+| `GRASP_SSH_GATEWAY_LISTEN` | `plugins.ssh-gateway.listen` | host:port | `:2222` | Public | SSH gateway listen address; expose this TCP port in the deployment |
+| `GRASP_SSH_GATEWAY_PUBLIC_HOST` | `plugins.ssh-gateway.public_host` | string | `Not set` | Public | Gateway host name users put in ~/.ssh/config; empty uses the host name the browser opened Grasp with |
+| `GRASP_SSH_GATEWAY_PUBLIC_PORT` | `plugins.ssh-gateway.public_port` | integer | `listen port` | Public | Gateway port users connect to (set when a port mapping or load balancer changes it) |
+| `GRASP_SSH_GATEWAY_HOST_KEY_PATH` | `plugins.ssh-gateway.host_key_path` | path | `Not set` | Sensitive | Read-only host private key path required when the SSH gateway is enabled |
+| `GRASP_SSH_GATEWAY_MAX_CONNS` | `plugins.ssh-gateway.max_conns` | integer | `200` | Public | Maximum concurrent gateway connections |
+| `GRASP_SSH_GATEWAY_MAX_CONNS_PER_SANDBOX` | `plugins.ssh-gateway.max_conns_per_sandbox` | integer | `10` | Public | Maximum concurrent connections per sandbox |
+| `GRASP_SSH_GATEWAY_ADMINS_ONLY` | `plugins.ssh-gateway.admins_only` | boolean | `false` | Public | Restrict SSH gateway access to admins. When disabled, project owners can connect to their sandboxes |
 | `GRASP_TENANT_ID` | `database.tenant_id` | string | `Not set` | Public | Pin this node to an existing installation. A mismatched database fails startup. |
 | `GRASP_DB_DRIVER` | `database.driver` | enum | `postgres` | Public | Defaults to PostgreSQL. Set mysql to use a MySQL server. |
 | `GRASP_DB_MAX_OPEN_CONNS` | `database.max_open_conns` | integer | `20` | Public | Per-node database connection limit. |

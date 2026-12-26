@@ -58,7 +58,7 @@ The tables below use paths relative to `plugins/`. A plugin can contain several 
 | `http/router`, `http/handlers` | Register API, WebSocket, sandbox proxy and preview routes, validate preview requests and rewrite responses |
 | `web` | Mount the Web application and static files and configure allowed frame ancestors |
 | `page-harness` | Supply the picker, annotations and floating chat through an HTTP extension point. Basic previews work without this plugin |
-| `sandbox/ssh` | Accept local IDE connections, select a sandbox by the `sbx-<id>` user name and authenticate registered keys |
+| `ssh-gateway/ssh` | Accept local IDE connections, select a sandbox by the `sbx-<id>` user name and authenticate registered keys |
 | `desktop-browser/browser` | Control pages over CDP (`9222`) and stream the desktop from websockify (`6080`) through noVNC |
 
 ### Orchestration and sessions {#server-orchestration}
