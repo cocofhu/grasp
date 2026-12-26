@@ -25,30 +25,21 @@ routes:
   - GET /api/installation
   - PUT /api/installation
   - PATCH /api/installation
-  - POST /api/conversations/:id/embed-ticket
-  - GET /embed/sessions/:sessionId/chat
-  - GET /embed/sessions/:sessionId/image
-  - GET /embed/sessions/:sessionId/demo
-  - POST /embed-api/session
-  - GET /embed-api/origin/:sessionId
-  - GET /mcp/sessions/:sessionId/embed-origin
 web: true
 exports: [identity]
 requires: [storage]
 service: true
 imports: [usage]
-public: [api/errcodes, share, share/api, accounts, accounts/api, accounts/api/accountname, accounts/httpapi, audit, audit/api, audit/api/redact, audit/httpapi, installation/api, installation/api/capacity, installation/api/pricing, accounts/api/sshkey, settings]
+public: [api/errcodes, accounts, accounts/api, accounts/api/accountname, accounts/httpapi, audit, audit/api, audit/api/redact, audit/httpapi, installation/api, installation/api/capacity, installation/api/pricing, accounts/api/sshkey, settings]
 shared:
   - kernel/config
   - kernel/lifecycle
 tenantProvider: plugins/identity/accounts
 seeds: [plugins/identity/installation, plugins/identity/accounts]
-schemas: [plugins/identity/installation, plugins/identity/accounts, plugins/identity/audit, plugins/identity/share]
+schemas: [plugins/identity/installation, plugins/identity/accounts, plugins/identity/audit]
 tables:
   - accounts
   - audit_events
-  - embed_sessions
-  - embed_tickets
   - installation_profiles
   - installations
   - sessions

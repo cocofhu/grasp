@@ -14,7 +14,7 @@ import (
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/message"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
-	shareapi "github.com/cocofhu/grasp/plugins/identity/share/api"
+	embedapi "github.com/cocofhu/grasp/plugins/page-harness/embed/api"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway/sandboxtest"
 	"github.com/cocofhu/grasp/plugins/sandbox/records/api/sandboxstate"
 	sandboxschema "github.com/cocofhu/grasp/plugins/sandbox/records/schema"
@@ -77,8 +77,8 @@ func TestM4ConversationRecordEmbedReads(t *testing.T) {
 		}
 		return
 	}
-	ticket, _, err := hn.h.Embed.IssueTicket(context.Background(), shareapi.EmbedClaims{
-		Kind: shareapi.EmbedConversation, SessionID: sessionID, Username: "admin", GraspOrigin: "http://" + publicHost,
+	ticket, _, err := hn.drawer.IssueTicket(context.Background(), embedapi.EmbedClaims{
+		Kind: embedapi.EmbedConversation, SessionID: sessionID, Username: "admin", GraspOrigin: "http://" + publicHost,
 	})
 	if err != nil {
 		t.Fatal(err)

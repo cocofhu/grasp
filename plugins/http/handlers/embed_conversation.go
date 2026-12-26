@@ -2,86 +2,46 @@ package handlers
 
 import (
 	"net/http"
+	"time"
 
 	"github.com/gin-gonic/gin"
-	"github.com/gorilla/websocket"
 
 	apperr "github.com/cocofhu/grasp/kernel/errors"
-	agentloopcodes "github.com/cocofhu/grasp/plugins/agent-loop/api/errcodes"
 	conversationcodes "github.com/cocofhu/grasp/plugins/conversation/api/errcodes"
-	identitycodes "github.com/cocofhu/grasp/plugins/identity/api/errcodes"
-	shareapi "github.com/cocofhu/grasp/plugins/identity/share/api"
-	sandboxapi "github.com/cocofhu/grasp/plugins/sandbox/records/api"
+	"github.com/cocofhu/grasp/plugins/http/mount"
 )
 
-var errEmbedSessionInvalid = apperr.New(http.StatusUnauthorized, identitycodes.EmbedSessionInvalid, "The embedded session has expired or is invalid. Reopen the preview", nil)
+func (h *Handlers) drawerHost() mount.DrawerHost {
+	return mount.DrawerHost{
+		OwnedSession: h.ownedPreviewSession,
+		DirectOrigin: h.directPreviewOrigin,
+		WriteError:   writeError,
+		PreviewSession: func(sessionID, user string) (uint, bool) {
+			if h.Preview == nil || h.Conversation == nil {
+				return 0, false
+			}
+			sb, ok := h.Preview.ConversationPreviewSession(sessionID, user)
+			return sb.ID, ok && sb.SessionID == sessionID
+		},
+		ServeChat: func(c *gin.Context, user, protocol string, expiry time.Time, sandboxID uint) {
+			u := upgrader
+			u.Subprotocols = []string{protocol}
+			h.serveConversationChat(c, user, u, expiry, sandboxID)
+		},
+	}
+}
 
-const conversationEmbedProtocol = "grasp-conversation-embed"
-
-// CreateConversationEmbedTicket grants drawer access only to the owned conversation.
-func (h *Handlers) CreateConversationEmbedTicket(c *gin.Context) {
+func (h *Handlers) ownedPreviewSession(c *gin.Context) (string, string, bool) {
 	user, ok := h.conversationReady(c)
 	if !ok {
-		return
-	}
-	if h.Embed == nil || h.Preview == nil {
-		writeError(c, errEmbedUnavailable)
-		return
+		return "", "", false
 	}
 	sb, err := h.Conversation.SandboxResources(c.Param("id"), user)
 	if err != nil {
 		writeError(c, err)
-		return
+		return "", "", false
 	}
-	if _, active := h.Preview.ConversationPreviewSession(sb.SessionID, user); !active || h.directPreviewOrigin(sb.SessionID) == "" {
-		writeError(c, apperr.New(http.StatusConflict, agentloopcodes.DirectPreviewUnavailable, "no active direct preview", nil))
-		return
-	}
-	h.issueEmbedTicket(c, shareapi.EmbedClaims{
-		Kind: shareapi.EmbedConversation, SessionID: sb.SessionID,
-		Username: user, GraspOrigin: h.embedGraspOrigin(c),
-	})
-}
-
-func (h *Handlers) authorizeConversationEmbed(c *gin.Context, token string) (*shareapi.EmbedClaims, sandboxapi.PreviewBinding) {
-	c.Header("Cache-Control", "no-store")
-	sessionID := c.Param("sessionId")
-	if h.Conversation != nil && h.Embed != nil && h.Preview != nil {
-		if claims, ok := h.Embed.LookupSession(c.Request.Context(), token); ok && claims.Kind == shareapi.EmbedConversation && claims.SessionID == sessionID {
-			if sb, active := h.Preview.ConversationPreviewSession(sessionID, claims.Username); active {
-				c.Set(conversationEmbedUserKey, claims.Username)
-				c.Params = append(c.Params, gin.Param{Key: "id", Value: sb.SessionID})
-				return claims, sb
-			}
-		}
-	}
-	c.Abort()
-	writeError(c, errEmbedSessionInvalid)
-	return nil, sandboxapi.PreviewBinding{}
-}
-
-// AuthorizeConversationEmbed is used only by the drawer's allowlisted Conversation routes.
-func (h *Handlers) AuthorizeConversationEmbed(c *gin.Context) {
-	if claims, _ := h.authorizeConversationEmbed(c, bearer(c.GetHeader("Authorization"))); claims != nil {
-		c.Next()
-	}
-}
-
-func (h *Handlers) ConversationEmbedChat(c *gin.Context) {
-	// WebSocket in a browser cannot set Authorization. Pass the token in a
-	// request subprotocol and only echo the fixed protocol name.
-	protocols := websocket.Subprotocols(c.Request)
-	if !sameOriginRequest(c) || len(protocols) != 2 || protocols[0] != conversationEmbedProtocol {
-		writeError(c, errEmbedSessionInvalid)
-		return
-	}
-	claims, sb := h.authorizeConversationEmbed(c, protocols[1])
-	if claims == nil {
-		return
-	}
-	u := upgrader
-	u.Subprotocols = []string{conversationEmbedProtocol}
-	h.serveConversationChat(c, c.GetString(conversationEmbedUserKey), u, claims.ExpiresAt, sb.ID)
+	return sb.SessionID, user, true
 }
 
 func (h *Handlers) ConversationEmbedAttachment(c *gin.Context) {

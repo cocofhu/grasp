@@ -28,7 +28,7 @@ func TestSelectedSnapshots(t *testing.T) {
 			}
 			for _, block := range strings.Split(strings.TrimSuffix(string(source), "\n"), "\n\n") {
 				header, _, _ := strings.Cut(block, "\n")
-				optional := strings.HasPrefix(header, `table "artifact`) || strings.HasPrefix(header, `table "workspace_change_`)
+				optional := strings.HasPrefix(header, `table "embed_`) || strings.HasPrefix(header, `table "artifact`) || strings.HasPrefix(header, `table "workspace_change_`)
 				if bytes.Contains(got, []byte(block)) != (profile == "full" || !optional) {
 					t.Errorf("unexpected %s block for %s in %s", header, profile, file)
 				}

@@ -32,7 +32,7 @@ func TestPrivateConfigDuringAssembly(t *testing.T) {
 			if err == nil || !strings.Contains(err.Error(), "workspace-changes") {
 				t.Fatalf("%s: %v", tc.settings, err)
 			}
-			if !reflect.ValueOf(*runtime.bindings).IsZero() {
+			if !reflect.ValueOf(runtime.features.Bindings).IsZero() {
 				t.Fatal("partial outputs reached the host")
 			}
 			if err := h.Start(t.Context()); err == nil {

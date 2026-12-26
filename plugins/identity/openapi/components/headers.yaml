@@ -9,6 +9,3 @@ IdentityClearSessionCookie:
 IdentityRetryAfter:
   description: Seconds advertised before another attempt.
   schema: {type: integer, enum: [60]}
-ShareWebSocketUpgrade:
-  description: Switch protocols to WebSocket.
-  schema: {type: string, enum: [websocket]}

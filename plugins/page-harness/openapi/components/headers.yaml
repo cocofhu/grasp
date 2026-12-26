@@ -1,0 +1,12 @@
+ShareNoStore:
+  description: The response must not be stored.
+  schema: {type: string, enum: [no-store]}
+ShareNoReferrer:
+  description: Suppress the Referer header on navigation.
+  schema: {type: string, enum: [no-referrer]}
+ShareNoSniff:
+  description: Disable MIME sniffing.
+  schema: {type: string, enum: [nosniff]}
+ShareContentSecurityPolicy:
+  description: Framing or sandbox restrictions for this response.
+  schema: {type: string}

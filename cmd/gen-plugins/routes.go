@@ -25,6 +25,6 @@ func renderRoutes(plugins []buildmanifest.Plugin, adapters map[string]*adapter) 
 		}
 		fmt.Fprintf(&mounts, "%s.Mount(%s,%s)\n", alias, group, adapters[p.Name].args(&fields, p.Name, alias, "h"))
 	}
-	fmt.Fprintf(&source, ")\nconst embedEnabled = %t\ntype RouteInputs struct{\n%s}\nfunc mountRoutes(groups func(string) mount.Groups,h *handlers.Handlers,inputs RouteInputs){\n%s}\n", embedEnabled(plugins), fields.String(), mounts.String())
+	fmt.Fprintf(&source, ")\nconst embedEnabled = %t\ntype RouteInputs struct{\n%s}\nfunc mountRoutes(groups func(string) mount.Groups,h *handlers.Handlers,inputs RouteInputs){\n%s}\n", buildmanifest.EmbedEnabled(plugins), fields.String(), mounts.String())
 	return format.Source([]byte(source.String()))
 }

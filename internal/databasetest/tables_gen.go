@@ -13,7 +13,7 @@ import (
 	schema8 "github.com/cocofhu/grasp/plugins/identity/accounts/schema"
 	schema9 "github.com/cocofhu/grasp/plugins/identity/audit/schema"
 	schema7 "github.com/cocofhu/grasp/plugins/identity/installation/schema"
-	schema10 "github.com/cocofhu/grasp/plugins/identity/share/schema"
+	schema10 "github.com/cocofhu/grasp/plugins/page-harness/embed/schema"
 	schema11 "github.com/cocofhu/grasp/plugins/preview/schema"
 	schema12 "github.com/cocofhu/grasp/plugins/projects/repositories/schema"
 	schema13 "github.com/cocofhu/grasp/plugins/projects/workspaces/schema"
@@ -33,7 +33,7 @@ func visitSchemas(visit func(string, []any)) {
 	visit("plugins/identity/installation/schema", schema7.Tables())
 	visit("plugins/identity/accounts/schema", schema8.Tables())
 	visit("plugins/identity/audit/schema", schema9.Tables())
-	visit("plugins/identity/share/schema", schema10.Tables())
+	visit("plugins/page-harness/embed/schema", schema10.Tables())
 	visit("plugins/preview/schema", schema11.Tables())
 	visit("plugins/projects/repositories/schema", schema12.Tables())
 	visit("plugins/projects/workspaces/schema", schema13.Tables())

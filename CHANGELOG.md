@@ -8,6 +8,8 @@ All notable public-release changes are documented here.
 
 - 只有同时选用 Web 和 Page Harness 的产品才提供预览聊天抽屉、嵌入页及其接口。其他组合仍可代理应用预览，单独选用 Page Harness 时仍提供取点脚本。
 
+- 全新安装时，只有启用预览聊天抽屉的产品才创建嵌入票据表和会话表。单独选用 Page Harness 时，取点会在预览页显示元素路径。
+
 - Kubernetes 首次创建沙箱时，如果只写入了 Secret 或 PVC，Gateway 确认写入后会立即报告首次创建中断。即使原副本已退出，也能按本次操作清理资源。
 
 - Gateway 删除沙箱时会同时关闭已用预留。迟到的重复创建请求会收到 HTTP 409，避免沙箱被意外重建。重新创建时请使用新的预留名。

@@ -24,11 +24,6 @@ func hasPlugin(plugins []buildmanifest.Plugin, name string) bool {
 	return slices.ContainsFunc(plugins, func(p buildmanifest.Plugin) bool { return p.Name == name })
 }
 
-// The HTTP mounts, browser pages and published operations share this selection.
-func embedEnabled(plugins []buildmanifest.Plugin) bool {
-	return hasPlugin(plugins, webCarrier) && hasPlugin(plugins, "page-harness")
-}
-
 func writeProduct(root, profile, dir string) error {
 	selected, err := buildmanifest.Read(root, profile)
 	if err != nil {
@@ -57,7 +52,7 @@ func writeProduct(root, profile, dir string) error {
 		return err
 	}
 	// Validate the owners' declarations before projecting the selected routes.
-	p.selectPaths(at(contract.Document, "paths"), embedEnabled(active))
+	p.selectPaths(at(contract.Document, "paths"), buildmanifest.EmbedEnabled(active))
 	contract.Operations, err = openapi.Operations(contract.Document)
 	if err != nil {
 		return err

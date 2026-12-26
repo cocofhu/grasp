@@ -256,28 +256,6 @@ IdentitySSHKeyCreate:
     publicKey:
       type: string
       description: One authorized-keys public key line.
-EmbedTicket:
-  type: object
-  required: [ticket, sessionId, expiresAt]
-  properties:
-    ticket: {type: string}
-    sessionId: {type: string}
-    expiresAt: {type: string, format: date-time}
-ShareEmbedOrigin:
-  type: object
-  required: [origin, sessionId, kind]
-  properties:
-    origin: {type: string}
-    sessionId: {type: string}
-    kind: {type: string, enum: [conversation]}
-ShareEmbedSession:
-  type: object
-  required: [token, kind, sessionId, expiresAt]
-  properties:
-    token: {type: string}
-    sessionId: {type: string}
-    kind: {type: string, enum: [conversation]}
-    expiresAt: {type: string, format: date-time}
 InstallationDetails:
   type: object
   required: [name, description, totalTokens, unknownModelDisplayName, createdAt, updatedAt]

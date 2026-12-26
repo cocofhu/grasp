@@ -8,8 +8,6 @@ import (
 )
 
 type Groups interface {
-	EmbeddedSession() *gin.RouterGroup
-	SessionAPI() *gin.RouterGroup
 	Authenticated() *gin.RouterGroup
 }
 
@@ -20,7 +18,6 @@ type KeyHandlers interface {
 }
 
 type InstallationHandlers interface {
-	CreateConversationEmbedTicket(*gin.Context)
 	GetInstallation(*gin.Context)
 	GetSettings(*gin.Context)
 	UpdateInstallation(*gin.Context)
@@ -35,9 +32,6 @@ type Handlers interface {
 
 func Mount(g Groups, h Handlers) {
 	api := g.Authenticated()
-	if g.EmbeddedSession() != nil {
-		g.SessionAPI().POST("/embed-ticket", h.CreateConversationEmbedTicket)
-	}
 	api.GET("/settings", h.GetSettings)
 	api.PUT("/settings", h.UpdateSettings)
 

@@ -36,8 +36,10 @@ func (inputs RouteInputs) platform(h *handlers.Handlers, trustedProxies []string
 	groups := mount.Groups{Public: r}
 	groups.API, groups.Conversation = registerSessionAPI(r, h)
 	registerMCPRoutes(r, h)
-	if embedEnabled {
-		groups.Embed = registerEmbedRoutes(r, h)
+	if embedEnabled && h.Embed != nil {
+		groups.Drawer = h.Embed
+		groups.Embed = r.Group("/embed-api/conversations/:sessionId", h.Embed.Authorize)
+		r.GET("/embed-api/conversations/:sessionId/chat", h.Embed.Chat)
 	}
 	registerInfrastructureRoutes(r, h)
 	registerSandboxTransportRoutes(r, h)
@@ -68,21 +70,6 @@ func registerMCPRoutes(r *gin.Engine, h *handlers.Handlers) {
 	r.POST("/mcp/sessions/:sessionId", h.MCPRPC)
 	r.GET("/mcp/sessions/:sessionId", h.MCPRPC)
 	r.DELETE("/mcp/sessions/:sessionId", h.MCPRPC)
-}
-
-func registerEmbedRoutes(r *gin.Engine, h *handlers.Handlers) *gin.RouterGroup {
-	r.GET("/mcp/sessions/:sessionId/embed-origin", h.MCPEmbedOrigin)
-
-	// Preview-page chat drawer, artifact modal, and image preview frame (outside /api:
-	// no cf_session, which a cross-site iframe never carries). The ticket is
-	// exchanged for a bearer scoped to the drawer's conversation.
-	r.GET("/embed/sessions/:sessionId/chat", h.EmbedChatPage)
-	r.GET("/embed/sessions/:sessionId/image", h.EmbedChatPage)
-	r.GET("/embed/sessions/:sessionId/demo", h.EmbedChatPage)
-	r.POST("/embed-api/session", h.RedeemEmbedSession)
-	r.GET("/embed-api/origin/:sessionId", h.EmbedTicketOrigin)
-	r.GET("/embed-api/conversations/:sessionId/chat", h.ConversationEmbedChat)
-	return r.Group("/embed-api/conversations/:sessionId", h.AuthorizeConversationEmbed)
 }
 
 func registerInfrastructureRoutes(r *gin.Engine, h *handlers.Handlers) {

@@ -10,6 +10,7 @@ import (
 	"path"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 
 	"gopkg.in/yaml.v3"
@@ -198,7 +199,30 @@ func (s Selection) LoadPlugins(root string) ([]Plugin, error) {
 		}
 		plugins = append(plugins, p)
 	}
-	return resolve(s, plugins)
+	resolved, err := resolve(s, plugins)
+	if err != nil {
+		return nil, err
+	}
+	// The picker works on its own. Only the drawer needs storage, so omit
+	// its part and schema together from the selected installation.
+	if !EmbedEnabled(resolved) {
+		for i, p := range resolved {
+			if p.Name == "page-harness" {
+				resolved[i].Parts = nil
+				resolved[i].Schemas = nil
+				resolved[i].Tables = nil
+			}
+		}
+	}
+	return resolved, nil
+}
+
+// EmbedEnabled controls the drawer, its tables, HTTP routes and Web pages.
+func EmbedEnabled(plugins []Plugin) bool {
+	has := func(name string) bool {
+		return slices.ContainsFunc(plugins, func(p Plugin) bool { return p.Name == name })
+	}
+	return has("web") && has("page-harness")
 }
 
 func checkNames(kind string, names []string, valid func(string) bool) error {

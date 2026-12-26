@@ -20,6 +20,7 @@ import (
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/message"
 	conversation "github.com/cocofhu/grasp/plugins/conversation/records/api/storage"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/turn"
+	"github.com/cocofhu/grasp/plugins/http/mount"
 	previewapi "github.com/cocofhu/grasp/plugins/preview/api"
 	"github.com/cocofhu/grasp/plugins/projects/repositories"
 	projects "github.com/cocofhu/grasp/plugins/projects/workspaces"
@@ -55,6 +56,7 @@ type Bindings = executionapi.Bindings
 // Assembly exposes the inputs passed to the session consumer by the product.
 type Assembly struct {
 	*registry.Host
+	PageHarness *mount.PageHarness
 	Bindings
 }
 
@@ -77,16 +79,17 @@ func assemble(t testing.TB, db *gorm.DB, c capabilities) Assembly {
 	if err := loadFeatures(h, config.NewBootstrap(t.Context(), &config.Config{}), out, runtime); err != nil {
 		t.Fatal(err)
 	}
-	return Assembly{Host: h, Bindings: *runtime.bindings}
+	runtime.features.Host = h
+	return *runtime.features
 }
 
 // Runtime plugins can import their test clients (notably the MCP host).
 // Supply their narrow interfaces here to avoid a circular dependency.
-func (p runtimePlugins) bind(b Bindings) { *p.bindings = b }
+func (p runtimePlugins) bind(b Bindings) { p.features.Bindings = b }
 
 type runtimePlugins struct {
 	inputs   NodeInputs
-	bindings *Bindings
+	features *Assembly
 }
 
 type testProject struct {
@@ -149,7 +152,11 @@ func projectOutputs(db *gorm.DB, c capabilities) (services, runtimePlugins) {
 	}
 	records := conversation.NewRecords(db)
 	var out services
-	runtime := runtimePlugins{bindings: new(Bindings), inputs: c.inputs}
+	runtime := runtimePlugins{inputs: c.inputs, features: new(Assembly)}
+	runtime.inputs.applyDefaults("http.page-harness", func(value mount.PageHarness) error {
+		runtime.features.PageHarness = &value
+		return nil
+	})
 	out.CodeHosting.GitHub.BaseURL = hostingapi.PublicGitHubAPI
 	if c.endpoint.BaseURL != "" {
 		out.CodeHosting.GitHub = c.endpoint

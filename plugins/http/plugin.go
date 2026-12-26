@@ -20,7 +20,6 @@ import (
 	authhttp "github.com/cocofhu/grasp/plugins/identity/accounts/httpapi"
 	auditapi "github.com/cocofhu/grasp/plugins/identity/audit/api"
 	installationapi "github.com/cocofhu/grasp/plugins/identity/installation/api"
-	shareapi "github.com/cocofhu/grasp/plugins/identity/share/api"
 	mcp "github.com/cocofhu/grasp/plugins/mcp/host"
 	previewapi "github.com/cocofhu/grasp/plugins/preview/api"
 	repositoryapi "github.com/cocofhu/grasp/plugins/projects/repositories/api"
@@ -41,7 +40,6 @@ type Inputs struct {
 	Settings            installationapi.Settings
 	Audit               auditapi.Service `cap:"identity.audit"`
 	Installation        installationapi.Service
-	Embedding           shareapi.Embedding
 	Catalog             Catalog                  `cap:"agent.catalog"`
 	Credentials         credentialapi.Management `cap:"agent.credentials"`
 	Shared              agentapi.SharedSettings
@@ -69,7 +67,7 @@ func Register(env registry.Env, in Inputs) (Outputs, error) {
 	h := &handlers.Handlers{
 		BuildRevision: version.Revision(),
 		Notifications: in.Notifications, Issues: in.Issues,
-		Ping: in.Ping, Auth: auth, Settings: in.Settings, Audit: in.Audit, Installation: in.Installation, Embed: in.Embedding,
+		Ping: in.Ping, Auth: auth, Settings: in.Settings, Audit: in.Audit, Installation: in.Installation,
 		Agents: in.Catalog, AgentWorkspace: in.Catalog, SharedAgent: in.Shared, Credentials: in.Credentials,
 		ModelConnections: in.ModelConnections, ModelConfigurations: in.ModelConfigurations,
 		Onboarding: in.Onboarding, OpenCodeCatalog: in.OpenCode,

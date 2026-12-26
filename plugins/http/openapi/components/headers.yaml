@@ -5,18 +5,6 @@ IdentityClearSessionCookies:
   description: Expires cf_session. Multiple presented values can cause repeated headers to clear matching path and host
     variants.
   schema: {type: string}
-ShareNoStore:
-  description: The response must not be stored.
-  schema: {type: string, enum: [no-store]}
-ShareNoReferrer:
-  description: Suppress the Referer header on navigation.
-  schema: {type: string, enum: [no-referrer]}
-ShareNoSniff:
-  description: Disable MIME sniffing.
-  schema: {type: string, enum: [nosniff]}
-ShareContentSecurityPolicy:
-  description: Framing or sandbox restrictions for this response.
-  schema: {type: string}
 ArtifactFileLength:
   description: Length in bytes of the selected body or, for HEAD, the body that GET would send
   schema: { type: integer, format: int64 }
@@ -35,3 +23,6 @@ V1ArtifactCacheControl:
   schema: { type: string, enum: ['private, no-cache'] }
 V1ArtifactContentTypeOptions:
   schema: { type: string, enum: [nosniff] }
+ShareWebSocketUpgrade:
+  description: Switch protocols to WebSocket.
+  schema: {type: string, enum: [websocket]}

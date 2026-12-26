@@ -12,8 +12,6 @@ import (
 	"github.com/cocofhu/grasp/plugins/identity/installation/api/capacity"
 	"github.com/cocofhu/grasp/plugins/identity/installation/api/pricing"
 	config "github.com/cocofhu/grasp/plugins/identity/settings"
-	"github.com/cocofhu/grasp/plugins/identity/share"
-	shareapi "github.com/cocofhu/grasp/plugins/identity/share/api"
 )
 
 type Inputs struct {
@@ -28,8 +26,7 @@ type Outputs struct {
 	Capacity        installationapi.CapacityPolicy
 	BindSandbox     func(installationapi.SandboxTuner) `cap:"identity.sandbox-limits"`
 	Installation    installationapi.Service
-	Pricing         *pricing.Settings `cap:"identity.pricing"`
-	Embedding       shareapi.Embedding
+	Pricing         *pricing.Settings                   `cap:"identity.pricing"`
 	Audit           auditapi.Service                    `cap:"identity.audit"`
 	Service         *Service                            `cap:"identity"`
 	CheckMembership func(context.Context, string) error `cap:"identity.membership"`
@@ -54,6 +51,6 @@ func Register(env registry.Env, in Inputs) (Outputs, error) {
 		Auth: s.Auth.Ports, Settings: s.Settings, Capacity: capacity.NewLock(in.Storage.Database()),
 		BindSandbox:  s.Settings.Bind,
 		Pricing:      pricing.New(in.Storage.Database()),
-		Installation: s.Installation, Embedding: share.EmbeddingFor(in.Storage.Database()),
+		Installation: s.Installation,
 	}, nil
 }

@@ -1,7 +1,6 @@
 package previewrouting
 
 import (
-	"context"
 	"net"
 	"net/http"
 	"net/url"
@@ -9,8 +8,6 @@ import (
 	"strings"
 
 	"github.com/gin-gonic/gin"
-
-	shareapi "github.com/cocofhu/grasp/plugins/identity/share/api"
 )
 
 const (
@@ -24,26 +21,6 @@ func OriginOf(raw string) string {
 		return ""
 	}
 	return u.Scheme + "://" + u.Host
-}
-
-// SameOriginRequest requires the browser's Origin header and a matching host.
-func SameOriginRequest(c *gin.Context) bool {
-	u, err := url.Parse(strings.TrimSpace(c.GetHeader("Origin")))
-	return err == nil && u.Host != "" && strings.EqualFold(u.Host, strings.TrimSpace(c.Request.Host))
-}
-
-// TicketInRealm checks the ticket's stored scope before it is consumed.
-func TicketInRealm(ctx context.Context, embed shareapi.Embedding, ticket string) bool {
-	claims, ok := embed.PeekTicket(ctx, ticket)
-	return ok && claims.Kind == shareapi.EmbedConversation && claims.Username != ""
-}
-
-func TicketOrigin(c *gin.Context, embed shareapi.Embedding, sessionID string) (gin.H, bool) {
-	claims, ok := embed.PeekTicket(c.Request.Context(), c.Query("ticket"))
-	if !ok || claims.Kind != shareapi.EmbedConversation || claims.Username == "" || claims.SessionID != sessionID {
-		return nil, false
-	}
-	return gin.H{"origin": claims.GraspOrigin, "sessionId": claims.SessionID, "kind": claims.Kind}, true
 }
 
 // ServeEmbedPage renders the drawer with its registered preview framing origin.

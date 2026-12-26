@@ -1,19 +1,19 @@
 # Page Harness 页面工具栏
 
-Page Harness 给 HTML 预览提供元素选取、浮动聊天和产物预览。四个默认产品都提供脚本。`full` 和 `development` 能打开工具栏。`headless` 和 `minimal` 没有 Web 页面，保留脚本地址和基础预览，关闭依赖聊天抽屉的界面。
+Page Harness 给 HTML 预览提供元素选取、浮动聊天和产物预览。四个默认产品都提供脚本。`full` 和 `development` 能打开工具栏。`headless` 和 `minimal` 没有 Web 页面，保留预览和本地取点，选中元素后显示它在文档中的路径。
 
 ## 注册与脚本
 
-[清单](plugin.yaml) 依赖 HTTP，声明公共路由 `GET /preview-pick.js`。[Register](plugin.go) 的 `Inputs.Install` 由 [HTTP 插件](../http/plugin.go) 通过 `http.page-harness` 提供。服务节点在创建路由器前安装一次页面增强。`Outputs` 为空，插件不连接数据库或 Redis，也不启动后台任务。
+[清单](plugin.yaml) 声明公共路由 `GET /preview-pick.js`。[Register](plugin.go) 的 `Inputs.Install` 由 [HTTP 插件](../http/plugin.go) 通过 `http.page-harness` 提供。服务节点在创建路由器前安装一次页面增强。只有同时选择 Web 和 Page Harness，[抽屉](parts/embed/drawer.go) 才通过存储服务连接数据库。新库只在这种组合下创建 `embed_tickets` 和 `embed_sessions`。
 
 [脚本](assets/preview-pick.js) 是唯一源文件。Go 用 `go:embed` 内嵌，[公共路由](routes/routes.go) 和预览域名共用这份字节。[Vite](../../web/vite-plugins/pageHarness.ts) 按产品选择从同一文件提供开发服务并生成静态资源。更新共享图标时，在 `web` 目录运行 `npm run build:preview-icons`。
 
 ## 两种预览
 
 - 普通路径由 [HTTP 重写器](../http/handlers/preview_pick.go) 在 HTML 中加入脚本。基础路径改写和存储隔离独立运行。
-- 独立预览域名先由 [HTTP 代理](../http/handlers/preview_expose.go) 核对预览注册和目标地址。HTTP 保持内容安全策略处理、会话与票据校验，通过同源路径 `/__grasp/preview-pick.js` 返回脚本。
+- 独立预览域名先由 [HTTP 代理](../http/handlers/preview_expose.go) 核对预览注册和目标地址。HTTP 处理内容安全策略，通过同源路径 `/__grasp/preview-pick.js` 返回脚本。
 
-只有同时选中 Web 和 Page Harness 时，两种预览才在注入的脚本标签添加 `data-grasp-web`。[生成器](../../cmd/gen-plugins/product.go) 用同一条件选取嵌入页、服务端路由和产品 OpenAPI。单独选中 Page Harness 时，脚本仍可访问，服务端不挂载抽屉入口。聊天页就绪后通过 `grasp-embed:ready` 声明是否支持产物。未明确声明支持时不会打开产物 iframe。
+只有同时选中 Web 和 Page Harness 时，两种预览才在注入的脚本标签添加 `data-grasp-web`。[生成器](../../cmd/gen-plugins/product.go) 用同一条件选取嵌入页、服务端路由和产品 OpenAPI。单独选中 Page Harness 时，取点结果只在本页显示，脚本忽略缓存的聊天会话，服务端不挂载抽屉入口。聊天页就绪后通过 `grasp-embed:ready` 声明是否支持产物。未明确声明支持时不会打开产物 iframe。
 
 ## 如何移除
 
@@ -27,7 +27,7 @@ Page Harness 给 HTML 预览提供元素选取、浮动聊天和产物预览。�
 
 ## 边界与评审
 
-本插件拥有工具栏脚本与交互，HTTP 负责 HTML 注入位置与请求校验，预览地址由[应用预览模块](../preview/MODULE.md)决定。分别检查保留 Web 而关闭工具栏、保留工具栏而关闭 Web 的产品，确认脚本请求、聊天入口及票据申请符合对应的选择。
+本插件负责工具栏交互、[票据签发与一次性兑换](embed/MODULE.md)、嵌入会话鉴权和 WebSocket 重验。HTTP 提供 HTML 注入、会话归属与当前沙箱查询，预览地址由[应用预览模块](../preview/MODULE.md)决定。分别检查保留 Web 而关闭工具栏、保留工具栏而关闭 Web 的产品，确认脚本请求、聊天入口及票据申请符合对应的选择。
 
 ## 验证
 
@@ -36,7 +36,7 @@ Page Harness 给 HTML 预览提供元素选取、浮动聊天和产物预览。�
 在仓库根目录执行以下命令。第三项在所选产品的真实节点装配中检查脚本内容和响应头。最后一项验证页面选取和抽屉通信。
 
 ```bash
-go test ./plugins/page-harness ./plugins/http -count=1
+go test ./plugins/page-harness/... ./plugins/http -count=1
 go test ./plugins/http/handlers -run '^(TestServerPreviewHarness|TestSubdomainPickerBelongsToRegistration)$' -count=1
 go test ./cmd/grasp -run '^TestCompiledRuntimeBindings$' -count=1
 (cd web && npm test -- ../plugins/page-harness/web/previewPickScript.test.ts)

@@ -11,9 +11,27 @@
       "deps": [
         "http"
       ]
+    },
+    "share": {
+      "dir": "embed",
+      "layer": "entry",
+      "context": "产物、预览与工具",
+      "summary": "登录用户的预览抽屉票据与嵌入会话",
+      "routes": [
+        "/api/conversations/:id/embed-ticket",
+        "/embed/sessions/:sessionId",
+        "/embed-api/origin",
+        "/embed-api/session",
+        "/mcp/sessions/:sessionId/embed-origin"
+      ],
+      "deps": [
+        "http"
+      ]
     }
   },
   "packages": {
-    "routes": "http"
+    "routes": "http",
+    "parts/embed": "share",
+    "embed/embedtest": "testkit"
   }
 }

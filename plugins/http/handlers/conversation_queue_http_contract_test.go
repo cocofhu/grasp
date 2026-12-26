@@ -15,7 +15,7 @@ import (
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/message"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
-	shareapi "github.com/cocofhu/grasp/plugins/identity/share/api"
+	embedapi "github.com/cocofhu/grasp/plugins/page-harness/embed/api"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway/sandboxtest"
 	"github.com/cocofhu/grasp/plugins/sandbox/records/api/sandboxstate"
@@ -211,14 +211,14 @@ func expectM4ConversationQueueInterrupted(t *testing.T, events <-chan turnqueue.
 
 func m4ConversationQueueBearer(t *testing.T, hn *harness, sessionID, user string) map[string]string {
 	t.Helper()
-	ticket, _, err := hn.h.Embed.IssueTicket(t.Context(), shareapi.EmbedClaims{
-		Kind: shareapi.EmbedConversation, SessionID: sessionID,
+	ticket, _, err := hn.drawer.IssueTicket(t.Context(), embedapi.EmbedClaims{
+		Kind: embedapi.EmbedConversation, SessionID: sessionID,
 		Username: user, GraspOrigin: "https://grasp.example",
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, token, _, err := hn.h.Embed.ExchangeTicket(t.Context(), ticket)
+	_, token, _, err := hn.drawer.ExchangeTicket(t.Context(), ticket)
 	if err != nil {
 		t.Fatal(err)
 	}

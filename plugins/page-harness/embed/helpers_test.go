@@ -6,9 +6,11 @@ import (
 	"time"
 
 	"gorm.io/gorm"
+
+	embedapi "github.com/cocofhu/grasp/plugins/page-harness/embed/api"
 )
 
-func (s *Store) CreateSession(c Claims) (string, time.Time, error) {
+func (s *Store) CreateSession(c embedapi.EmbedClaims) (string, time.Time, error) {
 	if s == nil || s.db.For(context.Background()) == nil {
 		return "", time.Time{}, errors.New("embed store unavailable")
 	}

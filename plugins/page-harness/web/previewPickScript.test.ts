@@ -40,6 +40,7 @@ type EmbedReply = { origin: string; sessionId: string; ticket?: string; kind?: s
 function openPage(
   body: string,
   opts: {
+    web?: boolean
     stored?: string | null
     hash?: string
     embedReply?: EmbedReply
@@ -65,7 +66,7 @@ function openPage(
     return { ok: !!reply, json: async () => reply }
   }
   const script = win.document.createElement('script')
-  script.setAttribute('data-grasp-web', '')
+  if (opts.web !== false) script.setAttribute('data-grasp-web', '')
   Object.defineProperty(win.document, 'currentScript', { value: script, configurable: true })
   win.eval(SCRIPT)
   const host = win.document.querySelector('grasp-preview-pick')
@@ -112,24 +113,22 @@ afterEach(async () => {
 
 describe('preview-pick.js', () => {
 
-  it.each(['', '#__grasp_embed&sessionId=old&ticket=stale'])('ignores saved drawers and pending tickets without Web (%s)', async hash => {
-    const win = new Window({ url: 'https://preview.example/app' + hash })
-    opened.push(win)
-    const script = win.document.createElement('script')
-    Object.defineProperty(win.document, 'currentScript', { value: script, configurable: true })
-    win.localStorage.setItem('__grasp_embed', JSON.stringify({ origin: GRASP, sessionId: 'old', open: true }))
-    if (hash) win.sessionStorage.setItem('__grasp_embed_pending', JSON.stringify({ ticket: 'stale', sessionId: 'old' }))
-    const fetched: string[] = []
-    win.fetch = async url => {
-      fetched.push(String(url))
-      return new win.Response(null, { status: 404 })
-    }
-    win.eval(SCRIPT)
+  it.each(['', '#__grasp_embed&sessionId=old&ticket=stale'])('picks locally without restoring saved drawers or pending tickets when Web is absent (%s)', async hash => {
+    const page = openPage('<h1 id="feature">Example</h1>', {
+      web: false,
+      hash,
+      savedEmbed: JSON.stringify({ origin: GRASP, sessionId: 'old', open: true }),
+      pending: hash ? JSON.stringify({ ticket: 'stale', sessionId: 'old' }) : undefined,
+    })
     await settle()
-    expect(fetched).toEqual([])
-    expect(win.document.querySelector('grasp-preview-pick')).toBeNull()
-    expect(win.location.hash).toBe('')
-    expect(win.sessionStorage.getItem('__grasp_embed_pending')).toBeNull()
+    page.toggle()
+    page.click('#feature')
+    expect(page.shadow.querySelector('[data-role="notice"]')?.textContent).toBe('#feature')
+    expect(page.chatButton().hidden).toBe(true)
+    expect(page.shadow.querySelector('iframe')).toBeNull()
+    expect(page.fetched).toEqual([])
+    expect(page.win.location.hash).toBe('')
+    expect(page.win.sessionStorage.getItem('__grasp_embed_pending')).toBeNull()
   })
 
   it('keeps light chat hover purple with white text above the generic light button hover', () => {

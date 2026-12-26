@@ -13,7 +13,8 @@ import (
 	feature_desktop_browser "github.com/cocofhu/grasp/plugins/desktop-browser"
 	pluginHttp "github.com/cocofhu/grasp/plugins/http"
 	pluginMcp "github.com/cocofhu/grasp/plugins/mcp"
-	pluginPageHarness "github.com/cocofhu/grasp/plugins/page-harness"
+	feature_page_harness "github.com/cocofhu/grasp/plugins/page-harness"
+	part_page_harness_0_embed "github.com/cocofhu/grasp/plugins/page-harness/parts/embed"
 	pluginPreview "github.com/cocofhu/grasp/plugins/preview"
 	feature_reference "github.com/cocofhu/grasp/plugins/reference"
 	part_reference_2_artifact "github.com/cocofhu/grasp/plugins/reference/parts/artifact"
@@ -25,13 +26,12 @@ import (
 )
 
 type runtimePlugins struct {
-	Mcp         pluginMcp.Outputs
-	Sandbox     pluginSandbox.Outputs
-	AgentLoop   pluginAgentLoop.Outputs
-	Preview     pluginPreview.Outputs
-	Http        pluginHttp.Outputs
-	PageHarness pluginPageHarness.Outputs
-	Web         pluginWeb.Outputs
+	Mcp       pluginMcp.Outputs
+	Sandbox   pluginSandbox.Outputs
+	AgentLoop pluginAgentLoop.Outputs
+	Preview   pluginPreview.Outputs
+	Http      pluginHttp.Outputs
+	Web       pluginWeb.Outputs
 }
 
 func loadRuntime(host *registry.Host, boot config.Bootstrap, out services) (runtimePlugins, error) {
@@ -148,7 +148,6 @@ func loadRuntime(host *registry.Host, boot config.Bootstrap, out services) (runt
 			Settings:            out.Identity.Settings,
 			Audit:               out.Identity.Audit,
 			Installation:        out.Identity.Installation,
-			Embedding:           out.Identity.Embedding,
 			Catalog:             out.Agent.Catalog,
 			Credentials:         out.Agent.Credentials,
 			Shared:              out.Agent.Shared,
@@ -179,12 +178,6 @@ func loadRuntime(host *registry.Host, boot config.Bootstrap, out services) (runt
 		}
 		if result.Http.InstallWeb == nil {
 			return fmt.Errorf("http.Outputs.InstallWeb is nil")
-		}
-		result.PageHarness, err = registry.Register(host, "page-harness", pluginPageHarness.Inputs{
-			Install: result.Http.InstallPageHarness,
-		}, pluginPageHarness.Register)
-		if err != nil {
-			return err
 		}
 		result.Web, err = registry.Register(host, "web", pluginWeb.Inputs{
 			FrameAncestors: boot.FrameAncestors,
@@ -295,6 +288,21 @@ func loadFeatures(host *registry.Host, boot config.Bootstrap, out services, resu
 		if feature_desktop_browserOut.Browser == nil {
 			return fmt.Errorf("desktop-browser.Outputs.Browser is nil")
 		}
+		feature_page_harnessIn := feature_page_harness.Inputs{
+			Install: result.Http.InstallPageHarness,
+		}
+		part_page_harness_0_embedItems, err := part_page_harness_0_embed.Install(part_page_harness_0_embed.Inputs{
+			DB: out.Storage.DB,
+		})
+		if err != nil {
+			return fmt.Errorf("install page-harness/embed: %w", err)
+		}
+		feature_page_harnessIn.Drawers = append(feature_page_harnessIn.Drawers, part_page_harness_0_embedItems...)
+		feature_page_harnessOut, err := registry.Register(host, "page-harness", feature_page_harnessIn, feature_page_harness.Register)
+		if err != nil {
+			return err
+		}
+		_ = feature_page_harnessOut
 		if err := out.Agent.Connect(pluginAgent.Bindings{
 			Notifier: result.Sandbox.Logins,
 		}); err != nil {

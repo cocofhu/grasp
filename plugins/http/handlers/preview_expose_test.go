@@ -28,6 +28,8 @@ import (
 func seedExposedSubdomainHarness(t *testing.T, baseA, baseB string, upstreamURL string) (*harness, string, *sandboxschema.Sandbox) {
 	t.Helper()
 	hn := newHarness(t)
+	// These fixtures install their own picker independently of the product.
+	hn.h.PageHarness = nil
 	conns := []sandboxsettings.PreviewConnection{
 		{ConnID: "local", BaseURL: baseA},
 	}
@@ -346,6 +348,7 @@ func TestSubdomainPickerBelongsToRegistration(t *testing.T) {
 			t.Fatalf("reserved path %s returned %d", path, got.Code)
 		}
 	}
+	hn.h.WebEnabled = true
 	hn.h.PageHarness = &mount.PageHarness{Script: []byte("window.__graspPreviewPick = true")}
 	w = get("/")
 	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), "https://"+host+"/__grasp/preview-pick.js") || !strings.Contains(w.Header().Get("Content-Security-Policy"), "object-src 'none'") || !strings.Contains(w.Header().Get("Content-Security-Policy"), "https://grasp.example.com/embed/sessions/chat-sub/") {
