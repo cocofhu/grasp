@@ -11,7 +11,6 @@
   "runtime.auth_missing_kimi": "0f59f8694ac8e2fd",
   "runtime.auth_missing_opencode": "fe197eaba209a0a3",
   "runtime.codex_login_missing": "8ec91ee9ddf4746a",
-  "runtime.codex_login_rejected_detail": "18c29e677bffd70f",
   "runtime.kimi_region_unknown": "0544b3d66dda7500",
   "runtime.repo_credential_unusable": "9366917096e6fce6",
   "ssh.dial_failed": "a657b449ca914447",
