@@ -241,6 +241,32 @@ func TestCodexLoginHubBroadcastWithoutRunningInstances(t *testing.T) {
 	}
 }
 
+func TestCodexLoginHubRevocationCancelsFailedDelivery(t *testing.T) {
+	src := &fakeCodexSource{}
+	h := NewCodexLoginHub(src)
+	file := &fakeCodexFile{fail: true}
+	h.Register("cred", "chat", file, "/p", "")
+	if err := h.Broadcast("cred", codexCopy(1)); err == nil || file.attempts != 1 {
+		t.Fatal("expected a single failed delivery")
+	}
+	h.Forget("cred")
+	src.err = codexoauth.ErrLoginRejected
+	file.setFail(false)
+	if err := h.BeforeTurn(t.Context(), "chat"); !errors.Is(err, codexoauth.ErrLoginRejected) || file.attempts != 1 {
+		t.Fatal("a revoked copy must not be retried before a turn")
+	}
+	src.err = nil
+	if err := h.Broadcast("cred", codexCopy(2)); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.BeforeTurn(t.Context(), "chat"); err != nil {
+		t.Fatal(err)
+	}
+	if body, writes := file.state(); body != codexCopy(2) || writes != 1 || file.attempts != 2 {
+		t.Fatal("only the new sign-in should reach the original instance")
+	}
+}
+
 func TestCodexLoginHubBeforeTurnFallsBackToSource(t *testing.T) {
 	src := &fakeCodexSource{}
 	h := NewCodexLoginHub(src)

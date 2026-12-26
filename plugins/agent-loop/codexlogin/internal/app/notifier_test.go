@@ -126,3 +126,99 @@ func TestCodexLoginFailureLogs(t *testing.T) {
 		})
 	}
 }
+
+type afterLoginSave struct {
+	CredentialLogins
+	after func(string)
+}
+
+func (s afterLoginSave) SaveCodexLogin(prev credentialapi.StoredCodexLogin, body string) (uint64, error) {
+	revision, err := s.CredentialLogins.SaveCodexLogin(prev, body)
+	if err == nil {
+		s.after(prev.ID)
+	}
+	return revision, err
+}
+
+func TestCodexLoginRevokedAfterSaveBeforeNotification(t *testing.T) {
+	fx := newCodexMgrFixture(t, credentialtest.CodexAccess(0, time.Now().Add(time.Hour)))
+	fx.m.creds = afterLoginSave{fx.creds, func(id string) {
+		if err := fx.creds.Revoke(id); err != nil {
+			t.Error(err)
+		}
+	}}
+	fx.m.Tick(t.Context())
+	if fx.api.Calls() != 1 || len(fx.notifier.forgotten) != 1 || fx.notifier.forgotten[0] != fx.id {
+		t.Fatal("expected one renewal and one invalidation of the same login")
+	}
+	fx.notifier.check(t, fx.id)
+	if fx.m.states[fx.id] != nil || len(fx.m.deliveries) != 0 {
+		t.Fatal("the revoked renewal left live state behind")
+	}
+}
+
+func TestCodexLoginReloginAfterSaveWins(t *testing.T) {
+	fx := newCodexMgrFixture(t, credentialtest.CodexAccess(0, time.Now().Add(time.Hour)))
+	fresh := credentialtest.CodexAccess(2, time.Now().Add(240*time.Hour))
+	input := credentialapi.CredentialInput{Value: credentialtest.CodexLogin(t, fresh, "rt-user")}
+	fx.m.creds = afterLoginSave{fx.creds, func(id string) {
+		if err := fx.creds.Revoke(id); err != nil {
+			t.Error(err)
+		}
+		if _, err := fx.creds.Update(id, input); err != nil {
+			t.Error(err)
+		}
+	}}
+	out, err := fx.m.EnsureFresh(t.Context(), fx.id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fx.m.bg.Wait()
+	codexlogintest.AssertSandboxCopy(t, out, fresh)
+	fx.notifier.check(t, fx.id, fresh)
+	if fx.api.Calls() != 1 || len(fx.notifier.forgotten) != 1 || fx.notifier.forgotten[0] != fx.id {
+		t.Fatal("expected one rotation and invalidation before re-login")
+	}
+}
+
+type afterLoginRead struct {
+	CredentialLogins
+	after func(string)
+}
+
+func (s afterLoginRead) ReadCodexLogin(id string) (credentialapi.StoredCodexLogin, error) {
+	login, err := s.CredentialLogins.ReadCodexLogin(id)
+	if err == nil {
+		s.after(id)
+	}
+	return login, err
+}
+
+func TestCodexLoginRevokedDuringReloginNotification(t *testing.T) {
+	fx := newCodexMgrFixture(t, credentialtest.CodexAccess(0, time.Now().Add(240*time.Hour)))
+	fx.m.creds = afterLoginRead{fx.creds, func(id string) {
+		if err := fx.creds.Revoke(id); err != nil {
+			t.Error(err)
+		}
+	}}
+	signIn := func(n int) string {
+		t.Helper()
+		access := credentialtest.CodexAccess(n, time.Now().Add(240*time.Hour))
+		if _, err := fx.creds.Update(fx.id, credentialapi.CredentialInput{Value: credentialtest.CodexLogin(t, access, "rt-user")}); err != nil {
+			t.Fatal(err)
+		}
+		fx.m.bg.Wait()
+		return access
+	}
+	signIn(1)
+	if len(fx.notifier.forgotten) != 1 || fx.notifier.forgotten[0] != fx.id {
+		t.Fatal("expected one invalidation during the background read")
+	}
+	fx.notifier.check(t, fx.id)
+	fx.m.creds = fx.creds
+	fresh := signIn(2)
+	fx.notifier.check(t, fx.id, fresh)
+	if fx.api.Calls() != 0 {
+		t.Fatal("sign-in must not rotate the login")
+	}
+}

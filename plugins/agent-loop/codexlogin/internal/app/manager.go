@@ -84,11 +84,12 @@ type CodexLoginManager struct {
 	interval time.Duration
 	now      func() time.Time
 
-	mu       sync.Mutex
-	flights  map[string]*codexFlight
-	states   map[string]*codexLoginState
-	unsaved  map[string]codexUnsaved
-	stopping bool
+	mu         sync.Mutex
+	flights    map[string]*codexFlight
+	deliveries map[string]*loginDelivery
+	states     map[string]*codexLoginState
+	unsaved    map[string]codexUnsaved
+	stopping   bool
 
 	bg        sync.WaitGroup
 	refreshes sync.WaitGroup
@@ -101,7 +102,10 @@ func NewCodexLoginManager(creds CredentialLogins, notifier LoginNotifier, cfg Co
 	m := &CodexLoginManager{
 		creds: creds, client: codexoauth.NewClient(cfg.AuthBaseURL), notifier: notifier,
 		lead: cfg.RefreshLead, interval: cfg.CheckInterval, now: time.Now,
-		flights: map[string]*codexFlight{}, states: map[string]*codexLoginState{}, unsaved: map[string]codexUnsaved{},
+		deliveries: map[string]*loginDelivery{},
+		flights:    map[string]*codexFlight{},
+		states:     map[string]*codexLoginState{},
+		unsaved:    map[string]codexUnsaved{},
 	}
 	if m.lead <= 0 {
 		m.lead = defaultCodexRefreshLead
@@ -252,25 +256,34 @@ func (m *CodexLoginManager) CodexLoginInfo(credentialID string) *credentialapi.C
 // CodexLoginSaved implements CodexLoginHooks: a user re-login resets the
 // state and the new copy is pushed in the background.
 func (m *CodexLoginManager) CodexLoginSaved(credentialID string) {
+	d, release := m.holdDelivery(credentialID)
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.generation++
+	generation := d.generation
 	m.mu.Lock()
 	delete(m.states, credentialID)
 	delete(m.unsaved, credentialID)
 	if m.stopping {
 		m.mu.Unlock()
+		release()
 		return
 	}
 	m.bg.Add(1)
 	m.mu.Unlock()
 	go func() {
 		defer m.bg.Done()
-		// A renewal that saved before the user's login broadcasts its copy;
-		// pushing the user's login after it keeps the sandboxes on the stored one.
+		defer release()
+		// Read the winning login after any outstanding rotation has settled.
 		m.awaitFlight(credentialID)
 		_, auth, err := m.load(credentialID)
 		if err != nil {
 			return
 		}
-		if out, err := auth.SandboxCopy(); err == nil {
+		out, err := auth.SandboxCopy()
+		d.mu.Lock()
+		defer d.mu.Unlock()
+		if err == nil && generation == d.generation {
 			m.notify(credentialID, out)
 		}
 	}()
@@ -286,6 +299,11 @@ func (m *CodexLoginManager) notify(credentialID, loginCopy string) {
 
 // CodexLoginGone implements CodexLoginHooks.
 func (m *CodexLoginManager) CodexLoginGone(credentialID string) {
+	d, release := m.holdDelivery(credentialID)
+	defer release()
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.generation++
 	m.mu.Lock()
 	delete(m.states, credentialID)
 	delete(m.unsaved, credentialID)
@@ -432,6 +450,9 @@ func (m *CodexLoginManager) awaitFlight(credentialID string) {
 }
 
 func (m *CodexLoginManager) renewOnce(ctx context.Context, credentialID string, force bool, stale string) (string, error) {
+	d, release := m.holdDelivery(credentialID)
+	defer release()
+	generation := d.snapshot()
 	login, auth, err := m.load(credentialID)
 	if err != nil {
 		return "", err
@@ -458,21 +479,27 @@ func (m *CodexLoginManager) renewOnce(ctx context.Context, credentialID string, 
 		return "", err
 	}
 	revision, err := m.save(login, content)
-	switch {
-	case errors.Is(err, credentialapi.ErrCodexLoginConflict):
-		// The user signed in again meanwhile; the stored login wins.
+	d.mu.Lock()
+	if generation != d.generation || errors.Is(err, credentialapi.ErrCodexLoginConflict) {
+		d.mu.Unlock()
+		// A revoke or sign-in can also land after a successful save. Never
+		// notify or return the superseded copy to the caller in that case.
 		_, current, lerr := m.load(credentialID)
 		if lerr != nil {
 			return "", lerr
 		}
 		return current.SandboxCopy()
-	case err != nil:
+	}
+	defer d.mu.Unlock()
+	// A pending sign-in may have read the pre-rotation copy.
+	d.generation++
+	if err != nil {
 		log.Error().Str("credential", credentialID).Msg("save renewed Codex login failed; retrying on the next check")
 		m.mu.Lock()
 		m.unsaved[credentialID] = codexUnsaved{prev: login, content: content}
 		m.mu.Unlock()
 		revision = login.Revision
-	default:
+	} else {
 		m.mu.Lock()
 		delete(m.unsaved, credentialID)
 		m.mu.Unlock()

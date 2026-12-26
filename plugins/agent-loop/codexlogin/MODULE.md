@@ -32,6 +32,8 @@ Credential saves each renewal with a compare-and-swap before notification. A tem
 
 The manager owns periodic renewal, in-flight requests and pending saves. Stop drains a rotation already in progress and retries any pending save.
 
+A [per-credential lock](internal/app/delivery.go) orders notification and invalidation. A renewal or background sign-in checks its generation after storage returns, so a completed revocation prevents a late broadcast. The manager releases the entry when the last operation finishes. Store and token requests run outside the delivery lock, and instance writes never hold the manager lock.
+
 ## Tests
 
 Run `go test ./plugins/agent-loop/codexlogin/... ./plugins/agent-loop -run TestCodex` from the repository root. The [notifier tests](internal/app/notifier_test.go) record credential IDs and fingerprints. The [plugin tests](../codex_login_test.go) cover wiring, delivery, authentication retries and cancellation by conversation.
