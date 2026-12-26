@@ -18,7 +18,7 @@
 - `storage.max_file_bytes` / `GRASP_MAX_FILE_BYTES`：单文件导入上限，默认 134217728（128 MiB），启动时生效。
 - `fileref:v1/text/<sha256>` 是文件的逻辑引用。[文件存储](filestore/store.go)根据安装范围、归档标识和摘要解析对应的 S3 对象。服务端按资源权限授权访问，客户端不能指定对象路径。
 
-控制器使用独立临时空间。消息、产物版本、工作区变更和 Agent 快照使用 `payloads/`，附件使用 `attachments/`，工作区归档使用 `backups/`，用量报告使用 `usage/`。
+控制器使用独立临时空间。消息、产物版本、工作区变更和 Agent 快照使用 `payloads/`，附件使用 `attachments/`，沙箱临时启动包使用 [`bootstrap/`](../sandbox/README.md#启动包)，工作区归档使用 `backups/`，用量报告使用 `usage/`。
 
 图片产物存原始图片字节。Markdown、JSON、HTML 等产物正文及历史版本也存入文件。会话消息正文、图片、批注、事件、待执行回合和审计负载均通过文件序列化器写入对象存储，SQL 对应列只保留引用。附件元数据、状态、索引和权限字段保存在 SQL 中。
 

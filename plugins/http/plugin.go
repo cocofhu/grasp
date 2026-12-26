@@ -51,7 +51,7 @@ type Inputs struct {
 	MCP                 *mcp.Host
 	Repositories        repositoryapi.Repositories `cap:"projects.repositories"`
 	Blobs               blob.Store
-	Bundles             *gateway.BundleStore
+	Bundles             *gateway.BundleHandler
 	TrustedProxies      []string `cap:"server.trusted-proxies"`
 }
 

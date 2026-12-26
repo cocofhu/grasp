@@ -26,7 +26,7 @@ func TestResumeRechecksOwnerAfterPreparingInputs(t *testing.T) {
 	defer srv.Close()
 	runtimePath := filepath.Join(t.TempDir(), "runtime.tgz")
 	writeRuntime(t, runtimePath, testVersion('b'), 2)
-	store := NewBundleStore()
+	store := testBundles(t, localID("saved"))
 	mgr := NewManager(fixtureRunnerClient(srv.URL, ""), ManagerOptions{InstallationID: testInstallationID, InjectStore: store, InjectAdvertise: func() string { return "http://control" }, Runtime: NewRuntimeBundle(runtimePath)})
 	lost := errors.New("lease lost")
 	check := func(context.Context) error { return lost }
@@ -36,13 +36,11 @@ func TestResumeRechecksOwnerAfterPreparingInputs(t *testing.T) {
 	if _, err := mgr.ResumeChecked(t.Context(), localID("saved"), check); !errors.Is(err, lost) {
 		t.Fatalf("resume: %v", err)
 	}
-	if len(store.items) != 0 {
-		t.Fatal("stale resume retained temporary inputs")
-	}
+	store.assertNoGrants(t)
 }
 
 func TestColdResumeRebuildsConfigurationGitAndRuntimeInputs(t *testing.T) {
-	store := NewBundleStore()
+	store := testBundles(t, localID("retained"))
 	home := t.TempDir()
 	if err := os.WriteFile(filepath.Join(home, "mcp.json"), []byte(`{"mcpServers":{"current":{"url":"http://current/mcp"}}}`), 0600); err != nil {
 		t.Fatal(err)
@@ -51,6 +49,7 @@ func TestColdResumeRebuildsConfigurationGitAndRuntimeInputs(t *testing.T) {
 	runtimeData := writeRuntime(t, runtimePath, testVersion('b'), 2)
 	started := 0
 	var published []string
+	var token string
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method == http.MethodPost {
 			var opts GWStartOptions
@@ -67,6 +66,7 @@ func TestColdResumeRebuildsConfigurationGitAndRuntimeInputs(t *testing.T) {
 			if _, ok := opts.RestoreEnv["WORKSPACE_DIR"]; ok {
 				t.Error("cold start attempted to move the workspace")
 			}
+			token = strings.TrimPrefix(opts.RuntimeHeaders, "Authorization: Bearer ")
 			published = append(published, checkResumeBundles(t, store, opts, runtimeData)...)
 			w.WriteHeader(200)
 			return
@@ -80,13 +80,13 @@ func TestColdResumeRebuildsConfigurationGitAndRuntimeInputs(t *testing.T) {
 		t.Fatalf("restored=%+v starts=%d err=%v", sb, started, err)
 	}
 	for _, id := range published {
-		if _, ok := store.items[id]; !ok {
+		if _, err := store.Read(t.Context(), id, token); err != nil {
 			t.Error("cold-start bundle expired before asynchronous bootstrap could fetch it")
 		}
 	}
 }
 
-func checkResumeBundles(t *testing.T, store *BundleStore, opts GWStartOptions, runtimeData []byte) []string {
+func checkResumeBundles(t *testing.T, store *bundleFixture, opts GWStartOptions, runtimeData []byte) []string {
 	t.Helper()
 	var published []string
 	token := strings.TrimPrefix(opts.RuntimeHeaders, "Authorization: Bearer ")
@@ -94,8 +94,8 @@ func checkResumeBundles(t *testing.T, store *BundleStore, opts GWStartOptions, r
 		pair := strings.SplitN(part, "|", 2)
 		id := bundleIDFromURL(pair[0])
 		published = append(published, id)
-		data, ok := store.Get(id, token)
-		if !ok {
+		data, err := store.Read(t.Context(), id, token)
+		if err != nil {
 			t.Error("configuration bundle is not downloadable at start")
 			continue
 		}
@@ -113,7 +113,7 @@ func checkResumeBundles(t *testing.T, store *BundleStore, opts GWStartOptions, r
 	}
 	id := bundleIDFromURL(opts.RuntimeURL)
 	published = append(published, id)
-	if data, ok := store.Get(id, token); !ok || string(data) != string(runtimeData) {
+	if data, err := store.Read(t.Context(), id, token); err != nil || string(data) != string(runtimeData) {
 		t.Error("fresh runtime URL is missing")
 	}
 	if opts.RestoreEnv["GRASP_RUNTIME_URL"] != opts.RuntimeURL {
@@ -134,7 +134,7 @@ func TestColdResumeMissingInputsNeverStartsOrDiscardsSavedGuest(t *testing.T) {
 		_ = json.NewEncoder(w).Encode(GWSandbox{ID: "saved"})
 	}))
 	defer server.Close()
-	mgr := NewManager(fixtureRunnerClient(server.URL, ""), ManagerOptions{InstallationID: testInstallationID, InjectStore: NewBundleStore(), InjectAdvertise: func() string { return "http://control" }})
+	mgr := NewManager(fixtureRunnerClient(server.URL, ""), ManagerOptions{InstallationID: testInstallationID, InjectStore: testBundles(t, localID("saved")), InjectAdvertise: func() string { return "http://control" }})
 	for _, home := range []string{"", filepath.Join(t.TempDir(), "missing")} {
 		if _, err := mgr.ResumePrepared(context.Background(), localID("saved"), Spec{ConfigHome: home}); err == nil {
 			t.Fatal("missing configuration was accepted")

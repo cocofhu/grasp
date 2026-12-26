@@ -30,6 +30,9 @@ func leaseTime(db *gorm.DB) (time.Time, error) {
 
 func expireWorkspaceLeases(leases *sandboxrecord.WorkspaceLeases, now time.Time) {
 	expired := func(_ string, until time.Time) bool { return !until.After(now) }
+	maps.DeleteFunc(leases.Bundles, func(_ string, grant sandboxrecord.BundleGrant) bool {
+		return !grant.Until.After(now)
+	})
 	maps.DeleteFunc(leases.Users, expired)
 	// A crashed IDE gateway cannot report the last disconnect. Use the
 	// last lease deadline so repeated reads never extend the idle interval.
@@ -56,7 +59,7 @@ type leaseSnapshot struct{ now time.Time }
 
 func (snapshot *leaseSnapshot) filter(db *gorm.DB, row *sandboxschema.Sandbox) error {
 	leases := &row.WorkspaceLeases
-	if leases.Writer == "" && len(leases.Users) == 0 && len(leases.External) == 0 {
+	if len(leases.Bundles) == 0 && leases.Writer == "" && len(leases.Users) == 0 && len(leases.External) == 0 {
 		return nil
 	}
 	if snapshot.now.IsZero() {
@@ -90,8 +93,11 @@ func (s *Records) editWorkspace(ctx context.Context, id uint, edit func(*sandbox
 		}
 		leases := &row.WorkspaceLeases
 		expireWorkspaceLeases(leases, now)
-		if err := edit(leases, now, row.Status); err != nil {
-			return err
+		// A cleanup pass only needs to persist the expired lease removals.
+		if edit != nil {
+			if err := edit(leases, now, row.Status); err != nil {
+				return err
+			}
 		}
 		return tx.Model(&row).Select("workspace_leases").UpdateColumns(&row).Error
 	})

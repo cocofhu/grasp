@@ -54,6 +54,7 @@ func loadRuntime(host *registry.Host, boot config.Bootstrap, out services) (runt
 			DB:          out.Storage.DB,
 			Blobs:       out.Storage.Blobs,
 			Backups:     out.Storage.Backups,
+			Bootstrap:   out.Storage.Bootstrap,
 			Settings:    out.Identity.Settings,
 			Capacity:    out.Identity.Capacity,
 			Sessions:    out.Conversation.ProjectSessions,

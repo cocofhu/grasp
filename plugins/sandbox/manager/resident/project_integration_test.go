@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"gorm.io/gorm"
 
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/plugins/agent/catalog/agentcatalogtest"
@@ -31,6 +32,7 @@ import (
 	projectapi "github.com/cocofhu/grasp/plugins/projects/workspaces/api"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway/sandboxtest"
+	sandboxrecords "github.com/cocofhu/grasp/plugins/sandbox/records/api/storage"
 	"github.com/cocofhu/grasp/plugins/sandbox/settings"
 )
 
@@ -68,7 +70,7 @@ func TestProjectIntegration(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Minute)
 	defer cancel()
 	db := newTestDB(t)
-	manager, repos := projectGateway(t)
+	manager, repos := projectGateway(t, db)
 	modelURL := projectModel(t)
 	agents := agentcatalogtest.New(t.TempDir())
 	opts := Options{Env: map[string]string{"SKIP_INNER_DOCKER": "1", "OPENCODE_DISABLE_MODELS_FETCH": "true", "OPENCODE_DISABLE_AUTOUPDATE": "true"}, ModelBinding: func(backend string, binding *modelrouting.AgentBinding) (modelrouting.Resolved, error) {
@@ -242,7 +244,7 @@ func assertConcurrentProjectStart(t *testing.T, svc *Service, projectID string, 
 	return ids[0]
 }
 
-func projectGateway(t *testing.T) (*gateway.Manager, integrationRepos) {
+func projectGateway(t *testing.T, db *gorm.DB) (*gateway.Manager, integrationRepos) {
 	t.Helper()
 	ln, err := net.Listen("tcp", "0.0.0.0:0")
 	if err != nil {
@@ -272,11 +274,11 @@ func projectGateway(t *testing.T) (*gateway.Manager, integrationRepos) {
 		git(filepath.Join(base, name+".git"), "update-server-info")
 		repos[name] = &repositoryapi.Repository{ID: name, Name: name, RepoDirName: name, DefaultBranch: "main", RepoURL: advertise + "/" + name + ".git"}
 	}
-	inject := gateway.NewBundleStore()
+	inject := sandboxrecords.NewBundles(db, databasetest.S3Bucket(t))
 	mux := http.NewServeMux()
 	mux.Handle("/", http.FileServer(http.Dir(base)))
 	mux.HandleFunc("/sandbox-inject/", func(w http.ResponseWriter, r *http.Request) {
-		inject.ServeHTTP(w, r, strings.TrimPrefix(r.URL.Path, "/sandbox-inject/"))
+		gateway.BundleHandler{Store: inject}.ServeHTTP(w, r, strings.TrimPrefix(r.URL.Path, "/sandbox-inject/"))
 	})
 	srv := &http.Server{Handler: mux, ReadHeaderTimeout: 5 * time.Second}
 	go func() { _ = srv.Serve(ln) }()

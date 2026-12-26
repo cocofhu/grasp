@@ -4,120 +4,38 @@ import (
 	"archive/tar"
 	"bytes"
 	"compress/gzip"
-	"crypto/rand"
-	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/rs/zerolog/log"
 
 	hostingapi "github.com/cocofhu/grasp/plugins/code-hosting/api"
+	sandboxrecords "github.com/cocofhu/grasp/plugins/sandbox/records/api/storage"
 )
 
-// DefaultInjectBundleTTL is how long a published ConfigHome .tgz stays downloadable.
+// DefaultInjectBundleTTL is the lifetime of one set of bootstrap inputs.
 const DefaultInjectBundleTTL = 30 * time.Minute
 
-// BundleStore holds short-lived archives fetched before guest services start.
-type BundleStore struct {
-	mu    sync.Mutex
-	items map[string]bundleItem
-}
-
-type bundleItem struct {
-	token string
-	data  []byte
-	exp   time.Time
-}
-
-// NewBundleStore creates an empty inject bundle registry.
-func NewBundleStore() *BundleStore {
-	return &BundleStore{items: map[string]bundleItem{}}
-}
-
-// Put registers gzipped-tar bytes and returns an id + bearer token.
-func (s *BundleStore) Put(data []byte, ttl time.Duration) (id, token string) {
-	if s == nil {
-		return "", ""
-	}
-	token = randomHex(24)
-	id = s.PutWithToken(data, ttl, token)
-	if id == "" {
-		return "", ""
-	}
-	return id, token
-}
-
-// PutWithToken registers gzipped-tar bytes under a caller-supplied bearer token
-// so multiple inject bundles (e.g. SSH staging + ConfigHome) can share one
-// SANDBOX_INJECT_HEADERS value.
-func (s *BundleStore) PutWithToken(data []byte, ttl time.Duration, token string) (id string) {
-	if s == nil || len(data) == 0 || strings.TrimSpace(token) == "" {
-		return ""
-	}
-	if ttl <= 0 {
-		ttl = DefaultInjectBundleTTL
-	}
-	id = randomHex(16)
-	if id == "" {
-		return ""
-	}
-	s.mu.Lock()
-	s.sweepLocked(time.Now())
-	s.items[id] = bundleItem{token: token, data: data, exp: time.Now().Add(ttl)}
-	s.mu.Unlock()
-	return id
-}
-
-// Get returns bundle bytes when id+token match and not expired.
-func (s *BundleStore) Get(id, token string) ([]byte, bool) {
-	if s == nil {
-		return nil, false
-	}
-	id = strings.TrimSuffix(strings.TrimSpace(id), ".tgz")
-	id = strings.TrimSuffix(id, ".tar.gz")
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.sweepLocked(time.Now())
-	it, ok := s.items[id]
-	if !ok || it.token == "" || it.token != token {
-		return nil, false
-	}
-	return it.data, true
-}
-
-// Delete removes a bundle (best-effort after sandbox is running).
-func (s *BundleStore) Delete(id string) {
-	if s == nil {
-		return
-	}
-	id = strings.TrimSuffix(strings.TrimSpace(id), ".tgz")
-	s.mu.Lock()
-	delete(s.items, id)
-	s.mu.Unlock()
-}
-
-func (s *BundleStore) sweepLocked(now time.Time) {
-	for id, it := range s.items {
-		if now.After(it.exp) {
-			delete(s.items, id)
-		}
-	}
+// BundleHandler serves only bytes verified by the shared bundle repository.
+type BundleHandler struct {
+	Store sandboxrecords.Bundles
 }
 
 // ServeHTTP serves GET /sandbox-inject/:id(.tgz) with Authorization: Bearer.
-func (s *BundleStore) ServeHTTP(w http.ResponseWriter, r *http.Request, idParam string) {
+func (s BundleHandler) ServeHTTP(w http.ResponseWriter, r *http.Request, idParam string) {
 	if r.Method != http.MethodGet && r.Method != http.MethodHead {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
 	token := bearerToken(r.Header.Get("Authorization"))
-	data, ok := s.Get(idParam, token)
-	if !ok {
+	ref := strings.TrimSuffix(strings.TrimSpace(idParam), ".tgz")
+	ref = strings.TrimSuffix(ref, ".tar.gz")
+	data, err := s.Store.Read(r.Context(), ref, token)
+	if err != nil {
 		http.Error(w, "unauthorized", http.StatusUnauthorized)
 		return
 	}
@@ -137,14 +55,6 @@ func bearerToken(h string) string {
 		return strings.TrimSpace(h[7:])
 	}
 	return ""
-}
-
-func randomHex(nBytes int) string {
-	b := make([]byte, nBytes)
-	if _, err := rand.Read(b); err != nil {
-		return ""
-	}
-	return hex.EncodeToString(b)
 }
 
 // PackConfigHomeTarGz builds a .tar.gz of hostDir for SANDBOX_INJECT.

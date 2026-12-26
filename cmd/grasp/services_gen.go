@@ -64,6 +64,9 @@ func openServices(ctx context.Context, cfg *config.Config, in serviceInputs) (se
 			if registry.IsNil(value.Backups) {
 				return stop, fmt.Errorf("storage.Outputs.Backups is nil")
 			}
+			if registry.IsNil(value.Bootstrap) {
+				return stop, fmt.Errorf("storage.Outputs.Bootstrap is nil")
+			}
 			out.Storage = value
 			return stop, nil
 		}},
