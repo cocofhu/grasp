@@ -19,7 +19,7 @@ import (
 	"github.com/cocofhu/grasp/link"
 )
 
-// Pool holds the resource identity and the current Server connection settings.
+// Pool holds the resource identity and the Runtime bootstrap settings.
 type Pool struct {
 	RootCA  string
 	ID      string

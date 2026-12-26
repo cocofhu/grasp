@@ -18,19 +18,16 @@ import (
 )
 
 func TestInventoryReleasesDeletedGuestsOnlyAfterCompleteObservation(t *testing.T) {
-	g := poolClient(t)
+	g, control := testPool(t, "pool")
 	public := httptest.NewServer(g.WithMachineLinks(http.NotFoundHandler()))
 	t.Cleanup(public.Close)
 	origins := []string{public.URL}
 	ctx, cancel := context.WithTimeout(t.Context(), 12*time.Second)
 	t.Cleanup(cancel)
-	runner := link.Agent{Pool: g.id, Key: g.apiKey}
 	var current atomic.Pointer[link.Agent]
 	var malformed atomic.Bool
-	api := inventoryTestHandler(g, &current, &malformed)
-	go func() {
-		_ = runner.Run(ctx, origins, func(_ context.Context, l net.Listener) { _ = http.Serve(l, api) }, nil)
-	}()
+	control.Config.Handler = inventoryTestHandler(g, &current, &malformed)
+	control.Start()
 	if err := g.WaitTransportReady(ctx); err != nil {
 		t.Fatal(err)
 	}
@@ -76,17 +73,8 @@ func TestInventoryReleasesDeletedGuestsOnlyAfterCompleteObservation(t *testing.T
 }
 
 func TestHealthyRunnerRemainsAvailableWithOfflineSibling(t *testing.T) {
-	cfg := settings.SandboxConfig{Runners: []settings.RunnerConfig{{ID: "default", APIKey: rand.Text() + rand.Text()}, {ID: "offline", APIKey: rand.Text() + rand.Text()}}, DefaultRunner: "default"}
-	g, err := registrationFixture(cfg)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = g.Close() }()
-	public := httptest.NewServer(g.WithMachineLinks(http.NotFoundHandler()))
-	defer public.Close()
 	ctx, cancel := context.WithTimeout(t.Context(), 6*time.Second)
 	defer cancel()
-	runner := link.Agent{Pool: g.id, Key: g.apiKey}
 	api := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/api/v1/capabilities":
@@ -97,15 +85,18 @@ func TestHealthyRunnerRemainsAvailableWithOfflineSibling(t *testing.T) {
 			http.NotFound(w, r)
 		}
 	})
-	go func() {
-		_ = runner.Run(ctx, []string{public.URL}, func(_ context.Context, l net.Listener) { _ = http.Serve(l, api) }, nil)
-	}()
-	for !g.control.Connected(g.id) {
-		if ctx.Err() != nil {
-			t.Fatal("control link timeout")
-		}
-		time.Sleep(5 * time.Millisecond)
+	healthy := httptest.NewServer(api)
+	defer healthy.Close()
+	offline := httptest.NewServer(http.NotFoundHandler())
+	offline.Close()
+	g, err := NewConfiguredGatewayClient(settings.SandboxConfig{DefaultRunner: "default", Runners: []settings.RunnerConfig{
+		{ID: "default", APIKey: rand.Text() + rand.Text(), ControlURL: healthy.URL},
+		{ID: "offline", APIKey: rand.Text() + rand.Text(), ControlURL: offline.URL},
+	}})
+	if err != nil {
+		t.Fatal(err)
 	}
+	defer func() { _ = g.Close() }()
 	if err := g.WaitTransportReady(ctx); err != nil {
 		t.Fatal(err)
 	}

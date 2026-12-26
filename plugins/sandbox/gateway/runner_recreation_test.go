@@ -3,7 +3,6 @@ package gateway
 import (
 	"context"
 	"encoding/json"
-	"net"
 	"net/http"
 	"net/http/httptest"
 	"sync/atomic"
@@ -16,15 +15,14 @@ import (
 
 // A sibling server did the stop. This server observes each new Runtime through the Runner.
 func TestRemoteRecreationRetiresOldRuntimeListeners(t *testing.T) {
-	g := poolClient(t)
+	g, control := testPool(t, "pool")
 	public := httptest.NewServer(g.WithMachineLinks(http.NotFoundHandler()))
 	t.Cleanup(public.Close)
 	origins := []string{public.URL}
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	t.Cleanup(cancel)
-	runner := link.Agent{Pool: g.id, Key: g.apiKey}
 	var current atomic.Pointer[link.Agent]
-	api := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	control.Config.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/api/v1/capabilities":
 			_ = json.NewEncoder(w).Encode(GatewayInfo{Driver: "docker"})
@@ -35,9 +33,7 @@ func TestRemoteRecreationRetiresOldRuntimeListeners(t *testing.T) {
 			http.NotFound(w, r)
 		}
 	})
-	go func() {
-		_ = runner.Run(ctx, origins, func(_ context.Context, l net.Listener) { _ = http.Serve(l, api) }, nil)
-	}()
+	control.Start()
 	if err := g.WaitTransportReady(ctx); err != nil {
 		t.Fatal(err)
 	}

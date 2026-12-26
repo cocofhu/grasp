@@ -10,7 +10,7 @@
 |---|---|
 | [rbac.example.yaml](rbac.example.yaml) | 两个命名空间、ServiceAccount、完整且限定作用域的 RBAC |
 | [stack.example.yaml](stack.example.yaml) | PostgreSQL StatefulSet 和内部 Service、Server 与 Runner 的配置和 Deployment，以及指向 Server 的 `grasp` 和 `grasp-links` 两个 Service |
-| [ingress.example.yaml](ingress.example.yaml) | 浏览器与机器连接的 HTTPS 入口，需已有 Ingress controller 与证书 |
+| [ingress.example.yaml](ingress.example.yaml) | 浏览器与 Runtime的 HTTPS 入口，需已有 Ingress controller 与证书 |
 
 `grasp-system` 运行 Grasp、Runner 和单副本 PostgreSQL 16 StatefulSet。Grasp 和 Runner 使用独立的数据库与账号。沙箱运行在 `grasp-sandboxes`，按需配置 Ingress。单实例数据库不提供高可用。
 
@@ -52,7 +52,7 @@ cp sandbox-gateway/deploy/k8s/*.example.yaml "$grasp_k8s_dir/"
 | Grasp `sandbox.runners[0].id` | `cluster` |
 | Grasp `sandbox.runners[0].control_url` | `http://sandbox-gateway:8090` |
 | `sandbox.runners[0].api_key_env` | `GRASP_RUNNER_SECRET` |
-| Runner `GRASP_RUNNER_SERVERS` | Grasp 的 HTTPS 入口，允许机器连接路径升级为 WebSocket |
+| Runner `GRASP_RUNNER_SERVERS` | Grasp 的 HTTPS 入口，允许 `/_grasp/runtime` 升级为 WebSocket |
 
 gateway 配置通过 `SBGW_CONFIG` 加载，Grasp 配置通过 `CONFIG_PATH` 加载，不能交换变量名。公共配置放 ConfigMap；Runner 密钥和加密密钥通过 Secret 注入。两端引用同一个 `runner-secret`，避免 key 不一致。
 
@@ -161,7 +161,7 @@ curl --fail --silent https://grasp.example.com/api/health
 
 若集群存在默认拒绝的 NetworkPolicy，按这张表在源和目标命名空间补齐入站/出站规则，并确认 CNI 真正支持所用策略。节点容器运行时还需拉取镜像仓库。示例没有附加一套会覆盖集群现有边界的通用放行策略。
 
-Runner 与应用 Pod 均需访问机器连接的 HTTPS 入口。
+沙箱 Pod 需访问 Runtime 的 HTTPS 入口。Gateway 在 `SBGW_CONTROL_ADDR=:8090` 监听，仅允许 Server 通过内部 Service 访问。
 
 登录 Grasp 后配置工作区模型和 Git 凭据，通过 UI 创建测试会话。当前镜像只有环境和 bootstrap，需要 Grasp 注入 `GRASP_RUNTIME_URL` 与下载鉴权；不能仅凭手工 `AGENT_PROVIDER` create 请求验收。检查沙箱 PVC `Bound`、Pod `Running`，然后实测终端、文件、Agent/MCP 往返、IDE WebSocket、注册应用预览与 noVNC。
 

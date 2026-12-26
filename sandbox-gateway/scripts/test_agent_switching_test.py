@@ -193,13 +193,17 @@ class MatrixContracts(unittest.TestCase):
                     test.close()
 
     def test_runner_fixture_binds_the_project_and_server_to_the_same_tls_origin(self):
-        from runner_fixture import runner_environment
+        from runner_fixture import runner_environment, server_pool
         with tempfile.TemporaryDirectory() as data, \
                 patch('runner_fixture.subprocess.check_output', return_value='172.17.0.1\n'), \
                 patch('runner_fixture.subprocess.run') as generate:
             env = {}
             tls = Path(data) / 'link-tls'
-            pool = runner_environment(Path(data), 'synthetic', 18443, env)
+            pool = runner_environment(Path(data), 'synthetic', 18443, env, control_port=18090)
+            self.assertEqual(pool['SBGW_CONTROL_ADDR'], '127.0.0.1:18090')
+            self.assertEqual(server_pool(pool), {
+                'id': pool['GRASP_RUNNER_ID'], 'control_url': 'http://127.0.0.1:18090', 'api_key': 'synthetic',
+            })
             self.assertEqual(env['GRASP_LINK_TLS_ADDR'], '172.17.0.1:18443')
             self.assertEqual(env['GRASP_LINK_TLS_DIR'], str(tls))
             self.assertEqual(pool['GRASP_RUNNER_SERVERS'], 'https://172.17.0.1:18443')
@@ -272,7 +276,7 @@ class BilingualRegressionTests(unittest.TestCase):
         run.launch, run.wait, run.req = Mock(), Mock(), Mock()
         databases = [SimpleNamespace(runner={'SBGW_DB_DSN': f'postgresql://db/runner_{n}'}) for n in range(2)]
         with tempfile.TemporaryDirectory() as directory, \
-                patch.object(bilingual, 'runner_environment', return_value={'GRASP_RUNNER_ID': 'ci-test'}), \
+                patch.object(bilingual, 'runner_environment', return_value={'GRASP_RUNNER_ID': 'ci-test', 'SBGW_CONTROL_ADDR': '127.0.0.1:18090', 'SBGW_API_KEYS': 'synthetic'}), \
                 patch.object(bilingual, 'provision_postgres', side_effect=databases), \
                 patch.object(bilingual, 'provision_storage', autospec=True) as provision, \
                 patch.object(bilingual.subprocess, 'check_output', return_value='code'):

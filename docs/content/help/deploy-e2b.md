@@ -115,7 +115,7 @@ Grasp 就绪后，使用同一环境文件签发安装码，并在网页创建�
 docker compose --env-file /absolute/private/grasp-e2b.env --env-file /absolute/private/postgres.env -f compose.e2b.yaml exec -T server /app/grasp-server setup-code
 ```
 
-健康检查只验证 Runner 已连接。请另外创建项目并打开终端，确认沙箱内的 Runtime 也已连通。
+健康检查验证 Gateway 本机控制端口的就绪状态。请另外创建项目并打开终端，确认沙箱内的 Runtime 也已连通。
 
 ## 3. 内网访问 {#internal-network}
 

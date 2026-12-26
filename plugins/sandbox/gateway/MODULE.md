@@ -16,7 +16,7 @@ None.
 
 ## Public API
 
-[Pool configuration](gateway_connections.go) binds each stable ID to its HTTP(S) origin, trust roots and bearer credential. The project service supplies an authorized pool for new allocations. Only an unspecified choice uses the default. The client resolves the saved pool-qualified ID on every lookup and resume, even if two providers return the same native ID. The Runtime still registers independently.
+[Pool configuration](gateway_connections.go) binds each stable ID to its HTTP(S) origin, trust roots and bearer credential. The project service supplies an authorized pool for new allocations. Only an unspecified choice uses the default. The client resolves the saved pool-qualified ID on every lookup and resume, even if two providers return the same native ID. Only the Runtime registers with Server. [Runtime admission](runner.go) checks its allocation against the owning HTTP(S) Gateway. Existing streams remain available during a control outage.
 
 [Inventory](runner_inventory.go) separates a missing sandbox from an unavailable pool. Read-only requests observe the current Runtime binding without creating listeners. A full inventory can retire a disconnected binding missing from that pool if the listener still matches the one observed before the request. Filtered responses, failed queries and disconnects alone cannot retire a binding.
 

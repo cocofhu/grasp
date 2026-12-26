@@ -1,6 +1,6 @@
 # Gateway control protocol
 
-Set `SBGW_CONTROL_ADDR` to a private HTTP listener on each replica. Configure
+Each replica requires a private HTTP listener in `SBGW_CONTROL_ADDR`. Configure
 its pool's `sandbox.runners[].control_url` on Grasp Server with the corresponding
 origin or an HTTPS service in front of it. Each pool has its own bearer
 credential. A private HTTPS service can use a pool-specific `ca_file`.
@@ -32,7 +32,7 @@ selecting the Agent CLI independently of the environment profile.
 
 ## Health
 
-`GET /healthz` reports the driver inside the control channel. Server uses
+`GET /healthz` reports the driver on the control listener. Server uses
 `GET /api/v1/capabilities` to verify the pool and selected profile.
 
 ## Create a sandbox

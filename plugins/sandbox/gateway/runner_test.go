@@ -18,50 +18,63 @@ import (
 	"github.com/cocofhu/grasp/plugins/sandbox/settings"
 )
 
-// Keep the registration protocol tests independent of production HTTP(S)
-// configuration. Only these tests dial the registered control stream.
-func registrationFixture(cfg settings.SandboxConfig) (*GatewayClient, error) {
-	for i := range cfg.Runners {
-		cfg.Runners[i].ControlURL = "http://runner.invalid"
-	}
-	g, err := NewConfiguredGatewayClient(cfg)
-	if err != nil {
-		return nil, err
-	}
-	for _, client := range g.runners {
-		client.direct = false
-		client.http.Transport = &http.Transport{
-			DisableKeepAlives: true,
-			DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
-				return client.control.Open(ctx, client.id)
-			},
-		}
-	}
-	return g, nil
-}
-
-func poolClient(t *testing.T) *GatewayClient {
+// Allocate the HTTP listener before constructing the client so the handler
+// can use the pool identity without replacing the configured transport.
+func testPool(t *testing.T, id string) (*GatewayClient, *httptest.Server) {
 	t.Helper()
-	key := rand.Text() + rand.Text()
-	g, err := registrationFixture(settings.SandboxConfig{Runners: []settings.RunnerConfig{{ID: "pool", APIKey: key}}})
+	server := httptest.NewUnstartedServer(nil)
+	t.Cleanup(server.Close)
+	cfg := settings.RunnerConfig{ID: id, APIKey: rand.Text() + rand.Text(), ControlURL: "http://" + server.Listener.Addr().String()}
+	g, err := NewConfiguredGatewayClient(settings.SandboxConfig{Runners: []settings.RunnerConfig{cfg}})
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = g.Close() })
+	return g, server
+}
+
+func offlinePool(t *testing.T) *GatewayClient {
+	t.Helper()
+	g, server := testPool(t, "pool")
+	server.Start()
+	server.Close()
 	return g
 }
 
+func TestRetiredRunnerPathReachesNextHandler(t *testing.T) {
+	g := offlinePool(t)
+	next := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("X-Handler", "application")
+		http.NotFound(w, r)
+	})
+	for _, key := range []string{"", g.apiKey} {
+		req := httptest.NewRequest(http.MethodGet, "/_grasp/runner", nil)
+		if key != "" {
+			req.Header.Set(link.PoolHeader, g.id)
+			req.Header.Set("Authorization", "Bearer "+key)
+		}
+		rec := httptest.NewRecorder()
+		g.WithMachineLinks(next).ServeHTTP(rec, req)
+		if rec.Code != http.StatusNotFound || rec.Header().Get("X-Handler") != "application" {
+			t.Fatalf("registration path intercepted: %d", rec.Code)
+		}
+	}
+}
+
 func TestRunnerAdmission(t *testing.T) {
-	g := poolClient(t)
+	g := offlinePool(t)
 	h := g.WithMachineLinks(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(418) }))
 	for _, tt := range []struct {
 		path, key, instance, origin string
 		code                        int
 	}{
 		{"/proxy/foo//bar", "", "", "", 418},
-		{link.RunnerPath, g.apiKey, "", "https://browser.example", 401},
-		{link.RunnerPath, strings.Repeat("x", 32), "", "", 401},
-		{link.RunnerPath, g.apiKey, "invalid", "", 401},
+		{"/_grasp/runner", g.apiKey, "", "https://browser.example", 418},
+		{"/_grasp/runner", strings.Repeat("x", 32), "", "", 418},
+		{"/_grasp/runner", g.apiKey, "invalid", "", 418},
+		{link.RuntimePath, g.apiKey, "", "", 401},
+		{link.RuntimePath, link.Issue(g.apiKey, g.id, "guest"), "guest", "https://browser.example", 401},
+		{link.RuntimePath, strings.Repeat("x", 32), "guest", "", 401},
 		{link.RuntimePath, g.apiKey, "guest", "", 401},
 		{link.RuntimePath, g.apiKey, "..", "", 401},
 		{link.RuntimePath + "?token=x", g.apiKey, "guest", "", 401},
@@ -102,17 +115,14 @@ func serveTestGuest(ctx context.Context, l net.Listener) {
 
 func runnerFixture(t *testing.T) (*GatewayClient, link.Agent, context.CancelFunc) {
 	t.Helper()
-	g := poolClient(t)
+	g, control := testPool(t, "pool")
 	guest := link.Agent{Pool: g.id, Instance: "guest", Key: link.Issue(g.apiKey, g.id, "guest")}
 	public := httptest.NewServer(g.WithMachineLinks(http.NotFoundHandler()))
 	t.Cleanup(public.Close)
 	origins := []string{public.URL}
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	t.Cleanup(cancel)
-	control, stop := context.WithCancel(ctx)
-	t.Cleanup(stop)
-	runner := link.Agent{Pool: g.id, Key: g.apiKey}
-	api := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	control.Config.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("Authorization") != "Bearer "+g.apiKey {
 			http.Error(w, "denied", 401)
 			return
@@ -128,9 +138,7 @@ func runnerFixture(t *testing.T) (*GatewayClient, link.Agent, context.CancelFunc
 			http.NotFound(w, r)
 		}
 	})
-	go func() {
-		_ = runner.Run(control, origins, func(_ context.Context, l net.Listener) { _ = http.Serve(l, api) }, nil)
-	}()
+	control.Start()
 	if err := g.WaitTransportReady(ctx); err != nil {
 		t.Fatal(err)
 	}
@@ -152,7 +160,7 @@ func runnerFixture(t *testing.T) (*GatewayClient, link.Agent, context.CancelFunc
 		}
 		time.Sleep(time.Millisecond * 5)
 	}
-	return g, guest, stop
+	return g, guest, control.Close
 }
 
 func assertNamedService(t *testing.T, addr string, want link.Target) {
@@ -205,6 +213,9 @@ func TestRuntimeDataIndependentOfControl(t *testing.T) {
 		t.Fatal(err)
 	}
 	disconnect()
+	if _, err := g.Get(t.Context(), id); err == nil {
+		t.Fatal("control remained available via Runtime")
+	}
 	for key, kind := range map[string]link.Service{"ssh": link.SSH, "session": link.Session, "ide": link.IDE, "cdp": link.Browser, "novnc": link.Desktop} {
 		assertNamedService(t, sb.Endpoint(key), link.Target{Service: kind})
 	}

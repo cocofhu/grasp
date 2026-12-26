@@ -10,7 +10,7 @@ import (
 	"github.com/rs/zerolog/log"
 )
 
-// NewControlRouter exposes lifecycle operations on authenticated server streams.
+// NewControlRouter serves lifecycle operations authenticated by the pool key.
 // A Runner does not accept publication or generic data connections.
 func NewControlRouter(h *Handler, cfg *config.Config) *gin.Engine {
 	h.profiles = cfg.EnvironmentProfiles()

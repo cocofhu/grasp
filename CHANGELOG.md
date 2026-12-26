@@ -40,6 +40,8 @@ All notable public-release changes are documented here.
 
 - Agent 可用 `pin_artifact` 按 ID 固定会话中的产物。同名文件可以分别打开，指定版本后可在文件更新时继续查看原版本。固定产物不会添加消息附件或替换应用预览。
 
+- 沙箱创建和恢复时，即使发布启动包的服务副本退出，其他副本也能在授权期内提供原版配置、Git 凭据和运行包。指定版本缺失或校验失败时会拒绝下载。
+
 - Kubernetes 冷恢复中断后，其他 Gateway 副本会按实际写入步骤接管。同一资源池重复提交已有实例的预留会返回 HTTP 409。E2B 和 AGS 启动时会核对沙箱代理地址。已使用旧版资源池标识的 E2B 或 AGS 部署需先排空原池，再使用新池数据库。
 
 - Kubernetes 连续冷恢复超时后，Gateway 会逐次核对迟到的资源。归档停机后仍会清理已确认归属的旧请求，保留归档。启动重试首次查询就发现原实例就绪时可直接接管。重装被明确拒绝或 Secret 条件更新已失效时，删除不再多等一个确认窗口。
@@ -345,7 +347,7 @@ All notable public-release changes are documented here.
 
 - 聊天提交普通消息时，服务器在用户消息、队列条目和回执一起保存后返回 HTTP 202。断线后在同一会话用原消息号重发可取回原回执。等待中的消息仍可重排或撤销，轮到它时才进入聊天记录。
 
-- 沙箱创建和恢复时，即使发布启动包的服务副本退出，其他副本也能在授权期内提供原版配置、Git 凭据和运行包。指定版本缺失或校验失败时会拒绝下载。
+- Gateway 必须设置 `SBGW_CONTROL_ADDR`，由 Server 通过各池的 `control_url` 发起 HTTP(S) 控制请求。已移除 Runner 反向注册。请保留沙箱 Runtime 回连所需的 `GRASP_RUNNER_SERVERS` 和 `/_grasp/runtime` WebSocket 转发。
 
 ## 5.2.0 — 2026-12-16
 

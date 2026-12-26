@@ -3,18 +3,23 @@ package main
 import (
 	"context"
 	"crypto/rand"
-	"sandbox-gateway/internal/config"
+	"encoding/base64"
+	"encoding/pem"
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
 	"sync/atomic"
 	"testing"
+
+	"sandbox-gateway/internal/config"
 
 	"github.com/cocofhu/grasp/link"
 )
 
-func TestRunnerProbeTracksLiveConnections(t *testing.T) {
-	t.Setenv("XDG_CACHE_HOME", t.TempDir())
-	ctx, cancel := context.WithCancel(t.Context())
-	defer cancel()
-	var active atomic.Int32
+func TestRunnerProbeTracksControlListener(t *testing.T) {
 	var mismatch atomic.Bool
 	ready := func(context.Context) error {
 		if mismatch.Load() {
@@ -22,43 +27,81 @@ func TestRunnerProbeTracksLiveConnections(t *testing.T) {
 		}
 		return nil
 	}
-	if err := healthListener(ctx, "id", &active, ready); err != nil {
+	server := httptest.NewUnstartedServer(controlHandler(t.Context(), ready, http.NotFoundHandler()))
+	addr := server.Listener.Addr().String()
+	server.Start()
+	defer server.Close()
+	if err := probeControl(addr); err != nil {
 		t.Fatal(err)
 	}
-	if err := probeRunner("id"); err == nil {
-		t.Fatal("disconnected peer is healthy")
-	}
-	active.Add(1)
-	if err := probeRunner("id"); err != nil {
-		t.Fatal(err)
-	}
-	if err := healthListener(ctx, "id", &active, ready); err == nil {
-		t.Fatal("duplicate probe")
+	if duplicate, err := net.Listen("tcp", addr); err == nil {
+		_ = duplicate.Close()
+		t.Fatal("duplicate control listener")
 	}
 	mismatch.Store(true)
-	if err := probeRunner("id"); err == nil {
+	if err := probeControl(addr); err == nil {
 		t.Fatal("mismatched pool is healthy")
 	}
 	mismatch.Store(false)
-	active.Add(-1)
-	if err := probeRunner("id"); err == nil {
-		t.Fatal("formerly connected peer is healthy")
+	if err := probeControl(addr); err != nil {
+		t.Fatal(err)
+	}
+	server.Close()
+	if err := probeControl(addr); err == nil {
+		t.Fatal("closed listener is healthy")
+	}
+	if err := probeControl(""); err == nil {
+		t.Fatal("missing control listener is healthy")
 	}
 }
 
 func TestRunnerConfig(t *testing.T) {
 	t.Setenv(link.PoolEnv, "east")
+	t.Setenv("GRASP_RUNNER_CA_FILE", "")
 	cfg := config.Default()
 	t.Setenv(link.ServersEnv, "https://server.test")
 	if _, err := runnerConfig(cfg); err == nil {
 		t.Fatal("no key accepted")
 	}
+	key := rand.Text() + rand.Text()
+	for _, keys := range [][]string{{key, key}, {"short"}, {strings.Repeat(" ", 32)}, {key + "\n"}} {
+		cfg.Auth.APIKeys = keys
+		if _, err := runnerConfig(cfg); err == nil {
+			t.Fatal("invalid pool key accepted")
+		}
+	}
+	cfg.Auth.APIKeys = []string{key}
+	if pool, err := runnerConfig(cfg); err != nil || pool.ID != "east" || pool.Secret != key {
+		t.Fatal("missing pool identity", err)
+	}
+	for _, value := range []string{"http://server.test", "", "https://server.test,https://server.test/"} {
+		t.Setenv(link.ServersEnv, value)
+		if _, err := runnerConfig(cfg); err == nil {
+			t.Fatal("invalid Runtime origin list accepted", value)
+		}
+	}
+}
+
+func TestRuntimeTrustIndependentOfControl(t *testing.T) {
+	server := httptest.NewTLSServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
+		t.Error("gateway dialed a Runtime origin")
+	}))
+	defer server.Close()
+	ca := filepath.Join(t.TempDir(), "ca.pem")
+	t.Setenv("GRASP_RUNNER_CA_FILE", ca)
+	t.Setenv(link.PoolEnv, "east")
+	t.Setenv(link.ServersEnv, server.URL)
+	cfg := config.Default()
 	cfg.Auth.APIKeys = []string{rand.Text() + rand.Text()}
-	if pool, err := runnerConfig(cfg); err != nil || pool.ID != "east" {
+	if _, err := runnerConfig(cfg); err == nil {
+		t.Fatal("accepted missing CA")
+	}
+	data := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: server.Certificate().Raw})
+	if err := os.WriteFile(ca, data, 0600); err != nil {
 		t.Fatal(err)
 	}
-	t.Setenv(link.ServersEnv, "http://server.test")
-	if _, err := runnerConfig(cfg); err == nil {
-		t.Fatal("plain text accepted")
+	pool, err := runnerConfig(cfg)
+	if err != nil || pool.RootCA != base64.StdEncoding.EncodeToString(data) || pool.Servers != server.URL {
+		t.Fatal("lost Runtime settings", err)
 	}
 }
