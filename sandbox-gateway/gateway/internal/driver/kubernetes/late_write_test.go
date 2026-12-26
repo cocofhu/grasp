@@ -227,7 +227,7 @@ func TestPrerequisiteOperationAndWriteErrors(t *testing.T) {
 	}
 	spec.PendingResource = ""
 	cs.PrependReactor("update", secretResource, func(ktesting.Action) (bool, runtime.Object, error) { return true, nil, context.DeadlineExceeded })
-	if err := d.ensureSecret(ctx, spec); !errors.Is(err, driver.ErrCreateUncertain) {
+	if err := d.ensureSecret(ctx, spec, nil); !errors.Is(err, driver.ErrCreateUncertain) {
 		t.Fatal("lost update ambiguity", err)
 	}
 }
@@ -276,7 +276,7 @@ func TestCancelUsesVerifiedVersion(t *testing.T) {
 func TestCancelUnconfirmedSecretUpdate(t *testing.T) {
 	d, cs, spec := boundGateway(t)
 	ctx := t.Context()
-	if err := d.ensureSecret(ctx, spec); err != nil {
+	if err := d.ensureSecret(ctx, spec, nil); err != nil {
 		t.Fatal(err)
 	}
 	secrets := cs.CoreV1().Secrets("guests")
@@ -297,7 +297,7 @@ func TestCancelUnconfirmedSecretUpdate(t *testing.T) {
 	})
 	spec.CreateID, spec.ReinstallID = "", "replacement"
 	var pending *driver.PendingWrite
-	if err := d.ensureSecret(ctx, spec); !errors.As(err, &pending) || pending.UID != "original" {
+	if err := d.ensureSecret(ctx, spec, nil); !errors.As(err, &pending) || pending.UID != "original" {
 		t.Fatal("missing versioned update", err)
 	}
 	spec.PendingResource, spec.PendingUID = pending.Resource, "new-object"

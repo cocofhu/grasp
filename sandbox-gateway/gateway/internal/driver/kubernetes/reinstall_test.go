@@ -9,21 +9,35 @@ import (
 	"sandbox-gateway/internal/driver"
 
 	appsv1 "k8s.io/api/apps/v1"
+	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/client-go/kubernetes/fake"
 	ktesting "k8s.io/client-go/testing"
 )
+
+func reinstallGateway(t *testing.T) (*Driver, *fake.Clientset, driver.Spec) {
+	t.Helper()
+	d, cs, spec := boundGateway(t)
+	cs.PrependReactor("create", secretResource, func(a ktesting.Action) (bool, runtime.Object, error) {
+		sec := a.(ktesting.CreateAction).GetObject().(*corev1.Secret)
+		sec.UID, sec.ResourceVersion = "original", "8"
+		return false, nil, nil
+	})
+	if _, err := d.Create(t.Context(), spec); err != nil {
+		t.Fatal(err)
+	}
+	cs.ClearActions()
+	return d, cs, spec
+}
 
 func TestReinstallCheckpointsFenceCleanup(t *testing.T) {
 	steps := []string{removingOriginal, secretResource, volumeResource, ""}
 	for _, limit := range []int{0, 1, 2, 3, 4} {
 		t.Run([]string{"before-delete", "before-secret", "before-volume", "before-deployment", "completed"}[limit], func(t *testing.T) {
 			ctx := t.Context()
-			d, cs, spec := boundGateway(t)
-			if _, err := d.Create(ctx, spec); err != nil {
-				t.Fatal(err)
-			}
+			d, cs, spec := reinstallGateway(t)
 			spec.CreateID, spec.ReinstallID = "", "new"
 			var saved driver.Spec
 			var checkpoints []string
@@ -70,10 +84,7 @@ func TestReinstallInventoryRefusesAmbiguousObjects(t *testing.T) {
 	for _, mode := range []string{"lookup", "owner", "template", "unrelated", "missing-namespace", "update-uid", "precondition"} {
 		t.Run(mode, func(t *testing.T) {
 			ctx := t.Context()
-			d, cs, spec := boundGateway(t)
-			if _, err := d.Create(ctx, spec); err != nil {
-				t.Fatal(err)
-			}
+			d, cs, spec := reinstallGateway(t)
 			spec.CreateID, spec.ReinstallID = "", "replacement"
 			var saved driver.Spec
 			cs.ClearActions()
@@ -140,44 +151,124 @@ func TestReinstallInventoryRefusesAmbiguousObjects(t *testing.T) {
 	}
 }
 
-func TestReinstallSecretTimeoutSeparatesCreateAndUpdate(t *testing.T) {
-	for _, verb := range []string{"create", "update"} {
-		t.Run(verb, func(t *testing.T) {
+func TestReinstallSecretPreconditions(t *testing.T) {
+	for _, mode := range []string{"keep-volume", "missing-uid", "missing-version"} {
+		t.Run(mode, func(t *testing.T) {
 			ctx := t.Context()
-			d, cs, spec := boundGateway(t)
-			if _, err := d.Create(ctx, spec); err != nil {
-				t.Fatal(err)
-			}
+			d, cs, spec := reinstallGateway(t)
 			secrets := cs.CoreV1().Secrets("guests")
 			sec, err := secrets.Get(ctx, d.secretName(spec.ID), metav1.GetOptions{})
 			if err != nil {
 				t.Fatal(err)
 			}
-			sec.UID, sec.ResourceVersion = "original", "8"
+			switch mode {
+			case "missing-uid":
+				sec.UID = ""
+			case "missing-version":
+				sec.ResourceVersion = ""
+			}
 			if _, err := secrets.Update(ctx, sec, metav1.UpdateOptions{}); err != nil {
 				t.Fatal(err)
 			}
-			cs.PrependReactor(verb, secretResource, func(ktesting.Action) (bool, runtime.Object, error) { return true, nil, context.DeadlineExceeded })
+			cs.ClearActions()
 			spec.CreateID, spec.ReinstallID = "", "replacement"
-			var saved driver.Spec
-			err = d.ReinstallTracked(ctx, spec, true, func(next driver.Spec) error { saved = next; return nil })
-			var pending *driver.PendingWrite
-			if !errors.As(err, &pending) || saved.PendingResource != secretResource {
-				t.Fatal("lost pending Secret", err)
+			var steps []string
+			err = d.ReinstallTracked(ctx, spec, true, func(next driver.Spec) error {
+				steps = append(steps, next.PendingResource, next.PendingUID)
+				return nil
+			})
+			if mode == "keep-volume" {
+				if err != nil || !slices.Equal(steps, []string{removingOriginal, "", secretResource, "original", "", ""}) {
+					t.Fatal("unexpected checkpoints for retained PVC", steps, err)
+				}
+				return
 			}
-			saved.PendingUID = pending.UID
-			if verb == "update" {
-				if found, err := d.CreateCommitted(ctx, saved); found || err != nil {
-					t.Fatal("pre-update Secret confirmed the write", err)
+			if err == nil || !slices.Equal(steps, []string{removingOriginal, ""}) {
+				t.Fatal("recorded a write without a conditional target", steps, err)
+			}
+			for _, a := range cs.Actions() {
+				if a.GetVerb() == "update" || a.GetVerb() == "create" {
+					t.Fatal("unconditional replacement", a.GetResource())
 				}
 			}
-			if found, err := d.DestroyPending(ctx, saved); found != (verb == "update") || err != nil {
-				t.Fatal("wrong confirmation", found, err)
-			}
-			if rows, err := d.List(ctx); err != nil || len(rows) != 0 {
-				t.Fatal("remaining original resources", err)
-			}
 		})
+	}
+}
+
+func TestReinstallSecretTimeoutSeparatesCreateAndUpdate(t *testing.T) {
+	for _, verb := range []string{"create", "update"} {
+		t.Run(verb, func(t *testing.T) {
+			checkInterruptedSecret(t, verb, context.DeadlineExceeded, false)
+		})
+		t.Run(verb+"-canceled", func(t *testing.T) {
+			checkInterruptedSecret(t, verb, context.Canceled, false)
+		})
+		t.Run(verb+"-lost-reply", func(t *testing.T) {
+			checkInterruptedSecret(t, verb, context.DeadlineExceeded, true)
+		})
+	}
+}
+
+func checkInterruptedSecret(t *testing.T, verb string, cause error, committed bool) {
+	t.Helper()
+	ctx := t.Context()
+	d, cs, spec := reinstallGateway(t)
+	uid, version := "original", "8"
+	if verb == "create" {
+		uid, version = "", ""
+		if err := cs.CoreV1().Secrets("guests").Delete(ctx, d.secretName(spec.ID), metav1.DeleteOptions{}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	spec.CreateID, spec.ReinstallID = "", "replacement"
+	var saved driver.Spec
+	writes := 0
+	cs.PrependReactor(verb, secretResource, func(a ktesting.Action) (bool, runtime.Object, error) {
+		writes++
+		sec := a.(interface{ GetObject() runtime.Object }).GetObject().(*corev1.Secret)
+		if saved.PendingResource != secretResource || saved.PendingUID != uid || saved.ReinstallID != spec.ReinstallID ||
+			!matchesOperation(sec.Annotations, saved) || string(sec.UID) != uid || sec.ResourceVersion != version {
+			t.Fatalf("wrong %s checkpoint or preconditions: resource=%q uid=%q", verb, saved.PendingResource, saved.PendingUID)
+		}
+		if committed {
+			commitReinstallSecret(t, cs, a, sec)
+		}
+		return true, nil, cause
+	})
+	err := d.ReinstallTracked(ctx, spec, true, func(next driver.Spec) error { saved = next; return nil })
+	var pending *driver.PendingWrite
+	if writes != 1 || !errors.As(err, &pending) || !errors.Is(err, cause) || pending.Resource != secretResource || pending.UID != uid {
+		t.Fatal("lost pending Secret", writes, err)
+	}
+	for _, a := range cs.Actions() {
+		if a.GetVerb() == "create" || a.GetVerb() == "update" {
+			if !a.Matches(verb, secretResource) {
+				t.Fatal("unexpected write", a.GetVerb(), a.GetResource())
+			}
+		}
+	}
+	if found, err := d.CreateCommitted(ctx, saved); err != nil || found != committed {
+		t.Fatal("wrong write confirmation", found, err)
+	}
+	if settled, err := d.DestroyPending(ctx, saved); err != nil || settled != (committed || verb == "update") {
+		t.Fatal("wrong cancellation result", settled, err)
+	}
+	if rows, err := d.List(ctx); err != nil || len(rows) != 0 {
+		t.Fatal("remaining original resources", err)
+	}
+}
+
+func commitReinstallSecret(t *testing.T, cs *fake.Clientset, a ktesting.Action, sec *corev1.Secret) {
+	t.Helper()
+	obj := sec.DeepCopy()
+	obj.ResourceVersion = "9"
+	if a.GetVerb() == "create" {
+		obj.UID = "replacement"
+		if err := cs.Tracker().Create(a.GetResource(), obj, a.GetNamespace()); err != nil {
+			t.Fatal(err)
+		}
+	} else if err := cs.Tracker().Update(a.GetResource(), obj, a.GetNamespace()); err != nil {
+		t.Fatal(err)
 	}
 }
 
@@ -185,10 +276,7 @@ func TestLateWriteRecheckedAtReplacementCheckpoint(t *testing.T) {
 	for _, mode := range []string{"adopt", "wrong-id", "unknown", "lookup-error", "lost-checkpoint", "not-yet-visible"} {
 		t.Run(mode, func(t *testing.T) {
 			ctx := t.Context()
-			d, cs, spec := boundGateway(t)
-			if _, err := d.Create(ctx, spec); err != nil {
-				t.Fatal(err)
-			}
+			d, cs, spec := reinstallGateway(t)
 			deps := cs.AppsV1().Deployments("guests")
 			late, err := deps.Get(ctx, d.resourceName(spec.ID), metav1.GetOptions{})
 			if err != nil {

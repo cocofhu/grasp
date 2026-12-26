@@ -552,7 +552,7 @@ func (s *SandboxService) Reinstall(ctx context.Context, id string, preserveData 
 				}
 				current.Status = models.StatusError
 				if write != nil {
-					spec.PendingResource, spec.PendingUID = write.Resource, write.UID
+					// The pre-write checkpoint already identifies the exact request.
 					current.Error = errUnconfirmedReinstall.Error()
 				} else {
 					if spec.Previous != nil {
