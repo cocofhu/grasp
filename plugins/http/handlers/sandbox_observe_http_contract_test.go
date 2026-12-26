@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/cocofhu/grasp/internal/plugintest"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway/sandboxtest"
 	"github.com/cocofhu/grasp/plugins/sandbox/records/api/sandboxstate"
 	sandboxschema "github.com/cocofhu/grasp/plugins/sandbox/records/schema"
@@ -16,6 +17,9 @@ import (
 func m4DesktopBridge(t *testing.T, statusResponse string) string {
 	t.Helper()
 	bridge := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !plugintest.Selected("desktop-browser") {
+			t.Errorf("unexpected bridge request without desktop-browser: %s %s", r.Method, r.URL.Path)
+		}
 		switch r.URL.Path {
 		case "/api/login":
 			http.SetCookie(w, &http.Cookie{Name: "agentchat_session", Value: "m4-fixture", Path: "/"})
@@ -58,11 +62,26 @@ func TestM4SandboxDesktopHTTPContract(t *testing.T) {
 	seedM4Desktop(t, hn, 512, sandboxstate.SandboxStatusRunning, m4DesktopBridge(t, ""))
 	seedM4Desktop(t, hn, 513, sandboxstate.SandboxStatusStopped, bridge)
 	seedM4Desktop(t, hn, 514, sandboxstate.SandboxStatusRunning, m4DesktopBridge(t, `{`))
-	c.request("status", http.MethodGet, "/api/sandboxes/511/desktop", nil, http.StatusOK)
-	c.request("control", http.MethodPut, "/api/sandboxes/511/desktop/control", map[string]any{"holder": " user ", "client": " tab1 "}, http.StatusOK)
-	c.request("missing_status_endpoint", http.MethodGet, "/api/sandboxes/512/desktop", nil, http.StatusBadGateway)
-	c.request("not_running", http.MethodGet, "/api/sandboxes/513/desktop", nil, http.StatusConflict)
-	c.request("bridge_failure", http.MethodGet, "/api/sandboxes/514/desktop", nil, http.StatusBadGateway)
-	c.request("invalid_id", http.MethodPut, "/api/sandboxes/missing/desktop/control", map[string]any{"holder": "other"}, http.StatusBadRequest)
-	c.assertGolden("sandbox_m4_desktop_contract.json")
+	selected := plugintest.Selected("desktop-browser")
+	for _, tc := range []struct {
+		name, method, path string
+		body               any
+		status             int
+	}{
+		{"status", http.MethodGet, "/api/sandboxes/511/desktop", nil, http.StatusOK},
+		{"control", http.MethodPut, "/api/sandboxes/511/desktop/control", map[string]any{"holder": " user ", "client": " tab1 "}, http.StatusOK},
+		{"missing_status_endpoint", http.MethodGet, "/api/sandboxes/512/desktop", nil, http.StatusBadGateway},
+		{"not_running", http.MethodGet, "/api/sandboxes/513/desktop", nil, http.StatusConflict},
+		{"bridge_failure", http.MethodGet, "/api/sandboxes/514/desktop", nil, http.StatusBadGateway},
+		{"invalid_id", http.MethodPut, "/api/sandboxes/missing/desktop/control", map[string]any{"holder": "other"}, http.StatusBadRequest},
+	} {
+		if selected {
+			c.request(tc.name, tc.method, tc.path, tc.body, tc.status)
+		} else {
+			assertDesktopRouteAbsent(t, hn.do(tc.method, tc.path, tc.body), tc.path)
+		}
+	}
+	if selected {
+		c.assertGolden("sandbox_m4_desktop_contract.json")
+	}
 }

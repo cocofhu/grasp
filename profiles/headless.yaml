@@ -1,3 +1,3 @@
-plugins: [storage, code-hosting, identity, usage, redis, conversation, agent, agent-loop, sandbox, projects, artifact, reference, workspace-changes, preview-expose, mcp, http, page-harness]
+plugins: [storage, code-hosting, identity, usage, redis, conversation, agent, agent-loop, sandbox, projects, artifact, reference, workspace-changes, preview-expose, mcp, http, desktop-browser, page-harness]
 parts:
   reference: [conversation, github, artifact]

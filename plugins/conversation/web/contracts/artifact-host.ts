@@ -1,5 +1,4 @@
 // Conversation surfaces available to a lazily loaded artifact view.
-export { default as NovncPreviewPanel } from '@plugins/sandbox/web/contracts/NovncPreviewPanel.vue'
 export { default as RefreshStrip } from '@/components/ui/RefreshStrip.vue'
 export { default as ResourceCardIllustration } from '../components/conversation/ResourceCardIllustration.vue'
 export { default as SandboxPausedPlaceholder } from '@plugins/sandbox/web/contracts/SandboxPausedPlaceholder.vue'

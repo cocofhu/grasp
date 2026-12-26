@@ -112,11 +112,6 @@ func registerSandboxTransportRoutes(r *gin.Engine, h *handlers.Handlers) {
 	// requests cannot carry cf_session; sessionId+port acts as the credential.
 	r.Match(methods, "/preview/:sessionId/:port/*path", h.PreviewProxy)
 
-	// The one VNC address of a sandbox desktop (WebSocket): noVNC RFB proxy +
-	// CDP Pick/navigate control. App ports are pages on this desktop.
-	r.GET("/sandbox-vnc/:sandboxId/ws", h.ProjectSandboxAccess, h.SandboxVNC)
-	// Sound of that desktop (raw PCM over WebSocket), opened next to the VNC socket.
-	r.GET("/sandbox-audio/:sandboxId/ws", h.ProjectSandboxAccess, h.SandboxAudio)
 }
 
 // errorLogger centralizes server-side visibility for failed requests. Handlers

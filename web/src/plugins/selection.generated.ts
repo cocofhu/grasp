@@ -17,6 +17,7 @@ export const selectedPlugins: ReadonlySet<string> = new Set([
   'artifact',
   'reference',
   'workspace-changes',
+  'desktop-browser',
   'page-harness',
   'web',
 ])
@@ -30,4 +31,5 @@ export const browserEntries: ReadonlyMap<string, readonly string[]> = new Map([
   ['artifact', []],
   ['reference', ['conversation', 'github', 'artifact']],
   ['workspace-changes', []],
+  ['desktop-browser', []],
 ])

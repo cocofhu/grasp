@@ -1,15 +1,5 @@
 {
   "modules": {
-    "browser": {
-      "dir": "browser",
-      "layer": "entry",
-      "context": "入口",
-      "summary": "浏览器连接、页面控制与桌面预览",
-      "routes": [
-        "/sandbox-audio/:sandboxId/ws",
-        "/sandbox-vnc/:sandboxId/ws"
-      ]
-    },
     "chatcmd": {
       "dir": "chatcmd",
       "layer": "app",

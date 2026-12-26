@@ -46,6 +46,58 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/sandboxes/{id}/desktop": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read the desktop state of a running sandbox */
+        get: operations["getSandboxDesktop"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/sandboxes/{id}/desktop/clipboard": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read the clipboard revision without returning its contents */
+        get: operations["getSandboxClipboardState"];
+        /** Write text to the project desktop clipboard */
+        put: operations["setSandboxClipboard"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/sandboxes/{id}/desktop/control": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Take or return control of a sandbox desktop */
+        put: operations["setSandboxDesktopControl"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export interface operations {
     connectSandboxAudio: {
@@ -101,6 +153,145 @@ export interface operations {
             410: components["responses"]["SandboxTransportTextFailure"];
             502: components["responses"]["SandboxTransportTextFailure"];
             503: components["responses"]["SandboxTransportTextFailure"];
+        };
+    };
+    getSandboxDesktop: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Sandbox record ID. */
+                id: components["parameters"]["SandboxReadID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Current desktop state. A bundle without desktop status reports browser mode. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SandboxDesktopStatus"];
+                };
+            };
+            400: components["responses"]["SandboxReadFailure"];
+            401: components["responses"]["IdentitySessionUnauthorized"];
+            403: components["responses"]["ArtifactCrossOrigin"];
+            404: components["responses"]["SandboxReadFailure"];
+            409: components["responses"]["SandboxReadFailure"];
+            502: components["responses"]["SandboxReadFailure"];
+            503: components["responses"]["SandboxReadFailure"];
+        };
+    };
+    getSandboxClipboardState: {
+        parameters: {
+            query?: {
+                /** @description Wait for a change after the given generation and revision separated by a colon. */
+                after?: string;
+            };
+            header?: never;
+            path: {
+                /** @description Sandbox record ID. */
+                id: components["parameters"]["SandboxReadID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Clipboard ownership metadata for the project owner. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SandboxClipboardState"];
+                };
+            };
+            400: components["responses"]["SandboxReadFailure"];
+            401: components["responses"]["IdentitySessionUnauthorized"];
+            403: components["responses"]["ArtifactCrossOrigin"];
+            404: components["responses"]["SandboxReadFailure"];
+            409: components["responses"]["SandboxReadFailure"];
+            502: components["responses"]["SandboxReadFailure"];
+            503: components["responses"]["SandboxReadFailure"];
+        };
+    };
+    setSandboxClipboard: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Sandbox record ID. */
+                id: components["parameters"]["SandboxReadID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description Up to 128 KiB of UTF-8 text. */
+                    text: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Clipboard ownership metadata for the project owner. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SandboxClipboardState"];
+                };
+            };
+            400: components["responses"]["SandboxReadFailure"];
+            401: components["responses"]["IdentitySessionUnauthorized"];
+            403: components["responses"]["ArtifactCrossOrigin"];
+            404: components["responses"]["SandboxReadFailure"];
+            409: components["responses"]["SandboxReadFailure"];
+            502: components["responses"]["SandboxReadFailure"];
+            503: components["responses"]["SandboxReadFailure"];
+        };
+    };
+    setSandboxDesktopControl: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Sandbox record ID. */
+                id: components["parameters"]["SandboxReadID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description Viewer key scoped to the signed-in user. */
+                    client?: string;
+                    /** @description Either user or agent after trimming whitespace. */
+                    holder: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Desktop state after the control update. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SandboxDesktopStatus"];
+                };
+            };
+            400: components["responses"]["SandboxReadFailure"];
+            401: components["responses"]["IdentitySessionUnauthorized"];
+            403: components["responses"]["ArtifactCrossOrigin"];
+            404: components["responses"]["SandboxReadFailure"];
+            409: components["responses"]["SandboxReadFailure"];
+            502: components["responses"]["SandboxReadFailure"];
+            503: components["responses"]["SandboxReadFailure"];
         };
     };
 }

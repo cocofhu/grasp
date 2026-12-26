@@ -70,10 +70,10 @@ func TestRepositoryProfiles(t *testing.T) {
 		count, tools       int
 		web, github, redis bool
 	}{
-		{"full", 18, 15, true, true, true},
+		{"full", 19, 15, true, true, true},
 		{"minimal", 13, 6, false, false, false},
-		{"headless", 17, 15, false, true, true},
-		{"development", 17, 15, true, false, false},
+		{"headless", 18, 15, false, true, true},
+		{"development", 18, 15, true, false, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			profile, err := Read("../..", "profiles/"+tc.name+".yaml")
@@ -89,6 +89,9 @@ func TestRepositoryProfiles(t *testing.T) {
 				if !slices.Contains(profile.Plugins, required) {
 					t.Fatalf("missing default plugin %s", required)
 				}
+			}
+			if slices.Contains(profile.Plugins, "desktop-browser") != (tc.name != "minimal") {
+				t.Fatalf("unexpected desktop selection in %s", tc.name)
 			}
 			if len(plugins) != tc.count || tools != tc.tools || slices.Contains(profile.Plugins, "web") != tc.web || slices.Contains(profile.Plugins, "redis") != tc.redis || slices.Contains(profile.Parts["reference"], "github") != tc.github {
 				t.Fatalf("invalid profile %+v, tools=%d", profile, tools)

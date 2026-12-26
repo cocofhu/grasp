@@ -83,7 +83,7 @@ func (h *Handlers) Health(c *gin.Context) {
 		}
 	}
 	ready = true
-	vncPreview := h.Browser != nil
+	vncPreview := h.VNCPreview != nil && h.VNCPreview()
 	response.Status = ServerProbeStatusReady
 	response.VNCPreview = &vncPreview
 	response.Commit = version.Normalize(h.BuildRevision)

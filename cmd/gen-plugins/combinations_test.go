@@ -18,7 +18,7 @@ func TestOptionalPluginCombinations(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, name := range []string{"redis", "artifact", "reference", "workspace-changes", "page-harness", "web"} {
+	for _, name := range []string{"redis", "artifact", "reference", "workspace-changes", "desktop-browser", "page-harness", "web"} {
 		t.Run("without-"+name, func(t *testing.T) {
 			selected := full
 			selected.Plugins = withoutName(t, full.Plugins, name)
@@ -82,7 +82,7 @@ func checkOptionalBindings(t *testing.T, root string, profile product) {
 
 	mounts := read("plugins/http/router/mounts_gen.go")
 	tools := read("plugins/mcp/host/tools_gen.go")
-	for _, name := range []string{"artifact", "reference", "workspace-changes", "page-harness", "web"} {
+	for _, name := range []string{"artifact", "reference", "workspace-changes", "desktop-browser", "page-harness", "web"} {
 		owner, err := buildmanifest.ReadPlugin(root, name)
 		if err != nil {
 			t.Fatal(err)
@@ -104,6 +104,11 @@ func checkOptionalBindings(t *testing.T, root string, profile product) {
 	}
 	browser := read("web/src/plugins/registry.generated.ts")
 	web := slices.Contains(profile.Plugins, "web")
+	desktop := slices.Contains(profile.Plugins, "desktop-browser")
+	if strings.Contains(server, "feature_desktop_browser.Register") != desktop ||
+		strings.Contains(browser, "plugins/desktop-browser/web/plugin'") != (web && desktop) {
+		t.Errorf("expected desktop registration on server=%t, web=%t", desktop, web && desktop)
+	}
 	for _, source := range []string{"conversation", "github", "artifact"} {
 		want := slices.Contains(profile.Parts["reference"], source)
 		if strings.Contains(server, "plugins/reference/parts/"+source+`"`) != want ||

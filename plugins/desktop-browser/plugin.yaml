@@ -1,0 +1,18 @@
+name: desktop-browser
+version: 1.0.0
+description: Sandbox desktop viewing, control and audio.
+server: true
+extension: true
+web: true
+mount: true
+exports: [desktop-browser]
+requires: [sandbox, mcp, http, conversation]
+shared:
+  - kernel/lifecycle
+routes:
+  - GET /sandbox-vnc/:sandboxId/ws
+  - GET /sandbox-audio/:sandboxId/ws
+  - GET /api/sandboxes/:id/desktop
+  - PUT /api/sandboxes/:id/desktop/control
+  - GET /api/sandboxes/:id/desktop/clipboard
+  - PUT /api/sandboxes/:id/desktop/clipboard

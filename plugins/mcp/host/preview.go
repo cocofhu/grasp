@@ -136,12 +136,6 @@ func reservedPreviewPortError(port int) error {
 	return i18n.NewError(mcpmsg.McpPreviewReservedPort, i18n.Args{"Port": port})
 }
 
-// PreviewDesktop optionally puts a registered app port on the sandbox desktop
-// (the VNC screen the Agent's browser also drives) after set_preview.
-type PreviewDesktop interface {
-	ShowPreviewOnDesktop(sandboxName string, port int)
-}
-
 // ValidatePreviewURL checks an absolute http/https URL (authority may include a port).
 func ValidatePreviewURL(raw string) (string, error) {
 	s := strings.TrimSpace(raw)
@@ -189,7 +183,7 @@ func (h *Host) SetPreviewSandboxOps(ops PreviewSandboxOps) {
 }
 
 // BindPreviewDesktop attaches the optional display independently of the app proxy.
-func (h *Host) BindPreviewDesktop(desktop PreviewDesktop) (func(), error) {
+func (h *Host) BindPreviewDesktop(desktop previewtypes.Desktop) (func(), error) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	if h.previewDesktop != nil {
@@ -287,6 +281,7 @@ func (h *Host) replacePreviewMem(rec PreviewPort) {
 
 // PreviewRegistration is what a healthy set_preview(port) registered.
 type PreviewRegistration struct {
+	Desktop  bool
 	ProxyURL string
 	// PublicURL is a registered preview origin for a reviewer.
 	PublicURL string
@@ -307,7 +302,9 @@ func previewPortResult(l i18n.Tag, port int, reg PreviewRegistration) string {
 			b.WriteString(i18n.Text(l, mcpmsg.McpPreviewPicked, nil))
 		}
 	}
-	b.WriteString(i18n.Text(l, mcpmsg.McpPreviewDesktop, i18n.Args{"Port": port}))
+	if reg.Desktop {
+		b.WriteString(i18n.Text(l, mcpmsg.McpPreviewDesktop, i18n.Args{"Port": port}))
+	}
 	b.WriteString(i18n.Text(l, mcpmsg.McpPreviewProxyURL, i18n.Args{"URL": reg.ProxyURL}))
 	if reg.Note != "" {
 		b.WriteString(i18n.Text(l, mcpmsg.McpPreviewNote, nil))
@@ -440,14 +437,14 @@ func (h *Host) savePreviewPort(ctx context.Context, sessionID, sandboxName strin
 		return PreviewRegistration{}, err
 	}
 
-	// An isolated subdomain adds a new-tab link; the VNC desktop shows the app either way.
+	// An isolated subdomain adds a new-tab link; a selected desktop shows the app either way.
 	h.mu.RLock()
 	desk := h.previewDesktop
 	h.mu.RUnlock()
 	if desk != nil {
 		desk.ShowPreviewOnDesktop(sandboxName, port)
 	}
-	reg := PreviewRegistration{ProxyURL: proxyURL, Note: bindNote}
+	reg := PreviewRegistration{ProxyURL: proxyURL, Note: bindNote, Desktop: desk != nil}
 	if h.previewDirect(sessionID) {
 		reg.PublicURL = previewview.RecordURL(ctx, exp, binding)
 		reg.Picked = reg.PublicURL != ""

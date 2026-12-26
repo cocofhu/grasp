@@ -1,4 +1,4 @@
-plugins: [storage, code-hosting, identity, usage, conversation, agent, agent-loop, sandbox, projects, reference, workspace-changes, preview-expose, mcp, http, page-harness, web]
+plugins: [storage, code-hosting, identity, usage, conversation, agent, agent-loop, sandbox, projects, reference, workspace-changes, preview-expose, mcp, http, desktop-browser, page-harness, web]
 parts:
   reference: [conversation]
 checks: strict

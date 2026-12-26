@@ -22,6 +22,7 @@ import (
 	apperr "github.com/cocofhu/grasp/kernel/errors"
 	"github.com/cocofhu/grasp/kernel/i18n"
 	httpmsg "github.com/cocofhu/grasp/plugins/http/messages"
+	"github.com/cocofhu/grasp/plugins/http/mount"
 	auth "github.com/cocofhu/grasp/plugins/identity/accounts/httpapi"
 	sandboxcodes "github.com/cocofhu/grasp/plugins/sandbox/api/errcodes"
 	sandboxapi "github.com/cocofhu/grasp/plugins/sandbox/records/api"
@@ -426,5 +427,20 @@ func (h *Handlers) ProjectSandboxAccess(c *gin.Context) {
 	if _, err := h.Sbx.ConnectionRecord(c.Request.Context(), id, user); err != nil {
 		writeError(c, apperr.New(http.StatusNotFound, sandboxcodes.SandboxNotFound, "sandbox not found", map[string]any{"sandbox": id}))
 		c.Abort()
+	}
+}
+
+// SandboxAccess keeps the same session checks on API and WebSocket routes.
+func (h *Handlers) SandboxAccess() mount.SandboxAccess {
+	return mount.SandboxAccess{
+		Sbx: h.Sbx, User: h.sandboxUser, Username: sessionUsername, ParseUintParam: parseUintParam,
+		WriteError: writeError, InvalidBody: errInvalidRequestBody, InvalidID: errSandboxIDInvalid,
+		RequireSession: func(c *gin.Context) bool {
+			if h.Auth == nil {
+				return true
+			}
+			_, ok := h.Auth.RequireSession(c)
+			return ok
+		},
 	}
 }

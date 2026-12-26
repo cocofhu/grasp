@@ -174,15 +174,15 @@ Docker/K8s 只在手动停止时保存并校验工作区归档，再删除运行
 
 ### 浏览器与其他平台选项
 
-以下浏览器参数只支持 YAML：
+选中 `desktop-browser` 时，插件从 YAML 读取以下可选参数。
 
 | YAML 路径 | 程序默认值 | 用途 |
 | --- | --- | --- |
-| `browser.max_tabs` | `16` | 浏览器预览 tab 总量上限 |
-| `browser.max_tabs_per_container` | `1` | 每个沙箱桌面的 tab 数；同一沙箱的访问者共享桌面 |
-| `browser.tab_idle_ttl_seconds` | `300 秒` | 空闲 tab 保留时间 |
-| `browser.container_idle_ttl_seconds` | `600 秒` | 没有 tab 时清理缓存的 CDP 连接，不销毁沙箱 |
-| `browser.desktop_idle_ttl_seconds` | `0` | 没人观看时释放预览页面的时限；平台打开的页面关闭，Agent 自己的页面只断开连接；`0` 表示随沙箱保留 |
+| `plugins.desktop-browser.max_tabs` | `16` | 浏览器预览 tab 总量上限 |
+| `plugins.desktop-browser.max_tabs_per_container` | `1` | 每个沙箱桌面的 tab 数；同一沙箱的访问者共享桌面 |
+| `plugins.desktop-browser.tab_idle_ttl_seconds` | `300 秒` | 空闲 tab 保留时间 |
+| `plugins.desktop-browser.container_idle_ttl_seconds` | `600 秒` | 没有 tab 时清理缓存的 CDP 连接，不销毁沙箱 |
+| `plugins.desktop-browser.desktop_idle_ttl_seconds` | `0` | 没人观看时释放预览页面的时限；平台打开的页面关闭，Agent 自己的页面只断开连接；`0` 表示随沙箱保留 |
 
 GitHub 设备码登录（`github.oauth_client_id`，默认空）、Codex 登录续期（`codex_login`）和附件和沙箱归档用的 S3 存储（`storage.s3`）的字段与默认值见 [完整环境变量表](docs/reference/CONFIGURATION.md)。OpenCode 模型目录由 `sandbox.opencode_catalog_url` / `GRASP_OPENCODE_CATALOG_URL` 指定，未配置时使用 `https://models.dev/api.json`。
 

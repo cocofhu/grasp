@@ -6,6 +6,7 @@ import Icon from '@/components/ui/Icon.vue'
 import AppButton from '@/components/ui/AppButton.vue'
 import AppModal from '@/components/ui/AppModal.vue'
 import SlidingTabs from '@/components/ui/SlidingTabs.vue'
+import { getFeatures } from '@/plugins/api/features'
 import { api } from '@plugins/sandbox/web/contracts/client'
 import type { SandboxView } from '@/plugins/api/transport/apiTypes'
 import { codedErrorMessage } from '@/plugins/api/transport/apiErrors'
@@ -152,10 +153,11 @@ function sourceText(s: SandboxView): string {
   return projects.value.find((p) => p.id === s.projectId)?.name || s.projectId
 }
 
+const desktop = getFeatures().desktop
 function proxyPaths(id: number) {
   return [
     { key: 'ide', label: t('pages.sandboxes.detail.proxy.ide'), value: api.sandboxIdeUrl(id) },
-    { key: 'vnc', label: t('pages.sandboxes.detail.proxy.vnc'), value: `/sandbox-vnc/${id}/ws`, preview: true },
+    ...(desktop ? [{ key: 'vnc', label: t('pages.sandboxes.detail.proxy.vnc'), value: desktop.vncPath(id), preview: true }] : []),
   ]
 }
 
@@ -664,7 +666,7 @@ onBeforeUnmount(() => {
 
         <section>
           <h3 class="mb-1 text-[12px] font-semibold uppercase tracking-wider text-txt3">{{ t('pages.sandboxes.detail.sectionProxy') }}</h3>
-          <p class="mb-2.5 text-[11px] leading-snug text-txt3">{{ t('pages.sandboxes.detail.sectionProxyHint') }}</p>
+          <p class="mb-2.5 text-[11px] leading-snug text-txt3">{{ t(desktop ? 'pages.sandboxes.detail.sectionProxyHint' : 'pages.sandboxes.detail.editorHint') }}</p>
           <div class="rounded-lg border border-line bg-base">
             <div
               v-for="row in detailProxyRows"

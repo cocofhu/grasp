@@ -1,0 +1,94 @@
+{
+  "pages": {
+    "appPreview": {
+      "desktop": {
+        "title": "电脑",
+        "holderYou": "你正在控制",
+        "holderAgent": "Agent 控制中",
+        "holderOther": "其他查看者正在控制",
+        "agentBusy": "Agent 运行中",
+        "agentIdle": "Agent 空闲",
+        "starting": "桌面启动中…",
+        "takeoverTip": "Agent 正在运行：你接管期间它的键鼠操作会被拒绝，归还后继续。",
+        "takeoverHint": "Agent 正在操作电脑；接管会暂停它的键鼠操作。",
+        "takeoverConfirmTitle": "Agent 还在运行，确认接管？",
+        "takeoverConfirmBody": "接管期间 Agent 的鼠标和键盘操作会被拒绝，可能打断它正在做的事。点「交还」后它可以继续操作。",
+        "takeoverConfirmOk": "确认接管"
+      },
+      "novnc": {
+        "back": "后退",
+        "forward": "前进",
+        "reload": "刷新",
+        "fullscreen": "全屏",
+        "exitFullscreen": "退出全屏",
+        "takeOver": "接管",
+        "returnControl": "交还",
+        "controlBanner": "你正在操作这个页面，完成后点「交还」",
+        "watchOnlyHint": "仅观看 · 点击画面接管，本次点击不会操作页面",
+        "clipboard": {
+          "title": "剪贴板",
+          "takeOverHint": "接管后可使用剪贴板",
+          "shortcutHint": "剪贴板 · 聚焦画面后可用 {shortcut}",
+          "inputLabel": "把本机文本粘贴到这里",
+          "copyToSandbox": "放入沙箱剪贴板",
+          "pasteNow": "粘贴到当前窗口",
+          "terminalPaste": "终端粘贴（Ctrl+Shift+V）",
+          "tooLarge": "单次最多可粘贴 128 KiB 文本，请分段粘贴。",
+          "failed": "无法写入沙箱剪贴板，请重试。"
+        },
+        "usePick": "添加到聊天 ⤴",
+        "clearPick": "清除",
+        "pickedLabel": "已选出",
+        "selectorLabel": "selector",
+        "urlLabel": "url",
+        "windowNotReady": "窗口未就绪，无法可靠取点。请等待预览窗口铺满后再试。",
+        "describeFailed": "未能识别该元素，请重试",
+        "inspectOffFailed": "页面可能仍在取点模式，请再点一次「取消标注」或刷新预览",
+        "reconnect": "重新连接",
+        "reconnectingAttempt": "正在重新连接（第 {n}/{max} 次）",
+        "closedReason": {
+          "idle": "长时间无操作已断开",
+          "desktop-closed": "沙箱桌面已关闭",
+          "superseded": "已在其他窗口打开，这里不再自动重连",
+          "evicted": "预览连接过多，这里被断开",
+          "disconnect": "连接已断开"
+        },
+        "error": "noVNC 预览连接失败",
+        "connectingTitle": "正在启动预览环境…",
+        "connectingHint": "首次启动约需 30–60s(需在沙箱内拉起浏览器),请稍候。",
+        "maybeStuck": "可能卡死 · 请求仍在进行，可继续等待或重试",
+        "fps": "FPS",
+        "fpsTooltip": "VNC 按需刷新：画面静止时帧率接近 0 属正常，不代表采样失败。此指标反映预览流刷新流畅度，不等于被测页面渲染性能。",
+        "status": {
+          "connecting": "连接中…",
+          "live": "已连接",
+          "closed": "已断开",
+          "reconnecting": "重连中…",
+          "error": "错误"
+        },
+        "audio": {
+          "off": "打开声音",
+          "connecting": "正在连接声音…",
+          "on": "关闭声音",
+          "error": "声音不可用（沙箱镜像未带音频组件或连接失败），点击重试"
+        }
+      }
+    },
+    "sandboxConsole": {
+      "novncUnavailable": "未启动浏览器组件",
+      "novncUnavailableHint": "当前沙箱的预览未启动或加载失败。可切换到终端继续操作。",
+      "novncConnecting": "正在检测浏览器组件…",
+      "novncOpen": "打开",
+      "novncAddressPlaceholder": "about:blank",
+      "tabs": {
+        "novnc": "浏览器",
+        "computer": "电脑"
+      }
+    },
+    "sandboxStage": {
+      "novncMissing": "当前会话没有可用沙箱，无法打开 noVNC。",
+      "fixedBrowserTitle": "浏览器",
+      "fixedComputerTitle": "电脑"
+    }
+  }
+}

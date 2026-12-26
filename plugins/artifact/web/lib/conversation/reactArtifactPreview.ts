@@ -1,3 +1,4 @@
+import { selectedPlugins } from '@/plugins/api/product'
 import type { ArtifactPin } from '@/plugins/api/transport/apiTypes'
 import type { Artifact } from '@/plugins/api/shared/types'
 export const REACT_STAGE_TAB_GRID = 'grid'
@@ -317,7 +318,7 @@ export function buildStageCardThumb(
   return null
 }
 
-const FIXED_STAGE_PANEL_IDS = new Set(['ide', 'terminal', 'browser', 'computer', 'log'])
+const FIXED_STAGE_PANEL_IDS = new Set(['ide', 'terminal', 'log', ...(selectedPlugins.has('desktop-browser') ? ['browser', 'computer'] : [])])
 
 /** Keep only IDE / terminal / browser / computer / log ids, in first-seen order. */
 function normalizeFixedOpen(raw: unknown): string[] {
@@ -350,7 +351,7 @@ function copyStageOpenState(state: StageOpenState): StageOpenState {
   const fixedOpen = normalizeFixedOpen(state.fixedOpen)
   const next: StageOpenState = {
     openIds: [...state.openIds],
-    activeTab: state.activeTab,
+    activeTab: restoredTabId(state.activeTab),
     novncOpen: !!state.novncOpen,
   }
   if (fixedOpen.length) next.fixedOpen = fixedOpen
@@ -365,8 +366,11 @@ function fallbackStageTab(openIds: string[], novncOpen: boolean, fixedOpen: stri
 }
 
 function restoredTabId(value: unknown): string {
-  const tab = typeof value === 'string' ? value : ''
-  return tab.startsWith(PREVIEW_TAB_PREFIX) ? tab : tab.trim() || REACT_STAGE_TAB_GRID
+  if (typeof value !== 'string') return REACT_STAGE_TAB_GRID
+  if (value.startsWith(PREVIEW_TAB_PREFIX)) return value
+  const tab = value.trim()
+  if ((tab === 'browser' || tab === 'computer') && !FIXED_STAGE_PANEL_IDS.has(tab)) return REACT_STAGE_TAB_GRID
+  return tab || REACT_STAGE_TAB_GRID
 }
 
 export function loadStageOpenState(sessionId?: string | null): StageOpenState | null {
@@ -382,10 +386,9 @@ export function loadStageOpenState(sessionId?: string | null): StageOpenState | 
     const parsed = JSON.parse(raw) as Partial<StageOpenState>
     if (!parsed || !Array.isArray(parsed.openIds)) return null
     const openIds = parsed.openIds.filter((id) => typeof id === 'string' && id.length > 0)
-    const activeTab = restoredTabId(parsed.activeTab)
     const state = copyStageOpenState({
       openIds,
-      activeTab,
+      activeTab: parsed.activeTab ?? REACT_STAGE_TAB_GRID,
       novncOpen: !!parsed.novncOpen,
       fixedOpen: parsed.fixedOpen,
     })
