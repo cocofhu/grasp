@@ -10,6 +10,7 @@ import (
 
 	"sandbox-gateway/internal/driver"
 	"sandbox-gateway/internal/driver/fake"
+	kube "sandbox-gateway/internal/driver/kubernetes"
 	"sandbox-gateway/internal/models"
 	"sandbox-gateway/internal/store"
 
@@ -22,6 +23,66 @@ import (
 
 	"github.com/cocofhu/grasp/link"
 )
+
+type pausedInitialCreate struct {
+	*kube.Driver
+	entered chan struct{}
+	release <-chan struct{}
+}
+
+func (d *pausedInitialCreate) CreateTracked(ctx context.Context, spec driver.Spec, checkpoint func(string, string) error) (*driver.Handle, error) {
+	close(d.entered)
+	select {
+	case <-d.release:
+		return d.Driver.CreateTracked(ctx, spec, checkpoint)
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+}
+
+func TestInitialCreateStatusBeforeCheckpoint(t *testing.T) {
+	ctx := t.Context()
+	s, _, _ := provisioningService(t)
+	cs, d := poolCluster("original")
+	release, resume := context.WithCancel(ctx)
+	defer resume()
+	paused := &pausedInitialCreate{Driver: d, entered: make(chan struct{}), release: release.Done()}
+	s.drv, s.cfg.Pool.Target = paused, d.Target()
+	s.cfg.FinalizeTimeout = time.Minute
+	if err := s.cfg.Pool.ValidateStore(ctx, s.store); err != nil {
+		t.Fatal(err)
+	}
+	cs.PrependReactor("create", "deployments", func(a ktesting.Action) (bool, k8sruntime.Object, error) {
+		a.(ktesting.CreateAction).GetObject().(*appsv1.Deployment).Status.ReadyReplicas = 1
+		return false, nil, nil
+	})
+	sb, err := s.Create(ctx, CreateRequest{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-paused.entered:
+	case <-time.After(3 * time.Second):
+		t.Fatal("tracked creation did not start")
+	}
+	row, err := s.Get(sb.ID)
+	if err != nil || row.Status != models.StatusCreating || pendingCreate(row) {
+		t.Fatal("expected admission without a dispatched request", err)
+	}
+	if st, err := s.Status(ctx, sb.ID); err != nil || st != driver.StatusPending {
+		t.Errorf("status before first checkpoint = %q, %v", st, err)
+	}
+	resume()
+	if err := s.Drain(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if st, err := s.Status(ctx, sb.ID); err != nil || st != driver.StatusRunning {
+		t.Fatalf("status after completion = %q, %v", st, err)
+	}
+	if row, err := s.Get(sb.ID); err != nil || row.Status != models.StatusRunning || pendingCreate(row) {
+		t.Fatal("creation did not finish", err)
+	}
+}
 
 func TestInitialPrerequisiteConfirmation(t *testing.T) {
 	for _, resource := range []string{"secrets", "persistentvolumeclaims", "deployments"} {
@@ -185,6 +246,9 @@ func assertInitialResult(t *testing.T, peer *SandboxService, id, op, pending str
 	}
 	if spec.CreateID != op || spec.PendingResource != pending {
 		t.Fatal("lost cleanup identity")
+	}
+	if st, err := peer.Status(t.Context(), id); err != nil || st != driver.StatusError {
+		t.Fatalf("status after interrupted creation = %q, %v", st, err)
 	}
 	if err := peer.StartPrepared(t.Context(), id, driver.StartOptions{}); !errors.Is(err, errUnconfirmedCreate) {
 		t.Fatal("unexpected start after initial interruption", err)

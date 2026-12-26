@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"sandbox-gateway/internal/cluster"
@@ -44,6 +45,9 @@ func (s *SandboxService) lifecycleMutex(id string) *sync.Mutex {
 // Superseded workers must neither run nor clear a newer attempt's marker.
 type provisioningAttempt struct {
 	reinstall bool
+	// A tracked initial create is active before its first durable write
+	// target exists. Stop reporting it as pending before readiness probes.
+	dispatchingCreate atomic.Bool
 	// Only interrupted Runner creates can complete from a status probe.
 	recovery *models.Sandbox
 }

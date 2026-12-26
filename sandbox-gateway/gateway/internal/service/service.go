@@ -252,6 +252,8 @@ func (s *SandboxService) Create(ctx context.Context, req CreateRequest) (*models
 		return nil, err
 	}
 	attempt := s.beginProvisioning(id)
+	_, tracked := s.drv.(driver.TrackedCreator)
+	attempt.dispatchingCreate.Store(tracked)
 	if err := s.store.Create(guard.Context, sb); err != nil {
 		guard.Release()
 		s.finishProvisioning(id, attempt)
@@ -285,6 +287,7 @@ func (s *SandboxService) Create(ctx context.Context, req CreateRequest) (*models
 			return
 		}
 		h, err := s.dispatchCreate(bg, current, &spec)
+		attempt.dispatchingCreate.Store(false)
 		if err != nil {
 			s.allocationFailed(life, current, spec, fmt.Errorf("create: %w", err))
 			return
@@ -582,8 +585,11 @@ func (s *SandboxService) Status(ctx context.Context, id string) (driver.Status, 
 	if err != nil {
 		return "", err
 	}
-	if active, ok := s.provisioning.Load(id); ok && active.(*provisioningAttempt).reinstall {
-		return driver.StatusPending, nil
+	if active, ok := s.provisioning.Load(id); ok {
+		attempt := active.(*provisioningAttempt)
+		if attempt.reinstall || (sb.Status == models.StatusCreating && attempt.dispatchingCreate.Load()) {
+			return driver.StatusPending, nil
+		}
 	}
 	if sb.Status == models.StatusError && (pendingReinstall(sb) || pendingCreate(sb)) {
 		return driver.StatusError, nil
