@@ -156,6 +156,11 @@ func newConversationFixtureWithManager(t *testing.T, acpPort, maxConversation in
 	projectSvc := projects.New(db, repositories, sbx.AcquireProject, resolveGit)
 	sbx.SetProjectValidator(projectSvc.Validate)
 	conversation.SetProjects(projectSvc, sbx)
+	bindings := BindingLookup{
+		ChatBinding: conversation.ChatBinding, Residents: conversation.residentRecords,
+		Agents: skills, CheckMembership: conversation.authorize,
+	}
+	host.AddScopeSource(bindings.Scope)
 	host.SetWorkspaceTool(conversation.WorkspaceTools().Execute)
 	plugins := plugintest.UseReferences(t, db, conversation.References)
 	if caps := plugins.Artifacts; caps != nil {
