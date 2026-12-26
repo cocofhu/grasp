@@ -38,11 +38,7 @@ requires: [storage, identity, usage, conversation, agent, projects, sandbox, mcp
 tools:
   - {name: agent_handoff, group: collaboration}
   - {name: set_preview, group: collaboration, preset: true}
-schemas: [plugins/agent-loop/preview]
-tables:
-  - preview_issues
-  - session_preview_ports
-public: [api/errcodes, execution, execution/api, execution/httpapi, execution/session, history, preview, preview/api, preview/settings, settings]
+public: [api/errcodes, execution, execution/api, execution/httpapi, execution/session, history, settings]
 shared:
   - kernel/config
   - kernel/lifecycle

@@ -10,8 +10,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/cocofhu/grasp/plugins/agent-loop/preview"
-	previewsettings "github.com/cocofhu/grasp/plugins/agent-loop/preview/settings"
 	"github.com/cocofhu/grasp/plugins/agent/api/grants"
 	toolapi "github.com/cocofhu/grasp/plugins/agent/api/tool"
 	agentapi "github.com/cocofhu/grasp/plugins/agent/catalog/api"
@@ -19,6 +17,8 @@ import (
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 	mcp "github.com/cocofhu/grasp/plugins/mcp/host"
+	"github.com/cocofhu/grasp/plugins/preview"
+	previewsettings "github.com/cocofhu/grasp/plugins/preview/settings"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway/sandboxtest"
 	sandboxschema "github.com/cocofhu/grasp/plugins/sandbox/records/schema"
 	sandboxsettings "github.com/cocofhu/grasp/plugins/sandbox/settings"

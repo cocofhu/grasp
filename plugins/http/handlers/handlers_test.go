@@ -23,9 +23,6 @@ import (
 	"github.com/cocofhu/grasp/kernel/lifecycle"
 	sessionapp "github.com/cocofhu/grasp/plugins/agent-loop/execution/session"
 	"github.com/cocofhu/grasp/plugins/agent-loop/execution/session/sessiontest"
-	preview "github.com/cocofhu/grasp/plugins/agent-loop/preview"
-	previewtest "github.com/cocofhu/grasp/plugins/agent-loop/preview/previewtest"
-	previewsettings "github.com/cocofhu/grasp/plugins/agent-loop/preview/settings"
 	agentcatalog "github.com/cocofhu/grasp/plugins/agent/catalog"
 	"github.com/cocofhu/grasp/plugins/agent/catalog/agentcatalogtest"
 	agentapi "github.com/cocofhu/grasp/plugins/agent/catalog/api"
@@ -56,6 +53,9 @@ import (
 	mcp "github.com/cocofhu/grasp/plugins/mcp/host"
 	"github.com/cocofhu/grasp/plugins/mcp/host/mcptest"
 	"github.com/cocofhu/grasp/plugins/mcp/toolregtest"
+	preview "github.com/cocofhu/grasp/plugins/preview"
+	previewtest "github.com/cocofhu/grasp/plugins/preview/previewtest"
+	previewsettings "github.com/cocofhu/grasp/plugins/preview/settings"
 	projectlifecycle "github.com/cocofhu/grasp/plugins/projects/lifecycle"
 	"github.com/cocofhu/grasp/plugins/projects/repositories"
 	projects "github.com/cocofhu/grasp/plugins/projects/workspaces"
@@ -154,7 +154,7 @@ func newHarnessWithInputs(t *testing.T, inputs plugintest.NodeInputs, options ..
 			return modelrouting.Resolved{Backend: clicatalog.Backend(backend), Binding: modelrouting.Binding{Kind: "platform", CredentialID: "handler-model-key", ModelID: "auto"}, CredentialID: "handler-model-key", Secret: "test-key"}, nil
 		},
 	}, ledgertest.Writer(db))
-	issues := previewtest.NewIssues(db, nil)
+	issues := preview.NewIssues(db, nil)
 	auditSvc := audit.New(db)
 	embedStore := share.EmbeddingFor(db)
 	t.Cleanup(func() {

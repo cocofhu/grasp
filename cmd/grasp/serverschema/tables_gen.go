@@ -3,7 +3,6 @@
 package serverschema
 
 import (
-	schema14 "github.com/cocofhu/grasp/plugins/agent-loop/preview/schema"
 	schema5 "github.com/cocofhu/grasp/plugins/agent/catalog/schema"
 	schema6 "github.com/cocofhu/grasp/plugins/agent/credentials/schema"
 	schema7 "github.com/cocofhu/grasp/plugins/agent/modelconfig/schema"
@@ -15,6 +14,7 @@ import (
 	schema3 "github.com/cocofhu/grasp/plugins/identity/audit/schema"
 	schema1 "github.com/cocofhu/grasp/plugins/identity/installation/schema"
 	schema4 "github.com/cocofhu/grasp/plugins/identity/share/schema"
+	schema14 "github.com/cocofhu/grasp/plugins/preview/schema"
 	schema8 "github.com/cocofhu/grasp/plugins/projects/repositories/schema"
 	schema9 "github.com/cocofhu/grasp/plugins/projects/workspaces/schema"
 	schema13 "github.com/cocofhu/grasp/plugins/sandbox/records/schema"
@@ -55,4 +55,4 @@ func SeedInstallation(db *gorm.DB) error {
 }
 func TenantID(db *gorm.DB) (string, error) { return schema2.TenantID(db) }
 
-const ProductID = "7ea08c5857e7a8010b4ad98db0274bce3b5b849f3b3cf511619ff4ac0ba82ba6"
+const ProductID = "df886ea5426cb41e81ee3dacacdd3a30ed07bb524ade036fe8e953aea44d2e71"

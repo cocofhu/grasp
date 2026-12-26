@@ -20,6 +20,7 @@ import (
 	"github.com/cocofhu/grasp/plugins/http/handlers"
 	"github.com/cocofhu/grasp/plugins/identity/accounts/authtest"
 	mcp "github.com/cocofhu/grasp/plugins/mcp/host"
+	previewapi "github.com/cocofhu/grasp/plugins/preview/api"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway/sandboxtest"
 	"github.com/cocofhu/grasp/plugins/sandbox/records/api/sandboxstate"
@@ -28,7 +29,13 @@ import (
 
 func previewInstallation(t *testing.T) (*installationServices, *config.Config) {
 	t.Helper()
-	cfg, services := openCompiledServices(t)
+	cfg := compiledServiceConfig(t)
+	return openPreviewInstallation(t, cfg), cfg
+}
+
+func openPreviewInstallation(t *testing.T, cfg *config.Config) *installationServices {
+	t.Helper()
+	services, _ := openConfiguredServices(t, cfg)
 	core, err := startInstallationServices(t.Context(), cfg, services)
 	if err != nil {
 		t.Fatal(err)
@@ -38,7 +45,7 @@ func previewInstallation(t *testing.T) (*installationServices, *config.Config) {
 			t.Error(err)
 		}
 	})
-	return core, cfg
+	return core
 }
 
 func closePreviewTestResource(t *testing.T, resource io.Closer) {
@@ -48,9 +55,8 @@ func closePreviewTestResource(t *testing.T, resource io.Closer) {
 	}
 }
 
-func TestPreviewSurvivesDesktopStop(t *testing.T) {
-	core, _ := previewInstallation(t)
-	fg := sandboxtest.New(t)
+func openPreviewTestProject(t *testing.T, core *installationServices, fg *sandboxtest.FakeGateway) *projectServices {
+	t.Helper()
 	residents := core.Sandbox.OpenResidents(fg.Client(), sandboxtest.InstallationID)
 	workspaces := core.Projects.Service.Open(residents.AcquireProject)
 	t.Cleanup(workspaces.Stop)
@@ -61,12 +67,18 @@ func TestPreviewSurvivesDesktopStop(t *testing.T) {
 	}
 	t.Cleanup(sessions.StopQueueEdits)
 	manager := gateway.NewManager(fg.Client(), gateway.ManagerOptions{Executor: fg.Commands.Run, InstallationID: sandboxtest.InstallationID})
-	app, stopApp, err := project.StartPreview(manager)
+	app, stopApp, err := core.startPreview(manager)
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(stopApp)
+	return &projectServices{service: workspaces, sessions: sessions, sandboxes: residents, preview: app}
+}
 
+func TestPreviewSurvivesDesktopStop(t *testing.T) {
+	core, _ := previewInstallation(t)
+	fg := sandboxtest.New(t)
+	project := openPreviewTestProject(t, core, fg)
 	call := seedPreviewApp(t, core, fg)
 	host := core.Mcp.Host
 	register := func() mcp.PreviewPort {
@@ -80,7 +92,7 @@ func TestPreviewSurvivesDesktopStop(t *testing.T) {
 		}
 		return reg
 	}
-	h := &handlers.Handlers{MCP: host, Preview: app, Sbx: residents}
+	h := &handlers.Handlers{MCP: host, Preview: project.preview, Sbx: project.sandboxes}
 	router := gin.New()
 	router.GET("/preview/:sessionId/:port/*path", h.PreviewProxy)
 	proxy := httptest.NewServer(router)
@@ -159,6 +171,15 @@ func seedPreviewApp(t *testing.T, core *installationServices, fg *sandboxtest.Fa
 	return toolapi.Invocation{SessionID: chat.ID, Token: chat.ToolToken, Arguments: map[string]any{"port": 3080}}
 }
 
+func previewStore(t *testing.T, access previewapi.Access) mcp.PreviewStore {
+	t.Helper()
+	store, ok := access.(mcp.PreviewStore)
+	if !ok {
+		t.Fatal("HTTP preview does not provide the MCP store")
+	}
+	return store
+}
+
 func TestProjectCloseReleasesDesktopAndPreview(t *testing.T) {
 	core, _ := previewInstallation(t)
 	fg := sandboxtest.New(t)
@@ -173,7 +194,8 @@ func TestProjectCloseReleasesDesktopAndPreview(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = stop(context.WithoutCancel(t.Context())) })
 	reg := mcp.PreviewPort{SessionID: "close", Port: 3080}
-	if err := project.preview.ReplacePreview(t.Context(), reg); err != nil {
+	store := previewStore(t, project.preview)
+	if err := store.ReplacePreview(t.Context(), reg); err != nil {
 		t.Fatal(err)
 	}
 	if err := stop(t.Context()); err != nil {
@@ -184,7 +206,7 @@ func TestProjectCloseReleasesDesktopAndPreview(t *testing.T) {
 	if _, ok := core.Mcp.Host.ActivePreview(reg.SessionID); ok {
 		t.Fatal("preview store still bound after project shutdown")
 	}
-	if got, err := project.preview.ActivePreview(reg.SessionID); err != nil || got == nil || got.Port != reg.Port {
+	if got, err := store.ActivePreview(reg.SessionID); err != nil || got == nil || got.Port != reg.Port {
 		t.Fatalf("project shutdown lost persisted preview: %+v, %v", got, err)
 	}
 	if active := core.Http.Handlers.VNCPreview; active != nil && active() {

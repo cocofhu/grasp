@@ -7,7 +7,6 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/cocofhu/grasp/kernel/lifecycle"
-	previewapi "github.com/cocofhu/grasp/plugins/agent-loop/preview/api"
 	agentapi "github.com/cocofhu/grasp/plugins/agent/catalog/api"
 	credentialapi "github.com/cocofhu/grasp/plugins/agent/credentials/api"
 	modelconfigapi "github.com/cocofhu/grasp/plugins/agent/modelconfig/api"
@@ -21,6 +20,7 @@ import (
 	auditapi "github.com/cocofhu/grasp/plugins/identity/audit/api"
 	installationapi "github.com/cocofhu/grasp/plugins/identity/installation/api"
 	shareapi "github.com/cocofhu/grasp/plugins/identity/share/api"
+	previewapi "github.com/cocofhu/grasp/plugins/preview/api"
 	repositoryapi "github.com/cocofhu/grasp/plugins/projects/repositories/api"
 	projectapi "github.com/cocofhu/grasp/plugins/projects/workspaces/api"
 	"github.com/cocofhu/grasp/plugins/storage/blob"

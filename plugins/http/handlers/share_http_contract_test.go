@@ -11,7 +11,6 @@ import (
 	"testing"
 	"time"
 
-	previewsettings "github.com/cocofhu/grasp/plugins/agent-loop/preview/settings"
 	agentapi "github.com/cocofhu/grasp/plugins/agent/catalog/api"
 	"github.com/cocofhu/grasp/plugins/agent/catalog/api/clicatalog"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
@@ -19,6 +18,7 @@ import (
 	"github.com/cocofhu/grasp/plugins/identity/share"
 	shareapi "github.com/cocofhu/grasp/plugins/identity/share/api"
 	mcp "github.com/cocofhu/grasp/plugins/mcp/host"
+	previewsettings "github.com/cocofhu/grasp/plugins/preview/settings"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway/sandboxtest"
 	"github.com/cocofhu/grasp/plugins/sandbox/records/api/sandboxstate"
 	sandboxschema "github.com/cocofhu/grasp/plugins/sandbox/records/schema"

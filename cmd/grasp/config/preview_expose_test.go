@@ -6,9 +6,9 @@ import (
 	"testing"
 
 	"github.com/cocofhu/grasp/cmd/grasp/config"
-	"github.com/cocofhu/grasp/plugins/agent-loop/preview"
-	previewsettings "github.com/cocofhu/grasp/plugins/agent-loop/preview/settings"
 	previewtypes "github.com/cocofhu/grasp/plugins/mcp/api/preview"
+	"github.com/cocofhu/grasp/plugins/preview"
+	previewsettings "github.com/cocofhu/grasp/plugins/preview/settings"
 )
 
 func selectedPolicy(t *testing.T, cfg *config.Config) func(string) string {

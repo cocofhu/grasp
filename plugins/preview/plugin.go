@@ -1,0 +1,52 @@
+// Package preview owns application registrations and feedback for each session.
+package preview
+
+import (
+	"context"
+	"errors"
+
+	"gorm.io/gorm"
+
+	"github.com/cocofhu/grasp/kernel/registry"
+	agentapi "github.com/cocofhu/grasp/plugins/agent/catalog/api"
+	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
+	"github.com/cocofhu/grasp/plugins/preview/settings"
+	sandboxrecord "github.com/cocofhu/grasp/plugins/sandbox/records/api/record"
+	"github.com/cocofhu/grasp/plugins/storage/blob"
+)
+
+type Project interface {
+	SessionAllocation() func(context.Context, string, string) (conversationapi.ChatBinding, *sandboxrecord.Resident)
+}
+
+type Inputs struct {
+	Preview settings.PolicyOptions
+	DB      *gorm.DB
+	Blobs   blob.Store
+	Catalog agentapi.Getter `cap:"agent.catalog"`
+	Project Project         `cap:"agent-loop.project"`
+}
+
+type Outputs struct {
+	Issues *Issues `cap:"preview.issues"`
+	Open   func(Runtime) (*Service, error)
+}
+
+// Register validates addresses at node startup. Project recovery supplies
+// the session lookup and live sandbox manager before the proxy is opened.
+func Register(_ registry.Env, in Inputs) (Outputs, error) {
+	policy, _, err := NewPolicy(in.Preview)
+	if err != nil {
+		return Outputs{}, err
+	}
+	return Outputs{
+		Issues: NewIssues(in.DB, in.Blobs),
+		Open: func(manager Runtime) (*Service, error) {
+			allocation := in.Project.SessionAllocation()
+			if allocation == nil || registry.IsNil(manager) {
+				return nil, errors.New("preview requires open project sessions and a sandbox manager")
+			}
+			return New(in.DB, manager, Options{Policy: policy, Agents: in.Catalog, Allocation: allocation}), nil
+		},
+	}, nil
+}

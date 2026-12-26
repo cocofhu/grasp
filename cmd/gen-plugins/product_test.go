@@ -215,8 +215,8 @@ func TestCoreOnlyProduct(t *testing.T) {
 	}
 	core, api := reproducibleProduct(t, "../..", coreOnlyManifest)
 	want := slices.Delete(minimal.Plugins, picker, picker+1)
-	if len(core.Plugins) != 11 || !slices.Equal(core.Plugins, want) {
-		t.Fatalf("expected the 11 plugins from minimal without Page Harness %v, got %v", want, core.Plugins)
+	if len(core.Plugins) != 12 || !slices.Equal(core.Plugins, want) {
+		t.Fatalf("expected the 12 plugins from minimal without Page Harness %v, got %v", want, core.Plugins)
 	}
 	checkWithoutPageHarness(t, core, api)
 	checkMinimalComponents(t, api.Components)
@@ -237,7 +237,8 @@ func TestCorePluginsRequired(t *testing.T) {
 		"usage":        `identity -> missing imported plugin "usage"`,
 		"conversation": `agent-loop -> missing service "conversation"`,
 		"agent":        `conversation -> missing imported plugin "agent"`,
-		"agent-loop":   `http -> missing imported plugin "agent-loop"`,
+		"agent-loop":   `preview -> missing service "agent-loop"`,
+		"preview":      `http -> missing service "preview"`,
 		"sandbox":      `agent-loop -> missing service "sandbox"`,
 		"projects":     `conversation -> missing imported plugin "projects"`,
 		"mcp":          `agent-loop -> sandbox -> missing service "mcp"`,

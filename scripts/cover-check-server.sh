@@ -28,7 +28,7 @@ PKGS=(
   ./plugins/storage/sqlutil
   ./plugins/http/download
   ./plugins/{agent,agent-loop,desktop-browser,identity,sandbox,storage}/settings
-  ./plugins/agent-loop/preview/settings
+  ./plugins/preview/settings
   ./plugins/http/router
   ./plugins/mcp/host/...
   ./plugins/mcp/api

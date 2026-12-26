@@ -3,9 +3,9 @@ package config
 import (
 	"context"
 
-	preview "github.com/cocofhu/grasp/plugins/agent-loop/preview/settings"
 	agent "github.com/cocofhu/grasp/plugins/agent/settings"
 	identity "github.com/cocofhu/grasp/plugins/identity/settings"
+	preview "github.com/cocofhu/grasp/plugins/preview/settings"
 	sandbox "github.com/cocofhu/grasp/plugins/sandbox/settings"
 	storage "github.com/cocofhu/grasp/plugins/storage/settings"
 )
@@ -20,7 +20,7 @@ type Bootstrap struct {
 	Agent           agent.Config            `plugin:"agent"`
 	ConcurrentTurns int                     `plugin:"conversation" cap:"engine.max-concurrent-turns"`
 	Sandbox         sandbox.Config          `plugin:"sandbox"`
-	Preview         preview.PolicyOptions   `plugin:"agent-loop"`
+	Preview         preview.PolicyOptions   `plugin:"preview"`
 	TrustedProxies  []string                `plugin:"http" cap:"server.trusted-proxies"`
 	FrameAncestors  []string                `plugin:"web" cap:"server.frame-ancestors"`
 }

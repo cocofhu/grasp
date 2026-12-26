@@ -3,10 +3,10 @@ package config
 import (
 	"time"
 
-	preview "github.com/cocofhu/grasp/plugins/agent-loop/preview/settings"
 	execution "github.com/cocofhu/grasp/plugins/agent-loop/settings"
 	agent "github.com/cocofhu/grasp/plugins/agent/settings"
 	identity "github.com/cocofhu/grasp/plugins/identity/settings"
+	preview "github.com/cocofhu/grasp/plugins/preview/settings"
 	sandbox "github.com/cocofhu/grasp/plugins/sandbox/settings"
 	storage "github.com/cocofhu/grasp/plugins/storage/settings"
 )

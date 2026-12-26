@@ -50,6 +50,7 @@ func verifyProduct(t *testing.T, driver config.DatabaseDriver) {
 	}
 	for table, present := range map[string]bool{
 		"conversations": true, "accounts": true,
+		"session_preview_ports": true, "preview_issues": true,
 		"token_usage_events": true, "token_usage_reports": true,
 		"artifacts":                  plugintest.Selected("artifact"),
 		"workspace_change_snapshots": plugintest.Selected("workspace-changes"),

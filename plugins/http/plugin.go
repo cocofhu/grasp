@@ -6,7 +6,6 @@ import (
 
 	"github.com/cocofhu/grasp/kernel/lifecycle"
 	"github.com/cocofhu/grasp/kernel/registry"
-	previewapi "github.com/cocofhu/grasp/plugins/agent-loop/preview/api"
 	agentapi "github.com/cocofhu/grasp/plugins/agent/catalog/api"
 	credentialapi "github.com/cocofhu/grasp/plugins/agent/credentials/api"
 	modelconfigapi "github.com/cocofhu/grasp/plugins/agent/modelconfig/api"
@@ -24,6 +23,7 @@ import (
 	installationapi "github.com/cocofhu/grasp/plugins/identity/installation/api"
 	shareapi "github.com/cocofhu/grasp/plugins/identity/share/api"
 	mcp "github.com/cocofhu/grasp/plugins/mcp/host"
+	previewapi "github.com/cocofhu/grasp/plugins/preview/api"
 	repositoryapi "github.com/cocofhu/grasp/plugins/projects/repositories/api"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 	"github.com/cocofhu/grasp/plugins/storage/blob"
@@ -36,7 +36,7 @@ type Catalog interface {
 
 type Inputs struct {
 	Notifications       notificationapi.Service     `cap:"conversation.notifications"`
-	Issues              previewapi.Feedback         `cap:"agent-loop.issues"`
+	Issues              previewapi.Feedback         `cap:"preview.issues"`
 	Ping                func(context.Context) error `cap:"storage.ping"`
 	Auth                identityapi.Auth
 	Settings            installationapi.Settings

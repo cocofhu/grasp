@@ -55,22 +55,6 @@
         "conversation",
         "gateway"
       ]
-    },
-    "preview": {
-      "dir": "preview",
-      "layer": "domain",
-      "context": "产物、预览与工具",
-      "summary": "应用预览、取点标注与问题反馈",
-      "routes": [
-        "/api/conversations/:id/preview",
-        "/api/conversations/:id/preview-issues",
-        "/preview/:sessionId/:port"
-      ],
-      "deps": [
-        "agentcatalog",
-        "conversation",
-        "sandbox"
-      ]
     }
   },
   "packages": {
@@ -79,9 +63,6 @@
     ".": "root",
     "execution/session/sessiontest": "testkit",
     "history/historytest": "testkit",
-    "preview/previewtest": "testkit",
-    "preview/internal/addresstest": "testkit",
-    "preview/internal/origin": "platform",
     "tools": "mcp",
     "messages": "platform",
     "internal/acpchunk": "conversationops",

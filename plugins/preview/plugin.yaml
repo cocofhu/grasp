@@ -1,0 +1,14 @@
+name: preview
+version: 1.0.0
+description: Session preview registrations, addresses and feedback.
+server: true
+exports: [preview]
+requires: [storage, agent, agent-loop, sandbox]
+imports: [conversation, mcp]
+schemas: [plugins/preview]
+tables:
+  - preview_issues
+  - session_preview_ports
+public: [api, settings]
+shared:
+  - kernel/config

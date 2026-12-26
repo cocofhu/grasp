@@ -147,11 +147,11 @@ func TestCompiledRuntimeBindings(t *testing.T) {
 	if _, err := components.AgentLoop.Project.Open(workspaces, residents); err == nil {
 		t.Fatal("opened sessions before feature binding")
 	}
-	if _, _, err := components.AgentLoop.Project.StartPreview(&gateway.Manager{}); err == nil {
-		t.Fatal("started preview before sessions opened")
-	}
 	features := registry.NewConfiguredHost(cfg.DecodePlugin)
 	core := &installationServices{services: services, runtimePlugins: components, plugins: host, features: features}
+	if _, _, err := core.startPreview(&gateway.Manager{}); err == nil {
+		t.Fatal("started preview before sessions opened")
+	}
 	if err := core.connectAndStart(t.Context(), cfg); err != nil {
 		t.Fatal(err)
 	}
@@ -173,7 +173,7 @@ func TestCompiledRuntimeBindings(t *testing.T) {
 	}
 	services.Agent.Logins.Start(t.Context())
 	project := &projectServices{service: workspaces, sessions: sessions, sandboxes: residents}
-	checkPreviewBindings(t, components, project)
+	checkPreviewBindings(t, core, project)
 	h := components.Http.Handlers
 	if components.Http.Routes.Conversation.PlatformStatus != services.Conversation.PlatformStatus {
 		t.Fatal("conversation routes did not receive the registered platform status reader")
@@ -294,25 +294,24 @@ func checkRuntimeRouter(t *testing.T, components runtimePlugins, runtime handler
 	return r
 }
 
-func checkPreviewBindings(t *testing.T, components runtimePlugins, project *projectServices) {
+func checkPreviewBindings(t *testing.T, core *installationServices, project *projectServices) {
 	t.Helper()
-	previews, stopPreview, err := components.AgentLoop.Project.StartPreview(&gateway.Manager{})
+	previews, stopPreview, err := core.startPreview(&gateway.Manager{})
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(stopPreview)
 	project.preview, project.stopPreview = previews, stopPreview
-	if _, _, err := components.AgentLoop.Project.StartPreview(&gateway.Manager{}); err == nil {
+	if _, _, err := core.startPreview(&gateway.Manager{}); err == nil {
 		t.Fatal("started preview twice")
 	}
 	port := mcp.PreviewPort{SessionID: "compiled-preview", URL: "https://app.example.test"}
-	if err := previews.ReplacePreview(t.Context(), port); err != nil {
+	if err := previewStore(t, previews).ReplacePreview(t.Context(), port); err != nil {
 		t.Fatal(err)
 	}
-	if got, ok := components.Mcp.Host.ActivePreview(port.SessionID); !ok || got.URL != port.URL {
-		t.Fatalf("MCP did not receive the Agent Loop preview store, got %+v", got)
+	if got, ok := core.Mcp.Host.ActivePreview(port.SessionID); !ok || got.URL != port.URL {
+		t.Fatalf("MCP did not receive the Preview store, got %+v", got)
 	}
-
 }
 
 // Exercise the real generated route after physical source pruning, including

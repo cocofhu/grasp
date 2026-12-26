@@ -47,10 +47,10 @@
       "config": ""
     },
     "preview-address": {
-      "definition": "plugins/agent-loop/preview/internal/address",
+      "definition": "plugins/preview/internal/address",
       "providers": [
-        "plugins/agent-loop/preview/internal/pathproxy",
-        "plugins/agent-loop/preview/internal/subdomain"
+        "plugins/preview/internal/pathproxy",
+        "plugins/preview/internal/subdomain"
       ],
       "config": "preview.expose.strategy"
     },

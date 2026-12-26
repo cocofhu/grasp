@@ -2,14 +2,12 @@ package agentloop
 
 import (
 	"errors"
-	"sync/atomic"
 
 	conversationops "github.com/cocofhu/grasp/plugins/agent-loop/execution"
 	executionapi "github.com/cocofhu/grasp/plugins/agent-loop/execution/api"
 	"github.com/cocofhu/grasp/plugins/agent-loop/execution/references"
 	sessionapp "github.com/cocofhu/grasp/plugins/agent-loop/execution/session"
 	"github.com/cocofhu/grasp/plugins/agent-loop/history"
-	"github.com/cocofhu/grasp/plugins/agent-loop/preview"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/chatref"
 	projectapi "github.com/cocofhu/grasp/plugins/projects/workspaces/api"
 	changesapi "github.com/cocofhu/grasp/plugins/projects/workspaces/api/changes"
@@ -22,16 +20,14 @@ type Bindings = executionapi.Bindings
 
 // Project owns a single installation's startup sequence.
 type Project struct {
-	in             Inputs
-	refs           *references.Service
-	reader         *history.Service
-	access         sessionapp.BindingLookup
-	previewPolicy  *preview.Policy
-	previewStarted atomic.Bool
-	bindings       *Bindings
-	sessions       *sessionapp.Service
-	manager        *gateway.Manager
-	residents      changesapi.Workspaces
+	in        Inputs
+	refs      *references.Service
+	reader    *history.Service
+	access    sessionapp.BindingLookup
+	bindings  *Bindings
+	sessions  *sessionapp.Service
+	manager   *gateway.Manager
+	residents changesapi.Workspaces
 }
 
 func (o Outputs) Connect(b Bindings) error {
