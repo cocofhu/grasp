@@ -32,7 +32,11 @@ func TestCompiledSSHGatewaySelection(t *testing.T) {
 	services, _ := openConfiguredServices(t, cfg)
 	core, err := startInstallationServices(t.Context(), cfg, services)
 	if core != nil {
-		defer core.close(context.Background())
+		t.Cleanup(func() {
+			if err := core.close(context.WithoutCancel(t.Context())); err != nil {
+				t.Error(err)
+			}
+		})
 	}
 	if plugintest.Selected("ssh-gateway") {
 		if err == nil || !strings.Contains(err.Error(), "plugins.ssh-gateway.listen") {
@@ -48,13 +52,64 @@ func TestCompiledSSHGatewaySelection(t *testing.T) {
 func TestSSHGatewayEndToEndThroughSandboxService(t *testing.T) {
 	plugintest.Requires(t, "ssh-gateway")
 	cfg := compiledServiceConfig(t)
+	gw := startCompiledSSHGateway(t, cfg)
+	keys := gw.core.Identity.Service.SSHKeys
+
+	cli := gw.connect(t)
+	if err := keys.Delete(t.Context(), "alice", gw.keyID); err != nil {
+		t.Fatal(err)
+	}
+	gw.assertDisconnected(t, cli, "key revocation")
+	gw.assertDenied(t, "deleted key reconnected")
+
+	if _, err := keys.Add(t.Context(), "alice", "laptop", gw.publicKey); err != nil {
+		t.Fatal(err)
+	}
+	live := &config.Config{}
+	if err := yaml.Unmarshal([]byte(gw.section+"    admins_only: true\n"), live); err != nil {
+		t.Fatal(err)
+	}
+	config.StoreConfig(live)
+	gw.assertDenied(t, "live admin restriction ignored")
+	config.StoreConfig(cfg)
+
+	cli = gw.connect(t)
+	if _, err := cli.NewSession(); err != nil {
+		t.Fatal(err)
+	}
+	gw.stop(t)
+	if gw.core.Http.Handlers.SSHGateway.Info() != nil || gw.project.sandboxes.ExternalSessions(gw.sandboxID) != 0 {
+		t.Fatal("stop returned before unpublishing and releasing SSH")
+	}
+	gw.assertDisconnected(t, cli, "shutdown")
+	if conn, err := net.DialTimeout("tcp", gw.addr, time.Second); err == nil {
+		_ = conn.Close()
+		t.Fatal("stopped listener still accepts connections")
+	}
+}
+
+type compiledSSHGateway struct {
+	core      *installationServices
+	project   *projectServices
+	sandboxID uint
+	addr      string
+	section   string
+	client    *ssh.ClientConfig
+	keyID     uint
+	publicKey string
+}
+
+func startCompiledSSHGateway(t *testing.T, cfg *config.Config) *compiledSSHGateway {
+	t.Helper()
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
 	}
 	addr := ln.Addr().String()
 	port := ln.Addr().(*net.TCPAddr).Port
-	_ = ln.Close()
+	if err := ln.Close(); err != nil {
+		t.Fatal(err)
+	}
 	hostKey := objecttest.SSHKey(t)
 	data, err := os.ReadFile(hostKey)
 	if err != nil {
@@ -68,114 +123,121 @@ func TestSSHGatewayEndToEndThroughSandboxService(t *testing.T) {
 	if err := yaml.Unmarshal([]byte(section), cfg); err != nil {
 		t.Fatal(err)
 	}
-	defer config.StoreConfig(config.GetConfig())
+	previous := config.GetConfig()
+	t.Cleanup(func() { config.StoreConfig(previous) })
 	config.StoreConfig(cfg)
+
 	core := openPreviewInstallation(t, cfg)
-	fg := sandboxtest.New(t)
-	project := openPreviewTestProject(t, core, fg)
-	if _, err := core.Http.Router(project.httpRuntime(cfg, lifecycle.NewCoordinator(shutdownHTTPTimeout), core.Identity.Service.SSHKeys)); err != nil {
-		t.Fatal(err)
-	}
-	db := core.Storage.DB
-	row := sandboxschema.Sandbox{ProjectID: "project", ProjectOwner: "alice", Name: sandboxtest.LocalID("project-sandbox"), Status: sandboxstate.SandboxStatusRunning, Token: "project-token", SupportsACP: true}
-	if err := db.Create(&row).Error; err != nil {
-		t.Fatal(err)
-	}
-	fg.Seed(row.Name)
-	fg.SetEndpoints(row.Name, map[string]string{"session": "127.0.0.1:34567", "ssh": sandboxtest.StartEchoSSHD(t, &ssh.ServerConfig{NoClientAuth: true})})
-	authtest.SeedAccount(t, db, "alice", "fixture-password", false)
-	keys := core.Identity.Service.SSHKeys
-	_, priv, _ := ed25519.GenerateKey(rand.Reader)
-	signer, _ := ssh.NewSignerFromKey(priv)
-	line := string(ssh.MarshalAuthorizedKey(signer.PublicKey()))
-	stored, err := keys.Add(t.Context(), "alice", "laptop", line)
+	project, id := openSSHSandbox(t, core, cfg)
+	_, priv, err := ed25519.GenerateKey(rand.Reader)
 	if err != nil {
 		t.Fatal(err)
+	}
+	signer, err := ssh.NewSignerFromKey(priv)
+	if err != nil {
+		t.Fatal(err)
+	}
+	line := string(ssh.MarshalAuthorizedKey(signer.PublicKey()))
+	stored, err := core.Identity.Service.SSHKeys.Add(t.Context(), "alice", "laptop", line)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	gw := &compiledSSHGateway{
+		core: core, project: project, sandboxID: id, addr: addr, section: section, keyID: stored.ID, publicKey: line,
+		client: &ssh.ClientConfig{
+			User: fmt.Sprintf("sbx-%d", id), Auth: []ssh.AuthMethod{ssh.PublicKeys(signer)},
+			HostKeyCallback: ssh.FixedHostKey(host.PublicKey()), Timeout: 5 * time.Second,
+		},
 	}
 	if err := core.features.Start(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	stop := func() {
-		if err := core.features.Stop(context.Background()); err != nil {
-			t.Fatal(err)
-		}
-	}
-	t.Cleanup(stop)
-	gateway := core.Http.Handlers.SSHGateway
-	if info := gateway.Info(); info == nil || info.PublicPort != port || info.HostKeyFingerprint != ssh.FingerprintSHA256(host.PublicKey()) {
+	t.Cleanup(func() { gw.stop(t) })
+	if info := core.Http.Handlers.SSHGateway.Info(); info == nil || info.PublicPort != port || info.HostKeyFingerprint != ssh.FingerprintSHA256(host.PublicKey()) {
 		t.Fatalf("published endpoint: %+v", info)
 	}
-	dial := func() (*ssh.Client, error) {
-		return ssh.Dial("tcp", addr, &ssh.ClientConfig{
-			User: fmt.Sprintf("sbx-%d", row.ID), Auth: []ssh.AuthMethod{ssh.PublicKeys(signer)},
-			HostKeyCallback: ssh.FixedHostKey(host.PublicKey()), Timeout: 5 * time.Second,
-		})
-	}
-	connect := func() *ssh.Client {
-		t.Helper()
-		cli, err := dial()
-		if err != nil {
-			t.Fatal(err)
-		}
-		t.Cleanup(func() { _ = cli.Close() })
-		sess, err := cli.NewSession()
-		if err != nil {
-			t.Fatal(err)
-		}
-		out, err := sess.Output("uname -a")
-		if err != nil || string(out) != "sandbox:uname -a" {
-			t.Fatalf("exec through the gateway = %q %v", out, err)
-		}
-		sandboxtest.WaitFor(t, "external session", func() bool { return project.sandboxes.ExternalSessions(row.ID) == 1 })
-		return cli
-	}
-	disconnected := func(cli *ssh.Client, why string) {
-		t.Helper()
-		done := make(chan error, 1)
-		go func() { done <- cli.Wait() }()
-		select {
-		case <-done:
-		case <-time.After(5 * time.Second):
-			t.Fatalf("%s did not disconnect the IDE", why)
-		}
-		sandboxtest.WaitFor(t, "released", func() bool { return project.sandboxes.ExternalSessions(row.ID) == 0 })
-		persisted, err := project.sandboxes.Get(row.ID)
-		if err != nil || len(persisted.WorkspaceLeases.External) != 0 {
-			t.Fatalf("%s left an active lease: %v", why, err)
-		}
-	}
+	return gw
+}
 
-	cli := connect()
-	if err := keys.Delete(t.Context(), "alice", stored.ID); err != nil {
+func openSSHSandbox(t *testing.T, core *installationServices, cfg *config.Config) (*projectServices, uint) {
+	t.Helper()
+	fg := sandboxtest.New(t)
+	project := openPreviewTestProject(t, core, fg)
+	runtime := project.httpRuntime(cfg, lifecycle.NewCoordinator(shutdownHTTPTimeout), core.Identity.Service.SSHKeys)
+	if _, err := core.Http.Router(runtime); err != nil {
 		t.Fatal(err)
 	}
-	disconnected(cli, "key revocation")
-	if _, err := dial(); err == nil || !strings.Contains(err.Error(), "unable to authenticate") {
-		t.Fatalf("deleted key reconnected: %v", err)
+	db := core.Storage.DB
+	row := sandboxschema.Sandbox{
+		ProjectID: "project", ProjectOwner: "alice", Name: sandboxtest.LocalID("project-sandbox"),
+		Status: sandboxstate.SandboxStatusRunning, Token: "project-token", SupportsACP: true,
 	}
-	if _, err := keys.Add(t.Context(), "alice", "laptop", line); err != nil {
+	if err := db.Create(&row).Error; err != nil {
 		t.Fatal(err)
 	}
-	live := &config.Config{}
-	if err := yaml.Unmarshal([]byte(section+"    admins_only: true\n"), live); err != nil {
+	fg.Seed(row.Name)
+	fg.SetEndpoints(row.Name, map[string]string{
+		"session": "127.0.0.1:34567",
+		"ssh":     sandboxtest.StartEchoSSHD(t, &ssh.ServerConfig{NoClientAuth: true}),
+	})
+	authtest.SeedAccount(t, db, "alice", "fixture-password", false)
+	return project, row.ID
+}
+
+func (gw *compiledSSHGateway) stop(t *testing.T) {
+	t.Helper()
+	if err := gw.core.features.Stop(context.WithoutCancel(t.Context())); err != nil {
 		t.Fatal(err)
 	}
-	config.StoreConfig(live)
-	if _, err := dial(); err == nil || !strings.Contains(err.Error(), "unable to authenticate") {
-		t.Fatalf("live admin restriction ignored: %v", err)
-	}
-	config.StoreConfig(cfg)
-	cli = connect()
-	if _, err := cli.NewSession(); err != nil {
+}
+
+func (gw *compiledSSHGateway) connect(t *testing.T) *ssh.Client {
+	t.Helper()
+	cli, err := ssh.Dial("tcp", gw.addr, gw.client)
+	if err != nil {
 		t.Fatal(err)
 	}
-	stop()
-	if gateway.Info() != nil || project.sandboxes.ExternalSessions(row.ID) != 0 {
-		t.Fatal("stop returned before unpublishing and releasing SSH")
+	t.Cleanup(func() { _ = cli.Close() })
+	sess, err := cli.NewSession()
+	if err != nil {
+		t.Fatal(err)
 	}
-	disconnected(cli, "shutdown")
-	if conn, err := net.DialTimeout("tcp", addr, time.Second); err == nil {
-		_ = conn.Close()
-		t.Fatal("stopped listener still accepts connections")
+	out, err := sess.Output("uname -a")
+	if err != nil || string(out) != "sandbox:uname -a" {
+		t.Fatalf("exec through the gateway = %q %v", out, err)
+	}
+	sandboxtest.WaitFor(t, "external session", func() bool { return gw.project.sandboxes.ExternalSessions(gw.sandboxID) == 1 })
+	return cli
+}
+
+func (gw *compiledSSHGateway) assertDenied(t *testing.T, why string) {
+	t.Helper()
+	cli, err := ssh.Dial("tcp", gw.addr, gw.client)
+	if err == nil {
+		_ = cli.Close()
+		t.Fatal(why)
+	}
+	if !strings.Contains(err.Error(), "unable to authenticate") {
+		t.Fatalf("%s: %v", why, err)
+	}
+}
+
+func (gw *compiledSSHGateway) assertDisconnected(t *testing.T, cli *ssh.Client, why string) {
+	t.Helper()
+	done := make(chan struct{})
+	go func() {
+		_ = cli.Wait()
+		close(done)
+	}()
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatalf("%s did not disconnect the IDE", why)
+	}
+	sandboxtest.WaitFor(t, "released", func() bool { return gw.project.sandboxes.ExternalSessions(gw.sandboxID) == 0 })
+	persisted, err := gw.project.sandboxes.Get(gw.sandboxID)
+	if err != nil || len(persisted.WorkspaceLeases.External) != 0 {
+		t.Fatalf("%s left an active lease: %v", why, err)
 	}
 }
