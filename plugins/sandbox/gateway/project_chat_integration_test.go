@@ -238,13 +238,13 @@ func liveRunner(t *testing.T) *GatewayClient {
 	return gw
 }
 
-func liveOptions(t *testing.T) ManagerOptions {
+func liveOptions(t *testing.T, name string) ManagerOptions {
 	t.Helper()
 	bundle := os.Getenv("GRASP_RUNTIME_BUNDLE")
 	if bundle == "" {
 		t.Fatal("GRASP_RUNTIME_BUNDLE must point to the built sandbox-runtime.tgz")
 	}
-	store := NewBundleStore()
+	store := testBundles(t, name)
 	listen := strings.TrimSpace(os.Getenv("GRASP_LIVE_INJECT_LISTEN"))
 	if listen == "" {
 		listen = "0.0.0.0:0"
@@ -255,7 +255,7 @@ func liveOptions(t *testing.T) ManagerOptions {
 	}
 	mux := http.NewServeMux()
 	mux.HandleFunc("/sandbox-inject/", func(w http.ResponseWriter, r *http.Request) {
-		store.ServeHTTP(w, r, strings.TrimPrefix(r.URL.Path, "/sandbox-inject/"))
+		BundleHandler{Store: store}.ServeHTTP(w, r, strings.TrimPrefix(r.URL.Path, "/sandbox-inject/"))
 	})
 	srv := &http.Server{Handler: mux, ReadHeaderTimeout: 5 * time.Second}
 	go func() { _ = srv.Serve(ln) }()
@@ -272,10 +272,11 @@ func liveOptions(t *testing.T) ManagerOptions {
 
 func startRunnerProject(t *testing.T, ctx context.Context) *Sandbox {
 	t.Helper()
-	m := NewManager(liveRunner(t), liveOptions(t))
+	name := NewContainerName()
+	m := NewManager(liveRunner(t), liveOptions(t, name))
 	env := map[string]string{"SKIP_INNER_DOCKER": "1"}
 	ApplyPasswords(env, rand.Text())
-	sb, err := m.Create(ctx, Spec{Name: NewContainerName(), Env: env, Resources: &GWResources{CPUCores: 2, MemoryMB: 4096, DiskGi: 25}}.ForProject())
+	sb, err := m.Create(ctx, Spec{Name: name, Env: env, Resources: &GWResources{CPUCores: 2, MemoryMB: 4096, DiskGi: 25}}.ForProject())
 	if err != nil {
 		t.Fatal(err)
 	}

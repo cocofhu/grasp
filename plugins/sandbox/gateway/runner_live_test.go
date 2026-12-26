@@ -20,7 +20,8 @@ func TestLiveRunnerCreate(t *testing.T) {
 		model = "cursor-grok-4.5-high-fast"
 	}
 
-	opts := liveOptions(t)
+	name := "runner-live-" + time.Now().Format("150405")
+	opts := liveOptions(t, name)
 	opts.SyncConfigHome = true
 	opts.CreateTimeout = 20 * time.Minute
 	m := NewManager(gw, opts)
@@ -41,7 +42,7 @@ func TestLiveRunnerCreate(t *testing.T) {
 	}
 
 	sb, err := m.Create(ctx, Spec{
-		Name:      "runner-live-" + time.Now().Format("150405"),
+		Name:      name,
 		Env:       env,
 		Resources: &GWResources{CPUCores: 2, MemoryMB: 4096, DiskGi: 25},
 	})

@@ -14,6 +14,7 @@ import (
 	"github.com/google/uuid"
 	"gorm.io/gorm"
 
+	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/plugintest"
 	apperr "github.com/cocofhu/grasp/kernel/errors"
 	conversationopsapi "github.com/cocofhu/grasp/plugins/agent-loop/execution/api"
@@ -39,6 +40,7 @@ import (
 	"github.com/cocofhu/grasp/plugins/projects/workspaces/api/worktree"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway/sandboxtest"
+	sandboxrecords "github.com/cocofhu/grasp/plugins/sandbox/records/api/storage"
 	sandboxschema "github.com/cocofhu/grasp/plugins/sandbox/records/schema"
 	"github.com/cocofhu/grasp/plugins/storage/blob"
 	"github.com/cocofhu/grasp/plugins/usage/api/tokens"
@@ -119,7 +121,7 @@ func newConversationFixtureWithManager(t *testing.T, acpPort, maxConversation in
 	fg.ACPPort = acpPort
 	if makeManager == nil {
 		makeManager = func(fg *sandboxtest.FakeGateway) *gateway.Manager {
-			return gateway.NewManager(fg.Client(), gateway.ManagerOptions{Executor: fg.Commands.Run, InstallationID: sandboxtest.InstallationID, WorkspaceDir: "/root/workspace", InjectStore: gateway.NewBundleStore(), InjectAdvertise: func() string { return "http://mcp.local" }})
+			return gateway.NewManager(fg.Client(), gateway.ManagerOptions{Executor: fg.Commands.Run, InstallationID: sandboxtest.InstallationID, WorkspaceDir: "/root/workspace", InjectStore: sandboxrecords.NewBundles(db, databasetest.S3Bucket(t)), InjectAdvertise: func() string { return "http://mcp.local" }})
 		}
 	}
 	mgr := makeManager(fg)

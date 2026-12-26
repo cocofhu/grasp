@@ -186,8 +186,8 @@ func (e *opError) Error() string {
 
 func (e *opError) Unwrap() error { return e.cause }
 
-// Create atomically claims a small marker. A lost reply can be reconciled
-// by reading the marker. It is never overwritten or removed on rollback.
+// Create writes an absent key in a single conditional PUT. An existing key
+// or a lost reply can be reconciled by reading the committed object.
 func (s *S3) Create(ctx context.Context, key string, value []byte) error {
 	physical, err := s.key(key)
 	if err != nil {

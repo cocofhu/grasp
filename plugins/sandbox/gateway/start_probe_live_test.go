@@ -13,14 +13,15 @@ import (
 
 func TestLiveStartWithPasswordsAndInject(t *testing.T) {
 	gw := liveRunner(t)
-	store := NewBundleStore()
+	name := NewContainerName()
+	store := testBundles(t, name)
 	ln, err := net.Listen("tcp", "0.0.0.0:0")
 	if err != nil {
 		t.Fatal(err)
 	}
 	mux := http.NewServeMux()
 	mux.HandleFunc("/sandbox-inject/", func(w http.ResponseWriter, r *http.Request) {
-		store.ServeHTTP(w, r, strings.TrimPrefix(r.URL.Path, "/sandbox-inject/"))
+		BundleHandler{Store: store}.ServeHTTP(w, r, strings.TrimPrefix(r.URL.Path, "/sandbox-inject/"))
 	})
 	srv := &http.Server{Handler: mux}
 	go srv.Serve(ln)
@@ -49,7 +50,7 @@ func TestLiveStartWithPasswordsAndInject(t *testing.T) {
 	ApplyPasswords(env, "probe-token-xyz")
 	t0 := time.Now()
 	sb, err := m.Create(ctx, Spec{
-		Name: NewContainerName(), ConfigHome: home, ConfigRoot: "/root/.cursor", Env: env,
+		Name: name, ConfigHome: home, ConfigRoot: "/root/.cursor", Env: env,
 	})
 	if err != nil {
 		t.Fatalf("Create: %v", err)

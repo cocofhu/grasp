@@ -20,9 +20,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/link"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway/sandboxtest"
+	sandboxrecords "github.com/cocofhu/grasp/plugins/sandbox/records/api/storage"
 	"github.com/cocofhu/grasp/plugins/sandbox/settings"
 )
 
@@ -131,11 +133,12 @@ func TestAuthorizedProjectPools(t *testing.T) {
 	defer public.Close()
 	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
 	defer cancel()
+	db := newTestDB(t)
 	mgr := gateway.NewManager(g, gateway.ManagerOptions{
 		InstallationID: sandboxtest.InstallationID, CreateTimeout: 10 * time.Second,
-		InjectStore: gateway.NewBundleStore(), InjectAdvertise: func() string { return public.URL },
+		InjectStore: sandboxrecords.NewBundles(db, databasetest.S3Bucket(t)), InjectAdvertise: func() string { return public.URL },
 	})
-	svc := New(sandboxtest.ResidentStores(newTestDB(t)), mgr, nil, nil, Options{BridgeReady: bridgeAlwaysReady}, nil)
+	svc := New(sandboxtest.ResidentStores(db), mgr, nil, nil, Options{BridgeReady: bridgeAlwaysReady}, nil)
 	names := startPoolProjects(t, ctx, svc, public.URL, e2b, k8s)
 	checkProjectPoolBindings(t, ctx, mgr, names, k8s, e2b)
 

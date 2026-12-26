@@ -36,7 +36,7 @@ func TestLaunchAgainstGateway(t *testing.T) {
 		timeout = time.Nanosecond
 	}
 	manager := NewManager(client, ManagerOptions{InstallationID: testInstallationID, CreateTimeout: timeout})
-	guest, err := manager.launchGuest(t.Context(), "ordinary", GWCreateRequest{}, nil)
+	guest, err := manager.launchGuest(t.Context(), "ordinary", GWCreateRequest{}, "")
 	if cancel {
 		if guest != nil || err == nil || !strings.Contains(err.Error(), "not running after") || !strings.Contains(err.Error(), "status=creating") {
 			t.Fatal("expected timeout while creating", err)

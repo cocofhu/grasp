@@ -25,6 +25,7 @@ type Outputs struct {
 	MaxFileBytes int64              `cap:"storage.max-file-bytes"`
 	Blobs        blob.Store
 	Backups      objectstore.Store
+	Bootstrap    objectstore.ImmutableBucket
 }
 
 func Register(env registry.Env, in Inputs) (Outputs, error) {
@@ -35,5 +36,5 @@ func Register(env registry.Env, in Inputs) (Outputs, error) {
 	if err != nil {
 		return Outputs{}, err
 	}
-	return Outputs{Ping: s.Ping, Service: s, DB: s.DB, UsageBucket: s.Usage, MaxFileBytes: in.Config.Storage.MaxFileBytes, Blobs: s.Blobs, Backups: s.Backups}, nil
+	return Outputs{Ping: s.Ping, Service: s, DB: s.DB, UsageBucket: s.Usage, MaxFileBytes: in.Config.Storage.MaxFileBytes, Blobs: s.Blobs, Backups: s.Backups, Bootstrap: s.Bootstrap}, nil
 }

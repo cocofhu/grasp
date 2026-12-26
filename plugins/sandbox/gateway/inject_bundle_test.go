@@ -49,22 +49,23 @@ func TestPackConfigHomeTarGz(t *testing.T) {
 }
 
 func TestBundleStoreAuth(t *testing.T) {
-	s := NewBundleStore()
-	id, token := s.Put([]byte("hello-tgz"), DefaultInjectBundleTTL)
+	s := testBundles(t, "fixture")
+	set := s.publish(t, DefaultInjectBundleTTL, []byte("hello-tgz"))
+	id, token := set.Refs[0], set.Token
 	if id == "" || token == "" {
 		t.Fatal("empty id/token")
 	}
-	if _, ok := s.Get(id, "wrong"); ok {
+	if _, err := s.Read(t.Context(), id, "wrong"); err == nil {
 		t.Fatal("wrong token accepted")
 	}
-	data, ok := s.Get(id+".tgz", token)
-	if !ok || string(data) != "hello-tgz" {
-		t.Fatalf("get = %q ok=%v", data, ok)
+	data, err := s.Read(t.Context(), id, token)
+	if err != nil || string(data) != "hello-tgz" {
+		t.Fatalf("get = %q err=%v", data, err)
 	}
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("/sandbox-inject/", func(w http.ResponseWriter, r *http.Request) {
-		s.ServeHTTP(w, r, strings.TrimPrefix(r.URL.Path, "/sandbox-inject/"))
+		BundleHandler{Store: s}.ServeHTTP(w, r, strings.TrimPrefix(r.URL.Path, "/sandbox-inject/"))
 	})
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
@@ -88,7 +89,7 @@ func TestBundleStoreAuth(t *testing.T) {
 func TestManagerCreateUsesSANDBOXInject(t *testing.T) {
 
 	gw, fg := newInlineGW(t)
-	store := NewBundleStore()
+	store := testBundles(t, "grasp-sb-inj")
 	m := NewManager(gw, ManagerOptions{
 		InstallationID:  testInstallationID,
 		WorkspaceDir:    "/root/workspace",
@@ -154,7 +155,7 @@ func TestManagerCreateUsesSANDBOXInject(t *testing.T) {
 func TestManagerCreateGitCatalogAndConfigMultiInject(t *testing.T) {
 
 	gw, fg := newInlineGW(t)
-	store := NewBundleStore()
+	store := testBundles(t, "grasp-sb-ssh")
 	m := NewManager(gw, ManagerOptions{
 		InstallationID:  testInstallationID,
 		WorkspaceDir:    "/root/workspace",

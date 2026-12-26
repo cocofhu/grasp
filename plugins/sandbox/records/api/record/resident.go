@@ -105,6 +105,8 @@ type RecoveryPoint struct {
 // WorkspaceLeases belongs to one resident. Multiple project operations may
 // run together, but none can overlap the save and release of their guest.
 type WorkspaceLeases struct {
+	// Bootstrap grants authorize downloads only. They never block a writer.
+	Bundles map[string]BundleGrant `json:"bundles,omitempty"`
 	// External connections block automatic reclaim only. Explicit stops
 	// can still take the writer while an IDE is connected.
 	External      map[string]time.Time `json:"external,omitempty"`
