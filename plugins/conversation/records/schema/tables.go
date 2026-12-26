@@ -9,10 +9,10 @@ import (
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/chatref"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/message"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
-	"github.com/cocofhu/grasp/plugins/identity/usage/api/tokens"
 	"github.com/cocofhu/grasp/plugins/projects/repositories/api/reporef"
 	workspaceapi "github.com/cocofhu/grasp/plugins/projects/workspaces/api/workspace"
 	"github.com/cocofhu/grasp/plugins/storage/blob"
+	"github.com/cocofhu/grasp/plugins/usage/api/tokens"
 )
 
 // ConversationCreationKey binds an owner-scoped request digest to a random session ID.

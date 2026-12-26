@@ -1,0 +1,13 @@
+{
+  "modules": {
+    "tokenledger": {
+      "dir": ".",
+      "layer": "domain",
+      "context": "平台通用",
+      "summary": "Token 用量账本与汇总"
+    }
+  },
+  "packages": {
+    "ledgertest": "testkit"
+  }
+}

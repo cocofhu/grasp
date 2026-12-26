@@ -22,11 +22,10 @@ func (s storage) Database() *gorm.DB { return s.db }
 func TestAccountMutationRequiresAudit(t *testing.T) {
 	db := databasetest.TemporarySQLite(t)
 	cfg := &config.Config{}
-	service, err := identity.New(t.Context(), func() *config.Config { return cfg }, databasetest.Bucket(t.TempDir()), storage{db})
+	service, err := identity.New(t.Context(), func() *config.Config { return cfg }, storage{db})
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer func() { _ = service.Close(t.Context()) }()
 	auth := service.Auth.Ports
 	code, err := auth.Installation.IssueSetupCode(t.Context())
 	if err != nil {

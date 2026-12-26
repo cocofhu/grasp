@@ -5,7 +5,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/cocofhu/grasp/plugins/identity/usage/api/tokens"
+	"github.com/cocofhu/grasp/plugins/usage/api/tokens"
 )
 
 // Live and recorded events use the same operation envelope.

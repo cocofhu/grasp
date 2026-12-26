@@ -1,5 +1,5 @@
 # Declaration order can differ from the resolved provider order.
-plugins: [storage, code-hosting, identity, conversation, agent, agent-loop, sandbox, projects, reference, artifact, preview-expose, mcp, http, page-harness]
+plugins: [storage, code-hosting, identity, usage, conversation, agent, agent-loop, sandbox, projects, reference, artifact, preview-expose, mcp, http, page-harness]
 parts:
   reference: [conversation, artifact]
 codingTools: [codex]

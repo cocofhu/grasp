@@ -326,7 +326,7 @@ badge outage. There is no coverage SaaS.
 ## Contributing under the module architecture
 
 The server compiles the plugins selected by a product profile into one binary.
-[`profiles/full.yaml`](profiles/full.yaml) selects all 17 plugins. Each plugin
+[`profiles/full.yaml`](profiles/full.yaml) selects all 18 plugins. Each plugin
 has a `README.md`, a `plugin.yaml` manifest, an `architecture.json` module map
 and a `plugin.go` entry point. Declare external dependencies in `Inputs` and
 publish the capabilities other plugins can use in `Outputs`. The generator

@@ -11,8 +11,8 @@ import (
 	"github.com/cocofhu/grasp/plugins/identity/installation"
 	installationapi "github.com/cocofhu/grasp/plugins/identity/installation/api"
 	"github.com/cocofhu/grasp/plugins/identity/installation/installationtest"
-	"github.com/cocofhu/grasp/plugins/identity/usage/api/tokens"
-	"github.com/cocofhu/grasp/plugins/identity/usage/ledgertest"
+	"github.com/cocofhu/grasp/plugins/usage/api/tokens"
+	"github.com/cocofhu/grasp/plugins/usage/ledgertest"
 )
 
 func TestGlobalTokenStatsEmpty(t *testing.T) {

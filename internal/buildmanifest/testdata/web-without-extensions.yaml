@@ -1,1 +1,1 @@
-plugins: [storage, code-hosting, identity, conversation, agent, agent-loop, sandbox, projects, preview-expose, mcp, http, artifact, web]
+plugins: [storage, code-hosting, identity, usage, conversation, agent, agent-loop, sandbox, projects, preview-expose, mcp, http, artifact, web]

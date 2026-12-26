@@ -13,7 +13,7 @@ import (
 	"github.com/cocofhu/grasp/plugins/conversation/records/api"
 	records "github.com/cocofhu/grasp/plugins/conversation/records/api/storage"
 	"github.com/cocofhu/grasp/plugins/conversation/reporting"
-	ledgerqueries "github.com/cocofhu/grasp/plugins/identity/usage/api/queries"
+	ledgerqueries "github.com/cocofhu/grasp/plugins/usage/api/queries"
 )
 
 type Inputs struct {

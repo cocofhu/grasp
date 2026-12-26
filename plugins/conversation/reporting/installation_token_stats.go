@@ -9,7 +9,7 @@ import (
 
 	"github.com/cocofhu/grasp/plugins/conversation/api/statstime"
 	pricingconfig "github.com/cocofhu/grasp/plugins/identity/installation/api/pricing"
-	"github.com/cocofhu/grasp/plugins/identity/usage/api/tokens"
+	"github.com/cocofhu/grasp/plugins/usage/api/tokens"
 )
 
 // Token-stats window presets and errors.

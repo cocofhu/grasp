@@ -50,7 +50,8 @@ sandbox-gateway/                  独立发布的 Runner、Runtime 和连接协�
 | --- | --- |
 | [storage](../../plugins/storage/README.md) | 数据库连接池、初始化、消息负载、附件和恢复点 |
 | [code-hosting](../../plugins/code-hosting/README.md) | GitHub 和 GitLab 仓库地址、凭据范围及 GitHub API 地址 |
-| [identity](../../plugins/identity/README.md) | 安装标识、账户权限、审计、用量和分享 |
+| [identity](../../plugins/identity/README.md) | 安装标识、账户权限、审计和分享 |
+| [usage](../../plugins/usage/README.md) | Token 用量账本、S3 报告和启动重放 |
 | [agent](../../plugins/agent/README.md) | Agent 目录、凭据、模型绑定与工具授权 |
 | [projects](../../plugins/projects/README.md) | 仓库、项目、多仓工作区与独立快照 |
 | [sandbox](../../plugins/sandbox/README.md) | 共享沙箱、网关、运行时和恢复 |
@@ -72,10 +73,10 @@ sandbox-gateway/                  独立发布的 Runner、Runtime 和连接协�
 
 | Profile | 插件数 | MCP 工具绑定 | Web | 引用来源 | 工作区改动 | Redis 支持 |
 | --- | ---: | ---: | --- | --- | --- | --- |
-| full | 17 | 15 | 有 | 会话、产物、GitHub | 有 | 可选 |
-| headless | 16 | 15 | 无 | 会话、产物、GitHub | 有 | 可选 |
-| development | 16 | 15 | 有 | 会话、产物 | 有 | 无 |
-| minimal | 12 | 6 | 无 | 无 | 无 | 无 |
+| full | 18 | 15 | 有 | 会话、产物、GitHub | 有 | 可选 |
+| headless | 17 | 15 | 无 | 会话、产物、GitHub | 有 | 可选 |
+| development | 17 | 15 | 有 | 会话、产物 | 有 | 无 |
+| minimal | 13 | 6 | 无 | 无 | 无 | 无 |
 
 四个产品默认包含 [Page Harness](../../plugins/page-harness/README.md)，它与 Web 可以独立裁剪。[无工具栏的测试清单](../../cmd/gen-plugins/testdata/without-page-harness.yaml) 保留 Web 和预览代理。生成器同步更新路由、产品 OpenAPI 和 `web/src/plugins/selection.generated.ts`。前端按同一选择决定是否发布脚本和申请聊天抽屉票据。
 
@@ -102,7 +103,7 @@ python3 scripts/build-profile.py minimal --output /tmp/grasp-minimal --verify --
 
 发布脚本只复制 Git 已跟踪的文件。新增文件应先加入索引。每次构建使用私有工作目录，先生成代码并核对路由、声明和授权，再物理删除未选择的插件及来源，检查 `go list -deps` 并重新构建和测试。带 Web 的冒烟测试需要在仓库的 `web` 安装 Playwright 及 Chromium。输出含 `grasp`、`profile.json`、`openapi.json`、`packages.txt`，带 Web 的产品还含 `web/dist`。清单记录文件 SHA-256 和产品契约标识。
 
-[只含 Core 的测试清单](../../cmd/gen-plugins/testdata/core-only.yaml) 从 `minimal` 去掉 `page-harness`，保留 11 个插件。启动 Docker 后，在仓库根目录运行以下命令。脚本使用独立的 PostgreSQL 16 容器和本地模拟的 S3 服务，无需修改工作树或 Git 索引。
+[只含 Core 的测试清单](../../cmd/gen-plugins/testdata/core-only.yaml) 从 `minimal` 去掉 `page-harness`，保留 12 个插件。启动 Docker 后，在仓库根目录运行以下命令。脚本使用独立的 PostgreSQL 16 容器和本地模拟的 S3 服务，无需修改工作树或 Git 索引。
 
 ```bash
 work="$(mktemp -d)"
@@ -123,7 +124,7 @@ PATH="$work/venv/bin:$PATH" python3 scripts/build-profile.py core-only --output 
 
 [构建脚本](../../scripts/build-profile.py) 和镜像构建使用 `gen-plugins -schema-dir` 在私有目录暂存 SQLite、MySQL、PostgreSQL 的表定义。选择范围来自插件清单的 `tables` 和安装表 `grasp_bootstrap`。每张表按审核过的快照整块复制，缺少定义或重复声明会阻止构建。仓库保留三份完整快照。直接运行 `go build` 时仍使用仓库快照，启动时按注册的模型筛选并校验。
 
-路由顺序规范化后，生成器为 `f9aa97292` 的四份标准产品保留原安装标识。只有完整契约一致才会命中这些标识。此前的自定义构建只持久化了摘要，无法从中还原路由集合。重新构建前应比对新旧 `profile.json` 的 `ProductID`，不同标识仍会拒绝共用数据库。
+四种标准产品都包含必需的 Usage 插件，各自的 `ProductID` 已随插件清单更新。使用所选产品初始化空库。节点会拒绝共用其他产品标识的数据库，即使两者的表结构相同。
 
 | 清单项 | 用法 |
 | --- | --- |

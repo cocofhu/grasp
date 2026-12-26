@@ -50,7 +50,7 @@ linters:
             - "${config-path}/plugins/conversation/records/api/message/*.go"
             - "${config-path}/plugins/conversation/records/api/chatref/*.go"
             - "${config-path}/plugins/conversation/records/api/attachments/*.go"
-            - "${config-path}/plugins/identity/usage/api/tokens/*.go"
+            - "${config-path}/plugins/usage/api/tokens/*.go"
             - "${config-path}/plugins/mcp/api/preview/*.go"
             - "${config-path}/plugins/sandbox/records/api/sandboxstate/*.go"
             - "${config-path}/plugins/agent/opencodecatalog/*.go"
@@ -67,7 +67,7 @@ linters:
             - "${config-path}/plugins/http/internal/version/*.go"
             - "${config-path}/plugins/projects/workspaces/api/worktree/*.go"
           allow:
-            - github.com/cocofhu/grasp/plugins/identity/usage/api/tokens$
+            - github.com/cocofhu/grasp/plugins/usage/api/tokens$
           deny:
             - pkg: github.com/cocofhu/grasp/internal/auth
               desc: Platform code cannot depend on the identity module.
@@ -95,7 +95,7 @@ linters:
               desc: Platform code cannot depend on domain or application services.
             - pkg: github.com/cocofhu/grasp/plugins/sandbox/ssh
               desc: Platform code cannot depend on the SSH entry point.
-            - pkg: github.com/cocofhu/grasp/plugins/identity/usage
+            - pkg: github.com/cocofhu/grasp/plugins/usage
               desc: Platform code cannot depend on the tokenledger module.
             - pkg: github.com/cocofhu/grasp/plugins/workspace-changes
               desc: Platform code cannot depend on the changes module.

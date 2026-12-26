@@ -6,7 +6,7 @@ import (
 
 	"github.com/cocofhu/grasp/plugins/identity/audit/api/redact"
 	"github.com/cocofhu/grasp/plugins/identity/installation/api"
-	"github.com/cocofhu/grasp/plugins/identity/usage/api/tokens"
+	"github.com/cocofhu/grasp/plugins/usage/api/tokens"
 )
 
 // SecretMask is the placeholder returned for secret values on read and accepted

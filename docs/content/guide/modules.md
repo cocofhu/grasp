@@ -62,7 +62,7 @@ keywords: [模块, modules, 包, package, plugins, plugin.go, conversationops, r
 
 ## 服务端 {#server}
 
-服务端使用 Gin 处理 HTTP 请求，通过 GORM 访问数据库。[完整产品清单](https://github.com/cocofhu/grasp/blob/main/profiles/full.yaml) 选择了 17 个编译期插件。每个插件目录下都有开发说明 `README.md`、构建清单 `plugin.yaml`、模块归属表 `architecture.json` 和入口 `plugin.go`。
+服务端使用 Gin 处理 HTTP 请求，通过 GORM 访问数据库。[完整产品清单](https://github.com/cocofhu/grasp/blob/main/profiles/full.yaml) 选择了 18 个编译期插件。每个插件目录下都有开发说明 `README.md`、构建清单 `plugin.yaml`、模块归属表 `architecture.json` 和入口 `plugin.go`。
 
 `cmd/gen-plugins` 从产品清单读取插件和部件，检查各插件 `Inputs` 与 `Outputs` 的类型，生成按依赖顺序调用 `Register` 的 Go 代码。`cmd/grasp` 执行这些调用。例如 `preview-expose` 提供 `preview-expose.selector`，HTTP 和 MCP 使用同一个选择器处理预览域名。插件内的服务由插件自行构造。
 
@@ -98,7 +98,8 @@ keywords: [模块, modules, 包, package, plugins, plugin.go, conversationops, r
 
 | 目录 | 职责 |
 | --- | --- |
-| `identity` | 管理账户、认证、安装设置、审计、预览抽屉票据和 Token 用量账本。用量类型在 `identity/usage/api/tokens` |
+| `identity` | 管理账户、认证、安装设置、审计和预览抽屉票据 |
+| `usage` | 管理 Token 用量账本、S3 报告和启动重放。用量类型在 `usage/api/tokens` |
 | `agent` | 管理 Agent 目录、模型路由、凭据和工具授权。`agent/api/tool` 定义工具声明与调用类型 |
 | `projects` | 管理 Git 仓库设置、项目与多仓库工作区。`projects/workspaces/api/worktree` 定义签出、校验、合并、移除及快照接口 |
 | `conversation/records` | 保存会话和消息。`api/message`、`api/sessionstate`、`api/chatref` 和 `api/attachments` 分别定义消息、会话状态、引用和附件契约 |

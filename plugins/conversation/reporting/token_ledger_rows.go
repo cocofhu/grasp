@@ -5,9 +5,9 @@ import (
 	"errors"
 	"time"
 
-	ledgerapi "github.com/cocofhu/grasp/plugins/identity/usage/api"
-	ledgerqueries "github.com/cocofhu/grasp/plugins/identity/usage/api/queries"
-	"github.com/cocofhu/grasp/plugins/identity/usage/api/tokens"
+	ledgerapi "github.com/cocofhu/grasp/plugins/usage/api"
+	ledgerqueries "github.com/cocofhu/grasp/plugins/usage/api/queries"
+	"github.com/cocofhu/grasp/plugins/usage/api/tokens"
 )
 
 // ledgerRowFilter narrows the ledger scan before the reporting filters run.

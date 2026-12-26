@@ -3,6 +3,7 @@
 export const selectedPlugins: ReadonlySet<string> = new Set([
   'storage',
   'code-hosting',
+  'usage',
   'identity',
   'redis',
   'agent',

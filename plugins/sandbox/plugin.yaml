@@ -31,7 +31,7 @@ routes:
 web: true
 exports: [sandbox]
 imports: [code-hosting, preview-expose]
-requires: [storage, identity, conversation, agent, projects, mcp]
+requires: [storage, identity, usage, conversation, agent, projects, mcp]
 public: [api/errcodes, ssh, records/api, records/api/record, records/api/storage, manager, manager/resident, gateway, runtime, records/api/sandboxstate, settings]
 shared:
   - kernel/config

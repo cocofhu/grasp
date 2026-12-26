@@ -3,7 +3,7 @@ package pricing
 import (
 	"strings"
 
-	"github.com/cocofhu/grasp/plugins/identity/usage/api/tokens"
+	"github.com/cocofhu/grasp/plugins/usage/api/tokens"
 )
 
 // ResolveUnknownModelDisplayName leaves an unset alias empty for clients to localize.
