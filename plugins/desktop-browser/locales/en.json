@@ -21,8 +21,6 @@
         "reload": "Reload",
         "fullscreen": "Fullscreen",
         "exitFullscreen": "Exit fullscreen",
-        "inspect": "Pick to annotate",
-        "cancelInspect": "Cancel annotation",
         "takeOver": "Take over",
         "returnControl": "Return control",
         "controlBanner": "You are controlling this page. Select Return control when done.",

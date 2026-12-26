@@ -10,3 +10,5 @@
 - 将页面显示、取点和导航接口分组，控制台与沙箱管理接口分组，删除旧浏览器路径的接口长度豁免。
 - 合入 #1899 后，HTTP 同时保留可选的 `VNCPreview`、`Search` 和 `handlers.SessionArtifacts`。重新生成后，full 与无桌面产品仍为 210 和 204 条路由，Go 依赖分别为 900 和 878 个包。
 - 复审中拆分了连接测试的搭建、握手和读帧逻辑。按 CI 的 `profiles/minimal.yaml` 重新生成服务后，处理器测试验证桌面入口返回 404，未升级连接或触发桌面操作。共享的配置包和来源校验继续运行。Web 按 `web-without-extensions.yaml` 检查资源卡、控制台、沙箱链接与文案，独立的桌面组件测试使用插件自己的语言包。
+- HTML 预览和桌面面板共用 `common.htmlPreview` 的中英文取点按钮文案，桌面专用文案仍由插件提供。标签从内存和 `sessionStorage` 读取时均过滤不可用的浏览器和电脑标签。原先激活的桌面标签不可用时回到网格，保留日志、应用和产物标签。
+- 在移除桌面插件的产品源码中进入 `web/`，运行 `npx vitest run HtmlPreview.test.ts reactArtifactPreview.test.ts`。页面复现时执行 `npx vite --config vite.e2e.config.ts`，打开 `/artifacts-page-version.html?scenario=single`。分别用中文和英文点击两次取点按钮，检查文字、提示和按下状态。

@@ -21,8 +21,6 @@
         "reload": "刷新",
         "fullscreen": "全屏",
         "exitFullscreen": "退出全屏",
-        "inspect": "取点标注",
-        "cancelInspect": "取消标注",
         "takeOver": "接管",
         "returnControl": "交还",
         "controlBanner": "你正在操作这个页面，完成后点「交还」",

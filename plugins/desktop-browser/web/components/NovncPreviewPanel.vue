@@ -77,7 +77,7 @@ let previewWarnTimer: ReturnType<typeof setTimeout> | null = null
 const PREVIEW_STUCK_MS = 60_000
 const inspect = ref(false)
 const inspectToggleLabel = computed(() =>
-  t(inspect.value ? 'pages.appPreview.novnc.cancelInspect' : 'pages.appPreview.novnc.inspect'),
+  t(inspect.value ? 'common.htmlPreview.cancelInspect' : 'common.htmlPreview.inspect'),
 )
 /** Viewer has taken over mouse and keyboard; otherwise the desktop is watch-only. */
 const control = ref(false)

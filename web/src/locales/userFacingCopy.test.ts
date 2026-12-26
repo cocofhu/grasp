@@ -91,17 +91,16 @@ describe('user-facing copy remediation keys', () => {
     expect(en.global.t('pages.board.tokenStats.chat')).toBe('pages.board.tokenStats.chat')
   })
 
-  it('includes the annotation labels only in products with a desktop', () => {
+  it('keeps annotation labels available independently of the desktop controls', () => {
+    expect(zh.global.t('common.htmlPreview.inspect')).toBe('取点标注')
+    expect(zh.global.t('common.htmlPreview.cancelInspect')).toBe('取消标注')
+    expect(en.global.t('common.htmlPreview.inspect')).toBe('Pick to annotate')
+    expect(en.global.t('common.htmlPreview.cancelInspect')).toBe('Cancel annotation')
+    expect(zh.global.t('common.htmlPreview.cancelInspect')).not.toMatch(/取消取点/)
     if (!selectedPlugins.has('desktop-browser')) {
       expect(zhPages).not.toHaveProperty('pages.appPreview.novnc')
       expect(enPages).not.toHaveProperty('pages.appPreview.novnc')
-      return
     }
-    expect(zh.global.t('pages.appPreview.novnc.inspect')).toBe('取点标注')
-    expect(zh.global.t('pages.appPreview.novnc.cancelInspect')).toBe('取消标注')
-    expect(en.global.t('pages.appPreview.novnc.inspect')).toBe('Pick to annotate')
-    expect(en.global.t('pages.appPreview.novnc.cancelInspect')).toBe('Cancel annotation')
-    expect(zh.global.t('pages.appPreview.novnc.cancelInspect')).not.toMatch(/取消取点/)
   })
 
   it('zh-CN bundle avoids retired pipeline wording', () => {

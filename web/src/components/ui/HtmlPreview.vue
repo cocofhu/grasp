@@ -124,7 +124,7 @@ const heightStable = ref(false)
 const isFirstHeightConvergence = ref(true)
 const inspecting = ref(false)
 const inspectToggleLabel = computed(() =>
-  t(inspecting.value ? 'pages.appPreview.novnc.cancelInspect' : 'pages.appPreview.novnc.inspect'),
+  t(inspecting.value ? 'common.htmlPreview.cancelInspect' : 'common.htmlPreview.inspect'),
 )
 const instanceId = createInstanceId()
 let resizeTimeout: ReturnType<typeof setTimeout> | undefined
