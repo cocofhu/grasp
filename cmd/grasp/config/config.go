@@ -35,7 +35,6 @@ type Config struct {
 	Database DatabaseConfig       `yaml:"database"`
 	Engine   EngineConfig         `yaml:"engine"`
 	Sandbox  SandboxConfig        `yaml:"sandbox"`
-	Browser  BrowserConfig        `yaml:"browser"`
 	Auth     AuthConfig           `yaml:"auth"`
 	Security SecurityConfig       `yaml:"security"`
 	Storage  StorageConfig        `yaml:"storage"`
@@ -286,7 +285,6 @@ func setDefaults(c *Config) {
 	c.SandboxBackup.SetDefaults()
 	c.SSHGateway.SetDefaults()
 	c.Sandbox.SetDefaults()
-	c.Browser.SetDefaults()
 	if c.Server.MCPAdvertise == "" {
 		c.Server.MCPAdvertise = fmt.Sprintf("http://host.docker.internal:%d", c.Server.Port)
 	} else {

@@ -22,7 +22,6 @@ type SandboxBackupConfig = storage.SandboxBackupConfig
 type CodexLoginConfig = agent.CodexLoginConfig
 type GitHubConfig = agent.GitHubConfig
 type SecurityConfig = agent.SecurityConfig
-type BrowserConfig = execution.BrowserConfig
 type EngineConfig = execution.EngineConfig
 type SandboxConfig = sandbox.SandboxConfig
 type SSHGatewayConfig = sandbox.SSHGatewayConfig
@@ -44,9 +43,6 @@ const (
 func (c *Config) CodexRefreshLead() time.Duration   { return c.CodexLogin.CodexRefreshLead() }
 func (c *Config) CodexCheckInterval() time.Duration { return c.CodexLogin.CodexCheckInterval() }
 func (c *Config) CodexAuthBaseURL() string          { return c.CodexLogin.CodexAuthBaseURL() }
-func (c *Config) TabIdleTTL() time.Duration         { return c.Browser.TabIdleTTL() }
-func (c *Config) ContainerIdleTTL() time.Duration   { return c.Browser.ContainerIdleTTL() }
-func (c *Config) DesktopIdleTTL() time.Duration     { return c.Browser.DesktopIdleTTL() }
 func (c *Config) SandboxRuntimeBundle() string      { return c.Sandbox.SandboxRuntimeBundle() }
 func (c *Config) SandboxMemoryTrim() (time.Duration, time.Duration, int) {
 	return c.Sandbox.SandboxMemoryTrim()

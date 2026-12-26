@@ -4,8 +4,6 @@ description: Runner dispatch, handoff and reconciliation.
 server: true
 mount: true
 routes:
-  - GET /sandbox-vnc/:sandboxId/ws
-  - GET /sandbox-audio/:sandboxId/ws
   - GET /embed-api/conversations/:sessionId/chat
   - POST /embed-api/conversations/:sessionId/model
   - POST /embed-api/conversations/:sessionId/turns
@@ -44,7 +42,7 @@ schemas: [plugins/agent-loop/preview]
 tables:
   - preview_issues
   - session_preview_ports
-public: [api/errcodes, browser, codexlogin, execution, execution/api, execution/httpapi, execution/session, history, preview, preview/api, settings]
+public: [api/errcodes, codexlogin, execution, execution/api, execution/httpapi, execution/session, history, preview, preview/api, settings]
 shared:
   - kernel/config
   - kernel/lifecycle

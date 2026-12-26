@@ -4,8 +4,8 @@ import { defineComponent, h, nextTick, ref } from 'vue'
 import { mount, flushPromises } from '@vue/test-utils'
 
 const sandboxDesktop = vi.fn()
-vi.mock('@plugins/sandbox/web/contracts/client', () => ({
-  api: { sandboxDesktop: (...a: unknown[]) => sandboxDesktop(...a) },
+vi.mock('@/plugins/api/features', () => ({
+  getFeatures: () => ({ desktop: { status: (...a: unknown[]) => sandboxDesktop(...a) } }),
 }))
 
 import { DESKTOP_IMAGE_MAX_TRIES, DESKTOP_IMAGE_RETRY_MS, useDesktopImage } from './useDesktopImage'

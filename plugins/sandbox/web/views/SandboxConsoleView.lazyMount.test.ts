@@ -14,6 +14,7 @@ const apiMocks = vi.hoisted(() => ({
   getSandbox: vi.fn(),
   listSandboxes: vi.fn(),
   sandboxLog: vi.fn(),
+  hasDesktop: true,
   sandboxDesktop: vi.fn(async () => ({ mode: 'browser', shellReady: false, agentActive: false, holder: 'agent', apps: [] })),
   sandboxIdeUrl: (_id: number) => 'about:blank#ide',
   sandboxTerminalWsUrl: (id: number) => `wss://test.local/sandboxes/${id}/terminal`,
@@ -28,7 +29,6 @@ vi.mock('@plugins/sandbox/web/contracts/client', async () => {
       getSandbox: apiMocks.getSandbox,
       listSandboxes: apiMocks.listSandboxes,
       sandboxLog: apiMocks.sandboxLog,
-      sandboxDesktop: apiMocks.sandboxDesktop,
       sandboxIdeUrl: apiMocks.sandboxIdeUrl,
       sandboxTerminalWsUrl: apiMocks.sandboxTerminalWsUrl,
     },
@@ -72,12 +72,15 @@ vi.mock('@xterm/addon-fit', () => {
 
 vi.mock('@xterm/xterm/css/xterm.css', () => ({}))
 
-vi.mock('../contracts/NovncPreviewPanel.vue', () => ({
-  default: {
-    name: 'NovncPreviewPanel',
-    props: ['sandboxId', 'fill'],
-    template: '<div data-testid="novnc-stub" />',
-  },
+vi.mock('@/plugins/api/features', () => ({
+  getFeatures: () => ({ desktop: apiMocks.hasDesktop ? {
+    status: apiMocks.sandboxDesktop,
+    panel: {
+      name: 'NovncPreviewPanel',
+      props: ['sandboxId', 'fill'],
+      template: '<div data-testid="novnc-stub" />',
+    },
+  } : undefined }),
 }))
 
 import SandboxConsoleView from './SandboxConsoleView.vue'
@@ -234,6 +237,21 @@ describe('SandboxConsoleView IDE lazy mount', () => {
     vi.clearAllMocks()
     heldMetaResolve = null
     document.body.innerHTML = ''
+  })
+
+  it.each(['computer', 'novnc'])('ignores ?tab=%s and skips probes without the desktop plugin', async tab => {
+    apiMocks.hasDesktop = false
+    const wrapper = await mountConsole(tab)
+    try {
+      await flushPromises()
+      expect(wrapper.findAll('button').some(b => /浏览器|电脑/.test(b.text()))).toBe(false)
+      expect(wrapper.get('button[data-active="true"]').text()).toContain('终端')
+      expect(wrapper.find('[data-testid="novnc-stub"]').exists()).toBe(false)
+      expect(apiMocks.sandboxDesktop).not.toHaveBeenCalled()
+    } finally {
+      wrapper.unmount()
+      apiMocks.hasDesktop = true
+    }
   })
 
   it('default terminal tab does not mount IDE iframes', async () => {

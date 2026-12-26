@@ -8,7 +8,6 @@ import (
 	"github.com/cocofhu/grasp/cmd/grasp/config"
 	"github.com/cocofhu/grasp/kernel/lifecycle"
 	"github.com/cocofhu/grasp/kernel/registry"
-	"github.com/cocofhu/grasp/plugins/agent-loop/browser"
 	sessionapp "github.com/cocofhu/grasp/plugins/agent-loop/execution/session"
 	preview "github.com/cocofhu/grasp/plugins/agent-loop/preview"
 	"github.com/cocofhu/grasp/plugins/http/handlers"
@@ -60,10 +59,8 @@ type projectServices struct {
 	sessions    *sessionapp.Service
 	plugins     *registry.Host
 	sweeper     *resident.Sweeper
-	browser     *browser.Service
 	preview     *preview.Service
 	stopPreview func()
-	stopDesktop func()
 	closeOnce   sync.Once
 }
 
@@ -108,10 +105,6 @@ func startProjectServices(ctx, workers context.Context, core *installationServic
 	if err != nil {
 		return nil, fmt.Errorf("start preview: %w", err)
 	}
-	project.browser, project.stopDesktop, err = core.AgentLoop.Project.StartDesktop(manager)
-	if err != nil {
-		return nil, fmt.Errorf("start desktop: %w", err)
-	}
 	return project, nil
 }
 
@@ -121,7 +114,6 @@ func (project *projectServices) httpRuntime(cfg *config.Config, coord *lifecycle
 		Projects:        project.service,
 		Conversation:    project.sessions,
 		Preview:         project.preview,
-		Browser:         project.browser,
 		Shutdown:        coord,
 		Maintenance:     maintenanceHandler(coord, project.sessions.ActiveCount, project.sandboxes.PrepareInstallationMaintenance, project.sandboxes.CheckInstallationMaintenance),
 		PublicAdvertise: cfg.Server.PublicAdvertise,
@@ -134,9 +126,6 @@ func (project *projectServices) close() {
 	project.closeOnce.Do(func() {
 		if project.sessions != nil {
 			project.sessions.StopQueueEdits()
-		}
-		if project.stopDesktop != nil {
-			project.stopDesktop()
 		}
 		if project.stopPreview != nil {
 			project.stopPreview()

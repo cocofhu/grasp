@@ -9,6 +9,7 @@ import (
 	"github.com/cocofhu/grasp/kernel/registry"
 	pluginAgentLoop "github.com/cocofhu/grasp/plugins/agent-loop"
 	feature_artifact "github.com/cocofhu/grasp/plugins/artifact"
+	feature_desktop_browser "github.com/cocofhu/grasp/plugins/desktop-browser"
 	pluginHttp "github.com/cocofhu/grasp/plugins/http"
 	pluginMcp "github.com/cocofhu/grasp/plugins/mcp"
 	pluginPageHarness "github.com/cocofhu/grasp/plugins/page-harness"
@@ -55,6 +56,9 @@ func loadRuntime(host *registry.Host, boot config.Bootstrap, out services) (runt
 		if result.Mcp.Host == nil {
 			return fmt.Errorf("mcp.Outputs.Host is nil")
 		}
+		if result.Mcp.BindPreviewDesktop == nil {
+			return fmt.Errorf("mcp.Outputs.BindPreviewDesktop is nil")
+		}
 		result.Sandbox, err = registry.Register(host, "sandbox", pluginSandbox.Inputs{
 			Config:      boot.Sandbox,
 			DB:          out.Storage.DB,
@@ -86,6 +90,9 @@ func loadRuntime(host *registry.Host, boot config.Bootstrap, out services) (runt
 		if result.Sandbox.ConfigureGateway == nil {
 			return fmt.Errorf("sandbox.Outputs.ConfigureGateway is nil")
 		}
+		if result.Sandbox.Manager == nil {
+			return fmt.Errorf("sandbox.Outputs.Manager is nil")
+		}
 		if result.Sandbox.OpenResidents == nil {
 			return fmt.Errorf("sandbox.Outputs.OpenResidents is nil")
 		}
@@ -94,7 +101,6 @@ func loadRuntime(host *registry.Host, boot config.Bootstrap, out services) (runt
 		}
 		result.AgentLoop, err = registry.Register(host, "agent-loop", pluginAgentLoop.Inputs{
 			CodexLogin:          boot.CodexLogin,
-			Browser:             boot.Browser,
 			DB:                  out.Storage.DB,
 			MCP:                 result.Mcp.Host,
 			Blobs:               out.Storage.Blobs,
@@ -268,6 +274,17 @@ func loadFeatures(host *registry.Host, boot config.Bootstrap, out services, resu
 		if feature_workspace_changesOut.Observers == nil {
 			return fmt.Errorf("workspace-changes.Outputs.Observers is nil")
 		}
+		feature_desktop_browserIn := feature_desktop_browser.Inputs{
+			Manager: result.Sandbox.Manager,
+			Bind:    result.Mcp.BindPreviewDesktop,
+		}
+		feature_desktop_browserOut, err := registry.Register(host, "desktop-browser", feature_desktop_browserIn, feature_desktop_browser.Register)
+		if err != nil {
+			return err
+		}
+		if feature_desktop_browserOut.Browser == nil {
+			return fmt.Errorf("desktop-browser.Outputs.Browser is nil")
+		}
 		if err := result.Mcp.Connect(pluginMcp.Bindings{
 			SessionSource: result.AgentLoop.SessionSource,
 		}); err != nil {
@@ -281,9 +298,10 @@ func loadFeatures(host *registry.Host, boot config.Bootstrap, out services, resu
 			return fmt.Errorf("connect agent-loop: %w", err)
 		}
 		if err := result.Http.Connect(pluginHttp.Bindings{
-			Search:    feature_referenceOut.Search,
-			Artifacts: feature_artifactOut.Service,
-			Changes:   feature_workspace_changesOut.Observers,
+			VNCPreview: feature_desktop_browserOut.Browser,
+			Search:     feature_referenceOut.Search,
+			Artifacts:  feature_artifactOut.Service,
+			Changes:    feature_workspace_changesOut.Observers,
 		}); err != nil {
 			return fmt.Errorf("connect http: %w", err)
 		}
@@ -301,6 +319,7 @@ func loadFeatures(host *registry.Host, boot config.Bootstrap, out services, resu
 		routes.Agent.Catalog = out.Agent.Catalog
 		routes.Projects.Repositories = out.Projects.Repositories
 		routes.Conversation.PlatformStatus = out.Conversation.PlatformStatus
+		routes.DesktopBrowser.Browser = feature_desktop_browserOut.Browser
 		return nil
 	})
 }

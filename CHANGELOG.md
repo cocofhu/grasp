@@ -4,6 +4,8 @@ All notable public-release changes are documented here.
 
 ## Unreleased
 
+- 产品清单可独立选择 `desktop-browser`，桌面连接与空闲回收配置位于 `plugins.desktop-browser`。省略此插件时隐藏桌面入口，聊天和应用预览仍可使用。
+
 - Agent 可用 `pin_artifact` 按 ID 固定会话中的产物。同名文件可以分别打开，指定版本后可在文件更新时继续查看原版本。固定产物不会添加消息附件或替换应用预览。
 
 - Docker 启动脚本、Compose 和 Kubernetes 示例默认运行一个 PostgreSQL 16 实例。Grasp 和 Runner 使用独立的数据库和账号。两个服务均移除 SQLite 文件配置和驱动。

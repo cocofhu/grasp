@@ -5,18 +5,11 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/cocofhu/grasp/plugins/agent-loop/browser"
 	"github.com/cocofhu/grasp/plugins/agent/opencodecatalog"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/chatref"
 	installationapi "github.com/cocofhu/grasp/plugins/identity/installation/api"
 	mcp "github.com/cocofhu/grasp/plugins/mcp/host"
 )
-
-// Browser connects HTTP preview requests to a sandbox browser.
-type Browser interface {
-	AudioWebSocketURL(ctx context.Context, sandboxName string, sandboxIP string) (string, error)
-	OpenInSandbox(ctx context.Context, sandboxName string, sandboxIP string, targetURL string) (*browser.Session, error)
-}
 
 // RuntimeBundles serves gateway-requested runtime bundles.
 type RuntimeBundles interface {

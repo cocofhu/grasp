@@ -96,21 +96,16 @@ sandbox:
   ssh_key_path: /run/grasp-keys/sandbox
   work_dir: ""
 
-# VNC preview (sandbox-side Chromium + noVNC; Grasp only proxies WS).
-# Always enabled; Settings max_preview_tabs overrides max_tabs at runtime.
-# Users connect via /sandbox-vnc/:sandboxId/ws (one desktop and one active app
-# preview per sandbox) — never host:6080 / host:9222.
-browser:
-  # Global LRU cap on concurrent preview tabs (one per viewer session).
-  max_tabs: 16
-  # One desktop per sandbox; viewers of the same sandbox share it.
-  max_tabs_per_container: 1
-  # Idle tab / empty container reclamation (seconds).
-  tab_idle_ttl_seconds: 300
-  container_idle_ttl_seconds: 600
-  # Close an unwatched sandbox preview page after this long; 0 keeps it (and
-  # its screen state) for the sandbox's lifetime.
-  desktop_idle_ttl_seconds: 0
+# Only products with desktop-browser read these settings.
+plugins:
+  desktop-browser:
+    # Global viewer cap and the cap on viewers sharing a single display.
+    max_tabs: 16
+    max_tabs_per_container: 1
+    tab_idle_ttl_seconds: 300
+    container_idle_ttl_seconds: 600
+    # Zero keeps the page for the lifetime of the sandbox.
+    desktop_idle_ttl_seconds: 0
 
 # 网页首次安装使用部署终端签发的一次性安装码。账号保存在数据库中。
 auth:

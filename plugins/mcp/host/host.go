@@ -20,6 +20,7 @@ import (
 	grantsapi "github.com/cocofhu/grasp/plugins/agent/api/grants"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/message"
 	toolregistry "github.com/cocofhu/grasp/plugins/mcp/api"
+	previewtypes "github.com/cocofhu/grasp/plugins/mcp/api/preview"
 	previewexposeapi "github.com/cocofhu/grasp/plugins/preview-expose/api"
 )
 
@@ -45,7 +46,7 @@ type Host struct {
 	previewExpose  previewexposeapi.Selector
 	previewStore   PreviewStore
 	previewOps     PreviewSandboxOps
-	previewDesktop PreviewDesktop
+	previewDesktop previewtypes.Desktop
 	// previewLocks serializes preview replacement per session and sandbox.
 	previewLocks  map[string]*previewLock
 	toolsListGen  map[string]int

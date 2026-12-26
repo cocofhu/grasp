@@ -8,13 +8,8 @@ import (
 func TestTTLHelpersAndMergeAcpEnv(t *testing.T) {
 	c := &Config{}
 	setDefaults(c)
-	if c.TabIdleTTL() <= 0 || c.ContainerIdleTTL() <= 0 || c.SandboxCreateTimeout() <= 0 {
-		t.Fatalf("defaults: tab=%v cont=%v create=%v", c.TabIdleTTL(), c.ContainerIdleTTL(), c.SandboxCreateTimeout())
-	}
-	c.Browser.TabIdleTTLSeconds = 120
-	c.Browser.ContainerIdleTTLSeconds = 300
-	if c.TabIdleTTL() != 120*time.Second || c.ContainerIdleTTL() != 300*time.Second {
-		t.Fatalf("parsed: %v %v", c.TabIdleTTL(), c.ContainerIdleTTL())
+	if c.SandboxCreateTimeout() <= 0 {
+		t.Fatalf("default create timeout: %v", c.SandboxCreateTimeout())
 	}
 	c.Sandbox.CreateTimeoutSeconds = 45
 	if c.SandboxCreateTimeout() != 45*time.Second {

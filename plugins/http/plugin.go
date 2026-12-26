@@ -119,9 +119,10 @@ func Register(env registry.Env, in Inputs) (Outputs, error) {
 
 // Bindings supplies the read ports used by shared session and embed endpoints.
 type Bindings struct {
-	Search    chatref.ReferenceSearcher `optional:"true"`
-	Artifacts attachments.Service       `cap:"artifact.service" optional:"true"`
-	Changes   *capture.Hooks            `optional:"true"`
+	VNCPreview interface{ Active() bool } `cap:"desktop-browser.service" optional:"true"`
+	Search     chatref.ReferenceSearcher  `optional:"true"`
+	Artifacts  attachments.Service        `cap:"artifact.service" optional:"true"`
+	Changes    *capture.Hooks             `optional:"true"`
 }
 
 func (o Outputs) Connect(in Bindings) error {
@@ -129,5 +130,11 @@ func (o Outputs) Connect(in Bindings) error {
 	if in.Changes != nil {
 		reader = in.Changes.Reader
 	}
-	return o.Handlers.BindFeatures(in.Artifacts, reader, in.Search)
+	if err := o.Handlers.BindFeatures(in.Artifacts, reader, in.Search); err != nil {
+		return err
+	}
+	if in.VNCPreview != nil {
+		o.Handlers.VNCPreview = in.VNCPreview.Active
+	}
+	return nil
 }

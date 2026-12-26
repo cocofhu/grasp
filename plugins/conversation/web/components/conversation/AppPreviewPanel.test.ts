@@ -1,17 +1,14 @@
 // @vitest-environment happy-dom
+import * as features from '@/plugins/api/features'
 import { selectedPlugins } from '@/plugins/api/product'
 import { defineComponent } from 'vue'
 import { createI18n } from 'vue-i18n'
 import { flushPromises, mount } from '@vue/test-utils'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import common from '@/locales/zh-CN/common.json'
 import pages from '@/locales/zh-CN/pages.json'
 import AppPreviewPanel from './AppPreviewPanel.vue'
 import { locale } from '@/plugins/api/shared/locale'
-
-vi.mock('@novnc/novnc/lib/rfb.js', () => ({
-  default: class MockRFB {},
-}))
 
 const apiMocks = vi.hoisted(() => ({
   sessionPreview: vi.fn(),
@@ -64,7 +61,7 @@ function mountPanel(opts: Partial<InstanceType<typeof AppPreviewPanel>['$props']
   })
 }
 
-describe('AppPreviewPanel', () => {
+describe.runIf(selectedPlugins.has('desktop-browser'))('AppPreviewPanel with desktop', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     apiMocks.sessionPreview.mockResolvedValue({
@@ -296,5 +293,46 @@ describe('AppPreviewPanel', () => {
     expect(wrapper.find('[data-testid="app-preview-empty"]').exists()).toBe(false)
     expect(wrapper.find('[data-testid="app-preview-no-sandbox"]').exists()).toBe(false)
     wrapper.unmount()
+  })
+})
+
+describe('AppPreviewPanel without desktop', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    const registry = features.getFeatures()
+    vi.spyOn(features, 'getFeatures').mockReturnValue({ ...registry, desktop: undefined })
+  })
+  afterEach(() => vi.restoreAllMocks())
+
+  it('shows the registered app through the sandboxed proxy and follows changes', async () => {
+    const wrapper = mountPanel({ registeredPreview: null, residentSandboxId: 42 })
+    try {
+      expect(wrapper.find('[data-testid="app-preview-empty"]').exists()).toBe(true)
+      const port = { sessionId: 'run-1', kind: 'port', port: 8899, proxyUrl: '/preview/run-1/8899/', healthy: true }
+      await wrapper.setProps({ registeredPreview: port })
+      const frame = wrapper.get('[data-testid="app-preview-proxy"]')
+      expect(frame.attributes('src')).toBe(port.proxyUrl)
+      expect(frame.attributes('sandbox')).not.toContain('allow-same-origin')
+      await wrapper.setProps({ registeredPreview: { ...port, port: 5173, proxyUrl: '/preview/run-1/5173/' } })
+      expect(frame.attributes('src')).toBe('/preview/run-1/5173/')
+      expect(wrapper.find('[data-testid="novnc-stub"]').exists()).toBe(false)
+      expect(apiMocks.getConversation).not.toHaveBeenCalled()
+    } finally {
+      wrapper.unmount()
+    }
+  })
+
+  it('opens direct previews separately and never requests a desktop sandbox', async () => {
+    const directUrl = 'http://127.0.0.1:18081/'
+    apiMocks.sessionPreview.mockResolvedValue({ preview: { mode: 'direct', port: 18081, directUrl } })
+    const wrapper = mountPanel()
+    try {
+      await flushPromises()
+      expect(wrapper.get('[data-testid="direct-preview-address"]').text()).toBe(directUrl)
+      expect(wrapper.find('iframe').exists()).toBe(false)
+      expect(apiMocks.getConversation).not.toHaveBeenCalled()
+    } finally {
+      wrapper.unmount()
+    }
   })
 })

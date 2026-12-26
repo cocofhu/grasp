@@ -20,8 +20,10 @@ import (
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/message"
 	conversation "github.com/cocofhu/grasp/plugins/conversation/records/api/storage"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/turn"
+	previewtypes "github.com/cocofhu/grasp/plugins/mcp/api/preview"
 	"github.com/cocofhu/grasp/plugins/projects/repositories"
 	projects "github.com/cocofhu/grasp/plugins/projects/workspaces"
+	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 )
 
 // capabilities are the core services behind the plugin feature outputs.
@@ -157,6 +159,8 @@ func projectOutputs(db *gorm.DB, c capabilities) (services, runtimePlugins) {
 	out.Conversation.ArtifactSessions = records.ArtifactSessions
 	// One substitute satisfies the narrow interfaces requested by the
 	// installed reference sources. Explicit per-consumer inputs win.
+	runtime.inputs.applyDefaults("sandbox.manager", func() *gateway.Manager { return &gateway.Manager{} })
+	runtime.inputs.applyDefaults("mcp.preview-desktop", func(previewtypes.Desktop) (func(), error) { return func() {}, nil })
 	runtime.inputs.UseProject(testProject{history: conversationReader{c.reads, c.summary}, scopes: c.scopes})
 	return out, runtime
 }

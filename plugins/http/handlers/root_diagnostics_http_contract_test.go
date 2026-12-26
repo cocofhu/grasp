@@ -15,7 +15,6 @@ import (
 
 	"github.com/cocofhu/grasp/internal/plugintest"
 	"github.com/cocofhu/grasp/kernel/lifecycle"
-	"github.com/cocofhu/grasp/plugins/agent-loop/browser"
 )
 
 func TestRootHTTPProbesContract(t *testing.T) {
@@ -29,7 +28,7 @@ func TestRootHTTPProbesContract(t *testing.T) {
 	hn.h.BuildRevision = ""
 	wire.record("no_commit", request("/api/health"), http.StatusOK)
 	hn.h.BuildRevision = " 0123456789ABCDEF "
-	hn.h.Browser = &browser.Service{}
+	hn.h.VNCPreview = func() bool { return true }
 	wire.record("commit_and_vnc", request("/api/health"), http.StatusOK)
 	wire.record("live", request("/api/live"), http.StatusOK)
 	sqlDB, err := hn.db.DB()

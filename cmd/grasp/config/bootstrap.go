@@ -3,7 +3,6 @@ package config
 import (
 	"context"
 
-	execution "github.com/cocofhu/grasp/plugins/agent-loop/settings"
 	agent "github.com/cocofhu/grasp/plugins/agent/settings"
 	identity "github.com/cocofhu/grasp/plugins/identity/settings"
 	preview "github.com/cocofhu/grasp/plugins/preview-expose/settings"
@@ -21,7 +20,6 @@ type Bootstrap struct {
 	Agent           agent.Config            `plugin:"agent"`
 	ConcurrentTurns int                     `plugin:"conversation" cap:"engine.max-concurrent-turns"`
 	Sandbox         sandbox.Config          `plugin:"sandbox"`
-	Browser         execution.BrowserConfig `plugin:"agent-loop"`
 	CodexLogin      agent.CodexLoginConfig  `plugin:"agent-loop"`
 	Preview         *preview.PolicyOptions  `plugin:"preview-expose"`
 	TrustedProxies  []string                `plugin:"http" cap:"server.trusted-proxies"`
@@ -54,7 +52,7 @@ func NewBootstrap(ctx context.Context, cfg *Config) Bootstrap {
 			Sandbox: cfg.Sandbox, BackupKeep: cfg.SandboxBackup.Keep,
 			MCPAdvertise: func() string { return ResolveMCPAdvertise(cfg.Server.MCPAdvertise) },
 		},
-		Browser: cfg.Browser, CodexLogin: cfg.CodexLogin,
+		CodexLogin:     cfg.CodexLogin,
 		Preview:        &previewOptions,
 		TrustedProxies: cfg.Server.TrustedProxyRanges(),
 		FrameAncestors: ancestors,

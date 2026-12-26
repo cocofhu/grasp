@@ -18,6 +18,7 @@ FIXTURES = {
     "web-without-artifact": "cmd/gen-plugins/testdata/web-without-artifact.yaml",
     "web-without-artifact-with-reference": "cmd/gen-plugins/testdata/web-without-artifact-with-reference.yaml",
     "web-without-extensions": "internal/buildmanifest/testdata/web-without-extensions.yaml",
+    "without-desktop-browser": "cmd/gen-plugins/testdata/without-desktop-browser.yaml",
     "without-page-harness": "cmd/gen-plugins/testdata/without-page-harness.yaml",
 }
 
@@ -63,6 +64,8 @@ def verify_packages(product, deps):
     selected = set(product["Plugins"])
     linked = set()
     for line in deps.splitlines():
+        if line.startswith("github.com/go-rod/rod") and "desktop-browser" not in selected:
+            raise ValueError(f"desktop automation linked without desktop-browser: {line}")
         if not line.startswith(prefix):
             continue
         path = line[len(prefix):].split("/")
@@ -200,6 +203,11 @@ def compile_product(source, output, profile, verify):
                 "plugins/conversation/web/components/conversation/ConversationPane.queue.test.ts",
                 "plugins/conversation/web/views/DashboardView.references.test.ts")
         run(web, "npm", "run", "build")
+        if verify and "desktop-browser" not in product["Plugins"]:
+            for chunk in (web / "dist").rglob("*.js"):
+                code = chunk.read_bytes()
+                if any(path in code for path in (b"/sandbox-vnc/", b"/sandbox-audio/", b"/desktop/control", b"/desktop/clipboard")):
+                    raise ValueError(f"desktop client bundled without desktop-browser: {chunk}")
         if verify and "reference" not in product["Plugins"]:
             for chunk in (web / "dist").rglob("*.js"):
                 if b"/references/search" in chunk.read_bytes():
@@ -239,6 +247,9 @@ def main():
             run(source / "sandbox-gateway/gateway", "go", "build", "-o", str(runner), "./cmd/server")
             if (stage / "web/dist").exists():
                 run(source / "web", "npx", "playwright", "install", "chromium")
+                if not (source / "plugins/desktop-browser").exists():
+                    run(source / "web", "npx", "playwright", "test",
+                        "e2e/composition-no-desktop.spec.ts", "--project=desktop")
                 if not (source / "plugins/artifact").exists():
                     run(source / "web", "npx", "playwright", "test",
                         "e2e/composition-no-artifact.spec.ts", "--project=desktop")

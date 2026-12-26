@@ -1,3 +1,4 @@
+import { selectedPlugins } from '@/plugins/api/product'
 import type { ArtifactPin } from '@/plugins/api/transport/apiTypes'
 import type { Artifact } from '@/plugins/api/shared/types'
 export const REACT_STAGE_TAB_GRID = 'grid'
@@ -317,7 +318,7 @@ export function buildStageCardThumb(
   return null
 }
 
-const FIXED_STAGE_PANEL_IDS = new Set(['ide', 'terminal', 'browser', 'computer', 'log'])
+const FIXED_STAGE_PANEL_IDS = new Set(['ide', 'terminal', 'log', ...(selectedPlugins.has('desktop-browser') ? ['browser', 'computer'] : [])])
 
 /** Keep only IDE / terminal / browser / computer / log ids, in first-seen order. */
 function normalizeFixedOpen(raw: unknown): string[] {
@@ -366,6 +367,7 @@ function fallbackStageTab(openIds: string[], novncOpen: boolean, fixedOpen: stri
 
 function restoredTabId(value: unknown): string {
   const tab = typeof value === 'string' ? value : ''
+  if ((tab === 'browser' || tab === 'computer') && !FIXED_STAGE_PANEL_IDS.has(tab)) return REACT_STAGE_TAB_GRID
   return tab.startsWith(PREVIEW_TAB_PREFIX) ? tab : tab.trim() || REACT_STAGE_TAB_GRID
 }
 

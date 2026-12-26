@@ -13,6 +13,7 @@ it('assembles selected plugins without a browser and resolves every label in bot
     expect(ui.plugins).toEqual([])
     return
   }
+  expect(!!ui.desktop).toBe(browserEntries.has('desktop-browser'))
   expect(ui.home).toBeTruthy()
   expect(ui.session?.me).toBeTypeOf('function')
   expect(ui.session?.logout).toBeTypeOf('function')
@@ -25,7 +26,8 @@ it('assembles selected plugins without a browser and resolves every label in bot
       artifact: ['pages.product', 'pages.plan', 'pages.reactArtifactStage', 'common.artifactLabels', 'errors.artifact_record_not_found'],
       reference: ['common.referenceDrop', 'errors.github_rate_limited'],
       agent: ['common.routing', 'common.effort', 'pages.installation.credentials', 'pages.installation.sharedAgent', 'pages.settingsOverview.modelStatus'],
-      sandbox: ['pages.appPreview.desktop', 'pages.appPreview.novnc', 'pages.conversation.sandboxInfo', 'pages.sandboxStage.fixedIdeTitle', 'pages.sandboxStage.terminalMissing'],
+      'desktop-browser': ['pages.appPreview.desktop', 'pages.appPreview.novnc', 'pages.sandboxConsole.tabs.computer'],
+      sandbox: ['pages.conversation.sandboxInfo', 'pages.sandboxStage.fixedIdeTitle', 'pages.sandboxStage.terminalMissing'],
       conversation: ['shell.statusMetrics', 'shell.notifications'],
     })) {
       for (const key of keys) {

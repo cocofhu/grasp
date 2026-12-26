@@ -1,0 +1,8 @@
+# 2026-12-26 独立选择沙箱桌面
+
+- 日期 2026-12-26，范围为 #1832 的桌面服务、HTTP 路由、产品装配和 Web 资源入口。
+- 原先执行循环直接创建浏览器，未提供桌面的产品也会带入 CDP 依赖和查看设置。现在 `desktop-browser` 读取 `plugins.desktop-browser`，在项目对账后启动服务。停止时取消显示任务、断开查看和音频连接、解除 MCP 显示绑定。执行循环继续管理应用登记和代理。
+- 桌面插件挂载 VNC、音频、状态、控制及剪贴板读写六条路由。沿用 HTTP 的登录、来源和项目归属检查。Gateway 的通道保持不变。
+- Web 按选择注册桌面组件与请求。省略插件时，控制台和会话隐藏桌面入口，端口预览使用原应用代理，独立域名保留新窗口入口。
+- 在仓库根目录运行 `go test ./plugins/desktop-browser/... ./plugins/http/handlers ./cmd/grasp`。生产路由测试用登录 Cookie 检查 401、404、101 和停止后的 503。设置 `PREVIEW_DESKTOP_CDP` 为独立本机 Chromium 的调试地址后，`TestDesktopConnectionAndStop` 还会校验就绪消息、本地测试上游的 RFB 帧和停止原因。应用登记在手动停止前后均可访问。
+- 分别在新目录构建 `full` 和 `without-desktop-browser`，命令见[插件说明](../../../../plugins/desktop-browser/README.md)。用 `profile.json` 对比路由，用 `packages.txt` 核对服务端依赖。无桌面产品的浏览器测试覆盖发送消息、隐藏桌面入口和点击代理应用内的按钮。

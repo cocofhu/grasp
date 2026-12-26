@@ -156,7 +156,7 @@ window.addEventListener('load',report);
 }
 
 /**
- * Inspect script: CSS selector path aligned with plugins/agent-loop/browser/rod.go
+ * Inspect script: CSS selector path aligned with plugins/desktop-browser/browser/rod.go
  * pickScript (id / tag:nth-of-type), plus same-document element screenshot via
  * SVG foreignObject → canvas. Parent toggles mode with INSPECT_COMMAND_TYPE.
  */

@@ -50,6 +50,7 @@ type Outputs struct {
 	Bundles            *gateway.BundleStore
 	Logins             *runtime.CodexLoginHub
 	ConfigureGateway   func()
+	Manager            func() *gateway.Manager `cap:"sandbox.manager"`
 	OpenResidents      func(*gateway.GatewayClient, string) *resident.Service
 	Reconcile          func(context.Context, *resident.Service)
 }
@@ -64,7 +65,9 @@ func Register(_ registry.Env, in Inputs) (Outputs, error) {
 	}
 	logins := runtime.NewCodexLoginHub(nil)
 	records := sandboxrecords.NewRecords(in.DB)
+	var manager *gateway.Manager
 	return Outputs{
+		Manager:            func() *gateway.Manager { return manager },
 		ExecutionResidents: records,
 		Bundles:            bundles, Logins: logins,
 		// Publish process defaults only after all server plugins have started.
@@ -75,7 +78,7 @@ func Register(_ registry.Env, in Inputs) (Outputs, error) {
 			gateway.HomeBaseDir = cfg.Sandbox.WorkDir
 		},
 		OpenResidents: func(client *gateway.GatewayClient, installationID string) *resident.Service {
-			manager := in.newManager(client, installationID, bundles, bundle, key, records.DataPlanePassword)
+			manager = in.newManager(client, installationID, bundles, bundle, key, records.DataPlanePassword)
 			service := in.newResidents(manager)
 			service.SetCodexLogins(logins)
 			return service

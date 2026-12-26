@@ -11,6 +11,7 @@ import (
 	feature_artifact "github.com/cocofhu/grasp/plugins/artifact"
 	pluginCodeHosting "github.com/cocofhu/grasp/plugins/code-hosting"
 	pluginConversation "github.com/cocofhu/grasp/plugins/conversation"
+	feature_desktop_browser "github.com/cocofhu/grasp/plugins/desktop-browser"
 	pluginIdentity "github.com/cocofhu/grasp/plugins/identity"
 	pluginProjects "github.com/cocofhu/grasp/plugins/projects"
 	pluginRedis "github.com/cocofhu/grasp/plugins/redis"
@@ -28,6 +29,7 @@ type NodeInputs struct {
 	For_feature_reference             feature_reference.Inputs
 	For_part_reference_0_conversation part_reference_0_conversation.Inputs
 	For_part_reference_1_github       part_reference_1_github.Inputs
+	For_feature_desktop_browser       feature_desktop_browser.Inputs
 }
 
 func setNodeDefault[T any](dst *T, value any) {
@@ -48,6 +50,12 @@ func (n *NodeInputs) applyDefaults(capability string, value any) {
 	if capability == "agent-loop.project" && n.For_part_reference_1_github.Project == nil {
 		setNodeDefault(&n.For_part_reference_1_github.Project, value)
 	}
+	if capability == "sandbox.manager" && n.For_feature_desktop_browser.Manager == nil {
+		setNodeDefault(&n.For_feature_desktop_browser.Manager, value)
+	}
+	if capability == "mcp.preview-desktop" && n.For_feature_desktop_browser.Bind == nil {
+		setNodeDefault(&n.For_feature_desktop_browser.Bind, value)
+	}
 }
 func (n *NodeInputs) validate() error {
 	if registry.IsNil(n.For_feature_artifact.Project) {
@@ -61,6 +69,12 @@ func (n *NodeInputs) validate() error {
 	}
 	if registry.IsNil(n.For_part_reference_1_github.Project) {
 		return fmt.Errorf("missing NodeInputs.For_part_reference_1_github.Project for plugins/reference/parts/github.Inputs.Project")
+	}
+	if registry.IsNil(n.For_feature_desktop_browser.Manager) {
+		return fmt.Errorf("missing NodeInputs.For_feature_desktop_browser.Manager for plugins/desktop-browser.Inputs.Manager")
+	}
+	if registry.IsNil(n.For_feature_desktop_browser.Bind) {
+		return fmt.Errorf("missing NodeInputs.For_feature_desktop_browser.Bind for plugins/desktop-browser.Inputs.Bind")
 	}
 	return nil
 }
@@ -156,6 +170,17 @@ func loadFeatures(host *registry.Host, boot config.Bootstrap, out services, resu
 		if feature_workspace_changesOut.Observers == nil {
 			return fmt.Errorf("workspace-changes.Outputs.Observers is nil")
 		}
+		feature_desktop_browserIn := feature_desktop_browser.Inputs{
+			Manager: result.inputs.For_feature_desktop_browser.Manager,
+			Bind:    result.inputs.For_feature_desktop_browser.Bind,
+		}
+		feature_desktop_browserOut, err := registry.Register(host, "desktop-browser", feature_desktop_browserIn, feature_desktop_browser.Register)
+		if err != nil {
+			return err
+		}
+		if feature_desktop_browserOut.Browser == nil {
+			return fmt.Errorf("desktop-browser.Outputs.Browser is nil")
+		}
 		result.bind(Bindings{
 			Artifacts:  feature_artifactOut.Provider,
 			Changes:    feature_workspace_changesOut.Observers,
@@ -185,6 +210,7 @@ var selectedPlugins = map[string]bool{
 	"reference/github":       true,
 	"reference/artifact":     true,
 	"workspace-changes":      true,
+	"desktop-browser":        true,
 	"page-harness":           true,
 	"web":                    true,
 }
