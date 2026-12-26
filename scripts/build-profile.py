@@ -197,6 +197,14 @@ def compile_product(source, output, profile, verify):
     run(source, "go", "build", "-trimpath", "-buildvcs=false", "-o", str(output / "grasp"), "./cmd/grasp")
     if verify:
         verify_binary(output / "grasp", product)
+        if "ssh-gateway" in product["Plugins"]:
+            run(source, "go", "test", "./plugins/ssh-gateway/routes", "-count=1")
+        elif profile == "without-ssh-gateway":
+            # Compile shared HTTP test fixtures after removing only the optional gateway.
+            run(source, "go", "test", "-buildvcs=false", "-count=1", "./cmd/grasp",
+                "./plugins/http/handlers", "./plugins/http/router", "./plugins/identity/accounts/internal/keys",
+                "-run", "^Test(CompiledSSH|OpenTerminalPassesSandboxTok|SSHKey|GetSSH|SandboxTerminal|"
+                "Blob|ApplicationRootHTTPContract|ApplicationStaticAssetsHTTPContract|CompiledEmbedEndpoints)")
         run(source, "go", "test", "./plugins/sandbox/gateway", "./plugins/sandbox/manager",
             "-run", "^Test(NoSelectedHelpersSkipsSSH|ManagerRepairsMissingConfigAfterInjection|LaunchSelectedCodingTools)$")
         run(source, "go", "test", "./cmd/grasp", "./cmd/doctor", "./plugins/http", "./plugins/mcp/host",
