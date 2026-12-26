@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"slices"
-	"time"
 
 	"sandbox-gateway/internal/driver"
 
@@ -85,6 +84,11 @@ func (d *Driver) pendingObject(ctx context.Context, spec driver.Spec) (metav1.Ob
 		if spec.PendingUID != "" {
 			matched = string(obj.GetUID()) == spec.PendingUID
 		}
+		// A previous POST can win the name before the current one. It
+		// accounts for that request only, never for the pending operation.
+		if !matched && spec.Previous != nil && spec.CreateID != "" {
+			matched = knownColdResource(spec, spec.PendingResource, obj)
+		}
 		if !d.owns(obj, spec.ID) || !matched {
 			return nil, errors.New("resource does not match pending allocation")
 		}
@@ -118,6 +122,9 @@ func (d *Driver) ObserveCreate(ctx context.Context, spec driver.Spec) (*driver.H
 
 func (d *Driver) matchesBinding(ctx context.Context, spec driver.Spec, dep *appsv1.Deployment) (bool, error) {
 	ns, id := d.opts.Namespace, spec.ID
+	if spec.Previous != nil && spec.CreateID != "" && !knownColdResource(spec, "", dep) {
+		return false, nil
+	}
 	if !d.matchesCreate(dep, spec) || dep.DeletionTimestamp != nil ||
 		!usesRuntimeSecret(dep.Spec.Template.Spec.Containers, d.secretName(id), spec.Image) {
 		return false, nil
@@ -129,60 +136,184 @@ func (d *Driver) matchesBinding(ctx context.Context, spec driver.Spec, dep *apps
 	if err != nil {
 		return false, err
 	}
-	if secret.DeletionTimestamp != nil || !d.owns(secret, id) {
+	if !d.matchesRuntimeSecret(spec, secret) {
 		return false, nil
 	}
+	return true, d.checkBoundNamespace(ctx)
+}
+
+func (d *Driver) matchesRuntimeSecret(spec driver.Spec, secret *corev1.Secret) bool {
+	if secret.DeletionTimestamp != nil || secret.Name != d.secretName(spec.ID) || !d.owns(secret, spec.ID) {
+		return false
+	}
+	// A dispatched Deployment follows a successful Secret write. A
+	// pinned Secret from an earlier operation cannot confirm its binding.
+	if spec.Previous != nil && spec.CreateID != "" && spec.PendingResource == "" &&
+		(!matchesOperation(secret.Annotations, spec) || !knownColdResource(spec, secretResource, secret)) {
+		return false
+	}
+	return matchesRuntimeValues(spec.Env, secret, "")
+}
+
+func runtimeBinding(env map[string]string, key string) string {
+	return link.Agent{Pool: env[link.PoolEnv], Instance: env[link.RuntimeInstanceEnv], Key: key}.Binding()
+}
+
+func matchesRuntimeValues(env map[string]string, secret *corev1.Secret, priorBinding string) bool {
 	for _, key := range runtimeKeys {
 		value, ok := secret.StringData[key]
 		if !ok {
 			value = string(secret.Data[key])
 		}
-		if value != spec.Env[key] {
-			return false, nil
+		if key == link.RuntimeKeyEnv && priorBinding != "" {
+			if runtimeBinding(env, value) != priorBinding {
+				return false
+			}
+		} else if value != env[key] {
+			return false
 		}
 	}
-	return true, d.checkBoundNamespace(ctx)
+	return true
 }
 
-// PrepareColdRepair fences an explicit retry to the failed rollout. A later
-// readiness update changes resourceVersion and invalidates the removal.
-func (d *Driver) PrepareColdRepair(ctx context.Context, spec driver.Spec) (func(context.Context) error, error) {
-	ns, id := d.opts.Namespace, spec.ID
-	deps := d.cs.AppsV1().Deployments(ns)
-	dep, err := deps.Get(ctx, d.resourceName(id), metav1.GetOptions{})
-	if apierrors.IsNotFound(err) {
-		return nil, nil
+// A cold attempt can only account for its recorded step and the steps
+// preceding it. An older operation authorizes only its exact pending write
+// or an object whose identity was already pinned.
+func knownColdResource(spec driver.Spec, resource string, obj metav1.Object) bool {
+	actual := identity(obj)
+	if actual.CreateID == "" || actual.ReinstallID != "" || obj.GetDeletionTimestamp() != nil {
+		return false
 	}
-	if err != nil {
-		return nil, err
+	if actual.CreateID != spec.CreateID && (actual.UID == "" || obj.GetResourceVersion() == "") {
+		return false
 	}
-	valid, err := d.matchesBinding(ctx, spec, dep)
-	if err != nil {
-		return nil, err
+	if resource == spec.PendingResource && spec.PendingUID != "" && actual.UID != spec.PendingUID {
+		return false
 	}
-	if valid && deploymentStatus(dep) == driver.StatusRunning && dep.Status.ObservedGeneration >= dep.Generation {
-		return nil, driver.ErrColdReady
-	}
-	if !valid || dep.Status.ReadyReplicas != 0 {
-		return nil, errors.New("cold restore no longer matches an unready workload")
-	}
-	pvc, err := d.cs.CoreV1().PersistentVolumeClaims(ns).Get(ctx, d.pvcName(id), metav1.GetOptions{})
-	if err != nil {
-		return nil, err
-	}
-	if pvc.DeletionTimestamp != nil || !d.owns(pvc, id) {
-		return nil, errors.New("cold restore volume does not match the workload")
-	}
-	return func(ctx context.Context) error {
-		if err := d.checkBoundNamespace(ctx); err != nil {
-			return err
+	if prev := spec.Previous; prev != nil {
+		if pinned, ok := prev.Resources[resource]; ok {
+			if pinned == actual {
+				return true
+			}
+			// The volume is retained unchanged. The Secret can be updated
+			// in place, but a reused name cannot stand in for its UID.
+			if pinned.CreateID == actual.CreateID || resource == volumeResource || (resource == secretResource && pinned.UID != actual.UID) {
+				return false
+			}
 		}
-		fg := metav1.DeletePropagationForeground
-		opts := metav1.DeleteOptions{PropagationPolicy: &fg, Preconditions: &metav1.Preconditions{UID: &dep.UID, ResourceVersion: &dep.ResourceVersion}}
-		if err := deps.Delete(ctx, dep.Name, opts); err != nil {
-			return err
+		for _, w := range prev.Earlier {
+			if w.Resource == resource && sameWrite(w.ResourceIdentity, actual) {
+				return true
+			}
 		}
-		return d.waitDeploymentGone(ctx, dep.Name, 2*time.Minute)
+	}
+	return actual.CreateID == spec.CreateID && (resource == spec.PendingResource ||
+		resource == secretResource || spec.PendingResource == "")
+}
+
+// Verify the entire inventory before any mutation. Do not let a retry
+// turn a foreign object into a retained prerequisite by recording its UID.
+func (d *Driver) coldInventory(spec driver.Spec, objects checkedObjects) (*driver.ReplacementInventory, error) {
+	if secret := objects[secretResource]; secret != nil && secret.GetName() != d.secretName(spec.ID) {
+		return nil, errors.New("unexpected cold restore secret")
+	}
+	if pvc := objects[volumeResource]; pvc != nil && pvc.GetName() != d.pvcName(spec.ID) {
+		return nil, errors.New("unexpected cold restore volume")
+	}
+	if spec.Previous != nil {
+		if _, pinned := spec.Previous.Resources[volumeResource]; pinned && objects[volumeResource] == nil {
+			return nil, errors.New("cold restore volume disappeared")
+		}
+	}
+	for resource, obj := range objects {
+		if obj != nil && !knownColdResource(spec, resource, obj) {
+			return nil, errors.New("resource does not match a recorded cold restore")
+		}
+	}
+	inventory, err := nextInventory(spec, objects)
+	if err != nil {
+		return nil, err
+	}
+	if secret, ok := objects[secretResource].(*corev1.Secret); ok {
+		inventory.RetainedSecret = d.retainedSecret(spec, secret)
+	}
+	return inventory, nil
+}
+
+func (d *Driver) retainedSecret(spec driver.Spec, secret *corev1.Secret) *driver.RetainedSecret {
+	if spec.PendingResource == "" && matchesOperation(secret.Annotations, spec) && d.matchesRuntimeSecret(spec, secret) {
+		return &driver.RetainedSecret{
+			ResourceVersion: secret.ResourceVersion,
+			Binding:         runtimeBinding(spec.Env, spec.Env[link.RuntimeKeyEnv]),
+		}
+	}
+	// A failed removal can leave the same verified version in place.
+	if spec.Previous != nil && originalResource(spec, secretResource, secret) {
+		return spec.Previous.RetainedSecret
+	}
+	return nil
+}
+
+// Only a superseded Deployment can refer to the pre-update Secret. The
+// update may still commit, so neither its UID nor its outcome is inferred
+// from the presence of that Deployment.
+func (d *Driver) matchesRepairSecret(spec driver.Spec, dep *appsv1.Deployment, secret *corev1.Secret, current bool) bool {
+	if current || matchesOperation(secret.Annotations, spec) {
+		return d.matchesRuntimeSecret(spec, secret)
+	}
+	if spec.PendingResource != secretResource || spec.PendingUID == "" || spec.Previous == nil ||
+		!originalResource(spec, secretResource, secret) || identity(dep).CreateID != identity(secret).CreateID {
+		return false
+	}
+	prior := spec.Previous.RetainedSecret
+	return prior != nil && prior.Binding != "" && prior.ResourceVersion == secret.ResourceVersion &&
+		matchesRuntimeValues(spec.Env, secret, prior.Binding)
+}
+
+// PrepareColdRepair never adopts a superseded Deployment, even when ready.
+func (d *Driver) PrepareColdRepair(ctx context.Context, spec driver.Spec) (*driver.ColdRepair, error) {
+	objects, err := d.replacementObjects(ctx, spec.ID)
+	if err != nil || objects[""] == nil {
+		return nil, err
+	}
+	inventory, err := d.coldInventory(spec, objects)
+	if err != nil {
+		return nil, err
+	}
+	dep := objects[""].(*appsv1.Deployment)
+	secret, _ := objects[secretResource].(*corev1.Secret)
+	pvc := objects[volumeResource]
+	pod := dep.Spec.Template.Spec
+	current := matchesOperation(dep.Spec.Template.Annotations, spec)
+	if dep.Name != d.resourceName(spec.ID) || !usesRuntimeSecret(pod.Containers, d.secretName(spec.ID), spec.Image) ||
+		secret == nil || !d.matchesRepairSecret(spec, dep, secret, current) || pvc == nil ||
+		!slices.ContainsFunc(pod.Volumes, func(v corev1.Volume) bool {
+			return v.Name == "data" && v.PersistentVolumeClaim != nil && v.PersistentVolumeClaim.ClaimName == pvc.GetName()
+		}) {
+		return nil, errors.New("cold restore workload does not match its prerequisites")
+	}
+	if current {
+		if deploymentStatus(dep) == driver.StatusRunning && dep.Status.ObservedGeneration >= dep.Generation {
+			return nil, driver.ErrColdReady
+		}
+		if dep.Status.ReadyReplicas != 0 {
+			return nil, errors.New("cold restore readiness is not yet confirmed")
+		}
+		// Keep the binding available for adoption if the delete conflicts.
+		// A later inventory failure must not enqueue this POST again.
+		confirmed := identity(dep)
+		inventory.Completed = &confirmed
+	} else if spec.Previous != nil {
+		inventory.Completed = spec.Previous.Completed
+	}
+	if dep.UID == "" || dep.ResourceVersion == "" {
+		return nil, errors.New("missing cold restore deployment identity")
+	}
+	return &driver.ColdRepair{
+		Inventory: inventory,
+		Remove: func(ctx context.Context) error {
+			return d.deleteDeployment(ctx, spec.ID, objects)
+		},
 	}, nil
 }
 

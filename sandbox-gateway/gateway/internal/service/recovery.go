@@ -578,7 +578,7 @@ func refreshesDownloads(spec driver.Spec, opts driver.StartOptions) bool {
 // startCold is also the preserve-data repair path for a failed cold rollout.
 // A released record is the durable proof of the preceding archive stop.
 func (s *SandboxService) startCold(guard *cluster.Guard, sb *models.Sandbox, spec driver.Spec, opts driver.StartOptions, requireExisting bool) error {
-	var remove func(context.Context) error
+	var repair *driver.ColdRepair
 	repairer, canRepair := s.drv.(driver.ColdRepairer)
 	if spec.CreateID != "" {
 		if !canRepair {
@@ -599,12 +599,12 @@ func (s *SandboxService) startCold(guard *cluster.Guard, sb *models.Sandbox, spe
 	}
 	if spec.CreateID != "" {
 		var err error
-		remove, err = repairer.PrepareColdRepair(guard.Context, spec)
+		repair, err = repairer.PrepareColdRepair(guard.Context, spec)
 		if err != nil {
 			return err
 		}
 	}
-	if requireExisting && remove == nil {
+	if requireExisting && repair == nil {
 		return errUnconfirmedCreate
 	}
 	if err := applyColdRestoreOptions(&spec, opts); err != nil {
@@ -627,36 +627,41 @@ func (s *SandboxService) startCold(guard *cluster.Guard, sb *models.Sandbox, spe
 		s.finishProvisioning(sb.ID, attempt)
 		return err
 	}
-	s.handoff(guard, sb.ID, attempt, func(life context.Context) { s.recreate(life, sb.ID, remove, spec) })
+	s.handoff(guard, sb.ID, attempt, func(life context.Context) { s.recreate(life, sb.ID, repair, spec) })
 	return nil
 }
 
-// A successful conditional removal settles the preceding workload POST.
-// Two negative reads cannot establish the same fact.
-func (s *SandboxService) prepareRecreation(ctx context.Context, sb *models.Sandbox, spec *driver.Spec, remove func(context.Context) error) (bool, error) {
+// The first read can miss a late Deployment. In either case, checkpoint
+// the exact observation under the original binding before erasing evidence.
+func (s *SandboxService) prepareRecreation(ctx context.Context, sb *models.Sandbox, spec *driver.Spec, repair *driver.ColdRepair) error {
 	if err := s.verifyTarget(ctx); err != nil {
-		return false, err
+		return err
 	}
 	if spec.CreateID == "" {
-		return false, s.removeFileWorkload(ctx, sb, spec)
+		return s.removeFileWorkload(ctx, sb, spec)
 	}
-	if remove != nil {
-		return true, remove(ctx)
+	if repair == nil {
+		repairer, ok := s.drv.(driver.ColdRepairer)
+		if !ok {
+			return errUnconfirmedCreate
+		}
+		var err error
+		repair, err = repairer.PrepareColdRepair(ctx, *spec)
+		if err != nil || repair == nil {
+			return err
+		}
 	}
-	repairer, ok := s.drv.(driver.ColdRepairer)
-	if !ok {
-		return false, errUnconfirmedCreate
+	spec.Previous = repair.Inventory
+	if err := saveSpec(sb, *spec); err != nil {
+		return err
 	}
-	// After an initial 404 use the same conditional repair as a foreground
-	// hit. A readiness change invalidates the delete via resourceVersion.
-	late, err := repairer.PrepareColdRepair(ctx, *spec)
-	if err != nil || late == nil {
-		return false, err
+	if err := s.store.Save(ctx, sb); err != nil {
+		return err
 	}
-	return true, late(ctx)
+	return repair.Remove(ctx)
 }
 
-func (s *SandboxService) recreate(life context.Context, id string, remove func(context.Context) error, next driver.Spec) {
+func (s *SandboxService) recreate(life context.Context, id string, repair *driver.ColdRepair, next driver.Spec) {
 	ctx, cancel := context.WithTimeout(life, s.cfg.FinalizeTimeout)
 	defer cancel()
 	sb, err := s.store.Get(ctx, id)
@@ -668,31 +673,36 @@ func (s *SandboxService) recreate(life context.Context, id string, remove func(c
 		return
 	}
 	spec, err := s.specForStart(sb)
+	if err == nil && spec.CreateID != next.CreateID {
+		// A prepared removal belongs to the operation read at admission.
+		return
+	}
 	if err == nil {
-		var removed bool
-		removed, err = s.prepareRecreation(ctx, sb, &spec, remove)
+		err = s.prepareRecreation(ctx, sb, &spec, repair)
 		if errors.Is(err, driver.ErrColdReady) {
 			s.recoverCreate(ctx, sb)
 			return
 		}
 		if err == nil && spec.CreateID != "" {
-			spec = next
-			if !removed {
-				rememberEarlierWrite(&spec)
-			}
-			sb.SetEnv(spec.Env)
+			// Carry forward the checkpoint, not the pre-handoff history.
+			rememberEarlierWrite(&spec)
 		}
 	}
 	if err == nil {
 		err = s.ensureImageBeforeCreate(ctx, sb, spec.Image)
 	}
 	if repairer, ok := s.drv.(driver.ColdRepairer); ok && err == nil && (spec.Previous != nil || spec.CreateID != "") {
-		// A repair keeps its PVC, which still carries the prior operation ID.
+		// Verify the retained Secret against its original binding before
+		// switching to the credentials for the next conditional update.
 		spec.Previous, err = repairer.RestoreInventory(ctx, spec)
 	}
 	if err != nil {
 		s.fail(life, id, fmt.Sprintf("restore workload: %v", err))
 		return
+	}
+	if spec.CreateID != "" {
+		spec.Env, spec.Config = next.Env, next.Config
+		sb.SetEnv(spec.Env)
 	}
 	h, err := s.dispatchCreate(ctx, sb, &spec)
 	if err != nil {

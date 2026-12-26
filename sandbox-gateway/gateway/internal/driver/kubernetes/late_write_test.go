@@ -13,6 +13,7 @@ import (
 
 	"sandbox-gateway/internal/driver"
 
+	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -90,7 +91,7 @@ current-context: test
 func TestColdRepairPinsDeployment(t *testing.T) {
 	ctx := t.Context()
 	d, cs, spec := boundGateway(t)
-	if remove, err := d.PrepareColdRepair(ctx, spec); err != nil || remove != nil {
+	if repair, err := d.PrepareColdRepair(ctx, spec); err != nil || repair != nil {
 		t.Fatal("cannot retry absent attempt", err)
 	}
 	if _, err := d.Create(ctx, spec); err != nil {
@@ -109,8 +110,8 @@ func TestColdRepairPinsDeployment(t *testing.T) {
 		}
 	}
 	update()
-	remove, err := d.PrepareColdRepair(ctx, spec)
-	if err != nil || remove == nil {
+	repair, err := d.PrepareColdRepair(ctx, spec)
+	if err != nil || repair == nil {
 		t.Fatal("failed to prepare conditional repair", err)
 	}
 	dep.Status.ReadyReplicas = 1
@@ -127,22 +128,22 @@ func TestColdRepairPinsDeployment(t *testing.T) {
 		}
 		return true, nil, apierrors.NewConflict(corev1.Resource("deployments"), dep.Name, errors.New("ready"))
 	})
-	if err := remove(ctx); !apierrors.IsConflict(err) {
+	if err := repair.Remove(ctx); !apierrors.IsConflict(err) {
 		t.Fatal("ignored concurrent readiness", err)
 	}
 	if h, err := d.ObserveCreate(ctx, spec); err != nil || h == nil || h.Status != driver.StatusRunning {
 		t.Fatal("failed to adopt original", err)
 	}
-	if remove, err := d.PrepareColdRepair(ctx, spec); err == nil || remove != nil {
+	if repair, err := d.PrepareColdRepair(ctx, spec); err == nil || repair != nil {
 		t.Fatal("authorized removal after readiness")
 	}
 	dep.Status.ReadyReplicas = 0
 	update()
-	remove, err = d.PrepareColdRepair(ctx, spec)
-	if err != nil || remove == nil {
+	repair, err = d.PrepareColdRepair(ctx, spec)
+	if err != nil || repair == nil {
 		t.Fatal(err)
 	}
-	if err := remove(ctx); err != nil {
+	if err := repair.Remove(ctx); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := cs.CoreV1().PersistentVolumeClaims("guests").Get(ctx, d.pvcName(spec.ID), metav1.GetOptions{}); err != nil {
@@ -155,18 +156,24 @@ func TestColdRepairRejectsUnknownResources(t *testing.T) {
 		t.Run(resource, func(t *testing.T) {
 			ctx := t.Context()
 			d, cs, spec := boundGateway(t)
+			cs.PrependReactor("create", "deployments", func(a ktesting.Action) (bool, runtime.Object, error) {
+				obj := a.(ktesting.CreateAction).GetObject().(metav1.Object)
+				obj.SetUID("unready")
+				obj.SetResourceVersion("7")
+				return false, nil, nil
+			})
 			if _, err := d.Create(ctx, spec); err != nil {
 				t.Fatal(err)
 			}
 			if resource == "namespace" {
-				remove, err := d.PrepareColdRepair(ctx, spec)
-				if err != nil || remove == nil {
+				repair, err := d.PrepareColdRepair(ctx, spec)
+				if err != nil || repair == nil {
 					t.Fatal(err)
 				}
 				cs.PrependReactor("get", "namespaces", func(ktesting.Action) (bool, runtime.Object, error) {
 					return true, &corev1.Namespace{ObjectMeta: metav1.ObjectMeta{UID: "other"}}, nil
 				})
-				if err := remove(ctx); err == nil {
+				if err := repair.Remove(ctx); err == nil {
 					t.Fatal("accepted namespace replacement")
 				}
 				return
@@ -178,7 +185,7 @@ func TestColdRepairRejectsUnknownResources(t *testing.T) {
 			} else {
 				cs.PrependReactor("get", resource, func(ktesting.Action) (bool, runtime.Object, error) { return true, nil, errors.New("lookup failed") })
 			}
-			if remove, err := d.PrepareColdRepair(ctx, spec); err == nil || remove != nil {
+			if repair, err := d.PrepareColdRepair(ctx, spec); err == nil || repair != nil {
 				t.Fatal("authorized deletion without proof")
 			}
 		})
@@ -303,5 +310,77 @@ func TestCancelUnconfirmedSecretUpdate(t *testing.T) {
 	}
 	if _, err := secrets.Get(ctx, secret.Name, metav1.GetOptions{}); !apierrors.IsNotFound(err) {
 		t.Fatal("Secret remains", err)
+	}
+}
+
+func TestColdRepairRejectsUnrecordedGeneration(t *testing.T) {
+	for _, mode := range []string{"unknown", "wrong-step", "uid", "missing-uid", "missing-version", "template", "volume", "claim", "secret-operation", "secret-binding", "reinstall"} {
+		t.Run(mode, func(t *testing.T) {
+			ctx := t.Context()
+			d, cs, spec := boundGateway(t)
+			if _, err := d.Create(ctx, spec); err != nil {
+				t.Fatal(err)
+			}
+			objects, err := d.replacementObjects(ctx, spec.ID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			dep := objects[""].(*appsv1.Deployment)
+			dep.UID, dep.ResourceVersion = "early", "41"
+			dep.Status.ReadyReplicas = 1
+			dep.Spec.Template.Annotations[createAnnotation] = "earlier"
+			pvc := objects[volumeResource]
+			pvc.SetUID("volume")
+			pvc.SetResourceVersion("21")
+			secret := objects[secretResource].(*corev1.Secret)
+			secret.UID, secret.ResourceVersion = "secret", "35"
+			spec.Previous = &driver.ReplacementInventory{
+				Earlier:   []driver.InFlightWrite{{ResourceIdentity: driver.ResourceIdentity{CreateID: "earlier"}}},
+				Resources: map[string]driver.ResourceIdentity{volumeResource: identity(pvc)},
+			}
+			switch mode {
+			case "unknown":
+				dep.Spec.Template.Annotations[createAnnotation] = "unknown"
+			case "wrong-step":
+				spec.Previous.Earlier[0].Resource = secretResource
+			case "uid":
+				spec.Previous.Earlier = nil
+				spec.Previous.Resources[""] = identity(dep)
+				dep.UID = "reused"
+			case "missing-uid":
+				dep.UID = ""
+			case "missing-version":
+				dep.ResourceVersion = ""
+			case "template":
+				dep.Spec.Template.Labels = nil
+			case "volume":
+				pvc.SetUID("reused")
+			case "claim":
+				dep.Spec.Template.Spec.Volumes[0].PersistentVolumeClaim.ClaimName = "other"
+			case "secret-operation":
+				secret.Annotations[createAnnotation] = "another"
+			case "secret-binding":
+				secret.StringData["GRASP_RUNTIME_KEY"] = "unknown"
+			case "reinstall":
+				dep.Spec.Template.Annotations[reinstallAnnotation] = "another"
+			}
+			for resource, obj := range objects {
+				if resource == "" {
+					resource = "deployments"
+				}
+				cs.PrependReactor("get", resource, func(ktesting.Action) (bool, runtime.Object, error) {
+					return true, obj.(runtime.Object), nil
+				})
+			}
+			cs.ClearActions()
+			if repair, err := d.PrepareColdRepair(ctx, spec); err == nil || errors.Is(err, driver.ErrColdReady) || repair != nil {
+				t.Fatal("accepted an unrelated or unverifiable generation", err)
+			}
+			for _, a := range cs.Actions() {
+				if a.GetVerb() != "get" {
+					t.Fatal("changed an unverified resource")
+				}
+			}
+		})
 	}
 }
