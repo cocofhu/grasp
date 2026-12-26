@@ -330,18 +330,6 @@ export type RepositoryInput = components['schemas']['RepositoryInput']
 export type ConversationStatus = components['schemas']['ConversationView']['status']
 export type ConversationSandboxInfo = components['schemas']['ConversationResidentView']
 
-/** GET /api/ssh-gateway. Host empty means the host name the page was opened with. */
-export interface SSHGatewayInfo {
-  enabled: boolean
-  host?: string
-  port?: number
-  hostKeyFingerprint?: string
-  adminsOnly?: boolean
-  /** False when the gateway is limited to admins and the user is not one. */
-  allowed?: boolean
-  hasKey?: boolean
-}
-
 export type UserSSHKey = components['schemas']['IdentitySSHKey']
 
 /** One repository frozen into a Conversation at launch. */

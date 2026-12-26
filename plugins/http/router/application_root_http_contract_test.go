@@ -14,7 +14,7 @@ import (
 
 func TestApplicationRootHTTPContract(t *testing.T) {
 	plugintest.Requires(t, "web")
-	snapshot := newHTTPContractSnapshot(t, "application_root_http_contract.json")
+	snapshot := plugintest.NewHTTPContractSnapshot(t, "testdata/application_root_http_contract.json")
 	t.Chdir(t.TempDir())
 	const dist = "./web/dist"
 	const original = "<!doctype html><html><head><title>Fixture</title></head><body>root test</body></html>"
@@ -37,23 +37,23 @@ func TestApplicationRootHTTPContract(t *testing.T) {
 	byteRange := map[string]string{"Range": "bytes=0-8"}
 	ifModified := map[string]string{"If-Modified-Since": modified.Format(http.TimeFormat)}
 	for _, method := range []string{http.MethodGet, http.MethodHead} {
-		snapshot.record(unframed, "root_file", method, "/", nil, nil, http.StatusOK)
-		snapshot.record(unframed, "root_range", method, "/", nil, byteRange, http.StatusPartialContent)
-		snapshot.record(unframed, "root_multi_range", method, "/", nil, map[string]string{"Range": "bytes=0-1,5-8"}, http.StatusPartialContent)
-		snapshot.record(unframed, "root_out_of_range", method, "/", nil, map[string]string{"Range": "bytes=9999-"}, http.StatusRequestedRangeNotSatisfiable)
-		snapshot.record(unframed, "root_if_modified_since", method, "/", nil, ifModified, http.StatusNotModified)
+		snapshot.Record(unframed, "root_file", method, "/", nil, nil, http.StatusOK)
+		snapshot.Record(unframed, "root_range", method, "/", nil, byteRange, http.StatusPartialContent)
+		snapshot.Record(unframed, "root_multi_range", method, "/", nil, map[string]string{"Range": "bytes=0-1,5-8"}, http.StatusPartialContent)
+		snapshot.Record(unframed, "root_out_of_range", method, "/", nil, map[string]string{"Range": "bytes=9999-"}, http.StatusRequestedRangeNotSatisfiable)
+		snapshot.Record(unframed, "root_if_modified_since", method, "/", nil, ifModified, http.StatusNotModified)
 		reset := map[string]string{"If-Unmodified-Since": modified.Add(-time.Hour).Format(http.TimeFormat)}
-		snapshot.record(unframed, "root_if_unmodified_since", method, "/", nil, reset, http.StatusPreconditionFailed)
-		snapshot.record(framed, "root_with_frames", method, "/", nil, nil, http.StatusOK)
-		snapshot.record(framed, "root_with_frames_range", method, "/", nil, byteRange, http.StatusOK)
-		snapshot.record(framed, "root_with_frames_if_modified_since", method, "/", nil, ifModified, http.StatusOK)
+		snapshot.Record(unframed, "root_if_unmodified_since", method, "/", nil, reset, http.StatusPreconditionFailed)
+		snapshot.Record(framed, "root_with_frames", method, "/", nil, nil, http.StatusOK)
+		snapshot.Record(framed, "root_with_frames_range", method, "/", nil, byteRange, http.StatusOK)
+		snapshot.Record(framed, "root_with_frames_if_modified_since", method, "/", nil, ifModified, http.StatusOK)
 	}
 	if err := os.Remove(index); err != nil {
 		t.Fatal(err)
 	}
 	for _, method := range []string{http.MethodGet, http.MethodHead} {
-		snapshot.record(unframed, "root_missing", method, "/", nil, nil, http.StatusNotFound)
-		snapshot.record(framed, "root_with_frames_missing", method, "/", nil, nil, http.StatusNotFound)
+		snapshot.Record(unframed, "root_missing", method, "/", nil, nil, http.StatusNotFound)
+		snapshot.Record(framed, "root_with_frames_missing", method, "/", nil, nil, http.StatusNotFound)
 	}
-	snapshot.assert()
+	snapshot.Assert()
 }

@@ -78,11 +78,6 @@ vi.mock('@plugins/conversation/web/contracts/client', () => ({
     restartConversation: (...args: unknown[]) => box.restartConversation(...args),
   },
 }))
-vi.mock('@plugins/identity/web/contracts/client', () => ({
-  api: {
-    sshGateway: vi.fn(async () => ({ enabled: false })),
-  },
-}))
 vi.mock('../../contracts/useConversations', () => ({ useConversations: () => ({ sessions: ref([]), upsert: vi.fn(), remove: vi.fn(), refresh: vi.fn(async () => undefined) }) }))
 vi.mock('../../lib/conversation/useConversationChat', () => ({
   useConversationChat: () => ({

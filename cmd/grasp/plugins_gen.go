@@ -349,7 +349,6 @@ func loadFeatures(host *registry.Host, boot config.Bootstrap, out services, resu
 			return fmt.Errorf("connect agent-loop: %w", err)
 		}
 		if err := result.Http.Connect(pluginHttp.Bindings{
-			SSHGateway: feature_ssh_gatewayOut.Gateway,
 			VNCPreview: feature_desktop_browserOut.Browser,
 			Artifacts:  feature_artifactOut.Service,
 		}); err != nil {
@@ -384,6 +383,7 @@ func loadFeatures(host *registry.Host, boot config.Bootstrap, out services, resu
 		routes.Reference.Downloads = feature_artifactOut.Downloads
 		routes.WorkspaceChanges.Project = result.AgentLoop.Project
 		routes.WorkspaceChanges.Reader = feature_workspace_changesOut.Reader
+		routes.SshGateway.Gateway = feature_ssh_gatewayOut.Gateway
 		routes.DesktopBrowser.Browser = feature_desktop_browserOut.Browser
 		return nil
 	})

@@ -16,7 +16,6 @@ type ConsoleHandlers interface {
 }
 
 type SandboxHandlers interface {
-	GetSSHGateway(*gin.Context)
 	CleanupSandboxes(*gin.Context)
 	GetSandbox(*gin.Context)
 	ListSandboxes(*gin.Context)
@@ -33,7 +32,6 @@ type Handlers interface {
 
 func Mount(g Groups, h Handlers) {
 	api := g.Authenticated()
-	api.GET("/ssh-gateway", h.GetSSHGateway)
 	api.GET("/sandboxes", h.ListSandboxes)
 	api.GET("/sandboxes/capacity", h.SandboxCapacity)
 	api.POST("/sandboxes/cleanup", h.CleanupSandboxes)

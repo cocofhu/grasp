@@ -161,8 +161,7 @@
     "plugins/identity/web/contracts": [
       "client.ts",
       "useBrandSettings.ts",
-      "useInstallationContext.ts",
-      "useSSHGateway.ts"
+      "useInstallationContext.ts"
     ],
     "plugins/identity/web/lib/shared": [
       "auditPayload.ts"
@@ -196,8 +195,13 @@
       "useDesktopImage.ts"
     ],
     "plugins/sandbox/web/lib/sandbox": [
-      "sshConnect.ts",
       "useSandboxLog.ts"
+    ],
+    "plugins/ssh-gateway/web/composables": [
+      "useSSHGateway.ts"
+    ],
+    "plugins/ssh-gateway/web/lib": [
+      "sshConnect.ts"
     ],
     "web/src/lib/icons": [
       "catalog.ts",
@@ -299,7 +303,7 @@
     "plugins/desktop-browser/web/composables": 2,
     "plugins/desktop-browser/web/lib/shared": 4,
     "plugins/identity/web/api": 3,
-    "plugins/identity/web/contracts": 4,
+    "plugins/identity/web/contracts": 3,
     "plugins/identity/web/lib/shared": 1,
     "plugins/projects/web/api": 1,
     "plugins/projects/web/contracts": 3,
@@ -308,7 +312,9 @@
     "plugins/reference/web/lib": 3,
     "plugins/sandbox/web/api": 1,
     "plugins/sandbox/web/contracts": 4,
-    "plugins/sandbox/web/lib/sandbox": 2,
+    "plugins/sandbox/web/lib/sandbox": 1,
+    "plugins/ssh-gateway/web/composables": 1,
+    "plugins/ssh-gateway/web/lib": 1,
     "web/src/lib/icons": 2,
     "web/src/lib/shared": 9,
     "web/src/plugins/api": 11,

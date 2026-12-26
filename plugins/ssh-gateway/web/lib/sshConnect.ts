@@ -1,9 +1,8 @@
-import type { SSHGatewayInfo } from '@/plugins/api/transport/apiTypes'
+import { SANDBOX_WORKSPACE } from '@plugins/sandbox/web/contracts/sandboxDisplayState'
+import type { EnabledGateway } from '../composables/useSSHGateway'
 
 /** Host alias the optional ~/.ssh/config snippet defines. */
 export const SSH_HOST_ALIAS = 'grasp'
-
-export const SANDBOX_WORKSPACE = '/root/workspace'
 
 export interface SSHEndpoint {
   host: string
@@ -11,7 +10,7 @@ export interface SSHEndpoint {
 }
 
 /** The gateway address users connect to; an empty host means the page's host. */
-export function sshEndpoint(info: SSHGatewayInfo, pageHost: string): SSHEndpoint {
+export function sshEndpoint(info: Pick<EnabledGateway, 'enabled' | 'host' | 'port'>, pageHost: string): SSHEndpoint {
   return { host: (info.host || '').trim() || pageHost, port: info.port || 22 }
 }
 

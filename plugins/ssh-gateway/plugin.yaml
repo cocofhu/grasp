@@ -3,6 +3,10 @@ version: 1.0.0
 description: Local IDE and terminal access to leased sandbox SSH connections.
 server: true
 extension: true
+mount: true
+routes:
+  - GET /api/ssh-gateway
+web: true
 exports: [ssh-gateway]
 requires: [identity, sandbox]
 shared:

@@ -8,6 +8,8 @@ All notable public-release changes are documented here.
 
 - 新产品可单独选择 `ssh-gateway` 插件。SSH 监听配置移至 `plugins.ssh-gateway`，沿用 `GRASP_SSH_GATEWAY_*` 环境变量，默认关闭。`minimal` 保留账户公钥管理，不包含 SSH 监听器。
 
+- 未选用 `ssh-gateway` 的产品不再提供 `/api/ssh-gateway`、对应的 OpenAPI 操作和本地 IDE 连接入口。选用插件但未启用监听时仍可查询禁用状态。两种配置都保留公钥管理、内置终端和浏览器 IDE。
+
 - 全新安装的 Gateway 支持在同一资源池内增减、重排或替换 Server 地址，重启时保留已有沙箱的恢复记录。运行中的沙箱仍使用原地址。包含 Server 列表的旧池摘要无法复用。
 
 - Gateway 改用内部 HTTP 探针 `/healthz` 和 `/readyz`，移除旧的命令行探针。停机时就绪探针和新控制请求返回 503，存活探针仍可访问，在途请求最多有 10 秒完成。请同步更新 Gateway 镜像和部署清单。

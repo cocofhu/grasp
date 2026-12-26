@@ -136,6 +136,7 @@ func checkEmbedContract(t *testing.T, profile product, api productContract) {
 func checkOwnedRoutes(t *testing.T, profile product, api productContract) {
 	t.Helper()
 	checkEmbedContract(t, profile, api)
+	checkSSHContract(t, profile, api)
 	checkProductGET(t, profile, api, "/preview/{sessionId}/{port}/{path}", true)
 	if !slices.Contains(profile.Plugins, "usage") {
 		t.Error("missing usage ledger")
@@ -161,6 +162,20 @@ func checkOwnedRoutes(t *testing.T, profile product, api productContract) {
 	selected := slices.Contains(profile.Plugins, "workspace-changes")
 	checkProductGET(t, profile, api, changes+"/{snapshotId}/files/{fileId}", selected)
 	checkProductOperation(t, profile, api, "POST", changes+"/refresh", selected)
+}
+
+func checkSSHContract(t *testing.T, profile product, api productContract) {
+	t.Helper()
+	selected := slices.Contains(profile.Plugins, "ssh-gateway")
+	checkProductGET(t, profile, api, "/api/ssh-gateway", selected)
+	for _, name := range []string{"InstallationSshGatewayDisabled", "InstallationSshGatewayEnabled"} {
+		if (at(api.Components, "schemas", name) != nil) != selected {
+			t.Errorf("expected %s present=%t", name, selected)
+		}
+	}
+	checkProductGET(t, profile, api, "/api/me/ssh-keys", true)
+	checkProductGET(t, profile, api, "/api/sandboxes/{id}/terminal", true)
+	checkProductGET(t, profile, api, "/sandbox/{id}/{path}", true)
 }
 
 func checkProductGET(t *testing.T, profile product, api productContract, path string, want bool) {

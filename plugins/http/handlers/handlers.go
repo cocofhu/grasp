@@ -21,7 +21,6 @@ import (
 	previewapi "github.com/cocofhu/grasp/plugins/preview/api"
 	repositoryapi "github.com/cocofhu/grasp/plugins/projects/repositories/api"
 	projectapi "github.com/cocofhu/grasp/plugins/projects/workspaces/api"
-	"github.com/cocofhu/grasp/plugins/sandbox/api/sshaccess"
 	"github.com/cocofhu/grasp/plugins/storage/blob"
 )
 
@@ -75,8 +74,6 @@ type Handlers struct {
 	// FrameAncestors are the origins allowed to embed application pages.
 	FrameAncestors []string
 	SSHKeys        identityapi.SSHKeys
-	// SSHGateway is absent when the product omits SSH access.
-	SSHGateway sshaccess.Gateway
 	// CanViewAudit optionally overrides the default audit ACL
 	// (is_admin OR authenticated user who can UpdateInstallation). Tests use this
 	// to simulate a read-only member denial while production keeps the hook nil.

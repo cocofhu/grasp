@@ -4,17 +4,18 @@ import { useI18n } from 'vue-i18n'
 import AppModal from '@/components/ui/AppModal.vue'
 import Icon from '@/components/ui/Icon.vue'
 import ConversationPickerShell from '@/components/ui/ConversationPickerShell.vue'
-import type { SSHGatewayInfo } from '@/plugins/api/transport/apiTypes'
+import { SANDBOX_WORKSPACE } from '@plugins/sandbox/web/contracts/sandboxDisplayState'
+import type { EnabledGateway } from '../composables/useSSHGateway'
 import { copyToClipboard } from '@/plugins/api/shared/copyToClipboard'
 import {
-  REMOTE_IDES, SANDBOX_WORKSPACE, loadPreferredIDE, remoteIDELink, remoteIDEOption, savePreferredIDE,
+  REMOTE_IDES, loadPreferredIDE, remoteIDELink, remoteIDEOption, savePreferredIDE,
   sshCommand, sshConfigSnippet, sshEndpoint, sshUser, type PreferredIDE, type RemoteIDEOption,
-} from '../../lib/sandbox/sshConnect'
+} from '../lib/sshConnect'
 import IdeLogo from './IdeLogo.vue'
 
 const props = defineProps<{
   sandboxId: number
-  info: SSHGatewayInfo
+  info: EnabledGateway
   /** Why connecting is unavailable now; '' when it works. */
   blocked: string
 }>()
@@ -128,7 +129,7 @@ const infoRows = computed(() => [
 
     <Teleport to="body">
       <!-- Keep the shared modal above the sandbox panel and its backdrop. -->
-      <div class="relative z-[80]" :data-testid="showInfo ? 'sandbox-ide-details' : undefined">
+      <div data-sandbox-info-overlay class="relative z-[80]" :data-testid="showInfo ? 'sandbox-ide-details' : undefined">
         <AppModal
           :open="showInfo"
           inline
