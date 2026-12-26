@@ -50,6 +50,13 @@ func TestRunnerPoolLifecycle(t *testing.T) {
 	if err := svc.Stop(ctx, row.ID, 1); err != nil {
 		t.Fatal(err)
 	}
+	pool.Servers = "https://replacement.test"
+	if err := pool.ValidateStore(ctx, st); err != nil {
+		t.Fatal("cannot recover a stopped sandbox after replacing a Server", err)
+	}
+	cfg := svc.cfg
+	cfg.Pool = pool
+	svc = New(drv, st, cfg)
 	if err := svc.StartPrepared(ctx, row.ID, driver.StartOptions{}); err != nil {
 		t.Fatal(err)
 	}
@@ -61,6 +68,9 @@ func TestRunnerPoolLifecycle(t *testing.T) {
 	saved, err := SavedMetadata(restored)
 	if err != nil || saved.RuntimeBinding == "" || saved.RuntimeBinding == a.Binding() {
 		t.Fatal("stale identity", err)
+	}
+	if drv.LastCreate().Env[link.RuntimeServersEnv] != pool.Servers {
+		t.Fatal("cold restore did not use the current Server list")
 	}
 	if err := svc.Reinstall(ctx, row.ID, true); err != nil {
 		t.Fatal(err)
@@ -153,32 +163,160 @@ func TestRunnerRecoversInterruptedCreate(t *testing.T) {
 	}
 }
 
+const initialServers = "https://a.example,https://b.example"
+
 func TestPoolPinsEmptyInstallation(t *testing.T) {
 	s, _ := sharedService(t)
-	p := s.cfg.Pool
+	s.cfg.Pool.Servers = initialServers
 	_, d := poolCluster("uid")
-	p.Target = d.Target()
-	p.Target.Endpoint = "https://cluster.example"
-	ctx := t.Context()
-	if err := p.ValidateStore(ctx, s.store); err != nil {
+	s.cfg.Pool.Target = d.Target()
+	s.cfg.Pool.Target.Endpoint = "https://cluster.example"
+	if err := s.cfg.Pool.ValidateStore(t.Context(), s.store); err != nil {
 		t.Fatal(err)
 	}
-	for _, change := range []func(*Pool){
-		func(q *Pool) { q.Secret = rand.Text() + rand.Text() },
-		func(q *Pool) { q.ID = "another" },
-		func(q *Pool) { q.Target.Kind = "docker" },
-		func(q *Pool) { q.Target.Namespace = "other" },
-		func(q *Pool) { q.Target.Endpoint = "https://another.example" },
-		func(q *Pool) { q.Servers = "https://other.example" },
-	} {
-		q := p
-		change(&q)
-		if err := q.ValidateStore(ctx, s.store); err == nil {
-			t.Error("conflicting replica accepted on an empty database")
-		}
+	checkPoolRestarts(t, s)
+}
+
+func TestPoolRestartsWithRunningSandbox(t *testing.T) {
+	s, _ := sharedService(t)
+	s.cfg.Pool.Servers = initialServers
+	cs := attachRecoveryCluster(t, s)
+	ctx := t.Context()
+	sb, err := s.Create(ctx, CreateRequest{})
+	if err != nil {
+		t.Fatal(err)
 	}
-	if err := p.ValidateStore(ctx, s.store); err != nil {
+	waitSvcRunning(t, s, sb.ID)
+	if err := s.Drain(ctx); err != nil {
+		t.Fatal(err)
+	}
+	checkPoolRestarts(t, s)
+
+	drv := k8sdriver.NewFromClient(cs, k8sdriver.Options{Namespace: s.cfg.Pool.Target.Namespace})
+	cfg := s.cfg
+	cfg.Pool.Target = drv.Target()
+	cfg.Pool.Servers = "https://replacement.example"
+	st := replicaStore(t)
+	if err := cfg.Pool.ValidateStore(ctx, st); err != nil {
+		t.Fatal(err)
+	}
+	peer := New(drv, st, cfg)
+	if err := peer.Ready(ctx); err != nil {
+		t.Fatal(err)
+	}
+	peer.ReconcileOnStartup(ctx)
+	got, err := peer.Get(sb.ID)
+	if err != nil || got.Status != models.StatusRunning || mustBinding(t, got) != mustBinding(t, sb) {
+		t.Fatal("restart lost the running allocation", err)
+	}
+}
+
+func checkPoolRestarts(t *testing.T, s *SandboxService) {
+	t.Helper()
+	ctx := t.Context()
+	// Compare the sealed claim, its revision and the complete recovery rows.
+	snapshot := func(t *testing.T) string {
+		t.Helper()
+		var state string
+		err := s.store.C.DB.QueryRowContext(ctx, `
+			SELECT json_build_array(body, revision, (SELECT json_agg(s ORDER BY id) FROM sandboxes s))::text
+			FROM gateway_state WHERE name='gateway/pool/v1'`).Scan(&state)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return state
+	}
+	before := snapshot(t)
+	st := replicaStore(t)
+	_, other := poolCluster("recreated")
+	for _, tc := range []struct {
+		name   string
+		change func(*Pool)
+		accept bool
+	}{
+		{"expand", func(q *Pool) { q.Servers = initialServers + ",https://c.example" }, true},
+		{"rolling update", func(q *Pool) { q.Servers = "https://b.example,https://a.example,https://c.example" }, true},
+		{"reorder", func(q *Pool) { q.Servers = "https://b.example,https://a.example" }, true},
+		{"shrink", func(q *Pool) { q.Servers = "https://a.example" }, true},
+		{"replace", func(q *Pool) { q.Servers = "https://other.example" }, true},
+		{"missing servers", func(q *Pool) { q.Servers = "" }, false},
+		{"signing key", func(q *Pool) { q.Secret = rand.Text() + rand.Text() }, false},
+		{"pool ID", func(q *Pool) { q.ID = "another" }, false},
+		{"driver", func(q *Pool) { q.Target.Kind = "docker" }, false},
+		{"namespace", func(q *Pool) { q.Target.Namespace = "other" }, false},
+		{"namespace UID", func(q *Pool) { q.Target.NamespaceIdentity = other }, false},
+		{"endpoint", func(q *Pool) { q.Target.Endpoint = "https://another.example" }, false},
+		{"dialect", func(q *Pool) { q.Target.Dialect = "other" }, false},
+		{"credential", func(q *Pool) { q.Target.CredentialID = "other-account" }, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			q := s.cfg.Pool
+			tc.change(&q)
+			if err := q.ValidateStore(ctx, st); (err == nil) != tc.accept {
+				t.Errorf("ValidateStore returned %v, want accepted=%t", err, tc.accept)
+			}
+			if snapshot(t) != before {
+				t.Error("pool verification rewrote the claim or recovery records")
+			}
+		})
+	}
+	// Prove the original configuration can still start without issuing writes.
+	st.C.DB.SetMaxOpenConns(1)
+	if _, err := st.C.DB.ExecContext(ctx, "SET default_transaction_read_only = on"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.cfg.Pool.ValidateStore(ctx, st); err != nil {
 		t.Fatal("initial replica no longer starts", err)
+	}
+}
+
+func TestPoolChecksSavedRuntimeBinding(t *testing.T) {
+	s, _, st := testService(t)
+	ctx := t.Context()
+	p := s.cfg.Pool
+	if err := p.ValidateStore(ctx, st); err != nil {
+		t.Fatal(err)
+	}
+	sb, err := s.Create(ctx, CreateRequest{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitSvcRunning(t, s, sb.ID)
+	p.Servers = "https://new.example"
+	if err := p.ValidateStore(ctx, st); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct{ key, value string }{
+		{link.PoolEnv, "another"},
+		{link.RuntimeInstanceEnv, "another"},
+		{link.RuntimeKeyEnv, link.Issue(p.Secret, p.ID, "another")},
+		{link.RuntimeServersEnv, ""},
+		{link.RuntimeServersEnv, "https://a.example,http://invalid.example"},
+	} {
+		row, err := st.Get(ctx, sb.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		env, err := sb.Env()
+		if err != nil {
+			t.Fatal(err)
+		}
+		env[tc.key] = tc.value
+		row.SetEnv(env)
+		if err := st.Save(ctx, row); err != nil {
+			t.Fatal(err)
+		}
+		before, err := st.Get(ctx, sb.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := p.ValidateStore(ctx, st); err == nil {
+			t.Errorf("accepted invalid saved %s", tc.key)
+		}
+		got, err := st.Get(ctx, sb.ID)
+		if err != nil || *got != *before {
+			t.Fatal("validation rewrote an invalid allocation", err)
+		}
 	}
 }
 

@@ -4,6 +4,8 @@ All notable public-release changes are documented here.
 
 ## Unreleased
 
+- 全新安装的 Gateway 支持在同一资源池内增减、重排或替换 Server 地址，重启时保留已有沙箱的恢复记录。运行中的沙箱仍使用原地址。包含 Server 列表的旧池摘要无法复用。
+
 - 直连预览无法申请嵌入票据时，启动面板仍显示应用地址和打开按钮，不再提示可附带 Agent 对话和取点。
 
 - 只有同时选用 Web 和 Page Harness 的产品才提供预览聊天抽屉、嵌入页及其接口。其他组合仍可代理应用预览，单独选用 Page Harness 时仍提供取点脚本。

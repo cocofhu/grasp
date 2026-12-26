@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"strings"
 	"time"
 
 	"sandbox-gateway/internal/driver"
@@ -18,7 +19,7 @@ import (
 	"github.com/cocofhu/grasp/link"
 )
 
-// Pool describes the replicas that manage this resource pool.
+// Pool holds the resource identity and the current Server connection settings.
 type Pool struct {
 	RootCA  string
 	ID      string
@@ -147,8 +148,8 @@ func (s *SandboxService) pollRecovery(attempt *provisioningAttempt, lookupFailed
 	}
 }
 
-// ValidateStore rejects a mode change before orphan cleanup, reconciliation
-// or start can mutate another installation's workloads.
+// ValidateStore checks saved allocations before claiming the pool or starting
+// any worker that could change another installation's workloads.
 func (p Pool) ValidateStore(ctx context.Context, st *store.Store) error {
 	if p.ID == "" || len(p.Secret) < 32 || p.Servers == "" {
 		return errInvalidSpec
@@ -166,8 +167,14 @@ func (p Pool) ValidateStore(ctx context.Context, st *store.Store) error {
 			return errInvalidSpec
 		}
 		agent := link.Agent{Pool: p.ID, Instance: row.ID, Key: env[link.RuntimeKeyEnv]}
-		if !agent.IssuedBy(p.Secret) || env[link.RuntimeInstanceEnv] != row.ID || env[link.RuntimeServersEnv] != p.Servers {
+		if !agent.IssuedBy(p.Secret) || env[link.RuntimeInstanceEnv] != row.ID {
 			return errInvalidSpec
+		}
+		// A running guest keeps the origins it received at allocation time.
+		for origin := range strings.SplitSeq(env[link.RuntimeServersEnv], ",") {
+			if _, err := agent.Endpoint(strings.TrimSpace(origin)); err != nil {
+				return errInvalidSpec
+			}
 		}
 	}
 	digest, err := p.targetDigest(ctx)
@@ -178,9 +185,9 @@ func (p Pool) ValidateStore(ctx context.Context, st *store.Store) error {
 }
 
 func (p Pool) targetDigest(ctx context.Context) (string, error) {
-	// Bind the signing key to the complete target without persisting the
-	// key or any of the server addresses in plaintext.
-	identity := []string{"gateway/pool/v1", p.ID, p.Servers, p.Target.Kind, p.Target.Endpoint, p.Target.Namespace, p.Target.Dialect}
+	// Only the pool and its resource target persist across Server rollouts.
+	// The Server origins and trust bundle can change independently.
+	identity := []string{"gateway/pool/v1", p.ID, p.Target.Kind, p.Target.Endpoint, p.Target.Namespace, p.Target.Dialect}
 	if p.Target.CredentialID != "" {
 		identity = append(identity, p.Target.CredentialID)
 	}

@@ -11,7 +11,11 @@ keywords: [gateway, preview, Runner, Runtime, subdomain, E2B, healthcheck, sandb
 
 Build Grasp Server, Runner and the Runtime bundle from one revision. Give each pool a stable ID in `sandbox.runners` and an independent secret via `api_key_env`. The default pool is `local` using `GRASP_RUNNER_SECRET`. When there is more than one pool, set `sandbox.default_runner`. Existing allocations keep their pool.
 
-On Runner, set `GRASP_RUNNER_ID`, the same secret as `SBGW_API_KEYS` and a reachable HTTPS origin as `GRASP_RUNNER_SERVERS`. Both Runner and the projects need access to this origin. Use one random secret of at least 32 bytes per pool. Start with dedicated storage.
+On Runner, set `GRASP_RUNNER_ID`, the same secret as `SBGW_API_KEYS` and a comma-separated list of HTTPS origins in `GRASP_RUNNER_SERVERS`, one per Server replica. Both Runner and the projects need access to these origins. Use one random secret of at least 32 bytes per pool. Start with dedicated storage.
+
+On a fresh installation, Gateway records a verification value in PostgreSQL for the pool ID, signing key, driver and resource target. It checks this value on every restart, even for an empty pool. Kubernetes checks the API endpoint, namespace name and live namespace UID. E2B and AGS check the API origin, dialect, credential fingerprint and sandbox traffic destination. Earlier digests that included Server origins are incompatible.
+
+Adding, removing, reordering or replacing Server origins preserves the pool identity. Gateway leaves existing recovery records intact on restart. New, cold-recreated and reinstalled sandboxes receive the current origins. Keep the original origins reachable while running sandboxes still use them.
 
 ## Multiple gateway replicas {#replicas}
 
