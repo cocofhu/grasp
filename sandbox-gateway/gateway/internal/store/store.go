@@ -98,6 +98,7 @@ func (s *Store) Create(ctx context.Context, sb *models.Sandbox) error {
 	v := s.encode(sb)
 	owner, name := labels[managedLabel], labels[reservationLabel]
 	if owner == "" || name == "" {
+		v.ReservationKey = nil
 		err = s.sess(ctx).Create(&v).Error
 	} else {
 		err = s.withReservation(ctx, owner, name, func(tx *gorm.DB, key string) error {
@@ -108,19 +109,21 @@ func (s *Store) Create(ctx context.Context, sb *models.Sandbox) error {
 			if closed {
 				return ErrClosedReservation
 			}
-			present, err := reservationPresent(tx, owner, name)
+			present, err := reservationPresent(tx, key)
 			if err != nil {
 				return err
 			}
 			if present {
 				return ErrDuplicateReservation
 			}
+			v.ReservationKey = &key
 			return tx.Create(&v).Error
 		})
 	}
 	if err != nil {
 		return err
 	}
+	sb.ReservationKey = v.ReservationKey
 	sb.CreatedAt, sb.UpdatedAt = v.CreatedAt, v.UpdatedAt
 	return nil
 }
