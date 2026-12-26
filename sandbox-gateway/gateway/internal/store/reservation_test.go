@@ -65,21 +65,27 @@ func TestValidReservationLabels(t *testing.T) {
 	}
 }
 
+func reservationTestStore(t *testing.T, encrypted bool) *Store {
+	t.Helper()
+	s := testStore(t)
+	db, err := s.db.DB()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = db.Close() })
+	if encrypted {
+		s.C, err = cluster.NewJournal(db, t.Name(), "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=")
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	return s
+}
+
 func TestReservationAdmissionAndRetirement(t *testing.T) {
 	for _, mode := range []string{"plain", "shared"} {
 		t.Run(mode, func(t *testing.T) {
-			s := testStore(t)
-			db, err := s.db.DB()
-			if err != nil {
-				t.Fatal(err)
-			}
-			defer db.Close()
-			if mode == "shared" {
-				s.C, err = cluster.NewJournal(db, t.Name(), "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=")
-				if err != nil {
-					t.Fatal(err)
-				}
-			}
+			s := reservationTestStore(t, mode == "shared")
 			ctx := t.Context()
 			closed := func(owner, name string, want bool) {
 				t.Helper()
@@ -112,14 +118,29 @@ func TestReservationAdmissionAndRetirement(t *testing.T) {
 			if err := s.Delete(ctx, guest.ID); err != nil {
 				t.Fatal(err)
 			}
+			assertRetiredOnRestart(t, s, guest)
 			closed("one", "attempt", true)
 			closed("one", "attempt", true)
-			peer := New(s.db)
-			peer.C = s.C
-			if err := peer.Create(ctx, guest); !errors.Is(err, ErrClosedReservation) {
-				t.Fatal("reopened reservation after restart", err)
-			}
 		})
+	}
+}
+
+func assertRetiredOnRestart(t *testing.T, s *Store, guest *models.Sandbox) {
+	t.Helper()
+	ctx := t.Context()
+	peer := New(s.db)
+	peer.C = s.C
+	// A replay must already fail before any explicit close or retry.
+	if err := peer.Create(ctx, guest); !errors.Is(err, ErrClosedReservation) {
+		t.Fatal("reopened reservation after restart", err)
+	}
+	if peer.C != nil {
+		if body, _, err := peer.C.Read(ctx, *guest.ReservationKey); err != nil || body != "" {
+			t.Fatal("cannot read encrypted retirement marker", err)
+		}
+	}
+	if err := peer.Delete(ctx, guest.ID); err != nil {
+		t.Fatal("retry after lost delete reply", err)
 	}
 }
 
@@ -171,6 +192,7 @@ func TestReservationKeyIsUniqueAndStable(t *testing.T) {
 	}
 	// Full-row lifecycle updates must not release the original reservation.
 	guest.ReservationKey = nil
+	guest.SetLabels(map[string]string{managedLabel: "ab", reservationLabel: "new"})
 	if err := s.Save(ctx, guest); err != nil {
 		t.Fatal(err)
 	}
@@ -183,6 +205,15 @@ func TestReservationKeyIsUniqueAndStable(t *testing.T) {
 		"duplicate", *saved.ReservationKey)
 	if result.Error != nil || result.RowsAffected != 0 {
 		t.Fatalf("duplicate key insert: rows=%d err=%v", result.RowsAffected, result.Error)
+	}
+	if err := s.Delete(ctx, guest.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Create(ctx, reservationSandbox("late", "ab", "c")); !errors.Is(err, ErrClosedReservation) {
+		t.Fatal("delete did not retire the original admission key", err)
+	}
+	if err := s.Create(ctx, reservationSandbox("replacement", "ab", "new")); err != nil {
+		t.Fatal("delete retired the edited labels", err)
 	}
 }
 
@@ -203,6 +234,13 @@ func TestReservationKeyRequiresBothLabels(t *testing.T) {
 		if err != nil || saved.ReservationKey != nil {
 			t.Fatalf("%s: expected NULL reservation key, err=%v", sb.ID, err)
 		}
+		if err := s.Delete(ctx, sb.ID); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var count int
+	if err := s.db.Raw("SELECT count(*) FROM gateway_state WHERE name = '' OR name LIKE 'closed/%'").Scan(&count).Error; err != nil || count != 0 {
+		t.Fatalf("unreserved deletions left %d markers: %v", count, err)
 	}
 }
 

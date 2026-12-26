@@ -38,15 +38,19 @@ func validateReservationIdentity(owner, name string) error {
 	return ValidateLabels(map[string]string{managedLabel: owner, reservationLabel: name})
 }
 
-// Serialize the absence check with admission on every replica. A separate
-// READ COMMITTED statement after the lock observes a racing transaction's
-// commit. Successful creates need no extra journal entry.
+// Admission, explicit closure and deletion all serialize on the stored key.
+func lockReservation(tx *gorm.DB, key string) error {
+	return tx.Exec("SELECT pg_advisory_xact_lock(hashtextextended(?,0))", key).Error
+}
+
+// A separate READ COMMITTED statement after the lock observes a racing
+// transaction's commit. Successful creates need no extra journal entry.
 func (s *Store) withReservation(ctx context.Context, owner, name string, fn func(*gorm.DB, string) error) error {
 	// The owner length unambiguously separates the two parts of the identity.
 	// Use the same key for the lock, the sandbox and the closure record.
 	key := fmt.Sprintf("closed/%x", sha256.Sum256(fmt.Appendf(nil, "%d:%s%s", len(owner), owner, name)))
 	return s.sess(ctx).Transaction(func(tx *gorm.DB) error {
-		if err := tx.Exec("SELECT pg_advisory_xact_lock(hashtextextended(?,0))", key).Error; err != nil {
+		if err := lockReservation(tx, key); err != nil {
 			return err
 		}
 		return fn(tx, key)
@@ -59,6 +63,29 @@ func reservationPresent(tx *gorm.DB, key string) (bool, error) {
 	var present bool
 	err := tx.Raw("SELECT EXISTS (SELECT 1 FROM sandboxes WHERE reservation_key = ?)", key).Scan(&present).Error
 	return present, err
+}
+
+func reservationClosed(tx *gorm.DB, key string) (bool, error) {
+	var closed bool
+	err := tx.Raw("SELECT EXISTS (SELECT 1 FROM gateway_state WHERE name = ?)", key).Scan(&closed).Error
+	return closed, err
+}
+
+func (s *Store) recordClosure(tx *gorm.DB, key string) error {
+	body := ""
+	if s.C != nil {
+		body = s.C.Encode(key, body)
+	}
+	res := tx.Exec("INSERT INTO gateway_state(name,body,revision) VALUES(?, ?, ?) ON CONFLICT DO NOTHING", key, body, rand.Text())
+	if res.Error != nil || res.RowsAffected == 1 {
+		return res.Error
+	}
+	// A skipped insert is only idempotent if the marker actually exists.
+	closed, err := reservationClosed(tx, key)
+	if err != nil || closed {
+		return err
+	}
+	return errors.New("reservation closure was not recorded")
 }
 
 // CloseReservation atomically records a durable refusal for a missing
@@ -77,11 +104,7 @@ func (s *Store) CloseReservation(ctx context.Context, owner, name string) (bool,
 		if err != nil || present {
 			return err
 		}
-		body := ""
-		if s.C != nil {
-			body = s.C.Encode(key, body)
-		}
-		return tx.Exec("INSERT INTO gateway_state(name,body,revision) VALUES(?, ?, ?) ON CONFLICT DO NOTHING", key, body, rand.Text()).Error
+		return s.recordClosure(tx, key)
 	})
 	return err == nil && !present, err
 }

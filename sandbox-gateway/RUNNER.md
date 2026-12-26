@@ -42,8 +42,9 @@ holds the slot until it finds the guest or all Gateways
 [confirm closure of the reservation](gateway/docs/API.md#resolve-a-lost-create-response).
 The check uses the existing Gateway database and pool credential.
 Within one pool, a duplicate create for the same installation and reservation
-returns HTTP 409 while the first guest is recorded. Use the same recovery
-procedure to find the original guest. A conflict alone cannot release quota.
+returns HTTP 409 even after the first guest is deleted. Use the same recovery
+procedure to find the original guest or confirm closure. A conflict alone
+cannot release quota. Use a new reservation name for a new attempt.
 
 ## Replicated control plane
 

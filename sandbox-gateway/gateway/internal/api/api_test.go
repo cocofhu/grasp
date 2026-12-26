@@ -604,12 +604,22 @@ func TestCloseReservationSerializesWithAdmission(t *testing.T) {
 		}
 	}
 	post("sandboxes", create, http.StatusConflict)
-	post("sandboxes", strings.Replace(create, "server", "peer", 1), http.StatusAccepted)
-	post("sandboxes", strings.Replace(create, "server", "peer", 1), http.StatusConflict)
+	attempt := strings.Replace(create, "server", "peer", 1)
+	post("sandboxes", attempt, http.StatusAccepted)
+	post("sandboxes", attempt, http.StatusConflict)
 	if body := post(closePath, strings.Replace(reservation, "server", "peer", 1), http.StatusOK); !strings.Contains(body, `"closed":false`) {
 		t.Fatal(body)
 	}
-	if rows, err := svc.List(service.ListFilter{}); err != nil || len(rows) != 1 {
+	rows, err := svc.List(service.ListFilter{})
+	if err != nil || len(rows) != 1 {
 		t.Fatal(len(rows), err)
 	}
+	w := httptest.NewRecorder()
+	r.ServeHTTP(w, httptest.NewRequest(http.MethodDelete, "/api/v1/sandboxes/"+rows[0].ID, nil))
+	if w.Code != http.StatusOK {
+		t.Fatalf("delete=%d body=%s", w.Code, w.Body)
+	}
+	post("sandboxes", attempt, http.StatusConflict)
+	post("sandboxes", strings.Replace(attempt, "r1", "r2", 1), http.StatusAccepted)
+	post("sandboxes", attempt, http.StatusConflict)
 }
