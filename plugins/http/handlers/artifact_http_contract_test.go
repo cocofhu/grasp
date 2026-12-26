@@ -231,40 +231,47 @@ func TestArtifactRevisionHTTPContract(t *testing.T) {
 			}
 			path := "/api/artifacts/" + id + "/" + mode + rev.query
 			filename := disposition + `; filename="report v1.txt"`
-			for _, tc := range []struct {
-				name, byteRange                 string
-				status                          int
-				body, contentRange, disposition string
-			}{
+			for _, tc := range []revisionResponse{
 				{"full", "", http.StatusOK, rev.body, "", filename},
 				{"partial", "bytes=0-2", http.StatusPartialContent, rev.body[:3], "bytes 0-2/" + size, filename},
 				{"past-end", "bytes=" + size + "-", http.StatusRequestedRangeNotSatisfiable, "invalid range: failed to overlap\n", "bytes */" + size, filename},
 				{"anonymous", "bytes=0-2", http.StatusUnauthorized, unauthorized, "", ""},
 			} {
 				t.Run(mode+rev.query+"/"+tc.name, func(t *testing.T) {
-					req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, server.URL+path, nil)
-					if err != nil {
-						t.Fatal(err)
-					}
-					if tc.status != http.StatusUnauthorized {
-						req.Header = hn.wsHeader()
-					}
-					if tc.byteRange != "" {
-						req.Header.Set("Range", tc.byteRange)
-					}
-					res, err := server.Client().Do(req)
-					if err != nil {
-						t.Fatal(err)
-					}
-					defer func() { _ = res.Body.Close() }()
-					body, err := io.ReadAll(res.Body)
-					if err != nil || res.StatusCode != tc.status || string(body) != tc.body || res.ContentLength != int64(len(tc.body)) ||
-						res.Header.Get("Content-Range") != tc.contentRange || res.Header.Get("Content-Disposition") != tc.disposition {
-						t.Fatalf("status=%d length=%d headers=%v body=%q err=%v", res.StatusCode, res.ContentLength, res.Header, body, err)
-					}
+					tc.check(t, hn, server, server.URL+path)
 				})
 			}
 		}
+	}
+}
+
+type revisionResponse struct {
+	name, byteRange                 string
+	status                          int
+	body, contentRange, disposition string
+}
+
+func (tc revisionResponse) check(t *testing.T, hn *harness, server *httptest.Server, url string) {
+	t.Helper()
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, url, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if tc.status != http.StatusUnauthorized {
+		req.Header = hn.wsHeader()
+	}
+	if tc.byteRange != "" {
+		req.Header.Set("Range", tc.byteRange)
+	}
+	res, err := server.Client().Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = res.Body.Close() }()
+	body, err := io.ReadAll(res.Body)
+	if err != nil || res.StatusCode != tc.status || string(body) != tc.body || res.ContentLength != int64(len(tc.body)) ||
+		res.Header.Get("Content-Range") != tc.contentRange || res.Header.Get("Content-Disposition") != tc.disposition {
+		t.Fatalf("status=%d length=%d headers=%v body=%q err=%v", res.StatusCode, res.ContentLength, res.Header, body, err)
 	}
 }
 
