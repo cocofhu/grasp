@@ -156,6 +156,9 @@ func loadFeatures(host *registry.Host, boot config.Bootstrap, out services, resu
 		if feature_workspace_changesOut.Observers == nil {
 			return fmt.Errorf("workspace-changes.Outputs.Observers is nil")
 		}
+		if registry.IsNil(feature_workspace_changesOut.Reader) {
+			return fmt.Errorf("workspace-changes.Outputs.Reader is nil")
+		}
 		result.bind(Bindings{
 			Artifacts:  feature_artifactOut.Provider,
 			Changes:    feature_workspace_changesOut.Observers,

@@ -38,6 +38,11 @@ func (h *Handlers) sessionUser(c *gin.Context) (string, bool) {
 	return sess.Username, true
 }
 
+// ConversationUser shares the authenticated user lookup with conversation routes.
+func (h *Handlers) ConversationUser() func(*gin.Context) (string, bool) {
+	return h.conversationReady
+}
+
 func (h *Handlers) conversationReady(c *gin.Context) (string, bool) {
 	if h.Conversation == nil {
 		writeError(c, apperr.New(http.StatusServiceUnavailable, conversationcodes.ConversationUnavailable, "conversation unavailable", nil))

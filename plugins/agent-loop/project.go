@@ -10,8 +10,10 @@ import (
 	sessionapp "github.com/cocofhu/grasp/plugins/agent-loop/execution/session"
 	"github.com/cocofhu/grasp/plugins/agent-loop/history"
 	"github.com/cocofhu/grasp/plugins/agent-loop/preview"
+	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/chatref"
 	projectapi "github.com/cocofhu/grasp/plugins/projects/workspaces/api"
+	changesapi "github.com/cocofhu/grasp/plugins/projects/workspaces/api/changes"
 	"github.com/cocofhu/grasp/plugins/projects/workspaces/api/changes/capture"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 	sandboxops "github.com/cocofhu/grasp/plugins/sandbox/manager"
@@ -29,6 +31,7 @@ type Project struct {
 	bindings       *Bindings
 	sessions       *sessionapp.Service
 	manager        *gateway.Manager
+	residents      changesapi.Workspaces
 }
 
 func (o Outputs) Connect(b Bindings) error {
@@ -39,7 +42,7 @@ func (o Outputs) Connect(b Bindings) error {
 	if b.Artifacts != nil && (b.Artifacts.Service == nil || b.Artifacts.Reads == nil || b.Artifacts.Delivery == nil) {
 		return errors.New("incomplete artifact capabilities")
 	}
-	if b.Changes != nil && (b.Changes.Reader == nil || b.Changes.Bind == nil || b.Changes.Archive == nil || b.Changes.Retire == nil) {
+	if b.Changes != nil && (b.Changes.Bind == nil || b.Changes.Archive == nil || b.Changes.Retire == nil) {
 		return errors.New("incomplete workspace observers")
 	}
 	if b.References == nil {
@@ -61,6 +64,7 @@ type Workspaces interface {
 type Residents interface {
 	sessionapp.ConversationResidents
 	sandboxops.ProjectRuntime
+	changesapi.Workspaces
 	SetWorkspaceChanges(capture.Resident)
 	Manager() *gateway.Manager
 }
@@ -90,12 +94,21 @@ func (p *Project) Open(workspaces Workspaces, residents Residents) (*sessionapp.
 		p.manager.SetArtifactUpload(provider.UploadScript)
 	}
 	if hooks := p.bindings.Changes; hooks != nil {
+		p.residents = residents
 		residents.SetWorkspaceChanges(hooks.Resident)
 		service.SetWorkspaceRetirement(hooks.Retire)
 	}
 	service.SetBlobStore(in.Blobs)
 	p.sessions = service
 	return service, nil
+}
+
+// WorkspaceAccess supplies the two project services available after Open.
+func (p *Project) WorkspaceAccess() (func(id, user string) (conversationapi.SessionRecord, error), changesapi.Workspaces) {
+	if p.sessions == nil {
+		return nil, nil
+	}
+	return p.sessions.SessionRecord, p.residents
 }
 
 // StartPreview is called once sandboxes have reconciled.

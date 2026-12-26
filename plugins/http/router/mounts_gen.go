@@ -19,9 +19,10 @@ import (
 )
 
 type RouteInputs struct {
-	Agent        routes_agent.Inputs
-	Projects     routes_projects.Inputs
-	Conversation routes_conversation.Inputs
+	Agent            routes_agent.Inputs
+	Projects         routes_projects.Inputs
+	Conversation     routes_conversation.Inputs
+	WorkspaceChanges routes_workspace_changes.Inputs
 }
 
 func mountRoutes(groups func(string) mount.Groups, h *handlers.Handlers, inputs RouteInputs) {
@@ -33,7 +34,7 @@ func mountRoutes(groups func(string) mount.Groups, h *handlers.Handlers, inputs 
 	routes_agent_loop.Mount(groups("agent-loop"), h)
 	routes_artifact.Mount(groups("artifact"), h)
 	routes_reference.Mount(groups("reference").WithParts("conversation", "github", "artifact"), h)
-	routes_workspace_changes.Mount(groups("workspace-changes"), h)
+	routes_workspace_changes.Mount(groups("workspace-changes"), h, inputs.WorkspaceChanges)
 	routes_page_harness.Mount(groups("page-harness"), h)
 	routes_web.Mount(groups("web"), h)
 }

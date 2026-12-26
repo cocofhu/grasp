@@ -26,7 +26,6 @@ import (
 	previewexposeapi "github.com/cocofhu/grasp/plugins/preview-expose/api"
 	repositoryapi "github.com/cocofhu/grasp/plugins/projects/repositories/api"
 	projectapi "github.com/cocofhu/grasp/plugins/projects/workspaces/api"
-	changesapi "github.com/cocofhu/grasp/plugins/projects/workspaces/api/changes"
 	"github.com/cocofhu/grasp/plugins/storage/blob"
 )
 
@@ -50,7 +49,6 @@ type Handlers struct {
 	AgentWorkspace   agentapi.Workspace
 	SharedAgent      agentapi.SharedSettings
 	Sbx              ports.Sandbox
-	Changes          changesapi.Reader
 	MCP              ports.MCP
 	Repositories     repositoryapi.Repositories
 	Conversation     ports.Conversation

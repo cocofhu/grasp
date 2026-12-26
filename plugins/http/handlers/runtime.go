@@ -13,7 +13,6 @@ import (
 	"github.com/cocofhu/grasp/plugins/http/handlers/internal/ports"
 	"github.com/cocofhu/grasp/plugins/http/mount"
 	identityapi "github.com/cocofhu/grasp/plugins/identity/accounts/api"
-	changesapi "github.com/cocofhu/grasp/plugins/projects/workspaces/api/changes"
 )
 
 // Runtime supplies the ports available only after project recovery and SSH
@@ -54,11 +53,11 @@ func (h *Handlers) InstallWeb(origins []string) error {
 
 // BindFeatures finishes the feature stage even in products with neither
 // optional store. Both binding stages run on the single startup goroutine.
-func (h *Handlers) BindFeatures(artifacts attachments.Service, changes changesapi.Reader, search chatref.ReferenceSearcher) error {
+func (h *Handlers) BindFeatures(artifacts attachments.Service, search chatref.ReferenceSearcher) error {
 	if h.featuresBound {
 		return errors.New("HTTP features already connected")
 	}
-	h.Arts, h.Changes, h.ConversationRefs = artifacts, changes, search
+	h.Arts, h.ConversationRefs = artifacts, search
 	h.featuresBound = true
 	return nil
 }

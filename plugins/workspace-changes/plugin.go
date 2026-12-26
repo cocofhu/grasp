@@ -22,7 +22,10 @@ type Inputs struct {
 	Members   func(*gorm.DB, string) ([]changesapi.Repo, error) `cap:"projects.members"`
 }
 
-type Outputs struct{ Observers *capture.Hooks }
+type Outputs struct {
+	Observers *capture.Hooks
+	Reader    changesapi.Reader
+}
 
 const defaultCleanupInterval = time.Minute
 
@@ -47,6 +50,6 @@ func Register(env registry.Env, in Inputs) (Outputs, error) {
 		m.Start(ctx)
 		return m.Close, nil
 	})
-	hooks := capture.Hooks{Reader: m.Reader(), Resident: m.Resident(), Retire: app.RetireSpaces}
-	return Outputs{Observers: &hooks}, nil
+	hooks := capture.Hooks{Resident: m.Resident(), Retire: app.RetireSpaces}
+	return Outputs{Observers: &hooks, Reader: m.Reader()}, nil
 }

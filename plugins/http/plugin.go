@@ -29,8 +29,6 @@ import (
 	mcp "github.com/cocofhu/grasp/plugins/mcp/host"
 	exposure "github.com/cocofhu/grasp/plugins/preview-expose/api"
 	repositoryapi "github.com/cocofhu/grasp/plugins/projects/repositories/api"
-	changesapi "github.com/cocofhu/grasp/plugins/projects/workspaces/api/changes"
-	"github.com/cocofhu/grasp/plugins/projects/workspaces/api/changes/capture"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 	"github.com/cocofhu/grasp/plugins/storage/blob"
 )
@@ -123,13 +121,8 @@ func Register(env registry.Env, in Inputs) (Outputs, error) {
 type Bindings struct {
 	Search    chatref.ReferenceSearcher `optional:"true"`
 	Artifacts attachments.Service       `cap:"artifact.service" optional:"true"`
-	Changes   *capture.Hooks            `optional:"true"`
 }
 
 func (o Outputs) Connect(in Bindings) error {
-	var reader changesapi.Reader
-	if in.Changes != nil {
-		reader = in.Changes.Reader
-	}
-	return o.Handlers.BindFeatures(in.Artifacts, reader, in.Search)
+	return o.Handlers.BindFeatures(in.Artifacts, in.Search)
 }
