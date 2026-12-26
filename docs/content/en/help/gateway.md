@@ -39,6 +39,6 @@ Server calls each private Gateway over HTTP(S). Forward WebSocket upgrades at `/
 
 ## Startup diagnostics {#diagnose}
 
-Run `sandbox-gateway -healthcheck` in the Runner service. Check `/api/health` on Server. If allocation works but a project cannot start, check its runtime bundle, TLS trust and access to Server from inside the project. Restore the original pool credential and databases together.
+Probe each Runner on its private control port. During a drain, `/readyz` and new work return 503 while `/healthz` stays at 200 until in-flight requests finish or reach the 10-second deadline. Check `/api/health` on Server. If allocation works but a project cannot start, check its runtime bundle, TLS trust and access to Server from inside the project. Restore the original pool credential and databases together.
 
 Server can start with a single available pool. An offline pool leaves its existing projects bound and their live status unknown. Check the default pool first if new allocations fail. Server never silently moves a project to another pool.

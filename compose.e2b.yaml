@@ -36,8 +36,9 @@ services:
       SBGW_E2B_DIALECT: ${E2B_DIALECT:-}
     volumes:
       - ${E2B_GATEWAY_CONFIG:?Set E2B_GATEWAY_CONFIG to the prepared profile YAML}:/etc/sandbox-gateway/config.yaml:ro
+    stop_grace_period: 30s
     healthcheck:
-      test: ["CMD", "/usr/local/bin/sandbox-gateway", "-healthcheck"]
+      test: ["CMD", "curl", "-q", "-fsS", "--noproxy", "*", "http://127.0.0.1:8090/readyz"]
       interval: 5s
       timeout: 5s
       start_period: 600s

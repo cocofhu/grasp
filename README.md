@@ -65,7 +65,7 @@ The development command builds the checked-out source. Both start modes run Post
 | --- | --- |
 | Web UI / API | <http://localhost:8080> |
 | API health | <http://localhost:8080/api/health> |
-| Runner | `docker compose -f compose.release.yaml exec runner /usr/local/bin/sandbox-gateway -healthcheck` |
+| Runner | `docker compose -f compose.release.yaml exec runner curl -q -fsS --noproxy '*' http://127.0.0.1:8090/readyz` |
 
 The sandbox runtime image is pulled when the first sandbox is created, or ahead of time with `./start.sh pull`.
 

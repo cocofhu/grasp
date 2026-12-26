@@ -70,7 +70,7 @@ Runner 管理沙箱镜像与模板。发布版 Compose 将 `SANDBOX_IMAGE` 传�
 
 ## 检查配置是否生效 {#verify}
 
-1. 访问 Grasp 的 `/api/health`。在每个 Runner 容器内按服务配置执行 `/usr/local/bin/sandbox-gateway -healthcheck`。成功表示 Gateway 本机控制端口的 `/readyz` 检查通过。再从启动日志核对资源池和驱动。
+1. 访问 Grasp 的 `/api/health`。在每个 Compose Runner 容器内执行 `curl -q -fsS --noproxy '*' http://127.0.0.1:8090/readyz`。成功表示 Gateway 本机控制端口的 `/readyz` 检查通过。再从启动日志核对资源池和驱动。
 2. 打开「设置 → 常规」，确认各项参数的生效值、配置来源与环境变量锁定状态。
 3. 使用目标 Agent 新建会话，核对所连资源池、模板、资源规格与预览入口；可结合[首次运行](/guide/first-run/)逐项核验模型与仓库克隆。
 4. 如需查阅 Runner 与沙箱内部完整参数，见[Runner 参数](/help/gateway-reference/)及仓库中的[部署参数参考](https://github.com/cocofhu/grasp/blob/main/CONFIGURATION.md)。

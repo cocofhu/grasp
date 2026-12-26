@@ -392,9 +392,18 @@ export SBGW_DOCKER_IMAGE=universal-sandbox:local
 exec sandbox-gateway
 ```
 
-Run `sandbox-gateway -healthcheck` with the same environment and configuration
-to probe the private control listener. Keep each pool's storage and credentials
-separate. E2B uses the authenticated provider API for bootstrapping and lifecycle.
+Probe each replica on its private control address. In the Compose examples,
+run `curl -q -fsS --noproxy '*' http://127.0.0.1:8090/readyz` inside the Runner
+container. Use the matching Gateway image, which includes curl. Kubernetes
+uses native HTTP probes. Keep the control port off the public ingress.
+
+On SIGTERM or SIGINT, `/readyz` and new control operations return 503.
+`/healthz` keeps returning 200 with the driver until admitted requests finish
+or their 10-second HTTP drain expires. Further signals leave the deadline
+unchanged. Allow 30 seconds for termination to include background provisioning
+cleanup after the listener closes.
+
+Keep each pool's storage and credentials separate. E2B uses the authenticated provider API for bootstrapping and lifecycle.
 Project traffic uses the guest Runtime link.
 
 For local Docker use `./start.sh dev`. Without a TLS ingress, configure

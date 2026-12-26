@@ -65,7 +65,7 @@ cd grasp
 | --- | --- |
 | Web UI / API | <http://localhost:8080> |
 | API 健康检查 | <http://localhost:8080/api/health> |
-| Runner | `docker compose -f compose.release.yaml exec runner /usr/local/bin/sandbox-gateway -healthcheck` |
+| Runner | `docker compose -f compose.release.yaml exec runner curl -q -fsS --noproxy '*' http://127.0.0.1:8090/readyz` |
 
 沙箱镜像会在首次创建沙箱时拉取，也可执行 `./start.sh pull` 提前拉取。
 

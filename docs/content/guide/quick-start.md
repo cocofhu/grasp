@@ -33,7 +33,7 @@ PostgreSQL 监听 `127.0.0.1:15432`。如需更换端口，在 `.env` 中设置 
 
 ```bash
 curl -fsS http://localhost:8080/api/health
-docker compose -f compose.release.yaml exec -T runner /usr/local/bin/sandbox-gateway -healthcheck
+docker compose -f compose.release.yaml exec -T runner curl -q -fsS --noproxy '*' http://127.0.0.1:8090/readyz
 ```
 
 首次创建沙箱时，网关会按需拉取沙箱镜像；如需提前拉取以缩短首次启动耗时，可执行 `./start.sh pull`。服务就绪后，继续阅读[首次运行](/guide/first-run/)完成模型与 Agent 配置。
