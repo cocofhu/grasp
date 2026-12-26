@@ -41,10 +41,11 @@ type Host struct {
 	// When configured, session grants are refreshed from storage on every call.
 	activeSrc SessionSource
 	// Local registrations are used only when there is no shared store.
-	previewMem    map[string]PreviewPort
-	previewExpose previewexposeapi.Selector
-	previewStore  PreviewStore
-	previewOps    PreviewSandboxOps
+	previewMem     map[string]PreviewPort
+	previewExpose  previewexposeapi.Selector
+	previewStore   PreviewStore
+	previewOps     PreviewSandboxOps
+	previewDesktop PreviewDesktop
 	// previewLocks serializes preview replacement per session and sandbox.
 	previewLocks  map[string]*previewLock
 	toolsListGen  map[string]int

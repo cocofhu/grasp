@@ -2,14 +2,13 @@ package agentloop
 
 import (
 	"errors"
+	"sync/atomic"
 
-	"github.com/cocofhu/grasp/plugins/agent-loop/browser"
 	conversationops "github.com/cocofhu/grasp/plugins/agent-loop/execution"
 	executionapi "github.com/cocofhu/grasp/plugins/agent-loop/execution/api"
 	"github.com/cocofhu/grasp/plugins/agent-loop/execution/references"
 	sessionapp "github.com/cocofhu/grasp/plugins/agent-loop/execution/session"
 	"github.com/cocofhu/grasp/plugins/agent-loop/history"
-	"github.com/cocofhu/grasp/plugins/agent-loop/preview"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/chatref"
 	projectapi "github.com/cocofhu/grasp/plugins/projects/workspaces/api"
 	"github.com/cocofhu/grasp/plugins/projects/workspaces/api/changes/capture"
@@ -25,7 +24,7 @@ type Project struct {
 	refs           *references.Service
 	reader         *history.Service
 	access         sessionapp.BindingLookup
-	previewStarted bool
+	previewStarted atomic.Bool
 	bindings       *Bindings
 	sessions       *sessionapp.Service
 	manager        *gateway.Manager
@@ -96,17 +95,4 @@ func (p *Project) Open(workspaces Workspaces, residents Residents) (*sessionapp.
 	service.SetBlobStore(in.Blobs)
 	p.sessions = service
 	return service, nil
-}
-
-// StartPreview is called once sandboxes have reconciled.
-func (p *Project) StartPreview(manager PreviewSandbox) (*browser.Service, *preview.Service, error) {
-	if p.sessions == nil || manager == nil {
-		return nil, nil, errors.New("preview requires open project sessions and a sandbox manager")
-	}
-	if p.previewStarted {
-		return nil, nil, errors.New("preview already started")
-	}
-	desktop, service := p.openPreview(manager)
-	p.previewStarted = true
-	return desktop, service, nil
 }

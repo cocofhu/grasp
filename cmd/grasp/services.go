@@ -55,13 +55,16 @@ func (core *installationServices) connectAndStart(ctx context.Context, cfg *conf
 }
 
 type projectServices struct {
-	sandboxes *resident.Service
-	service   *projects.Service
-	sessions  *sessionapp.Service
-	plugins   *registry.Host
-	sweeper   *resident.Sweeper
-	browser   *browser.Service
-	preview   *preview.Service
+	sandboxes   *resident.Service
+	service     *projects.Service
+	sessions    *sessionapp.Service
+	plugins     *registry.Host
+	sweeper     *resident.Sweeper
+	browser     *browser.Service
+	preview     *preview.Service
+	stopPreview func()
+	stopDesktop func()
+	closeOnce   sync.Once
 }
 
 func startProjectServices(ctx, workers context.Context, core *installationServices, sbxGateway *gateway.GatewayClient, installationID string) (_ *projectServices, result error) {
@@ -100,9 +103,14 @@ func startProjectServices(ctx, workers context.Context, core *installationServic
 	project.sweeper = resident.NewSweeper(project.sandboxes)
 	core.AgentLoop.StartLogins(workers)
 
-	project.browser, project.preview, err = core.AgentLoop.Project.StartPreview(project.sandboxes.Manager())
+	manager := project.sandboxes.Manager()
+	project.preview, project.stopPreview, err = core.AgentLoop.Project.StartPreview(manager)
 	if err != nil {
 		return nil, fmt.Errorf("start preview: %w", err)
+	}
+	project.browser, project.stopDesktop, err = core.AgentLoop.Project.StartDesktop(manager)
+	if err != nil {
+		return nil, fmt.Errorf("start desktop: %w", err)
 	}
 	return project, nil
 }
@@ -123,13 +131,18 @@ func (project *projectServices) httpRuntime(cfg *config.Config, coord *lifecycle
 }
 
 func (project *projectServices) close() {
-	if project.sessions != nil {
-		project.sessions.StopQueueEdits()
-	}
-	if project.browser != nil {
-		project.browser.Stop()
-	}
-	project.service.Stop()
+	project.closeOnce.Do(func() {
+		if project.sessions != nil {
+			project.sessions.StopQueueEdits()
+		}
+		if project.stopDesktop != nil {
+			project.stopDesktop()
+		}
+		if project.stopPreview != nil {
+			project.stopPreview()
+		}
+		project.service.Stop()
+	})
 }
 
 func (core *installationServices) close(ctx context.Context) error {

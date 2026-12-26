@@ -70,12 +70,17 @@ type Service struct {
 	sessions   map[string]*Session
 	desktops   map[string]*desktop
 
-	stop     chan struct{}
-	stopOnce sync.Once
+	ctx       context.Context
+	cancel    context.CancelFunc
+	workMu    sync.Mutex
+	work      sync.WaitGroup
+	startOnce sync.Once
+	stopOnce  sync.Once
 }
 
 // New builds a desktop service backed by the gateway's internal endpoints.
 func New(sbx Sandbox, cfg Config) *Service {
+	ctx, cancel := context.WithCancel(context.Background())
 	s := &Service{
 		sbx:        sbx,
 		cfg:        cfg,
@@ -84,7 +89,8 @@ func New(sbx Sandbox, cfg Config) *Service {
 		containers: map[string]*containerState{},
 		sessions:   map[string]*Session{},
 		desktops:   map[string]*desktop{},
-		stop:       make(chan struct{}),
+		ctx:        ctx,
+		cancel:     cancel,
 	}
 	s.readyProbe = s.probeVNCReady
 	return s
@@ -213,6 +219,9 @@ func splitHostPort(addr string) (string, int) {
 
 // resolvePreviewEndpoints requires both internal addresses before any probe or dial.
 func (s *Service) resolvePreviewEndpoints(ctx context.Context, sandboxName, publishIP string) (string, string, error) {
+	if err := s.ctx.Err(); err != nil {
+		return "", "", err
+	}
 	if s.sbx == nil {
 		return "", "", ErrInternalEndpointMissing
 	}
@@ -286,42 +295,80 @@ func (s *Service) SetReadyProbe(fn func(ctx context.Context, cdpAddr, novncAddr 
 	s.readyProbe = fn
 }
 
-// Start launches the background sweeper (idle tabs). In-sandbox VNC needs no
-// image pre-pull — the sandbox image already contains the stack.
-func (s *Service) Start() {
-	go func() {
-		t := time.NewTicker(30 * time.Second)
-		defer t.Stop()
-		for {
-			select {
-			case <-s.stop:
-				return
-			case <-t.C:
-				s.sweep()
-			}
-		}
-	}()
+// Admission and shutdown share a lock separate from the page lock. A slow
+// desktop must never hold up set_preview or prevent cancellation of a probe.
+func (s *Service) begin() bool {
+	s.workMu.Lock()
+	defer s.workMu.Unlock()
+	if s.ctx.Err() != nil {
+		return false
+	}
+	s.work.Add(1)
+	return true
 }
 
-// Stop halts the sweeper and tears sessions down. Sandbox engines are only
-// disconnected; their containers are left to the sandbox lifecycle.
+// Start launches one idle sweeper for the lifetime of this service.
+func (s *Service) Start() {
+	s.startOnce.Do(func() {
+		if !s.begin() {
+			return
+		}
+		go func() {
+			defer s.work.Done()
+			t := time.NewTicker(30 * time.Second)
+			defer t.Stop()
+			for {
+				select {
+				case <-s.ctx.Done():
+					return
+				case <-t.C:
+					s.sweep()
+				}
+			}
+		}()
+	})
+}
+
+// Stop drains desktop work before disconnecting. The sandbox owns Chromium,
+// its pages and the application listening on the registered port.
 func (s *Service) Stop() {
-	s.stopOnce.Do(func() { close(s.stop) })
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	ids := make([]string, 0, len(s.sessions))
-	for id := range s.sessions {
-		ids = append(ids, id)
+	s.stopOnce.Do(func() {
+		s.workMu.Lock()
+		s.cancel()
+		s.workMu.Unlock()
+		s.work.Wait()
+
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		for id := range s.sessions {
+			s.closeLocked(id, "shutdown")
+		}
+		for name := range s.containers {
+			s.dropEngineLocked(name)
+		}
+		clear(s.desktops)
+		clear(s.reg.emptySince)
+		clear(s.reg.perContainer)
+	})
+}
+
+// ShowPreviewOnDesktop follows a successful set_preview without delaying its reply.
+func (s *Service) ShowPreviewOnDesktop(sandboxName string, port int) {
+	if sandboxName == "" || port <= 0 || !s.begin() {
+		return
 	}
-	for _, id := range ids {
-		s.closeLocked(id, "shutdown")
-	}
-	for _, cs := range s.containers {
-		_ = cs.engine.Close()
-	}
-	s.containers = map[string]*containerState{}
-	// Desktop pages stay open in the sandbox Chromium; only our handles go.
-	s.desktops = map[string]*desktop{}
+	go func() {
+		defer s.work.Done()
+		ctx, cancel := context.WithTimeout(s.ctx, 90*time.Second)
+		defer cancel()
+		host, err := s.sbx.SessionHost(ctx, sandboxName)
+		if err == nil && host != "" {
+			err = s.ShowURL(ctx, sandboxName, host, fmt.Sprintf("http://127.0.0.1:%d/", port))
+		}
+		if err != nil {
+			log.Debug().Str("sandbox", sandboxName).Int("port", port).Err(err).Msg("show preview on desktop failed")
+		}
+	}()
 }
 
 // ShowURL points a sandbox's desktop page at targetURL without attaching a
@@ -341,6 +388,9 @@ func (s *Service) ShowURL(ctx context.Context, sandboxName, sandboxIP, targetURL
 
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if err := s.ctx.Err(); err != nil {
+		return err
+	}
 	if d := s.reuseDesktopLocked(ctx, sandboxName, "about:blank"); d != nil {
 		return d.page.Goto(targetURL)
 	}
@@ -362,6 +412,13 @@ func (s *Service) OpenInSandbox(ctx context.Context, sandboxName, sandboxIP, tar
 	if sandboxName == "" || sandboxIP == "" {
 		return nil, fmt.Errorf("sandbox name/ip required")
 	}
+	if !s.begin() {
+		return nil, s.ctx.Err()
+	}
+	defer s.work.Done()
+	ctx, cancel := context.WithCancel(ctx)
+	stop := context.AfterFunc(s.ctx, cancel)
+	defer func() { stop(); cancel() }()
 	cdpAddr, novncAddr, err := s.resolvePreviewEndpoints(ctx, sandboxName, sandboxIP)
 	if err != nil {
 		return nil, err
@@ -373,6 +430,9 @@ func (s *Service) OpenInSandbox(ctx context.Context, sandboxName, sandboxIP, tar
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	s.supersedeContainerLocked(sandboxName)
 
 	if s.reg.full() {
@@ -385,9 +445,6 @@ func (s *Service) OpenInSandbox(ctx context.Context, sandboxName, sandboxIP, tar
 	}
 
 	d := s.reuseDesktopLocked(ctx, sandboxName, targetURL)
-	if _, err := s.attachSandboxLocked(ctx, sandboxName, cdpAddr, novncAddr); err != nil {
-		return nil, err
-	}
 	if d == nil {
 		page, err := s.openTabInSandboxLocked(ctx, sandboxName, cdpAddr, novncAddr, targetURL)
 		if err != nil {
@@ -545,14 +602,17 @@ func (s *Service) openTabInSandboxLocked(ctx context.Context, sandboxName, cdpAd
 	page, err := cs.engine.OpenDesktop(ctx, targetURL)
 	if err != nil {
 		log.Warn().Str("sandbox", sandboxName).Err(err).Msg("cdp engine evicted, redialing")
-		_ = cs.engine.Close()
-		delete(s.containers, sandboxName)
+		s.dropEngineLocked(sandboxName)
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
 		cs, err = s.attachSandboxLocked(ctx, sandboxName, cdpAddr, novncAddr)
 		if err != nil {
 			return nil, err
 		}
 		page, err = cs.engine.OpenDesktop(ctx, targetURL)
 		if err != nil {
+			s.dropEngineLocked(sandboxName)
 			return nil, fmt.Errorf("open tab: %w", err)
 		}
 	}
@@ -576,6 +636,9 @@ func (s *Service) ensureVNC(ctx context.Context, sandboxName, cdpAddr, novncAddr
 	}
 	if checkReady() {
 		return nil
+	}
+	if err := ctx.Err(); err != nil {
+		return err
 	}
 	if _, err := s.sbx.Exec(ctx, sandboxName, 90*time.Second, "/usr/local/bin/vnc-preview.sh"); err != nil {
 		log.Warn().Str("sandbox", sandboxName).Err(err).Msg("vnc-preview.sh exec failed; probing anyway")
@@ -777,7 +840,7 @@ func (s *Service) sweep() {
 	// Probe outside the lock: a recycled sandbox makes the call wait for the timeout.
 	var gone []string
 	for name, d := range unattended {
-		ctx, cancel := context.WithTimeout(context.Background(), desktopProbeTimeout)
+		ctx, cancel := context.WithTimeout(s.ctx, desktopProbeTimeout)
 		_, err := d.page.URL(ctx)
 		cancel()
 		if err != nil {

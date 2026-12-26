@@ -182,7 +182,26 @@ func (h *Host) SetPreviewStore(s PreviewStore) {
 }
 
 // SetPreviewSandboxOps wires sandbox lookup and health probes.
-func (h *Host) SetPreviewSandboxOps(ops PreviewSandboxOps) { h.previewOps = ops }
+func (h *Host) SetPreviewSandboxOps(ops PreviewSandboxOps) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.previewOps = ops
+}
+
+// BindPreviewDesktop attaches the optional display independently of the app proxy.
+func (h *Host) BindPreviewDesktop(desktop PreviewDesktop) (func(), error) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.previewDesktop != nil {
+		return nil, errors.New("preview desktop already bound")
+	}
+	h.previewDesktop = desktop
+	return sync.OnceFunc(func() {
+		h.mu.Lock()
+		defer h.mu.Unlock()
+		h.previewDesktop = nil
+	}), nil
+}
 
 // ActivePreview returns the active preview for a session.
 func (h *Host) ActivePreview(sessionID string) (PreviewPort, bool) {
@@ -365,7 +384,7 @@ func (h *Host) setPreviewPort(ctx context.Context, sessionID string, port int, l
 	if err := ctx.Err(); err != nil {
 		return PreviewRegistration{}, err
 	}
-	return h.savePreviewPort(ctx, ops, sessionID, sandboxName, port, label, keepalivePID)
+	return h.savePreviewPort(ctx, sessionID, sandboxName, port, label, keepalivePID)
 }
 
 func (h *Host) detachedPreview(ctx context.Context, ops PreviewSandboxOps, sessionID, sandboxName string, port int) (int, error) {
@@ -384,7 +403,7 @@ func (h *Host) detachedPreview(ctx context.Context, ops PreviewSandboxOps, sessi
 	return 0, i18n.NewError(mcpmsg.McpPreviewDetachUnknown, i18n.Args{"Port": port, "Err": err})
 }
 
-func (h *Host) savePreviewPort(ctx context.Context, ops PreviewSandboxOps, sessionID, sandboxName string, port int, label string, keepalivePID int) (PreviewRegistration, error) {
+func (h *Host) savePreviewPort(ctx context.Context, sessionID, sandboxName string, port int, label string, keepalivePID int) (PreviewRegistration, error) {
 	previous, found := h.activePreviewRaw(sessionID)
 	exp := h.previewExposer(ctx, sandboxName)
 	strategy := previewview.StrategyName(exp)
@@ -422,7 +441,10 @@ func (h *Host) savePreviewPort(ctx context.Context, ops PreviewSandboxOps, sessi
 	}
 
 	// An isolated subdomain adds a new-tab link; the VNC desktop shows the app either way.
-	if desk, ok := ops.(PreviewDesktop); ok {
+	h.mu.RLock()
+	desk := h.previewDesktop
+	h.mu.RUnlock()
+	if desk != nil {
 		desk.ShowPreviewOnDesktop(sandboxName, port)
 	}
 	reg := PreviewRegistration{ProxyURL: proxyURL, Note: bindNote}

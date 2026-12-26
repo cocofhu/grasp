@@ -54,7 +54,7 @@ type fakeEngine struct {
 	name     string
 	failTab  bool
 	failOnce bool
-	closed   bool
+	closes   int
 	pages    []*fakePage
 }
 
@@ -70,13 +70,17 @@ func (e *fakeEngine) OpenDesktop(_ context.Context, url string) (Page, error) {
 	e.pages = append(e.pages, p)
 	return p, nil
 }
-func (e *fakeEngine) Close() error { e.closed = true; return nil }
+func (e *fakeEngine) Close() error { e.closes++; return nil }
 
 // fakeSandbox records VNC startup and advertises two internal endpoints.
 type fakeSandbox struct {
 	mu      sync.Mutex
 	execs   []string
 	execErr error
+}
+
+func (*fakeSandbox) SessionHost(context.Context, string) (string, error) {
+	return "10.0.0.9", nil
 }
 
 func (*fakeSandbox) EndpointAddr(_ context.Context, _, key string) (string, error) {
@@ -416,7 +420,7 @@ func TestReattachRebuildsDeadDesktop(t *testing.T) {
 	if s1.Reason() != "superseded" {
 		t.Fatalf("s1 reason = %q", s1.Reason())
 	}
-	if len(engines) != 2 || !engines[0].closed {
+	if len(engines) != 2 || engines[0].closes != 1 {
 		t.Fatalf("engine should be redialed after a dead page: engines=%d", len(engines))
 	}
 }

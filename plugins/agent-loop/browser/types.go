@@ -98,6 +98,7 @@ type Page interface {
 
 // Sandbox starts the desktop stack and resolves its named internal endpoints.
 type Sandbox interface {
+	SessionHost(ctx context.Context, name string) (string, error)
 	Exec(ctx context.Context, name string, timeout time.Duration, cmd ...string) (string, error)
 	EndpointAddr(ctx context.Context, name, key string) (string, error)
 }
