@@ -11,7 +11,7 @@
 > 首次启动请使用空的 PostgreSQL 数据目录、独立的 S3 前缀和专用沙箱资源。Compose 自动初始化两个数据库。
 
 - 安装 Git、Docker Engine、Compose v2；部署账号能访问 Docker socket。准备域名、TLS 反向代理及有足够空间的持久磁盘。
-- Server 的应用端口和机器连接端口默认分别为 8080 和 18443。
+- Server 在 8080 提供网页和 API。Gateway 在 18443 接收本池 Runner 的 WSS 登记。
 - Gateway 挂载 `/var/run/docker.sock`，沙箱支持 privileged / DinD。主机应专用于受信任的工作负载；Docker socket 权限等同宿主管理权限。
 - Gateway 管理 Docker 资源。沙箱内 Runner 通过 WSS 连接本池 Gateway，提供终端、IDE、应用预览和远程桌面。沙箱无需发布宿主机端口。
 
@@ -71,9 +71,11 @@ chmod 600 "$grasp_deploy_dir/production.env"
 |---|---|
 | `GRASP_PUBLIC_ADVERTISE` | 浏览器能访问的 Grasp 基址，含实际协议和非默认端口，不带 `/api` 后缀 |
 | `GRASP_TRUSTED_PROXIES` | 反向代理部署时必须配置实际连接 Grasp 的代理 IP 或专用网段，多个值用逗号分隔。示例适用于通过回环地址连接 Grasp 的代理 |
-| `GRASP_MCP_ADVERTISE` | **沙箱内部**能解析并访问的 Grasp API 基址，用于 runtime/config 下载、MCP、模型和 Git 代理等回连；不能填仅托管 SPA 的前端地址 |
+| `GRASP_MCP_ADVERTISE` | 沙箱可达的 Grasp 回调地址，供 MCP、产物及授权引用等独立鉴权请求使用 |
 | Server → Gateway | `http://127.0.0.1:8090` |
-| Runtime → Server | `https://host.docker.internal:18443` |
+| Runner → Gateway | `wss://host.docker.internal:18443/runner`，端口由 `SBGW_RUNNER_PORT` 指定 |
+| 沙箱 → Gateway | `http://host.docker.internal:8091/bootstrap/…`，凭短授权下载启动包 |
+| Gateway → Server | `http://127.0.0.1:8092`，读取本次启动包 |
 | sandbox → 内网/外网 | 容器 DNS、Docker 网络路由、宿主 FORWARD/NAT、防火墙和目标服务 ACL 都允许对应连接 |
 
 `10.20.30.10` 只是示例，替换为沙箱可达的宿主内网地址或受控回连代理地址。容器内 `127.0.0.1` 指向容器自身；宿主 `curl` 成功不能证明沙箱连通。Docker 没有 E2B 的 `ALLOW_SANDBOX_INTERNAL_CIDRS`，内网访问应检查 Docker daemon/DNS、路由、防火墙与 VPN 的转发规则。自定义 Docker network 要先创建，并在 override 中给 gateway 设置 `SBGW_DOCKER_NETWORK`。
@@ -116,7 +118,7 @@ Compose 按 `-f` 顺序合并，所有相对路径相对于第一个文件，因
 
 ## 4. 验收与排障
 
-请使用自带 curl 的配套 Gateway 镜像。Compose 通过 `/readyz` 检查网关能否接收新工作。排空期间该端点返回 503，`/healthz` 仍返回 200。还需在 Grasp 登录，配置工作区模型/Git 凭据，创建一个测试会话，验证沙箱启动、终端命令、文件保留、真实 Agent/MCP 往返、IDE HTTP/WebSocket、注册应用预览及 noVNC。通过 Grasp 创建时会注入 `GRASP_RUNTIME_URL` 和有作用域的下载鉴权；直接向 gateway 发一个只有 `AGENT_PROVIDER` 的 create 请求无法启动当前环境镜像。
+请使用自带 curl 的配套 Gateway 镜像。Compose 通过 `/readyz` 检查网关能否接收新工作。排空期间该端点返回 503，`/healthz` 仍返回 200。还需在 Grasp 登录，配置工作区模型/Git 凭据，创建一个测试会话，验证沙箱启动、终端命令、文件保留、真实 Agent/MCP 往返、IDE HTTP/WebSocket、注册应用预览及 noVNC。由 Gateway 注入 `GRASP_RUNTIME_URL` 和有作用域的下载鉴权；直接向 gateway 发一个只有 `AGENT_PROVIDER` 的 create 请求无法启动当前环境镜像。
 
 从该沙箱的 Grasp 终端检查目标 DNS 和 HTTP 响应，例如（替换示例目标）：
 
@@ -130,7 +132,7 @@ curl --connect-timeout 5 --max-time 15 -I https://git.internal.example.com
 | Gateway | `GRASP_GATEWAY_SECRET`, `SBGW_RUNNER_PORT`, `tls.crt` |
 | 容器反复退出 / bootstrap 下载失败 | Gateway 日志、沙箱日志、沙箱到 `SBGW_BOOTSTRAP_URL` 的 DNS/路由/TLS；不要打印含 token 的完整环境 |
 | Git/模型回连超时 | 在沙箱内检查目标；再核对宿主转发、Docker DNS、代理和目标 ACL |
-| UI 正常，终端/IDE/noVNC 断开 | 反向代理的 WebSocket/超时和 Host；控制地址和 Runtime 的回连状态 |
+| UI 正常，终端/IDE/noVNC 断开 | 反向代理的 WebSocket/超时和 Host；控制地址和 Runner 的登记状态 |
 | 预览空白 | 沙箱内可通过 `127.0.0.1` 访问应用、端口已注册、路径代理下使用相对 URL；Vite HMR 单独验收 |
 
 ## 5. 持久化、升级与恢复

@@ -1,5 +1,5 @@
 # Independent E2B deployment. Existing start.sh/Compose/Kubernetes modes do not
-# read this file. Server calls the Gateway on loopback. Guest Runtime connects over WSS.
+# read this file. Server calls the Gateway on loopback. Each Runner connects to its pool Gateway over WSS.
 # Setup: sandbox-gateway/deploy/e2b/README.md.
 name: grasp-e2b
 services:

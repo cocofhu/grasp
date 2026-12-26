@@ -27,7 +27,7 @@ Grasp 默认跟随网关：镜像为空、内存覆盖为 `0`。镜像、模板�
 
 | 项目 | 程序默认值 | 说明 |
 | --- | --- | --- |
-| Grasp 监听 | `8080` | 浏览器与机器连接可以共用 HTTPS 入口 |
+| Grasp 监听 | `8080` | 浏览器的 UI 与 API。Runner 的 WSS 登记入口由本池 Gateway 提供 |
 | Grasp 资源池 | 必填 | Server 逐池调用控制 API，Runner 通过 WSS 连接本池 Gateway |
 | Grasp image | 空 | 使用网关默认镜像或模板 |
 | Grasp 内存覆盖 | `0` | 使用所选环境的内存 |

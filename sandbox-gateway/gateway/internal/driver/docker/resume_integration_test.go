@@ -45,7 +45,7 @@ func TestDockerResidentResumeIntegration(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(cache, "scripts"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(cache, "scripts/startup.sh"), []byte("#!/bin/bash\nexec sleep infinity\n"), 0o755); err != nil {
+	if err := os.WriteFile(filepath.Join(cache, "scripts/startup.sh"), []byte("#!/bin/bash\nprintf '%s\\n' \"$GRASP_RUNNER_GENERATION\" >>/tmp/runner-boots\nexec sleep infinity\n"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	// Build a valid cached runtime using the production checksum function.
@@ -86,7 +86,7 @@ func TestDockerResidentResumeIntegration(t *testing.T) {
 	}
 	id := fmt.Sprintf("resident-recovery-%d", time.Now().UnixNano())
 	name := "sbx-" + id
-	docker("create", "--name", name, "--entrypoint", "/grasp-bootstrap.sh", "-e", "GRASP_RUNTIME_URL=http://127.0.0.1:1/expired", "-e", "GRASP_IMAGE_LEVEL_FILE=/image-level", image, "fetch")
+	docker("create", "--name", name, "--network", "none", "--entrypoint", "/grasp-bootstrap.sh", "-e", "GRASP_RUNTIME_URL=http://127.0.0.1:1/expired", "-e", "GRASP_IMAGE_LEVEL_FILE=/image-level", image, "fetch")
 	defer func() { _ = exec.Command("docker", "rm", "-f", "-v", name).Run() }()
 	docker("cp", runtimeRoot, name+":/opt/grasp-runtime")
 	docker("cp", workspace, name+":/root/workspace")
@@ -100,11 +100,24 @@ func TestDockerResidentResumeIntegration(t *testing.T) {
 		t.Fatalf("legacy container did not stop: %s %v", status, err)
 	}
 	for attempt := 0; attempt < 2; attempt++ {
-		if err := d.PrepareStart(context.Background(), id, driver.StartOptions{BootstrapScript: string(bootstrap), RuntimeURL: "http://127.0.0.1:1/still-expired"}); err != nil {
+		generation := fmt.Sprintf("boot%d", attempt)
+		url := "http://127.0.0.1:1/bootstrap/" + id + "/resume/" + strings.Repeat("a", 64)
+		if err := d.PrepareStart(context.Background(), id, driver.StartOptions{BootstrapScript: string(bootstrap), RuntimeURL: url, RunnerGeneration: generation}); err != nil {
 			t.Fatal(err)
 		}
 		if err := d.Start(context.Background(), id); err != nil {
 			t.Fatal(err)
+		}
+		// Wait for the cached startup script itself, not just Docker's running state.
+		if got := docker("exec", name, "bash", "-ec", `for i in {1..100}; do
+ if [[ -s /tmp/runner-boots ]] && [[ $(tail -n 1 /tmp/runner-boots) == "$1" ]]; then
+   cat /tmp/runner-boots
+   exit 0
+ fi
+ sleep 0.05
+ done
+ exit 1`, "boot-check", generation); got != strings.Join([]string{"boot0", "boot1"}[:attempt+1], "\n") {
+			t.Fatalf("startup generations after %s: %q", generation, got)
 		}
 		if mode := docker("exec", name, "stat", "-c", "%a", "/grasp-bootstrap.sh"); mode != "700" {
 			t.Fatalf("bootstrap download credentials are not root-only: mode=%s", mode)

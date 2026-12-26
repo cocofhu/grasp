@@ -50,6 +50,8 @@ type GatewayHTTPError struct {
 
 const PausePendingCode = "pause_pending"
 
+var errObservationChanged = errors.New("gateway observation superseded")
+
 var ErrPausePending = i18n.NewError(sandboxmsg.TurnPausePending, nil)
 
 func (e *GatewayHTTPError) Error() string { return e.message }
@@ -226,11 +228,19 @@ func (g *GatewayClient) Create(ctx context.Context, req GWCreateRequest) (*GWSan
 	if err := client.prepareCreate(ctx, &req); err != nil {
 		return nil, err
 	}
+	order := client.bridge.begin()
 	var sb GWSandbox
 	if err := client.requestControl(ctx, http.MethodPost, inventoryPath, req, &sb); err != nil {
 		return nil, err
 	}
-	return client.adaptSandbox(&sb, true)
+	// A concurrent inventory can finish before Create returns. Recheck the
+	// acknowledged allocation without repeating the write.
+	native := sb.ID
+	created, err := client.adaptSandbox(&sb, true, order)
+	if errors.Is(err, errObservationChanged) {
+		return client.readGuest(ctx, native, true)
+	}
+	return created, err
 }
 
 // Get returns one sandbox by gateway id.
@@ -248,14 +258,23 @@ func (g *GatewayClient) get(ctx context.Context, id string, endpoints bool) (*GW
 	if err != nil {
 		return nil, err
 	}
+	sb, err := client.readGuest(ctx, nativeID, endpoints)
+	if errors.Is(err, errObservationChanged) {
+		return client.readGuest(ctx, nativeID, endpoints)
+	}
+	return sb, err
+}
+
+func (g *GatewayClient) readGuest(ctx context.Context, nativeID string, endpoints bool) (*GWSandbox, error) {
+	order := g.bridge.begin()
 	var sb GWSandbox
-	if err := client.requestControl(ctx, http.MethodGet, sandboxPath(nativeID), nil, &sb); err != nil {
+	if err := g.requestControl(ctx, http.MethodGet, sandboxPath(nativeID), nil, &sb); err != nil {
 		return nil, err
 	}
 	if sb.ID != nativeID {
-		return nil, fmt.Errorf("gateway %q returned a different sandbox ID", client.id)
+		return nil, fmt.Errorf("gateway %q returned a different sandbox ID", g.id)
 	}
-	return client.adaptSandbox(&sb, endpoints)
+	return g.adaptSandbox(&sb, endpoints, order)
 }
 
 // List returns sandboxes the gateway knows about. Optional labelFilters are
@@ -285,11 +304,20 @@ func (g *GatewayClient) List(ctx context.Context, labelFilters ...string) ([]GWS
 // Destroy deletes a sandbox and its owned recovery points by gateway id.
 // Success confirms backend API deletion, not physical host garbage collection.
 func (g *GatewayClient) Destroy(ctx context.Context, id string) error {
-	if err := g.sandboxControl(ctx, http.MethodDelete, id, "", nil, nil); err != nil {
+	return g.releaseSandbox(ctx, http.MethodDelete, id, "", nil)
+}
+
+func (g *GatewayClient) releaseSandbox(ctx context.Context, method, id, suffix string, body any) error {
+	client, native, err := g.resolveID(id)
+	if err != nil {
 		return err
 	}
-	if client, nativeID, err := g.resolveID(id); err == nil && client.bridge != nil {
-		client.bridge.remove(nativeID)
+	order := client.bridge.begin()
+	if err := client.requestControl(ctx, method, sandboxPath(native)+suffix, body, nil); err != nil {
+		return err
+	}
+	if client.bridge != nil {
+		client.bridge.observe(order, native, "")
 	}
 	return nil
 }
@@ -297,13 +325,7 @@ func (g *GatewayClient) Destroy(ctx context.Context, id string) error {
 // Stop saves and releases a sandbox by gateway id, retaining up to keep restore
 // points. It does not expose or require a provider-private durability receipt.
 func (g *GatewayClient) Stop(ctx context.Context, id string, keep int) error {
-	if err := g.sandboxControl(ctx, http.MethodPost, id, "/stop", map[string]int{"backupKeep": keep}, nil); err != nil {
-		return err
-	}
-	if client, native, err := g.resolveID(id); err == nil && client.bridge != nil {
-		client.bridge.remove(native)
-	}
-	return nil
+	return g.releaseSandbox(ctx, http.MethodPost, id, "/stop", map[string]int{"backupKeep": keep})
 }
 
 // Start (re)starts a stopped sandbox.

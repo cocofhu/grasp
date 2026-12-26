@@ -1,11 +1,13 @@
 ---
 title: 接入公有云沙箱
 navTitle: 公有云沙箱
-description: 使用 E2B 兼容服务或 Gateway 驱动接入公有云沙箱，配置多资源池并验证 Runtime 回连。
+description: 使用 E2B 兼容服务或 Gateway 驱动接入公有云沙箱，配置多资源池并验证 Runner 登记。
 section: deploy
 order: 19
-keywords: [AGS, E2B, Gateway, Runtime, default_pool]
+keywords: [AGS, E2B, Gateway, Runner, default_pool]
 ---
+
+![为公有云资源池配置独立的控制地址和密钥，检查 Runner 登记，实测沙箱创建、会话和清理。](/assets/help/video/deploy-cloud-zh.mp4)
 
 每个资源池部署一个 Gateway，由它管理云厂商的沙箱资源。
 

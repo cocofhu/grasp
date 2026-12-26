@@ -208,10 +208,13 @@ func (g *GatewayClient) describe(sb *GWSandbox) error {
 	return g.observeRuntime(sb)
 }
 
-func (g *GatewayClient) adaptSandbox(sb *GWSandbox, endpoints bool) (*GWSandbox, error) {
+func (g *GatewayClient) adaptSandbox(sb *GWSandbox, endpoints bool, order uint64) (*GWSandbox, error) {
 	nativeID := sb.ID
 	if err := g.describe(sb); err != nil {
 		return nil, err
+	}
+	if g.bridge != nil && !g.bridge.observe(order, nativeID, sb.listenerBinding()) {
+		return nil, errObservationChanged
 	}
 	if !endpoints {
 		return sb, nil

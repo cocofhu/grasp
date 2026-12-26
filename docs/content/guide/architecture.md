@@ -1,7 +1,7 @@
 ---
 title: Grasp 系统架构
 navTitle: 系统架构
-description: 浏览器、Grasp 服务端、Gateway 和项目 Runtime 各自负责什么，如何通信。
+description: 浏览器、Grasp 服务端、Gateway 和沙箱内 Runner 各自负责什么，如何通信。
 section: start
 order: 40
 keywords: [架构, architecture, 控制面, sandbox-gateway, 沙箱, WSP, ACP, MCP, 运行时包, 网络]
@@ -17,7 +17,7 @@ keywords: [架构, architecture, 控制面, sandbox-gateway, 沙箱, WSP, ACP, M
 | Web 界面 | `web/` | 基于 Vue 3 的项目和会话界面。发布镜像由 Grasp 服务直接提供，和 API 共用 `8080` 端口 |
 | Gateway | `sandbox-gateway/gateway/` | 创建、停止、恢复和删除沙箱，每个资源池使用一种驱动 |
 | 沙箱镜像 | `sandbox-gateway/sandbox/` | 只提供环境：系统软件、Agent CLI、工具链、code-server、sshd、预览栈和启动器 `grasp-bootstrap.sh` |
-| 运行时包 | `sandbox-gateway/sandbox/` | Grasp 下发启动脚本、Agent 桥接服务，以及连接项目与 Grasp 的 Runtime |
+| 运行时包 | `sandbox-gateway/sandbox/` | Server 发布运行包，本池 Gateway 向沙箱交付启动脚本、Agent 桥接服务和 Runner |
 
 ## 控制面内部 {#control-plane}
 
@@ -32,7 +32,9 @@ keywords: [架构, architecture, 控制面, sandbox-gateway, 沙箱, WSP, ACP, M
 
 ## 网络与连接方向 {#network}
 
-每个沙箱的 Runner 只向本池 Gateway 建立一条出站 WSS。将 `/runner` 的升级请求、鉴权与身份头转发到 8093。启动包使用 `SBGW_BOOTSTRAP_URL` 和短授权。MCP、产物和授权引用继续使用各自的授权入口。
+Runner 只向本池 Gateway 建立一条出站 WSS。Server 通过本池私有控制端口 8090 请求指定服务流。每池使用一个 Gateway 副本承载项目流量。Docker Compose 由 Gateway 在 18443 终止 TLS。Kubernetes 示例由本池 Ingress 在 443 终止 TLS，仅将精确路径 `/runner` 转发至 8093，保留 WebSocket Upgrade、鉴权和身份头。
+
+沙箱通过短授权从 Gateway 的 8091 端口下载启动包。Gateway 经 Server 的私有 8092 端口读取已发布的批次。MCP、产物和授权引用使用独立鉴权的平台入口。
 
 ## 资源池与驱动 {#gateways}
 

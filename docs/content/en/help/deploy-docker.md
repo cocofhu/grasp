@@ -7,7 +7,7 @@ order: 16
 keywords: [Docker, Compose, compose.release.yaml, docker.sock, DinD, host network, deployment, gateway, production.env]
 ---
 
-![Animation: production.env is written outside the repo, one set of Compose arguments validates, pulls and starts the stack, and the health checks pass. Grasp and the Docker gateway share host networking and the gateway creates sandbox containers through docker.sock. Finally the terminal, files, agent round trip, IDE, preview and noVNC are checked one by one.](/assets/help/video/deploy-docker-en.mp4)
+![Generate the Gateway certificate and start the verified Compose stack. Each Runner connects to Gateway port 18443. Check the terminal, files, agent, IDE, preview and desktop in a session.](/assets/help/video/deploy-docker-en.mp4)
 
 The Docker driver is designed for a single Linux host: Grasp and the sandbox gateway run side by side while sandboxes run as containers on the host's Docker Engine. For a local trial, [Quick start](/en/guide/quick-start/) is sufficient; follow the steps below for a shared or production deployment.
 
@@ -17,7 +17,7 @@ The Docker driver is designed for a single Linux host: Grasp and the sandbox gat
 
 - A Linux amd64 host with Git, Docker Engine, and Compose v2 installed, plus an operator account with Docker socket access.
 - A domain name, a TLS reverse proxy, and persistent disk storage with adequate capacity.
-- Server uses ports 8080 and 18443 for the application and machine TLS listener.
+- Server serves the web app and API on 8080. Gateway accepts WSS registrations from its Runners on 18443.
 - The gateway mounts `/var/run/docker.sock`, and sandboxes run `privileged` to support Docker-in-Docker. Because Docker socket access grants host-root equivalence, run only trusted workloads on this host.
 
 ## 1. Prepare the deployment config {#config}
@@ -70,9 +70,11 @@ Create the S3 bucket first. Mount the SSH private keys named `sandbox` and `gate
 | Setting | Requirement |
 | --- | --- |
 | `GRASP_PUBLIC_ADVERTISE` | Browser-facing URL for Grasp, including scheme and any non-default port |
-| `GRASP_MCP_ADVERTISE` | Grasp address reachable **from inside sandboxes** for runtime downloads, MCP calls, and callbacks; `127.0.0.1` inside a container refers to the container itself |
+| `GRASP_MCP_ADVERTISE` | Grasp endpoint reachable from the sandbox for independently authorized MCP, artifact and reference requests |
 | Server → Gateway | `http://127.0.0.1:8090` |
-| Runtime → Server | `https://host.docker.internal:18443` |
+| Runner → Gateway | `wss://host.docker.internal:18443/runner` · `SBGW_RUNNER_PORT` |
+| Sandbox → Gateway | `http://host.docker.internal:8091/bootstrap/…` with a short-lived download grant |
+| Gateway → Server | Private batch reader at `http://127.0.0.1:8092` |
 | Sandbox → internal network | Container DNS, Docker routes, host forwarding, and target service ACLs must all permit traffic |
 
 Configure the reverse proxy to terminate HTTPS and forward to port `8080`, preserving the original `Host` header with port (for example `proxy_set_header Host $http_host` in Nginx), forwarding WebSocket upgrades, and setting long-lived timeouts. Previews serve under `/preview/...`, so no separate preview domain is required. Restrict host port `8080` via firewall to the reverse proxy and sandbox callbacks, and never expose the Docker socket, gateway, CDP, or noVNC publicly.
@@ -125,7 +127,7 @@ curl --connect-timeout 5 --max-time 15 -I https://git.internal.example.com
 | --- | --- |
 | Gateway | `GRASP_GATEWAY_SECRET`, `SBGW_RUNNER_PORT`, `tls.crt` |
 | Concurrent logins return `429` | `GRASP_TRUSTED_PROXIES` and the proxy client IP header |
-| Container exits repeatedly or runtime download fails | Gateway and sandbox logs; DNS, routing, and TLS from sandbox to `GRASP_MCP_ADVERTISE` |
+| Container exits repeatedly or runtime download fails | Gateway and sandbox logs; DNS, routing, and TLS from sandbox to `SBGW_BOOTSTRAP_URL` and Gateway to `SBGW_BOOTSTRAP_SOURCE` |
 | UI loads, but terminal, IDE, or noVNC drops | Reverse proxy WebSocket upgrade, timeouts, and `Host` forwarding |
 | Blank preview | App accepts connections on `127.0.0.1`, port is registered, front-end uses relative asset paths |
 

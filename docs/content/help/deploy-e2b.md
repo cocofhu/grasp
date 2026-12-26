@@ -1,11 +1,13 @@
 ---
 title: 用 E2B 部署
 navTitle: E2B 部署
-description: 从固定摘要镜像构建 E2B 模板，配置 Gateway 控制地址和 Runtime 回连，验证内网访问、沙箱暂停和恢复。
+description: 从固定摘要镜像构建 E2B 模板，配置 Gateway 控制地址和 Runner 登记，验证内网访问、沙箱暂停和恢复。
 section: deploy
 order: 18
 keywords: [E2B, Embed, AGS, 腾讯云, 模板, prepare-template, templateID, compose.e2b.yaml, 暂停, 恢复, 快照, ALLOW_SANDBOX_INTERNAL_CIDRS, 部署]
 ---
+
+![构建 E2B 模板，分别配置启动包下载和 Runner 登记入口。通过会话验证暂停和恢复。](/assets/help/video/deploy-e2b-zh.mp4)
 
 E2B 驱动支持 E2B Cloud、自托管 E2B / Embed 和[腾讯云 Agent Sandbox](/help/deploy-ags/)。E2B 支持保留内存状态的暂停与恢复。自动空闲回收仅对 E2B 生效。部署后请在目标服务上逐项验收。
 
@@ -96,7 +98,7 @@ GRASP_PUBLIC_ADVERTISE=https://grasp.example.com
 GRASP_MCP_ADVERTISE=https://grasp-callback.example.com
 ```
 
-先准备一个网关可访问的 Redis 实例。为每个资源池运行一次 `openssl rand -base64 32`，生成独立的 `SBGW_STATE_KEY` 并单独备份。同一资源池的网关副本须共用这把密钥、Redis 地址和 PostgreSQL 数据库。Compose 会为网关注入 `SBGW_DB_DSN`，单独部署时需自行设置。
+先准备一个网关可访问的 Redis 实例。为每个资源池运行一次 `openssl rand -base64 32`，生成独立的 `SBGW_STATE_KEY` 并单独备份。本池的 Runner 登记与 Server 请求须落到同一个 Gateway 副本。更换副本时沿用这把密钥、Redis 地址和 PostgreSQL 数据库。Compose 会为网关注入 `SBGW_DB_DSN`，单独部署时需自行设置。
 
 提前创建 S3 桶。将名为 `sandbox` 和 `gateway` 的 SSH 私钥放在 `GRASP_SSH_SECRETS_DIR`，供各控制器只读挂载。多个控制器使用同一组密钥。
 
@@ -117,7 +119,7 @@ Grasp 就绪后，使用同一环境文件签发安装码，并在网页创建�
 docker compose --env-file /absolute/private/grasp-e2b.env --env-file /absolute/private/postgres.env -f compose.e2b.yaml exec -T server /app/grasp-server setup-code
 ```
 
-健康检查验证 Gateway 本机控制端口的就绪状态。请另外创建项目并打开终端，确认沙箱内的 Runtime 也已连通。
+健康检查验证 Gateway 本机控制端口的就绪状态。请另外创建项目并打开终端，确认 Runner 登记并能收发数据。
 
 ## 3. 内网访问 {#internal-network}
 

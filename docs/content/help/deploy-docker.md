@@ -7,7 +7,7 @@ order: 16
 keywords: [Docker, Compose, compose.release.yaml, docker.sock, DinD, host 网络, 部署, 网关, production.env]
 ---
 
-![动画：在仓库外写好 production.env，用同一组 Compose 参数校验、拉取并启动，健康检查通过；Grasp 与 Docker 网关同机 host 网络，网关经 docker.sock 创建沙箱容器；最后逐项验收终端、文件、Agent 往返、IDE、预览和 noVNC。](/assets/help/video/deploy-docker-zh.mp4)
+![生成 Gateway 证书，校验并启动 Compose 服务。沙箱内的 Runner 连到 Gateway 的 18443 端口。打开会话检查终端、文件、Agent、IDE、预览和桌面。](/assets/help/video/deploy-docker-zh.mp4)
 
 Docker 驱动适用于单台 Linux 主机：Grasp 与沙箱网关同机运行，沙箱作为容器运行在宿主机 Docker 引擎上。如只需本机体验，请直接参考[快速开始](/guide/quick-start/)；下文为共享或生产环境的完整部署步骤。
 
@@ -17,7 +17,7 @@ Docker 驱动适用于单台 Linux 主机：Grasp 与沙箱网关同机运行，
 
 - 一台 Linux amd64 主机，已安装 Git、Docker Engine 与 Compose v2，部署账号具备访问 Docker socket 的权限。
 - 已准备域名、TLS 反向代理及容量充足的持久磁盘。
-- Server 的应用端口和机器连接端口默认分别为 8080 和 18443。
+- Server 在 8080 提供网页和 API。Gateway 在 18443 接收本池 Runner 的 WSS 登记。
 - 网关挂载 `/var/run/docker.sock`，沙箱以 `privileged` 权限运行以支持 Docker-in-Docker。由于 Docker socket 权限等同宿主机管理员，该主机仅应运行受信任的工作负载。
 
 ## 1. 准备部署配置 {#config}
@@ -70,9 +70,11 @@ GRASP_MCP_ADVERTISE=http://10.20.30.10:8080
 | 配置 | 要求 |
 | --- | --- |
 | `GRASP_PUBLIC_ADVERTISE` | 浏览器访问 Grasp 的对外地址（含协议及非默认端口） |
-| `GRASP_MCP_ADVERTISE` | **沙箱内部**可访问的 Grasp 地址，用于拉取运行时包、调用 MCP 及回连服务；注意容器内的 `127.0.0.1` 指向容器自身 |
+| `GRASP_MCP_ADVERTISE` | 沙箱可达的 Grasp 回调地址，供 MCP、产物及授权引用等独立鉴权请求使用 |
 | Server → Gateway | `http://127.0.0.1:8090` |
-| Runtime → Server | `https://host.docker.internal:18443` |
+| Runner → Gateway | `wss://host.docker.internal:18443/runner`，端口由 `SBGW_RUNNER_PORT` 指定 |
+| 沙箱 → Gateway | `http://host.docker.internal:8091/bootstrap/…`，凭短授权下载启动包 |
+| Gateway → Server | `http://127.0.0.1:8092`，读取本次启动包 |
 | 沙箱 → 内网 | 容器 DNS、Docker 网络路由、宿主机转发及目标服务 ACL 均需放行 |
 
 反向代理对外终止 HTTPS 并转发至 `8080`，须保留原始 Host（含端口，如 Nginx 中的 `proxy_set_header Host $http_host`）、透传 WebSocket Upgrade 并调大长连接超时。应用预览通过 `/preview/...` 代理，无需额外配置预览域名。请在宿主机防火墙中限制 `8080` 仅允许反向代理与沙箱回连，切勿向公网暴露 Docker socket、沙箱网关、CDP 或 noVNC 端口。
@@ -125,7 +127,7 @@ curl --connect-timeout 5 --max-time 15 -I https://git.internal.example.com
 | --- | --- |
 | Gateway | `GRASP_GATEWAY_SECRET`, `SBGW_RUNNER_PORT`, `tls.crt` |
 | 多人并发登录返回 `429` | `GRASP_TRUSTED_PROXIES` 与代理写入的客户端 IP 头 |
-| 容器反复退出、运行时下载失败 | 网关与沙箱日志，以及沙箱至 `GRASP_MCP_ADVERTISE` 的 DNS、路由与 TLS |
+| 容器反复退出、运行时下载失败 | 网关与沙箱日志，以及沙箱到 `SBGW_BOOTSTRAP_URL`、Gateway 到 `SBGW_BOOTSTRAP_SOURCE` 的 DNS、路由与 TLS |
 | 页面正常，终端、IDE 或 noVNC 断连 | 反向代理的 WebSocket 透传、长连接超时与 Host 透传 |
 | 应用预览空白 | 沙箱内能否通过 `127.0.0.1` 访问应用、端口是否已登记、前端资源是否采用相对路径 |
 

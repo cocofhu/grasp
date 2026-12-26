@@ -1,7 +1,7 @@
 ---
 title: Grasp architecture
 navTitle: Architecture
-description: How the browser, Grasp server, Gateway and project Runtime communicate.
+description: How the browser, Grasp server, Gateway and sandbox Runner communicate.
 section: start
 order: 40
 keywords: [architecture, control plane, sandbox-gateway, sandbox, WSP, ACP, MCP, runtime bundle, network]
@@ -17,7 +17,7 @@ The **Grasp server** serves the interface, orchestrates work and stores data. **
 | Web interface | `web/` | Vue 3 project and conversation views. The release image serves it from the Grasp server on the same `8080` port as the API |
 | Gateway | `sandbox-gateway/gateway/` | Creates, stops, restores and removes sandboxes using one driver per pool |
 | Sandbox image | `sandbox-gateway/sandbox/` | Environment only: system packages, agent CLIs, toolchains, code-server, sshd, the preview stack and the `grasp-bootstrap.sh` launcher |
-| Runtime bundle | `sandbox-gateway/sandbox/` | The server delivers startup scripts, the agent bridge and the services that connect the project to Grasp |
+| Runtime bundle | `sandbox-gateway/sandbox/` | Server publishes the bundle. The pool Gateway delivers startup scripts, the agent bridge and the Runner to the sandbox |
 
 ## Control plane {#control-plane}
 
@@ -32,7 +32,9 @@ Projects own workspaces, checkouts and setup status for each repository. Convers
 
 ## Network and connection direction {#network}
 
-The sandbox Runner opens one outbound WSS connection to its pool Gateway. Forward `/runner` with authorization and identity headers to port 8093. Use `SBGW_BOOTSTRAP_URL` for short-lived downloads. Keep separately authorized MCP, artifact and reference routes available.
+Each Runner opens one outbound WSS connection to its pool Gateway. Server requests named service streams over the private control endpoint on port 8090. Serve project traffic from one Gateway replica per pool. Docker Compose terminates WSS on Gateway port 18443. The Kubernetes example forwards the exact path `/runner` from the pool’s TLS ingress on 443 to 8093. Preserve WebSocket upgrades, authorization and identity headers.
+
+Sandbox startup uses a short-lived grant on Gateway port 8091. Gateway reads the published batch from Server on private port 8092. MCP, artifacts and authorized references use separately authenticated platform routes.
 
 ## Resource pools {#gateways}
 

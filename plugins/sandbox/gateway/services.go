@@ -63,7 +63,6 @@ func (g *GatewayClient) Resolve(sb *GWSandbox, native string) (*GWSandbox, error
 	if sb.Status != sandboxstate.SandboxGatewayRunning {
 		return sb, nil
 	}
-	g.bridge.retirePrevious(native, sb.RuntimeBinding)
 	sb.Endpoints = make(map[string]string)
 	for name, kind := range map[string]link.Service{"ssh": link.SSH, "session": link.Session, "ide": link.IDE, "cdp": link.Browser, "novnc": link.Desktop} {
 		address, err := g.bridge.listen(native, 0, sb.RuntimeBinding, link.Target{Service: kind})

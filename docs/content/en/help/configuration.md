@@ -20,6 +20,8 @@ keywords: [configuration, YAML, env, .env, CONFIG_PATH, Compose, SBGW_CONFIG, pr
 
 Grasp reads its YAML file from `CONFIG_PATH` (default `config.yaml`), while the Gateway reads `-config` or `SBGW_CONFIG`. Configure each pool on Server and provide each Gateway with its own backend configuration.
 
+Set `sandbox.pools[].control_url` on Server. On the Gateway, set the matching `SBGW_POOL_ID`, the private `SBGW_CONTROL_ADDR` and a dedicated `SBGW_RUNNER_ADDR`. Publish one stable `SBGW_RUNNER_URL` per pool. The release Compose file maps `SBGW_RUNNER_PORT` to the Gateway listener and WSS URL. Sandbox startup uses a short-lived grant on Gateway port 8091. Gateway reads the published batch from Server on private port 8092. MCP, artifacts and authorized references use separately authenticated platform routes.
+
 ## Choose a sandbox backend {#backends}
 
 | Backend | Best suited for | Gateway configuration focus |

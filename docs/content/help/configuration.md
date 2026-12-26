@@ -20,6 +20,8 @@ keywords: [配置, YAML, env, .env, CONFIG_PATH, Compose, SBGW_CONFIG, 生产部
 
 Grasp 通过 `CONFIG_PATH` 指定配置文件，默认读取 `config.yaml`；Gateway 通过 `-config` 或 `SBGW_CONFIG` 指定配置。在 Server 端登记各个资源池，再为每个 Gateway 设置对应的驱动配置。
 
+在 Server 配置 `sandbox.pools[].control_url`。在 Gateway 设置匹配的 `SBGW_POOL_ID`、私有控制地址 `SBGW_CONTROL_ADDR`、独立监听地址 `SBGW_RUNNER_ADDR` 和本池唯一的 `SBGW_RUNNER_URL`。发布版 Compose 根据 `SBGW_RUNNER_PORT` 配置 Gateway 的登记端口和 WSS 地址。沙箱通过短授权从 Gateway 的 8091 端口下载启动包。Gateway 经 Server 的私有 8092 端口读取已发布的批次。MCP、产物和授权引用使用独立鉴权的平台入口。
+
 ## 选择沙箱后端 {#backends}
 
 | 后端 | 适用场景 | Gateway 配置重点 |

@@ -6,6 +6,8 @@ All notable public-release changes are documented here.
 
 - 每个沙箱的 Runner 只向本池 Gateway 的固定 WSS 地址登记。Server 扩容无需修改沙箱配置。全新安装请使用 `sandbox.pools` 和 `sandbox.default_pool`，设置 `SBGW_POOL_ID`、`SBGW_RUNNER_ADDR` 和 `SBGW_RUNNER_URL`，将 `/runner` 的 WebSocket 转发到本池唯一的 Gateway 副本。Server 已移除机器注册入口。
 
+- 沙箱恢复时，迟到的状态响应不会再断开当前会话的 SSH 和应用预览。Kubernetes 中暂时失去就绪状态的 Pod 可在恢复后使用原身份重新登记。
+
 - Server 按资源池配置 Gateway 的 HTTP(S) 地址、独立凭据和可选私有 CA。请为每个 `sandbox.pools` 条目填写 `control_url`，移除旧的全局地址。已有沙箱的查询和恢复始终使用创建时的池。
 
 - Gateway 改用内部 HTTP 探针 `/healthz` 和 `/readyz`，移除旧的命令行探针。Docker 模式下 PostgreSQL 失联时就绪探针返回 503。停机时就绪探针和新控制请求返回 503，存活探针仍可访问，在途请求最多有 10 秒完成。请同步更新 Gateway 镜像和部署清单。

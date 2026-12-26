@@ -1,0 +1,138 @@
+package service
+
+import (
+	"context"
+	"encoding/base64"
+	"encoding/pem"
+	"io"
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"testing"
+	"time"
+
+	"sandbox-gateway/internal/driver"
+	"sandbox-gateway/internal/models"
+
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+
+	"github.com/cocofhu/grasp/link"
+)
+
+// EnvFrom is read once per container. Readiness can change without a new Pod.
+func TestRunnerKubernetesPendingKeepsLaunch(t *testing.T) {
+	s, cs := recoveryCluster(t)
+	ctx := t.Context()
+	poolDelivery(t, s, "https://pool.invalid", "http://reader.invalid")
+	sb, err := s.Create(ctx, CreateRequest{Bootstrap: testBatch()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitSvcRunning(t, s, sb.ID)
+	deployments := cs.AppsV1().Deployments("sandboxes")
+	dep, err := deployments.Get(ctx, "sbx-"+sb.ID, metav1.GetOptions{})
+	if err != nil || dep.Spec.Replicas == nil || *dep.Spec.Replicas != 1 {
+		t.Fatal("missing retained deployment", err)
+	}
+	name := dep.Spec.Template.Spec.Containers[0].EnvFrom[0].SecretRef.Name
+	sec, err := cs.CoreV1().Secrets("sandboxes").Get(ctx, name, metav1.GetOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	pod := runnerIdentity(sec.StringData)
+	if pod.Binding() == "" {
+		t.Fatal("missing Runner identity in Pod")
+	}
+	server := httptest.NewTLSServer(http.HandlerFunc(s.RegisterRunner))
+	defer server.Close()
+	pod.RootCA = base64.StdEncoding.EncodeToString(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: server.Certificate().Raw}))
+	echoLaunch(t, s, pod, server.URL)
+	dep.Status.ReadyReplicas = 0
+	dep, err = deployments.UpdateStatus(ctx, dep, metav1.UpdateOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	cs.ClearActions()
+	batch := testBatch()
+	batch.Files = batch.Files[1:]
+	opts := driver.StartOptions{Bootstrap: batch}
+	if err := s.StartPrepared(ctx, sb.ID, opts); err != nil {
+		t.Fatal(err)
+	}
+	for _, action := range cs.Actions() {
+		if action.GetVerb() == "update" || action.GetVerb() == "patch" {
+			t.Errorf("changed %s while Pod pending", action.GetResource().Resource)
+		}
+	}
+	pending, err := s.Get(sb.ID)
+	if err != nil || pending.Status == models.StatusRunning || s.currentRunner(ctx, sb.ID, pod.Binding()) {
+		t.Fatal("pending Pod is not ready", err)
+	}
+	if status, err := s.Status(ctx, sb.ID); err != nil || status != driver.StatusPending {
+		t.Fatal(status, err)
+	}
+	dep.Status.ReadyReplicas = 1
+	if _, err := deployments.UpdateStatus(ctx, dep, metav1.UpdateOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	waitSvcRunning(t, s, sb.ID)
+	if !s.currentRunner(ctx, sb.ID, pod.Binding()) {
+		t.Fatal("original Pod cannot register after readiness recovered")
+	}
+	if err := s.StartPrepared(ctx, sb.ID, opts); err != nil {
+		t.Fatal(err)
+	}
+	echoLaunch(t, s, pod, server.URL)
+}
+
+func echoLaunch(t *testing.T, s *SandboxService, a link.Agent, origin string) {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		_ = a.Run(ctx, "wss"+origin[5:]+link.RegistrationPath, func(_ context.Context, l net.Listener) {
+			c, err := l.Accept()
+			if err != nil {
+				return
+			}
+			defer func() { _ = c.Close() }()
+			_ = link.ServeService(c, func(link.Target) (func(net.Conn), func(), error) {
+				return func(c net.Conn) { _, _ = io.Copy(c, c) }, nil, nil
+			})
+		}, nil)
+	}()
+	for !s.RunnerOnline(a.Binding()) {
+		if ctx.Err() != nil {
+			t.Fatal("registration timeout")
+		}
+		time.Sleep(time.Millisecond)
+	}
+	c, err := s.runners.Request(ctx, a.Binding(), link.Target{Service: link.Session})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = c.SetDeadline(time.Now().Add(2 * time.Second))
+	if _, err := io.WriteString(c, "ping"); err != nil {
+		t.Fatal(err)
+	}
+	data := make([]byte, 4)
+	if _, err := io.ReadFull(c, data); err != nil || string(data) != "ping" {
+		t.Fatal("echo", err)
+	}
+	_ = c.Close()
+	cancel()
+	select {
+	case <-done:
+	case <-time.After(3 * time.Second):
+		t.Fatal("Runner did not finish")
+	}
+	deadline := time.Now().Add(3 * time.Second)
+	for s.RunnerOnline(a.Binding()) {
+		if time.Now().After(deadline) {
+			t.Fatal("disconnection timeout")
+		}
+		time.Sleep(time.Millisecond)
+	}
+}

@@ -58,13 +58,7 @@ func (m *Manager) ConfirmFileStop(ctx context.Context, id string, keep int, plan
 	if g == nil || plan.Ticket == "" {
 		return errors.New("missing file stop confirmation")
 	}
-	if err := g.sandboxControl(ctx, http.MethodPost, id, "/confirm-stop", map[string]any{"backupKeep": keep, "ticket": plan.Ticket}, nil); err != nil {
-		return err
-	}
-	if client, native, err := g.resolveID(id); err == nil && client.bridge != nil {
-		client.bridge.remove(native)
-	}
-	return nil
+	return g.releaseSandbox(ctx, http.MethodPost, id, "/confirm-stop", map[string]any{"backupKeep": keep, "ticket": plan.Ticket})
 }
 
 //go:embed workspace_mount.py

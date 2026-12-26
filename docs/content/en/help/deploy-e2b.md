@@ -1,11 +1,13 @@
 ---
 title: Deploy with E2B
 navTitle: E2B deployment
-description: Build a pinned E2B template, configure Gateway control and Runtime connections, configure internal network access and verify pause and resume.
+description: Build a pinned E2B template, configure Gateway control and Runner registration, configure internal network access and verify pause and resume.
 section: deploy
 order: 18
 keywords: [E2B, Embed, AGS, Tencent Cloud, template, prepare-template, templateID, compose.e2b.yaml, pause, resume, snapshot, ALLOW_SANDBOX_INTERNAL_CIDRS, deployment]
 ---
+
+![Build an E2B template and separate the bootstrap download and Runner registration routes. Test pause and resume in a session.](/assets/help/video/deploy-e2b-en.mp4)
 
 The E2B driver supports E2B Cloud, self-hosted E2B / Embed, and [Tencent Cloud Agent Sandbox](/en/help/deploy-ags/). E2B can pause and resume sandboxes with their memory intact. Automatic idle reclaim applies only to E2B. Verify the complete workflow on your target provider.
 
@@ -96,7 +98,7 @@ GRASP_PUBLIC_ADVERTISE=https://grasp.example.com
 GRASP_MCP_ADVERTISE=https://grasp-callback.example.com
 ```
 
-Use a Redis instance reachable from the gateway. Generate a dedicated state key once per pool with `openssl rand -base64 32` and keep a separate backup. All gateway replicas in a pool must use the same key, Redis URL and PostgreSQL database. Compose sets `SBGW_DB_DSN` for the gateway. Set it explicitly for a standalone deployment.
+Use a Redis instance reachable from the gateway. Generate a dedicated state key once per pool with `openssl rand -base64 32` and keep a separate backup. Use one Gateway replica per pool for both Runner registration and Server requests. Preserve the key, Redis URL and PostgreSQL database when replacing that replica. Compose sets `SBGW_DB_DSN` for the gateway. Set it explicitly for a standalone deployment.
 
 Create the S3 bucket first. Mount the SSH private keys named `sandbox` and `gateway` from `GRASP_SSH_SECRETS_DIR`. Every controller must use the same keys.
 
@@ -117,7 +119,7 @@ Once Grasp is ready, issue an installation code using the same env file and crea
 docker compose --env-file /absolute/private/grasp-e2b.env --env-file /absolute/private/postgres.env -f compose.e2b.yaml exec -T server /app/grasp-server setup-code
 ```
 
-The health probe checks readiness on the local Gateway control listener. Verify Runtime access separately by creating a project and opening its terminal.
+The health probe checks readiness on the local Gateway control listener. Verify Runner registration and traffic separately by creating a project and opening its terminal.
 
 ## 3. Internal network access {#internal-network}
 

@@ -10,9 +10,9 @@
 |---|---|
 | [rbac.example.yaml](rbac.example.yaml) | 两个命名空间、ServiceAccount、完整且限定作用域的 RBAC |
 | [stack.example.yaml](stack.example.yaml) | PostgreSQL StatefulSet 和内部 Service、Server 与 Gateway 的配置和 Deployment与内部 Service |
-| [ingress.example.yaml](ingress.example.yaml) | 浏览器与 Runtime的 HTTPS 入口，需已有 Ingress controller 与证书 |
+| [ingress.example.yaml](ingress.example.yaml) | 浏览器 HTTPS 与资源池 WSS 入口，分别配置 TLS Secret |
 
-`grasp-system` 运行 Grasp、Gateway 和单副本 PostgreSQL 16 StatefulSet。Grasp 和 Gateway 使用独立的数据库与账号。沙箱运行在 `grasp-sandboxes`，按需配置 Ingress。单实例数据库不提供高可用。
+`grasp-system` 运行 Grasp、Gateway 和单副本 PostgreSQL 16 StatefulSet。Grasp 和 Gateway 使用独立的数据库与账号。沙箱运行在 `grasp-sandboxes`，示例使用 Ingress 提供浏览器和 Runner 各自的 TLS 入口。单实例数据库不提供高可用。
 
 ## 1. 集群与存储前提
 
@@ -48,7 +48,7 @@ cp sandbox-gateway/deploy/k8s/*.example.yaml "$grasp_k8s_dir/"
 |---|---|
 | Grasp `server.public_advertise` | `https://grasp.example.com`，改成浏览器实际访问的入口 |
 | Grasp `server.trusted_proxies` | `192.0.2.0/24` 是文档占位值。通过 Ingress 部署时必须替换为 Ingress controller Pod 连接 Grasp 时所在的网段，例如其专用 Pod 子网。Pod 重启后 IP 会变化，不要只填单个 `/32` 地址。未替换时，代理后的用户会共用一个登录额度。只使用直连时填 `[]` |
-| Grasp `server.mcp_advertise` | `http://grasp.grasp-system.svc.cluster.local:8080`，沙箱 Pod 回连 Grasp；自定义 cluster domain 时修改后缀 |
+| Grasp `server.mcp_advertise` | `http://grasp.grasp-system.svc.cluster.local:8080`，供沙箱内独立授权的平台工具访问；自定义 cluster domain 时修改后缀 |
 | Grasp `sandbox.pools[0].id` | `cluster` |
 | Grasp `sandbox.pools[0].control_url` | `http://sandbox-gateway:8090` |
 | `sandbox.pools[0].api_key_env` | `GRASP_GATEWAY_SECRET` |
@@ -118,7 +118,7 @@ kubectl -n grasp-system create secret generic grasp-secrets \
 
 ## 3. 启动与配置浏览器入口
 
-配置本池 DNS 和 TLS，入口只将精确路径 `/runner` 转发到 Gateway 的注册端口 8093。
+将 `grasp.example.com` 和 `pool.example.com` 的 DNS 指向 Ingress，在 `grasp-system` 分别准备 TLS Secret `grasp-tls` 与 `pool-tls`。域名须与 `server.public_advertise` 和 `SBGW_RUNNER_URL` 对应。资源池域名仅将精确路径 `/runner` 转发至 `sandbox-gateway:8093`，保留 WebSocket Upgrade、鉴权和身份头。
 
 ```bash
 kubectl apply --dry-run=server -f "$grasp_k8s_dir/stack.example.yaml"
@@ -134,18 +134,18 @@ kubectl -n grasp-system get pods,pvc,services
 
 PostgreSQL 卷 `data-grasp-postgres-0` 应为 `Bound`。尚无沙箱 PVC 是正常的，首次创建沙箱时才申请。镜像首次下载较慢时先看 Pod Events，不要因等待超时反复删除卷。
 
-浏览器入口由现有 Ingress controller 提供。准备 `grasp-system/grasp-tls` TLS Secret，将 DNS 指向入口地址，修改 Ingress 的 host/class；它应与 `server.public_advertise` 一致，再执行：
+检查两个域名的证书和入口规则，再从浏览器网络验证 Grasp。
 
 ```bash
-kubectl apply --dry-run=server -f "$grasp_k8s_dir/ingress.example.yaml"
+kubectl -n grasp-system get ingress grasp
 curl --fail --silent https://grasp.example.com/api/health
 ```
 
-按所用 controller 配置 WebSocket Upgrade、长连接超时、附件大小，并保留含端口的 Host；不要照抄其他 controller 的 annotations。Ingress 只暴露 Grasp，gateway、沙箱 CDP/noVNC 和动态端口保持内部访问。预览走 Grasp `/preview/...`，无需额外预览域名。
+按所用 controller 配置 WebSocket Upgrade、长连接超时、附件大小，并保留含端口的 Host；不要照抄其他 controller 的 annotations。仅开放浏览器入口和本池登记路径。控制、下载、沙箱 CDP/noVNC 和动态端口保持内部访问。预览走 Grasp `/preview/...`，无需额外预览域名。
 
 确认 Ingress 按自身的信任边界设置客户端 IP 头。Grasp 需要取得真实客户端 IP，才能为不同客户端分别计入登录额度。更新 `server.trusted_proxies` 后重启 Grasp。
 
-临时排障可执行 `kubectl -n grasp-system port-forward service/grasp 8080:8080`，访问 `http://localhost:8080/api/health`。端口转发只用于检查；正式登录/预览仍使用配置的公开来源，沙箱回连继续使用集群 Service DNS。
+临时排障可执行 `kubectl -n grasp-system port-forward service/grasp 8080:8080`，访问 `http://localhost:8080/api/health`。端口转发只用于检查；正式登录/预览仍使用配置的公开来源，沙箱下载和工具请求使用集群 Service DNS，Runner 登记使用本池 WSS 域名。
 
 ## 4. 网络、内网访问与验收
 
@@ -153,17 +153,22 @@ curl --fail --silent https://grasp.example.com/api/health
 |---|---|
 | 入口 controller → Grasp | TCP 8080，HTTP 与 WebSocket |
 | Grasp、Gateway → PostgreSQL | `grasp-postgres` 的 TCP `5432` |
-| Grasp → Gateway | HTTP `sandbox-gateway:8090` |
-| Runner → Gateway | WSS 443, `/runner` → `sandbox-gateway:8093` |
+| Grasp → Gateway | HTTP `sandbox-gateway:8090`，私有控制与服务流 |
+| kubelet → Gateway Pod | HTTP 8090 的 `/healthz` 和 `/readyz` |
+| 沙箱 Pod → Gateway | HTTP `sandbox-gateway.grasp-system.svc:8091`，凭短授权下载启动包 |
+| Gateway → Server | HTTP `grasp:8092`，读取已发布的启动包 |
+| Runner → 本池 Ingress | `wss://pool.example.com:443/runner`，TLS Secret 为 `pool-tls` |
+| Ingress → Gateway | WebSocket 升级到 `sandbox-gateway:8093/runner` |
+| Gateway → Redis | `SBGW_REDIS_URL` 指定的内部地址和端口，协调资源生命周期 |
 | gateway → Kubernetes API | 集群 API 的实际地址/端口（通常 443）和 ServiceAccount 认证 |
-| 沙箱 → Grasp | `mcp_advertise` 对应的 8080；下载 runtime/config、MCP 及代理回连 |
+| 沙箱 → Grasp | `mcp_advertise` 对应的 8080，仅用于独立授权的 MCP、产物和授权引用等请求 |
 | 各 Pod → DNS/依赖 | 集群 DNS 的 UDP/TCP 53；所需 Git、模型、代理和制品服务 |
 
 若集群存在默认拒绝的 NetworkPolicy，按这张表在源和目标命名空间补齐入站/出站规则，并确认 CNI 真正支持所用策略。节点容器运行时还需拉取镜像仓库。示例没有附加一套会覆盖集群现有边界的通用放行策略。
 
-沙箱 Pod 需访问 Runtime 的 HTTPS 入口。Gateway 在 `SBGW_CONTROL_ADDR=:8090` 监听，仅允许 Server 通过内部 Service 访问。
+沙箱 Pod 须能解析并访问 `pool.example.com`。将登记流量与 Server 的控制请求路由到同一个 Gateway 副本。
 
-登录 Grasp 后配置工作区模型和 Git 凭据，通过 UI 创建测试会话。当前镜像只有环境和 bootstrap，需要 Grasp 注入 `GRASP_RUNTIME_URL` 与下载鉴权；不能仅凭手工 `AGENT_PROVIDER` create 请求验收。检查沙箱 PVC `Bound`、Pod `Running`，然后实测终端、文件、Agent/MCP 往返、IDE WebSocket、注册应用预览与 noVNC。
+登录 Grasp 后配置工作区模型和 Git 凭据，通过 UI 创建测试会话。当前镜像只有环境和 bootstrap，由 Gateway 注入 `GRASP_RUNTIME_URL` 与短期下载凭据；不能仅凭手工 `AGENT_PROVIDER` create 请求验收。检查沙箱 PVC `Bound`、Pod `Running`，然后实测终端、文件、Agent/MCP 往返、IDE WebSocket、注册应用预览与 noVNC。
 
 ```bash
 kubectl -n grasp-sandboxes get deployments,pods,pvc
@@ -183,10 +188,10 @@ curl --connect-timeout 5 --max-time 15 -I https://git.internal.example.com
 | PVC `Pending` | StorageClass/default class、CSI Events、容量/配额、节点拓扑、RWO 挂载冲突 |
 | Pod 被准入拒绝 | 沙箱命名空间 PSA 标签、额外准入策略是否允许 privileged |
 | `ImagePullBackOff` / `exec format error` | 仓库连通性、同命名空间拉取 Secret、镜像与节点架构 |
-| bootstrap 超时/退出 | 沙箱到 Grasp Service 的 DNS/路由/策略，运行时下载日志与鉴权；不输出整个 Secret 或 Pod 环境 |
+| bootstrap 超时/退出 | 检查沙箱 Pod 到 Gateway 8091、Gateway 到 Server 8092 的 DNS、策略及短授权，避免记录密钥 |
 | Gateway 探针持续失败 | 在 Pod 的 8090 端口检查启动与存活探针 `/healthz`。若只有就绪探针 `/readyz` 返回 503，检查排空状态、Redis、状态密钥和池身份 |
 | 停止一直等待 | 工作区是否仍有写入、备份容量、Pod 和 PVC 的删除事件 |
-| UI 通但终端/预览失败 | Ingress WebSocket/Host/超时、Runtime 回连状态和应用端口注册 |
+| UI 通但终端/预览失败 | Ingress WebSocket/Host/超时、Runner 登记状态和应用端口注册 |
 | 多个用户同时登录返回 429 | 核对 `server.trusted_proxies` 和 Ingress 设置的客户端 IP 头 |
 
 ## 5. 数据生命周期、升级和恢复

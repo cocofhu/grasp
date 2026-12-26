@@ -210,7 +210,7 @@ func TestRuntimeDataRequiresPoolControl(t *testing.T) {
 	if _, err := g.openService(t.Context(), guest.Instance, guest.Binding(), link.Target{Service: link.SSH}); err == nil {
 		t.Fatal("bypassed offline pool")
 	}
-	g.bridge.remove(guest.Instance)
+	g.bridge.observe(g.bridge.begin(), guest.Instance, "")
 	if _, err := handle.RuntimeActivity(t.Context()); err == nil {
 		t.Fatal("removed runtime still active")
 	}

@@ -7,15 +7,15 @@ order: 17
 keywords: [Kubernetes, K8s, kubectl, RBAC, ServiceAccount, PVC, StorageClass, Ingress, NetworkPolicy, namespace, deployment]
 ---
 
-![Animation: stack.example.yaml is edited, RBAC is applied and checked with kubectl auth can-i, then the control plane is deployed and rolled out. The control plane runs in grasp-system and the gateway's ServiceAccount creates sandbox Pods and PVCs in grasp-sandboxes. Finally each item is checked.](/assets/help/video/deploy-k8s-en.mp4)
+![Configure the pool and its TLS Secret, apply RBAC and deploy the stack. The pool Ingress accepts Runner registration on port 443 and forwards it to Gateway port 8093.](/assets/help/video/deploy-k8s-en.mp4)
 
-The `grasp-system` namespace runs Grasp, Gateway and one PostgreSQL 16 StatefulSet. Grasp and Gateway use separate databases and credentials. Sandboxes run in `grasp-sandboxes`. Ingress is optional. The single database instance does not provide high availability.
+The `grasp-system` namespace runs Grasp, Gateway and one PostgreSQL 16 StatefulSet. Grasp and Gateway use separate databases and credentials. Sandboxes run in `grasp-sandboxes`. The example uses separate TLS hosts for browsers and Runners. The single database instance does not provide high availability.
 
 | File | Purpose |
 | --- | --- |
 | `rbac.example.yaml` | Both namespaces, ServiceAccounts, and scoped RBAC |
 | `stack.example.yaml` | PostgreSQL StatefulSet and internal Service, Server and Gateway configuration and Deployments and internal Services |
-| `ingress.example.yaml` | Optional HTTPS ingress (requires an existing Ingress controller and TLS certificate) |
+| `ingress.example.yaml` | Browser HTTPS and pool WSS hosts with separate TLS Secrets |
 
 ## Before you start {#before}
 
@@ -45,7 +45,7 @@ Replace the domain, Ingress class, image digests, storage class, and capacity se
 | Setting | Example and meaning |
 | --- | --- |
 | `server.public_advertise` | `https://grasp.example.com`, the external URL browsers use |
-| `server.mcp_advertise` | `http://grasp.grasp-system.svc.cluster.local:8080`, in-cluster address sandboxes use to call Grasp |
+| `server.mcp_advertise` | `http://grasp.grasp-system.svc.cluster.local:8080`, in-cluster callback address for separately authorized platform tools |
 | `server.trusted_proxies` | `192.0.2.0/24` is a placeholder; replace with the CIDR from which Ingress controller Pods connect to Grasp (Pod IPs change, so avoid a single `/32`); use `[]` when accessing directly |
 | `sandbox.pools[0].id` | `cluster` |
 | `sandbox.pools[0].control_url` | `http://sandbox-gateway:8090` |
@@ -105,7 +105,7 @@ kubectl -n grasp-system create secret generic grasp-secrets \
 
 ## 3. Deploy and expose {#deploy}
 
-Set up TLS and DNS for the pool. Forward only the exact path `/runner` to the Gateway registration port 8093.
+Point `grasp.example.com` and `pool.example.com` at the Ingress controller. Provision TLS Secrets `grasp-tls` and `pool-tls` in `grasp-system` for their respective hosts. Match `server.public_advertise` and `SBGW_RUNNER_URL` to these names. On the pool host, route only the exact path `/runner` to `sandbox-gateway:8093`. Preserve WebSocket upgrades, authorization and identity headers.
 
 ```bash
 kubectl apply --dry-run=server -f "$grasp_k8s_dir/stack.example.yaml"
@@ -123,7 +123,7 @@ Once Grasp is ready, issue a one-time installation code and create the first adm
 kubectl -n grasp-system exec deployment/grasp -- /app/grasp-server setup-code
 ```
 
-A fresh deployment expects empty PVCs, separate databases, and a dedicated sandbox namespace. The PostgreSQL PVC `data-grasp-postgres-0` must reach `Bound`. Sandbox PVCs are created on demand when the first sandbox starts. Ensure the Ingress supports WebSocket upgrades, long connection timeouts, large file uploads, and preserves the `Host` header with port. Expose only Grasp—keep the gateway, CDP, and noVNC internal to the cluster.
+A fresh deployment expects empty PVCs, separate databases, and a dedicated sandbox namespace. The PostgreSQL PVC `data-grasp-postgres-0` must reach `Bound`. Sandbox PVCs are created on demand when the first sandbox starts. Ensure the Ingress supports WebSocket upgrades, long connection timeouts, large file uploads, and preserves the `Host` header with port. Keep Gateway control and download listeners, CDP and noVNC internal to the cluster.
 
 ## 4. Networking {#network}
 
@@ -133,9 +133,13 @@ A fresh deployment expects empty PVCs, separate databases, and a dedicated sandb
 | Grasp and Gateway → PostgreSQL | TCP `5432` on `grasp-postgres` |
 | Grasp → Gateway | HTTP `sandbox-gateway:8090` |
 | kubelet → Gateway Pod | HTTP 8090, `/healthz` for startup and liveness, `/readyz` for readiness |
-| Runner → Gateway | WSS 443, `/runner` → `sandbox-gateway:8093` |
+| Sandbox Pod → Gateway | HTTP `sandbox-gateway.grasp-system.svc:8091` for short-lived bootstrap downloads |
+| Gateway → Server | HTTP `grasp:8092` for the private batch reader |
+| Runner → pool Ingress | `wss://pool.example.com:443/runner` using `pool-tls` |
+| Ingress → Gateway | WebSocket upgrade on `sandbox-gateway:8093/runner` |
+| Gateway → Redis | Internal endpoint and port from `SBGW_REDIS_URL` for lifecycle coordination |
 | Gateway → Kubernetes API | Cluster API server address (typically `443`) |
-| Sandbox → Grasp | Port `8080` on `mcp_advertise` |
+| Sandbox → Grasp | `mcp_advertise` on `8080` for separately authorized MCP, artifact and reference requests |
 | Pods → DNS and upstream services | Cluster DNS `53`, plus Git, model endpoints, and proxies |
 
 In default-deny clusters, create NetworkPolicies covering every row above. Whether a Pod can reach internal services depends on Pod DNS, CNI routing, NetworkPolicies, node firewalls, and destination ACLs—reachability from a cluster node does not guarantee reachability from a Pod.
@@ -155,7 +159,7 @@ Configure model and Git credentials in Grasp and launch a test session. Once the
 | PVC stuck `Pending` | StorageClass, CSI events, namespace quotas, and node topology |
 | Pod rejected by admission | Whether `grasp-sandboxes` allows `privileged` containers |
 | `ImagePullBackOff` or `exec format error` | Pull Secret, image reference, and node architecture |
-| Bootstrap timeout | DNS resolution and NetworkPolicy from sandbox Pod to Grasp Service |
+| Bootstrap timeout | Check DNS and policy for Pod → Gateway 8091 and Gateway → Server 8092 |
 | Concurrent logins return `429` | `server.trusted_proxies` and the Ingress client IP header |
 
 ## Data and upgrades {#data}

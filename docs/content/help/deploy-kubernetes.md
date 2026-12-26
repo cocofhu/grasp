@@ -7,15 +7,15 @@ order: 17
 keywords: [Kubernetes, K8s, kubectl, RBAC, ServiceAccount, PVC, StorageClass, Ingress, NetworkPolicy, 命名空间, 部署]
 ---
 
-![动画：改好 stack.example.yaml，先 apply RBAC 并用 kubectl auth can-i 核对，再部署控制面并等待 rollout；控制面在 grasp-system，网关用 ServiceAccount 在 grasp-sandboxes 创建沙箱 Pod 和 PVC；最后逐项验收。](/assets/help/video/deploy-k8s-zh.mp4)
+![配置资源池和 TLS Secret，应用权限与工作负载清单。Runner 通过本池 Ingress 的 443 端口登记，Gateway 在 8093 接收连接。](/assets/help/video/deploy-k8s-zh.mp4)
 
-`grasp-system` 运行 Grasp、Gateway 和单副本 PostgreSQL 16 StatefulSet。Grasp 和 Gateway 使用独立的数据库与账号。沙箱运行在 `grasp-sandboxes`，按需配置 Ingress。单实例数据库不提供高可用。
+`grasp-system` 运行 Grasp、Gateway 和单副本 PostgreSQL 16 StatefulSet。Grasp 和 Gateway 使用独立的数据库与账号。沙箱运行在 `grasp-sandboxes`，示例使用 Ingress 提供浏览器和 Runner 各自的 TLS 入口。单实例数据库不提供高可用。
 
 | 文件 | 用途 |
 | --- | --- |
 | `rbac.example.yaml` | 两个命名空间、ServiceAccount 与最小作用域 RBAC |
 | `stack.example.yaml` | PostgreSQL StatefulSet 和内部 Service、Server 与 Gateway 的配置和 Deployment与内部 Service |
-| `ingress.example.yaml` | 可选 HTTPS 入口（需集群已有 Ingress Controller 与证书） |
+| `ingress.example.yaml` | 浏览器 HTTPS 与资源池 WSS 入口，分别配置 TLS Secret |
 
 ## 部署前确认 {#before}
 
@@ -45,7 +45,7 @@ cp sandbox-gateway/deploy/k8s/*.example.yaml "$grasp_k8s_dir/"
 | 配置 | 示例值与含义 |
 | --- | --- |
 | `server.public_advertise` | `https://grasp.example.com`，浏览器访问 Grasp 的入口 |
-| `server.mcp_advertise` | `http://grasp.grasp-system.svc.cluster.local:8080`，沙箱 Pod 回连 Grasp 的集群内地址 |
+| `server.mcp_advertise` | `http://grasp.grasp-system.svc.cluster.local:8080`，供沙箱内独立授权的平台工具访问 的集群内地址 |
 | `server.trusted_proxies` | `192.0.2.0/24` 为占位值，需替换为 Ingress Controller Pod 连接 Grasp 所在的网段（Pod IP 会变化，勿填单个 `/32`）；无代理直连填 `[]` |
 | `sandbox.pools[0].id` | `cluster` |
 | `sandbox.pools[0].control_url` | `http://sandbox-gateway:8090` |
@@ -105,7 +105,7 @@ kubectl -n grasp-system create secret generic grasp-secrets \
 
 ## 3. 部署控制面与入口 {#deploy}
 
-配置本池 DNS 和 TLS，入口只将精确路径 `/runner` 转发到 Gateway 的注册端口 8093。
+将 `grasp.example.com` 和 `pool.example.com` 的 DNS 指向 Ingress，在 `grasp-system` 分别准备 TLS Secret `grasp-tls` 与 `pool-tls`。域名须与 `server.public_advertise` 和 `SBGW_RUNNER_URL` 对应。资源池域名仅将精确路径 `/runner` 转发至 `sandbox-gateway:8093`，保留 WebSocket Upgrade、鉴权和身份头。
 
 ```bash
 kubectl apply --dry-run=server -f "$grasp_k8s_dir/stack.example.yaml"
@@ -123,7 +123,7 @@ Grasp 就绪后签发一次性安装码，在登录页创建首位管理员（30
 kubectl -n grasp-system exec deployment/grasp -- /app/grasp-server setup-code
 ```
 
-全新部署应使用空白 PVC、各自独立的数据库与专用沙箱命名空间。PostgreSQL 卷 `data-grasp-postgres-0` 须处于 `Bound` 状态。沙箱 PVC 会在首次创建沙箱时自动申请。Ingress 需支持 WebSocket Upgrade、长连接超时、大体积附件上传，并保留含端口的 `Host` 头。对外仅暴露 Grasp，网关、CDP 与 noVNC 均保持在集群内部。
+全新部署应使用空白 PVC、各自独立的数据库与专用沙箱命名空间。PostgreSQL 卷 `data-grasp-postgres-0` 须处于 `Bound` 状态。沙箱 PVC 会在首次创建沙箱时自动申请。Ingress 需支持 WebSocket Upgrade、长连接超时、大体积附件上传，并保留含端口的 `Host` 头。Gateway 控制与下载接口、CDP 和 noVNC 均保持集群内访问。
 
 ## 4. 网络策略 {#network}
 
@@ -133,9 +133,13 @@ kubectl -n grasp-system exec deployment/grasp -- /app/grasp-server setup-code
 | Grasp、Gateway → PostgreSQL | `grasp-postgres` 的 TCP `5432` |
 | Grasp → Gateway | HTTP `sandbox-gateway:8090` |
 | kubelet → Gateway Pod | HTTP 8090，启动与存活检查 `/healthz`，就绪检查 `/readyz` |
-| Runner → Gateway | WSS 443, `/runner` → `sandbox-gateway:8093` |
+| 沙箱 Pod → Gateway | HTTP `sandbox-gateway.grasp-system.svc:8091`，凭短授权下载启动包 |
+| Gateway → Server | HTTP `grasp:8092`，读取已发布的启动包 |
+| Runner → 本池 Ingress | `wss://pool.example.com:443/runner`，TLS Secret 为 `pool-tls` |
+| Ingress → Gateway | WebSocket 升级到 `sandbox-gateway:8093/runner` |
+| Gateway → Redis | `SBGW_REDIS_URL` 指定的内部地址和端口，协调资源生命周期 |
 | 网关 → Kubernetes API | 集群 API 地址（通常为 `443`） |
-| 沙箱 → Grasp | `mcp_advertise` 对应端口（`8080`） |
+| 沙箱 → Grasp | `mcp_advertise` 对应的 8080，仅用于独立授权的 MCP、产物和授权引用等请求 |
 | 各 Pod → DNS 与上游服务 | 集群 DNS `53`，以及 Git、模型服务与代理服务 |
 
 若集群启用默认拒绝策略，请按上表补齐 NetworkPolicy。Pod 能否访问内网依赖 Pod DNS、CNI 路由、NetworkPolicy、节点防火墙与目标 ACL，宿主机节点可达并不代表 Pod 可达。
@@ -155,7 +159,7 @@ kubectl -n grasp-system logs deployment/sandbox-gateway --tail=100
 | PVC 长期 `Pending` | StorageClass、CSI 事件、命名空间配额与节点拓扑 |
 | Pod 被准入策略拒绝 | `grasp-sandboxes` 命名空间是否放行 `privileged` 容器 |
 | `ImagePullBackOff` 或 `exec format error` | 拉取 Secret、镜像地址与节点 CPU 架构 |
-| 沙箱引导超时 | 沙箱 Pod 到 Grasp Service 的 DNS 解析与 NetworkPolicy |
+| 沙箱引导超时 | 检查沙箱 Pod 到 Gateway 8091、Gateway 到 Server 8092 的 DNS 和网络策略 |
 | 多人并发登录返回 `429` | `server.trusted_proxies` 与 Ingress 写入的客户端 IP 头 |
 
 ## 数据与升级 {#data}

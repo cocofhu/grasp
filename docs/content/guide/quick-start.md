@@ -17,7 +17,7 @@ keywords: [安装, 自托管, start.sh, Docker, 登录, doctor]
 
 ## 启动发布镜像 {#start}
 
-Server 默认使用 8080 提供网页，以 18443 提供机器连接。请按访问范围限制端口。
+Server 在 8080 提供网页和 API。Gateway 在 18443 接收本池 Runner 的出站 WSS 登记，在 8091 提供短授权启动包下载。只对所需网络放行这些端口。
 
 ```bash
 git clone https://github.com/cocofhu/grasp.git
@@ -33,7 +33,7 @@ PostgreSQL 监听 `127.0.0.1:15432`。如需更换端口，在 `.env` 中设置 
 
 ```bash
 curl -fsS http://localhost:8080/api/health
-docker compose -f compose.release.yaml exec -T runner curl -q -fsS --noproxy '*' http://127.0.0.1:8090/readyz
+docker compose --env-file .env --env-file .localdata/postgres.env -f compose.release.yaml exec -T gateway curl -q -fsS --noproxy '*' http://127.0.0.1:8090/readyz
 ```
 
 首次创建沙箱时，网关会按需拉取沙箱镜像；如需提前拉取以缩短首次启动耗时，可执行 `./start.sh pull`。服务就绪后，继续阅读[首次运行](/guide/first-run/)完成模型与 Agent 配置。

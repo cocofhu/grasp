@@ -91,13 +91,25 @@ func (g *GatewayClient) inventory(ctx context.Context, path string) Inventory {
 }
 
 func (g *GatewayClient) poolInventory(ctx context.Context, path string) ([]GWSandbox, error) {
+	rows, err := g.readInventory(ctx, path)
+	if errors.Is(err, errObservationChanged) {
+		return g.readInventory(ctx, path)
+	}
+	return rows, err
+}
+
+func (sb *GWSandbox) listenerBinding() string {
+	if sb.Status == sandboxstate.SandboxGatewayStopped {
+		return ""
+	}
+	return sb.RuntimeBinding
+}
+
+func (g *GatewayClient) readInventory(ctx context.Context, path string) ([]GWSandbox, error) {
 	var out struct {
 		Sandboxes []GWSandbox `json:"sandboxes"`
 	}
-	var candidates []*gatewayListener
-	if path == inventoryPath && g.bridge != nil {
-		candidates = g.bridge.snapshot()
-	}
+	order := g.bridge.begin()
 	if err := g.requestControl(ctx, http.MethodGet, path, nil, &out); err != nil {
 		return nil, err
 	}
@@ -114,13 +126,10 @@ func (g *GatewayClient) poolInventory(ctx context.Context, path string) ([]GWSan
 		if err := g.describe(sb); err != nil {
 			return nil, err
 		}
-		current[native] = sb.RuntimeBinding
-		if sb.Status == sandboxstate.SandboxGatewayStopped {
-			current[native] = ""
-		}
+		current[native] = sb.listenerBinding()
 	}
-	if len(candidates) > 0 {
-		g.bridge.retireMissing(candidates, current)
+	if g.bridge != nil && path == inventoryPath && !g.bridge.observeList(order, current) {
+		return nil, errObservationChanged
 	}
 	return out.Sandboxes, nil
 }

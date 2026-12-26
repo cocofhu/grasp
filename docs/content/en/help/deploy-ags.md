@@ -7,6 +7,8 @@ order: 18.5
 keywords: [Tencent Cloud, Agent Sandbox, AGS, Agent Runtime, TCR, CCR, CAM, sandbox tool, prepare-ags-template, tencent-ags, envd]
 ---
 
+![Configure and publish an AGS sandbox tool. Gateway calls AGS and the Runner connects to its pool over WSS. Verify a session, pause and resume.](/assets/help/video/deploy-ags-en.mp4)
+
 
 Tencent Cloud Agent Sandbox (AGS, part of Agent Runtime) exposes an E2B-compatible control API and private management channel. Grasp connects to it using the built-in E2B gateway driver—simply set `e2b.dialect: tencent-ags` in the gateway YAML with no separate adapter gateway required. Sandboxes retain full **memory-preserving pause and resume** and follow standard E2B idle reclaim rules.
 
@@ -199,13 +201,21 @@ SBGW_STATE_KEY=replace-with-base64-encoded-32-byte-key
 GRASP_GATEWAY_SECRET=replace-with-random-32-byte-secret
 SBGW_RUNNER_URL=wss://pool.example.com/runner
 SBGW_BOOTSTRAP_URL=https://pool.example.com
+GRASP_STORAGE_S3_BUCKET=grasp
+GRASP_STORAGE_S3_ACCESS_KEY_ID=REPLACE_WITH_ACCESS_KEY
+GRASP_STORAGE_S3_SECRET_ACCESS_KEY=REPLACE_WITH_SECRET_KEY
+GRASP_STORAGE_S3_REGION=us-east-1
+GRASP_SSH_SECRETS_DIR=/absolute/private/ssh
 GRASP_SECRETS_KEY=<stable-encryption-key>
 GRASP_PUBLIC_ADVERTISE=https://grasp.example.com
 GRASP_MCP_ADVERTISE=https://grasp-callback.example.com
 ```
 
-Use a Redis instance reachable from the gateway. Generate a dedicated state key once per pool with `openssl rand -base64 32` and keep a separate backup. All gateway replicas in a pool must use the same key, Redis URL and PostgreSQL database. Compose sets `SBGW_DB_DSN` for the gateway. Set it explicitly for a standalone deployment.
+Use a Redis instance reachable from the gateway. Generate a dedicated state key once per pool with `openssl rand -base64 32` and keep a separate backup. Use one Gateway replica per pool for both Runner registration and Server requests. Preserve the key, Redis URL and PostgreSQL database when replacing that replica. Compose sets `SBGW_DB_DSN` for the gateway. Set it explicitly for a standalone deployment.
 
+Create the S3 bucket first. Mount the SSH private keys named `sandbox` and `gateway` from `GRASP_SSH_SECRETS_DIR`. Every controller must use the same keys.
+
+- Forward WebSocket upgrades for `/runner` to the pool Gateway on port 8093. Preserve authorization and identity headers. Runners keep one outbound connection.
 - `E2B_API_KEY` holds the AGS API key used by the gateway.
 - Use `SBGW_BOOTSTRAP_URL` for the pool HTTPS origin. Forward only `/bootstrap/` to the Gateway download listener on port 8091. Restrict Server port 8092 and Gateway control port 8090 to private traffic.
 - `GRASP_MCP_ADVERTISE` must be an internet-reachable HTTPS URL exposing only `/mcp/` and `GET /embed-api/origin/<sessionId>`; see [E2B deployment boundary](/en/help/deploy-e2b/#boundary).
@@ -258,6 +268,6 @@ Billing covers AGS CPU/memory runtime and storage, with paused sandboxes, precac
 | Bootstrap fails or times out after session creation | Under `tencent-ags` the gateway relies on the preparation probe for real `envd` version checks; ensure the tool was published via `prepare-ags-template.py` rather than created manually or built with an outdated `envd` |
 | Gateway log reports `unsupported envd version` | Gateway YAML is missing `dialect: tencent-ags`, or the gateway binary is outdated |
 | Gateway log reports `cwd '/workspace' does not exist` | Gateway binary is outdated; upgrade to a release supporting `tencent-ags` |
-| New session stalls while downloading the runtime bundle | Sandboxes cannot reach `GRASP_MCP_ADVERTISE`; verify it is an internet-reachable HTTPS endpoint exposing the callback paths |
+| New session stalls while downloading the runtime bundle | Check the pool download URL `SBGW_BOOTSTRAP_URL` and private upstream `SBGW_BOOTSTRAP_SOURCE` |
 
 See [Gateway options](/en/help/gateway-reference/#e2b) for all settings and the full [E2B deployment guide](https://github.com/cocofhu/grasp/blob/main/sandbox-gateway/deploy/e2b/README.md).

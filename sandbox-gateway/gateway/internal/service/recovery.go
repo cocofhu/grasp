@@ -514,14 +514,20 @@ func (s *SandboxService) StartPrepared(ctx context.Context, id string, opts driv
 	if spec.CreateID != "" {
 		return errUnconfirmedCreate
 	}
-	if sb.Status == models.StatusRunning && spec.Bootstrap != "" {
-		st, err := s.drv.Status(ctx, id)
-		if err != nil || st == driver.StatusRunning {
+	// A retained process can temporarily lose readiness without restarting.
+	// Keep its launch intact until the driver confirms that it has stopped.
+	state, err := s.retainedInFlight(ctx, sb, spec)
+	if err != nil {
+		return err
+	}
+	if state == driver.StatusRunning && sb.Status == models.StatusRunning {
+		return nil
+	}
+	observeOnly := state == driver.StatusPending || state == driver.StatusRunning
+	if !observeOnly {
+		if err := s.prepareRetained(ctx, sb, spec, opts); err != nil {
 			return err
 		}
-	}
-	if err := s.prepareRetained(ctx, sb, spec, opts); err != nil {
-		return err
 	}
 	// Publish the ticket and runnable phase together before the provider
 	// starts the process. Other replicas must serve it even if Start hangs.
@@ -531,9 +537,11 @@ func (s *SandboxService) StartPrepared(ctx context.Context, id string, opts driv
 		s.finishProvisioning(id, attempt)
 		return err
 	}
-	if err := s.drv.Start(ctx, id); err != nil {
-		s.reconcileRetained(guard.Lifetime, attempt, sb)
-		return err
+	if !observeOnly {
+		if err := s.drv.Start(ctx, id); err != nil {
+			s.reconcileRetained(guard.Lifetime, attempt, sb)
+			return err
+		}
 	}
 	handed = true
 	s.handoff(guard, id, attempt, func(life context.Context) {
@@ -548,6 +556,28 @@ func (s *SandboxService) StartPrepared(ctx context.Context, id string, opts driv
 		s.finalize(life, id)
 	})
 	return nil
+}
+
+// Snapshot drivers resume the same process. Drivers that refresh startup
+// inputs must first distinguish a new boot from an existing workload.
+func (s *SandboxService) retainedInFlight(ctx context.Context, sb *models.Sandbox, spec driver.Spec) (driver.Status, error) {
+	_, prepares := s.drv.(driver.StartPreparer)
+	if spec.Bootstrap == "" || (!prepares && sb.Status != models.StatusRunning) {
+		return "", nil
+	}
+	state, err := s.drv.Status(ctx, sb.ID)
+	if err != nil {
+		return "", err
+	}
+	if !prepares && state != driver.StatusRunning {
+		return "", nil
+	}
+	switch state {
+	case driver.StatusRunning, driver.StatusPending, driver.StatusStopped:
+		return state, nil
+	default:
+		return "", fmt.Errorf("cannot confirm retained workload state: %s", state)
+	}
 }
 
 // A lost provider reply is not proof that Start failed. Use the same

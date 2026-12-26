@@ -1,11 +1,13 @@
 ---
 title: Connect public cloud sandboxes
 navTitle: Public cloud sandboxes
-description: Connect a cloud sandbox provider using an E2B-compatible service or a Gateway driver, then verify Runtime connectivity.
+description: Connect a cloud sandbox provider using an E2B-compatible service or a Gateway driver, then verify Runner registration.
 section: deploy
 order: 19
-keywords: [AGS, E2B, Gateway, Runtime, default_pool]
+keywords: [AGS, E2B, Gateway, Runner, default_pool]
 ---
+
+![Set a private control URL and key for the cloud pool, check Runner registration and verify creation, session traffic and cleanup.](/assets/help/video/deploy-cloud-en.mp4)
 
 Grasp manages cloud sandboxes through a Gateway for each resource pool.
 

@@ -6,13 +6,17 @@ import (
 
 	"sandbox-gateway/internal/driver"
 
+	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/client-go/kubernetes/fake"
 )
 
 func TestPrepareStartRefreshesRuntimeAndKeepsExistingSecrets(t *testing.T) {
-	cs := fake.NewClientset(&corev1.Secret{ObjectMeta: metav1.ObjectMeta{Name: "sbx-original-env", Namespace: "sandboxes"}, Data: map[string][]byte{"SSH_KEY": []byte("original-key")}})
+	cs := fake.NewClientset(
+		&appsv1.Deployment{ObjectMeta: metav1.ObjectMeta{Name: "sbx-missing", Namespace: "sandboxes"}, Spec: appsv1.DeploymentSpec{Replicas: new(int32)}},
+		&appsv1.Deployment{ObjectMeta: metav1.ObjectMeta{Name: "sbx-original", Namespace: "sandboxes"}, Spec: appsv1.DeploymentSpec{Replicas: new(int32)}},
+		&corev1.Secret{ObjectMeta: metav1.ObjectMeta{Name: "sbx-original-env", Namespace: "sandboxes"}, Data: map[string][]byte{"SSH_KEY": []byte("original-key")}})
 	d := NewFromClient(cs, Options{})
 	if err := d.PrepareStart(context.Background(), "original", driver.StartOptions{RuntimeURL: "http://fresh/runtime", RuntimeHeaders: "Authorization: Bearer fresh"}); err != nil {
 		t.Fatal(err)
@@ -29,5 +33,27 @@ func TestPrepareStartRefreshesRuntimeAndKeepsExistingSecrets(t *testing.T) {
 	}
 	if err := d.PrepareStart(context.Background(), "missing", driver.StartOptions{RuntimeURL: "http://fresh/runtime"}); err == nil {
 		t.Fatal("missing environment accepted")
+	}
+}
+
+func TestPrepareStartRequiresConfirmedStop(t *testing.T) {
+	for _, ready := range []int32{0, 1} {
+		cs := fake.NewClientset(
+			&appsv1.Deployment{
+				ObjectMeta: metav1.ObjectMeta{Name: "sbx-live", Namespace: "sandboxes"},
+				Spec:       appsv1.DeploymentSpec{Replicas: new(int32(1))},
+				Status:     appsv1.DeploymentStatus{ReadyReplicas: ready},
+			},
+			&corev1.Secret{ObjectMeta: metav1.ObjectMeta{Name: "sbx-live-env", Namespace: "sandboxes"}},
+		)
+		d := NewFromClient(cs, Options{})
+		if err := d.PrepareStart(t.Context(), "live", driver.StartOptions{RuntimeURL: "https://pool.invalid", RunnerGeneration: "next"}); err == nil {
+			t.Fatalf("accepted a replacement while desired=1, ready=%d", ready)
+		}
+		for _, action := range cs.Actions() {
+			if action.GetVerb() != "get" && action.GetVerb() != "list" {
+				t.Fatalf("unexpected %s on %s", action.GetVerb(), action.GetResource().Resource)
+			}
+		}
 	}
 }

@@ -17,7 +17,7 @@ You need a Linux host with Git, Docker, and Docker Compose installed. The startu
 
 ## Start the published stack {#start}
 
-Server listens on 8080 for the web application and 18443 for machine TLS. Restrict those ports to the required networks.
+Server serves the web app and API on 8080. The pool Gateway accepts outbound Runner registrations over WSS on 18443 and serves short-lived bootstrap downloads on 8091. Limit access to the required networks.
 
 ```bash
 git clone https://github.com/cocofhu/grasp.git
@@ -33,7 +33,7 @@ Verify both health endpoints from the host:
 
 ```bash
 curl -fsS http://localhost:8080/api/health
-docker compose -f compose.release.yaml exec -T runner curl -q -fsS --noproxy '*' http://127.0.0.1:8090/readyz
+docker compose --env-file .env --env-file .localdata/postgres.env -f compose.release.yaml exec -T gateway curl -q -fsS --noproxy '*' http://127.0.0.1:8090/readyz
 ```
 
 The gateway pulls the sandbox image on demand when you create your first sandbox. Run `./start.sh pull` ahead of time if you want to pre-pull the image. Once healthy, follow [First run](/en/guide/first-run/) to configure models and agents.
