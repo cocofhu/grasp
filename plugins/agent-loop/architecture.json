@@ -9,15 +9,6 @@
         "conversation"
       ]
     },
-    "codexlogin": {
-      "dir": "codexlogin",
-      "layer": "app",
-      "context": "Agent 与模型",
-      "summary": "Codex 登录续期与运行沙箱通知",
-      "deps": [
-        "credential"
-      ]
-    },
     "conversationops": {
       "dir": "execution",
       "layer": "app",
@@ -86,7 +77,6 @@
     "routes": "http",
     "settings": "platform",
     ".": "root",
-    "codexlogin/codexlogintest": "testkit",
     "execution/session/sessiontest": "testkit",
     "history/historytest": "testkit",
     "preview/previewtest": "testkit",

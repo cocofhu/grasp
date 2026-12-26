@@ -20,7 +20,6 @@ type Bootstrap struct {
 	Agent           agent.Config            `plugin:"agent"`
 	ConcurrentTurns int                     `plugin:"conversation" cap:"engine.max-concurrent-turns"`
 	Sandbox         sandbox.Config          `plugin:"sandbox"`
-	CodexLogin      agent.CodexLoginConfig  `plugin:"agent-loop"`
 	Preview         *preview.PolicyOptions  `plugin:"preview-expose"`
 	TrustedProxies  []string                `plugin:"http" cap:"server.trusted-proxies"`
 	FrameAncestors  []string                `plugin:"web" cap:"server.frame-ancestors"`
@@ -45,14 +44,13 @@ func NewBootstrap(ctx context.Context, cfg *Config) Bootstrap {
 		Agent: agent.Config{
 			OpenCodeCatalogURL:  cfg.Sandbox.OpenCodeCatalogURL,
 			GitHubOAuthClientID: func() string { return current().GitHubOAuthClientID() },
-			CodexAuthBaseURL:    cfg.CodexAuthBaseURL(),
+			CodexLogin:          cfg.CodexLogin,
 		},
 		ConcurrentTurns: cfg.Engine.MaxConcurrentTurns,
 		Sandbox: sandbox.Config{
 			Sandbox: cfg.Sandbox, BackupKeep: cfg.SandboxBackup.Keep,
 			MCPAdvertise: func() string { return ResolveMCPAdvertise(cfg.Server.MCPAdvertise) },
 		},
-		CodexLogin:     cfg.CodexLogin,
 		Preview:        &previewOptions,
 		TrustedProxies: cfg.Server.TrustedProxyRanges(),
 		FrameAncestors: ancestors,

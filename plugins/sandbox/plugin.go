@@ -41,6 +41,7 @@ type Inputs struct {
 	Catalog     agentapi.RuntimeProfiles `cap:"agent.catalog"`
 	Models      ModelResolver            `cap:"agent"`
 	Credentials *credential.Service      `cap:"agent.credentials"`
+	Logins      runtime.CodexLoginSource `cap:"agent.codex-logins"`
 	Lookup      envauth.RepositoryLookup `cap:"projects.lookup"`
 	MCP         *mcp.Host
 }
@@ -48,7 +49,7 @@ type Inputs struct {
 type Outputs struct {
 	ExecutionResidents sandboxrecords.ExecutionResidents
 	Bundles            *gateway.BundleStore
-	Logins             *runtime.CodexLoginHub
+	Logins             *runtime.CodexLoginHub `cap:"sandbox.codex-notifier"`
 	ConfigureGateway   func()
 	Manager            func() *gateway.Manager `cap:"sandbox.manager"`
 	OpenResidents      func(*gateway.GatewayClient, string) *resident.Service
@@ -63,7 +64,7 @@ func Register(_ registry.Env, in Inputs) (Outputs, error) {
 	if err != nil {
 		return Outputs{}, err
 	}
-	logins := runtime.NewCodexLoginHub(nil)
+	logins := runtime.NewCodexLoginHub(in.Logins)
 	records := sandboxrecords.NewRecords(in.DB)
 	var manager *gateway.Manager
 	return Outputs{

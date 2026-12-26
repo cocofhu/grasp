@@ -42,7 +42,7 @@ schemas: [plugins/agent-loop/preview]
 tables:
   - preview_issues
   - session_preview_ports
-public: [api/errcodes, codexlogin, execution, execution/api, execution/httpapi, execution/session, history, preview, preview/api, settings]
+public: [api/errcodes, execution, execution/api, execution/httpapi, execution/session, history, preview, preview/api, settings]
 shared:
   - kernel/config
   - kernel/lifecycle

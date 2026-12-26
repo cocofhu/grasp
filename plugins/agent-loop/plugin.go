@@ -5,9 +5,7 @@ import (
 
 	"gorm.io/gorm"
 
-	"github.com/cocofhu/grasp/kernel/lifecycle"
 	"github.com/cocofhu/grasp/kernel/registry"
-	"github.com/cocofhu/grasp/plugins/agent-loop/codexlogin"
 	"github.com/cocofhu/grasp/plugins/agent-loop/execution/references"
 	sessionapp "github.com/cocofhu/grasp/plugins/agent-loop/execution/session"
 	"github.com/cocofhu/grasp/plugins/agent-loop/history"
@@ -16,7 +14,6 @@ import (
 	agentapi "github.com/cocofhu/grasp/plugins/agent/catalog/api"
 	credential "github.com/cocofhu/grasp/plugins/agent/credentials"
 	"github.com/cocofhu/grasp/plugins/agent/credentials/api/envauth"
-	agent "github.com/cocofhu/grasp/plugins/agent/settings"
 	hostingapi "github.com/cocofhu/grasp/plugins/code-hosting/api"
 	turnqueue "github.com/cocofhu/grasp/plugins/conversation/queue"
 	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
@@ -35,14 +32,12 @@ type Catalog interface {
 }
 
 type Inputs struct {
-	CodexLogin          agent.CodexLoginConfig
 	DB                  *gorm.DB
 	MCP                 *mcp.Host
 	Blobs               blob.Store
 	Usage               usageinput.Reporter
 	Credentials         *credential.Service `cap:"agent.credentials"`
-	Logins              *runtime.CodexLoginHub
-	Catalog             Catalog `cap:"agent.catalog"`
+	Catalog             Catalog             `cap:"agent.catalog"`
 	Queues              *turnqueue.PendingStore
 	Repositories        *repositories.Service    `cap:"projects.repositories"`
 	Lookup              envauth.RepositoryLookup `cap:"projects.lookup"`
@@ -53,25 +48,13 @@ type Inputs struct {
 }
 
 type Outputs struct {
-	StartLogins   func(context.Context)
 	Project       *Project `cap:"agent-loop.project"`
 	SessionSource mcp.SessionSource
 	GetHistory    toolapi.Handler `cap:"agent-loop.get-history"`
 	Issues        *preview.Issues `cap:"agent-loop.issues"`
 }
 
-func Register(env registry.Env, in Inputs) (Outputs, error) {
-	cfg := in.CodexLogin
-	// Install credential hooks at server startup. Only begin polling once
-	// the project has reconciled the running sandboxes.
-	var manager *codexlogin.Module
-	env.OnStart(func(context.Context) (lifecycle.Stop, error) {
-		manager = codexlogin.New(in.Credentials, in.Logins, codexlogin.Config{
-			RefreshLead: cfg.CodexRefreshLead(), CheckInterval: cfg.CodexCheckInterval(), AuthBaseURL: cfg.CodexAuthBaseURL(),
-		})
-		in.Logins.SetSource(manager)
-		return func(context.Context) error { manager.Stop(); return nil }, nil
-	})
+func Register(_ registry.Env, in Inputs) (Outputs, error) {
 	refs := references.New(in.ExecutionRecords.Active, history.ReferenceInstructions)
 	access := sessionapp.BindingLookup{
 		ChatBinding: in.ExecutionRecords.Active.ChatBinding, Residents: in.ExecutionResidents,
@@ -82,7 +65,6 @@ func Register(env registry.Env, in Inputs) (Outputs, error) {
 		Project:       &Project{in: in, refs: refs, reader: reader, access: access},
 		SessionSource: access.Capabilities,
 		GetHistory:    history.GetHistory(in.MCP.RequireSession, reader.ReadConversationHistory),
-		StartLogins:   func(ctx context.Context) { manager.Start(ctx) },
 		Issues:        preview.NewIssues(in.DB, in.Blobs),
 	}, nil
 }

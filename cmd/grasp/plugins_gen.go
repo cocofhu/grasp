@@ -7,6 +7,7 @@ import (
 
 	"github.com/cocofhu/grasp/cmd/grasp/config"
 	"github.com/cocofhu/grasp/kernel/registry"
+	pluginAgent "github.com/cocofhu/grasp/plugins/agent"
 	pluginAgentLoop "github.com/cocofhu/grasp/plugins/agent-loop"
 	feature_artifact "github.com/cocofhu/grasp/plugins/artifact"
 	feature_desktop_browser "github.com/cocofhu/grasp/plugins/desktop-browser"
@@ -72,6 +73,7 @@ func loadRuntime(host *registry.Host, boot config.Bootstrap, out services) (runt
 			Catalog:     out.Agent.Catalog,
 			Models:      out.Agent.Service,
 			Credentials: out.Agent.Credentials,
+			Logins:      out.Agent.Logins,
 			Lookup:      out.Projects.Lookup,
 			MCP:         result.Mcp.Host,
 		}, pluginSandbox.Register)
@@ -100,13 +102,11 @@ func loadRuntime(host *registry.Host, boot config.Bootstrap, out services) (runt
 			return fmt.Errorf("sandbox.Outputs.Reconcile is nil")
 		}
 		result.AgentLoop, err = registry.Register(host, "agent-loop", pluginAgentLoop.Inputs{
-			CodexLogin:          boot.CodexLogin,
 			DB:                  out.Storage.DB,
 			MCP:                 result.Mcp.Host,
 			Blobs:               out.Storage.Blobs,
 			Usage:               out.Usage.Reporter,
 			Credentials:         out.Agent.Credentials,
-			Logins:              result.Sandbox.Logins,
 			Catalog:             out.Agent.Catalog,
 			Queues:              out.Conversation.Queues,
 			Repositories:        out.Projects.Repositories,
@@ -118,9 +118,6 @@ func loadRuntime(host *registry.Host, boot config.Bootstrap, out services) (runt
 		}, pluginAgentLoop.Register)
 		if err != nil {
 			return err
-		}
-		if result.AgentLoop.StartLogins == nil {
-			return fmt.Errorf("agent-loop.Outputs.StartLogins is nil")
 		}
 		if result.AgentLoop.Project == nil {
 			return fmt.Errorf("agent-loop.Outputs.Project is nil")
@@ -285,6 +282,11 @@ func loadFeatures(host *registry.Host, boot config.Bootstrap, out services, resu
 		}
 		if feature_desktop_browserOut.Browser == nil {
 			return fmt.Errorf("desktop-browser.Outputs.Browser is nil")
+		}
+		if err := out.Agent.Connect(pluginAgent.Bindings{
+			Notifier: result.Sandbox.Logins,
+		}); err != nil {
+			return fmt.Errorf("connect agent: %w", err)
 		}
 		if err := result.Mcp.Connect(pluginMcp.Bindings{
 			SessionSource: result.AgentLoop.SessionSource,

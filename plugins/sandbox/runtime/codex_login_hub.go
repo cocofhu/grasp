@@ -59,27 +59,15 @@ type CodexLoginHub struct {
 	latest map[string]codexLatest
 }
 
-// NewCodexLoginHub returns a hub reading logins from source (may be set later).
+// NewCodexLoginHub returns a hub reading logins from source.
 func NewCodexLoginHub(source CodexLoginSource) *CodexLoginHub {
 	return &CodexLoginHub{source: source, regs: map[string]*codexReg{}, latest: map[string]codexLatest{}}
-}
-
-// SetSource wires the login holder after construction.
-func (h *CodexLoginHub) SetSource(source CodexLoginSource) {
-	if h == nil {
-		return
-	}
-	h.mu.Lock()
-	h.source = source
-	h.mu.Unlock()
 }
 
 func (h *CodexLoginHub) currentSource() CodexLoginSource {
 	if h == nil {
 		return nil
 	}
-	h.mu.Lock()
-	defer h.mu.Unlock()
 	return h.source
 }
 
