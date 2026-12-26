@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { describe, expect, it, beforeEach, afterEach } from 'vitest'
+import { selectedPlugins } from '@/plugins/api/product'
 import type { Artifact } from '@/plugins/api/shared/types'
 import {
   REACT_STAGE_TAB_GRID,
@@ -320,6 +321,7 @@ describe('reactArtifactPreview helpers', () => {
     })
 
     it('restores fixed sandbox tabs without treating them as artifacts', () => {
+      const hasDesktop = selectedPlugins.has('desktop-browser')
       saveStageOpenState('ss-unit-run', {
         openIds: [],
         activeTab: 'browser',
@@ -328,9 +330,9 @@ describe('reactArtifactPreview helpers', () => {
       })
       expect(loadStageOpenState('ss-unit-run')).toEqual({
         openIds: [],
-        activeTab: 'browser',
+        activeTab: hasDesktop ? 'browser' : REACT_STAGE_TAB_GRID,
         novncOpen: false,
-        fixedOpen: ['browser', 'log'],
+        fixedOpen: hasDesktop ? ['browser', 'log'] : ['log'],
       })
       expect(
         restoreStageOpenState(
@@ -344,5 +346,32 @@ describe('reactArtifactPreview helpers', () => {
         fixedOpen: ['log'],
       })
     })
+
+    it.each(['browser', 'computer', 'log', REACT_STAGE_TAB_NOVNC, previewTabId(' report.html ')])(
+      'restores %s consistently from memory and session storage', (activeTab) => {
+        const hasDesktop = selectedPlugins.has('desktop-browser')
+        const state = {
+          openIds: [' report.html '],
+          activeTab,
+          novncOpen: true,
+          fixedOpen: ['ide', 'browser', 'computer', 'log', 'computer', 'terminal', 'log'],
+        }
+        const expected = {
+          ...state,
+          activeTab: !hasDesktop && (activeTab === 'browser' || activeTab === 'computer') ? REACT_STAGE_TAB_GRID : activeTab,
+          fixedOpen: hasDesktop ? ['ide', 'browser', 'computer', 'log', 'terminal'] : ['ide', 'log', 'terminal'],
+        }
+        const memory = 'ss-unit-run-memory'
+        const storage = 'ss-unit-run-storage'
+        saveStageOpenState(memory, state)
+        sessionStorage.removeItem(stageOpenStateStorageKey(memory))
+        sessionStorage.setItem(stageOpenStateStorageKey(storage), JSON.stringify(state))
+        for (const id of [memory, storage]) {
+          const loaded = loadStageOpenState(id)
+          expect(loaded).toEqual(expected)
+          expect(restoreStageOpenState(loaded, state.openIds)).toEqual(expected)
+        }
+      },
+    )
   })
 })

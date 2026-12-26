@@ -31,7 +31,7 @@ func TestPreviewPortReservedDesktopRangeBounds(t *testing.T) {
 }
 
 func TestPreviewPortResult(t *testing.T) {
-	got := previewPortResult(i18n.ZH, 5173, PreviewRegistration{ProxyURL: "/preview/r/5173/", PublicURL: "http://10.0.0.8:18081/", Picked: true})
+	got := previewPortResult(i18n.ZH, 5173, PreviewRegistration{ProxyURL: "/preview/r/5173/", PublicURL: "http://10.0.0.8:18081/", Picked: true, Desktop: true})
 	for _, want := range []string{"审批人入口 http://10.0.0.8:18081/(已注入取点脚本)", "http://127.0.0.1:5173/", "你自测也用这个地址", "/preview/r/5173/"} {
 		if !strings.Contains(got, want) {
 			t.Fatalf("%q missing %q", got, want)
@@ -42,7 +42,7 @@ func TestPreviewPortResult(t *testing.T) {
 		t.Fatalf("%q", got)
 	}
 	got = previewPortResult(i18n.ZH, 3000, PreviewRegistration{ProxyURL: "/p/"})
-	if strings.Contains(got, "审批人入口") {
+	if strings.Contains(got, "审批人入口") || strings.Contains(got, "127.0.0.1:3000") {
 		t.Fatalf("non-direct has no public entry: %q", got)
 	}
 }

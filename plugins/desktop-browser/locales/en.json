@@ -1,0 +1,94 @@
+{
+  "pages": {
+    "appPreview": {
+      "desktop": {
+        "title": "Computer",
+        "holderYou": "You are in control",
+        "holderAgent": "Agent in control",
+        "holderOther": "Another viewer is in control",
+        "agentBusy": "Agent running",
+        "agentIdle": "Agent idle",
+        "starting": "Desktop starting…",
+        "takeoverTip": "The Agent is running: its mouse and keyboard actions are refused while you are in control and resume once you return it.",
+        "takeoverHint": "The Agent is using the computer; taking over pauses its mouse and keyboard actions.",
+        "takeoverConfirmTitle": "The Agent is still running. Take over?",
+        "takeoverConfirmBody": "While you have control, the Agent's mouse and keyboard actions are rejected, which may interrupt what it is doing. Click Return to let it continue.",
+        "takeoverConfirmOk": "Take over"
+      },
+      "novnc": {
+        "back": "Back",
+        "forward": "Forward",
+        "reload": "Reload",
+        "fullscreen": "Fullscreen",
+        "exitFullscreen": "Exit fullscreen",
+        "takeOver": "Take over",
+        "returnControl": "Return control",
+        "controlBanner": "You are controlling this page. Select Return control when done.",
+        "watchOnlyHint": "Watching only · Click the screen to take over. This click will not affect the page.",
+        "clipboard": {
+          "title": "Clipboard",
+          "takeOverHint": "Take over to use the clipboard",
+          "shortcutHint": "Clipboard · Press {shortcut} with the screen focused",
+          "inputLabel": "Paste text from your device here",
+          "copyToSandbox": "Copy to sandbox clipboard",
+          "pasteNow": "Paste into focused window",
+          "terminalPaste": "Terminal paste (Ctrl+Shift+V)",
+          "tooLarge": "You can paste up to 128 KiB of text at a time. Try a smaller selection.",
+          "failed": "Could not write to the sandbox clipboard. Try again."
+        },
+        "usePick": "Add to chat ⤴",
+        "clearPick": "Clear",
+        "pickedLabel": "Picked",
+        "selectorLabel": "selector",
+        "urlLabel": "url",
+        "windowNotReady": "Window not ready for reliable picking. Wait until the preview window fills the desktop, then try again.",
+        "describeFailed": "Could not identify that element. Please retry.",
+        "inspectOffFailed": "The page may still be in pick mode. Select Cancel annotation again or reload the preview.",
+        "reconnect": "Reconnect",
+        "reconnectingAttempt": "Reconnecting (attempt {n}/{max})",
+        "closedReason": {
+          "idle": "Disconnected after a period of inactivity",
+          "desktop-closed": "The sandbox desktop was closed",
+          "superseded": "Opened in another window; not reconnecting here",
+          "evicted": "Too many preview connections; this one was dropped",
+          "disconnect": "Connection lost"
+        },
+        "error": "noVNC preview connection failed",
+        "connectingTitle": "Starting preview environment…",
+        "connectingHint": "First launch takes ~30–60s (the browser must spin up inside the sandbox). Please wait.",
+        "maybeStuck": "May be stuck · request still running; wait or retry",
+        "fps": "FPS",
+        "fpsTooltip": "VNC updates on demand: near-zero FPS on a static screen is normal and does not mean sampling failed. This reflects preview stream smoothness, not the target app's render performance.",
+        "status": {
+          "connecting": "Connecting…",
+          "live": "Live",
+          "closed": "Disconnected",
+          "reconnecting": "Reconnecting…",
+          "error": "Error"
+        },
+        "audio": {
+          "off": "Turn sound on",
+          "connecting": "Connecting sound…",
+          "on": "Turn sound off",
+          "error": "Sound unavailable (sandbox image has no audio stack or the connection failed). Click to retry"
+        }
+      }
+    },
+    "sandboxConsole": {
+      "novncUnavailable": "Browser component not started",
+      "novncUnavailableHint": "The preview is unavailable. You can still use the terminal.",
+      "novncConnecting": "Checking browser component…",
+      "novncOpen": "Open",
+      "novncAddressPlaceholder": "about:blank",
+      "tabs": {
+        "novnc": "Browser",
+        "computer": "Computer"
+      }
+    },
+    "sandboxStage": {
+      "novncMissing": "This session has no sandbox, so noVNC cannot open.",
+      "fixedBrowserTitle": "Browser",
+      "fixedComputerTitle": "Computer"
+    }
+  }
+}

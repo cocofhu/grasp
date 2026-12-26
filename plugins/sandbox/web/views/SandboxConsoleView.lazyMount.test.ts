@@ -8,12 +8,16 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import common from '@/locales/zh-CN/common.json'
 import pages from '@/locales/zh-CN/pages.json'
 import enPages from '@/locales/en/pages.json'
+import { selectedPlugins } from '@/plugins/api/product'
 import type { SandboxView } from '@/plugins/api/transport/apiTypes'
+
+const hasDesktop = selectedPlugins.has('desktop-browser')
 
 const apiMocks = vi.hoisted(() => ({
   getSandbox: vi.fn(),
   listSandboxes: vi.fn(),
   sandboxLog: vi.fn(),
+  disableDesktop: false,
   sandboxDesktop: vi.fn(async () => ({ mode: 'browser', shellReady: false, agentActive: false, holder: 'agent', apps: [] })),
   sandboxIdeUrl: (_id: number) => 'about:blank#ide',
   sandboxTerminalWsUrl: (id: number) => `wss://test.local/sandboxes/${id}/terminal`,
@@ -28,7 +32,6 @@ vi.mock('@plugins/sandbox/web/contracts/client', async () => {
       getSandbox: apiMocks.getSandbox,
       listSandboxes: apiMocks.listSandboxes,
       sandboxLog: apiMocks.sandboxLog,
-      sandboxDesktop: apiMocks.sandboxDesktop,
       sandboxIdeUrl: apiMocks.sandboxIdeUrl,
       sandboxTerminalWsUrl: apiMocks.sandboxTerminalWsUrl,
     },
@@ -72,12 +75,15 @@ vi.mock('@xterm/addon-fit', () => {
 
 vi.mock('@xterm/xterm/css/xterm.css', () => ({}))
 
-vi.mock('../contracts/NovncPreviewPanel.vue', () => ({
-  default: {
-    name: 'NovncPreviewPanel',
-    props: ['sandboxId', 'fill'],
-    template: '<div data-testid="novnc-stub" />',
-  },
+vi.mock('@/plugins/api/features', () => ({
+  getFeatures: () => ({ desktop: hasDesktop && !apiMocks.disableDesktop ? {
+    status: apiMocks.sandboxDesktop,
+    panel: {
+      name: 'NovncPreviewPanel',
+      props: ['sandboxId', 'fill'],
+      template: '<div data-testid="novnc-stub" />',
+    },
+  } : undefined }),
 }))
 
 import SandboxConsoleView from './SandboxConsoleView.vue'
@@ -236,6 +242,21 @@ describe('SandboxConsoleView IDE lazy mount', () => {
     document.body.innerHTML = ''
   })
 
+  it.each(['computer', 'novnc'])('ignores ?tab=%s and skips probes without the desktop plugin', async tab => {
+    apiMocks.disableDesktop = true
+    const wrapper = await mountConsole(tab)
+    try {
+      await flushPromises()
+      expect(wrapper.findAll('button').some(b => /浏览器|电脑/.test(b.text()))).toBe(false)
+      expect(wrapper.get('button[data-active="true"]').text()).toContain('终端')
+      expect(wrapper.find('[data-testid="novnc-stub"]').exists()).toBe(false)
+      expect(apiMocks.sandboxDesktop).not.toHaveBeenCalled()
+    } finally {
+      wrapper.unmount()
+      apiMocks.disableDesktop = false
+    }
+  })
+
   it('default terminal tab does not mount IDE iframes', async () => {
     const wrapper = await mountConsole()
     expect(wrapper.find('iframe[title="code-server"]').exists()).toBe(false)
@@ -245,7 +266,7 @@ describe('SandboxConsoleView IDE lazy mount', () => {
 
   it('shows a 电脑 tab instead of 浏览器 on the desktop image only', async () => {
     let wrapper = await mountConsole()
-    expect(wrapper.findAll('button').some((b) => b.text().includes('浏览器'))).toBe(true)
+    expect(wrapper.findAll('button').some((b) => b.text().includes('浏览器'))).toBe(hasDesktop)
     expect(wrapper.findAll('button').some((b) => b.text().includes('电脑'))).toBe(false)
     wrapper.unmount()
 
@@ -253,7 +274,7 @@ describe('SandboxConsoleView IDE lazy mount', () => {
     apiMocks.sandboxDesktop.mockResolvedValue({ mode: 'desktop', shellReady: true, agentActive: false, holder: 'agent', apps: [] })
     wrapper = await mountConsole()
     await flushPromises()
-    expect(wrapper.findAll('button').some((b) => b.text().includes('电脑'))).toBe(true)
+    expect(wrapper.findAll('button').some((b) => b.text().includes('电脑'))).toBe(hasDesktop)
     expect(wrapper.findAll('button').some((b) => b.text().includes('浏览器'))).toBe(false)
     wrapper.unmount()
     apiMocks.sandboxDesktop.mockImplementation(browser!)
@@ -261,7 +282,8 @@ describe('SandboxConsoleView IDE lazy mount', () => {
     apiMocks.sandboxDesktop.mockRejectedValueOnce(new Error('409'))
     wrapper = await mountConsole()
     await flushPromises()
-    expect(wrapper.findAll('button').some((b) => b.text().includes('浏览器'))).toBe(true)
+    expect(wrapper.findAll('button').some((b) => b.text().includes('浏览器'))).toBe(hasDesktop)
+    if (!hasDesktop) expect(apiMocks.sandboxDesktop).not.toHaveBeenCalled()
     wrapper.unmount()
   })
 
@@ -269,7 +291,7 @@ describe('SandboxConsoleView IDE lazy mount', () => {
     const wrapper = await mountConsole('computer')
     await flushPromises()
     const active = wrapper.findAll('button').find((b) => b.attributes('data-active') === 'true')
-    expect(active?.text()).toContain('浏览器')
+    expect(active?.text()).toContain(hasDesktop ? '浏览器' : '终端')
     wrapper.unmount()
   })
 
@@ -278,7 +300,7 @@ describe('SandboxConsoleView IDE lazy mount', () => {
     apiMocks.sandboxDesktop.mockImplementation(() => new Promise(() => {}))
     const wrapper = await mountConsole('computer')
     const active = wrapper.findAll('button').find((b) => b.attributes('data-active') === 'true')
-    expect(active?.text()).toContain('电脑')
+    expect(active?.text()).toContain(hasDesktop ? '电脑' : '终端')
     expect(wrapper.findAll('button').some((b) => b.text().includes('浏览器'))).toBe(false)
     wrapper.unmount()
     apiMocks.sandboxDesktop.mockImplementation(browser!)
@@ -347,9 +369,15 @@ describe('SandboxConsoleView IDE lazy mount', () => {
 
   it('syncs IDE loading copy in zh-CN and en (g1.5)', () => {
     expect(catalogText(pages, 'pages.sandboxConsole.ideLoading')).toBe('正在启动 IDE')
-    expect(catalogText(pages, 'pages.sandboxConsole.tabs.novnc')).toBe('浏览器')
     expect(catalogText(enPages, 'pages.sandboxConsole.ideLoading')).toBe('Starting IDE')
-    expect(catalogText(enPages, 'pages.sandboxConsole.tabs.novnc')).toBe('Browser')
+    const key = 'pages.sandboxConsole.tabs.novnc'
+    if (hasDesktop) {
+      expect(catalogText(pages, key)).toBe('浏览器')
+      expect(catalogText(enPages, key)).toBe('Browser')
+    } else {
+      expect(pages).not.toHaveProperty(key)
+      expect(enPages).not.toHaveProperty(key)
+    }
   })
 
   it('shows HardLoadLayer on IDE before iframe load and keeps the top bar usable (g1.1 g3.1)', async () => {

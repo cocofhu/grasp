@@ -2,15 +2,15 @@ package main
 
 import (
 	"context"
-	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"testing"
-	"testing/synctest"
 
 	"github.com/gin-gonic/gin"
 
+	"github.com/cocofhu/grasp/cmd/grasp/config"
+	"github.com/cocofhu/grasp/internal/plugintest"
 	"github.com/cocofhu/grasp/plugins/agent/api/grants"
 	toolapi "github.com/cocofhu/grasp/plugins/agent/api/tool"
 	agentapi "github.com/cocofhu/grasp/plugins/agent/catalog/api"
@@ -26,7 +26,7 @@ import (
 	sandboxschema "github.com/cocofhu/grasp/plugins/sandbox/records/schema"
 )
 
-func previewInstallation(t *testing.T) *installationServices {
+func previewInstallation(t *testing.T) (*installationServices, *config.Config) {
 	t.Helper()
 	cfg, services := openCompiledServices(t)
 	core, err := startInstallationServices(t.Context(), cfg, services)
@@ -38,11 +38,18 @@ func previewInstallation(t *testing.T) *installationServices {
 			t.Error(err)
 		}
 	})
-	return core
+	return core, cfg
+}
+
+func closePreviewTestResource(t *testing.T, resource io.Closer) {
+	t.Helper()
+	if err := resource.Close(); err != nil {
+		t.Error(err)
+	}
 }
 
 func TestPreviewSurvivesDesktopStop(t *testing.T) {
-	core := previewInstallation(t)
+	core, _ := previewInstallation(t)
 	fg := sandboxtest.New(t)
 	residents := core.Sandbox.OpenResidents(fg.Client(), sandboxtest.InstallationID)
 	workspaces := core.Projects.Service.Open(residents.AcquireProject)
@@ -84,7 +91,7 @@ func TestPreviewSurvivesDesktopStop(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		defer resp.Body.Close()
+		defer closePreviewTestResource(t, resp.Body)
 		body, err := io.ReadAll(resp.Body)
 		if err != nil || resp.StatusCode != http.StatusOK || string(body) != "hello" {
 			t.Fatalf("proxy: HTTP %d %q, %v", resp.StatusCode, body, err)
@@ -95,23 +102,24 @@ func TestPreviewSurvivesDesktopStop(t *testing.T) {
 	}
 	reg := register()
 	visit(reg)
-	desktop, stopDesktop, err := project.StartDesktop(residents.Manager())
-	if err != nil {
+	if err := core.features.Start(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(stopDesktop)
-	// The second sweeper starts before binding fails. The bubble cannot
-	// complete if rollback leaves that worker behind.
-	synctest.Test(t, func(t *testing.T) {
-		if d, stop, err := project.StartDesktop(residents.Manager()); err == nil || d != nil || stop != nil {
-			t.Fatal("duplicate desktop acquired the live display hook")
+	stop := func() {
+		if err := core.features.Stop(context.WithoutCancel(t.Context())); err != nil {
+			t.Fatal(err)
 		}
-	})
+	}
+	t.Cleanup(stop)
+	active := core.Http.Handlers.VNCPreview
+	if plugintest.Selected("desktop-browser") != (active != nil && active()) {
+		t.Fatal("desktop availability does not match profile")
+	}
 	visit(reg)
-	stopDesktop()
-	stopDesktop()
-	if _, err := desktop.OpenInSandbox(t.Context(), reg.SandboxName, "127.0.0.1", "about:blank"); !errors.Is(err, context.Canceled) {
-		t.Fatalf("stopped desktop accepted work: %v", err)
+	stop()
+	stop()
+	if active != nil && active() {
+		t.Fatal("desktop still published")
 	}
 	visit(reg)
 	visit(register())
@@ -152,15 +160,23 @@ func seedPreviewApp(t *testing.T, core *installationServices, fg *sandboxtest.Fa
 }
 
 func TestProjectCloseReleasesDesktopAndPreview(t *testing.T) {
-	core := previewInstallation(t)
+	core, _ := previewInstallation(t)
 	fg := sandboxtest.New(t)
 	project, err := startProjectServices(t.Context(), t.Context(), core, fg.Client(), sandboxtest.InstallationID)
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(project.close)
+	stop, err := startBackground(t.Context(), project)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = stop(context.WithoutCancel(t.Context())) })
 	reg := mcp.PreviewPort{SessionID: "close", Port: 3080}
 	if err := project.preview.ReplacePreview(t.Context(), reg); err != nil {
+		t.Fatal(err)
+	}
+	if err := stop(t.Context()); err != nil {
 		t.Fatal(err)
 	}
 	project.close()
@@ -171,7 +187,7 @@ func TestProjectCloseReleasesDesktopAndPreview(t *testing.T) {
 	if got, err := project.preview.ActivePreview(reg.SessionID); err != nil || got == nil || got.Port != reg.Port {
 		t.Fatalf("project shutdown lost persisted preview: %+v, %v", got, err)
 	}
-	if _, err := project.browser.OpenInSandbox(t.Context(), "sb", "127.0.0.1", "about:blank"); !errors.Is(err, context.Canceled) {
-		t.Fatalf("desktop after shutdown: %v", err)
+	if active := core.Http.Handlers.VNCPreview; active != nil && active() {
+		t.Fatal("desktop after shutdown")
 	}
 }

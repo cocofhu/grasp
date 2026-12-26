@@ -66,3 +66,9 @@ func (e *AttachedListenerError) Text(l i18n.Tag) string {
 	}
 	return i18n.Text(l, mcpmsg.McpPreviewAttached, i18n.Args{"Port": e.Port, "PID": e.PID, "Dir": cwd, "Cmd": cmd})
 }
+
+// Desktop optionally puts a registered app port on the sandbox desktop
+// (the VNC screen the Agent's browser also drives) after set_preview.
+type Desktop interface {
+	ShowPreviewOnDesktop(sandboxName string, port int)
+}

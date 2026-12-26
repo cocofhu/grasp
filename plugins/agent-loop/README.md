@@ -2,7 +2,7 @@
 
 [Agent Loop](plugin.yaml) 把一次用户提交变成会话中可执行、可取消、可恢复的轮次。所有构建配置都包含它。Agent 的定义和模型配置在 [Agent](../agent/README.md)，消息和回执在 [Conversation](../conversation/README.md)。
 
-[Register](plugin.go) 从 `Inputs` 取得凭据、Agent 目录、队列、仓库、成员校验、MCP、存储和[浏览器配置](settings/)。`Outputs.Project` 通过 `agent-loop.project` 提供项目能力。引用插件通过窄接口取得查询范围。只有选中的来源才会请求 `GitHubReferences` 或 `ReferenceHistory`，沙箱驻留服务无需向会话暴露仓库凭据。完成沙箱对账后，宿主启动 [Agent 管理的 Codex 登录续期](../agent/codexlogin/MODULE.md)，随后分别[启动应用预览和桌面](previews.go)。
+[Register](plugin.go) 从 `Inputs` 取得凭据、Agent 目录、队列、仓库、成员校验、MCP 和存储。`Outputs.Project` 通过 `agent-loop.project` 提供项目能力。引用插件通过窄接口取得查询范围。只有选中的来源才会请求 `GitHubReferences` 或 `ReferenceHistory`，沙箱驻留服务无需向会话暴露仓库凭据。宿主核对沙箱和会话引用后，先启动 [Agent 管理的 Codex 登录续期](../agent/codexlogin/MODULE.md)，再[启动应用预览](previews.go)。
 
 [Project](project.go) 在 `Outputs.Connect` 中校验所选的交付、引用与工作区观察器，并接入 MCP 会话授权和已附加引用的查询。`Open` 一次性连接工作区、沙箱和会话。完成后宿主才开始恢复项目。
 
@@ -10,7 +10,7 @@
 
 `Project.Open` 接入已交付的附件和沙箱上传脚本。[工作区查询](files.go)逐次核对会话当前分配的运行中沙箱，供 Artifact 读取文件。
 
-`Project.StartPreview` 向 MCP 绑定应用登记、端口探测和代理所需的沙箱操作。`Project.StartDesktop` 单独启动空闲会话清理，并在 `set_preview` 登记端口成功后异步打开应用。两者各自返回停止函数。停止桌面会取消未完成的显示请求，断开查看会话与浏览器连接，保留沙箱内的页面、应用进程和预览登记。宿主关闭项目时依次释放桌面和应用预览。
+`Project.StartPreview` 向 MCP 绑定应用登记、端口探测和代理所需的沙箱操作。选装的 [Desktop Browser](../desktop-browser/README.md) 可在端口登记后显示应用，独立停止桌面不影响已有登记。
 
 ## 项目归属与执行
 
@@ -24,11 +24,11 @@
 
 ## 插件提供的操作
 
-[工具绑定](tools/tools.go) 把 `agent_handoff` 和 `set_preview` 加入 MCP。交接时，[接收方](execution/handoff/) 在新会话中执行明确的任务，沿用源工作区或创建独立副本。独立副本还需要 `workspace_create` 授权。[预览](preview/MODULE.md)和[浏览器](browser/MODULE.md)各自维护访问所需的会话状态。
+[工具绑定](tools/tools.go) 把 `agent_handoff` 和 `set_preview` 加入 MCP。交接时，[接收方](execution/handoff/) 在新会话中执行明确的任务，沿用源工作区或创建独立副本。独立副本还需要 `workspace_create` 授权。[预览](preview/MODULE.md)维护应用登记和端口访问所需的会话状态。
 
 ## 浏览器与执行接口
 
-用户在 [Conversation](../conversation/web/plugin.ts) 的页面上发起操作。Agent Loop 在服务端执行任务，没有独立的 Vue 页面。排查嵌入聊天请求、预览注册或浏览器连接时，分别查看[会话操作](openapi/paths/conversationops.yaml)、[应用预览](openapi/paths/preview.yaml)和[浏览器通道](openapi/paths/browser.yaml)的 OpenAPI 定义。预览工具栏脚本归 [Page Harness](../page-harness/README.md)。
+用户在 [Conversation](../conversation/web/plugin.ts) 的页面上发起操作。Agent Loop 在服务端执行任务，没有独立的 Vue 页面。排查嵌入聊天请求或预览注册时，查看[会话操作](openapi/paths/conversationops.yaml)和[应用预览](openapi/paths/preview.yaml)的 OpenAPI 定义。预览工具栏脚本归 [Page Harness](../page-harness/README.md)。
 
 [服务端消息](messages/) 供执行流程使用。[浏览器词典](locales/) 提供工具授权说明和[错误码](errors.yaml)对应的提示。更新同一项工具时，记得同步授权名称和说明。
 

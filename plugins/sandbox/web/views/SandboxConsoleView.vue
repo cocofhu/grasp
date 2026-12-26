@@ -4,7 +4,6 @@ import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import Icon from '@/components/ui/Icon.vue'
 import SlidingTabs from '@/components/ui/SlidingTabs.vue'
-import NovncPreviewPanel from '../contracts/NovncPreviewPanel.vue'
 import RefreshStrip from '@/components/ui/RefreshStrip.vue'
 import HardLoadLayer from '@/components/ui/HardLoadLayer.vue'
 import { useSandboxLog } from '../lib/sandbox/useSandboxLog'
@@ -29,6 +28,7 @@ type ConsoleTab = (typeof CONSOLE_TABS)[number]
 
 function initialConsoleTab(): ConsoleTab {
   const q = route.query.tab
+  if (!NovncPreviewPanel && (q === 'novnc' || q === 'computer')) return 'terminal'
   if (typeof q !== 'string') return 'terminal'
   if ((CONSOLE_TABS as readonly string[]).includes(q)) {
     return q as ConsoleTab
@@ -37,7 +37,6 @@ function initialConsoleTab(): ConsoleTab {
 }
 
 const sandbox = ref<SandboxView | null>(null)
-const tab = ref<ConsoleTab>(initialConsoleTab())
 // Lazily mount heavy panes on first open, then keep alive (v-show) so
 // sessions survive tab switches — same pattern as the terminal pane.
 const novncMounted = ref(false)
@@ -53,11 +52,12 @@ function leaveComputerTab() {
   if (tab.value === 'computer') tab.value = 'novnc'
 }
 /** Desktop image: a 电脑 tab replaces the browser tab and shows the whole desktop. */
-const { desktopImage } = useDesktopImage(() => id, {
+const { desktopImage, panel: NovncPreviewPanel } = useDesktopImage(() => id, {
   refreshKey: () => sandbox.value?.status === 'running' && !!sandbox.value?.connected,
   onBrowser: leaveComputerTab,
   onUnavailable: leaveComputerTab,
 })
+const tab = ref<ConsoleTab>(initialConsoleTab())
 watch(desktopImage, (desktop) => {
   if (!desktop) return
   novncMounted.value = false
@@ -68,9 +68,9 @@ const tabItems = computed(() => [
   { k: 'terminal', l: t('pages.sandboxConsole.tabs.terminal'), i: 'terminal' },
   { k: 'ide', l: t('pages.sandboxConsole.tabs.ide'), i: 'stage-ide' },
   // A ?tab=computer link opens 电脑 before the probe answers; onBrowser switches it back.
-  desktopImage.value || tab.value === 'computer'
+  ...(NovncPreviewPanel ? [desktopImage.value || tab.value === 'computer'
     ? { k: 'computer', l: t('pages.sandboxConsole.tabs.computer'), i: 'monitor' }
-    : { k: 'novnc', l: t('pages.sandboxConsole.tabs.novnc'), i: 'globe' },
+    : { k: 'novnc', l: t('pages.sandboxConsole.tabs.novnc'), i: 'globe' }] : []),
   { k: 'log', l: t('pages.sandboxConsole.tabs.log'), i: 'stage-log' },
 ])
 
@@ -270,7 +270,7 @@ onBeforeUnmount(() => {
     <div class="flex flex-1 flex-col items-center px-5 py-8 text-center">
       <div class="rounded-lg mb-3 flex h-10 w-10 items-center justify-center border border-info/35 bg-info/10 text-info"><Icon name="server-unavailable" :size="22" :interactive="false" /></div>
       <h3 class="text-[14px] font-semibold text-txt">{{ t('pages.sandboxConsole.mobile.title') }}</h3>
-      <p class="mt-2 max-w-[32ch] text-[12.5px] leading-relaxed text-txt2">{{ t('pages.sandboxConsole.mobile.desc') }}</p>
+      <p class="mt-2 max-w-[32ch] text-[12.5px] leading-relaxed text-txt2">{{ t(NovncPreviewPanel ? 'pages.sandboxConsole.mobile.desc' : 'pages.sandboxConsole.mobile.editorDesc') }}</p>
       <button
         type="button"
         class="rounded-md mt-4 min-h-11 border border-line bg-transparent px-4 text-[13px] text-txt2 hover:border-accent hover:text-txt"
@@ -296,7 +296,7 @@ onBeforeUnmount(() => {
 {{ t('pages.sandboxConsole.mobile.containerStatus') }}: {{ sandbox.containerStatus }}
 {{ t('pages.sandboxConsole.mobile.uptime') }}: {{ sessionUptime || '—' }}
 
-{{ t('pages.sandboxConsole.mobile.desktopHint') }}</pre>
+{{ t(NovncPreviewPanel ? 'pages.sandboxConsole.mobile.desktopHint' : 'pages.sandboxConsole.mobile.editorHint') }}</pre>
     </div>
   </div>
   <div v-else class="flex h-full flex-col">
@@ -362,7 +362,7 @@ onBeforeUnmount(() => {
       <!-- noVNC browser: sandbox-scoped desktop; lazy mount + keep-alive -->
       <div v-show="tab === 'novnc'" class="h-full">
         <NovncPreviewPanel
-          v-if="novncMounted"
+          v-if="NovncPreviewPanel && novncMounted"
           :sandbox-id="id"
           console
           fill
@@ -372,7 +372,7 @@ onBeforeUnmount(() => {
       <!-- Desktop image: the whole computer, framed screen with a control dock -->
       <div v-show="tab === 'computer'" class="h-full">
         <NovncPreviewPanel
-          v-if="computerMounted"
+          v-if="NovncPreviewPanel && computerMounted"
           :sandbox-id="id"
           console
           computer

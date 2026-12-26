@@ -63,7 +63,7 @@ type Handlers struct {
 	Settings            installationapi.Settings
 	Shutdown            ports.Shutdown
 	Auth                ports.Authentication
-	Browser             ports.Browser
+	VNCPreview          func() bool
 	Audit               auditapi.Service
 	Credentials         credentialapi.Management
 	ModelConnections    modelconfigapi.Connections

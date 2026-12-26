@@ -5,7 +5,7 @@ import { selectedPlugins } from '@/plugins/api/product'
 import { api } from '@plugins/conversation/web/contracts/client'
 import type { PreviewPort } from '@/plugins/api/transport/apiTypes'
 import type { AppPreviewPickPayload } from '../../contracts/previewPickUrl'
-import NovncPreviewPanel from '@plugins/sandbox/web/contracts/NovncPreviewPanel.vue'
+import { getFeatures } from '@/plugins/api/features'
 import DirectPreviewLauncher from './DirectPreviewLauncher.vue'
 import ExternalUrlPreviewFrame from './ExternalUrlPreviewFrame.vue'
 import PreviewFeedbackChat from './PreviewFeedbackChat.vue'
@@ -34,6 +34,7 @@ const emit = defineEmits<{
 }>()
 
 const { t } = useI18n()
+const NovncPreviewPanel = getFeatures().desktop?.panel
 const preview = ref<PreviewPort | null>(null)
 const loading = ref(false)
 const loadError = ref<string | null>(null)
@@ -53,7 +54,7 @@ const sandboxId = ref<number | null>(null)
 /** creating/pulling keep the empty poll; absent and ready stop it. */
 const sandboxPhase = ref<'creating' | 'pulling' | 'ready' | 'absent' | null>(null)
 /** Something to show: the Agent's desktop, or the active preview. */
-const hasScreen = computed(() => sandboxId.value != null || preview.value != null)
+const hasScreen = computed(() => (!!NovncPreviewPanel && sandboxId.value != null) || preview.value != null)
 const previewLabel = computed(() => {
   const p = preview.value
   if (!p) return ''
@@ -130,7 +131,7 @@ async function loadPreview(opts?: { silent?: boolean }) {
   try {
     const [r] = await Promise.all([
       api.sessionPreview(props.sessionId, { signal: loadAbort.signal }),
-      loadSandbox(gen),
+      NovncPreviewPanel && loadSandbox(gen),
     ])
     if (gen !== loadGen) return
     preview.value = r.preview ?? null
@@ -174,7 +175,7 @@ watch(
   () => [props.registeredPreview, props.residentSandboxId] as const,
   ([registered, id]) => {
     if (registered === undefined) return
-    applySandboxView(id ? { id } : null)
+    if (NovncPreviewPanel) applySandboxView(id ? { id } : null)
     preview.value = registered
   },
   { immediate: true },
@@ -243,7 +244,7 @@ const issueDirectTicket = computed(() => {
       class="rounded-md border border-line bg-elevated p-4 text-xs text-txt3"
       data-testid="app-preview-empty"
     >
-      {{ t('pages.appPreview.noPorts') }}
+      {{ t(NovncPreviewPanel ? 'pages.appPreview.noPorts' : 'pages.appPreview.noRegistration') }}
     </div>
     <template v-if="hasScreen">
       <div
@@ -256,7 +257,7 @@ const issueDirectTicket = computed(() => {
           :title="previewLabel"
         />
         <NovncPreviewPanel
-          v-if="sandboxId != null"
+          v-if="NovncPreviewPanel && sandboxId != null"
           v-show="!urlTabActive"
           :sandbox-id="sandboxId"
           :target-port="activePort ?? undefined"
@@ -275,6 +276,23 @@ const issueDirectTicket = computed(() => {
             />
           </template>
         </NovncPreviewPanel>
+        <template v-else-if="!NovncPreviewPanel && activePort && preview">
+          <DirectPreviewLauncher
+            v-if="activeDirectUrl"
+            :key="activeDirectUrl"
+            :direct-url="activeDirectUrl"
+            :issue-ticket="issueDirectTicket"
+          />
+          <iframe
+            v-else
+            :src="preview.proxyUrl"
+            :title="previewLabel"
+            referrerpolicy="no-referrer"
+            sandbox="allow-scripts allow-forms allow-popups allow-modals allow-downloads"
+            class="h-full w-full flex-1 border-0 bg-base"
+            data-testid="app-preview-proxy"
+          />
+        </template>
         <div
           v-else-if="!urlTabActive"
           class="flex h-full items-center justify-center p-4 text-center text-xs text-txt3"

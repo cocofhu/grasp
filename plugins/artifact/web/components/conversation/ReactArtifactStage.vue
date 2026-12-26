@@ -6,7 +6,6 @@ import HtmlPreview from '@/components/ui/HtmlPreview.vue'
 import ArtifactPreview from './ArtifactPreview.vue'
 import ArtifactVersionSelect from '../ui/ArtifactVersionSelect.vue'
 import {
-  NovncPreviewPanel,
   AppPreviewPanel,
   SandboxStageSurface,
   SandboxPausedPlaceholder,
@@ -153,7 +152,7 @@ const sandboxId = computed(() => {
   return Number.isFinite(n) && n > 0 ? n : null
 })
 /** Desktop image: a 电脑 tab shows the whole desktop in place of the browser tab. */
-const { desktopImage } = useDesktopImage(() => sandboxId.value, {
+const { desktopImage, panel: NovncPreviewPanel } = useDesktopImage(() => sandboxId.value, {
   refreshKey: () => props.sandbox?.id,
   onBrowser: () => {
     removeFixed('computer')
@@ -175,6 +174,7 @@ const resolvedRemoteKind = computed(() =>
 const effectiveRemoteKind = computed(() => {
   if (props.hideAppPreview) return 'off'
   if (props.registeredPreview) return 'app'
+  if (!NovncPreviewPanel && resolvedRemoteKind.value === 'sandbox') return 'off'
   return resolvedRemoteKind.value
 })
 
@@ -230,14 +230,14 @@ const fixedCards = computed(() => {
       meta: t('pages.reactArtifactStage.fixedTerminalMeta'),
     },
   ]
-  if (!desktopImage.value) {
+  if (NovncPreviewPanel && !desktopImage.value) {
     cards.push({
       id: 'browser',
       icon: 'stage-browser',
       title: t('pages.sandboxStage.fixedBrowserTitle'),
       meta: t('pages.reactArtifactStage.novncCardMeta'),
     })
-  } else {
+  } else if (NovncPreviewPanel) {
     cards.push({
       id: 'computer',
       icon: 'monitor',
@@ -945,7 +945,7 @@ watch(
           if (effectiveRemoteKind.value === 'sandbox') openFixed(browserPanel.value)
         },
         openUrl: (url) => {
-          if (!showFixedCards.value || (!sandboxId.value && !sandboxLoadingState.value)) return false
+          if (!NovncPreviewPanel || !showFixedCards.value || (!sandboxId.value && !sandboxLoadingState.value)) return false
           openFixed(browserPanel.value)
           browserOpenRequest.value = { url, seq: ++browserOpenSeq }
           return true
@@ -1348,7 +1348,7 @@ onBeforeUnmount(() => {
       />
     </div>
     <div
-      v-if="fixedMounted.browser"
+      v-if="NovncPreviewPanel && fixedMounted.browser"
       v-show="activeTab === 'browser'"
       class="flex min-h-0 flex-1 flex-col"
       data-testid="react-artifact-preview-browser"
@@ -1375,7 +1375,7 @@ onBeforeUnmount(() => {
       </div>
     </div>
     <div
-      v-if="fixedMounted.computer"
+      v-if="NovncPreviewPanel && fixedMounted.computer"
       v-show="activeTab === 'computer'"
       class="flex min-h-0 flex-1 flex-col"
       data-testid="react-artifact-preview-computer"

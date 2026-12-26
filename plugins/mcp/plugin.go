@@ -7,6 +7,7 @@ import (
 	"github.com/cocofhu/grasp/kernel/lifecycle"
 	"github.com/cocofhu/grasp/kernel/registry"
 	auditapi "github.com/cocofhu/grasp/plugins/identity/audit/api"
+	previewtypes "github.com/cocofhu/grasp/plugins/mcp/api/preview"
 	host "github.com/cocofhu/grasp/plugins/mcp/host"
 	exposure "github.com/cocofhu/grasp/plugins/preview-expose/api"
 )
@@ -17,7 +18,8 @@ type Inputs struct {
 }
 
 type Outputs struct {
-	Host *host.Host
+	Host               *host.Host
+	BindPreviewDesktop func(previewtypes.Desktop) (func(), error) `cap:"mcp.preview-desktop"`
 }
 
 func Register(env registry.Env, in Inputs) (Outputs, error) {
@@ -34,7 +36,7 @@ func Register(env registry.Env, in Inputs) (Outputs, error) {
 			return nil
 		}, nil
 	})
-	return Outputs{Host: h}, nil
+	return Outputs{Host: h, BindPreviewDesktop: h.BindPreviewDesktop}, nil
 }
 
 // Bindings connects authoritative session grants.

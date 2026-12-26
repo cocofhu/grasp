@@ -150,9 +150,6 @@ func TestCompiledRuntimeBindings(t *testing.T) {
 	if _, _, err := components.AgentLoop.Project.StartPreview(&gateway.Manager{}); err == nil {
 		t.Fatal("started preview before sessions opened")
 	}
-	if _, _, err := components.AgentLoop.Project.StartDesktop(&gateway.Manager{}); err == nil {
-		t.Fatal("started desktop before sessions opened")
-	}
 	features := registry.NewConfiguredHost(cfg.DecodePlugin)
 	core := &installationServices{services: services, runtimePlugins: components, plugins: host, features: features}
 	if err := core.connectAndStart(t.Context(), cfg); err != nil {
@@ -193,6 +190,15 @@ func TestCompiledRuntimeBindings(t *testing.T) {
 	if h.PreviewExpose == nil || h.PreviewExpose != components.PreviewExpose.Selector {
 		t.Fatal("HTTP did not receive the selected preview policy")
 	}
+	if err := features.Start(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := features.Stop(context.WithoutCancel(t.Context())); err != nil {
+			t.Error(err)
+		}
+	})
+	checkDesktopRoutes(t, router, h)
 	checkPageHarness(t, router, h)
 	checkWorkspaceChangeMount(t, router, services)
 	checkArtifactMount(t, components, router)
@@ -271,7 +277,7 @@ func checkRuntimeRouter(t *testing.T, components runtimePlugins, runtime handler
 	if err != nil || r == nil {
 		t.Fatalf("HTTP router: %v", err)
 	}
-	if h.Sbx != runtime.Sandbox || h.Projects != runtime.Projects || h.Browser != runtime.Browser || h.Preview != runtime.Preview {
+	if h.Sbx != runtime.Sandbox || h.Projects != runtime.Projects || h.Preview != runtime.Preview {
 		t.Fatal("incomplete project bindings")
 	}
 	if h.Conversation != runtime.Conversation || (h.ConversationRefs != nil) != plugintest.Selected("reference") {
@@ -307,15 +313,6 @@ func checkPreviewBindings(t *testing.T, components runtimePlugins, project *proj
 		t.Fatalf("MCP did not receive the Agent Loop preview store, got %+v", got)
 	}
 
-	desktop, stopDesktop, err := components.AgentLoop.Project.StartDesktop(&gateway.Manager{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(stopDesktop)
-	project.browser, project.stopDesktop = desktop, stopDesktop
-	if desktop == nil || previews == nil {
-		t.Fatal("no preview runtime")
-	}
 }
 
 // Exercise the real generated route after physical source pruning, including
@@ -475,6 +472,32 @@ func checkReferenceCatalog(t *testing.T, host *mcp.Host, router http.Handler) {
 	for part, text := range map[string]string{"conversation": "For a session", "artifact": "pinned revision", "github": "GitHub"} {
 		if strings.Contains(desc, text) != plugintest.Selected("reference/"+part) {
 			t.Errorf("unexpected %s help: %s", part, desc)
+		}
+	}
+}
+
+func checkDesktopRoutes(t *testing.T, router http.Handler, h *handlers.Handlers) {
+	t.Helper()
+	selected := plugintest.Selected("desktop-browser")
+	if (h.VNCPreview != nil) != selected || (selected && !h.VNCPreview()) {
+		t.Fatalf("desktop registration selected=%t", selected)
+	}
+	want := http.StatusNotFound
+	if selected {
+		want = http.StatusUnauthorized
+	}
+	for _, route := range []struct{ method, path string }{
+		{http.MethodGet, "/sandbox-vnc/42/ws"},
+		{http.MethodGet, "/sandbox-audio/42/ws"},
+		{http.MethodGet, "/api/sandboxes/42/desktop"},
+		{http.MethodPut, "/api/sandboxes/42/desktop/control"},
+		{http.MethodGet, "/api/sandboxes/42/desktop/clipboard"},
+		{http.MethodPut, "/api/sandboxes/42/desktop/clipboard"},
+	} {
+		w := httptest.NewRecorder()
+		router.ServeHTTP(w, httptest.NewRequest(route.method, route.path, nil))
+		if w.Code != want {
+			t.Fatalf("%s %s: HTTP %d, want %d", route.method, route.path, w.Code, want)
 		}
 	}
 }

@@ -62,8 +62,6 @@ export interface MCPServer {
   env?: Record<string, string>
 }
 
-export type DesktopStatus = components['schemas']['SandboxDesktopStatus']
-
 /** Built-in MCP template (GET /api/mcp-presets); the server is the only definition. */
 export interface MCPPreset {
   id: 'grasp-tool' | 'browser' | 'desktop' | 'blender'

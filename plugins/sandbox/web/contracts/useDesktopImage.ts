@@ -1,5 +1,5 @@
 import { getCurrentScope, onScopeDispose, ref, watch } from 'vue'
-import { api } from '@plugins/sandbox/web/contracts/client'
+import { getFeatures } from '@/plugins/api/features'
 
 /** Retry interval while the sandbox cannot answer the desktop status yet. */
 export const DESKTOP_IMAGE_RETRY_MS = 3_000
@@ -23,6 +23,9 @@ export function useDesktopImage(
   } = {},
 ) {
   const desktopImage = ref(false)
+  const desktop = getFeatures().desktop
+  if (!desktop) return { desktopImage, panel: undefined }
+  const { status, panel } = desktop
   let timer: ReturnType<typeof setTimeout> | undefined
   let gen = 0
 
@@ -34,7 +37,7 @@ export function useDesktopImage(
 
   async function probe(id: number, g: number, tries: number) {
     try {
-      const st = await api.sandboxDesktop(id)
+      const st = await status(id)
       if (g !== gen) return
       desktopImage.value = st.mode === 'desktop'
       if (!desktopImage.value) opts.onBrowser?.()
@@ -70,5 +73,5 @@ export function useDesktopImage(
 
   if (getCurrentScope()) onScopeDispose(stop)
 
-  return { desktopImage }
+  return { desktopImage, panel }
 }

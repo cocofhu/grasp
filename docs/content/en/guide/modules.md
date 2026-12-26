@@ -60,7 +60,7 @@ The tables below use paths relative to `plugins/`. A plugin can contain several 
 | `preview-expose` | Select subdomain or disabled exposure for each Runner and match incoming preview hosts |
 | `page-harness` | Supply the picker, annotations and floating chat through an HTTP extension point. Basic previews work without this plugin |
 | `sandbox/ssh` | Accept local IDE connections, select a sandbox by the `sbx-<id>` user name and authenticate registered keys |
-| `agent-loop/browser` | Control pages over CDP (`9222`) and stream the desktop from websockify (`6080`) through noVNC |
+| `desktop-browser/browser` | Control pages over CDP (`9222`) and stream the desktop from websockify (`6080`) through noVNC |
 
 ### Orchestration and sessions {#server-orchestration}
 

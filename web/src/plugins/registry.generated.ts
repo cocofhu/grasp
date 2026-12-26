@@ -12,6 +12,7 @@ import { sources as part_reference__conversation } from '../../../plugins/refere
 import { sources as part_reference__github } from '../../../plugins/reference/web/parts/github'
 import { sources as part_reference__artifact } from '../../../plugins/reference/web/parts/artifact'
 import feature_workspace_changes from '../../../plugins/workspace-changes/web/plugin'
+import feature_desktop_browser from '../../../plugins/desktop-browser/web/plugin'
 
 const registry = createFeatureRegistry()
 registry.add('identity', feature_identity)
@@ -22,4 +23,5 @@ registry.add('sandbox', feature_sandbox)
 registry.add('artifact', feature_artifact)
 registry.add('reference', feature_reference, ...part_reference__conversation, ...part_reference__github, ...part_reference__artifact)
 registry.add('workspace-changes', feature_workspace_changes)
+registry.add('desktop-browser', feature_desktop_browser)
 export const featurePlugins = registry.features()

@@ -57,7 +57,8 @@ sandbox-gateway/                  独立发布的 Runner、Runtime 和连接协�
 | [sandbox](../../plugins/sandbox/README.md) | 共享沙箱、网关、运行时和恢复 |
 | [conversation](../../plugins/conversation/README.md) | 会话、消息、队列、租约、回执和事件 |
 | [redis](../../plugins/redis/README.md) | 可选的跨节点通知与轮询 |
-| [agent-loop](../../plugins/agent-loop/README.md) | 轮次执行、任务交接、预览与浏览器 |
+| [agent-loop](../../plugins/agent-loop/README.md) | 轮次执行、任务交接和应用预览 |
+| [desktop-browser](../../plugins/desktop-browser/README.md) | 沙箱桌面、音频、控制和剪贴板 |
 | [artifact](../../plugins/artifact/README.md) | 产物版本、文件交付和读写接口 |
 | [reference](../../plugins/reference/README.md) | 引用搜索、来源注册和前端组件 |
 | [workspace-changes](../../plugins/workspace-changes/README.md) | 改动捕获、快照查询和归档回收 |
@@ -73,10 +74,12 @@ sandbox-gateway/                  独立发布的 Runner、Runtime 和连接协�
 
 | Profile | 插件数 | MCP 工具绑定 | Web | 引用来源 | 工作区改动 | Redis 支持 |
 | --- | ---: | ---: | --- | --- | --- | --- |
-| full | 18 | 15 | 有 | 会话、产物、GitHub | 有 | 可选 |
-| headless | 17 | 15 | 无 | 会话、产物、GitHub | 有 | 可选 |
-| development | 17 | 15 | 有 | 会话、产物 | 有 | 无 |
+| full | 19 | 15 | 有 | 会话、产物、GitHub | 有 | 可选 |
+| headless | 18 | 15 | 无 | 会话、产物、GitHub | 有 | 可选 |
+| development | 18 | 15 | 有 | 会话、产物 | 有 | 无 |
 | minimal | 13 | 6 | 无 | 无 | 无 | 无 |
+
+`full`、`development` 和 `headless` 选择 Desktop Browser。`minimal` 和[无桌面测试清单](../../cmd/gen-plugins/testdata/without-desktop-browser.yaml)保留应用预览，移除桌面服务和六个入口。
 
 四个产品默认包含 [Page Harness](../../plugins/page-harness/README.md)，它与 Web 可以独立裁剪。[无工具栏的测试清单](../../cmd/gen-plugins/testdata/without-page-harness.yaml) 保留 Web 和预览代理。生成器同步更新路由、产品 OpenAPI 和 `web/src/plugins/selection.generated.ts`。前端按同一选择决定是否发布脚本和申请聊天抽屉票据。
 

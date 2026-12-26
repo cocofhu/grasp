@@ -10,7 +10,6 @@ import (
 	sessionapp "github.com/cocofhu/grasp/plugins/agent-loop/execution/session"
 	"github.com/cocofhu/grasp/plugins/agent-loop/history"
 	"github.com/cocofhu/grasp/plugins/agent-loop/preview"
-	execution "github.com/cocofhu/grasp/plugins/agent-loop/settings"
 	toolapi "github.com/cocofhu/grasp/plugins/agent/api/tool"
 	agentapi "github.com/cocofhu/grasp/plugins/agent/catalog/api"
 	credential "github.com/cocofhu/grasp/plugins/agent/credentials"
@@ -33,7 +32,6 @@ type Catalog interface {
 }
 
 type Inputs struct {
-	Browser             execution.BrowserConfig
 	DB                  *gorm.DB
 	MCP                 *mcp.Host
 	Blobs               blob.Store

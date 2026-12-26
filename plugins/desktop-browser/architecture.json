@@ -1,0 +1,20 @@
+{
+  "modules": {
+    "browser": {
+      "dir": "browser",
+      "layer": "entry",
+      "context": "入口",
+      "summary": "浏览器连接、页面控制与桌面预览",
+      "routes": [
+        "/api/sandboxes/:id/desktop",
+        "/sandbox-audio/:sandboxId/ws",
+        "/sandbox-vnc/:sandboxId/ws"
+      ]
+    }
+  },
+  "packages": {
+    ".": "root",
+    "routes": "http",
+    "settings": "platform"
+  }
+}

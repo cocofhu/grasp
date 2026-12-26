@@ -21,7 +21,6 @@ type Runtime struct {
 	Projects        ProjectRoutes
 	Conversation    ports.Conversation
 	Preview         previewapi.Access
-	Browser         ports.Browser
 	Shutdown        ports.Shutdown
 	Maintenance     func(context.Context, bool) (map[string]any, error)
 	SSHKeys         identityapi.SSHKeys
@@ -75,7 +74,7 @@ func (h *Handlers) BindRuntime(r Runtime) error {
 	}{
 		{"Sandbox", r.Sandbox}, {"Projects", r.Projects},
 		{"Conversation", r.Conversation},
-		{"Preview", r.Preview}, {"Browser", r.Browser}, {"Shutdown", r.Shutdown},
+		{"Preview", r.Preview}, {"Shutdown", r.Shutdown},
 		{"Maintenance", r.Maintenance}, {"SSHKeys", r.SSHKeys},
 	} {
 		if registry.IsNil(port.value) {
@@ -84,7 +83,7 @@ func (h *Handlers) BindRuntime(r Runtime) error {
 	}
 	h.Sbx, h.Projects = r.Sandbox, r.Projects
 	h.Conversation = r.Conversation
-	h.Preview, h.Browser = r.Preview, r.Browser
+	h.Preview = r.Preview
 	h.Shutdown, h.Maintenance = r.Shutdown, r.Maintenance
 	h.SSHKeys, h.SSHGateway = r.SSHKeys, r.SSHGateway
 	h.PublicAdvertise = r.PublicAdvertise

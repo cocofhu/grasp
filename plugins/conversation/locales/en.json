@@ -372,6 +372,7 @@
     },
     "appPreview": {
       "loading": "Loading preview…",
+      "noRegistration": "No app preview has been registered.",
       "noPorts": "The Agent's sandbox has not started yet; no desktop to watch",
       "loadFailed": "Failed to load the preview. Retry available.",
       "sandboxRecycled": "Sandbox recycled; preview unavailable",

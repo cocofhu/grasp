@@ -372,6 +372,7 @@
     },
     "appPreview": {
       "loading": "加载预览…",
+      "noRegistration": "尚未登记应用预览。",
       "noPorts": "Agent 的沙箱还没启动，暂时没有可看的桌面",
       "loadFailed": "端口列表加载失败，可重试。",
       "sandboxRecycled": "沙箱已回收,预览不可用",
