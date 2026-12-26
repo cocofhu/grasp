@@ -14,6 +14,7 @@ import (
 	sessionapp "github.com/cocofhu/grasp/plugins/agent-loop/execution/session"
 	"github.com/cocofhu/grasp/plugins/agent-loop/execution/session/sessiontest"
 	"github.com/cocofhu/grasp/plugins/projects/repositories"
+	repositoryhttp "github.com/cocofhu/grasp/plugins/projects/repositories/httpapi"
 )
 
 func TestRepositoryHTTPAcceptsOnlyCatalogFields(t *testing.T) {
@@ -28,11 +29,12 @@ func TestRepositoryHTTPAcceptsOnlyCatalogFields(t *testing.T) {
 			_ = sqlDB.Close()
 		}
 	})
-	h := &Handlers{Repositories: repositories.New(db, nil, nil), Conversation: sessionapp.Open(sessiontest.Stores(db, nil), nil, nil, nil)}
+	h := &Handlers{Conversation: sessionapp.Open(sessiontest.Stores(db, nil), nil, nil, nil)}
+	catalog := repositoryhttp.Handlers{Transport: h.RepositoryTransport(), Repositories: repositories.New(db, nil, nil)}
 	r := gin.New()
-	r.POST("/api/repositories", h.RepositoryRoutes().CreateRepository)
-	r.PUT("/api/repositories/:id", h.RepositoryRoutes().UpdateRepository)
-	r.GET("/api/repositories/:id", h.RepositoryRoutes().GetRepository)
+	r.POST("/api/repositories", catalog.CreateRepository)
+	r.PUT("/api/repositories/:id", catalog.UpdateRepository)
+	r.GET("/api/repositories/:id", catalog.GetRepository)
 
 	body := `{
 		"name":" app ",

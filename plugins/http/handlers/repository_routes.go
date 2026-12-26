@@ -13,9 +13,9 @@ import (
 	repositoryhttp "github.com/cocofhu/grasp/plugins/projects/repositories/httpapi"
 )
 
-func (h *Handlers) RepositoryRoutes() repositoryhttp.Config {
-	return repositoryhttp.Config{
-		Repositories: func() repositoryapi.Repositories { return h.Repositories }, User: h.sessionUser, Decode: decodeObject[repositoryapi.Input],
+func (h *Handlers) RepositoryTransport() repositoryhttp.Transport {
+	return repositoryhttp.Transport{
+		User: h.sessionUser, Decode: decodeObject[repositoryapi.Input],
 		InvalidBody: errInvalidRequestBody, WriteError: writeError, Audit: h.recordRepositoryAudit,
 		Count: func(ctx context.Context, id string) (int, error) {
 			if h.Conversation == nil {

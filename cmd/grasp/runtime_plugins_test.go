@@ -26,6 +26,7 @@ import (
 	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/attachments"
 	"github.com/cocofhu/grasp/plugins/http/handlers"
+	"github.com/cocofhu/grasp/plugins/http/router"
 	"github.com/cocofhu/grasp/plugins/identity/accounts/authtest"
 	auth "github.com/cocofhu/grasp/plugins/identity/accounts/httpapi"
 	mcp "github.com/cocofhu/grasp/plugins/mcp/host"
@@ -176,15 +177,7 @@ func TestCompiledRuntimeBindings(t *testing.T) {
 	project := &projectServices{service: workspaces, sessions: sessions, sandboxes: residents}
 	checkPreviewBindings(t, core, project)
 	h := components.Http.Handlers
-	if components.Http.Routes.Conversation.PlatformStatus != services.Conversation.PlatformStatus {
-		t.Fatal("conversation routes did not receive the registered platform status reader")
-	}
-	if routes := components.Http.Routes.Usage; routes.Ledger != services.Usage.Ledger || routes.Pricing != services.Identity.Pricing {
-		t.Fatal("usage routes did not receive the registered ledger and price settings")
-	}
-	if routes := components.Http.Routes.Agent; routes.GitHubDevice != services.Agent.GitHubDevice || routes.CodexDevice != services.Agent.CodexDevice {
-		t.Fatal("agent routes did not receive the registered device login services")
-	}
+	checkRouteBindings(t, components.Http.Routes, services)
 	checkHTTPBindings(t, h, services)
 	runtime := project.httpRuntime(cfg, lifecycle.NewCoordinator(shutdownHTTPTimeout), services.Identity.Service.SSHKeys)
 	router := checkRuntimeRouter(t, components, runtime)
@@ -366,6 +359,25 @@ func checkPageHarness(t *testing.T, router http.Handler, h *handlers.Handlers) {
 		if got := w.Header().Get(key); got != want {
 			t.Errorf("%s = %q, want %q", key, got, want)
 		}
+	}
+}
+
+func checkRouteBindings(t *testing.T, inputs *router.RouteInputs, services services) {
+	t.Helper()
+	if inputs.Conversation.PlatformStatus != services.Conversation.PlatformStatus {
+		t.Fatal("conversation routes did not receive the registered platform status reader")
+	}
+	if routes := inputs.Usage; routes.Ledger != services.Usage.Ledger || routes.Pricing != services.Identity.Pricing {
+		t.Fatal("usage routes did not receive the registered ledger and price settings")
+	}
+	if routes := inputs.Agent; routes.GitHubDevice != services.Agent.GitHubDevice || routes.CodexDevice != services.Agent.CodexDevice {
+		t.Fatal("agent routes did not receive the registered device login services")
+	}
+	if inputs.Agent.Catalog != services.Agent.Catalog || inputs.Projects.Repositories != services.Projects.Repositories {
+		t.Fatal("catalog routes did not receive the registered agent and repository services")
+	}
+	if inputs.Conversation.Notifications != services.Conversation.Notifications {
+		t.Fatal("conversation routes did not receive the registered notification service")
 	}
 }
 

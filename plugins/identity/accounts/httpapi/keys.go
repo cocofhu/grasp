@@ -11,17 +11,13 @@ import (
 	identitycodes "github.com/cocofhu/grasp/plugins/identity/api/errcodes"
 )
 
-const (
-	statusOK         = "ok"
-	keyStatusRevoked = "revoked"
-)
+const statusOK = "ok"
 
 // KeyHandlers adapts the existing key routes to the owning Identity contracts.
 type KeyHandlers struct {
 	SSHKeys            api.SSHKeys
 	Username           func(*gin.Context) (string, bool)
 	WriteError         func(*gin.Context, error)
-	WriteErrorStatus   func(*gin.Context, int, error)
 	InvalidRequestBody *apperr.Error
 }
 

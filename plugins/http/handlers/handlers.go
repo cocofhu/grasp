@@ -11,7 +11,6 @@ import (
 	credentialapi "github.com/cocofhu/grasp/plugins/agent/credentials/api"
 	modelconfigapi "github.com/cocofhu/grasp/plugins/agent/modelconfig/api"
 	onboardingapi "github.com/cocofhu/grasp/plugins/agent/onboarding/api"
-	notificationapi "github.com/cocofhu/grasp/plugins/conversation/notification/api"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/attachments"
 	"github.com/cocofhu/grasp/plugins/http/handlers/internal/ports"
 	"github.com/cocofhu/grasp/plugins/http/mount"
@@ -19,7 +18,6 @@ import (
 	auditapi "github.com/cocofhu/grasp/plugins/identity/audit/api"
 	installationapi "github.com/cocofhu/grasp/plugins/identity/installation/api"
 	previewapi "github.com/cocofhu/grasp/plugins/preview/api"
-	repositoryapi "github.com/cocofhu/grasp/plugins/projects/repositories/api"
 	projectapi "github.com/cocofhu/grasp/plugins/projects/workspaces/api"
 	"github.com/cocofhu/grasp/plugins/storage/blob"
 )
@@ -36,6 +34,14 @@ type SessionArtifacts interface {
 	BySession(context.Context, string) ([]attachments.Artifact, error)
 }
 
+// AgentCatalog supplies embedded model lookup and installation archive exchange.
+type AgentCatalog interface {
+	Lookup(string) (agentapi.Agent, bool, error)
+	Effective(agentapi.Agent) agentapi.Agent
+	ExportInstallationAgentsZIP() ([]byte, error)
+	ImportInstallationAgentsZIP([]byte, agentapi.ImportInstallationAgentsMode) (agentapi.ImportInstallationAgentsResult, error)
+}
+
 // Handlers bundles dependencies for route handlers.
 type Handlers struct {
 	BuildRevision    string
@@ -44,18 +50,15 @@ type Handlers struct {
 	Maintenance      func(context.Context, bool) (map[string]any, error)
 	Installation     ports.Installation
 	SessionArtifacts SessionArtifacts
-	Agents           agentapi.Profiles
-	AgentWorkspace   agentapi.Workspace
+	Agents           AgentCatalog
 	SharedAgent      agentapi.SharedSettings
 	Sbx              ports.Sandbox
 	MCP              ports.MCP
-	Repositories     repositoryapi.Repositories
 	Conversation     ports.Conversation
 	Preview          previewapi.Access
 	PageHarness      *mount.PageHarness
 
 	Issues              previewapi.Feedback
-	Notifications       notificationapi.Service
 	Settings            installationapi.Settings
 	Shutdown            ports.Shutdown
 	Auth                ports.Authentication
