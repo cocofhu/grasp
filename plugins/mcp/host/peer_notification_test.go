@@ -31,7 +31,6 @@ func TestPeerToolNotification(t *testing.T) {
 		var shared atomic.Pointer[grantsapi.AgentCapabilities]
 		shared.Store(&grantsapi.AgentCapabilities{})
 		for _, h := range []*Host{a, b} {
-			h.SetConversationHistoryProvider(&conversationHistoryFake{})
 			if err := h.SetSessionSource(func(string) (*grantsapi.AgentCapabilities, bool) { return shared.Load(), true }); err != nil {
 				t.Fatal(err)
 			}

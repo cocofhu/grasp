@@ -39,17 +39,6 @@ const (
 	auditScalarArgRef     auditScalarArg = "ref"
 )
 
-// historyArg identifies a field accepted when reading history or a reference.
-//
-//grasp:enum
-type historyArg string
-
-const (
-	historyArgView   historyArg = "view"
-	historyArgCursor historyArg = "cursor"
-	historyArgLimit  historyArg = "limit"
-)
-
 // rpcMethod identifies requests and notifications handled by the MCP JSON-RPC endpoint.
 //
 //grasp:enum

@@ -22,7 +22,6 @@ import (
 	"github.com/cocofhu/grasp/kernel/lifecycle"
 	"github.com/cocofhu/grasp/kernel/registry"
 	"github.com/cocofhu/grasp/plugins/agent/api/grants"
-	toolapi "github.com/cocofhu/grasp/plugins/agent/api/tool"
 	"github.com/cocofhu/grasp/plugins/http/handlers"
 	mcp "github.com/cocofhu/grasp/plugins/mcp/host"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
@@ -109,7 +108,7 @@ func TestCompiledRuntimeBindings(t *testing.T) {
 	}
 	source := components.AgentLoop.SessionSource
 	components.AgentLoop.SessionSource = func(id string) (*grants.AgentCapabilities, bool) {
-		if id == "catalog" {
+		if id == "catalog" || id == "unbound" {
 			return &grants.AgentCapabilities{Tools: []string{"read_reference", "get_history"}}, true
 		}
 		return source(id)
@@ -117,8 +116,9 @@ func TestCompiledRuntimeBindings(t *testing.T) {
 	components.Mcp.Host.AddScopeSource(func(id string) (string, bool, bool) {
 		return "test-token", id == "unbound", id == "unbound"
 	})
-	if _, failed := components.Mcp.Host.GetConversationHistory(t.Context(), toolapi.Invocation{SessionID: "unbound", Token: "test-token"}); !failed {
-		t.Fatal("history authorized an unbound session before feature connection")
+	historyCall := []byte(`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"get_history"}}`)
+	if status, _ := components.Mcp.Host.ServeRPC("unbound", "test-token", historyCall); status != http.StatusServiceUnavailable {
+		t.Fatalf("history before feature connection: HTTP %d", status)
 	}
 	t.Cleanup(func() {
 		if err := host.Stop(context.WithoutCancel(t.Context())); err != nil {
@@ -138,6 +138,10 @@ func TestCompiledRuntimeBindings(t *testing.T) {
 	core := &installationServices{services: services, runtimePlugins: components, plugins: host, features: features}
 	if err := core.connectAndStart(t.Context(), cfg); err != nil {
 		t.Fatal(err)
+	}
+	status, response := components.Mcp.Host.ServeRPC("unbound", "test-token", historyCall)
+	if status != http.StatusOK || !bytes.Contains(response, []byte(`"isError":true`)) || !bytes.Contains(response, []byte("conversation history is unavailable")) {
+		t.Fatalf("history for an unbound session: HTTP %d %s", status, response)
 	}
 	if (components.Http.Handlers.Arts != nil) != plugintest.Selected("artifact") || (components.Http.Handlers.Changes != nil) != plugintest.Selected("workspace-changes") {
 		t.Fatal("optional routes do not match selected features")

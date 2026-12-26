@@ -36,9 +36,7 @@ type Host struct {
 	store            toolregistry.ArtifactStore
 	artifactFiles    toolregistry.ArtifactFiles
 	artifactTurn     toolregistry.ArtifactTurn
-	// conversationHistory reads the current conversation from its original
-	// message store. The session token supplies scope; callers never choose a thread.
-	conversationHistory ConversationHistoryProvider
+	referenceReader  ReferenceReader
 	// scopes are consulted in order by authorize; the first that owns a sessionID
 	// decides. No scope source ⇒ every token is rejected.
 	scopes     []ScopeSource
@@ -262,6 +260,15 @@ func (h *Host) scopeLive(sessionID string) bool {
 // authorize verifies token is bound to sessionID and its owner is still live.
 func (h *Host) authorize(sessionID, token string) bool {
 	return h.checkScope(sessionID, token) == ""
+}
+
+// RequireSession checks the live bearer again when a tool accesses session data.
+// The chat can restart while the host refreshes the Agent's grants.
+func (h *Host) RequireSession(sessionID, token string) error {
+	if !h.authorize(sessionID, token) {
+		return ErrUnauthorized
+	}
+	return nil
 }
 
 // ReleaseSession frees tool connections and grants only after

@@ -5,7 +5,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"maps"
 	"strings"
 
 	"github.com/cocofhu/grasp/kernel/i18n"
@@ -16,7 +15,6 @@ import (
 
 type Host interface {
 	LookupAttached(context.Context, string, string, string) (mcpapi.Attached, error)
-	HistoryRequest(map[string]any) (mcpapi.HistoryRequest, error)
 }
 
 type Inputs struct{ ReadHelp referencemsg.ReadHelp }
@@ -35,9 +33,7 @@ func readReference(host Host) toolapi.Handler {
 		if strings.TrimSpace(ref) == "" {
 			return failure + "ref is required", true
 		}
-		args := maps.Clone(call.Arguments)
-		delete(args, "ref")
-		req, err := host.HistoryRequest(args)
+		req, err := mcpapi.ParseReferencePage(call.Arguments)
 		if err != nil {
 			return failure + i18n.Message(i18n.EN, err), true
 		}

@@ -48,7 +48,7 @@ func (o Outputs) Connect(b Bindings) error {
 	p.refs.UseReferences(b.References)
 	p.reader.UseReferences(b.References)
 	p.in.MCP.AddScopeSource(p.access.Scope)
-	p.in.MCP.SetConversationHistoryProvider(p.reader)
+	p.in.MCP.SetReferenceReader(p.reader)
 	p.bindings = &b
 	return nil
 }
