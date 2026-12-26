@@ -29,7 +29,7 @@ func TestSandboxDurationBounds(t *testing.T) {
 }
 
 func TestRunnerPreviewOverridesAndValidation(t *testing.T) {
-	cfg := SandboxConfig{Runners: []RunnerConfig{{ID: "first", APIKeyEnv: "TEST_FIRST"}, {ID: "second", APIKeyEnv: "TEST_SECOND", PreviewExpose: &PreviewExposeConfig{Strategy: "none"}}}, DefaultRunner: "second"}
+	cfg := SandboxConfig{Runners: []RunnerConfig{{ID: "first", ControlURL: "https://first.test", APIKeyEnv: "TEST_FIRST"}, {ID: "second", ControlURL: "https://second.test", APIKeyEnv: "TEST_SECOND", PreviewExpose: &PreviewExposeConfig{Strategy: "none"}}}, DefaultRunner: "second"}
 	cfg.SetDefaults()
 	if err := cfg.Validate(); err != nil {
 		t.Fatal(err)
@@ -41,5 +41,18 @@ func TestRunnerPreviewOverridesAndValidation(t *testing.T) {
 	cfg.Env = map[string]string{"GITHUB_TOKEN": "example"}
 	if err := cfg.Validate(); err == nil {
 		t.Fatal("accepted global credential")
+	}
+}
+
+func TestPoolControlOrigins(t *testing.T) {
+	for _, origin := range []string{"http://gateway:8090", "https://gateway.example/", "https://[::1]:443"} {
+		if !validControlURL(origin) {
+			t.Errorf("rejected %q", origin)
+		}
+	}
+	for _, origin := range []string{"", "ftp://gateway", "gateway:8090", "http://", "https://:443", "https://gateway:", "http://gateway:0", "http://gateway:65536", "http://gateway:port", "http://user@gateway", "http://gateway/?", "https://gateway/#", "https://gateway/api", "http://gateway/%2f", "https://*", "http://[not-ip]"} {
+		if validControlURL(origin) {
+			t.Errorf("accepted %q", origin)
+		}
 	}
 }

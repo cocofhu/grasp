@@ -97,7 +97,7 @@ func (c SandboxConfig) SandboxCreateTimeout() time.Duration {
 }
 
 func (c *SandboxConfig) ApplyEnv(env source.Env, decode func([]byte, any) error) error {
-	for _, key := range []string{"GRASP_SANDBOX_GATEWAYS", "GRASP_SANDBOX_DEFAULT_GATEWAY", "GRASP_SANDBOX_PRIVATE_ENDPOINTS"} {
+	for _, key := range []string{"GRASP_GATEWAY_ADDR", "GRASP_SANDBOX_GATEWAYS", "GRASP_SANDBOX_DEFAULT_GATEWAY", "GRASP_SANDBOX_PRIVATE_ENDPOINTS"} {
 		if env(key) != "" {
 			return fmt.Errorf("%s has been removed, configure GRASP_SANDBOX_RUNNERS", key)
 		}
@@ -154,9 +154,6 @@ func (c *SandboxConfig) ApplyEnv(env source.Env, decode func([]byte, any) error)
 }
 
 func (c *SandboxConfig) SetDefaults() {
-	if c.Runners == nil {
-		c.Runners = []RunnerConfig{{ID: "local", APIKeyEnv: "GRASP_RUNNER_SECRET"}}
-	}
 	if len(c.Runners) == 1 && c.DefaultRunner == "" {
 		c.DefaultRunner = c.Runners[0].ID
 	}
@@ -192,8 +189,12 @@ func (c SandboxConfig) Validate() error {
 	if c.MemoryMB < 0 || (c.MemoryMB > 0 && c.MemoryMB < 1024) {
 		return fmt.Errorf("sandbox.sandbox_memory_mb must be 0 (follow gateway) or at least 1024 MiB")
 	}
-	if err := c.ValidateRunners(); err != nil {
-		return err
+	// Offline commands may omit sandbox configuration. Starting the Server
+	// always requires a nonempty list in NewConfiguredGatewayClient.
+	if c.Runners != nil || c.DefaultRunner != "" {
+		if err := c.ValidateRunners(); err != nil {
+			return err
+		}
 	}
 	for field, env := range map[string]map[string]string{"sandbox.env": c.Env, "sandbox.acp_env": c.AcpEnv} {
 		for k := range env {

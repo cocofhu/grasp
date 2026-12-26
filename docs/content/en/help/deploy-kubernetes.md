@@ -48,8 +48,9 @@ Replace the domain, Ingress class, image digests, storage class, and capacity se
 | `server.mcp_advertise` | `http://grasp.grasp-system.svc.cluster.local:8080`, in-cluster address sandboxes use to call Grasp |
 | `server.trusted_proxies` | `192.0.2.0/24` is a placeholder; replace with the CIDR from which Ingress controller Pods connect to Grasp (Pod IPs change, so avoid a single `/32`); use `[]` when accessing directly |
 | `sandbox.runners[0].id` | `cluster` |
+| `sandbox.runners[0].control_url` | `http://sandbox-gateway:8090` |
 | `sandbox.runners[0].api_key_env` | `GRASP_RUNNER_SECRET` |
-| `GRASP_RUNNER_SERVERS` | Grasp HTTPS ingress with WebSocket support for both machine paths |
+| `GRASP_RUNNER_SERVERS` | Grasp HTTPS ingress with WebSocket support for the Runtime |
 
 Images and compute limits live solely in the gateway configuration: `kubernetes.image` and `kubernetes.resources.default/max` (default `2` CPU / `4096` MiB / `25` GiB; max `8` CPU / `16384` MiB / `500` GiB). Grasp configures no image, and `sandbox_memory_mb: 0` defers to the gateway.
 
@@ -84,8 +85,11 @@ Verify the key files contain no trailing newline, then create the Secret:
 
 Provision the S3 bucket before starting Grasp. Put `GRASP_STORAGE_S3_BUCKET`, `GRASP_STORAGE_S3_ACCESS_KEY_ID` and `GRASP_STORAGE_S3_SECRET_ACCESS_KEY` in a protected `$grasp_k8s_dir/s3.env` outside the repository. Include endpoint, region and path-style settings when needed. Allow the Grasp Pod to reach the bucket. Back up this installation prefix and both SSH keys with the database. On first start PostgreSQL uses `grasp-postgres-init` to initialize the empty volume with `grasp` and `grasp_gateway`. Keep `postgres.env` private. Updating the Secret alone does not change existing database passwords.
 
+Provision Redis for Gateway coordination. Create a private `gateway.env` in the same directory with `SBGW_REDIS_URL` and a stable `SBGW_STATE_KEY` generated once with `openssl rand -base64 32`. Restrict the internal Gateway Service to Server.
+
 ```bash
 bash deploy/postgres/credentials.sh "$grasp_k8s_dir/postgres.env"
+kubectl -n grasp-system create secret generic gateway-state --from-env-file="$grasp_k8s_dir/gateway.env"
 kubectl -n grasp-system create secret generic grasp-postgres --from-env-file="$grasp_k8s_dir/postgres.env"
 kubectl -n grasp-system create configmap grasp-postgres-init --from-file=10-grasp.sql=deploy/postgres/init.sql
 ssh-keygen -q -t ed25519 -N '' -f "$grasp_k8s_dir/sandbox"
@@ -101,7 +105,7 @@ kubectl -n grasp-system create secret generic grasp-secrets \
 
 ## 3. Deploy and expose {#deploy}
 
-Set up TLS and DNS first. The two machine paths use `grasp-links` during startup so Runner can connect before browser readiness. Set `GRASP_RUNNER_SERVERS` to the HTTPS origin of the ingress.
+Set up TLS and DNS first. Runtime connections use `grasp-links`. Set `GRASP_RUNNER_SERVERS` to the HTTPS origin of the ingress.
 
 ```bash
 kubectl apply --dry-run=server -f "$grasp_k8s_dir/stack.example.yaml"
@@ -127,7 +131,8 @@ A fresh deployment expects empty PVCs, separate databases, and a dedicated sandb
 | --- | --- |
 | Ingress → Grasp | TCP `8080` (HTTP and WebSocket) |
 | Grasp and Runner → PostgreSQL | TCP `5432` on `grasp-postgres` |
-| Runner / Runtime → Grasp | HTTPS 443, WebSocket `/_grasp/runner`, `/_grasp/runtime` |
+| Grasp → Gateway | HTTP `sandbox-gateway:8090` |
+| Runtime → Grasp | HTTPS 443, WebSocket `/_grasp/runtime` |
 | Gateway → Kubernetes API | Cluster API server address (typically `443`) |
 | Sandbox → Grasp | Port `8080` on `mcp_advertise` |
 | Pods → DNS and upstream services | Cluster DNS `53`, plus Git, model endpoints, and proxies |

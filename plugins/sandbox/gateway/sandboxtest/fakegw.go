@@ -14,7 +14,6 @@ import (
 	"maps"
 	"net/http"
 	"net/http/httptest"
-	"net/url"
 	"sort"
 	"strconv"
 	"strings"
@@ -98,27 +97,13 @@ func New(t *testing.T) *FakeGateway {
 
 // Client returns a gateway client wired to this fake (no auth).
 func (fg *FakeGateway) Client() *gateway.GatewayClient {
-	return gateway.NewRunnerClient("local", "", fixtureControl(fg.Server.URL), &fixtureServices{owner: fg})
+	return gateway.NewRunnerClient("local", "", fg.Server.URL, http.DefaultTransport, &fixtureServices{owner: fg})
 }
 
 // Client attaches the test control handler to a synthetic service directory.
 func Client(url, key string) *gateway.GatewayClient {
 	f := &fixtureServices{}
-	return gateway.NewRunnerClient("local", key, fixtureControl(url), f)
-}
-
-type fixtureControl string
-
-func (base fixtureControl) RoundTrip(req *http.Request) (*http.Response, error) {
-	r := req.Clone(req.Context())
-	u, err := url.Parse(string(base))
-	if err != nil {
-		return nil, err
-	}
-	r.URL.Scheme = u.Scheme
-	r.URL.Host = u.Host
-	r.Host = u.Host
-	return http.DefaultTransport.RoundTrip(r)
+	return gateway.NewRunnerClient("local", key, url, http.DefaultTransport, f)
 }
 
 type fixtureServices struct{ owner *FakeGateway }

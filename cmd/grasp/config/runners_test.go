@@ -8,21 +8,21 @@ import (
 )
 
 func TestRunnerValidation(t *testing.T) {
-	pool := RunnerConfig{ID: "local", APIKeyEnv: "GRASP_RUNNER_SECRET"}
+	pool := RunnerConfig{ID: "local", ControlURL: "http://gateway.test", APIKeyEnv: "GRASP_RUNNER_SECRET"}
 	for _, cfg := range []SandboxConfig{
 		{}, {Runners: []RunnerConfig{pool, pool}, DefaultRunner: "local"},
 		{Runners: []RunnerConfig{pool}, DefaultRunner: "other"},
-		{Runners: []RunnerConfig{pool, {ID: "other", APIKeyEnv: "POOL"}}},
-		{Runners: []RunnerConfig{{ID: "bad/format", APIKeyEnv: "POOL"}}},
-		{Runners: []RunnerConfig{{ID: "missing"}}},
-		{Runners: []RunnerConfig{{ID: "both", APIKey: "one", APIKeyEnv: "POOL"}}},
-		{Runners: []RunnerConfig{{ID: "injection", APIKey: "x\ny"}}},
+		{Runners: []RunnerConfig{pool, {ID: "other", ControlURL: "http://gateway.test", APIKeyEnv: "POOL"}}},
+		{Runners: []RunnerConfig{{ID: "bad/format", ControlURL: "http://gateway.test", APIKeyEnv: "POOL"}}},
+		{Runners: []RunnerConfig{{ID: "missing", ControlURL: "http://gateway.test"}}},
+		{Runners: []RunnerConfig{{ID: "both", ControlURL: "http://gateway.test", APIKey: "one", APIKeyEnv: "POOL"}}},
+		{Runners: []RunnerConfig{{ID: "injection", ControlURL: "http://gateway.test", APIKey: "x\ny"}}},
 	} {
 		if cfg.ValidateRunners() == nil {
 			t.Error("invalid runner configuration accepted")
 		}
 	}
-	for _, key := range []string{"GRASP_SANDBOX_GATEWAYS", "GRASP_SANDBOX_DEFAULT_GATEWAY", "GRASP_SANDBOX_PRIVATE_ENDPOINTS"} {
+	for _, key := range []string{"GRASP_GATEWAY_ADDR", "GRASP_SANDBOX_GATEWAYS", "GRASP_SANDBOX_DEFAULT_GATEWAY", "GRASP_SANDBOX_PRIVATE_ENDPOINTS"} {
 		t.Run(key, func(t *testing.T) {
 			t.Setenv(key, "old")
 			if _, err := parse(filepath.Join(t.TempDir(), "config.yaml")); err == nil || !strings.Contains(err.Error(), key) {
@@ -73,5 +73,23 @@ func TestPublishedConfigurationExample(t *testing.T) {
 	setDefaults(&cfg)
 	if err := cfg.Sandbox.ValidateRunners(); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestPerPoolControlConfiguration(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.yaml")
+	t.Setenv("GRASP_SANDBOX_DEFAULT_RUNNER", "east")
+	t.Setenv("GRASP_SANDBOX_RUNNERS", `[{id: east, control_url: http://east:8090, api_key_env: EAST_KEY}, {id: west, control_url: https://west, ca_file: west.pem, api_key_env: WEST_KEY}]`)
+	cfg, err := parse(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pools := cfg.Sandbox.Runners
+	if len(pools) != 2 || pools[0].ControlURL != "http://east:8090" || pools[0].CAFile != "" || pools[1].ControlURL != "https://west" || pools[1].CAFile != "west.pem" {
+		t.Fatal("per-pool controls were not preserved")
+	}
+	t.Setenv("GRASP_SANDBOX_RUNNERS", `[{id: east, control_url: http://east:8090, api_key_env: EAST_KEY}, {id: west, api_key_env: WEST_KEY}]`)
+	if _, err := parse(path); err == nil || !strings.Contains(err.Error(), "west") || !strings.Contains(err.Error(), "control_url") {
+		t.Fatalf("missing pool diagnostic: %v", err)
 	}
 }

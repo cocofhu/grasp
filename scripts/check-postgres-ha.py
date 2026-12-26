@@ -86,6 +86,7 @@ def node_drill(work, primary, password):
     runner_dsn = f"postgres://postgres:{password}@127.0.0.1:{port}/grasp_gateway?sslmode=disable"
     master = base64.b64encode(secrets.token_bytes(32)).decode("ascii")
     key = secrets.token_hex(32)
+    control = f"127.0.0.1:{free_port()}"
     addresses = []
     configs = []
     for name in ("first", "second"):
@@ -94,7 +95,7 @@ def node_drill(work, primary, password):
         port = free_port()
         while f"http://127.0.0.1:{port}" in addresses:
             port = free_port()
-        config, url = write_config(root, port, secrets_dir=work / "secrets", database=database, cluster=True, master_key=master)
+        config, url = write_config(root, port, secrets_dir=work / "secrets", database=database, control=control, cluster=True, master_key=master)
         configs.append(config)
         addresses.append(url)
     server = work / "grasp"
@@ -104,7 +105,7 @@ def node_drill(work, primary, password):
     if not tenant.isalnum():
         raise RuntimeError("init did not emit the installed tenant identifier")
     common["GRASP_TENANT_ID"] = tenant
-    runner_env = dict(SAFE_ENV, GRASP_RUNNER_ID="local", GRASP_RUNNER_SERVERS=",".join(addresses),
+    runner_env = dict(SAFE_ENV, SBGW_CONTROL_ADDR=control, GRASP_RUNNER_ID="local", GRASP_RUNNER_SERVERS=",".join(addresses),
                       SBGW_DB_DRIVER="postgres", SBGW_DB_DSN=runner_dsn, SBGW_API_KEYS=key)
 
     def stop(proc):

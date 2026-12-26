@@ -71,7 +71,8 @@ Create the S3 bucket first. Mount the SSH private keys named `sandbox` and `gate
 | --- | --- |
 | `GRASP_PUBLIC_ADVERTISE` | Browser-facing URL for Grasp, including scheme and any non-default port |
 | `GRASP_MCP_ADVERTISE` | Grasp address reachable **from inside sandboxes** for runtime downloads, MCP calls, and callbacks; `127.0.0.1` inside a container refers to the container itself |
-| Runner / Runtime → Server | `https://host.docker.internal:18443` |
+| Server → Gateway | `http://127.0.0.1:8090` |
+| Runtime → Server | `https://host.docker.internal:18443` |
 | Sandbox → internal network | Container DNS, Docker routes, host forwarding, and target service ACLs must all permit traffic |
 
 Configure the reverse proxy to terminate HTTPS and forward to port `8080`, preserving the original `Host` header with port (for example `proxy_set_header Host $http_host` in Nginx), forwarding WebSocket upgrades, and setting long-lived timeouts. Previews serve under `/preview/...`, so no separate preview domain is required. Restrict host port `8080` via firewall to the reverse proxy and sandbox callbacks, and never expose the Docker socket, gateway, CDP, or noVNC publicly.

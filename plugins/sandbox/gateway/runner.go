@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/subtle"
 	"crypto/tls"
+	"crypto/x509"
 	"errors"
 	"net"
 	"net/http"
@@ -19,35 +20,26 @@ import (
 	"github.com/cocofhu/grasp/plugins/sandbox/records/api/sandboxstate"
 )
 
-func (g *GatewayClient) configureRunner(clients map[string]*GatewayClient) error {
-	for _, p := range clients {
-		if p.apiKey == g.apiKey {
-			return errors.New("each runner pool needs a distinct credential")
-		}
+// Each pool has a private transport. Never consult process proxies or put
+// a pool's private roots into the trust store of another connection.
+func controlTransport(caFile string) (*http.Transport, error) {
+	dial := net.Dialer{Timeout: 5 * time.Second}
+	transport := &http.Transport{
+		DialContext: dial.DialContext, TLSHandshakeTimeout: 5 * time.Second,
+		IdleConnTimeout: 60 * time.Second,
 	}
-	if len(g.apiKey) > 512 || len(g.apiKey) < 32 || strings.ContainsAny(g.apiKey, " \t\r\n") {
-		return errors.New("runner pool requires at least 32 bytes of key material")
-	}
-	g.http.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
-	g.control = &link.Registry{}
-	g.guests = &link.Registry{}
-	if addr := os.Getenv("GRASP_GATEWAY_ADDR"); addr != "" {
-		if len(clients) > 0 {
-			return errors.New("direct gateway requires one pool per deployment")
+	if caFile != "" {
+		data, err := os.ReadFile(caFile)
+		if err != nil {
+			return nil, errors.New("cannot read ca_file")
 		}
-		host, port, err := net.SplitHostPort(addr)
-		if err != nil || host == "" || port == "" || strings.ContainsAny(host, "/?#@") {
-			return errors.New("invalid internal gateway address")
+		roots := x509.NewCertPool()
+		if !roots.AppendCertsFromPEM(data) {
+			return nil, errors.New("invalid ca_file")
 		}
-		g.direct = true
-		dial := net.Dialer{Timeout: 5 * time.Second}
-		g.http.Transport = &http.Transport{DisableKeepAlives: true, DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) { return dial.DialContext(ctx, "tcp", addr) }}
-		return nil
+		transport.TLSClientConfig = &tls.Config{RootCAs: roots, MinVersion: tls.VersionTLS12}
 	}
-	// The authority is local to HTTP framing. Dialing never consults DNS,
-	// environment proxies, redirects or a previously published port.
-	g.http.Transport = &http.Transport{DisableKeepAlives: true, DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) { return g.control.Open(ctx, g.id) }}
-	return nil
+	return transport, nil
 }
 
 // WithMachineLinks keeps machine admission independent of browser sessions.

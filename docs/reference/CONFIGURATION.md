@@ -29,7 +29,7 @@ configured as installation credentials, not in this platform config table.
 | `GRASP_PREVIEW_EXPOSE_SUBDOMAIN_BASE_URL` | `preview.expose.subdomain.base_url` | URL | `Not set` | Public | Wildcard subdomain preview base origin (HTTP(S) DNS hostname, no IP literals; production requires https and a separate registrable site) |
 | `GRASP_AUTH_SESSION_TTL` | `auth.session_ttl` | duration | `168h` | Public | Session lifetime |
 | `GRASP_REDIS_URL` | `-` | URL | `Not set` | Sensitive | Optional Redis URL for session notifications. Environment only. Leave empty for database polling. |
-| `GRASP_SANDBOX_RUNNERS` | `sandbox.runners` | string | `local (GRASP_RUNNER_SECRET)` | Sensitive | Runner pools as YAML or JSON. Use api_key_env for secrets. |
+| `GRASP_SANDBOX_RUNNERS` | `sandbox.runners` | string | `Not set` | Sensitive | Required YAML or JSON array of pools with id, control_url and a distinct credential (prefer api_key_env). HTTPS can use a private ca_file. |
 | `GRASP_SANDBOX_DEFAULT_RUNNER` | `sandbox.default_runner` | string | `Not set` | Public | Runner pool for new sandboxes; existing sandboxes retain their binding |
 | `GRASP_OPENCODE_CATALOG_URL` | `sandbox.opencode_catalog_url` | URL | `https://models.dev/api.json` | Public | OpenCode model catalog URL; point at a mirror when egress is restricted |
 | `GRASP_SANDBOX_ENV` | `sandbox.env` | key-value list | `Not set` | Sensitive | Generic environment injected into every sandbox |

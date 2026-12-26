@@ -107,6 +107,9 @@ type ManagerOptions struct {
 // it takes a repo clone list (GIT_REPOS in Env) plus environment variables and
 // leaves integration-specific behavior (git credentials, push, MR) to the image.
 type Spec struct {
+	// PoolID is the pool authorized for a new allocation. A saved sandbox
+	// always uses its own binding, including during recovery.
+	PoolID string `json:"-"`
 	// Name is an optional caller-allocated correlation id (see NewContainerName)
 	// recorded as a gateway label; the authoritative handle is the gateway id.
 	Name string
@@ -307,6 +310,7 @@ func (m *Manager) Create(ctx context.Context, spec Spec) (*Sandbox, error) {
 	labels[managedByLabel] = m.installationID
 
 	req := GWCreateRequest{
+		PoolID:       spec.PoolID,
 		Env:          env,
 		Labels:       labels,
 		WorkspaceDir: workspaceDir,

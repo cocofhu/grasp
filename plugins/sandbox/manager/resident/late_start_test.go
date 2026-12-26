@@ -53,7 +53,7 @@ func checkLateAllocationCleanup(t *testing.T, cause string) {
 		}
 		return nil
 	}
-	creator.startProject(row)
+	creator.startProject(row, "")
 	if err := <-expired; err != nil {
 		t.Fatal(err)
 	}

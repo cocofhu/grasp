@@ -183,7 +183,7 @@ func startLocalProject(t *testing.T, sandboxRoot, dir string) *Sandbox {
 		t.Fatal(err)
 	}
 	secret := strings.Repeat("s", 32)
-	gw, err := NewConfiguredGatewayClient(settings.SandboxConfig{Runners: []settings.RunnerConfig{{ID: "local", APIKey: secret}}})
+	gw, err := NewConfiguredGatewayClient(settings.SandboxConfig{Runners: []settings.RunnerConfig{{ID: "local", ControlURL: "http://127.0.0.1:1", APIKey: secret}}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -220,7 +220,7 @@ func liveRunner(t *testing.T) *GatewayClient {
 	if os.Getenv("GRASP_LIVE_RUNNER") == "" {
 		t.Skip("set GRASP_LIVE_RUNNER for a dedicated local pool")
 	}
-	gw, err := NewConfiguredGatewayClient(settings.SandboxConfig{Runners: []settings.RunnerConfig{{ID: "local", APIKeyEnv: "GRASP_RUNNER_SECRET"}}})
+	gw, err := NewConfiguredGatewayClient(settings.SandboxConfig{Runners: []settings.RunnerConfig{{ID: "local", ControlURL: os.Getenv("GRASP_LIVE_RUNNER"), APIKeyEnv: "GRASP_RUNNER_SECRET"}}})
 	if err != nil {
 		t.Fatal(err)
 	}

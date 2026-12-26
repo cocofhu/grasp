@@ -28,7 +28,7 @@ func transportFixture(t *testing.T, driver string, targets map[int]string) (*Gat
 	t.Helper()
 	var channels atomic.Int32
 	key := rand.Text() + rand.Text()
-	g, err := NewConfiguredGatewayClient(settings.SandboxConfig{Runners: []settings.RunnerConfig{{ID: "local", APIKey: key}}})
+	g, err := registrationFixture(settings.SandboxConfig{Runners: []settings.RunnerConfig{{ID: "local", APIKey: key}}})
 	if err != nil {
 		t.Fatal(err)
 	}

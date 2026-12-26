@@ -4,6 +4,8 @@ All notable public-release changes are documented here.
 
 ## Unreleased
 
+- Server 按资源池配置 Gateway 的 HTTP(S) 地址、独立凭据和可选私有 CA。请为每个 `sandbox.runners` 条目填写 `control_url`，移除旧的全局地址。已有沙箱的查询和恢复始终使用创建时的池。
+
 - 新产品可单独选择 `ssh-gateway` 插件。SSH 监听配置移至 `plugins.ssh-gateway`，沿用 `GRASP_SSH_GATEWAY_*` 环境变量，默认关闭。`minimal` 保留账户公钥管理，不包含 SSH 监听器。
 
 - 全新安装的 Gateway 支持在同一资源池内增减、重排或替换 Server 地址，重启时保留已有沙箱的恢复记录。运行中的沙箱仍使用原地址。包含 Server 列表的旧池摘要无法复用。

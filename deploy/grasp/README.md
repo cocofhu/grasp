@@ -165,7 +165,7 @@ Grasp、gateway 与箱内运行时的配置项、默认值和 E2B 最小清单�
 | `GRASP_PORT` | `8080` | HTTP 端口 |
 | `GRASP_DB_DRIVER` | `postgres` | 数据库驱动，可显式选择 `mysql` |
 | `GRASP_DB_DSN` | 本机 `15432` 端口的 `grasp` 库 | 自定义 PostgreSQL 连接或 MySQL DSN |
-| `GRASP_SANDBOX_RUNNERS` | `local` | YAML 或 JSON 数组，每项指定 `id` 和 `api_key_env` |
+| `GRASP_SANDBOX_RUNNERS` | 必填 | 此项可由 YAML 的 `sandbox.runners` 提供，每池指定 `id`、`control_url` 和 `api_key_env`，HTTPS 可选 `ca_file` |
 | `GRASP_SANDBOX_DEFAULT_RUNNER` | 单个网关时自动选用 | 多网关时必须指定默认 ID，已有沙箱保持原绑定 |
 | `GRASP_SANDBOX_MEMORY_MB` | `0`（跟随网关） | 新沙箱内存覆盖；环境变量 > 设置页保存值 > YAML > 默认。E2B 须匹配模板内存 |
 | `GRASP_SANDBOX_ENV` | — | 通用 `K=V,K2=V2` 环境变量,注入每个沙箱(厂商无关;含密钥键时启动失败) |

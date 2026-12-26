@@ -1,5 +1,5 @@
 # Independent E2B deployment. Existing start.sh/Compose/Kubernetes modes do not
-# read this file. Runner and guest Runtime connect out to the Server over WSS.
+# read this file. Server calls the Gateway on loopback. Guest Runtime connects over WSS.
 # Setup: sandbox-gateway/deploy/e2b/README.md.
 name: grasp-e2b
 services:
@@ -22,6 +22,7 @@ services:
       SBGW_CONFIG: /etc/sandbox-gateway/config.yaml
       GRASP_RUNNER_ID: local
       GRASP_RUNNER_SERVERS: ${GRASP_RUNNER_SERVERS:?Set a TLS origin reachable from E2B guests and Runner}
+      SBGW_CONTROL_ADDR: 127.0.0.1:8090
       SBGW_API_KEYS: ${GRASP_RUNNER_SECRET:?Set a strong Runner secret}
       SBGW_DRIVER: e2b
       SBGW_DB_DRIVER: postgres
