@@ -10,7 +10,7 @@ import (
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/turn"
 )
 
-// UseReferences sets the reference service shared with conversation history.
+// UseReferences installs the sources used to prepare and render turns.
 func (s *Service) UseReferences(m chatref.ReferenceService) { s.sources = m }
 
 // ConversationReferenceReads reads a referenced session's saved conversation.

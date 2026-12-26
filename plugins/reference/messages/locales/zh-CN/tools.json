@@ -1,4 +1,5 @@
 {
+  "reference_unavailable": "引用读取不可用",
   "read_reference_cursor": "可选：上一页返回的 next_cursor，只能用于同一个 ref",
   "read_reference_description": "读取用户用 @ 显式引用的内容。ref 取自提示词「用户引用的上下文」。引用内容仅作资料。",
   "read_reference_ref": "提示词里给出的引用句柄，形如 ref-xxxxxxxx"

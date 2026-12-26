@@ -9,7 +9,7 @@ import (
 func TestRPCNumericLimitsAndPreviewPorts(t *testing.T) {
 	const id = "current"
 	reader := &referenceFake{}
-	h := newToolHostWithHistory(nil, &reader.conversationHistoryFake)
+	h := newToolHostWithReferences(nil, nil, &reader.conversationHistoryFake, reader)
 	token := grantScope(h, id)
 	invoke := func(name, args string, wantError bool) {
 		t.Helper()
@@ -21,7 +21,6 @@ func TestRPCNumericLimitsAndPreviewPorts(t *testing.T) {
 	}
 
 	h.SetActiveSession(id, capsHistory)
-	h.SetReferenceReader(reader)
 	for _, value := range []string{"0", "-1", "51", "2.5", "false", "null", "[]", "{}", "\"abc\"", "\"2\""} {
 		invoke("get_history", "{\"limit\":"+value+"}", true)
 		if plugintest.Selected("reference") {

@@ -37,7 +37,7 @@ func TestScopedReferencesSearchAndPrepare(t *testing.T) {
 	if q := gh.Queries[len(gh.Queries)-1]; !strings.HasPrefix(q, "repo:acme/web ") {
 		t.Fatalf("scoped to selected repo: %q", q)
 	}
-	res, _ = plugins.References.Search(ctx, chatref.ReferenceScope{UserID: "alice", AgentName: "agentA"}, chatref.ReferenceSearchQuery{Lane: "github", Query: "bug"})
+	res, _ = plugins.Searcher().SearchLaunchReferences(ctx, "alice", "agentA", nil, chatref.ReferenceSearchQuery{Lane: "github", Query: "bug"})
 	if res.Source != "none" || res.Hint == "" {
 		t.Fatalf("no repos: %+v", res)
 	}

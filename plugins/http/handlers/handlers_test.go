@@ -23,6 +23,7 @@ import (
 	"github.com/cocofhu/grasp/kernel/lifecycle"
 	sessionapp "github.com/cocofhu/grasp/plugins/agent-loop/execution/session"
 	"github.com/cocofhu/grasp/plugins/agent-loop/execution/session/sessiontest"
+	"github.com/cocofhu/grasp/plugins/agent-loop/history"
 	preview "github.com/cocofhu/grasp/plugins/agent-loop/preview"
 	previewtest "github.com/cocofhu/grasp/plugins/agent-loop/preview/previewtest"
 	agentcatalog "github.com/cocofhu/grasp/plugins/agent/catalog"
@@ -70,6 +71,7 @@ import (
 )
 
 type harness struct {
+	features               plugintest.Assembly
 	artifacts              attachments.Service
 	routes                 router.RouteInputs
 	r                      http.Handler
@@ -122,17 +124,7 @@ func newHarnessWithInputs(t *testing.T, inputs plugintest.NodeInputs, options ..
 		t.Fatalf("db: %v", err)
 	}
 	sessionRecords := conversation.NewRecords(db)
-	var artifactStore attachments.Service
-	var delivery attachments.Delivery
-	if provider := plugintest.AssembleWithNodeInputs(t, db, inputs).Artifacts; provider != nil {
-		artifactStore, delivery = provider.Service, provider.Delivery
-	}
 	host := mcp.NewTransport()
-	tools := host.ToolInputs()
-	toolregtest.SetArtifacts(&tools, artifactStore, delivery)
-	if err := host.InstallTools(tools); err != nil {
-		t.Fatal(err)
-	}
 	exposePolicy, _, err := previewexpose.NewPolicy(previewexpose.PolicyOptions{
 		PublicAdvertise: "https://grasp.example.com", Connections: []previewexpose.ConnSpec{{ConnID: "local", BaseURL: "https://apps.other.test"}},
 	})
@@ -182,6 +174,17 @@ func newHarnessWithInputs(t *testing.T, inputs plugintest.NodeInputs, options ..
 		ChatBinding: stores.Turns.Active.ChatBinding, Residents: stores.Residents,
 		Agents: skills, CheckMembership: accounts.CheckMembership,
 	}
+	features := plugintest.WithHistory(t, db, inputs, history.New(sessionRecords, bindings.History), stores.References)
+	var artifactStore attachments.Service
+	tools := host.ToolInputs()
+	if provider := features.Artifacts; provider != nil {
+		artifactStore = provider.Service
+		toolregtest.SetArtifacts(&tools, provider.Service, provider.Delivery)
+	}
+	toolregtest.SetReferences(&tools, features.Reader())
+	if err := host.InstallTools(tools); err != nil {
+		t.Fatal(err)
+	}
 	host.AddScopeSource(bindings.Scope)
 	host.SetWorkspaceTool(conversationSvc.WorkspaceTools().Execute)
 	h := &handlers.Handlers{Ping: func(ctx context.Context) error {
@@ -211,7 +214,7 @@ func newHarnessWithInputs(t *testing.T, inputs plugintest.NodeInputs, options ..
 	routes.Usage.Pricing = pricingconfig.New(db)
 	routes.Conversation.PlatformStatus = platformstatus.New(ledgerqueries.ReaderFor(db), conversation.PlatformCounter(sessionRecords, turnqueue.NewPendingStore(db).StartedSessionIDs))
 	hn := &harness{
-		routes: routes, h: h, db: db, host: host,
+		features: features, routes: routes, h: h, db: db, host: host,
 		agents: skills, sharedAgent: sharedAgent,
 		payloadRoot: filepath.Join(dbDir, "payloads"), fg: fg, mgr: mgr,
 		onboardingCredentials: onboardingCredentials, onboardingRepositories: onboardingRepositories,
@@ -229,7 +232,7 @@ func (hn *harness) mountFileRoutes(artifactStore attachments.Service) {
 		field.Set(reflect.ValueOf(artifactroutes.Inputs{Service: artifactStore, MCP: hn.host}))
 	}
 	if field := table.FieldByName("Reference"); field.IsValid() {
-		in := referenceroutes.Inputs{MCP: hn.host}
+		in := referenceroutes.Inputs{MCP: hn.host, Search: hn.features.Searcher(), Reader: hn.features.Reader()}
 		if artifactStore != nil {
 			in.Downloads = artifacthttp.Downloads{Files: artifactStore}
 		}
@@ -255,12 +258,6 @@ func (hn *harness) login(t *testing.T) string {
 	}
 	t.Fatal("no session cookie")
 	return ""
-}
-
-// useReferences shares one reference service across all consumers.
-func (hn *harness) useReferences(t *testing.T, users ...plugintest.ReferenceUser) {
-	t.Helper()
-	hn.h.ConversationRefs = plugintest.UseReferences(t, hn.db, users...).Searcher()
 }
 
 func (hn *harness) do(method, path string, body any) *httptest.ResponseRecorder {

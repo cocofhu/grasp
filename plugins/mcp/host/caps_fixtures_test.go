@@ -64,8 +64,15 @@ func newFileHost(store toolregistry.ArtifactStore, files toolregistry.ArtifactFi
 }
 
 func newToolHostWithProviders(store toolregistry.ArtifactStore, files toolregistry.ArtifactFiles, reader *conversationHistoryFake) *Host {
+	return newToolHostWithReferences(store, files, reader, &referenceFake{})
+}
+
+func newToolHostWithReferences(store toolregistry.ArtifactStore, files toolregistry.ArtifactFiles, reader *conversationHistoryFake, refs *referenceFake) *Host {
 	h := NewTransport()
 	inputs := h.ToolInputs()
+	if refs != nil {
+		toolregtest.SetReferences(&inputs, refs)
+	}
 	if reader != nil {
 		inputs.Conversation.GetHistory = history.GetHistory(h.RequireSession, reader.ReadConversationHistory)
 	}

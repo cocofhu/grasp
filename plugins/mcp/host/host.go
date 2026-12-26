@@ -34,7 +34,6 @@ type Host struct {
 	tools            *toolregistry.Registry
 	mu               sync.RWMutex
 	activeCaps       map[string]*grantsapi.AgentCapabilities // sessionID -> tool grants
-	referenceReader  ReferenceReader
 	// scopes are consulted in order by authorize; the first that owns a sessionID
 	// decides. No scope source ⇒ every token is rejected.
 	scopes     []ScopeSource

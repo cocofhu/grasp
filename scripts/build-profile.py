@@ -15,6 +15,7 @@ ROOT = Path(__file__).resolve().parent.parent
 PROFILES = {p.stem: str(p.relative_to(ROOT)) for p in (ROOT / "profiles").glob("*.yaml")}
 FIXTURES = {
     "core-only": "cmd/gen-plugins/testdata/core-only.yaml",
+    "github-only-reference": "cmd/gen-plugins/testdata/github-only-reference.yaml",
     "web-without-artifact": "cmd/gen-plugins/testdata/web-without-artifact.yaml",
     "web-without-artifact-with-reference": "cmd/gen-plugins/testdata/web-without-artifact-with-reference.yaml",
     "web-without-extensions": "internal/buildmanifest/testdata/web-without-extensions.yaml",

@@ -20,3 +20,11 @@ func SetArtifacts(inputs any, store toolregistry.ArtifactStore, files toolregist
 		field.FieldByName("Files").Set(reflect.ValueOf(files))
 	}
 }
+
+// SetReferences binds only products with the generated Reference field.
+func SetReferences(inputs any, reader toolregistry.ReferenceReader) {
+	field := reflect.ValueOf(inputs).Elem().FieldByName("Reference")
+	if field.IsValid() && reader != nil {
+		field.FieldByName("Reader").Set(reflect.ValueOf(reader))
+	}
+}

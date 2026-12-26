@@ -14,7 +14,6 @@ import (
 	onboardingapi "github.com/cocofhu/grasp/plugins/agent/onboarding/api"
 	notificationapi "github.com/cocofhu/grasp/plugins/conversation/notification/api"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/attachments"
-	"github.com/cocofhu/grasp/plugins/conversation/records/api/chatref"
 	"github.com/cocofhu/grasp/plugins/http/handlers/internal/ports"
 	"github.com/cocofhu/grasp/plugins/http/mount"
 	identityapi "github.com/cocofhu/grasp/plugins/identity/accounts/api"
@@ -54,7 +53,6 @@ type Handlers struct {
 	MCP              ports.MCP
 	Repositories     repositoryapi.Repositories
 	Conversation     ports.Conversation
-	ConversationRefs chatref.ReferenceSearcher
 	Preview          previewapi.Access
 	PageHarness      *mount.PageHarness
 

@@ -29,9 +29,8 @@ import (
 type ConversationScopeSource func(ctx context.Context, sessionID string) (sandboxapi.SessionBinding, bool)
 
 type ConversationHistoryService struct {
-	reader           transcript.Reader
-	binding          ConversationScopeSource
-	referenceSources chatref.ReferenceService
+	reader  transcript.Reader
+	binding ConversationScopeSource
 }
 
 func New(reader transcript.Reader, binding ConversationScopeSource) *ConversationHistoryService {
@@ -202,23 +201,12 @@ const historyToolTextRunes = 200
 // room for messages within historyPageBytes (CJK takes 3 bytes a rune).
 const historySummaryRunes = 2000
 
-// LookupAttached preserves the session and context check for every consumer.
-func (s *ConversationHistoryService) LookupAttached(ctx context.Context, l i18n.Tag, sessionID, refID string) (chatref.Attached, error) {
-	ref, err := s.attachedReference(ctx, l, sessionID, refID)
-	if err != nil {
-		return chatref.Attached{}, err
-	}
-	return chatref.Attached{Reference: *ref, Read: func(ctx context.Context, req messageapi.ConversationHistoryRequest) (messageapi.ConversationHistoryPage, error) {
-		return s.references().Read(ctx, chatref.ReferenceReadRequest{SessionID: sessionID, Reference: *ref, Page: req})
-	}}, nil
-}
-
 func emptyReferencePage() messageapi.ConversationHistoryPage {
 	return messageapi.ConversationHistoryPage{Messages: []messageapi.ConversationHistoryMessage{}}
 }
 
-func (s *ConversationHistoryService) readAttachedConversation(ctx context.Context, input chatref.ReferenceReadRequest) (messageapi.ConversationHistoryPage, error) {
-	ref, req := input.Reference, input.Page
+// ReadConversationReference pages the authorized target up to the stored anchor.
+func (s *ConversationHistoryService) ReadConversationReference(ctx context.Context, sessionID string, ref chatref.Reference, req messageapi.ConversationHistoryRequest) (messageapi.ConversationHistoryPage, error) {
 	unavailable := errors.New(i18n.Text(req.Language, agentloopmsg.HistoryReferenceSessionUnavailable, nil))
 	if ref.UserID == "" || s.reader == nil {
 		return emptyReferencePage(), unavailable
@@ -227,25 +215,27 @@ func (s *ConversationHistoryService) readAttachedConversation(ctx context.Contex
 	if err != nil {
 		return emptyReferencePage(), unavailable
 	}
-	log.Debug().Str("session_id", input.SessionID).Str("ref", ref.ID).Str("target_session", target.ID).Msg("reference_read")
+	log.Debug().Str("session_id", sessionID).Str("ref", ref.ID).Str("target_session", target.ID).Msg("reference_read")
 	return s.readSession(ctx, historyScope{SessionID: target.ID, Title: target.Title, AnchorID: ref.Anchor, RefID: ref.ID}, req)
 }
 
-func (s *ConversationHistoryService) attachedReference(ctx context.Context, l i18n.Tag, sessionID, refID string) (*chatref.Reference, error) {
+// LookupAttached reads the saved handle from the currently bound context.
+// The destination, never the supplied handle, determines the owner.
+func (s *ConversationHistoryService) LookupAttached(ctx context.Context, l i18n.Tag, sessionID, refID string) (chatref.Reference, error) {
 	session, err := s.boundSession(ctx, sessionID)
 	if err != nil {
-		return nil, referenceLookupError(l, err)
+		return chatref.Reference{}, referenceLookupError(l, err)
 	}
 	refID = strings.TrimSpace(refID)
 	if refID == "" {
-		return nil, recordsapi.ErrReferenceTargetNotFound
+		return chatref.Reference{}, recordsapi.ErrReferenceTargetNotFound
 	}
 	ref, err := s.reader.AttachedReference(ctx, session.ID, session.ContextID, refID)
 	if err != nil {
-		return nil, referenceLookupError(l, err)
+		return chatref.Reference{}, referenceLookupError(l, err)
 	}
 	ref.UserID = session.UserID
-	return ref, nil
+	return *ref, nil
 }
 
 // Lookup failures reach both read_reference and the download route. Only

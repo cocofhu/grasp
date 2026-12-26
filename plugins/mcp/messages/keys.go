@@ -39,5 +39,4 @@ var (
 	McpToolDenied                = catalog.Key("mcp.tool_denied")
 	McpTruncated                 = catalog.Key("mcp.truncated")
 	McpWorkdirPlaceholder        = catalog.Key("mcp.workdir_placeholder")
-	ToolReferenceUnavailable     = catalog.Key("tools.reference_unavailable")
 )
