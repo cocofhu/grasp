@@ -231,6 +231,13 @@ resources and keeps the stopped record available for restore. Recovery and
 start use the same lifecycle lock. Once a restore starts, the recovery pass
 checks the current operation before taking any action.
 
+If a cold restore fails definitively, an earlier restore or reinstall can
+still create a Deployment. With the workload released and no active request,
+Gateway checks the installation, sandbox and recorded operation, then saves
+the observed UID before conditionally deleting that Deployment. The original
+error, archive and workspace volume remain available. Only an explicit start
+retries the restore.
+
 While any tracked write is still awaiting confirmation, DELETE returns HTTP
 503 with `error_code=delete_pending`. Keep the capacity reservation until cleanup
 succeeds. Gateway retires the record after removing the matching object

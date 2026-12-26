@@ -10,6 +10,8 @@ All notable public-release changes are documented here.
 
 - Kubernetes 沙箱连续两次冷恢复超时后，即使第一轮资源先到，也可以再次启动。Gateway 会保留工作卷，清单查询短暂失败后也不会重复等待已确认的写入。
 
+- Kubernetes 沙箱冷恢复失败后，Gateway 会清理旧恢复或重装请求迟到的实例，保留原始错误、工作卷和归档。用户可以再次启动沙箱。
+
 - Kubernetes 首次创建沙箱时，如果只写入了 Secret 或 PVC，Gateway 确认写入后会立即报告首次创建中断。即使原副本已退出，也能按本次操作清理资源。
 
 - Gateway 删除沙箱时会同时关闭已用预留。迟到的重复创建请求会收到 HTTP 409，避免沙箱被意外重建。重新创建时请使用新的预留名。

@@ -3,11 +3,13 @@ package service
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
 	"sandbox-gateway/internal/driver"
 	"sandbox-gateway/internal/models"
+	"sandbox-gateway/internal/store"
 
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
@@ -31,17 +33,7 @@ func delayColdWrites(t *testing.T, resource string, count int) *coldAttempts {
 	t.Helper()
 	s, cs, id := archivedCluster(t)
 	c := &coldAttempts{owner: s, cs: cs, id: id}
-	cs.PrependReactor("create", resource, func(a ktesting.Action) (bool, runtime.Object, error) {
-		if len(c.writes) == count {
-			return false, nil, nil
-		}
-		write := a.DeepCopy().(ktesting.CreateAction)
-		meta := write.GetObject().(metav1.Object)
-		meta.SetUID(types.UID([]string{"first", "second"}[len(c.writes)]))
-		meta.SetResourceVersion("73")
-		c.writes = append(c.writes, write)
-		return true, nil, context.DeadlineExceeded
-	})
+	c.delayWrites(resource, count)
 	for i := range count {
 		c.start(t)
 		row, spec := c.saved(t)
@@ -55,6 +47,20 @@ func delayColdWrites(t *testing.T, resource string, count int) *coldAttempts {
 	}
 	cs.ClearActions()
 	return c
+}
+
+func (c *coldAttempts) delayWrites(resource string, count int) {
+	c.cs.PrependReactor("create", resource, func(a ktesting.Action) (bool, runtime.Object, error) {
+		if len(c.writes) == count {
+			return false, nil, nil
+		}
+		write := a.DeepCopy().(ktesting.CreateAction)
+		meta := write.GetObject().(metav1.Object)
+		meta.SetUID(types.UID([]string{"first", "second"}[len(c.writes)]))
+		meta.SetResourceVersion("73")
+		c.writes = append(c.writes, write)
+		return true, nil, context.DeadlineExceeded
+	})
 }
 
 func (c *coldAttempts) saved(t *testing.T) (*models.Sandbox, driver.Spec) {
@@ -744,6 +750,222 @@ func TestArchiveCleanupGuards(t *testing.T) {
 			assertCleanupComplete(t, s, id)
 		})
 	}
+}
+
+func TestFailedArchiveCollectsEarlierWrites(t *testing.T) {
+	for _, mode := range []string{"conflict", "rejected", "reinstall"} {
+		t.Run(mode, func(t *testing.T) {
+			c := failedArchive(t, mode)
+			ctx := t.Context()
+			before, _ := c.saved(t)
+			if mode == "conflict" {
+				c.owner.RetryReinstallProbes(ctx)
+			} else {
+				peer := recoveryReplica(t, c.owner, c.cs, store.New(replicaDB(t)))
+				peer.ReconcileOnStartup(ctx)
+				c.commit(t, 0)
+				peer.RetryReinstallProbes(ctx)
+			}
+			c.checkArchiveCleanup(t, before)
+			c.startLocal(t)
+			c.checkRunning(t, "")
+			c.checkVolume(t)
+			c.cancel(t, -1)
+		})
+	}
+}
+
+func (c *coldAttempts) startLocal(t *testing.T) {
+	t.Helper()
+	if err := c.owner.StartPrepared(t.Context(), c.id, driver.StartOptions{RuntimeURL: "https://runtime.invalid/fresh"}); err != nil {
+		t.Fatal(err)
+	}
+	assertProvisioningFinished(t, c.owner, c.id)
+}
+
+// The first Deployment POST can acquire the name during the next POST
+// or after admission has already rejected the new operation.
+func failedArchive(t *testing.T, mode string) *coldAttempts {
+	t.Helper()
+	ctx := t.Context()
+	s, _, _ := provisioningService(t)
+	cs := attachRecoveryCluster(t, s)
+	sb, err := s.Create(ctx, CreateRequest{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := &coldAttempts{owner: s, cs: cs, id: sb.ID}
+	waitSvcRunning(t, s, c.id)
+	c.delayWrites("deployments", 1)
+	if mode == "reinstall" {
+		for range 2 {
+			if err := s.Reinstall(ctx, c.id, true); err != nil {
+				t.Fatal(err)
+			}
+			assertProvisioningFinished(t, s, c.id)
+		}
+	}
+	ticket, active, err := s.PrepareFileStop(ctx, c.id)
+	if err != nil || !active {
+		t.Fatal("missing running workload", err)
+	}
+	if err := s.ConfirmFileStop(ctx, c.id, 1, ticket); err != nil {
+		t.Fatal(err)
+	}
+	if mode != "reinstall" {
+		c.startLocal(t)
+		c.expire(t)
+	}
+	if len(c.writes) != 1 {
+		t.Fatal("missing earlier Deployment request")
+	}
+	c.writes[0].GetObject().(*appsv1.Deployment).Status.ReadyReplicas = 1
+	// A fresh owner has no local retry left over from the first timeout.
+	c.owner = recoveryReplica(t, s, cs, store.New(replicaDB(t)))
+	c.rejectRestore(t, mode == "conflict")
+	cs.ClearActions()
+	return c
+}
+
+func (c *coldAttempts) rejectRestore(t *testing.T, conflict bool) {
+	t.Helper()
+	once := true
+	c.cs.PrependReactor("create", "deployments", func(ktesting.Action) (bool, runtime.Object, error) {
+		if !once {
+			return false, nil, nil
+		}
+		once = false
+		if conflict {
+			w := c.writes[0]
+			if err := c.cs.Tracker().Create(w.GetResource(), w.GetObject(), w.GetNamespace()); err != nil {
+				return true, nil, err
+			}
+			return false, nil, nil
+		}
+		return true, nil, apierrors.NewBadRequest("restore denied")
+	})
+	c.startLocal(t)
+	row, spec := c.saved(t)
+	want := "restore denied"
+	if conflict {
+		want = "already exists"
+	}
+	if once || row.Status != models.StatusError || !row.WorkloadReleased || !strings.Contains(row.Error, want) {
+		t.Fatalf("expected definitive restore failure, got %s %s", row.Status, row.Error)
+	}
+	if spec.CreateID != "" || spec.ReinstallID != "" || spec.Previous == nil || spec.Previous.Completed == nil || len(spec.Previous.Earlier) != 1 {
+		t.Fatal("expected only the earlier write to remain outstanding")
+	}
+	c.operations = []string{spec.Previous.Earlier[0].CreateID, spec.Previous.Completed.CreateID}
+}
+
+func (c *coldAttempts) checkArchiveCleanup(t *testing.T, before *models.Sandbox) {
+	t.Helper()
+	ctx := t.Context()
+	deps := c.cs.AppsV1().Deployments("sandboxes")
+	if _, err := deps.Get(ctx, "sbx-"+c.id, metav1.GetOptions{}); !apierrors.IsNotFound(err) {
+		t.Fatal("late Deployment survived archive reconciliation", err)
+	}
+	settled, _ := c.saved(t)
+	for range 2 {
+		c.owner.ReconcileOnStartup(ctx)
+	}
+	row, _ := c.saved(t)
+	if row.Status != models.StatusError || !row.WorkloadReleased || row.Error != before.Error || row.EnvJSON != before.EnvJSON {
+		t.Fatal("recovery changed the original failure or binding")
+	}
+	if !row.UpdatedAt.Equal(settled.UpdatedAt) || row.SpecJSON != settled.SpecJSON {
+		t.Fatal("repeated recovery rewrote the failed archive")
+	}
+	c.checkVolume(t)
+	removed := 0
+	for _, a := range c.cs.Actions() {
+		if a.Matches("delete", "deployments") {
+			removed++
+			p := a.(ktesting.DeleteAction).GetDeleteOptions().Preconditions
+			if p == nil || p.UID == nil || *p.UID != "first" || p.ResourceVersion == nil || *p.ResourceVersion != "73" {
+				t.Fatal("missing conditional deletion")
+			}
+		} else if a.GetVerb() != "get" {
+			t.Fatal("unexpected archive mutation", a.GetVerb(), a.GetResource())
+		}
+	}
+	if removed != 1 {
+		t.Fatal("unexpected Deployment deletion count", removed)
+	}
+}
+
+func TestFailedArchiveCleanupGuards(t *testing.T) {
+	for _, mode := range []string{"operation", "instance", "checkpoint", "version"} {
+		t.Run(mode, func(t *testing.T) {
+			c := failedArchive(t, "rejected")
+			ctx := t.Context()
+			before, spec := c.saved(t)
+			db := replicaDB(t)
+			peer := recoveryReplica(t, c.owner, c.cs, store.New(db))
+			dep := c.writes[0].GetObject().(*appsv1.Deployment)
+			switch mode {
+			case "operation":
+				dep.Spec.Template.Annotations["sandbox-gateway.io/create"] = spec.Previous.Completed.CreateID
+			case "instance":
+				dep.Spec.Template.Labels["sandbox-gateway.io/id"] = "another-sandbox"
+			case "checkpoint":
+				if err := db.Exec("ALTER TABLE sandboxes ADD CONSTRAINT reject_progress CHECK (false) NOT VALID").Error; err != nil {
+					t.Fatal(err)
+				}
+			case "version":
+				dep.ResourceVersion = ""
+			}
+			c.commit(t, 0)
+			peer.ReconcileOnStartup(ctx)
+			row, _ := c.saved(t)
+			if !row.UpdatedAt.Equal(before.UpdatedAt) || row.SpecJSON != before.SpecJSON || row.Error != before.Error {
+				t.Fatal("changed an unconfirmed archive")
+			}
+			for _, a := range c.cs.Actions() {
+				if a.GetVerb() != "get" {
+					t.Fatal("mutated an unconfirmed workload", a.GetVerb(), a.GetResource())
+				}
+			}
+		})
+	}
+}
+
+func TestFailedArchiveRetriesPinnedDeployment(t *testing.T) {
+	c := failedArchive(t, "conflict")
+	ctx := t.Context()
+	before, _ := c.saved(t)
+	peer := recoveryReplica(t, c.owner, c.cs, store.New(replicaDB(t)))
+	first := true
+	c.cs.PrependReactor("delete", "deployments", func(ktesting.Action) (bool, runtime.Object, error) {
+		if !first {
+			return false, nil, nil
+		}
+		first = false
+		return true, nil, apierrors.NewServiceUnavailable("delete interrupted")
+	})
+	peer.ReconcileOnStartup(ctx)
+	row, spec := c.saved(t)
+	if first || row.Error != before.Error || spec.Previous == nil || len(spec.Previous.Earlier) != 0 || spec.Previous.Resources[""].UID != "first" {
+		t.Fatal("missing durable evidence after failed deletion")
+	}
+	deps := c.cs.AppsV1().Deployments("sandboxes")
+	dep := c.writes[0].GetObject().(*appsv1.Deployment).DeepCopy()
+	dep.UID = "another-uid"
+	if _, err := deps.Update(ctx, dep, metav1.UpdateOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	peer.RetryReinstallProbes(ctx)
+	if _, err := deps.Get(ctx, dep.Name, metav1.GetOptions{}); err != nil {
+		t.Fatal("removed a different instance after name reuse", err)
+	}
+	dep.UID = "first"
+	if _, err := deps.Update(ctx, dep, metav1.UpdateOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	c.cs.ClearActions()
+	c.owner.ReconcileOnStartup(ctx)
+	c.checkArchiveCleanup(t, before)
 }
 
 func TestConditionalUpdateCannotRecreateSecret(t *testing.T) {
