@@ -13,13 +13,12 @@ import (
 	"gorm.io/gorm"
 
 	previewschema "github.com/cocofhu/grasp/plugins/agent-loop/preview/schema"
-	"github.com/cocofhu/grasp/plugins/agent/api/grants"
 	agentapi "github.com/cocofhu/grasp/plugins/agent/catalog/api"
 	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
 	previewtypes "github.com/cocofhu/grasp/plugins/mcp/api/preview"
 	sandboxapi "github.com/cocofhu/grasp/plugins/sandbox/records/api"
+	sandboxrecord "github.com/cocofhu/grasp/plugins/sandbox/records/api/record"
 	"github.com/cocofhu/grasp/plugins/sandbox/records/api/sandboxstate"
-	sandboxstorage "github.com/cocofhu/grasp/plugins/sandbox/records/api/storage"
 )
 
 // Runtime resolves a preview against its current sandbox and reads authorized files.
@@ -34,27 +33,23 @@ type Runtime interface {
 
 // Service persists active preview registrations and resolves their upstreams.
 type Service struct {
-	db       *gorm.DB
-	mgr      Runtime
-	opts     Options
-	bindings previewRecords
+	db   *gorm.DB
+	mgr  Runtime
+	opts Options
 }
 
 // Options supplies the owners of preview inputs and optional desktop support.
 type Options struct {
 	Agents agentapi.Getter
 
-	CheckMembership func(context.Context, string) error
-	Sessions        conversationapi.PreviewSessions
-	Residents       sandboxstorage.ResidentLookup
-	ShowDesktopURL  func(ctx context.Context, sandboxName, ip, url string) error
+	Allocation     func(ctx context.Context, sessionID, user string) (conversationapi.ChatBinding, *sandboxrecord.Resident)
+	PinPreview     func(context.Context, conversationapi.ChatBinding, string) error
+	ShowDesktopURL func(ctx context.Context, sandboxName, ip, url string) error
 }
 
 // New opens preview registrations on the application's database connection.
 func New(db *gorm.DB, mgr Runtime, opts Options) *Service {
-	return &Service{db: db, mgr: mgr, opts: opts, bindings: previewRecords{
-		sessions: opts.Sessions, checkMembership: opts.CheckMembership, residents: opts.Residents,
-	}}
+	return &Service{db: db, mgr: mgr, opts: opts}
 }
 
 func (s *Service) ReplacePreview(ctx context.Context, rec previewtypes.PreviewPort) error {
@@ -144,38 +139,17 @@ func (s *Service) SandboxForSession(sessionID string) (string, bool) {
 
 // PreviewSandbox resolves the current sandbox of a session.
 func (s *Service) PreviewSandbox(sessionID string) (sandboxapi.PreviewBinding, bool) {
-	if s.bindings.sessions == nil || sessionID == "" {
-		return sandboxapi.PreviewBinding{}, false
-	}
-	row, ok := s.bindings.Session(sessionID)
-	return row, ok && strings.TrimSpace(row.Name) != ""
+	row, _, ok := s.binding(context.Background(), sessionID, "")
+	return row, ok
 }
 
 // ConversationPreviewSession checks the current Conversation sandbox against its owner.
 func (s *Service) ConversationPreviewSession(sessionID, user string) (sandboxapi.PreviewBinding, bool) {
-	if s.bindings.sessions == nil {
+	if user == "" {
 		return sandboxapi.PreviewBinding{}, false
 	}
-	return s.bindings.OwnedConversation(sessionID, user)
-}
-
-// ConversationMCPBinding resolves a running Conversation's sandbox, Agent capabilities
-// including after a server restart. Both the current
-// session binding and the persisted Agent must exist.
-// Nil capabilities preserve basic artifact access without granting Agent tools.
-func (s *Service) ConversationMCPBinding(sessionID string) (sandboxapi.PreviewBinding, *grants.AgentCapabilities, bool) {
-	if s.bindings.sessions == nil {
-		return sandboxapi.PreviewBinding{}, nil, false
-	}
-	row, ok := s.bindings.Session(sessionID)
-	if !ok || s.opts.Agents == nil {
-		return sandboxapi.PreviewBinding{}, nil, false
-	}
-	agent, ok := s.opts.Agents.Get(row.Profile)
-	if !ok {
-		return sandboxapi.PreviewBinding{}, nil, false
-	}
-	return row, agent.Capabilities.Clone(), true
+	row, _, ok := s.binding(context.Background(), sessionID, user)
+	return row, ok && row.Running
 }
 
 // PreviewConnection returns the owning gateway connection ID for sandboxName.
@@ -205,8 +179,12 @@ func (s *Service) PreviewUpstream(ctx context.Context, sandboxName string, port 
 
 // DirectPreview checks the current session's Agent permission.
 func (s *Service) DirectPreview(sessionID string) bool {
-	_, caps, ok := s.ConversationMCPBinding(sessionID)
-	return ok && caps.CanPreview()
+	row, ok := s.PreviewSandbox(sessionID)
+	if !ok || s.opts.Agents == nil {
+		return false
+	}
+	agent, ok := s.opts.Agents.Get(row.Profile)
+	return ok && agent.Capabilities.CanPreview()
 }
 
 // ProbeHTTPPort checks the application through the current Runtime.

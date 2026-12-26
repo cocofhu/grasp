@@ -4,9 +4,11 @@
 
 [Register](plugin.go) 从 `Inputs` 取得凭据、Agent 目录、队列、仓库、成员校验、登录中心、MCP、存储、[浏览器配置](settings/)和 [Codex 续期配置](../agent/settings/)。`Outputs.Project` 通过 `agent-loop.project` 提供项目能力。引用插件通过窄接口取得查询范围。只有选中的来源才会请求 `GitHubReferences` 或 `ReferenceHistory`，沙箱驻留服务无需向会话暴露仓库凭据。`env.OnStart` 安装登录钩子并登记清理。完成沙箱对账后，宿主才调用 `StartLogins` 启动续期，并将沙箱管理器传给 [StartPreview](previews.go)。
 
-[Project](project.go) 在 `Outputs.Connect` 中校验所选的交付、引用与工作区观察器，再由 `Open` 一次性连接工作区、沙箱和会话。完成后宿主才开始恢复项目。
+[Project](project.go) 在 `Outputs.Connect` 中校验所选的交付、引用与工作区观察器，并接入 MCP 会话授权和历史读取。`Open` 一次性连接工作区、沙箱和会话。完成后宿主才开始恢复项目。
 
-`Project.StartPreview` 启动浏览器清理任务，向 MCP 绑定预览记录、沙箱操作、产物预览和会话历史。历史查询使用当前预览服务验证会话绑定。关闭项目时，宿主调用返回的浏览器服务的 `Stop`，随后再关闭项目服务。
+[会话绑定查询](execution/session/bindings.go) 逐次复核会话归属、成员资格和项目当前的沙箱。MCP 从正在运行的 Chat 读取 Token 和 Agent 的工具授权。历史记录查询再核对 Chat ID 和版本，防止重启前的绑定继续读到消息。
+
+`Project.StartPreview` 启动浏览器清理任务，向 MCP 绑定预览记录、预览所需的沙箱操作、产物预览和文件交付。关闭项目时，宿主调用返回的浏览器服务的 `Stop`，随后再关闭项目服务。
 
 ## 项目归属与执行
 

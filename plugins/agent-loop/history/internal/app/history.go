@@ -27,7 +27,7 @@ import (
 
 // ConversationScopeSource resolves a current, authorized sandbox generation.
 // Production uses the same resolver as persisted grasp-tool authorization.
-type ConversationScopeSource func(sessionID string) (sandboxapi.PreviewBinding, bool)
+type ConversationScopeSource func(ctx context.Context, sessionID string) (sandboxapi.SessionBinding, bool)
 
 type ConversationHistoryService struct {
 	reader           transcript.Reader
@@ -86,11 +86,19 @@ func (s *ConversationHistoryService) boundSession(ctx context.Context, sessionID
 	if s.reader == nil || s.binding == nil {
 		return nil, i18n.NewError(mcpmsg.HistoryUnavailable, nil)
 	}
-	sb, ok := s.binding(sessionID)
-	if !ok || sb.SessionID != sessionID || sessionID == "" {
+	binding, ok := s.binding(ctx, sessionID)
+	if !ok || binding.SessionID != sessionID || sessionID == "" {
 		return nil, recordsapi.ErrReferenceTargetNotFound
 	}
-	return s.reader.BoundHistorySession(ctx, sb.SessionID, sb.ID, sb.Profile)
+	row, err := s.reader.BoundHistorySession(ctx, sessionID, binding.SandboxID, binding.AgentName)
+	if err != nil {
+		return nil, err
+	}
+	if row.UserID != binding.UserID || row.ProjectID != binding.ProjectID ||
+		row.ChatID != binding.ChatID || row.ChatVersion != binding.ChatVersion {
+		return nil, recordsapi.ErrReferenceTargetNotFound
+	}
+	return row, nil
 }
 
 // CanReadConversationHistory checks the same live binding used by the read.

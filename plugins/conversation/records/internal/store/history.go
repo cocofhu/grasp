@@ -17,7 +17,7 @@ import (
 
 func (s *Records) BoundHistorySession(ctx context.Context, sessionID string, sandboxID uint, agent string) (*transcript.Session, error) {
 	var row conversationschema.Conversation
-	err := s.db.For(ctx).WithContext(ctx).Select("id", "user_id", "context_id", "title").
+	err := s.db.For(ctx).WithContext(ctx).Select("id", "user_id", "context_id", "title", "project_id", "chat_id", "chat_version").
 		Where("id = ? AND sandbox_id = ? AND agent_name = ? AND status = ?", sessionID, sandboxID, agent, sessionstate.Running).First(&row).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil, api.ErrReferenceTargetNotFound
@@ -25,7 +25,10 @@ func (s *Records) BoundHistorySession(ctx context.Context, sessionID string, san
 	if err != nil {
 		return nil, err
 	}
-	return &transcript.Session{ID: row.ID, UserID: row.UserID, ContextID: row.ContextID, Title: row.Title}, nil
+	return &transcript.Session{
+		ID: row.ID, UserID: row.UserID, ContextID: row.ContextID, Title: row.Title,
+		ProjectID: row.ProjectID, ChatID: row.ChatID, ChatVersion: row.ChatVersion,
+	}, nil
 }
 
 func (s *Records) historyQuery(ctx context.Context, sessionID, contextID string) *gorm.DB {

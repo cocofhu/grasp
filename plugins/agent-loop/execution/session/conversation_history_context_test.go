@@ -1,6 +1,7 @@
 package session
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"strings"
@@ -24,7 +25,7 @@ import (
 	"github.com/cocofhu/grasp/plugins/storage/blob"
 )
 
-func conversationHistoryFixture(t *testing.T) (*history.Service, *gorm.DB, sandboxapi.PreviewBinding) {
+func conversationHistoryFixture(t *testing.T) (*history.Service, *gorm.DB, sandboxapi.SessionBinding) {
 	t.Helper()
 	db := newTestDB(t)
 	sb := sandboxschema.Sandbox{ID: 901, Name: "history-sandbox", Status: "running"}
@@ -35,8 +36,8 @@ func conversationHistoryFixture(t *testing.T) (*history.Service, *gorm.DB, sandb
 	if err := db.Create(&session).Error; err != nil {
 		t.Fatal(err)
 	}
-	binding := sandboxapi.PreviewBinding{ID: sb.ID, SessionID: session.ID, Profile: session.AgentName}
-	svc := history.New(conversationrecords.NewRecords(db), func(sessionID string) (sandboxapi.PreviewBinding, bool) {
+	binding := sandboxapi.SessionBinding{SandboxID: sb.ID, SessionID: session.ID, UserID: session.UserID, AgentName: session.AgentName}
+	svc := history.New(conversationrecords.NewRecords(db), func(_ context.Context, sessionID string) (sandboxapi.SessionBinding, bool) {
 		return binding, sessionID == session.ID
 	})
 	plugintest.UseReferences(t, db, svc)
@@ -187,18 +188,18 @@ func TestRestoredContextIsScopedAndHonorsExplicitResets(t *testing.T) {
 		}
 	}
 	for _, reset := range []string{messageapi.ContextCommandNew, messageapi.ContextCommandCompact} {
-		row := conversationschema.Conversation{ID: reset, SandboxID: sb.ID, Status: sessionstate.Running, ContextResetPending: reset, ContextResetTurnID: "owner-" + reset}
+		row := conversationschema.Conversation{ID: reset, SandboxID: sb.SandboxID, Status: sessionstate.Running, ContextResetPending: reset, ContextResetTurnID: "owner-" + reset}
 		if err := db.Create(&row).Error; err != nil {
 			t.Fatal(err)
 		}
 	}
-	if err := svc.PrepareRestoredSessions(t.Context(), sb.ID+1); err != nil {
+	if err := svc.PrepareRestoredSessions(t.Context(), sb.SandboxID+1); err != nil {
 		t.Fatal(err)
 	}
 	if row, err := svc.Load(sb.SessionID); err != nil || row.ContextResetPending != "" {
 		t.Fatal("changed an unrelated sandbox", err)
 	}
-	if err := svc.PrepareRestoredSessions(t.Context(), sb.ID); err != nil {
+	if err := svc.PrepareRestoredSessions(t.Context(), sb.SandboxID); err != nil {
 		t.Fatal(err)
 	}
 	row, err := svc.Load(sb.SessionID)

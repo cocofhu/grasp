@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
@@ -28,7 +29,7 @@ import (
 	"github.com/cocofhu/grasp/plugins/storage/database"
 )
 
-func conversationHistoryFixture(t *testing.T) (*ConversationHistoryService, *gorm.DB, sandboxapi.PreviewBinding) {
+func conversationHistoryFixture(t *testing.T) (*ConversationHistoryService, *gorm.DB, sandboxapi.SessionBinding) {
 	t.Helper()
 	db, err := databasetest.OpenSQLiteTest(filepath.Join(t.TempDir(), "svc.db"))
 	if err != nil {
@@ -36,15 +37,15 @@ func conversationHistoryFixture(t *testing.T) (*ConversationHistoryService, *gor
 	}
 	t.Cleanup(func() { _ = database.Close(db) })
 	sb := sandboxschema.Sandbox{ID: 901, Name: "history-sandbox", Status: "running"}
-	session := conversationschema.Conversation{ID: "current-generation", UserID: "alice", AgentName: "dev", SandboxID: sb.ID, Status: sessionstate.Running, Title: "订单页面"}
+	session := conversationschema.Conversation{ID: "current-generation", ChatID: "current-chat", UserID: "alice", AgentName: "dev", SandboxID: sb.ID, Status: sessionstate.Running, Title: "订单页面"}
 	if err := db.Create(&sb).Error; err != nil {
 		t.Fatal(err)
 	}
 	if err := db.Create(&session).Error; err != nil {
 		t.Fatal(err)
 	}
-	binding := sandboxapi.PreviewBinding{ID: sb.ID, SessionID: session.ID, Profile: session.AgentName}
-	svc := New(storage.NewRecords(db), func(sessionID string) (sandboxapi.PreviewBinding, bool) {
+	binding := sandboxapi.SessionBinding{SandboxID: sb.ID, SessionID: session.ID, UserID: session.UserID, AgentName: session.AgentName, ChatID: session.ChatID}
+	svc := New(storage.NewRecords(db), func(_ context.Context, sessionID string) (sandboxapi.SessionBinding, bool) {
 		return binding, sessionID == session.ID
 	})
 	plugintest.UseReferences(t, db, svc)
@@ -131,6 +132,24 @@ func TestConversationHistoryPagesFitTheBudget(t *testing.T) {
 	}
 }
 
+func TestHistoryRechecksChatBinding(t *testing.T) {
+	svc, db, binding := conversationHistoryFixture(t)
+	for field, next := range map[string]any{
+		"user_id": "bob", "project_id": "other", "chat_id": "new-chat", "chat_version": binding.ChatVersion + 1,
+	} {
+		t.Run(field, func(t *testing.T) {
+			tx := db.Begin()
+			defer tx.Rollback()
+			if err := tx.Model(&conversationschema.Conversation{}).Where("id = ?", binding.SessionID).Update(field, next).Error; err != nil {
+				t.Fatal(err)
+			}
+			if _, err := svc.ReadConversationHistory(database.WithTx(t.Context(), tx), binding.SessionID, mcp.ConversationHistoryRequest{}); err == nil {
+				t.Fatal("history accepted a stale binding")
+			}
+		})
+	}
+}
+
 func TestConversationHistoryRejectsForeignAndStaleScopes(t *testing.T) {
 	svc, db, sb := conversationHistoryFixture(t)
 	if !svc.CanReadConversationHistory(sb.SessionID) || svc.CanReadConversationHistory("other-run") {
@@ -153,7 +172,7 @@ func TestConversationHistoryRejectsForeignAndStaleScopes(t *testing.T) {
 	if err != nil || len(empty.Messages) != 0 || !strings.Contains(empty.Summary, "尚无历史") {
 		t.Fatalf("empty history: %+v %v", empty, err)
 	}
-	if err := db.Model(&conversationschema.Conversation{}).Where("id = ?", sb.SessionID).Update("sandbox_id", sb.ID+1).Error; err != nil {
+	if err := db.Model(&conversationschema.Conversation{}).Where("id = ?", sb.SessionID).Update("sandbox_id", sb.SandboxID+1).Error; err != nil {
 		t.Fatal(err)
 	}
 	if svc.CanReadConversationHistory(sb.SessionID) {

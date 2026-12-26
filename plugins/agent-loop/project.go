@@ -2,7 +2,6 @@ package agentloop
 
 import (
 	"errors"
-	"sync/atomic"
 
 	"github.com/cocofhu/grasp/plugins/agent-loop/browser"
 	conversationops "github.com/cocofhu/grasp/plugins/agent-loop/execution"
@@ -21,15 +20,15 @@ import (
 
 type Bindings = executionapi.Bindings
 
-// Project owns a single installation's startup sequence. Only the live
-// preview pointer is read by the concurrently running session provider.
+// Project owns a single installation's startup sequence.
 type Project struct {
-	in       Inputs
-	refs     *references.Service
-	reader   *history.Service
-	live     *atomic.Pointer[preview.Service]
-	bindings *Bindings
-	sessions *sessionapp.Service
+	in             Inputs
+	refs           *references.Service
+	reader         *history.Service
+	access         sessionapp.BindingLookup
+	previewStarted bool
+	bindings       *Bindings
+	sessions       *sessionapp.Service
 }
 
 func (o Outputs) Connect(b Bindings) error {
@@ -48,6 +47,8 @@ func (o Outputs) Connect(b Bindings) error {
 	}
 	p.refs.UseReferences(b.References)
 	p.reader.UseReferences(b.References)
+	p.in.MCP.AddScopeSource(p.access.Scope)
+	p.in.MCP.SetConversationHistoryProvider(p.reader)
 	p.bindings = &b
 	return nil
 }
@@ -101,10 +102,10 @@ func (p *Project) StartPreview(manager PreviewSandbox) (*browser.Service, *previ
 	if p.sessions == nil || manager == nil {
 		return nil, nil, errors.New("preview requires open project sessions and a sandbox manager")
 	}
-	if p.live.Load() != nil {
+	if p.previewStarted {
 		return nil, nil, errors.New("preview already started")
 	}
-	desktop, service := openPreview(p.in, manager)
+	desktop, service := p.openPreview(manager)
 	if provider := p.bindings.Artifacts; provider != nil {
 		workspace := provider.BindWorkspace(service.ActiveWorkspace)
 		p.in.MCP.SetArtifactPreviewHook(workspace.PinConversationArtifact)
@@ -114,7 +115,6 @@ func (p *Project) StartPreview(manager PreviewSandbox) (*browser.Service, *previ
 		})
 		p.in.MCP.SetArtifactDelivery(files, p.sessions.CurrentConversationTurn)
 	}
-	p.in.MCP.SetConversationHistoryProvider(p.reader)
-	p.live.Store(service)
+	p.previewStarted = true
 	return desktop, service, nil
 }

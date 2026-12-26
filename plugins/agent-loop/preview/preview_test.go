@@ -44,7 +44,9 @@ func TestPreviewUsesInjectedResidentLookup(t *testing.T) {
 		ID: chat.SandboxID, ProjectID: chat.ProjectID, ProjectOwner: chat.UserID,
 		Name: "provider-only", Status: sandboxstate.SandboxStatusRunning,
 	}}
-	svc := previewtest.New(db, nil, preview.Options{Residents: lookup})
+	bindings := previewtest.Bindings(db)
+	bindings.Residents = lookup
+	svc := previewtest.New(db, nil, preview.Options{Allocation: bindings.Allocation})
 	if row, ok := svc.ConversationPreviewSession(chat.ID, chat.UserID); !ok || row.Name != lookup.row.Name {
 		t.Fatalf("missing provided resident: %+v ok=%t", row, ok)
 	}
