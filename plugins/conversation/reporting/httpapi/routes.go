@@ -1,4 +1,4 @@
-// Package httpapi serves the platform dashboard, token analytics, and pricing.
+// Package httpapi serves token analytics and pricing.
 package httpapi
 
 import (
@@ -18,15 +18,9 @@ type TokenStats interface {
 	TokenUsageEvents(ctx context.Context, q reporting.TokenUsageEventsQuery) (reporting.TokenUsageEventsResult, error)
 }
 
-// Dashboard reads the platform status summary.
-type Dashboard interface {
-	PlatformStatus(ctx context.Context, q reporting.PlatformStatusQuery) (reporting.PlatformStatusMetrics, error)
-}
-
 // Config provides the reporting services and the shared HTTP dependencies.
 type Config struct {
 	Stats                   func() TokenStats
-	Dashboard               func() Dashboard
 	RequireAdmin            func(*gin.Context) bool
 	WriteError              func(*gin.Context, error)
 	WriteErrorStatus        func(*gin.Context, int, error)
@@ -42,7 +36,6 @@ func Register(api gin.IRoutes, cfg Config) {
 	api.GET("/stats/token/events", h.tokenUsageEvents)
 	api.GET("/stats/token/pricing", h.tokenPricing)
 	api.PUT("/stats/token/pricing", h.updateTokenPricing)
-	api.GET("/stats/platform-status", h.platformStatus)
 }
 
 type handlers struct{ Config }

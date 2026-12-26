@@ -209,8 +209,8 @@ func openServices(ctx context.Context, cfg *config.Config, in serviceInputs) (se
 			if value.Reporting == nil {
 				return stop, fmt.Errorf("conversation.Outputs.Reporting is nil")
 			}
-			if value.Dashboard == nil {
-				return stop, fmt.Errorf("conversation.Outputs.Dashboard is nil")
+			if registry.IsNil(value.PlatformStatus) {
+				return stop, fmt.Errorf("conversation.Outputs.PlatformStatus is nil")
 			}
 			if value.Queues == nil {
 				return stop, fmt.Errorf("conversation.Outputs.Queues is nil")

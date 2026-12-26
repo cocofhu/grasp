@@ -8,7 +8,6 @@ import (
 func (h *Handlers) ReportingRouteConfig() reportinghttp.Config {
 	return reportinghttp.Config{
 		Stats:                   func() reportinghttp.TokenStats { return h.Reporting },
-		Dashboard:               func() reportinghttp.Dashboard { return h.Dash },
 		RequireAdmin:            h.requireAdmin,
 		WriteError:              writeError,
 		WriteErrorStatus:        writeErrorStatus,

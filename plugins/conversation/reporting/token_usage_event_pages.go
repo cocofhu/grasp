@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/cocofhu/grasp/plugins/conversation/api/statstime"
 	pricingconfig "github.com/cocofhu/grasp/plugins/identity/installation/api/pricing"
 )
 
@@ -62,7 +63,7 @@ func (s *Service) TokenUsageEvents(ctx context.Context, q TokenUsageEventsQuery)
 	ctx, cancel := context.WithTimeout(ctx, tokenStatsTimeout)
 	defer cancel()
 
-	loc, _, err := resolveTokenStatsLocation(q.Timezone, q.UTCOffsetMinutes)
+	loc, _, err := statstime.Location(q.Timezone, q.UTCOffsetMinutes)
 	if err != nil {
 		return TokenUsageEventsResult{}, err
 	}

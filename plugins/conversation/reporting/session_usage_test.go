@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/databasetest"
+	"github.com/cocofhu/grasp/plugins/conversation/api/statstime"
 	"github.com/cocofhu/grasp/plugins/identity/usage/api/tokens"
 	"github.com/cocofhu/grasp/plugins/identity/usage/ledgertest"
 )
@@ -70,7 +71,7 @@ func TestUsageBucketsWithoutAnExplicitStartIgnoreMalformedKeys(t *testing.T) {
 		t.Errorf("quarter: %+v %v", spec, err)
 	}
 	offset := 14*60 + 1
-	if _, _, err := resolveTokenStatsLocation("", &offset); !errors.Is(err, ErrInvalidTokenStatsTimezone) {
+	if _, _, err := statstime.Location("", &offset); !errors.Is(err, statstime.ErrInvalidTimezone) {
 		t.Errorf("offset beyond 14h accepted: %v", err)
 	}
 }

@@ -59,7 +59,6 @@ var serviceErrorCodes = []struct {
 	{modelconfigapi.ErrModelConnectionInvalid, agentcodes.ModelConnectionRequestInvalid},
 	{modelconfigapi.ErrModelBindingInvalid, agentcodes.ModelBindingInvalid},
 	{reporting.ErrInvalidTokenStatsWindow, conversationcodes.StatsWindowInvalid},
-	{reporting.ErrInvalidTokenStatsTimezone, conversationcodes.StatsTimezoneInvalid},
 	{reporting.ErrInvalidTokenStatsRange, conversationcodes.StatsRangeInvalid},
 	{reporting.ErrInvalidTokenPricing, conversationcodes.TokenPricingInvalid},
 	{notificationapi.ErrSessionIDRequired, conversationcodes.NotificationSessionRequired},
@@ -106,6 +105,9 @@ func fallbackError(status int, err error) *apperr.Error {
 	}
 	return apperr.Wrap(err, status, code, http.StatusText(status), nil)
 }
+
+// APIErrorWriter shares the server's error format with plugin routes.
+func (*Handlers) APIErrorWriter() func(*gin.Context, error) { return writeError }
 
 func writeError(c *gin.Context, err error) {
 	writeErrorStatus(c, http.StatusInternalServerError, err)

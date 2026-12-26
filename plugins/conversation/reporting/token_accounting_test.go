@@ -6,10 +6,21 @@ import (
 	"testing"
 	"time"
 
+	"gorm.io/gorm"
+
 	"github.com/cocofhu/grasp/internal/databasetest"
+	"github.com/cocofhu/grasp/plugins/conversation/api/statstime"
+	"github.com/cocofhu/grasp/plugins/conversation/platformstatus"
+	statusapi "github.com/cocofhu/grasp/plugins/conversation/platformstatus/api"
 	ledgerapi "github.com/cocofhu/grasp/plugins/identity/usage/api"
+	ledgerqueries "github.com/cocofhu/grasp/plugins/identity/usage/api/queries"
+	"github.com/cocofhu/grasp/plugins/identity/usage/api/tokens"
 	"github.com/cocofhu/grasp/plugins/identity/usage/ledgertest"
 )
+
+func testStatus(db *gorm.DB) statusapi.Reader {
+	return platformstatus.New(ledgerqueries.ReaderFor(db), func(context.Context) (int64, error) { return 0, nil })
+}
 
 func TestTokenAccountingDistinguishesMissingZeroAndProvisionalReports(t *testing.T) {
 	db, err := databasetest.OpenSQLiteTest(filepath.Join(t.TempDir(), "accounting.db"))
@@ -17,14 +28,14 @@ func TestTokenAccountingDistinguishesMissingZeroAndProvisionalReports(t *testing
 		t.Fatal(err)
 	}
 	w := New(db)
-	d := testDashboard(db)
+	d := testStatus(db)
 	now := time.Date(2026, 8, 12, 12, 0, 0, 0, time.UTC)
 	writer := ledgertest.Writer(db)
 	entry := ledgerapi.Entry{ID: "missing", At: now, Source: ledgerapi.SourceConversation}
 	writer.Record(t.Context(), entry)
 	assertStatus := func(wantTokens *int64, incomplete bool) {
 		t.Helper()
-		status, err := d.PlatformStatus(context.Background(), PlatformStatusQuery{Timezone: "UTC", Now: now})
+		status, err := d.PlatformStatus(context.Background(), statusapi.Query{Timezone: "UTC", Now: now})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -57,19 +68,61 @@ func TestTokenAccountingDistinguishesMissingZeroAndProvisionalReports(t *testing
 	assertStatus(&nineteen, false)
 }
 
-func TestPlatformStatusReturnsDatabaseError(t *testing.T) {
-	db, err := databasetest.OpenSQLiteTest(filepath.Join(t.TempDir(), "closed.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	sqlDB, err := db.DB()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := sqlDB.Close(); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := testDashboard(db).PlatformStatus(context.Background(), PlatformStatusQuery{}); err == nil {
-		t.Fatal("database failure must not become zero activity or missing token values")
+func TestPlatformStatus_allLedgerSources(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		sources []tokens.TokenLedgerSource
+		units   int64
+	}{
+		{name: "conversation_only", sources: []tokens.TokenLedgerSource{tokens.TokenLedgerSourceConversation}, units: 1},
+		{name: "conversation_reported_zero", sources: []tokens.TokenLedgerSource{tokens.TokenLedgerSourceConversation}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			db, err := databasetest.OpenSQLiteTest(filepath.Join(t.TempDir(), "platform_sources.db"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			reader := testStatus(db)
+			loc := time.FixedZone("UTC+8", 8*3600)
+			now := time.Date(2026, 8, 12, 0, 30, 0, 0, loc)
+			midnight := statstime.StartOfDay(now)
+			for _, source := range tc.sources {
+				seedLedger(t, db,
+					ledgertest.Event{
+						CreatedAt: midnight.Add(-time.Second).UTC(), Source: source,
+						Status: tokens.TokenLedgerStatusCancelled, InputTokens: 5 * tc.units,
+					},
+					ledgertest.Event{
+						CreatedAt: now.Add(-time.Minute).UTC(), Source: source,
+						Status:      tokens.TokenLedgerStatusFailed,
+						InputTokens: 10 * tc.units, OutputTokens: 20 * tc.units,
+						CacheReadTokens: 30 * tc.units, CacheWriteTokens: 40 * tc.units,
+					},
+				)
+			}
+			got, err := reader.PlatformStatus(context.Background(), statusapi.Query{
+				UTCOffsetMinutes: new(8 * 60), Now: now.UTC(),
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			wantTotal := int64(len(tc.sources)) * 105 * tc.units
+			wantToday := int64(len(tc.sources)) * 100 * tc.units
+			if got.CumulativeTokens == nil || *got.CumulativeTokens != wantTotal {
+				t.Fatalf("cumulative=%v want %d", got.CumulativeTokens, wantTotal)
+			}
+			if got.TodayTokens == nil || *got.TodayTokens != wantToday {
+				t.Fatalf("today=%v want %d", got.TodayTokens, wantToday)
+			}
+			global, err := New(db).GlobalTokenStats(context.Background(), GlobalTokenStatsQuery{
+				Window: TokenStatsWindowAll, UTCOffsetMinutes: new(8 * 60), Now: now.UTC(),
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if *got.CumulativeTokens != global.KPI.Total {
+				t.Fatalf("platform total=%d global total=%d", *got.CumulativeTokens, global.KPI.Total)
+			}
+		})
 	}
 }

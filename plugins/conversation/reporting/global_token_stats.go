@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/cocofhu/grasp/plugins/conversation/api/statstime"
 	pricingconfig "github.com/cocofhu/grasp/plugins/identity/installation/api/pricing"
 	"github.com/cocofhu/grasp/plugins/identity/usage/api/tokens"
 )
@@ -159,7 +160,7 @@ func (s *Service) GlobalTokenStats(ctx context.Context, q GlobalTokenStatsQuery)
 	ctx, cancel := context.WithTimeout(ctx, tokenStatsTimeout)
 	defer cancel()
 
-	loc, tzLabel, err := resolveTokenStatsLocation(q.Timezone, q.UTCOffsetMinutes)
+	loc, tzLabel, err := statstime.Location(q.Timezone, q.UTCOffsetMinutes)
 	if err != nil {
 		return GlobalTokenStatsResult{}, err
 	}
@@ -401,7 +402,7 @@ func buildWindowSlice(nowLocal time.Time, spec tokenStatsWindowSpec) windowSlice
 		return windowSlice{end: nowLocal, hasStart: false}
 	}
 	// Inclusive local-day window: today and the previous (days-1) local days.
-	startDay := truncateLocalDay(nowLocal).AddDate(0, 0, -(spec.days - 1))
+	startDay := statstime.StartOfDay(nowLocal).AddDate(0, 0, -(spec.days - 1))
 	return windowSlice{start: startDay, end: nowLocal, hasStart: true}
 }
 
@@ -418,7 +419,7 @@ func buildPrevWindowSlice(cur windowSlice, spec tokenStatsWindowSpec) windowSlic
 		return windowSlice{hasStart: false}
 	}
 	prevEnd := cur.start.Add(-time.Nanosecond)
-	prevStart := truncateLocalDay(prevEnd).AddDate(0, 0, -(spec.days - 1))
+	prevStart := statstime.StartOfDay(prevEnd).AddDate(0, 0, -(spec.days - 1))
 	return windowSlice{start: prevStart, end: prevEnd, hasStart: true}
 }
 

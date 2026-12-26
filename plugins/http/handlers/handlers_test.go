@@ -35,6 +35,7 @@ import (
 	"github.com/cocofhu/grasp/plugins/agent/modelconfig/api/modelrouting"
 	"github.com/cocofhu/grasp/plugins/agent/onboarding"
 	"github.com/cocofhu/grasp/plugins/artifact"
+	"github.com/cocofhu/grasp/plugins/conversation/platformstatus"
 	turnqueue "github.com/cocofhu/grasp/plugins/conversation/queue"
 	conversation "github.com/cocofhu/grasp/plugins/conversation/records/api/storage"
 	"github.com/cocofhu/grasp/plugins/conversation/reporting"
@@ -48,6 +49,7 @@ import (
 	installationapi "github.com/cocofhu/grasp/plugins/identity/installation/api"
 	config "github.com/cocofhu/grasp/plugins/identity/settings"
 	"github.com/cocofhu/grasp/plugins/identity/share"
+	ledgerqueries "github.com/cocofhu/grasp/plugins/identity/usage/api/queries"
 	"github.com/cocofhu/grasp/plugins/identity/usage/ledgertest"
 	mcp "github.com/cocofhu/grasp/plugins/mcp/host"
 	"github.com/cocofhu/grasp/plugins/mcp/host/mcptest"
@@ -173,7 +175,6 @@ func newHarness(t *testing.T, options ...sessiontest.Chatter) *harness {
 		Agents:         skills,
 		AgentWorkspace: skills,
 		SharedAgent:    sharedAgent,
-		Dash:           reporting.NewDashboard(db, conversation.PlatformCounter(sessionRecords, turnqueue.NewPendingStore(db).StartedSessionIDs)),
 		Sbx:            sbx,
 		MCP:            host,
 
@@ -185,8 +186,10 @@ func newHarness(t *testing.T, options ...sessiontest.Chatter) *harness {
 		WebEnabled:    true,
 		PreviewExpose: exposePolicy,
 	}
+	var routes router.RouteInputs
+	routes.Conversation.PlatformStatus = platformstatus.New(ledgerqueries.ReaderFor(db), conversation.PlatformCounter(sessionRecords, turnqueue.NewPendingStore(db).StartedSessionIDs))
 	hn := &harness{
-		r: router.RouteInputs{}.Router(h, nil), h: h, db: db, host: host,
+		r: routes.Router(h, nil), h: h, db: db, host: host,
 		agents: skills, sharedAgent: sharedAgent,
 		payloadRoot: filepath.Join(dbDir, "payloads"), fg: fg, mgr: mgr,
 		onboardingCredentials: onboardingCredentials, onboardingRepositories: onboardingRepositories,
