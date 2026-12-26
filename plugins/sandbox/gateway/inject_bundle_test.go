@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"compress/gzip"
 	"context"
+	"encoding/json"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -13,6 +14,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/cocofhu/grasp/link"
 	hostingapi "github.com/cocofhu/grasp/plugins/code-hosting/api"
 )
 
@@ -63,14 +65,10 @@ func TestBundleStoreAuth(t *testing.T) {
 		t.Fatalf("get = %q err=%v", data, err)
 	}
 
-	mux := http.NewServeMux()
-	mux.HandleFunc("/sandbox-inject/", func(w http.ResponseWriter, r *http.Request) {
-		BundleHandler{Store: s}.ServeHTTP(w, r, strings.TrimPrefix(r.URL.Path, "/sandbox-inject/"))
-	})
-	srv := httptest.NewServer(mux)
+	srv := httptest.NewServer(BundleHandler{Store: s})
 	t.Cleanup(srv.Close)
 
-	req, _ := http.NewRequest(http.MethodGet, srv.URL+"/sandbox-inject/"+id+".tgz", nil)
+	req, _ := http.NewRequest(http.MethodGet, srv.URL+link.BootReadPath+id, nil)
 	req.Header.Set("Authorization", "Bearer "+token)
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
@@ -86,16 +84,35 @@ func TestBundleStoreAuth(t *testing.T) {
 	}
 }
 
-func TestManagerCreateUsesSANDBOXInject(t *testing.T) {
+func createBatch(t *testing.T, req map[string]any, roles ...string) link.Bootstrap {
+	t.Helper()
+	var b link.Bootstrap
+	raw, err := json.Marshal(req["bootstrap"])
+	if err != nil || json.Unmarshal(raw, &b) != nil || b.Grant == "" || b.Token == "" || len(b.Files) != len(roles) {
+		t.Fatal("incomplete batch")
+	}
+	for i, role := range roles {
+		f := b.Files[i]
+		if f.Role != role || len(f.Digest) != 64 || f.Size <= 0 || (role == link.BootConfig && f.Destination != "/root/.cursor") {
+			t.Fatalf("wrong batch file %d", i)
+		}
+	}
+	env, _ := json.Marshal(req["env"])
+	if strings.Contains(string(env), b.Token) || strings.Contains(string(env), "GRASP_RUNTIME_URL") || strings.Contains(string(env), "SANDBOX_INJECT") {
+		t.Fatal("leaked bootstrap into guest environment")
+	}
+	return b
+}
+
+func TestManagerCreateUsesBootstrapBatch(t *testing.T) {
 
 	gw, fg := newInlineGW(t)
 	store := testBundles(t, "grasp-sb-inj")
 	m := NewManager(gw, ManagerOptions{
-		InstallationID:  testInstallationID,
-		WorkspaceDir:    "/root/workspace",
-		SyncConfigHome:  false, // no SSH; inject only
-		InjectStore:     store,
-		InjectAdvertise: func() string { return "http://api.example.com" },
+		InstallationID: testInstallationID,
+		WorkspaceDir:   "/root/workspace",
+		SyncConfigHome: false, // no SSH; inject only
+		InjectStore:    store,
 	})
 
 	home := t.TempDir()
@@ -123,17 +140,7 @@ func TestManagerCreateUsesSANDBOXInject(t *testing.T) {
 	if env == nil {
 		t.Fatalf("create missing env: %+v", fg.lastCreate)
 	}
-	inj, _ := env["SANDBOX_INJECT"].(string)
-	if !strings.Contains(inj, "http://api.example.com/sandbox-inject/") || !strings.Contains(inj, ".tgz|/root/.cursor") {
-		t.Fatalf("SANDBOX_INJECT=%q", inj)
-	}
-	if parts := strings.Split(inj, ","); len(parts) != 2 || !strings.HasSuffix(parts[0], "|"+SSHInjectStagingDir) {
-		t.Fatalf("want the empty Git catalog then ConfigHome, got %q", inj)
-	}
-	hdr, _ := env["SANDBOX_INJECT_HEADERS"].(string)
-	if !strings.HasPrefix(hdr, "Authorization: Bearer ") {
-		t.Fatalf("SANDBOX_INJECT_HEADERS=%q", hdr)
-	}
+	createBatch(t, fg.lastCreate, link.BootGit, link.BootConfig)
 	if _, ok := env["GITHUB_TOKEN"]; ok {
 		t.Fatalf("env Git tokens must not reach the sandbox: %+v", env)
 	}
@@ -146,9 +153,9 @@ func TestManagerCreateUsesSANDBOXInject(t *testing.T) {
 	if _, ok := env["GIT_SSH_KNOWN_HOSTS"]; ok {
 		t.Fatal("GIT_SSH_KNOWN_HOSTS must not appear in create env")
 	}
-	// The gateway request carries the entire input set in Env.
+	// No second configuration channel is needed.
 	if cfg, _ := fg.lastCreate["config"].(map[string]any); cfg != nil {
-		t.Fatalf("expected no gateway config inject when SANDBOX_INJECT used, got %+v", cfg)
+		t.Fatalf("expected no gateway config inject with a bootstrap batch, got %+v", cfg)
 	}
 }
 
@@ -157,11 +164,10 @@ func TestManagerCreateGitCatalogAndConfigMultiInject(t *testing.T) {
 	gw, fg := newInlineGW(t)
 	store := testBundles(t, "grasp-sb-ssh")
 	m := NewManager(gw, ManagerOptions{
-		InstallationID:  testInstallationID,
-		WorkspaceDir:    "/root/workspace",
-		SyncConfigHome:  false,
-		InjectStore:     store,
-		InjectAdvertise: func() string { return "http://api.example.com" },
+		InstallationID: testInstallationID,
+		WorkspaceDir:   "/root/workspace",
+		SyncConfigHome: false,
+		InjectStore:    store,
 	})
 
 	home := t.TempDir()
@@ -183,25 +189,11 @@ func TestManagerCreateGitCatalogAndConfigMultiInject(t *testing.T) {
 		t.Fatalf("Create: %v", err)
 	}
 	env, _ := fg.lastCreate["env"].(map[string]any)
-	inj, _ := env["SANDBOX_INJECT"].(string)
-	parts := strings.Split(inj, ",")
-	if len(parts) != 2 {
-		t.Fatalf("want Git catalog+ConfigHome two parts, got %q", inj)
-	}
-	if !strings.HasSuffix(parts[0], "|/tmp/grasp-ssh-inject") {
-		t.Fatalf("Git catalog staging first: %q", parts[0])
-	}
-	if !strings.HasSuffix(parts[1], "|/root/.cursor") {
-		t.Fatalf("ConfigHome second: %q", parts[1])
-	}
+	createBatch(t, fg.lastCreate, link.BootGit, link.BootConfig)
 	if _, ok := env["GITHUB_TOKEN"]; ok {
 		t.Fatalf("env Git tokens must not reach the sandbox: %+v", env)
 	}
 	if _, ok := env["GITLAB_TOKEN"]; ok {
 		t.Fatalf("env Git tokens must not reach the sandbox: %+v", env)
-	}
-	hdr, _ := env["SANDBOX_INJECT_HEADERS"].(string)
-	if !strings.HasPrefix(hdr, "Authorization: Bearer ") {
-		t.Fatalf("headers=%q", hdr)
 	}
 }

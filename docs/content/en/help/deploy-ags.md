@@ -198,6 +198,7 @@ SBGW_REDIS_URL=redis://redis.example.internal:6379/0
 SBGW_STATE_KEY=replace-with-base64-encoded-32-byte-key
 GRASP_RUNNER_SECRET=replace-with-random-32-byte-secret
 GRASP_RUNNER_SERVERS=https://grasp.example.com
+SBGW_BOOTSTRAP_URL=https://pool.example.com
 GRASP_SECRETS_KEY=<stable-encryption-key>
 GRASP_PUBLIC_ADVERTISE=https://grasp.example.com
 GRASP_MCP_ADVERTISE=https://grasp-callback.example.com
@@ -206,7 +207,8 @@ GRASP_MCP_ADVERTISE=https://grasp-callback.example.com
 Use a Redis instance reachable from the gateway. Generate a dedicated state key once per pool with `openssl rand -base64 32` and keep a separate backup. All gateway replicas in a pool must use the same key, Redis URL and PostgreSQL database. Compose sets `SBGW_DB_DSN` for the gateway. Set it explicitly for a standalone deployment.
 
 - `E2B_API_KEY` holds the AGS API key used by the gateway.
-- `GRASP_MCP_ADVERTISE` must be an internet-reachable HTTPS URL exposing only `/mcp/`, `/sandbox-inject/`, and `GET /embed-api/origin/<sessionId>`; see [E2B deployment boundary](/en/help/deploy-e2b/#boundary).
+- Use `SBGW_BOOTSTRAP_URL` for the pool HTTPS origin. Forward only `/bootstrap/` to the Gateway download listener on port 8091. Restrict Server port 8092 and Gateway control port 8090 to private traffic.
+- `GRASP_MCP_ADVERTISE` must be an internet-reachable HTTPS URL exposing only `/mcp/` and `GET /embed-api/origin/<sessionId>`; see [E2B deployment boundary](/en/help/deploy-e2b/#boundary).
 - You can alternatively supply `E2B_DIALECT=tencent-ags` and `E2B_API_URL=https://api.ap-guangzhou.tencentags.com` via environment variables, which take precedence over YAML.
 
 Start the stack and issue an installation code:

@@ -12,12 +12,12 @@
 
 镜像只提供**环境**（系统软件、Agent CLI、工具链、code-server、sshd）和启动器 `/grasp-bootstrap.sh`。
 Grasp 的逻辑——`startup.sh` 等脚本、`backend` 和 `web/`——打成**运行时包**，
-由 Grasp 服务端下发：
+由 Grasp 发布并经本池 Gateway 交付。
 
 - 构建：仓库根 `scripts/build-sandbox-runtime.sh [OUT_DIR]` 产出 `sandbox-runtime.tgz`（可复现，版本 = 内容 sha256）。
   服务端镜像在 `deploy/grasp/Dockerfile` 里构建并内置一份（`/app/sandbox-runtime/sandbox-runtime.tgz`，可用 `GRASP_SANDBOX_RUNTIME_BUNDLE` 改路径）；
   本地开发 `./start.sh dev` 自动构建到 `.devdata/sandbox-runtime/`，改了逻辑后 `./start.sh runtime` 重建，服务端 30 秒内自动加载。
-- 新沙箱：Grasp 创建时传 `GRASP_RUNTIME_URL`（与 `SANDBOX_INJECT` 共用 `SANDBOX_INJECT_HEADERS` 里的 Bearer 令牌）。
+- 新沙箱：本池 Gateway 下发 `GRASP_RUNTIME_URL` 和仅限本次引导的 `SANDBOX_INJECT_HEADERS`。
   容器入口 `grasp-bootstrap.sh fetch` 下载、校验并安装到 `/opt/grasp-runtime/<version>`，切换 `current` 软链后 exec `current/scripts/startup.sh`。
   `/usr/local/bin/backend`、`*.sh` 和 `/usr/local/share/backend` 都是指向 `current` 的软链。
   **没有 `GRASP_RUNTIME_URL` 时容器直接失败退出**：镜像不能脱离 Grasp 单独运行。
@@ -239,44 +239,12 @@ E2B 沙箱是 Firecracker 虚拟机，主机按客户机碰过的每一页计占
 
 | 变量 | 默认值 | 作用 |
 | --- | --- | --- |
-| `SANDBOX_INJECT` | 空 | 逗号分隔 `src[\|dest]`；`src` 为容器内文件/目录/归档或 `http(s)://` URL，归档解压、其余复制到 `dest`；`dest` 省略默认 `$CONFIG_ROOT` |
-| `SANDBOX_INJECT_HEADERS` | 空 | 仅 URL 下载用：每行一个 HTTP 头（如 `Authorization: Bearer xxx`），经 `curl -K` 下发做远端鉴权；`GRASP_RUNTIME_URL` 也用它 |
-| `GRASP_RUNTIME_URL` | **必填** | 运行时包地址，容器入口 `grasp-bootstrap.sh fetch` 下载安装后才执行 `startup.sh`。见[镜像与运行时包](#镜像与运行时包) |
-
-见下方[契约注入](#契约注入)。
+| `SANDBOX_INJECT_HEADERS` | **必填** | 只含当前批次的 Bearer 头，进入 Runtime 前清除 |
+| `GRASP_RUNTIME_URL` | **必填** | 本池 Gateway 引导清单地址，包含实例和清单 SHA-256 |
 
 ## 契约注入
 
-业务方常需在 agent/IDE 起来**之前**把配置注入沙箱（如 `mcp.json`、`rules/`、`skills/` 或密钥文件）。
-`startup.sh` 在 **backend / code-server / SSH / noVNC 等服务启动之前**提供两种注入方式：
-
-- **声明式** `SANDBOX_INJECT`：逗号分隔，每项 `src[|dest]`
-  - `src`：容器内已存在的文件/目录/归档（bind-mount 或 `docker cp` 进来），或 `http(s)://` URL；
-  - 归档（`.tar` / `.tar.gz` / `.tgz` / `.tar.bz2` / `.tar.xz` / `.zip`）**解压**到 `dest`，其余**复制**到 `dest`；
-  - `dest` 省略时默认 `$CONFIG_ROOT`（随 `AGENT_PROVIDER` 取 `/root/.cursor` `/.claude` `/.codebuddy` `/.trae` `/.codex`）。
-
-```bash
-# 把已就位的目录复制进配置根，并从 URL 下载一个 tgz 解压到工作区
--e SANDBOX_INJECT="/mnt/inject/.cursor,https://example.com/seed.tgz|/root/workspace"
-```
-
-- **钩子式** `/root/.sandbox/init.d/*.sh`：把可执行/可读脚本放进该目录，按文件名排序在服务启动前依次 `source` 执行（任意自定义就位逻辑）。
-
-### 鉴权
-
-`SANDBOX_INJECT` 本身**不是运行时接口、不单独鉴权**：它是启动期一次性从环境变量/已挂载文件消费的，能否设置该 env、能否 bind-mount / `docker cp` 文件，取决于**谁有权拉起沙箱**（网关/平台），授权是隐式的。
-
-只有 `src` 为 `http(s)://` 远端且需要凭据时才涉及鉴权：
-
-- 首选**预签名 URL**（凭据在 query 里，天然带鉴权，无需额外配置）；
-- 或设 `SANDBOX_INJECT_HEADERS`（每行一个 HTTP 头）为 URL 下载附带鉴权头。经 `curl -K` 配置文件下发，**不会出现在进程参数（`ps`）里**；日志打印时也隐去 URL 的 query，避免泄露 token。
-
-```bash
--e SANDBOX_INJECT="https://registry.example.com/seed.tgz|/root/.cursor" \
--e SANDBOX_INJECT_HEADERS="Authorization: Bearer ${MY_TOKEN}"
-```
-
-本地文件/目录/归档（bind-mount 或 `docker cp`）不需要任何鉴权。
+镜像级别 4 使用独立的启动入口。启动器只向清单同源的 Gateway 请求各包，不跟随重定向。首次创建和冷恢复先临时存放 Git、可选配置和运行包，验证全部文件与运行版本后才安装配置并切换 `current`。失败时不执行启动脚本。普通启动优先使用已验证的本地运行包。`/root/.sandbox/init.d/*.sh` 钩子在安装完成后按文件名顺序执行。
 
 ## 协议
 

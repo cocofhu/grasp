@@ -133,6 +133,7 @@ func hostPortOf(addr string) (string, int) {
 // GWCreateRequest is the POST /api/v1/sandboxes body. It has no image: the
 // gateway resolves its default image or the named Profile.
 type GWCreateRequest struct {
+	Bootstrap *link.Bootstrap `json:"bootstrap,omitempty"`
 	// PoolID is a Server-side decision. Only the resolved binding is sent.
 	PoolID       string            `json:"-"`
 	Profile      string            `json:"profile,omitempty"`
@@ -310,12 +311,10 @@ func (g *GatewayClient) Start(ctx context.Context, id string) error {
 }
 
 // GWStartOptions refreshes one stopped sandbox's bootstrap inputs without
-// creating a replacement. BootstrapScript migrates existing Docker containers;
-// RuntimeURL/Headers also let Kubernetes cold starts fetch a fresh bundle.
+// changing its workspace or resource layout.
 type GWStartOptions struct {
 	BootstrapScript string            `json:"bootstrapScript"`
-	RuntimeURL      string            `json:"runtimeUrl"`
-	RuntimeHeaders  string            `json:"runtimeHeaders"`
+	Bootstrap       *link.Bootstrap   `json:"bootstrap,omitempty"`
 	RestoreEnv      map[string]string `json:"restoreEnv,omitempty"`
 	ReplaceEnvKeys  []string          `json:"replaceEnvKeys,omitempty"`
 }

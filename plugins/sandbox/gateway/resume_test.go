@@ -89,7 +89,7 @@ func checkContainerResume(t *testing.T, fail bool) {
 	defer srv.Close()
 	path := filepath.Join(t.TempDir(), "rt.tgz")
 	data := writeRuntime(t, path, testVersion('a'), 2)
-	mgr := NewManager(fixtureRunnerClient(srv.URL, ""), ManagerOptions{InstallationID: testInstallationID, Runtime: NewRuntimeBundle(path), InjectStore: store, InjectAdvertise: func() string { return "http://server" }, CreateTimeout: time.Second})
+	mgr := NewManager(fixtureRunnerClient(srv.URL, ""), ManagerOptions{InstallationID: testInstallationID, Runtime: NewRuntimeBundle(path), InjectStore: store, CreateTimeout: time.Second})
 	sb, err := mgr.Resume(context.Background(), localID("original-id"))
 	if (err != nil) != fail {
 		t.Fatalf("resume=%+v %v", sb, err)
@@ -103,8 +103,11 @@ func checkContainerResume(t *testing.T, fail bool) {
 	if !strings.Contains(opts.BootstrapScript, "fixture bootstrap") {
 		t.Fatal("container bootstrap was not included")
 	}
-	id := strings.TrimSuffix(strings.TrimPrefix(opts.RuntimeURL, "http://server/sandbox-inject/"), ".tgz")
-	bundle, err := store.Read(t.Context(), id, strings.TrimPrefix(opts.RuntimeHeaders, "Authorization: Bearer "))
+	input := opts.Bootstrap
+	if input == nil || len(input.Files) != 1 || input.Files[0].Role != "runtime" {
+		t.Fatal("bad resume inputs")
+	}
+	bundle, err := store.Read(t.Context(), input.Grant+"."+input.Files[0].Digest, input.Token)
 	if err != nil || string(bundle) != string(data) {
 		t.Fatal("resume URL did not publish the runtime bundle")
 	}

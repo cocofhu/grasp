@@ -21,7 +21,7 @@ import (
 
 func TestStartRejectsMalformedOrOversizedPreparation(t *testing.T) {
 	r, _, _ := testRouter(t, nil)
-	for _, body := range []string{"{", `{"restoreEnv":{"TOKEN":1}}`, `{"replaceEnvKeys":"TOKEN"}`, `{"bootstrapScript":"` + strings.Repeat("x", 256<<10) + `"}`} {
+	for _, body := range []string{"{", `{"runtimeUrl":"http://server"}`, `{"restoreEnv":{"TOKEN":1}}`, `{"replaceEnvKeys":"TOKEN"}`, `{"bootstrapScript":"` + strings.Repeat("x", 256<<10) + `"}`} {
 		w := httptest.NewRecorder()
 		r.ServeHTTP(w, httptest.NewRequest(http.MethodPost, "/api/v1/sandboxes/resident/start", bytes.NewBufferString(body)))
 		if w.Code != http.StatusBadRequest {
@@ -64,11 +64,11 @@ func TestColdStartAPIRefreshesEnvironmentAndExposesOnlyKeysAndOriginalWorkspace(
 	path := "/api/v1/sandboxes/" + created.ID
 	decode(request(http.MethodGet, path, "", http.StatusOK), []string{"OLD_TOKEN", "SSH_KEY"})
 	request(http.MethodPost, path+"/stop", `{"backupKeep":1}`, http.StatusOK)
-	request(http.MethodPost, path+"/start", `{"replaceEnvKeys":["OLD_TOKEN"],"restoreEnv":{"NEW_TOKEN":"new-credential","SANDBOX_INJECT":"fresh-config-grant"}}`, http.StatusOK)
+	request(http.MethodPost, path+"/start", `{"replaceEnvKeys":["OLD_TOKEN"],"restoreEnv":{"NEW_TOKEN":"new-credential","PROJECT_INPUT":"fresh-config-grant"}}`, http.StatusOK)
 	waitRunning(t, svc, created.ID)
-	decode(request(http.MethodGet, path, "", http.StatusOK), []string{"NEW_TOKEN", "SANDBOX_INJECT", "SSH_KEY"})
+	decode(request(http.MethodGet, path, "", http.StatusOK), []string{"NEW_TOKEN", "PROJECT_INPUT", "SSH_KEY"})
 	spec := drv.LastCreate()
-	if spec.Env["NEW_TOKEN"] != "new-credential" || spec.Env["SSH_KEY"] != "ssh-credential" || spec.Env["SANDBOX_INJECT"] != "fresh-config-grant" || spec.Env["OLD_TOKEN"] != "" || spec.WorkspaceDir != "/original/workspace" {
+	if spec.Env["NEW_TOKEN"] != "new-credential" || spec.Env["SSH_KEY"] != "ssh-credential" || spec.Env["PROJECT_INPUT"] != "fresh-config-grant" || spec.Env["OLD_TOKEN"] != "" || spec.WorkspaceDir != "/original/workspace" {
 		t.Fatal("HTTP resume inputs did not reach the recreated workload")
 	}
 	// List uses the same safe restore metadata rather than returning Env itself.
@@ -81,7 +81,7 @@ func TestColdStartAPIRefreshesEnvironmentAndExposesOnlyKeysAndOriginalWorkspace(
 	}
 	w.Body.Reset()
 	_, _ = w.Body.Write(list.Sandboxes[0])
-	decode(w, []string{"NEW_TOKEN", "SANDBOX_INJECT", "SSH_KEY"})
+	decode(w, []string{"NEW_TOKEN", "PROJECT_INPUT", "SSH_KEY"})
 	if status, err := drv.Status(t.Context(), created.ID); err != nil || status != driver.StatusRunning {
 		t.Fatalf("restored workload is unavailable: %s %v", status, err)
 	}

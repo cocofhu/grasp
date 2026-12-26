@@ -5,8 +5,7 @@
 #   docker build --build-arg AGENT_PROVIDERS=cursor -t universal-sandbox:local .
 #   docker build --build-arg AGENT_PROVIDERS=gemini -t sandbox:gemini .
 #   docker build --build-arg AGENT_INSTALL_CMD='npm i -g <pkg>' -t sandbox:custom .
-# 镜像只含运行环境；Grasp 运行时包由服务端下发，启动时必须提供 GRASP_RUNTIME_URL
-# （鉴权头走 SANDBOX_INJECT_HEADERS），见 scripts/grasp-bootstrap.sh。
+# The pool Gateway supplies the manifest URL and ticket for grasp-bootstrap.sh.
 # Runner 启动容器并注入 Runtime 连接信息。会话与 IDE 通过本地套接字提供服务。
 # 不需要内置 Docker：docker run -e SKIP_INNER_DOCKER=1 ...
 
@@ -304,7 +303,7 @@ RUN mkdir /var/run/sshd && \
 RUN npm install -g chrome-devtools-mcp@1.14.0
 
 # Grasp 运行时（backend/ACP 桥接 与 startup.sh 等脚本）不打进镜像：
-# 由 Grasp 服务端下发运行时包（scripts/build-sandbox-runtime.sh 构建），
+# The pool Gateway delivers the bundle built by scripts/build-sandbox-runtime.sh.
 # grasp-bootstrap.sh 安装到 /opt/grasp-runtime/<version> 并切换 current。
 # 固定路径（/usr/local/bin、/usr/local/share）为指向 current 的软链。
 # IMAGE_LEVEL：镜像提供的能力级别，运行时包 MANIFEST 的 min_image 必须 ≤ 它。

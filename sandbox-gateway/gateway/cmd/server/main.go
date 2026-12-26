@@ -16,6 +16,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/rs/zerolog/log"
 	"sandbox-gateway/internal/api"
 	"sandbox-gateway/internal/cluster"
 	"sandbox-gateway/internal/config"
@@ -27,8 +28,6 @@ import (
 	"sandbox-gateway/internal/logging"
 	"sandbox-gateway/internal/service"
 	"sandbox-gateway/internal/store"
-
-	"github.com/rs/zerolog/log"
 )
 
 // A Docker daemon only knows its own containers. A second daemon could
@@ -96,6 +95,14 @@ func main() {
 }
 
 func runGateway(parent context.Context, cfg *config.Config, pool service.Pool, addr string) error {
+	delivery, err := service.NewDelivery(os.Getenv("SBGW_BOOTSTRAP_URL"), os.Getenv("SBGW_BOOTSTRAP_SOURCE"))
+	if err != nil {
+		return fmt.Errorf("SBGW_BOOTSTRAP_URL and SBGW_BOOTSTRAP_SOURCE: %w", err)
+	}
+	guestAddr := os.Getenv("SBGW_BOOTSTRAP_ADDR")
+	if guestAddr == "" {
+		return errors.New("SBGW_BOOTSTRAP_ADDR is required")
+	}
 	db, err := database.Open(cfg.Database)
 	if err != nil {
 		return fmt.Errorf("open database: %w", err)
@@ -141,6 +148,7 @@ func runGateway(parent context.Context, cfg *config.Config, pool service.Pool, a
 		shared.StartMaintenance()
 	}
 	svc := service.New(drv, st, service.Config{
+		Delivery:         delivery,
 		Pool:             pool,
 		Image:            cfg.DefaultImage(),
 		FinalizeTimeout:  cfg.FinalizeTimeout(),
@@ -174,10 +182,7 @@ func runGateway(parent context.Context, cfg *config.Config, pool service.Pool, a
 		background.Go(func() { svc.RunOrphanGC(ctx) })
 	}
 	router := api.NewControlRouter(api.NewHandler(svc), cfg)
-	listener, err := net.Listen("tcp", addr)
-	if err == nil {
-		err = serveControl(ctx, listener, controlHandler(ctx, svc.Ready, router))
-	}
+	err = servePool(ctx, addr, guestAddr, controlHandler(ctx, svc.Ready, router), http.HandlerFunc(svc.BootstrapHandler))
 	stop()
 	background.Wait()
 	drain, cancel := context.WithTimeout(context.Background(), 12*time.Second)
@@ -186,6 +191,26 @@ func runGateway(parent context.Context, cfg *config.Config, pool service.Pool, a
 		log.Warn().Err(e).Msg("gateway drained with unfinished provisioning")
 	}
 	return err
+}
+
+func servePool(ctx context.Context, controlAddr, guestAddr string, control, download http.Handler) error {
+	listener, err := net.Listen("tcp", controlAddr)
+	if err != nil {
+		return err
+	}
+	guest, err := net.Listen("tcp", guestAddr)
+	if err != nil {
+		_ = listener.Close()
+		return err
+	}
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	done := make(chan error, 2)
+	go func() { done <- serveControl(ctx, listener, control) }()
+	go func() { done <- serveControl(ctx, guest, download) }()
+	first := <-done
+	cancel()
+	return errors.Join(first, <-done)
 }
 
 func controlHandler(lifetime context.Context, ready func(context.Context) error, router http.Handler) http.Handler {

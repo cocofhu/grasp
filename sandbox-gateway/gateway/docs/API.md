@@ -65,9 +65,7 @@ Example body with a pool binding
   },
   "config": {
     "configRoot": "/root/.cursor",
-    "hostPath": "/host/agent-config",
-    "bundleUrl": "https://.../config.tar.gz",
-    "headers": "Authorization: Bearer <token>"
+    "hostPath": "/host/agent-config"
   }
 }
 ```
@@ -90,9 +88,12 @@ Example body with a pool binding
   - `diskGi` — data PVC size in GiB (kubernetes only; docker ignores)
   - omit or `0` → selected backend `resources.default`, or the selected E2B template
   - Docker/K8s values above backend `resources.max.cpuCores/memoryMB/diskGi` → `400`; E2B mismatches → `400`
-- `config` seeds rules/skills/mcp before services start. Use `hostPath` for the
-  Docker driver (same-host bind-mount) or `bundleUrl` (+ optional `headers`)
-  which is translated to the image's `SANDBOX_INJECT` contract.
+- `config.hostPath` is an optional Docker-only host mount.
+- `bootstrap` is a control-only batch. It carries `grant`, `token`, `until`
+  (RFC3339) and ordered `files`. Each file pins `role`, `sha256` and `size`.
+  A full batch has Git, optional config with an absolute `destination`, then
+  Runtime. A retained workload receives only Runtime. The Gateway supplies
+  the URL and guest ticket. These values cannot be set through `env`.
 - `mounts` is docker-only.
 
 Response `202 Accepted` as soon as the control-plane record is persisted.
@@ -101,11 +102,9 @@ and session readiness finalize run in the background — poll `GET /sandboxes/:i
 until `status` is `running` or `error`. Do not treat a slow PVC as an HTTP
 timeout on this POST.
 
-`config.hostPath` is **docker-only** (same-host bind-mount). Against a remote
-kubernetes gateway it is ignored; use `config.bundleUrl` (+ optional `headers`)
-so the image pulls the seed archive via `SANDBOX_INJECT`.
-
-Response body (initial `status` is usually `creating`):
+The separate download listener accepts only GET on the ticket's exact
+`/bootstrap/<id>/<full|resume>/<manifest-sha256>` and its
+`/<role>/<sha256>` children. Neither listener proxies arbitrary addresses.
 
 ```json
 {
@@ -114,7 +113,7 @@ Response body (initial `status` is usually `creating`):
   "status": "creating",
   "image": "universal-sandbox:local",
   "workspaceDir": "/root/workspace",
-  "envKeys": ["ACP_BRIDGE_PASSWORD", "AGENT_PROVIDER", "GIT_REPOS", "ROOT_PASSWORD", "SANDBOX_INJECT", "SANDBOX_INJECT_HEADERS"],
+  "envKeys": ["ACP_BRIDGE_PASSWORD", "AGENT_PROVIDER", "GIT_REPOS", "ROOT_PASSWORD", "GRASP_RUNTIME_URL", "SANDBOX_INJECT_HEADERS"],
   "resources": {"cpuCores": 2, "memoryMB": 4096, "diskGi": 160},
   "runtimeBinding": "<allocation binding>"
 }
@@ -193,14 +192,16 @@ Start accepts an optional JSON body, limited to 256 KiB:
 
 ```json
 {
-  "runtimeUrl": "https://grasp.example/runtime/bundle.tgz",
-  "runtimeHeaders": "Authorization: Bearer <fresh-grant>",
-  "replaceEnvKeys": ["OLD_TOOL_TOKEN", "AGENT_PROVIDER", "SANDBOX_INJECT", "SANDBOX_INJECT_HEADERS"],
-  "restoreEnv": {
-    "AGENT_PROVIDER": "codex",
-    "SANDBOX_INJECT": "https://grasp.example/config/fresh.tgz|/root/.codex",
-    "SANDBOX_INJECT_HEADERS": "Authorization: Bearer <fresh-grant>"
-  }
+  "bootstrap": {
+    "grant": "<owner>.<nonce>", "token": "<reader capability>", "until": "<RFC3339>",
+    "files": [
+      {"role": "git", "sha256": "<git digest>", "size": 120},
+      {"role": "config", "destination": "/root/.codex", "sha256": "<config digest>", "size": 450},
+      {"role": "runtime", "sha256": "<runtime digest>", "size": 8000000}
+    ]
+  },
+  "replaceEnvKeys": ["OLD_TOOL_TOKEN", "AGENT_PROVIDER"],
+  "restoreEnv": {"AGENT_PROVIDER": "codex"}
 }
 ```
 
@@ -213,10 +214,10 @@ path. `restoreEnv.WORKSPACE_DIR`, if supplied, must match the saved path.
 
 The environment update and accepted creation intent are saved together before
 the new workload starts. The original image, resources, mounts and host
-config bindings remain unchanged. Old URL-based `config` injection is cleared
-when fresh inputs are supplied so expired grants cannot overwrite the new
-injection. Values in `restoreEnv` take precedence over runtime URL and header settings. E2B snapshot
-resume and other retained workloads ignore this cold recreation patch.
+config bindings remain unchanged. A retained Docker container receives its
+updated `bootstrapScript` and guest ticket in a root-only file. Kubernetes
+uses the workload Secret. E2B snapshot resume skips the cold patch and
+retires the original download ticket.
 
 The response is `200 {"status":"starting"}`. Poll the sandbox until `running`
 or `error`; for cold recreation, Grasp must restore the saved files before

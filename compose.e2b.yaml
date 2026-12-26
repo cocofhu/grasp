@@ -23,6 +23,9 @@ services:
       GRASP_RUNNER_ID: local
       GRASP_RUNNER_SERVERS: ${GRASP_RUNNER_SERVERS:?Set a TLS origin reachable from E2B guests}
       SBGW_CONTROL_ADDR: 127.0.0.1:8090
+      SBGW_BOOTSTRAP_ADDR: 127.0.0.1:8091
+      SBGW_BOOTSTRAP_URL: ${SBGW_BOOTSTRAP_URL:?Set a pool HTTPS origin reachable from E2B}
+      SBGW_BOOTSTRAP_SOURCE: http://127.0.0.1:8092
       SBGW_API_KEYS: ${GRASP_RUNNER_SECRET:?Set a strong Runner secret}
       SBGW_DRIVER: e2b
       SBGW_DB_DRIVER: postgres
@@ -53,6 +56,7 @@ services:
     network_mode: host
     environment:
       CONFIG_PATH: /etc/grasp/grasp.yaml
+      GRASP_BOOTSTRAP_ADDR: 127.0.0.1:8092
       GRASP_RUNNER_SECRET: ${GRASP_RUNNER_SECRET:?Set a strong Runner secret}
       GRASP_PORT: ${GRASP_PORT:-8080}
       GRASP_TRUSTED_PROXIES: ${GRASP_TRUSTED_PROXIES:-}

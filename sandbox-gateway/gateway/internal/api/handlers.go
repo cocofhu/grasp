@@ -9,14 +9,15 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/gin-gonic/gin"
+	"github.com/rs/zerolog/log"
 	"sandbox-gateway/internal/config"
 	"sandbox-gateway/internal/driver"
 	"sandbox-gateway/internal/models"
 	"sandbox-gateway/internal/service"
 	"sandbox-gateway/internal/store"
 
-	"github.com/gin-gonic/gin"
-	"github.com/rs/zerolog/log"
+	"github.com/cocofhu/grasp/link"
 )
 
 // Handler holds dependencies for the control-plane HTTP handlers.
@@ -32,8 +33,9 @@ func NewHandler(svc *service.SandboxService) *Handler {
 
 // createSandboxBody is the POST /sandboxes body.
 type createSandboxBody struct {
-	Profile string `json:"profile"`
-	Image   string `json:"image"`
+	Bootstrap *link.Bootstrap `json:"bootstrap"`
+	Profile   string          `json:"profile"`
+	Image     string          `json:"image"`
 	// Provider selects the agent CLI (e.g. "cursor", "claude_code", "opencode").
 	// The published image is one universal-sandbox; the gateway injects
 	// AGENT_PROVIDER. Ignored when Image is set explicitly.
@@ -57,8 +59,6 @@ type resourceRequest struct {
 type configInject struct {
 	ConfigRoot string `json:"configRoot"`
 	HostPath   string `json:"hostPath"`
-	BundleURL  string `json:"bundleUrl"`
-	Headers    string `json:"headers"`
 }
 
 // sandboxDTO is the API representation of a sandbox.
@@ -126,11 +126,10 @@ func (body createSandboxBody) serviceRequest() service.CreateRequest {
 		cfg = &driver.ConfigInject{
 			ConfigRoot: body.Config.ConfigRoot,
 			HostPath:   body.Config.HostPath,
-			BundleURL:  body.Config.BundleURL,
-			Headers:    body.Config.Headers,
 		}
 	}
 	create := service.CreateRequest{
+		Bootstrap:    body.Bootstrap,
 		Image:        body.Image,
 		Provider:     body.Provider,
 		Env:          body.Env,
@@ -150,8 +149,14 @@ func (body createSandboxBody) serviceRequest() service.CreateRequest {
 // Create handles POST /sandboxes.
 func (h *Handler) Create(c *gin.Context) {
 	var body createSandboxBody
-	if err := c.ShouldBindJSON(&body); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+	decoder := json.NewDecoder(c.Request.Body)
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&body); err != nil || decoder.Decode(new(any)) != io.EOF {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid create options"})
+		return
+	}
+	if reservedInputs(body.Env) || (body.Config != nil && body.Config.HostPath == "") {
+		c.AbortWithStatus(http.StatusBadRequest)
 		return
 	}
 	if body.Profile != "" {
@@ -172,7 +177,7 @@ func (h *Handler) Create(c *gin.Context) {
 		status := http.StatusInternalServerError
 		if errors.Is(err, store.ErrClosedReservation) || errors.Is(err, store.ErrDuplicateReservation) {
 			status = http.StatusConflict
-		} else if errors.Is(err, store.ErrInvalidLabel) || errors.Is(err, service.ErrWorkspaceDir) || isClientResourceError(err) {
+		} else if errors.Is(err, store.ErrInvalidLabel) || errors.Is(err, service.ErrWorkspaceDir) || errors.Is(err, service.ErrRestoreInputs) || isClientResourceError(err) {
 			status = http.StatusBadRequest
 			log.Warn().Err(err).Msg("create sandbox rejected")
 		} else {
@@ -270,15 +275,31 @@ func (h *Handler) Get(c *gin.Context) {
 	h.writeSandbox(c, http.StatusOK, sb)
 }
 
+// Only the Gateway may synthesize the guest download location and ticket.
+func reservedInputs(env map[string]string) bool {
+	for _, k := range []string{"GRASP_RUNTIME_URL", "SANDBOX_INJECT", "SANDBOX_INJECT_HEADERS", "GRASP_BOOT_ALLOCATION"} {
+		if _, ok := env[k]; ok {
+			return true
+		}
+	}
+	return false
+}
+
 // Start handles POST /sandboxes/:id/start.
 func (h *Handler) Start(c *gin.Context) {
 	var opts driver.StartOptions
 	if c.Request.ContentLength != 0 {
 		c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 256<<10)
-		if err := c.ShouldBindJSON(&opts); err != nil {
+		decoder := json.NewDecoder(c.Request.Body)
+		decoder.DisallowUnknownFields()
+		if err := decoder.Decode(&opts); err != nil || decoder.Decode(new(any)) != io.EOF {
 			c.JSON(http.StatusBadRequest, gin.H{"error": "invalid start options"})
 			return
 		}
+	}
+	if reservedInputs(opts.RestoreEnv) {
+		c.AbortWithStatus(http.StatusBadRequest)
+		return
 	}
 	if err := h.svc.StartPrepared(c.Request.Context(), c.Param("id"), opts); err != nil {
 		h.notFoundOr500(c, err)

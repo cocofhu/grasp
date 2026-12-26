@@ -12,6 +12,7 @@ type BundleGrant struct {
 
 // BundleSet contains one temporary grant and the references in input order.
 type BundleSet struct {
+	Until time.Time
 	Grant string
 	Token string `json:"-"`
 	Refs  []string

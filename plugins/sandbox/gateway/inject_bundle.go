@@ -13,6 +13,7 @@ import (
 
 	"github.com/rs/zerolog/log"
 
+	"github.com/cocofhu/grasp/link"
 	hostingapi "github.com/cocofhu/grasp/plugins/code-hosting/api"
 	sandboxrecords "github.com/cocofhu/grasp/plugins/sandbox/records/api/storage"
 )
@@ -25,15 +26,19 @@ type BundleHandler struct {
 	Store sandboxrecords.Bundles
 }
 
-// ServeHTTP serves GET /sandbox-inject/:id(.tgz) with Authorization: Bearer.
-func (s BundleHandler) ServeHTTP(w http.ResponseWriter, r *http.Request, idParam string) {
+// ServeHTTP is mounted only on the private bootstrap listener.
+func (s BundleHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	ref, ok := strings.CutPrefix(r.URL.Path, link.BootReadPath)
+	if !ok || ref == "" || strings.Contains(ref, "/") || r.URL.RawQuery != "" || r.URL.RawPath != "" {
+		http.NotFound(w, r)
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
 	if r.Method != http.MethodGet && r.Method != http.MethodHead {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
 	token := bearerToken(r.Header.Get("Authorization"))
-	ref := strings.TrimSuffix(strings.TrimSpace(idParam), ".tgz")
-	ref = strings.TrimSuffix(ref, ".tar.gz")
 	data, err := s.Store.Read(r.Context(), ref, token)
 	if err != nil {
 		http.Error(w, "unauthorized", http.StatusUnauthorized)
@@ -57,7 +62,7 @@ func bearerToken(h string) string {
 	return ""
 }
 
-// PackConfigHomeTarGz builds a .tar.gz of hostDir for SANDBOX_INJECT.
+// PackConfigHomeTarGz builds the configuration archive for a bootstrap grant.
 func PackConfigHomeTarGz(hostDir string) ([]byte, error) {
 	var buf bytes.Buffer
 	gz := gzip.NewWriter(&buf)

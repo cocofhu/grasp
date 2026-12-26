@@ -11,7 +11,7 @@ import (
 )
 
 // Driver is a thread-safe in-memory Driver. Create/Reinstall record Specs so
-// tests can assert env (e.g. SANDBOX_INJECT) and Config.
+// tests can assert the environment and Config.
 type Driver struct {
 	mu sync.Mutex
 

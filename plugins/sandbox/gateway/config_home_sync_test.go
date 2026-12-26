@@ -50,14 +50,13 @@ func tarNames(t *testing.T, payload []byte) map[string]bool {
 	return out
 }
 
-func TestManagerRepairsMissingConfigAfterInjection(t *testing.T) {
+func TestManagerOnlySyncsConfigWhenExplicitlyRequested(t *testing.T) {
 	gw, _ := newInlineGW(t)
 	m := NewManager(gw, ManagerOptions{
-		InstallationID:  testInstallationID,
-		WorkspaceDir:    "/root/workspace",
-		SyncConfigHome:  true,
-		InjectStore:     testBundles(t, "grasp-sb-cfg"),
-		InjectAdvertise: func() string { return "http://api.example.com" },
+		InstallationID: testInstallationID,
+		WorkspaceDir:   "/root/workspace",
+		SyncConfigHome: true,
+		InjectStore:    testBundles(t, "grasp-sb-cfg"),
 	})
 
 	home := t.TempDir()
@@ -108,6 +107,10 @@ func TestManagerRepairsMissingConfigAfterInjection(t *testing.T) {
 	if sb.ConfigRoot != "/root/.cursor" {
 		t.Errorf("ConfigRoot = %q", sb.ConfigRoot)
 	}
+	if extractCmd != "" {
+		t.Fatal("launch used SSH to repair configuration")
+	}
+	m.EnsureConfigHome(t.Context(), sb, home, sb.ConfigRoot)
 	if extractCmd == "" {
 		t.Fatal("expected configuration repair for a guest missing mcp.json")
 	}

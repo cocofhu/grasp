@@ -28,7 +28,7 @@ func TestResumeRechecksOwnerAfterPreparingInputs(t *testing.T) {
 	runtimePath := filepath.Join(t.TempDir(), "runtime.tgz")
 	writeRuntime(t, runtimePath, testVersion('b'), 2)
 	store := testBundles(t, localID("saved"))
-	mgr := NewManager(fixtureRunnerClient(srv.URL, ""), ManagerOptions{InstallationID: testInstallationID, InjectStore: store, InjectAdvertise: func() string { return "http://control" }, Runtime: NewRuntimeBundle(runtimePath)})
+	mgr := NewManager(fixtureRunnerClient(srv.URL, ""), ManagerOptions{InstallationID: testInstallationID, InjectStore: store, Runtime: NewRuntimeBundle(runtimePath)})
 	lost := errors.New("lease lost")
 	check := func(context.Context) error {
 		var row sandboxschema.Sandbox
@@ -74,7 +74,7 @@ func TestColdResumeRebuildsConfigurationGitAndRuntimeInputs(t *testing.T) {
 				t.Error(err)
 			}
 			started++
-			if opts.RestoreEnv["AGENT_PROVIDER"] != "codex" || opts.RestoreEnv["CONFIG_ROOT"] != "/root/.codex" || opts.RestoreEnv["SANDBOX_INJECT"] == "" {
+			if opts.RestoreEnv["AGENT_PROVIDER"] != "codex" || opts.RestoreEnv["CONFIG_ROOT"] != "/root/.codex" || opts.Bootstrap == nil || opts.RestoreEnv["SANDBOX_INJECT"] != "" {
 				t.Error("cold start lost the current tool or configuration")
 			}
 			if !slices.Contains(opts.ReplaceEnvKeys, "OLD_CUSTOM_KEY") || !slices.Contains(opts.ReplaceEnvKeys, "CURSOR_API_KEY") || slices.Contains(opts.ReplaceEnvKeys, "SSH_KEY") || slices.Contains(opts.ReplaceEnvKeys, "WORKSPACE_DIR") {
@@ -83,7 +83,7 @@ func TestColdResumeRebuildsConfigurationGitAndRuntimeInputs(t *testing.T) {
 			if _, ok := opts.RestoreEnv["WORKSPACE_DIR"]; ok {
 				t.Error("cold start attempted to move the workspace")
 			}
-			token = strings.TrimPrefix(opts.RuntimeHeaders, "Authorization: Bearer ")
+			token = opts.Bootstrap.Token
 			published = append(published, checkResumeBundles(t, store, opts, runtimeData)...)
 			w.WriteHeader(200)
 			return
@@ -91,7 +91,7 @@ func TestColdResumeRebuildsConfigurationGitAndRuntimeInputs(t *testing.T) {
 		_ = json.NewEncoder(w).Encode(GWSandbox{ID: "retained", Status: "running", WorkspaceDir: "/original/workspace", EnvKeys: []string{"OLD_CUSTOM_KEY", "CURSOR_API_KEY", "SANDBOX_INJECT", "SSH_KEY", "WORKSPACE_DIR"}, Endpoints: map[string]string{"session": "127.0.0.1:8765"}})
 	}))
 	defer server.Close()
-	mgr := NewManager(fixtureRunnerClient(server.URL, ""), ManagerOptions{InstallationID: testInstallationID, WorkspaceDir: "/different/default", InjectStore: store, InjectAdvertise: func() string { return "http://control" }, Runtime: NewRuntimeBundle(runtimePath), CreateTimeout: time.Second})
+	mgr := NewManager(fixtureRunnerClient(server.URL, ""), ManagerOptions{InstallationID: testInstallationID, WorkspaceDir: "/different/default", InjectStore: store, Runtime: NewRuntimeBundle(runtimePath), CreateTimeout: time.Second})
 	sb, err := mgr.ResumePrepared(context.Background(), localID("retained"), coldResumeSpec(t))
 	if err != nil || started != 1 || sb.WorkspaceDir != "/original/workspace" || sb.ConfigRoot != "/root/.codex" {
 		t.Fatalf("restored=%+v starts=%d err=%v", sb, started, err)
@@ -105,14 +105,14 @@ func TestColdResumeRebuildsConfigurationGitAndRuntimeInputs(t *testing.T) {
 
 func checkResumeBundles(t *testing.T, store *bundleFixture, opts GWStartOptions, runtimeData []byte) []string {
 	t.Helper()
-	if opts.RestoreEnv["SANDBOX_INJECT_HEADERS"] != opts.RuntimeHeaders {
-		t.Error("cold-start runtime and injected bundles have different download headers")
+	b := opts.Bootstrap
+	if b == nil || len(b.Files) != 3 || opts.RestoreEnv["SANDBOX_INJECT_HEADERS"] != "" || opts.RestoreEnv["GRASP_RUNTIME_URL"] != "" {
+		t.Fatal("bad bootstrap handoff")
 	}
 	var published []string
-	token := strings.TrimPrefix(opts.RuntimeHeaders, "Authorization: Bearer ")
-	for part := range strings.SplitSeq(opts.RestoreEnv["SANDBOX_INJECT"], ",") {
-		pair := strings.SplitN(part, "|", 2)
-		id := bundleIDFromURL(pair[0])
+	token := b.Token
+	for _, file := range b.Files[:2] {
+		id := b.Grant + "." + file.Digest
 		published = append(published, id)
 		data, err := store.Read(t.Context(), id, token)
 		if err != nil {
@@ -120,24 +120,24 @@ func checkResumeBundles(t *testing.T, store *bundleFixture, opts GWStartOptions,
 			continue
 		}
 		files := untarRuntime(t, data)
-		if pair[1] == "/root/.codex" {
+		if file.Role == "config" && file.Destination == "/root/.codex" {
 			if !strings.Contains(files["mcp.json"], "http://current/mcp") {
 				t.Error("MCP configuration is missing")
 			}
-		} else if pair[1] == SSHInjectStagingDir {
+		} else if file.Role == "git" {
 			content, _ := json.Marshal(files)
 			if !strings.Contains(string(content), "fresh-private-token") {
 				t.Error("selected private Git credential is missing")
 			}
 		}
 	}
-	id := bundleIDFromURL(opts.RuntimeURL)
+	if b.Files[2].Role != "runtime" {
+		t.Fatal("missing runtime")
+	}
+	id := b.Grant + "." + b.Files[2].Digest
 	published = append(published, id)
 	if data, err := store.Read(t.Context(), id, token); err != nil || string(data) != string(runtimeData) {
 		t.Error("fresh runtime URL is missing")
-	}
-	if opts.RestoreEnv["GRASP_RUNTIME_URL"] != opts.RuntimeURL {
-		t.Error("runtime bootstrap and injected runtime diverge")
 	}
 	return published
 }
@@ -154,7 +154,7 @@ func TestColdResumeMissingInputsNeverStartsOrDiscardsSavedGuest(t *testing.T) {
 		_ = json.NewEncoder(w).Encode(GWSandbox{ID: "saved"})
 	}))
 	defer server.Close()
-	mgr := NewManager(fixtureRunnerClient(server.URL, ""), ManagerOptions{InstallationID: testInstallationID, InjectStore: testBundles(t, localID("saved")), InjectAdvertise: func() string { return "http://control" }})
+	mgr := NewManager(fixtureRunnerClient(server.URL, ""), ManagerOptions{InstallationID: testInstallationID, InjectStore: testBundles(t, localID("saved"))})
 	for _, home := range []string{"", filepath.Join(t.TempDir(), "missing")} {
 		if _, err := mgr.ResumePrepared(context.Background(), localID("saved"), Spec{ConfigHome: home}); err == nil {
 			t.Fatal("missing configuration was accepted")

@@ -10,6 +10,7 @@ import (
 	"maps"
 	"strings"
 
+	"github.com/cocofhu/grasp/link"
 	"github.com/cocofhu/grasp/plugins/sandbox/records/api/sandboxstate"
 )
 
@@ -55,8 +56,6 @@ func (m *Manager) ResumePreparedChecked(ctx context.Context, id string, spec Spe
 	if err != nil {
 		return nil, err
 	}
-	// These URLs are live only for this start. Never persist them as the source
-	// of the next restore: each restore rebuilds the selected credentials.
 	env := maps.Clone(spec.Env)
 	if env == nil {
 		env = make(map[string]string)
@@ -66,9 +65,6 @@ func (m *Manager) ResumePreparedChecked(ctx context.Context, id string, spec Spe
 	if _, set := env["SKIP_INNER_DOCKER"]; !set {
 		env["SKIP_INNER_DOCKER"] = "1"
 	}
-	env["SANDBOX_INJECT"] = strings.Join(plan.parts, ",")
-	env["SANDBOX_INJECT_HEADERS"] = plan.headers
-	env["GRASP_RUNTIME_URL"] = plan.runtimeURL
 	keys := make([]string, 0, len(current.EnvKeys))
 	for _, key := range current.EnvKeys {
 		if key != "SSH_KEY" && key != "WORKSPACE_DIR" {
@@ -76,11 +72,11 @@ func (m *Manager) ResumePreparedChecked(ctx context.Context, id string, spec Spe
 		}
 	}
 	if err := check(ctx); err != nil {
-		m.inputs.revoke(ctx, plan.grant)
+		m.inputs.revoke(ctx, plan.Grant)
 		return nil, err
 	}
 	if err := m.gw.StartPrepared(ctx, id, GWStartOptions{
-		BootstrapScript: bootstrap, RuntimeURL: plan.runtimeURL, RuntimeHeaders: plan.headers,
+		BootstrapScript: bootstrap, Bootstrap: plan,
 		RestoreEnv: env, ReplaceEnvKeys: keys,
 	}); err != nil {
 		// The gateway may already be recreating the guest. Its original
@@ -116,16 +112,16 @@ func (m *Manager) ResumeChecked(ctx context.Context, id string, check func(conte
 		if err != nil {
 			return nil, err
 		}
-		plan, err := m.inputs.publish(ctx, id, "", "", nil, data)
+		plan, err := m.inputs.commit(ctx, id, []link.BootFile{{Role: link.BootRuntime}}, data)
 		if err != nil {
 			return nil, fmt.Errorf("prepare sandbox resume inputs: %w", err)
 		}
 		if err := check(ctx); err != nil {
-			m.inputs.revoke(ctx, plan.grant)
+			m.inputs.revoke(ctx, plan.Grant)
 			return nil, err
 		}
 		if err := m.gw.StartPrepared(ctx, id, GWStartOptions{
-			BootstrapScript: bootstrap, RuntimeURL: plan.runtimeURL, RuntimeHeaders: plan.headers,
+			BootstrapScript: bootstrap, Bootstrap: plan,
 		}); err != nil {
 			// As with create, an unacknowledged start may need the grant until expiry.
 			return nil, fmt.Errorf("prepare sandbox resume: %w", err)

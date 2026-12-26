@@ -2,6 +2,7 @@ package kubernetes
 
 import (
 	"context"
+	"crypto/sha256"
 	"errors"
 	"fmt"
 	"io"
@@ -11,8 +12,6 @@ import (
 	"strings"
 	"sync/atomic"
 	"time"
-
-	"sandbox-gateway/internal/driver"
 
 	"github.com/rs/zerolog/log"
 	appsv1 "k8s.io/api/apps/v1"
@@ -25,6 +24,7 @@ import (
 	"k8s.io/client-go/metadata"
 	"k8s.io/client-go/rest"
 	"k8s.io/client-go/tools/clientcmd"
+	"sandbox-gateway/internal/driver"
 )
 
 const (
@@ -391,29 +391,6 @@ func (d *Driver) ensureNamespace(ctx context.Context, ns string) error {
 	return err
 }
 
-// injectConfigEnv returns env augmented with the SANDBOX_INJECT contract when
-// spec.Config carries a BundleURL. The kubernetes driver has no host bind-mount,
-// so HostPath is not supported here; BundleURL rides through env like the docker
-// driver's -e SANDBOX_INJECT. Original env is not mutated.
-func injectConfigEnv(env map[string]string, cfg *driver.ConfigInject) map[string]string {
-	out := map[string]string{}
-	for k, v := range env {
-		out[k] = v
-	}
-	if cfg == nil || cfg.BundleURL == "" {
-		return out
-	}
-	inject := cfg.BundleURL
-	if cfg.ConfigRoot != "" {
-		inject += "|" + cfg.ConfigRoot
-	}
-	out["SANDBOX_INJECT"] = inject
-	if cfg.Headers != "" {
-		out["SANDBOX_INJECT_HEADERS"] = cfg.Headers
-	}
-	return out
-}
-
 func operationAnnotations(spec driver.Spec) map[string]string {
 	if spec.ReinstallID != "" {
 		return map[string]string{reinstallAnnotation: spec.ReinstallID}
@@ -454,7 +431,7 @@ func (d *Driver) ensureSecret(ctx context.Context, spec driver.Spec, save writeC
 	name := d.secretName(id)
 	sec := &corev1.Secret{
 		ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: d.opts.Namespace, Labels: d.selector(id), Annotations: operationAnnotations(spec)},
-		StringData: injectConfigEnv(spec.Env, spec.Config),
+		StringData: spec.Env,
 	}
 	secrets := d.cs.CoreV1().Secrets(d.opts.Namespace)
 	// Choose the write before saving its checkpoint. An existing Secret
@@ -603,6 +580,11 @@ func (d *Driver) ensureDeployment(ctx context.Context, spec driver.Spec, resLimi
 			{Name: "data", MountPath: "/tmp", SubPath: "tmp"},
 		},
 	}
+	// Pin the allocation outside the mutable Secret. A late Deployment
+	// must not bootstrap using a newer allocation's replacement Secret.
+	if key := spec.Env["GRASP_RUNTIME_KEY"]; key != "" {
+		container.Env = append(container.Env, corev1.EnvVar{Name: "GRASP_BOOT_ALLOCATION", Value: fmt.Sprintf("%x", sha256.Sum256([]byte(key)))})
+	}
 	if spec.WorkspaceDir != "" {
 		container.Env = append(container.Env, corev1.EnvVar{Name: "WORKSPACE_DIR", Value: spec.WorkspaceDir})
 	}
@@ -682,7 +664,7 @@ func (d *Driver) ReinstallID(ctx context.Context, id string) (string, error) {
 }
 
 // Reinstall rebuilds the Deployment (and optionally the data PVC), keeping
-// on this driver; ConfigInject rides through env/SANDBOX_INJECT on recreate.
+// on this driver; the pool bootstrap ticket travels through the Secret.
 func (d *Driver) Reinstall(ctx context.Context, spec driver.Spec, preserveData bool) error {
 	return d.reinstall(ctx, spec, preserveData, nil, nil)
 }

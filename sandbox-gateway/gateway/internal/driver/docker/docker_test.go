@@ -181,7 +181,7 @@ func TestCreateArgsHostPathBundleEnvMountsResourcesNetwork(t *testing.T) {
 	}
 }
 
-func TestCreateBundleURLWithHeadersAndDefaultConfigRoot(t *testing.T) {
+func TestCreateBootstrapWithPrivateTicketAndDefaultConfigRoot(t *testing.T) {
 	m := newMock()
 	m.on("run", "cid", nil)
 	m.on("inspect", "running", nil)
@@ -191,23 +191,18 @@ func TestCreateBundleURLWithHeadersAndDefaultConfigRoot(t *testing.T) {
 	_, err := d.Create(context.Background(), driver.Spec{
 		ID:    "b1",
 		Image: "img",
-		Config: &driver.ConfigInject{
-			BundleURL: "https://ex/b.tgz",
-			Headers:   "Authorization: Bearer t",
-			// empty ConfigRoot → no pipe in SANDBOX_INJECT
-		},
+		Env:   map[string]string{"GRASP_RUNTIME_URL": "https://pool/bootstrap/test", "SANDBOX_INJECT_HEADERS": "Authorization: Bearer t"},
 	})
 	if err != nil {
 		t.Fatalf("Create: %v", err)
 	}
 	args := m.callsWith("run")[0]
-	if !containsPair(args, "-e", "SANDBOX_INJECT=https://ex/b.tgz") {
+	if !containsPair(args, "-e", "GRASP_RUNTIME_URL=https://pool/bootstrap/test") {
 		t.Fatalf("inject: %v", args)
 	}
-	if !containsPair(args, "-e", "SANDBOX_INJECT_HEADERS=Authorization: Bearer t") {
-		t.Fatalf("headers: %v", args)
+	if strings.Contains(strings.Join(args, " "), "Bearer") || !strings.Contains(strings.Join(args, " "), "--env-file") {
+		t.Fatal("expected private ticket file")
 	}
-
 	// HostPath with empty ConfigRoot uses /root/.cursor
 	m2 := newMock()
 	m2.on("run", "cid", nil)
@@ -225,22 +220,10 @@ func TestCreateBundleURLWithHeadersAndDefaultConfigRoot(t *testing.T) {
 		t.Fatalf("default root mount: %v", args2)
 	}
 
-	// BundleURL with ConfigRoot
-	m3 := newMock()
-	m3.on("run", "cid", nil)
-	m3.on("inspect", "running", nil)
-	d3 := New(Options{})
-	d3.run = m3.run
-	_, err = d3.Create(context.Background(), driver.Spec{
-		ID: "b3", Image: "img", Config: &driver.ConfigInject{BundleURL: "https://ex/b.tgz", ConfigRoot: "/root/.cursor"},
-	})
-	if err != nil {
-		t.Fatalf("Create: %v", err)
+	if _, err := bootEnvFile("bad\nkey=val"); err == nil {
+		t.Fatal("multiline ticket accepted")
 	}
-	args3 := m3.callsWith("run")[0]
-	if !containsPair(args3, "-e", "SANDBOX_INJECT=https://ex/b.tgz|/root/.cursor") {
-		t.Fatalf("inject with root: %v", args3)
-	}
+
 }
 
 func TestCreateRunError(t *testing.T) {

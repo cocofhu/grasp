@@ -6,27 +6,6 @@
 import type { components } from './components';
 
 export interface paths {
-    "/sandbox-inject/{id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description Bundle identifier with an optional .tgz or .tar.gz suffix. */
-                id: string;
-            };
-            cookie?: never;
-        };
-        /** Download a temporary sandbox configuration archive */
-        get: operations["downloadSandboxConfigBundle"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        /** Read the sandbox archive download headers */
-        head: operations["inspectSandboxConfigBundle"];
-        patch?: never;
-        trace?: never;
-    };
     "/sandbox/{id}/{path}": {
         parameters: {
             query?: never;
@@ -220,58 +199,6 @@ export interface paths {
     };
 }
 export interface operations {
-    downloadSandboxConfigBundle: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description Bundle identifier with an optional .tgz or .tar.gz suffix. */
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description The archive granted by the short-lived bearer. */
-            200: {
-                headers: {
-                    "Content-Disposition"?: string;
-                    "Content-Length"?: number;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/gzip": string;
-                };
-            };
-            401: components["responses"]["SandboxTransportTextFailure"];
-            503: components["responses"]["SandboxReadFailure"];
-        };
-    };
-    inspectSandboxConfigBundle: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description Bundle identifier with an optional .tgz or .tar.gz suffix. */
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description The same download headers, including application/gzip, with an empty body. */
-            200: {
-                headers: {
-                    "Content-Disposition"?: string;
-                    "Content-Length"?: number;
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            401: components["responses"]["SandboxTransportTextFailure"];
-            503: components["responses"]["SandboxReadFailure"];
-        };
-    };
     sandboxIDEProxyGet: {
         parameters: {
             query?: never;

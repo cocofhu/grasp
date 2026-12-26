@@ -2,17 +2,13 @@ package api
 
 import (
 	"context"
+	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
-
-	"sandbox-gateway/internal/config"
-	"sandbox-gateway/internal/driver"
-	k8sdriver "sandbox-gateway/internal/driver/kubernetes"
-	"sandbox-gateway/internal/models"
-	"sandbox-gateway/internal/service"
 
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
@@ -21,6 +17,11 @@ import (
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/client-go/kubernetes/fake"
 	ktesting "k8s.io/client-go/testing"
+	"sandbox-gateway/internal/config"
+	"sandbox-gateway/internal/driver"
+	k8sdriver "sandbox-gateway/internal/driver/kubernetes"
+	"sandbox-gateway/internal/models"
+	"sandbox-gateway/internal/service"
 )
 
 func TestHTTPInterruptedColdRestore(t *testing.T) {
@@ -41,7 +42,8 @@ func archivedHTTP(t *testing.T) (*fake.Clientset, *service.SandboxService, *mode
 	if err := pool.ValidateStore(ctx, st); err != nil {
 		t.Fatal(err)
 	}
-	cfg := service.Config{Pool: pool, Image: "test-image:local", FinalizeTimeout: time.Minute,
+	delivery, _ := service.NewDelivery("https://pool.invalid", "https://source.invalid")
+	cfg := service.Config{Delivery: delivery, Pool: pool, Image: "test-image:local", FinalizeTimeout: time.Minute,
 		Resources: config.ResourcePolicy{Defaults: config.ResourceDefaults{DefaultCPUCores: 2, DefaultMemoryMB: 4096, DefaultDiskGi: 25}}}
 	cs.PrependReactor("create", "deployments", func(a ktesting.Action) (bool, runtime.Object, error) {
 		a.(ktesting.CreateAction).GetObject().(*appsv1.Deployment).Status.ReadyReplicas = 1
@@ -75,7 +77,7 @@ func TestHTTPReadyOnFirstColdRetry(t *testing.T) {
 		late.Status.ReadyReplicas = 1
 		return true, nil, context.DeadlineExceeded
 	})
-	if err := s.StartPrepared(ctx, sb.ID, driver.StartOptions{RuntimeURL: "https://old.invalid/package"}); err != nil {
+	if err := s.StartPrepared(ctx, sb.ID, freshBatch(t)); err != nil {
 		t.Fatal(err)
 	}
 	if err := s.Drain(ctx); err != nil || late == nil {
@@ -92,7 +94,7 @@ func TestHTTPReadyOnFirstColdRetry(t *testing.T) {
 	peer := replica(time.Minute)
 	router := NewControlRouter(NewHandler(peer), config.Default())
 	w := httptest.NewRecorder()
-	body := strings.NewReader(`{"runtimeUrl":"https://fresh.invalid/runtime","runtimeHeaders":"new-grant"}`)
+	body := strings.NewReader(freshBatchJSON())
 	router.ServeHTTP(w, httptest.NewRequest(http.MethodPost, "/api/v1/sandboxes/"+sb.ID+"/start", body))
 	if w.Code != http.StatusOK {
 		t.Fatalf("ready retry returned %d", w.Code)
@@ -110,6 +112,19 @@ func TestHTTPReadyOnFirstColdRetry(t *testing.T) {
 	if _, active, err := peer.PrepareFileStop(ctx, sb.ID); err != nil || !active {
 		t.Fatal("failed to reacquire the lifecycle guard", err)
 	}
+}
+
+func freshBatch(t *testing.T) driver.StartOptions {
+	t.Helper()
+	var opts driver.StartOptions
+	if err := json.Unmarshal([]byte(freshBatchJSON()), &opts); err != nil {
+		t.Fatal(err)
+	}
+	return opts
+}
+
+func freshBatchJSON() string {
+	return fmt.Sprintf(`{"bootstrap":{"grant":"1.test","token":"fresh-authorization","until":%q,"files":[{"role":"git","sha256":%q,"size":7},{"role":"runtime","sha256":%q,"size":6}]}}`, time.Now().UTC().Add(time.Minute).Format(time.RFC3339), strings.Repeat("a", 64), strings.Repeat("b", 64))
 }
 
 func checkColdInputs(t *testing.T, rejected bool) {
@@ -135,7 +150,7 @@ func checkColdInputs(t *testing.T, rejected bool) {
 			return true, nil, context.DeadlineExceeded
 		})
 	}
-	if err := s.StartPrepared(ctx, sb.ID, driver.StartOptions{RuntimeURL: "https://old.invalid/package"}); err != nil {
+	if err := s.StartPrepared(ctx, sb.ID, freshBatch(t)); err != nil {
 		t.Fatal(err)
 	}
 	if err := s.Drain(ctx); err != nil || (!rejected && late == nil) {
@@ -152,7 +167,7 @@ func checkColdInputs(t *testing.T, rejected bool) {
 			t.Fatalf("%s expected %d %s, got %d", action, code, part, w.Code)
 		}
 	}
-	fresh := `{"runtimeUrl":"https://fresh.invalid/runtime","runtimeHeaders":"new-grant"}`
+	fresh := freshBatchJSON()
 	if !rejected {
 		request("start", fresh, http.StatusServiceUnavailable, "restore_pending")
 		if err := cs.Tracker().Create(corev1.SchemeGroupVersion.WithResource("secrets"), late, "sandboxes"); err != nil {
@@ -181,7 +196,7 @@ func checkColdInputs(t *testing.T, rejected bool) {
 		t.Fatal("restore failed", err)
 	}
 	sec, err := cs.CoreV1().Secrets("sandboxes").Get(ctx, "sbx-"+sb.ID+"-env", metav1.GetOptions{})
-	if err != nil || sec.StringData["GRASP_RUNTIME_URL"] != "https://fresh.invalid/runtime" || sec.StringData["SANDBOX_INJECT_HEADERS"] != "new-grant" {
+	if err != nil || !strings.HasPrefix(sec.StringData["GRASP_RUNTIME_URL"], "https://pool.invalid/bootstrap/") || !strings.HasPrefix(sec.StringData["SANDBOX_INJECT_HEADERS"], "Authorization: Bearer ") {
 		t.Fatal("stale bootstrap configuration", err)
 	}
 }

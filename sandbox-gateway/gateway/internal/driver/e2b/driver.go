@@ -13,10 +13,9 @@ import (
 	"sync"
 	"time"
 
+	"github.com/rs/zerolog/log"
 	"sandbox-gateway/internal/cluster"
 	"sandbox-gateway/internal/driver"
-
-	"github.com/rs/zerolog/log"
 )
 
 const ownerLabel = "grasp.gateway.owner"
@@ -209,17 +208,8 @@ func (d *Driver) Create(parent context.Context, spec driver.Spec) (result *drive
 	if env["PLAYWRIGHT_BROWSERS_PATH"] == "" {
 		env["PLAYWRIGHT_BROWSERS_PATH"] = "/ms-playwright"
 	}
-	if spec.Config != nil {
-		if spec.Config.ConfigRoot != "" {
-			env["CONFIG_ROOT"] = spec.Config.ConfigRoot
-		}
-		if spec.Config.BundleURL != "" {
-			env["SANDBOX_INJECT"] = spec.Config.BundleURL
-			if spec.Config.ConfigRoot != "" {
-				env["SANDBOX_INJECT"] += "|" + spec.Config.ConfigRoot
-			}
-			env["SANDBOX_INJECT_HEADERS"] = spec.Config.Headers
-		}
+	if spec.Config != nil && spec.Config.ConfigRoot != "" {
+		env["CONFIG_ROOT"] = spec.Config.ConfigRoot
 	}
 	if env["GRASP_RUNTIME_URL"] == "" {
 		return nil, errors.New("E2B requires GRASP_RUNTIME_URL")

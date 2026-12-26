@@ -2,8 +2,6 @@ package gateway
 
 import (
 	"context"
-	"net"
-	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
@@ -14,35 +12,13 @@ import (
 func TestLiveStartWithPasswordsAndInject(t *testing.T) {
 	gw := liveRunner(t)
 	name := NewContainerName()
-	store := testBundles(t, name)
-	ln, err := net.Listen("tcp", "0.0.0.0:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	mux := http.NewServeMux()
-	mux.HandleFunc("/sandbox-inject/", func(w http.ResponseWriter, r *http.Request) {
-		BundleHandler{Store: store}.ServeHTTP(w, r, strings.TrimPrefix(r.URL.Path, "/sandbox-inject/"))
-	})
-	srv := &http.Server{Handler: mux}
-	go srv.Serve(ln)
-	t.Cleanup(func() { _ = srv.Close() })
-
-	advertise := strings.TrimSpace(os.Getenv("GRASP_LIVE_INJECT_ADVERTISE"))
-	if advertise == "" {
-		advertise = liveReachableAdvertise(t, ln.Addr().(*net.TCPAddr).Port)
-	}
-	t.Log("advertise", advertise)
-
+	opts := liveOptions(t, name)
 	home := t.TempDir()
 	_ = os.MkdirAll(filepath.Join(home, "rules"), 0755)
 	_ = os.WriteFile(filepath.Join(home, "mcp.json"), []byte(`{"mcpServers":{}}`), 0644)
 	_ = os.WriteFile(filepath.Join(home, "rules", "base.md"), []byte("x"), 0644)
 
-	m := NewManager(gw, ManagerOptions{
-		Runtime: NewRuntimeBundle(os.Getenv("GRASP_RUNTIME_BUNDLE")), InstallationID: testInstallationID,
-		WorkspaceDir: "/root/workspace", SyncConfigHome: true,
-		InjectStore: store, InjectAdvertise: func() string { return advertise },
-	})
+	m := NewManager(gw, opts)
 	ctx, cancel := context.WithTimeout(context.Background(), 6*time.Minute)
 	defer cancel()
 
@@ -84,14 +60,13 @@ func TestLiveStartWithPasswordsAndInject(t *testing.T) {
 		t.Fatalf("environ: %v", err)
 	}
 	envOut := strings.ReplaceAll(string(out), "\x00", "\n")
-	t.Log(envOut)
 	for _, k := range []string{"ROOT_PASSWORD=probe-token-xyz", "ACP_BRIDGE_PASSWORD=probe-token-xyz"} {
 		if !strings.Contains(envOut, k) {
-			t.Fatalf("missing %s in:\n%s", k, envOut)
+			t.Fatal("missing startup password")
 		}
 	}
-	if !strings.Contains(envOut, "SANDBOX_INJECT=") {
-		t.Fatalf("missing SANDBOX_INJECT:\n%s", envOut)
+	if strings.Contains(envOut, "GRASP_RUNTIME_URL=") || strings.Contains(envOut, "SANDBOX_INJECT_HEADERS=") {
+		t.Fatal("bootstrap inputs leaked into Runtime")
 	}
 	testCmd, err := newSafeCmd("test", "-f", "/root/.cursor/mcp.json")
 	if err != nil {

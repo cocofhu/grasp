@@ -4,9 +4,8 @@ import (
 	"context"
 	"fmt"
 
-	"sandbox-gateway/internal/driver"
-
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"sandbox-gateway/internal/driver"
 )
 
 // PrepareStart refreshes runtime download credentials before scale=1 creates a
@@ -25,7 +24,6 @@ func (d *Driver) PrepareStart(ctx context.Context, id string, opts driver.StartO
 	}
 	secret.Data["GRASP_RUNTIME_URL"] = []byte(opts.RuntimeURL)
 	secret.Data["SANDBOX_INJECT_HEADERS"] = []byte(opts.RuntimeHeaders)
-	secret.Data["SANDBOX_INJECT"] = []byte("")
 	_, err = secrets.Update(ctx, secret, metav1.UpdateOptions{})
 	return err
 }

@@ -7,9 +7,6 @@ import (
 	"testing"
 	"time"
 
-	"sandbox-gateway/internal/driver"
-	"sandbox-gateway/internal/models"
-
 	appsv1 "k8s.io/api/apps/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -17,12 +14,15 @@ import (
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	clientfake "k8s.io/client-go/kubernetes/fake"
 	ktesting "k8s.io/client-go/testing"
+	"sandbox-gateway/internal/driver"
+	"sandbox-gateway/internal/models"
 )
 
 func archivedCluster(t *testing.T) (*SandboxService, *clientfake.Clientset, string) {
 	t.Helper()
 	ctx := t.Context()
 	s, cs := recoveryCluster(t)
+	poolDelivery(t, s, "https://pool.invalid", "http://reader.invalid")
 	sb, err := s.Create(ctx, CreateRequest{})
 	if err != nil {
 		t.Fatal(err)
@@ -60,14 +60,14 @@ func TestRetryColdPrerequisite(t *testing.T) {
 					late = a.(ktesting.CreateAction).GetObject().DeepCopyObject()
 					return true, nil, context.DeadlineExceeded
 				})
-				if err := s.StartPrepared(ctx, id, driver.StartOptions{RuntimeURL: "https://runtime.invalid/expired"}); err != nil {
+				if err := s.StartPrepared(ctx, id, driver.StartOptions{Bootstrap: testBatch()}); err != nil {
 					t.Fatal(err)
 				}
 				if err := s.Drain(ctx); err != nil || late == nil {
 					t.Fatal("prerequisite was not dispatched", err)
 				}
 				peer := New(s.drv, s.store, s.cfg)
-				opts := driver.StartOptions{RuntimeURL: "https://runtime.invalid/fresh", RestoreEnv: map[string]string{"FRESH": "1"}}
+				opts := driver.StartOptions{Bootstrap: testBatch(), RestoreEnv: map[string]string{"FRESH": "1"}}
 				if err := peer.StartPrepared(ctx, id, opts); err == nil {
 					t.Error("acknowledged start while waiting for prerequisite")
 				}
@@ -102,7 +102,7 @@ func TestRetryColdPrerequisite(t *testing.T) {
 					t.Fatal("start did not run", err)
 				}
 				env, err := row.Env()
-				if err != nil || env["GRASP_RUNTIME_URL"] != opts.RuntimeURL || env["FRESH"] != "1" {
+				if err != nil || !receivedBoot(env) || env["FRESH"] != "1" {
 					t.Error("lost new inputs", err)
 				}
 				creates := 0
@@ -146,7 +146,7 @@ func checkLateColdRetry(t *testing.T, ready bool) {
 		late.UID = "late-original"
 		return true, nil, context.DeadlineExceeded
 	})
-	if err := s.StartPrepared(ctx, id, driver.StartOptions{RuntimeURL: "https://runtime.invalid/old"}); err != nil {
+	if err := s.StartPrepared(ctx, id, driver.StartOptions{Bootstrap: testBatch()}); err != nil {
 		t.Fatal(err)
 	}
 	if err := s.Drain(ctx); err != nil || late == nil {
@@ -172,7 +172,7 @@ func checkLateColdRetry(t *testing.T, ready bool) {
 		}
 		return true, nil, apierrors.NewNotFound(appsv1.Resource("deployments"), late.Name)
 	})
-	if err := peer.StartPrepared(ctx, id, driver.StartOptions{RuntimeURL: "https://runtime.invalid/new", RestoreEnv: map[string]string{"DIFFERENT": "1"}}); err != nil {
+	if err := peer.StartPrepared(ctx, id, driver.StartOptions{Bootstrap: testBatch(), RestoreEnv: map[string]string{"DIFFERENT": "1"}}); err != nil {
 		t.Fatal(err)
 	}
 	if err := peer.Drain(ctx); err != nil || !committed {
@@ -200,7 +200,7 @@ func checkLateColdRetry(t *testing.T, ready bool) {
 			t.Fatal("retry did not replace the failed workload", deletes, creates, err)
 		}
 		env, err := cur.Env()
-		if err != nil || env["DIFFERENT"] != "1" || env["GRASP_RUNTIME_URL"] != "https://runtime.invalid/new" || mustBinding(t, cur) == original {
+		if err != nil || env["DIFFERENT"] != "1" || !receivedBoot(env) || mustBinding(t, cur) == original {
 			t.Error("lost fresh inputs", err)
 		}
 		if err := New(s.drv, s.store, s.cfg).Destroy(ctx, id); err != nil {
@@ -233,7 +233,7 @@ func TestColdReinstallNeedsFreshInputs(t *testing.T) {
 		obj.UID, obj.ResourceVersion = "unready", "8"
 		return true, obj, cs.Tracker().Create(a.GetResource(), obj, "sandboxes")
 	})
-	if err := s.StartPrepared(ctx, id, driver.StartOptions{RuntimeURL: "https://runtime.invalid/expired"}); err != nil {
+	if err := s.StartPrepared(ctx, id, driver.StartOptions{Bootstrap: testBatch()}); err != nil {
 		t.Fatal(err)
 	}
 	if err := s.Drain(ctx); err != nil {
@@ -256,7 +256,7 @@ func TestColdReinstallNeedsFreshInputs(t *testing.T) {
 			t.Fatal("removed original before validation")
 		}
 	}
-	opts := driver.StartOptions{RuntimeURL: "https://runtime.invalid/fresh", RuntimeHeaders: "renewed"}
+	opts := driver.StartOptions{Bootstrap: testBatch()}
 	if err := peer.StartPrepared(ctx, id, opts); err != nil {
 		t.Fatal(err)
 	}
@@ -264,7 +264,7 @@ func TestColdReinstallNeedsFreshInputs(t *testing.T) {
 		t.Fatal(err)
 	}
 	sec, err := cs.CoreV1().Secrets("sandboxes").Get(ctx, "sbx-"+id+"-env", metav1.GetOptions{})
-	if err != nil || sec.StringData["GRASP_RUNTIME_URL"] != opts.RuntimeURL || sec.StringData["SANDBOX_INJECT_HEADERS"] != opts.RuntimeHeaders {
+	if err != nil || !receivedBoot(sec.StringData) {
 		t.Error("bootstrap did not receive new grant", err)
 	}
 }

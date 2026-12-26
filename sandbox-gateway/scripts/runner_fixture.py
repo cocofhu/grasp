@@ -1,6 +1,7 @@
 """Start a private Docker test pool with the same link TLS as local Compose."""
 
 import secrets
+import socket
 import sys
 import subprocess
 from pathlib import Path
@@ -35,11 +36,19 @@ def runner_environment(work, key, port, env, *, control_port):
     pool = 'ci-' + secrets.token_hex(8)
     helper = Path(__file__).resolve().parents[2] / 'scripts' / 'runner-tls.sh'
     subprocess.run(['bash', helper, tls, host], check=True, stderr=subprocess.DEVNULL)
-    env.update(GRASP_LINK_TLS_ADDR=f'{host}:{port}', GRASP_LINK_TLS_DIR=str(tls))
+    with socket.socket() as backend, socket.socket() as guest:
+        backend.bind(("127.0.0.1", 0))
+        guest.bind(("", 0))
+        reader = f"127.0.0.1:{backend.getsockname()[1]}"
+        delivery = f"{host}:{guest.getsockname()[1]}"
+    env.update(GRASP_BOOTSTRAP_ADDR=reader, GRASP_LINK_TLS_ADDR=f'{host}:{port}', GRASP_LINK_TLS_DIR=str(tls))
     return {
         'GRASP_RUNNER_CA_FILE': str(tls / 'tls.crt'),
         'GRASP_RUNNER_ID': pool,
         'GRASP_RUNNER_SERVERS': f'https://{host}:{port}',
+        'SBGW_BOOTSTRAP_ADDR': delivery,
+        'SBGW_BOOTSTRAP_URL': 'http://' + delivery,
+        'SBGW_BOOTSTRAP_SOURCE': 'http://' + reader,
         'SBGW_API_KEYS': key,
         'SBGW_CONTROL_ADDR': f'127.0.0.1:{control_port}',
     }

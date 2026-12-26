@@ -1,4 +1,0 @@
-SandboxBundleBearer:
-  type: http
-  scheme: bearer
-  description: Short-lived authorization for the requested sandbox configuration archive.

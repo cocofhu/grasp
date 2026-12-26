@@ -78,8 +78,6 @@ type Handlers struct {
 	// (is_admin OR authenticated user who can UpdateInstallation). Tests use this
 	// to simulate a read-only member denial while production keeps the hook nil.
 	CanViewAudit func(username string) bool
-	// InjectBundles serves ConfigHome .tgz for gateway SANDBOX_INJECT (no session auth).
-	InjectBundles ports.RuntimeBundles
 	// Blobs serves externalized attachment bytes (GET /api/blobs/:id).
 	Blobs blob.Store
 	// OpenCodeCatalog backs the OpenCode provider / model pickers. Nil disables

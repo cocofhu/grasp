@@ -55,12 +55,12 @@ func TestM4SandboxBundleAndDesktopAuthenticationContracts(t *testing.T) {
 		}
 	}
 	payload := []byte("m4-config-home-fixture\n")
-	id, token := publishHTTPBundle(t, hn, payload)
+	id, token, reader := publishHTTPBundle(t, hn, payload)
 	for _, method := range []string{http.MethodGet, http.MethodHead} {
-		req := httptest.NewRequest(method, "/sandbox-inject/"+id+".tgz", nil)
+		req := httptest.NewRequest(method, "/internal/bootstrap/"+id, nil)
 		req.Header.Set("Authorization", "Bearer "+token)
 		w := httptest.NewRecorder()
-		hn.r.ServeHTTP(w, req)
+		reader.ServeHTTP(w, req)
 		want := string(payload)
 		if method == http.MethodHead {
 			want = ""
@@ -71,7 +71,7 @@ func TestM4SandboxBundleAndDesktopAuthenticationContracts(t *testing.T) {
 		}
 	}
 	w := httptest.NewRecorder()
-	hn.r.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/sandbox-inject/"+id, nil))
+	reader.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/internal/bootstrap/"+id, nil))
 	if w.Code != http.StatusUnauthorized || w.Header().Get("Content-Type") != "text/plain; charset=utf-8" || w.Body.String() != "unauthorized\n" {
 		t.Fatalf("anonymous config bundle: status=%d headers=%v body=%q", w.Code, w.Header(), w.Body.String())
 	}
@@ -159,7 +159,7 @@ func assertSandboxProxyMethods(t *testing.T, ctx context.Context, client *http.C
 	}
 }
 
-func publishHTTPBundle(t *testing.T, hn *harness, payload []byte) (string, string) {
+func publishHTTPBundle(t *testing.T, hn *harness, payload []byte) (string, string, http.Handler) {
 	t.Helper()
 	const name = "bundle-fixture"
 	seedM4HTTPRows(t, hn, &sandboxschema.Sandbox{Name: name, ProjectID: name, ProjectOwner: "admin"})
@@ -168,6 +168,5 @@ func publishHTTPBundle(t *testing.T, hn *harness, payload []byte) (string, strin
 	if err != nil {
 		t.Fatal(err)
 	}
-	hn.h.InjectBundles = gateway.BundleHandler{Store: store}
-	return set.Refs[0], set.Token
+	return set.Refs[0], set.Token, gateway.BundleHandler{Store: store}
 }

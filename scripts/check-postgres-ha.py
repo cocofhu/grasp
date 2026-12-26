@@ -105,7 +105,10 @@ def node_drill(work, primary, password):
     if not tenant.isalnum():
         raise RuntimeError("init did not emit the installed tenant identifier")
     common["GRASP_TENANT_ID"] = tenant
-    runner_env = dict(SAFE_ENV, SBGW_CONTROL_ADDR=control, GRASP_RUNNER_ID="local", GRASP_RUNNER_SERVERS=",".join(addresses),
+    guest = f"127.0.0.1:{free_port()}"
+    readers = [f"127.0.0.1:{free_port()}" for _ in configs]
+    runner_env = dict(SAFE_ENV, SBGW_BOOTSTRAP_ADDR=guest, SBGW_BOOTSTRAP_URL="http://" + guest,
+                      SBGW_BOOTSTRAP_SOURCE="http://" + readers[-1], SBGW_CONTROL_ADDR=control, GRASP_RUNNER_ID="local", GRASP_RUNNER_SERVERS=",".join(addresses),
                       SBGW_DB_DRIVER="postgres", SBGW_DB_DSN=runner_dsn, SBGW_API_KEYS=key)
 
     def stop(proc):
@@ -126,8 +129,8 @@ def node_drill(work, primary, password):
             return proc
 
         launch([work / "runner"], work, runner_env)
-        servers = [launch([server, config], config.parent, dict(common, TMPDIR=str(config.parent)))
-                   for config in configs]
+        servers = [launch([server, config], config.parent, dict(common, TMPDIR=str(config.parent), GRASP_BOOTSTRAP_ADDR=reader))
+                   for config, reader in zip(configs, readers)]
         for url, proc in zip(addresses, servers):
             wait_ready(url, proc, 60)
         code = subprocess.run([server, "setup-code", configs[0]], cwd=work, env=common,

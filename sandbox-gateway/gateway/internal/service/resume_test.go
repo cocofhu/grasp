@@ -3,7 +3,7 @@ package service
 import (
 	"context"
 	"errors"
-	"reflect"
+	"strings"
 	"testing"
 
 	"sandbox-gateway/internal/driver"
@@ -31,7 +31,7 @@ func (d *preparingDriver) Start(ctx context.Context, id string) error {
 
 func TestPreparedResumeRepairsRetainedWorkloadAndPersistsFreshInputs(t *testing.T) {
 	svc, drv, st := testService(t)
-	sb, err := svc.Create(context.Background(), CreateRequest{Env: map[string]string{"GRASP_RUNTIME_URL": "http://expired", "SANDBOX_INJECT": "http://expired/config", "SSH_KEY": "original-key"}})
+	sb, err := svc.Create(context.Background(), CreateRequest{Bootstrap: testBatch(), Env: map[string]string{"SSH_KEY": "original-key"}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -42,7 +42,8 @@ func TestPreparedResumeRepairsRetainedWorkloadAndPersistsFreshInputs(t *testing.
 	}
 	prepared := &preparingDriver{Driver: drv, fail: true}
 	svc.drv = prepared
-	opts := driver.StartOptions{BootstrapScript: "#!/bin/bash\n", RuntimeURL: "http://fresh", RuntimeHeaders: "Authorization: Bearer fresh"}
+	opts := driver.StartOptions{BootstrapScript: "#!/bin/bash\n", Bootstrap: testBatch()}
+	opts.Bootstrap.Files = opts.Bootstrap.Files[1:]
 	if err := svc.StartPrepared(context.Background(), sb.ID, opts); err == nil {
 		t.Fatal("expected repair failure")
 	}
@@ -62,10 +63,10 @@ func TestPreparedResumeRepairsRetainedWorkloadAndPersistsFreshInputs(t *testing.
 		t.Fatal(err)
 	}
 	env, err := got.Env()
-	if err != nil || got.ID != sb.ID || env["GRASP_RUNTIME_URL"] != opts.RuntimeURL || env["SANDBOX_INJECT_HEADERS"] != opts.RuntimeHeaders || env["SANDBOX_INJECT"] != "" || env["SSH_KEY"] != "original-key" {
+	if err != nil || got.ID != sb.ID || env["GRASP_RUNTIME_URL"] != prepared.options.RuntimeURL || env["SANDBOX_INJECT_HEADERS"] != prepared.options.RuntimeHeaders || env["SANDBOX_INJECT"] != "" || env["SSH_KEY"] != "original-key" {
 		t.Fatalf("resume replaced sandbox or its grants: %+v", got)
 	}
-	if !reflect.DeepEqual(prepared.options, opts) {
+	if !strings.Contains(prepared.options.RuntimeURL, "/resume/") || prepared.options.Bootstrap != nil || prepared.options.BootstrapScript != opts.BootstrapScript || prepared.options.RuntimeHeaders == "" {
 		t.Fatal("preparation inputs were dropped")
 	}
 }
@@ -77,7 +78,8 @@ func TestPreparedResumeRejectsNonBootstrapSandbox(t *testing.T) {
 		t.Fatal(err)
 	}
 	waitSvcRunning(t, svc, sb.ID)
-	if err := svc.StartPrepared(context.Background(), sb.ID, driver.StartOptions{RuntimeURL: "http://runtime"}); err == nil {
+	svc.drv = &preparingDriver{Driver: svc.drv}
+	if err := svc.StartPrepared(context.Background(), sb.ID, driver.StartOptions{Bootstrap: testBatch()}); err == nil {
 		t.Fatal("bootstrap repair accepted for an unrelated image")
 	}
 }

@@ -20,6 +20,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/cocofhu/grasp/link"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 )
 
@@ -49,10 +50,11 @@ type record struct {
 // FakeGateway is an httptest-backed stand-in for the sandbox-gateway. Zero
 // value is not usable; construct with New.
 type FakeGateway struct {
-	Commands Commands
-	Busy     func() bool
-	Activity func() (gateway.GuestActivity, error)
-	Server   *httptest.Server
+	bootstrap *link.Bootstrap
+	Commands  Commands
+	Busy      func() bool
+	Activity  func() (gateway.GuestActivity, error)
+	Server    *httptest.Server
 
 	mu   sync.Mutex
 	recs map[string]*record
@@ -142,6 +144,13 @@ func nativeID(id string) string {
 		return string(native)
 	}
 	return id
+}
+
+// LastBatch returns the last accepted control handoff.
+func (fg *FakeGateway) LastBatch() *link.Bootstrap {
+	fg.mu.Lock()
+	defer fg.mu.Unlock()
+	return fg.bootstrap
 }
 
 // LastCreateEnv returns a copy of the most recently created sandbox env.
@@ -349,6 +358,10 @@ func (fg *FakeGateway) create(w http.ResponseWriter, r *http.Request) {
 		fg.BeforeCreate()
 	}
 	fg.mu.Lock()
+	fg.bootstrap = nil
+	if data := raw["bootstrap"]; data != nil {
+		_ = json.Unmarshal(data, &fg.bootstrap)
+	}
 	fg.seq++
 	id := fmt.Sprintf("gw-sb-%03d", fg.seq)
 	rec := &record{

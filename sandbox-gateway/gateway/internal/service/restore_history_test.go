@@ -7,10 +7,6 @@ import (
 	"testing"
 	"time"
 
-	"sandbox-gateway/internal/driver"
-	"sandbox-gateway/internal/models"
-	"sandbox-gateway/internal/store"
-
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
@@ -19,6 +15,9 @@ import (
 	"k8s.io/apimachinery/pkg/types"
 	clientfake "k8s.io/client-go/kubernetes/fake"
 	ktesting "k8s.io/client-go/testing"
+	"sandbox-gateway/internal/driver"
+	"sandbox-gateway/internal/models"
+	"sandbox-gateway/internal/store"
 )
 
 type coldAttempts struct {
@@ -79,7 +78,7 @@ func (c *coldAttempts) saved(t *testing.T) (*models.Sandbox, driver.Spec) {
 func (c *coldAttempts) start(t *testing.T) {
 	t.Helper()
 	peer := recoveryReplica(t, c.owner, c.cs, replicaStore(t))
-	if err := peer.StartPrepared(t.Context(), c.id, driver.StartOptions{RuntimeURL: "https://runtime.invalid/fresh"}); err != nil {
+	if err := peer.StartPrepared(t.Context(), c.id, driver.StartOptions{Bootstrap: testBatch()}); err != nil {
 		t.Fatal(err)
 	}
 	if err := peer.Drain(t.Context()); err != nil {
@@ -305,7 +304,7 @@ func TestColdEarlierDeploymentRejectsChangedSecret(t *testing.T) {
 				t.Fatal(err)
 			}
 			c.cs.ClearActions()
-			if err := c.owner.StartPrepared(ctx, c.id, driver.StartOptions{RuntimeURL: "https://runtime.invalid/new"}); err == nil {
+			if err := c.owner.StartPrepared(ctx, c.id, driver.StartOptions{Bootstrap: testBatch()}); err == nil {
 				t.Fatal("accepted an unverified old binding")
 			}
 			after, _ := c.saved(t)
@@ -777,7 +776,7 @@ func TestFailedArchiveCollectsEarlierWrites(t *testing.T) {
 
 func (c *coldAttempts) startLocal(t *testing.T) {
 	t.Helper()
-	if err := c.owner.StartPrepared(t.Context(), c.id, driver.StartOptions{RuntimeURL: "https://runtime.invalid/fresh"}); err != nil {
+	if err := c.owner.StartPrepared(t.Context(), c.id, driver.StartOptions{Bootstrap: testBatch()}); err != nil {
 		t.Fatal(err)
 	}
 	assertProvisioningFinished(t, c.owner, c.id)
@@ -789,6 +788,7 @@ func failedArchive(t *testing.T, mode string) *coldAttempts {
 	t.Helper()
 	ctx := t.Context()
 	s, _, _ := provisioningService(t)
+	poolDelivery(t, s, "https://pool.invalid", "http://reader.invalid")
 	cs := attachRecoveryCluster(t, s)
 	sb, err := s.Create(ctx, CreateRequest{})
 	if err != nil {
@@ -1064,7 +1064,7 @@ func TestColdAdoptionRequiresDurableConfirmation(t *testing.T) {
 	if _, err := db.ExecContext(ctx, "ALTER TABLE sandboxes ADD CONSTRAINT reject_confirmation CHECK(status <> 'running') NOT VALID"); err != nil {
 		t.Fatal(err)
 	}
-	fresh := driver.StartOptions{RuntimeURL: "https://runtime.invalid/fresh"}
+	fresh := driver.StartOptions{Bootstrap: testBatch()}
 	if err := peer.StartPrepared(ctx, id, fresh); err == nil {
 		t.Fatal("confirmed without a durable binding")
 	}

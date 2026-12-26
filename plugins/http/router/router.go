@@ -78,11 +78,6 @@ func registerInfrastructureRoutes(r *gin.Engine, h *handlers.Handlers) {
 	r.POST("/_internal/doctor/sandboxes", h.DoctorSandbox)
 	r.DELETE("/_internal/doctor/sandboxes/:id", h.DoctorSandbox)
 
-	// Pre-start ConfigHome inject for sandbox-gateway (SANDBOX_INJECT). Bearer
-	// token is minted at Create; sandboxes fetch before agent/acp-bridge start.
-	r.GET("/sandbox-inject/:id", h.SandboxInject)
-	r.HEAD("/sandbox-inject/:id", h.SandboxInject)
-
 }
 
 func registerSandboxTransportRoutes(r *gin.Engine, h *handlers.Handlers) {

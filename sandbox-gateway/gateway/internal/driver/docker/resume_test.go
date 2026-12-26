@@ -60,7 +60,7 @@ func TestPrepareStartRepairsStoppedContainerInPlace(t *testing.T) {
 	if err := d.PrepareStart(context.Background(), "original", driver.StartOptions{BootstrapScript: "#!/bin/bash\nexit 0\n", RuntimeURL: "http://server/new", RuntimeHeaders: "Authorization: Bearer a'b$(false)"}); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(content, "export SANDBOX_INJECT=''") || !strings.Contains(content, "http://server/new") || !strings.Contains(content, "a'\\''b$(false)") {
+	if strings.Contains(content, "export SANDBOX_INJECT=") || !strings.Contains(content, "http://server/new") || !strings.Contains(content, "a'\\''b$(false)") {
 		t.Fatalf("bootstrap inputs not safely repaired: %s", content)
 	}
 	if _, err := os.Stat(copiedPath); !os.IsNotExist(err) {

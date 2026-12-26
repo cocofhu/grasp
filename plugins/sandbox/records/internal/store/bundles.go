@@ -70,10 +70,10 @@ func (s *Bundles) Publish(ctx context.Context, name string, ttl time.Duration, i
 		return empty, err
 	}
 	nonce := rand.Text()
-	set := sandboxrecord.BundleSet{Grant: fmt.Sprintf("%d.%s", owner.ID, nonce), Token: rand.Text()}
+	set := sandboxrecord.BundleSet{Until: now.Add(ttl), Grant: fmt.Sprintf("%d.%s", owner.ID, nonce), Token: rand.Text()}
 	grant := sandboxrecord.BundleGrant{
 		Authorization: authorization(&owner, set.Token),
-		Until:         now.Add(ttl), Sizes: make(map[string]int64, len(inputs)),
+		Until:         set.Until, Sizes: make(map[string]int64, len(inputs)),
 	}
 	for _, data := range inputs {
 		digest, err := s.publishObject(ctx, grant.Until, data)

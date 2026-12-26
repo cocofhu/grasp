@@ -15,7 +15,8 @@ The E2B driver supports E2B Cloud, self-hosted E2B / Embed, and [Tencent Cloud A
 - This Compose example uses host networking. Server calls the Gateway at `http://127.0.0.1:8090`. Each guest needs HTTPS access to each origin in `GRASP_RUNNER_SERVERS`.
 - Forward WebSocket upgrades for `/_grasp/runtime` to Server **before** it reports ready. Preserve authorization and identity headers. Runner manages lifecycle operations. The guest Runtime carries SSH, IDE, session and preview traffic.
 - Keep E2B credentials on Runner. Clients connect through Grasp. Restrict the control port to Server. Guests need no published ports.
-- Configure `GRASP_MCP_ADVERTISE` for guest callbacks. Allow only `/mcp/`, `/sandbox-inject/` and `GET /embed-api/origin/<sessionId>` on the dedicated callback host. Keep the web UI on `GRASP_PUBLIC_ADVERTISE`.
+- Use `SBGW_BOOTSTRAP_URL` for the pool HTTPS origin. Forward only `/bootstrap/` to the Gateway download listener on port 8091. Restrict Server port 8092 and Gateway control port 8090 to private traffic.
+- Configure `GRASP_MCP_ADVERTISE` for guest callbacks. Allow only `/mcp/` and `GET /embed-api/origin/<sessionId>` on the dedicated callback host. Keep the web UI on `GRASP_PUBLIC_ADVERTISE`.
 
 ## 1. Build a template from a pinned image {#template}
 
@@ -84,6 +85,7 @@ SBGW_REDIS_URL=redis://redis.example.internal:6379/0
 SBGW_STATE_KEY=replace-with-base64-encoded-32-byte-key
 GRASP_RUNNER_SECRET=replace-with-random-32-byte-secret
 GRASP_RUNNER_SERVERS=https://grasp.example.com
+SBGW_BOOTSTRAP_URL=https://pool.example.com
 GRASP_STORAGE_S3_BUCKET=grasp
 GRASP_STORAGE_S3_ACCESS_KEY_ID=REPLACE_WITH_ACCESS_KEY
 GRASP_STORAGE_S3_SECRET_ACCESS_KEY=REPLACE_WITH_SECRET_KEY

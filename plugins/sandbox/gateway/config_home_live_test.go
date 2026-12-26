@@ -2,9 +2,6 @@ package gateway
 
 import (
 	"context"
-	"fmt"
-	"net"
-	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
@@ -12,9 +9,7 @@ import (
 	"time"
 )
 
-// Live smoke: SANDBOX_INJECT inject before start.
-// Serves /sandbox-inject on a host IP reachable from the sandbox (or
-// GRASP_LIVE_INJECT_ADVERTISE).
+// Use the isolated B5 listener configured on the test Gateway.
 func TestLiveRunnerConfigHomeInject(t *testing.T) {
 	gw := liveRunner(t)
 
@@ -31,32 +26,8 @@ func TestLiveRunnerConfigHomeInject(t *testing.T) {
 	}
 
 	name := NewContainerName()
-	store := testBundles(t, name)
-	ln, err := net.Listen("tcp", "0.0.0.0:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	mux := http.NewServeMux()
-	mux.HandleFunc("/sandbox-inject/", func(w http.ResponseWriter, r *http.Request) {
-		BundleHandler{Store: store}.ServeHTTP(w, r, strings.TrimPrefix(r.URL.Path, "/sandbox-inject/"))
-	})
-	srv := &http.Server{Handler: mux}
-	go func() { _ = srv.Serve(ln) }()
-	t.Cleanup(func() { _ = srv.Close() })
-
-	advertise := strings.TrimSpace(os.Getenv("GRASP_LIVE_INJECT_ADVERTISE"))
-	if advertise == "" {
-		advertise = liveReachableAdvertise(t, ln.Addr().(*net.TCPAddr).Port)
-	}
-	t.Logf("inject advertise base=%s", advertise)
-
-	m := NewManager(gw, ManagerOptions{
-		Runtime: NewRuntimeBundle(os.Getenv("GRASP_RUNTIME_BUNDLE")), InstallationID: testInstallationID,
-		WorkspaceDir:    "/root/workspace",
-		SyncConfigHome:  true,
-		InjectStore:     store,
-		InjectAdvertise: func() string { return advertise },
-	})
+	opts := liveOptions(t, name)
+	m := NewManager(gw, opts)
 	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Minute)
 	defer cancel()
 
@@ -99,57 +70,5 @@ func TestLiveRunnerConfigHomeInject(t *testing.T) {
 	if err != nil || !strings.Contains(string(rule), "live inject rule") {
 		t.Fatalf("rules/base.md missing: %v\n%s\nls:\n%s", err, rule, listing)
 	}
-	// Confirm inject marker if image records it (best-effort).
-	envCmd, _ := newSafeCmd("cat", "/proc/1/environ")
-	envInj, _ := sb.creds().run(ctx, 15*time.Second, envCmd)
-	envText := strings.ReplaceAll(string(envInj), "\x00", "\n")
-	injLine := ""
-	for line := range strings.SplitSeq(envText, "\n") {
-		if strings.HasPrefix(line, "SANDBOX_INJECT=") {
-			injLine = line
-			break
-		}
-	}
-	t.Logf("SANDBOX_INJECT=%s", strings.TrimSpace(injLine))
 	t.Logf("live inject OK id=%s ssh=%s:%d", sb.ID, sb.SSHHost, sb.SSHPort)
-}
-
-func liveReachableAdvertise(t *testing.T, port int) string {
-	t.Helper()
-	// Prefer an address that can route toward the gateway-published sandbox IP.
-	conn, err := net.DialTimeout("udp", "192.168.2.185:22", 2*time.Second)
-	if err == nil {
-		defer func() { _ = conn.Close() }()
-		if la, ok := conn.LocalAddr().(*net.UDPAddr); ok && la.IP != nil {
-			ip := la.IP.To4()
-			if ip == nil {
-				ip = la.IP
-			}
-			return fmt.Sprintf("http://%s:%d", ip.String(), port)
-		}
-	}
-	// Fallback: first non-loopback IPv4.
-	ifaces, _ := net.Interfaces()
-	for _, iface := range ifaces {
-		addrs, _ := iface.Addrs()
-		for _, a := range addrs {
-			var ip net.IP
-			switch v := a.(type) {
-			case *net.IPNet:
-				ip = v.IP
-			case *net.IPAddr:
-				ip = v.IP
-			}
-			if ip == nil || ip.IsLoopback() {
-				continue
-			}
-			ip = ip.To4()
-			if ip == nil {
-				continue
-			}
-			return fmt.Sprintf("http://%s:%d", ip.String(), port)
-		}
-	}
-	t.Fatal("cannot derive GRASP_LIVE_INJECT_ADVERTISE host IP")
-	return ""
 }

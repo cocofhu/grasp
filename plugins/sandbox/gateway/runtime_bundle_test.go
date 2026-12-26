@@ -147,7 +147,7 @@ func TestManagerCreateRuntimeURL(t *testing.T) {
 	m := NewManager(gw, ManagerOptions{
 		InstallationID: testInstallationID,
 		WorkspaceDir:   "/root/workspace",
-		InjectStore:    store, InjectAdvertise: func() string { return "http://api.example.com" }, Runtime: rt,
+		InjectStore:    store, Runtime: rt,
 	})
 	if m.Runtime() != rt {
 		t.Fatal("Runtime() accessor")
@@ -156,36 +156,18 @@ func TestManagerCreateRuntimeURL(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Create: %v", err)
 	}
-	env, _ := fg.lastCreate["env"].(map[string]any)
-	u, _ := env["GRASP_RUNTIME_URL"].(string)
-	if !strings.HasPrefix(u, "http://api.example.com/sandbox-inject/") || !strings.HasSuffix(u, ".tgz") {
-		t.Fatalf("GRASP_RUNTIME_URL=%q", u)
-	}
-	if inj, _ := env["SANDBOX_INJECT"].(string); strings.Contains(inj, ",") || !strings.HasSuffix(inj, "|"+SSHInjectStagingDir) {
-		t.Fatalf("SANDBOX_INJECT must carry only the empty Git catalog: %+v", env)
-	}
-	hdr, _ := env["SANDBOX_INJECT_HEADERS"].(string)
-	token := strings.TrimPrefix(hdr, "Authorization: Bearer ")
-	if token == hdr || token == "" {
-		t.Fatalf("headers=%q", hdr)
-	}
-	got, err := store.Read(t.Context(), bundleIDFromURL(u), token)
+	b := createBatch(t, fg.lastCreate, "git", "runtime")
+	got, err := store.Read(t.Context(), b.Grant+"."+b.Files[1].Digest, b.Token)
 	if err != nil || !bytes.Equal(got, data) {
 		t.Fatal("runtime bundle not served under the shared token")
 	}
-	// Runtime plus ConfigHome share one token; SANDBOX_INJECT carries the Git catalog and config.
+	// Runtime, Git and configuration share one grant.
 	home := t.TempDir()
 	_ = os.WriteFile(filepath.Join(home, "mcp.json"), []byte(`{}`), 0o644)
 	if _, err := m.Create(context.Background(), Spec{Name: "grasp-sb-rt2", ConfigHome: home, ConfigRoot: "/root/.cursor", Env: map[string]string{BridgePasswordEnv: testBridgePassword}}); err != nil {
 		t.Fatal(err)
 	}
-	env, _ = fg.lastCreate["env"].(map[string]any)
-	if inj, _ := env["SANDBOX_INJECT"].(string); len(strings.Split(inj, ",")) != 2 || !strings.HasSuffix(inj, "|/root/.cursor") {
-		t.Fatalf("SANDBOX_INJECT=%q", inj)
-	}
-	if env["GRASP_RUNTIME_URL"] == nil {
-		t.Fatal("GRASP_RUNTIME_URL missing next to config inject")
-	}
+	createBatch(t, fg.lastCreate, "git", "config", "runtime")
 }
 
 func TestManagerCreateRuntimeErrors(t *testing.T) {
@@ -199,7 +181,7 @@ func TestManagerCreateRuntimeErrors(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "rt.tgz")
 	writeRuntime(t, path, testVersion('d'), 1)
 	noStore := NewManager(gw, ManagerOptions{InstallationID: testInstallationID, Runtime: NewRuntimeBundle(path)})
-	if _, err := noStore.Create(context.Background(), Spec{Name: "b", Env: map[string]string{BridgePasswordEnv: testBridgePassword}}); err == nil || !strings.Contains(err.Error(), "inject store") {
+	if _, err := noStore.Create(context.Background(), Spec{Name: "b", Env: map[string]string{BridgePasswordEnv: testBridgePassword}}); err == nil || !strings.Contains(err.Error(), "input store") {
 		t.Fatalf("no store err=%v", err)
 	}
 }
@@ -221,17 +203,19 @@ func TestManagerCreateBootstrapSurvivesLostResponse(t *testing.T) {
 	store := testBundles(t, "pending")
 	mgr := NewManager(fixtureRunnerClient(server.URL, ""), ManagerOptions{
 		InstallationID: testInstallationID,
-		InjectStore:    store, InjectAdvertise: func() string { return "http://control" }, Runtime: NewRuntimeBundle(path),
+		InjectStore:    store, Runtime: NewRuntimeBundle(path),
 	})
 	if _, err := mgr.Create(t.Context(), Spec{Name: "pending", Env: map[string]string{BridgePasswordEnv: testBridgePassword}}); err == nil {
 		t.Fatal("missing create response was reported as success")
 	}
 	select {
 	case req := <-accepted:
-		token := strings.TrimPrefix(req.Env["SANDBOX_INJECT_HEADERS"], "Authorization: Bearer ")
-		git, _, _ := strings.Cut(req.Env["SANDBOX_INJECT"], "|")
-		for _, url := range []string{git, req.Env["GRASP_RUNTIME_URL"]} {
-			if _, err := store.Read(t.Context(), bundleIDFromURL(url), token); err != nil {
+		b := req.Bootstrap
+		if b == nil || len(b.Files) != 2 {
+			t.Fatal("missing batch")
+		}
+		for _, file := range b.Files {
+			if _, err := store.Read(t.Context(), b.Grant+"."+file.Digest, b.Token); err != nil {
 				t.Fatal("accepted guest lost its bootstrap inputs")
 			}
 		}

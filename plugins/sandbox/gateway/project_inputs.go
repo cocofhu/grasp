@@ -8,15 +8,14 @@ import (
 
 	"github.com/rs/zerolog/log"
 
+	"github.com/cocofhu/grasp/link"
 	hostingapi "github.com/cocofhu/grasp/plugins/code-hosting/api"
 	sandboxrecords "github.com/cocofhu/grasp/plugins/sandbox/records/api/storage"
-	"github.com/cocofhu/grasp/plugins/sandbox/settings"
 )
 
 // inputPublisher owns short-lived bootstrap bundles for both create and recovery.
 type inputPublisher struct {
-	store     sandboxrecords.Bundles
-	advertise settings.Endpoint
+	store sandboxrecords.Bundles
 }
 
 func (p *inputPublisher) revoke(ctx context.Context, grant string) {
@@ -42,55 +41,43 @@ func (m *Manager) SweepBundles(ctx context.Context) {
 	}
 }
 
-type injectPlan struct {
-	parts      []string
-	runtimeURL string
-	headers    string
-	grant      string
-}
-
 // publish prepares every input before committing a single launch grant.
-func (p *inputPublisher) publish(ctx context.Context, name, configHome, configRoot string, gitCredentials []hostingapi.GitCredential, runtime []byte) (injectPlan, error) {
-	var plan injectPlan
-	if p.store == nil {
-		return plan, fmt.Errorf("sandbox inject store is unavailable")
-	}
-	base := p.advertise.URL()
-	if base == "" {
-		return plan, fmt.Errorf("sandbox inject server URL is unavailable")
-	}
+func (p *inputPublisher) publish(ctx context.Context, name, configHome, configRoot string, gitCredentials []hostingapi.GitCredential, runtime []byte) (*link.Bootstrap, error) {
 	git, err := packGitInjectBundle(gitCredentials)
 	if err != nil {
-		return plan, fmt.Errorf("pack git inject bundle: %w", err)
+		return nil, fmt.Errorf("pack git inject bundle: %w", err)
 	}
 	inputs := [][]byte{git}
-	destinations := []string{SSHInjectStagingDir}
+	files := []link.BootFile{{Role: link.BootGit}}
 	if strings.TrimSpace(configHome) != "" {
 		data, err := PackConfigHomeTarGz(configHome)
 		if err != nil {
-			return plan, fmt.Errorf("pack config-home inject bundle: %w", err)
+			return nil, fmt.Errorf("pack config-home inject bundle: %w", err)
 		}
 		if configRoot == "" {
 			configRoot = "/root/.cursor"
 		}
 		inputs = append(inputs, data)
-		destinations = append(destinations, configRoot)
+		files = append(files, link.BootFile{Role: link.BootConfig, Destination: configRoot})
 	}
 	if runtime != nil {
 		inputs = append(inputs, runtime)
+		files = append(files, link.BootFile{Role: link.BootRuntime})
+	}
+	return p.commit(ctx, name, files, inputs...)
+}
+
+func (p *inputPublisher) commit(ctx context.Context, name string, files []link.BootFile, inputs ...[]byte) (*link.Bootstrap, error) {
+	if p.store == nil {
+		return nil, fmt.Errorf("sandbox input store is unavailable")
 	}
 	set, err := p.store.Publish(ctx, name, DefaultInjectBundleTTL, inputs...)
 	if err != nil {
-		return plan, fmt.Errorf("publish sandbox inputs: %w", err)
+		return nil, fmt.Errorf("publish sandbox inputs: %w", err)
 	}
-	url := func(i int) string { return base + "/sandbox-inject/" + set.Refs[i] + ".tgz" }
-	for i, dest := range destinations {
-		plan.parts = append(plan.parts, url(i)+"|"+dest)
+	for i, ref := range set.Refs {
+		files[i].Digest = strings.TrimPrefix(ref, set.Grant+".")
+		files[i].Size = int64(len(inputs[i]))
 	}
-	if runtime != nil {
-		plan.runtimeURL = url(len(destinations))
-	}
-	plan.headers = "Authorization: Bearer " + set.Token
-	plan.grant = set.Grant
-	return plan, nil
+	return &link.Bootstrap{Grant: set.Grant, Token: set.Token, Until: set.Until, Files: files}, nil
 }

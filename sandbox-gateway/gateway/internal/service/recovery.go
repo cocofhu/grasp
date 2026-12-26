@@ -11,13 +11,12 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/google/uuid"
+	"github.com/rs/zerolog/log"
 	"sandbox-gateway/internal/cluster"
 	"sandbox-gateway/internal/driver"
 	"sandbox-gateway/internal/models"
 	"sandbox-gateway/internal/store"
-
-	"github.com/google/uuid"
-	"github.com/rs/zerolog/log"
 )
 
 func (s *SandboxService) acquire(ctx context.Context, id string, wait bool) (*cluster.Guard, error) {
@@ -245,7 +244,7 @@ func (s *SandboxService) deferReplacement(id string, err error) {
 
 var ErrDeleteAwaitingCreate = errors.New("cleanup pending confirmation of a dispatched create")
 
-var ErrRestoreInputs = errors.New("use POST /start with fresh runtime and configuration URLs for cold restore")
+var ErrRestoreInputs = errors.New("use POST /start with a fresh runtime bootstrap batch for cold restore")
 
 var ErrRestorePending = errors.New("cold restore prerequisite is still pending, retry /start after confirmation")
 
@@ -445,12 +444,6 @@ func applyColdRestoreOptions(spec *driver.Spec, opts driver.StartOptions) error 
 	if workspace, exists := opts.RestoreEnv["WORKSPACE_DIR"]; exists && workspace != spec.WorkspaceDir {
 		return fmt.Errorf("cold restore cannot change the workspace directory")
 	}
-	if opts.RuntimeURL != "" {
-		spec.Env = mergeEnv(spec.Env, map[string]string{
-			"GRASP_RUNTIME_URL": opts.RuntimeURL, "SANDBOX_INJECT_HEADERS": opts.RuntimeHeaders,
-			"SANDBOX_INJECT": "",
-		})
-	}
 	if opts.RestoreEnv != nil || len(opts.ReplaceEnvKeys) > 0 {
 		spec.Env = mergeEnv(spec.Env, nil)
 		for _, key := range opts.ReplaceEnvKeys {
@@ -458,14 +451,6 @@ func applyColdRestoreOptions(spec *driver.Spec, opts driver.StartOptions) error 
 		}
 		for key, value := range opts.RestoreEnv {
 			spec.Env[key] = value
-		}
-	}
-	if opts.RuntimeURL != "" || opts.RestoreEnv != nil || len(opts.ReplaceEnvKeys) > 0 {
-		// URL config injection is regenerated above. Keeping its old Config
-		// would let drivers overwrite fresh URLs with expired grants. Native
-		// host bindings remain part of the original workload specification.
-		if spec.Config != nil && spec.Config.HostPath == "" {
-			spec.Config = nil
 		}
 	}
 	return nil
@@ -521,23 +506,8 @@ func (s *SandboxService) StartPrepared(ctx context.Context, id string, opts driv
 	if spec.CreateID != "" {
 		return errUnconfirmedCreate
 	}
-	// Existing retained workloads can still contain the sole copy of their
-	// files. Repair their bootstrap in place instead of discarding that data.
-	if opts.RuntimeURL != "" || opts.BootstrapScript != "" {
-		if spec.Env["GRASP_RUNTIME_URL"] == "" {
-			return fmt.Errorf("sandbox does not use the runtime bootstrap")
-		}
-		if p, ok := s.drv.(driver.StartPreparer); ok {
-			if err := p.PrepareStart(ctx, id, opts); err != nil {
-				return err
-			}
-			env := spec.Env
-			env["GRASP_RUNTIME_URL"], env["SANDBOX_INJECT_HEADERS"], env["SANDBOX_INJECT"] = opts.RuntimeURL, opts.RuntimeHeaders, ""
-			sb.SetEnv(env)
-			if err := s.store.Save(ctx, sb); err != nil {
-				return err
-			}
-		}
+	if err := s.prepareRetained(ctx, sb, spec, opts); err != nil {
+		return err
 	}
 	if err := s.drv.Start(ctx, id); err != nil {
 		return err
@@ -563,16 +533,36 @@ func (s *SandboxService) StartPrepared(ctx context.Context, id string, opts driv
 	return nil
 }
 
-func refreshesDownloads(spec driver.Spec, opts driver.StartOptions) bool {
-	if opts.RuntimeURL != "" {
-		// applyColdRestoreOptions clears the old config URLs in this case.
-		return true
+// Keep retained workspaces in place. Snapshot drivers resume a live process
+// and only need to retire the old ticket. Other drivers boot a new process.
+func (s *SandboxService) prepareRetained(ctx context.Context, sb *models.Sandbox, spec driver.Spec, opts driver.StartOptions) error {
+	if opts.Bootstrap == nil && opts.BootstrapScript == "" && spec.Bootstrap == "" {
+		return nil
 	}
-	if spec.Env["GRASP_RUNTIME_URL"] != "" && opts.RestoreEnv["GRASP_RUNTIME_URL"] == "" {
-		return false
+	if p, ok := s.drv.(driver.StartPreparer); ok {
+		if spec.Bootstrap == "" || opts.Bootstrap == nil {
+			return ErrRestoreInputs
+		}
+		if err := s.issueBoot(&spec, opts.Bootstrap, false); err != nil {
+			return err
+		}
+		repair := driver.StartOptions{BootstrapScript: opts.BootstrapScript, RuntimeURL: spec.Env["GRASP_RUNTIME_URL"], RuntimeHeaders: spec.Env["SANDBOX_INJECT_HEADERS"]}
+		if err := p.PrepareStart(ctx, sb.ID, repair); err != nil {
+			return err
+		}
+	} else {
+		if spec.Bootstrap == "" {
+			return nil
+		}
+		spec.Bootstrap = ""
+		delete(spec.Env, "GRASP_RUNTIME_URL")
+		delete(spec.Env, "SANDBOX_INJECT_HEADERS")
 	}
-	_, supplied := opts.RestoreEnv["SANDBOX_INJECT"]
-	return supplied || (spec.Env["SANDBOX_INJECT"] == "" && (spec.Config == nil || spec.Config.BundleURL == ""))
+	sb.SetEnv(spec.Env)
+	if err := saveSpec(sb, spec); err != nil {
+		return err
+	}
+	return s.store.Save(ctx, sb)
 }
 
 // startCold is also the preserve-data repair path for a failed cold rollout.
@@ -594,7 +584,7 @@ func (s *SandboxService) startCold(guard *cluster.Guard, sb *models.Sandbox, spe
 	}
 	// Only Server can publish fresh grants. A definitive rejection clears
 	// the operation ID, but the saved URLs can still have expired.
-	if canRepair && !refreshesDownloads(spec, opts) {
+	if spec.Bootstrap != "" && opts.Bootstrap == nil {
 		return ErrRestoreInputs
 	}
 	if spec.CreateID != "" {
@@ -611,6 +601,9 @@ func (s *SandboxService) startCold(guard *cluster.Guard, sb *models.Sandbox, spe
 		return err
 	}
 	if err := s.cfg.Pool.attach(sb.ID, spec.Env, spec.Labels); err != nil {
+		return err
+	}
+	if err := s.issueBoot(&spec, opts.Bootstrap, true); err != nil {
 		return err
 	}
 	if spec.CreateID == "" {
@@ -703,7 +696,7 @@ func (s *SandboxService) recreate(life context.Context, id string, repair *drive
 		return
 	}
 	if spec.CreateID != "" {
-		spec.Env, spec.Config = next.Env, next.Config
+		spec.Env, spec.Config, spec.Bootstrap = next.Env, next.Config, next.Bootstrap
 		sb.SetEnv(spec.Env)
 	}
 	h, err := s.dispatchCreate(ctx, sb, &spec)

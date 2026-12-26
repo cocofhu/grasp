@@ -6,11 +6,6 @@ import (
 	"runtime"
 	"testing"
 
-	"sandbox-gateway/internal/driver"
-	kube "sandbox-gateway/internal/driver/kubernetes"
-	"sandbox-gateway/internal/models"
-	"sandbox-gateway/internal/store"
-
 	"gorm.io/gorm"
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
@@ -18,6 +13,10 @@ import (
 	k8sruntime "k8s.io/apimachinery/pkg/runtime"
 	clientfake "k8s.io/client-go/kubernetes/fake"
 	ktesting "k8s.io/client-go/testing"
+	"sandbox-gateway/internal/driver"
+	kube "sandbox-gateway/internal/driver/kubernetes"
+	"sandbox-gateway/internal/models"
+	"sandbox-gateway/internal/store"
 )
 
 func recoveryReplica(t *testing.T, s *SandboxService, cs *clientfake.Clientset, st *store.Store) *SandboxService {
@@ -134,7 +133,7 @@ func TestColdRestoreCrashAfterWrite(t *testing.T) {
 				if row.Status != models.StatusError || !row.WorkloadReleased {
 					t.Error("did not expose interrupted prerequisite", row.Status)
 				}
-				if err := peer.StartPrepared(ctx, id, driver.StartOptions{RuntimeURL: "https://runtime.invalid/fresh"}); err != nil {
+				if err := peer.StartPrepared(ctx, id, driver.StartOptions{Bootstrap: testBatch()}); err != nil {
 					t.Fatal(err)
 				}
 				if err := peer.Drain(ctx); err != nil {
@@ -144,7 +143,7 @@ func TestColdRestoreCrashAfterWrite(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				if env, err := row.Env(); err != nil || env["GRASP_RUNTIME_URL"] != "https://runtime.invalid/fresh" {
+				if env, err := row.Env(); err != nil || !receivedBoot(env) {
 					t.Error("lost fresh inputs")
 				}
 			}

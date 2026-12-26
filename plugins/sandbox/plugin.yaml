@@ -13,8 +13,6 @@ routes:
   - POST /api/sandboxes/:id/stop
   - GET /api/sandboxes/:id/log
   - GET /api/sandboxes/:id/terminal
-  - GET /sandbox-inject/:id
-  - HEAD /sandbox-inject/:id
   - GET /sandbox/:id/*path
   - HEAD /sandbox/:id/*path
   - POST /sandbox/:id/*path

@@ -24,6 +24,23 @@ flowchart LR
   runtime -->|outbound WSS · named services| server
 ```
 
+### Bootstrap delivery
+
+Server publishes a complete batch and includes its references, expiry and read capability in the existing create or start request. Configure these independent listeners and origins on every replica.
+
+| Setting | Scope | Local example |
+| --- | --- | --- |
+| `GRASP_BOOTSTRAP_ADDR` | Server, private to Gateways | `127.0.0.1:8092` |
+| `SBGW_BOOTSTRAP_SOURCE` | Gateway, HTTP(S) origin of the private reader or its load balancer | `http://127.0.0.1:8092` |
+| `SBGW_BOOTSTRAP_ADDR` | Gateway, download listener only | `:8091` |
+| `SBGW_BOOTSTRAP_URL` | Gateway, pool origin reachable from guests | `http://host.docker.internal:8091` |
+
+Use trusted TLS termination for cross-host traffic. Allow guests only the pool download port for bootstrap. Keep control, private reads and storage inaccessible to guests. Use separate network policies for subsequent Runtime connections, MCP and artifact access. The Server reader handles only `GET` and `HEAD /internal/bootstrap/<ref>`. It rechecks the allocation owner, expiry, revocation and digest using shared state. Any healthy Server replica can serve the original bytes.
+
+Gateway stores the sealed batch in its saved specification. A peer can verify the current ticket without contacting the issuing process. Each manifest pins the pool, instance, generation, batch and ordered file digests. A late or missing control reply leaves the accepted grant available until expiry. A new admission rotates the ticket. Guests never receive the source capability. Rebuild the level 4 image and runtime together.
+
+Run `bash sandbox-gateway/scripts/test-pool-bootstrap.sh` with `TEST_POSTGRES_DSN` pointing at an isolated PostgreSQL Unix socket, e.g. `postgresql://tester@localhost/test?host=/run/test-pg`. The test requires Linux network namespace privileges, iproute2 and Python 3. It publishes two versions, waits for the publisher to exit, and runs the real image entrypoint in a loopback-only network with a second Gateway and a private HTTP reader over a Unix socket. The test logs the actual guest destinations.
+
 Every Gateway requires `SBGW_CONTROL_ADDR` for its private HTTP listener.
 Set each pool's `control_url` to an HTTP(S) origin reachable from Server.
 Changing this origin leaves the pool ID and Runtime identity unchanged.
@@ -386,6 +403,9 @@ export GRASP_RUNNER_ID=west
 export GRASP_RUNNER_SERVERS=https://server-a.example.org,https://server-b.example.org
 export SBGW_DRIVER=docker
 export SBGW_CONTROL_ADDR=127.0.0.1:8090
+export SBGW_BOOTSTRAP_ADDR=:8091
+export SBGW_BOOTSTRAP_URL=https://pool.example.org
+export SBGW_BOOTSTRAP_SOURCE=http://127.0.0.1:8092
 export SBGW_DB_DSN='postgresql://grasp_gateway@db.example.com:5432/grasp_gateway?sslmode=verify-full'
 # Supply PGPASSWORD through the deployment secret.
 export SBGW_DOCKER_IMAGE=universal-sandbox:local
@@ -484,9 +504,9 @@ allocating. Run only the named test, since other live tests start coding agents.
    only to Runner. Set `SBGW_CONTROL_ADDR` to the test control listener.
 3. Set the listener addresses below to private interfaces. Both the Runner
    and guests must be able to reach the machine TLS listener. The certificate
-   in `GRASP_LINK_TLS_DIR` must cover the advertised hostname. Forward only
-   `/sandbox-inject/` from the guest-facing HTTPS origin to the HTTP download
-   listener. Keep both listeners separate from production traffic.
+   in `GRASP_LINK_TLS_DIR` must cover the advertised hostname. Set `SBGW_BOOTSTRAP_SOURCE` to the HTTP
+   origin of the private test reader below. Expose only the Gateway download
+   listener to guests for bootstrap.
 
 ```sh
 export GRASP_LIVE_RUNNER=http://127.0.0.1:8090
@@ -495,7 +515,6 @@ export GRASP_RUNTIME_BUNDLE=/tmp/grasp-test-runtime/sandbox-runtime.tgz
 export GRASP_LINK_TLS_DIR=/private/test-tls
 export GRASP_LINK_TLS_ADDR=192.0.2.10:9443
 export GRASP_LIVE_INJECT_LISTEN=127.0.0.1:9080
-export GRASP_LIVE_INJECT_ADVERTISE=https://test-bundles.example.org
 go test -count=1 -timeout=25m -v ./plugins/sandbox/gateway -run '^TestLiveRunnerWorkspaceResume$'
 ```
 
