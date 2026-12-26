@@ -59,15 +59,16 @@ type Engine interface {
 	Close() error
 }
 
-// Page is one tab. All methods are safe to call from the single goroutine that
-// owns the session; the Service serializes access per session.
-type Page interface {
+type pageDisplay interface {
 	// StartScreencast begins streaming frames; onFrame is invoked per frame
 	// until the page is closed.
 	StartScreencast(onFrame func(Frame)) error
 	DispatchMouse(MouseEvent) error
 	DispatchKey(KeyEvent) error
 	SetViewport(width, height int, dpr float64) error
+}
+
+type pageInspection interface {
 	// SetInspect toggles element-pick (inspect) mode; picks fire the OnPick cb.
 	// When enabling, the implementation must refuse if the headed window is not
 	// ready for Overlay hit-testing (see ErrDesktopNotReady).
@@ -84,6 +85,13 @@ type Page interface {
 	// OnDescribeFailed is invoked when Overlay pick fires but describing the
 	// backend node fails — distinct from user Esc cancel.
 	OnDescribeFailed(func())
+}
+
+// Page is one tab. All methods are safe to call from the single goroutine that
+// owns the session; the Service serializes access per session.
+type Page interface {
+	pageDisplay
+	pageInspection
 	// Navigate performs "reload" | "back" | "forward".
 	Navigate(action string) error
 	// Goto navigates the tab to url (e.g. about:blank or http://…).

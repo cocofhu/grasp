@@ -121,9 +121,6 @@ linters:
       - path: ^cmd/grasp/
         linters: [forbidigo]
       # Existing interfaces across the server, gateway and sandbox.
-      - path: plugins/agent-loop/browser/types\.go$
-        linters: [interfacebloat]
-        source: ^type Page interface
       - path: sandbox-gateway/gateway/internal/driver/driver\.go$
         linters: [interfacebloat]
         source: ^type Driver interface

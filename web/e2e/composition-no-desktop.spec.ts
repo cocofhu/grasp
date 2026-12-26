@@ -12,7 +12,20 @@ if (selectedPlugins.has('web') && !selectedPlugins.has('desktop-browser')) {
     page.on('request', request => record(request.url()))
     page.on('websocket', socket => record(socket.url()))
     await mockInstallationApi(page)
-    const session = { id: 'chat-only', title: 'Composition', agentName: 'Demo', status: 'running', sandboxId: 42 }
+    const agent = { name: 'Demo', acpBackend: 'claude_code', modelBinding: { kind: 'configuration', configurationId: 'shared-config' } }
+    const credential = { id: 'fixture', configured: true, enabled: true }
+    const config = {
+      id: 'shared-config', name: 'Shared', state: 'active', backend: 'claude_code',
+      binding: { kind: 'platform', modelId: 'model-a', credentialId: credential.id },
+    }
+    await routeApi(page, '**/api/installation/credentials', route => route.fulfill({ json: { items: [credential] } }))
+    await routeApi(page, '**/api/agents', route => route.fulfill({ json: [agent] }))
+    await routeApi(page, '**/api/installation/model-configurations', route => route.fulfill({ json: { items: [config] } }))
+    await routeApi(page, '**/api/acp-backends/claude_code/models**', route => route.fulfill({ json: { models: [{ id: 'model-a', name: 'Model A' }] } }))
+    const session = {
+      id: 'chat-only', title: 'Composition', agentName: agent.name, status: 'running', sandboxId: 42,
+      currentModelId: 'model-a', currentConfigurationId: config.id,
+    }
     const preview = { sessionId: session.id, kind: 'port', port: 8899, proxyUrl: '/preview/chat-only/8899/', healthy: true }
     await routeApi(page, '**/api/conversations**', async route => {
       const path = new URL(route.request().url()).pathname

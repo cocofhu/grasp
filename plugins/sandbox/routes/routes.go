@@ -9,10 +9,13 @@ type Groups interface {
 	Authenticated() *gin.RouterGroup
 }
 
-type Handlers interface {
+type ConsoleHandlers interface {
 	ProjectSandboxAccess(*gin.Context)
 	SandboxLog(*gin.Context)
 	SandboxTerminal(*gin.Context)
+}
+
+type SandboxHandlers interface {
 	GetSSHGateway(*gin.Context)
 	CleanupSandboxes(*gin.Context)
 	GetSandbox(*gin.Context)
@@ -21,6 +24,11 @@ type Handlers interface {
 	SetSandboxKeepAlive(*gin.Context)
 	StopSandbox(*gin.Context)
 	WakeSandbox(*gin.Context)
+}
+
+type Handlers interface {
+	ConsoleHandlers
+	SandboxHandlers
 }
 
 func Mount(g Groups, h Handlers) {
