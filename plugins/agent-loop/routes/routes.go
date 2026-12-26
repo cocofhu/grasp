@@ -40,7 +40,7 @@ type Handlers interface {
 }
 
 func Mount(g Groups, h Handlers) {
-	session, conversationEmbed := g.SessionAPI(), g.EmbeddedSession()
+	session := g.SessionAPI()
 	session.POST("/close", h.CloseConversation)
 	session.POST("/restart", h.RestartConversation)
 	session.GET("/preview", h.GetSessionPreview)
@@ -55,10 +55,12 @@ func Mount(g Groups, h Handlers) {
 	session.DELETE("/queue/:turnId", h.RemoveConversationQueued)
 	session.POST("/queue/:turnId/steer", h.SteerConversationQueued)
 	session.GET("/chat", h.ConversationChat)
-	conversationEmbed.POST("/model", h.SetConversationModel)
-	conversationEmbed.PUT("/queue", h.ReorderConversationQueue)
-	conversationEmbed.DELETE("/queue/:turnId", h.RemoveConversationQueued)
-	conversationEmbed.POST("/queue/:turnId/steer", h.SteerConversationQueued)
-	conversationEmbed.POST("/turns", h.StartConversationTurn)
-	conversationEmbed.POST("/turns/cancel", h.CancelConversationTurn)
+	if embed := g.EmbeddedSession(); embed != nil {
+		embed.POST("/model", h.SetConversationModel)
+		embed.PUT("/queue", h.ReorderConversationQueue)
+		embed.DELETE("/queue/:turnId", h.RemoveConversationQueued)
+		embed.POST("/queue/:turnId/steer", h.SteerConversationQueued)
+		embed.POST("/turns", h.StartConversationTurn)
+		embed.POST("/turns/cancel", h.CancelConversationTurn)
+	}
 }

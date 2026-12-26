@@ -13,11 +13,11 @@ Page Harness 给 HTML 预览提供元素选取、浮动聊天和产物预览。�
 - 普通路径由 [HTTP 重写器](../http/handlers/preview_pick.go) 在 HTML 中加入脚本。基础路径改写和存储隔离独立运行。
 - 独立预览域名先由 [HTTP 代理](../http/handlers/preview_expose.go) 核对预览注册和目标地址。HTTP 保持内容安全策略处理、会话与票据校验，通过同源路径 `/__grasp/preview-pick.js` 返回脚本。
 
-只有 Web 已挂载时，两种预览才在注入的脚本标签添加 `data-grasp-web`。没有该标记时，脚本清除过期的抽屉启动信息，服务端拒发票据，也不会从旧的静态目录交付嵌入页。聊天页就绪后通过 `grasp-embed:ready` 声明是否支持产物。未明确声明支持时不会打开产物 iframe。
+只有同时选中 Web 和 Page Harness 时，两种预览才在注入的脚本标签添加 `data-grasp-web`。[生成器](../../cmd/gen-plugins/product.go) 用同一条件选取嵌入页、服务端路由和产品 OpenAPI。单独选中 Page Harness 时，脚本仍可访问，服务端不挂载抽屉入口。聊天页就绪后通过 `grasp-embed:ready` 声明是否支持产物。未明确声明支持时不会打开产物 iframe。
 
 ## 如何移除
 
-从产品清单的 `plugins` 删除 `page-harness`，重新生成并构建产品。可参考[保留 Web 的裁剪清单](../../cmd/gen-plugins/testdata/without-page-harness.yaml)。两条路径都停止注入，主站路由和产品 OpenAPI 移除脚本接口，Web 不再为直接打开页面申请抽屉票据。独立域名的脚本与 `/__grasp/embed-origin` 两个保留路径返回 404，旧请求不会被转发给应用。基础预览和桌面控制仍可使用。
+从产品清单的 `plugins` 删除 `page-harness`，重新生成并构建产品。可参考[保留 Web 的裁剪清单](../../cmd/gen-plugins/testdata/without-page-harness.yaml)。两条路径都停止注入，主站路由和产品 OpenAPI 移除脚本与嵌入接口。Web 保留普通页面，移除聊天、图片、演示与产物嵌入页，直接打开预览时不申请抽屉票据。独立域名的脚本与 `/__grasp/embed-origin` 两个保留路径返回 404，旧请求不会被转发给应用。基础预览和桌面控制仍可使用。
 
 ## 脚本与宿主通信
 

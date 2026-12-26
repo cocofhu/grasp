@@ -20,6 +20,8 @@ import (
 	routes_workspace_changes "github.com/cocofhu/grasp/plugins/workspace-changes/routes"
 )
 
+const embedEnabled = true
+
 type RouteInputs struct {
 	Usage            routes_usage.Inputs
 	Agent            routes_agent.Inputs

@@ -1,3 +1,4 @@
+import { embedEnabled } from '@/plugins/api/product'
 import SessionNotifications from './components/shell/SessionNotifications.vue'
 import { clearAllEmbedSessions } from './contracts/embedChat'
 import { defineAsyncComponent } from 'vue'
@@ -24,7 +25,7 @@ export default defineWebPlugin({
       component: defineAsyncComponent(() => import('./components/shell/StatusMetrics.vue')),
     },
   ],
-  onSignOut: clearAllEmbedSessions,
+  onSignOut: embedEnabled ? clearAllEmbedSessions : undefined,
   pages: [
     {
       id: 'conversation.dashboard', name: 'dashboard', path: '/dashboard',
@@ -46,21 +47,23 @@ export default defineWebPlugin({
       titleKey: 'route.conversation',
       load: () => import('./views/ConversationPage.vue'),
     },
-    {
-      id: 'conversation.embed-session-chat', name: 'embed-session-chat', path: '/embed/sessions/:sessionId/chat',
-      titleKey: 'route.embedChat', layout: 'embed',
-      load: () => import('./views/EmbedSessionChatView.vue'),
-    },
-    {
-      id: 'conversation.embed-session-image', name: 'embed-session-image', path: '/embed/sessions/:sessionId/image',
-      titleKey: 'route.embedImage', layout: 'embed',
-      load: () => import('./views/EmbedSessionImageView.vue'),
-    },
-    {
-      id: 'conversation.embed-session-demo', name: 'embed-session-demo', path: '/embed/sessions/:sessionId/demo',
-      titleKey: 'route.embedDemo', layout: 'embed',
-      load: () => import('./views/EmbedSessionDemoView.vue'),
-    },
+    ...(embedEnabled ? [
+      {
+        id: 'conversation.embed-session-chat', name: 'embed-session-chat', path: '/embed/sessions/:sessionId/chat',
+        titleKey: 'route.embedChat', layout: 'embed',
+        load: () => import('./views/EmbedSessionChatView.vue'),
+      },
+      {
+        id: 'conversation.embed-session-image', name: 'embed-session-image', path: '/embed/sessions/:sessionId/image',
+        titleKey: 'route.embedImage', layout: 'embed',
+        load: () => import('./views/EmbedSessionImageView.vue'),
+      },
+      {
+        id: 'conversation.embed-session-demo', name: 'embed-session-demo', path: '/embed/sessions/:sessionId/demo',
+        titleKey: 'route.embedDemo', layout: 'embed',
+        load: () => import('./views/EmbedSessionDemoView.vue'),
+      },
+    ] as const : []),
   ],
   menus: [
     {

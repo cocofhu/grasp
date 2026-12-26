@@ -30,7 +30,7 @@
 
 ## 产物页和会话面板
 
-[浏览器入口](web/plugin.ts) 登记 `/artifacts`、`/embed/sessions/:sessionId/artifacts` 和设置菜单，向 `conversation.panel` 插槽贡献 `artifact.panel`，并提供 `artifact.preview`。[功能实现](web/feature.ts) 按需加载预览、附件和面板组件。会话侧通过[公开接口](../../web/src/plugins/api/artifact.ts)取得能力，插件从 [Conversation 的公开接口](../conversation/web/contracts/artifact-host.ts)取得预览容器和抽屉支持。
+[浏览器入口](web/plugin.ts) 登记 `/artifacts` 和设置菜单，向 `conversation.panel` 插槽贡献 `artifact.panel`，并提供 `artifact.preview`。选中 [Page Harness](../page-harness/README.md) 时还会登记 `/embed/sessions/:sessionId/artifacts`。[功能实现](web/feature.ts) 按需加载预览、附件和面板组件。会话侧通过[公开接口](../../web/src/plugins/api/artifact.ts)取得能力，插件从 [Conversation 的公开接口](../conversation/web/contracts/artifact-host.ts)取得预览容器和抽屉支持。
 
 [请求客户端](web/lib/api/clients/artifactsClient.ts) 与[版本、下载及嵌入契约](openapi/paths/)一起维护。页面、导航和错误文案在 [locales](locales/)，服务端消息在 [messages](messages/)。移除插件时同时移除 `parts.reference` 中的 `artifact`。可参考[保留会话引用的裁剪清单](../../cmd/gen-plugins/testdata/web-without-artifact-with-reference.yaml)。裁剪后仍可打开基础资源预览。
 

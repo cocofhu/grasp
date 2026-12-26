@@ -28,7 +28,6 @@ func TestProductsAreReproducibleAndTrimmed(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			profile, api := reproducibleProduct(t, "../..", "profiles/"+tt.name+".yaml")
 			checkReferenceContract(t, tt.sources, profile, api)
-			checkEmbedContract(t, profile, api.Paths)
 			checkOwnedRoutes(t, profile, api)
 			if tt.name == "minimal" {
 				checkMinimalComponents(t, api.Components)
@@ -77,33 +76,59 @@ func reproducibleProduct(t *testing.T, root, manifest string) (product, productC
 	return profile, api
 }
 
-func checkEmbedContract(t *testing.T, profile product, paths map[string]object) {
+// Pin the full product's operations independently of the path selector.
+var embedOperations = []string{
+	"DELETE /embed-api/conversations/{sessionId}/queue/{turnId}",
+	"GET /embed-api/conversations/{sessionId}",
+	"GET /embed-api/conversations/{sessionId}/artifacts",
+	"GET /embed-api/conversations/{sessionId}/chat",
+	"GET /embed-api/conversations/{sessionId}/messages",
+	"GET /embed-api/conversations/{sessionId}/messages/{messageId}/blobs/{blobId}",
+	"GET /embed-api/conversations/{sessionId}/model-catalog",
+	"GET /embed-api/conversations/{sessionId}/references/search",
+	"GET /embed-api/origin/{sessionId}",
+	"GET /embed/sessions/{sessionId}/artifacts",
+	"GET /embed/sessions/{sessionId}/chat",
+	"GET /embed/sessions/{sessionId}/demo",
+	"GET /embed/sessions/{sessionId}/image",
+	"GET /mcp/sessions/{sessionId}/embed-origin",
+	"POST /api/conversations/{id}/embed-ticket",
+	"POST /embed-api/conversations/{sessionId}/model",
+	"POST /embed-api/conversations/{sessionId}/queue/{turnId}/steer",
+	"POST /embed-api/conversations/{sessionId}/turns",
+	"POST /embed-api/conversations/{sessionId}/turns/cancel",
+	"POST /embed-api/session",
+	"PUT /embed-api/conversations/{sessionId}/queue",
+}
+
+func checkEmbedContract(t *testing.T, profile product, api productContract) {
 	t.Helper()
-	web := slices.Contains(profile.Plugins, "web")
-	artifacts := slices.Contains(profile.Plugins, "artifact")
-	for _, surface := range []string{"chat", "image", "demo", "artifacts"} {
-		path := "/embed/sessions/{sessionId}/" + surface
-		want := web && (surface != "artifacts" || artifacts)
-		item, published := paths[path]
-		if published != want || slices.Contains(profile.Routes, "GET "+path) != want {
-			t.Fatalf("wrong embed availability for %s", path)
+	enabled := slices.Contains(profile.Plugins, "web") && slices.Contains(profile.Plugins, "page-harness")
+	for _, op := range embedOperations {
+		method, path, _ := strings.Cut(op, " ")
+		want := enabled
+		switch {
+		case strings.HasSuffix(path, "/artifacts"):
+			want = enabled && slices.Contains(profile.Plugins, "artifact")
+		case strings.HasSuffix(path, "/references/search"):
+			want = enabled && slices.Contains(profile.Plugins, "reference")
 		}
-		if published && at(item, "get", "responses", "200") == nil {
-			t.Fatalf("expected a successful Web response for %s", path)
+		checkProductOperation(t, profile, api, method, path, want)
+		if want && strings.HasPrefix(path, "/embed/sessions/") && at(api.Paths[path], "get", "responses", "200") == nil {
+			t.Errorf("expected a successful Web response for %s", path)
 		}
 	}
-	if web {
-		return
-	}
-	for path := range paths {
-		if strings.Contains(path, "/embed-") {
-			t.Fatalf("headless product advertises %s", path)
+	for _, op := range profile.Routes {
+		if strings.Contains(op, "/embed") && !slices.Contains(embedOperations, op) {
+			t.Errorf("unexpected embedded operation %s", op)
 		}
 	}
 }
 
 func checkOwnedRoutes(t *testing.T, profile product, api productContract) {
 	t.Helper()
+	checkEmbedContract(t, profile, api)
+	checkProductGET(t, profile, api, "/preview/{sessionId}/{port}/{path}", true)
 	if !slices.Contains(profile.Plugins, "usage") {
 		t.Error("missing usage ledger")
 	}
@@ -307,14 +332,13 @@ func generatorFixture(t *testing.T, manifests ...string) string {
 func TestPageHarnessCanBeOmittedWithWeb(t *testing.T) {
 	inventory, api := reproducibleProduct(t, "../..", "cmd/gen-plugins/testdata/without-page-harness.yaml")
 	checkWithoutPageHarness(t, inventory, api)
-	if !slices.Contains(inventory.Plugins, "web") || api.Paths["/"] == nil || api.Paths["/preview/{sessionId}/{port}/{path}"] == nil {
-		t.Fatal("Web or mounted preview lost when excluding the picker")
+	if !slices.Contains(inventory.Plugins, "web") || api.Paths["/"] == nil {
+		t.Fatal("Web lost when excluding the picker")
 	}
 }
 
 func checkWithoutPageHarness(t *testing.T, inventory product, api productContract) {
 	t.Helper()
-	checkEmbedContract(t, inventory, api.Paths)
 	checkOwnedRoutes(t, inventory, api)
 	if slices.Contains(inventory.Plugins, "page-harness") {
 		t.Fatal("excluded picker leaked into the product")

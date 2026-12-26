@@ -66,8 +66,14 @@ func TestConversationEmbedBindsToCurrentOwnedSandbox(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	token := issueOwnedEmbedToken(t, hn, &row)
 	path := "/embed-api/conversations/" + sessionID
+	if !embedSelected() {
+		origin := "/embed-api/origin/" + sessionID
+		assertEmbedRouteAbsent(t, hn.doEmbed(http.MethodGet, origin, nil, nil), origin)
+		assertEmbedRouteAbsent(t, hn.doEmbed(http.MethodGet, path, nil, nil), path)
+		return
+	}
+	token := issueOwnedEmbedToken(t, hn, &row)
 	resources := []string{"/messages"}
 	if plugintest.Selected("artifact") {
 		requireConversationEmbedArtifacts(t, hn, path, sessionID, token)
@@ -142,6 +148,11 @@ func TestConversationEmbedChatDisconnectsWhenSandboxChanges(t *testing.T) {
 
 	server := httptest.NewServer(hn.r)
 	defer server.Close()
+	path := "/embed-api/conversations/" + session.ID + "/chat"
+	if !embedSelected() {
+		assertEmbedSocketAbsent(t, server, path)
+		return
+	}
 	ticket, _, err := hn.h.Embed.IssueTicket(context.Background(), shareapi.EmbedClaims{
 		Kind: shareapi.EmbedConversation, SessionID: session.ID, Username: session.UserID, GraspOrigin: server.URL,
 	})
@@ -153,7 +164,7 @@ func TestConversationEmbedChatDisconnectsWhenSandboxChanges(t *testing.T) {
 		t.Fatal(err)
 	}
 	dialer := websocket.Dialer{Subprotocols: []string{"grasp-conversation-embed", token}}
-	socket, _, err := dialer.Dial("ws"+strings.TrimPrefix(server.URL, "http")+"/embed-api/conversations/"+session.ID+"/chat", http.Header{"Origin": {server.URL}})
+	socket, _, err := dialer.Dial(wsURL(server.URL, path), http.Header{"Origin": {server.URL}})
 	if err != nil {
 		t.Fatal(err)
 	}

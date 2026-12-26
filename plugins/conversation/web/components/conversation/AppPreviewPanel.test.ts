@@ -23,7 +23,7 @@ vi.mock('@plugins/conversation/web/contracts/client', async () => {
     api: {
       ...actual.api,
       sessionPreview: apiMocks.sessionPreview,
-      conversationEmbedTicket: apiMocks.conversationEmbedTicket,
+      conversationEmbedTicket: actual.api.conversationEmbedTicket && apiMocks.conversationEmbedTicket,
       getConversation: apiMocks.getConversation,
     },
   }
@@ -329,6 +329,7 @@ describe('AppPreviewPanel without desktop', () => {
     try {
       await flushPromises()
       expect(wrapper.get('[data-testid="direct-preview-address"]').text()).toBe(directUrl)
+      expect(wrapper.text().includes('带上 Agent 对话')).toBe(selectedPlugins.has('web') && selectedPlugins.has('page-harness'))
       expect(wrapper.find('iframe').exists()).toBe(false)
       expect(apiMocks.getConversation).not.toHaveBeenCalled()
     } finally {

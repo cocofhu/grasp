@@ -37,7 +37,9 @@ func Mount(g mount.Groups, h Handlers, in Inputs) {
 	session := search(h, in.Search, false)
 	g.API.GET("/conversations/references/search", search(h, in.Search, true))
 	g.Conversation.GET("/references/search", session)
-	g.Embed.GET("/references/search", session)
+	if g.Embed != nil {
+		g.Embed.GET("/references/search", session)
+	}
 	if g.HasPart("artifact") {
 		g.Public.GET("/mcp/sessions/:sessionId/references/:refId", download(h, in))
 	}

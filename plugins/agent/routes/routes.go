@@ -61,7 +61,9 @@ type Inputs struct {
 
 func Mount(g Groups, h Handlers, in Inputs) {
 	api := g.Authenticated()
-	g.EmbeddedSession().GET("/model-catalog", h.ConversationEmbedModelCatalog)
+	if embed := g.EmbeddedSession(); embed != nil {
+		embed.GET("/model-catalog", h.ConversationEmbedModelCatalog)
+	}
 	catalog := h.CatalogRoutes()
 	if in.Catalog != nil {
 		catalog.Agents = func() agentapi.Profiles { return in.Catalog }

@@ -35,7 +35,10 @@ func (inputs RouteInputs) platform(h *handlers.Handlers, trustedProxies []string
 
 	groups := mount.Groups{Public: r}
 	groups.API, groups.Conversation = registerSessionAPI(r, h)
-	groups.Embed = registerMCPAndEmbedRoutes(r, h)
+	registerMCPRoutes(r, h)
+	if embedEnabled {
+		groups.Embed = registerEmbedRoutes(r, h)
+	}
 	registerInfrastructureRoutes(r, h)
 	registerSandboxTransportRoutes(r, h)
 	mountRoutes(func(string) mount.Groups { return groups }, h, inputs)
@@ -58,13 +61,16 @@ func registerSessionAPI(r *gin.Engine, h *handlers.Handlers) (*gin.RouterGroup, 
 	return api, api.Group("/conversations/:id")
 }
 
-func registerMCPAndEmbedRoutes(r *gin.Engine, h *handlers.Handlers) *gin.RouterGroup {
+func registerMCPRoutes(r *gin.Engine, h *handlers.Handlers) {
 	// Session-scoped grasp-tool MCP (outside /api): the in-container
 	// Cursor agent connects here via host.docker.internal with a per-session
 	// Bearer token. Streamable-HTTP over POST; GET/DELETE are no-ops.
 	r.POST("/mcp/sessions/:sessionId", h.MCPRPC)
 	r.GET("/mcp/sessions/:sessionId", h.MCPRPC)
 	r.DELETE("/mcp/sessions/:sessionId", h.MCPRPC)
+}
+
+func registerEmbedRoutes(r *gin.Engine, h *handlers.Handlers) *gin.RouterGroup {
 	r.GET("/mcp/sessions/:sessionId/embed-origin", h.MCPEmbedOrigin)
 
 	// Preview-page chat drawer, artifact modal, and image preview frame (outside /api:
@@ -76,9 +82,7 @@ func registerMCPAndEmbedRoutes(r *gin.Engine, h *handlers.Handlers) *gin.RouterG
 	r.POST("/embed-api/session", h.RedeemEmbedSession)
 	r.GET("/embed-api/origin/:sessionId", h.EmbedTicketOrigin)
 	r.GET("/embed-api/conversations/:sessionId/chat", h.ConversationEmbedChat)
-	conversationEmbed := r.Group("/embed-api/conversations/:sessionId", h.AuthorizeConversationEmbed)
-
-	return conversationEmbed
+	return r.Group("/embed-api/conversations/:sessionId", h.AuthorizeConversationEmbed)
 }
 
 func registerInfrastructureRoutes(r *gin.Engine, h *handlers.Handlers) {

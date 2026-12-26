@@ -81,11 +81,18 @@ sandbox-gateway/                  独立发布的 Runner、Runtime 和连接协�
 
 `full`、`development` 和 `headless` 选择 Desktop Browser。`minimal` 和[无桌面测试清单](../../cmd/gen-plugins/testdata/without-desktop-browser.yaml)保留应用预览，移除桌面服务和六个入口。
 
-四个产品默认包含 [Page Harness](../../plugins/page-harness/README.md)，它与 Web 可以独立裁剪。[无工具栏的测试清单](../../cmd/gen-plugins/testdata/without-page-harness.yaml) 保留 Web 和预览代理。生成器同步更新路由、产品 OpenAPI 和 `web/src/plugins/selection.generated.ts`。前端按同一选择决定是否发布脚本和申请聊天抽屉票据。
+四个产品默认包含 [Page Harness](../../plugins/page-harness/README.md)，它与 Web 可以独立裁剪。[无工具栏的测试清单](../../cmd/gen-plugins/testdata/without-page-harness.yaml) 保留 Web 和预览代理。[产品选择](../../cmd/gen-plugins/product.go) 将 Web 与 Page Harness 同时入选的结果写入 [Gin 挂载表](../../plugins/http/router/mounts_gen.go) 和[浏览器清单](../../web/src/plugins/selection.generated.ts)。只有此时才挂载嵌入路由、发布嵌入页并为直接预览申请聊天抽屉票据。
+
+| 构建清单 | Web | Page Harness | 嵌入操作数 | 应用代理 | `GET /preview-pick.js` |
+| --- | --- | --- | ---: | --- | --- |
+| `full` | 有 | 有 | 21 | 有 | 200 |
+| `without-page-harness` | 有 | 无 | 0 | 有 | 404 |
+| `headless` | 无 | 有 | 0 | 有 | 200 |
+| `core-only` | 无 | 无 | 0 | 有 | 404 |
 
 [诊断命令](../../cmd/doctor/main.go) 和服务端使用同一份构建选择。`doctor --run-demo` 始终验证沙箱创建和清理。构建未选择 Artifact 时会打印跳过隔离检查的原因，选中后诊断端点返回 404 会导致检查失败。
 
-[产品契约](../../cmd/gen-plugins/product.go) 在检查全部挂载后，按产品能力生成路由清单和 OpenAPI。禁用 Web 时省略嵌入页面、票据及嵌入接口。禁用 Web 的产品仍主动拒绝旧嵌入请求。引用下载仅在选中产物来源后挂载，未选择 GitHub 来源时搜索契约省略对应筛选参数。
+[生成器](../../cmd/gen-plugins/product.go) 先核对各插件的路由声明，再用同一条件裁剪产品路由清单和 OpenAPI。完整的[嵌入操作清单](../../cmd/gen-plugins/product_test.go) 包含两个产物操作和一个引用搜索操作，分别要求选中 Artifact 和 Reference。引用下载仅在选中产物来源后挂载，未选择 GitHub 来源时搜索契约省略对应筛选参数。
 
 四个产品都使用 Code Hosting 的仓库凭据规则。只有 `full` 和 `headless` 选择了 `parts.reference` 中的 `github`，可以在会话里引用 GitHub 条目。
 
