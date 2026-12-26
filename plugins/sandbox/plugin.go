@@ -34,6 +34,7 @@ type Inputs struct {
 	DB          *gorm.DB
 	Blobs       blob.Store
 	Backups     objectstore.Store
+	Bootstrap   objectstore.ImmutableBucket
 	Settings    installationapi.Settings
 	Capacity    installationapi.CapacityPolicy
 	Sessions    conversationapi.ProjectSessions
@@ -50,7 +51,7 @@ type Inputs struct {
 type Outputs struct {
 	ExecutionResidents sandboxrecords.ExecutionResidents
 	SSHSessions        func() sshaccess.Sessions `cap:"sandbox.ssh-sessions"`
-	Bundles            *gateway.BundleStore
+	Bundles            *gateway.BundleHandler
 	Logins             *runtime.CodexLoginHub `cap:"sandbox.codex-notifier"`
 	ConfigureGateway   func()
 	Manager            func() *gateway.Manager `cap:"sandbox.manager"`
@@ -60,7 +61,7 @@ type Outputs struct {
 
 func Register(_ registry.Env, in Inputs) (Outputs, error) {
 	cfg := in.Config
-	bundles := gateway.NewBundleStore()
+	bundles := sandboxrecords.NewBundles(in.DB, in.Bootstrap)
 	bundle := gateway.NewRuntimeBundle(cfg.Sandbox.SandboxRuntimeBundle())
 	key, err := gateway.LoadDataPlaneKey(cfg.Sandbox.SSHKeyPath)
 	if err != nil {
@@ -74,7 +75,8 @@ func Register(_ registry.Env, in Inputs) (Outputs, error) {
 		Manager:            func() *gateway.Manager { return manager },
 		ExecutionResidents: records,
 		SSHSessions:        func() sshaccess.Sessions { return sessions },
-		Bundles:            bundles, Logins: logins,
+		Bundles:            &gateway.BundleHandler{Store: bundles},
+		Logins:             logins,
 		// Publish process defaults only after all server plugins have started.
 		ConfigureGateway: func() {
 			if _, _, err := bundle.Current(); err != nil {

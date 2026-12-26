@@ -38,6 +38,15 @@ type Bucket interface {
 	List(context.Context, string) ([]string, error)
 }
 
+// ImmutableBucket only admits conditional creates. Published keys cannot be
+// overwritten by a retry or another publisher.
+type ImmutableBucket interface {
+	Create(ctx context.Context, key string, value []byte) error
+	Open(ctx context.Context, key string) (io.ReadCloser, error)
+	Delete(ctx context.Context, key string) error
+	List(context.Context, string) ([]string, error)
+}
+
 func validKey(key string) bool {
 	if key == "" || path.IsAbs(key) || strings.Contains(key, "\\") || strings.IndexFunc(key, unicode.IsControl) >= 0 {
 		return false

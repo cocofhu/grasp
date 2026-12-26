@@ -13,11 +13,13 @@ import (
 
 	"github.com/gorilla/websocket"
 
+	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/plugintest"
 	auth "github.com/cocofhu/grasp/plugins/identity/accounts/httpapi"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway/sandboxtest"
 	"github.com/cocofhu/grasp/plugins/sandbox/records/api/sandboxstate"
+	sandboxrecords "github.com/cocofhu/grasp/plugins/sandbox/records/api/storage"
 	sandboxschema "github.com/cocofhu/grasp/plugins/sandbox/records/schema"
 )
 
@@ -52,10 +54,8 @@ func TestM4SandboxBundleAndDesktopAuthenticationContracts(t *testing.T) {
 			t.Fatalf("anonymous %s: status=%d body=%q", route, w.Code, w.Body.String())
 		}
 	}
-	store := gateway.NewBundleStore()
 	payload := []byte("m4-config-home-fixture\n")
-	id, token := store.Put(payload, time.Minute)
-	hn.h.InjectBundles = store
+	id, token := publishHTTPBundle(t, hn, payload)
 	for _, method := range []string{http.MethodGet, http.MethodHead} {
 		req := httptest.NewRequest(method, "/sandbox-inject/"+id+".tgz", nil)
 		req.Header.Set("Authorization", "Bearer "+token)
@@ -157,4 +157,17 @@ func assertSandboxProxyMethods(t *testing.T, ctx context.Context, client *http.C
 			t.Fatalf("%s %s: status=%d headers=%v body=%q err=%v", method, prefix, response.StatusCode, response.Header, body, err)
 		}
 	}
+}
+
+func publishHTTPBundle(t *testing.T, hn *harness, payload []byte) (string, string) {
+	t.Helper()
+	const name = "bundle-fixture"
+	seedM4HTTPRows(t, hn, &sandboxschema.Sandbox{Name: name, ProjectID: name, ProjectOwner: "admin"})
+	store := sandboxrecords.NewBundles(hn.db, databasetest.S3Bucket(t))
+	set, err := store.Publish(t.Context(), name, time.Minute, payload)
+	if err != nil {
+		t.Fatal(err)
+	}
+	hn.h.InjectBundles = gateway.BundleHandler{Store: store}
+	return set.Refs[0], set.Token
 }

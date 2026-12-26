@@ -135,10 +135,10 @@ func (s *Service) checkGuestActivity(ctx context.Context, id uint, sb *gateway.S
 	return nil
 }
 
-// RetryRecoveryCleanup handles only cleanup already authorized by cancellation
-// or successful retention pruning; it never creates periodic backups.
+// RetryRecoveryCleanup retires expired inputs and retries authorized cleanup.
 func (s *Service) RetryRecoveryCleanup(ctx context.Context) {
 	s.sweepRecovery(ctx)
+	s.mgr.SweepBundles(ctx)
 }
 
 func (s *Service) pruneRecoveredResident(ctx context.Context, id uint) {

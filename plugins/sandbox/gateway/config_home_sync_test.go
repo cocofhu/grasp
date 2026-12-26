@@ -56,7 +56,7 @@ func TestManagerRepairsMissingConfigAfterInjection(t *testing.T) {
 		InstallationID:  testInstallationID,
 		WorkspaceDir:    "/root/workspace",
 		SyncConfigHome:  true,
-		InjectStore:     NewBundleStore(),
+		InjectStore:     testBundles(t, "grasp-sb-cfg"),
 		InjectAdvertise: func() string { return "http://api.example.com" },
 	})
 

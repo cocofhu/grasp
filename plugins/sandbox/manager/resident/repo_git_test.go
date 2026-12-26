@@ -11,10 +11,12 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/cocofhu/grasp/internal/databasetest"
 	repositoryapi "github.com/cocofhu/grasp/plugins/projects/repositories/api"
 	"github.com/cocofhu/grasp/plugins/projects/repositories/api/reporef"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway/sandboxtest"
+	sandboxrecords "github.com/cocofhu/grasp/plugins/sandbox/records/api/storage"
 	sandboxschema "github.com/cocofhu/grasp/plugins/sandbox/records/schema"
 )
 
@@ -44,7 +46,7 @@ func TestRepoCredentialsStageEachRepository(t *testing.T) {
 		{RepositoryID: "p-web", RepoURL: "https://github.com/team/web.git", RepoDirName: "web"},
 		{RepositoryID: "p-api", RepoURL: "https://github.com/team/api.git", RepoDirName: "api"},
 	}
-	store := gateway.NewBundleStore()
+	store := sandboxrecords.NewBundles(db, databasetest.S3Bucket(t))
 	s.mgr = gateway.NewManager(ds.fg.Client(), gateway.ManagerOptions{InstallationID: sandboxtest.InstallationID, InjectStore: store, InjectAdvertise: func() string { return "http://control.example" }, WorkspaceDir: "/root/workspace"})
 	row, err := s.ProjectSandbox(t.Context(), "alice", "git-stage", repos)
 	if err != nil {
@@ -74,8 +76,8 @@ func TestRepoCredentialsStageEachRepository(t *testing.T) {
 	}
 	part := strings.Split(strings.Split(env["SANDBOX_INJECT"], ",")[0], "|")[0]
 	token := strings.TrimPrefix(env["SANDBOX_INJECT_HEADERS"], "Authorization: Bearer ")
-	blob, ok := store.Get(path.Base(part), token)
-	if !ok {
+	blob, err := store.Read(t.Context(), strings.TrimSuffix(path.Base(part), ".tgz"), token)
+	if err != nil {
 		t.Fatal("missing authorization stage")
 	}
 	gz, err := gzip.NewReader(bytes.NewReader(blob))

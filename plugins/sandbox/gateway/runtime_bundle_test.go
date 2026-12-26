@@ -143,7 +143,7 @@ func TestManagerCreateRuntimeURL(t *testing.T) {
 	rt := NewRuntimeBundle(path)
 
 	gw, fg := newInlineGW(t)
-	store := NewBundleStore()
+	store := testBundles(t, "grasp-sb-rt", "grasp-sb-rt2")
 	m := NewManager(gw, ManagerOptions{
 		InstallationID: testInstallationID,
 		WorkspaceDir:   "/root/workspace",
@@ -169,8 +169,8 @@ func TestManagerCreateRuntimeURL(t *testing.T) {
 	if token == hdr || token == "" {
 		t.Fatalf("headers=%q", hdr)
 	}
-	got, ok := store.Get(strings.TrimPrefix(u, "http://api.example.com/sandbox-inject/"), token)
-	if !ok || !bytes.Equal(got, data) {
+	got, err := store.Read(t.Context(), bundleIDFromURL(u), token)
+	if err != nil || !bytes.Equal(got, data) {
 		t.Fatal("runtime bundle not served under the shared token")
 	}
 	// Runtime plus ConfigHome share one token; SANDBOX_INJECT carries the Git catalog and config.
@@ -218,7 +218,7 @@ func TestManagerCreateBootstrapSurvivesLostResponse(t *testing.T) {
 	defer server.Close()
 	path := filepath.Join(t.TempDir(), "runtime.tgz")
 	writeRuntime(t, path, testVersion('a'), 1)
-	store := NewBundleStore()
+	store := testBundles(t, "pending")
 	mgr := NewManager(fixtureRunnerClient(server.URL, ""), ManagerOptions{
 		InstallationID: testInstallationID,
 		InjectStore:    store, InjectAdvertise: func() string { return "http://control" }, Runtime: NewRuntimeBundle(path),
@@ -231,7 +231,7 @@ func TestManagerCreateBootstrapSurvivesLostResponse(t *testing.T) {
 		token := strings.TrimPrefix(req.Env["SANDBOX_INJECT_HEADERS"], "Authorization: Bearer ")
 		git, _, _ := strings.Cut(req.Env["SANDBOX_INJECT"], "|")
 		for _, url := range []string{git, req.Env["GRASP_RUNTIME_URL"]} {
-			if _, ok := store.Get(bundleIDFromURL(url), token); !ok {
+			if _, err := store.Read(t.Context(), bundleIDFromURL(url), token); err != nil {
 				t.Fatal("accepted guest lost its bootstrap inputs")
 			}
 		}

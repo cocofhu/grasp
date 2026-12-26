@@ -62,7 +62,7 @@ func TestResumePreparesExistingContainerAndRetainsItOnFailure(t *testing.T) {
 
 func checkContainerResume(t *testing.T, fail bool) {
 	t.Helper()
-	store := NewBundleStore()
+	store := testBundles(t, localID("original-id"))
 	var opts GWStartOptions
 	deletes := 0
 	started := false
@@ -104,8 +104,8 @@ func checkContainerResume(t *testing.T, fail bool) {
 		t.Fatal("container bootstrap was not included")
 	}
 	id := strings.TrimSuffix(strings.TrimPrefix(opts.RuntimeURL, "http://server/sandbox-inject/"), ".tgz")
-	bundle, ok := store.Get(id, strings.TrimPrefix(opts.RuntimeHeaders, "Authorization: Bearer "))
-	if !ok || string(bundle) != string(data) {
+	bundle, err := store.Read(t.Context(), id, strings.TrimPrefix(opts.RuntimeHeaders, "Authorization: Bearer "))
+	if err != nil || string(bundle) != string(data) {
 		t.Fatal("resume URL did not publish the runtime bundle")
 	}
 }

@@ -30,14 +30,15 @@ func TestLiveRunnerConfigHomeInject(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	store := NewBundleStore()
+	name := NewContainerName()
+	store := testBundles(t, name)
 	ln, err := net.Listen("tcp", "0.0.0.0:0")
 	if err != nil {
 		t.Fatal(err)
 	}
 	mux := http.NewServeMux()
 	mux.HandleFunc("/sandbox-inject/", func(w http.ResponseWriter, r *http.Request) {
-		store.ServeHTTP(w, r, strings.TrimPrefix(r.URL.Path, "/sandbox-inject/"))
+		BundleHandler{Store: store}.ServeHTTP(w, r, strings.TrimPrefix(r.URL.Path, "/sandbox-inject/"))
 	})
 	srv := &http.Server{Handler: mux}
 	go func() { _ = srv.Serve(ln) }()
@@ -60,7 +61,7 @@ func TestLiveRunnerConfigHomeInject(t *testing.T) {
 	defer cancel()
 
 	sb, err := m.Create(ctx, Spec{
-		Name:       NewContainerName(),
+		Name:       name,
 		ConfigHome: home,
 		ConfigRoot: "/root/.cursor",
 		Env: map[string]string{

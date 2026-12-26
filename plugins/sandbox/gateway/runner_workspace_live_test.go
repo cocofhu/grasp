@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/plugins/sandbox/records/api/sandboxstate"
+	sandboxschema "github.com/cocofhu/grasp/plugins/sandbox/records/schema"
 )
 
 // TestLiveRunnerWorkspaceResume creates one billable guest on a dedicated pool.
@@ -33,12 +34,13 @@ func TestLiveRunnerWorkspaceResume(t *testing.T) {
 		t.Fatalf("connected to %q, expected %q, refusing to allocate", info.Driver, driver)
 	}
 
-	opts := liveOptions(t)
+	name := NewContainerName()
+	opts := liveOptions(t, name)
 	opts.CreateTimeout = 8 * time.Minute
 	m := NewManager(gw, opts)
 	env := map[string]string{"SKIP_INNER_DOCKER": "1"}
 	ApplyPasswords(env, rand.Text())
-	spec := Spec{Name: NewContainerName(), Env: env}.ForProject()
+	spec := Spec{Name: name, Env: env}.ForProject()
 	sb, err := m.Create(ctx, spec)
 	if err != nil {
 		t.Fatal(err)
@@ -74,6 +76,10 @@ func TestLiveRunnerWorkspaceResume(t *testing.T) {
 		t.Fatalf("after stop: status=%q err=%v", status, err)
 	}
 	t.Log("confirmed stopped, starting the same allocation")
+	store := opts.InjectStore.(*bundleFixture)
+	if err := store.db.Model(&sandboxschema.Sandbox{}).Where("name = ?", name).Update("name", sb.ID).Error; err != nil {
+		t.Fatal(err)
+	}
 	resumed, err := m.ResumePrepared(ctx, sb.ID, spec)
 	if err != nil {
 		t.Fatalf("resume: %v", err)

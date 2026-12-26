@@ -16,6 +16,7 @@ import (
 
 	hostingapi "github.com/cocofhu/grasp/plugins/code-hosting/api"
 	"github.com/cocofhu/grasp/plugins/sandbox/records/api/sandboxstate"
+	sandboxrecords "github.com/cocofhu/grasp/plugins/sandbox/records/api/storage"
 	"github.com/cocofhu/grasp/plugins/sandbox/settings"
 	"github.com/cocofhu/grasp/plugins/storage/blob"
 )
@@ -86,8 +87,8 @@ type ManagerOptions struct {
 	DataPlanePassword func(sandboxID string) string
 	// SyncConfigHome probes and repairs missing configuration after injection.
 	SyncConfigHome bool
-	// InjectStore holds ConfigHome .tgz blobs referenced by SANDBOX_INJECT.
-	InjectStore *BundleStore
+	// InjectStore publishes the authorized bootstrap inputs for one allocation.
+	InjectStore sandboxrecords.Bundles
 	// InjectAdvertise is the sandbox-reachable base URL for /sandbox-inject/*
 	// (server.mcp_advertise), resolved on each publish.
 	InjectAdvertise settings.Endpoint
@@ -328,15 +329,15 @@ func (m *Manager) Create(ctx context.Context, spec Spec) (*Sandbox, error) {
 	// Pre-start inject: pack the Git catalog (+ ConfigHome) into SANDBOX_INJECT
 	// and the runtime bundle into GRASP_RUNTIME_URL. The catalog must land
 	// before git clone; startup.sh runs inject first. All share one auth token.
-	var bundleIDs []string
+	var bundleGrant string
 	if m.inputs.store != nil || runtimeData != nil || spec.ConfigHome != "" || len(spec.GitCredentials) != 0 {
-		inj, err := m.inputs.publish(spec.ConfigHome, configRoot, spec.GitCredentials, runtimeData)
+		inj, err := m.inputs.publish(ctx, spec.Name, spec.ConfigHome, configRoot, spec.GitCredentials, runtimeData)
 		if err != nil {
 			return nil, fmt.Errorf("prepare sandbox inputs: %w", err)
 		}
 		if len(inj.parts) > 0 {
 			env["SANDBOX_INJECT"] = strings.Join(inj.parts, ",")
-			log.Info().Str("sandbox_inject", env["SANDBOX_INJECT"]).
+			log.Info().Int("inject_parts", len(inj.parts)).
 				Int("git_credentials", len(spec.GitCredentials)).
 				Msg("sandbox config+git inject via SANDBOX_INJECT")
 		}
@@ -345,10 +346,10 @@ func (m *Manager) Create(ctx context.Context, spec Spec) (*Sandbox, error) {
 		}
 		env["SANDBOX_INJECT_HEADERS"] = inj.headers
 		req.Env = env
-		bundleIDs = inj.ids
+		bundleGrant = inj.grant
 	}
 
-	running, err := m.launchGuest(ctx, spec.Name, req, bundleIDs)
+	running, err := m.launchGuest(ctx, spec.Name, req, bundleGrant)
 	if err != nil {
 		return nil, err
 	}
@@ -384,7 +385,7 @@ func (e *UnreadyProject) Unwrap() error { return e.Cause }
 
 // launchGuest owns the gateway request and any cleanup after an acknowledged
 // creation. If the result is uncertain, the guest may still need its inputs.
-func (m *Manager) launchGuest(ctx context.Context, name string, req GWCreateRequest, bundleIDs []string) (*GWSandbox, error) {
+func (m *Manager) launchGuest(ctx context.Context, name string, req GWCreateRequest, bundleGrant string) (*GWSandbox, error) {
 	repoCount := 0
 	if r := strings.TrimSpace(req.Env["GIT_REPOS"]); r != "" {
 		repoCount = strings.Count(r, ",") + 1
@@ -404,7 +405,7 @@ func (m *Manager) launchGuest(ctx context.Context, name string, req GWCreateRequ
 			return nil, &UnreadyProject{ID: created.ID, Cause: err}
 		}
 		if destroyErr := m.gw.Destroy(context.Background(), created.ID); destroyErr == nil {
-			m.inputs.revoke(bundleIDs)
+			m.inputs.revoke(ctx, bundleGrant)
 		}
 		return nil, fmt.Errorf("sandbox not ready: %w", err)
 	}
