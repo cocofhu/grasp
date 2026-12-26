@@ -314,6 +314,12 @@ CPU 为正整数核数，内存为 MiB，`diskGi` 是构建探针验证的最低
 
 | 箱内变量 | 独立运行时默认值 | Grasp 管理沙箱时的来源 / 用途 |
 | --- | --- | --- |
+| `GRASP_RUNNER_GATEWAY` | 无，启动必填 | 本池唯一 WSS 登记地址，由 Gateway 指定 |
+| `GRASP_RUNNER_POOL` | 无，启动必填 | 当前资源池 ID |
+| `GRASP_RUNNER_INSTANCE` | 无，启动必填 | 池内实例 ID |
+| `GRASP_RUNNER_KEY` | 无，启动必填 | Gateway 为该分配签发的凭据，不能用作池密钥或工具令牌 |
+| `GRASP_RUNNER_GENERATION` | 无，启动必填 | 当前启动代次，重连沿用同一代次 |
+| `GRASP_RUNNER_CA` | 空 | 登记入口私有 CA 的 Base64 编码 PEM 证书 |
 | `GRASP_RUNTIME_URL` | 无，启动必填 | 本池 Gateway 提供带清单摘要的引导地址 |
 | `SANDBOX_INJECT_HEADERS` | 无，启动必填 | Gateway 签发的本次引导 Bearer 凭据，进入 Runtime 前清除 |
 | `WORKSPACE_DIR` | `/root/workspace` | 沙箱内的代码目录；与 Grasp 的 `sandbox.work_dir` 不同 |

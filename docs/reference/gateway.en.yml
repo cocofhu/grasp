@@ -53,6 +53,12 @@ e2b:
   templates: "Map a name to `templateID`, `cpuCores`, `memoryMB`, and `diskGi`."
   defaultTemplate: "Choose an existing name from `templates`."
 runtime:
+  GRASP_RUNNER_GATEWAY: "One WSS registration URL assigned by the pool Gateway."
+  GRASP_RUNNER_POOL: "ID of the owning resource pool."
+  GRASP_RUNNER_INSTANCE: "Native instance ID in the pool."
+  GRASP_RUNNER_KEY: "Credential issued by the Gateway for this allocation. It grants no control API or platform tool access."
+  GRASP_RUNNER_GENERATION: "Current launch generation. A reconnect uses the same generation."
+  GRASP_RUNNER_CA: "Optional base64-encoded PEM trust roots for registration."
   GRASP_RUNTIME_URL: "The pool Gateway provides a URL pinned to the bootstrap manifest digest."
   SANDBOX_INJECT_HEADERS: "Single bootstrap Bearer credential issued by the pool and cleared before Runtime starts."
   WORKSPACE_DIR: "Code directory inside the sandbox. Grasp's `sandbox.work_dir` configures host-side staging."

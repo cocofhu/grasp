@@ -56,11 +56,11 @@ def gateway_environment(work, key, port, env, *, control_port):
     }
 
 
-def server_pool(runner):
+def server_pool(pool_config):
     return {
-        'id': runner['SBGW_POOL_ID'],
-        'control_url': 'http://' + runner['SBGW_CONTROL_ADDR'],
-        'api_key': runner['SBGW_API_KEYS'],
+        'id': pool_config['SBGW_POOL_ID'],
+        'control_url': 'http://' + pool_config['SBGW_CONTROL_ADDR'],
+        'api_key': pool_config['SBGW_API_KEYS'],
     }
 
 

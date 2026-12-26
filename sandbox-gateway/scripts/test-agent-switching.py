@@ -118,7 +118,7 @@ class E2E:
         self.data = Path(tempfile.mkdtemp(prefix='grasp-agent-e2e-'))
         self.base = f'http://127.0.0.1:{free_port()}'
         self.processes, self.handles, self.sessions, self.cases = [], [], [], []
-        self.pool, self.runner_key = None, secrets.token_hex(32)
+        self.pool, self.pool_key = None, secrets.token_hex(32)
         self.client = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
         self.tools = json.loads((HERE/'agent-e2e-matrix.json').read_text())['tools']
         self.groups = {}
@@ -175,13 +175,13 @@ class E2E:
         self.launch(['node', str(HERE/'mock-agent-model.mjs'), '--listen', '0.0.0.0', '--port', str(model_port), '--report-file', str(self.output/'model-report.json')], env, 'model')
         self.wait(lambda: self.request('/health', base=self.model), 'mock model')
         postgres = provision_postgres()
-        runner = gateway_environment(self.data, self.runner_key, free_port(), env, control_port=free_port())
-        self.pool = runner['SBGW_POOL_ID']
-        gateway_env = {**env, **runner, **postgres.runner, 'SBGW_DRIVER': 'docker', 'SBGW_DOCKER_IMAGE': self.args.sandbox_image}
+        pool_config = gateway_environment(self.data, self.pool_key, free_port(), env, control_port=free_port())
+        self.pool = pool_config['SBGW_POOL_ID']
+        gateway_env = {**env, **pool_config, **postgres.gateway, 'SBGW_DRIVER': 'docker', 'SBGW_DOCKER_IMAGE': self.args.sandbox_image}
         self.launch([str(Path(self.args.gateway).resolve())], gateway_env, 'gateway')
         env.update({'GIT_ASKPASS': '/bin/false', 'GIT_TERMINAL_PROMPT': '0'})
         port = int(self.base.rsplit(':', 1)[1])
-        config = {'server': {'port': port, 'deployment_mode': 'local-demo', 'mcp_advertise': f'http://host.docker.internal:{port}', 'public_advertise': self.base}, 'sandbox': {'pools': [server_pool(runner)], 'runtime_bundle': str(Path(self.args.runtime_bundle).resolve()), 'work_dir': str(self.data/'configs'), 'chat_idle_timeout_seconds': 90}}
+        config = {'server': {'port': port, 'deployment_mode': 'local-demo', 'mcp_advertise': f'http://host.docker.internal:{port}', 'public_advertise': self.base}, 'sandbox': {'pools': [server_pool(pool_config)], 'runtime_bundle': str(Path(self.args.runtime_bundle).resolve()), 'work_dir': str(self.data/'configs'), 'chat_idle_timeout_seconds': 90}}
         provision_storage(config, self.data, postgres)
         config_path = self.data/'config.json'
         config_path.write_text(json.dumps(config)); config_path.chmod(0o600)

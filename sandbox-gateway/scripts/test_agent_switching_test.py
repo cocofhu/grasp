@@ -175,7 +175,7 @@ class MatrixContracts(unittest.TestCase):
             with self.assertRaisesRegex(AssertionError, 'session cleanup failed'):
                 test.close()
 
-    def test_cleanup_only_removes_this_runner_pool_and_reports_failure(self):
+    def test_cleanup_only_removes_this_gateway_pool_and_reports_failure(self):
         with tempfile.TemporaryDirectory() as data:
             test = runner.E2E.__new__(runner.E2E)
             test.sessions, test.processes, test.handles = [], [], []
@@ -274,7 +274,7 @@ class BilingualRegressionTests(unittest.TestCase):
         run.args.server, run.args.gateway, run.args.runtime_bundle, run.args.sandbox_image = 'server', 'gateway', 'bundle', 'image'
         run.base = 'http://127.0.0.1:1234'
         run.launch, run.wait, run.req = Mock(), Mock(), Mock()
-        databases = [SimpleNamespace(runner={'SBGW_DB_DSN': f'postgresql://db/runner_{n}'}) for n in range(2)]
+        databases = [SimpleNamespace(gateway={'SBGW_DB_DSN': f'postgresql://db/gateway_{n}'}) for n in range(2)]
         with tempfile.TemporaryDirectory() as directory, \
                 patch.object(bilingual, 'gateway_environment', return_value={'SBGW_POOL_ID': 'ci-test', 'SBGW_CONTROL_ADDR': '127.0.0.1:18090', 'SBGW_API_KEYS': 'synthetic'}), \
                 patch.object(bilingual, 'provision_postgres', side_effect=databases), \
@@ -284,8 +284,8 @@ class BilingualRegressionTests(unittest.TestCase):
             run.start_platform()
             run.start_platform()
             self.assertEqual([call.args[2] for call in provision.call_args_list], databases)
-            runner_dsns = [call.args[1]['SBGW_DB_DSN'] for call in run.launch.call_args_list if call.args[2] == 'gateway']
-            self.assertEqual(runner_dsns, [db.runner['SBGW_DB_DSN'] for db in databases])
+            gateway_dsns = [call.args[1]['SBGW_DB_DSN'] for call in run.launch.call_args_list if call.args[2] == 'gateway']
+            self.assertEqual(gateway_dsns, [db.gateway['SBGW_DB_DSN'] for db in databases])
         passwords = [call.args[1]['password'] for call in run.req.call_args_list]
         self.assertEqual(len(set(passwords)), 2)
 

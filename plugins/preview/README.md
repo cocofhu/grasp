@@ -33,7 +33,7 @@ sandbox:
       api_key_env: GRASP_GATEWAY_SECRET
     - id: private
       control_url: https://gateway.example.org
-      api_key_env: PRIVATE_RUNNER_SECRET
+      api_key_env: PRIVATE_GATEWAY_SECRET
       preview_expose:
         strategy: none
 ```

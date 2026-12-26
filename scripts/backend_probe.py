@@ -46,7 +46,7 @@ class TestPostgres:
             return f"postgresql://{user}:{passwords[key]}@127.0.0.1:{port}/{user}?sslmode=disable"
 
         self.server = {"driver": "postgres", "dsn": dsn("grasp", "GRASP_PG_SERVER_PASSWORD")}
-        self.runner = {"SBGW_DB_DRIVER": "postgres", "SBGW_DB_DSN": dsn("grasp_gateway", "GRASP_PG_GATEWAY_PASSWORD")}
+        self.gateway = {"SBGW_DB_DRIVER": "postgres", "SBGW_DB_DSN": dsn("grasp_gateway", "GRASP_PG_GATEWAY_PASSWORD")}
         subprocess.run(["docker", "exec", self.node, "sh", "-ec",
                         "until pg_isready -q -h 127.0.0.1 -U postgres; do sleep .25; done"],
                        check=True, timeout=60)

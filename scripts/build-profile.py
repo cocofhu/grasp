@@ -265,7 +265,7 @@ def main():
     parser.add_argument("profile", choices=sorted(PROFILES | FIXTURES))
     parser.add_argument("--output", required=True, type=Path, help="New directory for the build")
     parser.add_argument("--verify", action="store_true", help="Check generated sources and product contracts")
-    parser.add_argument("--smoke", action="store_true", help="Start a Runner and exercise this product after building")
+    parser.add_argument("--smoke", action="store_true", help="Start a Gateway and exercise this product after building")
     args = parser.parse_args()
     output = args.output.resolve()
     if output.exists():
@@ -279,8 +279,8 @@ def main():
         if args.smoke:
             # Let the container's postgres user read the bind mount on umask 077 checkouts.
             (source / "deploy/postgres/init.sql").chmod(0o644)
-            runner = Path(workspace) / "runner"
-            run(source / "sandbox-gateway/gateway", "go", "build", "-o", str(runner), "./cmd/server")
+            gateway = Path(workspace) / "gateway"
+            run(source / "sandbox-gateway/gateway", "go", "build", "-o", str(gateway), "./cmd/server")
             if (stage / "web/dist").exists():
                 run(source / "web", "npx", "playwright", "install", "chromium")
                 if not (source / "plugins/desktop-browser").exists():
@@ -289,7 +289,7 @@ def main():
                 if not (source / "plugins/artifact").exists():
                     run(source / "web", "npx", "playwright", "test",
                         "e2e/composition-no-artifact.spec.ts", "--project=desktop")
-            run(source, "python3", "scripts/real-backend-smoke.py", "--runner", str(runner),
+            run(source, "python3", "scripts/real-backend-smoke.py", "--gateway", str(gateway),
                 "--product", str(stage), "--web", "web", "--output", str(output.parent / (args.profile + "-smoke")))
         stage.rename(output)
 

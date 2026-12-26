@@ -9,7 +9,7 @@ if [[ -s "$dir/tls.crt" && -s "$dir/tls.key" ]]; then
   exit
 fi
 if [[ -e "$dir/tls.crt" || -e "$dir/tls.key" ]]; then
-  echo "Incomplete machine TLS identity in $dir" >&2
+  echo "Incomplete Gateway registration TLS identity in $dir" >&2
   exit 1
 fi
 openssl req -nodes -x509 -newkey rsa:2048 -days 825 -subj '/CN=host.docker.internal' \

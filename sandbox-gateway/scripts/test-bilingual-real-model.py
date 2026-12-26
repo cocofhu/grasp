@@ -121,12 +121,12 @@ class Run:
         env = {k: v for k, v in os.environ.items() if k in ['PATH', 'HOME', 'LANG', 'LC_ALL', 'TMPDIR', 'TZ', 'DOCKER_HOST']}
         key = secrets.token_hex(32)
         postgres = provision_postgres()
-        runner = gateway_environment(self.data, key, free_port(), env, control_port=free_port())
-        self.pool = runner['SBGW_POOL_ID']
-        self.launch([str(Path(self.args.gateway).resolve())], {**env, **runner, **postgres.runner, 'SBGW_DRIVER': 'docker', 'SBGW_DOCKER_IMAGE': self.args.sandbox_image}, 'gateway')
+        pool_config = gateway_environment(self.data, key, free_port(), env, control_port=free_port())
+        self.pool = pool_config['SBGW_POOL_ID']
+        self.launch([str(Path(self.args.gateway).resolve())], {**env, **pool_config, **postgres.gateway, 'SBGW_DRIVER': 'docker', 'SBGW_DOCKER_IMAGE': self.args.sandbox_image}, 'gateway')
         port = int(self.base.rsplit(':', 1)[1])
         config = {'server': {'port': port, 'deployment_mode': 'local-demo', 'mcp_advertise': f'http://host.docker.internal:{port}', 'public_advertise': self.base},
-                  'sandbox': {'pools': [server_pool(runner)], 'runtime_bundle': str(Path(self.args.runtime_bundle).resolve()), 'work_dir': str(self.data/'configs')},
+                  'sandbox': {'pools': [server_pool(pool_config)], 'runtime_bundle': str(Path(self.args.runtime_bundle).resolve()), 'work_dir': str(self.data/'configs')},
                   }
         provision_storage(config, self.data, postgres)
         cfg = self.data/'config.json'

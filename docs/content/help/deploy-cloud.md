@@ -34,11 +34,11 @@ sandbox:
   pools:
     - id: docker-v1
       control_url: http://127.0.0.1:8090
-      api_key_env: DOCKER_RUNNER_SECRET
+      api_key_env: DOCKER_GATEWAY_SECRET
     - id: cloud-v1
       control_url: https://cloud-gateway.example.com
       ca_file: /run/grasp/cloud-ca.pem
-      api_key_env: CLOUD_RUNNER_SECRET
+      api_key_env: CLOUD_GATEWAY_SECRET
   default_pool: cloud-v1
 ```
 

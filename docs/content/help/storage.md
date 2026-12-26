@@ -16,7 +16,7 @@ Grasp 将业务文件保存在 **S3 兼容对象存储**。数据库记录权限
 | `mysql` | 复用现有 MySQL 服务 | `database.driver: mysql`，`database.dsn` / `GRASP_DB_DSN` |
 | `postgres` | Docker 与 Kubernetes 默认，也支持外接 PostgreSQL | `database.driver: postgres`，`database.dsn` / `GRASP_DB_DSN` |
 
-Docker 与 Kubernetes 示例部署 PostgreSQL 16，为 Grasp 和 Runner 分别建库并分配账号。直接运行二进制时可以配置外部数据库。首次启动时自动创建表结构。
+Docker 与 Kubernetes 示例部署 PostgreSQL 16，为 Grasp 和 Gateway 分别建库并分配账号。直接运行二进制时可以配置外部数据库。首次启动时自动创建表结构。
 
 ```dotenv
 # MySQL：Grasp 原样使用 DSN，请显式指定字符集与时间解析参数
@@ -117,6 +117,6 @@ GRASP_STORAGE_S3_SECRET_ACCESS_KEY=CHANGE_ME
 | 网关数据库 | 如 Docker 示例中的 `grasp_gateway`。启用加密时还需单独备份 `SBGW_STATE_KEY`。 |
 | 部署配置 | Grasp 与沙箱网关的 YAML、`.env` |
 
-暂停写入后，备份同一时间点的数据库、对象版本和 Runner 状态。先在隔离环境恢复，验证历史消息、附件下载、Agent 版本和沙箱恢复点，再开放写入。
+暂停写入后，备份同一时间点的数据库、对象版本和 Gateway 状态。先在隔离环境恢复，验证历史消息、附件下载、Agent 版本和沙箱恢复点，再开放写入。
 
 新部署使用空数据库和新的 S3 命名空间。此版本不导入旧部署数据。
