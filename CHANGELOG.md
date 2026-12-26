@@ -4,6 +4,8 @@ All notable public-release changes are documented here.
 
 ## Unreleased
 
+- 只有同时选用 Web 和 Page Harness 的产品才提供预览聊天抽屉、嵌入页及其接口。其他组合仍可代理应用预览，单独选用 Page Harness 时仍提供取点脚本。
+
 - Gateway 删除沙箱时会同时关闭已用预留。迟到的重复创建请求会收到 HTTP 409，避免沙箱被意外重建。重新创建时请使用新的预留名。
 
 - 修复 Gateway 因其他安装的沙箱标签异常，导致当前安装无法创建、检查重复占用或关闭预留的问题。

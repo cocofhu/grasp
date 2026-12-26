@@ -361,6 +361,9 @@ func TestSubdomainPickerBelongsToRegistration(t *testing.T) {
 		t.Fatal("foreign conversation")
 	}
 	hn.h.WebEnabled = false
+	if w = get("/__grasp/embed-origin?sessionId=chat-sub&ticket=x"); w.Code != http.StatusNotFound {
+		t.Fatal("headless preview exposed the drawer origin endpoint")
+	}
 	w = get("/")
 	if !strings.Contains(w.Body.String(), "/__grasp/preview-pick.js") || strings.Contains(w.Body.String(), "data-grasp-web") ||
 		strings.Contains(w.Header().Get("Content-Security-Policy"), "/embed") {

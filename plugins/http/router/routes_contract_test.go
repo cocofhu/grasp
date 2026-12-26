@@ -83,6 +83,9 @@ func checkOptionalOperations(t *testing.T, routes gin.RoutesInfo, owners []build
 	for _, owner := range owners {
 		for _, route := range owner.Routes {
 			active := plugintest.Selected(owner.Name)
+			if strings.Contains(route, "/embed") {
+				active = active && plugintest.Selected("web") && plugintest.Selected("page-harness")
+			}
 			if route == "GET /mcp/sessions/:sessionId/references/:refId" {
 				active = plugintest.Selected("reference/artifact")
 			}
@@ -131,11 +134,11 @@ func checkRouteOwners(t *testing.T, owners []buildmanifest.Plugin, h *handlers.H
 		r := gin.New()
 		engines[name] = r
 		api := r.Group("/api")
-		return mount.Groups{
-			Public: r, API: api,
-			Conversation: api.Group("/conversations/:id"),
-			Embed:        r.Group("/embed-api/conversations/:sessionId"),
+		g := mount.Groups{Public: r, API: api, Conversation: api.Group("/conversations/:id")}
+		if embedEnabled {
+			g.Embed = r.Group("/embed-api/conversations/:sessionId")
 		}
+		return g
 	}, h, RouteInputs{})
 	for _, owner := range owners {
 		if !owner.Mount || !plugintest.Selected(owner.Name) {

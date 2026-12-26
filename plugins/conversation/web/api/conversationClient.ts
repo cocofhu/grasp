@@ -1,4 +1,5 @@
 import type { ClarifyImage, ReactAnnotation } from '@/plugins/api/shared/types'
+import { embedEnabled } from '@/plugins/api/product'
 import { req, wsUrl } from '@/plugins/api/transport/httpCore'
 import type { components, operations } from '@/plugins/api/schemas'
 import type {
@@ -78,8 +79,9 @@ export const conversationClient = {
     req<ConversationResources>(`/conversations/${enc(id)}/resources`, { signal }),
   getConversationTaskInfo: (id: string, signal?: AbortSignal) =>
     req<ConversationTaskInfo>(`/conversations/${enc(id)}/task-info`, { signal }),
-  conversationEmbedTicket: (id: string) =>
-    req<EmbedTicket>(`/conversations/${enc(id)}/embed-ticket`, { method: 'POST' }),
+  conversationEmbedTicket: embedEnabled
+    ? (id: string) => req<EmbedTicket>(`/conversations/${enc(id)}/embed-ticket`, { method: 'POST' })
+    : undefined,
   updateConversation: (id: string, body: ConversationUpdateInput) =>
     req<components['schemas']['ConversationRecord']>(`/conversations/${enc(id)}`, { method: 'PATCH', body: JSON.stringify(body) }),
   deleteConversation: (id: string) =>

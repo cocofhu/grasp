@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"strings"
 	"testing"
 	"time"
@@ -54,42 +53,6 @@ func redeem(t *testing.T, hn *harness, ticket string) map[string]any {
 
 func bearerHeader(token string) map[string]string {
 	return map[string]string{"Authorization": "Bearer " + token}
-}
-
-func TestHeadlessRejectsStaleEmbedDelivery(t *testing.T) {
-	hn := newHarness(t)
-	const id = "headless"
-	seedDirectPreview(t, hn, id)
-	t.Chdir(t.TempDir())
-	if err := os.MkdirAll("web/dist", 0o750); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile("web/dist/index.html", []byte("stale-web-assets"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	// Web with no Page Harness may still serve independent embedded pages.
-	hn.h.PageHarness = nil
-	page := "/embed/sessions/" + id + "/chat"
-	if got := hn.doEmbed(http.MethodGet, page, nil, nil); got.Code != http.StatusOK || got.Body.String() != "stale-web-assets" {
-		t.Fatalf("Web embed without Page Harness: %d %s", got.Code, got.Body)
-	}
-	hn.h.WebEnabled = false
-	for _, kind := range []string{"chat", "artifacts", "image", "demo"} {
-		if got := hn.doEmbed(http.MethodGet, "/embed/sessions/"+id+"/"+kind, nil, nil); got.Code != http.StatusNotFound || strings.Contains(got.Body.String(), "stale-web-assets") {
-			t.Fatalf("headless %s: %d %s", kind, got.Code, got.Body)
-		}
-	}
-	for _, path := range []string{"/embed-api/origin/" + id, "/embed-api/conversations/" + id, "/embed-api/conversations/" + id + "/chat"} {
-		if got := hn.doEmbed(http.MethodGet, path, nil, nil); got.Code != http.StatusNotFound {
-			t.Fatalf("headless %s: %d %s", path, got.Code, got.Body)
-		}
-	}
-	if got := hn.do(http.MethodPost, "/api/conversations/"+id+"/embed-ticket", nil); got.Code != http.StatusNotFound {
-		t.Fatalf("headless ticket: %d %s", got.Code, got.Body)
-	}
-	if got := hn.doEmbed(http.MethodPost, "/embed-api/session", map[string]any{"ticket": "stale"}, redeemHeaders()); got.Code != http.StatusNotFound {
-		t.Fatalf("headless redemption: %d %s", got.Code, got.Body)
-	}
 }
 
 func TestEmbedChatPageFrameAncestors(t *testing.T) {

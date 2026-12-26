@@ -50,13 +50,20 @@ it('assembles selected plugins without a browser and resolves every label in bot
   }
 })
 
+it('registers embedded pages only with Web, Page Harness and their owner', () => {
+  const kinds = ['chat', 'image', 'demo']
+  if (selectedPlugins.has('artifact')) kinds.push('artifacts')
+  const paths = selectedPlugins.has('web') && selectedPlugins.has('page-harness')
+    ? kinds.map(kind => '/embed/sessions/:sessionId/' + kind) : []
+  expect(ui.pages.filter(page => page.layout === 'embed').map(page => page.path).sort()).toEqual(paths.sort())
+})
+
 it('removes every artifact contribution together and exposes only the selected reference sources', () => {
   const enabled = browserEntries.has('artifact')
   expect(!!ui.artifacts).toBe(enabled)
   expect(ui.menus.some(menu => menu.to === '/artifacts')).toBe(enabled)
   expect(ui.panels.some(panel => panel.id === 'artifact.panel')).toBe(enabled)
   expect(ui.pages.some(page => page.path === '/artifacts')).toBe(enabled)
-  expect(ui.pages.some(page => page.path === '/embed/sessions/:sessionId/artifacts')).toBe(enabled)
   const sources = ui.reference?.sources ?? []
   expect(!!ui.reference?.client).toBe(browserEntries.has('reference'))
   expect(!!ui.reference?.hasReferenceDrag).toBe(browserEntries.has('reference'))

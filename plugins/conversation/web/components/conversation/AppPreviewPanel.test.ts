@@ -23,7 +23,7 @@ vi.mock('@plugins/conversation/web/contracts/client', async () => {
     api: {
       ...actual.api,
       sessionPreview: apiMocks.sessionPreview,
-      conversationEmbedTicket: apiMocks.conversationEmbedTicket,
+      conversationEmbedTicket: actual.api.conversationEmbedTicket && apiMocks.conversationEmbedTicket,
       getConversation: apiMocks.getConversation,
     },
   }

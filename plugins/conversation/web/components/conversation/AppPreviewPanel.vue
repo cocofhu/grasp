@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch, onUnmounted } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { selectedPlugins } from '@/plugins/api/product'
 import { api } from '@plugins/conversation/web/contracts/client'
 import type { PreviewPort } from '@/plugins/api/transport/apiTypes'
 import type { AppPreviewPickPayload } from '../../contracts/previewPickUrl'
@@ -205,7 +204,8 @@ onUnmounted(() => {
 
 const issueDirectTicket = computed(() => {
   const id = props.sessionId
-  return id && selectedPlugins.has('web') && selectedPlugins.has('page-harness') ? () => api.conversationEmbedTicket(id) : undefined
+  const issue = api.conversationEmbedTicket
+  return id && issue ? () => issue(id) : undefined
 })
 </script>
 
