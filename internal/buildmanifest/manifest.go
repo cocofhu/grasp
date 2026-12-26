@@ -60,7 +60,7 @@ func RepositorySchemaProviders(root string) ([]Plugin, error) {
 		return nil, err
 	}
 	g := graph{schemas: make(map[string]string)}
-	var providers []Plugin
+	plugins := make([]Plugin, 0, len(manifests))
 	for _, file := range manifests {
 		plugin, err := ReadPlugin(root, path.Base(path.Dir(file)))
 		if err != nil {
@@ -69,11 +69,12 @@ func RepositorySchemaProviders(root string) ([]Plugin, error) {
 		if err := g.addSchemas(plugin); err != nil {
 			return nil, fmt.Errorf("%s: %w", file, err)
 		}
-		if len(plugin.Schemas) > 0 {
-			providers = append(providers, plugin)
-		}
+		plugins = append(plugins, plugin)
 	}
-	return providers, nil
+	// A release build regenerates the fixture after pruning plugin sources.
+	// Resolve the drawer against that tree before dropping schema-less Web.
+	selectDrawer(plugins)
+	return slices.DeleteFunc(plugins, func(p Plugin) bool { return len(p.Schemas) == 0 }), nil
 }
 
 var (
@@ -203,18 +204,22 @@ func (s Selection) LoadPlugins(root string) ([]Plugin, error) {
 	if err != nil {
 		return nil, err
 	}
-	// The picker works on its own. Only the drawer needs storage, so omit
-	// its part and schema together from the selected installation.
-	if !EmbedEnabled(resolved) {
-		for i, p := range resolved {
-			if p.Name == "page-harness" {
-				resolved[i].Parts = nil
-				resolved[i].Schemas = nil
-				resolved[i].Tables = nil
-			}
+	selectDrawer(resolved)
+	return resolved, nil
+}
+
+// The picker works on its own. The drawer and its tables require Web.
+func selectDrawer(plugins []Plugin) {
+	if EmbedEnabled(plugins) {
+		return
+	}
+	for i, p := range plugins {
+		if p.Name == "page-harness" {
+			plugins[i].Parts = nil
+			plugins[i].Schemas = nil
+			plugins[i].Tables = nil
 		}
 	}
-	return resolved, nil
 }
 
 // EmbedEnabled controls the drawer, its tables, HTTP routes and Web pages.

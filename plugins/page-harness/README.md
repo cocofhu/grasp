@@ -4,7 +4,7 @@ Page Harness 给 HTML 预览提供元素选取、浮动聊天和产物预览。�
 
 ## 注册与脚本
 
-[清单](plugin.yaml) 声明公共路由 `GET /preview-pick.js`。[Register](plugin.go) 的 `Inputs.Install` 由 [HTTP 插件](../http/plugin.go) 通过 `http.page-harness` 提供。服务节点在创建路由器前安装一次页面增强。只有同时选择 Web 和 Page Harness，[抽屉](parts/embed/drawer.go) 才通过存储服务连接数据库。新库只在这种组合下创建 `embed_tickets` 和 `embed_sessions`。
+[清单](plugin.yaml) 声明公共路由 `GET /preview-pick.js`。[Register](plugin.go) 的 `Inputs.Install` 由 [HTTP 插件](../http/plugin.go) 通过 `http.page-harness` 提供。服务节点在创建路由器前安装一次页面增强。只有同时选择 Web 和 Page Harness，[抽屉](parts/embed/install.go) 才通过存储服务连接数据库。新库只在这种组合下创建 `embed_tickets` 和 `embed_sessions`。
 
 [脚本](assets/preview-pick.js) 是唯一源文件。Go 用 `go:embed` 内嵌，[公共路由](routes/routes.go) 和预览域名共用这份字节。[Vite](../../web/vite-plugins/pageHarness.ts) 按产品选择从同一文件提供开发服务并生成静态资源。更新共享图标时，在 `web` 目录运行 `npm run build:preview-icons`。
 

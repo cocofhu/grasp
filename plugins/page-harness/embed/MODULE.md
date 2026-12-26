@@ -17,7 +17,7 @@ Issue and exchange single-use tickets, persist bearer sessions and authenticate 
 
 ## Public API
 
-[Install](../parts/embed/drawer.go) supplies the optional HTTP drawer. The [store](store.go) implements the [ticket and session contract](api/embed.go). A ticket binds one username, conversation and browser origin. The drawer checks the live sandbox binding on requests and during WebSocket connections.
+[Install](../parts/embed/install.go) connects the [HTTP drawer](drawer.go) to the credential store. The [store](store.go) implements the [ticket and session contract](api/embed.go). A ticket binds one username, conversation and browser origin. The drawer checks the live sandbox binding on requests and during WebSocket connections.
 
 ## Allowed dependencies
 

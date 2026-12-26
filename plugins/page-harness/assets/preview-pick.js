@@ -31,8 +31,6 @@
     clearPending();
   }
 
-  var MAX_ITEMS = 20;
-  var STORE_KEY = '__grasp_preview_picks';
   var MAX_TEXT = 120;
   var MAX_HTML = 1024;
 
@@ -197,18 +195,6 @@ var GraspRuntimeIcons=(function(d){"use strict";const A={"file-audio":{body:'<pa
   var tipHover = false;
   var tipFocus = false;
   var outbox = [];
-
-  // Picks staged by older script versions; handed to the drawer once it exists.
-  function takePendingPicks() {
-    try {
-      var raw = sessionStorage.getItem(STORE_KEY);
-      sessionStorage.removeItem(STORE_KEY);
-      var items = JSON.parse(raw || '[]');
-      return Array.isArray(items) ? items.slice(0, MAX_ITEMS) : [];
-    } catch (e) {
-      return [];
-    }
-  }
 
   function currentUrl() {
     try {
@@ -1971,7 +1957,6 @@ var GraspRuntimeIcons=(function(d){"use strict";const A={"file-audio":{body:'<pa
     drawerOpen = !!e.open;
     drawerReady = false;
     sessionDead = false;
-    outbox = outbox.concat(takePendingPicks());
     attachDrawer();
     render();
   }

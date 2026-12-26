@@ -41,7 +41,6 @@ function openPage(
   body: string,
   opts: {
     web?: boolean
-    stored?: string | null
     hash?: string
     embedReply?: EmbedReply
     savedEmbed?: string
@@ -55,7 +54,6 @@ function openPage(
   })
   opened.push(win)
   win.document.body.innerHTML = body
-  if (opts.stored) win.sessionStorage.setItem('__grasp_preview_picks', opts.stored)
   if (opts.savedEmbed) win.localStorage.setItem('__grasp_embed', opts.savedEmbed)
   if (opts.tab) win.sessionStorage.setItem('__grasp_tab', opts.tab)
   if (opts.pending) win.sessionStorage.setItem('__grasp_embed_pending', opts.pending)
@@ -187,7 +185,7 @@ describe('preview-pick.js without a ticket', () => {
     p.toggle()
     p.click('h2')
     expect(pick.getAttribute('aria-pressed')).toBe('false')
-    expect(p.win.sessionStorage.getItem('__grasp_preview_picks')).toBeNull()
+    expect(p.win.sessionStorage.length).toBe(0)
   })
 
   it('greys out both again when the drawer reports its session gone', async () => {
@@ -361,20 +359,22 @@ describe('preview-pick.js chat drawer', () => {
   })
 
   it('holds picks until the drawer is ready, then sends them to the Grasp origin only', async () => {
-    const stored = JSON.stringify([{ selector: '#old', tagName: 'a', text: 'old', outerHTML: '<a>', url: 'http://x/' }])
-    const p = openPage(body, { hash, embedReply: reply, stored })
+    const p = openPage(body, { hash, embedReply: reply })
     await settle()
-    expect(p.win.sessionStorage.getItem('__grasp_preview_picks')).toBeNull()
+    const beforePicking = p.win.sessionStorage.length
     p.toggle()
+    p.click('h2')
     p.click('#buy')
+    expect(p.win.sessionStorage.length).toBe(beforePicking)
 
     expect(p.drawerReady('https://evil.example')).toEqual([])
     const inbox = p.drawerReady()
     expect(inbox.map((m) => [m.type, (m.payload as { selector: string } | undefined)?.selector, m.target])).toEqual([
       [EMBED_THEME_MESSAGE, undefined, GRASP],
-      [EMBED_PICK_MESSAGE, '#old', GRASP],
+      [EMBED_PICK_MESSAGE, 'body > main > h2', GRASP],
       [EMBED_PICK_MESSAGE, '#buy', GRASP],
     ])
+    expect(p.win.sessionStorage.length).toBe(0)
     p.click('h2')
     expect(inbox.at(-1)?.payload).toEqual({
       selector: 'body > main > h2',

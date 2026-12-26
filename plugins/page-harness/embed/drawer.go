@@ -1,4 +1,3 @@
-// Package embed installs the preview drawer only in products with a Web shell.
 package embed
 
 import (
@@ -8,29 +7,22 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/gorilla/websocket"
-	"gorm.io/gorm"
 
 	apperr "github.com/cocofhu/grasp/kernel/errors"
 	agentloopcodes "github.com/cocofhu/grasp/plugins/agent-loop/api/errcodes"
 	"github.com/cocofhu/grasp/plugins/http/mount"
 	identitycodes "github.com/cocofhu/grasp/plugins/identity/api/errcodes"
-	"github.com/cocofhu/grasp/plugins/page-harness/embed"
-	"github.com/cocofhu/grasp/plugins/page-harness/embed/api"
+	embedapi "github.com/cocofhu/grasp/plugins/page-harness/embed/api"
 )
-
-type Inputs struct {
-	DB *gorm.DB
-}
-
-func Install(in Inputs) ([]mount.DrawerFactory, error) {
-	return []mount.DrawerFactory{func(host mount.DrawerHost) mount.Drawer {
-		return &drawer{host: host, store: embed.NewStore(in.DB)}
-	}}, nil
-}
 
 type drawer struct {
 	host  mount.DrawerHost
-	store *embed.Store
+	store embedapi.Embedding
+}
+
+// NewDrawer binds the preview credential service to the HTTP host.
+func NewDrawer(host mount.DrawerHost, store embedapi.Embedding) mount.Drawer {
+	return &drawer{host: host, store: store}
 }
 
 var errSession = apperr.New(http.StatusUnauthorized, identitycodes.EmbedSessionInvalid, "The embedded session has expired or is invalid. Reopen the preview", nil)
@@ -45,8 +37,8 @@ func (d *drawer) Issue(c *gin.Context) {
 		d.host.WriteError(c, apperr.New(http.StatusConflict, agentloopcodes.DirectPreviewUnavailable, "no active direct preview", nil))
 		return
 	}
-	ticket, expiry, err := d.store.IssueTicket(c.Request.Context(), api.EmbedClaims{
-		Kind: api.EmbedConversation, SessionID: sessionID, Username: user, GraspOrigin: platformOrigin(c),
+	ticket, expiry, err := d.store.IssueTicket(c.Request.Context(), embedapi.EmbedClaims{
+		Kind: embedapi.EmbedConversation, SessionID: sessionID, Username: user, GraspOrigin: platformOrigin(c),
 	})
 	if err != nil {
 		d.host.WriteError(c, err)
@@ -90,7 +82,7 @@ func (d *drawer) Redeem(c *gin.Context) {
 }
 
 // Check the current sandbox on every request, even for unexpired sessions.
-func (d *drawer) authorize(c *gin.Context, token string) (*api.EmbedClaims, uint) {
+func (d *drawer) authorize(c *gin.Context, token string) (*embedapi.EmbedClaims, uint) {
 	c.Header("Cache-Control", "no-store")
 	sessionID := c.Param("sessionId")
 	claims, ok := d.store.LookupSession(c.Request.Context(), token)
