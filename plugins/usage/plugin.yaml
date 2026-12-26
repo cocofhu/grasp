@@ -1,12 +1,18 @@
 name: usage
 version: 1.0.0
-description: Token usage journal, replay and accounting.
+description: Token usage ledger, recovery, analytics and pricing.
 server: true
+mount: true
+routes:
+  - GET /api/stats/token
+  - GET /api/stats/token/events
+  - GET /api/stats/token/pricing
+  - PUT /api/stats/token/pricing
 exports: [usage]
 requires: [storage]
 service: true
 ownsResources: true
-public: [api, api/queries, api/usageinput, api/tokens]
+public: [api, api/queries, api/usageinput, api/tokens, api/stats, api/pricing, api/statstime]
 schemas: [plugins/usage]
 tables:
   - token_usage_events

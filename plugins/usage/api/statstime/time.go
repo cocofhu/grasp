@@ -2,17 +2,17 @@
 package statstime
 
 import (
+	"errors"
 	"fmt"
-	"net/http"
 	"strconv"
 	"strings"
 	"time"
-
-	apperr "github.com/cocofhu/grasp/kernel/errors"
-	conversationcodes "github.com/cocofhu/grasp/plugins/conversation/api/errcodes"
 )
 
-var ErrInvalidTimezone = apperr.New(http.StatusBadRequest, conversationcodes.StatsTimezoneInvalid, "invalid token-stats timezone", nil)
+var (
+	ErrInvalidTimezone = errors.New("invalid token-stats timezone")
+	ErrInvalidOffset   = errors.New("invalid utcOffsetMinutes")
+)
 
 // ParseOffset distinguishes an absent offset from an explicit zero.
 func ParseOffset(raw string) (*int, error) {
@@ -22,7 +22,7 @@ func ParseOffset(raw string) (*int, error) {
 	}
 	mins, err := strconv.Atoi(raw)
 	if err != nil {
-		return nil, apperr.New(http.StatusBadRequest, conversationcodes.UTCOffsetInvalid, "invalid utcOffsetMinutes", nil)
+		return nil, ErrInvalidOffset
 	}
 	return &mins, nil
 }

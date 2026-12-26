@@ -44,9 +44,9 @@ The browser and preview drawer use the same authenticated turn and cancellation 
 - `conversation`
 - `gateway`
 - `history`
+- `installation`
 - `modelconfig`
 - `projects`
-- `reporting`
 - `repositories`
 - `runtime`
 - `sandbox`

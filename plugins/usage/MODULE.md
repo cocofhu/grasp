@@ -6,7 +6,7 @@ Shared platform services.
 
 ## Responsibilities
 
-Persist usage reports for actual Agent operations, save events and receipts, and provide queries for Reporting, Conversation, and Installation.
+Persist usage reports for Agent operations and maintain their events and receipts. Calculate installation analytics, event details and estimated costs from the same ledger.
 
 ## Owned tables
 
@@ -21,7 +21,9 @@ The SQL tables are `token_usage_events` and `token_usage_reports`. Their definit
 
 [Usage](plugin.go) supplies the same [Reporter](api/usageinput/report.go) to Sandbox and Agent Loop. Sandbox reports each live operation before combining login attempts. On recovery Agent Loop submits the report returned by the observer with the original operation ID, time, outcome and per-model measurements. The [module](module.go) owns the journal and [projects reports into events](internal/app/ledger.go).
 
-[Reader and SessionReader](api/ledger.go) expose [usage and event data](api/usage.go). Callers use [ReaderFor and SessionReaderFor](api/queries/reader.go) to bind a database or the caller's transaction.
+[Reader and SessionReader](api/ledger.go) expose [usage and event data](api/usage.go). Callers use [ReaderFor](api/queries/reader.go) to bind a database or the caller's transaction.
+
+[Usage routes](routes/routes.go) serve the [four token operations](openapi/paths/tokenledger.yaml) to authenticated users. Only administrators can replace the price table. [Session usage](api/stats/conversation_task_info.go) aggregates across sandboxes after [Agent Loop checks ownership](../agent-loop/execution/session/task_info.go).
 
 ## Allowed dependencies
 
@@ -29,11 +31,11 @@ The SQL tables are `token_usage_events` and `token_usage_reports`. Their definit
 None.
 <!-- END GENERATED: allowed dependencies -->
 
-Reporting and Conversation own pricing, time windows, page output, and API responses. The ledger exposes events, aggregate usage, and receipt status.
+Route inputs bind the ledger to the [price settings](../identity/installation/api/pricing/settings.go) supplied by Identity. Installation owns the stored setting and unknown-model alias. Usage validates prices and [computes costs](api/pricing/table.go) for input, output, cache reads and cache writes per million tokens.
 
 ## Invariants
 
-The recorder first tries to journal a report to S3. It then tries to commit the receipt and event in one SQL transaction even if journaling failed. A failed SQL commit leaves a successful journal entry available for replay. If both writes fail, only the running recorder retains the report for retry. Replay deduplicates by source, conversation ID and operation ID, and completed reports remain stable. Unmeasured and reported-zero values retain distinct meanings. Conversation queries use the caller's existing read-only transaction.
+The recorder first tries to journal a report to S3. It then tries to commit the receipt and event in one SQL transaction even if journaling failed. A failed SQL commit leaves a successful journal entry available for replay. If both writes fail, only the running recorder retains the report for retry. Replay deduplicates by source, conversation ID and operation ID, and completed reports remain stable. Unmeasured and reported-zero values retain distinct meanings. All pages of an event scan share one read snapshot. [Summary and detail](api/stats/token_ledger_rows.go) resolve the same model key and use the current table to price past usage. Unpriced tokens remain in totals.
 
 ## In-process state
 
@@ -41,4 +43,4 @@ Each database binds one recorder. Its retry loop processes uncommitted reports a
 
 ## Tests
 
-Run `go test ./plugins/usage/...` from the repository root. The in-memory fake and SQLite run the same contracts. Tests also cover replay across server restarts and recovery from database failures.
+Run `go test ./plugins/usage/...` from the repository root. The in-memory fake and SQLite run the same contracts. Tests cover replay across server restarts and recovery from database failures. Run `go test ./plugins/http/handlers -run TestUsageStatsAcrossLocalMidnight` for the authenticated HTTP flow.

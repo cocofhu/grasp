@@ -14,7 +14,7 @@ Identity 是当前产品的必需插件。[账户主键](accounts/internal/store
 
 [New](service.go) 接收启动上下文、`Inputs.CurrentConfig` 和数据库服务 `Inputs.Storage`。该函数每次从同一份最新快照中提取[会话时长、SSH 管理员限制和安装容量默认值](settings/settings.go)，不传递数据库口令或 Runner 连接信息。创建账户服务后读取安装 ID，缺失时终止启动。`TenantID()` 供 Redis 等调用方区分不同安装。
 
-安装信息通过 [Usage 的查询接口](../usage/api/queries/reader.go) 按来源读取用量。报告写入和恢复由 [Usage](../usage/README.md) 管理。
+安装信息通过 [Usage 的查询接口](../usage/api/queries/reader.go) 按来源读取用量。Identity 提供[价格设置和未知模型别名](installation/api/pricing/settings.go)。报告写入、恢复、统计与计价由 [Usage](../usage/README.md) 管理。
 
 ## 按问题找代码
 

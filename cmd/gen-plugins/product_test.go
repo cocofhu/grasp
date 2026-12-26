@@ -110,6 +110,10 @@ func checkOwnedRoutes(t *testing.T, profile product, api productContract) {
 	for _, path := range []string{"/api/stats/token", "/api/stats/token/events", "/api/stats/token/pricing"} {
 		checkProductGET(t, profile, api, path, true)
 	}
+	if !slices.Contains(profile.Routes, "PUT /api/stats/token/pricing") || api.Paths["/stats/token/pricing"]["put"] == nil {
+		t.Error("missing token pricing update")
+	}
+	checkProductGET(t, profile, api, "/api/stats/platform-status", true)
 	for owner, path := range map[string]string{
 		"web":               "/",
 		"page-harness":      "/preview-pick.js",
@@ -228,7 +232,7 @@ func TestCorePluginsRequired(t *testing.T) {
 		"projects":       `conversation -> missing imported plugin "projects"`,
 		"preview-expose": `agent-loop -> sandbox -> mcp -> missing service "preview-expose"`,
 		"mcp":            `agent-loop -> sandbox -> missing service "mcp"`,
-		"http":           "identity adapter needs http",
+		"http":           "usage adapter needs http",
 	}
 	if len(core.Plugins) != len(want) {
 		t.Fatalf("expected %d core plugins, got %v", len(want), core.Plugins)

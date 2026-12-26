@@ -75,14 +75,14 @@ The tables below use paths relative to `plugins/`. A plugin can contain several 
 | `sandbox/manager`, `sandbox/runtime` | Allocate and reclaim sandboxes, manage recovery points and prepare launch configuration, prompts and credentials |
 | `mcp/host` | Issue a tool endpoint and token for each session, verify grants and invoke tools from selected plugins |
 | `reference` | Resolve and pin @ references from the selected conversation, GitHub and artifact sources within the caller's scope |
-| `conversation/reporting`, `agent/onboarding` | Produce usage reports and set up the initial installation and default assistant |
+| `conversation/platformstatus`, `agent/onboarding` | Query platform status and set up the initial installation and default assistant |
 
 ### Domain modules {#server-domain}
 
 | Directory | Responsibility |
 | --- | --- |
 | `identity` | Own accounts, authentication, installation settings, audit and embedded preview tickets |
-| `usage` | Own the token ledger, S3 reports and startup replay. Usage types live in `usage/api/tokens` |
+| `usage` | Own the token ledger, S3 reports, startup replay, usage analytics, event pages and model pricing. Usage types live in `usage/api/tokens` |
 | `agent` | Manage the agent catalog, model routing, credentials and tool grants. `agent/api/tool` defines tool declarations and invocation types |
 | `projects` | Manage repository settings, projects and multi-repository workspaces. `projects/workspaces/api/worktree` defines checkout, validation, merge, removal and snapshot operations |
 | `conversation/records` | Persist conversations and messages. `api/message`, `api/sessionstate`, `api/chatref` and `api/attachments` define contracts for messages, session state, references and attachments |

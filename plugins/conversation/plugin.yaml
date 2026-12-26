@@ -19,17 +19,13 @@ routes:
   - GET /api/notifications
   - POST /api/notifications/read
   - POST /api/notifications/read-all
-  - GET /api/stats/token
-  - GET /api/stats/token/events
-  - GET /api/stats/token/pricing
-  - PUT /api/stats/token/pricing
   - GET /api/stats/platform-status
 web: true
 exports: [conversation]
 imports: [agent, code-hosting, identity, projects, usage]
 requires: [storage]
 service: true
-public: [api/errcodes, api/historyargs, reporting, reporting/httpapi, queue, records/api, records/api/avatar, records/api/storage, records/api/transcript, records/api/turn, records/api/workspaceowner, notification/api, notification/httpapi, records/api/message, records/api/sessionstate, records/api/chatref, records/api/attachments, messages]
+public: [api/errcodes, api/historyargs, queue, records/api, records/api/avatar, records/api/storage, records/api/transcript, records/api/turn, records/api/workspaceowner, notification/api, notification/httpapi, records/api/message, records/api/sessionstate, records/api/chatref, records/api/attachments, messages]
 tools:
   - {name: ask_question, group: conversation, preset: true}
   - {name: ask_form, group: conversation, preset: true}

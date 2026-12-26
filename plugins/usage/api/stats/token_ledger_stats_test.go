@@ -1,4 +1,4 @@
-package reporting
+package stats
 
 import (
 	"context"
@@ -11,9 +11,16 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/cocofhu/grasp/internal/databasetest"
+	pricingconfig "github.com/cocofhu/grasp/plugins/identity/installation/api/pricing"
+	"github.com/cocofhu/grasp/plugins/usage/api/pricing"
+	"github.com/cocofhu/grasp/plugins/usage/api/queries"
 	"github.com/cocofhu/grasp/plugins/usage/api/tokens"
 	"github.com/cocofhu/grasp/plugins/usage/ledgertest"
 )
+
+func testStats(db *gorm.DB) *Service {
+	return &Service{Ledger: queries.ReaderFor(db), Pricing: pricingconfig.New(db)}
+}
 
 func seedLedger(t *testing.T, db *gorm.DB, rows ...ledgertest.Event) {
 	t.Helper()
@@ -29,7 +36,7 @@ func TestGlobalTokenStatsLedgerDimensionsAndCost(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := New(db)
+	s := testStats(db)
 	now := time.Date(2026, 7, 25, 12, 0, 0, 0, time.UTC) // Saturday
 	at := time.Date(2026, 7, 24, 9, 30, 0, 0, time.UTC)  // Friday 09:xx UTC
 	seedLedger(t, db,
@@ -43,7 +50,7 @@ func TestGlobalTokenStatsLedgerDimensionsAndCost(t *testing.T) {
 		ledgertest.Event{CreatedAt: at, Source: "conversation", Phase: "chat", Status: "cancelled",
 			SessionID: "th1", ModelKey: "m-priced", OutputTokens: 10},
 	)
-	if _, err := s.SaveTokenPricing(TokenPricing{Currency: "usd", Models: map[string]TokenModelPrice{
+	if _, err := pricing.Save(s.Pricing, pricing.Table{Currency: "usd", Models: map[string]pricing.ModelPrice{
 		"m-priced": {Input: 2, Output: 10, CacheRead: 0.5},
 	}}); err != nil {
 		t.Fatal(err)
@@ -130,7 +137,7 @@ func TestGlobalTokenStatsCacheHitRateCountsCacheWrite(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := New(db)
+	s := testStats(db)
 	now := time.Date(2026, 7, 25, 12, 0, 0, 0, time.UTC)
 
 	empty, err := s.GlobalTokenStats(context.Background(), GlobalTokenStatsQuery{Window: TokenStatsWindow7d, Timezone: "UTC", Now: now})
@@ -159,7 +166,7 @@ func TestGlobalTokenStatsCustomRangeAndGranularity(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := New(db)
+	s := testStats(db)
 	now := time.Date(2026, 7, 25, 12, 0, 0, 0, time.UTC)
 	seedLedger(t, db,
 		ledgertest.Event{CreatedAt: time.Date(2026, 7, 10, 3, 0, 0, 0, time.UTC), Source: "conversation", Status: "ok", ModelKey: "m", InputTokens: 10},
@@ -217,7 +224,7 @@ func TestTokenUsageEventsPagingAndFilters(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := New(db)
+	s := testStats(db)
 	now := time.Date(2026, 7, 25, 12, 0, 0, 0, time.UTC)
 	var rows []ledgertest.Event
 	for i := 0; i < 5; i++ {
@@ -256,16 +263,17 @@ func TestSaveTokenPricingValidation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := LoadTokenPricing(db); got.Currency != TokenPricingCurrencyUSD || len(got.Models) != 0 {
+	settings := pricingconfig.New(db)
+	if got := pricing.Load(settings); got.Currency != pricing.CurrencyUSD || len(got.Models) != 0 {
 		t.Fatalf("default pricing=%+v", got)
 	}
-	if _, err := SaveTokenPricing(db, TokenPricing{Currency: "EUR"}); !errors.Is(err, ErrInvalidTokenPricing) {
+	if _, err := pricing.Save(settings, pricing.Table{Currency: "EUR"}); !errors.Is(err, pricing.ErrInvalidPricing) {
 		t.Fatalf("currency err=%v", err)
 	}
-	if _, err := SaveTokenPricing(db, TokenPricing{Models: map[string]TokenModelPrice{"m": {Input: -1}}}); !errors.Is(err, ErrInvalidTokenPricing) {
+	if _, err := pricing.Save(settings, pricing.Table{Models: map[string]pricing.ModelPrice{"m": {Input: -1}}}); !errors.Is(err, pricing.ErrInvalidPricing) {
 		t.Fatalf("negative err=%v", err)
 	}
-	saved, err := SaveTokenPricing(db, TokenPricing{Currency: "cny", Models: map[string]TokenModelPrice{" Kimi ": {Output: 3}, "": {Input: 1}}})
+	saved, err := pricing.Save(settings, pricing.Table{Currency: "cny", Models: map[string]pricing.ModelPrice{" Kimi ": {Output: 3}, "": {Input: 1}}})
 	if err != nil {
 		t.Fatal(err)
 	}

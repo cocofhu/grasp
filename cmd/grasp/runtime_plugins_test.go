@@ -162,6 +162,9 @@ func TestCompiledRuntimeBindings(t *testing.T) {
 	if components.Http.Routes.Conversation.PlatformStatus != services.Conversation.PlatformStatus {
 		t.Fatal("conversation routes did not receive the registered platform status reader")
 	}
+	if routes := components.Http.Routes.Usage; routes.Ledger != services.Usage.Ledger || routes.Pricing != services.Identity.Pricing {
+		t.Fatal("usage routes did not receive the registered ledger and price settings")
+	}
 	checkHTTPBindings(t, h, services)
 	runtime := project.httpRuntime(cfg, lifecycle.NewCoordinator(shutdownHTTPTimeout), services.Identity.Service.SSHKeys, nil)
 	router := checkRuntimeRouter(t, components, runtime)
@@ -288,8 +291,8 @@ func checkHTTPBindings(t *testing.T, h *handlers.Handlers, s services) {
 	if h == nil || h.Auth == nil || h.Settings != s.Identity.Settings || h.Embed != s.Identity.Embedding || h.Audit != s.Identity.Audit {
 		t.Fatal("HTTP did not receive the registered identity services")
 	}
-	if h.GitHubDevice != s.Agent.GitHubDevice || h.CodexDevice != s.Agent.CodexDevice || h.Agents != s.Agent.Catalog || h.Reporting != s.Conversation.Reporting {
-		t.Fatal("HTTP did not receive the registered device, agent and reporting services")
+	if h.GitHubDevice != s.Agent.GitHubDevice || h.CodexDevice != s.Agent.CodexDevice || h.Agents != s.Agent.Catalog {
+		t.Fatal("HTTP did not receive the registered device and agent services")
 	}
 	if err := h.Ping(t.Context()); err != nil {
 		t.Fatal(err)

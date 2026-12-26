@@ -4,10 +4,14 @@
       "dir": ".",
       "layer": "domain",
       "context": "平台通用",
-      "summary": "Token 用量账本与汇总"
+      "summary": "Token 用量账本、查询与计价",
+      "routes": [
+        "/api/stats/token"
+      ]
     }
   },
   "packages": {
+    "routes": "http",
     "ledgertest": "testkit"
   }
 }

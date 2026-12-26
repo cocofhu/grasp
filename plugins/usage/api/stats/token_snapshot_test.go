@@ -1,4 +1,4 @@
-package reporting
+package stats
 
 import (
 	"path/filepath"
@@ -10,7 +10,8 @@ import (
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/plugins/storage/database"
 	config "github.com/cocofhu/grasp/plugins/storage/settings"
-	ledgerapi "github.com/cocofhu/grasp/plugins/usage/api"
+	"github.com/cocofhu/grasp/plugins/usage/api"
+	"github.com/cocofhu/grasp/plugins/usage/api/pricing"
 	"github.com/cocofhu/grasp/plugins/usage/api/tokens"
 	"github.com/cocofhu/grasp/plugins/usage/api/usageinput"
 	"github.com/cocofhu/grasp/plugins/usage/ledgertest"
@@ -49,7 +50,7 @@ func checkLedgerReplacementBetweenPages(t *testing.T, db *gorm.DB) {
 		writer.Report(t.Context(), usageinput.Report{ID: "op", SessionID: "target", Source: tokens.TokenLedgerSourceConversation, Partial: partial, Usage: &tokens.TokenUsage{InputTokens: n}})
 	}
 	save(10, true)
-	for left := ledgerapi.EventPageSize - 1; left > 0; {
+	for left := api.EventPageSize - 1; left > 0; {
 		batch := make([]ledgertest.Event, min(left, 100))
 		for i := range batch {
 			batch[i].SessionID = "other"
@@ -67,14 +68,14 @@ func checkLedgerReplacementBetweenPages(t *testing.T, db *gorm.DB) {
 		t.Fatal(err)
 	}
 	read := func() int64 {
-		rows, err := New(db).loadLedgerTokenUsageRows(t.Context(), ledgerRowFilter{})
+		rows, err := testStats(db).loadLedgerTokenUsageRows(t.Context(), GlobalTokenStatsQuery{}, nil, pricing.Table{})
 		if err != nil {
 			t.Fatal(err)
 		}
 		var n int64
 		for _, r := range rows {
-			if r.sessionID == "target" {
-				n += r.usage.InputTokens
+			if r.SessionID == "target" {
+				n += r.InputTokens
 			}
 		}
 		return n

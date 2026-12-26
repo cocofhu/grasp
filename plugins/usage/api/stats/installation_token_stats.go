@@ -1,4 +1,4 @@
-package reporting
+package stats
 
 import (
 	"errors"
@@ -7,8 +7,8 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/cocofhu/grasp/plugins/conversation/api/statstime"
-	pricingconfig "github.com/cocofhu/grasp/plugins/identity/installation/api/pricing"
+	"github.com/cocofhu/grasp/plugins/usage/api/pricing"
+	"github.com/cocofhu/grasp/plugins/usage/api/statstime"
 	"github.com/cocofhu/grasp/plugins/usage/api/tokens"
 )
 
@@ -229,84 +229,39 @@ type tokenModelAgg struct {
 	source string
 }
 
-// buildModelStats builds model composition (all buckets desc by total) and
-// The unknown bucket competes with all named models by
-// total, appears in ranking only when it ranks in Top10, and is otherwise
-// folded into other. other.Unknown is always false.
-// unknownAlias (installation UnknownModelDisplayName) only replaces Name for the
-// unknown row; ModelKey stays TokenUsageModelUnknown and Unknown stays true.
+// buildModelStats ranks all models, folding those below the top ten into other.
+// The unknown bucket competes on total like any named model.
 func buildModelStats(totals map[string]*tokenModelAgg, unknownAlias string) (composition []TokenStatsModel, ranking []TokenStatsModel) {
-	unknownName := pricingconfig.ResolveUnknownModelDisplayName(unknownAlias)
-	type item struct {
-		key    string
-		total  int64
-		filled bool
-		source string
-		unk    bool
-	}
-	list := make([]item, 0, len(totals))
-	for k, a := range totals {
+	composition = make([]TokenStatsModel, 0, len(totals))
+	for key, a := range totals {
 		if a == nil {
 			continue
 		}
-		list = append(list, item{
-			key:    k,
-			total:  a.total,
-			filled: a.filled,
-			source: a.source,
-			unk:    k == tokens.TokenUsageModelUnknown,
-		})
-	}
-	sort.Slice(list, func(i, j int) bool {
-		if list[i].total != list[j].total {
-			return list[i].total > list[j].total
+		model := TokenStatsModel{
+			ModelKey: key, Name: key, Total: a.total,
+			Unknown: key == tokens.TokenUsageModelUnknown, Filled: a.filled, Source: a.source,
 		}
-		return list[i].key < list[j].key
+		if model.Unknown {
+			model.Name = pricing.ResolveUnknownModelDisplayName(unknownAlias)
+		}
+		composition = append(composition, model)
+	}
+	sort.Slice(composition, func(i, j int) bool {
+		if composition[i].Total != composition[j].Total {
+			return composition[i].Total > composition[j].Total
+		}
+		return composition[i].ModelKey < composition[j].ModelKey
 	})
 
-	composition = make([]TokenStatsModel, 0, len(list))
-	for _, it := range list {
-		name := it.key
-		if it.unk {
-			name = unknownName
-		}
-		composition = append(composition, TokenStatsModel{
-			ModelKey: it.key,
-			Name:     name,
-			Total:    it.total,
-			Unknown:  it.unk,
-			Filled:   it.filled,
-			Source:   it.source,
-		})
-	}
-
-	const topN = 10
-	ranking = make([]TokenStatsModel, 0, topN+1)
+	n := min(len(composition), globalTokenStatsTopModels)
+	ranking = make([]TokenStatsModel, n, n+1)
+	copy(ranking, composition[:n])
 	var other int64
-	for i, it := range list {
-		if i < topN {
-			name := it.key
-			if it.unk {
-				name = unknownName
-			}
-			ranking = append(ranking, TokenStatsModel{
-				ModelKey: it.key,
-				Name:     name,
-				Total:    it.total,
-				Unknown:  it.unk,
-				Filled:   it.filled,
-				Source:   it.source,
-			})
-			continue
-		}
-		other += it.total
+	for _, model := range composition[n:] {
+		other += model.Total
 	}
 	if other > 0 {
-		ranking = append(ranking, TokenStatsModel{
-			Name:  "other",
-			Total: other,
-			Other: true,
-		})
+		ranking = append(ranking, TokenStatsModel{Name: "other", Total: other, Other: true})
 	}
 	return composition, ranking
 }
