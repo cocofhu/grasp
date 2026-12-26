@@ -126,4 +126,4 @@ sandbox:
   installation:
     method: npm-global
     package: '@tencent-ai/codebuddy-code'
-  imageLevel: 3
+  imageLevel: 4

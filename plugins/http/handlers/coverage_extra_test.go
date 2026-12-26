@@ -73,23 +73,26 @@ func TestPreviewProxyUnavailable(t *testing.T) {
 	}
 }
 
-func TestSandboxInject(t *testing.T) {
+func TestBootstrapIsAbsentFromBusinessRouter(t *testing.T) {
 	hn := newHarness(t)
-	w := httptest.NewRecorder()
-	req := httptest.NewRequest(http.MethodGet, "/sandbox-inject/abc", nil)
-	hn.r.ServeHTTP(w, req)
-	if w.Code != http.StatusServiceUnavailable {
-		t.Fatalf("nil store: %d", w.Code)
+	id, token, reader := publishHTTPBundle(t, hn, []byte("tarball"))
+	for _, route := range []string{"/sandbox-inject/" + id + ".tgz", "/internal/bootstrap/" + id} {
+		for _, method := range []string{http.MethodGet, http.MethodHead} {
+			w := httptest.NewRecorder()
+			req := httptest.NewRequest(method, route, nil)
+			req.Header.Set("Authorization", "Bearer "+token)
+			hn.r.ServeHTTP(w, req)
+			if w.Code == http.StatusOK && (w.Header().Get("Content-Type") == "application/gzip" || w.Body.String() == "tarball") {
+				t.Fatal("business router served bootstrap")
+			}
+		}
 	}
-
-	id, token := publishHTTPBundle(t, hn, []byte("tarball"))
-
-	w = httptest.NewRecorder()
-	req = httptest.NewRequest(http.MethodGet, "/sandbox-inject/"+id, nil)
+	w := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodGet, "/internal/bootstrap/"+id, nil)
 	req.Header.Set("Authorization", "Bearer "+token)
-	hn.r.ServeHTTP(w, req)
+	reader.ServeHTTP(w, req)
 	if w.Code != http.StatusOK || w.Body.String() != "tarball" {
-		t.Fatalf("inject get: %d %s", w.Code, w.Body.String())
+		t.Fatalf("internal get: %d %s", w.Code, w.Body.String())
 	}
 }
 

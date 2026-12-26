@@ -1,7 +1,6 @@
 # shellcheck shell=bash
 # Sourced by the sandbox image E2E scripts. The image only starts with a runtime
-# bundle served the way the Grasp server does it; these helpers stand in for the
-# server (scripts/runtime-server.sh) and derive test bundles using the real link protocol.
+# bundle and manifest from the pool Gateway. The fixture uses the real link protocol.
 
 _lib_runtime_here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 _lib_runtime_repo="$(cd "$_lib_runtime_here/../.." && pwd)"
@@ -46,7 +45,7 @@ start_runtime_server() {
     -e "GRASP_RUNTIME_KEY=$RUNTIME_HOST_KEY"
     -e "GRASP_RUNTIME_CA=$(base64 -w0 "$RUNTIME_HOST_DIR/tls.crt")"
     --add-host host.docker.internal:host-gateway
-    -e "GRASP_RUNTIME_URL=http://host.docker.internal:${port}/sandbox-inject/ci.tgz"
+    -e "GRASP_RUNTIME_URL=http://host.docker.internal:${port}$(bash "$_lib_runtime_here/runtime-server.sh" "$bundle" --path "$RUNTIME_TOKEN")"
     -e "SANDBOX_INJECT_HEADERS=Authorization: Bearer ${RUNTIME_TOKEN}"
   )
 }

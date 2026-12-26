@@ -20,6 +20,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/cocofhu/grasp/link"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 )
 
@@ -35,6 +36,7 @@ const DefaultImage = "fake-gateway-default:test"
 
 // record is one sandbox the fake gateway knows about.
 type record struct {
+	released  bool
 	id        string
 	status    string // gateway vocab: "running"/"stopped"/"pending"/"error"
 	image     string
@@ -49,10 +51,11 @@ type record struct {
 // FakeGateway is an httptest-backed stand-in for the sandbox-gateway. Zero
 // value is not usable; construct with New.
 type FakeGateway struct {
-	Commands Commands
-	Busy     func() bool
-	Activity func() (gateway.GuestActivity, error)
-	Server   *httptest.Server
+	bootstrap *link.Bootstrap
+	Commands  Commands
+	Busy      func() bool
+	Activity  func() (gateway.GuestActivity, error)
+	Server    *httptest.Server
 
 	mu   sync.Mutex
 	recs map[string]*record
@@ -142,6 +145,13 @@ func nativeID(id string) string {
 		return string(native)
 	}
 	return id
+}
+
+// LastBatch returns the last accepted control handoff.
+func (fg *FakeGateway) LastBatch() *link.Bootstrap {
+	fg.mu.Lock()
+	defer fg.mu.Unlock()
+	return fg.bootstrap
 }
 
 // LastCreateEnv returns a copy of the most recently created sandbox env.
@@ -349,6 +359,10 @@ func (fg *FakeGateway) create(w http.ResponseWriter, r *http.Request) {
 		fg.BeforeCreate()
 	}
 	fg.mu.Lock()
+	fg.bootstrap = nil
+	if data := raw["bootstrap"]; data != nil {
+		_ = json.Unmarshal(data, &fg.bootstrap)
+	}
 	fg.seq++
 	id := fmt.Sprintf("gw-sb-%03d", fg.seq)
 	rec := &record{
@@ -481,7 +495,7 @@ func (fg *FakeGateway) start(w http.ResponseWriter, r *http.Request, id string) 
 			}
 			maps.Copy(rec.env, opts.RestoreEnv)
 		}
-		rec.ticket, rec.status = "", runningStatus
+		rec.released, rec.ticket, rec.status = false, "", runningStatus
 	}
 	w.WriteHeader(http.StatusOK)
 }
@@ -507,7 +521,7 @@ func (fg *FakeGateway) stop(w http.ResponseWriter, r *http.Request, id string, p
 		return
 	}
 	if rec != nil {
-		rec.ticket, rec.status = "", "stopped"
+		rec.released, rec.ticket, rec.status = fg.Driver != gateway.DriverE2B, "", "stopped"
 	}
 	w.WriteHeader(http.StatusOK)
 }
@@ -524,7 +538,7 @@ func (fg *FakeGateway) confirmFileStop(w http.ResponseWriter, r *http.Request, i
 		http.Error(w, "stale file stop", http.StatusConflict)
 		return
 	}
-	rec.ticket, rec.status = "", "stopped"
+	rec.released, rec.ticket, rec.status = fg.Driver != gateway.DriverE2B, "", "stopped"
 	w.WriteHeader(http.StatusOK)
 }
 
@@ -554,14 +568,15 @@ func (fg *FakeGateway) dto(rec *record) map[string]any {
 	}
 	sort.Strings(keys)
 	return map[string]any{
-		"envKeys":      keys,
-		"workspaceDir": rec.workspace,
-		"id":           rec.id,
-		"name":         rec.id,
-		"status":       rec.status,
-		"image":        rec.image,
-		"endpoints":    rec.endpoints,
-		"labels":       rec.labels,
+		"workloadReleased": rec.released,
+		"envKeys":          keys,
+		"workspaceDir":     rec.workspace,
+		"id":               rec.id,
+		"name":             rec.id,
+		"status":           rec.status,
+		"image":            rec.image,
+		"endpoints":        rec.endpoints,
+		"labels":           rec.labels,
 	}
 }
 

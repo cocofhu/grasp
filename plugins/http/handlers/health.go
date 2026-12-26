@@ -12,17 +12,6 @@ import (
 	"github.com/cocofhu/grasp/plugins/http/internal/version"
 )
 
-// SandboxInject serves a short-lived ConfigHome .tgz for gateway
-// config.bundleUrl / SANDBOX_INJECT. Auth is the one-shot Bearer from Create
-// (not session cookie). Must stay outside /api auth middleware.
-func (h *Handlers) SandboxInject(c *gin.Context) {
-	if h.InjectBundles == nil {
-		writeError(c, apperr.New(http.StatusServiceUnavailable, apperr.APIServiceUnavailable, "inject store unavailable", nil))
-		return
-	}
-	h.InjectBundles.ServeHTTP(c.Writer, c.Request, c.Param("id"))
-}
-
 // MCPRPC is the session-scoped grasp-tool MCP endpoint. The in-container
 // Cursor agent connects here (URL + Bearer token injected at ACP
 // session/new) and calls write_artifact / read_artifact / list_artifacts.

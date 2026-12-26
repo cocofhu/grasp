@@ -11,7 +11,6 @@ import (
 	"math"
 	"net/http"
 	"net/http/httptest"
-
 	"reflect"
 	"sort"
 	"strings"
@@ -460,7 +459,8 @@ func TestDriverLifecyclePrivateStateAndStableRestart(t *testing.T) {
 	opts := lifecycleOptions(t, f)
 	d := openLifecycleDriver(t, opts)
 	spec := lifecycleSpec("gw-one")
-	spec.Config = &driver.ConfigInject{ConfigRoot: "/root/tool-config", BundleURL: "http://bundle.invalid/config", Headers: "Authorization: synthetic-config-secret"}
+	spec.Config = &driver.ConfigInject{ConfigRoot: "/root/tool-config"}
+	spec.Env["SANDBOX_INJECT_HEADERS"] = "Authorization: synthetic-config-secret"
 	h, err := d.Create(t.Context(), spec)
 	if err != nil {
 		t.Fatal(err)
@@ -476,7 +476,7 @@ func TestDriverLifecyclePrivateStateAndStableRestart(t *testing.T) {
 		files[p] = b
 	}
 	f.mu.Unlock()
-	if environment["SANDBOX_INJECT"] != spec.Config.BundleURL+"|"+spec.Config.ConfigRoot || environment["CONFIG_ROOT"] != spec.Config.ConfigRoot || environment["WORKSPACE_DIR"] != "/root/workspace" || !strings.Contains(command, "nohup bash") || len(files) != 2 || strings.Contains(command, "workspace-password") {
+	if environment["SANDBOX_INJECT_HEADERS"] != "Authorization: synthetic-config-secret" || environment["GRASP_RUNTIME_URL"] != spec.Env["GRASP_RUNTIME_URL"] || environment["CONFIG_ROOT"] != spec.Config.ConfigRoot || environment["WORKSPACE_DIR"] != "/root/workspace" || !strings.Contains(command, "nohup bash") || len(files) != 2 || strings.Contains(command, "workspace-password") {
 		t.Fatal("bootstrap environment/credential separation failed")
 	}
 	var envFile, bootstrap string
@@ -748,6 +748,14 @@ func TestDriverReinstallAndErrorResponses(t *testing.T) {
 	}
 	if err := d.Reinstall(t.Context(), spec, true); err == nil {
 		t.Fatal("data-preserving reinstall silently discarded data")
+	}
+	missing := spec
+	missing.Env = nil
+	if err := d.Reinstall(t.Context(), missing, false); err == nil {
+		t.Fatal("reinstall accepted a missing runtime")
+	}
+	if state, err := d.Status(t.Context(), spec.ID); err != nil || state != driver.StatusRunning {
+		t.Fatal("reinstall destroyed the original guest", state, err)
 	}
 	invalid := spec
 	invalid.Resources.MemoryMB = 512

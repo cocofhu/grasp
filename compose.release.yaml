@@ -52,6 +52,9 @@ services:
       GRASP_RUNNER_SERVERS: https://host.docker.internal:${GRASP_LINK_TLS_PORT:-18443}
       GRASP_RUNNER_CA_FILE: /runner.crt
       SBGW_CONTROL_ADDR: 127.0.0.1:8090
+      SBGW_BOOTSTRAP_ADDR: ":8091"
+      SBGW_BOOTSTRAP_URL: ${SBGW_BOOTSTRAP_URL:-http://host.docker.internal:8091}
+      SBGW_BOOTSTRAP_SOURCE: http://127.0.0.1:8092
       SBGW_API_KEYS: ${GRASP_RUNNER_SECRET:?Run start.sh or configure a Runner secret}
       SBGW_DRIVER: docker
       SBGW_DOCKER_IMAGE: ${SANDBOX_IMAGE:-ghcr.io/cocofhu/universal-sandbox:5.2.0}
@@ -78,6 +81,7 @@ services:
     network_mode: host
     environment:
       GRASP_SANDBOX_RUNNERS: '[{"id":"${GRASP_RUNNER_ID:-local}","control_url":"http://127.0.0.1:8090","api_key_env":"GRASP_RUNNER_SECRET"}]'
+      GRASP_BOOTSTRAP_ADDR: 127.0.0.1:8092
       GRASP_RUNNER_SECRET: ${GRASP_RUNNER_SECRET:?Run start.sh or configure a Runner secret}
       GRASP_LINK_TLS_DIR: /link-tls
       GRASP_LINK_TLS_ADDR: ":${GRASP_LINK_TLS_PORT:-18443}"

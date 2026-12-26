@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"net/http"
 	"net/netip"
 	"os"
 	"os/signal"
@@ -112,6 +113,14 @@ func gatewayLifetime(received func(os.Signal)) (context.Context, context.CancelF
 }
 
 func runGateway(parent context.Context, cfg *config.Config, pool service.Pool, addr string) error {
+	delivery, err := service.NewDelivery(os.Getenv("SBGW_BOOTSTRAP_URL"), os.Getenv("SBGW_BOOTSTRAP_SOURCE"))
+	if err != nil {
+		return fmt.Errorf("SBGW_BOOTSTRAP_URL and SBGW_BOOTSTRAP_SOURCE: %w", err)
+	}
+	guestAddr := os.Getenv("SBGW_BOOTSTRAP_ADDR")
+	if guestAddr == "" {
+		return errors.New("SBGW_BOOTSTRAP_ADDR is required")
+	}
 	db, err := database.Open(cfg.Database)
 	if err != nil {
 		return fmt.Errorf("open database: %w", err)
@@ -157,6 +166,7 @@ func runGateway(parent context.Context, cfg *config.Config, pool service.Pool, a
 		shared.StartMaintenance()
 	}
 	svc := service.New(drv, st, service.Config{
+		Delivery:         delivery,
 		Pool:             pool,
 		Image:            cfg.DefaultImage(),
 		FinalizeTimeout:  cfg.FinalizeTimeout(),
@@ -190,10 +200,7 @@ func runGateway(parent context.Context, cfg *config.Config, pool service.Pool, a
 		background.Go(func() { svc.RunOrphanGC(ctx) })
 	}
 	router := api.NewControlRouter(api.NewHandler(svc), cfg)
-	listener, err := net.Listen("tcp", addr)
-	if err == nil {
-		err = serveControl(ctx, listener, controlHandler(ctx, svc.Ready, router))
-	}
+	err = servePool(ctx, addr, guestAddr, controlHandler(ctx, svc.Ready, router), http.HandlerFunc(svc.BootstrapHandler))
 	stop()
 	background.Wait()
 	drain, cancel := context.WithTimeout(context.Background(), 12*time.Second)

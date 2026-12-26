@@ -184,29 +184,18 @@ WebSocket 使用 JSON 帧。用户发送的正文保持原样，浏览器工具�
 项目沙箱启动时只准备代码、Git 凭据和公共运行环境。平台在每次绑定时使用当前助手的文件、工具授权和环境变量。
 默认的 `/root/.grasp/chats/<id>` 是 CLI 的独立 HOME。配置、缓存与临时文件都在此目录下，CLI 的工作目录则指向选定工作区。未授权的工具不会从其他会话继承。
 
-### 4.1 启动期注入接口(参考实现,先于所有服务)
+### 4.1 启动包交付
 
-除 bind-mount 外,参考实现在 `startup.sh` 里提供一个**服务启动前**的复制/解压注入接口,
-供无法 bind-mount 的场景(如 K8s ConfigMap 挂到临时目录、`docker cp` 进容器后再就位)使用。
-**它一定早于 backend / code-server / SSH / noVNC 起来**,因此这些服务启动时即可看到注入内容。
+镜像入口使用本池 Gateway 下发的 `GRASP_RUNTIME_URL` 获取清单。地址绑定清单摘要，`SANDBOX_INJECT_HEADERS` 只携带本次 Bearer 凭据。下载仅使用同一来源，不跟随重定向。Gateway 核对池、实例、分配身份和代次，逐包向 Server 的内部入口取回指定批次的原始内容。
 
-- 声明式 `SANDBOX_INJECT="src[|dest],src2[|dest2],…"`:
-  - `src` 为容器内已存在的文件/目录/归档,或 `http(s)://` URL;
-  - 归档(`.tar` `.tar.gz` `.tgz` `.tar.bz2` `.tar.xz` `.zip`)**解压**到 `dest`,其余**复制**到 `dest`;
-  - `dest` 省略时默认 `$CONFIG_ROOT`(即 `configRoot`)。
-- 钩子式 `/root/.sandbox/init.d/*.sh`:按文件名排序,在服务启动前依次 `source` 执行(任意自定义逻辑)。
-
-**鉴权**:注入接口本身不是运行时 API、不单独鉴权——授权由「谁能拉起沙箱 / 挂载文件」隐式赋予
-(设 env、bind-mount、`docker cp` 均是容器启动方的权限)。仅 `http(s)://` 远端需凭据时:首选
-预签名 URL;或经 `SANDBOX_INJECT_HEADERS`(每行一个 HTTP 头)下发鉴权头(用 `curl -K` 配置文件,
-不进 `ps` 参数,日志隐去 query)。本地文件/目录/归档无需鉴权。
+首次创建与冷恢复都先验证 Git、可选配置和运行包的长度、SHA-256 及归档，再切换配置和 `current`。失败时保留旧内容并退出。普通启动可复用校验过的运行包，缺少本地副本时按本池清单补齐。启动钩子 `/root/.sandbox/init.d/*.sh` 仅在批次成功后执行。
 
 ### 4.2 运行时包(参考实现)
 
 参考实现的镜像只含环境与启动器 `/grasp-bootstrap.sh`;`startup.sh`、`backend`
 等逻辑打成运行时包(`scripts/build-sandbox-runtime.sh`),由平台下发:
 
-- 启动:平台设 `GRASP_RUNTIME_URL`(鉴权头复用 `SANDBOX_INJECT_HEADERS`)。容器入口 `grasp-bootstrap.sh fetch`
+- 启动:Gateway 下发清单地址和独立的本次授权。容器入口 `grasp-bootstrap.sh fetch`
   下载、校验(MANIFEST 的 `version` = 内容 sha256、`arch`、`min_image` ≤ `/etc/grasp-image-level`)后安装到
   `/opt/grasp-runtime/<version>`,切换 `current` 软链并 exec `current/scripts/startup.sh`。未设置时失败退出。
 - Runtime 从环境中读取资源池、实例标识、专用凭据和 Server 地址，主动注册。Server 从具名流读取运行状态。

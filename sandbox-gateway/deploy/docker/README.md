@@ -78,7 +78,9 @@ chmod 600 "$grasp_deploy_dir/production.env"
 
 `10.20.30.10` 只是示例，替换为沙箱可达的宿主内网地址或受控回连代理地址。容器内 `127.0.0.1` 指向容器自身；宿主 `curl` 成功不能证明沙箱连通。Docker 没有 E2B 的 `ALLOW_SANDBOX_INTERNAL_CIDRS`，内网访问应检查 Docker daemon/DNS、路由、防火墙与 VPN 的转发规则。自定义 Docker network 要先创建，并在 override 中给 gateway 设置 `SBGW_DOCKER_NETWORK`。
 
-反向代理对用户提供 HTTPS，转发到 Grasp 的 8080，保留原始 Host（含端口，例如 nginx `proxy_set_header Host $http_host`）和 WebSocket Upgrade，按长连接配置超时。所有 Grasp UI/API/终端/IDE/预览路径应正确转发；预览走 `/preview/...`，不需要单独预览域名。若另设只供沙箱回连的代理，仅允许 `/mcp/`、`/sandbox-inject/` 与 GET `/embed-api/origin/<runID>`，具体边界见 [E2B 指南中的回连说明](../e2b/README.md#部署边界)。
+`SBGW_BOOTSTRAP_URL` 指向本池下载入口。跨主机时使用 HTTPS，仅将 `/bootstrap/` 转发到 Gateway 的 8091 端口。限制 Server 的 8092 端口和 Gateway 的 8090 控制端口仅供内部访问。
+
+反向代理对用户提供 HTTPS，转发到 Grasp 的 8080，保留原始 Host（含端口，例如 nginx `proxy_set_header Host $http_host`）和 WebSocket Upgrade，按长连接配置超时。所有 Grasp UI/API/终端/IDE/预览路径应正确转发；预览走 `/preview/...`，不需要单独预览域名。若另设只供沙箱回连的代理，仅允许 `/mcp/` 与 GET `/embed-api/origin/<runID>`，具体边界见 [E2B 指南中的回连说明](../e2b/README.md#部署边界)。
 
 代理需按自身的信任边界设置真实客户端 IP 头，以便 Grasp 按客户端分别计算登录额度。修改后重新创建 Grasp 容器，使环境变量生效。
 

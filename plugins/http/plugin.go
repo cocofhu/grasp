@@ -2,7 +2,12 @@ package httpplugin
 
 import (
 	"context"
+	"net"
 	"net/http"
+	"os"
+	"time"
+
+	"github.com/rs/zerolog/log"
 
 	"github.com/cocofhu/grasp/kernel/lifecycle"
 	"github.com/cocofhu/grasp/kernel/registry"
@@ -62,7 +67,7 @@ func Register(env registry.Env, in Inputs) (Outputs, error) {
 		Agents: in.Catalog, SharedAgent: in.Shared, Credentials: in.Credentials,
 		ModelConnections: in.ModelConnections, ModelConfigurations: in.ModelConfigurations,
 		Onboarding: in.Onboarding, OpenCodeCatalog: in.OpenCode,
-		Blobs: in.Blobs, InjectBundles: in.Bundles,
+		Blobs: in.Blobs,
 	}
 
 	// Keep the handler interface nil when a standalone router has no transport.
@@ -70,6 +75,21 @@ func Register(env registry.Env, in Inputs) (Outputs, error) {
 		h.MCP = in.MCP
 	}
 
+	if addr := os.Getenv("GRASP_BOOTSTRAP_ADDR"); addr != "" {
+		env.OnStart(func(context.Context) (lifecycle.Stop, error) {
+			listener, err := net.Listen("tcp", addr)
+			if err != nil {
+				return nil, err
+			}
+			reader := &http.Server{Handler: in.Bundles, ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 60 * time.Second}
+			go func() {
+				if err := reader.Serve(listener); err != nil && err != http.ErrServerClosed {
+					log.Error().Err(err).Msg("internal bootstrap listener stopped")
+				}
+			}()
+			return reader.Shutdown, nil
+		})
+	}
 	env.OnStart(func(context.Context) (lifecycle.Stop, error) {
 		auth.Start()
 		h.Start()

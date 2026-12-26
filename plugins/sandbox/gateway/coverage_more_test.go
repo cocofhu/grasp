@@ -3,29 +3,17 @@ package gateway
 import (
 	"context"
 	"slices"
-	"strings"
 	"testing"
 )
 
-func TestBundleIDFromURLAndBuildInject(t *testing.T) {
-	if got := bundleIDFromURL(""); got != "" {
-		t.Fatalf("empty: %q", got)
-	}
-	if got := bundleIDFromURL("https://h/sandbox-inject/abc.tgz"); got != "abc" {
-		t.Fatalf("got %q", got)
-	}
-	if got := bundleIDFromURL("no-slash"); got != "" {
-		t.Fatalf("no slash: %q", got)
-	}
-
+func TestBuildBootstrap(t *testing.T) {
 	m := NewManager(nil, ManagerOptions{InstallationID: testInstallationID})
 	if _, err := m.inputs.publish(t.Context(), "fixture", t.TempDir(), "/cfg", nil, nil); err == nil {
 		t.Fatal("missing store")
 	}
 	m.inputs.store = testBundles(t, "fixture")
-	m.inputs.advertise = func() string { return "http://127.0.0.1:8080" }
 	inj, err := m.inputs.publish(t.Context(), "fixture", t.TempDir(), "/root/.cursor", nil, nil)
-	if err != nil || len(inj.parts) != 2 || inj.headers == "" {
+	if err != nil || len(inj.Files) != 2 || inj.Token == "" {
 		t.Fatalf("inject: %+v %v", inj, err)
 	}
 }
@@ -37,18 +25,6 @@ func TestCreateRejectsIncompleteInputs(t *testing.T) {
 	if err == nil || fake.lastCreate != nil {
 		t.Fatalf("created sandbox after missing inputs: %v", err)
 	}
-}
-
-func bundleIDFromURL(u string) string {
-	u = strings.TrimSpace(u)
-	if u == "" {
-		return ""
-	}
-	i := strings.LastIndex(u, "/")
-	if i < 0 {
-		return ""
-	}
-	return strings.TrimSuffix(u[i+1:], ".tgz")
 }
 
 func TestManagerAttachDestroyStatusBranches(t *testing.T) {
@@ -99,14 +75,10 @@ func TestManagerAttachDestroyStatusBranches(t *testing.T) {
 	}
 }
 
-func TestConfigHomePresentWithoutHelpers(t *testing.T) {
+func TestCreateBatchRequiresStore(t *testing.T) {
 	m := NewManager(nil, ManagerOptions{InstallationID: testInstallationID})
-	if !m.configHomePresent(context.Background(), nil, "/cfg") {
-		t.Fatal("without syncConfigHome should short-circuit true")
-	}
-	var nilM *Manager
-	if !nilM.configHomePresent(context.Background(), nil, "/cfg") {
-		t.Fatal("nil manager")
+	if _, err := m.inputs.commit(t.Context(), "saved", nil); err == nil {
+		t.Fatal("committed without a store")
 	}
 }
 

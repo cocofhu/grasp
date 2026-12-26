@@ -1,6 +1,6 @@
 #!/bin/bash
 # Sandbox image entrypoint. The image only provides the environment; Grasp's
-# scripts and programs come as a runtime bundle served by the Grasp server
+# scripts and programs come as a runtime bundle delivered by the pool Gateway
 # (built by scripts/build-sandbox-runtime.sh). This script installs a bundle
 # under /opt/grasp-runtime/<version>, points /opt/grasp-runtime/current at it
 # and, on container start, hands off to its startup.sh.
@@ -68,7 +68,22 @@ install_tgz() {
     log "运行时包内容与 MANIFEST 版本不符"
     return 1
   fi
+  if [ ! -x "$tmp/scripts/startup.sh" ]; then
+    rm -rf "$tmp"
+    return 1
+  fi
+  if [ "${2:-}" = prepare ]; then
+    # A verified replacement can repair a damaged cache with the same version.
+    # Leave the active directory untouched until the whole batch is ready.
+    mkdir "$BATCH/install" && mv "$tmp" "$BATCH/install/new" || { rm -rf "$tmp"; return 1; }
+    echo "$version"
+    return 0
+  fi
   if [ -d "$ROOT/$version" ]; then
+    if [ "$(runtime_digest "$ROOT/$version")" != "$version" ] || ! cmp -s "$tmp/MANIFEST" "$ROOT/$version/MANIFEST"; then
+      rm -rf "$tmp"
+      return 1
+    fi
     rm -rf "$tmp"
   else
     mv "$tmp" "$ROOT/$version"
@@ -98,49 +113,187 @@ cached_runtime_valid() {
   [ "$(runtime_digest "$installed")" = "$version" ]
 }
 
-fetch() {
-  if [ "${GRASP_BOOTSTRAP_FORCE_FETCH:-}" != "1" ] && cached_runtime_valid; then
-    log "复用已安装的运行时"
-    [ "${GRASP_BOOTSTRAP_NO_EXEC:-}" = "1" ] && return 0
-    exec "$ROOT/current/scripts/startup.sh"
-  fi
-  local url="${GRASP_RUNTIME_URL:-}" delay=1 attempt rc=0 h
-  local attempts="${GRASP_BOOTSTRAP_ATTEMPTS:-5}"
-  if [ -z "$url" ]; then
-    log "GRASP_RUNTIME_URL 未设置：这个镜像需要 Grasp 下发运行时包，请通过 Grasp 创建沙箱"
-    exit 1
-  fi
-  FETCH_CFG="$(mktemp)"
-  FETCH_TGZ="$(mktemp)"
-  local cfg="$FETCH_CFG" tgz="$FETCH_TGZ"
-  chmod 600 "$cfg"
-  trap 'rm -f "$FETCH_CFG" "$FETCH_TGZ"' EXIT
-  # URL and headers go through a curl config file so tokens stay out of argv.
-  printf 'url = "%s"\n' "$url" >"$cfg"
-  while IFS= read -r h; do
-    [ -n "$h" ] && printf 'header = "%s"\n' "$h" >>"$cfg"
-  done <<<"${SANDBOX_INJECT_HEADERS:-}"
-  log "下载运行时包 ${url%%\?*}"
-  for ((attempt = 1; attempt <= attempts; attempt++)); do
-    if curl -fsSL --connect-timeout 10 --max-time 300 -K "$cfg" -o "$tgz"; then
-      rc=0
-      break
-    fi
-    rc=1
-    [ "$attempt" -ge "$attempts" ] || { log "下载失败，${delay}s 后重试（${attempt}/${attempts}）"; sleep "$delay"; }
-    delay=$((delay * 2))
-  done
-  if [ "$rc" != 0 ]; then
-    log "运行时包下载失败"
-    exit 1
-  fi
-  local version
-  version="$(install_tgz "$tgz")" || exit $?
-  log "运行时 ${version:0:12} 已安装"
-  rm -f "$cfg" "$tgz"
-  trap - EXIT
-  [ "${GRASP_BOOTSTRAP_NO_EXEC:-}" = "1" ] && exit 0
+# The image and Docker's retained-container repair both ship this single file.
+# Keep all downloads on the exact supplied origin (no redirects or proxies).
+boot_batch() {
+  python3 -I - "$ROOT" "$BATCH" "$@" <<'PY'
+import gzip
+import hashlib
+import http.client
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import sys
+import tarfile
+import tempfile
+from urllib.parse import urlsplit
+
+root, stage = map(Path, sys.argv[1:3])
+env = os.environ
+digest = r"[0-9a-f]{64}"
+
+
+def require(ok):
+    if not ok:
+        raise ValueError("invalid bootstrap input")
+
+
+def read(url, suffix, limit):
+    cls = {"https": http.client.HTTPSConnection, "http": http.client.HTTPConnection}[url.scheme]
+    conn = cls(url.hostname, url.port, timeout=300)
+    try:
+        auth = env["SANDBOX_INJECT_HEADERS"]
+        require(re.fullmatch(r"Authorization: Bearer [a-zA-Z0-9_-]+", auth))
+        conn.request("GET", url.path + suffix, headers={"Authorization": auth.split(": ", 1)[1]})
+        response = conn.getresponse()
+        require(response.status == 200)
+        data = response.read(limit + 1)
+        require(len(data) <= limit)
+        return data
+    finally:
+        conn.close()
+
+
+def download():
+    url = urlsplit(env["GRASP_RUNTIME_URL"])
+    require(url.hostname and not (url.username or url.password or url.query or url.fragment))
+    match = re.fullmatch(r"/bootstrap/([\w.-]+)/(full|resume)/(" + digest + ")", url.path)
+    require(match and match[1] == env["GRASP_RUNTIME_INSTANCE"])
+    raw = read(url, "", 65536)
+    require(hashlib.sha256(raw).hexdigest() == match[3])
+    manifest = json.loads(raw)
+    require(manifest["pool"] == env["GRASP_RUNNER_ID"] and manifest["instance"] == match[1])
+    require(manifest["generation"] and re.fullmatch(digest, manifest["batch"]))
+    roles = [item["role"] for item in manifest["files"]]
+    expected = [["git", "runtime"], ["git", "config", "runtime"]] if match[2] == "full" else [["runtime"]]
+    require(roles in expected)
+    for item in manifest["files"]:
+        role, sha, size = item["role"], item["sha256"], item["size"]
+        require(re.fullmatch(digest, sha) and size > 0)
+        data = read(url, "/" + role + "/" + sha, size)
+        require(len(data) == size and hashlib.sha256(data).hexdigest() == sha)
+        path = stage / (role + ".tgz")
+        path.write_bytes(data)
+        with gzip.open(path) as stream:
+            with tarfile.open(fileobj=stream, mode="r:") as archive:
+                for entry in archive:
+                    name = Path(entry.name)
+                    require(not name.is_absolute() and ".." not in name.parts and (entry.isdir() or entry.isfile()))
+            # Read through the gzip trailer even when tar ends on a block boundary.
+            while stream.read(65536):
+                pass
+    (stage / "manifest").write_bytes(raw)
+
+
+def prepare(item, target, work):
+    require(not target.is_symlink())
+    if item["role"] == "config" and target.is_dir():
+        shutil.copytree(target, work, symlinks=True)
+    else:
+        work.mkdir(mode=0o700)
+    with tarfile.open(stage / (item["role"] + ".tgz"), "r:gz") as archive:
+        for entry in archive:
+            dest = work
+            for part in Path(entry.name).parts:
+                dest /= part
+                require(not dest.is_symlink())
+            if entry.isdir():
+                dest.mkdir(parents=True, exist_ok=True)
+            else:
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                with archive.extractfile(entry) as src, dest.open("wb") as out:
+                    shutil.copyfileobj(src, out)
+                dest.chmod(entry.mode & 0o777)
+    if item["role"] == "git":
+        records = json.loads((work / "git/manifest.json").read_bytes())
+        require(isinstance(records, list))
+        for record in records:
+            index = record["index"]
+            require(type(index) is int and index >= 0 and (work / f"git/{index}.secret").read_bytes().strip())
+
+
+def activate(version):
+    # Stage beside each destination so even separate filesystems use rename.
+    pending, changed = [], []
+    current = root / "current"
+    previous = os.readlink(current) if current.is_symlink() else ""
+    try:
+        for item in json.loads((stage / "manifest").read_bytes())["files"]:
+            if item["role"] == "runtime":
+                continue
+            target = root / ".git-input" if item["role"] == "git" else Path(item["destination"])
+            require(target.is_absolute() and target != Path("/") and ".." not in target.parts)
+            target.parent.mkdir(parents=True, exist_ok=True)
+            temp = Path(tempfile.mkdtemp(prefix=".boot-", dir=target.parent))
+            pending.append((target, temp))
+            prepare(item, target, temp / "new")
+        pending.append((root / version, stage / "install"))
+        (stage / "current").symlink_to(version)
+        for target, temp in pending:
+            if target.exists():
+                target.rename(temp / "previous")
+            changed.append((target, temp))
+            (temp / "new").rename(target)
+        (stage / "current").replace(current)
+    except BaseException:
+        for target, temp in reversed(changed):
+            if target.exists():
+                target.rename(temp / "new")
+            if (temp / "previous").exists():
+                (temp / "previous").rename(target)
+        raise
+    finally:
+        for _, temp in pending:
+            shutil.rmtree(temp, ignore_errors=True)
+    for old in root.iterdir():
+        if re.fullmatch(digest, old.name) and old.name not in (version, previous):
+            shutil.rmtree(old, ignore_errors=True)
+
+
+try:
+    download() if sys.argv[3] == "download" else activate(sys.argv[4])
+except Exception:
+    sys.exit("grasp-bootstrap: batch rejected")
+PY
+}
+
+launch() {
+  unset SANDBOX_INJECT_HEADERS GRASP_RUNTIME_URL
+  [ "${GRASP_BOOTSTRAP_NO_EXEC:-}" = 1 ] && exit 0
   exec "$ROOT/current/scripts/startup.sh"
+}
+
+fetch() {
+  local url="${GRASP_RUNTIME_URL:-}" attempts="${GRASP_BOOTSTRAP_ATTEMPTS:-5}" attempt version
+  [ -n "$url" ] || { log "GRASP_RUNTIME_URL 未设置"; exit 1; }
+  unset GRASP_GIT_STAGE
+  # The immutable pod template pins the allocation, even on an offline cache hit.
+  if [[ -v GRASP_BOOT_ALLOCATION ]]; then
+    local key_digest
+    key_digest="$(printf '%s' "${GRASP_RUNTIME_KEY:-}" | sha256sum | cut -c1-64)"
+    [[ -n "${GRASP_RUNTIME_KEY:-}" && "$GRASP_BOOT_ALLOCATION" = "$key_digest" ]] || exit 1
+  fi
+  if [[ "$url" == */resume/* ]] && [ "${GRASP_BOOTSTRAP_FORCE_FETCH:-}" != 1 ] && cached_runtime_valid; then
+    log "复用已安装的运行时"
+    launch
+  fi
+  mkdir -p "$ROOT"
+  BATCH="$(mktemp -d "$ROOT/.batch.XXXXXX")"
+  trap 'rm -rf "$BATCH"' EXIT
+  for ((attempt = 1; attempt <= attempts; attempt++)); do
+    if boot_batch download; then break; fi
+    [ "$attempt" -lt "$attempts" ] || exit 1
+    sleep "$((1 << (attempt - 1)))"
+  done
+  version="$(install_tgz "$BATCH/runtime.tgz" prepare)" || exit $?
+  boot_batch activate "$version"
+  if [ -f "$BATCH/git.tgz" ]; then export GRASP_GIT_STAGE="$ROOT/.git-input"; fi
+  rm -rf "$BATCH"
+  trap - EXIT
+  log "运行时 ${version:0:12} 已安装"
+  launch
 }
 
 install_stdin() {

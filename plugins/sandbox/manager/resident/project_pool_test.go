@@ -136,7 +136,7 @@ func TestAuthorizedProjectPools(t *testing.T) {
 	db := newTestDB(t)
 	mgr := gateway.NewManager(g, gateway.ManagerOptions{
 		InstallationID: sandboxtest.InstallationID, CreateTimeout: 10 * time.Second,
-		InjectStore: sandboxrecords.NewBundles(db, databasetest.S3Bucket(t)), InjectAdvertise: func() string { return public.URL },
+		InjectStore: sandboxrecords.NewBundles(db, databasetest.S3Bucket(t)),
 	})
 	svc := New(sandboxtest.ResidentStores(db), mgr, nil, nil, Options{BridgeReady: bridgeAlwaysReady}, nil)
 	names := startPoolProjects(t, ctx, svc, public.URL, e2b, k8s)

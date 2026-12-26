@@ -3,7 +3,6 @@ package service
 import (
 	"context"
 	"errors"
-
 	"strings"
 	"sync"
 	"testing"
@@ -11,38 +10,33 @@ import (
 
 	"sandbox-gateway/internal/config"
 	"sandbox-gateway/internal/database"
+	"sandbox-gateway/internal/dbtest"
 	"sandbox-gateway/internal/driver"
 	"sandbox-gateway/internal/driver/fake"
 	"sandbox-gateway/internal/models"
 	"sandbox-gateway/internal/store"
 
-	"sandbox-gateway/internal/dbtest"
+	"github.com/cocofhu/grasp/link"
 )
 
-func TestConfigInjectEnv(t *testing.T) {
-	if configInjectEnv(nil) != nil {
-		t.Fatal("nil config must yield nil env")
+func TestBootstrapRejectsIncompleteInputs(t *testing.T) {
+	for _, edit := range []func(*link.Bootstrap){
+		func(b *link.Bootstrap) { b.Grant = "" }, func(b *link.Bootstrap) { b.Token = "" },
+		func(b *link.Bootstrap) { b.Files = nil }, func(b *link.Bootstrap) { b.Files[0].Size = 0 },
+		func(b *link.Bootstrap) { b.Files[0].Role = "other" }, func(b *link.Bootstrap) { b.Files[0].Digest = "bad" },
+		func(b *link.Bootstrap) { b.Files[1] = b.Files[0] }, func(b *link.Bootstrap) { b.Until = time.Now().Add(-time.Minute) },
+	} {
+		b := testBatch()
+		edit(b)
+		if validBatch(b, true) {
+			t.Fatal("invalid batch accepted")
+		}
 	}
-	if configInjectEnv(&driver.ConfigInject{ConfigRoot: "/root/.cursor"}) != nil {
-		t.Fatal("no BundleURL must yield nil env")
-	}
+}
 
-	got := configInjectEnv(&driver.ConfigInject{
-		BundleURL:  "https://x/b.tgz",
-		ConfigRoot: "/root/.cursor",
-		Headers:    "Authorization: Bearer t",
-	})
-	if got["SANDBOX_INJECT"] != "https://x/b.tgz|/root/.cursor" {
-		t.Fatalf("SANDBOX_INJECT=%q", got["SANDBOX_INJECT"])
-	}
-	if got["SANDBOX_INJECT_HEADERS"] != "Authorization: Bearer t" {
-		t.Fatalf("headers=%q", got["SANDBOX_INJECT_HEADERS"])
-	}
-
-	noRoot := configInjectEnv(&driver.ConfigInject{BundleURL: "https://x/b.tgz"})
-	if noRoot["SANDBOX_INJECT"] != "https://x/b.tgz" {
-		t.Fatalf("no-root SANDBOX_INJECT=%q", noRoot["SANDBOX_INJECT"])
-	}
+func testBatch() *link.Bootstrap {
+	return &link.Bootstrap{Grant: "1.synthetic", Token: "synthetic-private-source", Until: time.Now().Add(time.Minute),
+		Files: []link.BootFile{{Role: "git", Digest: strings.Repeat("a", 64), Size: 1}, {Role: "runtime", Digest: strings.Repeat("b", 64), Size: 2}}}
 }
 
 func TestMergeEnv(t *testing.T) {
@@ -153,16 +147,10 @@ func (f *failOpsDriver) List(ctx context.Context) ([]*driver.Handle, error) {
 	return f.Driver.List(ctx)
 }
 
-func TestCreatePersistsSANDBOX_INJECT(t *testing.T) {
+func TestCreatePersistsBootstrap(t *testing.T) {
 	svc, drv, st := testService(t)
-	sb, err := svc.Create(context.Background(), CreateRequest{
-		Env: map[string]string{"FOO": "bar"},
-		Config: &driver.ConfigInject{
-			BundleURL:  "https://example.com/b.tgz",
-			ConfigRoot: "/root/.cursor",
-			Headers:    "Authorization: Bearer t",
-		},
-	})
+	svc.cfg.Delivery, _ = NewDelivery("https://pool.invalid", "https://source.invalid")
+	sb, err := svc.Create(t.Context(), CreateRequest{Env: map[string]string{"FOO": "bar"}, Bootstrap: testBatch()})
 	if err != nil {
 		t.Fatalf("Create: %v", err)
 	}
@@ -174,11 +162,8 @@ func TestCreatePersistsSANDBOX_INJECT(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if env["SANDBOX_INJECT"] != "https://example.com/b.tgz|/root/.cursor" {
-		t.Fatalf("stored SANDBOX_INJECT=%q", env["SANDBOX_INJECT"])
-	}
-	if env["SANDBOX_INJECT_HEADERS"] != "Authorization: Bearer t" {
-		t.Fatalf("stored headers=%q", env["SANDBOX_INJECT_HEADERS"])
+	if !strings.HasPrefix(env["GRASP_RUNTIME_URL"], "https://pool.invalid/bootstrap/"+sb.ID+"/") || !strings.HasPrefix(env["SANDBOX_INJECT_HEADERS"], "Authorization: Bearer ") || strings.Contains(got.EnvJSON+got.SpecJSON, "synthetic-private-source") {
+		t.Fatal("invalid guest authorization")
 	}
 	if env["FOO"] != "bar" {
 		t.Fatalf("user env lost: %v", env)
@@ -187,19 +172,15 @@ func TestCreatePersistsSANDBOX_INJECT(t *testing.T) {
 	for drv.LastCreate() == nil && time.Now().Before(deadline) {
 		time.Sleep(10 * time.Millisecond)
 	}
-	if created := drv.LastCreate(); created == nil || created.Env["SANDBOX_INJECT"] == "" {
-		t.Fatalf("driver Create never saw SANDBOX_INJECT: %+v", created)
+	if created := drv.LastCreate(); created == nil || created.Env["GRASP_RUNTIME_URL"] != env["GRASP_RUNTIME_URL"] {
+		t.Fatalf("driver Create did not receive the bootstrap ticket: %+v", created)
 	}
 }
 
-func TestReinstallPassesPersistedInjectEnv(t *testing.T) {
+func TestReinstallRotatesPersistedBootstrap(t *testing.T) {
 	svc, drv, _ := testService(t)
-	sb, err := svc.Create(context.Background(), CreateRequest{
-		Config: &driver.ConfigInject{
-			BundleURL:  "http://bundle/seed.tgz",
-			ConfigRoot: "/root/.cursor",
-		},
-	})
+	fixtureReader(t, svc, nil)
+	sb, err := svc.Create(t.Context(), CreateRequest{Bootstrap: testBatch()})
 	if err != nil {
 		t.Fatalf("Create: %v", err)
 	}
@@ -225,8 +206,8 @@ func TestReinstallPassesPersistedInjectEnv(t *testing.T) {
 	if !called {
 		t.Fatal("driver Reinstall never called")
 	}
-	if got := spec.Env["SANDBOX_INJECT"]; got != "http://bundle/seed.tgz|/root/.cursor" {
-		t.Fatalf("reinstall Spec.Env SANDBOX_INJECT=%q", got)
+	if spec.Env["GRASP_RUNTIME_URL"] == "" || spec.Env["GRASP_RUNTIME_URL"] == drv.LastCreate().Env["GRASP_RUNTIME_URL"] {
+		t.Fatal("reinstalled guest reused its previous ticket")
 	}
 	if !preserve {
 		t.Fatal("preserveData not forwarded")

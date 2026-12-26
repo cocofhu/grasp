@@ -12,6 +12,8 @@ All notable public-release changes are documented here.
 
 - 未选用 `ssh-gateway` 的产品不再提供 `/api/ssh-gateway`、对应的 OpenAPI 操作和本地 IDE 连接入口。选用插件但未启用监听时仍可查询禁用状态。两种配置都保留公钥管理、内置终端和浏览器 IDE。
 
+- 沙箱首次启动和冷恢复从本池 Gateway 下载启动包。配置缺失或损坏时保留旧配置和运行版本并停止启动。请同步重建级别 4 的沙箱镜像与运行包，配置 `GRASP_BOOTSTRAP_ADDR` 及 Gateway 的 `SBGW_BOOTSTRAP_ADDR`、`SBGW_BOOTSTRAP_URL`、`SBGW_BOOTSTRAP_SOURCE`。
+
 - 全新安装的 Gateway 支持在同一资源池内增减、重排或替换 Server 地址，重启时保留已有沙箱的恢复记录。运行中的沙箱仍使用原地址。包含 Server 列表的旧池摘要无法复用。
 
 - 直连预览无法申请嵌入票据时，启动面板仍显示应用地址和打开按钮，不再提示可附带 Agent 对话和取点。

@@ -180,47 +180,6 @@
       '400': {$ref: '#/components/responses/SandboxTransportTextFailure'}
       '401': {$ref: '#/components/responses/IdentitySessionUnauthorized'}
       '403': {$ref: '#/components/responses/ArtifactCrossOrigin'}
-/sandbox-inject/{id}:
-  servers: [{url: /}]
-  parameters:
-    - name: id
-      in: path
-      required: true
-      description: Bundle identifier with an optional .tgz or .tar.gz suffix.
-      schema: {type: string}
-  get:
-    operationId: downloadSandboxConfigBundle
-    tags: [sandbox]
-    summary: Download a temporary sandbox configuration archive
-    security: [{SandboxBundleBearer: []}]
-    responses:
-      '200':
-        description: The archive granted by the short-lived bearer.
-        headers:
-          Content-Disposition:
-            schema: {type: string}
-          Content-Length:
-            schema: {type: integer, minimum: 0}
-        content:
-          application/gzip:
-            schema: {type: string, format: binary}
-      '401': {$ref: '#/components/responses/SandboxTransportTextFailure'}
-      '503': {$ref: '#/components/responses/SandboxReadFailure'}
-  head:
-    operationId: inspectSandboxConfigBundle
-    tags: [sandbox]
-    summary: Read the sandbox archive download headers
-    security: [{SandboxBundleBearer: []}]
-    responses:
-      '200':
-        description: The same download headers, including application/gzip, with an empty body.
-        headers:
-          Content-Disposition:
-            schema: {type: string}
-          Content-Length:
-            schema: {type: integer, minimum: 0}
-      '401': {$ref: '#/components/responses/SandboxTransportTextFailure'}
-      '503': {$ref: '#/components/responses/SandboxReadFailure'}
 /sandbox/{id}/{path}:
   servers: [{url: /}]
   parameters:

@@ -199,6 +199,10 @@ GitHub 设备码登录（`github.oauth_client_id`，默认空）、Codex 登录�
 | `server.finalizeTimeoutSeconds` | `SBGW_FINALIZE_TIMEOUT_SEC` | `1200` | 创建/重装就绪期限 |
 | `database.driver` | `SBGW_DB_DRIVER` | `postgres` | Gateway 只支持 PostgreSQL |
 | `database.dsn` | `SBGW_DB_DSN` | 必填 | Gateway 专用数据库 |
+| — | `GRASP_BOOTSTRAP_ADDR` | 必填 | Server 仅向 Gateway 开放的内部只读监听地址，如 `127.0.0.1:8092` |
+| — | `SBGW_BOOTSTRAP_ADDR` | 必填 | 本池 Gateway 的独立下载监听地址，如 `:8091` |
+| — | `SBGW_BOOTSTRAP_URL` | 必填 | 沙箱可达的本池 HTTP(S) 源地址，不含路径。跨主机使用受信任的 HTTPS |
+| — | `SBGW_BOOTSTRAP_SOURCE` | 必填 | Gateway 可达的 Server 内部 HTTP(S) 源地址，不含路径，可经负载均衡切换副本 |
 | — | `SBGW_CONTROL_ADDR` | 必填 | Gateway 内部 HTTP 监听地址。Docker 只支持单副本和回环 IP，如 `127.0.0.1:8090` |
 | — | `SBGW_REDIS_URL` | Kubernetes 及 E2B 必填 | Redis 锁和定期任务协调，Docker 须留空 |
 | — | `SBGW_STATE_KEY` | Kubernetes 及 E2B 必填 | 32 字节随机密钥的 Base64，同池副本须相同 |
@@ -306,8 +310,8 @@ CPU 为正整数核数，内存为 MiB，`diskGi` 是构建探针验证的最低
 
 | 箱内变量 | 独立运行时默认值 | Grasp 管理沙箱时的来源 / 用途 |
 | --- | --- | --- |
-| `GRASP_RUNTIME_URL` | 无，启动必填 | Grasp 自动提供运行时包下载地址 |
-| `SANDBOX_INJECT` / `SANDBOX_INJECT_HEADERS` | 空 | Grasp 提供配置包与有作用域的下载凭据 |
+| `GRASP_RUNTIME_URL` | 无，启动必填 | 本池 Gateway 提供带清单摘要的引导地址 |
+| `SANDBOX_INJECT_HEADERS` | 无，启动必填 | Gateway 签发的本次引导 Bearer 凭据，进入 Runtime 前清除 |
 | `WORKSPACE_DIR` | `/root/workspace` | 沙箱内的代码目录；与 Grasp 的 `sandbox.work_dir` 不同 |
 | `ROOT_PASSWORD` | `toor` | Grasp 为沙箱注入密码；不要按独立脚本默认值推断平台沙箱密码 |
 | `SSH_KEY` | 空 | 可选 SSH 公钥 |

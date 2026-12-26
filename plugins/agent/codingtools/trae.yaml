@@ -48,4 +48,4 @@ sandbox:
   installation:
     method: vendor-cdn
     package: traecli
-  imageLevel: 3
+  imageLevel: 4

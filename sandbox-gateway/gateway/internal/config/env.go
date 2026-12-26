@@ -51,7 +51,7 @@ func applyEnv(c *Config) error {
 			continue
 		}
 		switch key {
-		case "SBGW_CONTROL_ADDR", "SBGW_REDIS_URL", "SBGW_STATE_KEY", "SBGW_CONFIG", "SBGW_DRIVER", "SBGW_LOG_LEVEL", "SBGW_LOG_PRETTY":
+		case "SBGW_BOOTSTRAP_ADDR", "SBGW_BOOTSTRAP_URL", "SBGW_BOOTSTRAP_SOURCE", "SBGW_CONTROL_ADDR", "SBGW_REDIS_URL", "SBGW_STATE_KEY", "SBGW_CONFIG", "SBGW_DRIVER", "SBGW_LOG_LEVEL", "SBGW_LOG_PRETTY":
 			continue
 		case "SBGW_API_KEYS":
 			if value != "" {

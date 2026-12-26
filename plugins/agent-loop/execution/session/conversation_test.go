@@ -121,7 +121,7 @@ func newConversationFixtureWithManager(t *testing.T, acpPort, maxConversation in
 	fg.ACPPort = acpPort
 	if makeManager == nil {
 		makeManager = func(fg *sandboxtest.FakeGateway) *gateway.Manager {
-			return gateway.NewManager(fg.Client(), gateway.ManagerOptions{Executor: fg.Commands.Run, InstallationID: sandboxtest.InstallationID, WorkspaceDir: "/root/workspace", InjectStore: sandboxrecords.NewBundles(db, databasetest.S3Bucket(t)), InjectAdvertise: func() string { return "http://mcp.local" }})
+			return gateway.NewManager(fg.Client(), gateway.ManagerOptions{Executor: fg.Commands.Run, InstallationID: sandboxtest.InstallationID, WorkspaceDir: "/root/workspace", InjectStore: sandboxrecords.NewBundles(db, databasetest.S3Bucket(t))})
 		}
 	}
 	mgr := makeManager(fg)

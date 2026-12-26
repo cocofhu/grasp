@@ -20,7 +20,7 @@ func TestNoSelectedHelpersSkipsSSH(t *testing.T) {
 		t.Error("unexpected helper command")
 		return 1
 	}, func() { t.Error("unexpected SSH connection") })
-	m := NewManager(nil, ManagerOptions{InstallationID: testInstallationID, SyncConfigHome: true})
+	m := NewManager(nil, ManagerOptions{InstallationID: testInstallationID})
 	sb := &Sandbox{ID: "minimal", SSHHost: creds.host, SSHPort: creds.port, mgr: m}
 	m.EnsureHelpers(t.Context(), sb)
 }

@@ -15,7 +15,8 @@ E2B 驱动支持 E2B Cloud、自托管 E2B / Embed 和[腾讯云 Agent Sandbox](
 - Compose 示例使用 host 网络。Server 通过 `http://127.0.0.1:8090` 访问 Gateway。每台沙箱都要能访问 `GRASP_RUNNER_SERVERS` 中的每个 HTTPS 地址。
 - 入口须在 Server 就绪前放行 `/_grasp/runtime` 的 WebSocket 升级，保留鉴权和身份请求头。Runner 负责创建、暂停和恢复，沙箱内的 Runtime 承载 SSH、IDE、会话和预览流量。
 - E2B 凭据只交给 Runner。用户通过 Grasp 访问沙箱，控制端口仅供 Server 访问，无需映射沙箱端口。
-- `GRASP_MCP_ADVERTISE` 指向独立的沙箱回调入口，只转发 `/mcp/`、`/sandbox-inject/` 和 `GET /embed-api/origin/<sessionId>`。用户通过 `GRASP_PUBLIC_ADVERTISE` 访问网页。
+- `SBGW_BOOTSTRAP_URL` 指向本池下载入口。跨主机时使用 HTTPS，仅将 `/bootstrap/` 转发到 Gateway 的 8091 端口。限制 Server 的 8092 端口和 Gateway 的 8090 控制端口仅供内部访问。
+- `GRASP_MCP_ADVERTISE` 指向独立的沙箱回调入口，只转发 `/mcp/` 和 `GET /embed-api/origin/<sessionId>`。用户通过 `GRASP_PUBLIC_ADVERTISE` 访问网页。
 
 ## 1. 从固定镜像构建模板 {#template}
 
@@ -84,6 +85,7 @@ SBGW_REDIS_URL=redis://redis.example.internal:6379/0
 SBGW_STATE_KEY=replace-with-base64-encoded-32-byte-key
 GRASP_RUNNER_SECRET=replace-with-random-32-byte-secret
 GRASP_RUNNER_SERVERS=https://grasp.example.com
+SBGW_BOOTSTRAP_URL=https://pool.example.com
 GRASP_STORAGE_S3_BUCKET=grasp
 GRASP_STORAGE_S3_ACCESS_KEY_ID=REPLACE_WITH_ACCESS_KEY
 GRASP_STORAGE_S3_SECRET_ACCESS_KEY=REPLACE_WITH_SECRET_KEY

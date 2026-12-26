@@ -97,4 +97,4 @@ sandbox:
     method: npm-lock
     package: '@cursor/sdk'
     version: 1.4.2
-  imageLevel: 3
+  imageLevel: 4

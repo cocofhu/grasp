@@ -39,8 +39,7 @@
       "summary": "沙箱状态、容量、绑定与日志",
       "routes": [
         "/api/sandboxes",
-        "/sandbox/:id",
-        "/sandbox-inject/:id"
+        "/sandbox/:id"
       ]
     },
     "runtime": {

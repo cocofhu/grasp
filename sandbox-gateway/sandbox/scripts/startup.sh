@@ -18,7 +18,7 @@ mkdir -p /run/sshd /run/grasp-runtime
 # 主要环境变量：WORKSPACE_DIR, ROOT_PASSWORD, SSH_KEY, SKIP_INNER_DOCKER,
 #   GIT_REPOS(多仓 name|url|branch), GIT_REPO_AUTHORS(逐仓提交作者 JSON),
 #   GITHUB_TOKEN, GITHUB_URL, GITLAB_TOKEN, GITLAB_URL, GIT_SSH_PRIVATE_KEY, GIT_SSH_KNOWN_HOSTS（仅单独运行镜像）,
-#   SANDBOX_INJECT（含 Git catalog + ConfigHome，须早于 clone）,
+#   Git catalog and ConfigHome (staged by the image before startup),
 #   AGENT_PROVIDER, ACP_BRIDGE_PASSWORD, ACP_BRIDGE_MODEL
 
 # PVC subPath 挂上来的 /tmp 目录默认不是 1777；补 sticky bit，避免 mktemp/多用户写入失败。
@@ -334,7 +334,7 @@ configure_git_credentials() {
 # New selections are file-only, including an empty manifest used to explicitly
 # remove all Git permissions. A helper resolves every HTTPS/SSH request once.
 configure_git_catalog() {
-    local src="${1:-/tmp/grasp-ssh-inject/git}"
+    local src="$1"
     [ -f "$src/manifest.json" ] || return 0
     local credential_home="${GIT_CREDENTIAL_HOME:-/root}"
     local helper="${GRASP_GIT_CREDENTIAL_HELPER:-$(dirname "${BASH_SOURCE[0]}")/git-credentials.py}"
@@ -412,87 +412,7 @@ PY
     return 0
 }
 
-# --- 契约注入（须早于 git 凭据 / clone：SSH meta 文件要在 clone 前落地）--------
-# 业务方在服务启动前把配置/文件注入沙箱。两种方式：
-#   1) 声明式 SANDBOX_INJECT="src[|dest],src2[|dest2],..."
-#      - src：容器内已存在的文件/目录/归档，或 http(s):// URL；
-#      - 归档（.tar/.tar.gz/.tgz/.tar.bz2/.tar.xz/.zip）解压到 dest，其余直接复制到 dest；
-#      - dest 省略时默认 $CONFIG_ROOT（agent 配置根，含 mcp.json / rules/ / skills/）。
-#      - 平台的 Git catalog 注入到 /tmp/grasp-ssh-inject/git，随后 configure_git_catalog 安装。
-#   2) 钩子式 /root/.sandbox/init.d/*.sh：按文件名排序、在服务启动前依次 source 执行。
-#
-# 鉴权：本地文件/目录/归档不需要——由「谁能拉起沙箱/挂载文件」隐式授权。
-# 仅 http(s):// 远端可能需要凭据：
-#   - 首选预签名 URL（凭据在 query，天然带鉴权）；
-#   - 或设 SANDBOX_INJECT_HEADERS（每行一个 HTTP 头，如 Authorization: Bearer xxx），
-#     经 curl -K 配置文件下发（不出现在 ps 进程参数里）；日志隐去 URL 的 query。
-inject_one() {
-    local spec="$1" src dest tmp="" _curl_cfg="" _h
-    IFS='|' read -r src dest <<< "$spec"
-    [ -n "$src" ] || return 0
-    dest="${dest:-$CONFIG_ROOT}"
-    case "$src" in
-        http://*|https://*)
-            tmp="$(mktemp)"
-            echo "inject: 下载 ${src%%\?*}"   # 隐去 query，避免泄露预签名 token
-            if [ -n "$SANDBOX_INJECT_HEADERS" ]; then
-                _curl_cfg="$(mktemp)"; chmod 600 "$_curl_cfg"
-                while IFS= read -r _h; do
-                    [ -n "$_h" ] || continue
-                    printf 'header = "%s"\n' "$_h" >> "$_curl_cfg"
-                done <<< "$SANDBOX_INJECT_HEADERS"
-            fi
-            if ! curl -fsSL ${_curl_cfg:+-K "$_curl_cfg"} "$src" -o "$tmp"; then
-                echo "inject: 下载失败，跳过 ${src%%\?*}" >&2
-                [ -n "$_curl_cfg" ] && rm -f "$_curl_cfg"
-                rm -f "$tmp"; return 0
-            fi
-            [ -n "$_curl_cfg" ] && rm -f "$_curl_cfg"
-            # 按 URL 扩展名补后缀，便于下面按归档类型判定
-            case "${src%%\?*}" in
-                *.tar.gz|*.tgz) mv "$tmp" "${tmp}.tgz";  src="${tmp}.tgz";  tmp="${tmp}.tgz" ;;
-                *.tar.bz2)      mv "$tmp" "${tmp}.tbz2"; src="${tmp}.tbz2"; tmp="${tmp}.tbz2" ;;
-                *.tar.xz)       mv "$tmp" "${tmp}.txz";  src="${tmp}.txz";  tmp="${tmp}.txz" ;;
-                *.tar)          mv "$tmp" "${tmp}.tar";  src="${tmp}.tar";  tmp="${tmp}.tar" ;;
-                *.zip)          mv "$tmp" "${tmp}.zip";  src="${tmp}.zip";  tmp="${tmp}.zip" ;;
-                *)              src="$tmp" ;;
-            esac
-            ;;
-    esac
-    if [ ! -e "$src" ]; then
-        echo "inject: 源不存在，跳过 ${src}" >&2
-        [ -n "$tmp" ] && rm -f "$tmp"
-        return 0
-    fi
-    mkdir -p "$dest"
-    case "$src" in
-        *.tar.gz|*.tgz)   echo "inject: 解压 ${src} → ${dest}"; tar -xzf "$src" -C "$dest" || echo "inject: 解压失败 ${src}" >&2 ;;
-        *.tar.bz2|*.tbz2) echo "inject: 解压 ${src} → ${dest}"; tar -xjf "$src" -C "$dest" || echo "inject: 解压失败 ${src}" >&2 ;;
-        *.tar.xz|*.txz)   echo "inject: 解压 ${src} → ${dest}"; tar -xJf "$src" -C "$dest" || echo "inject: 解压失败 ${src}" >&2 ;;
-        *.tar)            echo "inject: 解压 ${src} → ${dest}"; tar -xf  "$src" -C "$dest" || echo "inject: 解压失败 ${src}" >&2 ;;
-        *.zip)            echo "inject: 解压 ${src} → ${dest}"; unzip -oq "$src" -d "$dest" || echo "inject: 解压失败（需 unzip）${src}" >&2 ;;
-        *)
-            if [ -d "$src" ]; then
-                echo "inject: 复制目录 ${src}/. → ${dest}/"; cp -a "$src/." "$dest/" || echo "inject: 复制失败 ${src}" >&2
-            else
-                echo "inject: 复制文件 ${src} → ${dest}/"; cp -a "$src" "$dest/" || echo "inject: 复制失败 ${src}" >&2
-            fi
-            ;;
-    esac
-    [ -n "$tmp" ] && rm -f "$tmp"
-    return 0
-}
-
-if [ -n "$SANDBOX_INJECT" ]; then
-    echo "契约注入：处理 SANDBOX_INJECT（默认目标 CONFIG_ROOT=${CONFIG_ROOT}）…"
-    IFS=',' read -ra _inject_specs <<< "$SANDBOX_INJECT"
-    for _spec in "${_inject_specs[@]}"; do
-        [ -n "$_spec" ] || continue
-        inject_one "$_spec"
-    done
-    unset _inject_specs _spec
-fi
-
+# Run hooks only after the entire batch is installed.
 if [ -d /root/.sandbox/init.d ]; then
     for _hook in $(ls -1 /root/.sandbox/init.d/*.sh 2>/dev/null | sort); do
         [ -r "$_hook" ] || continue
@@ -506,9 +426,12 @@ fi
 
 # --- 凭据配置（clone 前；此时 Git catalog 与 Token env 均已就绪）----------------
 # 仓库只提供 GIT_REPOS 克隆清单。访问凭据只来自平台下发的 catalog（每个仓库自己的凭据），旧的逐仓库授权文件在 catalog 安装时清掉。
-configure_git_catalog /tmp/grasp-ssh-inject/git
+if [ -n "${GRASP_GIT_STAGE:-}" ]; then
+    configure_git_catalog "$GRASP_GIT_STAGE/git" || exit 1
+    rm -rf "$GRASP_GIT_STAGE"
+    unset GRASP_GIT_STAGE
+fi
 configure_git_credentials
-rm -rf /tmp/grasp-ssh-inject
 
 # 配置 Git 用户信息（通用中性默认，可由环境变量覆盖）
 GIT_USER_EMAIL=${GIT_USER_EMAIL:-sandbox@localhost}

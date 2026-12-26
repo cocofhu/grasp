@@ -36,11 +36,12 @@ leaves liveness and driver discovery available. Both probes work without
 credentials. Server uses authenticated `GET /api/v1/capabilities`
 to verify the pool and selected profile.
 
-The first SIGTERM or SIGINT makes readiness and new control operations return
-503. Liveness stays available on fresh connections while in-flight requests
-finish. The listener closes when they finish or after 10 seconds, when the
-Gateway cancels remaining requests and closes their connections. Additional
-signals do not restart the timer.
+The first SIGTERM or SIGINT makes readiness, new control operations and
+new downloads return 503. Only the control listener serves probes. Liveness
+stays available on fresh connections while either port has requests in
+flight. Both listeners close when those requests finish or after a shared
+10-second deadline. The Gateway then cancels unfinished requests and closes
+their connections. Additional signals do not restart the timer.
 
 ## Create a sandbox
 
@@ -50,33 +51,22 @@ Content-Type: application/json
 Authorization: Bearer <key>
 ```
 
-Example body with a pool binding
+The default sandbox image and all E2B templates require a full `bootstrap`
+batch. Omitting it returns `400` before provisioning. Normally Grasp Server
+publishes the inputs and submits this request. For a private control client,
+set `PRIVATE_B5_BATCH` to a protected file containing that exact, unexpired
+JSON batch object for this owner. It must reference objects already committed
+by Server. Keep both the file and the pool credential out of the guest.
 
-```json
-{
-  "image": "universal-sandbox:local",
-  "provider": "gemini",
-  "env": {
-    "AGENT_PROVIDER": "cursor",
-    "GIT_REPOS": "app|https://github.com/acme/app|main",
-    "ROOT_PASSWORD": "toor",
-    "ACP_BRIDGE_PASSWORD": "s3cret"
-  },
-  "labels": {"owner": "team-a", "grasp.gateway.id": "local"},
-  "workspaceDir": "/root/workspace",
-  "mounts": ["/host/cache:/root/.cache:rw"],
-  "resources": {
-    "cpuCores": 2,
-    "memoryMB": 4096,
-    "diskGi": 160
-  },
-  "config": {
-    "configRoot": "/root/.cursor",
-    "hostPath": "/host/agent-config",
-    "bundleUrl": "https://.../config.tar.gz",
-    "headers": "Authorization: Bearer <token>"
-  }
-}
+```bash
+set -eo pipefail
+jq -ce --arg pool "$POOL_ID" '
+  {provider: "codex", workspaceDir: "/root/workspace",
+   labels: {"grasp.gateway.id": $pool}, bootstrap: .}
+' "$PRIVATE_B5_BATCH" |
+  curl --fail-with-body -H "Authorization: Bearer $POOL_KEY" \
+    -H 'Content-Type: application/json' --data-binary @- \
+    "$CONTROL_URL/api/v1/sandboxes"
 ```
 
 - `provider` selects the agent CLI (e.g. `cursor`, `claude_code`, `codebuddy`).
@@ -97,9 +87,12 @@ Example body with a pool binding
   - `diskGi` — data PVC size in GiB (kubernetes only; docker ignores)
   - omit or `0` → selected backend `resources.default`, or the selected E2B template
   - Docker/K8s values above backend `resources.max.cpuCores/memoryMB/diskGi` → `400`; E2B mismatches → `400`
-- `config` seeds rules/skills/mcp before services start. Use `hostPath` for the
-  Docker driver (same-host bind-mount) or `bundleUrl` (+ optional `headers`)
-  which is translated to the image's `SANDBOX_INJECT` contract.
+- `config.hostPath` is an optional Docker-only host mount.
+- `bootstrap` is a control-only batch. It carries `grant`, `token`, `until`
+  (RFC3339) and ordered `files`. Each file pins `role`, `sha256` and `size`.
+  A full batch has Git, optional config with an absolute `destination`, then
+  Runtime. A retained workload receives only Runtime. The Gateway supplies
+  the URL and guest ticket. These values cannot be set through `env`.
 - `mounts` is docker-only.
 
 Response `202 Accepted` as soon as the control-plane record is persisted.
@@ -108,11 +101,9 @@ and session readiness finalize run in the background — poll `GET /sandboxes/:i
 until `status` is `running` or `error`. Do not treat a slow PVC as an HTTP
 timeout on this POST.
 
-`config.hostPath` is **docker-only** (same-host bind-mount). Against a remote
-kubernetes gateway it is ignored; use `config.bundleUrl` (+ optional `headers`)
-so the image pulls the seed archive via `SANDBOX_INJECT`.
-
-Response body (initial `status` is usually `creating`):
+The separate download listener accepts only GET on the ticket's exact
+`/bootstrap/<id>/<full|resume>/<manifest-sha256>` and its
+`/<role>/<sha256>` children. Neither listener proxies arbitrary addresses.
 
 ```json
 {
@@ -121,7 +112,7 @@ Response body (initial `status` is usually `creating`):
   "status": "creating",
   "image": "universal-sandbox:local",
   "workspaceDir": "/root/workspace",
-  "envKeys": ["ACP_BRIDGE_PASSWORD", "AGENT_PROVIDER", "GIT_REPOS", "ROOT_PASSWORD", "SANDBOX_INJECT", "SANDBOX_INJECT_HEADERS"],
+  "envKeys": ["ACP_BRIDGE_PASSWORD", "AGENT_PROVIDER", "GIT_REPOS", "ROOT_PASSWORD", "GRASP_RUNTIME_URL", "SANDBOX_INJECT_HEADERS"],
   "resources": {"cpuCores": 2, "memoryMB": 4096, "diskGi": 160},
   "runtimeBinding": "<allocation binding>"
 }
@@ -200,14 +191,16 @@ Start accepts an optional JSON body, limited to 256 KiB:
 
 ```json
 {
-  "runtimeUrl": "https://grasp.example/runtime/bundle.tgz",
-  "runtimeHeaders": "Authorization: Bearer <fresh-grant>",
-  "replaceEnvKeys": ["OLD_TOOL_TOKEN", "AGENT_PROVIDER", "SANDBOX_INJECT", "SANDBOX_INJECT_HEADERS"],
-  "restoreEnv": {
-    "AGENT_PROVIDER": "codex",
-    "SANDBOX_INJECT": "https://grasp.example/config/fresh.tgz|/root/.codex",
-    "SANDBOX_INJECT_HEADERS": "Authorization: Bearer <fresh-grant>"
-  }
+  "bootstrap": {
+    "grant": "<owner>.<nonce>", "token": "<reader capability>", "until": "<RFC3339>",
+    "files": [
+      {"role": "git", "sha256": "<git digest>", "size": 120},
+      {"role": "config", "destination": "/root/.codex", "sha256": "<config digest>", "size": 450},
+      {"role": "runtime", "sha256": "<runtime digest>", "size": 8000000}
+    ]
+  },
+  "replaceEnvKeys": ["OLD_TOOL_TOKEN", "AGENT_PROVIDER"],
+  "restoreEnv": {"AGENT_PROVIDER": "codex"}
 }
 ```
 
@@ -220,14 +213,18 @@ path. `restoreEnv.WORKSPACE_DIR`, if supplied, must match the saved path.
 
 The environment update and accepted creation intent are saved together before
 the new workload starts. The original image, resources, mounts and host
-config bindings remain unchanged. Old URL-based `config` injection is cleared
-when fresh inputs are supplied so expired grants cannot overwrite the new
-injection. Values in `restoreEnv` take precedence over runtime URL and header settings. E2B snapshot
-resume and other retained workloads ignore this cold recreation patch.
+config bindings remain unchanged. A retained Docker container receives its
+updated `bootstrapScript` and guest ticket in a root-only file. Kubernetes
+uses the workload Secret. E2B snapshot resume skips the cold patch and
+retires the original download ticket.
 
 The response is `200 {"status":"starting"}`. Poll the sandbox until `running`
 or `error`; for cold recreation, Grasp must restore the saved files before
-admitting user work. An empty body reuses the saved inputs.
+admitting user work. Check `workloadReleased` on the sandbox record. An
+older recovery point alone does not imply release. For a retained workload
+send only Runtime and the matching `bootstrapScript`. The new ticket is
+available across replicas before the driver starts the process. After a lost
+reply, check the record and provider state before retrying.
 
 ### Reinstall
 
@@ -249,6 +246,12 @@ workload or volume is changed.
 |----------------|------------------|
 | `true` | Rebuild the container while retaining the PVC or Docker volume. |
 | `false` | Delete the volume and rebuild with empty storage. |
+
+The Gateway keeps the last complete batch encrypted through retained and
+snapshot starts. Reinstall requires its original grants to remain valid.
+The Gateway checks each object with Server before replacing the workload.
+A missing, expired or revoked batch cannot authorize destruction. The original
+allocation and ticket remain paired until the replacement is dispatched.
 
 Host configuration mounts remain intact. A `202 Accepted` means the operation
 ID and preparation phase are durable. Poll `GET /api/v1/sandboxes/:id` while

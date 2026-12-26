@@ -10,6 +10,23 @@ import (
 	"sandbox-gateway/internal/driver"
 )
 
+func bootEnvFile(ticket string) (string, error) {
+	if strings.ContainsAny(ticket, "\r\n") {
+		return "", fmt.Errorf("invalid bootstrap ticket")
+	}
+	f, err := os.CreateTemp("", "gateway-boot-*")
+	if err != nil {
+		return "", err
+	}
+	_, err = f.WriteString("SANDBOX_INJECT_HEADERS=" + ticket + "\n")
+	closeErr := f.Close()
+	if err != nil || closeErr != nil {
+		_ = os.Remove(f.Name())
+		return "", fmt.Errorf("write bootstrap environment failed")
+	}
+	return f.Name(), nil
+}
+
 // PrepareStart updates the bootstrap in the existing, stopped container. This
 // also migrates old images whose entrypoint always fetches an expired URL.
 func (d *Driver) PrepareStart(ctx context.Context, id string, opts driver.StartOptions) error {
@@ -33,7 +50,7 @@ func (d *Driver) PrepareStart(ctx context.Context, id string, opts driver.StartO
 	// inputs inside its root-only bootstrap, never in docker's command arguments.
 	content := "#!/bin/bash\nexport GRASP_RUNTIME_URL=" + quote(opts.RuntimeURL) +
 		"\nexport SANDBOX_INJECT_HEADERS=" + quote(opts.RuntimeHeaders) +
-		"\nexport SANDBOX_INJECT=''\n" + strings.TrimPrefix(opts.BootstrapScript, "#!/bin/bash\n")
+		"\n" + strings.TrimPrefix(opts.BootstrapScript, "#!/bin/bash\n")
 	_, writeErr := file.WriteString(content)
 	closeErr := file.Close()
 	if writeErr != nil {

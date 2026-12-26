@@ -6,7 +6,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
-	"strings"
 	"testing"
 	"time"
 
@@ -100,7 +99,7 @@ func checkResumeHandoff(t *testing.T, cold, loseReply bool) {
 	want := writeRuntime(t, path, testVersion('a'), 1)
 	mgr := NewManager(fixtureRunnerClient(url, ""), ManagerOptions{
 		InstallationID: testInstallationID, Runtime: NewRuntimeBundle(path), CreateTimeout: time.Second,
-		InjectStore: a, InjectAdvertise: func() string { return "http://control" },
+		InjectStore: a,
 	})
 	var err error
 	if cold {
@@ -122,8 +121,10 @@ func checkResumeHandoff(t *testing.T, cold, loseReply bool) {
 		}
 		return
 	}
-	token := strings.TrimPrefix(opts.RuntimeHeaders, "Authorization: Bearer ")
-	got, err := b.Read(t.Context(), bundleIDFromURL(opts.RuntimeURL), token)
+	if opts.Bootstrap == nil || len(opts.Bootstrap.Files) != 1 || opts.Bootstrap.Files[0].Role != "runtime" {
+		t.Fatal("expected runtime only")
+	}
+	got, err := b.Read(t.Context(), opts.Bootstrap.Grant+"."+opts.Bootstrap.Files[0].Digest, opts.Bootstrap.Token)
 	if err != nil || !bytes.Equal(got, want) {
 		t.Fatalf("peer read %d runtime bytes, want %d, err %v", len(got), len(want), err)
 	}

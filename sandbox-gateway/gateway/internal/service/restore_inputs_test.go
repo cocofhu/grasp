@@ -19,16 +19,16 @@ func TestColdResumeRefreshesCurrentToolInputsWithoutChangingWorkloadLayout(t *te
 		}
 		t.Run(name, func(t *testing.T) {
 			svc, drv, _ := testService(t)
-			config := &driver.ConfigInject{ConfigRoot: "/root/.old-tool", BundleURL: "http://expired.invalid/config", Headers: "expired"}
+			poolDelivery(t, svc, "https://pool.invalid", "http://reader.invalid")
+			var config *driver.ConfigInject
 			if hostConfig {
 				config = &driver.ConfigInject{ConfigRoot: "/root/.shared", HostPath: "/host/shared-config"}
 			}
 			sb, err := svc.Create(t.Context(), CreateRequest{
-				Image: "retained-image:version", WorkspaceDir: "/data/original-workspace", Mounts: []string{"/host/shared:/shared:ro"}, Config: config,
+				Image: "retained-image:version", WorkspaceDir: "/data/original-workspace", Mounts: []string{"/host/shared:/shared:ro"}, Config: config, Bootstrap: testBatch(),
 				CPUCores: 4, MemoryMB: 8192, DiskGi: 50, Labels: map[string]string{"owner": "restore-test"},
 				Env: map[string]string{"SSH_KEY": "retained-key", "WORKSPACE_DIR": "/data/original-workspace",
-					"AGENT_PROVIDER": "old-tool", "OLD_TOOL_TOKEN": "old-secret", "REMOVED_CUSTOM": "old-value",
-					"GRASP_RUNTIME_URL": "http://expired.invalid/runtime"},
+					"AGENT_PROVIDER": "old-tool", "OLD_TOOL_TOKEN": "old-secret", "REMOVED_CUSTOM": "old-value"},
 			})
 			if err != nil {
 				t.Fatal(err)
@@ -40,12 +40,10 @@ func TestColdResumeRefreshesCurrentToolInputsWithoutChangingWorkloadLayout(t *te
 			}
 			svc.cfg.Image, svc.cfg.WorkspaceDir = "new-default", "/different/default"
 			opts := driver.StartOptions{
-				RuntimeURL: "http://fallback.invalid/runtime", RuntimeHeaders: "fallback",
-				ReplaceEnvKeys: []string{"AGENT_PROVIDER", "OLD_TOOL_TOKEN", "REMOVED_CUSTOM", "GRASP_RUNTIME_URL", "SANDBOX_INJECT", "SANDBOX_INJECT_HEADERS"},
+				Bootstrap:      testBatch(),
+				ReplaceEnvKeys: []string{"AGENT_PROVIDER", "OLD_TOOL_TOKEN", "REMOVED_CUSTOM", "GRASP_RUNTIME_URL", "SANDBOX_INJECT_HEADERS"},
 				RestoreEnv: map[string]string{"AGENT_PROVIDER": "current-tool", "NEW_TOOL_TOKEN": "new-secret", "SKIP_INNER_DOCKER": "1",
-					"GRASP_RUNTIME_URL": "http://fresh.invalid/runtime", "SANDBOX_INJECT_HEADERS": "Authorization: Bearer fresh",
-					"SANDBOX_INJECT": "http://fresh.invalid/config|/root/.current-tool;http://fresh.invalid/git|/root/.git",
-					"WORKSPACE_DIR":  "/data/original-workspace"},
+					"WORKSPACE_DIR": "/data/original-workspace"},
 			}
 			if err := svc.StartPrepared(t.Context(), sb.ID, opts); err != nil {
 				t.Fatal(err)
@@ -69,6 +67,9 @@ func TestColdResumeRefreshesCurrentToolInputsWithoutChangingWorkloadLayout(t *te
 					t.Errorf("removed input %s survived tool switch", key)
 				}
 			}
+			if !receivedBoot(got.Env) || got.Env["GRASP_RUNTIME_URL"] == original.Env["GRASP_RUNTIME_URL"] {
+				t.Fatal("batch not refreshed")
+			}
 			if got.Env["SSH_KEY"] != original.Env["SSH_KEY"] {
 				t.Fatal("refresh lost the existing SSH grant")
 			}
@@ -86,7 +87,8 @@ func TestColdResumeRefreshesCurrentToolInputsWithoutChangingWorkloadLayout(t *te
 
 func TestColdResumeInputPatchIsAtomicWithAcceptedCreation(t *testing.T) {
 	svc, drv, db := provisioningService(t)
-	sb, err := svc.Create(t.Context(), CreateRequest{Config: &driver.ConfigInject{BundleURL: "http://old.invalid/config"},
+	poolDelivery(t, svc, "https://pool.invalid", "http://reader.invalid")
+	sb, err := svc.Create(t.Context(), CreateRequest{Bootstrap: testBatch(),
 		Env: map[string]string{"OLD_TOOL_TOKEN": "old", "SSH_KEY": "stable"}})
 	if err != nil {
 		t.Fatal(err)
@@ -107,7 +109,7 @@ func TestColdResumeInputPatchIsAtomicWithAcceptedCreation(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	opts := driver.StartOptions{ReplaceEnvKeys: []string{"OLD_TOOL_TOKEN"}, RestoreEnv: map[string]string{"NEW_TOOL_TOKEN": "fresh", "SANDBOX_INJECT": "http://fresh.invalid/config"}}
+	opts := driver.StartOptions{Bootstrap: testBatch(), ReplaceEnvKeys: []string{"OLD_TOOL_TOKEN"}, RestoreEnv: map[string]string{"NEW_TOOL_TOKEN": "fresh"}}
 	if err := svc.StartPrepared(t.Context(), sb.ID, opts); !errors.Is(err, failure) {
 		t.Fatalf("patch failure was not returned: %v", err)
 	}

@@ -19,6 +19,8 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/rs/zerolog/log"
+
+	"github.com/cocofhu/grasp/link"
 )
 
 // destroyDriverTimeout bounds best-effort workload teardown on DELETE.
@@ -31,6 +33,7 @@ var ErrLogsUnsupported = driver.ErrLogsUnsupported
 
 // Config tunes the service orchestration.
 type Config struct {
+	Delivery     *Delivery
 	Pool         Pool
 	Image        string
 	WorkspaceDir string
@@ -148,6 +151,7 @@ func (s *SandboxService) handoff(guard *cluster.Guard, id string, attempt *provi
 
 // CreateRequest is the caller-supplied sandbox creation input.
 type CreateRequest struct {
+	Bootstrap    *link.Bootstrap
 	Env          map[string]string
 	Labels       map[string]string
 	WorkspaceDir string
@@ -174,6 +178,9 @@ func (s *SandboxService) Create(ctx context.Context, req CreateRequest) (*models
 	image := req.Image
 	if image == "" {
 		image = s.cfg.Image
+	}
+	if s.cfg.Delivery != nil && req.Bootstrap == nil && (image == s.cfg.Image || s.drv.Name() == "e2b") {
+		return nil, ErrBootstrapRequired
 	}
 	cpu, mem, disk, err := s.cfg.Resources.Resolve(image, req.CPUCores, req.MemoryMB, req.DiskGi)
 	if err != nil {
@@ -206,11 +213,7 @@ func (s *SandboxService) Create(ctx context.Context, req CreateRequest) (*models
 		MemoryMB:  mem,
 		DiskGi:    disk,
 	}
-	// Persist config injection as env (SANDBOX_INJECT) on the record so it is
-	// durable: Reinstall/reconcile rebuild the workload from stored env, and a
-	// pod recreate must re-seed the same config. Without this, injection would
-	// only survive the very first pod (Config lives in-memory on the request).
-	env := mergeEnv(req.Env, configInjectEnv(req.Config))
+	env := maps.Clone(req.Env)
 	if env == nil {
 		env = map[string]string{}
 	}
@@ -234,13 +237,16 @@ func (s *SandboxService) Create(ctx context.Context, req CreateRequest) (*models
 			env["AGENT_PROVIDER"] = req.Provider
 		}
 	}
-	sb.SetEnv(env)
 	sb.SetLabels(req.Labels)
 	spec := driver.Spec{
 		ID: id, Image: image, Env: env,
 		WorkspaceDir: workspace, Mounts: req.Mounts, Config: req.Config, Labels: req.Labels,
 		Resources: driver.Resources{CPUCores: cpu, MemoryMB: mem, DiskGi: disk},
 	}
+	if err := s.issueBoot(&spec, req.Bootstrap, true); err != nil {
+		return nil, err
+	}
+	sb.SetEnv(spec.Env)
 	if err := saveSpec(sb, spec); err != nil {
 		return nil, err
 	}
@@ -488,17 +494,21 @@ func (s *SandboxService) Reinstall(ctx context.Context, id string, preserveData 
 		handed = err == nil
 		return err
 	}
+	// Keep both halves of the old grant together during preparation. The
+	// replacement allocation and batch become authoritative at dispatch.
+	original := spec
+	spec.Env = maps.Clone(original.Env)
+	if err := s.prepareReinstallBoot(&spec); err != nil {
+		return err
+	}
 	if validator, ok := s.drv.(driver.ReinstallValidator); ok {
 		if err := validator.ValidateReinstall(spec, preserveData); err != nil {
 			return fmt.Errorf("%w: %w", ErrReinstallRejected, err)
 		}
 	}
-	if err := s.cfg.Pool.attach(id, spec.Env, spec.Labels); err != nil {
-		return err
-	}
 	// Record acceptance without rotating the original Runtime binding.
 	prep := &reinstallPreparation{ID: uuid.NewString(), PreviousStatus: sb.Status}
-	if err := saveIntent(sb, spec, prep); err != nil {
+	if err := saveIntent(sb, original, prep); err != nil {
 		return err
 	}
 	sb.Status, sb.Error = models.StatusCreating, ""
@@ -938,26 +948,6 @@ func (s *SandboxService) reconcileOne(ctx context.Context, id string) {
 		return
 	}
 	s.syncObservedStatus(ctx, sb, st, true)
-}
-
-// configInjectEnv translates a URL config bundle into the SANDBOX_INJECT env
-// contract understood by the image's startup.sh. HostPath (docker same-host
-// bind-mount) cannot be expressed as env and is handled by the driver via
-// Spec.Config at create time; only the URL path is persisted here so it survives
-// reinstall/reconcile.
-func configInjectEnv(cfg *driver.ConfigInject) map[string]string {
-	if cfg == nil || cfg.BundleURL == "" {
-		return nil
-	}
-	inject := cfg.BundleURL
-	if cfg.ConfigRoot != "" {
-		inject += "|" + cfg.ConfigRoot
-	}
-	out := map[string]string{"SANDBOX_INJECT": inject}
-	if cfg.Headers != "" {
-		out["SANDBOX_INJECT_HEADERS"] = cfg.Headers
-	}
-	return out
 }
 
 // mergeEnv overlays extra onto a copy of base (extra wins). Nil-safe.

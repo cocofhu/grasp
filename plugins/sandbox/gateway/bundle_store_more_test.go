@@ -71,17 +71,17 @@ func TestBundleStoreServeHTTPAndSweep(t *testing.T) {
 	set = store.publish(t, time.Minute, []byte("xyz"))
 	id, token := set.Refs[0], set.Token
 	w := httptest.NewRecorder()
-	req := httptest.NewRequest(http.MethodGet, "/x", nil)
+	req := httptest.NewRequest(http.MethodGet, "/internal/bootstrap/"+id, nil)
 	req.Header.Set("Authorization", "Bearer wrong")
 	handler := BundleHandler{Store: store}
-	handler.ServeHTTP(w, req, id)
+	handler.ServeHTTP(w, req)
 	if w.Code == http.StatusOK {
 		t.Fatal("wrong token")
 	}
 	w = httptest.NewRecorder()
-	req = httptest.NewRequest(http.MethodHead, "/x", nil)
+	req = httptest.NewRequest(http.MethodHead, "/internal/bootstrap/"+id, nil)
 	req.Header.Set("Authorization", "Bearer "+token)
-	handler.ServeHTTP(w, req, id+".tgz")
+	handler.ServeHTTP(w, req)
 	if w.Code != http.StatusOK {
 		t.Fatalf("head: %d", w.Code)
 	}

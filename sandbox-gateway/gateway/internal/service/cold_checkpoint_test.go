@@ -134,7 +134,7 @@ func TestColdRestoreCrashAfterWrite(t *testing.T) {
 				if row.Status != models.StatusError || !row.WorkloadReleased {
 					t.Error("did not expose interrupted prerequisite", row.Status)
 				}
-				if err := peer.StartPrepared(ctx, id, driver.StartOptions{RuntimeURL: "https://runtime.invalid/fresh"}); err != nil {
+				if err := peer.StartPrepared(ctx, id, driver.StartOptions{Bootstrap: testBatch()}); err != nil {
 					t.Fatal(err)
 				}
 				if err := peer.Drain(ctx); err != nil {
@@ -144,7 +144,7 @@ func TestColdRestoreCrashAfterWrite(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				if env, err := row.Env(); err != nil || env["GRASP_RUNTIME_URL"] != "https://runtime.invalid/fresh" {
+				if env, err := row.Env(); err != nil || !receivedBoot(env) {
 					t.Error("lost fresh inputs")
 				}
 			}

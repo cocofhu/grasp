@@ -22,7 +22,6 @@ func TestLiveRunnerCreate(t *testing.T) {
 
 	name := "runner-live-" + time.Now().Format("150405")
 	opts := liveOptions(t, name)
-	opts.SyncConfigHome = true
 	opts.CreateTimeout = 20 * time.Minute
 	m := NewManager(gw, opts)
 

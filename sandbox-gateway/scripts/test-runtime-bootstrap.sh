@@ -123,7 +123,8 @@ V4="$(make_bundle "$TMP/v4.tgz" four)"
 bash "$ROOT/scripts/runtime-server.sh" "$TMP/v4.tgz" "$PORT" "$TOKEN" 2>/dev/null &
 PIDS+=($!)
 wait_port "$PORT" || fail "runtime server did not start"
-URL="http://127.0.0.1:$PORT/sandbox-inject/abc.tgz"
+export GRASP_RUNNER_ID=ci GRASP_RUNTIME_INSTANCE=ci-guest
+URL="http://127.0.0.1:$PORT$(bash "$ROOT/scripts/runtime-server.sh" "$TMP/v4.tgz" --path "$TOKEN")"
 
 rc=0
 GRASP_BOOTSTRAP_FORCE_FETCH=1 GRASP_RUNTIME_URL="$URL" SANDBOX_INJECT_HEADERS="Authorization: Bearer wrong" GRASP_BOOTSTRAP_ATTEMPTS=1 \
@@ -140,22 +141,40 @@ out="$(GRASP_BOOTSTRAP_FORCE_FETCH=1 GRASP_RUNTIME_URL="$URL" SANDBOX_INJECT_HEA
 pass "fetch"
 
 # A stopped container can resume with an expired/unreachable first-boot URL.
-out="$(GRASP_RUNTIME_URL="http://127.0.0.1:1/expired.tgz" GRASP_BOOTSTRAP_ATTEMPTS=1 bash "$BOOTSTRAP" fetch 2>&1)"
+out="$(GRASP_RUNTIME_URL="http://127.0.0.1:1/bootstrap/ci-guest/resume/expired" GRASP_BOOTSTRAP_ATTEMPTS=1 bash "$BOOTSTRAP" fetch 2>&1)"
 grep -q "STARTUP-OK four" <<<"$out" || fail "cached resume did not start: $out"
 ! grep -q "下载运行时包" <<<"$out" || fail "cached resume tried the expired URL"
 pass "resume uses verified installed runtime without first-boot credentials"
+
+# The same offline cache must remain inert for a stale pod template.
+export GRASP_RUNTIME_KEY=synthetic-current
+export GRASP_BOOT_ALLOCATION="$(printf %s "$GRASP_RUNTIME_KEY" | sha256sum | cut -c1-64)"
+offline="http://127.0.0.1:1/bootstrap/ci-guest/resume/expired"
+out="$(GRASP_RUNTIME_URL="$offline" bash "$BOOTSTRAP" fetch 2>&1)"
+grep -q "STARTUP-OK four" <<<"$out" || fail "matching offline allocation was rejected"
+if GRASP_RUNTIME_URL="$offline" GRASP_BOOT_ALLOCATION="$(printf previous | sha256sum | cut -c1-64)" \
+    bash "$BOOTSTRAP" fetch >"$TMP/stale" 2>&1; then
+  fail "accepted previous allocation"
+fi
+! grep -q "STARTUP-OK" "$TMP/stale" || fail "stale allocation launched cached Runtime"
+unset GRASP_RUNTIME_KEY GRASP_BOOT_ALLOCATION
+pass "offline cache is bound to the current allocation"
 
 # Corrupt cache must not execute. Failed recovery keeps workspace data intact.
 mkdir -p "$TMP/resident-workspace"
 echo "uncommitted output" >"$TMP/resident-workspace/output.txt"
 echo "# corruption" >>"$GRASP_RUNTIME_ROOT/current/scripts/startup.sh"
 rc=0
-GRASP_RUNTIME_URL="http://127.0.0.1:1/expired.tgz" GRASP_BOOTSTRAP_ATTEMPTS=1 \
+GRASP_RUNTIME_URL="http://127.0.0.1:1/bootstrap/ci-guest/resume/expired" GRASP_BOOTSTRAP_ATTEMPTS=1 \
   bash "$BOOTSTRAP" fetch >"$TMP/failed-resume" 2>&1 || rc=$?
 [ "$rc" = 1 ] || fail "corrupt cached runtime was executed"
 ! grep -q "STARTUP-OK" "$TMP/failed-resume" || fail "corrupt startup executed"
 [ "$(cat "$TMP/resident-workspace/output.txt")" = "uncommitted output" ] || fail "failed resume damaged workspace"
 pass "invalid cache fails without deleting workspace"
+out="$(GRASP_RUNTIME_URL="$URL" SANDBOX_INJECT_HEADERS="Authorization: Bearer $TOKEN" GRASP_BOOTSTRAP_ATTEMPTS=1 bash "$BOOTSTRAP" fetch 2>&1)"
+grep -q "STARTUP-OK four" <<<"$out" || fail "pool could not repair the same version"
+! grep -q corruption "$GRASP_RUNTIME_ROOT/current/scripts/startup.sh" || fail "corrupt cache reused"
+pass "the exact pool bundle repairs a corrupt cache"
 
 unset E2B_SANDBOX
 export GRASP_SERVICES_SYSTEMD=0 GRASP_RUNTIME_RUN_DIR="$TMP/run"

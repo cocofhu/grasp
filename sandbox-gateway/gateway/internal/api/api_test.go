@@ -5,20 +5,18 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
-
 	"strings"
 	"testing"
 	"time"
 
 	"sandbox-gateway/internal/config"
 	"sandbox-gateway/internal/database"
+	"sandbox-gateway/internal/dbtest"
 	"sandbox-gateway/internal/driver"
 	"sandbox-gateway/internal/driver/fake"
 	"sandbox-gateway/internal/models"
 	"sandbox-gateway/internal/service"
 	"sandbox-gateway/internal/store"
-
-	"sandbox-gateway/internal/dbtest"
 
 	"github.com/gin-gonic/gin"
 )
@@ -95,7 +93,14 @@ func TestAPIKeyAuthRequired(t *testing.T) {
 
 func TestCreateAndRejectHostLookup(t *testing.T) {
 	r, _, svc := testRouter(t, nil)
-	body := `{"config":{"bundleUrl":"http://x/b.tgz","configRoot":"/root/.cursor"},"labels":{"t":"api"}}`
+	for _, invalid := range []string{`{"config":{"bundleUrl":"http://x/b.tgz"}}`, `{"env":{"GRASP_RUNTIME_URL":"http://server.invalid"}}`} {
+		denied := httptest.NewRecorder()
+		r.ServeHTTP(denied, httptest.NewRequest(http.MethodPost, "/api/v1/sandboxes", bytes.NewBufferString(invalid)))
+		if denied.Code != http.StatusBadRequest {
+			t.Fatal("accepted direct bootstrap")
+		}
+	}
+	body := `{"env":{"MODE":"api"},"labels":{"t":"api"}}`
 	w := httptest.NewRecorder()
 	r.ServeHTTP(w, httptest.NewRequest(http.MethodPost, "/api/v1/sandboxes", bytes.NewBufferString(body)))
 	if w.Code != http.StatusAccepted {
@@ -114,7 +119,7 @@ func TestCreateAndRejectHostLookup(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if env, err := sb.Env(); err != nil || env["SANDBOX_INJECT"] != "http://x/b.tgz|/root/.cursor" {
+	if env, err := sb.Env(); err != nil || env["MODE"] != "api" || env["SANDBOX_INJECT"] != "" {
 		t.Fatalf("inject not persisted: %v, %v", env, err)
 	}
 

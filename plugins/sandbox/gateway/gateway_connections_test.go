@@ -145,7 +145,7 @@ func checkBoundLifecycle(t *testing.T, ctx context.Context, g2 *GatewayClient, i
 	if err := g2.Stop(ctx, id, 1); err != nil {
 		t.Fatal(err)
 	}
-	if err := g2.StartPrepared(ctx, id, GWStartOptions{RuntimeURL: "http://runtime.test/bundle"}); err != nil {
+	if err := g2.StartPrepared(ctx, id, GWStartOptions{BootstrapScript: "fixture"}); err != nil {
 		t.Fatal(err)
 	}
 	if err := g2.Start(ctx, id); err != nil {

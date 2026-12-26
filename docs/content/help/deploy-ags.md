@@ -198,6 +198,7 @@ SBGW_REDIS_URL=redis://redis.example.internal:6379/0
 SBGW_STATE_KEY=replace-with-base64-encoded-32-byte-key
 GRASP_RUNNER_SECRET=replace-with-random-32-byte-secret
 GRASP_RUNNER_SERVERS=https://grasp.example.com
+SBGW_BOOTSTRAP_URL=https://pool.example.com
 GRASP_SECRETS_KEY=<稳定的加密密钥>
 GRASP_PUBLIC_ADVERTISE=https://grasp.example.com
 GRASP_MCP_ADVERTISE=https://grasp-callback.example.com
@@ -206,7 +207,8 @@ GRASP_MCP_ADVERTISE=https://grasp-callback.example.com
 先准备一个网关可访问的 Redis 实例。为每个资源池运行一次 `openssl rand -base64 32`，生成独立的 `SBGW_STATE_KEY` 并单独备份。同一资源池的网关副本须共用这把密钥、Redis 地址和 PostgreSQL 数据库。Compose 会为网关注入 `SBGW_DB_DSN`，单独部署时需自行设置。
 
 - `E2B_API_KEY` 填写 AGS API Key，供沙箱网关调用 AGS 控制面。
-- `GRASP_MCP_ADVERTISE` 必须为 AGS 沙箱公网可达的 HTTPS 地址，且仅放行 `/mcp/`、`/sandbox-inject/` 与 `GET /embed-api/origin/<sessionId>`，详见 [E2B 部署边界](/help/deploy-e2b/#boundary)。
+- `SBGW_BOOTSTRAP_URL` 指向本池下载入口。跨主机时使用 HTTPS，仅将 `/bootstrap/` 转发到 Gateway 的 8091 端口。限制 Server 的 8092 端口和 Gateway 的 8090 控制端口仅供内部访问。
+- `GRASP_MCP_ADVERTISE` 必须为 AGS 沙箱公网可达的 HTTPS 地址，且仅放行 `/mcp/` 与 `GET /embed-api/origin/<sessionId>`，详见 [E2B 部署边界](/help/deploy-e2b/#boundary)。
 - `dialect` 与 `apiURL` 也可改由环境文件通过 `E2B_DIALECT=tencent-ags` 和 `E2B_API_URL=https://api.ap-guangzhou.tencentags.com` 传入；同时配置时以环境变量为准。
 
 启动服务并签发安装码：

@@ -277,9 +277,13 @@ func projectGateway(t *testing.T, db *gorm.DB) (*gateway.Manager, integrationRep
 	inject := sandboxrecords.NewBundles(db, databasetest.S3Bucket(t))
 	mux := http.NewServeMux()
 	mux.Handle("/", http.FileServer(http.Dir(base)))
-	mux.HandleFunc("/sandbox-inject/", func(w http.ResponseWriter, r *http.Request) {
-		gateway.BundleHandler{Store: inject}.ServeHTTP(w, r, strings.TrimPrefix(r.URL.Path, "/sandbox-inject/"))
-	})
+	reader, err := net.Listen("tcp", os.Getenv("GRASP_LIVE_INJECT_LISTEN"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	backend := &http.Server{Handler: gateway.BundleHandler{Store: inject}, ReadHeaderTimeout: 5 * time.Second}
+	go func() { _ = backend.Serve(reader) }()
+	t.Cleanup(func() { _ = backend.Close() })
 	srv := &http.Server{Handler: mux, ReadHeaderTimeout: 5 * time.Second}
 	go func() { _ = srv.Serve(ln) }()
 	t.Cleanup(func() { _ = srv.Close() })
@@ -298,7 +302,7 @@ func projectGateway(t *testing.T, db *gorm.DB) (*gateway.Manager, integrationRep
 	if err := gw.WaitTransportReady(ctxReady); err != nil {
 		t.Fatal(err)
 	}
-	mgr := gateway.NewManager(gw, gateway.ManagerOptions{InstallationID: uuid.NewString(), InjectStore: inject, InjectAdvertise: func() string { return advertise }, Runtime: gateway.NewRuntimeBundle(os.Getenv("GRASP_RUNTIME_BUNDLE"))})
+	mgr := gateway.NewManager(gw, gateway.ManagerOptions{InstallationID: uuid.NewString(), InjectStore: inject, Runtime: gateway.NewRuntimeBundle(os.Getenv("GRASP_RUNTIME_BUNDLE"))})
 	return mgr, repos
 }
 

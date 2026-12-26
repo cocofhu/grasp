@@ -58,7 +58,7 @@ type SandboxConfig struct {
 	// so a value too low gets the whole sandbox OOM-killed. 0 = follow the selected gateway/template.
 	MemoryMB int `yaml:"sandbox_memory_mb"`
 	// WorkDir is the host base directory under which per-sandbox ConfigHome
-	// trees (rules/skills/mcp.json) are staged before gateway bundleUrl / SSH
+	// trees (rules/skills/mcp.json) are staged before pool delivery / SSH
 	// inject into the sandbox. Empty = OS temp dir.
 	WorkDir string `yaml:"work_dir"`
 	// RuntimeBundle is the sandbox runtime bundle (.tgz from

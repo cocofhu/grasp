@@ -124,6 +124,8 @@ spec:
   ports:
     - name: control
       port: 8090
+    - name: bootstrap
+      port: 8091
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -164,6 +166,12 @@ spec:
               value: cluster
             - name: GRASP_RUNNER_SERVERS
               value: https://grasp.example.com
+            - name: SBGW_BOOTSTRAP_ADDR
+              value: ":8091"
+            - name: SBGW_BOOTSTRAP_URL
+              value: http://sandbox-gateway.grasp-system.svc:8091
+            - name: SBGW_BOOTSTRAP_SOURCE
+              value: http://grasp:8092
             - name: SBGW_CONTROL_ADDR
               value: ":8090"
             - name: SBGW_REDIS_URL
@@ -280,6 +288,8 @@ spec:
                 secretKeyRef:
                   name: grasp-postgres
                   key: GRASP_PG_SERVER_PASSWORD
+            - name: GRASP_BOOTSTRAP_ADDR
+              value: ":8092"
             - name: CONFIG_PATH
               value: /etc/grasp/config.yaml
             - name: GRASP_SECRETS_KEY
@@ -338,6 +348,8 @@ spec:
     - name: http
       port: 8080
       targetPort: http
+    - name: bootstrap-reader
+      port: 8092
 ---
 # Machine links must register before /api/health is ready. Only the two
 # WebSocket paths below use this Service on the TLS ingress.

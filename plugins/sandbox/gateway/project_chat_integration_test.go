@@ -247,26 +247,18 @@ func liveOptions(t *testing.T, name string) ManagerOptions {
 	store := testBundles(t, name)
 	listen := strings.TrimSpace(os.Getenv("GRASP_LIVE_INJECT_LISTEN"))
 	if listen == "" {
-		listen = "0.0.0.0:0"
+		t.Fatal("GRASP_LIVE_INJECT_LISTEN must match the test Gateway bootstrap source")
 	}
 	ln, err := net.Listen("tcp", listen)
 	if err != nil {
 		t.Fatal(err)
 	}
-	mux := http.NewServeMux()
-	mux.HandleFunc("/sandbox-inject/", func(w http.ResponseWriter, r *http.Request) {
-		BundleHandler{Store: store}.ServeHTTP(w, r, strings.TrimPrefix(r.URL.Path, "/sandbox-inject/"))
-	})
-	srv := &http.Server{Handler: mux, ReadHeaderTimeout: 5 * time.Second}
+	srv := &http.Server{Handler: BundleHandler{Store: store}, ReadHeaderTimeout: 5 * time.Second}
 	go func() { _ = srv.Serve(ln) }()
 	t.Cleanup(func() { _ = srv.Close() })
-	advertise := strings.TrimSpace(os.Getenv("GRASP_LIVE_INJECT_ADVERTISE"))
-	if advertise == "" {
-		advertise = fmt.Sprintf("http://host.docker.internal:%d", ln.Addr().(*net.TCPAddr).Port)
-	}
 	return ManagerOptions{
 		InstallationID: testInstallationID, WorkspaceDir: "/root/workspace",
-		Runtime: NewRuntimeBundle(bundle), InjectStore: store, InjectAdvertise: func() string { return advertise },
+		Runtime: NewRuntimeBundle(bundle), InjectStore: store,
 	}
 }
 

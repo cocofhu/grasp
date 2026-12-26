@@ -9,11 +9,6 @@ import (
 	installationapi "github.com/cocofhu/grasp/plugins/identity/installation/api"
 )
 
-// RuntimeBundles serves gateway-requested runtime bundles.
-type RuntimeBundles interface {
-	ServeHTTP(w http.ResponseWriter, r *http.Request, idParam string)
-}
-
 // MCP authorizes and serves scoped tool calls.
 type MCP interface {
 	AuthorizeSession(sessionID string, token string) bool

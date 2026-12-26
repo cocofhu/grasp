@@ -17,7 +17,6 @@ import (
 	hostingapi "github.com/cocofhu/grasp/plugins/code-hosting/api"
 	"github.com/cocofhu/grasp/plugins/sandbox/records/api/sandboxstate"
 	sandboxrecords "github.com/cocofhu/grasp/plugins/sandbox/records/api/storage"
-	"github.com/cocofhu/grasp/plugins/sandbox/settings"
 	"github.com/cocofhu/grasp/plugins/storage/blob"
 )
 
@@ -53,8 +52,7 @@ type Manager struct {
 	// process-wide password.
 	dataPlanePassword func(sandboxID string) string
 
-	syncConfigHome bool
-	uploadScript   string
+	uploadScript string
 
 	inputs inputPublisher
 
@@ -85,13 +83,8 @@ type ManagerOptions struct {
 	// DataPlanePassword looks up one sandbox's token by gateway id. The token
 	// is that sandbox's SSH password when its authorized key does not match.
 	DataPlanePassword func(sandboxID string) string
-	// SyncConfigHome probes and repairs missing configuration after injection.
-	SyncConfigHome bool
 	// InjectStore publishes the authorized bootstrap inputs for one allocation.
 	InjectStore sandboxrecords.Bundles
-	// InjectAdvertise is the sandbox-reachable base URL for /sandbox-inject/*
-	// (server.mcp_advertise), resolved on each publish.
-	InjectAdvertise settings.Endpoint
 	// CreateTimeout bounds how long Create waits for the gateway to report a
 	// running sandbox with a resolved session endpoint. Must be >= the gateway's
 	// own FinalizeTimeout, otherwise Grasp gives up before the gateway
@@ -121,7 +114,7 @@ type Spec struct {
 	// Labels are extra gateway labels for discovery/reconciliation.
 	Labels map[string]string
 	// ConfigHome, when set, is a host dir of rules/skills/mcp.json published as
-	// a .tgz and injected via SANDBOX_INJECT before sandbox start.
+	// a .tgz and delivered in the pool bootstrap batch.
 	ConfigHome string
 	// ConfigRoot is the in-sandbox path for ConfigHome (default /root/.cursor).
 	ConfigRoot string
@@ -147,10 +140,6 @@ func (spec Spec) runtimeEnv() map[string]string {
 
 	return env
 }
-
-// SSHInjectStagingDir is the in-sandbox destination for the SSH file inject
-// bundle. startup.sh applies these files to ~/.ssh before configure_git_credentials.
-const SSHInjectStagingDir = "/tmp/grasp-ssh-inject"
 
 // Sandbox identifies a live allocation. Its local endpoints carry session
 // and SSH streams over the authenticated Runtime connection.
@@ -205,8 +194,7 @@ func NewManager(gw *GatewayClient, opts ManagerOptions) *Manager {
 		WorkspaceDir:      ws,
 		SSHUser:           opts.SSHUser,
 		dataPlanePassword: opts.DataPlanePassword,
-		syncConfigHome:    opts.SyncConfigHome,
-		inputs:            inputPublisher{store: opts.InjectStore, advertise: opts.InjectAdvertise},
+		inputs:            inputPublisher{store: opts.InjectStore},
 		createTimeout:     createTimeout,
 		blobs:             opts.Blobs,
 		hostKeys:          newHostKeyCache(),
@@ -326,27 +314,14 @@ func (m *Manager) Create(ctx context.Context, spec Spec) (*Sandbox, error) {
 		}
 		runtimeData = data
 	}
-	// Pre-start inject: pack the Git catalog (+ ConfigHome) into SANDBOX_INJECT
-	// and the runtime bundle into GRASP_RUNTIME_URL. The catalog must land
-	// before git clone; startup.sh runs inject first. All share one auth token.
 	var bundleGrant string
 	if m.inputs.store != nil || runtimeData != nil || spec.ConfigHome != "" || len(spec.GitCredentials) != 0 {
 		inj, err := m.inputs.publish(ctx, spec.Name, spec.ConfigHome, configRoot, spec.GitCredentials, runtimeData)
 		if err != nil {
 			return nil, fmt.Errorf("prepare sandbox inputs: %w", err)
 		}
-		if len(inj.parts) > 0 {
-			env["SANDBOX_INJECT"] = strings.Join(inj.parts, ",")
-			log.Info().Int("inject_parts", len(inj.parts)).
-				Int("git_credentials", len(spec.GitCredentials)).
-				Msg("sandbox config+git inject via SANDBOX_INJECT")
-		}
-		if inj.runtimeURL != "" {
-			env["GRASP_RUNTIME_URL"] = inj.runtimeURL
-		}
-		env["SANDBOX_INJECT_HEADERS"] = inj.headers
-		req.Env = env
-		bundleGrant = inj.grant
+		req.Bootstrap = inj
+		bundleGrant = inj.Grant
 	}
 
 	running, err := m.launchGuest(ctx, spec.Name, req, bundleGrant)
@@ -360,15 +335,7 @@ func (m *Manager) Create(ctx context.Context, spec Spec) (*Sandbox, error) {
 	sb.ConfigRoot = configRoot
 	// Carry the acp-bridge secret so ACP() / WaitForACPReady can log in.
 	sb.Password = bridgePassword
-	// Do NOT Delete inject bundles here. WaitRunning can return before
-	// startup.sh finishes SANDBOX_INJECT fetch; early Delete → 401 and no
-	// mcp.json. Images without sshd also cannot SSH-heal. Bundles expire via
-	// DefaultInjectBundleTTL instead.
-	// If startup did not extract the configuration, retry through SSH
-	// (no-op when the sandbox image has no sshd).
-	if spec.ConfigHome != "" && !m.configHomePresent(ctx, sb, configRoot) {
-		m.EnsureConfigHome(ctx, sb, spec.ConfigHome, configRoot)
-	}
+	// Only the verified launch batch can seed startup configuration.
 	m.EnsureHelpers(ctx, sb)
 	return sb, nil
 }
@@ -410,19 +377,6 @@ func (m *Manager) launchGuest(ctx context.Context, name string, req GWCreateRequ
 		return nil, fmt.Errorf("sandbox not ready: %w", err)
 	}
 	return running, nil
-}
-
-func (m *Manager) configHomePresent(ctx context.Context, sb *Sandbox, configRoot string) bool {
-	if m == nil || !m.syncConfigHome || sb == nil || configRoot == "" {
-		// Unit tests without SyncConfigHome skip the SSH probe.
-		return m == nil || !m.syncConfigHome
-	}
-	cmd, err := newSafeCmd("test", "-f", configRoot+"/mcp.json")
-	if err != nil {
-		return false
-	}
-	_, err = sb.creds().run(ctx, 15*time.Second, cmd)
-	return err == nil
 }
 
 // Attach rebuilds a Sandbox handle for an existing gateway sandbox by id.

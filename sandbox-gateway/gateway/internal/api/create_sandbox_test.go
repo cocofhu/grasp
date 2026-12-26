@@ -15,7 +15,7 @@ func TestCreateSandboxBodyToServiceRequest(t *testing.T) {
 		"image":"agent", "provider":"opencode", "workspaceDir":"/project",
 		"env":{"MODE":"test"}, "labels":{"team":"dev"},
 		"mounts":["/tmp/src:/src"],
-		"config":{"configRoot":"/home/agent","hostPath":"/tmp/config","bundleUrl":"https://example.org/config","headers":"X-Test: config"},
+		"config":{"configRoot":"/home/agent","hostPath":"/tmp/config"},
 		"resources":{"cpuCores":0.5,"memoryMB":1024,"diskGi":8}
 	}`), &body); err != nil {
 		t.Fatal(err)
@@ -26,7 +26,6 @@ func TestCreateSandboxBodyToServiceRequest(t *testing.T) {
 		Mounts: []string{"/tmp/src:/src"},
 		Config: &driver.ConfigInject{
 			ConfigRoot: "/home/agent", HostPath: "/tmp/config",
-			BundleURL: "https://example.org/config", Headers: "X-Test: config",
 		},
 		CPUCores: 0.5, MemoryMB: 1024, DiskGi: 8,
 	}

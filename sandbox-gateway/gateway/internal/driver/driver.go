@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"time"
+
+	"github.com/cocofhu/grasp/link"
 )
 
 // ErrLogsUnsupported is returned by drivers that do not implement container
@@ -27,16 +29,10 @@ const (
 	StatusError    Status = "error"
 )
 
-// ConfigInject describes optional rules/skills/mcp configuration to seed into
-// the sandbox at creation time. Exactly one of BundleURL / HostPath is used per
-// driver capability; the driver translates it to the image's SANDBOX_INJECT
-// contract or a native bind-mount. ConfigRoot is the in-container destination
-// (empty => image default, e.g. /root/.cursor).
+// ConfigInject describes an optional Docker host mount.
 type ConfigInject struct {
 	ConfigRoot string
-	HostPath   string // local dir to bind-mount (docker, same host)
-	BundleURL  string // tar.gz / presigned URL translated to SANDBOX_INJECT
-	Headers    string // SANDBOX_INJECT_HEADERS for authenticated BundleURL fetch
+	HostPath   string
 }
 
 // Resources are per-sandbox compute/storage limits (aligned with remote-dev).
@@ -52,6 +48,8 @@ type Resources struct {
 // all integration behavior rides through Env (e.g. GIT_REPOS, AGENT_PROVIDER,
 // ROOT_PASSWORD, SSH_KEY, ACP_BRIDGE_PASSWORD). The gateway stays kind-agnostic.
 type Spec struct {
+	// Bootstrap is a sealed read grant, never a provider environment variable.
+	Bootstrap string `json:"bootstrap,omitempty"`
 	// CreateID correlates an initial allocation with a late provider commit.
 	CreateID string `json:"createId,omitempty"`
 	// PendingResource identifies the current replacement step or an
@@ -262,9 +260,10 @@ type ExitReporter interface {
 // StartOptions refreshes bootstrap inputs when restarting a retained workload
 // or recreating a released one. Its saved workspace layout is unchanged.
 type StartOptions struct {
-	BootstrapScript string `json:"bootstrapScript"`
-	RuntimeURL      string `json:"runtimeUrl"`
-	RuntimeHeaders  string `json:"runtimeHeaders"`
+	Bootstrap       *link.Bootstrap `json:"bootstrap,omitempty"`
+	BootstrapScript string          `json:"bootstrapScript"`
+	RuntimeURL      string          `json:"-"`
+	RuntimeHeaders  string          `json:"-"`
 	// Cold recreation refreshes credentials/configuration from the control
 	// plane without changing the saved workload's resources or mount layout.
 	RestoreEnv     map[string]string `json:"restoreEnv,omitempty"`

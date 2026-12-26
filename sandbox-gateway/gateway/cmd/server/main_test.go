@@ -44,7 +44,7 @@ func TestMainRejectsPreviousDatabaseBeforeOpeningE2BState(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestMainRejectsPreviousDatabaseBeforeOpeningE2BState$")
-	cmd.Env = append(os.Environ(), "SBGW_CONTROL_ADDR=127.0.0.1:8090", "GRASP_RUNNER_ID=local", "GRASP_RUNNER_SERVERS=https://example.com", "SBGW_API_KEYS="+strings.Repeat("x", 40), "GRASP_GATEWAY_STARTUP_TEST_CONFIG="+filename)
+	cmd.Env = append(os.Environ(), "SBGW_CONTROL_ADDR=127.0.0.1:8090", "SBGW_BOOTSTRAP_URL=http://pool.invalid", "SBGW_BOOTSTRAP_SOURCE=http://reader.invalid", "SBGW_BOOTSTRAP_ADDR=127.0.0.1:8091", "GRASP_RUNNER_ID=local", "GRASP_RUNNER_SERVERS=https://example.com", "SBGW_API_KEYS="+strings.Repeat("x", 40), "GRASP_GATEWAY_STARTUP_TEST_CONFIG="+filename)
 	output, err := cmd.CombinedOutput()
 	if err == nil || !strings.Contains(string(output), "an empty sandbox-gateway database is required") {
 		t.Fatalf("startup did not reject the previous database: %v, %s", err, output)

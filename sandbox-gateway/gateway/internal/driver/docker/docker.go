@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"os"
 	"os/exec"
 	"strings"
 	"time"
@@ -119,35 +120,32 @@ func (d *Driver) Create(ctx context.Context, spec driver.Spec) (*driver.Handle, 
 	if d.network != "" {
 		args = append(args, "--network", d.network)
 	}
-	// Config injection: same-host bind-mount, or SANDBOX_INJECT for URL bundles.
-	if spec.Config != nil {
-		root := spec.Config.ConfigRoot
-		switch {
-		case spec.Config.HostPath != "":
-			dst := root
-			if dst == "" {
-				dst = "/root/.cursor"
-			}
-			args = append(args, "-v", spec.Config.HostPath+":"+dst+":rw")
-		case spec.Config.BundleURL != "":
-			inject := spec.Config.BundleURL
-			if root != "" {
-				inject += "|" + root
-			}
-			args = append(args, "-e", "SANDBOX_INJECT="+inject)
-			if spec.Config.Headers != "" {
-				args = append(args, "-e", "SANDBOX_INJECT_HEADERS="+spec.Config.Headers)
-			}
+	if spec.Config != nil && spec.Config.HostPath != "" {
+		dst := spec.Config.ConfigRoot
+		if dst == "" {
+			dst = "/root/.cursor"
 		}
+		args = append(args, "-v", spec.Config.HostPath+":"+dst+":rw")
 	}
 	for k, v := range spec.Env {
 		if k == "WORKSPACE_DIR" {
+			continue
+		}
+		if k == "SANDBOX_INJECT_HEADERS" {
 			continue
 		}
 		args = append(args, "-e", k+"="+v)
 	}
 	for _, mt := range spec.Mounts {
 		args = append(args, "-v", mt)
+	}
+	if ticket := spec.Env["SANDBOX_INJECT_HEADERS"]; ticket != "" {
+		name, err := bootEnvFile(ticket)
+		if err != nil {
+			return nil, err
+		}
+		defer func() { _ = os.Remove(name) }()
+		args = append(args, "--env-file", name)
 	}
 	args = append(args, spec.Image)
 

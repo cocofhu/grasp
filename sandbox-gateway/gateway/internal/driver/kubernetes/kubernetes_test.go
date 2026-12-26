@@ -21,62 +21,6 @@ import (
 	k8stesting "k8s.io/client-go/testing"
 )
 
-func TestInjectConfigEnv(t *testing.T) {
-	base := map[string]string{"FOO": "bar"}
-
-	t.Run("nil config is a no-op copy", func(t *testing.T) {
-		out := injectConfigEnv(base, nil)
-		if out["FOO"] != "bar" || len(out) != 1 {
-			t.Fatalf("unexpected env: %v", out)
-		}
-		out["FOO"] = "mutated"
-		if base["FOO"] != "bar" {
-			t.Fatalf("input env must not be mutated")
-		}
-	})
-
-	t.Run("empty bundle URL adds nothing", func(t *testing.T) {
-		out := injectConfigEnv(base, &driver.ConfigInject{ConfigRoot: "/root/.cursor"})
-		if _, ok := out["SANDBOX_INJECT"]; ok {
-			t.Fatalf("SANDBOX_INJECT must not be set without BundleURL: %v", out)
-		}
-	})
-
-	t.Run("bundle URL with root and headers", func(t *testing.T) {
-		out := injectConfigEnv(base, &driver.ConfigInject{
-			BundleURL:  "https://example.com/b.tgz",
-			ConfigRoot: "/root/.cursor",
-			Headers:    "Authorization: Bearer x",
-		})
-		if got, want := out["SANDBOX_INJECT"], "https://example.com/b.tgz|/root/.cursor"; got != want {
-			t.Fatalf("SANDBOX_INJECT=%q want %q", got, want)
-		}
-		if out["SANDBOX_INJECT_HEADERS"] != "Authorization: Bearer x" {
-			t.Fatalf("headers not propagated: %v", out)
-		}
-		if out["FOO"] != "bar" {
-			t.Fatalf("base env lost: %v", out)
-		}
-	})
-
-	t.Run("bundle URL without root omits pipe", func(t *testing.T) {
-		out := injectConfigEnv(nil, &driver.ConfigInject{BundleURL: "https://example.com/b.tgz"})
-		if out["SANDBOX_INJECT"] != "https://example.com/b.tgz" {
-			t.Fatalf("unexpected SANDBOX_INJECT: %q", out["SANDBOX_INJECT"])
-		}
-	})
-}
-
-func testDriver(t *testing.T) *Driver {
-	t.Helper()
-	cs := fake.NewSimpleClientset()
-	return NewFromClient(cs, Options{
-		Namespace:    "sandboxes",
-		NamePrefix:   "sbx-",
-		StorageClass: "ugreen-iscsi",
-	})
-}
-
 func TestNameAndHelpers(t *testing.T) {
 	d := testDriver(t)
 	if d.Name() != "kubernetes" {
@@ -282,14 +226,9 @@ func TestCreateResources(t *testing.T) {
 	d := testDriver(t)
 	ctx := context.Background()
 	spec := driver.Spec{
-		ID:    "c1",
-		Image: "img:v1",
-		Env:   map[string]string{"FOO": "bar"},
-		Config: &driver.ConfigInject{
-			BundleURL:  "https://ex/b.tgz",
-			ConfigRoot: "/root/.cursor",
-			Headers:    "Authorization: Bearer t",
-		},
+		ID:        "c1",
+		Image:     "img:v1",
+		Env:       map[string]string{"FOO": "bar", "GRASP_RUNTIME_URL": "https://ex/b.tgz", "SANDBOX_INJECT_HEADERS": "Authorization: Bearer t"},
 		Resources: driver.Resources{}, // zeros → defaults via resolveResources
 	}
 	h, err := d.Create(ctx, spec)
@@ -328,7 +267,7 @@ func TestCreateResources(t *testing.T) {
 	// fake clientset may only store Data after create from StringData on real apiserver;
 	// StringData is still visible on the object we created in-memory.
 	if len(sec.StringData) > 0 {
-		if sec.StringData["SANDBOX_INJECT"] != "https://ex/b.tgz|/root/.cursor" {
+		if sec.StringData["GRASP_RUNTIME_URL"] != "https://ex/b.tgz" || sec.StringData["SANDBOX_INJECT_HEADERS"] != "Authorization: Bearer t" {
 			t.Fatalf("secret stringData: %v", sec.StringData)
 		}
 	}
@@ -581,13 +520,9 @@ func TestReinstallPreserveAndWipe(t *testing.T) {
 	d := testDriver(t)
 	ctx := context.Background()
 	spec := driver.Spec{
-		ID:    "ri1",
-		Image: "img:v2",
-		Env:   map[string]string{"A": "1"},
-		Config: &driver.ConfigInject{
-			BundleURL:  "https://ex/r.tgz",
-			ConfigRoot: "/root/.cursor",
-		},
+		ID:        "ri1",
+		Image:     "img:v2",
+		Env:       map[string]string{"A": "1", "GRASP_RUNTIME_URL": "https://ex/r.tgz", "SANDBOX_INJECT_HEADERS": "Authorization: Bearer t"},
 		Resources: driver.Resources{CPUCores: 1, MemoryMB: 1024, DiskGi: 10},
 	}
 	if _, err := d.Create(ctx, spec); err != nil {
@@ -1026,4 +961,13 @@ func TestReinstallGenerationOnPodTemplate(t *testing.T) {
 	if got, err := d.ReinstallID(ctx, spec.ID); err != nil || got != "replacement" {
 		t.Fatal(got, err)
 	}
+}
+func testDriver(t *testing.T) *Driver {
+	t.Helper()
+	cs := fake.NewSimpleClientset()
+	return NewFromClient(cs, Options{
+		Namespace:    "sandboxes",
+		NamePrefix:   "sbx-",
+		StorageClass: "ugreen-iscsi",
+	})
 }

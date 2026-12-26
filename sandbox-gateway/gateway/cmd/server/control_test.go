@@ -94,7 +94,7 @@ func testControlSignals(t *testing.T, first string) {
 	})
 	h := controlHandler(ctx, func(context.Context) error { return nil }, router)
 	done := make(chan error, 1)
-	go func() { done <- serveControl(ctx, l, h) }()
+	go func() { done <- serveListeners(ctx, 10*time.Second, endpoint{l, h}) }()
 	checkControlStatus(t, origin, "/healthz", 200)
 	checkControlStatus(t, origin, "/readyz", 200)
 	finished := make(chan struct{})
@@ -157,7 +157,7 @@ func TestControlDrainTimeoutReleasesConnections(t *testing.T) {
 		close(finished)
 	})
 	done := make(chan error, 1)
-	go func() { done <- serveControlWithTimeout(ctx, l, handler, 100*time.Millisecond) }()
+	go func() { done <- serveListeners(ctx, 100*time.Millisecond, endpoint{l, handler}) }()
 	client := http.Client{Timeout: 3 * time.Second, Transport: &http.Transport{DisableKeepAlives: true}}
 	resp, err := client.Post("http://"+l.Addr().String()+"/active", "application/json", strings.NewReader("{}"))
 	if err == nil {

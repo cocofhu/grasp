@@ -59,4 +59,4 @@ sandbox:
     method: native-installer
     package: kimi-cli
     version: 2.4.0
-  imageLevel: 3
+  imageLevel: 4

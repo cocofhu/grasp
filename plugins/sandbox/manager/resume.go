@@ -100,21 +100,49 @@ func verifyResumeSource(ctx context.Context, target ResumeTarget, status string,
 	return err
 }
 
-func (r Resumer) resumeSavedOrStopped(ctx context.Context, target ResumeTarget, status string, prepare func() (gateway.Spec, error)) (*gateway.Sandbox, bool, error) {
+type resumeSource struct {
+	point        ResumePoint
+	restoreFiles bool
+	cold         bool
+	snapshot     bool
+}
+
+func (r Resumer) resolveSource(ctx context.Context, target ResumeTarget, status string) (resumeSource, error) {
 	files, snapshot := target.SavedFiles, target.SavedSnapshot
 	if target.DetectRecovery {
 		kind, err := r.Gateway().RecoveryKind(ctx, target.Name)
 		if err != nil {
-			return nil, false, err
+			return resumeSource{}, err
 		}
 		files, snapshot = kind == sandboxstate.SandboxRecoveryKindFiles, kind == sandboxstate.SandboxRecoveryKindSnapshot
 	}
 	point, hasPoint := target.LatestPoint()
+	cold := false
+	if files && hasPoint && status != string(sandboxstate.SandboxObservationRunning) {
+		released, err := r.Gateway().WorkloadReleased(ctx, target.Name)
+		if err != nil {
+			return resumeSource{}, err
+		}
+		cold = released
+		// A resumed workspace can have newer edits than its last archive.
+		// An interrupted restore still needs its verification and receipt.
+		if !released && target.RecordedRunning {
+			files = false
+		}
+	}
 	if err := verifyResumeSource(ctx, target, status, point, files, hasPoint); err != nil {
+		return resumeSource{}, err
+	}
+	return resumeSource{point: point, restoreFiles: files && hasPoint, cold: cold, snapshot: snapshot}, nil
+}
+
+func (r Resumer) resumeSavedOrStopped(ctx context.Context, target ResumeTarget, status string, prepare func() (gateway.Spec, error)) (*gateway.Sandbox, bool, error) {
+	source, err := r.resolveSource(ctx, target, status)
+	if err != nil {
 		return nil, false, err
 	}
 	var prepared *gateway.Spec
-	if files && hasPoint && status != string(sandboxstate.SandboxObservationRunning) {
+	if source.cold {
 		spec, err := prepare()
 		if err != nil {
 			return nil, false, fmt.Errorf("prepare saved sandbox configuration: %w", err)
@@ -154,9 +182,9 @@ func (r Resumer) resumeSavedOrStopped(ctx context.Context, target ResumeTarget, 
 	if err == nil {
 		sb.Password = target.Password
 	}
-	if err == nil && files && hasPoint {
-		err = point.Restore(ctx, func(ctx context.Context, archive io.Reader) error {
-			return sb.RestoreWorkspaceChecked(ctx, point.Key, archive, target.Check)
+	if err == nil && source.restoreFiles {
+		err = source.point.Restore(ctx, func(ctx context.Context, archive io.Reader) error {
+			return sb.RestoreWorkspaceChecked(ctx, source.point.Key, archive, target.Check)
 		})
 	}
 	if err == nil && target.Validate != nil {
@@ -178,5 +206,5 @@ func (r Resumer) resumeSavedOrStopped(ctx context.Context, target ResumeTarget, 
 	if err := target.RecordRunning(ServicesFor(sb)); err != nil {
 		return nil, false, err
 	}
-	return sb, snapshot, nil
+	return sb, source.snapshot, nil
 }

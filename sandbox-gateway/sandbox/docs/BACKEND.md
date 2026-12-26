@@ -59,7 +59,7 @@
 | `trae` | `TRAECLI_PERSONAL_ACCESS_TOKEN` | `ACP_TRAE_API_KEY` / `TRAE_API_KEY`（另 `ACP_TRAE_REGION`→`TRAECLI_HOST`） |
 
 **方式 B · 注入 CLI 原生登录态/配置**：面向靠 OAuth 登录（而非纯 API key）的 CLI，或需要下发完整配置树时。
-把该 CLI 的登录文件/配置（如 `~/.cursor` 下的登录 json、`config.toml` 等）经下节的 `SANDBOX_INJECT`
+把该 CLI 的登录文件/配置（如 `~/.cursor` 下的登录 json、`config.toml` 等）经下节的启动包
 放进 `CONFIG_ROOT` 即可。方式 A、B 可叠加。
 
 ### 3) 选模型 —— `ACP_BRIDGE_MODEL`
@@ -74,15 +74,12 @@
 
 可用模型：`cursor` 读 `@cursor/sdk` 的 `Cursor.models.list`（基础模型 id，思考强度与 fast 是独立参数，按账号提供的组合解析）；多数 provider 无静态目录，返回空即表示交给 CLI 自行决定（auto）。
 
-### 4) 配置根与注入 —— `CONFIG_ROOT` / `SANDBOX_INJECT`
+### 4) 配置根与注入 —— `CONFIG_ROOT` 与启动包
 
 - **`CONFIG_ROOT`**：agent 配置根，按 provider 自动取（`cursor`→`/root/.cursor`、`claude*`→`/root/.claude`、
   `codebuddy`→`/root/.codebuddy`、`opencode`→`/root/.config/opencode`、`deepseek_harness`→`/root/.dsh`、其余→`/root/.<provider>`），可用 `CONFIG_ROOT` 覆盖。
   它同时是 `mcp.json` / `rules/` / `skills/` 以及上面「方式 B」登录文件的落点。
-- **`SANDBOX_INJECT`**（服务启动前完成注入）：`"src[|dest],src2[|dest2],…"`。
-  - `src` 可为容器内已存在的文件/目录/归档，或 `http(s)://` URL；归档自动解压，其余直接复制；
-  - `dest` 省略时默认 `CONFIG_ROOT`；
-  - 远端下载可选 `SANDBOX_INJECT_HEADERS`（每行一个 HTTP 头，经 `curl -K` 下发，不进 `ps`）。
+- 首次和冷恢复时，镜像入口从本池 Gateway 获取固定清单，校验 Git、可选配置和运行包后才切换。任一文件缺失或损坏都会阻止启动。
 - **`/root/.sandbox/init.d/*.sh`**：按文件名排序、在服务启动前依次 `source` 的钩子（更灵活的注入方式）。
 
 ### 5) 端到端示例

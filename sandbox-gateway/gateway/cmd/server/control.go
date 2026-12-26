@@ -34,7 +34,7 @@ func controlHandler(lifetime context.Context, ready func(context.Context) error,
 	})
 }
 
-// The plain HTTP control listener serves one request per connection at a time.
+// Both plain HTTP listeners serve one request per connection at a time.
 // StateActive precedes admission. Idle or closed means the response has also
 // been flushed. Freeze this set on shutdown so later probes cannot prolong it.
 type controlConnections struct {
@@ -75,46 +75,81 @@ func (c *controlConnections) drain() <-chan struct{} {
 	return c.drained
 }
 
-func serveControl(ctx context.Context, listener net.Listener, handler http.Handler) error {
-	return serveControlWithTimeout(ctx, listener, handler, 10*time.Second)
+func servePool(ctx context.Context, controlAddr, guestAddr string, control, download http.Handler) error {
+	listener, err := net.Listen("tcp", controlAddr)
+	if err != nil {
+		return err
+	}
+	guest, err := net.Listen("tcp", guestAddr)
+	if err != nil {
+		_ = listener.Close()
+		return err
+	}
+	return servePoolListeners(ctx, listener, guest, control, download, 10*time.Second)
 }
 
-func serveControlWithTimeout(ctx context.Context, listener net.Listener, handler http.Handler, timeout time.Duration) error {
-	// The signal stops admission. Cancel request contexts only at the deadline,
-	// including handlers that have not yet consumed their request body.
+func servePoolListeners(ctx context.Context, listener, guest net.Listener, control, download http.Handler, timeout time.Duration) error {
+	guestHandler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if ctx.Err() != nil {
+			http.Error(w, "draining", http.StatusServiceUnavailable)
+			return
+		}
+		download.ServeHTTP(w, r)
+	})
+	return serveListeners(ctx, timeout, endpoint{listener, control}, endpoint{guest, guestHandler})
+}
+
+type endpoint struct {
+	listener net.Listener
+	handler  http.Handler
+}
+
+func serveListeners(ctx context.Context, timeout time.Duration, endpoints ...endpoint) error {
+	// Freeze both listeners together. An idle control socket must still
+	// answer probes while the guest listener finishes a download.
 	requests, cancelRequests := context.WithCancel(context.WithoutCancel(ctx))
 	defer cancelRequests()
 	conns := controlConnections{active: make(map[net.Conn]struct{})}
-	server := &http.Server{
-		Handler:           handler,
-		BaseContext:       func(net.Listener) context.Context { return requests },
-		ConnState:         conns.observe,
-		ReadHeaderTimeout: 10 * time.Second,
-		IdleTimeout:       60 * time.Second,
+	servers := make([]*http.Server, 0, len(endpoints))
+	done := make(chan error, len(endpoints))
+	for _, e := range endpoints {
+		server := &http.Server{
+			Handler:           e.handler,
+			BaseContext:       func(net.Listener) context.Context { return requests },
+			ConnState:         conns.observe,
+			ReadHeaderTimeout: 10 * time.Second,
+			IdleTimeout:       60 * time.Second,
+		}
+		servers = append(servers, server)
+		go func() { done <- server.Serve(e.listener) }()
 	}
-	done := make(chan error, 1)
-	go func() { done <- server.Serve(listener) }()
 	select {
 	case err := <-done:
-		_ = server.Close()
+		for _, server := range servers {
+			_ = server.Close()
+		}
 		return err
 	case <-ctx.Done():
 	}
 	drain, cancel := context.WithTimeout(requests, timeout)
 	defer cancel()
-	// Shutdown closes the listener immediately. Keep it serving the probes
-	// until admitted requests finish or the original deadline expires.
 	select {
 	case <-conns.drain():
 	case <-drain.Done():
 	}
-	err := server.Shutdown(drain)
-	if err != nil {
-		_ = server.Close()
-		cancelRequests()
+	// Use one absolute deadline for both servers. Close unresponsive
+	// connections before canceling their shared request context.
+	var result error
+	for _, server := range servers {
+		if err := server.Shutdown(drain); err != nil {
+			_ = server.Close()
+			result = errors.Join(result, err)
+		}
 	}
-	if serveErr := <-done; !errors.Is(serveErr, http.ErrServerClosed) {
-		return serveErr
+	for range servers {
+		if err := <-done; !errors.Is(err, http.ErrServerClosed) {
+			result = errors.Join(result, err)
+		}
 	}
-	return err
+	return result
 }

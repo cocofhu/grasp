@@ -12,7 +12,7 @@ import (
 )
 
 func TestPrepareStartRefreshesRuntimeAndKeepsExistingSecrets(t *testing.T) {
-	cs := fake.NewClientset(&corev1.Secret{ObjectMeta: metav1.ObjectMeta{Name: "sbx-original-env", Namespace: "sandboxes"}, Data: map[string][]byte{"SSH_KEY": []byte("original-key"), "SANDBOX_INJECT": []byte("expired config URL")}})
+	cs := fake.NewClientset(&corev1.Secret{ObjectMeta: metav1.ObjectMeta{Name: "sbx-original-env", Namespace: "sandboxes"}, Data: map[string][]byte{"SSH_KEY": []byte("original-key")}})
 	d := NewFromClient(cs, Options{})
 	if err := d.PrepareStart(context.Background(), "original", driver.StartOptions{RuntimeURL: "http://fresh/runtime", RuntimeHeaders: "Authorization: Bearer fresh"}); err != nil {
 		t.Fatal(err)
