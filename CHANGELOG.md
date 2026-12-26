@@ -8,6 +8,8 @@ All notable public-release changes are documented here.
 
 - 只有同时选用 Web 和 Page Harness 的产品才提供预览聊天抽屉、嵌入页及其接口。其他组合仍可代理应用预览，单独选用 Page Harness 时仍提供取点脚本。
 
+- Kubernetes 沙箱重装中断后，Gateway 能区分新建 Secret 和更新原 Secret。取消重装时，删除原 Secret 后即可结束对该次更新的等待，仍会跟踪可能迟到的新建请求。
+
 - Kubernetes 沙箱连续两次冷恢复超时后，即使第一轮资源先到，也可以再次启动。Gateway 会保留工作卷，清单查询短暂失败后也不会重复等待已确认的写入。
 
 - Kubernetes 沙箱冷恢复失败后，Gateway 会清理旧恢复或重装请求迟到的实例，保留原始错误、工作卷和归档。用户可以再次启动沙箱。

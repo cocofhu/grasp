@@ -144,11 +144,16 @@ allocation can report an error and still be recognized if it appears later.
 A slow Kubernetes probe has a two-second budget. GET uses a separate
 budget to read the persisted state under the same lock.
 
-Before each Secret, PVC or Deployment write during initial creation or
-cold restore, Gateway records the operation ID and the target resource in
-PostgreSQL. A conditional Secret update also records the existing UID.
-Reusing a PVC requires no new write. If a replica stops before receiving a
-response, its successor checks the recorded step.
+Before each Secret, PVC or Deployment write during initial creation, cold
+restore or reinstall, Gateway records the operation ID and target resource
+in PostgreSQL. If the checkpoint fails, Gateway stops before sending the
+write. Reusing a PVC requires no new write. If a replica stops before
+receiving a response, its successor checks the recorded step.
+
+During reinstall, Gateway creates the Secret only if the lookup reports
+it missing. For an existing Secret, Gateway records its UID and updates
+it with that UID and resource version. The original UID alone cannot
+confirm the write. The Secret must also carry the new operation ID.
 
 During initial creation, a matching Secret or PVC confirms an interruption
 only when it is the last recorded step. Gateway immediately reports

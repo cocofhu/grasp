@@ -249,11 +249,11 @@ func (d *Driver) CreateTracked(ctx context.Context, spec driver.Spec, checkpoint
 		return nil, err
 	}
 	if err := step("ensure_secret", func() error {
-		return d.ensureSecretTracked(ctx, spec, save)
+		return d.ensureSecret(ctx, spec, save)
 	}); err != nil {
 		return nil, err
 	}
-	if err := step("ensure_pvc", func() error { return d.ensurePVCTracked(ctx, spec, res.DiskGi, save) }); err != nil {
+	if err := step("ensure_pvc", func() error { return d.ensurePVC(ctx, spec, res.DiskGi, save) }); err != nil {
 		return nil, err
 	}
 	if err := step("ensure_deployment", func() error {
@@ -446,11 +446,7 @@ func writeResult(spec driver.Spec, resource string, err error) error {
 	return errors.Join(driver.ErrCreateUncertain, err)
 }
 
-func (d *Driver) ensureSecret(ctx context.Context, spec driver.Spec) error {
-	return d.ensureSecretTracked(ctx, spec, nil)
-}
-
-func (d *Driver) ensureSecretTracked(ctx context.Context, spec driver.Spec, save writeCheckpoint) error {
+func (d *Driver) ensureSecret(ctx context.Context, spec driver.Spec, save writeCheckpoint) error {
 	id := spec.ID
 	if err := d.checkBoundNamespace(ctx); err != nil {
 		return err
@@ -461,25 +457,23 @@ func (d *Driver) ensureSecretTracked(ctx context.Context, spec driver.Spec, save
 		StringData: injectConfigEnv(spec.Env, spec.Config),
 	}
 	secrets := d.cs.CoreV1().Secrets(d.opts.Namespace)
-	// A retried cold allocation may reuse the previous Secret. Prefer a
-	// conditional update so an ambiguous POST cannot mask the old object.
-	if spec.CreateID != "" {
-		current, err := secrets.Get(ctx, name, metav1.GetOptions{})
-		if err == nil {
-			return d.updateSecret(ctx, spec, sec, current, save)
-		}
-		if !apierrors.IsNotFound(err) {
-			return err
-		}
+	// Choose the write before saving its checkpoint. An existing Secret
+	// can only be updated with the UID and version we just observed.
+	current, err := secrets.Get(ctx, name, metav1.GetOptions{})
+	if err == nil {
+		return d.updateSecret(ctx, spec, sec, current, save)
+	}
+	if !apierrors.IsNotFound(err) {
+		return err
 	}
 	if err := d.checkpointPrerequisite(ctx, save, secretResource, ""); err != nil {
 		return err
 	}
-	_, err := secrets.Create(ctx, sec, metav1.CreateOptions{})
-	if !apierrors.IsAlreadyExists(err) {
+	_, err = secrets.Create(ctx, sec, metav1.CreateOptions{})
+	if spec.ReinstallID != "" || !apierrors.IsAlreadyExists(err) {
 		return writeResult(spec, secretResource, err)
 	}
-	current, err := secrets.Get(ctx, name, metav1.GetOptions{})
+	current, err = secrets.Get(ctx, name, metav1.GetOptions{})
 	if err != nil {
 		return err
 	}
@@ -487,7 +481,8 @@ func (d *Driver) ensureSecretTracked(ctx context.Context, spec driver.Spec, save
 }
 
 func (d *Driver) updateSecret(ctx context.Context, spec driver.Spec, sec, current *corev1.Secret, save writeCheckpoint) error {
-	if !d.owns(current, spec.ID) || !originalResource(spec, secretResource, current) {
+	if !d.owns(current, spec.ID) || !originalResource(spec, secretResource, current) ||
+		(spec.ReinstallID != "" && (current.UID == "" || current.ResourceVersion == "")) {
 		return errors.New("cannot update a different sandbox secret")
 	}
 	sec.ResourceVersion, sec.UID = current.ResourceVersion, current.UID
@@ -503,11 +498,7 @@ func (d *Driver) updateSecret(ctx context.Context, spec driver.Spec, sec, curren
 	return result
 }
 
-func (d *Driver) ensurePVC(ctx context.Context, spec driver.Spec, diskGi int64) error {
-	return d.ensurePVCTracked(ctx, spec, diskGi, nil)
-}
-
-func (d *Driver) ensurePVCTracked(ctx context.Context, spec driver.Spec, diskGi int64, save writeCheckpoint) error {
+func (d *Driver) ensurePVC(ctx context.Context, spec driver.Spec, diskGi int64, save writeCheckpoint) error {
 	id := spec.ID
 	if err := d.checkBoundNamespace(ctx); err != nil {
 		return err

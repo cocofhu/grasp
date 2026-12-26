@@ -28,14 +28,8 @@ func poolCluster(uid string) (*clientfake.Clientset, *k8sdriver.Driver) {
 }
 
 func TestKubernetesLateReplacement(t *testing.T) {
-	s, _ := sharedService(t)
+	s, cs := recoveryCluster(t)
 	ctx := t.Context()
-	cs, d := poolCluster("original")
-	s.drv = d
-	s.cfg.Pool.Target = d.Target()
-	if err := s.cfg.Pool.ValidateStore(ctx, s.store); err != nil {
-		t.Fatal(err)
-	}
 	var late *appsv1.Deployment
 	var calls int
 	cs.PrependReactor("create", "deployments", func(a ktesting.Action) (bool, runtime.Object, error) {
@@ -63,7 +57,7 @@ func TestKubernetesLateReplacement(t *testing.T) {
 	if err != nil || late == nil || !pendingReinstall(row) || row.Status == models.StatusRunning {
 		t.Fatal("unconfirmed replacement was accepted", err)
 	}
-	peer := New(d, s.store, s.cfg)
+	peer := New(s.drv, s.store, s.cfg)
 	peer.ReconcileOnStartup(ctx)
 	if err := cs.Tracker().Create(appsv1.SchemeGroupVersion.WithResource("deployments"), late, "sandboxes"); err != nil {
 		t.Fatal(err)

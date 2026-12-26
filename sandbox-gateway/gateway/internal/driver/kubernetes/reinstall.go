@@ -168,14 +168,16 @@ func (d *Driver) reinstall(ctx context.Context, spec driver.Spec, keep bool, obj
 	if err := d.checkBoundNamespace(ctx); err != nil {
 		return err
 	}
-	before := func(resource string) error {
+	var checkpointErr error
+	before := func(resource, uid string) error {
 		if checkpoint == nil {
 			return nil
 		}
-		spec.PendingResource = resource
-		return checkpoint(spec)
+		spec.PendingResource, spec.PendingUID = resource, uid
+		checkpointErr = checkpoint(spec)
+		return checkpointErr
 	}
-	if err := before(removingOriginal); err != nil {
+	if err := before(removingOriginal, ""); err != nil {
 		return err
 	}
 	if spec.Previous != nil && len(spec.Previous.Earlier) != 0 {
@@ -194,7 +196,7 @@ func (d *Driver) reinstall(ctx context.Context, spec driver.Spec, keep bool, obj
 			}
 		}
 		if changed {
-			if err := before(removingOriginal); err != nil {
+			if err := before(removingOriginal, ""); err != nil {
 				return err
 			}
 		}
@@ -208,11 +210,18 @@ func (d *Driver) reinstall(ctx context.Context, spec driver.Spec, keep bool, obj
 			return fmt.Errorf("delete pvc: %w", err)
 		}
 	}
-	if err := before(secretResource); err != nil {
+	err := d.writeReplacement(ctx, &spec, before)
+	// A failed checkpoint leaves the previous step authoritative. It is
+	// not a provider rejection and must not settle the replacement.
+	if checkpointErr != nil || err == nil || errors.Is(err, driver.ErrCreateUncertain) {
 		return err
 	}
-	if err := d.ensureSecret(ctx, spec); err != nil {
-		return replacementResult(err)
+	return errors.Join(driver.ErrReplacementRejected, err)
+}
+
+func (d *Driver) writeReplacement(ctx context.Context, spec *driver.Spec, before writeCheckpoint) error {
+	if err := d.ensureSecret(ctx, *spec, before); err != nil {
+		return err
 	}
 	if spec.Previous != nil && len(spec.Previous.Earlier) != 0 {
 		// The successful write has advanced the version or created a new
@@ -225,23 +234,13 @@ func (d *Driver) reinstall(ctx context.Context, spec driver.Spec, keep bool, obj
 		spec.Previous = &next
 	}
 	res := d.resolveResources(spec.Resources)
-	if err := before(volumeResource); err != nil {
+	if err := d.ensurePVC(ctx, *spec, res.DiskGi, before); err != nil {
 		return err
 	}
-	if err := d.ensurePVC(ctx, spec, res.DiskGi); err != nil {
-		return replacementResult(err)
-	}
-	if err := before(""); err != nil {
+	if err := before("", ""); err != nil {
 		return err
 	}
-	return replacementResult(d.ensureDeployment(ctx, spec, res))
-}
-
-func replacementResult(err error) error {
-	if err == nil || errors.Is(err, driver.ErrCreateUncertain) {
-		return err
-	}
-	return errors.Join(driver.ErrReplacementRejected, err)
+	return d.ensureDeployment(ctx, *spec, res)
 }
 
 // An original object can be removed on explicit cancellation, but its

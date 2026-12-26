@@ -30,18 +30,8 @@ func TestCancelDelayedKubernetesWrite(t *testing.T) {
 		{"replace-secret", "secrets", true, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			s, _ := sharedService(t)
+			s, cs := recoveryCluster(t)
 			ctx := t.Context()
-			cs, d := poolCluster("original")
-			s.drv = d
-			s.cfg.Pool.Target = d.Target()
-			if err := s.cfg.Pool.ValidateStore(ctx, s.store); err != nil {
-				t.Fatal(err)
-			}
-			cs.PrependReactor("create", "deployments", func(a ktesting.Action) (bool, runtime.Object, error) {
-				a.(ktesting.CreateAction).GetObject().(*appsv1.Deployment).Status.ReadyReplicas = 1
-				return false, nil, nil
-			})
 			var late runtime.Object
 			var resource schema.GroupVersionResource
 			delay := func() {
@@ -61,9 +51,7 @@ func TestCancelDelayedKubernetesWrite(t *testing.T) {
 			if tc.reinstall {
 				waitSvcRunning(t, s, sb.ID)
 				if tc.resource == "secrets" {
-					if err := cs.CoreV1().Secrets("sandboxes").Delete(ctx, "sbx-"+sb.ID+"-env", metav1.DeleteOptions{}); err != nil {
-						t.Fatal(err)
-					}
+					removeOriginalSecret(t, cs, sb.ID)
 				}
 				delay()
 				if err := s.Reinstall(ctx, sb.ID, tc.keep); err != nil {
@@ -73,7 +61,7 @@ func TestCancelDelayedKubernetesWrite(t *testing.T) {
 			if err := s.Drain(ctx); err != nil || late == nil {
 				t.Fatal("missing timed-out request", err)
 			}
-			peer := New(d, s.store, s.cfg)
+			peer := New(s.drv, s.store, s.cfg)
 			for range 2 {
 				if err := peer.Destroy(ctx, sb.ID); !errors.Is(err, ErrDeleteAwaitingCreate) {
 					t.Errorf("premature deletion acknowledgement: %v", err)
