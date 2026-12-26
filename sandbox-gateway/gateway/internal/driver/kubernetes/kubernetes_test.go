@@ -895,10 +895,10 @@ func TestReinstallWipesPVC(t *testing.T) {
 func TestEnsurePVCAlreadyExists(t *testing.T) {
 	d := testDriver(t)
 	ctx := context.Background()
-	if err := d.ensurePVC(ctx, "p1", 10); err != nil {
+	if err := d.ensurePVC(ctx, driver.Spec{ID: "p1"}, 10); err != nil {
 		t.Fatal(err)
 	}
-	if err := d.ensurePVC(ctx, "p1", 10); err != nil {
+	if err := d.ensurePVC(ctx, driver.Spec{ID: "p1"}, 10); err != nil {
 		t.Fatalf("second ensurePVC: %v", err)
 	}
 }
@@ -915,7 +915,7 @@ func TestEnsurePVCAnnotations(t *testing.T) {
 		},
 	})
 	ctx := context.Background()
-	if err := d.ensurePVC(ctx, "ann1", 10); err != nil {
+	if err := d.ensurePVC(ctx, driver.Spec{ID: "ann1"}, 10); err != nil {
 		t.Fatal(err)
 	}
 	pvc, err := d.cs.CoreV1().PersistentVolumeClaims("sandboxes").Get(ctx, "sbx-ann1-data", metav1.GetOptions{})
@@ -934,7 +934,7 @@ func TestEnsurePVCAnnotations(t *testing.T) {
 	if _, err := d.cs.CoreV1().PersistentVolumeClaims("sandboxes").Update(ctx, pvc, metav1.UpdateOptions{}); err != nil {
 		t.Fatal(err)
 	}
-	if err := d.ensurePVC(ctx, "ann1", 10); err != nil {
+	if err := d.ensurePVC(ctx, driver.Spec{ID: "ann1"}, 10); err != nil {
 		t.Fatal(err)
 	}
 	pvc2, err := d.cs.CoreV1().PersistentVolumeClaims("sandboxes").Get(ctx, "sbx-ann1-data", metav1.GetOptions{})
@@ -1003,5 +1003,27 @@ func TestRuntimeProvisioningCreatesNoService(t *testing.T) {
 	pod, err := d.cs.AppsV1().Deployments("sandboxes").Get(ctx, "sbx-runtime", metav1.GetOptions{})
 	if err != nil || len(pod.Spec.Template.Spec.Containers[0].Ports) != 0 {
 		t.Fatal("published container ports", err)
+	}
+}
+
+func TestReinstallGenerationOnPodTemplate(t *testing.T) {
+	d := testDriver(t)
+	spec := driver.Spec{ID: "guest", Image: "sandbox", ReinstallID: "replacement"}
+	ctx := t.Context()
+	if got, err := d.ReinstallID(ctx, spec.ID); err != nil || got != "" {
+		t.Fatal(got, err)
+	}
+	if err := d.ensureDeployment(ctx, spec, d.resolveResources(spec.Resources)); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := d.ReinstallID(ctx, spec.ID); err != nil || got != spec.ReinstallID {
+		t.Fatal(got, err)
+	}
+	spec.ReinstallID = "other"
+	if err := d.ensureDeployment(ctx, spec, d.resolveResources(spec.Resources)); err == nil {
+		t.Fatal("relabelled existing workload")
+	}
+	if got, err := d.ReinstallID(ctx, spec.ID); err != nil || got != "replacement" {
+		t.Fatal(got, err)
 	}
 }

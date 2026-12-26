@@ -34,7 +34,7 @@ const DeployScene: React.FC<{ copy: Copy }> = ({ copy: t }) => {
       <Window x={100} y={340} w={640} h={610} start={4} exit={S[3]} title={t.file} glow={lit(f, 0, S[1]) * 0.6}>
         <div style={{ padding: "22px 26px", fontFamily: MONO, fontSize: 19, lineHeight: 1.6 }}>
           {t.config.map(([key, value], i) => (
-            <div key={key + i} style={{ display: "flex", gap: 10, padding: "14px 0", borderBottom: `1px dashed ${C.line}`, whiteSpace: "nowrap", overflow: "hidden", ...enter(f, fps, 14 + i * 12) }}>
+            <div key={key + i} style={{ display: "flex", gap: 10, padding: t.config.length > 8 ? "9px 0" : "14px 0", borderBottom: `1px dashed ${C.line}`, whiteSpace: "nowrap", overflow: "hidden", ...enter(f, fps, 14 + i * 12) }}>
               <span style={{ color: C.violetDeep, flex: "none" }}>{key}</span>
               {value && <span style={{ color: C.sub, overflow: "hidden", textOverflow: "ellipsis" }}>{value}</span>}
             </div>
@@ -150,30 +150,36 @@ const kubernetes: Driver = {
   },
 };
 
+const gatewayState = (lang: Lang): Copy["config"] => [
+  ["SBGW_DB_DSN=", "postgres://…/gateway"],
+  ["SBGW_REDIS_URL=", "redis://redis:6379/0"],
+  ["SBGW_STATE_KEY=", lang === "zh" ? "独立随机密钥 · 32 字节 · Base64" : "Unique 32-byte key · Base64"],
+];
+
 const e2b: Driver = {
   zh: {
-    label: "Grasp · E2B 部署", file: "/absolute/private/gateway.e2b.yaml", term: "宿主机 · 仓库根目录", checksTitle: "在目标 provider 上验收",
+    label: "Grasp · E2B 部署", file: "gateway.e2b.yaml + .env", term: "宿主机 · 仓库根目录", checksTitle: "在目标 provider 上验收",
     steps: [
-      ["写好网关配置", "网关 YAML 指向 E2B 的控制 API 和沙箱流量地址，模板按名称登记 templateID 和规格。", "配置"],
+      ["写好网关配置", "配置 E2B 地址和模板。网关使用独立的 PostgreSQL 数据库、Redis 和状态密钥。", "配置"],
       ["构建模板并启动", "从 @sha256 固定的镜像构建模板，探针 guest 核对依赖和空间，结果填回配置后用 compose.e2b.yaml 启动。", "启动"],
       ["两条回连", "Runner 管理 E2B 资源。项目 Runtime 独立回连 Grasp。", "拓扑"],
       ["验收暂停与恢复", "模板探针不替代运行验证：还要实测创建、暂停恢复和各个连接。", "验收"],
     ],
-    config: [["driver:", "e2b"], ["e2b.apiURL:", "https://api.e2b.example.com"], ["e2b.sandboxURL:", "https://sandbox.e2b.example.com"], ["e2b.defaultTemplate:", "standard"], ["e2b.stateDir:", "/data/e2b"], ["templates.standard.templateID:", "实际返回的 ID"], ["cpuCores · memoryMB · diskGi:", "2 · 3072 · 20"]],
+    config: [["driver:", "e2b"], ["e2b.apiURL:", "https://api.e2b.example.com"], ["e2b.sandboxURL:", "https://sandbox.e2b.example.com"], ["e2b.defaultTemplate:", "standard"], ...gatewayState("zh"), ["templates.standard.templateID:", "实际返回的 ID"], ["cpuCores · memoryMB · diskGi:", "2 · 3072 · 20"]],
     commands: [["$ python prepare-template.py \\"], ["    --image …/universal-sandbox@sha256:… \\", "dim"], ["    --alias grasp-production-v1 --name standard", "dim"], ["✓ probe guest · bootstrap · IMAGE_LEVEL · CLIs", "ok"], ["✓ workspaceAvailableBytes ≥ 20 GiB", "ok"], ["→ gatewayTemplates.standard", "dim"], ["$ docker compose --env-file … \\"], ["    -f compose.e2b.yaml up -d --build", "dim"], ["✓ Runner connected", "ok"], ["$ docker compose … exec -T server … setup-code"]],
     topo: [{ icon: "browser", title: "浏览器", sub: "/preview/… 路径代理" }, { icon: "", logo: "grasp", title: "Grasp", sub: "host 网络 · 同一宿主" }, { icon: "gateway", title: "E2B Runner", sub: "WSS · 恢复记录" }, { icon: "cube", title: "E2B guest", sub: "模板 · 暂停 / 恢复" }],
     links: ["HTTPS", "WSS", "envd · traffic token"],
     checks: ["创建 guest", "暂停后恢复原 guest", "SSH 与文件", "Agent 与 MCP 往返成功", "IDE 与应用预览", "CDP 与 noVNC"],
   },
   en: {
-    label: "Grasp · E2B deployment", file: "/absolute/private/gateway.e2b.yaml", term: "Host · repository root", checksTitle: "Check on the target provider",
+    label: "Grasp · E2B deployment", file: "gateway.e2b.yaml + .env", term: "Host · repository root", checksTitle: "Check on the target provider",
     steps: [
-      ["Write the gateway config", "The gateway YAML points at E2B's control API and sandbox traffic address and lists templates by name.", "Config"],
+      ["Write the gateway config", "Set E2B endpoints and templates. Provide a dedicated PostgreSQL database, Redis and a separate state key.", "Config"],
       ["Build the template and start", "Build from an @sha256-pinned image; a probe guest checks dependencies and space, then start with compose.e2b.yaml.", "Start"],
       ["Outbound links", "The Runner manages E2B resources. Each project Runtime connects to Grasp separately.", "Topology"],
       ["Accept pause and resume", "The template probe is not a run check: also test create, pause and resume, and every connection.", "Accept"],
     ],
-    config: [["driver:", "e2b"], ["e2b.apiURL:", "https://api.e2b.example.com"], ["e2b.sandboxURL:", "https://sandbox.e2b.example.com"], ["e2b.defaultTemplate:", "standard"], ["e2b.stateDir:", "/data/e2b"], ["templates.standard.templateID:", "ID from the build"], ["cpuCores · memoryMB · diskGi:", "2 · 3072 · 20"]],
+    config: [["driver:", "e2b"], ["e2b.apiURL:", "https://api.e2b.example.com"], ["e2b.sandboxURL:", "https://sandbox.e2b.example.com"], ["e2b.defaultTemplate:", "standard"], ...gatewayState("en"), ["templates.standard.templateID:", "ID from the build"], ["cpuCores · memoryMB · diskGi:", "2 · 3072 · 20"]],
     commands: [["$ python prepare-template.py \\"], ["    --image …/universal-sandbox@sha256:… \\", "dim"], ["    --alias grasp-production-v1 --name standard", "dim"], ["✓ probe guest · bootstrap · IMAGE_LEVEL · CLIs", "ok"], ["✓ workspaceAvailableBytes ≥ 20 GiB", "ok"], ["→ gatewayTemplates.standard", "dim"], ["$ docker compose --env-file … \\"], ["    -f compose.e2b.yaml up -d --build", "dim"], ["✓ Runner connected", "ok"], ["$ docker compose … exec -T server … setup-code"]],
     topo: [{ icon: "browser", title: "Browser", sub: "/preview/… path proxy" }, { icon: "", logo: "grasp", title: "Grasp", sub: "host network · same host" }, { icon: "gateway", title: "E2B Runner", sub: "WSS · resume records" }, { icon: "cube", title: "E2B guest", sub: "template · pause / resume" }],
     links: ["HTTPS", "WSS", "envd · traffic token"],
@@ -183,28 +189,28 @@ const e2b: Driver = {
 
 const ags: Driver = {
   zh: {
-    label: "Grasp · 接入腾讯云 AGS", file: "/absolute/private/gateway.ags.yaml", term: "构建机 · 仓库根目录", checksTitle: "在 AGS 上验收",
+    label: "Grasp · 接入腾讯云 AGS", file: "gateway.ags.yaml + .env", term: "构建机 · 仓库根目录", checksTitle: "在 AGS 上验收",
     steps: [
-      ["写好网关配置", "沿用 E2B 驱动，设置 dialect: tencent-ags 和地域 apiURL；templateID 填沙箱工具 ID，sandboxURL 留空。", "配置"],
+      ["写好网关配置", "设置 AGS 地域地址和沙箱工具 ID，留空 sandboxURL。网关需要 PostgreSQL、Redis 和独立状态密钥。", "配置"],
       ["构建、预热并发布", "ags.Dockerfile 给环境镜像加上 envd 并推到 TCR；prepare-ags-template.py 预热镜像、创建沙箱工具并探针验证。", "发布"],
       ["Runner 调用 AGS", "Runner 用 AGS API Key 管理沙箱，项目 Runtime 主动回连 Grasp。", "拓扑"],
       ["验收暂停与恢复", "探针不替代运行验证：在 Grasp 里实测创建、暂停恢复和各个连接。", "验收"],
     ],
-    config: [["driver:", "e2b"], ["e2b.dialect:", "tencent-ags"], ["e2b.apiURL:", "https://api.ap-guangzhou.tencentags.com"], ["e2b.stateDir:", "/data/e2b"], ["templates.standard.templateID:", "sdt-xxxxxxxx"], ["cpuCores · memoryMB · diskGi:", "4 · 8192 · 19"], ["E2B_API_KEY=", "•••••••• AGS API Key"]],
+    config: [["driver:", "e2b"], ["e2b.dialect:", "tencent-ags"], ["e2b.apiURL:", "https://api.ap-guangzhou.tencentags.com"], ...gatewayState("zh"), ["templates.standard.templateID:", "sdt-xxxxxxxx"], ["cpuCores · memoryMB · diskGi:", "4 · 8192 · 19"], ["E2B_API_KEY=", "•••••••• AGS API Key"]],
     commands: [["$ docker build -f ags.Dockerfile -t …/grasp-ags:v1 ."], ["$ docker push …/grasp-ags:v1"], ["$ python prepare-ags-template.py \\"], ["    --image …:v1@sha256:… --registry-type enterprise", "dim"], ["✓ precache · digest matches", "ok"], ["✓ sandbox tool sdt-… ACTIVE", "ok"], ["✓ probe · envd 0.5.14 · 19.6 GiB free", "ok"], ["→ gatewayE2B · gatewayTemplates", "dim"], ["$ docker compose … -f compose.e2b.yaml up -d"], ["✓ Runner connected", "ok"]],
     topo: [{ icon: "", logo: "grasp", title: "Grasp", sub: "host 网络 · 同一宿主" }, { icon: "gateway", title: "E2B Runner", sub: "dialect: tencent-ags" }, { icon: "chip", title: "AGS 控制 API", sub: "api.<地域>.tencentags.com" }, { icon: "cube", title: "AGS 沙箱", sub: "沙箱工具 · 暂停 / 恢复" }],
     links: ["WSS", "HTTPS · API Key", "创建 · 暂停 · 恢复"],
     checks: ["创建并就绪", "暂停后恢复原沙箱", "SSH 与文件", "Agent 与 MCP 往返成功", "IDE 与应用预览", "CDP、noVNC 与桌面 MCP"],
   },
   en: {
-    label: "Grasp · Tencent Cloud AGS", file: "/absolute/private/gateway.ags.yaml", term: "Build host · repository root", checksTitle: "Check on AGS",
+    label: "Grasp · Tencent Cloud AGS", file: "gateway.ags.yaml + .env", term: "Build host · repository root", checksTitle: "Check on AGS",
     steps: [
-      ["Write the gateway config", "Keep the E2B driver with dialect: tencent-ags and the regional apiURL; templateID is the sandbox tool ID.", "Config"],
+      ["Write the gateway config", "Use the AGS region and sandbox tool ID. Provide PostgreSQL, Redis and a separate gateway state key.", "Config"],
       ["Build, precache and publish", "ags.Dockerfile adds envd and pushes to TCR; prepare-ags-template.py precaches, creates the sandbox tool and probes it.", "Publish"],
       ["Runner calls AGS", "The Runner manages AGS resources with its API key. The Runtime connects to Grasp.", "Topology"],
       ["Accept pause and resume", "The probe is not a run check: test create, pause and resume, and every connection in Grasp.", "Accept"],
     ],
-    config: [["driver:", "e2b"], ["e2b.dialect:", "tencent-ags"], ["e2b.apiURL:", "https://api.ap-guangzhou.tencentags.com"], ["e2b.stateDir:", "/data/e2b"], ["templates.standard.templateID:", "sdt-xxxxxxxx"], ["cpuCores · memoryMB · diskGi:", "4 · 8192 · 19"], ["E2B_API_KEY=", "•••••••• AGS API key"]],
+    config: [["driver:", "e2b"], ["e2b.dialect:", "tencent-ags"], ["e2b.apiURL:", "https://api.ap-guangzhou.tencentags.com"], ...gatewayState("en"), ["templates.standard.templateID:", "sdt-xxxxxxxx"], ["cpuCores · memoryMB · diskGi:", "4 · 8192 · 19"], ["E2B_API_KEY=", "•••••••• AGS API key"]],
     commands: [["$ docker build -f ags.Dockerfile -t …/grasp-ags:v1 ."], ["$ docker push …/grasp-ags:v1"], ["$ python prepare-ags-template.py \\"], ["    --image …:v1@sha256:… --registry-type enterprise", "dim"], ["✓ precache · digest matches", "ok"], ["✓ sandbox tool sdt-… ACTIVE", "ok"], ["✓ probe · envd 0.5.14 · 19.6 GiB free", "ok"], ["→ gatewayE2B · gatewayTemplates", "dim"], ["$ docker compose … -f compose.e2b.yaml up -d"], ["✓ Runner connected", "ok"]],
     topo: [{ icon: "", logo: "grasp", title: "Grasp", sub: "host network · same host" }, { icon: "gateway", title: "E2B Runner", sub: "dialect: tencent-ags" }, { icon: "chip", title: "AGS control API", sub: "api.<region>.tencentags.com" }, { icon: "cube", title: "AGS sandbox", sub: "sandbox tool · pause / resume" }],
     links: ["WSS", "HTTPS · API key", "create · pause · resume"],

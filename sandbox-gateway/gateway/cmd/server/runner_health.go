@@ -44,7 +44,7 @@ func probeRunner(pool string) error {
 	return nil
 }
 
-func healthListener(ctx context.Context, pool string, active *atomic.Int32) error {
+func healthListener(ctx context.Context, pool string, active *atomic.Int32, ready func(context.Context) error) error {
 	path, err := healthPath(pool)
 	if err != nil {
 		return err
@@ -76,7 +76,10 @@ func healthListener(ctx context.Context, pool string, active *atomic.Int32) erro
 			if err != nil {
 				return
 			}
-			if active.Load() > 0 {
+			probe, cancel := context.WithTimeout(ctx, 800*time.Millisecond)
+			ok := active.Load() > 0 && ready(probe) == nil
+			cancel()
+			if ok {
 				_ = c.SetWriteDeadline(time.Now().Add(time.Second))
 				_, _ = c.Write([]byte{1})
 			}

@@ -194,11 +194,11 @@ GitHub 设备码登录（`github.oauth_client_id`，默认空）、Codex 登录�
 | --- | --- | --- | --- |
 | `driver` | `SBGW_DRIVER` | `docker` | `docker` / `kubernetes` / `e2b`；环境变量与文件不能冲突 |
 | `server.finalizeTimeoutSeconds` | `SBGW_FINALIZE_TIMEOUT_SEC` | `1200` | 创建/重装就绪期限 |
-| `database.driver` | `SBGW_DB_DRIVER` | `postgres` | 可显式选择 `mysql` |
-| `database.dsn` | `SBGW_DB_DSN` | `postgresql://grasp_gateway@127.0.0.1:15432/grasp_gateway?sslmode=disable` | MySQL 使用 DSN 或下方分项配置 |
-| `database.host` / `database.port` | `SBGW_DB_HOST` / `SBGW_DB_PORT` | 空 / `0`（连接时用 `3306`） | MySQL 主机和端口 |
-| `database.user` / `database.password` / `database.name` | `SBGW_DB_USER` / `SBGW_DB_PASSWORD` / `SBGW_DB_NAME` | 空 | MySQL 账号及数据库 |
-| `database.params` | — | 空 | MySQL 默认补 `charset=utf8mb4&parseTime=True&loc=Local` |
+| `database.driver` | `SBGW_DB_DRIVER` | `postgres` | Gateway 只支持 PostgreSQL |
+| `database.dsn` | `SBGW_DB_DSN` | 必填 | Gateway 专用数据库 |
+| — | `SBGW_CONTROL_ADDR` | 空 | Kubernetes 和 E2B 的集群内控制地址，留空使用主动连接。Docker 只支持单副本主动连接 |
+| — | `SBGW_REDIS_URL` | 共享模式及 E2B 必填 | Redis 锁和定期任务协调，Docker 须留空 |
+| — | `SBGW_STATE_KEY` | 共享模式及 E2B 必填 | 32 字节随机密钥的 Base64，同池副本须相同 |
 | `auth.apiKeys` | `SBGW_API_KEYS` | 必填 | 每个 Runner 只配置一个独立密钥 |
 | — | `GRASP_RUNNER_ID` | 必填 | Server 上登记的资源池 ID |
 | — | `GRASP_RUNNER_SERVERS` | 必填 | 逗号分隔的 Server HTTPS 地址，每个副本一个地址 |
@@ -254,7 +254,6 @@ driver: e2b
 e2b:
   apiURL: https://api.e2b.example.com
   sandboxURL: https://sandbox.e2b.example.com
-  stateDir: /data/e2b
   templates:
     standard:
       templateID: replace-with-build-result
@@ -287,7 +286,6 @@ e2b:
 | `apiURL` | `SBGW_E2B_API_URL` | 必填，无默认 | 你的 E2B 控制 API；自建填写自建地址，云服务填写 `https://api.e2b.app` |
 | `sandboxURL` | `SBGW_E2B_SANDBOX_URL` | 空 | 自建沙箱代理来源；留空使用 provider 返回的每个沙箱域名，返回为空则报错 |
 | `apiKey` | `SBGW_E2B_API_KEY` | 必填 | E2B API key，建议仅环境变量 |
-| `stateDir` | `SBGW_E2B_STATE_DIR` | 必填，绝对路径且不能为 `/` | 私有连接恢复记录，须持久化 |
 | `bootTimeoutSeconds` | `SBGW_E2B_BOOT_TIMEOUT_SEC` | `600` | guest 启动及私有连接准备期限 |
 | `leaseSeconds` | `SBGW_E2B_LEASE_SEC` | `3600` | 请求的 provider 租约，至少 `30` |
 | `renewIntervalSeconds` | `SBGW_E2B_RENEW_INTERVAL_SEC` | `300` | 必须大于 0 且小于租约一半 |

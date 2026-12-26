@@ -247,6 +247,26 @@ jobs:
           - {name: gateway, dir: sandbox-gateway/gateway, key: gateway}
           - {name: link, dir: sandbox-gateway/link, key: gateway}
           - {name: sandbox, dir: sandbox-gateway/sandbox, key: sandbox}
+    # Empty images skip services for every other race matrix entry.
+    services:
+      redis:
+        image: ${{ matrix.name == 'gateway' && needs.changes.outputs.gateway == 'true' && 'redis:7-alpine' || '' }}
+        ports:
+          - 6379/tcp
+        options: >-
+          --health-cmd="redis-cli ping"
+          --health-interval=5s --health-timeout=5s --health-retries=20
+      postgres:
+        image: ${{ matrix.name == 'gateway' && needs.changes.outputs.gateway == 'true' && 'postgres:16' || '' }}
+        env:
+          POSTGRES_USER: grasp_test
+          POSTGRES_PASSWORD: grasp-test
+          POSTGRES_DB: postgres
+        ports:
+          - 5432/tcp
+        options: >-
+          --health-cmd="pg_isready -h 127.0.0.1 -U grasp_test -d postgres"
+          --health-interval=5s --health-timeout=5s --health-retries=20
     defaults:
       run:
         working-directory: ${{ matrix.dir }}
@@ -263,8 +283,16 @@ jobs:
         env:
           CGO_ENABLED: "1"
           GROUP: ${{ matrix.name }}
+          PG_TEST_PORT: ${{ job.services.postgres.ports['5432'] }}
+          REDIS_TEST_PORT: ${{ job.services.redis.ports['6379'] }}
         run: |
           set -euo pipefail
+          if [[ "$GROUP" == gateway ]]; then
+            # dbtest.Postgres and the shared lifecycle tests skip missing URLs.
+            test -n "$PG_TEST_PORT" && test -n "$REDIS_TEST_PORT" || exit 1
+            export TEST_POSTGRES_DSN="postgres://grasp_test:grasp-test@127.0.0.1:${PG_TEST_PORT}/postgres?sslmode=disable"
+            export TEST_REDIS_URL="redis://127.0.0.1:${REDIS_TEST_PORT}/0"
+          fi
           targets=(./...)
           if [[ "$GROUP" == server-* ]]; then
             # Assign each root package once. New packages default to server-rest.

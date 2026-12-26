@@ -58,7 +58,6 @@ driver: e2b
 e2b:
   apiURL: https://api.e2b.example.com
   sandboxURL: https://sandbox.e2b.example.com
-  stateDir: /data/e2b
   templates:
     standard:
       templateID: replace-with-resolved-template-id
@@ -81,6 +80,8 @@ e2b:
 GRASP_CONFIG=/absolute/private/grasp.yaml
 E2B_GATEWAY_CONFIG=/absolute/private/gateway.e2b.yaml
 E2B_API_KEY=replace-with-provider-key
+SBGW_REDIS_URL=redis://redis.example.internal:6379/0
+SBGW_STATE_KEY=replace-with-base64-encoded-32-byte-key
 GRASP_RUNNER_SECRET=replace-with-random-32-byte-secret
 GRASP_RUNNER_SERVERS=https://grasp.example.com
 GRASP_STORAGE_S3_BUCKET=grasp
@@ -92,6 +93,8 @@ GRASP_SECRETS_KEY=replace-with-stable-encryption-key
 GRASP_PUBLIC_ADVERTISE=https://grasp.example.com
 GRASP_MCP_ADVERTISE=https://grasp-callback.example.com
 ```
+
+先准备一个网关可访问的 Redis 实例。为每个资源池运行一次 `openssl rand -base64 32`，生成独立的 `SBGW_STATE_KEY` 并单独备份。同一资源池的网关副本须共用这把密钥、Redis 地址和 PostgreSQL 数据库。Compose 会为网关注入 `SBGW_DB_DSN`，单独部署时需自行设置。
 
 提前创建 S3 桶。将名为 `sandbox` 和 `gateway` 的 SSH 私钥放在 `GRASP_SSH_SECRETS_DIR`，供各控制器只读挂载。多个控制器使用同一组密钥。
 
@@ -138,7 +141,7 @@ services:
 - `sandbox_backup.keep: 1` 时采用原生内存暂停，恢复时重连原沙箱实例；`keep > 1` 时创建具名内存快照并保留最近 `N` 份。
 - 模型回合结束 10 分钟后，Grasp 会在沙箱实例内部清理页面缓存并整理内存，将空闲内存归还宿主机，且不停止实例。
 - 恢复后 Runtime 会重新连接 Server。请重新打开已断开的终端和预览，重试请求前先核对会话记录。
-- 网关数据卷保存沙箱实例的恢复凭据（目录权限 `0700`，文件权限 `0600`），应视同敏感凭据纳入备份，切勿执行 `docker compose down -v` 删除。
+- 网关将沙箱恢复凭据加密后写入 PostgreSQL。恢复数据库时需要原来的 `SBGW_STATE_KEY`。
 
 更多生命周期细节见[沙箱生命周期](/help/sandbox-lifecycle/)。
 

@@ -40,12 +40,28 @@ func matchesRecord(sb *models.Sandbox, spec driver.Spec) bool {
 		spec.Resources == resources
 }
 
+// Preparation preserves the original spec, including any older unconfirmed
+// generation, until issuing a replacement becomes possible.
+type reinstallPreparation struct {
+	ID             string `json:"id"`
+	PreviousStatus string `json:"previousStatus"`
+}
+
+type savedSpec struct {
+	driver.Spec
+	Preparing *reinstallPreparation `json:"preparing,omitempty"`
+}
+
 func saveSpec(sb *models.Sandbox, spec driver.Spec) error {
+	return saveIntent(sb, spec, nil)
+}
+
+func saveIntent(sb *models.Sandbox, spec driver.Spec, prep *reinstallPreparation) error {
 	if !matchesRecord(sb, spec) {
 		return errInvalidSpec
 	}
 	spec.Env, spec.Labels = nil, nil // These inputs have their own authoritative columns.
-	data, err := json.Marshal(spec)
+	data, err := json.Marshal(savedSpec{Spec: spec, Preparing: prep})
 	if err == nil {
 		sb.SpecJSON = string(data)
 	}
@@ -81,6 +97,9 @@ func loadSpec(sb *models.Sandbox) (driver.Spec, error) {
 }
 
 func (s *SandboxService) specForStart(sb *models.Sandbox) (driver.Spec, error) {
+	if err := s.checkNamespace(sb); err != nil {
+		return driver.Spec{}, err
+	}
 	spec, err := loadSpec(sb)
 	if err != nil {
 		return driver.Spec{}, err

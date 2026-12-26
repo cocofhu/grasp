@@ -12,27 +12,13 @@ import (
 //go:embed testdata/schema/*.json
 var contracts embed.FS
 
-// The gateway owns only two tables. Keep the table definitions and index
+// The shared gateway owns three tables. Keep the table definitions and index
 // definitions in the snapshot, excluding database names and row counters.
 type catalog map[string][]string
 
 func readCatalog(db *gorm.DB) (catalog, error) {
 	var query string
 	switch db.Name() {
-	case "sqlite":
-		query = `SELECT tbl_name AS table_name, sql AS definition
-			FROM sqlite_master WHERE name NOT GLOB 'sqlite_*' AND sql IS NOT NULL`
-	case "mysql":
-		query = `SELECT TABLE_NAME AS table_name, TABLE_TYPE AS definition
-			FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE()
-			UNION ALL
-			SELECT TABLE_NAME, CONCAT_WS(' ', 'column', COLUMN_NAME, COLUMN_TYPE, IS_NULLABLE,
-				COALESCE(COLUMN_DEFAULT, '<null>'), EXTRA)
-			FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE()
-			UNION ALL
-			SELECT TABLE_NAME, CONCAT_WS(' ', 'index', INDEX_NAME, NON_UNIQUE, SEQ_IN_INDEX,
-				COLUMN_NAME, EXPRESSION, SUB_PART, COLLATION)
-			FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE()`
 	case "postgres":
 		query = `SELECT table_name, table_type AS definition
 			FROM information_schema.tables WHERE table_schema = current_schema()

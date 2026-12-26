@@ -15,7 +15,14 @@ func TestRunnerProbeTracksLiveConnections(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 	var active atomic.Int32
-	if err := healthListener(ctx, "id", &active); err != nil {
+	var mismatch atomic.Bool
+	ready := func(context.Context) error {
+		if mismatch.Load() {
+			return context.Canceled
+		}
+		return nil
+	}
+	if err := healthListener(ctx, "id", &active, ready); err != nil {
 		t.Fatal(err)
 	}
 	if err := probeRunner("id"); err == nil {
@@ -25,9 +32,14 @@ func TestRunnerProbeTracksLiveConnections(t *testing.T) {
 	if err := probeRunner("id"); err != nil {
 		t.Fatal(err)
 	}
-	if err := healthListener(ctx, "id", &active); err == nil {
+	if err := healthListener(ctx, "id", &active, ready); err == nil {
 		t.Fatal("duplicate probe")
 	}
+	mismatch.Store(true)
+	if err := probeRunner("id"); err == nil {
+		t.Fatal("mismatched pool is healthy")
+	}
+	mismatch.Store(false)
 	active.Add(-1)
 	if err := probeRunner("id"); err == nil {
 		t.Fatal("formerly connected peer is healthy")

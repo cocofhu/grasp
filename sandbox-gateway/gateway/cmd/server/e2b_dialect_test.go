@@ -2,6 +2,7 @@ package main
 
 import (
 	"io"
+	"sandbox-gateway/internal/cluster"
 	"testing"
 
 	"sandbox-gateway/internal/config"
@@ -19,10 +20,9 @@ func TestBuildDriverPassesE2BDialect(t *testing.T) {
 	cfg.E2B.Dialect = config.E2BDialectTencentAGS
 	cfg.E2B.APIURL = "https://api.ap-guangzhou.tencentags.com"
 	cfg.E2B.APIKey = "synthetic-provider-key"
-	cfg.E2B.StateDir = t.TempDir()
 	cfg.E2B.DefaultTemplate = "standard"
 	cfg.E2B.Templates = map[string]config.E2BTemplateConfig{"standard": {TemplateID: "sdt-example", CPUCores: 4, MemoryMB: 8192, DiskGi: 19}}
-	d, err := buildDriver(cfg, "grasp-installation")
+	d, err := buildDriver(cfg, "grasp-installation", &cluster.Cluster{})
 	if err != nil {
 		t.Fatalf("tencent-ags E2B driver was not constructed: %v", err)
 	}
@@ -30,7 +30,7 @@ func TestBuildDriverPassesE2BDialect(t *testing.T) {
 		_ = closer.Close()
 	}
 	cfg.E2B.Dialect = "unknown"
-	if _, err = buildDriver(cfg, "grasp-installation"); err == nil {
+	if _, err = buildDriver(cfg, "grasp-installation", &cluster.Cluster{}); err == nil {
 		t.Fatal("unknown dialect reached a running driver")
 	}
 }

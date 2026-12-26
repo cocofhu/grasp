@@ -2,7 +2,7 @@ package e2b
 
 import (
 	"encoding/json"
-	"os"
+
 	"reflect"
 	"testing"
 	"time"
@@ -26,10 +26,10 @@ func TestRecoveryStateRejectsPreviousJournal(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(d.statePath(r.ID), data, 0600); err != nil {
+	if _, err := d.opts.Cluster.Write(t.Context(), "e2b/"+r.ID, r.revision, string(data)); err != nil {
 		t.Fatal(err)
 	}
-	if err := d.load(); err == nil {
+	if err := d.load(t.Context(), r.ID); err == nil {
 		t.Fatal("opened a journal from a previous release")
 	}
 }
@@ -41,7 +41,7 @@ func TestRecoveryStateRejectsJournalFromAnotherGateway(t *testing.T) {
 		t.Fatal(err)
 	}
 	d.opts.OwnerID = "another-gateway"
-	if err := d.load(); err == nil || len(d.entries) != 0 {
+	if err := d.load(t.Context(), r.ID); err == nil || len(d.entries) != 0 {
 		t.Fatal("another Gateway's recovery journal was accepted")
 	}
 }
@@ -72,7 +72,7 @@ func TestRecoveryStatePreservesCaptureRestoreAndCleanupAcrossRestart(t *testing.
 			if err := d.save(&r); err != nil {
 				t.Fatal(err)
 			}
-			if err := d.load(); err != nil {
+			if err := d.load(t.Context(), r.ID); err != nil {
 				t.Fatal(err)
 			}
 			got := d.entries[r.ID].record
@@ -129,10 +129,10 @@ func TestRecoveryStateRejectsMalformedReferencesBeforeProviderCalls(t *testing.T
 			if err != nil {
 				t.Fatal(err)
 			}
-			if err := os.WriteFile(d.statePath(r.ID), data, 0600); err != nil {
+			if _, err := d.opts.Cluster.Write(t.Context(), "e2b/"+r.ID, r.revision, string(data)); err != nil {
 				t.Fatal(err)
 			}
-			if err := d.load(); err == nil {
+			if err := d.load(t.Context(), r.ID); err == nil {
 				t.Fatal("unsafe checkpoint/restore reference was accepted")
 			}
 			if len(d.entries) != 0 {

@@ -27,14 +27,14 @@ services:
       SBGW_DB_DRIVER: postgres
       SBGW_DB_DSN: postgresql://grasp_gateway@127.0.0.1:${GRASP_LOCAL_POSTGRES_PORT:-15432}/grasp_gateway?sslmode=disable
       PGPASSWORD: ${GRASP_PG_RUNNER_PASSWORD:-}
-      SBGW_E2B_STATE_DIR: /data/e2b
+      SBGW_STATE_KEY: ${SBGW_STATE_KEY:?Set a base64 encoded 32 byte journal key}
+      SBGW_REDIS_URL: ${SBGW_REDIS_URL:?Set a Redis URL for gateway coordination}
       SBGW_E2B_API_KEY: ${E2B_API_KEY:?Set E2B_API_KEY}
       SBGW_E2B_API_URL: ${E2B_API_URL:-}
       SBGW_E2B_SANDBOX_URL: ${E2B_SANDBOX_URL:-}
       SBGW_E2B_DIALECT: ${E2B_DIALECT:-}
     volumes:
       - ${E2B_GATEWAY_CONFIG:?Set E2B_GATEWAY_CONFIG to the prepared profile YAML}:/etc/sandbox-gateway/config.yaml:ro
-      - e2b-gateway-data:/data
     healthcheck:
       test: ["CMD", "/usr/local/bin/sandbox-gateway", "-healthcheck"]
       interval: 5s
@@ -92,5 +92,4 @@ services:
       - ${GRASP_CONFIG:?Set GRASP_CONFIG to your Grasp YAML}:/etc/grasp/grasp.yaml:ro
     restart: unless-stopped
 volumes:
-  e2b-gateway-data:
   e2b-postgres:

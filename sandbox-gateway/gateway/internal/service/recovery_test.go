@@ -17,7 +17,8 @@ import (
 	"sandbox-gateway/internal/models"
 	"sandbox-gateway/internal/store"
 
-	"github.com/glebarez/sqlite"
+	"sandbox-gateway/internal/dbtest"
+
 	"gorm.io/gorm"
 )
 
@@ -188,7 +189,8 @@ func TestColdResumeDropsExpiredURLConfigAndKeepsRecoveryStateOnCreateFailure(t *
 
 func TestStopDoesNotReleaseWorkloadWhenSaveIntentFails(t *testing.T) {
 	svc, drv, _ := testService(t)
-	db, err := database.OpenWithDialector(sqlite.Open(fmt.Sprintf("file:%s-intent-%d?mode=memory&cache=shared", t.Name(), time.Now().UnixNano())))
+	pg, _ := dbtest.Postgres(t)
+	db, err := database.Open(pg)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -873,4 +875,31 @@ func sameInputs(a, b map[string]string) bool {
 	delete(a, "GRASP_RUNTIME_KEY")
 	delete(b, "GRASP_RUNTIME_KEY")
 	return maps.Equal(a, b)
+}
+
+func TestColdRestoreAfterImageEviction(t *testing.T) {
+	svc, base, st := testService(t)
+	sb, err := svc.Create(t.Context(), CreateRequest{Image: "evicted:test"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitSvcRunning(t, svc, sb.ID)
+	if err = svc.Stop(t.Context(), sb.ID, 1); err != nil {
+		t.Fatal(err)
+	}
+	drv := &pullGateDriver{Driver: base}
+	restarted := New(drv, st, Config{Pool: fixturePool(), Image: "evicted:test", WorkspaceDir: "/root/workspace", FinalizeTimeout: 3 * time.Second, Resources: testResources()})
+	if err = restarted.StartPrepared(t.Context(), sb.ID, driver.StartOptions{RuntimeURL: "http://fresh.invalid/runtime", RuntimeHeaders: "Authorization: Bearer fresh"}); err != nil {
+		t.Fatal(err)
+	}
+	waitSvcRunning(t, restarted, sb.ID)
+	row, err := restarted.Get(sb.ID)
+	if err != nil || row.WorkloadReleased || row.Status != models.StatusRunning {
+		t.Fatalf("restore status was not persisted after the image pull: %v", err)
+	}
+	drv.mu.Lock()
+	defer drv.mu.Unlock()
+	if drv.pulls != 1 {
+		t.Fatalf("got %d image pulls, want one", drv.pulls)
+	}
 }

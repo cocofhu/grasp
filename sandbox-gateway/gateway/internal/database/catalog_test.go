@@ -10,7 +10,6 @@ import (
 	"sandbox-gateway/internal/config"
 	"sandbox-gateway/internal/models"
 
-	"github.com/glebarez/sqlite"
 	"gorm.io/gorm"
 )
 
@@ -35,6 +34,9 @@ func checkSnapshot(t *testing.T, dialect gorm.Dialector) {
 	if err := db.Migrator().CreateTable(&bootstrap{}, &models.Sandbox{}); err != nil {
 		t.Fatal(err)
 	}
+	if err := db.Exec(stateDDL).Error; err != nil {
+		t.Fatal(err)
+	}
 	tables, err := readCatalog(db)
 	if err != nil {
 		t.Fatal(err)
@@ -54,12 +56,4 @@ func checkSnapshot(t *testing.T, dialect gorm.Dialector) {
 	if expected, err := os.ReadFile(path); err != nil || string(expected) != string(snapshot) {
 		t.Fatalf("%s differs from the generated gateway schema: %v\n%s", path, err, snapshot)
 	}
-}
-
-func TestSQLiteSchemaSnapshot(t *testing.T) {
-	checkSnapshot(t, sqlite.Open(filepath.Join(t.TempDir(), "gateway.db")))
-}
-
-func TestMySQLSchemaSnapshot(t *testing.T) {
-	CheckSnapshotForTest(t, mysqlTestDatabase(t))
 }

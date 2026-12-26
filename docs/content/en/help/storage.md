@@ -28,7 +28,7 @@ GRASP_DB_DRIVER=postgres
 GRASP_DB_DSN='postgresql://grasp:PASSWORD@db.example.com:5432/grasp?sslmode=verify-full&connect_timeout=10'
 ```
 
-Configure the gateway database independently (`SBGW_DB_DRIVER`, `SBGW_DB_DSN`). Because Grasp and the gateway define different `sandboxes` table schemas, give each service its own database when sharing one server instance, and grant each account privileges to create tables and indexes and read/write its own schema. For a MySQL gateway, choose either a DSN or separate connection fields. The separate fields require `database.host`, `user`, and `name`, with optional `port` and `password`. The gateway adds `charset=utf8mb4&parseTime=True&loc=Local` when `params` is omitted.
+The sandbox gateway supports **PostgreSQL only**. Set `SBGW_DB_DRIVER=postgres` and point `SBGW_DB_DSN` to a dedicated database per pool. Grasp Server and the gateway can use the same PostgreSQL instance but have different `sandboxes` schemas. Grant each account table and index creation and read/write access to its own database. All E2B gateways and shared Kubernetes deployments also require `SBGW_REDIS_URL` and a stable `SBGW_STATE_KEY` shared by the replicas in that pool.
 
 ## Credential encryption master key {#secrets-key}
 
@@ -114,7 +114,7 @@ Restart Grasp after changing the configuration. Choose an idle test project and 
 | Grasp database | PostgreSQL database `grasp` or the configured external database |
 | S3 | Entire `<prefix>/<tenant>/`, including the installation marker and pending cleanup and usage events |
 | Secrets | `GRASP_SECRETS_KEY`, sandbox SSH key and optional SSH gateway host key |
-| Gateway database | `grasp_gateway` in the Docker example |
+| Gateway database | `grasp_gateway` in the Docker example. Back up `SBGW_STATE_KEY` separately for encrypted deployments. |
 | Deployment configuration | Grasp and gateway YAML files and `.env` |
 
 Pause writes and capture the database, object versions and Runner state at the same recovery point. Restore in isolation and check message history, downloads, Agent revisions and workspace recovery before resuming writes.
