@@ -5,11 +5,11 @@ import (
 	"testing"
 
 	"github.com/cocofhu/grasp/kernel/i18n"
+	conversationmsg "github.com/cocofhu/grasp/plugins/conversation/messages"
 	recordsapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/chatref"
 	messageapi "github.com/cocofhu/grasp/plugins/conversation/records/api/message"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
-	mcpmsg "github.com/cocofhu/grasp/plugins/mcp/messages"
 )
 
 func TestArtifactReferenceMustBelongToThisChatAndContext(t *testing.T) {
@@ -45,7 +45,7 @@ func TestArtifactReferenceLookupHidesStorageErrors(t *testing.T) {
 		if err := db.Migrator().DropTable(table); err != nil {
 			t.Fatal(err)
 		}
-		want := i18n.Text(i18n.EN, mcpmsg.HistoryUnavailable, nil)
+		want := i18n.Text(i18n.EN, conversationmsg.HistoryUnavailable, nil)
 		ref, err := svc.LookupAttached(t.Context(), i18n.EN, sb.SessionID, "ref")
 		if err == nil || err.Error() != want || ref.Target != "" || ref.Read != nil {
 			t.Errorf("lookup without %T: %q, %v", table, ref.Target, err)

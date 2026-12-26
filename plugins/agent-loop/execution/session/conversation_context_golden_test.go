@@ -21,9 +21,9 @@ import (
 	agentloopmsg "github.com/cocofhu/grasp/plugins/agent-loop/messages"
 	"github.com/cocofhu/grasp/plugins/code-hosting/api/gitref"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/chatref"
+	messageapi "github.com/cocofhu/grasp/plugins/conversation/records/api/message"
 	conversationturn "github.com/cocofhu/grasp/plugins/conversation/records/api/turn"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
-	mcp "github.com/cocofhu/grasp/plugins/mcp/host"
 	"github.com/cocofhu/grasp/plugins/storage/blob"
 )
 
@@ -95,7 +95,7 @@ func conversationContextSnapshot(t *testing.T, l i18n.Tag) map[string]string {
 	render("preamble", false)
 	render("preamble_compact", true)
 
-	page, err := svc.ReadConversationHistory(t.Context(), sb.SessionID, mcp.ConversationHistoryRequest{View: "summary", Language: l})
+	page, err := svc.ReadConversationHistory(t.Context(), sb.SessionID, messageapi.ConversationHistoryRequest{View: "summary", Language: l})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -156,7 +156,7 @@ func emptySummary(t *testing.T, l i18n.Tag, title, contextID string) string {
 	if err := db.Model(&conversationschema.Conversation{}).Where("id = ?", sb.SessionID).Updates(map[string]any{"title": title, "context_id": contextID}).Error; err != nil {
 		t.Fatal(err)
 	}
-	page, err := svc.ReadConversationHistory(t.Context(), sb.SessionID, mcp.ConversationHistoryRequest{View: "summary", Language: l})
+	page, err := svc.ReadConversationHistory(t.Context(), sb.SessionID, messageapi.ConversationHistoryRequest{View: "summary", Language: l})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -174,16 +174,16 @@ func conversationTurnTexts(l i18n.Tag) []string {
 func historyToolErrors(t *testing.T, l i18n.Tag, svc *history.Service, db *gorm.DB) []string {
 	t.Helper()
 	var out []string
-	_, err := (&history.Service{}).ReadConversationHistory(t.Context(), "x", mcp.ConversationHistoryRequest{Language: l})
+	_, err := (&history.Service{}).ReadConversationHistory(t.Context(), "x", messageapi.ConversationHistoryRequest{Language: l})
 	out = append(out, err.Error())
 	_, err = chatref.ArtifactRevision(l, chatref.Reference{})
 	out = append(out, err.Error())
 	_, err = plugintest.References(t, db).Read(t.Context(), chatref.ReferenceReadRequest{
 		Reference: chatref.Reference{Kind: chatref.ReferenceKindArtifact, Target: "missing", UserID: "alice", Anchor: "1"},
-		Page:      mcp.ConversationHistoryRequest{Language: l},
+		Page:      messageapi.ConversationHistoryRequest{Language: l},
 	})
 	out = append(out, err.Error())
-	_, err = readAttachedReference(svc, t.Context(), "current-generation", "ref-x", mcp.ConversationHistoryRequest{View: "summary", Language: l})
+	_, err = readAttachedReference(svc, t.Context(), "current-generation", "ref-x", messageapi.ConversationHistoryRequest{View: "summary", Language: l})
 	out = append(out, err.Error())
 	return out
 }

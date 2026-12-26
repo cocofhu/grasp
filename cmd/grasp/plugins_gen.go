@@ -121,6 +121,9 @@ func loadRuntime(host *registry.Host, boot config.Bootstrap, out services) (runt
 		if result.AgentLoop.SessionSource == nil {
 			return fmt.Errorf("agent-loop.Outputs.SessionSource is nil")
 		}
+		if result.AgentLoop.GetHistory == nil {
+			return fmt.Errorf("agent-loop.Outputs.GetHistory is nil")
+		}
 		if result.AgentLoop.Issues == nil {
 			return fmt.Errorf("agent-loop.Outputs.Issues is nil")
 		}
@@ -280,6 +283,7 @@ func loadFeatures(host *registry.Host, boot config.Bootstrap, out services, resu
 			return fmt.Errorf("connect http: %w", err)
 		}
 		tools := result.Mcp.Host.ToolInputs()
+		tools.Conversation.GetHistory = result.AgentLoop.GetHistory
 		tools.Reference.ReadHelp = feature_referenceOut.ReadHelp
 		if err := result.Mcp.Host.InstallTools(tools); err != nil {
 			return err

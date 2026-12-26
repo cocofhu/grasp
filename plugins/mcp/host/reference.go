@@ -13,24 +13,23 @@ type ReferenceReader interface {
 	LookupAttached(context.Context, i18n.Tag, string, string) (chatref.Attached, error)
 }
 
+// SetReferenceReader supplies the lookup shared by read_reference and HTTP downloads.
+func (h *Host) SetReferenceReader(reader ReferenceReader) {
+	h.mu.Lock()
+	h.referenceReader = reader
+	h.mu.Unlock()
+}
+
 // LookupAttached requires a live token for the destination before accessing its history.
 func (h *Host) LookupAttached(ctx context.Context, sessionID, token, refID string) (chatref.Attached, error) {
-	if !h.authorize(sessionID, token) {
-		return chatref.Attached{}, ErrUnauthorized
+	if err := h.RequireSession(sessionID, token); err != nil {
+		return chatref.Attached{}, err
 	}
-	reader := h.referenceReader()
+	h.mu.RLock()
+	reader := h.referenceReader
+	h.mu.RUnlock()
 	if reader == nil {
 		return chatref.Attached{}, errors.New(i18n.Text(i18n.EN, mcpmsg.ToolReferenceUnavailable, nil))
 	}
 	return reader.LookupAttached(ctx, i18n.EN, sessionID, refID)
-}
-
-// referenceReader returns the configured provider when it also reads
-// references; the conversation history service implements both.
-func (h *Host) referenceReader() ReferenceReader {
-	h.mu.RLock()
-	provider := h.conversationHistory
-	h.mu.RUnlock()
-	reader, _ := provider.(ReferenceReader)
-	return reader
 }

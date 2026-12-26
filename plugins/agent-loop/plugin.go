@@ -13,6 +13,7 @@ import (
 	"github.com/cocofhu/grasp/plugins/agent-loop/history"
 	"github.com/cocofhu/grasp/plugins/agent-loop/preview"
 	execution "github.com/cocofhu/grasp/plugins/agent-loop/settings"
+	toolapi "github.com/cocofhu/grasp/plugins/agent/api/tool"
 	agentapi "github.com/cocofhu/grasp/plugins/agent/catalog/api"
 	credential "github.com/cocofhu/grasp/plugins/agent/credentials"
 	"github.com/cocofhu/grasp/plugins/agent/credentials/api/envauth"
@@ -55,6 +56,7 @@ type Outputs struct {
 	StartLogins   func(context.Context)
 	Project       *Project `cap:"agent-loop.project"`
 	SessionSource mcp.SessionSource
+	GetHistory    toolapi.Handler `cap:"agent-loop.get-history"`
 	Issues        *preview.Issues `cap:"agent-loop.issues"`
 }
 
@@ -78,6 +80,7 @@ func Register(env registry.Env, in Inputs) (Outputs, error) {
 	return Outputs{
 		Project:       &Project{in: in, refs: refs, reader: reader, access: access},
 		SessionSource: access.Capabilities,
+		GetHistory:    history.GetHistory(in.MCP.RequireSession, reader.ReadConversationHistory),
 		StartLogins:   func(ctx context.Context) { manager.Start(ctx) },
 		Issues:        preview.NewIssues(in.DB, in.Blobs),
 	}, nil

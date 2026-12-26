@@ -16,7 +16,6 @@ import (
 
 type Host interface {
 	LookupAttached(context.Context, string, string, string) (mcpapi.Attached, error)
-	HistoryRequest(map[string]any) (mcpapi.HistoryRequest, error)
 }
 
 type Inputs struct{ ReadHelp referencemsg.ReadHelp }
@@ -37,8 +36,8 @@ func readReference(host Host) toolapi.Handler {
 		}
 		args := maps.Clone(call.Arguments)
 		delete(args, "ref")
-		req, err := host.HistoryRequest(args)
-		if err != nil {
+		var req mcpapi.HistoryRequest
+		if err := req.ParseToolArguments(args); err != nil {
 			return failure + i18n.Message(i18n.EN, err), true
 		}
 		attached, err := host.LookupAttached(ctx, call.SessionID, call.Token, ref)

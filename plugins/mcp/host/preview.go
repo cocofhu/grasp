@@ -14,6 +14,7 @@ import (
 	"github.com/rs/zerolog/log"
 
 	"github.com/cocofhu/grasp/kernel/i18n"
+	toolapi "github.com/cocofhu/grasp/plugins/agent/api/tool"
 	previewtypes "github.com/cocofhu/grasp/plugins/mcp/api/preview"
 	"github.com/cocofhu/grasp/plugins/mcp/host/internal/previewview"
 	mcpmsg "github.com/cocofhu/grasp/plugins/mcp/messages"
@@ -468,7 +469,7 @@ func (h *Host) setPreviewURL(ctx context.Context, sessionID, rawURL, label strin
 func parsePreviewPort(v any) (int, error) {
 	switch t := v.(type) {
 	case json.Number:
-		return exactJSONInt(t)
+		return toolapi.ExactJSONInt(t)
 	case float64:
 		return int(t), nil
 	case int:

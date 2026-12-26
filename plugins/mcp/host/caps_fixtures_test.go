@@ -3,6 +3,7 @@ package mcp
 import (
 	"context"
 
+	"github.com/cocofhu/grasp/plugins/agent-loop/history"
 	grantsapi "github.com/cocofhu/grasp/plugins/agent/api/grants"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/attachments"
 	toolregistry "github.com/cocofhu/grasp/plugins/mcp/api"
@@ -46,11 +47,19 @@ func (*memoryArtifacts) ArtifactSession(context.Context, string) (string, bool, 
 }
 
 func newToolHost(store toolregistry.ArtifactStore) *Host {
+	return newToolHostWithHistory(store, &conversationHistoryFake{})
+}
+
+func newToolHostWithHistory(store toolregistry.ArtifactStore, reader *conversationHistoryFake) *Host {
 	h := NewTransport()
 	if store != nil {
 		h.BindArtifactStore(store)
 	}
-	if err := h.InstallTools(h.ToolInputs()); err != nil {
+	inputs := h.ToolInputs()
+	if reader != nil {
+		inputs.Conversation.GetHistory = history.GetHistory(h.RequireSession, reader.ReadConversationHistory)
+	}
+	if err := h.InstallTools(inputs); err != nil {
 		panic(err)
 	}
 	return h

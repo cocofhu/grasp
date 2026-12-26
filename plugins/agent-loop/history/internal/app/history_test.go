@@ -21,7 +21,6 @@ import (
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/storage"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/transcript"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
-	mcp "github.com/cocofhu/grasp/plugins/mcp/host"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 	sandboxapi "github.com/cocofhu/grasp/plugins/sandbox/records/api"
 	sandboxschema "github.com/cocofhu/grasp/plugins/sandbox/records/schema"
@@ -65,7 +64,7 @@ func TestConversationHistoryPagesOriginalMessagesWithinSnapshot(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	first, err := svc.ReadConversationHistory(t.Context(), sb.SessionID, mcp.ConversationHistoryRequest{View: "messages", Limit: 2})
+	first, err := svc.ReadConversationHistory(t.Context(), sb.SessionID, messageapi.ConversationHistoryRequest{View: "messages", Limit: 2})
 	// m6 alone fills the page budget; it is never cut.
 	if err != nil || len(first.Messages) != 1 || first.Messages[0].ID != "m6" || !first.HasMore {
 		t.Fatalf("first page: %+v %v", first, err)
@@ -76,11 +75,11 @@ func TestConversationHistoryPagesOriginalMessagesWithinSnapshot(t *testing.T) {
 	if err := db.Create(&conversationschema.ConversationMessage{ID: "m7", SessionID: sb.SessionID, Role: "assistant", Content: "new after snapshot", CreatedAt: at.Add(time.Minute)}).Error; err != nil {
 		t.Fatal(err)
 	}
-	second, err := svc.ReadConversationHistory(t.Context(), sb.SessionID, mcp.ConversationHistoryRequest{View: "messages", Limit: 2, Cursor: first.NextCursor})
+	second, err := svc.ReadConversationHistory(t.Context(), sb.SessionID, messageapi.ConversationHistoryRequest{View: "messages", Limit: 2, Cursor: first.NextCursor})
 	if err != nil || second.HistoryVersion != first.HistoryVersion || len(second.Messages) != 2 || second.Messages[0].ID != "m4" || second.Messages[1].ID != "m5" {
 		t.Fatalf("second page drifted: %+v %v", second, err)
 	}
-	last, err := svc.ReadConversationHistory(t.Context(), sb.SessionID, mcp.ConversationHistoryRequest{View: "summary", Limit: 3, Cursor: second.NextCursor})
+	last, err := svc.ReadConversationHistory(t.Context(), sb.SessionID, messageapi.ConversationHistoryRequest{View: "summary", Limit: 3, Cursor: second.NextCursor})
 	if err != nil || last.HasMore || last.NextCursor != "" || last.Messages[0].ID != "m1" || !strings.Contains(last.Summary, "范围 m1 至 m5") {
 		t.Fatalf("last page: %+v %v", last, err)
 	}
@@ -106,7 +105,7 @@ func TestConversationHistoryPagesFitTheBudget(t *testing.T) {
 		}
 	}
 	seen := map[string]bool{}
-	req := mcp.ConversationHistoryRequest{View: "summary", Limit: 50}
+	req := messageapi.ConversationHistoryRequest{View: "summary", Limit: 50}
 	pages := 0
 	for ; ; pages++ {
 		page, err := svc.ReadConversationHistory(t.Context(), sb.SessionID, req)
@@ -125,7 +124,7 @@ func TestConversationHistoryPagesFitTheBudget(t *testing.T) {
 		if !page.HasMore {
 			break
 		}
-		req = mcp.ConversationHistoryRequest{View: "messages", Limit: 50, Cursor: page.NextCursor}
+		req = messageapi.ConversationHistoryRequest{View: "messages", Limit: 50, Cursor: page.NextCursor}
 	}
 	if len(seen) != 30 || pages > 5 {
 		t.Fatalf("paged %d of 30 messages in %d pages", len(seen), pages+1)
@@ -143,7 +142,7 @@ func TestHistoryRechecksChatBinding(t *testing.T) {
 			if err := tx.Model(&conversationschema.Conversation{}).Where("id = ?", binding.SessionID).Update(field, next).Error; err != nil {
 				t.Fatal(err)
 			}
-			if _, err := svc.ReadConversationHistory(database.WithTx(t.Context(), tx), binding.SessionID, mcp.ConversationHistoryRequest{}); err == nil {
+			if _, err := svc.ReadConversationHistory(database.WithTx(t.Context(), tx), binding.SessionID, messageapi.ConversationHistoryRequest{}); err == nil {
 				t.Fatal("history accepted a stale binding")
 			}
 		})
@@ -152,36 +151,39 @@ func TestHistoryRechecksChatBinding(t *testing.T) {
 
 func TestConversationHistoryRejectsForeignAndStaleScopes(t *testing.T) {
 	svc, db, sb := conversationHistoryFixture(t)
-	if !svc.CanReadConversationHistory(sb.SessionID) || svc.CanReadConversationHistory("other-run") {
+	if _, err := svc.boundSession(t.Context(), sb.SessionID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.boundSession(t.Context(), "other-run"); err == nil {
 		t.Fatal("history discovery crossed a session binding")
 	}
-	if _, err := svc.ReadConversationHistory(t.Context(), "other-run", mcp.ConversationHistoryRequest{}); err == nil {
+	if _, err := svc.ReadConversationHistory(t.Context(), "other-run", messageapi.ConversationHistoryRequest{}); err == nil {
 		t.Fatal("foreign run accepted")
 	}
 	for _, cursor := range []string{"bad", strings.Repeat("x", 4097), base64.RawURLEncoding.EncodeToString([]byte(`{"v":1,"s":"another-thread","h":"m1"}`)), encodeConversationCursor(conversationCursor{Version: 1, SessionID: sb.SessionID, SnapshotID: "missing"})} {
-		if _, err := svc.ReadConversationHistory(t.Context(), sb.SessionID, mcp.ConversationHistoryRequest{Cursor: cursor}); err == nil {
+		if _, err := svc.ReadConversationHistory(t.Context(), sb.SessionID, messageapi.ConversationHistoryRequest{Cursor: cursor}); err == nil {
 			t.Fatal("foreign, malformed or stale cursor accepted")
 		}
 	}
-	for _, req := range []mcp.ConversationHistoryRequest{{View: "unknown"}, {Limit: -1}, {Limit: 51}} {
+	for _, req := range []messageapi.ConversationHistoryRequest{{View: "unknown"}, {Limit: -1}, {Limit: 51}} {
 		if _, err := svc.ReadConversationHistory(t.Context(), sb.SessionID, req); err == nil {
 			t.Fatal("invalid page request accepted")
 		}
 	}
-	empty, err := svc.ReadConversationHistory(t.Context(), sb.SessionID, mcp.ConversationHistoryRequest{})
+	empty, err := svc.ReadConversationHistory(t.Context(), sb.SessionID, messageapi.ConversationHistoryRequest{})
 	if err != nil || len(empty.Messages) != 0 || !strings.Contains(empty.Summary, "尚无历史") {
 		t.Fatalf("empty history: %+v %v", empty, err)
 	}
 	if err := db.Model(&conversationschema.Conversation{}).Where("id = ?", sb.SessionID).Update("sandbox_id", sb.SandboxID+1).Error; err != nil {
 		t.Fatal(err)
 	}
-	if svc.CanReadConversationHistory(sb.SessionID) {
+	if _, err := svc.boundSession(t.Context(), sb.SessionID); err == nil {
 		t.Fatal("stale sandbox can still discover history")
 	}
-	if _, err := svc.ReadConversationHistory(t.Context(), sb.SessionID, mcp.ConversationHistoryRequest{}); err == nil {
+	if _, err := svc.ReadConversationHistory(t.Context(), sb.SessionID, messageapi.ConversationHistoryRequest{}); err == nil {
 		t.Fatal("previous sandbox generation retained history access")
 	}
-	if _, err := New(nil, nil).ReadConversationHistory(t.Context(), sb.SessionID, mcp.ConversationHistoryRequest{}); err == nil {
+	if _, err := New(nil, nil).ReadConversationHistory(t.Context(), sb.SessionID, messageapi.ConversationHistoryRequest{}); err == nil {
 		t.Fatal("unavailable history accepted")
 	}
 }
@@ -320,7 +322,7 @@ func TestHistoryReferenceUsesCallerSnapshotAndHonorsEmptyPin(t *testing.T) {
 		t.Fatal(err)
 	}
 	ref := chatref.Reference{ID: "ref", UserID: target.UserID, Target: target.ID, Kind: chatref.ReferenceKindConversation}
-	req := mcp.ConversationHistoryRequest{View: messageapi.ConversationHistoryViewMessages}
+	req := messageapi.ConversationHistoryRequest{View: messageapi.ConversationHistoryViewMessages}
 	page, err := svc.ReadConversationReference(ctx, active.SessionID, ref, req)
 	if err != nil || len(page.Messages) != 0 {
 		t.Fatalf("empty pin returned later messages: %+v, %v", page, err)

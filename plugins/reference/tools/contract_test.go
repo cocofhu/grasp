@@ -17,10 +17,6 @@ type referenceHost struct {
 	t *testing.T
 }
 
-func (h referenceHost) HistoryRequest(map[string]any) (mcpapi.HistoryRequest, error) {
-	return mcpapi.HistoryRequest{}, nil
-}
-
 func (h referenceHost) LookupAttached(ctx context.Context, session, token, ref string) (mcpapi.Attached, error) {
 	if ctx.Err() != nil || session != "fixture-session" || token != "fixture-scope" || ref != "sample" {
 		h.t.Error("reference invocation lost its scope")

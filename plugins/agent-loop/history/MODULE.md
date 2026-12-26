@@ -16,7 +16,7 @@ None.
 
 ## Public API
 
-[New](module.go) provides the conversation-history, pinned-reference, and artifact-reference methods used by the MCP host. Conversation uses the same module to build context preambles and render pinned user instructions.
+[New](module.go) binds the transcript store to the live session lookup. [GetHistory](tool.go) supplies the Conversation tool with a handler that checks the bearer, parses the [page request](../../conversation/records/api/message/history_request.go) and reads the authorized session. Attached references use a separate lookup. Conversation also uses this module to build context preambles and render pinned user instructions.
 
 ## Allowed dependencies
 
@@ -33,8 +33,8 @@ The live session binding must match the stored conversation, sandbox and Agent. 
 
 ## In-process state
 
-History reads persisted transcripts and current caller scope. The selected Reference provider is bound when the reader is constructed.
+History reads persisted transcripts and current caller scope. The [project](../project.go) connects the selected Reference provider before tool installation. History reads do not require preview startup.
 
 ## Tests
 
-Run `go test ./plugins/agent-loop/history/... ./plugins/http/handlers` from the repository root. The [Conversation context golden tests](../execution/session/conversation_context_golden_test.go) also exercise the shared rendering and attached references.
+Run `go test ./plugins/agent-loop ./plugins/agent-loop/history/... ./plugins/http/handlers` from the repository root. The [Conversation context golden tests](../execution/session/conversation_context_golden_test.go) also exercise the shared rendering and attached references.

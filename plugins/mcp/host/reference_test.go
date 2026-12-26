@@ -23,9 +23,9 @@ type referenceFake struct {
 func (f *referenceFake) LookupAttached(_ context.Context, _ i18n.Tag, sessionID, refID string) (chatref.Attached, error) {
 	f.calls++
 	f.sessionID, f.refID = sessionID, refID
-	return chatref.Attached{Read: func(_ context.Context, req ConversationHistoryRequest) (ConversationHistoryPage, error) {
+	return chatref.Attached{Read: func(_ context.Context, req message.ConversationHistoryRequest) (message.ConversationHistoryPage, error) {
 		f.req = req
-		return ConversationHistoryPage{ConversationID: "other", Ref: refID, Messages: []ConversationHistoryMessage{{ID: "m1", Role: "user", Content: "登录重构要求"}}}, f.err
+		return message.ConversationHistoryPage{ConversationID: "other", Ref: refID, Messages: []message.ConversationHistoryMessage{{ID: "m1", Role: "user", Content: "登录重构要求"}}}, f.err
 	}}, nil
 }
 
@@ -38,7 +38,7 @@ func TestReadReferenceAuthorizesAndValidates(t *testing.T) {
 		t.Fatalf("missing reader must fail: %s", text)
 	}
 	f := &referenceFake{}
-	h.SetConversationHistoryProvider(f)
+	h.SetReferenceReader(f)
 	for _, tc := range []struct {
 		name  string
 		token string
@@ -92,11 +92,10 @@ func TestReadReferenceAlwaysListedForConversation(t *testing.T) {
 		}
 		return false
 	}
-	h.SetConversationHistoryProvider(&conversationHistoryFake{})
 	if listed() {
 		t.Fatal("history-only provider cannot read references")
 	}
-	h.SetConversationHistoryProvider(&referenceFake{})
+	h.SetReferenceReader(&referenceFake{})
 	if !listed() {
 		t.Fatal("read_reference must be listed before the first @")
 	}
@@ -116,17 +115,17 @@ func TestReadReferenceAlwaysListedForConversation(t *testing.T) {
 }
 
 func TestHistoryToolsUseEnglish(t *testing.T) {
-	h := newToolHost(&memStore{})
+	f := &referenceFake{}
+	h := newToolHostWithHistory(&memStore{}, &f.conversationHistoryFake)
 	sessionID := message.IDPrefix + "en"
 	token := grantScope(h, sessionID)
-	f := &referenceFake{}
-	h.SetConversationHistoryProvider(f)
+	h.SetReferenceReader(f)
 	h.SetActiveSession(sessionID, capsHistory)
 	if _, failed := h.runTool(t.Context(), sessionID, token, "get_history", nil); failed || f.req.Language != i18n.EN {
 		t.Fatalf("get_history language = %q", f.req.Language)
 	}
 	if plugintest.Selected("reference") {
-		f.req = ConversationHistoryRequest{}
+		f.req = message.ConversationHistoryRequest{}
 		if _, failed := h.runTool(t.Context(), sessionID, token, "read_reference", map[string]any{"ref": "ref-1"}); failed || f.req.Language != i18n.EN {
 			t.Fatalf("read_reference language = %q", f.req.Language)
 		}
@@ -151,7 +150,6 @@ func TestHistoryToolsUseEnglish(t *testing.T) {
 
 func TestHistoryDiscoveryFollowsGrants(t *testing.T) {
 	h := newToolHost(&memStore{})
-	h.SetConversationHistoryProvider(&conversationHistoryFake{})
 	for _, id := range []string{"bound", "unbound"} {
 		token := grantScope(h, id)
 		if id == "bound" {
@@ -194,13 +192,12 @@ func (r *pinnedArtifactReader) LookupAttached(_ context.Context, l i18n.Tag, ses
 func TestLookupAttachedUsesLiveDestinationAndPinnedRevision(t *testing.T) {
 	h := newToolHost(&memStore{})
 	token := grantScope(h, "destination")
-	h.SetConversationHistoryProvider(&conversationHistoryFake{})
 	if ref, err := h.LookupAttached(t.Context(), "destination", token, "ref-1"); err == nil || ref.Target != "" || ref.Anchor != "" {
 		t.Fatalf("reader without artifact support returned %q, %q, %v", ref.Target, ref.Anchor, err)
 	}
 
 	reader := &pinnedArtifactReader{}
-	h.SetConversationHistoryProvider(reader)
+	h.SetReferenceReader(reader)
 	assertDenied := func(callToken string) {
 		t.Helper()
 		calls := reader.calls
