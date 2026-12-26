@@ -9,6 +9,7 @@ import (
 	"sandbox-gateway/internal/driver"
 	kube "sandbox-gateway/internal/driver/kubernetes"
 	"sandbox-gateway/internal/models"
+	"sandbox-gateway/internal/store"
 
 	"gorm.io/gorm"
 	appsv1 "k8s.io/api/apps/v1"
@@ -19,12 +20,11 @@ import (
 	ktesting "k8s.io/client-go/testing"
 )
 
-func coldReplica(t *testing.T, s *SandboxService, cs *clientfake.Clientset) *SandboxService {
+func recoveryReplica(t *testing.T, s *SandboxService, cs *clientfake.Clientset, st *store.Store) *SandboxService {
 	t.Helper()
 	d := kube.NewFromClient(cs, kube.Options{Namespace: "sandboxes"})
 	cfg := s.cfg
 	cfg.Pool.Target = d.Target()
-	st := replicaStore(t)
 	if err := cfg.Pool.ValidateStore(t.Context(), st); err != nil {
 		t.Fatal(err)
 	}
@@ -124,7 +124,7 @@ func TestColdRestoreCrashAfterWrite(t *testing.T) {
 			if opID == "" || saved.CreateID != opID || saved.PendingResource != tc.pending || saved.PendingUID != tc.uid {
 				t.Errorf("wrong durable intent for %s: resource=%q uid=%q idMatches=%t", tc.resource, saved.PendingResource, saved.PendingUID, saved.CreateID == opID)
 			}
-			peer := coldReplica(t, s, cs)
+			peer := recoveryReplica(t, s, cs, replicaStore(t))
 			peer.ReconcileOnStartup(ctx)
 			row, err := peer.Get(id)
 			if err != nil {
@@ -190,7 +190,7 @@ func TestStaleColdCheckpointFailure(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s.failColdCheckpoint(ctx, previous, "stale-operation")
+	s.failCreateCheckpoint(ctx, previous, "stale-operation")
 	row, err := s.Get(id)
 	if err != nil || row.Status != models.StatusCreating || !row.UpdatedAt.Equal(committed.UpdatedAt) {
 		t.Fatal("old failure settled a newer restore", err)
