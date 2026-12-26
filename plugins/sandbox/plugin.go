@@ -13,7 +13,7 @@ import (
 	"github.com/cocofhu/grasp/plugins/agent/modelconfig/api/modelrouting"
 	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
 	installationapi "github.com/cocofhu/grasp/plugins/identity/installation/api"
-	ledgerapi "github.com/cocofhu/grasp/plugins/identity/usage/api"
+	"github.com/cocofhu/grasp/plugins/identity/usage/api/usageinput"
 	mcp "github.com/cocofhu/grasp/plugins/mcp/host"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 	"github.com/cocofhu/grasp/plugins/sandbox/manager/resident"
@@ -37,7 +37,7 @@ type Inputs struct {
 	Capacity    installationapi.CapacityPolicy
 	Sessions    conversationapi.ProjectSessions
 	BindSandbox func(installationapi.SandboxTuner) `cap:"identity.sandbox-limits"`
-	Usage       ledgerapi.Writer
+	Usage       usageinput.Reporter
 	Catalog     agentapi.RuntimeProfiles `cap:"agent.catalog"`
 	Models      ModelResolver            `cap:"agent"`
 	Credentials *credential.Service      `cap:"agent.credentials"`

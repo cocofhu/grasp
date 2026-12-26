@@ -71,7 +71,7 @@ func TestProjectObserverFindsOnlyTheOriginalTurn(t *testing.T) {
 	execution := &message.ChatExecution{AgentName: row.AgentName, ModelID: "chosen"}
 	var events strings.Builder
 	observe := func(turn string) error {
-		_, _, err := f.sbx.ResumeTurn(gateway.WithExecution(ctx, turn, 2), fixtureBinding(&row), agent, turn, execution, func(raw json.RawMessage) { events.Write(raw) })
+		_, err := f.sbx.ResumeTurn(gateway.WithExecution(ctx, turn, 2), fixtureBinding(&row), agent, turn, execution, func(raw json.RawMessage) { events.Write(raw) })
 		return err
 	}
 	if err := observe(""); err == nil {
@@ -104,14 +104,14 @@ func TestProjectObserverCannotReviveClosedOrStaleChat(t *testing.T) {
 	if err := f.db.Model(&row).Update("tool_token", "replacement").Error; err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := f.sbx.ResumeTurn(gateway.WithExecution(ctx, "known", 2), old, agent, "known", nil, nil); err == nil {
+	if _, err := f.sbx.ResumeTurn(gateway.WithExecution(ctx, "known", 2), old, agent, "known", nil, nil); err == nil {
 		t.Fatal("admitted expired grant")
 	}
 	fresh := f.row(t)
 	if err := f.db.Model(&fresh).Update("status", sessionstate.Closed).Error; err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := f.sbx.ResumeTurn(gateway.WithExecution(ctx, "known", 2), fixtureBinding(&fresh), agent, "known", nil, nil); err == nil {
+	if _, err := f.sbx.ResumeTurn(gateway.WithExecution(ctx, "known", 2), fixtureBinding(&fresh), agent, "known", nil, nil); err == nil {
 		t.Fatal("admitted closed chat")
 	}
 	if f.sbx.SessionClient(row.ID) != nil {
@@ -149,7 +149,7 @@ func TestProjectObserverKeepsAppliedRoute(t *testing.T) {
 			if _, err := f.sbx.BindChat(ctx, applied, agent, "high"); !errors.Is(err, sandboxops.ErrChatSelectionChanged) {
 				t.Fatalf("new prompt must re-resolve its selection: %v", err)
 			}
-			_, _, err := f.sbx.ResumeTurn(gateway.WithExecution(ctx, "known", 2), applied, agent, "known", execution, func(json.RawMessage) {})
+			_, err := f.sbx.ResumeTurn(gateway.WithExecution(ctx, "known", 2), applied, agent, "known", execution, func(json.RawMessage) {})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -182,7 +182,7 @@ func checkIdleObserverReplacement(t *testing.T, disconnected bool) {
 	defer cancel()
 	agent := agentapi.Agent{Name: row.AgentName}
 	observe := func(id string, epoch int64, onEvent func(json.RawMessage)) error {
-		_, _, err := f.sbx.ResumeTurn(gateway.WithExecution(ctx, id, epoch), fixtureBinding(&row), agent, id, nil, onEvent)
+		_, err := f.sbx.ResumeTurn(gateway.WithExecution(ctx, id, epoch), fixtureBinding(&row), agent, id, nil, onEvent)
 		return err
 	}
 	if err := observe("other", 2, nil); err != nil {

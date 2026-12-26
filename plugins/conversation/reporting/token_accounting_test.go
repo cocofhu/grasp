@@ -12,9 +12,9 @@ import (
 	"github.com/cocofhu/grasp/plugins/conversation/api/statstime"
 	"github.com/cocofhu/grasp/plugins/conversation/platformstatus"
 	statusapi "github.com/cocofhu/grasp/plugins/conversation/platformstatus/api"
-	ledgerapi "github.com/cocofhu/grasp/plugins/identity/usage/api"
 	ledgerqueries "github.com/cocofhu/grasp/plugins/identity/usage/api/queries"
 	"github.com/cocofhu/grasp/plugins/identity/usage/api/tokens"
+	"github.com/cocofhu/grasp/plugins/identity/usage/api/usageinput"
 	"github.com/cocofhu/grasp/plugins/identity/usage/ledgertest"
 )
 
@@ -31,8 +31,8 @@ func TestTokenAccountingDistinguishesMissingZeroAndProvisionalReports(t *testing
 	d := testStatus(db)
 	now := time.Date(2026, 8, 12, 12, 0, 0, 0, time.UTC)
 	writer := ledgertest.Writer(db)
-	entry := ledgerapi.Entry{ID: "missing", At: now, Source: ledgerapi.SourceConversation}
-	writer.Record(t.Context(), entry)
+	entry := usageinput.Report{ID: "missing", At: now, Source: tokens.TokenLedgerSourceConversation}
+	writer.Report(t.Context(), entry)
 	assertStatus := func(wantTokens *int64, incomplete bool) {
 		t.Helper()
 		status, err := d.PlatformStatus(context.Background(), statusapi.Query{Timezone: "UTC", Now: now})
@@ -51,19 +51,19 @@ func TestTokenAccountingDistinguishesMissingZeroAndProvisionalReports(t *testing
 		}
 	}
 	assertStatus(nil, true)
-	entry.Usage = &ledgerapi.Usage{}
-	writer.Record(t.Context(), entry)
+	entry.Usage = &tokens.TokenUsage{}
+	writer.Report(t.Context(), entry)
 	zero := int64(0)
 	assertStatus(&zero, false)
 	entry.ID = "provisional"
-	entry.Usage = &ledgerapi.Usage{InputTokens: 7}
+	entry.Usage = &tokens.TokenUsage{InputTokens: 7}
 	entry.Partial = true
-	writer.Record(t.Context(), entry)
+	writer.Report(t.Context(), entry)
 	seven := int64(7)
 	assertStatus(&seven, true)
-	entry.Usage = &ledgerapi.Usage{InputTokens: 19}
+	entry.Usage = &tokens.TokenUsage{InputTokens: 19}
 	entry.Partial = false
-	writer.Record(t.Context(), entry)
+	writer.Report(t.Context(), entry)
 	nineteen := int64(19)
 	assertStatus(&nineteen, false)
 }

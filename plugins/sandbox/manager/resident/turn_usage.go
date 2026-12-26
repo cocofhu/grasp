@@ -1,35 +1,20 @@
 package resident
 
 import (
-	"context"
-
-	ledgerapi "github.com/cocofhu/grasp/plugins/identity/usage/api"
+	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
+	"github.com/cocofhu/grasp/plugins/identity/usage/api/tokens"
 	"github.com/cocofhu/grasp/plugins/identity/usage/api/usageinput"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 )
 
-// recordTurnUsage ledgers one ACP turn of a platform sandbox chat (Conversation,
-// preview visitors). The operation id keeps replays and Codex login
-// retries to one report each; a turn without one is still recorded once.
-// Failed and stopped turns consumed tokens too.
-func recordTurnUsage(ctx context.Context, ledger ledgerapi.Writer, e ledgerapi.Entry, result *gateway.ChatResult, err error) {
-	if result == nil {
-		return
+// A live attempt and its recovered result share the ACP operation ID, even
+// when a different worker observes the final measurement.
+func turnUsage(row conversationapi.ChatBinding, result *gateway.ChatResult, err error) usageinput.Report {
+	return usageinput.Report{
+		ID: result.OpID, At: result.EndedAt,
+		Partial: result.OpID != "" && (result.StopReason == gateway.ACPStopUnset || result.UsagePartial),
+		Source:  tokens.TokenLedgerSourceConversation, Phase: tokens.TokenLedgerPhaseChat, Status: result.UsageStatus(err),
+		SessionID: row.ID, SandboxID: row.SandboxID,
+		Usage: result.Usage, ByModel: result.UsageByModel,
 	}
-	e.ID, e.At = result.OpID, result.EndedAt
-	// Only an identified operation can later be replaced by its final report.
-	e.Partial = result.OpID != "" && (result.StopReason == gateway.ACPStopUnset || result.UsagePartial)
-	e.Status = ledgerapi.Status(result.UsageStatus(err))
-	e.Usage, e.ByModel = usageinput.Measurements(result.Usage, result.UsageByModel)
-	if ledger != nil {
-		ledger.Record(ctx, e)
-	}
-	if result.Usage != nil {
-		result.Usage.LedgerRecorded = true
-	}
-}
-
-// Usage is attributed to a conversation even when several share a project.
-func sandboxChatUsage(sessionID string, sandboxID uint) ledgerapi.Entry {
-	return ledgerapi.Entry{Source: ledgerapi.SourceConversation, Phase: ledgerapi.PhaseChat, SessionID: sessionID, SandboxID: sandboxID}
 }

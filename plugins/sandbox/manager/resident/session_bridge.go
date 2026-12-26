@@ -16,6 +16,7 @@ import (
 	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/message"
 	"github.com/cocofhu/grasp/plugins/identity/usage/api/tokens"
+	"github.com/cocofhu/grasp/plugins/identity/usage/api/usageinput"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 	sandboxops "github.com/cocofhu/grasp/plugins/sandbox/manager"
 	sandboxrecord "github.com/cocofhu/grasp/plugins/sandbox/records/api/record"
@@ -265,7 +266,10 @@ func (s *Service) RunChat(ctx context.Context, row conversationapi.ChatBinding, 
 	send := func() (*gateway.ChatResult, error) {
 		client.WithExecution(execution)
 		result, err := client.ChatStream(ctx, text, images, onEvent)
-		recordTurnUsage(ctx, s.ledger, sandboxChatUsage(row.ID, row.SandboxID), result, err)
+		// Report each attempt before a login retry combines their usage.
+		if result != nil && s.usage != nil {
+			s.usage.Report(ctx, turnUsage(row, result, err))
+		}
 		return result, err
 	}
 	var result *gateway.ChatResult
@@ -276,6 +280,9 @@ func (s *Service) RunChat(ctx context.Context, row conversationapi.ChatBinding, 
 		result, err = send()
 	}
 	usage, byModel, err := chatUsageResult(ctx, client, result, err)
+	if usage != nil && s.usage != nil {
+		usage.LedgerRecorded = true
+	}
 	// A result with an operation ID exists only after the prompt was sent.
 	// Release this connection before observing the same operation again.
 	// An unacknowledged cancel can return context.Canceled or partial output
@@ -289,17 +296,17 @@ func (s *Service) RunChat(ctx context.Context, row conversationapi.ChatBinding, 
 
 // ResumeTurn observes the exact operation submitted before a disconnect.
 // It never provisions a CLI, sends another prompt or retries a login failure.
-func (s *Service) ResumeTurn(ctx context.Context, row conversationapi.ChatBinding, agent agentapi.Agent, turnID string, execution *message.ChatExecution, onEvent func(json.RawMessage)) (*tokens.TokenUsage, tokens.TokenUsageByModel, error) {
+func (s *Service) ResumeTurn(ctx context.Context, row conversationapi.ChatBinding, agent agentapi.Agent, turnID string, execution *message.ChatExecution, onEvent func(json.RawMessage)) (*usageinput.Report, error) {
 	if turnID == "" {
-		return nil, nil, errors.New("missing operation ID")
+		return nil, errors.New("missing operation ID")
 	}
 	operation, epoch := gateway.ExecutionIdentity(ctx)
 	if operation != turnID || epoch <= 0 {
-		return nil, nil, gateway.ErrTurnUnavailable
+		return nil, gateway.ErrTurnUnavailable
 	}
 	b, err := s.reconnectChat(ctx, row, agent, execution, epoch)
 	if err != nil {
-		return nil, nil, errors.Join(gateway.ErrResumePending, err)
+		return nil, errors.Join(gateway.ErrResumePending, err)
 	}
 	defer s.finishChat(b)
 	client := b.client
@@ -308,13 +315,17 @@ func (s *Service) ResumeTurn(ctx context.Context, row conversationapi.ChatBindin
 	if errors.Is(err, gateway.ErrResumePending) || ctx.Err() == nil && !errors.Is(err, gateway.ErrTurnUnavailable) &&
 		(result == nil || result.Interrupted && result.StopReason == gateway.ACPStopUnset) {
 		s.detachSession(row.ID, client)
-		return nil, nil, errors.Join(gateway.ErrResumePending, err)
+		return nil, errors.Join(gateway.ErrResumePending, err)
 	}
 	if err != nil {
 		s.detachSession(row.ID, client)
 	}
-	recordTurnUsage(ctx, s.ledger, sandboxChatUsage(row.ID, row.SandboxID), result, err)
-	return chatUsageResult(ctx, client, result, err)
+	if result == nil {
+		return nil, err
+	}
+	report := turnUsage(row, result, err)
+	report.Usage, report.ByModel, err = chatUsageResult(ctx, client, result, err)
+	return &report, err
 }
 
 // Keep the chat available for cancellation and steering while waiting. Only

@@ -22,6 +22,7 @@ import (
 	turnqueue "github.com/cocofhu/grasp/plugins/conversation/queue"
 	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/chatref"
+	"github.com/cocofhu/grasp/plugins/identity/usage/api/usageinput"
 	mcp "github.com/cocofhu/grasp/plugins/mcp/host"
 	"github.com/cocofhu/grasp/plugins/projects/repositories"
 	sandboxrecords "github.com/cocofhu/grasp/plugins/sandbox/records/api/storage"
@@ -40,6 +41,7 @@ type Inputs struct {
 	DB                  *gorm.DB
 	MCP                 *mcp.Host
 	Blobs               blob.Store
+	Usage               usageinput.Reporter
 	Credentials         *credential.Service `cap:"agent.credentials"`
 	Logins              *runtime.CodexLoginHub
 	Catalog             Catalog `cap:"agent.catalog"`
