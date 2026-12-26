@@ -1,10 +1,9 @@
-// Package handoff runs authenticated workspace and agent handoff tools.
+// Package handoff admits an explicit task to a new Agent session.
 // No tool is given access to the source transcript or to a sandbox client.
 package handoff
 
 import (
 	"context"
-	"crypto/subtle"
 	"encoding/json"
 	"net/http"
 	"strings"
@@ -16,17 +15,13 @@ import (
 	"github.com/cocofhu/grasp/plugins/agent-loop/chatcmd"
 	conversationops "github.com/cocofhu/grasp/plugins/agent-loop/execution"
 	opsapi "github.com/cocofhu/grasp/plugins/agent-loop/execution/api"
-	"github.com/cocofhu/grasp/plugins/agent/api/agenterr"
 	"github.com/cocofhu/grasp/plugins/agent/api/grants"
-	agentapi "github.com/cocofhu/grasp/plugins/agent/catalog/api"
 	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
-	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
 	projectapi "github.com/cocofhu/grasp/plugins/projects/workspaces/api"
 	workspaceapi "github.com/cocofhu/grasp/plugins/projects/workspaces/api/workspace"
 )
 
 type records interface {
-	LoadContext(context.Context, string) (*conversationapi.Session, error)
 	LockWorkspaceAdmission(context.Context, uint) error
 	LockHandoffSource(context.Context, *conversationapi.Session) error
 	CreateSessionWithKey(context.Context, string, *conversationapi.Session) error
@@ -41,31 +36,17 @@ type firstTurnQueue interface {
 
 type publication func(context.Context, string, projectapi.Location, func(context.Context) error) error
 
-// Executor has access only to the operations needed to authorize and create
-// a project workspace or deliver a single explicit handoff.
+// Executor can only start a new session with a single explicit task.
 type Executor struct {
-	Records records
-	Agents  interface {
-		Get(string) (agentapi.Agent, bool)
-	}
-	Projects interface {
+	Records        records
+	Source         func(context.Context, string, string, ...grants.WorkspaceToolKind) (*conversationapi.Session, error)
+	ValidateTarget func(string) error
+	Projects       interface {
 		CreateSpace(context.Context, string, string, projectapi.SpaceInput) (projectapi.Space, error)
 	}
 	Existing func(ctx context.Context, key, user, source, digest string) (*conversationapi.Session, error)
 	Reserve  func(context.Context, string, opsapi.CreateInput, string, *Task) (*conversationapi.Session, error)
 	Notify   func(string)
-}
-
-// Only the source session can supply the owner, project and repository selection.
-type workspaceFields struct {
-	Name   string            `json:"name"`
-	Branch string            `json:"branch,omitempty"`
-	Repos  []projectapi.Pick `json:"repos"`
-}
-
-type toolInput struct {
-	handoffInput
-	Create *workspaceFields
 }
 
 type handoffInput struct {
@@ -85,65 +66,20 @@ type Result struct {
 	TargetSessionID  string                     `json:"targetSessionId,omitempty"`
 }
 
-func invalidWorkspaceTool() error {
-	return apperr.New(http.StatusBadRequest, apperr.InvalidRequestBody, "invalid workspace tool input", nil)
+func (s Executor) source(ctx context.Context, id, token string, isolated bool) (*conversationapi.Session, error) {
+	if isolated {
+		return s.Source(ctx, id, token, grants.WorkspaceToolHandoff, grants.WorkspaceToolCreate)
+	}
+	return s.Source(ctx, id, token, grants.WorkspaceToolHandoff)
 }
 
-func (s Executor) toolSource(ctx context.Context, id, token string, kind grants.WorkspaceToolKind, create bool) (*conversationapi.Session, error) {
-	denied := apperr.New(http.StatusForbidden, apperr.AccessDenied, "workspace tool permission denied", nil)
-	source, err := s.Records.LoadContext(ctx, id)
-	if ctx.Err() != nil {
-		return nil, ctx.Err()
-	}
-	if err != nil || token == "" || subtle.ConstantTimeCompare([]byte(source.ToolToken), []byte(token)) != 1 {
-		return nil, denied
-	}
-	if source.WorkspaceDeleted || source.Status != sessionstate.Running {
-		return nil, conversationops.SessionClosed()
-	}
-	a, ok := s.Agents.Get(source.AgentName)
-	if !ok || !a.Capabilities.HasTool(string(kind)) || (create && !a.Capabilities.HasTool(string(grants.WorkspaceToolCreate))) {
-		return nil, denied
-	}
-	return source, nil
-}
-
-// MCP input property names are case-sensitive, including nested selections.
+// A case-folded property or null can silently change a retry's destination.
 const (
 	requestIDProperty     = "requestId"
 	agentNameProperty     = "agentName"
 	promptProperty        = "prompt"
 	workspaceModeProperty = "workspaceMode"
-	nameProperty          = "name"
-	branchProperty        = "branch"
-	reposProperty         = "repos"
-	repositoryIDProperty  = "repositoryId"
-	baseRefProperty       = "baseRef"
-	requiredProperty      = "required"
 )
-
-// Read exact JSON properties. Struct decoding folds case and treats null
-// like an omitted field, which can change the target checkout on a retry.
-func decodeWorkspaceTool(kind grants.WorkspaceToolKind, args map[string]any) (toolInput, error) {
-	var in toolInput
-	switch kind {
-	case grants.WorkspaceToolCreate:
-		in.Create = &workspaceFields{}
-		if !decodeCreate(&in, args) {
-			return in, invalidWorkspaceTool()
-		}
-	case grants.WorkspaceToolHandoff:
-		if !decodeHandoff(&in.handoffInput, args) {
-			return in, invalidWorkspaceTool()
-		}
-	default:
-		return in, invalidWorkspaceTool()
-	}
-	if len(in.RequestID) > 128 || (in.RequestID != "" && strings.TrimSpace(in.RequestID) == "") {
-		return in, invalidWorkspaceTool()
-	}
-	return in, nil
-}
 
 func decodeHandoff(in *handoffInput, args map[string]any) bool {
 	in.WorkspaceMode = workspaceapi.WorkspaceInherit
@@ -165,81 +101,24 @@ func decodeHandoff(in *handoffInput, args map[string]any) bool {
 			return false
 		}
 	}
-	return (in.WorkspaceMode == workspaceapi.WorkspaceInherit || in.WorkspaceMode == workspaceapi.WorkspaceIsolate) &&
-		strings.TrimSpace(in.AgentName) != "" && strings.TrimSpace(in.Prompt) != "" &&
+	return len(in.RequestID) <= 128 && (in.RequestID == "" || strings.TrimSpace(in.RequestID) != "") &&
+		(in.WorkspaceMode == workspaceapi.WorkspaceInherit || in.WorkspaceMode == workspaceapi.WorkspaceIsolate) &&
+		strings.TrimSpace(in.AgentName) != "" && !strings.ContainsAny(in.AgentName, `/\`) &&
+		strings.TrimSpace(in.Prompt) != "" &&
 		utf8.RuneCountInString(in.Prompt) <= grants.HandoffPromptLimit && chatcmd.Parse(in.Prompt).Name == ""
-}
-
-func decodeCreate(in *toolInput, args map[string]any) bool {
-	for key, value := range args {
-		var ok bool
-		switch key {
-		case requestIDProperty:
-			in.RequestID, ok = value.(string)
-		case nameProperty:
-			in.Create.Name, ok = value.(string)
-		case branchProperty:
-			in.Create.Branch, ok = value.(string)
-		case reposProperty:
-			in.Create.Repos, ok = decodeRepositories(value)
-		}
-		if !ok {
-			return false
-		}
-	}
-	return strings.TrimSpace(in.Create.Name) != ""
-}
-
-func decodeRepositories(raw any) ([]projectapi.Pick, bool) {
-	items, ok := raw.([]any)
-	if !ok || items == nil {
-		return nil, false
-	}
-	// A present empty list means no repositories. Only omission inherits.
-	repos := make([]projectapi.Pick, len(items))
-	for index, item := range items {
-		fields, ok := item.(map[string]any)
-		if !ok || !decodeRepository(&repos[index], fields) {
-			return nil, false
-		}
-	}
-	return repos, true
-}
-
-func decodeRepository(repo *projectapi.Pick, fields map[string]any) bool {
-	for key, value := range fields {
-		var ok bool
-		switch key {
-		case repositoryIDProperty:
-			repo.RepositoryID, ok = value.(string)
-		case baseRefProperty:
-			repo.BaseRef, ok = value.(string)
-		case branchProperty:
-			repo.Branch, ok = value.(string)
-		case requiredProperty:
-			var required bool
-			required, ok = value.(bool)
-			repo.Required = &required
-		}
-		if !ok {
-			return false
-		}
-	}
-	return strings.TrimSpace(repo.RepositoryID) != ""
 }
 
 // Execute returns after checkout or durable turn admission. No delivery
 // path reads the source transcript, waits for a reply, or forwards a result.
-func (s Executor) Execute(ctx context.Context, id, token, name string, args map[string]any) (string, error) {
+func (s Executor) Execute(ctx context.Context, id, token string, args map[string]any) (string, error) {
 	if err := ctx.Err(); err != nil {
 		return "", err
 	}
-	kind := grants.WorkspaceToolKind(name)
-	in, err := decodeWorkspaceTool(kind, args)
-	if err != nil {
-		return "", err
+	var in handoffInput
+	if !decodeHandoff(&in, args) {
+		return "", apperr.New(http.StatusBadRequest, apperr.InvalidRequestBody, "invalid workspace tool input", nil)
 	}
-	source, err := s.toolSource(ctx, id, token, kind, in.Create != nil || in.WorkspaceMode == workspaceapi.WorkspaceIsolate)
+	source, err := s.source(ctx, id, token, in.WorkspaceMode == workspaceapi.WorkspaceIsolate)
 	if err != nil {
 		return "", err
 	}
@@ -253,8 +132,8 @@ func (s Executor) Execute(ctx context.Context, id, token, name string, args map[
 	if in.RequestID == "" {
 		key = "content/" + digest
 	}
-	request := uuid.NewSHA1(uuid.NameSpaceURL, []byte(name+"/"+id+"/"+key)).String()
-	result, err := s.deliver(ctx, source, kind, in, request, digest)
+	request := uuid.NewSHA1(uuid.NameSpaceURL, []byte(grants.ToolAgentHandoff+"/"+id+"/"+key)).String()
+	result, err := s.deliver(ctx, source, in, request, digest)
 	if err != nil {
 		return "", err
 	}
@@ -265,35 +144,30 @@ func (s Executor) Execute(ctx context.Context, id, token, name string, args map[
 	return string(out), err
 }
 
-func (s Executor) deliver(ctx context.Context, source *conversationapi.Session, kind grants.WorkspaceToolKind, in toolInput, request, digest string) (Result, error) {
+func (s Executor) deliver(ctx context.Context, source *conversationapi.Session, in handoffInput, request, digest string) (Result, error) {
 	creationID := "handoff/" + request
 	result := Result{TaskID: source.TaskID, WorkspaceKind: source.WorkspaceKind, SpaceID: source.SpaceID, Ready: true}
 	isolated := in.WorkspaceMode == workspaceapi.WorkspaceIsolate
-	if in.Create != nil || isolated {
-		input := projectapi.SpaceInput{RequestID: request, SourceSpaceID: source.SpaceID}
-		if create := in.Create; create != nil {
-			input.Name, input.Branch, input.Repos = create.Name, create.Branch, create.Repos
-		} else {
-			input.Isolated = true
-			input.Name = in.AgentName
-			// Check an earlier admission before a changed request can create
-			// another checkout or an old replay can recreate a removed one.
-			key, err := conversationops.CreationKey(source.UserID, creationID)
-			if err != nil {
-				return Result{}, err
-			}
-			existing, err := s.Existing(ctx, key, source.UserID, source.ID, digest)
-			if err != nil {
-				return Result{}, err
-			}
-			if existing != nil {
-				return Result{TaskID: existing.TaskID, WorkspaceKind: existing.WorkspaceKind, SpaceID: existing.SpaceID, Ready: true, TargetSessionID: existing.ID}, nil
-			}
-			if _, ok := s.Agents.Get(in.AgentName); !ok {
-				return Result{}, agenterr.NewAgentNotFound(in.AgentName)
-			}
-			input.HandoffDigest = digest
-			input.ReserveSession = func(tx context.Context) error { return s.Records.ReserveCreation(tx, key, digest) }
+	if isolated {
+		// Check the receipt before validating the current catalog or creating
+		// a checkout. A replay must never recreate a removed workspace.
+		key, err := conversationops.CreationKey(source.UserID, creationID)
+		if err != nil {
+			return Result{}, err
+		}
+		existing, err := s.Existing(ctx, key, source.UserID, source.ID, digest)
+		if err != nil {
+			return Result{}, err
+		}
+		if existing != nil {
+			return Result{TaskID: existing.TaskID, WorkspaceKind: existing.WorkspaceKind, SpaceID: existing.SpaceID, Ready: true, TargetSessionID: existing.ID}, nil
+		}
+		if err := s.ValidateTarget(in.AgentName); err != nil {
+			return Result{}, err
+		}
+		input := projectapi.SpaceInput{
+			RequestID: request, SourceSpaceID: source.SpaceID, Isolated: true, Name: in.AgentName,
+			HandoffDigest: digest, ReserveSession: func(tx context.Context) error { return s.Records.ReserveCreation(tx, key, digest) },
 		}
 		space, err := s.Projects.CreateSpace(ctx, source.UserID, source.ProjectID, input)
 		if err != nil {
@@ -301,7 +175,7 @@ func (s Executor) deliver(ctx context.Context, source *conversationapi.Session, 
 		}
 		result.TaskID, result.WorkspaceKind = space.TaskID, space.Kind
 		result.SpaceID, result.Ready = space.ID, space.Ready
-		if kind == grants.WorkspaceToolCreate || !space.Ready {
+		if !space.Ready {
 			result.NestedRepository = space.NestedRepositoryPath()
 			return result, nil
 		}

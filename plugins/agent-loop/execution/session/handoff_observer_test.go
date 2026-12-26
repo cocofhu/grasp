@@ -92,7 +92,7 @@ func checkStartupHandoff(t *testing.T, exited bool) {
 	defer release()
 	s.SetProjects(s.projects, delay)
 	args := map[string]any{"requestId": "startup", "agentName": src.AgentName, "prompt": "review task"}
-	target := runWorkspaceTool(t, s, src, "agent_handoff", args)
+	target := runWorkspaceTool(t, s.AgentHandoff, src, args)
 	id := target.TargetSessionID
 	waitFor(t, "paused at send", func() bool {
 		select {
@@ -120,7 +120,7 @@ func checkStartupHandoff(t *testing.T, exited bool) {
 		if c := env.SessionClient(id); c != nil {
 			c.Close()
 		}
-		retry := runWorkspaceTool(t, other, src, "agent_handoff", args)
+		retry := runWorkspaceTool(t, other.AgentHandoff, src, args)
 		rows, err := other.Messages(id, src.UserID)
 		if err != nil || len(rows) != 2 || sends.Load() != 1 || rows[1].Content != "completed" ||
 			rows[1].Status != messageapi.ConversationMessageStatusOK || retry.TargetSessionID != id {

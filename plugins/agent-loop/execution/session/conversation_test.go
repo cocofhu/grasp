@@ -30,7 +30,6 @@ import (
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/workspaceowner"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 	mcp "github.com/cocofhu/grasp/plugins/mcp/host"
-	"github.com/cocofhu/grasp/plugins/mcp/host/mcptest"
 	"github.com/cocofhu/grasp/plugins/projects/lifecycle"
 	"github.com/cocofhu/grasp/plugins/projects/repositories"
 	repositoryapi "github.com/cocofhu/grasp/plugins/projects/repositories/api"
@@ -133,7 +132,7 @@ func newConversationFixtureWithManager(t *testing.T, acpPort, maxConversation in
 	}); err != nil {
 		t.Fatal(err)
 	}
-	host := mcptest.NewHost()
+	host := mcp.NewTransport()
 	fixture := &conversationFixtureResident{commands: &fg.Commands, resolve: sandboxTestModelResolver}
 	resolveGit := func(id string) (envauth.GitCredentialValue, bool) {
 		if id == "cred-proj" {
@@ -161,7 +160,12 @@ func newConversationFixtureWithManager(t *testing.T, acpPort, maxConversation in
 		Agents: skills, CheckMembership: conversation.authorize,
 	}
 	host.AddScopeSource(bindings.Scope)
-	host.SetWorkspaceTool(conversation.WorkspaceTools().Execute)
+	tools := host.ToolInputs()
+	tools.Projects.WorkspaceCreate = workspaceCreate(conversation)
+	tools.AgentLoop.AgentHandoff = conversation.AgentHandoff
+	if err := host.InstallTools(tools); err != nil {
+		t.Fatal(err)
+	}
 	plugins := plugintest.UseReferences(t, db, conversation.References)
 	if caps := plugins.Artifacts; caps != nil {
 		conversation.SetDeliveries(caps.Reads)

@@ -168,7 +168,7 @@ func TestFirstDispatchReattachesAfterUnconfirmedCancellation(t *testing.T) {
 	defer bridge.Close()
 	s, source := readySourceAt(t, bridge.Listener.Addr().(*net.TCPAddr).Port)
 	setGrants(t, s, "agent_handoff")
-	id := runWorkspaceTool(t, s, source, "agent_handoff", map[string]any{"agentName": source.AgentName, "prompt": "review"}).TargetSessionID
+	id := runWorkspaceTool(t, s.AgentHandoff, source, map[string]any{"agentName": source.AgentName, "prompt": "review"}).TargetSessionID
 	waitFor(t, "agent running", func() bool { return running.Load() == 1 })
 	if err := s.Cancel(id, source.UserID); err != nil {
 		t.Fatal(err)

@@ -180,6 +180,10 @@ func newHarnessWithInputs(t *testing.T, inputs plugintest.NodeInputs, options ..
 	var artifactStore attachments.Service
 	var h *handlers.Handlers
 	tools := host.ToolInputs()
+	tools.Projects.WorkspaceCreate = func(ctx context.Context, call toolapi.Invocation) (string, bool) {
+		return projects.WorkspaceCreate(ctx, call, conversationSvc)
+	}
+	tools.AgentLoop.AgentHandoff = conversationSvc.AgentHandoff
 	tools.Preview.SetPreview = func(ctx context.Context, call toolapi.Invocation) (string, bool) {
 		svc, _ := h.Preview.(*preview.Service)
 		return svc.SetPreview(ctx, call)
@@ -193,7 +197,6 @@ func newHarnessWithInputs(t *testing.T, inputs plugintest.NodeInputs, options ..
 		t.Fatal(err)
 	}
 	host.AddScopeSource(bindings.Scope)
-	host.SetWorkspaceTool(conversationSvc.WorkspaceTools().Execute)
 	h = &handlers.Handlers{Ping: func(ctx context.Context) error {
 		sqlDB, err := db.DB()
 		if err != nil {

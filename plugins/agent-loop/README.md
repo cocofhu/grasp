@@ -24,7 +24,7 @@
 
 ## 插件提供的操作
 
-[工具绑定](tools/tools.go) 向 MCP 注册 `agent_handoff`。交接时，[接收方](execution/handoff/) 在新会话中执行明确的任务，沿用源工作区或创建独立副本。独立副本还需要 `workspace_create` 授权。[Preview](../preview/tools/tools.go) 独立注册 `set_preview`。
+[工具绑定](tools/tools.go) 通过 `Outputs.AgentHandoff` 接收 `agent_handoff`。[交接模块](execution/handoff/tools.go) 只按助手名新建会话，首条任务随会话一起入队。默认沿用源工作区。创建独立副本还需要 `workspace_create` 授权，交接时先查已有回执，再核对接收助手及其模型配置，最后申请检出。[Preview](../preview/tools/tools.go) 独立注册 `set_preview`。
 
 ## 浏览器与执行接口
 

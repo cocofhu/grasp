@@ -16,9 +16,11 @@ import (
 	conversationopsapi "github.com/cocofhu/grasp/plugins/agent-loop/execution/api"
 	"github.com/cocofhu/grasp/plugins/agent-loop/execution/handoff"
 	grantsapi "github.com/cocofhu/grasp/plugins/agent/api/grants"
+	toolapi "github.com/cocofhu/grasp/plugins/agent/api/tool"
 	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
+	"github.com/cocofhu/grasp/plugins/mcp/host/mcptest"
 	projectscodes "github.com/cocofhu/grasp/plugins/projects/api/errcodes"
 	projects "github.com/cocofhu/grasp/plugins/projects/workspaces"
 	projectapi "github.com/cocofhu/grasp/plugins/projects/workspaces/api"
@@ -132,11 +134,17 @@ func (f *partialSpace) Resolve(ctx context.Context, user, project, space string)
 	return f.Service.Resolve(ctx, user, project, space)
 }
 
-func runWorkspaceTool(t *testing.T, s *Service, source *conversationapi.Session, tool string, args map[string]any) handoff.Result {
+func workspaceCreate(s *Service) toolapi.Handler {
+	return func(ctx context.Context, call toolapi.Invocation) (string, bool) {
+		return projects.WorkspaceCreate(ctx, call, s)
+	}
+}
+
+func runWorkspaceTool(t *testing.T, call toolapi.Handler, source *conversationapi.Session, args map[string]any) handoff.Result {
 	t.Helper()
-	out, err := s.WorkspaceTools().Execute(t.Context(), source.ID, source.ToolToken, tool, args)
-	if err != nil {
-		t.Fatal(err)
+	out, failed := call(t.Context(), toolapi.Invocation{SessionID: source.ID, Token: source.ToolToken, Arguments: args})
+	if failed {
+		t.Fatal(out)
 	}
 	var result handoff.Result
 	if err := json.Unmarshal([]byte(out), &result); err != nil {
@@ -175,7 +183,7 @@ func TestHandoffStartsOrdinaryCancellableTurnWithOnlyExplicitPrompt(t *testing.T
 	<-events
 	const prompt = "  Inspect @notes and report the issue.\n"
 	args := map[string]any{"agentName": "reviewer", "prompt": prompt}
-	out := runWorkspaceTool(t, s, source, "agent_handoff", args)
+	out := runWorkspaceTool(t, s.AgentHandoff, source, args)
 	if !out.Ready || out.SpaceID != source.SpaceID || out.TargetSessionID == "" {
 		t.Fatalf("no handoff: %+v", out)
 	}
@@ -199,7 +207,7 @@ func TestHandoffStartsOrdinaryCancellableTurnWithOnlyExplicitPrompt(t *testing.T
 		target.SandboxID != source.SandboxID || target.SpaceID != source.SpaceID {
 		t.Fatal("incorrect target, isolation or location")
 	}
-	if _, err := s.WorkspaceTools().Execute(t.Context(), target.ID, target.ToolToken, "agent_handoff", args); err == nil {
+	if _, err := s.handoff().Execute(t.Context(), target.ID, target.ToolToken, args); err == nil {
 		t.Fatal("target inherited the source tool grants")
 	}
 	if _, err := s.Require(out.TargetSessionID, "bob"); err == nil {
@@ -233,7 +241,7 @@ func TestHandoffConcurrentAndRestartReplay(t *testing.T) {
 	results := make([]string, 8)
 	for i := range results {
 		wg.Go(func() {
-			out, err := s.WorkspaceTools().Execute(t.Context(), source.ID, source.ToolToken, "agent_handoff", args)
+			out, err := s.handoff().Execute(t.Context(), source.ID, source.ToolToken, args)
 			if err != nil {
 				t.Error(err)
 				return
@@ -247,13 +255,13 @@ func TestHandoffConcurrentAndRestartReplay(t *testing.T) {
 			t.Fatalf("non-idempotent dispatch: %+v", results)
 		}
 	}
-	result := runWorkspaceTool(t, s, source, "agent_handoff", args)
+	result := runWorkspaceTool(t, s.AgentHandoff, source, args)
 	waitFor(t, "first handoff settled", s.findQueue(result.TargetSessionID).Idle)
 	restarted := New(s.db, s.sbx, s.agents, s.repositories)
 	restarted.SetProjects(s.projects, s.env)
 	restarted.SetChatterForTest(gate)
 	restarted.RestoreQueuedTurns()
-	if replay := runWorkspaceTool(t, restarted, source, "agent_handoff", args); replay != result {
+	if replay := runWorkspaceTool(t, restarted.AgentHandoff, source, args); replay != result {
 		t.Fatal("restart lost target")
 	}
 	if len(gate.seen()) != 1 || restarted.ActiveCount() != 0 {
@@ -274,7 +282,7 @@ func TestHandoffConcurrentAndRestartReplay(t *testing.T) {
 	if err := restarted.Delete(t.Context(), result.TargetSessionID, source.UserID); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := restarted.WorkspaceTools().Execute(t.Context(), source.ID, source.ToolToken, "agent_handoff", args); err == nil {
+	if _, err := restarted.handoff().Execute(t.Context(), source.ID, source.ToolToken, args); err == nil {
 		t.Fatal("recreated deleted conversation")
 	}
 }
@@ -289,16 +297,16 @@ func TestHandoffRollsBackCreationOnAdmissionFailure(t *testing.T) {
 	}
 	setGrants(t, s, "agent_handoff")
 	args := map[string]any{"requestId": "stable", "agentName": source.AgentName, "prompt": "review"}
-	if _, err := s.WorkspaceTools().Execute(t.Context(), id, source.ToolToken, "agent_handoff", args); err == nil {
+	if _, err := s.handoff().Execute(t.Context(), id, source.ToolToken, args); err == nil {
 		t.Fatal("admission fault ignored")
 	}
 	if n, _ := counts(t, db); n != 1 || gate.count() != 0 {
 		t.Fatalf("failed admission published a target: sessions=%d turns=%d", n, gate.count())
 	}
-	result := runWorkspaceTool(t, s, source, "agent_handoff", args)
+	result := runWorkspaceTool(t, s.AgentHandoff, source, args)
 	waitFor(t, "resumed first turn", s.findQueue(result.TargetSessionID).Idle)
 	args["prompt"] = "changed"
-	if _, err := s.WorkspaceTools().Execute(t.Context(), id, source.ToolToken, "agent_handoff", args); err == nil {
+	if _, err := s.handoff().Execute(t.Context(), id, source.ToolToken, args); err == nil {
 		t.Fatal("changed payload reused the reserved session")
 	}
 	if n, _ := counts(t, db); n != 2 || gate.count() != 1 {
@@ -310,30 +318,29 @@ func TestWorkspaceToolsValidateScopeAndInputBeforeEffects(t *testing.T) {
 	s, source := readySource(t)
 	f := &partialSpace{Service: s.projects, ready: true, calls: map[string]projectapi.SpaceInput{}}
 	s.projects = f
-	deny := func(token, tool string, args map[string]any) {
+	deny := func(token string, tool toolapi.Handler, args map[string]any) {
 		t.Helper()
-		if _, err := s.WorkspaceTools().Execute(t.Context(), source.ID, token, tool, args); err == nil {
-			t.Fatalf("accepted %s %+v", tool, args)
+		if _, failed := tool(t.Context(), toolapi.Invocation{SessionID: source.ID, Token: token, Arguments: args}); !failed {
+			t.Fatalf("accepted %+v", args)
 		}
 	}
 	workspace := map[string]any{"name": "new"}
 	both := map[string]any{"agentName": source.AgentName, "prompt": "review", "workspaceMode": "isolated"}
 	handoff := map[string]any{"agentName": source.AgentName, "prompt": "review"}
 	setGrants(t, s, "agent_handoff")
-	deny(source.ToolToken, "workspace_create", workspace)
-	deny(source.ToolToken, "agent_handoff", both)
+	deny(source.ToolToken, workspaceCreate(s), workspace)
+	deny(source.ToolToken, s.AgentHandoff, both)
 	setGrants(t, s, "workspace_create")
-	deny(source.ToolToken, "agent_handoff", both)
-	deny(source.ToolToken, "agent_handoff", handoff)
+	deny(source.ToolToken, s.AgentHandoff, both)
+	deny(source.ToolToken, s.AgentHandoff, handoff)
 	setGrants(t, s, "workspace_create", "agent_handoff")
-	deny("wrong", "agent_handoff", handoff)
-	deny("", "workspace_create", workspace)
-	deny(source.ToolToken, "unknown", nil)
+	deny("wrong", s.AgentHandoff, handoff)
+	deny("", workspaceCreate(s), workspace)
 	for _, args := range []map[string]any{
 		{}, {"name": " "}, {"name": "new", "parentId": "foreign"}, {"name": "new", "prompt": "hidden"}, {"name": make(chan int)},
 		{"name": "new", "repos": []any{map[string]any{"repositoryId": "id", "url": "other"}}},
 	} {
-		deny(source.ToolToken, "workspace_create", args)
+		deny(source.ToolToken, workspaceCreate(s), args)
 	}
 	for _, args := range []map[string]any{
 		{"agentName": " "}, {"agentName": "missing", "prompt": "review", "workspace": workspace},
@@ -341,7 +348,7 @@ func TestWorkspaceToolsValidateScopeAndInputBeforeEffects(t *testing.T) {
 		{"workspace": map[string]any{"name": "new", "parentId": "other"}},
 		{"workspace": map[string]any{"name": "new", "requestId": "forged"}},
 		{"userId": "bob"}, {"projectId": "foreign"}, {"confirm": true}, {"workspaceProposalId": "obsolete"},
-		{"references": []any{}}, {"images": []any{}}, {"initialModelId": "other"}, {"sourceSessionId": "other"},
+		{"references": []any{}}, {"images": []any{}}, {"initialModelId": "other"}, {"sourceSessionId": "other"}, {"targetSessionId": source.ID}, {"sessionId": source.ID},
 		{"requestId": strings.Repeat("a", 129)}, {"requestId": " "}, {"prompt": ""}, {"prompt": "\t "},
 		{"prompt": strings.Repeat("ø", grantsapi.HandoffPromptLimit+1)}, {"prompt": "/compact"}, {"prompt": "/new"}, {"prompt": "/skill review"},
 	} {
@@ -350,13 +357,13 @@ func TestWorkspaceToolsValidateScopeAndInputBeforeEffects(t *testing.T) {
 				args[key] = value
 			}
 		}
-		deny(source.ToolToken, "agent_handoff", args)
+		deny(source.ToolToken, s.AgentHandoff, args)
 	}
 	if err := s.db.Model(&conversationschema.Conversation{ID: source.ID}).Update("workspace_deleted", true).Error; err != nil {
 		t.Fatal(err)
 	}
-	deny(source.ToolToken, "agent_handoff", handoff)
-	deny(source.ToolToken, "workspace_create", workspace)
+	deny(source.ToolToken, s.AgentHandoff, handoff)
+	deny(source.ToolToken, workspaceCreate(s), workspace)
 	if n, _ := counts(t, s.db); n != 1 || len(f.calls) > 0 || s.ActiveCount() != 0 {
 		t.Fatal("rejected tool had effects")
 	}
@@ -370,11 +377,11 @@ func TestCreateWorkspaceCannotSelectAnExistingHandoffTarget(t *testing.T) {
 	s.projects = f
 	setGrants(t, s, "workspace_create")
 	args := map[string]any{"name": "feature", "repos": []any{}, "requestId": "workspace"}
-	space := runWorkspaceTool(t, s, source, "workspace_create", args)
+	space := runWorkspaceTool(t, workspaceCreate(s), source, args)
 	if !space.Ready || space.TargetSessionID != "" || space.SpaceID != "child" {
 		t.Fatalf("unexpected result %+v", space)
 	}
-	if retry := runWorkspaceTool(t, s, source, "workspace_create", args); retry != space || len(f.calls) != 1 {
+	if retry := runWorkspaceTool(t, workspaceCreate(s), source, args); retry != space || len(f.calls) != 1 {
 		t.Fatal("new workspace after retry")
 	}
 	for key, in := range f.calls {
@@ -388,7 +395,7 @@ func TestCreateWorkspaceCannotSelectAnExistingHandoffTarget(t *testing.T) {
 	setGrants(t, s, "agent_handoff")
 	for _, extra := range []map[string]any{{"spaceId": space.SpaceID}, {"workspaceId": space.SpaceID}, {"workspaceMode": "existing"}, {"workspaceMode": ""}, {"workspaceMode": nil}, {"workspace": map[string]any{"name": "old"}}} {
 		extra["agentName"], extra["prompt"] = source.AgentName, "review"
-		if _, err := s.WorkspaceTools().Execute(t.Context(), source.ID, source.ToolToken, "agent_handoff", extra); err == nil {
+		if _, err := s.handoff().Execute(t.Context(), source.ID, source.ToolToken, extra); err == nil {
 			t.Fatalf("accepted arbitrary target: %+v", extra)
 		}
 	}
@@ -405,13 +412,13 @@ func TestInlineWorkspaceHandoffNeedsReadyCheckoutAndLiveGrants(t *testing.T) {
 	s.projects = f
 	setGrants(t, s, "agent_handoff", "workspace_create")
 	args := map[string]any{"agentName": source.AgentName, "prompt": "review", "requestId": "combined", "workspaceMode": "isolated"}
-	blocked := runWorkspaceTool(t, s, source, "agent_handoff", args)
+	blocked := runWorkspaceTool(t, s.AgentHandoff, source, args)
 	if blocked.Ready || blocked.SpaceID != "child" || blocked.TargetSessionID != "" {
 		t.Fatalf("premature admission %+v", blocked)
 	}
 	f.ready = true
 	f.created = func() { setGrants(t, s, "agent_handoff") }
-	if _, err := s.WorkspaceTools().Execute(t.Context(), source.ID, source.ToolToken, "agent_handoff", args); err == nil {
+	if _, err := s.handoff().Execute(t.Context(), source.ID, source.ToolToken, args); err == nil {
 		t.Fatal("ignored grant revoked during checkout")
 	}
 	if n, _ := counts(t, s.db); n != 1 || gate.count() != 0 {
@@ -419,11 +426,11 @@ func TestInlineWorkspaceHandoffNeedsReadyCheckoutAndLiveGrants(t *testing.T) {
 	}
 	f.created = nil
 	setGrants(t, s, "agent_handoff", "workspace_create")
-	got := runWorkspaceTool(t, s, source, "agent_handoff", args)
+	got := runWorkspaceTool(t, s.AgentHandoff, source, args)
 	if got.TargetSessionID == "" || !got.Ready || got.SpaceID != blocked.SpaceID {
 		t.Fatalf("missing admission %+v", got)
 	}
-	if again := runWorkspaceTool(t, s, source, "agent_handoff", args); again != got {
+	if again := runWorkspaceTool(t, s.AgentHandoff, source, args); again != got {
 		t.Fatal("retry returned another session")
 	}
 	waitFor(t, "combined handoff settled", s.findQueue(got.TargetSessionID).Idle)
@@ -459,7 +466,7 @@ func TestHandoffIndependentControllersShareOneAdmission(t *testing.T) {
 	for index, service := range []*Service{s, peer} {
 		wg.Go(func() {
 			<-start
-			out, err := service.WorkspaceTools().Execute(t.Context(), source.ID, source.ToolToken, "agent_handoff", args)
+			out, err := service.handoff().Execute(t.Context(), source.ID, source.ToolToken, args)
 			if err != nil {
 				t.Error(err)
 			}
@@ -508,33 +515,25 @@ func TestWorkspaceToolsRPC(t *testing.T) {
 	}))
 	call := func(token, name string, args map[string]any, denied bool) handoff.Result {
 		t.Helper()
-		request, err := json.Marshal(map[string]any{"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": map[string]any{"name": name, "arguments": args}})
-		if err != nil {
-			t.Fatal(err)
-		}
-		status, body := host.ServeRPC(source.ID, token, request)
-		var reply struct {
-			Result struct {
-				IsError bool
-				Content []struct{ Text string }
-			}
-		}
-		if status != 200 || json.Unmarshal(body, &reply) != nil || reply.Result.IsError != denied || len(reply.Result.Content) != 1 {
-			t.Fatalf("unexpected RPC response %s", body)
-		}
+		text, failed := mcptest.Call(t, host, name, toolapi.Invocation{SessionID: source.ID, Token: token, Arguments: args})
 		var out handoff.Result
-		if !denied && json.Unmarshal([]byte(reply.Result.Content[0].Text), &out) != nil {
-			t.Fatalf("bad tool response %s", body)
+		if failed != denied || !failed && json.Unmarshal([]byte(text), &out) != nil {
+			t.Fatalf("unexpected %s response %q, failed=%v", name, text, failed)
 		}
 		return out
 	}
-	space := call(source.ToolToken, "workspace_create", map[string]any{"name": "clean", "repos": []any{}}, false)
+	workspace := map[string]any{"name": "clean", "repos": []any{}}
+	space := call(source.ToolToken, "workspace_create", workspace, false)
+	if retry := call(source.ToolToken, "workspace_create", workspace, false); retry != space {
+		t.Fatal("retry changed workspace")
+	}
 	if n, _ := counts(t, db); n != 1 || !space.Ready || space.SpaceID == source.SpaceID || space.TargetSessionID != "" {
 		t.Fatalf("unexpected workspace response %+v", space)
 	}
 	const task = "private request to recipient"
 	args := map[string]any{"workspaceMode": "inherit", "agentName": source.AgentName, "prompt": task}
 	call("foreign", "agent_handoff", args, true)
+	call(source.ToolToken, "unknown", nil, true)
 	if n, _ := counts(t, db); n != 1 {
 		t.Fatal("unauthorized RPC created a conversation")
 	}
@@ -547,7 +546,7 @@ func TestWorkspaceToolsRPC(t *testing.T) {
 		t.Fatalf("wrong RPC execution, sessions=%d turns=%d", n, gate.count())
 	}
 	raw, err := json.Marshal(traces)
-	if err != nil || len(traces) != 4 || strings.Contains(string(raw), task) {
+	if err != nil || len(traces) != 6 || strings.Contains(string(raw), task) {
 		t.Fatal("private handoff task leaked into a source trace or trace missing")
 	}
 }
@@ -573,7 +572,7 @@ func TestDirectHandoffWinsBeforeWorkspaceReservation(t *testing.T) {
 			peer.SetProjects(s.projects, s.env)
 			peer.SetChatterForTest(gate)
 			peer.RestoreQueuedTurns()
-			tool := peer.WorkspaceTools()
+			tool := peer.handoff()
 			if offline {
 				unavailable := projects.New(s.db, nil, nil, nil)
 				t.Cleanup(unavailable.Stop)
@@ -586,12 +585,12 @@ func TestDirectHandoffWinsBeforeWorkspaceReservation(t *testing.T) {
 					t.Fatal(err, seen)
 				}
 				// Let a second controller complete a conflicting request after the first lookup.
-				direct := runWorkspaceTool(t, s, src, "agent_handoff", map[string]any{"requestId": "same", "agentName": src.AgentName, "prompt": "Review here"})
+				direct := runWorkspaceTool(t, s.AgentHandoff, src, map[string]any{"requestId": "same", "agentName": src.AgentName, "prompt": "Review here"})
 				waitFor(t, "direct delivered", s.findQueue(direct.TargetSessionID).Idle)
 				return seen, err
 			}
 			args := map[string]any{"requestId": "same", "agentName": src.AgentName, "prompt": "Review in child", "workspaceMode": "isolated"}
-			result, err := tool.Execute(t.Context(), src.ID, src.ToolToken, "agent_handoff", args)
+			result, err := tool.Execute(t.Context(), src.ID, src.ToolToken, args)
 			list, e := s.projects.List(t.Context(), src.UserID)
 			if e != nil || len(list) != 1 {
 				t.Fatalf("list projects: %v, count %d", e, len(list))
@@ -626,20 +625,20 @@ func TestWorkspaceModeChain(t *testing.T) {
 		return row
 	}
 	isolate := map[string]any{"agentName": "agentA", "requestId": "review", "prompt": "Review", "workspaceMode": "isolated"}
-	b := runWorkspaceTool(t, s, source, "agent_handoff", isolate)
+	b := runWorkspaceTool(t, s.AgentHandoff, source, isolate)
 	if !b.Ready || b.TaskID == "" || b.TaskID != source.TaskID || b.SpaceID == source.SpaceID || b.WorkspaceKind != workspaceapi.WorkspaceIsolated {
 		t.Fatal(b)
 	}
 	reviewer := wait(b.TargetSessionID)
-	if again := runWorkspaceTool(t, s, source, "agent_handoff", isolate); again != b {
+	if again := runWorkspaceTool(t, s.AgentHandoff, source, isolate); again != b {
 		t.Fatal(again, b)
 	}
-	qa := runWorkspaceTool(t, s, reviewer, "agent_handoff", map[string]any{"agentName": "agentA", "prompt": "QA"})
+	qa := runWorkspaceTool(t, s.AgentHandoff, reviewer, map[string]any{"agentName": "agentA", "prompt": "QA"})
 	qaSession := wait(qa.TargetSessionID)
 	if qa.SpaceID != b.SpaceID || qa.WorkspaceKind != b.WorkspaceKind || qaSession.WorkDir != reviewer.WorkDir || qaSession.SandboxID != source.SandboxID {
 		t.Fatal(qa, b)
 	}
-	c := runWorkspaceTool(t, s, reviewer, "agent_handoff", isolate)
+	c := runWorkspaceTool(t, s.AgentHandoff, reviewer, isolate)
 	next := wait(c.TargetSessionID)
 	if next.SpaceID == reviewer.SpaceID || next.SpaceID == source.SpaceID || next.TaskID != source.TaskID || next.WorkspaceKind != workspaceapi.WorkspaceIsolated {
 		t.Fatal(c)
@@ -686,7 +685,7 @@ func TestNestedRepositoryBlocksSessionAndHandoff(t *testing.T) {
 	if app, ok := errors.AsType[*apperr.Error](err); !ok || app.Code != projectscodes.WorkspaceNestedRepository || app.Params["path"] != path {
 		t.Fatalf("missing snapshot error: %v", err)
 	}
-	result := runWorkspaceTool(t, s, source, "agent_handoff", map[string]any{
+	result := runWorkspaceTool(t, s.AgentHandoff, source, map[string]any{
 		"agentName": source.AgentName, "prompt": "review", "workspaceMode": "isolated",
 	})
 	if n, _ := counts(t, s.db); n != 1 || result.Ready || result.TargetSessionID != "" || result.NestedRepository != path {
@@ -701,10 +700,10 @@ func TestHandoffDisconnectBeforeAndAfterAdmission(t *testing.T) {
 	defer chat.release()
 	s.SetChatterForTest(chat)
 	args := map[string]any{"requestId": "stable", "agentName": source.AgentName, "prompt": "review"}
-	executor := s.WorkspaceTools()
+	executor := s.handoff()
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
-	if _, err := executor.Execute(ctx, source.ID, source.ToolToken, "agent_handoff", args); !errors.Is(err, context.Canceled) {
+	if _, err := executor.Execute(ctx, source.ID, source.ToolToken, args); !errors.Is(err, context.Canceled) {
 		t.Fatalf("cancelled request returned %v", err)
 	}
 	if n, _ := counts(t, s.db); n != 1 || chat.count() != 0 {
@@ -716,12 +715,12 @@ func TestHandoffDisconnectBeforeAndAfterAdmission(t *testing.T) {
 	active, disconnect := context.WithCancel(t.Context())
 	defer disconnect()
 	executor.Notify = func(string) { disconnect() }
-	result, err := executor.Execute(active, source.ID, source.ToolToken, "agent_handoff", args)
+	result, err := executor.Execute(active, source.ID, source.ToolToken, args)
 	if err != nil || active.Err() != context.Canceled {
 		t.Fatalf("admission = %q, err = %v, request = %v", result, err, active.Err())
 	}
 	waitFor(t, "admitted handoff", chat.started)
-	retry, err := s.WorkspaceTools().Execute(t.Context(), source.ID, source.ToolToken, "agent_handoff", args)
+	retry, err := s.handoff().Execute(t.Context(), source.ID, source.ToolToken, args)
 	if err != nil || result != retry {
 		t.Fatalf("retry returned %q, %v after %q", retry, err, result)
 	}

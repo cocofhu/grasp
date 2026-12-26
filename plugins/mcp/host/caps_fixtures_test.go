@@ -5,6 +5,7 @@ import (
 
 	"github.com/cocofhu/grasp/plugins/agent-loop/history"
 	grantsapi "github.com/cocofhu/grasp/plugins/agent/api/grants"
+	toolapi "github.com/cocofhu/grasp/plugins/agent/api/tool"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/attachments"
 	toolregistry "github.com/cocofhu/grasp/plugins/mcp/api"
 	"github.com/cocofhu/grasp/plugins/mcp/toolregtest"
@@ -70,6 +71,8 @@ func newToolHostWithProviders(store toolregistry.ArtifactStore, files toolregist
 func newToolHostWithReferences(store toolregistry.ArtifactStore, files toolregistry.ArtifactFiles, reader *conversationHistoryFake, refs *referenceFake) *Host {
 	h := NewTransport()
 	inputs := h.ToolInputs()
+	inputs.Projects.WorkspaceCreate = func(context.Context, toolapi.Invocation) (string, bool) { return grantsapi.ToolWorkspaceCreate, false }
+	inputs.AgentLoop.AgentHandoff = func(context.Context, toolapi.Invocation) (string, bool) { return grantsapi.ToolAgentHandoff, false }
 	if refs != nil {
 		toolregtest.SetReferences(&inputs, refs)
 	}

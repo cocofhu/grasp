@@ -16,6 +16,7 @@ import (
 	feature_page_harness "github.com/cocofhu/grasp/plugins/page-harness"
 	part_page_harness_0_embed "github.com/cocofhu/grasp/plugins/page-harness/parts/embed"
 	pluginPreview "github.com/cocofhu/grasp/plugins/preview"
+	pluginProjects "github.com/cocofhu/grasp/plugins/projects"
 	feature_reference "github.com/cocofhu/grasp/plugins/reference"
 	part_reference_2_artifact "github.com/cocofhu/grasp/plugins/reference/parts/artifact"
 	part_reference_0_conversation "github.com/cocofhu/grasp/plugins/reference/parts/conversation"
@@ -114,6 +115,9 @@ func loadRuntime(host *registry.Host, boot config.Bootstrap, out services) (runt
 		}
 		if result.AgentLoop.LookupAttached == nil {
 			return fmt.Errorf("agent-loop.Outputs.LookupAttached is nil")
+		}
+		if result.AgentLoop.AgentHandoff == nil {
+			return fmt.Errorf("agent-loop.Outputs.AgentHandoff is nil")
 		}
 		if result.AgentLoop.GetHistory == nil {
 			return fmt.Errorf("agent-loop.Outputs.GetHistory is nil")
@@ -308,6 +312,11 @@ func loadFeatures(host *registry.Host, boot config.Bootstrap, out services, resu
 		}); err != nil {
 			return fmt.Errorf("connect agent: %w", err)
 		}
+		if err := out.Projects.Connect(pluginProjects.Bindings{
+			Creator: result.AgentLoop.Project,
+		}); err != nil {
+			return fmt.Errorf("connect projects: %w", err)
+		}
 		if err := result.Mcp.Connect(pluginMcp.Bindings{
 			SessionSource: result.AgentLoop.SessionSource,
 		}); err != nil {
@@ -327,7 +336,9 @@ func loadFeatures(host *registry.Host, boot config.Bootstrap, out services, resu
 			return fmt.Errorf("connect http: %w", err)
 		}
 		tools := result.Mcp.Host.ToolInputs()
+		tools.Projects.WorkspaceCreate = out.Projects.WorkspaceCreate
 		tools.Conversation.GetHistory = result.AgentLoop.GetHistory
+		tools.AgentLoop.AgentHandoff = result.AgentLoop.AgentHandoff
 		tools.Preview.SetPreview = result.Preview.SetPreview
 		tools.Artifact.Store = feature_artifactOut.Service
 		tools.Artifact.Files = feature_artifactOut.Delivery

@@ -119,7 +119,7 @@ func startBlockedHandoff(t *testing.T, s *Service, source *conversationapi.Sessi
 		t.Fatal(err)
 	}
 	args := map[string]any{"agentName": source.AgentName, "prompt": "review"}
-	id := runWorkspaceTool(t, s, source, "agent_handoff", args).TargetSessionID
+	id := runWorkspaceTool(t, s.AgentHandoff, source, args).TargetSessionID
 	queue := s.findQueue(id)
 	if queue == nil {
 		t.Fatal("handoff did not start a queue")
