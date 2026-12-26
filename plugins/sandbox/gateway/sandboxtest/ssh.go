@@ -50,9 +50,12 @@ func StartEchoSSHD(t *testing.T, cfg *ssh.ServerConfig) string {
 
 func serveEchoChannel(ch ssh.Channel, reqs <-chan *ssh.Request) {
 	defer func() { _ = ch.Close() }()
-	const requestExec = "exec"
+	const (
+		requestExec  = "exec"
+		requestShell = "shell"
+	)
 	for req := range reqs {
-		if req.Type == "shell" {
+		if req.Type == requestShell {
 			_ = req.Reply(true, nil)
 			_, _ = io.Copy(ch, ch)
 			return
