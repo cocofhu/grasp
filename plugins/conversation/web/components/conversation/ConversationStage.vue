@@ -1,13 +1,13 @@
 <script setup lang="ts">
 import { defineAsyncComponent } from 'vue'
 import type { Artifact } from '@/plugins/api/shared/types'
-import type { PreviewPort } from '@/plugins/api/transport/apiTypes'
+import type { ArtifactPin, PreviewPort } from '@/plugins/api/transport/apiTypes'
 import { artifactPanel } from '../../lib/chat/conversationPanelRegistry'
 
 const props = defineProps<{
   sessionId: string
   artifacts: Artifact[]
-  previewArtifact?: string | null
+  previewArtifact?: ArtifactPin | null
   registeredPreview?: PreviewPort | null
   sandbox?: { id: number; hasCodeServer?: boolean } | null
   sandboxLoading?: boolean

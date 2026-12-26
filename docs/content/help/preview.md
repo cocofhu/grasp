@@ -21,7 +21,7 @@ keywords: [预览, set_preview, 取点, 标注, 反馈, 远程桌面, noVNC]
 - 登记端口后，沙箱桌面中的浏览器会自动切换至该页面，Agent 亦可通过 `chrome-devtools` MCP 在同一浏览器内自测。
 - 外部 URL 由浏览器直接在 iframe 中打开，平台不做连通探测；跨域站点不支持点选标注。
 
-如需展示静态 HTML 产物而非运行中的服务，Agent 可调用 `set_artifact_preview` 将产物固定展示在预览区。若只需在提问卡片中并排对比若干方案，使用提问卡片的 HTML 示例即可。
+Agent 可调用 `pin_artifact(artifact_id, revision?)` 在产物面板固定当前会话的静态 HTML 文件。指定版本后，文件更新时仍展示该版本。应用预览入口保持不变。若只需在提问卡片中并排对比若干方案，使用提问卡片的 HTML 示例即可。
 
 ## 打开预览 {#open}
 

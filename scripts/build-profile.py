@@ -101,11 +101,11 @@ def verify_binary(binary, product):
             raise ValueError("file delivery transaction linked without artifact")
         if b'table "artifact_versions"\n' in data:
             raise ValueError("unselected artifact schema embedded")
-        if b'"artifact_preview_conversation_unavailable":' in data:
+        if b'"pin_artifact_revision":' in data:
             raise ValueError("artifact tool messages embedded without artifact")
         for method in (
             "RunFileTool", "WriteArtifact", "UploadImageArtifact", "DoctorArtifactSession",
-            "OpenArtifactSource", "PinConversationArtifact", "ConversationEmbedArtifacts",
+            "BindWorkspace", "PinArtifact", "ConversationEmbedArtifacts",
             "EmbeddedArtifacts", "serveArtifactVersion", "CommitDelivery", "ArtifactDelivered",
         ):
             if "." + method in symbols:

@@ -330,7 +330,7 @@
           "upload_file_artifact": "Upload files",
           "send_file": "Send files",
           "send_artifact": "Send artifacts",
-          "set_artifact_preview": "Pin preview",
+          "pin_artifact": "Pin artifact",
           "set_preview": "Register preview",
           "ask_question": "Ask you",
           "ask_form": "Ask for a form",

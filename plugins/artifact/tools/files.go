@@ -20,7 +20,7 @@ const (
 	revisionProperty   = "revision"
 )
 
-type sendArtifactInput struct {
+type artifactInput struct {
 	id      string
 	caption string
 	rev     int // Zero is reserved for an omitted revision (latest).
@@ -28,14 +28,17 @@ type sendArtifactInput struct {
 
 // The wire decoder keeps the number literal so a revision outside the
 // float64 exact range cannot be rounded to a different file version.
-func decodeSendArtifact(args map[string]any) (sendArtifactInput, bool) {
-	var in sendArtifactInput
+func decodeArtifact(args map[string]any, send bool) (artifactInput, bool) {
+	var in artifactInput
 	for key, value := range args {
 		var ok bool
 		switch key {
 		case artifactIDProperty:
 			in.id, ok = value.(string)
 		case captionProperty:
+			if !send {
+				return in, false
+			}
 			in.caption, ok = value.(string)
 		case revisionProperty:
 			switch n := value.(type) {
@@ -105,7 +108,7 @@ func (a artifactActions) fileTool(name toolapi.ToolName) toolapi.Handler {
 				file, err = files.Import(ctx, c.SessionID, in.path, in.name)
 			}
 		case "send_artifact":
-			in, valid := decodeSendArtifact(args)
+			in, valid := decodeArtifact(args, true)
 			if !valid {
 				return "send_artifact requires an artifact_id string and optional positive integer revision and string caption", true
 			}

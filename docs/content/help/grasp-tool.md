@@ -47,6 +47,6 @@ keywords: [MCP, grasp-tool, 工具目录, 产物, 预览, 对话历史, workspac
 ## 预览 {#preview}
 
 - 用 `set_preview(port, label?)` 登记沙箱内正在监听的应用，或用 `set_preview(url, label?)` 登记外部链接。二者只能选一个。
-- 用 `set_artifact_preview(name)` 固定当前会话中的已有产物。
+- 用 `pin_artifact(artifact_id, revision?)` 固定当前会话中的已有产物。先用 `list_artifacts` 查看 ID 和当前版本。省略版本时跟随最新内容，指定版本后即使文件更新也展示该版本。固定产物不会添加消息附件或更改已登记的应用入口。
 
 同一项目内运行多个应用时，请为它们选择不同的监听端口。每个会话保存自己的预览选择。见[应用预览](/help/preview/)。

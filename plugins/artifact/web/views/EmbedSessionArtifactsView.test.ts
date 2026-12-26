@@ -24,7 +24,7 @@ vi.mock('../components/conversation/ReactArtifactStage.vue', () => ({
     name: 'ReactArtifactStage',
     props: {
       artifacts: { type: Array, default: () => [] },
-      previewArtifact: { type: String, default: '' },
+      previewArtifact: { type: Object, default: null },
       hideAppPreview: { type: Boolean, default: false },
       remoteKind: { type: String, default: '' },
       token: { type: String, default: '' },
@@ -38,7 +38,7 @@ vi.mock('../components/conversation/ReactArtifactStage.vue', () => ({
           'data-remote': props.remoteKind,
           'data-token': props.token,
           'data-count': String((props.artifacts as unknown[]).length),
-          'data-pin': String(props.previewArtifact || ''),
+          'data-pin': String(props.previewArtifact?.artifactId || ''),
           'data-names': (props.artifacts as { name?: string }[]).map((a) => a.name).join(','),
         })
     },
@@ -142,7 +142,7 @@ describe('EmbedSessionArtifactsView', () => {
     const stage = w.get('[data-testid="stage-stub"]')
     expect(stage.attributes('data-count')).toBe('3')
     expect(stage.attributes('data-names')).toContain('clarified_requirement.json')
-    expect(stage.attributes('data-pin')).toBe('feedback.project.json')
+    expect(stage.attributes('data-pin')).toBe('fb')
     expect(stage.attributes('data-names')).toContain('feedback')
     w.unmount()
   })
@@ -176,7 +176,7 @@ describe('EmbedSessionArtifactsView', () => {
     await flushPromises()
     const stage = w.get('[data-testid="stage-stub"]')
     expect(stage.attributes('data-count')).toBe('2')
-    expect(stage.attributes('data-pin')).toBe('feedback_index.json')
+    expect(stage.attributes('data-pin')).toBe('idx')
     expect(stage.attributes('data-names')).toContain('feedback.report.json')
     w.unmount()
   })

@@ -12,7 +12,7 @@ describe('graspToolName', () => {
   })
 
   it('prefers the longest Grasp name', () => {
-    expect(graspToolName('mcp__x__set_artifact_preview')).toBe('set_artifact_preview')
+    expect(graspToolName('mcp__x__pin_artifact')).toBe('pin_artifact')
     expect(graspToolName('mcp__x__set_preview')).toBe('set_preview')
   })
 })
@@ -22,6 +22,7 @@ describe('toolMeta', () => {
     expect(toolMeta({ title: 'workspace_create' })).toEqual({ labelKey: 'grasp.workspace_create', kind: 'mcp' })
     expect(toolMeta({ title: 'write_artifact', summary: 'a.md' }).artifact).toBe('a.md')
     expect(toolMeta({ title: 'write_artifact' }).artifact).toBeUndefined()
+    expect(toolMeta({ title: 'pin_artifact', summary: 'demo.html' })).toEqual({ labelKey: 'grasp.pin_artifact', kind: 'artifact' })
     expect(toolMeta({ title: 'set_preview' })).toEqual({ labelKey: 'grasp.set_preview', kind: 'preview', preview: true })
     expect(toolMeta({ title: 'get_history' }).kind).toBe('read')
   })

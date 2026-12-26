@@ -7,8 +7,12 @@ import (
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/attachments"
 )
 
+// ArtifactRef selects a file from the current session and optionally a fixed revision.
+type ArtifactRef = attachments.FileRef
+
 // ArtifactStore is the subset of the bound service used by the selected tools.
 type ArtifactStore interface {
+	PinArtifact(ctx context.Context, sessionID, token string, ref ArtifactRef) error
 	Save(context.Context, string, string, string, string) (string, error)
 	GetRecord(context.Context, string, string) (attachments.Artifact, bool, error)
 	ArtifactSession(context.Context, string) (string, bool, error)
@@ -21,13 +25,12 @@ type ArtifactFiles = attachments.Delivery
 // ArtifactTurn resolves the active conversation at the start of a write.
 type ArtifactTurn func(context.Context, string) (attachments.Turn, error)
 
-// ArtifactAccess is captured per invocation. File delivery and preview are
+// ArtifactAccess is captured per invocation. File delivery is
 // connected after the session transport and the store have been installed.
 type ArtifactAccess struct {
 	Store       ArtifactStore
 	CurrentTurn ArtifactTurn
 	Files       ArtifactFiles
-	Pin         func(ctx context.Context, sessionID, name string) error
 }
 
 // Save pins a conversation write to the originating turn. Restricted

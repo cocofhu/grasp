@@ -34,7 +34,7 @@ const loadErr = ref('')
 let pollTimer: ReturnType<typeof setInterval> | null = null
 let previewAbort: AbortController | null = null
 
-const previewPin = computed(() => artifacts.value[0]?.name || '')
+const previewPin = computed(() => artifacts.value[0] ? { artifactId: artifacts.value[0].id } : null)
 
 function takeHash(): string {
   const hash = window.location.hash

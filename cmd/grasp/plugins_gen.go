@@ -197,6 +197,7 @@ func loadFeatures(host *registry.Host, boot config.Bootstrap, out services, resu
 		feature_artifactIn := feature_artifact.Inputs{
 			DB:               out.Storage.DB,
 			MaxFileBytes:     out.Storage.MaxFileBytes,
+			ArtifactPins:     out.Conversation.ArtifactPins,
 			ArtifactSessions: out.Conversation.ArtifactSessions,
 			LockSession:      out.Conversation.LockSession,
 		}

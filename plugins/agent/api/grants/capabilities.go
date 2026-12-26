@@ -9,12 +9,12 @@ import (
 )
 
 const (
-	ToolWorkspaceCreate    = "workspace_create"
-	ToolAgentHandoff       = "agent_handoff"
-	ToolAskQuestion        = "ask_question"
-	ToolAskForm            = "ask_form"
-	ToolSetArtifactPreview = "set_artifact_preview"
-	ToolSetPreview         = "set_preview"
+	ToolWorkspaceCreate = "workspace_create"
+	ToolAgentHandoff    = "agent_handoff"
+	ToolAskQuestion     = "ask_question"
+	ToolAskForm         = "ask_form"
+	ToolPinArtifact     = "pin_artifact"
+	ToolSetPreview      = "set_preview"
 )
 
 type AgentCapabilities struct {

@@ -61,24 +61,22 @@ describe('reactArtifactPreview helpers', () => {
     const page = art({ id: 'a', name: 'report.html', kind: 'html' })
     const internal = art({ id: 'b', name: 'report.page.html', kind: 'html' })
     const artifacts = [page, internal]
-    expect(resolveEffectivePreviewPin({ artifacts })).toBe('')
-    expect(resolveEffectivePreviewPin({ artifacts, previewArtifact: 'absent.html' })).toBe('')
-    expect(resolveEffectivePreviewPin({ artifacts, previewArtifact: 'report.html' })).toBe('report.html')
-    expect(resolveEffectivePreviewPin({ artifacts, previewArtifact: ' report.html ' })).toBe('')
+    expect(resolveEffectivePreviewPin({ artifacts })).toBeNull()
+    expect(resolveEffectivePreviewPin({ artifacts, previewArtifact: { artifactId: 'report.html' } })).toBeNull()
+    const pin = { artifactId: 'a', revision: 1 }
+    expect(resolveEffectivePreviewPin({ artifacts, previewArtifact: pin })).toEqual(pin)
+    expect(resolveEffectivePreviewPin({ artifacts, previewArtifact: { artifactId: ' a ' } })).toBeNull()
   })
 
-  it('keeps exact artifact names in pins, tabs and unread marks', () => {
+  it('keeps exact artifact names for named links while tabs and unread marks use IDs', () => {
     const name = ' report.html '
     const plain = 'report.html'
     const artifacts = [art({ id: 'old', name: plain }), art({ id: 'new', name })]
-    const pin = resolveEffectivePreviewPin({ artifacts, previewArtifact: name })
-    expect(pin).toBe(name)
-    expect(findArtifactByName(artifacts, pin)?.id).toBe('new')
-    expect(shouldActivatePinnedPreview(pin, [plain, name], plain, [plain])).toBe(true)
-    expect(openStagePreviewTab([plain], name)).toEqual([plain, name])
-    const marks = markStageTabUnread({ [plain]: 'new' }, name, 'updated')
-    expect(marks).toEqual({ [plain]: 'new', [name]: 'updated' })
-    expect(clearStageTabUnread(marks, name)).toEqual({ [plain]: 'new' })
+    expect(findArtifactByName(artifacts, name)?.id).toBe('new')
+    expect(openStagePreviewTab(['old'], 'new')).toEqual(['old', 'new'])
+    const marks = markStageTabUnread({ old: 'new' }, 'new', 'updated')
+    expect(marks).toEqual({ old: 'new', new: 'updated' })
+    expect(clearStageTabUnread(marks, 'new')).toEqual({ old: 'new' })
   })
 
   it('maps kind to i18n keys', () => {
@@ -157,17 +155,15 @@ describe('reactArtifactPreview helpers', () => {
     expect(marks['plan.json']).toBeUndefined()
   })
 
-  it('activates a pin when it changes or the named artifact first appears', () => {
-    expect(shouldActivatePinnedPreview('page.html', ['note.md'])).toBe(false)
-    expect(shouldActivatePinnedPreview('page.html', ['page.html'])).toBe(true)
-    expect(shouldActivatePinnedPreview('page.html', ['page.html'], '', [])).toBe(true)
-    expect(shouldActivatePinnedPreview('page.html', ['page.html'], 'page.html', ['note.md'])).toBe(true)
-    expect(shouldActivatePinnedPreview('b.md', ['a.html', 'b.md'], 'a.html', ['a.html', 'b.md'])).toBe(true)
-    expect(shouldActivatePinnedPreview('page.html', ['page.html', 'extra.md'], 'page.html', ['page.html'])).toBe(
-      false,
-    )
-    expect(shouldActivatePinnedPreview('page.html', ['page.html'], '', [], true)).toBe(false)
-    expect(shouldActivatePinnedPreview('page.html', ['page.html'], undefined, undefined, true)).toBe(false)
+  it('activates a pin on arrival or a change of ID or revision, ignoring equivalent refreshes', () => {
+    const pin = { artifactId: 'page', revision: 1 }
+    expect(shouldActivatePinnedPreview(null)).toBe(false)
+    expect(shouldActivatePinnedPreview(pin)).toBe(true)
+    expect(shouldActivatePinnedPreview(pin, null)).toBe(true)
+    expect(shouldActivatePinnedPreview(pin, { ...pin })).toBe(false)
+    expect(shouldActivatePinnedPreview(pin, { artifactId: 'page' })).toBe(true)
+    expect(shouldActivatePinnedPreview(pin, { artifactId: 'page', revision: 2 })).toBe(true)
+    expect(shouldActivatePinnedPreview(pin, { artifactId: 'other', revision: 1 })).toBe(true)
   })
 
   it('maps every reserved product to the shared friendly display-name keys', () => {
@@ -265,20 +261,20 @@ describe('reactArtifactPreview helpers', () => {
     it('restores the exact tab and its name from session storage', () => {
       const id = 'ss-unit-run-exact'
       const name = ' report.html '
-      const state = { openNames: ['report.html', name], activeTab: previewTabId(name), novncOpen: false }
+      const state = { openIds: ['report.html', name], activeTab: previewTabId(name), novncOpen: false }
       sessionStorage.setItem(stageOpenStateStorageKey(id), JSON.stringify(state))
-      expect(restoreStageOpenState(loadStageOpenState(id), state.openNames)).toEqual(state)
+      expect(restoreStageOpenState(loadStageOpenState(id), state.openIds)).toEqual(state)
     })
 
-    it('persists and restores openNames + activeTab under the session id', () => {
+    it('persists and restores openIds + activeTab under the session id', () => {
       expect(stageOpenStateStorageKey('ss-unit-run')).toBe('grasp.reactStageOpen:ss-unit-run')
       saveStageOpenState('ss-unit-run', {
-        openNames: ['page.html', 'research.json'],
+        openIds: ['page.html', 'research.json'],
         activeTab: previewTabId('research.json'),
         novncOpen: false,
       })
       expect(loadStageOpenState('ss-unit-run')).toEqual({
-        openNames: ['page.html', 'research.json'],
+        openIds: ['page.html', 'research.json'],
         activeTab: previewTabId('research.json'),
         novncOpen: false,
       })
@@ -288,23 +284,23 @@ describe('reactArtifactPreview helpers', () => {
 
     it('skips gone artifacts and recalculates the active tab', () => {
       const saved = {
-        openNames: ['page.html', 'gone.json', 'research.json'],
+        openIds: ['page.html', 'gone.json', 'research.json'],
         activeTab: previewTabId('gone.json'),
         novncOpen: false,
       }
       expect(restoreStageOpenState(saved, ['page.html', 'research.json'])).toEqual({
-        openNames: ['page.html', 'research.json'],
+        openIds: ['page.html', 'research.json'],
         activeTab: previewTabId('research.json'),
         novncOpen: false,
       })
       expect(restoreStageOpenState(saved, [])).toEqual({
-        openNames: ['page.html', 'gone.json', 'research.json'],
+        openIds: ['page.html', 'gone.json', 'research.json'],
         activeTab: previewTabId('gone.json'),
         novncOpen: false,
       })
       expect(
         restoreStageOpenState(
-          { openNames: [], activeTab: REACT_STAGE_TAB_GRID, novncOpen: false },
+          { openIds: [], activeTab: REACT_STAGE_TAB_GRID, novncOpen: false },
           ['page.html'],
         ),
       ).toBeNull()
@@ -312,12 +308,12 @@ describe('reactArtifactPreview helpers', () => {
 
     it('treats an empty saved tab as the artifact grid', () => {
       expect(
-        restoreStageOpenState({ openNames: [], activeTab: '', novncOpen: false }, ['page.html']),
+        restoreStageOpenState({ openIds: [], activeTab: '', novncOpen: false }, ['page.html']),
       ).toBeNull()
       expect(
-        restoreStageOpenState({ openNames: ['page.html'], activeTab: '', novncOpen: false }, ['page.html']),
+        restoreStageOpenState({ openIds: ['page.html'], activeTab: '', novncOpen: false }, ['page.html']),
       ).toEqual({
-        openNames: ['page.html'],
+        openIds: ['page.html'],
         activeTab: REACT_STAGE_TAB_GRID,
         novncOpen: false,
       })
@@ -325,24 +321,24 @@ describe('reactArtifactPreview helpers', () => {
 
     it('restores fixed sandbox tabs without treating them as artifacts', () => {
       saveStageOpenState('ss-unit-run', {
-        openNames: [],
+        openIds: [],
         activeTab: 'browser',
         novncOpen: false,
         fixedOpen: ['browser', 'log', 'browser', 'nope'],
       })
       expect(loadStageOpenState('ss-unit-run')).toEqual({
-        openNames: [],
+        openIds: [],
         activeTab: 'browser',
         novncOpen: false,
         fixedOpen: ['browser', 'log'],
       })
       expect(
         restoreStageOpenState(
-          { openNames: ['gone.json'], activeTab: 'log', novncOpen: false, fixedOpen: ['log'] },
+          { openIds: ['gone.json'], activeTab: 'log', novncOpen: false, fixedOpen: ['log'] },
           ['page.html'],
         ),
       ).toEqual({
-        openNames: [],
+        openIds: [],
         activeTab: 'log',
         novncOpen: false,
         fixedOpen: ['log'],
