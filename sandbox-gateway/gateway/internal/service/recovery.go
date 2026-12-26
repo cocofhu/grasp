@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"sandbox-gateway/internal/cluster"
@@ -44,6 +45,9 @@ func (s *SandboxService) lifecycleMutex(id string) *sync.Mutex {
 // Superseded workers must neither run nor clear a newer attempt's marker.
 type provisioningAttempt struct {
 	reinstall bool
+	// A tracked initial create is active before its first durable write
+	// target exists. Stop reporting it as pending before readiness probes.
+	dispatchingCreate atomic.Bool
 	// Only interrupted Runner creates can complete from a status probe.
 	recovery *models.Sandbox
 }
@@ -285,19 +289,16 @@ func (s *SandboxService) Poll(ctx context.Context, id string) (*models.Sandbox, 
 // A dispatched request may have committed. Keep its ID and the pollable
 // state through the confirmation window. Definite rejections can be retried.
 func (s *SandboxService) allocationFailed(ctx context.Context, sb *models.Sandbox, spec driver.Spec, err error) {
+	if errors.Is(err, errCreateCheckpoint) {
+		s.failCreateCheckpoint(ctx, sb, spec.CreateID)
+		return
+	}
 	if spec.CreateID == "" {
 		s.fail(ctx, sb.ID, err.Error())
 		return
 	}
 	if errors.Is(err, driver.ErrCreateUncertain) {
-		var write *driver.PendingWrite
-		if errors.As(err, &write) {
-			spec.PendingResource, spec.PendingUID = write.Resource, write.UID
-			if saveSpec(sb, spec) != nil {
-				s.deferProbe(sb.ID)
-				return
-			}
-		}
+		// The durable checkpoint already identifies the dispatched request.
 		sb.Status, sb.Error = models.StatusCreating, ""
 		s.deferProbe(sb.ID)
 		log.Warn().Err(err).Str("sandbox_id", sb.ID).Msg("allocation awaiting confirmation")
@@ -314,22 +315,56 @@ func (s *SandboxService) allocationFailed(ctx context.Context, sb *models.Sandbo
 	}
 }
 
-// No Deployment was sent after a prerequisite timed out. Once that write
-// is accounted for, the archive can be retried immediately. Retain its
-// operation ID for explicit cleanup until the retry actually starts.
+// Only cold restore can retry from an archive after an unconfirmed write
+// ages out. Initial creation must keep checking the original operation.
 func (s *SandboxService) checkPrerequisite(ctx context.Context, sb *models.Sandbox, spec driver.Spec) error {
-	observer, ok := s.drv.(driver.ColdRepairer)
+	observer, ok := s.drv.(driver.CreateObserver)
 	if !ok {
 		return errUnconfirmedCreate
 	}
 	found, err := observer.CreateCommitted(ctx, spec)
-	if err != nil {
+	if err != nil || found {
 		return err
 	}
-	if !found && sb.Status != models.StatusError && time.Since(sb.UpdatedAt) < s.cfg.FinalizeTimeout {
+	if !sb.WorkloadReleased {
+		return errUnconfirmedCreate
+	}
+	if sb.Status != models.StatusError && time.Since(sb.UpdatedAt) < s.cfg.FinalizeTimeout {
 		return ErrRestorePending
 	}
 	return nil
+}
+
+func (s *SandboxService) deferUnconfirmedCreate(ctx context.Context, sb *models.Sandbox) {
+	s.deferProbe(sb.ID)
+	if sb.Status != models.StatusError && time.Since(sb.UpdatedAt) >= s.cfg.FinalizeTimeout {
+		sb.Status, sb.Error = models.StatusError, errUnconfirmedCreate.Error()
+		s.persist(ctx, sb, "persist interrupted creation")
+	}
+}
+
+// A prerequisite checkpoint excludes a subsequent Deployment request.
+// Keep the operation and target on the failed row for conditional cleanup.
+func (s *SandboxService) recoverPrerequisite(ctx context.Context, sb *models.Sandbox, spec driver.Spec) {
+	reason := "initial creation interrupted before workload dispatch"
+	if sb.WorkloadReleased {
+		reason = "cold restore interrupted before workload creation, retry /start"
+	}
+	if sb.Status == models.StatusError && (sb.WorkloadReleased || sb.Error == reason) {
+		return
+	}
+	if err := s.checkPrerequisite(ctx, sb, spec); err != nil {
+		if errors.Is(err, errUnconfirmedCreate) {
+			s.deferUnconfirmedCreate(ctx, sb)
+		} else {
+			s.deferProbe(sb.ID)
+		}
+		return
+	}
+	sb.Status, sb.Error = models.StatusError, reason
+	if !s.persist(ctx, sb, "record interrupted allocation") {
+		s.deferProbe(sb.ID)
+	}
 }
 
 // Caller holds the lifecycle guard. Keep the intent on a miss, including
@@ -341,18 +376,8 @@ func (s *SandboxService) recoverCreate(ctx context.Context, sb *models.Sandbox) 
 		s.deferProbe(sb.ID)
 		return false
 	}
-	if sb.WorkloadReleased && spec.PendingResource != "" {
-		if sb.Status == models.StatusError {
-			return false
-		}
-		if err := s.checkPrerequisite(ctx, sb, spec); err != nil {
-			s.deferProbe(sb.ID)
-			return false
-		}
-		sb.Status, sb.Error = models.StatusError, "cold restore interrupted before workload creation, retry /start"
-		if !s.persist(ctx, sb, "record interrupted cold restore") {
-			s.deferProbe(sb.ID)
-		}
+	if spec.PendingResource != "" {
+		s.recoverPrerequisite(ctx, sb, spec)
 		return false
 	}
 	h, err := observer.ObserveCreate(ctx, spec)
@@ -362,11 +387,7 @@ func (s *SandboxService) recoverCreate(ctx context.Context, sb *models.Sandbox) 
 		return false
 	}
 	if h == nil || h.ID != sb.ID || h.Namespace != sb.Namespace || h.Status != driver.StatusRunning {
-		s.deferProbe(sb.ID)
-		if sb.Status != models.StatusError && time.Since(sb.UpdatedAt) >= s.cfg.FinalizeTimeout {
-			sb.Status, sb.Error = models.StatusError, errUnconfirmedCreate.Error()
-			s.persist(ctx, sb, "persist interrupted creation")
-		}
+		s.deferUnconfirmedCreate(ctx, sb)
 		return false
 	}
 	finishGeneration(&spec)
@@ -673,12 +694,8 @@ func (s *SandboxService) recreate(life context.Context, id string, remove func(c
 		s.fail(life, id, fmt.Sprintf("restore workload: %v", err))
 		return
 	}
-	h, err := s.dispatchColdCreate(ctx, sb, &spec)
+	h, err := s.dispatchCreate(ctx, sb, &spec)
 	if err != nil {
-		if errors.Is(err, errColdCheckpoint) {
-			s.failColdCheckpoint(life, sb, spec.CreateID)
-			return
-		}
 		s.allocationFailed(life, sb, spec, fmt.Errorf("restore workload: %w", err))
 		return
 	}
@@ -694,12 +711,13 @@ func (s *SandboxService) recreate(life context.Context, id string, remove func(c
 	s.finalize(life, id)
 }
 
-var errColdCheckpoint = errors.New("could not record cold restore step")
+var errCreateCheckpoint = errors.New("could not record creation step")
 
 // Save the binding, operation ID and actual write target together. Publishing
 // a bare operation ID first would make a crash look like a Deployment POST.
-func (s *SandboxService) dispatchColdCreate(ctx context.Context, sb *models.Sandbox, spec *driver.Spec) (*driver.Handle, error) {
-	if _, ok := s.drv.(driver.CreateObserver); !ok {
+func (s *SandboxService) dispatchCreate(ctx context.Context, sb *models.Sandbox, spec *driver.Spec) (*driver.Handle, error) {
+	tracked, ok := s.drv.(driver.TrackedCreator)
+	if !ok {
 		return s.drv.Create(ctx, *spec)
 	}
 	spec.CreateID, spec.PendingResource, spec.PendingUID = uuid.NewString(), "", ""
@@ -707,33 +725,27 @@ func (s *SandboxService) dispatchColdCreate(ctx context.Context, sb *models.Sand
 		spec.PendingResource, spec.PendingUID = resource, uid
 		next := *sb
 		if err := saveSpec(&next, *spec); err != nil {
-			return errors.Join(errColdCheckpoint, err)
+			return errors.Join(errCreateCheckpoint, err)
 		}
 		if err := s.store.Save(ctx, &next); err != nil {
-			return errors.Join(errColdCheckpoint, err)
+			return errors.Join(errCreateCheckpoint, err)
 		}
 		*sb = next
 		return nil
 	}
-	if tracked, ok := s.drv.(driver.TrackedCreator); ok {
-		return tracked.CreateTracked(ctx, *spec, checkpoint)
-	}
-	if err := checkpoint("", ""); err != nil {
-		return nil, err
-	}
-	return s.drv.Create(ctx, *spec)
+	return tracked.CreateTracked(ctx, *spec, checkpoint)
 }
 
 // A failed checkpoint may have committed. The worker knows it did not
 // issue that write. Only settle its own generation, retaining older requests.
-func (s *SandboxService) failColdCheckpoint(ctx context.Context, expected *models.Sandbox, generation string) {
+func (s *SandboxService) failCreateCheckpoint(ctx context.Context, expected *models.Sandbox, generation string) {
 	id := expected.ID
 	sb, err := s.store.Get(ctx, id)
 	if err != nil {
 		s.deferProbe(id)
 		return
 	}
-	if sb.Status != models.StatusCreating || !sb.WorkloadReleased {
+	if sb.Status != models.StatusCreating || sb.WorkloadReleased != expected.WorkloadReleased {
 		return
 	}
 	spec, err := loadSpec(sb)
@@ -753,8 +765,11 @@ func (s *SandboxService) failColdCheckpoint(ctx context.Context, expected *model
 			return
 		}
 	}
-	sb.Status, sb.Error = models.StatusError, errColdCheckpoint.Error()
-	if !s.persist(ctx, sb, "record unsent cold restore step") {
+	sb.Status, sb.Error = models.StatusError, errCreateCheckpoint.Error()
+	if sb.WorkloadReleased {
+		sb.Error = "could not record cold restore step"
+	}
+	if !s.persist(ctx, sb, "record unsent creation step") {
 		s.deferProbe(id)
 	}
 }
