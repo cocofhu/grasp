@@ -16,13 +16,21 @@ import (
 )
 
 func TestProductsAreReproducibleAndTrimmed(t *testing.T) {
-	for _, name := range []string{"full", "headless", "development", "minimal"} {
-		t.Run(name, func(t *testing.T) {
-			profile, api := reproducibleProduct(t, "profiles/"+name+".yaml")
-			checkReferenceContract(t, name, at(api.Components, "schemas"))
+	for _, tt := range []struct {
+		name    string
+		sources []string
+	}{
+		{"full", []string{"conversation", "github", "artifact"}},
+		{"headless", []string{"conversation", "github", "artifact"}},
+		{"development", []string{"conversation", "artifact"}},
+		{"minimal", nil},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			profile, api := reproducibleProduct(t, "../..", "profiles/"+tt.name+".yaml")
+			checkReferenceContract(t, tt.sources, profile, api)
 			checkEmbedContract(t, profile, api.Paths)
 			checkOwnedRoutes(t, profile, api)
-			if name == "minimal" {
+			if tt.name == "minimal" {
 				checkMinimalComponents(t, api.Components)
 			}
 		})
@@ -34,9 +42,9 @@ type productContract struct {
 	Components object
 }
 
-func emitProduct(t *testing.T, manifest, out string) ([]byte, []byte) {
+func emitProduct(t *testing.T, root, manifest, out string) ([]byte, []byte) {
 	t.Helper()
-	if err := writeProduct("../..", manifest, out); err != nil {
+	if err := writeProduct(root, manifest, out); err != nil {
 		t.Fatal(err)
 	}
 	read := func(file string) []byte {
@@ -50,11 +58,11 @@ func emitProduct(t *testing.T, manifest, out string) ([]byte, []byte) {
 	return read("profile.json"), read("openapi.json")
 }
 
-func reproducibleProduct(t *testing.T, manifest string) (product, productContract) {
+func reproducibleProduct(t *testing.T, root, manifest string) (product, productContract) {
 	t.Helper()
 	out := t.TempDir()
-	inventory, contract := emitProduct(t, manifest, out)
-	next, again := emitProduct(t, manifest, out)
+	inventory, contract := emitProduct(t, root, manifest, out)
+	next, again := emitProduct(t, root, manifest, out)
 	if !bytes.Equal(inventory, next) || !bytes.Equal(contract, again) {
 		t.Fatal("repeated generation changed the output")
 	}
@@ -99,14 +107,21 @@ func checkOwnedRoutes(t *testing.T, profile product, api productContract) {
 	for owner, path := range map[string]string{
 		"web":               "/",
 		"page-harness":      "/preview-pick.js",
-		"reference":         "/conversations/{id}/references/search",
-		"artifact":          "/artifacts",
-		"workspace-changes": "/conversations/{id}/changes",
-		"conversation":      "/conversations/{id}/messages",
+		"reference":         "/api/conversations/{id}/references/search",
+		"artifact":          "/api/artifacts",
+		"workspace-changes": "/api/conversations/{id}/changes",
+		"conversation":      "/api/conversations/{id}/messages",
 	} {
-		if _, ok := api.Paths[path]; ok != slices.Contains(profile.Plugins, owner) {
-			t.Fatalf("unexpected %s availability %t", path, ok)
-		}
+		checkProductGET(t, profile, api, path, slices.Contains(profile.Plugins, owner))
+	}
+}
+
+func checkProductGET(t *testing.T, profile product, api productContract, path string, want bool) {
+	t.Helper()
+	item, published := api.Paths[strings.TrimPrefix(path, "/api")]
+	listed := slices.Contains(profile.Routes, "GET "+path)
+	if published != want || listed != want || (want && item["get"] == nil) {
+		t.Errorf("GET %s: want %t, profile=%t, OpenAPI=%t", path, want, listed, item["get"] != nil)
 	}
 }
 
@@ -116,10 +131,17 @@ func TestRejectStaleRoute(t *testing.T) {
 	}
 }
 
-func checkReferenceContract(t *testing.T, name string, schemas object) {
+func checkReferenceContract(t *testing.T, sources []string, profile product, api productContract) {
 	t.Helper()
+	if !slices.Equal(profile.Parts["reference"], sources) {
+		t.Fatalf("reference sources: want %v, got %v", sources, profile.Parts["reference"])
+	}
+	checkProductGET(t, profile, api, "/api/conversations/references/search", len(sources) > 0)
+	checkProductGET(t, profile, api, "/mcp/sessions/{sessionId}/references/{refId}", slices.Contains(sources, "artifact"))
+	checkReferenceFilters(t, api, slices.Contains(sources, "github"))
+	schemas := at(api.Components, "schemas")
 	references := at(schemas, "ConversationSubmitInput", "properties", "references")
-	if name == "minimal" {
+	if len(sources) == 0 {
 		if references != nil || schemas["ReferenceSearchResult"] != nil {
 			t.Fatal("reference contract present without plugin")
 		}
@@ -128,13 +150,22 @@ func checkReferenceContract(t *testing.T, name string, schemas object) {
 	if references == nil {
 		t.Fatal("missing reference input")
 	}
-	lanes := []any{"conversation", "github", "discussion", "artifact"}
-	kinds := []any{"conversation", "github_issue", "github_pr", "github_discussion", "artifact"}
-	candidates := []string{"ConversationReferenceCandidate", "GitHubReferenceCandidate", "ArtifactReferenceCandidate"}
-	if name == "development" {
-		lanes = []any{"conversation", "artifact"}
-		kinds = []any{"conversation", "artifact"}
-		candidates = []string{"ConversationReferenceCandidate", "ArtifactReferenceCandidate"}
+	var lanes, kinds []any
+	var candidates []string
+	if slices.Contains(sources, "conversation") {
+		lanes = append(lanes, "conversation")
+		kinds = append(kinds, "conversation")
+		candidates = append(candidates, "ConversationReferenceCandidate")
+	}
+	if slices.Contains(sources, "github") {
+		lanes = append(lanes, "github", "discussion")
+		kinds = append(kinds, "github_issue", "github_pr", "github_discussion")
+		candidates = append(candidates, "GitHubReferenceCandidate")
+	}
+	if slices.Contains(sources, "artifact") {
+		lanes = append(lanes, "artifact")
+		kinds = append(kinds, "artifact")
+		candidates = append(candidates, "ArtifactReferenceCandidate")
 	}
 	options := at(schemas, "ConversationSubmitReference", "properties", "kind")["oneOf"].([]any)
 	if len(options) != 1 || !slices.Equal(options[0].(object)["enum"].([]any), kinds) {
@@ -157,12 +188,12 @@ func checkReferenceContract(t *testing.T, name string, schemas object) {
 const coreOnlyManifest = "cmd/gen-plugins/testdata/core-only.yaml"
 
 func TestCoreOnlyProduct(t *testing.T) {
-	minimal, _ := reproducibleProduct(t, "profiles/minimal.yaml")
+	minimal, _ := reproducibleProduct(t, "../..", "profiles/minimal.yaml")
 	picker := slices.Index(minimal.Plugins, "page-harness")
 	if picker < 0 {
 		t.Fatal("minimal must still include Page Harness")
 	}
-	core, api := reproducibleProduct(t, coreOnlyManifest)
+	core, api := reproducibleProduct(t, "../..", coreOnlyManifest)
 	want := slices.Delete(minimal.Plugins, picker, picker+1)
 	if len(core.Plugins) != 11 || !slices.Equal(core.Plugins, want) {
 		t.Fatalf("expected the 11 plugins from minimal without Page Harness %v, got %v", want, core.Plugins)
@@ -172,7 +203,7 @@ func TestCoreOnlyProduct(t *testing.T) {
 }
 
 func TestCorePluginsRequired(t *testing.T) {
-	root := coreGeneratorFixture(t)
+	root := generatorFixture(t, coreOnlyManifest)
 	core, err := buildmanifest.Read(root, coreOnlyManifest)
 	if err != nil {
 		t.Fatal(err)
@@ -195,17 +226,11 @@ func TestCorePluginsRequired(t *testing.T) {
 	if len(core.Plugins) != len(want) {
 		t.Fatalf("expected %d core plugins, got %v", len(want), core.Plugins)
 	}
-	for i, name := range core.Plugins {
+	for _, name := range core.Plugins {
 		t.Run(name, func(t *testing.T) {
 			without := core
-			without.Plugins = slices.Concat(core.Plugins[:i], core.Plugins[i+1:])
-			data, err := yaml.Marshal(without)
-			if err != nil {
-				t.Fatal(err)
-			}
-			const reduced = "without.yaml"
-			fixture(t, root, reduced, string(data))
-			err = run(root, reduced, false)
+			without.Plugins = withoutName(t, core.Plugins, name)
+			err := run(root, writeSelection(t, root, without), false)
 			if diagnostic := want[name]; diagnostic == "" || err == nil || !strings.HasSuffix(err.Error(), diagnostic) {
 				t.Fatalf("without %s: want %q, got %v", name, diagnostic, err)
 			}
@@ -219,11 +244,31 @@ func TestCorePluginsRequired(t *testing.T) {
 	}
 }
 
+func withoutName(t *testing.T, names []string, name string) []string {
+	t.Helper()
+	i := slices.Index(names, name)
+	if i < 0 {
+		t.Fatalf("cannot remove %q from %v", name, names)
+	}
+	return slices.Concat(names[:i], names[i+1:])
+}
+
+func writeSelection(t *testing.T, root string, selection buildmanifest.Selection) string {
+	t.Helper()
+	data, err := yaml.Marshal(selection)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const manifest = "selection.yaml"
+	fixture(t, root, manifest, string(data))
+	return manifest
+}
+
 // Run the real generator, including successful writes, outside the checkout.
-func coreGeneratorFixture(t *testing.T) string {
+func generatorFixture(t *testing.T, manifests ...string) string {
 	t.Helper()
 	root := t.TempDir()
-	for _, file := range []string{"go.mod", "go.sum", "architecture.json", coreOnlyManifest} {
+	for _, file := range slices.Concat([]string{"go.mod", "go.sum", "architecture.json"}, manifests) {
 		data, err := os.ReadFile(filepath.Join("../..", file))
 		if err != nil {
 			t.Fatal(err)
@@ -239,7 +284,7 @@ func coreGeneratorFixture(t *testing.T) string {
 }
 
 func TestPageHarnessCanBeOmittedWithWeb(t *testing.T) {
-	inventory, api := reproducibleProduct(t, "cmd/gen-plugins/testdata/without-page-harness.yaml")
+	inventory, api := reproducibleProduct(t, "../..", "cmd/gen-plugins/testdata/without-page-harness.yaml")
 	checkWithoutPageHarness(t, inventory, api)
 	if !slices.Contains(inventory.Plugins, "web") || api.Paths["/"] == nil || api.Paths["/preview/{sessionId}/{port}/{path}"] == nil {
 		t.Fatal("Web or mounted preview lost when excluding the picker")
@@ -250,7 +295,7 @@ func checkWithoutPageHarness(t *testing.T, inventory product, api productContrac
 	t.Helper()
 	checkEmbedContract(t, inventory, api.Paths)
 	checkOwnedRoutes(t, inventory, api)
-	if slices.Contains(inventory.Plugins, "page-harness") || slices.Contains(inventory.Routes, "GET /preview-pick.js") || api.Paths["/preview-pick.js"] != nil {
+	if slices.Contains(inventory.Plugins, "page-harness") {
 		t.Fatal("excluded picker leaked into the product")
 	}
 	if at(api.Components, "responses", "PageBridgeScript") != nil {
@@ -273,48 +318,22 @@ func checkMinimalComponents(t *testing.T, components object) {
 	}
 }
 
-func TestReferenceDownloadFollowsArtifactSource(t *testing.T) {
-	const path = "/mcp/sessions/{sessionId}/references/{refId}"
-	for _, manifest := range []string{"profiles/full.yaml", "profiles/development.yaml", "cmd/gen-plugins/testdata/web-without-artifact-with-reference.yaml"} {
-		out := t.TempDir()
-		if err := writeProduct("../..", manifest, out); err != nil {
-			t.Fatal(err)
-		}
-		read := func(file string, target any) {
-			t.Helper()
-			data, err := os.ReadFile(filepath.Join(out, file))
-			if err != nil {
-				t.Fatal(err)
-			}
-			if err := json.Unmarshal(data, target); err != nil {
-				t.Fatal(err)
-			}
-		}
-		var profile product
-		var doc object
-		read("profile.json", &profile)
-		read("openapi.json", &doc)
-		want := slices.Contains(profile.Parts["reference"], "artifact")
-		checkReferenceFilters(t, doc, slices.Contains(profile.Parts["reference"], "github"))
-		if (at(doc, "paths", path) != nil) != want || slices.Contains(profile.Routes, "GET "+path) != want {
-			t.Fatalf("%s: artifact download availability should be %t", manifest, want)
-		}
-		if at(doc, "paths", "/conversations/{id}/references/search") == nil {
-			t.Fatal("missing conversation reference search")
-		}
-	}
+func TestConversationOnlyReferences(t *testing.T) {
+	profile, api := reproducibleProduct(t, "../..", "cmd/gen-plugins/testdata/web-without-artifact-with-reference.yaml")
+	checkOwnedRoutes(t, profile, api)
+	checkReferenceContract(t, []string{"conversation"}, profile, api)
 }
 
-func checkReferenceFilters(t *testing.T, doc object, enabled bool) {
+func checkReferenceFilters(t *testing.T, api productContract, enabled bool) {
 	t.Helper()
-	for path := range at(doc, "paths") {
+	for path, item := range api.Paths {
 		if !strings.HasSuffix(path, "/references/search") {
 			continue
 		}
-		params := at(doc, "paths", path, "get")["parameters"].([]any)
+		params := at(item, "get")["parameters"].([]any)
 		for _, name := range []string{"ReferenceStateQuery", "ReferenceKindQuery"} {
 			has := slices.ContainsFunc(params, func(p any) bool { return p.(object)["$ref"] == "#/components/parameters/"+name })
-			if has != enabled || (at(doc, "components", "parameters", name) != nil) != enabled {
+			if has != enabled || (at(api.Components, "parameters", name) != nil) != enabled {
 				t.Fatalf("%s: expected %s present=%t", path, name, enabled)
 			}
 		}
