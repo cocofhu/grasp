@@ -108,7 +108,7 @@ The code expires after 30 minutes. `config --quiet` validates syntax without pri
 
 ## 4. Verify the deployment {#verify}
 
-Health endpoints only confirm that processes respond. Sign in to Grasp, configure model and Git credentials, start a test session, and verify each path:
+Use the matching Gateway image with curl installed. Compose checks `/readyz` to confirm the Gateway can accept new work. During a drain, `/readyz` returns 503 while `/healthz` still returns 200. Sign in to Grasp, configure model and Git credentials, start a test session, and verify each path:
 
 - a sandbox provisions cleanly, terminal commands succeed, and workspace files persist across stop/restore;
 - the agent and MCP round trip succeeds;
