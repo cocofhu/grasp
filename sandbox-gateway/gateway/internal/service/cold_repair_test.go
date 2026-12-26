@@ -33,6 +33,7 @@ func TestColdRepairAfterFailedRollout(t *testing.T) {
 				dep := a.(ktesting.CreateAction).GetObject().(*appsv1.Deployment)
 				calls++
 				if calls == 2 {
+					dep.UID, dep.ResourceVersion = "failed", "9"
 					dep.Status.Conditions = []appsv1.DeploymentCondition{{Type: appsv1.DeploymentProgressing, Status: corev1.ConditionFalse, Reason: "ProgressDeadlineExceeded"}}
 				} else {
 					dep.Status.ReadyReplicas = 1

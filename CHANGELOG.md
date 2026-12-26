@@ -8,7 +8,7 @@ All notable public-release changes are documented here.
 
 - 只有同时选用 Web 和 Page Harness 的产品才提供预览聊天抽屉、嵌入页及其接口。其他组合仍可代理应用预览，单独选用 Page Harness 时仍提供取点脚本。
 
-- 全新安装时，只有启用预览聊天抽屉的产品才创建嵌入票据表和会话表。单独选用 Page Harness 时，取点会在预览页显示元素路径。
+- Kubernetes 沙箱连续两次冷恢复超时后，即使第一轮资源先到，也可以再次启动。Gateway 会保留工作卷，清单查询短暂失败后也不会重复等待已确认的写入。
 
 - Kubernetes 首次创建沙箱时，如果只写入了 Secret 或 PVC，Gateway 确认写入后会立即报告首次创建中断。即使原副本已退出，也能按本次操作清理资源。
 
@@ -21,6 +21,8 @@ All notable public-release changes are documented here.
 - 撤销 Agent 的 `read_reference` 授权后，原有产物引用的下载链接也会拒绝访问。产物归属变更后，原用户无法再通过引用读取或下载。
 
 - `set_preview` 登记端口时可用 `path` 指定应用入口，例如 `/orders/42?tab=items`。路径代理和独立子域名都会保留路径与查询参数。
+
+- 全新安装时，只有启用预览聊天抽屉的产品才创建嵌入票据表和会话表。单独选用 Page Harness 时，取点会在预览页显示元素路径。
 
 - 产品清单可独立选择 `desktop-browser`，桌面连接与空闲回收配置位于 `plugins.desktop-browser`。省略此插件时隐藏桌面入口，聊天、应用预览和 HTML 产物取点标注仍可使用。
 

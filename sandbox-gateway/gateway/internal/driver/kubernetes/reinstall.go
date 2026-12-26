@@ -146,12 +146,10 @@ func (d *Driver) RestoreInventory(ctx context.Context, spec driver.Spec) (*drive
 	if objects[""] != nil {
 		return nil, errors.New("deployment appeared before cold restore")
 	}
-	if spec.Previous == nil && spec.CreateID != "" {
-		// A first repair may reuse its own prerequisites, never an
-		// unrelated Secret or PVC that just acquired the same name.
-		spec.Previous = &driver.ReplacementInventory{}
+	if spec.CreateID == "" {
+		return nextInventory(spec, objects)
 	}
-	return nextInventory(spec, objects)
+	return d.coldInventory(spec, objects)
 }
 
 func (d *Driver) ReinstallTracked(ctx context.Context, spec driver.Spec, keep bool, checkpoint func(driver.Spec) error) error {
