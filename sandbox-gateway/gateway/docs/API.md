@@ -135,8 +135,10 @@ Grasp Server assigns each attempt a new reservation name. The labels
 While a sandbox with this pair exists in the pool, another create with
 the same pair receives `409 Conflict`, even if other labels differ. This
 includes provisioning and pending deletion. Gateway keeps the original
-record and does not dispatch another create. A conflict alone cannot
-confirm closure.
+record and does not dispatch another create. Once cleanup succeeds, Gateway
+deletes the record and closes its original reservation in one transaction.
+Replaying the same pair still returns `409 Conflict`. Use a new reservation
+name for a replacement sandbox. A conflict alone cannot confirm closure.
 
 After a lost response, Server checks all pools for a matching record. If
 the inventory is complete and empty for this reservation, Server calls
@@ -150,7 +152,7 @@ Authorization: Bearer <key>
 {"installation":"installation-id","name":"grasp-sb-unique-attempt"}
 ```
 
-The check and create admission serialize on the same PostgreSQL lock.
+The check, create admission and final deletion use the same PostgreSQL lock.
 An accepted guest returns `{"closed":false}` and remains available for
 adoption on the next inventory pass. If the reservation is absent, Gateway
 records its closure and returns `{"closed":true}`. Repeating the close is

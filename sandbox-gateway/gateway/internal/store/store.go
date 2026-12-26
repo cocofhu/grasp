@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/hmac"
 	"crypto/rand"
+	"database/sql"
 	"errors"
 	"strings"
 	"sync/atomic"
@@ -12,6 +13,7 @@ import (
 	"sandbox-gateway/internal/models"
 
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
 // ErrNotFound is returned when a sandbox record does not exist.
@@ -102,8 +104,8 @@ func (s *Store) Create(ctx context.Context, sb *models.Sandbox) error {
 		err = s.sess(ctx).Create(&v).Error
 	} else {
 		err = s.withReservation(ctx, owner, name, func(tx *gorm.DB, key string) error {
-			var closed bool
-			if err := tx.Raw("SELECT EXISTS (SELECT 1 FROM gateway_state WHERE name=?)", key).Scan(&closed).Error; err != nil {
+			closed, err := reservationClosed(tx, key)
+			if err != nil {
 				return err
 			}
 			if closed {
@@ -270,12 +272,39 @@ func (s *Store) List(ctx context.Context, filter ListFilter) ([]models.Sandbox, 
 	return matched, nil
 }
 
-// Delete removes a sandbox record.
+// Delete retires the admitted reservation in the same commit as the sandbox.
 func (s *Store) Delete(ctx context.Context, id string) error {
 	if err := s.Prepare(ctx); err != nil {
 		return err
 	}
-	return s.sess(ctx).Delete(&models.Sandbox{}, "id = ?", id).Error
+	return s.sess(ctx).Transaction(func(tx *gorm.DB) error {
+		// A competing delete may have committed while we waited for the row.
+		// Once locked, a zero-row DELETE is a failed write.
+		var sb models.Sandbox
+		err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Select("reservation_key").Take(&sb, "id = ?", id).Error
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		if sb.ReservationKey != nil {
+			if err := lockReservation(tx, *sb.ReservationKey); err != nil {
+				return err
+			}
+		}
+		res := tx.Delete(&models.Sandbox{}, "id = ?", id)
+		if res.Error != nil {
+			return res.Error
+		}
+		if res.RowsAffected != 1 {
+			return errors.New("sandbox deletion did not remove the locked row")
+		}
+		if sb.ReservationKey == nil {
+			return nil
+		}
+		return s.recordClosure(tx, *sb.ReservationKey)
+	}, &sql.TxOptions{Isolation: sql.LevelReadCommitted})
 }
 
 // ReconcileIDs separates cleanup from observation. Workers fetch the full

@@ -4,6 +4,8 @@ All notable public-release changes are documented here.
 
 ## Unreleased
 
+- Gateway 删除沙箱时会同时关闭已用预留。迟到的重复创建请求会收到 HTTP 409，避免沙箱被意外重建。重新创建时请使用新的预留名。
+
 - 修复 Gateway 因其他安装的沙箱标签异常，导致当前安装无法创建、检查重复占用或关闭预留的问题。
 
 - Gateway 创建沙箱或关闭预留时，标签键值、安装 ID 或预留名含空字符（NUL）会返回 HTTP 400。字面量 `\u0000` 仍可使用。
