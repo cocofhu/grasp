@@ -637,7 +637,9 @@ func (s *SandboxService) prepareRecreation(ctx context.Context, sb *models.Sandb
 	if err := s.verifyTarget(ctx); err != nil {
 		return err
 	}
-	if spec.CreateID == "" {
+	// A rejected restore can leave a retained workspace and earlier
+	// requests. Only a clean file stop permits removing all prerequisites.
+	if spec.CreateID == "" && (spec.Previous == nil || spec.Previous.Completed == nil) {
 		return s.removeFileWorkload(ctx, sb, spec)
 	}
 	if repair == nil {
@@ -963,20 +965,21 @@ func (s *SandboxService) removeFileWorkload(ctx context.Context, sb *models.Sand
 // ownership of the record must never be cleaned as an archived workload.
 func (s *SandboxService) reconcileArchive(ctx context.Context, sb *models.Sandbox) {
 	spec, err := loadSpec(sb)
-	if err != nil || spec.Previous == nil || spec.CreateID != "" || spec.ReinstallID != "" {
+	if err != nil || spec.Previous == nil || spec.CreateID != "" || pendingReinstall(sb) {
 		return
 	}
 	original := sb.SpecJSON
-	if err = s.verifyTarget(ctx); err == nil {
-		err = s.removeFileWorkload(ctx, sb, &spec)
-	}
-	if err == nil && sb.SpecJSON != original {
+	retained := spec.Previous.Completed != nil
+	err = s.prepareRecreation(ctx, sb, &spec, nil)
+	// Cold repair checkpoints its inventory before removal. A file stop
+	// also drops the inventory of the removed workload after success.
+	if err == nil && !retained && sb.SpecJSON != original {
 		err = s.store.Save(ctx, sb)
 	}
 	if err != nil {
 		log.Warn().Err(err).Str("sandbox_id", sb.ID).Msg("archived workload cleanup deferred")
 	}
-	if err != nil || spec.Previous != nil {
+	if err != nil || (spec.Previous != nil && len(spec.Previous.Earlier) > 0) {
 		s.deferProbe(sb.ID)
 	}
 }

@@ -272,6 +272,9 @@ func (d *Driver) matchesRepairSecret(spec driver.Spec, dep *appsv1.Deployment, s
 
 // PrepareColdRepair never adopts a superseded Deployment, even when ready.
 func (d *Driver) PrepareColdRepair(ctx context.Context, spec driver.Spec) (*driver.ColdRepair, error) {
+	if spec.CreateID == "" {
+		return d.prepareArchiveRepair(ctx, spec)
+	}
 	objects, err := d.replacementObjects(ctx, spec.ID)
 	if err != nil || objects[""] == nil {
 		return nil, err
@@ -306,13 +309,34 @@ func (d *Driver) PrepareColdRepair(ctx context.Context, spec driver.Spec) (*driv
 	} else if spec.Previous != nil {
 		inventory.Completed = spec.Previous.Completed
 	}
-	if dep.UID == "" || dep.ResourceVersion == "" {
+	return d.deploymentRemoval(spec.ID, objects, inventory)
+}
+
+// A definite rejection settles the last request. Only a recorded earlier
+// POST or its previously checkpointed UID can authorize a late Deployment.
+func (d *Driver) prepareArchiveRepair(ctx context.Context, spec driver.Spec) (*driver.ColdRepair, error) {
+	if spec.ReinstallID != "" || spec.Previous == nil || spec.Previous.Completed == nil {
+		return nil, errors.New("missing settled restore operation")
+	}
+	objects, err := d.replacementCleanup(ctx, &spec)
+	if err != nil || objects[""] == nil {
+		return nil, err
+	}
+	if objects[""].GetName() != d.resourceName(spec.ID) || !originalResource(spec, "", objects[""]) {
+		return nil, errors.New("deployment does not match an earlier request")
+	}
+	return d.deploymentRemoval(spec.ID, objects, spec.Previous)
+}
+
+func (d *Driver) deploymentRemoval(id string, objects checkedObjects, inventory *driver.ReplacementInventory) (*driver.ColdRepair, error) {
+	dep := objects[""]
+	if dep.GetUID() == "" || dep.GetResourceVersion() == "" {
 		return nil, errors.New("missing cold restore deployment identity")
 	}
 	return &driver.ColdRepair{
 		Inventory: inventory,
 		Remove: func(ctx context.Context) error {
-			return d.deleteDeployment(ctx, spec.ID, objects)
+			return d.deleteDeployment(ctx, id, objects)
 		},
 	}, nil
 }

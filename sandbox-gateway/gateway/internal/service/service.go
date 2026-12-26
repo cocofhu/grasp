@@ -405,6 +405,11 @@ func (s *SandboxService) fail(ctx context.Context, id, msg string) {
 func (s *SandboxService) persist(ctx context.Context, sb *models.Sandbox, msg string) bool {
 	err := s.store.Save(ctx, sb)
 	logging.SaveErr(err, msg, map[string]any{"sandbox_id": sb.ID, "status": sb.Status})
+	// Local gateways only revisit deferred IDs after startup. A failed
+	// restore can leave earlier writes even after its own request settled.
+	if sb.WorkloadReleased && sb.Status == models.StatusError && !pendingCreate(sb) {
+		s.deferProbe(sb.ID)
+	}
 	return err == nil
 }
 
@@ -869,9 +874,10 @@ func (s *SandboxService) reconcileOne(ctx context.Context, id string) {
 		return
 	}
 	if sb.WorkloadReleased {
-		if sb.Status == models.StatusStopped {
+		switch sb.Status {
+		case models.StatusStopped, models.StatusError:
 			s.reconcileArchive(ctx, sb)
-		} else if sb.Status == models.StatusCreating || sb.Status == models.StatusPulling {
+		case models.StatusCreating, models.StatusPulling:
 			sb.Status, sb.Error = models.StatusError, "cold restore interrupted by gateway restart"
 			s.persist(ctx, sb, "reconcile: persist interrupted restore")
 		}

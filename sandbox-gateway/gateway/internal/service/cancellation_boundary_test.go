@@ -23,6 +23,11 @@ import (
 func recoveryCluster(t *testing.T) (*SandboxService, *clientfake.Clientset) {
 	t.Helper()
 	s, _ := sharedService(t)
+	return s, attachRecoveryCluster(t, s)
+}
+
+func attachRecoveryCluster(t *testing.T, s *SandboxService) *clientfake.Clientset {
+	t.Helper()
 	cs, d := poolCluster("original")
 	s.drv = d
 	s.cfg.Pool.Target = d.Target()
@@ -40,7 +45,7 @@ func recoveryCluster(t *testing.T) (*SandboxService, *clientfake.Clientset) {
 		meta.SetResourceVersion("4")
 		return false, nil, nil
 	})
-	return s, cs
+	return cs
 }
 
 func ageCancellation(t *testing.T, s *SandboxService, id string, seconds int) {
