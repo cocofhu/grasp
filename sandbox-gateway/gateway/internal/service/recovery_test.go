@@ -11,13 +11,14 @@ import (
 	"testing"
 	"time"
 
-	"gorm.io/gorm"
 	"sandbox-gateway/internal/database"
 	"sandbox-gateway/internal/dbtest"
 	"sandbox-gateway/internal/driver"
 	"sandbox-gateway/internal/driver/fake"
 	"sandbox-gateway/internal/models"
 	"sandbox-gateway/internal/store"
+
+	"gorm.io/gorm"
 )
 
 type partialRestoreDriver struct {
@@ -92,6 +93,7 @@ func TestPartialColdRestoreNeverReusesPreviousReleaseProof(t *testing.T) {
 
 func TestColdStopRecreatesStableIDFromDurableSpecAndFreshBinding(t *testing.T) {
 	svc, base, st := testService(t)
+	poolDelivery(t, svc, "https://pool.invalid", "http://reader.invalid")
 	drv := base
 	svc.drv = drv
 	sb, err := svc.Create(t.Context(), CreateRequest{
@@ -150,6 +152,7 @@ func TestColdStopRecreatesStableIDFromDurableSpecAndFreshBinding(t *testing.T) {
 
 func TestColdResumeDropsExpiredURLConfigAndKeepsRecoveryStateOnCreateFailure(t *testing.T) {
 	svc, base, _ := testService(t)
+	poolDelivery(t, svc, "https://pool.invalid", "http://reader.invalid")
 	sb, err := svc.Create(t.Context(), CreateRequest{Bootstrap: testBatch()})
 	if err != nil {
 		t.Fatal(err)
@@ -877,6 +880,7 @@ func sameInputs(a, b map[string]string) bool {
 
 func TestColdRestoreAfterImageEviction(t *testing.T) {
 	svc, base, st := testService(t)
+	poolDelivery(t, svc, "https://pool.invalid", "http://reader.invalid")
 	sb, err := svc.Create(t.Context(), CreateRequest{Image: "evicted:test"})
 	if err != nil {
 		t.Fatal(err)

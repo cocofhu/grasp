@@ -52,7 +52,6 @@ type Manager struct {
 	// process-wide password.
 	dataPlanePassword func(sandboxID string) string
 
-	syncConfigHome bool
 	uploadScript   string
 
 	inputs inputPublisher
@@ -84,8 +83,6 @@ type ManagerOptions struct {
 	// DataPlanePassword looks up one sandbox's token by gateway id. The token
 	// is that sandbox's SSH password when its authorized key does not match.
 	DataPlanePassword func(sandboxID string) string
-	// SyncConfigHome allows explicit configuration synchronization on live guests.
-	SyncConfigHome bool
 	// InjectStore publishes the authorized bootstrap inputs for one allocation.
 	InjectStore sandboxrecords.Bundles
 	// CreateTimeout bounds how long Create waits for the gateway to report a
@@ -197,7 +194,6 @@ func NewManager(gw *GatewayClient, opts ManagerOptions) *Manager {
 		WorkspaceDir:      ws,
 		SSHUser:           opts.SSHUser,
 		dataPlanePassword: opts.DataPlanePassword,
-		syncConfigHome:    opts.SyncConfigHome,
 		inputs:            inputPublisher{store: opts.InjectStore},
 		createTimeout:     createTimeout,
 		blobs:             opts.Blobs,

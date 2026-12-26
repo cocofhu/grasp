@@ -31,6 +31,7 @@ func (d *preparingDriver) Start(ctx context.Context, id string) error {
 
 func TestPreparedResumeRepairsRetainedWorkloadAndPersistsFreshInputs(t *testing.T) {
 	svc, drv, st := testService(t)
+	poolDelivery(t, svc, "https://pool.invalid", "http://reader.invalid")
 	sb, err := svc.Create(context.Background(), CreateRequest{Bootstrap: testBatch(), Env: map[string]string{"SSH_KEY": "original-key"}})
 	if err != nil {
 		t.Fatal(err)

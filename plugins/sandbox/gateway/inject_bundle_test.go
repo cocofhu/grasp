@@ -111,7 +111,6 @@ func TestManagerCreateUsesBootstrapBatch(t *testing.T) {
 	m := NewManager(gw, ManagerOptions{
 		InstallationID: testInstallationID,
 		WorkspaceDir:   "/root/workspace",
-		SyncConfigHome: false, // no SSH; inject only
 		InjectStore:    store,
 	})
 
@@ -166,7 +165,6 @@ func TestManagerCreateGitCatalogAndConfigMultiInject(t *testing.T) {
 	m := NewManager(gw, ManagerOptions{
 		InstallationID: testInstallationID,
 		WorkspaceDir:   "/root/workspace",
-		SyncConfigHome: false,
 		InjectStore:    store,
 	})
 

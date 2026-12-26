@@ -9,7 +9,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/gin-gonic/gin"
 	"sandbox-gateway/internal/config"
 	"sandbox-gateway/internal/database"
 	"sandbox-gateway/internal/dbtest"
@@ -18,6 +17,8 @@ import (
 	"sandbox-gateway/internal/models"
 	"sandbox-gateway/internal/service"
 	"sandbox-gateway/internal/store"
+
+	"github.com/gin-gonic/gin"
 )
 
 func init() { gin.SetMode(gin.TestMode) }

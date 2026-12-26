@@ -6,6 +6,11 @@ import (
 	"runtime"
 	"testing"
 
+	"sandbox-gateway/internal/driver"
+	kube "sandbox-gateway/internal/driver/kubernetes"
+	"sandbox-gateway/internal/models"
+	"sandbox-gateway/internal/store"
+
 	"gorm.io/gorm"
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
@@ -13,10 +18,6 @@ import (
 	k8sruntime "k8s.io/apimachinery/pkg/runtime"
 	clientfake "k8s.io/client-go/kubernetes/fake"
 	ktesting "k8s.io/client-go/testing"
-	"sandbox-gateway/internal/driver"
-	kube "sandbox-gateway/internal/driver/kubernetes"
-	"sandbox-gateway/internal/models"
-	"sandbox-gateway/internal/store"
 )
 
 func recoveryReplica(t *testing.T, s *SandboxService, cs *clientfake.Clientset, st *store.Store) *SandboxService {

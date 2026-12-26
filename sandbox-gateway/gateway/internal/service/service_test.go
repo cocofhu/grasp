@@ -89,7 +89,6 @@ func testService(t *testing.T) (*SandboxService, *fake.Driver, *store.Store) {
 		FinalizeTimeout: 2 * time.Second,
 		Resources:       testResources(),
 	})
-	poolDelivery(t, svc, "https://pool.invalid", "http://reader.invalid")
 	return svc, drv, st
 }
 
@@ -180,7 +179,7 @@ func TestCreatePersistsBootstrap(t *testing.T) {
 
 func TestReinstallRotatesPersistedBootstrap(t *testing.T) {
 	svc, drv, _ := testService(t)
-	svc.cfg.Delivery, _ = NewDelivery("https://pool.invalid", "https://source.invalid")
+	fixtureReader(t, svc, nil)
 	sb, err := svc.Create(t.Context(), CreateRequest{Bootstrap: testBatch()})
 	if err != nil {
 		t.Fatalf("Create: %v", err)

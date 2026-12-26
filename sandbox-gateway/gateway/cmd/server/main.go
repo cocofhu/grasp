@@ -16,7 +16,6 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/rs/zerolog/log"
 	"sandbox-gateway/internal/api"
 	"sandbox-gateway/internal/cluster"
 	"sandbox-gateway/internal/config"
@@ -28,6 +27,8 @@ import (
 	"sandbox-gateway/internal/logging"
 	"sandbox-gateway/internal/service"
 	"sandbox-gateway/internal/store"
+
+	"github.com/rs/zerolog/log"
 )
 
 // A Docker daemon only knows its own containers. A second daemon could

@@ -49,4 +49,4 @@ sandbox:
   installation:
     method: native-installer
     package: Claude Code
-  imageLevel: 3
+  imageLevel: 4

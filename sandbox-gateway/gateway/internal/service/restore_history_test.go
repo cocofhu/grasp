@@ -7,6 +7,10 @@ import (
 	"testing"
 	"time"
 
+	"sandbox-gateway/internal/driver"
+	"sandbox-gateway/internal/models"
+	"sandbox-gateway/internal/store"
+
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
@@ -15,9 +19,6 @@ import (
 	"k8s.io/apimachinery/pkg/types"
 	clientfake "k8s.io/client-go/kubernetes/fake"
 	ktesting "k8s.io/client-go/testing"
-	"sandbox-gateway/internal/driver"
-	"sandbox-gateway/internal/models"
-	"sandbox-gateway/internal/store"
 )
 
 type coldAttempts struct {
@@ -788,12 +789,12 @@ func failedArchive(t *testing.T, mode string) *coldAttempts {
 	t.Helper()
 	ctx := t.Context()
 	s, _, _ := provisioningService(t)
-	poolDelivery(t, s, "https://pool.invalid", "http://reader.invalid")
 	cs := attachRecoveryCluster(t, s)
-	sb, err := s.Create(ctx, CreateRequest{})
+	sb, err := s.Create(ctx, CreateRequest{Image: "plain-fixture"})
 	if err != nil {
 		t.Fatal(err)
 	}
+	poolDelivery(t, s, "https://pool.invalid", "http://reader.invalid")
 	c := &coldAttempts{owner: s, cs: cs, id: sb.ID}
 	waitSvcRunning(t, s, c.id)
 	c.delayWrites("deployments", 1)

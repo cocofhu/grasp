@@ -9,6 +9,8 @@ import (
 	"testing"
 	"time"
 
+	"sandbox-gateway/internal/driver"
+
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
@@ -17,7 +19,6 @@ import (
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/client-go/kubernetes/fake"
 	k8stesting "k8s.io/client-go/testing"
-	"sandbox-gateway/internal/driver"
 )
 
 func TestNameAndHelpers(t *testing.T) {

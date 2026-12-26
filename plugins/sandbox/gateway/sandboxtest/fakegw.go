@@ -36,6 +36,7 @@ const DefaultImage = "fake-gateway-default:test"
 
 // record is one sandbox the fake gateway knows about.
 type record struct {
+	released  bool
 	id        string
 	status    string // gateway vocab: "running"/"stopped"/"pending"/"error"
 	image     string
@@ -494,7 +495,7 @@ func (fg *FakeGateway) start(w http.ResponseWriter, r *http.Request, id string) 
 			}
 			maps.Copy(rec.env, opts.RestoreEnv)
 		}
-		rec.ticket, rec.status = "", runningStatus
+		rec.released, rec.ticket, rec.status = false, "", runningStatus
 	}
 	w.WriteHeader(http.StatusOK)
 }
@@ -520,7 +521,7 @@ func (fg *FakeGateway) stop(w http.ResponseWriter, r *http.Request, id string, p
 		return
 	}
 	if rec != nil {
-		rec.ticket, rec.status = "", "stopped"
+		rec.released, rec.ticket, rec.status = fg.Driver != gateway.DriverE2B, "", "stopped"
 	}
 	w.WriteHeader(http.StatusOK)
 }
@@ -537,7 +538,7 @@ func (fg *FakeGateway) confirmFileStop(w http.ResponseWriter, r *http.Request, i
 		http.Error(w, "stale file stop", http.StatusConflict)
 		return
 	}
-	rec.ticket, rec.status = "", "stopped"
+	rec.released, rec.ticket, rec.status = fg.Driver != gateway.DriverE2B, "", "stopped"
 	w.WriteHeader(http.StatusOK)
 }
 
@@ -567,14 +568,15 @@ func (fg *FakeGateway) dto(rec *record) map[string]any {
 	}
 	sort.Strings(keys)
 	return map[string]any{
-		"envKeys":      keys,
-		"workspaceDir": rec.workspace,
-		"id":           rec.id,
-		"name":         rec.id,
-		"status":       rec.status,
-		"image":        rec.image,
-		"endpoints":    rec.endpoints,
-		"labels":       rec.labels,
+		"workloadReleased": rec.released,
+		"envKeys":          keys,
+		"workspaceDir":     rec.workspace,
+		"id":               rec.id,
+		"name":             rec.id,
+		"status":           rec.status,
+		"image":            rec.image,
+		"endpoints":        rec.endpoints,
+		"labels":           rec.labels,
 	}
 }
 

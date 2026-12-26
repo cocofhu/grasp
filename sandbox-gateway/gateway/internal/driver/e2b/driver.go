@@ -13,9 +13,10 @@ import (
 	"sync"
 	"time"
 
-	"github.com/rs/zerolog/log"
 	"sandbox-gateway/internal/cluster"
 	"sandbox-gateway/internal/driver"
+
+	"github.com/rs/zerolog/log"
 )
 
 const ownerLabel = "grasp.gateway.owner"
@@ -761,6 +762,9 @@ func (d *Driver) Destroy(ctx context.Context, id string) error {
 func (o Options) validateReinstall(spec driver.Spec, preserveData bool) error {
 	if preserveData {
 		return errors.New("E2B reinstall with data preservation requires an explicit snapshot migration")
+	}
+	if spec.Env["GRASP_RUNTIME_URL"] == "" {
+		return errors.New("E2B reinstall requires a runtime bootstrap before destruction")
 	}
 	_, err := o.profile(spec)
 	return err

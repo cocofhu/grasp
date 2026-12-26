@@ -749,6 +749,14 @@ func TestDriverReinstallAndErrorResponses(t *testing.T) {
 	if err := d.Reinstall(t.Context(), spec, true); err == nil {
 		t.Fatal("data-preserving reinstall silently discarded data")
 	}
+	missing := spec
+	missing.Env = nil
+	if err := d.Reinstall(t.Context(), missing, false); err == nil {
+		t.Fatal("reinstall accepted a missing runtime")
+	}
+	if state, err := d.Status(t.Context(), spec.ID); err != nil || state != driver.StatusRunning {
+		t.Fatal("reinstall destroyed the original guest", state, err)
+	}
 	invalid := spec
 	invalid.Resources.MemoryMB = 512
 	if err := d.Reinstall(t.Context(), invalid, false); err == nil {

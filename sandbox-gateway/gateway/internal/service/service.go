@@ -10,14 +10,15 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/google/uuid"
-	"github.com/rs/zerolog/log"
 	"sandbox-gateway/internal/cluster"
 	"sandbox-gateway/internal/config"
 	"sandbox-gateway/internal/driver"
 	"sandbox-gateway/internal/logging"
 	"sandbox-gateway/internal/models"
 	"sandbox-gateway/internal/store"
+
+	"github.com/google/uuid"
+	"github.com/rs/zerolog/log"
 
 	"github.com/cocofhu/grasp/link"
 )
@@ -177,6 +178,9 @@ func (s *SandboxService) Create(ctx context.Context, req CreateRequest) (*models
 	image := req.Image
 	if image == "" {
 		image = s.cfg.Image
+	}
+	if s.cfg.Delivery != nil && req.Bootstrap == nil && (image == s.cfg.Image || s.drv.Name() == "e2b") {
+		return nil, ErrBootstrapRequired
 	}
 	cpu, mem, disk, err := s.cfg.Resources.Resolve(image, req.CPUCores, req.MemoryMB, req.DiskGi)
 	if err != nil {
@@ -490,17 +494,21 @@ func (s *SandboxService) Reinstall(ctx context.Context, id string, preserveData 
 		handed = err == nil
 		return err
 	}
+	// Keep both halves of the old grant together during preparation. The
+	// replacement allocation and batch become authoritative at dispatch.
+	original := spec
+	spec.Env = maps.Clone(original.Env)
+	if err := s.prepareReinstallBoot(&spec); err != nil {
+		return err
+	}
 	if validator, ok := s.drv.(driver.ReinstallValidator); ok {
 		if err := validator.ValidateReinstall(spec, preserveData); err != nil {
 			return fmt.Errorf("%w: %w", ErrReinstallRejected, err)
 		}
 	}
-	if err := s.prepareReinstallBoot(&spec); err != nil {
-		return err
-	}
 	// Record acceptance without rotating the original Runtime binding.
 	prep := &reinstallPreparation{ID: uuid.NewString(), PreviousStatus: sb.Status}
-	if err := saveIntent(sb, spec, prep); err != nil {
+	if err := saveIntent(sb, original, prep); err != nil {
 		return err
 	}
 	sb.Status, sb.Error = models.StatusCreating, ""

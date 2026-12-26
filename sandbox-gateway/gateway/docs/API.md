@@ -43,31 +43,22 @@ Content-Type: application/json
 Authorization: Bearer <key>
 ```
 
-Example body with a pool binding
+The default sandbox image and all E2B templates require a full `bootstrap`
+batch. Omitting it returns `400` before provisioning. Normally Grasp Server
+publishes the inputs and submits this request. For a private control client,
+set `PRIVATE_B5_BATCH` to a protected file containing that exact, unexpired
+JSON batch object for this owner. It must reference objects already committed
+by Server. Keep both the file and the pool credential out of the guest.
 
-```json
-{
-  "image": "universal-sandbox:local",
-  "provider": "gemini",
-  "env": {
-    "AGENT_PROVIDER": "cursor",
-    "GIT_REPOS": "app|https://github.com/acme/app|main",
-    "ROOT_PASSWORD": "toor",
-    "ACP_BRIDGE_PASSWORD": "s3cret"
-  },
-  "labels": {"owner": "team-a", "grasp.gateway.id": "local"},
-  "workspaceDir": "/root/workspace",
-  "mounts": ["/host/cache:/root/.cache:rw"],
-  "resources": {
-    "cpuCores": 2,
-    "memoryMB": 4096,
-    "diskGi": 160
-  },
-  "config": {
-    "configRoot": "/root/.cursor",
-    "hostPath": "/host/agent-config"
-  }
-}
+```bash
+set -eo pipefail
+jq -ce --arg pool "$POOL_ID" '
+  {provider: "codex", workspaceDir: "/root/workspace",
+   labels: {"grasp.gateway.id": $pool}, bootstrap: .}
+' "$PRIVATE_B5_BATCH" |
+  curl --fail-with-body -H "Authorization: Bearer $POOL_KEY" \
+    -H 'Content-Type: application/json' --data-binary @- \
+    "$CONTROL_URL/api/v1/sandboxes"
 ```
 
 - `provider` selects the agent CLI (e.g. `cursor`, `claude_code`, `codebuddy`).
@@ -221,7 +212,11 @@ retires the original download ticket.
 
 The response is `200 {"status":"starting"}`. Poll the sandbox until `running`
 or `error`; for cold recreation, Grasp must restore the saved files before
-admitting user work. An empty body reuses the saved inputs.
+admitting user work. Check `workloadReleased` on the sandbox record. An
+older recovery point alone does not imply release. For a retained workload
+send only Runtime and the matching `bootstrapScript`. The new ticket is
+available across replicas before the driver starts the process. After a lost
+reply, check the record and provider state before retrying.
 
 ### Reinstall
 
@@ -243,6 +238,12 @@ workload or volume is changed.
 |----------------|------------------|
 | `true` | Rebuild the container while retaining the PVC or Docker volume. |
 | `false` | Delete the volume and rebuild with empty storage. |
+
+The Gateway keeps the last complete batch encrypted through retained and
+snapshot starts. Reinstall requires its original grants to remain valid.
+The Gateway checks each object with Server before replacing the workload.
+A missing, expired or revoked batch cannot authorize destruction. The original
+allocation and ticket remain paired until the replacement is dispatched.
 
 Host configuration mounts remain intact. A `202 Accepted` means the operation
 ID and preparation phase are durable. Poll `GET /api/v1/sandboxes/:id` while

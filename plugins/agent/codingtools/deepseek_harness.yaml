@@ -53,4 +53,4 @@ sandbox:
     method: npm-global
     package: '@deepseek-ai/dsh'
     version: 0.2.1-rc.2
-  imageLevel: 3
+  imageLevel: 4

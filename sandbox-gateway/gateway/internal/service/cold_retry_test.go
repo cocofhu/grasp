@@ -7,6 +7,9 @@ import (
 	"testing"
 	"time"
 
+	"sandbox-gateway/internal/driver"
+	"sandbox-gateway/internal/models"
+
 	appsv1 "k8s.io/api/apps/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -14,15 +17,12 @@ import (
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	clientfake "k8s.io/client-go/kubernetes/fake"
 	ktesting "k8s.io/client-go/testing"
-	"sandbox-gateway/internal/driver"
-	"sandbox-gateway/internal/models"
 )
 
 func archivedCluster(t *testing.T) (*SandboxService, *clientfake.Clientset, string) {
 	t.Helper()
 	ctx := t.Context()
 	s, cs := recoveryCluster(t)
-	poolDelivery(t, s, "https://pool.invalid", "http://reader.invalid")
 	sb, err := s.Create(ctx, CreateRequest{})
 	if err != nil {
 		t.Fatal(err)
@@ -37,6 +37,7 @@ func archivedCluster(t *testing.T) (*SandboxService, *clientfake.Clientset, stri
 		t.Fatal(err)
 	}
 	cs.ClearActions()
+	poolDelivery(t, s, "https://pool.invalid", "http://reader.invalid")
 	return s, cs, id
 }
 

@@ -146,6 +146,20 @@ grep -q "STARTUP-OK four" <<<"$out" || fail "cached resume did not start: $out"
 ! grep -q "下载运行时包" <<<"$out" || fail "cached resume tried the expired URL"
 pass "resume uses verified installed runtime without first-boot credentials"
 
+# The same offline cache must remain inert for a stale pod template.
+export GRASP_RUNTIME_KEY=synthetic-current
+export GRASP_BOOT_ALLOCATION="$(printf %s "$GRASP_RUNTIME_KEY" | sha256sum | cut -c1-64)"
+offline="http://127.0.0.1:1/bootstrap/ci-guest/resume/expired"
+out="$(GRASP_RUNTIME_URL="$offline" bash "$BOOTSTRAP" fetch 2>&1)"
+grep -q "STARTUP-OK four" <<<"$out" || fail "matching offline allocation was rejected"
+if GRASP_RUNTIME_URL="$offline" GRASP_BOOT_ALLOCATION="$(printf previous | sha256sum | cut -c1-64)" \
+    bash "$BOOTSTRAP" fetch >"$TMP/stale" 2>&1; then
+  fail "accepted previous allocation"
+fi
+! grep -q "STARTUP-OK" "$TMP/stale" || fail "stale allocation launched cached Runtime"
+unset GRASP_RUNTIME_KEY GRASP_BOOT_ALLOCATION
+pass "offline cache is bound to the current allocation"
+
 # Corrupt cache must not execute. Failed recovery keeps workspace data intact.
 mkdir -p "$TMP/resident-workspace"
 echo "uncommitted output" >"$TMP/resident-workspace/output.txt"

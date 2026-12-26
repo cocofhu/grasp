@@ -11,12 +11,13 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/google/uuid"
-	"github.com/rs/zerolog/log"
 	"sandbox-gateway/internal/cluster"
 	"sandbox-gateway/internal/driver"
 	"sandbox-gateway/internal/models"
 	"sandbox-gateway/internal/store"
+
+	"github.com/google/uuid"
+	"github.com/rs/zerolog/log"
 )
 
 func (s *SandboxService) acquire(ctx context.Context, id string, wait bool) (*cluster.Guard, error) {
@@ -90,6 +91,11 @@ func (s *SandboxService) dispatchReplacement(ctx context.Context, sb *models.San
 	commit := func(ctx context.Context) error {
 		if err := ctx.Err(); err != nil {
 			return err
+		}
+		if !sent {
+			if err := s.checkReplacementBatch(ctx, spec); err != nil {
+				return err
+			}
 		}
 		next := *sb
 		if err := saveSpec(&next, spec); err != nil {
@@ -506,16 +512,25 @@ func (s *SandboxService) StartPrepared(ctx context.Context, id string, opts driv
 	if spec.CreateID != "" {
 		return errUnconfirmedCreate
 	}
+	if sb.Status == models.StatusRunning && spec.Bootstrap != "" {
+		st, err := s.drv.Status(ctx, id)
+		if err != nil || st == driver.StatusRunning {
+			return err
+		}
+	}
 	if err := s.prepareRetained(ctx, sb, spec, opts); err != nil {
 		return err
 	}
-	if err := s.drv.Start(ctx, id); err != nil {
-		return err
-	}
-	sb.Status = models.StatusCreating
+	// Publish the ticket and runnable phase together before the provider
+	// starts the process. Other replicas must serve it even if Start hangs.
+	sb.Status, sb.Error = models.StatusCreating, ""
 	attempt := s.beginProvisioning(id)
 	if err := s.store.Save(ctx, sb); err != nil {
 		s.finishProvisioning(id, attempt)
+		return err
+	}
+	if err := s.drv.Start(ctx, id); err != nil {
+		s.reconcileRetained(guard.Lifetime, attempt, sb)
 		return err
 	}
 	handed = true
@@ -531,6 +546,26 @@ func (s *SandboxService) StartPrepared(ctx context.Context, id string, opts driv
 		s.finalize(life, id)
 	})
 	return nil
+}
+
+// A lost provider reply is not proof that Start failed. Use the same
+// guarded observation as crash recovery, without issuing a second Start.
+func (s *SandboxService) reconcileRetained(life context.Context, attempt *provisioningAttempt, sb *models.Sandbox) {
+	defer s.finishProvisioning(sb.ID, attempt)
+	ctx, cancel := context.WithTimeout(life, 2*time.Second)
+	defer cancel()
+	status, err := s.drv.Status(ctx, sb.ID)
+	if err != nil {
+		s.deferProbe(sb.ID)
+		return
+	}
+	if status != driver.StatusRunning && status != driver.StatusStopped {
+		s.deferProbe(sb.ID)
+		return
+	}
+	if err := s.store.FinishRuntimeRecovery(ctx, sb, string(status), ""); err != nil {
+		s.deferProbe(sb.ID)
+	}
 }
 
 // Keep retained workspaces in place. Snapshot drivers resume a live process
@@ -554,15 +589,18 @@ func (s *SandboxService) prepareRetained(ctx context.Context, sb *models.Sandbox
 		if spec.Bootstrap == "" {
 			return nil
 		}
-		spec.Bootstrap = ""
+		previous, err := s.cfg.Pool.unsealBoot(spec)
+		if err != nil {
+			return err
+		}
 		delete(spec.Env, "GRASP_RUNTIME_URL")
 		delete(spec.Env, "SANDBOX_INJECT_HEADERS")
+		if err := s.cfg.Pool.sealBoot(&spec, previous); err != nil {
+			return err
+		}
 	}
 	sb.SetEnv(spec.Env)
-	if err := saveSpec(sb, spec); err != nil {
-		return err
-	}
-	return s.store.Save(ctx, sb)
+	return saveSpec(sb, spec)
 }
 
 // startCold is also the preserve-data repair path for a failed cold rollout.

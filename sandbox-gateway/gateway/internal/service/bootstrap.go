@@ -25,6 +25,8 @@ import (
 	"github.com/cocofhu/grasp/link"
 )
 
+var ErrBootstrapRequired = errors.New("the configured sandbox image requires a full bootstrap batch")
+
 // Delivery addresses are mutable network settings, outside the pool identity.
 type Delivery struct {
 	Origin string
@@ -57,6 +59,9 @@ type bootManifest struct {
 }
 
 type bootGrant struct {
+	// A retained start may refresh just Runtime. Keep the last complete
+	// batch private for reinstall, with its original expiry and revocation.
+	Full       *link.Bootstrap
 	Inputs     link.Bootstrap
 	Generation string
 }
@@ -128,10 +133,28 @@ func (s *SandboxService) issueBoot(spec *driver.Spec, inputs *link.Bootstrap, fu
 		return ErrRestoreInputs
 	}
 	b := bootGrant{Inputs: *inputs, Generation: rand.Text()}
+	if !full {
+		previous, err := s.cfg.Pool.unsealBoot(*spec)
+		if err != nil {
+			return err
+		}
+		b.Full = previous.fullBatch()
+	}
 	_, route := b.manifest(s.cfg.Pool.ID, spec.ID)
 	spec.Env["GRASP_RUNTIME_URL"] = s.cfg.Delivery.Origin + route
 	spec.Env["SANDBOX_INJECT_HEADERS"] = "Authorization: Bearer " + rand.Text()
-	aead, scope, err := s.cfg.Pool.bootCipher(*spec)
+	return s.cfg.Pool.sealBoot(spec, b)
+}
+
+func (b bootGrant) fullBatch() *link.Bootstrap {
+	if len(b.Inputs.Files) > 1 {
+		return &b.Inputs
+	}
+	return b.Full
+}
+
+func (p Pool) sealBoot(spec *driver.Spec, b bootGrant) error {
+	aead, scope, err := p.bootCipher(*spec)
 	if err != nil {
 		return err
 	}
@@ -144,6 +167,14 @@ func (s *SandboxService) issueBoot(spec *driver.Spec, inputs *link.Bootstrap, fu
 }
 
 func (p Pool) openBoot(spec driver.Spec) (bootGrant, error) {
+	b, err := p.unsealBoot(spec)
+	if err != nil || !b.Inputs.Until.After(time.Now()) {
+		return bootGrant{}, ErrRestoreInputs
+	}
+	return b, nil
+}
+
+func (p Pool) unsealBoot(spec driver.Spec) (bootGrant, error) {
 	var grant bootGrant
 	blob, err := base64.RawStdEncoding.DecodeString(spec.Bootstrap)
 	if err != nil || len(blob) == 0 {
@@ -154,7 +185,7 @@ func (p Pool) openBoot(spec driver.Spec) (bootGrant, error) {
 		return grant, err
 	}
 	data, err := aead.Open(nil, nil, blob, scope)
-	if err != nil || json.Unmarshal(data, &grant) != nil || !grant.Inputs.Until.After(time.Now()) {
+	if err != nil || json.Unmarshal(data, &grant) != nil {
 		return grant, ErrRestoreInputs
 	}
 	return grant, nil
@@ -163,11 +194,17 @@ func (p Pool) openBoot(spec driver.Spec) (bootGrant, error) {
 func (s *SandboxService) prepareReinstallBoot(spec *driver.Spec) error {
 	var inputs *link.Bootstrap
 	if spec.Bootstrap != "" {
-		grant, err := s.cfg.Pool.openBoot(*spec)
+		grant, err := s.cfg.Pool.unsealBoot(*spec)
 		if err != nil {
 			return errors.Join(ErrReinstallRejected, err)
 		}
-		inputs = &grant.Inputs
+		inputs = grant.fullBatch()
+		if inputs == nil || !validBatch(inputs, true) {
+			return errors.Join(ErrReinstallRejected, ErrBootstrapRequired)
+		}
+	}
+	if spec.Bootstrap == "" && s.cfg.Delivery != nil && spec.Image == s.cfg.Image {
+		return errors.Join(ErrReinstallRejected, ErrBootstrapRequired)
 	}
 	if err := s.cfg.Pool.attach(spec.ID, spec.Env, spec.Labels); err != nil {
 		return err
@@ -180,7 +217,7 @@ func (s *SandboxService) prepareReinstallBoot(spec *driver.Spec) error {
 func (s *SandboxService) authorizeBoot(ctx context.Context, id, auth string) (bootGrant, error) {
 	var empty bootGrant
 	row, err := s.store.Get(ctx, id)
-	if err != nil || (row.Status != models.StatusCreating && row.Status != models.StatusRunning) {
+	if err != nil || (row.Status != models.StatusCreating && row.Status != models.StatusRunning && !(row.Status == models.StatusPulling && pendingReinstall(row))) {
 		return empty, ErrRestoreInputs
 	}
 	spec, err := s.specForStart(row)
@@ -233,8 +270,31 @@ func (s *SandboxService) BootstrapHandler(w http.ResponseWriter, r *http.Request
 	http.NotFound(w, r)
 }
 
-func (d *Delivery) read(ctx context.Context, b link.Bootstrap, file link.BootFile) ([]byte, error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, d.Source+link.BootReadPath+b.Grant+"."+file.Digest, nil)
+// Ask the owner to verify every required object before a destructive
+// replacement. HEAD uses the same B5 ownership and digest checks as GET.
+func (s *SandboxService) checkReplacementBatch(ctx context.Context, spec driver.Spec) error {
+	if spec.Bootstrap == "" {
+		return nil
+	}
+	grant, err := s.cfg.Pool.openBoot(spec)
+	if err != nil || !validBatch(&grant.Inputs, true) {
+		return ErrRestoreInputs
+	}
+	for _, file := range grant.Inputs.Files {
+		resp, err := s.cfg.Delivery.request(ctx, http.MethodHead, grant.Inputs, file)
+		if err != nil {
+			return ErrRestoreInputs
+		}
+		_ = resp.Body.Close()
+	}
+	if !grant.Inputs.Until.After(time.Now()) {
+		return ErrRestoreInputs
+	}
+	return nil
+}
+
+func (d *Delivery) request(ctx context.Context, method string, b link.Bootstrap, file link.BootFile) (*http.Response, error) {
+	req, err := http.NewRequestWithContext(ctx, method, d.Source+link.BootReadPath+b.Grant+"."+file.Digest, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -243,10 +303,19 @@ func (d *Delivery) read(ctx context.Context, b link.Bootstrap, file link.BootFil
 	if err != nil {
 		return nil, err
 	}
-	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode != http.StatusOK || resp.ContentLength != file.Size {
+		_ = resp.Body.Close()
 		return nil, ErrRestoreInputs
 	}
+	return resp, nil
+}
+
+func (d *Delivery) read(ctx context.Context, b link.Bootstrap, file link.BootFile) ([]byte, error) {
+	resp, err := d.request(ctx, http.MethodGet, b, file)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = resp.Body.Close() }()
 	data, err := io.ReadAll(io.LimitReader(resp.Body, file.Size+1))
 	if err != nil || int64(len(data)) != file.Size || fmt.Sprintf("%x", sha256.Sum256(data)) != file.Digest {
 		return nil, ErrRestoreInputs

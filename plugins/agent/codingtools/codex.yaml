@@ -51,4 +51,4 @@ sandbox:
   installation:
     method: npm-global-with-native-check
     package: '@openai/codex'
-  imageLevel: 3
+  imageLevel: 4

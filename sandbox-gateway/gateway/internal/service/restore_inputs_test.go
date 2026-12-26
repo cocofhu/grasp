@@ -5,9 +5,10 @@ import (
 	"reflect"
 	"testing"
 
-	"gorm.io/gorm"
 	"sandbox-gateway/internal/driver"
 	"sandbox-gateway/internal/models"
+
+	"gorm.io/gorm"
 )
 
 func TestColdResumeRefreshesCurrentToolInputsWithoutChangingWorkloadLayout(t *testing.T) {
@@ -18,6 +19,7 @@ func TestColdResumeRefreshesCurrentToolInputsWithoutChangingWorkloadLayout(t *te
 		}
 		t.Run(name, func(t *testing.T) {
 			svc, drv, _ := testService(t)
+			poolDelivery(t, svc, "https://pool.invalid", "http://reader.invalid")
 			var config *driver.ConfigInject
 			if hostConfig {
 				config = &driver.ConfigInject{ConfigRoot: "/root/.shared", HostPath: "/host/shared-config"}

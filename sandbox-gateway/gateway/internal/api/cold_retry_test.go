@@ -10,6 +10,12 @@ import (
 	"testing"
 	"time"
 
+	"sandbox-gateway/internal/config"
+	"sandbox-gateway/internal/driver"
+	k8sdriver "sandbox-gateway/internal/driver/kubernetes"
+	"sandbox-gateway/internal/models"
+	"sandbox-gateway/internal/service"
+
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
@@ -17,11 +23,6 @@ import (
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/client-go/kubernetes/fake"
 	ktesting "k8s.io/client-go/testing"
-	"sandbox-gateway/internal/config"
-	"sandbox-gateway/internal/driver"
-	k8sdriver "sandbox-gateway/internal/driver/kubernetes"
-	"sandbox-gateway/internal/models"
-	"sandbox-gateway/internal/service"
 )
 
 func TestHTTPInterruptedColdRestore(t *testing.T) {
@@ -50,10 +51,7 @@ func archivedHTTP(t *testing.T) (*fake.Clientset, *service.SandboxService, *mode
 		return false, nil, nil
 	})
 	s := service.New(d, st, cfg)
-	sb, err := s.Create(ctx, service.CreateRequest{})
-	if err != nil {
-		t.Fatal(err)
-	}
+	sb := createWithBatch(t, s)
 	waitRunning(t, s, sb.ID)
 	ticket, ok, err := s.PrepareFileStop(ctx, sb.ID)
 	if err != nil || !ok {
@@ -66,6 +64,30 @@ func archivedHTTP(t *testing.T) (*fake.Clientset, *service.SandboxService, *mode
 		cfg.FinalizeTimeout = window
 		return service.New(d, st, cfg)
 	}
+}
+
+func createWithBatch(t *testing.T, s *service.SandboxService) *models.Sandbox {
+	t.Helper()
+	router := NewControlRouter(NewHandler(s), config.Default())
+	create := func(body string, code int) sandboxDTO {
+		w := httptest.NewRecorder()
+		router.ServeHTTP(w, httptest.NewRequest(http.MethodPost, "/api/v1/sandboxes", strings.NewReader(body)))
+		if w.Code != code {
+			t.Fatalf("default image creation: got %d, want %d", w.Code, code)
+		}
+		var dto sandboxDTO
+		if err := json.Unmarshal(w.Body.Bytes(), &dto); err != nil {
+			t.Fatal(err)
+		}
+		return dto
+	}
+	create("{}", http.StatusBadRequest)
+	dto := create(freshBatchJSON(), http.StatusAccepted)
+	sb, err := s.Get(dto.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return sb
 }
 
 func TestHTTPReadyOnFirstColdRetry(t *testing.T) {

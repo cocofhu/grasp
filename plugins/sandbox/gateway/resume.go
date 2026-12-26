@@ -14,6 +14,16 @@ import (
 	"github.com/cocofhu/grasp/plugins/sandbox/records/api/sandboxstate"
 )
 
+// WorkloadReleased distinguishes a current release from an old archive
+// retained after the workload was successfully restored.
+func (m *Manager) WorkloadReleased(ctx context.Context, id string) (bool, error) {
+	sb, err := m.gw.Inspect(ctx, id)
+	if err != nil {
+		return false, err
+	}
+	return sb.WorkloadReleased, nil
+}
+
 // ResumePrepared rebuilds only application inputs for a released workload.
 // The gateway keeps its original workspace, mounts, image and resource limits;
 // a snapshot-backed warm resume ignores this patch entirely.

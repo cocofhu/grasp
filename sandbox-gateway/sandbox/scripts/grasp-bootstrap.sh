@@ -157,8 +157,6 @@ def read(url, suffix, limit):
 
 
 def download():
-    if "GRASP_BOOT_ALLOCATION" in env:
-        require(hashlib.sha256(env["GRASP_RUNTIME_KEY"].encode()).hexdigest() == env["GRASP_BOOT_ALLOCATION"])
     url = urlsplit(env["GRASP_RUNTIME_URL"])
     require(url.hostname and not (url.username or url.password or url.query or url.fragment))
     match = re.fullmatch(r"/bootstrap/([\w.-]+)/(full|resume)/(" + digest + ")", url.path)
@@ -271,6 +269,12 @@ fetch() {
   local url="${GRASP_RUNTIME_URL:-}" attempts="${GRASP_BOOTSTRAP_ATTEMPTS:-5}" attempt version
   [ -n "$url" ] || { log "GRASP_RUNTIME_URL 未设置"; exit 1; }
   unset GRASP_GIT_STAGE
+  # The immutable pod template pins the allocation, even on an offline cache hit.
+  if [[ -v GRASP_BOOT_ALLOCATION ]]; then
+    local key_digest
+    key_digest="$(printf '%s' "${GRASP_RUNTIME_KEY:-}" | sha256sum | cut -c1-64)"
+    [[ -n "${GRASP_RUNTIME_KEY:-}" && "$GRASP_BOOT_ALLOCATION" = "$key_digest" ]] || exit 1
+  fi
   if [[ "$url" == */resume/* ]] && [ "${GRASP_BOOTSTRAP_FORCE_FETCH:-}" != 1 ] && cached_runtime_valid; then
     log "复用已安装的运行时"
     launch

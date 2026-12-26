@@ -13,6 +13,8 @@ import (
 	"sync/atomic"
 	"time"
 
+	"sandbox-gateway/internal/driver"
+
 	"github.com/rs/zerolog/log"
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
@@ -24,7 +26,6 @@ import (
 	"k8s.io/client-go/metadata"
 	"k8s.io/client-go/rest"
 	"k8s.io/client-go/tools/clientcmd"
-	"sandbox-gateway/internal/driver"
 )
 
 const (

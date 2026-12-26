@@ -9,13 +9,14 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/gin-gonic/gin"
-	"github.com/rs/zerolog/log"
 	"sandbox-gateway/internal/config"
 	"sandbox-gateway/internal/driver"
 	"sandbox-gateway/internal/models"
 	"sandbox-gateway/internal/service"
 	"sandbox-gateway/internal/store"
+
+	"github.com/gin-gonic/gin"
+	"github.com/rs/zerolog/log"
 
 	"github.com/cocofhu/grasp/link"
 )
@@ -63,17 +64,18 @@ type configInject struct {
 
 // sandboxDTO is the API representation of a sandbox.
 type sandboxDTO struct {
-	RuntimeBinding string            `json:"runtimeBinding,omitempty"`
-	ID             string            `json:"id"`
-	Name           string            `json:"name"`
-	Status         string            `json:"status"`
-	Image          string            `json:"image"`
-	Namespace      string            `json:"namespace,omitempty"`
-	Error          string            `json:"error,omitempty"`
-	Labels         map[string]string `json:"labels,omitempty"`
-	Resources      *resourceDTO      `json:"resources,omitempty"`
-	EnvKeys        []string          `json:"envKeys"`
-	WorkspaceDir   string            `json:"workspaceDir"`
+	WorkloadReleased bool              `json:"workloadReleased"`
+	RuntimeBinding   string            `json:"runtimeBinding,omitempty"`
+	ID               string            `json:"id"`
+	Name             string            `json:"name"`
+	Status           string            `json:"status"`
+	Image            string            `json:"image"`
+	Namespace        string            `json:"namespace,omitempty"`
+	Error            string            `json:"error,omitempty"`
+	Labels           map[string]string `json:"labels,omitempty"`
+	Resources        *resourceDTO      `json:"resources,omitempty"`
+	EnvKeys          []string          `json:"envKeys"`
+	WorkspaceDir     string            `json:"workspaceDir"`
 }
 
 type resourceDTO struct {
@@ -89,16 +91,17 @@ func (h *Handler) toDTO(sb *models.Sandbox) (sandboxDTO, error) {
 		return sandboxDTO{}, err
 	}
 	dto := sandboxDTO{
-		RuntimeBinding: metadata.RuntimeBinding,
-		ID:             sb.ID,
-		Name:           sb.Name,
-		Status:         sb.Status,
-		Image:          sb.Image,
-		Namespace:      sb.Namespace,
-		Error:          sb.Error,
-		Labels:         metadata.Labels,
-		EnvKeys:        metadata.EnvKeys,
-		WorkspaceDir:   metadata.WorkspaceDir,
+		WorkloadReleased: sb.WorkloadReleased,
+		RuntimeBinding:   metadata.RuntimeBinding,
+		ID:               sb.ID,
+		Name:             sb.Name,
+		Status:           sb.Status,
+		Image:            sb.Image,
+		Namespace:        sb.Namespace,
+		Error:            sb.Error,
+		Labels:           metadata.Labels,
+		EnvKeys:          metadata.EnvKeys,
+		WorkspaceDir:     metadata.WorkspaceDir,
 	}
 	if sb.CPUCores > 0 || sb.MemoryMB > 0 || sb.DiskGi > 0 {
 		dto.Resources = &resourceDTO{
@@ -177,7 +180,7 @@ func (h *Handler) Create(c *gin.Context) {
 		status := http.StatusInternalServerError
 		if errors.Is(err, store.ErrClosedReservation) || errors.Is(err, store.ErrDuplicateReservation) {
 			status = http.StatusConflict
-		} else if errors.Is(err, store.ErrInvalidLabel) || errors.Is(err, service.ErrWorkspaceDir) || errors.Is(err, service.ErrRestoreInputs) || isClientResourceError(err) {
+		} else if errors.Is(err, store.ErrInvalidLabel) || errors.Is(err, service.ErrWorkspaceDir) || errors.Is(err, service.ErrBootstrapRequired) || errors.Is(err, service.ErrRestoreInputs) || isClientResourceError(err) {
 			status = http.StatusBadRequest
 			log.Warn().Err(err).Msg("create sandbox rejected")
 		} else {
