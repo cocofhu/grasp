@@ -5,7 +5,6 @@
 package mcp
 
 import (
-	"context"
 	"crypto/rand"
 	"crypto/subtle"
 	"encoding/hex"
@@ -18,7 +17,6 @@ import (
 
 	"github.com/cocofhu/grasp/kernel/lifecycle"
 	grantsapi "github.com/cocofhu/grasp/plugins/agent/api/grants"
-	"github.com/cocofhu/grasp/plugins/conversation/records/api/message"
 	toolregistry "github.com/cocofhu/grasp/plugins/mcp/api"
 )
 
@@ -27,10 +25,9 @@ var ErrUnauthorized = errors.New("mcp: token not bound to session")
 
 // Host manages per-session scoped endpoints and tokens.
 type Host struct {
-	StoreInteraction func(context.Context, string, []message.ReactQuestion, []message.ReactForm) error
-	tools            *toolregistry.Registry
-	mu               sync.RWMutex
-	activeCaps       map[string]*grantsapi.AgentCapabilities // sessionID -> tool grants
+	tools      *toolregistry.Registry
+	mu         sync.RWMutex
+	activeCaps map[string]*grantsapi.AgentCapabilities // sessionID -> tool grants
 	// scopes are consulted in order by authorize; the first that owns a sessionID
 	// decides. No scope source ⇒ every token is rejected.
 	scopes     []ScopeSource

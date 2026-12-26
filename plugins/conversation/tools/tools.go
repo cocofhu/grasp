@@ -5,18 +5,15 @@ import (
 	"context"
 
 	"github.com/cocofhu/grasp/kernel/i18n"
+	"github.com/cocofhu/grasp/plugins/agent/api/grants"
 	toolapi "github.com/cocofhu/grasp/plugins/agent/api/tool"
 	"github.com/cocofhu/grasp/plugins/conversation/api/interaction"
 	conversationmsg "github.com/cocofhu/grasp/plugins/conversation/messages"
 )
 
-type Host interface {
-	ToolAskQuestion(context.Context, toolapi.Invocation, []interaction.ReactQuestion) (string, bool)
-	ToolAskForm(context.Context, toolapi.Invocation, []interaction.ReactForm) (string, bool)
-}
-
 type Inputs struct {
-	GetHistory toolapi.Handler `cap:"agent-loop.get-history"`
+	StoreInteraction func(context.Context, string, string, []interaction.ReactQuestion, []interaction.ReactForm) error `cap:"agent-loop.store-interaction"`
+	GetHistory       toolapi.Handler                                                                                   `cap:"agent-loop.get-history"`
 }
 
 type actions struct {
@@ -25,15 +22,11 @@ type actions struct {
 	GetHistory  toolapi.Handler
 }
 
-func Bind(host Host, in Inputs) []toolapi.Tool {
+func Bind(in Inputs) []toolapi.Tool {
 	return declarations(actions{
-		AskQuestion: func(ctx context.Context, call toolapi.Invocation) (string, bool) {
-			return host.ToolAskQuestion(ctx, call, parseQuestions(call.Arguments["questions"]))
-		},
-		AskForm: func(ctx context.Context, call toolapi.Invocation) (string, bool) {
-			return host.ToolAskForm(ctx, call, parseForms(call.Arguments))
-		},
-		GetHistory: in.GetHistory,
+		AskQuestion: in.askQuestion,
+		AskForm:     in.askForm,
+		GetHistory:  in.GetHistory,
 	})
 }
 
@@ -46,11 +39,12 @@ func declarations(actions actions) []toolapi.Tool {
 		}
 	}
 	return []toolapi.Tool{
-		{Name: "ask_question", Group: toolapi.Base, Call: actions.AskQuestion, Metadata: declareAskQuestion},
-		{Name: "ask_form", Group: toolapi.Base, Call: actions.AskForm, Metadata: declareAskForm},
+		{Name: grants.ToolAskQuestion, Group: toolapi.Base, Call: actions.AskQuestion, Metadata: declareAskQuestion},
+		{Name: grants.ToolAskForm, Group: toolapi.Base, Call: actions.AskForm, Metadata: declareAskForm},
 		history,
 	}
 }
+
 func declareAskQuestion(l i18n.Tag) map[string]any {
 	d := func(k i18n.Key) string { return i18n.Text(l, k, nil) }
 	return map[string]any{

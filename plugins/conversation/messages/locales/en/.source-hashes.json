@@ -39,6 +39,10 @@
   "tool_spec.ask_question_questions_item_options_item_label": "0a2b2897d0a9c8a5",
   "tool_spec.ask_question_questions_item_options_item_recommended": "90ad16c944699980",
   "tool_spec.ask_question_questions_item_prompt": "051b94ec513a7f6a",
+  "tools.ask_form_invalid": "6fa7913ff8a6d052",
+  "tools.ask_form_ok": "0387da42f099b460",
+  "tools.ask_question_invalid": "1e0f7ac7c5bfb667",
+  "tools.ask_question_ok": "0e1080720cc0d56e",
   "tools.get_history_cursor": "709939098e52af42",
   "tools.get_history_description": "3c26b9ff09e7fc6f"
 }

@@ -80,7 +80,6 @@ func (p *Project) Open(workspaces Workspaces, residents Residents) (*sessionapp.
 		sessionapp.WithFileDeliveryReplies(in.FileDeliveryReplies), sessionapp.WithMembershipCheck(in.CheckMembership))
 	workspaces.SetWorkspaceSessions(service)
 	service.SetProjects(workspaces, residents)
-	in.MCP.StoreInteraction = service.StoreInteraction
 	if provider := p.bindings.Artifacts; provider != nil {
 		service.SetDeliveries(provider.Reads)
 		p.manager = residents.Manager()

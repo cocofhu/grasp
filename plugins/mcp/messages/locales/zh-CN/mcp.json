@@ -1,9 +1,4 @@
 {
-  "ask_form_invalid": "ask_form failed: 'fields' 为空或格式不正确(每项需要 name+label; type 仅 text|url)",
-  "ask_form_ok": "ok: 已记录表单({{.Fields}} 个字段)并展示给用户。请结束本轮回复,等待用户填写后再继续。",
-  "ask_question_invalid": "ask_question failed: 'questions' 为空或格式不正确",
-  "ask_question_ok": "ok: 已记录 {{.Count}} 个问题并展示给用户。请结束本轮回复,等待用户在界面完成选择后再继续。",
-  "ask_question_unavailable": "ask_question 仅在被授予该工具的 Agent 或复审阶段可用;请直接给出结论。",
   "tool_denied": "{{.Tool}} 不可用:当前 Agent 未被授予该工具(在 Agent 能力的「工具」中添加)。",
   "truncated": "…(共{{.Runes}}字)"
 }
