@@ -26,7 +26,7 @@ Store chat artifacts and revisions, open files within their authorized scope and
 - `conversation`
 <!-- END GENERATED: allowed dependencies -->
 
-See the [module manifest](../architecture.json) for the dependencies. [Artifact names](../../conversation/records/api/attachments/names.go) defines the filename and kind rules used by storage and MCP. The [file revision service](app/file_revisions.go) owns the storage operations for saving and opening a version. The [HTTP handler](../../http/handlers/serve_artifact_file.go) serves the selected revision. [File delivery](delivery/file_delivery.go) coordinates the receipt and conversation reply. [Cross-module transactions #1474](https://github.com/cocofhu/grasp/issues/1474)
+See the [module manifest](../architecture.json) for the dependencies. [Artifact names](../../conversation/records/api/attachments/names.go) defines the filename and kind rules used by storage and MCP. The [file revision service](app/file_revisions.go) owns the storage operations for saving and opening a version. The [file response handler](../httpapi/file.go) serves the revision authorized by the catalog or reference route. [File delivery](delivery/file_delivery.go) coordinates the receipt and conversation reply. [Cross-module transactions #1474](https://github.com/cocofhu/grasp/issues/1474)
 
 ## Invariants
 

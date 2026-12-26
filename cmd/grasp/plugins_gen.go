@@ -321,6 +321,10 @@ func loadFeatures(host *registry.Host, boot config.Bootstrap, out services, resu
 		routes.Agent.CodexDevice = out.Agent.CodexDevice
 		routes.Projects.Repositories = out.Projects.Repositories
 		routes.Conversation.PlatformStatus = out.Conversation.PlatformStatus
+		routes.Artifact.Service = feature_artifactOut.Service
+		routes.Artifact.MCP = result.Mcp.Host
+		routes.Reference.MCP = result.Mcp.Host
+		routes.Reference.Downloads = feature_artifactOut.Downloads
 		routes.WorkspaceChanges.Project = result.AgentLoop.Project
 		routes.WorkspaceChanges.Reader = feature_workspace_changesOut.Reader
 		routes.DesktopBrowser.Browser = feature_desktop_browserOut.Browser

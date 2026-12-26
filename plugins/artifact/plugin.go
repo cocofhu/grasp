@@ -11,6 +11,7 @@ import (
 	"gorm.io/gorm/clause"
 
 	"github.com/cocofhu/grasp/kernel/registry"
+	"github.com/cocofhu/grasp/plugins/artifact/httpapi"
 	"github.com/cocofhu/grasp/plugins/artifact/internal/app"
 	"github.com/cocofhu/grasp/plugins/artifact/internal/delivery"
 	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
@@ -40,6 +41,7 @@ type Inputs struct {
 type Outputs struct {
 	Service    attachments.Service  `cap:"artifact.service"`
 	Delivery   attachments.Delivery `cap:"artifact.delivery"`
+	Downloads  httpapi.Downloads    `cap:"artifact.downloads"`
 	References attachments.ReferenceAccess
 	Provider   *attachments.Capabilities
 }
@@ -60,6 +62,7 @@ func Register(_ registry.Env, in Inputs) (Outputs, error) {
 	out := Outputs{
 		Service:    service,
 		Delivery:   files,
+		Downloads:  httpapi.Downloads{Files: service},
 		References: referenceAccess{ReferenceReader: m.Store, Files: service},
 		Provider: &attachments.Capabilities{
 			UploadScript: artifactUploadScript, Reads: ConversationReads(in.DB),

@@ -29,7 +29,7 @@ func TestConversationResourcesUseCurrentOwnedSandbox(t *testing.T) {
 	const activeURL = "https://app.example.com/second"
 	f.registerApp(t, activeURL)
 
-	demo, ok, err := f.h.Arts.GetRecord(t.Context(), f.session.ID, "demo.html")
+	demo, ok, err := f.artifacts.GetRecord(t.Context(), f.session.ID, "demo.html")
 	if err != nil || !ok {
 		t.Fatalf("demo: %v, %v", ok, err)
 	}
@@ -194,7 +194,7 @@ func (f *conversationResourcesFixture) assertSessionIsolation(t *testing.T, appU
 	if err := f.db.Create(&next).Error; err != nil {
 		t.Fatal(err)
 	}
-	foreign, err := f.h.Arts.SaveFile(t.Context(), next.ID, "retained.txt", strings.NewReader("retained file"))
+	foreign, err := f.artifacts.SaveFile(t.Context(), next.ID, "retained.txt", strings.NewReader("retained file"))
 	if err != nil {
 		t.Fatal(err)
 	}

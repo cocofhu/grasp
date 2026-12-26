@@ -13,7 +13,6 @@ import (
 	onboardingapi "github.com/cocofhu/grasp/plugins/agent/onboarding/api"
 	"github.com/cocofhu/grasp/plugins/agent/opencodecatalog"
 	notificationapi "github.com/cocofhu/grasp/plugins/conversation/notification/api"
-	"github.com/cocofhu/grasp/plugins/conversation/records/api/attachments"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/chatref"
 	"github.com/cocofhu/grasp/plugins/http/handlers"
 	"github.com/cocofhu/grasp/plugins/http/internal/version"
@@ -115,7 +114,7 @@ func Register(env registry.Env, in Inputs) (Outputs, error) {
 type Bindings struct {
 	VNCPreview interface{ Active() bool } `cap:"desktop-browser.service" optional:"true"`
 	Search     chatref.ReferenceSearcher  `optional:"true"`
-	Artifacts  attachments.Service        `cap:"artifact.service" optional:"true"`
+	Artifacts  handlers.SessionArtifacts  `cap:"artifact.service" optional:"true"`
 }
 
 func (o Outputs) Connect(in Bindings) error {

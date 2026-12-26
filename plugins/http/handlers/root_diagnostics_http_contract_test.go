@@ -111,7 +111,7 @@ func TestRootDoctorArtifactHTTPContract(t *testing.T) {
 		t.Fatalf("delete = %d %s headers=%v", w.Code, w.Body, w.Header())
 	}
 	wire.record("delete_repeated", request(http.MethodDelete, destroy, local, token, cleanup), http.StatusNotFound)
-	hn.h.Arts = nil
+	hn.mountFileRoutes(nil)
 	wire.record("create_unavailable", request(http.MethodPost, base, local, token, ""), http.StatusServiceUnavailable)
 	wire.record("delete_unavailable", request(http.MethodDelete, destroy, local, token, cleanup), http.StatusServiceUnavailable)
 	wire.assertGolden("root_doctor_artifact_http_contract.json")

@@ -25,6 +25,8 @@ type RouteInputs struct {
 	Agent            routes_agent.Inputs
 	Projects         routes_projects.Inputs
 	Conversation     routes_conversation.Inputs
+	Artifact         routes_artifact.Inputs
+	Reference        routes_reference.Inputs
 	WorkspaceChanges routes_workspace_changes.Inputs
 	DesktopBrowser   routes_desktop_browser.Inputs
 }
@@ -37,8 +39,8 @@ func mountRoutes(groups func(string) mount.Groups, h *handlers.Handlers, inputs 
 	routes_conversation.Mount(groups("conversation"), h, inputs.Conversation)
 	routes_sandbox.Mount(groups("sandbox"), h)
 	routes_agent_loop.Mount(groups("agent-loop"), h)
-	routes_artifact.Mount(groups("artifact"), h)
-	routes_reference.Mount(groups("reference").WithParts("conversation", "github", "artifact"), h)
+	routes_artifact.Mount(groups("artifact"), h, inputs.Artifact)
+	routes_reference.Mount(groups("reference").WithParts("conversation", "github", "artifact"), h, inputs.Reference)
 	routes_workspace_changes.Mount(groups("workspace-changes"), h, inputs.WorkspaceChanges)
 	routes_desktop_browser.Mount(groups("desktop-browser"), h, inputs.DesktopBrowser)
 	routes_page_harness.Mount(groups("page-harness"), h)
