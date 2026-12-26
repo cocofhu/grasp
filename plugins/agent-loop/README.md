@@ -2,7 +2,7 @@
 
 [Agent Loop](plugin.yaml) 把一次用户提交变成会话中可执行、可取消、可恢复的轮次。所有构建配置都包含它。Agent 的定义和模型配置在 [Agent](../agent/README.md)，消息和回执在 [Conversation](../conversation/README.md)。
 
-[Register](plugin.go) 从 `Inputs` 取得凭据、Agent 目录、队列、仓库、成员校验、登录中心、MCP、存储和 [Codex 续期配置](../agent/settings/)。`Outputs.Project` 通过 `agent-loop.project` 提供项目能力。引用插件通过窄接口取得查询范围。只有选中的来源才会请求 `GitHubReferences` 或 `ReferenceHistory`，沙箱驻留服务无需向会话暴露仓库凭据。`env.OnStart` 安装登录钩子并登记清理。完成沙箱对账后，宿主才调用 `StartLogins` 启动续期，并[启动应用预览](previews.go)。
+[Register](plugin.go) 从 `Inputs` 取得凭据、Agent 目录、队列、仓库、成员校验、MCP 和存储。`Outputs.Project` 通过 `agent-loop.project` 提供项目能力。引用插件通过窄接口取得查询范围。只有选中的来源才会请求 `GitHubReferences` 或 `ReferenceHistory`，沙箱驻留服务无需向会话暴露仓库凭据。宿主核对沙箱和会话引用后，先启动 [Agent 管理的 Codex 登录续期](../agent/codexlogin/MODULE.md)，再[启动应用预览](previews.go)。
 
 [Project](project.go) 在 `Outputs.Connect` 中校验所选的交付、引用与工作区观察器，并接入 MCP 会话授权和已附加引用的查询。`Open` 一次性连接工作区、沙箱和会话。完成后宿主才开始恢复项目。
 

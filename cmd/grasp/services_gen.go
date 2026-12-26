@@ -160,6 +160,9 @@ func openServices(ctx context.Context, cfg *config.Config, in serviceInputs) (se
 			if registry.IsNil(value.CodexDevice) {
 				return stop, fmt.Errorf("agent.Outputs.CodexDevice is nil")
 			}
+			if value.Logins == nil {
+				return stop, fmt.Errorf("agent.Outputs.Logins is nil")
+			}
 			if registry.IsNil(value.Shared) {
 				return stop, fmt.Errorf("agent.Outputs.Shared is nil")
 			}
