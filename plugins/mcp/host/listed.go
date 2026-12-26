@@ -2,7 +2,6 @@ package mcp
 
 import (
 	"github.com/cocofhu/grasp/kernel/i18n"
-	grantsapi "github.com/cocofhu/grasp/plugins/agent/api/grants"
 	toolapi "github.com/cocofhu/grasp/plugins/agent/api/tool"
 )
 
@@ -16,17 +15,11 @@ func (h *Host) ToolsListGeneration(id string) int {
 // service are available. The dispatch path verifies the same permissions.
 func (h *Host) listedTools(id string) []map[string]any {
 	caps, l := h.ActiveCaps(id), i18n.EN
-	h.mu.RLock()
-	workspaceTool := h.workspaceTool
-	h.mu.RUnlock()
 	list := make([]map[string]any, 0)
 	for _, group := range []toolapi.Group{toolapi.Base, toolapi.Files, toolapi.Conversation} {
 		for _, tool := range h.tools.Group(group) {
 			name := string(tool.Name)
 			if !caps.HasTool(name) {
-				continue
-			}
-			if workspaceTool == nil && (name == string(grantsapi.WorkspaceToolCreate) || name == string(grantsapi.WorkspaceToolHandoff)) {
 				continue
 			}
 			if schema := tool.Describe(l); schema != nil {

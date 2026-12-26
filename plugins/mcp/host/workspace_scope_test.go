@@ -2,33 +2,36 @@ package mcp
 
 import (
 	"context"
-	"errors"
+	"slices"
 	"strings"
 	"testing"
 
 	grantsapi "github.com/cocofhu/grasp/plugins/agent/api/grants"
+	toolapi "github.com/cocofhu/grasp/plugins/agent/api/tool"
 )
 
 func TestOnlyGrantedWorkspaceToolsReachBoundSession(t *testing.T) {
-	h := newToolHost(&memStore{})
+	h := NewTransport()
+	inputs := h.ToolInputs()
 	token := grantScope(h, "child")
 	other := grantScope(h, "other")
 	args := map[string]any{"prompt": "private task"}
-	h.SetActiveSession("child", &grantsapi.AgentCapabilities{Tools: []string{"agent_handoff"}})
-	if _, failed := h.runTool(t.Context(), "child", token, "agent_handoff", args); !failed {
-		t.Fatal("unwired workspace service")
-	}
 	calls := 0
-	h.SetWorkspaceTool(func(_ context.Context, id, auth, name string, in map[string]any) (string, error) {
+	inputs.AgentLoop.AgentHandoff = func(_ context.Context, call toolapi.Invocation) (string, bool) {
 		calls++
-		if id != "child" || auth != token || name != "agent_handoff" || in["prompt"] != "private task" {
+		if call.SessionID != "child" || call.Token != token || call.Arguments["prompt"] != "private task" {
 			t.Error("incorrect workspace tool scope")
 		}
 		if calls == 1 {
-			return "", errors.New("expired")
+			return "expired", true
 		}
-		return "started", nil
-	})
+		return "started", false
+	}
+	if err := h.InstallTools(inputs); err != nil {
+		t.Fatal(err)
+	}
+	h.SetActiveSession("child", &grantsapi.AgentCapabilities{Tools: []string{grantsapi.ToolAgentHandoff}})
+
 	for _, deny := range []struct{ auth, name string }{{other, "agent_handoff"}, {token, "workspace_create"}} {
 		if _, failed := h.runTool(t.Context(), "child", deny.auth, deny.name, args); !failed {
 			t.Fatal("missing grant bypassed")
@@ -55,6 +58,33 @@ func TestToolAuditDoesNotExposeTaskOrConversation(t *testing.T) {
 			audit := DescribeMCPAudit(name, args, "private result", false)
 			if audit.Action == "" || strings.Contains(audit.Text+audit.Detail+audit.Reason, "private") {
 				t.Fatalf("audit %q: %+v", name, audit)
+			}
+		}
+	}
+}
+
+func TestWorkspaceToolsAreIndependentlyAvailable(t *testing.T) {
+	const id = "session"
+	both := []string{grantsapi.ToolWorkspaceCreate, grantsapi.ToolAgentHandoff}
+	for _, available := range [][]string{nil, both[:1], both[1:], both} {
+		h := NewTransport()
+		token := grantScope(h, id)
+		h.SetActiveSession(id, &grantsapi.AgentCapabilities{Tools: both})
+		inputs := h.ToolInputs()
+		if slices.Contains(available, grantsapi.ToolWorkspaceCreate) {
+			inputs.Projects.WorkspaceCreate = func(context.Context, toolapi.Invocation) (string, bool) { return grantsapi.ToolWorkspaceCreate, false }
+		}
+		if slices.Contains(available, grantsapi.ToolAgentHandoff) {
+			inputs.AgentLoop.AgentHandoff = func(context.Context, toolapi.Invocation) (string, bool) { return grantsapi.ToolAgentHandoff, false }
+		}
+		if err := h.InstallTools(inputs); err != nil {
+			t.Fatal(err)
+		}
+		checkWorkspaceToolsListed(t, h.listedTools(id), available)
+		for _, name := range both {
+			got, failed := h.runTool(t.Context(), id, token, name, nil)
+			if failed == slices.Contains(available, name) || (!failed && got != name) {
+				t.Fatalf("available %v, %s returned %s, failed=%v", available, name, got, failed)
 			}
 		}
 	}

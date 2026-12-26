@@ -9,8 +9,6 @@ import (
 
 func TestProviderContract(t *testing.T) {
 	toolregtest.RunContractTests(t, func() []toolapi.Tool {
-		return declarations(actions{
-			WorkspaceCreate: toolregtest.Action(t, "workspace_create"),
-		})
+		return Bind(Inputs{WorkspaceCreate: toolregtest.Action(t, "workspace_create")})
 	})
 }

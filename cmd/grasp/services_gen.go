@@ -196,6 +196,9 @@ func openServices(ctx context.Context, cfg *config.Config, in serviceInputs) (se
 			if err != nil {
 				return stop, err
 			}
+			if value.WorkspaceCreate == nil {
+				return stop, fmt.Errorf("projects.Outputs.WorkspaceCreate is nil")
+			}
 			if value.Service == nil {
 				return stop, fmt.Errorf("projects.Outputs.Service is nil")
 			}

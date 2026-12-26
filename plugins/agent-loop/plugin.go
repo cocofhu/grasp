@@ -50,6 +50,7 @@ type Outputs struct {
 	Project        *Project `cap:"agent-loop.project"`
 	SessionSource  mcp.SessionSource
 	LookupAttached chatref.AttachmentLookup `cap:"agent-loop.attached-reference"`
+	AgentHandoff   toolapi.Handler          `cap:"agent-loop.agent-handoff"`
 	GetHistory     toolapi.Handler          `cap:"agent-loop.get-history"`
 }
 
@@ -60,8 +61,15 @@ func Register(_ registry.Env, in Inputs) (Outputs, error) {
 		Agents: in.Catalog, CheckMembership: in.CheckMembership,
 	}
 	reader := history.New(in.ExecutionRecords.Active, access.History)
+	project := &Project{in: in, refs: refs, reader: reader, access: access}
 	return Outputs{
-		Project:        &Project{in: in, refs: refs, reader: reader, access: access},
+		Project: project,
+		AgentHandoff: func(ctx context.Context, call toolapi.Invocation) (string, bool) {
+			if project.sessions == nil {
+				return "workspace tool permission denied", true
+			}
+			return project.sessions.AgentHandoff(ctx, call)
+		},
 		SessionSource:  access.Capabilities,
 		LookupAttached: reader.LookupAttached,
 		GetHistory:     history.GetHistory(in.MCP.RequireSession, reader.ReadConversationHistory),

@@ -28,7 +28,6 @@ var ErrUnauthorized = errors.New("mcp: token not bound to session")
 // Host manages per-session scoped endpoints and tokens.
 type Host struct {
 	StoreInteraction func(context.Context, string, []message.ReactQuestion, []message.ReactForm) error
-	workspaceTool    WorkspaceTool
 	tools            *toolregistry.Registry
 	mu               sync.RWMutex
 	activeCaps       map[string]*grantsapi.AgentCapabilities // sessionID -> tool grants

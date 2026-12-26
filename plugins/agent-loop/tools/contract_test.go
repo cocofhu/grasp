@@ -9,6 +9,6 @@ import (
 
 func TestProviderContract(t *testing.T) {
 	toolregtest.RunContractTests(t, func() []toolapi.Tool {
-		return declarations(toolregtest.Action(t, "agent_handoff"))
+		return Bind(Inputs{AgentHandoff: toolregtest.Action(t, "agent_handoff")})
 	})
 }

@@ -14,7 +14,7 @@ The [session service](session/service.go) wires together three independent use c
 
 - [Model selection](selection/resolver.go) validates initial settings and changes to the next turn against read-only catalog data. Live reasoning options only apply to the selected chat and model.
 - [References](references/service.go) checks session membership, pins user selections, and renders the context for a turn.
-- [Handoff](handoff/tools.go) verifies workspace grants and accepts an explicit task. [Admission](handoff/admission.go) commits the first turn with the receiving conversation.
+- [Handoff](handoff/tools.go) accepts a named Agent and an explicit task. The [session service](session/workspace_tools.go) rechecks the source token and grants for both tools. An isolated handoff looks up an existing receipt before validating the Agent and model for a new checkout. [Admission](handoff/admission.go) commits the first turn with the receiving conversation.
 
 One FIFO and one worker process a conversation’s turns. The chat queue stores the user request ID and receipt atomically. An in-flight submission reserves its ID before waiting on the resident or resolving references. A receipt query reports unknown until the queue accepts or rejects it. After reconnection an unchanged retry uses the same ID, even when the first receipt query reported no record.
 

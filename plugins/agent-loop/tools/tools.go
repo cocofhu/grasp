@@ -2,6 +2,8 @@
 package tools
 
 import (
+	"context"
+
 	"github.com/cocofhu/grasp/kernel/i18n"
 	agentloopmsg "github.com/cocofhu/grasp/plugins/agent-loop/messages"
 	"github.com/cocofhu/grasp/plugins/agent/api/grants"
@@ -9,18 +11,19 @@ import (
 	workspaceapi "github.com/cocofhu/grasp/plugins/projects/workspaces/api/workspace"
 )
 
-type Host interface {
-	WorkspaceHandler(string) toolapi.Handler
+type Inputs struct {
+	AgentHandoff toolapi.Handler `cap:"agent-loop.agent-handoff"`
 }
 
-func Bind(host Host) []toolapi.Tool {
-	return declarations(host.WorkspaceHandler("agent_handoff"))
-}
-
-func declarations(handoff toolapi.Handler) []toolapi.Tool {
-	return []toolapi.Tool{
-		{Name: "agent_handoff", Group: toolapi.Base, Call: handoff, Metadata: handoffSpec},
+func Bind(in Inputs) []toolapi.Tool {
+	tool := toolapi.Tool{Name: grants.ToolAgentHandoff, Group: toolapi.Base, Call: in.AgentHandoff, Metadata: handoffSpec}
+	if tool.Call == nil {
+		tool.Metadata = nil
+		tool.Call = func(context.Context, toolapi.Invocation) (string, bool) {
+			return "workspace tool permission denied", true
+		}
 	}
+	return []toolapi.Tool{tool}
 }
 
 func handoffSpec(l i18n.Tag) map[string]any {
