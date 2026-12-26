@@ -14,13 +14,14 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/cocofhu/grasp/internal/databasetest"
-	"github.com/cocofhu/grasp/plugins/agent-loop/codexlogin/codexlogintest"
+	"github.com/cocofhu/grasp/plugins/agent/codexlogin/codexlogintest"
 	credential "github.com/cocofhu/grasp/plugins/agent/credentials"
 	credentialapi "github.com/cocofhu/grasp/plugins/agent/credentials/api"
 	"github.com/cocofhu/grasp/plugins/agent/credentials/api/codexoauth"
 	"github.com/cocofhu/grasp/plugins/agent/credentials/credentialtest"
 	"github.com/cocofhu/grasp/plugins/agent/lifecycle"
 	"github.com/cocofhu/grasp/plugins/agent/modelconfig"
+	"github.com/cocofhu/grasp/plugins/agent/settings"
 	"github.com/cocofhu/grasp/plugins/storage/database"
 )
 
@@ -54,7 +55,10 @@ func newCodexMgrFixture(t *testing.T, access string) *codexMgrFixture {
 		t.Fatal(err)
 	}
 	notifier := &recordingNotifier{}
-	m := NewCodexLoginManager(creds, notifier, CodexLoginManagerConfig{AuthBaseURL: api.URL, CheckInterval: time.Hour})
+	m := NewCodexLoginManager(creds, settings.CodexLoginConfig{AuthBaseURL: api.URL, CheckInterval: "1h"})
+	if err := m.Connect(notifier); err != nil {
+		t.Fatal(err)
+	}
 	t.Cleanup(m.Stop)
 	return &codexMgrFixture{db: db, creds: creds, notifier: notifier, m: m, api: api, id: view.ID}
 }
@@ -339,8 +343,14 @@ func TestCodexLoginManagerListShowsStatusWithoutTokens(t *testing.T) {
 
 func TestCodexLoginManagerLoopAndDefaults(t *testing.T) {
 	_, creds := newCredentialFixture(t)
-	m := NewCodexLoginManager(creds, &recordingNotifier{}, CodexLoginManagerConfig{})
-	if m.lead != defaultCodexRefreshLead || m.interval != defaultCodexCheckInterval {
+	m := NewCodexLoginManager(creds, settings.CodexLoginConfig{})
+	if err := m.Connect(nil); err == nil {
+		t.Fatal("accepted a missing login notifier")
+	}
+	if err := m.Connect(&recordingNotifier{}); err != nil {
+		t.Fatal(err)
+	}
+	if m.lead != 96*time.Hour || m.interval != 10*time.Minute {
 		t.Fatalf("defaults lead=%v interval=%v", m.lead, m.interval)
 	}
 	m.Start(context.Background())

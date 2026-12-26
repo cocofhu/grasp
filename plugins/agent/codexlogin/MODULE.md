@@ -16,7 +16,7 @@ None.
 
 ## Public API
 
-[New](module.go) accepts credential storage and a [LoginNotifier](internal/app/manager.go). [Agent Loop](../plugin.go) supplies the notifier and registers the manager as the login source before starting the renewal loop. The runtime owns instance selection, copy versions and delivery retries.
+[Agent](../plugin.go) creates one login source with [New](module.go) and passes it to the [sandbox hub](../../sandbox/runtime/codex_login_hub.go). During server assembly, `Connect` receives the hub through [LoginNotifier](internal/app/manager.go) and installs the credential hooks. The runtime owns instance selection, copy versions and delivery retries.
 
 ## Allowed dependencies
 
@@ -30,10 +30,10 @@ Credential saves each renewal with a compare-and-swap before notification. A tem
 
 ## In-process state
 
-The manager owns periodic renewal, in-flight requests and pending saves. Stop drains a rotation already in progress and retries any pending save.
+The [server](../../../cmd/grasp/services.go) starts polling after project sandboxes and session references have been reconciled. Installation alone starts no polling. The manager owns periodic renewal, in-flight requests and pending saves. Agent shutdown stops the loop, drains any rotation in progress and retries pending saves before storage closes.
 
 A [per-credential lock](internal/app/delivery.go) orders notification and invalidation. A renewal or background sign-in checks its generation after storage returns, so a completed revocation prevents a late broadcast. The manager releases the entry when the last operation finishes. Store and token requests run outside the delivery lock, and instance writes never hold the manager lock.
 
 ## Tests
 
-Run `go test ./plugins/agent-loop/codexlogin/... ./plugins/agent-loop -run TestCodex` from the repository root. The [notifier tests](internal/app/notifier_test.go) record credential IDs and fingerprints. The [plugin tests](../codex_login_test.go) cover wiring, delivery, authentication retries and cancellation by conversation.
+Run `go test ./plugins/agent/codexlogin/... ./cmd/grasp -run Codex` from the repository root. The [notifier tests](internal/app/notifier_test.go) record credential IDs and fingerprints. The [integration tests](../../../cmd/grasp/codex_login_test.go) cover delivery, authentication retries and cancellation by conversation. The [compiled product test](../../../cmd/grasp/codex_lifecycle_test.go) advances a virtual clock through device login, reconciliation, renewal and shutdown.

@@ -114,7 +114,6 @@ func TestCodexLoginHubNilIsInert(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.Forget("cred")
-	h.SetSource(nil)
 	if v, a := h.Snapshot("k"); v != "" || a != "" {
 		t.Fatal("nil hub snapshot")
 	}
@@ -128,8 +127,7 @@ func TestCodexLoginHubNilIsInert(t *testing.T) {
 
 func TestCodexLoginHubPrepareUsesSource(t *testing.T) {
 	src := &fakeCodexSource{}
-	h := NewCodexLoginHub(nil)
-	h.SetSource(src)
+	h := NewCodexLoginHub(src)
 	out, version, err := h.Prepare(context.Background(), " cred ", chatgptLogin)
 	if err != nil || out != codexCopy(0) || version != codexCopyVersion(out) || src.ensures != 1 {
 		t.Fatal("prepare did not return the expected copy")

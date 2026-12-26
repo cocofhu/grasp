@@ -42,22 +42,42 @@ type TokenEndpoint struct {
 func NewTokenEndpoint(t *testing.T) *TokenEndpoint {
 	t.Helper()
 	endpoint := &TokenEndpoint{}
-	server := httptest.NewServer(http.HandlerFunc(endpoint.serveToken))
+	mux := http.NewServeMux()
+	mux.HandleFunc("POST /api/accounts/deviceauth/usercode", func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(`{"device_auth_id":"device","user_code":"TEST-1234","interval":3}`))
+	})
+	mux.HandleFunc("POST /api/accounts/deviceauth/token", func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(`{"authorization_code":"code","code_verifier":"verifier"}`))
+	})
+	mux.HandleFunc("POST /oauth/token", endpoint.serveToken)
+	server := httptest.NewServer(mux)
+	// Idle sockets would keep a synctest clock from advancing.
+	server.Config.SetKeepAlivesEnabled(false)
 	t.Cleanup(server.Close)
 	endpoint.URL = server.URL
 	return endpoint
 }
 
 func (e *TokenEndpoint) serveToken(w http.ResponseWriter, r *http.Request) {
-	if r.URL.Path != "/oauth/token" {
-		http.NotFound(w, r)
+	const (
+		deviceGrant  = "authorization_code"
+		refreshGrant = "refresh_token"
+	)
+	n := 0
+	switch r.PostFormValue("grant_type") {
+	case deviceGrant:
+		// Device sign-in issues the initial login. Count refreshes separately.
+	case refreshGrant:
+		n = int(e.calls.Add(1))
+	default:
+		w.WriteHeader(http.StatusBadRequest)
 		return
 	}
-	_ = r.ParseForm()
-	n := int(e.calls.Add(1))
 	e.mu.Lock()
 	reply := e.reply
-	e.seen = append(e.seen, codexoauth.TokenFingerprint(r.Form.Get("refresh_token")))
+	if n > 0 {
+		e.seen = append(e.seen, codexoauth.TokenFingerprint(r.Form.Get("refresh_token")))
+	}
 	e.mu.Unlock()
 	if reply.Delay > 0 {
 		time.Sleep(reply.Delay)

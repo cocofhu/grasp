@@ -2,7 +2,7 @@
 
 [Sandbox](plugin.yaml) 为项目分配和恢复共享运行环境。所有构建配置都包含它。同一项目下的工作区可以共享沙箱，聊天进程、凭据和工具权限仍按会话隔离。关闭一个聊天时，其他聊天可以继续使用该环境。
 
-[Register](plugin.go) 取得数据库、附件及备份存储、安装设置、用量记录、Agent 目录、凭据、模型绑定、仓库查询和 MCP。`Outputs` 提供注入包存储、登录中心、网关配置、沙箱管理服务工厂和对账入口。注册时通过 `LoadDataPlaneKey` 读取 `sandbox.ssh_key_path` 指定的密钥，读取失败则终止注册。宿主在所有服务端插件启动后调用 `ConfigureGateway` 检查运行包并设置工作目录。
+[Register](plugin.go) 取得数据库、附件及备份存储、安装设置、用量记录、Agent 目录、凭据、模型绑定、仓库查询和 MCP。`Outputs` 提供注入包存储、登录中心、网关配置、沙箱管理服务工厂和对账入口。登录中心从 [Agent 的登录源](../agent/codexlogin/MODULE.md)获取不含刷新令牌的副本，并按凭据接收更新与撤销通知。注册时通过 `LoadDataPlaneKey` 读取 `sandbox.ssh_key_path` 指定的密钥，读取失败则终止注册。宿主在所有服务端插件启动后调用 `ConfigureGateway` 检查运行包并设置工作目录。
 
 启动时会检查并修复沙箱内的配置目录。只有启用 [Artifact](../artifact/README.md) 时才安装上传工具。请将 `server.mcp_advertise` 设为沙箱可直接访问的 API 基址。
 

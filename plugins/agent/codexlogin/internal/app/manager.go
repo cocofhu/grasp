@@ -11,11 +11,10 @@ import (
 
 	credentialapi "github.com/cocofhu/grasp/plugins/agent/credentials/api"
 	"github.com/cocofhu/grasp/plugins/agent/credentials/api/codexoauth"
+	"github.com/cocofhu/grasp/plugins/agent/settings"
 )
 
 const (
-	defaultCodexRefreshLead   = 96 * time.Hour
-	defaultCodexCheckInterval = 10 * time.Minute
 	// codexStaleRefreshAge renews a login whose expiry cannot be read.
 	codexStaleRefreshAge = 6 * 24 * time.Hour
 	codexMaxBackoff      = time.Hour
@@ -40,13 +39,6 @@ type CredentialLogins interface {
 type LoginNotifier interface {
 	Broadcast(credentialID, loginCopy string) error
 	Forget(credentialID string)
-}
-
-// CodexLoginManagerConfig tunes the background renewal.
-type CodexLoginManagerConfig struct {
-	RefreshLead   time.Duration
-	CheckInterval time.Duration
-	AuthBaseURL   string
 }
 
 type codexLoginState struct {
@@ -97,24 +89,30 @@ type CodexLoginManager struct {
 	loop      sync.WaitGroup
 }
 
-// NewCodexLoginManager installs the credential hooks before polling starts.
-func NewCodexLoginManager(creds CredentialLogins, notifier LoginNotifier, cfg CodexLoginManagerConfig) *CodexLoginManager {
-	m := &CodexLoginManager{
-		creds: creds, client: codexoauth.NewClient(cfg.AuthBaseURL), notifier: notifier,
-		lead: cfg.RefreshLead, interval: cfg.CheckInterval, now: time.Now,
+// NewCodexLoginManager prepares the installation login source without starting any workers.
+func NewCodexLoginManager(creds CredentialLogins, cfg settings.CodexLoginConfig) *CodexLoginManager {
+	return &CodexLoginManager{
+		creds: creds, client: codexoauth.NewClient(cfg.CodexAuthBaseURL()),
+		lead: cfg.CodexRefreshLead(), interval: cfg.CodexCheckInterval(), now: time.Now,
 		deliveries: map[string]*loginDelivery{},
 		flights:    map[string]*codexFlight{},
 		states:     map[string]*codexLoginState{},
 		unsaved:    map[string]codexUnsaved{},
 	}
-	if m.lead <= 0 {
-		m.lead = defaultCodexRefreshLead
+}
+
+// Connect installs the credential hooks once the instance notifier is available.
+// Assembly is single-threaded and precedes both reconciliation and polling.
+func (m *CodexLoginManager) Connect(notifier LoginNotifier) error {
+	if notifier == nil {
+		return errors.New("missing Codex login notifier")
 	}
-	if m.interval <= 0 {
-		m.interval = defaultCodexCheckInterval
+	if m.notifier != nil {
+		return errors.New("Codex login notifier already connected")
 	}
-	creds.SetCodexLoginHooks(m)
-	return m
+	m.notifier = notifier
+	m.creds.SetCodexLoginHooks(m)
+	return nil
 }
 
 // Start runs the renewal loop until Stop or ctx ends.

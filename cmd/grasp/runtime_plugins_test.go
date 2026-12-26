@@ -31,7 +31,7 @@ import (
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 )
 
-func openCompiledServices(t *testing.T) (*config.Config, services) {
+func compiledServiceConfig(t *testing.T) *config.Config {
 	t.Helper()
 	root := t.TempDir()
 	cfg := &config.Config{}
@@ -40,6 +40,18 @@ func openCompiledServices(t *testing.T) (*config.Config, services) {
 	cfg.Sandbox.SSHKeyPath = objecttest.SSHKey(t)
 
 	cfg.Server.FrameAncestors = "https://frame.example.test invalid"
+	return cfg
+}
+
+func openCompiledServices(t *testing.T) (*config.Config, services) {
+	t.Helper()
+	cfg := compiledServiceConfig(t)
+	components, _ := openConfiguredServices(t, cfg)
+	return cfg, components
+}
+
+func openConfiguredServices(t *testing.T, cfg *config.Config) (services, lifecycle.Stop) {
+	t.Helper()
 	var options serviceInputs
 	options.Storage.Schema = serverschema.New()
 	services, release, err := openServices(t.Context(), cfg, options)
@@ -51,7 +63,7 @@ func openCompiledServices(t *testing.T) (*config.Config, services) {
 			t.Error(err)
 		}
 	})
-	return cfg, services
+	return services, release
 }
 
 func TestCompiledFeatureConnectionFailure(t *testing.T) {
@@ -162,7 +174,7 @@ func TestCompiledRuntimeBindings(t *testing.T) {
 	if _, err := components.AgentLoop.Project.Open(workspaces, residents); err == nil {
 		t.Fatal("opened project sessions twice")
 	}
-	components.AgentLoop.StartLogins(t.Context())
+	services.Agent.Logins.Start(t.Context())
 	project := &projectServices{service: workspaces, sessions: sessions, sandboxes: residents}
 	checkPreviewBindings(t, components, project)
 	h := components.Http.Handlers

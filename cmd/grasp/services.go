@@ -101,7 +101,7 @@ func startProjectServices(ctx, workers context.Context, core *installationServic
 	}
 
 	project.sweeper = resident.NewSweeper(project.sandboxes)
-	core.AgentLoop.StartLogins(workers)
+	core.Agent.Logins.Start(workers)
 
 	manager := project.sandboxes.Manager()
 	project.preview, project.stopPreview, err = core.AgentLoop.Project.StartPreview(manager)

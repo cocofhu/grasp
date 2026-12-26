@@ -355,8 +355,8 @@ func TestCodexLoginConfigFromYAMLEnvAndDefaults(t *testing.T) {
 		t.Setenv(k, "")
 	}
 	c := &Config{}
-	if c.CodexRefreshLead() != 96*time.Hour || c.CodexCheckInterval() != 10*time.Minute || c.CodexAuthBaseURL() != "https://auth.openai.com" {
-		t.Fatalf("defaults %v %v %q", c.CodexRefreshLead(), c.CodexCheckInterval(), c.CodexAuthBaseURL())
+	if c.CodexLogin.CodexRefreshLead() != 96*time.Hour || c.CodexLogin.CodexCheckInterval() != 10*time.Minute || c.CodexLogin.CodexAuthBaseURL() != "https://auth.openai.com" {
+		t.Fatalf("defaults %v %v %q", c.CodexLogin.CodexRefreshLead(), c.CodexLogin.CodexCheckInterval(), c.CodexLogin.CodexAuthBaseURL())
 	}
 	path := filepath.Join(t.TempDir(), "config.yaml")
 	if err := os.WriteFile(path, []byte("codex_login:\n  refresh_lead: 5d\n  check_interval: 1m\n  auth_base_url: https://mirror.example/\n"), 0o644); err != nil {
@@ -366,8 +366,8 @@ func TestCodexLoginConfigFromYAMLEnvAndDefaults(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if c.CodexRefreshLead() != 120*time.Hour || c.CodexCheckInterval() != time.Minute || c.CodexAuthBaseURL() != "https://mirror.example" {
-		t.Fatalf("yaml %v %v %q", c.CodexRefreshLead(), c.CodexCheckInterval(), c.CodexAuthBaseURL())
+	if c.CodexLogin.CodexRefreshLead() != 120*time.Hour || c.CodexLogin.CodexCheckInterval() != time.Minute || c.CodexLogin.CodexAuthBaseURL() != "https://mirror.example" {
+		t.Fatalf("yaml %v %v %q", c.CodexLogin.CodexRefreshLead(), c.CodexLogin.CodexCheckInterval(), c.CodexLogin.CodexAuthBaseURL())
 	}
 	t.Setenv("GRASP_CODEX_LOGIN_REFRESH_LEAD", "48h")
 	t.Setenv("GRASP_CODEX_LOGIN_CHECK_INTERVAL", "bogus")
@@ -375,8 +375,8 @@ func TestCodexLoginConfigFromYAMLEnvAndDefaults(t *testing.T) {
 	if c, err = parse(path); err != nil {
 		t.Fatal(err)
 	}
-	if c.CodexRefreshLead() != 48*time.Hour || c.CodexCheckInterval() != 10*time.Minute || c.CodexAuthBaseURL() != "http://127.0.0.1:9" {
-		t.Fatalf("env %v %v %q", c.CodexRefreshLead(), c.CodexCheckInterval(), c.CodexAuthBaseURL())
+	if c.CodexLogin.CodexRefreshLead() != 48*time.Hour || c.CodexLogin.CodexCheckInterval() != 10*time.Minute || c.CodexLogin.CodexAuthBaseURL() != "http://127.0.0.1:9" {
+		t.Fatalf("env %v %v %q", c.CodexLogin.CodexRefreshLead(), c.CodexLogin.CodexCheckInterval(), c.CodexLogin.CodexAuthBaseURL())
 	}
 }
 

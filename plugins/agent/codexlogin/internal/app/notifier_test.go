@@ -12,7 +12,7 @@ import (
 	"github.com/rs/zerolog"
 	"github.com/rs/zerolog/log"
 
-	"github.com/cocofhu/grasp/plugins/agent-loop/codexlogin/codexlogintest"
+	"github.com/cocofhu/grasp/plugins/agent/codexlogin/codexlogintest"
 	credentialapi "github.com/cocofhu/grasp/plugins/agent/credentials/api"
 	"github.com/cocofhu/grasp/plugins/agent/credentials/api/codexoauth"
 	"github.com/cocofhu/grasp/plugins/agent/credentials/credentialtest"

@@ -1,4 +1,4 @@
-package agentloop_test
+package main
 
 import (
 	"context"
@@ -8,16 +8,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cocofhu/grasp/internal/databasetest"
-	"github.com/cocofhu/grasp/kernel/registry"
-	agentloop "github.com/cocofhu/grasp/plugins/agent-loop"
-	"github.com/cocofhu/grasp/plugins/agent-loop/codexlogin/codexlogintest"
-	"github.com/cocofhu/grasp/plugins/agent-loop/execution/session/sessiontest"
+	"github.com/cocofhu/grasp/plugins/agent/codexlogin/codexlogintest"
 	credential "github.com/cocofhu/grasp/plugins/agent/credentials"
 	credentialapi "github.com/cocofhu/grasp/plugins/agent/credentials/api"
 	"github.com/cocofhu/grasp/plugins/agent/credentials/api/codexoauth"
 	"github.com/cocofhu/grasp/plugins/agent/credentials/credentialtest"
-	agent "github.com/cocofhu/grasp/plugins/agent/settings"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 	sandboxops "github.com/cocofhu/grasp/plugins/sandbox/manager"
 	"github.com/cocofhu/grasp/plugins/sandbox/runtime"
@@ -33,8 +28,11 @@ type codexPluginFixture struct {
 func newCodexPluginFixture(t *testing.T) *codexPluginFixture {
 	t.Helper()
 	credentialtest.SetKey(t)
-	db := databasetest.TemporarySQLite(t)
-	creds := credential.New(db, nil)
+	endpoint := codexlogintest.NewTokenEndpoint(t)
+	cfg := compiledServiceConfig(t)
+	cfg.CodexLogin.AuthBaseURL = endpoint.URL
+	components, _ := openConfiguredServices(t, cfg)
+	creds := components.Agent.Credentials
 	access := credentialtest.CodexAccess(0, time.Now().Add(240*time.Hour))
 	view, err := creds.Create(credentialapi.CredentialInput{
 		Purpose: "tool_auth", ToolID: "codex", Type: "ai", Provider: "codex", Name: "Codex",
@@ -43,26 +41,19 @@ func newCodexPluginFixture(t *testing.T) *codexPluginFixture {
 	if err != nil {
 		t.Fatal(err)
 	}
-	hub := runtime.NewCodexLoginHub(nil)
-	endpoint := codexlogintest.NewTokenEndpoint(t)
-	host := registry.NewHost()
-	stores := sessiontest.Stores(db, nil)
-	_, err = registry.Register(host, "agent-loop", agentloop.Inputs{
-		DB: db, ExecutionRecords: stores.Turns, ExecutionResidents: stores.Residents,
-		Credentials: creds, Logins: hub, CodexLogin: agent.CodexLoginConfig{AuthBaseURL: endpoint.URL},
-	}, agentloop.Register)
+	if rows, err := creds.List(); err != nil || len(rows) != 1 || rows[0].CodexLogin != nil {
+		t.Fatal("installation alone must not attach server login hooks")
+	}
+	core, err := startInstallationServices(t.Context(), cfg, components)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := host.Start(t.Context()); err != nil {
-		t.Fatal(err)
-	}
 	t.Cleanup(func() {
-		if err := host.Stop(context.Background()); err != nil {
+		if err := core.close(context.Background()); err != nil {
 			t.Error(err)
 		}
 	})
-	return &codexPluginFixture{creds: creds, hub: hub, api: endpoint, id: view.ID}
+	return &codexPluginFixture{creds: creds, hub: core.Sandbox.Logins, api: endpoint, id: view.ID}
 }
 
 func (fx *codexPluginFixture) storedAccess(t *testing.T) string {

@@ -11,6 +11,7 @@
 [New](service.go) 从 Storage 取得共享数据库，创建模型配置与凭据服务，并检查凭据所需的密钥。接着按数据库记录的版本从 S3 检出 Agent 目录及共享定义。OpenCode 的目录地址来自 `cfg.OpenCodeCatalogURL`。
 
 - [目录](catalog/MODULE.md) 校验配置引用。每次编辑在独立临时目录检出当前快照，将配置、规则、工作树和 Git 历史一起发布到 S3，随后按预期版本更新数据库。并发编辑冲突时，后提交的写入方需要重新加载。服务退出时删除本机临时目录。
+- [Codex 登录续期](codexlogin/MODULE.md)和设备登录共用 `codex_login` 配置。Agent 创建唯一的登录源，通过 `Outputs.Connect` 接入运行实例的通知接口并安装凭据钩子。[宿主](../../cmd/grasp/services.go)核对现有沙箱和会话引用后才启动轮询。关闭 Agent 时先等待续期和通知完成，再释放目录。
 - [模型配置](modelconfig/MODULE.md) 解析连接、工具与模型选择。凭据删除通过 [生命周期模块](lifecycle/MODULE.md) 协调依赖该凭据的连接。
 - Projects 使用 `ResolveGitValue` 解析仓库凭据，沙箱通过 `ResolveModelBinding` 解析执行所需的模型。调用方按需使用这些能力。
 
