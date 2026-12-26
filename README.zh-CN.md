@@ -99,7 +99,7 @@ cd grasp
 | 方式 | 指南 |
 | --- | --- |
 | **Docker** | [Docker 部署指南](sandbox-gateway/deploy/docker/README.md)：生产 Compose 覆盖、鉴权、沙箱回连与备份 |
-| **Kubernetes** | [Kubernetes 部署指南及示例](sandbox-gateway/deploy/k8s/README.md)：命名空间、RBAC、Secret、PVC、Service 和 Ingress。Runner 和 Runtime 通过 WebSocket 回连 Grasp 入口 |
+| **Kubernetes** | [Kubernetes 部署指南及示例](sandbox-gateway/deploy/k8s/README.md)：命名空间、RBAC、Secret、PVC、Service 和 Ingress。Server 调用内部 Gateway 服务，Runtime 通过 WebSocket 回连 Grasp 入口 |
 | **E2B** | [E2B 部署指南](sandbox-gateway/deploy/e2b/README.md)，使用独立的 `compose.e2b.yaml`，连接 E2B Cloud 或兼容的自托管控制面。需要预制环境模板和持久化 Runner 状态，预览走 Grasp 路径代理，无需独立泛域名 |
 
 <details>

@@ -24,7 +24,9 @@ flowchart LR
   runtime -->|outbound WSS · named services| server
 ```
 
-Set each pool's `control_url` to a private HTTP(S) origin reachable from Server.
+Every Gateway requires `SBGW_CONTROL_ADDR` for its private HTTP listener.
+Set each pool's `control_url` to an HTTP(S) origin reachable from Server.
+Changing this origin leaves the pool ID and Runtime identity unchanged.
 Restrict access to Server. For HTTPS, terminate TLS at the Gateway service.
 The certificate must match the URL hostname. Set `ca_file` to a PEM bundle
 to replace system roots for that pool only. This trust configuration is
@@ -88,7 +90,7 @@ maintenance or admission. Use a fresh database for this installation.
 Gateway rejects earlier digests that included the Server list.
 
 `GRASP_RUNNER_SERVERS` and the optional `GRASP_RUNNER_CA_FILE` configure
-connections. You can add, remove, reorder or replace Server origins without
+Runtime connections to Server. You can add, remove, reorder or replace Server origins without
 changing the pool identity. Startup checks each saved sandbox's pool,
 namespace, instance ID and signed Runtime credential and leaves its recovery
 record intact. Running guests keep their original origins and trust settings.
@@ -133,8 +135,8 @@ In encrypted mode, each replica authenticates the installation's verification
 record on startup and during readiness checks. Changing the key alone
 will prevent startup. Restore the original key with the database.
 
-E2B also requires these settings in outbound mode. Back up the key
-separately. The database holds encrypted provider credentials, pending
+Kubernetes and E2B require Redis and the state key even for one replica.
+Back up the key separately. The database holds encrypted provider credentials, pending
 snapshot operations and the environment used to restore workloads. The
 provider owns the actual snapshot objects. There is no migration of earlier
 local journals.
@@ -413,7 +415,7 @@ can be accounted for.
 
 Use the root `docker-compose.yml` through `./start.sh dev -d` for development
 and `compose.release.yaml` for published images. Both start the Runner with
-its pool ID, Server origin and secret.
+its loopback control address, pool ID, Runtime origins and secret.
 
 ## Network and lifecycle
 
@@ -421,15 +423,15 @@ its pool ID, Server origin and secret.
   reach every origin. Use HTTPS with a trusted certificate. HTTP is accepted
   only on numeric loopback for tests. Subpaths, query strings and redirects
   are refused. Proxy WebSocket upgrades for `/_grasp/runtime` including their Authorization and Grasp identity headers.
-  Avoid logging those headers. Route machine links during startup, before
-  normal HTTP readiness. An ingress that waits for readiness first deadlocks.
+  Avoid logging those headers. Route Runtime links during startup, before
+  normal HTTP readiness, to let existing guests reconnect.
 - The Runner issues a fresh credential scoped to the pool and instance for
   each create, reinstall or cold recreation. Grasp verifies its signature
   and checks the current allocation with the Runner. The pool secret never
   enters the guest. Treat project root access as control over that project.
 - A running provider alone cannot admit a session. The corresponding
-  Runtime must connect. A disconnected Runner prevents new allocations and
-  registration. An established Runtime stream operates independently.
+  Runtime must connect. An unavailable Gateway prevents new allocations and
+  Runtime registration in its pool. An established Runtime stream operates independently.
   Connections reconnect separately. An interrupted stream requires a new
   request. The transport never replays a mutation.
 - Before releasing a Docker or Kubernetes workspace, Server checks the

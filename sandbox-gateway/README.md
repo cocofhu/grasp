@@ -1,6 +1,6 @@
 # sandbox-gateway (vendored)
 
-Grasp runs one outbound Runner per pool. The Runtime in each project connects
+Grasp Server calls each pool’s private Gateway over HTTP(S). Each project Runtime connects
 directly to Grasp Server. See [Runner setup](RUNNER.md) for the deployment and
 [the control protocol](gateway/docs/API.md) for lifecycle operations.
 

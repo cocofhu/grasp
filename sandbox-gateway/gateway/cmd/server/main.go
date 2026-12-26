@@ -11,6 +11,7 @@ import (
 	"net/netip"
 	"os"
 	"os/signal"
+	"strconv"
 	"sync"
 	"syscall"
 	"time"
@@ -32,13 +33,18 @@ import (
 
 // A Docker daemon only knows its own containers. A second daemon could
 // acknowledge deletion of a workload still running on the first host.
-func validateControlMode(backend, addr, redisURL, key string) error {
+func validateControlListener(backend, addr, redisURL, key string) error {
 	if key != "" && redisURL == "" {
 		return errors.New("SBGW_STATE_KEY requires SBGW_REDIS_URL")
 	}
+	host, port, err := net.SplitHostPort(addr)
+	number, portErr := strconv.ParseUint(port, 10, 16)
+	if err != nil || portErr != nil || number == 0 {
+		return errors.New("SBGW_CONTROL_ADDR requires a private HTTP listener with a nonzero port")
+	}
 	if backend == "docker" {
-		local, err := netip.ParseAddrPort(addr)
-		if redisURL != "" || (addr != "" && (err != nil || !local.Addr().IsLoopback() || local.Port() == 0)) {
+		local, err := netip.ParseAddr(host)
+		if redisURL != "" || err != nil || !local.IsLoopback() {
 			return errors.New("Docker requires one Runner per database with loopback-only control and no shared state")
 		}
 	}
@@ -57,8 +63,8 @@ func main() {
 		log.Fatal().Err(err).Str("config_path", *configPath).Msg("load config failed")
 	}
 	addr := os.Getenv("SBGW_CONTROL_ADDR")
-	if err := validateControlMode(cfg.Driver, addr, os.Getenv("SBGW_REDIS_URL"), os.Getenv("SBGW_STATE_KEY")); err != nil {
-		log.Fatal().Err(err).Msg("invalid gateway control mode")
+	if err := validateControlListener(cfg.Driver, addr, os.Getenv("SBGW_REDIS_URL"), os.Getenv("SBGW_STATE_KEY")); err != nil {
+		log.Fatal().Err(err).Msg("invalid gateway control listener")
 	}
 	if *configPath == "" && !*healthcheck {
 		log.Warn().Str("driver", cfg.Driver).Msg("no config file; using built-in backend defaults and SBGW_* environment")
@@ -68,7 +74,7 @@ func main() {
 		log.Fatal().Err(err).Msg("invalid runner configuration")
 	}
 	if *healthcheck {
-		if err := probeControl(pool.ID, addr); err != nil {
+		if err := probeControl(addr); err != nil {
 			log.Fatal().Err(err).Msg("runner healthcheck failed")
 		}
 		return
@@ -105,7 +111,7 @@ func runGateway(parent context.Context, cfg *config.Config, pool service.Pool, a
 	}
 	st := store.New(db)
 	var coord *cluster.Cluster
-	if (addr != "" && cfg.Driver != "docker") || cfg.Driver == "e2b" || os.Getenv("SBGW_REDIS_URL") != "" {
+	if cfg.Driver != "docker" {
 		coord, err = cluster.Open(pg, installationID, os.Getenv("SBGW_REDIS_URL"), os.Getenv("SBGW_STATE_KEY"))
 		if err != nil {
 			return fmt.Errorf("shared gateway state: %w", err)
@@ -168,14 +174,9 @@ func runGateway(parent context.Context, cfg *config.Config, pool service.Pool, a
 		background.Go(func() { svc.RunOrphanGC(ctx) })
 	}
 	router := api.NewControlRouter(api.NewHandler(svc), cfg)
-	if addr == "" {
-		err = runPool(ctx, pool, router, svc.Ready)
-	} else {
-		var listener net.Listener
-		listener, err = net.Listen("tcp", addr)
-		if err == nil {
-			err = serveControl(ctx, listener, controlHandler(ctx, svc.Ready, router))
-		}
+	listener, err := net.Listen("tcp", addr)
+	if err == nil {
+		err = serveControl(ctx, listener, controlHandler(ctx, svc.Ready, router))
 	}
 	stop()
 	background.Wait()

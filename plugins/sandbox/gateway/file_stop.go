@@ -33,7 +33,7 @@ func (m *Manager) PrepareFileStop(ctx context.Context, id string) (FileStop, err
 	}
 	// Check the bound Runner at release time. The default Runner or its
 	// capabilities may have changed while the workspace was being archived.
-	client, route, err := m.gw.routePath("/api/v1/sandboxes/" + id + "/prepare-stop")
+	client, native, err := m.gw.resolveID(id)
 	if err != nil {
 		return FileStop{}, err
 	}
@@ -44,7 +44,7 @@ func (m *Manager) PrepareFileStop(ctx context.Context, id string) (FileStop, err
 	if !info.Capabilities.GuardedFileStop {
 		return FileStop{}, ErrFileStopUnsupported
 	}
-	if err := client.requestControl(ctx, http.MethodPost, route, nil, &response); err != nil {
+	if err := client.requestControl(ctx, http.MethodPost, sandboxPath(native)+"/prepare-stop", nil, &response); err != nil {
 		return FileStop{}, err
 	}
 	if response.Ticket == "" || response.Seal == nil {
@@ -58,7 +58,7 @@ func (m *Manager) ConfirmFileStop(ctx context.Context, id string, keep int, plan
 	if g == nil || plan.Ticket == "" {
 		return errors.New("missing file stop confirmation")
 	}
-	if err := g.do(ctx, http.MethodPost, "/api/v1/sandboxes/"+id+"/confirm-stop", map[string]any{"backupKeep": keep, "ticket": plan.Ticket}, nil); err != nil {
+	if err := g.sandboxControl(ctx, http.MethodPost, id, "/confirm-stop", map[string]any{"backupKeep": keep, "ticket": plan.Ticket}, nil); err != nil {
 		return err
 	}
 	if client, native, err := g.resolveID(id); err == nil && client.bridge != nil {

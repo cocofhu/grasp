@@ -42,7 +42,7 @@ sandbox:
   default_runner: cloud-v1
 ```
 
-在 Server 端设置示例中的两个密钥环境变量。每个 Runner 单独设置 `GRASP_RUNNER_ID`，将对应密钥写入 `SBGW_API_KEYS`。切换默认值会影响新分配的沙箱，已有沙箱继续使用创建时的资源池。
+在 Server 端设置示例中的两个密钥环境变量。每个 Runner 单独设置内部监听地址 `SBGW_CONTROL_ADDR` 和资源池标识 `GRASP_RUNNER_ID`，将对应密钥写入 `SBGW_API_KEYS`。切换默认值会影响新分配的沙箱，已有沙箱继续使用创建时的资源池。
 
 ## 验证 {#verify}
 

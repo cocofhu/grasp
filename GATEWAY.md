@@ -9,9 +9,8 @@ before admitting a Runtime and routes browser requests to its named services.
 ## Local stack
 
 Use `./start.sh dev` for local source builds. Use fresh persistent storage for this schema.
-Server can serve machine links on its application ingress or on a dedicated TLS listener.
-Keep the application, machine and bundle origins reachable by their intended clients.
-Machine links must accept upgrades during startup.
+Server can accept Runtime connections on its application ingress or on a dedicated TLS listener.
+The Runtime origin must accept WebSocket upgrades during startup.
 
 ## Resource pools
 
@@ -20,7 +19,9 @@ Under `sandbox.runners`, give each entry a stable `id`, an HTTP(S) origin in
 roots unless `ca_file` selects a private PEM bundle for that pool. Set
 `SBGW_CONTROL_ADDR` on each Gateway. Docker listens only on a loopback IP.
 With multiple pools, set `sandbox.default_runner`. Existing allocations stay bound to their
-original pool. The Runner reads `GRASP_RUNNER_ID`, `GRASP_RUNNER_SERVERS` and `SBGW_API_KEYS`.
+original pool. Configure the pool ID in `GRASP_RUNNER_ID` and the secret in
+`SBGW_API_KEYS`. The Gateway passes `GRASP_RUNNER_SERVERS` to each Runtime for
+its outbound data connection. The Gateway makes no control connection to Server.
 Use `sandbox-gateway -healthcheck` in the Runner service environment.
 
 See [setup and health checks](sandbox-gateway/RUNNER.md),

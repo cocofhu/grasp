@@ -156,7 +156,7 @@ The code lives in `sandbox-gateway/gateway/`: a separate Go service, also built 
 
 | Package | Responsibility |
 | --- | --- |
-| `api` | Serve sandbox lifecycle requests over the authenticated Runner control connection |
+| `api` | Authenticate HTTP lifecycle requests from Server with the pool key |
 | `service` | Reconcile sandboxes at startup and use the selected driver to create, stop, resume, reinstall or delete them |
 | `driver` | The `Driver` interface (create, start, stop, destroy, reinstall, get and more) with `docker`, `kubernetes` and `e2b` implementations, plus `fake` for tests |
 | `store`, `database`, `models` | Sandbox records and creation specs. PostgreSQL by default, with MySQL also supported |

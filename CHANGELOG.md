@@ -8,6 +8,8 @@ All notable public-release changes are documented here.
 
 - 新产品可单独选择 `ssh-gateway` 插件。SSH 监听配置移至 `plugins.ssh-gateway`，沿用 `GRASP_SSH_GATEWAY_*` 环境变量，默认关闭。`minimal` 保留账户公钥管理，不包含 SSH 监听器。
 
+- 未选用 `ssh-gateway` 的产品不再提供 `/api/ssh-gateway`、对应的 OpenAPI 操作和本地 IDE 连接入口。选用插件但未启用监听时仍可查询禁用状态。两种配置都保留公钥管理、内置终端和浏览器 IDE。
+
 - 全新安装的 Gateway 支持在同一资源池内增减、重排或替换 Server 地址，重启时保留已有沙箱的恢复记录。运行中的沙箱仍使用原地址。包含 Server 列表的旧池摘要无法复用。
 
 - 直连预览无法申请嵌入票据时，启动面板仍显示应用地址和打开按钮，不再提示可附带 Agent 对话和取点。
@@ -345,7 +347,7 @@ All notable public-release changes are documented here.
 
 - 聊天提交普通消息时，服务器在用户消息、队列条目和回执一起保存后返回 HTTP 202。断线后在同一会话用原消息号重发可取回原回执。等待中的消息仍可重排或撤销，轮到它时才进入聊天记录。
 
-- 未选用 `ssh-gateway` 的产品不再提供 `/api/ssh-gateway`、对应的 OpenAPI 操作和本地 IDE 连接入口。选用插件但未启用监听时仍可查询禁用状态。两种配置都保留公钥管理、内置终端和浏览器 IDE。
+- Gateway 必须设置 `SBGW_CONTROL_ADDR`，由 Server 通过各池的 `control_url` 发起 HTTP(S) 控制请求。已移除 Runner 反向注册。请保留沙箱 Runtime 回连所需的 `GRASP_RUNNER_SERVERS` 和 `/_grasp/runtime` WebSocket 转发。
 
 ## 5.2.0 — 2026-12-16
 

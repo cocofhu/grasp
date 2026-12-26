@@ -6,9 +6,9 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"errors"
+	"fmt"
 	"net"
 	"net/http"
-	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -42,33 +42,24 @@ func controlTransport(caFile string) (*http.Transport, error) {
 	return transport, nil
 }
 
-// WithMachineLinks keeps machine admission independent of browser sessions.
-// Grasp never forwards either registration header to a user-controlled host.
+// WithMachineLinks handles only Runtime registration. All other requests go
+// to the application unchanged, including requests on retired paths.
 func (g *GatewayClient) WithMachineLinks(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		switch r.URL.Path {
-		case link.RunnerPath, link.RuntimePath:
-			g.registerMachine(w, r)
-		default:
+		if r.URL.Path != link.RuntimePath {
 			next.ServeHTTP(w, r)
+			return
 		}
+		g.registerRuntime(w, r)
 	})
 }
 
-func (g *GatewayClient) registerMachine(w http.ResponseWriter, r *http.Request) {
+func (g *GatewayClient) registerRuntime(w http.ResponseWriter, r *http.Request) {
 	child := g.runners[r.Header.Get(link.PoolHeader)]
 	token, bearer := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
 	instance := r.Header.Get(link.InstanceHeader)
-	if child == nil || child.control == nil || !bearer || len(token) < 32 || len(token) > 512 || r.Header.Get("Origin") != "" || r.URL.RawQuery != "" {
+	if child == nil || child.guests == nil || !bearer || len(token) < 32 || len(token) > 512 || r.Header.Get("Origin") != "" || r.URL.RawQuery != "" {
 		http.Error(w, "unauthorized", http.StatusUnauthorized)
-		return
-	}
-	if r.URL.Path == link.RunnerPath {
-		if child.direct || instance != "" || subtle.ConstantTimeCompare([]byte(child.apiKey), []byte(token)) != 1 {
-			http.Error(w, "unauthorized", http.StatusUnauthorized)
-			return
-		}
-		child.control.Serve(w, r, child.id)
 		return
 	}
 	binding, err := child.verifyInstance(r.Context(), instance, token)
@@ -90,7 +81,7 @@ func (g *GatewayClient) verifyInstance(ctx context.Context, id, key string) (str
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 	var sb GWSandbox
-	if err := g.requestControl(ctx, http.MethodGet, "/api/v1/sandboxes/"+url.PathEscape(id), nil, &sb); err != nil {
+	if err := g.requestControl(ctx, http.MethodGet, sandboxPath(id), nil, &sb); err != nil {
 		return "", err
 	}
 	want := identity.Binding()
@@ -100,18 +91,10 @@ func (g *GatewayClient) verifyInstance(ctx context.Context, id, key string) (str
 	return want, nil
 }
 
-func (g *GatewayClient) waitPeer(ctx context.Context) error {
-	if !g.direct && !g.control.Connected(g.id) {
-		return link.ErrOffline
-	}
-	_, err := g.capabilities(ctx)
-	return err
-}
-
 func (g *GatewayClient) observeRuntime(sb *GWSandbox) error {
 	sb.Endpoints = nil
 	if sb.Labels[gatewayBindingLabel] != g.id || sb.RuntimeBinding == "" {
-		return errors.New("missing runtime allocation")
+		return fmt.Errorf("gateway %q: missing or mismatched runtime allocation", g.id)
 	}
 	if sb.Status == sandboxstate.SandboxGatewayRunning && !g.guests.Connected(sb.RuntimeBinding) {
 		sb.RuntimeOffline = true

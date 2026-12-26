@@ -5,17 +5,17 @@ import { Badge, Beam, C, Card, FONT, Hud, Icon, Lang, MONO, Node, Scene, Step, c
 const T = {
   zh: {
     label: "Grasp · 项目沙箱", zone: "资源池", grasp: "Grasp Server", graspSub: "认证与请求路由", runnerSub: "创建、暂停、恢复与释放", sandbox: "项目 Runtime",
-    services: ["SSH", "会话", "IDE", "应用预览", "远程桌面"], pool: "资源池注册", session: "项目服务", ready: "核对沙箱归属",
+    services: ["SSH", "会话", "IDE", "应用预览", "远程桌面"], pool: "池控制", session: "项目服务", ready: "核对沙箱归属",
     steps: [
-      ["Runner 注册资源池", "Runner 主动连接 Grasp，负责管理沙箱的生命周期。", "Runner"],
+      ["Grasp 调用 Runner", "Grasp 通过所属池的 HTTP(S) 接口管理沙箱生命周期。", "Runner"],
       ["Runtime 建立独立连接", "项目服务通过这条连接传输，无需发布沙箱端口。", "Runtime"],
     ],
   },
   en: {
     label: "Grasp · Project sandboxes", zone: "Resource pool", grasp: "Grasp Server", graspSub: "Authentication and routing", runnerSub: "Create, pause, resume and release", sandbox: "Project Runtime",
-    services: ["SSH", "Session", "IDE", "App preview", "Remote desktop"], pool: "Register pool", session: "Project services", ready: "Check allocation",
+    services: ["SSH", "Session", "IDE", "App preview", "Remote desktop"], pool: "Pool API", session: "Project services", ready: "Check allocation",
     steps: [
-      ["Runner registers the pool", "The Runner connects to Grasp and manages the sandbox lifecycle.", "Runner"],
+      ["Grasp calls the Runner", "Grasp sends lifecycle requests to the selected pool over HTTP(S).", "Runner"],
       ["Runtime opens its own connection", "Project services share the Runtime connection without publishing sandbox ports.", "Runtime"],
     ],
   },
@@ -46,11 +46,11 @@ export const Transport: React.FC<{ lang: Lang }> = ({ lang }) => {
       <div style={{ position: "absolute", left: 760, top: 340, width: 1160, height: 640, borderRadius: 40, border: `3px dashed ${runtime ? "#9bd9c2" : "#d9cdf9"}`, background: "rgba(255,255,255,.35)", boxShadow: zoneGlow ? `0 0 ${60 * zoneGlow}px ${runtime ? "#1fbf8f40" : "#f2a33a40"}` : undefined, ...enter(f, fps, 0) }}>
         <div style={{ position: "absolute", left: 30, top: 22, display: "flex", alignItems: "center", gap: 10, fontSize: 21, fontWeight: 600, color: C.sub }}><Icon name="lock" size={24} color={C.faint} />{t.zone}</div>
       </div>
-      <Beam pts={curve([840, 475], [520, 600])} start={20} dur={30} width={7} comets={6} cometEvery={32} />
+      <Beam pts={curve([520, 600], [840, 475])} start={20} dur={30} width={7} comets={6} cometEvery={32} />
       <Beam pts={curve([1300, 775], [520, 665])} start={S[1] + 14} dur={30} width={9} color={C.mint} comets={6} cometEvery={22} />
 
       <Node x={120} y={540} w={400} h={170} start={4} logo="grasp" title={t.grasp} sub={t.graspSub} tone="violet" glow={lit(f, 40, 130) + lit(f, S[1] + 10, S[1] + 90)} />
-      <Badge style={{ position: "absolute", left: 535, top: 430, ...enter(f, fps, 30) }} bg="#fff"><Icon name="lock" size={20} />WSS · {t.pool}</Badge>
+      <Badge style={{ position: "absolute", left: 535, top: 430, ...enter(f, fps, 30) }} bg="#fff"><Icon name="lock" size={20} />HTTP(S) · {t.pool}</Badge>
       {runtime && <Badge style={{ position: "absolute", left: 720, top: 600, ...enter(f, fps, S[1] + 40) }} color="#13795b" bg="#dff6ec"><Icon name="lock" size={20} />WSS · {t.session}</Badge>}
 
       <Node x={840} y={400} w={560} h={150} start={10} icon="gateway" title="Runner" sub={t.runnerSub} glow={runtime ? lit(f, S[1] + 20, 500) : lit(f, 30, 80)} />

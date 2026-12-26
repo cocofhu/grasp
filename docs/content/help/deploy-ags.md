@@ -41,7 +41,7 @@ keywords: [腾讯云, Agent Sandbox, AGS, Agent Runtime, TCR, CCR, CAM, 沙箱�
 | 地域 | 选定单个 AGS 地域（如 `ap-guangzhou`）；镜像仓库、镜像预热与沙箱工具均位于该地域 |
 | 镜像仓库 | 同地域 **TCR 企业版**（推荐用于生产）或 **CCR 个人版**（适用于试用） |
 | 构建机 | Linux amd64 主机，已安装 Docker 与 Python 3；建议与目标仓库同地域（完整镜像约 4 GB，跨区推送耗时可能超过 10 分钟） |
-| 运行主机 | Linux amd64 和 Docker Compose。Runner 与 AGS 沙箱均须能通过 HTTPS 和 WebSocket 访问 `GRASP_RUNNER_SERVERS`。 |
+| 运行主机 | Linux amd64 和 Docker Compose。AGS 沙箱须能通过 HTTPS 和 WebSocket 访问 `GRASP_RUNNER_SERVERS`。 |
 | 回连地址 | 一个**公网可达的 HTTPS 地址**，供 AGS 沙箱访问 Grasp 回连入口（`GRASP_MCP_ADVERTISE`） |
 
 ### 1. 拉取镜像的 CAM 角色 {#role}

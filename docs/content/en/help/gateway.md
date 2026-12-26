@@ -11,7 +11,7 @@ keywords: [gateway, preview, Runner, Runtime, subdomain, E2B, healthcheck, sandb
 
 Build Server, Gateway and the Runtime bundle from one revision. In `sandbox.runners`, give each pool a unique `id`, an HTTP(S) origin in `control_url` and a separate credential via `api_key_env`. HTTPS verifies the host against system roots or the private PEM bundle in that pool’s `ca_file`. Set `sandbox.default_runner` for multiple pools. It applies only to new allocations without an explicit pool. Existing projects retain their binding.
 
-On Runner, set `GRASP_RUNNER_ID`, the same secret as `SBGW_API_KEYS` and a comma-separated list of HTTPS origins in `GRASP_RUNNER_SERVERS`, one per Server replica. The projects need access to these origins. Use one random secret of at least 32 bytes per pool. Start with dedicated storage.
+On Runner, set the private HTTP listener in `SBGW_CONTROL_ADDR`, the pool ID in `GRASP_RUNNER_ID`, the same secret as `SBGW_API_KEYS` and a comma-separated list of HTTPS origins in `GRASP_RUNNER_SERVERS`, one per Server replica. The projects need access to these origins. Use one random secret of at least 32 bytes per pool. Start with dedicated storage.
 
 On a fresh installation, Gateway records a verification value in PostgreSQL for the pool ID, signing key, driver and resource target. It checks this value on every restart, even for an empty pool. Kubernetes checks the API endpoint, namespace name and live namespace UID. E2B and AGS check the API origin, dialect, credential fingerprint and sandbox traffic destination. Earlier digests that included Server origins are incompatible.
 
