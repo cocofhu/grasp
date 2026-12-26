@@ -12,17 +12,16 @@ import (
 
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 	auth "github.com/cocofhu/grasp/plugins/identity/accounts/httpapi"
-	mcp "github.com/cocofhu/grasp/plugins/mcp/host"
+	previewtypes "github.com/cocofhu/grasp/plugins/mcp/api/preview"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 )
 
 func TestGetSessionPreview(t *testing.T) {
 	hn := newHarness(t)
 	preview := newPreviewFixture(hn.db, hn.h.Sbx.Manager())
-	hn.host.SetPreviewStore(preview)
 	hn.h.Preview = preview
 
-	_ = preview.ReplacePreview(t.Context(), mcp.PreviewPort{
+	_ = preview.ReplacePreview(t.Context(), previewtypes.PreviewPort{
 		SessionID: "chat1", Port: 3000, Label: "app",
 		ProxyURL: "/preview/chat1/3000/", Healthy: true, RegisteredAt: time.Now(),
 	})
@@ -32,7 +31,7 @@ func TestGetSessionPreview(t *testing.T) {
 		t.Fatalf("foreign preview: %d", res.Code)
 	}
 	var body struct {
-		Preview *mcp.PreviewPort `json:"preview"`
+		Preview *previewtypes.PreviewPort `json:"preview"`
 	}
 	w := hn.do("GET", "/api/conversations/chat1/preview", nil)
 	if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil || w.Code != http.StatusOK ||
@@ -45,10 +44,10 @@ func TestGetSessionPreview(t *testing.T) {
 		t.Fatalf("missing preview: %d %s", w.Code, w.Body.String())
 	}
 
-	hn.h.MCP = nil
+	hn.h.Preview = nil
 	w = hn.do("GET", "/api/conversations/chat1/preview", nil)
 	if w.Code != http.StatusOK || strings.TrimSpace(w.Body.String()) != `{"preview":null}` {
-		t.Fatalf("nil mcp: %d %s", w.Code, w.Body.String())
+		t.Fatalf("nil preview: %d %s", w.Code, w.Body.String())
 	}
 }
 
@@ -65,7 +64,6 @@ func TestPreviewProxyUnavailable(t *testing.T) {
 
 	preview := newPreviewFixture(hn.db, hn.h.Sbx.Manager())
 	hn.h.Preview = preview
-	hn.host.SetPreviewStore(preview)
 
 	w = httptest.NewRecorder()
 	req = httptest.NewRequest(http.MethodGet, "/preview/r/bad/", nil)

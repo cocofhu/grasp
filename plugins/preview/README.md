@@ -6,7 +6,9 @@
 
 [Register](plugin.go) 从 Storage 取得数据库和附件存储，从 Agent 取得工具授权查询，并按启动配置创建地址策略。它通过 `preview.issues` 向 HTTP 提供[反馈接口](api/feedback.go)。[新库模型](schema/tables.go) 只由本插件声明，`session_preview_ports` 每个会话保留一条当前登记，`preview_issues` 按会话保存反馈。初始化使用新产品清单，重启后继续从同一数据库读取。
 
-[宿主](../../cmd/grasp/services.go) 恢复项目和会话后调用 `Outputs.Open`。预览服务通过 `agent-loop.project` 取得[会话分配查询](../agent-loop/workspace_access.go)，通过沙箱管理器解析当前上游。MCP 的 `set_preview` 与 HTTP 代理共用这个服务。停止项目时解除本地绑定，保留登记。选装的 [Desktop Browser](../desktop-browser/README.md) 可以独立停止。
+[宿主](../../cmd/grasp/services.go) 恢复项目和会话后调用 `Outputs.Open`。预览服务通过 `agent-loop.project` 取得[会话分配查询](../agent-loop/workspace_access.go)，通过沙箱管理器解析当前上游。HTTP 代理直接读取这个服务的登记。停止项目时解除工具绑定，保留数据库中的登记。
+
+[工具提供方](tools/tools.go) 注册 `set_preview`，校验会话令牌和当前授权，再通过 `preview.set-preview` 调用[登记操作](set_preview.go)。[端口登记](registration.go) 会探测应用并检查监听进程能否脱离 Agent 终端运行。保存成功后，选装的 [Desktop Browser](../desktop-browser/README.md) 通过 `preview.desktop` 显示应用。外部 URL 可独立登记。替换失败时原入口继续生效。两种登记都只更新当前会话的应用入口，已固定的产物由 `pin_artifact` 单独管理。
 
 两个会话即使共享沙箱，也各自校验工具令牌，分别登记预览。HTTP 先校验登录用户对会话的访问权，反馈列表和删除操作都限定在请求的会话内。详见[模块约束](MODULE.md)。
 
@@ -49,5 +51,5 @@ sandbox:
 go test ./plugins/preview/... ./cmd/grasp/config
 go test ./cmd/grasp/serverschema -run 'TestPreviewTableRegistration|TestProductBootstrapAndReopen' -count=1
 go test ./cmd/grasp -run '^TestPreviewRestartAndIsolation$' -count=1
-go test ./plugins/http/handlers -run '^TestPreview(AddressRoundTrip|IssueHandlers)$' -count=1
+go test ./plugins/http/handlers -run '^Test(PreviewAddressRoundTrip|PreviewIssueHandlers|SetPreviewReplacementPreservesPinnedArtifact)$' -count=1
 ```

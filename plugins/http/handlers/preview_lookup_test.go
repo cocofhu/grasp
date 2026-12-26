@@ -8,7 +8,7 @@ import (
 
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/plugins/agent/catalog/agentcatalogtest"
-	mcp "github.com/cocofhu/grasp/plugins/mcp/host"
+	previewtypes "github.com/cocofhu/grasp/plugins/mcp/api/preview"
 	"github.com/cocofhu/grasp/plugins/mcp/host/mcptest"
 	"github.com/cocofhu/grasp/plugins/preview"
 	"github.com/cocofhu/grasp/plugins/preview/previewtest"
@@ -36,9 +36,8 @@ func TestLookupPreviewRegistration(t *testing.T) {
 	hostMCP := mcptest.NewHost()
 	sbx := resident.New(sandboxtest.ResidentStores(db), mgr, skills, hostMCP, resident.Options{Max: 2, IdleTTL: time.Minute}, ledgertest.Writer(db))
 	preview := previewtest.New(db, mgr, preview.Options{})
-	hostMCP.SetPreviewStore(preview)
 
-	_ = preview.ReplacePreview(t.Context(), mcp.PreviewPort{
+	_ = preview.ReplacePreview(t.Context(), previewtypes.PreviewPort{
 		SessionID: "r1", Port: 3000, Label: "web",
 		SandboxName: sandboxtest.LocalID("sb1"), Healthy: true,
 		RegisteredAt: time.Now(),

@@ -17,7 +17,7 @@ import (
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 	"github.com/cocofhu/grasp/plugins/identity/share"
 	shareapi "github.com/cocofhu/grasp/plugins/identity/share/api"
-	mcp "github.com/cocofhu/grasp/plugins/mcp/host"
+	previewtypes "github.com/cocofhu/grasp/plugins/mcp/api/preview"
 	previewsettings "github.com/cocofhu/grasp/plugins/preview/settings"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway/sandboxtest"
 	"github.com/cocofhu/grasp/plugins/sandbox/records/api/sandboxstate"
@@ -107,8 +107,6 @@ func TestConversationEmbedHTTPContracts(t *testing.T) {
 
 	preview := hn.agentPreview()
 	hn.h.Preview = preview
-	hn.host.SetPreviewStore(preview)
-	hn.host.SetPreviewSandboxOps(preview)
 	const sessionID = "contract-conversation-session"
 	project := "contract-project"
 	sb := sandboxschema.Sandbox{
@@ -123,7 +121,7 @@ func TestConversationEmbedHTTPContracts(t *testing.T) {
 	if err := hn.agents.Save(agentapi.Agent{Name: "share-agent", AcpBackend: clicatalog.BackendCursor, Capabilities: testPreviewCaps}); err != nil {
 		t.Fatal(err)
 	}
-	if err := preview.ReplacePreview(t.Context(), mcp.PreviewPort{
+	if err := preview.ReplacePreview(t.Context(), previewtypes.PreviewPort{
 		SessionID: sessionID, Port: 18080, ProxyURL: "/preview/" + sessionID + "/18080/", Label: "Direct",
 		SandboxName: sb.Name, Healthy: true, ExposeStrategy: previewsettings.StrategySubdomain, ExposeKey: embedKey,
 	}); err != nil {

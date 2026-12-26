@@ -18,7 +18,7 @@ import (
 	"gorm.io/gorm"
 
 	auth "github.com/cocofhu/grasp/plugins/identity/accounts/httpapi"
-	mcp "github.com/cocofhu/grasp/plugins/mcp/host"
+	previewtypes "github.com/cocofhu/grasp/plugins/mcp/api/preview"
 	sandboxapi "github.com/cocofhu/grasp/plugins/sandbox/records/api"
 	"github.com/cocofhu/grasp/plugins/sandbox/records/api/sandboxstate"
 )
@@ -49,15 +49,16 @@ func (h *Handlers) GetSessionPreview(c *gin.Context) {
 }
 
 // activePreview is the JSON value of a session's active preview: nil when none.
-func (h *Handlers) activePreview(sessionID string) *mcp.PreviewPort {
-	if h.MCP == nil {
+func (h *Handlers) activePreview(sessionID string) *previewtypes.PreviewPort {
+	if h.Preview == nil {
 		return nil
 	}
-	p, ok := h.MCP.ActivePreview(sessionID)
-	if !ok {
+	p, err := h.Preview.ActivePreview(sessionID)
+	if err != nil {
+		log.Warn().Err(err).Str("session_id", sessionID).Msg("load active preview failed")
 		return nil
 	}
-	return &p
+	return p
 }
 
 // Root-absolute attribute references (src/href/action/...) that must be
@@ -95,7 +96,7 @@ func (h *Handlers) PreviewProxy(c *gin.Context) {
 		c.Status(http.StatusNoContent)
 		return
 	}
-	if h.MCP == nil || h.Preview == nil {
+	if h.Preview == nil {
 		c.String(http.StatusServiceUnavailable, "preview unavailable")
 		return
 	}
@@ -143,7 +144,7 @@ func (h *Handlers) PreviewProxy(c *gin.Context) {
 
 // livePreviewUpstream verifies the project binding, wakes a paused sandbox,
 // records activity and resolves a fresh address for this request.
-func (h *Handlers) livePreviewUpstream(c *gin.Context, reg mcp.PreviewPort) (string, bool) {
+func (h *Handlers) livePreviewUpstream(c *gin.Context, reg previewtypes.PreviewPort) (string, bool) {
 	sandboxName := reg.SandboxName
 	if sandboxName == "" {
 		c.String(http.StatusNotFound, "preview not registered")
@@ -177,14 +178,8 @@ func (h *Handlers) livePreviewUpstream(c *gin.Context, reg mcp.PreviewPort) (str
 }
 
 // The upstream belongs to this controller and is valid only for this request.
-func (h *Handlers) probePreview(ctx context.Context, c *gin.Context, reg mcp.PreviewPort) (string, bool) {
+func (h *Handlers) probePreview(ctx context.Context, c *gin.Context, reg previewtypes.PreviewPort) (string, bool) {
 	address, healthy := h.Preview.ProbeRegisteredPort(ctx, reg)
-	if healthy != reg.Healthy && reg.RegistrationID != 0 {
-		if err := h.Preview.UpdatePreviewHealth(reg.RegistrationID, healthy); err != nil {
-			log.Warn().Err(err).Str("sessionId", reg.SessionID).Int("port", reg.Port).
-				Msg("persist preview health failed")
-		}
-	}
 	if !healthy {
 		c.String(http.StatusServiceUnavailable, "preview service unavailable")
 		return "", false
@@ -345,9 +340,9 @@ func isRootAbsolute(p string) bool {
 
 // Only an active registration can select a port. Never infer one from the
 // conversation's sandbox or combine fields from different registrations.
-func (h *Handlers) lookupPreviewRegistration(sessionID string, port int) mcp.PreviewPort {
+func (h *Handlers) lookupPreviewRegistration(sessionID string, port int) previewtypes.PreviewPort {
 	if active := h.activePreview(sessionID); active != nil && active.SessionID == sessionID && active.Port == port {
 		return *active
 	}
-	return mcp.PreviewPort{}
+	return previewtypes.PreviewPort{}
 }

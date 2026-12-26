@@ -1,0 +1,10 @@
+{
+  "agentCapabilities": {
+    "tools": {
+      "set_preview": {
+        "label": "App preview",
+        "desc": "Run an app in the sandbox and inspect page elements."
+      }
+    }
+  }
+}

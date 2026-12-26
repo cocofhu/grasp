@@ -11,7 +11,7 @@ import (
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 	auth "github.com/cocofhu/grasp/plugins/identity/accounts/httpapi"
-	mcp "github.com/cocofhu/grasp/plugins/mcp/host"
+	previewtypes "github.com/cocofhu/grasp/plugins/mcp/api/preview"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway/sandboxtest"
 	sandboxschema "github.com/cocofhu/grasp/plugins/sandbox/records/schema"
 )
@@ -20,8 +20,6 @@ func seedPrivatePathPreview(t *testing.T, hn *harness, upstream string) {
 	t.Helper()
 	preview := newPreviewFixture(hn.db, hn.h.Sbx.Manager())
 	hn.h.Preview = preview
-	hn.host.SetPreviewStore(preview)
-	hn.host.SetPreviewSandboxOps(preview)
 	project := "project"
 	row := sandboxschema.Sandbox{Name: sandboxtest.LocalID("private-sandbox"), ProjectID: project, ProjectOwner: "admin", Status: "running"}
 	if err := hn.db.Create(&row).Error; err != nil {
@@ -34,8 +32,8 @@ func seedPrivatePathPreview(t *testing.T, hn *harness, upstream string) {
 	hn.fg.SetEndpoints(row.Name, map[string]string{
 		"5174": strings.TrimPrefix(upstream, "http://"),
 	})
-	if err := preview.ReplacePreview(t.Context(), mcp.PreviewPort{
-		SessionID: "private-session", Kind: mcp.PreviewKindPort, Port: 5174,
+	if err := preview.ReplacePreview(t.Context(), previewtypes.PreviewPort{
+		SessionID: "private-session", Kind: previewtypes.PreviewPortKindPort, Port: 5174,
 		ProxyURL:    "/preview/private-session/5174/",
 		SandboxName: row.Name, Healthy: true, RegisteredAt: time.Now(),
 	}); err != nil {
@@ -56,8 +54,8 @@ func TestPrivatePathPreviewStripsProviderHeadersAndChecksUpstream(t *testing.T) 
 	t.Cleanup(up.Close)
 	seedPrivatePathPreview(t, hn, up.URL)
 
-	active, ok := hn.host.ActivePreview("private-session")
-	if !ok || active.ProxyURL != "/preview/private-session/5174/" || active.DirectURL != "" {
+	active, err := hn.h.Preview.ActivePreview("private-session")
+	if err != nil || active == nil || active.ProxyURL != "/preview/private-session/5174/" || active.DirectURL != "" {
 		t.Fatalf("private preview must be served by the path proxy only: %+v", active)
 	}
 

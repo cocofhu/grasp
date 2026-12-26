@@ -6,7 +6,7 @@ import (
 	"github.com/cocofhu/grasp/internal/plugintest"
 )
 
-func TestRPCNumericLimitsAndPreviewPorts(t *testing.T) {
+func TestRPCNumericLimits(t *testing.T) {
 	const id = "current"
 	reader := &referenceFake{}
 	h := newToolHostWithReferences(nil, nil, &reader.conversationHistoryFake, reader)
@@ -38,13 +38,5 @@ func TestRPCNumericLimitsAndPreviewPorts(t *testing.T) {
 		if reader.calls != 1 || reader.req.Limit != 20 {
 			t.Fatalf("reference calls=%d limit=%d", reader.calls, reader.req.Limit)
 		}
-	}
-	h.SetActiveSession(id, capsPreview)
-	ops := &fakePreviewOps{name: "sandbox", ok: true, healthy: true}
-	h.SetPreviewSandboxOps(ops)
-	invoke("set_preview", `{"port":8e3}`, false)
-	invoke("set_preview", `{"port":8000.0000000000000000001}`, true)
-	if active := activePreviewOrFail(t, h, id); active.Port != 8000 || ops.probes != 1 {
-		t.Fatalf("preview port=%d probes=%d", active.Port, ops.probes)
 	}
 }

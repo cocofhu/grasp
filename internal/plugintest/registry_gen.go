@@ -56,7 +56,7 @@ func (n *NodeInputs) applyDefaults(capability string, value any) {
 	if capability == "sandbox.manager" && n.For_feature_desktop_browser.Manager == nil {
 		setNodeDefault(&n.For_feature_desktop_browser.Manager, value)
 	}
-	if capability == "mcp.preview-desktop" && n.For_feature_desktop_browser.Bind == nil {
+	if capability == "preview.desktop" && n.For_feature_desktop_browser.Bind == nil {
 		setNodeDefault(&n.For_feature_desktop_browser.Bind, value)
 	}
 }

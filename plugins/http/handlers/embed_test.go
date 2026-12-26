@@ -16,7 +16,7 @@ import (
 	"github.com/cocofhu/grasp/plugins/agent/catalog/api/clicatalog"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
-	mcp "github.com/cocofhu/grasp/plugins/mcp/host"
+	previewtypes "github.com/cocofhu/grasp/plugins/mcp/api/preview"
 	previewsettings "github.com/cocofhu/grasp/plugins/preview/settings"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway/sandboxtest"
 	"github.com/cocofhu/grasp/plugins/sandbox/records/api/sandboxstate"
@@ -129,8 +129,6 @@ func seedDirectPreview(t *testing.T, hn *harness, sessionID string) {
 	t.Helper()
 	preview := hn.agentPreview()
 	hn.h.Preview = preview
-	hn.host.SetPreviewStore(preview)
-	hn.host.SetPreviewSandboxOps(preview)
 	if err := hn.agents.Save(agentapi.Agent{Name: "frame-agent", AcpBackend: clicatalog.BackendCursor, Capabilities: &grants.AgentCapabilities{Tools: []string{grants.ToolSetPreview}}}); err != nil {
 		t.Fatal(err)
 	}
@@ -138,7 +136,7 @@ func seedDirectPreview(t *testing.T, hn *harness, sessionID string) {
 	sb := sandboxschema.Sandbox{Name: sandboxtest.LocalID("sb-" + sessionID), ProjectID: project, ProjectOwner: "admin", Status: sandboxstate.SandboxStatusRunning}
 	seedM4HTTPRows(t, hn, &sb)
 	seedM4HTTPRows(t, hn, &conversationschema.Conversation{ID: sessionID, UserID: "admin", AgentName: "frame-agent", ProjectID: project, SpaceID: "root", SandboxID: sb.ID, Status: sessionstate.Running})
-	if err := preview.ReplacePreview(t.Context(), mcp.PreviewPort{
+	if err := preview.ReplacePreview(t.Context(), previewtypes.PreviewPort{
 		SessionID: sessionID, Port: 18080, ProxyURL: "/preview/" + sessionID + "/18080/", Label: "Direct", SandboxName: sb.Name,
 		Healthy: true, RegisteredAt: time.Now(),
 		ExposeStrategy: previewsettings.StrategySubdomain, ExposeKey: embedKey,

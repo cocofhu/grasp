@@ -13,7 +13,6 @@ import (
 	"testing"
 	"time"
 
-	mcp "github.com/cocofhu/grasp/plugins/mcp/host"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway/sandboxtest"
 )
@@ -32,7 +31,7 @@ func TestParseDetached(t *testing.T) {
 		t.Fatalf("pid=%d err=%v", pid, err)
 	}
 	pid, err := parseDetached("ATTACHED pid=77\nCWD /root/my\\ app\nCMD python3 -m http.server 8080\n", 8080)
-	var attached *mcp.AttachedListenerError
+	var attached *AttachedListenerError
 	if pid != 0 || !errors.As(err, &attached) {
 		t.Fatalf("want attached error, pid=%d err=%v", pid, err)
 	}
@@ -96,7 +95,7 @@ func TestDetachedListenerViaExec(t *testing.T) {
 	}
 
 	reply = "ATTACHED pid=12\nCMD node server.js\n"
-	var attached *mcp.AttachedListenerError
+	var attached *AttachedListenerError
 	if _, err := svc.DetachedListener(context.Background(), sandboxtest.LocalID("sb-dl"), 8080); !errors.As(err, &attached) || attached.PID != 12 {
 		t.Fatalf("want attached, got %v", err)
 	}
@@ -220,7 +219,7 @@ func TestDetachedCheckScriptReportsTerminalChild(t *testing.T) {
 	waitListening(t, port)
 
 	pid, err := parseDetached(runListenerScript(t, port, detachedCheck), port)
-	var attached *mcp.AttachedListenerError
+	var attached *AttachedListenerError
 	if pid != 0 || !errors.As(err, &attached) {
 		t.Fatalf("terminal child must be attached: pid=%d err=%v", pid, err)
 	}

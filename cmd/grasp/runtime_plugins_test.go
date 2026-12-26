@@ -22,6 +22,7 @@ import (
 	"github.com/cocofhu/grasp/kernel/lifecycle"
 	"github.com/cocofhu/grasp/kernel/registry"
 	"github.com/cocofhu/grasp/plugins/agent/api/grants"
+	toolapi "github.com/cocofhu/grasp/plugins/agent/api/tool"
 	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/attachments"
 	"github.com/cocofhu/grasp/plugins/http/handlers"
@@ -149,7 +150,7 @@ func TestCompiledRuntimeBindings(t *testing.T) {
 	}
 	features := registry.NewConfiguredHost(cfg.DecodePlugin)
 	core := &installationServices{services: services, runtimePlugins: components, plugins: host, features: features}
-	if _, _, err := core.startPreview(&gateway.Manager{}); err == nil {
+	if _, _, err := core.Preview.Open(&gateway.Manager{}); err == nil {
 		t.Fatal("started preview before sessions opened")
 	}
 	if err := core.connectAndStart(t.Context(), cfg); err != nil {
@@ -296,21 +297,22 @@ func checkRuntimeRouter(t *testing.T, components runtimePlugins, runtime handler
 
 func checkPreviewBindings(t *testing.T, core *installationServices, project *projectServices) {
 	t.Helper()
-	previews, stopPreview, err := core.startPreview(&gateway.Manager{})
+	previews, stopPreview, err := core.Preview.Open(&gateway.Manager{})
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(stopPreview)
 	project.preview, project.stopPreview = previews, stopPreview
-	if _, _, err := core.startPreview(&gateway.Manager{}); err == nil {
+	if _, _, err := core.Preview.Open(&gateway.Manager{}); err == nil {
 		t.Fatal("started preview twice")
 	}
-	port := mcp.PreviewPort{SessionID: "compiled-preview", URL: "https://app.example.test"}
-	if err := previewStore(t, previews).ReplacePreview(t.Context(), port); err != nil {
-		t.Fatal(err)
+	const url = "https://app.example.test"
+	call := toolapi.Invocation{SessionID: "compiled-preview", Arguments: map[string]any{"url": url}}
+	if text, failed := core.Preview.SetPreview(t.Context(), call); failed {
+		t.Fatal(text)
 	}
-	if got, ok := core.Mcp.Host.ActivePreview(port.SessionID); !ok || got.URL != port.URL {
-		t.Fatalf("MCP did not receive the Preview store, got %+v", got)
+	if got, err := previews.ActivePreview(call.SessionID); err != nil || got == nil || got.URL != url {
+		t.Fatalf("HTTP and the tool use different registrations: %+v, %v", got, err)
 	}
 }
 

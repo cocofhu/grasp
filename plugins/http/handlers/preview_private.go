@@ -4,12 +4,12 @@ import (
 	"net/http"
 	"strings"
 
-	mcp "github.com/cocofhu/grasp/plugins/mcp/host"
+	previewtypes "github.com/cocofhu/grasp/plugins/mcp/api/preview"
 )
 
 // privatePreviewBound rejects registrations from an older sandbox generation:
 // a loopback port can be republished to another sandbox after a restart.
-func (h *Handlers) privatePreviewBound(reg mcp.PreviewPort) bool {
+func (h *Handlers) privatePreviewBound(reg previewtypes.PreviewPort) bool {
 	if h.Preview == nil || reg.SandboxName == "" {
 		return false
 	}

@@ -24,7 +24,7 @@
 
 ## 插件提供的操作
 
-[工具绑定](tools/tools.go) 把 `agent_handoff` 和 `set_preview` 加入 MCP。交接时，[接收方](execution/handoff/) 在新会话中执行明确的任务，沿用源工作区或创建独立副本。独立副本还需要 `workspace_create` 授权。[Preview](../preview/MODULE.md) 负责维护应用登记和反馈。
+[工具绑定](tools/tools.go) 向 MCP 注册 `agent_handoff`。交接时，[接收方](execution/handoff/) 在新会话中执行明确的任务，沿用源工作区或创建独立副本。独立副本还需要 `workspace_create` 授权。[Preview](../preview/tools/tools.go) 独立注册 `set_preview`。
 
 ## 浏览器与执行接口
 

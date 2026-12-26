@@ -20,7 +20,7 @@ import (
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 	shareapi "github.com/cocofhu/grasp/plugins/identity/share/api"
-	mcp "github.com/cocofhu/grasp/plugins/mcp/host"
+	previewtypes "github.com/cocofhu/grasp/plugins/mcp/api/preview"
 	previewsettings "github.com/cocofhu/grasp/plugins/preview/settings"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway/sandboxtest"
 	"github.com/cocofhu/grasp/plugins/sandbox/records/api/sandboxstate"
@@ -33,8 +33,6 @@ func TestConversationEmbedBindsToCurrentOwnedSandbox(t *testing.T) {
 
 	preview := hn.agentPreview()
 	hn.h.Preview = preview
-	hn.host.SetPreviewStore(preview)
-	hn.host.SetPreviewSandboxOps(preview)
 	if err := hn.agents.Save(agentapi.Agent{Name: "conversation-preview-agent", AcpBackend: clicatalog.BackendCursor, Capabilities: &grants.AgentCapabilities{
 		Tools: []string{grants.ToolSetPreview},
 	}}); err != nil {
@@ -63,7 +61,7 @@ func TestConversationEmbedBindsToCurrentOwnedSandbox(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if err := preview.ReplacePreview(t.Context(), mcp.PreviewPort{
+	if err := preview.ReplacePreview(t.Context(), previewtypes.PreviewPort{
 		SessionID: sessionID, Port: 8899, ProxyURL: "/preview/" + sessionID + "/8899/", ExposeStrategy: previewsettings.StrategySubdomain, ExposeKey: embedKey, SandboxName: sb.Name, Healthy: true,
 	}); err != nil {
 		t.Fatal(err)

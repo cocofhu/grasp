@@ -1,8 +1,3 @@
 {
-  "agent_handoff": "Start a separate session in this task with one explicit prompt (up to 2048 characters). No history, attachments or automatic reply are forwarded. workspaceMode inherit shares the current files, including within an isolated workspace. isolated requires workspace_create permission and makes a one-time copy of current work. Reuse requestId for retries.",
-  "set_preview": "Register a preview for this conversation. Specify either a listening port or an accessible external URL.",
-  "set_preview_label": "Optional: UI label, such as \"Frontend\" or \"Staging\"",
-  "set_preview_path": "Optional app path and query for port, starting with / (for example /orders/42?tab=items). Defaults to /.",
-  "set_preview_port": "Port the in-sandbox service listens on (exactly one of port and url)",
-  "set_preview_url": "External absolute http/https URL, may include a port (such as https://host:8443/path); exactly one of port and url"
+  "agent_handoff": "Start a separate session in this task with one explicit prompt (up to 2048 characters). No history, attachments or automatic reply are forwarded. workspaceMode inherit shares the current files, including within an isolated workspace. isolated requires workspace_create permission and makes a one-time copy of current work. Reuse requestId for retries."
 }

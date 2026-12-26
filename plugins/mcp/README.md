@@ -2,12 +2,12 @@
 
 [MCP](plugin.yaml) 为所有构建配置提供工具发现、会话授权和调用入口。业务插件提供工具描述与实现，MCP 负责将调用交给当前会话有权使用的工具。
 
-[Register](plugin.go) 在节点装配时创建 MCP 宿主。项目扩展注册后，`Connect` 直接绑定 Agent Loop 的 `SessionSource`。会话授权在工具调用时重新读取，缺少来源或重复绑定均使启动失败。`Inputs.Audit` 通过 `identity.audit` 接收审计记录接口。[宿主](../../cmd/grasp/services.go) 在项目恢复后将登记与地址查询绑定到同一个 [Preview 服务](../preview/plugin.go)。`Outputs.Host` 供项目装配使用。插件通过 `env.OnStart` 启动工具流计时器并返回停止函数。节点退出或后续启动失败时，宿主统一回收计时器。
+[Register](plugin.go) 在节点装配时创建 MCP 宿主。项目扩展注册后，`Connect` 直接绑定 Agent Loop 的 `SessionSource`。会话授权在工具调用时重新读取，缺少来源或重复绑定均使启动失败。`Inputs.Audit` 通过 `identity.audit` 接收审计记录接口。`Outputs.Host` 供项目装配使用。插件通过 `env.OnStart` 启动工具流计时器并返回停止函数。节点退出或后续启动失败时，宿主统一回收计时器。
 
 ## 一个工具如何进入列表
 
 1. 提供方在自己的 `plugin.yaml` 中声明工具名、分组与预设，在 `tools.Bind` 返回对应实现。可参考[会话工具](../conversation/tools/tools.go)。
-2. `gen-plugins` 生成[工具绑定表](host/tools_gen.go)。节点先构造传输对象，项目插件注册后再调用 `InstallTools`。[注册逻辑](host/module.go) 核对数量、名称和顺序，整批成功才发布。就绪前返回 503，重复安装返回错误。[Artifact 工具](../artifact/tools/tools.go)直接接收插件提供的存储和交付服务。
+2. `gen-plugins` 生成[工具绑定表](host/tools_gen.go)。节点先构造传输对象，项目插件注册后再调用 `InstallTools`。[注册逻辑](host/module.go) 核对数量、名称和顺序，整批成功才发布。就绪前返回 503，重复安装返回错误。[Preview 工具](../preview/tools/tools.go) 通过 `preview.set-preview` 接收应用登记操作。[Artifact 工具](../artifact/tools/tools.go) 直接接收插件提供的存储和交付服务。
 3. [宿主](host/host.go) 根据会话绑定和授权判断工具是否可用。[HTTP 传输](host/http.go) 的计时任务由插件在节点启动和关闭时管理。
 
 工具处理函数接收请求的 `context.Context` 和 `tool.Invocation`。取消请求会中止提交前的工作。交接一旦写入持久队列，就由任务生命周期接管。调用方丢失响应时，应使用原来的 `requestId` 和参数重试。

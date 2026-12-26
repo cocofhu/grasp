@@ -24,6 +24,7 @@ import (
 	sessionapp "github.com/cocofhu/grasp/plugins/agent-loop/execution/session"
 	"github.com/cocofhu/grasp/plugins/agent-loop/execution/session/sessiontest"
 	"github.com/cocofhu/grasp/plugins/agent-loop/history"
+	toolapi "github.com/cocofhu/grasp/plugins/agent/api/tool"
 	agentcatalog "github.com/cocofhu/grasp/plugins/agent/catalog"
 	"github.com/cocofhu/grasp/plugins/agent/catalog/agentcatalogtest"
 	agentapi "github.com/cocofhu/grasp/plugins/agent/catalog/api"
@@ -177,7 +178,12 @@ func newHarnessWithInputs(t *testing.T, inputs plugintest.NodeInputs, options ..
 	}
 	features := plugintest.WithHistory(t, db, inputs, history.New(sessionRecords, bindings.History), stores.References)
 	var artifactStore attachments.Service
+	var h *handlers.Handlers
 	tools := host.ToolInputs()
+	tools.Preview.SetPreview = func(ctx context.Context, call toolapi.Invocation) (string, bool) {
+		svc, _ := h.Preview.(*preview.Service)
+		return svc.SetPreview(ctx, call)
+	}
 	if provider := features.Artifacts; provider != nil {
 		artifactStore = provider.Service
 		toolregtest.SetArtifacts(&tools, provider.Service, provider.Delivery)
@@ -188,7 +194,7 @@ func newHarnessWithInputs(t *testing.T, inputs plugintest.NodeInputs, options ..
 	}
 	host.AddScopeSource(bindings.Scope)
 	host.SetWorkspaceTool(conversationSvc.WorkspaceTools().Execute)
-	h := &handlers.Handlers{Ping: func(ctx context.Context) error {
+	h = &handlers.Handlers{Ping: func(ctx context.Context) error {
 		sqlDB, err := db.DB()
 		if err != nil {
 			return err

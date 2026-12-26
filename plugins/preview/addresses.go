@@ -12,13 +12,13 @@ import (
 	"github.com/cocofhu/grasp/plugins/preview/internal/origin"
 )
 
-// PreviewAddresses selects the policy of the current allocation for MCP.
-func (s *Service) PreviewAddresses(sandboxName string) previewtypes.Addresses {
+// addressesFor selects the policy of the current allocation.
+func (s *Service) addressesFor(sandboxName string) addresses {
 	return s.opts.Policy.Addresses(s.previewConnection(sandboxName))
 }
 
 // Addresses returns only the registration and display operations for this Runner.
-func (p *Policy) Addresses(connID string, known bool) previewtypes.Addresses {
+func (p *Policy) Addresses(connID string, known bool) addresses {
 	return addresses{strategy: p.forConnection(connID, known)}
 }
 

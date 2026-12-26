@@ -1,0 +1,10 @@
+{
+  "agentCapabilities": {
+    "tools": {
+      "set_preview": {
+        "label": "应用预览",
+        "desc": "在沙箱中运行应用，实时预览并选取元素。"
+      }
+    }
+  }
+}

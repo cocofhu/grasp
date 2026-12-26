@@ -17,7 +17,7 @@ Register app previews and user feedback for an authenticated chat. HTTP and MCP 
 
 ## Public API
 
-The [plugin](plugin.go) provides [feedback](api/feedback.go) during registration and opens [proxy access](api/access.go) after project recovery. MCP obtains the registration and display operations from the same [service](addresses.go). The [address providers](internal/address/SEAM.md) are private to Preview. [Binding resolution](bindings.go) maps the allocation authorized by the session service to a preview target. The drawer requires a running allocation.
+The [plugin](plugin.go) provides [feedback](api/feedback.go) during registration and opens [proxy access](api/access.go) after project recovery. The [tool provider](tools/tools.go) checks the live token and the current grant before dispatching `set_preview` to the [registration service](registration.go). HTTP reads the same service. Desktop Browser can bind an optional display through `preview.desktop`. The [address providers](internal/address/SEAM.md) are private to Preview. [Binding resolution](bindings.go) maps the allocation authorized by the session service to a preview target. The drawer requires a running allocation.
 
 ## Allowed dependencies
 
@@ -29,7 +29,7 @@ The [plugin](plugin.go) provides [feedback](api/feedback.go) during registration
 
 ## Invariants
 
-Only the current session binding can set a preview. The selected chat determines Agent permissions. The browser controls the preview interface language. The preview drawer checks the authenticated owner and the active resident. Feedback remains in the selected conversation.
+A registration replaces only its own session’s entry in one transaction. Port registrations require a reachable service and an independent listener. The desktop opens the entry only after commit. The selected chat determines Agent permissions. The browser controls the preview interface language. The preview drawer checks the authenticated owner and the active resident. Feedback remains in the selected conversation.
 
 ## In-process state
 
@@ -37,4 +37,4 @@ Preview registrations and feedback survive process restarts. The proxy uses only
 
 ## Tests
 
-Run `go test ./plugins/preview/...`, `go test ./cmd/grasp -run '^TestPreviewRestartAndIsolation$'` and `go test ./plugins/http/handlers -run '^TestPreviewAddressRoundTrip$'` from the repository root.
+Run `go test ./plugins/preview/...`, `go test ./cmd/grasp -run '^TestPreviewRestartAndIsolation$'` and `go test ./plugins/http/handlers -run '^Test(PreviewAddressRoundTrip|SetPreviewReplacementPreservesPinnedArtifact)$'` from the repository root.

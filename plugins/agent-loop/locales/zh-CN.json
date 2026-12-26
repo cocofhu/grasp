@@ -11,10 +11,6 @@
   },
   "agentCapabilities": {
     "tools": {
-      "set_preview": {
-        "label": "应用预览",
-        "desc": "在沙箱中运行应用，实时预览并选取元素。"
-      },
       "agent_handoff": {
         "label": "交接任务",
         "desc": "由另一位助手在新会话中立即开始，可随时停止。"

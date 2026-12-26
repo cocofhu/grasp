@@ -1,15 +1,5 @@
 package mcp
 
-import previewtypes "github.com/cocofhu/grasp/plugins/mcp/api/preview"
-
-type PreviewMode = previewtypes.PreviewMode
-
-const (
-	PreviewModeUnset  = previewtypes.PreviewModeUnset
-	PreviewModeDirect = previewtypes.PreviewModeDirect
-	PreviewModeVNC    = previewtypes.PreviewModeVNC
-)
-
 // toolName identifies the built-in tools recognized by MCP dispatch and logging.
 //
 //grasp:enum

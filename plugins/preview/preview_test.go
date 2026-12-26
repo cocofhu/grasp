@@ -11,7 +11,7 @@ import (
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
-	mcp "github.com/cocofhu/grasp/plugins/mcp/host"
+	previewtypes "github.com/cocofhu/grasp/plugins/mcp/api/preview"
 	preview "github.com/cocofhu/grasp/plugins/preview"
 	previewtest "github.com/cocofhu/grasp/plugins/preview/previewtest"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
@@ -59,7 +59,7 @@ func TestPreviewServiceCRUD(t *testing.T) {
 	db := databasetest.TemporarySQLite(t)
 	svc := previewtest.New(db, nil, preview.Options{})
 
-	rec := mcp.PreviewPort{
+	rec := previewtypes.PreviewPort{
 		SessionID: "r1", Port: 3000, Label: "web",
 		ProxyURL: "/preview/r1/3000/", Healthy: true, RegisteredAt: time.Now(),
 	}
@@ -67,7 +67,7 @@ func TestPreviewServiceCRUD(t *testing.T) {
 		t.Fatal(err)
 	}
 	active, err := svc.ActivePreview("r1")
-	if err != nil || active == nil || active.Port != 3000 || active.Label != "web" || active.Kind != mcp.PreviewKindPort {
+	if err != nil || active == nil || active.Port != 3000 || active.Label != "web" || active.Kind != previewtypes.PreviewPortKindPort {
 		t.Fatalf("active: %+v err=%v", active, err)
 	}
 	if none, err := svc.ActivePreview("missing"); err != nil || none != nil {
@@ -100,7 +100,7 @@ func TestPreviewServiceCRUD(t *testing.T) {
 func TestPreviewServiceKeepsRegistrationsPerChat(t *testing.T) {
 	db := databasetest.TemporarySQLite(t)
 	svc := previewtest.New(db, nil, preview.Options{})
-	first := mcp.PreviewPort{
+	first := previewtypes.PreviewPort{
 		SessionID: "r1", SandboxName: "sb-1", Port: 3000,
 		ProxyURL: "/preview/r1/3000/", Healthy: true, RegisteredAt: time.Now(),
 	}
@@ -128,13 +128,13 @@ func TestPreviewServiceKeepsRegistrationsPerChat(t *testing.T) {
 func TestPreviewServiceReplacesExternalPreviewWithSandboxPreview(t *testing.T) {
 	db := databasetest.TemporarySQLite(t)
 	svc := previewtest.New(db, nil, preview.Options{})
-	if err := svc.ReplacePreview(t.Context(), mcp.PreviewPort{
-		SessionID: "r1", Kind: mcp.PreviewKindURL, URL: "https://example.test/app",
+	if err := svc.ReplacePreview(t.Context(), previewtypes.PreviewPort{
+		SessionID: "r1", Kind: previewtypes.PreviewPortKindURL, URL: "https://example.test/app",
 		Healthy: true, RegisteredAt: time.Now(),
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if err := svc.ReplacePreview(t.Context(), mcp.PreviewPort{
+	if err := svc.ReplacePreview(t.Context(), previewtypes.PreviewPort{
 		SessionID: "r1", SandboxName: "sb-1", Port: 3000,
 		Healthy: true, RegisteredAt: time.Now().Add(time.Second),
 	}); err != nil {
@@ -225,13 +225,13 @@ func TestProbeRequiresCurrentSandboxEndpoint(t *testing.T) {
 	mgr := gateway.NewManager(fg.Client(), gateway.ManagerOptions{InstallationID: sandboxtest.InstallationID})
 	svc := previewtest.New(databasetest.TemporarySQLite(t), mgr, preview.Options{})
 	{
-		rec := mcp.PreviewPort{SandboxName: id, Port: 5173}
+		rec := previewtypes.PreviewPort{SandboxName: id, Port: 5173}
 		if host, ok := svc.ProbeRegisteredPort(t.Context(), rec); ok || host != "" || hits.Load() != 0 {
 			t.Fatalf("missing endpoint used saved registration: %q, healthy=%t hits=%d", host, ok, hits.Load())
 		}
 	}
 	fg.Seed(id)
-	rec := mcp.PreviewPort{SessionID: "chat", SandboxName: id, Port: 5173}
+	rec := previewtypes.PreviewPort{SessionID: "chat", SandboxName: id, Port: 5173}
 	if err := svc.ReplacePreview(t.Context(), rec); err != nil {
 		t.Fatal(err)
 	}

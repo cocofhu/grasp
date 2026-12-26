@@ -10,7 +10,8 @@ The [Agent tool API](../../agent/api/tool/tool.go) defines the invocation and ha
 
 - [Conversation](../../conversation/tools/tools.go) owns questions, forms and history.
 - [Projects](../../projects/tools/tools.go) owns workspace creation.
-- [Agent execution](../../agent-loop/tools/tools.go) owns handoff and preview.
+- [Agent execution](../../agent-loop/tools/tools.go) owns handoff.
+- [Preview](../../preview/tools/tools.go) owns application port and external URL registration.
 - [Artifacts](../../artifact/tools/tools.go) owns the catalog, file transfer and artifact preview.
 - [References](../../reference/tools/tools.go) owns pinned reference reads.
 

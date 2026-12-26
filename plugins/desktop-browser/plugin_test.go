@@ -8,13 +8,13 @@ import (
 
 	"github.com/cocofhu/grasp/kernel/registry"
 	"github.com/cocofhu/grasp/plugins/desktop-browser/settings"
-	previewtypes "github.com/cocofhu/grasp/plugins/mcp/api/preview"
+	previewapi "github.com/cocofhu/grasp/plugins/preview/api"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 )
 
 func TestDesktopStartAndManualStop(t *testing.T) {
-	var display previewtypes.Desktop
-	in := Inputs{Manager: func() *gateway.Manager { return &gateway.Manager{} }, Bind: func(d previewtypes.Desktop) (func(), error) {
+	var display previewapi.Desktop
+	in := Inputs{Manager: func() *gateway.Manager { return &gateway.Manager{} }, Bind: func(d previewapi.Desktop) (func(), error) {
 		if display != nil {
 			return nil, errors.New("duplicate display")
 		}
@@ -38,7 +38,7 @@ func TestDesktopStartAndManualStop(t *testing.T) {
 	t.Cleanup(func() { _ = host.Stop(context.WithoutCancel(t.Context())) })
 	service := out.Browser()
 	if service == nil || display != service || service.Stats().MaxTabs != 5 {
-		t.Fatal("viewer and MCP must share the configured service")
+		t.Fatal("viewer and Preview must share the configured service")
 	}
 	// A rejected display must not leave a sweeper running.
 	synctest.Test(t, func(t *testing.T) {

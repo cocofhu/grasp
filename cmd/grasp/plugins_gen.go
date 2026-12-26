@@ -47,9 +47,6 @@ func loadRuntime(host *registry.Host, boot config.Bootstrap, out services) (runt
 		if result.Mcp.Host == nil {
 			return fmt.Errorf("mcp.Outputs.Host is nil")
 		}
-		if result.Mcp.BindPreviewDesktop == nil {
-			return fmt.Errorf("mcp.Outputs.BindPreviewDesktop is nil")
-		}
 		result.Sandbox, err = registry.Register(host, "sandbox", pluginSandbox.Inputs{
 			Config:      boot.Sandbox,
 			DB:          out.Storage.DB,
@@ -133,6 +130,12 @@ func loadRuntime(host *registry.Host, boot config.Bootstrap, out services) (runt
 		}
 		if result.Preview.Issues == nil {
 			return fmt.Errorf("preview.Outputs.Issues is nil")
+		}
+		if result.Preview.SetPreview == nil {
+			return fmt.Errorf("preview.Outputs.SetPreview is nil")
+		}
+		if result.Preview.BindDesktop == nil {
+			return fmt.Errorf("preview.Outputs.BindDesktop is nil")
 		}
 		if result.Preview.Open == nil {
 			return fmt.Errorf("preview.Outputs.Open is nil")
@@ -283,7 +286,7 @@ func loadFeatures(host *registry.Host, boot config.Bootstrap, out services, resu
 		}
 		feature_desktop_browserIn := feature_desktop_browser.Inputs{
 			Manager: result.Sandbox.Manager,
-			Bind:    result.Mcp.BindPreviewDesktop,
+			Bind:    result.Preview.BindDesktop,
 		}
 		feature_desktop_browserOut, err := registry.Register(host, "desktop-browser", feature_desktop_browserIn, feature_desktop_browser.Register)
 		if err != nil {
@@ -317,6 +320,7 @@ func loadFeatures(host *registry.Host, boot config.Bootstrap, out services, resu
 		}
 		tools := result.Mcp.Host.ToolInputs()
 		tools.Conversation.GetHistory = result.AgentLoop.GetHistory
+		tools.Preview.SetPreview = result.Preview.SetPreview
 		tools.Artifact.Store = feature_artifactOut.Service
 		tools.Artifact.Files = feature_artifactOut.Delivery
 		tools.Reference.Reader = feature_referenceOut.Reader

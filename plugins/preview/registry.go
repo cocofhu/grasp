@@ -5,13 +5,16 @@ import (
 	"errors"
 	"net/http"
 	"strings"
+	"sync"
 	"time"
 
+	"github.com/rs/zerolog/log"
 	"gorm.io/gorm"
 
 	agentapi "github.com/cocofhu/grasp/plugins/agent/catalog/api"
 	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
 	previewtypes "github.com/cocofhu/grasp/plugins/mcp/api/preview"
+	previewapi "github.com/cocofhu/grasp/plugins/preview/api"
 	previewschema "github.com/cocofhu/grasp/plugins/preview/schema"
 	sandboxapi "github.com/cocofhu/grasp/plugins/sandbox/records/api"
 	sandboxrecord "github.com/cocofhu/grasp/plugins/sandbox/records/api/record"
@@ -31,6 +34,10 @@ type Service struct {
 	db   *gorm.DB
 	mgr  Runtime
 	opts Options
+
+	mu      sync.Mutex
+	desktop previewapi.Desktop
+	locks   map[string]*previewLock
 }
 
 // Options supplies the owners of preview inputs.
@@ -76,7 +83,17 @@ func (s *Service) ReplacePreview(ctx context.Context, rec previewtypes.PreviewPo
 
 // ActivePreview returns the session's registration, or nil when none.
 func (s *Service) ActivePreview(sessionID string) (*previewtypes.PreviewPort, error) {
-	return s.findPreview(s.db.Where("session_id = ?", sessionID))
+	return s.visiblePreview(s.db.Where("session_id = ?", sessionID))
+}
+
+// Resolve transport information from current grants and Runner policy on each read.
+func (s *Service) visiblePreview(q *gorm.DB) (*previewtypes.PreviewPort, error) {
+	rec, err := s.findPreview(q)
+	if rec != nil && s.DirectPreview(rec.SessionID) {
+		rec.Mode = previewtypes.PreviewModeDirect
+		rec.DirectURL = s.addressesFor(rec.SandboxName).DirectURL(context.Background(), *rec)
+	}
+	return rec, err
 }
 
 // PreviewByExposeKey looks up the active preview registration bound to an inbound expose key.
@@ -85,7 +102,7 @@ func (s *Service) PreviewByExposeKey(key string) (*previewtypes.PreviewPort, err
 	if key == "" {
 		return nil, nil
 	}
-	return s.findPreview(s.db.Where("expose_key = ?", key))
+	return s.visiblePreview(s.db.Where("expose_key = ?", key))
 }
 
 func (s *Service) findPreview(q *gorm.DB) (*previewtypes.PreviewPort, error) {
@@ -208,10 +225,16 @@ func probePreviewHTTP(ctx context.Context, base string) bool {
 	return true
 }
 
-// ProbeRegisteredPort checks the registered transport and resolves its current address.
+// ProbeRegisteredPort resolves the live endpoint and records health only for
+// the registration that was probed, even if set_preview replaced it meanwhile.
 func (s *Service) ProbeRegisteredPort(ctx context.Context, rec previewtypes.PreviewPort) (string, bool) {
-	if base, ok := s.PreviewUpstream(ctx, rec.SandboxName, rec.Port); ok {
-		return base, probePreviewHTTP(ctx, base)
+	base, ok := s.PreviewUpstream(ctx, rec.SandboxName, rec.Port)
+	healthy := ok && probePreviewHTTP(ctx, base)
+	if healthy != rec.Healthy && rec.RegistrationID != 0 {
+		if err := s.UpdatePreviewHealth(rec.RegistrationID, healthy); err != nil {
+			log.Warn().Err(err).Str("sessionId", rec.SessionID).Int("port", rec.Port).
+				Msg("persist preview health failed")
+		}
 	}
-	return "", false
+	return base, healthy
 }

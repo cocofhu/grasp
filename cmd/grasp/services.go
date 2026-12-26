@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"sync"
-	"sync/atomic"
 
 	"github.com/cocofhu/grasp/cmd/grasp/config"
 	"github.com/cocofhu/grasp/kernel/lifecycle"
@@ -21,9 +20,8 @@ import (
 type installationServices struct {
 	services
 	runtimePlugins
-	plugins      *registry.Host
-	features     *registry.Host
-	previewBound atomic.Bool
+	plugins  *registry.Host
+	features *registry.Host
 }
 
 func startInstallationServices(ctx context.Context, cfg *config.Config, components services) (*installationServices, error) {
@@ -103,31 +101,11 @@ func startProjectServices(ctx, workers context.Context, core *installationServic
 	core.Agent.Logins.Start(workers)
 
 	manager := project.sandboxes.Manager()
-	project.preview, project.stopPreview, err = core.startPreview(manager)
+	project.preview, project.stopPreview, err = core.Preview.Open(manager)
 	if err != nil {
 		return nil, fmt.Errorf("start preview: %w", err)
 	}
 	return project, nil
-}
-
-// Bind HTTP and MCP to the same service after reconciliation. Unbinding
-// releases only the local transport, leaving the shared registrations intact.
-func (core *installationServices) startPreview(manager *gateway.Manager) (previewapi.Access, func(), error) {
-	service, err := core.Preview.Open(manager)
-	if err != nil {
-		return nil, nil, err
-	}
-	if !core.previewBound.CompareAndSwap(false, true) {
-		return nil, nil, fmt.Errorf("preview already started")
-	}
-	host := core.Mcp.Host
-	host.SetPreviewStore(service)
-	host.SetPreviewSandboxOps(service)
-	return service, sync.OnceFunc(func() {
-		host.SetPreviewSandboxOps(nil)
-		host.SetPreviewStore(nil)
-		core.previewBound.Store(false)
-	}), nil
 }
 
 func (project *projectServices) httpRuntime(cfg *config.Config, coord *lifecycle.Coordinator, keys identityapi.SSHKeys, gateway *handlers.SSHGatewayInfo) handlers.Runtime {

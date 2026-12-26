@@ -2,7 +2,7 @@
 
 [Desktop Browser](plugin.yaml) 为 full、development 和 headless 提供桌面连接。minimal 和[无桌面 Web 产品](../../cmd/gen-plugins/testdata/without-desktop-browser.yaml)保留聊天、IDE、终端和应用预览。
 
-[Register](plugin.go) 从 `plugins.desktop-browser` 读取[查看上限和空闲时限](settings/settings.go)。项目对账后，启动钩子从 Sandbox 取得当前管理器，启动[浏览器服务](browser/MODULE.md)，向 MCP 绑定 `set_preview` 成功后的显示操作。绑定失败时回收清理任务。停止时先撤下查看入口并解除绑定，再取消显示任务、断开查看会话和 CDP 连接。应用进程和预览登记继续由原服务管理。
+[Register](plugin.go) 从 `plugins.desktop-browser` 读取[查看上限和空闲时限](settings/settings.go)。项目对账后，启动钩子从 Sandbox 取得当前管理器，启动[浏览器服务](browser/MODULE.md)，通过 `preview.desktop` 向 [Preview](../preview/plugin.go) 绑定端口登记成功后的显示操作。绑定失败时回收清理任务。停止时先撤下查看入口并解除绑定，再取消显示任务、断开查看会话和 CDP 连接。应用进程和预览登记继续由原服务管理。
 
 [路由](routes/routes.go) 使用 HTTP 的项目归属检查，VNC 和音频握手验证登录会话。音频不会唤醒已停止的沙箱。剪贴板每次读写都重新检查项目所有者。[Web 插件](web/plugin.ts) 提供桌面组件、镜像探测和连接地址。未选中时，注册端口使用现有应用代理，独立域名继续提供新窗口入口。
 

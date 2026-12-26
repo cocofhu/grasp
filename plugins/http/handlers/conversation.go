@@ -17,7 +17,7 @@ import (
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/attachments"
 	"github.com/cocofhu/grasp/plugins/http/handlers/internal/chatsocket"
 	auth "github.com/cocofhu/grasp/plugins/identity/accounts/httpapi"
-	mcp "github.com/cocofhu/grasp/plugins/mcp/host"
+	previewtypes "github.com/cocofhu/grasp/plugins/mcp/api/preview"
 	sandboxcodes "github.com/cocofhu/grasp/plugins/sandbox/api/errcodes"
 )
 
@@ -153,7 +153,7 @@ func (h *Handlers) GetConversationResources(c *gin.Context) {
 			return
 		}
 	}
-	var preview *mcp.PreviewPort
+	var preview *previewtypes.PreviewPort
 	if sb.Running && sb.SessionID == sessionID {
 		preview = h.activePreview(sessionID)
 	}

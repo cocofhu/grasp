@@ -7,7 +7,7 @@ import (
 	"time"
 
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
-	mcp "github.com/cocofhu/grasp/plugins/mcp/host"
+	previewtypes "github.com/cocofhu/grasp/plugins/mcp/api/preview"
 	previewschema "github.com/cocofhu/grasp/plugins/preview/schema"
 )
 
@@ -18,19 +18,18 @@ func TestM4PreviewRegistryAndIssues(t *testing.T) {
 	seedM4HTTPRows(t, hn, &conversationschema.Conversation{ID: sessionID, UserID: "admin"}, &conversationschema.Conversation{ID: "other", UserID: "admin"})
 	preview := newPreviewFixture(hn.db, hn.h.Sbx.Manager())
 	hn.h.Preview = preview
-	hn.host.SetPreviewStore(preview)
 	contract := newM4HTTPContract(t, hn)
 	const base = "/api/conversations/" + sessionID
 	const issues = base + "/preview-issues"
 	contract.request("preview_empty", http.MethodGet, base+"/preview", nil, http.StatusOK)
-	if err := preview.ReplacePreview(t.Context(), mcp.PreviewPort{
+	if err := preview.ReplacePreview(t.Context(), previewtypes.PreviewPort{
 		SessionID: sessionID, Port: 3000, Label: "Initial",
 		ProxyURL: "/preview/m4-preview/3000/", Healthy: true, RegisteredAt: stamp,
 	}); err != nil {
 		t.Fatal(err)
 	}
 	contract.request("preview_registered", http.MethodGet, base+"/preview", nil, http.StatusOK)
-	if err := preview.ReplacePreview(t.Context(), mcp.PreviewPort{
+	if err := preview.ReplacePreview(t.Context(), previewtypes.PreviewPort{
 		SessionID: sessionID, Port: 3001, Label: "Replacement",
 		ProxyURL: "/preview/m4-preview/3001/", Healthy: false, RegisteredAt: stamp.Add(time.Minute),
 	}); err != nil {
@@ -107,7 +106,6 @@ func TestM4PreviewProxyMethods(t *testing.T) {
 	expect(http.MethodGet, path, http.StatusServiceUnavailable, "preview unavailable")
 	preview := newPreviewFixture(hn.db, nil)
 	hn.h.Preview = preview
-	hn.host.SetPreviewStore(preview)
 	for _, method := range []string{http.MethodGet, http.MethodHead, http.MethodPost, http.MethodPut,
 		http.MethodPatch, http.MethodDelete, http.MethodOptions, http.MethodTrace} {
 		expect(method, invalid, http.StatusBadRequest, "bad port")
