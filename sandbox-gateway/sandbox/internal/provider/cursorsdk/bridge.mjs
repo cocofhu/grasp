@@ -58,6 +58,7 @@ let cwd;
 // The running turn: the run started by send, then each follow-up run the
 // server queued from a steer. The turn ends when the last of them ends.
 let turn;
+let closing;
 
 function errorText(err) {
   if (err === undefined || err === null) return "";
@@ -119,6 +120,7 @@ function addUsage(a, b) {
 function follow(t, run) {
   t.runs.push(run);
   t.current = run;
+  t.cancelling = undefined;
   run
     .wait()
     .then(
@@ -190,26 +192,51 @@ async function steer({ text }) {
   return { outcome: "revert_to_followup" };
 }
 
-async function cancel() {
+async function cancel(startDeadline) {
   const t = turn;
   if (!t) return false;
   // An early stop follows this send (including a force retry) until the SDK
   // supplies its handle. A rejected send has no run_end to wait for.
-  const run = t.current ?? await t.start.catch(() => null);
-  if (!run) return false;
+  if (!t.current) {
+    try {
+      await (startDeadline ? Promise.race([t.start, startDeadline]) : t.start);
+    } catch {
+      return false;
+    }
+  }
+  const run = t.current;
+  if (!run || turn !== t) return false;
   try {
-    await run.cancel();
+    await (t.cancelling ??= run.cancel());
   } catch (err) {
+    if (t.current === run) t.cancelling = undefined;
     if (run.status === "running") throw err;
   }
   return true;
+}
+
+async function closeAgent(startTimeoutMs = 15_000) {
+  let timer;
+  try {
+    const startDeadline = new Promise((resolve) => {
+      timer = setTimeout(resolve, startTimeoutMs);
+    });
+    await cancel(startDeadline);
+  } catch {
+    // Still release the agent if its run could not be cancelled.
+  } finally {
+    clearTimeout(timer);
+  }
+  try {
+    await agent?.close();
+  } catch {}
 }
 
 async function models({ apiKey }) {
   return sdk.Cursor.models.list({ apiKey });
 }
 
-const handlers = { open, send, steer, cancel, models };
+const handlers = { open, send, steer, cancel: () => cancel(), models };
 
 async function handle(line) {
   let req;
@@ -219,14 +246,13 @@ async function handle(line) {
     return;
   }
   if (req.type === "close") {
-    try {
-      await turn?.current?.cancel();
-    } catch {}
-    try {
-      await agent?.close();
-    } catch {}
+    await (closing ??= closeAgent(req.startTimeoutMs));
     emit({ type: "response", id: req.id, ok: true });
     process.exit(0);
+  }
+  if (closing) {
+    emit({ type: "response", id: req.id, ok: false, error: "agent is closing" });
+    return;
   }
   const fn = handlers[req.type];
   if (!fn) {
@@ -246,8 +272,6 @@ rl.on("line", (line) => {
   if (line.trim()) void handle(line);
 });
 rl.on("close", async () => {
-  try {
-    await agent?.close();
-  } catch {}
+  await (closing ??= closeAgent());
   process.exit(0);
 });
