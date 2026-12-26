@@ -269,10 +269,8 @@ func (p payloadSerializer) Value(ctx context.Context, field *schema.Field, dst r
 	if err != nil {
 		return nil, err
 	}
-	if p.bytes {
-		if ref, ok := s.preparedByteRef(ctx, data); ok {
-			return ref, nil
-		}
+	if ref, ok := s.preparedRef(ctx, encoding, data); ok {
+		return ref, nil
 	}
 	ref, _, err := s.Put(ctx, bytes.NewReader(data), encoding)
 	return ref, err

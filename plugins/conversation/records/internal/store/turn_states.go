@@ -12,7 +12,7 @@ import (
 // transcript page. An attachment placeholder is not a completed reply.
 func (s *Records) SavedTurnStates(ctx context.Context, sessionID string, ids []string) (map[string]api.TurnState, error) {
 	var rows []conversationschema.ConversationMessage
-	err := s.db.For(ctx).WithContext(ctx).Select("id", "role", "turn_id", "status").
+	err := publishedMessages(s.db.For(ctx).WithContext(ctx)).Select("id", "role", "turn_id", "status").
 		Where("session_id = ? AND ((role <> ? AND id IN ?) OR (role = ? AND turn_id IN ?))",
 			sessionID, messageapi.ConversationMessageRoleAssistant, ids, messageapi.ConversationMessageRoleAssistant, ids).
 		Find(&rows).Error

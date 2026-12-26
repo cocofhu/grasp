@@ -28,7 +28,15 @@ func (p *PendingStore) prepareEdit(key string, after []PendingTurn) (context.Con
 		byID[row.ID] = row
 	}
 	var changed [][]byte
-	for _, row := range after {
+	for i, row := range after {
+		if row.admission != nil {
+			text, fields := row.admission.AdmissionFields()
+			after[i].admission = nil
+			ctx, err = store.PrepareFields(ctx, text, fields...)
+			if err != nil {
+				return nil, nil, err
+			}
+		}
 		if old, ok := byID[row.ID]; !ok || !bytes.Equal(old.Payload, row.Payload) {
 			changed = append(changed, row.Payload)
 		}

@@ -117,7 +117,7 @@ func validateTurnOrder(items []*Turn) error {
 
 // QueueHooks access the live chat and resident used by the original session.
 type QueueHooks struct {
-	CheckAdmission func(context.Context, AdmissionBinding) error
+	CheckAdmission func(context.Context, AdmissionBinding, *Turn) error
 	BeforeCancel   func(*Turn) error
 	Execute        func(context.Context, *Turn) (bool, error)
 	Publish        func(string, map[string]any)
@@ -225,6 +225,11 @@ func NewQueue(id string, pending *turnqueue.PendingStore, hooks QueueHooks) (*tu
 
 // AdmissionGuard runs before the FIFO and receipt are written.
 func (q *Turn) AdmissionGuard() func(context.Context) error { return q.CheckAdmission }
+
+// AdmissionFields mirrors the external fields on the queued user row.
+func (q *Turn) AdmissionFields() (string, []any) {
+	return q.Text, []any{q.Images, q.Annotations}
+}
 
 // ReceiptKey attaches the admission key only to direct user submissions.
 func (q *Turn) ReceiptKey() (string, string) {

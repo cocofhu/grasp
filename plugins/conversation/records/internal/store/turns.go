@@ -101,7 +101,7 @@ func (s *Records) SaveHandoffMessage(ctx context.Context, row *api.Session, turn
 	return nil
 }
 
-// SaveUserMessage persists the user row, pinning its references first.
+// SaveUserMessage publishes the admitted input with its execution-time references.
 func (s *Records) SaveUserMessage(sessionID string, input conversationturn.UserTurn, started time.Time,
 	pin func(*api.Session, []chatref.Reference) []chatref.Reference,
 ) (conversationturn.SavedUser, error) {
@@ -122,16 +122,24 @@ func (s *Records) SaveUserMessage(sessionID string, input conversationturn.UserT
 		if err := s.checkTurn(tx, sessionID, input.ID, input.Claim); err != nil {
 			return err
 		}
-		// The server may have lost the previous commit acknowledgement.
-		// Keep the exact pinned references and timestamp of that first write.
-		created := tx.Clauses(clause.OnConflict{Columns: []clause.Column{{Name: "id"}, {Name: "tenant_id"}}, DoNothing: true}).Create(&userMsg)
-		if created.Error != nil {
-			return created.Error
-		}
-		if created.RowsAffected == 0 {
-			var stored conversationschema.ConversationMessage
-			if err := tx.Where("session_id = ? AND id = ? AND role = ?", sessionID, input.ID, messageapi.ConversationMessageRoleUser).
-				Take(&stored).Error; err != nil {
+		var stored conversationschema.ConversationMessage
+		err := tx.Select("id", "status").Where("session_id = ? AND id = ? AND role = ?", sessionID, input.ID, messageapi.ConversationMessageRoleUser).
+			Take(&stored).Error
+		switch {
+		case errors.Is(err, gorm.ErrRecordNotFound) && !input.Admitted:
+			if err := tx.Create(&userMsg).Error; err != nil {
+				return err
+			}
+		case err != nil:
+			return err
+		case stored.Status == messageapi.ConversationMessageStatusQueued:
+			if err := publishQueuedUser(tx, &userMsg); err != nil {
+				return err
+			}
+		default:
+			// A lost commit acknowledgement or a takeover must preserve
+			// the original context, pinned references and transcript order.
+			if err := tx.Where("session_id = ? AND id = ?", sessionID, input.ID).Take(&stored).Error; err != nil {
 				return err
 			}
 			if stored.ContextID != row.ContextID || stored.Content != input.Text || stored.Status != messageapi.ConversationMessageStatusUnset {

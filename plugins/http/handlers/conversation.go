@@ -309,7 +309,7 @@ func (h *Handlers) StartConversationTurn(c *gin.Context) {
 		writeErrorStatus(c, http.StatusConflict, err)
 		return
 	}
-	c.JSON(http.StatusOK, result)
+	c.JSON(http.StatusAccepted, result)
 }
 
 // CancelConversationTurn handles POST /api/conversations/:id/turns/cancel.

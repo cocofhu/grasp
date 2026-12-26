@@ -34,7 +34,7 @@ func (h QueueHooks) decodeAdmission(data []byte) (*Turn, turnqueue.Admit[*Turn],
 		return nil, nil, turnqueue.ErrQueueReplaced
 	}
 	q.InlineSteer = input.InlineSteer
-	q.CheckAdmission = func(ctx context.Context) error { return h.CheckAdmission(ctx, input.Binding) }
+	q.CheckAdmission = func(ctx context.Context) error { return h.CheckAdmission(ctx, input.Binding, q) }
 	return q, q.checkAdmissionOrder, nil
 }
 

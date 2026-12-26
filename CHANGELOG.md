@@ -343,6 +343,8 @@ All notable public-release changes are documented here.
 
 - 修复 Codex 在重建 Agent 进程时可能因一次返回过多对话历史而无法恢复原会话的问题。
 
+- 聊天提交普通消息时，服务器在用户消息、队列条目和回执一起保存后返回 HTTP 202。断线后在同一会话用原消息号重发可取回原回执。等待中的消息仍可重排或撤销，轮到它时才进入聊天记录。
+
 ## 5.2.0 — 2026-12-16
 
 - **升级前请停止所有 Grasp 实例，并验证数据库和附件的同步备份可恢复。** 未结束的旧引擎运行会取消，历史运行、节点和产物保留供查阅，旧审批、节点对话和访客记录会删除。`/v1` 的 `waiting_human` 现在表示「等你回复」。详见[升级与回滚手册](https://github.com/cocofhu/grasp/blob/35a03d24fefe910417acb4bdf86b3f4633d58dad/docs/dev/workflow-session-upgrade.md)。

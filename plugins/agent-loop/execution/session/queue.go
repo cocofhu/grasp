@@ -14,6 +14,7 @@ import (
 	turnqueue "github.com/cocofhu/grasp/plugins/conversation/queue"
 	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/chatref"
+	conversationturn "github.com/cocofhu/grasp/plugins/conversation/records/api/turn"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 	sandboxapi "github.com/cocofhu/grasp/plugins/sandbox/records/api"
 	"github.com/cocofhu/grasp/plugins/sandbox/records/api/sandboxstate"
@@ -59,7 +60,7 @@ func (s *Service) newConversationRuntime(queues *turnqueue.PendingStore, interru
 			return row.Status, nil
 		}
 	}
-	pending := queues.WithDiscard(s.StopDiscardedInputs)
+	pending := queues.WithDiscard(s.StopDiscardedInputs).WithJoined(s.DeleteQueuedUsers)
 	return conversationops.NewRuntime(&s.mu, pending, ports)
 }
 
@@ -115,8 +116,8 @@ func (s *Service) beforeCancel(id string, q *conversationTurn) error {
 func (s *Service) newChat(id string) *conversationChat {
 	c := &conversationChat{svc: s, id: id}
 	hooks := conversationops.QueueHooks{
-		CheckAdmission: func(ctx context.Context, binding conversationops.AdmissionBinding) error {
-			return s.checkAdmission(ctx, id, binding)
+		CheckAdmission: func(ctx context.Context, binding conversationops.AdmissionBinding, q *conversationTurn) error {
+			return s.saveAdmission(ctx, id, binding, q)
 		},
 		BeforeCancel: func(q *conversationTurn) error {
 			return s.beforeCancel(id, q)
@@ -245,12 +246,28 @@ func (s *Service) checkAdmission(ctx context.Context, id string, b conversationo
 	return s.PinAttachments(ctx, id, b.TurnID, b.Attachments)
 }
 
+// Local and forwarded submissions run this guard in the FIFO transaction.
+// The owner resolves context and reference anchors only when the turn starts.
+func (s *Service) saveAdmission(ctx context.Context, id string, b conversationops.AdmissionBinding, q *conversationTurn) error {
+	if err := s.checkAdmission(ctx, id, b); err != nil {
+		return err
+	}
+	return s.SaveQueuedUser(ctx, id, userInput(q))
+}
+
+func userInput(q *conversationTurn) conversationturn.UserTurn {
+	return conversationturn.UserTurn{
+		Admitted: q.ClientMessageID != "", ID: q.ID, Claim: q.Claim, Text: q.Text, Images: q.Images,
+		Annotations: q.Annotations, References: q.References,
+	}
+}
+
 func (s *Service) sendConversationTurn(row *conversationapi.Session, turn *conversationTurn, inputs []chatref.ReferenceInput) (int, error) {
 	// ReloadSession mutates row. Preserve the worker the sender addressed.
 	id := row.ID
 	b := conversationops.AdmissionBinding{ChatID: row.ChatID, Version: row.ChatVersion, SandboxID: row.SandboxID}
 	turn.Admission = &b
-	turn.CheckAdmission = func(ctx context.Context) error { return s.checkAdmission(ctx, id, b) }
+	turn.CheckAdmission = func(ctx context.Context) error { return s.saveAdmission(ctx, id, b, turn) }
 	submitter := conversationops.Submitter{
 		PrepareCommand: s.prepareConversationCommand,
 		PrepareReferences: func(ctx context.Context, inputs []chatref.ReferenceInput) ([]chatref.Reference, error) {
