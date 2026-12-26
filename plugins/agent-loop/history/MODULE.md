@@ -16,7 +16,7 @@ None.
 
 ## Public API
 
-[New](module.go) binds the transcript store to the live session lookup. [GetHistory](tool.go) supplies the Conversation tool with a handler that checks the bearer, parses the [page request](../../conversation/records/api/message/history_request.go) and reads the authorized session. Attached references use a separate lookup. Conversation also uses this module to build context preambles and render pinned user instructions.
+[New](module.go) binds the transcript store to the live session lookup. [GetHistory](tool.go) supplies the Conversation tool with a handler that checks the bearer, parses [page arguments](../../conversation/api/historyargs/parse.go) into the [conversation request](../../conversation/records/api/message/history.go) and reads the authorized session. Attached references use a separate lookup. Conversation also uses this module to build context preambles and render pinned user instructions.
 
 ## Allowed dependencies
 

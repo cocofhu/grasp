@@ -16,7 +16,7 @@
 
 队列只依赖 [Wakeups](queue/wake.go) 中的 `Notify` 和 `Watch`。[Inputs.Wakeups](plugin.go) 用 `cap:"queue.wakeups" optional:"true"` 声明可选依赖。若产品包括 [Redis](../redis/README.md)，生成器将其 `Outputs.Wakeups` 填入 `Inputs.Wakeups`。未编入时传 `nil`，队列仍可轮询。此时显式设置 `GRASP_REDIS_URL` 会使启动失败。
 
-[tools.Bind](tools/tools.go) 提供 `ask_question`、`ask_form` 和 `get_history`。工具和会话记录通过 [api/interaction](api/interaction/questions.go) 共享提问与表单的数据类型。`Inputs.GetHistory` 接收 [Agent Loop 的历史处理函数](../agent-loop/history/tool.go)。`get_history` 和 `read_reference` 共用[分页参数校验](records/api/message/history_request.go)，会话范围由调用凭据和已保存的引用决定。若历史记录存在但工具不可见，请同时检查 [MCP](../mcp/README.md) 的会话授权。
+[tools.Bind](tools/tools.go) 提供 `ask_question`、`ask_form` 和 `get_history`。工具和会话记录通过 [api/interaction](api/interaction/questions.go) 共享提问与表单的数据类型。`Inputs.GetHistory` 接收 [Agent Loop 的历史处理函数](../agent-loop/history/tool.go)。`get_history` 和 `read_reference` 共用[工具参数解析](api/historyargs/parse.go)和[分页默认值](records/api/message/history_request.go)，会话范围由调用凭据和已保存的引用决定。若历史记录存在但工具不可见，请同时检查 [MCP](../mcp/README.md) 的会话授权。
 
 ## 从页面追到请求
 

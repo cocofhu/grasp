@@ -59,6 +59,7 @@
     "platformstatus/api": "reporting",
     "reporting/httpapi": "http",
     "tools": "mcp",
+    "api/historyargs": "mcp",
     "messages": "platform",
     "api/errcodes": "platform",
     "api/interaction": "platform"
