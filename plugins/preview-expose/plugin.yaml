@@ -1,8 +1,0 @@
-name: preview-expose
-version: 1.0.0
-description: Per-Runner browser preview origin and exposure policies.
-server: true
-exports: [preview-expose]
-public: [api, origin, settings]
-shared:
-  - kernel/config

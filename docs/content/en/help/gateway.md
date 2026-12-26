@@ -19,7 +19,7 @@ Select one driver per pool. See [Docker](/en/help/deploy-docker/), [Kubernetes](
 
 ## Application previews {#preview}
 
-Register a local application port using `set_preview`. Server connects to the running project through the Runtime link. To open a preview in its own origin, configure `preview_expose.subdomain.base_url`, wildcard DNS and HTTPS on a dedicated domain. Server checks each registration and serves the picker.
+Register a local application port using `set_preview`. Server connects to the running project through the Runtime link. To open a preview in its own origin, configure `preview.expose.subdomain.base_url`, wildcard DNS and HTTPS on a dedicated domain. Server checks each registration and serves the picker.
 
 ## Network {#network}
 

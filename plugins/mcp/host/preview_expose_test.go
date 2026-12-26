@@ -2,13 +2,17 @@ package mcp
 
 import (
 	"context"
+	"regexp"
 	"strings"
 	"testing"
 
-	previewexpose "github.com/cocofhu/grasp/plugins/preview-expose"
-	previewexposeapi "github.com/cocofhu/grasp/plugins/preview-expose/api"
-	"github.com/cocofhu/grasp/plugins/preview-expose/origin"
+	preview "github.com/cocofhu/grasp/plugins/agent-loop/preview"
+	previewsettings "github.com/cocofhu/grasp/plugins/agent-loop/preview/settings"
+	previewtypes "github.com/cocofhu/grasp/plugins/mcp/api/preview"
+	sandboxsettings "github.com/cocofhu/grasp/plugins/sandbox/settings"
 )
+
+var validTicket = regexp.MustCompile(`^[0-9a-f]{32}$`)
 
 type connFakePreviewOps struct {
 	fakePreviewOps
@@ -21,18 +25,18 @@ type connFakePreviewOps struct {
 
 func (f *connFakePreviewOps) DirectPreview(_ string) bool { return f.direct }
 
-func (f *connFakePreviewOps) PreviewConnection(sandboxName string) (string, bool) {
+func (f *connFakePreviewOps) PreviewAddresses(sandboxName string) previewtypes.Addresses {
 	if c, ok := f.conns[sandboxName]; ok {
-		return c.id, c.known
+		return f.policy.Addresses(c.id, c.known)
 	}
-	return "", false
+	return f.policy.Addresses("", false)
 }
 
 func TestPreviewExposeSubdomainLifecycleAndReuse(t *testing.T) {
-	pol, _, err := previewexpose.NewPolicy(previewexpose.PolicyOptions{
+	pol, _, err := preview.NewPolicy(previewsettings.PolicyOptions{
 		PublicAdvertise: "https://grasp.example.com",
 		Production:      true,
-		Connections: []previewexpose.ConnSpec{
+		Connections: []sandboxsettings.PreviewConnection{
 			{ConnID: ""},
 			{ConnID: "e2b", BaseURL: "https://e2b.other-site.com"},
 		},
@@ -55,7 +59,7 @@ func TestPreviewExposeSubdomainLifecycleAndReuse(t *testing.T) {
 		},
 	}
 	h.SetPreviewSandboxOps(ops)
-	h.SetPreviewExposePolicy(pol)
+	ops.policy = pol
 	tok := grantScope(h, "r1")
 	h.SetActiveSession("r1", capsPreview)
 
@@ -65,7 +69,7 @@ func TestPreviewExposeSubdomainLifecycleAndReuse(t *testing.T) {
 		t.Fatalf("set_preview failed: %s", previewResultText(t, resp))
 	}
 	p1 := activePreviewOrFail(t, h, "r1")
-	if p1.ExposeStrategy != previewexpose.StrategySubdomain || !origin.ValidKey(p1.ExposeKey) {
+	if p1.ExposeStrategy != previewsettings.StrategySubdomain || !validTicket.MatchString(p1.ExposeKey) {
 		t.Fatalf("unexpected expose binding: %+v", p1)
 	}
 	wantURL := "https://" + p1.ExposeKey + ".e2b.other-site.com/"
@@ -77,16 +81,20 @@ func TestPreviewExposeSubdomainLifecycleAndReuse(t *testing.T) {
 	}
 
 	// 2. Re-registering same sandbox + same port reuses the existing key (Live reload stability).
-	callPreviewTool(t, h, "r1", tok, `{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"set_preview","arguments":{"port":5173,"label":"App v2"}}}`)
+	callPreviewTool(t, h, "r1", tok, `{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"set_preview","arguments":{"port":5173,"path":"/shop/a%2Fb?tag=x&tag=y","label":"App v2"}}}`)
 	p2 := activePreviewOrFail(t, h, "r1")
 	if p2.ExposeKey != p1.ExposeKey {
 		t.Fatalf("expected key reuse on same sandbox+port, got %q != %q", p2.ExposeKey, p1.ExposeKey)
 	}
 
+	if p2.ProxyURL != "/preview/r1/5173/shop/a%2Fb?tag=x&tag=y" || p2.DirectURL != wantURL+"shop/a%2Fb?tag=x&tag=y" {
+		t.Fatalf("updated entry not reflected in both URLs: %+v", p2)
+	}
+
 	// 3. Changing port mints a fresh key and invalidates the old key.
 	callPreviewTool(t, h, "r1", tok, `{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"set_preview","arguments":{"port":8080,"label":"API"}}}`)
 	p3 := activePreviewOrFail(t, h, "r1")
-	if p3.ExposeKey == p1.ExposeKey || !origin.ValidKey(p3.ExposeKey) {
+	if p3.ExposeKey == p1.ExposeKey || !validTicket.MatchString(p3.ExposeKey) {
 		t.Fatalf("expected rotated key on port change, got %q", p3.ExposeKey)
 	}
 	if _, ok := h.PreviewByExposeKey(p1.ExposeKey); ok {
@@ -102,10 +110,10 @@ func TestPreviewExposeSubdomainLifecycleAndReuse(t *testing.T) {
 	}
 
 	// 5. Updating base_url recomputes DirectURL with the existing key without migration.
-	polNewBase, _, err := previewexpose.NewPolicy(previewexpose.PolicyOptions{
+	polNewBase, _, err := preview.NewPolicy(previewsettings.PolicyOptions{
 		PublicAdvertise: "https://grasp.example.com",
 		Production:      true,
-		Connections: []previewexpose.ConnSpec{
+		Connections: []sandboxsettings.PreviewConnection{
 			{ConnID: ""},
 			{ConnID: "e2b", BaseURL: "https://moved.third-site.com"},
 		},
@@ -113,28 +121,28 @@ func TestPreviewExposeSubdomainLifecycleAndReuse(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewPolicy moved: %v", err)
 	}
-	h.SetPreviewExposePolicy(polNewBase)
+	ops.policy = polNewBase
 	pMoved := activePreviewOrFail(t, h, "r1")
 	if pMoved.DirectURL != "https://"+p4.ExposeKey+".moved.third-site.com/" {
 		t.Fatalf("DirectURL after base_url change = %q", pMoved.DirectURL)
 	}
 
 	// 6. Switching strategy to none fails closed.
-	polNone, _, _ := previewexpose.NewPolicy(previewexpose.PolicyOptions{
+	polNone, _, _ := preview.NewPolicy(previewsettings.PolicyOptions{
 		PublicAdvertise: "https://grasp.example.com",
-		Connections:     []previewexpose.ConnSpec{{ConnID: "e2b", Strategy: previewexpose.StrategyNone}},
+		Connections:     []sandboxsettings.PreviewConnection{{ConnID: "e2b", Strategy: previewsettings.StrategyNone}},
 	})
-	h.SetPreviewExposePolicy(polNone)
+	ops.policy = polNone
 	if pClosed := activePreviewOrFail(t, h, "r1"); pClosed.DirectURL != "" {
 		t.Fatalf("expected empty DirectURL after strategy switch to none, got %q", pClosed.DirectURL)
 	}
 }
 
 func TestPreviewExposureRequiresMatchingRegistration(t *testing.T) {
-	pol, _, err := previewexpose.NewPolicy(previewexpose.PolicyOptions{
+	pol, _, err := preview.NewPolicy(previewsettings.PolicyOptions{
 		PublicAdvertise: "https://grasp.example.com",
 		Production:      true,
-		Connections: []previewexpose.ConnSpec{
+		Connections: []sandboxsettings.PreviewConnection{
 			{ConnID: ""},
 			{ConnID: "e2b", BaseURL: "https://e2b.other-site.com"},
 		},
@@ -156,7 +164,7 @@ func TestPreviewExposureRequiresMatchingRegistration(t *testing.T) {
 		},
 	}
 	h.SetPreviewSandboxOps(ops)
-	h.SetPreviewExposePolicy(pol)
+	ops.policy = pol
 
 	// A direct connection alone must not expose an unbound registration.
 	h.replacePreviewMem(PreviewPort{
@@ -183,16 +191,15 @@ func TestPreviewExposureRequiresMatchingRegistration(t *testing.T) {
 
 	// Rows bound under another strategy stay closed after the connection
 	// switches to direct, until set_preview registers them again.
-	ticket, err := origin.NewKey()
-	if err != nil {
-		t.Fatal(err)
-	}
-	for i, stored := range []previewexposeapi.Binding{{Strategy: previewexposeapi.None}, {Strategy: previewexposeapi.Subdomain, Key: ticket}} {
-		sessionID := "r-switched-" + string(stored.Strategy)
+	for i, stored := range []struct{ Strategy, Key string }{
+		{Strategy: previewsettings.StrategyNone},
+		{Strategy: previewsettings.StrategySubdomain, Key: strings.Repeat("a", 32)},
+	} {
+		sessionID := "r-switched-" + stored.Strategy
 		h.replacePreviewMem(PreviewPort{
 			SessionID: sessionID, Kind: PreviewKindPort, Port: 5174 + i,
 			SandboxName: "sb-direct", Healthy: true,
-			ExposeStrategy: string(stored.Strategy), ExposeKey: stored.Key, DirectURL: "http://stale.invalid/",
+			ExposeStrategy: stored.Strategy, ExposeKey: stored.Key, DirectURL: "http://stale.invalid/",
 		})
 		if got := activePreviewOrFail(t, h, sessionID); got.DirectURL != "" {
 			t.Fatalf("%s row exposed after switching to direct: %q", stored.Strategy, got.DirectURL)
@@ -201,7 +208,7 @@ func TestPreviewExposureRequiresMatchingRegistration(t *testing.T) {
 
 	// Subdomain registrations require the key returned at bind time.
 	h.replacePreviewMem(PreviewPort{
-		SessionID: "r-e2b-incomplete", ExposeStrategy: previewexposeapi.StrategySubdomain, Kind: PreviewKindPort, Port: 5173,
+		SessionID: "r-e2b-incomplete", ExposeStrategy: previewsettings.StrategySubdomain, Kind: PreviewKindPort, Port: 5173,
 		SandboxName: "sb-e2b", Healthy: true,
 	})
 	if got := activePreviewOrFail(t, h, "r-e2b-incomplete"); got.DirectURL != "" {
@@ -232,26 +239,26 @@ func TestPreviewExposeBindDegradesToNoneWithNote(t *testing.T) {
 	h.SetPreviewSandboxOps(ops)
 
 	// Use canceled context to force SubdomainExposer.Bind to fail cleanly.
-	pol, _, err := previewexpose.NewPolicy(previewexpose.PolicyOptions{
+	pol, _, err := preview.NewPolicy(previewsettings.PolicyOptions{
 		PublicAdvertise: "http://grasp.example.com",
-		Connections:     []previewexpose.ConnSpec{{ConnID: "", BaseURL: "http://sub.other.test"}},
+		Connections:     []sandboxsettings.PreviewConnection{{ConnID: "", BaseURL: "http://sub.other.test"}},
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	h.SetPreviewExposePolicy(pol)
+	ops.policy = pol
 
 	canceled, cancel := context.WithCancel(context.Background())
 	cancel()
-	reg, err := h.savePreviewPort(canceled, "r1", "sb", 5173, "App", 123)
+	reg, err := h.savePreviewPort(canceled, ops, PreviewPort{SessionID: "r1", SandboxName: "sb", Port: 5173, Label: "App", KeepalivePID: 123}, "/")
 	if err != nil {
 		t.Fatalf("savePreviewPort must degrade instead of failing: %v", err)
 	}
-	if reg.PublicURL != "" || !strings.Contains(reg.Note, "only the remote desktop preview") {
+	if reg.PublicURL != "" || reg.ProxyURL != "/preview/r1/5173/" || !strings.Contains(reg.Note, "path proxy") {
 		t.Fatalf("expected degraded registration with note, got %+v", reg)
 	}
 	p := activePreviewOrFail(t, h, "r1")
-	if p.ExposeStrategy != previewexpose.StrategyNone || p.DirectURL != "" {
+	if p.ExposeStrategy != previewsettings.StrategyNone || p.DirectURL != "" {
 		t.Fatalf("expected stored strategy none, got %+v", p)
 	}
 }

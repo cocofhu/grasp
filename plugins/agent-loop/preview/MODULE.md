@@ -17,7 +17,7 @@ Register app previews and user feedback for an authenticated chat. HTTP and MCP 
 
 ## Public API
 
-The Preview contracts live in `api`. [Binding resolution](bindings.go) maps the allocation authorized by the session service to a preview target. The drawer requires a running allocation.
+The [Preview contracts](api/access.go) serve HTTP. MCP obtains the registration and display operations from the same [service](addresses.go). The [address providers](internal/address/SEAM.md) are private to Preview. [Binding resolution](bindings.go) maps the allocation authorized by the session service to a preview target. The drawer requires a running allocation.
 
 ## Allowed dependencies
 
@@ -33,8 +33,8 @@ Only the current session binding can set a preview. The selected chat determines
 
 ## In-process state
 
-Preview registrations and feedback survive process restarts. The proxy uses only the registered sandbox and port. On each request the [runtime interface](registry.go) resolves and probes the live endpoint. The local address stays with that request. A late probe can update health only for its own registration ID, even if a newer preview uses the same port.
+Preview registrations and feedback survive process restarts. The proxy uses only the registered sandbox and port. On each request the [runtime interface](registry.go) resolves and probes the live endpoint. The local address stays with that request. The stored proxy URL includes the app entry path and query. The current Runner policy supplies the standalone origin. A late probe can update health only for its own registration ID, even if a newer preview uses the same port.
 
 ## Tests
 
-Run `go test ./plugins/agent-loop/preview/...` from the repository root.
+Run `go test ./plugins/agent-loop/preview/...` and `go test ./plugins/http/handlers -run '^TestPreviewAddressRoundTrip$'` from the repository root.

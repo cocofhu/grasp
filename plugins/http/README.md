@@ -2,7 +2,7 @@
 
 [HTTP](plugin.yaml) 在所有产品中提供服务端路由、中间件和会话事件流。即使构建时移除浏览器应用，服务端 API 仍然可用。
 
-[Register](plugin.go) 通过 `Inputs` 接收账户、凭据、消息通知、用量报表、代码仓库和预览策略等接口。`Outputs.Handlers` 按节点独立创建，HTTP 和登录计时器由 `env.OnStart` 启动，节点关闭时逆序停止。Web 可以通过 `http.frame-ancestors` 设置页面嵌入策略。`Connect` 收齐项目扩展并关闭 Web 与 Page Harness 的登记。宿主在项目恢复和 SSH 初始化后调用 `Router`，一次传入[运行依赖](handlers/runtime.go)。缺少必需接口或重复提交会返回错误。禁用 SSH 网关时仍可管理 SSH 公钥。
+[Register](plugin.go) 通过 `Inputs` 接收账户、凭据、消息通知、用量报表和代码仓库等接口。`Outputs.Handlers` 按节点独立创建，HTTP 和登录计时器由 `env.OnStart` 启动，节点关闭时逆序停止。Web 可以通过 `http.frame-ancestors` 设置页面嵌入策略。`Connect` 收齐项目扩展并关闭 Web 与 Page Harness 的登记。宿主在项目恢复和 SSH 初始化后调用 `Router`，一次传入包含预览服务的[运行依赖](handlers/runtime.go)。缺少必需接口或重复提交会返回错误。禁用 SSH 网关时仍可管理 SSH 公钥。
 
 ## 从请求找到实现
 

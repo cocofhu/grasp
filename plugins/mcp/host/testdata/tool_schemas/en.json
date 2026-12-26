@@ -207,6 +207,10 @@
             "description": "Optional: UI label, such as \"Frontend\" or \"Staging\"",
             "type": "string"
           },
+          "path": {
+            "description": "Optional app path and query for port, starting with / (for example /orders/42?tab=items). Defaults to /.",
+            "type": "string"
+          },
           "port": {
             "description": "Port the in-sandbox service listens on (exactly one of port and url)",
             "type": "integer"

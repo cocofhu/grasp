@@ -351,7 +351,7 @@ Before you open a server pull request:
   `architecture.json` and the module's `MODULE.md`. Put new code in the module
   that owns its tables. Keep reusable domain types in the owning plugin's API,
   such as `plugins/code-hosting/api/gitref` for Git references or
-  `plugins/preview-expose/api` for preview exposure policies.
+  `plugins/agent-loop/preview/api` for preview access.
   [Where new behavior goes](docs/content/en/guide/modules.md#where-new-behavior-goes)
   covers coding tools, built-in tools, @ reference sources and plugins.
 - **Call other modules through their `api` package.** Some existing code still

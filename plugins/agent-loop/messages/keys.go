@@ -55,6 +55,7 @@ var (
 	StatusTurnStopped                  = catalog.Key("status.turn_stopped")
 	ToolSpecSetPreview                 = catalog.Key("tool_spec.set_preview")
 	ToolSpecSetPreviewLabel            = catalog.Key("tool_spec.set_preview_label")
+	ToolSpecSetPreviewPath             = catalog.Key("tool_spec.set_preview_path")
 	ToolSpecSetPreviewPort             = catalog.Key("tool_spec.set_preview_port")
 	ToolSpecSetPreviewURL              = catalog.Key("tool_spec.set_preview_url")
 )

@@ -207,6 +207,10 @@
             "description": "可选:UI 标签,如「前端」「Staging」",
             "type": "string"
           },
+          "path": {
+            "description": "指定 port 时可选的应用路径和查询参数，以 / 开头，例如 /orders/42?tab=items。默认打开 /。",
+            "type": "string"
+          },
           "port": {
             "description": "沙箱内服务监听端口(port 与 url 二选一)",
             "type": "integer"

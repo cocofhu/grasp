@@ -80,6 +80,8 @@
     "execution/session/sessiontest": "testkit",
     "history/historytest": "testkit",
     "preview/previewtest": "testkit",
+    "preview/internal/addresstest": "testkit",
+    "preview/internal/origin": "platform",
     "tools": "mcp",
     "messages": "platform",
     "internal/acpchunk": "conversationops",

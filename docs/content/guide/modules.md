@@ -64,7 +64,7 @@ keywords: [模块, modules, 包, package, plugins, plugin.go, conversationops, r
 
 服务端使用 Gin 处理 HTTP 请求，通过 GORM 访问数据库。[完整产品清单](https://github.com/cocofhu/grasp/blob/main/profiles/full.yaml) 选择了 18 个编译期插件。每个插件目录下都有开发说明 `README.md`、构建清单 `plugin.yaml`、模块归属表 `architecture.json` 和入口 `plugin.go`。
 
-`cmd/gen-plugins` 从产品清单读取插件和部件，检查各插件 `Inputs` 与 `Outputs` 的类型，生成按依赖顺序调用 `Register` 的 Go 代码。`cmd/grasp` 执行这些调用。例如 `preview-expose` 提供 `preview-expose.selector`，HTTP 和 MCP 使用同一个选择器处理预览域名。插件内的服务由插件自行构造。
+`cmd/gen-plugins` 从产品清单读取插件和部件，检查各插件 `Inputs` 与 `Outputs` 的类型，生成按依赖顺序调用 `Register` 的 Go 代码。`cmd/grasp` 执行这些调用。例如 Agent Loop 启动的应用预览服务统一处理 MCP 登记、页面地址和 HTTP 代理。插件内的服务由插件自行构造。
 
 ### 入口与接入层 {#server-entry}
 
@@ -74,7 +74,6 @@ keywords: [模块, modules, 包, package, plugins, plugin.go, conversationops, r
 | --- | --- |
 | `http/router`、`http/handlers` | 注册 API、WebSocket、沙箱代理和预览路由，校验预览请求并重写响应 |
 | `web` | 挂载 Web 应用和静态资源，设置允许嵌入的来源 |
-| `preview-expose` | 按 Runner 选择子域名或禁用独立域名预览，识别入站预览域名 |
 | `page-harness` | 通过 HTTP 扩展点提供页面选取、标注和聊天窗口。移除插件仍可使用基础预览 |
 | `sandbox/ssh` | 本地 IDE 的 SSH 入口，按 `sbx-<id>` 用户名选择沙箱，用登记的公钥认证 |
 | `desktop-browser/browser` | 通过 CDP（`9222`）控制页面，经 noVNC 显示 websockify（`6080`）传回的桌面 |
@@ -105,7 +104,7 @@ keywords: [模块, modules, 包, package, plugins, plugin.go, conversationops, r
 | `conversation/records` | 保存会话和消息。`api/message`、`api/sessionstate`、`api/chatref` 和 `api/attachments` 分别定义消息、会话状态、引用和附件契约 |
 | `sandbox/records` | 管理沙箱状态、容量、绑定和日志 |
 | `workspace-changes` | 保存 Git 基线和快照，比较工作区文件改动，同一工作区的会话共享结果 |
-| `artifact`、`agent-loop/preview` | 分别管理产物版本与交付、应用预览注册与问题记录 |
+| `artifact`、`agent-loop/preview` | 分别管理产物版本与交付、应用预览登记、地址策略与问题记录 |
 
 ### 平台层 {#server-foundation}
 
@@ -160,7 +159,7 @@ Runner 客户端位于 `plugins/sandbox/gateway`，以下路径相对于该目�
 | 加一个功能级插件 | 在 `plugins/<name>/` 添加 `README.md`、`plugin.go`、`plugin.yaml` 和 `architecture.json`，更新产品清单，运行 `go run ./cmd/gen-plugins`。 [功能级插件开发](https://github.com/cocofhu/grasp/blob/main/docs/dev/feature-plugins.md) |
 | 加一种文件存储 | 产物和其他负载的提供者按文件存储扩展点接入。附件由 `blob.Store` 保存。 [文件存储 SEAM.md](https://github.com/cocofhu/grasp/blob/main/plugins/storage/filestore/api/SEAM.md) |
 | 加一种沙箱云厂商 | 在 Runner 模块实现 `driver.Driver`，与其他驱动共用 Server 和 Runtime 协议。 |
-| 加一种预览暴露方式 | 从 `plugins/preview-expose/module.go` 登记提供者。 [预览暴露 SEAM.md](https://github.com/cocofhu/grasp/blob/main/plugins/preview-expose/api/SEAM.md) |
+| 加一种预览暴露方式 | 从 `plugins/agent-loop/preview/module.go` 登记提供者。 [预览暴露 SEAM.md](https://github.com/cocofhu/grasp/blob/main/plugins/agent-loop/preview/internal/address/SEAM.md) |
 | 加一种代码托管实现 | 在 `plugins/code-hosting/hosts/module.go` 登记托管商、凭据键和交付指引。 [代码托管 SEAM.md](https://github.com/cocofhu/grasp/blob/main/plugins/code-hosting/api/SEAM.md) |
 | 加一个对话命令 | `plugins/agent-loop/chatcmd`。 |
 | 加一个错误码 | 在 `plugins/<name>/errors.yaml` 声明错误码和分类，运行 `go run ./cmd/gen-errcodes`，在该插件的 `locales/{en,zh-CN}.json` 中补齐翻译。 |

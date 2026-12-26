@@ -46,11 +46,11 @@
       ],
       "config": ""
     },
-    "previewexpose": {
-      "definition": "plugins/preview-expose/api",
+    "preview-address": {
+      "definition": "plugins/agent-loop/preview/internal/address",
       "providers": [
-        "plugins/preview-expose/provider/none",
-        "plugins/preview-expose/provider/subdomain"
+        "plugins/agent-loop/preview/internal/pathproxy",
+        "plugins/agent-loop/preview/internal/subdomain"
       ],
       "config": "preview.expose.strategy"
     },

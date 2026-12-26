@@ -10,6 +10,7 @@ import (
 	sessionapp "github.com/cocofhu/grasp/plugins/agent-loop/execution/session"
 	"github.com/cocofhu/grasp/plugins/agent-loop/history"
 	"github.com/cocofhu/grasp/plugins/agent-loop/preview"
+	previewsettings "github.com/cocofhu/grasp/plugins/agent-loop/preview/settings"
 	toolapi "github.com/cocofhu/grasp/plugins/agent/api/tool"
 	agentapi "github.com/cocofhu/grasp/plugins/agent/catalog/api"
 	credential "github.com/cocofhu/grasp/plugins/agent/credentials"
@@ -32,6 +33,7 @@ type Catalog interface {
 }
 
 type Inputs struct {
+	Preview             previewsettings.PolicyOptions
 	DB                  *gorm.DB
 	MCP                 *mcp.Host
 	Blobs               blob.Store
@@ -56,6 +58,10 @@ type Outputs struct {
 }
 
 func Register(_ registry.Env, in Inputs) (Outputs, error) {
+	policy, _, err := preview.NewPolicy(in.Preview)
+	if err != nil {
+		return Outputs{}, err
+	}
 	refs := references.New(in.ExecutionRecords.Active, history.ReferenceInstructions)
 	access := sessionapp.BindingLookup{
 		ChatBinding: in.ExecutionRecords.Active.ChatBinding, Residents: in.ExecutionResidents,
@@ -63,7 +69,7 @@ func Register(_ registry.Env, in Inputs) (Outputs, error) {
 	}
 	reader := history.New(in.ExecutionRecords.Active, access.History)
 	return Outputs{
-		Project:        &Project{in: in, refs: refs, reader: reader, access: access},
+		Project:        &Project{in: in, previewPolicy: policy, refs: refs, reader: reader, access: access},
 		SessionSource:  access.Capabilities,
 		LookupAttached: reader.LookupAttached,
 		GetHistory:     history.GetHistory(in.MCP.RequireSession, reader.ReadConversationHistory),

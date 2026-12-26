@@ -25,6 +25,10 @@ func (h *Host) ToolSetPreview(ctx context.Context, call toolapi.Invocation) (str
 	if hasPort == hasURL {
 		return toolPrompt(mcpmsg.McpPreviewPortOrURL, nil), true
 	}
+	path, isString := args["path"].(string)
+	if _, supplied := args["path"]; supplied && (!isString || hasURL) {
+		return "set_preview failed: path must be a string used with port", true
+	}
 	label := asString(args["label"])
 	if hasURL {
 		display, err := h.setPreviewURL(ctx, sessionID, urlRaw, label)
@@ -37,9 +41,9 @@ func (h *Host) ToolSetPreview(ctx context.Context, call toolapi.Invocation) (str
 	if err != nil {
 		return "set_preview failed: " + toolMessage(err), true
 	}
-	reg, err := h.setPreviewPort(ctx, sessionID, port, label)
+	reg, err := h.setPreviewPort(ctx, sessionID, port, label, path)
 	if err != nil {
 		return "set_preview failed: " + toolMessage(err), true
 	}
-	return previewPortResult(i18n.EN, port, reg), false
+	return previewPortResult(i18n.EN, reg), false
 }

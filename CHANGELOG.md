@@ -6,6 +6,8 @@ All notable public-release changes are documented here.
 
 - 撤销 Agent 的 `read_reference` 授权后，原有产物引用的下载链接也会拒绝访问。产物归属变更后，原用户无法再通过引用读取或下载。
 
+- `set_preview` 登记端口时可用 `path` 指定应用入口，例如 `/orders/42?tab=items`。路径代理和独立子域名都会保留路径与查询参数。
+
 - 产品清单可独立选择 `desktop-browser`，桌面连接与空闲回收配置位于 `plugins.desktop-browser`。省略此插件时隐藏桌面入口，聊天、应用预览和 HTML 产物取点标注仍可使用。
 
 - Agent 可用 `pin_artifact` 按 ID 固定会话中的产物。同名文件可以分别打开，指定版本后可在文件更新时继续查看原版本。固定产物不会添加消息附件或替换应用预览。

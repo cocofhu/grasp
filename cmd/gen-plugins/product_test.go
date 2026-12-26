@@ -215,8 +215,8 @@ func TestCoreOnlyProduct(t *testing.T) {
 	}
 	core, api := reproducibleProduct(t, "../..", coreOnlyManifest)
 	want := slices.Delete(minimal.Plugins, picker, picker+1)
-	if len(core.Plugins) != 12 || !slices.Equal(core.Plugins, want) {
-		t.Fatalf("expected the 12 plugins from minimal without Page Harness %v, got %v", want, core.Plugins)
+	if len(core.Plugins) != 11 || !slices.Equal(core.Plugins, want) {
+		t.Fatalf("expected the 11 plugins from minimal without Page Harness %v, got %v", want, core.Plugins)
 	}
 	checkWithoutPageHarness(t, core, api)
 	checkMinimalComponents(t, api.Components)
@@ -231,18 +231,17 @@ func TestCorePluginsRequired(t *testing.T) {
 	// Pin the failing dependency independently of the manifests. A different
 	// consumer could still reject the selection if this edge became optional.
 	want := map[string]string{
-		"storage":        `identity -> missing service "storage"`,
-		"code-hosting":   `conversation -> agent -> missing imported plugin "code-hosting"`,
-		"identity":       `conversation -> agent -> missing imported plugin "identity"`,
-		"usage":          `identity -> missing imported plugin "usage"`,
-		"conversation":   `agent-loop -> missing service "conversation"`,
-		"agent":          `conversation -> missing imported plugin "agent"`,
-		"agent-loop":     `http -> missing imported plugin "agent-loop"`,
-		"sandbox":        `agent-loop -> missing service "sandbox"`,
-		"projects":       `conversation -> missing imported plugin "projects"`,
-		"preview-expose": `agent-loop -> sandbox -> mcp -> missing service "preview-expose"`,
-		"mcp":            `agent-loop -> sandbox -> missing service "mcp"`,
-		"http":           "usage adapter needs http",
+		"storage":      `identity -> missing service "storage"`,
+		"code-hosting": `conversation -> agent -> missing imported plugin "code-hosting"`,
+		"identity":     `conversation -> agent -> missing imported plugin "identity"`,
+		"usage":        `identity -> missing imported plugin "usage"`,
+		"conversation": `agent-loop -> missing service "conversation"`,
+		"agent":        `conversation -> missing imported plugin "agent"`,
+		"agent-loop":   `http -> missing imported plugin "agent-loop"`,
+		"sandbox":      `agent-loop -> missing service "sandbox"`,
+		"projects":     `conversation -> missing imported plugin "projects"`,
+		"mcp":          `agent-loop -> sandbox -> missing service "mcp"`,
+		"http":         "usage adapter needs http",
 	}
 	if len(core.Plugins) != len(want) {
 		t.Fatalf("expected %d core plugins, got %v", len(want), core.Plugins)

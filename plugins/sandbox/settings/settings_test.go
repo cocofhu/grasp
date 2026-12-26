@@ -4,8 +4,6 @@ import (
 	"strings"
 	"testing"
 	"time"
-
-	preview "github.com/cocofhu/grasp/plugins/preview-expose/settings"
 )
 
 func TestSandboxDurationBounds(t *testing.T) {
@@ -31,7 +29,7 @@ func TestSandboxDurationBounds(t *testing.T) {
 }
 
 func TestRunnerPreviewOverridesAndValidation(t *testing.T) {
-	cfg := SandboxConfig{Runners: []RunnerConfig{{ID: "first", APIKeyEnv: "TEST_FIRST"}, {ID: "second", APIKeyEnv: "TEST_SECOND", PreviewExpose: &preview.PreviewExposeConfig{Strategy: "none"}}}, DefaultRunner: "second"}
+	cfg := SandboxConfig{Runners: []RunnerConfig{{ID: "first", APIKeyEnv: "TEST_FIRST"}, {ID: "second", APIKeyEnv: "TEST_SECOND", PreviewExpose: &PreviewExposeConfig{Strategy: "none"}}}, DefaultRunner: "second"}
 	cfg.SetDefaults()
 	if err := cfg.Validate(); err != nil {
 		t.Fatal(err)

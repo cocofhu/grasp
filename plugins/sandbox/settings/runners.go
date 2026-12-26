@@ -4,18 +4,36 @@ import (
 	"fmt"
 	"regexp"
 	"strings"
-
-	preview "github.com/cocofhu/grasp/plugins/preview-expose/settings"
 )
 
 // RunnerConfig names a resource pool. Installed sandboxes keep their pool ID
 // when an operator selects a different default for new allocations.
 type RunnerConfig struct {
-	ID            string                       `yaml:"id"`
-	APIKey        string                       `yaml:"api_key" json:"-"`
-	APIKeyEnv     string                       `yaml:"api_key_env"`
-	Profile       string                       `yaml:"profile"`
-	PreviewExpose *preview.PreviewExposeConfig `yaml:"preview_expose"`
+	ID            string               `yaml:"id"`
+	APIKey        string               `yaml:"api_key" json:"-"`
+	APIKeyEnv     string               `yaml:"api_key_env"`
+	Profile       string               `yaml:"profile"`
+	PreviewExpose *PreviewExposeConfig `yaml:"preview_expose"`
+}
+
+// PreviewExposeConfig selects how previews are exposed to browsers.
+type PreviewExposeConfig struct {
+	// Strategy is auto (default), subdomain, or none.
+	Strategy  string                 `yaml:"strategy"`
+	Subdomain PreviewSubdomainConfig `yaml:"subdomain"`
+}
+
+// PreviewSubdomainConfig configures wildcard subdomain preview origins.
+type PreviewSubdomainConfig struct {
+	// BaseURL is an HTTP(S) DNS origin whose wildcard subdomains route to Grasp.
+	BaseURL string `yaml:"base_url"`
+}
+
+// PreviewConnection describes one gateway connection's preview exposure inputs.
+type PreviewConnection struct {
+	ConnID   string // sandbox.runners[].id
+	Strategy string // Connection-level preview_expose.strategy ("" inherits global)
+	BaseURL  string // Connection-level preview_expose.subdomain.base_url ("" inherits global)
 }
 
 var runnerIDPattern = regexp.MustCompile(`^[a-z][a-z0-9-]{0,31}$`)
@@ -44,10 +62,10 @@ func (c SandboxConfig) ValidateRunners() error {
 }
 
 // PreviewConnections projects public policy inputs without forwarding Runner credentials.
-func (c SandboxConfig) PreviewConnections() []preview.ConnSpec {
-	connections := make([]preview.ConnSpec, 0, len(c.Runners))
+func (c SandboxConfig) PreviewConnections() []PreviewConnection {
+	connections := make([]PreviewConnection, 0, len(c.Runners))
 	for _, runner := range c.Runners {
-		connection := preview.ConnSpec{ConnID: runner.ID}
+		connection := PreviewConnection{ConnID: runner.ID}
 		if opts := runner.PreviewExpose; opts != nil {
 			connection.Strategy = opts.Strategy
 			connection.BaseURL = opts.Subdomain.BaseURL

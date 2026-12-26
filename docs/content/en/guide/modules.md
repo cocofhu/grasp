@@ -47,7 +47,7 @@ The main application in `web/` uses Vue 3, Vue Router, Pinia, vue-i18n and EChar
 
 The Go service uses Gin for HTTP and GORM for data access. The [full profile](https://github.com/cocofhu/grasp/blob/main/profiles/full.yaml) selects 18 plugins at build time. Each plugin has a `README.md`, a `plugin.yaml` manifest, an `architecture.json` module map and a `plugin.go` entry point.
 
-`cmd/gen-plugins` reads the selected plugins and parts, checks the types of each plugin's `Inputs` and `Outputs`, and generates calls to `Register` in dependency order. `cmd/grasp` runs those calls. For example, `preview-expose` publishes `preview-expose.selector` so HTTP and MCP use the same preview domain policy. Each plugin constructs its own internal services.
+`cmd/gen-plugins` reads the selected plugins and parts, checks the types of each plugin's `Inputs` and `Outputs`, and generates calls to `Register` in dependency order. `cmd/grasp` runs those calls. For example, Agent Loop starts the preview service that handles MCP registration, browser addresses and HTTP proxy routing. Each plugin constructs its own internal services.
 
 ### Entry and access {#server-entry}
 
@@ -57,7 +57,6 @@ The tables below use paths relative to `plugins/`. A plugin can contain several 
 | --- | --- |
 | `http/router`, `http/handlers` | Register API, WebSocket, sandbox proxy and preview routes, validate preview requests and rewrite responses |
 | `web` | Mount the Web application and static files and configure allowed frame ancestors |
-| `preview-expose` | Select subdomain or disabled exposure for each Runner and match incoming preview hosts |
 | `page-harness` | Supply the picker, annotations and floating chat through an HTTP extension point. Basic previews work without this plugin |
 | `sandbox/ssh` | Accept local IDE connections, select a sandbox by the `sbx-<id>` user name and authenticate registered keys |
 | `desktop-browser/browser` | Control pages over CDP (`9222`) and stream the desktop from websockify (`6080`) through noVNC |
@@ -88,7 +87,7 @@ The tables below use paths relative to `plugins/`. A plugin can contain several 
 | `conversation/records` | Persist conversations and messages. `api/message`, `api/sessionstate`, `api/chatref` and `api/attachments` define contracts for messages, session state, references and attachments |
 | `sandbox/records` | Store sandbox state, capacity, bindings and logs |
 | `workspace-changes` | Save Git baselines and snapshots and compare files across sessions in one workspace |
-| `artifact`, `agent-loop/preview` | Manage artifact versions and delivery, and register application previews and issue reports |
+| `artifact`, `agent-loop/preview` | Manage artifact versions and delivery, and handle app registrations, preview addresses and issue reports |
 
 ### Platform services {#server-foundation}
 
@@ -143,7 +142,7 @@ Paths in this table are relative to the Runner client in `plugins/sandbox/gatewa
 | Add a feature-level plugin | Add `README.md`, `plugin.go`, `plugin.yaml` and `architecture.json` under `plugins/<name>/`, update the product profiles and run `go run ./cmd/gen-plugins`. [Feature plugin guide](https://github.com/cocofhu/grasp/blob/main/docs/dev/feature-plugins.md) |
 | Add file storage | Register a provider for artifacts and other payloads through the file storage seam. `blob.Store` stores attachments. [File storage SEAM.md](https://github.com/cocofhu/grasp/blob/main/plugins/storage/filestore/api/SEAM.md) |
 | Add a sandbox provider | Implement `driver.Driver` in the Runner module. Keep the Server and Runtime protocols shared across drivers. |
-| Add a preview exposure strategy | Register the provider in `plugins/preview-expose/module.go`. [Preview exposure SEAM.md](https://github.com/cocofhu/grasp/blob/main/plugins/preview-expose/api/SEAM.md) |
+| Add a preview exposure strategy | Register the provider in `plugins/agent-loop/preview/module.go`. [Preview exposure SEAM.md](https://github.com/cocofhu/grasp/blob/main/plugins/agent-loop/preview/internal/address/SEAM.md) |
 | Add a code hosting provider | Register the provider, credential key and delivery instructions in `plugins/code-hosting/hosts/module.go`. [Code hosting SEAM.md](https://github.com/cocofhu/grasp/blob/main/plugins/code-hosting/api/SEAM.md) |
 | Add a chat command | Use `plugins/agent-loop/chatcmd`. |
 | Add an API error | Declare the code and kind in `plugins/<name>/errors.yaml`, run `go run ./cmd/gen-errcodes` and supply both translations in the plugin’s `locales/{en,zh-CN}.json`. |

@@ -11,28 +11,30 @@ import (
 
 	"github.com/gorilla/websocket"
 
+	preview "github.com/cocofhu/grasp/plugins/agent-loop/preview"
+	previewtest "github.com/cocofhu/grasp/plugins/agent-loop/preview/previewtest"
+	previewsettings "github.com/cocofhu/grasp/plugins/agent-loop/preview/settings"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 	"github.com/cocofhu/grasp/plugins/http/mount"
 	"github.com/cocofhu/grasp/plugins/http/router"
 	auth "github.com/cocofhu/grasp/plugins/identity/accounts/httpapi"
 	mcp "github.com/cocofhu/grasp/plugins/mcp/host"
-	previewexpose "github.com/cocofhu/grasp/plugins/preview-expose"
-	"github.com/cocofhu/grasp/plugins/preview-expose/origin"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway/sandboxtest"
 	sandboxschema "github.com/cocofhu/grasp/plugins/sandbox/records/schema"
+	sandboxsettings "github.com/cocofhu/grasp/plugins/sandbox/settings"
 )
 
 func seedExposedSubdomainHarness(t *testing.T, baseA, baseB string, upstreamURL string) (*harness, string, *sandboxschema.Sandbox) {
 	t.Helper()
 	hn := newHarness(t)
-	conns := []previewexpose.ConnSpec{
+	conns := []sandboxsettings.PreviewConnection{
 		{ConnID: "local", BaseURL: baseA},
 	}
 	if baseB != "" {
-		conns = append(conns, previewexpose.ConnSpec{ConnID: "other", BaseURL: baseB})
+		conns = append(conns, sandboxsettings.PreviewConnection{ConnID: "other", BaseURL: baseB})
 	}
-	pol, _, err := previewexpose.NewPolicy(previewexpose.PolicyOptions{
+	pol, _, err := preview.NewPolicy(previewsettings.PolicyOptions{
 		PublicAdvertise: "https://grasp.example.com",
 		Production:      true,
 		Connections:     conns,
@@ -40,12 +42,10 @@ func seedExposedSubdomainHarness(t *testing.T, baseA, baseB string, upstreamURL 
 	if err != nil {
 		t.Fatalf("NewPolicy: %v", err)
 	}
-	preview := newPreviewFixture(hn.db, hn.h.Sbx.Manager())
+	preview := previewtest.New(hn.db, hn.h.Sbx.Manager(), preview.Options{Policy: pol})
 	hn.h.Preview = preview
-	hn.h.PreviewExpose = pol
 	hn.host.SetPreviewStore(preview)
 	hn.host.SetPreviewSandboxOps(preview)
-	hn.host.SetPreviewExposePolicy(pol)
 	hn.r = router.RouteInputs{}.Router(hn.h, nil)
 
 	project := "project"
@@ -61,14 +61,11 @@ func seedExposedSubdomainHarness(t *testing.T, baseA, baseB string, upstreamURL 
 		"5173": strings.TrimPrefix(upstreamURL, "http://"),
 	})
 
-	key, err := origin.NewKey()
-	if err != nil {
-		t.Fatal(err)
-	}
+	key := strings.Repeat("a", 32)
 	if err := preview.ReplacePreview(t.Context(), mcp.PreviewPort{
 		SessionID: "chat-sub", Kind: mcp.PreviewKindPort, Port: 5173,
 		ProxyURL:       "/preview/chat-sub/5173/",
-		ExposeStrategy: previewexpose.StrategySubdomain, ExposeKey: key,
+		ExposeStrategy: previewsettings.StrategySubdomain, ExposeKey: key,
 		SandboxName: row.Name, Healthy: true, RegisteredAt: time.Now(),
 	}); err != nil {
 		t.Fatal(err)
@@ -298,23 +295,17 @@ func TestSubdomainInboundWebSocketUpgrade(t *testing.T) {
 // must keep serving platform routes; only other ticket-shaped hosts 404.
 func TestPlatformHostShapedLikeTicketReachesPlatform(t *testing.T) {
 	hn := newHarness(t)
-	platformKey, err := origin.NewKey()
-	if err != nil {
-		t.Fatal(err)
-	}
-	otherKey, err := origin.NewKey()
-	if err != nil {
-		t.Fatal(err)
-	}
+	platformKey := strings.Repeat("a", 32)
+	otherKey := strings.Repeat("b", 32)
 	platformHost := platformKey + ".example.com"
-	pol, _, err := previewexpose.NewPolicy(previewexpose.PolicyOptions{
+	pol, _, err := preview.NewPolicy(previewsettings.PolicyOptions{
 		PublicAdvertise: "https://" + platformHost,
-		Connections:     []previewexpose.ConnSpec{{ConnID: ""}},
+		Connections:     []sandboxsettings.PreviewConnection{{ConnID: ""}},
 	})
 	if err != nil {
 		t.Fatalf("NewPolicy: %v", err)
 	}
-	hn.h.PreviewExpose = pol
+	hn.h.Preview = previewtest.New(hn.db, hn.mgr, preview.Options{Policy: pol})
 	hn.r = router.RouteInputs{}.Router(hn.h, nil)
 
 	req := httptest.NewRequest(http.MethodGet, "/api/health", nil)

@@ -12,6 +12,37 @@
 
 `Project.StartPreview` 向 MCP 绑定应用登记、端口探测和代理所需的沙箱操作。选装的 [Desktop Browser](../desktop-browser/README.md) 可在端口登记后显示应用，独立停止桌面不影响已有登记。
 
+## 应用预览地址
+
+`Inputs.Preview` 提供启动时的配置快照。[地址策略](preview/policy.go) 按 Runner 选择路径代理或独立子域名。[配置校验](preview/settings/resolve.go) 在启动和重新加载时检查域名、端口及站点隔离要求。修改地址策略后需重启进程。
+
+```yaml
+server:
+  public_advertise: https://grasp.example.com
+  deployment_mode: production
+preview:
+  expose:
+    strategy: auto
+    subdomain:
+      base_url: https://apps.other-site.com
+sandbox:
+  default_runner: local
+  runners:
+    - id: local
+      api_key_env: GRASP_RUNNER_SECRET
+    - id: private
+      api_key_env: PRIVATE_RUNNER_SECRET
+      preview_expose:
+        strategy: none
+```
+
+- 在 `auto` 下，配置了子域名基址的 Runner 使用独立域名。未配置基址时仍可使用普通路径预览。
+- `subdomain` 要求有效的 DNS 基址。生产环境使用 HTTPS，并与平台使用不同的可注册域。
+- `none` 关闭独立域名。当前示例中 `private` 会覆盖默认策略。
+- `GRASP_PREVIEW_EXPOSE_STRATEGY` 和 `GRASP_PREVIEW_EXPOSE_SUBDOMAIN_BASE_URL` 可以覆盖文件中的全局默认值。
+
+`set_preview` 登记端口时可以传入 `path`，例如 `/orders/42?tab=items`。省略时打开 `/`。会话保存带路径和查询参数的 `proxyUrl`。有独立域名时，预览服务从同一登记生成 `directUrl`，并为 [HTTP 代理](../http/handlers/preview_expose.go) 校验入站域名和登记归属。修改地址生成方式前请阅读[内部接口约定](preview/internal/address/SEAM.md)。
+
 ## 项目归属与执行
 
 [创建](execution/session/create.go)和[重启](execution/session/lifecycle.go)会话时，Projects 使用当前操作者解析工作区，返回项目记录中的 `ProjectOwner`。Agent Loop 用这个内部值申请项目沙箱。会话创建请求仍按实际操作者去重，在发布事务中仍以原操作者复核项目。当前个人产品要求会话归属与运行环境匹配，恢复和派发继续复核账户状态与任务认领。
@@ -42,4 +73,6 @@
 
 ```bash
 go test ./plugins/agent-loop/execution/session -run '^TestIndependentTurnsInOneWorkspace$' -count=1
+go test ./plugins/agent-loop/preview/... ./cmd/grasp/config
+go test ./plugins/http/handlers -run '^TestPreviewAddressRoundTrip$' -count=1
 ```

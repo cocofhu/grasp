@@ -21,7 +21,6 @@ import (
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/message"
 	toolregistry "github.com/cocofhu/grasp/plugins/mcp/api"
 	previewtypes "github.com/cocofhu/grasp/plugins/mcp/api/preview"
-	previewexposeapi "github.com/cocofhu/grasp/plugins/preview-expose/api"
 )
 
 // ErrUnauthorized is returned when a token does not match the session scope.
@@ -42,7 +41,6 @@ type Host struct {
 	activeSrc SessionSource
 	// Local registrations are used only when there is no shared store.
 	previewMem     map[string]PreviewPort
-	previewExpose  previewexposeapi.Selector
 	previewStore   PreviewStore
 	previewOps     PreviewSandboxOps
 	previewDesktop previewtypes.Desktop
