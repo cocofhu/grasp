@@ -126,6 +126,9 @@ func loadRuntime(host *registry.Host, boot config.Bootstrap, out services) (runt
 		if result.AgentLoop.GetHistory == nil {
 			return fmt.Errorf("agent-loop.Outputs.GetHistory is nil")
 		}
+		if result.AgentLoop.StoreInteraction == nil {
+			return fmt.Errorf("agent-loop.Outputs.StoreInteraction is nil")
+		}
 		result.Preview, err = registry.Register(host, "preview", pluginPreview.Inputs{
 			Preview: boot.Preview,
 			DB:      out.Storage.DB,
@@ -354,6 +357,7 @@ func loadFeatures(host *registry.Host, boot config.Bootstrap, out services, resu
 		}
 		tools := result.Mcp.Host.ToolInputs()
 		tools.Projects.WorkspaceCreate = out.Projects.WorkspaceCreate
+		tools.Conversation.StoreInteraction = result.AgentLoop.StoreInteraction
 		tools.Conversation.GetHistory = result.AgentLoop.GetHistory
 		tools.AgentLoop.AgentHandoff = result.AgentLoop.AgentHandoff
 		tools.Preview.SetPreview = result.Preview.SetPreview

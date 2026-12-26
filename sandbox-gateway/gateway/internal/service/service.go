@@ -545,9 +545,9 @@ func (s *SandboxService) Reinstall(ctx context.Context, id string, preserveData 
 			if errors.As(err, &write) || errors.Is(err, driver.ErrReplacementRejected) {
 				// Keep the prior inventory even on rejection. Only a write
 				// with an uncertain result still needs a confirmation.
-				spec, err := loadSpec(current)
-				if err != nil {
-					s.deferReplacement(id, err)
+				spec, loadErr := loadSpec(current)
+				if loadErr != nil {
+					s.deferReplacement(id, loadErr)
 					return
 				}
 				current.Status = models.StatusError
@@ -558,7 +558,7 @@ func (s *SandboxService) Reinstall(ctx context.Context, id string, preserveData 
 					if spec.Previous != nil {
 						spec.Previous.Completed = &driver.ResourceIdentity{ReinstallID: spec.ReinstallID}
 					}
-					current.Error = driver.ErrReplacementRejected.Error()
+					current.Error = replacementRejectionMessage(err)
 				}
 				if err := saveSpec(current, spec); err != nil {
 					s.deferReplacement(id, err)
@@ -582,6 +582,15 @@ func (s *SandboxService) Reinstall(ctx context.Context, id string, preserveData 
 		s.finalize(life, id)
 	})
 	return nil
+}
+
+// Only the typed rejection is safe to publish. Wrappers around the
+// sentinel may contain the request or the full provider response.
+func replacementRejectionMessage(err error) string {
+	if rejection, ok := errors.AsType[*driver.ReplacementRejection](err); ok {
+		return rejection.Error()
+	}
+	return driver.ErrReplacementRejected.Error()
 }
 
 // Status returns the live driver status of a sandbox.

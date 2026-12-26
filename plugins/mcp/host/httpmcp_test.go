@@ -10,7 +10,6 @@ import (
 	"github.com/cocofhu/grasp/internal/plugintest"
 	grantsapi "github.com/cocofhu/grasp/plugins/agent/api/grants"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/attachments"
-	"github.com/cocofhu/grasp/plugins/conversation/records/api/message"
 )
 
 // memStore is a minimal in-memory Store for testing the MCP dispatcher.
@@ -72,7 +71,8 @@ func call(t *testing.T, h *Host, sessionID, token, body string) map[string]any {
 
 func TestMCPDispatcher(t *testing.T) {
 	store := &memStore{}
-	h := newToolHost(store)
+	var saved interactionRecorder
+	h := saved.host(store)
 	sessionID := "session-x"
 	tok := grantScope(h, sessionID)
 
@@ -128,25 +128,19 @@ func TestMCPDispatcher(t *testing.T) {
 	}
 
 	// Success requires a durable write scoped to the authenticated session.
-	var qs []message.ReactQuestion
-	h.StoreInteraction = func(_ context.Context, id string, questions []message.ReactQuestion, forms []message.ReactForm) error {
-		if id != sessionID || forms != nil {
-			t.Fatalf("wrong interaction %q: %+v", id, forms)
-		}
-		qs = questions
-		return nil
-	}
 	h.SetActiveSession(sessionID, capsClarify)
 	aqOK := call(t, h, sessionID, tok, `{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"ask_question","arguments":{"questions":[{"prompt":"选哪个?","options":[{"label":"A"},{"label":"B"}],"allowMultiple":true}]}}}`)
 	if aqOK["result"].(map[string]any)["isError"] == true {
 		t.Fatalf("ask_question failed with the grant: %v", aqOK)
 	}
+	if saved.calls != 1 || saved.sessionID != sessionID || saved.token != tok || saved.forms != nil {
+		t.Fatalf("wrong interaction: %+v", saved)
+	}
+	qs := saved.questions
 	if len(qs) != 1 || len(qs[0].Options) != 2 || !qs[0].AllowMultiple || qs[0].ID == "" || qs[0].Options[0].ID == "" {
 		t.Fatalf("pending question not recorded as expected: %+v", qs)
 	}
-	h.StoreInteraction = func(context.Context, string, []message.ReactQuestion, []message.ReactForm) error {
-		return fmt.Errorf("closed")
-	}
+	saved.err = fmt.Errorf("closed")
 	if _, failed := h.runTool(t.Context(), sessionID, tok, "ask_question", map[string]any{"questions": []any{map[string]any{"prompt": "Choose?", "options": []any{"x", "y"}}}}); !failed {
 		t.Fatal("acknowledged rejected prompts")
 	}
@@ -278,24 +272,20 @@ func (*memStore) ArtifactSession(context.Context, string) (string, bool, error) 
 }
 
 func TestQuestionKeysReservedBeforeStoring(t *testing.T) {
-	h := newToolHost(&memStore{})
+	var recorder interactionRecorder
+	h := recorder.host(nil)
 	const session = "reply"
 	tok := grantScope(h, session)
 	h.SetActiveSession(session, capsClarify)
-	var saved []message.ReactQuestion
-	h.StoreInteraction = func(_ context.Context, _ string, qs []message.ReactQuestion, _ []message.ReactForm) error {
-		saved = qs
-		return nil
-	}
 	for _, ids := range [][2]string{{"q2", ""}, {"", "q1"}} {
 		questions := []any{
 			map[string]any{"id": ids[0], "prompt": "First", "options": []any{"A", map[string]any{"id": "o1", "label": "B"}}},
 			map[string]any{"id": ids[1], "prompt": "Second", "options": []any{map[string]any{"id": "o2", "label": "C"}, "D"}},
 		}
-		if msg, failed := h.runTool(t.Context(), session, tok, "ask_question", map[string]any{"questions": questions}); failed || len(saved) != 2 || saved[0].ID == saved[1].ID {
-			t.Fatalf("invalid question set: %s %+v", msg, saved)
+		if msg, failed := h.runTool(t.Context(), session, tok, "ask_question", map[string]any{"questions": questions}); failed || len(recorder.questions) != 2 || recorder.questions[0].ID == recorder.questions[1].ID {
+			t.Fatalf("invalid question set: %s %+v", msg, recorder.questions)
 		}
-		for i, q := range saved {
+		for i, q := range recorder.questions {
 			if q.ID == "" || ids[i] != "" && ids[i] != q.ID || len(q.Options) != 2 || q.Options[0].ID == q.Options[1].ID {
 				t.Fatalf("question or option ID collision: %+v", q)
 			}
@@ -305,9 +295,9 @@ func TestQuestionKeysReservedBeforeStoring(t *testing.T) {
 		{map[string]any{"id": "q", "prompt": "A", "options": []any{"X"}}, map[string]any{"id": "q", "prompt": "B", "options": []any{"Y"}}},
 		{map[string]any{"prompt": "A", "options": []any{map[string]any{"label": "A", "id": "x"}, map[string]any{"label": "B", "id": "x"}}}},
 	} {
-		saved = nil
-		if msg, failed := h.runTool(t.Context(), session, tok, "ask_question", map[string]any{"questions": questions}); !failed || saved != nil {
-			t.Fatalf("duplicate keys accepted: %s %+v", msg, saved)
+		recorder.questions = nil
+		if msg, failed := h.runTool(t.Context(), session, tok, "ask_question", map[string]any{"questions": questions}); !failed || recorder.questions != nil {
+			t.Fatalf("duplicate keys accepted: %s %+v", msg, recorder.questions)
 		}
 	}
 }

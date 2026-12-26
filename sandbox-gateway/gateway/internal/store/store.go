@@ -334,11 +334,14 @@ func (s *Store) DeletingIDs(ctx context.Context) ([]string, error) {
 
 const poolRecord = "gateway/pool/v1"
 
-// ClaimPool is immutable across restarts, including when no sandbox exists.
-// PostgreSQL serializes competing inserts on the primary key. A second
-// statement observes the winner even when the insertion waited for a peer.
+// ClaimPool reads the immutable claim on restart, even when the pool is empty.
+// On first boot PostgreSQL serializes competing inserts on the primary key.
+// A separate read observes the winner after waiting for a competing insert.
 func (s *Store) ClaimPool(ctx context.Context, digest string) error {
 	if err := s.Prepare(ctx); err != nil {
+		return err
+	}
+	if err := s.VerifyPool(ctx, digest); !errors.Is(err, sql.ErrNoRows) {
 		return err
 	}
 	db, err := s.db.DB()
@@ -374,7 +377,7 @@ func (s *Store) VerifyPool(ctx context.Context, digest string) error {
 		}
 	}
 	if !hmac.Equal([]byte(saved), []byte(digest)) {
-		return errors.New("gateway pool, signing key, servers or backend target differ from this installation")
+		return errors.New("gateway pool ID, signing key or resource target differs from this installation")
 	}
 	return nil
 }

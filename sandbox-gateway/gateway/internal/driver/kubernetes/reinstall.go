@@ -5,11 +5,14 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"net/http"
 	"slices"
+	"strings"
 
 	"sandbox-gateway/internal/driver"
 
 	appsv1 "k8s.io/api/apps/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/labels"
 )
@@ -210,18 +213,54 @@ func (d *Driver) reinstall(ctx context.Context, spec driver.Spec, keep bool, obj
 			return fmt.Errorf("delete pvc: %w", err)
 		}
 	}
-	err := d.writeReplacement(ctx, &spec, before)
+	resource, err := d.writeReplacement(ctx, &spec, before)
 	// A failed checkpoint leaves the previous step authoritative. It is
 	// not a provider rejection and must not settle the replacement.
 	if checkpointErr != nil || err == nil || errors.Is(err, driver.ErrCreateUncertain) {
 		return err
 	}
-	return errors.Join(driver.ErrReplacementRejected, err)
+	rejection := &driver.ReplacementRejection{Resource: resource, Cause: err}
+	var apiStatus apierrors.APIStatus
+	if errors.As(err, &apiStatus) {
+		status := apiStatus.Status()
+		if status.Code >= http.StatusBadRequest && status.Code < http.StatusInternalServerError {
+			rejection.Code = status.Code
+			rejection.Reason = rejectionReason(status)
+		}
+	}
+	return rejection
 }
 
-func (d *Driver) writeReplacement(ctx context.Context, spec *driver.Spec, before writeCheckpoint) error {
+// A provider can echo submitted values in any free-form status field,
+// including Reason. Never copy messages, object names or field causes.
+func rejectionReason(status metav1.Status) string {
+	switch status.Reason {
+	case metav1.StatusReasonForbidden:
+		// ResourceQuota reports Forbidden. Recognize its admission prefix
+		// without copying quota names, requested quantities or limits.
+		message := status.Message
+		if _, detail, ok := strings.Cut(message, " is forbidden: "); ok {
+			message = detail
+		}
+		prefix, _, _ := strings.Cut(message, ":")
+		if status.Code == http.StatusForbidden && (prefix == "exceeded quota" || prefix == "quota exceeded") {
+			return "Forbidden, quota exceeded"
+		}
+		return string(metav1.StatusReasonForbidden)
+	case metav1.StatusReasonBadRequest, metav1.StatusReasonUnauthorized, metav1.StatusReasonNotFound,
+		metav1.StatusReasonAlreadyExists, metav1.StatusReasonConflict, metav1.StatusReasonInvalid,
+		metav1.StatusReasonTooManyRequests, metav1.StatusReasonRequestEntityTooLarge:
+		return string(status.Reason)
+	default:
+		return ""
+	}
+}
+
+// Identify the resource by the attempted operation, never by provider
+// metadata or the previous checkpoint (which may refer to another step).
+func (d *Driver) writeReplacement(ctx context.Context, spec *driver.Spec, before writeCheckpoint) (string, error) {
 	if err := d.ensureSecret(ctx, *spec, before); err != nil {
-		return err
+		return "Secret", err
 	}
 	if spec.Previous != nil && len(spec.Previous.Earlier) != 0 {
 		// The successful write has advanced the version or created a new
@@ -235,12 +274,12 @@ func (d *Driver) writeReplacement(ctx context.Context, spec *driver.Spec, before
 	}
 	res := d.resolveResources(spec.Resources)
 	if err := d.ensurePVC(ctx, *spec, res.DiskGi, before); err != nil {
-		return err
+		return "PersistentVolumeClaim", err
 	}
 	if err := before("", ""); err != nil {
-		return err
+		return "", err
 	}
-	return d.ensureDeployment(ctx, *spec, res)
+	return "Deployment", d.ensureDeployment(ctx, *spec, res)
 }
 
 // An original object can be removed on explicit cancellation, but its

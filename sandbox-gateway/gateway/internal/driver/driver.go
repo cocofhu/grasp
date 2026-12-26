@@ -3,6 +3,7 @@ package driver
 import (
 	"context"
 	"errors"
+	"fmt"
 	"time"
 )
 
@@ -148,6 +149,31 @@ var ErrCreateUncertain = errors.New("workload creation outcome is unknown")
 // ErrReplacementRejected marks a replacement step that cannot commit
 // later. It never describes a failed database checkpoint.
 var ErrReplacementRejected = errors.New("replacement write rejected")
+
+// ReplacementRejection carries only the driver's public resource kind,
+// allowlisted reason and HTTP status. Keep the provider error in the
+// error chain for classification without formatting it into the message.
+type ReplacementRejection struct {
+	Resource string
+	Reason   string
+	Code     int32
+	Cause    error `json:"-"`
+}
+
+func (r *ReplacementRejection) Unwrap() []error {
+	return []error{ErrReplacementRejected, r.Cause}
+}
+
+func (r *ReplacementRejection) Error() string {
+	message := ErrReplacementRejected.Error() + " for " + r.Resource
+	if r.Code == 0 {
+		return message
+	}
+	if r.Reason == "" {
+		return fmt.Sprintf("%s (HTTP %d)", message, r.Code)
+	}
+	return fmt.Sprintf("%s (HTTP %d %s)", message, r.Code, r.Reason)
+}
 
 // PendingWrite identifies an uncertain prerequisite of an allocation.
 type PendingWrite struct {

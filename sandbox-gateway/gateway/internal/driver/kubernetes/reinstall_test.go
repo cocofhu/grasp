@@ -3,6 +3,7 @@ package kubernetes
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"testing"
 
@@ -13,6 +14,7 @@ import (
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/apimachinery/pkg/util/validation/field"
 	"k8s.io/client-go/kubernetes/fake"
 	ktesting "k8s.io/client-go/testing"
 )
@@ -190,6 +192,46 @@ func TestReinstallSecretPreconditions(t *testing.T) {
 				if a.GetVerb() == "update" || a.GetVerb() == "create" {
 					t.Fatal("unconditional replacement", a.GetResource())
 				}
+			}
+		})
+	}
+}
+
+func TestRejectionDetailsExcludeSubmittedValues(t *testing.T) {
+	const submitted = "test-only-submitted-value"
+	quota := apierrors.NewForbidden(corev1.Resource(submitted), submitted, errors.New("exceeded quota: "+submitted))
+	limit := apierrors.NewForbidden(corev1.Resource("deployments"), submitted, errors.New("quota exceeded"))
+	policy := apierrors.NewForbidden(corev1.Resource("deployments"), submitted, errors.New("policy denied: quota exceeded by "+submitted))
+	invalid := apierrors.NewInvalid(corev1.SchemeGroupVersion.WithKind(submitted).GroupKind(), submitted,
+		field.ErrorList{field.Invalid(field.NewPath(submitted), submitted, "quota exceeded")})
+	unknown := apierrors.NewConflict(corev1.Resource(submitted), submitted, errors.New(submitted))
+	unknown.ErrStatus.Reason = submitted
+	for _, tc := range []struct {
+		name, verb, resource string
+		cause                error
+		want                 string
+	}{
+		{"quota", "update", secretResource, quota, "Secret (HTTP 403 Forbidden, quota exceeded)"},
+		{"deployment-quota", "create", "deployments", limit, "Deployment (HTTP 403 Forbidden, quota exceeded)"},
+		{"invalid", "create", volumeResource, invalid, "PersistentVolumeClaim (HTTP 422 Invalid)"},
+		{"unknown-reason", "create", "deployments", unknown, "Deployment (HTTP 409)"},
+		{"policy", "create", "deployments", policy, "Deployment (HTTP 403 Forbidden)"},
+		{"invalid-code", "update", secretResource, &apierrors.StatusError{ErrStatus: metav1.Status{Code: -123456, Message: submitted}}, "Secret"},
+		{"no-status", "update", secretResource, errors.New(submitted), "Secret"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			d, cs, spec := reinstallGateway(t)
+			spec.CreateID, spec.ReinstallID = "", "replacement"
+			spec.Env["EXAMPLE"] = submitted
+			cs.PrependReactor(tc.verb, tc.resource, func(ktesting.Action) (bool, runtime.Object, error) {
+				return true, nil, fmt.Errorf("%s: %w", submitted, tc.cause)
+			})
+			err := d.ReinstallTracked(t.Context(), spec, false, func(driver.Spec) error { return nil })
+			if !errors.Is(err, driver.ErrReplacementRejected) || !errors.Is(err, tc.cause) || errors.Is(err, driver.ErrCreateUncertain) {
+				t.Fatal("lost the original rejection or its classification")
+			}
+			if got := err.Error(); got != "replacement write rejected for "+tc.want {
+				t.Errorf("unexpected public rejection %q", got)
 			}
 		})
 	}

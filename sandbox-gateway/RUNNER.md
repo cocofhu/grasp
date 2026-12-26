@@ -58,7 +58,7 @@ Gateway instances behind a private Service. Set
 `GRASP_GATEWAY_ADDR=gateway:8090` on each Server and
 `SBGW_CONTROL_ADDR=:8090` on each Gateway replica. Configure
 `GRASP_RUNNER_ID`, `GRASP_RUNNER_SERVERS`, the pool key and optional CA as
-below. Keep the Server origins stable. Each guest connects to each Server
+below. Each guest connects to its configured Server replicas
 over WSS. Server calls the lifecycle API with the pool bearer key on a new
 connection per request. A lost response to a mutation does not trigger a
 blind replay. Allow access only from trusted Server pods. Use an encrypted
@@ -77,9 +77,24 @@ of the pool needs identical values for these variables.
 | `SBGW_REDIS_URL` | Redis URL for lifecycle coordination |
 | `SBGW_STATE_KEY` | Base64 encoding of 32 random bytes, generated once |
 
-Before accepting traffic or starting provider maintenance, Gateway registers
-a keyed verification value for the pool ID, ordered Server origins, pool
-signing key and backend. Kubernetes replicas must agree on the API server
+### Pool identity and Server connections
+
+On first startup, Gateway records a verification value in PostgreSQL under
+`gateway/pool/v1`. The pool signing key (`SBGW_API_KEYS`) authenticates the
+pool ID (`GRASP_RUNNER_ID`), driver and resource target. Every restart checks
+the same record, even for an empty pool, before reconciliation, provider
+maintenance or admission. Use a fresh database for this installation.
+Gateway rejects earlier digests that included the Server list.
+
+`GRASP_RUNNER_SERVERS` and the optional `GRASP_RUNNER_CA_FILE` configure
+connections. You can add, remove, reorder or replace Server origins without
+changing the pool identity. Startup checks each saved sandbox's pool,
+namespace, instance ID and signed Runtime credential and leaves its recovery
+record intact. Running guests keep their original origins and trust settings.
+Keep those origins reachable while guests depend on them. New allocations,
+cold recreations and reinstalls receive the current settings.
+
+Kubernetes replicas must agree on the API server
 address, namespace name and namespace UID. Create the sandbox namespace
 before starting Gateway and grant the Runner permission to read it, as in
 [the RBAC example](deploy/k8s/rbac.example.yaml). Gateway reads the UID
@@ -100,9 +115,7 @@ The pool also binds the sandbox traffic destination. Leave
 `SBGW_E2B_SANDBOX_URL` empty on every replica to use provider-supplied
 domains, or set the same proxy origin on every replica. Gateway compares
 the scheme, host and effective port. DNS case, a trailing slash and
-explicit default ports do not change the origin. Before upgrading an E2B
-or AGS pool initialized without this check, drain it with the old replicas
-and use a fresh pool database, even for provider-supplied domains.
+explicit default ports do not change the origin.
 
 A mismatch blocks startup even when there are no sandboxes. Restore the
 original settings for that database. For a different pool use a new database.
@@ -263,6 +276,11 @@ A temporary Secret inventory failure is reported even when the sweep
 can process Deployment and PVC candidates. Each candidate still requires
 a fresh check of the database record and resource ownership under the
 sandbox lifecycle lock.
+
+A definitive Kubernetes write rejection settles that step. Check the
+[sandbox error](gateway/docs/API.md#reinstall) for the affected resource
+and any recognized reason. Resolve a quota or validation failure before
+retrying. Gateway still tracks earlier writes that could arrive late.
 
 If a reinstall was interrupted, the gateway checks the replacement ID
 on the provider workload. A temporary lookup failure schedules another

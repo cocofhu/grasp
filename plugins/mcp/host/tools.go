@@ -5,7 +5,9 @@ import (
 	"encoding/json"
 	"fmt"
 
+	"github.com/cocofhu/grasp/kernel/i18n"
 	toolapi "github.com/cocofhu/grasp/plugins/agent/api/tool"
+	mcpmsg "github.com/cocofhu/grasp/plugins/mcp/messages"
 )
 
 // runTool enforces session grants before dispatching the built-in tool.
@@ -14,8 +16,8 @@ func (h *Host) runTool(ctx context.Context, sessionID, token, name string, args 
 	if !ok {
 		return "unknown tool: " + name, true
 	}
-	if !h.authorize(sessionID, token) || !h.sessionToolAllowed(sessionID, name) {
-		return h.toolDeniedMsg(sessionID, name), true
+	if !h.authorize(sessionID, token) || !h.ActiveCaps(sessionID).HasTool(name) {
+		return i18n.Text(i18n.EN, mcpmsg.McpToolDenied, i18n.Args{"Tool": name}), true
 	}
 	if err := ctx.Err(); err != nil {
 		return err.Error(), true
@@ -27,11 +29,6 @@ func (h *Host) runTool(ctx context.Context, sessionID, token, name string, args 
 		return ErrUnauthorized.Error(), true
 	}
 	return tool.Call(ctx, toolapi.Invocation{SessionID: sessionID, Token: token, Restricted: scope.restricted, Arguments: args})
-}
-
-// sessionToolAllowed gates a tool by the active Agent's capabilities.
-func (h *Host) sessionToolAllowed(sessionID, tool string) bool {
-	return toolAllowed(h.ActiveCaps(sessionID), tool)
 }
 
 func asString(v any) string {

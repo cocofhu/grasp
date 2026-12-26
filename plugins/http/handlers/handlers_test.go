@@ -121,6 +121,11 @@ func newHarness(t *testing.T, options ...sessiontest.Chatter) *harness {
 
 func newHarnessWithInputs(t *testing.T, inputs plugintest.NodeInputs, options ...sessiontest.Chatter) *harness {
 	t.Helper()
+	return newHarnessWithTools(t, inputs, mcp.ToolInputs{}, options...)
+}
+
+func newHarnessWithTools(t *testing.T, inputs plugintest.NodeInputs, tools mcp.ToolInputs, options ...sessiontest.Chatter) *harness {
+	t.Helper()
 	gin.SetMode(gin.TestMode)
 	dbDir := t.TempDir()
 	db, err := databasetest.OpenSQLiteTest(filepath.Join(dbDir, "h.db"))
@@ -179,7 +184,6 @@ func newHarnessWithInputs(t *testing.T, inputs plugintest.NodeInputs, options ..
 	features := plugintest.WithHistory(t, db, inputs, history.New(sessionRecords, bindings.History), stores.References)
 	var artifactStore attachments.Service
 	var h *handlers.Handlers
-	tools := host.ToolInputs()
 	tools.Projects.WorkspaceCreate = func(ctx context.Context, call toolapi.Invocation) (string, bool) {
 		return projects.WorkspaceCreate(ctx, call, conversationSvc)
 	}

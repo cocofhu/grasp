@@ -1,18 +1,17 @@
 package mcp
 
 import (
-	"context"
 	"strings"
 	"testing"
 
 	"github.com/cocofhu/grasp/internal/plugintest"
 	grantsapi "github.com/cocofhu/grasp/plugins/agent/api/grants"
-	"github.com/cocofhu/grasp/plugins/conversation/records/api/message"
 )
 
 func TestConversationArtifactToolsAndPendingInput(t *testing.T) {
 	plugintest.Requires(t, "artifact")
-	h := newToolHost(&memStore{})
+	var saved interactionRecorder
+	h := saved.host(&memStore{})
 	first, second := grantScope(h, "one"), grantScope(h, "two")
 	grants := &grantsapi.AgentCapabilities{Tools: []string{"write_artifact", "list_artifacts", "read_artifact"}}
 	for _, id := range []string{"one", "two"} {
@@ -44,11 +43,10 @@ func TestConversationArtifactToolsAndPendingInput(t *testing.T) {
 		}
 	}
 	h.SetActiveSession("one", &grantsapi.AgentCapabilities{Tools: []string{"ask_form", "ask_question"}})
-	h.StoreInteraction = func(context.Context, string, []message.ReactQuestion, []message.ReactForm) error {
-		t.Fatal("foreign session wrote prompts")
-		return nil
-	}
 	if _, failed := h.runTool(t.Context(), "one", second, "ask_question", map[string]any{"questions": []any{map[string]any{"prompt": "Pick one"}}}); !failed {
 		t.Fatal("foreign session accepted")
+	}
+	if saved.calls != 0 {
+		t.Fatal("foreign session wrote prompts")
 	}
 }

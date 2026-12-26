@@ -10,7 +10,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cocofhu/grasp/internal/plugintest"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/message"
+	mcp "github.com/cocofhu/grasp/plugins/mcp/host"
 	"github.com/cocofhu/grasp/plugins/mcp/host/mcptest"
 )
 
@@ -136,14 +138,15 @@ func expectToolsChanged(t *testing.T, scan *bufio.Scanner) {
 }
 
 func TestMCPStreamRefreshesCachedUngrantedTools(t *testing.T) {
-	h := newHarness(t)
 	accepted := make(chan string, 2)
-	h.host.StoreInteraction = func(_ context.Context, id string, questions []message.ReactQuestion, forms []message.ReactForm) error {
+	var tools mcp.ToolInputs
+	tools.Conversation.StoreInteraction = func(_ context.Context, id, _ string, questions []message.ReactQuestion, forms []message.ReactForm) error {
 		if id == "chat-stream" && len(questions) == 1 && len(forms) == 0 {
 			accepted <- questions[0].Prompt
 		}
 		return nil
 	}
+	h := newHarnessWithTools(t, plugintest.NodeInputs{}, tools)
 	token := mcptest.Grant(h.host, "chat-stream")
 	h.host.SetActiveSession("chat-stream", nil)
 	srv := httptest.NewServer(h.r)
