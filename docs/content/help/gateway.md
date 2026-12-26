@@ -13,6 +13,10 @@ Server、Runner 和 Runtime 包使用同一提交构建，首次部署使用独�
 
 Runner 设置 `GRASP_RUNNER_ID`、`SBGW_API_KEYS` 和 `GRASP_RUNNER_SERVERS`。每个池使用一个至少 32 字节的随机密钥，在 Server 与 Runner 分别注入相同值。Server 的 HTTPS 地址必须同时允许 Runner 与沙箱访问。
 
+全新安装时，Gateway 在 PostgreSQL 中登记池 ID、签名密钥和驱动资源目标的校验值。重启时，即使池内没有沙箱也会核对。Kubernetes 会核对 API 地址、命名空间名称及其实际 UID。E2B 和 AGS 会核对 API 地址、协议、凭据指纹和沙箱流量目标。包含 Server 列表的旧摘要无法复用。
+
+`GRASP_RUNNER_SERVERS` 用英文逗号分隔各 Server 副本的 HTTPS 地址。扩缩容、调整顺序或替换地址都不会改变池身份。Gateway 重启时保留已有沙箱的恢复记录。新建、冷重建或重装的沙箱使用新地址。运行中的沙箱仍使用原地址，请在它们切换前保持原入口可达。
+
 ## 多副本网关 {#replicas}
 
 多副本模式要求同池副本连接同一 Kubernetes 集群和命名空间，或同一 E2B 服务。Docker 每个数据库只运行一个主动连接的 Runner，留空 `SBGW_CONTROL_ADDR` 和 `SBGW_REDIS_URL`。
