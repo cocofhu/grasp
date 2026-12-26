@@ -188,7 +188,8 @@ def compile_product(source, output, profile, verify):
             "./cmd/grasp/serverschema", "./internal/plugintest", "./kernel/...")
         run(source, "go", "test", "./plugins/agent-loop/execution/session", "-count=1",
             "-run", "^Test(ConversationSendExternalizesImages|ConversationTurnDoesNotReplayEarlierMessages|RecheckMembershipBeforeEachDispatch|"
-            "HandoffUserMessageFailureRollsBackAndRetriesAfterRestart|HandoffRestoresCommittedPromptBeforeWorkerStarts)$")
+            "HandoffUserMessageFailureRollsBackAndRetriesAfterRestart|HandoffRestoresCommittedPromptBeforeWorkerStarts|"
+            "ScopedReferencesSearchAndPrepare|SearchReferences|SearchLaunchReferences)$")
     if "web" in product["Plugins"]:
         web = source / "web"
         run(web, "npm", "ci", "--no-audit", "--no-fund")
