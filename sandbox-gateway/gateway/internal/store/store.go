@@ -5,6 +5,7 @@ import (
 	"crypto/hmac"
 	"crypto/rand"
 	"errors"
+	"strings"
 	"sync/atomic"
 
 	"sandbox-gateway/internal/cluster"
@@ -74,13 +75,24 @@ func (s *Store) sess(ctx context.Context) *gorm.DB {
 	return s.db.WithContext(ctx)
 }
 
-// Create inserts a new sandbox record.
-func (s *Store) Create(ctx context.Context, sb *models.Sandbox) error {
-	if err := s.Prepare(ctx); err != nil {
-		return err
-	}
+func labelsForWrite(sb *models.Sandbox) (map[string]string, error) {
 	labels, err := sb.Labels()
 	if err != nil {
+		return nil, err
+	}
+	if err := ValidateLabels(labels); err != nil {
+		return nil, err
+	}
+	return labels, nil
+}
+
+// Create inserts a new sandbox record.
+func (s *Store) Create(ctx context.Context, sb *models.Sandbox) error {
+	labels, err := labelsForWrite(sb)
+	if err != nil {
+		return err
+	}
+	if err := s.Prepare(ctx); err != nil {
 		return err
 	}
 	v := s.encode(sb)
@@ -115,6 +127,13 @@ func (s *Store) Create(ctx context.Context, sb *models.Sandbox) error {
 
 // Save cannot resurrect a removed sandbox or overwrite a newer transition.
 func (s *Store) Save(ctx context.Context, sb *models.Sandbox) error {
+	// Full-row updates also write labels. Only decode possible NUL escapes
+	// here, since the backslash itself may be escaped.
+	if strings.Contains(sb.LabelsJSON, `\u0000`) {
+		if _, err := labelsForWrite(sb); err != nil {
+			return err
+		}
+	}
 	if err := s.Prepare(ctx); err != nil {
 		return err
 	}

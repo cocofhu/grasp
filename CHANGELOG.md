@@ -4,6 +4,8 @@ All notable public-release changes are documented here.
 
 ## Unreleased
 
+- Gateway 创建沙箱或关闭预留时，标签键值、安装 ID 或预留名含空字符（NUL）会返回 HTTP 400。字面量 `\u0000` 仍可使用。
+
 - 撤销 Agent 的 `read_reference` 授权后，原有产物引用的下载链接也会拒绝访问。产物归属变更后，原用户无法再通过引用读取或下载。
 
 - `set_preview` 登记端口时可用 `path` 指定应用入口，例如 `/orders/42?tab=items`。路径代理和独立子域名都会保留路径与查询参数。

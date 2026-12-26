@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 
 	"gorm.io/gorm"
 )
@@ -19,6 +20,25 @@ const (
 
 var ErrClosedReservation = errors.New("sandbox reservation already closed")
 var ErrDuplicateReservation = errors.New("sandbox reservation already assigned")
+var ErrInvalidLabel = errors.New("sandbox labels and reservation identity must not contain NUL")
+
+// ValidateLabels checks decoded strings because PostgreSQL jsonb rejects NUL
+// even in labels unrelated to the reservation identity.
+func ValidateLabels(labels map[string]string) error {
+	for key, value := range labels {
+		if strings.ContainsRune(key, '\x00') || strings.ContainsRune(value, '\x00') {
+			return ErrInvalidLabel
+		}
+	}
+	return nil
+}
+
+func validateReservationIdentity(owner, name string) error {
+	if owner == "" || name == "" {
+		return errors.New("missing reservation identity")
+	}
+	return ValidateLabels(map[string]string{managedLabel: owner, reservationLabel: name})
+}
 
 // Serialize the absence check with admission on every replica. A separate
 // READ COMMITTED statement after the lock observes a racing transaction's
@@ -48,8 +68,8 @@ func reservationPresent(tx *gorm.DB, owner, name string) (bool, error) {
 // CloseReservation atomically records a durable refusal for a missing
 // reservation. Existing guests remain eligible for Server adoption.
 func (s *Store) CloseReservation(ctx context.Context, owner, name string) (bool, error) {
-	if owner == "" || name == "" {
-		return false, errors.New("missing reservation identity")
+	if err := validateReservationIdentity(owner, name); err != nil {
+		return false, err
 	}
 	if err := s.Prepare(ctx); err != nil {
 		return false, err

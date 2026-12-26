@@ -537,6 +537,52 @@ func TestControlRejectsDataPlane(t *testing.T) {
 	}
 }
 
+func TestInvalidLabelDoesNotPoisonReservations(t *testing.T) {
+	// Invalid input must be rejected before pool assignment or database access.
+	drv := fake.New()
+	h := NewHandler(service.New(drv, store.New(nil), service.Config{}))
+	for _, tc := range []struct {
+		name   string
+		handle gin.HandlerFunc
+		body   string
+	}{
+		{"label key", h.Create, `{"labels":{"a\u0000b":"value"}}`},
+		{"label value", h.Create, `{"labels":{"grasp.managed":"server","grasp.name":"job","extra":"a\u0000b"}}`},
+		{"gateway label before pool assignment", h.Create, `{"labels":{"grasp.gateway.id":"local\u0000"}}`},
+		{"owner before driver override", h.Create, `{"labels":{"grasp.gateway.owner":"owner\u0000"}}`},
+		{"create installation", h.Create, `{"labels":{"grasp.managed":"srv\u0000","grasp.name":"job"}}`},
+		{"create name", h.Create, `{"labels":{"grasp.managed":"server","grasp.name":"\u0000job"}}`},
+		{"close installation", h.CloseReservation, `{"installation":"srv\u0000","name":"job"}`},
+		{"close name", h.CloseReservation, `{"installation":"server","name":"\u0000job"}`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			w := httptest.NewRecorder()
+			c, _ := gin.CreateTestContext(w)
+			c.Request = httptest.NewRequest(http.MethodPost, "/", strings.NewReader(tc.body))
+			tc.handle(c)
+			var result map[string]string
+			if w.Code != http.StatusBadRequest || json.Unmarshal(w.Body.Bytes(), &result) != nil ||
+				result["error"] != store.ErrInvalidLabel.Error() {
+				t.Fatalf("got %d %s, want 400 for invalid label", w.Code, w.Body)
+			}
+		})
+	}
+	if drv.LastCreate() != nil {
+		t.Fatal("invalid labels reached the driver")
+	}
+
+	t.Run("literal escape", func(t *testing.T) {
+		var body createSandboxBody
+		if err := json.Unmarshal([]byte(`{"labels":{"a\\u0000b":"x\\u0000y"}}`), &body); err != nil {
+			t.Fatal(err)
+		}
+		labels := body.serviceRequest().Labels
+		if err := store.ValidateLabels(labels); err != nil || labels[`a\u0000b`] != `x\u0000y` {
+			t.Fatalf("literal escape changed or rejected: %q, %v", labels, err)
+		}
+	})
+}
+
 func TestCloseReservationSerializesWithAdmission(t *testing.T) {
 	r, _, svc := testRouter(t, nil)
 	post := func(path, body string, want int) string {
