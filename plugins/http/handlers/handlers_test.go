@@ -34,9 +34,9 @@ import (
 	modelcatalog "github.com/cocofhu/grasp/plugins/agent/modelconfig/api/catalog"
 	"github.com/cocofhu/grasp/plugins/agent/modelconfig/api/modelrouting"
 	"github.com/cocofhu/grasp/plugins/agent/onboarding"
-	"github.com/cocofhu/grasp/plugins/artifact"
 	"github.com/cocofhu/grasp/plugins/conversation/platformstatus"
 	turnqueue "github.com/cocofhu/grasp/plugins/conversation/queue"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/attachments"
 	conversation "github.com/cocofhu/grasp/plugins/conversation/records/api/storage"
 	"github.com/cocofhu/grasp/plugins/http/handlers"
 	"github.com/cocofhu/grasp/plugins/http/router"
@@ -51,6 +51,7 @@ import (
 	"github.com/cocofhu/grasp/plugins/identity/share"
 	mcp "github.com/cocofhu/grasp/plugins/mcp/host"
 	"github.com/cocofhu/grasp/plugins/mcp/host/mcptest"
+	"github.com/cocofhu/grasp/plugins/mcp/toolregtest"
 	previewexpose "github.com/cocofhu/grasp/plugins/preview-expose"
 	projectlifecycle "github.com/cocofhu/grasp/plugins/projects/lifecycle"
 	"github.com/cocofhu/grasp/plugins/projects/repositories"
@@ -103,6 +104,11 @@ func (hn *harness) agentPreview() *preview.Service {
 
 func newHarness(t *testing.T, options ...sessiontest.Chatter) *harness {
 	t.Helper()
+	return newHarnessWithInputs(t, plugintest.NodeInputs{}, options...)
+}
+
+func newHarnessWithInputs(t *testing.T, inputs plugintest.NodeInputs, options ...sessiontest.Chatter) *harness {
+	t.Helper()
 	gin.SetMode(gin.TestMode)
 	dbDir := t.TempDir()
 	db, err := databasetest.OpenSQLiteTest(filepath.Join(dbDir, "h.db"))
@@ -110,14 +116,17 @@ func newHarness(t *testing.T, options ...sessiontest.Chatter) *harness {
 		t.Fatalf("db: %v", err)
 	}
 	sessionRecords := conversation.NewRecords(db)
-	artifactModule, err := artifact.New(artifact.Inputs{
-		DB: db, LockSession: sessionRecords.LockSession, ArtifactPins: sessionRecords, ArtifactSessions: sessionRecords.ArtifactSessions,
-	})
-	if err != nil {
+	var artifactStore attachments.Service
+	var delivery attachments.Delivery
+	if provider := plugintest.AssembleWithNodeInputs(t, db, inputs).Artifacts; provider != nil {
+		artifactStore, delivery = provider.Service, provider.Delivery
+	}
+	host := mcp.NewTransport()
+	tools := host.ToolInputs()
+	toolregtest.SetArtifacts(&tools, artifactStore, delivery)
+	if err := host.InstallTools(tools); err != nil {
 		t.Fatal(err)
 	}
-	artifactStore := artifactModule.API()
-	host := mcptest.NewHost(artifactStore)
 	exposePolicy, _, err := previewexpose.NewPolicy(previewexpose.PolicyOptions{
 		PublicAdvertise: "https://grasp.example.com", Connections: []previewexpose.ConnSpec{{ConnID: "local", BaseURL: "https://apps.other.test"}},
 	})
@@ -177,7 +186,7 @@ func newHarness(t *testing.T, options ...sessiontest.Chatter) *harness {
 		return sqlDB.PingContext(ctx)
 	}, Repositories: onboardingRepositories, Conversation: conversationSvc, Projects: projectSvc,
 		Installation:   installationSvc,
-		Arts:           artifactModule.API(),
+		Arts:           artifactStore,
 		Agents:         skills,
 		AgentWorkspace: skills,
 		SharedAgent:    sharedAgent,

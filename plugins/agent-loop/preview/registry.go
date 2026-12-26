@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io"
 	"net/http"
 	"strings"
 	"time"
@@ -21,14 +20,13 @@ import (
 	"github.com/cocofhu/grasp/plugins/sandbox/records/api/sandboxstate"
 )
 
-// Runtime resolves a preview against its current sandbox and reads authorized files.
+// Runtime resolves a preview against its current sandbox.
 type Runtime interface {
 	SessionHost(context.Context, string) (string, error)
 	ConnectionID(string) (string, error)
 	HostForPort(context.Context, string, int) (string, error)
 	Status(context.Context, string) string
 	ExecScript(context.Context, string, time.Duration, string, string) (string, error)
-	ArtifactReader(context.Context, string) (func(context.Context, string) (io.ReadCloser, error), error)
 }
 
 // Service persists active preview registrations and resolves their upstreams.

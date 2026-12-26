@@ -1,4 +1,4 @@
-package preview_test
+package agentloop
 
 import (
 	"context"
@@ -6,35 +6,34 @@ import (
 	"testing"
 
 	"github.com/cocofhu/grasp/internal/databasetest"
-	"github.com/cocofhu/grasp/plugins/agent-loop/preview"
-	"github.com/cocofhu/grasp/plugins/agent-loop/preview/previewtest"
-	"github.com/cocofhu/grasp/plugins/artifact"
+	sessionapp "github.com/cocofhu/grasp/plugins/agent-loop/execution/session"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
+	conversation "github.com/cocofhu/grasp/plugins/conversation/records/api/storage"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway/sandboxtest"
+	sandboxrecords "github.com/cocofhu/grasp/plugins/sandbox/records/api/storage"
 	sandboxschema "github.com/cocofhu/grasp/plugins/sandbox/records/schema"
 )
 
 func TestArtifactSourceRequiresAnActiveBindingAndReportsExportFailureInThatChat(t *testing.T) {
 	db := databasetest.TemporarySQLite(t)
 	ctx := t.Context()
-	var missing *preview.Service
-	if _, _, err := artifact.BindWorkspace(missing.ActiveWorkspace)(ctx, "chat", "file"); err == nil {
+	var missing Project
+	if _, ok := missing.ActiveWorkspace(ctx, "chat"); ok {
 		t.Fatal("exported without manager")
 	}
 	testGateway := sandboxtest.New(t)
 	manager := gateway.NewManager(testGateway.Client(), gateway.ManagerOptions{InstallationID: sandboxtest.InstallationID, WorkspaceDir: "/root/workspace"})
 	var access error
-	accessLookup := previewtest.Bindings(db)
+	accessLookup := sessionapp.BindingLookup{ChatBinding: conversation.NewRecords(db).ChatBinding, Residents: sandboxrecords.NewRecords(db)}
 	accessLookup.CheckMembership = func(_ context.Context, owner string) error {
 		if owner != "owner" {
 			t.Fatalf("unexpected owner %q", owner)
 		}
 		return access
 	}
-	svc := previewtest.New(db, manager, preview.Options{Allocation: accessLookup.Allocation})
-	open := artifact.BindWorkspace(svc.ActiveWorkspace)
+	svc := Project{access: accessLookup, manager: manager}
 	project := "project"
 	sb := sandboxschema.Sandbox{ProjectID: project, ProjectOwner: "owner", Name: sandboxtest.LocalID("resident"), Status: "running"}
 	if err := db.Create(&sb).Error; err != nil {
@@ -44,21 +43,29 @@ func TestArtifactSourceRequiresAnActiveBindingAndReportsExportFailureInThatChat(
 	if err := db.Create(&chat).Error; err != nil {
 		t.Fatal(err)
 	}
-	for _, id := range []string{"other", "chat"} {
-		if _, session, err := open(ctx, id, "report.md"); err == nil || session != "" {
-			t.Fatalf("export from missing chat or resident: %q %v", session, err)
-		}
+	if _, ok := svc.ActiveWorkspace(ctx, "other"); ok {
+		t.Fatal("exported from a missing chat")
+	}
+	workspace, ok := svc.ActiveWorkspace(ctx, chat.ID)
+	if !ok || workspace.SessionID != chat.ID || workspace.Reader == nil {
+		t.Fatal("missing workspace for active chat")
+	}
+	if _, err := workspace.Reader(ctx); err == nil {
+		t.Fatal("exported from a missing resident")
 	}
 	testGateway.Seed(sb.Name)
 	testGateway.SetEndpoints(sb.Name, map[string]string{"session": "127.0.0.1:34567"})
+	open, err := workspace.Reader(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
 	for _, path := range []string{"report\n.md", "/tmp/report\n.md"} {
-		stream, session, err := open(ctx, chat.ID, path)
-		if err == nil || stream != nil || session != chat.ID {
-			t.Fatalf("invalid export path returned stream=%v session=%q err=%v", stream, session, err)
+		if stream, err := open(ctx, path); err == nil || stream != nil {
+			t.Fatalf("invalid export path returned stream=%v err=%v", stream, err)
 		}
 	}
 	access = errors.New("account disabled")
-	if _, session, err := open(ctx, chat.ID, "report.md"); err == nil || session != "" {
+	if _, ok := svc.ActiveWorkspace(ctx, chat.ID); ok {
 		t.Fatal("retained a binding after revocation")
 	}
 }

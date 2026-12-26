@@ -8,8 +8,9 @@ import (
 	toolregistry "github.com/cocofhu/grasp/plugins/mcp/api"
 )
 
-type Host interface {
-	ArtifactAccess(string, string) (toolregistry.ArtifactAccess, error)
+type Inputs struct {
+	Store toolregistry.ArtifactStore `cap:"artifact.service"`
+	Files toolregistry.ArtifactFiles `cap:"artifact.delivery"`
 }
 
 type actions struct {
@@ -23,9 +24,8 @@ type actions struct {
 	SendFile            toolapi.Handler
 }
 
-func Bind(host Host) []toolapi.Tool {
-	a := artifactActions{host}
-	return declarations(actions{
+func Bind(a Inputs) []toolapi.Tool {
+	tools := declarations(actions{
 		PinArtifact:         a.pinArtifact,
 		ListArtifacts:       a.listArtifacts,
 		ReadArtifact:        a.readArtifact,
@@ -35,6 +35,14 @@ func Bind(host Host) []toolapi.Tool {
 		UploadImageArtifact: a.uploadImageArtifact,
 		SendFile:            a.fileTool("send_file"),
 	})
+	if a.Files == nil {
+		for i := range tools {
+			if tools[i].Group == toolapi.Files {
+				tools[i].Metadata = nil
+			}
+		}
+	}
+	return tools
 }
 
 func declarations(actions actions) []toolapi.Tool {

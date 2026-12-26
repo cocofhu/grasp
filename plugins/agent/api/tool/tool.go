@@ -24,7 +24,9 @@ type ToolName string
 type Invocation struct {
 	SessionID string
 	Token     string
-	Arguments map[string]any
+	// Restricted scopes have their own grants and no conversation worker.
+	Restricted bool
+	Arguments  map[string]any
 }
 
 type Handler func(ctx context.Context, call Invocation) (text string, isError bool)

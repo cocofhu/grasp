@@ -15,6 +15,7 @@ import (
 	hostingapi "github.com/cocofhu/grasp/plugins/code-hosting/api"
 	"github.com/cocofhu/grasp/plugins/code-hosting/api/gitref"
 	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/attachments"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/chatref"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/message"
 	conversation "github.com/cocofhu/grasp/plugins/conversation/records/api/storage"
@@ -90,6 +91,19 @@ type testProject struct {
 	scopes  chatref.ReferenceScopes
 }
 
+// UseProject supplies a session owner to selected extensions in any profile.
+func (n *NodeInputs) UseProject(project any) {
+	n.applyDefaults("agent-loop.project", project)
+}
+
+func (testProject) ActiveWorkspace(context.Context, string) (attachments.Workspace, bool) {
+	return attachments.Workspace{}, false
+}
+func (testProject) CurrentConversationTurn(context.Context, string) (attachments.Turn, error) {
+	return attachments.Turn{}, errors.New("conversation turn is not part of this test")
+}
+func (testProject) NotifySession(string) {}
+
 func (testProject) RepositoryAccess() hostingapi.RepositoryAccess {
 	return hostingapi.NewRepositoryAccess(func([]gitref.SessionRepo) []hostingapi.GitCredential { return nil })
 }
@@ -137,12 +151,13 @@ func projectOutputs(db *gorm.DB, c capabilities) (services, runtimePlugins) {
 	out.Projects.Repositories = repositories.New(db, nil, nil)
 	out.Projects.LockSpace = projects.LockSpace
 	out.Projects.Members = projects.ReadyMembers
+	out.Conversation.FileDeliveryReplies = conversation.NewFileDeliveryReplies(db)
 	out.Conversation.ArtifactPins = records
 	out.Conversation.LockSession = records.LockSession
 	out.Conversation.ArtifactSessions = records.ArtifactSessions
 	// One substitute satisfies the narrow interfaces requested by the
 	// installed reference sources. Explicit per-consumer inputs win.
-	runtime.inputs.applyDefaults("agent-loop.project", testProject{history: conversationReader{c.reads, c.summary}, scopes: c.scopes})
+	runtime.inputs.UseProject(testProject{history: conversationReader{c.reads, c.summary}, scopes: c.scopes})
 	return out, runtime
 }
 

@@ -24,6 +24,7 @@ import (
 )
 
 type NodeInputs struct {
+	For_feature_artifact              feature_artifact.Inputs
 	For_feature_reference             feature_reference.Inputs
 	For_part_reference_0_conversation part_reference_0_conversation.Inputs
 	For_part_reference_1_github       part_reference_1_github.Inputs
@@ -35,6 +36,9 @@ func setNodeDefault[T any](dst *T, value any) {
 	}
 }
 func (n *NodeInputs) applyDefaults(capability string, value any) {
+	if capability == "agent-loop.project" && n.For_feature_artifact.Project == nil {
+		setNodeDefault(&n.For_feature_artifact.Project, value)
+	}
 	if capability == "agent-loop.project" && n.For_feature_reference.Project == nil {
 		setNodeDefault(&n.For_feature_reference.Project, value)
 	}
@@ -46,6 +50,9 @@ func (n *NodeInputs) applyDefaults(capability string, value any) {
 	}
 }
 func (n *NodeInputs) validate() error {
+	if registry.IsNil(n.For_feature_artifact.Project) {
+		return fmt.Errorf("missing NodeInputs.For_feature_artifact.Project for plugins/artifact.Inputs.Project")
+	}
 	if registry.IsNil(n.For_feature_reference.Project) {
 		return fmt.Errorf("missing NodeInputs.For_feature_reference.Project for plugins/reference.Inputs.Project")
 	}
@@ -75,6 +82,8 @@ func loadFeatures(host *registry.Host, boot config.Bootstrap, out services, resu
 			return err
 		}
 		feature_artifactIn := feature_artifact.Inputs{
+			Project:          result.inputs.For_feature_artifact.Project,
+			Replies:          out.Conversation.FileDeliveryReplies,
 			DB:               out.Storage.DB,
 			MaxFileBytes:     out.Storage.MaxFileBytes,
 			ArtifactPins:     out.Conversation.ArtifactPins,
@@ -87,6 +96,9 @@ func loadFeatures(host *registry.Host, boot config.Bootstrap, out services, resu
 		}
 		if registry.IsNil(feature_artifactOut.Service) {
 			return fmt.Errorf("artifact.Outputs.Service is nil")
+		}
+		if registry.IsNil(feature_artifactOut.Delivery) {
+			return fmt.Errorf("artifact.Outputs.Delivery is nil")
 		}
 		if registry.IsNil(feature_artifactOut.References) {
 			return fmt.Errorf("artifact.Outputs.References is nil")

@@ -6,7 +6,7 @@ Each business plugin supplies the actions, session requirements and localized de
 
 ## Roles
 
-The [Agent tool API](../../agent/api/tool/tool.go) defines the invocation and handler signatures for producers. [Registry](registry.go) freezes the handler table used for both discovery and invocation. The [generated list](../host/tools_gen.go) binds the host to each selected tool package. [Assembly](../host/module.go) checks the registered tool names against the manifest and rejects missing or extra bindings. Each provider has an explicit host interface.
+The [Agent tool API](../../agent/api/tool/tool.go) defines the invocation and handler signatures for producers. [Registry](registry.go) freezes the handler table used for both discovery and invocation. The [generated list](../host/tools_gen.go) binds the host to each selected tool package. [Assembly](../host/module.go) checks the registered tool names against the manifest and rejects missing or extra bindings. Providers declare their own inputs and may request a narrow host interface.
 
 - [Conversation](../../conversation/tools/tools.go) owns questions, forms and history.
 - [Projects](../../projects/tools/tools.go) owns workspace creation.

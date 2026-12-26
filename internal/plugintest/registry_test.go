@@ -55,7 +55,7 @@ func TestPrivateConfigDuringAssembly(t *testing.T) {
 func TestSelectedOutputsReachTheirConsumers(t *testing.T) {
 	h := Assemble(t, databasetest.TemporarySQLite(t))
 	files, hasFiles := h.Artifacts, h.Artifacts != nil
-	if hasFiles != Selected("artifact") || hasFiles && (files.Reads == nil || files.Delivery == nil || files.BindWorkspace == nil || files.Service == nil) {
+	if hasFiles != Selected("artifact") || hasFiles && (files.Reads == nil || files.Delivery == nil || files.Service == nil) {
 		t.Fatal("inconsistent artifact capability")
 	}
 	hooks, hasHooks := h.Changes, h.Changes != nil

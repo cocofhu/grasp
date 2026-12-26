@@ -6,7 +6,6 @@ import (
 
 	"github.com/cocofhu/grasp/kernel/lifecycle"
 	"github.com/cocofhu/grasp/kernel/registry"
-	"github.com/cocofhu/grasp/plugins/conversation/records/api/attachments"
 	auditapi "github.com/cocofhu/grasp/plugins/identity/audit/api"
 	host "github.com/cocofhu/grasp/plugins/mcp/host"
 	exposure "github.com/cocofhu/grasp/plugins/preview-expose/api"
@@ -38,18 +37,11 @@ func Register(env registry.Env, in Inputs) (Outputs, error) {
 	return Outputs{Host: h}, nil
 }
 
-// Bindings connects authoritative session grants and the optional attachment store.
+// Bindings connects authoritative session grants.
 type Bindings struct {
 	SessionSource host.SessionSource
-	Artifacts     attachments.Service `cap:"artifact.service" optional:"true"`
 }
 
 func (o Outputs) Connect(in Bindings) error {
-	if err := o.Host.SetSessionSource(in.SessionSource); err != nil {
-		return err
-	}
-	if in.Artifacts != nil {
-		o.Host.BindArtifactStore(in.Artifacts)
-	}
-	return nil
+	return o.Host.SetSessionSource(in.SessionSource)
 }

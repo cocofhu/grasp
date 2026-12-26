@@ -8,7 +8,6 @@ import (
 	"github.com/cocofhu/grasp/internal/plugintest"
 	turnqueue "github.com/cocofhu/grasp/plugins/conversation/queue"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/attachments"
-	conversationrecords "github.com/cocofhu/grasp/plugins/conversation/records/api/storage"
 )
 
 func TestPeerArtifactStreamsOnceBeforeCompletion(t *testing.T) {
@@ -31,16 +30,13 @@ func TestPeerArtifactStreamsOnceBeforeCompletion(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		provider := plugintest.Assemble(t, origin.db).Artifacts
-		files := provider.Delivery(attachments.DeliveryOptions{
-			Replies: conversationrecords.NewFileDeliveryReplies(origin.db), CurrentTurn: origin.CurrentConversationTurn, NotifySession: origin.NotifySession,
-		})
+		provider := sessionArtifacts(t, origin)
 		fileID, err := provider.Service.Save(attachments.WithTurn(t.Context(), turn.TurnID), id, "report.txt", "text", fmt.Sprint(i))
 		if err != nil {
 			t.Fatal(err)
 		}
 		for range 2 {
-			file, err := files.SendExisting(t.Context(), id, fileID, i+1, "report")
+			file, err := provider.Delivery.SendExisting(t.Context(), id, fileID, i+1, "report")
 			if err != nil || file.Revision != i+1 {
 				t.Fatalf("file=%+v err=%v", file, err)
 			}

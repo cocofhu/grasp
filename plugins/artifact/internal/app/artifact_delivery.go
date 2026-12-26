@@ -48,12 +48,12 @@ func (s *ArtifactDeliveryService) Import(ctx context.Context, sessionID, path, n
 	if name == "" {
 		name = filepath.Base(path)
 	}
-	if attachments.TurnID(ctx) == "" && s.CurrentTurn != nil {
-		turn, err := s.current(ctx, sessionID)
+	if attachments.TurnID(ctx) == "" {
+		var err error
+		ctx, err = s.WithCurrentTurn(ctx, sessionID)
 		if err != nil {
 			return attachments.ArtifactAttachment{}, err
 		}
-		ctx = attachments.WithTurn(ctx, turn.TurnID)
 	}
 	r, session, err := s.OpenSource(ctx, sessionID, path)
 	if err != nil {
@@ -65,6 +65,15 @@ func (s *ArtifactDeliveryService) Import(ctx context.Context, sessionID, path, n
 	}
 	a, err := s.Arts.SaveFile(ctx, sessionID, name, r)
 	return attachmentOf(a), err
+}
+
+// WithCurrentTurn pins both inline writes and sandbox imports to their origin.
+func (s *ArtifactDeliveryService) WithCurrentTurn(ctx context.Context, sessionID string) (context.Context, error) {
+	turn, err := s.current(ctx, sessionID)
+	if err != nil {
+		return ctx, err
+	}
+	return attachments.WithTurn(ctx, turn.TurnID), nil
 }
 
 func (s *ArtifactDeliveryService) current(ctx context.Context, sessionID string) (attachments.Turn, error) {

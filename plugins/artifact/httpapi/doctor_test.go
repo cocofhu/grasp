@@ -19,6 +19,7 @@ import (
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/attachments"
 	transport "github.com/cocofhu/grasp/plugins/http/artifacts"
 	mcp "github.com/cocofhu/grasp/plugins/mcp/host"
+	"github.com/cocofhu/grasp/plugins/mcp/toolregtest"
 )
 
 type doctorStore struct {
@@ -46,8 +47,9 @@ func (s *doctorStore) DeleteForSessions(context.Context, ...string) error {
 
 func startDoctor(t *testing.T, host *mcp.Host, store *doctorStore) (map[string]string, func(string) int) {
 	t.Helper()
-	host.BindArtifactStore(store)
-	if err := host.InstallTools(host.ToolInputs()); err != nil {
+	tools := host.ToolInputs()
+	toolregtest.SetArtifacts(&tools, store, nil)
+	if err := host.InstallTools(tools); err != nil {
 		t.Fatal(err)
 	}
 	h := httpapi.DoctorSessions(transport.Config{

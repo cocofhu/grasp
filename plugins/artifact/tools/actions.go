@@ -15,10 +15,6 @@ import (
 	toolregistry "github.com/cocofhu/grasp/plugins/mcp/api"
 )
 
-type artifactActions struct {
-	Host
-}
-
 // Omitted optional strings keep their default. JSON null is not a string.
 func optionalText(args map[string]any, key string) (string, bool) {
 	raw, exists := args[key]
@@ -26,7 +22,7 @@ func optionalText(args map[string]any, key string) (string, bool) {
 	return value, !exists || ok
 }
 
-func (a artifactActions) uploadImageArtifact(ctx context.Context, c toolapi.Invocation) (string, bool) {
+func (a Inputs) uploadImageArtifact(ctx context.Context, c toolapi.Invocation) (string, bool) {
 	name, _ := c.Arguments["name"].(string)
 	content, _ := c.Arguments["content"].(string)
 	content = strings.TrimSpace(content)
@@ -37,7 +33,7 @@ func (a artifactActions) uploadImageArtifact(ctx context.Context, c toolapi.Invo
 	return fmt.Sprintf("ok: uploaded image artifact %q (id=%s)", name, id), false
 }
 
-func (a artifactActions) writeArtifact(ctx context.Context, c toolapi.Invocation) (string, bool) {
+func (a Inputs) writeArtifact(ctx context.Context, c toolapi.Invocation) (string, bool) {
 	name, _ := c.Arguments["name"].(string)
 	if strings.TrimSpace(name) == "" {
 		return "error: 'name' is required", true
@@ -57,26 +53,37 @@ func (a artifactActions) writeArtifact(ctx context.Context, c toolapi.Invocation
 	return fmt.Sprintf("ok: wrote artifact %q (id=%s)", name, id), false
 }
 
-func (a artifactActions) save(ctx context.Context, c toolapi.Invocation, name, content, kind string, image bool) (string, error) {
-	access, err := a.ArtifactAccess(c.SessionID, c.Token)
-	if err != nil {
-		return "", err
-	}
-	if access.Store == nil {
+func (a Inputs) save(ctx context.Context, c toolapi.Invocation, name, content, kind string, image bool) (string, error) {
+	if a.Store == nil {
 		return "", toolregistry.ErrArtifactNotFound
 	}
 	if image {
 		if err := validateImage(name, content); err != nil {
 			return "", err
 		}
-	} else if kind, err = resolveWriteArtifactKind(name, kind); err != nil {
-		return "", err
+	} else {
+		var err error
+		kind, err = resolveWriteArtifactKind(name, kind)
+		if err != nil {
+			return "", err
+		}
+	}
+	// Diagnostic sessions can write in their own namespace without a chat.
+	if !c.Restricted {
+		if a.Files == nil {
+			return "", errors.New("no active conversation turn")
+		}
+		var err error
+		ctx, err = a.Files.WithCurrentTurn(ctx, c.SessionID)
+		if err != nil {
+			return "", errors.New("no active conversation turn")
+		}
 	}
 	// Once accepted, a version write finishes atomically even on disconnect.
 	if err := ctx.Err(); err != nil {
 		return "", err
 	}
-	return access.Save(ctx, c.SessionID, name, kind, content)
+	return a.Store.Save(ctx, c.SessionID, name, kind, content)
 }
 
 func validateImage(name, content string) error {
@@ -96,7 +103,7 @@ func validateImage(name, content string) error {
 	return nil
 }
 
-func (a artifactActions) readArtifact(ctx context.Context, c toolapi.Invocation) (string, bool) {
+func (a Inputs) readArtifact(ctx context.Context, c toolapi.Invocation) (string, bool) {
 	content, err := a.read(ctx, c)
 	if err != nil {
 		return "read_artifact failed: " + i18n.Message(i18n.EN, err), true
@@ -104,19 +111,15 @@ func (a artifactActions) readArtifact(ctx context.Context, c toolapi.Invocation)
 	return content, false
 }
 
-func (a artifactActions) read(ctx context.Context, c toolapi.Invocation) (string, error) {
-	access, err := a.ArtifactAccess(c.SessionID, c.Token)
-	if err != nil {
-		return "", err
-	}
-	if access.Store == nil {
+func (a Inputs) read(ctx context.Context, c toolapi.Invocation) (string, error) {
+	if a.Store == nil {
 		return "", toolregistry.ErrArtifactNotFound
 	}
 	name, _ := c.Arguments["name"].(string)
 	if strings.TrimSpace(name) == "" {
 		return "", errors.New("artifact name is required")
 	}
-	item, found, err := access.Store.GetRecord(ctx, c.SessionID, name)
+	item, found, err := a.Store.GetRecord(ctx, c.SessionID, name)
 	if err != nil {
 		return "", errors.New("artifact storage unavailable")
 	}
@@ -130,39 +133,31 @@ func (a artifactActions) read(ctx context.Context, c toolapi.Invocation) (string
 	return item.Content, nil
 }
 
-func (a artifactActions) listArtifacts(ctx context.Context, c toolapi.Invocation) (string, bool) {
-	access, err := a.ArtifactAccess(c.SessionID, c.Token)
-	if err == nil && access.Store == nil {
-		err = toolregistry.ErrArtifactNotFound
+func (a Inputs) listArtifacts(ctx context.Context, c toolapi.Invocation) (string, bool) {
+	if a.Store == nil {
+		return "list_artifacts failed: " + toolregistry.ErrArtifactNotFound.Error(), true
 	}
-	var data []byte
-	if err == nil {
-		items, listErr := access.Store.List(ctx, c.SessionID)
-		if listErr != nil {
-			return "list_artifacts failed: artifact storage unavailable", true
-		}
-		data, err = json.Marshal(items)
+	items, err := a.Store.List(ctx, c.SessionID)
+	if err != nil {
+		return "list_artifacts failed: artifact storage unavailable", true
 	}
+	data, err := json.Marshal(items)
 	if err != nil {
 		return "list_artifacts failed: " + i18n.Message(i18n.EN, err), true
 	}
 	return string(data), false
 }
 
-func (a artifactActions) pinArtifact(ctx context.Context, c toolapi.Invocation) (string, bool) {
+func (a Inputs) pinArtifact(ctx context.Context, c toolapi.Invocation) (string, bool) {
 	in, ok := decodeArtifact(c.Arguments, false)
 	if !ok {
 		return "pin_artifact requires an artifact_id string and optional positive integer revision", true
 	}
-	access, err := a.ArtifactAccess(c.SessionID, c.Token)
-	if err != nil {
-		return err.Error(), true
-	}
-	if access.Store == nil {
+	if a.Store == nil {
 		return "pin_artifact failed: artifact storage unavailable", true
 	}
 	ref := toolregistry.ArtifactRef{ID: in.id, Revision: in.rev}
-	if err := access.Store.PinArtifact(ctx, c.SessionID, c.Token, ref); err != nil {
+	if err := a.Store.PinArtifact(ctx, c.SessionID, c.Token, ref); err != nil {
 		return "pin_artifact failed: " + i18n.Message(i18n.EN, err), true
 	}
 	body, err := json.Marshal(ref)
