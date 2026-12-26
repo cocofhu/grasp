@@ -243,7 +243,7 @@ func TestPreviewExposeBindDegradesToNoneWithNote(t *testing.T) {
 
 	canceled, cancel := context.WithCancel(context.Background())
 	cancel()
-	reg, err := h.savePreviewPort(canceled, ops, "r1", "sb", 5173, "App", 123)
+	reg, err := h.savePreviewPort(canceled, "r1", "sb", 5173, "App", 123)
 	if err != nil {
 		t.Fatalf("savePreviewPort must degrade instead of failing: %v", err)
 	}

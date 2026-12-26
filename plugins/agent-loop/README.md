@@ -2,13 +2,15 @@
 
 [Agent Loop](plugin.yaml) 把一次用户提交变成会话中可执行、可取消、可恢复的轮次。所有构建配置都包含它。Agent 的定义和模型配置在 [Agent](../agent/README.md)，消息和回执在 [Conversation](../conversation/README.md)。
 
-[Register](plugin.go) 从 `Inputs` 取得凭据、Agent 目录、队列、仓库、成员校验、登录中心、MCP、存储、[浏览器配置](settings/)和 [Codex 续期配置](../agent/settings/)。`Outputs.Project` 通过 `agent-loop.project` 提供项目能力。引用插件通过窄接口取得查询范围。只有选中的来源才会请求 `GitHubReferences` 或 `ReferenceHistory`，沙箱驻留服务无需向会话暴露仓库凭据。`env.OnStart` 安装登录钩子并登记清理。完成沙箱对账后，宿主才调用 `StartLogins` 启动续期，并将沙箱管理器传给 [StartPreview](previews.go)。
+[Register](plugin.go) 从 `Inputs` 取得凭据、Agent 目录、队列、仓库、成员校验、登录中心、MCP、存储、[浏览器配置](settings/)和 [Codex 续期配置](../agent/settings/)。`Outputs.Project` 通过 `agent-loop.project` 提供项目能力。引用插件通过窄接口取得查询范围。只有选中的来源才会请求 `GitHubReferences` 或 `ReferenceHistory`，沙箱驻留服务无需向会话暴露仓库凭据。`env.OnStart` 安装登录钩子并登记清理。完成沙箱对账后，宿主才调用 `StartLogins` 启动续期，并分别[启动应用预览和桌面](previews.go)。
 
 [Project](project.go) 在 `Outputs.Connect` 中校验所选的交付、引用与工作区观察器，并接入 MCP 会话授权和已附加引用的查询。`Open` 一次性连接工作区、沙箱和会话。完成后宿主才开始恢复项目。
 
 [会话绑定查询](execution/session/bindings.go) 逐次复核会话归属、成员资格和项目当前的沙箱。MCP 从正在运行的 Chat 读取 Token 和 Agent 的工具授权。注册时，[历史工具](history/tool.go) 绑定同一套查询和原始消息读取服务。生成的装配代码把 `Outputs.GetHistory` 交给会话工具，预览启动前即可读取。读取时再核对 Chat ID 和版本，防止重启前的绑定继续读到消息。
 
-`Project.Open` 接入已交付的附件和沙箱上传脚本。[工作区查询](files.go)逐次核对会话当前分配的运行中沙箱，供 Artifact 读取文件。`Project.StartPreview` 启动浏览器清理任务，向 MCP 绑定预览记录和预览所需的沙箱操作。关闭项目时，宿主调用返回的浏览器服务的 `Stop`，随后再关闭项目服务。
+`Project.Open` 接入已交付的附件和沙箱上传脚本。[工作区查询](files.go)逐次核对会话当前分配的运行中沙箱，供 Artifact 读取文件。
+
+`Project.StartPreview` 向 MCP 绑定应用登记、端口探测和代理所需的沙箱操作。`Project.StartDesktop` 单独启动空闲会话清理，并在 `set_preview` 登记端口成功后异步打开应用。两者各自返回停止函数。停止桌面会取消未完成的显示请求，断开查看会话与浏览器连接，保留沙箱内的页面、应用进程和预览登记。宿主关闭项目时依次释放桌面和应用预览。
 
 ## 项目归属与执行
 

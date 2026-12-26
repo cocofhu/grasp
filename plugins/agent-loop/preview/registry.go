@@ -3,12 +3,10 @@ package preview
 import (
 	"context"
 	"errors"
-	"fmt"
 	"net/http"
 	"strings"
 	"time"
 
-	"github.com/rs/zerolog/log"
 	"gorm.io/gorm"
 
 	previewschema "github.com/cocofhu/grasp/plugins/agent-loop/preview/schema"
@@ -22,7 +20,6 @@ import (
 
 // Runtime resolves a preview against its current sandbox.
 type Runtime interface {
-	SessionHost(context.Context, string) (string, error)
 	ConnectionID(string) (string, error)
 	HostForPort(context.Context, string, int) (string, error)
 	Status(context.Context, string) string
@@ -36,12 +33,11 @@ type Service struct {
 	opts Options
 }
 
-// Options supplies the owners of preview inputs and optional desktop support.
+// Options supplies the owners of preview inputs.
 type Options struct {
 	Agents agentapi.Getter
 
-	Allocation     func(ctx context.Context, sessionID, user string) (conversationapi.ChatBinding, *sandboxrecord.Resident)
-	ShowDesktopURL func(ctx context.Context, sandboxName, ip, url string) error
+	Allocation func(ctx context.Context, sessionID, user string) (conversationapi.ChatBinding, *sandboxrecord.Resident)
 }
 
 // New opens preview registrations on the application's database connection.
@@ -118,14 +114,6 @@ func (s *Service) UpdatePreviewHealth(registrationID uint, healthy bool) error {
 	return s.db.Model(&previewschema.SessionPreviewPort{}).
 		Where("id = ? AND healthy <> ?", registrationID, healthy).
 		Update("healthy", healthy).Error
-}
-
-// SessionHost returns the current local session host for the desktop adapter.
-func (s *Service) SessionHost(ctx context.Context, sandboxName string) (string, error) {
-	if s.mgr == nil || sandboxName == "" {
-		return "", fmt.Errorf("no sandbox manager")
-	}
-	return s.mgr.SessionHost(ctx, sandboxName)
 }
 
 // SandboxForSession returns the allocation name for a session.
@@ -225,21 +213,4 @@ func (s *Service) ProbeRegisteredPort(ctx context.Context, rec previewtypes.Prev
 		return base, probePreviewHTTP(ctx, base)
 	}
 	return "", false
-}
-
-func (s *Service) ShowPreviewOnDesktop(sandboxName string, port int) {
-	if s.opts.ShowDesktopURL == nil || sandboxName == "" || port <= 0 {
-		return
-	}
-	go func() {
-		ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
-		defer cancel()
-		host, err := s.SessionHost(ctx, sandboxName)
-		if err == nil && host != "" {
-			err = s.opts.ShowDesktopURL(ctx, sandboxName, host, fmt.Sprintf("http://127.0.0.1:%d/", port))
-		}
-		if err != nil {
-			log.Debug().Str("sandbox", sandboxName).Int("port", port).Err(err).Msg("show preview on desktop failed")
-		}
-	}()
 }

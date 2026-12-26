@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/databasetest"
-	"github.com/cocofhu/grasp/plugins/agent-loop/browser"
 	preview "github.com/cocofhu/grasp/plugins/agent-loop/preview"
 	previewtest "github.com/cocofhu/grasp/plugins/agent-loop/preview/previewtest"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
@@ -151,12 +150,6 @@ func TestPreviewServiceNilManagerPaths(t *testing.T) {
 	db := databasetest.TemporarySQLite(t)
 	svc := previewtest.New(db, nil, preview.Options{})
 
-	svc.ShowPreviewOnDesktop("", 3000)
-	svc.ShowPreviewOnDesktop("sb", 3000) // no-op without browser
-
-	if _, err := svc.SessionHost(context.Background(), "x"); err == nil {
-		t.Fatal("nil mgr should error")
-	}
 	if _, ok := svc.PreviewUpstream(context.Background(), "x", 80); ok {
 		t.Fatal("nil mgr upstream should fail")
 	}
@@ -176,17 +169,7 @@ func TestPreviewServiceWithFakeGateway(t *testing.T) {
 	fg := sandboxtest.New(t)
 	fg.Seed(sandboxtest.LocalID("sb-prev"))
 	mgr := gateway.NewManager(fg.Client(), gateway.ManagerOptions{InstallationID: sandboxtest.InstallationID, WorkspaceDir: "/root/workspace"})
-	bsvc := browser.New(&previewSbxExec{}, browser.Config{})
-	bsvc.SetReadyProbe(func(context.Context, string, string) bool { return true })
-	svc := previewtest.New(db, mgr, preview.Options{ShowDesktopURL: bsvc.ShowURL})
-
-	ip, err := svc.SessionHost(context.Background(), sandboxtest.LocalID("sb-prev"))
-	if err != nil {
-		t.Fatalf("SessionHost: %v", err)
-	}
-	if ip == "" {
-		t.Fatal("empty SessionHost")
-	}
+	svc := previewtest.New(db, mgr, preview.Options{})
 
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusOK)
@@ -224,20 +207,6 @@ func TestPreviewServiceWithFakeGateway(t *testing.T) {
 	if !ok || name != sandboxtest.LocalID("sb-prev") {
 		t.Fatalf("SandboxForSession = %q ok=%v", name, ok)
 	}
-
-	svc.ShowPreviewOnDesktop(sandboxtest.LocalID("sb-prev"), 0) // no port: no-op
-	svc.ShowPreviewOnDesktop(sandboxtest.LocalID("sb-prev"), 3000)
-	time.Sleep(50 * time.Millisecond)
-}
-
-type previewSbxExec struct{}
-
-func (previewSbxExec) Exec(context.Context, string, time.Duration, ...string) (string, error) {
-	return "", nil
-}
-
-func (previewSbxExec) EndpointAddr(_ context.Context, _, key string) (string, error) {
-	return map[string]string{"cdp": "127.0.0.1:19222", "novnc": "127.0.0.1:16080"}[key], nil
 }
 
 func TestProbeRequiresCurrentSandboxEndpoint(t *testing.T) {

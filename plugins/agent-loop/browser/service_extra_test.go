@@ -5,7 +5,9 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 )
 
@@ -45,11 +47,24 @@ func TestOpenInSandboxDialAndTabFailures(t *testing.T) {
 	}
 
 	s2, _, _ := newFakeService(Config{MaxTabs: 4, MaxTabsPerContainer: 1})
+	var engines []*fakeEngine
 	s2.dial = func(context.Context, string) (Engine, error) {
-		return &fakeEngine{failTab: true}, nil
+		engine := &fakeEngine{failTab: true}
+		engines = append(engines, engine)
+		return engine, nil
 	}
 	if _, err := s2.OpenInSandbox(context.Background(), "sb", "10.0.0.1", "http://x/"); err == nil {
 		t.Fatal("expected permanent NewTab failure")
+	}
+	if got := s2.Stats(); got.TabCount != 0 || got.ContainerCount != 0 || len(s2.desktops) != 0 {
+		t.Fatalf("failed initialization retained desktop resources: %+v", got)
+	}
+	if len(engines) != 2 || engines[0].closes != 1 || engines[1].closes != 1 {
+		t.Fatal("both failed attachments must be released before returning")
+	}
+	s2.Stop()
+	if engines[0].closes != 1 || engines[1].closes != 1 {
+		t.Fatal("shutdown closed a failed attachment twice")
 	}
 }
 
@@ -93,17 +108,72 @@ func TestCloseSessionAndTouchMissing(t *testing.T) {
 func TestStartStopIdempotent(t *testing.T) {
 	s, _, _ := newFakeService(Config{MaxTabs: 4, MaxTabsPerContainer: 1, TabIdleTTL: time.Hour, ContainerIdleTTL: time.Hour})
 	s.Start()
-	sess := open(t, s, "sb-a")
-	s.Stop()
-	select {
-	case <-sess.Done():
-	default:
-		t.Fatal("expected shutdown close")
+	s.Start()
+	viewers := []*Session{open(t, s, "sb-a"), open(t, s, "sb-b")}
+	var engines []*fakeEngine
+	for _, sess := range viewers {
+		engines = append(engines, s.containers[sess.container].engine.(*fakeEngine))
 	}
-	if sess.Reason() != "shutdown" {
-		t.Fatalf("reason=%q", sess.Reason())
+	var stops sync.WaitGroup
+	for range 4 {
+		stops.Go(s.Stop)
 	}
-	s.Stop() // second stop is safe via sync.Once
+	stops.Wait()
+	for i, sess := range viewers {
+		select {
+		case <-sess.Done():
+		default:
+			t.Fatal("expected shutdown close")
+		}
+		sess.Close()
+		if sess.Reason() != "shutdown" || engines[i].closes != 1 {
+			t.Fatalf("reason=%q, disconnects=%d", sess.Reason(), engines[i].closes)
+		}
+	}
+	if got := s.Stats(); got.TabCount != 0 || got.ContainerCount != 0 || len(s.desktops) != 0 {
+		t.Fatalf("shutdown retained desktop resources: %+v", got)
+	}
+}
+
+func TestStopDrainsDesktopWork(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		s, sb, _ := newFakeService(Config{MaxTabs: 4, MaxTabsPerContainer: 1})
+		s.Start()
+		s.ShowPreviewOnDesktop("", 3080)
+		s.ShowPreviewOnDesktop("ignored", 0)
+		s.ShowPreviewOnDesktop("app", 3080)
+		synctest.Wait()
+		if len(s.desktops) != 1 || s.desktops["app"] == nil || s.desktops["app"].page.(*fakePage).url != "http://127.0.0.1:3080/" {
+			t.Fatalf("desktop target: %v", s.desktops)
+		}
+		engine := s.containers["app"].engine.(*fakeEngine)
+
+		// Stop during both the asynchronous tool callback and a viewer's probe.
+		entered := make(chan struct{}, 2)
+		s.SetReadyProbe(func(ctx context.Context, _, _ string) bool {
+			entered <- struct{}{}
+			<-ctx.Done()
+			return false
+		})
+		s.ShowPreviewOnDesktop("pending", 3080)
+		result := make(chan error, 1)
+		go func() {
+			_, err := s.OpenInSandbox(t.Context(), "viewer", "10.0.0.9", "about:blank")
+			result <- err
+		}()
+		<-entered
+		<-entered
+		s.Stop()
+		if err := <-result; !errors.Is(err, context.Canceled) {
+			t.Fatalf("viewer error: %v", err)
+		}
+		s.Start()
+		s.ShowPreviewOnDesktop("late", 3080)
+		synctest.Wait()
+		if engine.closes != 1 || len(entered) != 0 || len(sb.execs) != 0 || s.Stats().ContainerCount != 0 {
+			t.Fatal("desktop work survived or resumed after shutdown")
+		}
+	})
 }
 
 func TestResolvePreviewEndpointsMissingNamedDoesNotDialLB(t *testing.T) {

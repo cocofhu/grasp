@@ -134,6 +134,9 @@ func TestCompiledRuntimeBindings(t *testing.T) {
 	if _, _, err := components.AgentLoop.Project.StartPreview(&gateway.Manager{}); err == nil {
 		t.Fatal("started preview before sessions opened")
 	}
+	if _, _, err := components.AgentLoop.Project.StartDesktop(&gateway.Manager{}); err == nil {
+		t.Fatal("started desktop before sessions opened")
+	}
 	features := registry.NewConfiguredHost(cfg.DecodePlugin)
 	core := &installationServices{services: services, runtimePlugins: components, plugins: host, features: features}
 	if err := core.connectAndStart(t.Context(), cfg); err != nil {
@@ -230,15 +233,12 @@ func checkRuntimeRouter(t *testing.T, components runtimePlugins, runtime handler
 
 func checkPreviewBindings(t *testing.T, components runtimePlugins, project *projectServices) {
 	t.Helper()
-	desktop, previews, err := components.AgentLoop.Project.StartPreview(&gateway.Manager{})
+	previews, stopPreview, err := components.AgentLoop.Project.StartPreview(&gateway.Manager{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if desktop == nil || previews == nil {
-		t.Fatal("no preview runtime")
-	}
-	t.Cleanup(desktop.Stop)
-	project.browser, project.preview = desktop, previews
+	t.Cleanup(stopPreview)
+	project.preview, project.stopPreview = previews, stopPreview
 	if _, _, err := components.AgentLoop.Project.StartPreview(&gateway.Manager{}); err == nil {
 		t.Fatal("started preview twice")
 	}
@@ -248,6 +248,16 @@ func checkPreviewBindings(t *testing.T, components runtimePlugins, project *proj
 	}
 	if got, ok := components.Mcp.Host.ActivePreview(port.SessionID); !ok || got.URL != port.URL {
 		t.Fatalf("MCP did not receive the Agent Loop preview store, got %+v", got)
+	}
+
+	desktop, stopDesktop, err := components.AgentLoop.Project.StartDesktop(&gateway.Manager{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(stopDesktop)
+	project.browser, project.stopDesktop = desktop, stopDesktop
+	if desktop == nil || previews == nil {
+		t.Fatal("no preview runtime")
 	}
 }
 

@@ -121,6 +121,10 @@ func TestSandboxVNCDisabledPaths(t *testing.T) {
 
 type nopSandboxExec struct{}
 
+func (nopSandboxExec) SessionHost(context.Context, string) (string, error) {
+	return "", browser.ErrInternalEndpointMissing
+}
+
 func (nopSandboxExec) Exec(context.Context, string, time.Duration, ...string) (string, error) {
 	return "", nil
 }

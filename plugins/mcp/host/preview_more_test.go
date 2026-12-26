@@ -251,7 +251,13 @@ func TestActivePreviewUsesSharedStoreWhenConfigured(t *testing.T) {
 	store := &memPreviewStore{ports: []PreviewPort{{
 		SessionID: "r", Port: 1, Label: "db", ProxyURL: "/preview/r/1/",
 	}}}
-	h.SetPreviewSandboxOps(&fakePreviewOps{name: "sb", ok: true, healthy: true, up: "http://10.0.0.1:1"})
+	ops := &fakePreviewOps{name: "sb", ok: true, healthy: true, up: "http://10.0.0.1:1"}
+	h.SetPreviewSandboxOps(ops)
+	unbind, err := h.BindPreviewDesktop(ops)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(unbind)
 
 	// Without a shared store, registrations belong to this host.
 	h.mu.Lock()
@@ -272,7 +278,6 @@ func TestActivePreviewUsesSharedStoreWhenConfigured(t *testing.T) {
 	if err != nil || reg.ProxyURL == "" {
 		t.Fatalf("setPreviewPort: %v %+v", err, reg)
 	}
-	ops := h.previewOps.(*fakePreviewOps)
 	if err := store.ReplacePreview(t.Context(), PreviewPort{SessionID: "r", Port: 3001}); err != nil {
 		t.Fatal(err)
 	}
@@ -293,12 +298,17 @@ func TestActivePreviewUsesSharedStoreWhenConfigured(t *testing.T) {
 
 func TestSetPreviewDirectStillShowsDesktopAndSetsDirectURL(t *testing.T) {
 	h := newToolHost(&memStore{})
-	h.SetPreviewSandboxOps(&fakePreviewOps{name: "sb", ok: true, healthy: true, up: "http://10.0.0.8:18081", direct: true})
+	ops := &fakePreviewOps{name: "sb", ok: true, healthy: true, up: "http://10.0.0.8:18081", direct: true}
+	h.SetPreviewSandboxOps(ops)
+	unbind, err := h.BindPreviewDesktop(ops)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(unbind)
 	useDirectExposure(t, h)
 	if _, err := h.setPreviewPort(t.Context(), "r", 18081, "web"); err != nil {
 		t.Fatal(err)
 	}
-	ops := h.previewOps.(*fakePreviewOps)
 	if len(ops.shown) != 1 || ops.shown[0] != "sb:18081" {
 		t.Fatalf("direct mode must still show the app on the desktop: %v", ops.shown)
 	}
