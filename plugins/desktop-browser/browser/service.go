@@ -359,7 +359,7 @@ func (s *Service) Stop() {
 }
 
 // ShowPreviewOnDesktop follows a successful set_preview without delaying its reply.
-func (s *Service) ShowPreviewOnDesktop(sandboxName string, port int) {
+func (s *Service) ShowPreviewOnDesktop(sandboxName string, port int, entry string) {
 	if sandboxName == "" || port <= 0 || !s.begin() {
 		return
 	}
@@ -369,7 +369,7 @@ func (s *Service) ShowPreviewOnDesktop(sandboxName string, port int) {
 		defer cancel()
 		host, err := s.sbx.SessionHost(ctx, sandboxName)
 		if err == nil && host != "" {
-			err = s.ShowURL(ctx, sandboxName, host, fmt.Sprintf("http://127.0.0.1:%d/", port))
+			err = s.ShowURL(ctx, sandboxName, host, fmt.Sprintf("http://127.0.0.1:%d%s", port, entry))
 		}
 		if err != nil {
 			log.Debug().Str("sandbox", sandboxName).Int("port", port).Err(err).Msg("show preview on desktop failed")

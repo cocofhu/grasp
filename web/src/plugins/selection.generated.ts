@@ -9,7 +9,6 @@ export const selectedPlugins: ReadonlySet<string> = new Set([
   'agent',
   'projects',
   'conversation',
-  'preview-expose',
   'mcp',
   'sandbox',
   'agent-loop',

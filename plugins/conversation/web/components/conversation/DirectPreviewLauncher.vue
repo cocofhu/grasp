@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { directPreviewEmbedUrl, directPreviewReachableUrl, type EmbedTicket } from '../../contracts/embedChat'
+import { directPreviewEmbedUrl, type EmbedTicket } from '../../contracts/embedChat'
 import { theme } from '@/plugins/api/shared/theme'
 import { locale } from '@/plugins/api/shared/locale'
 
@@ -14,7 +14,6 @@ const props = defineProps<{
 }>()
 
 const { t } = useI18n()
-const shownUrl = computed(() => directPreviewReachableUrl(props.directUrl))
 const opening = ref(false)
 const tip = ref<'chat' | 'blocked' | null>(null)
 const blockedUrl = ref('')
@@ -27,9 +26,9 @@ async function open() {
   const win = window.open('about:blank', '_blank')
   if (win) win.opener = null
   opening.value = true
-  let url = shownUrl.value
+  let url = props.directUrl
   try {
-    if (props.issueTicket) url = directPreviewEmbedUrl(shownUrl.value, await props.issueTicket(), theme.value, locale.value)
+    if (props.issueTicket) url = directPreviewEmbedUrl(url, await props.issueTicket(), theme.value, locale.value)
   } catch {
     tip.value = 'chat'
   } finally {
@@ -50,7 +49,7 @@ async function open() {
       type="button"
       class="rounded px-2 py-0.5 text-[11px] text-txt2 hover:bg-overlay hover:text-txt disabled:opacity-60"
       :disabled="opening"
-      :title="shownUrl"
+      :title="directUrl"
       data-testid="app-preview-direct-open"
       @click="open"
     >
@@ -85,7 +84,7 @@ async function open() {
       :disabled="opening"
       @click="open"
     >
-      {{ shownUrl }}
+      {{ directUrl }}
     </button>
     <button
       type="button"

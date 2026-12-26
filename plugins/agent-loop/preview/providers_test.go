@@ -1,17 +1,17 @@
-package previewexpose
+package preview
 
 import (
 	"slices"
 	"testing"
 
-	"github.com/cocofhu/grasp/plugins/preview-expose/api"
-	"github.com/cocofhu/grasp/plugins/preview-expose/previewexposetest"
+	"github.com/cocofhu/grasp/plugins/agent-loop/preview/internal/address"
+	"github.com/cocofhu/grasp/plugins/agent-loop/preview/internal/addresstest"
 )
 
 func TestRegisteredPreviewProvidersRunContract(t *testing.T) {
 	registry := newRegistry()
 	names := registry.Names()
-	want := []api.Name{api.None, api.Subdomain}
+	want := []address.Name{address.None, address.Subdomain}
 	if !slices.Equal(names, want) {
 		t.Fatalf("registered preview providers = %v, want %v", names, want)
 	}
@@ -21,7 +21,7 @@ func TestRegisteredPreviewProvidersRunContract(t *testing.T) {
 			if !ok || provider == nil {
 				t.Fatalf("preview provider %q not registered", name)
 			}
-			previewexposetest.RunContractTests(t, name, provider)
+			addresstest.RunContractTests(t, name, provider)
 		})
 	}
 }

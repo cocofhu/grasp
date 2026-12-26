@@ -3,9 +3,9 @@ package config
 import (
 	"context"
 
+	preview "github.com/cocofhu/grasp/plugins/agent-loop/preview/settings"
 	agent "github.com/cocofhu/grasp/plugins/agent/settings"
 	identity "github.com/cocofhu/grasp/plugins/identity/settings"
-	preview "github.com/cocofhu/grasp/plugins/preview-expose/settings"
 	sandbox "github.com/cocofhu/grasp/plugins/sandbox/settings"
 	storage "github.com/cocofhu/grasp/plugins/storage/settings"
 )
@@ -21,7 +21,7 @@ type Bootstrap struct {
 	ConcurrentTurns int                     `plugin:"conversation" cap:"engine.max-concurrent-turns"`
 	Sandbox         sandbox.Config          `plugin:"sandbox"`
 	CodexLogin      agent.CodexLoginConfig  `plugin:"agent-loop"`
-	Preview         *preview.PolicyOptions  `plugin:"preview-expose"`
+	Preview         preview.PolicyOptions   `plugin:"agent-loop"`
 	TrustedProxies  []string                `plugin:"http" cap:"server.trusted-proxies"`
 	FrameAncestors  []string                `plugin:"web" cap:"server.frame-ancestors"`
 }
@@ -36,7 +36,6 @@ func NewBootstrap(ctx context.Context, cfg *Config) Bootstrap {
 		}
 		return cfg
 	}
-	previewOptions := cfg.PreviewOptions()
 	ancestors, _ := cfg.Server.FrameAncestorOrigins()
 	return Bootstrap{
 		Context:  ctx,
@@ -53,7 +52,7 @@ func NewBootstrap(ctx context.Context, cfg *Config) Bootstrap {
 			MCPAdvertise: func() string { return ResolveMCPAdvertise(cfg.Server.MCPAdvertise) },
 		},
 		CodexLogin:     cfg.CodexLogin,
-		Preview:        &previewOptions,
+		Preview:        cfg.PreviewOptions(),
 		TrustedProxies: cfg.Server.TrustedProxyRanges(),
 		FrameAncestors: ancestors,
 	}

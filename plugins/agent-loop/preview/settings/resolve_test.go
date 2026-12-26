@@ -3,6 +3,8 @@ package settings
 import (
 	"strings"
 	"testing"
+
+	sandbox "github.com/cocofhu/grasp/plugins/sandbox/settings"
 )
 
 func TestResolveEnvironmentAndRunnerOverrides(t *testing.T) {
@@ -16,7 +18,7 @@ func TestResolveEnvironmentAndRunnerOverrides(t *testing.T) {
 	opts := PolicyOptions{
 		GlobalStrategy: cfg.Expose.Strategy, GlobalBaseURL: cfg.Expose.Subdomain.BaseURL,
 		PublicAdvertise: "https://grasp.example.com",
-		Connections: []ConnSpec{
+		Connections: []sandbox.PreviewConnection{
 			{ConnID: "inherited"},
 			{ConnID: "equivalent", BaseURL: "https://preview.example.com"},
 			{ConnID: "disabled", Strategy: StrategyNone},
@@ -44,19 +46,19 @@ func TestResolveRejectsInvalidRunnerWithoutPartialResult(t *testing.T) {
 	const origin = "https://preview.example.org"
 	for _, tc := range []struct {
 		name   string
-		runner ConnSpec
+		runner sandbox.PreviewConnection
 		reason string
 	}{
-		{"unknown strategy", ConnSpec{Strategy: "unsupported"}, "strategy"},
-		{"missing base", ConnSpec{Strategy: StrategySubdomain}, "base_url"},
-		{"invalid origin", ConnSpec{BaseURL: origin + "/path"}, "base_url"},
-		{"nested origins", ConnSpec{BaseURL: "https://nested.preview.example.org"}, "overlaps"},
+		{"unknown strategy", sandbox.PreviewConnection{Strategy: "unsupported"}, "strategy"},
+		{"missing base", sandbox.PreviewConnection{Strategy: StrategySubdomain}, "base_url"},
+		{"invalid origin", sandbox.PreviewConnection{BaseURL: origin + "/path"}, "base_url"},
+		{"nested origins", sandbox.PreviewConnection{BaseURL: "https://nested.preview.example.org"}, "overlaps"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			tc.runner.ConnID = "second"
 			got, warnings, err := Resolve(PolicyOptions{
 				PublicAdvertise: "https://grasp.example.com",
-				Connections:     []ConnSpec{{ConnID: "first", BaseURL: origin}, tc.runner},
+				Connections:     []sandbox.PreviewConnection{{ConnID: "first", BaseURL: origin}, tc.runner},
 			})
 			if got != nil || warnings != nil || err == nil || !strings.Contains(err.Error(), "second") || !strings.Contains(err.Error(), tc.reason) {
 				t.Fatalf("unexpected result: %+v %v %v", got, warnings, err)

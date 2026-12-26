@@ -11,25 +11,24 @@ import (
 
 	"github.com/cocofhu/grasp/plugins/http/handlers/internal/previewrouting"
 	auth "github.com/cocofhu/grasp/plugins/identity/accounts/httpapi"
-	previewexposeapi "github.com/cocofhu/grasp/plugins/preview-expose/api"
 )
 
-// PreviewExposeRouter sends preview hosts to their own route-less engine
+// PreviewRouter sends preview hosts to their own route-less engine
 // before platform matches a route, so platform redirects (trailing slash)
 // never rewrite app paths and claimed hosts never reach CORS, static assets,
 // API or SPA routes. A ticket host that no configured base claims (a retired
 // base_url whose wildcard DNS still points here) gets 404 as well.
-func (h *Handlers) PreviewExposeRouter(platform http.Handler) http.Handler {
+func (h *Handlers) PreviewRouter(platform http.Handler) http.Handler {
 	previews := gin.New()
 	previews.Use(gin.Recovery())
-	previews.NoRoute(func(c *gin.Context) {
-		inb, key, _ := previewrouting.MatchHost(c.Request.Context(), h.PreviewExpose, c.Request.Host)
-		h.serveExposedPreview(c, inb, key)
-	})
+	previews.NoRoute(h.serveExposedPreview)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if _, _, claimed := previewrouting.MatchHost(r.Context(), h.PreviewExpose, r.Host); claimed {
-			previews.ServeHTTP(w, r)
-			return
+		if h.Preview != nil {
+			if key, claimed := h.Preview.MatchHost(r.Context(), r.Host); claimed {
+				r.SetPathValue("previewKey", key)
+				previews.ServeHTTP(w, r)
+				return
+			}
 		}
 		platform.ServeHTTP(w, r)
 	})
@@ -43,12 +42,13 @@ var exposedSecurityHeaders = [...][2]string{
 	{"X-Content-Type-Options", "nosniff"},
 }
 
-func (h *Handlers) serveExposedPreview(c *gin.Context, inb previewexposeapi.Inbound, key string) {
+func (h *Handlers) serveExposedPreview(c *gin.Context) {
 	for _, kv := range exposedSecurityHeaders {
 		c.Header(kv[0], kv[1])
 	}
 
-	if key == "" || h.MCP == nil || h.Preview == nil || h.PreviewExpose == nil {
+	key := c.Request.PathValue("previewKey")
+	if key == "" || h.MCP == nil {
 		c.String(http.StatusNotFound, "preview not found")
 		return
 	}
@@ -58,21 +58,7 @@ func (h *Handlers) serveExposedPreview(c *gin.Context, inb previewexposeapi.Inbo
 		return
 	}
 
-	// Ownership verification: the registration's owning connection must currently
-	// resolve to the exact Inbound instance that claimed this Host.
-	connID, known := h.Preview.PreviewConnection(reg.SandboxName)
-	ctx := c.Request.Context()
-	exp := h.PreviewExpose.For(ctx, connID, known)
-	expInb, isInbound := exp.(previewexposeapi.Inbound)
-	if !isInbound || expInb != inb || reg.ExposeStrategy != exp.Name() {
-		c.String(http.StatusNotFound, "preview not found")
-		return
-	}
-
-	publicOrigin := strings.TrimRight(exp.URL(
-		ctx,
-		previewexposeapi.Binding{Strategy: previewexposeapi.Name(reg.ExposeStrategy), Key: reg.ExposeKey},
-	), "/")
+	publicOrigin := h.Preview.PreviewOrigin(c.Request.Context(), c.Request.Host, reg)
 	if publicOrigin == "" {
 		c.String(http.StatusNotFound, "preview not found")
 		return
@@ -98,6 +84,8 @@ func (h *Handlers) serveExposedPreview(c *gin.Context, inb previewexposeapi.Inbo
 	proxy := &httputil.ReverseProxy{
 		Rewrite: func(pr *httputil.ProxyRequest) {
 			pr.SetURL(target)
+			// The application owns the full query, including repeated keys and semicolons.
+			pr.Out.URL.RawQuery = pr.In.URL.RawQuery
 			// Keep upstream Host local so dev servers like Vite accept the request.
 			pr.Out.Host = target.Host
 			stripExposedRequestHeaders(pr.Out)

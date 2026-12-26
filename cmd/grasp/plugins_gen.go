@@ -13,7 +13,6 @@ import (
 	pluginHttp "github.com/cocofhu/grasp/plugins/http"
 	pluginMcp "github.com/cocofhu/grasp/plugins/mcp"
 	pluginPageHarness "github.com/cocofhu/grasp/plugins/page-harness"
-	pluginPreviewExpose "github.com/cocofhu/grasp/plugins/preview-expose"
 	feature_reference "github.com/cocofhu/grasp/plugins/reference"
 	part_reference_2_artifact "github.com/cocofhu/grasp/plugins/reference/parts/artifact"
 	part_reference_0_conversation "github.com/cocofhu/grasp/plugins/reference/parts/conversation"
@@ -24,31 +23,20 @@ import (
 )
 
 type runtimePlugins struct {
-	PreviewExpose pluginPreviewExpose.Outputs
-	Mcp           pluginMcp.Outputs
-	Sandbox       pluginSandbox.Outputs
-	AgentLoop     pluginAgentLoop.Outputs
-	Http          pluginHttp.Outputs
-	PageHarness   pluginPageHarness.Outputs
-	Web           pluginWeb.Outputs
+	Mcp         pluginMcp.Outputs
+	Sandbox     pluginSandbox.Outputs
+	AgentLoop   pluginAgentLoop.Outputs
+	Http        pluginHttp.Outputs
+	PageHarness pluginPageHarness.Outputs
+	Web         pluginWeb.Outputs
 }
 
 func loadRuntime(host *registry.Host, boot config.Bootstrap, out services) (runtimePlugins, error) {
 	var result runtimePlugins
 	err := host.Assemble(func() error {
 		var err error
-		result.PreviewExpose, err = registry.Register(host, "preview-expose", pluginPreviewExpose.Inputs{
-			Config: boot.Preview,
-		}, pluginPreviewExpose.Register)
-		if err != nil {
-			return err
-		}
-		if registry.IsNil(result.PreviewExpose.Selector) {
-			return fmt.Errorf("preview-expose.Outputs.Selector is nil")
-		}
 		result.Mcp, err = registry.Register(host, "mcp", pluginMcp.Inputs{
-			PreviewExpose: result.PreviewExpose.Selector,
-			Audit:         out.Identity.Audit,
+			Audit: out.Identity.Audit,
 		}, pluginMcp.Register)
 		if err != nil {
 			return err
@@ -100,6 +88,7 @@ func loadRuntime(host *registry.Host, boot config.Bootstrap, out services) (runt
 			return fmt.Errorf("sandbox.Outputs.Reconcile is nil")
 		}
 		result.AgentLoop, err = registry.Register(host, "agent-loop", pluginAgentLoop.Inputs{
+			Preview:             boot.Preview,
 			CodexLogin:          boot.CodexLogin,
 			DB:                  out.Storage.DB,
 			MCP:                 result.Mcp.Host,
@@ -155,7 +144,6 @@ func loadRuntime(host *registry.Host, boot config.Bootstrap, out services) (runt
 			Blobs:               out.Storage.Blobs,
 			Bundles:             result.Sandbox.Bundles,
 			TrustedProxies:      boot.TrustedProxies,
-			PreviewExpose:       result.PreviewExpose.Selector,
 		}, pluginHttp.Register)
 		if err != nil {
 			return err

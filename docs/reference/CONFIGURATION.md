@@ -25,9 +25,9 @@ configured as installation credentials, not in this platform config table.
 | `GRASP_CODEX_LOGIN_CHECK_INTERVAL` | `codex_login.check_interval` | duration | `10m` | Public | How often the platform checks whether Codex logins need renewal |
 | `GRASP_CODEX_LOGIN_AUTH_BASE_URL` | `codex_login.auth_base_url` | URL | `https://auth.openai.com` | Public | OpenAI auth server for Codex login renewal and device-code sign-in; requests honor HTTPS_PROXY |
 | `GRASP_MAX_CONCURRENT_TURNS` | `engine.max_concurrent_turns` | integer | `0` | Public | Concurrent turns per tenant across all nodes. Zero disables the limit. Pinned at first start. |
-| `GRASP_AUTH_SESSION_TTL` | `auth.session_ttl` | duration | `168h` | Public | Session lifetime |
 | `GRASP_PREVIEW_EXPOSE_STRATEGY` | `preview.expose.strategy` | enum | `auto` | Public | Standalone preview strategy (auto, subdomain, or none). Auto provides a link only with a configured subdomain. |
 | `GRASP_PREVIEW_EXPOSE_SUBDOMAIN_BASE_URL` | `preview.expose.subdomain.base_url` | URL | `Not set` | Public | Wildcard subdomain preview base origin (HTTP(S) DNS hostname, no IP literals; production requires https and a separate registrable site) |
+| `GRASP_AUTH_SESSION_TTL` | `auth.session_ttl` | duration | `168h` | Public | Session lifetime |
 | `GRASP_REDIS_URL` | `-` | URL | `Not set` | Sensitive | Optional Redis URL for session notifications. Environment only. Leave empty for database polling. |
 | `GRASP_SANDBOX_RUNNERS` | `sandbox.runners` | string | `local (GRASP_RUNNER_SECRET)` | Sensitive | Runner pools as YAML or JSON. Use api_key_env for secrets. |
 | `GRASP_SANDBOX_DEFAULT_RUNNER` | `sandbox.default_runner` | string | `Not set` | Public | Runner pool for new sandboxes; existing sandboxes retain their binding |

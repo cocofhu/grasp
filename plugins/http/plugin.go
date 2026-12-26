@@ -24,7 +24,6 @@ import (
 	installationapi "github.com/cocofhu/grasp/plugins/identity/installation/api"
 	shareapi "github.com/cocofhu/grasp/plugins/identity/share/api"
 	mcp "github.com/cocofhu/grasp/plugins/mcp/host"
-	exposure "github.com/cocofhu/grasp/plugins/preview-expose/api"
 	repositoryapi "github.com/cocofhu/grasp/plugins/projects/repositories/api"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 	"github.com/cocofhu/grasp/plugins/storage/blob"
@@ -55,8 +54,7 @@ type Inputs struct {
 	Repositories        repositoryapi.Repositories `cap:"projects.repositories"`
 	Blobs               blob.Store
 	Bundles             *gateway.BundleStore
-	TrustedProxies      []string          `cap:"server.trusted-proxies"`
-	PreviewExpose       exposure.Selector `cap:"preview-expose.selector"`
+	TrustedProxies      []string `cap:"server.trusted-proxies"`
 }
 
 type Outputs struct {
@@ -77,7 +75,7 @@ func Register(env registry.Env, in Inputs) (Outputs, error) {
 		ModelConnections: in.ModelConnections, ModelConfigurations: in.ModelConfigurations,
 		Onboarding: in.Onboarding, OpenCodeCatalog: in.OpenCode,
 		Repositories: in.Repositories,
-		Blobs:        in.Blobs, InjectBundles: in.Bundles, PreviewExpose: in.PreviewExpose,
+		Blobs:        in.Blobs, InjectBundles: in.Bundles,
 	}
 
 	// Keep the handler interface nil when a standalone router has no transport.

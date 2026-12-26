@@ -6,18 +6,25 @@ import (
 	"testing"
 
 	"github.com/cocofhu/grasp/cmd/grasp/config"
-	"github.com/cocofhu/grasp/kernel/registry"
-	previewexpose "github.com/cocofhu/grasp/plugins/preview-expose"
-	"github.com/cocofhu/grasp/plugins/preview-expose/api"
+	"github.com/cocofhu/grasp/plugins/agent-loop/preview"
+	previewsettings "github.com/cocofhu/grasp/plugins/agent-loop/preview/settings"
+	previewtypes "github.com/cocofhu/grasp/plugins/mcp/api/preview"
 )
 
-func selectedPolicy(t *testing.T, cfg *config.Config) api.Selector {
+func selectedPolicy(t *testing.T, cfg *config.Config) func(string) string {
 	t.Helper()
-	out, err := previewexpose.Register(registry.Env{}, previewexpose.Inputs{Config: config.NewBootstrap(t.Context(), cfg).Preview})
+	policy, _, err := preview.NewPolicy(config.NewBootstrap(t.Context(), cfg).Preview)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return out.Selector
+	return func(runner string) string {
+		t.Helper()
+		rec := previewtypes.PreviewPort{SessionID: "chat", Port: 3000}
+		if _, degraded, err := policy.Addresses(runner, true).Bind(t.Context(), &rec, previewtypes.PreviewPort{}, "/"); err != nil || degraded {
+			t.Fatalf("bind preview: degraded=%v err=%v", degraded, err)
+		}
+		return rec.ExposeStrategy
+	}
 }
 
 func TestPreviewExposeConfigAndEnv(t *testing.T) {
@@ -34,20 +41,20 @@ func TestPreviewExposeConfigAndEnv(t *testing.T) {
 			t.Fatalf("parse: %v", err)
 		}
 		first := selectedPolicy(t, cfg)
-		if cfg.Preview.Expose.Subdomain.BaseURL != "" || first.For(t.Context(), "test", true).Name() != "none" {
-			t.Fatalf("retired alias applied: base=%q strategy=%s", cfg.Preview.Expose.Subdomain.BaseURL, first.For(t.Context(), "test", true).Name())
+		if cfg.Preview.Expose.Subdomain.BaseURL != "" || first("test") != "none" {
+			t.Fatalf("retired alias applied: base=%q strategy=%s", cfg.Preview.Expose.Subdomain.BaseURL, first("test"))
 		}
 		t.Setenv("GRASP_PREVIEW_EXPOSE_SUBDOMAIN_BASE_URL", "http://primary.other-site.com")
 		cfg, err = config.Reload(path)
 		if err != nil {
 			t.Fatalf("parse override: %v", err)
 		}
-		if first.For(t.Context(), "test", true).Name() != api.StrategyNone {
+		if first("test") != previewsettings.StrategyNone {
 			t.Fatal("reload changed the running policy")
 		}
 		second := selectedPolicy(t, cfg)
-		if cfg.Preview.Expose.Subdomain.BaseURL != "http://primary.other-site.com" || second.For(t.Context(), "test", true).Name() != "subdomain" {
-			t.Fatalf("env base = %q strategy=%s", cfg.Preview.Expose.Subdomain.BaseURL, second.For(t.Context(), "test", true).Name())
+		if cfg.Preview.Expose.Subdomain.BaseURL != "http://primary.other-site.com" || second("test") != "subdomain" {
+			t.Fatalf("env base = %q strategy=%s", cfg.Preview.Expose.Subdomain.BaseURL, second("test"))
 		}
 	})
 
@@ -82,11 +89,11 @@ sandbox:
 			t.Fatalf("parse valid multi-runner: %v", err)
 		}
 		pol := selectedPolicy(t, cfg)
-		if pol.For(t.Context(), "test", true).Name() != "subdomain" {
-			t.Fatalf("test = %s, want subdomain", pol.For(t.Context(), "test", true).Name())
+		if pol("test") != "subdomain" {
+			t.Fatalf("test = %s, want subdomain", pol("test"))
 		}
-		if pol.For(t.Context(), "e2b", true).Name() != "subdomain" {
-			t.Fatalf("e2b = %s, want subdomain", pol.For(t.Context(), "e2b", true).Name())
+		if pol("e2b") != "subdomain" {
+			t.Fatalf("e2b = %s, want subdomain", pol("e2b"))
 		}
 
 		// Reject direct exposure for a Runner.

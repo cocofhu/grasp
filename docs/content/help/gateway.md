@@ -19,7 +19,7 @@ Runner 设置 `GRASP_RUNNER_ID`、`SBGW_API_KEYS` 和 `GRASP_RUNNER_SERVERS`。�
 
 ## 应用预览 {#preview}
 
-使用 `set_preview` 登记本地应用端口。Server 通过当前项目的 Runtime 访问应用。需要独立预览页面时，为独立域名配置 `preview_expose.subdomain.base_url`、通配 DNS 和 HTTPS。Server 校验预览登记并提供元素选择脚本。
+使用 `set_preview` 登记本地应用端口。Server 通过当前项目的 Runtime 访问应用。需要独立预览页面时，为独立域名配置 `preview.expose.subdomain.base_url`、通配 DNS 和 HTTPS。Server 校验预览登记并提供元素选择脚本。
 
 ## 网络方向 {#network}
 

@@ -21,7 +21,6 @@ import (
 	auditapi "github.com/cocofhu/grasp/plugins/identity/audit/api"
 	installationapi "github.com/cocofhu/grasp/plugins/identity/installation/api"
 	shareapi "github.com/cocofhu/grasp/plugins/identity/share/api"
-	previewexposeapi "github.com/cocofhu/grasp/plugins/preview-expose/api"
 	repositoryapi "github.com/cocofhu/grasp/plugins/projects/repositories/api"
 	projectapi "github.com/cocofhu/grasp/plugins/projects/workspaces/api"
 	"github.com/cocofhu/grasp/plugins/storage/blob"
@@ -73,8 +72,6 @@ type Handlers struct {
 	Embed shareapi.Embedding
 	// PublicAdvertise is the browser-facing base for preview links.
 	PublicAdvertise string
-	// PreviewExpose maps gateway connections to browser preview exposure strategies.
-	PreviewExpose previewexposeapi.Selector
 	// WebEnabled records the Web plugin installation, independent of framing policy and files on disk.
 	WebEnabled bool
 	// FrameAncestors are the origins allowed to embed application pages.

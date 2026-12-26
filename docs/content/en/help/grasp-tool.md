@@ -46,7 +46,7 @@ A successful handoff returns `taskId`, `workspaceKind`, `spaceId`, `ready: true`
 
 ## Previews {#preview}
 
-- Use `set_preview(port, label?)` for a running sandbox app or `set_preview(url, label?)` for an external link. Supply either a port or a URL.
+- Use `set_preview(port, path?, label?)` for a running sandbox app or `set_preview(url, label?)` for an external link. Supply either a port or a URL. For a port, `path` defaults to `/` and can include a query, such as `/orders/42?tab=items`.
 - Use `pin_artifact(artifact_id, revision?)` to pin an existing artifact in this chat. Get the ID and current revision from `list_artifacts`. Omit the revision to follow edits or supply one to keep that version on display. Pinning leaves attachments and the registered app unchanged.
 
 Choose distinct listening ports for apps in the same project. Each chat keeps its own preview selection. See [App previews](/en/help/preview/).

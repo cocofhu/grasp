@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	previewsettings "github.com/cocofhu/grasp/plugins/agent-loop/preview/settings"
 	agentapi "github.com/cocofhu/grasp/plugins/agent/catalog/api"
 	"github.com/cocofhu/grasp/plugins/agent/catalog/api/clicatalog"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
@@ -18,7 +19,6 @@ import (
 	"github.com/cocofhu/grasp/plugins/identity/share"
 	shareapi "github.com/cocofhu/grasp/plugins/identity/share/api"
 	mcp "github.com/cocofhu/grasp/plugins/mcp/host"
-	previewexpose "github.com/cocofhu/grasp/plugins/preview-expose"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway/sandboxtest"
 	"github.com/cocofhu/grasp/plugins/sandbox/records/api/sandboxstate"
 	sandboxschema "github.com/cocofhu/grasp/plugins/sandbox/records/schema"
@@ -124,8 +124,8 @@ func TestConversationEmbedHTTPContracts(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := preview.ReplacePreview(t.Context(), mcp.PreviewPort{
-		SessionID: sessionID, Port: 18080, Label: "Direct",
-		SandboxName: sb.Name, Healthy: true, ExposeStrategy: previewexpose.StrategySubdomain, ExposeKey: embedKey,
+		SessionID: sessionID, Port: 18080, ProxyURL: "/preview/" + sessionID + "/18080/", Label: "Direct",
+		SandboxName: sb.Name, Healthy: true, ExposeStrategy: previewsettings.StrategySubdomain, ExposeKey: embedKey,
 	}); err != nil {
 		t.Fatal(err)
 	}

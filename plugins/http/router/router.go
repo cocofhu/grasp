@@ -19,7 +19,7 @@ import (
 
 // Router uses the typed services from this installation for all requests.
 func (inputs RouteInputs) Router(h *handlers.Handlers, trustedProxies []string) http.Handler {
-	return h.PreviewExposeRouter(inputs.platform(h, trustedProxies))
+	return h.PreviewRouter(inputs.platform(h, trustedProxies))
 }
 
 func (inputs RouteInputs) platform(h *handlers.Handlers, trustedProxies []string) *gin.Engine {

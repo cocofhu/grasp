@@ -30,12 +30,12 @@ func TestMigratedTextMatchesFormat_mcp_70(t *testing.T) {
 		{"preview.go:446", fmt.Sprintf("ok: 预览已注册"), i18n.Text(i18n.ZH, mcpmsg.McpPreviewOk, nil)},
 		{"preview.go:448", fmt.Sprintf(";审批人入口 %s", "s0"), i18n.Text(i18n.ZH, mcpmsg.McpPreviewPublicURL, i18n.Args{"URL": "s0"})},
 		{"preview.go:450", fmt.Sprintf("(已注入取点脚本)"), i18n.Text(i18n.ZH, mcpmsg.McpPreviewPicked, nil)},
-		{"preview.go:453", fmt.Sprintf(";沙箱桌面浏览器已切到 http://127.0.0.1:%d/(用户在远程桌面里看到的就是这一页,你自测也用这个地址)", 7), i18n.Text(i18n.ZH, mcpmsg.McpPreviewDesktop, i18n.Args{"Port": 7})},
+		{"preview.go:453", fmt.Sprintf(";沙箱桌面浏览器已切到 http://127.0.0.1:%d/(用户在远程桌面里看到的就是这一页,你自测也用这个地址)", 7), i18n.Text(i18n.ZH, mcpmsg.McpPreviewDesktop, i18n.Args{"URL": "http://127.0.0.1:7/"})},
 		{"preview.go:454", fmt.Sprintf(";代理 URL: %s", "s0"), i18n.Text(i18n.ZH, mcpmsg.McpPreviewProxyURL, i18n.Args{"URL": "s0"})},
 		{"preview.go:456", fmt.Sprintf(";注意:"), i18n.Text(i18n.ZH, mcpmsg.McpPreviewNote, nil)},
 		{"preview.go:494", fmt.Errorf("无法探测预览端口:沙箱未就绪").Error(), i18n.NewError(mcpmsg.McpPreviewSandboxNotReady, nil).Error()},
 		{"preview.go:644", fmt.Errorf("预览端口 %d 可以访问，但无法确认服务已脱离 Agent 终端独立运行：%w；可稍后重试 set_preview", 7, errors.New("w1")).Error(), i18n.NewError(mcpmsg.McpPreviewDetachUnknown, i18n.Args{"Port": 7, "Err": errors.New("w1")}).Error()},
-		{"preview.go:675", fmt.Sprintf("预览独立入口绑定失败，已降级为仅远程桌面预览"), i18n.Text(i18n.ZH, mcpmsg.McpPreviewBindDegraded, nil)},
+		{"preview.go:675", fmt.Sprintf("独立域名绑定失败，仍可通过路径代理预览"), i18n.Text(i18n.ZH, mcpmsg.McpPreviewBindDegraded, nil)},
 	} {
 		if c.old != c.got {
 			t.Errorf("%s:\n old %q\n new %q", c.site, c.old, c.got)

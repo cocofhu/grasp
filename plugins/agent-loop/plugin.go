@@ -12,6 +12,7 @@ import (
 	sessionapp "github.com/cocofhu/grasp/plugins/agent-loop/execution/session"
 	"github.com/cocofhu/grasp/plugins/agent-loop/history"
 	"github.com/cocofhu/grasp/plugins/agent-loop/preview"
+	previewsettings "github.com/cocofhu/grasp/plugins/agent-loop/preview/settings"
 	toolapi "github.com/cocofhu/grasp/plugins/agent/api/tool"
 	agentapi "github.com/cocofhu/grasp/plugins/agent/catalog/api"
 	credential "github.com/cocofhu/grasp/plugins/agent/credentials"
@@ -35,6 +36,7 @@ type Catalog interface {
 }
 
 type Inputs struct {
+	Preview             previewsettings.PolicyOptions
 	CodexLogin          agent.CodexLoginConfig
 	DB                  *gorm.DB
 	MCP                 *mcp.Host
@@ -61,6 +63,10 @@ type Outputs struct {
 }
 
 func Register(env registry.Env, in Inputs) (Outputs, error) {
+	policy, _, err := preview.NewPolicy(in.Preview)
+	if err != nil {
+		return Outputs{}, err
+	}
 	cfg := in.CodexLogin
 	// Install credential hooks at server startup. Only begin polling once
 	// the project has reconciled the running sandboxes.
@@ -79,7 +85,7 @@ func Register(env registry.Env, in Inputs) (Outputs, error) {
 	}
 	reader := history.New(in.ExecutionRecords.Active, access.History)
 	return Outputs{
-		Project:       &Project{in: in, refs: refs, reader: reader, access: access},
+		Project:       &Project{in: in, previewPolicy: policy, refs: refs, reader: reader, access: access},
 		SessionSource: access.Capabilities,
 		GetHistory:    history.GetHistory(in.MCP.RequireSession, reader.ReadConversationHistory),
 		StartLogins:   func(ctx context.Context) { manager.Start(ctx) },

@@ -308,7 +308,7 @@ describe('AppPreviewPanel without desktop', () => {
     const wrapper = mountPanel({ registeredPreview: null, residentSandboxId: 42 })
     try {
       expect(wrapper.find('[data-testid="app-preview-empty"]').exists()).toBe(true)
-      const port = { sessionId: 'run-1', kind: 'port', port: 8899, proxyUrl: '/preview/run-1/8899/', healthy: true }
+      const port = { sessionId: 'run-1', kind: 'port', port: 8899, proxyUrl: '/preview/run-1/8899/shop/a%2Fb?tag=a%2Bb&tag=x+y&empty=', healthy: true }
       await wrapper.setProps({ registeredPreview: port })
       const frame = wrapper.get('[data-testid="app-preview-proxy"]')
       expect(frame.attributes('src')).toBe(port.proxyUrl)

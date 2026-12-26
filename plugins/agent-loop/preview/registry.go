@@ -36,6 +36,7 @@ type Service struct {
 // Options supplies the owners of preview inputs.
 type Options struct {
 	Agents agentapi.Getter
+	Policy *Policy
 
 	Allocation func(ctx context.Context, sessionID, user string) (conversationapi.ChatBinding, *sandboxrecord.Resident)
 }
@@ -136,9 +137,9 @@ func (s *Service) ConversationPreviewSession(sessionID, user string) (sandboxapi
 	return row, ok && row.Running
 }
 
-// PreviewConnection returns the owning gateway connection ID for sandboxName.
+// previewConnection returns the owning gateway connection ID for sandboxName.
 // Returns ("", false) when the sandbox manager is absent or the binding is invalid.
-func (s *Service) PreviewConnection(sandboxName string) (string, bool) {
+func (s *Service) previewConnection(sandboxName string) (string, bool) {
 	if s.mgr == nil || strings.TrimSpace(sandboxName) == "" {
 		return "", false
 	}
