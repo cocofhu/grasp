@@ -16,7 +16,6 @@ import (
 	onboardingapi "github.com/cocofhu/grasp/plugins/agent/onboarding/api"
 	"github.com/cocofhu/grasp/plugins/code-hosting/api/gitref"
 	conversationcodes "github.com/cocofhu/grasp/plugins/conversation/api/errcodes"
-	notificationapi "github.com/cocofhu/grasp/plugins/conversation/notification/api"
 	turnqueue "github.com/cocofhu/grasp/plugins/conversation/queue"
 	httpcodes "github.com/cocofhu/grasp/plugins/http/api/errcodes"
 	identitycodes "github.com/cocofhu/grasp/plugins/identity/api/errcodes"
@@ -60,8 +59,6 @@ var serviceErrorCodes = []struct {
 	{modelconfigapi.ErrModelConnectionNotFound, agentcodes.ModelConnectionNotFound},
 	{modelconfigapi.ErrModelConnectionInvalid, agentcodes.ModelConnectionRequestInvalid},
 	{modelconfigapi.ErrModelBindingInvalid, agentcodes.ModelBindingInvalid},
-	{notificationapi.ErrSessionIDRequired, conversationcodes.NotificationSessionRequired},
-	{notificationapi.ErrUsernameRequired, apperr.AuthenticationRequired},
 	{onboardingapi.ErrOnboardingModelRequired, agentcodes.OnboardingModelRequired},
 }
 

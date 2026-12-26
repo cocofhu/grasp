@@ -69,7 +69,7 @@ func TestAgentZIPMetadataBudgetHTTP(t *testing.T) {
 			t.Errorf("mode %q returned %d %q", tc.mode, w.Code, body.Code)
 		}
 	}
-	if hn.h.Agents.Exists("budget-new") {
+	if hn.agents.Exists("budget-new") {
 		t.Fatal("rejected ZIP created an agent")
 	}
 	if got, ok, err := hn.h.Agents.Lookup(existing); err != nil || !ok || got.AcpBackend != clicatalog.BackendCursor {

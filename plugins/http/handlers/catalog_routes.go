@@ -7,7 +7,6 @@ import (
 	"github.com/gin-gonic/gin"
 
 	apperr "github.com/cocofhu/grasp/kernel/errors"
-	agentapi "github.com/cocofhu/grasp/plugins/agent/catalog/api"
 	"github.com/cocofhu/grasp/plugins/agent/catalog/api/profile"
 	cataloghttp "github.com/cocofhu/grasp/plugins/agent/catalog/httpapi"
 	httpcodes "github.com/cocofhu/grasp/plugins/http/api/errcodes"
@@ -21,12 +20,10 @@ func sessionUsername(c *gin.Context) string {
 	return "studio"
 }
 
-func (h *Handlers) CatalogRoutes() cataloghttp.Config {
-	return cataloghttp.Config{
-		Agents:         func() agentapi.Profiles { return h.Agents },
-		AgentWorkspace: func() agentapi.Workspace { return h.AgentWorkspace },
-		Username:       sessionUsername,
-		WriteError:     writeError, WriteErrorStatus: writeErrorStatus, InvalidBody: errInvalidRequestBody,
+func (*Handlers) CatalogTransport() cataloghttp.Transport {
+	return cataloghttp.Transport{
+		Username:   sessionUsername,
+		WriteError: writeError, WriteErrorStatus: writeErrorStatus, InvalidBody: errInvalidRequestBody,
 		FileRequired: apperr.New(http.StatusBadRequest, httpcodes.UploadFileRequired, "file is required", nil),
 	}
 }

@@ -153,7 +153,6 @@ func loadRuntime(host *registry.Host, boot config.Bootstrap, out services) (runt
 			return fmt.Errorf("preview.Outputs.Open is nil")
 		}
 		result.Http, err = registry.Register(host, "http", pluginHttp.Inputs{
-			Notifications:       out.Conversation.Notifications,
 			Issues:              result.Preview.Issues,
 			Ping:                out.Storage.Ping,
 			Auth:                out.Identity.Auth,
@@ -168,7 +167,6 @@ func loadRuntime(host *registry.Host, boot config.Bootstrap, out services) (runt
 			Onboarding:          out.Agent.Onboarding,
 			OpenCode:            out.Agent.OpenCode,
 			MCP:                 result.Mcp.Host,
-			Repositories:        out.Projects.Repositories,
 			Blobs:               out.Storage.Blobs,
 			Bundles:             result.Sandbox.Bundles,
 			TrustedProxies:      boot.TrustedProxies,
@@ -376,6 +374,7 @@ func loadFeatures(host *registry.Host, boot config.Bootstrap, out services, resu
 		routes.Agent.CodexDevice = out.Agent.CodexDevice
 		routes.Projects.Repositories = out.Projects.Repositories
 		routes.Conversation.PlatformStatus = out.Conversation.PlatformStatus
+		routes.Conversation.Notifications = out.Conversation.Notifications
 		routes.Artifact.Service = feature_artifactOut.Service
 		routes.Artifact.MCP = result.Mcp.Host
 		routes.Reference.Search = feature_referenceOut.Search

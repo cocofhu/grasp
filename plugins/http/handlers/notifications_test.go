@@ -15,11 +15,12 @@ import (
 
 	"github.com/cocofhu/grasp/plugins/conversation/notification"
 	notificationapi "github.com/cocofhu/grasp/plugins/conversation/notification/api"
-	notificationhttp "github.com/cocofhu/grasp/plugins/conversation/notification/httpapi"
 	notificationschema "github.com/cocofhu/grasp/plugins/conversation/notification/schema"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
 	conversation "github.com/cocofhu/grasp/plugins/conversation/records/api/storage"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
+	conversationroutes "github.com/cocofhu/grasp/plugins/conversation/routes"
+	"github.com/cocofhu/grasp/plugins/http/mount"
 	identityapi "github.com/cocofhu/grasp/plugins/identity/accounts/api"
 	identityfixtures "github.com/cocofhu/grasp/plugins/identity/accounts/fixtures"
 )
@@ -40,13 +41,18 @@ func setupNotificationHandler(t *testing.T) (*gin.Engine, *gorm.DB) {
 		t.Fatal(err)
 	}
 	svc := notification.New(db, conversation.NewRecords(db))
-	h := &Handlers{Notifications: svc}
+	return notificationRouter(svc), db
+}
+
+func notificationRouter(svc notificationapi.Service) *gin.Engine {
 	r := gin.New()
 	api := r.Group("/api", func(c *gin.Context) {
-		c.Set("auth_session", &identityapi.Session{Username: c.GetHeader("X-Test-User")})
+		if username := c.GetHeader("X-Test-User"); username != "" {
+			c.Set("auth_session", &identityapi.Session{Username: username})
+		}
 	})
-	notificationhttp.Register(api, h.NotificationRouteConfig())
-	return r, db
+	conversationroutes.Mount(mount.Groups{API: api, Conversation: api.Group("/conversations/:id")}, &Handlers{}, conversationroutes.Inputs{Notifications: svc})
+	return r
 }
 
 func TestNotificationHandlersIsolationAndMarkAll(t *testing.T) {
@@ -148,5 +154,32 @@ func TestNotificationHandlersIsolationAndMarkAll(t *testing.T) {
 		if it.Unread {
 			t.Fatalf("after mark-all still unread: %+v", it)
 		}
+	}
+}
+
+func TestNotificationRouteErrors(t *testing.T) {
+	r, _ := setupNotificationHandler(t)
+	const read = "/api/notifications/read"
+	for _, tc := range []struct {
+		name              string
+		router            http.Handler
+		user, body        string
+		status            int
+		code, id, message string
+	}{
+		{"offline", notificationRouter(nil), "", "{}", 503, "notifications_unavailable", "Conversation.NotificationsUnavailable", "notifications unavailable"},
+		{"no session", r, "", "{}", 401, "authentication_required", "Kernel.Unauthorized", "unauthorized"},
+		{"blank account", r, "  ", "{}", 401, "authentication_required", "Kernel.Unauthorized", "unauthorized"},
+		{"invalid JSON", r, "alice", "{", 400, "invalid_request_body", "Kernel.InvalidRequestBody", "invalid request body"},
+		{"missing session ID", r, "alice", "{}", 400, "notification_session_required", "Conversation.NotificationSessionRequired", "sessionId required"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			w := doJSON(tc.router, http.MethodPost, read, tc.user, tc.body)
+			var response struct{ Code, ID, Message string }
+			if err := json.Unmarshal(w.Body.Bytes(), &response); err != nil || w.Code != tc.status ||
+				response.Code != tc.code || response.ID != tc.id || response.Message != tc.message {
+				t.Fatalf("unexpected notification response: %d %s", w.Code, w.Body)
+			}
+		})
 	}
 }

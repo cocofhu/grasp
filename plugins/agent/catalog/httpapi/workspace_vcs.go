@@ -8,12 +8,12 @@ import (
 )
 
 // ListAgentWorkspaceRevisions handles GET /api/agents/:name/workspace/revisions
-func (h Config) ListAgentWorkspaceRevisions(c *gin.Context) {
+func (h Handlers) ListAgentWorkspaceRevisions(c *gin.Context) {
 	name := c.Param("name")
 	if _, ok := h.lookupAgent(c, name); !ok {
 		return
 	}
-	revs, err := h.AgentWorkspace().ListRevisions(name, 100)
+	revs, err := h.Catalog.ListRevisions(name, 100)
 	if err != nil {
 		h.WriteError(c, err)
 		return
@@ -22,13 +22,13 @@ func (h Config) ListAgentWorkspaceRevisions(c *gin.Context) {
 }
 
 // GetAgentWorkspaceRevisionDiff handles GET /api/agents/:name/workspace/revisions/:sha/diff
-func (h Config) GetAgentWorkspaceRevisionDiff(c *gin.Context) {
+func (h Handlers) GetAgentWorkspaceRevisionDiff(c *gin.Context) {
 	name := c.Param("name")
 	sha := c.Param("sha")
 	if _, ok := h.lookupAgent(c, name); !ok {
 		return
 	}
-	diff, err := h.AgentWorkspace().DiffRevision(name, sha)
+	diff, err := h.Catalog.DiffRevision(name, sha)
 	if err != nil {
 		h.WriteError(c, err)
 		return
@@ -41,7 +41,7 @@ type restoreWorkspaceBody struct {
 }
 
 // RestoreAgentWorkspaceRevision handles POST /api/agents/:name/workspace/revisions/:sha/restore
-func (h Config) RestoreAgentWorkspaceRevision(c *gin.Context) {
+func (h Handlers) RestoreAgentWorkspaceRevision(c *gin.Context) {
 	name := c.Param("name")
 	sha := c.Param("sha")
 	if _, ok := h.lookupAgent(c, name); !ok {
@@ -52,7 +52,7 @@ func (h Config) RestoreAgentWorkspaceRevision(c *gin.Context) {
 		h.WriteError(c, h.InvalidBody)
 		return
 	}
-	newSha, err := h.AgentWorkspace().RestoreWorkspaceVcs(name, sha, h.Username(c), strings.TrimSpace(b.Reason))
+	newSha, err := h.Catalog.RestoreWorkspaceVcs(name, sha, h.Username(c), strings.TrimSpace(b.Reason))
 	if err != nil {
 		h.WriteError(c, err)
 		return

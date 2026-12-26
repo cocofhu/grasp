@@ -19,7 +19,7 @@ import (
 
 // installationForAgents loads the profile for the installation-level Agent endpoints.
 func (h *Handlers) installationForAgents(c *gin.Context) (installationapi.Profile, bool) {
-	if h.Installation == nil || h.AgentWorkspace == nil {
+	if h.Installation == nil || h.Agents == nil {
 		writeError(c, apperr.New(http.StatusInternalServerError, agentcodes.AgentServiceUnavailable, "agent service unavailable", nil))
 		return installationapi.Profile{}, false
 	}
@@ -37,7 +37,7 @@ func (h *Handlers) ExportInstallationAgents(c *gin.Context) {
 	if !ok {
 		return
 	}
-	raw, err := h.AgentWorkspace.ExportInstallationAgentsZIP()
+	raw, err := h.Agents.ExportInstallationAgentsZIP()
 	if err != nil {
 		writeInstallationAgentsError(c, err)
 		return
@@ -80,7 +80,7 @@ func (h *Handlers) ImportInstallationAgents(c *gin.Context) {
 		writeError(c, profile.ErrInstallationBundleTooLarge)
 		return
 	}
-	result, err := h.AgentWorkspace.ImportInstallationAgentsZIP(raw, mode)
+	result, err := h.Agents.ImportInstallationAgentsZIP(raw, mode)
 	if err != nil {
 		writeInstallationAgentsError(c, err)
 		return

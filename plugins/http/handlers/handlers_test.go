@@ -207,13 +207,12 @@ func newHarnessWithTools(t *testing.T, inputs plugintest.NodeInputs, tools mcp.T
 			return err
 		}
 		return sqlDB.PingContext(ctx)
-	}, Repositories: onboardingRepositories, Conversation: conversationSvc, Projects: projectSvc,
-		Installation:   installationSvc,
-		Agents:         skills,
-		AgentWorkspace: skills,
-		SharedAgent:    sharedAgent,
-		Sbx:            sbx,
-		MCP:            host,
+	}, Conversation: conversationSvc, Projects: projectSvc,
+		Installation: installationSvc,
+		Agents:       skills,
+		SharedAgent:  sharedAgent,
+		Sbx:          sbx,
+		MCP:          host,
 
 		Auth:       authSvc,
 		Issues:     issues,
@@ -227,6 +226,8 @@ func newHarnessWithTools(t *testing.T, inputs plugintest.NodeInputs, tools mcp.T
 		}
 	}
 	var routes router.RouteInputs
+	routes.Agent.Catalog = skills
+	routes.Projects.Repositories = onboardingRepositories
 	routes.Usage.Ledger = ledgerqueries.ReaderFor(db)
 	routes.Usage.Pricing = pricingconfig.New(db)
 	routes.Conversation.PlatformStatus = platformstatus.New(ledgerqueries.ReaderFor(db), conversation.PlatformCounter(sessionRecords, turnqueue.NewPendingStore(db).StartedSessionIDs))

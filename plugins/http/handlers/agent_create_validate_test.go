@@ -54,7 +54,7 @@ func TestCreateAgent_validationFailureWritesNothing(t *testing.T) {
 			if listAgentNames(t, h)[agent] {
 				t.Fatalf("%s listed after a rejected create", agent)
 			}
-			if h.h.Agents.Exists(agent) {
+			if h.agents.Exists(agent) {
 				t.Fatalf("%s directory left on disk after a rejected create", agent)
 			}
 			// The name stays free: a valid retry succeeds instead of 409.
