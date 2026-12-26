@@ -45,7 +45,7 @@ func TestCompiledArtifactDeliveryBeforePreview(t *testing.T) {
 	db := core.Storage.DB
 	authtest.SeedAccount(t, db, "alice", "fixture", false)
 	agent := agentapi.Agent{Name: "files", AcpBackend: clicatalog.BackendCursor,
-		Capabilities: &grants.AgentCapabilities{Tools: []string{"write_artifact", "send_artifact"}}}
+		Capabilities: &grants.AgentCapabilities{Tools: []string{"get_history", "write_artifact", "send_artifact"}}}
 	if err := core.Agent.Catalog.Save(agent); err != nil {
 		t.Fatal(err)
 	}
@@ -81,6 +81,10 @@ func TestCompiledArtifactDeliveryBeforePreview(t *testing.T) {
 			t.Fatalf("%s: HTTP %d %s", name, status, response)
 		}
 		return rpc.Result.Content[0].Text
+	}
+	var page struct{ ConversationID string }
+	if got := call("get_history", map[string]any{"view": "messages"}, false); json.Unmarshal([]byte(got), &page) != nil || page.ConversationID != chat.ID {
+		t.Fatalf("history before delivery: %s", got)
 	}
 	write := map[string]any{"name": "report.txt", "content": "ready"}
 	call("write_artifact", write, false)

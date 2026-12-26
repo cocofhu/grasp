@@ -12,13 +12,14 @@ import (
 )
 
 type ToolInputs struct {
-	Artifact  toolsArtifact.Inputs
-	Reference toolsReference.Inputs
+	Conversation toolsConversation.Inputs
+	Artifact     toolsArtifact.Inputs
+	Reference    toolsReference.Inputs
 }
 
 func selectedTools(host *Host, inputs ToolInputs, register func(toolapi.ProviderName, []toolapi.Tool, ...toolapi.ToolName)) {
 	register("projects", toolsProjects.Bind(host), "workspace_create")
-	register("conversation", toolsConversation.Bind(host), "ask_question", "ask_form", "get_history")
+	register("conversation", toolsConversation.Bind(host, inputs.Conversation), "ask_question", "ask_form", "get_history")
 	register("agent-loop", toolsAgentLoop.Bind(host), "agent_handoff", "set_preview")
 	register("artifact", toolsArtifact.Bind(inputs.Artifact), "pin_artifact", "list_artifacts", "read_artifact", "write_artifact", "send_artifact", "upload_file_artifact", "upload_image_artifact", "send_file")
 	register("reference", toolsReference.Bind(host, inputs.Reference), "read_reference")

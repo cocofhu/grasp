@@ -31,7 +31,11 @@ func sessionArtifactWriter(t *testing.T, s *Service, id string) (*attachments.Ca
 	t.Helper()
 	out := sessionArtifacts(t, s)
 	h := mcp.NewTransport()
-	toolregtest.InstallArtifacts(h, out.Service, out.Delivery)
+	tools := h.ToolInputs()
+	toolregtest.SetArtifacts(&tools, out.Service, out.Delivery)
+	if err := h.InstallTools(tools); err != nil {
+		t.Fatal(err)
+	}
 	token := mcptest.Grant(h, id)
 	t.Cleanup(func() { mcptest.End(h, id) })
 	h.SetActiveSession(id, &grantsapi.AgentCapabilities{Tools: []string{"write_artifact"}})

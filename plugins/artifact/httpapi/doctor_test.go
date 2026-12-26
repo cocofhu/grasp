@@ -47,7 +47,11 @@ func (s *doctorStore) DeleteForSessions(context.Context, ...string) error {
 
 func startDoctor(t *testing.T, host *mcp.Host, store *doctorStore) (map[string]string, func(string) int) {
 	t.Helper()
-	toolregtest.InstallArtifacts(host, store, nil)
+	tools := host.ToolInputs()
+	toolregtest.SetArtifacts(&tools, store, nil)
+	if err := host.InstallTools(tools); err != nil {
+		t.Fatal(err)
+	}
 	h := httpapi.DoctorSessions(transport.Config{
 		MCP: host, Artifacts: func() attachments.Service { return store },
 		AuthorizeDoctor: func(*gin.Context) bool { return true },

@@ -5,27 +5,29 @@ import (
 	"errors"
 	"strings"
 	"testing"
+
+	grantsapi "github.com/cocofhu/grasp/plugins/agent/api/grants"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/message"
 )
 
 type conversationHistoryFake struct {
 	sessionID string
-	req       ConversationHistoryRequest
+	req       message.ConversationHistoryRequest
 	calls     int
 	err       error
 }
 
-func (f *conversationHistoryFake) ReadConversationHistory(_ context.Context, sessionID string, req ConversationHistoryRequest) (ConversationHistoryPage, error) {
+func (f *conversationHistoryFake) ReadConversationHistory(_ context.Context, sessionID string, req message.ConversationHistoryRequest) (message.ConversationHistoryPage, error) {
 	f.calls++
 	f.sessionID, f.req = sessionID, req
-	return ConversationHistoryPage{ConversationID: "current-thread", HistoryVersion: "snapshot", Messages: []ConversationHistoryMessage{{ID: "original", Role: "user", Content: "保留圆角要求"}}}, f.err
+	return message.ConversationHistoryPage{ConversationID: "current-thread", HistoryVersion: "snapshot", Messages: []message.ConversationHistoryMessage{{ID: "original", Role: "user", Content: "保留圆角要求"}}}, f.err
 }
 
 func TestGetHistoryAuthorizesScopeAndValidatesInput(t *testing.T) {
-	h := newToolHost(&memStore{})
+	f := &conversationHistoryFake{}
+	h := newToolHostWithHistory(&memStore{}, f)
 	token := grantScope(h, "current")
 	h.SetActiveSession("current", capsHistory)
-	f := &conversationHistoryFake{}
-	h.SetConversationHistoryProvider(f)
 	for _, tc := range []struct {
 		name  string
 		token string
@@ -59,14 +61,16 @@ func TestGetHistoryAuthorizesScopeAndValidatesInput(t *testing.T) {
 	if text, failed = h.runTool(t.Context(), "current", token, "get_history", nil); !failed || !strings.Contains(text, f.err.Error()) {
 		t.Fatalf("provider error lost: %s", text)
 	}
-	h.SetConversationHistoryProvider(nil)
+	h = newToolHostWithHistory(&memStore{}, nil)
+	token = grantScope(h, "current")
+	h.SetActiveSession("current", capsHistory)
 	if _, failed := h.runTool(t.Context(), "current", token, "get_history", nil); !failed {
 		t.Fatal("missing provider must fail")
 	}
 }
 
 func TestGetHistoryIsListedOnlyForConversationWithProvider(t *testing.T) {
-	h := newToolHost(&memStore{})
+	h := newToolHostWithHistory(&memStore{}, nil)
 	const sessionID = "conversation-current"
 	grantScope(h, sessionID)
 	h.SetActiveSession(sessionID, capsHistory)
@@ -85,7 +89,9 @@ func TestGetHistoryIsListedOnlyForConversationWithProvider(t *testing.T) {
 	if listed() {
 		t.Fatal("unavailable history advertised")
 	}
-	h.SetConversationHistoryProvider(&conversationHistoryFake{})
+	h = newToolHost(&memStore{})
+	grantScope(h, sessionID)
+	h.SetActiveSession(sessionID, capsHistory)
 	if !listed() {
 		t.Fatal("Conversation cannot discover history")
 	}
@@ -95,5 +101,21 @@ func TestGetHistoryIsListedOnlyForConversationWithProvider(t *testing.T) {
 	}
 	if got := DescribeMCPAudit("get_history", nil, "private conversation", false).Text; got != "read session history" {
 		t.Fatalf("audit summary: %q", got)
+	}
+}
+
+func TestHistoryRechecksBearerAfterGrantLookup(t *testing.T) {
+	f := &conversationHistoryFake{}
+	h := newToolHostWithHistory(nil, f)
+	token := grantScope(h, "current")
+	if err := h.SetSessionSource(func(id string) (*grantsapi.AgentCapabilities, bool) {
+		grantScope(h, id)
+		return capsHistory, true
+	}); err != nil {
+		t.Fatal(err)
+	}
+	text, failed := h.runTool(t.Context(), "current", token, "get_history", nil)
+	if !failed || !strings.Contains(text, ErrUnauthorized.Error()) || f.calls != 0 {
+		t.Fatalf("stale bearer reached history: %q, calls=%d", text, f.calls)
 	}
 }

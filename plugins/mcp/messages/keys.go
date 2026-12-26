@@ -13,7 +13,6 @@ var files embed.FS
 var catalog = i18n.MustLoad(files)
 
 var (
-	HistoryUnavailable           = catalog.Key("history.unavailable")
 	McpAskFormInvalid            = catalog.Key("mcp.ask_form_invalid")
 	McpAskFormOk                 = catalog.Key("mcp.ask_form_ok")
 	McpAskQuestionInvalid        = catalog.Key("mcp.ask_question_invalid")

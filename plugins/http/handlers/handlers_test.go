@@ -122,7 +122,11 @@ func newHarnessWithInputs(t *testing.T, inputs plugintest.NodeInputs, options ..
 		artifactStore, delivery = provider.Service, provider.Delivery
 	}
 	host := mcp.NewTransport()
-	toolregtest.InstallArtifacts(host, artifactStore, delivery)
+	tools := host.ToolInputs()
+	toolregtest.SetArtifacts(&tools, artifactStore, delivery)
+	if err := host.InstallTools(tools); err != nil {
+		t.Fatal(err)
+	}
 	exposePolicy, _, err := previewexpose.NewPolicy(previewexpose.PolicyOptions{
 		PublicAdvertise: "https://grasp.example.com", Connections: []previewexpose.ConnSpec{{ConnID: "local", BaseURL: "https://apps.other.test"}},
 	})
