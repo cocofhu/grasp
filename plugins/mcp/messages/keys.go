@@ -13,11 +13,6 @@ var files embed.FS
 var catalog = i18n.MustLoad(files)
 
 var (
-	McpAskFormInvalid         = catalog.Key("mcp.ask_form_invalid")
-	McpAskFormOk              = catalog.Key("mcp.ask_form_ok")
-	McpAskQuestionInvalid     = catalog.Key("mcp.ask_question_invalid")
-	McpAskQuestionOk          = catalog.Key("mcp.ask_question_ok")
-	McpAskQuestionUnavailable = catalog.Key("mcp.ask_question_unavailable")
-	McpToolDenied             = catalog.Key("mcp.tool_denied")
-	McpTruncated              = catalog.Key("mcp.truncated")
+	McpToolDenied = catalog.Key("mcp.tool_denied")
+	McpTruncated  = catalog.Key("mcp.truncated")
 )

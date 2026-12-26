@@ -21,8 +21,8 @@ import (
 )
 
 // Exercise the generated tool inputs with a real queue claim and no preview.
-func TestCompiledArtifactDeliveryBeforePreview(t *testing.T) {
-	plugintest.Requires(t, "artifact")
+func openCompiledToolTurn(t *testing.T, tools ...string) (*installationServices, conversationschema.Conversation, turnqueue.PendingTurn) {
+	t.Helper()
 	cfg, services := openCompiledServices(t)
 	core, err := startInstallationServices(t.Context(), cfg, services)
 	if err != nil {
@@ -45,7 +45,7 @@ func TestCompiledArtifactDeliveryBeforePreview(t *testing.T) {
 	db := core.Storage.DB
 	authtest.SeedAccount(t, db, "alice", "fixture", false)
 	agent := agentapi.Agent{Name: "files", AcpBackend: clicatalog.BackendCursor,
-		Capabilities: &grants.AgentCapabilities{Tools: []string{"get_history", "write_artifact", "send_artifact"}}}
+		Capabilities: &grants.AgentCapabilities{Tools: tools}}
 	if err := core.Agent.Catalog.Save(agent); err != nil {
 		t.Fatal(err)
 	}
@@ -64,6 +64,13 @@ func TestCompiledArtifactDeliveryBeforePreview(t *testing.T) {
 	if err := core.Conversation.Queues.Save(chat.ID, []turnqueue.PendingTurn{turn}); err != nil {
 		t.Fatal(err)
 	}
+	return core, chat, turn
+}
+
+func TestCompiledArtifactDeliveryBeforePreview(t *testing.T) {
+	plugintest.Requires(t, "artifact")
+	core, chat, turn := openCompiledToolTurn(t, "get_history", "write_artifact", "send_artifact")
+	db := core.Storage.DB
 	call := func(name string, args map[string]any, wantError bool) string {
 		t.Helper()
 		raw, err := json.Marshal(map[string]any{"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": map[string]any{"name": name, "arguments": args}})

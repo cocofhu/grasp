@@ -7,6 +7,7 @@ import (
 	grantsapi "github.com/cocofhu/grasp/plugins/agent/api/grants"
 	toolapi "github.com/cocofhu/grasp/plugins/agent/api/tool"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/attachments"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/message"
 	toolregistry "github.com/cocofhu/grasp/plugins/mcp/api"
 	"github.com/cocofhu/grasp/plugins/mcp/toolregtest"
 )
@@ -69,8 +70,30 @@ func newToolHostWithProviders(store toolregistry.ArtifactStore, files toolregist
 }
 
 func newToolHostWithReferences(store toolregistry.ArtifactStore, files toolregistry.ArtifactFiles, reader *conversationHistoryFake, refs *referenceFake) *Host {
+	return installTestTools(store, files, reader, refs, &interactionRecorder{})
+}
+
+type interactionRecorder struct {
+	sessionID, token string
+	questions        []message.ReactQuestion
+	forms            []message.ReactForm
+	calls            int
+	err              error
+}
+
+func (r *interactionRecorder) host(store toolregistry.ArtifactStore) *Host {
+	return installTestTools(store, &testFileTools{}, &conversationHistoryFake{}, &referenceFake{}, r)
+}
+
+func installTestTools(store toolregistry.ArtifactStore, files toolregistry.ArtifactFiles, reader *conversationHistoryFake, refs *referenceFake, saved *interactionRecorder) *Host {
 	h := NewTransport()
 	inputs := h.ToolInputs()
+	inputs.Conversation.StoreInteraction = func(_ context.Context, id, token string, questions []message.ReactQuestion, forms []message.ReactForm) error {
+		saved.calls++
+		saved.sessionID, saved.token = id, token
+		saved.questions, saved.forms = questions, forms
+		return saved.err
+	}
 	inputs.Projects.WorkspaceCreate = func(context.Context, toolapi.Invocation) (string, bool) { return grantsapi.ToolWorkspaceCreate, false }
 	inputs.AgentLoop.AgentHandoff = func(context.Context, toolapi.Invocation) (string, bool) { return grantsapi.ToolAgentHandoff, false }
 	if refs != nil {

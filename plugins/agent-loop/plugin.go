@@ -2,6 +2,7 @@ package agentloop
 
 import (
 	"context"
+	"errors"
 
 	"gorm.io/gorm"
 
@@ -17,6 +18,7 @@ import (
 	turnqueue "github.com/cocofhu/grasp/plugins/conversation/queue"
 	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/chatref"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/message"
 	mcp "github.com/cocofhu/grasp/plugins/mcp/host"
 	"github.com/cocofhu/grasp/plugins/projects/repositories"
 	sandboxrecords "github.com/cocofhu/grasp/plugins/sandbox/records/api/storage"
@@ -52,6 +54,8 @@ type Outputs struct {
 	LookupAttached chatref.AttachmentLookup `cap:"agent-loop.attached-reference"`
 	AgentHandoff   toolapi.Handler          `cap:"agent-loop.agent-handoff"`
 	GetHistory     toolapi.Handler          `cap:"agent-loop.get-history"`
+
+	StoreInteraction func(context.Context, string, string, []message.ReactQuestion, []message.ReactForm) error `cap:"agent-loop.store-interaction"`
 }
 
 func Register(_ registry.Env, in Inputs) (Outputs, error) {
@@ -69,6 +73,15 @@ func Register(_ registry.Env, in Inputs) (Outputs, error) {
 				return "workspace tool permission denied", true
 			}
 			return project.sessions.AgentHandoff(ctx, call)
+		},
+		StoreInteraction: func(ctx context.Context, id, token string, questions []message.ReactQuestion, forms []message.ReactForm) error {
+			if project.sessions == nil {
+				return errors.New("conversation unavailable")
+			}
+			if err := in.MCP.RequireSession(id, token); err != nil {
+				return err
+			}
+			return project.sessions.StoreInteraction(ctx, id, questions, forms)
 		},
 		SessionSource:  access.Capabilities,
 		LookupAttached: reader.LookupAttached,

@@ -1,9 +1,4 @@
 {
-  "ask_form_invalid": "ask_form failed: 'fields' is empty or malformed (each item needs name+label; type is only text|url)",
-  "ask_form_ok": "ok: recorded the form ({{.Fields}} {{if eq .Fields 1}}field{{else}}fields{{end}}) and showed it to the user. End this reply and wait until the user has filled it in before continuing.",
-  "ask_question_invalid": "ask_question failed: 'questions' is empty or malformed",
-  "ask_question_ok": "ok: recorded {{.Count}} {{if eq .Count 1}}question{{else}}questions{{end}} and showed them to the user. End this reply and wait until the user has made the choices in the UI before continuing.",
-  "ask_question_unavailable": "ask_question is available only to Agents granted the tool or in the review stage; give your conclusion directly.",
   "tool_denied": "{{.Tool}} is not available: the current Agent is not granted this tool (add it under \"Tools\" in the Agent capabilities).",
   "truncated": "… ({{.Runes}} characters in total)"
 }
