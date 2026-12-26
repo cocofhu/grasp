@@ -5,7 +5,7 @@ import (
 	"net/http"
 	"testing"
 
-	"github.com/cocofhu/grasp/plugins/conversation/reporting"
+	"github.com/cocofhu/grasp/plugins/usage/api/stats"
 )
 
 func TestGetGlobalTokenStatsOmitsWindowDefaultsAll(t *testing.T) {
@@ -15,14 +15,14 @@ func TestGetGlobalTokenStatsOmitsWindowDefaultsAll(t *testing.T) {
 	if w.Code != http.StatusOK {
 		t.Fatalf("omit window: %d %s", w.Code, w.Body.String())
 	}
-	var got reporting.GlobalTokenStatsResult
+	var got stats.GlobalTokenStatsResult
 	if err := json.Unmarshal(w.Body.Bytes(), &got); err != nil {
 		t.Fatalf("decode: %v body=%s", err, w.Body.String())
 	}
-	if got.Window != reporting.TokenStatsWindowAll {
+	if got.Window != stats.TokenStatsWindowAll {
 		t.Fatalf("GET /stats/token omitted window want all, got %q", got.Window)
 	}
-	if got.BucketWidth != reporting.TokenStatsBucketWeek {
+	if got.BucketWidth != stats.TokenStatsBucketWeek {
 		t.Fatalf("all should use week buckets, got %q", got.BucketWidth)
 	}
 
@@ -33,7 +33,7 @@ func TestGetGlobalTokenStatsOmitsWindowDefaultsAll(t *testing.T) {
 	if err := json.Unmarshal(w.Body.Bytes(), &got); err != nil {
 		t.Fatalf("decode 30d: %v", err)
 	}
-	if got.Window != reporting.TokenStatsWindow30d {
+	if got.Window != stats.TokenStatsWindow30d {
 		t.Fatalf("explicit window=30d want 30d, got %q", got.Window)
 	}
 }

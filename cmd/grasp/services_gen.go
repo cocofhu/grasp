@@ -86,6 +86,9 @@ func openServices(ctx context.Context, cfg *config.Config, in serviceInputs) (se
 			if registry.IsNil(value.Reporter) {
 				return stop, fmt.Errorf("usage.Outputs.Reporter is nil")
 			}
+			if value.Ledger == nil {
+				return stop, fmt.Errorf("usage.Outputs.Ledger is nil")
+			}
 			out.Usage = value
 			return stop, nil
 		}},
@@ -109,6 +112,9 @@ func openServices(ctx context.Context, cfg *config.Config, in serviceInputs) (se
 			}
 			if registry.IsNil(value.Installation) {
 				return stop, fmt.Errorf("identity.Outputs.Installation is nil")
+			}
+			if value.Pricing == nil {
+				return stop, fmt.Errorf("identity.Outputs.Pricing is nil")
 			}
 			if registry.IsNil(value.Embedding) {
 				return stop, fmt.Errorf("identity.Outputs.Embedding is nil")
@@ -217,9 +223,6 @@ func openServices(ctx context.Context, cfg *config.Config, in serviceInputs) (se
 			}, pluginConversation.Register)
 			if err != nil {
 				return stop, err
-			}
-			if value.Reporting == nil {
-				return stop, fmt.Errorf("conversation.Outputs.Reporting is nil")
 			}
 			if registry.IsNil(value.PlatformStatus) {
 				return stop, fmt.Errorf("conversation.Outputs.PlatformStatus is nil")

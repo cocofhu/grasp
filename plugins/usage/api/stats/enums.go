@@ -1,4 +1,4 @@
-package reporting
+package stats
 
 // TokenStatsWindow selects the time range preset for token statistics.
 //
@@ -13,7 +13,7 @@ const (
 	TokenStatsWindowAll TokenStatsWindow = "all"
 	// TokenStatsWindowCustom is echoed when an explicit from/to range is used.
 	TokenStatsWindowCustom TokenStatsWindow = "custom"
-	TokenStatsWindowUnset  TokenStatsWindow = ""
+	tokenStatsWindowUnset  TokenStatsWindow = ""
 )
 
 // TokenStatsBucket sets the width of a time bucket in token statistics.
@@ -25,7 +25,7 @@ const (
 	TokenStatsBucketHour  TokenStatsBucket = "hour"
 	TokenStatsBucketDay   TokenStatsBucket = "day"
 	TokenStatsBucketWeek  TokenStatsBucket = "week"
-	TokenStatsBucketUnset TokenStatsBucket = ""
+	tokenStatsBucketUnset TokenStatsBucket = ""
 )
 
 // GlobalTokenStatsSource filters aggregate token statistics by source.
@@ -36,15 +36,15 @@ type GlobalTokenStatsSource string
 const (
 	GlobalTokenStatsSourceAll          GlobalTokenStatsSource = "all"
 	GlobalTokenStatsSourceConversation GlobalTokenStatsSource = "conversation"
-	GlobalTokenStatsSourceUnset        GlobalTokenStatsSource = ""
+	globalTokenStatsSourceUnset        GlobalTokenStatsSource = ""
 )
 
-// tokenUsageOrder selects the ordering of token usage events.
+// TokenUsageOrder selects the ordering of token usage events.
 //
 //grasp:enum
-type tokenUsageOrder string
+type TokenUsageOrder string
 
 const (
-	tokenUsageOrderTotal tokenUsageOrder = "total"
-	tokenUsageOrderCost  tokenUsageOrder = "cost"
+	tokenUsageOrderTotal TokenUsageOrder = "total"
+	tokenUsageOrderCost  TokenUsageOrder = "cost"
 )

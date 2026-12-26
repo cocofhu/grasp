@@ -15,7 +15,10 @@ func ResolveUnknownModelDisplayName(alias string) string {
 	return v
 }
 
-// IsConfiguredUnknownAlias reports whether the installation has a display override.
-func IsConfiguredUnknownAlias(alias string) bool {
-	return ResolveUnknownModelDisplayName(alias) != ""
+// ModelKey merges unattributed usage into the configured default model for billing.
+func ModelKey(key, alias string) string {
+	if key == tokens.TokenUsageModelUnknown && alias != "" {
+		return alias
+	}
+	return key
 }

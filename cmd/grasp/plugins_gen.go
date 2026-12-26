@@ -146,7 +146,6 @@ func loadRuntime(host *registry.Host, boot config.Bootstrap, out services) (runt
 			ModelConfigurations: out.Agent.ModelConfigurations,
 			Onboarding:          out.Agent.Onboarding,
 			OpenCode:            out.Agent.OpenCode,
-			Reporting:           out.Conversation.Reporting,
 			MCP:                 result.Mcp.Host,
 			Repositories:        out.Projects.Repositories,
 			Blobs:               out.Storage.Blobs,
@@ -291,6 +290,8 @@ func loadFeatures(host *registry.Host, boot config.Bootstrap, out services, resu
 			return err
 		}
 		routes := result.Http.Routes
+		routes.Usage.Ledger = out.Usage.Ledger
+		routes.Usage.Pricing = out.Identity.Pricing
 		routes.Agent.Catalog = out.Agent.Catalog
 		routes.Projects.Repositories = out.Projects.Repositories
 		routes.Conversation.PlatformStatus = out.Conversation.PlatformStatus

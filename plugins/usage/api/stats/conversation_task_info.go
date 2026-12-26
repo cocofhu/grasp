@@ -1,12 +1,10 @@
-package reporting
+package stats
 
 import (
 	"context"
 
-	"gorm.io/gorm"
-
-	pricingconfig "github.com/cocofhu/grasp/plugins/identity/installation/api/pricing"
-	ledgerqueries "github.com/cocofhu/grasp/plugins/usage/api/queries"
+	"github.com/cocofhu/grasp/plugins/usage/api"
+	"github.com/cocofhu/grasp/plugins/usage/api/pricing"
 	"github.com/cocofhu/grasp/plugins/usage/api/tokens"
 )
 
@@ -26,20 +24,15 @@ type ConversationTaskUsage struct {
 }
 
 // ReadConversationTask summarizes an authorized session across its sandboxes.
-func ReadConversationTask(ctx context.Context, db *gorm.DB, sessionID, userID string) (ConversationTaskInfo, error) {
-	usage, err := conversationTaskUsage(db.WithContext(ctx), sessionID)
-	return ConversationTaskInfo{Usage: usage}, err
-}
-
-func conversationTaskUsage(db *gorm.DB, id string) (ConversationTaskUsage, error) {
-	ledgerUsage, err := ledgerqueries.SessionReaderFor(db).SessionUsage(db.Statement.Context, id)
+func ReadConversationTask(ctx context.Context, ledger api.SessionReader, settings pricing.Settings, sessionID string) (ConversationTaskInfo, error) {
+	ledgerUsage, err := ledger.SessionUsage(ctx, sessionID)
 	if err != nil {
-		return ConversationTaskUsage{}, err
+		return ConversationTaskInfo{}, err
 	}
 
-	pricing := LoadTokenPricing(db)
-	alias := pricingconfig.UnknownModelAlias(db)
-	usage := ConversationTaskUsage{Currency: pricing.Currency, Incomplete: ledgerUsage.Incomplete > 0}
+	prices := pricing.Load(settings)
+	alias := pricing.ResolveUnknownModelDisplayName(settings.UnknownModelAlias())
+	usage := ConversationTaskUsage{Currency: prices.Currency, Incomplete: ledgerUsage.Incomplete > 0}
 	var cost float64
 	for _, model := range ledgerUsage.Buckets {
 		bucket := tokens.ModelTokenUsage{
@@ -62,7 +55,7 @@ func conversationTaskUsage(db *gorm.DB, id string) (ConversationTaskUsage, error
 			bucket.Source = tokens.TokenUsageSourceBridge
 		}
 		usage.ByModel = tokens.AddTokenUsageByModel(usage.ByModel, tokens.TokenUsageByModel{key: bucket})
-		amount, priced := pricing.Cost(rebucketGlobalModelKey(key, alias), part)
+		amount, priced := prices.Cost(pricing.ModelKey(key, alias), part)
 		if !priced {
 			usage.UnpricedTotal += total
 			continue
@@ -74,5 +67,5 @@ func conversationTaskUsage(db *gorm.DB, id string) (ConversationTaskUsage, error
 	if usage.Total > usage.UnpricedTotal || (usage.Reported && !usage.Incomplete && usage.Total == 0) {
 		usage.Cost = &cost
 	}
-	return usage, nil
+	return ConversationTaskInfo{Usage: usage}, nil
 }

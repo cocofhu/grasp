@@ -14,10 +14,12 @@ import (
 	conversationops "github.com/cocofhu/grasp/plugins/agent-loop/execution"
 	conversationopsapi "github.com/cocofhu/grasp/plugins/agent-loop/execution/api"
 	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
-	"github.com/cocofhu/grasp/plugins/conversation/reporting"
+	pricingconfig "github.com/cocofhu/grasp/plugins/identity/installation/api/pricing"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 	ledgerapi "github.com/cocofhu/grasp/plugins/usage/api"
+	"github.com/cocofhu/grasp/plugins/usage/api/pricing"
 	"github.com/cocofhu/grasp/plugins/usage/api/queries"
+	"github.com/cocofhu/grasp/plugins/usage/api/stats"
 	"github.com/cocofhu/grasp/plugins/usage/api/tokens"
 	"github.com/cocofhu/grasp/plugins/usage/api/usageinput"
 )
@@ -74,8 +76,7 @@ func TestUsageReporterAcrossLiveAndRecoveredTurns(t *testing.T) {
 	at := time.Date(2026, 8, 12, 12, 0, 0, 0, time.UTC)
 	s, row := readySourceAt(t, usageBridge(t, at))
 	defer func() { _, _ = s.Close(context.Background(), row.ID, row.UserID) }()
-	stats := reporting.New(s.db)
-	if _, err := stats.SaveTokenPricing(reporting.TokenPricing{Currency: "USD", Models: map[string]reporting.TokenModelPrice{
+	if _, err := pricing.Save(pricingconfig.New(s.db), pricing.Table{Currency: "USD", Models: map[string]pricing.ModelPrice{
 		"named":         {Input: 2, Output: 10},
 		"fixture-model": {CacheRead: 0.5, CacheWrite: 4},
 	}}); err != nil {
@@ -148,8 +149,9 @@ func checkUsageReports(t *testing.T, s *Service, row *conversationapi.Session, a
 			t.Fatalf("unexpected model = %+v", ev)
 		}
 	}
-	res, err := reporting.New(s.db).GlobalTokenStats(t.Context(), reporting.GlobalTokenStatsQuery{
-		Window: reporting.TokenStatsWindowAll, Timezone: "UTC", Now: at, SessionID: row.ID,
+	reports := stats.Service{Ledger: reader, Pricing: pricingconfig.New(s.db)}
+	res, err := reports.GlobalTokenStats(t.Context(), stats.GlobalTokenStatsQuery{
+		Window: stats.TokenStatsWindowAll, Timezone: "UTC", Now: at, SessionID: row.ID,
 	})
 	k := res.KPI
 	// Per operation: 1*2 + 0.5*10 + 0.25*0.5 + 0.125*4 USD.

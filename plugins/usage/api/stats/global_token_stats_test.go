@@ -1,4 +1,4 @@
-package reporting
+package stats
 
 import (
 	"context"
@@ -20,7 +20,7 @@ func TestGlobalTokenStatsEmpty(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := New(db)
+	s := testStats(db)
 	now := time.Date(2026, 7, 25, 12, 0, 0, 0, time.UTC)
 
 	res, err := s.GlobalTokenStats(context.Background(), GlobalTokenStatsQuery{
@@ -41,7 +41,7 @@ func TestGlobalTokenStatsAggregation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := New(db)
+	s := testStats(db)
 
 	now := time.Date(2026, 7, 25, 12, 0, 0, 0, time.UTC)
 	loc, err := time.LoadLocation("Asia/Shanghai")
@@ -83,7 +83,7 @@ func TestGlobalTokenStatsModelRebucketByDefaultModel(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := New(db)
+	s := testStats(db)
 
 	now := time.Date(2026, 7, 25, 12, 0, 0, 0, time.UTC)
 	loc, err := time.LoadLocation("Asia/Shanghai")
@@ -136,7 +136,7 @@ func TestGlobalTokenStatsModelFilterAfterRebucket(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := New(db)
+	s := testStats(db)
 
 	now := time.Date(2026, 7, 25, 12, 0, 0, 0, time.UTC)
 	loc, err := time.LoadLocation("Asia/Shanghai")
@@ -195,7 +195,7 @@ func TestGlobalTokenStats24hPrevWindowDelta(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := New(db)
+	s := testStats(db)
 	loc, err := time.LoadLocation("Asia/Shanghai")
 	if err != nil {
 		t.Fatal(err)
@@ -249,7 +249,7 @@ func TestGlobalTokenStats24hEmptyWindow(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := New(db)
+	s := testStats(db)
 	now := time.Date(2026, 7, 25, 12, 0, 0, 0, time.UTC)
 	if err := installationtest.SeedProfile(db, "EmptyG24h", ""); err != nil {
 		t.Fatal(err)
@@ -272,7 +272,7 @@ func TestGlobalTokenStatsOmitsWindowDefaultsAll(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := New(db)
+	s := testStats(db)
 	now := time.Date(2026, 7, 25, 12, 0, 0, 0, time.UTC)
 	res, err := s.GlobalTokenStats(context.Background(), GlobalTokenStatsQuery{
 		Timezone: "UTC",
@@ -311,7 +311,7 @@ func TestGlobalTokenStatsRankRowsIncludeTokenParts(t *testing.T) {
 
 	}
 
-	modelRows, _ := buildGlobalModelStats(cur, nil, "", globalTokenStatsTopModels)
+	modelRows, _ := buildGlobalModelStats(cur)
 	assertTokenPartsMatchModelTotals(t, modelRows)
 	if len(modelRows) != 11 || !modelRows[len(modelRows)-1].Other {
 		t.Fatalf("expected model Top10 + other, got %+v", modelRows)

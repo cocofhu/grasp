@@ -1,4 +1,4 @@
-package reporting
+package stats
 
 import (
 	"context"
@@ -7,9 +7,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/cocofhu/grasp/plugins/conversation/api/statstime"
-	pricingconfig "github.com/cocofhu/grasp/plugins/identity/installation/api/pricing"
-	"github.com/cocofhu/grasp/plugins/usage/api/tokens"
+	"github.com/cocofhu/grasp/plugins/usage/api"
+	"github.com/cocofhu/grasp/plugins/usage/api/pricing"
+	"github.com/cocofhu/grasp/plugins/usage/api/statstime"
 )
 
 const (
@@ -110,7 +110,7 @@ type GlobalTokenStatsRange struct {
 
 // GlobalTokenStatsResult is GET /api/stats/token payload.
 type GlobalTokenStatsResult struct {
-	Accounting     TokenAccountingStatus         `json:"accounting"`
+	Accounting     api.AccountingStatus          `json:"accounting"`
 	Window         TokenStatsWindow              `json:"window"`
 	BucketWidth    TokenStatsBucket              `json:"bucketWidth"`
 	Timezone       string                        `json:"timezone"`
@@ -130,20 +130,6 @@ type GlobalTokenStatsResult struct {
 	ModelTrends    []GlobalTokenStatsSeries      `json:"modelTrends"`
 	UnpricedModels []string                      `json:"unpricedModels"`
 	FilterOptions  GlobalTokenStatsFilterOptions `json:"filterOptions"`
-}
-
-type globalTokenUsageRow struct {
-	id        uint
-	ts        time.Time
-	usage     tokens.TokenUsage
-	byModel   tokens.TokenUsageByModel
-	sessionID string
-	source    tokens.TokenLedgerSource
-	status    tokens.TokenLedgerStatus
-	phase     string
-	// cost is filled after model rebucketing; priced=false when unpriced.
-	cost   float64
-	priced bool
 }
 
 type windowSlice struct {
@@ -176,14 +162,7 @@ func (s *Service) GlobalTokenStats(ctx context.Context, q GlobalTokenStatsQuery)
 	}
 	window, bucketWidth, curWin, prevWin := plan.window, plan.bucketWidth, plan.cur, plan.prev
 
-	sourceFilter := GlobalTokenStatsSource(strings.TrimSpace(string(q.Source)))
-	if sourceFilter == GlobalTokenStatsSourceUnset {
-		sourceFilter = GlobalTokenStatsSourceAll
-	}
-	modelFilter := strings.TrimSpace(q.ModelKey)
-
-	pricing := LoadTokenPricing(s.db)
-
+	prices := pricing.Load(s.Pricing)
 	var since *time.Time
 	if prevWin.hasStart {
 		t := prevWin.start
@@ -192,34 +171,24 @@ func (s *Service) GlobalTokenStats(ctx context.Context, q GlobalTokenStatsQuery)
 		t := curWin.start
 		since = &t
 	}
-	rows, err := s.loadLedgerTokenUsageRows(ctx, ledgerRowFilter{since: since})
+	rows, err := s.loadLedgerTokenUsageRows(ctx, q, since, prices)
 	if err != nil {
 		return GlobalTokenStatsResult{}, err
 	}
 
-	unknownAlias := pricingconfig.UnknownModelAlias(s.db)
-
-	modelSeen := map[string]string{}
+	modelSeen := map[string]struct{}{}
 	unpriced := map[string]struct{}{}
-
-	var filtered []globalTokenUsageRow
 	for _, row := range rows {
 		if err := ctx.Err(); err != nil {
 			return GlobalTokenStatsResult{}, ErrTokenStatsTimeout
 		}
-		u, ok := filterGlobalRowUsage(row, q, sourceFilter, modelFilter, unknownAlias)
-		if !ok || u.Total() <= 0 {
-			continue
+		modelSeen[row.ModelKey] = struct{}{}
+		if !row.priced {
+			unpriced[row.ModelKey] = struct{}{}
 		}
-		row.usage = u
-		if row.byModel != nil && modelFilter != "" {
-			narrowGlobalRowByModel(&row, modelFilter, unknownAlias)
-		}
-		priceGlobalRow(&row, pricing, unknownAlias, modelSeen, unpriced)
-		filtered = append(filtered, row)
 	}
 	filterOptions := buildFilterOptions(modelSeen)
-	accounting, err := loadTokenAccountingStatus(ctx, s.db, q, curWin)
+	accounting, err := s.accounting(ctx, q, curWin)
 	if err != nil {
 		return GlobalTokenStatsResult{}, err
 	}
@@ -235,7 +204,7 @@ func (s *Service) GlobalTokenStats(ctx context.Context, q GlobalTokenStatsQuery)
 		BucketWidth:    bucketWidth,
 		Timezone:       tzLabel,
 		Range:          rangeOut,
-		Currency:       pricing.Currency,
+		Currency:       prices.Currency,
 		Empty:          true,
 		Trend:          []TokenStatsTrendBucket{},
 		PrevTrend:      []TokenStatsTrendBucket{},
@@ -249,14 +218,14 @@ func (s *Service) GlobalTokenStats(ctx context.Context, q GlobalTokenStatsQuery)
 		UnpricedModels: []string{},
 		FilterOptions:  filterOptions,
 	}
-	if len(filtered) == 0 {
+	if len(rows) == 0 {
 		return base, nil
 	}
 
-	return summarizeTokenWindows(base, plan, filtered, nowLocal, unknownAlias, unpriced), nil
+	return summarizeTokenWindows(base, plan, rows, nowLocal, unpriced), nil
 }
 
-func summarizeTokenWindows(base GlobalTokenStatsResult, plan globalWindowPlan, filtered []globalTokenUsageRow, nowLocal time.Time, unknownAlias string, unpriced map[string]struct{}) GlobalTokenStatsResult {
+func summarizeTokenWindows(base GlobalTokenStatsResult, plan globalWindowPlan, filtered []pricedEvent, nowLocal time.Time, unpriced map[string]struct{}) GlobalTokenStatsResult {
 	loc := nowLocal.Location()
 	window, bucketWidth, curWin, prevWin := plan.window, plan.bucketWidth, plan.cur, plan.prev
 	curRows := filterRowsByWindow(filtered, curWin, loc)
@@ -267,19 +236,19 @@ func summarizeTokenWindows(base GlobalTokenStatsResult, plan globalWindowPlan, f
 		trendEnd = curWin.end
 	}
 	if len(curRows) == 0 {
-		base.Trend = fillTrendBuckets(trendEnd, curWin, bucketWidth, map[string]*tokenBucketAgg{})
+		base.Trend = bucketsFromAgg(nil, trendEnd, curWin, bucketWidth)
 		return base
 	}
 
-	curAgg := aggregateGlobalRows(curRows, loc, bucketWidth, nowLocal, curWin, unknownAlias)
-	prevAgg := aggregateGlobalRows(prevRows, loc, bucketWidth, nowLocal, prevWin, unknownAlias)
+	curAgg := aggregateGlobalRows(curRows, loc, bucketWidth)
+	prevAgg := aggregateGlobalRows(prevRows, loc, bucketWidth)
 
 	kpi := buildGlobalKPI(curAgg, prevAgg)
 	trend := bucketsFromAgg(curAgg.buckets, trendEnd, curWin, bucketWidth)
 	prevNow := plan.prevEnd
 	prevTrend := bucketsFromAgg(prevAgg.buckets, prevNow, prevWin, bucketWidth)
 
-	modelRank, modelTrends := buildGlobalModelStats(curAgg, prevAgg, unknownAlias, globalTokenStatsTopModels)
+	modelRank, modelTrends := buildGlobalModelStats(curAgg)
 	unpricedList := make([]string, 0, len(unpriced))
 	for k := range unpriced {
 		if _, ok := curAgg.models[k]; ok {
@@ -295,9 +264,9 @@ func summarizeTokenWindows(base GlobalTokenStatsResult, plan globalWindowPlan, f
 	out.PrevTrend = prevTrend
 	out.Composition = curAgg.composition
 	out.ModelRanking = modelRank
-	out.Sources = namedBucketsFromAgg(curAgg.sources, nil)
-	out.Statuses = namedBucketsFromAgg(curAgg.statuses, nil)
-	out.Phases = namedBucketsFromAgg(curAgg.phases, nil)
+	out.Sources = namedBucketsFromAgg(curAgg.sources)
+	out.Statuses = namedBucketsFromAgg(curAgg.statuses)
+	out.Phases = namedBucketsFromAgg(curAgg.phases)
 	out.WeekHour = curAgg.weekHour
 	out.Tree = buildTokenTree(curAgg)
 	out.ModelTrends = modelTrends
@@ -317,7 +286,7 @@ func resolveGlobalWindow(q GlobalTokenStatsQuery, nowLocal time.Time) (globalWin
 	from := strings.TrimSpace(q.From)
 	to := strings.TrimSpace(q.To)
 	gran := TokenStatsBucket(strings.TrimSpace(string(q.Granularity)))
-	if gran != TokenStatsBucketUnset && gran != TokenStatsBucketHour && gran != TokenStatsBucketDay && gran != TokenStatsBucketWeek {
+	if gran != tokenStatsBucketUnset && gran != TokenStatsBucketHour && gran != TokenStatsBucketDay && gran != TokenStatsBucketWeek {
 		return globalWindowPlan{}, ErrInvalidTokenStatsWindow
 	}
 	loc := nowLocal.Location()
@@ -359,7 +328,7 @@ func resolveGlobalWindow(q GlobalTokenStatsQuery, nowLocal time.Time) (globalWin
 	}
 
 	window := TokenStatsWindow(strings.TrimSpace(string(q.Window)))
-	if window == TokenStatsWindowUnset {
+	if window == tokenStatsWindowUnset {
 		window = TokenStatsWindowAll
 	}
 	spec, err := parseTokenStatsWindow(window)
@@ -385,7 +354,7 @@ func resolveGlobalWindow(q GlobalTokenStatsQuery, nowLocal time.Time) (globalWin
 // applyGranularity honours an explicit granularity unless it would explode the
 // bucket count (hour over an unbounded or > 14 day span falls back).
 func applyGranularity(def, gran TokenStatsBucket, span time.Duration, bounded bool) TokenStatsBucket {
-	if gran == TokenStatsBucketUnset {
+	if gran == tokenStatsBucketUnset {
 		return def
 	}
 	if gran == TokenStatsBucketHour && (!bounded || span > tokenStatsMaxHourSpan) {
@@ -423,78 +392,13 @@ func buildPrevWindowSlice(cur windowSlice, spec tokenStatsWindowSpec) windowSlic
 	return windowSlice{start: prevStart, end: prevEnd, hasStart: true}
 }
 
-func globalModelFilterUsage(row globalTokenUsageRow, modelKey string, unknownAlias string) (tokens.TokenUsage, bool) {
-	if row.byModel == nil {
-		return tokens.TokenUsage{}, false
-	}
-	var usage tokens.TokenUsage
-	matched := false
-	if b, ok := row.byModel[modelKey]; ok {
-		usage.InputTokens += b.InputTokens
-		usage.OutputTokens += b.OutputTokens
-		usage.CacheReadTokens += b.CacheReadTokens
-		usage.CacheWriteTokens += b.CacheWriteTokens
-		matched = true
-	}
-	if b, ok := row.byModel[tokens.TokenUsageModelUnknown]; ok && modelKey != tokens.TokenUsageModelUnknown {
-		if rebucketGlobalModelKey(tokens.TokenUsageModelUnknown, unknownAlias) == modelKey {
-			usage.InputTokens += b.InputTokens
-			usage.OutputTokens += b.OutputTokens
-			usage.CacheReadTokens += b.CacheReadTokens
-			usage.CacheWriteTokens += b.CacheWriteTokens
-			matched = true
-		}
-	}
-	if !matched {
-		return tokens.TokenUsage{}, false
-	}
-	return usage, true
-}
-
-func narrowGlobalRowByModel(row *globalTokenUsageRow, modelKey string, unknownAlias string) {
-	u, ok := globalModelFilterUsage(*row, modelKey, unknownAlias)
-	if !ok {
-		return
-	}
-	var merged tokens.ModelTokenUsage
-	if b, ok := row.byModel[modelKey]; ok {
-		merged = b
-	} else if b, ok := row.byModel[tokens.TokenUsageModelUnknown]; ok {
-		merged = b
-	}
-	merged.InputTokens = u.InputTokens
-	merged.OutputTokens = u.OutputTokens
-	merged.CacheReadTokens = u.CacheReadTokens
-	merged.CacheWriteTokens = u.CacheWriteTokens
-	row.byModel = tokens.TokenUsageByModel{modelKey: merged}
-}
-
-func filterGlobalRowUsage(row globalTokenUsageRow, q GlobalTokenStatsQuery, source GlobalTokenStatsSource, modelKey, unknownAlias string) (tokens.TokenUsage, bool) {
-	if source != GlobalTokenStatsSourceAll && row.source != tokens.TokenLedgerSource(source) {
-		return tokens.TokenUsage{}, false
-	}
-	if st := strings.TrimSpace(q.Status); st != "" && row.status != tokens.TokenLedgerStatus(st) {
-		return tokens.TokenUsage{}, false
-	}
-	if ph := strings.TrimSpace(q.Phase); ph != "" && orDefault(row.phase, string(tokens.TokenLedgerPhaseChat)) != ph {
-		return tokens.TokenUsage{}, false
-	}
-	if rid := strings.TrimSpace(q.SessionID); rid != "" && row.sessionID != rid {
-		return tokens.TokenUsage{}, false
-	}
-	if modelKey != "" {
-		return globalModelFilterUsage(row, modelKey, unknownAlias)
-	}
-	return row.usage, true
-}
-
-func filterRowsByWindow(rows []globalTokenUsageRow, win windowSlice, loc *time.Location) []globalTokenUsageRow {
+func filterRowsByWindow(rows []pricedEvent, win windowSlice, loc *time.Location) []pricedEvent {
 	if !win.hasStart {
 		return rows
 	}
-	out := make([]globalTokenUsageRow, 0, len(rows))
+	out := make([]pricedEvent, 0, len(rows))
 	for _, row := range rows {
-		local := row.ts.In(loc)
+		local := row.CreatedAt.In(loc)
 		if local.Before(win.start) || local.After(win.end) {
 			continue
 		}
@@ -535,7 +439,7 @@ type namedAgg struct {
 	count                                int
 }
 
-func (n *namedAgg) add(u tokens.TokenUsage, cost float64) {
+func (n *namedAgg) add(u api.Event, cost float64) {
 	n.total += u.Total()
 	n.input += u.InputTokens
 	n.output += u.OutputTokens
@@ -568,18 +472,6 @@ func (t *treeAgg) child(key, name, kind string) *treeAgg {
 	return c
 }
 
-// rebucketGlobalModelKey merges unknown usage into the configured default model.
-func rebucketGlobalModelKey(mk string, unknownAlias string) string {
-	if mk != tokens.TokenUsageModelUnknown {
-		return mk
-	}
-	alias := strings.TrimSpace(unknownAlias)
-	if pricingconfig.IsConfiguredUnknownAlias(alias) {
-		return alias
-	}
-	return mk
-}
-
 func emptyWeekHour() [][]int64 {
 	out := make([][]int64, 7)
 	for i := range out {
@@ -593,7 +485,7 @@ func isoWeekday(t time.Time) int {
 	return (int(t.Weekday()) + 6) % 7
 }
 
-func aggregateGlobalRows(rows []globalTokenUsageRow, loc *time.Location, bucketWidth TokenStatsBucket, nowLocal time.Time, win windowSlice, unknownAlias string) *globalAgg {
+func aggregateGlobalRows(rows []pricedEvent, loc *time.Location, bucketWidth TokenStatsBucket) *globalAgg {
 	agg := &globalAgg{
 		buckets:      map[string]*tokenBucketAgg{},
 		models:       map[string]*tokenModelAgg{},
@@ -607,11 +499,8 @@ func aggregateGlobalRows(rows []globalTokenUsageRow, loc *time.Location, bucketW
 		tree:         &treeAgg{},
 	}
 	for _, row := range rows {
-		local := row.ts.In(loc)
-		if win.hasStart && (local.Before(win.start) || local.After(win.end)) {
-			continue
-		}
-		total := row.usage.Total()
+		local := row.CreatedAt.In(loc)
+		total := row.Total()
 		agg.events++
 		key := bucketKey(local, bucketWidth)
 		b := agg.buckets[key]
@@ -619,18 +508,18 @@ func aggregateGlobalRows(rows []globalTokenUsageRow, loc *time.Location, bucketW
 			b = &tokenBucketAgg{}
 			agg.buckets[key] = b
 		}
-		addUsageToBucket(b, row.usage)
+		addUsageToBucket(b, row.Event)
 		b.cost += row.cost
-		if isFailedStatus(row.status) {
+		if isFailedStatus(row.Status) {
 			b.failed += total
 			agg.failedTot += total
 		}
 		agg.weekHour[isoWeekday(local)][local.Hour()] += total
 
-		agg.composition.InputTokens += row.usage.InputTokens
-		agg.composition.OutputTokens += row.usage.OutputTokens
-		agg.composition.CacheReadTokens += row.usage.CacheReadTokens
-		agg.composition.CacheWriteTokens += row.usage.CacheWriteTokens
+		agg.composition.InputTokens += row.InputTokens
+		agg.composition.OutputTokens += row.OutputTokens
+		agg.composition.CacheReadTokens += row.CacheReadTokens
+		agg.composition.CacheWriteTokens += row.CacheWriteTokens
 		agg.composition.Total += total
 		agg.cost += row.cost
 		if !row.priced {
@@ -638,60 +527,39 @@ func aggregateGlobalRows(rows []globalTokenUsageRow, loc *time.Location, bucketW
 		}
 
 		agg.conversationTot += total
-		if row.sessionID != "" {
-			agg.sessionSet[row.sessionID] = struct{}{}
+		if row.SessionID != "" {
+			agg.sessionSet[row.SessionID] = struct{}{}
 		}
 
-		namedAddTo(agg.sources, orDefault(string(row.source), string(tokens.TokenLedgerSourceConversation)), row)
-		namedAddTo(agg.statuses, orDefault(string(row.status), string(tokens.TokenLedgerStatusOK)), row)
-		namedAddTo(agg.phases, orDefault(row.phase, string(tokens.TokenLedgerPhaseChat)), row)
+		namedAddTo(agg.sources, string(row.Source), row)
+		namedAddTo(agg.statuses, string(row.Status), row)
+		namedAddTo(agg.phases, orDefault(string(row.Phase), string(api.PhaseChat)), row)
 
 		addTreeRow(agg.tree, row)
 
-		agg.addModelUsage(row, key, unknownAlias)
+		agg.addModelUsage(row, key)
 	}
 	return agg
 }
 
-func (agg *globalAgg) addModelUsage(row globalTokenUsageRow, key, unknownAlias string) {
-	for mk, bu := range row.byModel {
-		tot := bu.Total()
-		if tot <= 0 {
-			continue
-		}
-		targetKey := rebucketGlobalModelKey(mk, unknownAlias)
-		ma := agg.models[targetKey]
-		if ma == nil {
-			ma = &tokenModelAgg{}
-			agg.models[targetKey] = ma
-		}
-		ma.total += tot
-		if bu.Filled {
-			ma.filled = true
-		}
-		if bu.Source != tokens.TokenUsageSourceUnset {
-			ma.source = string(bu.Source)
-		}
-		if row.usage.Total() > 0 {
-			agg.modelCost[targetKey] += row.cost * float64(tot) / float64(row.usage.Total())
-		}
-
-		mb := agg.modelBuckets[targetKey]
-		if mb == nil {
-			mb = map[string]*tokenBucketAgg{}
-			agg.modelBuckets[targetKey] = mb
-		}
-		mbk := mb[key]
-		if mbk == nil {
-			mbk = &tokenBucketAgg{}
-			mb[key] = mbk
-		}
-		mbk.input += bu.InputTokens
-		mbk.output += bu.OutputTokens
-		mbk.cacheRead += bu.CacheReadTokens
-		mbk.cacheWrite += bu.CacheWriteTokens
-		mbk.conversation += tot
+func (agg *globalAgg) addModelUsage(row pricedEvent, key string) {
+	model := agg.models[row.ModelKey]
+	if model == nil {
+		model = &tokenModelAgg{}
+		agg.models[row.ModelKey] = model
+		agg.modelBuckets[row.ModelKey] = map[string]*tokenBucketAgg{}
 	}
+	model.total += row.Total()
+	model.filled = model.filled || row.ModelFilled
+	if row.ModelSource != api.ModelSourceUnset {
+		model.source = string(row.ModelSource)
+	}
+	agg.modelCost[row.ModelKey] += row.cost
+	buckets := agg.modelBuckets[row.ModelKey]
+	if buckets[key] == nil {
+		buckets[key] = &tokenBucketAgg{}
+	}
+	addUsageToBucket(buckets[key], row.Event)
 }
 
 func orDefault(v, def string) string {
@@ -701,26 +569,26 @@ func orDefault(v, def string) string {
 	return v
 }
 
-func isFailedStatus(s tokens.TokenLedgerStatus) bool {
-	return s == tokens.TokenLedgerStatusFailed || s == tokens.TokenLedgerStatusCancelled
+func isFailedStatus(s api.Status) bool {
+	return s == api.StatusFailed || s == api.StatusCancelled
 }
 
-func namedAddTo(m map[string]*namedAgg, key string, row globalTokenUsageRow) {
+func namedAddTo(m map[string]*namedAgg, key string, row pricedEvent) {
 	n := m[key]
 	if n == nil {
 		n = &namedAgg{}
 		m[key] = n
 	}
-	n.add(row.usage, row.cost)
+	n.add(row.Event, row.cost)
 }
 
-func addTreeRow(p *treeAgg, row globalTokenUsageRow) {
-	total := row.usage.Total()
+func addTreeRow(p *treeAgg, row pricedEvent) {
+	total := row.Total()
 	mid := p.child("_conversation", "Conversation", "conversation")
 	mid.total += total
 	mid.cost += row.cost
-	if row.sessionID != "" {
-		session := mid.child(row.sessionID, row.sessionID, "session")
+	if row.SessionID != "" {
+		session := mid.child(row.SessionID, row.SessionID, "session")
 		session.total += total
 		session.cost += row.cost
 	}
@@ -748,15 +616,11 @@ func buildTokenTree(cur *globalAgg) []GlobalTokenStatsTreeNode {
 	return root.Children
 }
 
-func namedBucketsFromAgg(m map[string]*namedAgg, names map[string]string) []GlobalTokenStatsNamedBucket {
+func namedBucketsFromAgg(m map[string]*namedAgg) []GlobalTokenStatsNamedBucket {
 	out := make([]GlobalTokenStatsNamedBucket, 0, len(m))
 	for k, a := range m {
-		name := k
-		if names != nil && names[k] != "" {
-			name = names[k]
-		}
 		out = append(out, GlobalTokenStatsNamedBucket{
-			Key: k, Name: name, Total: a.total,
+			Key: k, Name: k, Total: a.total,
 			InputTokens: a.input, OutputTokens: a.output,
 			CacheReadTokens: a.cacheRead, CacheWriteTokens: a.cacheWrite,
 			Cost: a.cost, Count: a.count,
@@ -771,7 +635,7 @@ func namedBucketsFromAgg(m map[string]*namedAgg, names map[string]string) []Glob
 	return out
 }
 
-func addUsageToBucket(b *tokenBucketAgg, u tokens.TokenUsage) {
+func addUsageToBucket(b *tokenBucketAgg, u api.Event) {
 	b.input += u.InputTokens
 	b.output += u.OutputTokens
 	b.cacheRead += u.CacheReadTokens
@@ -811,10 +675,6 @@ func bucketsFromAgg(buckets map[string]*tokenBucketAgg, nowLocal time.Time, win 
 		})
 	}
 	return out
-}
-
-func fillTrendBuckets(nowLocal time.Time, win windowSlice, bucketWidth TokenStatsBucket, buckets map[string]*tokenBucketAgg) []TokenStatsTrendBucket {
-	return bucketsFromAgg(buckets, nowLocal, win, bucketWidth)
 }
 
 func buildGlobalKPI(cur, prev *globalAgg) GlobalTokenStatsKPI {
@@ -872,7 +732,7 @@ func trendFromBuckets(buckets map[string]*tokenBucketAgg) []TokenStatsTrendBucke
 	return out
 }
 
-func buildGlobalModelStats(cur, prev *globalAgg, unknownAlias string, topN int) ([]TokenStatsModel, []GlobalTokenStatsSeries) {
+func buildGlobalModelStats(cur *globalAgg) ([]TokenStatsModel, []GlobalTokenStatsSeries) {
 	_, ranking := buildModelStats(cur.models, "")
 	topKeys := make(map[string]struct{}, len(ranking))
 	for i := range ranking {
@@ -896,22 +756,13 @@ func buildGlobalModelStats(cur, prev *globalAgg, unknownAlias string, topN int) 
 			ranking[i].Cost += cur.modelCost[key]
 		}
 	}
-	series := make([]GlobalTokenStatsSeries, 0, topN)
-	for i, m := range ranking {
+	series := make([]GlobalTokenStatsSeries, 0, len(ranking))
+	for _, m := range ranking {
 		if m.Other {
 			continue
 		}
-		if i >= topN {
-			break
-		}
-		name := m.Name
-		if m.Unknown {
-			if pricingconfig.IsConfiguredUnknownAlias(unknownAlias) {
-				name = unknownAlias
-			}
-		}
 		series = append(series, GlobalTokenStatsSeries{
-			Key: m.ModelKey, Name: name,
+			Key: m.ModelKey, Name: m.Name,
 			Trend: trendFromBuckets(cur.modelBuckets[m.ModelKey]),
 		})
 	}
@@ -930,43 +781,11 @@ func addModelBucketParts(row *TokenStatsModel, buckets map[string]*tokenBucketAg
 	}
 }
 
-func buildFilterOptions(models map[string]string) GlobalTokenStatsFilterOptions {
-	return GlobalTokenStatsFilterOptions{
-		Models: sortOptions(optionsFromMap(models)),
+func buildFilterOptions(models map[string]struct{}) GlobalTokenStatsFilterOptions {
+	options := make([]GlobalTokenStatsFilterOption, 0, len(models))
+	for key := range models {
+		options = append(options, GlobalTokenStatsFilterOption{Key: key, Name: key})
 	}
-}
-
-func optionsFromMap(m map[string]string) []GlobalTokenStatsFilterOption {
-	out := make([]GlobalTokenStatsFilterOption, 0, len(m))
-	for k, n := range m {
-		out = append(out, GlobalTokenStatsFilterOption{Key: k, Name: orDefault(n, k)})
-	}
-	return out
-}
-
-func sortOptions(list []GlobalTokenStatsFilterOption) []GlobalTokenStatsFilterOption {
-	sort.Slice(list, func(i, j int) bool {
-		if list[i].Name != list[j].Name {
-			return list[i].Name < list[j].Name
-		}
-		return list[i].Key < list[j].Key
-	})
-	return list
-}
-
-func priceGlobalRow(row *globalTokenUsageRow, pricing TokenPricing, unknownAlias string, modelSeen map[string]string, unpriced map[string]struct{}) {
-	row.cost, row.priced = 0, true
-	for mk, b := range row.byModel {
-		effective := rebucketGlobalModelKey(mk, unknownAlias)
-		if mk != "" {
-			modelSeen[effective] = effective
-		}
-		c, ok := pricing.Cost(effective, b.AsTokenUsage())
-		if !ok {
-			row.priced = false
-			unpriced[effective] = struct{}{}
-			continue
-		}
-		row.cost += c
-	}
+	sort.Slice(options, func(i, j int) bool { return options[i].Key < options[j].Key })
+	return GlobalTokenStatsFilterOptions{Models: options}
 }

@@ -5,9 +5,9 @@ import (
 	"context"
 	"time"
 
-	"github.com/cocofhu/grasp/plugins/conversation/api/statstime"
 	"github.com/cocofhu/grasp/plugins/conversation/platformstatus/api"
 	ledgerapi "github.com/cocofhu/grasp/plugins/usage/api"
+	"github.com/cocofhu/grasp/plugins/usage/api/statstime"
 )
 
 const platformStatusTimeout = 15 * time.Second

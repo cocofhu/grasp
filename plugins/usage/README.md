@@ -1,6 +1,6 @@
-# Token 用量账本与恢复
+# Token 用量账本、统计与计价
 
-[Usage](plugin.yaml) 是所有产品的必需插件，独占 [用量事件和报告收据](schema/schema.go) 两张表。实时执行和断线恢复都需要结算同一次操作，漏掉任一入口会让已完成的调用少计用量。[统计和定价路由](../conversation/plugin.yaml) 仍由 Conversation 提供，账户认证由 [Identity](../identity/README.md) 处理。
+[Usage](plugin.yaml) 是所有产品的必需插件，独占 [用量事件和报告收据](schema/schema.go) 两张表。实时执行和断线恢复都需要结算同一次操作，漏掉任一入口会让已完成的调用少计用量。[用量路由](routes/routes.go) 提供统计、明细和模型价格，账户认证由 [Identity](../identity/README.md) 处理。
 
 ## 写入和启动
 
@@ -10,6 +10,12 @@
 
 安装信息和会话报表通过[查询接口](api/queries/reader.go)读取用量。需要一致快照的调用方传入已有事务。
 
+## 查询与计价
+
+登录用户可读取 [统计、明细和价格表](openapi/paths/tokenledger.yaml)。管理员通过 `PUT /api/stats/token/pricing` 替换整张价格表。路由装配时，Usage 提供账本读接口，Identity 提供[价格设置和未知模型别名](../identity/installation/api/pricing/settings.go)。Usage 校验价格，以每百万 Token 为单位，分别计算输入、输出、缓存读写费用。改价后，历史用量按新表估算，未定价用量仍计入总量。
+
+[统计和明细](api/stats/token_ledger_rows.go) 共用模型筛选和计价规则。[会话用量](api/stats/conversation_task_info.go) 在 Agent Loop 校验归属后使用同一份价格表。[平台状态](../conversation/platformstatus/MODULE.md) 由 Conversation 单独读取。
+
 ## 验证
 
 在仓库根目录运行以下命令。第二项从空库启动，在对象写入后、收据插入前中断子进程。第一次重启补记报告，第二次重启重放同一对象并核对收据数、事件 ID 和用量。
@@ -17,4 +23,5 @@
 ```bash
 go test ./plugins/usage/... -count=1
 go test ./cmd/grasp -run '^TestCompiledUsageReplay$' -count=1 -v
+go test ./plugins/http/handlers -run 'TestUsageStatsAcrossLocalMidnight|TestPlatformStatusIndependentOfReporting' -count=1
 ```

@@ -12,7 +12,6 @@ import (
 	turnqueue "github.com/cocofhu/grasp/plugins/conversation/queue"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api"
 	records "github.com/cocofhu/grasp/plugins/conversation/records/api/storage"
-	"github.com/cocofhu/grasp/plugins/conversation/reporting"
 	ledgerqueries "github.com/cocofhu/grasp/plugins/usage/api/queries"
 )
 
@@ -24,7 +23,6 @@ type Inputs struct {
 }
 
 type Outputs struct {
-	Reporting           *reporting.Service `cap:"conversation.reporting"`
 	PlatformStatus      statusapi.Reader
 	Queues              *turnqueue.PendingStore
 	ExecutionRecords    *turnqueue.ExecutionRecords
@@ -43,7 +41,6 @@ func Register(_ registry.Env, in Inputs) (Outputs, error) {
 	}
 	db := in.Storage.Database()
 	return Outputs{
-		Reporting:        reporting.New(db),
 		PlatformStatus:   platformstatus.New(ledgerqueries.ReaderFor(db), records.PlatformCounter(s.Records, s.Queues.StartedSessionIDs)),
 		Queues:           s.Queues,
 		ExecutionRecords: turnqueue.NewExecutionRecords(db),

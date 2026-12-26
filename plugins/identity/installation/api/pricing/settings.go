@@ -1,4 +1,4 @@
-// Package pricing exposes the installation settings consumed by reporting.
+// Package pricing provides access to the installation's stored price table and model alias.
 package pricing
 
 import (
@@ -9,14 +9,20 @@ import (
 	"github.com/cocofhu/grasp/plugins/identity/installation/internal/store"
 )
 
-func UnknownModelAlias(db *gorm.DB) string {
-	row, err := store.New(db).ReadInstallation()
+type Settings struct{ store store.Store }
+
+func New(db *gorm.DB) *Settings { return &Settings{store: store.New(db)} }
+
+func (s *Settings) UnknownModelAlias() string {
+	row, err := s.store.ReadInstallation()
 	if err != nil {
-		return ResolveUnknownModelDisplayName("")
+		return ""
 	}
-	return ResolveUnknownModelDisplayName(row.UnknownModelDisplayName)
+	return row.UnknownModelDisplayName
 }
-func Read(db *gorm.DB) (string, time.Time, bool) { return store.New(db).ReadTokenPricingSetting() }
-func Save(db *gorm.DB, value string) error {
-	return store.New(db).SaveSetting(store.TokenPricingSettingKey, value)
+
+func (s *Settings) Read() (string, time.Time, bool) { return s.store.ReadTokenPricingSetting() }
+
+func (s *Settings) Save(value string) error {
+	return s.store.SaveSetting(store.TokenPricingSettingKey, value)
 }

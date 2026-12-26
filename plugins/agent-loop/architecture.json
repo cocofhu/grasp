@@ -55,7 +55,7 @@
         "history",
         "modelconfig",
         "repositories",
-        "reporting",
+        "installation",
         "runtime",
         "sandbox",
         "sandboxops",

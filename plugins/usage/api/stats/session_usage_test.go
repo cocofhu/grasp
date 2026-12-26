@@ -1,4 +1,4 @@
-package reporting
+package stats
 
 import (
 	"context"
@@ -8,14 +8,19 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/databasetest"
-	"github.com/cocofhu/grasp/plugins/conversation/api/statstime"
+	pricingconfig "github.com/cocofhu/grasp/plugins/identity/installation/api/pricing"
+	"github.com/cocofhu/grasp/plugins/usage/api/pricing"
+	"github.com/cocofhu/grasp/plugins/usage/api/queries"
+	"github.com/cocofhu/grasp/plugins/usage/api/statstime"
 	"github.com/cocofhu/grasp/plugins/usage/api/tokens"
 	"github.com/cocofhu/grasp/plugins/usage/ledgertest"
 )
 
 func TestReadConversationTaskTotalsAcrossResidentsExcludeSiblingConversations(t *testing.T) {
 	db := databasetest.TemporarySQLite(t)
-	if _, err := New(db).SaveTokenPricing(TokenPricing{Currency: "USD", Models: map[string]TokenModelPrice{"priced": {Input: 2, CacheWrite: 4}}}); err != nil {
+	settings := pricingconfig.New(db)
+	ledger := queries.ReaderFor(db)
+	if _, err := pricing.Save(settings, pricing.Table{Currency: "USD", Models: map[string]pricing.ModelPrice{"priced": {Input: 2, CacheWrite: 4}}}); err != nil {
 		t.Fatal(err)
 	}
 	seedLedger(t, db,
@@ -24,7 +29,7 @@ func TestReadConversationTaskTotalsAcrossResidentsExcludeSiblingConversations(t 
 		ledgertest.Event{SessionID: "chat", SandboxID: 15, Source: "conversation", Status: "failed", Phase: "chat", ModelKey: "unknown", OutputTokens: 50},
 		ledgertest.Event{SessionID: "other", SandboxID: 15, Source: "conversation", Status: "ok", Phase: "chat", ModelKey: "priced", CacheWriteTokens: 200_000},
 	)
-	info, err := ReadConversationTask(t.Context(), db, "chat", "owner")
+	info, err := ReadConversationTask(t.Context(), ledger, settings, "chat")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -38,13 +43,13 @@ func TestReadConversationTaskTotalsAcrossResidentsExcludeSiblingConversations(t 
 	if bucket := u.ByModel[tokens.TokenUsageModelUnknown]; bucket.Source != tokens.TokenUsageSourceUnknown || bucket.OutputTokens != 50 {
 		t.Errorf("unknown attribution: %+v", bucket)
 	}
-	empty, err := ReadConversationTask(t.Context(), db, "empty", "owner")
+	empty, err := ReadConversationTask(t.Context(), ledger, settings, "empty")
 	if err != nil || empty.Usage.Reported || empty.Usage.Cost != nil {
 		t.Fatalf("empty session: %+v %v", empty, err)
 	}
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
-	if _, err := ReadConversationTask(ctx, db, "chat", "owner"); !errors.Is(err, context.Canceled) {
+	if _, err := ReadConversationTask(ctx, ledger, settings, "chat"); !errors.Is(err, context.Canceled) {
 		t.Errorf("canceled read: %v", err)
 	}
 }

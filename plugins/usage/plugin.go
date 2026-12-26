@@ -8,6 +8,7 @@ import (
 
 	"github.com/cocofhu/grasp/kernel/registry"
 	"github.com/cocofhu/grasp/plugins/storage/objectstore"
+	"github.com/cocofhu/grasp/plugins/usage/api/queries"
 	"github.com/cocofhu/grasp/plugins/usage/api/usageinput"
 )
 
@@ -18,6 +19,7 @@ type Inputs struct {
 
 type Outputs struct {
 	Reporter usageinput.Reporter
+	Ledger   *queries.Reader `cap:"usage.ledger"`
 }
 
 func Register(env registry.Env, in Inputs) (Outputs, error) {
@@ -29,5 +31,5 @@ func Register(env registry.Env, in Inputs) (Outputs, error) {
 		ledger.Stop()
 		return nil
 	})
-	return Outputs{Reporter: ledger}, nil
+	return Outputs{Reporter: ledger, Ledger: queries.ReaderFor(in.DB)}, nil
 }

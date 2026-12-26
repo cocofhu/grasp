@@ -23,7 +23,6 @@ func TestReportingReadHTTPContract(t *testing.T) {
 	wire.request("stats_range_invalid", http.MethodGet, stats+"?from=invalid", nil, http.StatusBadRequest)
 	wire.request("events_offset_invalid", http.MethodGet, events+"?utcOffsetMinutes=invalid", nil, http.StatusBadRequest)
 
-	hn.h.Reporting = nil
 	hn.r = router.RouteInputs{}.Router(hn.h, nil)
 	wire.request("unavailable_platform", http.MethodGet, platform, nil, http.StatusInternalServerError)
 	wire.request("unavailable_stats", http.MethodGet, stats, nil, http.StatusInternalServerError)
