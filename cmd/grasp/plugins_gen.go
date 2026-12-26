@@ -115,6 +115,9 @@ func loadRuntime(host *registry.Host, boot config.Bootstrap, out services) (runt
 		if result.AgentLoop.SessionSource == nil {
 			return fmt.Errorf("agent-loop.Outputs.SessionSource is nil")
 		}
+		if result.AgentLoop.LookupAttached == nil {
+			return fmt.Errorf("agent-loop.Outputs.LookupAttached is nil")
+		}
 		if result.AgentLoop.GetHistory == nil {
 			return fmt.Errorf("agent-loop.Outputs.GetHistory is nil")
 		}
@@ -222,8 +225,9 @@ func loadFeatures(host *registry.Host, boot config.Bootstrap, out services, resu
 			return fmt.Errorf("artifact.Outputs.Provider is nil")
 		}
 		feature_referenceIn := feature_reference.Inputs{
-			Repositories: out.Projects.Repositories,
-			Project:      result.AgentLoop.Project,
+			Repositories:   out.Projects.Repositories,
+			Project:        result.AgentLoop.Project,
+			LookupAttached: result.AgentLoop.LookupAttached,
 		}
 		part_reference_0_conversationItems, err := part_reference_0_conversation.Install(part_reference_0_conversation.Inputs{
 			DB:      out.Storage.DB,
@@ -254,6 +258,9 @@ func loadFeatures(host *registry.Host, boot config.Bootstrap, out services, resu
 		}
 		if registry.IsNil(feature_referenceOut.Search) {
 			return fmt.Errorf("reference.Outputs.Search is nil")
+		}
+		if registry.IsNil(feature_referenceOut.Reader) {
+			return fmt.Errorf("reference.Outputs.Reader is nil")
 		}
 		if registry.IsNil(feature_referenceOut.References) {
 			return fmt.Errorf("reference.Outputs.References is nil")
@@ -304,7 +311,6 @@ func loadFeatures(host *registry.Host, boot config.Bootstrap, out services, resu
 		}
 		if err := result.Http.Connect(pluginHttp.Bindings{
 			VNCPreview: feature_desktop_browserOut.Browser,
-			Search:     feature_referenceOut.Search,
 			Artifacts:  feature_artifactOut.Service,
 		}); err != nil {
 			return fmt.Errorf("connect http: %w", err)
@@ -313,6 +319,7 @@ func loadFeatures(host *registry.Host, boot config.Bootstrap, out services, resu
 		tools.Conversation.GetHistory = result.AgentLoop.GetHistory
 		tools.Artifact.Store = feature_artifactOut.Service
 		tools.Artifact.Files = feature_artifactOut.Delivery
+		tools.Reference.Reader = feature_referenceOut.Reader
 		tools.Reference.ReadHelp = feature_referenceOut.ReadHelp
 		if err := result.Mcp.Host.InstallTools(tools); err != nil {
 			return err
@@ -327,6 +334,8 @@ func loadFeatures(host *registry.Host, boot config.Bootstrap, out services, resu
 		routes.Conversation.PlatformStatus = out.Conversation.PlatformStatus
 		routes.Artifact.Service = feature_artifactOut.Service
 		routes.Artifact.MCP = result.Mcp.Host
+		routes.Reference.Search = feature_referenceOut.Search
+		routes.Reference.Reader = feature_referenceOut.Reader
 		routes.Reference.MCP = result.Mcp.Host
 		routes.Reference.Downloads = feature_artifactOut.Downloads
 		routes.WorkspaceChanges.Project = result.AgentLoop.Project

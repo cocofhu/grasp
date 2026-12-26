@@ -10,7 +10,6 @@ import (
 	"github.com/gin-gonic/gin"
 
 	apperr "github.com/cocofhu/grasp/kernel/errors"
-	"github.com/cocofhu/grasp/kernel/i18n"
 	recordsapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/attachments"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/chatref"
@@ -20,12 +19,14 @@ import (
 )
 
 type Handlers interface {
-	ResolveReferenceSearch(*gin.Context) (string, chatref.ReferenceSearcher, func(*gin.Context, error))
+	ConversationUser() func(*gin.Context) (string, bool)
 	BearerToken(*gin.Context) string
 	APIErrorWriter() func(*gin.Context, error)
 }
 
 type Inputs struct {
+	Search    chatref.ReferenceSearcher
+	Reader    chatref.AttachedReader `cap:"reference.reader"`
 	MCP       *mcp.Host
 	Downloads interface {
 		Download(*gin.Context, attachments.FileRef) error
@@ -33,8 +34,8 @@ type Inputs struct {
 }
 
 func Mount(g mount.Groups, h Handlers, in Inputs) {
-	session := search(h, false)
-	g.API.GET("/conversations/references/search", search(h, true))
+	session := search(h, in.Search, false)
+	g.API.GET("/conversations/references/search", search(h, in.Search, true))
 	g.Conversation.GET("/references/search", session)
 	g.Embed.GET("/references/search", session)
 	if g.HasPart("artifact") {
@@ -49,17 +50,17 @@ func download(h Handlers, in Inputs) gin.HandlerFunc {
 	missing := apperr.New(http.StatusNotFound, referencecodes.ReferenceArtifactNotFound, "artifact reference not found", nil)
 	unavailable := apperr.New(http.StatusServiceUnavailable, apperr.APIServiceUnavailable, "artifact reference service unavailable", nil)
 	return func(c *gin.Context) {
-		if in.MCP == nil || in.Downloads == nil {
+		if in.MCP == nil || in.Reader == nil || in.Downloads == nil {
 			writeError(c, unavailable)
 			return
 		}
-		ctx := c.Request.Context()
-		ref, err := in.MCP.LookupAttached(ctx, c.Param("sessionId"), h.BearerToken(c), c.Param("refId"))
-		if errors.Is(err, mcp.ErrUnauthorized) {
+		id, token := c.Param("sessionId"), h.BearerToken(c)
+		if !in.MCP.ActiveCaps(id).HasTool("read_reference") || in.MCP.RequireSession(id, token) != nil {
 			writeError(c, unauthorized)
 			return
 		}
-		if errors.Is(err, recordsapi.ErrReferenceTargetNotFound) {
+		file, err := in.Reader.AttachedFile(c.Request.Context(), id, c.Param("refId"))
+		if errors.Is(err, recordsapi.ErrReferenceTargetNotFound) || errors.Is(err, attachments.ErrReferenceNotFound) {
 			writeError(c, missing)
 			return
 		}
@@ -67,22 +68,22 @@ func download(h Handlers, in Inputs) gin.HandlerFunc {
 			writeError(c, unavailable)
 			return
 		}
-		rev, err := chatref.ArtifactRevision(i18n.EN, ref.Reference)
-		if err != nil {
-			writeError(c, missing)
-			return
-		}
-		if err := in.Downloads.Download(c, attachments.FileRef{ID: ref.Target, Revision: rev}); err != nil {
+		if err := in.Downloads.Download(c, file); err != nil {
 			writeError(c, err)
 		}
 	}
 }
 
 // Resolve the user before interpreting a session or repository selection.
-func search(h Handlers, launch bool) gin.HandlerFunc {
+func search(h Handlers, reader chatref.ReferenceSearcher, launch bool) gin.HandlerFunc {
+	userOf, fail := h.ConversationUser(), h.APIErrorWriter()
 	return func(c *gin.Context) {
-		user, reader, fail := h.ResolveReferenceSearch(c)
+		user, ok := userOf(c)
+		if !ok {
+			return
+		}
 		if reader == nil {
+			fail(c, apperr.New(http.StatusServiceUnavailable, apperr.APIServiceUnavailable, "reference search unavailable", nil))
 			return
 		}
 		ctx := c.Request.Context()

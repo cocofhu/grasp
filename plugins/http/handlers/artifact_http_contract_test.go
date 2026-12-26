@@ -1,7 +1,6 @@
 package handlers_test
 
 import (
-	"context"
 	"crypto/sha256"
 	"encoding/json"
 	"fmt"
@@ -16,10 +15,11 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/plugintest"
-	"github.com/cocofhu/grasp/kernel/i18n"
+	"github.com/cocofhu/grasp/plugins/agent/api/grants"
 	artifactschema "github.com/cocofhu/grasp/plugins/artifact/schema"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/attachments"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/chatref"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/message"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 )
 
@@ -275,36 +275,93 @@ func (tc revisionResponse) check(t *testing.T, hn *harness, server *httptest.Ser
 	}
 }
 
-type pinnedFile struct{ id string }
-
-func (f pinnedFile) LookupAttached(context.Context, i18n.Tag, string, string) (chatref.Attached, error) {
-	return chatref.Attached{Reference: chatref.Reference{Kind: chatref.ReferenceKindArtifact, Target: f.id, UserID: "admin", Anchor: "1"}}, nil
-}
-
 func TestPinnedArtifactDownload(t *testing.T) {
 	plugintest.Requires(t, "reference/artifact")
-	hn := newHarness(t)
+	f := newConversationResourcesFixture(t)
+	hn := f.harness
 	seedArtifactOwner(t, hn.db, "source")
-	var file attachments.Artifact
-	for _, text := range []string{"pinned", "latest version"} {
-		var err error
-		file, err = hn.artifacts.SaveFile(t.Context(), "source", "note.txt", strings.NewReader(text))
-		if err != nil {
-			t.Fatal(err)
-		}
+	caps := &grants.AgentCapabilities{Tools: []string{"read_reference"}}
+	hn.host.SetActiveSession(f.session.ID, caps)
+	file, err := hn.artifacts.SaveFile(t.Context(), "source", "note.txt", strings.NewReader("pinned"))
+	if err != nil {
+		t.Fatal(err)
 	}
-	hn.host.AddScopeSource(func(id string) (string, bool, bool) { return "bound", true, id == "destination" })
-	hn.host.SetReferenceReader(pinnedFile{file.ID})
-	const path = "/mcp/sessions/destination/references/ref?revision=2"
-	headers := map[string]string{"Authorization": "Bearer bound", "Range": "bytes=0-2"}
+	scope := chatref.ReferenceScope{SessionID: f.session.ID, UserID: f.session.UserID}
+	service := hn.features.References
+	refs, err := service.Prepare(t.Context(), scope, []chatref.ReferenceInput{{Kind: string(chatref.ReferenceKindArtifact), Target: file.ID}})
+	if err != nil || len(refs) != 1 || refs[0].Anchor != "1" {
+		t.Fatalf("prepare: %+v %v", refs, err)
+	}
+	refs = service.Pin(t.Context(), scope, refs)
+	seedArtifactContractRows(t, hn, &conversationschema.ConversationMessage{
+		ID: "prompt", SessionID: scope.SessionID, Role: message.ConversationMessageRoleUser, References: refs,
+	})
+	latest, err := hn.artifacts.SaveFile(t.Context(), "source", "note.txt", strings.NewReader("latest version"))
+	if err != nil || latest.ID != file.ID || latest.Revision != 2 {
+		t.Fatalf("updated file: %+v %v", latest, err)
+	}
+
+	ref := refs[0].ID
+	assertArtifactReferenceRead(t, f, ref, false)
+	path := "/mcp/sessions/" + scope.SessionID + "/references/" + ref + "?revision=2"
+	headers := map[string]string{"Authorization": "Bearer " + f.session.ToolToken, "Range": "bytes=0-2"}
 	w := requestArtifactContract(hn, http.MethodGet, path, headers)
 	if w.Code != http.StatusPartialContent || w.Body.String() != "pin" || w.Header().Get("Content-Range") != "bytes 0-2/6" ||
 		w.Header().Get("Content-Length") != "3" || w.Header().Get("Content-Disposition") != "attachment; filename=note.txt" {
 		t.Fatalf("pinned download: %d %v %q", w.Code, w.Header(), w.Body)
 	}
+	assertDenied := func(status int) {
+		t.Helper()
+		w := requestArtifactContract(hn, http.MethodGet, path, headers)
+		if w.Code != status || w.Header().Get("Content-Disposition") != "" || w.Header().Get("Content-Range") != "" {
+			t.Fatalf("denied download: %d %v %q", w.Code, w.Header(), w.Body)
+		}
+	}
 	headers["Authorization"] = "Bearer wrong"
-	w = requestArtifactContract(hn, http.MethodGet, path, headers)
-	if w.Code != http.StatusUnauthorized || w.Header().Get("Content-Disposition") != "" || w.Header().Get("Content-Range") != "" {
-		t.Fatalf("invalid credential: %d %v %q", w.Code, w.Header(), w.Body)
+	assertDenied(http.StatusUnauthorized)
+	headers["Authorization"] = "Bearer " + f.session.ToolToken
+	hn.host.SetActiveSession(scope.SessionID, nil)
+	assertArtifactReferenceRead(t, f, ref, true)
+	assertDenied(http.StatusUnauthorized)
+	hn.host.SetActiveSession(scope.SessionID, caps)
+
+	const search = "/api/conversations/current/references/search?lane=artifact&q=note"
+	if w := hn.do(http.MethodGet, search, nil); w.Code != http.StatusOK || !strings.Contains(w.Body.String(), file.ID) {
+		t.Fatalf("missing candidate: %d %s", w.Code, w.Body)
+	}
+	if err := hn.db.Model(&conversationschema.Conversation{}).Where("id = ?", "source").Update("user_id", "other").Error; err != nil {
+		t.Fatal(err)
+	}
+	if w := hn.do(http.MethodGet, search, nil); w.Code != http.StatusOK || strings.Contains(w.Body.String(), file.ID) {
+		t.Fatalf("hidden candidate: %d %s", w.Code, w.Body)
+	}
+	assertArtifactReferenceRead(t, f, ref, true)
+	assertDenied(http.StatusNotFound)
+}
+
+func assertArtifactReferenceRead(t *testing.T, f *conversationResourcesFixture, ref string, wantError bool) {
+	t.Helper()
+	body := fmt.Sprintf(`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"read_reference","arguments":{"ref":%q}}}`, ref)
+	status, raw := f.host.ServeRPC(f.session.ID, f.session.ToolToken, []byte(body))
+	var response struct {
+		Result struct {
+			IsError bool
+			Content []struct{ Text string }
+		}
+	}
+	if status != http.StatusOK || json.Unmarshal(raw, &response) != nil || len(response.Result.Content) != 1 || response.Result.IsError != wantError {
+		t.Fatalf("read_reference: %d %s", status, raw)
+	}
+	text := response.Result.Content[0].Text
+	if wantError {
+		if strings.Contains(text, "pinned") || strings.Contains(text, "latest version") {
+			t.Fatalf("denied read leaked content: %s", text)
+		}
+		return
+	}
+	var page message.ConversationHistoryPage
+	if json.Unmarshal([]byte(text), &page) != nil || page.Ref != ref || page.HistoryVersion != "1" || page.Artifact == nil ||
+		page.Artifact.Revision != 1 || page.Artifact.Content != "pinned" {
+		t.Fatalf("read lost the original revision: %s", text)
 	}
 }

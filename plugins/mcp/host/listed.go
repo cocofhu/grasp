@@ -17,7 +17,7 @@ func (h *Host) ToolsListGeneration(id string) int {
 func (h *Host) listedTools(id string) []map[string]any {
 	caps, l := h.ActiveCaps(id), i18n.EN
 	h.mu.RLock()
-	references, workspaceTool := h.referenceReader, h.workspaceTool
+	workspaceTool := h.workspaceTool
 	h.mu.RUnlock()
 	list := make([]map[string]any, 0)
 	for _, group := range []toolapi.Group{toolapi.Base, toolapi.Files, toolapi.Conversation} {
@@ -26,15 +26,8 @@ func (h *Host) listedTools(id string) []map[string]any {
 			if !caps.HasTool(name) {
 				continue
 			}
-			switch group {
-			case toolapi.Conversation:
-				if name == string(toolNameReadReference) && references == nil {
-					continue
-				}
-			default:
-				if workspaceTool == nil && (name == string(grantsapi.WorkspaceToolCreate) || name == string(grantsapi.WorkspaceToolHandoff)) {
-					continue
-				}
+			if workspaceTool == nil && (name == string(grantsapi.WorkspaceToolCreate) || name == string(grantsapi.WorkspaceToolHandoff)) {
+				continue
 			}
 			if schema := tool.Describe(l); schema != nil {
 				list = append(list, schema)

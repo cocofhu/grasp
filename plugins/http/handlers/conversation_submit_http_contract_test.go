@@ -36,7 +36,7 @@ func TestM4ConversationSubmitHTTPContract(t *testing.T) {
 	}
 	conversation := sessionapp.Open(sessiontest.Stores(hn.db, nil), hn.sandboxService(), hn.agents, sessiontest.Backend{Chat: chat})
 	conversation.SetProjects(hn.h.Projects, hn.sandboxService())
-	hn.useReferences(t, conversation.References)
+	conversation.References.UseReferences(hn.features.References)
 	hn.h.Conversation = conversation
 	hn.h.Preview = newPreviewFixture(hn.db, hn.mgr)
 	acp, port := sandboxtest.ACPServer(t)

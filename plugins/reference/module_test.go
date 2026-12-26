@@ -5,14 +5,20 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/cocofhu/grasp/kernel/i18n"
 	"github.com/cocofhu/grasp/kernel/registry"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/chatref"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/message"
 	"github.com/cocofhu/grasp/plugins/projects/repositories/api/reporef"
 	"github.com/cocofhu/grasp/plugins/reference/api"
 	"github.com/cocofhu/grasp/plugins/reference/testdata/referencetest"
 )
 
 type projectFixture struct{ denied error }
+
+func missingSource(context.Context, i18n.Tag, string, string) (chatref.Reference, error) {
+	return chatref.Reference{Kind: "removed", UserID: "user", Target: "item", Anchor: "3"}, nil
+}
 
 func (p projectFixture) ReferenceScopes() chatref.ReferenceScopes { return p }
 func (p projectFixture) SessionReferenceScope(id, user string) (chatref.ReferenceScope, error) {
@@ -32,7 +38,7 @@ func TestReferenceSearchUsesProjectScopesBeforeSource(t *testing.T) {
 	q := chatref.ReferenceSearchQuery{Lane: source.Entry.Lane}
 	denied := errors.New("scope unavailable")
 	for _, expected := range []error{denied, nil} {
-		out, err := Register(registry.Env{}, Inputs{Repositories: projectFixture{denied: expected}, Project: projectFixture{denied: expected}, Sources: []api.Contribution{source}})
+		out, err := Register(registry.Env{}, Inputs{LookupAttached: missingSource, Repositories: projectFixture{denied: expected}, Project: projectFixture{denied: expected}, Sources: []api.Contribution{source}})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -59,7 +65,7 @@ func TestReferenceRequiresProject(t *testing.T) {
 
 func TestSourceContributedThroughConstructor(t *testing.T) {
 	referencetest.RunContractTests(t, func(actions api.Actions) api.Entry {
-		in := Inputs{Repositories: projectFixture{}, Project: projectFixture{}, Sources: []api.Contribution{{Kind: "test-source", Entry: api.Entry{Lane: "test-lane", Source: actions, Key: api.ScopedKey}}}}
+		in := Inputs{LookupAttached: missingSource, Repositories: projectFixture{}, Project: projectFixture{}, Sources: []api.Contribution{{Kind: "test-source", Entry: api.Entry{Lane: "test-lane", Source: actions, Key: api.ScopedKey}}}}
 		out, err := registry.Register(registry.NewHost(), "reference", in, Register)
 		if err != nil {
 			t.Fatal(err)
@@ -80,7 +86,7 @@ func TestBrokenSourceStopsRegistration(t *testing.T) {
 	item := api.Contribution{Kind: "test-source", Entry: api.Entry{Lane: "test-lane", Source: api.Actions{}, Key: api.ScopedKey}}
 	for _, sources := range [][]api.Contribution{{{}}, {item, item}} {
 		h := registry.NewHost()
-		out, err := registry.Register(h, "reference", Inputs{Repositories: projectFixture{}, Project: projectFixture{}, Sources: sources}, Register)
+		out, err := registry.Register(h, "reference", Inputs{LookupAttached: missingSource, Repositories: projectFixture{}, Project: projectFixture{}, Sources: sources}, Register)
 		if err == nil || out.References != nil {
 			t.Fatal("published invalid sources")
 		}
@@ -91,9 +97,21 @@ func TestBrokenSourceStopsRegistration(t *testing.T) {
 }
 
 func TestUnknownSourceCannotFallBackToAnotherProvider(t *testing.T) {
-	m := &module{}
-	if _, err := m.Read(t.Context(), chatref.ReferenceReadRequest{}); err == nil {
+	m := &module{lookup: missingSource}
+	actions := api.Actions{PrepareReference: func(context.Context, chatref.ReferenceScope, chatref.ReferenceInput) (chatref.Reference, error) {
+		return chatref.Reference{Kind: "removed", Target: "item"}, nil
+	}}
+	if err := m.registry.Register("selected", api.Entry{Lane: "selected", Source: actions, Key: api.ScopedKey}); err != nil {
+		t.Fatal(err)
+	}
+	if refs, err := m.Prepare(t.Context(), chatref.ReferenceScope{}, []chatref.ReferenceInput{{Kind: "selected", Target: "item"}}); err == nil || len(refs) != 0 {
+		t.Fatalf("resolved an unselected kind: %+v, %v", refs, err)
+	}
+	if _, err := m.ReadAttached(t.Context(), "current", "ref", message.ConversationHistoryRequest{}); err == nil {
 		t.Fatal("accepted unknown source")
+	}
+	if _, err := m.AttachedFile(t.Context(), "current", "ref"); err == nil {
+		t.Fatal("downloaded unknown source")
 	}
 	if d := m.Describe(t.Context(), chatref.ReferenceDisplayRequest{}); d.Text != "" || d.GitHubGuide {
 		t.Fatal(d)

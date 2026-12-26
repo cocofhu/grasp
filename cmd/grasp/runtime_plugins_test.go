@@ -280,7 +280,7 @@ func checkRuntimeRouter(t *testing.T, components runtimePlugins, runtime handler
 	if h.Sbx != runtime.Sandbox || h.Projects != runtime.Projects || h.Preview != runtime.Preview {
 		t.Fatal("incomplete project bindings")
 	}
-	if h.Conversation != runtime.Conversation || (h.ConversationRefs != nil) != plugintest.Selected("reference") {
+	if h.Conversation != runtime.Conversation {
 		t.Fatal("incomplete conversation bindings")
 	}
 	if h.Shutdown != runtime.Shutdown || h.Maintenance == nil || h.SSHGateway != nil || h.SSHKeys != runtime.SSHKeys {
@@ -447,6 +447,11 @@ func checkArtifactMount(t *testing.T, components runtimePlugins, first http.Hand
 func checkReferenceCatalog(t *testing.T, host *mcp.Host, router http.Handler) {
 	t.Helper()
 	w := httptest.NewRecorder()
+	router.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/api/conversations/references/search?lane=github", nil))
+	if (w.Code == http.StatusUnauthorized) != plugintest.Selected("reference") {
+		t.Fatalf("unexpected reference search status %d", w.Code)
+	}
+	w = httptest.NewRecorder()
 	router.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/mcp/sessions/catalog/references/ref", nil))
 	if (w.Code == http.StatusUnauthorized) != plugintest.Selected("reference/artifact") || (w.Code != http.StatusNotFound && w.Code != http.StatusUnauthorized) {
 		t.Fatalf("unexpected reference download status %d", w.Code)

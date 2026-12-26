@@ -19,13 +19,15 @@ type Repositories interface {
 }
 
 type Inputs struct {
-	Repositories Repositories       `cap:"projects.repositories"`
-	Project      Project            `cap:"agent-loop.project"`
-	Sources      []api.Contribution `parts:"true"`
+	Repositories   Repositories             `cap:"projects.repositories"`
+	Project        Project                  `cap:"agent-loop.project"`
+	LookupAttached chatref.AttachmentLookup `cap:"agent-loop.attached-reference"`
+	Sources        []api.Contribution       `parts:"true"`
 }
 
 type Outputs struct {
 	Search     chatref.ReferenceSearcher
+	Reader     chatref.AttachedReader `cap:"reference.reader"`
 	ReadHelp   referencemsg.ReadHelp
 	References chatref.ReferenceService
 }
@@ -42,12 +44,16 @@ func Register(_ registry.Env, in Inputs) (Outputs, error) {
 	if registry.IsNil(in.Repositories) {
 		return Outputs{}, errors.New("missing reference repository reader")
 	}
+	if in.LookupAttached == nil {
+		return Outputs{}, errors.New("missing attached reference lookup")
+	}
+	m.lookup = in.LookupAttached
 	m.repositories = in.Repositories
 	m.scopes = in.Project.ReferenceScopes()
 	if registry.IsNil(m.scopes) {
 		return Outputs{}, errors.New("missing reference scopes")
 	}
-	out := Outputs{References: m, Search: m, ReadHelp: referencemsg.ReadHelp{}}
+	out := Outputs{References: m, Search: m, Reader: m, ReadHelp: referencemsg.ReadHelp{}}
 	for _, src := range in.Sources {
 		if src.Help.String() != "" {
 			out.ReadHelp = append(out.ReadHelp, src.Help)
