@@ -45,7 +45,7 @@ func TestMainRejectsPreviousDatabaseBeforeOpeningE2BState(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestMainRejectsPreviousDatabaseBeforeOpeningE2BState$")
-	cmd.Env = append(os.Environ(), "GRASP_RUNNER_ID=local", "GRASP_RUNNER_SERVERS=https://example.com", "SBGW_API_KEYS="+strings.Repeat("x", 40), "GRASP_GATEWAY_STARTUP_TEST_CONFIG="+filename)
+	cmd.Env = append(os.Environ(), "SBGW_CONTROL_ADDR=127.0.0.1:8090", "GRASP_RUNNER_ID=local", "GRASP_RUNNER_SERVERS=https://example.com", "SBGW_API_KEYS="+strings.Repeat("x", 40), "GRASP_GATEWAY_STARTUP_TEST_CONFIG="+filename)
 	output, err := cmd.CombinedOutput()
 	if err == nil || !strings.Contains(string(output), "an empty sandbox-gateway database is required") {
 		t.Fatalf("startup did not reject the previous database: %v, %s", err, output)
@@ -77,7 +77,11 @@ func TestDockerDoesNotAcceptSharedControl(t *testing.T) {
 		driver, addr, redis string
 		ok                  bool
 	}{
-		{"docker", "", "", true},
+		{"docker", "", "", false},
+		{"docker", "127.0.0.1:0", "", false},
+		{"kubernetes", "", "redis://localhost", false},
+		{"e2b", "", "redis://localhost", false},
+		{"e2b", ":65536", "redis://localhost", false},
 		{"docker", ":8090", "", false},
 		{"docker", "127.0.0.1:8090", "", true},
 		{"docker", "[::1]:8090", "", true},
@@ -88,15 +92,15 @@ func TestDockerDoesNotAcceptSharedControl(t *testing.T) {
 		{"kubernetes", ":8090", "redis://localhost", true},
 		{"e2b", ":8090", "redis://localhost", true},
 	} {
-		if err := validateControlMode(tc.driver, tc.addr, tc.redis, ""); (err == nil) != tc.ok {
-			t.Errorf("control mode %+v: %v", tc, err)
+		if err := validateControlListener(tc.driver, tc.addr, tc.redis, ""); (err == nil) != tc.ok {
+			t.Errorf("control listener %+v: %v", tc, err)
 		}
 	}
 }
 
 func TestRejectStateKeyWithoutCoordination(t *testing.T) {
 	for _, backend := range []string{"docker", "kubernetes"} {
-		if err := validateControlMode(backend, "", "", "key"); err == nil {
+		if err := validateControlListener(backend, "127.0.0.1:8090", "", "key"); err == nil {
 			t.Fatal(backend, "accepted unused key")
 		}
 	}
@@ -108,11 +112,11 @@ func TestLocalControlProbe(t *testing.T) {
 	server := httptest.NewServer(controlHandler(ctx, func(context.Context) error { return nil }, http.NotFoundHandler()))
 	defer server.Close()
 	addr := server.Listener.Addr().String()
-	if err := probeControl("local", addr); err != nil {
+	if err := probeControl(addr); err != nil {
 		t.Fatal(err)
 	}
 	cancel()
-	if err := probeControl("local", addr); err == nil {
+	if err := probeControl(addr); err == nil {
 		t.Fatal("draining gateway is ready")
 	}
 }

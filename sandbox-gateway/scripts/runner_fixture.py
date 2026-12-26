@@ -25,7 +25,8 @@ def provision_postgres():
         sys.path.pop(0)
 
 
-def runner_environment(work, key, port, env):
+def runner_environment(work, key, port, env, *, control_port):
+    """Keep sandbox-facing TLS separate from the private control listener."""
     tls = work / 'link-tls'
     host = subprocess.check_output(
         ['docker', 'network', 'inspect', 'bridge', '--format', '{{(index .IPAM.Config 0).Gateway}}'],
@@ -40,6 +41,15 @@ def runner_environment(work, key, port, env):
         'GRASP_RUNNER_ID': pool,
         'GRASP_RUNNER_SERVERS': f'https://{host}:{port}',
         'SBGW_API_KEYS': key,
+        'SBGW_CONTROL_ADDR': f'127.0.0.1:{control_port}',
+    }
+
+
+def server_pool(runner):
+    return {
+        'id': runner['GRASP_RUNNER_ID'],
+        'control_url': 'http://' + runner['SBGW_CONTROL_ADDR'],
+        'api_key': runner['SBGW_API_KEYS'],
     }
 
 

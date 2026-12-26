@@ -1,4 +1,4 @@
-// Package link connects a resource pool or a project runtime to Grasp.
+// Package link connects an allocated project Runtime to Grasp.
 // Only the Grasp side opens streams. An agent never binds an IP socket.
 package link
 
@@ -23,7 +23,6 @@ import (
 )
 
 const (
-	RunnerPath     = "/_grasp/runner"
 	RuntimePath    = "/_grasp/runtime"
 	PoolHeader     = "Grasp-Pool"
 	InstanceHeader = "Grasp-Instance"
@@ -57,8 +56,9 @@ type Agent struct {
 	Key      string
 }
 
-// Endpoint only permits unencrypted links for loopback development.
-func (a Agent) Endpoint(origin string) (string, error) {
+// RuntimeEndpoint validates a Server origin before the Gateway provisions
+// a guest. Only loopback development can use an unencrypted connection.
+func RuntimeEndpoint(origin string) (string, error) {
 	u, err := url.Parse(origin)
 	if err != nil || u.Hostname() == "" || u.User != nil || u.RawQuery != "" || u.ForceQuery || u.Fragment != "" || u.Opaque != "" || strings.ContainsAny(origin, "#") || u.Path != "" && u.Path != "/" {
 		return "", errors.New("expected a Grasp Server origin")
@@ -71,14 +71,16 @@ func (a Agent) Endpoint(origin string) (string, error) {
 	default:
 		return "", errors.New("Grasp links require HTTPS outside loopback")
 	}
-	if strings.TrimSpace(a.Key) == "" || strings.TrimSpace(a.Pool) == "" || strings.ContainsAny(a.Pool+a.Instance+a.Key, "\r\n\t ") {
+	u.Path = RuntimePath
+	return u.String(), nil
+}
+
+// Endpoint requires a Runtime identity before opening a connection.
+func (a Agent) Endpoint(origin string) (string, error) {
+	if a.Key == "" || a.Pool == "" || a.Instance == "" || strings.ContainsAny(a.Pool+a.Instance+a.Key, "\r\n\t ") {
 		return "", errors.New("invalid Grasp link identity")
 	}
-	u.Path = RunnerPath
-	if a.Instance != "" {
-		u.Path = RuntimePath
-	}
-	return u.String(), nil
+	return RuntimeEndpoint(origin)
 }
 
 // Run serves a separate outbound connection to each replica. Disconnected
@@ -135,9 +137,7 @@ func (a Agent) Run(ctx context.Context, origins []string, serve func(context.Con
 func (a Agent) connect(ctx context.Context, endpoint string, serve func(context.Context, net.Listener)) error {
 	headers := http.Header{}
 	headers.Set(PoolHeader, a.Pool)
-	if a.Instance != "" {
-		headers.Set(InstanceHeader, a.Instance)
-	}
+	headers.Set(InstanceHeader, a.Instance)
 	headers.Set("Authorization", "Bearer "+a.Key)
 	dialCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	c, res, err := websocket.Dial(dialCtx, endpoint, &websocket.DialOptions{

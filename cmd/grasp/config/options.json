@@ -1,6 +1,6 @@
 [
-  {"env": "GRASP_LINK_TLS_ADDR", "yaml": "server.link_tls_addr", "type": "string", "default": "", "zh": "Runner 和 Runtime 专用 HTTPS 监听地址，配合 link_tls_dir 使用", "en": "Optional HTTPS listener for machine links. Set together with link_tls_dir."},
-  {"env": "GRASP_LINK_TLS_DIR", "yaml": "server.link_tls_dir", "type": "string", "default": "", "zh": "专用 HTTPS 证书目录，包含 tls.crt 和 tls.key", "en": "Directory with tls.crt and tls.key for the machine link listener."},
+  {"env": "GRASP_LINK_TLS_ADDR", "yaml": "server.link_tls_addr", "type": "string", "default": "", "zh": "Runtime 回连专用 HTTPS 监听地址，配合 link_tls_dir 使用", "en": "Optional HTTPS listener for sandbox Runtime connections. Set together with link_tls_dir."},
+  {"env": "GRASP_LINK_TLS_DIR", "yaml": "server.link_tls_dir", "type": "string", "default": "", "zh": "专用 HTTPS 证书目录，包含 tls.crt 和 tls.key", "en": "Directory with tls.crt and tls.key for the Runtime listener."},
   {"env": "GRASP_PORT", "yaml": "server.port", "type": "integer", "default": "8080", "zh": "HTTP 监听端口", "en": "HTTP listen port"},
   {"env": "GRASP_TRUSTED_PROXIES", "yaml": "server.trusted_proxies", "type": "IP/CIDR list", "default": "127.0.0.1, ::1", "zh": "允许转发客户端 IP 的代理地址，环境变量用逗号分隔。YAML 空列表关闭转发头信任", "en": "Proxy IPs or CIDRs trusted to forward client IPs. Separate environment values with commas. An empty YAML list disables forwarded client IP headers"},
   {"env": "GRASP_CLUSTER", "yaml": "server.cluster", "type": "boolean", "default": "false", "zh": "集群节点必须使用网络数据库、共享凭据密钥和已初始化的租户标识", "en": "Require a network database, explicit secrets key and pinned tenant on all cluster replicas."},

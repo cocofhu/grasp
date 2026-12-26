@@ -56,7 +56,7 @@ export const QuickStart: React.FC<{ lang: Lang }> = ({ lang }) => {
           {line(S[1] + 56, <span style={{ color: "#8f8ab8" }}>Receiving objects: {Math.round(ramp(f, S[1] + 56, S[1] + 90) * 100)}%</span>, "recv")}
           {f >= S[2] && <div><span style={{ color: "#8ee6b5" }}>$</span> {f < S[2] + 28 ? <>{typed(f, start, S[2] + 2, 40)}<Caret color="#b8a6ff" h={24} /></> : start}</div>}
           {line(S[2] + 34, <span style={{ color: "#8f8ab8" }}>Pulling ghcr.io/cocofhu/grasp …</span>, "pull")}
-          {line(S[2] + 60, <span style={{ color: "#8ee6b5" }}>✓ Runner   {t.healthy}  WSS</span>, "gw")}
+          {line(S[2] + 60, <span style={{ color: "#8ee6b5" }}>✓ Runner   {t.healthy}  HTTP</span>, "gw")}
           {line(S[2] + 78, <span style={{ color: "#8ee6b5" }}>✓ grasp    {t.healthy}  :8080</span>, "gr")}
           {line(S[2] + 96, <span style={{ color: "#ffd479" }}>! {t.firewall}</span>, "fw")}
           {line(S[3] + 2, <><span style={{ color: "#8ee6b5" }}>$</span> ./start.sh setup-code</>, "sc")}
@@ -68,7 +68,7 @@ export const QuickStart: React.FC<{ lang: Lang }> = ({ lang }) => {
       <Card x={1260} y={400} w={560} h={150} start={S[2] + 54} exit={S[3] + 4} glow={lit(f, S[2] + 60, S[3])}>
         <div style={{ display: "flex", alignItems: "center", gap: 18, padding: "28px 28px" }}>
           <Icon name="gateway" size={46} />
-          <div><div style={{ fontFamily: FONT, fontSize: 28, fontWeight: 600, color: C.ink }}>Runner</div><div style={{ fontFamily: MONO, fontSize: 18, color: C.sub }}>WSS · /_grasp/runner</div></div>
+          <div><div style={{ fontFamily: FONT, fontSize: 28, fontWeight: 600, color: C.ink }}>Runner</div><div style={{ fontFamily: MONO, fontSize: 18, color: C.sub }}>HTTP · 127.0.0.1:8090</div></div>
           <Badge style={{ marginLeft: "auto" }} color="#13795b" bg="#dff6ec">● {t.healthy}</Badge>
         </div>
       </Card>

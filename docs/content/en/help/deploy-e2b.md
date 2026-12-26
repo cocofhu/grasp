@@ -1,7 +1,7 @@
 ---
 title: Deploy with E2B
 navTitle: E2B deployment
-description: Build a pinned E2B template, connect Runner and Runtime to Grasp, configure internal network access and verify pause and resume.
+description: Build a pinned E2B template, configure Gateway control and Runtime connections, configure internal network access and verify pause and resume.
 section: deploy
 order: 18
 keywords: [E2B, Embed, AGS, Tencent Cloud, template, prepare-template, templateID, compose.e2b.yaml, pause, resume, snapshot, ALLOW_SANDBOX_INTERNAL_CIDRS, deployment]
@@ -115,7 +115,7 @@ Once Grasp is ready, issue an installation code using the same env file and crea
 docker compose --env-file /absolute/private/grasp-e2b.env --env-file /absolute/private/postgres.env -f compose.e2b.yaml exec -T server /app/grasp-server setup-code
 ```
 
-The health probe checks the Runner connection. Verify Runtime access separately by creating a project and opening its terminal.
+The health probe checks readiness on the local Gateway control listener. Verify Runtime access separately by creating a project and opening its terminal.
 
 ## 3. Internal network access {#internal-network}
 

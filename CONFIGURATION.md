@@ -199,13 +199,13 @@ GitHub 设备码登录（`github.oauth_client_id`，默认空）、Codex 登录�
 | `server.finalizeTimeoutSeconds` | `SBGW_FINALIZE_TIMEOUT_SEC` | `1200` | 创建/重装就绪期限 |
 | `database.driver` | `SBGW_DB_DRIVER` | `postgres` | Gateway 只支持 PostgreSQL |
 | `database.dsn` | `SBGW_DB_DSN` | 必填 | Gateway 专用数据库 |
-| — | `SBGW_CONTROL_ADDR` | 空 | Gateway 内部 HTTP 监听地址。Docker 只支持单副本和回环 IP，如 `127.0.0.1:8090` |
-| — | `SBGW_REDIS_URL` | 共享模式及 E2B 必填 | Redis 锁和定期任务协调，Docker 须留空 |
-| — | `SBGW_STATE_KEY` | 共享模式及 E2B 必填 | 32 字节随机密钥的 Base64，同池副本须相同 |
+| — | `SBGW_CONTROL_ADDR` | 必填 | Gateway 内部 HTTP 监听地址。Docker 只支持单副本和回环 IP，如 `127.0.0.1:8090` |
+| — | `SBGW_REDIS_URL` | Kubernetes 及 E2B 必填 | Redis 锁和定期任务协调，Docker 须留空 |
+| — | `SBGW_STATE_KEY` | Kubernetes 及 E2B 必填 | 32 字节随机密钥的 Base64，同池副本须相同 |
 | `auth.apiKeys` | `SBGW_API_KEYS` | 必填 | 每个 Runner 只配置一个独立密钥 |
 | — | `GRASP_RUNNER_ID` | 必填 | Server 上登记的资源池 ID |
-| — | `GRASP_RUNNER_SERVERS` | 必填 | 逗号分隔的 Server HTTPS 地址，每个副本一个地址 |
-| — | `GRASP_RUNNER_CA_FILE` | 空 | 私有 CA 证书，PEM 格式 |
+| — | `GRASP_RUNNER_SERVERS` | 必填 | Runtime 回连使用的 Server HTTPS 地址，每个副本一个地址，用逗号分隔 |
+| — | `GRASP_RUNNER_CA_FILE` | 空 | Runtime 回连 Server 时信任的私有 CA 证书，PEM 格式 |
 | `orphanGC.enabled` | `SBGW_ORPHAN_GC_ENABLED` | `false` | 清理无数据库记录的本部署工作负载 |
 | `orphanGC.intervalSeconds` | `SBGW_ORPHAN_GC_INTERVAL_SEC` | `300` | 扫描间隔 |
 | `orphanGC.minAgeSeconds` | `SBGW_ORPHAN_GC_MIN_AGE_SEC` | `600` | 最小清理年龄；`0` 无年龄限制 |

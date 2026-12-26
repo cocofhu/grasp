@@ -121,7 +121,6 @@ services:
       dockerfile: Dockerfile
     image: sandbox-gateway:local
     network_mode: host
-    extra_hosts: ["host.docker.internal:host-gateway"]
     environment:
       SBGW_CONFIG: /etc/sandbox-gateway/config.yaml
       SBGW_DB_DRIVER: postgres

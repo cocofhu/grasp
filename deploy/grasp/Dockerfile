@@ -104,7 +104,7 @@ FROM debian:bookworm-slim
 RUN apt-get update && \
     apt-get install -y --no-install-recommends --only-upgrade libgnutls30 perl-base && \
     rm -rf /var/lib/apt/lists/*
-# Runner and Runtime open outbound links to Server. Only the Docker Runner needs the Docker CLI.
+# Server calls the Gateway over HTTP(S). Only the Docker Gateway needs the Docker CLI.
 COPY --from=build /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
 WORKDIR /app
 COPY --from=feature-selection /product/ /app/

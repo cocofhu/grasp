@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
-# 本机无鉴权启动 gateway（不依赖 compose 镜像拉取；直连宿主机 Docker）
+# Local Docker Gateway. Match the pool ID, credential and HTTP origin on Server.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT/gateway"
 BIN="${ROOT}/bin/sandbox-gateway"
 mkdir -p "$ROOT/bin"
-if [[ ! -x "$BIN" ]] || [[ "$ROOT/gateway" -nt "$BIN" ]]; then
-  echo "building $BIN ..."
-  CGO_ENABLED=0 go build -ldflags="-s -w" -o "$BIN" ./cmd/server
-fi
+export SBGW_CONTROL_ADDR="${SBGW_CONTROL_ADDR:-127.0.0.1:8090}"
+export GRASP_RUNNER_ID="${GRASP_RUNNER_ID:-local}"
+: "${GRASP_RUNNER_SERVERS:?Set the Server origins reachable by sandbox Runtimes}"
+CGO_ENABLED=0 go build -ldflags="-s -w" -o "$BIN" ./cmd/server
 export SBGW_CONFIG="${SBGW_CONFIG:-$ROOT/deploy/config/config.local.yaml}"
 # Use the development PostgreSQL instance or an explicitly supplied DSN.
 if [[ -z "${SBGW_DB_DSN:-}" && -f "$ROOT/../.devdata/postgres.env" && -z "${PGPASSWORD:-}" ]]; then

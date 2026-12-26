@@ -42,7 +42,7 @@ sandbox:
   default_runner: cloud-v1
 ```
 
-Set the matching environment variables on the Server. Supply each Runner with its own `GRASP_RUNNER_ID` and the matching secret in `SBGW_API_KEYS`. Changing the default affects new allocations. Existing sandboxes remain bound to their original pool.
+Set the matching environment variables on the Server. Set the private listener in `SBGW_CONTROL_ADDR`, the pool ID in `GRASP_RUNNER_ID` and the matching secret in `SBGW_API_KEYS` on each Runner. Changing the default affects new allocations. Existing sandboxes remain bound to their original pool.
 
 ## Verification {#verify}
 

@@ -34,7 +34,7 @@ cd /tmp/grasp-release
 1. 配置域名、可信代理和 `GRASP_DB_DSN`。使用 `GRASP_STORAGE_S3_BUCKET`、`GRASP_STORAGE_S3_ACCESS_KEY_ID`、`GRASP_STORAGE_S3_SECRET_ACCESS_KEY` 注入 S3 配置。自托管服务通常需要设置 `GRASP_STORAGE_S3_ENDPOINT` 和 `GRASP_STORAGE_S3_PATH_STYLE=true`。授权列举前缀、条件创建、读写、删除及分段上传。
 2. 通过密钥管理系统提供 `GRASP_SECRETS_KEY` 和 `GRASP_RUNNER_SECRET`。前者是 32 个随机字节的标准 Base64 编码，后者是与对应 Runner 一致的独立池密钥。不同池使用不同的密钥。请勿将密钥写入仓库、命令行参数或日志。用 `GRASP_SANDBOX_SSH_KEY_PATH` 指向只读挂载的私钥。启用内置 SSH 网关时另行提供 `GRASP_SSH_GATEWAY_HOST_KEY_PATH`。相同安装的节点使用同一组密钥。
 3. 首次仅执行一次 `./grasp init config.yaml`。它完成数据库、S3 命名空间、租户、密钥标记与配额初始化，然后释放资源并输出安装 ID。将它作为 `GRASP_TENANT_ID` 注入所有副本。初始化命令无需 Runner 在线。集群服务启动时缺失这个 ID 会被拒绝。
-4. 配置 Runner 的 `GRASP_RUNNER_ID=primary`，并用 `GRASP_RUNNER_SERVERS` 给出每个副本的专用 HTTPS 地址，以英文逗号分隔。每个副本都要能接收 Runner 和 Runtime 的长连接。不要只列同一个随机转发的负载均衡地址。机器连接可用私有 CA，具体见 [Runner 配置](../sandbox-gateway/RUNNER.md)。
+4. 为 Gateway 设置 `GRASP_RUNNER_ID=primary` 和内部监听地址 `SBGW_CONTROL_ADDR`。各 Server 副本通过该池的 `control_url` 调用 Gateway。用 `GRASP_RUNNER_SERVERS` 列出各 Server 副本供 Runtime 回连的专用 HTTPS 地址，用英文逗号分隔。具体见 [Runner 配置](../sandbox-gateway/RUNNER.md)。
 5. 在各节点运行 `./grasp config.yaml`。检查 `/api/health` 的 `ready` 后再接收业务流量。首次安装用 `./grasp setup-code config.yaml` 获取一次性安装码并完成管理员注册。单机开发可选用 `single.yaml`，单机连接空库后自动建表。Docker 和 Kubernetes 示例为两个服务分别建库，配置详见 [PostgreSQL](../CONFIGURATION.md#使用-postgresql)。
 6. 发布时比对每个节点的 `profile.json`、`ProductID` 和文件摘要。兼容契约的相同二进制可逐个移出负载均衡、发送 SIGTERM、等待排空后替换。改变插件契约或表结构须整批停写，独立准备新安装并验证。不会自动改旧表或导入旧数据。旧安装的回退边界见[部署检查清单](../docs/dev/project-release.md)。
 

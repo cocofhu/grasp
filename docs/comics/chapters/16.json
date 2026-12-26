@@ -2,7 +2,7 @@
   "number": 16,
   "season": 4,
   "title": {"zh-CN": "系统架构", "en": "System architecture"},
-  "description": {"zh-CN": "了解浏览器、Runner 和 Runtime 各自如何连接 Grasp。", "en": "See how the browser, Runner and Runtime each connect to Grasp."},
+  "description": {"zh-CN": "了解 Grasp 与浏览器、Runner 和 Runtime 的连接方向。", "en": "See how Grasp communicates with the browser, Runner and Runtime."},
   "episodes": [
     {
       "id": "301",
@@ -287,7 +287,7 @@
         "summary": "沙箱服务无需向宿主机发布端口。",
         "dialogue": [
           [["DeepSeek娘", "Docker 和 Grasp 在同一台主机上，怎么接？"]],
-          [["GPT娘", "让 Runner 和 Runtime 都连到 Grasp。"]],
+          [["GPT娘", "Grasp 调用 Runner，Runtime 回连 Grasp。"]],
           [["豆包娘", "要给每个沙箱映射端口吗？"]],
           [["GPT娘", "不用，打开终端和 IDE 都走 Runtime 连接。"]]
         ]
@@ -297,7 +297,7 @@
         "summary": "Sandbox services need no published ports.",
         "dialogue": [
           [["DeepSeek-chan", "Docker and Grasp share a host. How do they connect?"]],
-          [["GPT-chan", "Runner and Runtime both connect to Grasp."]],
+          [["GPT-chan", "Grasp calls Runner. Runtime connects to Grasp."]],
           [["Doubao-chan", "Do I map ports for every sandbox?"]],
           [["GPT-chan", "No. The terminal and IDE use the Runtime link."]]
         ]
@@ -422,22 +422,22 @@
       "id": "320",
       "zh-CN": {
         "title": "三条连接",
-        "summary": "浏览器、Runner、Runtime 分别连接 Grasp。",
+        "summary": "浏览器和 Runtime 连接 Grasp，Grasp 调用 Runner。",
         "dialogue": [
           [["DeepSeek娘", "能用三条线画出架构吗？"]],
           [["Gemini娘", "第一条从浏览器到 Grasp。"]],
           [["DeepSeek娘", "剩下的两条呢？"]],
-          [["GPT娘", "Runner 报告资源状态，Runtime 传输会话和终端数据。"]]
+          [["GPT娘", "Grasp 向 Runner 查询资源状态，Runtime 传输会话和终端数据。"]]
         ]
       },
       "en": {
         "title": "Three connections",
-        "summary": "The browser, Runner and Runtime connect to Grasp.",
+        "summary": "The browser and Runtime connect to Grasp. Grasp calls Runner.",
         "dialogue": [
           [["DeepSeek-chan", "Can we sketch this in three lines?"]],
           [["Gemini-chan", "Start with the browser connecting to Grasp."]],
           [["DeepSeek-chan", "And the other two?"]],
-          [["GPT-chan", "Runner reports resources. Runtime carries chat and terminal data."]]
+          [["GPT-chan", "Grasp asks Runner for status. Runtime carries chat and terminal data."]]
         ]
       }
     }

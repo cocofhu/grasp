@@ -182,7 +182,7 @@ Runner 客户端位于 `plugins/sandbox/gateway`，以下路径相对于该目�
 
 | 包 | 职责 |
 | --- | --- |
-| `api` | 通过 Runner 已认证的控制连接处理沙箱生命周期请求 |
+| `api` | 接收 Server 发起的 HTTP 控制请求，校验池密钥后处理沙箱生命周期操作 |
 | `service` | 启动时对账已有沙箱，通过所选驱动创建、停止、恢复、重装和删除沙箱 |
 | `driver` | `Driver` 接口（创建、启动、停止、销毁、重装、查询等）及 `docker`、`kubernetes`、`e2b` 三种实现，另有测试用的 `fake` |
 | `store`、`database`、`models` | 沙箱记录和创建规格。数据库默认 PostgreSQL，也支持 MySQL |
