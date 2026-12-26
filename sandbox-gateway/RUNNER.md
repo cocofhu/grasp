@@ -184,6 +184,17 @@ handler confirms the binding and saves `running` before returning HTTP 200.
 If the matching Deployment appeared late and is still unready, the worker
 uses the same conditional replacement process with the new start inputs.
 
+If two cold restores time out, the first request can still acquire the
+name before the second one. An earlier Secret or PVC does not confirm
+the current request or shorten its confirmation window. On retry, Gateway
+checks the resource kind, operation and ownership against the saved
+requests and retained UIDs. It keeps the workspace PVC. Even a ready
+Deployment from an earlier attempt cannot confirm the current binding.
+Gateway records which write committed before conditionally removing that
+Deployment. If the next inventory lookup fails, another replica can retry
+without waiting again for the removed object. A separate outstanding
+request remains tracked through startup and cancellation.
+
 Cancelling an uncertain create or dispatched reinstall persists `deleting`
 and blocks registration. Before replacing a workload, Gateway records the
 original resource UIDs and operation IDs. It checkpoints removal of the old

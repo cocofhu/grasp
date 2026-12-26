@@ -168,13 +168,17 @@ type PendingCleaner interface {
 // ErrColdReady leaves the original operation eligible for adoption.
 var ErrColdReady = errors.New("cold restore already has a ready workload")
 
-// ColdRepairer prepares a conditional removal of an unready allocation.
-// A nil removal means that the workload has not appeared. The caller must
-// persist its retry intent before invoking the removal under the same guard.
+// ColdRepair pairs a conditional removal with the inventory that proves
+// which request committed. Persist the inventory before calling Remove.
+type ColdRepair struct {
+	Inventory *ReplacementInventory
+	Remove    func(context.Context) error
+}
+
 type ColdRepairer interface {
-	PrepareColdRepair(context.Context, Spec) (func(context.Context) error, error)
-	// RestoreInventory pins retained prerequisites across cold repair when
-	// an older replacement still needs to be tracked for cancellation.
+	// A nil repair means that no Deployment has appeared yet.
+	PrepareColdRepair(context.Context, Spec) (*ColdRepair, error)
+	// RestoreInventory pins the prerequisites retained for the next attempt.
 	RestoreInventory(context.Context, Spec) (*ReplacementInventory, error)
 }
 

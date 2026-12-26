@@ -229,7 +229,8 @@ func TestColdReinstallNeedsFreshInputs(t *testing.T) {
 			return false, nil, nil
 		}
 		first = false
-		obj := a.(ktesting.CreateAction).GetObject()
+		obj := a.(ktesting.CreateAction).GetObject().(*appsv1.Deployment)
+		obj.UID, obj.ResourceVersion = "unready", "8"
 		return true, obj, cs.Tracker().Create(a.GetResource(), obj, "sandboxes")
 	})
 	if err := s.StartPrepared(ctx, id, driver.StartOptions{RuntimeURL: "https://runtime.invalid/expired"}); err != nil {
