@@ -2,12 +2,14 @@ package preview
 
 import (
 	"context"
+	"net/url"
 	"strings"
 	"testing"
 
 	"github.com/cocofhu/grasp/plugins/agent-loop/preview/internal/address"
 	"github.com/cocofhu/grasp/plugins/agent-loop/preview/internal/origin"
 	"github.com/cocofhu/grasp/plugins/agent-loop/preview/settings"
+	previewtypes "github.com/cocofhu/grasp/plugins/mcp/api/preview"
 	sandbox "github.com/cocofhu/grasp/plugins/sandbox/settings"
 )
 
@@ -92,5 +94,41 @@ func TestPolicyCanonicalOriginSharesInboundInstance(t *testing.T) {
 	inbounds := policy.inbounds
 	if len(inbounds) != 1 || inbounds[0] != inbound {
 		t.Fatalf("Inbounds() = %v, want only the selected instance", inbounds)
+	}
+}
+
+func TestPreviewUnmountBoundaries(t *testing.T) {
+	base, err := origin.ParseBase("https://apps.other-site.com")
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := addresses{strategy: registeredExposer(t.Context(), newRegistry(), address.Subdomain, base)}
+	rec := previewtypes.PreviewPort{SessionID: "chat", Port: 5173}
+	const entry = "/nested/a%2Fb/item?tag=a%2Bb&tag=x+y&empty="
+	if _, _, err := a.Bind(t.Context(), &rec, previewtypes.PreviewPort{}, entry); err != nil {
+		t.Fatal(err)
+	}
+	if got := a.DirectURL(t.Context(), rec); got != "https://"+rec.ExposeKey+".apps.other-site.com"+entry {
+		t.Fatalf("direct URL = %q", got)
+	}
+
+	var svc Service
+	for _, suffix := range []string{entry, "//other.test", `/\other.test`, "/%2fother.test", "/%5Cother.test", "/a/%2e%2e/b"} {
+		rec.ProxyURL = address.Mount(rec.SessionID, rec.Port) + suffix
+		u, err := url.ParseRequestURI(rec.ProxyURL)
+		if err != nil {
+			t.Fatal(err)
+		}
+		before := *u
+		_, ok := svc.StripPreviewMount(u, rec.SessionID, rec.Port)
+		if suffix == entry {
+			if !ok || u.RequestURI() != entry {
+				t.Fatalf("stripped entry = %q, %v", u.RequestURI(), ok)
+			}
+			continue
+		}
+		if ok || *u != before || a.DirectURL(t.Context(), rec) != "" {
+			t.Errorf("invalid entry %q was accepted or changed the request", suffix)
+		}
 	}
 }

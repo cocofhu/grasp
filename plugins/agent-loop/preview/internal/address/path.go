@@ -16,10 +16,20 @@ func Mount(sessionID string, port int) string {
 func Unmount(raw, sessionID string, port int) (Target, bool) {
 	mount := Mount(sessionID, port)
 	entry, ok := strings.CutPrefix(raw, mount)
-	if !ok || !strings.HasPrefix(entry, "/") {
+	if !ok || entry == "" {
+		return Target{}, false
+	}
+	entry, err := Entry(entry)
+	if err != nil {
 		return Target{}, false
 	}
 	return Target{Mount: mount, Entry: entry}, true
+}
+
+// A browser can treat either a slash or a backslash after the leading slash
+// as the start of an authority. Check both the original and decoded path.
+func appPath(path string) bool {
+	return strings.HasPrefix(path, "/") && !strings.HasPrefix(path, "//") && !strings.HasPrefix(path, `/\`)
 }
 
 // Entry accepts an app-local path and optional raw query. Never resolve a URL
@@ -29,7 +39,7 @@ func Entry(raw string) (string, error) {
 		return "/", nil
 	}
 	u, err := url.ParseRequestURI(raw)
-	if err != nil || u.IsAbs() || !strings.HasPrefix(raw, "/") || strings.HasPrefix(raw, "//") ||
+	if err != nil || u.IsAbs() || !appPath(raw) || !appPath(u.Path) ||
 		strings.ContainsAny(raw, "#\\") || strings.ContainsAny(u.RawQuery, " \t") {
 		return "", errors.New("preview path must start with / and contain only a path and optional query")
 	}
