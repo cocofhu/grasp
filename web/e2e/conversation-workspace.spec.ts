@@ -41,24 +41,32 @@ async function expectMessageRailGap(rail: Locator, content: Locator) {
   expect(contentBox!.x - (railBox!.x + railBox!.width)).toBeGreaterThanOrEqual(14)
 }
 
-test('Conversation opens a registered app and the pinned HTML from its thumbnail', async ({ page }) => {
+test('Conversation opens a registered app and a pinned revision beside a same-name artifact', async ({ page }) => {
   await mockInstallationApi(page)
   const session = { id: 'preview-check', title: 'Conversation preview', agentName: 'Demo', status: 'running', sandboxId: 42 }
   const sessionId = session.id
-  const content = '<!doctype html><html><body><h1>Conversation preview smoke</h1></body></html>'
-  const artifact = { id: 'art-demo', sessionId, name: 'demo.html', kind: 'html', sizeBytes: content.length, revision: 1, createdAt: '2026-11-03T00:00:00Z' }
+  const content = '<!doctype html><html><body><h1>方案 A · 固定版本 v1</h1></body></html>'
+  const other = '<!doctype html><html><body><h1>方案 B · 同名文件</h1></body></html>'
+  const artifact = { id: 'art-demo', sessionId, name: 'demo.html', kind: 'html', sizeBytes: content.length, revision: 2, createdAt: '2026-11-03T00:00:00Z' }
+  const twin = { ...artifact, id: 'art-twin', revision: 1, sizeBytes: other.length }
+  const pinned = { artifactId: artifact.id, revision: 1 }
   const registered = { sessionId, kind: 'port', port: 8899, label: 'Demo app', proxyUrl: '/preview/preview-check/8899/', healthy: true }
   await routeApi(page, '**/api/conversations**', async (route) => {
     const path = new URL(route.request().url()).pathname
     if (path === '/api/conversations') return route.fulfill({ json: { sessions: [session], maxSandboxes: 8 } })
     if (path.endsWith('/messages')) return route.fulfill({ json: { messages: [], hasMore: false } })
     if (path.endsWith('/resources')) return route.fulfill({
-      json: { sessionId, previewArtifact: artifact.name, artifacts: [artifact], preview: registered },
+      json: { sessionId, previewArtifact: pinned, artifacts: [twin, artifact], preview: registered },
     })
     await route.fulfill({ json: session })
   })
-  await routeApi(page, '**/api/artifacts/art-demo/content', (route) => route.fulfill({ json: { ...artifact, content } }))
-  await routeApi(page, '**/api/artifacts/art-demo/versions', (route) => route.fulfill({ json: [] }))
+  await routeApi(page, '**/api/artifacts/art-demo/content', route => route.fulfill({ json: { ...artifact, content: '<h1>方案 A · 最新版</h1>' } }))
+  await routeApi(page, '**/api/artifacts/art-demo/versions', route => route.fulfill({
+    json: Array.from({ length: artifact.revision - 1 }, (_, i) => ({ ...artifact, artifactId: artifact.id, revision: i + 1 })),
+  }))
+  await routeApi(page, '**/api/artifacts/art-demo/versions/1/content', route => route.fulfill({ json: { ...artifact, ...pinned, content } }))
+  await routeApi(page, '**/api/artifacts/art-twin/content', route => route.fulfill({ json: { ...twin, content: other } }))
+  await routeApi(page, '**/api/artifacts/art-twin/versions', route => route.fulfill({ json: [] }))
   await page.routeWebSocket('**/api/conversations/*/chat*', (ws) => ws.send(JSON.stringify({ type: 'session', event: 'queue_state', streamId: 'stream', sessionGeneration: 1, revision: 1, busy: false, items: [] })))
   await page.routeWebSocket('**/sandbox-vnc/42/ws', (ws) => ws.send(JSON.stringify({ type: 'ready', url: 'http://127.0.0.1:8899/' })))
 
@@ -69,11 +77,27 @@ test('Conversation opens a registered app and the pinned HTML from its thumbnail
   await expect(page.getByTestId('app-preview')).toBeVisible()
 
   await page.getByTestId('conversation-panel-toggle').click()
-  const card = page.getByTestId('react-artifact-card-demo.html')
-  await expect(card.locator('iframe')).toBeVisible()
-  await card.locator('.artifact-card-cover').click()
-  await expect(page.getByTestId('react-artifact-tab-demo.html')).toHaveAttribute('aria-selected', 'true')
-  await expect(page.getByTestId('react-artifact-preview-demo.html').frameLocator('iframe:visible').getByText('Conversation preview smoke')).toBeVisible()
+  const cards = page.getByTestId('react-artifact-card-demo.html')
+  await expect(cards).toHaveCount(2)
+  await expect(cards.first()).toHaveAttribute('data-artifact-id', artifact.id)
+  await expect(cards.first().frameLocator('iframe').getByText('方案 A · 固定版本 v1')).toBeVisible()
+  await cards.first().locator('.artifact-card-cover').click()
+  const tabs = page.getByTestId('react-artifact-tab-demo.html')
+  const current = page.locator('[data-testid="react-artifact-preview-demo.html"]:visible').frameLocator('iframe:visible')
+  await expect(tabs.first()).toHaveAttribute('aria-selected', 'true')
+  await expect(current.getByText('方案 A · 固定版本 v1')).toBeVisible()
+
+  await page.getByTestId('react-artifact-tab-new').click()
+  await cards.last().locator('.artifact-card-cover').click()
+  await expect(tabs).toHaveCount(2)
+  await expect(current.getByText('方案 B · 同名文件')).toBeVisible()
+
+  artifact.revision = 3
+  await page.waitForResponse(response => response.url().endsWith('/resources') && response.ok())
+  await tabs.first().click()
+  await expect(current.getByText('方案 A · 固定版本 v1')).toBeVisible()
+  await page.getByTestId('conversation-resource-toggle').click()
+  await expect(page.getByTestId('app-preview')).toBeVisible()
 })
 
 test('mobile Conversation shows pending history and fetches thumbnails as the reader scrolls', async ({ page }) => {

@@ -131,7 +131,7 @@
     "body": {
       "artifacts": [],
       "preview": null,
-      "previewArtifact": "",
+      "previewArtifact": null,
       "sessionId": "records-failed"
     }
   }

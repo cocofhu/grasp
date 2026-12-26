@@ -307,9 +307,9 @@
   },
   "agentCapabilities": {
     "tools": {
-      "set_artifact_preview": {
-        "label": "产物预览",
-        "desc": "在对话旁展示产物或页面草稿。"
+      "pin_artifact": {
+        "label": "固定产物",
+        "desc": "按 ID 固定本会话中的产物，可指定展示版本。"
       },
       "read_artifact": {
         "label": "读取产物",

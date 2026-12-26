@@ -1,5 +1,6 @@
 import { ref } from 'vue'
 import { api } from '../api/api'
+import { isMediaPreviewKind } from './artifactPreviewRegistry'
 import { isAbortError } from '@/plugins/api/shared/loadingRequest'
 import {
   artifactRevision,
@@ -16,7 +17,7 @@ function versionContentKey(id: string, rev: number): string {
 /** Shared cache for artifact version lists + historical content. */
 export function useArtifactVersions() {
   const archivedById = ref<Record<string, ArtifactVersionMeta[]>>({})
-  const contentByKey = ref<Record<string, string>>({})
+  const contentByKey = ref<Record<string, Awaited<ReturnType<typeof api.artifactVersionContent>>>>({})
   const inflight = new Map<string, Promise<void>>()
 
   function choicesFor(artifact: Artifact | null | undefined): ArtifactVersionChoice[] {
@@ -47,17 +48,24 @@ export function useArtifactVersions() {
     await task
   }
 
-  async function ensureVersionContent(id: string, rev: number, signal?: AbortSignal): Promise<string> {
+  async function ensureVersionContent(id: string, rev: number, signal?: AbortSignal) {
     const key = versionContentKey(id, rev)
-    if (contentByKey.value[key] !== undefined) return contentByKey.value[key]
-    const row = await api.artifactVersionContent(id, rev, signal ? { signal } : undefined)
-    const content = row.content ?? ''
-    contentByKey.value = { ...contentByKey.value, [key]: content }
-    return content
+    if (!contentByKey.value[key]) {
+      const row = await api.artifactVersionContent(id, rev, signal ? { signal } : undefined)
+      contentByKey.value[key] = row
+    }
+    return contentByKey.value[key].content ?? ''
   }
 
-  function historicalContent(id: string, rev: number): string | undefined {
-    return contentByKey.value[versionContentKey(id, rev)]
+  /** A live selection can become historical between the list and content reads. */
+  async function loadRevision(a: Artifact, revision: number, signal: AbortSignal): Promise<Artifact> {
+    if (revision === artifactRevision(a)) {
+      if (typeof a.content === 'string' || isMediaPreviewKind(a.kind) || a.kind === 'image') return a
+      const current = await api.artifactContent(a.id, { signal })
+      if (current.revision === revision) return current
+    }
+    await ensureVersionContent(a.id, revision, signal)
+    return resolveVersionedArtifact(a, { index: revision, revision, latest: false, available: true })
   }
 
   function resolveVersionedArtifact(
@@ -65,8 +73,9 @@ export function useArtifactVersions() {
     choice: ArtifactVersionChoice | null | undefined,
   ): Artifact {
     if (!choice || choice.latest || !choice.available) return artifact
-    const html = historicalContent(artifact.id, choice.revision)
-    const meta = archivedById.value[artifact.id]?.find(row => row.revision === choice.revision)
+    const row = contentByKey.value[versionContentKey(artifact.id, choice.revision)]
+    const html = row?.content
+    const meta = archivedById.value[artifact.id]?.find(item => item.revision === choice.revision) ?? row
     return {
       ...artifact,
       revision: choice.revision,
@@ -81,6 +90,7 @@ export function useArtifactVersions() {
     choicesFor,
     ensureVersions,
     ensureVersionContent,
+    loadRevision,
     resolveVersionedArtifact,
   }
 }

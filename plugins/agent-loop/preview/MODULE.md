@@ -6,7 +6,7 @@ Artifacts, previews, and tools.
 
 ## Responsibilities
 
-Register app previews and user feedback for an authenticated chat. HTTP and MCP resolve the same session, project and current sandbox. The session owns its pinned artifact and preview registration. Each chat can register its own application port or external URL. The shared registration is authoritative across controllers.
+Register app previews and user feedback for an authenticated chat. HTTP and MCP resolve the same session, project and current sandbox. Artifact pins are independent of app registrations and are handled by the Artifact plugin. Each chat can register its own application port or external URL. The shared registration is authoritative across controllers.
 
 ## Owned tables
 

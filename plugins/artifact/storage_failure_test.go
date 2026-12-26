@@ -20,6 +20,7 @@ import (
 	"github.com/cocofhu/grasp/plugins/artifact/httpapi"
 	"github.com/cocofhu/grasp/plugins/artifact/tools"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/attachments"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
 	conversation "github.com/cocofhu/grasp/plugins/conversation/records/api/storage"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 	transport "github.com/cocofhu/grasp/plugins/http/artifacts"
@@ -145,10 +146,46 @@ func (r *archivedReply) AppendDeliveryToReply(_ context.Context, _, _, _ string,
 	return nil
 }
 
+func TestPinArchivedVersionSurvivesMissingLiveFile(t *testing.T) {
+	db, id := missingLiveFile(t)
+	ctx := t.Context()
+	const token = "active-token"
+	if err := db.Model(&conversationschema.Conversation{}).Where("id = ?", "chat").
+		Updates(conversationschema.Conversation{Status: sessionstate.Running, ChatID: "worker", ToolToken: token}).Error; err != nil {
+		t.Fatal(err)
+	}
+	service := artifacttest.New(t, db, 0).API()
+	pinned := attachments.FileRef{ID: id, Revision: 1}
+	if err := service.PinArtifact(ctx, "chat", token, pinned); err != nil {
+		t.Fatal(err)
+	}
+	for _, ref := range []attachments.FileRef{{ID: id}, {ID: id, Revision: 2}, {ID: id, Revision: 3}} {
+		if err := service.PinArtifact(ctx, "chat", token, ref); err == nil {
+			t.Errorf("pinned an unavailable file: %+v", ref)
+		}
+	}
+	sessions := conversation.NewRecords(db)
+	binding, err := sessions.ChatBinding(ctx, "chat")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Model(&conversationschema.Conversation{}).Where("id = ?", "chat").Update("tool_token", "rotated").Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := sessions.SaveArtifactPin(ctx, binding, attachments.FileRef{ID: "other"}); err == nil {
+		t.Fatal("a stale binding changed the pin")
+	}
+	row, err := sessions.Load("chat")
+	if err != nil || row.PreviewArtifact == nil || *row.PreviewArtifact != pinned {
+		t.Fatalf("expected original pin, got %+v (%v)", row, err)
+	}
+}
+
 func TestSendArchivedVersionSurvivesMissingLiveFile(t *testing.T) {
 	db, id := missingLiveFile(t)
+	sessions := conversation.NewRecords(db)
 	out, err := artifact.Register(registry.Env{}, artifact.Inputs{
-		DB: db, ArtifactSessions: conversation.NewRecords(db).ArtifactSessions, LockSession: func(context.Context, string) error { return nil },
+		DB: db, ArtifactPins: sessions, ArtifactSessions: sessions.ArtifactSessions, LockSession: func(context.Context, string) error { return nil },
 	})
 	if err != nil {
 		t.Fatal(err)

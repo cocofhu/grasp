@@ -22,5 +22,5 @@ func (h *Host) ArtifactAccess(id, token string) (toolregistry.ArtifactAccess, er
 	if scope.restricted {
 		return toolregistry.ArtifactAccess{Store: h.store}, nil
 	}
-	return toolregistry.ArtifactAccess{Store: h.store, Files: h.artifactFiles, Pin: h.artifactPreview, CurrentTurn: h.artifactTurn}, nil
+	return toolregistry.ArtifactAccess{Store: h.store, Files: h.artifactFiles, CurrentTurn: h.artifactTurn}, nil
 }

@@ -2,6 +2,7 @@ package artifact_test
 
 import (
 	"encoding/json"
+	"fmt"
 	"testing"
 
 	"github.com/cocofhu/grasp/internal/databasetest"
@@ -34,7 +35,11 @@ func TestArtifactMCPStoreListingContract(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	assertListing(`[{"name":"notes.json","size":7}]`)
+	record, found, err := store.GetRecord(t.Context(), sessionID, "notes.json")
+	if err != nil || !found {
+		t.Fatal("missing notes", err)
+	}
+	assertListing(fmt.Sprintf(`[{"id":%q,"revision":2,"name":"notes.json","size":7}]`, record.ID))
 	for _, name := range []string{"foreign.json"} {
 		if _, found, err := store.LookupContent(t.Context(), sessionID, name); err != nil || found {
 			t.Fatalf("Get returned %q outside the visible listing", name)

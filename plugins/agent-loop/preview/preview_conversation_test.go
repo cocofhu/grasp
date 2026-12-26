@@ -16,7 +16,6 @@ import (
 	"github.com/cocofhu/grasp/plugins/agent/catalog/agentcatalogtest"
 	agentapi "github.com/cocofhu/grasp/plugins/agent/catalog/api"
 	"github.com/cocofhu/grasp/plugins/agent/catalog/api/clicatalog"
-	"github.com/cocofhu/grasp/plugins/artifact"
 	"github.com/cocofhu/grasp/plugins/artifact/artifacttest"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
@@ -70,7 +69,7 @@ func TestPreviewServiceConversationLookupAndPermissions(t *testing.T) {
 	}
 }
 
-func TestPreviewSessionOwnsPinAndDrawer(t *testing.T) {
+func TestPreviewSessionOwnsDrawer(t *testing.T) {
 	db := databasetest.TemporarySQLite(t)
 	svc := previewtest.New(db, nil, preview.Options{})
 	project := "shared"
@@ -83,18 +82,11 @@ func TestPreviewSessionOwnsPinAndDrawer(t *testing.T) {
 		if err := db.Create(&session).Error; err != nil {
 			t.Fatal(err)
 		}
-		if err := artifact.BindWorkspace(svc.ActiveWorkspace).PinConversationArtifact(t.Context(), id, id+".html"); err != nil {
-			t.Fatal(err)
-		}
 	}
 	if _, ok := svc.ConversationPreviewSession("chat-a", "other"); ok {
 		t.Fatal("foreign owner")
 	}
 	for _, id := range []string{"chat-a", "chat-b"} {
-		var session conversationschema.Conversation
-		if err := db.Take(&session, "id = ?", id).Error; err != nil || session.PreviewArtifact != id+".html" {
-			t.Fatalf("wrong pin %q: %v", session.PreviewArtifact, err)
-		}
 		if binding, ok := svc.ConversationPreviewSession(id, "owner"); !ok || binding.Profile != id || binding.SessionID != id || binding.WorkDir != id {
 			t.Fatalf("wrong binding %+v", binding)
 		}
@@ -104,9 +96,6 @@ func TestPreviewSessionOwnsPinAndDrawer(t *testing.T) {
 	}
 	if _, ok := svc.ConversationPreviewSession("chat-a", "owner"); ok {
 		t.Fatal("broken resident")
-	}
-	if err := artifact.BindWorkspace(svc.ActiveWorkspace).PinConversationArtifact(t.Context(), "chat-a", "bad"); err == nil {
-		t.Fatal("unbound pin")
 	}
 }
 

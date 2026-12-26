@@ -13,7 +13,7 @@ type Host interface {
 }
 
 type actions struct {
-	SetArtifactPreview  toolapi.Handler
+	PinArtifact         toolapi.Handler
 	ListArtifacts       toolapi.Handler
 	ReadArtifact        toolapi.Handler
 	WriteArtifact       toolapi.Handler
@@ -26,7 +26,7 @@ type actions struct {
 func Bind(host Host) []toolapi.Tool {
 	a := artifactActions{host}
 	return declarations(actions{
-		SetArtifactPreview:  a.setPreview,
+		PinArtifact:         a.pinArtifact,
 		ListArtifacts:       a.listArtifacts,
 		ReadArtifact:        a.readArtifact,
 		WriteArtifact:       a.writeArtifact,
@@ -39,7 +39,7 @@ func Bind(host Host) []toolapi.Tool {
 
 func declarations(actions actions) []toolapi.Tool {
 	return []toolapi.Tool{
-		{Name: "set_artifact_preview", Group: toolapi.Base, Call: actions.SetArtifactPreview, Metadata: declareSetArtifactPreview},
+		{Name: "pin_artifact", Group: toolapi.Base, Call: actions.PinArtifact, Metadata: declarePinArtifact},
 		{Name: "list_artifacts", Group: toolapi.Base, Call: actions.ListArtifacts, Metadata: declareListArtifacts},
 		{Name: "read_artifact", OmitBody: "artifact", Group: toolapi.Base, Call: actions.ReadArtifact, Metadata: declareReadArtifact},
 		{Name: "write_artifact", Group: toolapi.Base, Call: actions.WriteArtifact, Metadata: declareWriteArtifact},
@@ -49,19 +49,13 @@ func declarations(actions actions) []toolapi.Tool {
 		{Name: "send_file", Group: toolapi.Files, Call: actions.SendFile, Metadata: declareSendFile},
 	}
 }
-func declareSetArtifactPreview(l i18n.Tag) map[string]any {
-	d := func(k i18n.Key) string { return i18n.Text(l, k, nil) }
-	return map[string]any{
 
-		"description": d(artifactmsg.ToolSpecSetArtifactPreview),
-		"inputSchema": map[string]any{
-			"type": "object",
-			"properties": map[string]any{
-				"name": toolapi.StringProperty(d(artifactmsg.ToolSpecSetArtifactPreviewName)),
-			},
-			"required": []string{"name"},
-		},
-	}
+func declarePinArtifact(l i18n.Tag) map[string]any {
+	d := func(k i18n.Key) string { return i18n.Text(l, k, nil) }
+	return description(d(artifactmsg.ToolSpecPinArtifact), map[string]any{
+		artifactIDProperty: toolapi.StringProperty(d(artifactmsg.ToolSpecArtifactID)),
+		revisionProperty:   map[string]any{"type": "integer", "minimum": 1, "description": d(artifactmsg.ToolSpecPinArtifactRevision)},
+	}, artifactIDProperty)
 }
 
 func declareListArtifacts(l i18n.Tag) map[string]any {
@@ -105,7 +99,7 @@ func declareWriteArtifact(l i18n.Tag) map[string]any {
 
 func declareSendArtifact(l i18n.Tag) map[string]any {
 	d := func(k i18n.Key) string { return i18n.Text(l, k, nil) }
-	return description(d(artifactmsg.ToolSpecSendArtifact), map[string]any{"artifact_id": toolapi.StringProperty(d(artifactmsg.ToolSpecSendArtifactArtifactID)), "revision": map[string]any{"type": "integer", "minimum": 1, "description": d(artifactmsg.ToolSpecSendArtifactRevision)}, "caption": toolapi.StringProperty(d(artifactmsg.ToolSpecSendArtifactCaption))}, "artifact_id")
+	return description(d(artifactmsg.ToolSpecSendArtifact), map[string]any{"artifact_id": toolapi.StringProperty(d(artifactmsg.ToolSpecArtifactID)), "revision": map[string]any{"type": "integer", "minimum": 1, "description": d(artifactmsg.ToolSpecSendArtifactRevision)}, "caption": toolapi.StringProperty(d(artifactmsg.ToolSpecSendArtifactCaption))}, "artifact_id")
 }
 
 func declareUploadFileArtifact(l i18n.Tag) map[string]any {

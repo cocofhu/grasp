@@ -221,23 +221,29 @@
       "name": "set_preview"
     },
     {
-      "description": "Pin an existing artifact from this conversation in the preview pane.",
+      "description": "Pin an existing artifact from this conversation in the preview pane by ID. This does not attach a file to a message or change the app preview.",
       "inputSchema": {
+        "additionalProperties": false,
         "properties": {
-          "name": {
-            "description": "Name of the product to preview (required, must already exist)",
+          "artifact_id": {
+            "description": "Artifact ID from list_artifacts or a previous write",
             "type": "string"
+          },
+          "revision": {
+            "description": "Positive revision to keep displaying even after edits. Omit to follow the latest revision.",
+            "minimum": 1,
+            "type": "integer"
           }
         },
         "required": [
-          "name"
+          "artifact_id"
         ],
         "type": "object"
       },
-      "name": "set_artifact_preview"
+      "name": "pin_artifact"
     },
     {
-      "description": "List artifacts in this conversation.",
+      "description": "List artifacts in this conversation with their IDs, names, sizes and current revisions.",
       "inputSchema": {
         "properties": {},
         "type": "object"
@@ -293,7 +299,7 @@
         "additionalProperties": false,
         "properties": {
           "artifact_id": {
-            "description": "Product ID",
+            "description": "Artifact ID from list_artifacts or a previous write",
             "type": "string"
           },
           "caption": {

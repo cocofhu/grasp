@@ -137,6 +137,7 @@ func projectOutputs(db *gorm.DB, c capabilities) (services, runtimePlugins) {
 	out.Projects.Repositories = repositories.New(db, nil, nil)
 	out.Projects.LockSpace = projects.LockSpace
 	out.Projects.Members = projects.ReadyMembers
+	out.Conversation.ArtifactPins = records
 	out.Conversation.LockSession = records.LockSession
 	out.Conversation.ArtifactSessions = records.ArtifactSessions
 	// One substitute satisfies the narrow interfaces requested by the

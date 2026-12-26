@@ -44,6 +44,7 @@ type Listing interface {
 
 // Service groups artifact operations for callers that compose the module.
 type Service interface {
+	PinArtifact(ctx context.Context, sessionID, token string, ref FileRef) error
 	LookupContent(ctx context.Context, sessionID, name string) (string, bool, error)
 	Reader
 	Catalog

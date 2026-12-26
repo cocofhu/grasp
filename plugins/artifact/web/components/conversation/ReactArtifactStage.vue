@@ -21,6 +21,7 @@ import { relTime } from '@/plugins/api/shared/format'
 import { isAbortError } from '@/plugins/api/shared/loadingRequest'
 import { useDesktopImage } from '@plugins/sandbox/web/contracts/useDesktopImage'
 import type { AppPreviewPickPayload } from '@plugins/conversation/web/contracts/previewPickUrl'
+import type { ArtifactPin } from '@/plugins/api/transport/apiTypes'
 import type { Artifact } from '@/plugins/api/shared/types'
 import {
   REACT_STAGE_TAB_GRID,
@@ -35,7 +36,7 @@ import {
   markStageTabUnread,
   openStagePreviewTab,
   previewTabId,
-  previewTabName,
+  previewTabArtifactId,
   artifactFingerprint,
   clearStageOpenState,
   loadStageOpenState,
@@ -56,7 +57,7 @@ import { useArtifactVersions } from '../../lib/conversation/useArtifactVersions'
 const props = withDefaults(
   defineProps<{
     artifacts: Artifact[]
-    previewArtifact?: string | null
+    previewArtifact?: ArtifactPin | null
     sessionId?: string
     /** When true, ArtifactPreview will not fetch (content already inlined). */
     inlineContent?: boolean
@@ -77,7 +78,7 @@ const props = withDefaults(
     registeredPreview?: PreviewPort | null
   }>(),
   {
-    previewArtifact: '',
+    previewArtifact: null,
     sessionId: '',
     inlineContent: false,
     annotatable: false,
@@ -110,7 +111,7 @@ provideReviewAnnotate({
 
 const initialOpen = restoreStageOpenState(
   loadStageOpenState(props.sessionId),
-  (props.artifacts || []).map((a) => a.name),
+  (props.artifacts || []).map((a) => a.id),
 )
 /** Default to session artifacts grid (no standalone preview chrome Tab). */
 const activeTab = ref(initialOpen?.activeTab || REACT_STAGE_TAB_GRID)
@@ -121,15 +122,15 @@ function seedDrawerViews(tab: string) {
   if (tab === 'ide' || tab === 'terminal' || tab === 'browser' || tab === 'computer' || tab === 'log') resourceView.value = tab
   else if (tab === REACT_STAGE_TAB_NOVNC) resourceView.value = 'app'
   else {
-    const name = previewTabName(tab)
-    if (name) artifactView.value = name
+    const id = previewTabArtifactId(tab)
+    if (id) artifactView.value = id
   }
 }
 seedDrawerViews(activeTab.value)
 /** True after the user picks a grid tab, card, preview tab, or noVNC — auto-open must not steal focus.
  *  Also set when session open-state restore succeeds so pin auto-activate loses to refresh restore. */
 const userMoved = ref(!!initialOpen)
-const openNames = ref<string[]>(initialOpen?.openNames || [])
+const openIds = ref<string[]>(initialOpen?.openIds || [])
 /** Session-local 「新 / 已更新」 marks on non-active preview tabs. */
 const tabUnread = ref<Record<string, StageTabUnreadKind>>({})
 type CachedSummary = { fingerprint: string; thumb: StageCardThumb }
@@ -178,6 +179,16 @@ const effectiveRemoteKind = computed(() => {
 })
 
 const stageArtifacts = computed(() => props.artifacts)
+const byId = computed(() => new Map(stageArtifacts.value.map((a) => [a.id, a])))
+const duplicateNames = computed(() => {
+  const seen = new Set<string>()
+  const duplicates = new Set<string>()
+  for (const a of stageArtifacts.value) {
+    if (seen.has(a.name)) duplicates.add(a.name)
+    seen.add(a.name)
+  }
+  return duplicates
+})
 const effectivePin = computed(() =>
   resolveEffectivePreviewPin({
     previewArtifact: props.previewArtifact,
@@ -187,7 +198,7 @@ const effectivePin = computed(() =>
 const gridArtifacts = computed(() => {
   const artifacts = stageArtifacts.value
   if (props.registeredPreview === undefined || !effectivePin.value) return artifacts
-  const pinned = artifacts.find((a) => a.name === effectivePin.value)
+  const pinned = artifacts.find((a) => a.id === effectivePin.value?.artifactId)
   return pinned ? [pinned, ...artifacts.filter((a) => a !== pinned)] : artifacts
 })
 const showingNovnc = computed(() => activeTab.value === REACT_STAGE_TAB_NOVNC)
@@ -280,8 +291,7 @@ function fixedTabIcon(id: string): string {
 
 function artifactAnnotatable(a: Artifact | null): boolean {
   if (!a) return false
-  const sel = selectedVersion(a)
-  if (sel && !sel.latest) return false
+  if (artifactReadonly(a)) return false
   return props.annotatable
 }
 
@@ -292,6 +302,7 @@ function artifactReadonly(a: Artifact): boolean {
 
 function artifactTitle(a: Artifact | null | undefined): string {
   if (!a) return ''
+  if (duplicateNames.value.has(a.name)) return `${a.name} · ${a.id}`
   const friendlyKey = artifactFriendlyNameKey(a.name)
   if (friendlyKey) return t(friendlyKey)
   return a.name
@@ -305,11 +316,21 @@ function showVersionChip(a: Artifact): boolean {
   return versionChoices(a).length >= 2
 }
 
+function pinnedRevision(a: Artifact) {
+  return effectivePin.value?.artifactId === a.id ? effectivePin.value.revision : undefined
+}
+
+function fixedRevision(a: Artifact) {
+  const selected = selectedVersionIndex.value[a.id]
+  return selected === undefined ? pinnedRevision(a) : selected === a.revision ? undefined : selected
+}
+
 function selectedVersion(a: Artifact): ArtifactVersionChoice | null {
   const choices = versionChoices(a)
   if (!choices.length) return null
-  const picked = selectedVersionIndex.value[a.name]
-  return choices.find((c) => c.index === picked) || choices[choices.length - 1]
+  const picked = selectedVersionIndex.value[a.id] ?? pinnedRevision(a)
+  if (!picked) return choices[choices.length - 1]
+  return choices.find((c) => c.revision === picked) ?? { index: picked, revision: picked, latest: false, available: true }
 }
 
 function versionChipLabel(choice: ArtifactVersionChoice): string {
@@ -324,6 +345,10 @@ function currentChipLabel(a: Artifact): string {
 
 function resolvedArtifact(a: Artifact | null): Artifact | null {
   if (!a) return null
+  if (pinnedRevision(a) && selectedVersionIndex.value[a.id] === undefined) {
+    const snapshot = pinnedSnapshot.value
+    return snapshot?.id === a.id && snapshot.revision === pinnedRevision(a) ? snapshot : null
+  }
   return versions.resolveVersionedArtifact(a, selectedVersion(a))
 }
 
@@ -336,8 +361,8 @@ async function selectVersion(a: Artifact, choice: ArtifactVersionChoice) {
       return
     }
   }
-  selectedVersionIndex.value = { ...selectedVersionIndex.value, [a.name]: choice.index }
-  activatePreview(a.name)
+  selectedVersionIndex.value = { ...selectedVersionIndex.value, [a.id]: choice.index }
+  activatePreview(a.id)
 }
 
 const kindIcon: Record<string, string> = {
@@ -369,17 +394,17 @@ function htmlThumbContent(a: Artifact): string | null {
 
 function persistOpenState() {
   saveStageOpenState(props.sessionId, {
-    openNames: openNames.value,
+    openIds: openIds.value,
     activeTab: activeTab.value,
     novncOpen: novncOpen.value,
     fixedOpen: fixedOpen.value,
   })
 }
 
-function applyRestoredOpenState(sessionId: string, names: string[]) {
-  const restored = restoreStageOpenState(loadStageOpenState(sessionId), names)
+function applyRestoredOpenState(sessionId: string, ids: string[]) {
+  const restored = restoreStageOpenState(loadStageOpenState(sessionId), ids)
   if (!restored) return false
-  openNames.value = restored.openNames
+  openIds.value = restored.openIds
   activeTab.value = restored.activeTab
   novncOpen.value = restored.novncOpen
   fixedOpen.value = [...(restored.fixedOpen || [])]
@@ -390,30 +415,30 @@ function applyRestoredOpenState(sessionId: string, names: string[]) {
   return true
 }
 
-function artifactByName(name: string): Artifact | null {
-  return findArtifactByName(stageArtifacts.value, name)
+function artifactById(id: string): Artifact | null {
+  return byId.value.get(id) ?? null
 }
 
 function markUserMoved() {
   userMoved.value = true
 }
 
-function activatePreview(name: string) {
-  const art = findArtifactByName(stageArtifacts.value, name)
+function activatePreview(id: string) {
+  const art = artifactById(id)
   if (!art) return
-  openNames.value = openStagePreviewTab(openNames.value, art.name)
-  artifactView.value = art.name
+  openIds.value = openStagePreviewTab(openIds.value, art.id)
+  artifactView.value = art.id
   if (splitActive.value && drawerMode.value === 'resources') return
-  activeTab.value = previewTabId(art.name)
-  tabUnread.value = clearStageTabUnread(tabUnread.value, art.name)
+  activeTab.value = previewTabId(art.id)
+  tabUnread.value = clearStageTabUnread(tabUnread.value, art.id)
 }
 
-function ensurePreviewTab(name: string, unread?: StageTabUnreadKind) {
-  const art = findArtifactByName(stageArtifacts.value, name)
+function ensurePreviewTab(id: string, unread?: StageTabUnreadKind) {
+  const art = artifactById(id)
   if (!art) return
-  openNames.value = openStagePreviewTab(openNames.value, art.name)
-  if (unread && previewTabName(activeTab.value) !== art.name) {
-    tabUnread.value = markStageTabUnread(tabUnread.value, art.name, unread)
+  openIds.value = openStagePreviewTab(openIds.value, art.id)
+  if (unread && previewTabArtifactId(activeTab.value) !== art.id) {
+    tabUnread.value = markStageTabUnread(tabUnread.value, art.id, unread)
   }
 }
 
@@ -421,7 +446,7 @@ function openArtifact(a: Artifact) {
   markUserMoved()
   // Picking a card from the new tab's home replaces the 「新页签」 placeholder.
   newTabOpen.value = false
-  activatePreview(a.name)
+  activatePreview(a.id)
 }
 
 function selectGridTab() {
@@ -445,7 +470,7 @@ function closeNewTab() {
 
 /** Open tabs of the current split drawer mode, in display order. */
 function splitModeTabIds(): string[] {
-  if (drawerMode.value === 'artifacts') return openNames.value.map((n) => previewTabId(n))
+  if (drawerMode.value === 'artifacts') return openIds.value.map((n) => previewTabId(n))
   if (drawerMode.value !== 'resources') return []
   const ids: string[] = [...fixedTabsBeforeApp.value]
   if (novncOpen.value && showAppCard.value) ids.push(REACT_STAGE_TAB_NOVNC)
@@ -458,14 +483,14 @@ function closeSplitTab(closedId: string, before: string[]) {
   if (wasActive) activeTab.value = neighborTab(closedId, before)
 }
 
-function selectPreviewTab(name: string) {
+function selectPreviewTab(id: string) {
   markUserMoved()
-  activeTab.value = previewTabId(name)
-  tabUnread.value = clearStageTabUnread(tabUnread.value, name)
+  activeTab.value = previewTabId(id)
+  tabUnread.value = clearStageTabUnread(tabUnread.value, id)
 }
 
-function tabUnreadKind(name: string): StageTabUnreadKind | null {
-  return tabUnread.value[name] || null
+function tabUnreadKind(id: string): StageTabUnreadKind | null {
+  return tabUnread.value[id] || null
 }
 
 const FIXED_PANEL_IDS = ['ide', 'terminal', 'browser', 'computer', 'log'] as const
@@ -475,9 +500,8 @@ function isFixedPanel(id: string): id is FixedPanelId {
   return (FIXED_PANEL_IDS as readonly string[]).includes(id)
 }
 
-function closableTabIds(opts?: { includeApp?: boolean; names?: string[] }): string[] {
-  const names = opts?.names || openNames.value
-  const ids = names.map((n) => previewTabId(n))
+function closableTabIds(opts?: { includeApp?: boolean }): string[] {
+  const ids = openIds.value.map((n) => previewTabId(n))
   for (const id of ['ide', 'terminal', 'browser', 'computer'] as const) {
     if (fixedOpen.value.includes(id)) ids.push(id)
   }
@@ -494,18 +518,18 @@ function neighborTab(closedId: string, ids: string[]): string {
   return remaining[Math.min(Math.max(i, 0), remaining.length - 1)] ?? REACT_STAGE_TAB_GRID
 }
 
-function closePreview(name: string) {
+function closePreview(id: string) {
   markUserMoved()
   if (splitActive.value) {
     const before = splitModeTabIds()
-    openNames.value = closeStagePreviewTab(openNames.value, name)
-    closeSplitTab(previewTabId(name), before)
+    openIds.value = closeStagePreviewTab(openIds.value, id)
+    closeSplitTab(previewTabId(id), before)
     return
   }
-  const closedId = previewTabId(name)
+  const closedId = previewTabId(id)
   const before = closableTabIds()
-  const wasActive = previewTabName(activeTab.value) === name
-  openNames.value = closeStagePreviewTab(openNames.value, name)
+  const wasActive = previewTabArtifactId(activeTab.value) === id
+  openIds.value = closeStagePreviewTab(openIds.value, id)
   if (wasActive) activeTab.value = neighborTab(closedId, before)
 }
 
@@ -587,7 +611,7 @@ function closeNovnc() {
 
 function resetSplitHome() {
   newTabOpen.value = false
-  openNames.value = []
+  openIds.value = []
   activeTab.value = REACT_STAGE_TAB_GRID
   novncOpen.value = false
   fixedOpen.value = []
@@ -617,13 +641,13 @@ function syncDrawerMode(next: 'resources' | 'artifacts') {
     activeTab.value = view
     return
   }
-  const name = artifactView.value
-  if (!name || name === 'home' || !artifactByName(name)) {
+  const id = artifactView.value
+  if (!id || id === 'home' || !artifactById(id)) {
     artifactView.value = 'home'
     activeTab.value = REACT_STAGE_TAB_GRID
     return
   }
-  activatePreview(name)
+  activatePreview(id)
 }
 
 function onRemotePick(payload: AppPreviewPickPayload) {
@@ -631,7 +655,7 @@ function onRemotePick(payload: AppPreviewPickPayload) {
 }
 
 const showingGrid = computed(() => activeTab.value === REACT_STAGE_TAB_GRID)
-const activePreviewName = computed(() => previewTabName(activeTab.value))
+const activePreviewId = computed(() => previewTabArtifactId(activeTab.value))
 const drawer = computed(() => peekConversationDrawer(props.sessionId))
 const splitActive = computed(() => !!drawer.value?.split && !props.hideAppPreview)
 const drawerMode = computed(() => (splitActive.value ? drawer.value?.mode ?? null : null))
@@ -645,10 +669,8 @@ const showNewTab = computed(() => splitActive.value && newTabOpen.value)
 const showStageTabs = computed(
   () => !splitActive.value || activeTab.value !== REACT_STAGE_TAB_GRID || newTabOpen.value,
 )
-const displayedPreviewNames = computed(() => {
-  if (!splitActive.value) return openNames.value
-  return drawerMode.value === 'artifacts' ? openNames.value : []
-})
+const openPreviews = computed(() => openIds.value.flatMap((id) => byId.value.get(id) ?? []))
+const displayedPreviews = computed(() => showArtifactCards.value ? openPreviews.value : [])
 const displayedFixedBefore = computed(() => {
   if (!splitActive.value) return fixedTabsBeforeApp.value
   return drawerMode.value === 'resources' ? fixedTabsBeforeApp.value : []
@@ -666,33 +688,28 @@ const displayedFixedAfter = computed(() => {
 watch(
   () => {
     const arts = stageArtifacts.value
-    return [effectivePin.value, arts.map((a) => a.name)] as const
+    return [effectivePin.value, arts.map((a) => a.id)] as const
   },
-  ([pinName, names], prev) => {
-    const nameSet = new Set(names)
-    const kept = openNames.value.filter((n) => nameSet.has(n))
-    if (kept.length !== openNames.value.length) {
-      const gone = openNames.value.find((n) => !nameSet.has(n))
-      if (gone && previewTabName(activeTab.value) === gone) {
-        const before = closableTabIds({ names: openNames.value })
-        activeTab.value = neighborTab(previewTabId(gone), before)
+  ([pin, ids], prev) => {
+    const idSet = new Set(ids)
+    const kept = openIds.value.filter((n) => idSet.has(n))
+    if (kept.length !== openIds.value.length) {
+      const activeId = previewTabArtifactId(activeTab.value)
+      if (activeId && !idSet.has(activeId)) {
+        activeTab.value = neighborTab(previewTabId(activeId), closableTabIds().filter((tab) => {
+          const id = previewTabArtifactId(tab)
+          return !id || id === activeId || idSet.has(id)
+        }))
       }
-      openNames.value = kept
+      openIds.value = kept
       const nextUnread = { ...tabUnread.value }
       for (const key of Object.keys(nextUnread)) {
-        if (!nameSet.has(key)) delete nextUnread[key]
+        if (!idSet.has(key)) delete nextUnread[key]
       }
       tabUnread.value = nextUnread
     }
-    // Detect pin/appearance events without letting userMoved suppress the signal.
-    const pinEvent = shouldActivatePinnedPreview(
-      pinName,
-      names,
-      prev?.[0],
-      prev?.[1] !== undefined ? [...prev[1]] : undefined,
-      false,
-    )
-    if (!pinEvent) return
+    if (!pin || !shouldActivatePinnedPreview(pin, prev?.[0])) return
+    delete selectedVersionIndex.value[pin.artifactId]
     // Keep split homes in place. Standalone explicit pins can open inside an
     // already visible artifact drawer.
     if (splitActive.value && (props.registeredPreview === undefined || drawerMode.value !== 'artifacts')) return
@@ -701,20 +718,45 @@ watch(
       activeTab: activeTab.value,
     })
     if (canFocus) {
-      activatePreview(pinName)
+      activatePreview(pin.artifactId)
       return
     }
     // Mid-session only: never re-open a restored-closed pin on first paint.
     if (prev !== undefined) {
-      ensurePreviewTab(pinName, 'new')
+      ensurePreviewTab(pin.artifactId, 'new')
     }
   },
   { immediate: true },
 )
 
+const pinnedSnapshot = ref<Artifact | null>(null)
+const pinLoadError = ref(false)
+watch(
+  [() => effectivePin.value?.artifactId, () => effectivePin.value?.revision, showArtifactCards],
+  async ([id, revision, visible], _, onCleanup) => {
+    if (pinnedSnapshot.value?.id !== id || pinnedSnapshot.value?.revision !== revision) {
+      pinnedSnapshot.value = null
+    }
+    if (!visible || !id || !revision || pinnedSnapshot.value) return
+    const a = artifactById(id)
+    if (!a) return
+    const controller = new AbortController()
+    onCleanup(() => controller.abort())
+    pinLoadError.value = false
+    try {
+      const snapshot = await versions.loadRevision(a, revision, controller.signal)
+      if (!controller.signal.aborted) pinnedSnapshot.value = snapshot
+    } catch {
+      if (!controller.signal.aborted) pinLoadError.value = true
+    }
+  },
+  { immediate: true },
+)
+const thumbnailArtifacts = computed(() => gridArtifacts.value.flatMap((a) => resolvedArtifact(a) ?? []))
+
 watch(
   () =>
-    !showArtifactCards.value ? null : gridArtifacts.value
+    !showArtifactCards.value ? null : thumbnailArtifacts.value
       .filter((a) => a.kind === 'html' || a.kind === 'json' || wantsTextSummaryThumb(a))
       .map((a) => artifactFingerprint(a))
       .join('|'),
@@ -724,7 +766,7 @@ watch(
     if (fingerprint === null) return
     const ac = new AbortController()
     summaryThumbAbort = ac
-    const thumbArts = gridArtifacts.value.filter(
+    const thumbArts = thumbnailArtifacts.value.filter(
       (a) => a.kind === 'html' || a.kind === 'json' || wantsTextSummaryThumb(a),
     )
     // A cancelled batch must never mark a previous summary as the new revision.
@@ -761,7 +803,7 @@ watch(
 )
 
 watch(
-  [openNames, activeTab, novncOpen, fixedOpen, () => props.sessionId],
+  [openIds, activeTab, novncOpen, fixedOpen, () => props.sessionId],
   () => {
     persistOpenState()
   },
@@ -780,7 +822,7 @@ watch(
     }
     const rid = String(props.sessionId || '').trim()
     if (!rid) {
-      openNames.value = []
+      openIds.value = []
       activeTab.value = REACT_STAGE_TAB_GRID
       novncOpen.value = false
       fixedOpen.value = []
@@ -792,10 +834,10 @@ watch(
     if (
       !applyRestoredOpenState(
         rid,
-        stageArtifacts.value.map((a) => a.name),
+        stageArtifacts.value.map((a) => a.id),
       )
     ) {
-      openNames.value = []
+      openIds.value = []
       activeTab.value = REACT_STAGE_TAB_GRID
       novncOpen.value = false
       fixedOpen.value = []
@@ -841,9 +883,9 @@ watch(activeTab, (tab) => {
     resourceView.value = 'app'
     return
   }
-  const name = previewTabName(tab)
-  if (name) {
-    artifactView.value = name
+  const id = previewTabArtifactId(tab)
+  if (id) {
+    artifactView.value = id
     return
   }
   if (tab !== REACT_STAGE_TAB_GRID) return
@@ -883,36 +925,16 @@ watch(
 )
 
 watch(
-  () =>
-    stageArtifacts.value
-      .map((a) => `${a.name}:${versionChoices(a).map((c) => `${c.index}:${c.available ? '1' : '0'}`).join(',')}`)
-      .join('|'),
-  () => {
-    const next = { ...selectedVersionIndex.value }
-    let changed = false
-    for (const a of stageArtifacts.value) {
-      const choices = versionChoices(a)
-      if (choices.length < 2) continue
-      const current = next[a.name]
-      if (!choices.some((c) => c.index === current && c.available)) {
-        next[a.name] = choices[choices.length - 1].index
-        changed = true
-      }
-    }
-    if (changed) selectedVersionIndex.value = next
-  },
-)
-
-watch(
   () => props.sessionId,
   (sessionId, _, onCleanup) => {
     if (!sessionId) return
     onCleanup(
       registerStageLinks(sessionId, {
-        hasArtifact: (name) => !!artifactByName(name),
+        hasArtifact: (name) => !!findArtifactByName(stageArtifacts.value, name),
         openArtifact: (name) => {
           markUserMoved()
-          activatePreview(name)
+          const a = findArtifactByName(stageArtifacts.value, name)
+          if (a) activatePreview(a.id)
         },
         canOpenPreview: () => showAppCard.value || effectiveRemoteKind.value === 'sandbox',
         openPreview: () => {
@@ -966,11 +988,12 @@ onBeforeUnmount(() => {
         <span class="truncate">{{ t('pages.reactArtifactStage.libraryTab') }}</span>
       </button>
       <div
-        v-for="name in displayedPreviewNames"
-        :key="name"
+        v-for="a in displayedPreviews"
+        :key="a.id"
+        :data-artifact-id="a.id"
         class="group inline-flex max-w-[240px] items-center gap-1 rounded-lg text-[13px] transition max-md:text-[11px]"
         :class="
-          activePreviewName === name
+          activePreviewId === a.id
             ? 'bg-elevated text-txt'
             : 'text-txt3 hover:text-txt2'
         "
@@ -979,19 +1002,19 @@ onBeforeUnmount(() => {
           type="button"
           role="tab"
           class="inline-flex min-w-0 items-center gap-2 py-1.5 pl-3 pr-1"
-          :aria-selected="activePreviewName === name ? 'true' : 'false'"
-          :data-testid="'react-artifact-tab-' + name"
-          @click="selectPreviewTab(name)"
+          :aria-selected="activePreviewId === a.id ? 'true' : 'false'"
+          :data-testid="'react-artifact-tab-' + a.name"
+          @click="selectPreviewTab(a.id)"
         >
-          <Icon :name="kindIcon[artifactByName(name)?.kind || ''] || 'doc'" :size="15" />
-          <span class="truncate">{{ artifactTitle(artifactByName(name)) }}</span>
+          <Icon :name="kindIcon[a.kind || ''] || 'doc'" :size="15" />
+          <span class="truncate">{{ artifactTitle(a) }}</span>
           <span
-            v-if="tabUnreadKind(name)"
+            v-if="tabUnreadKind(a.id)"
             class="shrink-0 rounded border border-line px-1 py-px text-[10px] leading-none text-txt2"
-            :data-testid="'react-artifact-tab-unread-' + name"
-            :data-unread="tabUnreadKind(name)"
+            :data-testid="'react-artifact-tab-unread-' + a.name"
+            :data-unread="tabUnreadKind(a.id)"
           >{{
-            tabUnreadKind(name) === 'new'
+            tabUnreadKind(a.id) === 'new'
               ? t('pages.reactArtifactStage.tabBadgeNew')
               : t('pages.reactArtifactStage.tabBadgeUpdated')
           }}</span>
@@ -1001,8 +1024,8 @@ onBeforeUnmount(() => {
           class="react-tab-close mr-1.5 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-txt3 hover:bg-overlay hover:text-txt"
           :aria-label="t('pages.reactArtifactStage.closeTab')"
           :title="t('pages.reactArtifactStage.closeTab')"
-          :data-testid="'react-artifact-tab-close-' + name"
-          @click.stop="closePreview(name)"
+          :data-testid="'react-artifact-tab-close-' + a.name"
+          @click.stop="closePreview(a.id)"
         >
           <Icon name="close" :size="13" class="react-tab-close__x" />
         </button>
@@ -1190,6 +1213,7 @@ onBeforeUnmount(() => {
           role="button"
           tabindex="0"
           class="artifact-card artifact-file-card overflow-hidden rounded-lg border border-line bg-surface text-left transition hover:border-line-strong"
+          :data-artifact-id="a.id"
           :data-testid="'react-artifact-card-' + a.name"
           @click="openArtifact(a)"
           @keydown.enter.prevent="openArtifact(a)"
@@ -1266,24 +1290,29 @@ onBeforeUnmount(() => {
     </div>
 
     <div
-      v-for="name in openNames"
-      v-show="activePreviewName === name"
-      :key="name"
+      v-for="a in openPreviews"
+      v-show="activePreviewId === a.id"
+      :key="a.id"
+      :data-artifact-id="a.id"
       class="flex min-h-0 flex-1 flex-col"
-      :data-testid="'react-artifact-preview-' + name"
+      :data-testid="'react-artifact-preview-' + a.name"
     >
       <ArtifactPreview
-        v-if="resolvedArtifact(artifactByName(name))"
-        :artifact="resolvedArtifact(artifactByName(name))"
+        v-if="resolvedArtifact(a)"
+        :artifact="resolvedArtifact(a)"
+        :fixed-revision="fixedRevision(a)"
         :artifacts="stageArtifacts"
         :session-id="sessionId"
         hide-delete
         hide-version-chip
         hide-file-row
-        :annotatable="artifactAnnotatable(artifactByName(name))"
-        :preview-active="activePreviewName === name"
+        :annotatable="artifactAnnotatable(a)"
+        :preview-active="activePreviewId === a.id"
         class="min-h-0 flex-1"
       />
+      <div v-else class="p-4 text-sm text-txt3">
+        {{ t(pinLoadError ? 'pages.artifactPreview.loadFailed' : 'pages.artifactPreview.loading') }}
+      </div>
     </div>
 
     <div

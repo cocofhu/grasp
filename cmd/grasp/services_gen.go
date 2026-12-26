@@ -239,6 +239,9 @@ func openServices(ctx context.Context, cfg *config.Config, in serviceInputs) (se
 			if value.Notifications == nil {
 				return stop, fmt.Errorf("conversation.Outputs.Notifications is nil")
 			}
+			if registry.IsNil(value.ArtifactPins) {
+				return stop, fmt.Errorf("conversation.Outputs.ArtifactPins is nil")
+			}
 			if value.ArtifactSessions == nil {
 				return stop, fmt.Errorf("conversation.Outputs.ArtifactSessions is nil")
 			}

@@ -13,6 +13,7 @@ import (
 	"github.com/cocofhu/grasp/kernel/registry"
 	"github.com/cocofhu/grasp/plugins/artifact/internal/app"
 	"github.com/cocofhu/grasp/plugins/artifact/internal/delivery"
+	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/attachments"
 )
 
@@ -22,6 +23,7 @@ var artifactUploadScript string
 type Inputs struct {
 	DB               *gorm.DB
 	MaxFileBytes     int64                                           `cap:"storage.max-file-bytes"`
+	ArtifactPins     conversationapi.ArtifactPins                    `cap:"conversation.artifact-pins"`
 	ArtifactSessions func(context.Context, string) clause.Expression `cap:"conversation.artifact-sessions"`
 	LockSession      func(context.Context, string) error             `cap:"conversation.lock-session"`
 }

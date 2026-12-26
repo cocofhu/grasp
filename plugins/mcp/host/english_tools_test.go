@@ -47,7 +47,7 @@ func TestEnglishAgentGetsEnglishToolText(t *testing.T) {
 	check("ask_question", `{"questions":[]}`, true)
 	check("ask_question", `{"questions":[{"prompt":"Which one?","options":["A","B"]}]}`, false)
 	check("set_preview", `{}`, true)
-	check("set_artifact_preview", `{"name":"missing.md"}`, true)
+	check("pin_artifact", `{"artifact_id":"missing"}`, true)
 	check("write_artifact", `{"name":"preflight.json","content":"{}"}`, true)
 
 	h.SetActiveSession(sessionID, capsClarify)

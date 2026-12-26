@@ -55,15 +55,10 @@ type Host struct {
 	toolsListGen  map[string]int
 	toolSessions  map[string]map[string]*toolSession // sessionID -> MCP session ID -> subscription
 	streamTickers lifecycle.Tickers
-	// artifactPreview pins an artifact to its conversation.
-	artifactPreview ArtifactPreviewFunc
 	// auditHook records structured, redacted MCP tool calls into the workspace audit log.
 	// Nil ⇒ no audit.
 	auditHook AuditHook
 }
-
-// ArtifactPreviewFunc pins an existing artifact name to a conversation.
-type ArtifactPreviewFunc func(ctx context.Context, sessionID, name string) error
 
 // AuditHook records an MCP tool invocation (already
 // intended for redaction by the implementation).
@@ -163,13 +158,6 @@ func (h *Host) SetSessionSource(src SessionSource) error {
 	}
 	h.activeSrc = src
 	return nil
-}
-
-// SetArtifactPreviewHook wires persistence + WS notify for set_artifact_preview.
-func (h *Host) SetArtifactPreviewHook(fn ArtifactPreviewFunc) {
-	h.mu.Lock()
-	h.artifactPreview = fn
-	h.mu.Unlock()
 }
 
 // SetAuditHook wires MCP audit recording.

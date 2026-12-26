@@ -160,78 +160,83 @@ func toolText(t *testing.T, resp map[string]any) (string, bool) {
 	return txt, isErr
 }
 
-func TestSetArtifactPreview(t *testing.T) {
+func (*memStore) PinArtifact(context.Context, string, string, attachments.FileRef) error {
+	return attachments.ErrNotFound
+}
+
+type pinStore struct {
+	memStore
+	got              attachments.FileRef
+	sessionID, token string
+	err              error
+}
+
+func (s *pinStore) PinArtifact(_ context.Context, sessionID, token string, ref attachments.FileRef) error {
+	s.sessionID, s.token, s.got = sessionID, token, ref
+	return s.err
+}
+
+func TestPinArtifact(t *testing.T) {
 	plugintest.Requires(t, "artifact")
-	store := &memStore{}
+	store := &pinStore{}
 	h := newToolHost(store)
-	sessionID := "session-preview"
-	tok := grantScope(h, sessionID)
-
-	h.SetActiveSession(sessionID, capsPlain)
-	if _, isErr := toolText(t, call(t, h, sessionID, tok, `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"set_artifact_preview","arguments":{"name":"page.html"}}}`)); !isErr {
-		t.Fatal("set_artifact_preview without the grant should fail")
+	const session = "session-pin"
+	token := grantScope(h, session)
+	pin := func(args string) (string, bool) {
+		t.Helper()
+		return toolText(t, call(t, h, session, token, `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"pin_artifact","arguments":`+args+`}}`))
 	}
 
-	h.SetActiveSession(sessionID, &grantsapi.AgentCapabilities{Tools: []string{"write_artifact", "set_artifact_preview"}})
-	if _, isErr := toolText(t, call(t, h, sessionID, tok, `{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"set_artifact_preview","arguments":{}}}`)); !isErr {
-		t.Fatal("set_artifact_preview without name should fail")
+	h.SetActiveSession(session, capsPreview)
+	if _, failed := pin(`{"artifact_id":"a"}`); !failed {
+		t.Fatal("an app preview grant allowed pinning a file")
 	}
-	if _, isErr := toolText(t, call(t, h, sessionID, tok, `{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"set_artifact_preview","arguments":{"name":"missing.html"}}}`)); !isErr {
-		t.Fatal("set_artifact_preview for missing artifact should fail")
+	h.SetActiveSession(session, &grantsapi.AgentCapabilities{Tools: []string{grantsapi.ToolPinArtifact}})
+	for _, args := range []string{
+		`{}`, `{"name":"a"}`, `{"artifact_id":null}`, `{"artifact_id":1}`, `{"artifact_id":" "}`,
+		`{"artifact_id":"a","caption":""}`, `{"artifact_id":"a","session_id":"other"}`,
+		`{"artifact_id":"a","revision":null}`, `{"artifact_id":"a","revision":-1}`,
+		`{"artifact_id":"a","revision":0}`, `{"artifact_id":"a","revision":"1"}`,
+		`{"artifact_id":"a","revision":1.5}`, `{"artifact_id":"a","revision":9223372036854775808}`,
+	} {
+		if _, failed := pin(args); !failed {
+			t.Errorf("accepted %s", args)
+		}
 	}
-
-	call(t, h, sessionID, tok, `{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"write_artifact","arguments":{"name":"page.html","content":"<html/>","kind":"html"}}}`)
-	got := ""
-	h.SetArtifactPreviewHook(func(_ context.Context, rid, name string) error {
-		got = rid + "|" + name
-		return nil
-	})
-	txt, isErr := toolText(t, call(t, h, sessionID, tok, `{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"set_artifact_preview","arguments":{"name":"page.html"}}}`))
-	if isErr {
-		t.Fatalf("set_artifact_preview should succeed: %s", txt)
+	if store.sessionID != "" {
+		t.Fatal("invalid or ungranted call reached the store")
 	}
-	if got != "session-preview|page.html" {
-		t.Fatalf("hook got %q", got)
+	for args, want := range map[string]attachments.FileRef{
+		`{"artifact_id":"a"}`:              {ID: "a"},
+		`{"artifact_id":"b","revision":2}`: {ID: "b", Revision: 2},
+	} {
+		text, failed := pin(args)
+		var got attachments.FileRef
+		if failed || json.Unmarshal([]byte(text), &got) != nil || got != want || store.got != want || store.sessionID != session || store.token != token {
+			t.Fatalf("pin(%s) = %s, stored %+v", args, text, store.got)
+		}
 	}
-
-	if _, isErr := toolText(t, call(t, h, sessionID, tok, `{"jsonrpc":"2.0","id":6,"method":"tools/call","params":{"name":"set_artifact_preview","arguments":{"name":"   "}}}`)); !isErr {
-		t.Fatal("set_artifact_preview with blank name should fail")
-	}
-
-	h.SetArtifactPreviewHook(func(_ context.Context, rid, name string) error {
-		return fmt.Errorf("pin failed")
-	})
-	if txt, isErr := toolText(t, call(t, h, sessionID, tok, `{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"set_artifact_preview","arguments":{"name":"page.html"}}}`)); !isErr {
-		t.Fatal("set_artifact_preview should surface hook errors")
-	} else if !strings.Contains(txt, "pin failed") {
-		t.Fatalf("hook error text=%q", txt)
+	store.err = fmt.Errorf("pin failed")
+	if text, failed := pin(`{"artifact_id":"a"}`); !failed || !strings.Contains(text, "pin failed") {
+		t.Fatalf("store error: %s", text)
 	}
 }
 
-func TestPreviewUsesTheExactArtifactName(t *testing.T) {
+func TestReadAndWriteUseTheExactArtifactName(t *testing.T) {
 	plugintest.Requires(t, "artifact")
 	const session = "session-preview"
 	h := newToolHost(&memStore{})
 	token := grantScope(h, session)
-	h.SetActiveSession(session, &grantsapi.AgentCapabilities{Tools: []string{"write_artifact", "read_artifact", "set_artifact_preview"}})
-	pinned := ""
-	h.SetArtifactPreviewHook(func(_ context.Context, _, name string) error {
-		pinned = name
-		return nil
-	})
+	h.SetActiveSession(session, &grantsapi.AgentCapabilities{Tools: []string{"write_artifact", "read_artifact"}})
 	for _, name := range []string{"report.html", " report.html", "report.html "} {
 		if msg, bad := h.runTool(t.Context(), session, token, "write_artifact", map[string]any{"name": name, "content": name}); bad {
 			t.Fatal(msg)
 		}
-		args := map[string]any{"name": name}
-		if body, bad := h.runTool(t.Context(), session, token, "read_artifact", args); bad || body != name {
+		if body, bad := h.runTool(t.Context(), session, token, "read_artifact", map[string]any{"name": name}); bad || body != name {
 			t.Fatalf("read %q: %q", name, body)
 		}
-		if msg, bad := h.runTool(t.Context(), session, token, "set_artifact_preview", args); bad || pinned != name {
-			t.Fatalf("pin %q: %q (%s)", name, pinned, msg)
-		}
 	}
-	if _, bad := h.runTool(t.Context(), session, token, "set_artifact_preview", map[string]any{"name": " report.html "}); !bad {
+	if _, bad := h.runTool(t.Context(), session, token, "read_artifact", map[string]any{"name": " report.html "}); !bad {
 		t.Error("missing exact match selected a different file")
 	}
 }
