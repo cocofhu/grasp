@@ -114,10 +114,11 @@ type TrackedReinstaller interface {
 	ReinstallTracked(ctx context.Context, spec Spec, keep bool, checkpoint func(Spec) error) error
 }
 
-// TrackedCreator records the request about to leave the driver during a
-// cold restore. An empty resource denotes Deployment. Only conditional
-// updates carry the UID of the object that they can modify.
+// TrackedCreator checkpoints each write during initial creation and cold
+// restore. An empty resource denotes Deployment. Only conditional updates
+// carry the UID of the object that they can modify.
 type TrackedCreator interface {
+	CreateObserver
 	CreateTracked(ctx context.Context, spec Spec, checkpoint func(resource, uid string) error) (*Handle, error)
 }
 
@@ -153,6 +154,8 @@ func (w *PendingWrite) Unwrap() []error { return []error{ErrCreateUncertain, w.C
 // CreateObserver checks ownership, binding and readiness without replaying
 // a timed-out allocation. A nil handle means the creation is unconfirmed.
 type CreateObserver interface {
+	// CreateCommitted verifies the operation ID on the last requested resource.
+	CreateCommitted(context.Context, Spec) (bool, error)
 	ObserveCreate(context.Context, Spec) (*Handle, error)
 }
 
@@ -169,8 +172,6 @@ var ErrColdReady = errors.New("cold restore already has a ready workload")
 // A nil removal means that the workload has not appeared. The caller must
 // persist its retry intent before invoking the removal under the same guard.
 type ColdRepairer interface {
-	// CreateCommitted verifies the operation ID on the last requested resource.
-	CreateCommitted(context.Context, Spec) (bool, error)
 	PrepareColdRepair(context.Context, Spec) (func(context.Context) error, error)
 	// RestoreInventory pins retained prerequisites across cold repair when
 	// an older replacement still needs to be tracked for cancellation.

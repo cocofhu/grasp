@@ -241,9 +241,6 @@ func (s *SandboxService) Create(ctx context.Context, req CreateRequest) (*models
 		WorkspaceDir: workspace, Mounts: req.Mounts, Config: req.Config, Labels: req.Labels,
 		Resources: driver.Resources{CPUCores: cpu, MemoryMB: mem, DiskGi: disk},
 	}
-	if _, ok := s.drv.(driver.CreateObserver); ok {
-		spec.CreateID = uuid.NewString()
-	}
 	if err := saveSpec(sb, spec); err != nil {
 		return nil, err
 	}
@@ -287,7 +284,7 @@ func (s *SandboxService) Create(ctx context.Context, req CreateRequest) (*models
 			s.fail(life, id, fmt.Sprintf("pull image: %v", err))
 			return
 		}
-		h, err := s.drv.Create(bg, spec)
+		h, err := s.dispatchCreate(bg, current, &spec)
 		if err != nil {
 			s.allocationFailed(life, current, spec, fmt.Errorf("create: %w", err))
 			return
@@ -301,7 +298,7 @@ func (s *SandboxService) Create(ctx context.Context, req CreateRequest) (*models
 		cur.Name = h.Name
 		cur.Namespace = h.Namespace
 		if spec.CreateID != "" {
-			spec.CreateID = ""
+			finishGeneration(&spec)
 			if err := saveSpec(cur, spec); err != nil {
 				s.deferProbe(id)
 				return

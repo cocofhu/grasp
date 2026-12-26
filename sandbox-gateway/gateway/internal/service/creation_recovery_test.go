@@ -3,22 +3,192 @@ package service
 import (
 	"context"
 	"errors"
+	"runtime"
 	"sync/atomic"
 	"testing"
 	"time"
 
+	"gorm.io/gorm"
+	appsv1 "k8s.io/api/apps/v1"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	k8sruntime "k8s.io/apimachinery/pkg/runtime"
+	clientfake "k8s.io/client-go/kubernetes/fake"
+	ktesting "k8s.io/client-go/testing"
 	"sandbox-gateway/internal/driver"
 	"sandbox-gateway/internal/driver/fake"
 	"sandbox-gateway/internal/models"
 	"sandbox-gateway/internal/store"
 
 	"github.com/cocofhu/grasp/link"
-	"gorm.io/gorm"
-	appsv1 "k8s.io/api/apps/v1"
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-	"k8s.io/apimachinery/pkg/runtime"
-	ktesting "k8s.io/client-go/testing"
 )
+
+func TestInitialPrerequisiteConfirmation(t *testing.T) {
+	for _, resource := range []string{"secrets", "persistentvolumeclaims", "deployments"} {
+		for _, mode := range []string{"timeout", "exit-after-write", "exit-before-commit"} {
+			t.Run(resource+"/"+mode, func(t *testing.T) {
+				checkInitialConfirmation(t, resource, mode)
+			})
+		}
+	}
+}
+
+func checkInitialConfirmation(t *testing.T, resource, mode string) {
+	t.Helper()
+	ctx := t.Context()
+	peer, cs, id, write := interruptInitialCreate(t, resource, mode)
+	obj := write.GetObject()
+	annotations := obj.(metav1.Object).GetAnnotations()
+	pending := resource
+	if dep, ok := obj.(*appsv1.Deployment); ok {
+		annotations, pending = dep.Spec.Template.Annotations, ""
+	}
+	op := annotations["sandbox-gateway.io/create"]
+	assertInitialWrite(t, peer, id, op, pending)
+	if mode != "exit-after-write" {
+		peer.ReconcileOnStartup(ctx)
+		assertInitialWrite(t, peer, id, op, pending)
+	}
+	if mode == "timeout" {
+		// Matching names and labels alone cannot confirm a request.
+		annotations["sandbox-gateway.io/create"] = "another-operation"
+		if err := cs.Tracker().Create(write.GetResource(), obj, write.GetNamespace()); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := peer.Poll(ctx, id); err != nil {
+			t.Fatal(err)
+		}
+		assertInitialWrite(t, peer, id, op, pending)
+		if err := cs.Tracker().Delete(write.GetResource(), write.GetNamespace(), obj.(metav1.Object).GetName()); err != nil {
+			t.Fatal(err)
+		}
+		annotations["sandbox-gateway.io/create"] = op
+	}
+	if mode != "exit-after-write" {
+		if err := cs.Tracker().Create(write.GetResource(), obj, write.GetNamespace()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if mode == "timeout" {
+		if _, err := peer.Poll(ctx, id); err != nil {
+			t.Fatal(err)
+		}
+	} else {
+		peer.ReconcileOnStartup(ctx)
+	}
+	assertInitialResult(t, peer, id, op, pending)
+	for _, a := range cs.Actions() {
+		if a.GetVerb() != "get" {
+			t.Fatal("replayed a request during recovery", a.GetVerb(), a.GetResource())
+		}
+	}
+	if err := peer.Destroy(ctx, id); err != nil {
+		t.Fatal(err)
+	}
+	assertCleanupComplete(t, peer, id)
+}
+
+func TestInitialPrerequisiteAfterWindow(t *testing.T) {
+	ctx := t.Context()
+	peer, cs, id, write := interruptInitialCreate(t, "secrets", "exit-before-commit")
+	peer.cfg.FinalizeTimeout = time.Nanosecond
+	row, err := peer.Poll(ctx, id)
+	if err != nil || row.Status != models.StatusError || row.Error != errUnconfirmedCreate.Error() {
+		t.Fatal("a missing prerequisite was treated as confirmed", err)
+	}
+	obj := write.GetObject()
+	if err := cs.Tracker().Create(write.GetResource(), obj, write.GetNamespace()); err != nil {
+		t.Fatal(err)
+	}
+	peer.RetryReinstallProbes(ctx)
+	assertInitialResult(t, peer, id, obj.(metav1.Object).GetAnnotations()["sandbox-gateway.io/create"], "secrets")
+	if err := peer.Destroy(ctx, id); err != nil {
+		t.Fatal(err)
+	}
+	assertCleanupComplete(t, peer, id)
+}
+
+func interruptInitialCreate(t *testing.T, resource, mode string) (*SandboxService, *clientfake.Clientset, string, ktesting.CreateAction) {
+	t.Helper()
+	ctx := t.Context()
+	s, _, _ := provisioningService(t)
+	cs, d := poolCluster("original")
+	s.drv, s.cfg.Pool.Target = d, d.Target()
+	s.cfg.FinalizeTimeout = 20 * time.Minute
+	if err := s.cfg.Pool.ValidateStore(ctx, s.store); err != nil {
+		t.Fatal(err)
+	}
+	var write ktesting.CreateAction
+	var writeErr error
+	cs.PrependReactor("create", resource, func(a ktesting.Action) (bool, k8sruntime.Object, error) {
+		write = a.DeepCopy().(ktesting.CreateAction)
+		obj := write.GetObject()
+		obj.(metav1.Object).SetUID("original-write")
+		if dep, ok := obj.(*appsv1.Deployment); ok {
+			dep.Status.ReadyReplicas = 1
+		}
+		if mode == "timeout" {
+			return true, nil, context.DeadlineExceeded
+		}
+		if mode == "exit-after-write" {
+			writeErr = cs.Tracker().Create(a.GetResource(), obj, a.GetNamespace())
+		}
+		// Stop the worker before it can return to allocationFailed.
+		runtime.Goexit()
+		return true, nil, nil
+	})
+	sb, err := s.Create(ctx, CreateRequest{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Drain(ctx); err != nil || write == nil || writeErr != nil {
+		t.Fatal("missed initial write", err, writeErr)
+	}
+	cs.ClearActions()
+	peer := recoveryReplica(t, s, cs, store.New(replicaDB(t)))
+	return peer, cs, sb.ID, write
+}
+
+func assertInitialWrite(t *testing.T, peer *SandboxService, id, op, pending string) {
+	t.Helper()
+	row, err := peer.Get(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	spec, err := loadSpec(row)
+	if err != nil || op == "" || spec.CreateID != op || spec.PendingResource != pending || spec.PendingUID != "" {
+		t.Fatalf("wrong initial checkpoint: target=%q matchingID=%t err=%v", spec.PendingResource, spec.CreateID == op, err)
+	}
+	if row.Status != models.StatusCreating || row.Error != "" || row.WorkloadReleased {
+		t.Fatal("premature confirmation", row.Status, row.Error)
+	}
+}
+
+func assertInitialResult(t *testing.T, peer *SandboxService, id, op, pending string) {
+	t.Helper()
+	row, err := peer.Get(id)
+	if err != nil || row.WorkloadReleased {
+		t.Fatal("invalid initial creation record", err)
+	}
+	spec, err := loadSpec(row)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if pending == "" {
+		if row.Status != models.StatusRunning || row.Error != "" || spec.CreateID != "" || spec.PendingResource != "" {
+			t.Fatal("ready deployment was not adopted", row.Status, row.Error)
+		}
+		return
+	}
+	if row.Status != models.StatusError || row.Error != "initial creation interrupted before workload dispatch" {
+		t.Fatal("expected immediate interruption of initial creation", row.Status, row.Error)
+	}
+	if spec.CreateID != op || spec.PendingResource != pending {
+		t.Fatal("lost cleanup identity")
+	}
+	if err := peer.StartPrepared(t.Context(), id, driver.StartOptions{}); !errors.Is(err, errUnconfirmedCreate) {
+		t.Fatal("unexpected start after initial interruption", err)
+	}
+}
 
 func TestKubernetesLateInitialCreate(t *testing.T) {
 	s, _ := sharedService(t)
@@ -31,7 +201,7 @@ func TestKubernetesLateInitialCreate(t *testing.T) {
 	}
 	var late *appsv1.Deployment
 	var calls int
-	cs.PrependReactor("create", "deployments", func(a ktesting.Action) (bool, runtime.Object, error) {
+	cs.PrependReactor("create", "deployments", func(a ktesting.Action) (bool, k8sruntime.Object, error) {
 		late = a.(ktesting.CreateAction).GetObject().(*appsv1.Deployment).DeepCopy()
 		late.Status.ReadyReplicas = 1
 		calls++
@@ -75,7 +245,7 @@ func TestKubernetesLateInitialCreate(t *testing.T) {
 	}
 	reject("foreign operation")
 	unavailable := true
-	cs.PrependReactor("get", "deployments", func(ktesting.Action) (bool, runtime.Object, error) {
+	cs.PrependReactor("get", "deployments", func(ktesting.Action) (bool, k8sruntime.Object, error) {
 		if unavailable {
 			return true, nil, errors.New("temporary provider error")
 		}

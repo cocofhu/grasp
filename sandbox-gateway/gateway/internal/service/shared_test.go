@@ -47,8 +47,8 @@ func openTestCluster(t *testing.T, db *gorm.DB) *cluster.Cluster {
 	return c
 }
 
-// Open another connection pool and Redis client for the same private schema.
-func replicaStore(t *testing.T) *store.Store {
+// Open another connection pool for the same private schema.
+func replicaDB(t *testing.T) *gorm.DB {
 	t.Helper()
 	cfg, err := config.Load("")
 	if err != nil {
@@ -63,6 +63,12 @@ func replicaStore(t *testing.T) *store.Store {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = pg.Close() })
+	return db
+}
+
+func replicaStore(t *testing.T) *store.Store {
+	t.Helper()
+	db := replicaDB(t)
 	st := store.New(db)
 	st.C = openTestCluster(t, db)
 	return st

@@ -144,10 +144,19 @@ allocation can report an error and still be recognized if it appears later.
 A slow Kubernetes probe has a two-second budget. GET uses a separate
 budget to read the persisted state under the same lock.
 
-Before each cold restore write, Gateway records the operation ID and the
-target resource in PostgreSQL. A conditional Secret update also records
-the existing UID. Reusing a PVC requires no new write. If a replica stops
-before receiving a response, its successor checks the recorded step.
+Before each Secret, PVC or Deployment write during initial creation or
+cold restore, Gateway records the operation ID and the target resource in
+PostgreSQL. A conditional Secret update also records the existing UID.
+Reusing a PVC requires no new write. If a replica stops before receiving a
+response, its successor checks the recorded step.
+
+During initial creation, a matching Secret or PVC confirms an interruption
+only when it is the last recorded step. Gateway immediately reports
+`error` and retains the operation ID and resource for DELETE. There is no
+archive to restore. If the write remains unconfirmed, Gateway continues
+checking the original request. Once the Deployment step is recorded,
+only the ready workload and its binding can confirm creation.
+
 If a Secret or PVC write times out during cold restore, no Deployment
 request follows. While that write is unconfirmed, a new start returns HTTP
 503 with `error_code=restore_pending`. A poll or recovery pass reports a
