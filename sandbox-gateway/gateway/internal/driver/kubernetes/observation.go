@@ -152,12 +152,24 @@ func (d *Driver) matchesRuntimeSecret(spec driver.Spec, secret *corev1.Secret) b
 		(!matchesOperation(secret.Annotations, spec) || !knownColdResource(spec, secretResource, secret)) {
 		return false
 	}
+	return matchesRuntimeValues(spec.Env, secret, "")
+}
+
+func runtimeBinding(env map[string]string, key string) string {
+	return link.Agent{Pool: env[link.PoolEnv], Instance: env[link.RuntimeInstanceEnv], Key: key}.Binding()
+}
+
+func matchesRuntimeValues(env map[string]string, secret *corev1.Secret, priorBinding string) bool {
 	for _, key := range runtimeKeys {
 		value, ok := secret.StringData[key]
 		if !ok {
 			value = string(secret.Data[key])
 		}
-		if value != spec.Env[key] {
+		if key == link.RuntimeKeyEnv && priorBinding != "" {
+			if runtimeBinding(env, value) != priorBinding {
+				return false
+			}
+		} else if value != env[key] {
 			return false
 		}
 	}
@@ -218,11 +230,47 @@ func (d *Driver) coldInventory(spec driver.Spec, objects checkedObjects) (*drive
 			return nil, errors.New("resource does not match a recorded cold restore")
 		}
 	}
-	return nextInventory(spec, objects)
+	inventory, err := nextInventory(spec, objects)
+	if err != nil {
+		return nil, err
+	}
+	if secret, ok := objects[secretResource].(*corev1.Secret); ok {
+		inventory.RetainedSecret = d.retainedSecret(spec, secret)
+	}
+	return inventory, nil
+}
+
+func (d *Driver) retainedSecret(spec driver.Spec, secret *corev1.Secret) *driver.RetainedSecret {
+	if spec.PendingResource == "" && matchesOperation(secret.Annotations, spec) && d.matchesRuntimeSecret(spec, secret) {
+		return &driver.RetainedSecret{
+			ResourceVersion: secret.ResourceVersion,
+			Binding:         runtimeBinding(spec.Env, spec.Env[link.RuntimeKeyEnv]),
+		}
+	}
+	// A failed removal can leave the same verified version in place.
+	if spec.Previous != nil && originalResource(spec, secretResource, secret) {
+		return spec.Previous.RetainedSecret
+	}
+	return nil
+}
+
+// Only a superseded Deployment can refer to the pre-update Secret. The
+// update may still commit, so neither its UID nor its outcome is inferred
+// from the presence of that Deployment.
+func (d *Driver) matchesRepairSecret(spec driver.Spec, dep *appsv1.Deployment, secret *corev1.Secret, current bool) bool {
+	if current || matchesOperation(secret.Annotations, spec) {
+		return d.matchesRuntimeSecret(spec, secret)
+	}
+	if spec.PendingResource != secretResource || spec.PendingUID == "" || spec.Previous == nil ||
+		!originalResource(spec, secretResource, secret) || identity(dep).CreateID != identity(secret).CreateID {
+		return false
+	}
+	prior := spec.Previous.RetainedSecret
+	return prior != nil && prior.Binding != "" && prior.ResourceVersion == secret.ResourceVersion &&
+		matchesRuntimeValues(spec.Env, secret, prior.Binding)
 }
 
 // PrepareColdRepair never adopts a superseded Deployment, even when ready.
-// Its Secret now carries the binding of the latest restore attempt.
 func (d *Driver) PrepareColdRepair(ctx context.Context, spec driver.Spec) (*driver.ColdRepair, error) {
 	objects, err := d.replacementObjects(ctx, spec.ID)
 	if err != nil || objects[""] == nil {
@@ -236,14 +284,15 @@ func (d *Driver) PrepareColdRepair(ctx context.Context, spec driver.Spec) (*driv
 	secret, _ := objects[secretResource].(*corev1.Secret)
 	pvc := objects[volumeResource]
 	pod := dep.Spec.Template.Spec
+	current := matchesOperation(dep.Spec.Template.Annotations, spec)
 	if dep.Name != d.resourceName(spec.ID) || !usesRuntimeSecret(pod.Containers, d.secretName(spec.ID), spec.Image) ||
-		secret == nil || !d.matchesRuntimeSecret(spec, secret) || pvc == nil ||
+		secret == nil || !d.matchesRepairSecret(spec, dep, secret, current) || pvc == nil ||
 		!slices.ContainsFunc(pod.Volumes, func(v corev1.Volume) bool {
 			return v.Name == "data" && v.PersistentVolumeClaim != nil && v.PersistentVolumeClaim.ClaimName == pvc.GetName()
 		}) {
 		return nil, errors.New("cold restore workload does not match its prerequisites")
 	}
-	if matchesOperation(dep.Spec.Template.Annotations, spec) {
+	if current {
 		if deploymentStatus(dep) == driver.StatusRunning && dep.Status.ObservedGeneration >= dep.Generation {
 			return nil, driver.ErrColdReady
 		}
@@ -252,8 +301,8 @@ func (d *Driver) PrepareColdRepair(ctx context.Context, spec driver.Spec) (*driv
 		}
 		// Keep the binding available for adoption if the delete conflicts.
 		// A later inventory failure must not enqueue this POST again.
-		current := identity(dep)
-		inventory.Completed = &current
+		confirmed := identity(dep)
+		inventory.Completed = &confirmed
 	} else if spec.Previous != nil {
 		inventory.Completed = spec.Previous.Completed
 	}

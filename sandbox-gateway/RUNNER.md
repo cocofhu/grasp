@@ -195,6 +195,13 @@ Deployment. If the next inventory lookup fails, another replica can retry
 without waiting again for the removed object. A separate outstanding
 request remains tracked through startup and cancellation.
 
+A retry can time out while updating the same Secret, leaving the first
+attempt's credentials in place. Before rotating credentials, Gateway
+records the verified Secret's resource version and public Runtime binding
+alongside its UID and operation ID. A matching old Secret can authorize
+cleanup of its own late Deployment only. Adopting a ready Deployment
+still requires the current operation and binding.
+
 Cancelling an uncertain create or dispatched reinstall persists `deleting`
 and blocks registration. Before replacing a workload, Gateway records the
 original resource UIDs and operation IDs. It checkpoints removal of the old

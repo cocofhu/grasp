@@ -88,12 +88,20 @@ type InFlightWrite struct {
 	ResourceIdentity
 }
 
+// RetainedSecret identifies the verified binding before a conditional
+// cold restore update. The corresponding UID and operation are in Resources.
+type RetainedSecret struct {
+	ResourceVersion string
+	Binding         string
+}
+
 type ReplacementInventory struct {
 	Resources map[string]ResourceIdentity
 	Earlier   []InFlightWrite `json:"earlier,omitempty"`
 	// Completed identifies resources from a settled operation. A rejection
 	// settles the last write, but earlier steps may have created objects.
-	Completed *ResourceIdentity `json:"completed,omitempty"`
+	Completed      *ResourceIdentity `json:"completed,omitempty"`
+	RetainedSecret *RetainedSecret   `json:"retainedSecret,omitempty"`
 }
 
 // EarlierCreates returns only the requests which could recreate an object

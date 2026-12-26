@@ -207,6 +207,141 @@ func TestColdEarlierCommitBeforeRetry(t *testing.T) {
 	}
 }
 
+// The second operation only attempts a conditional Secret update. Its
+// timeout leaves the first binding and the workspace intact.
+func delayedDeploymentBeforeSecretUpdate(t *testing.T, ready bool) (*coldAttempts, string) {
+	t.Helper()
+	c := delayColdWrites(t, "deployments", 1)
+	c.expire(t)
+	first, _ := c.saved(t)
+	var update *corev1.Secret
+	c.cs.PrependReactor("update", "secrets", func(a ktesting.Action) (bool, runtime.Object, error) {
+		if update != nil {
+			return false, nil, nil
+		}
+		update = a.(ktesting.UpdateAction).GetObject().(*corev1.Secret).DeepCopy()
+		return true, nil, context.DeadlineExceeded
+	})
+	c.start(t)
+	second, spec := c.saved(t)
+	if update == nil || update.UID != "original-secrets" || update.ResourceVersion != "4" ||
+		spec.PendingResource != "secrets" || spec.PendingUID != string(update.UID) ||
+		spec.CreateID == "" || spec.CreateID == c.operations[0] || spec.CreateID != update.Annotations["sandbox-gateway.io/create"] {
+		t.Fatal("did not checkpoint the second operation's conditional update")
+	}
+	if spec.Previous == nil || len(spec.Previous.Earlier) != 1 || spec.Previous.Earlier[0].CreateID != c.operations[0] ||
+		mustBinding(t, first) == mustBinding(t, second) {
+		t.Fatal("lost the first request or did not rotate the second binding")
+	}
+	c.operations = append(c.operations, spec.CreateID)
+	if ready {
+		c.writes[0].GetObject().(*appsv1.Deployment).Status.ReadyReplicas = 1
+	}
+	c.commit(t, 0)
+	c.expire(t)
+	c.cs.ClearActions()
+	return c, mustBinding(t, first)
+}
+
+func TestColdEarlierDeploymentBeforeSecretUpdate(t *testing.T) {
+	for _, ready := range []bool{true, false} {
+		t.Run(map[bool]string{true: "ready", false: "unready"}[ready], func(t *testing.T) {
+			c, first := delayedDeploymentBeforeSecretUpdate(t, ready)
+			before, _ := c.saved(t)
+			deleted := c.trackRepair(t, 2)
+			c.start(t)
+			if !deleted() {
+				t.Fatal("did not conditionally remove the first deployment")
+			}
+			c.checkRunning(t, c.operations[1])
+			c.checkVolume(t)
+			after, spec := c.saved(t)
+			if got := mustBinding(t, after); got == first || got == mustBinding(t, before) {
+				t.Fatal("reused the binding of an earlier attempt")
+			}
+			pending := spec.Previous.Earlier[0]
+			if pending.Resource != "secrets" || pending.UID != "original-secrets" {
+				t.Fatal("lost the conditional update identity")
+			}
+			// Removing this UID fences the update. It cannot recreate a Secret.
+			c.cancel(t, -1)
+		})
+	}
+}
+
+func TestColdEarlierDeploymentRejectsChangedSecret(t *testing.T) {
+	for _, mode := range []string{"owner", "operation", "uid", "version", "binding", "servers"} {
+		t.Run(mode, func(t *testing.T) {
+			c, _ := delayedDeploymentBeforeSecretUpdate(t, true)
+			ctx := t.Context()
+			before, second := c.saved(t)
+			secrets := c.cs.CoreV1().Secrets("sandboxes")
+			secret, err := secrets.Get(ctx, "sbx-"+c.id+"-env", metav1.GetOptions{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			switch mode {
+			case "owner":
+				secret.Labels["app.kubernetes.io/managed-by"] = "foreign"
+			case "operation":
+				secret.Annotations["sandbox-gateway.io/create"] = "another"
+			case "uid":
+				secret.UID = "different"
+			case "version":
+				secret.ResourceVersion = "5"
+			case "binding":
+				// Even a valid new key cannot authenticate the old operation.
+				secret.StringData["GRASP_RUNTIME_KEY"] = second.Env["GRASP_RUNTIME_KEY"]
+			case "servers":
+				secret.StringData["GRASP_RUNTIME_SERVERS"] = "https://wrong.invalid"
+			}
+			if _, err := secrets.Update(ctx, secret, metav1.UpdateOptions{}); err != nil {
+				t.Fatal(err)
+			}
+			c.cs.ClearActions()
+			if err := c.owner.StartPrepared(ctx, c.id, driver.StartOptions{RuntimeURL: "https://runtime.invalid/new"}); err == nil {
+				t.Fatal("accepted an unverified old binding")
+			}
+			after, _ := c.saved(t)
+			if after.SpecJSON != before.SpecJSON || after.EnvJSON != before.EnvJSON || after.Status != models.StatusError {
+				t.Fatal("changed the interrupted restore")
+			}
+			for _, a := range c.cs.Actions() {
+				if a.GetVerb() != "get" {
+					t.Fatal("modified an unverified workload", a.GetVerb())
+				}
+			}
+		})
+	}
+}
+
+func TestColdEarlierDeploymentInterruptedRepair(t *testing.T) {
+	for _, mode := range []string{"cancel", "retry"} {
+		t.Run(mode, func(t *testing.T) {
+			c, _ := delayedDeploymentBeforeSecretUpdate(t, false)
+			fail := true
+			c.cs.PrependReactor("delete", "deployments", func(a ktesting.Action) (bool, runtime.Object, error) {
+				if !fail {
+					return false, nil, nil
+				}
+				fail = false
+				return true, nil, apierrors.NewServiceUnavailable("removal unavailable")
+			})
+			c.start(t)
+			if row, spec := c.saved(t); fail || row.Status != models.StatusError || spec.PendingUID != "original-secrets" {
+				t.Fatal("did not keep the unresolved update across a failed removal")
+			}
+			c.checkConfirmation(t, 2)
+			c.checkVolume(t)
+			if mode == "retry" {
+				c.start(t)
+				c.checkRunning(t, c.operations[1])
+			}
+			c.cancel(t, -1)
+		})
+	}
+}
+
 func (c *coldAttempts) checkVolume(t *testing.T) {
 	t.Helper()
 	want := types.UID("original-persistentvolumeclaims")

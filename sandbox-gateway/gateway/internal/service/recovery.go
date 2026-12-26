@@ -686,20 +686,23 @@ func (s *SandboxService) recreate(life context.Context, id string, repair *drive
 		if err == nil && spec.CreateID != "" {
 			// Carry forward the checkpoint, not the pre-handoff history.
 			rememberEarlierWrite(&spec)
-			spec.Env, spec.Config = next.Env, next.Config
-			sb.SetEnv(spec.Env)
 		}
 	}
 	if err == nil {
 		err = s.ensureImageBeforeCreate(ctx, sb, spec.Image)
 	}
 	if repairer, ok := s.drv.(driver.ColdRepairer); ok && err == nil && (spec.Previous != nil || spec.CreateID != "") {
-		// A repair keeps its PVC, which still carries the prior operation ID.
+		// Verify the retained Secret against its original binding before
+		// switching to the credentials for the next conditional update.
 		spec.Previous, err = repairer.RestoreInventory(ctx, spec)
 	}
 	if err != nil {
 		s.fail(life, id, fmt.Sprintf("restore workload: %v", err))
 		return
+	}
+	if spec.CreateID != "" {
+		spec.Env, spec.Config = next.Env, next.Config
+		sb.SetEnv(spec.Env)
 	}
 	h, err := s.dispatchCreate(ctx, sb, &spec)
 	if err != nil {
