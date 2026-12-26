@@ -15,7 +15,7 @@ keywords: [401, 403, 404, clone failed, timeout, capacity, OOM, failed, 找不�
 | --- | --- | --- |
 | 模型组不可用、模型列表为空或 API 返回 401 | 凭据有效性、API 地址与协议、Agent 绑定关系 | 在凭据页刷新账号或重选可用模型组，用一条短指令验证。[模型组与智能体](/help/agents-models/) |
 | 仓库克隆返回 401、403 或提示分支不存在 | 仓库 URL、Host、协议与账号权限 | 核对已保存的凭据并用有权限的分支重试。[仓库与 Git 授权](/help/repositories/) |
-| 沙箱长时间停留在准备中 | 首次拉取镜像、模板、启动日志和 Runner 连接 | 在对应 Runner 容器内执行 `sandbox-gateway -healthcheck`。核对资源池 ID、Server 地址及日志中第一条错误，再检查项目 Runtime 能否连接 Server。 |
+| 沙箱长时间停留在准备中 | 首次拉取镜像、模板、启动日志和 Runner 连接 | 在对应 Runner 的内部控制端口检查存活探针 `/healthz` 和就绪探针 `/readyz`。核对资源池 ID、Server 地址及日志中第一条错误，再检查项目 Runtime 能否连接 Server。 |
 | 沙箱容量不足 | 当前沙箱占用与上限、是否有沙箱正在释放 | 确认项目中的所有会话都空闲后再停止沙箱，或调高上限。[常规设置](/help/settings/#sandbox-capacity) |
 | 应用预览不可用 | 应用是否正常监听、是否已调用 `set_preview`、预览暴露策略 | 先在沙箱终端验证监听端口，再核对预览域名与 Runtime 连接。[Runner 与预览](/help/gateway/#preview) |
 | 保存设置后实际行为未变 | 字段配置来源、环境变量锁定状态、属于运行时生效还是重启生效 | 对照覆盖顺序与生效时机，必要时新建沙箱验证。[部署配置](/help/configuration/#precedence) |

@@ -95,7 +95,7 @@ docker pull ghcr.io/cocofhu/universal-sandbox:5.2.0
 "${grasp_compose[@]}" up -d
 "${grasp_compose[@]}" ps
 curl --fail --silent http://127.0.0.1:8080/api/health
-"${grasp_compose[@]}" exec -T runner /usr/local/bin/sandbox-gateway -healthcheck
+"${grasp_compose[@]}" exec -T runner curl -q -fsS --noproxy '*' http://127.0.0.1:8090/readyz
 ```
 
 Once healthy, issue a one-time installation code and create the first administrator on the web login page:
@@ -108,7 +108,7 @@ The code expires after 30 minutes. `config --quiet` validates syntax without pri
 
 ## 4. Verify the deployment {#verify}
 
-Health endpoints only confirm that processes respond. Sign in to Grasp, configure model and Git credentials, start a test session, and verify each path:
+Use the matching Gateway image with curl installed. Compose checks `/readyz` to confirm the Gateway can accept new work. During a drain, `/readyz` returns 503 while `/healthz` still returns 200. Sign in to Grasp, configure model and Git credentials, start a test session, and verify each path:
 
 - a sandbox provisions cleanly, terminal commands succeed, and workspace files persist across stop/restore;
 - the agent and MCP round trip succeeds;

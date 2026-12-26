@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"io"
 	"net"
-	"net/http"
 	"net/netip"
 	"os"
 	"os/signal"
@@ -55,7 +54,6 @@ func main() {
 	logging.Init("sandbox-gateway")
 
 	configPath := flag.String("config", envOr("SBGW_CONFIG", defaultConfigPath(imageConfigPath)), "path to config YAML")
-	healthcheck := flag.Bool("healthcheck", false, "check Runner readiness without initializing its driver")
 	flag.Parse()
 
 	cfg, err := config.Load(*configPath)
@@ -66,18 +64,12 @@ func main() {
 	if err := validateControlListener(cfg.Driver, addr, os.Getenv("SBGW_REDIS_URL"), os.Getenv("SBGW_STATE_KEY")); err != nil {
 		log.Fatal().Err(err).Msg("invalid gateway control listener")
 	}
-	if *configPath == "" && !*healthcheck {
+	if *configPath == "" {
 		log.Warn().Str("driver", cfg.Driver).Msg("no config file; using built-in backend defaults and SBGW_* environment")
 	}
 	pool, err := runnerConfig(cfg)
 	if err != nil {
 		log.Fatal().Err(err).Msg("invalid runner configuration")
-	}
-	if *healthcheck {
-		if err := probeControl(addr); err != nil {
-			log.Fatal().Err(err).Msg("runner healthcheck failed")
-		}
-		return
 	}
 	log.Info().
 		Str("driver", cfg.Driver).
@@ -88,11 +80,35 @@ func main() {
 		Str("image", cfg.DefaultImage()).
 		Msg("runner starting")
 
-	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
+	ctx, stop := gatewayLifetime(func(sig os.Signal) {
+		log.Debug().Str("signal", sig.String()).Msg("gateway shutdown signal received")
+	})
 	defer stop()
 	if err := runGateway(ctx, cfg, pool, addr); err != nil {
 		log.Fatal().Err(err).Msg("gateway failed")
 	}
+}
+
+// Keep receiving both signals until shutdown completes. Cancellation is
+// idempotent, but each delivery is reported after admission has stopped.
+func gatewayLifetime(received func(os.Signal)) (context.Context, context.CancelFunc) {
+	ctx, cancel := context.WithCancel(context.Background())
+	signals := make(chan os.Signal, 2)
+	signal.Notify(signals, syscall.SIGTERM, syscall.SIGINT)
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		for sig := range signals {
+			cancel()
+			received(sig)
+		}
+	}()
+	return ctx, sync.OnceFunc(func() {
+		signal.Stop(signals)
+		close(signals)
+		<-done
+		cancel()
+	})
 }
 
 func runGateway(parent context.Context, cfg *config.Config, pool service.Pool, addr string) error {
@@ -186,44 +202,6 @@ func runGateway(parent context.Context, cfg *config.Config, pool service.Pool, a
 		log.Warn().Err(e).Msg("gateway drained with unfinished provisioning")
 	}
 	return err
-}
-
-func controlHandler(lifetime context.Context, ready func(context.Context) error, router http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		// /healthz also identifies the recovery driver to Grasp Server.
-		if r.URL.Path == "/readyz" {
-			ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
-			defer cancel()
-			if lifetime.Err() != nil || ready(ctx) != nil {
-				http.Error(w, "unavailable", http.StatusServiceUnavailable)
-				return
-			}
-			w.WriteHeader(http.StatusOK)
-			return
-		}
-		router.ServeHTTP(w, r)
-	})
-}
-
-func serveControl(ctx context.Context, listener net.Listener, handler http.Handler) error {
-	server := &http.Server{Handler: handler, ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 60 * time.Second}
-	done := make(chan error, 1)
-	go func() { done <- server.Serve(listener) }()
-	select {
-	case err := <-done:
-		return err
-	case <-ctx.Done():
-	}
-	drain, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancel()
-	if err := server.Shutdown(drain); err != nil {
-		_ = server.Close()
-		return err
-	}
-	if err := <-done; !errors.Is(err, http.ErrServerClosed) {
-		return err
-	}
-	return nil
 }
 
 func buildDriver(cfg *config.Config, installationID string, coord *cluster.Cluster) (driver.Driver, error) {

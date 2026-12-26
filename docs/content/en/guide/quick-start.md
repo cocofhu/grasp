@@ -33,7 +33,7 @@ Verify both health endpoints from the host:
 
 ```bash
 curl -fsS http://localhost:8080/api/health
-docker compose -f compose.release.yaml exec -T runner /usr/local/bin/sandbox-gateway -healthcheck
+docker compose -f compose.release.yaml exec -T runner curl -q -fsS --noproxy '*' http://127.0.0.1:8090/readyz
 ```
 
 The gateway pulls the sandbox image on demand when you create your first sandbox. Run `./start.sh pull` ahead of time if you want to pre-pull the image. Once healthy, follow [First run](/en/guide/first-run/) to configure models and agents.

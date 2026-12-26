@@ -19,7 +19,7 @@ import (
 	"github.com/cocofhu/grasp/link"
 )
 
-func TestRunnerProbeTracksControlListener(t *testing.T) {
+func TestReadinessTracksPoolAndControlListener(t *testing.T) {
 	var mismatch atomic.Bool
 	ready := func(context.Context) error {
 		if mismatch.Load() {
@@ -31,28 +31,17 @@ func TestRunnerProbeTracksControlListener(t *testing.T) {
 	addr := server.Listener.Addr().String()
 	server.Start()
 	defer server.Close()
-	if err := probeControl(addr); err != nil {
-		t.Fatal(err)
-	}
+	checkControlStatus(t, server.URL, "/readyz", 200)
 	if duplicate, err := net.Listen("tcp", addr); err == nil {
 		_ = duplicate.Close()
 		t.Fatal("duplicate control listener")
 	}
 	mismatch.Store(true)
-	if err := probeControl(addr); err == nil {
-		t.Fatal("mismatched pool is healthy")
-	}
+	checkControlStatus(t, server.URL, "/readyz", 503)
 	mismatch.Store(false)
-	if err := probeControl(addr); err != nil {
-		t.Fatal(err)
-	}
+	checkControlStatus(t, server.URL, "/readyz", 200)
 	server.Close()
-	if err := probeControl(addr); err == nil {
-		t.Fatal("closed listener is healthy")
-	}
-	if err := probeControl(""); err == nil {
-		t.Fatal("missing control listener is healthy")
-	}
+	checkControlClosed(t, addr)
 }
 
 func TestRunnerConfig(t *testing.T) {

@@ -138,8 +138,9 @@ services:
       - "./.devdata/link-tls/tls.crt:/runner.crt:ro"
       - /var/run/docker.sock:/var/run/docker.sock
       - ./sandbox-gateway/deploy/config/config.local.yaml:/etc/sandbox-gateway/config.yaml:ro
+    stop_grace_period: 30s
     healthcheck:
-      test: ["CMD", "/usr/local/bin/sandbox-gateway", "-healthcheck"]
+      test: ["CMD", "curl", "-q", "-fsS", "--noproxy", "*", "http://127.0.0.1:8090/readyz"]
       interval: 5s
       timeout: 3s
       retries: 24

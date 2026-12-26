@@ -106,7 +106,7 @@ Compose 使用 `e2b-postgres` 卷保存两个 PostgreSQL 数据库。请备份�
 bash deploy/postgres/credentials.sh /absolute/private/postgres.env
 docker compose --env-file /absolute/private/grasp-e2b.env --env-file /absolute/private/postgres.env -f compose.e2b.yaml config --quiet
 docker compose --env-file /absolute/private/grasp-e2b.env --env-file /absolute/private/postgres.env -f compose.e2b.yaml up -d --build
-docker compose --env-file /absolute/private/grasp-e2b.env --env-file /absolute/private/postgres.env -f compose.e2b.yaml exec -T runner /usr/local/bin/sandbox-gateway -healthcheck
+docker compose --env-file /absolute/private/grasp-e2b.env --env-file /absolute/private/postgres.env -f compose.e2b.yaml exec -T runner curl -q -fsS --noproxy '*' http://127.0.0.1:8090/readyz
 ```
 
 Grasp 就绪后，使用同一环境文件签发安装码，并在网页创建首位管理员：

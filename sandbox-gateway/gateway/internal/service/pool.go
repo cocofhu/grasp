@@ -222,12 +222,10 @@ func (p Pool) targetDigest(ctx context.Context) (string, error) {
 	return hex.EncodeToString(mac.Sum(nil)), nil
 }
 
-// Ready checks the shared dependencies and the current pool identity.
+// Ready checks storage availability and the current pool identity.
 func (s *SandboxService) Ready(ctx context.Context) error {
-	if c := s.store.C; c != nil {
-		if err := c.Ready(ctx); err != nil {
-			return err
-		}
+	if err := s.store.Ready(ctx); err != nil {
+		return err
 	}
 	return s.verifyTarget(ctx)
 }

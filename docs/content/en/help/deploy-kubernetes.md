@@ -132,6 +132,7 @@ A fresh deployment expects empty PVCs, separate databases, and a dedicated sandb
 | Ingress → Grasp | TCP `8080` (HTTP and WebSocket) |
 | Grasp and Runner → PostgreSQL | TCP `5432` on `grasp-postgres` |
 | Grasp → Gateway | HTTP `sandbox-gateway:8090` |
+| kubelet → Gateway Pod | HTTP 8090, `/healthz` for startup and liveness, `/readyz` for readiness |
 | Runtime → Grasp | HTTPS 443, WebSocket `/_grasp/runtime` |
 | Gateway → Kubernetes API | Cluster API server address (typically `443`) |
 | Sandbox → Grasp | Port `8080` on `mcp_advertise` |

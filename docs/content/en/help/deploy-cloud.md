@@ -46,4 +46,4 @@ Set the matching environment variables on the Server. Set the private listener i
 
 ## Verification {#verify}
 
-Run `sandbox-gateway -healthcheck` in the Runner service environment. Start a project, send a message, open the terminal and IDE, then restart the Runner and confirm the project still opens.
+Check that `GET /readyz` returns 200 on the private control listener of each Runner. Start a project, send a message, open the terminal and IDE, then restart the Runner and confirm the project still opens.

@@ -143,6 +143,7 @@ spec:
         app: sandbox-gateway
     spec:
       serviceAccountName: sandbox-gateway
+      terminationGracePeriodSeconds: 30
       nodeSelector:
         kubernetes.io/os: linux
         kubernetes.io/arch: amd64
@@ -183,12 +184,16 @@ spec:
                   name: grasp-secrets
                   key: runner-secret
           startupProbe:
-            exec: {command: ["/usr/local/bin/sandbox-gateway", "-healthcheck"]}
+            httpGet: {path: /healthz, port: 8090}
             periodSeconds: 5
             failureThreshold: 120
           readinessProbe:
-            exec: {command: ["/usr/local/bin/sandbox-gateway", "-healthcheck"]}
+            httpGet: {path: /readyz, port: 8090}
             periodSeconds: 5
+            timeoutSeconds: 3
+          livenessProbe:
+            httpGet: {path: /healthz, port: 8090}
+            periodSeconds: 10
           resources:
             requests: {cpu: 100m, memory: 128Mi}
             limits: {cpu: "1", memory: 512Mi}

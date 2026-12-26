@@ -132,6 +132,7 @@ kubectl -n grasp-system exec deployment/grasp -- /app/grasp-server setup-code
 | Ingress → Grasp | TCP `8080`（HTTP 与 WebSocket） |
 | Grasp、Runner → PostgreSQL | `grasp-postgres` 的 TCP `5432` |
 | Grasp → Gateway | HTTP `sandbox-gateway:8090` |
+| kubelet → Gateway Pod | HTTP 8090，启动与存活检查 `/healthz`，就绪检查 `/readyz` |
 | Runtime → Grasp | HTTPS 443, WebSocket `/_grasp/runtime` |
 | 网关 → Kubernetes API | 集群 API 地址（通常为 `443`） |
 | 沙箱 → Grasp | `mcp_advertise` 对应端口（`8080`） |
