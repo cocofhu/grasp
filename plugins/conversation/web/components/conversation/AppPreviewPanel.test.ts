@@ -329,6 +329,7 @@ describe('AppPreviewPanel without desktop', () => {
     try {
       await flushPromises()
       expect(wrapper.get('[data-testid="direct-preview-address"]').text()).toBe(directUrl)
+      expect(wrapper.text().includes('带上 Agent 对话')).toBe(selectedPlugins.has('web') && selectedPlugins.has('page-harness'))
       expect(wrapper.find('iframe').exists()).toBe(false)
       expect(apiMocks.getConversation).not.toHaveBeenCalled()
     } finally {

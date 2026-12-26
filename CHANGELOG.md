@@ -4,6 +4,8 @@ All notable public-release changes are documented here.
 
 ## Unreleased
 
+- 直连预览无法申请嵌入票据时，启动面板仍显示应用地址和打开按钮，不再提示可附带 Agent 对话和取点。
+
 - 只有同时选用 Web 和 Page Harness 的产品才提供预览聊天抽屉、嵌入页及其接口。其他组合仍可代理应用预览，单独选用 Page Harness 时仍提供取点脚本。
 
 - Gateway 删除沙箱时会同时关闭已用预留。迟到的重复创建请求会收到 HTTP 409，避免沙箱被意外重建。重新创建时请使用新的预留名。

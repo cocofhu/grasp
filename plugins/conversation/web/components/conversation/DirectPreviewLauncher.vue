@@ -95,7 +95,7 @@ async function open() {
     >
       {{ t('pages.appPreview.directOpenTab') }}
     </button>
-    <p class="max-w-[46ch] text-[12px] text-txt3">{{ t('pages.appPreview.directLauncherHint') }}</p>
+    <p v-if="issueTicket" class="max-w-[46ch] text-[12px] text-txt3">{{ t('pages.appPreview.directLauncherHint') }}</p>
     <p
       v-if="tip === 'chat'"
       class="max-w-[46ch] rounded-md border border-warn/40 bg-warn/10 px-2.5 py-1.5 text-[11px] text-warn"

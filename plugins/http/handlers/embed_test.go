@@ -25,6 +25,18 @@ import (
 const embedKey = "0123456789abcdef0123456789abcdef"
 const embedDirectURL = "https://" + embedKey + ".apps.other.test/"
 
+func embedSelected() bool {
+	return plugintest.Selected("web") && plugintest.Selected("page-harness")
+}
+
+func assertEmbedRouteAbsent(t *testing.T, w *httptest.ResponseRecorder, path string) {
+	t.Helper()
+	// A mounted handler can also return 404 for an unknown resource.
+	if w.Code != http.StatusNotFound || w.Body.String() != "not found: "+path {
+		t.Fatalf("expected unmounted %s, got %d %q", path, w.Code, w.Body.String())
+	}
+}
+
 func (hn *harness) doEmbed(method, path string, body any, headers map[string]string) *httptest.ResponseRecorder {
 	b, _ := json.Marshal(body)
 	req := httptest.NewRequest(method, path, bytes.NewReader(b))
@@ -66,10 +78,8 @@ func TestEmbedChatPageFrameAncestors(t *testing.T) {
 		"/embed/sessions/chat-emb-page/demo",
 	} {
 		w := hn.doEmbed(http.MethodGet, path, nil, nil)
-		if strings.HasSuffix(path, "/artifacts") && !plugintest.Selected("artifact") {
-			if w.Code != http.StatusNotFound {
-				t.Fatal("artifact route still mounted")
-			}
+		if !embedSelected() || (strings.HasSuffix(path, "/artifacts") && !plugintest.Selected("artifact")) {
+			assertEmbedRouteAbsent(t, w, path)
 			continue
 		}
 		if w.Code != http.StatusOK {
@@ -82,7 +92,12 @@ func TestEmbedChatPageFrameAncestors(t *testing.T) {
 			t.Fatalf("%s must not set X-Frame-Options", path)
 		}
 	}
-	w := hn.doEmbed(http.MethodGet, "/embed/sessions/unknown/chat", nil, nil)
+	const unknown = "/embed/sessions/unknown/chat"
+	w := hn.doEmbed(http.MethodGet, unknown, nil, nil)
+	if !embedSelected() {
+		assertEmbedRouteAbsent(t, w, unknown)
+		return
+	}
 	if csp := w.Header().Get("Content-Security-Policy"); csp != "frame-ancestors 'none'" {
 		t.Fatalf("unknown session csp: %q", csp)
 	}

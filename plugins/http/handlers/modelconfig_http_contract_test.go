@@ -302,12 +302,16 @@ func TestM4ModelconfigSharedCatalogHTTPContract(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
+	conversationPath := "/embed-api/conversations/" + conversationID + "/model-catalog"
+	if !embedSelected() {
+		assertEmbedRouteAbsent(t, hn.doEmbed(http.MethodGet, conversationPath, nil, nil), conversationPath)
+		return
+	}
 	issued := hn.do(http.MethodPost, "/api/conversations/"+conversationID+"/embed-ticket", nil)
 	if issued.Code != http.StatusOK {
 		t.Fatalf("issue Conversation embed token: %d %s", issued.Code, issued.Body)
 	}
 	conversationToken := redeem(t, hn, parseJSON(t, issued)["ticket"].(string))["token"].(string)
-	conversationPath := "/embed-api/conversations/" + conversationID + "/model-catalog"
 	wire.record("conversation_owner", hn.doEmbed(http.MethodGet, conversationPath, nil, bearerHeader(conversationToken)), http.StatusOK)
 	wire.record("conversation_wrong_token_kind", hn.doEmbed(http.MethodGet, conversationPath, nil, bearerHeader(parseJSON(t, issued)["ticket"].(string))), http.StatusUnauthorized)
 

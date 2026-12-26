@@ -128,9 +128,15 @@ func TestConversationEmbedHTTPContracts(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	manage := "/api/conversations/" + sessionID
+	ticketPath := "/api/conversations/" + sessionID + "/embed-ticket"
 	start := time.Now()
-	w := hn.do(http.MethodPost, manage+"/embed-ticket", nil)
+	w := hn.do(http.MethodPost, ticketPath, nil)
+	if !embedSelected() {
+		assertEmbedRouteAbsent(t, w, ticketPath)
+		const sessionPath = "/embed-api/session"
+		assertEmbedRouteAbsent(t, hn.doEmbed(http.MethodPost, sessionPath, nil, redeemHeaders()), sessionPath)
+		return
+	}
 	body := shareContractJSON(t, w, http.StatusOK)
 	conversationTicket := normalizeShareContractEmbedTicket(t, hn, body, sessionID, start)
 	requireShareContract(t, "conversation_embed_ticket", body)

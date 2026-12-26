@@ -68,6 +68,15 @@ func TestM4ConversationRecordEmbedReads(t *testing.T) {
 			ConfigurationID: "saved-configuration", StartedAt: now,
 		},
 	})
+	path := "/embed-api/conversations/" + sessionID
+	const msgPath = "/messages/saved-reply/blobs/"
+	blobPath := path + msgPath + strings.TrimPrefix(ref.String(), "blob:")
+	if !embedSelected() {
+		for _, route := range []string{path, path + "/messages", blobPath} {
+			assertEmbedRouteAbsent(t, hn.doEmbed(http.MethodGet, route, nil, nil), route)
+		}
+		return
+	}
 	ticket, _, err := hn.h.Embed.IssueTicket(context.Background(), shareapi.EmbedClaims{
 		Kind: shareapi.EmbedConversation, SessionID: sessionID, Username: "admin", GraspOrigin: "http://" + publicHost,
 	})
@@ -78,7 +87,6 @@ func TestM4ConversationRecordEmbedReads(t *testing.T) {
 	if !ok || token == "" {
 		t.Fatal("missing embed token")
 	}
-	path := "/embed-api/conversations/" + sessionID
 	embed := newM4HTTPContract(t, hn)
 	headers := bearerHeader(token)
 	embed.record("session_owner", hn.doEmbed(http.MethodGet, path, nil, headers), http.StatusOK)
@@ -92,8 +100,6 @@ func TestM4ConversationRecordEmbedReads(t *testing.T) {
 		normalizeConversationEmbedAttachment(t, fields["messages"], ref.String())
 	}
 	embed.record("messages_invalid_limit", hn.doEmbed(http.MethodGet, path+"/messages?limit=x", nil, headers), http.StatusBadRequest)
-	const msgPath = "/messages/saved-reply/blobs/"
-	blobPath := path + msgPath + strings.TrimPrefix(ref.String(), "blob:")
 	embed.record("blob_unknown", hn.doEmbed(http.MethodGet, path+msgPath+"unknown", nil, headers), http.StatusNotFound)
 	embed.record("blob_unauthorized", hn.doEmbed(http.MethodGet, blobPath, nil, nil), http.StatusUnauthorized)
 

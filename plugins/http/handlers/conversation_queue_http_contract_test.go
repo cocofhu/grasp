@@ -69,7 +69,84 @@ func TestM4ConversationQueueHTTPContract(t *testing.T) {
 	contract.request("browser_missing_owner", http.MethodPost, "/api/conversations/missing"+cancel, nil, 404)
 	contract.request("browser_malformed_reorder", http.MethodPut, browser+queue, "bad body", 400)
 
+	embedRequest := checkM4EmbedQueue(t, contract, session)
+
+	active := contract.recordQueuedTurn("browser_start", hn.do(http.MethodPost, browser+"/turns", map[string]any{"clientMessageId": uuid.NewString(), "text": "browser active"}))
+	select {
+	case <-chat.started:
+	case <-time.After(3 * time.Second):
+		t.Fatal("the original worker did not start the turn")
+	}
+	waiting := map[string]any{"clientMessageId": uuid.NewString(), "text": "embed waiting"}
+	var first string
+	if embedRequest != nil {
+		first = contract.recordQueuedTurn("embed_start", embedRequest(http.MethodPost, "/turns", waiting))
+	} else {
+		// Keep both waiters in the FIFO when the browser is the only client.
+		body := shareContractJSON(t, hn.do(http.MethodPost, browser+"/turns", waiting), http.StatusOK)
+		first, _ = body["userMsgId"].(string)
+	}
+	second := contract.recordQueuedTurn("browser_append", hn.do(http.MethodPost, browser+"/turns", map[string]any{"clientMessageId": uuid.NewString(), "text": "browser waiting"}))
+	events, unsubscribe, err := hn.h.Conversation.Subscribe(session.ID, session.UserID, -1, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer unsubscribe()
+	activeID, firstID, secondID := expectM4ConversationQueueIDs(t, events)
+	if active != activeID || first != firstID || second != secondID {
+		t.Fatal("HTTP message IDs do not match the session queue")
+	}
+	assertTurnStates(t, hn.do(http.MethodGet, browser+"?turnId="+activeID+"&turnId="+firstID, nil), map[string]string{activeID: "active", firstID: "queued"})
+	if embedRequest != nil {
+		contract.record("embed_reorder", embedRequest(http.MethodPut, queue, map[string]any{"ids": []string{secondID, firstID}}), 200)
+	}
+	contract.request("browser_duplicate_reorder", http.MethodPut, browser+queue, map[string]any{"ids": []string{secondID, secondID}}, 409)
+	if embedRequest != nil {
+		contract.record("embed_remove_active", embedRequest(http.MethodDelete, queue+"/"+activeID, nil), 409)
+		contract.record("embed_steer_active", embedRequest(http.MethodPost, queue+"/"+activeID+"/steer", nil), 200)
+		contract.record("embed_steer_pending", embedRequest(http.MethodPost, queue+"/"+secondID+"/steer", nil), 200)
+		contract.record("embed_remove_pending", embedRequest(http.MethodDelete, queue+"/"+firstID, nil), 200)
+		assertTurnStates(t, embedRequest(http.MethodGet, "?turnId="+firstID, nil), map[string]string{firstID: "absent"})
+		contract.record("embed_removed_turn", embedRequest(http.MethodDelete, queue+"/"+firstID, nil), 409)
+	} else {
+		// The browser cannot cancel after draining starts.
+		shareContractJSON(t, hn.do(http.MethodPost, browser+cancel, nil), http.StatusOK)
+	}
+
+	hn.h.Shutdown = lifecycle.NewCoordinator(time.Minute)
+	hn.shutdownCoordinator().BeginDraining()
+	response := contract.request("browser_drain", http.MethodPost, browser+cancel, nil, 503)
+	drain := response.(map[string]any)
+	grace, ok := drain["grace_remaining_seconds"].(json.Number)
+	seconds, err := grace.Int64()
+	if !ok || err != nil || seconds < 1 || seconds > 60 {
+		t.Fatalf("invalid grace remaining on drain: %#v", drain)
+	}
+	drain["grace_remaining_seconds"] = "<time remaining>"
+	if embedRequest != nil {
+		contract.record("embed_cancel_while_draining", embedRequest(http.MethodPost, cancel, nil), 200)
+	}
+	expectM4ConversationQueueInterrupted(t, events)
+	contract.assertConversationGolden("conversation_m4_queue_contract.json")
+}
+
+func checkM4EmbedQueue(t *testing.T, contract *m4HTTPContract, session conversationschema.Conversation) func(string, string, any) *httptest.ResponseRecorder {
+	t.Helper()
+	hn := contract.harness
+	const cancel = "/turns/cancel"
+	const queue = "/queue"
+	const missing = "/queue/missing"
 	embed := "/embed-api/conversations/" + session.ID
+	if !embedSelected() {
+		for _, route := range []struct{ method, suffix string }{
+			{http.MethodPost, "/turns"}, {http.MethodPost, cancel}, {http.MethodPut, queue},
+			{http.MethodDelete, missing}, {http.MethodPost, missing + "/steer"},
+		} {
+			path := embed + route.suffix
+			assertEmbedRouteAbsent(t, hn.doEmbed(route.method, path, nil, nil), path)
+		}
+		return nil
+	}
 	valid := m4ConversationQueueBearer(t, hn, session.ID, session.UserID)
 	wrongSession := m4ConversationQueueBearer(t, hn, "a-different-session", session.UserID)
 	wrongOwner := m4ConversationQueueBearer(t, hn, session.ID, "a-different-owner")
@@ -84,47 +161,7 @@ func TestM4ConversationQueueHTTPContract(t *testing.T) {
 	contract.record("embed_cold_remove", embedRequest(http.MethodDelete, missing, nil), 404)
 	contract.record("embed_cold_steer", embedRequest(http.MethodPost, missing+"/steer", nil), 404)
 	contract.record("embed_malformed_reorder", embedRequest(http.MethodPut, queue, "bad body"), 400)
-
-	active := contract.recordQueuedTurn("browser_start", hn.do(http.MethodPost, browser+"/turns", map[string]any{"clientMessageId": uuid.NewString(), "text": "browser active"}))
-	select {
-	case <-chat.started:
-	case <-time.After(3 * time.Second):
-		t.Fatal("the original worker did not start the turn")
-	}
-	first := contract.recordQueuedTurn("embed_start", embedRequest(http.MethodPost, "/turns", map[string]any{"clientMessageId": uuid.NewString(), "text": "embed waiting"}))
-	second := contract.recordQueuedTurn("browser_append", hn.do(http.MethodPost, browser+"/turns", map[string]any{"clientMessageId": uuid.NewString(), "text": "browser waiting"}))
-	events, unsubscribe, err := hn.h.Conversation.Subscribe(session.ID, session.UserID, -1, "")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer unsubscribe()
-	activeID, firstID, secondID := expectM4ConversationQueueIDs(t, events)
-	if active != activeID || first != firstID || second != secondID {
-		t.Fatal("HTTP message IDs do not match the session queue")
-	}
-	assertTurnStates(t, hn.do(http.MethodGet, browser+"?turnId="+activeID+"&turnId="+firstID, nil), map[string]string{activeID: "active", firstID: "queued"})
-	contract.record("embed_reorder", embedRequest(http.MethodPut, queue, map[string]any{"ids": []string{secondID, firstID}}), 200)
-	contract.request("browser_duplicate_reorder", http.MethodPut, browser+queue, map[string]any{"ids": []string{secondID, secondID}}, 409)
-	contract.record("embed_remove_active", embedRequest(http.MethodDelete, queue+"/"+activeID, nil), 409)
-	contract.record("embed_steer_active", embedRequest(http.MethodPost, queue+"/"+activeID+"/steer", nil), 200)
-	contract.record("embed_steer_pending", embedRequest(http.MethodPost, queue+"/"+secondID+"/steer", nil), 200)
-	contract.record("embed_remove_pending", embedRequest(http.MethodDelete, queue+"/"+firstID, nil), 200)
-	assertTurnStates(t, embedRequest(http.MethodGet, "?turnId="+firstID, nil), map[string]string{firstID: "absent"})
-	contract.record("embed_removed_turn", embedRequest(http.MethodDelete, queue+"/"+firstID, nil), 409)
-
-	hn.h.Shutdown = lifecycle.NewCoordinator(time.Minute)
-	hn.shutdownCoordinator().BeginDraining()
-	response := contract.request("browser_drain", http.MethodPost, browser+cancel, nil, 503)
-	drain := response.(map[string]any)
-	grace, ok := drain["grace_remaining_seconds"].(json.Number)
-	seconds, err := grace.Int64()
-	if !ok || err != nil || seconds < 1 || seconds > 60 {
-		t.Fatalf("invalid grace remaining on drain: %#v", drain)
-	}
-	drain["grace_remaining_seconds"] = "<time remaining>"
-	contract.record("embed_cancel_while_draining", embedRequest(http.MethodPost, cancel, nil), 200)
-	expectM4ConversationQueueInterrupted(t, events)
-	contract.assertGolden("conversation_m4_queue_contract.json")
+	return embedRequest
 }
 
 func expectM4ConversationQueueIDs(t *testing.T, events <-chan turnqueue.Event) (string, string, string) {
