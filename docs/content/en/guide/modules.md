@@ -103,12 +103,12 @@ The root `kernel/` supplies registration, lifecycle, scope, configuration helper
 
 ### Sandbox and workspace {#server-sandbox}
 
-Paths in this table are relative to the Runner client in `plugins/sandbox/gateway`. The ACP frame processor lives in `plugins/agent-loop/internal/acpchunk`.
+Paths in this table are relative to the Gateway client in `plugins/sandbox/gateway`. The ACP frame processor lives in `plugins/agent-loop/internal/acpchunk`.
 
 | File | Role |
 | --- | --- |
-| `manager.go`, `project_inputs.go`, `repository_env.go` | Allocate project resources through Runner and prepare bootstrap bundles and repository settings |
-| `gateway.go`, `gateway_connections.go`, `runner_inventory.go` | Resolve Runner pools and track the completeness of each inventory. Existing sandboxes retain their pool when the default changes |
+| `manager.go`, `project_inputs.go`, `repository_env.go` | Allocate project resources through Gateway and prepare bootstrap bundles and repository settings |
+| `gateway.go`, `gateway_connections.go`, `inventory.go` | Resolve Gateway pools and track the completeness of each inventory. Existing sandboxes retain their pool when the default changes |
 | `gateway_bridge.go` | Adapts local clients to Runtime streams |
 | `acp/` | WSP/1 session client that starts turns, steers messages into a running turn, reattaches to in-flight turns after a restart, and detects dropped connections and unresponsive agents |
 | `ssh.go`, `runtime_bundle.go` | Open SSH sessions and load bundles for newly created or cold-recreated sandboxes |
@@ -141,7 +141,7 @@ Paths in this table are relative to the Runner client in `plugins/sandbox/gatewa
 | Add an @ reference source | Add the source under `plugins/reference/parts/` and `plugins/reference/web/parts/` and enable the part in the plugin and product manifests. [Reference sources SEAM.md](https://github.com/cocofhu/grasp/blob/main/plugins/reference/api/SEAM.md) |
 | Add a feature-level plugin | Add `README.md`, `plugin.go`, `plugin.yaml` and `architecture.json` under `plugins/<name>/`, update the product profiles and run `go run ./cmd/gen-plugins`. [Feature plugin guide](https://github.com/cocofhu/grasp/blob/main/docs/dev/feature-plugins.md) |
 | Add file storage | Register a provider for artifacts and other payloads through the file storage seam. `blob.Store` stores attachments. [File storage SEAM.md](https://github.com/cocofhu/grasp/blob/main/plugins/storage/filestore/api/SEAM.md) |
-| Add a sandbox provider | Implement `driver.Driver` in the Runner module. Keep the Server and Runtime protocols shared across drivers. |
+| Add a sandbox provider | Implement `driver.Driver` in the Gateway module. Keep the Server and Runtime protocols shared across drivers. |
 | Add a preview exposure strategy | Register the provider in `plugins/preview/module.go`. [Preview exposure SEAM.md](https://github.com/cocofhu/grasp/blob/main/plugins/preview/internal/address/SEAM.md) |
 | Add a code hosting provider | Register the provider, credential key and delivery instructions in `plugins/code-hosting/hosts/module.go`. [Code hosting SEAM.md](https://github.com/cocofhu/grasp/blob/main/plugins/code-hosting/api/SEAM.md) |
 | Add a chat command | Use `plugins/agent-loop/chatcmd`. |
@@ -162,11 +162,11 @@ The code lives in `sandbox-gateway/gateway/`: a separate Go service, also built 
 | `store`, `database`, `models` | Sandbox records and creation specs. PostgreSQL by default, with MySQL also supported |
 | `config` | Configuration file, environment variables, resource defaults and validation |
 
-See [Runner options](/en/help/gateway-reference/) and the [Runner control API](https://github.com/cocofhu/grasp/blob/main/sandbox-gateway/gateway/docs/API.md).
+See [Gateway options](/en/help/gateway-reference/) and the [Gateway control API](https://github.com/cocofhu/grasp/blob/main/sandbox-gateway/gateway/docs/API.md).
 
 ## In-sandbox backend and runtime {#sandbox}
 
-`sandbox-gateway/sandbox/cmd/backend` starts project services and opens the Runtime connection to Server.
+`sandbox-gateway/sandbox/cmd/backend` starts project services and connects the Runner to the pool Gateway.
 
 The `backend` call chain, top to bottom:
 

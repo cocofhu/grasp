@@ -64,10 +64,10 @@ def main():
             key = secrets.token_hex(32)
             guest, reader = f"127.0.0.1:{free_port()}", f"127.0.0.1:{free_port()}"
             runner_env = dict(SAFE_ENV, SBGW_BOOTSTRAP_ADDR=guest, SBGW_BOOTSTRAP_URL="http://" + guest,
-                              SBGW_BOOTSTRAP_SOURCE="http://" + reader, SBGW_CONTROL_ADDR=control, GRASP_RUNNER_ID="local", GRASP_RUNNER_SERVERS=url,
+                              SBGW_BOOTSTRAP_SOURCE="http://" + reader, SBGW_CONTROL_ADDR=control, SBGW_POOL_ID="local", SBGW_RUNNER_ADDR=f"127.0.0.1:{free_port()}", SBGW_RUNNER_URL="wss://pool.invalid/runner",
                               SBGW_API_KEYS=key, **postgres.runner)
             runner = subprocess.Popen([args.runner.resolve()], cwd=work, env=runner_env, stdout=log, stderr=subprocess.STDOUT)
-            process = subprocess.Popen([server, config], cwd=work, env=dict(SAFE_ENV, GRASP_RUNNER_SECRET=key, GRASP_BOOTSTRAP_ADDR=reader), stdout=log, stderr=subprocess.STDOUT)
+            process = subprocess.Popen([server, config], cwd=work, env=dict(SAFE_ENV, GRASP_GATEWAY_SECRET=key, GRASP_BOOTSTRAP_ADDR=reader), stdout=log, stderr=subprocess.STDOUT)
             try:
                 wait_ready(url, process, args.timeout)
                 check_page_harness(url, product, plugins)

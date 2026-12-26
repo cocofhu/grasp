@@ -165,8 +165,8 @@ Grasp、gateway 与箱内运行时的配置项、默认值和 E2B 最小清单�
 | `GRASP_PORT` | `8080` | HTTP 端口 |
 | `GRASP_DB_DRIVER` | `postgres` | 数据库驱动，可显式选择 `mysql` |
 | `GRASP_DB_DSN` | 本机 `15432` 端口的 `grasp` 库 | 自定义 PostgreSQL 连接或 MySQL DSN |
-| `GRASP_SANDBOX_RUNNERS` | 必填 | 此项可由 YAML 的 `sandbox.runners` 提供，每池指定 `id`、`control_url` 和 `api_key_env`，HTTPS 可选 `ca_file` |
-| `GRASP_SANDBOX_DEFAULT_RUNNER` | 单个网关时自动选用 | 多网关时必须指定默认 ID，已有沙箱保持原绑定 |
+| `GRASP_SANDBOX_POOLS` | 必填 | 此项可由 YAML 的 `sandbox.pools` 提供，每池指定 `id`、`control_url` 和 `api_key_env`，HTTPS 可选 `ca_file` |
+| `GRASP_SANDBOX_DEFAULT_POOL` | 单个网关时自动选用 | 多网关时必须指定默认 ID，已有沙箱保持原绑定 |
 | `GRASP_SANDBOX_MEMORY_MB` | `0`（跟随网关） | 新沙箱内存覆盖；环境变量 > 设置页保存值 > YAML > 默认。E2B 须匹配模板内存 |
 | `GRASP_SANDBOX_ENV` | — | 通用 `K=V,K2=V2` 环境变量,注入每个沙箱(厂商无关;含密钥键时启动失败) |
 | `GRASP_CHAT_IDLE_SEC` | `1200` 秒 | 无输出且无 CPU/IO 活动的时限，续跑一次仍无活动则中断；设置后设置页只读 |
@@ -181,7 +181,7 @@ Grasp、gateway 与箱内运行时的配置项、默认值和 E2B 最小清单�
 
 产物与消息负载的正文位于持久文件目录，数据库保存引用。备份与恢复要求见 [文件存储](../../plugins/storage/FILE_STORAGE.md)。
 
-容器默认使用 [PostgreSQL](../../CONFIGURATION.md#使用-postgresql)。Compose 和 Kubernetes 示例分别为控制面与 Runner 创建独立的数据库和账号。
+容器默认使用 [PostgreSQL](../../CONFIGURATION.md#使用-postgresql)。Compose 和 Kubernetes 示例分别为控制面与 Gateway 创建独立的数据库和账号。
 运行时通过环境变量和 `CONFIG_PATH` 指向的单个 YAML 文件提供配置。
 
 - 进程读 `CONFIG_PATH`(默认 `config.yaml`,也可作为首个命令行参数传入)指向的 YAML,
@@ -201,7 +201,7 @@ Grasp、gateway 与箱内运行时的配置项、默认值和 E2B 最小清单�
 server: { port, mcp_advertise }
 database: { driver, path, dsn }
 storage: { s3, max_file_bytes }
-sandbox: { runners, default_runner, env, chat_idle_timeout_seconds, ... }
+sandbox: { runners, default_pool, env, chat_idle_timeout_seconds, ... }
 ```
 
 > GitLab/代码托管**不在**这份服务端配置里：仓库地址和凭据选择走「设置 → 仓库」，凭据本身只走
@@ -209,7 +209,7 @@ sandbox: { runners, default_runner, env, chat_idle_timeout_seconds, ... }
 
 环境变量覆盖(env 优先级最高,上表对应字段):`GRASP_PORT`、`GRASP_DB_DSN`、
 `GRASP_STORAGE_S3_BUCKET`、`GRASP_MCP_ADVERTISE`、
-`GRASP_SANDBOX_RUNNERS`、`GRASP_CHAT_IDLE_SEC` 等。沙箱镜像不在本服务配置，由 sandbox-gateway 决定。
+`GRASP_SANDBOX_POOLS`、`GRASP_CHAT_IDLE_SEC` 等。沙箱镜像不在本服务配置，由 sandbox-gateway 决定。
 
 > **ACP 与 Git 鉴权只来自平台凭据**:各后端 API Key 与 Git Token / SSH 从平台凭据解析后按需传给对应的会话或仓库，不进平台配置或镜像。Agent Studio 不继承工作区 env。
 

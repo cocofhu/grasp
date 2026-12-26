@@ -583,7 +583,7 @@ func (d *Driver) ensureDeployment(ctx context.Context, spec driver.Spec, resLimi
 	}
 	// Pin the allocation outside the mutable Secret. A late Deployment
 	// must not bootstrap using a newer allocation's replacement Secret.
-	if key := spec.Env["GRASP_RUNTIME_KEY"]; key != "" {
+	if key := spec.Env["GRASP_RUNNER_KEY"]; key != "" {
 		container.Env = append(container.Env, corev1.EnvVar{Name: "GRASP_BOOT_ALLOCATION", Value: fmt.Sprintf("%x", sha256.Sum256([]byte(key)))})
 	}
 	if spec.WorkspaceDir != "" {

@@ -4,7 +4,7 @@ set -euo pipefail
 umask 077
 target=${1:?usage: bash deploy/postgres/credentials.sh PATH}
 if [[ -e "$target" ]]; then
-  for key in GRASP_PG_ADMIN_PASSWORD GRASP_PG_SERVER_PASSWORD GRASP_PG_RUNNER_PASSWORD; do
+  for key in GRASP_PG_ADMIN_PASSWORD GRASP_PG_SERVER_PASSWORD GRASP_PG_GATEWAY_PASSWORD; do
     if ! grep -q "^${key}=." "$target"; then
       echo "Incomplete PostgreSQL credentials in $target. Restore the original file." >&2
       exit 1
@@ -14,7 +14,7 @@ if [[ -e "$target" ]]; then
 fi
 tmp=$(mktemp "$target.XXXXXX")
 trap 'rm -f "$tmp"' EXIT
-for key in GRASP_PG_ADMIN_PASSWORD GRASP_PG_SERVER_PASSWORD GRASP_PG_RUNNER_PASSWORD; do
+for key in GRASP_PG_ADMIN_PASSWORD GRASP_PG_SERVER_PASSWORD GRASP_PG_GATEWAY_PASSWORD; do
   password=$(openssl rand -hex 32)
   printf '%s=%s\n' "$key" "$password" >>"$tmp"
 done

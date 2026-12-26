@@ -33,7 +33,7 @@ func poolDelivery(t *testing.T, svc *SandboxService, origin, source string) {
 }
 
 func receivedBoot(env map[string]string) bool {
-	return strings.HasPrefix(env["GRASP_RUNTIME_URL"], "https://pool.invalid/bootstrap/"+env[link.RuntimeInstanceEnv]+"/full/") &&
+	return strings.HasPrefix(env["GRASP_RUNTIME_URL"], "https://pool.invalid/bootstrap/"+env[link.InstanceEnv]+"/full/") &&
 		strings.HasPrefix(env["SANDBOX_INJECT_HEADERS"], "Authorization: Bearer ") && !strings.Contains(env["SANDBOX_INJECT_HEADERS"], testBatch().Token)
 }
 
@@ -145,12 +145,12 @@ func TestBootBindingAndExpiry(t *testing.T) {
 	if err := svc.issueBoot(&spec, b, true); err != nil {
 		t.Fatal(err)
 	}
-	original := spec.Env[link.RuntimeKeyEnv]
-	spec.Env[link.RuntimeKeyEnv] = strings.Repeat("z", 40)
+	original := spec.Env[link.RunnerKeyEnv]
+	spec.Env[link.RunnerKeyEnv] = strings.Repeat("z", 40)
 	if _, err := svc.cfg.Pool.openBoot(spec); err == nil {
 		t.Fatal("changed allocation accepted")
 	}
-	spec.Env[link.RuntimeKeyEnv] = original
+	spec.Env[link.RunnerKeyEnv] = original
 	if _, err := svc.cfg.Pool.openBoot(spec); err != nil {
 		t.Fatal(err)
 	}
@@ -213,7 +213,7 @@ func runImage(t *testing.T, dir string, env map[string]string, want string) {
 	marker := filepath.Join(dir, want+".started")
 	cmd := exec.CommandContext(t.Context(), "bash", os.Getenv("TEST_BOOT_SCRIPT"), "fetch")
 	cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "GRASP_RUNTIME_ROOT=" + filepath.Join(dir, "runtime"), "GRASP_IMAGE_LEVEL_FILE=" + os.Getenv("TEST_BOOT_LEVEL"), "GRASP_BOOTSTRAP_ATTEMPTS=1", "MARKER=" + marker}
-	for _, k := range []string{"GRASP_RUNTIME_URL", "SANDBOX_INJECT_HEADERS", link.PoolEnv, link.RuntimeInstanceEnv, link.RuntimeKeyEnv} {
+	for _, k := range []string{"GRASP_RUNTIME_URL", "SANDBOX_INJECT_HEADERS", link.PoolEnv, link.InstanceEnv, link.GenerationEnv, link.RunnerKeyEnv} {
 		cmd.Env = append(cmd.Env, k+"="+env[k])
 	}
 	if out, err := cmd.CombinedOutput(); err != nil {

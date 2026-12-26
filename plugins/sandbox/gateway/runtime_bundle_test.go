@@ -201,7 +201,7 @@ func TestManagerCreateBootstrapSurvivesLostResponse(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "runtime.tgz")
 	writeRuntime(t, path, testVersion('a'), 1)
 	store := testBundles(t, "pending")
-	mgr := NewManager(fixtureRunnerClient(server.URL, ""), ManagerOptions{
+	mgr := NewManager(fixturePoolClient(server.URL, ""), ManagerOptions{
 		InstallationID: testInstallationID,
 		InjectStore:    store, Runtime: NewRuntimeBundle(path),
 	})

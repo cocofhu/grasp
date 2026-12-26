@@ -19,15 +19,13 @@ import (
 
 func TestInventoryReleasesDeletedGuestsOnlyAfterCompleteObservation(t *testing.T) {
 	g, control := testPool(t, "pool")
-	public := httptest.NewServer(g.WithMachineLinks(http.NotFoundHandler()))
-	t.Cleanup(public.Close)
-	origins := []string{public.URL}
 	ctx, cancel := context.WithTimeout(t.Context(), 12*time.Second)
 	t.Cleanup(cancel)
 	var current atomic.Pointer[link.Agent]
 	var malformed atomic.Bool
-	control.Config.Handler = inventoryTestHandler(g, &current, &malformed)
-	control.Start()
+	var pool *testGateway
+	control.Config.Handler = inventoryTestHandler(g, &current, &malformed, func(k string) bool { return pool.Connected(k) })
+	pool = startTestGateway(t, control, g.apiKey, current.Load)
 	if err := g.WaitTransportReady(ctx); err != nil {
 		t.Fatal(err)
 	}
@@ -44,12 +42,12 @@ func TestInventoryReleasesDeletedGuestsOnlyAfterCompleteObservation(t *testing.T
 	var removed []string
 	for i := range 3 {
 		name := fmt.Sprintf("guest%d", i)
-		guest := &link.Agent{Pool: g.id, Instance: name, Key: link.Issue(g.apiKey, g.id, name)}
+		guest := &link.Agent{RootCA: pool.ca, Generation: "current", Pool: g.id, Instance: name, Key: link.Issue(g.apiKey, g.id, name)}
 		current.Store(guest)
 		cycle, stop := context.WithCancel(ctx)
 		t.Cleanup(stop)
-		go func() { _ = guest.Run(cycle, origins, serveTestGuest, nil) }()
-		wait(func() bool { return g.guests.Connected(guest.Binding()) })
+		go func() { _ = guest.Run(cycle, pool.endpoint, serveTestGuest, nil) }()
+		wait(func() bool { return pool.Connected(guest.Binding()) })
 		id := qualifiedGatewayID(g.id, name)
 		if list, err := g.List(ctx); err != nil || len(list) != 1 || count() != 0 || len(list[0].Endpoints) != 0 {
 			t.Fatal("listing allocated local ports", err)
@@ -61,7 +59,7 @@ func TestInventoryReleasesDeletedGuestsOnlyAfterCompleteObservation(t *testing.T
 		assertNamedService(t, sb.Endpoint("ssh"), link.Target{Service: link.SSH})
 		removed = append(removed, sb.Endpoint("ssh"))
 		stop()
-		wait(func() bool { return !g.guests.Connected(guest.Binding()) })
+		wait(func() bool { return !pool.Connected(guest.Binding()) })
 		checkInventoryRetirement(t, ctx, g, &current, &malformed, id, count)
 	}
 	for _, addr := range removed {
@@ -89,7 +87,7 @@ func TestHealthyRunnerRemainsAvailableWithOfflineSibling(t *testing.T) {
 	defer healthy.Close()
 	offline := httptest.NewServer(http.NotFoundHandler())
 	offline.Close()
-	g, err := NewConfiguredGatewayClient(settings.SandboxConfig{DefaultRunner: "default", Runners: []settings.RunnerConfig{
+	g, err := NewConfiguredGatewayClient(settings.SandboxConfig{DefaultPool: "default", Pools: []settings.PoolConfig{
 		{ID: "default", APIKey: rand.Text() + rand.Text(), ControlURL: healthy.URL},
 		{ID: "offline", APIKey: rand.Text() + rand.Text(), ControlURL: offline.URL},
 	}})
@@ -113,7 +111,7 @@ func TestHealthyRunnerRemainsAvailableWithOfflineSibling(t *testing.T) {
 	}
 }
 
-func inventoryTestHandler(g *GatewayClient, current *atomic.Pointer[link.Agent], malformed *atomic.Bool) http.Handler {
+func inventoryTestHandler(g *GatewayClient, current *atomic.Pointer[link.Agent], malformed *atomic.Bool, online func(string) bool) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		a := current.Load()
 		if r.URL.Path == "/api/v1/capabilities" {
@@ -125,7 +123,7 @@ func inventoryTestHandler(g *GatewayClient, current *atomic.Pointer[link.Agent],
 			return
 		}
 		if r.URL.Path == inventoryPath && a != nil {
-			_ = json.NewEncoder(w).Encode(map[string][]GWSandbox{"sandboxes": {{RuntimeBinding: a.Binding(), ID: a.Instance, Labels: map[string]string{gatewayBindingLabel: g.id}, Status: sandboxstate.SandboxGatewayRunning}}})
+			_ = json.NewEncoder(w).Encode(map[string][]GWSandbox{"sandboxes": {{RunnerOnline: online(a.Binding()), RuntimeBinding: a.Binding(), ID: a.Instance, Labels: map[string]string{gatewayBindingLabel: g.id}, Status: sandboxstate.SandboxGatewayRunning}}})
 			return
 		}
 		if r.URL.Path == inventoryPath && a == nil {
@@ -133,7 +131,7 @@ func inventoryTestHandler(g *GatewayClient, current *atomic.Pointer[link.Agent],
 			return
 		}
 		if a != nil && r.URL.Path == "/api/v1/sandboxes/"+a.Instance {
-			_ = json.NewEncoder(w).Encode(GWSandbox{RuntimeBinding: a.Binding(), ID: a.Instance, Labels: map[string]string{gatewayBindingLabel: g.id}, Status: sandboxstate.SandboxGatewayRunning})
+			_ = json.NewEncoder(w).Encode(GWSandbox{RunnerOnline: online(a.Binding()), RuntimeBinding: a.Binding(), ID: a.Instance, Labels: map[string]string{gatewayBindingLabel: g.id}, Status: sandboxstate.SandboxGatewayRunning})
 			return
 		}
 		http.NotFound(w, r)
@@ -185,8 +183,8 @@ func TestCloseReservationWaitsForAllPoolsConcurrently(t *testing.T) {
 				}
 			}))
 			defer server.Close()
-			g := fixtureRunnerClient(server.URL, "local")
-			g.runners["peer"] = NewRunnerClient("peer", "peer", server.URL, http.DefaultTransport, &fixtureServices{})
+			g := fixturePoolClient(server.URL, "local")
+			g.pools["peer"] = NewPoolClient("peer", "peer", server.URL, http.DefaultTransport, &fixtureServices{})
 			defer func() { _ = g.Close() }()
 			m := &Manager{gw: g, installationID: "test"}
 			ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)

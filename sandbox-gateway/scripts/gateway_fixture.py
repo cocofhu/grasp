@@ -26,9 +26,9 @@ def provision_postgres():
         sys.path.pop(0)
 
 
-def runner_environment(work, key, port, env, *, control_port):
+def gateway_environment(work, key, port, env, *, control_port):
     """Keep sandbox-facing TLS separate from the private control listener."""
-    tls = work / 'link-tls'
+    tls = work / 'runner-tls'
     host = subprocess.check_output(
         ['docker', 'network', 'inspect', 'bridge', '--format', '{{(index .IPAM.Config 0).Gateway}}'],
         text=True,
@@ -41,11 +41,13 @@ def runner_environment(work, key, port, env, *, control_port):
         guest.bind(("", 0))
         reader = f"127.0.0.1:{backend.getsockname()[1]}"
         delivery = f"{host}:{guest.getsockname()[1]}"
-    env.update(GRASP_BOOTSTRAP_ADDR=reader, GRASP_LINK_TLS_ADDR=f'{host}:{port}', GRASP_LINK_TLS_DIR=str(tls))
+    env.update(GRASP_BOOTSTRAP_ADDR=reader)
     return {
-        'GRASP_RUNNER_CA_FILE': str(tls / 'tls.crt'),
-        'GRASP_RUNNER_ID': pool,
-        'GRASP_RUNNER_SERVERS': f'https://{host}:{port}',
+        'SBGW_RUNNER_CA_FILE': str(tls / 'tls.crt'),
+        'SBGW_POOL_ID': pool,
+        'SBGW_RUNNER_ADDR': f'{host}:{port}',
+        'SBGW_RUNNER_TLS_DIR': str(tls),
+        'SBGW_RUNNER_URL': f'wss://{host}:{port}/runner',
         'SBGW_BOOTSTRAP_ADDR': delivery,
         'SBGW_BOOTSTRAP_URL': 'http://' + delivery,
         'SBGW_BOOTSTRAP_SOURCE': 'http://' + reader,
@@ -56,7 +58,7 @@ def runner_environment(work, key, port, env, *, control_port):
 
 def server_pool(runner):
     return {
-        'id': runner['GRASP_RUNNER_ID'],
+        'id': runner['SBGW_POOL_ID'],
         'control_url': 'http://' + runner['SBGW_CONTROL_ADDR'],
         'api_key': runner['SBGW_API_KEYS'],
     }
@@ -66,7 +68,7 @@ def remove_test_guests(pool):
     if not pool:
         return
     ids = subprocess.check_output(
-        ['docker', 'ps', '-aq', '--filter', f'label=grasp.runner.id={pool}'], text=True,
+        ['docker', 'ps', '-aq', '--filter', f'label=grasp.gateway.id={pool}'], text=True,
     ).split()
     if ids:
         subprocess.run(['docker', 'rm', '-f', *ids], check=True)

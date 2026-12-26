@@ -1,4 +1,4 @@
-// Package daemon runs the project services behind outbound Grasp links.
+// Package daemon runs the project services behind the outbound Runner link.
 package daemon
 
 import (
@@ -32,9 +32,9 @@ type runtime struct {
 func Run(api http.Handler, activity func() (bool, string)) error {
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
-	agent := link.Agent{RootCA: os.Getenv(link.RuntimeCAEnv), Pool: os.Getenv(link.PoolEnv), Instance: os.Getenv(link.RuntimeInstanceEnv), Key: os.Getenv(link.RuntimeKeyEnv)}
-	origins := strings.Split(os.Getenv(link.RuntimeServersEnv), ",")
-	for _, key := range []string{link.RuntimeCAEnv, link.RuntimeKeyEnv, link.RuntimeInstanceEnv, link.RuntimeServersEnv, link.PoolEnv} {
+	agent := link.Agent{Generation: os.Getenv(link.GenerationEnv), RootCA: os.Getenv(link.RunnerCAEnv), Pool: os.Getenv(link.PoolEnv), Instance: os.Getenv(link.InstanceEnv), Key: os.Getenv(link.RunnerKeyEnv)}
+	endpoint := os.Getenv(link.GatewayEnv)
+	for _, key := range []string{link.GenerationEnv, link.RunnerCAEnv, link.RunnerKeyEnv, link.InstanceEnv, link.GatewayEnv, link.PoolEnv} {
 		if err := os.Unsetenv(key); err != nil {
 			return err
 		}
@@ -42,10 +42,10 @@ func Run(api http.Handler, activity func() (bool, string)) error {
 	if agent.Binding() == "" {
 		return errors.New("invalid runtime identity")
 	}
-	return run(ctx, api, agent, origins, activity, "/run")
+	return run(ctx, api, agent, endpoint, activity, "/run")
 }
 
-func run(ctx context.Context, api http.Handler, agent link.Agent, origins []string, activity func() (bool, string), root string) error {
+func run(ctx context.Context, api http.Handler, agent link.Agent, endpoint string, activity func() (bool, string), root string) error {
 	dir, err := os.MkdirTemp(root, "grasp-")
 	if err != nil {
 		return err
@@ -60,7 +60,7 @@ func run(ctx context.Context, api http.Handler, agent link.Agent, origins []stri
 	served := make(chan error, 1)
 	go func() { served <- srv.Serve(ln); cancel() }()
 	rt := runtime{dir: dir, activity: activity, editor: editor{ctx: ctx, dir: dir}}
-	err = agent.Run(ctx, origins, rt.serve, func(err error) { log.Warn().Err(err).Msg("runtime reconnecting") })
+	err = agent.Run(ctx, endpoint, rt.serve, func(err error) { log.Warn().Err(err).Msg("runtime reconnecting") })
 	cancel()
 	_ = srv.Close()
 	rt.editor.wg.Wait()

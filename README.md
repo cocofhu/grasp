@@ -59,13 +59,13 @@ cd grasp
 ./start.sh dev -d
 ```
 
-The development command builds the checked-out source. Both start modes run PostgreSQL 16 on `127.0.0.1:15432` and use separate databases for Grasp and Runner. They start MinIO unless you configure external S3. Once it is up, use these endpoints.
+The development command builds the checked-out source. Both start modes run PostgreSQL 16 on `127.0.0.1:15432` and use separate databases for Grasp and Gateway. They start MinIO unless you configure external S3. Once it is up, use these endpoints.
 
 | | |
 | --- | --- |
 | Web UI / API | <http://localhost:8080> |
 | API health | <http://localhost:8080/api/health> |
-| Runner | `docker compose -f compose.release.yaml exec runner curl -q -fsS --noproxy '*' http://127.0.0.1:8090/readyz` |
+| Gateway | `docker compose -f compose.release.yaml exec gateway curl -q -fsS --noproxy '*' http://127.0.0.1:8090/readyz` |
 
 The sandbox runtime image is pulled when the first sandbox is created, or ahead of time with `./start.sh pull`.
 
@@ -90,7 +90,7 @@ A conversation you start manually opens blank. Agents have two independent MCP g
 
 ## Architecture
 
-The web app connects to the Go server over HTTP and WebSocket. The project service manages directories and Git worktrees. The Runner allocates and restores sandboxes. Each Runtime connects to the server for project services. Each conversation gets a distinct chat connection and tool token. See [Architecture](docs/content/en/guide/architecture.md).
+The web app connects to the Go server over HTTP and WebSocket. The project service manages directories and Git worktrees. The Gateway allocates and restores sandboxes. Each Runner connects to its pool Gateway for project services. Each conversation gets a distinct chat connection and tool token. See [Architecture](docs/content/en/guide/architecture.md).
 
 [Compiled plugins and package layout](docs/dev/feature-plugins.md) · [Single-node and clustered deployment guide](deploy/README.md)
 
@@ -99,8 +99,8 @@ The web app connects to the Go server over HTTP and WebSocket. The project servi
 | Target | Guide |
 | --- | --- |
 | **Docker** | [Docker deployment](sandbox-gateway/deploy/docker/README.md): production Compose overrides, authentication, sandbox callbacks, backups |
-| **Kubernetes** | [Kubernetes guide and manifests](sandbox-gateway/deploy/k8s/README.md): namespaces, RBAC, Secrets, PVCs, services, ingress. Server calls a private Gateway Service. Runtime connects to the Grasp ingress over WebSocket |
-| **E2B** | [E2B deployment](sandbox-gateway/deploy/e2b/README.md) with `compose.e2b.yaml`, for E2B Cloud or a compatible self-hosted control plane. Needs prepared environment templates and persistent Runner state |
+| **Kubernetes** | [Kubernetes guide and manifests](sandbox-gateway/deploy/k8s/README.md): namespaces, RBAC, Secrets, PVCs, services, ingress. Server calls a private Gateway Service. The Runner connects to its pool Gateway over WSS |
+| **E2B** | [E2B deployment](sandbox-gateway/deploy/e2b/README.md) with `compose.e2b.yaml`, for E2B Cloud or a compatible self-hosted control plane. Needs prepared environment templates and persistent Gateway state |
 
 <details>
 <summary><b>Production checklist</b></summary>

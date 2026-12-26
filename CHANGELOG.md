@@ -4,7 +4,9 @@ All notable public-release changes are documented here.
 
 ## Unreleased
 
-- Server 按资源池配置 Gateway 的 HTTP(S) 地址、独立凭据和可选私有 CA。请为每个 `sandbox.runners` 条目填写 `control_url`，移除旧的全局地址。已有沙箱的查询和恢复始终使用创建时的池。
+- 每个沙箱的 Runner 只向本池 Gateway 的固定 WSS 地址登记。Server 扩容无需修改沙箱配置。全新安装请使用 `sandbox.pools` 和 `sandbox.default_pool`，设置 `SBGW_POOL_ID`、`SBGW_RUNNER_ADDR` 和 `SBGW_RUNNER_URL`，将 `/runner` 的 WebSocket 转发到本池唯一的 Gateway 副本。Server 已移除机器注册入口。
+
+- Server 按资源池配置 Gateway 的 HTTP(S) 地址、独立凭据和可选私有 CA。请为每个 `sandbox.pools` 条目填写 `control_url`，移除旧的全局地址。已有沙箱的查询和恢复始终使用创建时的池。
 
 - Gateway 改用内部 HTTP 探针 `/healthz` 和 `/readyz`，移除旧的命令行探针。Docker 模式下 PostgreSQL 失联时就绪探针返回 503。停机时就绪探针和新控制请求返回 503，存活探针仍可访问，在途请求最多有 10 秒完成。请同步更新 Gateway 镜像和部署清单。
 
@@ -12,9 +14,7 @@ All notable public-release changes are documented here.
 
 - 未选用 `ssh-gateway` 的产品不再提供 `/api/ssh-gateway`、对应的 OpenAPI 操作和本地 IDE 连接入口。选用插件但未启用监听时仍可查询禁用状态。两种配置都保留公钥管理、内置终端和浏览器 IDE。
 
-- 沙箱首次启动和冷恢复从本池 Gateway 下载启动包。配置缺失或损坏时保留旧配置和运行版本并停止启动。请同步重建级别 4 的沙箱镜像与运行包，配置 `GRASP_BOOTSTRAP_ADDR` 及 Gateway 的 `SBGW_BOOTSTRAP_ADDR`、`SBGW_BOOTSTRAP_URL`、`SBGW_BOOTSTRAP_SOURCE`。
-
-- 全新安装的 Gateway 支持在同一资源池内增减、重排或替换 Server 地址，重启时保留已有沙箱的恢复记录。运行中的沙箱仍使用原地址。包含 Server 列表的旧池摘要无法复用。
+- 沙箱首次启动和冷恢复从本池 Gateway 下载启动包。配置缺失或损坏时保留旧配置和运行版本并停止启动。请同步重建级别 5 的沙箱镜像与运行包，配置 `GRASP_BOOTSTRAP_ADDR` 及 Gateway 的 `SBGW_BOOTSTRAP_ADDR`、`SBGW_BOOTSTRAP_URL`、`SBGW_BOOTSTRAP_SOURCE`。
 
 - 直连预览无法申请嵌入票据时，启动面板仍显示应用地址和打开按钮，不再提示可附带 Agent 对话和取点。
 
@@ -76,9 +76,9 @@ All notable public-release changes are documented here.
 
 - 多副本 Sandbox Gateway 巡检时会跳过正在启停的沙箱，避免阻塞其他沙箱的恢复与清理。直连控制面收到停机信号后会停止接收新请求，等待在途操作结束。
 
-- Kubernetes 和 E2B 新安装可通过集群内 Service 部署多个 Sandbox Gateway。Docker 每个数据库只运行一个主动连接的 Runner。Gateway 统一使用 PostgreSQL。E2B 的恢复记录和连接凭据加密存入数据库，共享模式及 E2B 需要配置 Redis 和独立密钥。沙箱内的 Runtime 继续通过 WSS 连接 Grasp Server。
+- Kubernetes 和 E2B 支持多个 Gateway 副本共享资源管理状态。Docker 每个数据库只运行一个 Gateway。Gateway 统一使用 PostgreSQL。E2B 的恢复记录和连接凭据加密存入数据库，共享模式及 E2B 需要配置 Redis 和独立密钥。当前会话传输需要单副本 Gateway。
 
-- Docker 启动脚本、Compose 和 Kubernetes 示例默认运行一个 PostgreSQL 16 实例。Grasp 和 Runner 使用独立的数据库和账号。两个服务均移除 SQLite 文件配置和驱动。
+- Docker 启动脚本、Compose 和 Kubernetes 示例默认运行一个 PostgreSQL 16 实例。Grasp 和 Gateway 使用独立的数据库和账号。两个服务均移除 SQLite 文件配置和驱动。
 
 - 取消任务后立即关闭会话时，如果执行者刚好清空了队列，关闭操作现在可以正常完成。后来提交的任务会保留。
 - Agent 目录读取失败时返回服务错误，保留真正的空列表和未找到提示。会话重启后即使节点时钟有偏差也能收到新的完成提醒。修复 GitHub 限流时按类型查找引用漏项的问题，部分结果和失败请求可以重试。
@@ -227,7 +227,7 @@ All notable public-release changes are documented here.
 - 同一项目内，一个会话等待沙箱连接时，其他会话可以继续收发消息。取消该连接检查不会把错误写到整个项目。
 - 消息和插话请求必须携带 UUID 格式的 `clientMessageId`。多个服务实例共享处理中的请求状态，断线后使用原 ID 和原内容重试。队列文件损坏或执行权不明时保留原队列与回执，其他会话仍可运行。
 - 追加排队消息时只保存新内容，重排不再重复写入消息文件。Git 清理旧提交后，健康的子工作树仍可预检、恢复与删除。
-- 服务端和 Runner 需同步升级。Docker 和 Kubernetes 在释放前确认 Runner 支持停机保护。恢复中断时，仅观察到容器退出不会触发删除。沙箱必须绑定项目和所有者，数据库移除旧共享预览聊天字段。
+- 服务端和 Gateway 需同步升级。Docker 和 Kubernetes 在释放前确认 Gateway 支持停机保护。恢复中断时，仅观察到容器退出不会触发删除。沙箱必须绑定项目和所有者，数据库移除旧共享预览聊天字段。
 - 同一工作区内，其他会话可以在一个会话查询引用或关闭时继续发送消息。启动时某个会话的排队消息文件无法读取，其他会话仍可恢复和发送。
 - 创建带仓库的项目会逐仓签出。默认工作区中失败的仓库可更正分支、重试或排除，保留已就绪仓库和本地修改。后台刷新后，重试只提交用户实际修改的字段。
 
@@ -240,11 +240,11 @@ All notable public-release changes are documented here.
 
 - 工作区压缩备份超限时，沙箱会保持运行，页面提示如何检查保留工作树占用。维护归档再次失败后，状态查询会撤销可停机提示。
 - 服务关闭时会等待跨实例队列编辑写回结果。无法确认的插话不会按新消息重复执行。
-- Kubernetes 示例补齐 Runner 核对单个 Secret 和清理残留 Pod 的权限。停止项目沙箱会先归档工作区，再释放沙箱卷。
+- Kubernetes 示例补齐 Gateway 核对单个 Secret 和清理残留 Pod 的权限。停止项目沙箱会先归档工作区，再释放沙箱卷。
 
 - 沙箱控制台保留终端、IDE、桌面和日志。聊天统一从项目里的会话打开，沙箱信息不再显示单一 Agent。桌面剪贴板的读写接口为 `/api/sandboxes/{id}/desktop/clipboard`。
 - 多实例部署下，撤回、调序和立即执行请求由持有当前队列的服务确认。无法确认时，页面会提示并重新同步队列。
-- 其他资源池离线时，在线的 Runner 可继续服务原有项目。新项目仍使用默认池。跨实例删除沙箱后，Server 会在确认完整清单后释放失效的本地监听。
+- 其他资源池离线时，在线的 Gateway 可继续服务原有项目。新项目仍使用默认池。跨实例删除沙箱后，Server 会在确认完整清单后释放失效的本地监听。
 - 本次变更涉及数据库结构。按[项目版本切换说明](docs/dev/project-release.md)使用独立存储。开发环境统一从仓库根目录执行 `./start.sh dev -d`。
 
 - 交接消息尚未开始时，被拒绝的插话不会进入队列。助手已接收的插话在回执写入失败后可随队列更新补写，无法确认投递结果时会提示先检查会话记录。
@@ -259,7 +259,7 @@ All notable public-release changes are documented here.
 - 关闭后重新启动同一会话时，助手可以接续当前上下文。删除工作区后保留的只读会话可以查看已保存的改动列表和单文件差异。
 - E2B 沙箱内常驻的开发服务不再重置模型空闲计时。请同时升级 Server 和 Runtime。Docker 和 Kubernetes 仍会等待后台任务退出后再停止。
 
-- 停止 Docker 或 Kubernetes 沙箱时，工作区在最后一次核对前切换为只读，直到释放完成。若发现新写入，或停机失败后发现归档已不可用，仍在运行的原实例会保留。部署时请同步升级 Runner 和 Runtime。
+- 停止 Docker 或 Kubernetes 沙箱时，工作区在最后一次核对前切换为只读，直到释放完成。若发现新写入，或停机失败后发现归档已不可用，仍在运行的原实例会保留。部署时请同步升级 Gateway 和运行包。
 - 滚动重启期间，其他实例可接管执行者已退出的交接任务。已打开的会话即使一度空闲，也会继续显示其他实例的队列变化。
 - 子工作区合并使用目标仓库的冲突标记样式。使用 `diff3` 时能看到共同祖先的内容，并可通过 `git merge --abort` 撤销合并。
 
@@ -289,14 +289,14 @@ All notable public-release changes are documented here.
 
 - 多个控制器接管同一会话时，已确认停止的交接任务不会因旧控制器迟到派发而再次运行。项目在执行 Git 操作或初始化脚本期间，其他控制器不能回收或删除它的沙箱。
 - 项目创建中断后，服务端会核对离线实例的实际状态，确认已停机后释放预留名额。文件归档保留与依赖目录同名的文件和 Git 引用，避免 `fix/node_modules` 等分支阻塞项目恢复。
-- 修复 Runner 和 Runtime 在空闲时因心跳与写入超时同时触发而反复断线的问题。
+- 修复 Gateway 和 Runner 在空闲时因心跳与写入超时同时触发而反复断线的问题。
 - Docker 和 Kubernetes 从文件归档重建后，助手可根据当前会话的用户要求和近期消息继续对话。`/new` 清空过的上下文不会带回。
-- Docker、Kubernetes 和 E2B 统一使用 Runner 管理沙箱。项目 Runtime 主动连接 Grasp，会话、终端、编辑器、桌面和应用预览无需发布沙箱端口。控制台和沙箱接口只提供 Grasp 入口及运行状态，移除直连密码和内部地址。部署请使用同版本的 Server、Runner 与 Runtime，配置 `sandbox.runners`，并准备独立的空库和存储。独立预览页面需要配置预览子域名。
+- Docker、Kubernetes 和 E2B 统一使用 Gateway 管理沙箱。项目 Runner 主动连接本池 Gateway，会话、终端、编辑器、桌面和应用预览无需发布沙箱端口。控制台和沙箱接口只提供 Grasp 入口及运行状态，移除直连密码和内部地址。部署请使用同版本的 Server、Gateway 与运行包，配置 `sandbox.pools`，并准备独立的空库和存储。独立预览页面需要配置预览子域名。
 
 - 多实例部署中，PostgreSQL 空队列的并发首条消息不再互相覆盖，取消交接或启动期间任务完成后可继续发送。交接首次派发后断线会按原操作编号取回结果。创建中的项目沙箱保留配额，避免重启时重复分配。
 - 合并预览会提示同名空目录和新增子模块阻挡合并，确认时会在写入目标文件前再次检查。
 - 签出仓库期间，SQLite 仍可处理其他用户的请求。合并遇到同名的忽略文件时会提示先备份，合并中断时会保留已写入目标目录的文件。重试删除工作区时会核对保留目录并释放原分支。
-- 多实例部署中，另一台服务可以取消尚未派发的交接。已派发且无法确认停止时会提示稍后重试。Runner 重启后会继续检查创建中的沙箱，直到资源就绪、停止、报错或超时。
+- 多实例部署中，另一台服务可以取消尚未派发的交接。已派发且无法确认停止时会提示稍后重试。Gateway 重启后会继续检查创建中的沙箱，直到资源就绪、停止、报错或超时。
 
 - 修复 SSH 转发在等待客户端确认时卡住，或关闭连接时丢失最后一段输入的问题。
 - 修复沙箱确认取消后立即断开连接时，会话仍显示任务正在恢复的问题。
@@ -353,7 +353,7 @@ All notable public-release changes are documented here.
 
 - 聊天提交普通消息时，服务器在用户消息、队列条目和回执一起保存后返回 HTTP 202。断线后在同一会话用原消息号重发可取回原回执。等待中的消息仍可重排或撤销，轮到它时才进入聊天记录。
 
-- Gateway 必须设置 `SBGW_CONTROL_ADDR`，由 Server 通过各池的 `control_url` 发起 HTTP(S) 控制请求。已移除 Runner 反向注册。请保留沙箱 Runtime 回连所需的 `GRASP_RUNNER_SERVERS` 和 `/_grasp/runtime` WebSocket 转发。
+- Gateway 必须设置 `SBGW_CONTROL_ADDR`，由 Server 通过各池的 `control_url` 发起 HTTP(S) 控制请求。启动包下载和 Runner 登记使用各自的独立入口。
 
 ## 5.2.0 — 2026-12-16
 

@@ -213,13 +213,13 @@ func TestGitHubOAuthClientIDFromYAMLAndEnv(t *testing.T) {
 }
 
 func TestApplyEnvOverridesEmptyDoesNotOverwrite(t *testing.T) {
-	c := &Config{Sandbox: SandboxConfig{DefaultRunner: "keep"}}
-	t.Setenv("GRASP_SANDBOX_DEFAULT_RUNNER", "")
+	c := &Config{Sandbox: SandboxConfig{DefaultPool: "keep"}}
+	t.Setenv("GRASP_SANDBOX_DEFAULT_POOL", "")
 	if err := applyEnvOverrides(c); err != nil {
 		t.Fatal(err)
 	}
-	if c.Sandbox.DefaultRunner != "keep" {
-		t.Errorf("empty env overwrote default: %q", c.Sandbox.DefaultRunner)
+	if c.Sandbox.DefaultPool != "keep" {
+		t.Errorf("empty env overwrote default: %q", c.Sandbox.DefaultPool)
 	}
 }
 
@@ -233,14 +233,14 @@ database:
   dsn: "postgresql://grasp@db/grasp"
 sandbox:
   max_sandboxes: 9
-  runners: [{id: file, control_url: http://file.test, api_key: file_key}]
+  pools: [{id: file, control_url: http://file.test, api_key: file_key}]
 `
 	if err := os.WriteFile(path, []byte(yamlBody), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	// env wins over file for port + the gateway secret.
 	t.Setenv("GRASP_PORT", "7777")
-	t.Setenv("GRASP_SANDBOX_RUNNERS", `[{"id":"env","control_url":"https://env.test","api_key":"env_key"}]`)
+	t.Setenv("GRASP_SANDBOX_POOLS", `[{"id":"env","control_url":"https://env.test","api_key":"env_key"}]`)
 
 	if err := Load(path); err != nil {
 		t.Fatalf("Load: %v", err)
@@ -249,8 +249,8 @@ sandbox:
 	if c.Server.Port != 7777 {
 		t.Errorf("env should win for port: %d", c.Server.Port)
 	}
-	if c.Sandbox.Runners[0].APIKey != "env_key" {
-		t.Errorf("env should win for gateway key: %q", c.Sandbox.Runners[0].APIKey)
+	if c.Sandbox.Pools[0].APIKey != "env_key" {
+		t.Errorf("env should win for gateway key: %q", c.Sandbox.Pools[0].APIKey)
 	}
 	if c.Database.DSN != "postgresql://grasp@db/grasp" {
 		t.Error("file DSN lost")
@@ -469,7 +469,7 @@ func TestDeploymentExamples(t *testing.T) {
 	t.Setenv("GRASP_STORAGE_S3_BUCKET", "test")
 	t.Setenv("GRASP_STORAGE_S3_ACCESS_KEY_ID", "test")
 	t.Setenv("GRASP_STORAGE_S3_SECRET_ACCESS_KEY", "test")
-	for _, env := range []string{"GRASP_DB_DRIVER", "GRASP_CLUSTER", "GRASP_SECRETS_KEY", "GRASP_DB_DSN", "GRASP_TENANT_ID", "GRASP_DB_MAX_OPEN_CONNS", "GRASP_MAX_CONCURRENT_TURNS", "GRASP_DEPLOYMENT_MODE", "GRASP_SANDBOX_RUNNERS", "GRASP_SANDBOX_DEFAULT_RUNNER"} {
+	for _, env := range []string{"GRASP_DB_DRIVER", "GRASP_CLUSTER", "GRASP_SECRETS_KEY", "GRASP_DB_DSN", "GRASP_TENANT_ID", "GRASP_DB_MAX_OPEN_CONNS", "GRASP_MAX_CONCURRENT_TURNS", "GRASP_DEPLOYMENT_MODE", "GRASP_SANDBOX_POOLS", "GRASP_SANDBOX_DEFAULT_POOL"} {
 		t.Setenv(env, "")
 	}
 	example := func(name string) string { return filepath.Join("..", "..", "..", "deploy", name+".yaml") }

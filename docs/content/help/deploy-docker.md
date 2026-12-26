@@ -35,7 +35,7 @@ umask 077
 首次部署时生成网关 API Key 与凭据加密主密钥。`GRASP_SECRETS_KEY` 一经设定切勿更换，否则已保存的凭据将无法解密：
 
 ```bash
-openssl rand -hex 32       # GRASP_RUNNER_SECRET
+openssl rand -hex 32       # GRASP_GATEWAY_SECRET
 openssl rand -base64 32    # GRASP_SECRETS_KEY
 ```
 
@@ -46,8 +46,8 @@ GRASP_IMAGE=ghcr.io/cocofhu/grasp:5.2.0
 SANDBOX_GATEWAY_IMAGE=ghcr.io/cocofhu/sandbox-gateway:5.2.0
 SANDBOX_IMAGE=ghcr.io/cocofhu/universal-sandbox:5.2.0
 GRASP_PORT=8080
-GRASP_LINK_TLS_PORT=18443
-GRASP_RUNNER_SECRET=REPLACE_WITH_GENERATED_RUNNER_SECRET
+SBGW_RUNNER_PORT=18443
+GRASP_GATEWAY_SECRET=REPLACE_WITH_GENERATED_RUNNER_SECRET
 GRASP_STORAGE_S3_BUCKET=grasp
 GRASP_STORAGE_S3_ACCESS_KEY_ID=REPLACE_WITH_ACCESS_KEY
 GRASP_STORAGE_S3_SECRET_ACCESS_KEY=REPLACE_WITH_SECRET_KEY
@@ -81,7 +81,7 @@ GRASP_MCP_ADVERTISE=http://10.20.30.10:8080
 
 在仓库根目录使用同一组 Compose 参数执行全部操作：
 
-Compose 在本机 `127.0.0.1:15432` 启动 PostgreSQL 16，为 Grasp 与 Runner 分别建库。初始化只在空数据目录执行。请保留原始的 `postgres.env`。
+Compose 在本机 `127.0.0.1:15432` 启动 PostgreSQL 16，为 Grasp 与 Gateway 分别建库。初始化只在空数据目录执行。请保留原始的 `postgres.env`。
 
 ```bash
 bash deploy/postgres/credentials.sh "$grasp_deploy_dir/postgres.env"
@@ -89,13 +89,13 @@ grasp_compose=(docker compose --project-name grasp \
   --env-file "$grasp_deploy_dir/production.env" --env-file "$grasp_deploy_dir/postgres.env" \
   -f compose.release.yaml -f "$grasp_deploy_dir/compose.production.yaml")
 "${grasp_compose[@]}" config --quiet
-bash scripts/runner-tls.sh .localdata/link-tls
+bash scripts/runner-tls.sh .localdata/runner-tls
 "${grasp_compose[@]}" pull
 docker pull ghcr.io/cocofhu/universal-sandbox:5.2.0
 "${grasp_compose[@]}" up -d
 "${grasp_compose[@]}" ps
 curl --fail --silent http://127.0.0.1:8080/api/health
-"${grasp_compose[@]}" exec -T runner curl -q -fsS --noproxy '*' http://127.0.0.1:8090/readyz
+"${grasp_compose[@]}" exec -T gateway curl -q -fsS --noproxy '*' http://127.0.0.1:8090/readyz
 ```
 
 服务就绪后签发一次性安装码，在登录页填写安装码、用户名与密码创建首位管理员：
@@ -123,7 +123,7 @@ curl --connect-timeout 5 --max-time 15 -I https://git.internal.example.com
 
 | 现象 | 优先排查 |
 | --- | --- |
-| Runner | `GRASP_RUNNER_SECRET`, `GRASP_LINK_TLS_PORT`, `tls.crt` |
+| Gateway | `GRASP_GATEWAY_SECRET`, `SBGW_RUNNER_PORT`, `tls.crt` |
 | 多人并发登录返回 `429` | `GRASP_TRUSTED_PROXIES` 与代理写入的客户端 IP 头 |
 | 容器反复退出、运行时下载失败 | 网关与沙箱日志，以及沙箱至 `GRASP_MCP_ADVERTISE` 的 DNS、路由与 TLS |
 | 页面正常，终端、IDE 或 noVNC 断连 | 反向代理的 WebSocket 透传、长连接超时与 Host 透传 |
@@ -133,7 +133,7 @@ curl --connect-timeout 5 --max-time 15 -I https://git.internal.example.com
 
 | 内容 | 位置 |
 | --- | --- |
-| Grasp 和 Runner 数据库 | `.localdata/postgres/`，分别使用 `grasp` 和 `grasp_gateway` |
+| Grasp 和 Gateway 数据库 | `.localdata/postgres/`，分别使用 `grasp` 和 `grasp_gateway` |
 | 应用文件 | S3 安装前缀。脚本启动的 MinIO 使用 `.localdata/object-store/` |
 | 数据库凭据 | 仓库外的 `postgres.env`，脚本启动时位于 `.localdata/` |
 | 密钥与部署参数 | 仓库外的 `production.env` 与覆盖配置文件 |

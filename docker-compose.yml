@@ -1,7 +1,7 @@
 # 本地源码开发请在仓库根目录运行 ./start.sh dev -d。
-# 脚本准备 Runner 的池密钥、TLS 证书和 Runtime 包。发布版用 ./start.sh -d。
-# Server 和 Runner 在 Linux 上使用主机网络，控制请求通过本机 HTTP 发送。
-# 项目 Runtime 通过 WSS 连接 Server。前端开发服务器代理本机的 8080 端口。
+# 脚本准备 Gateway 的池密钥、TLS 证书和 Runtime 包。发布版用 ./start.sh -d。
+# Server 和 Gateway 在 Linux 上使用主机网络，控制请求通过本机 HTTP 发送。
+# 项目 Runner 通过 WSS 连接本池 Gateway。前端开发服务器代理本机的 8080 端口。
 # GRASP_SANDBOX_WORK_DIR 保存 Server 准备的配置文件。
 
 services:
@@ -55,12 +55,10 @@ services:
     network_mode: host
     working_dir: /app
     environment:
-      GRASP_SANDBOX_RUNNERS: '[{"id":"local","control_url":"http://127.0.0.1:8090","api_key_env":"GRASP_RUNNER_SECRET"}]'
+      GRASP_SANDBOX_POOLS: '[{"id":"local","control_url":"http://127.0.0.1:8090","api_key_env":"GRASP_GATEWAY_SECRET"}]'
       GRASP_BOOTSTRAP_ADDR: 127.0.0.1:8092
-      GRASP_RUNNER_SECRET: ${GRASP_RUNNER_SECRET:?Run start.sh or configure a Runner secret}
+      GRASP_GATEWAY_SECRET: ${GRASP_GATEWAY_SECRET:?Run start.sh or configure a Gateway secret}
       CONFIG_PATH: /etc/grasp/config.yaml
-      GRASP_LINK_TLS_DIR: /link-tls
-      GRASP_LINK_TLS_ADDR: ":${GRASP_LINK_TLS_PORT:-18443}"
       GRASP_PORT: ${GRASP_PORT:-8080}
       GRASP_TRUSTED_PROXIES: ${GRASP_TRUSTED_PROXIES:-}
       GRASP_SANDBOX_SSH_KEY_PATH: /run/grasp-keys/sandbox
@@ -97,7 +95,6 @@ services:
       GRASP_SANDBOX_RUNTIME_BUNDLE: /sandbox-runtime/sandbox-runtime.tgz
     volumes:
       - "./.devdata/secrets:/run/grasp-keys:ro"
-      - "./.devdata/link-tls:/link-tls:ro"
       - ./deploy/grasp:/etc/grasp:ro
       - ./go.mod:/app/go.mod:ro
       - ./go.sum:/app/go.sum:ro
@@ -113,7 +110,7 @@ services:
       - ${HOST_REPO_DIR}/.devdata/sandbox-home:${HOST_REPO_DIR}/.devdata/sandbox-home
     restart: unless-stopped
 
-  runner:
+  gateway:
     depends_on:
       postgres:
         condition: service_healthy
@@ -126,20 +123,22 @@ services:
       SBGW_CONFIG: /etc/sandbox-gateway/config.yaml
       SBGW_DB_DRIVER: postgres
       SBGW_DB_DSN: postgresql://grasp_gateway@127.0.0.1:${GRASP_LOCAL_POSTGRES_PORT:-15432}/grasp_gateway?sslmode=disable
-      PGPASSWORD: ${GRASP_PG_RUNNER_PASSWORD:-}
-      GRASP_RUNNER_ID: local
-      GRASP_RUNNER_SERVERS: https://host.docker.internal:${GRASP_LINK_TLS_PORT:-18443}
-      GRASP_RUNNER_CA_FILE: /runner.crt
+      PGPASSWORD: ${GRASP_PG_GATEWAY_PASSWORD:-}
+      SBGW_POOL_ID: local
+      SBGW_RUNNER_URL: wss://host.docker.internal:${SBGW_RUNNER_PORT:-18443}/runner
+      SBGW_RUNNER_ADDR: ":${SBGW_RUNNER_PORT:-18443}"
+      SBGW_RUNNER_TLS_DIR: /runner-tls
+      SBGW_RUNNER_CA_FILE: /runner-tls/tls.crt
       SBGW_CONTROL_ADDR: 127.0.0.1:8090
       SBGW_BOOTSTRAP_ADDR: ":8091"
       SBGW_BOOTSTRAP_URL: ${SBGW_BOOTSTRAP_URL:-http://host.docker.internal:8091}
       SBGW_BOOTSTRAP_SOURCE: http://127.0.0.1:8092
-      SBGW_API_KEYS: ${GRASP_RUNNER_SECRET:?Run start.sh or configure a Runner secret}
+      SBGW_API_KEYS: ${GRASP_GATEWAY_SECRET:?Run start.sh or configure a Gateway secret}
       SBGW_DRIVER: docker
       # 留空则用 config.local.yaml 的 docker.image(universal-sandbox:local)。
       SBGW_DOCKER_IMAGE: ${GRASP_GATEWAY_SANDBOX_IMAGE:-}
     volumes:
-      - "./.devdata/link-tls/tls.crt:/runner.crt:ro"
+      - "./.devdata/runner-tls:/runner-tls:ro"
       - /var/run/docker.sock:/var/run/docker.sock
       - ./sandbox-gateway/deploy/config/config.local.yaml:/etc/sandbox-gateway/config.yaml:ro
     stop_grace_period: 30s

@@ -56,9 +56,10 @@ type imageEnsurer interface {
 
 // SandboxService orchestrates the single configured driver and the store.
 type SandboxService struct {
-	drv   driver.Driver
-	store *store.Store
-	cfg   Config
+	runners link.Registry
+	drv     driver.Driver
+	store   *store.Store
+	cfg     Config
 
 	// imagePullMu + imagePullWait dedupe concurrent pulls of the same image
 	// so multiple Creates share one docker pull (plan g2.2 / f9).
@@ -108,6 +109,7 @@ func New(drv driver.Driver, st *store.Store, cfg Config) *SandboxService {
 func (s *SandboxService) Drain(ctx context.Context) error {
 	s.workerMu.Lock()
 	s.draining = true
+	s.runners.Close()
 	s.workerMu.Unlock()
 	defer s.cancelWork()
 	done := make(chan struct{})

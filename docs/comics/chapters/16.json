@@ -2,28 +2,28 @@
   "number": 16,
   "season": 4,
   "title": {"zh-CN": "系统架构", "en": "System architecture"},
-  "description": {"zh-CN": "了解 Grasp 与浏览器、Runner 和 Runtime 的连接方向。", "en": "See how Grasp communicates with the browser, Runner and Runtime."},
+  "description": {"zh-CN": "了解 Grasp 与浏览器、Gateway 和 Runner 的连接方向。", "en": "See how Grasp communicates with the browser, Gateway and Runner."},
   "episodes": [
     {
       "id": "301",
       "zh-CN": {
         "title": "架构四件套",
-        "summary": "Web、Grasp、Runner 和 Runtime 各管一件事。",
+        "summary": "Web、Grasp、Gateway 和 Runner 各管一件事。",
         "dialogue": [
           [["DeepSeek娘", "我在网页发消息，谁来处理？"]],
           [["Gemini娘", "Web 把消息交给 Grasp 保存和调度。"]],
-          [["DeepSeek娘", "那谁来开沙箱？"], ["GPT娘", "Runner 负责创建和回收。"]],
-          [["Gemini娘", "沙箱里的 Runtime 连接 Grasp，收发会话消息。"]]
+          [["DeepSeek娘", "那谁来开沙箱？"], ["GPT娘", "Gateway 负责创建和回收。"]],
+          [["Gemini娘", "沙箱里的 Runner 连接本池 Gateway，收发会话消息。"]]
         ]
       },
       "en": {
         "title": "Four components",
-        "summary": "Web, Grasp, Runner and Runtime each have a role.",
+        "summary": "Web, Grasp, Gateway and Runner each have a role.",
         "dialogue": [
           [["DeepSeek-chan", "Who gets my message?"]],
           [["Gemini-chan", "Web sends it to Grasp to save and route."]],
-          [["DeepSeek-chan", "Who starts my sandbox?"], ["GPT-chan", "Runner handles its lifecycle."]],
-          [["Gemini-chan", "Runtime connects to Grasp to exchange messages."]]
+          [["DeepSeek-chan", "Who starts my sandbox?"], ["GPT-chan", "Gateway handles its lifecycle."]],
+          [["Gemini-chan", "Runner connects to the pool Gateway to exchange messages."]]
         ]
       }
     },
@@ -53,21 +53,21 @@
     {
       "id": "304",
       "zh-CN": {
-        "title": "Runner 的职责",
-        "summary": "每个 Runner 用一种驱动管理资源。",
+        "title": "Gateway 的职责",
+        "summary": "每个 Gateway 用一种驱动管理资源。",
         "dialogue": [
           [["DeepSeek娘", "Grasp 怎么知道该去哪里创建沙箱？"]],
-          [["千问娘", "它把创建请求交给所属资源池的 Runner。"]],
+          [["千问娘", "它把创建请求交给所属资源池的 Gateway。"]],
           [["DeepSeek娘", "换成 Kubernetes 呢？"]],
           [["GPT娘", "给新资源池配置 Kubernetes 驱动就行。"]]
         ]
       },
       "en": {
-        "title": "What Runner does",
-        "summary": "Each Runner manages resources with one driver.",
+        "title": "What Gateway does",
+        "summary": "Each Gateway manages resources with one driver.",
         "dialogue": [
           [["DeepSeek-chan", "Where does Grasp create the sandbox?"]],
-          [["Qwen-chan", "It asks the Runner for the assigned pool."]],
+          [["Qwen-chan", "It asks the Gateway for the assigned pool."]],
           [["DeepSeek-chan", "What if we switch to Kubernetes?"]],
           [["GPT-chan", "Set up a pool with the Kubernetes driver."]]
         ]
@@ -283,21 +283,21 @@
     {
       "id": "314",
       "zh-CN": {
-        "title": "同机部署也用 Runner",
+        "title": "同机部署也用 Gateway",
         "summary": "沙箱服务无需向宿主机发布端口。",
         "dialogue": [
           [["DeepSeek娘", "Docker 和 Grasp 在同一台主机上，怎么接？"]],
-          [["GPT娘", "Grasp 调用 Runner，Runtime 回连 Grasp。"]],
+          [["GPT娘", "Grasp 调用 Gateway，Runner 连接本池 Gateway。"]],
           [["豆包娘", "要给每个沙箱映射端口吗？"]],
           [["GPT娘", "不用，打开终端和 IDE 都走 Runtime 连接。"]]
         ]
       },
       "en": {
-        "title": "Runner on one host",
+        "title": "Gateway on one host",
         "summary": "Sandbox services need no published ports.",
         "dialogue": [
           [["DeepSeek-chan", "Docker and Grasp share a host. How do they connect?"]],
-          [["GPT-chan", "Grasp calls Runner. Runtime connects to Grasp."]],
+          [["GPT-chan", "Grasp calls Gateway. Runner connects to the pool Gateway."]],
           [["Doubao-chan", "Do I map ports for every sandbox?"]],
           [["GPT-chan", "No. The terminal and IDE use the Runtime link."]]
         ]
@@ -307,20 +307,20 @@
       "id": "315",
       "zh-CN": {
         "title": "私网沙箱怎么连",
-        "summary": "Runtime 主动连接 Grasp，沙箱无需公网 IP。",
+        "summary": "Runner 主动连接本池 Gateway，沙箱无需公网 IP。",
         "dialogue": [
           [["DeepSeek娘", "从 Grasp 访问不到沙箱 IP 怎么办？"]],
-          [["千问娘", "沙箱里的 Runtime 会主动连接 Grasp。"]],
+          [["千问娘", "沙箱里的 Runner 会主动连接本池 Gateway。"]],
           [["DeepSeek娘", "私网需要放通什么？"]],
           [["GPT娘", "允许访问 Grasp 的 HTTPS 地址和 WebSocket。"]]
         ]
       },
       "en": {
         "title": "Private sandboxes",
-        "summary": "Runtime connects out to Grasp from a private network.",
+        "summary": "Runner connects to the pool Gateway from a private network.",
         "dialogue": [
           [["DeepSeek-chan", "Grasp cannot reach the sandbox IP. What now?"]],
-          [["Qwen-chan", "Runtime opens the connection to Grasp."]],
+          [["Qwen-chan", "Runner opens the connection to the pool Gateway."]],
           [["DeepSeek-chan", "What should the network allow?"]],
           [["GPT-chan", "Allow HTTPS and WebSocket access to Grasp."]]
         ]
@@ -353,22 +353,22 @@
       "id": "317",
       "zh-CN": {
         "title": "多个资源池",
-        "summary": "在 sandbox.runners 里登记资源池。",
+        "summary": "在 sandbox.pools 里登记资源池。",
         "dialogue": [
           [["DeepSeek娘", "想同时用 Docker 和 E2B，怎么配？"]],
-          [["GLM娘", "为每种驱动各启动一个 Runner。"]],
+          [["GLM娘", "为每种驱动各启动一个 Gateway。"]],
           [["千问娘", "Grasp 怎么区分它们？"]],
-          [["GLM娘", "在 sandbox.runners 里给每个资源池独立的 ID 和密钥。"]]
+          [["GLM娘", "在 sandbox.pools 里给每个资源池独立的 ID 和密钥。"]]
         ]
       },
       "en": {
         "title": "Multiple pools",
-        "summary": "Register each pool under sandbox.runners.",
+        "summary": "Register each pool under sandbox.pools.",
         "dialogue": [
           [["DeepSeek-chan", "Can we use Docker and E2B together?"]],
-          [["GLM-chan", "Run a separate Runner for each driver."]],
+          [["GLM-chan", "Run a separate Gateway for each driver."]],
           [["Qwen-chan", "How does Grasp tell them apart?"]],
-          [["GLM-chan", "Give each pool its own ID and key in sandbox.runners."]]
+          [["GLM-chan", "Give each pool its own ID and key in sandbox.pools."]]
         ]
       }
     },
@@ -381,7 +381,7 @@
           [["豆包娘", "轻量编码和云桌面怎么分开？"]],
           [["GLM娘", "给桌面资源池配置对应的 profile。"]],
           [["Gemini娘", "没有指定类型的任务呢？"]],
-          [["GLM娘", "在 sandbox.default_runner 中选择默认池。"]]
+          [["GLM娘", "在 sandbox.default_pool 中选择默认池。"]]
         ]
       },
       "en": {
@@ -391,7 +391,7 @@
           [["Doubao-chan", "Can I separate coding and desktop workloads?"]],
           [["GLM-chan", "Give the desktop pool a matching profile."]],
           [["Gemini-chan", "Where do other jobs go?"]],
-          [["GLM-chan", "Choose a pool with sandbox.default_runner."]]
+          [["GLM-chan", "Choose a pool with sandbox.default_pool."]]
         ]
       }
     },
@@ -404,7 +404,7 @@
           [["DeepSeek娘", "我想把新沙箱都放到另一个池。"]],
           [["Grok娘", "改默认池，保留已有资源池的 ID。"]],
           [["DeepSeek娘", "已经运行的项目呢？"]],
-          [["GLM娘", "它们仍绑定原来的池，要保留对应的 Runner。"]]
+          [["GLM娘", "它们仍绑定原来的池，要保留对应的 Gateway。"]]
         ]
       },
       "en": {
@@ -414,7 +414,7 @@
           [["DeepSeek-chan", "Can I put new sandboxes in a different pool?"]],
           [["Grok-chan", "Change the default. Keep existing pool IDs."]],
           [["DeepSeek-chan", "What about running projects?"]],
-          [["GLM-chan", "Keep their Runner available. Those projects stay bound to it."]]
+          [["GLM-chan", "Keep their Gateway available. Those projects stay bound to it."]]
         ]
       }
     },
@@ -422,22 +422,22 @@
       "id": "320",
       "zh-CN": {
         "title": "三条连接",
-        "summary": "浏览器和 Runtime 连接 Grasp，Grasp 调用 Runner。",
+        "summary": "浏览器连接 Grasp，Grasp 和 Runner 分别连接本池 Gateway。",
         "dialogue": [
           [["DeepSeek娘", "能用三条线画出架构吗？"]],
           [["Gemini娘", "第一条从浏览器到 Grasp。"]],
           [["DeepSeek娘", "剩下的两条呢？"]],
-          [["GPT娘", "Grasp 向 Runner 查询资源状态，Runtime 传输会话和终端数据。"]]
+          [["GPT娘", "Grasp 向 Gateway 查询资源状态，Runtime 传输会话和终端数据。"]]
         ]
       },
       "en": {
         "title": "Three connections",
-        "summary": "The browser and Runtime connect to Grasp. Grasp calls Runner.",
+        "summary": "The browser connects to Grasp. Grasp and the Runner both connect to the pool Gateway.",
         "dialogue": [
           [["DeepSeek-chan", "Can we sketch this in three lines?"]],
           [["Gemini-chan", "Start with the browser connecting to Grasp."]],
           [["DeepSeek-chan", "And the other two?"]],
-          [["GPT-chan", "Grasp asks Runner for status. Runtime carries chat and terminal data."]]
+          [["GPT-chan", "Grasp asks Gateway for status. Runtime carries chat and terminal data."]]
         ]
       }
     }

@@ -1,13 +1,13 @@
 ---
 title: Grasp 系统架构
 navTitle: 系统架构
-description: 浏览器、Grasp 服务端、Runner 和项目 Runtime 各自负责什么，如何通信。
+description: 浏览器、Grasp 服务端、Gateway 和项目 Runtime 各自负责什么，如何通信。
 section: start
 order: 40
 keywords: [架构, architecture, 控制面, sandbox-gateway, 沙箱, WSP, ACP, MCP, 运行时包, 网络]
 ---
 
-**Grasp 服务端**负责界面、编排与数据持久化。**Runner** 管理沙箱资源。每个沙箱内的 **Runtime** 单独连接 Grasp，传输会话、IDE、应用预览与远程桌面的数据。各代码包的详细职责见[模块架构](/guide/modules/)。
+**Grasp 服务端**负责界面、编排与数据持久化。**Gateway** 管理沙箱资源。每个沙箱内的 **Runner** 单独连接本池 Gateway，传输会话、IDE、应用预览与远程桌面的数据。各代码包的详细职责见[模块架构](/guide/modules/)。
 
 
 ## 组件 {#components}
@@ -15,7 +15,7 @@ keywords: [架构, architecture, 控制面, sandbox-gateway, 沙箱, WSP, ACP, M
 | 组件 | 代码位置 | 职责 |
 | --- | --- | --- |
 | Web 界面 | `web/` | 基于 Vue 3 的项目和会话界面。发布镜像由 Grasp 服务直接提供，和 API 共用 `8080` 端口 |
-| Runner | `sandbox-gateway/gateway/` | 创建、停止、恢复和删除沙箱，每个资源池使用一种驱动 |
+| Gateway | `sandbox-gateway/gateway/` | 创建、停止、恢复和删除沙箱，每个资源池使用一种驱动 |
 | 沙箱镜像 | `sandbox-gateway/sandbox/` | 只提供环境：系统软件、Agent CLI、工具链、code-server、sshd、预览栈和启动器 `grasp-bootstrap.sh` |
 | 运行时包 | `sandbox-gateway/sandbox/` | Grasp 下发启动脚本、Agent 桥接服务，以及连接项目与 Grasp 的 Runtime |
 
@@ -32,15 +32,15 @@ keywords: [架构, architecture, 控制面, sandbox-gateway, 沙箱, WSP, ACP, M
 
 ## 网络与连接方向 {#network}
 
-Server 通过 HTTP(S) 调用各池的内部 Gateway。请保留 `/_grasp/runtime` 的 WebSocket 升级、鉴权和身份请求头，供沙箱 Runtime 回连。沙箱还需能访问 `server.mcp_advertise` 以下载运行包并调用工具。
+每个沙箱的 Runner 只向本池 Gateway 建立一条出站 WSS。将 `/runner` 的升级请求、鉴权与身份头转发到 8093。启动包使用 `SBGW_BOOTSTRAP_URL` 和短授权。MCP、产物和授权引用继续使用各自的授权入口。
 
 ## 资源池与驱动 {#gateways}
 
-使用同一提交构建 Server、Gateway 和 Runtime 包。为 `sandbox.runners` 中的每个池填写唯一的 `id`、HTTP(S) 控制地址 `control_url` 和独立密钥的环境变量名 `api_key_env`。HTTPS 默认使用系统根证书校验主机名，可通过 `ca_file` 为该池指定独立的 PEM 信任根。多池时必须设置 `sandbox.default_runner`，供未指定池的新分配使用。已有项目保留原绑定。
+使用同一提交构建 Server、Gateway 和 Runtime 包。为 `sandbox.pools` 中的每个池填写唯一的 `id`、HTTP(S) 控制地址 `control_url` 和独立密钥的环境变量名 `api_key_env`。HTTPS 默认使用系统根证书校验主机名，可通过 `ca_file` 为该池指定独立的 PEM 信任根。多池时必须设置 `sandbox.default_pool`，供未指定池的新分配使用。已有项目保留原绑定。
 
-Runner 设置内部 HTTP 监听地址 `SBGW_CONTROL_ADDR`、`GRASP_RUNNER_ID`、`SBGW_API_KEYS` 和 `GRASP_RUNNER_SERVERS`。每个池使用一个至少 32 字节的随机密钥，在 Server 与 Runner 分别注入相同值。Server 的 HTTPS 地址必须允许沙箱访问。
+在 Gateway 设置私有 `SBGW_CONTROL_ADDR`、`SBGW_POOL_ID`、至少 32 字节的独立密钥 `SBGW_API_KEYS`、`SBGW_RUNNER_ADDR` 和 `SBGW_RUNNER_URL=wss://pool.example.com/runner`。
 
-任一已配置的 Runner 通过能力探测后，Server 即可启动对账。离线池中的沙箱显示状态未知，其他池继续服务已有项目。默认池离线时，新建项目环境会失败，请在该池恢复后重试。尚未确认的创建请求仍占用配额，直到找到对应实例或所有资源池都返回完整清单。
+任一已配置的 Gateway 通过能力探测后，Server 即可启动对账。离线池中的沙箱显示状态未知，其他池继续服务已有项目。默认池离线时，新建项目环境会失败，请在该池恢复后重试。尚未确认的创建请求仍占用配额，直到找到对应实例或所有资源池都返回完整清单。
 
 ## 镜像与运行时包 {#runtime-bundle}
 
@@ -50,7 +50,7 @@ Runner 设置内部 HTTP 监听地址 `SBGW_CONTROL_ADDR`、`GRASP_RUNNER_ID`、
 - **运行中的沙箱**保留已安装的 Runtime。要加载新包，请新建或冷重建沙箱。恢复 E2B 快照时可能仍使用保存快照时的版本。
 - **兼容性**由镜像能力等级 `IMAGE_LEVEL` 保证。运行时包声明所需的最低等级，镜像不够时启动失败并提示重建镜像。
 
-Server、Runner 和运行时包应使用同一提交构建。系统软件、Agent CLI、工具链、code-server、sshd 或引导脚本变化时，请同步更新镜像。
+Server、Gateway 和运行时包应使用同一提交构建。系统软件、Agent CLI、工具链、code-server、sshd 或引导脚本变化时，请同步更新镜像。
 
 ## 数据存放 {#data}
 
@@ -60,7 +60,7 @@ Server、Runner 和运行时包应使用同一提交构建。系统软件、Agen
 | 消息、附件、产物和工作区变更 | S3 |
 | 停止沙箱时的恢复点 | S3 归档或 E2B 平台快照 |
 | 智能体、共享配置与 Git 版本 | S3 快照，数据库记录当前版本 |
-| 沙箱记录与创建规格 | Runner 独立的数据库，Docker 示例为 `grasp_gateway` |
+| 沙箱记录与创建规格 | Gateway 独立的数据库，Docker 示例为 `grasp_gateway` |
 | 工作区文件与未提交的改动 | 沙箱内。停止时进入归档或快照 |
 
 按同一恢复点备份数据库、S3 对象和密钥。详见[存储与备份](/help/storage/)。

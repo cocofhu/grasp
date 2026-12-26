@@ -94,7 +94,7 @@ func (s *Service) MatchHost(ctx context.Context, authority string) (string, bool
 }
 
 // PreviewOrigin checks the host against the registration's own Runner. Two
-// Runners can share a canonical origin, but never a ticket on a different base.
+// Pools can share a canonical origin, but never a ticket on a different base.
 func (s *Service) PreviewOrigin(ctx context.Context, authority string, rec previewtypes.PreviewPort) string {
 	exp := s.opts.Policy.forConnection(s.previewConnection(rec.SandboxName))
 	in, ok := exp.(address.Inbound)

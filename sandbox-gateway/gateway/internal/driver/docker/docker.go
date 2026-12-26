@@ -106,7 +106,7 @@ func (d *Driver) Create(ctx context.Context, spec driver.Spec) (*driver.Handle, 
 		args = append(args, "--label", "sandbox-gateway.io/reinstall="+spec.ReinstallID)
 	}
 	if id := spec.Labels["grasp.gateway.id"]; id != "" {
-		args = append(args, "--label", "grasp.runner.id="+id)
+		args = append(args, "--label", "grasp.gateway.id="+id)
 	}
 	if spec.Resources.CPUCores > 0 {
 		args = append(args, "--cpus", fmt.Sprintf("%.2f", spec.Resources.CPUCores))

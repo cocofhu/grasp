@@ -77,9 +77,9 @@ func TestNamedGatewayBindingSurvivesDefaultSwitchAndRestart(t *testing.T) {
 	build := func(selected string) *GatewayClient {
 		clients := map[string]*GatewayClient{}
 		for id, f := range map[string]*routeGateway{"docker": docker, "e2b": e2b} {
-			c := fixtureRunnerClient(f.server.URL, id)
+			c := fixturePoolClient(f.server.URL, id)
 			c.id = id
-			c.runners = clients
+			c.pools = clients
 			clients[id] = c
 		}
 		return clients[selected]
@@ -158,7 +158,7 @@ func checkBoundLifecycle(t *testing.T, ctx context.Context, g2 *GatewayClient, i
 
 func TestGatewayBindingsFailClosed(t *testing.T) {
 	f := newRouteGateway(t, "primary")
-	g := fixtureRunnerClient(f.server.URL, "primary")
+	g := fixturePoolClient(f.server.URL, "primary")
 	for _, id := range []string{"missing-binding", "gw_bad", "gw_e2b_%%", qualifiedGatewayID("removed", "same-id"), qualifiedGatewayID("e2b", "../other"), qualifiedGatewayID("e2b", "")} {
 		if _, err := g.Get(context.Background(), id); err == nil {
 			t.Fatalf("accepted binding %s", id)
@@ -183,10 +183,10 @@ func TestGatewayBindingsFailClosed(t *testing.T) {
 
 func TestGatewayListRejectsUnboundAndIncompleteResults(t *testing.T) {
 	f := newRouteGateway(t, "key")
-	cfg := settings.SandboxConfig{Runners: []settings.RunnerConfig{{ID: "docker", ControlURL: f.server.URL}}}
-	g := fixtureRunnerClient(f.server.URL, "key")
+	cfg := settings.SandboxConfig{Pools: []settings.PoolConfig{{ID: "docker", ControlURL: f.server.URL}}}
+	g := fixturePoolClient(f.server.URL, "key")
 	g.id = "docker"
-	g.runners = map[string]*GatewayClient{g.id: g}
+	g.pools = map[string]*GatewayClient{g.id: g}
 	if _, err := g.Create(context.Background(), GWCreateRequest{}); err != nil {
 		t.Fatal(err)
 	}
@@ -207,8 +207,8 @@ func TestGatewayListRejectsUnboundAndIncompleteResults(t *testing.T) {
 	if _, err := NewConfiguredGatewayClient(settings.SandboxConfig{}); err == nil {
 		t.Fatal("bad config accepted")
 	}
-	cfg.Runners[0].APIKey = ""
-	cfg.Runners[0].APIKeyEnv = "GRASP_TEST_MISSING_GATEWAY_KEY"
+	cfg.Pools[0].APIKey = ""
+	cfg.Pools[0].APIKeyEnv = "GRASP_TEST_MISSING_GATEWAY_KEY"
 	t.Setenv("GRASP_TEST_MISSING_GATEWAY_KEY", "")
 	if _, err := NewConfiguredGatewayClient(cfg); err == nil || strings.Contains(fmt.Sprint(err), "Bearer") {
 		t.Fatalf("missing env key: %v", err)
@@ -219,7 +219,7 @@ func TestCapabilitiesDoNotRetryMissingDiscovery(t *testing.T) {
 	calls := 0
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { calls++; http.NotFound(w, r) }))
 	defer srv.Close()
-	if _, err := fixtureRunnerClient(srv.URL, "key").Capabilities(t.Context()); err == nil || calls != 1 {
+	if _, err := fixturePoolClient(srv.URL, "key").Capabilities(t.Context()); err == nil || calls != 1 {
 		t.Fatalf("discovery calls=%d error=%v", calls, err)
 	}
 }
@@ -231,12 +231,12 @@ func TestCapabilitiesDoNotMaskAuthenticationFailures(t *testing.T) {
 		http.Error(w, "unauthorized", http.StatusUnauthorized)
 	}))
 	t.Cleanup(server.Close)
-	if _, err := fixtureRunnerClient(server.URL, "wrong").Capabilities(context.Background()); err == nil || calls != 1 {
+	if _, err := fixturePoolClient(server.URL, "wrong").Capabilities(context.Background()); err == nil || calls != 1 {
 		t.Fatalf("auth failure masked: calls=%d err=%v", calls, err)
 	}
 }
 
-func TestCapabilitiesFollowDefaultGatewayForCreates(t *testing.T) {
+func TestCapabilitiesFollowDefaultPoolForCreates(t *testing.T) {
 	primary := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/healthz" {
 			http.NotFound(w, r)
@@ -249,10 +249,10 @@ func TestCapabilitiesFollowDefaultGatewayForCreates(t *testing.T) {
 		_, _ = w.Write([]byte(`{"version":2,"driver":"e2b","defaultImage":"universal-sandbox:e2b"}`))
 	}))
 	t.Cleanup(named.Close)
-	g := fixtureRunnerClient(named.URL, "key")
-	other := fixtureRunnerClient(primary.URL, "")
+	g := fixturePoolClient(named.URL, "key")
+	other := fixturePoolClient(primary.URL, "")
 	g.id, other.id = "e2b", "docker"
-	g.runners = map[string]*GatewayClient{"e2b": g, "docker": other}
+	g.pools = map[string]*GatewayClient{"e2b": g, "docker": other}
 	info, err := g.Capabilities(context.Background())
 	if err != nil || info.DefaultImage != "universal-sandbox:e2b" {
 		t.Fatalf("capabilities = %+v, %v", info, err)

@@ -3,7 +3,7 @@
 ## Gateway control and Runtime connections
 
 Server calls each pool over HTTP(S). Deploy Server,
-Runner and the Runtime bundle from the same commit. Start with separate
+Gateway and the Runtime bundle from the same commit. Start with separate
 databases, work directories and backup storage. Keep previous installations
 isolated when retaining their data.
 
@@ -12,16 +12,16 @@ flowchart LR
   user[Browser or CLI] -->|HTTPS| server[Grasp Server]
   ssh[Remote SSH client] -->|SSH| server
   server --- picker[Page Harness for HTML previews]
-  server -->|HTTP or HTTPS · lifecycle| runner[Runner]
-  runner -->|create and release| provider[Docker, Kubernetes or E2B]
+  server -->|HTTP or HTTPS · lifecycle and service streams| gateway[Gateway]
+  gateway -->|create and release| provider[Docker, Kubernetes or E2B]
   provider --> project
   subgraph project[Project sandbox]
-    runtime[Runtime] ---|Unix socket| api[Chat API and workers]
+    runtime[Runner] ---|Unix socket| api[Chat API and workers]
     runtime ---|private sockets| ide[code-server]
     runtime ---|stdio per connection| shell[OpenSSH]
     runtime ---|loopback| app[Registered app or desktop]
   end
-  runtime -->|outbound WSS · named services| server
+  runtime -->|outbound WSS · named services| gateway
 ```
 
 ### Bootstrap delivery
@@ -37,7 +37,7 @@ Server publishes a complete batch and includes its references, expiry and read c
 
 Use trusted TLS termination for cross-host traffic. Allow guests only the pool download port for bootstrap. Keep control, private reads and storage inaccessible to guests. Use separate network policies for subsequent Runtime connections, MCP and artifact access. The Server reader handles only `GET` and `HEAD /internal/bootstrap/<ref>`. It rechecks the allocation owner, expiry, revocation and digest using shared state. Any healthy Server replica can serve the original bytes.
 
-Gateway stores the sealed batch in its saved specification. A peer can verify the current ticket without contacting the issuing process. Each manifest pins the pool, instance, generation, batch and ordered file digests. A late or missing control reply leaves the accepted grant available until expiry. A new admission rotates the ticket. Guests never receive the source capability. Rebuild the level 4 image and runtime together.
+Gateway stores the sealed batch in its saved specification. A peer can verify the current ticket without contacting the issuing process. Each manifest pins the pool, instance, generation, batch and ordered file digests. A late or missing control reply leaves the accepted grant available until expiry. A new admission rotates the ticket. Guests never receive the source capability. Rebuild the level 5 image and runtime together.
 
 Run `bash sandbox-gateway/scripts/test-pool-bootstrap.sh` with `TEST_POSTGRES_DSN` pointing at an isolated PostgreSQL Unix socket, e.g. `postgresql://tester@localhost/test?host=/run/test-pg`. The test requires Linux network namespace privileges, iproute2 and Python 3. It publishes two versions, waits for the publisher to exit, and runs the real image entrypoint in a loopback-only network with a second Gateway and a private HTTP reader over a Unix socket. The test logs the actual guest destinations.
 
@@ -47,7 +47,7 @@ Changing this origin leaves the pool ID and Runtime identity unchanged.
 Restrict access to Server. For HTTPS, terminate TLS at the Gateway service.
 The certificate must match the URL hostname. Set `ca_file` to a PEM bundle
 to replace system roots for that pool only. This trust configuration is
-independent of the Runtime's connection to Server.
+independent of Runner registration trust.
 Grasp still uses process-local loopback listeners to connect its existing
 HTTP, WebSocket and SSH clients to named streams. Use a dedicated Server
 network namespace. Do not share it with untrusted workloads. Applications
@@ -70,17 +70,16 @@ cannot release quota. Use a new reservation name for a new attempt.
 ## Replicated control plane
 
 Use a shared Kubernetes cluster and namespace or a shared E2B provider for
-all replicas of one pool. Docker requires one Runner per database on loopback.
+all replicas of one pool. Docker requires one Gateway per database on loopback.
 Set `SBGW_CONTROL_ADDR=127.0.0.1:8090` and leave `SBGW_REDIS_URL` and `SBGW_STATE_KEY` unset for Docker.
 Separate Docker daemons cannot confirm deletion of each other's containers.
 
-For a fresh Kubernetes or E2B installation, run two or more interchangeable
-Gateway instances behind a private Service. Set
-`control_url: http://gateway:8090` in the matching pool on each Server and
-`SBGW_CONTROL_ADDR=:8090` on each Gateway replica. Configure
-`GRASP_RUNNER_ID`, `GRASP_RUNNER_SERVERS`, the pool key and optional CA as
-below. Each guest connects to its configured Server replicas
-over WSS. Server calls the lifecycle API with the pool bearer key. A lost response to a mutation does not trigger a
+Use one Gateway per pool for project traffic. Lifecycle operations can use
+shared storage, but a service stream must reach the replica holding the
+Runner session. Registration ownership and forwarding between replicas are
+outside this release. Set `control_url: http://gateway:8090` on Server,
+`SBGW_CONTROL_ADDR=:8090` on Gateway, and a stable `SBGW_POOL_ID`.
+Server calls the lifecycle API with the pool bearer key. A lost response to a mutation does not trigger a
 blind replay. Allow access only from trusted Server pods. Use an encrypted
 cluster network or service mesh across trust boundaries. Configure HTTP
 readiness at `/readyz` and liveness at `/healthz` on the control port.
@@ -101,28 +100,36 @@ of the pool needs identical values for these variables.
 
 On first startup, Gateway records a verification value in PostgreSQL under
 `gateway/pool/v1`. The pool signing key (`SBGW_API_KEYS`) authenticates the
-pool ID (`GRASP_RUNNER_ID`), driver and resource target. Every restart checks
+pool ID (`SBGW_POOL_ID`), driver and resource target. Every restart checks
 the same record, even for an empty pool, before reconciliation, provider
 maintenance or admission. Use a fresh database for this installation.
 Gateway rejects earlier digests that included the Server list.
 
-`GRASP_RUNNER_SERVERS` and the optional `GRASP_RUNNER_CA_FILE` configure
-Runtime connections to Server. You can add, remove, reorder or replace Server origins without
-changing the pool identity. Startup checks each saved sandbox's pool,
-namespace, instance ID and signed Runtime credential and leaves its recovery
-record intact. Running guests keep their original origins and trust settings.
-Keep those origins reachable while guests depend on them. New allocations,
-cold recreations and reinstalls receive the current settings.
+### Runner registration
+
+Set `SBGW_RUNNER_URL=wss://pool.example.org/runner` on the Gateway.
+Forward that exact path to its dedicated `SBGW_RUNNER_ADDR` listener.
+Preserve WebSocket upgrades and the authorization and Grasp identity headers.
+Keep headers out of logs. Only the public CA bundle in `SBGW_RUNNER_CA_FILE`
+is injected into the sandbox for private PKI. Running sandboxes keep their
+registration URL. Server scaling has no effect on it.
+
+The Gateway assigns the pool, native instance, allocation credential and
+launch generation. A retained Docker or Kubernetes restart refreshes the
+generation alongside the download grant. Resuming the same live snapshot
+keeps its launch. A disconnected Runner retries the same WSS endpoint.
+Server uses the configured control origin to request a named service with
+an HTTP/1.1 upgrade. Preserve `Upgrade: grasp-service` at private proxies.
 
 Kubernetes replicas must agree on the API server
 address, namespace name and namespace UID. Create the sandbox namespace
-before starting Gateway and grant the Runner permission to read it, as in
+before starting Gateway and grant the Gateway permission to read it, as in
 [the RBAC example](deploy/k8s/rbac.example.yaml). Gateway reads the UID
 directly from Kubernetes. Recreating the namespace changes its UID even if
 the name stays the same. A running Gateway rechecks the UID at admission
 and before writing sandbox resources. If the namespace disappears, begins
 terminating or changes identity, both the HTTP readiness endpoint and the
-Runner exec probe fail and new allocations are refused. Use a new pool
+Gateway readiness probe fail and new allocations are refused. Use a new pool
 database for the new namespace.
 
 E2B and AGS replicas must agree on the API origin,
@@ -285,7 +292,7 @@ cleanup finishes later. Repeated requests and temporary lookup errors
 preserve the original cancellation time.
 
 The [minimal role](deploy/k8s/rbac.example.yaml) supports cleanup by
-Secret name. Where the Runner already has `list` on Secrets in the dedicated
+Secret name. Where the Gateway already has `list` on Secrets in the dedicated
 sandbox namespace, the orphan sweep also requests metadata for Secrets
 labelled with its installation ID. This discovers untracked Secrets left
 without a Deployment or PVC. Granting that verb allows access to all
@@ -365,7 +372,7 @@ can recover unfinished records on the next pass.
 ## Set up an isolated pool
 
 Build the Server, runtime bundle and resource controller from the same
-checkout. The Runner uses the resource controller binary with the environment
+checkout. The Gateway uses the resource controller binary with the environment
 below. Set the two pool credentials from the same independently generated
 secret of at least 32 random bytes. Use a different secret for each pool.
 Keep this secret stable across restarts. Rotation requires replacing the
@@ -376,11 +383,11 @@ database, installation secrets and reachable MCP and bundle origins.
 
 ```yaml
 sandbox:
-  runners:
+  pools:
     - id: west
       control_url: http://127.0.0.1:8090
       api_key_env: GRASP_WEST_POOL_SECRET
-  default_runner: west
+  default_pool: west
 plugins:
   ssh-gateway:
     enabled: true
@@ -395,12 +402,13 @@ Keep the Server SSH host key persistent. Each user registers their own key
 in Grasp. The sandbox uses the existing OpenSSH policy in inetd mode.
 Keep the standard code-server password and project API authentication enabled.
 
-For the Runner, supply the following environment variables through the
+For the Gateway, supply the following environment variables through the
 deployment platform. Map the secret to `SBGW_API_KEYS` as one value.
 
 ```sh
-export GRASP_RUNNER_ID=west
-export GRASP_RUNNER_SERVERS=https://server-a.example.org,https://server-b.example.org
+export SBGW_POOL_ID=west
+export SBGW_RUNNER_ADDR=127.0.0.1:8093
+export SBGW_RUNNER_URL=wss://pool.example.org/runner
 export SBGW_DRIVER=docker
 export SBGW_CONTROL_ADDR=127.0.0.1:8090
 export SBGW_BOOTSTRAP_ADDR=:8091
@@ -413,7 +421,7 @@ exec sandbox-gateway
 ```
 
 Probe each replica on its private control address. In the Compose examples,
-run `curl -q -fsS --noproxy '*' http://127.0.0.1:8090/readyz` inside the Runner
+run `curl -q -fsS --noproxy '*' http://127.0.0.1:8090/readyz` inside the Gateway
 container. Use the matching Gateway image, which includes curl. Kubernetes
 uses native HTTP probes. Keep the control port off the public ingress.
 
@@ -430,14 +438,13 @@ cleanup after the listener closes.
 Keep each pool's storage and credentials separate. E2B uses the authenticated provider API for bootstrapping and lifecycle.
 Project traffic uses the guest Runtime link.
 
-For local Docker use `./start.sh dev`. Without a TLS ingress, configure
-`GRASP_LINK_TLS_ADDR` and `GRASP_LINK_TLS_DIR` on Server. The directory contains
-`tls.crt` and `tls.key`. Set `GRASP_RUNNER_CA_FILE` on Runner to a PEM file of
-trusted public certificates for private CAs. Only Server needs the private key.
+For local Docker use `./start.sh dev`. Without TLS ingress set
+`SBGW_RUNNER_TLS_DIR` on Gateway to the directory with `tls.crt` and
+`tls.key`. Only the TLS terminator needs the private key.
 
 ## Availability across pools
 
-Server starts reconciliation once one configured Runner answers its capability
+Server starts reconciliation once one configured Gateway answers its capability
 probe. New allocations use the authorized pool, or the configured default
 if no pool is specified. An offline selection fails. Restore that pool before retrying. Other pools
 continue to serve their existing projects. An unavailable pool reports unknown
@@ -447,28 +454,21 @@ Unconfirmed creates without a pool-qualified ID retain their quota until they
 can be accounted for.
 
 Use the root `docker-compose.yml` through `./start.sh dev -d` for development
-and `compose.release.yaml` for published images. Both start the Runner with
-its loopback control address, pool ID, Runtime origins and secret.
+and `compose.release.yaml` for published images. Both start the Gateway with
+its loopback control address, pool ID, registration URL and secret.
 
 ## Network and lifecycle
 
-- Set one origin per Server replica. Every guest must
-  reach every origin. Use HTTPS with a trusted certificate. HTTP is accepted
-  only on numeric loopback for tests. Subpaths, query strings and redirects
-  are refused. Proxy WebSocket upgrades for `/_grasp/runtime` including their Authorization and Grasp identity headers.
-  Avoid logging those headers. Route Runtime links during startup, before
-  normal HTTP readiness, to let existing guests reconnect.
-- The Runner issues a fresh credential scoped to the pool and instance for
-  each create, reinstall or cold recreation. Grasp verifies its signature
-  and checks the current allocation with the Runner. The pool secret never
-  enters the guest. Treat project root access as control over that project.
-- A running provider alone cannot admit a session. The corresponding
-  Runtime must connect. An unavailable Gateway prevents new allocations and
-  Runtime registration in its pool. An established Runtime stream operates independently.
-  Connections reconnect separately. An interrupted stream requires a new
-  request. The transport never replays a mutation.
+- The Gateway issues a fresh credential for each allocation. It verifies the
+  pool, instance, current allocation and launch generation on every registration.
+  The pool key stays on Server and Gateway.
+- A running provider is usable once its Runner is online. Disconnection
+  leaves the provider running. Server waits for the original pool and
+  creates no replacement allocation. Interrupted streams are never replayed.
+- Use a separate endpoint and grant for MCP, artifacts and authorized references.
+  Keep these callbacks independent of the bootstrap and registration listeners.
 - Before releasing a Docker or Kubernetes workspace, Server checks the
-  owning pool for `capabilities.guardedFileStop`. Runner prepares a one-time
+  owning pool for `capabilities.guardedFileStop`. Gateway prepares a one-time
   ticket. Server confirms it only after verifying the archive and checking
   for late writes. E2B uses its own snapshot pause operation.
 - Grasp handles path preview HTML and the picker at the HTTP edge. The
@@ -477,11 +477,17 @@ its loopback control address, pool ID, Runtime origins and secret.
   Use the Server preview path or configure a dedicated wildcard preview domain.
 - Runtime owns the project API and launches code-server on demand. Update
   the bundle through cold recreation. Live service replacement through SSH
-  is disabled in Runner installations.
+  is disabled in Gateway installations.
 
 ## Validation boundaries
 
-The automated suites include link disconnects across two Server replicas,
+Run `sandbox-gateway/scripts/test-runner-registration.sh` on Linux with a
+private PostgreSQL Unix socket in `TEST_POSTGRES_DSN`, network namespace and
+chroot privileges, nftables and iproute2. The test restricts the daemon UID
+to the Gateway WSS port and exercises one to three Server clients, disconnect,
+re-registration, session replies and activity.
+
+The automated suites include
 credential rejection, service dispatch, half-close, cancellation, cold
 recreation and Kubernetes API fixtures. Run each module from its directory.
 
@@ -510,23 +516,16 @@ allocating. Run only the named test, since other live tests start coding agents.
    Prepare a matching guest image or E2B template. For Kubernetes apply the
    [example RBAC](deploy/k8s/rbac.example.yaml) to the test cluster and select
    a working StorageClass.
-2. Run a separate Runner configured for the selected provider with
-   `GRASP_RUNNER_ID=local`. Point `GRASP_RUNNER_SERVERS` at the test TLS
-   listener. Set `SBGW_API_KEYS` on Runner and `GRASP_RUNNER_SECRET` in the test
-   process from the same fresh pool secret. Provide any provider credentials
-   only to Runner. Set `SBGW_CONTROL_ADDR` to the test control listener.
-3. Set the listener addresses below to private interfaces. Both the Runner
-   and guests must be able to reach the machine TLS listener. The certificate
-   in `GRASP_LINK_TLS_DIR` must cover the advertised hostname. Set `SBGW_BOOTSTRAP_SOURCE` to the HTTP
-   origin of the private test reader below. Expose only the Gateway download
-   listener to guests for bootstrap.
+2. Start a dedicated Gateway with `SBGW_POOL_ID=local`, a unique pool key
+   in `SBGW_API_KEYS`, the bootstrap and registration settings above and
+   the test provider credentials. Set `SBGW_BOOTSTRAP_SOURCE` to the private
+   test reader. Keep the control listener private.
+3. Set the same pool key in `GRASP_GATEWAY_SECRET` in the test process.
 
 ```sh
-export GRASP_LIVE_RUNNER=http://127.0.0.1:8090
+export GRASP_LIVE_GATEWAY=http://127.0.0.1:8090
 export GRASP_LIVE_RESUME_DRIVER=kubernetes  # docker, kubernetes or e2b
 export GRASP_RUNTIME_BUNDLE=/tmp/grasp-test-runtime/sandbox-runtime.tgz
-export GRASP_LINK_TLS_DIR=/private/test-tls
-export GRASP_LINK_TLS_ADDR=192.0.2.10:9443
 export GRASP_LIVE_INJECT_LISTEN=127.0.0.1:9080
 go test -count=1 -timeout=25m -v ./plugins/sandbox/gateway -run '^TestLiveRunnerWorkspaceResume$'
 ```

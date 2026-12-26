@@ -39,11 +39,11 @@ import (
 )
 
 const (
-	e2eProject   = "grasp-e2e-restart"
-	e2ePort      = "18081"
-	e2eLinkPort  = "19899"
-	sleepSeconds = 97
-	e2ePassword  = "fixture-restart-test-password"
+	e2eProject    = "grasp-e2e-restart"
+	e2ePort       = "18081"
+	e2eRunnerPort = "19899"
+	sleepSeconds  = 97
+	e2ePassword   = "fixture-restart-test-password"
 )
 
 type stack struct {
@@ -164,8 +164,8 @@ func newStack(t *testing.T) *stack {
 	_, _ = rand.Read(secret)
 	pool := "restart-" + randHex(6)
 	data := t.TempDir()
-	if out, err := exec.Command("bash", filepath.Join(root, "scripts/runner-tls.sh"), filepath.Join(data, "link-tls")).CombinedOutput(); err != nil {
-		t.Fatalf("link TLS: %s %v", out, err)
+	if out, err := exec.Command("bash", filepath.Join(root, "scripts/runner-tls.sh"), filepath.Join(data, "runner-tls")).CombinedOutput(); err != nil {
+		t.Fatalf("Runner TLS: %s %v", out, err)
 	}
 	for _, name := range []string{"sandbox", "gateway"} {
 		keys := filepath.Join(data, "secrets")
@@ -183,15 +183,15 @@ func newStack(t *testing.T) *stack {
 		env: append(os.Environ(),
 			"COMPOSE_PROJECT_NAME="+e2eProject+"-"+randHex(5),
 			"GRASP_LOCAL_POSTGRES_PORT=15433", "GRASP_PG_ADMIN_PASSWORD="+randHex(32),
-			"GRASP_PG_SERVER_PASSWORD="+randHex(32), "GRASP_PG_RUNNER_PASSWORD="+randHex(32),
+			"GRASP_PG_SERVER_PASSWORD="+randHex(32), "GRASP_PG_GATEWAY_PASSWORD="+randHex(32),
 			"COMPOSE_PROFILES=local-s3", "GRASP_LOCAL_S3_PORT=19001", "GRASP_LOCAL_S3_SECRET="+password,
 			"GRASP_STORAGE_S3_BUCKET=grasp", "GRASP_STORAGE_S3_PATH_STYLE=true",
 			"GRASP_STORAGE_S3_ENDPOINT=http://127.0.0.1:19001", "GRASP_STORAGE_S3_ACCESS_KEY_ID=grasp",
 			"GRASP_STORAGE_S3_SECRET_ACCESS_KEY="+password,
 			"GRASP_IMAGE="+image,
 			"GRASP_PORT="+e2ePort,
-			"GRASP_LINK_TLS_PORT="+e2eLinkPort,
-			"GRASP_RUNNER_SECRET="+randHex(32), "GRASP_RUNNER_ID="+pool, "GRASP_LOCALDATA_DIR="+data,
+			"SBGW_RUNNER_PORT="+e2eRunnerPort,
+			"GRASP_GATEWAY_SECRET="+randHex(32), "SBGW_POOL_ID="+pool, "GRASP_LOCALDATA_DIR="+data,
 			"GRASP_SECRETS_KEY="+base64.StdEncoding.EncodeToString(secret),
 			"GRASP_DOCTOR_TOKEN="+randHex(32),
 		),
@@ -279,7 +279,7 @@ func (s *stack) down() {
 	}
 	// The gateway knows every sandbox it created, including ones the control
 	// plane already let go of.
-	ids, err := s.runnerSandboxes()
+	ids, err := s.poolSandboxes()
 	if err != nil {
 		s.t.Logf("could not list sandboxes during cleanup: %v", err)
 	}
@@ -299,8 +299,8 @@ func (s *stack) down() {
 	_ = cmd.Run()
 }
 
-func (s *stack) runnerSandboxes() ([]string, error) {
-	out, err := exec.Command("docker", "ps", "-a", "--filter", "label=grasp.runner.id="+s.pool, "--format", `{{.Label "sandbox-gateway.io/id"}}`).Output()
+func (s *stack) poolSandboxes() ([]string, error) {
+	out, err := exec.Command("docker", "ps", "-a", "--filter", "label=grasp.gateway.id="+s.pool, "--format", `{{.Label "sandbox-gateway.io/id"}}`).Output()
 	return strings.Fields(string(out)), err
 }
 
@@ -538,7 +538,7 @@ func (s *stack) waitGuest(id string) string {
 			switch view.Status {
 			case "running":
 				if view.Sandbox != nil && view.Sandbox.Name != "" && view.Sandbox.Status == "running" {
-					ids, err := s.runnerSandboxes()
+					ids, err := s.poolSandboxes()
 					if err != nil {
 						s.t.Fatalf("chat %s: %v", id, err)
 					}

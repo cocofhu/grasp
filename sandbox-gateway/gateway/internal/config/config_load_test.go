@@ -262,7 +262,7 @@ func TestKubernetesDeploymentConfigLoads(t *testing.T) {
 			t.Fatal(err)
 		}
 		if c.Database.Driver != "postgres" || c.Database.DSN != "postgresql://grasp_gateway@grasp-postgres:5432/grasp_gateway?sslmode=disable" {
-			t.Fatal("Kubernetes Runner must use the dedicated PostgreSQL database")
+			t.Fatal("Kubernetes Gateway must use the dedicated PostgreSQL database")
 		}
 		if c.Driver != "kubernetes" || c.DefaultImage() != "ghcr.io/cocofhu/universal-sandbox:5.2.0" {
 			t.Fatal("incorrect deployment configuration")
@@ -304,7 +304,7 @@ func TestKubernetesRoleAllowsReleaseAndRecovery(t *testing.T) {
 			}
 		}
 		if err := decoder.Decode(&manifest); err == io.EOF {
-			t.Fatal("missing sandbox Runner role")
+			t.Fatal("missing sandbox Gateway role")
 		} else if err != nil {
 			t.Fatal(err)
 		}
@@ -321,10 +321,10 @@ func TestKubernetesRoleAllowsReleaseAndRecovery(t *testing.T) {
 		}
 		// Verify deletion of the named secret and clean up any orphaned pods.
 		if !allowed("secrets", "get") || !allowed("pods", "delete") {
-			t.Error("Runner cannot confirm workload cleanup")
+			t.Error("Gateway cannot confirm workload cleanup")
 		}
 		if allowed("secrets", "list") || allowed("services", "create") {
-			t.Error("Runner does not need a secret inventory or sandbox Services")
+			t.Error("Gateway does not need a secret inventory or sandbox Services")
 		}
 		return
 	}

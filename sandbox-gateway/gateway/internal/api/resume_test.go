@@ -220,7 +220,7 @@ func TestSnapshotAndCleanupPendingAreNotAcknowledgedAsComplete(t *testing.T) {
 	r, drv, svc, st := testRouterWithStore(t, nil)
 	id := createSandbox(t, r)
 	waitRunning(t, svc, id)
-	pending := service.New(pendingSnapshotDriver{drv}, st, service.Config{Pool: service.Pool{ID: "local", Servers: "https://server.example", Secret: strings.Repeat("a", 40)}})
+	pending := service.New(pendingSnapshotDriver{drv}, st, service.Config{Pool: service.Pool{ID: "local", RunnerURL: "wss://pool.example/runner", Secret: strings.Repeat("a", 40)}})
 	router := NewControlRouter(NewHandler(pending), config.Default())
 	path := "/api/v1/sandboxes/" + id
 

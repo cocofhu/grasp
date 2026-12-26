@@ -28,7 +28,7 @@ func TestLaunchAgainstGateway(t *testing.T) {
 	if url == "" {
 		t.Fatal("run through TestManagerLaunchContract in the Gateway module")
 	}
-	client := NewRunnerClient("local", "", url, http.DefaultTransport, &readyRuntime{})
+	client := NewPoolClient("local", "", url, http.DefaultTransport, &readyRuntime{})
 	cancel := os.Getenv("TEST_GATEWAY_CANCEL") == "true"
 	timeout := 10 * time.Second
 	if cancel {

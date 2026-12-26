@@ -9,26 +9,26 @@ import (
 )
 
 const (
-	RuntimeCAEnv       = "GRASP_RUNTIME_CA"
-	PoolEnv            = "GRASP_RUNNER_ID"
-	ServersEnv         = "GRASP_RUNNER_SERVERS"
-	RuntimeServersEnv  = "GRASP_RUNTIME_SERVERS"
-	RuntimeInstanceEnv = "GRASP_RUNTIME_INSTANCE"
-	RuntimeKeyEnv      = "GRASP_RUNTIME_KEY"
+	RunnerCAEnv   = "GRASP_RUNNER_CA"
+	PoolEnv       = "GRASP_RUNNER_POOL"
+	GatewayEnv    = "GRASP_RUNNER_GATEWAY"
+	InstanceEnv   = "GRASP_RUNNER_INSTANCE"
+	RunnerKeyEnv  = "GRASP_RUNNER_KEY"
+	GenerationEnv = "GRASP_RUNNER_GENERATION"
 )
 
-// Binding is a public identifier for one allocation. Each allocation gets a
+// Binding identifies one launch within an allocation. Each allocation gets a
 // fresh high-entropy key. No pool credential is ever passed to a workload.
 func (a Agent) Binding() string {
-	if a.Pool == "" || a.Instance == "" || len(a.Key) < 32 || strings.ContainsAny(a.Pool+a.Instance, "\x00\r\n") {
+	if a.Pool == "" || a.Instance == "" || a.Generation == "" || len(a.Key) < 32 || strings.ContainsAny(a.Pool+a.Instance+a.Generation, "\x00\r\n") {
 		return ""
 	}
-	digest := sha256.Sum256([]byte("grasp-runtime\x00" + a.Pool + "\x00" + a.Instance + "\x00" + a.Key))
+	digest := sha256.Sum256([]byte("grasp-runtime\x00" + a.Pool + "\x00" + a.Instance + "\x00" + a.Key + "\x00" + a.Generation))
 	return hex.EncodeToString(digest[:24])
 }
 
 // Issue creates an allocation credential scoped to one pool and instance.
-// Grasp can reject unissued credentials before consulting the resource driver.
+// The Gateway can reject unissued credentials before consulting the resource driver.
 // The driver must also confirm the exact current allocation on every reconnect.
 func Issue(secret, pool, instance string) string {
 	nonce := rand.Text()

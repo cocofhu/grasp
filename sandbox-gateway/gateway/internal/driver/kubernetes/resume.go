@@ -23,6 +23,7 @@ func (d *Driver) PrepareStart(ctx context.Context, id string, opts driver.StartO
 	if secret.Data == nil {
 		secret.Data = map[string][]byte{}
 	}
+	secret.Data["GRASP_RUNNER_GENERATION"] = []byte(opts.RunnerGeneration)
 	secret.Data["GRASP_RUNTIME_URL"] = []byte(opts.RuntimeURL)
 	secret.Data["SANDBOX_INJECT_HEADERS"] = []byte(opts.RuntimeHeaders)
 	_, err = secrets.Update(ctx, secret, metav1.UpdateOptions{})

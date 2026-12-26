@@ -10,8 +10,8 @@ import (
 )
 
 // Use the isolated B5 listener configured on the test Gateway.
-func TestLiveRunnerConfigHomeInject(t *testing.T) {
-	gw := liveRunner(t)
+func TestLivePoolConfigHomeInject(t *testing.T) {
+	gw := liveGateway(t)
 
 	home := t.TempDir()
 	if err := os.MkdirAll(filepath.Join(home, "rules"), 0o755); err != nil {

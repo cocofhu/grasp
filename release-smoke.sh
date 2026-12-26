@@ -33,15 +33,15 @@ export GRASP_DOCTOR_TOKEN
 GRASP_LOCALDATA_DIR="$(mktemp -d /tmp/grasp-smoke-XXXXXXXX)"
 project="$(basename "$GRASP_LOCALDATA_DIR" | tr '[:upper:]' '[:lower:]')"
 export GRASP_LOCALDATA_DIR
-GRASP_RUNNER_SECRET="$(openssl rand -hex 32)"
-export GRASP_RUNNER_SECRET
+GRASP_GATEWAY_SECRET="$(openssl rand -hex 32)"
+export GRASP_GATEWAY_SECRET
 GRASP_SECRETS_KEY="$(openssl rand -base64 32)"
 export GRASP_SECRETS_KEY
 # shellcheck source=scripts/local-storage.sh
 source scripts/local-storage.sh
 prepare_local_storage "$GRASP_LOCALDATA_DIR"
-bash scripts/runner-tls.sh "$GRASP_LOCALDATA_DIR/link-tls"
-unset GRASP_PG_ADMIN_PASSWORD GRASP_PG_SERVER_PASSWORD GRASP_PG_RUNNER_PASSWORD
+bash scripts/runner-tls.sh "$GRASP_LOCALDATA_DIR/runner-tls"
+unset GRASP_PG_ADMIN_PASSWORD GRASP_PG_SERVER_PASSWORD GRASP_PG_GATEWAY_PASSWORD
 bash deploy/postgres/credentials.sh "$GRASP_LOCALDATA_DIR/postgres.env"
 
 compose() {

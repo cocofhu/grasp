@@ -18,7 +18,7 @@ This guide covers the complete setup sequence:
 4. Configure and start the gateway and Grasp.
 5. Verify the deployment end to end.
 
-Follow the [E2B deployment boundary](/en/help/deploy-e2b/#boundary). Grasp calls the Gateway control URL. The guest Runtime connects to Grasp over WSS. Keep provider credentials on Runner.
+Follow the [E2B deployment boundary](/en/help/deploy-e2b/#boundary). Grasp calls the Gateway control URL. The guest Runner connects to the pool Gateway over WSS. Keep provider credentials on Gateway.
 
 ## Differences from standard E2B {#differences}
 
@@ -41,7 +41,7 @@ Under `tencent-ags`, the gateway adapts in two places: AGS always reports `envd`
 | Region | Choose one AGS region (such as `ap-guangzhou`); the registry, precache, and sandbox tools all live in that region |
 | Registry | **TCR Enterprise** in the same region (recommended for production) or **CCR Personal** (for trials) |
 | Build host | Linux amd64 with Docker and Python 3, ideally in the same Tencent Cloud region (full images are ~4 GB; cross-region pushes can exceed 10 minutes) |
-| Runtime hosts | Linux amd64 and Docker Compose. AGS guests must reach `GRASP_RUNNER_SERVERS` over HTTPS and WebSocket. |
+| Runtime hosts | Linux amd64 and Docker Compose. AGS guests need the pool bootstrap and WSS endpoints. |
 | Callback address | An **internet-reachable HTTPS address** for sandbox callbacks to Grasp (`GRASP_MCP_ADVERTISE`) |
 
 ### 1. CAM role for image pulls {#role}
@@ -129,7 +129,7 @@ python3 -m venv /tmp/grasp-ags-builder
 | `--registry-type` | `enterprise` (TCR Enterprise) or `personal` (CCR Personal) |
 | `--role-arn` | Pull role ARN created in the previous step |
 | `--tool-name` | New sandbox tool name; increment the version per release (such as `grasp-standard-v2`) |
-| `--name` | Template key in the gateway YAML, matching `profile` in `sandbox.runners[]` |
+| `--name` | Template key in the gateway YAML, matching `profile` in `sandbox.pools[]` |
 | `--cpu-count` / `--memory-mb` | Sandbox compute size; memory must be a multiple of `1024` |
 | `--storage-gib` | Disk tier: `1`, `5`, `10`, or `20` (default `20`) |
 | `--minimum-workspace-gib` | Minimum free space required in `/root/workspace` at startup; defaults to disk tier minus `1` and must remain below the tier |
@@ -196,8 +196,8 @@ E2B_GATEWAY_CONFIG=/absolute/private/gateway.ags.yaml
 E2B_API_KEY=<AGS-API-key>
 SBGW_REDIS_URL=redis://redis.example.internal:6379/0
 SBGW_STATE_KEY=replace-with-base64-encoded-32-byte-key
-GRASP_RUNNER_SECRET=replace-with-random-32-byte-secret
-GRASP_RUNNER_SERVERS=https://grasp.example.com
+GRASP_GATEWAY_SECRET=replace-with-random-32-byte-secret
+SBGW_RUNNER_URL=wss://pool.example.com/runner
 SBGW_BOOTSTRAP_URL=https://pool.example.com
 GRASP_SECRETS_KEY=<stable-encryption-key>
 GRASP_PUBLIC_ADVERTISE=https://grasp.example.com
@@ -220,7 +220,7 @@ docker compose --env-file /absolute/private/grasp-ags.env --env-file /absolute/p
 docker compose --env-file /absolute/private/grasp-ags.env --env-file /absolute/private/postgres.env -f compose.e2b.yaml exec -T server /app/grasp-server setup-code
 ```
 
-Create the initial admin using the installation code in the web UI. To route sessions to the desktop template, configure `profile: desktop` on `sandbox.runners[]`.
+Create the initial admin using the installation code in the web UI. To route sessions to the desktop template, configure `profile: desktop` on `sandbox.pools[]`.
 
 ## Step 4: Verify and known limitations {#verify}
 
@@ -239,7 +239,7 @@ The template probe does not replace end-to-end verification. Launch a Conversati
 
 - To upgrade the environment image, push a new tag (never overwrite an existing tag), publish with a new `--tool-name`, update `templateID` in the gateway YAML, and restart the gateway.
 - Retain the previous sandbox tool so rolling back requires only restoring the previous `templateID`; existing sandboxes continue unaffected.
-- For a gradual rollout, deploy a separate Runner and select it for new allocations with `sandbox.default_runner`.
+- For a gradual rollout, deploy a separate Gateway and select it for new allocations with `sandbox.default_pool`.
 - For multi-region deployments, precache and create tools per region and run one gateway per region with a separate `apiURL`, gateway database and state key.
 - Delete retired tools and precaches in the AGS console; precaches still referenced by active sandboxes are protected against deletion.
 

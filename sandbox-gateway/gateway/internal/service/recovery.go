@@ -16,6 +16,7 @@ import (
 	"sandbox-gateway/internal/models"
 	"sandbox-gateway/internal/store"
 
+	"github.com/cocofhu/grasp/link"
 	"github.com/google/uuid"
 	"github.com/rs/zerolog/log"
 )
@@ -48,7 +49,7 @@ type provisioningAttempt struct {
 	// A tracked initial create is active before its first durable write
 	// target exists. Stop reporting it as pending before readiness probes.
 	dispatchingCreate atomic.Bool
-	// Only interrupted Runner creates can complete from a status probe.
+	// Only interrupted Gateway creates can complete from a status probe.
 	recovery *models.Sandbox
 }
 
@@ -108,6 +109,7 @@ func (s *SandboxService) dispatchReplacement(ctx context.Context, sb *models.San
 		if err := ctx.Err(); err != nil {
 			return err
 		}
+		s.retireRunner(sb)
 		*sb = next
 		sent = true
 		return nil
@@ -581,7 +583,7 @@ func (s *SandboxService) prepareRetained(ctx context.Context, sb *models.Sandbox
 		if err := s.issueBoot(&spec, opts.Bootstrap, false); err != nil {
 			return err
 		}
-		repair := driver.StartOptions{BootstrapScript: opts.BootstrapScript, RuntimeURL: spec.Env["GRASP_RUNTIME_URL"], RuntimeHeaders: spec.Env["SANDBOX_INJECT_HEADERS"]}
+		repair := driver.StartOptions{RunnerGeneration: spec.Env[link.GenerationEnv], BootstrapScript: opts.BootstrapScript, RuntimeURL: spec.Env["GRASP_RUNTIME_URL"], RuntimeHeaders: spec.Env["SANDBOX_INJECT_HEADERS"]}
 		if err := p.PrepareStart(ctx, sb.ID, repair); err != nil {
 			return err
 		}
@@ -931,6 +933,7 @@ func (s *SandboxService) stop(ctx context.Context, id string, keep int, ticket s
 	if err := s.store.Save(ctx, sb); err != nil {
 		return err
 	}
+	s.retireRunner(sb)
 	if pauser, ok := s.drv.(driver.SnapshotPauser); ok {
 		err = pauser.PauseSnapshot(ctx, id, keep)
 	} else {
@@ -1079,6 +1082,7 @@ func (s *SandboxService) destroy(ctx context.Context, id string, retry bool) err
 			return err
 		}
 	}
+	s.retireRunner(sb)
 	parent := guard.Lifetime
 	if retry {
 		parent = ctx

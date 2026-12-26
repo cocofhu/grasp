@@ -99,7 +99,7 @@ def node_drill(work, primary, password):
         configs.append(config)
         addresses.append(url)
     server = work / "grasp"
-    common = dict(SAFE_ENV, GRASP_RUNNER_SECRET=key)
+    common = dict(SAFE_ENV, GRASP_GATEWAY_SECRET=key)
     tenant = subprocess.run([server, "init", configs[0]], cwd=work, env=common,
                             capture_output=True, text=True, check=True, timeout=40).stdout.splitlines()[-1]
     if not tenant.isalnum():
@@ -108,7 +108,7 @@ def node_drill(work, primary, password):
     guest = f"127.0.0.1:{free_port()}"
     readers = [f"127.0.0.1:{free_port()}" for _ in configs]
     runner_env = dict(SAFE_ENV, SBGW_BOOTSTRAP_ADDR=guest, SBGW_BOOTSTRAP_URL="http://" + guest,
-                      SBGW_BOOTSTRAP_SOURCE="http://" + readers[-1], SBGW_CONTROL_ADDR=control, GRASP_RUNNER_ID="local", GRASP_RUNNER_SERVERS=",".join(addresses),
+                      SBGW_BOOTSTRAP_SOURCE="http://" + readers[-1], SBGW_CONTROL_ADDR=control, SBGW_POOL_ID="local", SBGW_RUNNER_ADDR=f"127.0.0.1:{free_port()}", SBGW_RUNNER_URL="wss://pool.invalid/runner",
                       SBGW_DB_DRIVER="postgres", SBGW_DB_DSN=runner_dsn, SBGW_API_KEYS=key)
 
     def stop(proc):

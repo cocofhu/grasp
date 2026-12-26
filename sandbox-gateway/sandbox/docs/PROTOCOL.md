@@ -8,7 +8,7 @@
 
 ## 0. 传输与端点
 
-- Runtime 主动连接 Server，使用 session 流将 HTTP 和 WebSocket 请求交给本地套接字。
+- Runner 主动连接本池 Gateway，使用 session 流将 HTTP 和 WebSocket 请求交给本地套接字。
 - Grasp 服务端经沙箱的会话端点访问后端。浏览器使用平台鉴权的会话接口。
 - 所有 `/api/*` 端点与 `/ws` 同源同端口。
 - 鉴权:口令只从 `ACP_BRIDGE_PASSWORD` 读取。Grasp 创建的沙箱**总会**设置该口令,并且

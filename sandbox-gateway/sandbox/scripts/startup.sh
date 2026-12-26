@@ -2,8 +2,8 @@
 set -e
 
 # Keep the allocation key out of setup subprocesses, child services and saved env.
-: "${GRASP_RUNTIME_INSTANCE:?}" "${GRASP_RUNTIME_KEY:?}" "${GRASP_RUNTIME_SERVERS:?}" "${GRASP_RUNNER_ID:?}"
-export -n GRASP_RUNTIME_KEY
+: "${GRASP_RUNNER_GENERATION:?}" "${GRASP_RUNNER_INSTANCE:?}" "${GRASP_RUNNER_KEY:?}" "${GRASP_RUNNER_GATEWAY:?}" "${GRASP_RUNNER_POOL:?}"
+export -n GRASP_RUNNER_KEY
 mkdir -p /run/sshd /run/grasp-runtime
 
 # 沙箱启动时配置运行环境和 Git 仓库，然后启动 SSH、code-server 和 ACP 桥接服务。
@@ -580,5 +580,5 @@ export WORKSPACE_DIR
 chmod 700 /run/grasp-runtime
 "$(dirname "${BASH_SOURCE[0]}")/services.sh" start memory-cap || echo "memory-cap failed" >&2
 cd "$WORKSPACE_DIR"
-export GRASP_RUNTIME_KEY
+export GRASP_RUNNER_KEY
 exec "${GRASP_RUNTIME_BIN_DIR:-/usr/local/bin}/backend" -gin-mode release -web "${GRASP_RUNTIME_SHARE_DIR:-/usr/local/share/backend}/web"

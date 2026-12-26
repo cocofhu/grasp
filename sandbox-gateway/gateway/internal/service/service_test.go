@@ -874,7 +874,7 @@ func TestSelectedE2BTemplateDefaultsPersistThroughCreateAndReinstall(t *testing.
 }
 
 func fixturePool() Pool {
-	return Pool{ID: "local", Servers: "https://grasp.example", Secret: strings.Repeat("x", 40)}
+	return Pool{ID: "local", RunnerURL: "wss://pool.example/runner", Secret: strings.Repeat("x", 40)}
 }
 
 func mustBinding(t *testing.T, row *models.Sandbox) string {

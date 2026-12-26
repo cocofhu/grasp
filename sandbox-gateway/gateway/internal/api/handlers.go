@@ -65,6 +65,7 @@ type configInject struct {
 // sandboxDTO is the API representation of a sandbox.
 type sandboxDTO struct {
 	WorkloadReleased bool              `json:"workloadReleased"`
+	RunnerOnline     bool              `json:"runnerOnline"`
 	RuntimeBinding   string            `json:"runtimeBinding,omitempty"`
 	ID               string            `json:"id"`
 	Name             string            `json:"name"`
@@ -93,6 +94,7 @@ func (h *Handler) toDTO(sb *models.Sandbox) (sandboxDTO, error) {
 	dto := sandboxDTO{
 		WorkloadReleased: sb.WorkloadReleased,
 		RuntimeBinding:   metadata.RuntimeBinding,
+		RunnerOnline:     sb.Status == models.StatusRunning && !sb.WorkloadReleased && h.svc.RunnerOnline(metadata.RuntimeBinding),
 		ID:               sb.ID,
 		Name:             sb.Name,
 		Status:           sb.Status,

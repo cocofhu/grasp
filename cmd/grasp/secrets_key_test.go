@@ -73,7 +73,7 @@ func TestPostgresCredentialsArePrivateAndStable(t *testing.T) {
 	}
 	initial := read()
 	values := map[string]bool{}
-	for _, role := range []string{"ADMIN", "SERVER", "RUNNER"} {
+	for _, role := range []string{"ADMIN", "SERVER", "GATEWAY"} {
 		prefix := "GRASP_PG_" + role + "_PASSWORD="
 		var password string
 		for _, line := range strings.Split(initial, "\n") {

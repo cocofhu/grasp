@@ -100,14 +100,14 @@ class Batch(unittest.TestCase):
         self.pool.responses[route] = (200, raw.replace(b"new", b"old") if failure == "generation" else raw)
         self.pool.visited = []
         env = dict(PATH=os.environ["PATH"], GRASP_RUNTIME_ROOT=str(root), MARKER=str(base / "marker"),
-                   GRASP_RUNNER_ID="other" if failure == "pool" else "pool",
-                   GRASP_RUNTIME_INSTANCE="j" if failure == "instance" else "i",
+                   GRASP_RUNNER_POOL="other" if failure == "pool" else "pool",
+                   GRASP_RUNNER_GENERATION="new", GRASP_RUNNER_INSTANCE="j" if failure == "instance" else "i",
                    GRASP_IMAGE_LEVEL_FILE=str(base / "level"), GRASP_BOOTSTRAP_ATTEMPTS="1",
                    GRASP_RUNTIME_URL="http://" + self.host + route,
                    SANDBOX_INJECT_HEADERS="Authorization: Bearer local-test",
                    HTTP_PROXY="http://127.0.0.1:1")
         if failure == "allocation":
-            env.update(GRASP_BOOT_ALLOCATION=sha(b"previous"), GRASP_RUNTIME_KEY="current")
+            env.update(GRASP_BOOT_ALLOCATION=sha(b"previous"), GRASP_RUNNER_KEY="current")
         result = subprocess.run(["bash", BOOT, "fetch"], env=env, capture_output=True, timeout=10)
         self.assertEqual(result.returncode, int(bool(failure)), result.stderr)
         self.assertNotIn(b"local-test", result.stderr)

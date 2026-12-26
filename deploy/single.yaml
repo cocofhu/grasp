@@ -16,9 +16,9 @@ sandbox_backup:
   keep: 2
 sandbox:
   ssh_key_path: /run/grasp-keys/sandbox
-  default_runner: local
-  runners:
+  default_pool: local
+  pools:
     - id: local
       control_url: http://127.0.0.1:8090
-      api_key_env: GRASP_RUNNER_SECRET
+      api_key_env: GRASP_GATEWAY_SECRET
   max_sandboxes: 2

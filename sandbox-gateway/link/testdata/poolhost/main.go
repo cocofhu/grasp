@@ -1,4 +1,4 @@
-// Test-only Grasp peer for the standalone image CI. Only the named services
+// Test-only pool Gateway for the standalone image CI. Only the named services
 // exercised by those scripts get host-local sockets. The guest publishes none.
 package main
 
@@ -19,14 +19,14 @@ import (
 func main() {
 	var reg link.Registry
 	dir := os.Args[1]
-	agent := link.Agent{Pool: "ci", Instance: "ci-guest", Key: os.Getenv(link.RuntimeKeyEnv)}
+	agent := link.Agent{Generation: "ci", Pool: "ci", Instance: "ci-guest", Key: os.Getenv(link.RunnerKeyEnv)}
 	binding := agent.Binding()
 	if binding == "" {
 		log.Fatal("missing allocation key")
 	}
 	mux := http.NewServeMux()
-	mux.HandleFunc(link.RuntimePath, func(w http.ResponseWriter, r *http.Request) {
-		if r.Header.Get(link.PoolHeader) != agent.Pool || r.Header.Get(link.InstanceHeader) != agent.Instance || subtle.ConstantTimeCompare([]byte(r.Header.Get("Authorization")), []byte("Bearer "+agent.Key)) != 1 {
+	mux.HandleFunc(link.RegistrationPath, func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get(link.GenerationHeader) != agent.Generation || r.Header.Get(link.PoolHeader) != agent.Pool || r.Header.Get(link.InstanceHeader) != agent.Instance || subtle.ConstantTimeCompare([]byte(r.Header.Get("Authorization")), []byte("Bearer "+agent.Key)) != 1 {
 			w.WriteHeader(http.StatusUnauthorized)
 			return
 		}

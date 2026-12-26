@@ -43,7 +43,7 @@ func testRouterWithStore(t *testing.T, apiKeys []string) (*gin.Engine, *fake.Dri
 	t.Cleanup(func() { _ = sqlDB.Close() })
 	st := store.New(db)
 	drv := fake.New()
-	svc := service.New(drv, st, service.Config{Pool: service.Pool{ID: "local", Servers: "https://server.example", Secret: strings.Repeat("a", 40)},
+	svc := service.New(drv, st, service.Config{Pool: service.Pool{ID: "local", RunnerURL: "wss://pool.example/runner", Secret: strings.Repeat("a", 40)},
 		Image:           "test-image:local",
 		WorkspaceDir:    "/root/workspace",
 		FinalizeTimeout: 5 * time.Second,

@@ -18,7 +18,7 @@ keywords: [腾讯云, Agent Sandbox, AGS, Agent Runtime, TCR, CCR, CAM, 沙箱�
 4. 配置沙箱网关与 Grasp 并启动；
 5. 完成端到端验证。
 
-按 [E2B 部署边界](/help/deploy-e2b/#boundary) 配置连接。Grasp 访问 Gateway 的控制地址，沙箱内的 Runtime 主动连接 Grasp，服务商凭据保存在 Runner。
+按 [E2B 部署边界](/help/deploy-e2b/#boundary) 配置连接。Grasp 访问 Gateway 的控制地址，沙箱内的 Runner 主动连接本池 Gateway，服务商凭据保存在 Gateway。
 
 ## 与标准 E2B 的区别 {#differences}
 
@@ -41,7 +41,7 @@ keywords: [腾讯云, Agent Sandbox, AGS, Agent Runtime, TCR, CCR, CAM, 沙箱�
 | 地域 | 选定单个 AGS 地域（如 `ap-guangzhou`）；镜像仓库、镜像预热与沙箱工具均位于该地域 |
 | 镜像仓库 | 同地域 **TCR 企业版**（推荐用于生产）或 **CCR 个人版**（适用于试用） |
 | 构建机 | Linux amd64 主机，已安装 Docker 与 Python 3；建议与目标仓库同地域（完整镜像约 4 GB，跨区推送耗时可能超过 10 分钟） |
-| 运行主机 | Linux amd64 和 Docker Compose。AGS 沙箱须能通过 HTTPS 和 WebSocket 访问 `GRASP_RUNNER_SERVERS`。 |
+| 运行主机 | Linux amd64 和 Docker Compose。AGS 沙箱需要能访问本池启动包下载入口及 WSS 注册入口。 |
 | 回连地址 | 一个**公网可达的 HTTPS 地址**，供 AGS 沙箱访问 Grasp 回连入口（`GRASP_MCP_ADVERTISE`） |
 
 ### 1. 拉取镜像的 CAM 角色 {#role}
@@ -129,7 +129,7 @@ python3 -m venv /tmp/grasp-ags-builder
 | `--registry-type` | `enterprise`（TCR 企业版）或 `personal`（CCR 个人版） |
 | `--role-arn` | 前一步创建的镜像拉取角色 ARN |
 | `--tool-name` | 新建沙箱工具名称；每次发布递增版本号（如 `grasp-standard-v2`） |
-| `--name` | 网关 YAML 中的模板名，对应 `sandbox.runners[]` 里的 `profile` |
+| `--name` | 网关 YAML 中的模板名，对应 `sandbox.pools[]` 里的 `profile` |
 | `--cpu-count` / `--memory-mb` | 沙箱计算规格；内存须为 `1024` 的整数倍 |
 | `--storage-gib` | 磁盘档位，默认 `20`，可选 `1`、`5`、`10`、`20` |
 | `--minimum-workspace-gib` | 创建时 `/root/workspace` 最低可用空间，默认为磁盘档位减 `1` 且须小于磁盘档位 |
@@ -196,8 +196,8 @@ E2B_GATEWAY_CONFIG=/absolute/private/gateway.ags.yaml
 E2B_API_KEY=<AGS API Key>
 SBGW_REDIS_URL=redis://redis.example.internal:6379/0
 SBGW_STATE_KEY=replace-with-base64-encoded-32-byte-key
-GRASP_RUNNER_SECRET=replace-with-random-32-byte-secret
-GRASP_RUNNER_SERVERS=https://grasp.example.com
+GRASP_GATEWAY_SECRET=replace-with-random-32-byte-secret
+SBGW_RUNNER_URL=wss://pool.example.com/runner
 SBGW_BOOTSTRAP_URL=https://pool.example.com
 GRASP_SECRETS_KEY=<稳定的加密密钥>
 GRASP_PUBLIC_ADVERTISE=https://grasp.example.com
@@ -220,7 +220,7 @@ docker compose --env-file /absolute/private/grasp-ags.env --env-file /absolute/p
 docker compose --env-file /absolute/private/grasp-ags.env --env-file /absolute/private/postgres.env -f compose.e2b.yaml exec -T server /app/grasp-server setup-code
 ```
 
-在网页端使用安装码创建首位管理员。如需启用桌面模板，在 `sandbox.runners[]` 中指定 `profile: desktop`。
+在网页端使用安装码创建首位管理员。如需启用桌面模板，在 `sandbox.pools[]` 中指定 `profile: desktop`。
 
 ## 第 4 步：部署验证与已知限制 {#verify}
 
@@ -239,7 +239,7 @@ docker compose --env-file /absolute/private/grasp-ags.env --env-file /absolute/p
 
 - 升级环境镜像时，请构建新 tag（切勿覆盖已有 tag），使用新的 `--tool-name` 重新发布，将网关 YAML 中的 `templateID` 替换为新工具 ID 后重启网关。
 - 保留上一版沙箱工具以便快速回滚：出现异常时将 `templateID` 切回旧值并重启网关即可，运行中的既有沙箱不受影响。
-- 灰度验证时可部署独立 Runner，用 `sandbox.default_runner` 指定新沙箱使用的资源池。
+- 灰度验证时可部署独立 Gateway，用 `sandbox.default_pool` 指定新沙箱使用的资源池。
 - 多地域部署时，各地域分别完成镜像预热与工具创建，并为每个地域运行独立沙箱网关（分别配置 `apiURL`、网关数据库和状态密钥）。
 - 废弃的旧工具与预热缓存可在 AGS 控制台删除；仍被活动沙箱引用的预热缓存会被平台保护并拒绝删除。
 

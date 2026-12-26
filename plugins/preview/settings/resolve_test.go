@@ -66,6 +66,6 @@ func TestResolveRejectsInvalidRunnerWithoutPartialResult(t *testing.T) {
 		})
 	}
 	if _, _, err := Resolve(PolicyOptions{GlobalStrategy: "unsupported"}); err == nil {
-		t.Fatal("invalid defaults accepted without runners")
+		t.Fatal("invalid defaults accepted without pools")
 	}
 }

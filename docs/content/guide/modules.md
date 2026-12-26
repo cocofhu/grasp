@@ -120,12 +120,12 @@ keywords: [模块, modules, 包, package, plugins, plugin.go, conversationops, r
 
 #### 沙箱客户端 {#server-sandbox}
 
-Runner 客户端位于 `plugins/sandbox/gateway`，以下路径相对于该目录。ACP 数据帧由 `plugins/agent-loop/internal/acpchunk` 处理。
+Gateway 客户端位于 `plugins/sandbox/gateway`，以下路径相对于该目录。ACP 数据帧由 `plugins/agent-loop/internal/acpchunk` 处理。
 
 | 文件 | 作用 |
 | --- | --- |
-| `manager.go`、`project_inputs.go`、`repository_env.go` | 通过 Runner 分配项目资源，准备启动包和仓库参数 |
-| `gateway.go`、`gateway_connections.go`、`runner_inventory.go` | 解析资源池并区分各池的清单是否完整。修改默认池后，已有沙箱保持原绑定 |
+| `manager.go`、`project_inputs.go`、`repository_env.go` | 通过 Gateway 分配项目资源，准备启动包和仓库参数 |
+| `gateway.go`、`gateway_connections.go`、`inventory.go` | 解析资源池并区分各池的清单是否完整。修改默认池后，已有沙箱保持原绑定 |
 | `gateway_bridge.go` | 把本地客户端连接转接到 Runtime 具名流 |
 | `acp/` | WSP/1 会话客户端：发起回合、在回合中插入引导消息、重启后重新接上进行中的回合，识别连接中断和 Agent 长时间无响应 |
 | `ssh.go`、`runtime_bundle.go` | 建立 SSH 连接，为新建或冷重建的沙箱加载运行时包 |
@@ -158,7 +158,7 @@ Runner 客户端位于 `plugins/sandbox/gateway`，以下路径相对于该目�
 | 加一种 @ 引用来源 | 在 `plugins/reference/parts/` 和 `plugins/reference/web/parts/` 增加实现，在插件清单和产品清单中启用该部件。 [引用来源 SEAM.md](https://github.com/cocofhu/grasp/blob/main/plugins/reference/api/SEAM.md) |
 | 加一个功能级插件 | 在 `plugins/<name>/` 添加 `README.md`、`plugin.go`、`plugin.yaml` 和 `architecture.json`，更新产品清单，运行 `go run ./cmd/gen-plugins`。 [功能级插件开发](https://github.com/cocofhu/grasp/blob/main/docs/dev/feature-plugins.md) |
 | 加一种文件存储 | 产物和其他负载的提供者按文件存储扩展点接入。附件由 `blob.Store` 保存。 [文件存储 SEAM.md](https://github.com/cocofhu/grasp/blob/main/plugins/storage/filestore/api/SEAM.md) |
-| 加一种沙箱云厂商 | 在 Runner 模块实现 `driver.Driver`，与其他驱动共用 Server 和 Runtime 协议。 |
+| 加一种沙箱云厂商 | 在 Gateway 模块实现 `driver.Driver`，与其他驱动共用 Server 和 Runtime 协议。 |
 | 加一种预览暴露方式 | 从 `plugins/preview/module.go` 登记提供者。 [预览暴露 SEAM.md](https://github.com/cocofhu/grasp/blob/main/plugins/preview/internal/address/SEAM.md) |
 | 加一种代码托管实现 | 在 `plugins/code-hosting/hosts/module.go` 登记托管商、凭据键和交付指引。 [代码托管 SEAM.md](https://github.com/cocofhu/grasp/blob/main/plugins/code-hosting/api/SEAM.md) |
 | 加一个对话命令 | `plugins/agent-loop/chatcmd`。 |
@@ -188,7 +188,7 @@ Runner 客户端位于 `plugins/sandbox/gateway`，以下路径相对于该目�
 | `store`、`database`、`models` | 沙箱记录和创建规格。数据库默认 PostgreSQL，也支持 MySQL |
 | `config` | 配置文件、环境变量、资源默认值与校验 |
 
-配置项见[Runner 参数](/help/gateway-reference/)，接口定义见 [Sandbox Gateway API](https://github.com/cocofhu/grasp/blob/main/sandbox-gateway/gateway/docs/API.md)。
+配置项见[Gateway 参数](/help/gateway-reference/)，接口定义见 [Sandbox Gateway API](https://github.com/cocofhu/grasp/blob/main/sandbox-gateway/gateway/docs/API.md)。
 
 ## 沙箱内 backend 与运行时 {#sandbox}
 

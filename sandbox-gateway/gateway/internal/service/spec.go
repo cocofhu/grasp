@@ -87,7 +87,7 @@ func loadSpec(sb *models.Sandbox) (driver.Spec, error) {
 	if err != nil {
 		return driver.Spec{}, errInvalidSpec
 	}
-	if binding(spec.Env) == "" || spec.Env[link.RuntimeInstanceEnv] != spec.ID || spec.Env[link.PoolEnv] != spec.Labels["grasp.gateway.id"] || spec.Env[link.RuntimeServersEnv] == "" {
+	if binding(spec.Env) == "" || spec.Env[link.InstanceEnv] != spec.ID || spec.Env[link.PoolEnv] != spec.Labels["grasp.gateway.id"] || link.ValidateGateway(spec.Env[link.GatewayEnv]) != nil {
 		return driver.Spec{}, errInvalidSpec
 	}
 	if workspace, supplied := spec.Env["WORKSPACE_DIR"]; supplied && workspace != dir {
@@ -131,7 +131,7 @@ func SavedMetadata(sb *models.Sandbox) (RecoveryMetadata, error) {
 	keys := make([]string, 0, len(spec.Env))
 	for key := range spec.Env {
 		switch key {
-		case link.RuntimeCAEnv, link.RuntimeKeyEnv, link.RuntimeServersEnv, link.RuntimeInstanceEnv, link.PoolEnv:
+		case link.GenerationEnv, link.RunnerCAEnv, link.RunnerKeyEnv, link.GatewayEnv, link.InstanceEnv, link.PoolEnv:
 			continue
 		}
 		keys = append(keys, key)

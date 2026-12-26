@@ -22,9 +22,9 @@ sandbox_backup:
   keep: 3
 sandbox:
   ssh_key_path: /run/grasp-keys/sandbox
-  default_runner: primary
-  runners:
+  default_pool: primary
+  pools:
     - id: primary
       control_url: https://gateway.example.com
-      api_key_env: GRASP_RUNNER_SECRET
+      api_key_env: GRASP_GATEWAY_SECRET
   max_sandboxes: 12

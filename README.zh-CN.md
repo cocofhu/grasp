@@ -59,13 +59,13 @@ cd grasp
 ./start.sh dev -d
 ```
 
-开发模式从当前源码构建。两种启动方式都会在 `127.0.0.1:15432` 启动 PostgreSQL 16，为 Grasp 和 Runner 分别建库。未配置外部 S3 时还会启动 MinIO。启动后可访问以下地址。
+开发模式从当前源码构建。两种启动方式都会在 `127.0.0.1:15432` 启动 PostgreSQL 16，为 Grasp 和 Gateway 分别建库。未配置外部 S3 时还会启动 MinIO。启动后可访问以下地址。
 
 | | |
 | --- | --- |
 | Web UI / API | <http://localhost:8080> |
 | API 健康检查 | <http://localhost:8080/api/health> |
-| Runner | `docker compose -f compose.release.yaml exec runner curl -q -fsS --noproxy '*' http://127.0.0.1:8090/readyz` |
+| Gateway | `docker compose -f compose.release.yaml exec gateway curl -q -fsS --noproxy '*' http://127.0.0.1:8090/readyz` |
 
 沙箱镜像会在首次创建沙箱时拉取，也可执行 `./start.sh pull` 提前拉取。
 
@@ -90,7 +90,7 @@ cd grasp
 
 ## 系统架构
 
-网页通过 HTTP 和 WebSocket 连接 Go 服务。项目服务管理目录和 Git 工作树。Runner 负责分配与恢复环境，Runtime 回连服务端提供项目服务。聊天服务为每个助手会话建立单独的连接和令牌。详见[架构](docs/content/guide/architecture.md)。
+网页通过 HTTP 和 WebSocket 连接 Go 服务。项目服务管理目录和 Git 工作树。Gateway 负责分配与恢复环境，Runner 连接本池 Gateway提供项目服务。聊天服务为每个助手会话建立单独的连接和令牌。详见[架构](docs/content/guide/architecture.md)。
 
 [插件与目录结构](docs/dev/feature-plugins.md) · [单机与集群运行指南](deploy/README.md)
 
@@ -99,8 +99,8 @@ cd grasp
 | 方式 | 指南 |
 | --- | --- |
 | **Docker** | [Docker 部署指南](sandbox-gateway/deploy/docker/README.md)：生产 Compose 覆盖、鉴权、沙箱回连与备份 |
-| **Kubernetes** | [Kubernetes 部署指南及示例](sandbox-gateway/deploy/k8s/README.md)：命名空间、RBAC、Secret、PVC、Service 和 Ingress。Server 调用内部 Gateway 服务，Runtime 通过 WebSocket 回连 Grasp 入口 |
-| **E2B** | [E2B 部署指南](sandbox-gateway/deploy/e2b/README.md)，使用独立的 `compose.e2b.yaml`，连接 E2B Cloud 或兼容的自托管控制面。需要预制环境模板和持久化 Runner 状态，预览走 Grasp 路径代理，无需独立泛域名 |
+| **Kubernetes** | [Kubernetes 部署指南及示例](sandbox-gateway/deploy/k8s/README.md)：命名空间、RBAC、Secret、PVC、Service 和 Ingress。Server 调用内部 Gateway 服务，Runner 通过 WSS 连接本池 Gateway |
+| **E2B** | [E2B 部署指南](sandbox-gateway/deploy/e2b/README.md)，使用独立的 `compose.e2b.yaml`，连接 E2B Cloud 或兼容的自托管控制面。需要预制环境模板和持久化 Gateway 状态，预览走 Grasp 路径代理，无需独立泛域名 |
 
 <details>
 <summary><b>生产环境检查清单</b></summary>

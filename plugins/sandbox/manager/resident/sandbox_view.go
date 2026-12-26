@@ -28,7 +28,7 @@ func (s *Service) acpConnection(ctx context.Context, id uint) (string, int, stri
 		return "", 0, "", err
 	}
 	if s.mgr == nil || s.mgr.Gateway() == nil {
-		return "", 0, "", fmt.Errorf("runner unavailable")
+		return "", 0, "", fmt.Errorf("gateway unavailable")
 	}
 	addr, err := s.mgr.EndpointAddr(ctx, row.Name, "session")
 	if err != nil {
@@ -56,7 +56,7 @@ func (s *Service) ChatModelSettings(ctx context.Context, id uint) (gateway.ChatM
 // IDEUpstream uses the adapter returned by the current attach or restore.
 func (s *Service) IDEUpstream(ctx context.Context, id uint) (string, error) {
 	if s.mgr == nil || s.mgr.Gateway() == nil {
-		return "", errors.New("runner unavailable")
+		return "", errors.New("gateway unavailable")
 	}
 	sb, _, err := s.EnsureRunning(ctx, id)
 	if err != nil {

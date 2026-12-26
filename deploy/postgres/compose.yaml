@@ -6,7 +6,7 @@ services:
     environment:
       POSTGRES_PASSWORD: ${GRASP_PG_ADMIN_PASSWORD:-}
       GRASP_PG_SERVER_PASSWORD: ${GRASP_PG_SERVER_PASSWORD:-}
-      GRASP_PG_RUNNER_PASSWORD: ${GRASP_PG_RUNNER_PASSWORD:-}
+      GRASP_PG_GATEWAY_PASSWORD: ${GRASP_PG_GATEWAY_PASSWORD:-}
     ports:
       - "127.0.0.1:${GRASP_LOCAL_POSTGRES_PORT:-15432}:5432"
     volumes:
@@ -17,7 +17,7 @@ services:
         - CMD-SHELL
         - >-
           PGPASSWORD="$$GRASP_PG_SERVER_PASSWORD" psql -w -h 127.0.0.1 -U grasp -d grasp -qc 'SELECT 1' &&
-          PGPASSWORD="$$GRASP_PG_RUNNER_PASSWORD" psql -w -h 127.0.0.1 -U grasp_gateway -d grasp_gateway -qc 'SELECT 1'
+          PGPASSWORD="$$GRASP_PG_GATEWAY_PASSWORD" psql -w -h 127.0.0.1 -U grasp_gateway -d grasp_gateway -qc 'SELECT 1'
       interval: 3s
       timeout: 5s
       retries: 40

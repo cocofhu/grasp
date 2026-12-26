@@ -24,21 +24,20 @@ import (
 
 // RuntimeServices resolves the named streams of an authenticated allocation.
 type RuntimeServices interface {
-	Activity(context.Context, string) (GuestActivity, error)
+	Activity(context.Context, string, string) (GuestActivity, error)
 	Resolve(*GWSandbox, string) (*GWSandbox, error)
 	Application(context.Context, *GWSandbox, int) (string, error)
 }
 
-// GatewayClient carries lifecycle requests to a configured HTTP(S) origin. Runtime services use a separate, allocation-bound link.
+// GatewayClient carries lifecycle requests to a configured HTTP(S) origin. Service streams use the same authenticated pool origin.
 type GatewayClient struct {
-	guests           *link.Registry
 	apiKey           string
 	controlURL       string
 	http             *http.Client
 	id               string
 	profile          string
 	services         RuntimeServices
-	runners          map[string]*GatewayClient
+	pools            map[string]*GatewayClient
 	bridge           *gatewayBridge
 	observedDriver   atomic.Pointer[Driver]
 	connectionTimers ConnectionTimers
@@ -62,9 +61,9 @@ func GatewayRecordMissing(err error) bool {
 	return errors.As(err, &e) && e.StatusCode == http.StatusNotFound
 }
 
-// NewRunnerClient constructs a single pool client over the supplied control
-// transport. Runtime service discovery is independent of control responses.
-func NewRunnerClient(id, key, controlURL string, control http.RoundTripper, services RuntimeServices) *GatewayClient {
+// NewPoolClient constructs a single pool client over the supplied control
+// transport. Tests may supply a local service resolver.
+func NewPoolClient(id, key, controlURL string, control http.RoundTripper, services RuntimeServices) *GatewayClient {
 	g := &GatewayClient{
 		id: id, apiKey: key, services: services, controlURL: strings.TrimSuffix(controlURL, "/"),
 		http: &http.Client{
@@ -72,7 +71,7 @@ func NewRunnerClient(id, key, controlURL string, control http.RoundTripper, serv
 			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 		},
 	}
-	g.runners = map[string]*GatewayClient{id: g}
+	g.pools = map[string]*GatewayClient{id: g}
 	return g
 }
 
@@ -82,6 +81,7 @@ type GWSandbox struct {
 	WorkloadReleased bool `json:"workloadReleased"`
 	// RuntimeOffline distinguishes a running provider awaiting its Runtime
 	// from a guest the provider is still creating.
+	RunnerOnline   bool                              `json:"runnerOnline"`
 	RuntimeOffline bool                              `json:"-"`
 	RuntimeBinding string                            `json:"runtimeBinding,omitempty"`
 	ID             string                            `json:"id"`

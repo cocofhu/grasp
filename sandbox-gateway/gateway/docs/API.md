@@ -1,16 +1,29 @@
 # Gateway control protocol
 
 Each replica requires a private HTTP listener in `SBGW_CONTROL_ADDR`. Configure
-its pool's `sandbox.runners[].control_url` on Grasp Server with the corresponding
+its pool's `sandbox.pools[].control_url` on Grasp Server with the corresponding
 origin or an HTTPS service in front of it. Each pool has its own bearer
 credential. A private HTTPS service can use a pool-specific `ca_file`.
 For Docker use a single Gateway on loopback.
 
-A project Runtime registers separately at `/_grasp/runtime` with a scoped
-credential. The `runtimeBinding` returned by the control plane identifies that
-allocation. Grasp checks the current pool, instance, running state and binding.
-It opens named streams to the Runtime for all project I/O. Applications are
-selected by validated loopback port. See [Runner configuration](../../RUNNER.md).
+## Project services
+
+Only the pool registration listener accepts `GET /runner` over WSS.
+A Runner presents its allocation bearer credential and the `Grasp-Pool`,
+`Grasp-Instance` and `Grasp-Generation` headers. The Gateway checks the
+signed credential against its current running allocation and launch.
+A bootstrap ticket cannot register a Runner. The control response contains
+`runnerOnline` and the public launch identifier `runtimeBinding`.
+
+Server uses its pool credential for one HTTP/1.1
+`POST /api/v1/sandboxes/:id/stream` per service connection.
+Preserve `Connection: Upgrade`, `Upgrade: grasp-service`, `Grasp-Binding`,
+`Grasp-Service` and `Grasp-Port` on any private proxy. The service number
+selects Session, IDE, SSH, Browser, Desktop, Activity or Application (1–7).
+Only Application takes a nonzero validated loopback port. The Gateway
+rechecks the binding and opens a stream on its local Runner session before
+responding 101. An offline or superseded binding returns 503. There is no
+retry or alternate destination. See [deployment](../../GATEWAY.md).
 
 ## Environment profiles
 

@@ -261,8 +261,8 @@ function access(c, href, url) {
 function configurationSample(i) {
   const [id, key] = connections[i];
   return `<pre><code><span class="code-key">sandbox:</span>
-  <span class="code-key">default_runner:</span> ${id}
-  <span class="code-key">runners:</span>
+  <span class="code-key">default_pool:</span> ${id}
+  <span class="code-key">pools:</span>
     - <span class="code-key">id:</span> ${id}
       <span class="code-key">control_url:</span> ${providers[i] === "docker" ? "http://127.0.0.1:8090" : "https://gateway.example.com"}
       <span class="code-key">api_key_env:</span> ${key}</code></pre>`;

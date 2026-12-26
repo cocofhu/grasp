@@ -100,13 +100,13 @@ func New(t *testing.T) *FakeGateway {
 
 // Client returns a gateway client wired to this fake (no auth).
 func (fg *FakeGateway) Client() *gateway.GatewayClient {
-	return gateway.NewRunnerClient("local", "", fg.Server.URL, http.DefaultTransport, &fixtureServices{owner: fg})
+	return gateway.NewPoolClient("local", "", fg.Server.URL, http.DefaultTransport, &fixtureServices{owner: fg})
 }
 
 // Client attaches the test control handler to a synthetic service directory.
 func Client(url, key string) *gateway.GatewayClient {
 	f := &fixtureServices{}
-	return gateway.NewRunnerClient("local", key, url, http.DefaultTransport, f)
+	return gateway.NewPoolClient("local", key, url, http.DefaultTransport, f)
 }
 
 type fixtureServices struct{ owner *FakeGateway }
@@ -114,7 +114,7 @@ type fixtureServices struct{ owner *FakeGateway }
 func (f *fixtureServices) Resolve(sb *gateway.GWSandbox, _ string) (*gateway.GWSandbox, error) {
 	return sb, nil
 }
-func (f *fixtureServices) Activity(context.Context, string) (gateway.GuestActivity, error) {
+func (f *fixtureServices) Activity(context.Context, string, string) (gateway.GuestActivity, error) {
 	if f.owner != nil && f.owner.Activity != nil {
 		return f.owner.Activity()
 	}

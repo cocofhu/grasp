@@ -12,9 +12,9 @@ import (
 	"time"
 )
 
-// ErrFileStopUnsupported means the bound Runner has not advertised the
+// ErrFileStopUnsupported means the bound Gateway has not advertised the
 // prepare/confirm protocol. No stop request was sent.
-var ErrFileStopUnsupported = errors.New("runner does not support guarded file stops")
+var ErrFileStopUnsupported = errors.New("gateway does not support guarded file stops")
 
 // FileStop binds a confirmation to the retained workload. Only a provider
 // already finishing or done with a previous Stop may skip the guest check.
@@ -31,7 +31,7 @@ func (m *Manager) PrepareFileStop(ctx context.Context, id string) (FileStop, err
 	if m.gw == nil {
 		return FileStop{}, errors.New("no gateway client")
 	}
-	// Check the bound Runner at release time. The default Runner or its
+	// Check the bound Gateway at release time. The default Gateway or its
 	// capabilities may have changed while the workspace was being archived.
 	client, native, err := m.gw.resolveID(id)
 	if err != nil {

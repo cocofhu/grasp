@@ -44,4 +44,4 @@ sandbox:
   installation:
     method: npm-global
     package: opencode-ai
-  imageLevel: 4
+  imageLevel: 5

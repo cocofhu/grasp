@@ -14,7 +14,7 @@
 
 ## 应用预览地址
 
-`Inputs.Preview` 提供启动时的配置快照。[地址策略](policy.go) 按 Runner 选择路径代理或独立子域名。[配置校验](settings/resolve.go) 在启动和重新加载时检查域名、端口及站点隔离要求。修改地址策略后需重启进程。
+`Inputs.Preview` 提供启动时的配置快照。[地址策略](policy.go) 按 Gateway 选择路径代理或独立子域名。[配置校验](settings/resolve.go) 在启动和重新加载时检查域名、端口及站点隔离要求。修改地址策略后需重启进程。
 
 ```yaml
 server:
@@ -26,11 +26,11 @@ preview:
     subdomain:
       base_url: https://apps.other-site.com
 sandbox:
-  default_runner: local
-  runners:
+  default_pool: local
+  pools:
     - id: local
       control_url: http://127.0.0.1:8090
-      api_key_env: GRASP_RUNNER_SECRET
+      api_key_env: GRASP_GATEWAY_SECRET
     - id: private
       control_url: https://gateway.example.org
       api_key_env: PRIVATE_RUNNER_SECRET
@@ -38,7 +38,7 @@ sandbox:
         strategy: none
 ```
 
-- 在 `auto` 下，配置了子域名基址的 Runner 使用独立域名。未配置基址时仍可使用普通路径预览。
+- 在 `auto` 下，配置了子域名基址的 Gateway 使用独立域名。未配置基址时仍可使用普通路径预览。
 - `subdomain` 要求有效的 DNS 基址。生产环境使用 HTTPS，并与平台使用不同的可注册域。
 - `none` 关闭独立域名。当前示例中 `private` 会覆盖默认策略。
 - `GRASP_PREVIEW_EXPOSE_STRATEGY` 和 `GRASP_PREVIEW_EXPOSE_SUBDOMAIN_BASE_URL` 可以覆盖文件中的全局默认值。
@@ -47,7 +47,7 @@ sandbox:
 
 ## 验证
 
-在仓库根目录运行以下命令。重启用例从空 SQLite 库开始，使用模拟 Runner 和本地 HTTP 应用。
+在仓库根目录运行以下命令。重启用例从空 SQLite 库开始，使用模拟 Gateway 和本地 HTTP 应用。
 
 ```bash
 go test ./plugins/preview/... ./cmd/grasp/config

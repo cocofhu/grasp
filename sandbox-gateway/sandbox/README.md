@@ -21,7 +21,7 @@ Grasp 的逻辑——`startup.sh` 等脚本、`backend` 和 `web/`——打成**
   容器入口 `grasp-bootstrap.sh fetch` 下载、校验并安装到 `/opt/grasp-runtime/<version>`，切换 `current` 软链后 exec `current/scripts/startup.sh`。
   `/usr/local/bin/backend`、`*.sh` 和 `/usr/local/share/backend` 都是指向 `current` 的软链。
   **没有 `GRASP_RUNTIME_URL` 时容器直接失败退出**：镜像不能脱离 Grasp 单独运行。
-- 运行时随新建或冷恢复的沙箱加载。Runner 管理资源，Runtime 主动向 Server 注册。
+- 运行时随新建或冷恢复的沙箱加载。Gateway 管理资源，沙箱内 Runner 主动向本池 Gateway 注册。
 - 兼容性：镜像写入 `/etc/grasp-image-level`（来自 `IMAGE_LEVEL`），运行时包 MANIFEST 带 `min_image`。镜像版本不够时 bootstrap 退出码 4，
   日志提示“请重建沙箱镜像”。服务端与镜像一起发布，不支持不带 bootstrap 的镜像。
 
@@ -85,7 +85,7 @@ sandbox/
 
 ## 服务连接
 
-Runner 将资源池和分配信息传给沙箱。Runtime 通过认证 WebSocket 回连 Grasp，按服务名称接收请求。会话和 IDE 使用 Unix 套接字，SSH 按连接启动，桌面和浏览器组件只在本机监听。无需给容器发布端口。
+Gateway 将资源池和分配信息传给沙箱。Runner 通过认证 WebSocket 连接本池 Gateway，按服务名称接收请求。会话和 IDE 使用 Unix 套接字，SSH 按连接启动，桌面和浏览器组件只在本机监听。无需给容器发布端口。
 
 ## Playwright + noVNC 预览
 
@@ -117,7 +117,7 @@ Runner 将资源池和分配信息传给沙箱。Runtime 通过认证 WebSocket 
 
 ## 快速运行
 
-在仓库根目录运行 `./start.sh dev`，通过 Grasp 新建项目和会话，从沙箱控制台打开终端、IDE 或桌面。机器连接、运行包与密钥配置见 [Runner 部署](../RUNNER.md)。
+在仓库根目录运行 `./start.sh dev`，通过 Grasp 新建项目和会话，从沙箱控制台打开终端、IDE 或桌面。机器连接、运行包与密钥配置见 [Gateway 部署](../GATEWAY.md)。
 
 ## 多仓库 PULL
 
@@ -244,7 +244,7 @@ E2B 沙箱是 Firecracker 虚拟机，主机按客户机碰过的每一页计占
 
 ## 契约注入
 
-镜像级别 4 使用独立的启动入口。启动器只向清单同源的 Gateway 请求各包，不跟随重定向。首次创建和冷恢复先临时存放 Git、可选配置和运行包，验证全部文件与运行版本后才安装配置并切换 `current`。失败时不执行启动脚本。普通启动优先使用已验证的本地运行包。`/root/.sandbox/init.d/*.sh` 钩子在安装完成后按文件名顺序执行。
+镜像级别 5 使用独立的启动入口。启动器只向清单同源的 Gateway 请求各包，不跟随重定向。首次创建和冷恢复先临时存放 Git、可选配置和运行包，验证全部文件与运行版本后才安装配置并切换 `current`。失败时不执行启动脚本。普通启动优先使用已验证的本地运行包。`/root/.sandbox/init.d/*.sh` 钩子在安装完成后按文件名顺序执行。
 
 ## 协议
 
@@ -254,4 +254,4 @@ backend（ACP 桥接）对外协议（`/api/capabilities`、会话 `/ws`、`/api
 
 ## 资源管理
 
-Runner 使用所选驱动创建和管理沙箱。镜像提供环境，Runtime 负责会话、IDE、桌面和项目文件操作。
+Gateway 使用所选驱动创建和管理沙箱。镜像提供环境，Runtime 负责会话、IDE、桌面和项目文件操作。

@@ -873,8 +873,10 @@ func TestPendingCleanupReleasesCapacityOnlyAfterConfirmedRuntimeExit(t *testing.
 func sameInputs(a, b map[string]string) bool {
 	a = maps.Clone(a)
 	b = maps.Clone(b)
-	delete(a, "GRASP_RUNTIME_KEY")
-	delete(b, "GRASP_RUNTIME_KEY")
+	delete(a, "GRASP_RUNNER_KEY")
+	delete(b, "GRASP_RUNNER_KEY")
+	delete(a, "GRASP_RUNNER_GENERATION")
+	delete(b, "GRASP_RUNNER_GENERATION")
 	return maps.Equal(a, b)
 }
 

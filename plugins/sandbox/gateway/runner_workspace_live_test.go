@@ -18,12 +18,12 @@ import (
 func TestLiveRunnerWorkspaceResume(t *testing.T) {
 	driver := strings.TrimSpace(os.Getenv("GRASP_LIVE_RESUME_DRIVER"))
 	if driver == "" {
-		t.Skip("set GRASP_LIVE_RESUME_DRIVER for an isolated Runner (see sandbox-gateway/RUNNER.md)")
+		t.Skip("set GRASP_LIVE_RESUME_DRIVER for an isolated Gateway (see sandbox-gateway/GATEWAY.md)")
 	}
-	if os.Getenv("GRASP_LIVE_RUNNER") == "" {
-		t.Fatal("GRASP_LIVE_RUNNER must be enabled for a dedicated test pool")
+	if os.Getenv("GRASP_LIVE_GATEWAY") == "" {
+		t.Fatal("GRASP_LIVE_GATEWAY must be enabled for a dedicated test pool")
 	}
-	gw := liveRunner(t)
+	gw := liveGateway(t)
 	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Minute)
 	defer cancel()
 	info, err := gw.Capabilities(ctx)
@@ -101,7 +101,7 @@ func TestLiveRunnerWorkspaceResume(t *testing.T) {
 	}
 }
 
-// Keep the backup outside the workload. File-backed Runners destroy the PVC
+// Keep the backup outside the workload. File-backed Pools destroy the PVC
 // or container on stop. Check the guest's stamp before confirming release.
 func archiveAndRelease(t *testing.T, ctx context.Context, m *Manager, sb *Sandbox, point string) *os.File {
 	t.Helper()

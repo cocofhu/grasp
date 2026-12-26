@@ -1,10 +1,10 @@
-# Grasp resource Runner
+# Sandbox Gateway
 
 Set `SBGW_CONTROL_ADDR` to a private HTTP listener. Grasp Server calls the
 pool's `control_url` using its bearer credential. For HTTPS, terminate TLS at
 the private Gateway service. The listener address is independent of the pool ID.
 It handles sandbox lifecycle, recovery, logs and capacity. Project traffic flows
-between each Runtime and Server over a separate authenticated WebSocket.
+through this same private origin using named HTTP upgrades. Only the pool Gateway accepts the sandbox Runner’s outbound WSS registration on its separate `SBGW_RUNNER_ADDR` listener.
 
 ## Drivers
 
@@ -13,7 +13,7 @@ image. E2B starts the selected provider template and bootstraps through envd.
 All three use the same Runtime protocol. Docker publishes no project ports.
 Kubernetes provisions pods and volumes without per-sandbox Services.
 
-See [installation and health checks](../RUNNER.md), [Docker configuration](config.docker.example.yaml),
+See [installation and health checks](../GATEWAY.md), [Docker configuration](config.docker.example.yaml),
 [Kubernetes configuration](config.kubernetes.example.yaml) and [E2B configuration](../deploy/e2b/gateway.example.yaml).
 
 ## Saved workspaces

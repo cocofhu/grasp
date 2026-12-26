@@ -28,15 +28,15 @@ func (s *Sandbox) ProbeActivity(ctx context.Context) (GuestActivity, error) {
 	}
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
-	client, _, err := s.mgr.gw.resolveID(s.ID)
+	client, native, err := s.mgr.gw.resolveID(s.ID)
 	if err != nil {
 		return GuestActivity{}, err
 	}
-	return client.services.Activity(ctx, s.runtimeBinding)
+	return client.services.Activity(ctx, native, s.runtimeBinding)
 }
 
-func (g *GatewayClient) Activity(ctx context.Context, binding string) (GuestActivity, error) {
-	stream, err := g.guests.Request(ctx, binding, link.Target{Service: link.Activity})
+func (g *GatewayClient) Activity(ctx context.Context, native, binding string) (GuestActivity, error) {
+	stream, err := g.openService(ctx, native, binding, link.Target{Service: link.Activity})
 	if err != nil {
 		return GuestActivity{}, err
 	}

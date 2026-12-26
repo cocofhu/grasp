@@ -10,7 +10,7 @@ import (
 
 // TestLiveRunnerCreate exercises image defaults and authenticated services.
 func TestLiveRunnerCreate(t *testing.T) {
-	gw := liveRunner(t)
+	gw := liveGateway(t)
 	apiKey := strings.TrimSpace(os.Getenv("GRASP_CURSOR_API_KEY"))
 	if apiKey == "" {
 		t.Fatal("GRASP_CURSOR_API_KEY required")

@@ -11,7 +11,7 @@ import (
 type fixtureServices struct{}
 
 func (f *fixtureServices) Resolve(sb *GWSandbox, _ string) (*GWSandbox, error) { return sb, nil }
-func (*fixtureServices) Activity(context.Context, string) (GuestActivity, error) {
+func (*fixtureServices) Activity(context.Context, string, string) (GuestActivity, error) {
 	return GuestActivity{}, nil
 }
 func (f *fixtureServices) Application(ctx context.Context, sb *GWSandbox, port int) (string, error) {
@@ -20,8 +20,8 @@ func (f *fixtureServices) Application(ctx context.Context, sb *GWSandbox, port i
 	}
 	return "127.0.0.1:" + strconv.Itoa(port), nil
 }
-func fixtureRunnerClient(baseURL, apiKey string) *GatewayClient {
-	return NewRunnerClient("local", apiKey, baseURL, http.DefaultTransport, &fixtureServices{})
+func fixturePoolClient(baseURL, apiKey string) *GatewayClient {
+	return NewPoolClient("local", apiKey, baseURL, http.DefaultTransport, &fixtureServices{})
 }
 func (g *GatewayClient) BaseURL() string { return g.controlURL }
 func localID(native string) string       { return qualifiedGatewayID("local", native) }

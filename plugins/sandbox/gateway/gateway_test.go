@@ -29,7 +29,7 @@ func newGatewayFake(t *testing.T, apiKey string) (*GatewayClient, *gatewayFake) 
 	fg := &gatewayFake{recs: map[string]map[string]any{}, wantKey: apiKey}
 	srv := httptest.NewServer(http.HandlerFunc(fg.handle))
 	t.Cleanup(srv.Close)
-	return fixtureRunnerClient(srv.URL, apiKey), fg
+	return fixturePoolClient(srv.URL, apiKey), fg
 }
 
 func (fg *gatewayFake) handle(w http.ResponseWriter, r *http.Request) {
@@ -258,7 +258,7 @@ func TestGatewayClientCRUD(t *testing.T) {
 func TestGatewayClientHTTPErrors(t *testing.T) {
 	cli, _ := newGatewayFake(t, "need-auth")
 	// Wrong client key → 401.
-	bad := fixtureRunnerClient(cli.BaseURL(), "wrong")
+	bad := fixturePoolClient(cli.BaseURL(), "wrong")
 	if _, err := bad.Create(context.Background(), GWCreateRequest{}); err == nil {
 		t.Fatal("expected auth error")
 	}

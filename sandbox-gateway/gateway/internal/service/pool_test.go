@@ -20,7 +20,7 @@ import (
 
 func TestRunnerPoolLifecycle(t *testing.T) {
 	svc, drv, st := testService(t)
-	pool := Pool{ID: "west", Servers: "https://server.test", Secret: rand.Text() + rand.Text()}
+	pool := Pool{ID: "west", RunnerURL: "wss://pool.test/runner", Secret: rand.Text() + rand.Text()}
 	svc.cfg.Pool = pool
 	ctx := t.Context()
 	if _, err := svc.Create(ctx, CreateRequest{Labels: map[string]string{"grasp.gateway.id": "east"}}); err == nil {
@@ -28,17 +28,17 @@ func TestRunnerPoolLifecycle(t *testing.T) {
 	}
 	row, err := svc.Create(ctx, CreateRequest{
 		Labels: map[string]string{"grasp.gateway.id": pool.ID},
-		Env:    map[string]string{link.RuntimeCAEnv: "untrusted", link.RuntimeKeyEnv: "supplied"}})
+		Env:    map[string]string{link.RunnerCAEnv: "untrusted", link.RunnerKeyEnv: "supplied"}})
 	if err != nil {
 		t.Fatal(err)
 	}
 	waitSvcRunning(t, svc, row.ID)
 	spec := drv.LastCreate()
-	if spec.Env[link.RuntimeCAEnv] != "" {
+	if spec.Env[link.RunnerCAEnv] != "" {
 		t.Fatal("trusted a user supplied CA")
 	}
-	a := link.Agent{Pool: pool.ID, Instance: row.ID, Key: spec.Env[link.RuntimeKeyEnv]}
-	if !a.IssuedBy(pool.Secret) || spec.Env[link.RuntimeServersEnv] != pool.Servers {
+	a := link.Agent{Generation: spec.Env[link.GenerationEnv], Pool: pool.ID, Instance: row.ID, Key: spec.Env[link.RunnerKeyEnv]}
+	if !a.IssuedBy(pool.Secret) || spec.Env[link.GatewayEnv] != pool.RunnerURL {
 		t.Fatal("incorrect allocation")
 	}
 	if err := pool.ValidateStore(ctx, st); err != nil {
@@ -50,9 +50,9 @@ func TestRunnerPoolLifecycle(t *testing.T) {
 	if err := svc.Stop(ctx, row.ID, 1); err != nil {
 		t.Fatal(err)
 	}
-	pool.Servers = "https://replacement.test"
+	pool.RunnerURL = "wss://replacement.test/runner"
 	if err := pool.ValidateStore(ctx, st); err != nil {
-		t.Fatal("cannot recover a stopped sandbox after replacing a Server", err)
+		t.Fatal("cannot recover a stopped sandbox after changing the Gateway URL", err)
 	}
 	cfg := svc.cfg
 	cfg.Pool = pool
@@ -69,8 +69,8 @@ func TestRunnerPoolLifecycle(t *testing.T) {
 	if err != nil || saved.RuntimeBinding == "" || saved.RuntimeBinding == a.Binding() {
 		t.Fatal("stale identity", err)
 	}
-	if drv.LastCreate().Env[link.RuntimeServersEnv] != pool.Servers {
-		t.Fatal("cold restore did not use the current Server list")
+	if drv.LastCreate().Env[link.GatewayEnv] != pool.RunnerURL {
+		t.Fatal("cold restore did not use the current Gateway URL")
 	}
 	if err := svc.Reinstall(ctx, row.ID, true); err != nil {
 		t.Fatal(err)
@@ -163,11 +163,11 @@ func TestRunnerRecoversInterruptedCreate(t *testing.T) {
 	}
 }
 
-const initialServers = "https://a.example,https://b.example"
+const initialGateway = "wss://a.example/runner"
 
 func TestPoolPinsEmptyInstallation(t *testing.T) {
 	s, _ := sharedService(t)
-	s.cfg.Pool.Servers = initialServers
+	s.cfg.Pool.RunnerURL = initialGateway
 	_, d := poolCluster("uid")
 	s.cfg.Pool.Target = d.Target()
 	s.cfg.Pool.Target.Endpoint = "https://cluster.example"
@@ -179,7 +179,7 @@ func TestPoolPinsEmptyInstallation(t *testing.T) {
 
 func TestPoolRestartsWithRunningSandbox(t *testing.T) {
 	s, _ := sharedService(t)
-	s.cfg.Pool.Servers = initialServers
+	s.cfg.Pool.RunnerURL = initialGateway
 	cs := attachRecoveryCluster(t, s)
 	ctx := t.Context()
 	sb, err := s.Create(ctx, CreateRequest{})
@@ -195,7 +195,7 @@ func TestPoolRestartsWithRunningSandbox(t *testing.T) {
 	drv := k8sdriver.NewFromClient(cs, k8sdriver.Options{Namespace: s.cfg.Pool.Target.Namespace})
 	cfg := s.cfg
 	cfg.Pool.Target = drv.Target()
-	cfg.Pool.Servers = "https://replacement.example"
+	cfg.Pool.RunnerURL = "wss://replacement.example/runner"
 	st := replicaStore(t)
 	if err := cfg.Pool.ValidateStore(ctx, st); err != nil {
 		t.Fatal(err)
@@ -234,12 +234,12 @@ func checkPoolRestarts(t *testing.T, s *SandboxService) {
 		change func(*Pool)
 		accept bool
 	}{
-		{"expand", func(q *Pool) { q.Servers = initialServers + ",https://c.example" }, true},
-		{"rolling update", func(q *Pool) { q.Servers = "https://b.example,https://a.example,https://c.example" }, true},
-		{"reorder", func(q *Pool) { q.Servers = "https://b.example,https://a.example" }, true},
-		{"shrink", func(q *Pool) { q.Servers = "https://a.example" }, true},
-		{"replace", func(q *Pool) { q.Servers = "https://other.example" }, true},
-		{"missing servers", func(q *Pool) { q.Servers = "" }, false},
+		{"multiple origins", func(q *Pool) { q.RunnerURL = initialGateway + ",wss://b.example/runner" }, false},
+		{"wrong path", func(q *Pool) { q.RunnerURL = "wss://a.example/other" }, false},
+		{"insecure", func(q *Pool) { q.RunnerURL = "ws://localhost/runner" }, false},
+		{"new port", func(q *Pool) { q.RunnerURL = "wss://a.example:8443/runner" }, true},
+		{"replace", func(q *Pool) { q.RunnerURL = "wss://other.example/runner" }, true},
+		{"missing URL", func(q *Pool) { q.RunnerURL = "" }, false},
 		{"signing key", func(q *Pool) { q.Secret = rand.Text() + rand.Text() }, false},
 		{"pool ID", func(q *Pool) { q.ID = "another" }, false},
 		{"driver", func(q *Pool) { q.Target.Kind = "docker" }, false},
@@ -282,16 +282,16 @@ func TestPoolChecksSavedRuntimeBinding(t *testing.T) {
 		t.Fatal(err)
 	}
 	waitSvcRunning(t, s, sb.ID)
-	p.Servers = "https://new.example"
+	p.RunnerURL = "wss://new.example/runner"
 	if err := p.ValidateStore(ctx, st); err != nil {
 		t.Fatal(err)
 	}
 	for _, tc := range []struct{ key, value string }{
 		{link.PoolEnv, "another"},
-		{link.RuntimeInstanceEnv, "another"},
-		{link.RuntimeKeyEnv, link.Issue(p.Secret, p.ID, "another")},
-		{link.RuntimeServersEnv, ""},
-		{link.RuntimeServersEnv, "https://a.example,http://invalid.example"},
+		{link.InstanceEnv, "another"},
+		{link.RunnerKeyEnv, link.Issue(p.Secret, p.ID, "another")},
+		{link.GatewayEnv, ""},
+		{link.GatewayEnv, "https://a.example,http://invalid.example"},
 	} {
 		row, err := st.Get(ctx, sb.ID)
 		if err != nil {
