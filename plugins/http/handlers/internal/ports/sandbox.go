@@ -3,7 +3,6 @@ package ports
 import (
 	"context"
 
-	changesapi "github.com/cocofhu/grasp/plugins/projects/workspaces/api/changes"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 	sandboxops "github.com/cocofhu/grasp/plugins/sandbox/manager"
 	sandboxapi "github.com/cocofhu/grasp/plugins/sandbox/records/api"
@@ -16,7 +15,6 @@ type Sandbox interface {
 	SandboxConnections
 	SandboxDesktop
 	SandboxLogs
-	SandboxWorkspace
 	SandboxActivity
 }
 
@@ -57,11 +55,6 @@ type SandboxDesktop interface {
 // SandboxLogs reads live and archived sandbox logs.
 type SandboxLogs interface {
 	SandboxLogByID(ctx context.Context, id uint) (content string, live bool, err error)
-}
-
-// SandboxWorkspace identifies an authorized checkout without waking a sandbox.
-type SandboxWorkspace interface {
-	WorkspaceForChanges(ctx context.Context, scope changesapi.Scope, workspace string) (changesapi.OpenCheckout, error)
 }
 
 // SandboxActivity records activity on a sandbox guest.

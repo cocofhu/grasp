@@ -156,7 +156,7 @@ PATH="$work/venv/bin:$PATH" python3 scripts/build-profile.py core-only --output 
 
 在 `plugin.yaml` 启用 `server: true`。插件根目录的 `plugin.go` 必须同时声明 `Inputs`、`Outputs` 和顶层函数 `func Register(env registry.Env, in Inputs) (Outputs, error)`。两个结构体都由插件自己定义，没有相应字段时使用空结构体。插件内部对象由普通 Go 代码创建。
 
-[工作区改动](../../plugins/workspace-changes/plugin.go) 声明了四项输入和一项输出。
+[工作区改动](../../plugins/workspace-changes/plugin.go) 声明了四项输入和两项输出。
 
 ```go
 type Inputs struct {
@@ -168,6 +168,7 @@ type Inputs struct {
 
 type Outputs struct {
     Observers *capture.Hooks
+    Reader    changesapi.Reader
 }
 ```
 
@@ -191,7 +192,7 @@ type Outputs struct {
 
 [生成器](../../cmd/gen-plugins/bindings.go) 从 [Storage](../../plugins/storage/plugin.go) 的 `DB`、`MaxFileBytes` 和 [Projects](../../plugins/projects/plugin.go) 的 `LockSpace`、`Members` 直接填充这四个字段。`Members` 只返回已就绪的仓库。
 
-插件之间用 `Inputs` 和 `Outputs` 传参。项目启动时，[生成代码](../../cmd/grasp/plugins_gen.go) 把 Workspace Changes 的 `Observers` 直接交给 Agent Loop 与 HTTP。未选中时两个插件都得到 `nil`。业务调用方无需查询全局注册表。
+插件之间用 `Inputs` 和 `Outputs` 传参。项目启动时，[生成代码](../../cmd/grasp/plugins_gen.go) 把 Workspace Changes 的 `Observers` 交给 Agent Loop，把 `Reader` 和 `agent-loop.project` 交给[差异路由](../../plugins/workspace-changes/routes/routes.go)。未选中插件时，Agent Loop 收到的观察器为 `nil`，路由输入和挂载调用都不生成。
 
 ### 同一个入口在什么时候执行
 

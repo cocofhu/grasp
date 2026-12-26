@@ -22,7 +22,10 @@ import (
 	"github.com/cocofhu/grasp/kernel/lifecycle"
 	"github.com/cocofhu/grasp/kernel/registry"
 	"github.com/cocofhu/grasp/plugins/agent/api/grants"
+	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
 	"github.com/cocofhu/grasp/plugins/http/handlers"
+	"github.com/cocofhu/grasp/plugins/identity/accounts/authtest"
+	auth "github.com/cocofhu/grasp/plugins/identity/accounts/httpapi"
 	mcp "github.com/cocofhu/grasp/plugins/mcp/host"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 )
@@ -146,7 +149,7 @@ func TestCompiledRuntimeBindings(t *testing.T) {
 	if status != http.StatusOK || !bytes.Contains(response, []byte(`"isError":true`)) || !bytes.Contains(response, []byte("conversation history is unavailable")) {
 		t.Fatalf("history for an unbound session: HTTP %d %s", status, response)
 	}
-	if (components.Http.Handlers.Arts != nil) != plugintest.Selected("artifact") || (components.Http.Handlers.Changes != nil) != plugintest.Selected("workspace-changes") {
+	if (components.Http.Handlers.Arts != nil) != plugintest.Selected("artifact") {
 		t.Fatal("optional routes do not match selected features")
 	}
 	sessions, err := components.AgentLoop.Project.Open(workspaces, residents)
@@ -175,6 +178,7 @@ func TestCompiledRuntimeBindings(t *testing.T) {
 		t.Fatal("HTTP did not receive the selected preview policy")
 	}
 	checkPageHarness(t, router, h)
+	checkWorkspaceChangeMount(t, router, services)
 	checkArtifactMount(t, components, router)
 	checkReferenceCatalog(t, components.Mcp.Host, router)
 	if h.WebEnabled != plugintest.Selected("web") {
@@ -189,6 +193,43 @@ func TestCompiledRuntimeBindings(t *testing.T) {
 	}
 	if err := host.Start(t.Context()); err == nil {
 		t.Fatal("runtime started twice")
+	}
+}
+
+// Probe the selected product with a real session cookie, even after pruning
+// the optional plugin and its schema from the build tree.
+func checkWorkspaceChangeMount(t *testing.T, router http.Handler, s services) {
+	t.Helper()
+	authtest.SeedAccount(t, s.Storage.DB, "reader", "fixture-password", false)
+	login, err := s.Identity.Auth.Sessions.Login(t.Context(), "reader", "fixture-password")
+	if err != nil {
+		t.Fatal(err)
+	}
+	row := conversationapi.Session{ID: "changes-chat", UserID: login.Username, ProjectID: "project", SpaceID: "shared"}
+	if err := s.Conversation.ExecutionRecords.Active.CreateSession(&row); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		method, path string
+		status       int
+		contains     string
+	}{
+		{http.MethodGet, "/messages", http.StatusOK, `"messages"`},
+		{http.MethodGet, "/changes", http.StatusOK, `"no_repositories"`},
+		{http.MethodPost, "/changes/refresh", http.StatusConflict, `"workspace_unavailable"`},
+		{http.MethodGet, "/changes/missing/files/file", http.StatusNotFound, `"workspace_change_not_found"`},
+	} {
+		path := "/api/conversations/" + row.ID + tc.path
+		req := httptest.NewRequestWithContext(t.Context(), tc.method, path, nil)
+		req.AddCookie(&http.Cookie{Name: auth.CookieName, Value: login.Token})
+		w := httptest.NewRecorder()
+		router.ServeHTTP(w, req)
+		if tc.path != "/messages" && !plugintest.Selected("workspace-changes") {
+			tc.status, tc.contains = http.StatusNotFound, "not found: "+path
+		}
+		if w.Code != tc.status || !strings.Contains(w.Body.String(), tc.contains) {
+			t.Errorf("%s %s: got %d %s, want %d containing %q", tc.method, path, w.Code, w.Body, tc.status, tc.contains)
+		}
 	}
 }
 

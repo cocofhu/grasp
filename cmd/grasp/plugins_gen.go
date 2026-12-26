@@ -268,6 +268,9 @@ func loadFeatures(host *registry.Host, boot config.Bootstrap, out services, resu
 		if feature_workspace_changesOut.Observers == nil {
 			return fmt.Errorf("workspace-changes.Outputs.Observers is nil")
 		}
+		if registry.IsNil(feature_workspace_changesOut.Reader) {
+			return fmt.Errorf("workspace-changes.Outputs.Reader is nil")
+		}
 		if err := result.Mcp.Connect(pluginMcp.Bindings{
 			SessionSource: result.AgentLoop.SessionSource,
 		}); err != nil {
@@ -283,7 +286,6 @@ func loadFeatures(host *registry.Host, boot config.Bootstrap, out services, resu
 		if err := result.Http.Connect(pluginHttp.Bindings{
 			Search:    feature_referenceOut.Search,
 			Artifacts: feature_artifactOut.Service,
-			Changes:   feature_workspace_changesOut.Observers,
 		}); err != nil {
 			return fmt.Errorf("connect http: %w", err)
 		}
@@ -301,6 +303,8 @@ func loadFeatures(host *registry.Host, boot config.Bootstrap, out services, resu
 		routes.Agent.Catalog = out.Agent.Catalog
 		routes.Projects.Repositories = out.Projects.Repositories
 		routes.Conversation.PlatformStatus = out.Conversation.PlatformStatus
+		routes.WorkspaceChanges.Project = result.AgentLoop.Project
+		routes.WorkspaceChanges.Reader = feature_workspace_changesOut.Reader
 		return nil
 	})
 }
