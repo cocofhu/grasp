@@ -357,6 +357,14 @@ func samePending(rows []turnqueueschema.ChatPendingTurn, turns []PendingTurn) bo
 	return true
 }
 
+// Check the execution anchor by session key for each candidate head.
+// A held waiter has no lease and must not be rediscovered as runnable.
+func (p *PendingStore) runnableHeads() *gorm.DB {
+	held := p.db.Model(&turnqueueschema.ChatExecution{}).Select("1").
+		Where("session_id = chat_pending_turns.session_id AND review_id <> ?", "")
+	return p.db.Model(&turnqueueschema.ChatPendingTurn{}).Where("NOT EXISTS (?)", held)
+}
+
 // WaitingSessions finds queues with no active head without loading the
 // payloads of ongoing conversations on every recovery tick.
 func (p *PendingStore) WaitingSessions() ([]string, error) {
@@ -364,8 +372,7 @@ func (p *PendingStore) WaitingSessions() ([]string, error) {
 		return nil, nil
 	}
 	var keys []string
-	err := p.db.Model(&turnqueueschema.ChatPendingTurn{}).
-		Where("position = ? AND started = ?", 0, false).Pluck("session_id", &keys).Error
+	err := p.runnableHeads().Where("position = ? AND started = ?", 0, false).Pluck("session_id", &keys).Error
 	return keys, err
 }
 
@@ -408,7 +415,7 @@ func (p *PendingStore) PendingSessions() ([]string, error) {
 		return nil, nil
 	}
 	var rows []turnqueueschema.ChatPendingTurn
-	err := p.db.Select("session_id").Where("position = ?", 0).
+	err := p.runnableHeads().Select("session_id").Where("position = ?", 0).
 		Order("created_at ASC, session_id ASC").Find(&rows).Error
 	if err != nil {
 		return nil, err

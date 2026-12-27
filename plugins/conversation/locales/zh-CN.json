@@ -567,6 +567,17 @@
         "edit": "修改仓库配置",
         "editRepo": "修改 {name}"
       },
+      "review": {
+        "title": "外部操作结果待核对",
+        "send": "发送",
+        "publish": "发布",
+        "handoff": "任务交接",
+        "write": "外部写入",
+        "reason": "操作已发出，未查到成功或失败回执。请先到对应服务核对结果。",
+        "effect": "已保留 {n} 条消息。继续会按原顺序执行，取消仅移除这些消息。两种选择都不会重发或撤销原操作。",
+        "continue": "继续对话",
+        "cancel": "取消保留的消息"
+      },
       "chat": {
         "loadingHistory": "正在加载历史消息…",
         "historyFailed": "历史消息加载失败",

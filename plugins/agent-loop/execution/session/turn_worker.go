@@ -480,6 +480,13 @@ func (s projectBackend) Run(ctx context.Context, _ uint, row *conversationapi.Se
 
 func (c *conversationChat) runAgent(ctx context.Context, prep conversationTurnPrep, in conversationops.TurnInput) conversationops.TurnOutput {
 	s := c.svc
+	actions := c.actions(ctx, prep.resumeID != "")
+	event := c.onAcp
+	if actions != nil {
+		c.stream.PrepareAcp(actions.prepare)
+		defer c.stream.PrepareAcp(nil)
+		event = func(raw json.RawMessage) { actions.observe(ctx, raw) }
+	}
 	chat := func(ctx context.Context, id uint, prompt string, images []blob.PromptImage) (*tokens.TokenUsage, tokens.TokenUsageByModel, error) {
 		// Input construction, baseline capture and dispatch checks still belong
 		// to preparation. An interrupting steer must not discard this prompt.
@@ -489,7 +496,7 @@ func (c *conversationChat) runAgent(ctx context.Context, prep conversationTurnPr
 			if err != nil {
 				return nil, nil, err
 			}
-			report, err := s.env.ResumeTurn(ctx, conversationrecords.BindingFor(prep.row), a, prep.resumeID, prep.execution, c.onAcp)
+			report, err := s.env.ResumeTurn(ctx, conversationrecords.BindingFor(prep.row), a, prep.resumeID, prep.execution, event)
 			if report == nil {
 				return nil, nil, err
 			}
@@ -497,9 +504,9 @@ func (c *conversationChat) runAgent(ctx context.Context, prep conversationTurnPr
 			s.usage.Report(ctx, *report)
 			return report.Usage, report.ByModel, err
 		}
-		return s.backend.Run(ctx, id, prep.row, prompt, images, prep.execution, c.onAcp)
+		return s.backend.Run(ctx, id, prep.row, prompt, images, prep.execution, event)
 	}
-	return conversationops.RunAgent(ctx, prep.sandboxID, in, conversationops.AgentSteps{
+	out := conversationops.RunAgent(ctx, prep.sandboxID, in, conversationops.AgentSteps{
 		Chat: chat,
 		DrainReply: func() (string, []json.RawMessage) {
 			c.mu.Lock()
@@ -510,4 +517,6 @@ func (c *conversationChat) runAgent(ctx context.Context, prep conversationTurnPr
 		},
 		FailureText: func(err error) string { return agentloopmsg.StoredFailureText(i18n.EN, err) },
 	})
+	actions.reconcile(ctx, prep, &out)
+	return out
 }

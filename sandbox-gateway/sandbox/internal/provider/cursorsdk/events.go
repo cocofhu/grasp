@@ -88,6 +88,9 @@ func (s *session) onUpdate(u update) {
 			s.openToolLocked(u.CallID)
 			title, input := toolTitleInput(u.ToolCall)
 			out = map[string]any{"sessionUpdate": "tool_call", "toolCallId": u.CallID, "title": title, "status": "in_progress"}
+			if u.ToolCall.Type == "mcp" {
+				provider.MarkDispatch(out, u.ToolCall.mcpArgs().ToolName)
+			}
 			if len(input) > 0 && string(input) != "null" && string(input) != "{}" {
 				out["rawInput"] = input
 			}
@@ -101,6 +104,9 @@ func (s *session) onUpdate(u update) {
 				status = "failed"
 			}
 			out = map[string]any{"sessionUpdate": "tool_call_update", "toolCallId": u.CallID, "status": status}
+			if u.ToolCall.Type == "mcp" && provider.ExternalAction(u.ToolCall.mcpArgs().ToolName) != "" && u.ToolCall.Result != nil && u.ToolCall.Result.Status == "success" {
+				out["rawOutput"] = u.ToolCall.Result.Value
+			}
 			if ms := toolDuration(u.ToolCall); ms > 0 {
 				out["durationMs"] = ms
 			}
@@ -115,15 +121,22 @@ func (s *session) onUpdate(u update) {
 	}
 }
 
+type mcpArguments struct {
+	ToolName string          `json:"toolName"`
+	Args     json.RawMessage `json:"args"`
+}
+
+func (c *toolCall) mcpArgs() mcpArguments {
+	var args mcpArguments
+	_ = json.Unmarshal(c.Args, &args)
+	return args
+}
+
 // toolTitleInput names a tool call and the arguments worth showing; MCP
 // calls show the server tool and its own arguments.
 func toolTitleInput(c *toolCall) (string, json.RawMessage) {
 	if c.Type == "mcp" {
-		var a struct {
-			ToolName string          `json:"toolName"`
-			Args     json.RawMessage `json:"args"`
-		}
-		_ = json.Unmarshal(c.Args, &a)
+		a := c.mcpArgs()
 		if a.ToolName == "" {
 			a.ToolName = "mcp"
 		}

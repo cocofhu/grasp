@@ -35,6 +35,7 @@ import ChatComposer from '../chat/ChatComposer.vue'
 import ContextCommandNotice from '../chat/ContextCommandNotice.vue'
 import { useChatComposerDraft } from '../../lib/chat/useChatComposerDraft'
 import ChatMessageRail from '../chat/ChatMessageRail.vue'
+import ActionReviewPanel from './ActionReviewPanel.vue'
 import PendingSendQueuePanel, { type PendingQueueRow } from './PendingSendQueuePanel.vue'
 import ConversationStartupCard from './ConversationStartupCard.vue'
 import ConversationLimitModal from './ConversationLimitModal.vue'
@@ -72,7 +73,7 @@ const store = useConversations()
 const toast = useToast()
 const chat = useConversationChat(toRef(props, 'sessionId'), props.embedded)
 const { historyState, historySyncFailed } = chat
-const { session, turns, queued, displayQueued, busy, phase, link, loading, loadError, actionError, status, closed, canSend, sandboxPaused, sandboxWaking, currentModelId, currentReasoningEffort, currentServiceTier, modelChangePending, setCurrentModel, setCurrentReasoningEffort, setCurrentServiceTier, hasOlder, loadingOlder } = chat
+const { actionReview, decidingReview, session, turns, queued, displayQueued, busy, phase, link, loading, loadError, actionError, status, closed, canSend, sandboxPaused, sandboxWaking, currentModelId, currentReasoningEffort, currentServiceTier, modelChangePending, setCurrentModel, setCurrentReasoningEffort, setCurrentServiceTier, hasOlder, loadingOlder } = chat
 const historyOnly = computed(() => !!session.value?.workspaceDeleted)
 const concurrentEdits = computed(() => {
   const current = session.value
@@ -861,6 +862,7 @@ const featurePlugins = getFeatures()
         <div class="chat-pane-column">
           <PendingSendQueuePanel
             :items="queueRows"
+            :readonly="!!actionReview"
             panel-test-id="conversation-queue-panel"
             :steerable="steerable && !steerPending"
             :steer-pending="steerPending"
@@ -880,7 +882,13 @@ const featurePlugins = getFeatures()
       </div>
 
       <!-- composer / closed bar -->
-      <div v-if="closed || closing || historyOnly" class="chat-pane-composer py-3" data-testid="conversation-closed-bar">
+      <div v-if="actionReview && !historyOnly" class="chat-pane-composer shrink-0 py-3">
+        <div class="chat-pane-column">
+          <p v-if="actionError" class="conversation-error-text mb-2 text-[12px] text-err" role="alert">{{ actionError }}</p>
+          <ActionReviewPanel :review="actionReview" :deciding="decidingReview" @decide="chat.decideReview" />
+        </div>
+      </div>
+      <div v-else-if="closed || closing || historyOnly" class="chat-pane-composer py-3" data-testid="conversation-closed-bar">
         <p v-if="actionError" class="chat-pane-column conversation-error-text mb-2 text-[12px] text-err" role="alert">{{ actionError }}</p>
         <div class="chat-pane-column conversation-closed">
           <Icon :name="closing ? 'spinner' : 'lock'" :size="15" class="mt-0.5 shrink-0 text-txt3" />

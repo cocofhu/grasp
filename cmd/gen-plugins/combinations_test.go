@@ -84,6 +84,10 @@ func checkOptionalBindings(t *testing.T, root string, profile product) {
 		t.Errorf("expected Redis registration and wakeups present=%t", redis)
 	}
 
+	if strings.Contains(read("internal/plugintest/registry_gen.go"), "pluginRedis.New") != redis {
+		t.Errorf("expected test wakeups present=%t", redis)
+	}
+
 	mounts := read("plugins/http/router/mounts_gen.go")
 	tools := read("plugins/mcp/host/tools_gen.go")
 	for _, name := range []string{"artifact", "reference", "workspace-changes", "ssh-gateway", "desktop-browser", "page-harness", "web"} {

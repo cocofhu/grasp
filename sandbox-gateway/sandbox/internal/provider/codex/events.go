@@ -306,6 +306,9 @@ func (s *session) itemStarted(item threadItem) {
 		return
 	}
 	update := map[string]any{"sessionUpdate": "tool_call", "toolCallId": item.ID, "title": toolTitle(item), "status": "in_progress"}
+	if item.Type == "mcpToolCall" {
+		provider.MarkDispatch(update, item.Tool)
+	}
 	if input := toolInput(item); input != nil {
 		update["rawInput"] = input
 	}
@@ -328,6 +331,15 @@ func (s *session) itemCompleted(item threadItem, streamed bool) {
 			return
 		}
 		update := map[string]any{"sessionUpdate": "tool_call_update", "toolCallId": item.ID, "status": toolStatus(item.Status)}
+		if item.Type == "mcpToolCall" && provider.ExternalAction(item.Tool) != "" && item.Error == nil && len(item.Result) > 0 && string(item.Result) != "null" {
+			var reply struct {
+				IsError bool `json:"isError"`
+			}
+			if json.Unmarshal(item.Result, &reply) == nil && reply.IsError {
+				update["status"] = "failed"
+			}
+			update["rawOutput"] = item.Result
+		}
 		if text := toolOutput(item); text != "" {
 			update["content"] = []any{map[string]any{"type": "content", "content": map[string]any{"type": "text", "text": text}}}
 		}
