@@ -148,6 +148,7 @@ type Sandbox struct {
 	Executor       CommandExecutor `json:"-"`
 	worktreeLease  *worktreeLease
 	runtimeBinding string
+	restoreWriter  string
 	ID             string // gateway sandbox id (authoritative handle)
 	Image          string // gateway-reported image of the existing container
 	MemoryMB       int64  // gateway-resolved memory limit; 0 when not reported

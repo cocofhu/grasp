@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"sync"
 
 	"sandbox-gateway/internal/driver"
 
@@ -364,4 +365,113 @@ func usesRuntimeSecret(containers []corev1.Container, name, image string) bool {
 		return true
 	}
 	return false
+}
+
+type runnerInventoryKey struct{}
+
+type runnerInventory struct {
+	namespace func() (string, error)
+	pods      func() (*corev1.PodList, error)
+}
+
+// WithRunnerInventory shares the namespace and all PVC consumers across
+// this list, including Pods without sandbox labels. Named objects stay fresh.
+func (d *Driver) WithRunnerInventory(ctx context.Context) context.Context {
+	return context.WithValue(ctx, runnerInventoryKey{}, runnerInventory{
+		namespace: sync.OnceValues(func() (string, error) { return d.NamespaceUID(ctx) }),
+		pods: sync.OnceValues(func() (*corev1.PodList, error) {
+			return d.cs.CoreV1().Pods(d.opts.Namespace).List(ctx, metav1.ListOptions{})
+		}),
+	})
+}
+
+// VerifyRunner checks the live allocation after the creation journal has
+// settled. A ready Deployment can still have a terminating predecessor.
+func (d *Driver) VerifyRunner(ctx context.Context, spec driver.Spec) bool {
+	return d.verifyRunner(ctx, spec, "")
+}
+
+// Registration and stream admission have checked all consumers of the PVC.
+// Limit subsequent command checks to Pods of this sandbox.
+func (d *Driver) VerifyRunnerCommand(ctx context.Context, spec driver.Spec) bool {
+	return d.verifyRunner(ctx, spec, labels.Set(d.selector(spec.ID)).String())
+}
+
+func (d *Driver) verifyRunner(ctx context.Context, spec driver.Spec, selector string) bool {
+	objects, err := d.replacementObjects(ctx, spec.ID)
+	if err != nil {
+		return false
+	}
+	dep, _ := objects[""].(*appsv1.Deployment)
+	secret, _ := objects[secretResource].(*corev1.Secret)
+	pvc, _ := objects[volumeResource].(*corev1.PersistentVolumeClaim)
+	if dep == nil || dep.UID == "" || secret == nil || secret.UID == "" || pvc == nil || pvc.UID == "" {
+		return false
+	}
+	if !d.matchesRuntimeSecret(spec, secret) || dep.Generation == 0 {
+		return false
+	}
+	if dep.DeletionTimestamp != nil || dep.Spec.Replicas == nil || *dep.Spec.Replicas != 1 ||
+		dep.Status.ObservedGeneration < dep.Generation || dep.Status.Replicas != 1 ||
+		dep.Status.UpdatedReplicas != 1 || dep.Status.ReadyReplicas != 1 ||
+		!d.matchesRunnerPod(spec, &dep.Spec.Template.Spec) {
+		return false
+	}
+	if pvc.DeletionTimestamp != nil || pvc.Status.Phase != corev1.ClaimBound || pvc.Spec.VolumeName == "" ||
+		pvc.Status.Capacity.Storage().Value() < d.resolveResources(spec.Resources).DiskGi<<30 ||
+		!slices.Contains(pvc.Spec.AccessModes, corev1.ReadWriteOnce) {
+		return false
+	}
+	pods, err := d.activeWorkspacePods(ctx, spec.ID, selector)
+	if err != nil || len(pods) != 1 || ctx.Err() != nil {
+		return false
+	}
+	pod := pods[0]
+	return d.owns(pod, spec.ID) && pod.UID != "" && pod.DeletionTimestamp == nil && pod.Status.Phase == corev1.PodRunning &&
+		slices.ContainsFunc(pod.Status.Conditions, func(c corev1.PodCondition) bool {
+			return c.Type == corev1.PodReady && c.Status == corev1.ConditionTrue
+		}) && d.matchesRunnerPod(spec, &pod.Spec)
+}
+
+// EnvFrom is resolved at Pod startup. The immutable allocation pin must
+// agree with the saved Runner key independently of today's Secret contents.
+func (d *Driver) matchesRunnerPod(spec driver.Spec, pod *corev1.PodSpec) bool {
+	if len(pod.Containers) != 1 || !usesRuntimeSecret(pod.Containers, d.secretName(spec.ID), spec.Image) {
+		return false
+	}
+	c := &pod.Containers[0]
+	want, limits := d.runtimeResources(d.resolveResources(spec.Resources)).Limits, c.Resources.Limits
+	if limits.Cpu().Cmp(*want.Cpu()) != 0 || limits.Memory().Cmp(*want.Memory()) != 0 || !pinsLaunch(c.Env, spec) {
+		return false
+	}
+	return slices.ContainsFunc(pod.Volumes, func(v corev1.Volume) bool {
+		claim := v.PersistentVolumeClaim
+		return v.Name == "data" && claim != nil && !claim.ReadOnly && claim.ClaimName == d.pvcName(spec.ID)
+	}) && slices.ContainsFunc(c.VolumeMounts, func(m corev1.VolumeMount) bool {
+		return m.Name == "data" && !m.ReadOnly && m.MountPath == spec.WorkspaceDir && m.SubPath == "workspace" && m.SubPathExpr == ""
+	})
+}
+
+func pinsLaunch(env []corev1.EnvVar, spec driver.Spec) bool {
+	key := spec.Env[link.RunnerKeyEnv]
+	if key == "" || spec.Env[link.GenerationEnv] == "" || spec.WorkspaceDir == "" {
+		return false
+	}
+	allocation := bootAllocation(key)
+	var pinned, workspace bool
+	for _, v := range env {
+		switch v.Name {
+		case allocation.Name:
+			if pinned || v != allocation {
+				return false
+			}
+			pinned = true
+		case "WORKSPACE_DIR":
+			if workspace || v.Value != spec.WorkspaceDir || v.ValueFrom != nil {
+				return false
+			}
+			workspace = true
+		}
+	}
+	return pinned && workspace
 }

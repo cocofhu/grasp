@@ -16,9 +16,10 @@ import (
 	"sandbox-gateway/internal/models"
 	"sandbox-gateway/internal/store"
 
-	"github.com/cocofhu/grasp/link"
 	"github.com/google/uuid"
 	"github.com/rs/zerolog/log"
+
+	"github.com/cocofhu/grasp/link"
 )
 
 func (s *SandboxService) acquire(ctx context.Context, id string, wait bool) (*cluster.Guard, error) {
@@ -464,6 +465,26 @@ func applyColdRestoreOptions(spec *driver.Spec, opts driver.StartOptions) error 
 	return nil
 }
 
+// A delayed request must still target the launch observed before Server
+// prepared the restore inputs. Check it under the lifecycle guard.
+func (s *SandboxService) checkedStartSpec(ctx context.Context, sb *models.Sandbox, observed string) (driver.Spec, error) {
+	spec, err := s.specForStart(sb)
+	if err != nil {
+		return driver.Spec{}, err
+	}
+	if err := s.verifyTarget(ctx); err != nil {
+		return driver.Spec{}, err
+	}
+	if spec.ReinstallID != "" {
+		return driver.Spec{}, errUnconfirmedReinstall
+	}
+	projectRestore := sb.WorkloadReleased && spec.Env["GRASP_PROJECT_RUNTIME"] == "1"
+	if (observed != "" || projectRestore) && observed != binding(spec.Env) {
+		return driver.Spec{}, errors.New("stale restore launch")
+	}
+	return spec, nil
+}
+
 // StartPrepared resumes a snapshot or recreates a released workload from the
 // persisted specification. Grasp restores files before admitting new work.
 func (s *SandboxService) StartPrepared(ctx context.Context, id string, opts driver.StartOptions) error {
@@ -485,18 +506,15 @@ func (s *SandboxService) StartPrepared(ctx context.Context, id string, opts driv
 	if sb.Status == models.StatusDeleting || sb.Status == models.StatusStopping {
 		return fmt.Errorf("sandbox cleanup is in progress")
 	}
-	if sb.Status == models.StatusPulling || (sb.Status == models.StatusCreating && !sb.WorkloadReleased) {
+	if sb.Status == models.StatusCreating && !sb.WorkloadReleased {
+		return s.retrySnapshot(ctx, sb)
+	}
+	if sb.Status == models.StatusPulling {
 		return nil
 	}
-	spec, err := s.specForStart(sb)
+	spec, err := s.checkedStartSpec(ctx, sb, opts.RuntimeBinding)
 	if err != nil {
 		return err
-	}
-	if err := s.verifyTarget(ctx); err != nil {
-		return err
-	}
-	if spec.ReinstallID != "" {
-		return errUnconfirmedReinstall
 	}
 	if sb.Status == models.StatusCreating && spec.PendingResource == "" {
 		return nil
@@ -524,11 +542,12 @@ func (s *SandboxService) StartPrepared(ctx context.Context, id string, opts driv
 		return nil
 	}
 	observeOnly := state == driver.StatusPending || state == driver.StatusRunning
+	start := s.drv.Start
 	switch {
 	case state == driver.StatusPending && sb.Status == models.StatusRunning:
 		err = saveLaunch(sb, savedSpec{Spec: spec, ReadinessBinding: binding(spec.Env)})
 	case !observeOnly:
-		err = s.prepareRetained(ctx, sb, spec, opts)
+		start, err = s.prepareStart(ctx, sb, spec, opts)
 	}
 	if err != nil {
 		return err
@@ -542,7 +561,7 @@ func (s *SandboxService) StartPrepared(ctx context.Context, id string, opts driv
 		return err
 	}
 	if !observeOnly {
-		if err := s.drv.Start(ctx, id); err != nil {
+		if err := start(ctx, id); err != nil {
 			s.reconcileRetained(guard.Lifetime, attempt, sb)
 			return err
 		}
@@ -677,6 +696,79 @@ func (s *SandboxService) reconcileRetained(life context.Context, attempt *provis
 	}
 }
 
+// A failed credential write can leave the new VM and its durable restore
+// intent present. Resume just that operation with the already committed key.
+// The lifecycle guard rules out a concurrent initial start.
+func (s *SandboxService) retrySnapshot(ctx context.Context, sb *models.Sandbox) error {
+	snapshots, ok := s.drv.(driver.SnapshotRestorer)
+	if !ok || pendingReinstall(sb) {
+		return nil
+	}
+	if err := s.verifyTarget(ctx); err != nil {
+		return err
+	}
+	replace, err := snapshots.SnapshotReplacement(ctx, sb.ID)
+	if err != nil || !replace {
+		return err
+	}
+	spec, err := s.specForStart(sb)
+	if err != nil {
+		return err
+	}
+	if err := snapshots.StartSnapshot(ctx, spec); err != nil {
+		return err
+	}
+	if !s.drv.VerifyRunner(ctx, spec) {
+		return ErrRestorePending
+	}
+	return s.store.FinishRuntimeRecovery(ctx, sb, models.StatusRunning, "")
+}
+
+// A native pause resumes the same process. A memory checkpoint restored
+// into a different VM carries the old environment and needs a fresh identity
+// before it can connect. Commit it before dispatch just like a file restore.
+func (s *SandboxService) prepareStart(ctx context.Context, sb *models.Sandbox, spec driver.Spec, opts driver.StartOptions) (func(context.Context, string) error, error) {
+	if snapshots, ok := s.drv.(driver.SnapshotRestorer); ok {
+		replace, err := snapshots.SnapshotReplacement(ctx, sb.ID)
+		if err != nil {
+			return nil, err
+		}
+		if replace {
+			if err := s.prepareSnapshot(sb, &spec); err != nil {
+				return nil, err
+			}
+			return func(ctx context.Context, _ string) error {
+				return snapshots.StartSnapshot(ctx, spec)
+			}, nil
+		}
+	}
+	return s.drv.Start, s.prepareRetained(ctx, sb, spec, opts)
+}
+
+func (s *SandboxService) prepareSnapshot(sb *models.Sandbox, spec *driver.Spec) error {
+	var grant bootGrant
+	if spec.Bootstrap != "" {
+		var err error
+		grant, err = s.cfg.Pool.unsealBoot(*spec)
+		if err != nil {
+			return err
+		}
+	}
+	requireWorkspaceRestore(spec)
+	// A restored process keeps its original registration URL and trust roots.
+	s.cfg.Pool.rotateIdentity(sb.ID, spec.Env)
+	delete(spec.Env, "GRASP_RUNTIME_URL")
+	delete(spec.Env, "SANDBOX_INJECT_HEADERS")
+	if spec.Bootstrap != "" {
+		grant.Generation = spec.Env[link.GenerationEnv]
+		if err := s.cfg.Pool.sealBoot(spec, grant); err != nil {
+			return err
+		}
+	}
+	sb.SetEnv(spec.Env)
+	return saveSpec(sb, *spec)
+}
+
 // Keep retained workspaces in place. Snapshot drivers resume a live process
 // and only need to retire the old ticket. Other drivers boot a new process.
 func (s *SandboxService) prepareRetained(ctx context.Context, sb *models.Sandbox, spec driver.Spec, opts driver.StartOptions) error {
@@ -744,8 +836,12 @@ func (s *SandboxService) startCold(guard *cluster.Guard, sb *models.Sandbox, spe
 	if requireExisting && repair == nil {
 		return errUnconfirmedCreate
 	}
+	requireWorkspaceRestore(&spec)
 	if err := applyColdRestoreOptions(&spec, opts); err != nil {
 		return err
+	}
+	if spec.RestoreWriter != "" && spec.Env["GRASP_PROJECT_RUNTIME"] != "1" {
+		return ErrRestoreInputs
 	}
 	if err := s.cfg.Pool.attach(sb.ID, spec.Env, spec.Labels); err != nil {
 		return err
@@ -844,6 +940,7 @@ func (s *SandboxService) recreate(life context.Context, id string, repair *drive
 	}
 	if spec.CreateID != "" {
 		spec.Env, spec.Config, spec.Bootstrap = next.Env, next.Config, next.Bootstrap
+		spec.RestoreWriter = next.RestoreWriter
 		sb.SetEnv(spec.Env)
 	}
 	h, err := s.dispatchCreate(ctx, sb, &spec)

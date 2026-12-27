@@ -1,6 +1,7 @@
 package kubernetes
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"errors"
@@ -26,6 +27,8 @@ import (
 	"k8s.io/client-go/metadata"
 	"k8s.io/client-go/rest"
 	"k8s.io/client-go/tools/clientcmd"
+
+	"github.com/cocofhu/grasp/link"
 )
 
 const (
@@ -166,6 +169,9 @@ func (d *Driver) Target() driver.Target {
 }
 
 func (d *Driver) NamespaceUID(ctx context.Context) (string, error) {
+	if list, ok := ctx.Value(runnerInventoryKey{}).(runnerInventory); ok {
+		return list.namespace()
+	}
 	bounded, cancel := context.WithTimeout(ctx, 8*time.Second)
 	defer cancel()
 	ns, err := d.cs.CoreV1().Namespaces().Get(bounded, d.opts.Namespace, metav1.GetOptions{})
@@ -535,19 +541,12 @@ func (d *Driver) ensurePVC(ctx context.Context, spec driver.Spec, diskGi int64, 
 	return writeResult(spec, volumeResource, err)
 }
 
-func (d *Driver) ensureDeployment(ctx context.Context, spec driver.Spec, resLimits driver.Resources) error {
-	if err := d.checkBoundNamespace(ctx); err != nil {
-		return err
-	}
-	id := spec.ID
-	name := d.resourceName(id)
-	labels := d.selector(id)
-
+func (d *Driver) runtimeResources(resLimits driver.Resources) corev1.ResourceRequirements {
 	cpuLimit := resource.MustParse(fmt.Sprintf("%.2f", resLimits.CPUCores))
 	cpuReq := resource.MustParse(fmt.Sprintf("%.2f", d.cpuRequest(resLimits.CPUCores)))
 	memLimit := resource.MustParse(fmt.Sprintf("%dMi", resLimits.MemoryMB))
 	memReq := resource.MustParse(fmt.Sprintf("%dMi", d.memoryRequest(resLimits.MemoryMB)))
-	res := corev1.ResourceRequirements{
+	return corev1.ResourceRequirements{
 		Limits: corev1.ResourceList{
 			corev1.ResourceCPU:    cpuLimit,
 			corev1.ResourceMemory: memLimit,
@@ -557,7 +556,17 @@ func (d *Driver) ensureDeployment(ctx context.Context, spec driver.Spec, resLimi
 			corev1.ResourceMemory: memReq,
 		},
 	}
+}
 
+func (d *Driver) ensureDeployment(ctx context.Context, spec driver.Spec, resLimits driver.Resources) error {
+	if err := d.checkBoundNamespace(ctx); err != nil {
+		return err
+	}
+	id := spec.ID
+	name := d.resourceName(id)
+	labels := d.selector(id)
+
+	res := d.runtimeResources(resLimits)
 	replicas := int32(1)
 	privileged := true
 	container := corev1.Container{
@@ -571,7 +580,7 @@ func (d *Driver) ensureDeployment(ctx context.Context, spec driver.Spec, resLimi
 		// /tmp must sit on the PVC: the container rootfs is often overlay with
 		// multi-hundred-ms fsync, which makes sqlite/go test / mktemp workloads crawl.
 		VolumeMounts: []corev1.VolumeMount{
-			{Name: "data", MountPath: "/root/workspace", SubPath: "workspace"},
+			{Name: "data", MountPath: cmp.Or(spec.WorkspaceDir, "/root/workspace"), SubPath: "workspace"},
 			{Name: "data", MountPath: "/root/.cache", SubPath: "cache"},
 			{Name: "data", MountPath: "/root/.npm", SubPath: "npm"},
 			{Name: "data", MountPath: "/root/.m2", SubPath: "m2"},
@@ -583,8 +592,8 @@ func (d *Driver) ensureDeployment(ctx context.Context, spec driver.Spec, resLimi
 	}
 	// Pin the allocation outside the mutable Secret. A late Deployment
 	// must not bootstrap using a newer allocation's replacement Secret.
-	if key := spec.Env["GRASP_RUNNER_KEY"]; key != "" {
-		container.Env = append(container.Env, corev1.EnvVar{Name: "GRASP_BOOT_ALLOCATION", Value: fmt.Sprintf("%x", sha256.Sum256([]byte(key)))})
+	if key := spec.Env[link.RunnerKeyEnv]; key != "" {
+		container.Env = append(container.Env, bootAllocation(key))
 	}
 	if spec.WorkspaceDir != "" {
 		container.Env = append(container.Env, corev1.EnvVar{Name: "WORKSPACE_DIR", Value: spec.WorkspaceDir})
@@ -617,6 +626,10 @@ func (d *Driver) ensureDeployment(ctx context.Context, spec driver.Spec, resLimi
 		_, err = d.cs.AppsV1().Deployments(d.opts.Namespace).Update(ctx, dep, metav1.UpdateOptions{})
 	}
 	return writeResult(spec, "", err)
+}
+
+func bootAllocation(key string) corev1.EnvVar {
+	return corev1.EnvVar{Name: "GRASP_BOOT_ALLOCATION", Value: fmt.Sprintf("%x", sha256.Sum256([]byte(key)))}
 }
 
 func (d *Driver) Start(ctx context.Context, id string) error {

@@ -18,6 +18,11 @@ None.
 
 [Pool configuration](gateway_connections.go) binds each stable ID to its HTTP(S) origin, trust roots and bearer credential. The project service supplies an authorized pool for new allocations. Only an unspecified choice uses the default. The client resolves the saved pool-qualified ID on every lookup and resume, even if two providers return the same native ID. [Service adapters](services.go) require the current launch and the owning Gateway's online report. Each named connection uses a private HTTP upgrade and the same pool's credential. The Gateway alone maintains the Runner session.
 
+[Workspace recovery](workspace_writer.go) binds a private SSH listener to the
+current launch and the database writer's lifetime. Server verifies the saved
+paths and the guest root, then consumes the writer before attaching ordinary
+services to that launch. A changed launch aborts the handoff.
+
 [Inventory](inventory.go) separates a missing sandbox from an unavailable pool. Read-only requests observe the current Runtime binding without creating listeners. A full inventory can retire a disconnected binding missing from that pool if the listener still matches the one observed before the request. Filtered responses, failed queries and disconnects alone cannot retire a binding.
 
 [Input publication](project_inputs.go) submits a complete launch to the [shared bundle store](../records/api/storage/bundles.go). The [private reader](inject_bundle.go) serves GET and HEAD to Gateways on a separate listener after checking owner, grant and digest. Guests receive a separate ticket for one pool, instance, allocation and immutable manifest. The pool resolves each file through its configured reader origin. Losing the writer before sending a [resume request](resume.go) revokes that launch's grant. If a create or resume reply is lost, the guest can still fetch the original inputs until expiry. [Repository inputs](repository_env.go) prepare the checkout environment independently of connection management.

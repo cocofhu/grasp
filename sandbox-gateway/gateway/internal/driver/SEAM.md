@@ -16,6 +16,22 @@ The gateway provisions sandboxes, controls their lifecycle, and obtains their cl
 
 The gateway config selects `docker`, `kubernetes`, or `e2b` using `driver` or `SBGW_DRIVER`. Service tests construct the fake in their fixture.
 
+`VerifyRunner` checks the actual allocation and workspace before registration
+and service admission. A missing, ambiguous or unavailable provider resource
+fails verification. Established Sessions repeat the check before new
+commands. Kubernetes implements `RunnerCommandVerifier` to limit those Pod
+queries to the sandbox labels. Registration and new streams still check
+every active consumer of the PVC, including Pods without those labels.
+
+For online status, the gateway checks Redis for a route matching the saved
+launch before reading provider resources. Kubernetes implements
+`RunnerInventory` to read the namespace UID and Pod list at most once per
+list request. Each allocation still gets its own Deployment, Secret and PVC
+checks. Detail and admission checks use fresh observations.
+
+`SnapshotRestorer` distinguishes a replacement VM from
+native pause so Gateway can persist fresh credentials before dispatch.
+
 ## Contract tests
 
 Each provider's `TestDriverContract` calls [RunContractTests](testdata/drivertest/contract.go) from its test files. The suite checks missing status and inventory, create and get identity, the address for a selected port, a confirmed stop, and restart. It also checks missing status and inventory after each successful destroy, including a repeated destroy.

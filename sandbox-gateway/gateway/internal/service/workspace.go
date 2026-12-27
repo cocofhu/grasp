@@ -1,0 +1,70 @@
+package service
+
+import (
+	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+
+	"sandbox-gateway/internal/driver"
+)
+
+// Only project workloads have a Server-managed checkout. Initial creation
+// and a transport reconnect must not interrupt shared project access.
+func requireWorkspaceRestore(spec *driver.Spec) {
+	if spec.Env["GRASP_PROJECT_RUNTIME"] == "1" {
+		spec.RestoreWriter = rand.Text()
+	}
+}
+
+// Expose the revision to the control plane, never the writer in inventory.
+func WorkspaceRevision(writer string) string {
+	sum := sha256.Sum256([]byte(writer))
+	return hex.EncodeToString(sum[:])
+}
+
+// A new database lease takes over an interrupted restore by exchanging the
+// observed revision for a new SSH-only writer. A delayed exchange cannot
+// displace its successor. Commit consumes that writer after validation.
+func (s *SandboxService) WorkspaceRestore(ctx context.Context, id, launch, root, revision, writer string) (string, error) {
+	guard, err := s.acquire(ctx, id, true)
+	if err != nil {
+		return "", err
+	}
+	defer guard.Release()
+	ctx = guard.Context
+	sb, err := s.store.Get(ctx, id)
+	if err != nil {
+		return "", err
+	}
+	spec, err := s.specForStart(sb)
+	if err != nil || spec.RestoreWriter == "" || spec.WorkspaceDir != root || binding(spec.Env) != launch ||
+		!s.RunnerOnline(ctx, id, spec.RestoreWriter) {
+		return "", errors.New("workspace restore is no longer current")
+	}
+	if err := exchangeWorkspaceWriter(&spec, revision, writer); err != nil {
+		return "", err
+	}
+	if err := saveSpec(sb, spec); err != nil {
+		return "", err
+	}
+	if err := s.store.Save(ctx, sb); err != nil {
+		return "", err
+	}
+	return spec.RestoreWriter, nil
+}
+
+func exchangeWorkspaceWriter(spec *driver.Spec, revision, writer string) error {
+	switch {
+	case spec.RestoreWriter == "":
+		return errors.New("workspace restore already confirmed")
+	case writer == "" && revision == WorkspaceRevision(spec.RestoreWriter):
+		spec.RestoreWriter = rand.Text()
+	case revision == "" && writer == spec.RestoreWriter:
+		spec.RestoreWriter = ""
+	default:
+		return errors.New("workspace writer changed")
+	}
+	return nil
+}

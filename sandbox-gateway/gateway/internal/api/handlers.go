@@ -9,6 +9,8 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"sync"
+	"time"
 
 	"sandbox-gateway/internal/config"
 	"sandbox-gateway/internal/driver"
@@ -24,13 +26,15 @@ import (
 
 // Handler holds dependencies for the control-plane HTTP handlers.
 type Handler struct {
-	svc      *service.SandboxService
-	profiles map[string]config.ProfileConfig
+	svc            *service.SandboxService
+	profiles       map[string]config.ProfileConfig
+	inventorySlots chan struct{}
 }
 
 // NewHandler builds a Handler.
 func NewHandler(svc *service.SandboxService) *Handler {
-	return &Handler{svc: svc}
+	// Share the foreground provider budget across concurrent inventories.
+	return &Handler{svc: svc, inventorySlots: make(chan struct{}, 4)}
 }
 
 // createSandboxBody is the POST /sandboxes body.
@@ -65,19 +69,20 @@ type configInject struct {
 
 // sandboxDTO is the API representation of a sandbox.
 type sandboxDTO struct {
-	WorkloadReleased bool              `json:"workloadReleased"`
-	RunnerOnline     bool              `json:"runnerOnline"`
-	RuntimeBinding   string            `json:"runtimeBinding,omitempty"`
-	ID               string            `json:"id"`
-	Name             string            `json:"name"`
-	Status           string            `json:"status"`
-	Image            string            `json:"image"`
-	Namespace        string            `json:"namespace,omitempty"`
-	Error            string            `json:"error,omitempty"`
-	Labels           map[string]string `json:"labels,omitempty"`
-	Resources        *resourceDTO      `json:"resources,omitempty"`
-	EnvKeys          []string          `json:"envKeys"`
-	WorkspaceDir     string            `json:"workspaceDir"`
+	WorkspaceRevision string            `json:"workspaceRevision,omitempty"`
+	WorkloadReleased  bool              `json:"workloadReleased"`
+	RunnerOnline      bool              `json:"runnerOnline"`
+	RuntimeBinding    string            `json:"runtimeBinding,omitempty"`
+	ID                string            `json:"id"`
+	Name              string            `json:"name"`
+	Status            string            `json:"status"`
+	Image             string            `json:"image"`
+	Namespace         string            `json:"namespace,omitempty"`
+	Error             string            `json:"error,omitempty"`
+	Labels            map[string]string `json:"labels,omitempty"`
+	Resources         *resourceDTO      `json:"resources,omitempty"`
+	EnvKeys           []string          `json:"envKeys"`
+	WorkspaceDir      string            `json:"workspaceDir"`
 }
 
 type resourceDTO struct {
@@ -87,7 +92,7 @@ type resourceDTO struct {
 }
 
 // toDTO renders a Sandbox with an allocation binding.
-func (h *Handler) toDTO(ctx context.Context, sb *models.Sandbox) (sandboxDTO, error) {
+func toDTO(sb *models.Sandbox, online func(*models.Sandbox, string) bool) (sandboxDTO, error) {
 	metadata, err := service.SavedMetadata(sb)
 	if err != nil {
 		return sandboxDTO{}, err
@@ -95,16 +100,23 @@ func (h *Handler) toDTO(ctx context.Context, sb *models.Sandbox) (sandboxDTO, er
 	dto := sandboxDTO{
 		WorkloadReleased: sb.WorkloadReleased,
 		RuntimeBinding:   metadata.RuntimeBinding,
-		RunnerOnline:     sb.Status == models.StatusRunning && !sb.WorkloadReleased && h.svc.RunnerOnline(ctx, sb.ID, metadata.RuntimeBinding),
-		ID:               sb.ID,
-		Name:             sb.Name,
-		Status:           sb.Status,
-		Image:            sb.Image,
-		Namespace:        sb.Namespace,
-		Error:            sb.Error,
-		Labels:           metadata.Labels,
-		EnvKeys:          metadata.EnvKeys,
-		WorkspaceDir:     metadata.WorkspaceDir,
+
+		ID:           sb.ID,
+		Name:         sb.Name,
+		Status:       sb.Status,
+		Image:        sb.Image,
+		Namespace:    sb.Namespace,
+		Error:        sb.Error,
+		Labels:       metadata.Labels,
+		EnvKeys:      metadata.EnvKeys,
+		WorkspaceDir: metadata.WorkspaceDir,
+	}
+	if sb.Status == models.StatusRunning && !sb.WorkloadReleased {
+		if metadata.RestoreWriter == "" {
+			dto.RunnerOnline = online(sb, metadata.RuntimeBinding)
+		} else if online(sb, metadata.RestoreWriter) {
+			dto.WorkspaceRevision = service.WorkspaceRevision(metadata.RestoreWriter)
+		}
 	}
 	if sb.CPUCores > 0 || sb.MemoryMB > 0 || sb.DiskGi > 0 {
 		dto.Resources = &resourceDTO{
@@ -117,7 +129,9 @@ func (h *Handler) toDTO(ctx context.Context, sb *models.Sandbox) (sandboxDTO, er
 }
 
 func (h *Handler) writeSandbox(c *gin.Context, status int, sb *models.Sandbox) {
-	dto, err := h.toDTO(c.Request.Context(), sb)
+	dto, err := toDTO(sb, func(row *models.Sandbox, token string) bool {
+		return h.svc.RunnerOnline(c.Request.Context(), row.ID, token)
+	})
 	if err != nil {
 		h.notFoundOr500(c, err)
 		return
@@ -243,14 +257,35 @@ func (h *Handler) List(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 		return
 	}
-	out := make([]sandboxDTO, 0, len(items))
+	ctx, cancel := context.WithTimeout(c.Request.Context(), 5*time.Second)
+	defer cancel()
+	online := h.svc.InventoryObserver(ctx)
+	out := make([]sandboxDTO, len(items))
+	errs := make([]error, len(items))
+	var group sync.WaitGroup
 	for i := range items {
-		dto, err := h.toDTO(c.Request.Context(), &items[i])
+		select {
+		case h.inventorySlots <- struct{}{}:
+		case <-ctx.Done():
+			group.Wait()
+			c.AbortWithStatus(http.StatusServiceUnavailable)
+			return
+		}
+		group.Go(func() {
+			defer func() { <-h.inventorySlots }()
+			out[i], errs[i] = toDTO(&items[i], online)
+		})
+	}
+	group.Wait()
+	if ctx.Err() != nil {
+		c.AbortWithStatus(http.StatusServiceUnavailable)
+		return
+	}
+	for _, err := range errs {
 		if err != nil {
 			h.notFoundOr500(c, err)
 			return
 		}
-		out = append(out, dto)
 	}
 	c.JSON(http.StatusOK, gin.H{"sandboxes": out})
 }
@@ -312,6 +347,28 @@ func (h *Handler) Start(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"status": "starting"})
+}
+
+// WorkspaceRestore exchanges a revision for a private writer, or commits it.
+func (h *Handler) WorkspaceRestore(c *gin.Context) {
+	var req struct {
+		RuntimeBinding string `json:"runtimeBinding"`
+		WorkspaceDir   string `json:"workspaceDir"`
+		Revision       string `json:"revision"`
+		Writer         string `json:"writer"`
+	}
+	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 8192)
+	if c.ShouldBindJSON(&req) != nil || (req.Writer == "") == (req.Revision == "") {
+		c.AbortWithStatus(http.StatusBadRequest)
+		return
+	}
+	writer, err := h.svc.WorkspaceRestore(c.Request.Context(), c.Param("id"), req.RuntimeBinding, req.WorkspaceDir, req.Revision, req.Writer)
+	if err != nil {
+		c.AbortWithStatus(http.StatusConflict)
+		return
+	}
+	c.Header("Cache-Control", "no-store")
+	c.JSON(http.StatusOK, gin.H{"writer": writer})
 }
 
 // PrepareFileStop returns an offer without changing workload state.

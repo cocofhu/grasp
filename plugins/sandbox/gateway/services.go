@@ -52,6 +52,9 @@ func (g *GatewayClient) observeRuntime(sb *GWSandbox) error {
 	if sb.Labels[gatewayBindingLabel] != g.id || sb.RuntimeBinding == "" {
 		return fmt.Errorf("gateway %q: missing or mismatched runtime allocation", g.id)
 	}
+	if sb.WorkspaceRevision != "" && (sb.RunnerOnline || sb.WorkloadReleased || sb.Status != sandboxstate.SandboxGatewayRunning) {
+		return errors.New("inconsistent workspace recovery status")
+	}
 	if sb.Status == sandboxstate.SandboxGatewayRunning && !sb.RunnerOnline {
 		sb.RuntimeOffline = true
 		sb.Status = sandboxstate.SandboxGatewayCreating
