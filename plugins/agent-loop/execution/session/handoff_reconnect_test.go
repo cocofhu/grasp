@@ -79,6 +79,7 @@ func checkHandoffReconnect(t *testing.T, partial bool) {
 		if err := conn.WriteJSON(sandboxtest.TurnSnapshot(r, sandboxtest.TurnEvents(events...))); err != nil {
 			t.Error(err)
 		}
+		sandboxtest.ReleaseTurn(t, conn, r)
 		if _, raw, err := conn.ReadMessage(); err == nil {
 			t.Errorf("observer wrote to agent: %s", raw)
 		}

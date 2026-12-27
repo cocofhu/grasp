@@ -3,6 +3,7 @@ package storage
 
 import (
 	"context"
+	"encoding/json"
 	"time"
 
 	"gorm.io/gorm"
@@ -124,6 +125,7 @@ type Settings interface {
 }
 
 type Queue interface {
+	FinalReply(ctx context.Context, sessionID, turnID string) (string, []json.RawMessage, error)
 	DeleteQueuedUsers(ctx context.Context, sessionID string, ids []string) error
 	StopDiscardedInputs(ctx context.Context, sessionID string, ids []string) error
 	SessionsUsingSandbox(sandboxID uint) ([]string, error)

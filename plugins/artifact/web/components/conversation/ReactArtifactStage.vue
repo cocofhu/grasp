@@ -1316,7 +1316,7 @@ onBeforeUnmount(() => {
     </div>
 
     <div
-      v-if="fixedMounted.ide"
+      v-if="fixedOpen.includes('ide')"
       v-show="activeTab === 'ide'"
       class="flex min-h-0 flex-1 flex-col"
       data-testid="react-artifact-preview-ide"
@@ -1332,7 +1332,7 @@ onBeforeUnmount(() => {
       />
     </div>
     <div
-      v-if="fixedMounted.terminal"
+      v-if="fixedOpen.includes('terminal')"
       v-show="activeTab === 'terminal'"
       class="flex min-h-0 flex-1 flex-col"
       data-testid="react-artifact-preview-terminal"

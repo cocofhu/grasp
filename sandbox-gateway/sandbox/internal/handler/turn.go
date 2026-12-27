@@ -45,35 +45,45 @@ func Turn(chats *service.ChatManager, generation string) gin.HandlerFunc {
 			return
 		}
 		defer func() { _ = conn.Close() }()
-		intent := service.Operation{OpID: op, Epoch: epoch}
 		receipt := link.TurnReceipt{Op: link.TurnAccepted, OpID: op, Epoch: epoch, Generation: generation, ChatID: chat, After: after}
-		if lookup {
-			if c.Request.URL.Path == link.TurnObservePath {
-				b.WriteActionSnapshot(conn, receipt, calls)
-			}
-			return
-		}
-		if c.Request.URL.Path == link.TurnStartPath {
-			if !startTurn(b, conn, intent) {
-				return
-			}
-		} else {
-			admitted, err := b.ObservePrompt(intent)
-			if err != nil {
-				return
-			}
-			if !admitted {
-				receipt.Op = link.TurnRetired
-				_ = conn.WriteJSON(receipt)
-				return
-			}
-		}
-		if !b.RegisterTurn(conn, receipt) {
-			return
-		}
-		defer b.UnregisterClient(conn)
-		readControls(conn, b, intent)
+		serveTurn(c, conn, b, receipt, calls)
 	}
+}
+
+func serveTurn(c *gin.Context, conn *websocket.Conn, b *service.Bridge, receipt link.TurnReceipt, calls []string) {
+	intent := service.Operation{OpID: receipt.OpID, Epoch: receipt.Epoch}
+	if c.Request.URL.Query().Has("final") {
+		if len(calls) == 0 && c.Request.URL.Path == link.TurnObservePath && c.Query("final") == "1" && b.CheckDelivery(intent, receipt.After) {
+			serveDelivery(conn, b, receipt, true)
+		}
+		return
+	}
+	if len(calls) != 0 {
+		if c.Request.URL.Path == link.TurnObservePath {
+			b.WriteActionSnapshot(conn, receipt, calls)
+		}
+		return
+	}
+	if c.Request.URL.Path == link.TurnStartPath {
+		if !startTurn(b, conn, intent) {
+			return
+		}
+	} else {
+		admitted, err := b.ObservePrompt(intent)
+		if err != nil {
+			return
+		}
+		if !admitted {
+			receipt.Op = link.TurnRetired
+			_ = conn.WriteJSON(receipt)
+			return
+		}
+	}
+	if !b.RegisterTurn(conn, receipt) {
+		return
+	}
+	defer b.UnregisterClient(conn)
+	serveDelivery(conn, b, receipt, false)
 }
 
 func startTurn(b *service.Bridge, conn *websocket.Conn, op service.Operation) bool {
@@ -89,29 +99,4 @@ func startTurn(b *service.Bridge, conn *websocket.Conn, op service.Operation) bo
 	}
 	_, err = handleChat(b, raw)
 	return err == nil
-}
-
-// Forward only controls for the adopted execution. A delayed owner is also
-// checked against the live bridge fence when the control is applied.
-func readControls(conn *websocket.Conn, b *service.Bridge, expected service.Operation) {
-	for {
-		var body struct {
-			service.Operation
-			Op      string                `json:"op"`
-			SteerID string                `json:"steerId"`
-			Text    string                `json:"text"`
-			Images  []service.PromptImage `json:"images"`
-		}
-		if conn.ReadJSON(&body) != nil || body.Operation != expected {
-			return
-		}
-		switch body.Op {
-		case "cancel":
-			b.CancelPromptOp(expected)
-		case "steer":
-			go b.SteerTurn(expected, body.SteerID, body.Text, body.Images)
-		default:
-			return
-		}
-	}
 }

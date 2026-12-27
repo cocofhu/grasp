@@ -805,6 +805,43 @@ describe('ReactArtifactStage', () => {
     wrapper.unmount()
   })
 
+  it('keeps switched panels alive and releases only the closed IDE or terminal', async () => {
+    const close = vi.fn()
+    const opened = vi.fn()
+    vi.stubGlobal('WebSocket', class {
+      constructor() { opened() }
+      close = close
+    })
+    const wrapper = mount(ReactArtifactStage, {
+      props: { sandbox: { id: 7, hasCodeServer: true }, artifacts: [], sessionId: 'run-close-fixed', remoteKind: 'off' },
+      global: { plugins: [i18n()], stubs },
+    })
+    const click = async (id: string) => {
+      await wrapper.get(`[data-testid="react-artifact-${id}"]`).trigger('click')
+      await flushPromises()
+    }
+    try {
+      await flushPromises()
+      await click('card-terminal')
+      await click('tab-grid')
+      await click('card-ide')
+      await click('tab-terminal')
+      expect(wrapper.find('iframe[title="code-server"]').exists()).toBe(true)
+      expect(opened).toHaveBeenCalledTimes(1)
+      await click('tab-close-ide')
+      expect(wrapper.find('iframe[title="code-server"]').exists()).toBe(false)
+      expect(close).not.toHaveBeenCalled()
+      await click('tab-close-terminal')
+      expect(close).toHaveBeenCalledTimes(1)
+      expect(wrapper.find('[data-testid="react-artifact-preview-terminal"]').exists()).toBe(false)
+      await click('card-terminal')
+      expect(opened).toHaveBeenCalledTimes(2)
+    } finally {
+      wrapper.unmount()
+      vi.unstubAllGlobals()
+    }
+  })
+
   it('uses a no-sandbox message until a sandbox exists, and code-server copy only when the image lacks it', async () => {
     const missing = mount(ReactArtifactStage, {
       props: {

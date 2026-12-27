@@ -28,6 +28,8 @@ type ProjectRuntime interface {
 	CloseChat(context.Context, conversationapi.ChatBinding) error
 	SessionClient(sessionID string) *gateway.ACPClient
 	ObservingTurn(sessionID, turnID string) bool
+	// ConfirmTurn delivers an already committed assistant receipt to the original worker.
+	ConfirmTurn(context.Context, conversationapi.ChatBinding, agentapi.Agent, string, int) error
 	// ResumeTurn returns the original operation's report to the observing worker.
 	ResumeTurn(context.Context, conversationapi.ChatBinding, agentapi.Agent, string, *message.ChatExecution, func(json.RawMessage)) (*usageinput.Report, error)
 	RunChat(context.Context, conversationapi.ChatBinding, string, []blob.PromptImage, *message.ChatExecution, func(json.RawMessage)) (*tokens.TokenUsage, tokens.TokenUsageByModel, error)

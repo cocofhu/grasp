@@ -26,6 +26,9 @@ const (
 	TurnStart       = "turn/start"
 	TurnAccepted    = "turn/accepted"
 	TurnRetired     = "turn/retired"
+	TurnConfirm     = "turn/confirm"
+	TurnAck         = "turn/ack"
+	TurnReleased    = "turn/released"
 )
 
 // TurnReceipt is emitted by the selected worker after admission or after
@@ -37,6 +40,18 @@ type TurnReceipt struct {
 	ChatID     string `json:"chatId"`
 	Generation string `json:"generation"`
 	After      int    `json:"after"`
+}
+
+// TurnDelivery is separate from admission. The reply and source position
+// identify the committed result. The stream fence may change on takeover.
+type TurnDelivery struct {
+	Op         string `json:"op"`
+	OpID       string `json:"opId"`
+	Epoch      int64  `json:"epoch"`
+	ChatID     string `json:"chatId"`
+	Generation string `json:"generation"`
+	Position   int    `json:"turnSeq"`
+	ReplyID    string `json:"replyId,omitempty"`
 }
 
 // DialTurn reuses the one-hop upgrade but supplies the business operation.

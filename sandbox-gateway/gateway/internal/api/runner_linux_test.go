@@ -108,7 +108,7 @@ func startDaemon(t *testing.T, a link.Agent, s *httptest.Server) string {
 		t.Fatal(err)
 	}
 	cmd := exec.Command(os.Getenv("TEST_RUNNER_BINARY"), "-test.run=^TestIsolatedRunner$")
-	cmd.Env = []string{"TEST_RUNNER_ROOT=" + dir, link.PoolEnv + "=" + a.Pool, link.InstanceEnv + "=" + a.Instance, link.RunnerKeyEnv + "=" + a.Key, link.GenerationEnv + "=" + a.Generation, link.RunnerCAEnv + "=" + registrationCA(s), link.GatewayEnv + "=wss" + s.URL[5:] + link.RegistrationPath}
+	cmd.Env = []string{"PATH=/usr/sbin", "TEST_RUNNER_ROOT=" + dir, link.PoolEnv + "=" + a.Pool, link.InstanceEnv + "=" + a.Instance, link.RunnerKeyEnv + "=" + a.Key, link.GenerationEnv + "=" + a.Generation, link.RunnerCAEnv + "=" + registrationCA(s), link.GatewayEnv + "=wss" + s.URL[5:] + link.RegistrationPath}
 	cmd.Stderr = os.Stderr
 	cmd.Stdout = os.Stdout
 	if err := cmd.Start(); err != nil {

@@ -14,7 +14,7 @@ import (
 
 // ServicesFor captures supported services without exporting controller-local addresses.
 func ServicesFor(sb *gateway.Sandbox) sandboxapi.ResidentServices {
-	return sandboxapi.ResidentServices{ACP: sb.Port > 0, IDE: sb.IDEAddress != ""}
+	return sandboxapi.ResidentServices{ACP: sb.Port > 0, IDE: sb.IDE != nil}
 }
 
 // ResumePoint represents the verified backup source for a workspace.
@@ -65,9 +65,8 @@ func (r Resumer) EnsureRunningLocked(ctx context.Context, target ResumeTarget, p
 		wasRunning = true
 	}
 	if wasRunning && status == string(sandboxstate.SandboxObservationRunning) {
-		sb, err := r.Gateway().Attach(ctx, target.Name)
+		sb, err := r.Gateway().AttachWithToken(ctx, target.Name, target.Password)
 		if err == nil {
-			sb.Password = target.Password
 			target.Touch()
 		}
 		return sb, true, err
@@ -170,7 +169,7 @@ func (r Resumer) resumeSavedOrStopped(ctx context.Context, target ResumeTarget, 
 	keepReservation = true
 	var sb *gateway.Sandbox
 	if status == string(sandboxstate.SandboxObservationRunning) {
-		sb, err = r.Gateway().Attach(ctx, target.Name)
+		sb, err = r.Gateway().AttachWithToken(ctx, target.Name, target.Password)
 	} else if prepared != nil {
 		sb, err = r.Gateway().ResumePreparedChecked(ctx, target.Name, *prepared, target.Check)
 	} else {

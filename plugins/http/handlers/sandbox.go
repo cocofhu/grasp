@@ -25,6 +25,7 @@ import (
 	"github.com/cocofhu/grasp/plugins/http/mount"
 	auth "github.com/cocofhu/grasp/plugins/identity/accounts/httpapi"
 	sandboxcodes "github.com/cocofhu/grasp/plugins/sandbox/api/errcodes"
+	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 	sandboxapi "github.com/cocofhu/grasp/plugins/sandbox/records/api"
 	"github.com/cocofhu/grasp/plugins/sandbox/records/api/sandboxstate"
 )
@@ -187,6 +188,10 @@ func (h *Handlers) SandboxTerminal(c *gin.Context) {
 	if !ok {
 		return
 	}
+	user, ok := h.sandboxUser(c)
+	if !ok {
+		return
+	}
 	conn, err := upgrader.Upgrade(c.Writer, c.Request, nil)
 	if err != nil {
 		log.Debug().Uint64("sandbox_id", uint64(id)).Err(err).Msg("sandbox websocket upgrade failed")
@@ -194,18 +199,17 @@ func (h *Handlers) SandboxTerminal(c *gin.Context) {
 	}
 	defer func() { _ = conn.Close() }()
 
-	term, err := h.Sbx.OpenTerminal(c.Request.Context(), id)
+	term, err := h.Sbx.OpenTerminal(c.Request.Context(), id, user)
 	if err != nil {
 		_ = conn.WriteJSON(gin.H{"type": "error", "data": err.Error()})
 		return
 	}
-	defer func() {
-		_ = term.Close()
-	}()
 	h.Sbx.TouchActivity(id)
-
-	// PTY → browser (binary frames).
+	done := make(chan struct{})
 	go func() {
+		defer close(done)
+		// A lost Runner or an exited shell must also wake the browser reader.
+		defer func() { _ = conn.Close() }()
 		buf := make([]byte, 4096)
 		for {
 			n, rerr := term.Read(buf)
@@ -220,37 +224,47 @@ func (h *Handlers) SandboxTerminal(c *gin.Context) {
 			}
 		}
 	}()
-
-	// browser → PTY (control + input frames).
+	defer func() {
+		_ = conn.Close()
+		_ = term.Close()
+		<-done
+	}()
 	for {
-		_, data, rerr := conn.ReadMessage()
-		if rerr != nil {
+		_, data, err := conn.ReadMessage()
+		if err != nil {
 			return
 		}
-		var m struct {
-			Type terminalClientMessage `json:"type"`
-			Data string                `json:"data"`
-			Cols uint16                `json:"cols"`
-			Rows uint16                `json:"rows"`
+		if err := h.terminalInput(term, id, data); err != nil {
+			_ = conn.WriteControl(websocket.CloseMessage, websocket.FormatCloseMessage(websocket.CloseInternalServerErr, "PTY input failed"), time.Now().Add(time.Second))
+			return
 		}
-		if json.Unmarshal(data, &m) == nil && m.Type != terminalClientMessageUnset {
-			switch m.Type {
-			case terminalClientMessageInput:
-				h.Sbx.TouchActivity(id)
-				_, _ = io.WriteString(term, m.Data)
-			case terminalClientMessageResize:
-				_ = term.Resize(m.Rows, m.Cols)
-			case terminalClientMessageUnset:
-			}
-			continue
-		}
-		// Fallback: treat raw frame as input bytes.
-		_, _ = term.Write(data)
 	}
 }
 
-// SandboxProxy serves the project IDE through a local adapter for the
-// Runtime's IDE stream. Grasp handles code-server sign-in on the user's behalf.
+func (h *Handlers) terminalInput(term *gateway.SSHTerminal, id uint, data []byte) error {
+	var m struct {
+		Type terminalClientMessage `json:"type"`
+		Data string                `json:"data"`
+		Cols uint16                `json:"cols"`
+		Rows uint16                `json:"rows"`
+	}
+	if json.Unmarshal(data, &m) != nil || m.Type == terminalClientMessageUnset {
+		_, err := term.Write(data)
+		return err
+	}
+	switch m.Type {
+	case terminalClientMessageInput:
+		h.Sbx.TouchActivity(id)
+		_, err := io.WriteString(term, m.Data)
+		return err
+	case terminalClientMessageResize:
+		return term.Resize(m.Rows, m.Cols)
+	case terminalClientMessageUnset:
+	}
+	return nil
+}
+
+// SandboxProxy signs in and serves the IDE on streams for one launch.
 func (h *Handlers) SandboxProxy(c *gin.Context) {
 	id, ok := parseUintParam(c, "id")
 	if !ok {
@@ -261,41 +275,60 @@ func (h *Handlers) SandboxProxy(c *gin.Context) {
 	if !ok {
 		return
 	}
-	row, err := h.Sbx.ConnectionRecord(c.Request.Context(), id, user)
-	if err != nil || !row.SupportsIDE {
-		c.String(http.StatusNotFound, "no code-server for this sandbox")
-		return
-	}
 	ctx, cancel := context.WithTimeout(c.Request.Context(), 5*time.Second)
 	defer cancel()
-	dialAddr, uerr := h.Sbx.IDEUpstream(ctx, id)
-	if uerr != nil || strings.TrimSpace(dialAddr) == "" {
+	dial, password, err := h.Sbx.IDEUpstream(ctx, id, user)
+	if err != nil || dial == nil {
 		c.String(http.StatusNotFound, "no code-server for this sandbox")
 		return
 	}
-	h.serveSandboxIDE(c, id, dialAddr, row.Token)
+	h.serveSandboxIDE(c, id, dial, password)
+}
+
+// The authority exists only for HTTP Host and Origin. A request has no
+// shared connection cache, environment proxy or DNS path to another guest.
+const ideHost = "ide.invalid"
+const ideNetwork = "tcp"
+
+func ideTransport(parent context.Context, dial gateway.IDEDialer) *http.Transport {
+	return &http.Transport{
+		DisableKeepAlives:     true,
+		ExpectContinueTimeout: time.Second,
+		DialContext: func(ctx context.Context, network, addr string) (net.Conn, error) {
+			if network != ideNetwork || addr != ideHost+":80" {
+				return nil, errors.New("invalid IDE authority")
+			}
+			// net/http may detach a dial from request cancellation.
+			// The pool bounds upgrades, including a cold code-server launch.
+			ctx, cancel := context.WithCancel(ctx)
+			defer cancel()
+			stop := context.AfterFunc(parent, cancel)
+			defer stop()
+			return dial(ctx)
+		},
+	}
 }
 
 // serveSandboxIDE mounts code-server at the project's IDE path.
-func (h *Handlers) serveSandboxIDE(c *gin.Context, sandboxID uint, dialAddr, password string) {
+func (h *Handlers) serveSandboxIDE(c *gin.Context, sandboxID uint, dial gateway.IDEDialer, password string) {
 	h.Sbx.TouchActivity(sandboxID)
 	mountPrefix := sandboxMountPrefix(sandboxID)
 	if strings.TrimSpace(password) != "" {
 		if isWebSocketUpgrade(c.Request) {
-			cookies, loginErr := forceUpstreamLogin(c.Request.Context(), dialAddr, password)
+			cookies, loginErr := forceUpstreamLogin(c.Request.Context(), dial, password)
 			if loginErr != nil {
 				log.Warn().Err(loginErr).Uint("sandboxId", sandboxID).
-					Str("upstream", dialAddr).Msg("code-server WS force login failed")
+					Msg("code-server WS force login failed")
 			} else {
 				applyUpstreamLoginCookies(c, sandboxMountPrefix(sandboxID), cookies)
 			}
-		} else if err := autoLoginCodeServer(c, sandboxID, dialAddr, password); err != nil {
+		} else if err := autoLoginCodeServer(c, sandboxID, dial, password); err != nil {
 			log.Warn().Err(err).Uint("sandboxId", sandboxID).
-				Str("upstream", dialAddr).Msg("code-server auto login failed")
+				Msg("code-server auto login failed")
 		}
 	}
 
-	target := &url.URL{Scheme: "http", Host: dialAddr}
+	target := &url.URL{Scheme: "http", Host: ideHost}
 	// Go 1.26 deprecates ReverseProxy.Director (staticcheck SA1019). Rewrite
 	// is the supported hook. Match NewSingleHostReverseProxy: rewrite the
 	// URL, keep the Host the caller already set to the upstream, and still
@@ -303,26 +336,13 @@ func (h *Handlers) serveSandboxIDE(c *gin.Context, sandboxID uint, dialAddr, pas
 	// prefers that header over Host.
 	proxy := &httputil.ReverseProxy{
 		FlushInterval: 100 * time.Millisecond,
-		// Bound dial so a dead upstream fails into ErrorHandler quickly (K8s 502
-		// pages should not hang the iframe for the default ~30s dial timeout).
-		Transport: &http.Transport{
-			Proxy: http.ProxyFromEnvironment,
-			DialContext: (&net.Dialer{
-				Timeout:   3 * time.Second,
-				KeepAlive: 30 * time.Second,
-			}).DialContext,
-			ForceAttemptHTTP2:     true,
-			MaxIdleConns:          32,
-			IdleConnTimeout:       90 * time.Second,
-			TLSHandshakeTimeout:   3 * time.Second,
-			ExpectContinueTimeout: 1 * time.Second,
-		},
+		Transport:     ideTransport(c.Request.Context(), dial),
 		ErrorHandler: func(w http.ResponseWriter, r *http.Request, err error) {
 			log.Warn().Err(err).Uint("sandboxId", sandboxID).Str("channel", "IDE").
-				Str("upstream", dialAddr).Msg("sandbox upstream unreachable")
+				Msg("sandbox upstream unreachable")
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")
 			w.WriteHeader(http.StatusBadGateway)
-			_, _ = w.Write([]byte(sandboxProxyErrorHTML(i18n.FromAcceptLanguage(r.Header.Get("Accept-Language")), "IDE", dialAddr, err)))
+			_, _ = w.Write([]byte(sandboxProxyErrorHTML(i18n.FromAcceptLanguage(r.Header.Get("Accept-Language")), "IDE", ideHost, err)))
 		},
 	}
 
@@ -373,7 +393,7 @@ func (h *Handlers) serveSandboxIDE(c *gin.Context, sandboxID uint, dialAddr, pas
 }
 
 // sandboxProxyErrorHTML renders a console-dark friendly iframe error page that
-// surfaces the dial target (host:port) without leaking auth tokens.
+// identifies the upstream service without leaking auth tokens.
 func sandboxProxyErrorHTML(l i18n.Tag, channel, dialAddr string, err error) string {
 	reason := "connection failed"
 	if err != nil {

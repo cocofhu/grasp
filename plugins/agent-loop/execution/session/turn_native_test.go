@@ -50,8 +50,13 @@ if name=="primary":
         if time.monotonic()>=deadline or os.getppid()==1: sys.exit(1)
         time.sleep(0.01)
     for letter in "\u4e59\u4e59\u4e19": chunk(letter)
+elif name=="delivery":
+    chunk("answer")
 else:
     chunk("neighbor")
+if name=="delivery":
+    usage={"inputTokens":17,"outputTokens":5}
+    notify("thread/tokenUsage/updated",tokenUsage={"total":usage,"last":usage})
 notify("turn/completed",turn={"id":"local","status":"completed"})
 `
 	for name, data := range map[string]string{"codex": cli, "fixture-model": model, "fixture-tool": "#!/bin/sh\nprintf 'tool\\n' >> \"$1\"\n"} {

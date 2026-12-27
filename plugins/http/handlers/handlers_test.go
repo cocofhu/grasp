@@ -527,9 +527,10 @@ func TestSandboxProxySuccess(t *testing.T) {
 	upHost := strings.TrimPrefix(upstream.URL, "http://")
 
 	sbName := sandboxtest.LocalID("grasp-sb-px")
+	h.fg.RuntimeBinding = "launch-" + sbName
 	h.fg.Seed(sbName)
+	h.fg.ServeIDE(sbName, upHost)
 	h.fg.SetEndpoints(sbName, map[string]string{
-		"ide":     upHost,
 		"session": upHost,
 		"ssh":     "127.0.0.1:2222",
 	})
@@ -584,9 +585,10 @@ func TestSandboxProxyAutoLogin(t *testing.T) {
 	upHost := strings.TrimPrefix(upstream.URL, "http://")
 
 	sbName := sandboxtest.LocalID("grasp-sb-autologin")
+	h.fg.RuntimeBinding = "launch-" + sbName
 	h.fg.Seed(sbName)
+	h.fg.ServeIDE(sbName, upHost)
 	h.fg.SetEndpoints(sbName, map[string]string{
-		"ide":     upHost,
 		"session": upHost,
 		"ssh":     "127.0.0.1:2222",
 	})
@@ -625,7 +627,7 @@ func TestSandboxProxyAutoLogin(t *testing.T) {
 	}
 }
 
-func TestSandboxProxyDialsGatewayHostPort(t *testing.T) {
+func TestSandboxProxyIgnoresAdvertisedHostPort(t *testing.T) {
 	h := newHarness(t)
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_, _ = w.Write([]byte("ok"))
@@ -634,12 +636,10 @@ func TestSandboxProxyDialsGatewayHostPort(t *testing.T) {
 	upHost := strings.TrimPrefix(upstream.URL, "http://")
 	_, portStr, _ := strings.Cut(upHost, ":")
 
-	// Publish a non-loopback host in gateway endpoints (same port as the real
-	// upstream via /etc/hosts is unavailable in CI). Instead assert the
-	// service-layer resolver returns the full host:port from endpoints — that
-	// is the dial target SandboxProxy uses.
+	// Only the named stream can reach the editor.
 	sbName := sandboxtest.LocalID("grasp-sb-nonloop")
 	wantIDE := "10.42.9.9:" + portStr
+	h.fg.RuntimeBinding = "launch-" + sbName
 	h.fg.Seed(sbName)
 	h.fg.SetEndpoints(sbName, map[string]string{
 		"ide":     wantIDE,
@@ -653,18 +653,31 @@ func TestSandboxProxyDialsGatewayHostPort(t *testing.T) {
 	var row sandboxschema.Sandbox
 	h.db.Where("name = ?", sbName).First(&row)
 
-	ctx := context.Background()
-	ide, err := h.h.Sbx.IDEUpstream(ctx, row.ID)
-	if err != nil {
-		t.Fatalf("IDEUpstream: %v", err)
+	h.fg.ServeIDE(sbName, upHost)
+	path := "/sandbox/" + uintToStr(row.ID) + "/?host=" + wantIDE + "&port=22"
+	srv := httptest.NewServer(h.r)
+	defer srv.Close()
+	get := func() (int, string) {
+		t.Helper()
+		resp, err := h.httpGet(srv.URL + path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = resp.Body.Close() }()
+		body, err := io.ReadAll(resp.Body)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return resp.StatusCode, string(body)
 	}
-	if ide != wantIDE {
-		t.Fatalf("IDEUpstream = %q, want non-loopback %q", ide, wantIDE)
+	if code, body := get(); code != http.StatusOK || body != "ok" {
+		t.Fatalf("named IDE stream: %d %q", code, body)
 	}
-	if strings.HasPrefix(ide, "127.0.0.1:") {
-		t.Fatalf("IDEUpstream must not fall back to 127.0.0.1, got %q", ide)
+	h.fg.ServeIDE(sbName, "")
+	h.fg.SetEndpoints(sbName, map[string]string{"ide": upHost})
+	if code, body := get(); code != http.StatusBadGateway || strings.Contains(body, upHost) {
+		t.Fatalf("used advertised address after stream failure: %d %q", code, body)
 	}
-
 }
 
 // closedLocalAddr binds 127.0.0.1:0 then closes so dials fail with
@@ -686,9 +699,10 @@ func TestSandboxProxyErrorHandler(t *testing.T) {
 	sbName := sandboxtest.LocalID("grasp-sb-unreach")
 	// Closed local ports → instant dial failure into ReverseProxy ErrorHandler.
 	dialIDE := closedLocalAddr(t)
+	h.fg.RuntimeBinding = "launch-" + sbName
 	h.fg.Seed(sbName)
+	h.fg.ServeIDE(sbName, dialIDE)
 	h.fg.SetEndpoints(sbName, map[string]string{
-		"ide":     dialIDE,
 		"session": "127.0.0.1:1",
 		"ssh":     "127.0.0.1:1",
 	})

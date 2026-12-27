@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"reflect"
 	"strconv"
+	"sync"
 	"sync/atomic"
 	"testing"
 
@@ -51,7 +52,8 @@ func checkActionStream(t *testing.T, after int) {
 	t.Cleanup(origin.Close)
 	var starts, observes atomic.Int32
 	stop := make(chan struct{})
-	defer close(stop)
+	disconnect := sync.OnceFunc(func() { close(stop) })
+	defer disconnect()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != link.TurnStartPath && r.URL.Path != link.TurnObservePath {
 			origin.Config.Handler.ServeHTTP(w, r)
@@ -73,6 +75,7 @@ func checkActionStream(t *testing.T, after int) {
 				return
 			}
 			_ = c.WriteJSON(sandboxtest.TurnSnapshot(r, frames[after:]))
+			sandboxtest.ReleaseTurn(t, c, r)
 			return
 		}
 		var msg struct{ Op, OpID string }
@@ -109,6 +112,8 @@ func checkActionStream(t *testing.T, after int) {
 	peer.RestoreQueuedTurns()
 	d.read(t, live, "")
 	assertStreamReply(t, peer, row, d, []string{sameChunk, sameChunk})
+	disconnect()
+	waitFor(t, "original connection retired", s.findQueue(row.ID).Idle)
 	if starts.Load() != 1 || observes.Load() != 1 || d.position != len(original) || d.tools != 2 {
 		t.Fatalf("starts=%d observes=%d positions=%d tools=%d", starts.Load(), observes.Load(), d.position, d.tools)
 	}
