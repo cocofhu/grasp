@@ -97,13 +97,14 @@ func streamACPFrames(c *websocket.Conn, r *http.Request, onChat func([]byte), cl
 			return
 		}
 		var m struct {
-			Op        string `json:"op"`
-			OpID      string `json:"opId"`
+			link.TurnDelivery
 			ConnectID string `json:"connectId"`
 		}
 		_ = json.Unmarshal(msg, &m)
 		const connect, restart, chat = "connect", "restart_agent", "chat"
 		switch m.Op {
+		case link.TurnAck:
+			_ = writeRelease(c, r, m.TurnDelivery)
 		case connect:
 			if gate != nil {
 				select {
@@ -169,4 +170,31 @@ func TurnEvents(events ...any) []map[string]any {
 		out[i]["turnSeq"] = i + 1
 	}
 	return out
+}
+
+// ReleaseTurn emulates the worker's response to a committed reply.
+// The observer has no permission to write another prompt or native command.
+func ReleaseTurn(t *testing.T, c *websocket.Conn, r *http.Request) {
+	t.Helper()
+	var d link.TurnDelivery
+	if c.ReadJSON(&d) != nil || !writeRelease(c, r, d) {
+		t.Error("expected the original turn acknowledgement")
+	}
+}
+
+func writeRelease(c *websocket.Conn, r *http.Request, d link.TurnDelivery) bool {
+	if !ValidDelivery(d, r) {
+		return false
+	}
+	d.Op = link.TurnReleased
+	return c.WriteJSON(d) == nil
+}
+
+// ValidDelivery checks both the original operation and the observer's fence.
+func ValidDelivery(d link.TurnDelivery, r *http.Request) bool {
+	q := r.URL.Query()
+	id, ok := strings.CutPrefix(d.ReplyID, "reply:")
+	return ok && d.Op == link.TurnAck && d.Position > 0 && d.OpID == link.TurnOperation(id) &&
+		d.OpID == q.Get("operation") && d.Generation == r.Header.Get("X-Grasp-Generation") &&
+		d.ChatID == q.Get("chat") && strconv.FormatInt(d.Epoch, 10) == q.Get("epoch")
 }

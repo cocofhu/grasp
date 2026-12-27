@@ -52,6 +52,8 @@ Command execution uses SSH by default. An optional executor handles rendered com
 
 ## Invariants
 
+[Delivery checks](acp/turn_delivery.go) use the original operation, Chat, Worker generation and numbered completion. The active owner checks its claim before each ACK. A receipt-only observation can return a prior release or request the same ACK again. It carries no prompt or provider credentials.
+
 A shared guest is provisioned without provider credentials. Turns, cancellation, model settings and event recovery target the selected chat. The gateway rejects unbound requests in project mode. The [private start headers](acp/platform.go) carry the turn grant only to the Runner. Agent files, preparation and observation requests omit it. The signed preparation body includes public schemas for discovery before the first prompt. The Agent runs only `grasp-runner mcp --stdio` for platform tools. The Runner associates each incoming request with the issuing Worker and running operation before forwarding it. A late reply cannot be delivered under another turn.
 
 Setup checks the entire ignored file selection against the 32 MiB limit before creating any destination. Each retry counts existing copies and preserves local edits. Removal uses the same limit and compares each copy with its source.

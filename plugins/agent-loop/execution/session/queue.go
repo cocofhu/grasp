@@ -47,8 +47,9 @@ func (s *Service) newConversationRuntime(queues *turnqueue.PendingStore, interru
 			result.Claim = turn.Claim
 			return interrupted.SaveTurnResult(id, turn.ID, turn.ResumeStartedAt, result, s.deliveredTurnFiles)
 		},
-		ResumeStart: s.UnfinishedTurnStart,
-		CanResume:   func() bool { return s.backend != nil && s.backend.CanResume() },
+		HasFinalReply: s.hasFinalReply,
+		ResumeStart:   s.UnfinishedTurnStart,
+		CanResume:     func() bool { return s.backend != nil && s.backend.CanResume() },
 	}
 	if s.sbx != nil {
 		ports.SandboxState = func(id uint) (sandboxstate.SandboxStatus, error) {
@@ -134,9 +135,10 @@ func (s *Service) newChat(id string) *conversationChat {
 			c.mu.Unlock()
 		},
 		CancelTurn: func() {
-			// The resumed ACP reader handles cancellation through its context,
-			// with the exact operation ID and the normal acknowledgement wait.
-			if active, ok := c.sess.Active(); ok && !active.ResumeStartedAt.IsZero() {
+			// The managed ACP reader sends the operation-bound cancellation
+			// through its context. A second, unscoped cancel would invalidate
+			// the same socket while it is waiting for the terminal ACK.
+			if active, ok := c.sess.Active(); ok && (active.WorkerGeneration != "" || active.ResumingTurn()) {
 				return
 			}
 			c.mu.Lock()

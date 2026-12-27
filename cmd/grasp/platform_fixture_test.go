@@ -109,7 +109,7 @@ func platformGuest(t *testing.T) (string, <-chan runnerStart, <-chan runnerStart
 		} else {
 			observes <- item
 		}
-		item.reply(t.Context(), c)
+		item.reply(t, c, r)
 	}))
 	t.Cleanup(bridge.Close)
 	fg := sandboxtest.New(t)
@@ -136,16 +136,30 @@ func (item *runnerStart) receive(t *testing.T, r *http.Request, c *websocket.Con
 	return true
 }
 
-func (item runnerStart) reply(ctx context.Context, c *websocket.Conn) {
+func (item runnerStart) reply(t *testing.T, c *websocket.Conn, r *http.Request) {
+	ctx := t.Context()
 	op := item.op
 	cancel := make(chan string, 1)
+	receipt := make(chan link.TurnDelivery, 1)
 	go func() {
-		var msg struct{ Op, OpID string }
-		if c.ReadJSON(&msg) == nil && msg.Op == "cancel" && msg.OpID == op {
-			cancel <- "cancelled"
-		} else {
+		defer close(receipt)
+		var msg link.TurnDelivery
+		if c.ReadJSON(&msg) != nil {
 			cancel <- ""
+			return
 		}
+		if msg.Op == "cancel" {
+			if msg.OpID != op || msg.Epoch <= 0 {
+				t.Error("unscoped cancellation on managed turn")
+				cancel <- ""
+				return
+			}
+			cancel <- "cancelled"
+			if c.ReadJSON(&msg) != nil {
+				return
+			}
+		}
+		receipt <- msg
 	}()
 	stop := "end_turn"
 	select {
@@ -162,6 +176,16 @@ func (item runnerStart) reply(ctx context.Context, c *websocket.Conn) {
 		if c.WriteJSON(map[string]any{"op": "event", "opId": op, "turnSeq": i + 1, "data": body}) != nil {
 			return
 		}
+	}
+	select {
+	case ack, ok := <-receipt:
+		if !ok || !sandboxtest.ValidDelivery(ack, r) {
+			t.Error("missing terminal delivery receipt")
+			return
+		}
+		ack.Op = link.TurnReleased
+		_ = c.WriteJSON(ack)
+	case <-ctx.Done():
 	}
 }
 

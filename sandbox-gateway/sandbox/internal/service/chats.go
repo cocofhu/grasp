@@ -144,8 +144,8 @@ func (m *ChatManager) List() []ChatInfo {
 	return out
 }
 
-// RuntimeActivity ignores idle WebSocket subscribers. Only executing turns or
-// queued prompts prevent recoverable idle suspension.
+// RuntimeActivity ignores idle WebSocket subscribers. Protect running
+// prompts and undelivered results across Gateway reconnects.
 func (m *ChatManager) RuntimeActivity() (busy bool, reason string) {
 	m.mu.Lock()
 	list := make([]*Bridge, 0, len(m.order))
@@ -157,7 +157,10 @@ func (m *ChatManager) RuntimeActivity() (busy bool, reason string) {
 		b.turnMu.Lock()
 		turn := b.activeTurn != nil
 		b.turnMu.Unlock()
-		if turn {
+		b.evLog.mu.Lock()
+		pending := b.evLog.pending
+		b.evLog.mu.Unlock()
+		if turn || pending > 0 {
 			return true, "turn:" + b.id
 		}
 		if waiting, _, _ := b.PromptQueueInfo(); waiting > 0 {

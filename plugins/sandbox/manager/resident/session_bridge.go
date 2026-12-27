@@ -312,10 +312,8 @@ func (s *Service) ResumeTurn(ctx context.Context, row conversationapi.ChatBindin
 		s.detachSession(row.ID, client)
 		return nil, errors.Join(gateway.ErrResumePending, err)
 	}
-	if err != nil {
-		s.detachSession(row.ID, client)
-	}
 	if result == nil {
+		s.detachSession(row.ID, client)
 		return nil, err
 	}
 	report := turnUsage(row, result, err)
@@ -484,4 +482,32 @@ func (s *Service) releaseClosedChats(ctx context.Context, row *sandboxrecord.Res
 		return failed
 	}
 	return errors.Join(failed, sandboxrecords.NewRecords(s.db).ConfirmChatReleases(ctx, row.ID, released))
+}
+
+// ConfirmTurn cannot bind, wake or start a chat. A failed exchange detaches
+// only its own socket. The next attempt checks the same operation through
+// the current Gateway route without acquiring a prompt or model slot.
+func (s *Service) ConfirmTurn(ctx context.Context, row conversationapi.ChatBinding, agent agentapi.Agent, reply string, position int) error {
+	unlock, err := s.lockChat(ctx, row.ID)
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	_, epoch := gateway.ExecutionIdentity(ctx)
+	s.mu.Lock()
+	b := s.chats[row.ID]
+	live := b != nil && b.epoch == epoch && !b.busy && b.client.ChatID() == row.ChatID
+	s.mu.Unlock()
+	if live {
+		err := b.client.ConfirmTurn(ctx, reply, position)
+		if err != nil {
+			s.detachSession(row.ID, b.client)
+		}
+		return err
+	}
+	sb, err := s.authorizedChat(ctx, row, agent, false)
+	if err != nil {
+		return err
+	}
+	return sb.ACP().WithChatID(row.ChatID).ConfirmTurn(ctx, reply, position)
 }
