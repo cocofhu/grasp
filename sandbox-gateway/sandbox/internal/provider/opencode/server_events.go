@@ -306,6 +306,7 @@ func (s *session) toolUpdated(st *partState, p part) {
 	s.mu.Unlock()
 	if first {
 		update := map[string]any{"sessionUpdate": "tool_call", "toolCallId": p.CallID, "title": p.Tool, "status": "in_progress"}
+		provider.MarkDispatch(update, p.Tool)
 		if len(p.State.Input) > 0 && string(p.State.Input) != "{}" {
 			update["rawInput"] = p.State.Input
 		}

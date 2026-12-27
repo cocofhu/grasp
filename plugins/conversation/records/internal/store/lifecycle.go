@@ -44,7 +44,7 @@ func (s *Records) LockChatAdmission(ctx context.Context, id, chatID string, vers
 func (s *Records) TransitionChat(ctx context.Context, old, next *api.Session) (bool, error) {
 	now := time.Now()
 	values := map[string]any{
-		"status": next.Status, "tool_token": next.ToolToken, "chat_id": next.ChatID,
+		"status": next.Status, "chat_id": next.ChatID,
 		"sandbox_id": next.SandboxID, "error": "", "closed_at": nil, "last_active_at": now,
 		"restarts": next.Restarts, "chat_version": old.ChatVersion + 1,
 	}
@@ -74,7 +74,7 @@ func (s *Records) TransitionChat(ctx context.Context, old, next *api.Session) (b
 	err := s.db.For(ctx).WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		result := tx.Model(&conversationschema.Conversation{}).
 			Where("id = ? AND chat_id = ? AND status = ? AND restarts = ?", old.ID, old.ChatID, old.Status, old.Restarts).
-			Where("chat_version = ? AND tool_token = ? AND sandbox_id = ?", old.ChatVersion, old.ToolToken, old.SandboxID).Updates(values)
+			Where("chat_version = ? AND sandbox_id = ?", old.ChatVersion, old.SandboxID).Updates(values)
 		changed = result.RowsAffected == 1
 		if result.Error != nil || !changed || next.Status != sessionstate.Closed {
 			return result.Error

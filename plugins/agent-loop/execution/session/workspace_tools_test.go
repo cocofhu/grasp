@@ -37,6 +37,11 @@ func readySource(t *testing.T) (*Service, *conversationapi.Session) {
 func readySourceAt(t *testing.T, port int) (*Service, *conversationapi.Session) {
 	t.Helper()
 	s, _, _, _ := newConversationFixture(t, port, 1)
+	return readySourceOn(t, s)
+}
+
+func readySourceOn(t *testing.T, s *Service) (*Service, *conversationapi.Session) {
+	t.Helper()
 	// The database status changes before the startup hook finishes publishing.
 	// Wait for its last query before tests install fault injection callbacks.
 	started := make(chan struct{})
@@ -142,7 +147,7 @@ func workspaceCreate(s *Service) toolapi.Handler {
 
 func runWorkspaceTool(t *testing.T, call toolapi.Handler, source *conversationapi.Session, args map[string]any) handoff.Result {
 	t.Helper()
-	out, failed := call(t.Context(), toolapi.Invocation{SessionID: source.ID, Token: source.ToolToken, Arguments: args})
+	out, failed := call(t.Context(), toolapi.Invocation{SessionID: source.ID, Token: fixtureBearer(source.ChatID), Arguments: args})
 	if failed {
 		t.Fatal(out)
 	}
@@ -203,11 +208,11 @@ func TestHandoffStartsOrdinaryCancellableTurnWithOnlyExplicitPrompt(t *testing.T
 	if err != nil {
 		t.Fatal(err)
 	}
-	if target.AgentName != "reviewer" || target.SourceSessionID != source.ID || target.ChatID == source.ChatID || target.ToolToken == source.ToolToken ||
+	if target.AgentName != "reviewer" || target.SourceSessionID != source.ID || target.ChatID == "" || target.ChatID == source.ChatID ||
 		target.SandboxID != source.SandboxID || target.SpaceID != source.SpaceID {
 		t.Fatal("incorrect target, isolation or location")
 	}
-	if _, err := s.handoff().Execute(t.Context(), target.ID, target.ToolToken, args); err == nil {
+	if _, err := s.handoff().Execute(t.Context(), target.ID, fixtureBearer(target.ChatID), args); err == nil {
 		t.Fatal("target inherited the source tool grants")
 	}
 	if _, err := s.Require(out.TargetSessionID, "bob"); err == nil {
@@ -241,7 +246,7 @@ func TestHandoffConcurrentAndRestartReplay(t *testing.T) {
 	results := make([]string, 8)
 	for i := range results {
 		wg.Go(func() {
-			out, err := s.handoff().Execute(t.Context(), source.ID, source.ToolToken, args)
+			out, err := s.handoff().Execute(t.Context(), source.ID, fixtureBearer(source.ChatID), args)
 			if err != nil {
 				t.Error(err)
 				return
@@ -282,7 +287,7 @@ func TestHandoffConcurrentAndRestartReplay(t *testing.T) {
 	if err := restarted.Delete(t.Context(), result.TargetSessionID, source.UserID); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := restarted.handoff().Execute(t.Context(), source.ID, source.ToolToken, args); err == nil {
+	if _, err := restarted.handoff().Execute(t.Context(), source.ID, fixtureBearer(source.ChatID), args); err == nil {
 		t.Fatal("recreated deleted conversation")
 	}
 }
@@ -297,7 +302,7 @@ func TestHandoffRollsBackCreationOnAdmissionFailure(t *testing.T) {
 	}
 	setGrants(t, s, "agent_handoff")
 	args := map[string]any{"requestId": "stable", "agentName": source.AgentName, "prompt": "review"}
-	if _, err := s.handoff().Execute(t.Context(), id, source.ToolToken, args); err == nil {
+	if _, err := s.handoff().Execute(t.Context(), id, fixtureBearer(source.ChatID), args); err == nil {
 		t.Fatal("admission fault ignored")
 	}
 	if n, _ := counts(t, db); n != 1 || gate.count() != 0 {
@@ -306,7 +311,7 @@ func TestHandoffRollsBackCreationOnAdmissionFailure(t *testing.T) {
 	result := runWorkspaceTool(t, s.AgentHandoff, source, args)
 	waitFor(t, "resumed first turn", s.findQueue(result.TargetSessionID).Idle)
 	args["prompt"] = "changed"
-	if _, err := s.handoff().Execute(t.Context(), id, source.ToolToken, args); err == nil {
+	if _, err := s.handoff().Execute(t.Context(), id, fixtureBearer(source.ChatID), args); err == nil {
 		t.Fatal("changed payload reused the reserved session")
 	}
 	if n, _ := counts(t, db); n != 2 || gate.count() != 1 {
@@ -328,11 +333,11 @@ func TestWorkspaceToolsValidateScopeAndInputBeforeEffects(t *testing.T) {
 	both := map[string]any{"agentName": source.AgentName, "prompt": "review", "workspaceMode": "isolated"}
 	handoff := map[string]any{"agentName": source.AgentName, "prompt": "review"}
 	setGrants(t, s, "agent_handoff")
-	deny(source.ToolToken, workspaceCreate(s), workspace)
-	deny(source.ToolToken, s.AgentHandoff, both)
+	deny(fixtureBearer(source.ChatID), workspaceCreate(s), workspace)
+	deny(fixtureBearer(source.ChatID), s.AgentHandoff, both)
 	setGrants(t, s, "workspace_create")
-	deny(source.ToolToken, s.AgentHandoff, both)
-	deny(source.ToolToken, s.AgentHandoff, handoff)
+	deny(fixtureBearer(source.ChatID), s.AgentHandoff, both)
+	deny(fixtureBearer(source.ChatID), s.AgentHandoff, handoff)
 	setGrants(t, s, "workspace_create", "agent_handoff")
 	deny("wrong", s.AgentHandoff, handoff)
 	deny("", workspaceCreate(s), workspace)
@@ -340,7 +345,7 @@ func TestWorkspaceToolsValidateScopeAndInputBeforeEffects(t *testing.T) {
 		{}, {"name": " "}, {"name": "new", "parentId": "foreign"}, {"name": "new", "prompt": "hidden"}, {"name": make(chan int)},
 		{"name": "new", "repos": []any{map[string]any{"repositoryId": "id", "url": "other"}}},
 	} {
-		deny(source.ToolToken, workspaceCreate(s), args)
+		deny(fixtureBearer(source.ChatID), workspaceCreate(s), args)
 	}
 	for _, args := range []map[string]any{
 		{"agentName": " "}, {"agentName": "missing", "prompt": "review", "workspace": workspace},
@@ -357,13 +362,13 @@ func TestWorkspaceToolsValidateScopeAndInputBeforeEffects(t *testing.T) {
 				args[key] = value
 			}
 		}
-		deny(source.ToolToken, s.AgentHandoff, args)
+		deny(fixtureBearer(source.ChatID), s.AgentHandoff, args)
 	}
 	if err := s.db.Model(&conversationschema.Conversation{ID: source.ID}).Update("workspace_deleted", true).Error; err != nil {
 		t.Fatal(err)
 	}
-	deny(source.ToolToken, s.AgentHandoff, handoff)
-	deny(source.ToolToken, workspaceCreate(s), workspace)
+	deny(fixtureBearer(source.ChatID), s.AgentHandoff, handoff)
+	deny(fixtureBearer(source.ChatID), workspaceCreate(s), workspace)
 	if n, _ := counts(t, s.db); n != 1 || len(f.calls) > 0 || s.ActiveCount() != 0 {
 		t.Fatal("rejected tool had effects")
 	}
@@ -395,7 +400,7 @@ func TestCreateWorkspaceCannotSelectAnExistingHandoffTarget(t *testing.T) {
 	setGrants(t, s, "agent_handoff")
 	for _, extra := range []map[string]any{{"spaceId": space.SpaceID}, {"workspaceId": space.SpaceID}, {"workspaceMode": "existing"}, {"workspaceMode": ""}, {"workspaceMode": nil}, {"workspace": map[string]any{"name": "old"}}} {
 		extra["agentName"], extra["prompt"] = source.AgentName, "review"
-		if _, err := s.handoff().Execute(t.Context(), source.ID, source.ToolToken, extra); err == nil {
+		if _, err := s.handoff().Execute(t.Context(), source.ID, fixtureBearer(source.ChatID), extra); err == nil {
 			t.Fatalf("accepted arbitrary target: %+v", extra)
 		}
 	}
@@ -418,7 +423,7 @@ func TestInlineWorkspaceHandoffNeedsReadyCheckoutAndLiveGrants(t *testing.T) {
 	}
 	f.ready = true
 	f.created = func() { setGrants(t, s, "agent_handoff") }
-	if _, err := s.handoff().Execute(t.Context(), source.ID, source.ToolToken, args); err == nil {
+	if _, err := s.handoff().Execute(t.Context(), source.ID, fixtureBearer(source.ChatID), args); err == nil {
 		t.Fatal("ignored grant revoked during checkout")
 	}
 	if n, _ := counts(t, s.db); n != 1 || gate.count() != 0 {
@@ -466,7 +471,7 @@ func TestHandoffIndependentControllersShareOneAdmission(t *testing.T) {
 	for index, service := range []*Service{s, peer} {
 		wg.Go(func() {
 			<-start
-			out, err := service.handoff().Execute(t.Context(), source.ID, source.ToolToken, args)
+			out, err := service.handoff().Execute(t.Context(), source.ID, fixtureBearer(source.ChatID), args)
 			if err != nil {
 				t.Error(err)
 			}
@@ -523,8 +528,8 @@ func TestWorkspaceToolsRPC(t *testing.T) {
 		return out
 	}
 	workspace := map[string]any{"name": "clean", "repos": []any{}}
-	space := call(source.ToolToken, "workspace_create", workspace, false)
-	if retry := call(source.ToolToken, "workspace_create", workspace, false); retry != space {
+	space := call(fixtureBearer(source.ChatID), "workspace_create", workspace, false)
+	if retry := call(fixtureBearer(source.ChatID), "workspace_create", workspace, false); retry != space {
 		t.Fatal("retry changed workspace")
 	}
 	if n, _ := counts(t, db); n != 1 || !space.Ready || space.SpaceID == source.SpaceID || space.TargetSessionID != "" {
@@ -533,12 +538,12 @@ func TestWorkspaceToolsRPC(t *testing.T) {
 	const task = "private request to recipient"
 	args := map[string]any{"workspaceMode": "inherit", "agentName": source.AgentName, "prompt": task}
 	call("foreign", "agent_handoff", args, true)
-	call(source.ToolToken, "unknown", nil, true)
+	call(fixtureBearer(source.ChatID), "unknown", nil, true)
 	if n, _ := counts(t, db); n != 1 {
 		t.Fatal("unauthorized RPC created a conversation")
 	}
-	got := call(source.ToolToken, "agent_handoff", args, false)
-	if !got.Ready || got.SpaceID != source.SpaceID || got.TargetSessionID == "" || call(source.ToolToken, "agent_handoff", args, false) != got {
+	got := call(fixtureBearer(source.ChatID), "agent_handoff", args, false)
+	if !got.Ready || got.SpaceID != source.SpaceID || got.TargetSessionID == "" || call(fixtureBearer(source.ChatID), "agent_handoff", args, false) != got {
 		t.Fatalf("unexpected handoff result %+v", got)
 	}
 	waitFor(t, "receiving chat finished", s.findQueue(got.TargetSessionID).Idle)
@@ -590,7 +595,7 @@ func TestDirectHandoffWinsBeforeWorkspaceReservation(t *testing.T) {
 				return seen, err
 			}
 			args := map[string]any{"requestId": "same", "agentName": src.AgentName, "prompt": "Review in child", "workspaceMode": "isolated"}
-			result, err := tool.Execute(t.Context(), src.ID, src.ToolToken, args)
+			result, err := tool.Execute(t.Context(), src.ID, fixtureBearer(src.ChatID), args)
 			list, e := s.projects.List(t.Context(), src.UserID)
 			if e != nil || len(list) != 1 {
 				t.Fatalf("list projects: %v, count %d", e, len(list))
@@ -703,7 +708,7 @@ func TestHandoffDisconnectBeforeAndAfterAdmission(t *testing.T) {
 	executor := s.handoff()
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
-	if _, err := executor.Execute(ctx, source.ID, source.ToolToken, args); !errors.Is(err, context.Canceled) {
+	if _, err := executor.Execute(ctx, source.ID, fixtureBearer(source.ChatID), args); !errors.Is(err, context.Canceled) {
 		t.Fatalf("cancelled request returned %v", err)
 	}
 	if n, _ := counts(t, s.db); n != 1 || chat.count() != 0 {
@@ -715,12 +720,12 @@ func TestHandoffDisconnectBeforeAndAfterAdmission(t *testing.T) {
 	active, disconnect := context.WithCancel(t.Context())
 	defer disconnect()
 	executor.Notify = func(string) { disconnect() }
-	result, err := executor.Execute(active, source.ID, source.ToolToken, args)
+	result, err := executor.Execute(active, source.ID, fixtureBearer(source.ChatID), args)
 	if err != nil || active.Err() != context.Canceled {
 		t.Fatalf("admission = %q, err = %v, request = %v", result, err, active.Err())
 	}
 	waitFor(t, "admitted handoff", chat.started)
-	retry, err := s.handoff().Execute(t.Context(), source.ID, source.ToolToken, args)
+	retry, err := s.handoff().Execute(t.Context(), source.ID, fixtureBearer(source.ChatID), args)
 	if err != nil || result != retry {
 		t.Fatalf("retry returned %q, %v after %q", retry, err, result)
 	}

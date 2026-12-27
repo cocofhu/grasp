@@ -2,7 +2,6 @@ package session
 
 import (
 	"context"
-	"crypto/subtle"
 	"net/http"
 
 	apperr "github.com/cocofhu/grasp/kernel/errors"
@@ -23,7 +22,7 @@ func (s *Service) toolSource(ctx context.Context, id, token string, required ...
 	if ctx.Err() != nil {
 		return nil, ctx.Err()
 	}
-	if err != nil || token == "" || subtle.ConstantTimeCompare([]byte(source.ToolToken), []byte(token)) != 1 {
+	if err != nil || token == "" || s.requireTool == nil {
 		return nil, denied
 	}
 	if source.WorkspaceDeleted || source.Status != sessionstate.Running {
@@ -31,7 +30,7 @@ func (s *Service) toolSource(ctx context.Context, id, token string, required ...
 	}
 	a, ok := s.agents.Get(source.AgentName)
 	for _, grant := range required {
-		if !ok || !a.Capabilities.HasTool(string(grant)) {
+		if !ok || !a.Capabilities.HasTool(string(grant)) || s.requireTool(ctx, id, token, string(grant)) != nil {
 			return nil, denied
 		}
 	}

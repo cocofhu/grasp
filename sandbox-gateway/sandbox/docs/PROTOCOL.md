@@ -87,7 +87,7 @@
 
 平台以 `GRASP_PROJECT_RUNTIME=1` 启动项目沙箱。就绪探针 `/ws?probe=ready` 只做握手，空项目也能正常就绪。
 
-1. 平台通过 `PUT /api/chat-bindings/:id` 准备 CLI。请求中包含 `cwd`、`env`、`files` 和工具配置指纹 `toolFingerprint`。工作目录必须位于项目根目录下。配置相同会复用当前进程，授权变化会替换空闲进程。执行中的进程会拒绝替换。
+1. 平台通过 `PUT /api/chat-bindings/:id` 准备 CLI。请求中包含 `cwd`、`env`、`files`、工具配置指纹 `toolFingerprint` 和可选的 `platformTools`。后者只含当前助手获准使用且已安装的工具描述，随绑定正文签名，供原生 CLI 在首轮开始前发现工具。工作目录必须位于项目根目录下。配置相同会复用当前进程，授权变化会替换空闲进程。执行中的进程会拒绝替换。
 2. 成功返回 `204` 和 `X-Grasp-Generation`。连接 `/ws?chat=<id>` 时携带这个值。旧连接不能附着到新进程。事件、队列、模型与能力查询也必须指定 `chat`，不存在的会话直接报错。
 3. `DELETE /api/chat-bindings/:id` 释放对应进程。重复释放安全，其他会话和共享文件保持不变。助手原生记录留在该会话自己的目录，供重新连接。
 
@@ -99,6 +99,10 @@
 - `GET /api/turn/observe` 升级后不发提示词。原 Worker 在入队锁内核对操作号。已接纳则返回同格式回执，控制器回放该轮事件并跟随运行中的操作。若从未接纳，原 Worker 禁止迟到的启动，再回送 `{op:"turn/retired", opId, epoch, chatId, generation}`。
 - 即使 Worker 和执行租约的代次都没变，持有 Runner 连接的 Gateway 也会在两种升级和每条客户端数据消息完成前复核连接归属。交接后旧流不能再启动、取消或追加输入。
 - 回执必须同时匹配操作号、租约代次、会话与原进程代次。断线、代次变化或缺少结果时继续核对，同一会话的后续轮次等待。接回后的 `cancel` 和 `steer` 携带当前 `opId` 与 `epoch`。
+
+有平台工具授权时，Server 仅在首次启动的私有升级请求中向 Runner 提供 `X-Grasp-Platform-Endpoint` 和 `X-Grasp-Platform-Authorization`。Runner 在转发前移除两项请求头，通过会话与 Worker 校验后，将授权按原操作号和代次保存在进程内存。观察请求不重发凭据。Server 在取消和结束时撤销授权。请求 URI、提示词、回执、Agent 环境和配置均不携带平台凭据。
+
+Agent 通过 `grasp-runner mcp --stdio` 访问 `grasp-tool`。命令仅转送按行分隔的 MCP JSON-RPC 消息。Runner 通过 Linux Unix 域套接字的对端进程信息、可执行文件和父进程链核对 Worker 归属。只有对应 Worker 本身能在开始执行时按原操作号激活授权。CLI 只能请求已声明的工具，不能选择会话、轮次、授权或转发地址。Runner 收到请求开头时固定该轮授权，仅由 Runner 将凭据交给 Server 的 MCP 接口。结束、取消、Worker 退出或后续轮次会撤销旧授权并中断在途调用。迟到的请求和响应不能转入下一轮。
 
 WebSocket 使用 JSON 帧。用户发送的正文保持原样，浏览器工具不会附加平台说明。附件引用只来自本次选择，压缩命令只处理当前会话。
 

@@ -19,6 +19,7 @@ import (
 // Execution events and committed deliveries share the same ordered log.
 // Reconstructed snapshots are ephemeral and never echoed.
 type journal struct {
+	prepareAcp func(context.Context, json.RawMessage) (json.RawMessage, error)
 	store      *PendingStore
 	key        string
 	last       *executionToken
@@ -33,6 +34,18 @@ func (s *Stream) Bind(store *PendingStore, key string) {
 	}
 }
 
+// PrepareAcp installs the active reader's checkpoint and redaction step.
+// An ordered publisher can reach the journal before the transcript callback.
+// Both paths must agree on the envelope and neither may advance past a failed
+// checkpoint. The hook runs synchronously under emitMu and must not emit.
+func (s *Stream) PrepareAcp(prepare func(context.Context, json.RawMessage) (json.RawMessage, error)) {
+	s.emitMu.Lock()
+	defer s.emitMu.Unlock()
+	if s.journal != nil {
+		s.journal.prepareAcp = prepare
+	}
+}
+
 func (s *Stream) publishDurable(ev Event, keep Keep) bool {
 	if keep == KeepNone || keep == KeepFinal {
 		ev.Seq = -1
@@ -42,6 +55,13 @@ func (s *Stream) publishDurable(ev Event, keep Keep) bool {
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
 	j := s.journal
+	if ev.Type == FrameAcp && j.prepareAcp != nil {
+		data, err := j.prepareAcp(ctx, ev.Data)
+		if err != nil {
+			return false
+		}
+		ev.Data = data
+	}
 	if keep == KeepBegin || keep == KeepEnd {
 		j.begin = nil
 	}
@@ -92,7 +112,7 @@ func (s *Stream) publishDurable(ev Event, keep Keep) bool {
 // cursor, file, and transcript are committed together or all rolled back.
 func AppendDeliveryFrame(tx *gorm.DB, key, turn, claim string, file attachments.ArtifactAttachment) error {
 	var row turnqueueschema.ChatExecution
-	err := execution(tx, key).Clauses(clause.Locking{Strength: "UPDATE"}).
+	err := frameExecution(tx, key).
 		Where("turn_id = ? AND claim = ?", turn, claim).Take(&row).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return ErrQueueReplaced
@@ -105,9 +125,16 @@ func AppendDeliveryFrame(tx *gorm.DB, key, turn, claim string, file attachments.
 	return writeFrame(tx, row, &ev, KeepAppend)
 }
 
+// Keep grant data out of the per-frame read. The owner and lease predicates
+// still run on the locked execution row, including the post-lock time check.
+func frameExecution(tx *gorm.DB, key string) *gorm.DB {
+	return execution(tx, key).Select("SessionID", "TurnID", "Epoch", "Cursor").
+		Clauses(clause.Locking{Strength: "UPDATE"})
+}
+
 func (j *journal) lockExecution(tx *gorm.DB, token *executionToken, keep Keep) (turnqueueschema.ChatExecution, error) {
 	var row turnqueueschema.ChatExecution
-	q := execution(tx, j.key).Clauses(clause.Locking{Strength: "UPDATE"}).Where("epoch = ?", token.epoch)
+	q := frameExecution(tx, j.key).Where("epoch = ?", token.epoch)
 	if keep == KeepEnd {
 		// Completion is published after the terminal FIFO edit retires
 		// this epoch. A new owner supersedes the old terminal frame.

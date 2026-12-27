@@ -248,7 +248,7 @@ func TestIndependentTurnsInOneWorkspace(t *testing.T) {
 			interruptFirstSession(t, s, a, action)
 			current, err := s.Load(b.ID)
 			if err != nil || current.Status != sessionstate.Running || current.ChatID != b.ChatID ||
-				current.ChatVersion != b.ChatVersion || current.ContextID != b.ContextID || current.ToolToken != b.ToolToken {
+				current.ChatVersion != b.ChatVersion || current.ContextID != b.ContextID {
 				t.Fatal("B's binding changed", err)
 			}
 			total, active := pendingTurnCount(t, s, b.ID)

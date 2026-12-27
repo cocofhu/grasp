@@ -1,3 +1,4 @@
+import type { components } from '@/plugins/api/schemas'
 import { parseModelRoute } from '@plugins/agent/web/contracts/modelBindings'
 import { computed, onBeforeUnmount, ref, shallowRef, toRaw, watch, type Ref } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -89,7 +90,7 @@ function queueItem(raw: any): ConversationQueueItem {
  * turn on reconnect, so a dropped socket only pauses the view).
  */
 type ConversationChatTransport = Pick<typeof api, 'getConversation' | 'listConversationMessagePage' | 'sendConversationTurn' | 'cancelConversationTurn' | 'conversationChatWsUrl'
-  | 'setConversationModel' | 'setConversationReasoningEffort' | 'setConversationServiceTier' | 'removeConversationQueued' | 'steerConversationQueued' | 'reorderConversationQueue'> & {
+  | 'setConversationModel' | 'setConversationReasoningEffort' | 'setConversationServiceTier' | 'removeConversationQueued' | 'steerConversationQueued' | 'reorderConversationQueue' | 'decideConversationReview'> & {
   conversationChatProtocols?: string[]
 }
 
@@ -106,6 +107,8 @@ export function useConversationChat(sessionId: Ref<string>, transport: Conversat
   const session = shallowRef<Conversation | null>(null)
   const turns = ref<ConversationTurn[]>([])
   const queued = ref<ConversationQueueItem[]>([])
+  const actionReview = shallowRef<components['schemas']['ConversationActionReview']>()
+  const decidingReview = ref(false)
   // A drag only reorders the display. queued stays the server order, which
   // output arriving before turn_begin is attributed to, until queue_state.
   const orderOverlay = ref<string[] | null>(null)
@@ -198,7 +201,7 @@ export function useConversationChat(sessionId: Ref<string>, transport: Conversat
   const closed = computed(() => status.value === 'closed')
   const sessionOpen = computed(() => !!session.value && (status.value === 'starting' || status.value === 'running'))
   // Show the conversation context before accepting a new send.
-  const canSend = computed(() => sessionOpen.value && historyState.value === 'ready')
+  const canSend = computed(() => !actionReview.value && sessionOpen.value && historyState.value === 'ready')
   // The platform paused a running sandbox. Sending still works: the server
   // wakes the same sandbox before the turn starts.
   const sandboxPaused = computed(() => status.value === 'running' && !!session.value?.sandbox?.paused)
@@ -945,6 +948,7 @@ export function useConversationChat(sessionId: Ref<string>, transport: Conversat
     if (!sessionStateCursor.acceptServer(frame)) return
     switch (frame.event) {
       case 'queue_state': {
+        actionReview.value = frame.actionReview
         if (frame.sessionDeleted === true) {
           sessionDeleted()
           return
@@ -974,6 +978,7 @@ export function useConversationChat(sessionId: Ref<string>, transport: Conversat
         break
       }
       case 'turn_begin':
+        actionReview.value = undefined
         beginTurn(queueItem(frame.item), false, frame.executionEpoch)
         confirmedActiveId.value = String(frame.item.id)
         applyExecution(frame)
@@ -1003,6 +1008,7 @@ export function useConversationChat(sessionId: Ref<string>, transport: Conversat
         break
       case 'turn_done':
       case 'error': {
+        actionReview.value = frame.actionReview
         applyExecution(frame)
         const error = frame.event === 'error' ? frame.message || t('pages.conversation.chat.turnFailed') : undefined
         endActive(error, !!frame.interrupted)
@@ -1011,7 +1017,7 @@ export function useConversationChat(sessionId: Ref<string>, transport: Conversat
         applyQueue(frame, '', false)
         // Optimistic rows stay visible until verified, but cannot keep a
         // finished session busy.
-        busy.value = !!frame.busy || queued.value.some(item => !item.local)
+        busy.value = !actionReview.value && (!!frame.busy || queued.value.some(item => !item.local))
         patchSession({ busy: busy.value, waiting: queued.value.length })
         void refetchMessages()
         settleWaking()
@@ -1179,6 +1185,8 @@ export function useConversationChat(sessionId: Ref<string>, transport: Conversat
   }
 
   function resetChat() {
+    actionReview.value = undefined
+    decidingReview.value = false
     initialRead?.abort()
     executions.clear()
     if (pollTimer) clearTimeout(pollTimer)
@@ -1438,6 +1446,23 @@ export function useConversationChat(sessionId: Ref<string>, transport: Conversat
   function setCurrentServiceTier(serviceTier: string) { return saveModelSetting('serviceTier', serviceTier) }
 
 
+  async function decideReview(choice: components['schemas']['ConversationReviewDecision']['choice']) {
+    const turnId = actionReview.value?.turnId
+    if (!turnId || decidingReview.value) return
+    const epoch = chatEpoch
+    decidingReview.value = true
+    actionError.value = ''
+    try {
+      await transport.decideConversationReview(sessionId.value, { turnId, choice })
+      // A peer may have won. Only a fresh snapshot can release this view.
+      if (!disposed && epoch === chatEpoch && actionReview.value?.turnId === turnId) resubscribe()
+    } catch (error) {
+      if (!disposed && epoch === chatEpoch) showQueueFailure(error)
+    } finally {
+      if (epoch === chatEpoch) decidingReview.value = false
+    }
+  }
+
   async function cancel() {
     const id = sessionId.value
     const epoch = chatEpoch
@@ -1671,6 +1696,9 @@ export function useConversationChat(sessionId: Ref<string>, transport: Conversat
     turns,
     queued,
     displayQueued,
+    actionReview,
+    decidingReview,
+    decideReview,
     confirmedActiveId: computed(() => confirmedActiveId.value),
     busy,
     steerable,

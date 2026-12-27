@@ -16,6 +16,10 @@ The queue writer verifies the saved FIFO inside the edit transaction. It inserts
 
 Each submission attempt holds an independent SQL reservation with a renewable deadline. A receipt lookup checks for active preparations before reading the committed receipt. For a forwarded append the sender uploads the bytes to an isolated S3 archive and publishes its reference while the reservation is live. The worker verifies the payload, acquires its own reservation and rechecks the sender before admission.
 
+The [action review](action_review.go) uses the existing execution row for one tenant and session. A live claim can checkpoint delivered calls and their first result. Retirement releases capacity and atomically retains the unresolved call IDs, kinds and ordered waiter IDs. A nonempty review ID excludes that head from recovery and prevents admission, reorder, withdrawal and activation. A decision locks the same FIFO, compares the retired turn ID and checks every unstarted waiter before clearing the hold. Cancellation removes the corresponding inputs transactionally and keeps submission receipts. The execution row remains available for the next epoch.
+
+The [action checkpoint](action_state.go) can contain multiple full receipts. The unsized `action_state` string maps to PostgreSQL `text` and MySQL `longtext`. Even individually small receipts can exceed the 65,535-byte MySQL `text` limit together. A failed write leaves the event unacknowledged. [Server database tests](action_capacity_test.go) compare each receipt after takeover and check the review and cleanup for both decisions.
+
 Each submission receipt identifies a turn by its session and client request ID. The receipt survives queue removal, so a client can retry after losing the acknowledgement. A steering attempt with an unknown delivery outcome must never be replayed as a separate turn.
 
 The owning Server stops its shared edit poller before storage shutdown. It waits for accepted edits to settle outside the queue and registration locks. A client disconnect cannot cancel delivery. If shutdown interrupts a claimed steer before an answer arrives, preserve the intent for recovery and report the edit as unconfirmed. A confirmed join still commits.
@@ -58,6 +62,19 @@ The session, pending queue, and stream types expose the current turn state to th
 <!-- END GENERATED: allowed dependencies -->
 
 ## Invariants
+
+The [platform grant](platform_access.go) is embedded in the active
+`chat_executions` row. The current FIFO head supplies the Worker generation
+and dispatch state. Issuance checks both rows in FIFO lock order, including
+the claim, epoch and database clock. Only the digest, deadline and original
+binding are stored. The caller receives the bearer after commit.
+
+A live lease heartbeat extends an unexpired grant by five minutes. An
+expired lease blocks calls until another controller takes over the same
+operation with the same Worker. A new controller observes without issuing.
+A cancellation checkpoint or a terminal transcript write clears the digest
+and deadline in the same transaction. The retained binding bars reissue
+until the head leaves. A new turn starts with no grant.
 
 Only a matching steering claim can return an undelivered item to the queue. A failed release records non-delivery for recovery. Queue order and cancellation also cover pending releases.
 

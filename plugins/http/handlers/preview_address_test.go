@@ -19,7 +19,6 @@ import (
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 	previewtypes "github.com/cocofhu/grasp/plugins/mcp/api/preview"
-	mcp "github.com/cocofhu/grasp/plugins/mcp/host"
 	"github.com/cocofhu/grasp/plugins/mcp/host/mcptest"
 	"github.com/cocofhu/grasp/plugins/preview"
 	previewsettings "github.com/cocofhu/grasp/plugins/preview/settings"
@@ -49,14 +48,14 @@ func registerPreviewApp(t *testing.T, hn *harness, base, upstream string) string
 	}
 	sb := sandboxschema.Sandbox{Name: sandboxtest.LocalID("app"), ProjectID: "project", ProjectOwner: "admin", Status: "running"}
 	chat := conversationschema.Conversation{ID: "address", ProjectID: sb.ProjectID, UserID: sb.ProjectOwner, AgentName: agent.Name,
-		ChatID: "process", ToolToken: mcp.NewToken(), Status: sessionstate.Running}
+		ChatID: "process", Status: sessionstate.Running}
 	seedM4HTTPRows(t, hn, &sb)
 	chat.SandboxID = sb.ID
 	seedM4HTTPRows(t, hn, &chat)
 	seedPreviewRuntime(t, hn, sb.Name, upstream)
 	hn.host.SetActiveSession(chat.ID, agent.Capabilities)
 	text, failed := mcptest.Call(t, hn.host, grants.ToolSetPreview, toolapi.Invocation{
-		SessionID: chat.ID, Token: chat.ToolToken, Arguments: map[string]any{"port": 5173, "path": appEntry},
+		SessionID: chat.ID, Token: "fixture-" + chat.ChatID, Arguments: map[string]any{"port": 5173, "path": appEntry},
 	})
 	if failed {
 		t.Fatal(text)
@@ -168,10 +167,10 @@ func TestSetPreviewReplacementPreservesPinnedArtifact(t *testing.T) {
 func registerSiblingPreview(t *testing.T, f *conversationResourcesFixture) previewtypes.PreviewPort {
 	t.Helper()
 	other := f.session
-	other.ID, other.ChatID, other.ToolToken = "sibling", "other-worker", mcp.NewToken()
+	other.ID, other.ChatID = "sibling", "other-worker"
 	seedM4HTTPRows(t, f.harness, &other)
 	f.host.SetActiveSession(other.ID, &grants.AgentCapabilities{Tools: []string{grants.ToolSetPreview}})
-	call := toolapi.Invocation{SessionID: other.ID, Token: other.ToolToken, Arguments: map[string]any{"url": "https://sibling.example.test/"}}
+	call := toolapi.Invocation{SessionID: other.ID, Token: "fixture-" + other.ChatID, Arguments: map[string]any{"url": "https://sibling.example.test/"}}
 	if text, failed := mcptest.Call(t, f.host, grants.ToolSetPreview, call); failed {
 		t.Fatal(text)
 	}

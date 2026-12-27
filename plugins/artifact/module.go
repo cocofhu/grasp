@@ -13,8 +13,9 @@ const MaxFileBytes = app.MaxArtifactFileBytes
 
 // Module binds the catalog and file delivery to the same session store.
 type Module struct {
-	Store *app.ArtifactService
-	pins  conversationapi.ArtifactPins
+	project Project
+	Store   *app.ArtifactService
+	pins    conversationapi.ArtifactPins
 }
 
 // New requires both the write lock and the catalog scope before publishing the store.
@@ -22,7 +23,7 @@ func New(in Inputs) (*Module, error) {
 	if in.DB == nil || in.LockSession == nil || in.ArtifactSessions == nil || in.ArtifactPins == nil {
 		return nil, errors.New("artifact requires storage, a session lock, a scoped session catalog and artifact pins")
 	}
-	return &Module{pins: in.ArtifactPins, Store: app.NewArtifactService(in.DB, in.MaxFileBytes, in.LockSession, in.ArtifactSessions)}, nil
+	return &Module{project: in.Project, pins: in.ArtifactPins, Store: app.NewArtifactService(in.DB, in.MaxFileBytes, in.LockSession, in.ArtifactSessions)}, nil
 }
 
-func (m *Module) API() attachments.Service { return m.Store.API(m.pins) }
+func (m *Module) API() attachments.Service { return m.Store.API(m.pins, m.project) }

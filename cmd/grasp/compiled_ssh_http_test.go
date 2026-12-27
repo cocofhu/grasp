@@ -21,7 +21,7 @@ import (
 // Run the same login, public key, terminal and IDE checks with the listener
 // disabled and with the entire gateway directory removed from the build.
 func TestCompiledSSHAccessWithoutListener(t *testing.T) {
-	cfg := compiledSSHConfig(t)
+	cfg := compiledIntegrationConfig(t)
 	core := openPreviewInstallation(t, cfg)
 	_, access := openSSHSandbox(t, core, cfg, nil)
 	if err := core.features.Start(t.Context()); err != nil {

@@ -18,6 +18,7 @@ const mocks = vi.hoisted(() => {
     listConversationMessagePage: vi.fn(),
     sendConversationTurn: vi.fn(),
     cancelConversationTurn: vi.fn(),
+    decideConversationReview: vi.fn(),
     closeConversation: vi.fn(),
     updateConversation: vi.fn(),
     wakeSandbox: vi.fn(),
@@ -124,6 +125,37 @@ describe('useConversationChat', () => {
     mocks.listConversationMessagePage.mockImplementation(async (id: string) => ({ messages: await mocks.listConversationMessages(id), hasMore: false }))
   })
   afterEach(() => vi.unstubAllGlobals())
+
+  it('waits for the authoritative queue after deciding once, even when another tab won', async () => {
+    const { chat, app } = mountChat()
+    try {
+      await flushPromises()
+      const socket = FakeSocket.all[0]!
+      socket.open()
+      await flushPromises()
+      const actionReview = { turnId: 'a', waiting: 1, actions: [{ callId: 'fixture-1', kind: 'send' }] }
+      socket.emit({ type: 'session', event: 'queue_state', busy: false, actionReview, items: [{ id: 'b', text: 'B' }] })
+      expect(chat.actionReview.value).toEqual(actionReview)
+      expect(chat.canSend.value).toBe(false)
+      expect(await chat.send('new work')).toBe(false)
+      expect(chat.queued.value.map(q => q.id)).toEqual(['b'])
+      let acknowledge!: () => void
+      mocks.decideConversationReview.mockReturnValue(new Promise<void>(resolve => { acknowledge = resolve }))
+      const pending = chat.decideReview('cancel')
+      await chat.decideReview('continue')
+      expect(mocks.decideConversationReview).toHaveBeenCalledExactlyOnceWith('s1', { turnId: 'a', choice: 'cancel' })
+      expect(chat.actionReview.value).toEqual(actionReview)
+      socket.emit({ type: 'session', event: 'queue_state', busy: false, items: [] })
+      acknowledge()
+      await pending
+      expect(chat.actionReview.value).toBeUndefined()
+      expect(chat.canSend.value).toBe(true)
+      expect(mocks.sendConversationTurn).not.toHaveBeenCalled()
+      expect(mocks.cancelConversationTurn).not.toHaveBeenCalled()
+    } finally {
+      app.unmount()
+    }
+  })
 
   it('loads retained messages without a live subscription or write access', async () => {
     mocks.getConversation.mockResolvedValue(session({ status: 'closed', workspaceDeleted: true }))

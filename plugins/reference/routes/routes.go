@@ -57,7 +57,7 @@ func download(h Handlers, in Inputs) gin.HandlerFunc {
 			return
 		}
 		id, token := c.Param("sessionId"), h.BearerToken(c)
-		if !in.MCP.ActiveCaps(id).HasTool("read_reference") || in.MCP.RequireSession(id, token) != nil {
+		if in.MCP.RequireTool(c.Request.Context(), id, token, "read_reference") != nil {
 			writeError(c, unauthorized)
 			return
 		}

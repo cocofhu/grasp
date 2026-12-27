@@ -17,7 +17,7 @@ func New(t testing.TB, db *gorm.DB, limit int64) *artifact.Module {
 	t.Helper()
 	sessions := records.NewRecords(db)
 	m, err := artifact.New(artifact.Inputs{
-		DB: db, MaxFileBytes: limit, ArtifactPins: sessions, ArtifactSessions: sessions.ArtifactSessions,
+		Project: Project{}, DB: db, MaxFileBytes: limit, ArtifactPins: sessions, ArtifactSessions: sessions.ArtifactSessions,
 		LockSession: func(context.Context, string) error { return nil },
 	})
 	if err != nil {
@@ -36,3 +36,5 @@ func (Project) CurrentConversationTurn(context.Context, string) (attachments.Tur
 	return attachments.Turn{SessionID: "chat", TurnID: "turn"}, nil
 }
 func (Project) NotifySession(string) {}
+
+func (Project) RequireTool(context.Context, string, string, string) error { return nil }

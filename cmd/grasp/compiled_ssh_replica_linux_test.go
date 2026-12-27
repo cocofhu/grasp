@@ -26,7 +26,7 @@ func TestCompiledSSHReplicaHandoff(t *testing.T) {
 	if dir == "" || os.Getenv("TEST_POSTGRES_DSN") == "" {
 		t.Skip("run test-runner-registration.sh")
 	}
-	cfg := compiledSSHConfig(t)
+	cfg := compiledIntegrationConfig(t)
 	prepareSSHGuest(t, dir, cfg.Sandbox.SSHKeyPath)
 	url := os.Getenv("TEST_RUNNER_CONTROL")
 	client, err := gateway.NewConfiguredGatewayClient(config.SandboxConfig{Pools: []config.PoolConfig{{ID: "local", ControlURL: url, APIKey: os.Getenv("TEST_POOL_KEY")}}})

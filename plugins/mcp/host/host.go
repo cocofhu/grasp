@@ -1,10 +1,11 @@
 // Package mcp implements the built-in grasp-tool MCP host.
 //
-// Each conversation has its own endpoint, grants and revocable token.
+// The Runner presents the active turn grant to the conversation endpoint.
 // A shared project sandbox never identifies the caller of a tool.
 package mcp
 
 import (
+	"context"
 	"crypto/rand"
 	"crypto/subtle"
 	"encoding/hex"
@@ -23,16 +24,16 @@ import (
 // ErrUnauthorized is returned when a token does not match the session scope.
 var ErrUnauthorized = errors.New("mcp: token not bound to session")
 
-// Host manages per-session scoped endpoints and tokens.
+// Host resolves the authorization owner of each MCP request.
 type Host struct {
 	tools      *toolregistry.Registry
 	mu         sync.RWMutex
 	activeCaps map[string]*grantsapi.AgentCapabilities // sessionID -> tool grants
-	// scopes are consulted in order by authorize; the first that owns a sessionID
-	// decides. No scope source ⇒ every token is rejected.
+	// Local namespace owners take precedence over ordinary conversations.
 	scopes     []ScopeSource
 	toolScopes []toolScope
 	// When configured, session grants are refreshed from storage on every call.
+	platform      PlatformSource
 	activeSrc     SessionSource
 	toolsListGen  map[string]int
 	toolSessions  map[string]map[string]*toolSession // sessionID -> MCP session ID -> subscription
@@ -192,11 +193,11 @@ const (
 	tokenMismatch = "token_mismatch"
 )
 
-// checkScope asks the owning ScopeSource whether token may act on sessionID.
+// checkScope asks the namespace owner whether token may act on sessionID.
 // It returns "" when authorized, otherwise the denial reason.
 func (h *Host) checkScope(sessionID, token string) string {
-	scope := h.resolveScope(sessionID)
-	return scope.check(token)
+	_, reason := h.access(context.Background(), sessionID, token, false)
+	return reason
 }
 
 type resolvedScope struct {
@@ -237,7 +238,17 @@ func (h *Host) resolveScope(sessionID string) resolvedScope {
 
 func (h *Host) scopeLive(sessionID string) bool {
 	s := h.resolveScope(sessionID)
-	return s.owned && s.live
+	if s.owned {
+		return s.live
+	}
+	h.mu.RLock()
+	src := h.activeSrc
+	h.mu.RUnlock()
+	if src == nil {
+		return false
+	}
+	_, ok := src(sessionID)
+	return ok
 }
 
 // authorize verifies token is bound to sessionID and its owner is still live.
@@ -269,7 +280,7 @@ func (h *Host) ReleaseSession(sessionID, reason string) {
 	log.Info().Str("session_id", sessionID).Str("reason", reason).Msg("mcp session released")
 }
 
-// NewToken mints a per-session MCP bearer token. crypto/rand failing is
+// NewToken mints a random secret for a dedicated, non-conversation namespace. crypto/rand failing is
 // catastrophic and must never yield a weak/predictable (all-zero) token that
 // would let any sandbox forge another session's identity — so we panic rather than
 // silently degrade authorization.

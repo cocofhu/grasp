@@ -45,6 +45,9 @@ func (c *conversationChat) publish(event string, payload map[string]any) {
 		c.phase = ConversationPhaseIdle
 		c.sandboxID = 0
 		c.mu.Unlock()
+		if review, err := c.svc.runtime.PendingStore().ActionReview(context.Background(), c.id); err == nil && review != nil {
+			payload["actionReview"] = review
+		}
 		keep = turnqueue.KeepEnd
 	}
 	c.stream.Session(event, payload, keep)
@@ -171,6 +174,9 @@ func (s *Service) CurrentConversationTurn(ctx context.Context, sessionID string)
 	if len(rows) == 0 || !rows[0].Started || json.Unmarshal(rows[0].Payload, &active) != nil || active.ID != rows[0].ID || active.Command.ChangesContext() || active.PendingResult != nil {
 		return attachments.Turn{}, errors.New("there is no active Conversation turn")
 	}
+	if err := turnqueue.CheckPlatformCall(ctx, sessionID, active.ID); err != nil {
+		return attachments.Turn{}, err
+	}
 	if _, err := store.ActiveEpoch(ctx, sessionID, active.ID, active.Claim); err != nil {
 		return attachments.Turn{}, err
 	}
@@ -200,6 +206,9 @@ func (s *Service) StoreInteraction(ctx context.Context, sessionID string, questi
 		}
 		if !owned {
 			return turnqueue.ErrQueueReplaced
+		}
+		if err := turnqueue.CheckPlatformCall(ctx, sessionID, turn.TurnID); err != nil {
+			return err
 		}
 		return replies.StoreInteraction(ctx, target, questions, forms)
 	})

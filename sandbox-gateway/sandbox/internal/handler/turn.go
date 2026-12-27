@@ -37,6 +37,12 @@ func Turn(chats *service.ChatManager, generation string) gin.HandlerFunc {
 		defer func() { _ = conn.Close() }()
 		intent := service.Operation{OpID: op, Epoch: epoch}
 		receipt := link.TurnReceipt{Op: link.TurnAccepted, OpID: op, Epoch: epoch, Generation: generation, ChatID: chat}
+		if calls, lookup := c.GetQueryArray("receiptCallId"); lookup {
+			if c.Request.URL.Path == link.TurnObservePath {
+				b.WriteActionSnapshot(conn, receipt, calls)
+			}
+			return
+		}
 		if c.Request.URL.Path == link.TurnStartPath {
 			if !startTurn(b, conn, intent) {
 				return

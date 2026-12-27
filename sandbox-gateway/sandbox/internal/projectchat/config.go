@@ -24,6 +24,8 @@ type configFile struct {
 }
 
 type launchConfig struct {
+	// Discovery before a prompt uses only public schemas from the signed binding.
+	PlatformTools json.RawMessage `json:"platformTools,omitempty"`
 	// Included in the body digest, never forwarded to provider processes.
 	ToolFingerprint string            `json:"toolFingerprint"`
 	CWD             string            `json:"cwd"`
@@ -102,7 +104,7 @@ func (spec launchConfig) environment(id, home, configRoot string) []string {
 	}
 	for k, v := range spec.Env {
 		switch k {
-		case "ROOT_PASSWORD", "ACP_BRIDGE_PASSWORD", "SANDBOX_INJECT", "SANDBOX_INJECT_HEADERS", "GRASP_RUNTIME_URL", "SSH_KEY", "GRASP_PROJECT_RUNTIME", "LD_PRELOAD", "LD_LIBRARY_PATH", "GIT_REPOS", "GIT_REPO_AUTHORS", "GRASP_CHAT_WORKER":
+		case "ROOT_PASSWORD", "ACP_BRIDGE_PASSWORD", "SANDBOX_INJECT", "SANDBOX_INJECT_HEADERS", "GRASP_RUNTIME_URL", "SSH_KEY", "GRASP_PROJECT_RUNTIME", "LD_PRELOAD", "LD_LIBRARY_PATH", "GIT_REPOS", "GIT_REPO_AUTHORS", "GRASP_CHAT_WORKER", "GRASP_WORKER_MCP":
 			continue
 		}
 		values[k] = v

@@ -102,10 +102,15 @@ table "chat_capacities"
   index "PRIMARY" ("tenant_id") unique=true
 
 table "chat_executions"
+  column "action_state" type="longtext" nullable=true default=none
   column "claim" type="varchar(64)" nullable=true default=none
   column "cursor" type="bigint" nullable=false default=none
   column "epoch" type="bigint" nullable=false default=none
   column "expires_at" type="bigint" nullable=false default=none
+  column "platform_binding" type="text" nullable=true default=none
+  column "platform_digest" type="longblob" nullable=true default=none
+  column "platform_expires_at" type="bigint" nullable=true default=none
+  column "review_id" type="varchar(191)" nullable=false default=none
   column "session_id" type="varchar(191)" nullable=false default=none
   column "tenant_id" type="varchar(32)" nullable=false default=none
   column "turn_id" type="varchar(191)" nullable=false default=none
@@ -266,7 +271,6 @@ table "conversations"
   column "task_id" type="varchar(36)" nullable=true default=none
   column "tenant_id" type="varchar(32)" nullable=false default=none
   column "title" type="longtext" nullable=true default=none
-  column "tool_token" type="longtext" nullable=true default=none
   column "updated_at" type="datetime(3)" nullable=true default=none
   column "user_id" type="varchar(191)" nullable=true default=none
   column "work_dir" type="longtext" nullable=true default=none

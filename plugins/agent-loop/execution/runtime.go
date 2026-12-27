@@ -556,7 +556,7 @@ func (r *Runtime[C]) restoreSession(id string, stored []turnqueue.PendingTurn) {
 	_, unlock := r.lockSession(id)
 	defer unlock()
 	// A concurrent recovery or cancellation can win after the snapshot.
-	if !r.Deferred(id) {
+	if !r.Deferred(id) || r.reviewBlocksRecovery(id) {
 		return
 	}
 	snapshot, err := decodeSavedQueue(stored)

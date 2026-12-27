@@ -101,6 +101,7 @@ func (s *session) onEvent(raw json.RawMessage) {
 	case "tool_execution_start":
 		s.openTools[ev.ToolCallID] = true
 		update := map[string]any{"sessionUpdate": "tool_call", "toolCallId": ev.ToolCallID, "title": ev.ToolName, "status": "in_progress"}
+		provider.MarkDispatch(update, ev.ToolName)
 		if len(ev.Args) > 0 && string(ev.Args) != "null" && string(ev.Args) != "{}" {
 			update["rawInput"] = ev.Args
 		}

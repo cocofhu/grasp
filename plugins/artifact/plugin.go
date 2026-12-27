@@ -23,6 +23,7 @@ var artifactUploadScript string
 
 // Project resolves the live conversation and sandbox for each file operation.
 type Project interface {
+	RequireTool(context.Context, string, string, string) error
 	ActiveWorkspace(context.Context, string) (attachments.Workspace, bool)
 	CurrentConversationTurn(context.Context, string) (attachments.Turn, error)
 	NotifySession(string)

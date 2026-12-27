@@ -8,6 +8,7 @@ routes:
   - POST /embed-api/conversations/:sessionId/model
   - POST /embed-api/conversations/:sessionId/turns
   - POST /embed-api/conversations/:sessionId/turns/cancel
+  - POST /embed-api/conversations/:sessionId/queue/review
   - PUT /embed-api/conversations/:sessionId/queue
   - DELETE /embed-api/conversations/:sessionId/queue/:turnId
   - POST /embed-api/conversations/:sessionId/queue/:turnId/steer
@@ -17,6 +18,7 @@ routes:
   - POST /api/conversations/:id/model
   - POST /api/conversations/:id/turns
   - POST /api/conversations/:id/turns/cancel
+  - POST /api/conversations/:id/queue/review
   - PUT /api/conversations/:id/queue
   - DELETE /api/conversations/:id/queue/:turnId
   - POST /api/conversations/:id/queue/:turnId/steer

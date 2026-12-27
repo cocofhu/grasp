@@ -78,7 +78,7 @@ func TestRunHTTPTransportErrorsAndLegacyPOST(t *testing.T) {
 	}
 	h.deleteToolSession("r", sid)
 	w = httptest.NewRecorder()
-	h.serveToolStream(w, httptest.NewRequest(http.MethodGet, "/mcp", nil), "r", sid)
+	h.serveToolStream(w, httptest.NewRequest(http.MethodGet, "/mcp", nil), "r", sid, nil)
 	if w.Code != http.StatusNotFound {
 		t.Fatal("session removed during GET must fail closed")
 	}
@@ -140,7 +140,7 @@ func TestToolStreamCannotFlushReleasesSubscription(t *testing.T) {
 	grantScope(h, "r")
 	sid := h.newToolSession("r")
 	w := &unflushableMCPWriter{header: make(http.Header)}
-	h.serveToolStream(w, httptest.NewRequest(http.MethodGet, "/mcp", nil), "r", sid)
+	h.serveToolStream(w, httptest.NewRequest(http.MethodGet, "/mcp", nil), "r", sid, nil)
 	if h.toolSessions["r"][sid].stream != nil {
 		t.Fatal("unflushable stream leaked a subscription")
 	}
@@ -157,7 +157,7 @@ func TestToolStreamCanceledRequestReleasesSubscription(t *testing.T) {
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		h.serveToolStream(httptest.NewRecorder(), r, "r", sid)
+		h.serveToolStream(httptest.NewRecorder(), r, "r", sid, nil)
 	}()
 	cancel()
 	select {
@@ -177,7 +177,7 @@ func TestCloseToolStreamsEndsStreamsKeepsSessions(t *testing.T) {
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		h.serveToolStream(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/mcp", nil), "r", sid)
+		h.serveToolStream(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/mcp", nil), "r", sid, nil)
 	}()
 	for i := 0; i < 100; i++ {
 		h.mu.Lock()

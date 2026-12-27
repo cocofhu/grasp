@@ -6,15 +6,19 @@ Conversation and sessions.
 
 ## Responsibilities
 
-The session service resolves a project and workspace, selects an Agent and creates an empty conversation. The project owns the sandbox. Each chat binds its own worker, working directory, credentials, model, and revocable tool token. Closing a chat leaves the sandbox and other conversations intact.
+The session service resolves a project and workspace, selects an Agent and creates an empty conversation. The project owns the sandbox. Each chat binds its own Worker, working directory, provider credentials and model. Closing one chat leaves its siblings intact.
 
-[Binding lookup](session/bindings.go) checks membership and the current project allocation for each request. MCP requires a running resident, a current chat outside the release queue and a stored Agent. The transport checks the chat bearer and the tool catalog uses a fresh copy of the Agent grants. History receives just the identifiers and chat version needed to recheck the binding.
+[Binding lookup](session/bindings.go) checks membership, the running resident, pending chat releases and the current Agent. History receives the identifiers and chat version needed to recheck the binding.
+
+[Dispatch](session/turn_dispatch.go) issues a grant after the original Worker checkpoint. [Turn authorization](session/platform_access.go) rechecks the project and Chat across a Gateway inspection. The pool-qualified instance and current launch must match the original operation. A reconnect can replace the connection without changing the launch. Discovery and execution use the intersection of issued tools and current Agent grants. Provider checks and approvals still apply.
 
 The [session service](session/service.go) wires together three independent use cases.
 
 - [Model selection](selection/resolver.go) validates initial settings and changes to the next turn against read-only catalog data. Live reasoning options only apply to the selected chat and model.
 - [References](references/service.go) checks session membership, pins user selections, and renders the context for a turn.
 - [Handoff](handoff/tools.go) accepts a named Agent and an explicit task. The [session service](session/workspace_tools.go) rechecks the source token and grants for both tools. An isolated handoff looks up an existing receipt before validating the Agent and model for a new checkout. [Admission](handoff/admission.go) commits the first turn with the receiving conversation.
+
+The [action reader](session/action_receipts.go) tracks external dispatches on the original operation. The adapter supplies an explicit action kind and call ID. Neither a tool title nor a shell command identifies a dispatch. An interrupted transport first follows the normal operation resume path. At retirement, the reader checks missing receipts in a read-only snapshot of the same Worker generation and operation, including results after the process exit event. It preserves the first matching tool result and treats a bare failure as inconclusive. A queue snapshot exposes only the unresolved IDs, action kinds, retired turn ID and count. The [owner decision](session/action_review.go) releases or discards the held queue without executing the external call.
 
 One FIFO and one worker process a conversation’s turns. Ordinary Chat submissions return HTTP 202 after the queued user message, FIFO entry and receipt commit together. A retry can also return the committed receipt. Inline steering keeps its HTTP 200 delivery result. An in-flight submission reserves its ID before waiting on the resident or resolving references. A receipt query reports unknown until the queue accepts or rejects it. After reconnection an unchanged retry uses the same ID, even when the first receipt query reported no record.
 

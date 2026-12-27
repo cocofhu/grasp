@@ -29,7 +29,7 @@ The [session launcher](../manager/launch.go) checks the generated coding tool ca
 
 ## Invariants
 
-Each conversation uses its selected Agent and model configuration. The project holds the shared sandbox and repository bindings.
+Each conversation uses its selected Agent and model configuration. The project holds the shared sandbox and repository bindings. The [ACP serializer](acp_config.go) includes an explicit empty environment for the local platform command so native clients retain its declaration without receiving a platform credential.
 
 ## In-process state
 
