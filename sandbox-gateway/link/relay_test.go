@@ -52,7 +52,12 @@ func waitRelay(t *testing.T, name string, done <-chan struct{}) {
 	}
 }
 
-func sendThroughEOF(t *testing.T, from, to halfPipe, payload []byte) {
+type halfWriter interface {
+	io.Writer
+	CloseWrite() error
+}
+
+func sendThroughEOF(t *testing.T, from halfWriter, to io.Reader, payload []byte) {
 	t.Helper()
 	sent := make(chan error, 1)
 	go func() {
