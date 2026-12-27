@@ -89,7 +89,7 @@ func TestRuntimeHTTPWebSocketCDPAndPreview(t *testing.T) {
 			sb := runtimeSandbox(t, ctx, g)
 			client := &http.Client{Timeout: 5 * time.Second}
 			defer client.CloseIdleConnections()
-			checkRuntimeHTTPAndWS(t, ctx, sb, client)
+			checkRuntimeHTTPAndWS(t, ctx, g, sb, client)
 			checkRuntimeCDP(t, ctx, sb)
 			checkRuntimePreview(t, ctx, g, client, channels, keyLeaked)
 		})
@@ -152,12 +152,22 @@ func runtimeSandbox(t *testing.T, ctx context.Context, g *GatewayClient) *GWSand
 	return sb
 }
 
-func checkRuntimeHTTPAndWS(t *testing.T, ctx context.Context, sb *GWSandbox, httpClient *http.Client) {
+func checkRuntimeHTTPAndWS(t *testing.T, ctx context.Context, g *GatewayClient, sb *GWSandbox, client *http.Client) {
 	t.Helper()
 	payload := bytes.Repeat([]byte{0, 1, 2, 255}, 40_000)
 	for _, key := range []string{"session", "ide", "novnc"} {
 		addr := sb.Endpoint(key)
-		if !strings.HasPrefix(addr, "127.0.0.1:") || addr == "192.0.2.200:40000" {
+		httpClient, wsDialer := client, websocket.DefaultDialer
+		if key == "ide" {
+			handle, err := NewManager(g, ManagerOptions{InstallationID: testInstallationID}).sandboxFromGW(sb)
+			if err != nil || handle.IDE == nil || addr != "" {
+				t.Fatal("expected IDE stream without adapter", err)
+			}
+			dial := func(ctx context.Context, _, _ string) (net.Conn, error) { return handle.IDE(ctx) }
+			addr = "ide.invalid"
+			httpClient = &http.Client{Timeout: client.Timeout, Transport: &http.Transport{DialContext: dial, DisableKeepAlives: true}}
+			wsDialer = &websocket.Dialer{NetDialContext: dial}
+		} else if !strings.HasPrefix(addr, "127.0.0.1:") || addr == "192.0.2.200:40000" {
 			t.Fatalf("not adapted: %s", addr)
 		}
 		req, _ := http.NewRequestWithContext(ctx, http.MethodPost, "http://"+addr+"/api/events", bytes.NewReader(payload))
@@ -171,7 +181,7 @@ func checkRuntimeHTTPAndWS(t *testing.T, ctx context.Context, sb *GWSandbox, htt
 		if err != nil || !bytes.Equal(body, payload) || resp.Header.Get("X-Target-Cookie") != "agentchat_session=retained" {
 			t.Fatalf("%s HTTP body/cookie changed: status=%d bytes=%d cookie=%q err=%v", key, resp.StatusCode, len(body), resp.Header.Get("X-Target-Cookie"), err)
 		}
-		ws, _, err := websocket.DefaultDialer.DialContext(ctx, "ws://"+addr+"/websocket", nil)
+		ws, _, err := wsDialer.DialContext(ctx, "ws://"+addr+"/websocket", nil)
 		if err != nil {
 			t.Fatal(err)
 		}

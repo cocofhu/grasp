@@ -48,11 +48,13 @@ Restrict access to Server and trusted peer Gateways. For HTTPS, terminate TLS at
 The certificate must match the URL hostname. Set `ca_file` to a PEM bundle
 to replace system roots for that pool only. This trust configuration is
 independent of Runner registration trust.
-The Server opens an SSH stream on demand using the saved pool, instance
-and current launch binding. The Gateway routes the stream to the replica
-that holds the Runner connection. Only the public SSH plugin needs an
-SSH listener on the Server. HTTP and WebSocket clients still use
-process-local loopback listeners. Use a dedicated Server
+The Server opens separate SSH, IDE and Terminal streams on demand using
+the saved pool, instance and current launch binding. The Gateway routes
+each stream to the replica holding the Runner connection. Editor sign-in,
+HTTP requests and WebSocket upgrades use the IDE service exclusively.
+The Runner opens code-server on a private Unix socket. Only the public
+SSH plugin needs an SSH listener on the Server. Session, CDP, desktop
+and preview adapters still use process-local loopback listeners. Use a dedicated Server
 network namespace. Do not share it with untrusted workloads. Applications
 can still bind their own ports inside the sandbox.
 
@@ -433,8 +435,11 @@ in Grasp. The sandbox uses the existing OpenSSH policy in inetd mode.
 After a Runner disconnect, reconnect with the same sandbox username. The
 Server verifies access again and obtains a new workspace lease. Revoking
 the user key or losing the lease closes that connection and releases its
-stream. The built-in terminal and file operations use separate SSH streams
-even when the public plugin is omitted.
+stream. The built-in terminal checks project ownership and requests a
+Terminal stream for each PTY. It uses SSH authentication and window changes
+inside that stream. File operations use the SSH service. Both work without
+the public plugin. Reopen the editor and terminal in the same sandbox
+after a disconnect. A new shell starts in the existing workspace.
 Keep the standard code-server password and project API authentication enabled.
 
 For the Gateway, supply the following environment variables through the
@@ -565,7 +570,11 @@ re-registration, session replies and activity. The SSH case switches the
 Runner and the control entry between two Gateways. A compiled Server and
 an SSH client write and read a marker across reconnects, then check that
 revoking one user key releases its lease and leaves a neighboring stream
-usable. The daemon runs a test-only inetd SSH peer inside its private root.
+usable. The interactive case opens two editors and PTYs in separate roots.
+The test writes distinct markers, checks sizes of 52 by 142 and 53 by 143,
+then breaks each WSS in turn. It checks the surviving peer, reconnects
+through the opposite replica and verifies that no streams remain on close.
+Each daemon uses a test editor and an inetd SSH peer inside its private root.
 
 The automated suites include
 credential rejection, service dispatch, half-close, cancellation, cold

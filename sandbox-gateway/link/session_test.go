@@ -207,7 +207,7 @@ func TestSessionRelayStopsOnOwnershipLoss(t *testing.T) {
 }
 
 func TestBulkServicesDoNotRecheckWrites(t *testing.T) {
-	for _, target := range []Target{{Service: IDE}, {Service: SSH}, {Service: Browser}, {Service: Desktop}, {Service: Application, Port: 8080}} {
+	for _, target := range []Target{{Service: IDE}, {Service: Terminal}, {Service: SSH}, {Service: Browser}, {Service: Desktop}, {Service: Application, Port: 8080}} {
 		var r Registry
 		checks := 0
 		open := OpenRequest{Target: target, Operation: rand.Text(), Connection: rand.Text()}

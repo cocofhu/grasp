@@ -142,20 +142,23 @@ func (spec Spec) runtimeEnv() map[string]string {
 	return env
 }
 
-// Sandbox identifies a live allocation. SSH opens on demand for this launch.
+// IDEDialer opens only the editor of one observed launch.
+type IDEDialer func(context.Context) (net.Conn, error)
+
+// Sandbox identifies a live allocation. Its service streams open on demand.
 type Sandbox struct {
 	// Executor provides command transport for standalone handles without a manager.
 	Executor       CommandExecutor `json:"-"`
 	worktreeLease  *worktreeLease
 	runtimeBinding string
-	ID             string // gateway sandbox id (authoritative handle)
-	Image          string // gateway-reported image of the existing container
-	MemoryMB       int64  // gateway-resolved memory limit; 0 when not reported
-	Host           string // session endpoint host
-	Port           int    // Server-local session adapter port
-	IDEAddress     string // Server-local IDE adapter for this live handle
-	WorkspaceDir   string // resolved WORKSPACE_DIR inside the sandbox
-	ConfigRoot     string // in-sandbox agent config root (e.g. /root/.cursor)
+	ID             string    // gateway sandbox id (authoritative handle)
+	Image          string    // gateway-reported image of the existing container
+	MemoryMB       int64     // gateway-resolved memory limit; 0 when not reported
+	Host           string    // session endpoint host
+	Port           int       // Server-local session adapter port
+	IDE            IDEDialer `json:"-"`
+	WorkspaceDir   string    // resolved WORKSPACE_DIR inside the sandbox
+	ConfigRoot     string    // in-sandbox agent config root (e.g. /root/.cursor)
 	// Password is the sandbox token the session API requires
 	// (ACP_BRIDGE_PASSWORD). ACP() attaches it so the platform's client logs in
 	// before dialing /ws.
@@ -209,13 +212,12 @@ func (m *Manager) sandboxFromGW(sb *GWSandbox) (*Sandbox, error) {
 		return nil, err
 	}
 	sh, sp := hostPortOf(sb.Endpoint("session"))
-	ide := strings.TrimSpace(sb.Endpoint("ide"))
-	if _, port := hostPortOf(ide); port <= 0 || port > 65535 {
-		ide = ""
-	}
 	out := &Sandbox{runtimeBinding: sb.RuntimeBinding,
-		ID: sb.ID, Image: sb.Image, Host: sh, Port: sp, IDEAddress: ide,
+		ID: sb.ID, Image: sb.Image, Host: sh, Port: sp,
 		WorkspaceDir: sb.WorkspaceDir, mgr: m, Blobs: m.blobs,
+	}
+	if sb.Status == sandboxstate.SandboxGatewayRunning && sb.RunnerOnline && sb.RuntimeBinding != "" {
+		out.IDE = out.serviceDialer(link.IDE)
 	}
 	if sb.Resources != nil {
 		out.MemoryMB = sb.Resources.MemoryMB
@@ -360,10 +362,12 @@ func (m *Manager) launchGuest(ctx context.Context, name string, req GWCreateRequ
 // When a per-sandbox token lookup is configured, the handle's password is that
 // token so a later data-plane dial can recover a key mismatch.
 func (m *Manager) Attach(ctx context.Context, id string) (*Sandbox, error) {
-	return m.attach(ctx, id, "")
+	return m.AttachWithToken(ctx, id, "")
 }
 
-func (m *Manager) attach(ctx context.Context, id, token string) (*Sandbox, error) {
+// AttachWithToken uses the credential from the authorized resident record.
+// A caller without a token uses the manager's per-sandbox lookup.
+func (m *Manager) AttachWithToken(ctx context.Context, id, token string) (*Sandbox, error) {
 	if m.gw == nil {
 		return nil, fmt.Errorf("no gateway client")
 	}
@@ -371,8 +375,8 @@ func (m *Manager) attach(ctx context.Context, id, token string) (*Sandbox, error
 	if err != nil {
 		return nil, err
 	}
-	if sb.Endpoint("session") == "" {
-		return nil, fmt.Errorf("sandbox %s has no session endpoint (status=%s)", id, sb.Status)
+	if sb.Status != sandboxstate.SandboxGatewayRunning {
+		return nil, fmt.Errorf("sandbox %s is not running (status=%s)", id, sb.Status)
 	}
 	out, err := m.sandboxFromGW(sb)
 	if err != nil {
@@ -496,15 +500,10 @@ func (m *Manager) ListStatuses(ctx context.Context) (map[string]string, error) {
 	return inventory.Statuses(), nil
 }
 
-// ExecPTYWithToken opens an interactive PTY shell on the sandbox over SSH,
-// using the caller-supplied sandbox token as the SSH password when the
-// persistent public key is not accepted. Caller must Close the terminal.
-func (m *Manager) ExecPTYWithToken(ctx context.Context, id, token string, command []string) (*SSHTerminal, error) {
-	sb, err := m.attach(ctx, id, token)
-	if err != nil {
-		return nil, err
-	}
-	return sb.creds().openTerminal(ctx, command)
+// OpenTerminal uses the same SSH credentials and host pin as a command,
+// but opens only the terminal service on this already attached launch.
+func (s *Sandbox) OpenTerminal(ctx context.Context) (*SSHTerminal, error) {
+	return s.sshCredentials(link.Terminal).openTerminal(ctx)
 }
 
 // SessionHost returns the host of the current local session adapter.
@@ -596,7 +595,21 @@ func (s *Sandbox) dataPlanePassword() string {
 	return ""
 }
 
+func (s *Sandbox) serviceDialer(service link.Service) func(context.Context) (net.Conn, error) {
+	if s.mgr == nil || s.mgr.gw == nil || s.mgr.gw.services == nil {
+		return nil
+	}
+	gw, id, binding := s.mgr.gw, s.ID, s.runtimeBinding
+	return func(ctx context.Context) (net.Conn, error) {
+		return gw.openRuntime(ctx, id, binding, link.Target{Service: service})
+	}
+}
+
 func (s *Sandbox) creds() sshCreds {
+	return s.sshCredentials(link.SSH)
+}
+
+func (s *Sandbox) sshCredentials(service link.Service) sshCreds {
 	id, binding := s.ID, s.runtimeBinding
 	c := sshCreds{executor: s.Executor, user: "root", host: sshHost{id, binding}, password: s.dataPlanePassword()}
 	if m := s.mgr; m != nil {
@@ -605,9 +618,7 @@ func (s *Sandbox) creds() sshCreds {
 		if m.SSHUser != "" {
 			c.user = m.SSHUser
 		}
-		c.open = func(ctx context.Context) (net.Conn, error) {
-			return m.gw.openRuntime(ctx, id, binding, link.Target{Service: link.SSH})
-		}
+		c.open = s.serviceDialer(service)
 	}
 	return c
 }

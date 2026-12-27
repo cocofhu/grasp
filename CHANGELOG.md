@@ -4,6 +4,8 @@ All notable public-release changes are documented here.
 
 ## Unreleased
 
+- 浏览器 IDE 和内置终端按项目权限分别连接沙箱。Gateway 切换导致断线时，重新打开原沙箱即可继续使用已保存的文件。内置终端会启动新的 Shell。
+
 - Gateway 排空或暂时失联时，Runner 会向原资源池退避重连。连接交接后，旧会话不能再下发新命令。仍在运行的 Worker 保留已开始的任务，可用原操作号接回，重连不会重放任务。
 
 - Kubernetes 和 E2B 资源池可通过任一 Gateway 副本查询 Runner 在线状态并开流。多副本部署请配置 `SBGW_REPLICA_ID` 和 `SBGW_REPLICA_ORIGINS`。入口最多转发一次，连接已更换时要求重新定位，开流回执丢失时报告结果未知。Docker 仍使用单副本。

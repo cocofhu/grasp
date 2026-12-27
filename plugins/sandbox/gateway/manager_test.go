@@ -40,7 +40,6 @@ func newInlineGW(t *testing.T) (*GatewayClient, *inlineGW) {
 func (fg *inlineGW) endpoints() map[string]string {
 	return map[string]string{
 		"session": "127.0.0.1:34567",
-		"ide":     "127.0.0.1:34568",
 	}
 }
 

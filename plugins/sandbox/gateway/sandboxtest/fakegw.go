@@ -47,6 +47,7 @@ type record struct {
 	logs      string // canned PID1 stdout/stderr for GET …/logs
 	workspace string
 	ticket    string
+	ide       string
 	ssh       string
 }
 
@@ -113,14 +114,19 @@ func Client(url, key string) *gateway.GatewayClient {
 type fixtureServices struct{ owner *FakeGateway }
 
 func (f *fixtureServices) OpenStream(ctx context.Context, native, binding string, target link.Target) (net.Conn, error) {
-	if f.owner == nil || target != (link.Target{Service: link.SSH}) || binding != "launch-"+native {
+	if f.owner == nil || !target.Valid() || binding != "launch-"+native {
 		return nil, link.ErrService
 	}
 	f.owner.mu.Lock()
 	rec := f.owner.recs[native]
 	var addr string
 	if rec != nil && rec.status == runningStatus {
-		addr = rec.ssh
+		switch target.Service {
+		case link.SSH, link.Terminal:
+			addr = rec.ssh
+		case link.IDE:
+			addr = rec.ide
+		}
 	}
 	f.owner.mu.Unlock()
 	if addr == "" {
@@ -200,7 +206,6 @@ func (fg *FakeGateway) acpPort() int {
 func (fg *FakeGateway) endpointsFor() map[string]string {
 	eps := map[string]string{
 		"session": fmt.Sprintf("127.0.0.1:%d", fg.acpPort()),
-		"ide":     fmt.Sprintf("127.0.0.1:%d", fg.acpPort()+1),
 	}
 	return eps
 }
@@ -273,9 +278,14 @@ func (fg *FakeGateway) SetLogs(id, content string) {
 	}
 }
 
-// SetEndpoints overrides the published endpoints map for a seeded sandbox.
-// Used by proxy tests to point ide/session at a non-loopback (or test upstream)
-// host:port without changing Create defaults.
+// ServeIDE attaches an editor fixture without advertising any address.
+func (fg *FakeGateway) ServeIDE(id, addr string) {
+	fg.mu.Lock()
+	defer fg.mu.Unlock()
+	fg.recs[nativeID(id)].ide = addr
+}
+
+// SetEndpoints overrides the remaining adapters of a seeded sandbox.
 func (fg *FakeGateway) SetEndpoints(id string, endpoints map[string]string) {
 	id = nativeID(id)
 	fg.mu.Lock()
@@ -582,6 +592,7 @@ func (fg *FakeGateway) dto(rec *record) map[string]any {
 		"envKeys":          keys,
 		"workspaceDir":     rec.workspace,
 		"runtimeBinding":   "launch-" + rec.id,
+		"runnerOnline":     rec.status == runningStatus,
 		"id":               rec.id,
 		"name":             rec.id,
 		"status":           rec.status,

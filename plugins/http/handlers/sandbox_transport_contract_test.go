@@ -90,7 +90,8 @@ func TestM4SandboxProxyStandardMethodsContract(t *testing.T) {
 	address := upstream.Listener.Addr().String()
 	const name = "m4-transport-proxy"
 	hn.fg.Seed(name)
-	hn.fg.SetEndpoints(name, map[string]string{"ide": address, "session": address})
+	hn.fg.SetEndpoints(name, map[string]string{"session": address})
+	hn.fg.ServeIDE(name, address)
 	seedM4HTTPRows(t, hn, &sandboxschema.Sandbox{
 		ID: 532, ProjectID: "project-532", ProjectOwner: "admin", Name: sandboxtest.LocalID(name),
 		Status: sandboxstate.SandboxStatusRunning, SupportsIDE: true, SupportsACP: true,

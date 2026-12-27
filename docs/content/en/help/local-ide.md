@@ -15,6 +15,8 @@ The SSH username identifies the target sandbox: `sbx-<sandbox-id>`. The gateway 
 
 If the Runner reconnects to a different Gateway replica in the pool, your SSH connection may drop. Reconnect with the same host, port and `sbx-<sandbox-id>` username to return to the original workspace. Grasp checks your access again. Open a new terminal session if the old one disconnected.
 
+For the browser IDE and built-in terminal, reopen both from the same sandbox after a disconnect. Saved files remain in the workspace. The terminal starts a new shell, so check the result of any interrupted command before running it again. Both tools work with the public SSH listener disabled.
+
 ## Admins: enable the gateway {#admin}
 
 Select `ssh-gateway` in the product profile. It is included in `full`, `headless` and `development` and omitted from `minimal`. Products without the plugin omit the local IDE controls and keep public key management, the built-in terminal and the browser IDE. When the plugin is present but the listener is disabled, the SSH keys page shows a notice.
