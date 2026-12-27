@@ -18,7 +18,7 @@ E2B 驱动支持 E2B Cloud、自托管 E2B / Embed 和[腾讯云 Agent Sandbox](
 - 将 `/runner` 的 WebSocket 升级转发到本池 Gateway 的 8093 端口，保留鉴权和身份请求头。每个沙箱的 Runner 仅维持一条出站连接。
 - E2B 凭据只交给 Gateway。用户通过 Grasp 访问沙箱，控制端口仅供 Server 访问，无需映射沙箱端口。
 - `SBGW_BOOTSTRAP_URL` 指向本池下载入口。跨主机时使用 HTTPS，仅将 `/bootstrap/` 转发到 Gateway 的 8091 端口。限制 Server 的 8092 端口和 Gateway 的 8090 控制端口仅供内部访问。
-- `GRASP_MCP_ADVERTISE` 指向独立的沙箱回调入口，只转发 `/mcp/` 和 `GET /embed-api/origin/<sessionId>`。用户通过 `GRASP_PUBLIC_ADVERTISE` 访问网页。
+- 将 `GRASP_MCP_ADVERTISE` 指向 Runner 可达的独立 HTTPS 源地址。该域名仅转发至 `GRASP_MCP_LISTEN`（127.0.0.1:8094）。网页、嵌入和启动包交付使用各自的监听。
 
 ## 1. 从固定镜像构建模板 {#template}
 
@@ -95,6 +95,7 @@ GRASP_STORAGE_S3_REGION=us-east-1
 GRASP_SSH_SECRETS_DIR=/absolute/private/ssh
 GRASP_SECRETS_KEY=replace-with-stable-encryption-key
 GRASP_PUBLIC_ADVERTISE=https://grasp.example.com
+GRASP_MCP_LISTEN=127.0.0.1:8094
 GRASP_MCP_ADVERTISE=https://grasp-callback.example.com
 ```
 

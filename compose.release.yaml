@@ -94,6 +94,8 @@ services:
       GRASP_SANDBOX_POOLS: '[{"id":"${SBGW_POOL_ID:-local}","control_url":"http://127.0.0.1:8090","api_key_env":"GRASP_GATEWAY_SECRET"}]'
       GRASP_BOOTSTRAP_ADDR: 127.0.0.1:8092
       GRASP_GATEWAY_SECRET: ${GRASP_GATEWAY_SECRET:?Run start.sh or configure a Gateway secret}
+      GRASP_MCP_LISTEN: ${GRASP_MCP_LISTEN:-:8094}
+      GRASP_MCP_ADVERTISE: ${GRASP_MCP_ADVERTISE:-}
       GRASP_PORT: ${GRASP_PORT:-8080}
       GRASP_TRUSTED_PROXIES: ${GRASP_TRUSTED_PROXIES:-}
       GRASP_SANDBOX_SSH_KEY_PATH: /run/grasp-keys/sandbox

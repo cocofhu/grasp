@@ -5,7 +5,8 @@ server:
   deployment_mode: production
   cluster: true
   public_advertise: https://grasp.example.org
-  mcp_advertise: https://grasp.example.org
+  mcp_listen: ":8094"
+  mcp_advertise: https://runner-tools.example.org
   trusted_proxies: []
 database:
   driver: postgres

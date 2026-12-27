@@ -7,4 +7,5 @@ services:
       GRASP_SECRETS_KEY: ${GRASP_SECRETS_KEY:?set and back up a stable encryption key}
       GRASP_PUBLIC_ADVERTISE: ${GRASP_PUBLIC_ADVERTISE:?set the browser-facing URL}
       GRASP_TRUSTED_PROXIES: ${GRASP_TRUSTED_PROXIES:-}
+      GRASP_MCP_LISTEN: ${GRASP_MCP_LISTEN:-:8094}
       GRASP_MCP_ADVERTISE: ${GRASP_MCP_ADVERTISE:?set a URL reachable from sandboxes}

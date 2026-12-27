@@ -77,6 +77,7 @@ services:
       GRASP_DEPLOYMENT_MODE: production
       GRASP_SECRETS_KEY: ${GRASP_SECRETS_KEY:?Set GRASP_SECRETS_KEY}
       GRASP_PUBLIC_ADVERTISE: ${GRASP_PUBLIC_ADVERTISE:?Set the browser-facing HTTPS origin}
+      GRASP_MCP_LISTEN: ${GRASP_MCP_LISTEN:-127.0.0.1:8094}
       GRASP_MCP_ADVERTISE: ${GRASP_MCP_ADVERTISE:?Set the sandbox-reachable callback origin}
       # Optional: enable wildcard-subdomain new-tab previews (requires wildcard DNS + TLS cert on a separate root domain in production).
       # GRASP_PREVIEW_EXPOSE_SUBDOMAIN_BASE_URL: ${GRASP_PREVIEW_EXPOSE_SUBDOMAIN_BASE_URL:-}

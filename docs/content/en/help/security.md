@@ -59,9 +59,12 @@ Admin accounts can additionally:
 | Setting | Default | Purpose |
 | --- | --- | --- |
 | `server.public_advertise` / `GRASP_PUBLIC_ADVERTISE` | `http://localhost:<port>` | External address browsers use to reach Grasp, used when building preview proxy links |
-| `server.mcp_advertise` / `GRASP_MCP_ADVERTISE` | `http://host.docker.internal:<port>` | Address sandboxes use to reach Grasp for runtime and configuration bundles and MCP calls |
+| `server.mcp_listen` / `GRASP_MCP_LISTEN` | `:8094` | Dedicated Runner HTTP listener. Restart Server to change it. |
+| `server.mcp_advertise` / `GRASP_MCP_ADVERTISE` | `http://host.docker.internal:8094` | Single HTTP(S) origin reachable by the Runner. An empty value uses the dedicated listener port. |
 
-`mcp_advertise` must be reachable **from inside each sandbox** and point to the API endpoint serving `/mcp/sessions/:sessionId` rather than a static-frontend-only host. The gateway data channel does not replace this path. If sandboxes stall during startup or agents cannot call grasp-tool, verify this setting first. See [Architecture](/en/guide/architecture/#network) for the full connection map.
+Allow the Runner to reach its own pool Gateway and this one restricted origin. Across trust boundaries, terminate HTTPS on a dedicated hostname and forward to `mcp_listen`. Use a scheme, host and optional port only. Block sandbox access to the browser API, Gateway control and the Server bundle reader. Bring up a replacement listener before changing the advertised origin. Existing turns keep their original address.
+
+The listener accepts tool discovery and invocation on `POST /mcp/sessions/:sessionId`. Builds with artifact references also accept `GET /mcp/sessions/:sessionId/references/:refId` with a `read_reference` grant for a revision attached to that session. Exclude Authorization headers from proxy logs. A POST without credentials should return 401 and `/api/live` should return 404.
 
 ## Embedding in another portal {#embedding}
 

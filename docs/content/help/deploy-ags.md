@@ -208,6 +208,7 @@ GRASP_STORAGE_S3_REGION=us-east-1
 GRASP_SSH_SECRETS_DIR=/absolute/private/ssh
 GRASP_SECRETS_KEY=<稳定的加密密钥>
 GRASP_PUBLIC_ADVERTISE=https://grasp.example.com
+GRASP_MCP_LISTEN=127.0.0.1:8094
 GRASP_MCP_ADVERTISE=https://grasp-callback.example.com
 ```
 
@@ -218,7 +219,7 @@ GRASP_MCP_ADVERTISE=https://grasp-callback.example.com
 - 将 `/runner` 的 WebSocket 升级转发到本池 Gateway 的 8093 端口，保留鉴权和身份请求头。每个沙箱的 Runner 仅维持一条出站连接。
 - `E2B_API_KEY` 填写 AGS API Key，供沙箱网关调用 AGS 控制面。
 - `SBGW_BOOTSTRAP_URL` 指向本池下载入口。跨主机时使用 HTTPS，仅将 `/bootstrap/` 转发到 Gateway 的 8091 端口。限制 Server 的 8092 端口和 Gateway 的 8090 控制端口仅供内部访问。
-- `GRASP_MCP_ADVERTISE` 必须为 AGS 沙箱公网可达的 HTTPS 地址，且仅放行 `/mcp/` 与 `GET /embed-api/origin/<sessionId>`，详见 [E2B 部署边界](/help/deploy-e2b/#boundary)。
+- 将 `GRASP_MCP_ADVERTISE` 指向 Runner 可达的独立 HTTPS 源地址。该域名仅转发至 `GRASP_MCP_LISTEN`（127.0.0.1:8094）。网页、嵌入和启动包交付使用各自的监听。
 - `dialect` 与 `apiURL` 也可改由环境文件通过 `E2B_DIALECT=tencent-ags` 和 `E2B_API_URL=https://api.ap-guangzhou.tencentags.com` 传入；同时配置时以环境变量为准。
 
 启动服务并签发安装码：

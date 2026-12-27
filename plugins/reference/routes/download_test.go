@@ -65,7 +65,7 @@ func TestDownloadReferenceLookupErrors(t *testing.T) {
 		if tt.err != nil {
 			host.SetActiveSession("dest", &grantsapi.AgentCapabilities{Tools: []string{"read_reference"}})
 		}
-		router.GET("/mcp/sessions/:sessionId/references/:refId", download(fixture, Inputs{MCP: host, Reader: fixture, Downloads: fixture}))
+		router.GET("/mcp/sessions/:sessionId/references/:refId", Download(fixture, Inputs{MCP: host, Reader: fixture, Downloads: fixture}))
 		w := httptest.NewRecorder()
 		router.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/mcp/sessions/dest/references/r1", nil))
 		if !grantsapi.IsGrantable("read_reference") {

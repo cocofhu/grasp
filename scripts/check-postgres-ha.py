@@ -11,7 +11,7 @@ import tempfile
 import time
 
 from backend_probe import (SAFE_ENV, exercise_api, free_port, gateway_fixture, gateway_redis,
-                           test_bucket, wait_ready, write_config)
+                           server_ports, test_bucket, wait_ready, write_config)
 
 IMAGE = "postgres:16"
 
@@ -91,15 +91,15 @@ def node_drill(work, primary, password):
     pool = gateway_fixture.gateway_environment(work, key, free_port(), common, control_port=free_port())
     gateway_env = dict(SAFE_ENV, **pool, SBGW_REDIS_URL=gateway_redis(),
                        SBGW_DB_DRIVER="postgres", SBGW_DB_DSN=gateway_dsn)
+    ports = server_ports(pool)
     addresses = []
     configs = []
     for name in ("first", "second"):
         root = work / name
         root.mkdir()
-        port = free_port()
-        while f"http://127.0.0.1:{port}" in addresses:
-            port = free_port()
-        config, url = write_config(root, port, secrets_dir=work / "secrets", database=database, gateway=pool, cluster=True, master_key=master)
+        config, url = write_config(root, next(ports), mcp_port=next(ports),
+                                   secrets_dir=work / "secrets", database=database, gateway=pool,
+                                   cluster=True, master_key=master)
         configs.append(config)
         addresses.append(url)
     server = work / "grasp"
@@ -108,7 +108,7 @@ def node_drill(work, primary, password):
     if not tenant.isalnum():
         raise RuntimeError("init did not emit the installed tenant identifier")
     common["GRASP_TENANT_ID"] = tenant
-    readers = [f"127.0.0.1:{free_port()}", common.pop("GRASP_BOOTSTRAP_ADDR")]
+    readers = [f"127.0.0.1:{next(ports)}", common.pop("GRASP_BOOTSTRAP_ADDR")]
 
     def stop(proc):
         if proc.poll() is None:

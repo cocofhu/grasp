@@ -31,7 +31,6 @@ func (*platformResident) Wake(context.Context, uint) error { return nil }
 // two-Server tests. Only the remote checkout and the guest are substitutes.
 func seedPlatformChats(t *testing.T, core *installationServices, p *projectServices, tools []string, keys ...string) []string {
 	t.Helper()
-	var ids []string
 	db := core.Storage.DB
 	authtest.SeedAccount(t, db, "alice", "fixture", false)
 	seedHandoffAgents(t, core)
@@ -43,6 +42,13 @@ func seedPlatformChats(t *testing.T, core *installationServices, p *projectServi
 	if err := core.Agent.Catalog.Save(agent); err != nil {
 		t.Fatal(err)
 	}
+	return createPlatformChats(t, core, p, keys...)
+}
+
+func createPlatformChats(t *testing.T, core *installationServices, p *projectServices, keys ...string) []string {
+	t.Helper()
+	var ids []string
+	db := core.Storage.DB
 	project, err := p.service.CreateProject(t.Context(), "alice", projectapi.ProjectInput{Name: "fixture", RequestID: "5dd5a90e-9a49-4aee-9d38-fc97d4f165b3"})
 	if err != nil {
 		t.Fatal(err)
@@ -62,8 +68,8 @@ func seedPlatformChats(t *testing.T, core *installationServices, p *projectServi
 }
 
 type runnerStart struct {
-	op, token, worker string
-	complete          chan struct{}
+	op, token, worker, endpoint string
+	complete                    chan struct{}
 }
 
 func (runnerStart) String() string   { return "[redacted]" }
@@ -125,9 +131,10 @@ func (item *runnerStart) receive(t *testing.T, r *http.Request, c *websocket.Con
 	if err != nil {
 		return false
 	}
+	item.endpoint = r.Header.Get("X-Grasp-Platform-Endpoint")
 	item.token = strings.TrimPrefix(r.Header.Get("X-Grasp-Platform-Authorization"), "Bearer ")
 	var prompt struct{ Op, OpID, Text string }
-	if !strings.HasPrefix(r.Header.Get("X-Grasp-Platform-Authorization"), "Bearer ") || item.token == "" || r.Header.Get("X-Grasp-Platform-Endpoint") == "" || item.worker == "" ||
+	if !strings.HasPrefix(r.Header.Get("X-Grasp-Platform-Authorization"), "Bearer ") || item.token == "" || item.endpoint == "" || strings.Contains(item.endpoint, item.token) || item.worker == "" ||
 		bytes.Contains(msg, []byte(item.token)) || strings.Contains(r.RequestURI, item.token) || json.Unmarshal(msg, &prompt) != nil || prompt.Op != link.TurnStart || prompt.OpID != item.op || prompt.Text == "" {
 		t.Error("invalid start or credential in prompt/URL")
 		return false
