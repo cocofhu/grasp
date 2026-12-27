@@ -524,10 +524,14 @@ func (s *SandboxService) StartPrepared(ctx context.Context, id string, opts driv
 		return nil
 	}
 	observeOnly := state == driver.StatusPending || state == driver.StatusRunning
-	if !observeOnly {
-		if err := s.prepareRetained(ctx, sb, spec, opts); err != nil {
-			return err
-		}
+	switch {
+	case state == driver.StatusPending && sb.Status == models.StatusRunning:
+		err = saveLaunch(sb, savedSpec{Spec: spec, ReadinessBinding: binding(spec.Env)})
+	case !observeOnly:
+		err = s.prepareRetained(ctx, sb, spec, opts)
+	}
+	if err != nil {
+		return err
 	}
 	// Publish the ticket and runnable phase together before the provider
 	// starts the process. Other replicas must serve it even if Start hangs.
@@ -545,17 +549,90 @@ func (s *SandboxService) StartPrepared(ctx context.Context, id string, opts driv
 	}
 	handed = true
 	s.handoff(guard, id, attempt, func(life context.Context) {
-		current, err := s.store.Get(life, id)
-		if err != nil {
-			s.deferProbe(id)
-			return
-		}
-		if current.Status != models.StatusCreating {
-			return
-		}
-		s.finalize(life, id)
+		s.finalizeRetained(life, id)
 	})
 	return nil
+}
+
+func (s *SandboxService) finalizeRetained(life context.Context, id string) {
+	current, err := s.store.Get(life, id)
+	if err != nil {
+		s.deferProbe(id)
+		return
+	}
+	if current.Status != models.StatusCreating {
+		return
+	}
+	if expected := readinessBinding(current); expected != "" {
+		s.waitForReadiness(life, current, expected)
+		return
+	}
+	s.finalize(life, id)
+}
+
+// This wait is bounded like provisioning, but its deadline only ends the
+// observation. Status and reconciliation can check the same launch later.
+func (s *SandboxService) waitForReadiness(life context.Context, sb *models.Sandbox, expected string) {
+	ctx, cancel := context.WithTimeout(life, s.cfg.FinalizeTimeout)
+	defer cancel()
+	for {
+		st, err := s.checkReadiness(ctx, sb, expected)
+		if err == nil && st != driver.StatusPending {
+			return
+		}
+		select {
+		case <-ctx.Done():
+			s.deferProbe(sb.ID)
+			return
+		case <-time.After(500 * time.Millisecond):
+		}
+	}
+}
+
+func readinessBinding(sb *models.Sandbox) string {
+	if sb.Status != models.StatusCreating || sb.WorkloadReleased || sb.Error != "" {
+		return ""
+	}
+	var intent savedSpec
+	if json.Unmarshal([]byte(sb.SpecJSON), &intent) != nil || intent.Preparing != nil ||
+		intent.CreateID != "" || intent.ReinstallID != "" {
+		return ""
+	}
+	return intent.ReadinessBinding
+}
+
+// The lifecycle guard serializes observations. The versioned save clears
+// the private marker only if this exact launch still owns the row.
+func (s *SandboxService) checkReadiness(ctx context.Context, sb *models.Sandbox, expected string) (driver.Status, error) {
+	spec, err := s.specForStart(sb)
+	if err != nil {
+		return "", err
+	}
+	if binding(spec.Env) != expected {
+		return "", errInvalidSpec
+	}
+	if err := s.verifyTarget(ctx); err != nil {
+		return "", err
+	}
+	st, err := s.drv.Status(ctx, sb.ID)
+	if err != nil || st == driver.StatusPending {
+		return st, err
+	}
+	next := *sb
+	switch st {
+	case driver.StatusRunning:
+		next.Status = models.StatusRunning
+	case driver.StatusStopped:
+		next.Status, next.Error = models.StatusError, "runtime workload stopped"
+	case driver.StatusNotFound:
+		next.Status, next.Error = models.StatusError, "resource not found"
+	default:
+		next.Status, next.Error = models.StatusError, "runtime workload failed"
+	}
+	if err := saveSpec(&next, spec); err != nil {
+		return "", err
+	}
+	return st, s.store.Save(ctx, &next)
 }
 
 // Snapshot drivers resume the same process. Drivers that refresh startup

@@ -15,12 +15,24 @@ import (
 	"sandbox-gateway/internal/models"
 
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	clientfake "k8s.io/client-go/kubernetes/fake"
 
 	"github.com/cocofhu/grasp/link"
 )
 
 // EnvFrom is read once per container. Readiness can change without a new Pod.
 func TestRunnerKubernetesPendingKeepsLaunch(t *testing.T) {
+	checkPendingLaunch(t, "")
+}
+
+func TestRunnerKubernetesPendingPastTimeout(t *testing.T) {
+	for _, probe := range []string{"status", "reconcile", "missing"} {
+		t.Run(probe, func(t *testing.T) { checkPendingLaunch(t, probe) })
+	}
+}
+
+func checkPendingLaunch(t *testing.T, probe string) {
+	t.Helper()
 	s, cs := recoveryCluster(t)
 	ctx := t.Context()
 	poolDelivery(t, s, "https://pool.invalid", "http://reader.invalid")
@@ -29,6 +41,10 @@ func TestRunnerKubernetesPendingKeepsLaunch(t *testing.T) {
 		t.Fatal(err)
 	}
 	waitSvcRunning(t, s, sb.ID)
+	if probe != "" {
+		s.workers.Wait()
+		s.cfg.FinalizeTimeout = 150 * time.Millisecond
+	}
 	deployments := cs.AppsV1().Deployments("sandboxes")
 	dep, err := deployments.Get(ctx, "sbx-"+sb.ID, metav1.GetOptions{})
 	if err != nil || dep.Spec.Replicas == nil || *dep.Spec.Replicas != 1 {
@@ -71,9 +87,20 @@ func TestRunnerKubernetesPendingKeepsLaunch(t *testing.T) {
 	if status, err := s.Status(ctx, sb.ID); err != nil || status != driver.StatusPending {
 		t.Fatal(status, err)
 	}
+	if probe != "" {
+		waitForPendingDeadline(t, s, pod)
+	}
+	if probe == "missing" {
+		checkMissingLaunch(t, s, cs, pod)
+		return
+	}
 	dep.Status.ReadyReplicas = 1
 	if _, err := deployments.UpdateStatus(ctx, dep, metav1.UpdateOptions{}); err != nil {
 		t.Fatal(err)
+	}
+	if probe != "" {
+		checkRecoveredLaunch(t, s, pod, probe)
+		echoLaunch(t, s, pod, server.URL)
 	}
 	waitSvcRunning(t, s, sb.ID)
 	if !s.currentRunner(ctx, sb.ID, pod.Binding()) {
@@ -83,6 +110,69 @@ func TestRunnerKubernetesPendingKeepsLaunch(t *testing.T) {
 		t.Fatal(err)
 	}
 	echoLaunch(t, s, pod, server.URL)
+	for _, action := range cs.Actions() {
+		if action.GetSubresource() != "status" && (action.GetVerb() == "update" || action.GetVerb() == "patch") {
+			t.Errorf("unexpected start or credential update on %s", action.GetResource().Resource)
+		}
+	}
+}
+
+func checkMissingLaunch(t *testing.T, s *SandboxService, cs *clientfake.Clientset, pod link.Agent) {
+	t.Helper()
+	ctx := t.Context()
+	deployments := cs.AppsV1().Deployments("sandboxes")
+	dep, err := deployments.Get(ctx, "sbx-"+pod.Instance, metav1.GetOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := deployments.Delete(ctx, dep.Name, metav1.DeleteOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	if st, err := s.Status(ctx, pod.Instance); err != nil || st != driver.StatusNotFound {
+		t.Fatal("missing deployment", st, err)
+	}
+	if _, err := deployments.Create(ctx, dep, metav1.CreateOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	s.ReconcileOnStartup(ctx)
+	row, err := s.Get(pod.Instance)
+	if err != nil || row.Status != models.StatusError || s.currentRunner(ctx, pod.Instance, pod.Binding()) {
+		t.Fatal("recreated name revived the missing launch", err)
+	}
+}
+
+func waitForPendingDeadline(t *testing.T, s *SandboxService, pod link.Agent) {
+	t.Helper()
+	ctx := t.Context()
+	// The original Pod stays pending until the observer releases its guard.
+	time.Sleep(s.cfg.FinalizeTimeout)
+	s.workers.Wait()
+	s.ReconcileOnStartup(ctx)
+	if st, err := s.Status(ctx, pod.Instance); err != nil || st != driver.StatusPending || s.currentRunner(ctx, pod.Instance, pod.Binding()) {
+		t.Fatal("pending after observation deadline", st, err)
+	}
+}
+
+func checkRecoveredLaunch(t *testing.T, s *SandboxService, pod link.Agent, probe string) {
+	t.Helper()
+	ctx := t.Context()
+	if probe == "reconcile" {
+		s.ReconcileOnStartup(ctx)
+	} else if st, err := s.Status(ctx, pod.Instance); err != nil || st != driver.StatusRunning {
+		t.Fatal("recovered provider", st, err)
+	}
+	row, err := s.Get(pod.Instance)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if row.Status != models.StatusRunning || row.Error != "" {
+		t.Fatalf("after %s, original launch remained %s (%s)", probe, row.Status, row.Error)
+	}
+	stale := pod
+	stale.Generation = "former"
+	if s.currentRunner(ctx, pod.Instance, stale.Binding()) {
+		t.Fatal("admitted a different generation after readiness recovery")
+	}
 }
 
 func echoLaunch(t *testing.T, s *SandboxService, a link.Agent, origin string) {

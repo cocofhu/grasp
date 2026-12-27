@@ -50,6 +50,8 @@ type reinstallPreparation struct {
 type savedSpec struct {
 	driver.Spec
 	Preparing *reinstallPreparation `json:"preparing,omitempty"`
+	// Only a previously running launch can wait past the provisioning deadline.
+	ReadinessBinding string `json:"readinessBinding,omitempty"`
 }
 
 func saveSpec(sb *models.Sandbox, spec driver.Spec) error {
@@ -57,11 +59,15 @@ func saveSpec(sb *models.Sandbox, spec driver.Spec) error {
 }
 
 func saveIntent(sb *models.Sandbox, spec driver.Spec, prep *reinstallPreparation) error {
-	if !matchesRecord(sb, spec) {
+	return saveLaunch(sb, savedSpec{Spec: spec, Preparing: prep})
+}
+
+func saveLaunch(sb *models.Sandbox, intent savedSpec) error {
+	if !matchesRecord(sb, intent.Spec) {
 		return errInvalidSpec
 	}
-	spec.Env, spec.Labels = nil, nil // These inputs have their own authoritative columns.
-	data, err := json.Marshal(savedSpec{Spec: spec, Preparing: prep})
+	intent.Env, intent.Labels = nil, nil // These inputs have their own authoritative columns.
+	data, err := json.Marshal(intent)
 	if err == nil {
 		sb.SpecJSON = string(data)
 	}
