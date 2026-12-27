@@ -151,6 +151,23 @@ between half the window and the full window. A connection lasting more than
 one minute resets the window. Only registration is retried. An existing
 chat Worker keeps running while the sandbox stays up.
 
+A file restore or an E2B checkpoint restored into another VM replaces both
+the allocation credential and launch generation. The E2B Runner rereads the
+provider-installed identity in `/run/grasp-e2b/runner` on each registration.
+An unreadable identity prevents registration. A native pause of the same
+E2B guest keeps the original identity.
+
+Gateway checks the live provider before admitting a registration or opening
+a service. Docker must report one running container for the allocation.
+Kubernetes must report a bound PVC with a single active, ready Pod using
+the saved workspace path. E2B must confirm the journaled guest, resources
+and identity. An ambiguous or failed observation leaves the Runner offline.
+
+A new project instance stays private until Server obtains the exclusive
+workspace lease, restores files if needed, checks the saved project layout
+and [confirms the writer](gateway/docs/API.md#project-workspace-recovery).
+Project creation and subsequent shared access use the normal service path.
+
 Kubernetes replicas must agree on the API server
 address, namespace name and namespace UID. Create the sandbox namespace
 before starting Gateway and grant the Gateway permission to read it, as in

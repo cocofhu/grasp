@@ -122,10 +122,11 @@ func (s *SandboxService) specForStart(sb *models.Sandbox) (driver.Spec, error) {
 // RecoveryMetadata exposes the saved workspace and labels without exposing
 // credentials from the environment or the configuration bundle.
 type RecoveryMetadata struct {
-	RuntimeBinding string
-	WorkspaceDir   string
-	Labels         map[string]string
-	EnvKeys        []string
+	RestoreRevision string `json:"-"`
+	RuntimeBinding  string
+	WorkspaceDir    string
+	Labels          map[string]string
+	EnvKeys         []string
 }
 
 // SavedMetadata reads the same validated specification used by lifecycle operations.
@@ -143,5 +144,5 @@ func SavedMetadata(sb *models.Sandbox) (RecoveryMetadata, error) {
 		keys = append(keys, key)
 	}
 	sort.Strings(keys)
-	return RecoveryMetadata{RuntimeBinding: binding(spec.Env), WorkspaceDir: spec.WorkspaceDir, Labels: spec.Labels, EnvKeys: keys}, nil
+	return RecoveryMetadata{RestoreRevision: spec.RestoreRevision, RuntimeBinding: binding(spec.Env), WorkspaceDir: spec.WorkspaceDir, Labels: spec.Labels, EnvKeys: keys}, nil
 }
