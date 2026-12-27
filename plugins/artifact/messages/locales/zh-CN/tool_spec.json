@@ -12,11 +12,8 @@
   "send_file_path": "当前沙箱内文件路径，建议相对工作区",
   "pin_artifact": "按 ID 在预览面板固定本会话中的已有产物。此操作不会添加消息附件或更改应用预览。",
   "pin_artifact_revision": "指定正整数版本后，产物更新时仍展示该版本。省略时跟随最新版。",
-  "upload_file_artifact": "把沙箱中的文件导入当前会话并返回产物 ID 和版本。文件不会自动发送给用户。",
-  "upload_file_artifact_name": "可选产物文件名",
-  "upload_file_artifact_path": "当前沙箱内文件路径",
-  "write_artifact": "在当前会话中保存文本产物并返回产物 ID。上传图片请使用 artifact-upload。",
-  "write_artifact_content": "产物完整文本内容;禁止内联图片 base64 或 data:image/...",
-  "write_artifact_kind": "可选:markdown|json|yaml|html|text,默认按扩展名推断;图片请用 artifact-upload,不要用本工具传图",
-  "write_artifact_name": "产物文件名,如 design.md / result.json / page.html"
+  "register_artifact": "登记当前聊天工作区中的文件，返回 artifactId、revision、sizeBytes 和 sha256，不发送消息。请先在本地写好文件。",
+  "register_artifact_path": "当前聊天工作区内的相对路径或绝对路径。",
+  "register_artifact_name": "可选文件名，默认取路径中的文件名。",
+  "register_artifact_operation": "本轮唯一操作号。仅在重试相同名称和内容时复用。"
 }

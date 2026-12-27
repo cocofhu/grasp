@@ -1,6 +1,8 @@
 package mcp
 
 import (
+	"context"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -74,7 +76,7 @@ func (h *Host) ServeSessionHTTP(w http.ResponseWriter, r *http.Request, sessionI
 	}
 	switch r.Method {
 	case http.MethodPost:
-		body, err := io.ReadAll(r.Body)
+		body, err := readPost(r)
 		if err != nil {
 			http.Error(w, "read body", http.StatusBadRequest)
 			return
@@ -112,6 +114,30 @@ func (h *Host) ServeSessionHTTP(w http.ResponseWriter, r *http.Request, sessionI
 		w.Header().Set("Allow", "POST, GET, DELETE")
 		w.WriteHeader(http.StatusMethodNotAllowed)
 	}
+}
+
+type uploadKey struct{}
+type upload struct {
+	body io.Reader
+	size int64
+}
+
+// The small JSON-RPC envelope travels separately from the raw file. Only the
+// private listener can supply a stream. JSON clients cannot synthesize it.
+func readPost(r *http.Request) ([]byte, error) {
+	if r.Header.Get("Content-Type") != "application/octet-stream" {
+		return io.ReadAll(r.Body)
+	}
+	headers := r.Header.Values("X-Grasp-Artifact")
+	if !isRunner(r.Context()) || len(headers) != 1 || len(headers[0]) > 8192 || r.ContentLength < 0 {
+		return nil, ErrUnauthorized
+	}
+	meta, err := base64.RawURLEncoding.DecodeString(headers[0])
+	if err != nil {
+		return nil, err
+	}
+	*r = *r.WithContext(context.WithValue(r.Context(), uploadKey{}, upload{r.Body, r.ContentLength}))
+	return meta, nil
 }
 
 func (h *Host) dispatchPost(header http.Header, r *http.Request, sessionID, token string, body []byte) (int, []byte) {

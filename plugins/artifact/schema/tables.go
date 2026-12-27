@@ -60,4 +60,16 @@ type ArtifactDelivery struct {
 	CreatedAt                      time.Time `json:"createdAt"`
 }
 
-func Tables() []any { return []any{&Artifact{}, &ArtifactVersion{}, &ArtifactDelivery{}} }
+// ArtifactRegistration identifies a single operation within the authorized turn.
+// The receipt is immutable even when another operation replaces the live file.
+type ArtifactRegistration struct {
+	ID                             string `gorm:"primaryKey;size:64"`
+	SessionID                      string `gorm:"index;size:191"`
+	TurnID                         string `gorm:"size:191"`
+	SHA256                         string `gorm:"size:64"`
+	attachments.ArtifactAttachment `gorm:"embedded"`
+}
+
+func Tables() []any {
+	return []any{&Artifact{}, &ArtifactVersion{}, &ArtifactDelivery{}, &ArtifactRegistration{}}
+}

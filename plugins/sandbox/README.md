@@ -4,7 +4,7 @@
 
 [Register](plugin.go) 取得数据库、附件及备份存储、安装设置、用量记录、Agent 目录、凭据、模型绑定、仓库查询和 MCP。`Outputs` 提供注入包存储、登录中心、网关配置、沙箱管理服务工厂和对账入口。登录中心从 [Agent 的登录源](../agent/codexlogin/MODULE.md)获取不含刷新令牌的副本，并按凭据接收更新与撤销通知。注册时通过 `LoadDataPlaneKey` 读取 `sandbox.ssh_key_path` 指定的密钥，读取失败则终止注册。宿主在所有服务端插件启动后调用 `ConfigureGateway` 检查运行包并设置工作目录。
 
-启动时会检查并修复沙箱内的配置目录。只有启用 [Artifact](../artifact/README.md) 时才安装上传工具。`server.mcp_advertise` 指向 Runner 可达的独立工具入口，默认监听端口为 8094。新一轮的地址和授权经本池 Gateway 私有流交给 Runner。
+启动时会检查并修复沙箱内的配置目录。启用 [Artifact](../artifact/README.md) 后，Runner 可在当前轮授权内从绑定的工作区登记文件。`server.mcp_advertise` 指向 Runner 可达的独立工具入口，默认监听端口为 8094。新一轮的地址和授权经本池 Gateway 私有流交给 Runner。
 
 [路由入口](routes/routes.go) 负责沙箱和桌面端点。[容量组件](web/components/sandbox/CapacityUsage.vue) 挂到 Identity 提供的资源设置位置，离开页面时撤销轮询。
 

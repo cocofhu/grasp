@@ -38,7 +38,7 @@ const designDoc: PlanDoc = {
     relationships: ['planDoc contains planGoal'],
     diagrams: [{ source: 'erDiagram\n  A ||--o{ B : has' }],
   },
-  interfaces: [{ name: 'write_artifact', summary: '写入' }],
+  interfaces: [{ name: 'register_artifact', summary: '写入' }],
   components: [{ name: 'plan.go', responsibility: 'parse' }],
   interaction: {
     summary: 'flow',

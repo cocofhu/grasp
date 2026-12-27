@@ -90,6 +90,13 @@ func prepareRunnerPool(t *testing.T, root string) (*gateway.GatewayClient, func(
 	if out, err := exec.CommandContext(t.Context(), "tar", "-C", root, "-xzf", os.Getenv("GRASP_RUNTIME_BUNDLE"), "./bin", "./share/backend/web").CombinedOutput(); err != nil {
 		t.Fatalf("extract runtime: %v %s", err, out)
 	}
+	tests, err := os.ReadFile("testdata/registration.py")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(bin, "registration.py"), tests, 0600); err != nil {
+		t.Fatal(err)
+	}
 	cli, err := os.ReadFile("testdata/runner-history.py")
 	if err != nil {
 		t.Fatal(err)

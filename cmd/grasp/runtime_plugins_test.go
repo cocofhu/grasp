@@ -5,7 +5,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -188,7 +187,6 @@ func TestCompiledRuntimeBindings(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(sessions.StopQueueEdits)
-	checkSandboxHelpers(t, residents.Manager())
 	if _, err := components.AgentLoop.Project.Open(workspaces, residents); err == nil {
 		t.Fatal("opened project sessions twice")
 	}
@@ -413,29 +411,6 @@ func checkHTTPBindings(t *testing.T, h *handlers.Handlers, s services) {
 	}
 }
 
-// The default product must never start a proxy. Only Artifact contributes
-// a file to the installation archive.
-func checkSandboxHelpers(t *testing.T, manager *gateway.Manager) {
-	t.Helper()
-	var installs int
-	execute := func(_ context.Context, _ string, input io.Reader) ([]byte, error) {
-		installs++
-		if input == nil {
-			t.Error("unexpected proxy command")
-			return nil, nil
-		}
-		data, err := io.ReadAll(input)
-		if err != nil || !bytes.Contains(data, []byte("usr/local/bin/artifact-upload")) || bytes.Contains(data, []byte("usr/local/bin/grasp-mcp-spa-proxy")) {
-			t.Errorf("unexpected helper archive: %v", err)
-		}
-		return nil, nil
-	}
-	manager.EnsureHelpers(t.Context(), &gateway.Sandbox{ID: "compiled", Executor: execute})
-	if installs > 1 || (installs == 1) != plugintest.Selected("artifact") {
-		t.Fatalf("helper installs = %d, artifact selected = %v", installs, plugintest.Selected("artifact"))
-	}
-}
-
 // Exercise the generated HTTP mount, live MCP store and teardown together.
 func checkArtifactMount(t *testing.T, components runtimePlugins, first http.Handler) {
 	t.Helper()
@@ -476,14 +451,14 @@ func checkArtifactMount(t *testing.T, components runtimePlugins, first http.Hand
 	if w.Code != http.StatusCreated || json.Unmarshal(w.Body.Bytes(), &scope) != nil {
 		t.Fatalf("create scope: %d", w.Code)
 	}
-	const write = `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"write_artifact","arguments":{"name":"probe.txt","content":"round trip"}}}`
+	const read = `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"read_artifact","arguments":{"name":"probe.txt"}}}`
 	sessionID := scope["session_a"]
-	w = request(first, http.MethodPost, "/mcp/sessions/"+sessionID, scope["token_a"], "", write)
-	if w.Code != http.StatusOK || !bytes.Contains(w.Body.Bytes(), []byte("ok: wrote")) {
-		t.Fatalf("write: %d %s", w.Code, w.Body)
+	w = request(first, http.MethodPost, "/mcp/sessions/"+sessionID, scope["token_a"], "", read)
+	if w.Code != http.StatusOK || !bytes.Contains(w.Body.Bytes(), []byte("grasp-doctor")) {
+		t.Fatalf("read probe: %d %s", w.Code, w.Body)
 	}
 	store := components.Http.Handlers.SessionArtifacts.(attachments.Service)
-	if data, ok, err := store.LookupContent(t.Context(), sessionID, "probe.txt"); err != nil || !ok || data != "round trip" {
+	if data, ok, err := store.LookupContent(t.Context(), sessionID, "probe.txt"); err != nil || !ok || data != "grasp-doctor" {
 		t.Fatalf("read: %q %t %v", data, ok, err)
 	}
 	w = request(first, http.MethodDelete, endpoint+"/"+scope["id"], key, scope["cleanup_token"], "")

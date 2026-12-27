@@ -31,24 +31,31 @@ func sessionArtifacts(t *testing.T, s *Service) *attachments.Capabilities {
 	return plugintest.AssembleWithNodeInputs(t, s.db, in).Artifacts
 }
 
-func sessionArtifactWriter(t *testing.T, s *Service, id string) (*attachments.Capabilities, func(args string) string) {
+func sessionArtifactWriter(t *testing.T, s *Service, id string) (*attachments.Capabilities, func(any, any, string) string) {
 	t.Helper()
 	out := sessionArtifacts(t, s)
 	h := mcp.NewTransport()
+	t.Cleanup(h.Stop)
 	tools := h.ToolInputs()
 	toolregtest.SetArtifacts(&tools, out.Service, out.Delivery)
 	if err := h.InstallTools(tools); err != nil {
 		t.Fatal(err)
 	}
-	token := mcptest.Grant(h, id)
-	t.Cleanup(func() { mcptest.End(h, id) })
-	h.SetActiveSession(id, &grantsapi.AgentCapabilities{Tools: []string{"write_artifact"}})
-	return out, func(args string) string {
-		r := httptest.NewRequest("POST", "/mcp/sessions/"+id, strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"write_artifact","arguments":`+args+`}}`))
+	token := mcp.NewToken()
+	if err := h.BindPlatform(func(ctx context.Context, session, bearer string) (context.Context, *grantsapi.AgentCapabilities, error) {
+		if session != id || bearer != token {
+			return ctx, nil, mcp.ErrUnauthorized
+		}
+		return ctx, &grantsapi.AgentCapabilities{Tools: []string{"register_artifact"}}, nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	return out, func(name, op any, body string) string {
+		r := mcptest.RegistrationRequest(t, id, token, name, op, []byte(body))
 		w := httptest.NewRecorder()
-		h.ServeSessionHTTP(w, r, id, token)
+		h.ServeSessionHTTP(w, r.WithContext(mcp.RunnerContext(r.Context())), id, token)
 		if w.Code != 200 {
-			t.Fatalf("HTTP %d: %s", w.Code, w.Body.String())
+			t.Fatalf("HTTP %d: %s", w.Code, w.Body)
 		}
 		return w.Body.String()
 	}
@@ -60,7 +67,7 @@ func TestArtifactWritesTrackConversationTurns(t *testing.T) {
 	defer g.release()
 	s, id := startSteerOn(t, turnFixture(t, 3, t.TempDir()), g)
 	out, write := sessionArtifactWriter(t, s, id)
-	if resp := write(`{"name":"report.txt","content":"no turn"}`); !strings.Contains(resp, `"isError":true`) {
+	if resp := write("report.txt", "before", "no turn"); !strings.Contains(resp, `"isError":true`) {
 		t.Fatal("accepted write before any turn", resp)
 	}
 	var previous string
@@ -80,7 +87,7 @@ func TestArtifactWritesTrackConversationTurns(t *testing.T) {
 		}
 		previous = turn.TurnID
 		for range 2 {
-			if resp := write(`{"name":"report.txt","kind":"text","content":"demo"}`); !strings.Contains(resp, "ok: wrote") {
+			if resp := write("report.txt", "repeat", "demo"); !strings.Contains(resp, `"isError":false`) {
 				t.Fatal(resp)
 			}
 		}
@@ -111,20 +118,20 @@ func TestInvalidArtifactWritesLeaveLastVersionIntact(t *testing.T) {
 		t.Fatal(err)
 	}
 	waitFor(t, "chat started", g.started)
-	for _, args := range []string{`{"name":"report.txt"}`, `{"name":"report.txt","content":null}`, `{"name":"report.txt","content":{"title":"demo"}}`, `{"name":"report.txt","content":123}`, `{"name":"report.txt","content":"valid","kind":null}`, `{"name":false,"content":"valid"}`} {
-		if resp := write(`{"name":"report.txt","kind":"text","content":"original"}`); !strings.Contains(resp, "ok: wrote") {
+	for _, args := range [][2]any{{"report.txt", nil}, {"report.txt", false}, {"report.txt", 123}, {"report.txt", " "}, {false, "op"}, {"../report.txt", "op"}, {"report.txt", "original"}} {
+		if resp := write("report.txt", "original", "original"); !strings.Contains(resp, `"isError":false`) {
 			t.Fatal(resp)
 		}
-		res := write(args)
+		res := write(args[0], args[1], "replacement")
 		row, ok, err := out.Service.GetRecord(t.Context(), id, "report.txt")
 		if err != nil || !ok {
 			t.Fatal(err)
 		}
 		if !strings.Contains(res, `"isError":true`) || row.Content != "original" || row.Revision != 1 {
-			t.Errorf("args=%s response=%s saved=%q revision=%d", args, res, row.Content, row.Revision)
+			t.Errorf("args=%v response=%s saved=%q revision=%d", args, res, row.Content, row.Revision)
 		}
 	}
-	if resp := write(`{"name":"report.txt","content":""}`); !strings.Contains(resp, "ok: wrote") {
+	if resp := write("report.txt", "empty", ""); !strings.Contains(resp, `"isError":false`) {
 		t.Fatal(resp)
 	}
 	row, ok, err := out.Service.GetRecord(t.Context(), id, "report.txt")

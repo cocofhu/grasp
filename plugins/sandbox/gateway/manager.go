@@ -53,8 +53,6 @@ type Manager struct {
 	// process-wide password.
 	dataPlanePassword func(sandboxID string) string
 
-	uploadScript string
-
 	inputs inputPublisher
 
 	// createTimeout bounds how long Create waits for the gateway to report a
@@ -317,8 +315,6 @@ func (m *Manager) Create(ctx context.Context, spec Spec) (*Sandbox, error) {
 	sb.ConfigRoot = configRoot
 	// Carry the acp-bridge secret so ACP() / WaitForACPReady can log in.
 	sb.Password = bridgePassword
-	// Only the verified launch batch can seed startup configuration.
-	m.EnsureHelpers(ctx, sb)
 	return sb, nil
 }
 

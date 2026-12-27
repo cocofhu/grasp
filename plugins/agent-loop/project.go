@@ -90,7 +90,6 @@ func (p *Project) Open(workspaces Workspaces, residents Residents) (*sessionapp.
 	if provider := p.bindings.Artifacts; provider != nil {
 		service.SetDeliveries(provider.Reads)
 		p.manager = manager
-		p.manager.SetArtifactUpload(provider.UploadScript)
 	}
 	if hooks := p.bindings.Changes; hooks != nil {
 		p.residents = residents
