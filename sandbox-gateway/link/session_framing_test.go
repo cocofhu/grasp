@@ -32,11 +32,23 @@ func clientFrame(op byte, n int) []byte {
 
 type sessionSink struct {
 	net.Conn
-	buf bytes.Buffer
+	buf                bytes.Buffer
+	resets, halfCloses int
 }
 
 func (c *sessionSink) Write(p []byte) (int, error) { return c.buf.Write(p) }
-func (c *sessionSink) CloseWrite() error           { return nil }
+func (c *sessionSink) Read([]byte) (int, error)    { return 0, io.EOF }
+func (c *sessionSink) Close() error                { return nil }
+
+func (c *sessionSink) CloseWrite() error {
+	c.halfCloses++
+	return nil
+}
+
+func (c *sessionSink) Reset() error {
+	c.resets++
+	return nil
+}
 
 func TestSessionAdmissionCounts(t *testing.T) {
 	const chunked = "PUT /api/chat-bindings/one HTTP/1.1\r\nHost: worker\r\nTransfer-Encoding: chunked\r\n\r\n3\r\none\r\n2\r\n{}\r\n0\r\n\r\n"

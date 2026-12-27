@@ -10,6 +10,8 @@ import (
 type sessionConn interface {
 	net.Conn
 	CloseWrite() error
+	// A reset must reach the stream even when Write is waiting for window space.
+	Reset() error
 }
 
 // Only the holder checks session input. Responses and half-closes do not

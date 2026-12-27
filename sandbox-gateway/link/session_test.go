@@ -17,6 +17,12 @@ import (
 // caller controls ownership independently of either end of the transport.
 func openMemoryService(t *testing.T, r *Registry, binding string, open OpenRequest, current func(context.Context) bool) (net.Conn, net.Conn) {
 	t.Helper()
+	runner := registerMemoryRunner(t, r, binding, open.Connection, current)
+	return requestMemoryService(t, r, binding, open, runner)
+}
+
+func registerMemoryRunner(t *testing.T, r *Registry, binding, generation string, current func(context.Context) bool) *yamux.Session {
+	t.Helper()
 	left, right := net.Pipe()
 	holder, err := yamux.Client(left, config(), nil)
 	if err != nil {
@@ -29,11 +35,15 @@ func openMemoryService(t *testing.T, r *Registry, binding string, open OpenReque
 	}
 	t.Cleanup(func() { _ = runner.Close() })
 	conn := &Connection{peer: holder, closeSocket: left.Close}
-	if !r.Install(binding, conn, open.Connection, current) {
+	if !r.Install(binding, conn, generation, current) {
 		t.Fatal("registration declined")
 	}
 	t.Cleanup(func() { r.Remove(binding, conn) })
+	return runner
+}
 
+func requestMemoryService(t *testing.T, r *Registry, binding string, open OpenRequest, runner *yamux.Session) (net.Conn, net.Conn) {
+	t.Helper()
 	accepted := make(chan net.Conn, 1)
 	go func() {
 		defer close(accepted)
