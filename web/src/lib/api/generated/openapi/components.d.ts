@@ -268,6 +268,17 @@ export interface components {
         CodexDeviceLoginStatus: {
             enabled: boolean;
         };
+        /** @description The actionReview field on the queue snapshot identifies delivered calls with no business receipt. */
+        ConversationActionReview: {
+            actions: {
+                callId: string;
+                /** @enum {string} */
+                kind: "send" | "publish" | "handoff" | "write";
+            }[];
+            /** Format: uuid */
+            turnId: string;
+            waiting: number;
+        };
         ConversationAgentCapabilities: {
             tools?: string[];
         };
@@ -383,6 +394,16 @@ export interface components {
             paused?: boolean;
             recoveryKind?: string;
             status: string;
+        };
+        ConversationReviewDecision: {
+            /** @enum {string} */
+            choice: "continue" | "cancel";
+            /** Format: uuid */
+            turnId: string;
+        };
+        ConversationReviewResult: {
+            /** @description False if this review is no longer pending. Refresh the queue before taking any other action. */
+            applied: boolean;
         };
         ConversationSavedExecution: {
             agentName: string;

@@ -50,6 +50,8 @@ export function createConversationChatClient(req: <T>(path: string, init?: Reque
       req<ConversationMessagePage>(`${path(id)}/messages?limit=${limit}${cursor ? `&cursor=${enc(cursor)}` : ''}`, { signal }),
     sendConversationTurn: (id: string, body: { clientMessageId: string; text: string; images?: ClarifyImage[]; annotations?: ReactAnnotation[]; references?: ReferenceInput[] }) =>
       req<ConversationSubmitWaiting>(`${path(id)}/turns`, { method: 'POST', body: JSON.stringify(body satisfies ConversationSubmitInput) }),
+    decideConversationReview: (id: string, body: components['schemas']['ConversationReviewDecision']) =>
+      req<components['schemas']['ConversationReviewResult']>(`${path(id)}/queue/review`, { method: 'POST', body: JSON.stringify(body) }),
     cancelConversationTurn: (id: string) =>
       req<ConversationQueueAcknowledged>(`${path(id)}/turns/cancel`, {
         method: 'POST',

@@ -377,7 +377,7 @@ func TestPlatformLeaseHeartbeat(t *testing.T) {
 
 // In-place cancellation keeps the binding as an issuance fence. Removing
 // the head must clear the entire grant before relinquishing the claim.
-func (f *platformFixture) expectRetirement(t *testing.T, keepHead bool, fault error) {
+func (f *platformFixture) expectRetirement(t *testing.T, keepHead bool, fault error, actions retirementActions) {
 	t.Helper()
 	f.sql.ExpectBegin()
 	data, err := json.Marshal(f.binding)
@@ -385,8 +385,8 @@ func (f *platformFixture) expectRetirement(t *testing.T, keepHead bool, fault er
 		t.Fatal(err)
 	}
 	f.sql.ExpectQuery(`SELECT .* FROM "chat_executions" WHERE session_id = .*FOR UPDATE`).WithArgs("session", 1).
-		WillReturnRows(sqlmock.NewRows([]string{"session_id", "turn_id", "claim", "epoch", "expires_at", "platform_binding", "platform_digest", "platform_expires_at"}).
-			AddRow("session", "turn", "owner", 2, f.now+1000, string(data), bytes.Repeat([]byte{1}, 32), f.now+2000))
+		WillReturnRows(sqlmock.NewRows([]string{"session_id", "turn_id", "claim", "epoch", "expires_at", "platform_binding", "platform_digest", "platform_expires_at", "action_state"}).
+			AddRow("session", "turn", "owner", 2, f.now+1000, string(data), bytes.Repeat([]byte{1}, 32), f.now+2000, actions.before))
 	f.clock()
 	var update *sqlmock.ExpectedExec
 	if keepHead {
@@ -399,14 +399,17 @@ func (f *platformFixture) expectRetirement(t *testing.T, keepHead bool, fault er
 	if fault != nil {
 		update.WillReturnError(fault)
 		f.sql.ExpectRollback()
-	} else {
-		update.WillReturnResult(sqlmock.NewResult(0, 1))
-		if !keepHead {
-			f.sql.ExpectExec(`UPDATE "chat_executions" SET "claim"=.*"expires_at"=.*"turn_id"=.*WHERE session_id = `).
-				WithArgs(nil, 0, "", "session").WillReturnResult(sqlmock.NewResult(0, 1))
-		}
-		f.sql.ExpectCommit()
+		return
 	}
+	update.WillReturnResult(sqlmock.NewResult(0, 1))
+	if !keepHead {
+		f.expectRetiredActions(actions)
+		if actions.writeErr != nil {
+			f.sql.ExpectRollback()
+			return
+		}
+	}
+	f.sql.ExpectCommit()
 }
 
 func TestPlatformRetirementFollowsQueue(t *testing.T) {
@@ -433,7 +436,7 @@ func TestPlatformRetirementFollowsQueue(t *testing.T) {
 				after = []PendingTurn{{ID: "turn", Started: true, Payload: []byte(tc.checkpoint)}}
 				wantEpoch = 2
 			}
-			f.expectRetirement(t, after != nil, tc.writeErr)
+			f.expectRetirement(t, after != nil, tc.writeErr, retirementActions{})
 			err := f.db.Transaction(func(tx *gorm.DB) error {
 				epoch, err := store.transitionExecution(tx, "session", before, after, false)
 				if err == nil && epoch != wantEpoch {

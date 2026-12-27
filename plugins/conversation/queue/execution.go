@@ -63,11 +63,7 @@ func (p *PendingStore) ActiveEpoch(ctx context.Context, key, turn, claim string)
 	return row.Epoch, err
 }
 
-// transitionExecution is called after locking the FIFO, even for checkpoints
-// that leave the payload unchanged. Nobody can reanimate an expired lease.
-// Owners close a live epoch. Recovery may only replace a dead one.
-func (p *PendingStore) transitionExecution(tx *gorm.DB, key string, before []turnqueueschema.ChatPendingTurn, after []PendingTurn, revoke bool) (int64, error) {
-	var prev, next, turn string
+func transitionClaims(before []turnqueueschema.ChatPendingTurn, after []PendingTurn) (prev, next, turn string) {
 	if len(before) > 0 && before[0].Started {
 		prev = claimOf(before[0].Payload)
 	}
@@ -75,8 +71,28 @@ func (p *PendingStore) transitionExecution(tx *gorm.DB, key string, before []tur
 		next = claimOf(after[0].Payload)
 		turn = after[0].ID
 	}
+	return prev, next, turn
+}
+
+// Even an edit with no active head must respect the waiters held for review.
+func guardWaitingEdit(tx *gorm.DB, key string) error {
+	var held int64
+	if err := execution(tx, key).Where("review_id <> ?", "").Count(&held).Error; err != nil {
+		return err
+	}
+	if held != 0 {
+		return ErrQueueReplaced
+	}
+	return nil
+}
+
+// transitionExecution is called after locking the FIFO, even for checkpoints
+// that leave the payload unchanged. Nobody can reanimate an expired lease.
+// Owners close a live epoch. Recovery may only replace a dead one.
+func (p *PendingStore) transitionExecution(tx *gorm.DB, key string, before []turnqueueschema.ChatPendingTurn, after []PendingTurn, revoke bool) (int64, error) {
+	prev, next, turn := transitionClaims(before, after)
 	if prev == "" && next == "" {
-		return 0, nil
+		return 0, guardWaitingEdit(tx, key)
 	}
 	var row turnqueueschema.ChatExecution
 	err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("session_id = ?", key).Take(&row).Error
@@ -88,6 +104,9 @@ func (p *PendingStore) transitionExecution(tx *gorm.DB, key string, before []tur
 		row.SessionID = key
 	} else if err != nil {
 		return 0, err
+	}
+	if row.ReviewID != "" || (next != "" && row.ActionState != "" && row.TurnID != turn) {
+		return 0, ErrQueueReplaced
 	}
 	if next != "" && next != prev {
 		if err := p.reserveExecution(tx, key); err != nil {
@@ -121,7 +140,7 @@ func (p *PendingStore) transitionExecution(tx *gorm.DB, key string, before []tur
 		row.PlatformGrant = turnqueueschema.PlatformGrant{}
 	}
 	if next == "" {
-		return 0, execution(tx, key).Updates(map[string]any{"claim": nil, "turn_id": "", "expires_at": 0}).Error
+		return 0, retireExecution(tx, row, after)
 	}
 	row.Epoch++
 	row.TurnID, row.Claim, row.ExpiresAt = turn, &next, now+leaseDuration.Milliseconds()

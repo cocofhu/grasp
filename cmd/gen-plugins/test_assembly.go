@@ -14,6 +14,17 @@ import (
 func (plan featurePlan) testAssembly(body *strings.Builder) *featurePlan {
 	plan.selected = maps.Clone(plan.selected)
 	plan.runtime = maps.Clone(plan.runtime)
+	// Only the selected service may be named by the generated test root.
+	// Session tests still exercise the durable queue in smaller products.
+	if plan.services["conversation"] != nil {
+		body.WriteString("func openWakeups(n wakeupNode) (wakeupService,error) {\n")
+		if provider := plan.services["redis"]; provider != nil {
+			fmt.Fprintf(body, "return %s.New(n.ctx, n.url, n)\n", provider.alias)
+		} else {
+			body.WriteString("return nil,nil\n")
+		}
+		body.WriteString("}\n")
+	}
 	var nodes testNodes
 	for _, p := range plan.order {
 		if e := plan.selected[p.Name]; e != nil {

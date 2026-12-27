@@ -94,6 +94,7 @@ var embedOperations = []string{
 	"GET /mcp/sessions/{sessionId}/embed-origin",
 	"POST /api/conversations/{id}/embed-ticket",
 	"POST /embed-api/conversations/{sessionId}/model",
+	"POST /embed-api/conversations/{sessionId}/queue/review",
 	"POST /embed-api/conversations/{sessionId}/queue/{turnId}/steer",
 	"POST /embed-api/conversations/{sessionId}/turns",
 	"POST /embed-api/conversations/{sessionId}/turns/cancel",
@@ -133,9 +134,27 @@ func checkEmbedContract(t *testing.T, profile product, api productContract) {
 	}
 }
 
+func checkReviewContract(t *testing.T, api productContract) {
+	t.Helper()
+	const review = "ConversationActionReview"
+	if at(api.Components, "schemas", review, "properties", "actions", "items", "properties", "callId")["type"] != "string" {
+		t.Error("selected Chat contract lost the action review call ID")
+	}
+	for _, path := range []string{"/conversations/{id}/chat", "/embed-api/conversations/{sessionId}/chat"} {
+		if api.Paths[path] == nil {
+			continue
+		}
+		state := at(api.Paths[path], "get", "responses", "101", "x-websocket-queue-state")
+		if at(state, "properties", "actionReview")["$ref"] != "#/components/schemas/"+review {
+			t.Errorf("%s lost the review reference on the queue snapshot", path)
+		}
+	}
+}
+
 func checkOwnedRoutes(t *testing.T, profile product, api productContract) {
 	t.Helper()
 	checkEmbedContract(t, profile, api)
+	checkReviewContract(t, api)
 	checkSSHContract(t, profile, api)
 	checkProductGET(t, profile, api, "/preview/{sessionId}/{port}/{path}", true)
 	if !slices.Contains(profile.Plugins, "usage") {
