@@ -220,15 +220,21 @@ func checkRuntimeCDP(t *testing.T, ctx context.Context, sb *GWSandbox) {
 func checkRuntimePreview(t *testing.T, ctx context.Context, g *GatewayClient, httpClient *http.Client, channels *atomic.Int32, keyLeaked *atomic.Bool) {
 	t.Helper()
 	mgr := NewManager(g, ManagerOptions{InstallationID: testInstallationID})
-	preview, err := mgr.HostForPort(ctx, qualifiedGatewayID("local", "sb-one"), 5173)
+	before := channels.Load()
+	id := qualifiedGatewayID("local", "sb-one")
+	preview, err := mgr.ApplicationDialer(ctx, id, 5173)
 	if err != nil {
 		t.Fatal(err)
 	}
-	reused, err := mgr.HostForPort(ctx, qualifiedGatewayID("local", "sb-one"), 5173)
-	if err != nil || reused != preview {
-		t.Fatalf("dynamic preview mapping: %s %s %v", preview, reused, err)
+	second, err := mgr.ApplicationDialer(ctx, id, 5173)
+	if err != nil || channels.Load() != before {
+		t.Fatalf("application opened before dial: %v", err)
 	}
-	resp, err := httpClient.Get("http://" + preview)
+	client := &http.Client{Timeout: httpClient.Timeout, Transport: &http.Transport{
+		DisableKeepAlives: true,
+		DialContext:       func(ctx context.Context, _, _ string) (net.Conn, error) { return preview(ctx) },
+	}}
+	resp, err := client.Get("http://127.0.0.1:5173")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -237,12 +243,17 @@ func checkRuntimePreview(t *testing.T, ctx context.Context, g *GatewayClient, ht
 	if string(body) != "retained-workspace" || keyLeaked.Load() || channels.Load() < 8 {
 		t.Fatalf("transport changed application behavior: body=%s leaked=%t channels=%d", body, keyLeaked.Load(), channels.Load())
 	}
+	if channels.Load() != before+1 {
+		t.Fatal("expected one application stream")
+	}
 	if err := g.Destroy(ctx, qualifiedGatewayID("local", "sb-one")); err != nil {
 		t.Fatal(err)
 	}
-	if conn, err := net.DialTimeout("tcp", preview, time.Second); err == nil {
+	ctx, cancel := context.WithTimeout(ctx, time.Second)
+	defer cancel()
+	if conn, err := second(ctx); err == nil {
 		_ = conn.Close()
-		t.Fatal("destroy retained a listener")
+		t.Fatal("destroy retained the application dialer")
 	}
 }
 
@@ -305,7 +316,7 @@ func TestRuntimeTCPHalfCloseAndCancellation(t *testing.T) {
 	if err := g.Close(); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := g.bridge.listen("sb-one", 0, "closed", link.Target{Service: link.Session}); err == nil {
+	if _, err := g.bridge.listen("sb-one", "closed", link.Session); err == nil {
 		t.Fatal("closed bridge accepted endpoint")
 	}
 }

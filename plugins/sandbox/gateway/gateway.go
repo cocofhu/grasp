@@ -29,7 +29,6 @@ type RuntimeServices interface {
 	OpenStream(context.Context, string, string, link.Target) (net.Conn, error)
 	Activity(context.Context, string, string) (GuestActivity, error)
 	Resolve(*GWSandbox, string) (*GWSandbox, error)
-	Application(context.Context, *GWSandbox, int) (string, error)
 }
 
 // GatewayClient carries lifecycle requests to a configured HTTP(S) origin. Service streams use the same authenticated pool origin.
@@ -110,7 +109,7 @@ type GWResources struct {
 	DiskGi   int64   `json:"diskGi,omitempty"`
 }
 
-// Endpoint returns the reachable address for a named or numeric port key.
+// Endpoint returns the reachable address for a named service.
 func (sb *GWSandbox) Endpoint(key string) string {
 	if sb == nil {
 		return ""

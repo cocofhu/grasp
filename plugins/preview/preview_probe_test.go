@@ -2,6 +2,7 @@ package preview
 
 import (
 	"context"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -17,7 +18,10 @@ func TestProbePreviewHTTPJudgesFirstHopOnly(t *testing.T) {
 	}))
 	t.Cleanup(injector.Close)
 
-	if !probePreviewHTTP(context.Background(), injector.URL) {
+	app := application{host: "127.0.0.1:5173", dial: func(ctx context.Context) (net.Conn, error) {
+		return (&net.Dialer{}).DialContext(ctx, "tcp", injector.Listener.Addr().String())
+	}}
+	if !probePreviewHTTP(context.Background(), app) {
 		t.Fatal("app redirecting / to an external login must stay healthy")
 	}
 }

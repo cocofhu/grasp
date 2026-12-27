@@ -56,6 +56,7 @@ func seedExposedSubdomainHarness(t *testing.T, baseA, baseB string, upstreamURL 
 	if err := hn.db.Create(&conversationschema.Conversation{ID: "chat-sub", UserID: "admin", ProjectID: project, SandboxID: row.ID, Status: sessionstate.Running}).Error; err != nil {
 		t.Fatal(err)
 	}
+	hn.fg.RuntimeBinding = "launch-preview"
 	hn.fg.Seed(row.Name)
 	hn.fg.SetEndpoints(row.Name, map[string]string{
 		"5173": strings.TrimPrefix(upstreamURL, "http://"),
@@ -123,10 +124,10 @@ func TestSubdomainInboundProxySecurityAndBehavior(t *testing.T) {
 	if gotReq == nil {
 		t.Fatal("upstream did not receive request")
 	}
-	if gotReq.Host != strings.TrimPrefix(up.URL, "http://") {
-		t.Fatalf("upstream Host = %q, want %q", gotReq.Host, strings.TrimPrefix(up.URL, "http://"))
+	if gotReq.Host != "127.0.0.1:5173" {
+		t.Fatalf("upstream Host = %q, want %q", gotReq.Host, "127.0.0.1:5173")
 	}
-	if gotReq.Header.Get("Origin") != up.URL {
+	if gotReq.Header.Get("Origin") != "http://127.0.0.1:5173" {
 		t.Fatalf("own Origin not rewritten: %q", gotReq.Header.Get("Origin"))
 	}
 	if gotReq.Header.Get("X-Forwarded-Host") != validHost || gotReq.Header.Get("X-Forwarded-Proto") != "https" {

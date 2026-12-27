@@ -25,7 +25,10 @@
 
   // Only the server mounting the Web UI can deliver the drawer. Never
   // restore a previous product's iframe or resolve a stale ticket otherwise.
-  var webEnabled = !!(document.currentScript && document.currentScript.hasAttribute('data-grasp-web'));
+  // A sandboxed path preview has an opaque origin, so it can only pick
+  // locally. The chat drawer requires a registered, non-opaque origin.
+  var webEnabled = window.origin !== 'null' &&
+    !!(document.currentScript && document.currentScript.hasAttribute('data-grasp-web'));
   if (!webEnabled) {
     readEmbedFragment();
     clearPending();

@@ -10,7 +10,7 @@ Page Harness 给 HTML 预览提供元素选取、浮动聊天和产物预览。�
 
 ## 两种预览
 
-- 普通路径由 [HTTP 重写器](../http/handlers/preview_pick.go) 在 HTML 中加入脚本。基础路径改写和存储隔离独立运行。
+- 普通路径由 [HTTP 重写器](../http/handlers/preview_pick.go) 在 HTML 中加入脚本。基础路径改写和存储隔离独立运行。路径页在隔离的来源中运行，只在页面内显示选中元素的路径，不会恢复聊天抽屉或请求票据。
 - 独立预览域名先由 [HTTP 代理](../http/handlers/preview_expose.go) 核对预览注册和目标地址。HTTP 处理内容安全策略，通过同源路径 `/__grasp/preview-pick.js` 返回脚本。
 
 只有同时选中 Web 和 Page Harness 时，两种预览才在注入的脚本标签添加 `data-grasp-web`。[生成器](../../cmd/gen-plugins/product.go) 用同一条件选取嵌入页、服务端路由和产品 OpenAPI。单独选中 Page Harness 时，取点结果只在本页显示，脚本忽略缓存的聊天会话，服务端不挂载抽屉入口。聊天页就绪后通过 `grasp-embed:ready` 声明是否支持产物。未明确声明支持时不会打开产物 iframe。
