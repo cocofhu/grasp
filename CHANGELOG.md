@@ -357,6 +357,8 @@ All notable public-release changes are documented here.
 
 - Gateway 必须设置 `SBGW_CONTROL_ADDR`，由 Server 通过各池的 `control_url` 发起 HTTP(S) 控制请求。启动包下载和 Runner 登记使用各自的独立入口。
 
+- `./start.sh -d` 和 `./start.sh dev -d` 会等待 Gateway 就绪。`grasp doctor --run-demo` 通过临时项目预留启动沙箱，完成运行包下载和桥接认证后才报告成功，清理时仅删除诊断沙箱。
+
 ## 5.2.0 — 2026-12-16
 
 - **升级前请停止所有 Grasp 实例，并验证数据库和附件的同步备份可恢复。** 未结束的旧引擎运行会取消，历史运行、节点和产物保留供查阅，旧审批、节点对话和访客记录会删除。`/v1` 的 `waiting_human` 现在表示「等你回复」。详见[升级与回滚手册](https://github.com/cocofhu/grasp/blob/35a03d24fefe910417acb4bdf86b3f4633d58dad/docs/dev/workflow-session-upgrade.md)。

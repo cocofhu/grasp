@@ -20,7 +20,7 @@ import signal
 import socket
 import subprocess
 
-from gateway_fixture import provision_postgres, provision_storage, remove_test_guests, gateway_environment, server_pool
+from gateway_fixture import provision_postgres, provision_storage, remove_test_guests, gateway_environment, server_pool, wait_gateway
 import tempfile
 import time
 import urllib.error
@@ -178,7 +178,8 @@ class E2E:
         pool_config = gateway_environment(self.data, self.pool_key, free_port(), env, control_port=free_port())
         self.pool = pool_config['SBGW_POOL_ID']
         gateway_env = {**env, **pool_config, **postgres.gateway, 'SBGW_DRIVER': 'docker', 'SBGW_DOCKER_IMAGE': self.args.sandbox_image}
-        self.launch([str(Path(self.args.gateway).resolve())], gateway_env, 'gateway')
+        gateway = self.launch([str(Path(self.args.gateway).resolve())], gateway_env, 'gateway')
+        wait_gateway(gateway_env, gateway, 60)
         env.update({'GIT_ASKPASS': '/bin/false', 'GIT_TERMINAL_PROMPT': '0'})
         port = int(self.base.rsplit(':', 1)[1])
         config = {'server': {'port': port, 'deployment_mode': 'local-demo', 'mcp_advertise': f'http://host.docker.internal:{port}', 'public_advertise': self.base}, 'sandbox': {'pools': [server_pool(pool_config)], 'runtime_bundle': str(Path(self.args.runtime_bundle).resolve()), 'work_dir': str(self.data/'configs'), 'chat_idle_timeout_seconds': 90}}

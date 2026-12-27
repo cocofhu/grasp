@@ -1,10 +1,16 @@
 package handlers_test
 
 import (
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"gorm.io/gorm"
+
+	"github.com/cocofhu/grasp/plugins/sandbox/gateway/sandboxtest"
+	sandboxrecords "github.com/cocofhu/grasp/plugins/sandbox/records/api/storage"
 )
 
 func TestM4SandboxDoctorContract(t *testing.T) {
@@ -15,6 +21,9 @@ func TestM4SandboxDoctorContract(t *testing.T) {
 	)
 	t.Setenv("GRASP_DOCTOR_TOKEN", token)
 	hn := newHarness(t)
+	bridge, port := sandboxtest.ACPServer(t)
+	defer bridge.Close()
+	hn.fg.ACPPort = port
 
 	request := func(method, path, remote, bearer string) *httptest.ResponseRecorder {
 		req := httptest.NewRequest(method, path, nil)
@@ -41,6 +50,11 @@ func TestM4SandboxDoctorContract(t *testing.T) {
 	if !ok || strings.TrimSpace(id) == "" {
 		t.Fatalf("created diagnostic id = %#v", fields["id"])
 	}
+	records := sandboxrecords.NewRecords(hn.db)
+	row, err := records.ByName(id)
+	if err != nil || !row.HasProject() || hn.fg.LastCreateEnv()["GRASP_PROJECT_RUNTIME"] != "1" {
+		t.Fatalf("expected a project-backed diagnostic guest, got %v", err)
+	}
 	destroy := basePath + "/" + id
 	contract.record("delete_wrong_token", request(http.MethodDelete, destroy, local, "wrong-contract-fixture"), http.StatusUnauthorized)
 	hn.fg.FailDelete = true
@@ -51,6 +65,26 @@ func TestM4SandboxDoctorContract(t *testing.T) {
 	}
 	if w := request(http.MethodDelete, destroy, local, token); w.Code != http.StatusNoContent || w.Body.Len() != 0 {
 		t.Fatalf("repeated diagnostic deletion = %d, %q", w.Code, w.Body.String())
+	}
+	if _, err := records.Get(row.ID); !errors.Is(err, gorm.ErrRecordNotFound) {
+		t.Fatalf("diagnostic reservation survived deletion: %v", err)
+	}
+	user, err := hn.sandboxService().ProjectSandbox(t.Context(), "admin", "user-project", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := hn.sandboxService().WaitReady(t.Context(), user.ID, nil); err != nil {
+		t.Fatal(err)
+	}
+	other, err := records.Get(user.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if w := request(http.MethodDelete, basePath+"/"+other.Name, local, token); w.Code != http.StatusBadGateway {
+		t.Fatalf("diagnostic deletion of a user project returned %d", w.Code)
+	}
+	if _, err := records.Get(user.ID); err != nil {
+		t.Fatalf("diagnostic deletion affected the user project: %v", err)
 	}
 	hn.h.Sbx = nil
 	contract.record("create_unavailable", request(http.MethodPost, basePath, local, token), http.StatusServiceUnavailable)

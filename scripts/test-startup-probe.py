@@ -1,0 +1,83 @@
+"""Offline contract regressions. The profile smoke still performs the real launches."""
+import json
+import os
+from pathlib import Path
+import secrets
+import subprocess
+from tempfile import TemporaryDirectory
+import unittest
+from unittest.mock import Mock, patch
+
+from backend_probe import ROOT, gateway_fixture
+from startup_probe import LEGACY, check_build, check_delivery, sha
+
+
+class StartupContracts(unittest.TestCase):
+    def test_expanded_compose(self):
+        env = {"PATH": os.environ["PATH"], "HOME": os.environ["HOME"], "HOST_REPO_DIR": str(ROOT),
+               "GRASP_GATEWAY_SECRET": secrets.token_hex(32)}
+        for file, server in [("compose.release.yaml", "grasp"), ("docker-compose.yml", "server")]:
+            with self.subTest(file=file):
+                data = subprocess.check_output(
+                    ["docker", "compose", "--env-file", "/dev/null", "-p", "probe", "-f", file,
+                     "config", "--format", "json"], cwd=ROOT, env=env)
+                services = json.loads(data)["services"]
+                gateway = services["gateway"]
+                pool = gateway["environment"]
+                app = services[server]["environment"]
+                self.assertFalse(LEGACY.intersection(pool.keys() | app.keys()))
+                self.assertEqual(json.loads(app["GRASP_SANDBOX_POOLS"]), [{
+                    "id": pool["SBGW_POOL_ID"], "control_url": "http://" + pool["SBGW_CONTROL_ADDR"],
+                    "api_key_env": "GRASP_GATEWAY_SECRET",
+                }])
+                self.assertEqual(pool["SBGW_BOOTSTRAP_SOURCE"], "http://" + app["GRASP_BOOTSTRAP_ADDR"])
+                self.assertEqual(pool["SBGW_BOOTSTRAP_URL"], "http://host.docker.internal:8091")
+                self.assertEqual(pool["SBGW_RUNNER_URL"], "wss://host.docker.internal:18443/runner")
+                self.assertEqual(gateway["healthcheck"]["test"][-1], "http://" + pool["SBGW_CONTROL_ADDR"] + "/readyz")
+                if server == "grasp":
+                    refs = [gateway["image"], pool["SBGW_DOCKER_IMAGE"], services[server]["image"]]
+                    self.assertEqual(len({ref.rsplit(":", 1)[1] for ref in refs}), 1)
+
+    def test_missing_bundle(self):
+        with TemporaryDirectory() as directory:
+            product = Path(directory)
+            (product / "grasp").write_bytes(b"server")
+            (product / "profile.json").write_text(json.dumps({"Files": {"grasp": sha(b"server")}}))
+            with self.assertRaisesRegex(RuntimeError, "runtime bundle missing"):
+                check_build(product, product, "revision")
+
+    def test_wrong_pool_and_http_200_without_bundle(self):
+        pool = {"SBGW_POOL_ID": "test", "SBGW_BOOTSTRAP_URL": "http://sandbox:8091",
+                "SBGW_RUNNER_URL": "wss://sandbox:18443/runner"}
+        path = "/bootstrap/guest/full/" + sha(b"manifest")
+        env = {"GRASP_RUNNER_INSTANCE": "guest", "GRASP_RUNNER_POOL": "test",
+               "GRASP_RUNNER_GATEWAY": pool["SBGW_RUNNER_URL"],
+               "GRASP_RUNTIME_URL": pool["SBGW_BOOTSTRAP_URL"] + path}
+        requests = [(path, 200, sha(b"manifest")), (path + "/git/" + sha(b"git"), 200, sha(b"git"))]
+        with self.assertRaisesRegex(RuntimeError, "full batch"):
+            check_delivery(env, pool, requests, sha(b"runtime"))
+        requests.append((path + "/runtime/" + sha(b"runtime"), 200, sha(b"runtime")))
+        check_delivery(env, pool, requests, sha(b"runtime"))
+        for changes in ({"GRASP_RUNNER_POOL": "other"}, {"GRASP_RUNNER_SERVERS": "old"},
+                        {"GRASP_RUNTIME_URL": "http://other" + path}):
+            with self.assertRaisesRegex(RuntimeError, "test pool"):
+                check_delivery(env | changes, pool, requests, sha(b"runtime"))
+        with self.assertRaisesRegex(RuntimeError, "legacy"):
+            check_delivery(env, pool, requests + [("/sandbox-inject/old", 200, "")], sha(b"runtime"))
+
+    def test_readiness_before_authenticated_capabilities(self):
+        env = {"SBGW_CONTROL_ADDR": "localhost:8090", "SBGW_API_KEYS": "fixture", "SBGW_DOCKER_IMAGE": "expected"}
+        with patch.object(gateway_fixture, "urlopen") as fetch:
+            response = fetch.return_value.__enter__.return_value
+            response.status = 200
+            response.read.return_value = b'{"version":2,"driver":"docker","defaultImage":"stale"}'
+            with self.assertRaisesRegex(RuntimeError, "different image"):
+                gateway_fixture.wait_gateway(env, Mock(poll=lambda: None), 5)
+            ready, capabilities = fetch.call_args_list
+            self.assertEqual(ready.args[0], "http://localhost:8090/readyz")
+            self.assertEqual(capabilities.args[0].full_url, "http://localhost:8090/api/v1/capabilities")
+            self.assertEqual(capabilities.args[0].get_header("Authorization"), "Bearer fixture")
+
+
+if __name__ == "__main__":
+    unittest.main()

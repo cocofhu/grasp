@@ -6,6 +6,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import secrets
 import shutil
 import subprocess
 import tempfile
@@ -26,9 +27,14 @@ FIXTURES = {
 
 
 def run(directory, *args, capture=False):
+    env = {key: value for key, value in os.environ.items()
+           if not key.startswith(("GRASP_", "SBGW_", "SANDBOX_"))}
+    if args[0] == "docker":
+        env = {key: env[key] for key in ("PATH", "LANG") if key in env}
+        env["HOME"] = str(directory.parent)
     result = subprocess.run(
         args, cwd=directory, text=True, stdout=subprocess.PIPE if capture else None,
-        check=True, env={**os.environ, "GRASP_PLUGINS": "", "GOWORK": "off"},
+        check=True, env={**env, "GRASP_PLUGINS": "", "GOWORK": "off"},
     )
     return result.stdout
 
@@ -153,7 +159,7 @@ def verify_binary(binary, product):
             raise ValueError(f"embedded resource disagrees with product selection: {resource}")
 
 
-def compile_product(source, output, profile, verify):
+def compile_product(source, output, profile, verify, revision):
     manifest = (PROFILES | FIXTURES)[profile]
     select = ("-manifest", manifest)
     # Replace embed inputs only in the private build copy, after repository checks.
@@ -194,7 +200,9 @@ def compile_product(source, output, profile, verify):
             raise ValueError(f"plugin directories after pruning differ from selection: {sorted(mismatch)}")
         print(f"ok   {len(remaining)} selected plugin directories, no unselected packages in go list -deps", flush=True)
     (output / "packages.txt").write_text(deps)
-    run(source, "go", "build", "-trimpath", "-buildvcs=false", "-o", str(output / "grasp"), "./cmd/grasp")
+    run(source, "go", "build", "-trimpath", "-buildvcs=false",
+        "-ldflags", f"-X github.com/cocofhu/grasp/plugins/http/internal/version.commit={revision}",
+        "-o", str(output / "grasp"), "./cmd/grasp")
     if verify:
         verify_binary(output / "grasp", product)
         if "ssh-gateway" in product["Plugins"]:
@@ -260,6 +268,26 @@ def compile_product(source, output, profile, verify):
     (output / "profile.json").write_text(json.dumps(product, indent=2) + "\n")
 
 
+def build_smoke(source, product, build, revision):
+    """Keep the Docker image, Gateway and runtime tied to this private build."""
+    build.mkdir()
+    gateway = build / "gateway"
+    run(source / "sandbox-gateway/gateway", "go", "build", "-trimpath", "-buildvcs=false",
+        "-o", str(gateway), "./cmd/server")
+    run(source, "bash", "scripts/build-sandbox-runtime.sh", str(build))
+    server_digest = json.loads((product / "profile.json").read_text())["Files"]["grasp"]
+    image = build / "image.id"
+    run(source, "docker", "build", "--target", "bootstrap", "--iidfile", str(image),
+        "--build-arg", "BASE_IMAGE=ubuntu:22.04", "--build-arg", "BOOTSTRAP_BASE=startup-check",
+        "--label", "org.opencontainers.image.revision=" + revision,
+        "--label", "grasp.test.run=" + secrets.token_hex(16),
+        "--label", "grasp.test.server=" + server_digest,
+        "--label", "grasp.test.gateway=" + hashlib.sha256(gateway.read_bytes()).hexdigest(),
+        "--label", "grasp.test.runtime=" + hashlib.sha256((build / "sandbox-runtime.tgz").read_bytes()).hexdigest(),
+        "sandbox-gateway/sandbox")
+    return image.read_text().strip()
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("profile", choices=sorted(PROFILES | FIXTURES))
@@ -274,13 +302,12 @@ def main():
     with tempfile.TemporaryDirectory(dir=output.parent) as workspace:
         source = Path(workspace) / "src"
         stage = Path(workspace) / "release"
+        revision = run(ROOT, "git", "rev-parse", "HEAD", capture=True).strip()
         copy_project(source)
-        compile_product(source, stage, args.profile, args.verify or args.smoke)
+        compile_product(source, stage, args.profile, args.verify or args.smoke, revision)
         if args.smoke:
             # Let the container's postgres user read the bind mount on umask 077 checkouts.
             (source / "deploy/postgres/init.sql").chmod(0o644)
-            gateway = Path(workspace) / "gateway"
-            run(source / "sandbox-gateway/gateway", "go", "build", "-o", str(gateway), "./cmd/server")
             if (stage / "web/dist").exists():
                 run(source / "web", "npx", "playwright", "install", "chromium")
                 if not (source / "plugins/desktop-browser").exists():
@@ -289,8 +316,14 @@ def main():
                 if not (source / "plugins/artifact").exists():
                     run(source / "web", "npx", "playwright", "test",
                         "e2e/composition-no-artifact.spec.ts", "--project=desktop")
-            run(source, "python3", "scripts/real-backend-smoke.py", "--gateway", str(gateway),
-                "--product", str(stage), "--web", "web", "--output", str(output.parent / (args.profile + "-smoke")))
+            build = Path(workspace) / "smoke"
+            image = build_smoke(source, stage, build, revision)
+            try:
+                run(source, "python3", "scripts/real-backend-smoke.py", "--build", str(build),
+                    "--revision", revision, "--product", str(stage), "--web", "web",
+                    "--output", str(output.parent / (args.profile + "-smoke")))
+            finally:
+                run(source, "docker", "image", "rm", "--no-prune", image)
         stage.rename(output)
 
 

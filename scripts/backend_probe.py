@@ -10,11 +10,19 @@ import os
 import secrets
 from pathlib import Path
 import socket
+import sys
 import time
 from urllib.error import HTTPError, URLError
 from urllib.request import HTTPCookieProcessor, Request, build_opener, urlopen
 import uuid
 
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "sandbox-gateway/scripts"))
+try:
+    import gateway_fixture
+finally:
+    sys.path.pop(0)
 
 SAFE_ENV = {key: os.environ[key] for key in ("PATH", "HOME", "LANG", "LC_ALL", "TZ") if key in os.environ}
 
@@ -51,10 +59,10 @@ class TestPostgres:
                         "until pg_isready -q -h 127.0.0.1 -U postgres; do sleep .25; done"],
                        check=True, timeout=60)
 
-    def sql(self, statement):
+    def sql(self, statement, database="grasp", *, user=None):
         return subprocess.check_output(
             ["docker", "exec", self.node, "psql", "-XAt", "-v", "ON_ERROR_STOP=1",
-             "-U", "grasp", "-d", "grasp", "-c", statement], text=True, timeout=20).strip()
+             "-U", user or database, "-d", database, "-c", statement], text=True, timeout=20).strip()
 
 
 @functools.cache
@@ -72,6 +80,8 @@ def test_bucket():
     client = boto3.client("s3", endpoint_url=endpoint, region_name="us-east-1",
                           aws_access_key_id="test", aws_secret_access_key="test")
     client.create_bucket(Bucket="grasp-test")
+    if client.list_objects_v2(Bucket="grasp-test")["KeyCount"]:
+        raise RuntimeError("S3 test bucket is not empty")
     return {"bucket": "grasp-test", "access_key_id": "test", "secret_access_key": "test",
             "path_style": True, "endpoint": endpoint}
 
@@ -86,7 +96,7 @@ def configure_storage(config, secrets_dir):
     config["storage"] = {"s3": test_bucket()}
 
 
-def write_config(work, port, *, database, control, cluster=False, secrets_dir=None, master_key=None):
+def write_config(work, port, *, database, gateway, runtime=None, cluster=False, secrets_dir=None, master_key=None):
     data = work / "data"
     data.mkdir(exist_ok=True)
     url = f"http://127.0.0.1:{port}"
@@ -95,11 +105,15 @@ def write_config(work, port, *, database, control, cluster=False, secrets_dir=No
         "server": {"port": port, "cluster": cluster, "deployment_mode": "local-demo", "public_advertise": url},
         "database": database,
         "security": {"secrets_key": master_key or base64.b64encode(secrets.token_bytes(32)).decode("ascii")},
-        "sandbox": {"pools": [{"id": "local", "control_url": f"http://{control}", "api_key_env": "GRASP_GATEWAY_SECRET"}],
+        "sandbox": {"pools": [{"id": gateway["SBGW_POOL_ID"],
+                               "control_url": "http://" + gateway["SBGW_CONTROL_ADDR"],
+                               "api_key_env": "GRASP_GATEWAY_SECRET"}],
                     "opencode_catalog_url": "http://127.0.0.1:1",
                     "work_dir": str(data / "sandbox")},
         "plugins": {"ssh-gateway": {"enabled": False}},
     }
+    if runtime:
+        settings["sandbox"]["runtime_bundle"] = str(runtime)
     configure_storage(settings, secrets_dir or work)
     config.write_text(json.dumps(settings))
     config.chmod(0o600)
@@ -113,8 +127,9 @@ def wait_ready(url, process, timeout):
             raise RuntimeError(f"server exited with {process.returncode}")
         try:
             with urlopen(url + "/api/health", timeout=1) as response:
-                if response.status == 200 and json.load(response).get("ready") is True:
-                    return
+                health = json.load(response)
+                if response.status == 200 and health.get("ready") is True:
+                    return health
         except (URLError, OSError, ValueError):
             pass
         time.sleep(0.1)
@@ -151,7 +166,7 @@ def exercise_api(url, setup_code, plugins, switch=None):
         try:
             with client.open(req, timeout=10) as response:
                 if response.status in expected:
-                    return json.load(response)
+                    return None if response.status == 204 else json.load(response)
                 status = response.status
         except HTTPError as error:
             status = error.code
@@ -183,3 +198,4 @@ def exercise_api(url, setup_code, plugins, switch=None):
     call("/api/artifacts", expected=(200,) if "artifact" in plugins else (404,))
     call("/api/conversations/references/search", expected=(200, 400) if "reference" in plugins else (404,))
     print("ok   HTTP setup, login, two project requests with one project and selected feature routes")
+    return call, first["id"]
