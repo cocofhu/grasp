@@ -165,7 +165,7 @@ func TestAttachWithTokenSetsDataPlanePassword(t *testing.T) {
 	fg.seed("gw-a", "running")
 	m := NewManager(gw, ManagerOptions{InstallationID: testInstallationID, WorkspaceDir: "/ws", SSHUser: "root"})
 	const token = "persisted-sandbox-token"
-	sb, err := m.attach(context.Background(), localID("gw-a"), token)
+	sb, err := m.AttachWithToken(context.Background(), localID("gw-a"), token)
 	if err != nil {
 		t.Fatal(err)
 	}

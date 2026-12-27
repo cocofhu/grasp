@@ -36,6 +36,10 @@ All notable public-release changes are documented here.
 
 - 修复沙箱双向流在背压下断开后仍占用转发任务的问题。读写失败或调用方取消时只中止受影响的流，正常半关闭后仍可接收剩余响应。
 
+- 原生快照沙箱已暂停但清理未完成时，释放计算名额并保留清理进度。切换工作区标签会保留 IDE 和终端，关闭标签时释放对应连接。离开页面会结束内置终端，通过浏览器后退返回时会启动新的 Shell。
+
+- 浏览器 IDE 和内置终端按项目权限分别连接沙箱。Gateway 切换导致断线时，重新打开原沙箱即可继续使用已保存的文件。内置终端会启动新的 Shell。
+
 - 沙箱首次启动和冷恢复从本池 Gateway 下载启动包。配置缺失或损坏时保留旧配置和运行版本并停止启动。请同步重建级别 5 的沙箱镜像与运行包，配置 `GRASP_BOOTSTRAP_ADDR` 及 Gateway 的 `SBGW_BOOTSTRAP_ADDR`、`SBGW_BOOTSTRAP_URL`、`SBGW_BOOTSTRAP_SOURCE`。
 
 - 直连预览无法申请嵌入票据时，启动面板仍显示应用地址和打开按钮，不再提示可附带 Agent 对话和取点。

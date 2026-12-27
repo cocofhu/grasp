@@ -105,6 +105,16 @@ func (s *Service) reclaimTarget(id uint, row *sandboxrecord.Resident, owner stri
 		OpenWorkspace: func(ctx context.Context) (sandboxops.ReclaimWorkspace, error) {
 			return s.openReclaimWorkspace(ctx, id, row, idleOnly)
 		},
+		RecheckPaused: func(ctx context.Context, idleSince time.Time) error {
+			status, err := s.mgr.ProbeStatus(ctx, row.Name)
+			if err != nil {
+				return err
+			}
+			if status != string(sandboxstate.SandboxObservationStopped) && status != string(sandboxstate.SandboxObservationExited) {
+				return errors.New("snapshot guest is no longer confirmed paused")
+			}
+			return s.recheckReleasePolicy(row, idleSince, idleOnly)
+		},
 		HasBackup: func() bool { return s.backups != nil },
 		BeginSave: func(value string) error {
 			kind := sandboxstate.SandboxRecoveryKind(value)

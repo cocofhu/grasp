@@ -23,6 +23,7 @@ const (
 	Activity
 	Application
 	Turn
+	Terminal
 )
 
 // Activity replies are one byte. Preserve the original idle and busy values
@@ -47,7 +48,7 @@ func (t Target) Valid() bool {
 		}
 		return t.Port < 6090 || t.Port > 6099
 	}
-	return (t.Service >= Session && t.Service <= Activity || t.Service == Turn) && t.Port == 0
+	return (t.Service >= Session && t.Service <= Activity || t.Service == Turn || t.Service == Terminal) && t.Port == 0
 }
 
 var (

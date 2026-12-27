@@ -14,6 +14,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	auth "github.com/cocofhu/grasp/plugins/identity/accounts/httpapi"
+	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 )
 
 const upstreamLoginTimeout = 5 * time.Second
@@ -22,9 +23,10 @@ const upstreamLoginTimeout = 5 * time.Second
 // used to fill ?folder= on proxied root paths.
 const DefaultCodeServerWorkspaceFolder = "/root/workspace"
 
-func upstreamLoginClient() *http.Client {
+func upstreamLoginClient(transport *http.Transport) *http.Client {
 	return &http.Client{
-		Timeout: upstreamLoginTimeout,
+		Timeout:   upstreamLoginTimeout,
+		Transport: transport,
 		CheckRedirect: func(req *http.Request, via []*http.Request) error {
 			return http.ErrUseLastResponse
 		},
@@ -121,18 +123,18 @@ func applyUpstreamLoginCookies(c *gin.Context, mountPrefix string, cookies []*ht
 }
 
 // forceUpstreamLogin POSTs to code-server /login for a fresh session cookie.
-func forceUpstreamLogin(parent context.Context, upstreamHost, password string) ([]*http.Cookie, error) {
+func forceUpstreamLogin(parent context.Context, dial gateway.IDEDialer, password string) ([]*http.Cookie, error) {
 	form := url.Values{}
 	form.Set("password", password)
 	ctx, cancel := context.WithTimeout(parent, upstreamLoginTimeout)
 	defer cancel()
-	loginURL := (&url.URL{Scheme: "http", Host: upstreamHost, Path: "/login"}).String()
+	loginURL := (&url.URL{Scheme: "http", Host: ideHost, Path: "/login"}).String()
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, loginURL, strings.NewReader(form.Encode()))
 	if err != nil {
 		return nil, err
 	}
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	resp, err := upstreamLoginClient().Do(req)
+	resp, err := upstreamLoginClient(ideTransport(ctx, dial)).Do(req)
 	if err != nil {
 		return nil, err
 	}
@@ -147,14 +149,14 @@ func forceUpstreamLogin(parent context.Context, upstreamHost, password string) (
 // autoLoginCodeServer obtains a code-server session on behalf of the already
 // authenticated platform user so the IDE iframe never shows the password form.
 // Mirrors remote-dev's SandboxProxy auto-login.
-func autoLoginCodeServer(c *gin.Context, sandboxID uint, upstreamHost, password string) error {
+func autoLoginCodeServer(c *gin.Context, sandboxID uint, dial gateway.IDEDialer, password string) error {
 	if strings.TrimSpace(password) == "" {
 		return nil
 	}
 	if !shouldAutoLoginCodeServer(c.Request, sandboxID) {
 		return nil
 	}
-	cookies, err := forceUpstreamLogin(c.Request.Context(), upstreamHost, password)
+	cookies, err := forceUpstreamLogin(c.Request.Context(), dial, password)
 	if err != nil {
 		return err
 	}

@@ -119,7 +119,9 @@ func (r *runtime) open(ctx context.Context, t link.Target) (func(net.Conn), func
 			_, _ = c.Write([]byte{activityStatus(r.activity())})
 		}, nil, nil
 	}
-	if t.Service == link.SSH {
+	// The built-in terminal has its own authorized purpose. Both use the
+	// installed SSH policy and a separate inetd child for each stream.
+	if t.Service == link.SSH || t.Service == link.Terminal {
 		return serveSSH(ctx)
 	}
 	local, err := r.dial(ctx, t)

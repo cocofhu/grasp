@@ -44,7 +44,7 @@ func TestServiceScope(t *testing.T) {
 			t.Fatalf("reserved port %d", p)
 		}
 	}
-	for _, invalid := range []Target{{}, {Service: SSH, Port: 80}, {Service: 200}} {
+	for _, invalid := range []Target{{}, {Service: SSH, Port: 80}, {Service: Terminal, Port: 22}, {Service: IDE, Port: 8744}, {Service: 200}} {
 		if invalid.Valid() {
 			t.Fatalf("bad target %#v", invalid)
 		}

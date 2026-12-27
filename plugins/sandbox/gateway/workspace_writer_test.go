@@ -74,6 +74,7 @@ func TestWorkspaceWriterIsPrivateUntilChecked(t *testing.T) {
 	if err != nil || sb.Port != 0 || sb.creds().open == nil || !sb.RestoringWorkspace() || sb.WorkspaceDir != root {
 		t.Fatal("missing private SSH", err)
 	}
+	checkInteractiveDialers(t, sb, false)
 	private := sb.creds()
 	if private.host.binding != "new" {
 		t.Fatal("host key no longer scoped to the launch")
@@ -92,8 +93,16 @@ func TestWorkspaceWriterIsPrivateUntilChecked(t *testing.T) {
 	if err := sb.ConfirmWorkspace(ctx, context.Context.Err); err != nil || sb.Port == 0 || sb.restoreWriter != nil || commits.Load() != 1 {
 		t.Fatal("confirmation did not switch to the checked launch", err)
 	}
+	checkInteractiveDialers(t, sb, true)
 	expectWriterClosed(t, before, private)
 	openWriterSSH(t, sb.creds(), "new")
+}
+
+func checkInteractiveDialers(t *testing.T, sb *Sandbox, ready bool) {
+	t.Helper()
+	if (sb.IDE != nil) != ready || (sb.sshCredentials(link.Terminal).open != nil) != ready {
+		t.Fatalf("interactive dialers did not follow workspace confirmation, ready=%v", ready)
+	}
 }
 
 func serveWriterSSH(t *testing.T, w http.ResponseWriter, r *http.Request) {

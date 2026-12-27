@@ -195,7 +195,8 @@
       "useDesktopImage.ts"
     ],
     "plugins/sandbox/web/lib/sandbox": [
-      "useSandboxLog.ts"
+      "useSandboxLog.ts",
+      "useTerminalPage.ts"
     ],
     "plugins/ssh-gateway/web/composables": [
       "useSSHGateway.ts"
@@ -312,7 +313,7 @@
     "plugins/reference/web/lib": 3,
     "plugins/sandbox/web/api": 1,
     "plugins/sandbox/web/contracts": 4,
-    "plugins/sandbox/web/lib/sandbox": 1,
+    "plugins/sandbox/web/lib/sandbox": 2,
     "plugins/ssh-gateway/web/composables": 1,
     "plugins/ssh-gateway/web/lib": 1,
     "web/src/lib/icons": 2,

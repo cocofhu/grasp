@@ -267,10 +267,11 @@ func seedSSHGuest(t *testing.T, fg *sandboxtest.FakeGateway, id string) {
 		_, _ = fmt.Fprint(w, r.URL.Path, "?folder=", r.URL.Query().Get("folder"))
 	}))
 	t.Cleanup(ide.Close)
+	fg.RuntimeBinding = "launch-" + id
 	fg.Seed(id)
 	fg.SetEndpoints(id, map[string]string{
 		"session": ide.Listener.Addr().String(),
-		"ide":     ide.Listener.Addr().String(),
 	})
+	fg.ServeIDE(id, ide.Listener.Addr().String())
 	fg.ServeSSH(t, id, &ssh.ServerConfig{NoClientAuth: true})
 }
