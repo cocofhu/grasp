@@ -41,20 +41,21 @@ type ChatReceipt struct {
 	TenantID     string `gorm:"primaryKey;size:32;not null;<-:create" json:"-"`
 }
 
-// ChatQueueEdit forwards an edit to a specific activation. Only queue IDs
-// are exchanged. The FIFO and receipts remain the durable execution record.
+// ChatQueueEdit forwards an edit to a specific activation. A stop retains
+// its turn and control IDs and original outcome as a session receipt.
 type ChatQueueEdit struct {
-	ID           string `gorm:"primaryKey;size:64"`
-	SessionID    string `gorm:"size:191;not null;index"`
-	Claim        string `gorm:"size:64;not null;index"`
-	Action       int
-	ItemIDs      []string `gorm:"serializer:json;type:text"`
-	ExpiresAt    int64    `gorm:"index"`
-	Taken        bool
-	Done         bool
-	ErrorCode    string `gorm:"size:64;not null;default:''"`
-	SteerOutcome string `gorm:"size:16"`
-	TenantID     string `gorm:"primaryKey;size:32;not null;<-:create" json:"-"`
+	ID        string `gorm:"primaryKey;size:64"`
+	SessionID string `gorm:"size:191;not null;index"`
+	Claim     string `gorm:"size:64;not null;index"`
+	Action    int
+	ItemIDs   []string `gorm:"serializer:json;type:text"`
+	ExpiresAt int64    `gorm:"index"`
+	Taken     bool
+	Done      bool
+	ErrorCode string `gorm:"size:64;not null;default:''"`
+	// Outcome stores the original edit result, independent of the FIFO.
+	Outcome  string `gorm:"column:steer_outcome;size:16"`
+	TenantID string `gorm:"primaryKey;size:32;not null;<-:create" json:"-"`
 }
 
 // ChatExecution keeps the last issued epoch even while a session is idle.

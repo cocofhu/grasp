@@ -61,7 +61,7 @@ func TestExpiredOwnerEditReleasesLocalWorker(t *testing.T) {
 			case "append":
 				_, err = s.QueueTurn(row.ID, row.UserID, conversationopsapi.TurnInput{ClientMessageID: "next", Text: "second"})
 			case "cancel":
-				err = s.Cancel(row.ID, row.UserID)
+				err = cancelFixtureTurn(t, s, row.ID, row.UserID, fixtureTurnID(t, s, row.ID))
 			}
 			if err == nil {
 				t.Fatal("edit accepted after losing ownership")
@@ -94,7 +94,7 @@ func TestReplacedOwnerCannotSendNativeCancel(t *testing.T) {
 		if err != nil {
 			return
 		}
-		defer c.Close()
+		defer func() { _ = c.Close() }()
 		for {
 			var m frame
 			if err := c.ReadJSON(&m); err != nil {
@@ -135,7 +135,7 @@ func TestReplacedOwnerCannotSendNativeCancel(t *testing.T) {
 	// The successor owns the operation in the DB, and has not yet
 	// opened the resume connection to the bridge.
 	claimSuccessor(t, s, row.ID, op.Epoch)
-	if err := s.Cancel(row.ID, row.UserID); err == nil {
+	if err := cancelFixtureTurn(t, s, row.ID, row.UserID, fixtureTurnID(t, s, row.ID)); err == nil {
 		t.Fatal("stale cancellation acknowledged")
 	}
 	waitFor(t, "retired owner", s.findQueue(row.ID).Idle)

@@ -94,7 +94,7 @@ and stops after the last viewer leaves. A peer can replay confirmed output. Only
 to the active worker through the queue store. A replaced or unreachable
 worker gives the caller a conflict and the browser refreshes its view.
 
-For cancellation, a peer can discard an undispatched input only if the durable snapshot still matches. A dispatched input requires the active worker to cancel its prompt and clear the waiters. The request addresses both the turn and the activation that the peer observed. If that worker has already retired, the request cannot follow the queue to its successor.
+[Cancellation](session/cancel.go) checks access on every HTTP or WebSocket request. Retries carry the original server turn ID and control UUID across replicas. A completed turn returns its recorded state. A worker accepts a stop only for the addressed activation and preserves the FIFO tail. A peer can revoke a lone undispatched turn under its exact durable snapshot. Closing a session and deciding whether to discard a queue frozen for external action review remain separate operations.
 
 The executing worker checks the original chat version and workspace lock when admitting a peer input. Close and startup cleanup preserve a live reply writer until it commits its terminal state.
 

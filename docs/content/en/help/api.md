@@ -60,6 +60,19 @@ Keep the same `requestId` when retrying a creation request. HTTP 200 can include
 
 ## Chats and sandboxes {#lifecycle}
 
-`POST /api/conversations/{id}/close` closes just that chat. Use `POST /api/conversations/{id}/restart` to restart a closed or failed chat in its original workspace. To stop a task, use `POST /api/conversations/{id}/turns/cancel`.
+`POST /api/conversations/{id}/close` closes just that chat. Use `POST /api/conversations/{id}/restart` to restart a closed or failed chat in its original workspace.
 
 Chats in a project share a `sandboxId`. Send `{"keepAlive":true}` to `PUT /api/sandboxes/{sandboxId}/keep-alive` to prevent automatic idle reclamation. Explicit stop and wake requests use `POST /api/sandboxes/{sandboxId}/stop` and `POST /api/sandboxes/{sandboxId}/wake`. These actions affect the whole project.
+
+### Stop a specific turn {#stop-turn}
+
+Send `POST /api/conversations/{id}/turns/cancel` or, in the preview, `POST /embed-api/conversations/{sessionId}/turns/cancel` with a body like this one.
+
+```json
+{"turnId":"7e3d60b0-1bc3-4c6a-b212-091e33fc4131","controlId":"f5cdceb5-063c-4842-8551-68aeecf64c73"}
+```
+
+- Use the selected turn’s `userMsgId` as `turnId`. Generate a lowercase UUID for each new stop as `controlId`. Keep both values when retrying or switching transports, even after the next turn starts.
+- On the browser WebSocket, add `"type":"cancel"` to the same fields. Only the sender receives the `cancel_ack` frame. It carries the HTTP success fields outside the message sequence. Rejection closes the socket with code 1013.
+- Success returns `ok`, both IDs and the original `state`. An `active` result acknowledges the request. Check the turn record for the final status. A finished turn returns `succeeded`, `stopped` or `failed`. Retries return the original decision after checking access again.
+- HTTP returns 400 for missing IDs, 404 for an unknown turn, and 409 for a waiting turn or a control ID bound to another turn. Stopping preserves all queued messages in order. Withdraw one with `DELETE /api/conversations/{id}/queue/{turnId}`. An unresolved external action still requires the owner to decide whether to continue or discard the frozen queue.

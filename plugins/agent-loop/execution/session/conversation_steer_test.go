@@ -215,7 +215,7 @@ func TestConversationStoppedTurnKeepsPartialReplyAsStopped(t *testing.T) {
 		t.Fatal(err)
 	}
 	<-chat.started
-	if err := conversation.Cancel(id, "alice"); err != nil {
+	if err := cancelFixtureTurn(t, conversation, id, "alice", fixtureTurnID(t, conversation, id)); err != nil {
 		t.Fatal(err)
 	}
 	waitFor(t, "session idle", func() bool { return conversation.lookup(id).sess.Ready() })

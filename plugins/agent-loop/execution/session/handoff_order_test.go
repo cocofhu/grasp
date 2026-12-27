@@ -52,8 +52,10 @@ func TestHandoffKeepsRecordedPromptFirstUntilDispatchOrWithdrawal(t *testing.T) 
 		t.Fatalf("ordinary steer after withdrawal: %q, %v", out, err)
 	}
 	checkHandoffOrder(t, s, id, third, second)
-	if err := s.Cancel(id, owner); err != nil {
-		t.Fatal(err)
+	for _, turn := range []string{third, second} {
+		if err := s.RemoveQueued(id, owner, turn); err != nil {
+			t.Fatal(err)
+		}
 	}
 	checkHandoffOrder(t, s, id)
 }

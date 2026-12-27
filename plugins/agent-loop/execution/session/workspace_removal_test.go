@@ -203,7 +203,7 @@ func assertRetiredHistoryReadOnly(t *testing.T, s *Service, id, user string) {
 	readOnly(err)
 	_, err = s.QueueTurn(id, user, conversationopsapi.TurnInput{ClientMessageID: uuid.NewString(), Text: "hello"})
 	readOnly(err)
-	readOnly(s.Cancel(id, user))
+	readOnly(cancelFixtureTurn(t, s, id, user, "readonly"))
 }
 
 func TestWorkspaceRetirementRequiresClosedSessionsBeforeDeletingChats(t *testing.T) {

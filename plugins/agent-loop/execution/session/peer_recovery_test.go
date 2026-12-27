@@ -82,7 +82,7 @@ func TestPeerCancelsDirectInputDuringWake(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("worker did not reach wake")
 	}
-	if err := s.Cancel(row.ID, row.UserID); err != nil {
+	if err := cancelFixtureTurn(t, s, row.ID, row.UserID, ack.UserMsgID); err != nil {
 		t.Fatal(err)
 	}
 	restarted, _ := newSiblingController(t, s)

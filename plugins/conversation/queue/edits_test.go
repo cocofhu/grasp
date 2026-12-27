@@ -506,7 +506,7 @@ func TestForwardedEditPreservesRejectionAndOwner(t *testing.T) {
 	owner.edits.mu.Lock()
 	worker := owner.edits.workers["claim"]
 	owner.edits.mu.Unlock()
-	expired := turnqueueschema.ChatQueueEdit{Action: int(editCancel), ItemIDs: []string{"first"}, ExpiresAt: time.Now().Add(-time.Second).UnixMilli()}
+	expired := turnqueueschema.ChatQueueEdit{Action: int(editClose), ItemIDs: []string{"first"}, ExpiresAt: time.Now().Add(-time.Second).UnixMilli()}
 	if _, err := worker.apply(ctx, expired); !errors.Is(err, ErrEditExpired) {
 		t.Fatalf("edit expired while awaiting the mutation lock: %v", err)
 	}
@@ -515,13 +515,13 @@ func TestForwardedEditPreservesRejectionAndOwner(t *testing.T) {
 	if !remote || !ok || app.Code != rejected.Code || app.Status != rejected.Status || app.Msg == rejected.Msg {
 		t.Fatalf("forwarded rejection: %+v, remote=%v", err, remote)
 	}
-	if err := peer.ForwardCancel(ctx, "session", "wrong", "claim"); !errors.Is(err, ErrQueueReplaced) {
+	if err := peer.ForwardClose(ctx, "session", "wrong", "claim"); !errors.Is(err, ErrQueueReplaced) {
 		t.Fatalf("stale cancellation: %v", err)
 	}
 	if queue.CancelRequested() || queue.Snapshot().Waiting != 0 {
 		t.Fatal("rejected edit changed the active turn or FIFO")
 	}
-	if err := peer.ForwardCancel(ctx, "session", "first", "claim"); err != nil {
+	if err := peer.ForwardClose(ctx, "session", "first", "claim"); err != nil {
 		t.Fatal(err)
 	}
 	waitFor(t, queue.Idle)
@@ -565,7 +565,7 @@ func TestStaleWorkerRejectsEditsEvenIfTurnIDMatches(t *testing.T) {
 	ctx := t.Context()
 	canceled, cancel := context.WithCancel(ctx)
 	cancel()
-	edit := turnqueueschema.ChatQueueEdit{Action: int(editCancel), ItemIDs: []string{"first"}, ExpiresAt: time.Now().Add(editWindow).UnixMilli()}
+	edit := turnqueueschema.ChatQueueEdit{Action: int(editClose), ItemIDs: []string{"first"}, ExpiresAt: time.Now().Add(editWindow).UnixMilli()}
 	if _, err := worker.apply(canceled, edit); !errors.Is(err, context.Canceled) {
 		t.Fatal(err)
 	}
