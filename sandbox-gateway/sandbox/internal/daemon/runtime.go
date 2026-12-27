@@ -22,6 +22,7 @@ import (
 )
 
 type runtime struct {
+	api      http.Handler
 	activity func() (bool, string)
 	dir      string
 	editor   editor
@@ -56,10 +57,17 @@ func run(ctx context.Context, api http.Handler, agent link.Agent, endpoint strin
 		return err
 	}
 	ctx, cancel := context.WithCancel(ctx)
-	srv := &http.Server{Handler: api, ReadHeaderTimeout: 15 * time.Second}
+	session := http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		if turnPath(req.URL.Path) {
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		api.ServeHTTP(w, req)
+	})
+	srv := &http.Server{Handler: session, ReadHeaderTimeout: 15 * time.Second}
 	served := make(chan error, 1)
 	go func() { served <- srv.Serve(ln); cancel() }()
-	rt := runtime{dir: dir, activity: activity, editor: editor{ctx: ctx, dir: dir}}
+	rt := runtime{api: api, dir: dir, activity: activity, editor: editor{ctx: ctx, dir: dir}}
 	err = agent.Run(ctx, endpoint, rt.serve, func(err error) { log.Warn().Err(err).Msg("runtime reconnecting") })
 	cancel()
 	_ = srv.Close()
@@ -85,6 +93,12 @@ func (r *runtime) serve(ctx context.Context, ln net.Listener) {
 			defer func() { _ = c.Close() }()
 			_ = link.ServeService(c, func(t link.OpenRequest) (func(net.Conn), func(), error) {
 				log.Debug().Str("operation", t.Operation).Str("connection", t.Connection).Msg("Runner received service request")
+				if t.Service == link.Turn {
+					if r.api == nil || !link.IsTurnOperation(t.Operation) {
+						return nil, nil, link.ErrService
+					}
+					return func(conn net.Conn) { r.turn(ctx, t.Operation, conn) }, nil, nil
+				}
 				return r.open(ctx, t.Target)
 			})
 		})

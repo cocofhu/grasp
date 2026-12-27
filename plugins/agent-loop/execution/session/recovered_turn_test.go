@@ -43,7 +43,7 @@ type recoveringGuest struct {
 
 func (g *recoveringGuest) ResumeTurn(ctx context.Context, row conversationapi.ChatBinding, _ agentapi.Agent, turnID string, _ *messageapi.ChatExecution, on func(json.RawMessage)) (*usageinput.Report, error) {
 	if g.result == nil {
-		on(conversationChunk("g-"+turnID, "agent_message_chunk", "recovered"))
+		on(conversationChunk(gateway.TurnOperation(turnID), "agent_message_chunk", "recovered"))
 	}
 	g.entered <- row.ChatID + "/" + turnID
 	select {
@@ -92,7 +92,7 @@ func savedGuestOperation(t *testing.T, result error, reset string) (*Service, co
 
 func TestRecoveredGuestOperation(t *testing.T) {
 	t.Run("live", func(t *testing.T) { checkRecoveredGuest(t, nil) })
-	t.Run("lost", func(t *testing.T) { checkRecoveredGuest(t, gateway.ErrTurnUnavailable) })
+	t.Run("lost", func(t *testing.T) { checkRecoveredGuest(t, gateway.ErrTurnNotAdmitted) })
 }
 
 func TestCancelRetainsGuestOperationUntilReconnected(t *testing.T) {
@@ -214,8 +214,8 @@ func TestReattachedTurnConsumesOnlyItsOwnSuccessfulReset(t *testing.T) {
 		{"new", messageapi.ContextCommandNew, false, nil, ""},
 		{"compact", messageapi.ContextCommandCompact, false, nil, ""},
 		{"restored", messageapi.ContextRestore, false, nil, ""},
-		{"restore retry", messageapi.ContextRestore, false, gateway.ErrTurnUnavailable, messageapi.ContextRestore},
-		{"failed", messageapi.ContextCommandCompact, false, gateway.ErrTurnUnavailable, messageapi.ContextCommandCompact},
+		{"restore retry", messageapi.ContextRestore, false, gateway.ErrTurnNotAdmitted, messageapi.ContextRestore},
+		{"failed", messageapi.ContextCommandCompact, false, gateway.ErrTurnNotAdmitted, messageapi.ContextCommandCompact},
 		{"newer compact", messageapi.ContextCommandCompact, true, nil, messageapi.ContextCommandCompact},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -260,11 +260,11 @@ type retryGuest struct {
 func (g *retryGuest) ResumeTurn(ctx context.Context, row conversationapi.ChatBinding, a agentapi.Agent, id string, exec *messageapi.ChatExecution, on func(json.RawMessage)) (*usageinput.Report, error) {
 	g.attempts++
 	for i := 1; i < g.copies; i++ {
-		on(conversationChunk("g-"+id, "agent_message_chunk", "recovered"))
+		on(conversationChunk(gateway.TurnOperation(id), "agent_message_chunk", "recovered"))
 	}
 	if g.attempts == 1 {
 		if g.partial {
-			on(conversationChunk("g-"+id, "agent_message_chunk", "recovered"))
+			on(conversationChunk(gateway.TurnOperation(id), "agent_message_chunk", "recovered"))
 		}
 		return nil, gateway.ErrConnClosed
 	}
@@ -383,7 +383,7 @@ func (g *lostCancelAckGuest) ResumeTurn(ctx context.Context, row conversationapi
 		case <-ctx.Done():
 			return nil, gateway.ErrResumePending
 		case <-g.proceed:
-			return nil, gateway.ErrTurnUnavailable
+			return nil, gateway.ErrTurnNotAdmitted
 		}
 	}
 	return g.recoveringGuest.ResumeTurn(ctx, row, a, id, exec, on)

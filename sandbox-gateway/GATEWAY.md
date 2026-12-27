@@ -48,8 +48,11 @@ Restrict access to Server and trusted peer Gateways. For HTTPS, terminate TLS at
 The certificate must match the URL hostname. Set `ca_file` to a PEM bundle
 to replace system roots for that pool only. This trust configuration is
 independent of Runner registration trust.
-Grasp still uses process-local loopback listeners to connect its existing
-HTTP, WebSocket and SSH clients to named streams. Use a dedicated Server
+The Server opens an SSH stream on demand using the saved pool, instance
+and current launch binding. The Gateway routes the stream to the replica
+that holds the Runner connection. Only the public SSH plugin needs an
+SSH listener on the Server. HTTP and WebSocket clients still use
+process-local loopback listeners. Use a dedicated Server
 network namespace. Do not share it with untrusted workloads. Applications
 can still bind their own ports inside the sandbox.
 
@@ -444,6 +447,11 @@ plugins:
 Expose TCP 22 on the SSH ingress and forward it to the **Server** on 2222.
 Keep the Server SSH host key persistent. Each user registers their own key
 in Grasp. The sandbox uses the existing OpenSSH policy in inetd mode.
+After a Runner disconnect, reconnect with the same sandbox username. The
+Server verifies access again and obtains a new workspace lease. Revoking
+the user key or losing the lease closes that connection and releases its
+stream. The built-in terminal and file operations use separate SSH streams
+even when the public plugin is omitted.
 Keep the standard code-server password and project API authentication enabled.
 
 For the Gateway, supply the following environment variables through the
@@ -524,15 +532,21 @@ ID and expected connection. The holder checks the launch, lease and exact
 local session before writing the request. It never forwards. A mismatch
 before dispatch returns 409 with `Grasp-Result: relocate`. A missing open
 acknowledgement gives an unknown outcome. Neither hop retries the request.
-Operation IDs do not deduplicate business actions on a new submission.
+Opening a stream does not acknowledge a business action. For a managed chat,
+Server opens the Turn service with a stable operation derived from the saved
+user message ID. Runner checks that the signed request names the same
+operation. Only the bound Worker can acknowledge admission. Recovery opens
+an observation stream with that operation and the original Worker generation.
+It carries no prompt. A replacement Worker cannot settle its predecessor's turn.
 
 When another replica takes ownership, a new request through the old replica
-can still reach the new holder. An already open Session stream stays bound
-to its original connection. The holder checks ownership before admitting
-another command, even before the next lease renewal. If the check fails,
-the stream cannot deliver that command. Reattach to a running turn on the
-same Worker with its original turn operation ID. A stream open ID identifies
-only the transport request.
+can still reach the new holder. Open Session and Turn streams stay bound
+to their original connection. The holder checks ownership at the WebSocket
+upgrade and before delivering each client command, even before the next
+lease renewal. This includes both Turn start and observation. A stale stream
+cannot start, cancel or steer a turn. Reattach to a running turn on the same
+Worker using its original operation ID. A Session open ID identifies only
+the transport request.
 
 ## Network and lifecycle
 
@@ -564,7 +578,11 @@ Unix socket in `TEST_REDIS_URL` (for example `unix:///run/test-redis/redis.sock`
 network namespace and
 chroot privileges, nftables and iproute2. The test restricts the daemon UID
 to the Gateway WSS port and exercises one to three Server clients, disconnect,
-re-registration, session replies and activity.
+re-registration, session replies and activity. The SSH case switches the
+Runner and the control entry between two Gateways. A compiled Server and
+an SSH client write and read a marker across reconnects, then check that
+revoking one user key releases its lease and leaves a neighboring stream
+usable. The daemon runs a test-only inetd SSH peer inside its private root.
 
 The automated suites include
 credential rejection, service dispatch, half-close, cancellation, cold

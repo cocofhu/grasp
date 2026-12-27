@@ -74,7 +74,7 @@ func TestImplicitColdWakeConsumesRestoreOnce(t *testing.T) {
 	}
 	sb.SetBackupStore(store)
 	var archives, restores atomic.Int32
-	t.Cleanup(s.sbx.(*conversationFixtureResident).commands.Set(func(_ context.Context, _ string, _ int, cmd string, in io.Reader) ([]byte, error) {
+	t.Cleanup(s.sbx.(*conversationFixtureResident).commands.Set(func(_ context.Context, cmd string, in io.Reader) ([]byte, error) {
 		if strings.Contains(cmd, "'--stamp'") {
 			return []byte(strings.Repeat("a", 64)), nil
 		}
@@ -235,7 +235,7 @@ func TestCancelRejectedReplyAllowsRestart(t *testing.T) {
 }
 
 func TestRetryLostGuestSettlement(t *testing.T) {
-	s, row, g := savedGuestOperation(t, gateway.ErrTurnUnavailable, "")
+	s, row, g := savedGuestOperation(t, gateway.ErrTurnNotAdmitted, "")
 	var hits atomic.Int32
 	if err := s.db.Callback().Update().Before("gorm:update").Register("test:one_settle_error", func(tx *gorm.DB) {
 		if _, ok := tx.Statement.Model.(*conversationschema.ConversationMessage); ok && hits.Add(1) == 1 {
@@ -266,7 +266,7 @@ func TestRemotePendingBlocksIdleCleanup(t *testing.T) {
 		t.Fatal(err)
 	}
 	other.SetBackupStore(store)
-	t.Cleanup(owner.sbx.(*conversationFixtureResident).commands.Set(func(_ context.Context, _ string, _ int, cmd string, in io.Reader) ([]byte, error) {
+	t.Cleanup(owner.sbx.(*conversationFixtureResident).commands.Set(func(_ context.Context, cmd string, in io.Reader) ([]byte, error) {
 		if strings.Contains(cmd, "node_modules") {
 			return []byte("test-archive"), nil
 		}

@@ -11,11 +11,13 @@ import (
 
 	"github.com/gorilla/websocket"
 
+	"github.com/cocofhu/grasp/link"
 	conversationops "github.com/cocofhu/grasp/plugins/agent-loop/execution"
 	conversationopsapi "github.com/cocofhu/grasp/plugins/agent-loop/execution/api"
 	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
 	pricingconfig "github.com/cocofhu/grasp/plugins/identity/installation/api/pricing"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
+	"github.com/cocofhu/grasp/plugins/sandbox/gateway/sandboxtest"
 	ledgerapi "github.com/cocofhu/grasp/plugins/usage/api"
 	"github.com/cocofhu/grasp/plugins/usage/api/pricing"
 	"github.com/cocofhu/grasp/plugins/usage/api/queries"
@@ -37,8 +39,8 @@ func usageBridge(t *testing.T, at time.Time) int {
 	live, _ := fakeACPServerFrames(t, done)
 	t.Cleanup(live.Close)
 	bridge := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		id := r.URL.Query().Get("observeOp")
-		if id == "" {
+		id := r.URL.Query().Get("operation")
+		if r.URL.Path != link.TurnObservePath {
 			live.Config.Handler.ServeHTTP(w, r)
 			return
 		}
@@ -49,10 +51,7 @@ func usageBridge(t *testing.T, at time.Time) int {
 			return
 		}
 		defer func() { _ = conn.Close() }()
-		if err := conn.WriteJSON(map[string]any{
-			"op": "connected", "chatId": r.URL.Query().Get("chat"), "sessionId": "native", "resumed": true,
-			"eventLog": []any{map[string]any{"op": "event", "opId": id, "data": done}},
-		}); err != nil {
+		if err := conn.WriteJSON(sandboxtest.TurnSnapshot(r, []any{map[string]any{"op": "event", "opId": id, "data": done}})); err != nil {
 			t.Error(err)
 			return
 		}
@@ -99,12 +98,12 @@ func TestUsageReporterAcrossLiveAndRecoveredTurns(t *testing.T) {
 	observed := &observedUsage{Reporter: peer.usage}
 	peer.usage = observed
 	prep := conversationTurnPrep{row: row, sandboxID: row.SandboxID, resumeID: first, execution: peer.turnExecutionSnapshot(row, at)}
-	out := peer.newChat(row.ID).runAgent(gateway.WithExecution(t.Context(), first, 2), prep, conversationops.TurnInput{})
+	out := peer.newChat(row.ID).runAgent(gateway.WithExecution(gateway.WithWorkerGeneration(t.Context(), s.env.SessionClient(row.ID).WorkerGeneration()), first, 2), prep, conversationops.TurnInput{})
 	if client := peer.env.SessionClient(row.ID); client != nil {
 		client.Close()
 	}
 	if out.Err != nil || out.Usage == nil || out.Usage.Total() != 1_875_000 || len(observed.reports) != 1 ||
-		observed.reports[0].ID != "g-"+first || observed.reports[0].Partial || !observed.reports[0].At.Equal(at) ||
+		observed.reports[0].ID != gateway.TurnOperation(first) || observed.reports[0].Partial || !observed.reports[0].At.Equal(at) ||
 		observed.reports[0].ByModel["fixture-model"].CacheWriteTokens != 125_000 {
 		t.Fatalf("recovered usage = %+v, reports=%+v, %v", out.Usage, observed.reports, out.Err)
 	}

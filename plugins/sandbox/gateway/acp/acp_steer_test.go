@@ -11,6 +11,7 @@ import (
 
 	"github.com/gorilla/websocket"
 
+	"github.com/cocofhu/grasp/link"
 	"github.com/cocofhu/grasp/plugins/storage/blob"
 )
 
@@ -196,14 +197,16 @@ func TestSteerWaitEnds(t *testing.T) {
 
 func TestDeliveredSteerRequiresMatchingOperation(t *testing.T) {
 	const item = "b3070f26-e538-431b-b9ee-43fe5cf20c4a"
-	raw := `{"op":"event","opId":"g-active","data":{"type":"user_steer","opId":"g-active","steerId":"s-active.` + item + `"}}`
+	op := link.TurnOperation("active")
+	raw := `{"op":"event","opId":"` + op + `","data":{"type":"user_steer","opId":"` + op + `","steerId":"s-active.` + item + `"}}`
+
 	if got := DeliveredSteer(json.RawMessage(raw), "active"); got != item {
 		t.Fatalf("delivery id %q", got)
 	}
 	for _, wrong := range []string{
 		strings.Replace(raw, "s-active.", "s-other.", 1),
-		strings.Replace(raw, "g-active", "g-other", 1),
-		strings.Replace(raw, `"opId":"g-active","steerId"`, `"opId":"g-other","steerId"`, 1),
+		strings.Replace(raw, op, link.TurnOperation("other"), 1),
+		strings.Replace(raw, `"opId":"`+op+`","steerId"`, `"opId":"g-other","steerId"`, 1),
 		strings.Replace(raw, "user_steer", "agent_message_chunk", 1),
 		strings.Replace(raw, item, "missing", 1),
 	} {

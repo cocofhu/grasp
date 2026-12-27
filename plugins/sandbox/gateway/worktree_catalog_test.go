@@ -9,7 +9,7 @@ import (
 )
 
 func TestGitCatalogRejectsUnidentifiedSandbox(t *testing.T) {
-	execute := func(context.Context, string, int, string, io.Reader) ([]byte, error) {
+	execute := func(context.Context, string, io.Reader) ([]byte, error) {
 		t.Fatal("a local checkout must not run the guest account installer")
 		return nil, nil
 	}

@@ -70,7 +70,7 @@ func TestManagerUsesOnlyTheBootstrapBatchForConfiguration(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	m.executor = func(_ context.Context, _ string, _ int, command string, _ io.Reader) ([]byte, error) {
+	m.executor = func(_ context.Context, command string, _ io.Reader) ([]byte, error) {
 		if strings.Contains(command, ".cursor") || strings.Contains(command, "mcp.json") {
 			t.Fatal("unexpected SSH configuration repair")
 		}

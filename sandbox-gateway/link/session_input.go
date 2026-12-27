@@ -20,8 +20,8 @@ const (
 	webSocketFrames
 )
 
-// The Runner API speaks HTTP/1.1 and upgrades /ws to WebSocket. Track only
-// framing on the client side, leaving body bytes, masks and operation IDs intact.
+// Session and Turn both upgrade from HTTP/1.1 to WebSocket. Track only
+// client framing, leaving body bytes, masks and operation IDs intact.
 type sessionInput struct {
 	phase     inputPhase
 	header    []byte
@@ -109,7 +109,8 @@ func (s *sessionInput) request(header []byte) (bool, error) {
 	} else {
 		s.remaining = uint64(req.ContentLength)
 	}
-	if req.Method == http.MethodGet && req.URL.Path == "/ws" {
+	path := req.URL.Path
+	if req.Method == http.MethodGet && (path == "/ws" || path == TurnStartPath || path == TurnObservePath) {
 		if !strings.EqualFold(req.Header.Get("Upgrade"), "websocket") || s.phase != requestHeader || s.remaining != 0 {
 			return false, ErrService
 		}

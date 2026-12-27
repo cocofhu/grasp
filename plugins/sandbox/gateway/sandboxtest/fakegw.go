@@ -12,6 +12,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"maps"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"sort"
@@ -46,6 +47,7 @@ type record struct {
 	logs      string // canned PID1 stdout/stderr for GET …/logs
 	workspace string
 	ticket    string
+	ssh       string
 }
 
 // FakeGateway is an httptest-backed stand-in for the sandbox-gateway. Zero
@@ -63,7 +65,6 @@ type FakeGateway struct {
 
 	// Tunables (set before the calls they affect).
 	ACPPort    int  // session endpoint port for created/seeded sandboxes (0 -> 34567)
-	SSHPort    int  // ssh endpoint port (0 -> 2222)
 	FailCreate bool // POST /sandboxes returns 500
 	FailList   bool // GET /sandboxes returns 500
 	FailGet    bool // GET /sandboxes/:id returns 500
@@ -110,6 +111,23 @@ func Client(url, key string) *gateway.GatewayClient {
 }
 
 type fixtureServices struct{ owner *FakeGateway }
+
+func (f *fixtureServices) OpenStream(ctx context.Context, native, binding string, target link.Target) (net.Conn, error) {
+	if f.owner == nil || target != (link.Target{Service: link.SSH}) || binding != "launch-"+native {
+		return nil, link.ErrService
+	}
+	f.owner.mu.Lock()
+	rec := f.owner.recs[native]
+	var addr string
+	if rec != nil && rec.status == runningStatus {
+		addr = rec.ssh
+	}
+	f.owner.mu.Unlock()
+	if addr == "" {
+		return nil, link.ErrOffline
+	}
+	return (&net.Dialer{}).DialContext(ctx, "tcp", addr)
+}
 
 func (f *fixtureServices) Resolve(sb *gateway.GWSandbox, _ string) (*gateway.GWSandbox, error) {
 	return sb, nil
@@ -179,18 +197,10 @@ func (fg *FakeGateway) acpPort() int {
 	return 34567
 }
 
-func (fg *FakeGateway) sshPort() int {
-	if fg.SSHPort > 0 {
-		return fg.SSHPort
-	}
-	return 2222
-}
-
 func (fg *FakeGateway) endpointsFor() map[string]string {
 	eps := map[string]string{
 		"session": fmt.Sprintf("127.0.0.1:%d", fg.acpPort()),
 		"ide":     fmt.Sprintf("127.0.0.1:%d", fg.acpPort()+1),
-		"ssh":     fmt.Sprintf("127.0.0.1:%d", fg.sshPort()),
 	}
 	return eps
 }
@@ -571,6 +581,7 @@ func (fg *FakeGateway) dto(rec *record) map[string]any {
 		"workloadReleased": rec.released,
 		"envKeys":          keys,
 		"workspaceDir":     rec.workspace,
+		"runtimeBinding":   "launch-" + rec.id,
 		"id":               rec.id,
 		"name":             rec.id,
 		"status":           rec.status,
@@ -583,4 +594,8 @@ func (fg *FakeGateway) dto(rec *record) map[string]any {
 func writeJSON(w http.ResponseWriter, v any) {
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(v)
+}
+
+func (*fixtureServices) DialTurn(ctx context.Context, s *gateway.Sandbox, _ string) (net.Conn, error) {
+	return (&net.Dialer{}).DialContext(ctx, "tcp", net.JoinHostPort(s.Host, strconv.Itoa(s.Port)))
 }

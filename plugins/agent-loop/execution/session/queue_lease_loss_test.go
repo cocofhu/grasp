@@ -12,9 +12,11 @@ import (
 
 	"github.com/gorilla/websocket"
 
+	"github.com/cocofhu/grasp/link"
 	conversationopsapi "github.com/cocofhu/grasp/plugins/agent-loop/execution/api"
 	turnqueue "github.com/cocofhu/grasp/plugins/conversation/queue"
 	messageapi "github.com/cocofhu/grasp/plugins/conversation/records/api/message"
+	"github.com/cocofhu/grasp/plugins/sandbox/gateway/sandboxtest"
 	"github.com/cocofhu/grasp/plugins/storage/blob"
 	"github.com/cocofhu/grasp/plugins/usage/api/tokens"
 )
@@ -86,7 +88,7 @@ func TestReplacedOwnerCannotSendNativeCancel(t *testing.T) {
 	chat, cancelSeen := make(chan frame, 2), make(chan frame, 2)
 	mux := http.NewServeMux()
 	mux.Handle("/", original.Config.Handler)
-	mux.HandleFunc("/ws", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc(link.TurnStartPath, func(w http.ResponseWriter, r *http.Request) {
 		up := websocket.Upgrader{}
 		c, err := up.Upgrade(w, r, nil)
 		if err != nil {
@@ -101,7 +103,8 @@ func TestReplacedOwnerCannotSendNativeCancel(t *testing.T) {
 			switch m.Op {
 			case "connect", "restart_agent":
 				_ = c.WriteJSON(map[string]any{"op": "connected", "connectId": m.ConnectID, "sessionId": "s1", "resumed": false})
-			case "chat":
+			case link.TurnStart:
+				_ = c.WriteJSON(sandboxtest.TurnSnapshot(r, nil))
 				chat <- m
 			case "cancel":
 				cancelSeen <- m

@@ -21,6 +21,8 @@ import (
 	"backend/internal/service"
 
 	"github.com/gin-gonic/gin"
+
+	"github.com/cocofhu/grasp/link"
 )
 
 // Dependencies 注入路由依赖（前端从磁盘 webRoot 提供）。
@@ -55,7 +57,7 @@ func New(deps *Dependencies) *gin.Engine {
 	if project := deps.Project; project != nil {
 		r.PUT("/api/chat-bindings/:id", project.Binding)
 		r.DELETE("/api/chat-bindings/:id", project.Binding)
-		for _, path := range []string{"/ws", "/api/prompt_queue", "/api/events", "/api/capabilities", "/api/models"} {
+		for _, path := range []string{link.TurnStartPath, link.TurnObservePath, "/ws", "/api/prompt_queue", "/api/events", "/api/capabilities", "/api/models"} {
 			r.GET(path, project.Proxy)
 		}
 		r.POST("/api/model", project.Proxy)

@@ -41,8 +41,9 @@ type Turn struct {
 	RecoverInput bool `json:"-"`
 	// Keep a restored active operation identifiable even across a second
 	// restart while the worker is still taking the item out of the queue.
-	Execution       *message.ChatExecution `json:",omitempty"`
-	ResumeStartedAt time.Time              `json:",omitzero"`
+	WorkerGeneration string                 `json:",omitempty"`
+	Execution        *message.ChatExecution `json:",omitempty"`
+	ResumeStartedAt  time.Time              `json:",omitzero"`
 	// The ACP event log can replay text, but MCP asks are submitted separately.
 	// Checkpoint a completed response if its transcript transaction fails.
 	// Recovery then needs no live guest or second prompt.

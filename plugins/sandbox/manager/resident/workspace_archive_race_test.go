@@ -39,7 +39,7 @@ func (f *stopFixture) installArchiveGuest(t *testing.T) (live, restored, rel str
 	}
 	// The two temp directories stand in for the old and new guests. Run the
 	// real archive and worktree validation scripts against those directories.
-	t.Cleanup(f.fg.Commands.Set(func(ctx context.Context, _ string, _ int, command string, stdin io.Reader) ([]byte, error) {
+	t.Cleanup(f.fg.Commands.Set(func(ctx context.Context, command string, stdin io.Reader) ([]byte, error) {
 		var cmd *exec.Cmd
 		switch {
 		case strings.Contains(command, "'bash' '-s' '--'"):

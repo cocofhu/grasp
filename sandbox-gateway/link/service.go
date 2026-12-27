@@ -22,6 +22,7 @@ const (
 	Desktop
 	Activity
 	Application
+	Turn
 )
 
 // Activity replies are one byte. Preserve the original idle and busy values
@@ -46,7 +47,7 @@ func (t Target) Valid() bool {
 		}
 		return t.Port < 6090 || t.Port > 6099
 	}
-	return t.Service >= Session && t.Service <= Activity && t.Port == 0
+	return (t.Service >= Session && t.Service <= Activity || t.Service == Turn) && t.Port == 0
 }
 
 var (
@@ -112,7 +113,7 @@ func (r *Registry) Request(ctx context.Context, binding string, t OpenRequest) (
 	}
 	_ = c.SetDeadline(time.Time{})
 	ok = true
-	if t.Service == Session {
+	if t.Service == Session || t.Service == Turn {
 		return r.guardSession(c, binding, t.Connection), nil
 	}
 	return c, nil

@@ -119,7 +119,7 @@ func TestProjectWorkersShareOnlyTheirWorkspace(t *testing.T) {
 		t.Fatal("closed chat admitted")
 	}
 	var events strings.Builder
-	if _, _, err := svc.RunChat(ctx, fixtureBinding(&b), "still here", nil, nil, func(raw json.RawMessage) { events.Write(raw) }); err != nil || events.Len() == 0 {
+	if _, _, err := svc.RunChat(gateway.WithExecution(gateway.WithWorkerGeneration(ctx, sibling.WorkerGeneration()), "sibling", 1), fixtureBinding(&b), "still here", nil, nil, func(raw json.RawMessage) { events.Write(raw) }); err != nil || events.Len() == 0 {
 		t.Fatalf("sibling failed: %v", err)
 	}
 	saved, err := svc.Get(id)

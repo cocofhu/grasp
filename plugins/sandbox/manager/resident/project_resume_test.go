@@ -17,6 +17,7 @@ import (
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/message"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
+	"github.com/cocofhu/grasp/plugins/sandbox/gateway/sandboxtest"
 	sandboxops "github.com/cocofhu/grasp/plugins/sandbox/manager"
 )
 
@@ -29,7 +30,7 @@ func recoverySocket(t *testing.T) int {
 		http.SetCookie(w, &http.Cookie{Name: "agentchat_session", Value: "observer", Path: "/", HttpOnly: true, Secure: true})
 		w.WriteHeader(http.StatusOK)
 	})
-	mux.HandleFunc("GET /ws", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("GET /api/turn/observe", func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Query().Get("chat") != "a" || r.Header.Get("X-Grasp-Chat") == "" {
 			t.Error("missing chat binding")
 			w.WriteHeader(http.StatusUnauthorized)
@@ -43,10 +44,10 @@ func recoverySocket(t *testing.T) int {
 		}
 		defer func() { _ = conn.Close() }()
 		var events []map[string]any
-		for _, id := range []string{"g-other", "g-known"} {
+		for _, id := range []string{gateway.TurnOperation("other"), gateway.TurnOperation("known")} {
 			events = append(events, map[string]any{"op": "event", "opId": id, "data": map[string]string{"type": "prompt_begin"}}, map[string]any{"op": "event", "opId": id, "data": map[string]string{"type": "prompt_done", "stopReason": "end_turn"}})
 		}
-		if err = conn.WriteJSON(map[string]any{"op": "connected", "chatId": "a", "sessionId": "native", "resumed": true, "eventLog": events}); err != nil {
+		if err = conn.WriteJSON(sandboxtest.TurnSnapshot(r, events)); err != nil {
 			t.Error(err)
 			return
 		}
@@ -71,19 +72,19 @@ func TestProjectObserverFindsOnlyTheOriginalTurn(t *testing.T) {
 	execution := &message.ChatExecution{AgentName: row.AgentName, ModelID: "chosen"}
 	var events strings.Builder
 	observe := func(turn string) error {
-		_, err := f.sbx.ResumeTurn(gateway.WithExecution(ctx, turn, 2), fixtureBinding(&row), agent, turn, execution, func(raw json.RawMessage) { events.Write(raw) })
+		_, err := f.sbx.ResumeTurn(gateway.WithExecution(gateway.WithWorkerGeneration(ctx, "prior"), turn, 2), fixtureBinding(&row), agent, turn, execution, func(raw json.RawMessage) { events.Write(raw) })
 		return err
 	}
 	if err := observe(""); err == nil {
 		t.Fatal("empty operation admitted")
 	}
-	if err := observe("missing"); !errors.Is(err, gateway.ErrTurnUnavailable) || f.sbx.SessionClient(row.ID) != nil {
+	if err := observe("missing"); !errors.Is(err, gateway.ErrResumePending) || f.sbx.SessionClient(row.ID) != nil {
 		t.Fatalf("missing operation: %v", err)
 	}
 	if err := observe("known"); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(events.String(), "g-known") || strings.Contains(events.String(), "g-other") {
+	if !strings.Contains(events.String(), gateway.TurnOperation("known")) || strings.Contains(events.String(), gateway.TurnOperation("other")) {
 		t.Fatal("replayed another turn")
 	}
 	client := f.sbx.SessionClient(row.ID)
@@ -104,14 +105,14 @@ func TestProjectObserverCannotReviveClosedOrStaleChat(t *testing.T) {
 	if err := f.db.Model(&row).Update("tool_token", "replacement").Error; err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.sbx.ResumeTurn(gateway.WithExecution(ctx, "known", 2), old, agent, "known", nil, nil); err == nil {
+	if _, err := f.sbx.ResumeTurn(gateway.WithExecution(gateway.WithWorkerGeneration(ctx, "prior"), "known", 2), old, agent, "known", nil, nil); err == nil {
 		t.Fatal("admitted expired grant")
 	}
 	fresh := f.row(t)
 	if err := f.db.Model(&fresh).Update("status", sessionstate.Closed).Error; err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.sbx.ResumeTurn(gateway.WithExecution(ctx, "known", 2), fixtureBinding(&fresh), agent, "known", nil, nil); err == nil {
+	if _, err := f.sbx.ResumeTurn(gateway.WithExecution(gateway.WithWorkerGeneration(ctx, "prior"), "known", 2), fixtureBinding(&fresh), agent, "known", nil, nil); err == nil {
 		t.Fatal("admitted closed chat")
 	}
 	if f.sbx.SessionClient(row.ID) != nil {
@@ -149,7 +150,7 @@ func TestProjectObserverKeepsAppliedRoute(t *testing.T) {
 			if _, err := f.sbx.BindChat(ctx, applied, agent, "high"); !errors.Is(err, sandboxops.ErrChatSelectionChanged) {
 				t.Fatalf("new prompt must re-resolve its selection: %v", err)
 			}
-			_, err := f.sbx.ResumeTurn(gateway.WithExecution(ctx, "known", 2), applied, agent, "known", execution, func(json.RawMessage) {})
+			_, err := f.sbx.ResumeTurn(gateway.WithExecution(gateway.WithWorkerGeneration(ctx, "prior"), "known", 2), applied, agent, "known", execution, func(json.RawMessage) {})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -182,7 +183,7 @@ func checkIdleObserverReplacement(t *testing.T, disconnected bool) {
 	defer cancel()
 	agent := agentapi.Agent{Name: row.AgentName}
 	observe := func(id string, epoch int64, onEvent func(json.RawMessage)) error {
-		_, err := f.sbx.ResumeTurn(gateway.WithExecution(ctx, id, epoch), fixtureBinding(&row), agent, id, nil, onEvent)
+		_, err := f.sbx.ResumeTurn(gateway.WithExecution(gateway.WithWorkerGeneration(ctx, "prior"), id, epoch), fixtureBinding(&row), agent, id, nil, onEvent)
 		return err
 	}
 	if err := observe("other", 2, nil); err != nil {
