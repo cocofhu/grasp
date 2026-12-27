@@ -37,6 +37,11 @@ func readySource(t *testing.T) (*Service, *conversationapi.Session) {
 func readySourceAt(t *testing.T, port int) (*Service, *conversationapi.Session) {
 	t.Helper()
 	s, _, _, _ := newConversationFixture(t, port, 1)
+	return readySourceOn(t, s)
+}
+
+func readySourceOn(t *testing.T, s *Service) (*Service, *conversationapi.Session) {
+	t.Helper()
 	// The database status changes before the startup hook finishes publishing.
 	// Wait for its last query before tests install fault injection callbacks.
 	started := make(chan struct{})

@@ -20,12 +20,13 @@
 
 ## 本地复现
 
-将 `TEST_POSTGRES_DSN` 指向允许创建临时数据库的本机测试 PostgreSQL，`TEST_REDIS_ADDR` 指向独立的回环地址 Redis（主机和端口）。测试仅使用合成账户、临时存储和本地进程。
+将 `TEST_POSTGRES_DSN` 指向允许创建独立 schema 的本机测试 PostgreSQL，`TEST_REDIS_ADDR` 指向独立的回环地址 Redis（主机和端口）。测试仅使用合成账户、临时存储和本地进程。
 
 ```sh
 go test -race -p 1 -count=1 ./plugins/conversation/queue ./plugins/agent-loop/execution/session -run '^Test(Platform.*|SessionBindingLifecycle|PostgresFirstAdmissionSerializesEmptyQueue)$'
 go test -race -p 1 -count=1 ./plugins/mcp/host ./plugins/mcp/host/mcptest
-go test -p 1 -count=1 ./cmd/grasp -run '^TestPlatformTurnServers$' -v
+go test -p 1 -count=1 ./cmd/grasp -run '^Test(CompiledRuntimeBindings|PlatformTurnServers)$' -v
+go test -race -p 1 -count=1 ./plugins/agent-loop/execution/session -run '^Test(HandoffRestoresCommittedPromptBeforeWorkerStarts|ArtifactWritesTrackConversationTurns|InvalidArtifactWritesLeaveLastVersionIntact|PeerArtifactStreamsOnceBeforeCompletion)$'
 go test -p 1 -count=1 ./plugins/storage/database -run '^TestSchemaSnapshot$/^postgres$' -v
 (cd sandbox-gateway/sandbox && go test -race -p 1 -count=1 ./internal/daemon ./internal/projectchat ./internal/handler -run '^Test(PrivatePlatform.*|TurnBindsOuterOperationBeforeProxy|TurnLostReceiptCountsNativeAndTool)$')
 ```
@@ -34,12 +35,16 @@ go test -p 1 -count=1 ./plugins/storage/database -run '^TestSchemaSnapshot$/^pos
 
 双进程测试以本地替身提供 Gateway、Runner 端事件、仓库和对象存储。另在 Runner 模块使用本地合成 CLI 测试回执丢失。
 
+编译版装配测试与双 Server 共用本地 Runner 替身。测试通过真实队列提交一轮对话，使用启动时收到的短期凭据调用 `tools/list`，按构建选项核对工具和帮助文本。匿名请求和结束后的旧请求都应返回 401。交接恢复测试让模拟退出的发布端沿用相同的工具校验，直接截断本地对象存储中的载荷来模拟损坏。产物测试把权限校验和当前轮次查询交给同一会话服务。
+
 新增的贯穿测试使用正式打包脚本、独立临时目录和本地 MCP Host。在 Linux 安装项目指定的 Node、DeepSeek Harness 和 Python 3 后运行以下命令。可用 `GRASP_RUNTIME_BUNDLE` 指向已构建的本地运行时压缩包。
 
 ```sh
 go test ./plugins/sandbox/manager ./plugins/sandbox/runtime -run '^Test(PlatformStdioArchives|MCPServersJSONPlatformStdio)$' -count=1
-GRASP_PROJECT_E2E=1 go test ./plugins/sandbox/gateway -run '^TestPlatform(StdioRoundTrip|NativeHistory)$' -count=1 -v
+GRASP_PROJECT_E2E=1 go test ./plugins/sandbox/gateway -run '^TestPlatform(StdioRoundTrip|NativeHistory|AgentMatrixHistory)$' -count=1 -v
 (cd sandbox-gateway/sandbox && go test -race ./internal/projectchat -count=1)
 ```
+
+本地普通用户对 `/run` 没有写权限时，Runner 用临时目录下权限为 0700 的独立子目录创建 Unix 套接字。生产环境仍优先使用 `/run`。切换矩阵的 Cursor SDK、Trae 和 Kimi Code 替身沿用实际桥接入口，启动固定的 `grasp-runner mcp --stdio` 命令，完成握手、工具枚举和 `get_history` 调用。模型只接收工具结果。测试检查原生事件、工作区和 Chat 文件中是否出现合成凭据。
 
 两个 Chat 的六份配置都只通过受控命令接入平台工具。Codex 协议替身使用真实命令，覆盖并发、延迟、接管、取消和复用。真实 DeepSeek Harness 通过原生接口调用一次 `get_history`，本地模型替身核实原始用户消息，测试同时要求收到工具完成事件。后者使用正式历史工具实现与合成历史页。未连接厂商或生产服务。#1864 继续覆盖各适配器的生命周期、回收及完整多 Chat 验收。A3 负责受限路由，A4 负责替换旧产物工具和专用脚本。

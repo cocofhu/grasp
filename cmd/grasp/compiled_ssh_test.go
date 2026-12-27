@@ -17,7 +17,6 @@ import (
 	"gopkg.in/yaml.v3"
 
 	"github.com/cocofhu/grasp/cmd/grasp/config"
-	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/databasetest/objecttest"
 	"github.com/cocofhu/grasp/internal/plugintest"
 	"github.com/cocofhu/grasp/kernel/lifecycle"
@@ -27,17 +26,8 @@ import (
 	sandboxschema "github.com/cocofhu/grasp/plugins/sandbox/records/schema"
 )
 
-func compiledSSHConfig(t *testing.T) *config.Config {
-	t.Helper()
-	cfg := compiledServiceConfig(t)
-	if os.Getenv("TEST_POSTGRES_DSN") != "" {
-		cfg.Database = config.DatabaseConfig{Driver: config.DatabaseDriverPostgres, DSN: databasetest.PostgresDSN(t)}
-	}
-	return cfg
-}
-
 func TestCompiledSSHGatewaySelection(t *testing.T) {
-	cfg := compiledSSHConfig(t)
+	cfg := compiledIntegrationConfig(t)
 	if err := yaml.Unmarshal([]byte("plugins: {ssh-gateway: {enabled: true, listen: invalid}}"), cfg); err != nil {
 		t.Fatal(err)
 	}
@@ -63,7 +53,7 @@ func TestCompiledSSHGatewaySelection(t *testing.T) {
 // and an isolated SSH upstream. No optional plugin import survives pruning.
 func TestSSHGatewayEndToEndThroughSandboxService(t *testing.T) {
 	plugintest.Requires(t, "ssh-gateway")
-	cfg := compiledSSHConfig(t)
+	cfg := compiledIntegrationConfig(t)
 	gw := startCompiledSSHGateway(t, cfg, nil)
 	gw.access.checkTools(t)
 	keys := gw.core.Identity.Service.SSHKeys

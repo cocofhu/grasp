@@ -3,9 +3,11 @@
 package gateway_test
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
+	"io/fs"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -236,11 +238,46 @@ func TestPlatformNativeHistory(t *testing.T) {
 	if os.Getenv("GRASP_PROJECT_E2E") != "1" {
 		t.Skip("set GRASP_PROJECT_E2E=1 with dsh and Node installed")
 	}
+	sandbox, bin := stdioProject(t)
+	checkNativeHistory(t, sandbox, bin, "deepseek_harness")
+}
+
+// Exercise both entry points installed by agent-e2e-sandbox.Dockerfile. The
+// actual SDK bridge and ACP providers receive the generated MCP selection.
+func TestPlatformAgentMatrixHistory(t *testing.T) {
+	sandbox, bin := stdioProject(t)
+	for _, agent := range []string{"cursor", "trae", "kimi_code"} {
+		t.Run(agent, func(t *testing.T) {
+			checkNativeHistory(t, sandbox, bin, agent)
+			checkAgentFiles(t, filepath.Join(filepath.Dir(bin), ".grasp", "chats"))
+			checkAgentFiles(t, sandbox.WorkspaceDir)
+		})
+	}
+}
+
+func checkAgentFiles(t *testing.T, root string) {
+	t.Helper()
+	err := filepath.WalkDir(root, func(path string, entry fs.DirEntry, err error) error {
+		if err != nil || !entry.Type().IsRegular() {
+			return err
+		}
+		data, err := os.ReadFile(path)
+		if bytes.Contains(data, []byte("synthetic-turn-")) {
+			return errors.New("turn credential in Agent files")
+		}
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+func checkNativeHistory(t *testing.T, sandbox *gateway.Sandbox, bin, agent string) {
+	t.Helper()
 	root, err := filepath.Abs("../../../sandbox-gateway/sandbox")
 	if err != nil {
 		t.Fatal(err)
 	}
-	sandbox, _ := stdioProject(t)
 	ctx, cancel := context.WithTimeout(t.Context(), 90*time.Second)
 	defer cancel()
 	if err := gateway.WaitForACPReady(ctx, sandbox.Host, sandbox.Port, sandbox.Password, 10*time.Second); err != nil {
@@ -251,7 +288,10 @@ func TestPlatformNativeHistory(t *testing.T) {
 		"arguments":{"view":"messages","limit":50},"expect":["original-local-requirement"]}],
 		"reply":"HISTORY_SUCCESS"
 	}]}`
-	spec := gateway.ScenarioSpec(t, root, t.TempDir(), "", scenario)("deepseek_harness", "openai-chat-completions")
+	spec := gateway.ScenarioSpec(t, root, t.TempDir(), "", scenario)(agent, "openai-chat-completions")
+	if agent != "deepseek_harness" {
+		spec.Env = matrixEnv(t, filepath.Join(root, "..", "scripts"), bin, agent, spec.Env["GRASP_MODEL_CONNECTION"])
+	}
 	h := mcp.NewTransport()
 	caps := &grants.AgentCapabilities{Tools: []string{"get_history"}}
 	var calls atomic.Int32
@@ -265,20 +305,24 @@ func TestPlatformNativeHistory(t *testing.T) {
 	})
 	srv := serveHistory(t, h, inputs, caps)
 	spec.PlatformTools = h.PlatformTools(caps)
-	spec.ConfigHome, err = gateway.BuildConfigHome(gateway.ConfigHomeSpec{DeepSeekHarness: true, MCP: []gateway.MCPServerSpec{gateway.PlatformMCP()}})
+	spec.ConfigHome, err = gateway.BuildConfigHome(gateway.ConfigHomeSpec{DeepSeekHarness: agent == "deepseek_harness", MCP: []gateway.MCPServerSpec{gateway.PlatformMCP()}})
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer func() { _ = os.RemoveAll(spec.ConfigHome) }()
 	config := runtime.MCPServersJSON([]gateway.MCPServerSpec{gateway.PlatformMCP()})
-	client, err := sandbox.OpenChat(ctx, "native", spec, sandbox.WorkspaceDir, config, caps.Tools)
+	client, err := sandbox.OpenChat(ctx, agent, spec, sandbox.WorkspaceDir, config, caps.Tools)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer client.Close()
-	run := gateway.WithExecution(gateway.WithWorkerGeneration(ctx, client.WorkerGeneration()), "native-read", 1)
-	run = gateway.WithPlatformEndpoint(run, srv.URL+"/mcp/sessions/native")
-	result, err := client.StartTurn(gateway.WithPlatformToken(run, fixtureTurn("native-read")), "[GRASP_MOCK run=history turn=read] Read the original requirement.", nil, nil)
+	run := gateway.WithExecution(gateway.WithWorkerGeneration(ctx, client.WorkerGeneration()), agent+"-read", 1)
+	run = gateway.WithPlatformEndpoint(run, srv.URL+"/mcp/sessions/"+agent)
+	var events bytes.Buffer
+	result, err := client.StartTurn(gateway.WithPlatformToken(run, fixtureTurn(agent+"-read")), "[GRASP_MOCK run=history turn=read] Read the original requirement.", nil, func(raw json.RawMessage) { events.Write(raw) })
+	if bytes.Contains(events.Bytes(), []byte("synthetic-turn-")) {
+		t.Fatal("turn credential in native events")
+	}
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -308,4 +352,51 @@ func serveHistory(t *testing.T, h *mcp.Host, inputs mcp.ToolInputs, caps *grants
 	}))
 	t.Cleanup(srv.Close)
 	return srv
+}
+
+func matrixEnv(t *testing.T, scripts, bin, agent, connection string) map[string]string {
+	t.Helper()
+	var model struct{ BaseURL string }
+	if json.Unmarshal([]byte(connection), &model) != nil || !strings.HasPrefix(model.BaseURL, "http://127.0.0.1:") {
+		t.Fatal("missing local model")
+	}
+	env := map[string]string{"AGENT_PROVIDER": agent, "GRASP_CI_MOCK_URL": strings.TrimSuffix(model.BaseURL, "/v1")}
+	fixture := filepath.Join(scripts, "agent-platform-wire-fixture.mjs")
+	if agent == "cursor" {
+		sdk := t.TempDir()
+		pkg := filepath.Join(sdk, "node_modules", "@cursor", "sdk")
+		if err := os.MkdirAll(pkg, 0700); err != nil {
+			t.Fatal(err)
+		}
+		standin, err := os.ReadFile(filepath.Join(scripts, "agent-cursor-sdk-fixture.cjs"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(pkg, "index.js"), standin, 0600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(pkg, "package.json"), []byte(`{"name":"@cursor/sdk","main":"index.js"}`), 0600); err != nil {
+			t.Fatal(err)
+		}
+		env["GRASP_CURSOR_SDK_DIR"] = sdk
+		env["GRASP_CURSOR_SDK_FIXTURE"] = fixture
+		env["ACP_BRIDGE_MODEL"] = "gpt-5.5"
+		env["CURSOR_API_KEY"] = "synthetic-cursor"
+		return env
+	}
+	name := "traecli"
+	if agent == "kimi_code" {
+		name = "kimi"
+		env["KIMI_CODE_API_KEY"] = "synthetic-kimi"
+		env["ACP_BRIDGE_MODEL"] = "k3.1-pro"
+	} else {
+		env["TRAECLI_PERSONAL_ACCESS_TOKEN"] = "synthetic-trae"
+		env["ACP_BRIDGE_MODEL"] = "gpt-5"
+	}
+	script := "#!/bin/sh\nexec node \"$WIRE_FIXTURE\" \"$AGENT_PROVIDER\" \"$@\"\n"
+	env["WIRE_FIXTURE"] = fixture
+	if err := os.WriteFile(filepath.Join(bin, name), []byte(script), 0700); err != nil {
+		t.Fatal(err)
+	}
+	return env
 }

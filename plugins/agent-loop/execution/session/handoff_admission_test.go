@@ -112,7 +112,9 @@ func TestHandoffRestoresCommittedPromptBeforeWorkerStarts(t *testing.T) {
 
 func checkCommittedHandoff(t *testing.T, when string) {
 	t.Helper()
-	s, source := readySource(t)
+	root := t.TempDir()
+	t.Setenv("GRASP_TEST_S3", "") // The corruption case truncates a real local payload.
+	s, source := readySourceOn(t, turnFixture(t, 1, root))
 	setGrants(t, s, "agent_handoff")
 	chat := newRestoreChat(false)
 	successor := func() *Service {
@@ -131,7 +133,10 @@ func checkCommittedHandoff(t *testing.T, when string) {
 	// Stop at the first worker acquisition, after the real transaction has
 	// committed and before the queue can mark the turn as started.
 	crash := errors.New("process exit before dispatch")
-	publisher := &Service{selection: s.selection, conversationRows: s.conversationRows, sbx: s.sbx, agents: s.agents, projects: s.projects, env: s.env}
+	publisher := &Service{
+		selection: s.selection, conversationRows: s.conversationRows, sbx: s.sbx,
+		agents: s.agents, projects: s.projects, env: s.env, requireTool: s.requireTool,
+	}
 	publisher.runtime = conversationops.NewRuntime(&publisher.mu, s.runtime.PendingStore(), conversationops.RuntimePorts[conversationChat]{
 		ChatReady: func() bool { return true },
 		NewChat:   func(string) *conversationChat { panic(crash) },
@@ -158,7 +163,7 @@ func checkCommittedHandoff(t *testing.T, when string) {
 		restarted = successor()
 	}
 	if when == "truncated prompt" {
-		checkTruncatedHandoff(t, restarted, user, source.UserID)
+		checkTruncatedHandoff(t, restarted, user, source.UserID, root)
 		if result := runWorkspaceTool(t, restarted.AgentHandoff, source, args); !result.Ready || result.TargetSessionID != user.SessionID || len(chat.seen()) != 0 {
 			t.Fatalf("retry changed target or executed a damaged prompt: %+v", result)
 		}

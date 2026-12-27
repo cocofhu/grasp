@@ -3,6 +3,7 @@ package session
 import (
 	"context"
 	"errors"
+	"os"
 	"path/filepath"
 	"testing"
 
@@ -15,6 +16,7 @@ import (
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway/sandboxtest"
 	"github.com/cocofhu/grasp/plugins/sandbox/manager/resident"
 	"github.com/cocofhu/grasp/plugins/storage/database"
+	config "github.com/cocofhu/grasp/plugins/storage/settings"
 	"github.com/cocofhu/grasp/plugins/usage/ledgertest"
 )
 
@@ -76,4 +78,26 @@ func newTestDB(t *testing.T) *gorm.DB {
 		_ = database.Close(db)
 	})
 	return db
+}
+
+// Keep dialect-specific fault injection tests on their original fixture.
+// Exercise turn recovery and delivery against the integration DB when set.
+func turnFixture(t *testing.T, maxConversation int, root string) *Service {
+	t.Helper()
+	acp, port := fakeACPServer(t)
+	t.Cleanup(acp.Close)
+	var db *gorm.DB
+	var err error
+	if os.Getenv("TEST_POSTGRES_DSN") != "" {
+		cfg := config.DatabaseConfig{Driver: config.DatabaseDriverPostgres, DSN: databasetest.PostgresDSN(t)}
+		db, err = databasetest.OpenWithFiles(cfg, filepath.Join(root, "payloads"))
+	} else {
+		db, err = databasetest.OpenSQLiteTest(filepath.Join(root, "svc.db"))
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = database.Close(db) })
+	s, _, _, _, _ := openConversationFixture(t, db, port, maxConversation, nil)
+	return s
 }

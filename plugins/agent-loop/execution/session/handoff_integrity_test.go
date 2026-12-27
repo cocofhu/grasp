@@ -14,7 +14,7 @@ import (
 
 // The real handoff transaction has committed but the initial worker has not
 // started. Damage the shared object itself without touching its SQL reference.
-func checkTruncatedHandoff(t *testing.T, s *Service, user conversationschema.ConversationMessage, owner string) {
+func checkTruncatedHandoff(t *testing.T, s *Service, user conversationschema.ConversationMessage, owner, root string) {
 	t.Helper()
 	store := s.runtime.PendingStore()
 	rows, err := store.ReadQueue(t.Context(), user.SessionID, true)
@@ -26,12 +26,8 @@ func checkTruncatedHandoff(t *testing.T, s *Service, user conversationschema.Con
 	if err := json.Unmarshal(payload, &turn); err != nil {
 		t.Fatal(err)
 	}
-	var dbPath string
-	if err := s.db.Raw("SELECT file FROM pragma_database_list WHERE name = 'main'").Scan(&dbPath).Error; err != nil {
-		t.Fatal(err)
-	}
 	sum := fmt.Sprintf("%x", sha256.Sum256(payload))
-	path := filepath.Join(filepath.Dir(dbPath), "payloads", "sha256", sum[:2], sum)
+	path := filepath.Join(root, "payloads", "sha256", sum[:2], sum)
 	if err := os.Truncate(path, 9); err != nil {
 		t.Fatal(err)
 	}
