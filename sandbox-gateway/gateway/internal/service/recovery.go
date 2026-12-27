@@ -840,7 +840,7 @@ func (s *SandboxService) startCold(guard *cluster.Guard, sb *models.Sandbox, spe
 	if err := applyColdRestoreOptions(&spec, opts); err != nil {
 		return err
 	}
-	if spec.RestoreWriter != "" && spec.Env["GRASP_PROJECT_RUNTIME"] != "1" {
+	if spec.RestoreRevision != "" && spec.Env["GRASP_PROJECT_RUNTIME"] != "1" {
 		return ErrRestoreInputs
 	}
 	if err := s.cfg.Pool.attach(sb.ID, spec.Env, spec.Labels); err != nil {
@@ -940,7 +940,7 @@ func (s *SandboxService) recreate(life context.Context, id string, repair *drive
 	}
 	if spec.CreateID != "" {
 		spec.Env, spec.Config, spec.Bootstrap = next.Env, next.Config, next.Bootstrap
-		spec.RestoreWriter = next.RestoreWriter
+		spec.RestoreRevision = next.RestoreRevision
 		sb.SetEnv(spec.Env)
 	}
 	h, err := s.dispatchCreate(ctx, sb, &spec)

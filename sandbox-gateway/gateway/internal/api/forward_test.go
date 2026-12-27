@@ -98,12 +98,13 @@ func newReplica(t *testing.T, pg config.DBConfig, roots *x509.CertPool, drv driv
 }
 
 type runnerPool struct {
-	a, b, c  *replica
-	agent    link.Agent
-	received chan link.OpenRequest
-	starts   atomic.Int32
-	loseAck  atomic.Bool
-	holdOpen atomic.Bool
+	a, b, c     *replica
+	agent       link.Agent
+	received    chan link.OpenRequest
+	starts      atomic.Int32
+	loseAck     atomic.Bool
+	holdOpen    atomic.Bool
+	writerInput chan []byte
 }
 
 func newRunnerPool(t *testing.T) *runnerPool {
@@ -181,6 +182,14 @@ func (p *runnerPool) serve(_ context.Context, l net.Listener) {
 			p.received <- open
 			return func(conn net.Conn) {
 				p.starts.Add(1)
+				if open.Service == link.SSH && p.writerInput != nil {
+					var buf [2]byte
+					n, _ := io.ReadFull(conn, buf[:1])
+					_, _ = conn.Write(buf[:n])
+					m, _ := io.ReadFull(conn, buf[n:])
+					p.writerInput <- buf[:n+m]
+					return
+				}
 				if !lost {
 					_, _ = conn.Write([]byte{link.ActivityIdle})
 					if p.holdOpen.Swap(false) {

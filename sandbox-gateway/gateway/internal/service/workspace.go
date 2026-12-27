@@ -14,12 +14,12 @@ import (
 // and a transport reconnect must not interrupt shared project access.
 func requireWorkspaceRestore(spec *driver.Spec) {
 	if spec.Env["GRASP_PROJECT_RUNTIME"] == "1" {
-		spec.RestoreWriter = rand.Text()
+		spec.RestoreRevision = workspaceRevision(rand.Text())
 	}
 }
 
-// Expose the revision to the control plane, never the writer in inventory.
-func WorkspaceRevision(writer string) string {
+// The writer leaves the Gateway only in the successful claim response.
+func workspaceRevision(writer string) string {
 	sum := sha256.Sum256([]byte(writer))
 	return hex.EncodeToString(sum[:])
 }
@@ -39,11 +39,12 @@ func (s *SandboxService) WorkspaceRestore(ctx context.Context, id, launch, root,
 		return "", err
 	}
 	spec, err := s.specForStart(sb)
-	if err != nil || spec.RestoreWriter == "" || spec.WorkspaceDir != root || binding(spec.Env) != launch ||
-		!s.RunnerOnline(ctx, id, spec.RestoreWriter) {
+	if err != nil || spec.RestoreRevision == "" || spec.WorkspaceDir != root || binding(spec.Env) != launch ||
+		!s.RunnerOnline(ctx, id, spec.RestoreRevision) {
 		return "", errors.New("workspace restore is no longer current")
 	}
-	if err := exchangeWorkspaceWriter(&spec, revision, writer); err != nil {
+	grant, err := exchangeWorkspaceWriter(&spec, revision, writer)
+	if err != nil {
 		return "", err
 	}
 	if err := saveSpec(sb, spec); err != nil {
@@ -52,19 +53,21 @@ func (s *SandboxService) WorkspaceRestore(ctx context.Context, id, launch, root,
 	if err := s.store.Save(ctx, sb); err != nil {
 		return "", err
 	}
-	return spec.RestoreWriter, nil
+	return grant, nil
 }
 
-func exchangeWorkspaceWriter(spec *driver.Spec, revision, writer string) error {
+func exchangeWorkspaceWriter(spec *driver.Spec, revision, writer string) (string, error) {
 	switch {
-	case spec.RestoreWriter == "":
-		return errors.New("workspace restore already confirmed")
-	case writer == "" && revision == WorkspaceRevision(spec.RestoreWriter):
-		spec.RestoreWriter = rand.Text()
-	case revision == "" && writer == spec.RestoreWriter:
-		spec.RestoreWriter = ""
+	case spec.RestoreRevision == "":
+		return "", errors.New("workspace restore already confirmed")
+	case writer == "" && revision == spec.RestoreRevision:
+		grant := rand.Text()
+		spec.RestoreRevision = workspaceRevision(grant)
+		return grant, nil
+	case revision == "" && writer != "" && workspaceRevision(writer) == spec.RestoreRevision:
+		spec.RestoreRevision = ""
+		return "", nil
 	default:
-		return errors.New("workspace writer changed")
+		return "", errors.New("workspace writer changed")
 	}
-	return nil
 }

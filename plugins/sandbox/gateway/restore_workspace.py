@@ -56,7 +56,10 @@ def record(value):
         f.write(value)
         f.flush()
         os.fsync(f.fileno())
-    os.replace(tmp, receipt)
+    try:
+        os.replace(tmp, receipt)
+    finally:
+        Path(tmp).unlink(missing_ok=True)
 
 
 def discard():
@@ -76,6 +79,15 @@ def prepare():
     (stage / "unpack.py").write_text(UNPACK)
 
 
+def move(source, dest, name):
+    # An editor need not hold our lock. RENAME_NOREPLACE also protects
+    # edits that arrive during a move or while rolling it back.
+    rename = ctypes.CDLL(None, use_errno=True).renameat2
+    path = os.fsencode(name)
+    if rename(source, path, dest, path, 1) != 0:
+        raise OSError(ctypes.get_errno(), "cannot install workspace entry")
+
+
 def publish():
     stage = stage_for(active)
     ready = stage / "ready"
@@ -85,15 +97,25 @@ def publish():
         if any(p != stage for p in root.iterdir()):
             raise SystemExit("refusing to restore over a nonempty workspace")
         record("publishing " + active)
-    # Resume only the remaining moves. An editor need not hold our lock,
-    # so check for conflicting files atomically with each rename.
-    rename = ctypes.CDLL(None, use_errno=True).renameat2
     source = os.open(ready, os.O_DIRECTORY | os.O_NOFOLLOW)
-    for name in os.listdir(source):
-        path = os.fsencode(name)
-        if rename(source, path, root_fd, path, 1) != 0:  # RENAME_NOREPLACE
-            raise OSError(ctypes.get_errno(), "cannot install workspace entry")
-    record("installed")
+    moved = []
+    try:
+        for name in os.listdir(source):
+            before = (ready / name).lstat()
+            move(source, root_fd, name)
+            moved.append((name, before))
+        record("installed")
+    except OSError:
+        # Undo just this invocation. A replaced or edited entry belongs to
+        # the user. Leave an interrupted publication resumable in that case.
+        for name, before in reversed(moved):
+            after = (root / name).lstat()
+            if not os.path.samestat(before, after) or before.st_mtime_ns != after.st_mtime_ns:
+                raise
+            move(root_fd, source, name)
+        if state == "extracting":
+            record("extracting " + active)
+        raise
     ready.rmdir()
     stage.rmdir()
     print("installed")

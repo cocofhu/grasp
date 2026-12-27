@@ -20,7 +20,7 @@ func (s *SandboxService) ServeStream(w http.ResponseWriter, r *http.Request, id 
 		}
 	}
 	token := r.Header.Get(link.BindingHeader)
-	binding := s.verifiedRunner(r.Context(), id, token, false)
+	binding := s.verifiedRunner(r.Context(), id, token, runnerStream)
 	if s.workCtx.Err() != nil || binding == "" {
 		link.StreamError(w, link.ErrOffline)
 		return
@@ -57,7 +57,7 @@ func (s *SandboxService) ServeForward(w http.ResponseWriter, r *http.Request, id
 		}
 	}
 	token := r.Header.Get(link.BindingHeader)
-	binding := s.verifiedRunner(r.Context(), id, token, false)
+	binding := s.verifiedRunner(r.Context(), id, token, runnerStream)
 	if r.Header.Get(link.PoolHeader) != s.cfg.Pool.ID || binding == "" {
 		link.StreamError(w, link.ErrRelocate)
 		return
@@ -83,5 +83,40 @@ func (s *SandboxService) ServeForward(w http.ResponseWriter, r *http.Request, id
 
 func (s *SandboxService) dispatch(ctx context.Context, binding, token string, open link.OpenRequest) (net.Conn, error) {
 	log.Debug().Str("operation", open.Operation).Str("connection", open.Connection).Msg("Gateway holder received service request")
-	return s.runners.Request(context.WithValue(ctx, runnerOpenToken{}, token), binding, open)
+	access := runnerAccess{token, runnerStream}
+	stream, err := s.runners.Request(context.WithValue(ctx, runnerOpenToken{}, access), binding, open)
+	if err != nil || binding == token {
+		return stream, err
+	}
+	// Only recovery SSH substitutes a writer for the launch binding. Check
+	// it on the terminal holder, including streams forwarded by a peer.
+	conn, ok := stream.(restoreTransport)
+	if !ok {
+		_ = stream.Close()
+		return nil, link.ErrOffline
+	}
+	life := context.WithValue(s.workCtx, runnerOpenToken{}, access)
+	return &restoreStream{restoreTransport: conn, current: func() bool {
+		return s.runners.Generation(life, binding) == open.Connection
+	}}, nil
+}
+
+// Preserve the relay's half-close and reset semantics while checking every
+// write to the Runner. The command context ends at the HTTP upgrade.
+type restoreTransport interface {
+	net.Conn
+	CloseWrite() error
+	Reset() error
+}
+
+type restoreStream struct {
+	restoreTransport
+	current func() bool
+}
+
+func (s *restoreStream) Write(data []byte) (int, error) {
+	if !s.current() {
+		return 0, link.ErrOffline
+	}
+	return s.restoreTransport.Write(data)
 }

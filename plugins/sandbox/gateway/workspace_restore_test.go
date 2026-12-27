@@ -182,7 +182,7 @@ func testCompletedRestore(t *testing.T, root string, data, archive []byte, oldDi
 
 func TestRestoreTransactionAbort(t *testing.T) {
 	_, _, archive := restoreFixture(t)
-	for _, cause := range []string{"truncated", "canceled", "prepare reply lost", "user edit"} {
+	for _, cause := range []string{"truncated", "canceled", "prepare reply lost", "user edit", "receipt failure"} {
 		t.Run(cause, func(t *testing.T) {
 			checkRestoreAbort(t, archive, cause)
 		})
@@ -196,6 +196,19 @@ func checkRestoreAbort(t *testing.T, archive []byte, cause string) {
 	root := t.TempDir()
 	sb := Sandbox{WorkspaceDir: root}
 	sb.Executor = func(ctx context.Context, command string, in io.Reader) ([]byte, error) {
+		if cause == "receipt failure" && strings.Contains(command, "'publish'") {
+			// Fail the final receipt replacement after both real renames.
+			const fault = `import os
+replace = os.replace
+def fail_install(src, dst):
+    if Path(src).read_text() == "installed":
+        assert (root / "a").exists() and (root / "b").exists()
+        raise OSError("cannot persist installation")
+    replace(src, dst)
+os.replace = fail_install
+`
+			in = io.MultiReader(strings.NewReader(fault), in)
+		}
 		out, err := runRestoreCommand(ctx, command, in)
 		switch {
 		case err != nil:
@@ -218,6 +231,9 @@ func checkRestoreAbort(t *testing.T, archive []byte, cause string) {
 	if err == nil || cause == "canceled" && !errors.Is(err, context.Canceled) {
 		t.Fatal("restore should abort", err)
 	}
+	if cause == "receipt failure" && !strings.Contains(err.Error(), "cannot persist installation") {
+		t.Fatal("did not reach receipt replacement", err)
+	}
 	want := 0
 	if cause == "user edit" {
 		checkRestoredFile(t, root, "b", []byte("keep"))
@@ -225,6 +241,12 @@ func checkRestoreAbort(t *testing.T, archive []byte, cause string) {
 	}
 	if entries, err := os.ReadDir(root); err != nil || len(entries) != want {
 		t.Fatal("aborted restore changed workspace contents", entries, err)
+	}
+	if cause == "receipt failure" {
+		sb.Executor = runRestoreCommand
+		if err := sb.RestoreWorkspace(t.Context(), "point", bytes.NewReader(archive)); err != nil {
+			t.Fatal("could not retry after rollback", err)
+		}
 	}
 }
 

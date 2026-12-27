@@ -6,12 +6,15 @@ import (
 	"net/http"
 	"strings"
 	"time"
-
-	"github.com/cocofhu/grasp/link"
 )
 
-// A private SSH listener lets the lease holder restore and validate the
-// checkout. Ordinary Get, Attach and inventory never create this listener.
+// The writer controls private SSH access, never the launch or host key.
+type workspaceWriter struct {
+	token  string
+	life   context.Context
+	revoke context.CancelFunc
+}
+
 func (m *Manager) waitResume(ctx context.Context, id string, check func(context.Context) error) (*Sandbox, error) {
 	row, err := m.gw.waitRunning(ctx, id, m.createTimeout, true)
 	if err != nil {
@@ -20,7 +23,7 @@ func (m *Manager) waitResume(ctx context.Context, id string, check func(context.
 	if row.WorkspaceRevision == "" {
 		return m.Attach(ctx, id)
 	}
-	client, native, err := m.gw.resolveID(id)
+	client, _, err := m.gw.resolveID(id)
 	if err != nil || client.bridge == nil || row.validateWorkspace() != nil {
 		return nil, errors.New("cannot bind workspace restore")
 	}
@@ -38,27 +41,26 @@ func (m *Manager) waitResume(ctx context.Context, id string, check func(context.
 	if grant.Writer == "" || grant.Writer == row.RuntimeBinding {
 		return nil, errors.New("invalid workspace writer")
 	}
-	addr, err := client.bridge.listenBound(ctx, native, 0, row.RuntimeBinding, grant.Writer, link.Target{Service: link.SSH})
-	if err != nil {
-		return nil, err
-	}
-	row.Endpoints = map[string]string{"ssh": addr}
 	sb, err := m.sandboxFromGW(row)
 	if err != nil {
 		return nil, err
 	}
-	sb.restoreWriter = grant.Writer
+	life, revoke := context.WithCancel(ctx)
+	sb.restoreWriter = &workspaceWriter{token: grant.Writer, life: life, revoke: revoke}
 	return sb, nil
 }
 
 // RestoringWorkspace distinguishes a fresh writer from a retained process.
-func (s *Sandbox) RestoringWorkspace() bool { return s.restoreWriter != "" }
+func (s *Sandbox) RestoringWorkspace() bool { return s.restoreWriter != nil }
 
 // ConfirmWorkspace consumes the temporary writer after project validation.
 // Never follow a concurrent replacement to a different set of endpoints.
 func (s *Sandbox) ConfirmWorkspace(ctx context.Context, check func(context.Context) error) error {
-	if s.restoreWriter == "" {
+	if s.restoreWriter == nil {
 		return nil
+	}
+	if err := s.restoreWriter.life.Err(); err != nil {
+		return err
 	}
 	if err := check(ctx); err != nil {
 		return err
@@ -81,10 +83,11 @@ if p == Path("/") or p.resolve() != p or not p.is_dir() or not os.access(p, os.W
 	if err := check(ctx); err != nil {
 		return err
 	}
-	req := map[string]string{"runtimeBinding": s.runtimeBinding, "workspaceDir": s.WorkspaceDir, "writer": s.restoreWriter}
+	req := map[string]string{"runtimeBinding": s.runtimeBinding, "workspaceDir": s.WorkspaceDir, "writer": s.restoreWriter.token}
 	if err := s.mgr.gw.sandboxControl(ctx, http.MethodPost, s.ID, "/workspace", req, nil); err != nil {
 		return err
 	}
+	s.restoreWriter.revoke()
 	ready, err := s.mgr.Attach(ctx, s.ID)
 	if err != nil {
 		return err

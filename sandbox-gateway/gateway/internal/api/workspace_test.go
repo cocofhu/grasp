@@ -4,8 +4,10 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -111,5 +113,62 @@ func TestProjectColdStartRequiresWriterConfirmation(t *testing.T) {
 	}
 	if err := p.c.svc.StartPrepared(ctx, id, driver.StartOptions{RuntimeBinding: old}); err == nil {
 		t.Fatal("accepted stale cold start after another release")
+	}
+}
+
+// A forwards a private stream to B. C changes the writer without changing
+// either the launch or its WSS connection.
+func TestWorkspaceRetiresOpenWriter(t *testing.T) {
+	const root = "/saved/project"
+	p := newRunnerPoolFor(t, fake.New(), service.CreateRequest{Env: map[string]string{"GRASP_PROJECT_RUNTIME": "1"}, WorkspaceDir: root})
+	p.coldStart(t)
+	p.writerInput = make(chan []byte, 1)
+	p.register(t, p.b)
+	ctx, id, launch := t.Context(), p.agent.Instance, p.agent.Binding()
+	claim := func() string {
+		t.Helper()
+		writer, err := p.c.svc.WorkspaceRestore(ctx, id, launch, root, p.workspaceRevision(t), "")
+		if err != nil || writer == "" {
+			t.Fatal("claim failed", err)
+		}
+		row, err := p.a.svc.Get(id)
+		if err != nil || strings.Contains(row.SpecJSON, writer) || strings.Contains(row.EnvJSON, writer) {
+			t.Fatal("workspace writer must not be persisted", err)
+		}
+		p.workspaceStream(t, p.workspaceRevision(t), link.SSH, false)
+		return writer
+	}
+	writer := claim()
+	for _, confirm := range []bool{false, true} {
+		endpoint := p.a.URL + "/api/v1/sandboxes/" + id + link.StreamSuffix
+		conn, err := link.DialService(ctx, p.a.Client().Transport.(*http.Transport), endpoint, testPoolKey, writer, link.Target{Service: link.SSH})
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = conn.Close() }()
+		_ = conn.SetDeadline(time.Now().Add(5 * time.Second))
+		if _, err := conn.Write([]byte("a")); err != nil {
+			t.Fatal(err)
+		}
+		var ack [1]byte
+		if _, err := io.ReadFull(conn, ack[:]); err != nil || ack[0] != 'a' {
+			t.Fatal("first segment not delivered", err)
+		}
+		if confirm {
+			if _, err := p.c.svc.WorkspaceRestore(ctx, id, launch, root, "", writer); err != nil {
+				t.Fatal(err)
+			}
+		} else {
+			writer = claim()
+		}
+		_, _ = conn.Write([]byte("b"))
+		select {
+		case payload := <-p.writerInput:
+			if string(payload) != "a" {
+				t.Errorf("retired writer reached Runner after confirmation=%v: %q", confirm, payload)
+			}
+		case <-time.After(5 * time.Second):
+			t.Fatal("retired stream did not close")
+		}
 	}
 }

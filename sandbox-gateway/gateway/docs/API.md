@@ -291,8 +291,12 @@ saved `workspaceDir` and exactly one of the following fields.
 Both calls require a confirmed live resource and return HTTP 200 with
 `{"writer":"..."}`, empty on completion. A malformed request returns 400.
 A changed claim, resource or launch returns 409. Recheck the database lease
-and read the current sandbox before attempting a takeover. Keep the writer
-out of logs. New projects and same-instance reconnects require no exchange.
+and read the current sandbox before attempting a takeover. Gateway stores
+only the writer digest. The connection holder checks the writer and the
+current route on each write to a private SSH stream. Changing or consuming
+the writer also cuts off further input on previously opened streams. Keep
+the writer out of logs. New projects and same-instance reconnects require
+no exchange.
 
 ### Reinstall
 

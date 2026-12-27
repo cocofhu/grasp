@@ -132,7 +132,7 @@ func TestRunnerAdmissionLifecycle(t *testing.T) {
 	}
 	owner = "replacement"
 	next := register(owner)
-	if next(ctx) || next(context.WithValue(ctx, runnerOpenToken{}, binding(spec.Env))) {
+	if next(ctx) || next(context.WithValue(ctx, runnerOpenToken{}, runnerAccess{binding(spec.Env), runnerStream})) {
 		t.Fatal("registration exposed an unconfirmed workspace")
 	}
 	checkWriterHandoff(t, row, &spec, next)
@@ -154,30 +154,33 @@ func checkWriterHandoff(t *testing.T, row *models.Sandbox, spec *driver.Spec, ad
 	ctx := t.Context()
 	exchange := func(revision, writer string) string {
 		t.Helper()
-		if err := exchangeWorkspaceWriter(spec, revision, writer); err != nil {
+		grant, err := exchangeWorkspaceWriter(spec, revision, writer)
+		if err != nil {
 			t.Fatal(err)
 		}
 		if err := saveSpec(row, *spec); err != nil {
 			t.Fatal(err)
 		}
-		return spec.RestoreWriter
+		return grant
 	}
-	first := exchange(WorkspaceRevision(spec.RestoreWriter), "")
-	previous := context.WithValue(ctx, runnerOpenToken{}, first)
+	first := exchange(spec.RestoreRevision, "")
+	previous := context.WithValue(ctx, runnerOpenToken{}, runnerAccess{first, runnerStream})
 	if !admit(previous) || admit(ctx) {
 		t.Fatal("private writer did not have exclusive access")
 	}
-	revision := WorkspaceRevision(first)
+	revision := workspaceRevision(first)
 	second := exchange(revision, "")
-	successor := context.WithValue(ctx, runnerOpenToken{}, second)
+	successor := context.WithValue(ctx, runnerOpenToken{}, runnerAccess{second, runnerStream})
 	if admit(previous) || !admit(successor) || admit(ctx) {
 		t.Fatal("workspace handoff did not exclude prior and public writers")
 	}
-	if exchangeWorkspaceWriter(spec, revision, "") == nil || exchangeWorkspaceWriter(spec, "", first) == nil {
+	_, staleClaim := exchangeWorkspaceWriter(spec, revision, "")
+	_, staleCommit := exchangeWorkspaceWriter(spec, "", first)
+	if staleClaim == nil || staleCommit == nil {
 		t.Fatal("stale writer could reclaim or confirm")
 	}
 	exchange("", second)
-	if admit(successor) || exchangeWorkspaceWriter(spec, "", second) == nil {
+	if _, err := exchangeWorkspaceWriter(spec, "", second); admit(successor) || err == nil {
 		t.Fatal("confirmation did not consume the writer")
 	}
 }
@@ -216,7 +219,7 @@ func TestRunnerAdmissionRechecksLaunch(t *testing.T) {
 	env := maps.Clone(spec.Env)
 	env[link.GenerationEnv] = "next-boot"
 	row.SetEnv(env)
-	if admit(ctx) || admit(context.WithValue(ctx, runnerOpenToken{}, launch)) {
+	if admit(ctx) || admit(context.WithValue(ctx, runnerOpenToken{}, runnerAccess{launch, runnerStream})) {
 		t.Fatal("reused an old entry after a generation change")
 	}
 	row.SetEnv(spec.Env)

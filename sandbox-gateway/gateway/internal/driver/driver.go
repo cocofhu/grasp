@@ -48,9 +48,9 @@ type Resources struct {
 // all integration behavior rides through Env (e.g. GIT_REPOS, AGENT_PROVIDER,
 // ROOT_PASSWORD, SSH_KEY, ACP_BRIDGE_PASSWORD). The gateway stays kind-agnostic.
 type Spec struct {
-	// RestoreWriter permits only recovery until the Server has verified
-	// the saved project under its exclusive database lease.
-	RestoreWriter string `json:"restoreWriter,omitempty"`
+	// RestoreRevision holds only a digest until the Server confirms the
+	// saved project under its exclusive database lease.
+	RestoreRevision string `json:"restoreRevision,omitempty"`
 
 	// Bootstrap is a sealed read grant, never a provider environment variable.
 	Bootstrap string `json:"bootstrap,omitempty"`

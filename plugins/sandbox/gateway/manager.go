@@ -148,7 +148,7 @@ type Sandbox struct {
 	Executor       CommandExecutor `json:"-"`
 	worktreeLease  *worktreeLease
 	runtimeBinding string
-	restoreWriter  string
+	restoreWriter  *workspaceWriter
 	ID             string // gateway sandbox id (authoritative handle)
 	Image          string // gateway-reported image of the existing container
 	MemoryMB       int64  // gateway-resolved memory limit; 0 when not reported
@@ -598,7 +598,7 @@ func (s *Sandbox) dataPlanePassword() string {
 }
 
 func (s *Sandbox) creds() sshCreds {
-	id, binding := s.ID, s.runtimeBinding
+	id, binding, writer := s.ID, s.runtimeBinding, s.restoreWriter
 	c := sshCreds{executor: s.Executor, user: "root", host: sshHost{id, binding}, password: s.dataPlanePassword()}
 	if m := s.mgr; m != nil {
 		c.executor = m.executor
@@ -607,6 +607,13 @@ func (s *Sandbox) creds() sshCreds {
 			c.user = m.SSHUser
 		}
 		c.open = func(ctx context.Context) (net.Conn, error) {
+			if writer != nil {
+				client, native, err := m.gw.resolveID(id)
+				if err != nil {
+					return nil, err
+				}
+				return client.openStream(ctx, native, binding, link.Target{Service: link.SSH}, writer)
+			}
 			return m.gw.openRuntime(ctx, id, binding, link.Target{Service: link.SSH})
 		}
 	}

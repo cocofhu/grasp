@@ -106,22 +106,22 @@ func checkSnapshotWriter(t *testing.T, s *SandboxService, a link.Agent, spec dri
 	t.Helper()
 	ctx := t.Context()
 	id, launch, root := a.Instance, a.Binding(), spec.WorkspaceDir
-	if spec.RestoreWriter == "" || s.RunnerOnline(ctx, id, launch) {
+	if spec.RestoreRevision == "" || s.RunnerOnline(ctx, id, launch) {
 		t.Fatal("missing private restore")
 	}
-	revision := WorkspaceRevision(spec.RestoreWriter)
+	revision := spec.RestoreRevision
 	if _, err := s.WorkspaceRestore(ctx, id, launch, root, revision, ""); err == nil {
 		t.Fatal("claimed before registration")
 	}
 	connectRunner(t, s.RegisterRunner, a, 'B')
-	for deadline := time.Now().Add(5 * time.Second); !s.RunnerOnline(ctx, id, spec.RestoreWriter); {
+	for deadline := time.Now().Add(5 * time.Second); !s.RunnerOnline(ctx, id, spec.RestoreRevision); {
 		if time.Now().After(deadline) {
 			t.Fatal("missing private Runner")
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
 	writer, err := s.WorkspaceRestore(ctx, id, launch, root, revision, "")
-	if err != nil || writer == "" || writer == spec.RestoreWriter {
+	if err != nil || writer == "" || writer == spec.RestoreRevision {
 		t.Fatal("claim failed", err)
 	}
 	if _, err := s.WorkspaceRestore(ctx, id, launch, root, revision, ""); err == nil {

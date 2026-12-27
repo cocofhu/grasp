@@ -15,16 +15,24 @@ import (
 	"github.com/cocofhu/grasp/link"
 )
 
+type runnerUse uint8
+
+const (
+	runnerStream runnerUse = iota
+	runnerRegistration
+	runnerObservation
+)
+
 // A connection alone never authorizes new work. Recheck the committed launch
 // for every stream, even when an older process still holds a live connection.
 func (s *SandboxService) currentRunner(ctx context.Context, id, token string) bool {
-	return s.verifiedRunner(ctx, id, token, true) != ""
+	return s.verifiedRunner(ctx, id, token, runnerRegistration) != ""
 }
 
 // Registration always requires the boot credential. During recovery the
 // control plane has a separate, short-lived binding for the restore writer.
 // Both resolve to the same transport, never to another instance of the ID.
-func (s *SandboxService) verifiedRunner(ctx context.Context, id, token string, registration bool) string {
+func (s *SandboxService) verifiedRunner(ctx context.Context, id, token string, use runnerUse) string {
 	if !validRunnerRequest(id, token) {
 		return ""
 	}
@@ -34,7 +42,7 @@ func (s *SandboxService) verifiedRunner(ctx context.Context, id, token string, r
 	if err != nil || sb.ID != id {
 		return ""
 	}
-	spec, launch := s.savedRunner(sb, token, registration)
+	spec, launch := s.savedRunner(sb, token, use)
 	if launch == "" || !s.liveRunner(ctx, sb, spec, s.store.Get, s.drv.VerifyRunner) {
 		return ""
 	}
@@ -58,7 +66,7 @@ func (s *SandboxService) liveRunner(ctx context.Context, sb *models.Sandbox, spe
 	return err == nil && current.ID == sb.ID && current.UpdatedAt.Equal(sb.UpdatedAt)
 }
 
-func (s *SandboxService) savedRunner(sb *models.Sandbox, token string, registration bool) (driver.Spec, string) {
+func (s *SandboxService) savedRunner(sb *models.Sandbox, token string, use runnerUse) (driver.Spec, string) {
 	if sb.Status != models.StatusRunning || sb.WorkloadReleased {
 		return driver.Spec{}, ""
 	}
@@ -69,8 +77,13 @@ func (s *SandboxService) savedRunner(sb *models.Sandbox, token string, registrat
 	identity := runnerIdentity(spec.Env)
 	launch := identity.Binding()
 	expected := launch
-	if !registration && spec.RestoreWriter != "" {
-		expected = spec.RestoreWriter
+	if use != runnerRegistration && spec.RestoreRevision != "" {
+		expected = spec.RestoreRevision
+		// Only an internal observation can compare a revision directly.
+		// A stream must prove possession of the original writer.
+		if use == runnerStream {
+			token = workspaceRevision(token)
+		}
 	}
 	if !identity.IssuedBy(s.cfg.Pool.Secret) || subtle.ConstantTimeCompare([]byte(expected), []byte(token)) != 1 {
 		return driver.Spec{}, ""
@@ -109,7 +122,7 @@ func (s *SandboxService) InventoryObserver(ctx context.Context) func(*models.San
 }
 
 func (s *SandboxService) runnerOnline(ctx context.Context, sb *models.Sandbox, token string) bool {
-	spec, binding := s.savedRunner(sb, token, false)
+	spec, binding := s.savedRunner(sb, token, runnerObservation)
 	if binding == "" || s.workCtx.Err() != nil {
 		return false
 	}
@@ -122,7 +135,7 @@ func (s *SandboxService) runnerOnline(ctx context.Context, sb *models.Sandbox, t
 		return false
 	}
 	route, ok := routes.Lookup(ctx, s.cfg.Pool.ID, sb.ID, binding)
-	ctx = context.WithValue(ctx, runnerOpenToken{}, token)
+	ctx = context.WithValue(ctx, runnerOpenToken{}, runnerAccess{token, runnerObservation})
 	return s.workCtx.Err() == nil && ok && (route.Origin != "" || s.runners.Generation(ctx, binding) == route.Connection)
 }
 
@@ -199,6 +212,11 @@ func (s *SandboxService) installRunner(ctx context.Context, id, binding string, 
 // Session checks each command independently, with no restore privileges.
 type runnerOpenToken struct{}
 
+type runnerAccess struct {
+	token string
+	use   runnerUse
+}
+
 // A remote stop can retire this launch while its route still names this
 // connection. Check the saved instance even when the lease has not moved.
 func (s *SandboxService) runnerAdmission(id, launch string, get runnerLookup, current func(context.Context) bool) func(context.Context) bool {
@@ -213,11 +231,11 @@ func (s *SandboxService) runnerAdmission(id, launch string, get runnerLookup, cu
 		if err != nil || sb.ID != id {
 			return false
 		}
-		token, opening := ctx.Value(runnerOpenToken{}).(string)
+		access, opening := ctx.Value(runnerOpenToken{}).(runnerAccess)
 		if !opening {
-			token = launch
+			access = runnerAccess{launch, runnerStream}
 		}
-		spec, saved := s.savedRunner(sb, token, false)
+		spec, saved := s.savedRunner(sb, access.token, access.use)
 		if saved == "" || saved != launch {
 			return false
 		}

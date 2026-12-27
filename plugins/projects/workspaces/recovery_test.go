@@ -103,7 +103,7 @@ func restoreWithLateWriter(t *testing.T, f *fixture, peer *projects.Service, iso
 	must(leases.ReleaseWorkspace(ctx, row.ID, "old"))
 	must(leases.AcquireWorkspace(ctx, row.ID, "restore", true, time.Hour))
 	must(f.service.Validate(ctx, "alice", f.root.ID, f.sb.WorktreePreflight()))
-	restoreFromS3(t, f)
+	restoreFromS3(t, f, []string{f.root.DefaultSpaceID, isolated.ID, tree.ID})
 	must(peer.Validate(ctx, "alice", f.root.ID, f.sb))
 	must(leases.ReleaseWorkspace(ctx, row.ID, "restore"))
 	must(leases.AcquireWorkspace(ctx, row.ID, "current", false, time.Hour))
@@ -145,7 +145,7 @@ func checkWorkspaceModes(t *testing.T, f *fixture, isolated, tree api.Space) {
 	}
 }
 
-func restoreFromS3(t *testing.T, f *fixture) {
+func restoreFromS3(t *testing.T, f *fixture, spaces []string) {
 	t.Helper()
 	ctx := t.Context()
 	cfg := databasetest.S3Config(os.Getenv("GRASP_TEST_S3"))
@@ -156,7 +156,7 @@ func restoreFromS3(t *testing.T, f *fixture) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	reset := f.commands.Set(func(ctx context.Context, _ string, _ int, command string, input io.Reader) ([]byte, error) {
+	reset := f.commands.Set(func(ctx context.Context, command string, input io.Reader) ([]byte, error) {
 		cmd := exec.CommandContext(ctx, "bash", "-c", command)
 		cmd.Stdin = input
 		return cmd.CombinedOutput()
@@ -173,17 +173,39 @@ func restoreFromS3(t *testing.T, f *fixture) {
 			t.Error(err)
 		}
 	}()
-	if _, err := bucket.Put(ctx, key, archive); err != nil {
-		t.Fatal(err)
-	}
-	saved, err := bucket.Open(ctx, key)
+	obj, err := bucket.Put(ctx, key, archive)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer func() { _ = saved.Close() }()
 	f.workspace = t.TempDir()
 	f.sb = &gateway.Sandbox{Executor: f.commands.Run, WorkspaceDir: f.workspace}
-	if err := f.sb.RestoreWorkspace(ctx, key, saved); err != nil {
+	restore := func(limit int64) error {
+		t.Helper()
+		saved, err := bucket.Open(ctx, key)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = saved.Close() }()
+		return f.sb.RestoreWorkspace(ctx, key, io.LimitReader(saved, limit))
+	}
+	if err := restore(obj.Size * 2 / 3); err == nil {
+		t.Fatal("accepted truncated project archive")
+	}
+	if entries, err := os.ReadDir(f.workspace); err != nil || len(entries) != 0 {
+		t.Fatal("failed recovery left checkout contents", entries, err)
+	}
+	if err := restore(obj.Size); err != nil {
 		t.Fatal(err)
+	}
+	for _, id := range spaces {
+		write(t, f.path(id, "web", "after-restore"), id)
+	}
+	if err := restore(obj.Size); err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range spaces {
+		if read(t, f.path(id, "web", "after-restore")) != id {
+			t.Fatal("repeat restore lost a user edit", id)
+		}
 	}
 }

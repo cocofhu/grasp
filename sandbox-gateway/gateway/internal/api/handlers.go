@@ -112,10 +112,10 @@ func toDTO(sb *models.Sandbox, online func(*models.Sandbox, string) bool) (sandb
 		WorkspaceDir: metadata.WorkspaceDir,
 	}
 	if sb.Status == models.StatusRunning && !sb.WorkloadReleased {
-		if metadata.RestoreWriter == "" {
+		if metadata.RestoreRevision == "" {
 			dto.RunnerOnline = online(sb, metadata.RuntimeBinding)
-		} else if online(sb, metadata.RestoreWriter) {
-			dto.WorkspaceRevision = service.WorkspaceRevision(metadata.RestoreWriter)
+		} else if online(sb, metadata.RestoreRevision) {
+			dto.WorkspaceRevision = metadata.RestoreRevision
 		}
 	}
 	if sb.CPUCores > 0 || sb.MemoryMB > 0 || sb.DiskGi > 0 {

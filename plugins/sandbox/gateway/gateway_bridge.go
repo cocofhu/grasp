@@ -153,17 +153,13 @@ func (b *gatewayBridge) reconcile() {
 // Resolve and Application can consume a saved snapshot well after a
 // newer Get. Check and allocate under the same lock as retirement.
 func (b *gatewayBridge) listen(nativeID string, port int, binding string, t link.Target) (string, error) {
-	return b.listenBound(b.ctx, nativeID, port, binding, binding, t)
-}
-
-func (b *gatewayBridge) listenBound(life context.Context, nativeID string, port int, launch, binding string, t link.Target) (string, error) {
 	key := nativeID + "/" + binding + "/" + strconv.Itoa(int(t.Service)) + "/" + strconv.Itoa(port)
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	if b.closed {
 		return "", net.ErrClosed
 	}
-	if binding == "" || b.latest[nativeID].binding != launch || life.Err() != nil {
+	if binding == "" || b.latest[nativeID].binding != binding {
 		return "", errObservationChanged
 	}
 	if existing := b.listeners[key]; existing != nil {
@@ -174,18 +170,7 @@ func (b *gatewayBridge) listenBound(life context.Context, nativeID string, port 
 		return "", err
 	}
 	ctx, cancel := context.WithCancel(b.ctx)
-	listener := &gatewayListener{listener: ln, cancel: cancel, nativeID: nativeID, binding: launch}
-	b.listeners[key] = listener
-	if binding != launch {
-		// A private restore socket belongs to the database writer's lifetime.
-		context.AfterFunc(life, func() {
-			b.mu.Lock()
-			defer b.mu.Unlock()
-			if b.listeners[key] == listener {
-				b.drop(key, listener)
-			}
-		})
-	}
+	b.listeners[key] = &gatewayListener{listener: ln, cancel: cancel, nativeID: nativeID, binding: binding}
 	b.wg.Add(1)
 	go b.accept(ctx, ln, nativeID, binding, t)
 	return ln.Addr().String(), nil
