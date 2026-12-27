@@ -89,16 +89,7 @@ func TestM4ConversationSubmitHTTPContract(t *testing.T) {
 	browserInput := body("browser waiting")
 	browserInput["embedded"] = true
 	contract.recordQueuedTurn("browser_waiting", hn.do(http.MethodPost, browser(session.ID), browserInput))
-	pending, _, err := turnqueue.NewPendingStore(hn.db).Load()
-	if err != nil || len(pending[session.ID]) != 3 {
-		t.Fatalf("expected active and two waiting turns: %v", err)
-	}
-	for i, item := range pending[session.ID] {
-		var stored struct{ Embedded bool }
-		if err := json.Unmarshal(item.Payload, &stored); err != nil || stored.Embedded != (i == 1) {
-			t.Fatalf("turn %d lost its authenticated entry point: %v", i, err)
-		}
-	}
+	requireM4TurnOrigins(t, hn, session.ID)
 	const steeringText = "  appended input  "
 	steer := map[string]any{"text": steeringText, "steer": true, "clientMessageId": "8fc69a13-41f2-49d8-9143-bc43c723fb73"}
 	first := hn.doEmbed(http.MethodPost, embed, steer, valid)
@@ -140,6 +131,20 @@ func TestM4ConversationSubmitHTTPContract(t *testing.T) {
 	}
 	expectM4ConversationQueueInterrupted(t, events)
 	contract.assertGolden("conversation_m4_submit_contract.json")
+}
+
+func requireM4TurnOrigins(t *testing.T, hn *harness, id string) {
+	t.Helper()
+	pending, _, err := turnqueue.NewPendingStore(hn.db).Load()
+	if err != nil || len(pending[id]) != 3 {
+		t.Fatalf("expected active and two waiting turns: %v", err)
+	}
+	for i, item := range pending[id] {
+		var stored struct{ Embedded bool }
+		if err := json.Unmarshal(item.Payload, &stored); err != nil || stored.Embedded != (i == 1) {
+			t.Fatalf("turn %d lost its authenticated entry point: %v", i, err)
+		}
+	}
 }
 
 type m4ConversationSubmitChatter struct {

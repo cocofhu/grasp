@@ -24,11 +24,8 @@ func (c *conversationChat) prepareDispatch(ctx context.Context, q *conversationT
 			return ctx, err
 		}
 		caps = agent.Capabilities
-		if q.Embedded {
-			caps = caps.WithoutHandoffTargets()
-		}
 	}
-	q.HandoffDiscovery = caps.HasTool(grantsapi.ToolListHandoffTargets)
+	caps = dispatchCapabilities(q, caps)
 	dispatch := q.Dispatched()
 	dispatch.Execution = prep.execution
 	check := func() error {
@@ -54,4 +51,13 @@ func (c *conversationChat) prepareDispatch(ctx context.Context, q *conversationT
 		identity = gateway.WithPlatformToken(identity, issued)
 	}
 	return gateway.WithDispatchCheck(identity, check), nil
+}
+
+// Keep the checkpoint used for steering in sync with the issued tool scope.
+func dispatchCapabilities(q *conversationTurn, caps *grantsapi.AgentCapabilities) *grantsapi.AgentCapabilities {
+	if q.Embedded {
+		caps = caps.WithoutHandoffTargets()
+	}
+	q.HandoffDiscovery = caps.HasTool(grantsapi.ToolListHandoffTargets)
+	return caps
 }

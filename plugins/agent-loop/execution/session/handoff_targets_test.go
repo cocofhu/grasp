@@ -154,7 +154,7 @@ func TestHandoffTargetsPlatformPostgres(t *testing.T) {
 		t.Fatal(err)
 	}
 	s.requireTool = host.RequireTool
-	token, end := targetGrant(t, s, access, source.ID)
+	token, end := targetGrant(t, s, access, source.ID, false)
 	request := func(id, body string, status int) string {
 		t.Helper()
 		w := httptest.NewRecorder()
@@ -184,12 +184,27 @@ func TestHandoffTargetsPlatformPostgres(t *testing.T) {
 	}
 	end()
 	request(source.ID, list, 401)
+
+	// Even after the owner restores the grant, a new drawer turn cannot
+	// list or call discovery using the same session and agent.
+	setGrants(t, s, grantsapi.ToolListHandoffTargets, grantsapi.ToolAgentHandoff)
+	token, end = targetGrant(t, s, access, source.ID, true)
+	defer end()
+	if strings.Contains(request(source.ID, list, 200), grantsapi.ToolListHandoffTargets) || !strings.Contains(request(source.ID, call, 200), `"isError":true`) {
+		t.Fatal("embedded grant available")
+	}
 }
 
-func targetGrant(t *testing.T, s *Service, access *turnqueue.PlatformAccess, id string) (string, func()) {
+func targetGrant(t *testing.T, s *Service, access *turnqueue.PlatformAccess, id string, embedded bool) (string, func()) {
 	t.Helper()
-	turn := turnqueue.PlatformTurn{SessionID: id, TurnID: uuid.NewString(), WorkerGeneration: "worker", Claim: uuid.NewString(), Epoch: 1}
-	payload, err := json.Marshal(conversationTurn{ID: turn.TurnID, Claim: turn.Claim, WorkerGeneration: turn.WorkerGeneration})
+	turn := turnqueue.PlatformTurn{SessionID: id, TurnID: uuid.NewString(), WorkerGeneration: "worker", Claim: uuid.NewString()}
+	q := conversationTurn{ID: turn.TurnID, Claim: turn.Claim, WorkerGeneration: turn.WorkerGeneration, Embedded: embedded}
+	configured := &grantsapi.AgentCapabilities{Tools: []string{grantsapi.ToolListHandoffTargets, grantsapi.ToolAgentHandoff}}
+	caps := dispatchCapabilities(&q, configured)
+	if q.HandoffDiscovery == embedded || !configured.HasTool(grantsapi.ToolListHandoffTargets) || !caps.HasTool(grantsapi.ToolAgentHandoff) {
+		t.Fatal("dispatch scope and persisted grant disagree")
+	}
+	payload, err := json.Marshal(q.Dispatched())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -197,7 +212,11 @@ func targetGrant(t *testing.T, s *Service, access *turnqueue.PlatformAccess, id 
 	if err := writer.Save(id, []turnqueue.PendingTurn{{ID: turn.TurnID, Started: true, Payload: payload}}); err != nil {
 		t.Fatal(err)
 	}
-	token, err := access.Issue(t.Context(), turn, []string{grantsapi.ToolListHandoffTargets, grantsapi.ToolAgentHandoff})
+	turn.Epoch, err = writer.ActiveEpoch(t.Context(), id, turn.TurnID, turn.Claim)
+	if err != nil {
+		t.Fatal(err)
+	}
+	token, err := access.Issue(t.Context(), turn, caps.Tools)
 	if err != nil {
 		t.Fatal(err)
 	}
