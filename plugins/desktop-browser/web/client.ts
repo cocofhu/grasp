@@ -9,9 +9,6 @@ export const api = {
   /** The one noVNC address of a sandbox desktop and its active app preview. */
   sandboxVncWsUrl: (sandboxId: number) =>
     rootWsUrl(vncPath(sandboxId)),
-  /** Sound of that desktop: raw PCM frames (see lib/shared/desktopAudio). */
-  sandboxAudioWsUrl: (sandboxId: number) =>
-    rootWsUrl(`/sandbox-audio/${sandboxId}/ws`),
   sandboxDesktop: (id: number) => req<DesktopStatus>(`/sandboxes/${id}/desktop`),
   /** holder=user must be renewed (heartbeat); the sandbox hands control back to the Agent after 30s. */
   setSandboxDesktopControl: (id: number, holder: 'user' | 'agent', client: string, opts?: { keepalive?: boolean }) =>

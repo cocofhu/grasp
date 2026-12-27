@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/google/uuid"
@@ -28,7 +29,7 @@ var (
 	// ErrInvalidMaxTabs is returned when SetMaxTabs is called with n < 1.
 	ErrInvalidMaxTabs = errors.New("max tabs must be at least 1")
 	// ErrInternalEndpointMissing indicates a missing or invalid named endpoint.
-	ErrInternalEndpointMissing = errors.New("sandbox internal cdp/novnc endpoint missing")
+	ErrInternalEndpointMissing = errors.New("sandbox desktop launch or CDP adapter missing")
 )
 
 // StatsSnapshot is a point-in-time view of the remote preview tab pool.
@@ -41,16 +42,17 @@ type StatsSnapshot struct {
 // containerState is a cached CDP attachment to one sandbox's in-container
 // Chromium (the sandbox owns its lifecycle; we only connect/disconnect).
 type containerState struct {
-	novncAddr string
-	engine    Engine
+	launch desktopLaunch
+	engine Engine
 }
 
 // desktop is the one long-lived page a sandbox's VNC display shows. Viewers
 // attach to it; it outlives them so reconnecting keeps the page state.
 type desktop struct {
-	page     Page
-	owner    *Session
-	lastSeen time.Time
+	page        Page
+	owner       *Session
+	viewerOrder uint64
+	lastSeen    time.Time
 }
 
 // Service manages the desktop page inside each preview-capable sandbox and the
@@ -62,7 +64,8 @@ type Service struct {
 	cfg  Config
 	dial engineDialer
 
-	readyProbe func(ctx context.Context, cdpAddr, novncAddr string) bool
+	readyProbe func(context.Context, desktopLaunch) bool
+	nextViewer atomic.Uint64
 
 	mu         sync.Mutex
 	reg        *tabRegistry
@@ -103,7 +106,10 @@ type Session struct {
 	page      Page
 	view      *viewerPage
 	svc       *Service
-	done      chan struct{}
+	life      context.Context
+	cancel    context.CancelFunc
+	launch    desktopLaunch
+	viewer    Viewer
 	reason    string
 }
 
@@ -111,12 +117,14 @@ type Session struct {
 // fire only while the viewer is attached, and closing it is a no-op.
 func (se *Session) Page() Page { return se.view }
 
+// Context cancels pending work as soon as the viewer detaches.
+func (se *Session) Context() context.Context { return se.life }
+
 // Done is closed when the viewer is detached (by the client, idle sweep,
 // supersede, or LRU eviction). Reason explains why.
-func (se *Session) Done() <-chan struct{} { return se.done }
+func (se *Session) Done() <-chan struct{} { return se.life.Done() }
 
-// Reason returns why the session ended ("closed" | "idle" | "evicted" |
-// "superseded" | "desktop-closed").
+// Reason returns the terminal reason after Done has closed.
 func (se *Session) Reason() string { return se.reason }
 
 // Touch marks the session active (defers idle reclamation).
@@ -183,28 +191,6 @@ func (v *viewerPage) failed() {
 	}
 }
 
-// VNCWebSocketURL returns the container-local websockify endpoint for noVNC.
-func (se *Session) VNCWebSocketURL() (string, error) {
-	se.svc.mu.Lock()
-	cs := se.svc.containers[se.container]
-	se.svc.mu.Unlock()
-	if cs == nil {
-		return "", fmt.Errorf("vnc container %s missing", se.container)
-	}
-	return "ws://" + cs.novncAddr, nil
-}
-
-// AudioWebSocketURL returns the desktop sound stream on the sandbox's
-// websockify port (grasp-desktop vnc-ws serves /audio beside RFB). It does
-// not start the preview stack; viewers open it next to a live VNC session.
-func (s *Service) AudioWebSocketURL(ctx context.Context, sandboxName, sandboxIP string) (string, error) {
-	_, novncAddr, err := s.resolvePreviewEndpoints(ctx, sandboxName, sandboxIP)
-	if err != nil {
-		return "", err
-	}
-	return "ws://" + preferIPAddr(ctx, novncAddr) + "/audio", nil
-}
-
 func splitHostPort(addr string) (string, int) {
 	host, portStr, err := net.SplitHostPort(addr)
 	if err != nil || host == "" {
@@ -217,45 +203,38 @@ func splitHostPort(addr string) (string, int) {
 	return host, int(port)
 }
 
-// resolvePreviewEndpoints requires both internal addresses before any probe or dial.
-func (s *Service) resolvePreviewEndpoints(ctx context.Context, sandboxName, publishIP string) (string, string, error) {
-	if err := s.ctx.Err(); err != nil {
-		return "", "", err
-	}
-	if s.sbx == nil {
-		return "", "", ErrInternalEndpointMissing
-	}
-	resolve := func(key string) (string, error) {
-		raw, err := s.sbx.EndpointAddr(ctx, sandboxName, key)
-		if err != nil {
-			return "", fmt.Errorf("%w: %s: %w", ErrInternalEndpointMissing, key, err)
-		}
-		host, port := splitHostPort(strings.TrimSpace(raw))
-		if host == "" {
-			return "", fmt.Errorf("%w: invalid %s address", ErrInternalEndpointMissing, key)
-		}
-		// Local Docker publishes wildcard sockets on the gateway host.
-		if host == "0.0.0.0" || host == "::" {
-			host = "127.0.0.1"
-		}
-		if host == strings.TrimSpace(publishIP) && host != "127.0.0.1" && host != "::1" &&
-			host != localhostName && !strings.HasSuffix(host, ".svc.cluster.local") {
-			return "", fmt.Errorf("%w: %s points to the publish surface", ErrInternalEndpointMissing, key)
-		}
-		return net.JoinHostPort(host, strconv.Itoa(port)), nil
-	}
-	cdp, err := resolve("cdp")
-	if err != nil {
-		return "", "", err
-	}
-	novnc, err := resolve("novnc")
-	if err != nil {
-		return "", "", err
-	}
-	return cdp, novnc, nil
+// desktopLaunch keeps the browser adapter and both media streams on one
+// observation, even if a later lookup of the same name finds a new launch.
+type desktopLaunch struct {
+	name, binding, cdp string
 }
 
-// lookupIPAddr resolves a hostname for CDP/noVNC dial. Overridable in tests.
+func (s *Service) resolveDesktop(ctx context.Context, name, publishIP string) (desktopLaunch, error) {
+	if err := s.ctx.Err(); err != nil {
+		return desktopLaunch{}, err
+	}
+	if s.sbx == nil {
+		return desktopLaunch{}, ErrInternalEndpointMissing
+	}
+	raw, binding, err := s.sbx.Desktop(ctx, name)
+	if err != nil {
+		return desktopLaunch{}, fmt.Errorf("%w: %w", ErrInternalEndpointMissing, err)
+	}
+	host, port := splitHostPort(strings.TrimSpace(raw))
+	if host == "" || binding == "" {
+		return desktopLaunch{}, ErrInternalEndpointMissing
+	}
+	if host == "0.0.0.0" || host == "::" {
+		host = "127.0.0.1"
+	}
+	if host == strings.TrimSpace(publishIP) && host != "127.0.0.1" && host != "::1" &&
+		host != localhostName && !strings.HasSuffix(host, ".svc.cluster.local") {
+		return desktopLaunch{}, fmt.Errorf("%w: cdp points to the publish surface", ErrInternalEndpointMissing)
+	}
+	return desktopLaunch{name: name, binding: binding, cdp: net.JoinHostPort(host, strconv.Itoa(port))}, nil
+}
+
+// lookupIPAddr resolves a hostname for CDP dial. Overridable in tests.
 var lookupIPAddr = func(ctx context.Context, host string) ([]net.IP, error) {
 	return net.DefaultResolver.LookupIP(ctx, "ip", host)
 }
@@ -263,7 +242,7 @@ var lookupIPAddr = func(ctx context.Context, host string) ([]net.IP, error) {
 // preferIPAddr rewrites hostnames (e.g. sbx-*.svc.cluster.local) to a dialable
 // IP. Chrome DevTools rejects WebSocket upgrades whose Host is a DNS name
 // ("not an IP address or localhost"); rod's ResolveURL keeps the dial host in
-// the WS URL, so Grasp must dial by IP after CDP/noVNC ClusterIP isolation.
+// the WS URL, so Grasp must dial by IP after CDP ClusterIP isolation.
 func preferIPAddr(ctx context.Context, addr string) string {
 	host, port := splitHostPort(addr)
 	if host == "" || port <= 0 {
@@ -274,7 +253,7 @@ func preferIPAddr(ctx context.Context, addr string) string {
 	}
 	ips, err := lookupIPAddr(ctx, host)
 	if err != nil || len(ips) == 0 {
-		log.Warn().Str("addr", addr).Err(err).Msg("cdp/novnc DNS resolve failed; dialing hostname")
+		log.Warn().Str("addr", addr).Err(err).Msg("cdp DNS resolve failed; dialing hostname")
 		return addr
 	}
 	for _, ip := range ips {
@@ -283,16 +262,6 @@ func preferIPAddr(ctx context.Context, addr string) string {
 		}
 	}
 	return net.JoinHostPort(ips[0].String(), strconv.Itoa(port))
-}
-
-// SetReadyProbe overrides the CDP/websockify readiness check (tests / custom
-// health logic). Passing nil restores the default probeVNCReady.
-func (s *Service) SetReadyProbe(fn func(ctx context.Context, cdpAddr, novncAddr string) bool) {
-	if fn == nil {
-		s.readyProbe = s.probeVNCReady
-		return
-	}
-	s.readyProbe = fn
 }
 
 // Admission and shutdown share a lock separate from the page lock. A slow
@@ -327,12 +296,6 @@ func (s *Service) Start() {
 			}
 		}()
 	})
-}
-
-// OnStop interrupts a stream that shares the desktop lifetime without
-// opening a browser session. The caller detaches it on normal disconnect.
-func (s *Service) OnStop(closeStream func()) func() bool {
-	return context.AfterFunc(s.ctx, closeStream)
 }
 
 // Stop drains desktop work before disconnecting. The sandbox owns Chromium,
@@ -384,11 +347,11 @@ func (s *Service) ShowURL(ctx context.Context, sandboxName, sandboxIP, targetURL
 	if sandboxName == "" || sandboxIP == "" {
 		return fmt.Errorf("sandbox name/ip required")
 	}
-	cdpAddr, novncAddr, err := s.resolvePreviewEndpoints(ctx, sandboxName, sandboxIP)
+	launch, err := s.resolveDesktop(ctx, sandboxName, sandboxIP)
 	if err != nil {
 		return err
 	}
-	if err := s.ensureVNC(ctx, sandboxName, cdpAddr, novncAddr); err != nil {
+	if err := s.ensureVNC(ctx, launch); err != nil {
 		return err
 	}
 
@@ -397,10 +360,13 @@ func (s *Service) ShowURL(ctx context.Context, sandboxName, sandboxIP, targetURL
 	if err := s.ctx.Err(); err != nil {
 		return err
 	}
+	if err := s.selectLaunchLocked(ctx, launch); err != nil {
+		return err
+	}
 	if d := s.reuseDesktopLocked(ctx, sandboxName, "about:blank"); d != nil {
 		return d.page.Goto(targetURL)
 	}
-	page, err := s.openTabInSandboxLocked(ctx, sandboxName, cdpAddr, novncAddr, targetURL)
+	page, err := s.openTabInSandboxLocked(ctx, launch, targetURL)
 	if err != nil {
 		return err
 	}
@@ -422,14 +388,16 @@ func (s *Service) OpenInSandbox(ctx context.Context, sandboxName, sandboxIP, tar
 		return nil, s.ctx.Err()
 	}
 	defer s.work.Done()
+	// Record arrival before any lookup or probe can reorder concurrent opens.
+	order := s.nextViewer.Add(1)
 	ctx, cancel := context.WithCancel(ctx)
 	stop := context.AfterFunc(s.ctx, cancel)
 	defer func() { stop(); cancel() }()
-	cdpAddr, novncAddr, err := s.resolvePreviewEndpoints(ctx, sandboxName, sandboxIP)
+	launch, err := s.resolveDesktop(ctx, sandboxName, sandboxIP)
 	if err != nil {
 		return nil, err
 	}
-	if err := s.ensureVNC(ctx, sandboxName, cdpAddr, novncAddr); err != nil {
+	if err := s.ensureVNC(ctx, launch); err != nil {
 		return nil, err
 	}
 
@@ -437,6 +405,14 @@ func (s *Service) OpenInSandbox(ctx context.Context, sandboxName, sandboxIP, tar
 	defer s.mu.Unlock()
 
 	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	// Only a viewer that actually attached to this desktop can retire an
+	// earlier request. Keep its order even if that viewer has since closed.
+	if d := s.desktops[sandboxName]; d != nil && d.viewerOrder > order {
+		return nil, ErrViewerClosed
+	}
+	if err := s.selectLaunchLocked(ctx, launch); err != nil {
 		return nil, err
 	}
 	s.supersedeContainerLocked(sandboxName)
@@ -452,26 +428,51 @@ func (s *Service) OpenInSandbox(ctx context.Context, sandboxName, sandboxIP, tar
 
 	d := s.reuseDesktopLocked(ctx, sandboxName, targetURL)
 	if d == nil {
-		page, err := s.openTabInSandboxLocked(ctx, sandboxName, cdpAddr, novncAddr, targetURL)
+		page, err := s.openTabInSandboxLocked(ctx, launch, targetURL)
 		if err != nil {
 			return nil, err
 		}
 		d = s.newDesktopLocked(sandboxName, page)
 	}
+	life, closeViewer := context.WithCancel(context.Background())
 	sess := &Session{
 		ID:        uuid.NewString(),
 		container: sandboxName,
 		page:      d.page,
 		view:      &viewerPage{Page: d.page},
 		svc:       s,
-		done:      make(chan struct{}),
+		life:      life, cancel: closeViewer, launch: launch,
 	}
 	d.owner = sess
+	d.viewerOrder = order
 	d.lastSeen = s.reg.now()
 	s.sessions[sess.ID] = sess
 	s.reg.add(sess.ID, sandboxName)
 	log.Info().Str("session", sess.ID).Str("sandbox", sandboxName).Str("url", targetURL).Int("tabs", s.reg.count()).Msg("sandbox preview viewer attached")
 	return sess, nil
+}
+
+// A delayed readiness probe must not evict a newer viewer. Recheck
+// before replacing cached state, including pages without an attached viewer.
+func (s *Service) selectLaunchLocked(ctx context.Context, launch desktopLaunch) error {
+	cs := s.containers[launch.name]
+	if cs == nil || cs.launch == launch {
+		return nil
+	}
+	current, err := s.resolveDesktop(ctx, launch.name, "")
+	if err != nil || current != launch {
+		return ErrInternalEndpointMissing
+	}
+	for id, se := range s.sessions {
+		if se.container == launch.name {
+			s.closeLocked(id, "gateway")
+		}
+	}
+	if d := s.desktops[launch.name]; d != nil {
+		s.dropDesktopLocked(launch.name, d, "desktop-closed")
+	}
+	s.dropEngineLocked(launch.name)
+	return nil
 }
 
 // desktopProbeTimeout bounds the liveness check on a cached desktop page.
@@ -600,8 +601,9 @@ func (s *Service) supersedeContainerLocked(sandboxName string) {
 // openTabInSandboxLocked dials CDP and opens the sandbox's desktop page.
 // On NewTab failure the cached engine is evicted and redialed once. Caller
 // holds s.mu.
-func (s *Service) openTabInSandboxLocked(ctx context.Context, sandboxName, cdpAddr, novncAddr, targetURL string) (Page, error) {
-	cs, err := s.attachSandboxLocked(ctx, sandboxName, cdpAddr, novncAddr)
+func (s *Service) openTabInSandboxLocked(ctx context.Context, launch desktopLaunch, targetURL string) (Page, error) {
+	sandboxName := launch.name
+	cs, err := s.attachSandboxLocked(ctx, launch)
 	if err != nil {
 		return nil, err
 	}
@@ -612,7 +614,7 @@ func (s *Service) openTabInSandboxLocked(ctx context.Context, sandboxName, cdpAd
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
-		cs, err = s.attachSandboxLocked(ctx, sandboxName, cdpAddr, novncAddr)
+		cs, err = s.attachSandboxLocked(ctx, launch)
 		if err != nil {
 			return nil, err
 		}
@@ -629,16 +631,17 @@ func (s *Service) openTabInSandboxLocked(ctx context.Context, sandboxName, cdpAd
 // EnsureSandboxVNC starts /usr/local/bin/vnc-preview.sh inside the sandbox (over
 // SSH) when CDP/websockify are not yet reachable (idempotent).
 func (s *Service) EnsureSandboxVNC(ctx context.Context, sandboxName, sandboxIP string) error {
-	cdpAddr, novncAddr, err := s.resolvePreviewEndpoints(ctx, sandboxName, sandboxIP)
+	launch, err := s.resolveDesktop(ctx, sandboxName, sandboxIP)
 	if err != nil {
 		return err
 	}
-	return s.ensureVNC(ctx, sandboxName, cdpAddr, novncAddr)
+	return s.ensureVNC(ctx, launch)
 }
 
-func (s *Service) ensureVNC(ctx context.Context, sandboxName, cdpAddr, novncAddr string) error {
+func (s *Service) ensureVNC(ctx context.Context, launch desktopLaunch) error {
+	sandboxName := launch.name
 	checkReady := func() bool {
-		return s.readyProbe(ctx, cdpAddr, novncAddr)
+		return s.readyProbe(ctx, launch)
 	}
 	if checkReady() {
 		return nil
@@ -646,7 +649,7 @@ func (s *Service) ensureVNC(ctx context.Context, sandboxName, cdpAddr, novncAddr
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	if _, err := s.sbx.Exec(ctx, sandboxName, 90*time.Second, "/usr/local/bin/vnc-preview.sh"); err != nil {
+	if err := s.sbx.StartDesktop(ctx, sandboxName, launch.binding); err != nil {
 		log.Warn().Str("sandbox", sandboxName).Err(err).Msg("vnc-preview.sh exec failed; probing anyway")
 	}
 	deadline := time.Now().Add(45 * time.Second)
@@ -657,25 +660,25 @@ func (s *Service) ensureVNC(ctx context.Context, sandboxName, cdpAddr, novncAddr
 		if checkReady() {
 			return nil
 		}
-		time.Sleep(500 * time.Millisecond)
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(500 * time.Millisecond):
+		}
 	}
 	log.Warn().Str("sandbox", sandboxName).Msg("vnc-preview health check failed")
 	return fmt.Errorf("browser not started: sandbox %s VNC/CDP not ready (preview stack did not start; check /tmp/sandbox-vnc-*.log)", sandboxName)
 }
 
-func (s *Service) probeVNCReady(ctx context.Context, cdpAddr, novncAddr string) bool {
-	cdpAddr = preferIPAddr(ctx, cdpAddr)
-	novncAddr = preferIPAddr(ctx, novncAddr)
+func (s *Service) probeVNCReady(ctx context.Context, launch desktopLaunch) bool {
+	cdpAddr := preferIPAddr(ctx, launch.cdp)
 	cdpHost, cdpP := splitHostPort(cdpAddr)
 	if cdpHost == "" {
 		return false
 	}
-	novncHost, novncP := splitHostPort(novncAddr)
-	if novncHost == "" {
-		return false
-	}
-	d := net.Dialer{Timeout: 2 * time.Second}
-	conn, err := d.DialContext(ctx, "tcp", net.JoinHostPort(novncHost, strconv.Itoa(novncP)))
+	probe, cancel := context.WithTimeout(ctx, 2*time.Second)
+	defer cancel()
+	conn, err := s.sbx.OpenDesktop(probe, launch.name, launch.binding)
 	if err != nil {
 		return false
 	}
@@ -745,7 +748,8 @@ func (s *Service) probeTabCreate(ctx context.Context, host string, port int) boo
 }
 
 // attachSandboxLocked dials CDP on an existing sandbox (or reuses a cached engine).
-func (s *Service) attachSandboxLocked(ctx context.Context, name, cdpAddr, novncAddr string) (*containerState, error) {
+func (s *Service) attachSandboxLocked(ctx context.Context, launch desktopLaunch) (*containerState, error) {
+	name, cdpAddr := launch.name, launch.cdp
 	if cs, ok := s.containers[name]; ok && cs.engine != nil {
 		return cs, nil
 	}
@@ -758,7 +762,7 @@ func (s *Service) attachSandboxLocked(ctx context.Context, name, cdpAddr, novncA
 	if err != nil {
 		return nil, fmt.Errorf("connect sandbox cdp: %w", err)
 	}
-	cs := &containerState{novncAddr: preferIPAddr(ctx, novncAddr), engine: eng}
+	cs := &containerState{launch: launch, engine: eng}
 	s.containers[name] = cs
 	return cs, nil
 }
@@ -788,9 +792,13 @@ func (s *Service) SetMaxTabs(n int) error {
 
 // CloseSession tears down one session.
 func (s *Service) CloseSession(id string) {
+	s.endSession(id, "closed")
+}
+
+func (s *Service) endSession(id, reason string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.closeLocked(id, "closed")
+	s.closeLocked(id, reason)
 }
 
 func (s *Service) touch(id string) {
@@ -807,6 +815,7 @@ func (s *Service) closeLocked(id, reason string) {
 		return
 	}
 	sess.reason = reason
+	sess.cancel()
 	if d := s.desktops[sess.container]; d != nil && d.owner == sess {
 		d.owner = nil
 		d.lastSeen = s.reg.now()
@@ -814,7 +823,6 @@ func (s *Service) closeLocked(id, reason string) {
 	}
 	delete(s.sessions, id)
 	s.reg.remove(id)
-	close(sess.done)
 }
 
 // sweep detaches idle viewers, closes desktop pages past DesktopIdleTTL,

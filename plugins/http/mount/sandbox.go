@@ -24,7 +24,6 @@ type SandboxAccess struct {
 		SandboxDesktop
 		Manager() *gateway.Manager
 		ConnectionRecord(context.Context, uint, string) (*sandboxapi.ConnectionRecord, error)
-		EnsureRunning(context.Context, uint) (*gateway.Sandbox, bool, error)
 		TouchActivity(uint)
 	}
 	RequireSession         func(*gin.Context) bool

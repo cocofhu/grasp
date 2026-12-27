@@ -9,6 +9,8 @@ describe('vncReconnect', () => {
     expect(shouldAutoReconnect('')).toBe(true)
     expect(shouldAutoReconnect('superseded')).toBe(false)
     expect(shouldAutoReconnect('evicted')).toBe(false)
+    expect(shouldAutoReconnect('gateway')).toBe(false)
+    expect(shouldAutoReconnect('shutdown')).toBe(false)
   })
 
   it('backs off exponentially and caps at 30s', () => {

@@ -25,7 +25,7 @@ class MockWebSocket {
       if (MockWebSocket.holdServer) return
       const frame = MockWebSocket.failWith
         ? { type: 'error', message: MockWebSocket.failWith }
-        : { type: 'ready', url: MockWebSocket.readyUrl }
+        : { type: 'ready', url: MockWebSocket.readyUrl, viewer: 'test-view' }
       this.onmessage?.({ data: JSON.stringify(frame) })
     })
   }
@@ -44,7 +44,7 @@ class MockWebSocket {
   send(data: string) {
     this.sent.push(data)
   }
-  close() {}
+  close = vi.fn(() => { this.readyState = 3 })
 }
 
 const rfbMocks = vi.hoisted(() => {
@@ -127,7 +127,6 @@ const resizeObserverMocks = vi.hoisted(() => {
 const browserStatus = { mode: 'browser', shellReady: false, agentActive: false, holder: 'agent', apps: [] }
 const apiMocks = vi.hoisted(() => ({
   sandboxVncWsUrl: vi.fn(() => 'ws://localhost/sandbox-vnc/1/ws'),
-  sandboxAudioWsUrl: vi.fn((id: number) => `ws://localhost/sandbox-audio/${id}/ws`),
   sandboxDesktop: vi.fn(),
   setSandboxDesktopControl: vi.fn(),
 }))
@@ -139,7 +138,6 @@ vi.mock('../client', async () => {
     api: {
       ...actual.api,
       sandboxVncWsUrl: apiMocks.sandboxVncWsUrl,
-      sandboxAudioWsUrl: apiMocks.sandboxAudioWsUrl,
       sandboxDesktop: apiMocks.sandboxDesktop,
       setSandboxDesktopControl: apiMocks.setSandboxDesktopControl,
     },
@@ -375,12 +373,17 @@ describe('NovncPreviewPanel', () => {
       expect(btn.attributes('aria-pressed')).toBe('false')
       const before = MockWebSocket.instances.length
       await btn.trigger('click')
-      expect(apiMocks.sandboxAudioWsUrl).toHaveBeenCalledWith(1)
-      expect(MockWebSocket.instances.length).toBe(before + 1)
+      expect(MockWebSocket.instances.length).toBe(before)
+      const ws = MockWebSocket.instances[0]!
+      expect(JSON.parse(ws.sent.at(-1)!)).toEqual({ type: 'audio', viewer: 'test-view', id: 1, on: true })
+      ws.onmessage?.({ data: JSON.stringify({ type: 'audio', viewer: 'test-view', id: 1, on: true }) })
+      await nextTick()
       expect(wrapper.get('[data-testid="novnc-audio-toggle"]').attributes('aria-pressed')).toBe('true')
       expect(wrapper.find('[data-testid="novnc-audio-toggle"] svg[data-icon="volume"]').exists()).toBe(true)
       await wrapper.get('[data-testid="novnc-audio-toggle"]').trigger('click')
       expect(wrapper.get('[data-testid="novnc-audio-toggle"]').attributes('aria-pressed')).toBe('false')
+      expect(JSON.parse(ws.sent.at(-1)!)).toEqual({ type: 'audio', viewer: 'test-view', id: 1, on: false })
+      expect(ws.close).not.toHaveBeenCalled()
       expect(ctx.close).toHaveBeenCalled()
     } finally {
       wrapper.unmount()
@@ -388,7 +391,38 @@ describe('NovncPreviewPanel', () => {
     }
   })
 
+  it('ignores another viewer’s same-ID rejection but reports the current viewer’s audio error', async () => {
+    const close = vi.fn(() => Promise.resolve())
+    vi.stubGlobal('AudioContext', vi.fn(function () { return { close } }))
+    const wrapper = mountNovnc()
+    try {
+      await flushPromises()
+      const ws = MockWebSocket.instances[0]!
+      const button = wrapper.get('[data-testid="novnc-audio-toggle"]')
+      const reply = async (viewer: string, id: number, on: boolean) => {
+        ws.onmessage?.({ data: JSON.stringify({ type: 'audio', viewer, id, on }) })
+        await nextTick()
+      }
 
+      await button.trigger('click')
+      await reply('test-view', 1, true)
+      await reply('old-view', 1, false)
+      expect(close).not.toHaveBeenCalled()
+      expect(button.attributes('aria-pressed')).toBe('true')
+
+      await button.trigger('click')
+      await button.trigger('click')
+      await reply('old-view', 2, false)
+      expect(close).toHaveBeenCalledTimes(1)
+      await reply('test-view', 2, false)
+      expect(close).toHaveBeenCalledTimes(2)
+      expect(button.attributes('aria-pressed')).toBe('false')
+      expect(button.attributes('aria-label')).toContain('声音不可用')
+    } finally {
+      wrapper.unmount()
+      vi.unstubAllGlobals()
+    }
+  })
 
   it('sets aria-busy while connecting', async () => {
     const wrapper = mountNovnc()
@@ -1269,6 +1303,122 @@ describe('NovncPreviewPanel', () => {
     function serverClose(ws: MockWebSocket, reason: string) {
       ws.onmessage?.({ data: JSON.stringify({ type: 'closed', reason }) })
     }
+
+    const idleDesktop = { ...browserStatus, mode: 'desktop', shellReady: true }
+    const audio = '[data-testid="novnc-audio-toggle"]'
+
+    async function controlledScreen() {
+      const close = vi.fn(() => Promise.resolve())
+      vi.stubGlobal('AudioContext', vi.fn(function () { return { close } }))
+      apiMocks.sandboxDesktop.mockResolvedValue(idleDesktop)
+      const wrapper = mountNovnc({ computer: true })
+      await flushPromises()
+      await controlButton(wrapper).trigger('click')
+      await flushPromises()
+      expect(controlButton(wrapper).text()).toBe('交还')
+      await wrapper.get(audio).trigger('click')
+      const ws = MockWebSocket.instances[0]!
+      ws.onmessage?.({ data: JSON.stringify({ type: 'audio', viewer: 'test-view', id: 1, on: true }) })
+      await flushPromises()
+      expect(wrapper.get(audio).attributes('aria-pressed')).toBe('true')
+      return { wrapper, ws, close }
+    }
+
+    function expectSingleRelease(keepalive = false) {
+      const calls = apiMocks.setSandboxDesktopControl.mock.calls
+      expect(calls).toHaveLength(2)
+      expect(calls[0]).toEqual([1, 'user', expect.any(String), undefined])
+      expect(calls[1]).toEqual([1, 'agent', calls[0]![2], keepalive ? { keepalive: true } : undefined])
+    }
+
+    it.each(['gateway', 'shutdown', 'error'])('returns control and stops both media after %s', async (reason) => {
+      const { wrapper, ws, close } = await controlledScreen()
+      try {
+        if (reason === 'error') ws.onmessage?.({ data: JSON.stringify({ type: 'error', message: 'ended' }) })
+        else serverClose(ws, reason)
+        ws.onclose?.()
+        const polls = apiMocks.sandboxDesktop.mock.calls.length
+        await vi.advanceTimersByTimeAsync(31_000)
+        expectSingleRelease()
+        expect(apiMocks.sandboxDesktop).toHaveBeenCalledTimes(polls)
+        expect(MockWebSocket.instances).toHaveLength(1)
+        expect(ws.close).toHaveBeenCalled()
+        expect(close).toHaveBeenCalledTimes(1)
+        expect(wrapper.find(audio).exists()).toBe(false)
+        expect(wrapper.get('[data-testid="desktop-holder"]').text()).toBe(reason === 'error' ? '错误' : '已断开')
+        expect(wrapper.find('[data-testid="desktop-agent"]').exists()).toBe(false)
+        window.dispatchEvent(new Event('pagehide'))
+        window.dispatchEvent(Object.assign(new Event('pageshow'), { persisted: true }))
+        expect(MockWebSocket.instances).toHaveLength(1)
+        await wrapper.get('[data-testid="novnc-reconnect"]').trigger('click')
+        await flushPromises()
+        expect(MockWebSocket.instances).toHaveLength(2)
+        expect(wrapper.get(audio).attributes('aria-pressed')).toBe('false')
+        expect(controlButton(wrapper).text()).toBe('接管')
+      } finally {
+        wrapper.unmount()
+      }
+      expectSingleRelease()
+    })
+
+    it('closes both media on pagehide and restores a muted read-only session', async () => {
+      const { wrapper, ws, close } = await controlledScreen()
+      try {
+        window.dispatchEvent(Object.assign(new Event('pagehide'), { persisted: true }))
+        expect(ws.close).toHaveBeenCalledTimes(1)
+        expect(close).toHaveBeenCalledTimes(1)
+        await vi.advanceTimersByTimeAsync(31_000)
+        expectSingleRelease(true)
+        window.dispatchEvent(Object.assign(new Event('pageshow'), { persisted: true }))
+        await flushPromises()
+        ws.onmessage?.({ data: JSON.stringify({ type: 'error', message: 'late' }) })
+        ws.onclose?.()
+        expect(MockWebSocket.instances).toHaveLength(2)
+        expect(controlButton(wrapper).text()).toBe('接管')
+        expect(wrapper.get(audio).attributes('aria-pressed')).toBe('false')
+        expectSingleRelease(true)
+      } finally {
+        wrapper.unmount()
+      }
+    })
+
+    it('keeps media playing while an ordinary tab switch returns control', async () => {
+      const { wrapper, ws, close } = await controlledScreen()
+      try {
+        for (const state of ['hidden', 'visible'] as const) {
+          setVisibility(state)
+          document.dispatchEvent(new Event('visibilitychange'))
+        }
+        await vi.advanceTimersByTimeAsync(31_000)
+        expectSingleRelease()
+        expect(ws.close).not.toHaveBeenCalled()
+        expect(close).not.toHaveBeenCalled()
+        expect(wrapper.get(audio).attributes('aria-pressed')).toBe('true')
+      } finally {
+        wrapper.unmount()
+      }
+    })
+
+    it('ignores a pending takeover and never releases another client on re-entry', async () => {
+      apiMocks.sandboxDesktop.mockResolvedValue({ ...idleDesktop, holder: 'user' })
+      const wrapper = mountNovnc({ computer: true })
+      try {
+        await flushPromises()
+        let finish!: (status: typeof idleDesktop) => void
+        apiMocks.sandboxDesktop.mockReturnValueOnce(new Promise(resolve => { finish = resolve }))
+        await controlButton(wrapper).trigger('click')
+        serverClose(MockWebSocket.instances[0]!, 'gateway')
+        await nextTick()
+        await wrapper.get('[data-testid="novnc-reconnect"]').trigger('click')
+        await flushPromises()
+        finish(idleDesktop)
+        await vi.advanceTimersByTimeAsync(31_000)
+        expect(controlButton(wrapper).text()).toBe('接管')
+        expect(apiMocks.setSandboxDesktopControl).not.toHaveBeenCalled()
+      } finally {
+        wrapper.unmount()
+      }
+    })
 
     it('closed idle shows a localized reason and reconnects with a fresh socket', async () => {
       const wrapper = mountNovnc()

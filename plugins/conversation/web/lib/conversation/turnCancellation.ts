@@ -62,5 +62,5 @@ export function createTurnCancellation(
     pending.clear()
   }
 
-  return { request, acknowledge, reset }
+  return { request, acknowledge, reset, pending: (turnId: string) => pending.has(turnId) }
 }

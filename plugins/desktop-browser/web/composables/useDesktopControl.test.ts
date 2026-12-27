@@ -124,6 +124,33 @@ describe('useDesktopControl', () => {
     w.unmount()
   })
 
+  it('ignores late reports and uses a fresh client after re-entering the same sandbox', async () => {
+    let finish!: (value: typeof desktop) => void
+    setSandboxDesktopControl.mockReturnValueOnce(new Promise(resolve => { finish = resolve }))
+    const { w, control, api } = harness(3, true)
+    await flushPromises()
+    const old = setSandboxDesktopControl.mock.calls[0]![2]
+    api().pause()
+    api().resume()
+    await flushPromises()
+    finish({ ...desktop, holder: 'user' })
+    await flushPromises()
+    expect(control.value).toBe(false)
+    expect(api().userHolds.value).toBe(false)
+    expect(setSandboxDesktopControl.mock.calls).toEqual([
+      [3, 'user', old, undefined],
+      [3, 'agent', old, undefined],
+    ])
+    control.value = true
+    await nextTick()
+    const current = setSandboxDesktopControl.mock.calls[2]![2]
+    expect(current).not.toBe(old)
+    await vi.advanceTimersByTimeAsync(DESKTOP_HEARTBEAT_MS)
+    expect(setSandboxDesktopControl).toHaveBeenLastCalledWith(3, 'user', current, undefined)
+    w.unmount()
+    expect(setSandboxDesktopControl).toHaveBeenLastCalledWith(3, 'agent', current, { keepalive: true })
+  })
+
   it('keeps noVNC control on the browser image when the tab is hidden', async () => {
     sandboxDesktop.mockResolvedValueOnce({ mode: 'browser', shellReady: false, agentActive: false, holder: 'agent', apps: [] })
     const { w, control } = harness(8, true)

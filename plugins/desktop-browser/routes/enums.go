@@ -6,6 +6,7 @@ package routes
 type previewClientMessage string
 
 const (
+	previewClientMessageAudio          previewClientMessage = "audio"
 	previewClientMessageClipboard      previewClientMessage = "clipboard"
 	previewClientMessageClipboardWatch previewClientMessage = "clipboard-watch"
 	previewClientMessageClipboardReset previewClientMessage = "clipboard-reset"

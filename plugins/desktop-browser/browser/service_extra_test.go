@@ -3,8 +3,7 @@ package browser
 import (
 	"context"
 	"errors"
-	"fmt"
-	"strings"
+	"net"
 	"sync"
 	"testing"
 	"testing/synctest"
@@ -17,20 +16,21 @@ type fakeResolverSandbox struct {
 	err   error
 }
 
-func (d *fakeResolverSandbox) EndpointAddr(_ context.Context, _, key string) (string, error) {
-	if d.err != nil {
-		return "", d.err
+func (d *fakeResolverSandbox) Desktop(context.Context, string) (string, string, error) {
+	return d.addrs["cdp"], d.addrs["binding"], d.err
+}
+
+func (d *fakeResolverSandbox) OpenDesktop(ctx context.Context, _ string, binding string) (net.Conn, error) {
+	if binding == "" || binding != d.addrs["binding"] {
+		return nil, ErrInternalEndpointMissing
 	}
-	if addr, ok := d.addrs[key]; ok && strings.TrimSpace(addr) != "" {
-		return addr, nil
-	}
-	return "", fmt.Errorf("no %q endpoint", key)
+	return (&net.Dialer{}).DialContext(ctx, "tcp", d.addrs["stream"])
 }
 
 func newResolverService(addrs map[string]string) (*Service, *fakeResolverSandbox) {
 	d := &fakeResolverSandbox{addrs: addrs}
 	s := New(d, Config{MaxTabs: 4, MaxTabsPerContainer: 1})
-	s.readyProbe = func(context.Context, string, string) bool { return true }
+	s.readyProbe = func(context.Context, desktopLaunch) bool { return true }
 	s.dial = func(context.Context, string) (Engine, error) {
 		return &fakeEngine{name: "sandbox"}, nil
 	}
@@ -72,7 +72,7 @@ func TestEnsureSandboxVNCExecFailsStillProbes(t *testing.T) {
 	s, d, _ := newFakeService(Config{})
 	d.execErr = errors.New("exec failed")
 	calls := 0
-	s.readyProbe = func(context.Context, string, string) bool {
+	s.readyProbe = func(context.Context, desktopLaunch) bool {
 		calls++
 		return calls >= 3 // first Ensure check false, then after exec loop true
 	}
@@ -150,11 +150,11 @@ func TestStopDrainsDesktopWork(t *testing.T) {
 
 		// Stop during both the asynchronous tool callback and a viewer's probe.
 		entered := make(chan struct{}, 2)
-		s.SetReadyProbe(func(ctx context.Context, _, _ string) bool {
+		s.readyProbe = func(ctx context.Context, _ desktopLaunch) bool {
 			entered <- struct{}{}
 			<-ctx.Done()
 			return false
-		})
+		}
 		s.ShowPreviewOnDesktop("pending", 3080, "/")
 		result := make(chan error, 1)
 		go func() {
@@ -176,88 +176,31 @@ func TestStopDrainsDesktopWork(t *testing.T) {
 	})
 }
 
-func TestResolvePreviewEndpointsMissingNamedDoesNotDialLB(t *testing.T) {
-	s, _ := newResolverService(map[string]string{
-		"session": "203.0.113.9:8765",
-	})
-	cdp, novnc, err := s.resolvePreviewEndpoints(context.Background(), "sb", "203.0.113.9")
-	if !errors.Is(err, ErrInternalEndpointMissing) {
-		t.Fatalf("want ErrInternalEndpointMissing, got cdp=%q novnc=%q err=%v", cdp, novnc, err)
-	}
-	if strings.Contains(cdp, "203.0.113.9:9222") || strings.Contains(novnc, "203.0.113.9:6080") ||
-		cdp == "203.0.113.9:9222" || novnc == "203.0.113.9:6080" {
-		t.Fatalf("must not fall back to LB_IP:9222/6080: cdp=%q novnc=%q", cdp, novnc)
-	}
-	if _, err := s.OpenInSandbox(context.Background(), "sb", "203.0.113.9", "http://127.0.0.1:3000/"); !errors.Is(err, ErrInternalEndpointMissing) {
-		t.Fatalf("OpenInSandbox should fail closed, got %v", err)
-	}
-}
-
-func TestResolvePreviewEndpointsRejectsPublishSurface(t *testing.T) {
-	s, _ := newResolverService(map[string]string{
-		"cdp":   "203.0.113.9:9222",
-		"novnc": "203.0.113.9:6080",
-	})
-	cdp, novnc, err := s.resolvePreviewEndpoints(context.Background(), "sb", "203.0.113.9")
-	if !errors.Is(err, ErrInternalEndpointMissing) {
-		t.Fatalf("LB-published cdp/novnc must fail closed, got cdp=%q novnc=%q err=%v", cdp, novnc, err)
-	}
-}
-
-func TestResolvePreviewEndpointsUsesClusterDNS(t *testing.T) {
-	wantCDP := "sbx-m1.sandboxes.svc.cluster.local:9222"
-	wantVNC := "sbx-m1.sandboxes.svc.cluster.local:6080"
-	s, _ := newResolverService(map[string]string{
-		"cdp":   wantCDP,
-		"novnc": wantVNC,
-	})
-	cdp, novnc, err := s.resolvePreviewEndpoints(context.Background(), "sb", "203.0.113.9")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if cdp != wantCDP || novnc != wantVNC {
-		t.Fatalf("cdp=%q novnc=%q", cdp, novnc)
-	}
-}
-
-func TestAudioWebSocketURL(t *testing.T) {
-	s, _ := newResolverService(map[string]string{
-		"cdp":   "10.88.0.12:9222",
-		"novnc": "10.88.0.12:16080",
-	})
-	if u, err := s.AudioWebSocketURL(context.Background(), "sb", "10.1.2.3"); err != nil || u != "ws://10.88.0.12:16080/audio" {
-		t.Fatalf("url=%q err=%v", u, err)
-	}
-
-	bare, _ := newResolverService(map[string]string{"cdp": "10.88.0.12:9222", "novnc": "10.88.0.12"})
-	if u, err := bare.AudioWebSocketURL(context.Background(), "sb", "10.1.2.3"); !errors.Is(err, ErrInternalEndpointMissing) || u != "" {
-		t.Fatalf("bare host url=%q err=%v", u, err)
-	}
-
-	missing, _ := newResolverService(map[string]string{"session": "203.0.113.9:8765"})
-	if _, err := missing.AudioWebSocketURL(context.Background(), "sb", "203.0.113.9"); !errors.Is(err, ErrInternalEndpointMissing) {
-		t.Fatalf("missing novnc must fail closed, got %v", err)
-	}
-
-	for _, addr := range []string{"localhost", "localhost:0", "localhost:65536", "[::1]:abc"} {
-		invalid, _ := newResolverService(map[string]string{"cdp": addr, "novnc": "127.0.0.1:16080"})
-		if err := invalid.EnsureSandboxVNC(t.Context(), "sb", "10.1.2.3"); !errors.Is(err, ErrInternalEndpointMissing) {
-			t.Fatalf("invalid endpoint %q accepted: %v", addr, err)
+func TestResolveDesktopRejectsMissingOrPublishedEndpoints(t *testing.T) {
+	for _, addr := range []string{"", "203.0.113.9:9222", "localhost", "localhost:0", "localhost:65536", "[::1]:abc"} {
+		s, _ := newResolverService(map[string]string{"cdp": addr, "binding": "launch-a", "session": "203.0.113.9:8765", "novnc": "203.0.113.9:6080"})
+		got, err := s.resolveDesktop(t.Context(), "sb", "203.0.113.9")
+		if !errors.Is(err, ErrInternalEndpointMissing) || got != (desktopLaunch{}) {
+			t.Fatalf("published or invalid %q: %+v %v", addr, got, err)
+		}
+		if _, err := s.OpenInSandbox(t.Context(), "sb", "203.0.113.9", "http://127.0.0.1:3000/"); !errors.Is(err, ErrInternalEndpointMissing) {
+			t.Fatalf("OpenInSandbox should fail closed, got %v", err)
 		}
 	}
-
+	for _, addr := range []string{"10.88.0.12:16080", "10.88.0.12", ""} {
+		s, _ := newResolverService(map[string]string{"cdp": "10.88.0.12:9222", "novnc": addr})
+		if err := s.EnsureSandboxVNC(t.Context(), "sb", "10.1.2.3"); !errors.Is(err, ErrInternalEndpointMissing) {
+			t.Fatalf("unbound novnc %q accepted: %v", addr, err)
+		}
+	}
 }
 
-func TestResolvePreviewEndpointsUsesSessionHost(t *testing.T) {
-	s, _ := newResolverService(map[string]string{
-		"cdp":   "10.88.0.12:9222",
-		"novnc": "10.88.0.12:6080",
-	})
-	cdp, novnc, err := s.resolvePreviewEndpoints(context.Background(), "sb", "10.1.2.3")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if cdp != "10.88.0.12:9222" || novnc != "10.88.0.12:6080" {
-		t.Fatalf("cdp=%q novnc=%q", cdp, novnc)
+func TestResolveDesktopUsesInternalCDPAndBinding(t *testing.T) {
+	for _, cdp := range []string{"sbx-m1.sandboxes.svc.cluster.local:9222", "10.88.0.12:9222"} {
+		s, _ := newResolverService(map[string]string{"cdp": cdp, "binding": "test", "novnc": "203.0.113.9:6080"})
+		got, err := s.resolveDesktop(t.Context(), "sb", "203.0.113.9")
+		if err != nil || got != (desktopLaunch{name: "sb", cdp: cdp, binding: "test"}) {
+			t.Fatalf("launch=%+v err=%v", got, err)
+		}
 	}
 }

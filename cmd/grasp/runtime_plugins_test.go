@@ -539,9 +539,13 @@ func checkDesktopRoutes(t *testing.T, router http.Handler, h *handlers.Handlers)
 	if selected {
 		want = http.StatusUnauthorized
 	}
+	audio := httptest.NewRecorder()
+	router.ServeHTTP(audio, httptest.NewRequest(http.MethodGet, "/sandbox-audio/42/ws", nil))
+	if audio.Code != http.StatusNotFound {
+		t.Fatalf("unexpected standalone audio route: %d", audio.Code)
+	}
 	for _, route := range []struct{ method, path string }{
 		{http.MethodGet, "/sandbox-vnc/42/ws"},
-		{http.MethodGet, "/sandbox-audio/42/ws"},
 		{http.MethodGet, "/api/sandboxes/42/desktop"},
 		{http.MethodPut, "/api/sandboxes/42/desktop/control"},
 		{http.MethodGet, "/api/sandboxes/42/desktop/clipboard"},

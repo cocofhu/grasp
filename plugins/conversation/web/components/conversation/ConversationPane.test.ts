@@ -568,6 +568,30 @@ describe('ConversationPane', () => {
     }
   })
 
+  it('reports connection recovery without guessing the execution phase or hiding partial output', async () => {
+    turns.value = [{ ...turn('live', 'agent', ''), steps: [], streaming: true }]
+    phaseState.value = 'preparing'
+    linkState.value = 'reconnecting'
+    const wrapper = mountPane(pages, { AgentTimeline: false })
+    try {
+      await flushPromises()
+      expect(wrapper.text()).toContain('连接已断开，正在重连…')
+      expect(wrapper.text()).not.toContain('等待沙箱就绪…')
+      turns.value[0]!.steps.push({ kind: 'message', text: 'Hello' })
+      await flushPromises()
+      await vi.waitFor(() => expect(wrapper.text()).toContain('Hello'))
+      expect(wrapper.find('[data-testid="conversation-agent-activity"]').exists()).toBe(false)
+      linkState.value = 'open'
+      phaseState.value = 'running'
+      await flushPromises()
+      expect(wrapper.text()).toContain('Agent 正在处理')
+    } finally {
+      wrapper.unmount()
+      linkState.value = 'open'
+      phaseState.value = ''
+    }
+  })
+
   it('switches the preparation cue to processing when output arrives, even before the phase catches up', async () => {
     turns.value = [{ ...turn('live', 'agent', ''), steps: [], streaming: true }]
     phaseState.value = 'preparing'
