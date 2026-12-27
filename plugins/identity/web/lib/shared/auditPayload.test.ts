@@ -33,9 +33,9 @@ describe('prettyAuditPayload', () => {
 
 const event: AuditEvent = {
   id: '1', occurredAt: '', actor: 'system', callerKind: 'system', unattributable: false, action: 'mcp.call',
-  resource: 'mcp/write_artifact', sessionId: '',
-  resourceType: 'mcp', resourceId: 'write_artifact', outcome: 'fail', summary: 'stored summary',
-  payload: { mcpSummary: { action: 'write_artifact', detail: '计划.md', reason: 'disk full' } },
+  resource: 'mcp/register_artifact', sessionId: '',
+  resourceType: 'mcp', resourceId: 'register_artifact', outcome: 'fail', summary: 'stored summary',
+  payload: { mcpSummary: { action: 'register_artifact', detail: '计划.md', reason: 'disk full' } },
 }
 
 beforeAll(async () => {
@@ -48,9 +48,9 @@ afterEach(() => { i18n.global.locale.value = 'zh-CN' })
 describe('MCP audit summaries', () => {
   it('renders the same event in the current locale and preserves user wording', () => {
     i18n.global.locale.value = 'zh-CN'
-    expect(formatAuditSummary(event)).toBe('写入产物 计划.md 失败 · disk full')
+    expect(formatAuditSummary(event)).toBe('登记产物 计划.md 失败 · disk full')
     i18n.global.locale.value = 'en'
-    expect(formatAuditSummary(event)).toBe('write artifact 计划.md failed · disk full')
+    expect(formatAuditSummary(event)).toBe('register artifact 计划.md failed · disk full')
   })
 
   it('formats port and node outcomes independently of raw tool arguments', () => {

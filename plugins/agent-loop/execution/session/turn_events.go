@@ -111,7 +111,7 @@ func (s *Service) CurrentConversationTurn(ctx context.Context, sessionID string)
 	if session.Status != sessionstate.Running {
 		return attachments.Turn{}, errors.New("inactive session")
 	}
-	running, err := s.sessionSandboxRunning(session)
+	running, err := s.sessionSandboxRunning(ctx, session)
 	if err != nil {
 		return attachments.Turn{}, err
 	}

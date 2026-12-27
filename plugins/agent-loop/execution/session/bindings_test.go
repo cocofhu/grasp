@@ -15,7 +15,10 @@ import (
 
 type bindingResident struct{ sandboxrecord.Resident }
 
-func (r *bindingResident) Get(id uint) (*sandboxrecord.Resident, error) {
+func (r *bindingResident) GetContext(ctx context.Context, id uint) (*sandboxrecord.Resident, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	if id != r.ID {
 		return nil, errors.New("missing resident")
 	}

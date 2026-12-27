@@ -315,25 +315,17 @@
         "label": "读取产物",
         "desc": "打开会话中的产物。"
       },
-      "write_artifact": {
-        "label": "写入产物",
-        "desc": "在会话中创建或更新产物。"
+      "register_artifact": {
+        "label": "登记产物",
+        "desc": "登记当前聊天工作区内的文件，不发送消息。"
       },
       "list_artifacts": {
         "label": "列出产物",
         "desc": "查看本会话的产物列表。"
       },
-      "upload_image_artifact": {
-        "label": "上传图片",
-        "desc": "将图片保存为会话产物。"
-      },
       "send_file": {
         "label": "发送文件",
         "desc": "将文件发送到本会话。"
-      },
-      "upload_file_artifact": {
-        "label": "上传文件",
-        "desc": "将文件保存为会话产物。"
       },
       "send_artifact": {
         "label": "发送产物",

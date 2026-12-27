@@ -3,7 +3,6 @@ package artifact
 
 import (
 	"context"
-	_ "embed"
 	"errors"
 	"fmt"
 
@@ -17,9 +16,6 @@ import (
 	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/attachments"
 )
-
-//go:embed assets/artifact-upload
-var artifactUploadScript string
 
 // Project resolves the live conversation and sandbox for each file operation.
 type Project interface {
@@ -66,7 +62,7 @@ func Register(_ registry.Env, in Inputs) (Outputs, error) {
 		Downloads:  httpapi.Downloads{Files: service},
 		References: referenceAccess{ReferenceReader: m.Store, Files: service},
 		Provider: &attachments.Capabilities{
-			UploadScript: artifactUploadScript, Reads: ConversationReads(in.DB),
+			Reads:   ConversationReads(in.DB),
 			Service: service, Delivery: files,
 		},
 	}

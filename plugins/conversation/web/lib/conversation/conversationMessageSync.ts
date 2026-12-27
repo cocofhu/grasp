@@ -25,6 +25,19 @@ export function subscriptionHistory(initial: boolean, pending: Promise<unknown> 
 
 export const sendKey = (send: LocalSend) => send.serverId || send.localId
 
+// The subscription head advertises the producer's position, not the viewer's.
+// Only a delta for the current message can extend the latter. In-process ACP
+// events have neither field and use the session stream's own replay cursor.
+export function deltaPosition(live: ConversationTurn | null, frame: { userMsgId?: string; turnSeq?: number }) {
+  const { userMsgId, turnSeq } = frame
+  if (turnSeq === undefined && userMsgId === undefined) return live?.turnSeq ? 'skip' : 'apply'
+  if (!live || !userMsgId || live.turnId !== userMsgId) return 'skip'
+  if (turnSeq === undefined || !Number.isSafeInteger(turnSeq) || turnSeq < 1) return 'skip'
+  const last = live.turnSeq ?? 0
+  if (turnSeq <= last) return 'skip'
+  return turnSeq === last + 1 ? 'apply' : 'gap'
+}
+
 // Two tabs can submit identical prompts. Only a client ID or the server ID
 // in its receipt can establish which local submission owns a row.
 export function matchSend(sends: LocalSend[], item: Pick<ConversationQueueItem, 'id' | 'clientMessageId'>) {
@@ -45,8 +58,15 @@ function mergeUser(saved: ConversationTurn, local: ConversationTurn): Conversati
   }
 }
 
-function savedReplyFor(turns: ConversationTurn[], id: string) {
-  return turns.find(row => row.id.startsWith('a:') && (row.turnId ? row.turnId === id : row.id === `a:reply:${id}`))
+function replyOwner(row: ConversationTurn, previous?: ConversationTurn) {
+  if (!row.id.startsWith('a:')) return
+  if (row.turnId) return row.turnId
+  if (row.id.startsWith('a:reply:')) return row.id.slice('a:reply:'.length)
+  if (previous?.role === 'user') return previous.id.slice(2)
+}
+
+export function savedReplyFor(turns: ConversationTurn[], id: string) {
+  return turns.find(row => replyOwner(row) === id)
 }
 
 // Either HTTP or the socket can provide the identity after history has painted
@@ -112,6 +132,9 @@ export function receiptResolved(row: Conversation, key: string): boolean {
 function historyCoversLive(saved: ConversationTurn | undefined, live: ConversationTurn | undefined): boolean {
   if (!saved || saved.role !== 'agent') return false
   if (!live) return true
+  // A committed successful answer can differ from the transient narration.
+  // Stopped or failed turns may only store an outcome, so preserve their text.
+  if (live.turnSeq && saved.finalized && !saved.status && saved.turnId === live.turnId) return true
   const text = saved.text.trim()
   const shown = live.text.trim()
   // Only the same turn's finalized reply can fill in a missing prefix.
@@ -183,12 +206,24 @@ function mergeReply(live: ConversationTurn, saved: ConversationTurn): Conversati
 
 // Use saved order first, then the order of active and optimistic turns.
 // Replace a saved reply only with its own retained live stream.
-function mergeTranscript(saved: ConversationTurn[], visible: ConversationTurn[], retained: Set<string>): ConversationTurn[] {
+function mergeTranscript(saved: ConversationTurn[], visible: ConversationTurn[], retained: Set<string>, replies: Map<string, ConversationTurn>): ConversationTurn[] {
   const existing = new Map(visible.map(row => [row.id, row]))
   const merged: ConversationTurn[] = []
   const remaining = new Set(retained)
   for (let i = 0; i < saved.length; i++) {
     const row = saved[i]!
+    const owner = replyOwner(row, saved[i - 1])
+    if (owner && retained.has(owner)) {
+      const live = existing.get(`live:${owner}`)
+      if (live) {
+        if (remaining.delete(owner)) {
+          const user = existing.get(`u:${owner}`)
+          if (user) merged.push(user)
+        }
+        merged.push(mergeReply(live, row))
+        continue
+      }
+    }
     const key = row.id.slice(2)
     if (row.role !== 'user' || !remaining.delete(key)) {
       merged.push(row)
@@ -197,12 +232,7 @@ function mergeTranscript(saved: ConversationTurn[], visible: ConversationTurn[],
     const local = existing.get(row.id)
     merged.push(local ? mergeUser(row, local) : row)
     const live = existing.get(`live:${key}`)
-    if (!live) continue
-    const reply = saved[i + 1]
-    if (reply?.role === 'agent') {
-      merged.push(mergeReply(live, reply))
-      i++
-    } else merged.push(live)
+    if (live && !replies.has(key)) merged.push(live)
   }
   for (const row of visible) {
     if (row.role === 'user' && remaining.has(row.id.slice(2))) merged.push(row)
@@ -212,15 +242,16 @@ function mergeTranscript(saved: ConversationTurn[], visible: ConversationTurn[],
 }
 
 // The optimistic reply is a rendering aid, not evidence of execution. A saved
-// answer can retire it before the socket opens. Real streams keep their live
-// row through the last frame even if the server has persisted the answer.
+// answer can retire it before the socket opens. Numbered streams can also
+// settle from an explicit final answer while the socket is catching up.
 export function reconcileTranscript(saved: ConversationTurn[], visible: ConversationTurn[], sends: LocalSend[], active: string, confirmedActive: string) {
-  const replies = new Map<string, ConversationTurn | undefined>()
+  const replies = new Map<string, ConversationTurn>()
   const commands = new Set<string>()
   for (let i = 0; i < saved.length; i++) {
     const row = saved[i]!
     if (row.contextCommand) commands.add(row.id.slice(2))
-    if (row.role === 'user') replies.set(row.id.slice(2), saved[i + 1])
+    const owner = replyOwner(row, saved[i - 1])
+    if (owner) replies.set(owner, row)
   }
   const live = new Map(visible.filter(row => row.id.startsWith('live:')).map(row => [row.id.slice(5), row]))
   const current = live.get(active)
@@ -229,7 +260,8 @@ export function reconcileTranscript(saved: ConversationTurn[], visible: Conversa
     !current?.plan.length && !current?.error && !current?.status &&
     (!current?.files?.length || historyCoversLive(reply, current))
   const deliveryOnly = reply?.files?.length && !reply.text && !reply.finalized
-  const settled = commands.has(active) || (placeholder && reply?.role === 'agent' && !deliveryOnly)
+  const committed = current?.turnSeq && reply?.finalized && !reply.status && reply.turnId === active
+  const settled = commands.has(active) || !!committed || (placeholder && !!reply && !deliveryOnly)
   const retained = new Set<string>()
   if (active && !settled) retained.add(active)
   // A viewer may have joined mid-turn and have no local send of its own.
@@ -245,5 +277,5 @@ export function reconcileTranscript(saved: ConversationTurn[], visible: Conversa
     retained.add(id)
     return true
   })
-  return { turns: mergeTranscript(saved, visible, retained), pending, settled }
+  return { turns: mergeTranscript(saved, visible, retained, replies), pending, settled }
 }

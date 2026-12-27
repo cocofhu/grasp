@@ -14,7 +14,7 @@ import (
 
 var (
 	capsHistory = &grantsapi.AgentCapabilities{Tools: []string{"read_reference", "get_history"}}
-	capsFiles   = &grantsapi.AgentCapabilities{Tools: []string{"send_file", "upload_file_artifact", "send_artifact"}}
+	capsFiles   = &grantsapi.AgentCapabilities{Tools: []string{"send_file", "register_artifact", "send_artifact"}}
 	capsPlain   = &grantsapi.AgentCapabilities{}
 	capsClarify = &grantsapi.AgentCapabilities{Tools: []string{"ask_question", "ask_form", "pin_artifact"}}
 	capsPreview = &grantsapi.AgentCapabilities{Tools: []string{"set_preview"}}

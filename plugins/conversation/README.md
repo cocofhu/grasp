@@ -14,6 +14,10 @@
 
 普通聊天提交在用户消息、队列条目和回执同事务提交后返回 HTTP 202。同一业务域和会话内，使用原客户端消息号和相同内容重发会返回原消息 ID。等待期间只有队列展示输入，消息历史、引用和 Agent 上下文要到轮次开始才可见。撤销后保留回执，重发不会恢复已撤销的轮次。
 
+普通页和嵌入页共用[聊天订阅](web/lib/conversation/useConversationChat.ts)和[消息合并规则](web/lib/conversation/conversationMessageSync.ts)。发送时用 `clientMessageId` 关联回执，再用 `userMsgId` 对齐队列和历史。重新订阅当前会话时，`streamId` 和 `after` 指向已处理的会话事件。快照中的 `turnSeq` 是服务端进度，页面只在合入当前消息的连续增量后推进自己的轮次位置。Server 换代时保留这个位置和前文，遇到缺口就从已处理的位置重新订阅。刷新后的新页面从头接收活动轮次。带轮次 ID 的成功终态可替换临时回复，中途交付的附件无法单独证明回复已经完成。
+
+实时连接断开后，页面核对当前会话详情，在进度变化、回执待确认或重新连接时补读历史。已受理的请求不会因重连自动重发。离开会话会取消该页的订阅和定时检查。
+
 ## 可选依赖与工具
 
 队列通过 [Wakeups](queue/wake.go) 接收通知，通过 [DeltaStore](queue/deltas.go) 的 `queue.deltas` 能力按会话、轮次和原序号读取或暂存增量。SQL 事件日志仅记录这些增量的引用。[Inputs.Wakeups](plugin.go) 用 `cap:"queue.wakeups" optional:"true"` 声明可选依赖。若产品包括 [Redis](../redis/README.md)，生成器将其 `Outputs.Wakeups` 填入 `Inputs.Wakeups`。未编入时传 `nil`，队列仍可轮询。此时显式设置 `GRASP_REDIS_URL` 会使启动失败。

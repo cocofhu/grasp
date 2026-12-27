@@ -4,7 +4,7 @@ All notable public-release changes are documented here.
 
 ## Unreleased
 
-- E2B 全新安装可用 Compose 的 `replicas` 配置启动两个 Gateway。原生恢复丢失回执后，再次唤醒会核对原实例并取回私有连接凭据。模板的系统 SSH 服务停止后，Runner 会重新准备 SSH 所需目录。
+- 助手用 `register_artifact` 统一登记当前聊天工作区的文本、图片和其他文件。重试同一操作可取回原版本，超限或中断不会生成产物卡片。请同步更新 Runtime 和工具授权，改用文件路径与操作号。
 
 - Runner 通过独立的受限 HTTP(S) 入口调用本会话历史、产物与授权引用。Server 默认在 8094 监听，部署时通过 `GRASP_MCP_LISTEN` 和 `GRASP_MCP_ADVERTISE` 配置。沙箱无需访问网页和管理 API。
 
@@ -19,6 +19,8 @@ All notable public-release changes are documented here.
 - 对话中已发出的外部操作缺少结果时，系统会按原调用号核对。仍未知时，仅该对话暂停，保留后续消息及顺序。对话所有者可继续或取消这批消息，两种选择都不会重发原操作。
 
 - 停止回复只影响点击时选中的那一轮，保留后续消息和排队顺序。网页与 API 重试时沿用原轮次号和控制号。接入方需一起更新，停止请求必须提供 `turnId` 和 `controlId`。
+
+- 普通和嵌入聊天在 Server 接管同一轮回复时会保留前文，从已收到的位置继续显示。断线期间页面保留已有输出，提示正在重连，避免反复下载未变化的历史。两次发送相同内容仍分别显示。
 
 - 平台工具按对话轮次授权。Server 接管运行中的同一轮时可继续验证，完成或取消后立即失效。全新安装不再向 Agent 配置写入会话级平台令牌。
 
@@ -119,6 +121,8 @@ All notable public-release changes are documented here.
 - 多副本 Sandbox Gateway 巡检时会跳过正在启停的沙箱，避免阻塞其他沙箱的恢复与清理。直连控制面收到停机信号后会停止接收新请求，等待在途操作结束。
 
 - Kubernetes 和 E2B 支持多个 Gateway 副本共享资源管理状态。Docker 每个数据库只运行一个 Gateway。Gateway 统一使用 PostgreSQL。E2B 的恢复记录和连接凭据加密存入数据库，共享模式及 E2B 需要配置 Redis 和独立密钥。当前会话传输需要单副本 Gateway。
+
+- E2B 全新安装可用 Compose 的 `replicas` 配置启动两个 Gateway。原生恢复丢失回执后，再次唤醒会核对原实例并取回私有连接凭据。模板的系统 SSH 服务停止后，Runner 会重新准备 SSH 所需目录。
 
 - Docker 启动脚本、Compose 和 Kubernetes 示例默认运行一个 PostgreSQL 16 实例。Grasp 和 Gateway 使用独立的数据库和账号。两个服务均移除 SQLite 文件配置和驱动。
 

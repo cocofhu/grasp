@@ -48,12 +48,6 @@ func CheckDeclarations(t *testing.T, entries []toolapi.Tool) {
 		seen[tool.Name] = true
 		for _, language := range []i18n.Tag{i18n.ZH, i18n.EN} {
 			declaration := tool.Describe(language)
-			if tool.Name == "upload_image_artifact" {
-				if declaration != nil {
-					t.Fatal("the artifact-upload CLI operation is listed to Agents")
-				}
-				continue
-			}
 			if declaration["name"] != string(tool.Name) || declaration["description"] == "" || declaration["inputSchema"] == nil {
 				t.Fatalf("incomplete %s declaration for %q", language, tool.Name)
 			}
