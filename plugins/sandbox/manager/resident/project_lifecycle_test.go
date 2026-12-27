@@ -292,6 +292,7 @@ func TestProjectReadinessRetryDoesNotReplayArchive(t *testing.T) {
 		t.Fatal("last recovery point could be pruned")
 	}
 	saved := f.stop(t)
+	f.fg.RuntimeBinding = "restored-launch"
 	f.sbx.conversationBridgeReady = func(context.Context, *gateway.Sandbox) error { return errors.New("still starting") }
 	if err := f.sbx.Wake(ctx, saved.SandboxID); err == nil {
 		t.Fatal("reported a ready bridge after failure")
@@ -310,11 +311,11 @@ func TestProjectReadinessRetryDoesNotReplayArchive(t *testing.T) {
 	if restored := f.exec.restoredArchives(); len(restored) != 1 {
 		t.Fatal("re-extracted archive over newer changes")
 	}
-	if address, err := f.sbx.mgr.EndpointAddr(ctx, live.Name, "ide"); err != nil || address == "" {
-		t.Fatal("restored guest missing IDE endpoint")
+	if dial, _, err := f.sbx.IDEUpstream(ctx, saved.SandboxID, live.ProjectOwner); err != nil || dial == nil {
+		t.Fatal("restored guest missing IDE", err)
 	}
 	f.fg.SetStatus(live.Name, "")
-	if _, err := f.sbx.mgr.EndpointAddr(ctx, live.Name, "ide"); err == nil {
+	if _, _, err := f.sbx.IDEUpstream(ctx, saved.SandboxID, live.ProjectOwner); err == nil {
 		t.Fatal("offered stale IDE after guest vanished")
 	}
 }

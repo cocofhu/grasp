@@ -134,8 +134,20 @@ func runtimeTestServer(t *testing.T, backend string) (*GatewayClient, *atomic.In
 	}))
 	t.Cleanup(target.Close)
 	targets := map[int]string{}
-	for _, port := range []int{8765, 8744, 9222, 6080, 5173} {
+	for _, port := range []int{8765, 9222, 5173} {
 		targets[port] = strings.TrimPrefix(target.URL, "http://")
+	}
+	// Separate upstreams so routing IDE and desktop to each other's echo
+	// server cannot pass the HTTP and WebSocket payload checks.
+	for port, service := range map[int]string{8744: "ide", 6080: "desktop"} {
+		upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.Host != service+".invalid" {
+				t.Errorf("%s reached the %s service", r.Host, service)
+			}
+			target.Config.Handler.ServeHTTP(w, r)
+		}))
+		t.Cleanup(upstream.Close)
+		targets[port] = upstream.Listener.Addr().String()
 	}
 	g, _, channels := transportFixture(t, backend, targets)
 	return g, channels, keyLeaked
@@ -156,21 +168,23 @@ func runtimeSandbox(t *testing.T, ctx context.Context, g *GatewayClient) *GWSand
 func checkRuntimeHTTPAndWS(t *testing.T, ctx context.Context, g *GatewayClient, sb *GWSandbox, httpClient *http.Client) {
 	t.Helper()
 	payload := bytes.Repeat([]byte{0, 1, 2, 255}, 40_000)
-	if sb.Endpoint("novnc") != "" {
-		t.Fatal("unexpected desktop listener")
+	mgr := NewManager(g, ManagerOptions{InstallationID: testInstallationID})
+	handle, err := mgr.sandboxFromGW(sb)
+	if err != nil || handle.IDE == nil || sb.Endpoint("ide") != "" || sb.Endpoint("novnc") != "" {
+		t.Fatal("expected IDE and desktop streams without adapters", err, sb.Endpoints)
 	}
 	for _, key := range []string{"session", "ide", "desktop"} {
 		addr := sb.Endpoint(key)
-		dialer := websocket.DefaultDialer
-		client := httpClient
-		if key == "desktop" {
-			addr = "desktop.invalid"
+		client, dialer := httpClient, websocket.DefaultDialer
+		if key != "session" {
+			addr = key + ".invalid"
 			dial := func(ctx context.Context, _, _ string) (net.Conn, error) {
-				return (&Manager{gw: g}).OpenDesktop(ctx, sb.ID, sb.RuntimeBinding)
+				if key == "ide" {
+					return handle.IDE(ctx)
+				}
+				return mgr.OpenDesktop(ctx, sb.ID, sb.RuntimeBinding)
 			}
-			tr := &http.Transport{DialContext: dial}
-			defer tr.CloseIdleConnections()
-			client = &http.Client{Transport: tr, Timeout: 5 * time.Second}
+			client = &http.Client{Timeout: httpClient.Timeout, Transport: &http.Transport{DialContext: dial, DisableKeepAlives: true}}
 			dialer = &websocket.Dialer{NetDialContext: dial}
 		} else if !strings.HasPrefix(addr, "127.0.0.1:") || addr == "192.0.2.200:40000" {
 			t.Fatalf("not adapted: %s", addr)

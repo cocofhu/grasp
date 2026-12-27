@@ -475,12 +475,15 @@ func (s *Sandbox) DialSSH(ctx context.Context) (*SSHForward, error) {
 }
 
 // openTerminal starts an interactive login shell with a PTY over SSH.
-// Non-empty argv is validated via newSafeCmd before Session.Start.
-func (c sshCreds) openTerminal(ctx context.Context, argv []string) (*SSHTerminal, error) {
+func (c sshCreds) openTerminal(ctx context.Context) (*SSHTerminal, error) {
 	cli, err := c.dial(ctx)
 	if err != nil {
 		return nil, err
 	}
+	// The SSH handshake is complete, but PTY or shell negotiation can
+	// still block until the browser cancels or the launch retires.
+	stop := context.AfterFunc(ctx, func() { _ = cli.Close() })
+	defer stop()
 	sess, err := cli.NewSession()
 	if err != nil {
 		_ = cli.Close()
@@ -506,26 +509,13 @@ func (c sshCreds) openTerminal(ctx context.Context, argv []string) (*SSHTerminal
 	}
 	sess.Stderr = nil // merged into the PTY stdout
 	t := &SSHTerminal{client: cli, sess: sess, stdin: stdin, stdout: stdout}
-	if len(argv) > 0 {
-		cmd, err := newSafeCmd(argv...)
-		if err != nil {
-			_ = t.Close()
-			return nil, fmt.Errorf("start shell: %w", err)
-		}
-		command, err := cmd.render()
-		if err != nil {
-			_ = t.Close()
-			return nil, fmt.Errorf("start shell: %w", err)
-		}
-		if err := sess.Start(command); err != nil {
-			_ = t.Close()
-			return nil, fmt.Errorf("start shell: %w", err)
-		}
-	} else {
-		if err := sess.Shell(); err != nil {
-			_ = t.Close()
-			return nil, fmt.Errorf("start shell: %w", err)
-		}
+	if err := sess.Shell(); err != nil {
+		_ = t.Close()
+		return nil, fmt.Errorf("start shell: %w", err)
+	}
+	if !stop() {
+		_ = t.Close()
+		return nil, ctx.Err()
 	}
 	return t, nil
 }

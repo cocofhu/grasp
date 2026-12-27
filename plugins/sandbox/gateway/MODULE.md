@@ -32,7 +32,9 @@ the current attempt can publish. Retries preserve later edits.
 
 [Spec.ForProject, OpenChat and CloseChat](project_chat.go) separate guest lifecycle from chat configuration. [Chat scope](acp/chat_scope.go) carries the chat ID and binding generation. The [configuration entry point](config_home.go) supplies the host base directory. The [builder](confighome/builder.go) stages user files and authorized MCP transports for the selected provider. [Configuration packaging](config_home_tar.go) archives the tree for the same bootstrap batch as Git and Runtime.
 
-[Command execution](ssh.go), file transfers, the terminal and leased SSH forwards open [individual streams](runtime_stream.go) on demand. A saved pool-qualified ID selects the Gateway client. The launch binding scopes the stream and the SSH host key pin across Runner reconnects. A replacement launch or pool shutdown closes pending and active connections. Cancelling the dial context after authentication leaves the connection under the caller's control.
+The editor dialer captures the authorized launch. Login, HTTP and WebSocket requests each open a new IDE stream. Editor support comes from an online, bound Runner. The built-in terminal opens a Terminal stream after the project ownership and recovery checks. The Runner dispatches it to a dedicated OpenSSH child. Neither service accepts a host or port.
+
+[Command execution](ssh.go), file transfers and leased SSH forwards open [individual streams](runtime_stream.go) on demand. A saved pool-qualified ID selects the Gateway client. The launch binding scopes the stream and the SSH host key pin across Runner reconnects. A replacement launch or pool shutdown closes pending and active connections. Cancelling the dial context after authentication leaves the connection under the caller's control.
 
 Command execution uses SSH by default. An optional executor handles rendered commands and streams for a single manager or a standalone sandbox. Interactive SSH authentication stays on the SSH connection and never passes credentials to the executor.
 
@@ -53,6 +55,8 @@ Command execution uses SSH by default. An optional executor handles rendered com
 <!-- END GENERATED: allowed dependencies -->
 
 ## Invariants
+
+[Delivery checks](acp/turn_delivery.go) use the original operation, Chat, Worker generation and numbered completion. The active owner checks its claim before each ACK. A receipt-only observation can return a prior release or request the same ACK again. It carries no prompt or provider credentials.
 
 A shared guest is provisioned without provider credentials. Turns, cancellation, model settings and event recovery target the selected chat. The gateway rejects unbound requests in project mode. The [private start headers](acp/platform.go) carry the turn grant only to the Runner. Agent files, preparation and observation requests omit it. The signed preparation body includes public schemas for discovery before the first prompt. The Agent runs only `grasp-runner mcp --stdio` for platform tools. The Runner associates each incoming request with the issuing Worker and running operation before forwarding it. A late reply cannot be delivered under another turn.
 

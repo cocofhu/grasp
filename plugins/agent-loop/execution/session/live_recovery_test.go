@@ -149,6 +149,9 @@ func TestFirstDispatchReattachesAfterUnconfirmedCancellation(t *testing.T) {
 				return
 			}
 			switch msg["op"] {
+			case link.TurnAck:
+				msg["op"] = link.TurnReleased
+				_ = c.WriteJSON(msg)
 			case "connect", "restart_agent":
 				_ = c.WriteJSON(map[string]any{"op": "connected", "connectId": msg["connectId"], "sessionId": "native", "resumed": false})
 			case link.TurnStart:
@@ -321,7 +324,7 @@ func TestReattachRetainsQuestionsAndForms(t *testing.T) {
 			map[string]any{"op": "event", "opId": id, "data": map[string]any{"type": "prompt_done", "stopReason": "end_turn"}},
 		}
 		_ = conn.WriteJSON(sandboxtest.TurnSnapshot(r, sandboxtest.TurnEvents(events...)))
-		_, _, _ = conn.ReadMessage()
+		sandboxtest.ReleaseTurn(t, conn, r)
 	}))
 	defer bridge.Close()
 	s, _, _, _, _ := newConversationFixtureWithHost(t, bridge.Listener.Addr().(*net.TCPAddr).Port, 3)

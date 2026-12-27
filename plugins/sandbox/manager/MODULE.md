@@ -44,6 +44,8 @@ Closing a chat during snapshot suspension records its old binding ID on the sand
 
 ## Invariants
 
+[ConfirmTurn](resident/session_bridge.go) uses the idle stream of the same chat activation or checks the committed receipt through the authorized binding. A failed exchange can detach its own client only. It never wakes a guest, prepares a new Worker or requests another inference.
+
 The server checks the live project worktrees before starting a save and repeats the check after a file archive completes. A failed check keeps the guest running so the user can correct the checkout.
 
 File release requires the bound Gateway to advertise `guardedFileStop`. The controller checks this capability before requesting a ticket. Recovery may finish a recorded release intent. Observing an exited guest during resume only updates its state. A stopped container can still hold the only usable copy of its workspace.

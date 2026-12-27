@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"time"
 
@@ -216,8 +217,12 @@ func settleReply(tx *gorm.DB, reply conversationschema.ConversationMessage, fail
 		}
 	}
 	if tools.ID != "" || reply.Content != "" || len(reply.Events) > 0 || failed || len(reply.Files) > 0 {
-		if err := tx.Create(&reply).Error; err != nil {
-			return false, err
+		insert := tx.Create(&reply)
+		if insert.Error != nil {
+			return false, insert.Error
+		}
+		if insert.RowsAffected != 1 {
+			return false, errors.New("assistant reply was not inserted")
 		}
 	}
 	return false, nil
@@ -266,4 +271,21 @@ func (s *Records) SaveTurnResult(sessionID, turnID string, started time.Time, ou
 		return tx.Model(&conversationschema.Conversation{}).Where("id = ?", sessionID).
 			Updates(map[string]any{"last_active_at": &now, "history_revision": gorm.Expr("history_revision + 1")}).Error
 	})
+}
+
+// FinalReply reads the immutable receipt committed by SaveTurnResult. Neither
+// the user admission nor an assistant placeholder is evidence of delivery.
+// Always read outside the caller's transaction, including on a lost commit.
+func (s *Records) FinalReply(ctx context.Context, sessionID, turnID string) (string, []json.RawMessage, error) {
+	ctx = database.WithTx(ctx, nil)
+	var reply conversationschema.ConversationMessage
+	err := s.db.For(ctx).WithContext(ctx).Select("id", "events").
+		Where("session_id = ? AND id = ? AND turn_id = ? AND role = ?", sessionID, "reply:"+turnID, turnID, messageapi.ConversationMessageRoleAssistant).
+		Where("status IN ?", []messageapi.ConversationMessageStatus{
+			messageapi.ConversationMessageStatusOK, messageapi.ConversationMessageStatusStopped, messageapi.ConversationMessageStatusFailed,
+		}).Take(&reply).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return "", nil, nil
+	}
+	return reply.ID, reply.Events, err
 }

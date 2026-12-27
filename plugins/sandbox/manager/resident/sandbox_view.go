@@ -53,22 +53,7 @@ func (s *Service) ChatModelSettings(ctx context.Context, id uint) (gateway.ChatM
 	return gateway.GetChatModelSettings(ctx, host, port, password)
 }
 
-// IDEUpstream uses the adapter returned by the current attach or restore.
-func (s *Service) IDEUpstream(ctx context.Context, id uint) (string, error) {
-	if s.mgr == nil || s.mgr.Gateway() == nil {
-		return "", errors.New("gateway unavailable")
-	}
-	sb, _, err := s.EnsureRunning(ctx, id)
-	if err != nil {
-		return "", err
-	}
-	if sb.IDEAddress == "" {
-		return "", errors.New("sandbox has no IDE endpoint")
-	}
-	return sb.IDEAddress, nil
-}
-
-// resumeForAccess restores the project for an explicit terminal or preview request.
+// resumeForAccess restores the project for an explicit access by name.
 func (s *Service) resumeForAccess(ctx context.Context, row *sandboxrecord.Resident) error {
 	if s.mgr == nil || row.Name == "" {
 		return nil

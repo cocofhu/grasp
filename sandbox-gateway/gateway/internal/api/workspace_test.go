@@ -90,6 +90,10 @@ func TestProjectColdStartRequiresWriterConfirmation(t *testing.T) {
 	control(p.c, launch, root, revision, "", http.StatusConflict)
 	p.workspaceStream(t, first, link.SSH, true)
 	p.workspaceStream(t, first, link.Session, false)
+	for _, kind := range []link.Service{link.IDE, link.Terminal} {
+		p.workspaceStream(t, launch, kind, false)
+		p.workspaceStream(t, first, kind, false)
+	}
 	second := control(p.c, launch, root, p.workspaceRevision(t), "", http.StatusOK)
 	p.workspaceStream(t, first, link.SSH, false)
 	p.workspaceStream(t, second, link.SSH, true)
@@ -107,6 +111,11 @@ func TestProjectColdStartRequiresWriterConfirmation(t *testing.T) {
 	control(p.a, launch, root, "", second, http.StatusConflict)
 	p.workspaceStream(t, second, link.SSH, false)
 	p.workspaceStream(t, launch, link.Session, true)
+	for _, kind := range []link.Service{link.IDE, link.Terminal} {
+		p.workspaceStream(t, old, kind, false)
+		p.workspaceStream(t, second, kind, false)
+		p.workspaceStream(t, launch, kind, true)
+	}
 	p.online(t, true)
 	if err := p.a.svc.Stop(ctx, id, 1); err != nil {
 		t.Fatal(err)

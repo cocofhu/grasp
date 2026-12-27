@@ -89,9 +89,9 @@ func checkTraffic(t *testing.T, ctx context.Context, g *gateway.GatewayClient, p
 	if err != nil || status != "running" || sb.RuntimeOffline {
 		t.Fatal("Runner not ready", status, err)
 	}
-	if len(sb.Endpoints) != 3 || sb.Endpoint("session") == "" || sb.Endpoint("ide") == "" || sb.Endpoint("cdp") == "" ||
-		sb.Endpoint("ssh") != "" || sb.Endpoint("novnc") != "" {
-		t.Fatalf("expected only session, IDE and CDP adapters, got %v", sb.Endpoints)
+	if len(sb.Endpoints) != 2 || sb.Endpoint("session") == "" || sb.Endpoint("cdp") == "" ||
+		sb.Endpoint("ssh") != "" || sb.Endpoint("ide") != "" || sb.Endpoint("novnc") != "" {
+		t.Fatalf("expected only session and CDP adapters, got %v", sb.Endpoints)
 	}
 	m := gateway.NewManager(g, gateway.ManagerOptions{InstallationID: "registration-test", DataPlanePassword: func(string) string { return "synthetic" }})
 	handle, err := m.Attach(ctx, id)

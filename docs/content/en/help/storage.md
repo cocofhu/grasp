@@ -15,6 +15,10 @@ For multiple Servers, share the installation database and set the same `GRASP_RE
 
 After a Gateway change, the Server resumes from the last confirmed position on the original Worker and continues delivery over WebSocket. Without Redis, only the original Server process retains the active output. If a configured Redis becomes unreachable or a fragment is missing, replay stops before the gap. Avoid resubmitting the prompt. Completed replies remain available in chat history.
 
+You can close every chat tab while a reply is in progress. The message ID confirms that the Server accepted your request. The Server acknowledges delivery to the Worker only after the final reply commits. If the acknowledgement is lost, another Server can read the same receipt. The answer and usage are recorded once. A queue paused for review of an external action still needs the owner's decision.
+
+The original Worker keeps unconfirmed output in memory across network reconnects. Process exit or sandbox replacement loses that copy. A new Worker cannot establish the outcome of the previous operation. Check chat history before taking further action to avoid running tools twice.
+
 ## Database {#database}
 
 | Driver | When to use | Settings |

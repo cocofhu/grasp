@@ -48,12 +48,15 @@ Restrict access to Server and trusted peer Gateways. For HTTPS, terminate TLS at
 The certificate must match the URL hostname. Set `ca_file` to a PEM bundle
 to replace system roots for that pool only. This trust configuration is
 independent of Runner registration trust.
-The Server opens an SSH stream on demand using the saved pool, instance
-and current launch binding. The Gateway routes the stream to the replica
-that holds the Runner connection. Only the public SSH plugin needs an
-SSH listener on the Server. HTTP and WebSocket clients still use
-process-local loopback listeners. Use a dedicated Server
-network namespace. Do not share it with untrusted workloads. Applications
+The Server opens SSH, IDE, Terminal and Desktop streams on demand using
+the saved pool, instance and current launch binding. The Gateway routes
+each stream to the replica holding the Runner connection. Editor sign-in,
+HTTP requests and WebSocket upgrades use the IDE service exclusively.
+The Runner opens code-server on a private Unix socket. Only the public
+SSH plugin needs an SSH listener on the Server. Desktop video and audio
+use separate Desktop streams. Only Session and CDP have fixed process-local
+loopback listeners. Application previews add a listener per requested port.
+Use a dedicated Server network namespace. Do not share it with untrusted workloads. Applications
 can still bind their own ports inside the sandbox.
 
 ## Coordinating Server and Gateway upgrades
@@ -450,8 +453,11 @@ in Grasp. The sandbox uses the existing OpenSSH policy in inetd mode.
 After a Runner disconnect, reconnect with the same sandbox username. The
 Server verifies access again and obtains a new workspace lease. Revoking
 the user key or losing the lease closes that connection and releases its
-stream. The built-in terminal and file operations use separate SSH streams
-even when the public plugin is omitted.
+stream. The built-in terminal checks project ownership and requests a
+Terminal stream for each PTY. It uses SSH authentication and window changes
+inside that stream. File operations use the SSH service. Both work without
+the public plugin. Reopen the editor and terminal in the same sandbox
+after a disconnect. A new shell starts in the existing workspace.
 Keep the standard code-server password and project API authentication enabled.
 
 For the Gateway, supply the following environment variables through the
@@ -546,12 +552,23 @@ receipt and the live stream, including tool events and `prompt_done`.
 Gateway forwards the stream unchanged. Server stores temporary output using
 `GRASP_REDIS_URL` independently of Gateway route ownership.
 
+A continuous cursor and `turn/accepted` establish progress and admission.
+Only a committed assistant reply authorizes `turn/ack`. The original Worker
+retains the numbered output in memory and sends `turn/confirm` until it
+receives that ACK. A lost connection ends its reminder loop. A Server
+reopens the signed Turn observation with `final=1` and `after` set to the
+original `prompt_done` position. This exchange carries no prompt, tool
+authorization or event log. The Worker requests confirmation again or
+returns `turn/released` with the saved reply ID if the ACK already arrived.
+Gateway applies the same connection ownership checks to delivery as to
+other Turn commands. Server and Runtime must use the same protocol.
+
 When another replica takes ownership, a new request through the old replica
 can still reach the new holder. Open Session and Turn streams stay bound
 to their original connection. The holder checks ownership at the WebSocket
 upgrade and before delivering each client command, even before the next
 lease renewal. This includes both Turn start and observation. A stale stream
-cannot start, cancel or steer a turn. Reattach to a running turn on the same
+cannot start, cancel, steer or acknowledge a turn. Reattach to a running turn on the same
 Worker using its original operation ID. A Session open ID identifies only
 the transport request.
 
@@ -589,7 +606,11 @@ re-registration, session replies and activity. The SSH case switches the
 Runner and the control entry between two Gateways. A compiled Server and
 an SSH client write and read a marker across reconnects, then check that
 revoking one user key releases its lease and leaves a neighboring stream
-usable. The daemon runs a test-only inetd SSH peer inside its private root.
+usable. The interactive case opens two editors and PTYs in separate roots.
+The test writes distinct markers, checks sizes of 52 by 142 and 53 by 143,
+then breaks each WSS in turn. It checks the surviving peer, reconnects
+through the opposite replica and verifies that no streams remain on close.
+Each daemon uses a test editor and an inetd SSH peer inside its private root.
 
 The automated suites include
 credential rejection, service dispatch, half-close, cancellation, cold

@@ -41,9 +41,9 @@ type SandboxCommands interface {
 
 // SandboxConnections opens and resolves sandbox data-plane connections.
 type SandboxConnections interface {
-	IDEUpstream(ctx context.Context, id uint) (string, error)
+	IDEUpstream(ctx context.Context, id uint, owner string) (gateway.IDEDialer, string, error)
 	Manager() *gateway.Manager
-	OpenTerminal(ctx context.Context, id uint) (*gateway.SSHTerminal, error)
+	OpenTerminal(ctx context.Context, id uint, owner string) (*gateway.SSHTerminal, error)
 }
 
 // SandboxLogs reads live and archived sandbox logs.

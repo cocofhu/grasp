@@ -161,7 +161,7 @@ func assertNamedService(t *testing.T, addr string, want link.Target) {
 
 func openTestSSH(t *testing.T, g *GatewayClient, sb *GWSandbox) net.Conn {
 	t.Helper()
-	if sb.Endpoint("ssh") != "" || sb.Endpoint("novnc") != "" || len(sb.Endpoints) != 3 {
+	if sb.Endpoint("ssh") != "" || sb.Endpoint("ide") != "" || sb.Endpoint("novnc") != "" || len(sb.Endpoints) != 2 {
 		t.Fatalf("unexpected local endpoints %v", sb.Endpoints)
 	}
 	c, err := g.openRuntime(t.Context(), sb.ID, sb.RuntimeBinding, link.Target{Service: link.SSH})
@@ -216,8 +216,15 @@ func TestRuntimeDataRequiresPoolControl(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for key, kind := range map[string]link.Service{"session": link.Session, "ide": link.IDE, "cdp": link.Browser} {
+	for key, kind := range map[string]link.Service{"session": link.Session, "cdp": link.Browser} {
 		assertNamedService(t, sb.Endpoint(key), link.Target{Service: kind})
+	}
+	for _, service := range []link.Service{link.IDE, link.Terminal} {
+		c, err := g.openRuntime(t.Context(), id, sb.RuntimeBinding, link.Target{Service: service})
+		if err != nil {
+			t.Fatal(err)
+		}
+		assertServiceReply(t, c, link.Target{Service: service})
 	}
 	assertServiceReply(t, openTestSSH(t, g, sb), link.Target{Service: link.SSH})
 	cdp, binding, err := m.Desktop(t.Context(), id)

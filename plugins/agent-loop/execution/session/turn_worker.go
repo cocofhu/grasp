@@ -104,6 +104,9 @@ func conversationSandboxSessionError(row *conversationapi.Session) error {
 // message, prepare the sandbox and model, build the prompt, call the Agent and
 // save the result. The bool reports a turn stopped by its context.
 func (c *conversationChat) execute(ctx context.Context, q *conversationTurn) (bool, error) {
+	if q.ConfirmOnly {
+		return false, c.confirmResult(ctx, q)
+	}
 	if q.PendingResult != nil {
 		err := c.commitResult(ctx, q, q.ResumeStartedAt, *q.PendingResult)
 		return ctx.Err() != nil, err
@@ -210,7 +213,7 @@ func (c *conversationChat) saveResult(ctx context.Context, q *conversationTurn, 
 func (c *conversationChat) commitResult(ctx context.Context, q *conversationTurn, started time.Time, result conversationturn.TurnResult) error {
 	result.Claim = q.Claim
 	checkpointed := q.PendingResult != nil
-	return c.retryTurnStore(ctx, q, func() error {
+	err := c.retryTurnStore(ctx, q, func() error {
 		err := c.svc.SaveTurnResult(c.id, q.ID, started, result, c.svc.deliveredTurnFiles)
 		if err == nil || retiredWorker(err) || checkpointed || ctx.Err() != nil {
 			return err
@@ -224,6 +227,10 @@ func (c *conversationChat) commitResult(ctx context.Context, q *conversationTurn
 		checkpointed = true
 		return err
 	})
+	if err != nil || q.WorkerGeneration == "" || gateway.FinalPosition(q.ID, result.Events) == 0 {
+		return err
+	}
+	return c.confirmResult(ctx, q)
 }
 
 func (c *conversationChat) settleLostTurn(ctx context.Context, q *conversationTurn) error {

@@ -19,7 +19,7 @@ func TestSSHUsesStoredPoolAndLaunch(t *testing.T) {
 	other := offlinePool(t)
 	other.pools[pool.id] = pool
 	mgr := NewManager(other, ManagerOptions{InstallationID: testInstallationID})
-	sb, err := mgr.attach(t.Context(), guest.ID, token)
+	sb, err := mgr.AttachWithToken(t.Context(), guest.ID, token)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -68,6 +68,16 @@ func TestSSHUsesStoredPoolAndLaunch(t *testing.T) {
 }
 
 func TestSSHShutdownInterruptsPendingUpgrade(t *testing.T) {
+	checkPendingUpgradeShutdown(t, link.Target{Service: link.SSH})
+}
+
+func TestInteractiveShutdownInterruptsPendingUpgrade(t *testing.T) {
+	checkPendingUpgradeShutdown(t, link.Target{Service: link.IDE})
+	checkPendingUpgradeShutdown(t, link.Target{Service: link.Terminal})
+}
+
+func checkPendingUpgradeShutdown(t *testing.T, target link.Target) {
+	t.Helper()
 	g, control := testPool(t, "local")
 	started := make(chan struct{})
 	control.Config.Handler = http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
@@ -78,7 +88,7 @@ func TestSSHShutdownInterruptsPendingUpgrade(t *testing.T) {
 	g.bridge.observe(g.bridge.begin(), "guest", "first")
 	done := make(chan error, 1)
 	go func() {
-		_, err := g.openRuntime(t.Context(), localID("guest"), "first", link.Target{Service: link.SSH})
+		_, err := g.openRuntime(t.Context(), localID("guest"), "first", target)
 		done <- err
 	}()
 	select {
@@ -96,7 +106,65 @@ func TestSSHShutdownInterruptsPendingUpgrade(t *testing.T) {
 	if err := <-done; err == nil {
 		t.Fatal("upgrade succeeded after shutdown")
 	}
-	if _, err := g.openRuntime(t.Context(), localID("guest"), "first", link.Target{Service: link.SSH}); !errors.Is(err, net.ErrClosed) {
+	if _, err := g.openRuntime(t.Context(), localID("guest"), "first", target); !errors.Is(err, net.ErrClosed) {
 		t.Fatalf("reopened after shutdown: %v", err)
+	}
+}
+
+func TestInteractiveServicesUseStoredPoolAndLaunch(t *testing.T) {
+	pool, guest, _ := runnerFixture(t)
+	other, server := testPool(t, "sibling")
+	server.Start()
+	server.Close()
+	other.pools[pool.id] = pool
+	m := NewManager(other, ManagerOptions{InstallationID: testInstallationID})
+	id := qualifiedGatewayID(pool.id, guest.Instance)
+	record, err := other.Inspect(t.Context(), id)
+	if err != nil || len(record.Endpoints) != 0 {
+		t.Fatal("inspect should need no listeners", err)
+	}
+	record.WorkspaceDir = "/root/workspace"
+	sb, err := m.sandboxFromGW(record)
+	if err != nil || sb.IDE == nil {
+		t.Fatal("no editor on the registered guest", err)
+	}
+	dials := map[link.Service]func(context.Context) (net.Conn, error){
+		link.IDE: sb.IDE, link.Terminal: sb.sshCredentials(link.Terminal).open,
+	}
+	for service, dial := range dials {
+		c, err := dial(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		assertServiceReply(t, c, link.Target{Service: service})
+	}
+	for _, stale := range []sshHost{
+		{qualifiedGatewayID(other.id, guest.Instance), guest.Binding()},
+		{qualifiedGatewayID(pool.id, "another"), guest.Binding()},
+		{id, "previous"},
+	} {
+		invalid := *record
+		invalid.ID, invalid.RuntimeBinding = stale.id, stale.binding
+		handle, err := m.sandboxFromGW(&invalid)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, dial := range []func(context.Context) (net.Conn, error){handle.IDE, handle.sshCredentials(link.Terminal).open} {
+			if c, err := dial(t.Context()); err == nil {
+				_ = c.Close()
+				t.Fatal("opened an unbound route", stale)
+			}
+		}
+	}
+	record.RunnerOnline = false
+	record.Endpoints = map[string]string{"ide": "127.0.0.1:8744"}
+	if offline, err := m.sandboxFromGW(record); err != nil || offline.IDE != nil {
+		t.Fatal("address made an offline editor available", err)
+	}
+	pool.bridge.observe(pool.bridge.begin(), guest.Instance, "replacement")
+	for service, dial := range dials {
+		if _, err := dial(t.Context()); !errors.Is(err, errObservationChanged) {
+			t.Fatalf("retired launch still serves %v: %v", service, err)
+		}
 	}
 }

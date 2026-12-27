@@ -24,6 +24,7 @@ func TestServiceStreamsInMemory(t *testing.T) {
 		{"turn", Target{Service: Turn}, 5173},
 		{"ide", Target{Service: IDE}, 5173},
 		{"ssh", Target{Service: SSH}, 5173},
+		{"terminal", Target{Service: Terminal}, 5173},
 		{"browser", Target{Service: Browser}, 5173},
 		{"desktop", Target{Service: Desktop}, 5173},
 		{"activity", Target{Service: Activity}, 5173},

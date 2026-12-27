@@ -74,6 +74,7 @@ func TestTurnReceiptHoldsHeadAcrossReplacement(t *testing.T) {
 		if err := conn.WriteJSON(sandboxtest.TurnSnapshot(r, sandboxtest.TurnEvents(events...))); err != nil {
 			t.Error(err)
 		}
+		sandboxtest.ReleaseTurn(t, conn, r)
 	}))
 	t.Cleanup(bridge.Close)
 	s, row := readySourceAt(t, bridge.Listener.Addr().(*net.TCPAddr).Port)
