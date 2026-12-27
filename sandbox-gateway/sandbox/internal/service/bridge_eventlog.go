@@ -13,14 +13,22 @@ import (
 // 记录所有广播给前端的 op:event 载荷，刷新页面后一次性下发供前端重放；不做条数截断，保留完整会话上下文。
 type eventLog struct {
 	mu      sync.Mutex
-	entries []json.RawMessage
+	entries []logEntry
 	// Index the same immutable envelopes by operation within this chat.
-	turns map[string]*turnLog
+	turns   map[string]*turnLog
+	pending int
+}
+
+type logEntry struct {
+	op  string
+	raw json.RawMessage
 }
 
 type turnLog struct {
-	last   int
-	frames []json.RawMessage
+	terminal int
+	replyID  string
+	last     int
+	frames   []json.RawMessage
 }
 
 // append 追加一条事件（已序列化的 JSON）。
@@ -46,9 +54,17 @@ func (l *eventLog) append(raw json.RawMessage, op string) json.RawMessage {
 		body = append(body, `,"turnSeq":`...)
 		body = strconv.AppendInt(body, int64(turn.last), 10)
 		raw = append(body, '}')
+		if turn.replyID != "" {
+			// Late notifications cannot recreate a released result.
+			return raw
+		}
 		turn.frames = append(turn.frames, raw)
+		if turn.terminal == 0 && isCompletion(raw) {
+			turn.terminal = turn.last
+			l.pending++
+		}
 	}
-	l.entries = append(l.entries, raw)
+	l.entries = append(l.entries, logEntry{op, raw})
 	return raw
 }
 
@@ -60,7 +76,7 @@ func (l *eventLog) suffix(id string, after int) ([]json.RawMessage, bool) {
 	if turn == nil {
 		return nil, after == 0
 	}
-	if after < 0 || after > turn.last {
+	if turn.replyID != "" || after < 0 || after > turn.last {
 		return nil, false
 	}
 	return turn.frames[after:turn.last:turn.last], true
@@ -70,7 +86,9 @@ func (l *eventLog) suffix(id string, after int) ([]json.RawMessage, bool) {
 func (l *eventLog) snapshot() []json.RawMessage {
 	l.mu.Lock()
 	cp := make([]json.RawMessage, len(l.entries))
-	copy(cp, l.entries)
+	for i, entry := range l.entries {
+		cp[i] = entry.raw
+	}
 	l.mu.Unlock()
 	return cp
 }
@@ -79,7 +97,12 @@ func (l *eventLog) snapshot() []json.RawMessage {
 func (l *eventLog) clear() {
 	l.mu.Lock()
 	l.entries = nil
-	l.turns = nil
+	// A provider reset is not a delivery receipt.
+	for id, turn := range l.turns {
+		if turn.terminal == 0 {
+			delete(l.turns, id)
+		}
+	}
 	l.mu.Unlock()
 }
 

@@ -551,12 +551,23 @@ receipt and the live stream, including tool events and `prompt_done`.
 Gateway forwards the stream unchanged. Server stores temporary output using
 `GRASP_REDIS_URL` independently of Gateway route ownership.
 
+A continuous cursor and `turn/accepted` establish progress and admission.
+Only a committed assistant reply authorizes `turn/ack`. The original Worker
+retains the numbered output in memory and sends `turn/confirm` until it
+receives that ACK. A lost connection ends its reminder loop. A Server
+reopens the signed Turn observation with `final=1` and `after` set to the
+original `prompt_done` position. This exchange carries no prompt, tool
+authorization or event log. The Worker requests confirmation again or
+returns `turn/released` with the saved reply ID if the ACK already arrived.
+Gateway applies the same connection ownership checks to delivery as to
+other Turn commands. Server and Runtime must use the same protocol.
+
 When another replica takes ownership, a new request through the old replica
 can still reach the new holder. Open Session and Turn streams stay bound
 to their original connection. The holder checks ownership at the WebSocket
 upgrade and before delivering each client command, even before the next
 lease renewal. This includes both Turn start and observation. A stale stream
-cannot start, cancel or steer a turn. Reattach to a running turn on the same
+cannot start, cancel, steer or acknowledge a turn. Reattach to a running turn on the same
 Worker using its original operation ID. A Session open ID identifies only
 the transport request.
 

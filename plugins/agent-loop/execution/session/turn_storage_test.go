@@ -15,6 +15,7 @@ import (
 
 	"github.com/cocofhu/grasp/internal/databasetest"
 	apperr "github.com/cocofhu/grasp/kernel/errors"
+	"github.com/cocofhu/grasp/link"
 	conversationopsapi "github.com/cocofhu/grasp/plugins/agent-loop/execution/api"
 	conversationcodes "github.com/cocofhu/grasp/plugins/conversation/api/errcodes"
 	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
@@ -363,6 +364,11 @@ func TestTakeoverRetriesOnlyCompletedReply(t *testing.T) {
 	rows, err := next.Messages(row.ID, row.UserID)
 	if err != nil || len(rows) != 2 || rows[1].TurnID != receipt.UserMsgID || rows[1].Content != "reply to save this reply" || len(rows[1].Events) == 0 || sent.Load() != 1 {
 		t.Fatalf("reply not preserved: messages=%v calls=%v err=%v", rows, sent.Load(), err)
+	}
+	want := link.TurnDelivery{Op: link.TurnAck, OpID: link.TurnOperation(receipt.UserMsgID), Epoch: 2,
+		ChatID: row.ChatID, Generation: "fixture-" + row.ChatID, Position: 3, ReplyID: "reply:" + receipt.UserMsgID}
+	if acks := sandboxtest.ObservedTurnACKs(agent); len(acks) != 1 || acks[0] != want {
+		t.Fatalf("takeover ACKs = %+v, want only %+v", acks, want)
 	}
 }
 

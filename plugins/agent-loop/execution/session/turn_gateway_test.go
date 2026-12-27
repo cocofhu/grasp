@@ -34,12 +34,14 @@ import (
 // owned by the Gateway test process. There is no provider account or image.
 type turnLab struct {
 	armed atomic.Bool
+	drop  *lostDelivery
+	usage usageinput.Reporter
 	sandboxops.ProjectRuntime
 	base, endpoint, key, binding, work, primary string
 	port                                        int
 	clients                                     sync.Map
 	cut, resume                                 chan struct{}
-	starts, observes                            atomic.Int32
+	starts, observes, confirmations             atomic.Int32
 }
 
 func (g *turnLab) client(chat string) *gateway.ACPClient {
@@ -55,7 +57,9 @@ func (g *turnLab) SessionClient(id string) *gateway.ACPClient {
 func (g *turnLab) BindChat(ctx context.Context, row conversationapi.ChatBinding, _ agentapi.Agent, _ string) (map[string]string, error) {
 	c := g.client(row.ChatID)
 	name := "neighbor"
-	if row.ID == g.primary {
+	if g.drop != nil {
+		name = "delivery"
+	} else if row.ID == g.primary {
 		name = "primary"
 	}
 	spec, err := json.Marshal(map[string]any{"cwd": g.work, "env": map[string]string{"AGENT_PROVIDER": "codex", "TEST_CASE": name}})
@@ -78,25 +82,53 @@ func (g *turnLab) dial(ctx context.Context, op string) (net.Conn, error) {
 
 func (g *turnLab) RunChat(ctx context.Context, row conversationapi.ChatBinding, text string, images []blob.PromptImage, _ *messageapi.ChatExecution, on func(json.RawMessage)) (*tokens.TokenUsage, tokens.TokenUsageByModel, error) {
 	c := g.SessionClient(row.ID)
-	defer c.Close()
 	c.WithTurnDialer(func(ctx context.Context, op string) (net.Conn, error) {
 		conn, err := g.dial(ctx, op)
+		if g.drop != nil && err == nil {
+			g.starts.Add(1)
+			return &dropControls{Conn: conn, drop: g.drop}, nil
+		}
 		if row.ID != g.primary || err != nil {
 			return conn, err
 		}
 		g.starts.Add(1)
 		return &cutFrame{Conn: conn, lab: g}, nil
 	})
-	_, err := c.StartTurn(ctx, text, images, on)
-	return nil, nil, err
+	result, err := c.StartTurn(ctx, text, images, on)
+	if result == nil {
+		c.Close()
+		return nil, nil, err
+	}
+	if g.usage != nil {
+		g.usage.Report(ctx, usageinput.Report{ID: result.OpID, At: result.EndedAt, SessionID: row.ID, SandboxID: row.SandboxID,
+			Source: tokens.TokenLedgerSourceConversation, Phase: tokens.TokenLedgerPhaseChat, Status: result.UsageStatus(err),
+			Usage: result.Usage, ByModel: result.UsageByModel})
+	}
+	return result.Usage, result.UsageByModel, err
 }
 
 func (g *turnLab) ResumeTurn(ctx context.Context, row conversationapi.ChatBinding, _ agentapi.Agent, id string, _ *messageapi.ChatExecution, on func(json.RawMessage)) (*usageinput.Report, error) {
 	g.observes.Add(1)
 	c := g.client(row.ChatID).WithTurnDialer(g.dial)
-	defer c.Close()
+	g.clients.Store(row.ID, c)
 	_, err := c.ResumeTurn(ctx, id, on)
 	return nil, err
+}
+
+func (g *turnLab) ConfirmTurn(ctx context.Context, row conversationapi.ChatBinding, _ agentapi.Agent, reply string, position int) error {
+	if g.drop != nil {
+		g.drop.armed.Store(true)
+	}
+	c := g.SessionClient(row.ID)
+	if c == nil || !c.IsConnected() {
+		c = g.client(row.ChatID).WithTurnDialer(g.dial)
+	}
+	defer c.Close()
+	err := c.ConfirmTurn(ctx, reply, position)
+	if err == nil {
+		g.confirmations.Add(1)
+	}
+	return err
 }
 
 // Deliver just the first byte of the first repeated character in its actual
@@ -157,14 +189,19 @@ func (g *turnLab) handoff(t *testing.T) {
 	sandboxtest.WaitForWithin(t, "B owns Runner", 20*time.Second, func() bool { return status("GET", "/online") == 200 })
 }
 
-func TestTurnStreamThroughGateways(t *testing.T) {
+func newTurnLab(t *testing.T) *turnLab {
+	t.Helper()
 	base := os.Getenv("TEST_TURN_GATEWAY")
 	if base == "" {
-		t.Skip("started by TestTurnStreamHandoff in the Gateway module")
+		t.Skip("started by the turn handoff tests in the Gateway module")
 	}
-	g := &turnLab{base: base, endpoint: base + "/api/v1/sandboxes/" + os.Getenv("TEST_TURN_INSTANCE") + link.StreamSuffix,
+	return &turnLab{base: base, endpoint: base + "/api/v1/sandboxes/" + os.Getenv("TEST_TURN_INSTANCE") + link.StreamSuffix,
 		key: os.Getenv("TEST_TURN_SECRET"), binding: os.Getenv("TEST_TURN_BINDING"), work: os.Getenv("TEST_TURN_WORK"),
 		cut: make(chan struct{}), resume: make(chan struct{})}
+}
+
+func TestTurnStreamThroughGateways(t *testing.T) {
+	g := newTurnLab(t)
 	resume := sync.OnceFunc(func() { close(g.resume) })
 	defer resume()
 	installStreamTool(t, g.work)

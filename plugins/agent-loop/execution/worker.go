@@ -39,6 +39,8 @@ type Turn struct {
 	Preparing bool `json:",omitempty"`
 	// Check the prior worker's transcript after taking ownership.
 	RecoverInput bool `json:"-"`
+	// A successor must only deliver the already committed receipt.
+	ConfirmOnly bool `json:",omitempty"`
 	// Keep a restored active operation identifiable even across a second
 	// restart while the worker is still taking the item out of the queue.
 	WorkerGeneration string                 `json:",omitempty"`
@@ -72,7 +74,7 @@ type Turn struct {
 // ResumingTurn protects an already dispatched prompt or saved result while
 // the replacement queue is starting. Other claims are still withdrawable.
 func (q *Turn) ResumingTurn() bool {
-	return !q.ResumeStartedAt.IsZero() || q.PendingResult != nil
+	return q.ConfirmOnly || !q.ResumeStartedAt.IsZero() || q.PendingResult != nil
 }
 
 // Dispatched returns the checkpoint to publish before a prompt may leave
@@ -156,7 +158,7 @@ func NewQueue(id string, pending *turnqueue.PendingStore, hooks QueueHooks) (*tu
 		MarkCancel: func(q *Turn) (*Turn, bool) {
 			// A dispatched prompt can lose its first cancellation acknowledgement.
 			// A takeover must observe and cancel that same operation.
-			if q.CancelOnResume || q.PendingResult != nil || q.HandoffContextID != nil || q.Command.ChangesContext() {
+			if q.CancelOnResume || q.ConfirmOnly || q.PendingResult != nil || q.HandoffContextID != nil || q.Command.ChangesContext() {
 				return q, false
 			}
 			marked := *q
