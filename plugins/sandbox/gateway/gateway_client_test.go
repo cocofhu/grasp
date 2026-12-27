@@ -3,12 +3,19 @@ package gateway
 import (
 	"context"
 	"encoding/base64"
+	"net"
 	"net/http"
 	"strconv"
 	"strings"
+
+	"github.com/cocofhu/grasp/link"
 )
 
 type fixtureServices struct{}
+
+func (*fixtureServices) OpenStream(context.Context, string, string, link.Target) (net.Conn, error) {
+	return nil, link.ErrOffline
+}
 
 func (f *fixtureServices) Resolve(sb *GWSandbox, _ string) (*GWSandbox, error) { return sb, nil }
 func (*fixtureServices) Activity(context.Context, string, string) (GuestActivity, error) {

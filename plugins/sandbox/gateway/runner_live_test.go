@@ -59,13 +59,16 @@ func TestLiveRunnerCreate(t *testing.T) {
 	if got.Image != caps.DefaultImage {
 		t.Fatalf("image = %q, want gateway default %q", got.Image, caps.DefaultImage)
 	}
-	if got.Endpoint("session") == "" || got.Endpoint("ssh") == "" {
-		t.Fatalf("missing endpoints: %+v", got.Endpoints)
+	if got.Endpoint("session") == "" || got.Endpoint("ssh") != "" || got.RuntimeBinding == "" {
+		t.Fatalf("unexpected endpoints: %+v", got.Endpoints)
 	}
 	if got.Endpoint("cdp") == "" || got.Endpoint("novnc") == "" {
 		t.Fatalf("missing cdp/novnc (preview stack): %+v", got.Endpoints)
 	}
 
+	if _, err := sb.Exec(ctx, 10*time.Second, "true"); err != nil {
+		t.Fatalf("SSH stream: %v", err)
+	}
 	if err := WaitForACPReady(ctx, sb.Host, sb.Port, sb.Password, 3*time.Minute); err != nil {
 		t.Fatalf("ACP ready: %v", err)
 	}

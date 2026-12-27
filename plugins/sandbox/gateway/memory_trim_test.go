@@ -14,7 +14,7 @@ import (
 
 func TestTrimMemorySendsScriptAndParsesResult(t *testing.T) {
 	sb := &Sandbox{}
-	sb.Executor = func(_ context.Context, _ string, _ int, command string, stdin io.Reader) ([]byte, error) {
+	sb.Executor = func(_ context.Context, command string, stdin io.Reader) ([]byte, error) {
 		body, _ := io.ReadAll(stdin)
 		if command != "'sh' '-s' '--' '1024'" || !strings.Contains(string(body), "drop_caches") {
 			t.Fatalf("command=%q", command)
@@ -25,7 +25,7 @@ func TestTrimMemorySendsScriptAndParsesResult(t *testing.T) {
 	if err != nil || res.Skipped != "" || res.FreedKiB != 3072000 || res.CachedKiB != 4096000 {
 		t.Fatalf("res=%+v err=%v", res, err)
 	}
-	sb.Executor = func(context.Context, string, int, string, io.Reader) ([]byte, error) {
+	sb.Executor = func(context.Context, string, io.Reader) ([]byte, error) {
 		return nil, errors.New("SSH failed")
 	}
 	if _, err := sb.TrimMemory(context.Background(), -5); err == nil {

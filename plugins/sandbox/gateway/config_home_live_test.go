@@ -70,5 +70,5 @@ func TestLivePoolConfigHomeInject(t *testing.T) {
 	if err != nil || !strings.Contains(string(rule), "live inject rule") {
 		t.Fatalf("rules/base.md missing: %v\n%s\nls:\n%s", err, rule, listing)
 	}
-	t.Logf("live inject OK id=%s ssh=%s:%d", sb.ID, sb.SSHHost, sb.SSHPort)
+	t.Logf("live inject OK id=%s", sb.ID)
 }

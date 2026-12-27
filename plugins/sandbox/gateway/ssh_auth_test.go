@@ -12,7 +12,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -80,10 +79,8 @@ func TestSSHPasswordRecoversMismatchedKey(t *testing.T) {
 
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
-	okCreds := sshCreds{
-		host: srv.host, port: srv.port, signer: newSigner, authKey: newLine,
-		password: secret, user: "root", hostKeys: newHostKeyCache(),
-	}
+	okCreds := sshTestSandbox(t, srv.addr).creds()
+	okCreds.signer, okCreds.authKey, okCreds.password = newSigner, newLine, secret
 	cli, err := okCreds.dial(ctx)
 	if err != nil {
 		t.Fatal(err)
@@ -203,7 +200,8 @@ func TestDataPlanePathsCarrySandboxToken(t *testing.T) {
 	srv := startAuthServer(t, token, nil)
 	// Require password authentication for every path, even after healing.
 	srv.setFailHeal(true)
-	sb := &Sandbox{ID: "sb", SSHHost: srv.host, SSHPort: srv.port, Password: token, WorkspaceDir: "/root/workspace"}
+	sb := sshTestSandbox(t, srv.addr)
+	sb.Password = token
 	if _, err := sb.ReadFile(context.Background(), "a.txt"); err != nil {
 		t.Fatal(err)
 	}
@@ -216,25 +214,22 @@ func TestDataPlanePathsCarrySandboxToken(t *testing.T) {
 }
 
 func TestManagerExecUsesLookedUpToken(t *testing.T) {
-	gw, fg := newInlineGW(t)
-	fg.seed("gw-exec", "running")
 	const token = "exec-sandbox-token"
-	m := NewManager(gw, ManagerOptions{InstallationID: testInstallationID, DataPlanePassword: func(id string) string {
-		if id == localID("gw-exec") {
+	srv := startAuthServer(t, token, nil)
+	sb := sshTestSandbox(t, srv.addr)
+	sb.mgr.dataPlanePassword = func(id string) string {
+		if id == sb.ID {
 			return token
 		}
 		return ""
-	}})
-	srv := startAuthServer(t, token, nil)
-	fg.recs["gw-exec"]["endpoints"].(map[string]string)["ssh"] = net.JoinHostPort(srv.host, strconv.Itoa(srv.port))
-	if _, err := m.Exec(t.Context(), localID("gw-exec"), time.Second, "echo", "hi"); err != nil {
+	}
+	if _, err := sb.mgr.Exec(t.Context(), sb.ID, time.Second, "echo", "hi"); err != nil {
 		t.Fatal(err)
 	}
 }
 
 type authServer struct {
-	host     string
-	port     int
+	addr     string
 	password string
 	failHeal bool
 
@@ -257,15 +252,7 @@ func startAuthServer(t *testing.T, password string, lines []string) *authServer 
 	if err != nil {
 		t.Fatal(err)
 	}
-	host, portStr, err := net.SplitHostPort(ln.Addr().String())
-	if err != nil {
-		t.Fatal(err)
-	}
-	port, err := strconv.Atoi(portStr)
-	if err != nil {
-		t.Fatal(err)
-	}
-	s := &authServer{host: host, port: port, password: password, accept: map[string]bool{}, lines: append([]string{}, lines...)}
+	s := &authServer{addr: ln.Addr().String(), password: password, accept: map[string]bool{}, lines: append([]string{}, lines...)}
 	for _, line := range lines {
 		s.accept[line] = true
 	}
@@ -446,7 +433,9 @@ func leaked(msg, secret, wrong, pemText string) bool {
 func TestSandboxDialSSHUsesTokenCredentials(t *testing.T) {
 	const secret = "dial-ssh-sandbox-token"
 	srv := startAuthServer(t, secret, nil)
-	sb := &Sandbox{ID: "sb-dial", SSHHost: srv.host, SSHPort: srv.port, Password: secret}
+	sb := sshTestSandbox(t, srv.addr)
+	sb.Password = secret
+	sb.mgr.key.signer, sb.mgr.key.authorized = mustSigner(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 	cli, err := sb.DialSSH(ctx)
@@ -454,14 +443,16 @@ func TestSandboxDialSSHUsesTokenCredentials(t *testing.T) {
 		t.Fatal(err)
 	}
 	_ = cli.Close()
-	cli, err = sb.DialSSH(ctx) // the first login authorized the platform key
+	sb.Password = "" // the first login authorized the platform key
+	cli, err = sb.DialSSH(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
 	_ = cli.Close()
 
 	fresh := startAuthServer(t, secret, nil)
-	sb = &Sandbox{ID: "sb-other", SSHHost: fresh.host, SSHPort: fresh.port, Password: "wrong-sandbox-token-xx"}
+	sb = sshTestSandbox(t, fresh.addr)
+	sb.Password = "wrong-sandbox-token-xx"
 	if _, err := sb.DialSSH(ctx); err == nil || strings.Contains(err.Error(), sb.Password) {
 		t.Fatalf("wrong token must fail without echoing it: %v", err)
 	}
@@ -493,10 +484,7 @@ func TestSSHHandshakeHonorsDialContext(t *testing.T) {
 		}
 		mu.Unlock()
 	}()
-	host, portStr, _ := net.SplitHostPort(ln.Addr().String())
-	port, _ := strconv.Atoi(portStr)
-	creds := sshCreds{host: host, port: port, user: "root", hostKeys: newHostKeyCache()}
-
+	creds := sshTestSandbox(t, ln.Addr().String()).creds()
 	ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
 	defer cancel()
 	started := time.Now()

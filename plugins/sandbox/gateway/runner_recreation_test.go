@@ -55,7 +55,7 @@ func TestRemoteRecreationRetiresOldRuntimeListeners(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		assertNamedService(t, record.Endpoint("ssh"), link.Target{Service: link.SSH})
+		assertServiceReply(t, openTestSSH(t, g, record), link.Target{Service: link.SSH})
 		address, err := g.Application(ctx, record, 8080)
 		if err != nil {
 			t.Fatal(err)
@@ -65,6 +65,9 @@ func TestRemoteRecreationRetiresOldRuntimeListeners(t *testing.T) {
 		n := len(g.bridge.listeners)
 		g.bridge.mu.Unlock()
 		t.Logf("incarnation %d, active guest endpoints=%d, total loopback listeners=%d", i+1, len(record.Endpoints), n)
+		if n != 5 {
+			t.Errorf("want four service adapters and one preview, got %d", n)
+		}
 		if i == 0 {
 			baseline = n
 		} else if n != baseline {

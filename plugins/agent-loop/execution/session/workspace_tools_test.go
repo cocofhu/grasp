@@ -507,7 +507,7 @@ func TestWorkspaceToolsRPC(t *testing.T) {
 	})
 	gate := newGateChat(false)
 	s.SetChatterForTest(gate)
-	t.Cleanup(s.sbx.(*conversationFixtureResident).commands.Set(func(_ context.Context, _ string, _ int, command string, _ io.Reader) ([]byte, error) {
+	t.Cleanup(s.sbx.(*conversationFixtureResident).commands.Set(func(_ context.Context, command string, _ io.Reader) ([]byte, error) {
 		if !strings.Contains(command, "python3") {
 			t.Errorf("unexpected guest command %s", command)
 		}
@@ -564,7 +564,7 @@ func TestDirectHandoffWinsBeforeWorkspaceReservation(t *testing.T) {
 			defer gate.release()
 			s.SetChatterForTest(gate)
 			var prepared atomic.Int32
-			t.Cleanup(s.sbx.(*conversationFixtureResident).commands.Set(func(_ context.Context, _ string, _ int, command string, input io.Reader) ([]byte, error) {
+			t.Cleanup(s.sbx.(*conversationFixtureResident).commands.Set(func(_ context.Context, command string, input io.Reader) ([]byte, error) {
 				prepared.Add(1)
 				return []byte(`{"result":{}}`), nil
 			}))
@@ -610,7 +610,7 @@ func TestWorkspaceModeChain(t *testing.T) {
 	s.SetChatterForTest(newRestoreChat(false))
 	// Exercise real project, claim and session persistence. The gateway
 	// fixtures have no guest, so acknowledge the directory-only checkouts.
-	defer s.sbx.(*conversationFixtureResident).commands.Set(func(_ context.Context, _ string, _ int, _ string, _ io.Reader) ([]byte, error) {
+	defer s.sbx.(*conversationFixtureResident).commands.Set(func(_ context.Context, _ string, _ io.Reader) ([]byte, error) {
 		return []byte(`{"result":{}}`), nil
 	})()
 	wait := func(id string) *conversationapi.Session {

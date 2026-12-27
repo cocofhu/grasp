@@ -56,8 +56,9 @@ func TestInventoryReleasesDeletedGuestsOnlyAfterCompleteObservation(t *testing.T
 		if err != nil {
 			t.Fatal(err)
 		}
-		assertNamedService(t, sb.Endpoint("ssh"), link.Target{Service: link.SSH})
-		removed = append(removed, sb.Endpoint("ssh"))
+		assertServiceReply(t, openTestSSH(t, g, sb), link.Target{Service: link.SSH})
+		assertNamedService(t, sb.Endpoint("session"), link.Target{Service: link.Session})
+		removed = append(removed, sb.Endpoint("session"))
 		stop()
 		wait(func() bool { return !pool.Connected(guest.Binding()) })
 		checkInventoryRetirement(t, ctx, g, &current, &malformed, id, count)
@@ -141,15 +142,15 @@ func inventoryTestHandler(g *GatewayClient, current *atomic.Pointer[link.Agent],
 
 func checkInventoryRetirement(t *testing.T, ctx context.Context, g *GatewayClient, current *atomic.Pointer[link.Agent], malformed *atomic.Bool, id string, count func() int) {
 	t.Helper()
-	if _, err := g.List(ctx); err != nil || count() != 5 {
+	if _, err := g.List(ctx); err != nil || count() != 4 {
 		t.Fatal("disconnect lost adapters", err)
 	}
 	current.Store(nil)
-	if _, err := g.List(ctx, "label:other"); err != nil || count() != 5 {
+	if _, err := g.List(ctx, "label:other"); err != nil || count() != 4 {
 		t.Fatal("filtered list lost adapters", err)
 	}
 	malformed.Store(true)
-	if _, err := g.List(ctx); err == nil || count() != 5 {
+	if _, err := g.List(ctx); err == nil || count() != 4 {
 		t.Fatal("missing list lost adapters", err)
 	}
 	malformed.Store(false)

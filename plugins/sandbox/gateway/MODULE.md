@@ -24,7 +24,9 @@ None.
 
 [Spec.ForProject, OpenChat and CloseChat](project_chat.go) separate guest lifecycle from chat configuration. [Chat scope](acp/chat_scope.go) carries the chat ID and binding generation. The [configuration entry point](config_home.go) supplies the host base directory. The [builder](confighome/builder.go) stages user files and authorized MCP transports for the selected provider. [Configuration packaging](config_home_tar.go) archives the tree for the same bootstrap batch as Git and Runtime.
 
-[Command execution](ssh.go) uses SSH by default. An optional executor handles rendered commands and streams for a single manager or a standalone sandbox. Interactive SSH authentication stays on the SSH connection and never passes credentials to the executor.
+[Command execution](ssh.go), file transfers, the terminal and leased SSH forwards open [individual streams](runtime_stream.go) on demand. A saved pool-qualified ID selects the Gateway client. The launch binding scopes the stream and the SSH host key pin across Runner reconnects. A replacement launch or pool shutdown closes pending and active connections. Cancelling the dial context after authentication leaves the connection under the caller's control.
+
+Command execution uses SSH by default. An optional executor handles rendered commands and streams for a single manager or a standalone sandbox. Interactive SSH authentication stays on the SSH connection and never passes credentials to the executor.
 
 [Worktree operations](worktree.go) prepare and verify managed checkouts, compare branches and apply reviewed merges. [Setup](worktree_setup.go) copies explicitly included local files and runs owner-configured commands. [Removal](worktree_removal.go) checks the full selection before unlinking managed worktrees.
 

@@ -74,7 +74,7 @@ func TestDetachedListenerViaExec(t *testing.T) {
 	svc, fg := listenerTestService(t, sandboxtest.LocalID("sb-dl"))
 	var sawScript string
 	reply, replyErr := "OK pid=7777\n", error(nil)
-	restore := fg.Commands.Set(func(_ context.Context, _ string, _ int, _ string, stdin io.Reader) ([]byte, error) {
+	restore := fg.Commands.Set(func(_ context.Context, _ string, stdin io.Reader) ([]byte, error) {
 		b, _ := io.ReadAll(stdin)
 		sawScript = string(b)
 		return []byte(reply), replyErr
@@ -118,7 +118,7 @@ func TestDetachedListenerViaExec(t *testing.T) {
 func TestListenAddrs(t *testing.T) {
 	svc, fg := listenerTestService(t, sandboxtest.LocalID("sb-ls"))
 	var sawScript string
-	restore := fg.Commands.Set(func(_ context.Context, _ string, _ int, _ string, stdin io.Reader) ([]byte, error) {
+	restore := fg.Commands.Set(func(_ context.Context, _ string, stdin io.Reader) ([]byte, error) {
 		b, _ := io.ReadAll(stdin)
 		sawScript = string(b)
 		return []byte("127.0.0.1:17990\n[::1]:17990\n127.0.0.1:17990\n10.0.0.1:179900\n"), nil

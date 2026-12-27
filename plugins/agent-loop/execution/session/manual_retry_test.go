@@ -16,7 +16,7 @@ import (
 func TestManualCopyRetry(t *testing.T) {
 	s, src := readySource(t)
 	s.sbx.(*conversationFixtureResident).SetMaxSandboxes(3)
-	t.Cleanup(s.sbx.(*conversationFixtureResident).commands.Set(func(context.Context, string, int, string, io.Reader) ([]byte, error) {
+	t.Cleanup(s.sbx.(*conversationFixtureResident).commands.Set(func(context.Context, string, io.Reader) ([]byte, error) {
 		return []byte(`{"result":{}}`), nil
 	}))
 	peer := New(s.db, s.sbx, s.agents, s.repositories)
@@ -90,7 +90,7 @@ func TestManualCopyAfterDirectAdmission(t *testing.T) {
 		}
 		directID = direct.ID
 	}}
-	t.Cleanup(s.sbx.(*conversationFixtureResident).commands.Set(func(context.Context, string, int, string, io.Reader) ([]byte, error) {
+	t.Cleanup(s.sbx.(*conversationFixtureResident).commands.Set(func(context.Context, string, io.Reader) ([]byte, error) {
 		t.Error("conflicting reservation reached the sandbox")
 		return nil, errors.New("unexpected checkout")
 	}))
