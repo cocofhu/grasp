@@ -1,0 +1,4 @@
+#!/bin/sh
+set -eu
+[ "$#" = 2 ] && [ "$1" = mcp ] && [ "$2" = --stdio ] || exit 2
+exec "${0%/*}/backend" mcp --stdio

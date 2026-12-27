@@ -33,9 +33,9 @@ type runtime struct {
 func Run(api http.Handler, activity func() (bool, string)) error {
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
-	agent := link.Agent{Generation: os.Getenv(link.GenerationEnv), RootCA: os.Getenv(link.RunnerCAEnv), Pool: os.Getenv(link.PoolEnv), Instance: os.Getenv(link.InstanceEnv), Key: os.Getenv(link.RunnerKeyEnv)}
+	agent := link.Agent{IdentityFile: os.Getenv(link.IdentityFileEnv), Generation: os.Getenv(link.GenerationEnv), RootCA: os.Getenv(link.RunnerCAEnv), Pool: os.Getenv(link.PoolEnv), Instance: os.Getenv(link.InstanceEnv), Key: os.Getenv(link.RunnerKeyEnv)}
 	endpoint := os.Getenv(link.GatewayEnv)
-	for _, key := range []string{link.GenerationEnv, link.RunnerCAEnv, link.RunnerKeyEnv, link.InstanceEnv, link.GatewayEnv, link.PoolEnv} {
+	for _, key := range []string{link.IdentityFileEnv, link.GenerationEnv, link.RunnerCAEnv, link.RunnerKeyEnv, link.InstanceEnv, link.GatewayEnv, link.PoolEnv} {
 		if err := os.Unsetenv(key); err != nil {
 			return err
 		}
@@ -48,6 +48,11 @@ func Run(api http.Handler, activity func() (bool, string)) error {
 
 func run(ctx context.Context, api http.Handler, agent link.Agent, endpoint string, activity func() (bool, string), root string) error {
 	dir, err := os.MkdirTemp(root, "grasp-")
+	// An unprivileged local Runner may not own /run. Keep the socket in
+	// a fresh 0700 directory, just like the private Chat Worker sockets.
+	if root == "/run" && os.Geteuid() != 0 && errors.Is(err, os.ErrPermission) {
+		dir, err = os.MkdirTemp("", "grasp-")
+	}
 	if err != nil {
 		return err
 	}

@@ -35,6 +35,7 @@ func NewControlRouter(h *Handler, cfg *config.Config) *gin.Engine {
 		v1.POST("/sandboxes/:id"+link.StreamSuffix, func(c *gin.Context) { h.svc.ServeStream(c.Writer, c.Request, c.Param("id")) })
 		v1.POST("/sandboxes/:id"+link.ForwardSuffix, func(c *gin.Context) { h.svc.ServeForward(c.Writer, c.Request, c.Param("id")) })
 		v1.POST("/sandboxes/:id/start", h.Start)
+		v1.POST("/sandboxes/:id/workspace", h.WorkspaceRestore)
 		v1.POST("/sandboxes/:id/stop", h.Stop)
 		v1.POST("/sandboxes/:id/prepare-stop", h.PrepareFileStop)
 		v1.POST("/sandboxes/:id/confirm-stop", h.ConfirmFileStop)

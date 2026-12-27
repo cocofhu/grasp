@@ -12,7 +12,7 @@ import (
 func BindingFor(row *api.Session) api.ChatBinding {
 	return api.ChatBinding{
 		ID: row.ID, ProjectID: row.ProjectID, SpaceID: row.SpaceID, UserID: row.UserID, WorkDir: row.WorkDir,
-		AgentName: row.AgentName, ChatID: row.ChatID, ToolToken: row.ToolToken, SandboxID: row.SandboxID,
+		AgentName: row.AgentName, ChatID: row.ChatID, SandboxID: row.SandboxID,
 		ChatVersion: row.ChatVersion, Closing: row.Status == sessionstate.Closing,
 		CurrentConfigurationID: row.CurrentConfigurationID, CurrentModelID: row.CurrentModelID, CurrentReasoningEffort: row.CurrentReasoningEffort, CurrentServiceTier: row.CurrentServiceTier,
 		ContextResetPending: row.ContextResetPending, Running: row.Status == sessionstate.Running,

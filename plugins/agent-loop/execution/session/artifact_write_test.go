@@ -16,6 +16,10 @@ import (
 
 type deliveryProject struct{ *Service }
 
+func (p deliveryProject) RequireTool(ctx context.Context, id, token, name string) error {
+	return p.requireTool(ctx, id, token, name)
+}
+
 func (deliveryProject) ActiveWorkspace(context.Context, string) (attachments.Workspace, bool) {
 	return attachments.Workspace{}, false
 }
@@ -54,7 +58,7 @@ func TestArtifactWritesTrackConversationTurns(t *testing.T) {
 	plugintest.Requires(t, "artifact")
 	g := newGateChat(true)
 	defer g.release()
-	s, id := startSteerConversation(t, g)
+	s, id := startSteerOn(t, turnFixture(t, 3, t.TempDir()), g)
 	out, write := sessionArtifactWriter(t, s, id)
 	if resp := write(`{"name":"report.txt","content":"no turn"}`); !strings.Contains(resp, `"isError":true`) {
 		t.Fatal("accepted write before any turn", resp)
@@ -101,7 +105,7 @@ func TestInvalidArtifactWritesLeaveLastVersionIntact(t *testing.T) {
 	plugintest.Requires(t, "artifact")
 	g := newGateChat(true)
 	defer g.release()
-	s, id := startSteerConversation(t, g)
+	s, id := startSteerOn(t, turnFixture(t, 3, t.TempDir()), g)
 	out, write := sessionArtifactWriter(t, s, id)
 	if _, err := s.SendWithReferences(id, "alice", "report", nil, nil); err != nil {
 		t.Fatal(err)

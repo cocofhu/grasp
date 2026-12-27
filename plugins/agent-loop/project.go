@@ -45,7 +45,6 @@ func (o Outputs) Connect(b Bindings) error {
 		b.References = chatref.Unavailable()
 	}
 	p.refs.UseReferences(b.References)
-	p.in.MCP.AddScopeSource(p.access.Scope)
 	p.bindings = &b
 	return nil
 }
@@ -76,13 +75,21 @@ func (p *Project) Open(workspaces Workspaces, residents Residents) (*sessionapp.
 	}
 	in := p.in
 	stores := conversationops.SessionStores{References: p.refs, Repositories: in.Repositories, DB: in.DB, Queues: in.Queues, Turns: in.ExecutionRecords, Residents: in.ExecutionResidents, Usage: in.Usage}
-	service := sessionapp.Open(stores, residents, in.Catalog, nil,
+	manager := residents.Manager()
+	if manager == nil {
+		return nil, errors.New("missing sandbox manager")
+	}
+	platform := p.access.PlatformAccess(in.DB, manager.Gateway())
+	if err := in.MCP.BindPlatform(platform.BindCall); err != nil {
+		return nil, err
+	}
+	service := sessionapp.Open(stores, residents, in.Catalog, nil, sessionapp.WithPlatform(platform, in.MCP.RequireTool),
 		sessionapp.WithFileDeliveryReplies(in.FileDeliveryReplies), sessionapp.WithMembershipCheck(in.CheckMembership))
 	workspaces.SetWorkspaceSessions(service)
 	service.SetProjects(workspaces, residents)
 	if provider := p.bindings.Artifacts; provider != nil {
 		service.SetDeliveries(provider.Reads)
-		p.manager = residents.Manager()
+		p.manager = manager
 		p.manager.SetArtifactUpload(provider.UploadScript)
 	}
 	if hooks := p.bindings.Changes; hooks != nil {

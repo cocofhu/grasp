@@ -5,16 +5,19 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
+	"os"
 	"strings"
 )
 
 const (
-	RunnerCAEnv   = "GRASP_RUNNER_CA"
-	PoolEnv       = "GRASP_RUNNER_POOL"
-	GatewayEnv    = "GRASP_RUNNER_GATEWAY"
-	InstanceEnv   = "GRASP_RUNNER_INSTANCE"
-	RunnerKeyEnv  = "GRASP_RUNNER_KEY"
-	GenerationEnv = "GRASP_RUNNER_GENERATION"
+	IdentityFileEnv = "GRASP_RUNNER_IDENTITY_FILE"
+	RunnerCAEnv     = "GRASP_RUNNER_CA"
+	PoolEnv         = "GRASP_RUNNER_POOL"
+	GatewayEnv      = "GRASP_RUNNER_GATEWAY"
+	InstanceEnv     = "GRASP_RUNNER_INSTANCE"
+	RunnerKeyEnv    = "GRASP_RUNNER_KEY"
+	GenerationEnv   = "GRASP_RUNNER_GENERATION"
 )
 
 // Binding identifies one launch within an allocation. Each allocation gets a
@@ -47,4 +50,17 @@ func signature(secret, pool, instance, nonce string) string {
 	m := hmac.New(sha256.New, []byte(secret))
 	_, _ = m.Write([]byte("grasp-allocation\x00" + pool + "\x00" + instance + "\x00" + nonce))
 	return hex.EncodeToString(m.Sum(nil))
+}
+
+// A memory checkpoint includes the old process environment. Read the
+// provider-installed identity for each registration, including reconnects.
+// A missing or partially written file must never revive the source launch.
+func (a *Agent) readIdentity() error {
+	data, err := os.ReadFile(a.IdentityFile)
+	key, generation, ok := strings.Cut(string(data), "\n")
+	if err != nil || !ok || len(key) < 32 || generation == "" || strings.ContainsAny(key+generation, "\r\n\t \x00") {
+		return errors.New("invalid restored Runner identity")
+	}
+	a.Key, a.Generation = key, generation
+	return nil
 }

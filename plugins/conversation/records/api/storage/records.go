@@ -54,6 +54,11 @@ type ResidentRecords interface {
 
 func NewRecords(db *gorm.DB) Records { return store.NewRecords(db) }
 
+// NewExecutionRecords uses the queue owner's guards for both admission and settlement.
+func NewExecutionRecords(db *gorm.DB, guard func(*gorm.DB, string, string, string) error, retire func(*gorm.DB, string, string) error) Records {
+	return store.NewRecords(db).WithTurnGuard(guard).WithRetirement(retire)
+}
+
 // NewGuardedRecords verifies turn ownership in the transaction that saves each message.
 func NewGuardedRecords(db *gorm.DB, guard func(*gorm.DB, string, string, string) error) Records {
 	return store.NewRecords(db).WithTurnGuard(guard)

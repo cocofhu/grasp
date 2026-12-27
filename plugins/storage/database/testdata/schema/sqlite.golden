@@ -105,6 +105,9 @@ table "chat_executions"
   column "cursor" type="INTEGER" nullable=false default=none
   column "epoch" type="INTEGER" nullable=false default=none
   column "expires_at" type="INTEGER" nullable=false default=none
+  column "platform_binding" type="TEXT" nullable=true default=none
+  column "platform_digest" type="BLOB" nullable=true default=none
+  column "platform_expires_at" type="INTEGER" nullable=true default=none
   column "session_id" type="TEXT" nullable=true default=none
   column "tenant_id" type="TEXT" nullable=false default=none
   column "turn_id" type="TEXT" nullable=false default=none
@@ -264,7 +267,6 @@ table "conversations"
   column "task_id" type="TEXT" nullable=true default=none
   column "tenant_id" type="TEXT" nullable=false default=none
   column "title" type="TEXT" nullable=true default=none
-  column "tool_token" type="TEXT" nullable=true default=none
   column "updated_at" type="datetime" nullable=true default=none
   column "user_id" type="TEXT" nullable=true default=none
   column "work_dir" type="TEXT" nullable=true default=none

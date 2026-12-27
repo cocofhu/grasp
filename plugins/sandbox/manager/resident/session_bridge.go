@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"net/url"
 	"os"
 	"path"
 	"slices"
@@ -96,7 +97,7 @@ func (s *Service) chatLocation(row conversationapi.ChatBinding) (*sandboxrecord.
 	if err != nil {
 		return nil, err
 	}
-	if row.ChatID == "" || (row.ToolToken == "" && !row.Closing) || !sb.MatchesProject(row.ProjectID, row.UserID) || sb.CleanupPending {
+	if row.ChatID == "" || !sb.MatchesProject(row.ProjectID, row.UserID) || sb.CleanupPending {
 		return nil, errors.New("session does not own the selected environment")
 	}
 	return sb, nil
@@ -191,13 +192,9 @@ func (s *Service) BindChat(ctx context.Context, row conversationapi.ChatBinding,
 	if err != nil {
 		return nil, err
 	}
-	var platform []gateway.MCPServerSpec
-	if agent.Capabilities != nil && len(agent.Capabilities.Tools) > 0 {
-		platform = sandboxops.PlatformMCP(s.mcpEndpoint.URL(), row.ID, row.ToolToken)
-	}
 	var sources map[string]string
 	prepared, err := (sandboxLaunchAdapter{service: s}).planner().Prepare(sandboxops.LaunchRequest{
-		Profile: row.AgentName, Agent: launchAgentInput(agent), PlatformMCP: platform,
+		Profile: row.AgentName, Agent: launchAgentInput(agent),
 		InitialChatModel: row.CurrentModelID, InitialChatReasoningEffort: &effort, InitialChatServiceTier: &row.CurrentServiceTier,
 		OnEnv: func(m map[string]string) { sources = m },
 	})
@@ -210,13 +207,11 @@ func (s *Service) BindChat(ctx context.Context, row conversationapi.ChatBinding,
 	if agent.Capabilities != nil {
 		grants = agent.Capabilities.Tools
 	}
-	if err := gateway.ConfigureImageUpload(spec.ConfigHome, platform, grants); err != nil {
-		return nil, err
-	}
 	// Stage the complete configuration atomically on the session runtime.
 	// The gateway reuses the provider for identical configuration.
 	if s.tools != nil {
 		s.tools.SetActiveSession(row.ID, agent.Capabilities)
+		spec.PlatformTools = s.tools.PlatformTools(agent.Capabilities)
 	}
 	if prior := s.SessionClient(row.ID); prior != nil {
 		id := prior.ChatID()
@@ -261,6 +256,9 @@ func (s *Service) RunChat(ctx context.Context, row conversationapi.ChatBinding, 
 		return nil, nil, errors.New("agent session expired")
 	}
 	defer s.finishChat(b)
+	if base := s.mcpEndpoint.URL(); base != "" {
+		ctx = gateway.WithPlatformEndpoint(ctx, base+"/mcp/sessions/"+url.PathEscape(row.ID))
+	}
 	client := b.client
 	defer s.MarkModelActivity(row.SandboxID)
 	send := func() (*gateway.ChatResult, error) {
@@ -364,7 +362,7 @@ func (s *Service) reconnectChat(ctx context.Context, row conversationapi.ChatBin
 
 // CloseChat revokes the session's scope without waking a sleeping project.
 func (s *Service) CloseChat(ctx context.Context, row conversationapi.ChatBinding) error {
-	if row.SandboxID == 0 || row.ChatID == "" || (row.ToolToken == "" && !row.Closing) {
+	if row.SandboxID == 0 || row.ChatID == "" {
 		return nil
 	}
 	unlock, err := s.lockChat(ctx, row.ID)
@@ -378,7 +376,7 @@ func (s *Service) CloseChat(ctx context.Context, row conversationapi.ChatBinding
 	}
 	// A delayed close must not terminate a freshly resumed worker or revoke its tools.
 	if current.ChatID != row.ChatID || current.SandboxID != row.SandboxID || current.UserID != row.UserID ||
-		current.ChatVersion != row.ChatVersion || current.Closing != row.Closing || current.ToolToken != row.ToolToken {
+		current.ChatVersion != row.ChatVersion || current.Closing != row.Closing {
 		return nil
 	}
 	if client := s.SessionClient(row.ID); client != nil && client.ChatID() == row.ChatID {

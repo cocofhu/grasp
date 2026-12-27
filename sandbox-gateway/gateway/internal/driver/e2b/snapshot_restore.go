@@ -7,6 +7,8 @@ import (
 	"errors"
 	"strings"
 	"time"
+
+	"github.com/cocofhu/grasp/link"
 )
 
 const restoreLabel = "grasp.gateway.restore"
@@ -56,7 +58,7 @@ func (d *Driver) discoverRestore(ctx context.Context, r *record) error {
 	return d.save(r)
 }
 
-func (d *Driver) restoreLatest(ctx context.Context, r *record) error {
+func (d *Driver) restoreLatest(ctx context.Context, r *record, a link.Agent) error {
 	point := latestRecoveryPoint(r)
 	if point == nil {
 		return errors.New("E2B latest recovery point is unavailable; refusing an older or empty sandbox")
@@ -101,13 +103,20 @@ func (d *Driver) restoreLatest(ctx context.Context, r *record) error {
 			return errors.New("E2B snapshot restore returned no identity")
 		}
 	}
+	return d.activateSnapshot(ctx, r, a)
+}
+
+func (d *Driver) activateSnapshot(ctx context.Context, r *record, a link.Agent) error {
 	current, err := d.client.Get(ctx, r.Restore.SandboxID)
 	if err != nil {
 		return err
 	}
 	template, _, _ := strings.Cut(current.TemplateID, ":")
-	if !d.owns(current, r.ID) || current.Metadata[restoreLabel] != r.Restore.Token || template != r.Restore.SnapshotID || current.CPUCount != int(r.Profile.CPUCores) || current.MemoryMB != r.Profile.MemoryMB {
+	if !d.matchesMachine(r, current) || current.Metadata[restoreLabel] != r.Restore.Token || template != r.Restore.SnapshotID {
 		return errors.New("E2B snapshot restore ownership or resources mismatch")
+	}
+	if a.Key != "" && (current.ID == r.Restore.SourceID || !d.matchesInventory(ctx, r.ID, current.ID)) {
+		return errors.New("E2B snapshot does not have one confirmed writer")
 	}
 	// Connect refreshes the private traffic/envd credentials even when the
 	// create response was lost. Never reuse the source guest's tokens.
@@ -115,13 +124,22 @@ func (d *Driver) restoreLatest(ctx context.Context, r *record) error {
 	if err != nil {
 		return err
 	}
-	resumed.Metadata = current.Metadata
-	r.Provider = *resumed
-	if err := d.save(r); err != nil {
+	resumed.Metadata, resumed.TemplateID = current.Metadata, current.TemplateID
+	next := *r
+	next.Provider = *resumed
+	if a.Key != "" {
+		if err := d.client.WriteFile(ctx, resumed, runnerFile, []byte(runnerIdentity(a))); err != nil {
+			return err
+		}
+		next.RunnerBinding = a.Binding()
+		next.Secrets = append(next.Secrets, a.Key, a.Generation)
+	}
+	next.Phase, next.Restore, next.LatestSnapshotID = "running", nil, ""
+	if err := d.save(&next); err != nil {
 		return err
 	}
-	r.Phase, r.Restore, r.LatestSnapshotID = "running", nil, ""
-	return d.save(r)
+	*r = next
+	return nil
 }
 
 func validateRecovery(r *record) error {

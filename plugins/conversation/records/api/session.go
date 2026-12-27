@@ -19,7 +19,6 @@ type Session struct {
 	SpaceID                string                     `json:"spaceId"`
 	SourceSessionID        string                     `json:"sourceSessionId,omitempty"`
 	ChatID                 string                     `json:"-"`
-	ToolToken              string                     `json:"-"`
 	ChatVersion            uint64                     `json:"-"`
 	HistoryRevision        uint64                     `json:"-"`
 	WorkDir                string                     `json:"-"`

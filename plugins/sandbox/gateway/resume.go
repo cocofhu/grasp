@@ -87,13 +87,13 @@ func (m *Manager) ResumePreparedChecked(ctx context.Context, id string, spec Spe
 	}
 	if err := m.gw.StartPrepared(ctx, id, GWStartOptions{
 		BootstrapScript: bootstrap, Bootstrap: plan,
-		RestoreEnv: env, ReplaceEnvKeys: keys,
+		RuntimeBinding: current.RuntimeBinding, RestoreEnv: env, ReplaceEnvKeys: keys,
 	}); err != nil {
 		// The gateway may already be recreating the guest. Its original
 		// inputs must remain downloadable even if the reply was lost.
 		return nil, fmt.Errorf("prepare cold sandbox resume: %w", err)
 	}
-	sb, err := m.WaitForRunning(ctx, id)
+	sb, err := m.waitResume(ctx, id, check)
 	if err != nil {
 		return nil, err
 	}
@@ -141,7 +141,7 @@ func (m *Manager) ResumeChecked(ctx context.Context, id string, check func(conte
 	} else if err := m.gw.Start(ctx, id); err != nil {
 		return nil, err
 	}
-	return m.WaitForRunning(ctx, id)
+	return m.waitResume(ctx, id, check)
 }
 
 // WaitForRunning attaches a pending sandbox without starting it a second time.

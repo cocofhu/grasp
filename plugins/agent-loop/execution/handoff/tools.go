@@ -133,7 +133,7 @@ func (s Executor) Execute(ctx context.Context, id, token string, args map[string
 		key = "content/" + digest
 	}
 	request := uuid.NewSHA1(uuid.NameSpaceURL, []byte(grants.ToolAgentHandoff+"/"+id+"/"+key)).String()
-	result, err := s.deliver(ctx, source, in, request, digest)
+	result, err := s.deliver(ctx, source, in, request, digest, token)
 	if err != nil {
 		return "", err
 	}
@@ -144,7 +144,7 @@ func (s Executor) Execute(ctx context.Context, id, token string, args map[string
 	return string(out), err
 }
 
-func (s Executor) deliver(ctx context.Context, source *conversationapi.Session, in handoffInput, request, digest string) (Result, error) {
+func (s Executor) deliver(ctx context.Context, source *conversationapi.Session, in handoffInput, request, digest, token string) (Result, error) {
 	creationID := "handoff/" + request
 	result := Result{TaskID: source.TaskID, WorkspaceKind: source.WorkspaceKind, SpaceID: source.SpaceID, Ready: true}
 	isolated := in.WorkspaceMode == workspaceapi.WorkspaceIsolate
@@ -180,7 +180,10 @@ func (s Executor) deliver(ctx context.Context, source *conversationapi.Session, 
 			return result, nil
 		}
 	}
-	first := &Task{source: source, create: isolated}
+	first := &Task{source: source, recheck: func(ctx context.Context) error {
+		_, err := s.source(ctx, source.ID, token, isolated)
+		return err
+	}}
 	first.turn.ClientMessageID, first.turn.Text = request, in.Prompt
 	turnDigest, err := conversationops.ContentDigest(opsapi.TurnInput{ClientMessageID: request, Text: in.Prompt})
 	if err != nil {

@@ -45,7 +45,7 @@ func TestMCPWithoutPreview(t *testing.T) {
 	}
 	chat := conversationschema.Conversation{
 		ID: "session", UserID: sb.ProjectOwner, ProjectID: sb.ProjectID, SandboxID: sb.ID, AgentName: agent.Name,
-		Status: sessionstate.Running, ChatID: "first", ToolToken: host.NewToken(),
+		Status: sessionstate.Running, ChatID: "first",
 	}
 	if err := db.Create(&chat).Error; err != nil {
 		t.Fatal(err)
@@ -72,6 +72,11 @@ func TestMCPWithoutPreview(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	h.AddScopeSource(func(id string) (string, bool, bool) {
+		b, err := stores.Turns.Active.ChatBinding(t.Context(), id)
+		_, ok := out.SessionSource(id)
+		return "fixture-" + b.ChatID, ok, err == nil
+	})
 	tools := h.ToolInputs()
 	tools.Conversation.GetHistory = out.GetHistory
 	if err := h.InstallTools(tools); err != nil {
@@ -97,15 +102,15 @@ func TestMCPWithoutPreview(t *testing.T) {
 		t.Fatal(err)
 	}
 	next := *current
-	next.ChatID, next.ToolToken = "second", host.NewToken()
+	next.ChatID = "second"
 	if ok, err := stores.Turns.Active.TransitionChat(t.Context(), current, &next); err != nil || !ok {
 		t.Fatalf("transition chat: changed=%v, err=%v", ok, err)
 	}
-	if h.AuthorizeSession(chat.ID, chat.ToolToken) || !h.AuthorizeSession(chat.ID, next.ToolToken) {
+	if h.AuthorizeSession(chat.ID, "fixture-"+chat.ChatID) || !h.AuthorizeSession(chat.ID, "fixture-"+next.ChatID) {
 		t.Fatal("the bearer did not follow the new chat incarnation")
 	}
 	membership = errors.New("membership revoked")
-	if _, ok := out.SessionSource(chat.ID); ok || h.AuthorizeSession(chat.ID, next.ToolToken) {
+	if _, ok := out.SessionSource(chat.ID); ok || h.AuthorizeSession(chat.ID, "fixture-"+next.ChatID) {
 		t.Fatal("session still active after membership revocation")
 	}
 }
@@ -114,7 +119,7 @@ func postMCP(t *testing.T, h *host.Host, session conversationschema.Conversation
 	t.Helper()
 	w := httptest.NewRecorder()
 	r := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/mcp", strings.NewReader(body))
-	h.ServeSessionHTTP(w, r, session.ID, session.ToolToken)
+	h.ServeSessionHTTP(w, r, session.ID, "fixture-"+session.ChatID)
 	var response struct{ Result *toolResult }
 	if w.Code != http.StatusOK || json.Unmarshal(w.Body.Bytes(), &response) != nil || response.Result == nil {
 		t.Fatalf("MCP response %d: %s", w.Code, w.Body)
@@ -143,7 +148,7 @@ func checkHistoryPages(t *testing.T, db *gorm.DB, h *host.Host, chat conversatio
 
 	// Another live session in the same sandbox has its own token and transcript.
 	other := chat
-	other.ID, other.ChatID, other.ToolToken = "other", "other-chat", host.NewToken()
+	other.ID, other.ChatID = "other", "other-chat"
 	if err := db.Create(&other).Error; err != nil {
 		t.Fatal(err)
 	}
@@ -164,7 +169,7 @@ func checkHistoryPages(t *testing.T, db *gorm.DB, h *host.Host, chat conversatio
 	w := httptest.NewRecorder()
 	r := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/mcp", strings.NewReader(historyCall(`{}`)))
 	// Cross-session credentials must fail before tool dispatch.
-	h.ServeSessionHTTP(w, r, other.ID, chat.ToolToken)
+	h.ServeSessionHTTP(w, r, other.ID, "fixture-"+chat.ChatID)
 	if w.Code != http.StatusUnauthorized || strings.Contains(w.Body.String(), rows[1].Content) {
 		t.Fatalf("cross-session call: HTTP %d %s", w.Code, w.Body)
 	}

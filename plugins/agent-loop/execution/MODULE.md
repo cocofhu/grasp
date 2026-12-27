@@ -6,9 +6,11 @@ Conversation and sessions.
 
 ## Responsibilities
 
-The session service resolves a project and workspace, selects an Agent and creates an empty conversation. The project owns the sandbox. Each chat binds its own worker, working directory, credentials, model, and revocable tool token. Closing a chat leaves the sandbox and other conversations intact.
+The session service resolves a project and workspace, selects an Agent and creates an empty conversation. The project owns the sandbox. Each chat binds its own Worker, working directory, provider credentials and model. Closing one chat leaves its siblings intact.
 
-[Binding lookup](session/bindings.go) checks membership and the current project allocation for each request. MCP requires a running resident, a current chat outside the release queue and a stored Agent. The transport checks the chat bearer and the tool catalog uses a fresh copy of the Agent grants. History receives just the identifiers and chat version needed to recheck the binding.
+[Binding lookup](session/bindings.go) checks membership, the running resident, pending chat releases and the current Agent. History receives the identifiers and chat version needed to recheck the binding.
+
+[Dispatch](session/turn_dispatch.go) issues a grant after the original Worker checkpoint. [Turn authorization](session/platform_access.go) rechecks the project and Chat across a Gateway inspection. The pool-qualified instance and current launch must match the original operation. A reconnect can replace the connection without changing the launch. Discovery and execution use the intersection of issued tools and current Agent grants. Provider checks and approvals still apply.
 
 The [session service](session/service.go) wires together three independent use cases.
 

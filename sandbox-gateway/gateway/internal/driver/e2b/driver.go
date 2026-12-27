@@ -17,6 +17,8 @@ import (
 	"sandbox-gateway/internal/driver"
 
 	"github.com/rs/zerolog/log"
+
+	"github.com/cocofhu/grasp/link"
 )
 
 const ownerLabel = "grasp.gateway.owner"
@@ -198,22 +200,10 @@ func (d *Driver) Create(parent context.Context, spec driver.Spec) (result *drive
 	if len(spec.Mounts) > 0 || spec.Config != nil && spec.Config.HostPath != "" {
 		return nil, errors.New("E2B cannot mount gateway host paths; use bundle injection")
 	}
-	env := maps.Clone(spec.Env)
-	if env == nil {
-		env = map[string]string{}
-	}
-	env["WORKSPACE_DIR"] = spec.WorkspaceDir
-	if env["PATH"] == "" {
-		env["PATH"] = "/root/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/local/go/bin:/root/go/bin"
-	}
-	if env["PLAYWRIGHT_BROWSERS_PATH"] == "" {
-		env["PLAYWRIGHT_BROWSERS_PATH"] = "/ms-playwright"
-	}
-	if spec.Config != nil && spec.Config.ConfigRoot != "" {
-		env["CONFIG_ROOT"] = spec.Config.ConfigRoot
-	}
-	if env["GRASP_RUNTIME_URL"] == "" {
-		return nil, errors.New("E2B requires GRASP_RUNTIME_URL")
+	a := runnerFor(spec)
+	env, err := launchEnvironment(spec, a)
+	if err != nil {
+		return nil, err
 	}
 	envText, err := shellEnvironment(env)
 	if err != nil {
@@ -222,7 +212,10 @@ func (d *Driver) Create(parent context.Context, spec driver.Spec) (result *drive
 
 	ctx, cancel := context.WithTimeout(parent, d.opts.BootTimeout)
 	defer cancel()
-	e := &entry{record: record{ID: spec.ID, Profile: p, Phase: "creating", CreatedAt: time.Now().UTC()}, cancel: cancel}
+	e := &entry{record: record{
+		ID: spec.ID, Profile: p, Phase: "creating", CreatedAt: time.Now().UTC(),
+		WorkspaceDir: spec.WorkspaceDir, RunnerBinding: a.Binding(),
+	}, cancel: cancel}
 	for _, v := range env {
 		if v != "" {
 			e.record.Secrets = append(e.record.Secrets, v)
@@ -291,10 +284,10 @@ func (d *Driver) Create(parent context.Context, spec driver.Spec) (result *drive
 	if getErr != nil {
 		return nil, getErr
 	}
-	if !d.owns(actual, spec.ID) || actual.CPUCount != int(p.CPUCores) || actual.MemoryMB != p.MemoryMB || actual.TemplateID != s.TemplateID {
+	if !d.matchesMachine(&e.record, actual) || actual.TemplateID != s.TemplateID {
 		return nil, errors.New("E2B provider template resources or ownership differ from requested profile")
 	}
-	if err = d.provision(ctx, &e.record, envText, env["WORKSPACE_DIR"]); err != nil {
+	if err = d.provision(ctx, &e.record, envText, a); err != nil {
 		return nil, err
 	}
 	e.record.Phase = "running"
@@ -302,6 +295,33 @@ func (d *Driver) Create(parent context.Context, spec driver.Spec) (result *drive
 		return nil, err
 	}
 	return handle(&e.record, driver.StatusRunning), nil
+}
+
+func launchEnvironment(spec driver.Spec, a link.Agent) (map[string]string, error) {
+	env := maps.Clone(spec.Env)
+	if env == nil {
+		env = map[string]string{}
+	}
+	if a.Key != "" {
+		if a.Binding() == "" || a.Instance != spec.ID || spec.WorkspaceDir == "" {
+			return nil, errors.New("invalid E2B Runner launch")
+		}
+		env[link.IdentityFileEnv] = runnerFile
+	}
+	env["WORKSPACE_DIR"] = spec.WorkspaceDir
+	if env["PATH"] == "" {
+		env["PATH"] = "/root/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/local/go/bin:/root/go/bin"
+	}
+	if env["PLAYWRIGHT_BROWSERS_PATH"] == "" {
+		env["PLAYWRIGHT_BROWSERS_PATH"] = "/ms-playwright"
+	}
+	if spec.Config != nil && spec.Config.ConfigRoot != "" {
+		env["CONFIG_ROOT"] = spec.Config.ConfigRoot
+	}
+	if env["GRASP_RUNTIME_URL"] == "" {
+		return nil, errors.New("E2B requires GRASP_RUNTIME_URL")
+	}
+	return env, nil
 }
 
 func shellEnvironment(env map[string]string) (string, error) {
@@ -332,12 +352,17 @@ func validEnvKey(k string) bool {
 }
 func shellQuote(s string) string { return "'" + strings.ReplaceAll(s, "'", "'\"'\"'") + "'" }
 
-func (d *Driver) provision(ctx context.Context, r *record, environment, workspace string) error {
+func (d *Driver) provision(ctx context.Context, r *record, environment string, a link.Agent) error {
 	root := bootstrapRoot
 	// envd writes inherit its umask. Create a root-only parent before uploading
 	// any credential, instead of staging readable files in /tmp.
-	if err := d.prepareWorkspace(ctx, r, workspace); err != nil {
+	if err := d.prepareWorkspace(ctx, r, r.WorkspaceDir); err != nil {
 		return err
+	}
+	if a.Key != "" {
+		if err := d.client.WriteFile(ctx, &r.Provider, runnerFile, []byte(runnerIdentity(a))); err != nil {
+			return err
+		}
 	}
 	bootstrap := "#!/bin/bash\nset -u\nsource /run/grasp-e2b/env.sh\nexport GRASP_SERVICES_LOG=/run/grasp-e2b/bootstrap.log\nmkdir -p -- \"$WORKSPACE_DIR\"\n/grasp-bootstrap.sh fetch\ncode=$?\nprintf '%s' \"$code\" > /run/grasp-e2b/bootstrap.exit\nexit \"$code\"\n"
 	files := map[string][]byte{"env.sh": []byte(environment), "bootstrap.sh": []byte(bootstrap)}
@@ -398,8 +423,8 @@ func (d *Driver) inspect(ctx context.Context, r *record) (*driver.Handle, error)
 	if err != nil {
 		return nil, err
 	}
-	if !d.owns(s, r.ID) {
-		return nil, errors.New("E2B provider ownership mismatch")
+	if !d.knownGuest(r, s) {
+		return nil, errors.New("E2B provider ownership or state mismatch")
 	}
 	if r.Phase == "deleting" || r.Phase == "releasing" {
 		status := driver.StatusRunning
@@ -486,8 +511,8 @@ func (d *Driver) PauseSnapshot(ctx context.Context, id string, keep int) error {
 	if err != nil {
 		return err
 	}
-	if !d.owns(current, id) {
-		return errors.New("E2B provider ownership mismatch")
+	if !d.knownGuest(r, current) {
+		return errors.New("E2B provider ownership or state mismatch")
 	}
 	paused := current.State == "paused" || current.State == "stopped"
 	if !paused && keep > 1 && !r.PausePending {
@@ -568,11 +593,18 @@ func (d *Driver) finishSnapshotRelease(ctx context.Context, r *record, keep int)
 }
 
 func (d *Driver) Start(ctx context.Context, id string) error {
+	return d.start(ctx, id, link.Agent{})
+}
+
+func (d *Driver) start(ctx context.Context, id string, a link.Agent) error {
 	e, err := d.lockEntry(id)
 	if err != nil {
 		return err
 	}
 	defer e.mu.Unlock()
+	if e.record.RunnerBinding != "" && e.record.LatestSnapshotID != "" && a.Key == "" {
+		return errors.New("E2B snapshot requires a new Runner identity")
+	}
 	if e.record.Phase == "releasing" {
 		// A source DELETE may have succeeded before its response or the phase
 		// commit reached us. Finish that durable intent before restoring the
@@ -581,8 +613,8 @@ func (d *Driver) Start(ctx context.Context, id string) error {
 			return err
 		}
 	}
-	if e.record.Restore != nil && e.record.Phase != "deleting" {
-		return d.restoreLatest(ctx, &e.record)
+	if a.Key != "" || (e.record.Restore != nil && e.record.Phase != "deleting") {
+		return d.restoreLatest(ctx, &e.record, a)
 	}
 	if e.record.Phase == "running" {
 		h, err := d.refresh(ctx, &e.record)
@@ -599,13 +631,13 @@ func (d *Driver) Start(ctx context.Context, id string) error {
 	}
 	current, getErr := d.client.Get(ctx, e.record.Provider.ID)
 	if errors.Is(getErr, ErrNotFound) {
-		return d.restoreLatest(ctx, &e.record)
+		return d.restoreLatest(ctx, &e.record, a)
 	}
 	if getErr != nil {
 		return getErr
 	}
-	if !d.owns(current, id) {
-		return errors.New("E2B provider ownership mismatch")
+	if !d.knownGuest(&e.record, current) {
+		return errors.New("E2B provider ownership or state mismatch")
 	}
 	s, err := d.connectForResume(ctx, e.record.Provider.ID)
 	if s != nil {

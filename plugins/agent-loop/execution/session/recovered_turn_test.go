@@ -66,13 +66,13 @@ func savedGuestOperation(t *testing.T, result error, reset string) (*Service, co
 
 func savedGuestOnDB(t *testing.T, db *gorm.DB, result error, reset string) (*Service, conversationschema.Conversation, *recoveringGuest) {
 	t.Helper()
-	old, sbx, _, _, _ := conversationFixtureOnDB(t, db, 0, 3, nil)
+	old, sbx, _, _, _ := openConversationFixture(t, db, 0, 3, nil)
 	guest := sandboxschema.Sandbox{Name: "shared", ProjectID: "project", ProjectOwner: "alice", Status: sandboxstate.SandboxStatusRunning}
 	if err := db.Create(&guest).Error; err != nil {
 		t.Fatal(err)
 	}
 	row := conversationschema.Conversation{ID: "recovery", AgentName: "agentA", UserID: "alice", ProjectID: "project", SpaceID: "root", ContextID: "current", ContextResetPending: reset,
-		SandboxID: guest.ID, ChatID: "chat", ToolToken: "authorization", Status: sessionstate.Running,
+		SandboxID: guest.ID, ChatID: "chat", Status: sessionstate.Running,
 		AppliedConfigurationID: "sandbox-fixture", CurrentConfigurationID: "sandbox-fixture",
 		AppliedReasoningEffort: "high", CurrentReasoningEffort: "low"}
 	if err := db.Create(&row).Error; err != nil {

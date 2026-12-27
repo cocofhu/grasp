@@ -15,7 +15,7 @@ func (s *Records) SaveArtifactPin(ctx context.Context, chat api.ChatBinding, ref
 	result := ownedSessions(s.db.For(ctx).WithContext(ctx), chat.UserID).
 		Where("id = ? AND project_id = ? AND sandbox_id = ? AND status = ?",
 			chat.ID, chat.ProjectID, chat.SandboxID, sessionstate.Running).
-		Where("chat_id = ? AND chat_version = ? AND tool_token = ?", chat.ChatID, chat.ChatVersion, chat.ToolToken).
+		Where("chat_id = ? AND chat_version = ?", chat.ChatID, chat.ChatVersion).
 		Select("PreviewArtifact").UpdateColumns(conversationschema.Conversation{PreviewArtifact: &ref})
 	if result.Error != nil {
 		return result.Error

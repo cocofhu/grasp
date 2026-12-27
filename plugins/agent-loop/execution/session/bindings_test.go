@@ -31,7 +31,7 @@ func (a bindingAgents) Get(name string) (agentapi.Agent, bool) {
 
 func TestSessionBindingLifecycle(t *testing.T) {
 	chat := conversationapi.ChatBinding{
-		ID: "chat", ChatID: "gateway", ToolToken: "fixture", Running: true,
+		ID: "chat", ChatID: "gateway", Running: true,
 		AgentName: "reader", ProjectID: "project", UserID: "alice", SandboxID: 7,
 	}
 	sb := bindingResident{sandboxrecord.Resident{
@@ -48,12 +48,6 @@ func TestSessionBindingLifecycle(t *testing.T) {
 		},
 		Residents: &sb, Agents: agents,
 		CheckMembership: func(context.Context, string) error { return membership },
-	}
-	if _, live, owned := b.Scope("unknown"); live || owned {
-		t.Fatal("missing conversation was claimed")
-	}
-	if token, live, owned := b.Scope(" chat "); !live || !owned || token != chat.ToolToken {
-		t.Fatal("valid injected binding rejected")
 	}
 	if _, guest := b.Allocation(t.Context(), chat.ID, "bob"); guest != nil {
 		t.Fatal("returned another user's allocation")
@@ -79,7 +73,6 @@ func TestSessionBindingLifecycle(t *testing.T) {
 		{"changed owner", func() { sb.ProjectOwner = "bob" }},
 		{"changed project", func() { sb.ProjectID = "other" }},
 		{"no chat", func() { chat.ChatID = "" }},
-		{"revoked bearer", func() { chat.ToolToken = "" }},
 		{"retiring chat", func() { sb.PendingChatReleases = []string{chat.ChatID} }},
 		{"previous allocation", func() { chat.SandboxID++ }},
 		{"unnamed guest", func() { sb.Name = " " }},
@@ -91,9 +84,6 @@ func TestSessionBindingLifecycle(t *testing.T) {
 			before, resident := chat, sb
 			defer func() { chat, sb, membership = before, resident, nil }()
 			tc.change()
-			if token, live, owned := b.Scope(chat.ID); live || !owned || token != "" {
-				t.Fatal("inactive conversation retained access or lost its namespace")
-			}
 			if caps, ok := b.Capabilities(chat.ID); ok || caps != nil {
 				t.Fatal("inactive conversation kept its tool grants")
 			}

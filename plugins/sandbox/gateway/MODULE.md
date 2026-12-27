@@ -18,6 +18,14 @@ None.
 
 [Pool configuration](gateway_connections.go) binds each stable ID to its HTTP(S) origin, trust roots and bearer credential. The project service supplies an authorized pool for new allocations. Only an unspecified choice uses the default. The client resolves the saved pool-qualified ID on every lookup and resume, even if two providers return the same native ID. [Service adapters](services.go) require the current launch and the owning Gateway's online report. Each named connection uses a private HTTP upgrade and the same pool's credential. The Gateway alone maintains the Runner session.
 
+[Workspace recovery](workspace_writer.go) opens named SSH streams with a
+private writer while retaining the launch binding for routing and host key
+checks. Losing the launch or the writer closes the streams. Server verifies
+the saved paths and guest root before consuming the writer and resuming
+ordinary services. [File recovery](restore_workspace.py) locks the mounted
+root and stages each attempt separately. Only a successful extraction by
+the current attempt can publish. Retries preserve later edits.
+
 [Inventory](inventory.go) separates a missing sandbox from an unavailable pool. Read-only requests observe the current Runtime binding without creating listeners. A full inventory can retire a disconnected binding missing from that pool if the listener still matches the one observed before the request. Filtered responses, failed queries and disconnects alone cannot retire a binding.
 
 [Input publication](project_inputs.go) submits a complete launch to the [shared bundle store](../records/api/storage/bundles.go). The [private reader](inject_bundle.go) serves GET and HEAD to Gateways on a separate listener after checking owner, grant and digest. Guests receive a separate ticket for one pool, instance, allocation and immutable manifest. The pool resolves each file through its configured reader origin. Losing the writer before sending a [resume request](resume.go) revokes that launch's grant. If a create or resume reply is lost, the guest can still fetch the original inputs until expiry. [Repository inputs](repository_env.go) prepare the checkout environment independently of connection management.
@@ -44,7 +52,7 @@ Command execution uses SSH by default. An optional executor handles rendered com
 
 ## Invariants
 
-A shared guest is provisioned without provider credentials. Turns, cancellation, model settings and event recovery target the selected chat. The gateway rejects unbound requests in project mode. A stale platform MCP entry in Agent files is removed when the grant is empty and its credentials are replaced when the grant changes.
+A shared guest is provisioned without provider credentials. Turns, cancellation, model settings and event recovery target the selected chat. The gateway rejects unbound requests in project mode. The [private start headers](acp/platform.go) carry the turn grant only to the Runner. Agent files, preparation and observation requests omit it. The signed preparation body includes public schemas for discovery before the first prompt. The Agent runs only `grasp-runner mcp --stdio` for platform tools. The Runner associates each incoming request with the issuing Worker and running operation before forwarding it. A late reply cannot be delivered under another turn.
 
 Setup checks the entire ignored file selection against the 32 MiB limit before creating any destination. Each retry counts existing copies and preserves local edits. Removal uses the same limit and compares each copy with its source.
 
@@ -60,4 +68,4 @@ Connection clients and archive operations reuse their current gateway configurat
 
 ## Tests
 
-Run `go test ./plugins/sandbox/gateway/...` from the repository root. [TestProjectChatNative](project_chat_integration_test.go) exercises two native CLIs against a deterministic local model when `GRASP_PROJECT_E2E=1`.
+Run `go test ./plugins/sandbox/gateway/...` from the repository root. [TestProjectChatNative](project_chat_integration_test.go) exercises two native CLIs against a deterministic local model when `GRASP_PROJECT_E2E=1`. The [platform transport tests](platform_stdio_test.go) exercise the packaged Runner, two concurrent chats, controller takeover, cancellation and Worker reuse. Set `GRASP_RUNTIME_BUNDLE` to an existing local runtime archive to reuse a build. Run `TestPlatformNativeHistory` with `GRASP_PROJECT_E2E=1`, Node and DeepSeek Harness installed to check native invocation and history delivery against the local model.

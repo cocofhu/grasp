@@ -112,7 +112,7 @@ func (s *Stream) preparePublication(ctx context.Context, ev *Event, keep Keep) e
 // cursor, file, and transcript are committed together or all rolled back.
 func AppendDeliveryFrame(tx *gorm.DB, key, turn, claim string, file attachments.ArtifactAttachment) error {
 	var row turnqueueschema.ChatExecution
-	err := execution(tx, key).Clauses(clause.Locking{Strength: "UPDATE"}).
+	err := frameExecution(tx, key).
 		Where("turn_id = ? AND claim = ?", turn, claim).Take(&row).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return ErrQueueReplaced
@@ -125,9 +125,16 @@ func AppendDeliveryFrame(tx *gorm.DB, key, turn, claim string, file attachments.
 	return writeFrame(tx, row, &ev, KeepAppend)
 }
 
+// Keep grant data out of the per-frame read. The owner and lease predicates
+// still run on the locked execution row, including the post-lock time check.
+func frameExecution(tx *gorm.DB, key string) *gorm.DB {
+	return execution(tx, key).Select("SessionID", "TurnID", "Epoch", "Cursor").
+		Clauses(clause.Locking{Strength: "UPDATE"})
+}
+
 func (j *journal) lockExecution(tx *gorm.DB, token *executionToken, keep Keep) (turnqueueschema.ChatExecution, error) {
 	var row turnqueueschema.ChatExecution
-	q := execution(tx, j.key).Clauses(clause.Locking{Strength: "UPDATE"}).Where("epoch = ?", token.epoch)
+	q := frameExecution(tx, j.key).Where("epoch = ?", token.epoch)
 	if keep == KeepEnd {
 		// Completion is published after the terminal FIFO edit retires
 		// this epoch. A new owner supersedes the old terminal frame.

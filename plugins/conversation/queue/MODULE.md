@@ -65,6 +65,19 @@ The session, pending queue, and stream types expose the current turn state to th
 
 ## Invariants
 
+The [platform grant](platform_access.go) is embedded in the active
+`chat_executions` row. The current FIFO head supplies the Worker generation
+and dispatch state. Issuance checks both rows in FIFO lock order, including
+the claim, epoch and database clock. Only the digest, deadline and original
+binding are stored. The caller receives the bearer after commit.
+
+A live lease heartbeat extends an unexpired grant by five minutes. An
+expired lease blocks calls until another controller takes over the same
+operation with the same Worker. A new controller observes without issuing.
+A cancellation checkpoint or a terminal transcript write clears the digest
+and deadline in the same transaction. The retained binding bars reissue
+until the head leaves. A new turn starts with no grant.
+
 Only a matching steering claim can return an undelivered item to the queue. A failed release records non-delivery for recovery. Queue order and cancellation also cover pending releases.
 
 When a waiting input already has a transcript row, `PendingStore.Save` calls the owner's discard hook in the FIFO transaction. Removing a waiter and marking its input stopped succeed or roll back together. A live worker finalizes its active turn. When clearing a queue before recovery, the owner can identify an active turn that never reached the Agent and settle it in the same transaction.

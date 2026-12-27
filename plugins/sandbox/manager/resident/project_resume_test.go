@@ -102,7 +102,7 @@ func TestProjectObserverCannotReviveClosedOrStaleChat(t *testing.T) {
 	ctx := t.Context()
 	agent := agentapi.Agent{Name: row.AgentName}
 	old := fixtureBinding(&row)
-	if err := f.db.Model(&row).Update("tool_token", "replacement").Error; err != nil {
+	if err := f.db.Model(&row).Update("chat_id", "replacement-worker").Error; err != nil {
 		t.Fatal(err)
 	}
 	if _, err := f.sbx.ResumeTurn(gateway.WithExecution(gateway.WithWorkerGeneration(ctx, "prior"), "known", 2), old, agent, "known", nil, nil); err == nil {

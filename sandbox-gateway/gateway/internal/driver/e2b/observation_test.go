@@ -336,12 +336,16 @@ func TestOrphanSweepRetiresMissingRestoredGuest(t *testing.T) {
 	s, st, cfg, sb := liveService(t, p)
 	svc := service.New(s, st, cfg)
 	ctx := t.Context()
-	if err := s.PauseSnapshot(ctx, sb.ID, 2); err != nil {
+	if err := svc.Stop(ctx, sb.ID, 2); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.Start(ctx, sb.ID); err != nil {
+	if err := svc.StartPrepared(ctx, sb.ID, driver.StartOptions{}); err != nil {
 		t.Fatal(err)
 	}
+	if err := svc.Drain(ctx); err != nil {
+		t.Fatal(err)
+	}
+	svc = service.New(s, st, cfg)
 	h, err := s.Get(ctx, sb.ID)
 	if err != nil || h.Status != driver.StatusRunning {
 		t.Fatal("missing restored guest", err)

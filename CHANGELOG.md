@@ -6,7 +6,11 @@ All notable public-release changes are documented here.
 
 - 聊天输出中途更换 Gateway 时，可从原 Worker 已确认的位置继续接收，保留连续相同的文字和工具事件。多个 Server 共享同一个 `GRASP_REDIS_URL` 后，可以接管进行中的输出。恢复订阅不会再次提交提示词或执行工具。
 
+- 平台工具按对话轮次授权。Server 接管运行中的同一轮时可继续验证，完成或取消后立即失效。全新安装不再向 Agent 配置写入会话级平台令牌。
+
 - Gateway 排空或暂时失联时，Runner 会向原资源池退避重连。连接交接后，旧会话不能再下发新命令。仍在运行的 Worker 保留已开始的任务，可用原操作号接回，重连不会重放任务。
+
+- 项目沙箱冷恢复时，Gateway 会核对实际实例并停用旧实例的写入权。Server 按保存的共享目录、独立副本或 Git Worktree 校验恢复内容，确认完成后才开放会话。同一实例的 Runner 断线重连不会触发工作区恢复。
 
 - Kubernetes 和 E2B 资源池可通过任一 Gateway 副本查询 Runner 在线状态并开流。多副本部署请配置 `SBGW_REPLICA_ID` 和 `SBGW_REPLICA_ORIGINS`。入口最多转发一次，连接已更换时要求重新定位，开流回执丢失时报告结果未知。Docker 仍使用单副本。
 

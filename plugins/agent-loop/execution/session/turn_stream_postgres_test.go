@@ -56,7 +56,7 @@ func streamDB(t *testing.T) *gorm.DB {
 func streamReplica(t *testing.T, port int) (*Service, *Service) {
 	t.Helper()
 	db := streamDB(t)
-	owner, _, _, _, _ := conversationFixtureOnDB(t, db, port, 3, nil)
+	owner, _, _, _, _ := openConversationFixture(t, db, port, 3, nil)
 	peer, _ := newSiblingController(t, owner)
 	tenant := rand.Text()
 	for _, s := range []*Service{owner, peer} {
