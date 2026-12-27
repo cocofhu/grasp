@@ -182,7 +182,8 @@ class E2E:
         wait_gateway(gateway_env, gateway, 60)
         env.update({'GIT_ASKPASS': '/bin/false', 'GIT_TERMINAL_PROMPT': '0'})
         port = int(self.base.rsplit(':', 1)[1])
-        config = {'server': {'port': port, 'deployment_mode': 'local-demo', 'mcp_advertise': f'http://host.docker.internal:{port}', 'public_advertise': self.base}, 'sandbox': {'pools': [server_pool(pool_config)], 'runtime_bundle': str(Path(self.args.runtime_bundle).resolve()), 'work_dir': str(self.data/'configs'), 'chat_idle_timeout_seconds': 90}}
+        mcp_port = free_port()
+        config = {'server': {'port': port, 'deployment_mode': 'local-demo', 'mcp_listen': f':{mcp_port}', 'mcp_advertise': f'http://host.docker.internal:{mcp_port}', 'public_advertise': self.base}, 'sandbox': {'pools': [server_pool(pool_config)], 'runtime_bundle': str(Path(self.args.runtime_bundle).resolve()), 'work_dir': str(self.data/'configs'), 'chat_idle_timeout_seconds': 90}}
         provision_storage(config, self.data, postgres)
         config_path = self.data/'config.json'
         config_path.write_text(json.dumps(config)); config_path.chmod(0o600)

@@ -24,6 +24,8 @@ import (
 	"github.com/cocofhu/grasp/plugins/http/mount"
 	auth "github.com/cocofhu/grasp/plugins/identity/accounts/httpapi"
 	projects "github.com/cocofhu/grasp/plugins/projects/workspaces"
+	"github.com/cocofhu/grasp/plugins/storage/database"
+	"github.com/cocofhu/grasp/plugins/storage/settings"
 )
 
 func newPlatform(h *handlers.Handlers, trustedProxies []string) *gin.Engine {
@@ -45,6 +47,23 @@ func TestRoutesContract(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	checkPublicRoutes(t, db)
+}
+
+func TestPublicRoutesPostgres(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	cfg := settings.DatabaseConfig{Driver: settings.DatabaseDriverPostgres, DSN: databasetest.PostgresDSN(t)}
+	t.Setenv("GRASP_TEST_S3", databasetest.S3Server(t).Endpoint)
+	db, err := databasetest.OpenWithFiles(cfg, t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = database.Close(db) })
+	checkPublicRoutes(t, db)
+}
+
+func checkPublicRoutes(t *testing.T, db *gorm.DB) {
+	t.Helper()
 	h := &handlers.Handlers{Projects: projects.New(db, nil, nil, nil), Auth: &auth.HTTP{}}
 	installPicker(t, h, db)
 	routes := newPlatform(h, nil).Routes()

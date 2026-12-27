@@ -20,6 +20,8 @@
 
 [OpenAPI](openapi/paths/mcp.yaml) 描述会话级 MCP 入口，相关请求与响应结构在 [components](openapi/components/)。工具名、参数和授权由工具注册流程决定。新增工具时先检查所属插件的清单及实现，只有传输协议发生变化时才需要调整 MCP 的 HTTP 契约。
 
+[Runner 入口](../http/router/runner.go)只接受按轮授权的工具列表、调用和已授权的引用下载。Chat 配置只保存本地 stdio 命令。Server 从与摘要匹配的轮次授权取得会话，校验 URL、Chat 和 Worker 代次后，取当前授权与入口允许工具的交集。这里开放本会话历史、产物和引用。交互、控制和 Chat 流量仍走本池 Gateway，诊断授权不能用于此入口。
+
 MCP 没有独立页面。面向调用方的服务端提示在 [messages](messages/)，浏览器授权界面显示的工具名称和说明由各工具提供者在自己的 `locales/` 中维护。
 
 ## 边界与评审

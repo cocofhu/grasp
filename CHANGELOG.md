@@ -4,6 +4,8 @@ All notable public-release changes are documented here.
 
 ## Unreleased
 
+- Runner 通过独立的受限 HTTP(S) 入口调用本会话历史、产物与授权引用。Server 默认在 8094 监听，部署时通过 `GRASP_MCP_LISTEN` 和 `GRASP_MCP_ADVERTISE` 配置。沙箱无需访问网页和管理 API。
+
 - 聊天输出中途更换 Gateway 时，可从原 Worker 已确认的位置继续接收，保留连续相同的文字和工具事件。多个 Server 共享同一个 `GRASP_REDIS_URL` 后，可以接管进行中的输出。恢复订阅不会再次提交提示词或执行工具。
 
 - 对话中已发出的外部操作缺少结果时，系统会按原调用号核对。仍未知时，仅该对话暂停，保留后续消息及顺序。对话所有者可继续或取消这批消息，两种选择都不会重发原操作。

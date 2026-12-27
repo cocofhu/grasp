@@ -229,7 +229,8 @@ data:
       port: 8080
       deployment_mode: production
       public_advertise: https://grasp.example.com
-      mcp_advertise: http://grasp.grasp-system.svc.cluster.local:8080
+      mcp_listen: ":8094"
+      mcp_advertise: http://grasp-runner-tools.grasp-system.svc.cluster.local:8094
       # For Ingress, replace this documentation range with the CIDR the
       # controller pods connect from, such as their dedicated pod subnet.
       # Pod IPs change on restart, so avoid single /32 addresses. Use [] for direct access.
@@ -354,6 +355,19 @@ spec:
       targetPort: http
     - name: bootstrap-reader
       port: 8092
+---
+# Restrict Runner egress to this port and the pool Gateway's Runner and bootstrap ports.
+apiVersion: v1
+kind: Service
+metadata:
+  name: grasp-runner-tools
+  namespace: grasp-system
+spec:
+  selector:
+    app: grasp
+  ports:
+    - name: runner-tools
+      port: 8094
 # Uncomment with plugins.ssh-gateway.enabled. Point public_host's DNS at this load
 # balancer; set plugins.ssh-gateway.public_port if the external port differs.
 # ---
