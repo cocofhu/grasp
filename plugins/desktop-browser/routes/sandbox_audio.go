@@ -46,9 +46,10 @@ func (o *desktopOutput) sound(data []byte) error {
 }
 
 type audioRequest struct {
-	ctx context.Context
-	id  int
-	on  bool
+	ctx    context.Context
+	viewer string
+	id     int
+	on     bool
 }
 
 type audioOpener func(context.Context) (*websocket.Conn, error)
@@ -61,7 +62,7 @@ func desktopAudioControl(ctx context.Context, viewer string, out *desktopOutput,
 	var cancel context.CancelFunc
 	return func(m vncClientMsg) {
 		if m.Viewer != viewer || m.ID <= 0 {
-			_ = out.audioStatus(m.ID, false)
+			_ = out.audioStatus(m.Viewer, m.ID, false)
 			return
 		}
 		if pending == nil {
@@ -77,12 +78,13 @@ func desktopAudioControl(ctx context.Context, viewer string, out *desktopOutput,
 		}
 		var attempt context.Context
 		attempt, cancel = context.WithCancel(ctx)
-		pending <- audioRequest{ctx: attempt, id: m.ID, on: m.On}
+		pending <- audioRequest{ctx: attempt, viewer: m.Viewer, id: m.ID, on: m.On}
 	}
 }
 
-func (o *desktopOutput) audioStatus(id int, on bool) error {
-	return o.writeJSON(gin.H{"type": "audio", "id": id, "on": on})
+// Request IDs restart with each viewer. Echo the sender even on rejection.
+func (o *desktopOutput) audioStatus(viewer string, id int, on bool) error {
+	return o.writeJSON(gin.H{"type": "audio", "viewer": viewer, "id": id, "on": on})
 }
 
 func (o *desktopOutput) runAudio(ctx context.Context, requests <-chan audioRequest, open audioOpener) {
@@ -95,7 +97,7 @@ func (o *desktopOutput) runAudio(ctx context.Context, requests <-chan audioReque
 				o.relayAudio(req, open)
 			}
 			if req.ctx.Err() == nil {
-				_ = o.audioStatus(req.id, false)
+				_ = o.audioStatus(req.viewer, req.id, false)
 			}
 		}
 	}
@@ -109,7 +111,7 @@ func (o *desktopOutput) relayAudio(req audioRequest, open audioOpener) {
 	defer func() { _ = up.Close() }()
 	stop := context.AfterFunc(req.ctx, func() { _ = up.Close() })
 	defer stop()
-	if req.ctx.Err() != nil || o.audioStatus(req.id, true) != nil {
+	if req.ctx.Err() != nil || o.audioStatus(req.viewer, req.id, true) != nil {
 		return
 	}
 	for {

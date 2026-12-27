@@ -55,7 +55,9 @@ func TestDesktopAudioRelay(t *testing.T) {
 			})
 			toggle := vncClientMsg{Type: previewClientMessageAudio, Viewer: "screen", ID: 1, On: true}
 			control(toggle)
-			mediaFrame(t, view, websocket.TextMessage, `{"id":1,"on":true,"type":"audio"}`)
+			mediaFrame(t, view, websocket.TextMessage, `{"id":1,"on":true,"type":"audio","viewer":"screen"}`)
+			control(vncClientMsg{Type: previewClientMessageAudio, Viewer: "old", ID: toggle.ID, On: false})
+			mediaFrame(t, view, websocket.TextMessage, `{"id":1,"on":false,"type":"audio","viewer":"old"}`)
 			if err := source.WriteMessage(websocket.TextMessage, []byte("ignored")); err != nil {
 				t.Fatal(err)
 			}
@@ -73,7 +75,7 @@ func TestDesktopAudioRelay(t *testing.T) {
 				_ = source.Close()
 			}
 			if exit != "leave" {
-				mediaFrame(t, view, websocket.TextMessage, `{"id":1,"on":false,"type":"audio"}`)
+				mediaFrame(t, view, websocket.TextMessage, `{"id":1,"on":false,"type":"audio","viewer":"screen"}`)
 				if err := out.screen([]byte("RFB")); err != nil {
 					t.Fatal(err)
 				}
@@ -128,10 +130,10 @@ func TestDesktopAudioHandshakeDoesNotStallScreen(t *testing.T) {
 	case <-time.After(3 * time.Second):
 		t.Fatal("mute did not interrupt pending handshake")
 	}
-	mediaFrame(t, view, websocket.TextMessage, `{"id":1,"on":false,"type":"audio"}`)
+	mediaFrame(t, view, websocket.TextMessage, `{"id":1,"on":false,"type":"audio","viewer":"screen"}`)
 	toggle.ID, toggle.On = 2, true
 	control(toggle)
-	mediaFrame(t, view, websocket.TextMessage, `{"id":2,"on":false,"type":"audio"}`)
+	mediaFrame(t, view, websocket.TextMessage, `{"id":2,"on":false,"type":"audio","viewer":"screen"}`)
 }
 
 func TestDesktopBusyWriterDropsPCMOnly(t *testing.T) {

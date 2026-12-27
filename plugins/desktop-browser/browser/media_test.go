@@ -187,3 +187,132 @@ func TestViewerCancellationInterruptsAudioHandshake(t *testing.T) {
 	}
 	expectReleased(t, screen)
 }
+
+// The client can close after HTTP 101, before the socket reader starts.
+// Keep the first open context alive until the test releases its probe.
+func holdViewerProbe(t *testing.T, s *Service) func() (*Session, error) {
+	t.Helper()
+	entered, release := make(chan struct{}), make(chan struct{})
+	var first atomic.Bool
+	s.readyProbe = func(ctx context.Context, _ desktopLaunch) bool {
+		if !first.CompareAndSwap(false, true) {
+			return true
+		}
+		close(entered)
+		select {
+		case <-release:
+		case <-ctx.Done():
+			return false
+		case <-time.After(3 * time.Second):
+			t.Error("another open blocked behind the first readiness probe")
+		}
+		return true
+	}
+	done := make(chan struct{})
+	var se *Session
+	var err error
+	go func() {
+		defer close(done)
+		se, err = s.OpenInSandbox(t.Context(), "guest", "10.0.0.9", "about:blank")
+	}()
+	select {
+	case <-entered:
+	case <-time.After(3 * time.Second):
+		t.Fatal("first viewer did not reach probe")
+	}
+	return func() (*Session, error) {
+		t.Helper()
+		close(release)
+		select {
+		case <-done:
+		case <-time.After(3 * time.Second):
+			t.Fatal("late open did not finish")
+		}
+		return se, err
+	}
+}
+
+func TestLateProbeCannotSupersedeNewViewer(t *testing.T) {
+	s, m := markerService(t)
+	peers := make(chan *websocket.Conn, 2)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var upgrader websocket.Upgrader
+		conn, err := upgrader.Upgrade(w, r, nil)
+		if err != nil {
+			t.Error(err)
+			return
+		}
+		t.Cleanup(func() { _ = conn.Close() })
+		peers <- conn
+	}))
+	t.Cleanup(srv.Close)
+	m.launch.Store(&markerLaunch{binding: "A", addr: srv.Listener.Addr().String()})
+
+	finish := holdViewerProbe(t, s)
+	viewer := Viewer{SandboxID: 11, Name: "guest", User: "alice"}
+	live := open(t, s, viewer.Name)
+	screen, err := live.OpenScreen(t.Context(), viewer)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rfb := <-peers
+	sound, err := s.OpenAudio(t.Context(), live.ID, viewer)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pcm := <-peers
+	send := func(from, to *websocket.Conn, data string) {
+		t.Helper()
+		if err := from.WriteMessage(websocket.BinaryMessage, []byte(data)); err != nil {
+			t.Fatal(err)
+		}
+		expectMarker(t, to, nil, data)
+	}
+	send(rfb, screen, "RFB 003.008\n")
+	send(pcm, sound, "\x01\x02\x03\x04")
+	if old, err := finish(); old != nil || !errors.Is(err, ErrViewerClosed) {
+		t.Fatalf("late open returned %v, replacement closed with %q", err, live.Reason())
+	}
+	send(screen, rfb, "\x04\x01\x00\x00\x00\x00\x00a") // KeyEvent
+	send(screen, rfb, "\x05\x01\x00\x10\x00\x20")      // PointerEvent
+	send(rfb, screen, "update")
+	send(pcm, sound, "\x05\x06\x07\x08")
+
+	next := open(t, s, viewer.Name)
+	expectReleased(t, rfb)
+	expectReleased(t, pcm)
+	if live.Reason() != "superseded" {
+		t.Fatalf("normal takeover: %q", live.Reason())
+	}
+	live.Close()
+	if next.Context().Err() != nil {
+		t.Fatal("old close retired the replacement")
+	}
+	next.Close()
+	if s.Stats().TabCount != 0 || m.opens.Load() != 2 {
+		t.Fatalf("tabs=%d, media opens=%d", s.Stats().TabCount, m.opens.Load())
+	}
+}
+
+func TestLateProbeAfterNewViewerCloses(t *testing.T) {
+	s, _, _ := newFakeService(Config{MaxTabs: 2, MaxTabsPerContainer: 1})
+	t.Cleanup(s.Stop)
+	finish := holdViewerProbe(t, s)
+	open(t, s, "guest").Close()
+	if old, err := finish(); old != nil || !errors.Is(err, ErrViewerClosed) || s.Stats().TabCount != 0 {
+		t.Fatalf("late open after close: %v, %+v", err, s.Stats())
+	}
+}
+
+func TestLateProbeAfterOtherDesktopOpens(t *testing.T) {
+	s, _, _ := newFakeService(Config{MaxTabs: 2, MaxTabsPerContainer: 1})
+	t.Cleanup(s.Stop)
+	finish := holdViewerProbe(t, s)
+	other := open(t, s, "other")
+	first, err := finish()
+	if err != nil || other.Context().Err() != nil || s.Stats().TabCount != 2 {
+		t.Fatalf("independent viewers: %v, %v, %+v", err, other.Context().Err(), s.Stats())
+	}
+	first.Close()
+	other.Close()
+}

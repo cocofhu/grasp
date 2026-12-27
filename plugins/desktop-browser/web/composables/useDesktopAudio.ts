@@ -36,7 +36,9 @@ export function useDesktopAudio(
 
   return {
     state, available, toggle, bind,
-    status: (id: number, on: boolean) => player?.status(id, on),
+    status(view: string, id: number, on: boolean) {
+      if (view === viewer.value) player?.status(id, on)
+    },
     play: (data: ArrayBuffer) => player?.play(data),
   }
 }

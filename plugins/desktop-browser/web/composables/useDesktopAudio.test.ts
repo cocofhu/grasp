@@ -36,7 +36,7 @@ describe('useDesktopAudio', () => {
     audio().toggle()
     expect(send).toHaveBeenCalledWith({ type: 'audio', viewer: 'screen-3', id: 1, on: true })
     expect(audio().state.value).toBe('connecting')
-    audio().status(1, true)
+    audio().status('screen-3', 1, true)
     expect(audio().state.value).toBe('on')
     audio().toggle()
     expect(send).toHaveBeenLastCalledWith({ type: 'audio', viewer: 'screen-3', id: 1, on: false })
@@ -44,7 +44,7 @@ describe('useDesktopAudio', () => {
     expect(audio().state.value).toBe('off')
 
     audio().toggle()
-    audio().status(2, false)
+    audio().status('screen-3', 2, false)
     expect(audio().state.value).toBe('error')
     audio().toggle() // retry after an error
     expect(send).toHaveBeenLastCalledWith({ type: 'audio', viewer: 'screen-3', id: 3, on: true })

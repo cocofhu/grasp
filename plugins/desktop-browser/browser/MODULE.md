@@ -28,7 +28,7 @@ None.
 
 Browser operations use the registered target and keep its cancellation and closure conditions.
 
-The [media connection](media.go) uses one pool-qualified sandbox ID and launch for the screen and any later audio. The screen upgrade returns a viewer ID. Sound controls travel on that socket, so any Server replica can accept the next viewing session. The [relay](../routes/sandbox_audio.go) opens a separate Desktop stream after checking the viewer, authorized account, running resident and launch. The browser receives tagged RFB and PCM frames. A slow audio handshake or a muted stream leaves RFB running. Ending a viewer cancels pending upgrades and closes both streams. Switching launches also discards the cached page and CDP attachment.
+The [media connection](media.go) uses one pool-qualified sandbox ID and launch for the screen and any later audio. Readiness probes run concurrently. Once a viewer attaches, an earlier request for the same desktop cannot replace it. The screen upgrade returns a viewer ID. Audio replies echo the requested viewer ID and request number, including on rejection. Sound controls travel on that socket, so any Server replica can accept the next viewing session. The [relay](../routes/sandbox_audio.go) opens a separate Desktop stream after checking the viewer, authorized account, running resident and launch. The browser receives tagged RFB and PCM frames. A slow audio handshake or a muted stream leaves RFB running. Ending a viewer cancels pending upgrades and closes both streams. Switching launches also discards the cached page and CDP attachment.
 
 ## In-process state
 

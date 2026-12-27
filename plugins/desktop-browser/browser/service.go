@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/google/uuid"
@@ -48,9 +49,10 @@ type containerState struct {
 // desktop is the one long-lived page a sandbox's VNC display shows. Viewers
 // attach to it; it outlives them so reconnecting keeps the page state.
 type desktop struct {
-	page     Page
-	owner    *Session
-	lastSeen time.Time
+	page        Page
+	owner       *Session
+	viewerOrder uint64
+	lastSeen    time.Time
 }
 
 // Service manages the desktop page inside each preview-capable sandbox and the
@@ -63,6 +65,7 @@ type Service struct {
 	dial engineDialer
 
 	readyProbe func(context.Context, desktopLaunch) bool
+	nextViewer atomic.Uint64
 
 	mu         sync.Mutex
 	reg        *tabRegistry
@@ -385,6 +388,8 @@ func (s *Service) OpenInSandbox(ctx context.Context, sandboxName, sandboxIP, tar
 		return nil, s.ctx.Err()
 	}
 	defer s.work.Done()
+	// Record arrival before any lookup or probe can reorder concurrent opens.
+	order := s.nextViewer.Add(1)
 	ctx, cancel := context.WithCancel(ctx)
 	stop := context.AfterFunc(s.ctx, cancel)
 	defer func() { stop(); cancel() }()
@@ -401,6 +406,11 @@ func (s *Service) OpenInSandbox(ctx context.Context, sandboxName, sandboxIP, tar
 
 	if err := ctx.Err(); err != nil {
 		return nil, err
+	}
+	// Only a viewer that actually attached to this desktop can retire an
+	// earlier request. Keep its order even if that viewer has since closed.
+	if d := s.desktops[sandboxName]; d != nil && d.viewerOrder > order {
+		return nil, ErrViewerClosed
 	}
 	if err := s.selectLaunchLocked(ctx, launch); err != nil {
 		return nil, err
@@ -434,6 +444,7 @@ func (s *Service) OpenInSandbox(ctx context.Context, sandboxName, sandboxIP, tar
 		life:      life, cancel: closeViewer, launch: launch,
 	}
 	d.owner = sess
+	d.viewerOrder = order
 	d.lastSeen = s.reg.now()
 	s.sessions[sess.ID] = sess
 	s.reg.add(sess.ID, sandboxName)

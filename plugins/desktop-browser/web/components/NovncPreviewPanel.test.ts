@@ -376,7 +376,7 @@ describe('NovncPreviewPanel', () => {
       expect(MockWebSocket.instances.length).toBe(before)
       const ws = MockWebSocket.instances[0]!
       expect(JSON.parse(ws.sent.at(-1)!)).toEqual({ type: 'audio', viewer: 'test-view', id: 1, on: true })
-      ws.onmessage?.({ data: JSON.stringify({ type: 'audio', id: 1, on: true }) })
+      ws.onmessage?.({ data: JSON.stringify({ type: 'audio', viewer: 'test-view', id: 1, on: true }) })
       await nextTick()
       expect(wrapper.get('[data-testid="novnc-audio-toggle"]').attributes('aria-pressed')).toBe('true')
       expect(wrapper.find('[data-testid="novnc-audio-toggle"] svg[data-icon="volume"]').exists()).toBe(true)
@@ -391,7 +391,38 @@ describe('NovncPreviewPanel', () => {
     }
   })
 
+  it('ignores another viewer’s same-ID rejection but reports the current viewer’s audio error', async () => {
+    const close = vi.fn(() => Promise.resolve())
+    vi.stubGlobal('AudioContext', vi.fn(function () { return { close } }))
+    const wrapper = mountNovnc()
+    try {
+      await flushPromises()
+      const ws = MockWebSocket.instances[0]!
+      const button = wrapper.get('[data-testid="novnc-audio-toggle"]')
+      const reply = async (viewer: string, id: number, on: boolean) => {
+        ws.onmessage?.({ data: JSON.stringify({ type: 'audio', viewer, id, on }) })
+        await nextTick()
+      }
 
+      await button.trigger('click')
+      await reply('test-view', 1, true)
+      await reply('old-view', 1, false)
+      expect(close).not.toHaveBeenCalled()
+      expect(button.attributes('aria-pressed')).toBe('true')
+
+      await button.trigger('click')
+      await button.trigger('click')
+      await reply('old-view', 2, false)
+      expect(close).toHaveBeenCalledTimes(1)
+      await reply('test-view', 2, false)
+      expect(close).toHaveBeenCalledTimes(2)
+      expect(button.attributes('aria-pressed')).toBe('false')
+      expect(button.attributes('aria-label')).toContain('声音不可用')
+    } finally {
+      wrapper.unmount()
+      vi.unstubAllGlobals()
+    }
+  })
 
   it('sets aria-busy while connecting', async () => {
     const wrapper = mountNovnc()
@@ -1287,7 +1318,7 @@ describe('NovncPreviewPanel', () => {
       expect(controlButton(wrapper).text()).toBe('交还')
       await wrapper.get(audio).trigger('click')
       const ws = MockWebSocket.instances[0]!
-      ws.onmessage?.({ data: JSON.stringify({ type: 'audio', id: 1, on: true }) })
+      ws.onmessage?.({ data: JSON.stringify({ type: 'audio', viewer: 'test-view', id: 1, on: true }) })
       await flushPromises()
       expect(wrapper.get(audio).attributes('aria-pressed')).toBe('true')
       return { wrapper, ws, close }

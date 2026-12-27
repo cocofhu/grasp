@@ -96,6 +96,7 @@ func TestDesktopAcrossServers(t *testing.T) {
 			viewer := desktopReady(t, vnc)
 			checkDesktopAudio(t, vnc, old, 1, true, false)
 			checkDesktopAudio(t, vnc, viewer, 2, true, true)
+			checkDesktopAudio(t, vnc, old, 2, false, false)
 			checkDesktopAudio(t, vnc, viewer, 2, false, false)
 			if err := vnc.WriteMessage(websocket.BinaryMessage, []byte("still watching")); err != nil {
 				t.Fatal(err)
@@ -268,11 +269,12 @@ func checkDesktopAudio(t *testing.T, conn *websocket.Conn, viewer string, id int
 	}
 	msg := expectDesktopFrame(t, conn, websocket.TextMessage, `"type":"audio"`)
 	var reply struct {
-		ID int
-		On *bool
+		Viewer string
+		ID     int
+		On     *bool
 	}
-	if err := json.Unmarshal(msg, &reply); err != nil || reply.ID != id || reply.On == nil || *reply.On != want {
-		t.Fatalf("want audio %d=%t, got %s", id, want, msg)
+	if err := json.Unmarshal(msg, &reply); err != nil || reply.Viewer != viewer || reply.ID != id || reply.On == nil || *reply.On != want {
+		t.Fatalf("want audio for %q %d=%t, got %s", viewer, id, want, msg)
 	}
 	if want {
 		expectDesktopFrame(t, conn, websocket.BinaryMessage, "\x02\x01\x02")

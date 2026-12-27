@@ -679,7 +679,7 @@ function handleCtrlText(data: string) {
   }
   switch (msg.type) {
     case 'audio':
-      audio.status(msg.id, msg.on === true)
+      audio.status(msg.viewer, msg.id, msg.on === true)
       break
     case 'ready':
       audio.bind(typeof msg.viewer === 'string' ? msg.viewer : '')
