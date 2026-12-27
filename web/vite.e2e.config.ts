@@ -158,7 +158,7 @@ function handleMockVncUpgrade(
       ws.send(JSON.stringify({ type: 'error', message: 'mock vnc unavailable' }))
       return
     }
-    const sendReady = () => ws.send(JSON.stringify({ type: 'ready', url: 'http://mock-app:3000/' }))
+    const sendReady = () => ws.send(JSON.stringify({ type: 'ready', viewer: `viewer-${vncConnectCount}`, url: 'http://mock-app:3000/' }))
     if (connectDelayMs > 0) setTimeout(sendReady, connectDelayMs)
     else sendReady()
     /** Deferred pick so on:false can cancel before forced pick masks toggle-off. */

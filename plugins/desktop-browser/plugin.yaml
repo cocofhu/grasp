@@ -11,7 +11,6 @@ shared:
   - kernel/lifecycle
 routes:
   - GET /sandbox-vnc/:sandboxId/ws
-  - GET /sandbox-audio/:sandboxId/ws
   - GET /api/sandboxes/:id/desktop
   - PUT /api/sandboxes/:id/desktop/control
   - GET /api/sandboxes/:id/desktop/clipboard

@@ -57,7 +57,7 @@ describe('PreviewVncChannel', () => {
     }
   })
 
-  it('routes text frames to ctrl handler and binary to RFB onmessage', () => {
+  it('separates controls, RFB and PCM and ignores malformed frames', () => {
     const ws = mockWs()
     const channel = new PreviewVncChannel(ws as unknown as WebSocket)
     const ctrl = vi.fn()
@@ -69,10 +69,17 @@ describe('PreviewVncChannel', () => {
     expect(ctrl).toHaveBeenCalledWith('{"type":"ready"}')
     expect(rfbMsg).not.toHaveBeenCalled()
 
-    const bin = new ArrayBuffer(4)
-    ws._emit('onmessage', { data: bin })
+    const pcm = vi.fn()
+    channel.setAudioHandler(pcm)
+    for (const bytes of [[1, 2, 65], [2, 1, 66], [], [2], [3, 1, 2]]) {
+      ws._emit('onmessage', { data: new Uint8Array(bytes).buffer })
+    }
+    channel.clearAppHandlers()
+    ws._emit('onmessage', { data: new Uint8Array([2, 0, 0]).buffer })
     expect(rfbMsg).toHaveBeenCalledTimes(1)
-    expect(rfbMsg.mock.calls[0][0].data).toBe(bin)
+    expect(new Uint8Array(rfbMsg.mock.calls[0][0].data)).toEqual(new Uint8Array([2, 65]))
+    expect(pcm).toHaveBeenCalledTimes(1)
+    expect(new Uint8Array(pcm.mock.calls[0][0])).toEqual(new Uint8Array([1, 66]))
     expect(ctrl).toHaveBeenCalledTimes(1)
   })
 

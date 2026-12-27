@@ -47,8 +47,8 @@ func TestAttachSandboxDialsResolvedIP(t *testing.T) {
 		return []net.IP{net.ParseIP("10.43.1.2")}, nil
 	}
 	s, _ := newResolverService(map[string]string{
-		"cdp":   "sbx-m1.sandbox-gateway.svc.cluster.local:9222",
-		"novnc": "sbx-m1.sandbox-gateway.svc.cluster.local:6080",
+		"cdp":     "sbx-m1.sandbox-gateway.svc.cluster.local:9222",
+		"binding": "launch-a",
 	})
 	var dialed string
 	s.dial = func(_ context.Context, httpBase string) (Engine, error) {
@@ -56,9 +56,7 @@ func TestAttachSandboxDialsResolvedIP(t *testing.T) {
 		return &fakeEngine{name: "sandbox"}, nil
 	}
 	s.mu.Lock()
-	_, err := s.attachSandboxLocked(context.Background(), "sb",
-		"sbx-m1.sandbox-gateway.svc.cluster.local:9222",
-		"sbx-m1.sandbox-gateway.svc.cluster.local:6080")
+	_, err := s.attachSandboxLocked(context.Background(), desktopLaunch{name: "sb", cdp: "sbx-m1.sandbox-gateway.svc.cluster.local:9222", binding: "launch-a"})
 	s.mu.Unlock()
 	if err != nil {
 		t.Fatal(err)

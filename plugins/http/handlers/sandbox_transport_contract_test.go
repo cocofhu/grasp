@@ -46,7 +46,7 @@ func TestM4SandboxBundleAndDesktopAuthenticationContracts(t *testing.T) {
 	for _, route := range []string{"/sandbox-vnc/531/ws", "/sandbox-audio/531/ws"} {
 		w := httptest.NewRecorder()
 		hn.r.ServeHTTP(w, httptest.NewRequest(http.MethodGet, route, nil))
-		if !plugintest.Selected("desktop-browser") {
+		if route == "/sandbox-audio/531/ws" || !plugintest.Selected("desktop-browser") {
 			assertDesktopRouteAbsent(t, w, route)
 			continue
 		}

@@ -31,7 +31,6 @@ var upgrader = websocket.Upgrader{CheckOrigin: func(*http.Request) bool { return
 func Mount(g mount.Groups, host Host, in Inputs) {
 	h := &handlers{host.SandboxAccess(), in}
 	g.Public.GET("/sandbox-vnc/:sandboxId/ws", host.ProjectSandboxAccess, h.SandboxVNC)
-	g.Public.GET("/sandbox-audio/:sandboxId/ws", host.ProjectSandboxAccess, h.SandboxAudio)
 	api := g.Authenticated().Group("/sandboxes/:id/desktop", host.ProjectSandboxAccess)
 	api.GET("", h.SandboxDesktopStatus)
 	api.PUT("/control", h.SandboxDesktopControl)
