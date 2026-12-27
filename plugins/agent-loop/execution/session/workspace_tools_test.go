@@ -224,7 +224,7 @@ func TestHandoffStartsOrdinaryCancellableTurnWithOnlyExplicitPrompt(t *testing.T
 	if s.findQueue(target.ID).Idle() {
 		t.Fatal("closing the parent stopped the target")
 	}
-	if err := s.Cancel(target.ID, target.UserID); err != nil {
+	if err := cancelFixtureTurn(t, s, target.ID, target.UserID, fixtureTurnID(t, s, target.ID)); err != nil {
 		t.Fatal(err)
 	}
 	waitFor(t, "normal user cancellation", s.findQueue(target.ID).Idle)

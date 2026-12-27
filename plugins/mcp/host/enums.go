@@ -12,6 +12,9 @@ const (
 	toolNameGetHistory          toolName = "get_history"
 	toolNameReadReference       toolName = "read_reference"
 	toolNameUploadImageArtifact toolName = "upload_image_artifact"
+	toolNameUploadFileArtifact  toolName = "upload_file_artifact"
+	toolNameSendArtifact        toolName = "send_artifact"
+	toolNameSendFile            toolName = "send_file"
 )
 
 // auditScalarArg identifies a scalar allowed in an audit summary.

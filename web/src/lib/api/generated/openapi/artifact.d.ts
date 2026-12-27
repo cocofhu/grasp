@@ -237,7 +237,7 @@ export interface paths {
         };
         /**
          * Download an attached artifact reference
-         * @description Returns the revision attached to the reference, scoped to its destination session.
+         * @description Returns the revision attached to the reference, scoped to its destination session. The dedicated Runner listener requires the active turn bearer with read_reference and a matching session.
          */
         get: operations["downloadMcpArtifactReference"];
         put?: never;

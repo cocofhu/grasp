@@ -768,26 +768,6 @@ func (r *Runtime[C]) localPending(id string) (*turnqueue.Session[*Turn], error) 
 	return queue, nil
 }
 
-// CancelTurns selects a single worker under the admission lock. Do not
-// cancel a local successor after dispatching a request to another worker.
-func (r *Runtime[C]) CancelTurns(id string) error {
-	_, unlock := r.lockSession(id)
-	defer unlock()
-	queue, err := r.localPending(id)
-	if err != nil {
-		return err
-	}
-	if queue != nil {
-		// Do not retry a lost local write against a possible successor.
-		err = queue.CancelChecked(true)
-		if errors.Is(err, turnqueue.ErrQueueReplaced) {
-			return r.checkRetiredCancel(id)
-		}
-		return err
-	}
-	return r.stopRemote(id, nil)
-}
-
 func (q *Turn) dispatched(started bool) bool {
 	return !q.ResumeStartedAt.IsZero() || started && q.HandoffContextID == nil && !q.Preparing
 }

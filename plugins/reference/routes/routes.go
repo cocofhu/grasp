@@ -41,12 +41,12 @@ func Mount(g mount.Groups, h Handlers, in Inputs) {
 		g.Embed.GET("/references/search", session)
 	}
 	if g.HasPart("artifact") {
-		g.Public.GET("/mcp/sessions/:sessionId/references/:refId", download(h, in))
+		g.Public.GET("/mcp/sessions/:sessionId/references/:refId", Download(h, in))
 	}
 }
 
-// download streams only the revision attached to the destination session.
-func download(h Handlers, in Inputs) gin.HandlerFunc {
+// Download streams only the revision attached to the destination session.
+func Download(h Handlers, in Inputs) gin.HandlerFunc {
 	writeError := h.APIErrorWriter()
 	unauthorized := apperr.New(http.StatusUnauthorized, apperr.AuthenticationRequired, "unauthorized", nil)
 	missing := apperr.New(http.StatusNotFound, referencecodes.ReferenceArtifactNotFound, "artifact reference not found", nil)

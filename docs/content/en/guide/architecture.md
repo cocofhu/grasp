@@ -36,7 +36,9 @@ Each Runner opens one outbound WSS connection to its pool Gateway. Server reques
 
 Runner registration and chat Workers have independent lifetimes. The holder rechecks ownership before delivering another command on an existing session. After a reconnect, a running Worker retains the turn and its operation ID. See [Multiple gateway replicas](/en/help/gateway/#replicas).
 
-Sandbox startup uses a short-lived grant on Gateway port 8091. Gateway reads the published batch from Server on private port 8092. MCP, artifacts and authorized references use separately authenticated platform routes.
+Sandbox startup uses a short-lived grant on Gateway port 8091. Gateway reads the published batch from Server on private port 8092.
+
+The Runner also has a single HTTP(S) origin for platform tools, artifacts and authorized references. Server listens separately on port 8094 by default. Chat, interaction and control traffic stays on the pool Gateway. Keep the browser API and bundle reader off the Runner network. See [access settings](/en/help/security/#addresses).
 
 ## Resource pools {#gateways}
 

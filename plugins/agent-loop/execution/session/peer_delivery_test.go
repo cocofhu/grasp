@@ -25,16 +25,19 @@ import (
 	"github.com/cocofhu/grasp/plugins/storage/blob"
 )
 
-func TestPeerCancelStopsActiveAndDropsWaiters(t *testing.T) {
+func TestPeerWithdrawalAndCancelStopOnlySelectedTurns(t *testing.T) {
 	chat := newGateChat(true)
 	defer chat.release()
 	owner, id := startSteerConversation(t, chat)
 	peer, _ := newSiblingController(t, owner)
 	peer.RestoreQueuedTurns()
-	queueBehindRunningTurn(t, owner, id, chat)
+	waiting := queueBehindRunningTurn(t, owner, id, chat)
+	if err := peer.RemoveQueued(id, "alice", waiting); err != nil {
+		t.Fatal(err)
+	}
 	// A subscriber can have an empty local worker.
 	peer.runtime.Acquire(id)
-	if err := peer.Cancel(id, "alice"); err != nil {
+	if err := cancelFixtureTurn(t, peer, id, "alice", fixtureTurnID(t, peer, id)); err != nil {
 		t.Fatal(err)
 	}
 	waitFor(t, "owner settled cancellation", owner.findQueue(id).Idle)
@@ -74,7 +77,8 @@ func TestPeerCancelCannotFollowNextActivation(t *testing.T) {
 	}
 	waitFor(t, "first prompt", func() bool { return len(chat.seen()) == 1 })
 	done := make(chan error, 1)
-	go func() { done <- peer.Cancel(id, "alice") }()
+	original := fixtureTurnID(t, owner, id)
+	go func() { done <- cancelFixtureTurn(t, peer, id, "alice", original) }()
 	select {
 	case <-held:
 	case <-time.After(5 * time.Second):
@@ -374,7 +378,7 @@ func TestPeerAdmissionPreservesQueueFull(t *testing.T) {
 	if ack, err := peer.QueueTurn(id, "alice", input); err != nil || ack.Waiting != capacity {
 		t.Fatalf("retry after withdrawal: %+v %v", ack, err)
 	}
-	if err := owner.Cancel(id, "alice"); err != nil {
+	if err := cancelFixtureTurn(t, owner, id, "alice", fixtureTurnID(t, owner, id)); err != nil {
 		t.Fatal(err)
 	}
 	chat.release()
@@ -419,7 +423,7 @@ func checkPeerWaiting(t *testing.T, first string) {
 		}
 	}
 	if first == "cancel" || first == "close" {
-		checkWaitingStop(t, first, owner, peer, id, holder, chat)
+		checkWaitingStop(t, first, owner, peer, id, holder, chat, []string{two, one})
 		return
 	}
 	if first == "reorder" {
@@ -448,13 +452,24 @@ func checkPeerWaiting(t *testing.T, first string) {
 	waitFor(t, "workers drained", func() bool { return owner.findQueue(id).Idle() && peer.findQueue(id).Idle() })
 }
 
-func checkWaitingStop(t *testing.T, first string, owner, peer *Service, id string, holder *turnqueue.PendingStore, chat *gateChat) {
+func checkWaitingStop(t *testing.T, first string, owner, peer *Service, id string, holder *turnqueue.PendingStore, chat *gateChat, ordered []string) {
 	t.Helper()
 	var err error
 	if first == "close" {
 		_, err = owner.Close(t.Context(), id, "alice")
 	} else {
-		err = owner.Cancel(id, "alice")
+		if err = cancelFixtureTurn(t, owner, id, "alice", ordered[0]); !isEditStatus(err, http.StatusConflict) {
+			t.Fatalf("stop accepted a waiting turn: %v", err)
+		}
+		rows, readErr := holder.ReadQueue(t.Context(), id, false)
+		if readErr != nil || len(rows) != 2 || rows[0].ID != ordered[0] || rows[1].ID != ordered[1] || rows[0].Started || rows[1].Started {
+			t.Fatalf("stop changed waiting order: %+v %v", rows, readErr)
+		}
+		for _, turnID := range ordered {
+			if err = owner.RemoveQueued(id, "alice", turnID); err != nil {
+				t.Fatal(err)
+			}
+		}
 	}
 	if err != nil {
 		t.Fatal(err)
@@ -503,7 +518,7 @@ func TestDiscardedInlineAttachments(t *testing.T) {
 		}
 		assertInlineObjects(t, root, 1)
 		if cancel {
-			err = s.Cancel(id, "alice")
+			_, err = s.Close(t.Context(), id, "alice")
 		} else {
 			err = s.RemoveQueued(id, "alice", ack.UserMsgID)
 		}

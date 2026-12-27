@@ -66,7 +66,13 @@ func (s *Session[T]) ServeEdits(p *PendingStore, key, claim string, owner func(T
 			if owner(active) != claim {
 				return ErrQueueReplaced
 			}
-			now, err := databaseMillis(p.db.WithContext(ctx))
+			db := p.db.WithContext(ctx)
+			if edit.Action == int(editCancel) {
+				if err := s.checkCancelLocked(db, active, edit); err != nil {
+					return err
+				}
+			}
+			now, err := databaseMillis(db)
 			if err != nil {
 				return err
 			}
@@ -104,6 +110,20 @@ func (s *Session[T]) ServeEdits(p *PendingStore, key, claim string, owner func(T
 	}
 }
 
+// Verify durable ownership before interrupting even a steer. A lost lease
+// only detaches this observer. A stale message cannot retire a successor.
+func (s *Session[T]) checkCancelLocked(db *gorm.DB, active T, edit turnqueueschema.ChatQueueEdit) error {
+	if s.cfg.View(active).ID != edit.ItemIDs[0] {
+		return ErrQueueReplaced
+	}
+	owned, err := ownsTurn(db, edit.SessionID, edit.ItemIDs[0], edit.Claim)
+	if err == nil && !owned {
+		err = ErrQueueReplaced
+		s.retireReplacedLocked(err)
+	}
+	return err
+}
+
 func (s *Session[T]) applyEdit(ctx context.Context, p *PendingStore, edit turnqueueschema.ChatQueueEdit, guard editGuard[T]) (SteerOutcome, error) {
 	if len(edit.ItemIDs) == 0 {
 		return SteerOutcomeUnset, ErrItemIDsRequired
@@ -111,8 +131,12 @@ func (s *Session[T]) applyEdit(ctx context.Context, p *PendingStore, edit turnqu
 	switch EditAction(edit.Action) {
 	case editAppend:
 		return SteerOutcomeUnset, s.applyAdmission(ctx, p, edit, guard)
-	case editCancel:
-		ok, err := s.cancel(true, edit.ItemIDs[0], guard)
+	case editCancel, editClose:
+		closeSession := edit.Action == int(editClose)
+		if !closeSession && !validCancelEdit(edit) {
+			return SteerOutcomeUnset, ErrItemIDRequired
+		}
+		ok, err := s.cancel(closeSession, edit.ItemIDs[0], guard)
 		if !ok && err == nil {
 			err = ErrQueueReplaced
 		}
@@ -197,7 +221,7 @@ func (r *editRouter) takeEdit(ctx context.Context, conn *gorm.DB, w *editWorker,
 		result := map[string]any{"done": true}
 		if err != nil {
 			result["error_code"] = editErrorCode(err)
-		} else {
+		} else if edit.Action == int(EditSteer) {
 			result["steer_outcome"] = string(out)
 		}
 		for range 3 {

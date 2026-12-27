@@ -136,7 +136,12 @@ func (a *PlatformAccess) BindCall(ctx context.Context, id, bearer string) (conte
 		return ctx, nil, ErrPlatformAccess
 	}
 	target := old.PlatformBinding.Target
-	turn := PlatformTurn{SessionID: id, TurnID: old.TurnID, WorkerGeneration: target.WorkerGeneration}
+	// The URL is only an indexed lookup hint. The digest-matched grant owns
+	// the session and Chat. Never resolve membership for a mismatched hint.
+	if target.SessionID != id || target.TurnID != old.TurnID {
+		return ctx, nil, ErrPlatformAccess
+	}
+	turn := PlatformTurn{SessionID: target.SessionID, TurnID: target.TurnID, WorkerGeneration: target.WorkerGeneration}
 	current, err := a.resolve(ctx, turn)
 	if err != nil || current.Target != target {
 		return ctx, nil, ErrPlatformAccess

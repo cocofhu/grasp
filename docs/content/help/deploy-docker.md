@@ -55,7 +55,8 @@ GRASP_STORAGE_S3_REGION=us-east-1
 GRASP_SECRETS_KEY=REPLACE_WITH_GENERATED_BASE64_KEY
 GRASP_TRUSTED_PROXIES=127.0.0.1,::1
 GRASP_PUBLIC_ADVERTISE=https://grasp.example.com
-GRASP_MCP_ADVERTISE=http://10.20.30.10:8080
+GRASP_MCP_LISTEN=:8094
+GRASP_MCP_ADVERTISE=http://10.20.30.10:8094
 ```
 
 提前创建 S3 桶。将名为 `sandbox` 和 `gateway` 的 SSH 私钥放在 `.localdata/secrets/`，供各控制器只读挂载。多个控制器使用同一组密钥。
@@ -70,14 +71,14 @@ GRASP_MCP_ADVERTISE=http://10.20.30.10:8080
 | 配置 | 要求 |
 | --- | --- |
 | `GRASP_PUBLIC_ADVERTISE` | 浏览器访问 Grasp 的对外地址（含协议及非默认端口） |
-| `GRASP_MCP_ADVERTISE` | 沙箱可达的 Grasp 回调地址，供 MCP、产物及授权引用等独立鉴权请求使用 |
+| `GRASP_MCP_LISTEN`、`GRASP_MCP_ADVERTISE` | 独立 HTTP 监听与 Runner 可达的受限源地址。跨信任边界时单独配置 HTTPS 代理。 |
 | Server → Gateway | `http://127.0.0.1:8090` |
 | Runner → Gateway | `wss://host.docker.internal:18443/runner`，端口由 `SBGW_RUNNER_PORT` 指定 |
 | 沙箱 → Gateway | `http://host.docker.internal:8091/bootstrap/…`，凭短授权下载启动包 |
 | Gateway → Server | `http://127.0.0.1:8092`，读取本次启动包 |
 | 沙箱 → 内网 | 容器 DNS、Docker 网络路由、宿主机转发及目标服务 ACL 均需放行 |
 
-反向代理对外终止 HTTPS 并转发至 `8080`，须保留原始 Host（含端口，如 Nginx 中的 `proxy_set_header Host $http_host`）、透传 WebSocket Upgrade 并调大长连接超时。应用预览通过 `/preview/...` 代理，无需额外配置预览域名。请在宿主机防火墙中限制 `8080` 仅允许反向代理与沙箱回连，切勿向公网暴露 Docker socket、沙箱网关、CDP 或 noVNC 端口。
+反向代理将浏览器 HTTPS 与 WebSocket 流量转至 8080 并保留原始 Host。Runner 只可访问本池 Gateway 和 8094 受限入口。禁止沙箱直连 8080 业务、8090 控制和 8092 包读取端口。不要公开 Docker socket、CDP 或 noVNC。
 
 ## 3. 校验、拉取并启动 {#start}
 

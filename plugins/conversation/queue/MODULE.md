@@ -14,7 +14,7 @@ The live reader applies the same committed envelope that subscribers and the nex
 
 ## Responsibilities
 
-Coordinate pending chat turns, steering, cancellation, and reconnectable event streams. The [queue schema](schema/tables.go) owns pending turns, receipts and short-lived edit requests. The queue invokes delivery callbacks supplied by the chat application.
+Coordinate pending chat turns, steering, cancellation, and reconnectable event streams. The [queue schema](schema/tables.go) owns pending turns, receipts and worker edit requests. The queue invokes delivery callbacks supplied by the chat application.
 
 For queues configured with snapshot persistence, save each edit and the start marker before publishing or dispatching it. A transient write failure leaves the previous queue visible. A lost fence retires the stale local snapshot. If COMMIT fails after the statements succeed, verify the ordered snapshot before acknowledging it.
 
@@ -103,6 +103,8 @@ Claiming a queue changes ownership before publication. A waiter stays unstarted 
 A terminal event ends the subscription. The socket writer drains through that event within its write deadline, even when the event channel closes before the write completes. Ordinary unsubscribe still interrupts blocked writes.
 
 Pending turn revisions and queue ordering are shared across reconnects. Cancellation and steering apply to the selected session turn.
+
+[A stop](cancel.go) uses the tenant-scoped edit row as its receipt. Its key binds the session and control UUID. The row retains both original IDs, the observed activation and the decision until session deletion. A conflicting target is rejected. The primary key elects a single publisher and a conditional update admits delivery once before expiry. The worker checks the activation and turn again under the transition lock. An expired delivery stays rejected on retry. Only explicit close uses the worker edit that clears waiters.
 
 ## In-process state
 

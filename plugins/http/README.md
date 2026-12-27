@@ -16,6 +16,10 @@
 - [Page Harness](../page-harness/README.md) 通过 `http.page-harness` 安装页面工具栏。两种预览共用一份脚本，HTTP 处理域名路由与内容安全策略。启用聊天抽屉时，HTTP 把票据和嵌入会话校验交给[可选接口](mount/page_harness.go)。
 - 浏览器首页和静态资源由 [Web](../web/README.md) 挂载。排查首页访问与 API 访问时分别检查对应入口。
 
+## Runner 受限监听
+
+[RouteInputs.Runner](router/runner.go) 单独创建路由表。它只注册平台 MCP POST 和已选中的产物引用 GET。插件生成器按构建配置绑定 Reference 的固定版本下载处理器，不能添加其他路径。两项都要求当前轮次授权。诊断命名空间、浏览器认证、预览域名、中间件、控制和启动包读取器均不挂载在这里。
+
 ## 新增路由
 
 在所属插件声明方法与路径，选择合适的鉴权分组，并同步维护所属插件的 OpenAPI 和相关契约测试。重新运行 [gen-plugins](../../cmd/gen-plugins/) 后检查挂载结果。路由分工与边界见 [MODULE.md](MODULE.md)。

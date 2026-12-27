@@ -47,7 +47,8 @@ Grasp 默认跟随网关：镜像为空、内存覆盖为 `0`。镜像、模板�
 ```yaml
 server:
   port: 8080
-  mcp_advertise: http://host.docker.internal:8080
+  mcp_listen: ":8094"
+  mcp_advertise: http://host.docker.internal:8094
 sandbox:
   pools:
     - id: local
@@ -118,7 +119,8 @@ plugins:
 | `server.deployment_mode` | `GRASP_DEPLOYMENT_MODE` | `development` | 部署模式；发布脚本使用 `local-demo`，共享部署配置 `production` |
 | `server.public_advertise` | `GRASP_PUBLIC_ADVERTISE` | `http://localhost:<port>` | 用户浏览器可访问的平台来源 |
 | `server.trusted_proxies` | `GRASP_TRUSTED_PROXIES` | `127.0.0.1, ::1` | 可以提供客户端 IP 的反向代理地址或 CIDR，环境变量用逗号分隔 |
-| `server.mcp_advertise` | `GRASP_MCP_ADVERTISE` | `http://host.docker.internal:<port>` | 沙箱回连 MCP、下载运行时与配置包的 API 基址，必须从沙箱内可达 |
+| `server.mcp_listen` | `GRASP_MCP_LISTEN` | `:8094` | Runner 受限 HTTP 监听，修改后重启 Server |
+| `server.mcp_advertise` | `GRASP_MCP_ADVERTISE` | `http://host.docker.internal:8094` | Runner 可达的唯一 HTTP(S) 源地址。留空时使用受限监听端口 |
 | `server.frame_ancestors` | `GRASP_FRAME_ANCESTORS` | 空 | 允许嵌入平台页面的门户来源；空表示不允许嵌入 |
 | `database.driver` | `GRASP_DB_DRIVER` | `postgres` | 可显式选择 `mysql` |
 | `database.dsn` | `GRASP_DB_DSN` | `postgresql://grasp@127.0.0.1:15432/grasp?sslmode=disable` | 自定义 PostgreSQL 连接或 MySQL DSN |
@@ -131,7 +133,11 @@ plugins:
 | `sandbox_backup.max_bytes` | `GRASP_SANDBOX_BACKUP_MAX_BYTES` | `4294967296`（4 GiB） | 单个压缩备份上限 |
 | `sandbox_backup.keep` | `GRASP_SANDBOX_BACKUP_KEEP` | `1` | 每个沙箱保留的成功恢复点，文件备份和 E2B 快照共用；取消运行删除全部 |
 
-`GRASP_PUBLIC_ADVERTISE` 面向浏览器，`GRASP_MCP_ADVERTISE` 面向沙箱。独立预览域名由 Server 通过 `preview.expose.subdomain.base_url` 配置。
+只向 Runner 开放本池 Gateway 和这个受限入口。跨信任边界时，为受限入口配置独立 HTTPS 域名，将流量转到 `mcp_listen`。地址只含协议、主机和可选端口。浏览器入口、Gateway 控制端口和 Server 的包读取端口对沙箱关闭。更换监听时先准备新入口，再切换下发地址。新地址从下一轮起生效，已开始的轮次保留原地址。
+
+受限入口仅接收 `POST /mcp/sessions/:sessionId` 的工具枚举与调用，以及启用产物引用时的 `GET /mcp/sessions/:sessionId/references/:refId`。后者要求 `read_reference` 授权和本会话已附加的产物版本。禁止代理记录 Authorization 头。用不带凭据的 POST 检查监听应得 401，访问 `/api/live` 应得 404。
+
+`GRASP_PUBLIC_ADVERTISE` 面向浏览器。独立预览域名由 Server 通过 `preview.expose.subdomain.base_url` 配置。
 
 ## 首次创建管理员
 
@@ -345,6 +351,6 @@ CPU 为正整数核数，内存为 MiB，`diskGi` 是构建探针验证的最低
 | E2B 模板规格不匹配 | 清除 Grasp 镜像/内存覆盖；需要覆盖时必须匹配选中模板 |
 | 多模板不知选哪个 | 填 `e2b.defaultTemplate`，或在 Grasp 命名连接中选 `profile` |
 | `.env` 改了容器没变化 | 确认 Compose 传入该变量，并重新创建容器 |
-| 创建成功但 runtime / MCP 失败 | 从沙箱检查 `mcp_advertise` 可达性，数据通道不会替代回连路径 |
+| 创建成功但 runtime / MCP 失败 | 启动包检查本池 Gateway 的 8091，工具调用检查独立的 `mcp_advertise` |
 
 默认值依据 [Grasp 配置](cmd/grasp/config/config.go)、[gateway 配置](sandbox-gateway/gateway/internal/config/config.go) 与 [后端字段定义](sandbox-gateway/gateway/internal/config/types.go)。完整 Grasp 环境变量表由生成器维护。

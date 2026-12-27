@@ -60,6 +60,19 @@ keywords: [API, OpenAPI, 项目, 会话, 消息回执, 工作区, 交接]
 
 ## 会话与沙箱 {#lifecycle}
 
-`POST /api/conversations/{id}/close` 只关闭当前会话。用 `POST /api/conversations/{id}/restart` 在原工作区重启已关闭或失败的会话。停止当前任务使用 `POST /api/conversations/{id}/turns/cancel`。
+`POST /api/conversations/{id}/close` 只关闭当前会话。用 `POST /api/conversations/{id}/restart` 在原工作区重启已关闭或失败的会话。
 
 同一项目的会话共享一个 `sandboxId`。用 `PUT /api/sandboxes/{sandboxId}/keep-alive` 和 `{"keepAlive":true}` 阻止自动回收。显式停止和唤醒分别使用 `POST /api/sandboxes/{sandboxId}/stop` 与 `POST /api/sandboxes/{sandboxId}/wake`。这些操作影响整个项目。
+
+### 停止指定轮次 {#stop-turn}
+
+用 `POST /api/conversations/{id}/turns/cancel` 停止一轮回复。预览使用 `POST /embed-api/conversations/{sessionId}/turns/cancel`。请求体示例
+
+```json
+{"turnId":"7e3d60b0-1bc3-4c6a-b212-091e33fc4131","controlId":"f5cdceb5-063c-4842-8551-68aeecf64c73"}
+```
+
+- `turnId` 取用户点停止时这轮的 `userMsgId`。每次新操作生成一个小写 UUID 作为 `controlId`。重试或切换入口时保留两个原值，即使下一轮已经开始。
+- 网页也可以通过 WebSocket 在同一组字段上加 `"type":"cancel"`。成功时，发起连接收到私有的 `cancel_ack`，字段与 HTTP 成功响应相同。控制回执不计入消息序号。拒绝时连接以 1013 关闭。
+- 成功响应包含 `ok`、两个原始 ID 和首次判断时的 `state`。`active` 表示已受理停止，最终状态以轮次记录为准。已结束的轮次返回 `succeeded`、`stopped` 或 `failed`。重复请求沿用原结果，每次都校验权限。
+- HTTP 缺少目标或控制号返回 400，找不到轮次返回 404。目标仍在排队或控制号已绑定另一轮时返回 409。停止不会删除或重排待发消息。单独撤回用 `DELETE /api/conversations/{id}/queue/{turnId}`。外部操作待核对时，仍需由会话所有者明确决定继续或丢弃冻结队列。

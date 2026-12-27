@@ -67,9 +67,9 @@ type ServerConfig struct {
 	TrustedProxies []string `yaml:"trusted_proxies"`
 	// DeploymentMode controls deployment defaults, including secret key storage.
 	DeploymentMode string `yaml:"deployment_mode"`
-	// MCPAdvertise is the base URL the in-container Cursor agent uses to reach
-	// the session-scoped grasp-tool MCP. Empty defaults to
-	// http://host.docker.internal:<port>.
+	// MCPListen serves only the Runner's permitted platform requests.
+	MCPListen string `yaml:"mcp_listen"`
+	// MCPAdvertise is the origin of that listener as seen by the Runner.
 	MCPAdvertise string `yaml:"mcp_advertise"`
 	// PublicAdvertise is the browser-facing base URL for preview proxy links.
 	// Empty defaults to http://localhost:<port>.
@@ -140,6 +140,10 @@ func Reload(path string) (*Config, error) {
 	if err != nil {
 		return nil, err
 	}
+	// Never advertise a port the running Server did not bind.
+	if old := GetConfig(); old != nil && old.Server.MCPListen != "" && old.Server.MCPListen != c.Server.MCPListen {
+		return nil, fmt.Errorf("changing server.mcp_listen requires a restart")
+	}
 	StoreConfig(c)
 	return c, nil
 }
@@ -178,6 +182,9 @@ func parse(path string) (*Config, error) {
 }
 
 func validateDeployment(c *Config) error {
+	if err := c.Server.validateMCP(); err != nil {
+		return err
+	}
 	if err := c.Engine.Validate(); err != nil {
 		return err
 	}
@@ -240,6 +247,9 @@ func applyEnvOverrides(c *Config) error {
 	if v := env("GRASP_DEPLOYMENT_MODE"); v != "" {
 		c.Server.DeploymentMode = v
 	}
+	if v := env("GRASP_MCP_LISTEN"); v != "" {
+		c.Server.MCPListen = v
+	}
 	if v := env("GRASP_MCP_ADVERTISE"); v != "" {
 		c.Server.MCPAdvertise = v
 	}
@@ -262,7 +272,7 @@ func applyEnvOverrides(c *Config) error {
 }
 
 // setDefaults fills any still-empty fields with the built-in defaults. Runs
-// after env+file so a default (MCPAdvertise) can derive from the final port.
+// after env+file so each advertised origin derives from its own listener.
 func setDefaults(c *Config) {
 	if c.Server.Port == 0 {
 		c.Server.Port = 8080
@@ -274,8 +284,12 @@ func setDefaults(c *Config) {
 	c.Storage.SetDefaults()
 	c.SandboxBackup.SetDefaults()
 	c.Sandbox.SetDefaults()
+	if c.Server.MCPListen == "" {
+		c.Server.MCPListen = ":8094"
+	}
 	if c.Server.MCPAdvertise == "" {
-		c.Server.MCPAdvertise = fmt.Sprintf("http://host.docker.internal:%d", c.Server.Port)
+		_, port, _ := net.SplitHostPort(c.Server.MCPListen)
+		c.Server.MCPAdvertise = "http://host.docker.internal:" + port
 	} else {
 		c.Server.MCPAdvertise = strings.TrimSpace(c.Server.MCPAdvertise)
 	}

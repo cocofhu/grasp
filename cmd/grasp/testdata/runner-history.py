@@ -1,0 +1,85 @@
+#!/usr/bin/python3
+"""Local Codex app-server double. All MCP results come from the packaged Runner."""
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import time
+
+
+def send(**message):
+    print(json.dumps(message), flush=True)
+
+
+def history(**args):
+    request = dict(jsonrpc="2.0", id=3, method="tools/call",
+                   params=dict(name="get_history", arguments=args))
+    print(json.dumps(request), file=client.stdin, flush=True)
+    reply = json.loads(client.stdout.readline())
+    assert reply["id"] == 3 and reply["jsonrpc"] == "2.0"
+    return reply["result"]
+
+
+def read_pages():
+    latest = history(view="messages", limit=2)
+    first = json.loads(latest["content"][0]["text"])
+    earlier = history(view="messages", cursor=first["next_cursor"], limit=2)
+    second = json.loads(earlier["content"][0]["text"])
+    # Both Workers stay on their original turns until they have swapped cursors.
+    exchange = Path(__file__).resolve().parent.parent / "exchange"
+    path = exchange / os.environ["GRASP_CHAT_WORKER"]
+    staging = path.with_suffix(".tmp")
+    staging.write_text(json.dumps([first, second]))
+    staging.replace(path)
+    deadline = time.monotonic() + 30
+    while time.monotonic() < deadline:
+        siblings = [p for p in exchange.iterdir() if p != path and not p.suffix]
+        if siblings:
+            break
+        time.sleep(0.05)
+    peer = json.loads(siblings[0].read_text())[0]
+    assert peer["conversationId"] != first["conversationId"]
+    checks = [(dict(sessionId=peer["conversationId"]), 'unsupported argument "sessionId"'),
+              (dict(cursor=peer["next_cursor"]), "invalid history cursor")]
+    for args, reason in checks:
+        denied = history(view="messages", **args)
+        assert denied["isError"] and peer["conversationId"] not in json.dumps(denied)
+        assert denied["content"][0]["text"] == "get_history failed: " + reason
+    return latest
+
+
+root = Path(os.environ["CODEX_HOME"])
+config = (root / "mcp.json").read_text()
+spec = json.loads(config)["mcpServers"]["grasp-tool"]
+assert spec == {"command": "grasp-runner", "args": ["mcp", "--stdio"]}
+assert "--stdio" in (root / "config.toml").read_text()
+for value in (config, repr(os.environ), repr(sys.argv), (root / "config.toml").read_text()):
+    assert "/mcp/sessions/" not in value and "X-Grasp-Platform" not in value and "Bearer " not in value
+client = subprocess.Popen([spec["command"], *spec["args"]], text=True,
+                          stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+for idx, method in enumerate(("initialize", "tools/list"), 1):
+    print(json.dumps(dict(jsonrpc="2.0", method=method, id=idx)), file=client.stdin, flush=True)
+    response = json.loads(client.stdout.readline())
+    assert response["id"] == idx
+assert [tool["name"] for tool in response["result"]["tools"]] == ["get_history"]
+thread = "local-" + str(os.getpid())
+for line in sys.stdin:
+    req = json.loads(line)
+    if "id" not in req:
+        continue
+    if req["method"] == "thread/start":
+        send(id=req["id"], result=dict(thread=dict(id=thread), model="local"))
+    elif req["method"] == "turn/start":
+        turn = dict(id="one")
+        ref = dict(threadId=thread, turnId=turn["id"])
+        send(id=req["id"], result=dict(turn=dict(**turn, status="inProgress")))
+        send(method="turn/started", params=dict(threadId=thread, turn=turn))
+        item = dict(type="mcpToolCall", id="tool", server="grasp-tool", tool="get_history", arguments={})
+        send(method="item/started", params=dict(**ref, item=dict(**item, status="inProgress")))
+        result = read_pages()
+        send(method="item/completed", params=dict(**ref, item=dict(**item, result=result, status="completed")))
+        send(method="item/completed", params=dict(**ref, item=dict(type="agentMessage", id="answer", text="history verified")))
+        send(method="turn/completed", params=dict(threadId=thread, turn=dict(**turn, status="completed")))
+    else:
+        send(id=req["id"], result={})

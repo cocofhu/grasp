@@ -63,13 +63,13 @@ func registerSessionAPI(r *gin.Engine, h *handlers.Handlers) (*gin.RouterGroup, 
 	return api, api.Group("/conversations/:id")
 }
 
+const sessionMCP = "/mcp/sessions/:sessionId"
+
 func registerMCPRoutes(r *gin.Engine, h *handlers.Handlers) {
-	// Session-scoped grasp-tool MCP (outside /api): the in-container
-	// Cursor agent connects here via host.docker.internal with a per-session
-	// Bearer token. Streamable-HTTP over POST; GET/DELETE are no-ops.
-	r.POST("/mcp/sessions/:sessionId", h.MCPRPC)
-	r.GET("/mcp/sessions/:sessionId", h.MCPRPC)
-	r.DELETE("/mcp/sessions/:sessionId", h.MCPRPC)
+	// Keep the public streamable transport and diagnostic namespaces.
+	r.POST(sessionMCP, h.MCPRPC)
+	r.GET(sessionMCP, h.MCPRPC)
+	r.DELETE(sessionMCP, h.MCPRPC)
 }
 
 func registerInfrastructureRoutes(r *gin.Engine, h *handlers.Handlers) {

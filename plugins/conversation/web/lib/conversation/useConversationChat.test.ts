@@ -1295,7 +1295,7 @@ describe('useConversationChat', () => {
       await chat.cancel()
       await flushPromises()
       if (transport === 'ws') {
-        expect(ws.sent).toContain(JSON.stringify({ type: 'cancel' }))
+        expect(ws.sent.map(frame => JSON.parse(frame))).toEqual([{ type: 'cancel', turnId: 'A', controlId: expect.stringMatching(/^[a-f0-9-]{36}$/) }])
         expect(chat.queued.value.map(r => r.id)).toEqual(['B'])
         ws.onclose?.({ code: 1013, reason: 'cancel failed' })
         await flushPromises()
@@ -1321,13 +1321,16 @@ describe('useConversationChat', () => {
         activeItem: { id: 'A', text: 'first' }, items: [{ id: 'B', text: 'second' }] })
       ws.close()
       let confirm!: () => void
-      mocks.cancelConversationTurn.mockReturnValueOnce(new Promise(resolve => { confirm = () => resolve({ ok: true }) }))
+      mocks.cancelConversationTurn.mockImplementationOnce((_id, body) => new Promise(resolve => { confirm = () => resolve({ ok: true, ...body, state: 'active' }) }))
       const stopping = chat.cancel()
       expect(chat.queued.value.map(row => row.id)).toEqual(['B'])
       mocks.sendConversationTurn.mockResolvedValueOnce({ waiting: 1, userMsgId: 'C' })
       await chat.send('third')
       confirm()
       await stopping
+      expect(chat.queued.value.map(row => row.text)).toEqual(['second', 'third'])
+      expect(chat.session.value?.waiting).toBe(2)
+      ws.emit({ type: 'session', event: 'queue_state', busy: true, activeItem: { id: 'B', text: 'second' }, items: [{ id: 'C', text: 'third' }] })
       expect(chat.queued.value.map(row => row.text)).toEqual(['third'])
       expect(chat.session.value?.waiting).toBe(1)
     } finally {
@@ -2382,6 +2385,38 @@ describe('useConversationChat', () => {
     app.unmount()
   })
 
+  it('retries a lost stop with the original IDs after B has started and C is waiting', async () => {
+    vi.useFakeTimers()
+    const { app, chat, ws } = await openChat()
+    try {
+      const a = { id: 'A', text: 'first' }
+      const b = { id: 'B', text: 'second' }
+      const c = { id: 'C', text: 'third' }
+      ws.emit({ type: 'session', event: 'queue_state', busy: true, activeItem: a, items: [b, c] })
+      await chat.cancel()
+      const { turnId, controlId } = JSON.parse(ws.sent[0]!)
+      expect(turnId).toBe('A')
+      expect(controlId).toMatch(/^[a-f0-9-]{36}$/)
+      ws.emit({ type: 'session', event: 'queue_state', busy: true, activeItem: b, items: [c] })
+      ws.emit({ type: 'cancel_ack', ok: true, turnId: 'B', controlId })
+      mocks.cancelConversationTurn.mockResolvedValueOnce({ ok: true, turnId, controlId, state: 'active' })
+      await vi.advanceTimersByTimeAsync(4100)
+      expect(mocks.cancelConversationTurn).toHaveBeenCalledExactlyOnceWith('s1', { turnId, controlId })
+      expect(chat.confirmedActiveId.value).toBe('B')
+      expect(chat.queued.value.map(item => item.id)).toEqual(['C'])
+      await chat.cancel()
+      const next = JSON.parse(ws.sent[1]!)
+      expect(next.turnId).toBe('B')
+      expect(next.controlId).not.toBe(controlId)
+      ws.emit({ ...next, type: 'cancel_ack', ok: true, state: 'active' })
+      await vi.advanceTimersByTimeAsync(4100)
+      expect(mocks.cancelConversationTurn).toHaveBeenCalledTimes(1)
+    } finally {
+      app.unmount()
+      vi.useRealTimers()
+    }
+  })
+
   it('sends cancel over the socket', async () => {
     const { chat, app } = mountChat()
     await flushPromises()
@@ -2389,7 +2424,10 @@ describe('useConversationChat', () => {
     ws.open()
     await flushPromises()
     await chat.cancel()
-    expect(ws.sent).toEqual([JSON.stringify({ type: 'cancel' })])
+    expect(ws.sent).toEqual([])
+    ws.emit({ type: 'session', event: 'turn_begin', item: { id: 'original', text: 'A' } })
+    await chat.cancel()
+    expect(ws.sent.map(frame => JSON.parse(frame))).toEqual([{ type: 'cancel', turnId: 'original', controlId: expect.stringMatching(/^[a-f0-9-]{36}$/) }])
     app.unmount()
   })
 

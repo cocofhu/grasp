@@ -127,7 +127,7 @@ func checkExecutionSnapshot(t *testing.T, status string) {
 		t.Fatal("active reconnect snapshot lost the original execution")
 	}
 	if status == "stopped" {
-		if err := conversation.Cancel(view.ID, "alice"); err != nil {
+		if err := cancelFixtureTurn(t, conversation, view.ID, "alice", fixtureTurnID(t, conversation, view.ID)); err != nil {
 			t.Fatal(err)
 		}
 	} else {

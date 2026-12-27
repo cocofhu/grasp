@@ -48,7 +48,6 @@ func pumpChatSubscription(conn *websocket.Conn, ch <-chan turnqueue.Event, write
 			writing = make(chan error, 1)
 			frame := ev.Frame()
 			done := writing
-			_ = conn.SetWriteDeadline(time.Now().Add(chatWriteWait))
 			go func() {
 				done <- write(frame)
 			}()
@@ -74,7 +73,6 @@ func pumpChatSubscription(conn *websocket.Conn, ch <-chan turnqueue.Event, write
 			return
 		case err := <-writing:
 			writing = nil
-			_ = conn.SetWriteDeadline(time.Time{})
 			if err != nil {
 				return
 			}

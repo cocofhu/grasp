@@ -45,7 +45,7 @@ cp sandbox-gateway/deploy/k8s/*.example.yaml "$grasp_k8s_dir/"
 | 配置 | 示例值与含义 |
 | --- | --- |
 | `server.public_advertise` | `https://grasp.example.com`，浏览器访问 Grasp 的入口 |
-| `server.mcp_advertise` | `http://grasp.grasp-system.svc.cluster.local:8080`，供沙箱内独立授权的平台工具访问 的集群内地址 |
+| `server.mcp_advertise` | `http://grasp-runner-tools.grasp-system.svc.cluster.local:8094`，供 Runner 调用平台工具的独立集群内地址 |
 | `server.trusted_proxies` | `192.0.2.0/24` 为占位值，需替换为 Ingress Controller Pod 连接 Grasp 所在的网段（Pod IP 会变化，勿填单个 `/32`）；无代理直连填 `[]` |
 | `sandbox.pools[0].id` | `cluster` |
 | `sandbox.pools[0].control_url` | `http://sandbox-gateway:8090` |
@@ -139,7 +139,7 @@ kubectl -n grasp-system exec deployment/grasp -- /app/grasp-server setup-code
 | Ingress → Gateway | WebSocket 升级到 `sandbox-gateway:8093/runner` |
 | Gateway → Redis | `SBGW_REDIS_URL` 指定的内部地址和端口，协调资源生命周期 |
 | 网关 → Kubernetes API | 集群 API 地址（通常为 `443`） |
-| 沙箱 → Grasp | `mcp_advertise` 对应的 8080，仅用于独立授权的 MCP、产物和授权引用等请求 |
+| 沙箱 → Grasp | 独立 Service `grasp-runner-tools` 的 8094，仅用于独立授权的 MCP、产物和授权引用等请求 |
 | 各 Pod → DNS 与上游服务 | 集群 DNS `53`，以及 Git、模型服务与代理服务 |
 
 若集群启用默认拒绝策略，请按上表补齐 NetworkPolicy。Pod 能否访问内网依赖 Pod DNS、CNI 路由、NetworkPolicy、节点防火墙与目标 ACL，宿主机节点可达并不代表 Pod 可达。

@@ -22,15 +22,10 @@ server:
   trusted_proxies: ["127.0.0.1", "::1"]
   # 共享或正式部署使用 production。
   deployment_mode: local-demo
-  # 沙箱内 agent / MCP 客户端回连宿主会话级 grasp-tool MCP 的 base URL。
-  # 留空默认 http://host.docker.internal:<port>(本地 Docker / DinD 预览可用)。
-  #
-  # 部署时务必设为沙箱容器内可达、且已挂载 /mcp/sessions/:sessionId 的 API 基址。
-  # 禁止把未挂载 MCP 的前端 SPA 入口域名配到这里。
-  #
-  # 生产值请显式写 API 入口(示例):
-  #   mcp_advertise: "https://grasp-api.example.com"
-  # DinD/本地请留空以使用 host.docker.internal。
+  # Runner 受限入口。仅允许本池沙箱访问此端口。跨信任边界时通过独立 HTTPS 代理转发至这里。
+  mcp_listen: ":8094"
+  # 留空时使用 http://host.docker.internal:8094。生产示例为 https://runner-tools.example.com。
+  # 地址不带路径、查询或凭据。网页、Gateway 和启动包读取服务各自使用独立监听。
   mcp_advertise: ""
 
 # 浏览器预览策略可按资源池覆盖。strategy 可选 auto、subdomain 或 none。

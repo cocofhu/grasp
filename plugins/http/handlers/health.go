@@ -12,11 +12,8 @@ import (
 	"github.com/cocofhu/grasp/plugins/http/internal/version"
 )
 
-// MCPRPC is the session-scoped grasp-tool MCP endpoint. The in-container
-// Cursor agent connects here (URL + Bearer token injected at ACP
-// session/new) and calls write_artifact / read_artifact / list_artifacts.
-// Streamable-HTTP: POST carries JSON-RPC, GET streams server notifications,
-// and DELETE terminates only the identified MCP session.
+// MCPRPC delegates session authorization to the MCP host. Only the public
+// transport mounts notification streams and MCP session termination.
 func (h *Handlers) MCPRPC(c *gin.Context) {
 	sessionID := c.Param("sessionId")
 	token := h.BearerToken(c)

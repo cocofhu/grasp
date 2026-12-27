@@ -55,7 +55,8 @@ GRASP_STORAGE_S3_REGION=us-east-1
 GRASP_SECRETS_KEY=REPLACE_WITH_GENERATED_BASE64_KEY
 GRASP_TRUSTED_PROXIES=127.0.0.1,::1
 GRASP_PUBLIC_ADVERTISE=https://grasp.example.com
-GRASP_MCP_ADVERTISE=http://10.20.30.10:8080
+GRASP_MCP_LISTEN=:8094
+GRASP_MCP_ADVERTISE=http://10.20.30.10:8094
 ```
 
 Create the S3 bucket first. Mount the SSH private keys named `sandbox` and `gateway` from `.localdata/secrets/`. Every controller must use the same keys.
@@ -70,14 +71,14 @@ Create the S3 bucket first. Mount the SSH private keys named `sandbox` and `gate
 | Setting | Requirement |
 | --- | --- |
 | `GRASP_PUBLIC_ADVERTISE` | Browser-facing URL for Grasp, including scheme and any non-default port |
-| `GRASP_MCP_ADVERTISE` | Grasp endpoint reachable from the sandbox for independently authorized MCP, artifact and reference requests |
+| `GRASP_MCP_LISTEN`, `GRASP_MCP_ADVERTISE` | Bind a dedicated HTTP port and advertise its origin to Runners. Use a separate HTTPS proxy for untrusted networks. |
 | Server → Gateway | `http://127.0.0.1:8090` |
 | Runner → Gateway | `wss://host.docker.internal:18443/runner` · `SBGW_RUNNER_PORT` |
 | Sandbox → Gateway | `http://host.docker.internal:8091/bootstrap/…` with a short-lived download grant |
 | Gateway → Server | Private batch reader at `http://127.0.0.1:8092` |
 | Sandbox → internal network | Container DNS, Docker routes, host forwarding, and target service ACLs must all permit traffic |
 
-Configure the reverse proxy to terminate HTTPS and forward to port `8080`, preserving the original `Host` header with port (for example `proxy_set_header Host $http_host` in Nginx), forwarding WebSocket upgrades, and setting long-lived timeouts. Previews serve under `/preview/...`, so no separate preview domain is required. Restrict host port `8080` via firewall to the reverse proxy and sandbox callbacks, and never expose the Docker socket, gateway, CDP, or noVNC publicly.
+Proxy browser HTTPS and WebSocket traffic to 8080 and preserve the Host header. Restrict Runner egress to the pool Gateway and the dedicated tools listener on 8094. Block the API on 8080, Gateway control on 8090 and Server bundle reads on 8092. Keep the Docker socket, CDP and noVNC private.
 
 ## 3. Validate, pull, and start {#start}
 

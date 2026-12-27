@@ -1,7 +1,6 @@
 package config
 
 import (
-	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -112,7 +111,10 @@ func TestSetDefaults(t *testing.T) {
 	if c.Sandbox.ChatIdleTimeoutSeconds != 1200 {
 		t.Errorf("default idle timeout = %d, want 1200", c.Sandbox.ChatIdleTimeoutSeconds)
 	}
-	want := fmt.Sprintf("http://host.docker.internal:%d", c.Server.Port)
+	if c.Server.MCPListen != ":8094" {
+		t.Fatalf("default mcp_listen = %q", c.Server.MCPListen)
+	}
+	want := "http://host.docker.internal:8094"
 	if c.Server.MCPAdvertise != want {
 		t.Errorf("default mcp_advertise = %q, want %q", c.Server.MCPAdvertise, want)
 	}
@@ -124,7 +126,7 @@ func TestMCPAdvertiseDefaultTrimsInput(t *testing.T) {
 	}{
 		{"http://spa.example.com", "http://spa.example.com"},
 		{"  http://host.docker.internal:8080  ", "http://host.docker.internal:8080"},
-		{"", "http://host.docker.internal:8080"},
+		{"", "http://host.docker.internal:8094"},
 	}
 	for _, tc := range cases {
 		c := &Config{Server: ServerConfig{Port: 8080, MCPAdvertise: tc.in}}

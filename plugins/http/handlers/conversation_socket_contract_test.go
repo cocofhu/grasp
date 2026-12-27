@@ -109,7 +109,7 @@ func TestM4ConversationSocketContract(t *testing.T) {
 		if embeddedHead.Event != "queue_state" || embeddedHead.UserMsgID != current.UserMsgID || embeddedTurn.Seq != later.Seq || embeddedTurn.Data.Data.Update.Content.Text != "earlier later" {
 			t.Fatalf("wrong original drawer replay: %+v and %+v", embeddedHead, embeddedTurn)
 		}
-		assertM4ConversationDrawerCannotCancel(t, embedded, active.ctx)
+		assertM4ConversationDrawerCannotCancel(t, embedded, active.ctx, userMsgID)
 	}
 	assertCorrelatedConversationQueue(t, hn, reconnected, session.ID)
 
@@ -177,7 +177,7 @@ func assertStaleConversationCursor(t *testing.T, stale *websocket.Conn, streamID
 func installM4ConversationStopFailure(t *testing.T, hn *harness) *atomic.Bool {
 	t.Helper()
 	var rejectStop atomic.Bool
-	if err := hn.db.Callback().Delete().Before("gorm:delete").Register("test:fail-cancel", func(tx *gorm.DB) {
+	if err := hn.db.Callback().Update().Before("gorm:update").Register("test:fail-cancel", func(tx *gorm.DB) {
 		if tx.Statement.Schema != nil && tx.Statement.Schema.Name == "ChatPendingTurn" && rejectStop.Swap(false) {
 			_ = tx.AddError(errors.New("temporary queue write failure"))
 		}
@@ -189,31 +189,46 @@ func installM4ConversationStopFailure(t *testing.T, hn *harness) *atomic.Bool {
 
 func assertM4ConversationCancelRetry(t *testing.T, conn *websocket.Conn, userMsgID string, reconnect func() *websocket.Conn) {
 	t.Helper()
-	if err := conn.WriteJSON(map[string]string{"type": "cancel"}); err != nil {
-		t.Fatal(err)
+	control := map[string]string{"type": "cancel", "turnId": userMsgID, "controlId": uuid.NewString()}
+	retry := conn
+	for attempt := range 2 {
+		if err := retry.WriteJSON(control); err != nil {
+			t.Fatal(err)
+		}
+		var closed *websocket.CloseError
+		for {
+			_, data, err := retry.ReadMessage()
+			if err == nil && attempt != 0 {
+				var replay struct{ Type string }
+				if json.Unmarshal(data, &replay) != nil || replay.Type == "cancel_ack" {
+					t.Fatalf("unexpected retry response: %s", data)
+				}
+				continue
+			}
+			if !errors.As(err, &closed) || closed.Code != websocket.CloseTryAgainLater || closed.Text != "cancel failed" {
+				t.Fatalf("expected explicit cancel failure, got %v", err)
+			}
+			break
+		}
+		retry = reconnect()
+		head := readM4ConversationSocketFrame(t, retry)
+		if !head.Busy || head.UserMsgID != userMsgID || len(head.Items) != 2 {
+			t.Fatalf("rejected cancellation changed queue: %+v", head)
+		}
 	}
-	_, _, err := conn.ReadMessage()
-	var closed *websocket.CloseError
-	if !errors.As(err, &closed) || closed.Code != websocket.CloseTryAgainLater || closed.Text != "cancel failed" {
-		t.Fatalf("expected explicit cancel failure, got %v", err)
-	}
-	retry := reconnect()
-	head := readM4ConversationSocketFrame(t, retry)
-	if !head.Busy || head.UserMsgID != userMsgID || len(head.Items) != 2 {
-		t.Fatalf("rejected cancellation changed queue: %+v", head)
-	}
+	// The original rejection is final. A new click can issue a new control.
 	assertM4ConversationBrowserCancel(t, retry, userMsgID)
 }
 
 func assertM4ConversationBrowserCancel(t *testing.T, conn *websocket.Conn, userMsgID string) {
 	t.Helper()
-	if err := conn.WriteJSON(map[string]string{"type": "cancel"}); err != nil {
+	if err := conn.WriteJSON(map[string]string{"type": "cancel", "turnId": userMsgID, "controlId": uuid.NewString()}); err != nil {
 		t.Fatal(err)
 	}
 	for {
 		terminal := readM4ConversationSocketFrame(t, conn)
 		if terminal.Event == "turn_done" {
-			if !terminal.Interrupted || terminal.Waiting != 0 || terminal.UserMsgID != userMsgID {
+			if !terminal.Interrupted || terminal.Waiting != 2 || terminal.UserMsgID != userMsgID {
 				t.Fatalf("wrong browser terminal frame: %+v", terminal)
 			}
 			return
@@ -328,9 +343,9 @@ func assertM4ConversationSocketDenial(t *testing.T, serverURL string, denied m4C
 	t.Logf("CONVERSATION_SOCKET %s status=%d cache=%q body=%v", denied.name, denied.status, denied.cacheControl, value)
 }
 
-func assertM4ConversationDrawerCannotCancel(t *testing.T, embedded *websocket.Conn, active context.Context) {
+func assertM4ConversationDrawerCannotCancel(t *testing.T, embedded *websocket.Conn, active context.Context, userMsgID string) {
 	t.Helper()
-	if err := embedded.WriteJSON(map[string]string{"type": "cancel"}); err != nil {
+	if err := embedded.WriteJSON(map[string]string{"type": "cancel", "turnId": userMsgID, "controlId": uuid.NewString()}); err != nil {
 		t.Fatal(err)
 	}
 	pongRead := errors.New("fixture received pong after reader processed cancel")
@@ -427,6 +442,6 @@ func seedSocketProject(t *testing.T, hn *harness) conversationschema.Conversatio
 	hn.fg.Seed(sandbox.Name)
 	session := conversationschema.Conversation{ID: "m4-conversation-socket-session", ProjectID: project, SpaceID: "root", ChatID: "fixture-chat", UserID: "admin", SandboxID: sandbox.ID, Status: sessionstate.Running}
 	seedM4HTTPRows(t, hn, &session, &conversationschema.Conversation{ID: "wrong-owner", UserID: "different-user", Status: sessionstate.Running})
-	t.Cleanup(func() { _ = hn.h.Conversation.Cancel(session.ID, session.UserID) })
+	t.Cleanup(func() { _, _ = hn.h.Conversation.Close(context.Background(), session.ID, session.UserID) })
 	return session
 }
