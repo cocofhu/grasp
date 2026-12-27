@@ -12,6 +12,7 @@ native = (root / "config.toml").read_text()
 for source in (config, native, repr(os.environ), repr(sys.argv)):
     assert "synthetic-turn-" not in source and "/mcp/sessions/" not in source
 server = json.loads(config)["mcpServers"]["grasp-tool"]
+assert set(server) == {"command", "args"}
 argv = [server["command"], *server["args"]]
 assert argv == ["grasp-runner", "mcp", "--stdio"]
 assert "grasp-runner" in native and "--stdio" in native
@@ -22,6 +23,8 @@ def rpc(idx, method, **params):
     print(json.dumps(dict(jsonrpc="2.0", id=idx, method=method, params=params)),
           file=client.stdin, flush=True)
     line = client.stdout.readline()
+    if not line:
+        sys.exit("MCP transport ended")
     assert "synthetic-turn-" not in line and "/mcp/sessions/" not in line
     response = json.loads(line)
     assert response["id"] == idx and response["jsonrpc"] == "2.0"
@@ -32,9 +35,13 @@ def send(**data):
     print(json.dumps(data), flush=True)
 
 
+assert rpc(0, "server/discover")["error"]["code"] == -32601
 assert rpc(1, "initialize", protocolVersion="2025-06-18")["result"]["capabilities"]["tools"] == {}
 assert [t["name"] for t in rpc(2, "tools/list")["result"]["tools"]] == ["get_history"]
 assert "error" in rpc(3, "tools/call", name="get_history", arguments={})
+worker = os.getppid()
+runner = int(Path(f"/proc/{worker}/stat").read_text().rsplit(")", 1)[1].split()[1])
+(Path.home() / "stdio-pids.json").write_text(json.dumps([runner, worker, os.getpid(), client.pid]))
 thread = "thread-" + str(os.getpid())
 number = 0
 for line in sys.stdin:
@@ -44,6 +51,8 @@ for line in sys.stdin:
     key = msg["id"]
     method = msg["method"]
     if method in ("thread/start", "thread/resume"):
+        if method == "thread/resume":
+            thread = msg["params"]["threadId"]
         send(id=key, result=dict(thread=dict(id=thread), model="local"))
     elif method == "turn/start":
         number += 1

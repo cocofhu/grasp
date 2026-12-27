@@ -46,7 +46,8 @@ func (b *Bridge) agent() provider.Provider {
 // recycled: for the others a new process would lose the conversation.
 func (b *Bridge) recycleStaleAgent() {
 	b.mu.Lock()
-	open := openedSession{sess: b.sess, at: b.sessOpened, thaw: b.sessThaw, config: b.sessConfig}
+	open := openedSession{sess: b.sess, at: b.sessOpened, thaw: b.sessThaw, config: b.sessConfig,
+		usedPlatform: b.platformGeneration != 0 && b.platformGeneration == b.agentGeneration}
 	b.mu.Unlock()
 	sess := open.sess
 	why := b.staleReason(open)
@@ -88,10 +89,11 @@ func (b *Bridge) recycleStaleAgent() {
 
 // openedSession is what the bridge recorded when sess opened.
 type openedSession struct {
-	sess   provider.Session
-	at     time.Time
-	thaw   int64
-	config string
+	sess         provider.Session
+	at           time.Time
+	thaw         int64
+	config       string
+	usedPlatform bool
 }
 
 // staleReason says why the session should be replaced, or "" to keep it.
@@ -108,21 +110,28 @@ func (b *Bridge) staleReason(o openedSession) string {
 	if configStamp(o.sess) != o.config {
 		return i18n.T(i18n.RecycleAuthChanged)
 	}
+	// The queue pump also runs at turn end. Only refresh a native
+	// transport or probe it for a new admission, outside all locks.
+	if !b.hasQueuedPrompt() {
+		return ""
+	}
+	if o.usedPlatform {
+		return "the previous prompt's platform stdio binding expired"
+	}
 	if p, ok := o.sess.(provider.SessionProber); ok {
-		// The queue pump also runs at turn end. Only probe for a new
-		// admission, outside all locks, before a prompt can have side effects.
-		b.queueMu.Lock()
-		queued := len(b.promptQueue) != 0
-		b.queueMu.Unlock()
-		if queued {
-			ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-			defer cancel()
-			if p.Probe(ctx) != nil {
-				return i18n.T(i18n.RecycleUnresponsive)
-			}
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		defer cancel()
+		if p.Probe(ctx) != nil {
+			return i18n.T(i18n.RecycleUnresponsive)
 		}
 	}
 	return ""
+}
+
+func (b *Bridge) hasQueuedPrompt() bool {
+	b.queueMu.Lock()
+	defer b.queueMu.Unlock()
+	return len(b.promptQueue) != 0
 }
 
 // configStamp identifies the content of the files a session read at start;

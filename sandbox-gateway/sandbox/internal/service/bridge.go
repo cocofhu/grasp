@@ -48,6 +48,9 @@ type Bridge struct {
 	agentCtx        context.Context
 	agentCancel     context.CancelFunc
 	agentGeneration uint64 // guarded by mu; scopes delayed exit notifications
+	// Last native process to run a managed prompt. A new process may
+	// resume its native session, but must discover tools on a fresh pipe.
+	platformGeneration uint64
 	// opened: an agent of this backend process started. Until one does,
 	// connects continue the session persisted by the previous process.
 	opened bool
