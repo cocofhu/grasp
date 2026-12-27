@@ -4,6 +4,8 @@ All notable public-release changes are documented here.
 
 ## Unreleased
 
+- Gateway 排空或暂时失联时，Runner 会向原资源池退避重连。连接交接后，旧会话不能再下发新命令。仍在运行的 Worker 保留已开始的任务，可用原操作号接回，重连不会重放任务。
+
 - Kubernetes 和 E2B 资源池可通过任一 Gateway 副本查询 Runner 在线状态并开流。多副本部署请配置 `SBGW_REPLICA_ID` 和 `SBGW_REPLICA_ORIGINS`。入口最多转发一次，连接已更换时要求重新定位，开流回执丢失时报告结果未知。Docker 仍使用单副本。
 
 - Gateway 在 Redis 中按池和实例登记 Runner 的连接归属。每次重连都获得新连接代次，旧连接的续期和退出不能改动新归属。所有驱动均需设置 `SBGW_REDIS_URL`，本地 Docker Compose 已配套提供 Redis。
@@ -19,6 +21,8 @@ All notable public-release changes are documented here.
 - 新产品可单独选择 `ssh-gateway` 插件。SSH 监听配置移至 `plugins.ssh-gateway`，沿用 `GRASP_SSH_GATEWAY_*` 环境变量，默认关闭。`minimal` 保留账户公钥管理，不包含 SSH 监听器。
 
 - 未选用 `ssh-gateway` 的产品不再提供 `/api/ssh-gateway`、对应的 OpenAPI 操作和本地 IDE 连接入口。选用插件但未启用监听时仍可查询禁用状态。两种配置都保留公钥管理、内置终端和浏览器 IDE。
+
+- 修复沙箱双向流在背压下断开后仍占用转发任务的问题。读写失败或调用方取消时只中止受影响的流，正常半关闭后仍可接收剩余响应。
 
 - 沙箱首次启动和冷恢复从本池 Gateway 下载启动包。配置缺失或损坏时保留旧配置和运行版本并停止启动。请同步重建级别 5 的沙箱镜像与运行包，配置 `GRASP_BOOTSTRAP_ADDR` 及 Gateway 的 `SBGW_BOOTSTRAP_ADDR`、`SBGW_BOOTSTRAP_URL`、`SBGW_BOOTSTRAP_SOURCE`。
 

@@ -10,7 +10,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"math/rand/v2"
 	"net"
 	"net/http"
 	"net/url"
@@ -85,27 +84,7 @@ func (a Agent) Run(ctx context.Context, endpoint string, serve func(context.Cont
 		return err
 	}
 	a.client = client
-	delay := 250 * time.Millisecond
-	for ctx.Err() == nil {
-		start := time.Now()
-		err := a.connect(ctx, endpoint, serve)
-		if ctx.Err() != nil {
-			break
-		}
-		if report != nil {
-			report(err)
-		}
-		if time.Since(start) > time.Minute {
-			delay = 250 * time.Millisecond
-		}
-		select {
-		case <-ctx.Done():
-			return ctx.Err()
-		case <-time.After(delay/2 + rand.N(delay/2)):
-		}
-		delay = min(delay*2, 15*time.Second)
-	}
-	return ctx.Err()
+	return keepRegistered(ctx, func() error { return a.connect(ctx, endpoint, serve) }, report)
 }
 
 func (a Agent) connect(ctx context.Context, endpoint string, serve func(context.Context, net.Listener)) error {

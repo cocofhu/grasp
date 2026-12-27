@@ -29,6 +29,11 @@ Probe each private control listener with `GET /readyz` for admission and
 `GET /healthz` for liveness. During shutdown the former returns 503 and the
 latter still reports the driver while admitted requests complete.
 
+After a Gateway drains or becomes unreachable, the Runner retries the same
+pool endpoint. A replacement registration fences new commands on existing
+sessions. See [Runner connection ownership](sandbox-gateway/GATEWAY.md#runner-connection-ownership)
+for retry timing and how to reattach to a running operation.
+
 See [setup and health checks](sandbox-gateway/GATEWAY.md),
 [the internal control protocol](sandbox-gateway/gateway/docs/API.md) and
 [the configuration reference](CONFIGURATION.md).

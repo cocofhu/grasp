@@ -21,11 +21,15 @@ Scaling Server does not change the registration URL or the number of connections
 
 Use one shared Kubernetes namespace or E2B provider per replicated pool. Docker requires a single Gateway per database with `SBGW_CONTROL_ADDR=127.0.0.1:8090` and no `SBGW_STATE_KEY`.
 
-Set `SBGW_REDIS_URL` on all Gateways. Local Docker Compose supplies Redis over a private Unix socket. A reconnect keeps the launch binding and gets a fresh connection ID. The current Gateway renews its 30-second lease every 10 seconds. Old connections cannot renew or release a replacement. After expiry a new registration can restore the route. Readiness and new stream admission fail if Redis is unavailable.
+Set `SBGW_REDIS_URL` on all Gateways. Local Docker Compose supplies Redis over a private Unix socket. A reconnect keeps the launch binding and gets a fresh connection ID. The current Gateway renews its 30-second lease every 10 seconds. Old connections cannot renew or release a replacement. A new registration can take ownership immediately, even before the old lease expires. Readiness and new stream admission fail if Redis is unavailable.
 
 Set `SBGW_CONTROL_ADDR=:8090` and `control_url: http://gateway:8090`. For Kubernetes and E2B replicas, assign a unique `SBGW_REPLICA_ID` such as `a` or `b` and set the same `SBGW_REPLICA_ORIGINS=a=https://gw-a.internal,b=https://gw-b.internal` on each Gateway. Route each private HTTPS origin directly to its named control listener with a system-trusted certificate. Preserve HTTP/1.1 Upgrade and disable retries. Leave both settings unset for a single replica.
 
 Any configured replica can report Runner availability and accept stream requests. The ingress can forward once. The holder checks the pool, instance, launch binding and connection before dispatch. A stale connection requires relocation. A lost acknowledgement leaves the outcome unknown and triggers no replay.
+
+When a Gateway drains or becomes unreachable, the Runner retries the same pool URL. A different replica in that pool may accept it. The retry window starts at 250 ms and doubles up to 15 seconds. Each retry waits for a random interval between 50% and 100% of that window. A connection lasting more than one minute resets the window.
+
+After handoff, the old Gateway can forward fresh stream requests. Its existing sessions cannot submit new commands. Work already underway continues while the sandbox and Worker stay up. Reattach with the original turn operation ID. Reconnecting never resubmits the turn.
 
 Set the same dedicated PostgreSQL database, Redis URL and state key on all replicas of a pool using `SBGW_DB_DSN`, `SBGW_REDIS_URL` and `SBGW_STATE_KEY`. Generate a key once per pool with `openssl rand -base64 32` and back it up separately. Even a single Kubernetes or E2B replica requires all three settings.
 
