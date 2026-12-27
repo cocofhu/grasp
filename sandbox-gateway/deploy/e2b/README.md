@@ -348,6 +348,8 @@ pool=(docker compose --env-file /absolute/private/grasp-e2b.env --env-file /abso
 
 ## 状态与生命周期
 
+[双 Gateway 故障演练](recovery.md)提供本地替身和独立 Embed 临时机的命令，覆盖原生暂停丢回执后的自动确认、手动唤醒及 Connect 结果丢失。
+
 E2B 恢复记录和访问凭证保存在 Gateway 的 PostgreSQL 数据库中。创建独立的 32 字节密钥（例如运行 `openssl rand -base64 32`）并通过 `SBGW_STATE_KEY` 注入。用 `SBGW_REDIS_URL` 配置 Redis。请分别备份数据库和该密钥。缺少密钥会导致已有沙箱无法重新连接。
 
 gateway 恢复 guest、连接凭据和 Runtime 绑定，Grasp 保留原沙箱记录。内存快照不等于网络连接快照，终端、模型请求和 Agent 控制连接仍需重建，不承诺正在进行的网络请求无缝继续。

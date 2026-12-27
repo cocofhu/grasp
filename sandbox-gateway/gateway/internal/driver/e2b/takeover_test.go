@@ -185,6 +185,44 @@ func TestLateSnapshotAndRestoreAcrossReplicas(t *testing.T) {
 	checkTakeoverCleanup(t, first, b, p, id)
 }
 
+func TestRejectedSnapshotRestoreCanStartAnotherGeneration(t *testing.T) {
+	ctx := t.Context()
+	p := newLifecycleProvider(t)
+	a, st, cfg, original := liveService(t, p)
+	b, other := takeoverPeer(t, a.opts)
+	first, peer := service.New(a, st, cfg), service.New(b, other, cfg)
+	id := original.ID
+	if err := first.Stop(ctx, id, 2); err != nil {
+		t.Fatal(err)
+	}
+	p.mu.Lock()
+	p.createStatus = http.StatusForbidden
+	p.mu.Unlock()
+	if first.StartPrepared(ctx, id, driver.StartOptions{}) == nil {
+		t.Fatal("explicit provider rejection was ignored")
+	}
+	failed, err := other.Get(ctx, id)
+	if err != nil || failed.Status != models.StatusStopped {
+		t.Fatal("rejection lost the stopped checkpoint", err)
+	}
+	p.mu.Lock()
+	p.createStatus = 0
+	p.mu.Unlock()
+	if err := peer.StartPrepared(ctx, id, driver.StartOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	row, err := st.Get(ctx, id)
+	if err != nil || row.EnvJSON == failed.EnvJSON || row.EnvJSON == original.EnvJSON {
+		t.Fatal("new restore reused an old launch", err)
+	}
+	spec := lifecycleSpec(id)
+	spec.Env, err = row.Env()
+	if err != nil || !a.VerifyRunner(ctx, spec) {
+		t.Fatal("new generation unavailable", err)
+	}
+	checkTakeoverCleanup(t, peer, a, p, id)
+}
+
 func checkTakeoverCleanup(t *testing.T, svc *service.SandboxService, other *Shared, p *lifecycleProvider, id string) {
 	t.Helper()
 	if err := svc.Destroy(t.Context(), id); err != nil {

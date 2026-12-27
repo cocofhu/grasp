@@ -101,6 +101,8 @@ GRASP_MCP_ADVERTISE=https://grasp-callback.example.com
 
 先准备一个网关可访问的 Redis 实例。为每个资源池运行一次 `openssl rand -base64 32`，生成独立的 `SBGW_STATE_KEY` 并单独备份。如需多副本，按[网关配置](gateway.md#replicas)设置各副本的私有控制地址。更换副本时沿用这把密钥、Redis 地址和 PostgreSQL 数据库。Compose 会为网关注入 `SBGW_DB_DSN`，单独部署时需自行设置。
 
+同机双副本可在环境文件设置 `SBGW_REPLICA_ID=a` 和 `SBGW_REPLICA_ORIGINS=a=https://gw-a.internal.example.com,b=https://gw-b.internal.example.com`。给下面所有 Compose 命令加上 `--profile replicas`，启用 ID 为 `b` 的 `gateway-b`。私有 HTTPS 源分别指向 8090、8190。将同一池的 `control_url` 指向两者前的私有负载均衡器，关闭自动重试，保留鉴权和升级头。把下载和 Runner 入口分别转发到 8091、8191 和 8093、8193。自托管时，两副本共用 `E2B_API_URL` 控制源和 `E2B_SANDBOX_URL` 私有流量代理。
+
 提前创建 S3 桶。将名为 `sandbox` 和 `gateway` 的 SSH 私钥放在 `GRASP_SSH_SECRETS_DIR`，供各控制器只读挂载。多个控制器使用同一组密钥。
 
 注意区分两把密钥：`E2B_API_KEY` 用于网关调用 E2B 接口，`GRASP_GATEWAY_SECRET` 用于 Grasp 与网关之间的内部鉴权，切勿混用。

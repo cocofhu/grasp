@@ -64,7 +64,9 @@ func (d *Driver) restoreLatest(ctx context.Context, r *record, a link.Agent) err
 	if point == nil {
 		return errors.New("E2B latest recovery point is unavailable; refusing an older or empty sandbox")
 	}
-	if r.Restore == nil {
+	// Before dispatch (or after an explicit rejection) a new Start can
+	// legitimately rotate the Runner. Once dispatched the binding is final.
+	if r.Restore == nil || !r.Restore.Dispatched {
 		var nonce [16]byte
 		if _, err := rand.Read(nonce[:]); err != nil {
 			return errors.New("cannot allocate E2B restore identity")

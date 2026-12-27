@@ -648,19 +648,13 @@ func (d *Driver) start(ctx context.Context, id string, a link.Agent) error {
 		return err
 	}
 	s, err := d.connectForResume(ctx, e.record.Provider.ID)
-	if s != nil {
-		if s.EnvdAccessToken != "" {
-			e.record.Provider.EnvdAccessToken = s.EnvdAccessToken
-		}
-		if s.TrafficAccessToken != "" {
-			e.record.Provider.TrafficAccessToken = s.TrafficAccessToken
-		}
-		if s.Domain != "" {
-			e.record.Provider.Domain = s.Domain
-		}
-	}
 	if err != nil {
 		return err
+	}
+	e.record.Provider.EnvdAccessToken = s.EnvdAccessToken
+	e.record.Provider.TrafficAccessToken = s.TrafficAccessToken
+	if s.Domain != "" {
+		e.record.Provider.Domain = s.Domain
 	}
 	e.record.PausePending, e.record.ConnectPending = false, false
 	e.record.Phase, e.record.LatestSnapshotID = "running", ""
