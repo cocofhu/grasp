@@ -48,8 +48,8 @@ type Bridge struct {
 	agentCtx        context.Context
 	agentCancel     context.CancelFunc
 	agentGeneration uint64 // guarded by mu; scopes delayed exit notifications
-	// Last native process to run a managed prompt. A new process may
-	// resume its native session, but must discover tools on a fresh pipe.
+	// Native process whose discovery pipe expires before the next managed
+	// prompt. A new process can resume the chat on a fresh pipe.
 	platformGeneration uint64
 	// opened: an agent of this backend process started. Until one does,
 	// connects continue the session persisted by the previous process.
@@ -126,8 +126,8 @@ type Bridge struct {
 
 	// 会话校验与入队串行，并与 Connect / watcher 清队列互斥；泵送由 turnMu 保证单 worker。
 	enqueueMu sync.Mutex
-	// Guarded by enqueueMu. True means accepted, false means an observer
-	// confirmed absence and closed admission for that durable operation.
+	// Guarded by enqueueMu. False fences a durable operation confirmed
+	// absent or removed from the queue before it could run.
 	admittedOps map[string]bool
 	execution   Operation
 

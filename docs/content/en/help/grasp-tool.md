@@ -13,6 +13,8 @@ In a project sandbox, the agent starts the local tool service with `grasp-runner
 
 An agent can list tools before you send a message. Calls require an authorized turn in the current chat. Reconnecting to that turn lets you wait for the original call. Once a turn ends or is cancelled, late requests and replies on its connection cannot carry over to the next turn. A long-running client that supports session resumption may restart before the next turn and continue the same conversation. Closing a chat stops its tool processes while other chats in the project keep running.
 
+If the client fails to start during a tool connection refresh, the sandbox retries startup once with the same session before sending your message. Reconnect to the turn to see the outcome without resending. If startup fails again, the sandbox confirms the message was never sent and moves on to the next queued message. This recovery never repeats a tool call.
+
 ## Prepare a workspace and hand off a task {#handoff}
 
 The two tools have separate grants and run immediately. They use the calling chat’s project from any workspace.

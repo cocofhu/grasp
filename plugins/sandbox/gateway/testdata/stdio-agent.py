@@ -6,6 +6,18 @@ from pathlib import Path
 import subprocess
 import sys
 
+
+def record(event):
+    with (Path.home() / "agent-attempts").open("a") as log:
+        print(event, file=log)
+
+
+record("open")
+failure = Path.home() / "fail-opens"
+if failure.exists() and (remaining := int(failure.read_text())) > 0:
+    failure.write_text(str(remaining - 1))
+    sys.exit(1)
+
 root = Path(os.environ["CODEX_HOME"])
 config = (root / "mcp.json").read_text()
 native = (root / "config.toml").read_text()
@@ -55,6 +67,7 @@ for line in sys.stdin:
             thread = msg["params"]["threadId"]
         send(id=key, result=dict(thread=dict(id=thread), model="local"))
     elif method == "turn/start":
+        record("prompt")
         number += 1
         turn = str(number)
         ref = dict(threadId=thread, turnId=turn)

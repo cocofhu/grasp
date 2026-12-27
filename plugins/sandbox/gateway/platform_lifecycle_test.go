@@ -200,3 +200,77 @@ func requireStopped(t *testing.T, out historyOutcome) {
 		t.Fatalf("old observer did not report a stopped turn: %v", out.err)
 	}
 }
+
+// Only observations follow the second start until the original operation
+// has an outcome. A new message must never be needed to unblock it.
+func TestPlatformStdioRefreshFailure(t *testing.T) {
+	t.Run("recover", func(t *testing.T) { checkStdioRefresh(t, 1, "one-first") })
+	t.Run("retire", func(t *testing.T) { checkStdioRefresh(t, 2, "one-unsent") })
+}
+
+func checkStdioRefresh(t *testing.T, failures int, op string) {
+	ctx, cancel := context.WithTimeout(t.Context(), 45*time.Second)
+	defer cancel()
+	sandbox, bin := stdioProject(t)
+	f := newDelayedHistory(ctx)
+	endpoint, open := historyProject(t, ctx, sandbox, bin, f)
+	a := open("one")
+	_, _, first := startHistoryTurn(ctx, endpoint, a, "one-prime", 1)
+	checkHistoryTurn(t, <-first, "one")
+	a.Close()
+	reused := open("one")
+	if reused.WorkerGeneration() != a.WorkerGeneration() || reused.SessionID() != a.SessionID() {
+		t.Fatal("changed Worker or native conversation before refresh")
+	}
+	home := filepath.Join(filepath.Dir(bin), ".grasp", "chats", "one")
+	if err := os.WriteFile(filepath.Join(home, "fail-opens"), fmt.Append(nil, failures), 0600); err != nil {
+		t.Fatal(err)
+	}
+	close(f.release)
+	_, _, second := startHistoryTurn(ctx, endpoint, reused, op, 2)
+	start := <-second
+	reused.Close()
+	for _, epoch := range []int64{2, 3} {
+		observer := sandbox.ACP().WithChatID("one")
+		run := gateway.WithExecution(gateway.WithWorkerGeneration(ctx, a.WorkerGeneration()), op, epoch)
+		var replay strings.Builder
+		result, err := observer.ResumeTurn(run, op, func(raw json.RawMessage) { replay.Write(raw) })
+		observer.Close()
+		if failures == 2 {
+			if !errors.Is(start.err, acp.ErrResumePending) || !errors.Is(err, acp.ErrTurnNotAdmitted) || result != nil {
+				t.Fatalf("unsettled unsent prompt: start=%v observe=%v", start.err, err)
+			}
+			continue
+		}
+		checkHistoryTurn(t, start, "one")
+		checkHistoryTurn(t, historyOutcome{result, err, replay.String()}, "one")
+		if observer.SessionID() != a.SessionID() || result.SessionReset || result.OpID != gateway.TurnOperation(op) {
+			t.Fatal("observer lost the original operation or native session")
+		}
+	}
+	attempts, err := os.ReadFile(filepath.Join(home, "agent-attempts"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if failures == 2 {
+		if string(attempts) != "open\nprompt\nopen\nopen\n" || f.calls.Load() != 1 {
+			t.Fatalf("retired operation reached the model or tool: CLI=%q history=%d", attempts, f.calls.Load())
+		}
+		next := open("one")
+		if next.SessionID() != a.SessionID() || next.WorkerGeneration() != a.WorkerGeneration() {
+			t.Fatal("lost the original conversation after retirement")
+		}
+		_, _, tail := startHistoryTurn(ctx, endpoint, next, "one-first", 4)
+		checkHistoryTurn(t, <-tail, "one")
+	} else if string(attempts) != "open\nprompt\nopen\nopen\nprompt\n" {
+		t.Fatalf("unexpected CLI activity: %q", attempts)
+	}
+	if f.calls.Load() != 2 {
+		t.Fatalf("expected exactly two history calls, got %d", f.calls.Load())
+	}
+	select {
+	case <-f.held:
+	default:
+		t.Fatal("second successful operation did not use its own grant")
+	}
+}

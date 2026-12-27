@@ -13,6 +13,8 @@ import (
 	"backend/internal/agents"
 	"backend/internal/i18n"
 	"backend/internal/provider"
+
+	"github.com/cocofhu/grasp/link"
 )
 
 const (
@@ -72,7 +74,7 @@ func (b *Bridge) recycleStaleAgent() {
 		b.turnMu.Unlock()
 	}()
 	log.Printf("acp: %s; rebuilding the Agent process before the turn and resuming session %s", why, sess.SessionID())
-	next, err := b.replaceLocked(sess)
+	next, err := b.replaceBeforePromptLocked(open)
 	if err != nil {
 		// The old process is gone and its watcher no longer owns the chat,
 		// so the queue and the notice are left to this path.
@@ -85,6 +87,35 @@ func (b *Bridge) recycleStaleAgent() {
 		return
 	}
 	b.Broadcast(b.ConnectedPayload(next))
+}
+
+// The pump still owns recycling and ensureMu. Retry only Open, before
+// reservation, platform activation or prompt delivery. If it fails again,
+// fence just that unsent head so observe can settle it without a new send.
+// Each remaining head gets its own attempt on the original native session.
+func (b *Bridge) replaceBeforePromptLocked(open openedSession) (provider.Session, error) {
+	next, err := b.replaceLocked(open.sess)
+	for err != nil && open.usedPlatform && b.pendingRebuild != nil {
+		b.queueMu.Lock()
+		if len(b.promptQueue) == 0 || !link.IsTurnOperation(b.promptQueue[0].OpID) {
+			b.queueMu.Unlock()
+			b.pendingRebuild.refreshPlatform = true
+			return nil, err
+		}
+		op := b.promptQueue[0].OpID
+		b.queueMu.Unlock()
+		log.Printf("acp: platform refresh failed before prompt delivery, retrying: %v", err)
+		next, err = b.resumeRebuildLocked(*b.pendingRebuild)
+		if err == nil {
+			return next, nil
+		}
+		b.enqueueMu.Lock()
+		if b.removeQueuedPrompt(op) {
+			b.admittedOps[op] = false
+		}
+		b.enqueueMu.Unlock()
+	}
+	return next, err
 }
 
 // openedSession is what the bridge recorded when sess opened.
