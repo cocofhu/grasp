@@ -103,7 +103,7 @@ func TestProjectIntegration(t *testing.T) {
 		if err := agents.Save(agent); err != nil {
 			t.Fatal(err)
 		}
-		c := conversationschema.Conversation{ID: uuid.NewString(), UserID: "alice", SandboxID: id, AgentName: name, ProjectID: loc.ProjectID, SpaceID: loc.SpaceID, WorkDir: loc.Dir, Status: sessionstate.Running, ChatID: uuid.NewString(), ToolToken: uuid.NewString()}
+		c := conversationschema.Conversation{ID: uuid.NewString(), UserID: "alice", SandboxID: id, AgentName: name, ProjectID: loc.ProjectID, SpaceID: loc.SpaceID, WorkDir: loc.Dir, Status: sessionstate.Running, ChatID: uuid.NewString()}
 		if err := db.Create(&c).Error; err != nil {
 			t.Fatal(err)
 		}

@@ -42,7 +42,7 @@ None.
 
 ## Invariants
 
-A shared guest is provisioned without provider credentials. Turns, cancellation, model settings and event recovery target the selected chat. The gateway rejects unbound requests in project mode. A stale platform MCP entry in Agent files is removed when the grant is empty and its credentials are replaced when the grant changes.
+A shared guest is provisioned without provider credentials. Turns, cancellation, model settings and event recovery target the selected chat. The gateway rejects unbound requests in project mode. The [private start headers](acp/platform.go) carry the turn grant only to the Runner. Agent files, preparation and observation requests omit it.
 
 Setup checks the entire ignored file selection against the 32 MiB limit before creating any destination. Each retry counts existing copies and preserves local edits. Removal uses the same limit and compares each copy with its source.
 

@@ -29,9 +29,9 @@ type ExecutionRecords struct {
 
 func NewExecutionRecords(db *gorm.DB) *ExecutionRecords {
 	return &ExecutionRecords{
-		Active: records.NewGuardedRecords(db, func(tx *gorm.DB, id, turn, claim string) error {
+		Active: records.NewExecutionRecords(db, func(tx *gorm.DB, id, turn, claim string) error {
 			return verifyActivation(tx, id, turn, claim, false)
-		}),
-		Interrupted: records.NewGuardedRecords(db, GuardInterrupted),
+		}, revokePlatform),
+		Interrupted: records.NewExecutionRecords(db, GuardInterrupted, revokePlatform),
 	}
 }

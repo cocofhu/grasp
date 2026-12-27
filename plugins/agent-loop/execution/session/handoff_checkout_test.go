@@ -21,7 +21,7 @@ func TestPartialHandoffBindsTaskAndDestination(t *testing.T) {
 	tools := s.handoff()
 	tools.Projects = blocked
 	args := map[string]any{"requestId": "job-1", "agentName": source.AgentName, "prompt": "Update files in this checkout", "workspaceMode": "isolated"}
-	first, err := tools.Execute(t.Context(), source.ID, source.ToolToken, args)
+	first, err := tools.Execute(t.Context(), source.ID, fixtureBearer(source.ChatID), args)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -32,7 +32,7 @@ func TestPartialHandoffBindsTaskAndDestination(t *testing.T) {
 	if partial.Ready || partial.SpaceID == source.SpaceID || partial.TargetSessionID != "" {
 		t.Fatalf("expected partial checkout: %+v", partial)
 	}
-	if again, err := tools.Execute(t.Context(), source.ID, source.ToolToken, args); err != nil || again != first {
+	if again, err := tools.Execute(t.Context(), source.ID, fixtureBearer(source.ChatID), args); err != nil || again != first {
 		t.Fatalf("identical request did not return the same workspace: %v / %v", again, err)
 	}
 	// A different controller sees the same unfinished request, including
@@ -44,7 +44,7 @@ func TestPartialHandoffBindsTaskAndDestination(t *testing.T) {
 	retry := peer.handoff()
 	assertConflict := func() {
 		t.Helper()
-		raw, err := retry.Execute(t.Context(), source.ID, source.ToolToken, args)
+		raw, err := retry.Execute(t.Context(), source.ID, fixtureBearer(source.ChatID), args)
 		var app *apperr.Error
 		if !errors.As(err, &app) || app.Code != apperr.RequestConflict {
 			t.Fatalf("expected a request conflict, got %q, %v", raw, err)

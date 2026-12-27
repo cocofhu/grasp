@@ -4,6 +4,8 @@ All notable public-release changes are documented here.
 
 ## Unreleased
 
+- 平台工具按对话轮次授权。Server 接管运行中的同一轮时可继续验证，完成或取消后立即失效。全新安装不再向 Agent 配置写入会话级平台令牌。
+
 - Gateway 排空或暂时失联时，Runner 会向原资源池退避重连。连接交接后，旧会话不能再下发新命令。仍在运行的 Worker 保留已开始的任务，可用原操作号接回，重连不会重放任务。
 
 - Kubernetes 和 E2B 资源池可通过任一 Gateway 副本查询 Runner 在线状态并开流。多副本部署请配置 `SBGW_REPLICA_ID` 和 `SBGW_REPLICA_ORIGINS`。入口最多转发一次，连接已更换时要求重新定位，开流回执丢失时报告结果未知。Docker 仍使用单副本。

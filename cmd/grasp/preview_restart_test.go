@@ -14,7 +14,6 @@ import (
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 	auth "github.com/cocofhu/grasp/plugins/identity/accounts/httpapi"
 	previewtypes "github.com/cocofhu/grasp/plugins/mcp/api/preview"
-	mcp "github.com/cocofhu/grasp/plugins/mcp/host"
 	"github.com/cocofhu/grasp/plugins/mcp/host/mcptest"
 	previewapi "github.com/cocofhu/grasp/plugins/preview/api"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway/sandboxtest"
@@ -79,12 +78,12 @@ func checkSiblingPreview(t *testing.T, core *installationServices, previews prev
 	if err := db.First(&sibling, "id = ?", "chat").Error; err != nil {
 		t.Fatal(err)
 	}
-	sibling.ID, sibling.ChatID, sibling.ToolToken = "sibling", "other-chat", mcp.NewToken()
+	sibling.ID, sibling.ChatID = "sibling", "other-chat"
 	if err := db.Create(&sibling).Error; err != nil {
 		t.Fatal(err)
 	}
 	host := core.Mcp.Host
-	call := toolapi.Invocation{SessionID: "chat", Token: sibling.ToolToken, Arguments: map[string]any{"url": "https://other.example.test/"}}
+	call := toolapi.Invocation{SessionID: "chat", Token: mcptest.Grant(core.Mcp.Host, sibling.ID), Arguments: map[string]any{"url": "https://other.example.test/"}}
 	if _, failed := mcptest.Call(t, host, grants.ToolSetPreview, call); !failed {
 		t.Fatal("sibling token replaced the original registration")
 	}

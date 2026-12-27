@@ -101,7 +101,7 @@ func newStopFixture(t *testing.T) *stopFixture {
 		t.Fatal(err)
 	}
 	ds.setStatus(row.Name, "running")
-	chat := conversationschema.Conversation{ID: "chat-a", UserID: "alice", AgentName: "agentA", ProjectID: projectID, SpaceID: "default", WorkDir: ".", ChatID: "a", ToolToken: "a-token", SandboxID: row.ID, Status: sessionstate.Running}
+	chat := conversationschema.Conversation{ID: "chat-a", UserID: "alice", AgentName: "agentA", ProjectID: projectID, SpaceID: "default", WorkDir: ".", ChatID: "a", SandboxID: row.ID, Status: sessionstate.Running}
 	if err := db.Create(&chat).Error; err != nil {
 		t.Fatal(err)
 	}
@@ -176,7 +176,7 @@ func TestRotatedChatRejectsDelayedBindAndIgnoresDelayedClose(t *testing.T) {
 	f := newStopFixture(t)
 	row := f.row(t)
 	old := fixtureBinding(&row)
-	if err := f.db.Model(&row).Update("tool_token", "rotated").Error; err != nil {
+	if err := f.db.Model(&row).Update("chat_id", "replacement-worker").Error; err != nil {
 		t.Fatal(err)
 	}
 	if _, err := f.sbx.BindChat(t.Context(), old, agentapi.Agent{Name: row.AgentName}, ""); err == nil || !strings.Contains(err.Error(), "no longer current") {

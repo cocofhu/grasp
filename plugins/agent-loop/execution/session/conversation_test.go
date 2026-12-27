@@ -161,7 +161,11 @@ func newConversationFixtureWithManager(t *testing.T, acpPort, maxConversation in
 		ChatBinding: conversation.ChatBinding, Residents: conversation.residentRecords,
 		Agents: skills, CheckMembership: conversation.authorize,
 	}
-	host.AddScopeSource(bindings.Scope)
+	host.AddScopeSource(func(id string) (string, bool, bool) {
+		chat, err := bindings.ChatBinding(t.Context(), id)
+		_, live := bindings.Capabilities(id)
+		return fixtureBearer(chat.ChatID), live, err == nil
+	})
 	tools := host.ToolInputs()
 	tools.Projects.WorkspaceCreate = workspaceCreate(conversation)
 	tools.AgentLoop.AgentHandoff = conversation.AgentHandoff

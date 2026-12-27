@@ -100,6 +100,8 @@
 - 即使 Worker 和执行租约的代次都没变，持有 Runner 连接的 Gateway 也会在两种升级和每条客户端数据消息完成前复核连接归属。交接后旧流不能再启动、取消或追加输入。
 - 回执必须同时匹配操作号、租约代次、会话与原进程代次。断线、代次变化或缺少结果时继续核对，同一会话的后续轮次等待。接回后的 `cancel` 和 `steer` 携带当前 `opId` 与 `epoch`。
 
+有平台工具授权时，Server 仅在首次启动的私有升级请求中向 Runner 提供 `X-Grasp-Platform-Endpoint` 和 `X-Grasp-Platform-Authorization`。Runner 在转发前移除两项请求头，通过会话与 Worker 校验后，将授权按原操作号和代次保存在进程内存。观察请求不重发凭据。Worker 退出或新轮开始会清除旧值。Server 在取消和结束时撤销授权。请求 URI、提示词、回执、Agent 环境和配置均不携带平台凭据。
+
 WebSocket 使用 JSON 帧。用户发送的正文保持原样，浏览器工具不会附加平台说明。附件引用只来自本次选择，压缩命令只处理当前会话。
 
 - `→ {op:"connect", connectId?, cwd?, fsRoot?, mcpServers?, autoPermission?}`

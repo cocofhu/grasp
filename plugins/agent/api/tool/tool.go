@@ -23,11 +23,15 @@ type ToolName string
 
 type Invocation struct {
 	SessionID string
-	Token     string
+	Token     string `json:"-"`
 	// Restricted scopes have their own grants and no conversation worker.
 	Restricted bool
 	Arguments  map[string]any
 }
+
+// Invocation carries a private bearer and can include sensitive arguments.
+func (Invocation) String() string   { return "[redacted]" }
+func (Invocation) GoString() string { return "[redacted]" }
 
 type Handler func(ctx context.Context, call Invocation) (text string, isError bool)
 

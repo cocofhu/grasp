@@ -30,7 +30,7 @@ func TestHandoffWaitsForWorkspaceWriterBeforeCreatingReceipt(t *testing.T) {
 		t.Fatal(err)
 	}
 	args := map[string]any{"requestId": "handoff-save", "prompt": "review", "agentName": source.AgentName}
-	_, err := s.handoff().Execute(ctx, source.ID, source.ToolToken, args)
+	_, err := s.handoff().Execute(ctx, source.ID, fixtureBearer(source.ChatID), args)
 	if problem, ok := errors.AsType[*apperr.Error](err); !ok || problem.Code != conversationcodes.SessionBusy {
 		t.Fatalf("expected retryable admission conflict: %v", err)
 	}
@@ -74,7 +74,7 @@ func checkHandoffInsertFailure(t *testing.T, reject string) {
 
 	const prompt = "review"
 	args := map[string]any{"requestId": "stable", "agentName": source.AgentName, "prompt": prompt}
-	out, err := s.handoff().Execute(t.Context(), source.ID, source.ToolToken, args)
+	out, err := s.handoff().Execute(t.Context(), source.ID, fixtureBearer(source.ChatID), args)
 	waitFor(t, "failed handoff idle", func() bool { return s.ActiveCount() == 0 })
 	if err == nil || out != "" {
 		t.Fatalf("handoff accepted a missing user message: %q, %v", out, err)

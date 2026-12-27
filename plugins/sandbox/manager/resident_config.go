@@ -9,7 +9,7 @@ import (
 
 // residentMCP resolves the MCP servers of a session resident. Launch and
 // reconnect must expose the same servers to the session and the config home.
-func residentMCP(agentMCP []gateway.MCPServerSpec, agentEnv map[string]string, credentialReferences func() map[string]string, platform []gateway.MCPServerSpec) []gateway.MCPServerSpec {
+func residentMCP(agentMCP []gateway.MCPServerSpec, agentEnv map[string]string, credentialReferences func() map[string]string) []gateway.MCPServerSpec {
 	vars := runtime.MergeEnvIntoTemplateVars(nil, envauth.StripSecretEnvKeys(agentEnv))
 	if credentialReferences != nil {
 		// Credential references are scoped to user-authored MCP templates. Keep
@@ -18,7 +18,6 @@ func residentMCP(agentMCP []gateway.MCPServerSpec, agentEnv map[string]string, c
 		vars = runtime.MergeEnvIntoTemplateVars(credentialReferences(), vars)
 	}
 	specs := FilterAgentMCP(ResolveAgentMCP(agentMCP, vars))
-	specs = append(specs, platform...)
 	return dedupeMCPByName(specs)
 }
 

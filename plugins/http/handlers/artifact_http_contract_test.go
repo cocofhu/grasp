@@ -304,7 +304,7 @@ func TestPinnedArtifactDownload(t *testing.T) {
 	ref := refs[0].ID
 	assertArtifactReferenceRead(t, f, ref, false)
 	path := "/mcp/sessions/" + scope.SessionID + "/references/" + ref + "?revision=2"
-	headers := map[string]string{"Authorization": "Bearer " + f.session.ToolToken, "Range": "bytes=0-2"}
+	headers := map[string]string{"Authorization": "Bearer fixture-" + f.session.ChatID, "Range": "bytes=0-2"}
 	w := requestArtifactContract(hn, http.MethodGet, path, headers)
 	if w.Code != http.StatusPartialContent || w.Body.String() != "pin" || w.Header().Get("Content-Range") != "bytes 0-2/6" ||
 		w.Header().Get("Content-Length") != "3" || w.Header().Get("Content-Disposition") != "attachment; filename=note.txt" {
@@ -319,7 +319,7 @@ func TestPinnedArtifactDownload(t *testing.T) {
 	}
 	headers["Authorization"] = "Bearer wrong"
 	assertDenied(http.StatusUnauthorized)
-	headers["Authorization"] = "Bearer " + f.session.ToolToken
+	headers["Authorization"] = "Bearer fixture-" + f.session.ChatID
 	hn.host.SetActiveSession(scope.SessionID, nil)
 	assertArtifactReferenceRead(t, f, ref, true)
 	assertDenied(http.StatusUnauthorized)
@@ -342,7 +342,7 @@ func TestPinnedArtifactDownload(t *testing.T) {
 func assertArtifactReferenceRead(t *testing.T, f *conversationResourcesFixture, ref string, wantError bool) {
 	t.Helper()
 	body := fmt.Sprintf(`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"read_reference","arguments":{"ref":%q}}}`, ref)
-	status, raw := f.host.ServeRPC(f.session.ID, f.session.ToolToken, []byte(body))
+	status, raw := f.host.ServeRPC(f.session.ID, "fixture-"+f.session.ChatID, []byte(body))
 	var response struct {
 		Result struct {
 			IsError bool

@@ -1,6 +1,8 @@
 package session
 
 import (
+	"context"
+	"errors"
 	"path/filepath"
 	"testing"
 
@@ -16,11 +18,21 @@ import (
 	"github.com/cocofhu/grasp/plugins/usage/ledgertest"
 )
 
+func fixtureBearer(chat string) string { return "fixture-" + chat }
+
 // New uses real queue guards and resident locks in package-local tests.
 func New(db *gorm.DB, sbx ConversationResidents, agents conversationAgentCatalog, repositories repositoryapi.Repositories, opts ...Option) *Service {
 	stores := sessiontest.Stores(db, repositories)
 	stores.Usage = ledgertest.Writer(db)
-	return Open(stores, sbx, agents, nil, opts...)
+	svc := Open(stores, sbx, agents, nil, opts...)
+	svc.requireTool = func(ctx context.Context, id, token, name string) error {
+		row, err := svc.ChatBinding(ctx, id)
+		if err != nil || token != fixtureBearer(row.ChatID) {
+			return errors.New("unverified fixture")
+		}
+		return nil
+	}
+	return svc
 }
 
 type conversationChatter = sessiontest.Chatter

@@ -1,0 +1,89 @@
+package projectchat
+
+import (
+	"context"
+	"net/http"
+	"net/url"
+	"strconv"
+	"strings"
+	"sync"
+
+	"github.com/cocofhu/grasp/link"
+)
+
+// The supervisor consumes both headers on the private Turn stream. A Worker
+// and its provider must never receive the platform credential in a proxy request.
+const (
+	platformEndpoint      = "X-Grasp-Platform-Endpoint"
+	platformAuthorization = "X-Grasp-Platform-Authorization"
+)
+
+type platformKey struct{}
+type turnAccess struct {
+	operation     string
+	endpoint      string
+	authorization string
+	epoch         int64
+}
+
+func (turnAccess) String() string   { return "[redacted]" }
+func (turnAccess) GoString() string { return "[redacted]" }
+
+// ReceivePlatform runs before any HTTP logging, middleware or Worker proxy.
+// Only the daemon handling a private operation-bound link calls it.
+func ReceivePlatform(r *http.Request) *http.Request {
+	endpoint, auth := r.Header.Get(platformEndpoint), r.Header.Get(platformAuthorization)
+	duplicate := len(r.Header.Values(platformAuthorization)) > 1 || len(r.Header.Values(platformEndpoint)) > 1
+	r.Header.Del(platformEndpoint)
+	r.Header.Del(platformAuthorization)
+	if r.URL.Path != link.TurnStartPath {
+		return r
+	}
+	op := r.URL.Query().Get("operation")
+	epoch, err := strconv.ParseInt(r.URL.Query().Get("epoch"), 10, 64)
+	if err != nil || epoch <= 0 || !link.IsTurnOperation(op) {
+		return nil
+	}
+	if duplicate {
+		return nil
+	}
+	if auth != "" || endpoint != "" {
+		if r.URL.Query().Get("chat") == "" || r.Header.Get(generationHeader) == "" {
+			return nil
+		}
+		u, err := url.Parse(endpoint)
+		if err != nil || u.User != nil || u.Host == "" || (u.Scheme != "http" && u.Scheme != "https") || u.RawQuery != "" || u.Fragment != "" ||
+			!strings.HasPrefix(auth, "Bearer ") || strings.TrimSpace(strings.TrimPrefix(auth, "Bearer ")) == "" {
+			return nil
+		}
+	}
+	grant := turnAccess{operation: op, epoch: epoch, endpoint: endpoint, authorization: auth}
+	return r.WithContext(context.WithValue(r.Context(), platformKey{}, grant))
+}
+
+// One slot per original Worker survives observer disconnects. A subsequent
+// operation (including one without tools) fences late arrivals from its predecessor.
+type platformSlot struct {
+	mu      sync.Mutex
+	current turnAccess
+}
+
+func (s *platformSlot) bind(r *http.Request) bool {
+	grant, ok := r.Context().Value(platformKey{}).(turnAccess)
+	if !ok {
+		return true
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if grant.epoch <= s.current.epoch {
+		return grant == s.current
+	}
+	s.current = grant
+	return true
+}
+
+func (s *platformSlot) clear() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.current = turnAccess{}
+}

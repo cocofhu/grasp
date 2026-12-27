@@ -19,9 +19,10 @@ import (
 	"time"
 )
 
-// worker is immutable after publication. A replacement has a new Unix
+// A worker owns its private in-memory grant. A replacement has a new Unix
 // socket and generation, even on the same chat, fencing stale clients.
 type worker struct {
+	platform   platformSlot
 	cmd        *exec.Cmd
 	digest     [sha256.Size]byte
 	generation string
@@ -89,6 +90,7 @@ func (m *Manager) start(id, home, configRoot string, spec launchConfig, dirFD *o
 		_ = keepAlive.Close()
 		w.transport.CloseIdleConnections()
 		_ = os.RemoveAll(dir)
+		w.platform.clear()
 		close(w.done)
 	}()
 	return w, nil
@@ -120,6 +122,8 @@ func (w *worker) serve(writer http.ResponseWriter, req *http.Request) {
 	proxy := httputil.ReverseProxy{
 		Rewrite: func(r *httputil.ProxyRequest) {
 			r.Out.URL.Scheme, r.Out.URL.Host = "http", "worker"
+			r.Out.Header.Del(platformAuthorization)
+			r.Out.Header.Del(platformEndpoint)
 			r.Out.Header.Del("Cookie")
 			r.Out.Header.Del("Authorization")
 			r.Out.Header.Del("X-Grasp-Chat")

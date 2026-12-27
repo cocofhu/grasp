@@ -265,3 +265,5 @@ func (unavailableHistory) ReadReferenceInstructions(string, string) ([]turn.Inst
 func (unavailableHistory) RenderInstructions(i18n.Tag, []turn.Instruction, int, string) string {
 	return ""
 }
+
+func (testProject) RequireTool(context.Context, string, string, string) error { return nil }

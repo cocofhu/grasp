@@ -4,9 +4,9 @@
 
 [Register](plugin.go) 从 `Inputs` 取得凭据、Agent 目录、队列、仓库、成员校验、MCP 和存储。`Outputs.Project` 通过 `agent-loop.project` 提供项目能力。引用插件通过窄接口取得查询范围。只有选中的来源才会请求 `GitHubReferences` 或 `ReferenceHistory`，沙箱驻留服务无需向会话暴露仓库凭据。宿主核对沙箱和会话引用后，先启动 [Agent 管理的 Codex 登录续期](../agent/codexlogin/MODULE.md)，再打开[应用预览](../preview/plugin.go)。
 
-[Project](project.go) 在 `Outputs.Connect` 中校验所选的交付、引用与工作区观察器，并接入 MCP 会话授权。`Outputs.LookupAttached` 供[引用插件](../reference/README.md)按当前会话和引用 ID 查询用户消息中保存的来源与版本。`Open` 一次性连接工作区、沙箱和会话。完成后宿主才开始恢复项目。
+[Project](project.go) 在 `Outputs.Connect` 中校验所选的交付、引用与工作区观察器。`Outputs.LookupAttached` 供[引用插件](../reference/README.md)按当前会话和引用 ID 查询用户消息中保存的来源与版本。`Open` 一次性连接工作区、沙箱和会话，并接入 MCP 按轮授权。完成后宿主才开始恢复项目。
 
-[会话绑定查询](execution/session/bindings.go) 逐次复核会话归属、成员资格和项目当前的沙箱。MCP 从正在运行的 Chat 读取 Token 和 Agent 的工具授权。注册时，[历史工具](history/tool.go) 绑定同一套查询和原始消息读取服务。生成的装配代码把 `Outputs.GetHistory` 交给会话工具，预览启动前即可读取。读取时再核对 Chat ID 和版本，防止重启前的绑定继续读到消息。
+[会话绑定查询](execution/session/bindings.go) 逐次复核会话归属、成员资格和项目当前的沙箱。[平台授权](execution/session/platform_access.go)在派发时绑定当前实例代次、Chat、Worker 和轮次，MCP 逐次取签发范围与 Agent 现有工具授权的交集。注册时，[历史工具](history/tool.go) 绑定同一套查询和原始消息读取服务。生成的装配代码把 `Outputs.GetHistory` 交给会话工具，预览启动前即可读取。读取时再核对 Chat ID 和版本，防止重启前的绑定继续读到消息。
 
 `Project.Open` 接入已交付的附件和沙箱上传脚本。[工作区查询](files.go)逐次核对会话当前分配的运行中沙箱，供 Artifact 读取文件。
 

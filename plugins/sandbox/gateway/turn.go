@@ -28,3 +28,11 @@ func WithWorkerGeneration(ctx context.Context, generation string) context.Contex
 }
 
 func TurnOperation(id string) string { return link.TurnOperation(id) }
+
+func WithPlatformToken(ctx context.Context, token acp.PlatformToken) context.Context {
+	return acp.WithPlatformToken(ctx, token)
+}
+
+func WithPlatformEndpoint(ctx context.Context, endpoint string) context.Context {
+	return acp.WithPlatformEndpoint(ctx, endpoint)
+}

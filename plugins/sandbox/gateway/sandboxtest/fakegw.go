@@ -63,17 +63,18 @@ type FakeGateway struct {
 	seq  int
 
 	// Tunables (set before the calls they affect).
-	ACPPort    int  // session endpoint port for created/seeded sandboxes (0 -> 34567)
-	SSHPort    int  // ssh endpoint port (0 -> 2222)
-	FailCreate bool // POST /sandboxes returns 500
-	FailList   bool // GET /sandboxes returns 500
-	FailGet    bool // GET /sandboxes/:id returns 500
-	FailLogs   bool // GET /sandboxes/:id/logs returns 500
-	FailStatus bool // GET /sandboxes/:id/status returns 503
-	FailStart  bool // POST /sandboxes/:id/start returns 500
-	FailStop   bool // Reject the initial stop request.
-	NoFileStop bool // Report no guarded file stop support.
-	FailDelete bool // DELETE /sandboxes/:id returns 500 without removing its status
+	RuntimeBinding string // synthetic launch identity on the private control API
+	ACPPort        int    // session endpoint port for created/seeded sandboxes (0 -> 34567)
+	SSHPort        int    // ssh endpoint port (0 -> 2222)
+	FailCreate     bool   // POST /sandboxes returns 500
+	FailList       bool   // GET /sandboxes returns 500
+	FailGet        bool   // GET /sandboxes/:id returns 500
+	FailLogs       bool   // GET /sandboxes/:id/logs returns 500
+	FailStatus     bool   // GET /sandboxes/:id/status returns 503
+	FailStart      bool   // POST /sandboxes/:id/start returns 500
+	FailStop       bool   // Reject the initial stop request.
+	NoFileStop     bool   // Report no guarded file stop support.
+	FailDelete     bool   // DELETE /sandboxes/:id returns 500 without removing its status
 
 	// PausePending makes stop and start return a confirmed pending pause. Use
 	// SetPausePending once requests may be in flight.
@@ -569,6 +570,8 @@ func (fg *FakeGateway) dto(rec *record) map[string]any {
 	}
 	sort.Strings(keys)
 	return map[string]any{
+		"runtimeBinding":   fg.RuntimeBinding,
+		"runnerOnline":     fg.RuntimeBinding != "" && rec.status == runningStatus,
 		"workloadReleased": rec.released,
 		"envKeys":          keys,
 		"workspaceDir":     rec.workspace,

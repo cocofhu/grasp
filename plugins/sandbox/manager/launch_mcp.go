@@ -1,26 +1,12 @@
 package sandboxops
 
 import (
-	"net/url"
 	"strings"
 
 	"github.com/cocofhu/grasp/plugins/agent/api/grants"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 	"github.com/cocofhu/grasp/plugins/sandbox/runtime"
 )
-
-// PlatformMCP builds the authenticated endpoint for one authorized conversation.
-func PlatformMCP(endpoint, sessionID, token string) []gateway.MCPServerSpec {
-	base := strings.TrimRight(strings.TrimSpace(endpoint), "/")
-	if base == "" || sessionID == "" || token == "" {
-		return nil
-	}
-	return []gateway.MCPServerSpec{{
-		Name:    grants.GraspToolMCP,
-		URL:     base + "/mcp/sessions/" + url.PathEscape(sessionID),
-		Headers: map[string]string{"Authorization": "Bearer " + token},
-	}}
-}
 
 func ResolveAgentMCP(in []gateway.MCPServerSpec, vars map[string]string) []gateway.MCPServerSpec {
 	if len(in) == 0 {
@@ -48,8 +34,7 @@ func ResolveAgentMCP(in []gateway.MCPServerSpec, vars map[string]string) []gatew
 	return out
 }
 
-// FilterAgentMCP drops grasp-tool entries so they are not
-// double-injected from Agent mcp[] when the platform appends its endpoint.
+// FilterAgentMCP reserves the platform namespace for the Runner.
 func FilterAgentMCP(in []gateway.MCPServerSpec) []gateway.MCPServerSpec {
 	if len(in) == 0 {
 		return nil
