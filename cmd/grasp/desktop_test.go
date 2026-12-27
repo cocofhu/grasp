@@ -35,11 +35,8 @@ func TestDesktopConnectionAndStop(t *testing.T) {
 	plugintest.Requires(t, "desktop-browser")
 	fg := sandboxtest.New(t)
 	server := startDesktopTestServer(t, fg)
-	upstream := httptest.NewServer(http.HandlerFunc(serveTestDesktopStream))
-	t.Cleanup(upstream.Close)
 	endpoints := map[string]string{"session": "127.0.0.1:34567", "cdp": "127.0.0.1:9222"}
 	fg.SetEndpoints(server.sandbox.Name, endpoints)
-	fg.SetDesktop(server.sandbox.Name, upstream.Listener.Addr().String())
 
 	alice, bob := server.login(t, "alice"), server.login(t, "bob")
 	for _, stream := range []string{"vnc", "audio"} {
@@ -116,7 +113,11 @@ func startDesktopTestServer(t *testing.T, fg *sandboxtest.FakeGateway) *sandboxT
 		cfg.Database = config.DatabaseConfig{Driver: config.DatabaseDriverPostgres, DSN: databasetest.PostgresDSN(t)}
 	}
 	core := openPreviewInstallation(t, cfg)
-	project, err := startProjectServices(t.Context(), t.Context(), core, fg.Client(), sandboxtest.InstallationID)
+	upstream := httptest.NewServer(http.HandlerFunc(serveTestDesktopStream))
+	t.Cleanup(upstream.Close)
+	name := sandboxtest.LocalID("desktop")
+	client := fg.DesktopClient(name, upstream.Listener.Addr().String())
+	project, err := startProjectServices(t.Context(), t.Context(), core, client, sandboxtest.InstallationID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -136,7 +137,7 @@ func startDesktopTestServer(t *testing.T, fg *sandboxtest.FakeGateway) *sandboxT
 	})
 	server := httptest.NewServer(router)
 	t.Cleanup(server.Close)
-	sb := sandboxschema.Sandbox{Name: sandboxtest.LocalID("desktop"), ProjectID: "project", ProjectOwner: "alice", Status: sandboxstate.SandboxStatusRunning}
+	sb := sandboxschema.Sandbox{Name: name, ProjectID: "project", ProjectOwner: "alice", Status: sandboxstate.SandboxStatusRunning}
 	if err := core.Storage.DB.Create(&sb).Error; err != nil {
 		t.Fatal(err)
 	}
