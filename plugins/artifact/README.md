@@ -2,7 +2,7 @@
 
 [Artifact](plugin.yaml) 把会话生成的文件保存为可查阅和下载的版本，支持通过 MCP 把指定版本发送到回复中。`full`、`headless` 和 `development` 包含该插件，`minimal` 移除它的路由、工具和表注册。
 
-[路由](routes/routes.go)和 [MCP 工具](tools/tools.go)共用 `artifact.service`。工具还直接接收 `artifact.delivery`。MCP 宿主校验会话令牌和授权，标明调用是否来自受限范围。[产物读写](tools/actions.go)、[文件发送](tools/files.go)和[本地诊断会话](routes/doctor.go)随插件一起装配和裁剪。
+[路由](routes/routes.go)和 [MCP 工具](tools/tools.go)共用 `artifact.service`。工具还直接接收 `artifact.delivery`。MCP 宿主校验本轮凭据和工具授权，标明调用是否来自受限范围。[产物读写](tools/actions.go)、[文件发送](tools/files.go)和[本地诊断会话](routes/doctor.go)随插件一起装配和裁剪。
 
 ## 注册时有哪些输入和输出
 

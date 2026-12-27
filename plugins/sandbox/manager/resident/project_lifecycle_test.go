@@ -84,7 +84,7 @@ func TestProjectWorkersShareOnlyTheirWorkspace(t *testing.T) {
 	agent := agentapi.Agent{Name: "agentA", AcpBackend: clicatalog.BackendCursor, ModelBinding: sandboxTestModelBinding(), Capabilities: &grants.AgentCapabilities{Tools: []string{grants.ToolAgentHandoff}}}
 	makeChat := func(name string) conversationschema.Conversation {
 		t.Helper()
-		row := conversationschema.Conversation{ID: name, UserID: "alice", AgentName: agent.Name, SandboxID: id, ProjectID: "project", SpaceID: "default", WorkDir: ".", ChatID: "worker-" + name, ToolToken: "token-" + name, Status: sessionstate.Running}
+		row := conversationschema.Conversation{ID: name, UserID: "alice", AgentName: agent.Name, SandboxID: id, ProjectID: "project", SpaceID: "default", WorkDir: ".", ChatID: "worker-" + name, Status: sessionstate.Running}
 		if err := db.Create(&row).Error; err != nil {
 			t.Fatal(err)
 		}

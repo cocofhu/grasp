@@ -18,7 +18,6 @@ import (
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/attachments"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
-	mcp "github.com/cocofhu/grasp/plugins/mcp/host"
 	"github.com/cocofhu/grasp/plugins/sandbox/records/api/sandboxstate"
 	sandboxschema "github.com/cocofhu/grasp/plugins/sandbox/records/schema"
 	"github.com/cocofhu/grasp/plugins/storage/filestore"
@@ -64,8 +63,8 @@ func TestArtifactFileMCPDeliveryAndHTTPRange(t *testing.T) {
 	project := "deliveries"
 	sb := sandboxschema.Sandbox{Name: "delivery-sandbox", ProjectID: project, ProjectOwner: "admin", Status: sandboxstate.SandboxStatusRunning}
 	seedArtifactContractRows(t, h, &sb)
-	token := mcp.NewToken()
-	seedArtifactContractRows(t, h, &conversationschema.Conversation{ID: "conversation-files", UserID: "admin", AgentName: "files", ChatID: "chat-files", ToolToken: token,
+	token := "fixture-chat-files"
+	seedArtifactContractRows(t, h, &conversationschema.Conversation{ID: "conversation-files", UserID: "admin", AgentName: "files", ChatID: "chat-files",
 		ProjectID: project, SpaceID: "root", Status: sessionstate.Running, SandboxID: sb.ID})
 	files.turn = attachments.Turn{SessionID: "conversation-files", TurnID: "user-1", SandboxID: sb.ID}
 	h.host.SetActiveSession("conversation-files", caps)
@@ -179,3 +178,5 @@ func requireArtifactRanges(t *testing.T, h *harness, file attachments.ArtifactAt
 		t.Fatalf("HEAD=%d %s", w.Code, w.Body.String())
 	}
 }
+
+func (*fileProject) RequireTool(context.Context, string, string, string) error { return nil }

@@ -2,7 +2,6 @@ package session
 
 import (
 	"context"
-	"crypto/rand"
 	"errors"
 	"net/http"
 	"strings"
@@ -110,7 +109,7 @@ func (s *Service) reserveSession(ctx context.Context, user string, in conversati
 	row.TaskID, row.WorkspaceKind = loc.TaskID, loc.WorkspaceKind
 	row.CreateDigest = digest
 	row.ProjectID, row.SpaceID, row.SourceSessionID, row.WorkDir = loc.ProjectID, loc.SpaceID, in.SourceSessionID, loc.Dir
-	row.ToolToken, row.ChatID = rand.Text()+rand.Text(), uuid.NewString()
+	row.ChatID = uuid.NewString()
 	sb, err := s.env.ProjectSandbox(ctx, loc.ProjectOwner, loc.ProjectID, loc.Repos)
 	if err != nil {
 		var lim sandboxops.ErrSandboxLimit

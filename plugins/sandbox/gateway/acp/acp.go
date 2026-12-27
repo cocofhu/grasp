@@ -403,6 +403,7 @@ func (c *ACPClient) openBridge(ctx context.Context, uri string, dial func(contex
 		return fmt.Errorf("Authentication required: %w", err)
 	}
 	reqHeader := http.Header{"Cookie": []string{cookie}}
+	platformHeaders(ctx, uri, reqHeader)
 	if c.chatID != "" {
 		reqHeader.Set("X-Grasp-Generation", c.chatGeneration)
 		signChat(reqHeader, c.password, http.MethodGet, uri, nil)

@@ -62,7 +62,7 @@ func savedGuestOperation(t *testing.T, result error, reset string) (*Service, co
 		t.Fatal(err)
 	}
 	row := conversationschema.Conversation{ID: "recovery", AgentName: "agentA", UserID: "alice", ProjectID: "project", SpaceID: "root", ContextID: "current", ContextResetPending: reset,
-		SandboxID: guest.ID, ChatID: "chat", ToolToken: "authorization", Status: sessionstate.Running,
+		SandboxID: guest.ID, ChatID: "chat", Status: sessionstate.Running,
 		AppliedConfigurationID: "sandbox-fixture", CurrentConfigurationID: "sandbox-fixture",
 		AppliedReasoningEffort: "high", CurrentReasoningEffort: "low"}
 	if err := db.Create(&row).Error; err != nil {

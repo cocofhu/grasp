@@ -8,6 +8,8 @@ import (
 	"sync/atomic"
 	"time"
 
+	"backend/internal/projectchat"
+
 	"github.com/cocofhu/grasp/link"
 )
 
@@ -26,6 +28,11 @@ func (r *runtime) turn(ctx context.Context, operation string, conn net.Conn) {
 			}
 		}()
 		if !turnPath(req.URL.Path) || req.URL.Query().Get("operation") != operation || req.Method != http.MethodGet {
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		req = projectchat.ReceivePlatform(req)
+		if req == nil {
 			w.WriteHeader(http.StatusBadRequest)
 			return
 		}

@@ -89,13 +89,13 @@ func MCPServersJSON(specs []gateway.MCPServerSpec) json.RawMessage {
 			if len(m.Args) > 0 {
 				entry["args"] = m.Args
 			}
-			if len(m.Env) > 0 {
-				es := make([]map[string]string, 0, len(m.Env))
-				for k, v := range m.Env {
-					es = append(es, map[string]string{"name": k, "value": v})
-				}
-				entry["env"] = es
+			// ACP requires an array even when a stdio command needs no
+			// environment. Some clients silently discard the entire entry otherwise.
+			es := make([]map[string]string, 0, len(m.Env))
+			for k, v := range m.Env {
+				es = append(es, map[string]string{"name": k, "value": v})
 			}
+			entry["env"] = es
 			servers = append(servers, entry)
 		}
 	}

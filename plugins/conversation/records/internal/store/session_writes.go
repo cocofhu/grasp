@@ -2,7 +2,6 @@ package store
 
 import (
 	"context"
-	"crypto/subtle"
 	"errors"
 	"net/http"
 	"time"
@@ -75,17 +74,16 @@ func (s *Records) CreateSessionWithKey(ctx context.Context, key string, row *api
 }
 
 // LockHandoffSource guards publication against a concurrent stop, restart
-// or token rotation. The caller holds the transaction until FIFO admission.
+// or reassignment. The caller holds the transaction until FIFO admission.
 func (s *Records) LockHandoffSource(ctx context.Context, source *api.Session) error {
 	var row conversationschema.Conversation
 	err := ownedSessions(s.db.For(ctx).WithContext(ctx), source.UserID).Clauses(clause.Locking{Strength: "UPDATE"}).
-		Select("tool_token", "status", "workspace_deleted").
+		Select("chat_id", "chat_version", "sandbox_id", "status", "workspace_deleted").
 		Where("id = ? AND project_id = ?", source.ID, source.ProjectID).Take(&row).Error
 	if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
 		return err
 	}
-	if row.WorkspaceDeleted || row.Status != sessionstate.Running || source.ToolToken == "" ||
-		subtle.ConstantTimeCompare([]byte(row.ToolToken), []byte(source.ToolToken)) != 1 {
+	if row.WorkspaceDeleted || row.Status != sessionstate.Running || source.ChatID == "" || row.ChatID != source.ChatID || row.ChatVersion != source.ChatVersion || row.SandboxID != source.SandboxID {
 		return apperr.New(http.StatusForbidden, apperr.AccessDenied, "handoff source is no longer active", nil)
 	}
 	return nil

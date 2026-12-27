@@ -127,20 +127,26 @@ func TestProjectChatNative(t *testing.T) {
 
 func nativeTestSpec(t *testing.T, sandboxRoot, dir, gateway string) func(string, string) Spec {
 	t.Helper()
-	listen, target := "127.0.0.1", "127.0.0.1"
-	if gateway != "" {
-		listen, target = "0.0.0.0", "host.docker.internal"
-	}
-	script := filepath.Join(sandboxRoot, "..", "scripts", "mock-agent-model.mjs")
-	scenario := filepath.Join(dir, "scenario.json")
-	err := os.WriteFile(scenario, []byte(`{
+	return ScenarioSpec(t, sandboxRoot, dir, gateway, `{
 		"id":"project",
 		"turns":[
 			{"id":"write","actions":[{"kind":"shell","command":"printf project-shared > checkpoint.txt; cat checkpoint.txt","expect":["project-shared"]}],"reply":"WRITE_SUCCESS"},
 			{"id":"read","actions":[{"kind":"shell","command":"cat checkpoint.txt","expect":["project-shared"]}],"reply":"READ_SUCCESS"},
 			{"id":"continued","assert":[{"source":"prior_context","contains":"READ_SUCCESS"}],"reply":"RESUME_SUCCESS"}
 		]
-	}`), 0600)
+	}`)
+}
+
+// ScenarioSpec starts the local assertion model for native integration tests.
+func ScenarioSpec(t *testing.T, sandboxRoot, dir, gateway, data string) func(string, string) Spec {
+	t.Helper()
+	listen, target := "127.0.0.1", "127.0.0.1"
+	if gateway != "" {
+		listen, target = "0.0.0.0", "host.docker.internal"
+	}
+	script := filepath.Join(sandboxRoot, "..", "scripts", "mock-agent-model.mjs")
+	scenario := filepath.Join(dir, "scenario.json")
+	err := os.WriteFile(scenario, []byte(data), 0600)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -177,6 +183,12 @@ func startLocalProject(t *testing.T, sandboxRoot, dir string) *Sandbox {
 	if out, err := build.CombinedOutput(); err != nil {
 		t.Fatalf("build runtime: %s: %v", out, err)
 	}
+	return LaunchLocalProject(t, sandboxRoot, dir, binary)
+}
+
+// LaunchLocalProject runs a local binary through the test Gateway and private link.
+func LaunchLocalProject(t *testing.T, sandboxRoot, dir, binary string) *Sandbox {
+	t.Helper()
 	cwd := filepath.Join(dir, "workspace")
 	if err := os.Mkdir(cwd, 0700); err != nil {
 		t.Fatal(err)

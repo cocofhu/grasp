@@ -34,9 +34,8 @@ type Conversation struct {
 	WorkspaceKind    workspaceapi.WorkspaceKind `gorm:"size:16" json:"workspaceKind"`
 	SpaceID          string                     `gorm:"size:64;not null;index" json:"spaceId"`
 	SourceSessionID  string                     `json:"sourceSessionId,omitempty"`
-	// A sandbox is shared, but every conversation owns its bridge and grants.
-	ChatID    string `gorm:"size:64" json:"-"`
-	ToolToken string `json:"-"`
+	// A sandbox is shared, but every conversation owns its bridge.
+	ChatID string `gorm:"size:64" json:"-"`
 	// ChatVersion fences delayed cleanup against a restarted conversation.
 	ChatVersion uint64 `gorm:"not null;default:0" json:"-"`
 	// HistoryRevision changes with transcript writes, including short turns

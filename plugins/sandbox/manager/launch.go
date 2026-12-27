@@ -28,9 +28,8 @@ type LaunchAgent struct {
 }
 
 type LaunchRequest struct {
-	Profile     string
-	PlatformMCP []gateway.MCPServerSpec
-	Agent       LaunchAgent
+	Profile string
+	Agent   LaunchAgent
 
 	InitialChatModel                                   string
 	InitialChatReasoningEffort, InitialChatServiceTier *string
@@ -60,7 +59,7 @@ type Launcher struct {
 
 func (p Launcher) Prepare(in LaunchRequest) (*PreparedLaunch, error) {
 	agent := in.Agent
-	specs := residentMCP(agent.MCP, agent.Env, p.CredentialReferences, in.PlatformMCP)
+	specs := residentMCP(agent.MCP, agent.Env, p.CredentialReferences, agent.Capabilities)
 
 	track := newEnvTracker()
 	backend, err := runtime.ParseBackend(string(agent.Backend))

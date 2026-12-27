@@ -31,4 +31,8 @@ func (p *Project) CurrentConversationTurn(ctx context.Context, id string) (attac
 	return p.sessions.CurrentConversationTurn(ctx, id)
 }
 
+func (p *Project) RequireTool(ctx context.Context, id, token, name string) error {
+	return p.in.MCP.RequireTool(ctx, id, token, name)
+}
+
 func (p *Project) NotifySession(id string) { p.sessions.NotifySession(id) }

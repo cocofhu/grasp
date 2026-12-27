@@ -284,6 +284,10 @@ func (m *Manager) Proxy(c *gin.Context) {
 	if len(body) > 0 {
 		req.Body = io.NopCloser(bytes.NewReader(body))
 	}
+	if !w.platform.bind(req) {
+		c.Status(http.StatusConflict)
+		return
+	}
 	w.serve(c.Writer, req)
 }
 

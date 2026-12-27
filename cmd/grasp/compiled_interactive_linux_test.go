@@ -58,7 +58,7 @@ func TestCompiledInteractiveHandoff(t *testing.T) {
 
 func interactiveInstallation(t *testing.T) (sandboxAccess, []*interactiveSession) {
 	t.Helper()
-	cfg := compiledSSHConfig(t)
+	cfg := compiledIntegrationConfig(t)
 	client, err := gateway.NewConfiguredGatewayClient(config.SandboxConfig{Pools: []config.PoolConfig{{ID: "local", ControlURL: os.Getenv("TEST_RUNNER_CONTROL"), APIKey: os.Getenv("TEST_POOL_KEY")}}})
 	if err != nil {
 		t.Fatal(err)

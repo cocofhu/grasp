@@ -4,6 +4,8 @@
 // claim of vendor inference. The real Grasp server and runtime still load the
 // selected config, negotiate their native wire protocol, call the actual
 // scoped MCP server, and execute commands issued by the localhost model fixture.
+import {spawn} from 'node:child_process'
+import {once} from 'node:events'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -25,7 +27,7 @@ let selectedEffort = ''
 let selectedThinking = true
 const sid = randomUUID()
 const send = (value) => process.stdout.write(`${JSON.stringify(value)}\n`)
-let mcp, mcpSession, messages = []
+let mcp, messages = []
 
 // These proprietary-platform doubles exercise only the matrix's fixed
 // checkpoint operations. Model output is data, never a host shell command.
@@ -75,16 +77,41 @@ export function kimiConfiguration(config, secret) {
   return {model, effort: supportsEffort ? thinking?.effort || nativeModel.default_effort : ''}
 }
 
-async function rpc(method, params) {
-  if (!mcp?.url) throw new Error('selected grasp-tool MCP configuration is missing')
-  const headers = Array.isArray(mcp.headers) ? Object.fromEntries(mcp.headers.map(({name, value}) => [name, value])) : mcp.headers || {}
-  const response = await fetch(mcp.url, {method: 'POST', headers: {...headers, 'content-type': 'application/json', accept: 'application/json, text/event-stream', ...(mcpSession ? {'mcp-session-id': mcpSession} : {})}, body: JSON.stringify({jsonrpc: '2.0', id: randomUUID(), method, params})})
-  mcpSession = response.headers.get('mcp-session-id') || mcpSession
-  const text = await response.text()
-  if (!response.ok) throw new Error(`MCP ${method} returned HTTP ${response.status}`)
-  const data = response.headers.get('content-type')?.includes('text/event-stream') ? JSON.parse(text.split('\n').find((line) => line.startsWith('data: '))?.slice(6) || '{}') : JSON.parse(text)
-  if (data.error) throw new Error(`MCP ${method} failed: ${data.error.code}`)
-  return data.result
+// Use the same Worker descendant as a native client. Neither SDK nor ACP
+// configuration may supply credentials or select another transport.
+async function withRunner(server, prompt) {
+  if (server?.command !== 'grasp-runner' || JSON.stringify(server.args) !== '["mcp","--stdio"]' ||
+      (server.type && server.type !== 'stdio') || server.url || server.headers || Object.keys(server.env || {}).length) {
+    throw new Error('expected the local grasp-tool stdio command')
+  }
+  const child = spawn(server.command, server.args, {env: {PATH: process.env.PATH}, stdio: ['pipe', 'pipe', 'ignore']})
+  const closed = once(child, 'close').catch(() => [1])
+  const lines = readline.createInterface({input: child.stdout})
+  const responses = lines[Symbol.asyncIterator]()
+  const write = (request) => child.stdin.write(JSON.stringify({jsonrpc: '2.0', ...request})+'\n')
+  // A failed spawn or closed pipe also closes stdout. Report a protocol
+  // failure without printing a frame, environment or raw child error.
+  child.stdin.on('error', () => child.kill())
+  const rpc = async (method, params) => {
+    const id = randomUUID()
+    write({id, method, params})
+    const line = await responses.next()
+    let reply
+    try { reply = JSON.parse(line.value) } catch { throw new Error('invalid MCP stdio response') }
+    if (reply?.jsonrpc !== '2.0' || reply.id !== id || reply.error || !reply.result) throw new Error(`MCP ${method} failed`)
+    return reply.result
+  }
+  try {
+    await rpc('initialize', {protocolVersion: '2024-11-05', capabilities: {}, clientInfo: {name: 'grasp-platform-wire-fixture', version: '1'}})
+    write({method: 'notifications/initialized'})
+    return await prompt(rpc)
+  } finally {
+    child.stdin.end()
+    lines.close()
+    const timer = setTimeout(() => child.kill('SIGKILL'), 2000)
+    await closed
+    clearTimeout(timer)
+  }
 }
 
 // The SDK selection Cursor's bridge passes to Agent.create/resume: the base id
@@ -138,7 +165,6 @@ function cursorAgent(options, agentId) {
       const calls = new Map()
       const done = (async () => {
         mcp = options.mcpServers?.['grasp-tool']
-        mcpSession = undefined
         messages = history
         selectedModel = selected.model
         const reply = await run(text, (update) => {
@@ -168,8 +194,11 @@ export const cursorSdk = {
   createAgentPlatform: async () => ({store: {getRun: async () => null}}),
 }
 
-async function run(prompt, notify, extra = {}) {
-  await rpc('initialize', {protocolVersion: '2024-11-05', capabilities: {}, clientInfo: {name: 'grasp-platform-wire-fixture', version: '1'}})
+function run(prompt, notify, extra = {}) {
+  return withRunner(mcp, (rpc) => runPrompt(rpc, prompt, notify, extra))
+}
+
+async function runPrompt(rpc, prompt, notify, extra) {
   const catalog = await rpc('tools/list', {})
   const tools = (catalog.tools || []).map((tool) => ({type: 'function', function: {name: `mcp__grasp-tool__${tool.name}`, description: tool.description, parameters: tool.inputSchema}}))
   tools.push({type: 'function', function: {name: 'exec_command', parameters: {type: 'object', properties: {cmd: {type: 'string'}}, required: ['cmd']}}})
@@ -232,7 +261,7 @@ if (args.includes('--version')) {
     try {
       let result = {}
       if (request.method === 'initialize') {
-        result = {protocolVersion: 1, agentCapabilities: {mcpCapabilities: {http: true}}, agentInfo: {name: `grasp-${provider}-platform-wire-fixture`, version: '1'}}
+        result = {protocolVersion: 1, agentCapabilities: {mcpCapabilities: {}}, agentInfo: {name: `grasp-${provider}-platform-wire-fixture`, version: '1'}}
         if (traeV2) result.authMethods = [{id: traePATMethod, name: 'PAT fixture'}]
       } else if (request.method === 'authenticate' && traeV2) {
         if (request.params.methodId !== traePATMethod || !process.env.TRAECLI_PERSONAL_ACCESS_TOKEN) throw new Error('Trae CLI 2 PAT authentication required')

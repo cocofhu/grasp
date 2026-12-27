@@ -164,7 +164,7 @@ func TestCompiledWorkspaceAndHandoff(t *testing.T) {
 		return result
 	}
 	const create, handoff = grants.ToolWorkspaceCreate, grants.ToolAgentHandoff
-	token := source.ToolToken
+	token := mcptest.Grant(core.Mcp.Host, source.ID)
 	workspace := map[string]any{"requestId": "job", "name": "clean", "repos": []any{}}
 	task := map[string]any{"requestId": "job", "agentName": "reviewer", "prompt": "review"}
 	call("wrong", create, workspace, true)
@@ -197,7 +197,7 @@ func TestCompiledWorkspaceAndHandoff(t *testing.T) {
 	}
 	// The receiving Agent did not inherit either of the sender's grants.
 	for name, args := range map[string]map[string]any{create: {"name": "denied"}, handoff: task} {
-		if text, failed := mcptest.Call(t, core.Mcp.Host, name, toolapi.Invocation{SessionID: row.ID, Token: row.ToolToken, Arguments: args}); !failed {
+		if text, failed := mcptest.Call(t, core.Mcp.Host, name, toolapi.Invocation{SessionID: row.ID, Token: mcptest.Grant(core.Mcp.Host, row.ID), Arguments: args}); !failed {
 			t.Fatalf("ungranted %s succeeded: %s", name, text)
 		}
 	}
