@@ -20,6 +20,7 @@ type Signals interface {
 
 type Outputs struct {
 	Wakeups Signals `cap:"queue.wakeups"`
+	Deltas  Deltas  `cap:"queue.deltas"`
 }
 
 func Register(env registry.Env, in Inputs) (Outputs, error) {
@@ -30,5 +31,5 @@ func Register(env registry.Env, in Inputs) (Outputs, error) {
 	if err != nil {
 		return Outputs{}, err
 	}
-	return Outputs{Wakeups: s}, nil
+	return Outputs{Wakeups: s, Deltas: s}, nil
 }

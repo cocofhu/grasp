@@ -14,14 +14,14 @@ import (
 func (plan featurePlan) testAssembly(body *strings.Builder) *featurePlan {
 	plan.selected = maps.Clone(plan.selected)
 	plan.runtime = maps.Clone(plan.runtime)
-	// Only the selected service may be named by the generated test root.
-	// Session tests still exercise the durable queue in smaller products.
+	// Only the selected test assembly may import an optional service.
+	// Session fixtures consume the same queue capabilities in every profile.
 	if plan.services["conversation"] != nil {
-		body.WriteString("func openWakeups(n wakeupNode) (wakeupService,error) {\n")
-		if provider := plan.services["redis"]; provider != nil {
-			fmt.Fprintf(body, "return %s.New(n.ctx, n.url, n)\n", provider.alias)
+		body.WriteString("func (c queueRedisConfig) open() (QueueRedis, error) {\n")
+		if redis := plan.services["redis"]; redis != nil {
+			fmt.Fprintf(body, "return %s.New(c.ctx, c.url, c)\n", redis.alias)
 		} else {
-			body.WriteString("return nil,nil\n")
+			body.WriteString("return nil, nil\n")
 		}
 		body.WriteString("}\n")
 	}

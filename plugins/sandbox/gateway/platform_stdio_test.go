@@ -25,6 +25,7 @@ import (
 	mcp "github.com/cocofhu/grasp/plugins/mcp/host"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway/acp"
+	"github.com/cocofhu/grasp/plugins/sandbox/gateway/sandboxtest"
 	"github.com/cocofhu/grasp/plugins/sandbox/runtime"
 )
 
@@ -93,7 +94,8 @@ func checkHistoryTurn(t *testing.T, out historyOutcome, chat string) {
 	t.Helper()
 	if out.err != nil || out.result == nil || !strings.Contains(out.result.VisibleText(), "history for "+chat) || len(out.result.ToolCalls) != 1 ||
 		out.result.ToolCalls[0].Title != "grasp-tool/get_history" || out.result.ToolCalls[0].Status != "completed" ||
-		!strings.Contains(out.events, "tool_call_update") || strings.Contains(out.events, "synthetic-turn-") {
+		!strings.Contains(out.events, "tool_call_update") || strings.Contains(out.events, "synthetic-turn-") ||
+		strings.Contains(out.events, "/mcp/sessions/") || strings.Contains(out.events, "late result") {
 		t.Fatalf("missing native tool event or wrong history for %s: %v", chat, out.err)
 	}
 }
@@ -102,6 +104,7 @@ type delayedHistory struct {
 	test                              context.Context
 	calls                             atomic.Int32
 	held, release, blocked, cancelled chan struct{}
+	next, returned                    chan struct{}
 }
 
 func newDelayedHistory(test context.Context) *delayedHistory {
@@ -109,13 +112,14 @@ func newDelayedHistory(test context.Context) *delayedHistory {
 		test: test,
 		held: make(chan struct{}), release: make(chan struct{}),
 		blocked: make(chan struct{}), cancelled: make(chan struct{}),
+		next: make(chan struct{}), returned: make(chan struct{}),
 	}
 }
 
 func (f *delayedHistory) invoke(ctx context.Context, call toolapi.Invocation) (string, bool) {
 	f.calls.Add(1)
 	switch call.Token {
-	case fixtureTurn("one-first").ForRunner():
+	case fixtureTurn("one-first").ForRunner(), fixtureTurn("two-held").ForRunner():
 		close(f.held)
 		select {
 		case <-f.release:
@@ -131,15 +135,27 @@ func (f *delayedHistory) invoke(ctx context.Context, call toolapi.Invocation) (s
 			close(f.cancelled)
 		case <-f.test.Done():
 		}
+		// Hold the response even after the transport has cancelled it.
+		// Release only when another operation has invoked this same tool.
+		select {
+		case <-f.next:
+		case <-f.test.Done():
+		}
+		close(f.returned)
 		return "late result", false
+	case fixtureTurn("one-last").ForRunner():
+		close(f.next)
+		select {
+		case <-f.returned:
+		case <-f.test.Done():
+			return "", true
+		}
 	}
 	return "history for " + call.SessionID, false
 }
 
-// The Codex app-server double discovers tools before the prompt. It emits
-// the native completion event only after the real stdio client gets a result.
-func TestPlatformStdioRoundTrip(t *testing.T) {
-	sandbox, bin := stdioProject(t)
+func historyProject(t *testing.T, ctx context.Context, sandbox *gateway.Sandbox, bin string, f *delayedHistory) (string, func(string) *gateway.ACPClient) {
+	t.Helper()
 	cli, err := os.ReadFile("testdata/stdio-agent.py")
 	if err != nil {
 		t.Fatal(err)
@@ -147,8 +163,6 @@ func TestPlatformStdioRoundTrip(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(bin, "codex"), cli, 0700); err != nil {
 		t.Fatal(err)
 	}
-	ctx, cancel := context.WithTimeout(t.Context(), 50*time.Second)
-	defer cancel()
 	if err := gateway.WaitForACPReady(ctx, sandbox.Host, sandbox.Port, sandbox.Password, 10*time.Second); err != nil {
 		t.Fatal(err)
 	}
@@ -157,7 +171,6 @@ func TestPlatformStdioRoundTrip(t *testing.T) {
 	// synthetic. The HTTP handler, catalog and permission checks are real.
 	caps := &grants.AgentCapabilities{Tools: []string{"get_history"}}
 	h := mcp.NewTransport()
-	f := newDelayedHistory(t.Context())
 	inputs := h.ToolInputs()
 	inputs.Conversation.GetHistory = f.invoke
 	srv := serveHistory(t, h, inputs, caps)
@@ -165,9 +178,9 @@ func TestPlatformStdioRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer func() { _ = os.RemoveAll(home) }()
+	t.Cleanup(func() { _ = os.RemoveAll(home) })
 	spec := gateway.Spec{Env: map[string]string{"AGENT_PROVIDER": "codex", "PATH": bin + ":/usr/bin:/bin"}, ConfigHome: home, PlatformTools: h.PlatformTools(caps)}
-	open := func(chat string) *gateway.ACPClient {
+	return srv.URL, func(chat string) *gateway.ACPClient {
 		t.Helper()
 		client, err := sandbox.OpenChat(ctx, chat, spec, sandbox.WorkspaceDir, runtime.MCPServersJSON([]gateway.MCPServerSpec{gateway.PlatformMCP()}), caps.Tools)
 		if err != nil {
@@ -176,23 +189,34 @@ func TestPlatformStdioRoundTrip(t *testing.T) {
 		t.Cleanup(client.Close)
 		return client
 	}
+}
+
+func waitHistory(t *testing.T, ctx context.Context, ch <-chan struct{}) {
+	t.Helper()
+	select {
+	case <-ch:
+	case <-ctx.Done():
+		t.Fatal("missing history request or cancellation")
+	}
+}
+
+// The Codex app-server double discovers tools before the prompt. It emits
+// the native completion event only after the real stdio client gets a result.
+func TestPlatformStdioRoundTrip(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 50*time.Second)
+	defer cancel()
+	sandbox, bin := stdioProject(t)
+	f := newDelayedHistory(ctx)
+	endpoint, open := historyProject(t, ctx, sandbox, bin, f)
 	a, b := open("one"), open("two")
 	if a.WorkerGeneration() == b.WorkerGeneration() || f.calls.Load() != 0 {
 		t.Fatal("unexpected Worker sharing or pre-prompt invocation")
 	}
-	wait := func(ch <-chan struct{}) {
-		t.Helper()
-		select {
-		case <-ch:
-		case <-ctx.Done():
-			t.Fatal("missing history request or cancellation")
-		}
-	}
-
-	lose, firstEvent, first := startHistoryTurn(ctx, srv.URL, a, "one-first", 1)
-	wait(f.held)
-	wait(firstEvent)
-	_, _, sibling := startHistoryTurn(ctx, srv.URL, b, "two-first", 1)
+	lose, firstEvent, first := startHistoryTurn(ctx, endpoint, a, "one-first", 1)
+	waitHistory(t, ctx, f.held)
+	waitHistory(t, ctx, firstEvent)
+	firstProcesses := watchChat(t, bin, "one")
+	_, _, sibling := startHistoryTurn(ctx, endpoint, b, "two-first", 1)
 	checkHistoryTurn(t, <-sibling, "two")
 	lose(message.ErrExecutionLost)
 	if !errors.Is((<-first).err, acp.ErrResumePending) {
@@ -210,23 +234,31 @@ func TestPlatformStdioRoundTrip(t *testing.T) {
 	if reused.WorkerGeneration() != a.WorkerGeneration() || reused.SessionID() != a.SessionID() {
 		t.Fatal("Worker or native process was replaced")
 	}
-	stop, cancelEvent, pending := startHistoryTurn(ctx, srv.URL, reused, "one-cancel", 3)
+	requireRunning(t, firstProcesses.worker, firstProcesses.cli, firstProcesses.stdio)
+	stop, cancelEvent, pending := startHistoryTurn(ctx, endpoint, reused, "one-cancel", 3)
 	// The handler may run before the start receipt reaches the controller.
 	// Cancel an admitted, observed native invocation, not the opening handshake.
-	wait(f.blocked)
-	wait(cancelEvent)
+	waitHistory(t, ctx, f.blocked)
+	waitHistory(t, ctx, cancelEvent)
+	waitExited(t, firstProcesses.cli, firstProcesses.stdio)
+	secondProcesses := watchChat(t, bin, "one")
 	stop(context.Canceled)
 	if out := <-pending; out.result == nil || !out.result.Interrupted || strings.Contains(out.events, "late result") {
 		t.Fatalf("cancel lost or delivered stale result, missing result=%t err=%v", out.result == nil, out.err)
 	}
-	wait(f.cancelled)
+	waitHistory(t, ctx, f.cancelled)
 	reused.Close()
 	next := open("one")
 	if next.WorkerGeneration() != a.WorkerGeneration() {
 		t.Fatal("cancel replaced the Worker")
 	}
-	_, _, final := startHistoryTurn(ctx, srv.URL, next, "one-last", 4)
+	_, _, final := startHistoryTurn(ctx, endpoint, next, "one-last", 4)
 	checkHistoryTurn(t, <-final, "one")
+	waitExited(t, secondProcesses.cli, secondProcesses.stdio)
+	requireRunning(t, firstProcesses.worker)
+	if next.SessionID() != a.SessionID() {
+		t.Fatal("refresh lost the native conversation")
+	}
 	if f.calls.Load() != 4 {
 		t.Fatalf("got %d real history calls, want 4", f.calls.Load())
 	}
@@ -240,6 +272,19 @@ func TestPlatformNativeHistory(t *testing.T) {
 	}
 	sandbox, bin := stdioProject(t)
 	checkNativeHistory(t, sandbox, bin, "deepseek_harness")
+}
+
+// The native binaries must use only the loopback assertion model.
+func TestPlatformNativeClientHistory(t *testing.T) {
+	if os.Getenv("GRASP_PROJECT_E2E") != "1" {
+		t.Skip("set GRASP_PROJECT_E2E=1 with the native CLIs installed")
+	}
+	for _, agent := range []string{"codex", "opencode", "claude_code", "codebuddy"} {
+		t.Run(agent, func(t *testing.T) {
+			sandbox, bin := stdioProject(t)
+			checkNativeHistory(t, sandbox, bin, agent)
+		})
+	}
 }
 
 // Exercise both entry points installed by agent-e2e-sandbox.Dockerfile. The
@@ -262,7 +307,7 @@ func checkAgentFiles(t *testing.T, root string) {
 			return err
 		}
 		data, err := os.ReadFile(path)
-		if bytes.Contains(data, []byte("synthetic-turn-")) {
+		if bytes.Contains(data, []byte("synthetic-turn-")) || bytes.Contains(data, []byte("/mcp/sessions/")) {
 			return errors.New("turn credential in Agent files")
 		}
 		return err
@@ -287,9 +332,22 @@ func checkNativeHistory(t *testing.T, sandbox *gateway.Sandbox, bin, agent strin
 		"id":"read","actions":[{"kind":"history","paginate":true,"expectRole":"user",
 		"arguments":{"view":"messages","limit":50},"expect":["original-local-requirement"]}],
 		"reply":"HISTORY_SUCCESS"
+	},{
+		"id":"again","actions":[{"kind":"history","paginate":true,"expectRole":"user",
+		"arguments":{"view":"messages","limit":50},"expect":["original-local-requirement"]}],
+		"reply":"REPEAT_SUCCESS"
 	}]}`
-	spec := gateway.ScenarioSpec(t, root, t.TempDir(), "", scenario)(agent, "openai-chat-completions")
-	if agent != "deepseek_harness" {
+	protocol := "openai-chat-completions"
+	switch agent {
+	case "codex":
+		protocol = "openai-responses"
+	case "claude_code":
+		protocol = "anthropic-messages"
+	}
+	spec := gateway.ScenarioSpec(t, root, t.TempDir(), "", scenario)(agent, protocol)
+	spec.Env["IS_SANDBOX"] = "1"
+	switch agent {
+	case "cursor", "trae", "kimi_code":
 		spec.Env = matrixEnv(t, filepath.Join(root, "..", "scripts"), bin, agent, spec.Env["GRASP_MODEL_CONNECTION"])
 	}
 	h := mcp.NewTransport()
@@ -305,7 +363,10 @@ func checkNativeHistory(t *testing.T, sandbox *gateway.Sandbox, bin, agent strin
 	})
 	srv := serveHistory(t, h, inputs, caps)
 	spec.PlatformTools = h.PlatformTools(caps)
-	spec.ConfigHome, err = gateway.BuildConfigHome(gateway.ConfigHomeSpec{DeepSeekHarness: agent == "deepseek_harness", MCP: []gateway.MCPServerSpec{gateway.PlatformMCP()}})
+	spec.ConfigHome, err = gateway.BuildConfigHome(gateway.ConfigHomeSpec{
+		Codex: agent == "codex", OpenCode: agent == "opencode", DeepSeekHarness: agent == "deepseek_harness",
+		MCP: []gateway.MCPServerSpec{gateway.PlatformMCP()},
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -316,22 +377,87 @@ func checkNativeHistory(t *testing.T, sandbox *gateway.Sandbox, bin, agent strin
 		t.Fatal(err)
 	}
 	defer client.Close()
-	run := gateway.WithExecution(gateway.WithWorkerGeneration(ctx, client.WorkerGeneration()), agent+"-read", 1)
+	run := gateway.WithWorkerGeneration(ctx, client.WorkerGeneration())
 	run = gateway.WithPlatformEndpoint(run, srv.URL+"/mcp/sessions/"+agent)
+	readNativeHistory(t, run, client, &calls, "read", 1, "HISTORY_SUCCESS")
+	if agent != "deepseek_harness" {
+		session := client.SessionID()
+		if agent == "claude_code" || agent == "codebuddy" {
+			// The first receipt predates the one-shot CLI's session ID.
+			session = savedSession(t, bin, agent)
+		}
+		readNativeHistory(t, run, client, &calls, "again", 2, "REPEAT_SUCCESS")
+		if client.SessionID() != session {
+			t.Fatal("lost native conversation on the second prompt")
+		}
+	}
+	checkAgentFiles(t, spec.ConfigHome)
+	if err := sandbox.CloseChat(ctx, agent); err != nil {
+		t.Fatal(err)
+	}
+	checkAgentFiles(t, filepath.Join(filepath.Dir(bin), ".grasp", "chats", agent))
+}
+
+func savedSession(t *testing.T, bin, agent string) string {
+	t.Helper()
+	path := filepath.Join(filepath.Dir(bin), ".grasp", "chats", agent, ".grasp", "agent-session.json")
+	var snapshot struct {
+		Session string
+		History bool
+	}
+	sandboxtest.WaitFor(t, "native session snapshot", func() bool {
+		raw, err := os.ReadFile(path)
+		return err == nil && json.Unmarshal(raw, &snapshot) == nil && snapshot.History && snapshot.Session != ""
+	})
+	return snapshot.Session
+}
+
+func readNativeHistory(t *testing.T, ctx context.Context, client *gateway.ACPClient, calls *atomic.Int32, turn string, epoch int64, expected string) {
+	t.Helper()
+	op := client.ChatID() + "-" + turn
+	run := gateway.WithExecution(ctx, op, epoch)
 	var events bytes.Buffer
-	result, err := client.StartTurn(gateway.WithPlatformToken(run, fixtureTurn(agent+"-read")), "[GRASP_MOCK run=history turn=read] Read the original requirement.", nil, func(raw json.RawMessage) { events.Write(raw) })
-	if bytes.Contains(events.Bytes(), []byte("synthetic-turn-")) {
+	text := "[GRASP_MOCK run=history turn=" + turn + "] Read the original requirement."
+	result, err := client.StartTurn(gateway.WithPlatformToken(run, fixtureTurn(op)), text, nil, func(raw json.RawMessage) { events.Write(raw) })
+	if bytes.Contains(events.Bytes(), []byte("synthetic-turn-")) || bytes.Contains(events.Bytes(), []byte("/mcp/sessions/")) {
 		t.Fatal("turn credential in native events")
 	}
 	if err != nil {
 		t.Fatal(err)
 	}
+	if result == nil || result.SessionReset || result.Interrupted || result.Failed {
+		t.Fatal("native provider lost or failed the turn")
+	}
+	if int64(calls.Load()) != epoch || !strings.Contains(result.VisibleText(), expected) {
+		t.Fatalf("missing history invocation or model verification, calls=%d tools=%d", calls.Load(), len(result.ToolCalls))
+	}
+	if client.ChatID() == "codebuddy" {
+		checkDeferredHistory(t, result.ToolCalls)
+		return
+	}
 	for _, call := range result.ToolCalls {
-		if strings.Contains(call.Title, "get_history") && call.Status == "completed" && calls.Load() == 1 && strings.Contains(result.VisibleText(), "HISTORY_SUCCESS") {
+		if strings.Contains(call.Title, "get_history") && call.Status == message.ToolCallStatusCompleted {
 			return
 		}
 	}
-	t.Fatalf("missing successful native history event or model verification, calls=%d tools=%d", calls.Load(), len(result.ToolCalls))
+	t.Fatal("missing native history completion")
+}
+
+func checkDeferredHistory(t *testing.T, calls []acp.ACPToolCall) {
+	t.Helper()
+	var input struct {
+		ToolName string
+		Params   struct {
+			View  string
+			Limit int
+		}
+	}
+	if len(calls) != 2 || calls[0].Title != "ToolSearch" || calls[0].Status != message.ToolCallStatusCompleted ||
+		calls[1].Title != "DeferExecuteTool" || calls[1].Status != message.ToolCallStatusCompleted ||
+		json.Unmarshal(calls[1].RawInput, &input) != nil || input.ToolName != "mcp__grasp-tool__get_history" ||
+		input.Params.View != "messages" || input.Params.Limit != 50 {
+		t.Fatal("missing CodeBuddy discovery and deferred history completion")
+	}
 }
 
 func serveHistory(t *testing.T, h *mcp.Host, inputs mcp.ToolInputs, caps *grants.AgentCapabilities) *httptest.Server {

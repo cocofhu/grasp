@@ -90,7 +90,7 @@ func TestTurnLostReceiptCountsNativeAndTool(t *testing.T) {
 	op := link.TurnOperation("head")
 	dial := func(base, path string, epoch int) *websocket.Conn {
 		t.Helper()
-		url := base + path + "?chat=chat&operation=" + op + "&epoch=" + strconv.Itoa(epoch)
+		url := base + path + "?chat=chat&after=0&operation=" + op + "&epoch=" + strconv.Itoa(epoch)
 		c, resp, err := websocket.DefaultDialer.Dial(url, http.Header{"X-Grasp-Generation": {"one"}})
 		if base == blank {
 			if err == nil || resp == nil || resp.StatusCode != http.StatusConflict {

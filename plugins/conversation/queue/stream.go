@@ -28,6 +28,10 @@ type Event struct {
 	Epoch    int64  `json:",omitempty"`
 	TurnID   string `json:",omitempty"`
 	Position int    `json:",omitempty"`
+	// Delta references a worker frame. Tail survives terminal compaction.
+	Delta     bool `json:",omitempty"`
+	Tail      int  `json:",omitempty"`
+	Continued bool `json:",omitempty"`
 	// Final asks the transport to finish this write before it closes.
 	Final bool
 	Seq   int
@@ -42,6 +46,9 @@ type Event struct {
 func (e Event) Frame() map[string]any {
 	out := map[string]any{"type": e.Type, "seq": e.Seq}
 	if e.Type == FrameAcp {
+		if e.Delta {
+			out["userMsgId"], out["turnSeq"] = e.TurnID, e.Position
+		}
 		out["data"] = e.Data
 		return out
 	}
@@ -79,16 +86,17 @@ type Stream struct {
 	// Keep sequence assignment and delivery in the same order. Queue changes,
 	// ACP callbacks and terminal events can publish from different goroutines.
 	// Keep mu separate so bounded subscriber delivery holds no stream state lock.
-	emitMu  sync.Mutex
-	mu      sync.Mutex
-	max     int
-	subs    map[*subscriber]struct{}
-	nextSeq int
-	final   *Event
-	turn    []turnFrame
-	epoch   int64
-	turnID  string
-	fold    TextFolder
+	emitMu   sync.Mutex
+	mu       sync.Mutex
+	max      int
+	subs     map[*subscriber]struct{}
+	nextSeq  int
+	final    *Event
+	turn     []turnFrame
+	epoch    int64
+	turnID   string
+	position int
+	fold     TextFolder
 }
 
 // TextFolder recognizes ACP frames that only carry text continuing a run, so
@@ -178,16 +186,24 @@ func (s *Stream) deliver(ev Event, keep Keep, durable bool) {
 	}
 	switch keep {
 	case KeepBegin:
+		if ev.Continued && s.turnID == ev.TurnID && len(s.turn) != 0 {
+			s.turn[0].ev.Epoch = ev.Epoch
+		} else {
+			s.turn = []turnFrame{{ev: ev}}
+			s.position = 0
+		}
 		s.epoch, s.turnID = ev.Epoch, ev.TurnID
-		s.turn = []turnFrame{{ev: ev}}
 	case KeepAppend:
+		if ev.Delta {
+			s.position = ev.Position
+		}
 		s.appendTurnLocked(ev)
 	case KeepEnd:
-		s.epoch, s.turnID = 0, ""
+		s.epoch, s.turnID, s.position = 0, "", 0
 		s.turn = nil
 	case KeepFinal:
 		ev.Final = true
-		s.epoch, s.turnID = 0, ""
+		s.epoch, s.turnID, s.position = 0, "", 0
 		s.turn = nil
 		s.final = &ev
 	case KeepNone:
@@ -221,6 +237,7 @@ func (s *Stream) Subscribe(head func() (queueState map[string]any, busy bool), a
 		active, _ := qs["activeItem"].(map[string]any)
 		if s.turnID != "" && active["id"] == s.turnID {
 			snapshot.Epoch = s.epoch
+			qs["turnSeq"] = s.position
 		}
 		replay = s.replayLocked(afterSeq)
 	}
@@ -252,6 +269,10 @@ func (s *Stream) Subscribe(head func() (queueState map[string]any, busy bool), a
 }
 
 func (s *Stream) appendTurnLocked(ev Event) {
+	if ev.Delta {
+		s.turn = append(s.turn, turnFrame{ev: ev})
+		return
+	}
 	if s.fold == nil {
 		s.turn = append(s.turn, turnFrame{ev: ev})
 		if len(s.turn) > s.max {

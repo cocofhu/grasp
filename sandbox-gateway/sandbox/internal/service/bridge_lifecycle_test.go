@@ -222,6 +222,39 @@ func awaitOpens(t *testing.T, agent *lifeAgent, n int) ([]provider.OpenOptions, 
 	}
 }
 
+func TestQueuedPlatformPromptResumesOnFreshTransport(t *testing.T) {
+	agent := &lifeAgent{transport: provider.LongLived}
+	b, first := lifeBridge(t, agent)
+	bindings := make(chan string, 4)
+	b.BeginPlatformTurn = func(_ context.Context, op string) func() {
+		bindings <- op
+		return func() { bindings <- "end " + op }
+	}
+	for i, text := range []string{"first", "next"} {
+		op := Operation{OpID: link.TurnOperation(text), Epoch: int64(i + 1)}
+		if err := b.ChatWithLimits(text, op, "chat", nil, 0, 0); err != nil {
+			t.Fatal(err)
+		}
+		if i == 0 && awaitPrompt(t, first) != text {
+			t.Fatal("first prompt missing")
+		}
+	}
+	if opens, _ := agent.opened(); len(opens) != 1 {
+		t.Fatal("queued prompt replaced a running agent")
+	}
+	close(first.release)
+	opens, sessions := awaitOpens(t, agent, 2)
+	second := sessions[1]
+	defer close(second.release)
+	if len(opens) != 2 || opens[1].ResumeSessionID != first.id || awaitPrompt(t, second) != "next" {
+		t.Fatal("queued prompt lost the native conversation")
+	}
+	one := link.TurnOperation("first")
+	if len(bindings) != 3 || <-bindings != one || <-bindings != "end "+one || <-bindings != link.TurnOperation("next") {
+		t.Fatal("platform bindings were not handed over in order")
+	}
+}
+
 func TestStartDefaultAgentSkipsCursorPrewarm(t *testing.T) {
 	opened := make(chan struct{}, 1)
 	agent := &lifeAgent{name: provider.Cursor, transport: provider.LongLived, openedSignal: opened}

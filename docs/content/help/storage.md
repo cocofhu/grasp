@@ -7,7 +7,13 @@ order: 12
 keywords: [数据库, MySQL, PostgreSQL, DSN, S3, MinIO, COS, OSS, 备份, sandbox_backup, storage.s3, secrets_key, 恢复]
 ---
 
-Grasp 将业务文件保存在 **S3 兼容对象存储**。数据库记录权限、队列、回执、租约、版本和文件引用。Redis 可加速跨节点通知。控制器使用独立临时盘即可从同一安装启动。
+Grasp 将业务文件保存在 **S3 兼容对象存储**。数据库记录权限、队列、回执、租约、版本和文件引用。控制器使用独立临时盘即可从同一安装启动。
+
+## 聊天输出续传 {#chat-stream}
+
+多台 Server 需要共享同一安装的数据库和 `GRASP_REDIS_URL`。Redis 用于节点通知和暂存正在生成的聊天输出，包括工具事件。请将它放在受保护的内网中。每轮最后一次写入后，暂存内容保留 24 小时。Gateway 的 `SBGW_REDIS_URL` 单独配置。
+
+切换 Gateway 后，Server 从已确认的位置接回原 Worker，通过原有 WebSocket 继续发送。未配置 Redis 时，只有原 Server 进程保留进行中的输出。已配置的 Redis 失联或缺少分片时，续传会停在缺口前。不要重新发送原请求来补齐内容。已完成的回复仍从会话历史读取。
 
 ## 数据库 {#database}
 

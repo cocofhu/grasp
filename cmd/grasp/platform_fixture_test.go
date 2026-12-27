@@ -158,8 +158,8 @@ func (item runnerStart) reply(ctx context.Context, c *websocket.Conn) {
 		return
 	}
 	reply := map[string]any{"type": "session_update", "update": map[string]any{"sessionUpdate": "agent_message_chunk", "content": map[string]any{"type": "text", "text": "local reply"}}}
-	for _, body := range []map[string]any{reply, {"type": "prompt_done", "stopReason": stop}} {
-		if c.WriteJSON(map[string]any{"op": "event", "opId": op, "data": body}) != nil {
+	for i, body := range []map[string]any{reply, {"type": "prompt_done", "stopReason": stop}} {
+		if c.WriteJSON(map[string]any{"op": "event", "opId": op, "turnSeq": i + 1, "data": body}) != nil {
 			return
 		}
 	}

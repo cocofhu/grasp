@@ -1,8 +1,12 @@
 package service
 
 import (
+	"bytes"
 	"encoding/json"
+	"strconv"
 	"sync"
+
+	"github.com/cocofhu/grasp/link"
 )
 
 // eventLog 线程安全的事件日志追加缓冲。
@@ -10,16 +14,56 @@ import (
 type eventLog struct {
 	mu      sync.Mutex
 	entries []json.RawMessage
+	// Index the same immutable envelopes by operation within this chat.
+	turns map[string]*turnLog
+}
+
+type turnLog struct {
+	last   int
+	frames []json.RawMessage
 }
 
 // append 追加一条事件（已序列化的 JSON）。
-func (l *eventLog) append(raw json.RawMessage) {
+func (l *eventLog) append(raw json.RawMessage, op string) json.RawMessage {
 	if len(raw) == 0 {
-		return
+		return nil
 	}
 	l.mu.Lock()
+	defer l.mu.Unlock()
+	if link.IsTurnOperation(op) {
+		if l.turns == nil {
+			l.turns = make(map[string]*turnLog)
+		}
+		turn := l.turns[op]
+		if turn == nil {
+			turn = &turnLog{}
+			l.turns[op] = turn
+		}
+		// The source assigns positions before the first broadcast. The
+		// receipt and live readers share this exact immutable envelope.
+		turn.last++
+		body := bytes.Clone(raw[:len(raw)-1])
+		body = append(body, `,"turnSeq":`...)
+		body = strconv.AppendInt(body, int64(turn.last), 10)
+		raw = append(body, '}')
+		turn.frames = append(turn.frames, raw)
+	}
 	l.entries = append(l.entries, raw)
-	l.mu.Unlock()
+	return raw
+}
+
+// A cursor beyond this operation cannot authenticate an empty suffix.
+func (l *eventLog) suffix(id string, after int) ([]json.RawMessage, bool) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	turn := l.turns[id]
+	if turn == nil {
+		return nil, after == 0
+	}
+	if after < 0 || after > turn.last {
+		return nil, false
+	}
+	return turn.frames[after:turn.last:turn.last], true
 }
 
 // snapshot 返回当前所有事件的副本（按时间顺序）。
@@ -35,6 +79,7 @@ func (l *eventLog) snapshot() []json.RawMessage {
 func (l *eventLog) clear() {
 	l.mu.Lock()
 	l.entries = nil
+	l.turns = nil
 	l.mu.Unlock()
 }
 
@@ -113,11 +158,4 @@ func isPromptBegin(raw json.RawMessage) bool {
 		Data struct{ Type string }
 	}
 	return json.Unmarshal(raw, &frame) == nil && frame.Data.Type == "prompt_begin"
-}
-
-func isEventBroadcast(payload []byte) bool {
-	var frame struct {
-		Op string `json:"op"`
-	}
-	return json.Unmarshal(payload, &frame) == nil && frame.Op == "event"
 }

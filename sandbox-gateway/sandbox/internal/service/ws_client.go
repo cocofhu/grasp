@@ -11,8 +11,9 @@ import (
 
 // wsClient 包装 gorilla WebSocket：每连接独立写锁，禁止并发 Write。
 type wsClient struct {
-	conn *websocket.Conn
-	mu   sync.Mutex
+	conn   *websocket.Conn
+	turnID string
+	mu     sync.Mutex
 }
 
 func (w *wsClient) writeMessage(messageType int, data []byte, deadline time.Time) error {

@@ -25,6 +25,7 @@ type journal struct {
 	last       *executionToken
 	pendingAck *Event
 	begin      *Event
+	local      *Event
 }
 
 // Bind installs durable replay before publishing the first frame.
@@ -55,29 +56,8 @@ func (s *Stream) publishDurable(ev Event, keep Keep) bool {
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
 	j := s.journal
-	if ev.Type == FrameAcp && j.prepareAcp != nil {
-		data, err := j.prepareAcp(ctx, ev.Data)
-		if err != nil {
-			return false
-		}
-		ev.Data = data
-	}
-	if keep == KeepBegin || keep == KeepEnd {
-		j.begin = nil
-	}
-	if j.begin != nil {
-		if err := j.append(ctx, j.begin, KeepBegin); err != nil {
-			return false
-		}
-		s.deliver(*j.begin, KeepBegin, true)
-		j.begin = nil
-	}
-	// The terminal edit has retired the claim. Drain any last deliveries
-	// committed before retirement, while the journal still contains them.
-	if keep == KeepEnd && j.last != nil {
-		if err := s.catchUpLocked(ctx, nil); err != nil {
-			return false
-		}
+	if err := s.preparePublication(ctx, &ev, keep); err != nil {
+		return false
 	}
 	err := j.append(ctx, &ev, keep)
 	if keep == KeepBegin && err != nil && !errors.Is(err, ErrQueueReplaced) && ctx.Err() == nil {
@@ -93,7 +73,7 @@ func (s *Stream) publishDurable(ev Event, keep Keep) bool {
 		return false
 	}
 	// A remote delivery can commit between two local publications.
-	if keep == KeepAppend && ev.Seq > s.LastSeq()+1 {
+	if ev.Continued || keep == KeepAppend && ev.Seq > s.LastSeq()+1 {
 		if err := s.catchUpLocked(ctx, nil); err != nil {
 			// The writer will retry this position. Reconcile the committed
 			// cursor before appending, just as for a lost commit reply.
@@ -106,6 +86,46 @@ func (s *Stream) publishDurable(ev Event, keep Keep) bool {
 	}
 	s.deliver(ev, keep, true)
 	return true
+}
+
+func (s *Stream) preparePublication(ctx context.Context, ev *Event, keep Keep) error {
+	j := s.journal
+	if keep == KeepBegin || keep == KeepEnd {
+		j.begin = nil
+	}
+	if begin := j.begin; begin != nil {
+		if err := j.append(ctx, begin, KeepBegin); err != nil {
+			return err
+		}
+		j.begin = nil
+		if begin.Continued {
+			if err := s.catchUpLocked(ctx, nil); err != nil {
+				return err
+			}
+		} else {
+			s.deliver(*begin, KeepBegin, true)
+		}
+	}
+	if ev.Delta && (ev.TurnID != s.turnID || ev.Position != s.position+1) {
+		return errDeltaGap
+	}
+	if ev.Type == FrameAcp && j.prepareAcp != nil {
+		data, err := j.prepareAcp(ctx, ev.Data)
+		if err != nil {
+			return err
+		}
+		ev.Data = data
+	}
+	// The terminal edit has retired the claim. Drain any last deliveries
+	// committed before retirement, while the journal still contains them.
+	if keep == KeepEnd && j.last != nil {
+		if err := s.catchUpLocked(ctx, nil); err != nil {
+			return err
+		}
+		ev.TurnID, ev.Tail = s.turnID, s.position
+		j.local = nil
+	}
+	return nil
 }
 
 // AppendDeliveryFrame runs after OwnsTurn in the receipt transaction. Its
@@ -154,7 +174,11 @@ func (j *journal) lockExecution(tx *gorm.DB, token *executionToken, keep Keep) (
 
 // Advance the cursor and replace any compacted range in one transaction.
 func writeFrame(tx *gorm.DB, row turnqueueschema.ChatExecution, ev *Event, keep Keep) error {
-	body, err := json.Marshal(ev)
+	reference := *ev
+	if ev.Delta {
+		reference.Data = nil
+	}
+	body, err := json.Marshal(reference)
 	if err != nil {
 		return err
 	}
@@ -171,7 +195,7 @@ func writeFrame(tx *gorm.DB, row turnqueueschema.ChatExecution, ev *Event, keep 
 	if changed.RowsAffected != 1 {
 		return ErrQueueReplaced
 	}
-	if keep == KeepBegin || keep == KeepEnd {
+	if keep == KeepBegin && !ev.Continued || keep == KeepEnd {
 		if err := tx.Where("session_id = ?", row.SessionID).Delete(&turnqueueschema.ChatStreamFrame{}).Error; err != nil {
 			return err
 		}
@@ -194,8 +218,17 @@ func (j *journal) append(ctx context.Context, ev *Event, keep Keep) error {
 		if err != nil {
 			return err
 		}
-		ev.Epoch, ev.TurnID = row.Epoch, row.TurnID
+		if ev.Delta && ev.TurnID != row.TurnID {
+			return ErrQueueReplaced
+		}
+		ev.Epoch = row.Epoch
+		if keep != KeepEnd {
+			ev.TurnID = row.TurnID
+		}
 		if found, err := j.committed(tx, ev); err != nil || found {
+			return err
+		}
+		if err := j.prepareReference(ctx, tx, row, ev, keep); err != nil {
 			return err
 		}
 		err = writeFrame(tx, row, ev, keep)
@@ -245,24 +278,48 @@ func (s *Stream) catchUpLocked(ctx context.Context, local func() Snapshot) error
 		if err != nil {
 			return err
 		}
-		for _, row := range rows {
-			var ev Event
-			if err := json.Unmarshal(row.Body, &ev); err != nil {
-				return fmt.Errorf("decode stream cursor %d: %w", row.Cursor, err)
-			}
-			if local != nil && ev.Type == FrameSession && ev.Payload != nil {
-				if _, ok := ev.Payload["sessionGeneration"]; ok {
-					sn := local()
-					ev.Payload["sessionGeneration"], ev.Payload["revision"] = sn.SessionGeneration, sn.Revision
-				}
-			}
-			ev.Seq = int(row.Cursor) - 1
-			s.deliver(ev, Keep(row.Kind), true)
+		if err := s.replayRows(ctx, rows, local); err != nil {
+			return err
 		}
 		if len(rows) < batch {
 			return nil
 		}
 	}
+}
+
+// Read each run of managed positions in one Redis round trip. Flush it
+// before any intervening control or file event to preserve the WS order.
+func (s *Stream) replayRows(ctx context.Context, rows []turnqueueschema.ChatStreamFrame, local func() Snapshot) error {
+	var refs []Event
+	for _, row := range rows {
+		var ev Event
+		if err := json.Unmarshal(row.Body, &ev); err != nil {
+			return fmt.Errorf("decode stream cursor %d: %w", row.Cursor, err)
+		}
+		if local != nil && ev.Type == FrameSession && ev.Payload != nil {
+			if _, ok := ev.Payload["sessionGeneration"]; ok {
+				sn := local()
+				ev.Payload["sessionGeneration"], ev.Payload["revision"] = sn.SessionGeneration, sn.Revision
+			}
+		}
+		ev.Seq = int(row.Cursor) - 1
+		if ev.Delta {
+			refs = append(refs, ev)
+			continue
+		}
+		if err := s.deliverReferences(ctx, refs); err != nil {
+			return err
+		}
+		refs = refs[:0]
+		keep := Keep(row.Kind)
+		if keep == KeepEnd && ev.TurnID == s.turnID && s.journal.store.deltas != nil {
+			if err := s.drainTail(ctx, ev); err != nil {
+				return err
+			}
+		}
+		s.deliver(ev, keep, true)
+	}
+	return s.deliverReferences(ctx, refs)
 }
 
 // A failed commit reply or local catch-up can leave a durable frame without
@@ -285,8 +342,12 @@ func (j *journal) committed(tx *gorm.DB, ev *Event) (bool, error) {
 		return false, err
 	}
 	if saved.Position != prev.Position || saved.Epoch != prev.Epoch || saved.TurnID != prev.TurnID ||
-		saved.Type != prev.Type || saved.Event != prev.Event {
+		saved.Type != prev.Type || saved.Event != prev.Event || saved.Delta != prev.Delta {
 		return false, nil
+	}
+	if ev.Delta {
+		*ev = *prev
+		return true, nil
 	}
 	// writeFrame marshals RawMessage inside Event. Compare the same wire
 	// encoding, including whitespace compaction, HTML escapes and null.

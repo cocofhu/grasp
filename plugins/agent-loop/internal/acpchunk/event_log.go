@@ -11,21 +11,30 @@ import (
 type EventLog struct {
 	frames []json.RawMessage
 	run    string
+	last   int
 	text   strings.Builder
 }
 
-// Add keeps one frame as the bridge sent it.
+// Add projects a confirmed frame into history. Only this projection may
+// discard a text chunk's transport position. Replay still needs every frame.
 func (l *EventLog) Add(raw json.RawMessage) {
-	run, text, ok := Split(raw)
+	top, _ := object(raw)
+	var position int
+	if seq, numbered := top["turnSeq"]; numbered && json.Unmarshal(seq, &position) == nil && position > 0 {
+		delete(top, "turnSeq")
+	}
+	run, text, ok := split(top)
 	if !ok {
 		l.flush()
 		l.frames = append(l.frames, append(json.RawMessage(nil), raw...))
 		return
 	}
-	if run != l.run {
+	contiguous := l.last == 0 && position == 0 || l.last > 0 && position == l.last+1
+	if run != l.run || !contiguous {
 		l.flush()
 		l.run = run
 	}
+	l.last = position
 	l.text.WriteString(text)
 }
 

@@ -1,6 +1,7 @@
 package session
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -10,6 +11,7 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/plugins/agent-loop/internal/acpchunk"
+	turnqueue "github.com/cocofhu/grasp/plugins/conversation/queue"
 	messageapi "github.com/cocofhu/grasp/plugins/conversation/records/api/message"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
@@ -119,9 +121,17 @@ func TestConversationEventLogFoldsOnlyTheExactChunkShape(t *testing.T) {
 }
 
 // streamChat plays frames through a turn's event callback.
-type streamChat struct{ frames []json.RawMessage }
+type streamChat struct {
+	frames []json.RawMessage
+	start  <-chan struct{}
+}
 
-func (s streamChat) ChatWithTimeout(_ context.Context, _ uint, _ string, _ []blob.PromptImage, _ time.Duration, _ *messageapi.ChatExecution, onEvent func(json.RawMessage)) (*tokens.TokenUsage, tokens.TokenUsageByModel, error) {
+func (s streamChat) ChatWithTimeout(ctx context.Context, _ uint, _ string, _ []blob.PromptImage, _ time.Duration, _ *messageapi.ChatExecution, onEvent func(json.RawMessage)) (*tokens.TokenUsage, tokens.TokenUsageByModel, error) {
+	select {
+	case <-s.start:
+	case <-ctx.Done():
+		return nil, nil, ctx.Err()
+	}
 	for _, f := range s.frames {
 		onEvent(f)
 	}
@@ -133,27 +143,23 @@ func (streamChat) Cancel(uint) {}
 func TestConversationSavesTheWholeTimelineOfALongTurn(t *testing.T) {
 	conversation := turnFixture(t, 3, t.TempDir())
 	raw := longConversationTurn()
-	conversation.SetChatterForTest(streamChat{frames: raw})
+	start := make(chan struct{})
+	conversation.SetChatterForTest(streamChat{frames: raw, start: start})
 	view, err := startWithMessage(t, conversation, "go")
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer func() { _, _ = conversation.Close(context.Background(), view.ID, "alice") }()
-	// Each ACP frame commits separately. Require progress through the full
-	// stream, then measure reply persistence from the final published frame.
+	// Subscribe before releasing the in-process backend. Live events keep
+	// their original boundaries even when the saved timeline folds text.
 	chat := conversation.lookup(view.ID)
 	if chat == nil {
 		t.Fatal("missing long-turn worker")
 	}
-	const batch = 1024
-	for start := 0; start < len(raw); start += batch {
-		target := min(start+batch, len(raw))
-		sandboxtest.WaitForWithin(t, fmt.Sprintf("publish frame %d", target), 30*time.Second, func() bool {
-			chat.mu.Lock()
-			defer chat.mu.Unlock()
-			return chat.acpPublished >= target
-		})
-	}
+	events, stop := chat.stream.Subscribe(func() (map[string]any, bool) { return nil, false }, -1)
+	defer stop()
+	close(start)
+	checkLongTurnFrames(t, events, raw)
 	var reply conversationschema.ConversationMessage
 	sandboxtest.WaitForWithin(t, "assistant reply", 30*time.Second, func() bool {
 		msgs, err := conversation.Messages(view.ID, "alice")
@@ -174,6 +180,43 @@ func TestConversationSavesTheWholeTimelineOfALongTurn(t *testing.T) {
 	got, want := conversationReplyOf(reply.Events), conversationReplyOf(raw)
 	if got.Text() != want.Text() || !strings.HasSuffix(got.Text(), "Final answer.") || !reflect.DeepEqual(got.Steers(), want.Steers()) || len(got.Tools()) != 3 {
 		t.Fatalf("saved reply = %q %v %d tools", got.Text(), got.Steers(), len(got.Tools()))
+	}
+}
+
+// Each batch gets its own progress deadline. Control frames share the WS
+// sequence but cannot substitute for any of the expected ACP frames.
+func checkLongTurnFrames(t *testing.T, events <-chan turnqueue.Event, raw []json.RawMessage) {
+	t.Helper()
+	const batch = 1024
+	const limit = 30 * time.Second
+	timer := time.NewTimer(limit)
+	defer timer.Stop()
+	last := -1
+	for i := 0; i < len(raw); {
+		select {
+		case ev, ok := <-events:
+			if !ok || ev.Event == turnqueue.EventTurnDone || ev.Event == turnqueue.EventError {
+				t.Fatalf("stream ended after %d of %d frames", i, len(raw))
+			}
+			if ev.Seq >= 0 {
+				if last >= 0 && ev.Seq != last+1 {
+					t.Fatalf("stream sequence jumped from %d to %d", last, ev.Seq)
+				}
+				last = ev.Seq
+			}
+			if ev.Type != turnqueue.FrameAcp {
+				continue
+			}
+			if ev.Seq < 0 || !bytes.Equal(ev.Data, raw[i]) {
+				t.Fatalf("unexpected ACP frame %d at seq %d", i, ev.Seq)
+			}
+			i++
+			if i%batch == 0 {
+				timer.Reset(limit)
+			}
+		case <-timer.C:
+			t.Fatalf("timed out after %d of %d frames", i, len(raw))
+		}
 	}
 }
 
