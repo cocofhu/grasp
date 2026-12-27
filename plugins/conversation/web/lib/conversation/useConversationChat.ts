@@ -10,7 +10,8 @@ import { createTurnCancellation } from './turnCancellation'
 import { createWsReconnectController } from './wsReconnect'
 import { createSessionStateCursor, validSessionFrame } from '../chat/sessionQueue'
 import {
-  bindTurnIdentity, completedStream, matchSend, mergeQueue, receiptResolved, reconcileTranscript, sendKey, streamHistoryId, interruptedStreamId, subscriptionHistory,
+  bindTurnIdentity, completedStream, deltaPosition, matchSend, mergeQueue, receiptResolved, reconcileTranscript,
+  savedReplyFor, sendKey, streamHistoryId, interruptedStreamId, subscriptionHistory,
   type LocalSend, type ConversationQueueItem,
 } from './conversationMessageSync'
 import { newClientMessageId } from '../../contracts/clientMessageId'
@@ -167,6 +168,8 @@ export function useConversationChat(sessionId: Ref<string>, transport: Conversat
   const executions = new Map<string, ChatExecution>()
   let disposed = false
   let pollTimer: ReturnType<typeof setTimeout> | undefined
+  let offlineDetails: AbortController | undefined
+  let replayTimer: ReturnType<typeof setTimeout> | undefined
   let stallTimer: ReturnType<typeof setTimeout> | undefined
   let frameCount = 0
   let refetchSeq = 0
@@ -204,7 +207,7 @@ export function useConversationChat(sessionId: Ref<string>, transport: Conversat
 
   const reconnect = createWsReconnectController({
     connect: () => openWs(),
-    shouldReconnect: () => !disposed && !!session.value && !session.value.workspaceDeleted,
+    shouldReconnect: () => !disposed && !!session.value && !session.value.workspaceDeleted && !closed.value,
   })
 
   const status = computed(() => session.value?.workspaceDeleted ? 'closed' : session.value?.status ?? 'starting')
@@ -234,9 +237,11 @@ export function useConversationChat(sessionId: Ref<string>, transport: Conversat
     const row = verifyingWaiters ? { ...v, waiting: queued.value.length } : v
     const next = preserveSelection ? { ...row, ...modelSettings(session.value!) } : row
     session.value = next
-    if (next.workspaceDeleted && link.value !== 'idle') {
+    if ((next.workspaceDeleted || (next.status === 'closed' && link.value === 'reconnecting')) && link.value !== 'idle') {
       closeWs()
       link.value = 'idle'
+      endActive()
+      busy.value = false
     }
     steerable.value = next.steerable === true
     if (!preserveSelection) confirmedSettings = modelSettings(v)
@@ -308,15 +313,45 @@ export function useConversationChat(sessionId: Ref<string>, transport: Conversat
     const st = session.value.status
     const transitioning = st === 'starting' || st === 'closing'
     const retrySync = historySyncFailures.value > 0 && historySyncFailures.value <= HISTORY_SYNC_RETRIES
-    const catchUp = retrySync || (st === 'running' && (link.value !== 'open' || historyState.value !== 'ready'))
-    if (!transitioning && !catchUp && !retryDetails) return
+    const offline = st === 'running' && link.value !== 'open'
+    const catchUp = retrySync || (st === 'running' && historyState.value !== 'ready')
+    if (!transitioning && !offline && !catchUp && !retryDetails) return
     pollTimer = setTimeout(() => {
       pollTimer = undefined
-      if (retryDetails) syncSessionDetails()
+      if (offline) void pollOfflineDetails()
+      else if (retryDetails) syncSessionDetails()
       else if (transitioning) void refreshSession()
       if (!latestPageRequest && (catchUp || historyState.value === 'error')) void refetchMessages()
       schedulePoll()
     }, SANDBOX_POLL_MS)
+  }
+
+  function lifecycleChanged(before: Conversation, row: Conversation) {
+    return row.status !== before.status || row.restarts !== before.restarts || row.sandboxId !== before.sandboxId
+  }
+
+  // A failed handshake is not a change to the transcript. Probe the small
+  // session row instead of downloading the latest page on each attempt.
+  async function pollOfflineDetails() {
+    const before = session.value
+    if (!before || offlineDetails || link.value === 'open') return
+    const controller = new AbortController()
+    offlineDetails = controller
+    try {
+      const row = await refreshSession(controller, true)
+      if (controller.signal.aborted || !row || row.id !== sessionId.value || disposed) return
+      if (lifecycleChanged(before, row) || row.updatedAt !== before.updatedAt || row.lastActiveAt !== before.lastActiveAt ||
+          row.busy !== before.busy || row.waiting !== before.waiting) {
+        void refetchMessages()
+      }
+    } finally {
+      if (offlineDetails === controller) offlineDetails = undefined
+    }
+  }
+
+  function cancelOfflineDetails() {
+    offlineDetails?.abort()
+    offlineDetails = undefined
   }
 
   async function refreshSession(controller?: AbortController, syncLifecycle = false) {
@@ -477,7 +512,9 @@ export function useConversationChat(sessionId: Ref<string>, transport: Conversat
     const older = page.hasMore && at > 0 ? loadedMessages.slice(0, at) : []
     const newer = gap || last < 0 ? [] : loadedMessages.slice(last + 1).filter((m) => !inPage.has(m.id))
     const replaced = gap && loadedMessages.length > 0
-    loadedMessages = [...older, ...page.messages, ...newer]
+    // A read started before commit may still contain the delivery-only row.
+    const finals = new Map(loadedMessages.filter(m => m.role === 'assistant' && m.status).map(m => [m.id, m]))
+    loadedMessages = [...older, ...page.messages.map(m => m.status ? m : finals.get(m.id) ?? m), ...newer]
     if (gap || !page.hasMore) hasOlder.value = page.hasMore
     return replaced
   }
@@ -715,9 +752,13 @@ export function useConversationChat(sessionId: Ref<string>, transport: Conversat
       }
     }
     const existing = turns.value.find((x) => x.id === `live:${id}`)
-    // A takeover replays ACP from the start. A reconnect in the same
-    // execution only delivers frames after our cursor.
-    const takeover = epoch !== undefined && existing?.executionEpoch !== undefined && existing.executionEpoch !== epoch
+    const reply = savedReplyFor(persistedHistory, id)
+    // History may already include the final result while the opening
+    // snapshot and its replay are still in flight.
+    if (reply?.finalized && reply.turnId === id && !existing) return
+    // Numbered output belongs to the worker operation, across lease changes.
+    // An in-process execution has no such cursor and starts a fresh replay.
+    const takeover = !existing?.turnSeq && epoch !== undefined && existing?.executionEpoch !== undefined && existing.executionEpoch !== epoch
     if (existing && !takeover) {
       if (epoch !== undefined) existing.executionEpoch = epoch
       activeId.value = id
@@ -756,7 +797,7 @@ export function useConversationChat(sessionId: Ref<string>, transport: Conversat
     if (takeover) phase.value = 'preparing'
     // A file delivered mid-turn persists the reply row early. Reopened during
     // that turn, history already holds it; the live turn takes its place.
-    const saved = existing ?? turns.value.find((x) => x.id === `a:reply:${id}`)
+    const saved = existing ?? savedReplyFor(turns.value, id)
     const live = emptyAgentTurn(`live:${id}`, true, started)
     live.executionEpoch = epoch
     if (saved?.files?.length) live.files = [...saved.files]
@@ -939,6 +980,13 @@ export function useConversationChat(sessionId: Ref<string>, transport: Conversat
       }
       streamId = frame.streamId
     }
+    // Do not record a gapped delta as seen or advance the reconnect cursor
+    // past it. The replacement socket must be able to replay this very seq.
+    const delta = frame.type === 'acp' ? deltaPosition(activeTurn.value, frame) : undefined
+    if (delta === 'gap') {
+      requestResync()
+      return
+    }
     const seqState = noteSeq(frame, subscriptionSnapshot)
     if (seqState === 'dup') return
     if (seqState === 'gap') {
@@ -948,10 +996,14 @@ export function useConversationChat(sessionId: Ref<string>, transport: Conversat
     const seq = frame.seq
     if (!subscriptionSnapshot && typeof seq === 'number' && seq >= 0 && seq > ackedSeq) ackedSeq = seq
     if (frame.type === 'acp') {
+      if (delta === 'skip') return
       const turn = activeTurn.value ?? adoptTurnForOutput()
       const send = openSends.find((row) => sendKey(row) === activeId.value)
       if (send) send.started = true
-      if (turn) applyAcp(frame.data, turn, label, toolFallback())
+      if (turn) {
+        applyAcp(frame.data, turn, label, toolFallback())
+        turn.turnSeq = frame.turnSeq
+      }
       return
     }
     if (frame.type !== 'session') return
@@ -973,7 +1025,7 @@ export function useConversationChat(sessionId: Ref<string>, transport: Conversat
           beginTurn(queueItem(frame.activeItem), subscriptionSnapshot, frame.executionEpoch)
         }
         applyQueue(frame, serverActiveId, subscriptionSnapshot)
-        confirmedActiveId.value = frame.busy ? serverActiveId : ''
+        confirmedActiveId.value = frame.busy && activeId.value === serverActiveId ? serverActiveId : ''
         busy.value = !!frame.busy
         if (typeof frame.steerable === 'boolean') steerable.value = frame.steerable
         patchSession({ busy: busy.value, waiting: queued.value.length })
@@ -990,7 +1042,7 @@ export function useConversationChat(sessionId: Ref<string>, transport: Conversat
       case 'turn_begin':
         actionReview.value = undefined
         beginTurn(queueItem(frame.item), false, frame.executionEpoch)
-        confirmedActiveId.value = String(frame.item.id)
+        confirmedActiveId.value = activeId.value === frame.item.id ? activeId.value : ''
         applyExecution(frame)
         patchSession({ busy: true, waiting: queued.value.length })
         break
@@ -1018,6 +1070,7 @@ export function useConversationChat(sessionId: Ref<string>, transport: Conversat
         break
       case 'turn_done':
       case 'error': {
+        if (frame.userMsgId && confirmedActiveId.value && frame.userMsgId !== confirmedActiveId.value) break
         actionReview.value = frame.actionReview
         applyExecution(frame)
         const error = frame.event === 'error' ? frame.message || t('pages.conversation.chat.turnFailed') : undefined
@@ -1080,14 +1133,15 @@ export function useConversationChat(sessionId: Ref<string>, transport: Conversat
     // A quiet pause shows what has arrived; later replay frames still batch.
     let replayThrough = -1
     let replay: any[] | null = null
-    let quietTimer: ReturnType<typeof setTimeout> | undefined
     const flushReplay = (done: boolean) => {
-      if (quietTimer) clearTimeout(quietTimer)
-      quietTimer = undefined
+      if (ws !== sock) return
+      if (replayTimer) clearTimeout(replayTimer)
+      replayTimer = undefined
       const frames = replay
       replay = done ? null : []
-      if (ws !== sock || !frames?.length) return
+      if (!frames?.length) return
       for (const frame of frames) receive(frame)
+      if (ws !== sock) return
       const turn = activeTurn.value
       if (turn) turn.replayBatches = (turn.replayBatches ?? 0) + 1
     }
@@ -1118,11 +1172,12 @@ export function useConversationChat(sessionId: Ref<string>, transport: Conversat
         flushReplay(true)
         return
       }
-      if (quietTimer) clearTimeout(quietTimer)
-      quietTimer = setTimeout(() => flushReplay(false), REPLAY_QUIET_MS)
+      if (replayTimer) clearTimeout(replayTimer)
+      replayTimer = setTimeout(() => flushReplay(false), REPLAY_QUIET_MS)
     }
     sock.onopen = async () => {
       if (ws !== sock) return
+      cancelOfflineDetails()
       disconnectedCheck?.abort()
       disconnectedCheck = undefined
       reconnect.markOpened()
@@ -1168,18 +1223,27 @@ export function useConversationChat(sessionId: Ref<string>, transport: Conversat
     sock.onclose = (event) => {
       flushReplay(true)
       if (ws !== sock) return
+      const failedStop = event?.code === 1013 && event.reason === 'cancel failed' && stops.pending(confirmedActiveId.value)
       detachSocket()
       if (disposed) return
-      if (event?.code === 1013 && event.reason === 'cancel failed') actionError.value = t('pages.conversation.chat.cancelFailed')
-      link.value = 'reconnecting'
-      void refetchMessages()
-      schedulePoll()
+      if (failedStop) actionError.value = t('pages.conversation.chat.cancelFailed')
+      if (closed.value) {
+        link.value = 'idle'
+        return
+      }
+      if (link.value !== 'reconnecting') {
+        link.value = 'reconnecting'
+        void refetchMessages()
+        schedulePoll()
+      }
       reconnect.onClose()
     }
   }
 
   function detachSocket() {
     subscriptionCheck?.abort()
+    if (replayTimer) clearTimeout(replayTimer)
+    replayTimer = undefined
     // A new subscription starts its own receipt checks without inheriting
     // the old socket's in-flight read or retry backoff.
     if (receiptTimer) clearTimeout(receiptTimer)
@@ -1199,6 +1263,7 @@ export function useConversationChat(sessionId: Ref<string>, transport: Conversat
   }
 
   function resetChat() {
+    cancelOfflineDetails()
     stops.reset()
     actionReview.value = undefined
     decidingReview.value = false
@@ -1343,7 +1408,8 @@ export function useConversationChat(sessionId: Ref<string>, transport: Conversat
         send.started = true
         renderHistory()
       } else {
-        scheduleReceiptCheck()
+        if (link.value === 'reconnecting') void refetchMessages()
+        else scheduleReceiptCheck()
       }
       patchSession({ waiting: queued.value.length, busy: busy.value || queued.value.length > 0 || !!activeId.value })
       return true
@@ -1617,11 +1683,17 @@ export function useConversationChat(sessionId: Ref<string>, transport: Conversat
     return !!v
   }
 
-  function syncSessionDetails() {
+  function syncSessionDetails(checkHistory = false) {
     // Supersede stale detail reads without invalidating an in-flight setting.
-    sessionGeneration++
+    const generation = ++sessionGeneration
+    const before = session.value
     retryDetails = false
-    void refreshSession(undefined, true)
+    void refreshSession(undefined, true).then(row => {
+      if (!checkHistory || disposed || generation !== sessionGeneration || !row || !before) return
+      // The sidebar may lag behind a confirmed close. Only a change in
+      // the authoritative detail row warrants downloading history again.
+      if (lifecycleChanged(before, row)) void refetchMessages()
+    })
   }
 
   // The sidebar carries persisted summaries. Only live reads and explicit
@@ -1640,10 +1712,9 @@ export function useConversationChat(sessionId: Ref<string>, transport: Conversat
       setSession(row)
       return
     }
-    if (row.status !== current.status || row.restarts !== current.restarts || row.sandboxId !== current.sandboxId) {
+    if (lifecycleChanged(current, row)) {
       if (Date.parse(row.updatedAt) < Date.parse(current.updatedAt)) return
-      syncSessionDetails()
-      void refetchMessages()
+      syncSessionDetails(true)
       return
     }
     if (!pendingSettings && !(Date.parse(row.updatedAt) < Date.parse(current.updatedAt)) &&
@@ -1676,6 +1747,7 @@ export function useConversationChat(sessionId: Ref<string>, transport: Conversat
 
   onBeforeUnmount(() => {
     disposed = true
+    cancelOfflineDetails()
     stops.reset()
     initialRead?.abort()
     resetSendRecovery()

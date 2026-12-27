@@ -39,6 +39,22 @@ describe('Conversation message sync', () => {
     expect(live.id).toBe('live:local')
   })
 
+  it('pairs a reply across a system notice by turn ID even next to an identical prompt', () => {
+    const live = { ...emptyAgentTurn('live:second', true), turnSeq: 1, text: 'Hello' }
+    const notice = { ...emptyAgentTurn('s:notice', false), role: 'system' as const }
+    const first = { ...emptyAgentTurn('a:first', false), turnId: 'first', text: 'earlier', finalized: true }
+    const partial = { ...emptyAgentTurn('a:second', false), turnId: 'second' }
+    const rows = [user('first'), user('second'), first, notice]
+    const during = reconcileTranscript([...rows, partial], [user('second'), live], [], 'second', 'second')
+    expect(during.turns.map(t => t.id)).toEqual(['u:first', 'u:second', 'a:first', 's:notice', 'live:second'])
+    expect(during.turns.at(-1)?.text).toBe('Hello')
+    expect(during.settled).toBe(false)
+    const saved = [...rows, { ...partial, finalized: true, text: 'Hello, world' }]
+    const final = reconcileTranscript(saved, during.turns, [], 'second', 'second')
+    expect(final.settled).toBe(true)
+    expect(final.turns).toEqual(saved)
+  })
+
   it.each(['stopped', 'failed'])('retains %s output without carrying a settled send into the next recovery', status => {
     const live = { ...emptyAgentTurn('live:id', false), text: 'partial output' }
     const saved = [user('id'), { ...emptyAgentTurn('a:reply:id', false), turnId: 'id', status, error: 'interrupted', finalized: true }]
