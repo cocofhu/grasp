@@ -166,28 +166,11 @@ func (c *ACPClient) runTurn(ctx context.Context, text string, images []blob.Prom
 	release := c.acquireReader()
 	defer release()
 	c.drainEvents()
-	e, managed := ctx.Value(executionKey{}).(execution)
-	var opID string
-	if managed {
-		if e.id == "" || e.epoch <= 0 {
-			return nil, errors.New("missing execution identity or epoch")
-		}
-		opID = "g-" + e.id
-	} else {
-		opID = "local-" + uuid.NewString()
-	}
-	defer c.trackOperation(opID, e.epoch)()
+	opID := "local-" + uuid.NewString()
+	defer c.trackOperation(opID, 0)()
 	idle := c.agentIdle()
 	msg := chatMessage(text, images, opID)
-	if managed {
-		msg["epoch"] = e.epoch
-	}
 	turnLimitFields(msg, ctx, idle)
-	if check, ok := ctx.Value(dispatchCheckKey{}).(func() error); ok {
-		if err := check(); err != nil {
-			return nil, err
-		}
-	}
 	if err := c.send(msg); err != nil {
 		return nil, fmt.Errorf("%w: send chat: %v", ErrConnClosed, err)
 	}
@@ -241,12 +224,7 @@ func (c *ACPClient) readTurn(ctx context.Context, result *ChatResult, idle time.
 			select {
 			case raw = <-c.eventCh:
 			default:
-				if hasContent(result) {
-					result.Interrupted = true
-					result.appendErrorText(i18n.Text(i18n.EN, sandboxmsg.TurnConnectionLost, nil))
-					return result, nil
-				}
-				return result, fmt.Errorf("%w during chat", ErrConnClosed)
+				return disconnectedTurn(ctx, result)
 			}
 		}
 		f := c.decode(raw)
@@ -261,6 +239,20 @@ func (c *ACPClient) readTurn(ctx context.Context, result *ChatResult, idle time.
 			return final, err
 		}
 	}
+}
+
+// A simultaneous cancellation and disconnect is still missing a terminal
+// acknowledgement. Only the standalone client can finish with partial text.
+func disconnectedTurn(ctx context.Context, result *ChatResult) (*ChatResult, error) {
+	if currentExecution(ctx).id != "" {
+		return nil, ErrResumePending
+	}
+	if hasContent(result) {
+		result.Interrupted = true
+		result.appendErrorText(i18n.Text(i18n.EN, sandboxmsg.TurnConnectionLost, nil))
+		return result, nil
+	}
+	return result, fmt.Errorf("%w during chat", ErrConnClosed)
 }
 
 func (c *ACPClient) abortContextTurn(ctx context.Context, result *ChatResult) (*ChatResult, error) {

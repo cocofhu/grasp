@@ -500,7 +500,12 @@ ID and expected connection. The holder checks the launch, lease and exact
 local session before writing the request. It never forwards. A mismatch
 before dispatch returns 409 with `Grasp-Result: relocate`. A missing open
 acknowledgement gives an unknown outcome. Neither hop retries the request.
-Operation IDs do not deduplicate business actions on a new submission.
+Opening a stream does not acknowledge a business action. For a managed chat,
+Server opens the Turn service with a stable operation derived from the saved
+user message ID. Runner checks that the signed request names the same
+operation. Only the bound Worker can acknowledge admission. Recovery opens
+an observation stream with that operation and the original Worker generation.
+It carries no prompt. A replacement Worker cannot settle its predecessor's turn.
 
 ## Network and lifecycle
 

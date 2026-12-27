@@ -3,6 +3,7 @@ package gateway
 import (
 	"context"
 	"encoding/base64"
+	"net"
 	"net/http"
 	"strconv"
 	"strings"
@@ -31,4 +32,8 @@ func testNativeID(id string) string {
 		panic(err)
 	}
 	return string(native)
+}
+
+func (*fixtureServices) DialTurn(ctx context.Context, s *Sandbox, _ string) (net.Conn, error) {
+	return (&net.Dialer{}).DialContext(ctx, "tcp", net.JoinHostPort(s.Host, strconv.Itoa(s.Port)))
 }

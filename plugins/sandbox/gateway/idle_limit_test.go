@@ -5,10 +5,13 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"testing"
 	"time"
 
 	"github.com/gorilla/websocket"
+
+	"github.com/cocofhu/grasp/link"
 )
 
 func TestAppliedIdleLimitOnWire(t *testing.T) {
@@ -20,7 +23,11 @@ func TestAppliedIdleLimitOnWire(t *testing.T) {
 	mux.HandleFunc("/api/login", func(w http.ResponseWriter, r *http.Request) {
 		http.SetCookie(w, &http.Cookie{Name: "agentchat_session", Value: "test-session", Path: "/"})
 	})
-	mux.HandleFunc("/ws", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("PUT /api/chat-bindings/{chat}", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("X-Grasp-Generation", "one")
+		w.WriteHeader(http.StatusNoContent)
+	})
+	socket := func(w http.ResponseWriter, r *http.Request) {
 		var up websocket.Upgrader
 		conn, err := up.Upgrade(w, r, nil)
 		if err != nil {
@@ -35,25 +42,43 @@ func TestAppliedIdleLimitOnWire(t *testing.T) {
 			switch msg["op"] {
 			case "connect":
 				_ = conn.WriteJSON(map[string]any{"op": "connected", "connectId": msg["connectId"], "sessionId": "s", "resumed": false})
-			case "chat":
+			case link.TurnStart:
+				if r.URL.Path != link.TurnStartPath {
+					t.Error("misrouted turn")
+					return
+				}
+				_ = conn.WriteJSON(map[string]any{
+					"op": link.TurnAccepted, "opId": msg["opId"], "chatId": "chat-fixture",
+					"epoch": msg["epoch"], "generation": "one", "sessionId": "s",
+					"resumed": true, "running": map[string]any{"opId": msg["opId"]},
+				})
 				frames <- msg
 				_ = conn.WriteJSON(map[string]any{"op": "event", "opId": msg["opId"], "data": map[string]any{"type": "prompt_done"}})
 			}
 		}
-	})
+	}
+	mux.HandleFunc("/ws", socket)
+	mux.HandleFunc(link.TurnStartPath, socket)
 	srv := httptest.NewServer(mux)
 	defer srv.Close()
 	sb := &Sandbox{Host: "127.0.0.1", Port: srv.Listener.Addr().(*net.TCPAddr).Port, Password: "fixture"}
 	client := sb.ACP().WithChatID("chat-fixture").WithSession("/root/workspace", nil)
+	client.WithTurnDialer(func(ctx context.Context, op string) (net.Conn, error) {
+		return (&net.Dialer{}).DialContext(ctx, "tcp", srv.Listener.Addr().String())
+	})
 	ctx, cancel := context.WithTimeout(context.Background(), 6*time.Second)
 	defer cancel()
+	if err := client.BindChat(ctx, nil); err != nil {
+		t.Fatal(err)
+	}
+	ctx = WithWorkerGeneration(ctx, client.WorkerGeneration())
 	if err := client.Connect(ctx); err != nil {
 		t.Fatal(err)
 	}
 	defer client.Close()
-	for _, limit := range []time.Duration{7 * time.Minute, 8 * time.Minute, 0} {
+	for i, limit := range []time.Duration{7 * time.Minute, 8 * time.Minute, 0} {
 		SetAgentIdleTimeout(limit)
-		if _, err := client.ChatStructured(ctx, "ping", nil); err != nil {
+		if _, err := client.StartTurn(WithExecution(ctx, strconv.Itoa(i), int64(i+1)), "ping", nil, nil); err != nil {
 			t.Fatal(err)
 		}
 		select {

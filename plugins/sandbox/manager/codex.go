@@ -2,6 +2,7 @@ package sandboxops
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	"github.com/cocofhu/grasp/plugins/agent/catalog/api/clicatalog"
@@ -52,10 +53,15 @@ func (c *CodexResidents) turn(ctx context.Context, key string, send func() (*gat
 	}
 	seenVersion, seenFingerprint := hub.Snapshot(key)
 	result, err := send()
-	if ctx.Err() != nil || !liveCodexRefused(result, err) {
+	if ctx.Err() != nil || errors.Is(err, gateway.ErrResumePending) || !liveCodexRefused(result, err) {
 		return result, err
 	}
 	if !hub.Recover(ctx, key, seenVersion, seenFingerprint) {
+		return result, err
+	}
+	// A managed receipt already identifies the accepted turn. Refresh
+	// credentials for future turns without delivering this prompt again.
+	if result != nil && result.OpID != "" {
 		return result, err
 	}
 	retried, retryErr := send()

@@ -43,7 +43,7 @@ type sessionBridge struct {
 // accepting a cancel request for a recovered turn.
 func (s *Service) ObservingTurn(sessionID, turnID string) bool {
 	client := s.SessionClient(sessionID)
-	return client != nil && client.IsConnected() && client.InFlightOpID() == "g-"+turnID
+	return client != nil && client.IsConnected() && turnID != "" && client.InFlightOpID() == gateway.TurnOperation(turnID)
 }
 
 // SessionClient is only used for operations on an already-authorized session.
@@ -265,7 +265,7 @@ func (s *Service) RunChat(ctx context.Context, row conversationapi.ChatBinding, 
 	defer s.MarkModelActivity(row.SandboxID)
 	send := func() (*gateway.ChatResult, error) {
 		client.WithExecution(execution)
-		result, err := client.ChatStream(ctx, text, images, onEvent)
+		result, err := client.StartTurn(ctx, text, images, onEvent)
 		// Report each attempt before a login retry combines their usage.
 		if result != nil && s.usage != nil {
 			s.usage.Report(ctx, turnUsage(row, result, err))
@@ -283,13 +283,10 @@ func (s *Service) RunChat(ctx context.Context, row conversationapi.ChatBinding, 
 	if usage != nil && s.usage != nil {
 		usage.LedgerRecorded = true
 	}
-	// A result with an operation ID exists only after the prompt was sent.
-	// Release this connection before observing the same operation again.
-	// An unacknowledged cancel can return context.Canceled or partial output
-	// with no error. The original operation still needs a terminal observation.
-	if result != nil && result.OpID != "" && (errors.Is(err, gateway.ErrConnClosed) || client.BridgeState().Desynced) {
+	// An unconfirmed write has no result yet. Detach before the same
+	// controller tries to observe its original operation at this epoch.
+	if errors.Is(err, gateway.ErrResumePending) {
 		s.detachSession(row.ID, client)
-		return usage, byModel, errors.Join(gateway.ErrResumePending, err)
 	}
 	return usage, byModel, err
 }
@@ -302,7 +299,7 @@ func (s *Service) ResumeTurn(ctx context.Context, row conversationapi.ChatBindin
 	}
 	operation, epoch := gateway.ExecutionIdentity(ctx)
 	if operation != turnID || epoch <= 0 {
-		return nil, gateway.ErrTurnUnavailable
+		return nil, gateway.ErrResumePending
 	}
 	b, err := s.reconnectChat(ctx, row, agent, execution, epoch)
 	if err != nil {
@@ -312,7 +309,7 @@ func (s *Service) ResumeTurn(ctx context.Context, row conversationapi.ChatBindin
 	client := b.client
 	defer s.MarkModelActivity(row.SandboxID)
 	result, err := client.ResumeTurn(ctx, turnID, onEvent)
-	if errors.Is(err, gateway.ErrResumePending) || ctx.Err() == nil && !errors.Is(err, gateway.ErrTurnUnavailable) &&
+	if errors.Is(err, gateway.ErrResumePending) || ctx.Err() == nil && !errors.Is(err, gateway.ErrTurnNotAdmitted) &&
 		(result == nil || result.Interrupted && result.StopReason == gateway.ACPStopUnset) {
 		s.detachSession(row.ID, client)
 		return nil, errors.Join(gateway.ErrResumePending, err)

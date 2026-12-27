@@ -93,13 +93,19 @@
 
 平台使用沙箱口令作为 HMAC-SHA256 密钥。签名原文依次为 `grasp-chat-v1`、HTTP 方法、包含查询串的 URI、进程代号，各行以换行结束，最后附上请求体原始字节。十六进制签名放在 `X-Grasp-Chat` 头中。
 
+项目会话在 `/ws` 上准备助手，不能在此提交 `chat` 或 `chat_command`。Server 将原 Worker 代次与派发检查点一起保存。每轮使用单独的 Turn 流，操作号取已保存的用户消息 ID 经 `link.TurnOperation` 计算的值，租约接管仅改变 `epoch`。Runner 校验开流操作号与签名 URI 中的 `operation` 一致。以下两个请求均带 `chat`、`operation`、`epoch` 查询参数和原 `X-Grasp-Generation`。
+
+- `GET /api/turn/start` 升级后只提交一次 `{op:"turn/start", opId, epoch, text, images?, deadlineSec?, idleSec?}`。Worker 在接纳后回送 `{op:"turn/accepted", opId, epoch, chatId, generation, sessionId, resumed, running?, queue_entries, eventLog, ...}`。开流和升级成功都不能确认已接纳。
+- `GET /api/turn/observe` 升级后不发提示词。原 Worker 在入队锁内核对操作号。已接纳则返回同格式回执，控制器回放该轮事件并跟随运行中的操作。若从未接纳，原 Worker 禁止迟到的启动，再回送 `{op:"turn/retired", opId, epoch, chatId, generation}`。
+- 回执必须同时匹配操作号、租约代次、会话与原进程代次。断线、代次变化或缺少结果时继续核对，同一会话的后续轮次等待。接回后的 `cancel` 和 `steer` 携带当前 `opId` 与 `epoch`。
+
 WebSocket 使用 JSON 帧。用户发送的正文保持原样，浏览器工具不会附加平台说明。附件引用只来自本次选择，压缩命令只处理当前会话。
 
 - `→ {op:"connect", connectId?, cwd?, fsRoot?, mcpServers?, autoPermission?}`
 - `← {op:"connected", connectId, sessionId, resumed, eventLog, totalTurns, hasMoreTurns, agent:{name,version}, ...}` ——
   `resumed` 为真表示这个 Agent 接回了原生会话（如后端重启后接回上次的对话），对话上下文仍在 Agent 内。
   `connectId` 原样带回所应答的 `connect`；新连接收到的当前状态和其它请求触发的广播（如换模型）为空串，等待握手的客户端只认自己的 `connectId`。
-- `→ {op:"chat", content, images?, opId?, deadlineSec?}` → 流式
+- 独立控制台使用 `→ {op:"chat", text, images?, opId, deadlineSec?}` → 流式
   `← {op:"event", opId?, data:{type:"session_update"|...}}`,以轮次边界事件收尾(见下)。
   `opId` 由客户端生成;沙箱在该轮的**每一帧** `event`(含 `prompt_begin`/`prompt_done`)
   以及该轮的 `error` 上原样带回,客户端据此只认本轮的帧、忽略其它轮次的残留帧。
@@ -118,7 +124,6 @@ WebSocket 使用 JSON 帧。用户发送的正文保持原样，浏览器工具�
   进程树 CPU 或 IO),`cpuMs`/`ioBytes` 是这段时间的用量,`idleSec` 是已连续无活动的秒数,
   `limitSec` 是本轮无动作时限。客户端收到过心跳后,可以把「长时间收不到任何帧」直接判定为沙箱失联。
 - `← {op:"error", message, agentExited?}`。
-- 控制器接管时使用 `GET /ws?chat=<id>&observeOp=g-<turnId>`。Runtime 在发送首个快照前按操作编号确认接收状态。已经接收的操作可以继续观察。尚未接收的操作会拒绝旧控制器迟到的派发。普通连接省略 `observeOp`。
 - 历史回放:`GET /api/events?chat=<id>&before=<turn>&limit=<n>` → `{events, hasMore}`。
 - 可选 `usage`:能力声明 `session.tokenUsage=true` 时,事件/连接负载携带用量字段。
 

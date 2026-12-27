@@ -11,6 +11,8 @@ import (
 	"backend/internal/provider"
 
 	"github.com/gorilla/websocket"
+
+	"github.com/cocofhu/grasp/link"
 )
 
 func (b *Bridge) Broadcast(v any) {
@@ -110,6 +112,16 @@ func (b *Bridge) unregisterClientLocked(c *websocket.Conn) {
 // RegisterClient takes a snapshot at the boundary between replay and live
 // events. Only this socket's write lock spans serialization and network I/O.
 func (b *Bridge) RegisterClient(c *websocket.Conn) bool {
+	return b.register(c, nil)
+}
+
+// RegisterTurn publishes the receipt and snapshot under the same write lock.
+// A fast completion appears either here or on the subsequent live stream.
+func (b *Bridge) RegisterTurn(c *websocket.Conn, receipt link.TurnReceipt) bool {
+	return b.register(c, &receipt)
+}
+
+func (b *Bridge) register(c *websocket.Conn, receipt *link.TurnReceipt) bool {
 	wc := &wsClient{conn: c}
 	wc.mu.Lock()
 	defer wc.mu.Unlock()
@@ -133,6 +145,10 @@ func (b *Bridge) RegisterClient(c *websocket.Conn) bool {
 			b.mu.Unlock()
 			continue
 		}
+		if p == nil && receipt != nil {
+			b.mu.Unlock()
+			return false
+		}
 		b.clients[c] = wc
 		if p == nil {
 			b.mu.Unlock()
@@ -142,6 +158,12 @@ func (b *Bridge) RegisterClient(c *websocket.Conn) bool {
 		b.mu.Unlock()
 
 		payload := withRecentEvents(state, snapshot)
+		if receipt != nil {
+			payload["op"] = receipt.Op
+			payload["opId"] = receipt.OpID
+			payload["epoch"] = receipt.Epoch
+			payload["generation"] = receipt.Generation
+		}
 		if err := wc.writeJSONLocked(payload, time.Now().Add(10*time.Second)); err != nil {
 			b.UnregisterClient(c)
 			log.Printf("bridge %s: syncing connected failed: %v", b.AgentLogPrefix(), err)

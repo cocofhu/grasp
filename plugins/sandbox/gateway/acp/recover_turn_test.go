@@ -4,11 +4,15 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"net"
 	"net/http"
+	"strconv"
 	"testing"
 	"time"
 
 	"github.com/gorilla/websocket"
+
+	"github.com/cocofhu/grasp/link"
 )
 
 func TestResumeTurnUsesOnlyOwnedOperation(t *testing.T) {
@@ -23,32 +27,32 @@ func TestResumeTurnUsesOnlyOwnedOperation(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			events := []any{
-				map[string]any{"op": "event", "opId": "g-prior", "data": map[string]any{"type": "prompt_begin"}},
-				tagged(chunkFrame("prior"), "g-prior"), tagged(doneFrame(), "g-prior"),
-				map[string]any{"op": "event", "opId": "g-saved", "data": map[string]any{"type": "prompt_begin"}},
-				untagged(chunkFrame("unowned")), tagged(chunkFrame("unrelated"), "g-other"), tagged(chunkFrame("before"), "g-saved"),
+				map[string]any{"op": "event", "opId": link.TurnOperation("prior"), "data": map[string]any{"type": "prompt_begin"}},
+				tagged(chunkFrame("prior"), link.TurnOperation("prior")), tagged(doneFrame(), link.TurnOperation("prior")),
+				map[string]any{"op": "event", "opId": link.TurnOperation("saved"), "data": map[string]any{"type": "prompt_begin"}},
+				untagged(chunkFrame("unowned")), tagged(chunkFrame("unrelated"), link.TurnOperation("other")), tagged(chunkFrame("before"), link.TurnOperation("saved")),
 			}
 			snapshot := map[string]any{"op": "connected", "sessionId": "native", "resumed": true, "chatId": tc.chat}
 			var live []map[string]any
 			if tc.completed {
-				events = append(events, tagged(chunkFrame(" after"), "g-saved"), tagged(doneFrame(), "g-saved"))
+				events = append(events, tagged(chunkFrame(" after"), link.TurnOperation("saved")), tagged(doneFrame(), link.TurnOperation("saved")))
 			} else {
-				snapshot["running"] = map[string]string{"opId": "g-saved"}
-				live = []map[string]any{tagged(chunkFrame("ignored"), "g-unrelated"), tagged(chunkFrame(" after"), "g-saved"), tagged(doneFrame(), "g-saved")}
+				snapshot["running"] = map[string]string{"opId": link.TurnOperation("saved")}
+				live = []map[string]any{tagged(chunkFrame("ignored"), link.TurnOperation("unrelated")), tagged(chunkFrame(" after"), link.TurnOperation("saved")), tagged(doneFrame(), link.TurnOperation("saved"))}
 			}
 			snapshot["eventLog"] = events
 			client := observerFixture(t, snapshot, live)
 			ctx, cancel := context.WithTimeout(t.Context(), 4*time.Second)
 			defer cancel()
 			var frames []json.RawMessage
-			result, err := client.ResumeTurn(WithExecution(ctx, tc.turn, 3), tc.turn, func(raw json.RawMessage) { frames = append(frames, raw) })
+			result, err := client.ResumeTurn(WithExecution(WithWorkerGeneration(ctx, "bound"), tc.turn, 3), tc.turn, func(raw json.RawMessage) { frames = append(frames, raw) })
 			if tc.unavailable {
-				if !errors.Is(err, ErrTurnUnavailable) || result != nil || len(frames) != 0 {
+				if !errors.Is(err, ErrResumePending) || result != nil || len(frames) != 0 {
 					t.Fatalf("unexpected operation %v, err %v, frames %d", result, err, len(frames))
 				}
 				return
 			}
-			if err != nil || result.OpID != "g-saved" || result.Narration != "before after" || len(frames) != 4 {
+			if err != nil || result.OpID != link.TurnOperation("saved") || result.Narration != "before after" || len(frames) != 4 {
 				t.Fatalf("resume result %v, err %v, frames %s", result, err, frames)
 			}
 		})
@@ -56,28 +60,23 @@ func TestResumeTurnUsesOnlyOwnedOperation(t *testing.T) {
 }
 
 func TestResumeTurnRetriesAmbiguousSnapshot(t *testing.T) {
-	for _, early := range []string{"g-saved", "g-unrelated"} {
+	for _, early := range []string{link.TurnOperation("saved"), link.TurnOperation("unrelated")} {
 		t.Run(early, func(t *testing.T) {
-			// An older runtime can emit B after capturing A but before
-			// writing the snapshot. Accepting the suffix would return AC.
+			// The first frame must acknowledge the exact operation.
 			snapshot := map[string]any{
 				"op": "connected", "chatId": "chat", "sessionId": "native", "resumed": true,
-				"running":  map[string]string{"opId": "g-saved"},
-				"eventLog": []any{tagged(chunkFrame("A"), "g-saved")},
+				"running":  map[string]string{"opId": link.TurnOperation("saved")},
+				"eventLog": []any{tagged(chunkFrame("A"), link.TurnOperation("saved"))},
 			}
 			client := observerFixture(t, tagged(chunkFrame("B"), early), []map[string]any{
-				snapshot, tagged(chunkFrame("C"), "g-saved"), tagged(doneFrame(), "g-saved"),
+				snapshot, tagged(chunkFrame("C"), link.TurnOperation("saved")), tagged(doneFrame(), link.TurnOperation("saved")),
 			})
 			ctx, cancel := context.WithTimeout(t.Context(), 4*time.Second)
 			defer cancel()
 			var published int
-			result, err := client.ResumeTurn(WithExecution(ctx, "saved", 3), "saved", func(json.RawMessage) { published++ })
-			if early == "g-saved" {
-				if !errors.Is(err, ErrResumePending) || result != nil || published != 0 {
-					t.Fatalf("accepted ambiguous replay: result=%+v err=%v published=%d", result, err, published)
-				}
-			} else if err != nil || result == nil || result.Narration != "AC" || published != 3 {
-				t.Fatalf("unrelated operation disrupted replay: result=%+v err=%v published=%d", result, err, published)
+			result, err := client.ResumeTurn(WithExecution(WithWorkerGeneration(ctx, "bound"), "saved", 3), "saved", func(json.RawMessage) { published++ })
+			if !errors.Is(err, ErrResumePending) || result != nil || published != 0 {
+				t.Fatal("published before authenticated receipt")
 			}
 		})
 	}
@@ -100,6 +99,9 @@ func observerFixture(t *testing.T, snapshot map[string]any, live []map[string]an
 			return
 		}
 		defer func() { _ = conn.Close() }()
+		if snapshot["op"] == "connected" {
+			receiptFields(r, snapshot)
+		}
 		if err := conn.WriteJSON(snapshot); err != nil {
 			t.Error(err)
 			return
@@ -111,7 +113,7 @@ func observerFixture(t *testing.T, snapshot map[string]any, live []map[string]an
 			t.Errorf("observer sent an operation: %s", raw)
 		}
 	})
-	client := NewACPClient(host, port).WithPassword("fixture").WithChatID("chat")
+	client := testTurnClient(host, port)
 	t.Cleanup(func() {
 		client.Close()
 		select {
@@ -123,22 +125,75 @@ func observerFixture(t *testing.T, snapshot map[string]any, live []map[string]an
 	return client
 }
 
-func TestStoredTurnSetsOperationID(t *testing.T) {
-	host, port := wsServer(t, func(conn *websocket.Conn, op string, msg map[string]any) {
-		switch op {
-		case "connect":
-			_ = conn.WriteJSON(connectedFrame(msg, "s"))
-		case "chat":
-			if msg["epoch"] != float64(11) || msg["opId"] != "g-input" || msg["text"] != "actual text" {
-				t.Errorf("unexpected prompt %v", msg)
-			}
-			_ = conn.WriteJSON(tagged(doneFrame(), "g-input"))
-		}
+func testTurnClient(host string, port int) *ACPClient {
+	c := NewACPClient(host, port).WithPassword("fixture").WithChatID("chat")
+	c.chatGeneration = "bound"
+	return c.WithTurnDialer(func(ctx context.Context, id string) (net.Conn, error) {
+		return (&net.Dialer{}).DialContext(ctx, "tcp", net.JoinHostPort(host, strconv.Itoa(port)))
 	})
-	client := connectAndClient(t, host, port)
-	result, err := client.ChatStructured(WithExecution(t.Context(), "input", 11), "actual text", nil)
-	if err != nil || result.OpID != "g-input" {
-		t.Fatalf("result=%+v err=%v", result, err)
+}
+
+func receiptFields(r *http.Request, s map[string]any) {
+	epoch, _ := strconv.ParseInt(r.URL.Query().Get("epoch"), 10, 64)
+	s["op"] = link.TurnAccepted
+	s["epoch"] = epoch
+	s["opId"] = r.URL.Query().Get("operation")
+	s["generation"] = r.Header.Get("X-Grasp-Generation")
+}
+
+func runningReceipt(r *http.Request) map[string]any {
+	s := map[string]any{"chatId": "chat", "sessionId": "native", "resumed": true, "running": map[string]string{"opId": r.URL.Query().Get("operation")}}
+	receiptFields(r, s)
+	return s
+}
+
+func turnReceiptHandler(t *testing.T, op, missing string) http.HandlerFunc {
+	t.Helper()
+	return func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != link.TurnStartPath || r.URL.Query().Get("operation") != op || r.Header.Get("X-Grasp-Generation") != "bound" {
+			t.Error("wrong turn route")
+		}
+		conn, err := testUpgrader.Upgrade(w, r, nil)
+		if err != nil {
+			return
+		}
+		defer func() { _ = conn.Close() }()
+		var msg map[string]any
+		if conn.ReadJSON(&msg) != nil || msg["op"] != link.TurnStart || msg["epoch"] != float64(11) || msg["opId"] != op || msg["text"] != "actual text" {
+			t.Error("incorrect dispatch")
+		}
+		if missing == "lost" {
+			return
+		}
+		ack := runningReceipt(r)
+		if missing != "" {
+			delete(ack, missing)
+		}
+		_ = conn.WriteJSON(ack)
+		_ = conn.WriteJSON(tagged(doneFrame(), op))
+	}
+}
+
+func TestStoredTurnSetsOperationID(t *testing.T) {
+	op := link.TurnOperation("input")
+	for _, bad := range []string{"", "generation", "opId", "epoch", "chatId", "op", "lost"} {
+		t.Run("wrong-"+bad, func(t *testing.T) {
+			host, port := desktopBridge(t, turnReceiptHandler(t, op, bad))
+			client := testTurnClient(host, port)
+			defer client.Close()
+			client.setConnected("native")
+			ctx := WithExecution(WithWorkerGeneration(t.Context(), "bound"), "input", 11)
+			result, err := client.StartTurn(ctx, "actual text", nil, nil)
+			if bad != "" {
+				if !errors.Is(err, ErrResumePending) || result != nil {
+					t.Fatalf("wrong receipt accepted: %v", err)
+				}
+				return
+			}
+			if err != nil || result == nil || result.OpID != op {
+				t.Fatalf("result=%+v err=%v", result, err)
+			}
+		})
 	}
 }
 
@@ -154,21 +209,24 @@ func TestRecoveredTurnCancelsOnlyAfterSnapshot(t *testing.T) {
 		defer func() { _ = conn.Close() }()
 		close(connected)
 		<-snapshot
-		_ = conn.WriteJSON(map[string]any{"op": "connected", "chatId": "chat", "sessionId": "native", "resumed": true, "running": map[string]string{"opId": "g-saved"}})
+		_ = conn.WriteJSON(runningReceipt(r))
 		var frame map[string]any
 		if err := conn.ReadJSON(&frame); err != nil {
 			t.Error(err)
 			return
 		}
 		received <- frame
-		_ = conn.WriteJSON(tagged(doneFrame(), "g-saved"))
+		_ = conn.WriteJSON(tagged(doneFrame(), link.TurnOperation("saved")))
 	})
-	client := NewACPClient(host, port).WithPassword("fixture").WithChatID("chat")
+	client := testTurnClient(host, port)
 	defer client.Close()
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
 	result := make(chan error, 1)
-	go func() { _, err := client.ResumeTurn(WithExecution(ctx, "saved", 5), "saved", nil); result <- err }()
+	go func() {
+		_, err := client.ResumeTurn(WithExecution(WithWorkerGeneration(ctx, "bound"), "saved", 5), "saved", nil)
+		result <- err
+	}()
 	select {
 	case <-connected:
 	case <-ctx.Done():
@@ -178,7 +236,7 @@ func TestRecoveredTurnCancelsOnlyAfterSnapshot(t *testing.T) {
 		t.Error("operation exposed before snapshot")
 	}
 	close(snapshot)
-	for client.InFlightOpID() != "g-saved" {
+	for client.InFlightOpID() != link.TurnOperation("saved") {
 		select {
 		case err := <-result:
 			t.Fatalf("resume returned early: %v", err)
@@ -190,7 +248,7 @@ func TestRecoveredTurnCancelsOnlyAfterSnapshot(t *testing.T) {
 	cancel()
 	select {
 	case frame := <-received:
-		if frame["epoch"] != float64(5) || frame["op"] != "cancel" || frame["opId"] != "g-saved" {
+		if frame["epoch"] != float64(5) || frame["op"] != "cancel" || frame["opId"] != link.TurnOperation("saved") {
 			t.Fatalf("cancel frame: %v", frame)
 		}
 	case <-time.After(time.Second * 3):
@@ -210,24 +268,24 @@ func TestReplaySavedCancelAfterReconnect(t *testing.T) {
 			return
 		}
 		defer func() { _ = conn.Close() }()
-		_ = conn.WriteJSON(map[string]any{"op": "connected", "chatId": "chat", "sessionId": "native", "resumed": true, "running": map[string]string{"opId": "g-saved"}})
+		_ = conn.WriteJSON(runningReceipt(r))
 		var raw map[string]any
 		if err := conn.ReadJSON(&raw); err != nil {
 			t.Error(err)
 			return
 		}
 		frame <- raw
-		_ = conn.WriteJSON(tagged(doneFrame(), "g-saved"))
+		_ = conn.WriteJSON(tagged(doneFrame(), link.TurnOperation("saved")))
 		_, _, _ = conn.ReadMessage()
 	})
-	client := NewACPClient(host, port).WithPassword("fixture").WithChatID("chat")
+	client := testTurnClient(host, port)
 	defer client.Close()
 	ctx, cancel := context.WithTimeout(t.Context(), 4*time.Second)
 	defer cancel()
-	if _, err := client.ResumeTurn(WithCancelOnResume(WithExecution(ctx, "saved", 5)), "saved", nil); !errors.Is(err, context.Canceled) {
+	if _, err := client.ResumeTurn(WithCancelOnResume(WithExecution(WithWorkerGeneration(ctx, "bound"), "saved", 5)), "saved", nil); !errors.Is(err, context.Canceled) {
 		t.Fatalf("cancellation: %v", err)
 	}
-	if raw := <-frame; raw["op"] != "cancel" || raw["opId"] != "g-saved" {
+	if raw := <-frame; raw["op"] != "cancel" || raw["opId"] != link.TurnOperation("saved") {
 		t.Fatalf("wrong frame: %v", raw)
 	}
 }
@@ -238,12 +296,12 @@ func TestCancelDrainsBeforeDisconnect(t *testing.T) {
 		final     string
 		confirmed bool
 	}{
-		{"target finished", "g-saved", true},
-		{"unrelated completion", "g-other", false},
+		{"target finished", link.TurnOperation("saved"), true},
+		{"unrelated completion", link.TurnOperation("other"), false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			c := NewACPClient("", 0)
-			for _, f := range []any{tagged(chunkFrame("last"), "g-saved"), tagged(doneFrame(), tc.final)} {
+			for _, f := range []any{tagged(chunkFrame("last"), link.TurnOperation("saved")), tagged(doneFrame(), tc.final)} {
 				raw, err := json.Marshal(f)
 				if err != nil {
 					t.Fatal(err)
@@ -252,12 +310,21 @@ func TestCancelDrainsBeforeDisconnect(t *testing.T) {
 			}
 			close(c.done)
 			var seen []string
-			got := c.waitCancelConfirmation("g-saved", time.Second, func(raw json.RawMessage) {
+			got := c.waitCancelConfirmation(link.TurnOperation("saved"), time.Second, func(raw json.RawMessage) {
 				seen = append(seen, c.decode(raw).OpID)
 			})
-			if got != tc.confirmed || len(seen) != 2 || seen[0] != "g-saved" || seen[1] != tc.final {
+			if got != tc.confirmed || len(seen) != 2 || seen[0] != link.TurnOperation("saved") || seen[1] != tc.final {
 				t.Fatalf("confirmation %v after frames %v", got, seen)
 			}
 		})
+	}
+}
+
+func TestDisconnectCannotConfirmCancellation(t *testing.T) {
+	ctx, cancel := context.WithCancel(WithExecution(t.Context(), "head", 1))
+	cancel()
+	partial := &ChatResult{OpID: link.TurnOperation("head"), Narration: "partial"}
+	if result, err := disconnectedTurn(ctx, partial); result != nil || !errors.Is(err, ErrResumePending) {
+		t.Fatalf("lost cancellation settled: %+v %v", result, err)
 	}
 }

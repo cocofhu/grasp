@@ -10,11 +10,12 @@ import (
 	"testing"
 
 	"github.com/gorilla/websocket"
+
+	"github.com/cocofhu/grasp/link"
 )
 
-// ACPServer starts an httptest server whose /ws endpoint speaks enough of
-// the ACP protocol for Connect + ChatStream: it acks connect with a connected
-// frame and answers each chat with one event + prompt_done.
+// ACPServer prepares chats on /ws and acknowledges managed prompts on their
+// operation-bound streams. Only standalone clients can send input on /ws.
 func ACPServer(t *testing.T) (*httptest.Server, int) {
 	return ACPServerWithConnectGate(t, nil)
 }
@@ -72,14 +73,16 @@ func ACPServerGatedStream(t *testing.T, onChat func([]byte), closeAfterChat bool
 		w.WriteHeader(http.StatusNoContent)
 	})
 	mux.HandleFunc("DELETE /api/chat-bindings/{chatID}", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) })
-	mux.HandleFunc("/ws", func(w http.ResponseWriter, r *http.Request) {
+	socket := func(w http.ResponseWriter, r *http.Request) {
 		c, err := up.Upgrade(w, r, nil)
 		if err != nil {
 			return
 		}
 		defer func() { _ = c.Close() }()
 		streamACPFrames(c, r, onChat, closeAfterChat, gate, frames)
-	})
+	}
+	mux.HandleFunc("/ws", socket)
+	mux.HandleFunc(link.TurnStartPath, socket)
 	srv := httptest.NewServer(mux)
 	_, portStr, _ := strings.Cut(srv.Listener.Addr().String(), ":")
 	port, _ := strconv.Atoi(portStr)
@@ -113,7 +116,10 @@ func streamACPFrames(c *websocket.Conn, r *http.Request, onChat func([]byte), cl
 		case restart:
 			generation++
 			_ = c.WriteJSON(map[string]any{"op": "connected", "connectId": m.ConnectID, "resumed": false, "sessionId": fmt.Sprintf("sess-%d", generation)})
-		case chat:
+		case link.TurnStart, chat:
+			if !acceptFixturePrompt(c, r, m.Op, m.OpID) {
+				return
+			}
 			if onChat != nil {
 				onChat(msg)
 			}
@@ -127,4 +133,28 @@ func streamACPFrames(c *websocket.Conn, r *http.Request, onChat func([]byte), cl
 			}
 		}
 	}
+}
+
+func acceptFixturePrompt(c *websocket.Conn, r *http.Request, op, id string) bool {
+	if op != link.TurnStart {
+		return r.URL.Path == "/ws" && r.URL.Query().Get("chat") == ""
+	}
+	if id != r.URL.Query().Get("operation") || r.URL.Path != link.TurnStartPath {
+		return false
+	}
+	return c.WriteJSON(TurnSnapshot(r, nil)) == nil
+}
+
+// TurnSnapshot produces a worker admission receipt bound to this request.
+// A non-nil event log models a completed turn, otherwise it is still running.
+func TurnSnapshot(r *http.Request, events any) map[string]any {
+	epoch, _ := strconv.ParseInt(r.URL.Query().Get("epoch"), 10, 64)
+	op := r.URL.Query().Get("operation")
+	reply := map[string]any{"op": link.TurnAccepted, "opId": op, "generation": r.Header.Get("X-Grasp-Generation"), "epoch": epoch, "sessionId": "native", "chatId": r.URL.Query().Get("chat"), "resumed": true}
+	if events == nil {
+		reply["running"] = map[string]string{"opId": op}
+	} else {
+		reply["eventLog"] = events
+	}
+	return reply
 }
