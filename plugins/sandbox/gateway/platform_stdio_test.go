@@ -20,7 +20,7 @@ import (
 	"github.com/cocofhu/grasp/plugins/agent/api/grants"
 	toolapi "github.com/cocofhu/grasp/plugins/agent/api/tool"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/message"
-	"github.com/cocofhu/grasp/plugins/mcp/host"
+	mcp "github.com/cocofhu/grasp/plugins/mcp/host"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway/acp"
 	"github.com/cocofhu/grasp/plugins/sandbox/runtime"
@@ -58,6 +58,82 @@ func stdioProject(t *testing.T) (*gateway.Sandbox, string) {
 	return gateway.LaunchLocalProject(t, filepath.Join(dir, "share/backend"), dir, filepath.Join(bin, "backend")), bin
 }
 
+type historyOutcome struct {
+	result *gateway.ChatResult
+	err    error
+	events string
+}
+
+func startHistoryTurn(ctx context.Context, endpoint string, client *gateway.ACPClient, op string, epoch int64) (context.CancelCauseFunc, <-chan struct{}, <-chan historyOutcome) {
+	run, stop := context.WithCancelCause(ctx)
+	run = gateway.WithExecution(gateway.WithWorkerGeneration(run, client.WorkerGeneration()), op, epoch)
+	run = gateway.WithPlatformEndpoint(run, endpoint+"/mcp/sessions/"+client.ChatID())
+	run = gateway.WithPlatformToken(run, fixtureTurn(op))
+	started := make(chan struct{}, 1)
+	done := make(chan historyOutcome, 1)
+	go func() {
+		var events strings.Builder
+		result, err := client.StartTurn(run, "read history", nil, func(raw json.RawMessage) {
+			events.Write(raw)
+			if strings.Contains(string(raw), "grasp-tool/get_history") {
+				select {
+				case started <- struct{}{}:
+				default:
+				}
+			}
+		})
+		done <- historyOutcome{result, err, events.String()}
+	}()
+	return stop, started, done
+}
+
+func checkHistoryTurn(t *testing.T, out historyOutcome, chat string) {
+	t.Helper()
+	if out.err != nil || out.result == nil || !strings.Contains(out.result.VisibleText(), "history for "+chat) || len(out.result.ToolCalls) != 1 ||
+		out.result.ToolCalls[0].Title != "grasp-tool/get_history" || out.result.ToolCalls[0].Status != "completed" ||
+		!strings.Contains(out.events, "tool_call_update") || strings.Contains(out.events, "synthetic-turn-") {
+		t.Fatalf("missing native tool event or wrong history for %s: %v", chat, out.err)
+	}
+}
+
+type delayedHistory struct {
+	test                              context.Context
+	calls                             atomic.Int32
+	held, release, blocked, cancelled chan struct{}
+}
+
+func newDelayedHistory(test context.Context) *delayedHistory {
+	return &delayedHistory{
+		test: test,
+		held: make(chan struct{}), release: make(chan struct{}),
+		blocked: make(chan struct{}), cancelled: make(chan struct{}),
+	}
+}
+
+func (f *delayedHistory) invoke(ctx context.Context, call toolapi.Invocation) (string, bool) {
+	f.calls.Add(1)
+	switch call.Token {
+	case fixtureTurn("one-first").ForRunner():
+		close(f.held)
+		select {
+		case <-f.release:
+		case <-f.test.Done():
+			return "", true
+		case <-ctx.Done():
+			return "", true
+		}
+	case fixtureTurn("one-cancel").ForRunner():
+		close(f.blocked)
+		select {
+		case <-ctx.Done():
+			close(f.cancelled)
+		case <-f.test.Done():
+		}
+		return "late result", false
+	}
+	return "history for " + call.SessionID, false
+}
+
 // The Codex app-server double discovers tools before the prompt. It emits
 // the native completion event only after the real stdio client gets a result.
 func TestPlatformStdioRoundTrip(t *testing.T) {
@@ -79,33 +155,9 @@ func TestPlatformStdioRoundTrip(t *testing.T) {
 	// synthetic. The HTTP handler, catalog and permission checks are real.
 	caps := &grants.AgentCapabilities{Tools: []string{"get_history"}}
 	h := mcp.NewTransport()
-	var calls atomic.Int32
-	held, release := make(chan struct{}), make(chan struct{})
-	blocked, cancelled := make(chan struct{}), make(chan struct{})
+	f := newDelayedHistory(t.Context())
 	inputs := h.ToolInputs()
-	inputs.Conversation.GetHistory = func(ctx context.Context, call toolapi.Invocation) (string, bool) {
-		calls.Add(1)
-		switch call.Token {
-		case fixtureTurn("one-first").ForRunner():
-			close(held)
-			select {
-			case <-release:
-			case <-ctx.Done():
-				return "", true
-			case <-t.Context().Done():
-				return "", true
-			}
-		case fixtureTurn("one-cancel").ForRunner():
-			close(blocked)
-			select {
-			case <-ctx.Done():
-				close(cancelled)
-			case <-t.Context().Done():
-			}
-			return "late result", false
-		}
-		return "history for " + call.SessionID, false
-	}
+	inputs.Conversation.GetHistory = f.invoke
 	srv := serveHistory(t, h, inputs, caps)
 	home, err := gateway.BuildConfigHome(gateway.ConfigHomeSpec{Codex: true, MCP: []gateway.MCPServerSpec{gateway.PlatformMCP()}})
 	if err != nil {
@@ -123,35 +175,8 @@ func TestPlatformStdioRoundTrip(t *testing.T) {
 		return client
 	}
 	a, b := open("one"), open("two")
-	if a.WorkerGeneration() == b.WorkerGeneration() || calls.Load() != 0 {
+	if a.WorkerGeneration() == b.WorkerGeneration() || f.calls.Load() != 0 {
 		t.Fatal("unexpected Worker sharing or pre-prompt invocation")
-	}
-	type outcome struct {
-		result *gateway.ChatResult
-		err    error
-		events string
-	}
-	start := func(client *gateway.ACPClient, op string, epoch int64) (context.CancelCauseFunc, <-chan struct{}, <-chan outcome) {
-		run, stop := context.WithCancelCause(ctx)
-		run = gateway.WithExecution(gateway.WithWorkerGeneration(run, client.WorkerGeneration()), op, epoch)
-		run = gateway.WithPlatformEndpoint(run, srv.URL+"/mcp/sessions/"+client.ChatID())
-		run = gateway.WithPlatformToken(run, fixtureTurn(op))
-		started := make(chan struct{}, 1)
-		done := make(chan outcome, 1)
-		go func() {
-			var events strings.Builder
-			result, err := client.StartTurn(run, "read history", nil, func(raw json.RawMessage) {
-				events.Write(raw)
-				if strings.Contains(string(raw), "grasp-tool/get_history") {
-					select {
-					case started <- struct{}{}:
-					default:
-					}
-				}
-			})
-			done <- outcome{result, err, events.String()}
-		}()
-		return stop, started, done
 	}
 	wait := func(ch <-chan struct{}) {
 		t.Helper()
@@ -161,20 +186,12 @@ func TestPlatformStdioRoundTrip(t *testing.T) {
 			t.Fatal("missing history request or cancellation")
 		}
 	}
-	check := func(out outcome, chat string) {
-		t.Helper()
-		if out.err != nil || out.result == nil || !strings.Contains(out.result.VisibleText(), "history for "+chat) || len(out.result.ToolCalls) != 1 ||
-			out.result.ToolCalls[0].Title != "grasp-tool/get_history" || out.result.ToolCalls[0].Status != "completed" ||
-			!strings.Contains(out.events, "tool_call_update") || strings.Contains(out.events, "synthetic-turn-") {
-			t.Fatalf("missing native tool event or wrong history for %s: %v", chat, out.err)
-		}
-	}
 
-	lose, firstEvent, first := start(a, "one-first", 1)
-	wait(held)
+	lose, firstEvent, first := startHistoryTurn(ctx, srv.URL, a, "one-first", 1)
+	wait(f.held)
 	wait(firstEvent)
-	_, _, sibling := start(b, "two-first", 1)
-	check(<-sibling, "two")
+	_, _, sibling := startHistoryTurn(ctx, srv.URL, b, "two-first", 1)
+	checkHistoryTurn(t, <-sibling, "two")
 	lose(message.ErrExecutionLost)
 	if !errors.Is((<-first).err, acp.ErrResumePending) {
 		t.Fatal("lost controller cancelled the operation")
@@ -182,34 +199,34 @@ func TestPlatformStdioRoundTrip(t *testing.T) {
 	a.Close()
 	observer := sandbox.ACP().WithChatID("one")
 	t.Cleanup(observer.Close)
-	close(release)
+	close(f.release)
 	var replay strings.Builder
 	result, err := observer.ResumeTurn(gateway.WithExecution(gateway.WithWorkerGeneration(ctx, a.WorkerGeneration()), "one-first", 2), "one-first", func(frame json.RawMessage) { replay.Write(frame) })
-	check(outcome{result, err, replay.String()}, "one")
+	checkHistoryTurn(t, historyOutcome{result, err, replay.String()}, "one")
 	observer.Close()
 	reused := open("one")
 	if reused.WorkerGeneration() != a.WorkerGeneration() || reused.SessionID() != a.SessionID() {
 		t.Fatal("Worker or native process was replaced")
 	}
-	stop, cancelEvent, pending := start(reused, "one-cancel", 3)
+	stop, cancelEvent, pending := startHistoryTurn(ctx, srv.URL, reused, "one-cancel", 3)
 	// The handler may run before the start receipt reaches the controller.
 	// Cancel an admitted, observed native invocation, not the opening handshake.
-	wait(blocked)
+	wait(f.blocked)
 	wait(cancelEvent)
 	stop(context.Canceled)
 	if out := <-pending; out.result == nil || !out.result.Interrupted || strings.Contains(out.events, "late result") {
 		t.Fatalf("cancel lost or delivered stale result, missing result=%t err=%v", out.result == nil, out.err)
 	}
-	wait(cancelled)
+	wait(f.cancelled)
 	reused.Close()
 	next := open("one")
 	if next.WorkerGeneration() != a.WorkerGeneration() {
 		t.Fatal("cancel replaced the Worker")
 	}
-	_, _, final := start(next, "one-last", 4)
-	check(<-final, "one")
-	if calls.Load() != 4 {
-		t.Fatalf("got %d real history calls, want 4", calls.Load())
+	_, _, final := startHistoryTurn(ctx, srv.URL, next, "one-last", 4)
+	checkHistoryTurn(t, <-final, "one")
+	if f.calls.Load() != 4 {
+		t.Fatalf("got %d real history calls, want 4", f.calls.Load())
 	}
 }
 

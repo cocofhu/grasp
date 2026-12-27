@@ -257,13 +257,17 @@ func (h *Host) Stop() {
 	h.closeToolScopes()
 }
 
+func (s *toolStream) notify() {
+	select {
+	case s.wake <- struct{}{}:
+	default: // A queued invalidation already asks the client to read the latest list.
+	}
+}
+
 func (h *Host) notifyToolSessionsLocked(sessionID string) {
 	for _, session := range h.toolSessions[sessionID] {
 		if session.stream != nil {
-			select {
-			case session.stream.wake <- struct{}{}:
-			default: // A queued invalidation already asks the client to read the latest list.
-			}
+			session.stream.notify()
 		}
 	}
 }
@@ -288,10 +292,7 @@ func (h *Host) serveToolStream(w http.ResponseWriter, r *http.Request, sessionID
 	h.mu.Unlock()
 	tools := h.toolGrants(sessionID)
 	if invalidate || !slices.Equal(initial, tools) {
-		select {
-		case stream.wake <- struct{}{}:
-		default:
-		}
+		stream.notify()
 	}
 	defer func() {
 		h.mu.Lock()

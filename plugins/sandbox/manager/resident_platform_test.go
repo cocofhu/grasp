@@ -38,43 +38,62 @@ func TestPlatformStdioArchives(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			gz, err := gzip.NewReader(bytes.NewReader(archive))
-			if err != nil {
-				t.Fatal(err)
+			if (len(specs) == 2) != (caps != nil) {
+				t.Fatal("incorrect grant")
 			}
-			defer func() { _ = gz.Close() }()
-			r := tar.NewReader(gz)
-			want := map[string]bool{"mcp.json": true, "opencode.json": true, "config.toml": true}
-			for {
-				entry, err := r.Next()
-				if err == io.EOF {
-					break
-				}
-				if err != nil {
-					t.Fatal(err)
-				}
-				name := filepath.Base(entry.Name)
-				if !want[name] {
-					continue
-				}
-				delete(want, name)
-				raw, err := io.ReadAll(r)
-				text := string(raw)
-				if err != nil || !strings.Contains(text, "third-party") || strings.Contains(text, "stale") || strings.Contains(text, "/mcp/sessions/") || strings.Contains(text, "Authorization") {
-					t.Fatalf("%s lost a third-party entry or exposed platform material", name)
-				}
-				for _, key := range []string{"grasp-tool", "grasp-runner", "--stdio"} {
-					if strings.Count(text, key) != len(specs)-1 {
-						t.Fatalf("%s has unexpected %s count", name, key)
-					}
-				}
-				if name == "config.toml" && (strings.Contains(text, "disabled_tools") != (caps != nil) || strings.Contains(text, "send_file") != (caps != nil)) {
-					t.Fatal("explicit tool policy lost")
-				}
-			}
-			if len(want) != 0 || (len(specs) == 2) != (caps != nil) {
-				t.Fatal("incomplete configuration archive or incorrect grant")
-			}
+			checkPlatformArchive(t, archive, caps != nil)
 		})
+	}
+}
+
+func checkPlatformArchive(t *testing.T, archive []byte, granted bool) {
+	t.Helper()
+	gz, err := gzip.NewReader(bytes.NewReader(archive))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = gz.Close() }()
+	r := tar.NewReader(gz)
+	want := map[string]bool{"mcp.json": true, "opencode.json": true, "config.toml": true}
+	for {
+		entry, err := r.Next()
+		if err == io.EOF {
+			break
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		name := filepath.Base(entry.Name)
+		if !want[name] {
+			continue
+		}
+		delete(want, name)
+		raw, err := io.ReadAll(r)
+		if err != nil {
+			t.Fatal(err)
+		}
+		checkPlatformConfig(t, name, string(raw), granted)
+	}
+	if len(want) != 0 {
+		t.Fatal("incomplete configuration archive")
+	}
+}
+
+func checkPlatformConfig(t *testing.T, name, text string, granted bool) {
+	t.Helper()
+	platformCount := 0
+	if granted {
+		platformCount = 1
+	}
+	if !strings.Contains(text, "third-party") || strings.Contains(text, "stale") || strings.Contains(text, "/mcp/sessions/") || strings.Contains(text, "Authorization") {
+		t.Fatalf("%s lost a third-party entry or exposed platform material", name)
+	}
+	for _, key := range []string{"grasp-tool", "grasp-runner", "--stdio"} {
+		if strings.Count(text, key) != platformCount {
+			t.Fatalf("%s has unexpected %s count", name, key)
+		}
+	}
+	if name == "config.toml" && (strings.Contains(text, "disabled_tools") != granted || strings.Contains(text, "send_file") != granted) {
+		t.Fatal("explicit tool policy lost")
 	}
 }
