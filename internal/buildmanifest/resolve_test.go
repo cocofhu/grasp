@@ -70,10 +70,10 @@ func TestRepositoryProfiles(t *testing.T) {
 		count, tools       int
 		web, github, redis bool
 	}{
-		{"full", 20, 15, true, true, true},
-		{"minimal", 13, 6, false, false, false},
-		{"headless", 19, 15, false, true, true},
-		{"development", 19, 15, true, false, false},
+		{"full", 20, 16, true, true, true},
+		{"minimal", 13, 7, false, false, false},
+		{"headless", 19, 16, false, true, true},
+		{"development", 19, 16, true, false, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			profile, err := Read("../..", "profiles/"+tc.name+".yaml")
@@ -138,7 +138,7 @@ func profileToolCount(t *testing.T, plugins []Plugin) int {
 	for _, p := range plugins {
 		total += len(p.Tools)
 		for _, tool := range p.Tools {
-			if tool.Preset && (tool.Name == "agent_handoff" || tool.Name == "workspace_create") {
+			if tool.Preset && (tool.Name == "list_handoff_targets" || tool.Name == "agent_handoff" || tool.Name == "workspace_create") {
 				t.Fatalf("unsafe default grant %s", tool.Name)
 			}
 		}

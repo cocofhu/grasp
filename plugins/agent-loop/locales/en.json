@@ -11,6 +11,10 @@
   },
   "agentCapabilities": {
     "tools": {
+      "list_handoff_targets": {
+        "label": "Find handoff targets",
+        "desc": "List titles, session IDs and availability of your other eligible chats in this project."
+      },
       "agent_handoff": {
         "label": "Hand off a task",
         "desc": "Start another agent in a new chat. Stop it at any time."

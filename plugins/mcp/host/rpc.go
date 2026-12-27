@@ -170,7 +170,7 @@ func (h *Host) callTool(ctx context.Context, sessionID, token string, req rpcReq
 // audit callbacks, including for rejected calls.
 func redactToolArgs(name string, args map[string]any) map[string]any {
 	switch name {
-	case string(grantsapi.WorkspaceToolHandoff), string(grantsapi.WorkspaceToolCreate):
+	case grantsapi.ToolListHandoffTargets, string(grantsapi.WorkspaceToolHandoff), string(grantsapi.WorkspaceToolCreate):
 		return nil
 	case string(toolNameUploadImageArtifact), string(toolNameWriteArtifact):
 		if content, ok := args["content"].(string); ok {

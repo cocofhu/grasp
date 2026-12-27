@@ -200,6 +200,30 @@
       "name": "agent_handoff"
     },
     {
+      "description": "查找当前用户在同一项目中可接收交接的其他会话。只返回会话 ID、标题和可用状态。query 按标题或会话 ID 搜索，翻页时将 nextAfter 传给 after。此工具不会发送任务或读取消息。",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "after": {
+            "maxLength": 64,
+            "type": "string"
+          },
+          "limit": {
+            "default": 20,
+            "maximum": 50,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "query": {
+            "maxLength": 128,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "name": "list_handoff_targets"
+    },
+    {
       "description": "登记当前会话的预览地址。指定监听端口或可访问的外部网址，两者只能选一个。",
       "inputSchema": {
         "properties": {

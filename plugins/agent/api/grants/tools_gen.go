@@ -9,6 +9,7 @@ func GrantableTools() []string {
 		"ask_form",
 		"get_history",
 		"agent_handoff",
+		"list_handoff_targets",
 		"set_preview",
 		"pin_artifact",
 		"list_artifacts",

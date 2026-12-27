@@ -4,7 +4,7 @@ navTitle: Built-in MCP tools
 description: Grant workspace creation, task handoff, artifacts, questions and preview registration separately.
 section: use
 order: 36
-keywords: [MCP, grasp-tool, tool catalog, artifacts, previews, conversation history, workspace_create, agent_handoff]
+keywords: [MCP, grasp-tool, tool catalog, artifacts, previews, conversation history, workspace_create, agent_handoff, list_handoff_targets]
 ---
 
 Configure `grasp-tool` and individual grants in [Agent Studio](/en/help/agent-studio/#capabilities). A `?` marks optional arguments below. Use `tools/list` in this chat to check availability and full schemas.
@@ -19,14 +19,17 @@ If the client fails to start during a tool connection refresh, the sandbox retri
 
 ## Prepare a workspace and hand off a task {#handoff}
 
-The two tools have separate grants and run immediately. They use the calling chat’s project from any workspace.
+Each tool has a separate grant, off by default. They use the calling chat’s project from any workspace.
 
 | Tool | Effect |
 | --- | --- |
 | `workspace_create(name, branch?, repos?, requestId?)` | Prepare a new task and its default workspace in the current project. Return `taskId`, `spaceId` and `ready` without starting a chat. |
+| `list_handoff_targets(query?, after?, limit?)` | Find your other eligible chats in this project. Returns only `sessionId`, `title` and `available` without sending a task. |
 | `agent_handoff(agentName, prompt, workspaceMode?, requestId?)` | Start a separate conversation for the named agent with the explicit task text, up to 2,048 characters. |
 
-The default `inherit` mode shares the initiating chat’s current directory. `isolated` copies its working files into a new workspace under the same task and requires both grants. A handoff cannot select an existing destination by ID.
+Discovery is limited to ordinary turns in the same installation. Embedded previews cannot use it. Each chat appears once in `targets`. Use `sessionId` to distinguish identical titles. The current chat, inactive chats, removed workspaces and unusable agents or model configurations are excluded. `query` matches a literal substring of the title or ID, ignoring case. Results are ordered by session ID. The default page size is 20 and `limit` accepts 1 to 50. Repeat the query with `nextAfter` as `after` until `nextAfter` is absent.
+
+The default `inherit` mode shares the initiating chat’s current directory. `isolated` copies its working files into a new workspace under the same task and requires both `agent_handoff` and `workspace_create`. A handoff cannot select an existing destination by ID.
 
 Omitting `repos` selects the current workspace’s ready repositories. Pass `[]` for an empty directory or list entries with `repositoryId` and optional `baseRef`, `branch` and `required` (default `true`). If `ready` is false, no task has started. [Recover the checkout](/en/guide/workspaces/#retry) and retry. Keep the same `requestId` and arguments on retry. Once the tool reserves a new workspace, changing the prompt or destination requires a new request ID, even while checkout is incomplete. Without a key, identical calls to the same tool in this chat count as retries. Use a fresh key to intentionally repeat a task.
 

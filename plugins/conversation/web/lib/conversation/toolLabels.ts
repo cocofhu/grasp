@@ -33,6 +33,7 @@ const GRASP_KIND: Record<string, ToolKind> = {
   read_reference: 'read',
   workspace_create: 'mcp',
   agent_handoff: 'mcp',
+  list_handoff_targets: 'mcp',
 }
 const GRASP_NAMES = [...GRANTABLE_TOOLS].sort((a, b) => b.length - a.length)
 

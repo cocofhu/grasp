@@ -337,6 +337,7 @@
           "get_history": "读取历史",
           "read_reference": "读取引用",
           "workspace_create": "创建工作区",
+          "list_handoff_targets": "查找交接会话",
           "agent_handoff": "交接任务"
         }
       },

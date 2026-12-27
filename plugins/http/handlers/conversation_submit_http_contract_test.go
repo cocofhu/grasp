@@ -83,8 +83,22 @@ func TestM4ConversationSubmitHTTPContract(t *testing.T) {
 	case <-time.After(3 * time.Second):
 		t.Fatal("first turn did not reach the original worker")
 	}
-	contract.recordQueuedTurn("embed_waiting", hn.doEmbed(http.MethodPost, embed, body("embed waiting"), valid))
-	contract.recordQueuedTurn("browser_waiting", hn.do(http.MethodPost, browser(session.ID), body("browser waiting")))
+	embedded := body("embed waiting")
+	embedded["embedded"] = false
+	contract.recordQueuedTurn("embed_waiting", hn.doEmbed(http.MethodPost, embed, embedded, valid))
+	browserInput := body("browser waiting")
+	browserInput["embedded"] = true
+	contract.recordQueuedTurn("browser_waiting", hn.do(http.MethodPost, browser(session.ID), browserInput))
+	pending, _, err := turnqueue.NewPendingStore(hn.db).Load()
+	if err != nil || len(pending[session.ID]) != 3 {
+		t.Fatalf("expected active and two waiting turns: %v", err)
+	}
+	for i, item := range pending[session.ID] {
+		var stored struct{ Embedded bool }
+		if err := json.Unmarshal(item.Payload, &stored); err != nil || stored.Embedded != (i == 1) {
+			t.Fatalf("turn %d lost its authenticated entry point: %v", i, err)
+		}
+	}
 	const steeringText = "  appended input  "
 	steer := map[string]any{"text": steeringText, "steer": true, "clientMessageId": "8fc69a13-41f2-49d8-9143-bc43c723fb73"}
 	first := hn.doEmbed(http.MethodPost, embed, steer, valid)
