@@ -11,6 +11,7 @@ import (
 
 	turnqueueschema "github.com/cocofhu/grasp/plugins/conversation/queue/schema"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/message"
+	"github.com/cocofhu/grasp/plugins/storage/database"
 	config "github.com/cocofhu/grasp/plugins/storage/settings"
 	"github.com/cocofhu/grasp/plugins/storage/sqlutil"
 )
@@ -55,7 +56,7 @@ func execution(tx *gorm.DB, key string) *gorm.DB {
 // operation. The database clock is authoritative even after a local pause.
 func (p *PendingStore) ActiveEpoch(ctx context.Context, key, turn, claim string) (int64, error) {
 	var row turnqueueschema.ChatExecution
-	db := p.db.WithContext(ctx)
+	db := database.NewHandle(p.db).For(ctx).WithContext(ctx)
 	err := execution(db, key).Select("epoch").Where("turn_id = ? AND claim = ? AND expires_at > "+clockMillis(db), turn, claim).Take(&row).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return 0, ErrQueueReplaced

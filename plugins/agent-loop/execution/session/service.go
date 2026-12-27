@@ -218,8 +218,8 @@ func (s *Service) ActiveRepositorySessionCount(ctx context.Context, id string) (
 
 // sessionSandboxRunning verifies the project binding before allowing live access.
 // A session keeps its stored artifacts even when its guest has been removed.
-func (s *Service) sessionSandboxRunning(row *conversationapi.Session) (bool, error) {
-	resident, err := projectResident(s.residentRecords, row.SandboxID, row.ProjectID, row.UserID)
+func (s *Service) sessionSandboxRunning(ctx context.Context, row *conversationapi.Session) (bool, error) {
+	resident, err := projectResident(ctx, s.residentRecords, row.SandboxID, row.ProjectID, row.UserID)
 	return resident != nil && resident.Status == sandboxstate.SandboxStatusRunning, err
 }
 

@@ -27,11 +27,11 @@ type BindingLookup struct {
 	CheckMembership func(context.Context, string) error
 }
 
-func projectResident(residents sandboxrecords.ResidentLookup, id uint, projectID, user string) (*sandboxrecord.Resident, error) {
+func projectResident(ctx context.Context, residents sandboxrecords.ResidentLookup, id uint, projectID, user string) (*sandboxrecord.Resident, error) {
 	if id == 0 || residents == nil {
 		return nil, nil
 	}
-	row, err := residents.Get(id)
+	row, err := residents.GetOwned(ctx, id, user)
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil, nil
 	}
@@ -63,7 +63,7 @@ func (b BindingLookup) lookup(ctx context.Context, id, user string) (conversatio
 	if b.CheckMembership == nil || b.CheckMembership(ctx, chat.UserID) != nil {
 		return chat, nil
 	}
-	sb, err := projectResident(b.Residents, chat.SandboxID, chat.ProjectID, chat.UserID)
+	sb, err := projectResident(ctx, b.Residents, chat.SandboxID, chat.ProjectID, chat.UserID)
 	if err != nil || sb == nil || strings.TrimSpace(sb.Name) == "" {
 		return chat, nil
 	}

@@ -8,7 +8,7 @@ import (
 
 // ResidentLookup resolves the current allocation for an already identified session.
 type ResidentLookup interface {
-	Get(id uint) (*sandboxrecord.Resident, error)
+	GetOwned(ctx context.Context, id uint, owner string) (*sandboxrecord.Resident, error)
 }
 
 // ExecutionResidents provides the reads and transactional locks needed to
