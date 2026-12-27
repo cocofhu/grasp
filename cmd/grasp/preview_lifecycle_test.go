@@ -20,7 +20,6 @@ import (
 	"github.com/cocofhu/grasp/plugins/http/handlers"
 	"github.com/cocofhu/grasp/plugins/identity/accounts/authtest"
 	previewtypes "github.com/cocofhu/grasp/plugins/mcp/api/preview"
-	mcp "github.com/cocofhu/grasp/plugins/mcp/host"
 	"github.com/cocofhu/grasp/plugins/mcp/host/mcptest"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway/sandboxtest"
@@ -169,12 +168,12 @@ func seedPreviewApp(t *testing.T, core *installationServices, fg *sandboxtest.Fa
 	}
 	chat := conversationschema.Conversation{
 		ID: "chat", UserID: sb.ProjectOwner, ProjectID: sb.ProjectID, SandboxID: sb.ID, AgentName: agent.Name,
-		Status: sessionstate.Running, ChatID: "guest-chat", ToolToken: mcp.NewToken(),
+		Status: sessionstate.Running, ChatID: "guest-chat",
 	}
 	if err := db.Create(&chat).Error; err != nil {
 		t.Fatal(err)
 	}
-	return toolapi.Invocation{SessionID: chat.ID, Token: chat.ToolToken, Arguments: map[string]any{"port": 3080}}
+	return toolapi.Invocation{SessionID: chat.ID, Token: mcptest.Grant(core.Mcp.Host, chat.ID), Arguments: map[string]any{"port": 3080}}
 }
 
 func TestProjectCloseReleasesDesktopAndPreview(t *testing.T) {

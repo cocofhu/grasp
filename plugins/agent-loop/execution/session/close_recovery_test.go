@@ -83,7 +83,7 @@ func checkReleaseRetry(t *testing.T, recoverOnStartup bool) {
 		t.Fatal(err)
 	}
 	row, err := s.Load(id)
-	if err != nil || row.Status != sessionstate.Closed || row.ToolToken != "" || row.Error != "" || row.ClosedAt == nil {
+	if err != nil || row.Status != sessionstate.Closed || row.Error != "" || row.ClosedAt == nil {
 		t.Fatalf("release did not settle: %v", err)
 	}
 	if err := s.finishClose(ctx, pending); err == nil {
@@ -95,7 +95,7 @@ func checkReleaseRetry(t *testing.T, recoverOnStartup bool) {
 func assertReleasePending(t *testing.T, s *Service, id string) *conversationapi.Session {
 	t.Helper()
 	pending, err := s.Load(id)
-	if err != nil || pending.Status != sessionstate.Closing || pending.ToolToken != "" || pending.ClosedAt != nil || pending.Error == "" {
+	if err != nil || pending.Status != sessionstate.Closing || pending.ClosedAt != nil || pending.Error == "" {
 		t.Fatalf("cleanup was not retained and revoked: %v", err)
 	}
 	if err := s.Delete(t.Context(), id, "alice"); err == nil {
@@ -121,11 +121,11 @@ func TestOldCloseCannotReleaseRestartedConversation(t *testing.T) {
 		t.Fatal(err)
 	}
 	restarted, err := s.Load(old.ID)
-	if err != nil || restarted.Status != old.Status || restarted.ChatID == old.ChatID || restarted.Restarts != old.Restarts+1 || restarted.ToolToken == old.ToolToken {
+	if err != nil || restarted.Status != old.Status || restarted.ChatID == old.ChatID || restarted.Restarts != old.Restarts+1 || restarted.ChatVersion <= old.ChatVersion {
 		t.Fatalf("unexpected restart: %v", err)
 	}
 	closed := *old
-	closed.ToolToken, closed.Status = "", sessionstate.Closed
+	closed.Status = sessionstate.Closed
 	if changed, err := s.TransitionChat(ctx, old, &closed); err != nil || changed {
 		t.Fatalf("old close won against new grant: %t %v", changed, err)
 	}
@@ -136,7 +136,7 @@ func TestOldCloseCannotReleaseRestartedConversation(t *testing.T) {
 		t.Fatal(err)
 	}
 	fresh, err := s.Require(old.ID, old.UserID)
-	if err != nil || fresh.ToolToken != restarted.ToolToken || fresh.Status != sessionstate.Running {
+	if err != nil || fresh.ChatVersion != restarted.ChatVersion || fresh.Status != sessionstate.Running {
 		t.Fatalf("restarted worker lost its grant: %v", err)
 	}
 }
@@ -187,7 +187,7 @@ func TestDeletedSessionDoesNotReuseArtifactNamespace(t *testing.T) {
 func TestCleanupCompletesWhenResidentAlreadyGone(t *testing.T) {
 	s, row := readySource(t)
 	pending := *row
-	pending.Status, pending.ToolToken = sessionstate.Closing, ""
+	pending.Status = sessionstate.Closing
 	if err := s.changeChat(t.Context(), row, &pending); err != nil {
 		t.Fatal(err)
 	}

@@ -42,7 +42,7 @@ func TestCreationKeyFollowsSessionTransaction(t *testing.T) {
 	}
 }
 
-func TestRevokedGrantBlocksStaleTransition(t *testing.T) {
+func TestChangedChatBlocksStaleTransition(t *testing.T) {
 	store := projectRecords(t)
 	row, err := store.Load("a")
 	if err != nil {
@@ -50,9 +50,9 @@ func TestRevokedGrantBlocksStaleTransition(t *testing.T) {
 	}
 	next := *row
 	next.Status = sessionstate.Closed
-	row.ToolToken = "different"
+	row.ChatVersion++
 	if changed, err := store.TransitionChat(t.Context(), row, &next); err != nil || changed {
-		t.Fatalf("wrong tool grant changed the session: %t %v", changed, err)
+		t.Fatalf("stale chat changed the session: %t %v", changed, err)
 	}
 }
 

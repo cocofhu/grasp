@@ -46,7 +46,7 @@ func (s *Records) RetireWorkspaceRows(ctx context.Context, rows []api.Session, r
 				UpdateColumns(map[string]any{
 					"workspace_deleted": true, "status": sessionstate.Closed, "closed_at": gorm.Expr("COALESCE(closed_at, ?)", closedAt),
 					"chat_version": row.ChatVersion + 1, "sandbox_id": 0,
-					"chat_id": "", "tool_token": "", "work_dir": "",
+					"chat_id": "", "work_dir": "",
 				})
 			if change.Error != nil {
 				return change.Error

@@ -3,6 +3,7 @@ package session
 import (
 	"context"
 
+	turnqueue "github.com/cocofhu/grasp/plugins/conversation/queue"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 )
 
@@ -31,5 +32,18 @@ func (c *conversationChat) prepareDispatch(ctx context.Context, q *conversationT
 	}
 	identity := gateway.WithExecution(ctx, q.ID, epoch)
 	identity = gateway.WithWorkerGeneration(identity, q.WorkerGeneration)
+	if c.svc.platform != nil && q.WorkerGeneration != "" {
+		agent, err := c.svc.selection.Agent(prep.row)
+		if err != nil {
+			return ctx, err
+		}
+		if agent.Capabilities != nil && len(agent.Capabilities.Tools) > 0 {
+			issued, err := c.svc.platform.Issue(ctx, turnqueue.PlatformTurn{SessionID: c.id, TurnID: q.ID, Claim: q.Claim, Epoch: epoch, WorkerGeneration: q.WorkerGeneration}, agent.Capabilities.Tools)
+			if err != nil {
+				return ctx, err
+			}
+			identity = gateway.WithPlatformToken(identity, issued)
+		}
+	}
 	return gateway.WithDispatchCheck(identity, check), nil
 }

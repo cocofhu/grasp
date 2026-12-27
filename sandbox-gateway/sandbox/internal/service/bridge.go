@@ -30,6 +30,10 @@ type PromptQueueEntry struct {
 // Bridge 聚合单个聊天会话的 ACP 会话、权限等待与 WebSocket 广播（应用服务层）。
 // 多个会话由 ChatManager 按 chat id 管理；default 会话即历史上的全局单例。
 type Bridge struct {
+	// Installed once before serving the private Worker socket. Its lifetime
+	// follows execution, independently of the current controller connection.
+	BeginPlatformTurn func(context.Context, string) func()
+
 	// 会话元数据（id 创建后不变；title 由 ChatManager 在 mu 下修改）
 	id        string
 	title     string

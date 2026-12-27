@@ -37,7 +37,7 @@ func TestCompiledConversationInteractions(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			core, chat, turn := openCompiledToolTurn(t, tc.name)
-			call := toolapi.Invocation{SessionID: chat.ID, Token: chat.ToolToken, Arguments: tc.args}
+			call := toolapi.Invocation{SessionID: chat.ID, Token: mcptest.Grant(core.Mcp.Host, chat.ID), Arguments: tc.args}
 			text, failed := mcptest.Call(t, core.Mcp.Host, tc.name, call)
 			if failed || !strings.HasPrefix(text, tc.want) {
 				t.Fatalf("unexpected result: %q, failed=%v", text, failed)
@@ -66,12 +66,12 @@ func TestCompiledConversationInteractions(t *testing.T) {
 			}
 		}
 		reject("wrong", question, ask)
-		reject(chat.ToolToken, form, fields)
-		reject(chat.ToolToken, question, options("A", map[string]any{"label": " "}))
-		reject(chat.ToolToken, question, options(map[string]any{"id": "x", "label": "A"}, map[string]any{"id": "x", "label": "B"}))
+		reject(mcptest.Grant(core.Mcp.Host, chat.ID), form, fields)
+		reject(mcptest.Grant(core.Mcp.Host, chat.ID), question, options("A", map[string]any{"label": " "}))
+		reject(mcptest.Grant(core.Mcp.Host, chat.ID), question, options(map[string]any{"id": "x", "label": "A"}, map[string]any{"id": "x", "label": "B"}))
 		if err := db.Model(&chat).Update("status", sessionstate.Closed).Error; err != nil {
 			t.Fatal(err)
 		}
-		reject(chat.ToolToken, question, ask)
+		reject(mcptest.Grant(core.Mcp.Host, chat.ID), question, ask)
 	})
 }

@@ -25,8 +25,9 @@ import (
 )
 
 type Records struct {
-	db        database.Handle
-	turnGuard func(*gorm.DB, string, string, string) error
+	db         database.Handle
+	retireTurn func(*gorm.DB, string, string) error
+	turnGuard  func(*gorm.DB, string, string, string) error
 }
 
 func NewRecords(db *gorm.DB) *Records { return &Records{db: database.NewHandle(db)} }

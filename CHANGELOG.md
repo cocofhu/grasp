@@ -4,6 +4,8 @@ All notable public-release changes are documented here.
 
 ## Unreleased
 
+- 平台工具按对话轮次授权。Server 接管运行中的同一轮时可继续验证，完成或取消后立即失效。全新安装不再向 Agent 配置写入会话级平台令牌。
+
 - Gateway 排空或暂时失联时，Runner 会向原资源池退避重连。连接交接后，旧会话不能再下发新命令。仍在运行的 Worker 保留已开始的任务，可用原操作号接回，重连不会重放任务。
 
 - 项目沙箱冷恢复时，Gateway 会核对实际实例并停用旧实例的写入权。Server 按保存的共享目录、独立副本或 Git Worktree 校验恢复内容，确认完成后才开放会话。同一实例的 Runner 断线重连不会触发工作区恢复。

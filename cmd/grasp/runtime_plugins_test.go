@@ -21,16 +21,20 @@ import (
 	"github.com/cocofhu/grasp/internal/plugintest"
 	"github.com/cocofhu/grasp/kernel/lifecycle"
 	"github.com/cocofhu/grasp/kernel/registry"
+	opsapi "github.com/cocofhu/grasp/plugins/agent-loop/execution/api"
 	"github.com/cocofhu/grasp/plugins/agent/api/grants"
 	toolapi "github.com/cocofhu/grasp/plugins/agent/api/tool"
+	"github.com/cocofhu/grasp/plugins/agent/credentials/credentialtest"
 	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/attachments"
 	"github.com/cocofhu/grasp/plugins/http/handlers"
 	"github.com/cocofhu/grasp/plugins/http/router"
 	"github.com/cocofhu/grasp/plugins/identity/accounts/authtest"
 	auth "github.com/cocofhu/grasp/plugins/identity/accounts/httpapi"
-	mcp "github.com/cocofhu/grasp/plugins/mcp/host"
+	"github.com/cocofhu/grasp/plugins/projects/repositories/api/reporef"
+	"github.com/cocofhu/grasp/plugins/projects/workspaces/api/worktree"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
+	"github.com/cocofhu/grasp/plugins/sandbox/gateway/sandboxtest"
 )
 
 func compiledServiceConfig(t *testing.T) *config.Config {
@@ -42,6 +46,15 @@ func compiledServiceConfig(t *testing.T) *config.Config {
 	cfg.Sandbox.SSHKeyPath = objecttest.SSHKey(t)
 
 	cfg.Server.FrameAncestors = "https://frame.example.test invalid"
+	return cfg
+}
+
+func compiledIntegrationConfig(t *testing.T) *config.Config {
+	t.Helper()
+	cfg := compiledServiceConfig(t)
+	if os.Getenv("TEST_POSTGRES_DSN") != "" {
+		cfg.Database = config.DatabaseConfig{Driver: config.DatabaseDriverPostgres, DSN: databasetest.PostgresDSN(t)}
+	}
 	return cfg
 }
 
@@ -118,7 +131,11 @@ func TestCompiledFeatureConnectionFailure(t *testing.T) {
 // Exercise the generated server root in the physically pruned product as well
 // as the full build. A headless build must not depend on a Web output field.
 func TestCompiledRuntimeBindings(t *testing.T) {
-	cfg, services := openCompiledServices(t)
+	credentialtest.SetKey(t)
+	guest, starts, _ := platformGuest(t)
+	cfg := compiledIntegrationConfig(t)
+	cfg.Server.MCPAdvertise = guest
+	services, _ := openConfiguredServices(t, cfg)
 	host := registry.NewConfiguredHost(cfg.DecodePlugin)
 	components, err := loadRuntime(host, config.NewBootstrap(t.Context(), cfg), services)
 	if err != nil {
@@ -126,7 +143,7 @@ func TestCompiledRuntimeBindings(t *testing.T) {
 	}
 	source := components.AgentLoop.SessionSource
 	components.AgentLoop.SessionSource = func(id string) (*grants.AgentCapabilities, bool) {
-		if id == "catalog" || id == "unbound" {
+		if id == "unbound" {
 			return &grants.AgentCapabilities{Tools: []string{"read_reference", "get_history"}}, true
 		}
 		return source(id)
@@ -143,8 +160,10 @@ func TestCompiledRuntimeBindings(t *testing.T) {
 			t.Error(err)
 		}
 	})
-	residents := components.Sandbox.OpenResidents(nil, "compiled")
-	workspaces := services.Projects.Service.Open(residents.AcquireProject)
+	residents := &platformResident{components.Sandbox.OpenResidents(sandboxtest.Client(guest, ""), sandboxtest.InstallationID)}
+	workspaces := services.Projects.Service.Open(func(context.Context, string, string, []reporef.SessionRepo) (worktree.Client, func(), error) {
+		return emptyCheckout{}, func() {}, nil
+	})
 	t.Cleanup(workspaces.Stop)
 	if _, err := components.AgentLoop.Project.Open(workspaces, residents); err == nil {
 		t.Fatal("opened sessions before feature binding")
@@ -174,7 +193,7 @@ func TestCompiledRuntimeBindings(t *testing.T) {
 		t.Fatal("opened project sessions twice")
 	}
 	services.Agent.Logins.Start(t.Context())
-	project := &projectServices{service: workspaces, sessions: sessions, sandboxes: residents}
+	project := &projectServices{service: workspaces, sessions: sessions, sandboxes: residents.Service}
 	checkPreviewBindings(t, core, project)
 	h := components.Http.Handlers
 	checkRouteBindings(t, components.Http.Routes, services)
@@ -196,7 +215,7 @@ func TestCompiledRuntimeBindings(t *testing.T) {
 	checkPageHarness(t, router, h)
 	checkWorkspaceChangeMount(t, router, services)
 	checkArtifactMount(t, components, router)
-	checkReferenceCatalog(t, components.Mcp.Host, router)
+	checkReferenceCatalog(t, core, project, router, starts)
 	if h.WebEnabled != plugintest.Selected("web") {
 		t.Fatalf("Web delivery enabled=%t", h.WebEnabled)
 	}
@@ -476,7 +495,7 @@ func checkArtifactMount(t *testing.T, components runtimePlugins, first http.Hand
 	}
 }
 
-func checkReferenceCatalog(t *testing.T, host *mcp.Host, router http.Handler) {
+func checkReferenceCatalog(t *testing.T, core *installationServices, project *projectServices, router http.Handler, starts <-chan runnerStart) {
 	t.Helper()
 	w := httptest.NewRecorder()
 	router.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/api/conversations/references/search?lane=github", nil))
@@ -488,7 +507,30 @@ func checkReferenceCatalog(t *testing.T, host *mcp.Host, router http.Handler) {
 	if (w.Code == http.StatusUnauthorized) != plugintest.Selected("reference/artifact") || (w.Code != http.StatusNotFound && w.Code != http.StatusUnauthorized) {
 		t.Fatalf("unexpected reference download status %d", w.Code)
 	}
-	status, raw := host.ServeRPC("catalog", "", []byte(`{"jsonrpc":"2.0","id":1,"method":"tools/list"}`))
+	tools := []string{"get_history"}
+	if plugintest.Selected("reference") {
+		tools = append(tools, "read_reference")
+	}
+	id := seedPlatformChats(t, core, project, tools, "catalog")[0]
+	receipt, err := project.sessions.QueueTurn(id, "alice", opsapi.TurnInput{ClientMessageID: "list", Text: "list tools"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	item := awaitRunnerStart(t, starts, receipt.UserMsgID)
+	list := []byte(`{"jsonrpc":"2.0","id":1,"method":"tools/list"}`)
+	host := core.Mcp.Host
+	if status, _ := host.ServeRPC(id, "", list); status != http.StatusUnauthorized {
+		t.Fatalf("anonymous tools/list: %d", status)
+	}
+	status, raw := host.ServeRPC(id, item.token, list)
+	close(item.complete)
+	sandboxtest.WaitFor(t, "catalog turn completion", func() bool { return project.sessions.ActiveCount() == 0 })
+	if denied, _ := host.ServeRPC(id, item.token, list); denied != http.StatusUnauthorized {
+		t.Fatalf("tools/list after completion: %d", denied)
+	}
+	if bytes.Contains(raw, []byte(item.token)) {
+		t.Fatal("credential in tools/list response")
+	}
 	var response struct {
 		Result struct {
 			Tools []struct{ Name, Description string }

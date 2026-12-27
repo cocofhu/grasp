@@ -1,6 +1,9 @@
 package gateway
 
-import "github.com/cocofhu/grasp/plugins/sandbox/gateway/confighome"
+import (
+	"github.com/cocofhu/grasp/plugins/agent/api/grants"
+	"github.com/cocofhu/grasp/plugins/sandbox/gateway/confighome"
+)
 
 // HomeBaseDir is the host base directory under which BuildConfigHome
 // materializes per-sandbox config-home trees. Empty = OS temp dir.
@@ -26,4 +29,9 @@ func BuildConfigHome(spec ConfigHomeSpec) (string, error) {
 // active tab visible in the sandbox browser.
 func FollowBrowserMCP(specs []MCPServerSpec) []MCPServerSpec {
 	return confighome.FollowBrowserMCP(specs)
+}
+
+// PlatformMCP returns the only Agent-facing transport for platform tools.
+func PlatformMCP() MCPServerSpec {
+	return MCPServerSpec{Name: grants.GraspToolMCP, Command: "grasp-runner", Args: []string{"mcp", "--stdio"}}
 }

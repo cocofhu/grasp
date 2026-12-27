@@ -25,6 +25,7 @@ import (
 )
 
 type sessionScope interface {
+	PlatformTools(*grants.AgentCapabilities) []map[string]any
 	SetActiveSession(sessionID string, capabilities *grants.AgentCapabilities)
 	ReleaseSession(sessionID, reason string)
 }

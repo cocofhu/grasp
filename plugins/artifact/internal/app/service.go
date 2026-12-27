@@ -9,19 +9,25 @@ import (
 	"gorm.io/gorm"
 
 	apperr "github.com/cocofhu/grasp/kernel/errors"
+	grantsapi "github.com/cocofhu/grasp/plugins/agent/api/grants"
 	artifactcodes "github.com/cocofhu/grasp/plugins/artifact/api/errcodes"
 	artifactschema "github.com/cocofhu/grasp/plugins/artifact/schema"
 	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/attachments"
 )
 
-func (s *ArtifactService) API(pins conversationapi.ArtifactPins) attachments.Service {
-	return serviceAdapter{store: s, pins: pins}
+type Permission interface {
+	RequireTool(context.Context, string, string, string) error
+}
+
+func (s *ArtifactService) API(pins conversationapi.ArtifactPins, permission Permission) attachments.Service {
+	return serviceAdapter{store: s, pins: pins, permission: permission}
 }
 
 type serviceAdapter struct {
-	store *ArtifactService
-	pins  conversationapi.ArtifactPins
+	permission Permission
+	store      *ArtifactService
+	pins       conversationapi.ArtifactPins
 }
 
 // PinArtifact opens only the requested revision, after checking the session
@@ -29,7 +35,7 @@ type serviceAdapter struct {
 func (s serviceAdapter) PinArtifact(ctx context.Context, sessionID, token string, ref attachments.FileRef) error {
 	chat, err := s.pins.ChatBinding(ctx, sessionID)
 	if err != nil || !chat.Running || chat.ID != sessionID || chat.UserID == "" ||
-		chat.ChatID == "" || token == "" || chat.ToolToken != token {
+		chat.ChatID == "" || token == "" || s.permission == nil || s.permission.RequireTool(ctx, sessionID, token, grantsapi.ToolPinArtifact) != nil {
 		return errors.New("session is not active")
 	}
 	owner, found, err := s.ArtifactSession(ctx, ref.ID)
@@ -46,6 +52,9 @@ func (s serviceAdapter) PinArtifact(ctx context.Context, sessionID, token string
 	defer func() { _ = file.Reader.Close() }()
 	if file.Artifact.ID != ref.ID || file.Artifact.SessionID != sessionID {
 		return attachments.ErrNotFound
+	}
+	if err := s.permission.RequireTool(ctx, sessionID, token, grantsapi.ToolPinArtifact); err != nil {
+		return err
 	}
 	if err := s.pins.SaveArtifactPin(ctx, chat, ref); err != nil {
 		return errors.New("cannot pin the artifact in the current conversation")

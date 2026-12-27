@@ -16,19 +16,19 @@ func (h *Host) runTool(ctx context.Context, sessionID, token, name string, args 
 	if !ok {
 		return "unknown tool: " + name, true
 	}
-	if !h.authorize(sessionID, token) || !h.ActiveCaps(sessionID).HasTool(name) {
+	p, reason := h.access(ctx, sessionID, token, true)
+	if reason != "" || !p.caps.HasTool(name) {
 		return i18n.Text(i18n.EN, mcpmsg.McpToolDenied, i18n.Args{"Tool": name}), true
 	}
 	if err := ctx.Err(); err != nil {
 		return err.Error(), true
 	}
-	// Grant lookup can outlive the session that presented this bearer.
-	// Use the same live scope for the final check and the invocation.
-	scope := h.resolveScope(sessionID)
-	if scope.check(token) != "" {
+	// Local namespaces resolve grants separately. The platform source
+	// already rechecks the operation after resolving live grants.
+	if !p.platform && h.resolveScope(sessionID).check(token) != "" {
 		return ErrUnauthorized.Error(), true
 	}
-	return tool.Call(ctx, toolapi.Invocation{SessionID: sessionID, Token: token, Restricted: scope.restricted, Arguments: args})
+	return tool.Call(p.ctx, toolapi.Invocation{SessionID: sessionID, Token: token, Restricted: p.restricted, Arguments: args})
 }
 
 func asString(v any) string {

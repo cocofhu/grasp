@@ -131,9 +131,7 @@ func (s streamChat) ChatWithTimeout(_ context.Context, _ uint, _ string, _ []blo
 func (streamChat) Cancel(uint) {}
 
 func TestConversationSavesTheWholeTimelineOfALongTurn(t *testing.T) {
-	acp, port := fakeACPServer(t)
-	defer acp.Close()
-	conversation, _, _, _ := newConversationFixture(t, port, 3)
+	conversation := turnFixture(t, 3, t.TempDir())
 	raw := longConversationTurn()
 	conversation.SetChatterForTest(streamChat{frames: raw})
 	view, err := startWithMessage(t, conversation, "go")
@@ -141,10 +139,27 @@ func TestConversationSavesTheWholeTimelineOfALongTurn(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _, _ = conversation.Close(context.Background(), view.ID, "alice") }()
+	// Each ACP frame commits separately. Require progress through the full
+	// stream, then measure reply persistence from the final published frame.
+	chat := conversation.lookup(view.ID)
+	if chat == nil {
+		t.Fatal("missing long-turn worker")
+	}
+	const batch = 1024
+	for start := 0; start < len(raw); start += batch {
+		target := min(start+batch, len(raw))
+		sandboxtest.WaitForWithin(t, fmt.Sprintf("publish frame %d", target), 30*time.Second, func() bool {
+			chat.mu.Lock()
+			defer chat.mu.Unlock()
+			return chat.acpPublished >= target
+		})
+	}
 	var reply conversationschema.ConversationMessage
-	// The fixture streams thousands of events under -race on shared CI runners.
 	sandboxtest.WaitForWithin(t, "assistant reply", 30*time.Second, func() bool {
-		msgs, _ := conversation.Messages(view.ID, "alice")
+		msgs, err := conversation.Messages(view.ID, "alice")
+		if err != nil {
+			t.Fatal(err)
+		}
 		for _, m := range msgs {
 			if m.Role == messageapi.ConversationMessageRoleAssistant {
 				reply = m

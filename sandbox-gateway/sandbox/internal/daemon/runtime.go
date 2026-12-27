@@ -48,6 +48,11 @@ func Run(api http.Handler, activity func() (bool, string)) error {
 
 func run(ctx context.Context, api http.Handler, agent link.Agent, endpoint string, activity func() (bool, string), root string) error {
 	dir, err := os.MkdirTemp(root, "grasp-")
+	// An unprivileged local Runner may not own /run. Keep the socket in
+	// a fresh 0700 directory, just like the private Chat Worker sockets.
+	if root == "/run" && os.Geteuid() != 0 && errors.Is(err, os.ErrPermission) {
+		dir, err = os.MkdirTemp("", "grasp-")
+	}
 	if err != nil {
 		return err
 	}

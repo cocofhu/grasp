@@ -15,7 +15,7 @@ import (
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 	"github.com/cocofhu/grasp/plugins/identity/accounts/authtest"
-	mcp "github.com/cocofhu/grasp/plugins/mcp/host"
+	"github.com/cocofhu/grasp/plugins/mcp/host/mcptest"
 	"github.com/cocofhu/grasp/plugins/sandbox/records/api/sandboxstate"
 	sandboxschema "github.com/cocofhu/grasp/plugins/sandbox/records/schema"
 )
@@ -55,7 +55,7 @@ func openCompiledToolTurn(t *testing.T, tools ...string) (*installationServices,
 	}
 	chat := conversationschema.Conversation{
 		ID: "session", UserID: sb.ProjectOwner, ProjectID: sb.ProjectID, SandboxID: sb.ID, AgentName: agent.Name,
-		Status: sessionstate.Running, ChatID: "chat", ToolToken: mcp.NewToken(),
+		Status: sessionstate.Running, ChatID: "chat",
 	}
 	if err := db.Create(&chat).Error; err != nil {
 		t.Fatal(err)
@@ -77,7 +77,7 @@ func TestCompiledArtifactDeliveryBeforePreview(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		status, response := core.Mcp.Host.ServeRPC(chat.ID, chat.ToolToken, raw)
+		status, response := core.Mcp.Host.ServeRPC(chat.ID, mcptest.Grant(core.Mcp.Host, chat.ID), raw)
 		var rpc struct {
 			Result struct {
 				Content []struct{ Text string }

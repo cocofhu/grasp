@@ -59,6 +59,8 @@ type conversationAgentCatalog interface {
 // Service runs one Agent and a FIFO of turns per session. A project
 // shares its sandbox across workspaces, each with its own repository selection.
 type Service struct {
+	platform            *turnqueue.PlatformAccess
+	requireTool         func(context.Context, string, string, string) error
 	checkMembership     func(context.Context, string) error
 	fileDeliveryReplies conversationapi.FileDeliveryReplies
 	projects            projectapi.Service
@@ -111,6 +113,14 @@ type conversationTurn = conversationops.Turn
 
 // Option supplies optional assembly inputs before any worker is started.
 type Option func(*Service)
+
+// WithPlatform binds dispatch and the provider's final permission check.
+func WithPlatform(access *turnqueue.PlatformAccess, require func(context.Context, string, string, string) error) Option {
+	return func(s *Service) {
+		s.platform = access
+		s.requireTool = require
+	}
+}
 
 func WithMembershipCheck(check func(context.Context, string) error) Option {
 	return func(s *Service) { s.checkMembership = check }

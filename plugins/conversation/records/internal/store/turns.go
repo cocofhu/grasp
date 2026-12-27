@@ -40,6 +40,22 @@ func (s *Records) WithTurnGuard(guard func(*gorm.DB, string, string, string) err
 	return s
 }
 
+// WithRetirement clears platform access in the transaction settling a turn.
+func (s *Records) WithRetirement(retire func(*gorm.DB, string, string) error) *Records {
+	s.retireTurn = retire
+	return s
+}
+
+func (s *Records) checkTerminal(tx *gorm.DB, id, turn, claim string) error {
+	if err := s.checkTurn(tx, id, turn, claim); err != nil {
+		return err
+	}
+	if s.retireTurn != nil {
+		return s.retireTurn(tx, id, turn)
+	}
+	return nil
+}
+
 func (s *Records) checkTurn(tx *gorm.DB, sessionID, turnID, claim string) error {
 	if s.turnGuard == nil {
 		return errors.New("turn owner unavailable")
@@ -228,7 +244,7 @@ func (s *Records) SaveTurnResult(sessionID, turnID string, started time.Time, ou
 		if err := lockTurnSession(tx, sessionID); err != nil {
 			return err
 		}
-		if err := s.checkTurn(tx, sessionID, turnID, out.Claim); err != nil {
+		if err := s.checkTerminal(tx, sessionID, turnID, out.Claim); err != nil {
 			return err
 		}
 		if settled, err := settleReply(tx, reply, out.Failed); err != nil || settled {

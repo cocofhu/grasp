@@ -41,7 +41,8 @@ type toolStream struct {
 // sessionless POST clients remain supported; initialize assigns a session ID
 // for clients that listen for tools/list_changed notifications.
 func (h *Host) ServeSessionHTTP(w http.ResponseWriter, r *http.Request, sessionID, token string) {
-	if reason := h.checkScope(sessionID, token); reason != "" {
+	permission, reason := h.access(r.Context(), sessionID, token, false)
+	if reason != "" {
 		log.Warn().Str("session_id", sessionID).Str("method", r.Method).Str("reason", reason).Msg("mcp http unauthorized")
 		http.Error(w, "unauthorized", http.StatusUnauthorized)
 		return
@@ -100,7 +101,13 @@ func (h *Host) ServeSessionHTTP(w http.ResponseWriter, r *http.Request, sessionI
 			http.Error(w, "Accept: text/event-stream required", http.StatusNotAcceptable)
 			return
 		}
-		h.serveToolStream(w, r, sessionID, sid)
+		h.serveToolStream(w, r, sessionID, sid, func() bool {
+			if !permission.platform {
+				return true
+			}
+			_, reason := h.access(r.Context(), sessionID, token, false)
+			return reason == ""
+		})
 	default:
 		w.Header().Set("Allow", "POST, GET, DELETE")
 		w.WriteHeader(http.StatusMethodNotAllowed)
@@ -250,18 +257,22 @@ func (h *Host) Stop() {
 	h.closeToolScopes()
 }
 
+func (s *toolStream) notify() {
+	select {
+	case s.wake <- struct{}{}:
+	default: // A queued invalidation already asks the client to read the latest list.
+	}
+}
+
 func (h *Host) notifyToolSessionsLocked(sessionID string) {
 	for _, session := range h.toolSessions[sessionID] {
 		if session.stream != nil {
-			select {
-			case session.stream.wake <- struct{}{}:
-			default: // A queued invalidation already asks the client to read the latest list.
-			}
+			session.stream.notify()
 		}
 	}
 }
 
-func (h *Host) serveToolStream(w http.ResponseWriter, r *http.Request, sessionID, sid string) {
+func (h *Host) serveToolStream(w http.ResponseWriter, r *http.Request, sessionID, sid string, authorized func() bool) {
 	stream := &toolStream{wake: make(chan struct{}, 1), done: make(chan struct{})}
 	h.mu.Lock()
 	session := h.toolSessions[sessionID][sid]
@@ -281,10 +292,7 @@ func (h *Host) serveToolStream(w http.ResponseWriter, r *http.Request, sessionID
 	h.mu.Unlock()
 	tools := h.toolGrants(sessionID)
 	if invalidate || !slices.Equal(initial, tools) {
-		select {
-		case stream.wake <- struct{}{}:
-		default:
-		}
+		stream.notify()
 	}
 	defer func() {
 		h.mu.Lock()
@@ -319,6 +327,9 @@ func (h *Host) serveToolStream(w http.ResponseWriter, r *http.Request, sessionID
 			// authoritative session so missed peer updates converge.
 		case <-heartbeat.C:
 			heartbeatTick = true
+		}
+		if authorized != nil && !authorized() {
+			return
 		}
 		gen := h.ToolsListGeneration(sessionID)
 		current := h.toolGrants(sessionID)

@@ -149,7 +149,7 @@ func TestPinArchivedVersionSurvivesMissingLiveFile(t *testing.T) {
 	ctx := t.Context()
 	const token = "active-token"
 	if err := db.Model(&conversationschema.Conversation{}).Where("id = ?", "chat").
-		Updates(conversationschema.Conversation{Status: sessionstate.Running, ChatID: "worker", ToolToken: token}).Error; err != nil {
+		Updates(conversationschema.Conversation{Status: sessionstate.Running, ChatID: "worker"}).Error; err != nil {
 		t.Fatal(err)
 	}
 	service := artifacttest.New(t, db, 0).API()
@@ -167,7 +167,7 @@ func TestPinArchivedVersionSurvivesMissingLiveFile(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := db.Model(&conversationschema.Conversation{}).Where("id = ?", "chat").Update("tool_token", "rotated").Error; err != nil {
+	if err := db.Model(&conversationschema.Conversation{}).Where("id = ?", "chat").Update("chat_id", "replacement-worker").Error; err != nil {
 		t.Fatal(err)
 	}
 	if err := sessions.SaveArtifactPin(ctx, binding, attachments.FileRef{ID: "other"}); err == nil {

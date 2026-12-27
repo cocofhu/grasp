@@ -32,7 +32,7 @@ func TestTurnBindsOuterOperationBeforeProxy(t *testing.T) {
 			defer func() { _ = runner.Close() }()
 			r.turn(t.Context(), op, runner)
 		}()
-		req, err := http.NewRequest(http.MethodGet, "http://test"+tc.path+"?operation="+tc.op, nil)
+		req, err := http.NewRequest(http.MethodGet, "http://test"+tc.path+"?epoch=1&operation="+tc.op, nil)
 		if err != nil {
 			t.Fatal(err)
 		}

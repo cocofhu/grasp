@@ -101,11 +101,24 @@ func (p *PendingStore) transitionExecution(tx *gorm.DB, key string, before []tur
 	if err := p.checkTransition(row, prev, next, now, revoke); err != nil {
 		return 0, err
 	}
+	if row.PlatformBinding != nil && next != "" && row.TurnID == turn && !platformCheckpoint(after[0].Payload, row.PlatformBinding.Target.WorkerGeneration) {
+		if err := revokePlatform(tx, key, turn); err != nil {
+			return 0, err
+		}
+		row.PlatformDigest = nil
+		row.PlatformExpiresAt = 0
+	}
 	if prev == next {
 		if row.TurnID != turn {
 			return 0, ErrQueueReplaced
 		}
 		return row.Epoch, nil
+	}
+	if row.TurnID != turn && row.PlatformBinding != nil {
+		if err := execution(tx, key).Updates(map[string]any{"platform_digest": nil, "platform_expires_at": 0, "platform_binding": nil}).Error; err != nil {
+			return 0, err
+		}
+		row.PlatformGrant = turnqueueschema.PlatformGrant{}
 	}
 	if next == "" {
 		return 0, execution(tx, key).Updates(map[string]any{"claim": nil, "turn_id": "", "expires_at": 0}).Error
@@ -167,7 +180,10 @@ func (p *PendingStore) renew(ctx context.Context, key, claim string, epoch int64
 
 func renewLease(db *gorm.DB, key, claim string, epoch int64) error {
 	result := execution(db, key).Where("claim = ? AND epoch = ? AND expires_at > "+clockMillis(db), claim, epoch).
-		UpdateColumn("expires_at", gorm.Expr(clockMillis(db)+" + ?", leaseDuration.Milliseconds()))
+		UpdateColumns(map[string]any{
+			"expires_at":          gorm.Expr(clockMillis(db)+" + ?", leaseDuration.Milliseconds()),
+			"platform_expires_at": gorm.Expr("CASE WHEN platform_digest IS NOT NULL AND platform_expires_at > "+clockMillis(db)+" THEN "+clockMillis(db)+" + ? ELSE platform_expires_at END", platformLifetime.Milliseconds()),
+		})
 	if result.Error != nil {
 		return result.Error
 	}
