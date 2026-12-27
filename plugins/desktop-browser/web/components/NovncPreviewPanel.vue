@@ -483,6 +483,7 @@ function runAutoReconnect() {
 /** Live session ended: show a localized reason and retry when the policy allows. */
 function onConnectionLost(reason: string) {
   if (disposed) return
+  audio.bind()
   clearConnectTimer()
   clearPreviewWarnTimer()
   status.value = 'closed'
@@ -634,6 +635,7 @@ watch(
 )
 
 function fail(m: string) {
+  audio.bind()
   clearConnectTimer()
   clearPreviewWarnTimer()
   status.value = 'error'
@@ -642,6 +644,7 @@ function fail(m: string) {
 }
 
 function teardown() {
+  audio.bind()
   disposed = true
   rfbConnected.value = false
   clipboardAllowed.value = true
@@ -681,6 +684,7 @@ function handleCtrlText(data: string) {
   }
   switch (msg.type) {
     case 'ready':
+      audio.bind(typeof msg.viewer === 'string' ? msg.viewer : '')
       clearConnectTimer()
       clearPreviewWarnTimer()
       clipboardAllowed.value = msg.clipboard !== false
@@ -860,7 +864,8 @@ function connect() {
 
   // Demux: text JSON → Vue control; binary → noVNC RFB (same physical WebSocket).
   try {
-    rfb = new RFB(host, channel)
+    const current = new RFB(host, channel)
+    rfb = current
     rfb.scaleViewport = true
     rfb.resizeSession = false
     rfb.viewOnly = !inputEnabled.value
@@ -871,6 +876,7 @@ function connect() {
     rfb.background = desktopShell.value ? 'transparent' : SCREEN_BACKGROUND
 
     rfb.addEventListener('connect', () => {
+      if (disposed || rfb !== current) return
       rfbConnected.value = true
       clearConnectTimer()
       if (status.value === 'connecting') status.value = 'live'
@@ -880,12 +886,14 @@ function connect() {
       restoreViewport('connected')
     })
     rfb.addEventListener('disconnect', () => {
+      if (disposed || rfb !== current) return
       rfbConnected.value = false
       if (disposed || status.value === 'error' || status.value === 'closed') return
       if (status.value === 'live') onConnectionLost('disconnect')
       else status.value = 'closed'
     })
     rfb.addEventListener('securityfailure', () => {
+      if (disposed || rfb !== current) return
       fail(
         consoleMode.value
           ? t('pages.sandboxConsole.novncUnavailable')

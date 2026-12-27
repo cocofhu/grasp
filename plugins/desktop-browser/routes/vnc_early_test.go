@@ -31,7 +31,7 @@ func TestSandboxVNCRecycledAndBadHost(t *testing.T) {
 	skills := agentcatalogtest.New(t.TempDir())
 	hostMCP := mcptest.NewHost()
 	sbx := resident.New(sandboxtest.ResidentStores(db), mgr, skills, hostMCP, resident.Options{Max: 2, IdleTTL: time.Minute}, ledgertest.Writer(db))
-	bsvc := browser.New(&nopSandboxExec{}, browser.Config{})
+	bsvc := browser.New(nil, browser.Config{})
 	h := newHandlers(&httpapi.Handlers{Sbx: sbx}, bsvc)
 	r := gin.New()
 	r.Use(desktopViewerSession("alice"))

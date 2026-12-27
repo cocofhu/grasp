@@ -48,6 +48,7 @@ type record struct {
 	workspace string
 	ticket    string
 	ssh       string
+	desktop   string
 }
 
 // FakeGateway is an httptest-backed stand-in for the sandbox-gateway. Zero
@@ -113,7 +114,7 @@ func Client(url, key string) *gateway.GatewayClient {
 type fixtureServices struct{ owner *FakeGateway }
 
 func (f *fixtureServices) OpenStream(ctx context.Context, native, binding string, target link.Target) (net.Conn, error) {
-	if f.owner == nil || target != (link.Target{Service: link.SSH}) || binding != "launch-"+native {
+	if f.owner == nil || (target != (link.Target{Service: link.SSH}) && target != (link.Target{Service: link.Desktop})) || binding != "launch-"+native {
 		return nil, link.ErrService
 	}
 	f.owner.mu.Lock()
@@ -121,6 +122,9 @@ func (f *fixtureServices) OpenStream(ctx context.Context, native, binding string
 	var addr string
 	if rec != nil && rec.status == runningStatus {
 		addr = rec.ssh
+		if target.Service == link.Desktop {
+			addr = rec.desktop
+		}
 	}
 	f.owner.mu.Unlock()
 	if addr == "" {
@@ -147,6 +151,13 @@ func (f *fixtureServices) Application(ctx context.Context, sb *gateway.GWSandbox
 	}
 	return "127.0.0.1:" + strconv.Itoa(port), nil
 
+}
+
+// SetDesktop binds the test Runtime's named desktop service.
+func (fg *FakeGateway) SetDesktop(id, addr string) {
+	fg.mu.Lock()
+	defer fg.mu.Unlock()
+	fg.recs[nativeID(id)].desktop = addr
 }
 
 // LocalID is the sandbox identifier stored by Grasp for a test gateway record.

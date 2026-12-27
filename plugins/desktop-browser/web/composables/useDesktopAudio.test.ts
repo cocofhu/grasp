@@ -4,7 +4,7 @@ import { defineComponent, h, nextTick, ref } from 'vue'
 import { mount } from '@vue/test-utils'
 
 vi.mock('../client', () => ({
-  api: { sandboxAudioWsUrl: (id: number) => `ws://host/sandbox-audio/${id}/ws` },
+  api: { sandboxAudioWsUrl: (id: number, viewer: string) => `ws://host/sandbox-audio/${id}/ws?viewer=${viewer}` },
 }))
 
 import { useDesktopAudio } from './useDesktopAudio'
@@ -46,9 +46,13 @@ function harness(initial: number | undefined) {
 describe('useDesktopAudio', () => {
   it('toggles sound for the sandbox and stops on change and unmount', async () => {
     const { w, id, sockets, audio } = harness(3)
+    expect(audio().available.value).toBe(false)
+    audio().toggle()
+    expect(sockets).toHaveLength(0)
+    audio().bind('screen-3')
     expect(audio().available.value).toBe(true)
     audio().toggle()
-    expect(sockets[0]!.url).toBe('ws://host/sandbox-audio/3/ws')
+    expect(sockets[0]!.url).toBe('ws://host/sandbox-audio/3/ws?viewer=screen-3')
     expect(audio().state.value).toBe('connecting')
     sockets[0]!.onopen?.()
     expect(audio().state.value).toBe('on')
@@ -67,7 +71,10 @@ describe('useDesktopAudio', () => {
     expect(sockets[2]!.closed).toBe(true)
     expect(audio().state.value).toBe('off')
 
+    expect(audio().available.value).toBe(false)
+    audio().bind('screen-4')
     audio().toggle()
+    expect(sockets[3]!.url).toContain('viewer=screen-4')
     w.unmount()
     expect(sockets[3]!.closed).toBe(true)
   })

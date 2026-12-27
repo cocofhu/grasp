@@ -96,7 +96,8 @@ func (h *handlers) resolveDesktopSandbox(ctx context.Context, sandboxName string
 // sandbox's in-container websockify, handling JSON control messages
 // (Pick/navigate) over CDP on the same Chromium. All viewers share the Agent's screen.
 // Attaching never navigates it.
-func (h *handlers) serveDesktopVNC(c *gin.Context, desktop *browser.Service, sandboxName, sandboxIP string, opts desktopVNCOptions) {
+func (h *handlers) serveDesktopVNC(c *gin.Context, desktop *browser.Service, viewer browser.Viewer, sandboxIP string, opts desktopVNCOptions) {
+	sandboxName := viewer.Name
 	conn, err := upgrader.Upgrade(c.Writer, c.Request, nil)
 	if err != nil {
 		log.Debug().Str("sandbox", sandboxName).Err(err).Msg("desktop vnc websocket upgrade failed")
@@ -107,7 +108,6 @@ func (h *handlers) serveDesktopVNC(c *gin.Context, desktop *browser.Service, san
 		conn.SetReadLimit(6*vncClipboardMaxBytes + 1024)
 	}
 	ctx := c.Request.Context()
-	clipboard := newVncClipboardObservation(ctx, opts.clipboardState)
 
 	// gorilla/websocket does not support concurrent writes; the RFB passthrough
 	// loop, pushJSON, and OnPick may all write to conn.
@@ -115,11 +115,13 @@ func (h *handlers) serveDesktopVNC(c *gin.Context, desktop *browser.Service, san
 	writeJSON := func(v any) error {
 		wmu.Lock()
 		defer wmu.Unlock()
+		_ = conn.SetWriteDeadline(time.Now().Add(5 * time.Second))
 		return conn.WriteJSON(v)
 	}
 	writeMsg := func(msgType int, data []byte) error {
 		wmu.Lock()
 		defer wmu.Unlock()
+		_ = conn.SetWriteDeadline(time.Now().Add(10 * time.Second))
 		return conn.WriteMessage(msgType, data)
 	}
 	pushJSON := func(v any) {
@@ -140,20 +142,14 @@ func (h *handlers) serveDesktopVNC(c *gin.Context, desktop *browser.Service, san
 	}
 	defer sess.Close()
 
-	vncURL, err := sess.VNCWebSocketURL()
-	if err != nil {
-		reportUnavailable(err)
-		return
-	}
-	upstream, _, err := websocket.DefaultDialer.Dial(vncURL, nil)
+	upstream, err := sess.OpenScreen(openCtx, viewer)
 	if err != nil {
 		reportUnavailable(err)
 		return
 	}
 	defer func() { _ = upstream.Close() }()
-
-	done := make(chan struct{})
-	defer close(done)
+	h.Sbx.TouchActivity(viewer.SandboxID)
+	clipboard := newVncClipboardObservation(ctx, opts.clipboardState)
 
 	sess.Page().OnPick(func(p browser.Pick) {
 		pushJSON(gin.H{"type": "picked", "pick": p})
@@ -167,20 +163,12 @@ func (h *handlers) serveDesktopVNC(c *gin.Context, desktop *browser.Service, san
 		pushJSON(gin.H{"type": "describe-failed"})
 	})
 
-	pushJSON(gin.H{
-		"type": "ready", "url": vncReadyURL(ctx, sess.Page(), navigateURL),
+	if err := writeJSON(gin.H{
+		"type": "ready", "viewer": sess.ID, "url": vncReadyURL(ctx, sess.Page(), navigateURL),
 		"clipboard": opts.setClipboard != nil, "clipboardState": opts.clipboardState != nil,
-	})
-
-	go func() {
-		select {
-		case <-sess.Done():
-			pushJSON(gin.H{"type": "closed", "reason": sess.Reason()})
-			time.Sleep(50 * time.Millisecond)
-			_ = conn.Close()
-		case <-done:
-		}
-	}()
+	}); err != nil {
+		return
+	}
 
 	// Client → upstream: keep clipboard writes and keyboard events in order.
 	go h.forwardDesktopInput(conn, upstream, sess, opts, clipboard, pushJSON)
@@ -189,6 +177,14 @@ func (h *handlers) serveDesktopVNC(c *gin.Context, desktop *browser.Service, san
 	for {
 		msgType, data, err := upstream.ReadMessage()
 		if err != nil {
+			reason := "gateway"
+			select {
+			case <-sess.Done():
+				reason = sess.Reason()
+			default:
+			}
+			sess.Close()
+			pushJSON(gin.H{"type": "closed", "reason": reason})
 			return
 		}
 		if err := writeMsg(msgType, data); err != nil {

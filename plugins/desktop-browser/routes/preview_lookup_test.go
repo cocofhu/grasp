@@ -55,7 +55,7 @@ func TestSandboxVNCDisabledPaths(t *testing.T) {
 		t.Fatalf("got %d %s", w.Code, w.Body.String())
 	}
 
-	bsvc := browser.New(&nopSandboxExec{}, browser.Config{})
+	bsvc := browser.New(nil, browser.Config{})
 	h.Browser = func() *browser.Service { return bsvc }
 	w = httptest.NewRecorder()
 	r.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/ws/sandboxes/abc/vnc", nil))
@@ -70,7 +70,7 @@ func TestSandboxVNCDisabledPaths(t *testing.T) {
 	}
 
 	// Sbx nil
-	h2 := newHandlers(&httpapi.Handlers{}, browser.New(&nopSandboxExec{}, browser.Config{}))
+	h2 := newHandlers(&httpapi.Handlers{}, browser.New(nil, browser.Config{}))
 	r2 := gin.New()
 	r2.GET("/ws/sandboxes/:sandboxId/vnc", h2.SandboxVNC)
 	w = httptest.NewRecorder()
@@ -78,18 +78,4 @@ func TestSandboxVNCDisabledPaths(t *testing.T) {
 	if w.Code != http.StatusServiceUnavailable {
 		t.Fatalf("nil sbx: %d", w.Code)
 	}
-}
-
-type nopSandboxExec struct{}
-
-func (nopSandboxExec) SessionHost(context.Context, string) (string, error) {
-	return "", browser.ErrInternalEndpointMissing
-}
-
-func (nopSandboxExec) Exec(context.Context, string, time.Duration, ...string) (string, error) {
-	return "", nil
-}
-
-func (nopSandboxExec) EndpointAddr(context.Context, string, string) (string, error) {
-	return "", browser.ErrInternalEndpointMissing
 }

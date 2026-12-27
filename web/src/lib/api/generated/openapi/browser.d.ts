@@ -15,7 +15,7 @@ export interface paths {
         };
         /**
          * Open a WebSocket for sandbox desktop audio
-         * @description Streams raw PCM from a running desktop.
+         * @description Streams raw PCM for the authenticated live screen. Closing the screen ends sound.
          */
         get: operations["connectSandboxAudio"];
         put?: never;
@@ -35,7 +35,7 @@ export interface paths {
         };
         /**
          * Open a WebSocket for sandbox desktop video and control
-         * @description Streams the existing RFB desktop and JSON controls. A saved sandbox may be resumed.
+         * @description Streams RFB and JSON controls for a running sandbox. The ready frame supplies the viewer handle for sound. A reconnect cannot start a stopped sandbox.
          */
         get: operations["connectSandboxVNC"];
         put?: never;
@@ -102,7 +102,10 @@ export interface paths {
 export interface operations {
     connectSandboxAudio: {
         parameters: {
-            query?: never;
+            query: {
+                /** @description Viewer ID from the current VNC ready frame */
+                viewer: string;
+            };
             header?: never;
             path: {
                 sandboxId: string;

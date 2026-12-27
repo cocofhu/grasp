@@ -89,7 +89,7 @@ func TestRuntimeHTTPWebSocketCDPAndPreview(t *testing.T) {
 			sb := runtimeSandbox(t, ctx, g)
 			client := &http.Client{Timeout: 5 * time.Second}
 			defer client.CloseIdleConnections()
-			checkRuntimeHTTPAndWS(t, ctx, sb, client)
+			checkRuntimeHTTPAndWS(t, ctx, g, sb, client)
 			checkRuntimeCDP(t, ctx, sb)
 			checkRuntimePreview(t, ctx, g, client, channels, keyLeaked)
 		})
@@ -153,17 +153,31 @@ func runtimeSandbox(t *testing.T, ctx context.Context, g *GatewayClient) *GWSand
 	return sb
 }
 
-func checkRuntimeHTTPAndWS(t *testing.T, ctx context.Context, sb *GWSandbox, httpClient *http.Client) {
+func checkRuntimeHTTPAndWS(t *testing.T, ctx context.Context, g *GatewayClient, sb *GWSandbox, httpClient *http.Client) {
 	t.Helper()
 	payload := bytes.Repeat([]byte{0, 1, 2, 255}, 40_000)
-	for _, key := range []string{"session", "ide", "novnc"} {
+	if sb.Endpoint("novnc") != "" {
+		t.Fatal("unexpected desktop listener")
+	}
+	for _, key := range []string{"session", "ide", "desktop"} {
 		addr := sb.Endpoint(key)
-		if !strings.HasPrefix(addr, "127.0.0.1:") || addr == "192.0.2.200:40000" {
+		dialer := websocket.DefaultDialer
+		client := httpClient
+		if key == "desktop" {
+			addr = "desktop.invalid"
+			dial := func(ctx context.Context, _, _ string) (net.Conn, error) {
+				return (&Manager{gw: g}).OpenDesktop(ctx, sb.ID, sb.RuntimeBinding)
+			}
+			tr := &http.Transport{DialContext: dial}
+			defer tr.CloseIdleConnections()
+			client = &http.Client{Transport: tr, Timeout: 5 * time.Second}
+			dialer = &websocket.Dialer{NetDialContext: dial}
+		} else if !strings.HasPrefix(addr, "127.0.0.1:") || addr == "192.0.2.200:40000" {
 			t.Fatalf("not adapted: %s", addr)
 		}
 		req, _ := http.NewRequestWithContext(ctx, http.MethodPost, "http://"+addr+"/api/events", bytes.NewReader(payload))
 		req.Header.Set("Cookie", "agentchat_session=retained")
-		resp, err := httpClient.Do(req)
+		resp, err := client.Do(req)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -176,7 +190,7 @@ func checkRuntimeHTTPAndWS(t *testing.T, ctx context.Context, sb *GWSandbox, htt
 		if key == "session" {
 			wsPath = "/ws"
 		}
-		ws, upgrade, err := websocket.DefaultDialer.DialContext(ctx, "ws://"+addr+wsPath, nil)
+		ws, upgrade, err := dialer.DialContext(ctx, "ws://"+addr+wsPath, nil)
 		if err != nil {
 			t.Fatal(err)
 		}

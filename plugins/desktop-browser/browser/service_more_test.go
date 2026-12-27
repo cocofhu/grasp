@@ -46,7 +46,7 @@ func TestEnsureSandboxVNCAlreadyReady(t *testing.T) {
 func TestEnsureSandboxVNCStartsThenReady(t *testing.T) {
 	s, d, _ := newFakeService(Config{})
 	calls := 0
-	s.readyProbe = func(context.Context, string, string) bool {
+	s.readyProbe = func(context.Context, desktopLaunch) bool {
 		calls++
 		return calls >= 2
 	}
@@ -64,7 +64,7 @@ func TestEnsureSandboxVNCStartsThenReady(t *testing.T) {
 
 func TestEnsureSandboxVNCTimeout(t *testing.T) {
 	s, _, _ := newFakeService(Config{})
-	s.readyProbe = func(context.Context, string, string) bool { return false }
+	s.readyProbe = func(context.Context, desktopLaunch) bool { return false }
 	ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
 	defer cancel()
 	err := s.EnsureSandboxVNC(ctx, "sb", "10.0.0.1")
@@ -92,7 +92,7 @@ func TestProbeVNCReadyAgainstLocalServer(t *testing.T) {
 
 	s, _, _ := newFakeService(Config{})
 	addr := cdp.Listener.Addr().String()
-	if s.probeVNCReady(t.Context(), addr, addr) {
+	if s.probeVNCReady(t.Context(), desktopLaunch{name: "sb", cdp: addr, binding: "test"}) {
 		t.Fatal("a version response without a debugger websocket passed the probe")
 	}
 
@@ -111,10 +111,10 @@ func TestOpenInSandboxMissingArgs(t *testing.T) {
 func TestSetReadyProbeOverride(t *testing.T) {
 	s, d, _ := newFakeService(Config{})
 	called := 0
-	s.SetReadyProbe(func(context.Context, string, string) bool {
+	s.readyProbe = func(context.Context, desktopLaunch) bool {
 		called++
 		return true
-	})
+	}
 	if err := s.EnsureSandboxVNC(context.Background(), "sb", "10.0.0.1"); err != nil {
 		t.Fatal(err)
 	}
@@ -127,5 +127,5 @@ func TestSetReadyProbeOverride(t *testing.T) {
 	if n != 0 {
 		t.Fatalf("ready should skip exec, got %d", n)
 	}
-	s.SetReadyProbe(nil) // restore default
+	s.readyProbe = s.probeVNCReady // restore default
 }

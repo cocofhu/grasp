@@ -1,11 +1,12 @@
 // Package browser implements the server-side VNC preview: each preview-capable
 // sandbox runs Xvfb+Chromium+x11vnc+websockify in-process; the platform dials
-// the gateway's named CDP and websockify endpoints. Pick/navigate use CDP;
+// the gateway's CDP adapter and named Desktop service. Pick/navigate use CDP;
 // the desktop is streamed to the UI via noVNC.
 package browser
 
 import (
 	"context"
+	"net"
 	"time"
 )
 
@@ -107,8 +108,9 @@ type Page interface {
 // Sandbox starts the desktop stack and resolves its named internal endpoints.
 type Sandbox interface {
 	SessionHost(ctx context.Context, name string) (string, error)
-	Exec(ctx context.Context, name string, timeout time.Duration, cmd ...string) (string, error)
-	EndpointAddr(ctx context.Context, name, key string) (string, error)
+	Desktop(ctx context.Context, name string) (cdp, binding string, err error)
+	OpenDesktop(ctx context.Context, name, binding string) (net.Conn, error)
+	StartDesktop(ctx context.Context, name, binding string) error
 }
 
 // engineDialer connects to a Chromium container's CDP endpoint and returns an

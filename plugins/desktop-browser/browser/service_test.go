@@ -3,6 +3,7 @@ package browser
 import (
 	"context"
 	"errors"
+	"net"
 	"sync"
 	"testing"
 	"time"
@@ -72,7 +73,7 @@ func (e *fakeEngine) OpenDesktop(_ context.Context, url string) (Page, error) {
 }
 func (e *fakeEngine) Close() error { e.closes++; return nil }
 
-// fakeSandbox records VNC startup and advertises two internal endpoints.
+// fakeSandbox records VNC startup and provides a launch-scoped stream.
 type fakeSandbox struct {
 	mu      sync.Mutex
 	execs   []string
@@ -83,15 +84,21 @@ func (*fakeSandbox) SessionHost(context.Context, string) (string, error) {
 	return "10.0.0.9", nil
 }
 
-func (*fakeSandbox) EndpointAddr(_ context.Context, _, key string) (string, error) {
-	return map[string]string{"cdp": "127.0.0.1:19222", "novnc": "127.0.0.1:16080"}[key], nil
+func (*fakeSandbox) Desktop(context.Context, string) (string, string, error) {
+	return "127.0.0.1:19222", "launch-a", nil
 }
 
-func (d *fakeSandbox) Exec(_ context.Context, name string, _ time.Duration, _ ...string) (string, error) {
+func (*fakeSandbox) OpenDesktop(context.Context, string, string) (net.Conn, error) {
+	a, b := net.Pipe()
+	_ = b.Close()
+	return a, nil
+}
+
+func (d *fakeSandbox) StartDesktop(_ context.Context, name, _ string) error {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	d.execs = append(d.execs, name)
-	return "", d.execErr
+	return d.execErr
 }
 
 func newFakeService(cfg Config) (*Service, *fakeSandbox, *clock) {
@@ -99,7 +106,7 @@ func newFakeService(cfg Config) (*Service, *fakeSandbox, *clock) {
 	s := New(d, cfg)
 	c := &clock{t: time.Unix(1_700_000_000, 0)}
 	s.reg.now = c.now
-	s.readyProbe = func(context.Context, string, string) bool { return true }
+	s.readyProbe = func(context.Context, desktopLaunch) bool { return true }
 	s.dial = func(_ context.Context, _ string) (Engine, error) {
 		return &fakeEngine{name: "sandbox"}, nil
 	}
@@ -117,12 +124,8 @@ func TestOpenInSandboxAttachesWithoutPool(t *testing.T) {
 	if sess.container != "grasp-sb-preview" {
 		t.Fatalf("container = %q", sess.container)
 	}
-	vnc, err := sess.VNCWebSocketURL()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if vnc != "ws://127.0.0.1:16080" {
-		t.Fatalf("vnc url = %q", vnc)
+	if sess.launch != (desktopLaunch{name: "grasp-sb-preview", cdp: "127.0.0.1:19222", binding: "launch-a"}) {
+		t.Fatalf("unexpected desktop %+v", sess.launch)
 	}
 	// Stop only disconnects; the sandbox lifecycle is not our concern.
 	s.Stop()
@@ -179,7 +182,7 @@ func TestOpenInSandboxRedialsEngineOnNewTabFailure(t *testing.T) {
 
 func TestOpenInSandboxRespectsCanceledContext(t *testing.T) {
 	s, _, _ := newFakeService(Config{MaxTabs: 4, MaxTabsPerContainer: 1})
-	s.readyProbe = func(ctx context.Context, _, _ string) bool {
+	s.readyProbe = func(ctx context.Context, _ desktopLaunch) bool {
 		<-ctx.Done()
 		return false
 	}

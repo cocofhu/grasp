@@ -47,6 +47,7 @@
         "reconnect": "Reconnect",
         "reconnectingAttempt": "Reconnecting (attempt {n}/{max})",
         "closedReason": {
+          "gateway": "Desktop disconnected. Reconnect to resume viewing.",
           "idle": "Disconnected after a period of inactivity",
           "desktop-closed": "The sandbox desktop was closed",
           "superseded": "Opened in another window; not reconnecting here",

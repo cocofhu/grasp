@@ -1,6 +1,7 @@
 package routes
 
 import (
+	"errors"
 	"net/http"
 	"time"
 
@@ -11,20 +12,21 @@ import (
 	"github.com/cocofhu/grasp/plugins/desktop-browser/browser"
 )
 
-var audioDialer = &websocket.Dialer{HandshakeTimeout: 5 * time.Second}
-
 // serveDesktopAudio relays the sandbox's PCM frames (vnc-ws /audio) to the
 // viewer. The upstream is dialed before upgrading so an image without sound
 // answers with a plain error instead of an empty stream.
-func serveDesktopAudio(c *gin.Context, desktop *browser.Service, upstreamURL string) {
-	upstream, _, err := audioDialer.DialContext(c.Request.Context(), upstreamURL, nil)
+func serveDesktopAudio(c *gin.Context, open func() (*websocket.Conn, error)) {
+	upstream, err := open()
+	if errors.Is(err, browser.ErrViewerClosed) {
+		c.String(http.StatusGone, "desktop viewer unavailable")
+		return
+	}
 	if err != nil {
 		c.String(http.StatusServiceUnavailable, "desktop audio unavailable")
 		return
 	}
 	defer func() { _ = upstream.Close() }()
-	detach := desktop.OnStop(func() { _ = upstream.Close() })
-	defer detach()
+
 	conn, err := upgrader.Upgrade(c.Writer, c.Request, nil)
 	if err != nil {
 		log.Debug().Err(err).Msg("desktop audio websocket upgrade failed")
@@ -48,6 +50,7 @@ func serveDesktopAudio(c *gin.Context, desktop *browser.Service, upstreamURL str
 		if msgType != websocket.BinaryMessage {
 			continue
 		}
+		_ = conn.SetWriteDeadline(time.Now().Add(5 * time.Second))
 		if err := conn.WriteMessage(websocket.BinaryMessage, data); err != nil {
 			return
 		}

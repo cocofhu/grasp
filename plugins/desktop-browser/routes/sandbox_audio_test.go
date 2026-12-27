@@ -33,7 +33,7 @@ func TestSandboxAudioEarlyFailures(t *testing.T) {
 	skills := agentcatalogtest.New(t.TempDir())
 	hostMCP := mcptest.NewHost()
 	sbx := resident.New(sandboxtest.ResidentStores(db), mgr, skills, hostMCP, resident.Options{Max: 2, IdleTTL: time.Minute}, ledgertest.Writer(db))
-	bsvc := browser.New(&nopSandboxExec{}, browser.Config{})
+	bsvc := browser.New(nil, browser.Config{})
 
 	r := gin.New()
 	r.Use(desktopViewerSession("alice"))
@@ -87,10 +87,14 @@ func TestServeDesktopAudioRelaysBinary(t *testing.T) {
 	upURL := "ws" + strings.TrimPrefix(up.URL, "http")
 
 	r := gin.New()
-	desktop := browser.New(&nopSandboxExec{}, browser.Config{})
-	defer desktop.Stop()
-	r.GET("/ok", func(c *gin.Context) { serveDesktopAudio(c, desktop, upURL+"/audio") })
-	r.GET("/down", func(c *gin.Context) { serveDesktopAudio(c, desktop, upURL+"/nope") })
+	open := func(path string) func() (*websocket.Conn, error) {
+		return func() (*websocket.Conn, error) {
+			conn, _, err := websocket.DefaultDialer.DialContext(t.Context(), upURL+path, nil)
+			return conn, err
+		}
+	}
+	r.GET("/ok", func(c *gin.Context) { serveDesktopAudio(c, open("/audio")) })
+	r.GET("/down", func(c *gin.Context) { serveDesktopAudio(c, open("/nope")) })
 	srv := httptest.NewServer(r)
 	defer srv.Close()
 	base := "ws" + strings.TrimPrefix(srv.URL, "http")

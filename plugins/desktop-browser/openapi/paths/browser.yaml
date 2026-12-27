@@ -4,7 +4,7 @@
     operationId: connectSandboxVNC
     tags: [browser]
     summary: Open a WebSocket for sandbox desktop video and control
-    description: Streams the existing RFB desktop and JSON controls. A saved sandbox may be resumed.
+    description: Streams RFB and JSON controls for a running sandbox. The ready frame supplies the viewer handle for sound. A reconnect cannot start a stopped sandbox.
     security: [{InstallationSession: []}]
     parameters:
       - {name: sandboxId, in: path, required: true, schema: {type: string}}
@@ -25,10 +25,11 @@
     operationId: connectSandboxAudio
     tags: [browser]
     summary: Open a WebSocket for sandbox desktop audio
-    description: Streams raw PCM from a running desktop.
+    description: Streams raw PCM for the authenticated live screen. Closing the screen ends sound.
     security: [{InstallationSession: []}]
     parameters:
       - {name: sandboxId, in: path, required: true, schema: {type: string}}
+      - {name: viewer, in: query, required: true, description: Viewer ID from the current VNC ready frame, schema: {type: string, format: uuid}}
     responses:
       '101':
         description: The desktop WebSocket was negotiated.

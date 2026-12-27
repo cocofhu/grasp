@@ -25,7 +25,7 @@ class MockWebSocket {
       if (MockWebSocket.holdServer) return
       const frame = MockWebSocket.failWith
         ? { type: 'error', message: MockWebSocket.failWith }
-        : { type: 'ready', url: MockWebSocket.readyUrl }
+        : { type: 'ready', url: MockWebSocket.readyUrl, viewer: 'test-view' }
       this.onmessage?.({ data: JSON.stringify(frame) })
     })
   }
@@ -375,7 +375,7 @@ describe('NovncPreviewPanel', () => {
       expect(btn.attributes('aria-pressed')).toBe('false')
       const before = MockWebSocket.instances.length
       await btn.trigger('click')
-      expect(apiMocks.sandboxAudioWsUrl).toHaveBeenCalledWith(1)
+      expect(apiMocks.sandboxAudioWsUrl).toHaveBeenCalledWith(1, 'test-view')
       expect(MockWebSocket.instances.length).toBe(before + 1)
       expect(wrapper.get('[data-testid="novnc-audio-toggle"]').attributes('aria-pressed')).toBe('true')
       expect(wrapper.find('[data-testid="novnc-audio-toggle"] svg[data-icon="volume"]').exists()).toBe(true)
@@ -1269,6 +1269,31 @@ describe('NovncPreviewPanel', () => {
     function serverClose(ws: MockWebSocket, reason: string) {
       ws.onmessage?.({ data: JSON.stringify({ type: 'closed', reason }) })
     }
+
+    it('drops sound on Gateway loss and waits for explicit re-entry', async () => {
+      const close = vi.fn(() => Promise.resolve())
+      vi.stubGlobal('AudioContext', vi.fn(function () { return { close } }))
+      const wrapper = mountNovnc()
+      try {
+        await flushPromises()
+        const audio = '[data-testid="novnc-audio-toggle"]'
+        await wrapper.get(audio).trigger('click')
+        await flushPromises()
+        serverClose(MockWebSocket.instances[0]!, 'gateway')
+        await vi.advanceTimersByTimeAsync(30_000)
+        await flushPromises()
+        expect(MockWebSocket.instances).toHaveLength(2)
+        expect(close).toHaveBeenCalledTimes(1)
+        expect(wrapper.find(audio).exists()).toBe(false)
+        await wrapper.get('[data-testid="novnc-reconnect"]').trigger('click')
+        await flushPromises()
+        expect(MockWebSocket.instances).toHaveLength(3)
+        expect(wrapper.get(audio).attributes('aria-pressed')).toBe('false')
+      } finally {
+        wrapper.unmount()
+        vi.unstubAllGlobals()
+      }
+    })
 
     it('closed idle shows a localized reason and reconnects with a fresh socket', async () => {
       const wrapper = mountNovnc()

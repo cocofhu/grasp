@@ -9,7 +9,8 @@ import { DesktopAudioPlayer, type DesktopAudioDeps, type DesktopAudioState } fro
  */
 export function useDesktopAudio(sandboxId: () => number | undefined, deps?: DesktopAudioDeps) {
   const state = ref<DesktopAudioState>('off')
-  const available = computed(() => (sandboxId() ?? 0) > 0)
+  const viewer = ref('')
+  const available = computed(() => (sandboxId() ?? 0) > 0 && !!viewer.value)
   let player: DesktopAudioPlayer | null = null
 
   function stop() {
@@ -19,11 +20,16 @@ export function useDesktopAudio(sandboxId: () => number | undefined, deps?: Desk
     state.value = 'off'
   }
 
+  function bind(id = '') {
+    stop()
+    viewer.value = id
+  }
+
   function start() {
     const id = sandboxId()
-    if (!id || id <= 0) return
+    if (!id || !available.value) return
     stop()
-    const p = new DesktopAudioPlayer(api.sandboxAudioWsUrl(id), (s) => {
+    const p = new DesktopAudioPlayer(api.sandboxAudioWsUrl(id, viewer.value), (s) => {
       if (player === p) state.value = s
     }, deps)
     player = p
@@ -35,8 +41,8 @@ export function useDesktopAudio(sandboxId: () => number | undefined, deps?: Desk
     else start()
   }
 
-  watch(sandboxId, stop)
+  watch(sandboxId, () => bind(), { flush: 'sync' })
   onBeforeUnmount(stop)
 
-  return { state, available, toggle, stop }
+  return { state, available, toggle, bind }
 }

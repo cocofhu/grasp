@@ -28,6 +28,8 @@ None.
 
 Browser operations use the registered target and keep its cancellation and closure conditions.
 
+The [media connection](media.go) uses one pool-qualified sandbox ID and launch for the screen and any later audio. The viewer ID becomes usable for audio after the screen upgrade. Each request must match the authorized account and resident. Ending a viewer cancels pending upgrades and closes both streams. Switching launches also discards the cached page and CDP attachment.
+
 ## In-process state
 
 The registry tracks active browser connections and cancellations.

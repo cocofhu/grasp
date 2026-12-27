@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"io"
 	"net"
@@ -9,15 +10,19 @@ import (
 	"net/http/httptest"
 	"os"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/gorilla/websocket"
 
+	"github.com/cocofhu/grasp/cmd/grasp/config"
+	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/plugintest"
 	"github.com/cocofhu/grasp/kernel/lifecycle"
 	"github.com/cocofhu/grasp/plugins/identity/accounts/authtest"
 	auth "github.com/cocofhu/grasp/plugins/identity/accounts/httpapi"
+	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway/sandboxtest"
 	"github.com/cocofhu/grasp/plugins/sandbox/records/api/sandboxstate"
 	sandboxschema "github.com/cocofhu/grasp/plugins/sandbox/records/schema"
@@ -32,16 +37,18 @@ func TestDesktopConnectionAndStop(t *testing.T) {
 	server := startDesktopTestServer(t, fg)
 	upstream := httptest.NewServer(http.HandlerFunc(serveTestDesktopStream))
 	t.Cleanup(upstream.Close)
-	endpoints := map[string]string{"session": "127.0.0.1:34567", "novnc": upstream.Listener.Addr().String(), "cdp": "127.0.0.1:9222"}
+	endpoints := map[string]string{"session": "127.0.0.1:34567", "cdp": "127.0.0.1:9222"}
 	fg.SetEndpoints(server.sandbox.Name, endpoints)
+	fg.SetDesktop(server.sandbox.Name, upstream.Listener.Addr().String())
 
 	alice, bob := server.login(t, "alice"), server.login(t, "bob")
 	for _, stream := range []string{"vnc", "audio"} {
 		server.dial(t, stream, "", http.StatusUnauthorized)
 		server.dial(t, stream, bob, http.StatusNotFound)
 	}
-	audio := server.dial(t, "audio", alice, http.StatusSwitchingProtocols)
-	expectDesktopFrame(t, audio, websocket.BinaryMessage, "\x01\x02")
+	server.dial(t, "audio", alice, http.StatusGone)
+	server.dialViewer(t, "audio", alice, "unknown", http.StatusGone)
+	var audio *websocket.Conn
 
 	// Without a CDP endpoint, the upgrade still checks project ownership
 	// before reporting that the sandbox has no display.
@@ -50,8 +57,11 @@ func TestDesktopConnectionAndStop(t *testing.T) {
 	fg.SetEndpoints(server.sandbox.Name, endpoints)
 	vnc := server.dial(t, "vnc", alice, http.StatusSwitchingProtocols)
 	if cdp != "" {
-		expectDesktopFrame(t, vnc, websocket.TextMessage, `"type":"ready"`)
+		viewer := desktopReady(t, vnc)
 		expectDesktopFrame(t, vnc, websocket.BinaryMessage, "RFB 003.008")
+		server.dialViewer(t, "audio", bob, viewer, http.StatusNotFound)
+		audio = server.dialViewer(t, "audio", alice, viewer, http.StatusSwitchingProtocols)
+		expectDesktopFrame(t, audio, websocket.BinaryMessage, "\x01\x02")
 	} else {
 		expectDesktopFrame(t, vnc, websocket.TextMessage, `"type":"error"`)
 	}
@@ -61,10 +71,35 @@ func TestDesktopConnectionAndStop(t *testing.T) {
 	}
 	if cdp != "" {
 		expectDesktopFrame(t, vnc, websocket.TextMessage, `"reason":"shutdown"`)
+		expectDesktopAudioClosed(t, audio)
 	}
-	expectDesktopAudioClosed(t, audio)
 	for _, stream := range []string{"vnc", "audio"} {
 		server.dial(t, stream, alice, http.StatusServiceUnavailable)
+	}
+}
+
+// Keep the Gateway running to model a delayed stop. A stale browser must
+// respect the persisted decision before it calls the Gateway.
+func TestDesktopReconnectAfterManualStop(t *testing.T) {
+	plugintest.Requires(t, "desktop-browser")
+	fg := sandboxtest.New(t)
+	var starts atomic.Int32
+	fg.OnStart = func(gateway.GWStartOptions) { starts.Add(1) }
+	server := startDesktopTestServer(t, fg)
+	alice := server.login(t, "alice")
+	if err := server.core.Storage.DB.Model(&server.sandbox).Update("status", sandboxstate.SandboxStatusStopped).Error; err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		server.dial(t, "vnc", alice, http.StatusGone)
+		server.dialViewer(t, "audio", alice, "expired", http.StatusGone)
+	}
+	if starts.Load() != 0 {
+		t.Fatalf("stopped guest resumed %d times", starts.Load())
+	}
+	var saved sandboxschema.Sandbox
+	if err := server.core.Storage.DB.First(&saved, server.sandbox.ID).Error; err != nil || saved.Status != sandboxstate.SandboxStatusStopped {
+		t.Fatalf("manual stop changed: %v %v", saved.Status, err)
 	}
 }
 
@@ -76,7 +111,11 @@ type sandboxTestServer struct {
 
 func startDesktopTestServer(t *testing.T, fg *sandboxtest.FakeGateway) *sandboxTestServer {
 	t.Helper()
-	core, cfg := previewInstallation(t)
+	cfg := compiledServiceConfig(t)
+	if os.Getenv("TEST_POSTGRES_DSN") != "" {
+		cfg.Database = config.DatabaseConfig{Driver: config.DatabaseDriverPostgres, DSN: databasetest.PostgresDSN(t)}
+	}
+	core := openPreviewInstallation(t, cfg)
 	project, err := startProjectServices(t.Context(), t.Context(), core, fg.Client(), sandboxtest.InstallationID)
 	if err != nil {
 		t.Fatal(err)
@@ -143,7 +182,15 @@ func (s *sandboxTestServer) login(t *testing.T, user string) string {
 
 func (s *sandboxTestServer) dial(t *testing.T, stream, cookie string, want int) *websocket.Conn {
 	t.Helper()
+	return s.dialViewer(t, stream, cookie, "", want)
+}
+
+func (s *sandboxTestServer) dialViewer(t *testing.T, stream, cookie, viewer string, want int) *websocket.Conn {
+	t.Helper()
 	u := fmt.Sprintf("ws%s/sandbox-%s/%d/ws", strings.TrimPrefix(s.server.URL, "http"), stream, s.sandbox.ID)
+	if viewer != "" {
+		u += "?viewer=" + viewer
+	}
 	h := http.Header{"Origin": {s.server.URL}, "Cookie": {cookie}}
 	conn, resp, err := websocket.DefaultDialer.DialContext(t.Context(), u, h)
 	if resp != nil {
@@ -158,7 +205,17 @@ func (s *sandboxTestServer) dial(t *testing.T, stream, cookie string, want int) 
 	return conn
 }
 
-func expectDesktopFrame(t *testing.T, conn *websocket.Conn, typ int, expected string) {
+func desktopReady(t *testing.T, conn *websocket.Conn) string {
+	t.Helper()
+	msg := expectDesktopFrame(t, conn, websocket.TextMessage, `"type":"ready"`)
+	var ready struct{ Viewer string }
+	if err := json.Unmarshal(msg, &ready); err != nil || ready.Viewer == "" {
+		t.Fatalf("missing viewer in %s: %v", msg, err)
+	}
+	return ready.Viewer
+}
+
+func expectDesktopFrame(t *testing.T, conn *websocket.Conn, typ int, expected string) []byte {
 	t.Helper()
 	if err := conn.SetReadDeadline(time.Now().Add(15 * time.Second)); err != nil {
 		t.Fatal(err)
@@ -167,6 +224,7 @@ func expectDesktopFrame(t *testing.T, conn *websocket.Conn, typ int, expected st
 	if err != nil || kind != typ || !strings.Contains(string(msg), expected) {
 		t.Fatalf("expected %q, got %d %q %v", expected, kind, msg, err)
 	}
+	return msg
 }
 
 func expectDesktopAudioClosed(t *testing.T, audio *websocket.Conn) {

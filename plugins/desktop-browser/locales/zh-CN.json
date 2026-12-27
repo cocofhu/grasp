@@ -47,6 +47,7 @@
         "reconnect": "重新连接",
         "reconnectingAttempt": "正在重新连接（第 {n}/{max} 次）",
         "closedReason": {
+          "gateway": "桌面连接已断开，请重新连接",
           "idle": "长时间无操作已断开",
           "desktop-closed": "沙箱桌面已关闭",
           "superseded": "已在其他窗口打开，这里不再自动重连",

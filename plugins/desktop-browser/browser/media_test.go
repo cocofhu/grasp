@@ -1,0 +1,189 @@
+package browser
+
+import (
+	"context"
+	"errors"
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/gorilla/websocket"
+)
+
+// Keep the CDP address unchanged to catch caches keyed only by name or host.
+type markerDesktop struct {
+	fakeSandbox
+	launch atomic.Pointer[markerLaunch]
+	opens  atomic.Int32
+}
+type markerLaunch struct{ binding, addr string }
+
+func (m *markerDesktop) Desktop(context.Context, string) (string, string, error) {
+	return "127.0.0.1:19222", m.launch.Load().binding, nil
+}
+
+func (m *markerDesktop) OpenDesktop(ctx context.Context, name, binding string) (net.Conn, error) {
+	current := m.launch.Load()
+	m.opens.Add(1)
+	if current.binding != binding || name != "guest" {
+		return nil, ErrViewerClosed
+	}
+	return (&net.Dialer{}).DialContext(ctx, "tcp", current.addr)
+}
+
+func markerService(t *testing.T) (*Service, *markerDesktop) {
+	t.Helper()
+	m := new(markerDesktop)
+	s := New(m, Config{MaxTabs: 3, MaxTabsPerContainer: 1})
+	s.readyProbe = func(context.Context, desktopLaunch) bool { return true }
+	s.dial = func(context.Context, string) (Engine, error) { return &fakeEngine{}, nil }
+	t.Cleanup(s.Stop)
+	return s, m
+}
+
+func desktopMarker(t *testing.T, name string) *markerLaunch {
+	t.Helper()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Host != "desktop.invalid" || r.URL.RawQuery != "" {
+			t.Errorf("unexpected desktop request %s %s", r.Host, r.RequestURI)
+		}
+		var ws websocket.Upgrader
+		conn, err := ws.Upgrade(w, r, nil)
+		if err != nil {
+			return
+		}
+		defer func() { _ = conn.Close() }()
+		frame := "screen:" + name
+		switch r.URL.Path {
+		case "/audio":
+			frame = "audio:" + name
+		case "/":
+		default:
+			t.Errorf("unexpected path %s", r.URL.Path)
+			return
+		}
+		if err := conn.WriteMessage(websocket.BinaryMessage, []byte(frame)); err != nil {
+			return
+		}
+		_, _, _ = conn.ReadMessage()
+	}))
+	t.Cleanup(srv.Close)
+	return &markerLaunch{binding: name, addr: srv.Listener.Addr().String()}
+}
+
+func expectMarker(t *testing.T, conn *websocket.Conn, err error, want string) {
+	t.Helper()
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = conn.SetReadDeadline(time.Now().Add(3 * time.Second))
+	kind, data, err := conn.ReadMessage()
+	if err != nil || kind != websocket.BinaryMessage || string(data) != want {
+		t.Fatalf("want %q, got %q, %v", want, data, err)
+	}
+}
+
+func expectReleased(t *testing.T, conn *websocket.Conn) {
+	t.Helper()
+	_ = conn.SetReadDeadline(time.Now().Add(3 * time.Second))
+	_, _, err := conn.ReadMessage()
+	var timeout net.Error
+	if err == nil || (errors.As(err, &timeout) && timeout.Timeout()) {
+		t.Fatalf("stream not released: %v", err)
+	}
+}
+
+func TestDesktopMediaFollowsViewerAndLaunch(t *testing.T) {
+	s, m := markerService(t)
+	m.launch.Store(desktopMarker(t, "A"))
+	viewer := Viewer{SandboxID: 11, Name: "guest", User: "alice"}
+	a := open(t, s, "guest")
+	if _, err := s.OpenAudio(t.Context(), a.ID, viewer); !errors.Is(err, ErrViewerClosed) {
+		t.Fatalf("audio before screen: %v", err)
+	}
+	screen, err := a.OpenScreen(t.Context(), viewer)
+	expectMarker(t, screen, err, "screen:A")
+	for _, wrong := range []Viewer{{12, "guest", "alice"}, {11, "other", "alice"}, {11, "guest", "bob"}} {
+		if _, err := s.OpenAudio(t.Context(), a.ID, wrong); !errors.Is(err, ErrViewerClosed) {
+			t.Fatalf("wrong viewer %+v: %v", wrong, err)
+		}
+	}
+	if m.opens.Load() != 1 {
+		t.Fatal("screen-only viewer opened another stream")
+	}
+	sound, err := s.OpenAudio(t.Context(), a.ID, viewer)
+	expectMarker(t, sound, err, "audio:A")
+	_ = sound.Close()
+	again, err := s.OpenAudio(t.Context(), a.ID, viewer)
+	expectMarker(t, again, err, "audio:A")
+
+	m.launch.Store(desktopMarker(t, "B"))
+	if _, err := s.OpenAudio(t.Context(), a.ID, viewer); !errors.Is(err, ErrViewerClosed) || m.opens.Load() != 3 {
+		t.Fatal("old viewer reached the replacement")
+	}
+	expectReleased(t, screen)
+	expectReleased(t, again)
+	b := open(t, s, "guest")
+	if b.page == a.page || b.ID == a.ID {
+		t.Fatal("replacement reused the old desktop")
+	}
+	screen, err = b.OpenScreen(t.Context(), viewer)
+	expectMarker(t, screen, err, "screen:B")
+	if _, err := s.OpenAudio(t.Context(), a.ID, viewer); !errors.Is(err, ErrViewerClosed) {
+		t.Fatal("replayed audio joined the new viewer")
+	}
+	sound, err = s.OpenAudio(t.Context(), b.ID, viewer)
+	expectMarker(t, sound, err, "audio:B")
+	c := open(t, s, "guest")
+	expectReleased(t, screen)
+	expectReleased(t, sound)
+	if _, err := s.OpenAudio(t.Context(), b.ID, viewer); !errors.Is(err, ErrViewerClosed) {
+		t.Fatal("superseded audio on same launch")
+	}
+	c.Close()
+	if m.opens.Load() != 5 || len(m.execs) != 0 {
+		t.Fatalf("opens=%d starts=%v", m.opens.Load(), m.execs)
+	}
+}
+
+func TestViewerCancellationInterruptsAudioHandshake(t *testing.T) {
+	s, m := markerService(t)
+	m.launch.Store(desktopMarker(t, "A"))
+	viewer := Viewer{SandboxID: 11, Name: "guest", User: "alice"}
+	se := open(t, s, "guest")
+	screen, err := se.OpenScreen(t.Context(), viewer)
+	expectMarker(t, screen, err, "screen:A")
+	entered, left := make(chan struct{}), make(chan struct{})
+	slow := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		close(entered)
+		<-r.Context().Done()
+		close(left)
+	}))
+	defer slow.Close()
+	m.launch.Store(&markerLaunch{binding: "A", addr: slow.Listener.Addr().String()})
+	result := make(chan error, 1)
+	go func() { _, err := s.OpenAudio(t.Context(), se.ID, viewer); result <- err }()
+	select {
+	case <-entered:
+	case <-time.After(3 * time.Second):
+		t.Fatal("audio did not reach handshake")
+	}
+	se.Close()
+	select {
+	case err := <-result:
+		if err == nil {
+			t.Fatal("audio opened after close")
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("audio dial not cancelled")
+	}
+	select {
+	case <-left:
+	case <-time.After(2 * time.Second):
+		t.Fatal("leaked audio connection")
+	}
+	expectReleased(t, screen)
+}
