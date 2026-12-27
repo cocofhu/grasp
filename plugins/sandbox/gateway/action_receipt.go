@@ -1,0 +1,16 @@
+package gateway
+
+import (
+	"encoding/json"
+
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/turn"
+	"github.com/cocofhu/grasp/plugins/sandbox/gateway/acp"
+)
+
+func ActionFrame(raw json.RawMessage, op string) (turn.Action, json.RawMessage) {
+	return acp.ActionFrame(raw, op)
+}
+
+func ActionStart(op, id string) json.RawMessage {
+	return acp.ActionStart(op, id)
+}

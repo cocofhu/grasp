@@ -60,13 +60,17 @@ type ChatQueueEdit struct {
 // ChatExecution keeps the last issued epoch even while a session is idle.
 // A null claim retires the owner without allowing an old epoch to recur.
 type ChatExecution struct {
-	Cursor    int64   `gorm:"not null"`
-	SessionID string  `gorm:"primaryKey;size:191"`
-	Epoch     int64   `gorm:"not null"`
-	Claim     *string `gorm:"size:64;uniqueIndex"`
-	TurnID    string  `gorm:"size:191;not null"`
-	ExpiresAt int64   `gorm:"not null;index"`
-	TenantID  string  `gorm:"primaryKey;size:32;not null;<-:create" json:"-"`
+	// ActionState survives a lease change. ReviewID is set only when the
+	// operation retires with missing receipts and freezes its exact FIFO.
+	ActionState string  `gorm:"type:text"`
+	ReviewID    string  `gorm:"size:191;not null"`
+	Cursor      int64   `gorm:"not null"`
+	SessionID   string  `gorm:"primaryKey;size:191"`
+	Epoch       int64   `gorm:"not null"`
+	Claim       *string `gorm:"size:64;uniqueIndex"`
+	TurnID      string  `gorm:"size:191;not null"`
+	ExpiresAt   int64   `gorm:"not null;index"`
+	TenantID    string  `gorm:"primaryKey;size:32;not null;<-:create" json:"-"`
 }
 
 // ChatStreamFrame stores one transient, ordered event. Completion compacts

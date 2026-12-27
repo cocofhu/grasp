@@ -94,6 +94,7 @@ var embedOperations = []string{
 	"GET /mcp/sessions/{sessionId}/embed-origin",
 	"POST /api/conversations/{id}/embed-ticket",
 	"POST /embed-api/conversations/{sessionId}/model",
+	"POST /embed-api/conversations/{sessionId}/queue/review",
 	"POST /embed-api/conversations/{sessionId}/queue/{turnId}/steer",
 	"POST /embed-api/conversations/{sessionId}/turns",
 	"POST /embed-api/conversations/{sessionId}/turns/cancel",

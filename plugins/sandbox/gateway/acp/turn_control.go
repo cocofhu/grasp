@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net"
+	"net/url"
 	"strconv"
 	"time"
 
@@ -62,11 +63,14 @@ func (c *ACPClient) StartTurn(ctx context.Context, text string, images []blob.Pr
 	return c.followTurn(ctx, op, false, onEvent)
 }
 
-func (c *ACPClient) openTurn(ctx context.Context, path, op string) error {
+func (c *ACPClient) openTurn(ctx context.Context, path, op string, receiptIDs ...string) error {
 	if c.dialTurn == nil || c.chatGeneration == "" || !ValidChatID(c.chatID) {
 		return ErrResumePending
 	}
 	uri := chatURL(path, c.chatID) + "&operation=" + op + "&epoch=" + strconv.FormatInt(currentExecution(ctx).epoch, 10)
+	if len(receiptIDs) > 0 {
+		uri += "&" + url.Values{"receiptCallId": receiptIDs}.Encode()
+	}
 	return c.openBridge(ctx, uri, func(ctx context.Context, _, _ string) (net.Conn, error) {
 		return c.dialTurn(ctx, op)
 	})

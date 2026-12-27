@@ -606,3 +606,44 @@
           application/json:
             schema: {$ref: '#/components/schemas/SessionReceipt'}
       default: {$ref: '#/components/responses/ProjectFailure'}
+/conversations/{id}/queue/review:
+  post:
+    operationId: decideConversationReview
+    tags: [conversationops]
+    summary: Release or discard this review's saved queue without repeating any external action
+    security: [{InstallationSession: []}]
+    parameters:
+      - {$ref: '#/components/parameters/ConversationQueueSessionID'}
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ConversationReviewDecision'}
+    responses:
+      '200':
+        description: The original review was decided or was already retired.
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ConversationReviewResult'}
+      default: {$ref: '#/components/responses/ProjectFailure'}
+/embed-api/conversations/{sessionId}/queue/review:
+  servers: [{url: /}]
+  post:
+    operationId: decideConversationEmbedReview
+    tags: [conversationops]
+    summary: Release or discard this review's saved queue without repeating any external action
+    security: [{ConversationEmbedBearer: []}]
+    parameters:
+      - {$ref: '#/components/parameters/ConversationQueueEmbedSessionID'}
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ConversationReviewDecision'}
+    responses:
+      '200':
+        description: The original review was decided or was already retired.
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ConversationReviewResult'}
+      default: {$ref: '#/components/responses/ProjectFailure'}

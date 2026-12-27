@@ -76,6 +76,13 @@ func (p *PendingStore) transitionExecution(tx *gorm.DB, key string, before []tur
 		turn = after[0].ID
 	}
 	if prev == "" && next == "" {
+		var held int64
+		if err := execution(tx, key).Where("review_id <> ?", "").Count(&held).Error; err != nil {
+			return 0, err
+		}
+		if held != 0 {
+			return 0, ErrQueueReplaced
+		}
 		return 0, nil
 	}
 	var row turnqueueschema.ChatExecution
@@ -88,6 +95,9 @@ func (p *PendingStore) transitionExecution(tx *gorm.DB, key string, before []tur
 		row.SessionID = key
 	} else if err != nil {
 		return 0, err
+	}
+	if row.ReviewID != "" || (next != "" && row.ActionState != "" && row.TurnID != turn) {
+		return 0, ErrQueueReplaced
 	}
 	if next != "" && next != prev {
 		if err := p.reserveExecution(tx, key); err != nil {
@@ -108,7 +118,7 @@ func (p *PendingStore) transitionExecution(tx *gorm.DB, key string, before []tur
 		return row.Epoch, nil
 	}
 	if next == "" {
-		return 0, execution(tx, key).Updates(map[string]any{"claim": nil, "turn_id": "", "expires_at": 0}).Error
+		return 0, retireExecution(tx, row, after)
 	}
 	row.Epoch++
 	row.TurnID, row.Claim, row.ExpiresAt = turn, &next, now+leaseDuration.Milliseconds()
