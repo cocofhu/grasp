@@ -50,6 +50,7 @@ func TestPreviewProxySuccess(t *testing.T) {
 
 	name := sandboxtest.LocalID("proxy")
 	seedPreviewOwner(t, hn, name, "chat-px")
+	hn.fg.RuntimeBinding = "launch-preview"
 	hn.fg.Seed(name)
 	hn.fg.SetEndpoints(name, map[string]string{"9090": up.Listener.Addr().String()})
 	preview := newPreviewFixture(hn.db, hn.h.Sbx.Manager())

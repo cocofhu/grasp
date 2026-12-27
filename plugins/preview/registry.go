@@ -3,12 +3,11 @@ package preview
 import (
 	"context"
 	"errors"
-	"net/http"
+	"net"
 	"strings"
 	"sync"
 	"time"
 
-	"github.com/rs/zerolog/log"
 	"gorm.io/gorm"
 
 	agentapi "github.com/cocofhu/grasp/plugins/agent/catalog/api"
@@ -18,13 +17,12 @@ import (
 	previewschema "github.com/cocofhu/grasp/plugins/preview/schema"
 	sandboxapi "github.com/cocofhu/grasp/plugins/sandbox/records/api"
 	sandboxrecord "github.com/cocofhu/grasp/plugins/sandbox/records/api/record"
-	"github.com/cocofhu/grasp/plugins/sandbox/records/api/sandboxstate"
 )
 
 // Runtime resolves a preview against its current sandbox.
 type Runtime interface {
 	ConnectionID(string) (string, error)
-	HostForPort(context.Context, string, int) (string, error)
+	ApplicationDialer(context.Context, string, int) (func(context.Context) (net.Conn, error), error)
 	Status(context.Context, string) string
 	ExecScript(context.Context, string, time.Duration, string, string) (string, error)
 }
@@ -167,18 +165,6 @@ func (s *Service) previewConnection(sandboxName string) (string, bool) {
 	return connID, true
 }
 
-// PreviewUpstream resolves an application on the current Runtime.
-func (s *Service) PreviewUpstream(ctx context.Context, sandboxName string, port int) (string, bool) {
-	if s.mgr == nil || sandboxName == "" || port <= 0 {
-		return "", false
-	}
-	addr, err := s.mgr.HostForPort(ctx, sandboxName, port)
-	if err != nil || strings.TrimSpace(addr) == "" {
-		return "", false
-	}
-	return "http://" + addr, true
-}
-
 // DirectPreview checks the current session's Agent permission.
 func (s *Service) DirectPreview(sessionID string) bool {
 	row, ok := s.PreviewSandbox(sessionID)
@@ -187,54 +173,4 @@ func (s *Service) DirectPreview(sessionID string) bool {
 	}
 	agent, ok := s.opts.Agents.Get(row.Profile)
 	return ok && agent.Capabilities.CanPreview()
-}
-
-// ProbeHTTPPort checks the application through the current Runtime.
-func (s *Service) ProbeHTTPPort(ctx context.Context, sandboxName string, port int) bool {
-	if s.mgr == nil || sandboxName == "" || port <= 0 {
-		return false
-	}
-	if s.mgr.Status(ctx, sandboxName) != string(sandboxstate.SandboxObservationRunning) {
-		return false
-	}
-	base, ok := s.PreviewUpstream(ctx, sandboxName, port)
-	return ok && probePreviewHTTP(ctx, base)
-}
-
-// previewProbeClient judges only the first hop: an app that redirects "/" to
-// a login page is healthy.
-var previewProbeClient = &http.Client{
-	CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
-}
-
-func probePreviewHTTP(ctx context.Context, base string) bool {
-	reqCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
-	defer cancel()
-	req, err := http.NewRequestWithContext(reqCtx, http.MethodGet, base+"/", nil)
-	if err != nil {
-		return false
-	}
-	resp, err := previewProbeClient.Do(req)
-	if err != nil {
-		return false
-	}
-	_ = resp.Body.Close()
-	// Any HTTP response means the proxy's dial will succeed; the proxy passes
-	// non-2xx through unchanged (only a failed dial becomes 502), so a reachable
-	// server — whatever its status — counts as healthy.
-	return true
-}
-
-// ProbeRegisteredPort resolves the live endpoint and records health only for
-// the registration that was probed, even if set_preview replaced it meanwhile.
-func (s *Service) ProbeRegisteredPort(ctx context.Context, rec previewtypes.PreviewPort) (string, bool) {
-	base, ok := s.PreviewUpstream(ctx, rec.SandboxName, rec.Port)
-	healthy := ok && probePreviewHTTP(ctx, base)
-	if healthy != rec.Healthy && rec.RegistrationID != 0 {
-		if err := s.UpdatePreviewHealth(rec.RegistrationID, healthy); err != nil {
-			log.Warn().Err(err).Str("sessionId", rec.SessionID).Int("port", rec.Port).
-				Msg("persist preview health failed")
-		}
-	}
-	return base, healthy
 }

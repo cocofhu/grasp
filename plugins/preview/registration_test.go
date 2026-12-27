@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -68,8 +69,12 @@ func (rt *registrationRuntime) Status(context.Context, string) string {
 	return string(sandboxstate.SandboxObservationRunning)
 }
 
-func (rt *registrationRuntime) HostForPort(context.Context, string, int) (string, error) {
-	return rt.up, nil
+func (rt *registrationRuntime) ApplicationDialer(context.Context, string, int) (func(context.Context) (net.Conn, error), error) {
+	if rt.up == "" {
+		return nil, errors.New("offline")
+	}
+	addr := rt.up
+	return func(ctx context.Context) (net.Conn, error) { return (&net.Dialer{}).DialContext(ctx, "tcp", addr) }, nil
 }
 
 func (rt *registrationRuntime) ExecScript(_ context.Context, _ string, _ time.Duration, _, script string) (string, error) {

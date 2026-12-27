@@ -56,17 +56,21 @@ func TestRemoteRecreationRetiresOldRuntimeListeners(t *testing.T) {
 			t.Fatal(err)
 		}
 		assertServiceReply(t, openTestSSH(t, g, record), link.Target{Service: link.SSH})
-		address, err := g.Application(ctx, record, 8080)
+		dial, err := (&Manager{gw: g}).ApplicationDialer(ctx, record.ID, 8080)
 		if err != nil {
 			t.Fatal(err)
 		}
-		assertNamedService(t, address, link.Target{Service: link.Application, Port: 8080})
+		app, err := dial(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		assertServiceReply(t, app, link.Target{Service: link.Application, Port: 8080})
 		g.bridge.mu.Lock()
 		n := len(g.bridge.listeners)
 		g.bridge.mu.Unlock()
 		t.Logf("incarnation %d, active guest endpoints=%d, total loopback listeners=%d", i+1, len(record.Endpoints), n)
-		if n != 4 {
-			t.Errorf("want three service adapters and one preview, got %d", n)
+		if n != 3 || len(record.Endpoints) != 3 {
+			t.Errorf("want three service adapters and no preview listener, got %d", n)
 		}
 		if i == 0 {
 			baseline = n

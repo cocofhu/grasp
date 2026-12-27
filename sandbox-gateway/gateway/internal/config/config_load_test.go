@@ -196,6 +196,37 @@ kubernetes:
 		t.Fatal("conflicting driver accepted")
 	}
 }
+func TestReplicaEnvironment(t *testing.T) {
+	const origins = "a=https://gw-a.example,b=https://gw-b.example"
+	for _, backend := range []struct{ driver, yaml string }{
+		{"kubernetes", "driver: kubernetes"},
+		{"e2b", e2bYAML},
+	} {
+		t.Run(backend.driver, func(t *testing.T) {
+			t.Setenv("SBGW_DRIVER", backend.driver)
+			t.Setenv("SBGW_REPLICA_ID", "a")
+			t.Setenv("SBGW_REPLICA_ORIGINS", origins)
+			c, err := loadYAML(t, backend.yaml)
+			if err != nil || c.Driver != backend.driver {
+				t.Fatalf("load replica configuration: %v", err)
+			}
+			t.Setenv("SBGW_REPLICA_ORIGIN", origins)
+			if _, err := loadYAML(t, backend.yaml); err == nil || !strings.Contains(err.Error(), "SBGW_REPLICA_ORIGIN is not supported") {
+				t.Fatalf("expected unknown replica variable error, got %v", err)
+			}
+		})
+	}
+	for key, value := range map[string]string{"SBGW_REPLICA_ID": "a", "SBGW_REPLICA_ORIGINS": origins} {
+		t.Run("docker/"+key, func(t *testing.T) {
+			t.Setenv("SBGW_DRIVER", "docker")
+			t.Setenv(key, value)
+			if _, err := Load(""); err == nil || !strings.Contains(err.Error(), key) {
+				t.Fatalf("Docker must reject %s, got %v", key, err)
+			}
+		})
+	}
+}
+
 func TestEnvironmentRejectsTyposInactiveBackendsAndBadValues(t *testing.T) {
 	for k, v := range map[string]string{"SBGW_IMAGE": "old", "SBGW_DOKCER_IMAGE": "typo", "SBGW_E2B_API_URL": "https://api.example", "SBGW_DB_PORT": "bad", "SBGW_ORPHAN_GC_ENABLED": "perhaps"} {
 		t.Run(k, func(t *testing.T) {

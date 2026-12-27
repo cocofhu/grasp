@@ -19,6 +19,7 @@ import (
 
 	auth "github.com/cocofhu/grasp/plugins/identity/accounts/httpapi"
 	previewtypes "github.com/cocofhu/grasp/plugins/mcp/api/preview"
+	previewapi "github.com/cocofhu/grasp/plugins/preview/api"
 	sandboxapi "github.com/cocofhu/grasp/plugins/sandbox/records/api"
 	"github.com/cocofhu/grasp/plugins/sandbox/records/api/sandboxstate"
 )
@@ -81,8 +82,8 @@ var (
 // This lets the sandboxed app serve at "/" with zero path/base awareness — the
 // Runtime reaches it at 127.0.0.1:<port> inside the sandbox.
 //
-// The registration selects a port and sandbox. Resolve its live endpoint for
-// each request because a saved address can be reassigned across restarts.
+// The registration selects the sandbox and port. A new request resolves the
+// current launch even if the previous connection used the same port.
 func (h *Handlers) PreviewProxy(c *gin.Context) {
 	sessionID := c.Param("sessionId")
 
@@ -102,16 +103,11 @@ func (h *Handlers) PreviewProxy(c *gin.Context) {
 	}
 
 	reg := h.lookupPreviewRegistration(sessionID, port)
-	host, ok := h.livePreviewUpstream(c, reg)
+	app, ok := h.livePreviewUpstream(c, reg)
 	if !ok {
 		return
 	}
-	target, err := url.Parse(host)
-	if err != nil || target.Host == "" {
-		c.String(http.StatusBadGateway, "bad upstream host")
-		return
-	}
-
+	target := app.Target()
 	prefix, ok := h.Preview.StripPreviewMount(c.Request.URL, sessionID, port)
 	if !ok {
 		c.String(http.StatusBadRequest, "bad preview path")
@@ -119,6 +115,7 @@ func (h *Handlers) PreviewProxy(c *gin.Context) {
 	}
 
 	proxy := httputil.NewSingleHostReverseProxy(target)
+	proxy.Transport = app
 	proxy.FlushInterval = 100 * time.Millisecond
 	rewritePreview := h.previewRewriter(prefix)
 	proxy.ModifyResponse = func(resp *http.Response) error {
@@ -143,20 +140,24 @@ func (h *Handlers) PreviewProxy(c *gin.Context) {
 }
 
 // livePreviewUpstream verifies the project binding, wakes a paused sandbox,
-// records activity and resolves a fresh address for this request.
-func (h *Handlers) livePreviewUpstream(c *gin.Context, reg previewtypes.PreviewPort) (string, bool) {
+// records activity and binds the request to the current launch.
+func (h *Handlers) livePreviewUpstream(c *gin.Context, reg previewtypes.PreviewPort) (previewapi.Upstream, bool) {
 	sandboxName := reg.SandboxName
 	if sandboxName == "" {
 		c.String(http.StatusNotFound, "preview not registered")
-		return "", false
+		return nil, false
 	}
 	if !h.privatePreviewBound(reg) {
 		c.String(http.StatusGone, "preview expired")
-		return "", false
+		return nil, false
 	}
 	if h.Sbx == nil || h.Sbx.Manager() == nil || h.Preview == nil {
 		c.String(http.StatusServiceUnavailable, "preview unavailable")
-		return "", false
+		return nil, false
+	}
+	if reg.Kind != previewtypes.PreviewPortKindPort || reg.URL != "" || reg.RegistrationID == 0 {
+		c.String(http.StatusNotFound, "preview not registered")
+		return nil, false
 	}
 	ctx, cancel := context.WithTimeout(c.Request.Context(), 5*time.Second)
 	if h.Sbx.Manager().Status(ctx, sandboxName) != string(sandboxstate.SandboxObservationRunning) {
@@ -165,10 +166,10 @@ func (h *Handlers) livePreviewUpstream(c *gin.Context, reg previewtypes.PreviewP
 		if err := h.Sbx.EnsureRunningByName(c.Request.Context(), sandboxName); err != nil {
 			if errors.Is(err, gorm.ErrRecordNotFound) || errors.Is(err, sandboxapi.ErrConversationSandboxGone) {
 				c.String(http.StatusGone, "sandbox recycled")
-				return "", false
+				return nil, false
 			}
 			c.String(http.StatusConflict, "sandbox recovery unavailable: %v", err)
-			return "", false
+			return nil, false
 		}
 		ctx, cancel = context.WithTimeout(c.Request.Context(), 5*time.Second)
 	}
@@ -178,13 +179,13 @@ func (h *Handlers) livePreviewUpstream(c *gin.Context, reg previewtypes.PreviewP
 }
 
 // The upstream belongs to this controller and is valid only for this request.
-func (h *Handlers) probePreview(ctx context.Context, c *gin.Context, reg previewtypes.PreviewPort) (string, bool) {
-	address, healthy := h.Preview.ProbeRegisteredPort(ctx, reg)
+func (h *Handlers) probePreview(ctx context.Context, c *gin.Context, reg previewtypes.PreviewPort) (previewapi.Upstream, bool) {
+	app, healthy := h.Preview.ProbeRegisteredPort(ctx, reg)
 	if !healthy {
 		c.String(http.StatusServiceUnavailable, "preview service unavailable")
-		return "", false
+		return nil, false
 	}
-	return address, true
+	return app, true
 }
 
 // servePreviewUpstream forwards the app path with its public mount headers.

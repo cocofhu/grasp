@@ -4,12 +4,15 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"sync"
 	"testing"
 
+	"github.com/cocofhu/grasp/link"
 	"github.com/cocofhu/grasp/plugins/sandbox/settings"
 )
 
@@ -38,7 +41,7 @@ func newRouteGateway(t *testing.T, name string) *routeGateway {
 					http.Error(w, "body", 400)
 					return
 				}
-				sb := GWSandbox{ID: "same-id", Status: "running", Labels: req.Labels, Endpoints: map[string]string{"session": "192.0.2.1:8765", "5173": name + ":5173"}}
+				sb := GWSandbox{ID: "same-id", Status: "running", RunnerOnline: true, RuntimeBinding: "launch-" + name, Labels: req.Labels, Endpoints: map[string]string{"session": "192.0.2.1:8765", "5173": name + ":5173"}}
 				f.records[sb.ID] = sb
 				_ = json.NewEncoder(w).Encode(sb)
 				return
@@ -72,6 +75,23 @@ func newRouteGateway(t *testing.T, name string) *routeGateway {
 	return f
 }
 
+type poolApplication struct {
+	fixtureServices
+	pool string
+}
+
+func (p *poolApplication) OpenStream(_ context.Context, native, binding string, target link.Target) (net.Conn, error) {
+	if native != "same-id" || binding != "launch-"+p.pool || target != (link.Target{Service: link.Application, Port: 5173}) {
+		return nil, link.ErrService
+	}
+	client, server := net.Pipe()
+	go func() {
+		defer func() { _ = server.Close() }()
+		_, _ = fmt.Fprintf(server, "%s:%d", p.pool, target.Port)
+	}()
+	return client, nil
+}
+
 func TestNamedGatewayBindingSurvivesDefaultSwitchAndRestart(t *testing.T) {
 	docker, e2b := newRouteGateway(t, "docker"), newRouteGateway(t, "e2b")
 	build := func(selected string) *GatewayClient {
@@ -79,6 +99,7 @@ func TestNamedGatewayBindingSurvivesDefaultSwitchAndRestart(t *testing.T) {
 		for id, f := range map[string]*routeGateway{"docker": docker, "e2b": e2b} {
 			c := fixturePoolClient(f.server.URL, id)
 			c.id = id
+			c.services = &poolApplication{pool: id}
 			c.pools = clients
 			clients[id] = c
 		}
@@ -109,10 +130,7 @@ func TestNamedGatewayBindingSurvivesDefaultSwitchAndRestart(t *testing.T) {
 		if logs, err := g2.Logs(ctx, id, 12); err != nil || logs != want {
 			t.Fatalf("logs: %s %v", logs, err)
 		}
-		mgr := NewManager(g2, ManagerOptions{InstallationID: testInstallationID})
-		if addr, err := mgr.HostForPort(ctx, id, 5173); err != nil || addr != want+":5173" {
-			t.Fatalf("host: %s %v", addr, err)
-		}
+		checkBoundApplication(t, ctx, g2, id, want)
 	}
 	list, err := g2.List(ctx, "run:same-run")
 	if err != nil || len(list) != 2 {
@@ -134,6 +152,24 @@ func TestNamedGatewayBindingSurvivesDefaultSwitchAndRestart(t *testing.T) {
 	}
 	if list, err := g2.List(ctx); err != nil || len(list) != 0 {
 		t.Fatalf("destroy: %v %v", list, err)
+	}
+}
+
+func checkBoundApplication(t *testing.T, ctx context.Context, g2 *GatewayClient, id, want string) {
+	t.Helper()
+	mgr := NewManager(g2, ManagerOptions{InstallationID: testInstallationID})
+	dial, err := mgr.ApplicationDialer(ctx, id, 5173)
+	if err != nil {
+		t.Fatal(err)
+	}
+	conn, err := dial(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := io.ReadAll(conn)
+	_ = conn.Close()
+	if err != nil || string(got) != want+":5173" {
+		t.Fatalf("wrong application stream for %s: %q %v", want, got, err)
 	}
 }
 

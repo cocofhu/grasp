@@ -15,6 +15,7 @@ func TestPreviewProxySandboxRecycled(t *testing.T) {
 	hn := newHarness(t)
 	preview := newPreviewFixture(hn.db, hn.h.Sbx.Manager())
 	hn.h.Preview = preview
+	hn.fg.RuntimeBinding = "launch-preview"
 	hn.fg.Seed(sandboxtest.LocalID("sb-dead"))
 	hn.fg.SetStatus(sandboxtest.LocalID("sb-dead"), "stopped")
 	_ = preview.ReplacePreview(t.Context(), previewtypes.PreviewPort{
@@ -36,6 +37,7 @@ func TestPreviewProxyUnhealthy(t *testing.T) {
 	preview := newPreviewFixture(hn.db, hn.h.Sbx.Manager())
 	hn.h.Preview = preview
 	seedPreviewOwner(t, hn, sandboxtest.LocalID("sb-uh"), "run-u")
+	hn.fg.RuntimeBinding = "launch-preview"
 	hn.fg.Seed(sandboxtest.LocalID("sb-uh"))
 	hn.fg.SetEndpoints(sandboxtest.LocalID("sb-uh"), map[string]string{
 		"session": "127.0.0.1:34567",
