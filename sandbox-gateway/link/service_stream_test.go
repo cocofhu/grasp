@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/rand"
 	"errors"
+	"fmt"
 	"net"
 	"testing"
 	"time"
@@ -12,7 +13,7 @@ import (
 	"github.com/libp2p/go-yamux/v5"
 )
 
-// Only the target changes. No service-specific protocol or address is used.
+// All targets use the same in-memory service. Session carries HTTP/1.1.
 func TestServiceStreamsInMemory(t *testing.T) {
 	for _, tc := range []struct {
 		name        string
@@ -48,7 +49,7 @@ func rejectServicePort(t *testing.T, bad Target, port uint16) {
 	}
 }
 
-func exerciseService(t *testing.T, target Target, run func(*testing.T, *yamux.Stream, halfPipe, int)) {
+func exerciseService(t *testing.T, target Target, run func(*testing.T, net.Conn, halfPipe, Service, int)) {
 	t.Helper()
 	a, b, window, released := memorySessions(t)
 	req := OpenRequest{Target: target, Operation: rand.Text(), Connection: rand.Text()}
@@ -90,7 +91,7 @@ func exerciseService(t *testing.T, target Target, run func(*testing.T, *yamux.St
 	if err = c.SetDeadline(time.Now().Add(3 * time.Second)); err != nil {
 		t.Fatal(err)
 	}
-	run(t, c.(*yamux.Stream), app, window-len(req.packet()))
+	run(t, c, app, target.Service, window-len(req.packet()))
 	select {
 	case err := <-done:
 		if err != nil {
@@ -103,8 +104,12 @@ func exerciseService(t *testing.T, target Target, run func(*testing.T, *yamux.St
 	checkWindows(t, a, b, released, 0)
 }
 
-func readAndDrain(t *testing.T, c *yamux.Stream, app halfPipe, _ int) {
+func readAndDrain(t *testing.T, c net.Conn, app halfPipe, service Service, _ int) {
 	t.Helper()
+	w, ok := c.(halfWriter)
+	if !ok {
+		t.Fatal("service stream does not support CloseWrite")
+	}
 	if err := c.SetReadDeadline(time.Now()); err != nil {
 		t.Fatal(err)
 	}
@@ -115,22 +120,47 @@ func readAndDrain(t *testing.T, c *yamux.Stream, app halfPipe, _ int) {
 	if err := c.SetReadDeadline(time.Now().Add(3 * time.Second)); err != nil {
 		t.Fatal(err)
 	}
-	sendThroughEOF(t, c, app, []byte("request"))
-	sendThroughEOF(t, app, c, bytes.Repeat([]byte("response\x00"), 8192))
+	request := []byte("request\x00")
+	response := bytes.Repeat([]byte("response\x00"), 8192)
+	if service == Session {
+		request = []byte("GET /fixture HTTP/1.1\r\nHost: fixture.test\r\n\r\n")
+		header := fmt.Sprintf("HTTP/1.1 200 OK\r\nContent-Length: %d\r\n\r\n", len(response))
+		response = append([]byte(header), response...)
+	}
+	sendThroughEOF(t, w, app, request)
+	sendThroughEOF(t, app, c, response)
 }
 
-func abortBlockedWrite(t *testing.T, c *yamux.Stream, app halfPipe, credit int) {
+func windowPayload(t *testing.T, service Service, size int) []byte {
+	t.Helper()
+	if service != Session {
+		return make([]byte, size)
+	}
+	const post = "POST /fixture HTTP/1.1\r\nHost: fixture.test\r\nContent-Length: %d\r\n\r\n"
+	bodySize := size - len(fmt.Sprintf(post, size))
+	header := fmt.Sprintf(post, bodySize)
+	if bodySize < 1 || len(header)+bodySize != size {
+		t.Fatalf("cannot fit a POST with a body into %d bytes", size)
+	}
+	payload := bytes.Repeat([]byte("x"), size)
+	copy(payload, header)
+	return payload
+}
+
+func abortBlockedWrite(t *testing.T, c net.Conn, app halfPipe, service Service, credit int) {
 	t.Helper()
 	// The handshake consumed part of the fixed send window. The app
 	// doesn't read, so the first relay buffer cannot return enough credit.
-	if n, err := c.Write(make([]byte, credit)); err != nil || n != credit {
+	payload := windowPayload(t, service, credit+1)
+	if n, err := c.Write(payload[:credit]); err != nil || n != credit {
 		t.Fatalf("fill window: n=%d err=%v", n, err)
 	}
 	if err := c.SetWriteDeadline(time.Now()); err != nil {
 		t.Fatal(err)
 	}
 	var timeout net.Error
-	if n, err := c.Write([]byte{1}); n != 0 || !errors.As(err, &timeout) || !timeout.Timeout() {
+	// For Session the probe is the final body byte of the same request.
+	if n, err := c.Write(payload[credit:]); n != 0 || !errors.As(err, &timeout) || !timeout.Timeout() {
 		t.Fatalf("blocked write: n=%d err=%v", n, err)
 	}
 	if err := c.SetWriteDeadline(time.Time{}); err != nil {
