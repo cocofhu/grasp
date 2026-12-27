@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, onMounted, onBeforeUnmount, nextTick, watch, computed } from 'vue'
+import { ref, onMounted, nextTick, watch, computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import Icon from '@/components/ui/Icon.vue'
@@ -7,6 +7,7 @@ import SlidingTabs from '@/components/ui/SlidingTabs.vue'
 import RefreshStrip from '@/components/ui/RefreshStrip.vue'
 import HardLoadLayer from '@/components/ui/HardLoadLayer.vue'
 import { useSandboxLog } from '../lib/sandbox/useSandboxLog'
+import { useTerminalPage } from '../lib/sandbox/useTerminalPage'
 import { Terminal } from '@xterm/xterm'
 import { FitAddon } from '@xterm/addon-fit'
 import '@xterm/xterm/css/xterm.css'
@@ -137,7 +138,8 @@ const sessionUptime = computed(() => {
 })
 
 function initTerminal() {
-  if (term || !termHost.value) return
+  if (!pageActive() || term || !termHost.value) return
+  termStatus.value = 'connecting'
   term = new Terminal({
     fontSize: 12.5,
     fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
@@ -149,13 +151,16 @@ function initTerminal() {
   term.open(termHost.value)
   doFit()
 
-  ws = new WebSocket(api.sandboxTerminalWsUrl(id))
-  ws.binaryType = 'arraybuffer'
-  ws.onopen = () => {
+  const sock = new WebSocket(api.sandboxTerminalWsUrl(id))
+  ws = sock
+  sock.binaryType = 'arraybuffer'
+  sock.onopen = () => {
+    if (ws !== sock) return
     termStatus.value = 'open'
     sendResize()
   }
-  ws.onmessage = (ev) => {
+  sock.onmessage = (ev) => {
+    if (ws !== sock) return
     if (typeof ev.data === 'string') {
       try {
         const m = JSON.parse(ev.data)
@@ -168,7 +173,8 @@ function initTerminal() {
     }
     term?.write(new Uint8Array(ev.data as ArrayBuffer))
   }
-  ws.onclose = () => {
+  sock.onclose = () => {
+    if (ws !== sock) return
     termStatus.value = 'closed'
     term?.write(`\r\n\x1b[33m${t('pages.sandboxConsole.disconnected')}\x1b[0m\r\n`)
   }
@@ -222,6 +228,8 @@ watch(tab, (t) => {
   if (t === 'log') fetchLog()
 })
 
+const pageActive = useTerminalPage(disposeConsole, startConsole)
+
 onMounted(async () => {
   tab.value = initialConsoleTab()
   if (isMobile.value) {
@@ -232,8 +240,14 @@ onMounted(async () => {
   if (tab.value === 'novnc') novncMounted.value = true
   if (tab.value === 'computer') computerMounted.value = true
   await loadMeta()
+  startConsole()
+})
+
+function startConsole() {
+  if (!pageActive() || isMobile.value || metaLoading.value || metaPoll !== undefined) return
   metaPoll = window.setInterval(refreshMeta, META_REFRESH_MS)
   nextTick(() => {
+    if (!pageActive() || ro) return
     initTerminal()
     ro = new ResizeObserver(() => {
       doFit()
@@ -241,14 +255,22 @@ onMounted(async () => {
     })
     if (termHost.value) ro.observe(termHost.value)
   })
-})
+}
 
-onBeforeUnmount(() => {
-  if (metaPoll) clearInterval(metaPoll)
+function disposeConsole() {
+  window.clearInterval(metaPoll)
+  metaPoll = undefined
   ro?.disconnect()
-  ws?.close()
+  ro = null
+  const sock = ws
+  ws = null
+  sock?.close()
   term?.dispose()
-})
+  term = null
+  fit = null
+  lastCols = 0
+  lastRows = 0
+}
 </script>
 
 <template>

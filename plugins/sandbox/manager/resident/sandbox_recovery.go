@@ -102,6 +102,13 @@ func (s *Service) modelBusy(row *sandboxrecord.Resident) bool {
 }
 
 func (s *Service) recheckBeforeRelease(ctx context.Context, row *sandboxrecord.Resident, sb *gateway.Sandbox, idleSince time.Time, idleOnly bool) error {
+	if err := s.recheckReleasePolicy(row, idleSince, idleOnly); err != nil {
+		return err
+	}
+	return s.checkGuestActivity(ctx, row.ID, sb, row.RecoveryKind)
+}
+
+func (s *Service) recheckReleasePolicy(row *sandboxrecord.Resident, idleSince time.Time, idleOnly bool) error {
 	fresh, err := s.Get(row.ID)
 	if err != nil {
 		return err
@@ -115,7 +122,7 @@ func (s *Service) recheckBeforeRelease(ctx context.Context, row *sandboxrecord.R
 	if idleOnly && s.externalInUse(fresh) {
 		return errors.New("an external connection opened while saving")
 	}
-	return s.checkGuestActivity(ctx, row.ID, sb, row.RecoveryKind)
+	return nil
 }
 
 // A native snapshot suspends detached services with the guest. File backups
