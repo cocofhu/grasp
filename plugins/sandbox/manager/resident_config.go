@@ -1,6 +1,8 @@
 package sandboxops
 
 import (
+	"slices"
+
 	"github.com/cocofhu/grasp/plugins/agent/api/grants"
 	"github.com/cocofhu/grasp/plugins/agent/catalog/api/clicatalog"
 	"github.com/cocofhu/grasp/plugins/agent/credentials/api/envauth"
@@ -19,13 +21,8 @@ func residentMCP(agentMCP []gateway.MCPServerSpec, agentEnv map[string]string, c
 		vars = runtime.MergeEnvIntoTemplateVars(credentialReferences(), vars)
 	}
 	specs := FilterAgentMCP(ResolveAgentMCP(agentMCP, vars))
-	if caps != nil {
-		for _, name := range caps.Tools {
-			if grants.IsGrantable(name) {
-				specs = append(specs, gateway.PlatformMCP())
-				break
-			}
-		}
+	if caps != nil && slices.ContainsFunc(caps.Tools, grants.IsGrantable) {
+		specs = append(specs, gateway.PlatformMCP())
 	}
 	return dedupeMCPByName(specs)
 }
