@@ -129,7 +129,7 @@ func TestMaskAuditPayloadRetainsSmallMCPSummary(t *testing.T) {
 	}
 	payload := MaskAuditPayload(map[string]any{
 		"arguments":  rows,
-		"mcpSummary": map[string]any{"action": "write_artifact", "detail": "plan.json"},
+		"mcpSummary": map[string]any{"action": "register_artifact", "detail": "plan.json"},
 	})
 	summary, ok := payload["mcpSummary"].(map[string]any)
 	if payload["_truncated"] != true || !ok || summary["detail"] != "plan.json" {
@@ -170,7 +170,7 @@ func BenchmarkMaskAuditPayload(b *testing.B) {
 	payload := map[string]any{
 		"actor": "alice", "sandboxId": 21, "inputTokens": 345, "path": "docs/plan.md",
 		"arguments":  map[string]any{"content": "Update the project plan and check the current milestone."},
-		"mcpSummary": map[string]any{"action": "write_artifact", "detail": "plan.md"},
+		"mcpSummary": map[string]any{"action": "register_artifact", "detail": "plan.md"},
 	}
 	b.ReportAllocs()
 	for b.Loop() {

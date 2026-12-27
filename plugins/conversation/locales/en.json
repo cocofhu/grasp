@@ -323,11 +323,9 @@
         "lints": "Check lints",
         "task": "Subtask",
         "grasp": {
-          "write_artifact": "Write artifact",
+          "register_artifact": "Register artifact",
           "read_artifact": "Read artifact",
           "list_artifacts": "List artifacts",
-          "upload_image_artifact": "Upload image",
-          "upload_file_artifact": "Upload files",
           "send_file": "Send files",
           "send_artifact": "Send artifacts",
           "pin_artifact": "Pin artifact",

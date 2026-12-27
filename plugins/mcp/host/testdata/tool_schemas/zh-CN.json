@@ -293,34 +293,36 @@
         "type": "object"
       },
       "name": "read_artifact"
-    },
+    }
+  ],
+  "file": [
     {
-      "description": "在当前会话中保存文本产物并返回产物 ID。上传图片请使用 artifact-upload。",
+      "description": "登记当前聊天工作区中的文件，返回 artifactId、revision、sizeBytes 和 sha256，不发送消息。请先在本地写好文件。",
       "inputSchema": {
+        "additionalProperties": false,
         "properties": {
-          "content": {
-            "description": "产物完整文本内容;禁止内联图片 base64 或 data:image/...",
-            "type": "string"
-          },
-          "kind": {
-            "description": "可选:markdown|json|yaml|html|text,默认按扩展名推断;图片请用 artifact-upload,不要用本工具传图",
-            "type": "string"
-          },
           "name": {
-            "description": "产物文件名,如 design.md / result.json / page.html",
+            "description": "可选文件名，默认取路径中的文件名。",
+            "type": "string"
+          },
+          "operation_id": {
+            "description": "本轮唯一操作号。仅在重试相同名称和内容时复用。",
+            "type": "string"
+          },
+          "path": {
+            "description": "当前聊天工作区内的相对路径或绝对路径。",
             "type": "string"
           }
         },
         "required": [
-          "name",
-          "content"
+          "path",
+          "operation_id"
         ],
         "type": "object"
       },
-      "name": "write_artifact"
-    }
-  ],
-  "file": [
+      "name": "register_artifact",
+      "x-grasp-max-bytes": 134217728
+    },
     {
       "description": "将当前会话中有权读取的产物发送给用户。消息固定引用该版本，重复调用会去重。",
       "inputSchema": {
@@ -346,27 +348,6 @@
         "type": "object"
       },
       "name": "send_artifact"
-    },
-    {
-      "description": "把沙箱中的文件导入当前会话并返回产物 ID 和版本。文件不会自动发送给用户。",
-      "inputSchema": {
-        "additionalProperties": false,
-        "properties": {
-          "name": {
-            "description": "可选产物文件名",
-            "type": "string"
-          },
-          "path": {
-            "description": "当前沙箱内文件路径",
-            "type": "string"
-          }
-        },
-        "required": [
-          "path"
-        ],
-        "type": "object"
-      },
-      "name": "upload_file_artifact"
     },
     {
       "description": "把当前沙箱工作区中的文件发送给当前对话的用户。平台导入文件并登记消息附件，支持图片、音视频、PDF及其他文件。只传文件路径，禁止内联base64；重复发送同一版本会去重。",

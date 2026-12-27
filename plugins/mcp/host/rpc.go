@@ -5,7 +5,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"maps"
 	"strings"
 
 	"github.com/rs/zerolog/log"
@@ -69,6 +68,9 @@ func (h *Host) serveRPC(ctx context.Context, sessionID, token string, body []byt
 	}
 	// Handshakes and session management terminate at the local stdio process.
 	if isRunner(ctx) && req.Method != rpcMethodToolsCall && req.Method != rpcMethodToolsList {
+		return 400, nil
+	}
+	if _, binary := ctx.Value(uploadKey{}).(upload); binary && (req.Method != rpcMethodToolsCall || len(req.ID) == 0 || string(req.ID) == jsonLiteralNull) {
 		return 400, nil
 	}
 	// Notifications (no id) get no JSON-RPC response.
@@ -172,12 +174,8 @@ func redactToolArgs(name string, args map[string]any) map[string]any {
 	switch name {
 	case grantsapi.ToolListHandoffTargets, string(grantsapi.WorkspaceToolHandoff), string(grantsapi.WorkspaceToolCreate):
 		return nil
-	case string(toolNameUploadImageArtifact), string(toolNameWriteArtifact):
-		if content, ok := args["content"].(string); ok {
-			out := maps.Clone(args)
-			out["content"] = fmt.Sprintf("[file body omitted: %d bytes]", len(content))
-			return out
-		}
+	case string(toolNameRegisterArtifact):
+		return map[string]any{"name": whitelistArg(args, "name")}
 	default:
 		if strings.HasPrefix(name, "page_") {
 			return nil

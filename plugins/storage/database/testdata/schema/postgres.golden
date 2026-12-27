@@ -25,6 +25,22 @@ table "artifact_deliveries"
   index "artifact_deliveries_pkey" ("id") unique=true
   index "idx_delivery_turn" ("session_id", "turn_id") unique=false
 
+table "artifact_registrations"
+  column "artifact_id" type="text" nullable=true default=none
+  column "caption" type="text" nullable=true default=none
+  column "id" type="character varying(64)" nullable=false default=none
+  column "kind" type="text" nullable=true default=none
+  column "mime_type" type="text" nullable=true default=none
+  column "name" type="text" nullable=true default=none
+  column "revision" type="bigint" nullable=true default=none
+  column "session_id" type="character varying(191)" nullable=true default=none
+  column "sha256" type="character varying(64)" nullable=true default=none
+  column "size_bytes" type="bigint" nullable=true default=none
+  column "turn_id" type="character varying(191)" nullable=true default=none
+  primary key ("id")
+  index "artifact_registrations_pkey" ("id") unique=true
+  index "idx_artifact_registrations_session_id" ("session_id") unique=false
+
 table "artifact_versions"
   column "artifact_id" type="text" nullable=true default=none
   column "content" type="text" nullable=true default=none

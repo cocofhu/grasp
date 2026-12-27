@@ -15,14 +15,12 @@ interface ToolMeta {
 }
 
 /** Grasp MCP tools whose summary is the artifact name. */
-const NAMED_ARTIFACT = new Set(['write_artifact', 'read_artifact', 'upload_image_artifact'])
+const NAMED_ARTIFACT = new Set(['register_artifact', 'read_artifact'])
 
 const GRASP_KIND: Record<string, ToolKind> = {
-  write_artifact: 'artifact',
+  register_artifact: 'artifact',
   read_artifact: 'artifact',
   list_artifacts: 'artifact',
-  upload_image_artifact: 'artifact',
-  upload_file_artifact: 'artifact',
   send_file: 'artifact',
   send_artifact: 'artifact',
   pin_artifact: 'artifact',
@@ -95,7 +93,7 @@ function isComputerTool(title: string): boolean {
 
 /**
  * The Grasp MCP tool a title names, whatever prefix the agent puts on it
- * (`write_artifact`, `mcp__grasp__write_artifact`, `grasp-write_artifact`, `grasp-tool.write_artifact`).
+ * (`register_artifact`, `mcp__grasp__register_artifact`, `grasp-register_artifact`, `grasp-tool.register_artifact`).
  */
 export function graspToolName(title: string): GrantableTool | '' {
   const s = title.trim().toLowerCase()

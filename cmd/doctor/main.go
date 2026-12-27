@@ -12,8 +12,6 @@ import (
 	"os"
 	"strings"
 	"time"
-
-	"github.com/google/uuid"
 )
 
 const doctorSubcommand = "doctor"
@@ -220,14 +218,8 @@ func verifyArtifactIsolation(ctx context.Context, apiURL, doctorToken string) er
 		}
 	}()
 
-	name := "doctor-" + uuid.NewString() + ".txt"
+	const name = "probe.txt"
 	const content = "grasp-doctor"
-	write, status, err := callMCP(ctx, apiURL, session.SessionA, session.TokenA, 1, "write_artifact", map[string]any{
-		"name": name, "content": content, "kind": "text",
-	})
-	if err != nil || status != http.StatusOK || write.Result.IsError {
-		return fmt.Errorf("same-session write failed")
-	}
 	read, status, err := callMCP(ctx, apiURL, session.SessionA, session.TokenA, 2, "read_artifact", map[string]any{"name": name})
 	if err != nil || status != http.StatusOK || read.Result.IsError || len(read.Result.Content) == 0 || read.Result.Content[0].Text != content {
 		return errors.New("same-session read failed")

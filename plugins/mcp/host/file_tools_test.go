@@ -22,15 +22,13 @@ type testFileTools struct {
 	revision int
 }
 
-func (f *testFileTools) WithCurrentTurn(ctx context.Context, _ string) (context.Context, error) {
-	return attachments.WithTurn(ctx, "active"), f.err
-}
+func (*testFileTools) MaxFileBytes() int64 { return 128 << 20 }
 func (f *testFileTools) result(tool, session string) (attachments.ArtifactAttachment, error) {
 	f.called, f.session = tool, session
 	return attachments.ArtifactAttachment{ArtifactID: "file-1", Revision: 3, Name: "report.pdf", Kind: "pdf", SizeBytes: 20}, f.err
 }
-func (f *testFileTools) Import(_ context.Context, session, _, _ string) (attachments.ArtifactAttachment, error) {
-	return f.result("import", session)
+func (f *testFileTools) Register(_ context.Context, session string, in attachments.Registration) (attachments.ArtifactAttachment, error) {
+	return f.result("register", session)
 }
 func (f *testFileTools) SendFile(_ context.Context, session, _, _, _ string) (attachments.ArtifactAttachment, error) {
 	return f.result("send", session)
@@ -70,7 +68,7 @@ func TestFileToolsScopeDispatchAndAvailability(t *testing.T) {
 	h = newFileHost(store, f)
 	token = grantScope(h, "conversation-files")
 	h.SetActiveSession("conversation-files", capsFiles)
-	for name, want := range map[string]string{"send_file": "send", "upload_file_artifact": "import", "send_artifact": "existing"} {
+	for name, want := range map[string]string{"send_file": "send", "send_artifact": "existing"} {
 		args := map[string]any{"path": "output/report.pdf"}
 		if name == "send_artifact" {
 			args = map[string]any{"artifact_id": "file-1", "revision": 3}
@@ -124,12 +122,12 @@ func TestFileBodiesAreOmittedFromAudit(t *testing.T) {
 			t.Error("audit duplicated body")
 		}
 	})
-	call(t, h, "r", token, `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"write_artifact","arguments":{"name":"report.md","content":"PRIVATE-FILE-BODY"}}}`)
+	call(t, h, "r", token, `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"register_artifact","arguments":{"name":"report.md","content":"PRIVATE-FILE-BODY"}}}`)
 	call(t, h, "r", token, `{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"read_artifact","arguments":{"name":"report.md"}}}`)
 	if audited != 2 {
 		t.Fatalf("audit calls: %d", audited)
 	}
-	args := redactToolArgs("upload_image_artifact", map[string]any{"content": "BASE64-IMAGE", "name": "shot.png"})
+	args := redactToolArgs("register_artifact", map[string]any{"content": "BASE64-IMAGE", "name": "shot.png"})
 	if args["content"] == "BASE64-IMAGE" || args["name"] != "shot.png" {
 		t.Fatalf("image trace=%v", args)
 	}
@@ -175,7 +173,7 @@ func TestFileToolParametersMustMatchDeclaredStrings(t *testing.T) {
 	h := newFileHost(&memStore{}, files)
 	token := grantScope(h, "files")
 	h.SetActiveSession("files", capsFiles)
-	for _, tool := range []string{"upload_file_artifact", "send_file"} {
+	for _, tool := range []string{"register_artifact", "send_file"} {
 		for _, args := range []map[string]any{
 			{"path": nil}, {"path": 7}, {"path": " "}, {"path": "ok", "name": false}, {"path": "ok", "caption": 42}, {"path": "ok", "unsupported": true},
 		} {

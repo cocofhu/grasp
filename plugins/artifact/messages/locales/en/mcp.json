@@ -1,7 +1,0 @@
-{
-  "artifact_kind_image_forbidden": "write_artifact does not allow kind=image (name={{printf \"%q\" .Name}}); upload images with the sandbox `artifact-upload`",
-  "artifact_name_empty": "the product name must not be empty",
-  "image_upload_empty": "upload_image_artifact: content must not be empty",
-  "image_upload_not_base64": "upload_image_artifact: content is not valid base64",
-  "image_upload_not_image": "upload_image_artifact: only images are accepted, detected {{.MIME}}; use write_artifact for HTML/text products"
-}

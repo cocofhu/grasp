@@ -16,14 +16,14 @@ import (
 // independently authorize the destination at admission.
 func (s *Service) ListHandoffTargets(ctx context.Context, call toolapi.Invocation) (string, bool) {
 	const denied = "handoff target lookup denied"
-	if call.Restricted || s.projects == nil || s.sbx == nil {
+	if call.Restricted || s.projects == nil || s.residentRecords == nil {
 		return denied, true
 	}
 	source, err := s.toolSource(ctx, call.SessionID, call.Token, grantsapi.WorkspaceToolTargets)
 	if err != nil || source.ID != call.SessionID || source.UserID == "" || source.ProjectID == "" || source.ChatID == "" {
 		return denied, true
 	}
-	resident, err := projectResident(s.sbx, source.SandboxID, source.ProjectID, source.UserID)
+	resident, err := projectResident(ctx, s.residentRecords, source.SandboxID, source.ProjectID, source.UserID)
 	if err != nil || resident == nil || resident.Status != sandboxstate.SandboxStatusRunning {
 		return denied, true
 	}

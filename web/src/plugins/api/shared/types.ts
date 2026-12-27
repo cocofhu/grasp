@@ -275,7 +275,7 @@ export interface Artifact {
   updatedAt?: string
   /** Content revision used for conditional writes. */
   etag?: string
-  /** Same-name write_artifact overwrite count (1 on first write). */
+  /** Same-name register_artifact overwrite count (1 on first write). */
   revision?: number
   /** Omitted in session/inbox list responses; load via GET /api/artifacts/:id/content. */
   content?: string

@@ -23,7 +23,10 @@ import (
 
 type previewResident struct{ row sandboxrecord.Resident }
 
-func (r *previewResident) Get(id uint) (*sandboxrecord.Resident, error) {
+func (r *previewResident) GetContext(ctx context.Context, id uint) (*sandboxrecord.Resident, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	if id != r.row.ID {
 		return nil, nil
 	}

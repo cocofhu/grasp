@@ -21,8 +21,8 @@ const parts: AgentPart[] = [
   { kind: 'tool', title: 'Shell', status: 'completed', summary: 'npm ci', input: '{\n  "command": "npm ci"\n}', output: 'added 812 packages in 41s', durationMs: 42_000 },
   { kind: 'tool', title: 'Read', status: 'completed', summary: 'src/App.vue', durationMs: 300 },
   { kind: 'thought', text: '依赖正常，开始整理计划。' },
-  { kind: 'tool', title: 'write_artifact', status: 'completed', summary: 'plan.json', durationMs: 1_200 },
-  { kind: 'tool', title: 'write_artifact', status: 'failed', output: 'write_artifact failed: 字段 findings 不能为空' },
+  { kind: 'tool', title: 'register_artifact', status: 'completed', summary: 'plan.json', durationMs: 1_200 },
+  { kind: 'tool', title: 'register_artifact', status: 'failed', output: 'register_artifact failed: 字段 findings 不能为空' },
   { kind: 'message', text: '计划已写入，调研结论缺少 findings，下一轮补上。' },
 ]
 

@@ -37,6 +37,9 @@ func runnerRequest(c *gin.Context) {
 		c.AbortWithStatus(http.StatusBadRequest)
 		return
 	}
-	r.Body = http.MaxBytesReader(c.Writer, r.Body, 64<<20)
+	// Binary registration is bounded by storage.max_file_bytes at the provider.
+	if r.Header.Get("Content-Type") != "application/octet-stream" {
+		r.Body = http.MaxBytesReader(c.Writer, r.Body, 64<<20)
+	}
 	c.Request = r.WithContext(mcp.RunnerContext(r.Context()))
 }

@@ -128,7 +128,7 @@
         "outcomeFail": "Failed",
         "mcpActions": {
           "read_artifact": "read artifact {detail}",
-          "write_artifact": "write artifact {detail}",
+          "register_artifact": "register artifact {detail}",
           "list_artifacts": "list artifacts",
           "ask_question": "ask question",
           "ask_form": "ask form",

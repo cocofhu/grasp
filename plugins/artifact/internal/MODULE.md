@@ -13,6 +13,7 @@ Store chat artifacts and revisions, open files within their authorized scope and
 <!-- BEGIN GENERATED: owned tables -->
 - `Artifact`
 - `ArtifactDelivery`
+- `ArtifactRegistration`
 - `ArtifactVersion`
 <!-- END GENERATED: owned tables -->
 

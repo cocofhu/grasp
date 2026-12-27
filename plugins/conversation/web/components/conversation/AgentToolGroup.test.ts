@@ -218,9 +218,9 @@ describe('AgentToolGroup details', () => {
 
 describe('AgentToolGroup Grasp-aware rows', () => {
   it('names Grasp MCP tools whatever prefix the agent adds, keeping the raw name in the tooltip', () => {
-    const w = mountGroup([{ title: 'mcp__grasp__workspace_create', status: 'completed' }, { title: 'grasp-write_artifact', summary: 'spec.md' }, { title: 'custom_tool' }])
+    const w = mountGroup([{ title: 'mcp__grasp__workspace_create', status: 'completed' }, { title: 'grasp-register_artifact', summary: 'spec.md' }, { title: 'custom_tool' }])
     const labels = w.findAll('[data-testid="agent-tool-label"]')
-    expect(labels.map((l) => l.text())).toEqual(['创建工作区', '写入产物', 'custom_tool'])
+    expect(labels.map((l) => l.text())).toEqual(['创建工作区', '登记产物', 'custom_tool'])
     expect(labels[0]!.attributes('title')).toBe('mcp__grasp__workspace_create')
     expect(w.findAll('[data-testid="agent-tool-icon"]').map((i) => i.attributes('name'))).toEqual(['connector', 'artifact', 'sparkles'])
   })
@@ -264,7 +264,7 @@ describe('AgentToolGroup stage links', () => {
       openPreview: vi.fn(),
     })
     try {
-      const w = mountGroup([{ title: 'write_artifact', status: 'completed', summary: 'plan.json' }, { title: 'set_preview', status: 'completed' }])
+      const w = mountGroup([{ title: 'register_artifact', status: 'completed', summary: 'plan.json' }, { title: 'set_preview', status: 'completed' }])
       await w.setProps({ expanded: true })
       expect(w.find('[data-testid="agent-tool-open-artifact"]').exists()).toBe(false)
       expect(w.find('[data-testid="agent-tool-open-preview"]').exists()).toBe(false)
@@ -292,7 +292,7 @@ describe('AgentToolGroup stage links', () => {
           provideConversationArtifacts({ open })
           return () => h(AgentToolGroup, {
             sessionId: 'run-workspace', expanded: true,
-            tools: [{ title: 'write_artifact', status: 'completed', summary: 'spec.md' }, { title: 'set_preview', status: 'completed' }],
+            tools: [{ title: 'register_artifact', status: 'completed', summary: 'spec.md' }, { title: 'set_preview', status: 'completed' }],
           })
         },
       })
@@ -324,11 +324,11 @@ describe('AgentToolGroup stage links', () => {
   it('opens the artifact a finished call wrote and the preview it registered', async () => {
     const { w, opened, unregister } = mountWithStage(
       [
-        { title: 'write_artifact', status: 'completed', summary: 'plan.json' },
-        { title: 'write_artifact', status: 'completed', summary: 'spec.md' },
-        { title: 'write_artifact', status: 'completed', summary: 'gone.md' },
+        { title: 'register_artifact', status: 'completed', summary: 'plan.json' },
+        { title: 'register_artifact', status: 'completed', summary: 'spec.md' },
+        { title: 'register_artifact', status: 'completed', summary: 'gone.md' },
         { title: 'set_preview', status: 'completed' },
-        { title: 'write_artifact', status: 'failed', summary: 'research.json' },
+        { title: 'register_artifact', status: 'failed', summary: 'research.json' },
       ],
       ['plan.json', 'spec.md', 'research.json'],
       true,
@@ -340,7 +340,7 @@ describe('AgentToolGroup stage links', () => {
     await w.find('[data-testid="agent-tool-open-preview"]').trigger('click')
     expect(opened).toEqual(['spec.md', 'preview'])
     unregister()
-    await w.setProps({ tools: [{ title: 'write_artifact', status: 'completed', summary: 'plan.json' }] })
+    await w.setProps({ tools: [{ title: 'register_artifact', status: 'completed', summary: 'plan.json' }] })
     expect(w.find('[data-testid="agent-tool-open-artifact"]').exists()).toBe(false)
   })
 

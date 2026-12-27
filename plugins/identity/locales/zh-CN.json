@@ -128,7 +128,7 @@
         "outcomeFail": "失败",
         "mcpActions": {
           "read_artifact": "读取产物 {detail}",
-          "write_artifact": "写入产物 {detail}",
+          "register_artifact": "登记产物 {detail}",
           "list_artifacts": "列出产物",
           "ask_question": "提出问题",
           "ask_form": "提出表单",

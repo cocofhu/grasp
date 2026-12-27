@@ -12,11 +12,8 @@
   "send_file_path": "File path in the current sandbox, preferably relative to the workspace",
   "pin_artifact": "Pin an existing artifact from this conversation in the preview pane by ID. This does not attach a file to a message or change the app preview.",
   "pin_artifact_revision": "Positive revision to keep displaying even after edits. Omit to follow the latest revision.",
-  "upload_file_artifact": "Import a sandbox file into this conversation and return its artifact ID and revision. Sending the file requires a separate action.",
-  "upload_file_artifact_name": "Optional product file name",
-  "upload_file_artifact_path": "File path in the current sandbox",
-  "write_artifact": "Save a text artifact in this conversation and return its ID. Use artifact-upload for images.",
-  "write_artifact_content": "Full text content of the product; never inline image base64 or data:image/...",
-  "write_artifact_kind": "Optional: markdown|json|yaml|html|text, inferred from the extension by default; use artifact-upload for images, not this tool",
-  "write_artifact_name": "Product file name, such as design.md / result.json / page.html"
+  "register_artifact": "Register a file from this Chat workspace without sending a message. Returns artifactId, revision, sizeBytes and sha256. Write the file locally first.",
+  "register_artifact_path": "Path relative to this Chat workspace, or an absolute path inside it.",
+  "register_artifact_name": "Optional file name. Defaults to the last path component.",
+  "register_artifact_operation": "Unique operation ID within this turn. Reuse it only when retrying the same name and bytes."
 }
