@@ -109,8 +109,8 @@ func New(drv driver.Driver, st *store.Store, cfg Config) *SandboxService {
 func (s *SandboxService) Drain(ctx context.Context) error {
 	s.workerMu.Lock()
 	s.draining = true
-	s.runners.Close()
 	s.workerMu.Unlock()
+	s.runners.Close()
 	defer s.cancelWork()
 	done := make(chan struct{})
 	go func() { s.workers.Wait(); close(done) }()

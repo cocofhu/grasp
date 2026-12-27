@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# Linux only. Run with a disposable PostgreSQL database on a Unix socket.
+# Linux only. Run with disposable PostgreSQL and Redis on private Unix sockets.
 set -euo pipefail
 : "${TEST_POSTGRES_DSN:?Set a private PostgreSQL URI with host=/path/to/socket-directory}"
+: "${TEST_REDIS_URL:?Set a private Redis Unix URL for the isolated network namespace}"
 cd "$(dirname "$0")/../.."
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT

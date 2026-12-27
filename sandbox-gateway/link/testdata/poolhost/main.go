@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/link"
+	"github.com/cocofhu/grasp/link/linktest"
 )
 
 func main() {
@@ -30,7 +31,7 @@ func main() {
 			w.WriteHeader(http.StatusUnauthorized)
 			return
 		}
-		reg.Serve(w, r, binding)
+		linktest.Register(&reg, w, r, binding)
 	})
 	for name, target := range map[string]link.Target{
 		"activity": {Service: link.Activity}, "session": {Service: link.Session}, "ide": {Service: link.IDE},

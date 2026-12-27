@@ -110,8 +110,15 @@ services:
       - ${HOST_REPO_DIR}/.devdata/sandbox-home:${HOST_REPO_DIR}/.devdata/sandbox-home
     restart: unless-stopped
 
+  gateway-redis:
+    extends:
+      file: ./deploy/gateway-redis/compose.yaml
+      service: gateway-redis
+
   gateway:
     depends_on:
+      gateway-redis:
+        condition: service_healthy
       postgres:
         condition: service_healthy
     build:
@@ -121,6 +128,7 @@ services:
     network_mode: host
     environment:
       SBGW_CONFIG: /etc/sandbox-gateway/config.yaml
+      SBGW_REDIS_URL: unix:///run/gateway-redis/redis.sock
       SBGW_DB_DRIVER: postgres
       SBGW_DB_DSN: postgresql://grasp_gateway@127.0.0.1:${GRASP_LOCAL_POSTGRES_PORT:-15432}/grasp_gateway?sslmode=disable
       PGPASSWORD: ${GRASP_PG_GATEWAY_PASSWORD:-}
@@ -139,6 +147,7 @@ services:
       SBGW_DOCKER_IMAGE: ${GRASP_GATEWAY_SANDBOX_IMAGE:-}
     volumes:
       - "./.devdata/runner-tls:/runner-tls:ro"
+      - gateway-redis:/run/gateway-redis:ro
       - /var/run/docker.sock:/var/run/docker.sock
       - ./sandbox-gateway/deploy/config/config.local.yaml:/etc/sandbox-gateway/config.yaml:ro
     stop_grace_period: 30s
@@ -179,6 +188,7 @@ services:
     restart: unless-stopped
 
 volumes:
+  gateway-redis:
   go-mod-cache:
   go-build-cache:
   web-node-modules:

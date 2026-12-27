@@ -7,6 +7,8 @@ import (
 	"strings"
 	"time"
 
+	"sandbox-gateway/internal/cluster"
+	"sandbox-gateway/internal/logging"
 	"sandbox-gateway/internal/models"
 
 	"github.com/cocofhu/grasp/link"
@@ -53,7 +55,66 @@ func (s *SandboxService) RegisterRunner(w http.ResponseWriter, r *http.Request) 
 		http.Error(w, "unauthorized", http.StatusUnauthorized)
 		return
 	}
-	s.runners.Serve(w, r, a.Binding())
+	// Hijacked connections are outside http.Server.Shutdown. Drain must wait
+	// for their final conditional releases before closing the Redis client.
+	s.workerMu.Lock()
+	if s.draining {
+		s.workerMu.Unlock()
+		http.Error(w, "draining", http.StatusServiceUnavailable)
+		return
+	}
+	s.workers.Add(1)
+	s.workerMu.Unlock()
+	defer s.workers.Done()
+	conn := link.Accept(w, r)
+	if conn == nil {
+		return
+	}
+	defer conn.Close()
+	binding := a.Binding()
+	lease := s.installRunner(r.Context(), a.Instance, binding, conn)
+	if lease == nil {
+		return
+	}
+	defer releaseRunner(r.Context(), lease)
+	defer s.runners.Remove(binding, conn)
+	lease.Maintain(r.Context(), conn.Done())
+}
+
+// Serialize publication with stop, restart and other registrations. A launch
+// verified before the WebSocket upgrade may already have been replaced.
+func (s *SandboxService) installRunner(ctx context.Context, id, binding string, conn *link.Connection) *cluster.RunnerLease {
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	guard, err := s.acquire(ctx, id, true)
+	if err != nil {
+		return nil
+	}
+	defer guard.Release()
+	if !s.currentRunner(guard.Context, id, binding) {
+		return nil
+	}
+	select {
+	case <-conn.Done():
+		return nil
+	default:
+	}
+	lease, err := s.store.RunnerRoutes().Claim(guard.Context, s.cfg.Pool.ID, id, binding)
+	if err != nil {
+		logging.WarnErr(err, "Runner route registration failed", nil)
+		return nil
+	}
+	if !s.runners.Install(binding, conn, lease.Current) {
+		releaseRunner(ctx, lease)
+		return nil
+	}
+	return lease
+}
+
+func releaseRunner(ctx context.Context, lease *cluster.RunnerLease) {
+	if _, err := lease.Release(context.WithoutCancel(ctx)); err != nil {
+		logging.WarnErr(err, "Runner route release failed, awaiting expiry", nil)
+	}
 }
 
 func (s *SandboxService) RunnerOnline(binding string) bool { return s.runners.Connected(binding) }

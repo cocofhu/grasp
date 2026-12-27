@@ -25,6 +25,21 @@ def free_port():
         return sock.getsockname()[1]
 
 
+def gateway_redis():
+    """Allocate a private, disposable route store for a Gateway probe."""
+    node = subprocess.check_output(
+        ["docker", "run", "--rm", "-d", "-p", "127.0.0.1::6379", "redis:7-alpine",
+         "redis-server", "--save", "", "--appendonly", "no"], text=True, timeout=180).strip()
+    atexit.register(subprocess.run, ["docker", "rm", "-f", node],
+                    stdout=subprocess.DEVNULL, check=False, timeout=30)
+    subprocess.run(["docker", "exec", node, "sh", "-ec",
+                    "until redis-cli ping | grep -q PONG; do sleep .25; done"],
+                   check=True, timeout=30)
+    port = subprocess.check_output(["docker", "port", node, "6379/tcp"],
+                                   text=True, timeout=10).strip().rsplit(":", 1)[1]
+    return f"redis://127.0.0.1:{port}/0"
+
+
 class TestPostgres:
     """Isolate a smoke run in the same PostgreSQL layout as local Compose."""
 
@@ -46,7 +61,7 @@ class TestPostgres:
             return f"postgresql://{user}:{passwords[key]}@127.0.0.1:{port}/{user}?sslmode=disable"
 
         self.server = {"driver": "postgres", "dsn": dsn("grasp", "GRASP_PG_SERVER_PASSWORD")}
-        self.gateway = {"SBGW_DB_DRIVER": "postgres", "SBGW_DB_DSN": dsn("grasp_gateway", "GRASP_PG_GATEWAY_PASSWORD")}
+        self.gateway = {"SBGW_REDIS_URL": gateway_redis(), "SBGW_DB_DRIVER": "postgres", "SBGW_DB_DSN": dsn("grasp_gateway", "GRASP_PG_GATEWAY_PASSWORD")}
         subprocess.run(["docker", "exec", self.node, "sh", "-ec",
                         "until pg_isready -q -h 127.0.0.1 -U postgres; do sleep .25; done"],
                        check=True, timeout=60)

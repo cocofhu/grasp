@@ -28,7 +28,7 @@ GRASP_DB_DRIVER=postgres
 GRASP_DB_DSN='postgresql://grasp:PASSWORD@db.example.com:5432/grasp?sslmode=verify-full&connect_timeout=10'
 ```
 
-沙箱网关**仅支持 PostgreSQL**。设置 `SBGW_DB_DRIVER=postgres`，并通过 `SBGW_DB_DSN` 为每个资源池指定独立数据库。Grasp Server 和网关可以共用 PostgreSQL 实例，但两者的 `sandboxes` 表结构不同，需要分库并分别授予本库的建表、建索引和读写权限。E2B 和共享模式的 Kubernetes 网关还需要配置 `SBGW_REDIS_URL` 和固定的 `SBGW_STATE_KEY`，同一资源池的所有副本使用相同配置。
+沙箱网关**仅支持 PostgreSQL**。设置 `SBGW_DB_DRIVER=postgres`，并通过 `SBGW_DB_DSN` 为每个资源池指定独立数据库。Grasp Server 和网关可以共用 PostgreSQL 实例，但两者的 `sandboxes` 表结构不同，需要分库并分别授予本库的建表、建索引和读写权限。所有网关需配置 `SBGW_REDIS_URL` 登记 Runner 连接归属。Kubernetes 和 E2B 还需固定的 `SBGW_STATE_KEY`，同一资源池的所有副本使用相同配置。
 
 ## 凭据加密主密钥 {#secrets-key}
 

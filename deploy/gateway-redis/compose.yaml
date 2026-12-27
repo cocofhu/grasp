@@ -1,0 +1,13 @@
+# Only the Gateway mounts this socket. Runner routes expire without a journal.
+services:
+  gateway-redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--port", "0", "--unixsocket", "/data/redis.sock", "--unixsocketperm", "600", "--save", "", "--appendonly", "no"]
+    volumes:
+      - gateway-redis:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "-s", "/data/redis.sock", "ping"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+    restart: unless-stopped

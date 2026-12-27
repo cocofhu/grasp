@@ -19,7 +19,9 @@ Server 扩缩容不影响沙箱地址或连接数。保持本池注册入口稳�
 
 ## 多副本网关 {#replicas}
 
-同池副本应连接同一 Kubernetes 集群和命名空间，或同一 E2B 服务。Docker 每个数据库仅运行一个 Gateway，设置 `SBGW_CONTROL_ADDR=127.0.0.1:8090` 并留空 Redis 配置。
+同池副本应连接同一 Kubernetes 集群和命名空间，或同一 E2B 服务。Docker 每个数据库仅运行一个 Gateway，设置 `SBGW_CONTROL_ADDR=127.0.0.1:8090` 并留空 `SBGW_STATE_KEY`。
+
+所有 Gateway 均需设置 `SBGW_REDIS_URL`。本地 Docker Compose 已提供仅通过 Unix 套接字访问的 Redis。每次 Runner 登记产生唯一的连接代次，同一次启动内重连保留启动绑定。持有副本每 10 秒续期一次，30 秒租期到期后可重新登记。旧连接不能续期或释放新归属。Redis 失联会导致就绪检查和新开流失败。
 
 项目流量使用单副本 Gateway。设置 `SBGW_CONTROL_ADDR=:8090` 和 `control_url: http://gateway:8090`。只有持有注册连接的副本能接通对应沙箱。
 

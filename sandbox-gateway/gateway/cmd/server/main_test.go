@@ -44,7 +44,7 @@ func TestMainRejectsPreviousDatabaseBeforeOpeningE2BState(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestMainRejectsPreviousDatabaseBeforeOpeningE2BState$")
-	cmd.Env = append(os.Environ(), "SBGW_CONTROL_ADDR=127.0.0.1:8090", "SBGW_BOOTSTRAP_URL=http://pool.invalid", "SBGW_BOOTSTRAP_SOURCE=http://reader.invalid", "SBGW_BOOTSTRAP_ADDR=127.0.0.1:8091", "SBGW_POOL_ID=local", "SBGW_RUNNER_ADDR=127.0.0.1:8093", "SBGW_RUNNER_URL=wss://example.com/runner", "SBGW_API_KEYS="+strings.Repeat("x", 40), "GRASP_GATEWAY_STARTUP_TEST_CONFIG="+filename)
+	cmd.Env = append(os.Environ(), "SBGW_CONTROL_ADDR=127.0.0.1:8090", "SBGW_REDIS_URL=redis://unused.invalid", "SBGW_BOOTSTRAP_URL=http://pool.invalid", "SBGW_BOOTSTRAP_SOURCE=http://reader.invalid", "SBGW_BOOTSTRAP_ADDR=127.0.0.1:8091", "SBGW_POOL_ID=local", "SBGW_RUNNER_ADDR=127.0.0.1:8093", "SBGW_RUNNER_URL=wss://example.com/runner", "SBGW_API_KEYS="+strings.Repeat("x", 40), "GRASP_GATEWAY_STARTUP_TEST_CONFIG="+filename)
 	output, err := cmd.CombinedOutput()
 	if err == nil || !strings.Contains(string(output), "an empty sandbox-gateway database is required") {
 		t.Fatalf("startup did not reject the previous database: %v, %s", err, output)
@@ -77,16 +77,16 @@ func TestDockerDoesNotAcceptSharedControl(t *testing.T) {
 		ok                  bool
 	}{
 		{"docker", "", "", false},
-		{"docker", "127.0.0.1:0", "", false},
+		{"docker", "127.0.0.1:0", "redis://localhost", false},
 		{"kubernetes", "", "redis://localhost", false},
 		{"e2b", "", "redis://localhost", false},
 		{"e2b", ":65536", "redis://localhost", false},
-		{"docker", ":8090", "", false},
-		{"docker", "127.0.0.1:8090", "", true},
-		{"docker", "[::1]:8090", "", true},
-		{"docker", "0.0.0.0:8090", "", false},
-		{"docker", "10.0.0.1:8090", "", false},
-		{"docker", "127.0.0.1:8090", "redis://localhost", false},
+		{"docker", ":8090", "redis://localhost", false},
+		{"docker", "127.0.0.1:8090", "", false},
+		{"docker", "[::1]:8090", "redis://localhost", true},
+		{"docker", "0.0.0.0:8090", "redis://localhost", false},
+		{"docker", "10.0.0.1:8090", "redis://localhost", false},
+		{"docker", "127.0.0.1:8090", "redis://localhost", true},
 		{"docker", "", "redis://localhost", false},
 		{"kubernetes", ":8090", "redis://localhost", true},
 		{"e2b", ":8090", "redis://localhost", true},
@@ -98,6 +98,9 @@ func TestDockerDoesNotAcceptSharedControl(t *testing.T) {
 }
 
 func TestRejectStateKeyWithoutCoordination(t *testing.T) {
+	if err := validateControlListener("docker", "127.0.0.1:8090", "redis://localhost", "key"); err == nil {
+		t.Fatal("Docker accepted an unused state key")
+	}
 	for _, backend := range []string{"docker", "kubernetes"} {
 		if err := validateControlListener(backend, "127.0.0.1:8090", "", "key"); err == nil {
 			t.Fatal(backend, "accepted unused key")
