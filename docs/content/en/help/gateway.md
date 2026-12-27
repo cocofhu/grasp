@@ -19,7 +19,9 @@ Scaling Server does not change the registration URL or the number of connections
 
 ## Multiple gateway replicas {#replicas}
 
-Use one shared Kubernetes namespace or E2B provider per replicated pool. Docker requires a single Gateway per database with `SBGW_CONTROL_ADDR=127.0.0.1:8090` and no Redis.
+Use one shared Kubernetes namespace or E2B provider per replicated pool. Docker requires a single Gateway per database with `SBGW_CONTROL_ADDR=127.0.0.1:8090` and no `SBGW_STATE_KEY`.
+
+Set `SBGW_REDIS_URL` on all Gateways. Local Docker Compose supplies Redis over a private Unix socket. A reconnect keeps the launch binding and gets a fresh connection ID. The current Gateway renews its 30-second lease every 10 seconds. Old connections cannot renew or release a replacement. After expiry a new registration can restore the route. Readiness and new stream admission fail if Redis is unavailable.
 
 Run one Gateway per pool for project traffic. Set `SBGW_CONTROL_ADDR=:8090` and `control_url: http://gateway:8090`. Only this replica can serve its registered Runners.
 

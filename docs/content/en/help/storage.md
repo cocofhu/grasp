@@ -28,7 +28,7 @@ GRASP_DB_DRIVER=postgres
 GRASP_DB_DSN='postgresql://grasp:PASSWORD@db.example.com:5432/grasp?sslmode=verify-full&connect_timeout=10'
 ```
 
-The sandbox gateway supports **PostgreSQL only**. Set `SBGW_DB_DRIVER=postgres` and point `SBGW_DB_DSN` to a dedicated database per pool. Grasp Server and the gateway can use the same PostgreSQL instance but have different `sandboxes` schemas. Grant each account table and index creation and read/write access to its own database. All E2B gateways and shared Kubernetes deployments also require `SBGW_REDIS_URL` and a stable `SBGW_STATE_KEY` shared by the replicas in that pool.
+The sandbox gateway supports **PostgreSQL only**. Set `SBGW_DB_DRIVER=postgres` and point `SBGW_DB_DSN` to a dedicated database per pool. Grasp Server and the gateway can use the same PostgreSQL instance but have different `sandboxes` schemas. Grant each account table and index creation and read/write access to its own database. All Gateways require `SBGW_REDIS_URL` for Runner routes. Kubernetes and E2B deployments also need a stable `SBGW_STATE_KEY` shared by the replicas in that pool.
 
 ## Credential encryption master key {#secrets-key}
 

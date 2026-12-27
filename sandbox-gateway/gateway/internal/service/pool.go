@@ -226,6 +226,11 @@ func (s *SandboxService) Ready(ctx context.Context) error {
 	if err := s.store.Ready(ctx); err != nil {
 		return err
 	}
+	if s.store.C == nil {
+		if err := s.store.RunnerRoutes().Ready(ctx); err != nil {
+			return err
+		}
+	}
 	return s.verifyTarget(ctx)
 }
 

@@ -93,19 +93,32 @@ func until(t *testing.T, f func() bool) {
 	}
 }
 
+func servePeer(r *Registry, w http.ResponseWriter, req *http.Request, key string, current func(context.Context) bool) {
+	c := Accept(w, req)
+	if c == nil {
+		return
+	}
+	defer c.Close()
+	if r.Install(key, c, current) {
+		defer r.Remove(key, c)
+		<-c.Done()
+	}
+}
+
 func TestSinglePoolReconnect(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 	first := &Registry{}
 	key := strings.Repeat("g", 32)
 	var registrations atomic.Int32
+	var retired atomic.Bool
 	s := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != RegistrationPath || r.Header.Get(PoolHeader) != "pool" || r.Header.Get(InstanceHeader) != "guest" || r.Header.Get(GenerationHeader) != "current" || r.Header.Get("Authorization") != "Bearer "+key {
 			http.Error(w, "unauthorized", 401)
 			return
 		}
 		registrations.Add(1)
-		first.Serve(w, r, "pool")
+		servePeer(first, w, r, "pool", func(context.Context) bool { return !retired.Load() })
 	}))
 	defer s.Close()
 	defer first.Close()
@@ -117,7 +130,12 @@ func TestSinglePoolReconnect(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	retired.Store(true)
+	if _, err := first.Open(ctx, "pool"); !errors.Is(err, ErrOffline) || first.Connected("pool") {
+		t.Fatal("lost ownership while the transport is still open", err)
+	}
 	first.Disconnect("pool")
+	retired.Store(false)
 	until(t, func() bool { return first.Connected("pool") })
 	if registrations.Load() != 2 {
 		t.Fatal("unexpected registrations", registrations.Load())

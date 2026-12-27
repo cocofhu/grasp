@@ -206,7 +206,7 @@ GitHub 设备码登录（`github.oauth_client_id`，默认空）、Codex 登录�
 | — | `SBGW_BOOTSTRAP_URL` | 必填 | 沙箱可达的本池 HTTP(S) 源地址，不含路径。跨主机使用受信任的 HTTPS |
 | — | `SBGW_BOOTSTRAP_SOURCE` | 必填 | Gateway 可达的 Server 内部 HTTP(S) 源地址，不含路径，可经负载均衡切换副本 |
 | — | `SBGW_CONTROL_ADDR` | 必填 | Gateway 内部 HTTP 监听地址。Docker 只支持单副本和回环 IP，如 `127.0.0.1:8090` |
-| — | `SBGW_REDIS_URL` | Kubernetes 及 E2B 必填 | Redis 锁和定期任务协调，Docker 须留空 |
+| — | `SBGW_REDIS_URL` | 必填 | 全部驱动在 Redis 中登记 Runner 连接归属。同池副本共用地址。Kubernetes 与 E2B 还用它协调生命周期和定期任务 |
 | — | `SBGW_STATE_KEY` | Kubernetes 及 E2B 必填 | 32 字节随机密钥的 Base64，同池副本须相同 |
 | `auth.apiKeys` | `SBGW_API_KEYS` | 必填 | 每个 Gateway 只配置一个独立密钥 |
 | — | `SBGW_POOL_ID` | 必填 | Server 上登记的资源池 ID |

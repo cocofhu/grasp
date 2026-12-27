@@ -159,7 +159,7 @@ curl --fail --silent https://grasp.example.com/api/health
 | Gateway → Server | HTTP `grasp:8092`，读取已发布的启动包 |
 | Runner → 本池 Ingress | `wss://pool.example.com:443/runner`，TLS Secret 为 `pool-tls` |
 | Ingress → Gateway | WebSocket 升级到 `sandbox-gateway:8093/runner` |
-| Gateway → Redis | `SBGW_REDIS_URL` 指定的内部地址和端口，协调资源生命周期 |
+| Gateway → Redis | `SBGW_REDIS_URL` 指定的内部地址和端口，登记 Runner 连接归属并协调资源生命周期 |
 | gateway → Kubernetes API | 集群 API 的实际地址/端口（通常 443）和 ServiceAccount 认证 |
 | 沙箱 → Grasp | `mcp_advertise` 对应的 8080，仅用于独立授权的 MCP、产物和授权引用等请求 |
 | 各 Pod → DNS/依赖 | 集群 DNS 的 UDP/TCP 53；所需 Git、模型、代理和制品服务 |
