@@ -10,7 +10,7 @@ import (
 	"testing"
 
 	"github.com/cocofhu/grasp/internal/plugintest"
-	"github.com/cocofhu/grasp/plugins/agent/api/grants"
+	grantsapi "github.com/cocofhu/grasp/plugins/agent/api/grants"
 )
 
 func TestRegistrationStreamRequiresRunnerAndGrant(t *testing.T) {
@@ -18,8 +18,8 @@ func TestRegistrationStreamRequiresRunnerAndGrant(t *testing.T) {
 	files := &testFileTools{}
 	h := newFileHost(&memStore{}, files)
 	defer h.Stop()
-	caps := &grants.AgentCapabilities{Tools: []string{"register_artifact", "send_file"}}
-	if err := h.BindPlatform(func(ctx context.Context, id, token string) (context.Context, *grants.AgentCapabilities, error) {
+	caps := &grantsapi.AgentCapabilities{Tools: []string{"register_artifact", "send_file"}}
+	if err := h.BindPlatform(func(ctx context.Context, id, token string) (context.Context, *grantsapi.AgentCapabilities, error) {
 		if id != "current" || token != "bound-turn" {
 			return ctx, nil, ErrUnauthorized
 		}
