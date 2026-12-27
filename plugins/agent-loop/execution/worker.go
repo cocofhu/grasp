@@ -43,6 +43,8 @@ type Turn struct {
 	ConfirmOnly bool `json:",omitempty"`
 	// Keep a restored active operation identifiable even across a second
 	// restart while the worker is still taking the item out of the queue.
+	WorkerChatID     string                 `json:",omitempty"`
+	RuntimeBinding   string                 `json:",omitempty"`
 	WorkerGeneration string                 `json:",omitempty"`
 	Execution        *message.ChatExecution `json:",omitempty"`
 	ResumeStartedAt  time.Time              `json:",omitzero"`

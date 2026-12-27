@@ -872,7 +872,7 @@ func (s *Session[T]) runTurn(ctx context.Context, cancel context.CancelFunc, ite
 	clear(s.steerMarks)
 	wasCancel := s.cancelRequested || interrupted
 	s.cancelRequested = false
-	if errors.Is(context.Cause(ctx), message.ErrExecutionLost) {
+	if errors.Is(context.Cause(ctx), message.ErrExecutionLost) || errors.Is(err, message.ErrExecutionLost) {
 		// Recovery needs the exact dispatched head and all its waiters. Drop
 		// only the local snapshot and let a new observer take ownership.
 		s.queue = nil

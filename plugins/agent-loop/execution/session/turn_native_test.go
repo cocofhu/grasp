@@ -26,6 +26,7 @@ for line in sys.stdin:
     send({"id":req["id"],"result":result})
     if method=="turn/start":
         name=os.environ["TEST_CASE"]
+        with open(name+".worker","w") as out: out.write(str(os.getppid()))
         with open(name,"a") as out: out.write("prompt\n")
         subprocess.run(["fixture-model",name],check=True)
 `

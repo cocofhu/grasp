@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"testing"
 	"time"
 
@@ -205,5 +206,39 @@ func TestLostLeasePreservesDispatchedQueue(t *testing.T) {
 	h.waitIdle(t)
 	if !p.matches("chat", executionHead("alpha")) || h.last(EventTurnDone) != nil || h.last(EventError) != nil {
 		t.Fatal("detaching an observer settled the durable operation")
+	}
+}
+
+func TestUnreachableObserverYieldsWithoutAdvancing(t *testing.T) {
+	h := newHarness()
+	wait := h.hold("a")
+	h.errs["a"] = message.ErrExecutionLost
+	cfg := h.config()
+	var saved []string
+	cfg.Persist = func(active *testItem, busy bool, pending []*testItem) error {
+		saved = nil
+		if busy {
+			saved = append(saved, active.id)
+		}
+		for _, item := range pending {
+			saved = append(saved, item.id)
+		}
+		return nil
+	}
+	var released []bool
+	cfg.HoldActive = func(*testItem) (func(bool), error) {
+		return func(retire bool) { released = append(released, retire) }, nil
+	}
+	q := New(cfg)
+	for _, id := range []string{"a", "b"} {
+		if _, err := q.Enqueue(&testItem{id: id}, nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	close(wait)
+	h.waitIdle(t)
+	if !slices.Equal(saved, []string{"a", "b"}) || !slices.Equal(h.ran, []string{"a"}) ||
+		!slices.Equal(released, []bool{false}) || h.last(EventTurnDone) != nil || h.last(EventError) != nil {
+		t.Fatal("observer changed the durable FIFO", saved, h.ran, released, h.events())
 	}
 }

@@ -544,6 +544,16 @@ operation. Only the bound Worker can acknowledge admission. Recovery opens
 an observation stream with that operation and the original Worker generation.
 It carries no prompt. A replacement Worker cannot settle its predecessor's turn.
 
+The dispatch checkpoint pins the Gateway launch and the Chat. The Worker
+generation combines a per-process Runner boot ID with a per-Worker ID.
+Reconnecting the same Runner preserves both. For a missing or replaced
+Worker, the supervisor can return HTTP 410 with `X-Grasp-Turn-Loss` on the
+signed observation. The proof covers the full URI, original generation,
+current boot and current slot using the per-sandbox secret. Binding changes
+in progress and bare HTTP statuses provide no evidence of process loss.
+An existing terminal receipt survives that loss. Recovery never starts a
+replacement to replay the operation.
+
 The signed observe URL includes `after=N`, the last contiguous position
 confirmed by the Server for that operation. The Worker echoes it and sends
 only the suffix. The same one-based `turnSeq` identifies an event in both the

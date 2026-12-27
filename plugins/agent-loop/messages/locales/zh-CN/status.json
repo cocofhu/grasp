@@ -1,4 +1,5 @@
 {
   "sandbox_gone": "沙箱已被销毁，可重新启动会话",
+  "worker_lost": "原执行进程已丢失，本轮回复已中断。",
   "turn_stopped": "已停止"
 }

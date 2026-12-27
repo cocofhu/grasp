@@ -86,11 +86,26 @@ func (c *ACPClient) ResumeTurn(ctx context.Context, turnID string, onEvent func(
 	if generation == "" {
 		return nil, ErrResumePending
 	}
+	op := link.TurnOperation(turnID)
+	// The last contiguous frame may have committed just before takeover.
+	// Reconstruct that result even if its Worker no longer exists.
+	stream := streamFor(ctx)
+	if stream.after > 0 && FinalPosition(turnID, stream.prefix) == stream.after {
+		result := &ChatResult{OpID: op}
+		if err := (&orderedTurn{turnStream: stream}).restore(c, result); err != nil {
+			return nil, err
+		}
+		if result.doneSeen {
+			return c.finishTurn(result)
+		}
+	}
 	c.chatGeneration = generation
 	release := c.acquireReader()
 	defer release()
-	op := link.TurnOperation(turnID)
 	if err := c.openTurn(ctx, link.TurnObservePath, op); err != nil {
+		if errors.Is(err, ErrWorkerLost) {
+			return nil, err
+		}
 		return nil, errors.Join(ErrResumePending, err)
 	}
 	return c.followTurn(ctx, op, true, onEvent)
