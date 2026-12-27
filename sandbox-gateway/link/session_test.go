@@ -199,8 +199,10 @@ func TestSessionRelayStopsOnOwnershipLoss(t *testing.T) {
 	if _, err := io.WriteString(client, sessionMessage(`{"op":"chat"}`)); err != nil {
 		t.Fatal(err)
 	}
-	if n, err := worker.Read(p); n != 0 || !errors.Is(err, io.EOF) {
-		t.Fatalf("expected EOF at the old Runner, got %d bytes: %v", n, err)
+	// Losing ownership may close the stream with EOF or reset it to release
+	// a blocked writer. Neither termination may deliver any command bytes.
+	if n, err := worker.Read(p); n != 0 || (err != io.EOF && !errors.Is(err, yamux.ErrStreamReset)) {
+		t.Fatalf("expected no command bytes and EOF or stream reset, got %d bytes: %v", n, err)
 	}
 }
 
