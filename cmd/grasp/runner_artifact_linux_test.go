@@ -103,35 +103,45 @@ func checkRegisteredFiles(t *testing.T, root string, core *installationServices,
 	}
 	kinds := map[string]string{"parallel.txt": "text", "report.txt": "text", "page.html": "html", "guide.md": "markdown", "shot.png": "image", "files.zip": "file"}
 	for _, entry := range list {
-		if entry.Kind != kinds[entry.Name] || entry.SessionID != id {
-			t.Fatalf("unexpected file: %+v", entry)
-		}
-		local := entry.Name
-		if local == "parallel.txt" {
-			local = "report.txt"
-		}
-		want, err := os.ReadFile(filepath.Join(dir, local))
-		if err != nil {
-			t.Fatal(err)
-		}
-		versions := [][]byte{want}
-		if entry.Name == "report.txt" {
-			versions = [][]byte{[]byte("first"), []byte("second"), []byte("first")}
-		}
-		if entry.Revision != len(versions) {
-			t.Fatal("unexpected revision", entry.Revision)
-		}
-		for idx, body := range versions {
-			file, err := store.OpenFile(t.Context(), attachments.FileRef{ID: entry.ID, Revision: idx + 1})
-			if err != nil {
-				t.Fatal(err)
-			}
-			got, err := io.ReadAll(file.Reader)
-			_ = file.Reader.Close()
-			if err != nil || !bytes.Equal(body, got) || file.SHA256 != fmt.Sprintf("%x", sha256.Sum256(body)) || file.Artifact.SizeBytes != len(body) {
-				t.Fatalf("wrong %s v%d", entry.Name, idx+1)
-			}
-			t.Logf("verified %s v%d, %d bytes, sha256 %s", entry.Name, idx+1, len(body), file.SHA256)
-		}
+		checkRegisteredFile(t, store, dir, id, entry, kinds[entry.Name])
 	}
+}
+
+func checkRegisteredFile(t *testing.T, store attachments.Service, dir, sessionID string, entry attachments.Artifact, kind string) {
+	t.Helper()
+	if entry.Kind != kind || entry.SessionID != sessionID {
+		t.Fatalf("unexpected file: %+v", entry)
+	}
+	local := entry.Name
+	if local == "parallel.txt" {
+		local = "report.txt"
+	}
+	want, err := os.ReadFile(filepath.Join(dir, local))
+	if err != nil {
+		t.Fatal(err)
+	}
+	versions := [][]byte{want}
+	if entry.Name == "report.txt" {
+		versions = [][]byte{[]byte("first"), []byte("second"), []byte("first")}
+	}
+	if entry.Revision != len(versions) {
+		t.Fatal("unexpected revision", entry.Revision)
+	}
+	for idx, body := range versions {
+		checkRegisteredRevision(t, store, entry.ID, entry.Name, idx+1, body)
+	}
+}
+
+func checkRegisteredRevision(t *testing.T, store attachments.Service, id, name string, revision int, body []byte) {
+	t.Helper()
+	file, err := store.OpenFile(t.Context(), attachments.FileRef{ID: id, Revision: revision})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := io.ReadAll(file.Reader)
+	_ = file.Reader.Close()
+	if err != nil || !bytes.Equal(body, got) || file.SHA256 != fmt.Sprintf("%x", sha256.Sum256(body)) || file.Artifact.SizeBytes != len(body) {
+		t.Fatalf("wrong %s v%d", name, revision)
+	}
+	t.Logf("verified %s v%d, %d bytes, sha256 %s", name, revision, len(body), file.SHA256)
 }

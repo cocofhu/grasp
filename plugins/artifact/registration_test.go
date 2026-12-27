@@ -48,48 +48,58 @@ func TestRegistrationDelayedReplay(t *testing.T) {
 		files, store := registrationService(t, db)
 		for _, name := range []string{"page.html", "document.html"} {
 			t.Run(name, func(t *testing.T) {
-				const a, b = "<html>alpha</html>", "<html>bravo</html>"
-				upload := func(session, op, data string) attachments.ArtifactAttachment {
-					t.Helper()
-					file, err := files.Register(t.Context(), session, manifest(name, name+op, data))
-					if err != nil {
-						t.Fatal(err)
-					}
-					return file
-				}
-				first := upload("left", "A", a)
-				second := upload("left", "B", b)
-				if first.ArtifactID == "" || first.ArtifactID != second.ArtifactID || first.Revision != 1 || second.Revision != 2 || first.Kind != attachments.ArtifactKindHTML {
-					t.Fatalf("first=%+v second=%+v", first, second)
-				}
-				if late := upload("left", "A", a); late != first {
-					t.Fatalf("late A = %+v, want %+v", late, first)
-				}
-				current, ok, err := store.GetRecord(t.Context(), "left", name)
-				if err != nil || !ok || current.Revision != 2 || current.Content != b || current.ID != first.ArtifactID {
-					t.Fatalf("late A changed B: %+v %v", current, err)
-				}
-				if c := upload("left", "C", a); c.ArtifactID != first.ArtifactID || c.Revision != 3 {
-					t.Fatalf("new C = %+v", c)
-				}
-				if other := upload("right", "A", a); other.ArtifactID == first.ArtifactID || other.Revision != 1 {
-					t.Fatalf("Chat isolation: %+v", other)
-				}
-				for i, want := range []string{a, b, a} {
-					f, err := store.OpenFile(t.Context(), attachments.FileRef{ID: first.ArtifactID, Revision: i + 1})
-					if err != nil {
-						t.Fatal(err)
-					}
-					data, err := io.ReadAll(f.Reader)
-					_ = f.Reader.Close()
-					if err != nil || string(data) != want || f.SHA256 != manifest(name, "", want).SHA256 {
-						t.Fatalf("v%d: %q %v", i+1, data, err)
-					}
-				}
-				t.Log("A v1, B v2, late A v1, latest B v2, C v3; verified all three payloads and sibling Chat")
+				checkDelayedReplay(t, files, store, name)
 			})
 		}
 	})
+}
+
+func checkDelayedReplay(t *testing.T, files attachments.Delivery, store attachments.Service, name string) {
+	t.Helper()
+	const a, b = "<html>alpha</html>", "<html>bravo</html>"
+	upload := func(session, op, data string) attachments.ArtifactAttachment {
+		t.Helper()
+		file, err := files.Register(t.Context(), session, manifest(name, name+op, data))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return file
+	}
+	first := upload("left", "A", a)
+	second := upload("left", "B", b)
+	if first.ArtifactID == "" || first.ArtifactID != second.ArtifactID || first.Revision != 1 || second.Revision != 2 || first.Kind != attachments.ArtifactKindHTML {
+		t.Fatalf("first=%+v second=%+v", first, second)
+	}
+	if late := upload("left", "A", a); late != first {
+		t.Fatalf("late A = %+v, want %+v", late, first)
+	}
+	current, ok, err := store.GetRecord(t.Context(), "left", name)
+	if err != nil || !ok || current.Revision != 2 || current.Content != b || current.ID != first.ArtifactID {
+		t.Fatalf("late A changed B: %+v %v", current, err)
+	}
+	if c := upload("left", "C", a); c.ArtifactID != first.ArtifactID || c.Revision != 3 {
+		t.Fatalf("new C = %+v", c)
+	}
+	if other := upload("right", "A", a); other.ArtifactID == first.ArtifactID || other.Revision != 1 {
+		t.Fatalf("Chat isolation: %+v", other)
+	}
+	checkRegistrationHistory(t, store, first.ArtifactID, name, []string{a, b, a})
+	t.Log("A v1, B v2, late A v1, latest B v2, C v3; verified all three payloads and sibling Chat")
+}
+
+func checkRegistrationHistory(t *testing.T, store attachments.Service, id, name string, versions []string) {
+	t.Helper()
+	for i, want := range versions {
+		f, err := store.OpenFile(t.Context(), attachments.FileRef{ID: id, Revision: i + 1})
+		if err != nil {
+			t.Fatal(err)
+		}
+		data, err := io.ReadAll(f.Reader)
+		_ = f.Reader.Close()
+		if err != nil || string(data) != want || f.SHA256 != manifest(name, "", want).SHA256 {
+			t.Fatalf("v%d: %q %v", i+1, data, err)
+		}
+	}
 }
 
 func TestRegistrationConcurrentOperation(t *testing.T) {
