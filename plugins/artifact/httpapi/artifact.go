@@ -172,9 +172,13 @@ func (h Config) SessionArtifacts(c *gin.Context) {
 	if _, ok := h.Session(c, id); !ok {
 		return
 	}
-	if rows, ok := h.sessionRows(c); ok {
-		c.JSON(http.StatusOK, rows)
+	rows, err := h.Artifacts.ReadableArtifacts(c.Request.Context(), id)
+	if err != nil {
+		h.lookupFailed(c, err)
+		return
 	}
+	c.Header("Cache-Control", "no-store")
+	c.JSON(http.StatusOK, rows)
 }
 
 // EmbeddedArtifacts lists a session already authorized by the embed middleware.

@@ -93,6 +93,8 @@ type Creation interface {
 }
 
 type AttachmentLifecycle interface {
+	ArtifactParticipants(ctx context.Context, ids ...string) ([]api.Session, error)
+	ArtifactReferences(ctx context.Context, sessionID, contextID string) ([]attachments.FileRef, error)
 	// ArtifactSessions returns a parenthesized, owner-scoped relation with id and title.
 	ArtifactSessions(ctx context.Context, user string) clause.Expression
 	PinAttachments(ctx context.Context, id, turnID string, refs map[string]bool) error

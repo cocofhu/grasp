@@ -247,7 +247,7 @@
       "name": "pin_artifact"
     },
     {
-      "description": "列出本会话中产物的 ID、名称、大小和当前版本。",
+      "description": "列出本会话最新产物和其他会话分享或显式引用的只读版本。",
       "inputSchema": {
         "properties": {},
         "type": "object"
@@ -255,20 +255,58 @@
       "name": "list_artifacts"
     },
     {
-      "description": "读取本会话内指定名称的产物。",
+      "description": "按名称读取本会话产物，或用 artifact_id 和 revision 读取有权查看的指定版本。",
       "inputSchema": {
+        "additionalProperties": false,
         "properties": {
+          "artifact_id": {
+            "description": "从 list_artifacts 或写入结果取得的产物 ID",
+            "type": "string"
+          },
           "name": {
             "description": "产物文件名",
+            "type": "string"
+          },
+          "revision": {
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "required": null,
+        "type": "object"
+      },
+      "name": "read_artifact"
+    },
+    {
+      "description": "把本 Chat 创建的指定版本只读分享给同一用户、业务域和项目的指定会话，或撤回分享。无需逐次确认，不发送消息或触发执行。接收方不能转授。",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "artifact_id": {
+            "description": "从 list_artifacts 或写入结果取得的产物 ID",
+            "type": "string"
+          },
+          "revision": {
+            "minimum": 1,
+            "type": "integer"
+          },
+          "revoke": {
+            "description": "传 true 只撤回该版本的主动分享，保留显式引用。",
+            "type": "boolean"
+          },
+          "target_session_id": {
+            "description": "接收会话的稳定 ID",
             "type": "string"
           }
         },
         "required": [
-          "name"
+          "artifact_id",
+          "revision",
+          "target_session_id"
         ],
         "type": "object"
       },
-      "name": "read_artifact"
+      "name": "share_artifact"
     }
   ],
   "file": [

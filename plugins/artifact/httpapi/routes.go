@@ -21,6 +21,11 @@ type Config struct {
 func RegisterSessionArtifacts(session gin.IRoutes, h Config) {
 	session.GET("/artifacts", h.SessionArtifacts)
 	session.GET("/artifacts/pack", h.PackSessionArtifacts)
+	const version = "/artifacts/:artifactId/versions/:rev"
+	session.GET(version+"/download", h.sessionDownload)
+	session.GET(version+"/shares", h.shares)
+	session.PUT(version+"/shares/:target", h.shares)
+	session.DELETE(version+"/shares/:target", h.shares)
 }
 
 // RegisterEmbeddedArtifacts relies on the embed group's session authorization.

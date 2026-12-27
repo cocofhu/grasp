@@ -14,6 +14,7 @@ type Inputs struct {
 }
 
 type actions struct {
+	ShareArtifact    toolapi.Handler
 	PinArtifact      toolapi.Handler
 	ListArtifacts    toolapi.Handler
 	ReadArtifact     toolapi.Handler
@@ -25,6 +26,7 @@ type actions struct {
 func Bind(a Inputs) []toolapi.Tool {
 	tools := declarations(actions{
 		PinArtifact:      a.pinArtifact,
+		ShareArtifact:    a.shareArtifact,
 		ListArtifacts:    a.listArtifacts,
 		ReadArtifact:     a.readArtifact,
 		RegisterArtifact: a.registerArtifact,
@@ -53,6 +55,7 @@ func declarations(actions actions) []toolapi.Tool {
 		{Name: "pin_artifact", Group: toolapi.Base, Call: actions.PinArtifact, Metadata: declarePinArtifact},
 		{Name: "list_artifacts", Group: toolapi.Base, Call: actions.ListArtifacts, Metadata: declareListArtifacts},
 		{Name: "read_artifact", OmitBody: "artifact", Group: toolapi.Base, Call: actions.ReadArtifact, Metadata: declareReadArtifact},
+		{Name: "share_artifact", Group: toolapi.Base, Call: actions.ShareArtifact, Metadata: declareShareArtifact},
 		{Name: "register_artifact", Group: toolapi.Files, Call: actions.RegisterArtifact, Metadata: declareRegisterArtifact},
 		{Name: "send_artifact", Group: toolapi.Files, Call: actions.SendArtifact, Metadata: declareSendArtifact},
 		{Name: "send_file", Group: toolapi.Files, Call: actions.SendFile, Metadata: declareSendFile},
@@ -78,15 +81,21 @@ func declareListArtifacts(l i18n.Tag) map[string]any {
 
 func declareReadArtifact(l i18n.Tag) map[string]any {
 	d := func(k i18n.Key) string { return i18n.Text(l, k, nil) }
-	return map[string]any{
+	return description(d(artifactmsg.ToolSpecReadArtifact), map[string]any{
+		nameProperty:       toolapi.StringProperty(d(artifactmsg.ToolSpecReadArtifactName)),
+		artifactIDProperty: toolapi.StringProperty(d(artifactmsg.ToolSpecArtifactID)),
+		revisionProperty:   map[string]any{"type": "integer", "minimum": 1},
+	})
+}
 
-		"description": d(artifactmsg.ToolSpecReadArtifact),
-		"inputSchema": map[string]any{
-			"type":       "object",
-			"properties": map[string]any{"name": toolapi.StringProperty(d(artifactmsg.ToolSpecReadArtifactName))},
-			"required":   []string{"name"},
-		},
-	}
+func declareShareArtifact(l i18n.Tag) map[string]any {
+	d := func(k i18n.Key) string { return i18n.Text(l, k, nil) }
+	return description(d(artifactmsg.ToolSpecShareArtifact), map[string]any{
+		artifactIDProperty: toolapi.StringProperty(d(artifactmsg.ToolSpecArtifactID)),
+		revisionProperty:   map[string]any{"type": "integer", "minimum": 1},
+		targetProperty:     toolapi.StringProperty(d(artifactmsg.ToolSpecShareTarget)),
+		revokeProperty:     map[string]any{"type": "boolean", "description": d(artifactmsg.ToolSpecShareRevoke)},
+	}, artifactIDProperty, revisionProperty, targetProperty)
 }
 
 func declareRegisterArtifact(l i18n.Tag) map[string]any {

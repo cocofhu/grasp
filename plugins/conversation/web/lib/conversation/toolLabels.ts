@@ -24,6 +24,7 @@ const GRASP_KIND: Record<string, ToolKind> = {
   send_file: 'artifact',
   send_artifact: 'artifact',
   pin_artifact: 'artifact',
+  share_artifact: 'artifact',
   set_preview: 'preview',
   ask_question: 'ask',
   ask_form: 'ask',

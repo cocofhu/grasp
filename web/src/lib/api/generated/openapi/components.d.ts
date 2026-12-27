@@ -147,10 +147,14 @@ export interface components {
             kind: string;
             mimeType?: string;
             name: string;
+            /** @description Explicit user reference to this revision */
+            referenced?: boolean;
             revision: number;
             sessionId: string;
             sessionTitle?: string;
             sha256?: string;
+            /** @description Direct read-only grant for this revision */
+            shared?: boolean;
             sizeBytes: number;
             /** Format: date-time */
             updatedAt: string;

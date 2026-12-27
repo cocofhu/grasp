@@ -14,6 +14,7 @@ Store chat artifacts and revisions, open files within their authorized scope and
 - `Artifact`
 - `ArtifactDelivery`
 - `ArtifactRegistration`
+- `ArtifactShare`
 - `ArtifactVersion`
 <!-- END GENERATED: owned tables -->
 
@@ -34,6 +35,8 @@ See the [module manifest](../architecture.json) for the dependencies. [Artifact 
 The MCP namespace is the session ID. The catalog and reference picker join the scoped ID and title relation supplied by Conversation in the caller’s transaction. The same relation limits counts, page selection, group expansion and individual ownership checks. File exports resolve relative paths from the active workspace.
 
 An artifact retains its ID across revisions. A preview pin selects an ID in the active chat and optionally a fixed revision. It creates no delivery and leaves the app registration unchanged. Saving a file locks its owning conversation before reading and updating the named record. The delivery transaction inserts a revision receipt and appends it to the originating reply together. A duplicate delivery returns the existing receipt.
+
+Direct shares are keyed by tenant, recipient, artifact ID and positive revision. The source and recipient must belong to the same user and project. The creator Chat is retained when a revision is archived. Incoming shares do not confer ownership. A user reference is independently authorized by its publication in the current conversation context. Session reads resolve the union on each request.
 
 ## In-process state
 

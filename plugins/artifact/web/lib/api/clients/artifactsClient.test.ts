@@ -117,3 +117,16 @@ describe('artifacts', () => {
     expect(call?.[1]).toMatchObject({ credentials: 'include' })
   })
 })
+
+it('scopes both share operations to the exact session, revision, and recipient', async () => {
+  fetchMock.mockResolvedValueOnce(jsonResponse(['to#2']))
+    .mockResolvedValueOnce(new Response(null, { status: 204 }))
+    .mockResolvedValueOnce(new Response(null, { status: 204 }))
+  expect(await api.artifactShares('from#1', 'id?', 2)).toEqual(['to#2'])
+  await api.setArtifactShare('from#1', 'id?', 2, 'to#2', true)
+  await api.setArtifactShare('from#1', 'id?', 2, 'to#2', false)
+  const path = '/api/conversations/from%231/artifacts/id%3F/versions/2/shares'
+  expect(fetchMock.mock.calls.map(([url, options]) => [String(url), options.method ?? 'GET'])).toEqual([
+    [path, 'GET'], [path + '/to%232', 'PUT'], [path + '/to%232', 'DELETE'],
+  ])
+})

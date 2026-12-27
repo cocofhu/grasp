@@ -1,0 +1,141 @@
+package app
+
+import (
+	"context"
+	"errors"
+	"slices"
+
+	artifactschema "github.com/cocofhu/grasp/plugins/artifact/schema"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/attachments"
+)
+
+type sources struct {
+	from       string
+	referenced bool
+}
+
+// The immutable key is shared by direct grants and user-selected references.
+// References are read from their original publication, never copied on grant.
+func (s serviceAdapter) incoming(ctx context.Context, id string, only *attachments.FileRef) ([]attachments.Artifact, error) {
+	sessions, err := s.participants(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	target := sessions[id]
+	if target.ID == "" || target.ProjectID == "" || target.WorkspaceDeleted {
+		return nil, nil
+	}
+	var grants []artifactschema.ArtifactShare
+	query := s.store.db.For(ctx).WithContext(ctx).Where("target_session_id = ? AND tenant_id = ?", id, target.TenantID)
+	if only != nil {
+		query = query.Where("artifact_id = ? AND revision = ?", only.ID, only.Revision)
+	}
+	if err := query.Find(&grants).Error; err != nil {
+		return nil, err
+	}
+	pins, err := s.pins.ArtifactReferences(ctx, id, target.ContextID)
+	if err != nil {
+		return nil, err
+	}
+	access := make(map[attachments.FileRef]sources)
+	for _, grant := range grants {
+		access[attachments.FileRef{ID: grant.ArtifactID, Revision: grant.Revision}] = sources{from: grant.SessionID}
+	}
+	for _, ref := range pins {
+		if only != nil && *only != ref {
+			continue
+		}
+		value := access[ref]
+		value.referenced = true
+		access[ref] = value
+	}
+	refs := make([]attachments.FileRef, 0, len(access))
+	for ref := range access {
+		refs = append(refs, ref)
+	}
+	slices.SortFunc(refs, func(a, b attachments.FileRef) int {
+		if a.ID == b.ID {
+			return a.Revision - b.Revision
+		}
+		if a.ID < b.ID {
+			return -1
+		}
+		return 1
+	})
+	var rows []attachments.Artifact
+	var ids []string
+	for _, ref := range refs {
+		row, err := s.store.versionMetadata(ctx, ref)
+		if errors.Is(err, attachments.ErrNotFound) {
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		a := ToArtifact(row)
+		a.Shared = access[ref].from == a.SessionID
+		a.Referenced = access[ref].referenced
+		if a.Shared || a.Referenced {
+			rows = append(rows, a)
+			ids = append(ids, a.SessionID)
+		}
+	}
+	if len(rows) == 0 {
+		return nil, nil
+	}
+	owners, err := s.participants(ctx, ids...)
+	if err != nil {
+		return nil, err
+	}
+	return slices.DeleteFunc(rows, func(a attachments.Artifact) bool { return !peers(owners[a.SessionID], target) }), nil
+}
+
+// ReadableArtifacts includes local heads and only the pinned foreign versions.
+// Owner-only operations (delivery, pinning, pack and deletion) keep BySession.
+func (s serviceAdapter) ReadableArtifacts(ctx context.Context, id string) ([]attachments.Artifact, error) {
+	local, err := s.BySession(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	foreign, err := s.incoming(ctx, id, nil)
+	if err != nil {
+		return nil, err
+	}
+	return append(local, foreign...), nil
+}
+
+// readableVersion checks the session on each request. Callers must use this
+// exact revision when opening the payload, even if it was live at lookup.
+func (s serviceAdapter) readableVersion(ctx context.Context, id string, ref attachments.FileRef) (attachments.Artifact, error) {
+	if id == "" || ref.ID == "" || ref.Revision <= 0 {
+		return attachments.Artifact{}, attachments.ErrNotFound
+	}
+	owner, ok, err := s.ArtifactSession(ctx, ref.ID)
+	if err != nil {
+		return attachments.Artifact{}, err
+	}
+	if !ok {
+		return attachments.Artifact{}, attachments.ErrNotFound
+	}
+	if owner == id {
+		a, err := s.store.versionMetadata(ctx, ref)
+		return ToArtifact(a), err
+	}
+	rows, err := s.incoming(ctx, id, &ref)
+	if err != nil {
+		return attachments.Artifact{}, err
+	}
+	if len(rows) != 1 {
+		return attachments.Artifact{}, attachments.ErrNotFound
+	}
+	return rows[0], nil
+}
+
+// OpenSessionFile is the shared authorization boundary for ID-based reads.
+// A revision is mandatory so a read can never follow the producer's head.
+func (s serviceAdapter) OpenSessionFile(ctx context.Context, id string, ref attachments.FileRef) (attachments.File, error) {
+	if _, err := s.readableVersion(ctx, id, ref); err != nil {
+		return attachments.File{}, err
+	}
+	return s.OpenFile(ctx, ref)
+}

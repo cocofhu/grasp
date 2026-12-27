@@ -87,7 +87,7 @@ func runnerCapabilities(caps *grantsapi.AgentCapabilities) *grantsapi.AgentCapab
 	for _, name := range caps.Tools {
 		switch name {
 		case string(toolNameGetHistory), string(toolNameReadReference),
-			grantsapi.ToolPinArtifact, string(toolNameListArtifacts), string(toolNameReadArtifact),
+			grantsapi.ToolPinArtifact, grantsapi.ToolShareArtifact, string(toolNameListArtifacts), string(toolNameReadArtifact),
 			string(toolNameRegisterArtifact), string(toolNameSendArtifact), string(toolNameSendFile):
 			out.Tools = append(out.Tools, name)
 		}

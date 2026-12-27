@@ -44,6 +44,11 @@ type Listing interface {
 
 // Service groups artifact operations for callers that compose the module.
 type Service interface {
+	ShareArtifact(ctx context.Context, sessionID, token, target string, ref FileRef, revoke bool) error
+	SetShare(ctx context.Context, user, sessionID, target string, ref FileRef, revoke bool) error
+	ShareTargets(ctx context.Context, user, sessionID string, ref FileRef) ([]string, error)
+	ReadableArtifacts(ctx context.Context, sessionID string) ([]Artifact, error)
+	OpenSessionFile(ctx context.Context, sessionID string, ref FileRef) (File, error)
 	PinArtifact(ctx context.Context, sessionID, token string, ref FileRef) error
 	LookupContent(ctx context.Context, sessionID, name string) (string, bool, error)
 	Reader

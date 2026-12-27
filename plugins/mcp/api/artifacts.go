@@ -11,6 +11,8 @@ type ArtifactRef = attachments.FileRef
 
 // ArtifactStore is the subset of the bound service used by the selected tools.
 type ArtifactStore interface {
+	ShareArtifact(ctx context.Context, sessionID, token, target string, ref ArtifactRef, revoke bool) error
+	OpenSessionFile(ctx context.Context, sessionID string, ref ArtifactRef) (attachments.File, error)
 	PinArtifact(ctx context.Context, sessionID, token string, ref ArtifactRef) error
 	GetRecord(context.Context, string, string) (attachments.Artifact, bool, error)
 	ArtifactSession(context.Context, string) (string, bool, error)

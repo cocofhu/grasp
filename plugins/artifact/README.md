@@ -29,10 +29,19 @@
 ## 追踪文件版本
 
 - 同一产物在不同版本间保留 ID。HTTP 查询历史版本先核对用户归属，MCP 投递先按 ID 查会话。两者都只打开目标版本，当前文件缺失时仍可访问完好的历史版本。保存和打开指定版本见[版本服务](internal/app/file_revisions.go)。
-- `list_artifacts` 返回 ID 和当前版本。`pin_artifact` 按 `artifact_id` 核对会话后打开文件，指定 `revision` 时只打开该版本，省略时跟随最新版本。Conversation 在写入时复核会话归属、沙箱、聊天代次和令牌。固定操作独立于消息交付和应用预览。
+- `list_artifacts` 返回 ID 和可读版本。`pin_artifact` 按 `artifact_id` 核对会话后打开文件，指定 `revision` 时只打开该版本，省略时跟随最新版本。Conversation 在写入时复核会话归属、沙箱、聊天代次和令牌。固定操作独立于消息交付和应用预览。
 - 写入和读取按完整名称匹配，保留首尾空格，拒绝全空白名称。[会话 ZIP 导出](httpapi/artifact_pack.go)在整理路径后分配唯一文件名，避免目录被移除或使用默认文件名时发生覆盖。
 - [交付事务](internal/delivery/file_delivery.go) 负责将交付回执和原回复的附件一起写入。排查重复发送时，同时核对会话、版本和回执。
 - 下载和预览的 HTTP 入口在 [routes](routes/)，工具绑定在 [tools](tools/tools.go)。数据归属和约束见 [存储约束](internal/MODULE.md)和[投递事务](internal/delivery/MODULE.md)。
+
+## 按版本分享和撤回
+
+在产物页选择版本，点「分享」，核对目标会话的标题和 ID。接收方只能读取选中的版本，不会收到新消息或自动运行任务。再次打开该版本的分享窗口可以撤回。其他版本的授权和用户明确附加到消息中的固定引用独立保留。已下载的副本不会被远程删除。
+
+- 助手可直接调用 `share_artifact(artifact_id, revision, target_session_id)`。同一组参数加 `revoke=true` 撤回。只允许当前轮次分享本 Chat 创建的版本。工具参数不能指定发起者。
+- [授权服务](internal/app/sharing.go)为页面和工具核对创建会话、接收会话、业务域、用户和项目。重复授予幂等，读取时按产物 ID 和正整数版本合并来源。没有随着文件更新的授权，也不允许把收到的版本再分享。
+- [会话读取](internal/app/readable.go)供 `list_artifacts`、`read_artifact(artifact_id, revision)` 和会话列表、下载接口使用。按名称读取仍限定为本会话的文件。账户产物库、会话打包和嵌入预览保留各自的可见范围。
+- 页面使用 `/api/conversations/{id}/artifacts/{artifactId}/versions/{rev}` 下的 `GET shares` 查询直接接收者，`PUT shares/{target}` 和 `DELETE shares/{target}` 修改授权。接收者在自己的会话下使用 `GET download`，每次重新验权。
 
 ## 产物页和会话面板
 

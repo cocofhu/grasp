@@ -11,14 +11,15 @@ import (
 type Artifact struct {
 	ID string `gorm:"primaryKey" json:"id"`
 
-	Name      string                   `json:"name"`
-	Kind      attachments.ArtifactKind `json:"kind"`
-	SizeBytes int                      `json:"sizeBytes"`
-	Content   string                   `gorm:"serializer:filetext" json:"-"`
-	MimeType  string                   `json:"mimeType,omitempty"`
-	SHA256    string                   `json:"sha256,omitempty"`
-	SessionID string                   `gorm:"index;size:191" json:"sessionId"`
-	TurnID    string                   `gorm:"index;size:191" json:"-"`
+	Name          string                   `json:"name"`
+	Kind          attachments.ArtifactKind `json:"kind"`
+	SizeBytes     int                      `json:"sizeBytes"`
+	Content       string                   `gorm:"serializer:filetext" json:"-"`
+	MimeType      string                   `json:"mimeType,omitempty"`
+	SHA256        string                   `json:"sha256,omitempty"`
+	SessionID     string                   `gorm:"index;size:191" json:"sessionId"`
+	CreatorChatID string                   `gorm:"size:64" json:"-"`
+	TurnID        string                   `gorm:"index;size:191" json:"-"`
 	// Imported files require authenticated access to the owning session.
 	PrivateFile bool      `json:"-"`
 	PathRef     string    `gorm:"-" json:"-"`
@@ -35,10 +36,11 @@ type Artifact struct {
 // ArtifactVersion is a superseded Artifact.Content snapshot. One row per
 // same-name overwrite; the live Artifact row is always the highest revision.
 type ArtifactVersion struct {
-	ID         uint   `gorm:"primaryKey" json:"-"`
-	ArtifactID string `gorm:"index:idx_artver_art_rev,priority:1" json:"artifactId"`
-	SessionID  string `gorm:"index" json:"sessionId"`
-	TurnID     string `gorm:"index;size:191" json:"-"`
+	ID            uint   `gorm:"primaryKey" json:"-"`
+	ArtifactID    string `gorm:"index:idx_artver_art_rev,priority:1" json:"artifactId"`
+	SessionID     string `gorm:"index" json:"sessionId"`
+	CreatorChatID string `gorm:"size:64" json:"-"`
+	TurnID        string `gorm:"index;size:191" json:"-"`
 
 	Revision  int                      `gorm:"index:idx_artver_art_rev,priority:2" json:"revision"`
 	Kind      attachments.ArtifactKind `json:"kind"`
@@ -70,6 +72,16 @@ type ArtifactRegistration struct {
 	attachments.ArtifactAttachment `gorm:"embedded"`
 }
 
+// ArtifactShare grants a single recipient read access to one immutable version.
+// Explicit references remain owned by the conversation that published them.
+type ArtifactShare struct {
+	TenantID        string `gorm:"primaryKey;size:32;not null;<-:create"`
+	TargetSessionID string `gorm:"primaryKey;size:191;not null"`
+	ArtifactID      string `gorm:"primaryKey;size:191;not null;index"`
+	Revision        int    `gorm:"primaryKey;autoIncrement:false;not null"`
+	SessionID       string `gorm:"size:191;index;not null"`
+}
+
 func Tables() []any {
-	return []any{&Artifact{}, &ArtifactVersion{}, &ArtifactDelivery{}, &ArtifactRegistration{}}
+	return []any{&Artifact{}, &ArtifactVersion{}, &ArtifactDelivery{}, &ArtifactRegistration{}, &ArtifactShare{}}
 }
