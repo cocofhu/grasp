@@ -26,7 +26,7 @@ func (s *Service) SandboxResources(id, user string) (conversationapi.SandboxReso
 	if err != nil {
 		return conversationapi.SandboxResources{}, err
 	}
-	running, err := s.sessionSandboxRunning(row)
+	running, err := s.sessionSandboxRunning(context.Background(), row)
 	if err != nil {
 		return conversationapi.SandboxResources{}, err
 	}

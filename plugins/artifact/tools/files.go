@@ -58,7 +58,7 @@ func decodeArtifact(args map[string]any, send bool) (artifactInput, bool) {
 
 type localFileInput struct{ path, name, caption string }
 
-func decodeLocalFile(args map[string]any, send bool) (localFileInput, bool) {
+func decodeLocalFile(args map[string]any) (localFileInput, bool) {
 	var in localFileInput
 	for key, raw := range args {
 		value, ok := raw.(string)
@@ -71,9 +71,6 @@ func decodeLocalFile(args map[string]any, send bool) (localFileInput, bool) {
 		case nameProperty:
 			in.name = value
 		case captionProperty:
-			if !send {
-				return in, false
-			}
 			in.caption = value
 		default:
 			return in, false
@@ -94,16 +91,12 @@ func (a Inputs) fileTool(name toolapi.ToolName) toolapi.Handler {
 		var file toolregistry.DeliveredFile
 		var err error
 		switch name {
-		case "upload_file_artifact", "send_file":
-			in, valid := decodeLocalFile(args, name == "send_file")
+		case "send_file":
+			in, valid := decodeLocalFile(args)
 			if !valid {
-				return string(name) + " requires a path and string file parameters", true
+				return "send_file requires a path and string file parameters", true
 			}
-			if name == "send_file" {
-				file, err = files.SendFile(ctx, c.SessionID, in.path, in.name, in.caption)
-			} else {
-				file, err = files.Import(ctx, c.SessionID, in.path, in.name)
-			}
+			file, err = files.SendFile(ctx, c.SessionID, in.path, in.name, in.caption)
 		case "send_artifact":
 			in, valid := decodeArtifact(args, true)
 			if !valid {

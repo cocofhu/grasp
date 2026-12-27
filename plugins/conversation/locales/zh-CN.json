@@ -323,11 +323,9 @@
         "lints": "检查 Lint",
         "task": "子任务",
         "grasp": {
-          "write_artifact": "写入产物",
+          "register_artifact": "登记产物",
           "read_artifact": "读取产物",
           "list_artifacts": "列出产物",
-          "upload_image_artifact": "上传图片产物",
-          "upload_file_artifact": "上传文件",
           "send_file": "发送文件",
           "send_artifact": "发送产物",
           "pin_artifact": "固定产物",

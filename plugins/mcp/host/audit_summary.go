@@ -42,8 +42,8 @@ func describeAuditAction(tool string, args map[string]any) MCPAuditSummary {
 	switch tool {
 	case string(toolNameReadArtifact):
 		return action(tool, "read artifact", whitelistArg(args, "name"))
-	case string(toolNameWriteArtifact):
-		return action(tool, "write artifact", whitelistArg(args, "name"))
+	case string(toolNameRegisterArtifact):
+		return action(tool, "register artifact", whitelistArg(args, "name"))
 	case string(toolNameListArtifacts):
 		return action(tool, "list artifacts", "")
 	case grantsapi.ToolAskQuestion:

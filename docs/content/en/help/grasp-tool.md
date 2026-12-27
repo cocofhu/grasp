@@ -36,12 +36,15 @@ A successful handoff returns `taskId`, `workspaceKind`, `spaceId`, `ready: true`
 
 | Tool | What it does |
 | --- | --- |
-| `write_artifact(name, content, kind?)` | Saves a text artifact and returns its `artifact_id`. When omitted, `kind` comes from the file extension. |
+| `register_artifact(path, operation_id, name?)` | Registers a local file without sending a message. Returns `artifactId`, `revision`, `sizeBytes` and `sha256`. |
 | `read_artifact(name)` | Reads an artifact by name when it is accessible in the current chat. |
 | `list_artifacts()` | Lists the artifacts visible to the agent in the current chat. |
-| `upload_file_artifact(path, name?)` | Imports a file from the sandbox workspace into artifact storage and returns its ID and revision. |
 | `send_file(path, name?, caption?)` | Sends a file from the sandbox workspace as an attachment in the current conversation. |
 | `send_artifact(artifact_id, revision?, caption?)` | Sends an existing artifact at a pinned revision. Defaults to the current revision. |
+
+Write the file inside the current Chat workspace first. Pass a relative path or an absolute path inside that directory. The Runner streams the original bytes, including text, images and archives. The default name is the last path component. A file named `page.html` follows the same rules as any other document and does not change the preview.
+
+Choose a fresh `operation_id` for each operation in a turn. If the response is lost, retry the same name and bytes with the same ID. The original revision comes back even after another upload. A different payload with that ID is rejected. Oversized or interrupted uploads create no visible revision.
 
 ## Conversation, references, and history {#conversation}
 

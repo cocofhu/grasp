@@ -4,7 +4,7 @@ All notable public-release changes are documented here.
 
 ## Unreleased
 
-- 全新 Docker 安装默认从当前代码构建配套的 Server、Gateway 和沙箱镜像。必需的 Trae 安装或自检失败会阻止出镜像。空闲的内置 MCP 不再阻止暂停项目。启动包条件写丢失回执时，只有原对象的长度和 SHA-256 核验通过，才会继续提交本次下载授权。
+- 助手用 `register_artifact` 统一登记当前聊天工作区的文本、图片和其他文件。重试同一操作可取回原版本，超限或中断不会生成产物卡片。请同步更新 Runtime 和工具授权，改用文件路径与操作号。
 
 - Runner 通过独立的受限 HTTP(S) 入口调用本会话历史、产物与授权引用。Server 默认在 8094 监听，部署时通过 `GRASP_MCP_LISTEN` 和 `GRASP_MCP_ADVERTISE` 配置。沙箱无需访问网页和管理 API。
 
@@ -57,6 +57,8 @@ All notable public-release changes are documented here.
 - 原生快照沙箱已暂停但清理未完成时，释放计算名额并保留清理进度。切换工作区标签会保留 IDE 和终端，关闭标签时释放对应连接。离开页面会结束内置终端，通过浏览器后退返回时会启动新的 Shell。
 
 - 浏览器 IDE 和内置终端按项目权限分别连接沙箱。Gateway 切换导致断线时，重新打开原沙箱即可继续使用已保存的文件。内置终端会启动新的 Shell。
+
+- 全新 Docker 安装默认从当前代码构建配套的 Server、Gateway 和沙箱镜像。必需的 Trae 安装或自检失败会阻止出镜像。空闲的内置 MCP 不再阻止暂停项目。启动包条件写丢失回执时，只有原对象的长度和 SHA-256 核验通过，才会继续提交本次下载授权。
 
 - 沙箱首次启动和冷恢复从本池 Gateway 下载启动包。配置缺失或损坏时保留旧配置和运行版本并停止启动。请同步重建级别 5 的沙箱镜像与运行包，配置 `GRASP_BOOTSTRAP_ADDR` 及 Gateway 的 `SBGW_BOOTSTRAP_ADDR`、`SBGW_BOOTSTRAP_URL`、`SBGW_BOOTSTRAP_SOURCE`。
 

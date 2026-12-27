@@ -13,10 +13,8 @@ func GrantableTools() []string {
 		"pin_artifact",
 		"list_artifacts",
 		"read_artifact",
-		"write_artifact",
+		"register_artifact",
 		"send_artifact",
-		"upload_file_artifact",
-		"upload_image_artifact",
 		"send_file",
 		"read_reference",
 	}
@@ -30,10 +28,8 @@ func PresetTools() []string {
 		"pin_artifact",
 		"list_artifacts",
 		"read_artifact",
-		"write_artifact",
+		"register_artifact",
 		"send_artifact",
-		"upload_file_artifact",
-		"upload_image_artifact",
 		"send_file",
 		"read_reference",
 	}

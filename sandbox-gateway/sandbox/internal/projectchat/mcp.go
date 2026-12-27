@@ -7,13 +7,17 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
+	"os"
 	"strings"
 	"sync"
 )
 
 type toolCatalog struct {
-	schemas json.RawMessage
-	names   map[string]bool
+	root     *os.Root
+	cwd      string
+	maxBytes int64
+	schemas  json.RawMessage
+	names    map[string]bool
 }
 
 func parseCatalog(data json.RawMessage) (*toolCatalog, error) {
@@ -23,9 +27,18 @@ func parseCatalog(data json.RawMessage) (*toolCatalog, error) {
 	}
 	tools := &toolCatalog{schemas: data, names: make(map[string]bool, len(schemas))}
 	for _, schema := range schemas {
-		var tool struct{ Name string }
+		var tool struct {
+			Name     string
+			MaxBytes int64 `json:"x-grasp-max-bytes"`
+		}
 		if json.Unmarshal(schema, &tool) != nil || tool.Name == "" || tools.names[tool.Name] {
 			return nil, errConfig
+		}
+		if tool.Name == registerArtifact {
+			if tool.MaxBytes <= 0 {
+				return nil, errConfig
+			}
+			tools.maxBytes = tool.MaxBytes
 		}
 		tools.names[tool.Name] = true
 	}
@@ -89,6 +102,14 @@ func (turn *platformTurn) invoke(ctx context.Context, req mcpRequest) any {
 		return nil
 	}
 	post.Header.Set("Content-Type", "application/json")
+	result := turn.roundTrip(post, req.ID)
+	if result == nil {
+		return nil
+	}
+	return result
+}
+
+func (turn *platformTurn) roundTrip(post *http.Request, id json.RawMessage) json.RawMessage {
 	post.Header.Set("Authorization", turn.access.authorization)
 	resp, err := platformTransport.RoundTrip(post)
 	if err != nil {
@@ -107,7 +128,7 @@ func (turn *platformTurn) invoke(ctx context.Context, req mcpRequest) any {
 		JSONRPC    string
 		ID, Result json.RawMessage
 	}
-	if json.Unmarshal(body, &out) != nil || out.JSONRPC != "2.0" || !bytes.Equal(out.ID, req.ID) || len(out.Result) == 0 {
+	if json.Unmarshal(body, &out) != nil || out.JSONRPC != "2.0" || !bytes.Equal(out.ID, id) || len(out.Result) == 0 {
 		return nil
 	}
 	return out.Result
@@ -119,6 +140,9 @@ func (tools *toolCatalog) dispatch(ctx context.Context, turn *platformTurn, req 
 		var call struct{ Name string }
 		if json.Unmarshal(req.Params, &call) != nil || !tools.names[call.Name] {
 			return nil
+		}
+		if call.Name == registerArtifact {
+			return tools.register(ctx, turn, req)
 		}
 		return turn.invoke(ctx, req)
 	case "tools/list":
