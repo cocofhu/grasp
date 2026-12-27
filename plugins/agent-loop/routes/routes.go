@@ -18,6 +18,7 @@ type PreviewHandlers interface {
 }
 
 type TurnHandlers interface {
+	DecideConversationReview(*gin.Context)
 	CancelConversationTurn(*gin.Context)
 	ConversationReceipt(*gin.Context)
 	RemoveConversationQueued(*gin.Context)
@@ -51,12 +52,14 @@ func Mount(g Groups, h Handlers) {
 	session.GET("/receipts/:clientMessageId", h.ConversationReceipt)
 	session.POST("/turns", h.StartConversationTurn)
 	session.POST("/turns/cancel", h.CancelConversationTurn)
+	session.POST("/queue/review", h.DecideConversationReview)
 	session.PUT("/queue", h.ReorderConversationQueue)
 	session.DELETE("/queue/:turnId", h.RemoveConversationQueued)
 	session.POST("/queue/:turnId/steer", h.SteerConversationQueued)
 	session.GET("/chat", h.ConversationChat)
 	if embed := g.EmbeddedSession(); embed != nil {
 		embed.POST("/model", h.SetConversationModel)
+		embed.POST("/queue/review", h.DecideConversationReview)
 		embed.PUT("/queue", h.ReorderConversationQueue)
 		embed.DELETE("/queue/:turnId", h.RemoveConversationQueued)
 		embed.POST("/queue/:turnId/steer", h.SteerConversationQueued)

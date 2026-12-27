@@ -24,11 +24,12 @@ type QueueObserver struct {
 }
 
 type queueWatch struct {
-	saved   []turnqueue.PendingTurn
-	version *conversationapi.Session
-	refresh bool
-	viewers int
-	cancel  context.CancelFunc
+	reviewID string
+	saved    []turnqueue.PendingTurn
+	version  *conversationapi.Session
+	refresh  bool
+	viewers  int
+	cancel   context.CancelFunc
 }
 
 func NewQueueObserver(store *turnqueue.PendingStore, id string, queue *turnqueue.Session[*Turn], stream *turnqueue.Stream) *QueueObserver {
@@ -55,6 +56,7 @@ func (o *QueueObserver) Subscribe(after int, initial *conversationapi.Session, l
 		session(state)
 		return state, local.Busy || local.Revision == before.Revision && matched
 	}, after)
+	before.Review = peer.Review
 	stop := o.observe(before, saved, initial)
 	return ch, sync.OnceFunc(func() {
 		stop()
@@ -116,19 +118,26 @@ func (o *QueueObserver) readSnapshot(ctx context.Context, snapshot turnqueue.Sna
 		}
 	}
 	snapshot.Waiting = len(snapshot.Items)
-	return rows, snapshot, nil
+	if !snapshot.Busy {
+		snapshot.Review, err = o.store.ActionReview(ctx, o.id)
+	}
+	return rows, snapshot, err
 }
 
 func (o *QueueObserver) observe(before turnqueue.Snapshot, saved []turnqueue.PendingTurn, initial *conversationapi.Session) func() {
 	o.mu.Lock()
 	defer o.mu.Unlock()
+	var reviewID string
+	if before.Review != nil {
+		reviewID = before.Review.TurnID
+	}
 	w := o.watch
 	if w == nil {
 		ctx, cancel := context.WithCancel(context.Background())
-		w = &queueWatch{cancel: cancel, saved: saved, version: initial}
+		w = &queueWatch{cancel: cancel, saved: saved, version: initial, reviewID: reviewID}
 		o.watch = w
 		go o.followQueue(ctx, w, before.Revision)
-	} else if !sameQueue(w.saved, saved) || historyChanged(w.version, initial) || sessionChanged(w.version, initial) || settingsChanged(w.version, initial) {
+	} else if w.reviewID != reviewID || !sameQueue(w.saved, saved) || historyChanged(w.version, initial) || sessionChanged(w.version, initial) || settingsChanged(w.version, initial) {
 		// This viewer may have seen a short-lived turn between two polls.
 		// Even a return to the old snapshot must now be broadcast.
 		w.refresh = true
@@ -223,8 +232,16 @@ func (o *QueueObserver) followQueue(ctx context.Context, w *queueWatch, revision
 		if err != nil {
 			continue
 		}
+		review, err := o.store.ActionReview(ctx, o.id)
+		if err != nil {
+			continue
+		}
+		var reviewID string
+		if review != nil {
+			reviewID = review.TurnID
+		}
 		o.mu.Lock()
-		if before.Revision != revision {
+		if before.Revision != revision || w.reviewID != reviewID {
 			revision = before.Revision
 			w.refresh = true
 		}
@@ -255,6 +272,10 @@ func (o *QueueObserver) publishSnapshot(ctx context.Context, w *queueWatch, befo
 	}
 	o.mu.Lock()
 	w.saved, w.version = rows, version
+	w.reviewID = ""
+	if next.Review != nil {
+		w.reviewID = next.Review.TurnID
+	}
 	o.mu.Unlock()
 	o.publishState(next, history, details)
 }

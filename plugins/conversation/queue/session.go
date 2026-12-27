@@ -26,6 +26,7 @@ import (
 	conversationmsg "github.com/cocofhu/grasp/plugins/conversation/messages"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/chatref"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/message"
+	conversationturn "github.com/cocofhu/grasp/plugins/conversation/records/api/turn"
 	"github.com/cocofhu/grasp/plugins/storage/blob"
 )
 
@@ -240,6 +241,7 @@ func New[T any](cfg Config[T]) *Session[T] {
 
 // Snapshot is the refresh-resume view of a session.
 type Snapshot struct {
+	Review            *conversationturn.ActionReview
 	SessionGeneration uint64
 	Revision          uint64
 	Waiting           int
@@ -252,6 +254,9 @@ type Snapshot struct {
 func (sn Snapshot) QueueState() map[string]any {
 	p := map[string]any{"waiting": sn.Waiting, "items": sn.Items, "busy": sn.Busy,
 		"sessionGeneration": sn.SessionGeneration, "revision": sn.Revision}
+	if sn.Review != nil {
+		p["actionReview"] = sn.Review
+	}
 	if sn.ActiveItem != nil {
 		p["activeItem"] = sn.ActiveItem
 	}
