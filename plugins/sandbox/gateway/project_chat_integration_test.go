@@ -221,7 +221,16 @@ func liveGateway(t *testing.T) *GatewayClient {
 	if os.Getenv("GRASP_LIVE_GATEWAY") == "" {
 		t.Skip("set GRASP_LIVE_GATEWAY for a dedicated local pool")
 	}
-	gw, err := NewConfiguredGatewayClient(settings.SandboxConfig{Pools: []settings.PoolConfig{{ID: "local", ControlURL: os.Getenv("GRASP_LIVE_GATEWAY"), APIKeyEnv: "GRASP_GATEWAY_SECRET"}}})
+	return liveGatewayAt(t, os.Getenv("GRASP_LIVE_GATEWAY"))
+}
+
+func liveGatewayAt(t *testing.T, endpoint string) *GatewayClient {
+	t.Helper()
+	pool := os.Getenv("GRASP_LIVE_POOL")
+	if pool == "" {
+		pool = "local"
+	}
+	gw, err := NewConfiguredGatewayClient(settings.SandboxConfig{Pools: []settings.PoolConfig{{ID: pool, ControlURL: endpoint, APIKeyEnv: "GRASP_GATEWAY_SECRET"}}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -240,7 +249,7 @@ func liveOptions(t *testing.T, name string) ManagerOptions {
 	if bundle == "" {
 		t.Fatal("GRASP_RUNTIME_BUNDLE must point to the built sandbox-runtime.tgz")
 	}
-	store := testBundles(t, name)
+	store := liveBundles(t, name)
 	listen := strings.TrimSpace(os.Getenv("GRASP_LIVE_INJECT_LISTEN"))
 	if listen == "" {
 		t.Fatal("GRASP_LIVE_INJECT_LISTEN must match the test Gateway bootstrap source")

@@ -4,6 +4,8 @@ All notable public-release changes are documented here.
 
 ## Unreleased
 
+- 全新 Kubernetes 池的部署示例改用两个 Gateway 副本。Runner 从集群内通过 WSS 登记，副本经独立 HTTPS 地址转发。安装时请准备池内证书和共享状态密钥，使用同一提交构建的镜像与运行包。
+
 - Runner 通过独立的受限 HTTP(S) 入口调用本会话历史、产物与授权引用。Server 默认在 8094 监听，部署时通过 `GRASP_MCP_LISTEN` 和 `GRASP_MCP_ADVERTISE` 配置。沙箱无需访问网页和管理 API。
 
 - 聊天断线后，只有原执行进程仍在时才接回任务。进程丢失时，已保存的回答和用量会保留，未完成的回复标为中断。若外部操作结果仍未知，该对话会保留后续消息，等你选择继续或取消。

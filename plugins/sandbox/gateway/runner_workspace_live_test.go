@@ -3,6 +3,7 @@ package gateway
 import (
 	"context"
 	"crypto/rand"
+	"fmt"
 	"io"
 	"os"
 	"strings"
@@ -10,7 +11,6 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/plugins/sandbox/records/api/sandboxstate"
-	sandboxschema "github.com/cocofhu/grasp/plugins/sandbox/records/schema"
 )
 
 // TestLiveRunnerWorkspaceResume creates one billable guest on a dedicated pool.
@@ -30,6 +30,10 @@ func TestLiveRunnerWorkspaceResume(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	peer := os.Getenv("GRASP_LIVE_K8S_PEER")
+	if peer != "" && (driver != string(DriverKubernetes) || os.Getenv("TEST_POSTGRES_DSN") == "" || peer == os.Getenv("GRASP_LIVE_GATEWAY")) {
+		t.Fatal("replica exercise requires distinct Kubernetes endpoints and an isolated PostgreSQL fixture")
+	}
 	if info.Driver != driver {
 		t.Fatalf("connected to %q, expected %q, refusing to allocate", info.Driver, driver)
 	}
@@ -37,9 +41,12 @@ func TestLiveRunnerWorkspaceResume(t *testing.T) {
 	name := NewContainerName()
 	opts := liveOptions(t, name)
 	opts.CreateTimeout = 8 * time.Minute
+	store := opts.InjectStore.(*bundleFixture)
+	opts.DataPlanePassword = store.livePassword(name)
 	m := NewManager(gw, opts)
 	env := map[string]string{"SKIP_INNER_DOCKER": "1"}
-	ApplyPasswords(env, rand.Text())
+	password := rand.Text()
+	ApplyPasswords(env, password)
 	spec := Spec{Name: name, Env: env}.ForProject()
 	sb, err := m.Create(ctx, spec)
 	if err != nil {
@@ -52,10 +59,17 @@ func TestLiveRunnerWorkspaceResume(t *testing.T) {
 			t.Errorf("destroy test sandbox %s: %v", sb.ID, err)
 		}
 	})
+	store.bindLive(t, name, name, sb.ID, password)
 	t.Logf("created %s test sandbox %s", driver, sb.ID)
 	marker := rand.Text()
 	if _, err := sb.ExecScript(ctx, time.Minute, "sh", "set -Ce\nprintf %s "+marker+" > /root/workspace/.grasp-resume-probe\n"); err != nil {
 		t.Fatalf("write workspace: %v", err)
+	}
+	metadata := workspaceMetadata(t, ctx, sb)
+	if peer != "" {
+		replicaCheckpoint(t, ctx, "created", sb)
+		checkLiveRead(t, ctx, sb, marker)
+		replicaCheckpoint(t, ctx, "taken", sb)
 	}
 	kind, err := m.RecoveryKind(ctx, sb.ID)
 	if err != nil {
@@ -76,9 +90,16 @@ func TestLiveRunnerWorkspaceResume(t *testing.T) {
 		t.Fatalf("after stop: status=%q err=%v", status, err)
 	}
 	t.Log("confirmed stopped, starting the same allocation")
-	store := opts.InjectStore.(*bundleFixture)
-	if err := store.db.Model(&sandboxschema.Sandbox{}).Where("name = ?", name).Update("name", sb.ID).Error; err != nil {
-		t.Fatal(err)
+	if peer != "" {
+		replicaCheckpoint(t, ctx, "released", sb)
+		gw = liveGatewayAt(t, peer)
+		m = NewManager(gw, opts)
+	}
+	if archive != nil {
+		// A retained snapshot keeps its password. A new guest gets a fresh one.
+		password = rand.Text()
+		ApplyPasswords(spec.Env, password)
+		store.bindLive(t, name, sb.ID, sb.ID, password)
 	}
 	resumed, err := m.ResumePrepared(ctx, sb.ID, spec)
 	if err != nil {
@@ -88,13 +109,35 @@ func TestLiveRunnerWorkspaceResume(t *testing.T) {
 		t.Fatal("resume changed the allocation")
 	}
 	if archive != nil {
+		if resumed.runtimeBinding == "" || resumed.runtimeBinding == sb.runtimeBinding || !resumed.RestoringWorkspace() {
+			t.Fatal("cold resume must replace the runtime and grant a temporary writer")
+		}
 		if err := resumed.RestoreWorkspace(ctx, marker, archive); err != nil {
 			t.Fatalf("restore: %v", err)
 		}
 	}
+	if err := resumed.ConfirmWorkspace(ctx, func(ctx context.Context) error {
+		if opts.DataPlanePassword(sb.ID) != password {
+			return fmt.Errorf("lost the test allocation")
+		}
+		return ctx.Err()
+	}); err != nil || resumed.RestoringWorkspace() {
+		t.Fatalf("return workspace writer: %v", err)
+	}
+	if workspaceMetadata(t, ctx, resumed) != metadata {
+		t.Fatal("workspace permissions or ownership changed")
+	}
 	got, err := resumed.Exec(ctx, time.Minute, "cat", "/root/workspace/.grasp-resume-probe")
 	if err != nil || strings.TrimSpace(got) != marker {
 		t.Fatalf("probe did not survive stop and resume: %v", err)
+	}
+	if _, err := resumed.ExecScript(ctx, time.Minute, "sh", "set -Ce\nprintf %s ok > /root/workspace/.grasp-after-resume\n"); err != nil {
+		t.Fatalf("normal writer after confirmation: %v", err)
+	}
+	if peer != "" {
+		replicaCheckpoint(t, ctx, "restored", resumed)
+		checkLiveRead(t, ctx, resumed, marker)
+		replicaCheckpoint(t, ctx, "online", resumed)
 	}
 	if _, err := resumed.RuntimeActivity(ctx); err != nil {
 		t.Fatalf("resumed runtime: %v", err)
@@ -105,6 +148,7 @@ func TestLiveRunnerWorkspaceResume(t *testing.T) {
 // or container on stop. Check the guest's stamp before confirming release.
 func archiveAndRelease(t *testing.T, ctx context.Context, m *Manager, sb *Sandbox, point string) *os.File {
 	t.Helper()
+	checkLiveIdle(t, ctx, sb)
 	before, err := sb.WorkspaceStamp(ctx)
 	if err != nil {
 		t.Fatal(err)
@@ -133,6 +177,7 @@ func archiveAndRelease(t *testing.T, ctx context.Context, m *Manager, sb *Sandbo
 	if err := sb.SetWorkspaceReadOnly(ctx, point, true); err != nil {
 		t.Fatalf("seal: %v", err)
 	}
+	checkLiveIdle(t, ctx, sb)
 	after, err := sb.WorkspaceStamp(ctx)
 	if err != nil || after != before {
 		t.Fatalf("workspace changed during archive: %v", err)

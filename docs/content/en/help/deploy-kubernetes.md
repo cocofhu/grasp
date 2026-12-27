@@ -7,15 +7,15 @@ order: 17
 keywords: [Kubernetes, K8s, kubectl, RBAC, ServiceAccount, PVC, StorageClass, Ingress, NetworkPolicy, namespace, deployment]
 ---
 
-![Configure the pool and its TLS Secret, apply RBAC and deploy the stack. The pool Ingress accepts Runner registration on port 443 and forwards it to Gateway port 8093.](/assets/help/video/deploy-k8s-en.mp4)
+![Install the two Gateway replicas, configure internal TLS and register the Runner.](/assets/help/video/deploy-k8s-en.mp4)
 
-The `grasp-system` namespace runs Grasp, Gateway and one PostgreSQL 16 StatefulSet. Grasp and Gateway use separate databases and credentials. Sandboxes run in `grasp-sandboxes`. The example uses separate TLS hosts for browsers and Runners. The single database instance does not provide high availability.
+The `grasp-system` namespace runs Grasp, Gateway and one PostgreSQL 16 StatefulSet. Grasp and Gateway use separate databases and credentials. Sandboxes run in `grasp-sandboxes`. Two Gateway Pods can run on one node. Runner registration stays inside the cluster. PostgreSQL, Redis and Server each have one instance. This example does not survive loss of the node.
 
 | File | Purpose |
 | --- | --- |
 | `rbac.example.yaml` | Both namespaces, ServiceAccounts, and scoped RBAC |
-| `stack.example.yaml` | PostgreSQL StatefulSet and internal Service, Server and Gateway configuration and Deployments and internal Services |
-| `ingress.example.yaml` | Browser HTTPS and pool WSS hosts with separate TLS Secrets |
+| `stack.example.yaml` | PostgreSQL and Gateway StatefulSets, Redis 7, Server, private Services and TLS proxy |
+| `ingress.example.yaml` | Browser HTTPS only |
 
 ## Before you start {#before}
 
@@ -50,7 +50,7 @@ Replace the domain, Ingress class, image digests, storage class, and capacity se
 | `sandbox.pools[0].id` | `cluster` |
 | `sandbox.pools[0].control_url` | `http://sandbox-gateway:8090` |
 | `sandbox.pools[0].api_key_env` | `GRASP_GATEWAY_SECRET` |
-| `SBGW_RUNNER_URL` | `wss://pool.example.com/runner` |
+| `SBGW_RUNNER_URL` | `wss://sandbox-gateway.grasp-system.svc:8444/runner` |
 
 Images and compute limits live solely in the gateway configuration: `kubernetes.image` and `kubernetes.resources.default/max` (default `2` CPU / `4096` MiB / `25` GiB; max `8` CPU / `16384` MiB / `500` GiB). Grasp configures no image, and `sandbox_memory_mb: 0` defers to the gateway.
 
@@ -85,9 +85,21 @@ Verify the key files contain no trailing newline, then create the Secret:
 
 Provision the S3 bucket before starting Grasp. Put `GRASP_STORAGE_S3_BUCKET`, `GRASP_STORAGE_S3_ACCESS_KEY_ID` and `GRASP_STORAGE_S3_SECRET_ACCESS_KEY` in a protected `$grasp_k8s_dir/s3.env` outside the repository. Include endpoint, region and path-style settings when needed. Allow the Grasp Pod to reach the bucket. Back up this installation prefix and both SSH keys with the database. On first start PostgreSQL uses `grasp-postgres-init` to initialize the empty volume with `grasp` and `grasp_gateway`. Keep `postgres.env` private. Updating the Secret alone does not change existing database passwords.
 
-Provision Redis for Gateway coordination. Create a private `gateway.env` in the same directory with `SBGW_REDIS_URL` and a stable `SBGW_STATE_KEY` generated once with `openssl rand -base64 32`. Restrict the internal Gateway Service to Server.
+Build Server (including the Runtime bundle), Gateway and sandbox bootstrap from one revision. Replace all three `replace-with-revision` tags. Use one shared PostgreSQL inventory, Redis and state key for both ordinals. Restrict port 8090 to Server, Redis and the peer port to the pool. Keep the state key across restarts.
+
+Provision the pool CA (`ca.crt`), certificate chain (`tls.crt`) and private key (`tls.key`) in the protected directory. The certificate DNS SANs must include `sandbox-gateway.grasp-system.svc`, `sandbox-gateway-0.gateway-peers.grasp-system.svc`, `sandbox-gateway-1.gateway-peers.grasp-system.svc`. Update the names if you change namespaces. Both replicas receive the same list of peer origins and their own Pod name. The proxy terminates TLS and preserves HTTP/1.1 upgrades without retries. Only the public CA reaches the sandbox.
 
 ```bash
+(
+  set -eC
+  umask 077
+  {
+    printf 'REDIS_PASSWORD=%s\n' "$(openssl rand -hex 32)"
+    printf 'SBGW_STATE_KEY=%s\n' "$(openssl rand -base64 32)"
+  } > "$grasp_k8s_dir/gateway.env"
+)
+kubectl -n grasp-system create configmap gateway-ca --from-file=ca.crt="$grasp_k8s_dir/ca.crt"
+kubectl -n grasp-system create secret tls gateway-tls --cert="$grasp_k8s_dir/tls.crt" --key="$grasp_k8s_dir/tls.key"
 bash deploy/postgres/credentials.sh "$grasp_k8s_dir/postgres.env"
 kubectl -n grasp-system create secret generic gateway-state --from-env-file="$grasp_k8s_dir/gateway.env"
 kubectl -n grasp-system create secret generic grasp-postgres --from-env-file="$grasp_k8s_dir/postgres.env"
@@ -105,14 +117,15 @@ kubectl -n grasp-system create secret generic grasp-secrets \
 
 ## 3. Deploy and expose {#deploy}
 
-Point `grasp.example.com` and `pool.example.com` at the Ingress controller. Provision TLS Secrets `grasp-tls` and `pool-tls` in `grasp-system` for their respective hosts. Match `server.public_advertise` and `SBGW_RUNNER_URL` to these names. On the pool host, route only the exact path `/runner` to `sandbox-gateway:8093`. Preserve WebSocket upgrades, authorization and identity headers.
+Point `grasp.example.com` at Ingress and provision `grasp-tls` in `grasp-system`. Keep the registration and peer Services private.
 
 ```bash
 kubectl apply --dry-run=server -f "$grasp_k8s_dir/stack.example.yaml"
 kubectl apply -f "$grasp_k8s_dir/stack.example.yaml"
 kubectl apply -f "$grasp_k8s_dir/ingress.example.yaml"
 kubectl -n grasp-system rollout status statefulset/grasp-postgres --timeout=5m
-kubectl -n grasp-system rollout status deployment/sandbox-gateway --timeout=5m
+kubectl -n grasp-system rollout status deployment/gateway-redis --timeout=5m
+kubectl -n grasp-system rollout status statefulset/sandbox-gateway --timeout=5m
 kubectl -n grasp-system rollout status deployment/grasp --timeout=5m
 curl --fail --silent https://grasp.example.com/api/health
 ```
@@ -135,8 +148,8 @@ A fresh deployment expects empty PVCs, separate databases, and a dedicated sandb
 | kubelet → Gateway Pod | HTTP 8090, `/healthz` for startup and liveness, `/readyz` for readiness |
 | Sandbox Pod → Gateway | HTTP `sandbox-gateway.grasp-system.svc:8091` for short-lived bootstrap downloads |
 | Gateway → Server | HTTP `grasp:8092` for the private batch reader |
-| Runner → pool Ingress | `wss://pool.example.com:443/runner` using `pool-tls` |
-| Ingress → Gateway | WebSocket upgrade on `sandbox-gateway:8093/runner` |
+| Runner → Gateway | `wss://sandbox-gateway.grasp-system.svc:8444/runner`, proxied to local port 8093 |
+| Gateway → peer | HTTPS 8443 on the individual Pod name via `gateway-peers` |
 | Gateway → Redis | Internal endpoint and port from `SBGW_REDIS_URL` for lifecycle coordination |
 | Gateway → Kubernetes API | Cluster API server address (typically `443`) |
 | Sandbox → Grasp | Dedicated `grasp-runner-tools` Service on `8094` for separately authorized MCP, artifact and reference requests |
@@ -148,7 +161,7 @@ In default-deny clusters, create NetworkPolicies covering every row above. Wheth
 
 ```bash
 kubectl -n grasp-sandboxes get deployments,pods,pvc
-kubectl -n grasp-system logs deployment/sandbox-gateway --tail=100
+kubectl -n grasp-system logs -l app=sandbox-gateway -c gateway --prefix --tail=100
 ```
 
 Configure model and Git credentials in Grasp and launch a test session. Once the sandbox PVC is `Bound` and the Pod is `Running`, verify the terminal, file persistence, agent and MCP round trip, IDE WebSocket, app preview, and noVNC desktop.
