@@ -27,8 +27,8 @@ import (
 	feature_workspace_changes "github.com/cocofhu/grasp/plugins/workspace-changes"
 )
 
-func openWakeups(n wakeupNode) (wakeupService, error) {
-	return pluginRedis.New(n.ctx, n.url, n)
+func (c queueRedisConfig) open() (QueueRedis, error) {
+	return pluginRedis.New(c.ctx, c.url, c)
 }
 
 type NodeInputs struct {

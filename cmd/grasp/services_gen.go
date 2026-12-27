@@ -145,6 +145,9 @@ func openServices(ctx context.Context, cfg *config.Config, in serviceInputs) (se
 			if registry.IsNil(value.Wakeups) {
 				return stop, fmt.Errorf("redis.Outputs.Wakeups is nil")
 			}
+			if registry.IsNil(value.Deltas) {
+				return stop, fmt.Errorf("redis.Outputs.Deltas is nil")
+			}
 			out.Redis = value
 			return stop, nil
 		}},
@@ -228,6 +231,7 @@ func openServices(ctx context.Context, cfg *config.Config, in serviceInputs) (se
 				Context:            boot.Context,
 				MaxConcurrentTurns: boot.ConcurrentTurns,
 				Storage:            out.Storage.Service,
+				Deltas:             out.Redis.Deltas,
 				Wakeups:            out.Redis.Wakeups,
 			}, pluginConversation.Register)
 			if err != nil {

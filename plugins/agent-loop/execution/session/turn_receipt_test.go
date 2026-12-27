@@ -71,7 +71,7 @@ func TestTurnReceiptHoldsHeadAcrossReplacement(t *testing.T) {
 			conversationChunk(op, "agent_message_chunk", "original"),
 			map[string]any{"op": "event", "opId": op, "data": map[string]any{"type": "prompt_done", "stopReason": "end_turn"}},
 		}
-		if err := conn.WriteJSON(sandboxtest.TurnSnapshot(r, events)); err != nil {
+		if err := conn.WriteJSON(sandboxtest.TurnSnapshot(r, sandboxtest.TurnEvents(events...))); err != nil {
 			t.Error(err)
 		}
 	}))

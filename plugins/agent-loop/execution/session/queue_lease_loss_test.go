@@ -108,7 +108,7 @@ func TestReplacedOwnerCannotSendNativeCancel(t *testing.T) {
 				chat <- m
 			case "cancel":
 				cancelSeen <- m
-				_ = c.WriteJSON(map[string]any{"op": "event", "opId": m.OpID, "data": map[string]any{"type": "prompt_done", "stopReason": "cancelled"}})
+				_ = c.WriteJSON(map[string]any{"op": "event", "turnSeq": 1, "opId": m.OpID, "data": map[string]any{"type": "prompt_done", "stopReason": "cancelled"}})
 			}
 		}
 	})

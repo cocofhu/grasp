@@ -52,7 +52,7 @@ func TestAgentExitDetachesBeforeReapingAndDoesNotDisturbReconnect(t *testing.T) 
 	oldCtx, oldCancel := context.WithCancel(context.Background())
 	defer oldCancel()
 	b.agentCtx, b.agentCancel = oldCtx, oldCancel
-	b.evLog.append(json.RawMessage(`{"op":"event","opId":"old-turn","data":{"type":"prompt_begin","text":"failed turn"}}`))
+	b.evLog.append(json.RawMessage(`{"op":"event","opId":"old-turn","data":{"type":"prompt_begin","text":"failed turn"}}`), "old-turn")
 	b.userDoneBuf.appendDone(PromptQueueEntry{OpID: "old-turn", Text: "failed turn"})
 	c := dialBridge(t, b)
 	finished := make(chan struct{})

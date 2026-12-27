@@ -26,7 +26,7 @@ func TestResumeTurnUsesOnlyOwnedOperation(t *testing.T) {
 		{"unrelated input", "chat", "missing", false, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			events := []any{
+			events := []map[string]any{
 				map[string]any{"op": "event", "opId": link.TurnOperation("prior"), "data": map[string]any{"type": "prompt_begin"}},
 				tagged(chunkFrame("prior"), link.TurnOperation("prior")), tagged(doneFrame(), link.TurnOperation("prior")),
 				map[string]any{"op": "event", "opId": link.TurnOperation("saved"), "data": map[string]any{"type": "prompt_begin"}},
@@ -40,6 +40,7 @@ func TestResumeTurnUsesOnlyOwnedOperation(t *testing.T) {
 				snapshot["running"] = map[string]string{"opId": link.TurnOperation("saved")}
 				live = []map[string]any{tagged(chunkFrame("ignored"), link.TurnOperation("unrelated")), tagged(chunkFrame(" after"), link.TurnOperation("saved")), tagged(doneFrame(), link.TurnOperation("saved"))}
 			}
+			numberOperationFrames(link.TurnOperation("saved"), events, live)
 			snapshot["eventLog"] = events
 			client := observerFixture(t, snapshot, live)
 			ctx, cancel := context.WithTimeout(t.Context(), 4*time.Second)
@@ -56,6 +57,18 @@ func TestResumeTurnUsesOnlyOwnedOperation(t *testing.T) {
 				t.Fatalf("resume result %v, err %v, frames %s", result, err, frames)
 			}
 		})
+	}
+}
+
+func numberOperationFrames(op string, parts ...[]map[string]any) {
+	var seq int
+	for _, events := range parts {
+		for _, event := range events {
+			if event["opId"] == op {
+				seq++
+				event["turnSeq"] = seq
+			}
+		}
 	}
 }
 
@@ -136,6 +149,7 @@ func testTurnClient(host string, port int) *ACPClient {
 func receiptFields(r *http.Request, s map[string]any) {
 	epoch, _ := strconv.ParseInt(r.URL.Query().Get("epoch"), 10, 64)
 	s["op"] = link.TurnAccepted
+	s["after"], _ = strconv.Atoi(r.URL.Query().Get("after"))
 	s["epoch"] = epoch
 	s["opId"] = r.URL.Query().Get("operation")
 	s["generation"] = r.Header.Get("X-Grasp-Generation")
@@ -170,13 +184,13 @@ func turnReceiptHandler(t *testing.T, op, missing string) http.HandlerFunc {
 			delete(ack, missing)
 		}
 		_ = conn.WriteJSON(ack)
-		_ = conn.WriteJSON(tagged(doneFrame(), op))
+		_ = conn.WriteJSON(firstDone(op))
 	}
 }
 
 func TestStoredTurnSetsOperationID(t *testing.T) {
 	op := link.TurnOperation("input")
-	for _, bad := range []string{"", "generation", "opId", "epoch", "chatId", "op", "lost"} {
+	for _, bad := range []string{"", "generation", "opId", "epoch", "chatId", "op", "after", "lost"} {
 		t.Run("wrong-"+bad, func(t *testing.T) {
 			host, port := desktopBridge(t, turnReceiptHandler(t, op, bad))
 			client := testTurnClient(host, port)
@@ -216,7 +230,7 @@ func TestRecoveredTurnCancelsOnlyAfterSnapshot(t *testing.T) {
 			return
 		}
 		received <- frame
-		_ = conn.WriteJSON(tagged(doneFrame(), link.TurnOperation("saved")))
+		_ = conn.WriteJSON(firstDone(link.TurnOperation("saved")))
 	})
 	client := testTurnClient(host, port)
 	defer client.Close()
@@ -275,7 +289,7 @@ func TestReplaySavedCancelAfterReconnect(t *testing.T) {
 			return
 		}
 		frame <- raw
-		_ = conn.WriteJSON(tagged(doneFrame(), link.TurnOperation("saved")))
+		_ = conn.WriteJSON(firstDone(link.TurnOperation("saved")))
 		_, _, _ = conn.ReadMessage()
 	})
 	client := testTurnClient(host, port)
@@ -327,4 +341,10 @@ func TestDisconnectCannotConfirmCancellation(t *testing.T) {
 	if result, err := disconnectedTurn(ctx, partial); result != nil || !errors.Is(err, ErrResumePending) {
 		t.Fatalf("lost cancellation settled: %+v %v", result, err)
 	}
+}
+
+func firstDone(op string) map[string]any {
+	f := tagged(doneFrame(), op)
+	f["turnSeq"] = 1
+	return f
 }

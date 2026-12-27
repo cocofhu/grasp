@@ -36,6 +36,7 @@ type TurnReceipt struct {
 	Epoch      int64  `json:"epoch"`
 	ChatID     string `json:"chatId"`
 	Generation string `json:"generation"`
+	After      int    `json:"after"`
 }
 
 // DialTurn reuses the one-hop upgrade but supplies the business operation.

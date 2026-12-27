@@ -48,12 +48,12 @@ func TestAppliedIdleLimitOnWire(t *testing.T) {
 					return
 				}
 				_ = conn.WriteJSON(map[string]any{
-					"op": link.TurnAccepted, "opId": msg["opId"], "chatId": "chat-fixture",
+					"after": 0, "op": link.TurnAccepted, "opId": msg["opId"], "chatId": "chat-fixture",
 					"epoch": msg["epoch"], "generation": "one", "sessionId": "s",
 					"resumed": true, "running": map[string]any{"opId": msg["opId"]},
 				})
 				frames <- msg
-				_ = conn.WriteJSON(map[string]any{"op": "event", "opId": msg["opId"], "data": map[string]any{"type": "prompt_done"}})
+				_ = conn.WriteJSON(map[string]any{"op": "event", "turnSeq": 1, "opId": msg["opId"], "data": map[string]any{"type": "prompt_done"}})
 			}
 		}
 	}

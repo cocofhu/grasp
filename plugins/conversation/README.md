@@ -2,7 +2,7 @@
 
 [Conversation](plugin.yaml) 保存会话记录、消息、轮次请求和回执。所有构建配置都包含它。用户在发送后断线时，服务可以按原请求 ID 查询接收结果，执行节点也可据持久化状态恢复待处理任务。
 
-[Register](plugin.go) 在基础服务阶段接收上下文、并发上限 `Inputs.MaxConcurrentTurns`、Storage 和可选的 Redis 通知能力。`Outputs` 提供队列、会话记录、消息通知、平台状态和引用索引。Sandbox 通过 `ProjectSessions` 读取和恢复项目下的会话关联。Agent Loop 通过 `FileDeliveryReplies` 取得交付能力。任务写入继续在事务内检查认领状态。Artifact 通过 `conversation.lock-session` 获取会话写入锁，通过 `conversation.artifact-sessions` 取得限定归属的会话 ID 和标题。数据库连接的生命周期由 Storage 管理。
+[Register](plugin.go) 在基础服务阶段接收上下文、并发上限 `Inputs.MaxConcurrentTurns`、Storage 和可选的 Redis 通知和临时增量能力。`Outputs` 提供队列、会话记录、消息通知、平台状态和引用索引。Sandbox 通过 `ProjectSessions` 读取和恢复项目下的会话关联。Agent Loop 通过 `FileDeliveryReplies` 取得交付能力。任务写入继续在事务内检查认领状态。Artifact 通过 `conversation.lock-session` 获取会话写入锁，通过 `conversation.artifact-sessions` 取得限定归属的会话 ID 和标题。数据库连接的生命周期由 Storage 管理。
 
 [会话路由](routes/routes.go) 和 [Web 入口](web/plugin.ts) 分别登记接口与主界面组件。会话插件协调项目切换、未读提示、用量统计和退出后的本地清理。
 
@@ -16,7 +16,7 @@
 
 ## 可选依赖与工具
 
-队列只依赖 [Wakeups](queue/wake.go) 中的 `Notify` 和 `Watch`。[Inputs.Wakeups](plugin.go) 用 `cap:"queue.wakeups" optional:"true"` 声明可选依赖。若产品包括 [Redis](../redis/README.md)，生成器将其 `Outputs.Wakeups` 填入 `Inputs.Wakeups`。未编入时传 `nil`，队列仍可轮询。此时显式设置 `GRASP_REDIS_URL` 会使启动失败。
+队列通过 [Wakeups](queue/wake.go) 接收通知，通过 [DeltaStore](queue/deltas.go) 的 `queue.deltas` 能力按会话、轮次和原序号读取或暂存增量。SQL 事件日志仅记录这些增量的引用。[Inputs.Wakeups](plugin.go) 用 `cap:"queue.wakeups" optional:"true"` 声明可选依赖。若产品包括 [Redis](../redis/README.md)，生成器将其 `Outputs.Wakeups` 填入 `Inputs.Wakeups`。未编入时传 `nil`，队列仍可轮询。此时显式设置 `GRASP_REDIS_URL` 会使启动失败。
 
 [tools.Bind](tools/tools.go) 提供 `ask_question`、`ask_form` 和 `get_history`。[提问与表单](tools/interaction.go) 校验字段、分配缺失的 ID，再通过 `Inputs.StoreInteraction` 将整批内容交给 [Agent Loop](../agent-loop/execution/session/turn_events.go)。写入前复核平台凭据、当前轮次和执行权。同一轮的问题与表单保存在同一条助手回复中。工具和会话记录通过 [api/interaction](api/interaction/questions.go) 共享数据类型。
 
