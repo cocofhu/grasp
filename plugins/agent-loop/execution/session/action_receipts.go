@@ -68,30 +68,70 @@ func (a *actionReader) save(ctx context.Context) {
 	})
 }
 
-func (a *actionReader) observe(ctx context.Context, raw json.RawMessage) {
-	call, receipt := gateway.ActionFrame(raw, a.op)
+// Apply the first dispatch and first business receipt independently for each
+// call. A failed write leaves the reader unchanged so publication can retry.
+func (a *actionReader) record(ctx context.Context, call conversationturn.Action, receipt json.RawMessage) (*turnqueue.ActionEvidence, error) {
+	if call.CallID == "" {
+		return nil, nil
+	}
 	i := slices.IndexFunc(a.calls, func(c turnqueue.ActionEvidence) bool { return c.CallID == call.CallID })
-	if i < 0 && call.Kind == conversationturn.ActionNone {
-		a.chat.onAcp(raw)
-		return
+	var next []turnqueue.ActionEvidence
+	switch {
+	case i < 0 && call.Kind == conversationturn.ActionNone:
+		return nil, nil
+	case i < 0:
+		i = len(a.calls)
+		next = append(slices.Clone(a.calls), turnqueue.ActionEvidence{Action: call})
+	case receipt != nil && len(a.calls[i].Receipt) == 0:
+		next = slices.Clone(a.calls)
+		next[i].Receipt = receipt
+	default:
+		return &a.calls[i], nil
 	}
-	if i < 0 {
-		a.calls = append(a.calls, turnqueue.ActionEvidence{Action: call})
-		i = len(a.calls) - 1
-		a.save(ctx)
+	if err := a.store.CheckpointActions(ctx, a.chat.id, a.head.ID, a.head.Claim, next); err != nil {
+		return nil, err
 	}
-	if receipt != nil && len(a.calls[i].Receipt) == 0 {
-		a.calls[i].Receipt = receipt
-		a.save(ctx)
+	a.calls = next
+	return &a.calls[i], nil
+}
+
+// The journal and transcript are driven by the same ordered reader. Either
+// can encounter a call first. Only the transcript tracks which receipts it
+// already contains, including the confirmed prefix restored on takeover.
+func (a *actionReader) prepare(ctx context.Context, raw json.RawMessage) (json.RawMessage, error) {
+	return a.project(ctx, raw, false)
+}
+
+func (a *actionReader) project(ctx context.Context, raw json.RawMessage, transcript bool) (json.RawMessage, error) {
+	call, receipt := gateway.ActionFrame(raw, a.op)
+	evidence, err := a.record(ctx, call, receipt)
+	if err != nil || evidence == nil {
+		return raw, err
 	}
-	if a.lost {
-		return
+	if receipt == nil {
+		if transcript && call.Kind == conversationturn.ActionNone {
+			return nil, nil
+		}
+		return gateway.ActionStart(a.op, evidence.Action, raw), nil
 	}
-	if call.Kind != conversationturn.ActionNone {
-		a.chat.onAcp(gateway.ActionStart(a.op, call.CallID))
-	} else if receipt != nil && !a.seen[call.CallID] {
+	if transcript {
+		if a.seen[call.CallID] {
+			return nil, nil
+		}
 		a.seen[call.CallID] = true
-		a.chat.onAcp(a.calls[i].Receipt)
+	}
+	return evidence.Receipt, nil
+}
+
+func (a *actionReader) observe(ctx context.Context, raw json.RawMessage) {
+	var projected json.RawMessage
+	a.persist(ctx, func(ctx context.Context) error {
+		var err error
+		projected, err = a.project(ctx, raw, true)
+		return err
+	})
+	if !a.lost && projected != nil {
+		a.chat.onAcp(projected)
 	}
 }
 
@@ -121,6 +161,13 @@ func (a *actionReader) lookup(ctx context.Context, prep conversationTurnPrep) ma
 func (a *actionReader) reconcile(ctx context.Context, prep conversationTurnPrep, out *conversationops.TurnOutput) {
 	if a == nil || a.lost || len(a.calls) == 0 || retryObservation(out.Err) || errors.Is(context.Cause(ctx), messageapi.ErrExecutionLost) {
 		return
+	}
+	if prep.resumeID != "" {
+		for _, raw := range out.Events {
+			if c, receipt := gateway.ActionFrame(raw, a.op); receipt != nil {
+				a.seen[c.CallID] = true
+			}
+		}
 	}
 	results := a.lookup(ctx, prep)
 	for i, call := range a.calls {

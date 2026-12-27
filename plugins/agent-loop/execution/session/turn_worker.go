@@ -483,6 +483,8 @@ func (c *conversationChat) runAgent(ctx context.Context, prep conversationTurnPr
 	actions := c.actions(ctx, prep.resumeID != "")
 	event := c.onAcp
 	if actions != nil {
+		c.stream.PrepareAcp(actions.prepare)
+		defer c.stream.PrepareAcp(nil)
 		event = func(raw json.RawMessage) { actions.observe(ctx, raw) }
 	}
 	chat := func(ctx context.Context, id uint, prompt string, images []blob.PromptImage) (*tokens.TokenUsage, tokens.TokenUsageByModel, error) {

@@ -9,9 +9,12 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/internal/databasetest"
+	"github.com/cocofhu/grasp/internal/plugintest"
+	turnqueue "github.com/cocofhu/grasp/plugins/conversation/queue"
 	messageapi "github.com/cocofhu/grasp/plugins/conversation/records/api/message"
 	conversationturn "github.com/cocofhu/grasp/plugins/conversation/records/api/turn"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
+	"github.com/cocofhu/grasp/plugins/storage/database"
 	config "github.com/cocofhu/grasp/plugins/storage/settings"
 )
 
@@ -24,21 +27,21 @@ type actionRun struct {
 
 func runAction(t *testing.T, outcome messageapi.ToolCallStatus, readOnly bool) *actionRun {
 	t.Helper()
+	return runActionFixture(t, newActionFixture(t, outcome, readOnly))
+}
+
+func runActionFixture(t *testing.T, f *actionFixture) *actionRun {
+	t.Helper()
 	cfg := config.DatabaseConfig{Driver: config.DatabaseDriverPostgres, DSN: databasetest.PostgresDSN(t)}
 	t.Setenv("GRASP_TEST_S3", databasetest.S3Server(t).Endpoint)
-	f := newActionFixture(t, outcome, readOnly)
-	s, _, _, _, _ := conversationFixtureDB(t, openActionDB(t, cfg), f.port, 1, nil)
+	s, _, _, db, _ := conversationFixtureDB(t, openActionDB(t, cfg), f.port, 1, nil)
+	store := s.runtime.PendingStore().WithWakeups(plugintest.QueueWakeups(t, database.TenantID(db)))
+	s.runtime = s.newConversationRuntime(store, turnqueue.NewExecutionRecords(db).Interrupted)
 	t.Cleanup(s.StopQueueEdits)
 	r := &actionRun{fixture: f, owner: s, cfg: cfg, project: testProject(t, s, nil)}
 	r.key = actionChat(t, s, r.project)
 	r.peer = actionPeer(t, s, cfg)
-	r.a = actionEnqueue(t, s, r.key, "A")
-	waitFor(t, "published tool start", func() bool {
-		chat := s.lookup(r.key)
-		chat.mu.Lock()
-		defer chat.mu.Unlock()
-		return chat.acpPublished > 0
-	})
+	r.awaitDelivery(t)
 	r.b = actionEnqueue(t, s, r.key, "B")
 	r.c = actionEnqueue(t, s, r.key, "C")
 	leaveAbandonedHead(t, s, r.key)

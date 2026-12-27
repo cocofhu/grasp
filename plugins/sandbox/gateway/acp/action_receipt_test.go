@@ -2,6 +2,7 @@ package acp
 
 import (
 	"encoding/json"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -34,5 +35,29 @@ func TestActionFrame(t *testing.T) {
 	_, result := ActionFrame(event(`"status":"failed","result":{"order":9007199254740993}`), "one")
 	if !strings.Contains(string(result), "9007199254740993") || strings.Contains(string(result), "secret") || strings.Contains(string(result), "send_email") {
 		t.Fatalf("receipt: %s", result)
+	}
+}
+
+func TestActionProjectionPreservesPosition(t *testing.T) {
+	for _, tc := range []struct {
+		update string
+		seq    int
+	}{
+		{`"status":"in_progress","externalAction":"send"`, 5},
+		{`"status":"completed","result":"delivered"`, 6},
+	} {
+		raw := json.RawMessage(fmt.Sprintf(`{"op":"event","opId":"one","turnSeq":%d,"data":{"type":"session_update","update":{"sessionUpdate":"tool_call_update","toolCallId":"id","rawInput":"secret",%s}}}`, tc.seq, tc.update))
+		call, projected := ActionFrame(raw, "one")
+		if call.Kind == turn.ActionSend {
+			projected = ActionStart("one", call, raw)
+		}
+		var envelope struct{ TurnSeq int }
+		if err := json.Unmarshal(projected, &envelope); err != nil || envelope.TurnSeq != tc.seq || strings.Contains(string(projected), "secret") {
+			t.Fatalf("bad projection %s: %v", projected, err)
+		}
+		again, result := ActionFrame(projected, "one")
+		if again != call || again.CallID != "id" || tc.seq == 6 && !strings.Contains(string(result), "delivered") {
+			t.Fatalf("lost call: %+v %s", again, result)
+		}
 	}
 }

@@ -27,6 +27,10 @@ import (
 	feature_workspace_changes "github.com/cocofhu/grasp/plugins/workspace-changes"
 )
 
+func openWakeups(n wakeupNode) (wakeupService, error) {
+	return pluginRedis.New(n.ctx, n.url, n)
+}
+
 type NodeInputs struct {
 	For_feature_artifact              feature_artifact.Inputs
 	For_feature_reference             feature_reference.Inputs

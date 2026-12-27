@@ -51,7 +51,7 @@ func ActionFrame(raw json.RawMessage, op string) (turn.Action, json.RawMessage) 
 		}
 	case messageapi.ToolCallStatusCompleted, messageapi.ToolCallStatusFailed:
 		if output := receiptOutput(fields, status); output != nil {
-			return call, toolFrame(op, id, acpUpdateToolCallUpdate, status, output)
+			return call, toolFrame(op, call, acpUpdateToolCallUpdate, status, output, raw)
 		}
 	default:
 	}
@@ -71,16 +71,26 @@ func receiptOutput(fields map[string]any, status messageapi.ToolCallStatus) json
 }
 
 // ActionStart omits display titles and arguments, which can contain credentials.
-func ActionStart(op, id string) json.RawMessage {
-	return toolFrame(op, id, acpUpdateToolCall, messageapi.ToolCallStatusInProgress, nil)
+func ActionStart(op string, call turn.Action, source json.RawMessage) json.RawMessage {
+	return toolFrame(op, call, acpUpdateToolCall, messageapi.ToolCallStatusInProgress, nil, source)
 }
 
-func toolFrame(op, id string, kind ACPSessionUpdate, status messageapi.ToolCallStatus, output json.RawMessage) json.RawMessage {
-	update := map[string]any{"sessionUpdate": kind, "toolCallId": id, "status": status}
+func toolFrame(op string, call turn.Action, kind ACPSessionUpdate, status messageapi.ToolCallStatus, output, source json.RawMessage) json.RawMessage {
+	update := map[string]any{"sessionUpdate": kind, "toolCallId": call.CallID, "status": status}
+	if call.Kind != turn.ActionNone {
+		update["externalAction"] = call.Kind
+	}
 	if len(output) > 0 {
 		update["rawOutput"] = output
 	}
-	b, _ := json.Marshal(map[string]any{"op": bridgeOpEvent, "opId": op, "data": map[string]any{"type": bridgeEventSessionUpdate, "update": update}})
+	// Keep the worker position on projected frames. Dropping it would turn a
+	// committed action into a second, unsequenced local notification.
+	var envelope struct{ TurnSeq int }
+	frame := map[string]any{"op": bridgeOpEvent, "opId": op, "data": map[string]any{"type": bridgeEventSessionUpdate, "update": update}}
+	if json.Unmarshal(source, &envelope) == nil && envelope.TurnSeq > 0 {
+		frame["turnSeq"] = envelope.TurnSeq
+	}
+	b, _ := json.Marshal(frame)
 	return b
 }
 

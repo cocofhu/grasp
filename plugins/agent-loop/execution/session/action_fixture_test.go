@@ -6,7 +6,6 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"slices"
 	"sync"
 	"sync/atomic"
@@ -18,12 +17,12 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/cocofhu/grasp/internal/databasetest"
+	"github.com/cocofhu/grasp/internal/plugintest"
 	"github.com/cocofhu/grasp/link"
 	conversationopsapi "github.com/cocofhu/grasp/plugins/agent-loop/execution/api"
 	"github.com/cocofhu/grasp/plugins/agent-loop/execution/session/sessiontest"
 	messageapi "github.com/cocofhu/grasp/plugins/conversation/records/api/message"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
-	"github.com/cocofhu/grasp/plugins/redis"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway/sandboxtest"
 	"github.com/cocofhu/grasp/plugins/storage/database"
@@ -32,6 +31,7 @@ import (
 )
 
 const fixtureCall = "fixture-1"
+const receiptedCall = "sent-2"
 
 type actionFixture struct {
 	t                     *testing.T
@@ -40,15 +40,17 @@ type actionFixture struct {
 	port                  int
 	outcome               messageapi.ToolCallStatus
 	readOnly              bool
+	order                 []string
+	receiptedPosts        atomic.Int32
 	posts, gets, observes atomic.Int32
 	mu                    sync.Mutex
 	starts                []string
 	disconnect, finish    chan struct{}
 }
 
-func newActionFixture(t *testing.T, outcome messageapi.ToolCallStatus, readOnly bool) *actionFixture {
+func newActionFixture(t *testing.T, outcome messageapi.ToolCallStatus, readOnly bool, order ...string) *actionFixture {
 	t.Helper()
-	f := &actionFixture{t: t, outcome: outcome, readOnly: readOnly, disconnect: make(chan struct{}), finish: make(chan struct{})}
+	f := &actionFixture{t: t, order: order, outcome: outcome, readOnly: readOnly, disconnect: make(chan struct{}), finish: make(chan struct{})}
 	f.business = httptest.NewServer(http.HandlerFunc(f.serveBusiness))
 	f.origin, _ = sandboxtest.ACPServer(t)
 	bridge := httptest.NewServer(http.HandlerFunc(f.serveWorker))
@@ -59,9 +61,14 @@ func newActionFixture(t *testing.T, outcome messageapi.ToolCallStatus, readOnly 
 	return f
 }
 
-// Count every delivery, including repeats. A POST never returns a receipt.
-// Only a read of the original call can retrieve a committed business result.
+// Count every delivery, including repeats. Only the second call returns its
+// result immediately. The original call always loses its transport response.
 func (f *actionFixture) serveBusiness(w http.ResponseWriter, r *http.Request) {
+	if r.Method == http.MethodPost && r.URL.Path == "/"+receiptedCall {
+		f.receiptedPosts.Add(1)
+		_ = json.NewEncoder(w).Encode(map[string]any{"sessionUpdate": "tool_call_update", "toolCallId": receiptedCall, "status": "completed", "rawOutput": map[string]string{"receipt": "sent-827"}})
+		return
+	}
 	if r.URL.Path != "/"+fixtureCall {
 		f.t.Error("wrong call ID", r.URL.Path)
 	}
@@ -140,7 +147,7 @@ func (f *actionFixture) serveWorker(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		callID := r.URL.Query().Get("receiptCallId")
-		if (observe > 3) != (callID == fixtureCall) {
+		if (observe > 3) != (callID == fixtureCall) || len(r.URL.Query()["receiptCallId"]) > 1 {
 			f.t.Error("unexpected lookup", observe, callID)
 		}
 		events := f.terminal(op, callID)
@@ -155,6 +162,24 @@ func (f *actionFixture) deliver(conn *websocket.Conn, r *http.Request, op string
 		return
 	}
 	_ = conn.WriteJSON(sandboxtest.TurnSnapshot(r, nil))
+	if len(f.order) > 0 {
+		for _, id := range f.order {
+			if id == receiptedCall {
+				f.sendWithReceipt(conn, op)
+			} else {
+				f.sendWithoutReceipt(conn, op)
+			}
+		}
+	} else {
+		f.sendWithoutReceipt(conn, op)
+	}
+	select {
+	case <-f.disconnect:
+	case <-f.t.Context().Done():
+	}
+}
+
+func (f *actionFixture) sendWithoutReceipt(conn *websocket.Conn, op string) {
 	if !f.readOnly {
 		resp, err := http.Post(f.business.URL+"/"+fixtureCall, "text/plain", nil)
 		if err == nil {
@@ -163,10 +188,22 @@ func (f *actionFixture) deliver(conn *websocket.Conn, r *http.Request, op string
 		}
 	}
 	_ = conn.WriteJSON(f.startEvent(op))
-	select {
-	case <-f.disconnect:
-	case <-f.t.Context().Done():
+}
+
+func (f *actionFixture) sendWithReceipt(conn *websocket.Conn, op string) {
+	resp, err := http.Post(f.business.URL+"/"+receiptedCall, "text/plain", nil)
+	if err != nil {
+		f.t.Error(err)
+		return
 	}
+	defer func() { _ = resp.Body.Close() }()
+	var receipt map[string]any
+	if err := json.NewDecoder(resp.Body).Decode(&receipt); err != nil {
+		f.t.Error(err)
+		return
+	}
+	_ = conn.WriteJSON(toolEvent(op, map[string]any{"sessionUpdate": "tool_call", "toolCallId": receiptedCall, "status": "in_progress", "externalAction": "send", "rawInput": "private-argument"}))
+	_ = conn.WriteJSON(toolEvent(op, receipt))
 }
 
 func (f *actionFixture) terminal(op, callID string) []any {
@@ -176,12 +213,18 @@ func (f *actionFixture) terminal(op, callID string) []any {
 		map[string]any{"op": "event", "opId": op, "data": map[string]any{"type": "error_text", "text": "agent exited"}},
 		map[string]any{"op": "event", "opId": op, "data": map[string]any{"type": "prompt_done", "stopReason": "failed"}},
 	}
+	if len(f.order) > 0 {
+		// The worker retained only process termination, never a tool frame.
+		events = events[2:]
+	}
 	if callID == "" {
 		return events
 	}
 	// Another call and another turn must never supply this call's receipt.
-	for _, pair := range [][2]string{{op, "other"}, {"stale", fixtureCall}} {
-		events = append(events, toolEvent(pair[0], map[string]any{"sessionUpdate": "tool_call_update", "toolCallId": pair[1], "status": "completed", "rawOutput": "unrelated"}))
+	if len(f.order) == 0 {
+		for _, pair := range [][2]string{{op, "other"}, {"stale", fixtureCall}} {
+			events = append(events, toolEvent(pair[0], map[string]any{"sessionUpdate": "tool_call_update", "toolCallId": pair[1], "status": "completed", "rawOutput": "unrelated"}))
+		}
 	}
 	resp, err := http.Get(f.business.URL + "/" + callID)
 	if err != nil {
@@ -195,10 +238,6 @@ func (f *actionFixture) terminal(op, callID string) []any {
 	}
 	return events
 }
-
-type actionTenant string
-
-func (t actionTenant) TenantID() string { return string(t) }
 
 func openActionDB(t *testing.T, cfg config.DatabaseConfig) *gorm.DB {
 	t.Helper()
@@ -221,14 +260,7 @@ func actionPeer(t *testing.T, owner *Service, cfg config.DatabaseConfig) *Servic
 	}, ledgertest.Writer(db))
 	stores := sessiontest.Stores(db, owner.repositories)
 	stores.Usage = ledgertest.Writer(db)
-	if addr := os.Getenv("TEST_REDIS_ADDR"); addr != "" {
-		hints, err := redis.New(t.Context(), "redis://"+addr, actionTenant(database.TenantID(db)))
-		if err != nil {
-			t.Fatal(err)
-		}
-		t.Cleanup(func() { _ = hints.Close(context.Background()) })
-		stores.Queues = stores.Queues.WithWakeups(hints)
-	}
+	stores.Queues = stores.Queues.WithWakeups(plugintest.QueueWakeups(t, database.TenantID(db)))
 	s := Open(stores, sb, owner.agents, nil)
 	s.SetProjects(owner.projects, sb)
 	t.Cleanup(s.StopQueueEdits)
