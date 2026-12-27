@@ -13,8 +13,8 @@ import (
 
 	"github.com/google/uuid"
 
-	opsapi "github.com/cocofhu/grasp/plugins/agent-loop/execution/api"
-	"github.com/cocofhu/grasp/plugins/agent/api/grants"
+	conversationopsapi "github.com/cocofhu/grasp/plugins/agent-loop/execution/api"
+	grantsapi "github.com/cocofhu/grasp/plugins/agent/api/grants"
 	toolapi "github.com/cocofhu/grasp/plugins/agent/api/tool"
 	turnqueue "github.com/cocofhu/grasp/plugins/conversation/queue"
 	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
@@ -28,7 +28,7 @@ import (
 
 func TestHandoffTargets(t *testing.T) {
 	s, source := readySource(t)
-	setGrants(t, s, grants.ToolListHandoffTargets)
+	setGrants(t, s, grantsapi.ToolListHandoffTargets)
 	create := func(id string, change func(*conversationapi.Session)) {
 		t.Helper()
 		row := *source
@@ -118,7 +118,7 @@ func TestHandoffTargetsPlatformPostgres(t *testing.T) {
 	s, _, fg, _, _ := openConversationFixture(t, db, port, 4, nil)
 	fg.RuntimeBinding = "launch"
 	_, source := readySourceOn(t, s)
-	setGrants(t, s, grants.ToolListHandoffTargets, grants.ToolAgentHandoff)
+	setGrants(t, s, grantsapi.ToolListHandoffTargets, grantsapi.ToolAgentHandoff)
 	open := func(user, project, title string) string {
 		t.Helper()
 		if project == "" {
@@ -128,7 +128,7 @@ func TestHandoffTargetsPlatformPostgres(t *testing.T) {
 			}
 			project = p.ID
 		}
-		v, err := s.Create(t.Context(), user, opsapi.CreateInput{ProjectID: project, RequestID: uuid.NewString(), AgentName: "agentA", Title: title})
+		v, err := s.Create(t.Context(), user, conversationopsapi.CreateInput{ProjectID: project, RequestID: uuid.NewString(), AgentName: "agentA", Title: title})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -168,7 +168,7 @@ func TestHandoffTargetsPlatformPostgres(t *testing.T) {
 	}
 	const list = `{"jsonrpc":"2.0","id":1,"method":"tools/list"}`
 	const call = `{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"list_handoff_targets","arguments":{}}}`
-	if out := request(source.ID, list, 200); !strings.Contains(out, grants.ToolListHandoffTargets) || strings.Contains(out, grants.ToolAgentHandoff) {
+	if out := request(source.ID, list, 200); !strings.Contains(out, grantsapi.ToolListHandoffTargets) || strings.Contains(out, grantsapi.ToolAgentHandoff) {
 		t.Fatal(out)
 	}
 	out := request(source.ID, call, 200)
@@ -178,8 +178,8 @@ func TestHandoffTargetsPlatformPostgres(t *testing.T) {
 		}
 	}
 	request(ids[0], call, 401)
-	setGrants(t, s, grants.ToolAgentHandoff)
-	if strings.Contains(request(source.ID, list, 200), grants.ToolListHandoffTargets) || !strings.Contains(request(source.ID, call, 200), `"isError":true`) {
+	setGrants(t, s, grantsapi.ToolAgentHandoff)
+	if strings.Contains(request(source.ID, list, 200), grantsapi.ToolListHandoffTargets) || !strings.Contains(request(source.ID, call, 200), `"isError":true`) {
 		t.Fatal("revoked grant available")
 	}
 	end()
@@ -197,7 +197,7 @@ func targetGrant(t *testing.T, s *Service, access *turnqueue.PlatformAccess, id 
 	if err := writer.Save(id, []turnqueue.PendingTurn{{ID: turn.TurnID, Started: true, Payload: payload}}); err != nil {
 		t.Fatal(err)
 	}
-	token, err := access.Issue(t.Context(), turn, []string{grants.ToolListHandoffTargets, grants.ToolAgentHandoff})
+	token, err := access.Issue(t.Context(), turn, []string{grantsapi.ToolListHandoffTargets, grantsapi.ToolAgentHandoff})
 	if err != nil {
 		t.Fatal(err)
 	}

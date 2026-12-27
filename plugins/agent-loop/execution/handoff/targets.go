@@ -11,6 +11,12 @@ import (
 	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
 )
 
+const (
+	queryProperty = "query"
+	afterProperty = "after"
+	limitProperty = "limit"
+)
+
 type targetQuery struct {
 	query, after string
 	limit        int
@@ -31,12 +37,12 @@ func parseTargetQuery(args map[string]any) (targetQuery, bool) {
 	q := targetQuery{limit: 20}
 	for name, raw := range args {
 		switch name {
-		case "query", "after":
+		case queryProperty, afterProperty:
 			value, ok := raw.(string)
 			if !ok || strings.ContainsRune(value, 0) || utf8.RuneCountInString(value) > 128 {
 				return q, false
 			}
-			if name == "after" {
+			if name == afterProperty {
 				if len(value) > 64 || strings.TrimSpace(value) != value {
 					return q, false
 				}
@@ -44,7 +50,7 @@ func parseTargetQuery(args map[string]any) (targetQuery, bool) {
 			} else {
 				q.query = strings.ToLower(strings.TrimSpace(value))
 			}
-		case "limit":
+		case limitProperty:
 			number, ok := raw.(json.Number)
 			if !ok {
 				return q, false

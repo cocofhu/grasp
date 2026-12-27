@@ -5,12 +5,12 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/cocofhu/grasp/plugins/agent/api/grants"
+	grantsapi "github.com/cocofhu/grasp/plugins/agent/api/grants"
 	toolapi "github.com/cocofhu/grasp/plugins/agent/api/tool"
 )
 
 func TestHandoffTargetScopeAndAudit(t *testing.T) {
-	const name = grants.ToolListHandoffTargets
+	const name = grantsapi.ToolListHandoffTargets
 	const id = "source"
 	h := NewTransport()
 	inputs := h.ToolInputs()
@@ -23,8 +23,8 @@ func TestHandoffTargetScopeAndAudit(t *testing.T) {
 		t.Fatal(err)
 	}
 	token := NewToken()
-	caps := &grants.AgentCapabilities{Tools: []string{name, grants.ToolAgentHandoff, grants.ToolWorkspaceCreate}}
-	if err := h.BindPlatform(func(ctx context.Context, session, bearer string) (context.Context, *grants.AgentCapabilities, error) {
+	caps := &grantsapi.AgentCapabilities{Tools: []string{name, grantsapi.ToolAgentHandoff, grantsapi.ToolWorkspaceCreate}}
+	if err := h.BindPlatform(func(ctx context.Context, session, bearer string) (context.Context, *grantsapi.AgentCapabilities, error) {
 		if session != id || bearer != token {
 			return ctx, nil, ErrUnauthorized
 		}

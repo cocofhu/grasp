@@ -3,7 +3,7 @@ package session
 import (
 	"context"
 
-	"github.com/cocofhu/grasp/plugins/agent/api/grants"
+	grantsapi "github.com/cocofhu/grasp/plugins/agent/api/grants"
 	turnqueue "github.com/cocofhu/grasp/plugins/conversation/queue"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 )
@@ -17,7 +17,7 @@ func (c *conversationChat) prepareDispatch(ctx context.Context, q *conversationT
 			q.WorkerChatID, q.RuntimeBinding = client.ChatID(), client.RuntimeBinding()
 		}
 	}
-	var caps *grants.AgentCapabilities
+	var caps *grantsapi.AgentCapabilities
 	if c.svc.platform != nil && q.WorkerGeneration != "" {
 		agent, err := c.svc.selection.Agent(prep.row)
 		if err != nil {
@@ -28,7 +28,7 @@ func (c *conversationChat) prepareDispatch(ctx context.Context, q *conversationT
 			caps = caps.WithoutHandoffTargets()
 		}
 	}
-	q.HandoffDiscovery = caps.HasTool(grants.ToolListHandoffTargets)
+	q.HandoffDiscovery = caps.HasTool(grantsapi.ToolListHandoffTargets)
 	dispatch := q.Dispatched()
 	dispatch.Execution = prep.execution
 	check := func() error {

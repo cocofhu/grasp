@@ -6,7 +6,7 @@ import (
 
 	conversationopsapi "github.com/cocofhu/grasp/plugins/agent-loop/execution/api"
 	"github.com/cocofhu/grasp/plugins/agent-loop/execution/handoff"
-	"github.com/cocofhu/grasp/plugins/agent/api/grants"
+	grantsapi "github.com/cocofhu/grasp/plugins/agent/api/grants"
 	toolapi "github.com/cocofhu/grasp/plugins/agent/api/tool"
 	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
 	"github.com/cocofhu/grasp/plugins/sandbox/records/api/sandboxstate"
@@ -19,7 +19,7 @@ func (s *Service) ListHandoffTargets(ctx context.Context, call toolapi.Invocatio
 	if call.Restricted || s.projects == nil || s.sbx == nil {
 		return denied, true
 	}
-	source, err := s.toolSource(ctx, call.SessionID, call.Token, grants.WorkspaceToolTargets)
+	source, err := s.toolSource(ctx, call.SessionID, call.Token, grantsapi.WorkspaceToolTargets)
 	if err != nil || source.ID != call.SessionID || source.UserID == "" || source.ProjectID == "" || source.ChatID == "" {
 		return denied, true
 	}
@@ -47,7 +47,7 @@ func (s *Service) ListHandoffTargets(ctx context.Context, call toolapi.Invocatio
 	}
 	// Discovery can scan more than one batch. A cancellation, restart or
 	// revoked grant while scanning must also suppress the response.
-	if s.requireTool(ctx, source.ID, call.Token, grants.ToolListHandoffTargets) != nil || ctx.Err() != nil {
+	if s.requireTool(ctx, source.ID, call.Token, grantsapi.ToolListHandoffTargets) != nil || ctx.Err() != nil {
 		return denied, true
 	}
 	return result, false
