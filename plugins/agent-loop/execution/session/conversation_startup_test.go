@@ -48,13 +48,7 @@ func TestConversationRecoveryLeavesNewSandboxCreationAlone(t *testing.T) {
 			}
 			defer func() {
 				unblock()
-				waitFor(t, "new sandbox startup finished", func() bool {
-					row, err := conversation.Require(view.ID, "alice")
-					return err == nil && row.Status == sessionstate.Running
-				})
-				_ = conversation.Cancel(view.ID, "alice")
-				waitFor(t, "startup turn settled", func() bool { return !conversation.lookup(view.ID).sess.Snapshot().Busy })
-				_, _ = conversation.Close(context.Background(), view.ID, "alice")
+				settleStartup(t, conversation, view.ID)
 			}()
 			select {
 			case <-creating:
@@ -83,6 +77,19 @@ func TestConversationRecoveryLeavesNewSandboxCreationAlone(t *testing.T) {
 			})
 		})
 	}
+}
+
+func settleStartup(t *testing.T, conversation *Service, id string) {
+	t.Helper()
+	waitFor(t, "new sandbox startup finished", func() bool {
+		row, err := conversation.Require(id, "alice")
+		return err == nil && row.Status == sessionstate.Running
+	})
+	if active, ok := conversation.findQueue(id).Active(); ok {
+		_ = cancelFixtureTurn(t, conversation, id, "alice", active.ID)
+	}
+	waitFor(t, "startup turn settled", func() bool { return !conversation.lookup(id).sess.Snapshot().Busy })
+	_, _ = conversation.Close(context.Background(), id, "alice")
 }
 
 func TestConversationPreparationFailurePersistsReply(t *testing.T) {

@@ -15,7 +15,7 @@ export interface paths {
         };
         /**
          * Open the browser's Chat subscription
-         * @description The subscription starts with the current queue state and replays unseen frames of the active turn. Disconnecting leaves the worker running.
+         * @description The subscription starts with the current queue state and replays unseen frames of the active turn. Disconnecting leaves the worker running. Send a cancel frame with the original turnId and controlId. Its private cancel_ack reply carries the HTTP result outside the replay sequence. A rejected control closes the socket with code 1013.
          */
         get: operations["connectConversationChat"];
         put?: never;
@@ -196,7 +196,7 @@ export interface paths {
         put?: never;
         /**
          * Stop the active turn
-         * @description Cancel only this session and clear its waiting queue.
+         * @description Stop only the named active turn. Waiting inputs keep their order. A duplicate control returns its original decision.
          */
         post: operations["cancelConversationTurn"];
         delete?: never;
@@ -339,7 +339,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Cancel the active Conversation turn and clear its waiting queue */
+        /** Stop the specified turn and keep all waiters */
         post: operations["cancelConversationEmbedTurn"];
         delete?: never;
         options?: never;
@@ -869,7 +869,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConversationCancelInput"];
+            };
+        };
         responses: {
             /** @description The stop request was accepted. The stream reports subsequent queue state. */
             200: {
@@ -877,12 +881,21 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ConversationQueueAcknowledged"];
+                    "application/json": components["schemas"]["ConversationCancelResult"];
+                };
+            };
+            /** @description Both turnId and controlId are required. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
                 };
             };
             401: components["responses"]["IdentitySessionUnauthorized"];
             403: components["responses"]["ArtifactCrossOrigin"];
-            /** @description The Conversation is missing or belongs to another user. */
+            /** @description The turn or owned Conversation was not found. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -891,7 +904,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The target turn is no longer current. */
+            /** @description The turn is waiting or the control ID is bound to another turn. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -1332,21 +1345,45 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConversationCancelInput"];
+            };
+        };
         responses: {
-            /** @description Cancellation and pending cleanup were requested. */
+            /** @description Return the original decision for this turn and control. */
             200: {
                 headers: {
                     "Cache-Control": components["headers"]["IdentityNoStore"];
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ConversationQueueAcknowledged"];
+                    "application/json": components["schemas"]["ConversationCancelResult"];
+                };
+            };
+            /** @description Both turnId and controlId are required. */
+            400: {
+                headers: {
+                    "Cache-Control": components["headers"]["IdentityNoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
                 };
             };
             401: components["responses"]["ConversationQueueEmbedUnauthorized"];
-            /** @description The Conversation is missing or belongs to another user. */
+            /** @description The turn or owned Conversation was not found. */
             404: {
+                headers: {
+                    "Cache-Control": components["headers"]["IdentityNoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The turn is waiting or the control ID is bound to another turn. */
+            409: {
                 headers: {
                     "Cache-Control": components["headers"]["IdentityNoStore"];
                     [name: string]: unknown;

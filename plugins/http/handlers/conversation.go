@@ -318,11 +318,17 @@ func (h *Handlers) CancelConversationTurn(c *gin.Context) {
 	if !ok {
 		return
 	}
-	if err := h.Conversation.Cancel(c.Param("id"), user); err != nil {
+	var input conversationopsapi.CancelInput
+	if err := c.ShouldBindJSON(&input); err != nil {
+		writeError(c, errInvalidRequestBody)
+		return
+	}
+	result, err := h.Conversation.Cancel(c.Request.Context(), c.Param("id"), user, input)
+	if err != nil {
 		writeError(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, conversationopsapi.QueueAcknowledged{OK: true})
+	c.JSON(http.StatusOK, result)
 }
 
 // RemoveConversationQueued handles DELETE /api/conversations/:id/queue/:turnId.
@@ -381,7 +387,7 @@ const conversationWriteWait = 5 * time.Second
 //	{"type":"session","event":"queue_state|turn_begin|phase|status|turn_done|error",…}
 //	{"type":"acp","data":<raw ACP frame>}
 //
-// Client frames: {"type":"cancel"}. Turns start via POST …/turns and keep
+// Client frames: {"type":"cancel","turnId":"…","controlId":"…"}. Turns start via POST …/turns and keep
 // running when the socket drops. Only a matching streamId lets after skip frames.
 // A ping/pong heartbeat closes a half-open socket so the page reconnects
 // and replays from the last seq.
@@ -412,7 +418,9 @@ func (h *Handlers) serveConversationChat(c *gin.Context, user string, socketUpgr
 	chatsocket.Socket{
 		Upgrader: socketUpgrader, ExpiresAt: expiresAt, SandboxID: sandboxID,
 		Tickers: &h.tickers, Events: ch, Unsubscribe: unsub, Pump: pumpChatSubscription,
-		Write: writeChatJSON, Cancel: func(string) error { return h.Conversation.Cancel(id, user) },
+		Write: writeChatJSON, Cancel: func(input conversationopsapi.CancelInput) (conversationopsapi.CancelResult, error) {
+			return h.Conversation.Cancel(c.Request.Context(), id, user, input)
+		},
 	}.Serve(c)
 }
 

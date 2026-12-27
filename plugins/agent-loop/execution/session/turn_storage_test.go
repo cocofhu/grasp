@@ -214,7 +214,7 @@ func TestCancelRejectedReplyAllowsRestart(t *testing.T) {
 		waitFor(t, "release worker", q.Idle)
 	}()
 	waitFor(t, "first reply write", func() bool { return attempts.Load() > 0 || q.Idle() })
-	if err := s.Cancel(row.ID, row.UserID); err != nil {
+	if err := cancelFixtureTurn(t, s, row.ID, row.UserID, receipt.UserMsgID); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := s.Close(t.Context(), row.ID, row.UserID); err != nil {

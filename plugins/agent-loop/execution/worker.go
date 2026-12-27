@@ -123,7 +123,6 @@ type QueueHooks struct {
 	Execute        func(context.Context, *Turn) (bool, error)
 	Publish        func(string, map[string]any)
 	BeforeTurn     func(*Turn, <-chan struct{})
-	CancelTurn     func()
 	SteerTarget    func() (sandboxID uint, running bool)
 	Steer          func(context.Context, uint, string, *Turn, func() bool) turnqueue.SteerResult
 }
@@ -191,7 +190,6 @@ func NewQueue(id string, pending *turnqueue.PendingStore, hooks QueueHooks) (*tu
 			}
 		},
 		BeforeTurn: hooks.BeforeTurn,
-		CancelTurn: hooks.CancelTurn,
 		SteerTurn: func(ctx context.Context, active, q *Turn, claim func(*Turn) bool) turnqueue.SteerResult {
 			sid, running := hooks.SteerTarget()
 			// A turn still preparing has not reached the agent yet.

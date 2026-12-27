@@ -176,40 +176,33 @@ func (r *Runtime[C]) remoteQueue(ctx context.Context, id string) ([]turnqueue.Pe
 	return items, turns[0], nil
 }
 
-// A closing guard authorizes settlement of orphaned operations. Plain
-// cancellation can only discard inputs that have not reached the guest.
+// Only closing a session can discard its entire queue.
 func (r *Runtime[C]) stopRemote(id string, guard func(context.Context) error) error {
 	ctx := context.Background()
 	stored, head, err := r.remoteQueue(ctx, id)
 	if err != nil {
 		return r.finishClear(id, err)
 	}
-	if head != nil && (guard != nil || head.dispatched(true)) {
-		if guard != nil {
-			if err := guard(ctx); err != nil {
-				return err
-			}
+	if head != nil {
+		if err := guard(ctx); err != nil {
+			return err
 		}
-		return r.forwardCancel(ctx, id, stored[0].ID, head.Claim)
-	}
-	policy := cancelBeforeDispatch
-	if guard != nil || r.recoveryPendingLocked(id) && r.ports.CanResume != nil && !r.ports.CanResume() {
-		policy = stopUnfinished
+		return r.forwardClose(ctx, id, stored[0].ID, head.Claim)
 	}
 	store := r.pending.Fenced()
-	if store == nil && guard != nil {
+	if store == nil {
 		return guard(ctx)
 	}
 	store.Expect(stored)
-	err = store.ClearIf(id, policy, guard)
+	err = store.ClearIf(id, stopUnfinished, guard)
 	if errors.Is(err, turnqueue.ErrQueueReplaced) {
 		return recoveringTurn()
 	}
 	return r.finishClear(id, err)
 }
 
-func (r *Runtime[C]) forwardCancel(ctx context.Context, id, head, claim string) error {
-	err := r.pending.ForwardCancel(ctx, id, head, claim)
+func (r *Runtime[C]) forwardClose(ctx context.Context, id, head, claim string) error {
+	err := r.pending.ForwardClose(ctx, id, head, claim)
 	if errors.Is(err, turnqueue.ErrQueueReplaced) {
 		if err := r.checkRetiredCancel(id); err != nil {
 			return err

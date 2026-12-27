@@ -282,6 +282,27 @@ export interface components {
         ConversationAgentCapabilities: {
             tools?: string[];
         };
+        ConversationCancelInput: {
+            /**
+             * Format: uuid
+             * @description New lowercase UUID for this stop. Retry with both original IDs on either transport.
+             */
+            controlId: string;
+            /** @description Server-assigned userMsgId of the turn the user chose to stop. */
+            turnId: string;
+        };
+        ConversationCancelResult: {
+            /** Format: uuid */
+            controlId: string;
+            /** @enum {boolean} */
+            ok: true;
+            /**
+             * @description State at the original decision. Active acknowledges a stop request. The stream reports the eventual result.
+             * @enum {string}
+             */
+            state: "active" | "succeeded" | "failed" | "stopped";
+            turnId: string;
+        };
         ConversationDeliveredAttachment: {
             artifactId: string;
             caption?: string;

@@ -135,19 +135,8 @@ func (s *Service) newChat(id string) *conversationChat {
 			c.execution = nil
 			c.mu.Unlock()
 		},
-		CancelTurn: func() {
-			// The resumed ACP reader handles cancellation through its context,
-			// with the exact operation ID and the normal acknowledgement wait.
-			if active, ok := c.sess.Active(); ok && !active.ResumeStartedAt.IsZero() {
-				return
-			}
-			c.mu.Lock()
-			sid := c.sandboxID
-			c.mu.Unlock()
-			if s.backend != nil {
-				s.backend.Cancel(id, sid)
-			}
-		},
+		// The turn context is the only cancellation signal. The ACP reader
+		// sends it with its own operation ID and waits for confirmation.
 		SteerTarget: func() (uint, bool) {
 			c.mu.Lock()
 			sid, running := c.sandboxID, c.phase == ConversationPhaseRunning
@@ -311,15 +300,9 @@ func (s *Service) queueActions() conversationops.QueueActions {
 		EditWaiting: func(ctx context.Context, id string, action turnqueue.EditAction, ids []string) (bool, error) {
 			return s.runtime.EditWaiting(ctx, id, action, ids, func(tx context.Context) error { return s.checkAdmission(tx, id, binding) })
 		},
-		Lookup:      s.findQueue,
-		Pending:     s.runtime.PendingStore(),
-		CancelTurns: s.runtime.CancelTurns,
+		Lookup:  s.findQueue,
+		Pending: s.runtime.PendingStore(),
 	}
-}
-
-// Cancel stops the active turn and drops queued ones.
-func (s *Service) Cancel(id, user string) error {
-	return s.queueActions().Cancel(id, user)
 }
 
 // SteerQueued handles a pending turn now: the running turn takes it when the
@@ -390,12 +373,6 @@ func (s *Service) MessageReceipt(ctx context.Context, id, user, requestID string
 }
 
 func (s projectBackend) CanResume() bool { return s.env != nil }
-
-func (s projectBackend) Cancel(sessionID string, _ uint) {
-	if client := s.env.SessionClient(sessionID); client != nil {
-		_ = client.Cancel()
-	}
-}
 
 func (s *Service) steerable(id string) bool {
 	if s.env == nil {

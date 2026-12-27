@@ -540,6 +540,13 @@ func (s *Session[T]) cancel(clearQueue bool, turnID string, guard editGuard[T]) 
 		s.transitionMu.Unlock()
 		return false, nil
 	}
+	// Distinct stop controls can race while a cancelled worker drains.
+	// Closing still needs to remove the waiters in that case.
+	if !clearQueue && s.cancelRequested {
+		s.mu.Unlock()
+		s.transitionMu.Unlock()
+		return true, nil
+	}
 	dropped, err := s.prepareCancelLocked(clearQueue)
 	if err != nil {
 		s.mu.Unlock()

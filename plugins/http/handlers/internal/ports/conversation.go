@@ -52,7 +52,7 @@ type ConversationTranscript interface {
 type ConversationTurnQueue interface {
 	DecideActionReview(ctx context.Context, id, user, turnID string, choice turn.ReviewChoice) (bool, error)
 	MessageReceipt(context.Context, string, string, string) (conversationopsapi.Receipt, error)
-	Cancel(id string, user string) error
+	Cancel(ctx context.Context, id, user string, input conversationopsapi.CancelInput) (conversationopsapi.CancelResult, error)
 	QueueTurn(id, user string, input conversationopsapi.TurnInput) (conversationopsapi.TurnWaiting, error)
 	SubmitSteer(ctx context.Context, id, user string, input conversationopsapi.TurnInput) (turnqueue.SteerOutcome, error)
 	RemoveQueued(id string, user string, turnID string) error

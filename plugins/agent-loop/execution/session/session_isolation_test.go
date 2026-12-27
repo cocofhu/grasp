@@ -225,7 +225,7 @@ func interruptFirstSession(t *testing.T, s *Service, a *conversationapi.Session,
 	t.Helper()
 	var err error
 	if action == "cancel" {
-		err = s.Cancel(a.ID, a.UserID)
+		err = cancelFixtureTurn(t, s, a.ID, a.UserID, fixtureTurnID(t, s, a.ID))
 	} else {
 		_, err = s.Close(t.Context(), a.ID, a.UserID)
 	}

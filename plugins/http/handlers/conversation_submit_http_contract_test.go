@@ -56,7 +56,7 @@ func TestM4ConversationSubmitHTTPContract(t *testing.T) {
 		&conversationschema.Conversation{ID: "private", UserID: "other", Status: sessionstate.Running},
 		&conversationschema.Conversation{ID: recoverID, UserID: "admin", Status: sessionstate.Running},
 	)
-	t.Cleanup(func() { _ = hn.h.Conversation.Cancel(session.ID, session.UserID) })
+	t.Cleanup(func() { _, _ = hn.h.Conversation.Close(context.Background(), session.ID, session.UserID) })
 	contract := newM4HTTPContract(t, hn)
 	browser := func(id string) string { return "/api/conversations/" + id + "/turns" }
 	embed := "/embed-api/conversations/" + session.ID + "/turns"
@@ -121,7 +121,7 @@ func TestM4ConversationSubmitHTTPContract(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer unsubscribe()
-	if err := hn.h.Conversation.Cancel(session.ID, session.UserID); err != nil {
+	if _, err := hn.h.Conversation.Close(t.Context(), session.ID, session.UserID); err != nil {
 		t.Fatal(err)
 	}
 	expectM4ConversationQueueInterrupted(t, events)

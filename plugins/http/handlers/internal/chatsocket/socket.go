@@ -3,12 +3,14 @@ package chatsocket
 import (
 	"encoding/json"
 	"errors"
+	"sync"
 	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/gorilla/websocket"
 
 	"github.com/cocofhu/grasp/kernel/lifecycle"
+	conversationopsapi "github.com/cocofhu/grasp/plugins/agent-loop/execution/api"
 	turnqueue "github.com/cocofhu/grasp/plugins/conversation/queue"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
 )
@@ -29,7 +31,7 @@ type Socket struct {
 	Unsubscribe func()
 	Pump        func(*websocket.Conn, <-chan turnqueue.Event, func(any) error, <-chan time.Time, <-chan struct{})
 	Write       func(*websocket.Conn, any) error
-	Cancel      func(turnID string) error
+	Cancel      func(conversationopsapi.CancelInput) (conversationopsapi.CancelResult, error)
 }
 
 func (s Socket) Serve(c *gin.Context) {
@@ -46,6 +48,10 @@ func (s Socket) Serve(c *gin.Context) {
 	_ = conn.SetReadDeadline(time.Now().Add(pongWait))
 	conn.SetPongHandler(func(string) error { return conn.SetReadDeadline(time.Now().Add(pongWait)) })
 
+	// A control reply belongs only to the requester and has no replay cursor.
+	// Serialize it with the subscription writer, including write deadlines.
+	var mu sync.Mutex
+	write := func(v any) error { mu.Lock(); defer mu.Unlock(); return s.Write(conn, v) }
 	writeDone := make(chan struct{})
 	go func() {
 		defer close(writeDone)
@@ -58,17 +64,17 @@ func (s Socket) Serve(c *gin.Context) {
 					return errors.New("conversation preview sandbox changed")
 				}
 			}
-			return s.Write(conn, v)
+			return write(v)
 		}, ping.C, ping.Done())
 	}()
-	s.read(conn)
+	s.read(conn, write)
 	// Close before joining the writer, which may be blocked on a slow viewer.
 	s.Unsubscribe()
 	_ = conn.Close()
 	<-writeDone
 }
 
-func (s Socket) read(conn *websocket.Conn) {
+func (s Socket) read(conn *websocket.Conn, write func(any) error) {
 	for {
 		_, data, err := conn.ReadMessage()
 		if err != nil {
@@ -79,13 +85,20 @@ func (s Socket) read(conn *websocket.Conn) {
 			continue
 		}
 		var message struct {
-			Type   string
-			TurnID string
+			Type string
+			conversationopsapi.CancelInput
 		}
 		if json.Unmarshal(data, &message) == nil && message.Type == cancelTurn {
-			if err := s.Cancel(message.TurnID); err != nil {
+			result, err := s.Cancel(message.CancelInput)
+			if err != nil {
 				// Reconnect to get the authoritative queue snapshot after a failed cancel.
 				_ = conn.WriteControl(websocket.CloseMessage, websocket.FormatCloseMessage(websocket.CloseTryAgainLater, "cancel failed"), time.Now().Add(time.Second))
+				return
+			}
+			if err := write(struct {
+				Type string `json:"type"`
+				conversationopsapi.CancelResult
+			}{"cancel_ack", result}); err != nil {
 				return
 			}
 		}

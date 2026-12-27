@@ -100,7 +100,7 @@ func TestCancelRetainsGuestOperationUntilReconnected(t *testing.T) {
 	release := sync.OnceFunc(func() { close(g.proceed) })
 	defer release()
 	var problem *apperr.Error
-	if err := s.Cancel(row.ID, row.UserID); !errors.As(err, &problem) || problem.Code != conversationcodes.SessionRecovering || problem.Status != http.StatusServiceUnavailable {
+	if err := cancelFixtureTurn(t, s, row.ID, row.UserID, "request"); !errors.As(err, &problem) || problem.Code != conversationcodes.SessionRecovering || problem.Status != http.StatusServiceUnavailable {
 		t.Fatalf("expected a retryable recovery error, got %v", err)
 	}
 	if pending, started := pendingTurnCount(t, s, row.ID); pending != 1 || started != 1 {
@@ -115,7 +115,7 @@ func TestCancelRetainsGuestOperationUntilReconnected(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("did not reattach")
 	}
-	if err := s.Cancel(row.ID, row.UserID); !errors.As(err, &problem) || problem.Status != 503 {
+	if err := cancelFixtureTurn(t, s, row.ID, row.UserID, "request"); !errors.As(err, &problem) || problem.Status != 503 {
 		t.Fatalf("observer without an attached operation accepted cancellation: %v", err)
 	}
 	if n, started := pendingTurnCount(t, s, row.ID); n != 1 || started != 1 {
@@ -397,7 +397,7 @@ func TestRecoveredCancellationSurvivesLostAck(t *testing.T) {
 	s.RestoreQueuedTurns()
 	waitFor(t, "operation attached", func() bool { return len(g.entered) == 1 })
 	<-g.entered
-	if err := s.Cancel(row.ID, row.UserID); err != nil {
+	if err := cancelFixtureTurn(t, s, row.ID, row.UserID, "request"); err != nil {
 		t.Fatal(err)
 	}
 	waitFor(t, "observer reconnected after lost ack", func() bool { return len(g.entered) == 1 })
