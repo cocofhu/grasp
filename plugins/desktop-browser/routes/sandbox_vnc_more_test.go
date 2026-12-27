@@ -31,7 +31,7 @@ func TestSandboxVNCEarlyNilAndNotFound(t *testing.T) {
 	skills := agentcatalogtest.New(t.TempDir())
 	hostMCP := mcptest.NewHost()
 	sbx := resident.New(sandboxtest.ResidentStores(db), mgr, skills, hostMCP, resident.Options{Max: 2, IdleTTL: time.Minute}, ledgertest.Writer(db))
-	bsvc := browser.New(&nopSandboxExec{}, browser.Config{})
+	bsvc := browser.New(nil, browser.Config{})
 
 	r := gin.New()
 	r.Use(desktopViewerSession("alice"))
@@ -75,5 +75,15 @@ func TestSandboxVNCEarlyNilAndNotFound(t *testing.T) {
 	r.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/ws/sandboxes/"+utoa(row.ID)+"/vnc", nil))
 	if w.Code != http.StatusNotFound {
 		t.Fatalf("empty name: %d %s", w.Code, w.Body.String())
+	}
+
+	stopped := sandboxschema.Sandbox{Name: "sb-stopped", ProjectID: "media", ProjectOwner: "alice", Status: "stopped"}
+	if err := db.Create(&stopped).Error; err != nil {
+		t.Fatal(err)
+	}
+	w = httptest.NewRecorder()
+	r.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/ws/sandboxes/"+utoa(stopped.ID)+"/vnc", nil))
+	if w.Code != http.StatusGone {
+		t.Fatalf("stopped desktop: %d %s", w.Code, w.Body.String())
 	}
 }

@@ -16,9 +16,10 @@ export const VNC_HEARTBEAT_MS = 60_000
 /**
  * `superseded` / `evicted` mean another viewer or the global cap took the slot;
  * reconnecting automatically would make two windows fight over it.
+ * A lost upstream or a stopped service requires a fresh viewer action.
  */
 export function shouldAutoReconnect(reason: VncCloseReason): boolean {
-  return reason !== 'superseded' && reason !== 'evicted'
+  return reason !== 'superseded' && reason !== 'evicted' && reason !== 'gateway' && reason !== 'shutdown'
 }
 
 /** Delay before retry n (0-based): 1s, 2s, 4s… capped at 30s. */
@@ -27,7 +28,7 @@ export function reconnectDelayMs(attempt: number): number {
   return Math.min(MAX_DELAY_MS, BASE_DELAY_MS * 2 ** n)
 }
 
-const KNOWN_REASONS = new Set(['idle', 'desktop-closed', 'superseded', 'evicted', 'disconnect'])
+const KNOWN_REASONS = new Set(['idle', 'desktop-closed', 'superseded', 'evicted', 'gateway', 'disconnect'])
 
 /** i18n key under pages.appPreview.novnc.closedReason for a close reason. */
 export function closeReasonKey(reason: VncCloseReason): string {

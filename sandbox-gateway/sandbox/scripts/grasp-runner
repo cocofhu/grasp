@@ -4,4 +4,4 @@ set -eu
 # The persistent stdio relay uses only the supervisor socket. Do not keep
 # the CLI's checkout open as its working directory while the chat is idle.
 CDPATH= cd -P -- "${0%/*}"
-exec ./backend mcp --stdio
+exec "$PWD/backend" mcp --stdio

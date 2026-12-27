@@ -32,8 +32,8 @@ func TestProbeVNCReadyHappyPath(t *testing.T) {
 		}
 	}()
 
-	s, _ := newResolverService(map[string]string{"cdp": cdpLn.Addr().String(), "novnc": wsLn.Addr().String()})
-	s.SetReadyProbe(nil) // use real probeVNCReady
+	s, _ := newResolverService(map[string]string{"cdp": cdpLn.Addr().String(), "binding": "launch-a", "stream": wsLn.Addr().String()})
+	s.readyProbe = s.probeVNCReady // use real probeVNCReady
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	if err := s.EnsureSandboxVNC(ctx, "sb", "203.0.113.9"); err != nil {

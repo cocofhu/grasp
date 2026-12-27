@@ -154,7 +154,7 @@ func checkStdioExit(t *testing.T, mode string) {
 	observer := sandbox.ACP().WithChatID("one")
 	defer observer.Close()
 	stale := gateway.WithWorkerGeneration(ctx, a.WorkerGeneration())
-	if _, err := observer.ResumeTurn(gateway.WithExecution(stale, "one-cancel", 2), "one-cancel", nil); !errors.Is(err, acp.ErrResumePending) {
+	if result, err := observer.ResumeTurn(gateway.WithExecution(stale, "one-cancel", 2), "one-cancel", nil); result != nil || !errors.Is(err, acp.ErrWorkerLost) || errors.Is(err, acp.ErrResumePending) {
 		t.Fatalf("old generation could observe the replacement: %v", err)
 	}
 	_, _, done := startHistoryTurn(ctx, endpoint, next, "one-last", 1)

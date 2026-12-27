@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/hmac"
+	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -18,6 +19,8 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/gorilla/websocket"
+
+	"github.com/cocofhu/grasp/link"
 )
 
 const (
@@ -33,6 +36,7 @@ type Manager struct {
 	workspace  string
 	homes      string
 	secret     []byte
+	boot       string
 	executable string
 	limit      int
 
@@ -68,7 +72,7 @@ func New(workspace, password string, limit int) (*Manager, error) {
 	}
 	return &Manager{
 		workspace: workspace, homes: homes, executable: executable,
-		secret: []byte(password), limit: limit, chats: make(map[string]*worker),
+		boot: rand.Text(), secret: []byte(password), limit: limit, chats: make(map[string]*worker),
 		changing: make(map[string]chan struct{}),
 	}, nil
 }
@@ -273,6 +277,10 @@ func (m *Manager) Proxy(c *gin.Context) {
 	}
 	id := c.Query("chat")
 	w := m.lookup(id)
+	if req.URL.Path == link.TurnObservePath && (w == nil || w.exited() || w.generation != req.Header.Get(generationHeader)) {
+		m.reportTurnLoss(c, id)
+		return
+	}
 	if w == nil || w.exited() {
 		c.Status(http.StatusNotFound)
 		return
@@ -340,4 +348,31 @@ func (m *Manager) Close() {
 		group.Go(w.stop)
 	}
 	group.Wait()
+}
+
+// A bind temporarily removes the old entry before waiting for its process.
+// Only an unchanged, stable slot can prove absence. Never provision a Worker
+// or pass an observation to the new occupant.
+func (m *Manager) reportTurnLoss(c *gin.Context, id string) {
+	req := c.Request
+	original := req.Header.Get(generationHeader)
+	if original == "" || !safeID.MatchString(id) || !link.IsTurnOperation(c.Query("operation")) {
+		c.Status(http.StatusBadRequest)
+		return
+	}
+	m.lifetime.RLock()
+	m.mu.RLock()
+	unstable := m.closed || m.changing[id] != nil
+	var current string
+	if w := m.chats[id]; w != nil && !w.exited() {
+		current = w.generation
+	}
+	m.mu.RUnlock()
+	m.lifetime.RUnlock()
+	if unstable || current == original {
+		c.Status(http.StatusServiceUnavailable)
+		return
+	}
+	c.Header(link.TurnLossHeader, link.TurnLossProof(m.secret, req.URL.RequestURI(), original, m.boot, current))
+	c.Status(http.StatusGone)
 }

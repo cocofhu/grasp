@@ -313,6 +313,7 @@ func (c *conversationChat) resumeDispatched(ctx context.Context, q *conversation
 // resumeTurn observes one durable operation on the existing bridge. It must
 // never rebuild the prompt, write another input or configure a new provider.
 func (c *conversationChat) resumeTurn(ctx context.Context, q *conversationTurn) (bool, error) {
+	var disconnected time.Time
 	for delay := 200 * time.Millisecond; ; delay = min(5*time.Second, delay*2) {
 		if errors.Is(context.Cause(ctx), messageapi.ErrExecutionLost) {
 			return false, turnqueue.ErrQueueReplaced
@@ -320,6 +321,9 @@ func (c *conversationChat) resumeTurn(ctx context.Context, q *conversationTurn) 
 		stopped, err := c.observeTurn(ctx, q)
 		if !retryObservation(err) {
 			return stopped, err
+		}
+		if observationExpired(&disconnected) {
+			return false, messageapi.ErrExecutionLost
 		}
 		log.Warn().Err(err).Str("session", c.id).Dur("retry", delay).Msg("reconnecting to existing sandbox operation")
 		// A cancellation whose acknowledgement was lost remains pending.
@@ -349,7 +353,7 @@ func (c *conversationChat) observeTurn(ctx context.Context, q *conversationTurn)
 		return false, errors.Join(gateway.ErrResumePending, err)
 	}
 	ctx = gateway.WithExecution(ctx, q.ID, epoch)
-	ctx = gateway.WithWorkerGeneration(ctx, q.WorkerGeneration)
+	ctx = gateway.WithTurnOrigin(ctx, q.WorkerChatID, q.RuntimeBinding, q.WorkerGeneration)
 	if row.Status != sessionstate.Running || row.ChatID == "" || row.SandboxID == 0 || s.env == nil {
 		if q.WorkerGeneration != "" {
 			return false, gateway.ErrResumePending
@@ -401,7 +405,10 @@ func (c *conversationChat) observeTurn(ctx context.Context, q *conversationTurn)
 		return false, errors.Join(gateway.ErrResumePending, err)
 	}
 	s.workspaceCapture(context.WithoutCancel(ctx), prep, false)(out.Err != nil)
-	if errors.Is(out.Err, context.Canceled) && observing.Err() == nil {
+	if errors.Is(out.Err, gateway.ErrWorkerLost) {
+		out.Status = messageapi.ConversationMessageStatusStopped
+		out.ErrorText = i18n.Text(i18n.EN, agentloopmsg.StatusWorkerLost, nil)
+	} else if errors.Is(out.Err, context.Canceled) && observing.Err() == nil {
 		out.Status = messageapi.ConversationMessageStatusStopped
 		out.ErrorText = i18n.Text(i18n.EN, agentloopmsg.StatusTurnStopped, nil)
 	}

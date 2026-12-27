@@ -1,5 +1,5 @@
 /**
- * Plays a sandbox desktop's sound from /sandbox-audio/:id/ws: binary frames of
+ * Plays a sandbox desktop's sound from the viewer's PCM frames of
  * signed 16-bit little-endian interleaved stereo PCM at 48 kHz (sandbox
  * grasp-desktop vnc-ws). Plain AudioBufferSourceNode scheduling keeps it
  * working on HTTP deployments, where AudioWorklet and WebCodecs are missing.
@@ -17,17 +17,16 @@ export type DesktopAudioState = 'off' | 'connecting' | 'on' | 'error'
 
 export interface DesktopAudioDeps {
   createContext?: () => AudioContext
-  createSocket?: (url: string) => WebSocket
 }
 
 export class DesktopAudioPlayer {
   private ctx: AudioContext | null = null
-  private ws: WebSocket | null = null
+  private id = 0
   private nextTime = 0
   private _state: DesktopAudioState = 'off'
 
   constructor(
-    private readonly url: string,
+    private readonly request: (on: boolean, id: number) => void,
     private readonly onState: (s: DesktopAudioState) => void,
     private readonly deps: DesktopAudioDeps = {},
   ) {}
@@ -38,7 +37,7 @@ export class DesktopAudioPlayer {
 
   /** Call from a user gesture: browsers only let a clicked page start sound. */
   start(): void {
-    if (this.ws) return
+    if (this.ctx) return
     let ctx: AudioContext
     try {
       ctx = this.deps.createContext ? this.deps.createContext() : new AudioContext()
@@ -49,37 +48,34 @@ export class DesktopAudioPlayer {
     this.ctx = ctx
     void ctx.resume?.()?.catch(() => {})
     this.nextTime = 0
-    let ws: WebSocket
+    this.setState('connecting')
     try {
-      ws = this.deps.createSocket ? this.deps.createSocket(this.url) : new WebSocket(this.url)
+      this.request(true, ++this.id)
     } catch {
       this.teardown('error')
-      return
     }
-    ws.binaryType = 'arraybuffer'
-    this.ws = ws
-    this.setState('connecting')
-    ws.onopen = () => {
-      if (this.ws === ws) this.setState('on')
-    }
-    ws.onmessage = (ev: MessageEvent) => {
-      if (this.ws === ws && ev.data instanceof ArrayBuffer) this.play(ev.data)
-    }
-    ws.onerror = () => {
-      if (this.ws === ws) this.teardown('error')
-    }
-    ws.onclose = () => {
-      if (this.ws === ws) this.teardown(this._state === 'on' ? 'off' : 'error')
-    }
+  }
+
+  status(id: number, on: boolean): void {
+    if (!this.ctx || id !== this.id) return
+    if (on) this.setState('on')
+    else this.teardown(this._state === 'on' ? 'off' : 'error')
   }
 
   stop(): void {
+    if (this.ctx) {
+      try {
+        this.request(false, this.id)
+      } catch {
+        /* Closing the screen also cancels sound. */
+      }
+    }
     this.teardown('off')
   }
 
-  private play(data: ArrayBuffer): void {
+  play(data: ArrayBuffer): void {
     const ctx = this.ctx
-    if (!ctx) return
+    if (!ctx || this._state !== 'on') return
     const pcm = new Int16Array(data, 0, Math.floor(data.byteLength / 2))
     const frames = Math.floor(pcm.length / DESKTOP_AUDIO_CHANNELS)
     if (frames === 0) return
@@ -99,16 +95,6 @@ export class DesktopAudioPlayer {
   }
 
   private teardown(next: DesktopAudioState): void {
-    const ws = this.ws
-    this.ws = null
-    if (ws) {
-      ws.onopen = ws.onmessage = ws.onerror = ws.onclose = null
-      try {
-        ws.close()
-      } catch {
-        /* already closed */
-      }
-    }
     const ctx = this.ctx
     this.ctx = null
     void ctx?.close?.()?.catch(() => {})

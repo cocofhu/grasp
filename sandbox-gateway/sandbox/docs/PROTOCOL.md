@@ -79,7 +79,7 @@
   - Grasp 平台按仓库登记生成 `GIT_REPOS` 与 `GIT_REPO_AUTHORS`(逐仓提交作者 JSON):
     项目绑定仓库，创建工作区时选择各仓库的提交起点;每个仓库的访问凭据和提交身份
     在仓库登记里配置。Agent 环境变量不能设置这两个键;没有绑定仓库即不 clone。
-- 终端和工作区命令由平台通过沙箱 SSH 端点执行。
+- 内置终端使用 Terminal 流，工作区命令使用 SSH 流。两者都通过 SSH 认证。
 
 ---
 
@@ -99,7 +99,11 @@
 - `GET /api/turn/observe` 还需带查询参数 `after=N`，表示 Server 已连续确认到的原序号，起点为 0。升级后不发提示词。原 Worker 在入队锁内核对操作号。已接纳则回显 `after`，`eventLog` 仅包含该操作在 N 之后的事件。控制器随后跟随实时输出。若从未接纳，原 Worker 禁止迟到的启动，再回送 `{op:"turn/retired", opId, epoch, chatId, generation}`。
 - 在同一路径带上一个或多个 `receiptCallId` 时，原 Worker 只查询当前操作留存的匹配工具结果，包括已确认前缀中的结果。查询回显 `after`，省略时为 0。查询不接管轮次、不推进代次，也不订阅后续输出。
 - 即使 Worker 和执行租约的代次都没变，持有 Runner 连接的 Gateway 也会在两种升级和每条客户端数据消息完成前复核连接归属。交接后旧流不能再启动、取消或追加输入。
-- 回执必须同时匹配操作号、租约代次、会话与原进程代次。断线、代次变化或缺少结果时继续核对，同一会话的后续轮次等待。接回后的 `cancel` 和 `steer` 携带当前 `opId` 与 `epoch`。
+- 回执必须同时匹配操作号、租约代次、会话与原进程代次。断线后按原身份核对，同一会话的后续轮次等待。接回后的 `cancel` 和 `steer` 携带当前 `opId` 与 `epoch`。
+
+Server 同时保存 Chat、沙箱启动绑定和 `X-Grasp-Generation`。后者由 Runner 启动号和 Worker 实例号组成，Gateway 重新登记不会改变这两个号。Runner 验签后只查对应 Chat。换绑期间暂缓确认。登记稳定且原 Worker 已退出或被替换时，观察请求返回 HTTP 410 和 `X-Grasp-Turn-Loss`。证明使用沙箱密钥，覆盖原始请求 URI、原 Worker 代次、当前启动号和当前实例（空值表示缺失）。普通 HTTP 状态或其他操作的证明不能结束原轮次。
+
+沙箱启动绑定已更换或原进程丢失得到确认时，已提交的终态优先，无需等待消失的 Worker 返回 `turn/released`。完整的连续终帧可重建结果。缺少完整结果时保存中断状态。外部操作缺少业务回执时仅暂停当前 Chat，保留后续消息和顺序。
 
 受管轮次的每个 `op:"event"` 帧在顶层携带 `turnSeq`。原 Worker 按 Chat 和操作号从 1 连续编号，包括工具事件与 `prompt_done`。快照和实时流共用原帧，重复序号只交付一次，相同文字在不同序号下各自保留。Server 遇到缺口先等候补齐，超时后用最后的连续位置重新观察。缺少序号、越界游标或不匹配的回执不能推进进度。`after` 不表示终态已落库。
 
@@ -246,8 +250,8 @@ WebSocket 使用 JSON 帧。用户发送的正文保持原样，浏览器工具�
 
 CDP 和桌面进程仅在沙箱的回环地址监听。Server 在 Runtime 已认证的连接上打开对应的服务流。经平台会话和项目权限检查后，用户可访问以下路径。
 
-- `/sandbox-vnc/:sandboxId/ws` 提供桌面画面。
-- `/sandbox-audio/:sandboxId/ws` 提供同一桌面的声音，格式为 s16le 交错立体声 48 kHz，每帧 20 ms，静音帧不发送。
+- 浏览器通过 `/sandbox-vnc/:sandboxId/ws` 收发 RFB 和 JSON 控制消息。客户端在同一连接上用 `ready.viewer` 发出 `audio` 开关。服务端发送的二进制帧以字节 `1` 标记 RFB，以字节 `2` 标记 PCM，浏览器发出的 RFB 不加标记。
+- Server 到沙箱的画面 `/` 和声音 `/audio` 各用一条独立的 Desktop 流。沙箱端仍使用原始 RFB 和 s16le 交错立体声 48 kHz PCM，每帧 20 ms，静音帧不发送。
 
 - 声音:`pulseaudio` 加载 null sink `grasp`(socket `/tmp/grasp-pulse/native`,经 `PULSE_SERVER` 给 Chromium 与桌面应用),`vnc-ws` 每个 `/audio` 连接用 `parec` 录 `grasp.monitor`。镜像无 `pulseaudio` 时桌面无声,`/audio` 返回 503。
 - 建议 `--shm-size≥1g`,避免 Chromium `/dev/shm` 耗尽。

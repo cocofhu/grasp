@@ -45,7 +45,7 @@ type turnLab struct {
 }
 
 func (g *turnLab) client(chat string) *gateway.ACPClient {
-	return gateway.NewACPClient("127.0.0.1", g.port).WithPassword(os.Getenv("TEST_TURN_PASSWORD")).WithChatID(chat).WithSession(g.work, nil)
+	return gateway.NewACPClient("127.0.0.1", g.port).WithPassword(os.Getenv("TEST_TURN_PASSWORD")).WithRuntimeBinding(g.binding).WithChatID(chat).WithSession(g.work, nil)
 }
 
 func (g *turnLab) SessionClient(id string) *gateway.ACPClient {

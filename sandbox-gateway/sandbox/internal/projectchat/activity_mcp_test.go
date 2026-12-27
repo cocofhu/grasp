@@ -48,7 +48,7 @@ func TestWorkspaceJobsBelowCLI(t *testing.T) {
 			process(756, 744, 0, "grasp-desktop", "grasp-desktop\x00browser-mcp", "/")
 			process(766, 756, 0, "chrome-devtools", "node\x00/usr/local/bin/chrome-devtools-mcp", "/")
 			process(765, 744, 0, "grasp-desktop", "grasp-desktop\x00mcp", "/")
-			process(770, 744, 0, "backend", "./backend\x00mcp\x00--stdio", runtime)
+			process(770, 744, 0, "backend", filepath.Join(runtime, "backend")+"\x00mcp\x00--stdio", runtime)
 			if busy, err := activeJobs(proc, workspace, live); err != nil || busy {
 				t.Fatalf("idle built-in MCPs kept the workspace busy: %v", err)
 			}
@@ -69,7 +69,13 @@ func TestRunnerMCPLeavesCheckout(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(bin, "grasp-runner"), script, 0700); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(bin, "backend"), []byte("#!/bin/sh\nset -eu\n[ \"$*\" = 'mcp --stdio' ]\npwd -P\n"), 0700); err != nil {
+	const backend = `#!/bin/sh
+set -eu
+[ "$0" = "$PWD/backend" ]
+[ "$*" = 'mcp --stdio' ]
+pwd -P
+`
+	if err := os.WriteFile(filepath.Join(bin, "backend"), []byte(backend), 0700); err != nil {
 		t.Fatal(err)
 	}
 	cmd := exec.CommandContext(t.Context(), filepath.Join(bin, "grasp-runner"), "mcp", "--stdio")

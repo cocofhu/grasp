@@ -134,8 +134,20 @@ func runtimeTestServer(t *testing.T, backend string) (*GatewayClient, *atomic.In
 	}))
 	t.Cleanup(target.Close)
 	targets := map[int]string{}
-	for _, port := range []int{8765, 8744, 9222, 6080, 5173} {
+	for _, port := range []int{8765, 9222, 5173} {
 		targets[port] = strings.TrimPrefix(target.URL, "http://")
+	}
+	// Separate upstreams so routing IDE and desktop to each other's echo
+	// server cannot pass the HTTP and WebSocket payload checks.
+	for port, service := range map[int]string{8744: "ide", 6080: "desktop"} {
+		upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.Host != service+".invalid" {
+				t.Errorf("%s reached the %s service", r.Host, service)
+			}
+			target.Config.Handler.ServeHTTP(w, r)
+		}))
+		t.Cleanup(upstream.Close)
+		targets[port] = upstream.Listener.Addr().String()
 	}
 	g, _, channels := transportFixture(t, backend, targets)
 	return g, channels, keyLeaked
@@ -153,27 +165,33 @@ func runtimeSandbox(t *testing.T, ctx context.Context, g *GatewayClient) *GWSand
 	return sb
 }
 
-func checkRuntimeHTTPAndWS(t *testing.T, ctx context.Context, g *GatewayClient, sb *GWSandbox, client *http.Client) {
+func checkRuntimeHTTPAndWS(t *testing.T, ctx context.Context, g *GatewayClient, sb *GWSandbox, httpClient *http.Client) {
 	t.Helper()
 	payload := bytes.Repeat([]byte{0, 1, 2, 255}, 40_000)
-	for _, key := range []string{"session", "ide", "novnc"} {
+	mgr := NewManager(g, ManagerOptions{InstallationID: testInstallationID})
+	handle, err := mgr.sandboxFromGW(sb)
+	if err != nil || handle.IDE == nil || sb.Endpoint("ide") != "" || sb.Endpoint("novnc") != "" {
+		t.Fatal("expected IDE and desktop streams without adapters", err, sb.Endpoints)
+	}
+	for _, key := range []string{"session", "ide", "desktop"} {
 		addr := sb.Endpoint(key)
-		httpClient, wsDialer := client, websocket.DefaultDialer
-		if key == "ide" {
-			handle, err := NewManager(g, ManagerOptions{InstallationID: testInstallationID}).sandboxFromGW(sb)
-			if err != nil || handle.IDE == nil || addr != "" {
-				t.Fatal("expected IDE stream without adapter", err)
+		client, dialer := httpClient, websocket.DefaultDialer
+		if key != "session" {
+			addr = key + ".invalid"
+			dial := func(ctx context.Context, _, _ string) (net.Conn, error) {
+				if key == "ide" {
+					return handle.IDE(ctx)
+				}
+				return mgr.OpenDesktop(ctx, sb.ID, sb.RuntimeBinding)
 			}
-			dial := func(ctx context.Context, _, _ string) (net.Conn, error) { return handle.IDE(ctx) }
-			addr = "ide.invalid"
-			httpClient = &http.Client{Timeout: client.Timeout, Transport: &http.Transport{DialContext: dial, DisableKeepAlives: true}}
-			wsDialer = &websocket.Dialer{NetDialContext: dial}
+			client = &http.Client{Timeout: httpClient.Timeout, Transport: &http.Transport{DialContext: dial, DisableKeepAlives: true}}
+			dialer = &websocket.Dialer{NetDialContext: dial}
 		} else if !strings.HasPrefix(addr, "127.0.0.1:") || addr == "192.0.2.200:40000" {
 			t.Fatalf("not adapted: %s", addr)
 		}
 		req, _ := http.NewRequestWithContext(ctx, http.MethodPost, "http://"+addr+"/api/events", bytes.NewReader(payload))
 		req.Header.Set("Cookie", "agentchat_session=retained")
-		resp, err := httpClient.Do(req)
+		resp, err := client.Do(req)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -186,7 +204,7 @@ func checkRuntimeHTTPAndWS(t *testing.T, ctx context.Context, g *GatewayClient, 
 		if key == "session" {
 			wsPath = "/ws"
 		}
-		ws, upgrade, err := wsDialer.DialContext(ctx, "ws://"+addr+wsPath, nil)
+		ws, upgrade, err := dialer.DialContext(ctx, "ws://"+addr+wsPath, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
