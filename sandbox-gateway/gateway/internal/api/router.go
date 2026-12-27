@@ -11,7 +11,7 @@ import (
 )
 
 // NewControlRouter serves lifecycle operations authenticated by the pool key.
-// A Runner does not accept publication or generic data connections.
+// The private stream route accepts only named services on a current binding.
 func NewControlRouter(h *Handler, cfg *config.Config) *gin.Engine {
 	h.profiles = cfg.EnvironmentProfiles()
 	gin.SetMode(gin.ReleaseMode)
@@ -30,6 +30,7 @@ func NewControlRouter(h *Handler, cfg *config.Config) *gin.Engine {
 		v1.POST("/sandboxes", h.Create)
 		v1.GET("/sandboxes", h.List)
 		v1.GET("/sandboxes/:id", h.Get)
+		v1.POST("/sandboxes/:id/stream", func(c *gin.Context) { h.svc.ServeStream(c.Writer, c.Request, c.Param("id")) })
 		v1.POST("/sandboxes/:id/start", h.Start)
 		v1.POST("/sandboxes/:id/stop", h.Stop)
 		v1.POST("/sandboxes/:id/prepare-stop", h.PrepareFileStop)

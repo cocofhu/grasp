@@ -64,8 +64,8 @@ func (p integrationRepos) Snapshot(choices []reporef.RepoChoice) ([]reporef.Sess
 // ProjectIntegration starts two real CLI providers through a dedicated Docker
 // gateway. Git and model responses are hosted locally and carry no user data.
 func TestProjectIntegration(t *testing.T) {
-	if os.Getenv("GRASP_PROJECT_E2E") != "1" || os.Getenv("GRASP_LIVE_RUNNER") == "" {
-		t.Skip("set GRASP_PROJECT_E2E=1, GRASP_LIVE_RUNNER, GRASP_RUNNER_SECRET, GRASP_LINK_TLS_ADDR, GRASP_LINK_TLS_DIR and GRASP_RUNTIME_BUNDLE")
+	if os.Getenv("GRASP_PROJECT_E2E") != "1" || os.Getenv("GRASP_LIVE_GATEWAY") == "" {
+		t.Skip("set GRASP_PROJECT_E2E=1, GRASP_LIVE_GATEWAY, GRASP_GATEWAY_SECRET, and GRASP_RUNTIME_BUNDLE")
 	}
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Minute)
 	defer cancel()
@@ -287,16 +287,11 @@ func projectGateway(t *testing.T, db *gorm.DB) (*gateway.Manager, integrationRep
 	srv := &http.Server{Handler: mux, ReadHeaderTimeout: 5 * time.Second}
 	go func() { _ = srv.Serve(ln) }()
 	t.Cleanup(func() { _ = srv.Close() })
-	gw, err := gateway.NewConfiguredGatewayClient(settings.SandboxConfig{Runners: []settings.RunnerConfig{{ID: "local", ControlURL: os.Getenv("GRASP_LIVE_RUNNER"), APIKeyEnv: "GRASP_RUNNER_SECRET"}}})
+	gw, err := gateway.NewConfiguredGatewayClient(settings.SandboxConfig{Pools: []settings.PoolConfig{{ID: "local", ControlURL: os.Getenv("GRASP_LIVE_GATEWAY"), APIKeyEnv: "GRASP_GATEWAY_SECRET"}}})
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = gw.Close() })
-	parent := &http.Server{}
-	t.Cleanup(func() { _ = parent.Shutdown(context.Background()) })
-	if err := gw.ServeMachineTLS(parent, os.Getenv("GRASP_LINK_TLS_ADDR"), os.Getenv("GRASP_LINK_TLS_DIR")); err != nil {
-		t.Fatal(err)
-	}
 	ctxReady, cancelReady := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancelReady()
 	if err := gw.WaitTransportReady(ctxReady); err != nil {

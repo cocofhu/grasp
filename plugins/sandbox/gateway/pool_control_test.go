@@ -17,7 +17,7 @@ import (
 )
 
 type recordingPool struct {
-	cfg    settings.RunnerConfig
+	cfg    settings.PoolConfig
 	server *httptest.Server
 	mu     sync.Mutex
 	calls  []string
@@ -25,7 +25,7 @@ type recordingPool struct {
 
 func recordPool(t *testing.T, pool string) *recordingPool {
 	t.Helper()
-	p := &recordingPool{cfg: settings.RunnerConfig{ID: pool, APIKey: rand.Text() + rand.Text()}}
+	p := &recordingPool{cfg: settings.PoolConfig{ID: pool, APIKey: rand.Text() + rand.Text()}}
 	p.server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		call := r.Method + " " + r.URL.RequestURI()
 		p.mu.Lock()
@@ -85,7 +85,7 @@ func (p *recordingPool) checkCalls(t *testing.T) {
 func TestPoolHTTPControlIsolation(t *testing.T) {
 	k8s, e2b := recordPool(t, "kubernetes"), recordPool(t, "e2b")
 	g, err := NewConfiguredGatewayClient(settings.SandboxConfig{
-		DefaultRunner: k8s.cfg.ID, Runners: []settings.RunnerConfig{k8s.cfg, e2b.cfg},
+		DefaultPool: k8s.cfg.ID, Pools: []settings.PoolConfig{k8s.cfg, e2b.cfg},
 	})
 	if err != nil {
 		t.Fatal(err)

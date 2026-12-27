@@ -52,11 +52,11 @@ spec:
                 secretKeyRef:
                   name: grasp-postgres
                   key: GRASP_PG_SERVER_PASSWORD
-            - name: GRASP_PG_RUNNER_PASSWORD
+            - name: GRASP_PG_GATEWAY_PASSWORD
               valueFrom:
                 secretKeyRef:
                   name: grasp-postgres
-                  key: GRASP_PG_RUNNER_PASSWORD
+                  key: GRASP_PG_GATEWAY_PASSWORD
           readinessProbe:
             exec:
               command:
@@ -64,7 +64,7 @@ spec:
                 - -ec
                 - |
                   PGPASSWORD="$GRASP_PG_SERVER_PASSWORD" psql -w -h 127.0.0.1 -U grasp -d grasp -qc 'SELECT 1'
-                  PGPASSWORD="$GRASP_PG_RUNNER_PASSWORD" psql -w -h 127.0.0.1 -U grasp_gateway -d grasp_gateway -qc 'SELECT 1'
+                  PGPASSWORD="$GRASP_PG_GATEWAY_PASSWORD" psql -w -h 127.0.0.1 -U grasp_gateway -d grasp_gateway -qc 'SELECT 1'
             periodSeconds: 5
             timeoutSeconds: 4
           volumeMounts:
@@ -126,6 +126,8 @@ spec:
       port: 8090
     - name: bootstrap
       port: 8091
+    - name: registration
+      port: 8093
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -161,11 +163,13 @@ spec:
               valueFrom:
                 secretKeyRef:
                   name: grasp-postgres
-                  key: GRASP_PG_RUNNER_PASSWORD
-            - name: GRASP_RUNNER_ID
+                  key: GRASP_PG_GATEWAY_PASSWORD
+            - name: SBGW_POOL_ID
               value: cluster
-            - name: GRASP_RUNNER_SERVERS
-              value: https://grasp.example.com
+            - name: SBGW_RUNNER_URL
+              value: wss://pool.example.com/runner
+            - name: SBGW_RUNNER_ADDR
+              value: ":8093"
             - name: SBGW_BOOTSTRAP_ADDR
               value: ":8091"
             - name: SBGW_BOOTSTRAP_URL
@@ -190,7 +194,7 @@ spec:
               valueFrom:
                 secretKeyRef:
                   name: grasp-secrets
-                  key: runner-secret
+                  key: gateway-secret
           startupProbe:
             httpGet: {path: /healthz, port: 8090}
             periodSeconds: 5
@@ -235,10 +239,10 @@ data:
       dsn: postgresql://grasp@grasp-postgres:5432/grasp?sslmode=disable
     sandbox:
       ssh_key_path: /run/grasp-keys/sandbox
-      runners:
+      pools:
         - id: cluster
           control_url: http://sandbox-gateway:8090
-          api_key_env: GRASP_RUNNER_SECRET
+          api_key_env: GRASP_GATEWAY_SECRET
       sandbox_memory_mb: 0  # use the gateway's resource defaults
     # Local IDEs (VS Code / Cursor Remote-SSH) open sandboxes over SSH. An
     # Ingress only carries HTTP: enabling this also needs the grasp-ssh
@@ -297,11 +301,11 @@ spec:
                 secretKeyRef:
                   name: grasp-secrets
                   key: secrets-key
-            - name: GRASP_RUNNER_SECRET
+            - name: GRASP_GATEWAY_SECRET
               valueFrom:
                 secretKeyRef:
                   name: grasp-secrets
-                  key: runner-secret
+                  key: gateway-secret
           ports:
             - name: http
               containerPort: 8080
@@ -350,22 +354,6 @@ spec:
       targetPort: http
     - name: bootstrap-reader
       port: 8092
----
-# Machine links must register before /api/health is ready. Only the two
-# WebSocket paths below use this Service on the TLS ingress.
-apiVersion: v1
-kind: Service
-metadata:
-  name: grasp-links
-  namespace: grasp-system
-spec:
-  publishNotReadyAddresses: true
-  selector:
-    app: grasp
-  ports:
-    - name: http
-      port: 8080
-      targetPort: http
 # Uncomment with plugins.ssh-gateway.enabled. Point public_host's DNS at this load
 # balancer; set plugins.ssh-gateway.public_port if the external port differs.
 # ---

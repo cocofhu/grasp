@@ -9,9 +9,9 @@ import (
 	"strings"
 )
 
-// RunnerConfig names a resource pool. Installed sandboxes keep their pool ID
+// PoolConfig names a resource pool. Installed sandboxes keep their pool ID
 // when an operator selects a different default for new allocations.
-type RunnerConfig struct {
+type PoolConfig struct {
 	ID            string               `yaml:"id"`
 	ControlURL    string               `yaml:"control_url" json:"-"`
 	CAFile        string               `yaml:"ca_file" json:"-"`
@@ -36,12 +36,12 @@ type PreviewSubdomainConfig struct {
 
 // PreviewConnection describes one gateway connection's preview exposure inputs.
 type PreviewConnection struct {
-	ConnID   string // sandbox.runners[].id
+	ConnID   string // sandbox.pools[].id
 	Strategy string // Connection-level preview_expose.strategy ("" inherits global)
 	BaseURL  string // Connection-level preview_expose.subdomain.base_url ("" inherits global)
 }
 
-var runnerIDPattern = regexp.MustCompile(`^[a-z][a-z0-9-]{0,31}$`)
+var poolIDPattern = regexp.MustCompile(`^[a-z][a-z0-9-]{0,31}$`)
 
 const (
 	schemeHTTP  = "http"
@@ -68,41 +68,41 @@ func validControlURL(raw string) bool {
 	return !strings.ContainsAny(u.Host, "*\\")
 }
 
-func (c SandboxConfig) ValidateRunners() error {
-	if len(c.Runners) == 0 {
-		return fmt.Errorf("sandbox.runners requires at least one pool")
+func (c SandboxConfig) ValidatePools() error {
+	if len(c.Pools) == 0 {
+		return fmt.Errorf("sandbox.pools requires at least one pool")
 	}
-	if len(c.Runners) > 1 && c.DefaultRunner == "" {
-		return fmt.Errorf("sandbox.default_runner is required with multiple pools")
+	if len(c.Pools) > 1 && c.DefaultPool == "" {
+		return fmt.Errorf("sandbox.default_pool is required with multiple pools")
 	}
-	seen := make(map[string]bool, len(c.Runners))
-	for _, pool := range c.Runners {
-		if !runnerIDPattern.MatchString(pool.ID) || seen[pool.ID] {
-			return fmt.Errorf("sandbox.runners: invalid or duplicate id %q", pool.ID)
+	seen := make(map[string]bool, len(c.Pools))
+	for _, pool := range c.Pools {
+		if !poolIDPattern.MatchString(pool.ID) || seen[pool.ID] {
+			return fmt.Errorf("sandbox.pools: invalid or duplicate id %q", pool.ID)
 		}
 		seen[pool.ID] = true
 		if !validControlURL(pool.ControlURL) {
-			return fmt.Errorf("runner %q requires an HTTP(S) origin in control_url", pool.ID)
+			return fmt.Errorf("gateway %q requires an HTTP(S) origin in control_url", pool.ID)
 		}
 		if pool.CAFile != "" && !strings.HasPrefix(pool.ControlURL, schemeHTTPS+"://") {
-			return fmt.Errorf("runner %q ca_file requires HTTPS", pool.ID)
+			return fmt.Errorf("gateway %q ca_file requires HTTPS", pool.ID)
 		}
 		if (pool.APIKey == "") == (pool.APIKeyEnv == "") || strings.ContainsAny(pool.APIKey+pool.APIKeyEnv, "\r\n\t ") || strings.Contains(pool.APIKeyEnv, "=") {
-			return fmt.Errorf("runner %q requires exactly one pool credential", pool.ID)
+			return fmt.Errorf("gateway %q requires exactly one pool credential", pool.ID)
 		}
 	}
-	if c.DefaultRunner != "" && !seen[c.DefaultRunner] {
-		return fmt.Errorf("sandbox.default_runner %q is not configured", c.DefaultRunner)
+	if c.DefaultPool != "" && !seen[c.DefaultPool] {
+		return fmt.Errorf("sandbox.default_pool %q is not configured", c.DefaultPool)
 	}
 	return nil
 }
 
-// PreviewConnections projects public policy inputs without forwarding Runner credentials.
+// PreviewConnections projects public policy inputs without forwarding Gateway credentials.
 func (c SandboxConfig) PreviewConnections() []PreviewConnection {
-	connections := make([]PreviewConnection, 0, len(c.Runners))
-	for _, runner := range c.Runners {
-		connection := PreviewConnection{ConnID: runner.ID}
-		if opts := runner.PreviewExpose; opts != nil {
+	connections := make([]PreviewConnection, 0, len(c.Pools))
+	for _, gateway := range c.Pools {
+		connection := PreviewConnection{ConnID: gateway.ID}
+		if opts := gateway.PreviewExpose; opts != nil {
 			connection.Strategy = opts.Strategy
 			connection.BaseURL = opts.Subdomain.BaseURL
 		}

@@ -260,10 +260,11 @@ type ExitReporter interface {
 // StartOptions refreshes bootstrap inputs when restarting a retained workload
 // or recreating a released one. Its saved workspace layout is unchanged.
 type StartOptions struct {
-	Bootstrap       *link.Bootstrap `json:"bootstrap,omitempty"`
-	BootstrapScript string          `json:"bootstrapScript"`
-	RuntimeURL      string          `json:"-"`
-	RuntimeHeaders  string          `json:"-"`
+	Bootstrap        *link.Bootstrap `json:"bootstrap,omitempty"`
+	BootstrapScript  string          `json:"bootstrapScript"`
+	RuntimeURL       string          `json:"-"`
+	RunnerGeneration string          `json:"-"`
+	RuntimeHeaders   string          `json:"-"`
 	// Cold recreation refreshes credentials/configuration from the control
 	// plane without changing the saved workload's resources or mount layout.
 	RestoreEnv     map[string]string `json:"restoreEnv,omitempty"`

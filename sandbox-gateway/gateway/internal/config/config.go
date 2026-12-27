@@ -66,7 +66,7 @@ func DefaultForDriver(driver string) (*Config, error) {
 func Load(path string) (*Config, error) {
 	for _, key := range []string{"SBGW_LISTEN", "SBGW_K8S_ENABLE_LB", "SBGW_DOCKER_BIND_IP"} {
 		if os.Getenv(key) != "" {
-			return nil, fmt.Errorf("%s is not supported by Runner", key)
+			return nil, fmt.Errorf("%s is not supported by Gateway", key)
 		}
 	}
 

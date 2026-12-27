@@ -56,9 +56,10 @@ type imageEnsurer interface {
 
 // SandboxService orchestrates the single configured driver and the store.
 type SandboxService struct {
-	drv   driver.Driver
-	store *store.Store
-	cfg   Config
+	runners link.Registry
+	drv     driver.Driver
+	store   *store.Store
+	cfg     Config
 
 	// imagePullMu + imagePullWait dedupe concurrent pulls of the same image
 	// so multiple Creates share one docker pull (plan g2.2 / f9).
@@ -108,6 +109,7 @@ func New(drv driver.Driver, st *store.Store, cfg Config) *SandboxService {
 func (s *SandboxService) Drain(ctx context.Context) error {
 	s.workerMu.Lock()
 	s.draining = true
+	s.runners.Close()
 	s.workerMu.Unlock()
 	defer s.cancelWork()
 	done := make(chan struct{})
@@ -615,6 +617,14 @@ func (s *SandboxService) Status(ctx context.Context, id string) (driver.Status, 
 			return driver.StatusPending, nil
 		}
 	}
+	if expected := readinessBinding(sb); expected != "" {
+		guard, err := s.acquire(ctx, id, false)
+		if err != nil || guard == nil {
+			return driver.StatusPending, err
+		}
+		defer guard.Release()
+		return s.checkReadiness(guard.Context, sb, expected)
+	}
 	if sb.Status == models.StatusError && (pendingReinstall(sb) || pendingCreate(sb)) {
 		return driver.StatusError, nil
 	}
@@ -852,6 +862,20 @@ func (s *SandboxService) RunOrphanGC(ctx context.Context) {
 	}
 }
 
+func (s *SandboxService) reconcilePendingLaunch(ctx context.Context, sb *models.Sandbox) bool {
+	if expected := readinessBinding(sb); expected != "" {
+		if _, err := s.checkReadiness(ctx, sb, expected); err != nil {
+			s.deferProbe(sb.ID)
+		}
+		return true
+	}
+	if awaitingCreate(sb) {
+		s.recoverCreate(ctx, sb)
+		return true
+	}
+	return false
+}
+
 func (s *SandboxService) reconcileOne(ctx context.Context, id string) {
 	// A slow provision already owns reconciliation for this process. Do not
 	// make startup recovery wait behind its readiness/network operations.
@@ -888,8 +912,7 @@ func (s *SandboxService) reconcileOne(ctx context.Context, id string) {
 	if sb.Status == models.StatusDeleting || sb.Status == models.StatusStopping {
 		return
 	}
-	if awaitingCreate(sb) {
-		s.recoverCreate(ctx, sb)
+	if s.reconcilePendingLaunch(ctx, sb) {
 		return
 	}
 	if sb.WorkloadReleased {

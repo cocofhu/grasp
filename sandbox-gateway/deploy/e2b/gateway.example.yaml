@@ -34,7 +34,7 @@ e2b:
     #   diskGi: 30
 # Grasp leaves image unset and sandbox_memory_mb at 0 to follow this template.
 auth:
-  apiKeys: [] # Compose injects GRASP_RUNNER_SECRET as SBGW_API_KEYS
+  apiKeys: [] # Compose injects GRASP_GATEWAY_SECRET as SBGW_API_KEYS
 orphanGC:
   enabled: true # deployment choice; program default is false
   intervalSeconds: 300

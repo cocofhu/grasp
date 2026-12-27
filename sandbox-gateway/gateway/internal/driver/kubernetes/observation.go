@@ -155,21 +155,25 @@ func (d *Driver) matchesRuntimeSecret(spec driver.Spec, secret *corev1.Secret) b
 	return matchesRuntimeValues(spec.Env, secret, "")
 }
 
-func runtimeBinding(env map[string]string, key string) string {
-	return link.Agent{Pool: env[link.PoolEnv], Instance: env[link.RuntimeInstanceEnv], Key: key}.Binding()
+func runtimeBinding(env map[string]string, key, generation string) string {
+	return link.Agent{Generation: generation, Pool: env[link.PoolEnv], Instance: env[link.InstanceEnv], Key: key}.Binding()
 }
 
 func matchesRuntimeValues(env map[string]string, secret *corev1.Secret, priorBinding string) bool {
-	for _, key := range runtimeKeys {
-		value, ok := secret.StringData[key]
-		if !ok {
-			value = string(secret.Data[key])
+	value := func(key string) string {
+		if v, ok := secret.StringData[key]; ok {
+			return v
 		}
-		if key == link.RuntimeKeyEnv && priorBinding != "" {
-			if runtimeBinding(env, value) != priorBinding {
-				return false
-			}
-		} else if value != env[key] {
+		return string(secret.Data[key])
+	}
+	if priorBinding != "" && runtimeBinding(env, value(link.RunnerKeyEnv), value(link.GenerationEnv)) != priorBinding {
+		return false
+	}
+	for _, key := range runtimeKeys {
+		if priorBinding != "" && (key == link.RunnerKeyEnv || key == link.GenerationEnv) {
+			continue
+		}
+		if value(key) != env[key] {
 			return false
 		}
 	}
@@ -244,7 +248,7 @@ func (d *Driver) retainedSecret(spec driver.Spec, secret *corev1.Secret) *driver
 	if spec.PendingResource == "" && matchesOperation(secret.Annotations, spec) && d.matchesRuntimeSecret(spec, secret) {
 		return &driver.RetainedSecret{
 			ResourceVersion: secret.ResourceVersion,
-			Binding:         runtimeBinding(spec.Env, spec.Env[link.RuntimeKeyEnv]),
+			Binding:         runtimeBinding(spec.Env, spec.Env[link.RunnerKeyEnv], spec.Env[link.GenerationEnv]),
 		}
 	}
 	// A failed removal can leave the same verified version in place.
@@ -341,7 +345,7 @@ func (d *Driver) deploymentRemoval(id string, objects checkedObjects, inventory 
 	}, nil
 }
 
-var runtimeKeys = []string{link.RuntimeKeyEnv, link.RuntimeInstanceEnv, link.RuntimeServersEnv, link.PoolEnv, link.RuntimeCAEnv}
+var runtimeKeys = []string{link.GenerationEnv, link.RunnerKeyEnv, link.InstanceEnv, link.GatewayEnv, link.PoolEnv, link.RunnerCAEnv}
 
 func usesRuntimeSecret(containers []corev1.Container, name, image string) bool {
 	for _, c := range containers {

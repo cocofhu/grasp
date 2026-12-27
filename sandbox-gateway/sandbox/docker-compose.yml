@@ -9,11 +9,12 @@ services:
     # DinD 需要特权；仅写代码/不跑容器内 docker 时可去掉并设 SKIP_INNER_DOCKER=1
     privileged: true
     environment:
-      GRASP_RUNNER_ID: ${GRASP_RUNNER_ID:?Runner pool ID}
-      GRASP_RUNTIME_INSTANCE: ${GRASP_RUNTIME_INSTANCE:?Allocated instance}
-      GRASP_RUNTIME_SERVERS: ${GRASP_RUNTIME_SERVERS:?Grasp HTTPS origin}
-      GRASP_RUNTIME_KEY: ${GRASP_RUNTIME_KEY:?Allocation key}
-      GRASP_RUNTIME_CA: ${GRASP_RUNTIME_CA:-}
+      GRASP_RUNNER_POOL: ${GRASP_RUNNER_POOL:?Runner pool ID}
+      GRASP_RUNNER_INSTANCE: ${GRASP_RUNNER_INSTANCE:?Allocated instance}
+      GRASP_RUNNER_GENERATION: ${GRASP_RUNNER_GENERATION:?Launch generation}
+      GRASP_RUNNER_GATEWAY: ${GRASP_RUNNER_GATEWAY:?Pool WSS registration URL}
+      GRASP_RUNNER_KEY: ${GRASP_RUNNER_KEY:?Allocation key}
+      GRASP_RUNNER_CA: ${GRASP_RUNNER_CA:-}
       GRASP_RUNTIME_URL: ${GRASP_RUNTIME_URL:?Runtime bundle}
       SANDBOX_INJECT_HEADERS: "${SANDBOX_INJECT_HEADERS:-}"
       ROOT_PASSWORD: "toor"

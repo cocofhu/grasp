@@ -28,8 +28,8 @@ func (in Inputs) newManager(client *gateway.GatewayClient, installationID string
 
 func (in Inputs) newResidents(manager *gateway.Manager) *resident.Service {
 	cfg := in.Config
-	log.Info().Str("default_runner", cfg.Sandbox.DefaultRunner).
-		Int("runners", len(cfg.Sandbox.Runners)).Msg("sandbox connections configured")
+	log.Info().Str("default_pool", cfg.Sandbox.DefaultPool).
+		Int("pools", len(cfg.Sandbox.Pools)).Msg("sandbox connections configured")
 	trimIdle, trimEvery, trimCache := cfg.Sandbox.SandboxMemoryTrim()
 	stores := sandboxops.ResidentStores{DB: in.DB, Capacity: in.Capacity, Sessions: in.Sessions}
 	return resident.New(stores, manager, in.Catalog, in.MCP, resident.Options{

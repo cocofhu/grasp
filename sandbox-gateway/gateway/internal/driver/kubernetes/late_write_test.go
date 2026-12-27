@@ -360,7 +360,7 @@ func TestColdRepairRejectsUnrecordedGeneration(t *testing.T) {
 			case "secret-operation":
 				secret.Annotations[createAnnotation] = "another"
 			case "secret-binding":
-				secret.StringData["GRASP_RUNTIME_KEY"] = "unknown"
+				secret.StringData["GRASP_RUNNER_KEY"] = "unknown"
 			case "reinstall":
 				dep.Spec.Template.Annotations[reinstallAnnotation] = "another"
 			}

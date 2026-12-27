@@ -57,11 +57,11 @@ set +a
 
 
 # Keep the resource pool identity stable across restarts.
-: "${GRASP_LINK_TLS_PORT:=18443}"
-if [[ -z "${GRASP_RUNNER_SECRET:-}" ]]; then
-  GRASP_RUNNER_SECRET="$(openssl rand -hex 32)"
+: "${SBGW_RUNNER_PORT:=18443}"
+if [[ -z "${GRASP_GATEWAY_SECRET:-}" ]]; then
+  GRASP_GATEWAY_SECRET="$(openssl rand -hex 32)"
   chmod 600 .env
-  (umask 077; printf '\nGRASP_RUNNER_SECRET=%s\n' "$GRASP_RUNNER_SECRET" >>.env)
+  (umask 077; printf '\nGRASP_GATEWAY_SECRET=%s\n' "$GRASP_GATEWAY_SECRET" >>.env)
 fi
 
 # Credential encryption key: generated once and kept in .env so saved
@@ -77,7 +77,7 @@ if [[ -z "${GRASP_DOCTOR_TOKEN:-}" ]]; then
 fi
 
 export GRASP_DEPLOYMENT_MODE GRASP_IMAGE SANDBOX_GATEWAY_IMAGE
-export GRASP_PORT GRASP_LINK_TLS_PORT GRASP_RUNNER_SECRET
+export GRASP_PORT SBGW_RUNNER_PORT GRASP_GATEWAY_SECRET
 export SANDBOX_IMAGE GRASP_DOCTOR_TOKEN GRASP_SECRETS_KEY
 
 # Optional stamp for the source stack (`go run` + Dockerfile.dev ldflags).
@@ -182,7 +182,7 @@ up_release() {
   prepare_databases "$RELEASE_ROOT"
   prepare_local_storage "$RELEASE_ROOT"
   local detach="${1:-}"
-  bash scripts/runner-tls.sh "$RELEASE_ROOT/link-tls"
+  bash scripts/runner-tls.sh "$RELEASE_ROOT/runner-tls"
   # On-demand: only Grasp + Gateway when missing. Sandbox runtimes are
   # pulled later by the gateway on first sandbox create (plan g1.1 / g1.2).
   echo "ensuring Grasp + Gateway images (sandbox runtimes on demand)..."
@@ -270,7 +270,7 @@ up_dev() {
     echo "created deploy/grasp/config.yaml from deploy/grasp/config.example.yaml"
   fi
   mkdir -p .devdata/sandbox-home
-  bash scripts/runner-tls.sh .devdata/link-tls
+  bash scripts/runner-tls.sh .devdata/runner-tls
   build_dev_runtime
   ensure_dev_sandbox_image
   if [[ "$detach" == "1" ]]; then
@@ -307,9 +307,9 @@ case "$cmd" in
     ;;
   gw-logs)
     if run_stack "$RELEASE_COMPOSE_FILE" ps -q 2>/dev/null | grep -q .; then
-      run_stack "$RELEASE_COMPOSE_FILE" logs -f runner
+      run_stack "$RELEASE_COMPOSE_FILE" logs -f gateway
     else
-      run_stack "$DEV_COMPOSE_FILE" logs -f runner
+      run_stack "$DEV_COMPOSE_FILE" logs -f gateway
     fi
     ;;
   down)
@@ -342,7 +342,7 @@ case "$cmd" in
     echo "built ${sandbox_image}"
     ;;
   gateway)
-    run_stack "$DEV_COMPOSE_FILE" build runner
+    run_stack "$DEV_COMPOSE_FILE" build gateway
     ;;
   runtime)
     # Rebuild the runtime bundle only; the dev server reloads it within ~30s

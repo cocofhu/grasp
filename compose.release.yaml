@@ -38,7 +38,7 @@ services:
     environment:
       MC_HOST_local: "http://grasp:${GRASP_LOCAL_S3_SECRET:-}@object-store:9000"
 
-  runner:
+  gateway:
     depends_on:
       postgres:
         condition: service_healthy
@@ -47,19 +47,21 @@ services:
     environment:
       SBGW_DB_DRIVER: postgres
       SBGW_DB_DSN: postgresql://grasp_gateway@127.0.0.1:${GRASP_LOCAL_POSTGRES_PORT:-15432}/grasp_gateway?sslmode=disable
-      PGPASSWORD: ${GRASP_PG_RUNNER_PASSWORD:-}
-      GRASP_RUNNER_ID: ${GRASP_RUNNER_ID:-local}
-      GRASP_RUNNER_SERVERS: https://host.docker.internal:${GRASP_LINK_TLS_PORT:-18443}
-      GRASP_RUNNER_CA_FILE: /runner.crt
+      PGPASSWORD: ${GRASP_PG_GATEWAY_PASSWORD:-}
+      SBGW_POOL_ID: ${SBGW_POOL_ID:-local}
+      SBGW_RUNNER_URL: wss://host.docker.internal:${SBGW_RUNNER_PORT:-18443}/runner
+      SBGW_RUNNER_ADDR: ":${SBGW_RUNNER_PORT:-18443}"
+      SBGW_RUNNER_TLS_DIR: /runner-tls
+      SBGW_RUNNER_CA_FILE: /runner-tls/tls.crt
       SBGW_CONTROL_ADDR: 127.0.0.1:8090
       SBGW_BOOTSTRAP_ADDR: ":8091"
       SBGW_BOOTSTRAP_URL: ${SBGW_BOOTSTRAP_URL:-http://host.docker.internal:8091}
       SBGW_BOOTSTRAP_SOURCE: http://127.0.0.1:8092
-      SBGW_API_KEYS: ${GRASP_RUNNER_SECRET:?Run start.sh or configure a Runner secret}
+      SBGW_API_KEYS: ${GRASP_GATEWAY_SECRET:?Run start.sh or configure a Gateway secret}
       SBGW_DRIVER: docker
       SBGW_DOCKER_IMAGE: ${SANDBOX_IMAGE:-ghcr.io/cocofhu/universal-sandbox:5.2.0}
     volumes:
-      - "${GRASP_LOCALDATA_DIR:-./.localdata}/link-tls/tls.crt:/runner.crt:ro"
+      - "${GRASP_LOCALDATA_DIR:-./.localdata}/runner-tls:/runner-tls:ro"
       - /var/run/docker.sock:/var/run/docker.sock
     stop_grace_period: 30s
     healthcheck:
@@ -80,11 +82,9 @@ services:
     image: ${GRASP_IMAGE:-ghcr.io/cocofhu/grasp:5.2.0}
     network_mode: host
     environment:
-      GRASP_SANDBOX_RUNNERS: '[{"id":"${GRASP_RUNNER_ID:-local}","control_url":"http://127.0.0.1:8090","api_key_env":"GRASP_RUNNER_SECRET"}]'
+      GRASP_SANDBOX_POOLS: '[{"id":"${SBGW_POOL_ID:-local}","control_url":"http://127.0.0.1:8090","api_key_env":"GRASP_GATEWAY_SECRET"}]'
       GRASP_BOOTSTRAP_ADDR: 127.0.0.1:8092
-      GRASP_RUNNER_SECRET: ${GRASP_RUNNER_SECRET:?Run start.sh or configure a Runner secret}
-      GRASP_LINK_TLS_DIR: /link-tls
-      GRASP_LINK_TLS_ADDR: ":${GRASP_LINK_TLS_PORT:-18443}"
+      GRASP_GATEWAY_SECRET: ${GRASP_GATEWAY_SECRET:?Run start.sh or configure a Gateway secret}
       GRASP_PORT: ${GRASP_PORT:-8080}
       GRASP_TRUSTED_PROXIES: ${GRASP_TRUSTED_PROXIES:-}
       GRASP_SANDBOX_SSH_KEY_PATH: /run/grasp-keys/sandbox
@@ -115,7 +115,6 @@ services:
       GRASP_SSH_GATEWAY_MAX_CONNS_PER_SANDBOX: ${GRASP_SSH_GATEWAY_MAX_CONNS_PER_SANDBOX:-}
     volumes:
       - "${GRASP_LOCALDATA_DIR:-./.localdata}/secrets:/run/grasp-keys:ro"
-      - "${GRASP_LOCALDATA_DIR:-./.localdata}/link-tls:/link-tls:ro"
     healthcheck:
       test:
         [

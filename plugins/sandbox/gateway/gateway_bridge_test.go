@@ -27,11 +27,10 @@ func transportFixture(t *testing.T, driver string, targets map[int]string) (*Gat
 	var channels atomic.Int32
 	g, control := testPool(t, "local")
 	key := g.apiKey
-	server := httptest.NewServer(g.WithMachineLinks(http.NotFoundHandler()))
-	t.Cleanup(server.Close)
 	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	t.Cleanup(cancel)
-	guest := link.Agent{Pool: g.id, Key: link.Issue(key, g.id, "sb-one"), Instance: "sb-one"}
+	guest := link.Agent{Generation: "current", Pool: g.id, Key: link.Issue(key, g.id, "sb-one"), Instance: "sb-one"}
+	var pool *testGateway
 	control.Config.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("Authorization") != "Bearer "+key {
 			http.Error(w, "denied", 401)
@@ -41,17 +40,18 @@ func transportFixture(t *testing.T, driver string, targets map[int]string) (*Gat
 		case "/api/v1/capabilities":
 			_ = json.NewEncoder(w).Encode(GatewayInfo{Driver: driver, Version: 2})
 		case "/api/v1/sandboxes/sb-one":
-			_ = json.NewEncoder(w).Encode(GWSandbox{ID: "sb-one", Status: "running", Labels: map[string]string{gatewayBindingLabel: g.id}, RuntimeBinding: guest.Binding()})
+			_ = json.NewEncoder(w).Encode(GWSandbox{ID: "sb-one", Status: "running", Labels: map[string]string{gatewayBindingLabel: g.id}, RunnerOnline: pool.Connected(guest.Binding()), RuntimeBinding: guest.Binding()})
 		default:
 			http.NotFound(w, r)
 		}
 	})
-	control.Start()
+	pool = startTestGateway(t, control, g.apiKey, func() *link.Agent { return &guest })
+	guest.RootCA = pool.ca
 	if err := g.WaitTransportReady(ctx); err != nil {
 		t.Fatal(err)
 	}
 	go func() {
-		_ = guest.Run(ctx, []string{server.URL}, func(ctx context.Context, l net.Listener) {
+		_ = guest.Run(ctx, pool.endpoint, func(ctx context.Context, l net.Listener) {
 			for {
 				c, err := l.Accept()
 				if err != nil {
@@ -72,13 +72,13 @@ func transportFixture(t *testing.T, driver string, targets map[int]string) (*Gat
 			}
 		}, nil)
 	}()
-	for !g.guests.Connected(guest.Binding()) {
+	for !pool.Connected(guest.Binding()) {
 		if ctx.Err() != nil {
 			t.Fatal("runtime unavailable")
 		}
 		time.Sleep(time.Millisecond)
 	}
-	return g, server, &channels
+	return g, control, &channels
 }
 
 func TestRuntimeHTTPWebSocketCDPAndPreview(t *testing.T) {

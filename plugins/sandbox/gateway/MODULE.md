@@ -16,9 +16,9 @@ None.
 
 ## Public API
 
-[Pool configuration](gateway_connections.go) binds each stable ID to its HTTP(S) origin, trust roots and bearer credential. The project service supplies an authorized pool for new allocations. Only an unspecified choice uses the default. The client resolves the saved pool-qualified ID on every lookup and resume, even if two providers return the same native ID. Only the Runtime registers with Server. [Runtime admission](runner.go) checks its allocation against the owning HTTP(S) Gateway. Existing streams remain available during a control outage.
+[Pool configuration](gateway_connections.go) binds each stable ID to its HTTP(S) origin, trust roots and bearer credential. The project service supplies an authorized pool for new allocations. Only an unspecified choice uses the default. The client resolves the saved pool-qualified ID on every lookup and resume, even if two providers return the same native ID. [Service adapters](services.go) require the current launch and the owning Gateway's online report. Each named connection uses a private HTTP upgrade and the same pool's credential. The Gateway alone maintains the Runner session.
 
-[Inventory](runner_inventory.go) separates a missing sandbox from an unavailable pool. Read-only requests observe the current Runtime binding without creating listeners. A full inventory can retire a disconnected binding missing from that pool if the listener still matches the one observed before the request. Filtered responses, failed queries and disconnects alone cannot retire a binding.
+[Inventory](inventory.go) separates a missing sandbox from an unavailable pool. Read-only requests observe the current Runtime binding without creating listeners. A full inventory can retire a disconnected binding missing from that pool if the listener still matches the one observed before the request. Filtered responses, failed queries and disconnects alone cannot retire a binding.
 
 [Input publication](project_inputs.go) submits a complete launch to the [shared bundle store](../records/api/storage/bundles.go). The [private reader](inject_bundle.go) serves GET and HEAD to Gateways on a separate listener after checking owner, grant and digest. Guests receive a separate ticket for one pool, instance, allocation and immutable manifest. The pool resolves each file through its configured reader origin. Losing the writer before sending a [resume request](resume.go) revokes that launch's grant. If a create or resume reply is lost, the guest can still fetch the original inputs until expiry. [Repository inputs](repository_env.go) prepare the checkout environment independently of connection management.
 
@@ -50,7 +50,7 @@ Only a linked worktree with matching repository metadata and a managed receipt c
 
 Reviewed merges prepare changed paths in a private checkout. The gateway moves affected originals aside, checks for open writers and compares them to the reviewed tree before publishing files with exclusive links. If another writer has recreated a path, the original remains under `grasp-merge-*` in the worktree's Git directory. The target branch stays at its reviewed commit on failure. Conflicts use the destination marker style. Their index, merge metadata and conflict tree come from a single private Git merge.
 
-A [file stop](file_stop.go) requires a single-use Runner ticket. Preparation supersedes older confirmations. A running guest must have a dedicated workspace mount without nested mounts. The [mount guard](workspace_mount.py) seals that mount before checking the final archive stamp. Only the matching archive key may undo the transition. A missing preparation endpoint cannot fall back to destructive Stop.
+A [file stop](file_stop.go) requires a single-use Gateway ticket. Preparation supersedes older confirmations. A running guest must have a dedicated workspace mount without nested mounts. The [mount guard](workspace_mount.py) seals that mount before checking the final archive stamp. Only the matching archive key may undo the transition. A missing preparation endpoint cannot fall back to destructive Stop.
 
 ## In-process state
 

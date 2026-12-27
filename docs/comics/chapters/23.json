@@ -146,7 +146,7 @@
       "id": "448",
       "zh-CN": {
         "title": "准备中卡住",
-        "summary": "沙箱卡准备中别瞎刷，看 Runner 与 E2B 引导日志尾部定因！",
+        "summary": "沙箱卡准备中别瞎刷，看 Gateway 与 E2B 引导日志尾部定因！",
         "dialogue": [
           [["DeepSeek娘", "卡『准备中』半天不动（默认冷启超时20分），到底咋了？！"]],
           [["Kimi娘", "别傻刷新！看`sandbox-gateway`和E2B引导日志尾部！"]],
@@ -192,22 +192,22 @@
       "id": "450",
       "zh-CN": {
         "title": "起好却不就绪",
-        "summary": "先检查 Runtime 的注册连接。",
+        "summary": "先检查 Runner 的注册连接。",
         "dialogue": [
-          [["DeepSeek娘", "Runner 创建了沙箱，为什么还在等？"]],
-          [["Claude娘", "检查 Runtime 到 Grasp 的连接。"]],
+          [["DeepSeek娘", "Gateway 创建了沙箱，为什么还在等？"]],
+          [["Claude娘", "检查 Runner 到本池 Gateway 的连接。"]],
           [["Grok娘", "反向代理要查什么？"]],
-          [["Claude娘", "确认 /_grasp/runtime 支持 WebSocket 并保留认证头。"]]
+          [["Claude娘", "确认本池 /runner 支持 WebSocket 并保留认证头。"]]
         ]
       },
       "en": {
         "title": "Started but waiting",
-        "summary": "Check whether Runtime has registered.",
+        "summary": "Check whether the Runner has registered.",
         "dialogue": [
-          [["DeepSeek-chan", "Runner started the sandbox. Why are we waiting?"]],
-          [["Claude-chan", "Check the Runtime link to Grasp."]],
+          [["DeepSeek-chan", "Gateway started the sandbox. Why are we waiting?"]],
+          [["Claude-chan", "Check the Runner link to the pool Gateway."]],
           [["Grok-chan", "What about the reverse proxy?"]],
-          [["Claude-chan", "Allow WebSockets at /_grasp/runtime and keep auth headers."]]
+          [["Claude-chan", "Allow WebSockets at /runner and keep auth headers."]]
         ]
       }
     },
@@ -353,20 +353,20 @@
       "id": "457",
       "zh-CN": {
         "title": "卡在保存中",
-        "summary": "卡「保存中」别急着删会话，看 Runner 日志等大快照落盘！",
+        "summary": "卡「保存中」别急着删会话，看 Gateway 日志等大快照落盘！",
         "dialogue": [
           [["DeepSeek娘", "卡『保存中』烦死了！干脆删掉重开个新会话算了！"]],
-          [["Kimi娘", "别拆家！翻 Runner 日志看，几GB内存快照正落盘呢！"]],
+          [["Kimi娘", "别拆家！翻 Gateway 日志看，几GB内存快照正落盘呢！"]],
           [["DeepSeek娘", "好险没删！等它落完盘，原沙箱和代码都能找回吗？"]],
           [["Grok娘", "落盘完再唤醒，原沙箱和改动分毫不差全回来！"]]
         ]
       },
       "en": {
         "title": "Don't Delete Saving Sandboxes",
-        "summary": "Stuck on Saving? Never delete—check Runner logs and let the snapshot finish flushing!",
+        "summary": "Stuck on Saving? Never delete—check Gateway logs and let the snapshot finish flushing!",
         "dialogue": [
           [["DeepSeek-chan", "Stuck on Saving forever! I'll just delete this session and start fresh!"]],
-          [["Kimi-chan", "Don't nuke it! Runner logs show a multi-GB RAM snapshot flushing to disk!"]],
+          [["Kimi-chan", "Don't nuke it! Gateway logs show a multi-GB RAM snapshot flushing to disk!"]],
           [["DeepSeek-chan", "Good thing I waited! Once it finishes saving, will all my code come back?"]],
           [["Grok-chan", "Wake it once flushed—your exact sandbox, terminals, and edits return intact!"]]
         ]

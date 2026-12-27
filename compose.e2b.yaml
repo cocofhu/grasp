@@ -1,5 +1,5 @@
 # Independent E2B deployment. Existing start.sh/Compose/Kubernetes modes do not
-# read this file. Server calls the Gateway on loopback. Guest Runtime connects over WSS.
+# read this file. Server calls the Gateway on loopback. Each Runner connects to its pool Gateway over WSS.
 # Setup: sandbox-gateway/deploy/e2b/README.md.
 name: grasp-e2b
 services:
@@ -10,7 +10,7 @@ services:
     volumes:
       - "e2b-postgres:/var/lib/postgresql/data"
 
-  runner:
+  gateway:
     depends_on:
       postgres:
         condition: service_healthy
@@ -20,17 +20,18 @@ services:
     network_mode: host
     environment:
       SBGW_CONFIG: /etc/sandbox-gateway/config.yaml
-      GRASP_RUNNER_ID: local
-      GRASP_RUNNER_SERVERS: ${GRASP_RUNNER_SERVERS:?Set a TLS origin reachable from E2B guests}
+      SBGW_POOL_ID: local
+      SBGW_RUNNER_URL: ${SBGW_RUNNER_URL:?Set wss://pool-host/runner reachable from E2B guests}
+      SBGW_RUNNER_ADDR: 127.0.0.1:8093
       SBGW_CONTROL_ADDR: 127.0.0.1:8090
       SBGW_BOOTSTRAP_ADDR: 127.0.0.1:8091
       SBGW_BOOTSTRAP_URL: ${SBGW_BOOTSTRAP_URL:?Set a pool HTTPS origin reachable from E2B}
       SBGW_BOOTSTRAP_SOURCE: http://127.0.0.1:8092
-      SBGW_API_KEYS: ${GRASP_RUNNER_SECRET:?Set a strong Runner secret}
+      SBGW_API_KEYS: ${GRASP_GATEWAY_SECRET:?Set a strong Gateway secret}
       SBGW_DRIVER: e2b
       SBGW_DB_DRIVER: postgres
       SBGW_DB_DSN: postgresql://grasp_gateway@127.0.0.1:${GRASP_LOCAL_POSTGRES_PORT:-15432}/grasp_gateway?sslmode=disable
-      PGPASSWORD: ${GRASP_PG_RUNNER_PASSWORD:-}
+      PGPASSWORD: ${GRASP_PG_GATEWAY_PASSWORD:-}
       SBGW_STATE_KEY: ${SBGW_STATE_KEY:?Set a base64 encoded 32 byte journal key}
       SBGW_REDIS_URL: ${SBGW_REDIS_URL:?Set a Redis URL for gateway coordination}
       SBGW_E2B_API_KEY: ${E2B_API_KEY:?Set E2B_API_KEY}
@@ -58,7 +59,7 @@ services:
     environment:
       CONFIG_PATH: /etc/grasp/grasp.yaml
       GRASP_BOOTSTRAP_ADDR: 127.0.0.1:8092
-      GRASP_RUNNER_SECRET: ${GRASP_RUNNER_SECRET:?Set a strong Runner secret}
+      GRASP_GATEWAY_SECRET: ${GRASP_GATEWAY_SECRET:?Set a strong Gateway secret}
       GRASP_PORT: ${GRASP_PORT:-8080}
       GRASP_TRUSTED_PROXIES: ${GRASP_TRUSTED_PROXIES:-}
       GRASP_SANDBOX_SSH_KEY_PATH: /run/grasp-keys/sandbox

@@ -297,9 +297,9 @@ func TestColdEarlierDeploymentRejectsChangedSecret(t *testing.T) {
 				secret.ResourceVersion = "5"
 			case "binding":
 				// Even a valid new key cannot authenticate the old operation.
-				secret.StringData["GRASP_RUNTIME_KEY"] = second.Env["GRASP_RUNTIME_KEY"]
+				secret.StringData["GRASP_RUNNER_KEY"] = second.Env["GRASP_RUNNER_KEY"]
 			case "servers":
-				secret.StringData["GRASP_RUNTIME_SERVERS"] = "https://wrong.invalid"
+				secret.StringData["GRASP_RUNNER_GATEWAY"] = "https://wrong.invalid"
 			}
 			if _, err := secrets.Update(ctx, secret, metav1.UpdateOptions{}); err != nil {
 				t.Fatal(err)

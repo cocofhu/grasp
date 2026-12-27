@@ -15,7 +15,7 @@ import (
 const inventoryPath = "/api/v1/sandboxes"
 
 // Inventory distinguishes a missing guest from an unobserved pool. A start
-// reservation does not have a pool-qualified ID until a Runner acknowledges it.
+// reservation does not have a pool-qualified ID until a Gateway acknowledges it.
 type Inventory struct {
 	Guests      []GWSandbox
 	observed    map[string]bool
@@ -25,7 +25,7 @@ type Inventory struct {
 func (i Inventory) Err() error {
 	var failures []error
 	for pool, err := range i.unavailable {
-		failures = append(failures, fmt.Errorf("runner %q inventory: %w", pool, err))
+		failures = append(failures, fmt.Errorf("gateway %q inventory: %w", pool, err))
 	}
 	return errors.Join(failures...)
 }
@@ -91,36 +91,45 @@ func (g *GatewayClient) inventory(ctx context.Context, path string) Inventory {
 }
 
 func (g *GatewayClient) poolInventory(ctx context.Context, path string) ([]GWSandbox, error) {
+	rows, err := g.readInventory(ctx, path)
+	if errors.Is(err, errObservationChanged) {
+		return g.readInventory(ctx, path)
+	}
+	return rows, err
+}
+
+func (sb *GWSandbox) listenerBinding() string {
+	if sb.Status == sandboxstate.SandboxGatewayStopped {
+		return ""
+	}
+	return sb.RuntimeBinding
+}
+
+func (g *GatewayClient) readInventory(ctx context.Context, path string) ([]GWSandbox, error) {
 	var out struct {
 		Sandboxes []GWSandbox `json:"sandboxes"`
 	}
-	var candidates []*gatewayListener
-	if path == inventoryPath && g.bridge != nil {
-		candidates = g.bridge.offline()
-	}
+	order := g.bridge.begin()
 	if err := g.requestControl(ctx, http.MethodGet, path, nil, &out); err != nil {
 		return nil, err
 	}
 	if out.Sandboxes == nil {
-		return nil, errors.New("missing Runner inventory")
+		return nil, errors.New("missing Gateway inventory")
 	}
 	current := make(map[string]string, len(out.Sandboxes))
 	for j := range out.Sandboxes {
 		sb := &out.Sandboxes[j]
 		native := sb.ID
 		if _, ok := current[native]; ok || sb.Labels[gatewayBindingLabel] != g.id {
-			return nil, errors.New("invalid Runner inventory binding")
+			return nil, errors.New("invalid Gateway inventory binding")
 		}
 		if err := g.describe(sb); err != nil {
 			return nil, err
 		}
-		current[native] = sb.RuntimeBinding
-		if sb.Status == sandboxstate.SandboxGatewayStopped {
-			current[native] = ""
-		}
+		current[native] = sb.listenerBinding()
 	}
-	if len(candidates) > 0 {
-		g.bridge.retireMissing(candidates, current)
+	if g.bridge != nil && path == inventoryPath && !g.bridge.observeList(order, current) {
+		return nil, errObservationChanged
 	}
 	return out.Sandboxes, nil
 }

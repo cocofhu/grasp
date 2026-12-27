@@ -27,8 +27,8 @@ func TestInterruptedCreateProbesOfflineRuntime(t *testing.T) {
 	defer offline.Close()
 	key := rand.Text() + rand.Text()
 	g, err := gateway.NewConfiguredGatewayClient(settings.SandboxConfig{
-		Runners:       []settings.RunnerConfig{{ID: "offline", ControlURL: offline.URL, APIKey: rand.Text() + rand.Text()}, {ID: "p", ControlURL: "http://" + peer.Listener.Addr().String(), APIKey: key}},
-		DefaultRunner: "offline",
+		Pools:       []settings.PoolConfig{{ID: "offline", ControlURL: offline.URL, APIKey: rand.Text() + rand.Text()}, {ID: "p", ControlURL: "http://" + peer.Listener.Addr().String(), APIKey: key}},
+		DefaultPool: "offline",
 	})
 	if err != nil {
 		t.Fatal(err)

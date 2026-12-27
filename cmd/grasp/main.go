@@ -41,7 +41,7 @@ const (
 
 func main() {
 	logging.Setup()
-	// A signal during runner discovery must interrupt the wait before any
+	// A signal during gateway discovery must interrupt the wait before any
 	// reconciliation starts. Later signals take the normal drain path.
 	process, stopSignals := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
 	defer stopSignals()
@@ -79,7 +79,7 @@ func main() {
 }
 
 // initialize prepares the same installation as server startup without
-// exposing listeners or requiring the runner to be online.
+// exposing listeners or requiring the gateway to be online.
 func initialize(ctx context.Context, cfg *config.Config) (string, error) {
 	core, release, err := assemble(ctx, cfg)
 	if err != nil {
@@ -120,18 +120,18 @@ func runServer(process context.Context, cfg *config.Config, cfgPath string) (res
 	defer gatewayTimers.Stop()
 	port := strconv.Itoa(cfg.Server.Port)
 	node := serverNode{gateway: sbxGateway, services: services}
-	srv, err := serveMachineLinks(cfg, sbxGateway, &node.app, port, stop)
+	srv, err := servePublic(&node.app, port, stop)
 	if err != nil {
 		return err
 	}
 	defer func() { _ = srv.Close() }()
 	err = waitSandboxGatewayReady(process, cfg, sbxGateway)
 	if process.Err() != nil {
-		log.Info().Msg("shutdown during runner discovery")
+		log.Info().Msg("shutdown during gateway discovery")
 		return serverCause(process)
 	}
 	if err != nil {
-		return fmt.Errorf("runner unavailable before startup reconciliation: %w", err)
+		return fmt.Errorf("gateway unavailable before startup reconciliation: %w", err)
 	}
 	go logSandboxGatewayEnvironment(process, sbxGateway)
 
@@ -258,17 +258,18 @@ func configureKeySource(cfg *config.Config) {
 	crypto.SetKeySource(func() string { return key })
 }
 
-func serveMachineLinks(cfg *config.Config, sbxGateway *gateway.GatewayClient, app *atomic.Pointer[http.Handler], port string, stop context.CancelCauseFunc) (*http.Server, error) {
-	srv := &http.Server{Handler: sbxGateway.WithMachineLinks(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+func publicHandler(app *atomic.Pointer[http.Handler]) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 		if h := app.Load(); h != nil {
 			(*h).ServeHTTP(w, req)
 			return
 		}
 		http.Error(w, "starting", http.StatusServiceUnavailable)
-	}))}
-	if err := sbxGateway.ServeMachineTLS(srv, cfg.Server.LinkTLSAddr, cfg.Server.LinkTLSDir); err != nil {
-		return nil, fmt.Errorf("start machine link HTTPS: %w", err)
-	}
+	})
+}
+
+func servePublic(app *atomic.Pointer[http.Handler], port string, stop context.CancelCauseFunc) (*http.Server, error) {
+	srv := &http.Server{Handler: publicHandler(app)}
 	ln, err := net.Listen("tcp", ":"+port)
 	if err != nil {
 		_ = srv.Close()

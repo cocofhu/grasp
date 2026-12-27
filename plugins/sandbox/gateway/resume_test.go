@@ -27,7 +27,7 @@ func TestProbeStatusPreservesObservationFailures(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(tc.code); _, _ = w.Write([]byte(tc.body)) }))
 			defer srv.Close()
-			mgr := NewManager(fixtureRunnerClient(srv.URL, ""), ManagerOptions{InstallationID: testInstallationID})
+			mgr := NewManager(fixturePoolClient(srv.URL, ""), ManagerOptions{InstallationID: testInstallationID})
 			if status, err := mgr.ProbeStatus(context.Background(), localID("resident")); err == nil || status == "not_found" {
 				t.Fatalf("observation failure became resource absence: %q %v", status, err)
 			}
@@ -44,7 +44,7 @@ func TestStatusReportsObservationFailureAsUnknown(t *testing.T) {
 		want string
 	}{{503, "unknown"}, {404, "not_found"}} {
 		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(tc.code) }))
-		mgr := NewManager(fixtureRunnerClient(srv.URL, ""), ManagerOptions{InstallationID: testInstallationID})
+		mgr := NewManager(fixturePoolClient(srv.URL, ""), ManagerOptions{InstallationID: testInstallationID})
 		if got := mgr.Status(context.Background(), localID("resident")); got != tc.want {
 			t.Errorf("HTTP %d: Status = %q, want %q", tc.code, got, tc.want)
 		}
@@ -89,7 +89,7 @@ func checkContainerResume(t *testing.T, fail bool) {
 	defer srv.Close()
 	path := filepath.Join(t.TempDir(), "rt.tgz")
 	data := writeRuntime(t, path, testVersion('a'), 2)
-	mgr := NewManager(fixtureRunnerClient(srv.URL, ""), ManagerOptions{InstallationID: testInstallationID, Runtime: NewRuntimeBundle(path), InjectStore: store, CreateTimeout: time.Second})
+	mgr := NewManager(fixturePoolClient(srv.URL, ""), ManagerOptions{InstallationID: testInstallationID, Runtime: NewRuntimeBundle(path), InjectStore: store, CreateTimeout: time.Second})
 	sb, err := mgr.Resume(context.Background(), localID("original-id"))
 	if (err != nil) != fail {
 		t.Fatalf("resume=%+v %v", sb, err)

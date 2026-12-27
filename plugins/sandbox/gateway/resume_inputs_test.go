@@ -28,7 +28,7 @@ func TestResumeRechecksOwnerAfterPreparingInputs(t *testing.T) {
 	runtimePath := filepath.Join(t.TempDir(), "runtime.tgz")
 	writeRuntime(t, runtimePath, testVersion('b'), 2)
 	store := testBundles(t, localID("saved"))
-	mgr := NewManager(fixtureRunnerClient(srv.URL, ""), ManagerOptions{InstallationID: testInstallationID, InjectStore: store, Runtime: NewRuntimeBundle(runtimePath)})
+	mgr := NewManager(fixturePoolClient(srv.URL, ""), ManagerOptions{InstallationID: testInstallationID, InjectStore: store, Runtime: NewRuntimeBundle(runtimePath)})
 	lost := errors.New("lease lost")
 	check := func(context.Context) error {
 		var row sandboxschema.Sandbox
@@ -91,7 +91,7 @@ func TestColdResumeRebuildsConfigurationGitAndRuntimeInputs(t *testing.T) {
 		_ = json.NewEncoder(w).Encode(GWSandbox{ID: "retained", Status: "running", WorkspaceDir: "/original/workspace", EnvKeys: []string{"OLD_CUSTOM_KEY", "CURSOR_API_KEY", "SANDBOX_INJECT", "SSH_KEY", "WORKSPACE_DIR"}, Endpoints: map[string]string{"session": "127.0.0.1:8765"}})
 	}))
 	defer server.Close()
-	mgr := NewManager(fixtureRunnerClient(server.URL, ""), ManagerOptions{InstallationID: testInstallationID, WorkspaceDir: "/different/default", InjectStore: store, Runtime: NewRuntimeBundle(runtimePath), CreateTimeout: time.Second})
+	mgr := NewManager(fixturePoolClient(server.URL, ""), ManagerOptions{InstallationID: testInstallationID, WorkspaceDir: "/different/default", InjectStore: store, Runtime: NewRuntimeBundle(runtimePath), CreateTimeout: time.Second})
 	sb, err := mgr.ResumePrepared(context.Background(), localID("retained"), coldResumeSpec(t))
 	if err != nil || started != 1 || sb.WorkspaceDir != "/original/workspace" || sb.ConfigRoot != "/root/.codex" {
 		t.Fatalf("restored=%+v starts=%d err=%v", sb, started, err)
@@ -154,7 +154,7 @@ func TestColdResumeMissingInputsNeverStartsOrDiscardsSavedGuest(t *testing.T) {
 		_ = json.NewEncoder(w).Encode(GWSandbox{ID: "saved"})
 	}))
 	defer server.Close()
-	mgr := NewManager(fixtureRunnerClient(server.URL, ""), ManagerOptions{InstallationID: testInstallationID, InjectStore: testBundles(t, localID("saved"))})
+	mgr := NewManager(fixturePoolClient(server.URL, ""), ManagerOptions{InstallationID: testInstallationID, InjectStore: testBundles(t, localID("saved"))})
 	for _, home := range []string{"", filepath.Join(t.TempDir(), "missing")} {
 		if _, err := mgr.ResumePrepared(context.Background(), localID("saved"), Spec{ConfigHome: home}); err == nil {
 			t.Fatal("missing configuration was accepted")
@@ -173,7 +173,7 @@ func TestColdResumeRejectsMissingWorkspaceBeforeStart(t *testing.T) {
 		_ = json.NewEncoder(w).Encode(GWSandbox{ID: "retained", EnvKeys: []string{"WORKSPACE_DIR"}})
 	}))
 	defer server.Close()
-	mgr := NewManager(fixtureRunnerClient(server.URL, ""), ManagerOptions{InstallationID: testInstallationID, WorkspaceDir: "/different"})
+	mgr := NewManager(fixturePoolClient(server.URL, ""), ManagerOptions{InstallationID: testInstallationID, WorkspaceDir: "/different"})
 	_, err := mgr.ResumePrepared(t.Context(), localID("retained"), Spec{ConfigHome: t.TempDir(), WorkspaceDir: "/new"})
 	if err == nil || !strings.Contains(err.Error(), "saved workspace directory") {
 		t.Fatalf("missing saved path accepted or detected too late: %v", err)

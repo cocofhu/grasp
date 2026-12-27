@@ -1,5 +1,5 @@
-// Package link connects an allocated project Runtime to Grasp.
-// Only the Grasp side opens streams. An agent never binds an IP socket.
+// Package link connects a sandbox Runner to its pool Gateway.
+// Only the Gateway opens streams. A Runner never binds an IP socket.
 package link
 
 import (
@@ -14,8 +14,8 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/coder/websocket"
@@ -23,10 +23,11 @@ import (
 )
 
 const (
-	RuntimePath    = "/_grasp/runtime"
-	PoolHeader     = "Grasp-Pool"
-	InstanceHeader = "Grasp-Instance"
-	protocol       = "grasp-stream"
+	RegistrationPath = "/runner"
+	GenerationHeader = "Grasp-Generation"
+	PoolHeader       = "Grasp-Pool"
+	InstanceHeader   = "Grasp-Instance"
+	protocol         = "grasp-stream"
 )
 
 var ErrOffline = errors.New("Grasp peer is offline")
@@ -45,92 +46,65 @@ func config() *yamux.Config {
 	return cfg
 }
 
-// Agent supplies a single identity to all configured Server replicas.
-// The caller must not allow sandbox input to select a Server.
+// Agent holds the identity for one launch in one pool.
 type Agent struct {
 	// RootCA is an optional base64-encoded PEM trust bundle for private installations.
-	RootCA   string
-	client   *http.Client
-	Pool     string
-	Instance string
-	Key      string
+	RootCA     string
+	client     *http.Client
+	Pool       string
+	Instance   string
+	Generation string
+	Key        string
 }
 
-// RuntimeEndpoint validates a Server origin before the Gateway provisions
-// a guest. Only loopback development can use an unencrypted connection.
-func RuntimeEndpoint(origin string) (string, error) {
-	u, err := url.Parse(origin)
-	if err != nil || u.Hostname() == "" || u.User != nil || u.RawQuery != "" || u.ForceQuery || u.Fragment != "" || u.Opaque != "" || strings.ContainsAny(origin, "#") || u.Path != "" && u.Path != "/" {
-		return "", errors.New("expected a Grasp Server origin")
+// ValidateGateway requires one fixed WSS path without credentials or redirects.
+func ValidateGateway(endpoint string) error {
+	u, err := url.Parse(endpoint)
+	if err != nil || u.Scheme != "wss" || u.Hostname() == "" || u.User != nil ||
+		endpoint != "wss://"+u.Host+RegistrationPath || strings.ContainsAny(u.Host, ",*%") || strings.HasSuffix(u.Host, ":") {
+		return errors.New("expected wss://<pool-gateway>/runner")
 	}
-	switch {
-	case u.Scheme == "https":
-		u.Scheme = "wss"
-	case u.Scheme == "http" && net.ParseIP(u.Hostname()).IsLoopback():
-		u.Scheme = "ws"
-	default:
-		return "", errors.New("Grasp links require HTTPS outside loopback")
+	if u.Port() != "" {
+		if port, err := strconv.ParseUint(u.Port(), 10, 16); err != nil || port == 0 {
+			return errors.New("invalid Gateway port")
+		}
 	}
-	u.Path = RuntimePath
-	return u.String(), nil
+	return nil
 }
 
-// Endpoint requires a Runtime identity before opening a connection.
-func (a Agent) Endpoint(origin string) (string, error) {
-	if a.Key == "" || a.Pool == "" || a.Instance == "" || strings.ContainsAny(a.Pool+a.Instance+a.Key, "\r\n\t ") {
-		return "", errors.New("invalid Grasp link identity")
+// Run maintains a single outbound registration. A disconnect never replays work.
+func (a Agent) Run(ctx context.Context, endpoint string, serve func(context.Context, net.Listener), report func(error)) error {
+	if a.Binding() == "" || strings.ContainsAny(a.Pool+a.Instance+a.Key+a.Generation, "\r\n\t ") {
+		return errors.New("invalid Runner identity")
 	}
-	return RuntimeEndpoint(origin)
-}
-
-// Run serves a separate outbound connection to each replica. Disconnected
-// replicas back off independently. No request or stream is replayed here.
-func (a Agent) Run(ctx context.Context, origins []string, serve func(context.Context, net.Listener), report func(error)) error {
-	if len(origins) == 0 {
-		return errors.New("no Grasp Server configured")
+	if err := ValidateGateway(endpoint); err != nil {
+		return err
 	}
 	client, err := a.httpClient()
 	if err != nil {
 		return err
 	}
 	a.client = client
-	endpoints := map[string]bool{}
-	for _, origin := range origins {
-		endpoint, err := a.Endpoint(strings.TrimSpace(origin))
-		if err != nil {
-			return err
+	delay := 250 * time.Millisecond
+	for ctx.Err() == nil {
+		start := time.Now()
+		err := a.connect(ctx, endpoint, serve)
+		if ctx.Err() != nil {
+			break
 		}
-		if endpoints[endpoint] {
-			return errors.New("duplicate Grasp Server origin")
+		if report != nil {
+			report(err)
 		}
-		endpoints[endpoint] = true
+		if time.Since(start) > time.Minute {
+			delay = 250 * time.Millisecond
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(delay/2 + rand.N(delay/2)):
+		}
+		delay = min(delay*2, 15*time.Second)
 	}
-	var wg sync.WaitGroup
-	for endpoint := range endpoints {
-		wg.Go(func() {
-			delay := 250 * time.Millisecond
-			for ctx.Err() == nil {
-				start := time.Now()
-				err := a.connect(ctx, endpoint, serve)
-				if ctx.Err() != nil {
-					return
-				}
-				if report != nil {
-					report(err)
-				}
-				if time.Since(start) > time.Minute {
-					delay = 250 * time.Millisecond
-				}
-				select {
-				case <-ctx.Done():
-					return
-				case <-time.After(delay/2 + rand.N(delay/2)):
-				}
-				delay = min(delay*2, 15*time.Second)
-			}
-		})
-	}
-	wg.Wait()
 	return ctx.Err()
 }
 
@@ -138,6 +112,7 @@ func (a Agent) connect(ctx context.Context, endpoint string, serve func(context.
 	headers := http.Header{}
 	headers.Set(PoolHeader, a.Pool)
 	headers.Set(InstanceHeader, a.Instance)
+	headers.Set(GenerationHeader, a.Generation)
 	headers.Set("Authorization", "Bearer "+a.Key)
 	dialCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	c, res, err := websocket.Dial(dialCtx, endpoint, &websocket.DialOptions{

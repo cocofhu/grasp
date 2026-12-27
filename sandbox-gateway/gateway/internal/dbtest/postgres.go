@@ -15,7 +15,7 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// Postgres creates a private test schema and sets the Runner DSN for this test.
+// Postgres creates a private test schema and sets the Gateway DSN for this test.
 func Postgres(t *testing.T) (config.DBConfig, *pgx.Conn) {
 	t.Helper()
 	dsn := os.Getenv("TEST_POSTGRES_DSN")

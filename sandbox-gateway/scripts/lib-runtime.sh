@@ -31,8 +31,8 @@ start_runtime_server() {
     RUNTIME_HOST_PORT="$(runtime_free_port)"
     RUNTIME_HOST_KEY="$(openssl rand -hex 32)"
     bash "$_lib_runtime_repo/scripts/runner-tls.sh" "$RUNTIME_HOST_DIR" 2>/dev/null
-    (cd "$_lib_runtime_repo/sandbox-gateway/link" && go build -o "$RUNTIME_HOST_DIR/host" ./testdata/runtimehost)
-    GRASP_RUNTIME_KEY="$RUNTIME_HOST_KEY" "$RUNTIME_HOST_DIR/host" "$RUNTIME_HOST_DIR" "$RUNTIME_HOST_PORT" &
+    (cd "$_lib_runtime_repo/sandbox-gateway/link" && go build -o "$RUNTIME_HOST_DIR/host" ./testdata/poolhost)
+    GRASP_RUNNER_KEY="$RUNTIME_HOST_KEY" "$RUNTIME_HOST_DIR/host" "$RUNTIME_HOST_DIR" "$RUNTIME_HOST_PORT" &
     RUNTIME_SERVER_PIDS+=("$!")
     for i in $(seq 1 100); do
       [[ -s "$RUNTIME_HOST_DIR/ide" && -s "$RUNTIME_HOST_DIR/session" ]] && break
@@ -40,10 +40,10 @@ start_runtime_server() {
     done
   fi
   RUNTIME_DOCKER_ARGS=(
-    -e GRASP_RUNNER_ID=ci -e GRASP_RUNTIME_INSTANCE=ci-guest
-    -e "GRASP_RUNTIME_SERVERS=https://host.docker.internal:$RUNTIME_HOST_PORT"
-    -e "GRASP_RUNTIME_KEY=$RUNTIME_HOST_KEY"
-    -e "GRASP_RUNTIME_CA=$(base64 -w0 "$RUNTIME_HOST_DIR/tls.crt")"
+    -e GRASP_RUNNER_GENERATION=ci -e GRASP_RUNNER_POOL=ci -e GRASP_RUNNER_INSTANCE=ci-guest
+    -e "GRASP_RUNNER_GATEWAY=wss://host.docker.internal:$RUNTIME_HOST_PORT/runner"
+    -e "GRASP_RUNNER_KEY=$RUNTIME_HOST_KEY"
+    -e "GRASP_RUNNER_CA=$(base64 -w0 "$RUNTIME_HOST_DIR/tls.crt")"
     --add-host host.docker.internal:host-gateway
     -e "GRASP_RUNTIME_URL=http://host.docker.internal:${port}$(bash "$_lib_runtime_here/runtime-server.sh" "$bundle" --path "$RUNTIME_TOKEN")"
     -e "SANDBOX_INJECT_HEADERS=Authorization: Bearer ${RUNTIME_TOKEN}"

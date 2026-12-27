@@ -34,7 +34,7 @@ func newInlineGW(t *testing.T) (*GatewayClient, *inlineGW) {
 	fg := &inlineGW{recs: map[string]map[string]any{}}
 	srv := httptest.NewServer(http.HandlerFunc(fg.handle))
 	t.Cleanup(srv.Close)
-	return fixtureRunnerClient(srv.URL, ""), fg
+	return fixturePoolClient(srv.URL, ""), fg
 }
 
 func (fg *inlineGW) endpoints() map[string]string {
@@ -150,7 +150,7 @@ func TestProjectCreateReturnsRejectedIDWithoutDeletingIt(t *testing.T) {
 		fg.handle(w, r)
 	}))
 	defer srv.Close()
-	mgr := NewManager(fixtureRunnerClient(srv.URL, ""), ManagerOptions{InstallationID: testInstallationID, WorkspaceDir: "/root/workspace", CreateTimeout: time.Second})
+	mgr := NewManager(fixturePoolClient(srv.URL, ""), ManagerOptions{InstallationID: testInstallationID, WorkspaceDir: "/root/workspace", CreateTimeout: time.Second})
 	spec := Spec{Name: "startup", Env: map[string]string{BridgePasswordEnv: testBridgePassword}}
 	_, err := mgr.Create(t.Context(), spec.ForProject())
 	var failed *UnreadyProject

@@ -84,7 +84,7 @@
 
 ### 5) 端到端示例
 
-在 Grasp 中配置助手和对应的模型连接。将助手加入项目会话后，Runner 创建环境，Runtime 连接 Grasp 并按会话启动助手。
+在 Grasp 中配置助手和对应的模型连接。将助手加入项目会话后，Gateway 创建环境，Runner 连接本池 Gateway 并按会话启动助手。
 
 > **token 用量**：会话若上报用量，`prompt_done` / `connected` 帧会按模型带上累计量；不上报的 provider
 > 直接省略该字段（帧结构不变，`capabilities.session.tokenUsage=false`）。无需上游额外配置。

@@ -16,6 +16,7 @@ import (
 	"sandbox-gateway/internal/models"
 	"sandbox-gateway/internal/store"
 
+	"github.com/cocofhu/grasp/link"
 	"github.com/google/uuid"
 	"github.com/rs/zerolog/log"
 )
@@ -48,7 +49,7 @@ type provisioningAttempt struct {
 	// A tracked initial create is active before its first durable write
 	// target exists. Stop reporting it as pending before readiness probes.
 	dispatchingCreate atomic.Bool
-	// Only interrupted Runner creates can complete from a status probe.
+	// Only interrupted Gateway creates can complete from a status probe.
 	recovery *models.Sandbox
 }
 
@@ -108,6 +109,7 @@ func (s *SandboxService) dispatchReplacement(ctx context.Context, sb *models.San
 		if err := ctx.Err(); err != nil {
 			return err
 		}
+		s.retireRunner(sb)
 		*sb = next
 		sent = true
 		return nil
@@ -512,13 +514,23 @@ func (s *SandboxService) StartPrepared(ctx context.Context, id string, opts driv
 	if spec.CreateID != "" {
 		return errUnconfirmedCreate
 	}
-	if sb.Status == models.StatusRunning && spec.Bootstrap != "" {
-		st, err := s.drv.Status(ctx, id)
-		if err != nil || st == driver.StatusRunning {
-			return err
-		}
+	// A retained process can temporarily lose readiness without restarting.
+	// Keep its launch intact until the driver confirms that it has stopped.
+	state, err := s.retainedInFlight(ctx, sb, spec)
+	if err != nil {
+		return err
 	}
-	if err := s.prepareRetained(ctx, sb, spec, opts); err != nil {
+	if state == driver.StatusRunning && sb.Status == models.StatusRunning {
+		return nil
+	}
+	observeOnly := state == driver.StatusPending || state == driver.StatusRunning
+	switch {
+	case state == driver.StatusPending && sb.Status == models.StatusRunning:
+		err = saveLaunch(sb, savedSpec{Spec: spec, ReadinessBinding: binding(spec.Env)})
+	case !observeOnly:
+		err = s.prepareRetained(ctx, sb, spec, opts)
+	}
+	if err != nil {
 		return err
 	}
 	// Publish the ticket and runnable phase together before the provider
@@ -529,23 +541,120 @@ func (s *SandboxService) StartPrepared(ctx context.Context, id string, opts driv
 		s.finishProvisioning(id, attempt)
 		return err
 	}
-	if err := s.drv.Start(ctx, id); err != nil {
-		s.reconcileRetained(guard.Lifetime, attempt, sb)
-		return err
+	if !observeOnly {
+		if err := s.drv.Start(ctx, id); err != nil {
+			s.reconcileRetained(guard.Lifetime, attempt, sb)
+			return err
+		}
 	}
 	handed = true
 	s.handoff(guard, id, attempt, func(life context.Context) {
-		current, err := s.store.Get(life, id)
-		if err != nil {
-			s.deferProbe(id)
-			return
-		}
-		if current.Status != models.StatusCreating {
-			return
-		}
-		s.finalize(life, id)
+		s.finalizeRetained(life, id)
 	})
 	return nil
+}
+
+func (s *SandboxService) finalizeRetained(life context.Context, id string) {
+	current, err := s.store.Get(life, id)
+	if err != nil {
+		s.deferProbe(id)
+		return
+	}
+	if current.Status != models.StatusCreating {
+		return
+	}
+	if expected := readinessBinding(current); expected != "" {
+		s.waitForReadiness(life, current, expected)
+		return
+	}
+	s.finalize(life, id)
+}
+
+// This wait is bounded like provisioning, but its deadline only ends the
+// observation. Status and reconciliation can check the same launch later.
+func (s *SandboxService) waitForReadiness(life context.Context, sb *models.Sandbox, expected string) {
+	ctx, cancel := context.WithTimeout(life, s.cfg.FinalizeTimeout)
+	defer cancel()
+	for {
+		st, err := s.checkReadiness(ctx, sb, expected)
+		if err == nil && st != driver.StatusPending {
+			return
+		}
+		select {
+		case <-ctx.Done():
+			s.deferProbe(sb.ID)
+			return
+		case <-time.After(500 * time.Millisecond):
+		}
+	}
+}
+
+func readinessBinding(sb *models.Sandbox) string {
+	if sb.Status != models.StatusCreating || sb.WorkloadReleased || sb.Error != "" {
+		return ""
+	}
+	var intent savedSpec
+	if json.Unmarshal([]byte(sb.SpecJSON), &intent) != nil || intent.Preparing != nil ||
+		intent.CreateID != "" || intent.ReinstallID != "" {
+		return ""
+	}
+	return intent.ReadinessBinding
+}
+
+// The lifecycle guard serializes observations. The versioned save clears
+// the private marker only if this exact launch still owns the row.
+func (s *SandboxService) checkReadiness(ctx context.Context, sb *models.Sandbox, expected string) (driver.Status, error) {
+	spec, err := s.specForStart(sb)
+	if err != nil {
+		return "", err
+	}
+	if binding(spec.Env) != expected {
+		return "", errInvalidSpec
+	}
+	if err := s.verifyTarget(ctx); err != nil {
+		return "", err
+	}
+	st, err := s.drv.Status(ctx, sb.ID)
+	if err != nil || st == driver.StatusPending {
+		return st, err
+	}
+	next := *sb
+	switch st {
+	case driver.StatusRunning:
+		next.Status = models.StatusRunning
+	case driver.StatusStopped:
+		next.Status, next.Error = models.StatusError, "runtime workload stopped"
+	case driver.StatusNotFound:
+		next.Status, next.Error = models.StatusError, "resource not found"
+	default:
+		next.Status, next.Error = models.StatusError, "runtime workload failed"
+	}
+	if err := saveSpec(&next, spec); err != nil {
+		return "", err
+	}
+	return st, s.store.Save(ctx, &next)
+}
+
+// Snapshot drivers resume the same process. Drivers that refresh startup
+// inputs must first distinguish a new boot from an existing workload.
+func (s *SandboxService) retainedInFlight(ctx context.Context, sb *models.Sandbox, spec driver.Spec) (driver.Status, error) {
+	_, prepares := s.drv.(driver.StartPreparer)
+	if spec.Bootstrap == "" || (!prepares && sb.Status != models.StatusRunning) {
+		return "", nil
+	}
+	state, err := s.drv.Status(ctx, sb.ID)
+	if err != nil {
+		return "", err
+	}
+	if !prepares && state != driver.StatusRunning {
+		return "", nil
+	}
+	switch state {
+	case driver.StatusRunning, driver.StatusPending, driver.StatusStopped:
+		return state, nil
+	default:
+		return "", fmt.Errorf("cannot confirm retained workload state: %s", state)
+	}
 }
 
 // A lost provider reply is not proof that Start failed. Use the same
@@ -581,7 +690,7 @@ func (s *SandboxService) prepareRetained(ctx context.Context, sb *models.Sandbox
 		if err := s.issueBoot(&spec, opts.Bootstrap, false); err != nil {
 			return err
 		}
-		repair := driver.StartOptions{BootstrapScript: opts.BootstrapScript, RuntimeURL: spec.Env["GRASP_RUNTIME_URL"], RuntimeHeaders: spec.Env["SANDBOX_INJECT_HEADERS"]}
+		repair := driver.StartOptions{RunnerGeneration: spec.Env[link.GenerationEnv], BootstrapScript: opts.BootstrapScript, RuntimeURL: spec.Env["GRASP_RUNTIME_URL"], RuntimeHeaders: spec.Env["SANDBOX_INJECT_HEADERS"]}
 		if err := p.PrepareStart(ctx, sb.ID, repair); err != nil {
 			return err
 		}
@@ -931,6 +1040,7 @@ func (s *SandboxService) stop(ctx context.Context, id string, keep int, ticket s
 	if err := s.store.Save(ctx, sb); err != nil {
 		return err
 	}
+	s.retireRunner(sb)
 	if pauser, ok := s.drv.(driver.SnapshotPauser); ok {
 		err = pauser.PauseSnapshot(ctx, id, keep)
 	} else {
@@ -1079,6 +1189,7 @@ func (s *SandboxService) destroy(ctx context.Context, id string, retry bool) err
 			return err
 		}
 	}
+	s.retireRunner(sb)
 	parent := guard.Lifetime
 	if retry {
 		parent = ctx

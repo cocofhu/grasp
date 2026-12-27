@@ -100,7 +100,7 @@ func TestColdRepairAfterFailedRollout(t *testing.T) {
 					if e != nil {
 						t.Fatal(e)
 					}
-					sec.StringData["GRASP_RUNTIME_KEY"] = "wrong"
+					sec.StringData["GRASP_RUNNER_KEY"] = "wrong"
 					if _, e = secrets.Update(ctx, sec, metav1.UpdateOptions{}); e != nil {
 						t.Fatal(e)
 					}

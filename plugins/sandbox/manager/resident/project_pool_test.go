@@ -6,6 +6,7 @@ import (
 	"crypto/rand"
 	"crypto/tls"
 	"crypto/x509"
+	"encoding/base64"
 	"encoding/json"
 	"encoding/pem"
 	"math/big"
@@ -29,8 +30,10 @@ import (
 )
 
 type projectPool struct {
-	cfg      settings.RunnerConfig
+	cfg      settings.PoolConfig
 	guest    link.Agent
+	endpoint string
+	registry link.Registry
 	created  chan string
 	mu       sync.Mutex
 	requests []string
@@ -66,8 +69,8 @@ func newProjectPool(t *testing.T, id, driver string) *projectPool {
 	}
 	secret := rand.Text() + rand.Text()
 	p := &projectPool{
-		cfg:     settings.RunnerConfig{ID: id, CAFile: ca, APIKeyEnv: "TEST_POOL_" + id, Profile: id + "-profile"},
-		guest:   link.Agent{Pool: id, Instance: "same", Key: link.Issue(secret, id, "same")},
+		cfg:     settings.PoolConfig{ID: id, CAFile: ca, APIKeyEnv: "TEST_POOL_" + id, Profile: id + "-profile"},
+		guest:   link.Agent{Generation: "current", Pool: id, Instance: "same", Key: link.Issue(secret, id, "same")},
 		created: make(chan string, 2),
 	}
 	t.Setenv(p.cfg.APIKeyEnv, secret)
@@ -81,7 +84,7 @@ func newProjectPool(t *testing.T, id, driver string) *projectPool {
 			w.WriteHeader(http.StatusUnauthorized)
 			return
 		}
-		sb := gateway.GWSandbox{ID: "same", Status: "running", RuntimeBinding: p.guest.Binding(), Labels: map[string]string{"grasp.gateway.id": id},
+		sb := gateway.GWSandbox{RunnerOnline: p.registry.Connected(p.guest.Binding()), ID: "same", Status: "running", RuntimeBinding: p.guest.Binding(), Labels: map[string]string{"grasp.gateway.id": id},
 			Image: driver, WorkspaceDir: "/root/workspace", EnvKeys: []string{"GRASP_PROJECT_RUNTIME"}}
 		switch call {
 		case "GET /api/v1/capabilities":
@@ -112,6 +115,17 @@ func newProjectPool(t *testing.T, id, driver string) *projectPool {
 	server.StartTLS()
 	t.Cleanup(server.Close)
 	p.cfg.ControlURL = server.URL
+	registration := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get(link.PoolHeader) != id || r.Header.Get("Authorization") != "Bearer "+p.guest.Key {
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		p.registry.Serve(w, r, p.guest.Binding())
+	}))
+	t.Cleanup(registration.Close)
+	t.Cleanup(p.registry.Close)
+	p.endpoint = "wss" + registration.URL[5:] + link.RegistrationPath
+	p.guest.RootCA = base64.StdEncoding.EncodeToString(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: registration.Certificate().Raw}))
 	return p
 }
 
@@ -127,10 +141,8 @@ func projectPoolClient(t *testing.T, cfg settings.SandboxConfig) *gateway.Gatewa
 
 func TestAuthorizedProjectPools(t *testing.T) {
 	k8s, e2b := newProjectPool(t, "east", "kubernetes"), newProjectPool(t, "west", "e2b")
-	cfg := settings.SandboxConfig{DefaultRunner: k8s.cfg.ID, Runners: []settings.RunnerConfig{k8s.cfg, e2b.cfg}}
+	cfg := settings.SandboxConfig{DefaultPool: k8s.cfg.ID, Pools: []settings.PoolConfig{k8s.cfg, e2b.cfg}}
 	g := projectPoolClient(t, cfg)
-	public := httptest.NewServer(g.WithMachineLinks(http.NotFoundHandler()))
-	defer public.Close()
 	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
 	defer cancel()
 	db := newTestDB(t)
@@ -139,10 +151,10 @@ func TestAuthorizedProjectPools(t *testing.T) {
 		InjectStore: sandboxrecords.NewBundles(db, databasetest.S3Bucket(t)),
 	})
 	svc := New(sandboxtest.ResidentStores(db), mgr, nil, nil, Options{BridgeReady: bridgeAlwaysReady}, nil)
-	names := startPoolProjects(t, ctx, svc, public.URL, e2b, k8s)
+	names := startPoolProjects(t, ctx, svc, e2b, k8s)
 	checkProjectPoolBindings(t, ctx, mgr, names, k8s, e2b)
 
-	cfg.DefaultRunner = e2b.cfg.ID
+	cfg.DefaultPool = e2b.cfg.ID
 	next := projectPoolClient(t, cfg)
 	checkSwitchedDefault(t, ctx, next, names, k8s, e2b)
 
@@ -150,7 +162,7 @@ func TestAuthorizedProjectPools(t *testing.T) {
 	checkRejectedPoolRequests(t, ctx, svc, next, names[k8s])
 
 	// A valid certificate for the sibling is not trusted on either route.
-	cfg.Runners[0].CAFile, cfg.Runners[1].CAFile = cfg.Runners[1].CAFile, cfg.Runners[0].CAFile
+	cfg.Pools[0].CAFile, cfg.Pools[1].CAFile = cfg.Pools[1].CAFile, cfg.Pools[0].CAFile
 	wrong := projectPoolClient(t, cfg)
 	for _, p := range []*projectPool{k8s, e2b} {
 		if _, err := wrong.Get(ctx, names[p]); err == nil || strings.Contains(err.Error(), os.Getenv(p.cfg.APIKeyEnv)) {
@@ -162,7 +174,7 @@ func TestAuthorizedProjectPools(t *testing.T) {
 	}
 }
 
-func startPoolProjects(t *testing.T, ctx context.Context, svc *Service, publicURL string, pools ...*projectPool) map[*projectPool]string {
+func startPoolProjects(t *testing.T, ctx context.Context, svc *Service, pools ...*projectPool) map[*projectPool]string {
 	t.Helper()
 	settled := make(chan uint, len(pools))
 	svc.SetConversationSandboxRecoveredHook(func(id uint) { settled <- id })
@@ -187,7 +199,7 @@ func startPoolProjects(t *testing.T, ctx context.Context, svc *Service, publicUR
 	}
 	for p := range projects {
 		go func() {
-			_ = p.guest.Run(ctx, []string{publicURL}, func(life context.Context, _ net.Listener) { <-life.Done() }, nil)
+			_ = p.guest.Run(ctx, p.endpoint, func(life context.Context, _ net.Listener) { <-life.Done() }, nil)
 		}()
 	}
 	for range projects {

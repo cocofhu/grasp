@@ -29,7 +29,7 @@ func TestSandboxDurationBounds(t *testing.T) {
 }
 
 func TestRunnerPreviewOverridesAndValidation(t *testing.T) {
-	cfg := SandboxConfig{Runners: []RunnerConfig{{ID: "first", ControlURL: "https://first.test", APIKeyEnv: "TEST_FIRST"}, {ID: "second", ControlURL: "https://second.test", APIKeyEnv: "TEST_SECOND", PreviewExpose: &PreviewExposeConfig{Strategy: "none"}}}, DefaultRunner: "second"}
+	cfg := SandboxConfig{Pools: []PoolConfig{{ID: "first", ControlURL: "https://first.test", APIKeyEnv: "TEST_FIRST"}, {ID: "second", ControlURL: "https://second.test", APIKeyEnv: "TEST_SECOND", PreviewExpose: &PreviewExposeConfig{Strategy: "none"}}}, DefaultPool: "second"}
 	cfg.SetDefaults()
 	if err := cfg.Validate(); err != nil {
 		t.Fatal(err)

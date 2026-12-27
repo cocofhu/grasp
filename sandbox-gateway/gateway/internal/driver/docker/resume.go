@@ -49,7 +49,7 @@ func (d *Driver) PrepareStart(ctx context.Context, id string, opts driver.StartO
 	// Docker cannot change a stopped container's environment. Keep the fresh
 	// inputs inside its root-only bootstrap, never in docker's command arguments.
 	content := "#!/bin/bash\nexport GRASP_RUNTIME_URL=" + quote(opts.RuntimeURL) +
-		"\nexport SANDBOX_INJECT_HEADERS=" + quote(opts.RuntimeHeaders) +
+		"\nexport GRASP_RUNNER_GENERATION=" + quote(opts.RunnerGeneration) + "\nexport SANDBOX_INJECT_HEADERS=" + quote(opts.RuntimeHeaders) +
 		"\n" + strings.TrimPrefix(opts.BootstrapScript, "#!/bin/bash\n")
 	_, writeErr := file.WriteString(content)
 	closeErr := file.Close()

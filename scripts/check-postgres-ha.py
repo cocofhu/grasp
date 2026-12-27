@@ -83,7 +83,7 @@ def node_drill(work, primary, password):
     port = docker("port", primary, "5432/tcp").decode().rsplit(":", 1)[1]
     database = {"driver": "postgres", "max_open_conns": 8,
                 "dsn": f"postgres://postgres:{password}@127.0.0.1:{port}/grasp_nodes?sslmode=disable"}
-    runner_dsn = f"postgres://postgres:{password}@127.0.0.1:{port}/grasp_gateway?sslmode=disable"
+    gateway_dsn = f"postgres://postgres:{password}@127.0.0.1:{port}/grasp_gateway?sslmode=disable"
     master = base64.b64encode(secrets.token_bytes(32)).decode("ascii")
     key = secrets.token_hex(32)
     control = f"127.0.0.1:{free_port()}"
@@ -99,7 +99,7 @@ def node_drill(work, primary, password):
         configs.append(config)
         addresses.append(url)
     server = work / "grasp"
-    common = dict(SAFE_ENV, GRASP_RUNNER_SECRET=key)
+    common = dict(SAFE_ENV, GRASP_GATEWAY_SECRET=key)
     tenant = subprocess.run([server, "init", configs[0]], cwd=work, env=common,
                             capture_output=True, text=True, check=True, timeout=40).stdout.splitlines()[-1]
     if not tenant.isalnum():
@@ -107,9 +107,9 @@ def node_drill(work, primary, password):
     common["GRASP_TENANT_ID"] = tenant
     guest = f"127.0.0.1:{free_port()}"
     readers = [f"127.0.0.1:{free_port()}" for _ in configs]
-    runner_env = dict(SAFE_ENV, SBGW_BOOTSTRAP_ADDR=guest, SBGW_BOOTSTRAP_URL="http://" + guest,
-                      SBGW_BOOTSTRAP_SOURCE="http://" + readers[-1], SBGW_CONTROL_ADDR=control, GRASP_RUNNER_ID="local", GRASP_RUNNER_SERVERS=",".join(addresses),
-                      SBGW_DB_DRIVER="postgres", SBGW_DB_DSN=runner_dsn, SBGW_API_KEYS=key)
+    gateway_env = dict(SAFE_ENV, SBGW_BOOTSTRAP_ADDR=guest, SBGW_BOOTSTRAP_URL="http://" + guest,
+                      SBGW_BOOTSTRAP_SOURCE="http://" + readers[-1], SBGW_CONTROL_ADDR=control, SBGW_POOL_ID="local", SBGW_RUNNER_ADDR=f"127.0.0.1:{free_port()}", SBGW_RUNNER_URL="wss://pool.invalid/runner",
+                      SBGW_DB_DRIVER="postgres", SBGW_DB_DSN=gateway_dsn, SBGW_API_KEYS=key)
 
     def stop(proc):
         if proc.poll() is None:
@@ -128,7 +128,7 @@ def node_drill(work, primary, password):
             stack.callback(stop, proc)
             return proc
 
-        launch([work / "runner"], work, runner_env)
+        launch([work / "gateway"], work, gateway_env)
         servers = [launch([server, config], config.parent, dict(common, TMPDIR=str(config.parent), GRASP_BOOTSTRAP_ADDR=reader))
                    for config, reader in zip(configs, readers)]
         for url, proc in zip(addresses, servers):
@@ -143,7 +143,7 @@ def node_drill(work, primary, password):
             return addresses[1]
 
         exercise_api(addresses[0], code, ["artifact", "reference"], switch)
-        print("replicas=2 runner=1 redis=off after_kill=authenticated same_project=1", flush=True)
+        print("replicas=2 gateway=1 redis=off after_kill=authenticated same_project=1", flush=True)
 
 
 def drill(work, net, primary, replica):
@@ -181,7 +181,7 @@ def main():
         work = Path(folder)
         subprocess.run(["go", "test", "-c", "-o", work / "probe", "./cmd/grasp"], check=True)
         subprocess.run(["go", "build", "-o", work / "grasp", "./cmd/grasp"], check=True)
-        subprocess.run(["go", "build", "-o", work / "runner", "./cmd/server"],
+        subprocess.run(["go", "build", "-o", work / "gateway", "./cmd/server"],
                        cwd="sandbox-gateway/gateway", check=True)
         docker("network", "create", net)
         try:

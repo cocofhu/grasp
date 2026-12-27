@@ -23,7 +23,7 @@ func boundGateway(t *testing.T) (*Driver, *fake.Clientset, driver.Spec) {
 	if uid, err := d.Target().NamespaceIdentity.NamespaceUID(t.Context()); err != nil || uid != "first" {
 		t.Fatal(uid, err)
 	}
-	return d, cs, driver.Spec{ID: "guest", Image: "runtime", CreateID: "initial", WorkspaceDir: "/work", Env: map[string]string{link.RuntimeKeyEnv: "binding", link.RuntimeInstanceEnv: "guest", link.PoolEnv: "pool", link.RuntimeServersEnv: "https://server.test"}}
+	return d, cs, driver.Spec{ID: "guest", Image: "runtime", CreateID: "initial", WorkspaceDir: "/work", Env: map[string]string{link.RunnerKeyEnv: "binding", link.InstanceEnv: "guest", link.PoolEnv: "pool", link.GatewayEnv: "wss://pool.test/runner", link.GenerationEnv: "initial"}}
 }
 
 func TestCreateChecksIdentityAtEachStep(t *testing.T) {
@@ -143,7 +143,7 @@ func TestObserveInitialDeployment(t *testing.T) {
 		func(c *corev1.Container) { c.Name = "sidecar" },
 		func(c *corev1.Container) { c.EnvFrom[0].Prefix = "OTHER_" },
 		func(c *corev1.Container) {
-			c.Env = append(c.Env, corev1.EnvVar{Name: link.RuntimeInstanceEnv, Value: "other"})
+			c.Env = append(c.Env, corev1.EnvVar{Name: link.InstanceEnv, Value: "other"})
 		},
 	} {
 		bad := dep.DeepCopy()
@@ -173,7 +173,7 @@ func TestObserveInitialDeployment(t *testing.T) {
 	}
 	observe(false, false)
 	secret.Labels = d.selector(spec.ID)
-	secret.StringData[link.RuntimeInstanceEnv] = "wrong"
+	secret.StringData[link.InstanceEnv] = "wrong"
 	if _, err := secrets.Update(ctx, secret, metav1.UpdateOptions{}); err != nil {
 		t.Fatal(err)
 	}

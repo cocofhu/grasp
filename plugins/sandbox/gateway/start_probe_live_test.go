@@ -10,7 +10,7 @@ import (
 )
 
 func TestLiveStartWithPasswordsAndInject(t *testing.T) {
-	gw := liveRunner(t)
+	gw := liveGateway(t)
 	name := NewContainerName()
 	opts := liveOptions(t, name)
 	home := t.TempDir()

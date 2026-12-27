@@ -39,7 +39,7 @@ func archivedHTTP(t *testing.T) (*fake.Clientset, *service.SandboxService, *mode
 	_, _, _, st := testRouterWithStore(t, nil)
 	cs := fake.NewSimpleClientset(&corev1.Namespace{ObjectMeta: metav1.ObjectMeta{Name: "sandboxes", UID: "A"}})
 	d := k8sdriver.NewFromClient(cs, k8sdriver.Options{Namespace: "sandboxes", InstallationID: "first"})
-	pool := service.Pool{ID: "local", Secret: strings.Repeat("a", 40), Servers: "https://server.example", Target: d.Target()}
+	pool := service.Pool{ID: "local", Secret: strings.Repeat("a", 40), RunnerURL: "wss://pool.example/runner", Target: d.Target()}
 	if err := pool.ValidateStore(ctx, st); err != nil {
 		t.Fatal(err)
 	}

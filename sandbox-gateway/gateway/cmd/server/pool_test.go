@@ -44,29 +44,29 @@ func TestReadinessTracksPoolAndControlListener(t *testing.T) {
 	checkControlClosed(t, addr)
 }
 
-func TestRunnerConfig(t *testing.T) {
-	t.Setenv(link.PoolEnv, "east")
-	t.Setenv("GRASP_RUNNER_CA_FILE", "")
+func TestPoolConfig(t *testing.T) {
+	t.Setenv("SBGW_POOL_ID", "east")
+	t.Setenv("SBGW_RUNNER_CA_FILE", "")
 	cfg := config.Default()
-	t.Setenv(link.ServersEnv, "https://server.test")
-	if _, err := runnerConfig(cfg); err == nil {
+	t.Setenv("SBGW_RUNNER_URL", "wss://gateway.test/runner")
+	if _, err := poolConfig(cfg); err == nil {
 		t.Fatal("no key accepted")
 	}
 	key := rand.Text() + rand.Text()
 	for _, keys := range [][]string{{key, key}, {"short"}, {strings.Repeat(" ", 32)}, {key + "\n"}} {
 		cfg.Auth.APIKeys = keys
-		if _, err := runnerConfig(cfg); err == nil {
+		if _, err := poolConfig(cfg); err == nil {
 			t.Fatal("invalid pool key accepted")
 		}
 	}
 	cfg.Auth.APIKeys = []string{key}
-	if pool, err := runnerConfig(cfg); err != nil || pool.ID != "east" || pool.Secret != key {
+	if pool, err := poolConfig(cfg); err != nil || pool.ID != "east" || pool.Secret != key {
 		t.Fatal("missing pool identity", err)
 	}
 	for _, value := range []string{"http://server.test", "", "https://server.test,https://server.test/"} {
-		t.Setenv(link.ServersEnv, value)
-		if _, err := runnerConfig(cfg); err == nil {
-			t.Fatal("invalid Runtime origin list accepted", value)
+		t.Setenv("SBGW_RUNNER_URL", value)
+		if _, err := poolConfig(cfg); err == nil {
+			t.Fatal("invalid registration endpoint accepted", value)
 		}
 	}
 }
@@ -77,20 +77,21 @@ func TestRuntimeTrustIndependentOfControl(t *testing.T) {
 	}))
 	defer server.Close()
 	ca := filepath.Join(t.TempDir(), "ca.pem")
-	t.Setenv("GRASP_RUNNER_CA_FILE", ca)
-	t.Setenv(link.PoolEnv, "east")
-	t.Setenv(link.ServersEnv, server.URL)
+	t.Setenv("SBGW_RUNNER_CA_FILE", ca)
+	t.Setenv("SBGW_POOL_ID", "east")
+	endpoint := "wss" + server.URL[5:] + link.RegistrationPath
+	t.Setenv("SBGW_RUNNER_URL", endpoint)
 	cfg := config.Default()
 	cfg.Auth.APIKeys = []string{rand.Text() + rand.Text()}
-	if _, err := runnerConfig(cfg); err == nil {
+	if _, err := poolConfig(cfg); err == nil {
 		t.Fatal("accepted missing CA")
 	}
 	data := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: server.Certificate().Raw})
 	if err := os.WriteFile(ca, data, 0600); err != nil {
 		t.Fatal(err)
 	}
-	pool, err := runnerConfig(cfg)
-	if err != nil || pool.RootCA != base64.StdEncoding.EncodeToString(data) || pool.Servers != server.URL {
+	pool, err := poolConfig(cfg)
+	if err != nil || pool.RootCA != base64.StdEncoding.EncodeToString(data) || pool.RunnerURL != endpoint {
 		t.Fatal("lost Runtime settings", err)
 	}
 }

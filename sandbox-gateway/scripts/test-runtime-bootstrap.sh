@@ -123,7 +123,7 @@ V4="$(make_bundle "$TMP/v4.tgz" four)"
 bash "$ROOT/scripts/runtime-server.sh" "$TMP/v4.tgz" "$PORT" "$TOKEN" 2>/dev/null &
 PIDS+=($!)
 wait_port "$PORT" || fail "runtime server did not start"
-export GRASP_RUNNER_ID=ci GRASP_RUNTIME_INSTANCE=ci-guest
+export GRASP_RUNNER_GENERATION=ci GRASP_RUNNER_POOL=ci GRASP_RUNNER_INSTANCE=ci-guest
 URL="http://127.0.0.1:$PORT$(bash "$ROOT/scripts/runtime-server.sh" "$TMP/v4.tgz" --path "$TOKEN")"
 
 rc=0
@@ -147,8 +147,8 @@ grep -q "STARTUP-OK four" <<<"$out" || fail "cached resume did not start: $out"
 pass "resume uses verified installed runtime without first-boot credentials"
 
 # The same offline cache must remain inert for a stale pod template.
-export GRASP_RUNTIME_KEY=synthetic-current
-export GRASP_BOOT_ALLOCATION="$(printf %s "$GRASP_RUNTIME_KEY" | sha256sum | cut -c1-64)"
+export GRASP_RUNNER_KEY=synthetic-current
+export GRASP_BOOT_ALLOCATION="$(printf %s "$GRASP_RUNNER_KEY" | sha256sum | cut -c1-64)"
 offline="http://127.0.0.1:1/bootstrap/ci-guest/resume/expired"
 out="$(GRASP_RUNTIME_URL="$offline" bash "$BOOTSTRAP" fetch 2>&1)"
 grep -q "STARTUP-OK four" <<<"$out" || fail "matching offline allocation was rejected"
@@ -157,7 +157,7 @@ if GRASP_RUNTIME_URL="$offline" GRASP_BOOT_ALLOCATION="$(printf previous | sha25
   fail "accepted previous allocation"
 fi
 ! grep -q "STARTUP-OK" "$TMP/stale" || fail "stale allocation launched cached Runtime"
-unset GRASP_RUNTIME_KEY GRASP_BOOT_ALLOCATION
+unset GRASP_RUNNER_KEY GRASP_BOOT_ALLOCATION
 pass "offline cache is bound to the current allocation"
 
 # Corrupt cache must not execute. Failed recovery keeps workspace data intact.

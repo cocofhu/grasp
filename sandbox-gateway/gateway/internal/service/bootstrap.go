@@ -140,6 +140,7 @@ func (s *SandboxService) issueBoot(spec *driver.Spec, inputs *link.Bootstrap, fu
 		}
 		b.Full = previous.fullBatch()
 	}
+	spec.Env[link.GenerationEnv] = b.Generation
 	_, route := b.manifest(s.cfg.Pool.ID, spec.ID)
 	spec.Env["GRASP_RUNTIME_URL"] = s.cfg.Delivery.Origin + route
 	spec.Env["SANDBOX_INJECT_HEADERS"] = "Authorization: Bearer " + rand.Text()

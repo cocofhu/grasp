@@ -45,7 +45,7 @@ func validateControlListener(backend, addr, redisURL, key string) error {
 	if backend == "docker" {
 		local, err := netip.ParseAddr(host)
 		if redisURL != "" || err != nil || !local.IsLoopback() {
-			return errors.New("Docker requires one Runner per database with loopback-only control and no shared state")
+			return errors.New("Docker requires one Gateway per database with loopback-only control and no shared state")
 		}
 	}
 	return nil
@@ -68,9 +68,9 @@ func main() {
 	if *configPath == "" {
 		log.Warn().Str("driver", cfg.Driver).Msg("no config file; using built-in backend defaults and SBGW_* environment")
 	}
-	pool, err := runnerConfig(cfg)
+	pool, err := poolConfig(cfg)
 	if err != nil {
-		log.Fatal().Err(err).Msg("invalid runner configuration")
+		log.Fatal().Err(err).Msg("invalid Gateway configuration")
 	}
 	log.Info().
 		Str("driver", cfg.Driver).
@@ -79,7 +79,7 @@ func main() {
 		Str("db_name", cfg.Database.Name).
 		Bool("db_dsn_set", cfg.Database.DSN != "").
 		Str("image", cfg.DefaultImage()).
-		Msg("runner starting")
+		Msg("Gateway starting")
 
 	ctx, stop := gatewayLifetime(func(sig os.Signal) {
 		log.Debug().Str("signal", sig.String()).Msg("gateway shutdown signal received")
@@ -200,7 +200,7 @@ func runGateway(parent context.Context, cfg *config.Config, pool service.Pool, a
 		background.Go(func() { svc.RunOrphanGC(ctx) })
 	}
 	router := api.NewControlRouter(api.NewHandler(svc), cfg)
-	err = servePool(ctx, addr, guestAddr, controlHandler(ctx, svc.Ready, router), http.HandlerFunc(svc.BootstrapHandler))
+	err = servePool(ctx, addr, guestAddr, controlHandler(ctx, svc.Ready, router), http.HandlerFunc(svc.BootstrapHandler), http.HandlerFunc(svc.RegisterRunner))
 	stop()
 	background.Wait()
 	drain, cancel := context.WithTimeout(context.Background(), 12*time.Second)

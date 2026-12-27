@@ -2,9 +2,12 @@ package main
 
 import (
 	"context"
+	"crypto/tls"
 	"errors"
 	"net"
 	"net/http"
+	"os"
+	"path/filepath"
 	"sync"
 	"time"
 )
@@ -34,7 +37,7 @@ func controlHandler(lifetime context.Context, ready func(context.Context) error,
 	})
 }
 
-// Both plain HTTP listeners serve one request per connection at a time.
+// The HTTP/1.1 listeners serve one request per connection at a time.
 // StateActive precedes admission. Idle or closed means the response has also
 // been flushed. Freeze this set on shutdown so later probes cannot prolong it.
 type controlConnections struct {
@@ -75,7 +78,7 @@ func (c *controlConnections) drain() <-chan struct{} {
 	return c.drained
 }
 
-func servePool(ctx context.Context, controlAddr, guestAddr string, control, download http.Handler) error {
+func servePool(ctx context.Context, controlAddr, guestAddr string, control, download, registration http.Handler) error {
 	listener, err := net.Listen("tcp", controlAddr)
 	if err != nil {
 		return err
@@ -85,18 +88,43 @@ func servePool(ctx context.Context, controlAddr, guestAddr string, control, down
 		_ = listener.Close()
 		return err
 	}
-	return servePoolListeners(ctx, listener, guest, control, download, 10*time.Second)
+	runner, err := runnerListener(os.Getenv("SBGW_RUNNER_ADDR"), os.Getenv("SBGW_RUNNER_TLS_DIR"))
+	if err != nil {
+		_ = listener.Close()
+		_ = guest.Close()
+		return err
+	}
+	return servePoolListeners(ctx, listener, guest, control, download, 10*time.Second, endpoint{runner, admitGuest(ctx, registration)})
 }
 
-func servePoolListeners(ctx context.Context, listener, guest net.Listener, control, download http.Handler, timeout time.Duration) error {
-	guestHandler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+// Installations with a TLS ingress use a private backend listener.
+func runnerListener(addr, dir string) (net.Listener, error) {
+	if addr == "" {
+		return nil, errors.New("SBGW_RUNNER_ADDR is required")
+	}
+	if dir == "" {
+		return net.Listen("tcp", addr)
+	}
+	cert, err := tls.LoadX509KeyPair(filepath.Join(dir, "tls.crt"), filepath.Join(dir, "tls.key"))
+	if err != nil {
+		return nil, err
+	}
+	return tls.Listen("tcp", addr, &tls.Config{Certificates: []tls.Certificate{cert}, MinVersion: tls.VersionTLS12})
+}
+
+func servePoolListeners(ctx context.Context, listener, guest net.Listener, control, download http.Handler, timeout time.Duration, extra ...endpoint) error {
+	endpoints := []endpoint{{listener, control}, {guest, admitGuest(ctx, download)}}
+	return serveListeners(ctx, timeout, append(endpoints, extra...)...)
+}
+
+func admitGuest(ctx context.Context, download http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if ctx.Err() != nil {
 			http.Error(w, "draining", http.StatusServiceUnavailable)
 			return
 		}
 		download.ServeHTTP(w, r)
 	})
-	return serveListeners(ctx, timeout, endpoint{listener, control}, endpoint{guest, guestHandler})
 }
 
 type endpoint struct {
@@ -105,7 +133,7 @@ type endpoint struct {
 }
 
 func serveListeners(ctx context.Context, timeout time.Duration, endpoints ...endpoint) error {
-	// Freeze both listeners together. An idle control socket must still
+	// Freeze all listeners together. An idle control socket must still
 	// answer probes while the guest listener finishes a download.
 	requests, cancelRequests := context.WithCancel(context.WithoutCancel(ctx))
 	defer cancelRequests()
@@ -137,7 +165,7 @@ func serveListeners(ctx context.Context, timeout time.Duration, endpoints ...end
 	case <-conns.drain():
 	case <-drain.Done():
 	}
-	// Use one absolute deadline for both servers. Close unresponsive
+	// Use one absolute deadline for all servers. Close unresponsive
 	// connections before canceling their shared request context.
 	var result error
 	for _, server := range servers {

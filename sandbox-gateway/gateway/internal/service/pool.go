@@ -3,11 +3,11 @@ package service
 import (
 	"context"
 	"crypto/hmac"
+	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"strings"
 	"time"
 
 	"sandbox-gateway/internal/driver"
@@ -21,31 +21,33 @@ import (
 
 // Pool holds the resource identity and the Runtime bootstrap settings.
 type Pool struct {
-	RootCA  string
-	ID      string
-	Servers string
-	Target  driver.Target
-	Secret  string `json:"-"`
+	RootCA    string
+	ID        string
+	RunnerURL string
+	Target    driver.Target
+	Secret    string `json:"-"`
 }
 
 func (p Pool) attach(id string, env map[string]string, labels map[string]string) error {
-	if p.ID == "" || labels["grasp.gateway.id"] != p.ID || p.Servers == "" || len(p.Secret) < 32 {
-		return errors.New("invalid runner pool assignment")
+	if p.ID == "" || labels["grasp.gateway.id"] != p.ID || link.ValidateGateway(p.RunnerURL) != nil || len(p.Secret) < 32 {
+		return errors.New("invalid Gateway pool assignment")
 	}
-	delete(env, link.RuntimeCAEnv)
+	delete(env, link.RunnerCAEnv)
 	if p.RootCA != "" {
-		env[link.RuntimeCAEnv] = p.RootCA
+		env[link.RunnerCAEnv] = p.RootCA
 	}
 	env[link.PoolEnv] = p.ID
-	env[link.RuntimeInstanceEnv] = id
-	env[link.RuntimeServersEnv] = p.Servers
-	env[link.RuntimeKeyEnv] = link.Issue(p.Secret, p.ID, id)
+	env[link.InstanceEnv] = id
+	env[link.GatewayEnv] = p.RunnerURL
+	env[link.GenerationEnv] = rand.Text()
+	env[link.RunnerKeyEnv] = link.Issue(p.Secret, p.ID, id)
 
 	return nil
 }
 
-func binding(env map[string]string) string {
-	return link.Agent{Pool: env[link.PoolEnv], Instance: env[link.RuntimeInstanceEnv], Key: env[link.RuntimeKeyEnv]}.Binding()
+func binding(env map[string]string) string { return runnerIdentity(env).Binding() }
+func runnerIdentity(env map[string]string) link.Agent {
+	return link.Agent{Generation: env[link.GenerationEnv], Pool: env[link.PoolEnv], Instance: env[link.InstanceEnv], Key: env[link.RunnerKeyEnv]}
 }
 
 // finalizeRuntime only records the provider's state. Grasp also requires an
@@ -151,7 +153,7 @@ func (s *SandboxService) pollRecovery(attempt *provisioningAttempt, lookupFailed
 // ValidateStore checks saved allocations before claiming the pool or starting
 // any worker that could change another installation's workloads.
 func (p Pool) ValidateStore(ctx context.Context, st *store.Store) error {
-	if p.ID == "" || len(p.Secret) < 32 || p.Servers == "" {
+	if p.ID == "" || len(p.Secret) < 32 || link.ValidateGateway(p.RunnerURL) != nil {
 		return errInvalidSpec
 	}
 	rows, err := st.List(ctx, ListFilter{})
@@ -166,15 +168,12 @@ func (p Pool) ValidateStore(ctx context.Context, st *store.Store) error {
 		if env[link.PoolEnv] != p.ID || row.Namespace != p.Target.Namespace {
 			return errInvalidSpec
 		}
-		agent := link.Agent{Pool: p.ID, Instance: row.ID, Key: env[link.RuntimeKeyEnv]}
-		if !agent.IssuedBy(p.Secret) || env[link.RuntimeInstanceEnv] != row.ID {
+		agent := link.Agent{Generation: env[link.GenerationEnv], Pool: p.ID, Instance: row.ID, Key: env[link.RunnerKeyEnv]}
+		if !agent.IssuedBy(p.Secret) || env[link.InstanceEnv] != row.ID {
 			return errInvalidSpec
 		}
-		// A running guest keeps the origins it received at allocation time.
-		for origin := range strings.SplitSeq(env[link.RuntimeServersEnv], ",") {
-			if _, err := agent.Endpoint(strings.TrimSpace(origin)); err != nil {
-				return errInvalidSpec
-			}
+		if err := link.ValidateGateway(env[link.GatewayEnv]); err != nil {
+			return err
 		}
 	}
 	digest, err := p.targetDigest(ctx)
@@ -186,7 +185,7 @@ func (p Pool) ValidateStore(ctx context.Context, st *store.Store) error {
 
 func (p Pool) targetDigest(ctx context.Context) (string, error) {
 	// Only the pool and its resource target persist across Server rollouts.
-	// The Server origins and trust bundle can change independently.
+	// The registration URL and trust bundle can change independently.
 	identity := []string{"gateway/pool/v1", p.ID, p.Target.Kind, p.Target.Endpoint, p.Target.Namespace, p.Target.Dialect}
 	if p.Target.CredentialID != "" {
 		identity = append(identity, p.Target.CredentialID)

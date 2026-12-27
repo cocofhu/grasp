@@ -50,6 +50,8 @@ type reinstallPreparation struct {
 type savedSpec struct {
 	driver.Spec
 	Preparing *reinstallPreparation `json:"preparing,omitempty"`
+	// Only a previously running launch can wait past the provisioning deadline.
+	ReadinessBinding string `json:"readinessBinding,omitempty"`
 }
 
 func saveSpec(sb *models.Sandbox, spec driver.Spec) error {
@@ -57,11 +59,15 @@ func saveSpec(sb *models.Sandbox, spec driver.Spec) error {
 }
 
 func saveIntent(sb *models.Sandbox, spec driver.Spec, prep *reinstallPreparation) error {
-	if !matchesRecord(sb, spec) {
+	return saveLaunch(sb, savedSpec{Spec: spec, Preparing: prep})
+}
+
+func saveLaunch(sb *models.Sandbox, intent savedSpec) error {
+	if !matchesRecord(sb, intent.Spec) {
 		return errInvalidSpec
 	}
-	spec.Env, spec.Labels = nil, nil // These inputs have their own authoritative columns.
-	data, err := json.Marshal(savedSpec{Spec: spec, Preparing: prep})
+	intent.Env, intent.Labels = nil, nil // These inputs have their own authoritative columns.
+	data, err := json.Marshal(intent)
 	if err == nil {
 		sb.SpecJSON = string(data)
 	}
@@ -87,7 +93,7 @@ func loadSpec(sb *models.Sandbox) (driver.Spec, error) {
 	if err != nil {
 		return driver.Spec{}, errInvalidSpec
 	}
-	if binding(spec.Env) == "" || spec.Env[link.RuntimeInstanceEnv] != spec.ID || spec.Env[link.PoolEnv] != spec.Labels["grasp.gateway.id"] || spec.Env[link.RuntimeServersEnv] == "" {
+	if binding(spec.Env) == "" || spec.Env[link.InstanceEnv] != spec.ID || spec.Env[link.PoolEnv] != spec.Labels["grasp.gateway.id"] || link.ValidateGateway(spec.Env[link.GatewayEnv]) != nil {
 		return driver.Spec{}, errInvalidSpec
 	}
 	if workspace, supplied := spec.Env["WORKSPACE_DIR"]; supplied && workspace != dir {
@@ -131,7 +137,7 @@ func SavedMetadata(sb *models.Sandbox) (RecoveryMetadata, error) {
 	keys := make([]string, 0, len(spec.Env))
 	for key := range spec.Env {
 		switch key {
-		case link.RuntimeCAEnv, link.RuntimeKeyEnv, link.RuntimeServersEnv, link.RuntimeInstanceEnv, link.PoolEnv:
+		case link.GenerationEnv, link.RunnerCAEnv, link.RunnerKeyEnv, link.GatewayEnv, link.InstanceEnv, link.PoolEnv:
 			continue
 		}
 		keys = append(keys, key)

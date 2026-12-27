@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
-	"net/http/httptest"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -16,24 +15,22 @@ import (
 // A sibling server did the stop. This server observes each new Runtime through the Runner.
 func TestRemoteRecreationRetiresOldRuntimeListeners(t *testing.T) {
 	g, control := testPool(t, "pool")
-	public := httptest.NewServer(g.WithMachineLinks(http.NotFoundHandler()))
-	t.Cleanup(public.Close)
-	origins := []string{public.URL}
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	t.Cleanup(cancel)
 	var current atomic.Pointer[link.Agent]
+	var pool *testGateway
 	control.Config.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/api/v1/capabilities":
 			_ = json.NewEncoder(w).Encode(GatewayInfo{Driver: "docker"})
 		case "/api/v1/sandboxes/guest":
 			a := current.Load()
-			_ = json.NewEncoder(w).Encode(GWSandbox{RuntimeBinding: a.Binding(), ID: a.Instance, Labels: map[string]string{gatewayBindingLabel: g.id}, Status: sandboxstate.SandboxGatewayRunning})
+			_ = json.NewEncoder(w).Encode(GWSandbox{RunnerOnline: pool.Connected(a.Binding()), RuntimeBinding: a.Binding(), ID: a.Instance, Labels: map[string]string{gatewayBindingLabel: g.id}, Status: sandboxstate.SandboxGatewayRunning})
 		default:
 			http.NotFound(w, r)
 		}
 	})
-	control.Start()
+	pool = startTestGateway(t, control, g.apiKey, current.Load)
 	if err := g.WaitTransportReady(ctx); err != nil {
 		t.Fatal(err)
 	}
@@ -48,12 +45,12 @@ func TestRemoteRecreationRetiresOldRuntimeListeners(t *testing.T) {
 	}
 	var baseline int
 	for i := range 3 {
-		a := &link.Agent{Pool: g.id, Instance: "guest", Key: link.Issue(g.apiKey, g.id, "guest")}
+		a := &link.Agent{RootCA: pool.ca, Generation: "current", Pool: g.id, Instance: "guest", Key: link.Issue(g.apiKey, g.id, "guest")}
 		current.Store(a)
 		cycle, stop := context.WithCancel(ctx)
 		t.Cleanup(stop)
-		go func() { _ = a.Run(cycle, origins, serveTestGuest, nil) }()
-		wait(func() bool { return g.guests.Connected(a.Binding()) })
+		go func() { _ = a.Run(cycle, pool.endpoint, serveTestGuest, nil) }()
+		wait(func() bool { return pool.Connected(a.Binding()) })
 		record, err := g.Get(ctx, qualifiedGatewayID(g.id, a.Instance))
 		if err != nil {
 			t.Fatal(err)
@@ -74,6 +71,6 @@ func TestRemoteRecreationRetiresOldRuntimeListeners(t *testing.T) {
 			t.Error("listeners leaked across remote recreation")
 		}
 		stop()
-		wait(func() bool { return !g.guests.Connected(a.Binding()) })
+		wait(func() bool { return !pool.Connected(a.Binding()) })
 	}
 }

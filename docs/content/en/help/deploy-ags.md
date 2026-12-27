@@ -7,6 +7,8 @@ order: 18.5
 keywords: [Tencent Cloud, Agent Sandbox, AGS, Agent Runtime, TCR, CCR, CAM, sandbox tool, prepare-ags-template, tencent-ags, envd]
 ---
 
+![Configure and publish an AGS sandbox tool. Gateway calls AGS and the Runner connects to its pool over WSS. Verify a session, pause and resume.](/assets/help/video/deploy-ags-en.mp4)
+
 
 Tencent Cloud Agent Sandbox (AGS, part of Agent Runtime) exposes an E2B-compatible control API and private management channel. Grasp connects to it using the built-in E2B gateway driver—simply set `e2b.dialect: tencent-ags` in the gateway YAML with no separate adapter gateway required. Sandboxes retain full **memory-preserving pause and resume** and follow standard E2B idle reclaim rules.
 
@@ -18,7 +20,7 @@ This guide covers the complete setup sequence:
 4. Configure and start the gateway and Grasp.
 5. Verify the deployment end to end.
 
-Follow the [E2B deployment boundary](/en/help/deploy-e2b/#boundary). Grasp calls the Gateway control URL. The guest Runtime connects to Grasp over WSS. Keep provider credentials on Runner.
+Follow the [E2B deployment boundary](/en/help/deploy-e2b/#boundary). Grasp calls the Gateway control URL. The guest Runner connects to the pool Gateway over WSS. Keep provider credentials on Gateway.
 
 ## Differences from standard E2B {#differences}
 
@@ -41,7 +43,7 @@ Under `tencent-ags`, the gateway adapts in two places: AGS always reports `envd`
 | Region | Choose one AGS region (such as `ap-guangzhou`); the registry, precache, and sandbox tools all live in that region |
 | Registry | **TCR Enterprise** in the same region (recommended for production) or **CCR Personal** (for trials) |
 | Build host | Linux amd64 with Docker and Python 3, ideally in the same Tencent Cloud region (full images are ~4 GB; cross-region pushes can exceed 10 minutes) |
-| Runtime hosts | Linux amd64 and Docker Compose. AGS guests must reach `GRASP_RUNNER_SERVERS` over HTTPS and WebSocket. |
+| Runtime hosts | Linux amd64 and Docker Compose. AGS guests need the pool bootstrap and WSS endpoints. |
 | Callback address | An **internet-reachable HTTPS address** for sandbox callbacks to Grasp (`GRASP_MCP_ADVERTISE`) |
 
 ### 1. CAM role for image pulls {#role}
@@ -129,7 +131,7 @@ python3 -m venv /tmp/grasp-ags-builder
 | `--registry-type` | `enterprise` (TCR Enterprise) or `personal` (CCR Personal) |
 | `--role-arn` | Pull role ARN created in the previous step |
 | `--tool-name` | New sandbox tool name; increment the version per release (such as `grasp-standard-v2`) |
-| `--name` | Template key in the gateway YAML, matching `profile` in `sandbox.runners[]` |
+| `--name` | Template key in the gateway YAML, matching `profile` in `sandbox.pools[]` |
 | `--cpu-count` / `--memory-mb` | Sandbox compute size; memory must be a multiple of `1024` |
 | `--storage-gib` | Disk tier: `1`, `5`, `10`, or `20` (default `20`) |
 | `--minimum-workspace-gib` | Minimum free space required in `/root/workspace` at startup; defaults to disk tier minus `1` and must remain below the tier |
@@ -196,16 +198,24 @@ E2B_GATEWAY_CONFIG=/absolute/private/gateway.ags.yaml
 E2B_API_KEY=<AGS-API-key>
 SBGW_REDIS_URL=redis://redis.example.internal:6379/0
 SBGW_STATE_KEY=replace-with-base64-encoded-32-byte-key
-GRASP_RUNNER_SECRET=replace-with-random-32-byte-secret
-GRASP_RUNNER_SERVERS=https://grasp.example.com
+GRASP_GATEWAY_SECRET=replace-with-random-32-byte-secret
+SBGW_RUNNER_URL=wss://pool.example.com/runner
 SBGW_BOOTSTRAP_URL=https://pool.example.com
+GRASP_STORAGE_S3_BUCKET=grasp
+GRASP_STORAGE_S3_ACCESS_KEY_ID=REPLACE_WITH_ACCESS_KEY
+GRASP_STORAGE_S3_SECRET_ACCESS_KEY=REPLACE_WITH_SECRET_KEY
+GRASP_STORAGE_S3_REGION=us-east-1
+GRASP_SSH_SECRETS_DIR=/absolute/private/ssh
 GRASP_SECRETS_KEY=<stable-encryption-key>
 GRASP_PUBLIC_ADVERTISE=https://grasp.example.com
 GRASP_MCP_ADVERTISE=https://grasp-callback.example.com
 ```
 
-Use a Redis instance reachable from the gateway. Generate a dedicated state key once per pool with `openssl rand -base64 32` and keep a separate backup. All gateway replicas in a pool must use the same key, Redis URL and PostgreSQL database. Compose sets `SBGW_DB_DSN` for the gateway. Set it explicitly for a standalone deployment.
+Use a Redis instance reachable from the gateway. Generate a dedicated state key once per pool with `openssl rand -base64 32` and keep a separate backup. Use one Gateway replica per pool for both Runner registration and Server requests. Preserve the key, Redis URL and PostgreSQL database when replacing that replica. Compose sets `SBGW_DB_DSN` for the gateway. Set it explicitly for a standalone deployment.
 
+Create the S3 bucket first. Mount the SSH private keys named `sandbox` and `gateway` from `GRASP_SSH_SECRETS_DIR`. Every controller must use the same keys.
+
+- Forward WebSocket upgrades for `/runner` to the pool Gateway on port 8093. Preserve authorization and identity headers. Runners keep one outbound connection.
 - `E2B_API_KEY` holds the AGS API key used by the gateway.
 - Use `SBGW_BOOTSTRAP_URL` for the pool HTTPS origin. Forward only `/bootstrap/` to the Gateway download listener on port 8091. Restrict Server port 8092 and Gateway control port 8090 to private traffic.
 - `GRASP_MCP_ADVERTISE` must be an internet-reachable HTTPS URL exposing only `/mcp/` and `GET /embed-api/origin/<sessionId>`; see [E2B deployment boundary](/en/help/deploy-e2b/#boundary).
@@ -220,7 +230,7 @@ docker compose --env-file /absolute/private/grasp-ags.env --env-file /absolute/p
 docker compose --env-file /absolute/private/grasp-ags.env --env-file /absolute/private/postgres.env -f compose.e2b.yaml exec -T server /app/grasp-server setup-code
 ```
 
-Create the initial admin using the installation code in the web UI. To route sessions to the desktop template, configure `profile: desktop` on `sandbox.runners[]`.
+Create the initial admin using the installation code in the web UI. To route sessions to the desktop template, configure `profile: desktop` on `sandbox.pools[]`.
 
 ## Step 4: Verify and known limitations {#verify}
 
@@ -239,7 +249,7 @@ The template probe does not replace end-to-end verification. Launch a Conversati
 
 - To upgrade the environment image, push a new tag (never overwrite an existing tag), publish with a new `--tool-name`, update `templateID` in the gateway YAML, and restart the gateway.
 - Retain the previous sandbox tool so rolling back requires only restoring the previous `templateID`; existing sandboxes continue unaffected.
-- For a gradual rollout, deploy a separate Runner and select it for new allocations with `sandbox.default_runner`.
+- For a gradual rollout, deploy a separate Gateway and select it for new allocations with `sandbox.default_pool`.
 - For multi-region deployments, precache and create tools per region and run one gateway per region with a separate `apiURL`, gateway database and state key.
 - Delete retired tools and precaches in the AGS console; precaches still referenced by active sandboxes are protected against deletion.
 
@@ -258,6 +268,6 @@ Billing covers AGS CPU/memory runtime and storage, with paused sandboxes, precac
 | Bootstrap fails or times out after session creation | Under `tencent-ags` the gateway relies on the preparation probe for real `envd` version checks; ensure the tool was published via `prepare-ags-template.py` rather than created manually or built with an outdated `envd` |
 | Gateway log reports `unsupported envd version` | Gateway YAML is missing `dialect: tencent-ags`, or the gateway binary is outdated |
 | Gateway log reports `cwd '/workspace' does not exist` | Gateway binary is outdated; upgrade to a release supporting `tencent-ags` |
-| New session stalls while downloading the runtime bundle | Sandboxes cannot reach `GRASP_MCP_ADVERTISE`; verify it is an internet-reachable HTTPS endpoint exposing the callback paths |
+| New session stalls while downloading the runtime bundle | Check the pool download URL `SBGW_BOOTSTRAP_URL` and private upstream `SBGW_BOOTSTRAP_SOURCE` |
 
 See [Gateway options](/en/help/gateway-reference/#e2b) for all settings and the full [E2B deployment guide](https://github.com/cocofhu/grasp/blob/main/sandbox-gateway/deploy/e2b/README.md).

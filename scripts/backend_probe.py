@@ -31,7 +31,7 @@ class TestPostgres:
     def __init__(self):
         init = Path(__file__).resolve().parents[1] / "deploy/postgres/init.sql"
         passwords = {key: secrets.token_hex(32) for key in
-                     ("POSTGRES_PASSWORD", "GRASP_PG_SERVER_PASSWORD", "GRASP_PG_RUNNER_PASSWORD")}
+                     ("POSTGRES_PASSWORD", "GRASP_PG_SERVER_PASSWORD", "GRASP_PG_GATEWAY_PASSWORD")}
         self.node = subprocess.check_output(
             ["docker", "run", "--rm", "-d", "-p", "127.0.0.1::5432",
              "-v", f"{init}:/docker-entrypoint-initdb.d/10-grasp.sql:ro",
@@ -46,7 +46,7 @@ class TestPostgres:
             return f"postgresql://{user}:{passwords[key]}@127.0.0.1:{port}/{user}?sslmode=disable"
 
         self.server = {"driver": "postgres", "dsn": dsn("grasp", "GRASP_PG_SERVER_PASSWORD")}
-        self.runner = {"SBGW_DB_DRIVER": "postgres", "SBGW_DB_DSN": dsn("grasp_gateway", "GRASP_PG_RUNNER_PASSWORD")}
+        self.gateway = {"SBGW_DB_DRIVER": "postgres", "SBGW_DB_DSN": dsn("grasp_gateway", "GRASP_PG_GATEWAY_PASSWORD")}
         subprocess.run(["docker", "exec", self.node, "sh", "-ec",
                         "until pg_isready -q -h 127.0.0.1 -U postgres; do sleep .25; done"],
                        check=True, timeout=60)
@@ -95,7 +95,7 @@ def write_config(work, port, *, database, control, cluster=False, secrets_dir=No
         "server": {"port": port, "cluster": cluster, "deployment_mode": "local-demo", "public_advertise": url},
         "database": database,
         "security": {"secrets_key": master_key or base64.b64encode(secrets.token_bytes(32)).decode("ascii")},
-        "sandbox": {"runners": [{"id": "local", "control_url": f"http://{control}", "api_key_env": "GRASP_RUNNER_SECRET"}],
+        "sandbox": {"pools": [{"id": "local", "control_url": f"http://{control}", "api_key_env": "GRASP_GATEWAY_SECRET"}],
                     "opencode_catalog_url": "http://127.0.0.1:1",
                     "work_dir": str(data / "sandbox")},
         "plugins": {"ssh-gateway": {"enabled": False}},

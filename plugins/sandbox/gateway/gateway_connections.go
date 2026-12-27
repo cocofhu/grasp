@@ -13,7 +13,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/cocofhu/grasp/link"
 	"github.com/cocofhu/grasp/plugins/sandbox/settings"
 )
 
@@ -37,23 +36,23 @@ type GatewayInfo struct {
 // NewConfiguredGatewayClient builds one authenticated control client per pool.
 // Stored sandbox IDs retain their connection when the default changes.
 func NewConfiguredGatewayClient(cfg settings.SandboxConfig) (*GatewayClient, error) {
-	if err := cfg.ValidateRunners(); err != nil {
+	if err := cfg.ValidatePools(); err != nil {
 		return nil, err
 	}
-	clients := make(map[string]*GatewayClient, len(cfg.Runners))
-	for _, entry := range cfg.Runners {
+	clients := make(map[string]*GatewayClient, len(cfg.Pools))
+	for _, entry := range cfg.Pools {
 		child, err := configuredConnection(entry, clients)
 		if err != nil {
 			return nil, err
 		}
 		clients[entry.ID] = child
 	}
-	selected := cfg.DefaultRunner
-	if len(cfg.Runners) == 1 {
-		selected = cfg.Runners[0].ID
+	selected := cfg.DefaultPool
+	if len(cfg.Pools) == 1 {
+		selected = cfg.Pools[0].ID
 	}
 	g := clients[selected]
-	g.runners = clients
+	g.pools = clients
 	for _, client := range g.connections() {
 		client.bridge = newGatewayBridge(client)
 		client.services = client
@@ -63,7 +62,7 @@ func NewConfiguredGatewayClient(cfg settings.SandboxConfig) (*GatewayClient, err
 	return g, nil
 }
 
-func configuredConnection(entry settings.RunnerConfig, clients map[string]*GatewayClient) (*GatewayClient, error) {
+func configuredConnection(entry settings.PoolConfig, clients map[string]*GatewayClient) (*GatewayClient, error) {
 	key := entry.APIKey
 	if entry.APIKeyEnv != "" {
 		key = os.Getenv(entry.APIKeyEnv)
@@ -72,32 +71,31 @@ func configuredConnection(entry settings.RunnerConfig, clients map[string]*Gatew
 		}
 	}
 	if len(key) < 32 || len(key) > 512 || strings.IndexFunc(key, func(r rune) bool { return r < '!' || r > '~' }) >= 0 {
-		return nil, fmt.Errorf("runner %q requires a 32–512 byte printable API key without whitespace", entry.ID)
+		return nil, fmt.Errorf("gateway %q requires a 32–512 byte printable API key without whitespace", entry.ID)
 	}
 	for _, other := range clients {
 		if other.apiKey == key {
-			return nil, fmt.Errorf("runners %q and %q require distinct credentials", entry.ID, other.id)
+			return nil, fmt.Errorf("pools %q and %q require distinct credentials", entry.ID, other.id)
 		}
 	}
 	transport, err := controlTransport(entry.CAFile)
 	if err != nil {
-		return nil, fmt.Errorf("runner %q: %w", entry.ID, err)
+		return nil, fmt.Errorf("gateway %q: %w", entry.ID, err)
 	}
-	child := NewRunnerClient(entry.ID, key, entry.ControlURL, transport, nil)
+	child := NewPoolClient(entry.ID, key, entry.ControlURL, transport, nil)
 	child.profile = entry.Profile
-	child.guests = &link.Registry{}
 	return child, nil
 }
 
 func (g *GatewayClient) connections() []*GatewayClient {
-	clients := make([]*GatewayClient, 0, len(g.runners))
-	ids := make([]string, 0, len(g.runners))
-	for id := range g.runners {
+	clients := make([]*GatewayClient, 0, len(g.pools))
+	ids := make([]string, 0, len(g.pools))
+	for id := range g.pools {
 		ids = append(ids, id)
 	}
 	sort.Strings(ids)
 	for _, id := range ids {
-		clients = append(clients, g.runners[id])
+		clients = append(clients, g.pools[id])
 	}
 	return clients
 }
@@ -108,9 +106,6 @@ func (g *GatewayClient) Close() error {
 			client.bridge.close()
 		}
 		client.http.CloseIdleConnections()
-		if client.guests != nil {
-			client.guests.Close()
-		}
 	}
 	g.connectionTimers.Stop()
 	return nil
@@ -144,7 +139,7 @@ func (g *GatewayClient) resolveID(id string) (*GatewayClient, string, error) {
 // Only trusted business code can supply a pool. Never interpret a label,
 // environment variable or provider response as a routing instruction.
 func (g *GatewayClient) resolvePool(name string) (*GatewayClient, error) {
-	client := g.runners[name]
+	client := g.pools[name]
 	if client == nil {
 		return nil, fmt.Errorf("sandbox gateway %q is not configured; retain its connection until its sandboxes are retired", name)
 	}
@@ -207,16 +202,19 @@ func (g *GatewayClient) describe(sb *GWSandbox) error {
 	if g.apiKey != "" && strings.Contains(sb.Error, g.apiKey) {
 		sb.Error = "gateway reported an error"
 	}
-	if g.guests == nil {
+	if g.bridge == nil {
 		return nil
 	}
 	return g.observeRuntime(sb)
 }
 
-func (g *GatewayClient) adaptSandbox(sb *GWSandbox, endpoints bool) (*GWSandbox, error) {
+func (g *GatewayClient) adaptSandbox(sb *GWSandbox, endpoints bool, order uint64) (*GWSandbox, error) {
 	nativeID := sb.ID
 	if err := g.describe(sb); err != nil {
 		return nil, err
+	}
+	if g.bridge != nil && !g.bridge.observe(order, nativeID, sb.listenerBinding()) {
+		return nil, errObservationChanged
 	}
 	if !endpoints {
 		return sb, nil
@@ -261,7 +259,7 @@ func (g *GatewayClient) WaitTransportReady(ctx context.Context) error {
 	}
 	select {
 	case <-ctx.Done():
-		return fmt.Errorf("no runner ready: %w", ctx.Err())
+		return fmt.Errorf("no gateway ready: %w", ctx.Err())
 	case <-ready:
 		return nil
 	}

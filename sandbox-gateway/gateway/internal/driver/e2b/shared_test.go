@@ -381,7 +381,7 @@ func liveService(t *testing.T, p *lifecycleProvider) (*Shared, *store.Store, ser
 	st := store.New(db)
 	st.C = s.opts.Cluster
 	cfg := service.Config{
-		Pool:  service.Pool{ID: "local", Servers: "https://server.example", Secret: strings.Repeat("a", 40)},
+		Pool:  service.Pool{ID: "local", RunnerURL: "wss://pool.example/runner", Secret: strings.Repeat("a", 40)},
 		Image: "prepared-image", Resources: config.ResourcePolicy{Defaults: config.ResourceDefaults{
 			DefaultCPUCores: 2, DefaultMemoryMB: 3072, DefaultDiskGi: 20,
 		}},
@@ -758,7 +758,7 @@ func TestPoolBindsSandboxOrigin(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				pool := service.Pool{ID: "local", Servers: "https://server.example", Secret: strings.Repeat("a", 40), Target: peer.Target()}
+				pool := service.Pool{ID: "local", RunnerURL: "wss://pool.example/runner", Secret: strings.Repeat("a", 40), Target: peer.Target()}
 				return pool.ValidateStore(ctx, st)
 			}
 			if err := start(tc.initial); err != nil {

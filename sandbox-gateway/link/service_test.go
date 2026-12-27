@@ -14,7 +14,7 @@ import (
 
 func TestAllocationBinding(t *testing.T) {
 	secret := rand.Text() + rand.Text()
-	a := Agent{Pool: "pool", Instance: "one", Key: Issue(secret, "pool", "one")}
+	a := Agent{Generation: "launch", Pool: "pool", Instance: "one", Key: Issue(secret, "pool", "one")}
 	if !a.IssuedBy(secret) || a.Binding() == "" {
 		t.Fatal("missing credential")
 	}
@@ -58,10 +58,10 @@ func TestServiceHandshake(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 	r := &Registry{}
-	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) { r.Serve(w, req, "guest") }))
+	s := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) { r.Serve(w, req, "guest") }))
 	defer s.Close()
 	defer r.Close()
-	guest := Agent{Pool: "pool", Instance: "one", Key: "key"}
+	guest := Agent{Generation: "launch", Pool: "pool", Instance: "one", Key: rand.Text() + rand.Text(), RootCA: testCA(s)}
 	serve := func(_ context.Context, l net.Listener) {
 		for {
 			c, err := l.Accept()
@@ -77,7 +77,7 @@ func TestServiceHandshake(t *testing.T) {
 			_ = c.Close()
 		}
 	}
-	go func() { _ = guest.Run(ctx, []string{s.URL}, serve, nil) }()
+	go func() { _ = guest.Run(ctx, "wss"+s.URL[5:]+RegistrationPath, serve, nil) }()
 	until(t, func() bool { return r.Connected("guest") })
 	for _, tt := range []struct {
 		who    string

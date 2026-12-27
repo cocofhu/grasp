@@ -3,6 +3,8 @@ package daemon
 import (
 	"context"
 	"crypto/rand"
+	"encoding/base64"
+	"encoding/pem"
 	"io"
 	"net"
 	"net/http"
@@ -18,22 +20,23 @@ import (
 func TestRuntimePrivateAPI(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 8*time.Second)
 	defer cancel()
-	guest := link.Agent{Pool: "pool", Instance: "one", Key: rand.Text() + rand.Text()}
+	guest := link.Agent{Generation: "current", Pool: "pool", Instance: "one", Key: rand.Text() + rand.Text()}
 	var reg link.Registry
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != link.RuntimePath || r.Header.Get(link.InstanceHeader) != guest.Instance {
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != link.RegistrationPath || r.Header.Get(link.InstanceHeader) != guest.Instance {
 			http.Error(w, "denied", 401)
 			return
 		}
 		reg.Serve(w, r, guest.Binding())
 	}))
 	defer srv.Close()
+	guest.RootCA = base64.StdEncoding.EncodeToString(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: srv.Certificate().Raw}))
 	defer reg.Close()
 	done := make(chan error, 1)
 	dir := t.TempDir()
 	api := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { _, _ = io.WriteString(w, r.URL.Path) })
 	go func() {
-		done <- run(ctx, api, guest, []string{srv.URL}, func() (bool, string) { return true, "chat" }, dir)
+		done <- run(ctx, api, guest, "wss"+srv.URL[5:]+link.RegistrationPath, func() (bool, string) { return true, "chat" }, dir)
 	}()
 	for !reg.Connected(guest.Binding()) {
 		select {
@@ -126,12 +129,12 @@ func TestEditorSocket(t *testing.T) {
 }
 
 func TestNoPartialRegistration(t *testing.T) {
-	t.Setenv(link.RuntimeKeyEnv, "short")
-	t.Setenv(link.RuntimeInstanceEnv, "guest")
+	t.Setenv(link.RunnerKeyEnv, "short")
+	t.Setenv(link.InstanceEnv, "guest")
 	if err := Run(http.NotFoundHandler(), nil); err == nil {
 		t.Fatal("accepted partial registration")
 	}
-	if _, ok := os.LookupEnv(link.RuntimeKeyEnv); ok {
+	if _, ok := os.LookupEnv(link.RunnerKeyEnv); ok {
 		t.Fatal("credential remains in child environment")
 	}
 }

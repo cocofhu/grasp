@@ -10,7 +10,7 @@ import (
 	"github.com/libp2p/go-yamux/v5"
 )
 
-// Registry belongs to one Server replica. A key must already be authorized
+// Registry belongs to one Gateway replica. A key must already be authorized
 // and include the pool and allocation identity. Never use a user-supplied URL.
 type Registry struct {
 	mu     sync.Mutex

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Exercise one built product against a standalone Runner and a fresh PostgreSQL installation.
+"""Exercise one built product against a standalone Gateway and a fresh PostgreSQL installation.
 
 Products with Web run the real browser journey. Server-only builds use an HTTP
 cookie jar to check installation, project idempotency and actual plugin routes.
@@ -37,7 +37,7 @@ def check_nonempty_database(server, config, work, postgres):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--runner", required=True, type=Path, help="built Runner binary")
+    parser.add_argument("--gateway", required=True, type=Path, help="built Gateway binary")
     parser.add_argument("--product", required=True, type=Path, help="Output from build-profile.py")
     parser.add_argument("--web", type=Path, help="Web workspace with Playwright for browser products")
     parser.add_argument("--output", type=Path, help="directory for the server log and screenshots")
@@ -63,11 +63,11 @@ def main():
         with (output / "server.log").open("w") as log:
             key = secrets.token_hex(32)
             guest, reader = f"127.0.0.1:{free_port()}", f"127.0.0.1:{free_port()}"
-            runner_env = dict(SAFE_ENV, SBGW_BOOTSTRAP_ADDR=guest, SBGW_BOOTSTRAP_URL="http://" + guest,
-                              SBGW_BOOTSTRAP_SOURCE="http://" + reader, SBGW_CONTROL_ADDR=control, GRASP_RUNNER_ID="local", GRASP_RUNNER_SERVERS=url,
-                              SBGW_API_KEYS=key, **postgres.runner)
-            runner = subprocess.Popen([args.runner.resolve()], cwd=work, env=runner_env, stdout=log, stderr=subprocess.STDOUT)
-            process = subprocess.Popen([server, config], cwd=work, env=dict(SAFE_ENV, GRASP_RUNNER_SECRET=key, GRASP_BOOTSTRAP_ADDR=reader), stdout=log, stderr=subprocess.STDOUT)
+            gateway_env = dict(SAFE_ENV, SBGW_BOOTSTRAP_ADDR=guest, SBGW_BOOTSTRAP_URL="http://" + guest,
+                              SBGW_BOOTSTRAP_SOURCE="http://" + reader, SBGW_CONTROL_ADDR=control, SBGW_POOL_ID="local", SBGW_RUNNER_ADDR=f"127.0.0.1:{free_port()}", SBGW_RUNNER_URL="wss://pool.invalid/runner",
+                              SBGW_API_KEYS=key, **postgres.gateway)
+            gateway = subprocess.Popen([args.gateway.resolve()], cwd=work, env=gateway_env, stdout=log, stderr=subprocess.STDOUT)
+            process = subprocess.Popen([server, config], cwd=work, env=dict(SAFE_ENV, GRASP_GATEWAY_SECRET=key, GRASP_BOOTSTRAP_ADDR=reader), stdout=log, stderr=subprocess.STDOUT)
             try:
                 wait_ready(url, process, args.timeout)
                 check_page_harness(url, product, plugins)
@@ -94,12 +94,12 @@ def main():
                 except subprocess.TimeoutExpired:
                     process.kill()
                     process.wait()
-                runner.terminate()
+                gateway.terminate()
                 try:
-                    runner.wait(timeout=20)
+                    gateway.wait(timeout=20)
                 except subprocess.TimeoutExpired:
-                    runner.kill()
-                    runner.wait()
+                    gateway.kill()
+                    gateway.wait()
         if result.returncode:
             print(f"real-backend-smoke: browser checks failed; see {output}", file=sys.stderr)
         return result.returncode

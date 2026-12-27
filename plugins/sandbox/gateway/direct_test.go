@@ -33,7 +33,7 @@ func TestDirectControlKeepsRuntimeRegistrationSeparate(t *testing.T) {
 		_, _ = io.WriteString(w, `{"driver":"kubernetes","version":1}`)
 	}))
 	defer peer.Close()
-	cfg := settings.SandboxConfig{Runners: []settings.RunnerConfig{{ID: "kubernetes", ControlURL: peer.URL, APIKey: key}}}
+	cfg := settings.SandboxConfig{Pools: []settings.PoolConfig{{ID: "kubernetes", ControlURL: peer.URL, APIKey: key}}}
 	client, err := NewConfiguredGatewayClient(cfg)
 	if err != nil {
 		t.Fatal(err)
@@ -42,10 +42,10 @@ func TestDirectControlKeepsRuntimeRegistrationSeparate(t *testing.T) {
 	if err = client.CheckCreate(t.Context(), "kubernetes"); err != nil {
 		t.Fatal("direct control unavailable", err)
 	}
-	if client.guests == nil {
-		t.Fatal("runtime registry missing")
+	if client.bridge == nil || client.services != client {
+		t.Fatal("pool services missing")
 	}
-	cfg.Runners[0].ControlURL = "http://example.invalid:8080/path"
+	cfg.Pools[0].ControlURL = "http://example.invalid:8080/path"
 	if _, err = NewConfiguredGatewayClient(cfg); err == nil {
 		t.Fatal("arbitrary URL accepted")
 	}
@@ -75,7 +75,7 @@ func TestControlConfigurationErrorsIdentifyPoolOnly(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Setenv(env, tc.key)
-			cfg := settings.SandboxConfig{DefaultRunner: "first", Runners: []settings.RunnerConfig{
+			cfg := settings.SandboxConfig{DefaultPool: "first", Pools: []settings.PoolConfig{
 				{ID: "first", ControlURL: "https://first.test", APIKey: strings.Repeat("s", 40)},
 				{ID: "second", ControlURL: tc.url, CAFile: tc.ca, APIKeyEnv: env},
 			}}
@@ -84,7 +84,7 @@ func TestControlConfigurationErrorsIdentifyPoolOnly(t *testing.T) {
 				closeDirectClient(t, g)
 				t.Fatal("accepted invalid pool")
 			}
-			if !strings.Contains(err.Error(), "second") || strings.Contains(err.Error(), secret) || strings.Contains(err.Error(), env) || strings.Contains(err.Error(), cfg.Runners[0].APIKey) {
+			if !strings.Contains(err.Error(), "second") || strings.Contains(err.Error(), secret) || strings.Contains(err.Error(), env) || strings.Contains(err.Error(), cfg.Pools[0].APIKey) {
 				t.Fatal("missing pool name or leaked configuration")
 			}
 		})
@@ -122,7 +122,7 @@ func TestControlFailureDoesNotLeakOrRedirect(t *testing.T) {
 		}
 	}))
 	defer peer.Close()
-	g, err := NewConfiguredGatewayClient(settings.SandboxConfig{DefaultRunner: "sibling", Runners: []settings.RunnerConfig{
+	g, err := NewConfiguredGatewayClient(settings.SandboxConfig{DefaultPool: "sibling", Pools: []settings.PoolConfig{
 		{ID: "sibling", ControlURL: sibling.URL, APIKey: strings.Repeat("d", 40)},
 		{ID: "owner", ControlURL: peer.URL + "/", APIKey: key},
 	}})

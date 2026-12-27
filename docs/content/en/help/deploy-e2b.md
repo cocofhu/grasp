@@ -1,20 +1,22 @@
 ---
 title: Deploy with E2B
 navTitle: E2B deployment
-description: Build a pinned E2B template, configure Gateway control and Runtime connections, configure internal network access and verify pause and resume.
+description: Build a pinned E2B template, configure Gateway control and Runner registration, configure internal network access and verify pause and resume.
 section: deploy
 order: 18
 keywords: [E2B, Embed, AGS, Tencent Cloud, template, prepare-template, templateID, compose.e2b.yaml, pause, resume, snapshot, ALLOW_SANDBOX_INTERNAL_CIDRS, deployment]
 ---
+
+![Build an E2B template and separate the bootstrap download and Runner registration routes. Test pause and resume in a session.](/assets/help/video/deploy-e2b-en.mp4)
 
 The E2B driver supports E2B Cloud, self-hosted E2B / Embed, and [Tencent Cloud Agent Sandbox](/en/help/deploy-ags/). E2B can pause and resume sandboxes with their memory intact. Automatic idle reclaim applies only to E2B. Verify the complete workflow on your target provider.
 
 ## Deployment boundary {#boundary}
 
 - A Linux amd64 host matching the template architecture.
-- This Compose example uses host networking. Server calls the Gateway at `http://127.0.0.1:8090`. Each guest needs HTTPS access to each origin in `GRASP_RUNNER_SERVERS`.
-- Forward WebSocket upgrades for `/_grasp/runtime` to Server **before** it reports ready. Preserve authorization and identity headers. Runner manages lifecycle operations. The guest Runtime carries SSH, IDE, session and preview traffic.
-- Keep E2B credentials on Runner. Clients connect through Grasp. Restrict the control port to Server. Guests need no published ports.
+- This Compose example uses host networking. Server calls the Gateway at `http://127.0.0.1:8090`.
+- Forward WebSocket upgrades for `/runner` to the pool Gateway on port 8093. Preserve authorization and identity headers. Runners keep one outbound connection.
+- Keep E2B credentials on Gateway. Clients connect through Grasp. Restrict the control port to Server. Guests need no published ports.
 - Use `SBGW_BOOTSTRAP_URL` for the pool HTTPS origin. Forward only `/bootstrap/` to the Gateway download listener on port 8091. Restrict Server port 8092 and Gateway control port 8090 to private traffic.
 - Configure `GRASP_MCP_ADVERTISE` for guest callbacks. Allow only `/mcp/` and `GET /embed-api/origin/<sessionId>` on the dedicated callback host. Keep the web UI on `GRASP_PUBLIC_ADVERTISE`.
 
@@ -41,12 +43,12 @@ python3 -m venv /tmp/grasp-e2b-builder
 | --- | --- |
 | `--image` | Immutable OCI image reference pinned by digest |
 | `--alias` | Build alias in E2B; use a new version each release so other deployments are unaffected |
-| `--name` | Template key inside the gateway YAML, also used as `profile` in `sandbox.runners[]` |
+| `--name` | Template key inside the gateway YAML, also used as `profile` in `sandbox.pools[]` |
 | `--minimum-workspace-gib` | Minimum free space required in `/root/workspace` at creation (not a hard disk quota) |
 
 After building, the script launches a **probe guest** from the returned `templateID` with public ingress/egress disabled and a 300-second expiry. It validates CPU, memory, bootstrap digest, `IMAGE_LEVEL`, every agent CLI, and actual free space before deleting the guest. A passing result emits a ready-to-copy `gatewayTemplates` block; pass `--dry-run` to validate arguments only.
 
-For desktop sandboxes, build a second template from the desktop image digest with `--desktop` (at least `4` CPU, `8192` MiB RAM, `30` GiB free space), and reference it via `profile: desktop` in `sandbox.runners[]`.
+For desktop sandboxes, build a second template from the desktop image digest with `--desktop` (at least `4` CPU, `8192` MiB RAM, `30` GiB free space), and reference it via `profile: desktop` in `sandbox.pools[]`.
 
 Tencent Cloud Agent Sandbox (AGS) skips this template build and publishes sandbox tools instead; see [Connect Tencent Cloud Agent Sandbox](/en/help/deploy-ags/).
 
@@ -83,8 +85,8 @@ E2B_GATEWAY_CONFIG=/absolute/private/gateway.e2b.yaml
 E2B_API_KEY=replace-with-provider-key
 SBGW_REDIS_URL=redis://redis.example.internal:6379/0
 SBGW_STATE_KEY=replace-with-base64-encoded-32-byte-key
-GRASP_RUNNER_SECRET=replace-with-random-32-byte-secret
-GRASP_RUNNER_SERVERS=https://grasp.example.com
+GRASP_GATEWAY_SECRET=replace-with-random-32-byte-secret
+SBGW_RUNNER_URL=wss://pool.example.com/runner
 SBGW_BOOTSTRAP_URL=https://pool.example.com
 GRASP_STORAGE_S3_BUCKET=grasp
 GRASP_STORAGE_S3_ACCESS_KEY_ID=REPLACE_WITH_ACCESS_KEY
@@ -96,11 +98,11 @@ GRASP_PUBLIC_ADVERTISE=https://grasp.example.com
 GRASP_MCP_ADVERTISE=https://grasp-callback.example.com
 ```
 
-Use a Redis instance reachable from the gateway. Generate a dedicated state key once per pool with `openssl rand -base64 32` and keep a separate backup. All gateway replicas in a pool must use the same key, Redis URL and PostgreSQL database. Compose sets `SBGW_DB_DSN` for the gateway. Set it explicitly for a standalone deployment.
+Use a Redis instance reachable from the gateway. Generate a dedicated state key once per pool with `openssl rand -base64 32` and keep a separate backup. Use one Gateway replica per pool for both Runner registration and Server requests. Preserve the key, Redis URL and PostgreSQL database when replacing that replica. Compose sets `SBGW_DB_DSN` for the gateway. Set it explicitly for a standalone deployment.
 
 Create the S3 bucket first. Mount the SSH private keys named `sandbox` and `gateway` from `GRASP_SSH_SECRETS_DIR`. Every controller must use the same keys.
 
-Keep the two keys distinct: `E2B_API_KEY` authenticates the gateway to E2B, whereas `GRASP_RUNNER_SECRET` is shared between Grasp and the gateway.
+Keep the two keys distinct: `E2B_API_KEY` authenticates the gateway to E2B, whereas `GRASP_GATEWAY_SECRET` is shared between Grasp and the gateway.
 
 Compose creates the two databases on the `e2b-postgres` volume. Back up both databases and keep `postgres.env` private.
 
@@ -108,7 +110,7 @@ Compose creates the two databases on the `e2b-postgres` volume. Back up both dat
 bash deploy/postgres/credentials.sh /absolute/private/postgres.env
 docker compose --env-file /absolute/private/grasp-e2b.env --env-file /absolute/private/postgres.env -f compose.e2b.yaml config --quiet
 docker compose --env-file /absolute/private/grasp-e2b.env --env-file /absolute/private/postgres.env -f compose.e2b.yaml up -d --build
-docker compose --env-file /absolute/private/grasp-e2b.env --env-file /absolute/private/postgres.env -f compose.e2b.yaml exec -T runner curl -q -fsS --noproxy '*' http://127.0.0.1:8090/readyz
+docker compose --env-file /absolute/private/grasp-e2b.env --env-file /absolute/private/postgres.env -f compose.e2b.yaml exec -T gateway curl -q -fsS --noproxy '*' http://127.0.0.1:8090/readyz
 ```
 
 Once Grasp is ready, issue an installation code using the same env file and create the initial admin on the web login page:
@@ -117,7 +119,7 @@ Once Grasp is ready, issue an installation code using the same env file and crea
 docker compose --env-file /absolute/private/grasp-e2b.env --env-file /absolute/private/postgres.env -f compose.e2b.yaml exec -T server /app/grasp-server setup-code
 ```
 
-The health probe checks readiness on the local Gateway control listener. Verify Runtime access separately by creating a project and opening its terminal.
+The health probe checks readiness on the local Gateway control listener. Verify Runner registration and traffic separately by creating a project and opening its terminal.
 
 ## 3. Internal network access {#internal-network}
 
@@ -142,7 +144,7 @@ services:
 - Idle reclaim and manual **Stop environment** follow the same save path; `sandbox.idle_ttl_minutes` (default `360`) applies only to E2B.
 - With `sandbox_backup.keep: 1`, native memory pause is used and resume reconnects to the original guest; with `keep > 1`, named memory snapshots are created and the latest `N` are retained.
 - Ten minutes after a model turn finishes, Grasp drops guest page cache and compacts memory to return free blocks to the host without stopping the guest.
-- After resume, Runtime reconnects to Server. Reopen interrupted terminals or previews. Check the conversation before retrying a request.
+- After resume, Runner reconnects to the pool Gateway. Reopen interrupted terminals or previews. Check the conversation before retrying a request.
 - PostgreSQL stores encrypted guest resume credentials. Restoring them requires the original `SBGW_STATE_KEY`.
 
 See [Sandbox lifecycle](/en/help/sandbox-lifecycle/) for complete behavior.

@@ -60,10 +60,8 @@ func (c *Config) SecretsKey() string {
 }
 
 type ServerConfig struct {
-	Cluster     bool   `yaml:"cluster"`
-	LinkTLSAddr string `yaml:"link_tls_addr"`
-	LinkTLSDir  string `yaml:"link_tls_dir"`
-	Port        int    `yaml:"port"`
+	Cluster bool `yaml:"cluster"`
+	Port    int  `yaml:"port"`
 	// TrustedProxies are the IP addresses or CIDRs allowed to set forwarded
 	// client IP headers. An explicit empty list disables header trust.
 	TrustedProxies []string `yaml:"trusted_proxies"`
@@ -209,7 +207,7 @@ func validateDeployment(c *Config) error {
 	return nil
 }
 
-// PreviewOptions projects the server and Runner sections into policy inputs.
+// PreviewOptions projects the server and pool sections into policy inputs.
 // Preview validates the snapshot before the node starts.
 func (c *Config) PreviewOptions() preview.PolicyOptions {
 	return preview.PolicyOptions{
@@ -232,12 +230,7 @@ func applyEnvOverrides(c *Config) error {
 		}
 		c.Server.Cluster = enabled
 	}
-	if v := env("GRASP_LINK_TLS_ADDR"); v != "" {
-		c.Server.LinkTLSAddr = v
-	}
-	if v := env("GRASP_LINK_TLS_DIR"); v != "" {
-		c.Server.LinkTLSDir = v
-	}
+
 	if v := env.Int("GRASP_PORT"); v != 0 {
 		c.Server.Port = v
 	}

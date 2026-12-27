@@ -1,7 +1,7 @@
 # sandbox-gateway (vendored)
 
-Grasp Server calls each pool’s private Gateway over HTTP(S). Each project Runtime connects
-directly to Grasp Server. See [Runner setup](RUNNER.md) for the deployment and
+Grasp Server calls each pool’s private Gateway over HTTP(S). Each sandbox Gateway registers
+with that Gateway over WSS. See [Gateway setup](GATEWAY.md) for the deployment and
 [the control protocol](gateway/docs/API.md) for lifecycle operations.
 
 ## Deployment guides
@@ -16,7 +16,7 @@ gateway alone does not make a bare sandbox create request runnable.
 ## Build
 
 ```bash
-# Runner
+# Gateway
 docker build -t sandbox-gateway:local -f Dockerfile .
 
 # Default sandbox image used by local compose (six CLIs, including Codex which uses a login file rather than an API key; runtime AGENT_PROVIDER)
@@ -24,4 +24,4 @@ docker build -t universal-sandbox:local \
   -f sandbox/Dockerfile sandbox
 ```
 
-See [Runner setup](RUNNER.md) to start the service.
+See [Gateway setup](GATEWAY.md) to start the service.

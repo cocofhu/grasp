@@ -160,12 +160,12 @@ def download():
     url = urlsplit(env["GRASP_RUNTIME_URL"])
     require(url.hostname and not (url.username or url.password or url.query or url.fragment))
     match = re.fullmatch(r"/bootstrap/([\w.-]+)/(full|resume)/(" + digest + ")", url.path)
-    require(match and match[1] == env["GRASP_RUNTIME_INSTANCE"])
+    require(match and match[1] == env["GRASP_RUNNER_INSTANCE"])
     raw = read(url, "", 65536)
     require(hashlib.sha256(raw).hexdigest() == match[3])
     manifest = json.loads(raw)
-    require(manifest["pool"] == env["GRASP_RUNNER_ID"] and manifest["instance"] == match[1])
-    require(manifest["generation"] and re.fullmatch(digest, manifest["batch"]))
+    require(manifest["pool"] == env["GRASP_RUNNER_POOL"] and manifest["instance"] == match[1])
+    require(manifest["generation"] == env["GRASP_RUNNER_GENERATION"] and manifest["generation"] and re.fullmatch(digest, manifest["batch"]))
     roles = [item["role"] for item in manifest["files"]]
     expected = [["git", "runtime"], ["git", "config", "runtime"]] if match[2] == "full" else [["runtime"]]
     require(roles in expected)
@@ -272,8 +272,8 @@ fetch() {
   # The immutable pod template pins the allocation, even on an offline cache hit.
   if [[ -v GRASP_BOOT_ALLOCATION ]]; then
     local key_digest
-    key_digest="$(printf '%s' "${GRASP_RUNTIME_KEY:-}" | sha256sum | cut -c1-64)"
-    [[ -n "${GRASP_RUNTIME_KEY:-}" && "$GRASP_BOOT_ALLOCATION" = "$key_digest" ]] || exit 1
+    key_digest="$(printf '%s' "${GRASP_RUNNER_KEY:-}" | sha256sum | cut -c1-64)"
+    [[ -n "${GRASP_RUNNER_KEY:-}" && "$GRASP_BOOT_ALLOCATION" = "$key_digest" ]] || exit 1
   fi
   if [[ "$url" == */resume/* ]] && [ "${GRASP_BOOTSTRAP_FORCE_FETCH:-}" != 1 ] && cached_runtime_valid; then
     log "复用已安装的运行时"

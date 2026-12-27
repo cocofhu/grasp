@@ -343,7 +343,7 @@ func TestKubernetesLateInitialCreate(t *testing.T) {
 		t.Fatal(err)
 	}
 	wrong := secret.DeepCopy()
-	wrong.StringData[link.RuntimeKeyEnv] = "other"
+	wrong.StringData[link.RunnerKeyEnv] = "other"
 	if _, err := secrets.Update(ctx, wrong, metav1.UpdateOptions{}); err != nil {
 		t.Fatal(err)
 	}
