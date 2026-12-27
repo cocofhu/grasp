@@ -1,6 +1,7 @@
 package acp
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"time"
@@ -11,12 +12,12 @@ type turnStreamKey struct{}
 type turnStream struct {
 	after   int
 	prefix  []json.RawMessage
-	publish func(json.RawMessage, int) bool
+	publish func(json.RawMessage, int) (json.RawMessage, bool)
 }
 
 // WithTurnStream supplies the confirmed prefix and a synchronous publication
 // barrier. Only new, contiguous positions reach the event callback.
-func WithTurnStream(ctx context.Context, after int, prefix []json.RawMessage, publish func(json.RawMessage, int) bool) context.Context {
+func WithTurnStream(ctx context.Context, after int, prefix []json.RawMessage, publish func(json.RawMessage, int) (json.RawMessage, bool)) context.Context {
 	return context.WithValue(ctx, turnStreamKey{}, turnStream{after, prefix, publish})
 }
 
@@ -64,7 +65,9 @@ func (o *orderedTurn) accept(c *ACPClient, result *ChatResult, f frame, raw json
 		return false, o.deferFrame(f.TurnSeq, raw)
 	}
 	for {
-		if o.publish != nil && !o.publish(raw, f.TurnSeq) {
+		var ok bool
+		f, raw, ok = o.commit(f, raw)
+		if !ok {
 			return false, ErrResumePending
 		}
 		o.after = f.TurnSeq
@@ -84,6 +87,20 @@ func (o *orderedTurn) accept(c *ACPClient, result *ChatResult, f frame, raw json
 		}
 		f = decodeFrame(raw)
 	}
+}
+
+// Use the committed projection for both the callback and the result. On
+// takeover restore will read exactly this envelope from the confirmed prefix.
+func (o *orderedTurn) commit(f frame, raw json.RawMessage) (frame, json.RawMessage, bool) {
+	if o.publish == nil {
+		return f, raw, true
+	}
+	data, ok := o.publish(raw, f.TurnSeq)
+	if !ok || bytes.Equal(data, raw) {
+		return f, data, ok
+	}
+	saved := decodeFrame(data)
+	return saved, data, saved.Op == f.Op && saved.OpID == f.OpID && saved.TurnSeq == f.TurnSeq && saved.ev.Type != bridgeEventUnset
 }
 
 func (o *orderedTurn) deferFrame(seq int, raw json.RawMessage) error {

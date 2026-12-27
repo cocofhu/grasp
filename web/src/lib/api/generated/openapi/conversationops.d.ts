@@ -77,6 +77,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/conversations/{id}/queue/review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Release or discard this review's saved queue without repeating any external action */
+        post: operations["decideConversationReview"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/conversations/{id}/queue/{turnId}": {
         parameters: {
             query?: never;
@@ -236,6 +253,23 @@ export interface paths {
         /** Apply the order of the waiting Conversation turns */
         put: operations["reorderConversationEmbedQueue"];
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/embed-api/conversations/{sessionId}/queue/review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Release or discard this review's saved queue without repeating any external action */
+        post: operations["decideConversationEmbedReview"];
         delete?: never;
         options?: never;
         head?: never;
@@ -543,6 +577,34 @@ export interface operations {
                 };
             };
             503: components["responses"]["ConversationQueueUnavailable"];
+        };
+    };
+    decideConversationReview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The owned Conversation. */
+                id: components["parameters"]["ConversationQueueSessionID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConversationReviewDecision"];
+            };
+        };
+        responses: {
+            /** @description The original review was decided or was already retired. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConversationReviewResult"];
+                };
+            };
+            default: components["responses"]["ProjectFailure"];
         };
     };
     removeConversationQueuedTurn: {
@@ -1037,6 +1099,34 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
+        };
+    };
+    decideConversationEmbedReview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Session bound to the drawer. */
+                sessionId: components["parameters"]["ConversationQueueEmbedSessionID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConversationReviewDecision"];
+            };
+        };
+        responses: {
+            /** @description The original review was decided or was already retired. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConversationReviewResult"];
+                };
+            };
+            default: components["responses"]["ProjectFailure"];
         };
     };
     removeConversationEmbedQueuedTurn: {

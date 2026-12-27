@@ -32,8 +32,8 @@ func (c *conversationChat) resumeStream(ctx context.Context, turn string) (conte
 }
 
 func (c *conversationChat) turnStream(ctx context.Context, turn string, after int, prefix []json.RawMessage) context.Context {
-	return gateway.WithTurnStream(ctx, after, prefix, func(raw json.RawMessage, position int) bool {
-		return c.stream.PublishDelta(turn, raw, position)
+	return gateway.WithTurnStream(ctx, after, prefix, func(raw json.RawMessage, position int) (json.RawMessage, bool) {
+		return c.stream.CommitDelta(turn, raw, position)
 	})
 }
 

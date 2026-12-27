@@ -25,8 +25,9 @@ func Turn(chats *service.ChatManager, generation string) gin.HandlerFunc {
 			c.Status(http.StatusBadRequest)
 			return
 		}
+		calls, lookup := c.GetQueryArray("receiptCallId")
 		cursor := c.Query("after")
-		if c.Request.URL.Path == link.TurnStartPath && cursor == "" {
+		if (c.Request.URL.Path == link.TurnStartPath || lookup) && cursor == "" {
 			cursor = "0"
 		}
 		after, err := strconv.Atoi(cursor)
@@ -46,6 +47,12 @@ func Turn(chats *service.ChatManager, generation string) gin.HandlerFunc {
 		defer func() { _ = conn.Close() }()
 		intent := service.Operation{OpID: op, Epoch: epoch}
 		receipt := link.TurnReceipt{Op: link.TurnAccepted, OpID: op, Epoch: epoch, Generation: generation, ChatID: chat, After: after}
+		if lookup {
+			if c.Request.URL.Path == link.TurnObservePath {
+				b.WriteActionSnapshot(conn, receipt, calls)
+			}
+			return
+		}
 		if c.Request.URL.Path == link.TurnStartPath {
 			if !startTurn(b, conn, intent) {
 				return

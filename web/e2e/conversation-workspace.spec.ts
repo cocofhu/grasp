@@ -382,3 +382,47 @@ test(directPreviewCase, async ({ page, context, baseURL }) => {
   await expect(activity).toHaveCount(0)
   await expect(transcript.getByTestId('conversation-agent-message')).toHaveText(reply)
 })
+
+for (const choice of ['continue', 'cancel']) {
+  test(`External action review survives reload and submits only ${choice}`, async ({ page }) => {
+    await mockInstallationApi(page)
+    const session = { id: 'review', title: 'Conversation', agentName: 'Demo', status: 'running' }
+    const turnId = 'ea3e5a67-5c01-4b2f-9b65-755978221699'
+    const decisions: unknown[] = []
+    await routeApi(page, '**/api/conversations**', async route => {
+      const path = new URL(route.request().url()).pathname
+      if (path.endsWith('/queue/review')) {
+        expect(route.request().method()).toBe('POST')
+        decisions.push(route.request().postDataJSON())
+        return route.fulfill({ json: { applied: true } })
+      }
+      if (path === '/api/conversations') return route.fulfill({ json: { sessions: [session], maxSandboxes: 8 } })
+      if (path.endsWith('/messages')) return route.fulfill({ json: { messages: [], hasMore: false } })
+      if (path.endsWith('/resources')) return route.fulfill({ json: { artifacts: [] } })
+      return route.fulfill({ json: session })
+    })
+    await page.routeWebSocket('**/api/conversations/*/chat*', ws => {
+      const held = decisions.length === 0
+      ws.send(JSON.stringify({
+        type: 'session', event: 'queue_state', streamId: 'stream', sessionGeneration: 1, revision: held ? 1 : 2, busy: false,
+        items: held ? [{ id: 'b', text: 'Follow up B' }, { id: 'c', text: 'Follow up C' }] : [],
+        actionReview: held ? { turnId, waiting: 2, actions: [{ callId: 'fixture-1', kind: 'send' }] } : undefined,
+      }))
+    })
+    // The chat buffers the initial queue snapshot until history is ready.
+    const history = () => page.waitForResponse(response =>
+      new URL(response.url()).pathname === '/api/conversations/review/messages' && response.ok(),
+    )
+    await Promise.all([history(), page.goto('/installation-config.html?view=/conversations/review')])
+    const panel = page.getByTestId('action-review')
+    await expect(panel).toContainText('fixture-1')
+    await Promise.all([history(), page.reload()])
+    await expect(panel).toContainText('fixture-1')
+    await expect(panel).toContainText('未查到成功或失败回执')
+    await expect(panel).toContainText('保留 2 条消息')
+    await expect(page.getByTestId('conversation-queue-panel')).toContainText('Follow up B')
+    await panel.getByRole('button', { name: choice === 'continue' ? '继续对话' : '取消保留的消息' }).click()
+    await expect(panel).toBeHidden()
+    expect(decisions).toEqual([{ turnId, choice }])
+  })
+}

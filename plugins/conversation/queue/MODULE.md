@@ -6,7 +6,9 @@ Conversation and sessions.
 
 ## Active turn replay
 
-[PublishDelta](deltas.go) takes the saved turn ID and the Worker's one-based `turnSeq`. The owner stages the envelope in Redis while holding the execution lock. The existing journal commits the position, lease epoch and subscription sequence without the body. Only this commit advances the confirmed prefix. A replacement lease on the same turn retains the original references. A missing field stops replay. Terminal compaction leaves the last position so a lagging active subscriber can drain the remaining events using their original sequences.
+[CommitDelta](deltas.go) takes the saved turn ID and the Worker's one-based `turnSeq`. The owner checkpoints external actions before staging the projected envelope in Redis under the execution lock. The existing journal commits the position, lease epoch and subscription sequence without the body. Only this commit advances the confirmed prefix. A replacement lease on the same turn retains the original references. A missing field stops replay. Terminal compaction leaves the last position so a lagging active subscriber can drain the remaining events using their original sequences.
+
+The live reader applies the same committed envelope that subscribers and the next owner receive. A retry at the same position returns the first commit. A later copy of the same external receipt advances the position with an empty session update, preserving the original tool result.
 
 [TurnPrefix](deltas.go) returns that contiguous position and its original envelopes for local reconstruction. It does not publish to existing viewers. The chat WebSocket still uses `streamId` and `after` with the session-wide `seq`, which also orders control and file events. Each managed ACP frame includes `userMsgId` and `turnSeq`. A busy queue snapshot identifies the active turn and its last confirmed position. Neither cursor acknowledges terminal storage or browser rendering.
 
@@ -21,6 +23,10 @@ PostgreSQL editors take a transaction-scoped advisory lock for the session befor
 The queue writer verifies the saved FIFO inside the edit transaction. It inserts new entries, deletes withdrawn entries and updates only changed columns. A reorder updates positions without rewriting unchanged payload files. The writer stages the new input and FIFO payloads before acquiring SQL locks. The admission guard saves the queued user row in the same transaction as the FIFO and the receipt. Unexpected row counts abort the edit.
 
 Each submission attempt holds an independent SQL reservation with a renewable deadline. A receipt lookup checks for active preparations before reading the committed receipt. For a forwarded append the sender uploads the bytes to an isolated S3 archive and publishes its reference while the reservation is live. The worker verifies the payload, acquires its own reservation and rechecks the sender before admission.
+
+The [action review](action_review.go) uses the existing execution row for one tenant and session. A live claim can checkpoint delivered calls and their first result. Retirement releases capacity and atomically retains the unresolved call IDs, kinds and ordered waiter IDs. A nonempty review ID excludes that head from recovery and prevents admission, reorder, withdrawal and activation. A decision locks the same FIFO, compares the retired turn ID and checks every unstarted waiter before clearing the hold. Cancellation removes the corresponding inputs transactionally and keeps submission receipts. The execution row remains available for the next epoch.
+
+The [action checkpoint](action_state.go) can contain multiple full receipts. The unsized `action_state` string maps to PostgreSQL `text` and MySQL `longtext`. Even individually small receipts can exceed the 65,535-byte MySQL `text` limit together. A failed write leaves the event unacknowledged. [Server database tests](action_capacity_test.go) compare each receipt after takeover and check the review and cleanup for both decisions.
 
 Each submission receipt identifies a turn by its session and client request ID. The receipt survives queue removal, so a client can retry after losing the acknowledgement. A steering attempt with an unknown delivery outcome must never be replayed as a separate turn.
 

@@ -97,6 +97,7 @@
 
 - `GET /api/turn/start` 升级后只提交一次 `{op:"turn/start", opId, epoch, text, images?, deadlineSec?, idleSec?}`。Worker 在接纳后回送 `{op:"turn/accepted", opId, epoch, chatId, generation, after:0, sessionId, resumed, running?, queue_entries, eventLog, ...}`。开流和升级成功都不能确认已接纳。
 - `GET /api/turn/observe` 还需带查询参数 `after=N`，表示 Server 已连续确认到的原序号，起点为 0。升级后不发提示词。原 Worker 在入队锁内核对操作号。已接纳则回显 `after`，`eventLog` 仅包含该操作在 N 之后的事件。控制器随后跟随实时输出。若从未接纳，原 Worker 禁止迟到的启动，再回送 `{op:"turn/retired", opId, epoch, chatId, generation}`。
+- 在同一路径带上一个或多个 `receiptCallId` 时，原 Worker 只查询当前操作留存的匹配工具结果，包括已确认前缀中的结果。查询回显 `after`，省略时为 0。查询不接管轮次、不推进代次，也不订阅后续输出。
 - 即使 Worker 和执行租约的代次都没变，持有 Runner 连接的 Gateway 也会在两种升级和每条客户端数据消息完成前复核连接归属。交接后旧流不能再启动、取消或追加输入。
 - 回执必须同时匹配操作号、租约代次、会话与原进程代次。断线、代次变化或缺少结果时继续核对，同一会话的后续轮次等待。接回后的 `cancel` 和 `steer` 携带当前 `opId` 与 `epoch`。
 

@@ -44,6 +44,9 @@ func (c *conversationChat) publish(event string, payload map[string]any) {
 		c.phase = ConversationPhaseIdle
 		c.sandboxID = 0
 		c.mu.Unlock()
+		if review, err := c.svc.runtime.PendingStore().ActionReview(context.Background(), c.id); err == nil && review != nil {
+			payload["actionReview"] = review
+		}
 		keep = turnqueue.KeepEnd
 	}
 	c.stream.Session(event, payload, keep)

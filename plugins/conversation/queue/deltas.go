@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"slices"
 
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
@@ -32,19 +33,34 @@ var errDeltaGap = errors.New("missing or invalid turn delta")
 // PublishDelta accepts only the next original position. The caller may
 // acknowledge it to the worker only after both staging and publication.
 func (s *Stream) PublishDelta(turn string, raw json.RawMessage, position int) bool {
+	_, ok := s.CommitDelta(turn, raw, position)
+	return ok
+}
+
+// CommitDelta returns the envelope actually published to subscribers. A
+// checkpoint can redact a tool event, and a retry can recover a prior commit.
+func (s *Stream) CommitDelta(turn string, raw json.RawMessage, position int) (json.RawMessage, bool) {
 	s.emitMu.Lock()
 	defer s.emitMu.Unlock()
 	if s.journal == nil || turn == "" || position < 1 {
-		return false
+		return nil, false
 	}
-	if s.turnID == turn && position <= s.position {
-		return true
+	if position == s.position+1 {
+		ev := Event{Delta: true, Type: FrameAcp, TurnID: turn, Data: append(json.RawMessage(nil), raw...), Position: position}
+		if !s.publishDurable(ev, KeepAppend) {
+			return nil, false
+		}
 	}
-	if position != s.position+1 {
-		return false
+	if s.turnID != turn || position > s.position {
+		return nil, false
 	}
-	ev := Event{Delta: true, Type: FrameAcp, TurnID: turn, Data: append(json.RawMessage(nil), raw...), Position: position}
-	return s.publishDurable(ev, KeepAppend)
+	// Normally the last entry. Interleaved control frames have no position.
+	for _, frame := range slices.Backward(s.turn) {
+		if ev := frame.ev; ev.Delta && ev.Position == position && ev.TurnID == turn {
+			return ev.Data, true
+		}
+	}
+	return nil, false
 }
 
 // TurnPrefix reconstructs the confirmed prefix after a transport loss or

@@ -1,6 +1,7 @@
 package acp
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"slices"
@@ -26,9 +27,9 @@ func TestTurnStreamRequiresPublication(t *testing.T) {
 	var published []int
 	o := orderedTurn{turnStream: turnStream{
 		prefix: []json.RawMessage{first}, after: 1,
-		publish: func(_ json.RawMessage, n int) bool {
+		publish: func(raw json.RawMessage, n int) (json.RawMessage, bool) {
 			published = append(published, n)
-			return n != 3
+			return raw, n != 3
 		},
 	}}
 	if err := o.restore(c, r); err != nil || r.Narration != "A" {
@@ -61,6 +62,34 @@ func TestTurnStreamRequiresPublication(t *testing.T) {
 	o.after = 2
 	if !errors.Is(o.restore(c, &ChatResult{OpID: id}), ErrResumePending) {
 		t.Fatal("accepted an incomplete prefix")
+	}
+}
+
+func TestTurnStreamUsesCommittedFrame(t *testing.T) {
+	id := link.TurnOperation("retry")
+	chunk := func(text string) json.RawMessage {
+		event := tagged(chunkFrame(text), id)
+		event["turnSeq"] = 1
+		raw, err := json.Marshal(event)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return raw
+	}
+	first, retry := chunk("first"), chunk("conflict")
+	o := orderedTurn{turnStream: turnStream{publish: func(json.RawMessage, int) (json.RawMessage, bool) {
+		return first, true
+	}}}
+	c := NewACPClient("localhost", 0)
+	live, restored := &ChatResult{OpID: id}, &ChatResult{OpID: id}
+	var seen json.RawMessage
+	_, err := o.accept(c, live, decodeFrame(retry), retry, func(raw json.RawMessage) { seen = raw })
+	if err != nil || !bytes.Equal(seen, first) || live.Narration != "first" {
+		t.Fatal("callback or live result used the uncommitted retry", err)
+	}
+	o.prefix = []json.RawMessage{first}
+	if err := o.restore(c, restored); err != nil || restored.Narration != live.Narration {
+		t.Fatal("restored result diverged from live result", err)
 	}
 }
 

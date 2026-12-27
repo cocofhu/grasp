@@ -19,6 +19,7 @@ import (
 // Execution events and committed deliveries share the same ordered log.
 // Reconstructed snapshots are ephemeral and never echoed.
 type journal struct {
+	prepareAcp func(context.Context, json.RawMessage) (json.RawMessage, error)
 	store      *PendingStore
 	key        string
 	last       *executionToken
@@ -31,6 +32,18 @@ type journal struct {
 func (s *Stream) Bind(store *PendingStore, key string) {
 	if store.enabled() {
 		s.journal = &journal{store: store, key: key}
+	}
+}
+
+// PrepareAcp installs the active reader's checkpoint and redaction step.
+// An ordered publisher can reach the journal before the transcript callback.
+// Both paths must agree on the envelope and neither may advance past a failed
+// checkpoint. The hook runs synchronously under emitMu and must not emit.
+func (s *Stream) PrepareAcp(prepare func(context.Context, json.RawMessage) (json.RawMessage, error)) {
+	s.emitMu.Lock()
+	defer s.emitMu.Unlock()
+	if s.journal != nil {
+		s.journal.prepareAcp = prepare
 	}
 }
 
@@ -95,6 +108,13 @@ func (s *Stream) preparePublication(ctx context.Context, ev *Event, keep Keep) e
 	}
 	if ev.Delta && (ev.TurnID != s.turnID || ev.Position != s.position+1) {
 		return errDeltaGap
+	}
+	if ev.Type == FrameAcp && j.prepareAcp != nil {
+		data, err := j.prepareAcp(ctx, ev.Data)
+		if err != nil {
+			return err
+		}
+		ev.Data = data
 	}
 	// The terminal edit has retired the claim. Drain any last deliveries
 	// committed before retirement, while the journal still contains them.

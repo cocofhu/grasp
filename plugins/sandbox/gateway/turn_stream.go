@@ -8,6 +8,6 @@ import (
 )
 
 // WithTurnStream binds the worker cursor and its publication barrier to one execution.
-func WithTurnStream(ctx context.Context, after int, prefix []json.RawMessage, publish func(json.RawMessage, int) bool) context.Context {
+func WithTurnStream(ctx context.Context, after int, prefix []json.RawMessage, publish func(json.RawMessage, int) (json.RawMessage, bool)) context.Context {
 	return acp.WithTurnStream(ctx, after, prefix, publish)
 }
