@@ -103,6 +103,15 @@ func (s *Records) FinishRejectedStart(id uint, name string) (bool, error) {
 	return result.RowsAffected == 1, result.Error
 }
 
+// DeleteReleasedStart forgets only the observed, confirmed failure. Retrying
+// the same project changes its reservation even if it later fails again.
+func (s *Records) DeleteReleasedStart(ctx context.Context, row *sandboxrecord.Resident) error {
+	return s.owned(ctx, row.ProjectOwner).
+		Where("id = ? AND project_id = ? AND name = ?", row.ID, row.ProjectID, row.Name).
+		Where("start_state = ? AND cleanup_pending = ?", sandboxstate.SandboxStartReleased, false).
+		Delete(&sandboxschema.Sandbox{}).Error
+}
+
 // AdoptPausedStart keeps a confirmed, stopped guest under its gateway ID.
 // It must reserve capacity again before resuming the original workspace.
 func (s *Records) AdoptPausedStart(id uint, reservation, name string) bool {

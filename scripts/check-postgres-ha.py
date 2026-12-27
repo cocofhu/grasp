@@ -10,7 +10,8 @@ import subprocess
 import tempfile
 import time
 
-from backend_probe import SAFE_ENV, gateway_redis, test_bucket, exercise_api, free_port, wait_ready, write_config
+from backend_probe import (SAFE_ENV, exercise_api, free_port, gateway_fixture, gateway_redis,
+                           test_bucket, wait_ready, write_config)
 
 IMAGE = "postgres:16"
 
@@ -86,7 +87,10 @@ def node_drill(work, primary, password):
     gateway_dsn = f"postgres://postgres:{password}@127.0.0.1:{port}/grasp_gateway?sslmode=disable"
     master = base64.b64encode(secrets.token_bytes(32)).decode("ascii")
     key = secrets.token_hex(32)
-    control = f"127.0.0.1:{free_port()}"
+    common = dict(SAFE_ENV, GRASP_GATEWAY_SECRET=key)
+    pool = gateway_fixture.gateway_environment(work, key, free_port(), common, control_port=free_port())
+    gateway_env = dict(SAFE_ENV, **pool, SBGW_REDIS_URL=gateway_redis(),
+                       SBGW_DB_DRIVER="postgres", SBGW_DB_DSN=gateway_dsn)
     addresses = []
     configs = []
     for name in ("first", "second"):
@@ -95,21 +99,16 @@ def node_drill(work, primary, password):
         port = free_port()
         while f"http://127.0.0.1:{port}" in addresses:
             port = free_port()
-        config, url = write_config(root, port, secrets_dir=work / "secrets", database=database, control=control, cluster=True, master_key=master)
+        config, url = write_config(root, port, secrets_dir=work / "secrets", database=database, gateway=pool, cluster=True, master_key=master)
         configs.append(config)
         addresses.append(url)
     server = work / "grasp"
-    common = dict(SAFE_ENV, GRASP_GATEWAY_SECRET=key)
     tenant = subprocess.run([server, "init", configs[0]], cwd=work, env=common,
                             capture_output=True, text=True, check=True, timeout=40).stdout.splitlines()[-1]
     if not tenant.isalnum():
         raise RuntimeError("init did not emit the installed tenant identifier")
     common["GRASP_TENANT_ID"] = tenant
-    guest = f"127.0.0.1:{free_port()}"
-    readers = [f"127.0.0.1:{free_port()}" for _ in configs]
-    gateway_env = dict(SAFE_ENV, SBGW_BOOTSTRAP_ADDR=guest, SBGW_BOOTSTRAP_URL="http://" + guest,
-                      SBGW_BOOTSTRAP_SOURCE="http://" + readers[-1], SBGW_CONTROL_ADDR=control, SBGW_POOL_ID="local", SBGW_RUNNER_ADDR=f"127.0.0.1:{free_port()}", SBGW_RUNNER_URL="wss://pool.invalid/runner",
-                      SBGW_REDIS_URL=gateway_redis(), SBGW_DB_DRIVER="postgres", SBGW_DB_DSN=gateway_dsn, SBGW_API_KEYS=key)
+    readers = [f"127.0.0.1:{free_port()}", common.pop("GRASP_BOOTSTRAP_ADDR")]
 
     def stop(proc):
         if proc.poll() is None:
@@ -128,7 +127,8 @@ def node_drill(work, primary, password):
             stack.callback(stop, proc)
             return proc
 
-        launch([work / "gateway"], work, gateway_env)
+        gateway = launch([work / "gateway"], work, gateway_env)
+        gateway_fixture.wait_gateway(gateway_env, gateway, 60)
         servers = [launch([server, config], config.parent, dict(common, TMPDIR=str(config.parent), GRASP_BOOTSTRAP_ADDR=reader))
                    for config, reader in zip(configs, readers)]
         for url, proc in zip(addresses, servers):

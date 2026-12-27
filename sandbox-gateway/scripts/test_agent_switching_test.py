@@ -187,7 +187,7 @@ class MatrixContracts(unittest.TestCase):
                 listing.assert_called_once_with(
                     ['docker', 'ps', '-aq', '--filter', 'label=grasp.gateway.id=ci-test'], text=True,
                 )
-                remove.assert_called_once_with(['docker', 'rm', '-f', 'a', 'b'], check=True)
+                remove.assert_called_once_with(['docker', 'rm', '-fv', 'a', 'b'], check=True)
                 remove.side_effect = OSError('synthetic cleanup failure')
                 with self.assertRaisesRegex(AssertionError, 'sandbox cleanup failed'):
                     test.close()
@@ -277,6 +277,7 @@ class BilingualRegressionTests(unittest.TestCase):
         databases = [SimpleNamespace(gateway={'SBGW_DB_DSN': f'postgresql://db/gateway_{n}'}) for n in range(2)]
         with tempfile.TemporaryDirectory() as directory, \
                 patch.object(bilingual, 'gateway_environment', return_value={'SBGW_POOL_ID': 'ci-test', 'SBGW_CONTROL_ADDR': '127.0.0.1:18090', 'SBGW_API_KEYS': 'synthetic'}), \
+                patch.object(bilingual, 'wait_gateway') as ready, \
                 patch.object(bilingual, 'provision_postgres', side_effect=databases), \
                 patch.object(bilingual, 'provision_storage', autospec=True) as provision, \
                 patch.object(bilingual.subprocess, 'check_output', return_value='code'):
@@ -285,6 +286,7 @@ class BilingualRegressionTests(unittest.TestCase):
             run.start_platform()
             self.assertEqual([call.args[2] for call in provision.call_args_list], databases)
             gateway_dsns = [call.args[1]['SBGW_DB_DSN'] for call in run.launch.call_args_list if call.args[2] == 'gateway']
+            self.assertEqual([call.args[0]["SBGW_DB_DSN"] for call in ready.call_args_list], gateway_dsns)
             self.assertEqual(gateway_dsns, [db.gateway['SBGW_DB_DSN'] for db in databases])
         passwords = [call.args[1]['password'] for call in run.req.call_args_list]
         self.assertEqual(len(set(passwords)), 2)

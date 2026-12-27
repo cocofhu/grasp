@@ -125,8 +125,10 @@ func (s *Service) projectSpec(row *sandboxrecord.Resident, recovering bool) (gat
 	return spec.ForProject(), nil
 }
 
+const projectStartTimeout = 20 * time.Minute
+
 func (s *Service) startProject(row sandboxrecord.Resident, pool string) {
-	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Minute)
+	ctx, cancel := context.WithTimeout(context.Background(), projectStartTimeout)
 	defer cancel()
 	records := sandboxrecords.NewRecords(s.db)
 	if row.StartState == sandboxstate.SandboxStartAllocating {

@@ -1,10 +1,14 @@
 """Start a private Docker test pool with the same link TLS as local Compose."""
 
+import json
 import secrets
 import socket
 import sys
 import subprocess
+import time
 from pathlib import Path
+from urllib.error import URLError
+from urllib.request import Request, urlopen
 
 
 def provision_storage(config, work, postgres):
@@ -56,6 +60,32 @@ def gateway_environment(work, key, port, env, *, control_port):
     }
 
 
+def wait_gateway(env, process, timeout):
+    """Require a ready control plane and its authenticated Docker contract before starting Grasp."""
+    base = "http://" + env["SBGW_CONTROL_ADDR"]
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        if process.poll() is not None:
+            raise RuntimeError(f"Gateway exited with {process.returncode}")
+        try:
+            with urlopen(base + "/readyz", timeout=3) as response:
+                if response.status == 200:
+                    break
+        except (URLError, OSError):
+            pass
+        time.sleep(0.1)
+    else:
+        raise RuntimeError("Gateway readiness timed out")
+    req = Request(base + "/api/v1/capabilities", headers={"Authorization": "Bearer " + env["SBGW_API_KEYS"]})
+    with urlopen(req, timeout=5) as response:
+        caps = json.load(response)
+    if caps.get("version") != 2 or caps.get("driver") != "docker" or not caps.get("defaultImage"):
+        raise RuntimeError("unexpected Gateway capabilities")
+    if "SBGW_DOCKER_IMAGE" in env and caps["defaultImage"] != env["SBGW_DOCKER_IMAGE"]:
+        raise RuntimeError("Gateway selected a different image")
+    print("ok   Gateway /readyz then authenticated capabilities v2", flush=True)
+
+
 def server_pool(pool_config):
     return {
         'id': pool_config['SBGW_POOL_ID'],
@@ -71,4 +101,4 @@ def remove_test_guests(pool):
         ['docker', 'ps', '-aq', '--filter', f'label=grasp.gateway.id={pool}'], text=True,
     ).split()
     if ids:
-        subprocess.run(['docker', 'rm', '-f', *ids], check=True)
+        subprocess.run(['docker', 'rm', '-fv', *ids], check=True)

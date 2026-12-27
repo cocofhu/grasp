@@ -188,7 +188,7 @@ up_release() {
   echo "ensuring Grasp + Gateway images (sandbox runtimes on demand)..."
   ensure_compose_images_if_missing
   if [[ "$detach" == "1" ]]; then
-    run_stack "$RELEASE_COMPOSE_FILE" up -d
+    run_stack "$RELEASE_COMPOSE_FILE" up -d --wait
     wait_for_url "http://127.0.0.1:${GRASP_PORT}/api/health" "api"
     echo "started (GHCR)"
     print_release_endpoints
@@ -274,7 +274,7 @@ up_dev() {
   build_dev_runtime
   ensure_dev_sandbox_image
   if [[ "$detach" == "1" ]]; then
-    run_stack "$DEV_COMPOSE_FILE" up --build -d
+    run_stack "$DEV_COMPOSE_FILE" up --build -d --wait
     wait_for_url "http://127.0.0.1:${GRASP_PORT}/api/health" "api"
     echo "started (dev/source)"
     echo "—— API http://localhost:${GRASP_PORT}/api/health  UI http://localhost:5173"
