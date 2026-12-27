@@ -14,6 +14,9 @@ import (
 
 func turnUpgrade(path, id string) string {
 	uri := path + "?chat=chat&operation=" + id + "&epoch=1"
+	if path == TurnObservePath {
+		uri += "&after=4"
+	}
 	return strings.Replace(sessionUpgrade, "/ws", uri, 1)
 }
 

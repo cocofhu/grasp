@@ -71,7 +71,7 @@ func TestPlatformSplitFrameDoesNotBorrowNextGrant(t *testing.T) {
 	tools := historyCatalog(t)
 	ready := make(chan struct{})
 	go func() {
-		s.serveMCP(t.Context(), splitFrame{Reader: io.MultiReader(strings.NewReader(historyCall[:12]), signalReader{Reader: read, ready: ready}), Writer: read}, tools)
+		serveMCP(t.Context(), splitFrame{Reader: io.MultiReader(strings.NewReader(historyCall[:12]), signalReader{Reader: read, ready: ready}), Writer: read}, tools, s.pin)
 	}()
 	select {
 	case <-ready:
@@ -145,7 +145,7 @@ func TestPlatformStdioNoCredentialOrRedirect(t *testing.T) {
 			prepareAccess(t, &s, srv.URL, 1)
 			defer s.clear()
 			var out bytes.Buffer
-			s.serveMCP(context.Background(), splitFrame{strings.NewReader(historyCall + "\n"), &out}, historyCatalog(t))
+			serveMCP(context.Background(), splitFrame{strings.NewReader(historyCall + "\n"), &out}, historyCatalog(t), s.pin)
 			if calls.Load() != 1 || !strings.Contains(out.String(), "tool unavailable") || strings.Contains(out.String(), "synthetic-scope") || strings.Contains(out.String(), "private detail") || strings.Contains(out.String(), "foreign result") {
 				t.Fatal("failed to contain platform response")
 			}

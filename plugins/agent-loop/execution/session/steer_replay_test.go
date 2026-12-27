@@ -46,7 +46,7 @@ func checkSteerDisconnect(t *testing.T, live bool) {
 		defer func() { _ = conn.Close() }()
 		if op := r.URL.Query().Get("operation"); r.URL.Path == link.TurnObservePath {
 			observations.Add(1)
-			done := map[string]any{"op": "event", "opId": op, "data": map[string]any{"type": "prompt_done", "stopReason": "end_turn"}}
+			done := map[string]any{"op": "event", "turnSeq": 3, "opId": op, "data": map[string]any{"type": "prompt_done", "stopReason": "end_turn"}}
 			_ = conn.WriteJSON(sandboxtest.TurnSnapshot(r, []any{delivered.Load(), done}))
 		}
 		for {
@@ -61,13 +61,13 @@ func checkSteerDisconnect(t *testing.T, live bool) {
 				ack := sandboxtest.TurnSnapshot(r, nil)
 				ack["capabilities"] = map[string]bool{"steer": true}
 				_ = conn.WriteJSON(ack)
-				_ = conn.WriteJSON(map[string]any{"op": "event", "opId": msg["opId"], "data": map[string]any{"type": "prompt_begin"}})
+				_ = conn.WriteJSON(map[string]any{"op": "event", "turnSeq": 1, "opId": msg["opId"], "data": map[string]any{"type": "prompt_begin"}})
 				if chats.Add(1) > 1 {
-					_ = conn.WriteJSON(map[string]any{"op": "event", "opId": msg["opId"], "data": map[string]any{"type": "prompt_done", "stopReason": "end_turn"}})
+					_ = conn.WriteJSON(map[string]any{"op": "event", "turnSeq": 2, "opId": msg["opId"], "data": map[string]any{"type": "prompt_done", "stopReason": "end_turn"}})
 				}
 			case "steer":
 				steers.Add(1)
-				ev := map[string]any{"op": "event", "opId": msg["opId"], "data": map[string]any{"type": "user_steer", "steerId": msg["steerId"], "opId": msg["opId"], "text": msg["text"]}}
+				ev := map[string]any{"op": "event", "turnSeq": 2, "opId": msg["opId"], "data": map[string]any{"type": "user_steer", "steerId": msg["steerId"], "opId": msg["opId"], "text": msg["text"]}}
 				delivered.Store(ev)
 				if live {
 					_ = conn.WriteJSON(ev)

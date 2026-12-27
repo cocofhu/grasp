@@ -176,6 +176,9 @@ func (c *conversationChat) execute(ctx context.Context, q *conversationTurn) (bo
 			}
 			if in.Err == nil {
 				ctx, in.Err = c.prepareDispatch(ctx, q, prep)
+				if in.Err == nil {
+					ctx = c.turnStream(ctx, q.ID, 0, nil)
+				}
 			}
 			out := c.runAgent(ctx, prep, in)
 			out.NeedsResume = errors.Is(out.Err, gateway.ErrResumePending)
@@ -359,10 +362,6 @@ func (c *conversationChat) observeTurn(ctx context.Context, q *conversationTurn)
 	}
 	prep := conversationTurnPrep{sandboxID: row.SandboxID, row: &applied, resumeID: q.ID, execution: execution}
 	c.mu.Lock()
-	c.acpPosition = 0
-	c.acpPending = nil
-	c.reply = gateway.Reply{}
-	c.events = acpchunk.EventLog{}
 	c.sandboxID, c.execution = row.SandboxID, prep.execution
 	c.mu.Unlock()
 	in := conversationops.TurnInput{ResetContext: row.ContextResetPending != "" && row.ContextResetTurnID == q.ID}
@@ -372,6 +371,10 @@ func (c *conversationChat) observeTurn(ctx context.Context, q *conversationTurn)
 	}
 	if q.CancelOnResume || ctx.Err() != nil {
 		observing = gateway.WithCancelOnResume(context.WithoutCancel(ctx))
+	}
+	observing, err = c.resumeStream(observing, q.ID)
+	if err != nil {
+		return false, errors.Join(gateway.ErrResumePending, err)
 	}
 	out := c.runAgent(observing, prep, in)
 	if errors.Is(context.Cause(ctx), messageapi.ErrExecutionLost) {

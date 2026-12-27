@@ -128,8 +128,6 @@ func (s *Service) newChat(id string) *conversationChat {
 			c.mu.Lock()
 			c.turnID = q.ID
 			c.phase = ConversationPhasePreparing
-			c.acpPosition, c.acpPublished = 0, 0
-			c.acpPending = nil
 			c.reply = gateway.Reply{}
 			c.events = acpchunk.EventLog{}
 			c.execution = nil

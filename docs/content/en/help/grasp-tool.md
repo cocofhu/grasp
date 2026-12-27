@@ -7,7 +7,13 @@ order: 36
 keywords: [MCP, grasp-tool, tool catalog, artifacts, previews, conversation history, workspace_create, agent_handoff]
 ---
 
-Configure `grasp-tool` and individual grants in [Agent Studio](/en/help/agent-studio/#capabilities). The service uses the current chat's endpoint and token. A `?` marks optional arguments below. Use `tools/list` in this chat to check availability and full schemas.
+Configure `grasp-tool` and individual grants in [Agent Studio](/en/help/agent-studio/#capabilities). A `?` marks optional arguments below. Use `tools/list` in this chat to check availability and full schemas.
+
+In a project sandbox, the agent starts the local tool service with `grasp-runner mcp --stdio`. The MCP entry needs only the command and arguments. The Runner keeps the platform token in memory. Leave the token and chat endpoint out of the agent configuration.
+
+An agent can list tools before you send a message. Calls require an authorized turn in the current chat. Reconnecting to that turn lets you wait for the original call. Once a turn ends or is cancelled, late requests and replies on its connection cannot carry over to the next turn. A long-running client that supports session resumption may restart before the next turn and continue the same conversation. Closing a chat stops its tool processes while other chats in the project keep running.
+
+If the client fails to start during a tool connection refresh, the sandbox retries startup once with the same session before sending your message. Reconnect to the turn to see the outcome without resending. If startup fails again, the sandbox confirms the message was never sent and moves on to the next queued message. This recovery never repeats a tool call.
 
 ## Prepare a workspace and hand off a task {#handoff}
 

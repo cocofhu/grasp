@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"os"
 	"strings"
 	"sync"
 	"testing"
@@ -45,7 +46,11 @@ func (g *recoveringGuest) ResumeTurn(ctx context.Context, row conversationapi.Ch
 	if g.result == nil {
 		on(conversationChunk(gateway.TurnOperation(turnID), "agent_message_chunk", "recovered"))
 	}
-	g.entered <- row.ChatID + "/" + turnID
+	return g.wait(ctx, row.ChatID, turnID)
+}
+
+func (g *recoveringGuest) wait(ctx context.Context, chatID, turnID string) (*usageinput.Report, error) {
+	g.entered <- chatID + "/" + turnID
 	select {
 	case <-ctx.Done():
 		return nil, ctx.Err()
@@ -56,7 +61,12 @@ func (g *recoveringGuest) ResumeTurn(ctx context.Context, row conversationapi.Ch
 
 func savedGuestOperation(t *testing.T, result error, reset string) (*Service, conversationschema.Conversation, *recoveringGuest) {
 	t.Helper()
-	old, sbx, _, db := newConversationFixture(t, 0, 3)
+	return savedGuestOnDB(t, newTestDB(t), result, reset)
+}
+
+func savedGuestOnDB(t *testing.T, db *gorm.DB, result error, reset string) (*Service, conversationschema.Conversation, *recoveringGuest) {
+	t.Helper()
+	old, sbx, _, _, _ := openConversationFixture(t, db, 0, 3, nil)
 	guest := sandboxschema.Sandbox{Name: "shared", ProjectID: "project", ProjectOwner: "alice", Status: sandboxstate.SandboxStatusRunning}
 	if err := db.Create(&guest).Error; err != nil {
 		t.Fatal(err)
@@ -250,27 +260,6 @@ func TestReattachedTurnConsumesOnlyItsOwnSuccessfulReset(t *testing.T) {
 	}
 }
 
-type retryGuest struct {
-	*recoveringGuest
-	attempts int
-	partial  bool
-	copies   int
-}
-
-func (g *retryGuest) ResumeTurn(ctx context.Context, row conversationapi.ChatBinding, a agentapi.Agent, id string, exec *messageapi.ChatExecution, on func(json.RawMessage)) (*usageinput.Report, error) {
-	g.attempts++
-	for i := 1; i < g.copies; i++ {
-		on(conversationChunk(gateway.TurnOperation(id), "agent_message_chunk", "recovered"))
-	}
-	if g.attempts == 1 {
-		if g.partial {
-			on(conversationChunk(gateway.TurnOperation(id), "agent_message_chunk", "recovered"))
-		}
-		return nil, gateway.ErrConnClosed
-	}
-	return g.recoveringGuest.ResumeTurn(ctx, row, a, id, exec, on)
-}
-
 func TestResumeRetriesWithSameOperation(t *testing.T) {
 	t.Run("begin insert failed", func(t *testing.T) { checkRetryOutput(t, true, -1) })
 	t.Run("before output", func(t *testing.T) { checkRetryOutput(t, false, 0) })
@@ -279,7 +268,7 @@ func TestResumeRetriesWithSameOperation(t *testing.T) {
 	t.Run("middle insert failed", func(t *testing.T) { checkRetryOutput(t, true, 2) })
 }
 
-func failRetryFrame(t *testing.T, db *gorm.DB, failAt int) func() int {
+func failRetryFrame(t *testing.T, db *gorm.DB, failAt, copies int) func() int {
 	t.Helper()
 	attempts := 0
 	if failAt != 0 {
@@ -294,7 +283,8 @@ func failRetryFrame(t *testing.T, db *gorm.DB, failAt int) func() int {
 					_ = tx.AddError(errors.New("transient begin failure"))
 				}
 			}
-			if failAt > 0 && bytes.Contains(frame.Body, []byte("recovered")) {
+			var ev turnqueue.Event
+			if failAt > 0 && json.Unmarshal(frame.Body, &ev) == nil && ev.Delta && ev.Position <= copies {
 				attempts++
 				if attempts == failAt {
 					_ = tx.AddError(errors.New("transient insert failure"))
@@ -309,13 +299,18 @@ func failRetryFrame(t *testing.T, db *gorm.DB, failAt int) func() int {
 }
 
 func checkRetryOutput(t *testing.T, partial bool, failAt int) {
-	s, row, g := savedGuestOperation(t, nil, "")
+	open := newTestDB
+	if os.Getenv("TEST_POSTGRES_DSN") != "" {
+		open = streamDB
+	}
+	s, row, g := savedGuestOnDB(t, open(t), nil, "")
+	shared := enableRetryDeltas(t, s)
 	copies := 1
 	if failAt == 2 {
 		copies = 3
 	}
-	frameAttempts := failRetryFrame(t, s.db, failAt)
-	guest := &retryGuest{recoveringGuest: g, partial: partial, copies: copies}
+	frameAttempts := failRetryFrame(t, s.db, failAt, copies)
+	guest := &retryGuest{recoveringGuest: g, addr: retryEndpoint(t, partial, failAt, copies)}
 	s.env = guest
 	release := sync.OnceFunc(func() { close(g.proceed) })
 	defer release()
@@ -334,8 +329,11 @@ func checkRetryOutput(t *testing.T, partial bool, failAt int) {
 	if start, err := s.UnfinishedTurnStart(row.ID, "request"); err != nil || start.IsZero() {
 		t.Fatalf("premature settlement: %v %v", start, err)
 	}
-	peer := turnqueue.NewStream(32)
-	peer.Bind(s.runtime.PendingStore(), row.ID)
+	peer := s.lookup(row.ID).stream
+	if shared {
+		peer = turnqueue.NewStream(32)
+		peer.Bind(s.runtime.PendingStore(), row.ID)
+	}
 	if err := peer.CatchUp(t.Context()); err != nil {
 		t.Fatal(err)
 	}

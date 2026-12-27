@@ -95,10 +95,13 @@
 
 项目会话在 `/ws` 上准备助手，不能在此提交 `chat` 或 `chat_command`。Server 将原 Worker 代次与派发检查点一起保存。每轮使用单独的 Turn 流，操作号取已保存的用户消息 ID 经 `link.TurnOperation` 计算的值，租约接管仅改变 `epoch`。Runner 校验开流操作号与签名 URI 中的 `operation` 一致。以下两个请求均带 `chat`、`operation`、`epoch` 查询参数和原 `X-Grasp-Generation`。
 
-- `GET /api/turn/start` 升级后只提交一次 `{op:"turn/start", opId, epoch, text, images?, deadlineSec?, idleSec?}`。Worker 在接纳后回送 `{op:"turn/accepted", opId, epoch, chatId, generation, sessionId, resumed, running?, queue_entries, eventLog, ...}`。开流和升级成功都不能确认已接纳。
-- `GET /api/turn/observe` 升级后不发提示词。原 Worker 在入队锁内核对操作号。已接纳则返回同格式回执，控制器回放该轮事件并跟随运行中的操作。若从未接纳，原 Worker 禁止迟到的启动，再回送 `{op:"turn/retired", opId, epoch, chatId, generation}`。
+- `GET /api/turn/start` 升级后只提交一次 `{op:"turn/start", opId, epoch, text, images?, deadlineSec?, idleSec?}`。Worker 在接纳后回送 `{op:"turn/accepted", opId, epoch, chatId, generation, after:0, sessionId, resumed, running?, queue_entries, eventLog, ...}`。开流和升级成功都不能确认已接纳。
+- `GET /api/turn/observe` 还需带查询参数 `after=N`，表示 Server 已连续确认到的原序号，起点为 0。升级后不发提示词。原 Worker 在入队锁内核对操作号。已接纳则回显 `after`，`eventLog` 仅包含该操作在 N 之后的事件。控制器随后跟随实时输出。若从未接纳，原 Worker 禁止迟到的启动，再回送 `{op:"turn/retired", opId, epoch, chatId, generation}`。
+- 在同一路径带上一个或多个 `receiptCallId` 时，原 Worker 只查询当前操作留存的匹配工具结果，包括已确认前缀中的结果。查询回显 `after`，省略时为 0。查询不接管轮次、不推进代次，也不订阅后续输出。
 - 即使 Worker 和执行租约的代次都没变，持有 Runner 连接的 Gateway 也会在两种升级和每条客户端数据消息完成前复核连接归属。交接后旧流不能再启动、取消或追加输入。
 - 回执必须同时匹配操作号、租约代次、会话与原进程代次。断线、代次变化或缺少结果时继续核对，同一会话的后续轮次等待。接回后的 `cancel` 和 `steer` 携带当前 `opId` 与 `epoch`。
+
+受管轮次的每个 `op:"event"` 帧在顶层携带 `turnSeq`。原 Worker 按 Chat 和操作号从 1 连续编号，包括工具事件与 `prompt_done`。快照和实时流共用原帧，重复序号只交付一次，相同文字在不同序号下各自保留。Server 遇到缺口先等候补齐，超时后用最后的连续位置重新观察。缺少序号、越界游标或不匹配的回执不能推进进度。`after` 不表示终态已落库。
 
 有平台工具授权时，Server 仅在首次启动的私有升级请求中向 Runner 提供 `X-Grasp-Platform-Endpoint` 和 `X-Grasp-Platform-Authorization`。Runner 在转发前移除两项请求头，通过会话与 Worker 校验后，将授权按原操作号和代次保存在进程内存。观察请求不重发凭据。Server 在取消和结束时撤销授权。请求 URI、提示词、回执、Agent 环境和配置均不携带平台凭据。
 

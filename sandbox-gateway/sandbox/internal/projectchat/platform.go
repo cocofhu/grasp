@@ -67,6 +67,10 @@ type platformSlot struct {
 	mu      sync.Mutex
 	current turnAccess
 	active  *platformTurn
+	// A CLI can open stdio for discovery before the first start. All pipes
+	// from that lifetime expire together, including ones that never sent a call.
+	lifetime uint64
+	closed   bool
 }
 
 func (s *platformSlot) bind(r *http.Request) bool {
@@ -76,6 +80,9 @@ func (s *platformSlot) bind(r *http.Request) bool {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.closed {
+		return false
+	}
 	if grant.epoch <= s.current.epoch {
 		return grant == s.current
 	}
@@ -89,14 +96,16 @@ func (s *platformSlot) clear() {
 	defer s.mu.Unlock()
 	s.revoke()
 	s.current = turnAccess{}
+	s.closed = true
 }
 
 // platformTurn is immutable. Each request keeps its original turn while
 // parsing, in flight and waiting to write a reply to a long-lived client.
 type platformTurn struct {
-	access turnAccess
-	ctx    context.Context
-	cancel context.CancelFunc
+	access   turnAccess
+	lifetime uint64
+	ctx      context.Context
+	cancel   context.CancelFunc
 }
 
 func (platformTurn) String() string   { return "[redacted]" }
@@ -109,7 +118,7 @@ func (s *platformSlot) begin(operation string) *platformTurn {
 		return nil
 	}
 	ctx, cancel := context.WithCancel(context.Background())
-	s.active = &platformTurn{access: s.current, ctx: ctx, cancel: cancel}
+	s.active = &platformTurn{access: s.current, lifetime: s.lifetime, ctx: ctx, cancel: cancel}
 	return s.active
 }
 
@@ -129,6 +138,9 @@ func (s *platformSlot) end(turn *platformTurn) {
 
 // Called under mu. Keep the fence so replay cannot resurrect a finished turn.
 func (s *platformSlot) revoke() {
+	if s.current.operation != "" {
+		s.lifetime++
+	}
 	if s.active != nil {
 		s.active.cancel()
 		s.active = nil

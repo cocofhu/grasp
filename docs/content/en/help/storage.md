@@ -7,7 +7,13 @@ order: 12
 keywords: [database, MySQL, PostgreSQL, DSN, S3, MinIO, backup, sandbox_backup, storage.s3, secrets_key, restore]
 ---
 
-Grasp stores persistent files in **S3-compatible object storage**. The database holds permissions, queues, receipts, leases, versions and file references. Redis can accelerate notifications. Each controller can start with empty scratch space.
+Grasp stores persistent files in **S3-compatible object storage**. The database holds permissions, queues, receipts, leases, versions and file references. Each controller can start with empty scratch space.
+
+## Resuming chat output {#chat-stream}
+
+For multiple Servers, share the installation database and set the same `GRASP_REDIS_URL` on every Server. Keep Redis on a private network. It carries notifications and holds temporary chat output, including tool events, for 24 hours after the last write to a turn. Configure the Gateway’s `SBGW_REDIS_URL` separately.
+
+After a Gateway change, the Server resumes from the last confirmed position on the original Worker and continues delivery over WebSocket. Without Redis, only the original Server process retains the active output. If a configured Redis becomes unreachable or a fragment is missing, replay stops before the gap. Avoid resubmitting the prompt. Completed replies remain available in chat history.
 
 ## Database {#database}
 

@@ -96,16 +96,13 @@ type conversationChat struct {
 	// mu guards the running turn's live state below: reset when a turn
 	// begins, filled by execute and onAcp, cleared by the turn-end publish,
 	// and read by Subscribe and the preview readers.
-	mu                        sync.Mutex
-	phase                     ConversationPhase
-	sandboxID                 uint
-	turnID                    string
-	acpPosition, acpPublished int
-	acpPending                []json.RawMessage
-	acpMu                     sync.Mutex
-	reply                     gateway.Reply
-	events                    acpchunk.EventLog
-	execution                 *messageapi.ChatExecution
+	mu        sync.Mutex
+	phase     ConversationPhase
+	sandboxID uint
+	turnID    string
+	reply     gateway.Reply
+	events    acpchunk.EventLog
+	execution *messageapi.ChatExecution
 }
 
 type conversationTurn = conversationops.Turn

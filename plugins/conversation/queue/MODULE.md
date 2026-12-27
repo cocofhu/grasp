@@ -4,6 +4,14 @@
 
 Conversation and sessions.
 
+## Active turn replay
+
+[CommitDelta](deltas.go) takes the saved turn ID and the Worker's one-based `turnSeq`. The owner checkpoints external actions before staging the projected envelope in Redis under the execution lock. The existing journal commits the position, lease epoch and subscription sequence without the body. Only this commit advances the confirmed prefix. A replacement lease on the same turn retains the original references. A missing field stops replay. Terminal compaction leaves the last position so a lagging active subscriber can drain the remaining events using their original sequences.
+
+The live reader applies the same committed envelope that subscribers and the next owner receive. A retry at the same position returns the first commit. A later copy of the same external receipt advances the position with an empty session update, preserving the original tool result.
+
+[TurnPrefix](deltas.go) returns that contiguous position and its original envelopes for local reconstruction. It does not publish to existing viewers. The chat WebSocket still uses `streamId` and `after` with the session-wide `seq`, which also orders control and file events. Each managed ACP frame includes `userMsgId` and `turnSeq`. A busy queue snapshot identifies the active turn and its last confirmed position. Neither cursor acknowledges terminal storage or browser rendering.
+
 ## Responsibilities
 
 Coordinate pending chat turns, steering, cancellation, and reconnectable event streams. The [queue schema](schema/tables.go) owns pending turns, receipts and worker edit requests. The queue invokes delivery callbacks supplied by the chat application.

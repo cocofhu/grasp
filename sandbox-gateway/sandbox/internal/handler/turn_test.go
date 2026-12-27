@@ -26,7 +26,7 @@ func TestTurnControlNeedsOriginalWorkerAndMatchingOperation(t *testing.T) {
 	t.Cleanup(srv.Close)
 	op := link.TurnOperation("head")
 	dial := func(path, gen string) (*websocket.Conn, *http.Response, error) {
-		target := "ws" + strings.TrimPrefix(srv.URL, "http") + path + "?chat=chat&epoch=2&operation=" + url.QueryEscape(op)
+		target := "ws" + strings.TrimPrefix(srv.URL, "http") + path + "?chat=chat&after=0&epoch=2&operation=" + url.QueryEscape(op)
 		c, resp, err := websocket.DefaultDialer.Dial(target, http.Header{"X-Grasp-Generation": {gen}})
 		if err == nil {
 			t.Cleanup(func() { _ = c.Close() })
