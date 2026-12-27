@@ -18,8 +18,10 @@ import (
 // GET response does not return private traffic credentials. Losing the encrypted record
 // loses the ability to reconnect; the provider lease still bounds guest life.
 type record struct {
-	revision     string
-	CredentialID string `json:"credentialID"`
+	revision      string
+	CredentialID  string `json:"credentialID"`
+	WorkspaceDir  string `json:"workspaceDir,omitempty"`
+	RunnerBinding string `json:"runnerBinding,omitempty"`
 	// Interrupted or failed bootstrap is distinct from deleting a previously ready guest.
 	IncompleteCreate bool             `json:"incompleteCreate,omitempty"`
 	Restore          *snapshotRestore `json:"restore,omitempty"`

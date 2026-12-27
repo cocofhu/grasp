@@ -108,7 +108,8 @@ func runtimeTestServer(t *testing.T, backend string) (*GatewayClient, *atomic.In
 			return
 		}
 		if websocket.IsWebSocketUpgrade(r) {
-			ws, err := (&websocket.Upgrader{}).Upgrade(w, r, nil)
+			headers := http.Header{"X-Target-Path": {r.URL.Path}}
+			ws, err := (&websocket.Upgrader{}).Upgrade(w, r, headers)
 			if err != nil {
 				return
 			}
@@ -181,9 +182,16 @@ func checkRuntimeHTTPAndWS(t *testing.T, ctx context.Context, g *GatewayClient, 
 		if err != nil || !bytes.Equal(body, payload) || resp.Header.Get("X-Target-Cookie") != "agentchat_session=retained" {
 			t.Fatalf("%s HTTP body/cookie changed: status=%d bytes=%d cookie=%q err=%v", key, resp.StatusCode, len(body), resp.Header.Get("X-Target-Cookie"), err)
 		}
-		ws, _, err := wsDialer.DialContext(ctx, "ws://"+addr+"/websocket", nil)
+		wsPath := "/websocket"
+		if key == "session" {
+			wsPath = "/ws"
+		}
+		ws, upgrade, err := wsDialer.DialContext(ctx, "ws://"+addr+wsPath, nil)
 		if err != nil {
 			t.Fatal(err)
+		}
+		if got := upgrade.Header.Get("X-Target-Path"); key == "session" && got != "/ws" {
+			t.Errorf("session WS path = %q, want /ws", got)
 		}
 		if err := ws.WriteMessage(websocket.BinaryMessage, payload); err != nil {
 			t.Fatal(err)

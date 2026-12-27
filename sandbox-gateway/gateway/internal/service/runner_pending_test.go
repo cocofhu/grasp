@@ -14,6 +14,8 @@ import (
 	"sandbox-gateway/internal/driver"
 	"sandbox-gateway/internal/models"
 
+	appsv1 "k8s.io/api/apps/v1"
+	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	clientfake "k8s.io/client-go/kubernetes/fake"
 
@@ -60,6 +62,10 @@ func checkPendingLaunch(t *testing.T, probe string) {
 	if pod.Binding() == "" {
 		t.Fatal("missing Runner identity in Pod")
 	}
+	if s.currentRunner(ctx, sb.ID, pod.Binding()) {
+		t.Fatal("admitted a running deployment without a live Pod and bound PVC")
+	}
+	readyRunnerPod(t, cs, dep)
 	server := httptest.NewTLSServer(http.HandlerFunc(s.RegisterRunner))
 	defer server.Close()
 	pod.RootCA = base64.StdEncoding.EncodeToString(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: server.Certificate().Raw}))
@@ -115,6 +121,35 @@ func checkPendingLaunch(t *testing.T, probe string) {
 		if action.GetSubresource() != "status" && (action.GetVerb() == "update" || action.GetVerb() == "patch") {
 			t.Errorf("unexpected start or credential update on %s", action.GetResource().Resource)
 		}
+	}
+}
+
+func readyRunnerPod(t *testing.T, cs *clientfake.Clientset, dep *appsv1.Deployment) {
+	t.Helper()
+	ctx := t.Context()
+	dep.Generation = 1
+	dep.Status = appsv1.DeploymentStatus{ObservedGeneration: 1, Replicas: 1, UpdatedReplicas: 1, ReadyReplicas: 1}
+	if _, err := cs.AppsV1().Deployments(dep.Namespace).Update(ctx, dep, metav1.UpdateOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	claims := cs.CoreV1().PersistentVolumeClaims(dep.Namespace)
+	pvc, err := claims.Get(ctx, dep.Spec.Template.Spec.Volumes[0].PersistentVolumeClaim.ClaimName, metav1.GetOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	pvc.Spec.VolumeName, pvc.Status.Phase = "disk", corev1.ClaimBound
+	pvc.Status.Capacity = pvc.Spec.Resources.Requests.DeepCopy()
+	if _, err := claims.Update(ctx, pvc, metav1.UpdateOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	pod := &corev1.Pod{
+		ObjectMeta: dep.Spec.Template.ObjectMeta,
+		Spec:       dep.Spec.Template.Spec,
+		Status:     corev1.PodStatus{Phase: corev1.PodRunning, Conditions: []corev1.PodCondition{{Type: corev1.PodReady, Status: corev1.ConditionTrue}}},
+	}
+	pod.Namespace, pod.Name = dep.Namespace, dep.Name+"-pod"
+	if _, err := cs.CoreV1().Pods(dep.Namespace).Create(ctx, pod, metav1.CreateOptions{}); err != nil {
+		t.Fatal(err)
 	}
 }
 

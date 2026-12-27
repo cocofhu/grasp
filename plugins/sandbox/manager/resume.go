@@ -181,6 +181,9 @@ func (r Resumer) resumeSavedOrStopped(ctx context.Context, target ResumeTarget, 
 	if err == nil {
 		sb.Password = target.Password
 	}
+	if err == nil && sb.RestoringWorkspace() && !source.restoreFiles && !source.snapshot {
+		err = errors.New("new workspace requires a verified recovery point")
+	}
 	if err == nil && source.restoreFiles {
 		err = source.point.Restore(ctx, func(ctx context.Context, archive io.Reader) error {
 			return sb.RestoreWorkspaceChecked(ctx, source.point.Key, archive, target.Check)
@@ -188,6 +191,9 @@ func (r Resumer) resumeSavedOrStopped(ctx context.Context, target ResumeTarget, 
 	}
 	if err == nil && target.Validate != nil {
 		err = target.Validate(ctx, sb)
+	}
+	if err == nil && sb.RestoringWorkspace() {
+		err = errors.New("workspace verification did not complete")
 	}
 	if checkErr := target.Check(ctx); checkErr != nil {
 		return nil, false, checkErr

@@ -48,12 +48,13 @@ func config() *yamux.Config {
 // Agent holds the identity for one launch in one pool.
 type Agent struct {
 	// RootCA is an optional base64-encoded PEM trust bundle for private installations.
-	RootCA     string
-	client     *http.Client
-	Pool       string
-	Instance   string
-	Generation string
-	Key        string
+	RootCA       string
+	IdentityFile string
+	client       *http.Client
+	Pool         string
+	Instance     string
+	Generation   string
+	Key          string
 }
 
 // ValidateGateway requires one fixed WSS path without credentials or redirects.
@@ -88,6 +89,11 @@ func (a Agent) Run(ctx context.Context, endpoint string, serve func(context.Cont
 }
 
 func (a Agent) connect(ctx context.Context, endpoint string, serve func(context.Context, net.Listener)) error {
+	if a.IdentityFile != "" {
+		if err := a.readIdentity(); err != nil {
+			return err
+		}
+	}
 	headers := http.Header{}
 	headers.Set(PoolHeader, a.Pool)
 	headers.Set(InstanceHeader, a.Instance)

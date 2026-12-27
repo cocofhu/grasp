@@ -289,6 +289,31 @@ func spaceRepos(project store.Project, sp store.TaskSpace) ([]reporef.SessionRep
 	return repos, nil
 }
 
+// The project root and task workspaces have distinct persisted identities.
+// An isolated copy always has its own directory, even when it shares a task.
+func workspaceDir(project store.Project, sp store.TaskSpace) (string, error) {
+	root := sp.ID == project.DefaultSpaceID
+	if root != (sp.RequestID == store.DefaultRequest) {
+		return "", conflict("workspace root does not match project")
+	}
+	switch sp.Kind {
+	case workspaceapi.WorkspaceDefault:
+		if root {
+			return ".", nil
+		}
+	case workspaceapi.WorkspaceIsolated:
+		if root || sp.SourceSpaceID == "" || sp.SourceSpaceID == sp.ID {
+			return "", conflict("invalid isolated workspace")
+		}
+	default:
+		return "", conflict("unknown workspace kind")
+	}
+	if uuid.Validate(sp.ID) != nil {
+		return "", conflict("invalid workspace directory")
+	}
+	return path.Join(memberDir, sp.ID), nil
+}
+
 // Resolve never starts a sandbox. The caller must refuse to start a session
 // until the complete workspace reports Ready.
 func (s *Service) Resolve(ctx context.Context, actor, projectID, spaceID string) (api.Location, error) {
@@ -300,9 +325,9 @@ func (s *Service) Resolve(ctx context.Context, actor, projectID, spaceID string)
 	if err != nil {
 		return api.Location{}, err
 	}
-	dir := "."
-	if sp.ID != project.DefaultSpaceID {
-		dir = path.Join(memberDir, sp.ID)
+	dir, err := workspaceDir(project, sp)
+	if err != nil {
+		return api.Location{}, err
 	}
 	repos, err := spaceRepos(project, sp)
 	if err != nil {

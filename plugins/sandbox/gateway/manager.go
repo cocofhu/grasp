@@ -151,6 +151,7 @@ type Sandbox struct {
 	Executor       CommandExecutor `json:"-"`
 	worktreeLease  *worktreeLease
 	runtimeBinding string
+	restoreWriter  *workspaceWriter
 	ID             string    // gateway sandbox id (authoritative handle)
 	Image          string    // gateway-reported image of the existing container
 	MemoryMB       int64     // gateway-resolved memory limit; 0 when not reported
@@ -600,8 +601,23 @@ func (s *Sandbox) serviceDialer(service link.Service) func(context.Context) (net
 		return nil
 	}
 	gw, id, binding := s.mgr.gw, s.ID, s.runtimeBinding
+	target := link.Target{Service: service}
+	// Until workspace confirmation, only the exclusive writer may open SSH.
+	// Capture the grant and launch together so a retired handle cannot follow a resume.
+	if writer := s.restoreWriter; writer != nil {
+		if service != link.SSH {
+			return nil
+		}
+		return func(ctx context.Context) (net.Conn, error) {
+			client, native, err := gw.resolveID(id)
+			if err != nil {
+				return nil, err
+			}
+			return client.openStream(ctx, native, binding, target, writer)
+		}
+	}
 	return func(ctx context.Context) (net.Conn, error) {
-		return gw.openRuntime(ctx, id, binding, link.Target{Service: service})
+		return gw.openRuntime(ctx, id, binding, target)
 	}
 }
 

@@ -208,6 +208,11 @@ Returns `{"sandboxes":[ {sandbox}, ... ]}` newest first.
 - Value may contain `:` (only the first `:` separates key from value).
 - Invalid `label` (missing `:` or empty key) → `400`.
 
+List checks the saved launch against the Redis route before querying the
+provider. The online checks share a five-second budget. If the budget
+expires, the Gateway returns 503 without a partial list. Opening a stream
+always verifies the allocation and the route again.
+
 ## Get a sandbox
 
 `GET /api/v1/sandboxes/:id` returns the current allocation, including its identity,
@@ -238,6 +243,7 @@ Start accepts an optional JSON body, limited to 256 KiB:
       {"role": "runtime", "sha256": "<runtime digest>", "size": 8000000}
     ]
   },
+  "runtimeBinding": "<binding observed before preparing restore inputs>",
   "replaceEnvKeys": ["OLD_TOOL_TOKEN", "AGENT_PROVIDER"],
   "restoreEnv": {"AGENT_PROVIDER": "codex"}
 }
@@ -264,6 +270,33 @@ older recovery point alone does not imply release. For a retained workload
 send only Runtime and the matching `bootstrapScript`. The new ticket is
 available across replicas before the driver starts the process. After a lost
 reply, check the record and provider state before retrying.
+
+### Project workspace recovery
+
+A released project requires the observed `runtimeBinding` on Start. The
+Gateway rejects stale starts or a change to the saved project role. A new
+allocation receives a fresh launch. After a verified Runner registers,
+Get and List return `runnerOnline: false` and an opaque `workspaceRevision`
+until the workspace is ready. A revision alone cannot open a service.
+
+Only the Server holding the exclusive database lease may send
+`POST /api/v1/sandboxes/:id/workspace`. Supply the new `runtimeBinding`,
+saved `workspaceDir` and exactly one of the following fields.
+
+| Field | Effect |
+| --- | --- |
+| `revision` | Exchanges the observed revision for a private `writer`. The value is valid only as the SSH stream binding for recovery. A new claim invalidates the previous writer. |
+| `writer` | Consumes the current writer after Server validates the root and all project spaces. Regular streams now use the new Runtime binding. |
+
+Both calls require a confirmed live resource and return HTTP 200 with
+`{"writer":"..."}`, empty on completion. A malformed request returns 400.
+A changed claim, resource or launch returns 409. Recheck the database lease
+and read the current sandbox before attempting a takeover. Gateway stores
+only the writer digest. The connection holder checks the writer and the
+current route on each write to a private SSH stream. Changing or consuming
+the writer also cuts off further input on previously opened streams. Keep
+the writer out of logs. New projects and same-instance reconnects require
+no exchange.
 
 ### Reinstall
 

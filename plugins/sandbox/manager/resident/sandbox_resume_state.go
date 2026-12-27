@@ -119,13 +119,7 @@ func (s *Service) resumeTarget(id uint, row *sandboxrecord.Resident, claim func(
 			}
 		},
 		Validate: func(ctx context.Context, sb *gateway.Sandbox) error {
-			if err := s.releaseClosedChats(ctx, row, sb); err != nil {
-				return err
-			}
-			if row.ProjectID == "" || s.validateWorkspace == nil {
-				return nil
-			}
-			return s.validateWorkspace(ctx, row.ProjectOwner, row.ProjectID, sb)
+			return s.validateResumedWorkspace(ctx, row, sb, check)
 		},
 		Name: row.Name, Password: row.Token,
 		RecordedRunning: row.Status == sandboxstate.SandboxStatusRunning,
@@ -188,6 +182,20 @@ func (s *Service) resumeTarget(id uint, row *sandboxrecord.Resident, claim func(
 			return recordReadyGuest(records, row, services)
 		},
 	}
+}
+
+func (s *Service) validateResumedWorkspace(ctx context.Context, row *sandboxrecord.Resident, sb *gateway.Sandbox, check func(context.Context) error) error {
+	if row.ProjectID != "" && s.validateWorkspace != nil {
+		if err := s.validateWorkspace(ctx, row.ProjectOwner, row.ProjectID, sb); err != nil {
+			return err
+		}
+	} else if sb.RestoringWorkspace() {
+		return errors.New("missing project workspace validator")
+	}
+	if err := sb.ConfirmWorkspace(ctx, check); err != nil {
+		return err
+	}
+	return s.releaseClosedChats(ctx, row, sb)
 }
 
 func recordReadyGuest(records sandboxrecords.Records, row *sandboxrecord.Resident, services sandboxapi.ResidentServices) error {
