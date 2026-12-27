@@ -32,6 +32,7 @@ func (p Pool) attach(id string, env map[string]string, labels map[string]string)
 	if p.ID == "" || labels["grasp.gateway.id"] != p.ID || link.ValidateGateway(p.RunnerURL) != nil || len(p.Secret) < 32 {
 		return errors.New("invalid Gateway pool assignment")
 	}
+	delete(env, link.IdentityFileEnv)
 	delete(env, link.RunnerCAEnv)
 	if p.RootCA != "" {
 		env[link.RunnerCAEnv] = p.RootCA
@@ -39,10 +40,13 @@ func (p Pool) attach(id string, env map[string]string, labels map[string]string)
 	env[link.PoolEnv] = p.ID
 	env[link.InstanceEnv] = id
 	env[link.GatewayEnv] = p.RunnerURL
+	p.rotateIdentity(id, env)
+	return nil
+}
+
+func (p Pool) rotateIdentity(id string, env map[string]string) {
 	env[link.GenerationEnv] = rand.Text()
 	env[link.RunnerKeyEnv] = link.Issue(p.Secret, p.ID, id)
-
-	return nil
 }
 
 func binding(env map[string]string) string { return runnerIdentity(env).Binding() }

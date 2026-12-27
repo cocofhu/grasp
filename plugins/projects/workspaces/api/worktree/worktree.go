@@ -45,6 +45,7 @@ type Client interface {
 // Tree identifies a trusted checkout under the sandbox workspace. The
 // empty space ID designates the base clone, never a synthetic worktree.
 type Tree struct {
+	Isolated bool   `json:"isolated,omitempty"`
 	Retained bool   `json:"retained,omitempty"`
 	SpaceID  string `json:"space"`
 	RepoDir  string `json:"repo"`

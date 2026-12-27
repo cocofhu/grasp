@@ -9,6 +9,7 @@ import (
 	apperr "github.com/cocofhu/grasp/kernel/errors"
 	projectscodes "github.com/cocofhu/grasp/plugins/projects/api/errcodes"
 	"github.com/cocofhu/grasp/plugins/projects/workspaces/api"
+	workspaceapi "github.com/cocofhu/grasp/plugins/projects/workspaces/api/workspace"
 	"github.com/cocofhu/grasp/plugins/projects/workspaces/api/worktree"
 	"github.com/cocofhu/grasp/plugins/projects/workspaces/internal/store"
 )
@@ -45,8 +46,13 @@ func (s *Service) Validate(ctx context.Context, user, projectID string, sb workt
 		if sp.RemovalID != "" {
 			continue
 		}
-		if len(sp.Repos) == 0 && sp.Ready && sp.ID != project.DefaultSpaceID {
-			checks = append(checks, worktree.Tree{SpaceID: sp.ID})
+		dir, err := workspaceDir(project, sp)
+		if err != nil {
+			return err
+		}
+		isolated := sp.Kind == workspaceapi.WorkspaceIsolated
+		if len(sp.Repos) == 0 && sp.Ready && dir != "." {
+			checks = append(checks, worktree.Tree{SpaceID: sp.ID, Isolated: isolated})
 		}
 		for _, member := range sp.Repos {
 			if !member.Ready {
@@ -56,6 +62,7 @@ func (s *Service) Validate(ctx context.Context, user, projectID string, sb workt
 			if err != nil {
 				return err
 			}
+			tree.Isolated = isolated
 			checks = append(checks, tree)
 		}
 	}

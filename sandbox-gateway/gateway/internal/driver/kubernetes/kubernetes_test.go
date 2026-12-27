@@ -662,6 +662,10 @@ func TestCreateImagePullSecretAndWorkspaceDir(t *testing.T) {
 	if !found {
 		t.Fatalf("WORKSPACE_DIR missing: %+v", dep.Spec.Template.Spec.Containers[0].Env)
 	}
+	mount := dep.Spec.Template.Spec.Containers[0].VolumeMounts[0]
+	if mount.MountPath != "/custom/ws" || mount.SubPath != "workspace" {
+		t.Fatalf("workspace PVC mounted at %+v", mount)
+	}
 }
 
 func TestCreatePVCVolumeMounts(t *testing.T) {

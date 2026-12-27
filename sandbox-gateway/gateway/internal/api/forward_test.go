@@ -22,6 +22,7 @@ import (
 	"sandbox-gateway/internal/config"
 	"sandbox-gateway/internal/database"
 	"sandbox-gateway/internal/dbtest"
+	"sandbox-gateway/internal/driver"
 	"sandbox-gateway/internal/driver/fake"
 	"sandbox-gateway/internal/service"
 	"sandbox-gateway/internal/store"
@@ -40,7 +41,7 @@ type replica struct {
 	dials     atomic.Int32
 }
 
-func newReplica(t *testing.T, pg config.DBConfig, roots *x509.CertPool, drv *fake.Driver) *replica {
+func newReplica(t *testing.T, pg config.DBConfig, roots *x509.CertPool, drv driver.Driver) *replica {
 	t.Helper()
 	db, err := database.Open(pg)
 	if err != nil {
@@ -97,26 +98,31 @@ func newReplica(t *testing.T, pg config.DBConfig, roots *x509.CertPool, drv *fak
 }
 
 type runnerPool struct {
-	a, b, c  *replica
-	agent    link.Agent
-	received chan link.OpenRequest
-	starts   atomic.Int32
-	loseAck  atomic.Bool
-	holdOpen atomic.Bool
+	a, b, c     *replica
+	agent       link.Agent
+	received    chan link.OpenRequest
+	starts      atomic.Int32
+	loseAck     atomic.Bool
+	holdOpen    atomic.Bool
+	writerInput chan []byte
 }
 
 func newRunnerPool(t *testing.T) *runnerPool {
 	t.Helper()
+	return newRunnerPoolFor(t, fake.New(), service.CreateRequest{})
+}
+
+func newRunnerPoolFor(t *testing.T, drv *fake.Driver, req service.CreateRequest) *runnerPool {
+	t.Helper()
 	pg, _ := dbtest.Postgres(t)
 	roots := x509.NewCertPool()
-	drv := fake.New()
 	a, b, c := newReplica(t, pg, roots, drv), newReplica(t, pg, roots, drv), newReplica(t, pg, roots, drv)
 	for n, name := range map[*replica]string{a: "a", b: "b", c: "c"} {
 		if err := n.routes.ConfigureReplicas(name, "a="+a.URL+",b="+b.URL+",c="+c.URL); err != nil {
 			t.Fatal(err)
 		}
 	}
-	sb, err := a.svc.Create(t.Context(), service.CreateRequest{})
+	sb, err := a.svc.Create(t.Context(), req)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -127,6 +133,13 @@ func newRunnerPool(t *testing.T) *runnerPool {
 }
 
 func (p *runnerPool) connect(t *testing.T, n *replica) func() {
+	t.Helper()
+	stop := p.register(t, n)
+	waitRunner(t, n.svc, p.agent, true)
+	return stop
+}
+
+func (p *runnerPool) register(t *testing.T, n *replica) func() {
 	t.Helper()
 	done := make(chan struct{})
 	reg := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -147,7 +160,6 @@ func (p *runnerPool) connect(t *testing.T, n *replica) func() {
 		}
 	}
 	t.Cleanup(stop)
-	waitRunner(t, n.svc, a, true)
 	return stop
 }
 
@@ -170,6 +182,14 @@ func (p *runnerPool) serve(_ context.Context, l net.Listener) {
 			p.received <- open
 			return func(conn net.Conn) {
 				p.starts.Add(1)
+				if open.Service == link.SSH && p.writerInput != nil {
+					var buf [2]byte
+					n, _ := io.ReadFull(conn, buf[:1])
+					_, _ = conn.Write(buf[:n])
+					m, _ := io.ReadFull(conn, buf[n:])
+					p.writerInput <- buf[:n+m]
+					return
+				}
 				if !lost {
 					_, _ = conn.Write([]byte{link.ActivityIdle})
 					if p.holdOpen.Swap(false) {

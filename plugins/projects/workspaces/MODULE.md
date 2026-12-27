@@ -48,8 +48,12 @@ The sandbox owner supplies a temporary lease for Git operations.
   isolated copy without waking a sandbox. DeleteSpace asks the conversation
   owner to check active sessions and handle retained history.
 - Validate checks directories and Git metadata before release and again before
-  resuming agents. The live check is read-only. Recovery can repair worktree
-  links and refresh credentials. The first checkout receipt verifies the base
+  resuming agents. The project root resolves to `.`. Each other workspace
+  resolves to `.grasp-spaces/<id>`. An isolated copy must have its publication
+  receipt at `.grasp-spaces/.snapshots/<id>`. Recovery accepts later edits
+  without recopying the source. A regular worktree rejects a copy receipt.
+  The live check is read-only. Recovery can repair worktree links and refresh
+  credentials. The first checkout receipt verifies the base
   object. Routine health checks validate the linked worktree and its branch
   even after Git has collected the original base. Both checks use the project's original URL
   for existing checkouts. A different catalog URL cannot supply credentials
@@ -168,4 +172,6 @@ Run `go test ./plugins/projects/workspaces/...` from the server directory. Git i
 tests use disposable local repositories and the production sandbox script.
 Workspace admission and removal tests use SQLite. Set `TEST_MYSQL_DSN` and
 `TEST_POSTGRES_DSN` to run the same checks against disposable databases on
-the test servers.
+the test servers. `TestColdRestoreWorkspaceModes` uses a fresh PostgreSQL
+schema and the S3 client. Set `GRASP_TEST_S3` to run against the test server's
+`grasp-test` bucket. By default it starts a private loopback fixture.

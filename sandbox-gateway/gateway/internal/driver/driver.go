@@ -48,6 +48,10 @@ type Resources struct {
 // all integration behavior rides through Env (e.g. GIT_REPOS, AGENT_PROVIDER,
 // ROOT_PASSWORD, SSH_KEY, ACP_BRIDGE_PASSWORD). The gateway stays kind-agnostic.
 type Spec struct {
+	// RestoreRevision holds only a digest until the Server confirms the
+	// saved project under its exclusive database lease.
+	RestoreRevision string `json:"restoreRevision,omitempty"`
+
 	// Bootstrap is a sealed read grant, never a provider environment variable.
 	Bootstrap string `json:"bootstrap,omitempty"`
 	// CreateID correlates an initial allocation with a late provider commit.
@@ -260,6 +264,7 @@ type ExitReporter interface {
 // StartOptions refreshes bootstrap inputs when restarting a retained workload
 // or recreating a released one. Its saved workspace layout is unchanged.
 type StartOptions struct {
+	RuntimeBinding   string          `json:"runtimeBinding,omitempty"`
 	Bootstrap        *link.Bootstrap `json:"bootstrap,omitempty"`
 	BootstrapScript  string          `json:"bootstrapScript"`
 	RuntimeURL       string          `json:"-"`
@@ -291,6 +296,13 @@ type CleanupPendingError struct {
 }
 
 func (e *CleanupPendingError) Error() string { return "sandbox cleanup is still pending" }
+
+// SnapshotRestorer distinguishes continuing a suspended process from
+// restoring memory into a new provider instance.
+type SnapshotRestorer interface {
+	SnapshotReplacement(context.Context, string) (bool, error)
+	StartSnapshot(context.Context, Spec) error
+}
 
 type SnapshotPauser interface {
 	PauseSnapshot(context.Context, string, int) error
@@ -326,8 +338,24 @@ func TargetOf(d Driver) Target {
 	return Target{Kind: d.Name()}
 }
 
+// RunnerInventory shares provider observations only within one advisory list.
+// It must not perform I/O until a matching route is found.
+type RunnerInventory interface {
+	WithRunnerInventory(context.Context) context.Context
+}
+
+// RunnerCommandVerifier scopes repeated checks on an established Session to
+// its allocation. Registration and new streams always use full VerifyRunner.
+type RunnerCommandVerifier interface {
+	VerifyRunnerCommand(ctx context.Context, spec Spec) bool
+}
+
 // Driver owns resource lifecycle. Project services register with Grasp independently.
 type Driver interface {
+	// VerifyRunner proves that the current allocation is the sole running
+	// writer for its saved workspace. A stale or incomplete view must fail.
+	VerifyRunner(ctx context.Context, spec Spec) bool
+
 	// Name returns the driver identifier ("docker" | "kubernetes").
 	Name() string
 
