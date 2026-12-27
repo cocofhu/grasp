@@ -13,6 +13,7 @@ func (c *conversationChat) prepareDispatch(ctx context.Context, q *conversationT
 	if c.svc.env != nil {
 		if client := c.svc.env.SessionClient(c.id); client != nil {
 			q.WorkerGeneration = client.WorkerGeneration()
+			q.WorkerChatID, q.RuntimeBinding = client.ChatID(), client.RuntimeBinding()
 		}
 	}
 	dispatch := q.Dispatched()
@@ -31,7 +32,7 @@ func (c *conversationChat) prepareDispatch(ctx context.Context, q *conversationT
 		return ctx, err
 	}
 	identity := gateway.WithExecution(ctx, q.ID, epoch)
-	identity = gateway.WithWorkerGeneration(identity, q.WorkerGeneration)
+	identity = gateway.WithTurnOrigin(identity, q.WorkerChatID, q.RuntimeBinding, q.WorkerGeneration)
 	if c.svc.platform != nil && q.WorkerGeneration != "" {
 		agent, err := c.svc.selection.Agent(prep.row)
 		if err != nil {

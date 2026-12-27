@@ -307,7 +307,8 @@ func (s *Service) ResumeTurn(ctx context.Context, row conversationapi.ChatBindin
 	client := b.client
 	defer s.MarkModelActivity(row.SandboxID)
 	result, err := client.ResumeTurn(ctx, turnID, onEvent)
-	if errors.Is(err, gateway.ErrResumePending) || ctx.Err() == nil && !errors.Is(err, gateway.ErrTurnNotAdmitted) &&
+	definitive := errors.Is(err, gateway.ErrTurnNotAdmitted) || errors.Is(err, gateway.ErrWorkerLost)
+	if errors.Is(err, gateway.ErrResumePending) || ctx.Err() == nil && !definitive &&
 		(result == nil || result.Interrupted && result.StopReason == gateway.ACPStopUnset) {
 		s.detachSession(row.ID, client)
 		return nil, errors.Join(gateway.ErrResumePending, err)

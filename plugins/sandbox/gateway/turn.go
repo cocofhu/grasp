@@ -27,6 +27,11 @@ func WithWorkerGeneration(ctx context.Context, generation string) context.Contex
 	return acp.WithWorkerGeneration(ctx, generation)
 }
 
+// WithTurnOrigin preserves the selected Chat and sandbox launch across owners.
+func WithTurnOrigin(ctx context.Context, chat, binding, worker string) context.Context {
+	return acp.WithTurnOrigin(ctx, chat, binding, worker)
+}
+
 func TurnOperation(id string) string { return link.TurnOperation(id) }
 
 func WithPlatformToken(ctx context.Context, token acp.PlatformToken) context.Context {

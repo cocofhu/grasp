@@ -57,7 +57,7 @@ func (m *Manager) start(id, home, configRoot string, spec launchConfig, dirFD *o
 		return nil, err
 	}
 	defer func() { _ = file.Close() }()
-	w := &worker{digest: digest, generation: rand.Text(), token: rand.Text(), done: make(chan struct{})}
+	w := &worker{digest: digest, generation: m.boot + "." + rand.Text(), token: rand.Text(), done: make(chan struct{})}
 	// Credentials are never exposed on the command line or to the other
 	// sessions. The private worker token is consumed before starting a CLI.
 	w.cmd = exec.Command(m.executable, "-chat-worker", id)

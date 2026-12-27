@@ -78,6 +78,9 @@ func (c *ACPClient) openOperation(ctx context.Context, uri, op string) error {
 	if c.dialTurn == nil || c.chatGeneration == "" || !ValidChatID(c.chatID) {
 		return ErrResumePending
 	}
+	if err := c.checkOrigin(ctx); err != nil {
+		return err
+	}
 	return c.openBridge(ctx, uri, func(ctx context.Context, _, _ string) (net.Conn, error) {
 		return c.dialTurn(ctx, op)
 	})
