@@ -26,7 +26,7 @@ func TestPlatformRenewalAndRetirementPostgres(t *testing.T) {
 	}
 	claim := "fixture-claim"
 	row := turnqueueschema.ChatExecution{
-		SessionID: "session", TurnID: "turn", Claim: &claim, Epoch: 2, ExpiresAt: now + leaseDuration.Milliseconds(),
+		SessionID: "session", TurnID: "turn", Claim: &claim, Epoch: 2, Cursor: 7, ExpiresAt: now + leaseDuration.Milliseconds(),
 		PlatformGrant: turnqueueschema.PlatformGrant{
 			PlatformDigest: bytes.Repeat([]byte{1}, 32), PlatformExpiresAt: now + 10000,
 			PlatformBinding: &PlatformBinding{Target: PlatformTarget{TurnID: "turn"}},
@@ -59,6 +59,18 @@ func TestPlatformRenewalAndRetirementPostgres(t *testing.T) {
 	}
 	abort := errors.New("rollback transcript")
 	err = db.Transaction(func(tx *gorm.DB) error {
+		j := journal{key: row.SessionID}
+		owner := &executionToken{key: row.SessionID, claim: claim, epoch: row.Epoch}
+		frame, err := j.lockExecution(tx, owner, KeepAppend)
+		if err != nil {
+			return err
+		}
+		if frame.SessionID != row.SessionID || frame.TurnID != row.TurnID || frame.Epoch != row.Epoch || frame.Cursor != row.Cursor {
+			return errors.New("incomplete frame cursor")
+		}
+		if frame.PlatformBinding != nil || frame.PlatformDigest != nil || frame.PlatformExpiresAt != 0 {
+			return errors.New("journal loaded a platform grant")
+		}
 		if err := revokePlatform(tx, row.SessionID, row.TurnID); err != nil {
 			return err
 		}

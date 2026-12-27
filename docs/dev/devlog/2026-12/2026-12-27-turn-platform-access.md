@@ -26,7 +26,7 @@
 go test -race -p 1 -count=1 ./plugins/conversation/queue ./plugins/agent-loop/execution/session -run '^Test(Platform.*|SessionBindingLifecycle|PostgresFirstAdmissionSerializesEmptyQueue)$'
 go test -race -p 1 -count=1 ./plugins/mcp/host ./plugins/mcp/host/mcptest
 go test -p 1 -count=1 ./cmd/grasp -run '^Test(CompiledRuntimeBindings|PlatformTurnServers)$' -v
-go test -race -p 1 -count=1 ./plugins/agent-loop/execution/session -run '^Test(HandoffRestoresCommittedPromptBeforeWorkerStarts|ArtifactWritesTrackConversationTurns|InvalidArtifactWritesLeaveLastVersionIntact|PeerArtifactStreamsOnceBeforeCompletion)$'
+go test -race -p 1 -count=1 ./plugins/agent-loop/execution/session -run '^Test(HandoffRestoresCommittedPromptBeforeWorkerStarts|ArtifactWritesTrackConversationTurns|InvalidArtifactWritesLeaveLastVersionIntact|PeerArtifactStreamsOnceBeforeCompletion|PeerAdmissionRecoversLostAcknowledgement|ConversationSavesTheWholeTimelineOfALongTurn)$'
 go test -p 1 -count=1 ./plugins/storage/database -run '^TestSchemaSnapshot$/^postgres$' -v
 (cd sandbox-gateway/sandbox && go test -race -p 1 -count=1 ./internal/daemon ./internal/projectchat ./internal/handler -run '^Test(PrivatePlatform.*|TurnBindsOuterOperationBeforeProxy|TurnLostReceiptCountsNativeAndTool)$')
 ```
@@ -36,6 +36,8 @@ go test -p 1 -count=1 ./plugins/storage/database -run '^TestSchemaSnapshot$/^pos
 双进程测试以本地替身提供 Gateway、Runner 端事件、仓库和对象存储。另在 Runner 模块使用本地合成 CLI 测试回执丢失。
 
 编译版装配测试与双 Server 共用本地 Runner 替身。测试通过真实队列提交一轮对话，使用启动时收到的短期凭据调用 `tools/list`，按构建选项核对工具和帮助文本。匿名请求和结束后的旧请求都应返回 401。交接恢复测试让模拟退出的发布端沿用相同的工具校验，直接截断本地对象存储中的载荷来模拟损坏。产物测试把权限校验和当前轮次查询交给同一会话服务。
+
+同一提交的竞态检查还暴露了两个问题。丢失回执的测试须在创建会话前注册 GORM 故障回调，以免与队列后台查询同时读写回调表。长轮测试实际提交超过 1.2 万帧。每次写帧时只读取会话号、轮次、执行代次和游标，行锁与租约检查保持不变。测试每 1,024 帧核对持久化进度，包含最后不足一组的帧。每段进度和最后一帧发布后的回复落库各有 30 秒时限，整轮可超过 30 秒。仍对照原始回复核对文本、工具调用和中途追加的指令。
 
 新增的贯穿测试使用正式打包脚本、独立临时目录和本地 MCP Host。在 Linux 安装项目指定的 Node、DeepSeek Harness 和 Python 3 后运行以下命令。可用 `GRASP_RUNTIME_BUNDLE` 指向已构建的本地运行时压缩包。
 

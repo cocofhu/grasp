@@ -100,13 +100,9 @@ func TestPeerCancelCannotFollowNextActivation(t *testing.T) {
 func TestPeerAdmissionRecoversLostAcknowledgement(t *testing.T) {
 	chat := &steerChat{gateChat: newGateChat(true)}
 	defer chat.release()
-	owner, id := startSteerConversation(t, chat)
-	peer, _ := newSiblingController(t, owner)
-	peer.RestoreQueuedTurns()
-	if _, err := owner.SendWithReferences(id, "alice", "one", nil, nil); err != nil {
-		t.Fatal(err)
-	}
-	waitFor(t, "first prompt", chat.started)
+	owner := turnFixture(t, 3, t.TempDir())
+	// GORM callbacks are shared by all controllers. Install the fault before
+	// starting a turn, while no queue edit poller can be reading the registry.
 	var lost atomic.Bool
 	if err := owner.db.Callback().Query().After("gorm:query").Register("test:lost-admission-ack", func(tx *gorm.DB) {
 		row, ok := tx.Statement.Dest.(*turnqueueschema.ChatQueueEdit)
@@ -116,6 +112,13 @@ func TestPeerAdmissionRecoversLostAcknowledgement(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
+	_, id := startSteerOn(t, owner, chat)
+	peer, _ := newSiblingController(t, owner)
+	peer.RestoreQueuedTurns()
+	if _, err := owner.SendWithReferences(id, "alice", "one", nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "first prompt", chat.started)
 	input := conversationopsapi.TurnInput{Text: "two", ClientMessageID: "same"}
 	ack, err := peer.QueueTurn(id, "alice", input)
 	if err != nil || !lost.Load() || ack.UserMsgID == "" || ack.Waiting != 1 {
@@ -125,6 +128,8 @@ func TestPeerAdmissionRecoversLostAcknowledgement(t *testing.T) {
 	if err != nil || again.UserMsgID != ack.UserMsgID {
 		t.Fatalf("retry %+v %v", again, err)
 	}
+	chat.release()
+	waitFor(t, "admitted turn drained", owner.findQueue(id).Idle)
 }
 
 func TestPeerSteerAfterLateAdmission(t *testing.T) {
