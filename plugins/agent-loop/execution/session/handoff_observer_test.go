@@ -140,7 +140,7 @@ func checkStartupHandoff(t *testing.T, exited bool) {
 	if pending != 0 || sends.Load() != 0 || rows[0].Status != messageapi.ConversationMessageStatusStopped || rows[1].Status != messageapi.ConversationMessageStatusStopped {
 		t.Fatalf("unexpected recovery: pending=%d sends=%d status=%s/%s", pending, sends.Load(), rows[0].Status, rows[1].Status)
 	}
-	if err := other.Cancel(id, src.UserID); err != nil {
+	if err := cancelFixtureTurn(t, other, id, src.UserID, rows[0].ID); err != nil {
 		t.Fatal(err)
 	}
 	observing.Store(false)

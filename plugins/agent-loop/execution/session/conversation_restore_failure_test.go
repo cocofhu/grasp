@@ -44,7 +44,7 @@ func checkConversationRestoreFailure(t *testing.T, failure string) {
 	svc := New(db, old.sbx, old.agents, old.repositories)
 	svc.SetChatterForTest(newRestoreChat(false))
 	if failure == "clear" {
-		if err := svc.Cancel(row.ID, row.UserID); err == nil {
+		if err := cancelFixtureTurn(t, svc, row.ID, row.UserID, id); err == nil {
 			t.Fatal("failed deferred cancellation reported success")
 		}
 	} else {
@@ -67,7 +67,7 @@ func checkConversationRestoreFailure(t *testing.T, failure string) {
 		t.Fatalf("storage failure lost pending work or started a worker, pending=%d", n)
 	}
 	if failure == "clear" {
-		if err := svc.Cancel(row.ID, row.UserID); err != nil {
+		if err := cancelFixtureTurn(t, svc, row.ID, row.UserID, id); err != nil {
 			t.Fatal(err)
 		}
 	} else {

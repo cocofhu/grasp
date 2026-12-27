@@ -36,7 +36,9 @@ Runner 只向本池 Gateway 建立一条出站 WSS。Server 通过本池私有�
 
 Runner 登记和会话 Worker 的生命周期相互独立。连接交接后，持有者会在旧会话交付下一条命令前复核归属。重连时，仍在运行的 Worker 保留原操作号和任务进度。详见[多副本网关](/help/gateway/#replicas)。
 
-沙箱通过短授权从 Gateway 的 8091 端口下载启动包。Gateway 经 Server 的私有 8092 端口读取已发布的批次。MCP、产物和授权引用使用独立鉴权的平台入口。
+沙箱通过短授权从 Gateway 的 8091 端口下载启动包。Gateway 经 Server 的私有 8092 端口读取已发布的批次。
+
+Runner 还可以直连一个 HTTP(S) 受限入口，用于平台工具、产物和授权引用。Server 默认在 8094 端口单独监听。控制、聊天和交互继续经过本池 Gateway。禁止 Runner 访问网页 API 及 Server 的包读取端口。详见[访问地址](/help/security/#addresses)。
 
 ## 资源池与驱动 {#gateways}
 

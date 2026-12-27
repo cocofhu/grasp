@@ -89,7 +89,7 @@ func seedChat(t *testing.T, db *gorm.DB) {
 
 // Use the real HTTP handler, queue, execution claim and records service.
 // Only the resident and the agent are local fixtures.
-func chatReplica(t *testing.T, db *gorm.DB, chat *sandboxtest.RestoreChat, wake turnqueue.Wakeups) *sessionapp.Service {
+func chatReplica(t *testing.T, db *gorm.DB, chat sessiontest.Chatter, wake turnqueue.Wakeups) *sessionapp.Service {
 	t.Helper()
 	fg := sandboxtest.New(t)
 	fg.Seed(sandboxtest.LocalID(chatID))
@@ -99,7 +99,9 @@ func chatReplica(t *testing.T, db *gorm.DB, chat *sandboxtest.RestoreChat, wake 
 		BridgeReady: func(context.Context, *gateway.Sandbox) error { return nil },
 	}, ledgertest.Writer(db))
 	stores := sessiontest.Stores(db, nil)
-	stores.Queues = stores.Queues.WithWakeups(wake)
+	// Admission fault injection only implements Wakeups. Redis also stores turn deltas.
+	deltas, _ := wake.(turnqueue.DeltaStore)
+	stores.Queues = stores.Queues.WithWakeups(wake).WithDeltas(deltas)
 	svc := sessionapp.Open(stores, sb, agents, sessiontest.Backend{Chat: chat})
 	t.Cleanup(svc.StopQueueEdits)
 	return svc

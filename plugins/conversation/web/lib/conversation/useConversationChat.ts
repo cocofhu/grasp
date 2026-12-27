@@ -6,6 +6,7 @@ import { api } from '@plugins/conversation/web/contracts/client'
 import { api as sandboxApi } from '@plugins/sandbox/web/contracts/client'
 import { queueSteerMark, type MessageReference, type ConversationMessage, type ConversationMessagePage, type Conversation } from '@/plugins/api/transport/apiTypes'
 import type { ChatExecution, ClarifyImage, ReactAnnotation } from '@/plugins/api/shared/types'
+import { createTurnCancellation } from './turnCancellation'
 import { createWsReconnectController } from './wsReconnect'
 import { createSessionStateCursor, validSessionFrame } from '../chat/sessionQueue'
 import {
@@ -154,6 +155,15 @@ export function useConversationChat(sessionId: Ref<string>, transport: Conversat
   let held: any[] | null = null
   const activeId = ref('')
   const confirmedActiveId = ref('')
+  const stops = createTurnCancellation(
+    () => transport.conversationChatProtocols ? null : ws,
+    (id, input) => transport.cancelConversationTurn(id, input),
+    (error, turnId) => {
+      if (confirmedActiveId.value !== turnId) return
+      actionError.value = [t('pages.conversation.chat.cancelFailed'), conversationErrorText(error, t, te, locale.value)].join(' ').trim()
+      void refetchMessages()
+    },
+  )
   const executions = new Map<string, ChatExecution>()
   let disposed = false
   let pollTimer: ReturnType<typeof setTimeout> | undefined
@@ -1148,6 +1158,10 @@ export function useConversationChat(sessionId: Ref<string>, transport: Conversat
     sock.onmessage = (ev) => {
       if (ws !== sock) return
       const frame = parseFrame(ev.data)
+      if (frame?.type === 'cancel_ack') {
+        stops.acknowledge(frame)
+        return
+      }
       if (held) held.push(frame)
       else deliver(frame)
     }
@@ -1185,6 +1199,7 @@ export function useConversationChat(sessionId: Ref<string>, transport: Conversat
   }
 
   function resetChat() {
+    stops.reset()
     actionReview.value = undefined
     decidingReview.value = false
     initialRead?.abort()
@@ -1465,32 +1480,10 @@ export function useConversationChat(sessionId: Ref<string>, transport: Conversat
 
   async function cancel() {
     const id = sessionId.value
-    const epoch = chatEpoch
-    if (!id) return
+    const turnId = confirmedActiveId.value
+    if (!id || !turnId || actionReview.value) return
     actionError.value = ''
-    try {
-      if (!transport.conversationChatProtocols && ws?.readyState === WebSocket.OPEN) {
-        // Only the subsequent queue_state confirms the stop. A rejected
-        // cancellation closes the socket and triggers a fresh subscription.
-        ws.send(JSON.stringify({ type: 'cancel' }))
-        return
-      }
-      // A late acknowledgement cannot cancel a newer send or a POST that
-      // the server had not yet accepted when the stop was requested.
-      const waiting = new Set(queued.value.filter(item => !item.local).map(item => item.id))
-      const pending = openSends.filter(send => send.serverId || send.receiptId)
-      await transport.cancelConversationTurn(id)
-      if (disposed || epoch !== chatEpoch || id !== sessionId.value) return
-      for (const send of pending) {
-        if (!send.started && openSends.includes(send)) forgetSend(send)
-      }
-      queued.value = queued.value.filter(item => !waiting.has(item.id))
-      patchSession({ waiting: queued.value.length, busy: busy.value || queued.value.length > 0 })
-    } catch (error) {
-      if (disposed || epoch !== chatEpoch || id !== sessionId.value) return
-      actionError.value = [t('pages.conversation.chat.cancelFailed'), conversationErrorText(error, t, te, locale.value)].join(' ').trim()
-      void refetchMessages()
-    }
+    await stops.request(id, turnId)
   }
 
   /** True only when the server removed the item for this still-current session. */
@@ -1683,6 +1676,7 @@ export function useConversationChat(sessionId: Ref<string>, transport: Conversat
 
   onBeforeUnmount(() => {
     disposed = true
+    stops.reset()
     initialRead?.abort()
     resetSendRecovery()
     latestPageRequest?.controller.abort()

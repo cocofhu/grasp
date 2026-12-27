@@ -11,6 +11,8 @@ Configure `grasp-tool` and individual grants in [Agent Studio](/en/help/agent-st
 
 In a project sandbox, the agent starts the local tool service with `grasp-runner mcp --stdio`. The MCP entry needs only the command and arguments. The Runner keeps the platform token in memory. Leave the token and chat endpoint out of the agent configuration.
 
+Each call to `get_history` uses the conversation bound to the current turn. To read earlier messages, pass the last page’s `next_cursor` as `cursor` with `view="messages"`. A cursor from another Chat or an explicit session selector is rejected. See [Runner network settings](/en/help/security/#addresses).
+
 An agent can list tools before you send a message. Calls require an authorized turn in the current chat. Reconnecting to that turn lets you wait for the original call. Once a turn ends or is cancelled, late requests and replies on its connection cannot carry over to the next turn. A long-running client that supports session resumption may restart before the next turn and continue the same conversation. Closing a chat stops its tool processes while other chats in the project keep running.
 
 If the client fails to start during a tool connection refresh, the sandbox retries startup once with the same session before sending your message. Reconnect to the turn to see the outcome without resending. If startup fails again, the sandbox confirms the message was never sent and moves on to the next queued message. This recovery never repeats a tool call.

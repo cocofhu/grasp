@@ -8,11 +8,33 @@ from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import Mock, patch
 
-from backend_probe import ROOT, gateway_fixture
+from backend_probe import ROOT, gateway_fixture, server_ports, write_config
 from startup_probe import LEGACY, check_build, check_delivery, sha
 
 
 class StartupContracts(unittest.TestCase):
+    @patch("backend_probe.configure_storage")
+    def test_replica_listeners(self, _storage):
+        pool = {"SBGW_POOL_ID": "test", "SBGW_RUNNER_ADDR": "172.17.0.1:18443",
+                "SBGW_CONTROL_ADDR": "127.0.0.1:8090", "SBGW_BOOTSTRAP_ADDR": "172.17.0.1:8091",
+                "SBGW_BOOTSTRAP_SOURCE": "http://127.0.0.1:8092"}
+        # The kernel can return a previously selected port until the processes bind it.
+        candidates = [18443, 8090, 8091, 8092, 8100, 8100, 8101, 8101, 8102, 8100, 8103, 8103, 8104]
+        with TemporaryDirectory() as directory, patch("backend_probe.free_port", side_effect=candidates):
+            ports = server_ports(pool)
+            for name, public, mcp in [("first", 8100, 8101), ("second", 8102, 8103)]:
+                root = Path(directory) / name
+                root.mkdir()
+                config, url = write_config(root, next(ports), mcp_port=next(ports),
+                                           database={"driver": "postgres"}, gateway=pool, cluster=True)
+                server = json.loads(config.read_text())["server"]
+                self.assertEqual(url, f"http://127.0.0.1:{public}")
+                self.assertEqual(server["port"], public)
+                self.assertEqual(server["public_advertise"], url)
+                self.assertEqual(server["mcp_listen"], f"127.0.0.1:{mcp}")
+                self.assertEqual(server["mcp_advertise"], f"http://127.0.0.1:{mcp}")
+            self.assertEqual(next(ports), 8104)
+
     def test_expanded_compose(self):
         env = {"PATH": os.environ["PATH"], "HOME": os.environ["HOME"], "HOST_REPO_DIR": str(ROOT),
                "GRASP_GATEWAY_SECRET": secrets.token_hex(32)}

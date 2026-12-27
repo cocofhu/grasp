@@ -116,3 +116,27 @@ ConversationReviewResult:
     applied:
       type: boolean
       description: False if this review is no longer pending. Refresh the queue before taking any other action.
+ConversationCancelInput:
+  type: object
+  required: [turnId, controlId]
+  properties:
+    turnId:
+      type: string
+      minLength: 1
+      maxLength: 191
+      description: Server-assigned userMsgId of the turn the user chose to stop.
+    controlId:
+      type: string
+      format: uuid
+      description: New lowercase UUID for this stop. Retry with both original IDs on either transport.
+ConversationCancelResult:
+  type: object
+  required: [ok, turnId, controlId, state]
+  properties:
+    ok: {type: boolean, enum: [true]}
+    turnId: {type: string}
+    controlId: {type: string, format: uuid}
+    state:
+      type: string
+      enum: [active, succeeded, failed, stopped]
+      description: State at the original decision. Active acknowledges a stop request. The stream reports the eventual result.

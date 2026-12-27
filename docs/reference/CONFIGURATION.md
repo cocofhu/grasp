@@ -14,7 +14,8 @@ configured as installation credentials, not in this platform config table.
 | `GRASP_TRUSTED_PROXIES` | `server.trusted_proxies` | IP/CIDR list | `127.0.0.1, ::1` | Public | Proxy IPs or CIDRs trusted to forward client IPs. Separate environment values with commas. An empty YAML list disables forwarded client IP headers |
 | `GRASP_CLUSTER` | `server.cluster` | boolean | `false` | Public | Require a network database, explicit secrets key and pinned tenant on all cluster replicas. |
 | `GRASP_DEPLOYMENT_MODE` | `server.deployment_mode` | string | `development` | Public | Deployment trust boundary; local-demo is loopback-only |
-| `GRASP_MCP_ADVERTISE` | `server.mcp_advertise` | URL | `derived` | Public | API base URL used by sandboxes for grasp-tool MCP |
+| `GRASP_MCP_LISTEN` | `server.mcp_listen` | host:port | `:8094` | Public | Dedicated HTTP listener for Runner platform tools and authorized references |
+| `GRASP_MCP_ADVERTISE` | `server.mcp_advertise` | URL | `derived` | Public | HTTP(S) origin of the restricted listener as reached by the Runner |
 | `GRASP_PUBLIC_ADVERTISE` | `server.public_advertise` | URL | `derived` | Public | Public base URL for the browser preview proxy |
 | `GRASP_FRAME_ANCESTORS` | `server.frame_ancestors` | origin list | `Not set` | Public | Origins allowed to embed workspace pages in an iframe (space or comma separated, e.g. https://portal.example.com); empty forbids embedding |
 | `GRASP_SECRETS_KEY` | `security.secrets_key` | string | `Not set` | Sensitive | Master AES key for encrypting credentials at rest (base64 32 bytes). Use rotate-secrets offline to change the key. Required at startup. |

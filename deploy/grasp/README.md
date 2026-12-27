@@ -172,7 +172,8 @@ Grasp、gateway 与箱内运行时的配置项、默认值和 E2B 最小清单�
 | `GRASP_CHAT_IDLE_SEC` | `1200` 秒 | 无输出且无 CPU/IO 活动的时限，续跑一次仍无活动则中断；设置后设置页只读 |
 | `GRASP_SANDBOX_CREATE_TIMEOUT_SEC` | `1200` 秒 | 等待沙箱创建就绪的时限，应不小于 gateway finalize 时限 |
 | `GRASP_SANDBOX_RUNTIME_BUNDLE` | `/app/sandbox-runtime/sandbox-runtime.tgz` | 下发给沙箱的运行时包，服务端镜像已内置；直接运行二进制时提供实际构建路径 |
-| `GRASP_MCP_ADVERTISE` | `http://host.docker.internal:<PORT>` | 沙箱回连 MCP 和下载运行时/配置包的 API 基址。远程部署需设置沙箱内可达的地址 |
+| `GRASP_MCP_LISTEN` | `:8094` | 独立的 Runner HTTP 监听，修改后重启 |
+| `GRASP_MCP_ADVERTISE` | `http://host.docker.internal:8094` | Runner 可达的受限 HTTP(S) 源地址。留空使用独立监听端口。启动包由本池 Gateway 交付 |
 | `GRASP_STORAGE_S3_BUCKET` | 必填 | 所有业务文件共享的 S3 兼容桶 |
 
 > 仓库地址和凭据来自用户选择的仓库。项目内授权的会话共享仓库文件，凭据由平台凭据页面管理。
@@ -198,7 +199,7 @@ Grasp、gateway 与箱内运行时的配置项、默认值和 E2B 最小清单�
 配置结构(YAML 键):
 
 ```yaml
-server: { port, mcp_advertise }
+server: { port, mcp_listen, mcp_advertise }
 database: { driver, path, dsn }
 storage: { s3, max_file_bytes }
 sandbox: { runners, default_pool, env, chat_idle_timeout_seconds, ... }

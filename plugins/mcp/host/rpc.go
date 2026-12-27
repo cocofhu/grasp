@@ -67,6 +67,10 @@ func (h *Host) serveRPC(ctx context.Context, sessionID, token string, body []byt
 		log.Warn().Err(err).Str("session_id", sessionID).Msg("mcp rpc parse error")
 		return 400, mustJSON(rpcResponse{JSONRPC: "2.0", Error: &rpcError{Code: -32700, Message: "parse error"}})
 	}
+	// Handshakes and session management terminate at the local stdio process.
+	if isRunner(ctx) && req.Method != rpcMethodToolsCall && req.Method != rpcMethodToolsList {
+		return 400, nil
+	}
 	// Notifications (no id) get no JSON-RPC response.
 	isNotification := len(req.ID) == 0 || string(req.ID) == jsonLiteralNull
 

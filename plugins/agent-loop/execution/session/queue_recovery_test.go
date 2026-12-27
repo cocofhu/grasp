@@ -57,7 +57,7 @@ func TestCancelHandoffAfterRecoveryRead(t *testing.T) {
 	case <-time.After(3 * time.Second):
 		t.Fatal("read not reached")
 	}
-	if err := s.Cancel(id, src.UserID); err != nil {
+	if err := cancelFixtureTurn(t, s, id, src.UserID, fixtureTurnID(t, s, id)); err != nil {
 		t.Fatal(err)
 	}
 	rows, err := a.Messages(id, src.UserID)
@@ -221,7 +221,7 @@ func TestCannotRemoveDispatchedTurnDuringRecovery(t *testing.T) {
 		}
 	}()
 	waitFor(t, "recovery pending activation", failed.Load)
-	if err := s.Cancel(row.ID, row.UserID); err == nil {
+	if err := cancelFixtureTurn(t, s, row.ID, row.UserID, fixtureTurnID(t, s, row.ID)); err == nil {
 		t.Fatal("cancelled a dispatched turn before reconnect")
 	}
 	n, active := pendingTurnCount(t, s, row.ID)

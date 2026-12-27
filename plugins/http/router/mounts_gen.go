@@ -19,6 +19,7 @@ import (
 	routes_usage "github.com/cocofhu/grasp/plugins/usage/routes"
 	routes_web "github.com/cocofhu/grasp/plugins/web/routes"
 	routes_workspace_changes "github.com/cocofhu/grasp/plugins/workspace-changes/routes"
+	"github.com/gin-gonic/gin"
 )
 
 const embedEnabled = true
@@ -50,4 +51,7 @@ func mountRoutes(groups func(string) mount.Groups, h *handlers.Handlers, inputs 
 	routes_desktop_browser.Mount(groups("desktop-browser"), h, inputs.DesktopBrowser)
 	routes_page_harness.Mount(groups("page-harness").WithParts("embed"), h)
 	routes_web.Mount(groups("web"), h)
+}
+func (inputs RouteInputs) runnerReference(h *handlers.Handlers) gin.HandlerFunc {
+	return routes_reference.Download(h, inputs.Reference)
 }

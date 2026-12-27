@@ -29,7 +29,7 @@ The idle countdown and **Never auto-reclaim** controls apply to E2B only. The ti
 
 Use **Keep running** in the sandbox info panel for E2B. The project sandbox stores this setting. It stays active even after you close the chat. It continues to consume a capacity slot.
 
-Stopping a reply affects only the current turn in one chat. Manually stopping the environment affects every chat in the project. Check for active or queued work first. An E2B sandbox can become idle while a user is reviewing a draft.
+Stopping a reply affects only the turn selected when you pressed Stop. Even if you retry later, subsequent messages keep their original order. Manually stopping the environment affects every chat in the project. Check for active or queued work first. An E2B sandbox can become idle while a user is reviewing a draft.
 
 Before stopping a Docker or Kubernetes environment, save your files, disconnect any local IDE using the Grasp SSH gateway, and pause writes from terminals and background jobs. The sandbox stays running while an SSH connection is open. Grasp also compares paths and file metadata before and after creating the archive. If it detects a change, it keeps the sandbox running. Retry after writes finish to create a fresh archive.
 

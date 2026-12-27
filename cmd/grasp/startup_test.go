@@ -55,6 +55,11 @@ func serveTestNode(t *testing.T, client *gateway.GatewayClient) (*serverNode, co
 	cfg.Storage.S3 = databasetest.S3Server(t)
 	cfg.Sandbox.SSHKeyPath = objecttest.SSHKey(t)
 
+	return serveConfiguredTestNode(t, client, root, cfg)
+}
+
+func serveConfiguredTestNode(t *testing.T, client *gateway.GatewayClient, root string, cfg *config.Config) (*serverNode, context.CancelCauseFunc, <-chan error) {
+	t.Helper()
 	var options serviceInputs
 	options.Storage.Schema = serverschema.New()
 	components, release, err := openServices(t.Context(), cfg, options)

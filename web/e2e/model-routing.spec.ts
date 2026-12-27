@@ -1130,7 +1130,11 @@ for (const scenario of [
       connections++
       ws.send(JSON.stringify({ type: 'session', event: 'queue_state', streamId: 'stream', sessionGeneration: 1, revision: 1, busy: session.busy, phase: session.busy ? 'running' : '', items: [] }))
       ws.onMessage(message => {
-        if (JSON.parse(String(message)).type === 'cancel') {
+        const control = JSON.parse(String(message))
+        if (control.type === 'cancel') {
+          expect(control.turnId).toBe('question')
+          expect(control.controlId).toMatch(/^[a-f0-9-]{36}$/)
+          emit({ ...control, type: 'cancel_ack', ok: true, state: 'active' })
           cancelled = true
           finish('cancel')
         }

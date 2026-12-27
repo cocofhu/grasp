@@ -45,7 +45,7 @@ Replace the domain, Ingress class, image digests, storage class, and capacity se
 | Setting | Example and meaning |
 | --- | --- |
 | `server.public_advertise` | `https://grasp.example.com`, the external URL browsers use |
-| `server.mcp_advertise` | `http://grasp.grasp-system.svc.cluster.local:8080`, in-cluster callback address for separately authorized platform tools |
+| `server.mcp_advertise` | `http://grasp-runner-tools.grasp-system.svc.cluster.local:8094`, in-cluster callback address for separately authorized platform tools |
 | `server.trusted_proxies` | `192.0.2.0/24` is a placeholder; replace with the CIDR from which Ingress controller Pods connect to Grasp (Pod IPs change, so avoid a single `/32`); use `[]` when accessing directly |
 | `sandbox.pools[0].id` | `cluster` |
 | `sandbox.pools[0].control_url` | `http://sandbox-gateway:8090` |
@@ -139,7 +139,7 @@ A fresh deployment expects empty PVCs, separate databases, and a dedicated sandb
 | Ingress → Gateway | WebSocket upgrade on `sandbox-gateway:8093/runner` |
 | Gateway → Redis | Internal endpoint and port from `SBGW_REDIS_URL` for lifecycle coordination |
 | Gateway → Kubernetes API | Cluster API server address (typically `443`) |
-| Sandbox → Grasp | `mcp_advertise` on `8080` for separately authorized MCP, artifact and reference requests |
+| Sandbox → Grasp | Dedicated `grasp-runner-tools` Service on `8094` for separately authorized MCP, artifact and reference requests |
 | Pods → DNS and upstream services | Cluster DNS `53`, plus Git, model endpoints, and proxies |
 
 In default-deny clusters, create NetworkPolicies covering every row above. Whether a Pod can reach internal services depends on Pod DNS, CNI routing, NetworkPolicies, node firewalls, and destination ACLs—reachability from a cluster node does not guarantee reachability from a Pod.

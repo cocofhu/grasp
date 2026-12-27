@@ -189,6 +189,12 @@ func (node *serverNode) serve(process context.Context, cfg *config.Config, cfgPa
 	if process.Err() != nil {
 		return serverCause(process)
 	}
+	// Reserve the independent listener before publishing either router.
+	ln, err := net.Listen("tcp", cfg.Server.MCPListen)
+	if err != nil {
+		return fmt.Errorf("listen on server.mcp_listen: %w", err)
+	}
+	defer func() { _ = ln.Close() }()
 	stopBackground, err := startBackground(sweeperCtx, project)
 	if err != nil {
 		return fmt.Errorf("start background services: %w", err)
@@ -205,6 +211,10 @@ func (node *serverNode) serve(process context.Context, cfg *config.Config, cfgPa
 		defer cancel()
 		return errors.Join(serverCause(process), stopBackground(rollback))
 	}
+	process, stop := context.WithCancelCause(process)
+	defer stop(nil)
+	runner := core.serveRunner(ln, stop)
+	defer func() { _ = runner.Close() }()
 	node.app.Store(&public)
 	log.Info().Int("port", cfg.Server.Port).
 		Str("config_path", cfgPath).Msg("grasp server starting")
@@ -235,13 +245,36 @@ func (node *serverNode) serve(process context.Context, cfg *config.Config, cfgPa
 		log.Warn().Err(err).Msg("drain background services")
 	}
 	cancelDrain()
-	shutdownCtx, cancelShutdown := context.WithTimeout(context.Background(), shutdownHTTPTimeout)
-	defer cancelShutdown()
-	if err := srv.Shutdown(shutdownCtx); err != nil {
+	shutdownListeners(srv, runner)
+	return serverCause(process)
+}
+
+func shutdownListeners(public, runner *http.Server) {
+	ctx, cancel := context.WithTimeout(context.Background(), shutdownHTTPTimeout)
+	defer cancel()
+	done := make(chan error, 1)
+	go func() { done <- runner.Shutdown(ctx) }()
+	if err := public.Shutdown(ctx); err != nil {
 		log.Warn().Err(err).Msg("http server shutdown")
 	}
+	if err := <-done; err != nil {
+		log.Warn().Err(err).Msg("Runner listener shutdown")
+	}
+}
 
-	return serverCause(process)
+// serveRunner shares the installation and shutdown cause with the public
+// listener, but receives only the dedicated allowlisted router.
+func (core *installationServices) serveRunner(ln net.Listener, stop context.CancelCauseFunc) *http.Server {
+	srv := &http.Server{
+		Handler:           core.Http.Routes.Runner(core.Http.Handlers),
+		ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 60 * time.Second,
+	}
+	go func() {
+		if err := srv.Serve(ln); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			stop(fmt.Errorf("runner listener exited: %w", err))
+		}
+	}()
+	return srv
 }
 
 func serverCause(ctx context.Context) error {
