@@ -142,6 +142,10 @@ func (c *conversationChat) execute(ctx context.Context, q *conversationTurn) (bo
 			return true, err
 		}
 	}
+	// Keep the dispatch identity on this execution's copy. Queue readers
+	// can still be inspecting the original admission while the worker binds.
+	working := *q
+	q = &working
 	return conversationops.ExecuteTurn(ctx, q, conversationops.ExecutionSteps[conversationTurnPrep]{
 		ContextCommand: c.executeContextCommand,
 		SaveUser: func(q *conversationTurn, started time.Time) (conversationops.SavedTurn, error) {
@@ -171,23 +175,7 @@ func (c *conversationChat) execute(ctx context.Context, q *conversationTurn) (bo
 				in.Err = c.svc.ClaimRestoredContext(c.id, prep.row.ContextID, q.ID, q.Claim)
 			}
 			if in.Err == nil {
-				// Preparation can outlive our controller. Verify ownership before
-				// every dispatch and clear the preparation marker in the same edit.
-				dispatch := q.Dispatched()
-				dispatch.Execution = prep.execution
-				check := func() error {
-					if err := c.svc.authorize(ctx, prep.row.UserID); err != nil {
-						return err
-					}
-					return c.sess.CheckpointActive(&dispatch)
-				}
-				in.Err = check()
-				if in.Err == nil {
-					var epoch int64
-					epoch, in.Err = c.svc.runtime.PendingStore().ActiveEpoch(ctx, c.id, q.ID, q.Claim)
-					ctx = gateway.WithExecution(ctx, q.ID, epoch)
-					ctx = gateway.WithDispatchCheck(ctx, check)
-				}
+				ctx, in.Err = c.prepareDispatch(ctx, q, prep)
 			}
 			out := c.runAgent(ctx, prep, in)
 			out.NeedsResume = errors.Is(out.Err, gateway.ErrResumePending)
@@ -351,7 +339,11 @@ func (c *conversationChat) observeTurn(ctx context.Context, q *conversationTurn)
 		return false, errors.Join(gateway.ErrResumePending, err)
 	}
 	ctx = gateway.WithExecution(ctx, q.ID, epoch)
+	ctx = gateway.WithWorkerGeneration(ctx, q.WorkerGeneration)
 	if row.Status != sessionstate.Running || row.ChatID == "" || row.SandboxID == 0 || s.env == nil {
+		if q.WorkerGeneration != "" {
+			return false, gateway.ErrResumePending
+		}
 		return true, c.settleLostTurn(ctx, q)
 	}
 	applied := *row
@@ -388,7 +380,7 @@ func (c *conversationChat) observeTurn(ctx context.Context, q *conversationTurn)
 	if retryObservation(out.Err) {
 		return false, out.Err
 	}
-	if errors.Is(out.Err, gateway.ErrTurnUnavailable) {
+	if errors.Is(out.Err, gateway.ErrTurnNotAdmitted) {
 		return true, c.settleLostTurn(ctx, q)
 	}
 	// Reuse the original baseline only when the operation is terminal.

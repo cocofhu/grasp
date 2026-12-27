@@ -6,13 +6,13 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
-	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
 
 	"github.com/gorilla/websocket"
 
+	"github.com/cocofhu/grasp/link"
 	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
 	messageapi "github.com/cocofhu/grasp/plugins/conversation/records/api/message"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway/sandboxtest"
@@ -54,7 +54,7 @@ func handoffBridge(t *testing.T, sends, observers *atomic.Int32, observing *atom
 	)
 	t.Cleanup(original.Close)
 	bridge := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/ws" || !observing.Load() {
+		if r.URL.Path != link.TurnObservePath || !observing.Load() {
 			original.Config.Handler.ServeHTTP(w, r)
 			return
 		}
@@ -66,11 +66,14 @@ func handoffBridge(t *testing.T, sends, observers *atomic.Int32, observing *atom
 		}
 		defer func() { _ = conn.Close() }()
 		// The resident chat exists but no chat operation has reached it yet.
-		if id := r.URL.Query().Get("observeOp"); !strings.HasPrefix(id, "g-") || len(id) <= 2 {
+		if id := r.URL.Query().Get("operation"); !link.IsTurnOperation(id) {
 			t.Errorf("missing operation on recovery: %q", id)
 		}
 		observers.Add(1)
-		if err := conn.WriteJSON(map[string]any{"op": "connected", "chatId": r.URL.Query().Get("chat"), "sessionId": "native", "resumed": true, "eventLog": []any{}}); err != nil {
+		retired := sandboxtest.TurnSnapshot(r, nil)
+		retired["op"] = link.TurnRetired
+		delete(retired, "running")
+		if err := conn.WriteJSON(retired); err != nil {
 			t.Error(err)
 		}
 		_, _, _ = conn.ReadMessage()

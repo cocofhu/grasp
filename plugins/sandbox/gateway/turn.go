@@ -1,0 +1,30 @@
+package gateway
+
+import (
+	"context"
+	"net"
+	"net/http"
+
+	"github.com/cocofhu/grasp/link"
+	"github.com/cocofhu/grasp/plugins/sandbox/gateway/acp"
+)
+
+// DialTurn bypasses the shared session listener. Its accept loop cannot
+// associate the next TCP connection with a particular queue item.
+func (g *GatewayClient) DialTurn(ctx context.Context, s *Sandbox, operation string) (net.Conn, error) {
+	client, native, err := g.resolveID(s.ID)
+	if err != nil {
+		return nil, err
+	}
+	tr, ok := client.http.Transport.(*http.Transport)
+	if !ok {
+		return nil, link.ErrOffline
+	}
+	return link.DialTurn(ctx, tr, client.controlURL+sandboxPath(native)+link.StreamSuffix, client.apiKey, s.runtimeBinding, operation)
+}
+
+func WithWorkerGeneration(ctx context.Context, generation string) context.Context {
+	return acp.WithWorkerGeneration(ctx, generation)
+}
+
+func TurnOperation(id string) string { return link.TurnOperation(id) }

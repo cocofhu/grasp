@@ -67,10 +67,8 @@ func TestConnectedFramesNameTheConnectTheyAnswer(t *testing.T) {
 	if f := connected(dial("")); f["connectId"] != "" {
 		t.Fatalf("state shown to a new socket: %v", f["connectId"])
 	}
-	// Once the observer sees the connected snapshot, a delayed write from
-	// the first socket must not start that missing operation.
-	connected(dial("?observeOp=g-missing&epoch=2"))
-	if _, err := handleChat(chats.Default(), []byte(`{"op":"chat","opId":"g-missing","epoch":2,"text":"late"}`)); err == nil {
-		t.Fatal("recovery snapshot did not close admission for the missing operation")
+	// The interactive socket cannot start a managed operation.
+	if _, err := handleChat(chats.Default(), []byte(`{"op":"chat","opId":"legacy","epoch":2,"text":"late"}`)); err == nil {
+		t.Fatal("managed launch on interactive control")
 	}
 }

@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"log"
 	"net/http"
-	"strconv"
 	"strings"
 	"time"
 
@@ -18,6 +17,8 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/gorilla/websocket"
+
+	"github.com/cocofhu/grasp/link"
 )
 
 var upgrader = websocket.Upgrader{
@@ -43,12 +44,6 @@ func WebSocket(chats *service.ChatManager) gin.HandlerFunc {
 			c.JSON(http.StatusNotFound, gin.H{"error": "chat not found"})
 			return
 		}
-		observeID := c.Query("observeOp")
-		epoch, parseErr := strconv.ParseInt(c.Query("epoch"), 10, 64)
-		if observeID != "" && (!strings.HasPrefix(observeID, "g-") || len(observeID) > maxChatClientOpIDLen || parseErr != nil || epoch <= 0) {
-			c.AbortWithStatus(http.StatusBadRequest)
-			return
-		}
 		conn, err := upgrader.Upgrade(c.Writer, c.Request, nil)
 		if err != nil {
 			log.Printf("ws: WebSocket upgrade failed remote=%s: %v", c.ClientIP(), err)
@@ -68,13 +63,6 @@ func WebSocket(chats *service.ChatManager) gin.HandlerFunc {
 			}
 		}()
 
-		// Do this before registration, including when there is no active
-		// provider and the first response will be an idle queue snapshot.
-		if observeID != "" {
-			if err := bridge.ObservePrompt(service.Operation{OpID: observeID, Epoch: epoch}); err != nil {
-				return
-			}
-		}
 		if !bridge.RegisterClient(conn) {
 			return
 		}
@@ -109,6 +97,9 @@ func WebSocket(chats *service.ChatManager) gin.HandlerFunc {
 					}
 				}
 			case "chat", "chat_command":
+				if c.GetHeader("X-Grasp-Worker") != "" {
+					return
+				}
 				chatOpID, err := handleChat(bridge, payload)
 				if err != nil {
 					log.Printf("ws cid=%s oid=%s: chat failed: %v", cid, chatOpID, err)
@@ -219,6 +210,9 @@ func handleChat(bridge *service.Bridge, payload []byte) (opID string, err error)
 	}
 	if err := json.Unmarshal(payload, &body); err != nil {
 		return "", err
+	}
+	if body.Op != link.TurnStart && body.Epoch != 0 {
+		return "", errors.New("managed turn requires a turn stream")
 	}
 	opID = strings.TrimSpace(body.OpID)
 	if opID == "" || len(opID) > maxChatClientOpIDLen {

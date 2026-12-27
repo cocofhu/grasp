@@ -63,7 +63,7 @@ func TestProjectChatNative(t *testing.T) {
 		return c
 	}
 	assertReply := func(c *ACPClient, turn, want string) {
-		reply, err := c.ChatStructured(WithExecution(ctx, turn, map[string]int64{"write": 1, "read": 1, "continued": 3}[turn]), "[GRASP_MOCK run=project turn="+turn+"] Check this workspace.", nil)
+		reply, err := c.StartTurn(WithExecution(WithWorkerGeneration(ctx, c.WorkerGeneration()), turn, map[string]int64{"write": 1, "read": 1, "continued": 3}[turn]), "[GRASP_MOCK run=project turn="+turn+"] Check this workspace.", nil, nil)
 		if err != nil {
 			t.Fatalf("send %s: %v", turn, err)
 		}
@@ -90,9 +90,9 @@ func TestProjectChatNative(t *testing.T) {
 	if _, err := GetChatModelSettings(WithChatID(ctx, "reviewer"), sb.Host, sb.Port, sb.Password); err != nil {
 		t.Fatal(err)
 	}
-	observer := NewACPClient(sb.Host, sb.Port).WithPassword(sb.Password).WithChatID("reviewer")
+	observer := sb.ACP().WithChatID("reviewer")
 	var history strings.Builder
-	replayed, err := observer.ResumeTurn(WithExecution(ctx, "read", 2), "read", func(frame json.RawMessage) { history.Write(frame) })
+	replayed, err := observer.ResumeTurn(WithExecution(WithWorkerGeneration(ctx, b.WorkerGeneration()), "read", 2), "read", func(frame json.RawMessage) { history.Write(frame) })
 	observer.Close()
 	if err != nil {
 		t.Fatal(err)

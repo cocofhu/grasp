@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/http"
 	"os"
 	"strings"
 	"sync"
@@ -523,25 +524,34 @@ func TestRunTurnDeadlineCauseReason(t *testing.T) {
 func TestExecutionLossDetachesWithoutNativeCancel(t *testing.T) {
 	ctx, detach := context.WithCancelCause(t.Context())
 	defer detach(nil)
-	cancelled := make(chan struct{}, 1)
-	h, p := wsServer(t, func(conn *websocket.Conn, op string, msg map[string]any) {
-		switch op {
-		case "connect":
-			_ = conn.WriteJSON(connectedFrame(msg, "s"))
-		case "chat":
-			detach(messageapi.ErrExecutionLost)
-		case "cancel":
-			cancelled <- struct{}{}
+	closed := make(chan error, 1)
+	h, p := desktopBridge(t, func(w http.ResponseWriter, r *http.Request) {
+		conn, err := testUpgrader.Upgrade(w, r, nil)
+		if err != nil {
+			return
 		}
+		defer func() { _ = conn.Close() }()
+		if _, _, err := conn.ReadMessage(); err != nil {
+			return
+		}
+		_ = conn.WriteJSON(runningReceipt(r))
+		detach(messageapi.ErrExecutionLost)
+		_, _, err = conn.ReadMessage()
+		closed <- err
 	})
-	c := connectAndClient(t, h, p)
-	result, err := c.ChatStructured(WithExecution(ctx, "operation", 1), "run", nil)
-	if !errors.Is(err, ErrResumePending) || result == nil || result.OpID != "g-operation" || !c.BridgeState().Desynced {
-		t.Fatalf("operation no longer resumable: %+v %v", result, err)
+	c := testTurnClient(h, p)
+	c.setConnected("native")
+	_, err := c.StartTurn(WithExecution(WithWorkerGeneration(ctx, "bound"), "operation", 1), "run", nil, nil)
+	c.Close()
+	if !errors.Is(err, ErrResumePending) {
+		t.Fatalf("operation no longer resumable: %v", err)
 	}
 	select {
-	case <-cancelled:
-		t.Fatal("sent native cancel on observation failure")
-	default:
+	case err := <-closed:
+		if err == nil {
+			t.Fatal("sent native cancel on observation failure")
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("worker did not see the stream close")
 	}
 }

@@ -13,6 +13,8 @@ import (
 	"backend/internal/provider"
 
 	"github.com/gorilla/websocket"
+
+	"github.com/cocofhu/grasp/link"
 )
 
 // blockingSess blocks every Prompt until its turn ctx is cancelled.
@@ -157,7 +159,7 @@ func (s *updatingSession) Info() provider.AgentInfo {
 func TestSubscribeDeliversSnapshotBeforeLiveEvents(t *testing.T) {
 	sess := &updatingSession{stubSess: stubSess{id: "active"}}
 	b := newTestBridge(sess)
-	const id = "g-prompt"
+	id := link.TurnOperation("prompt")
 	b.activeTurn = &promptTurn{opID: id, userText: "ask"}
 	send := func(text string) {
 		b.Broadcast(eventEnvelope(map[string]string{"type": "session_update", "text": text}, id))

@@ -63,7 +63,7 @@ func (m *Manager) start(id, home, configRoot string, spec launchConfig, dirFD *o
 	// Linux switches directories before remapping descriptors in the child.
 	// The descriptor is close-on-exec. PWD still names the visible checkout.
 	w.cmd.Dir = fmt.Sprintf("/proc/self/fd/%d", dirFD.Fd())
-	w.cmd.Env = spec.environment(id, home, configRoot)
+	w.cmd.Env = append(spec.environment(id, home, configRoot), "GRASP_WORKER_GENERATION="+w.generation)
 	w.cmd.Stdin = strings.NewReader(w.token)
 	w.cmd.Stdout, w.cmd.Stderr = os.Stdout, os.Stderr
 	// EOF on the second descriptor also terminates a worker if the

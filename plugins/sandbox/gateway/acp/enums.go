@@ -6,14 +6,15 @@ package acp
 type bridgeOp string
 
 const (
-	bridgeOpUnset      bridgeOp = ""
-	bridgeOpConnected  bridgeOp = "connected"
-	bridgeOpError      bridgeOp = "error"
-	bridgeOpEvent      bridgeOp = "event"
-	bridgeOpLiveness   bridgeOp = "liveness"
-	bridgeOpSteerAck   bridgeOp = "steer_ack"
-	bridgeOpQueueState bridgeOp = "queue_state"
-	bridgeOpCancelAck  bridgeOp = "cancel_ack"
+	bridgeOpUnset        bridgeOp = ""
+	bridgeOpConnected    bridgeOp = "connected"
+	bridgeOpTurnAccepted bridgeOp = "turn/accepted"
+	bridgeOpError        bridgeOp = "error"
+	bridgeOpEvent        bridgeOp = "event"
+	bridgeOpLiveness     bridgeOp = "liveness"
+	bridgeOpSteerAck     bridgeOp = "steer_ack"
+	bridgeOpQueueState   bridgeOp = "queue_state"
+	bridgeOpCancelAck    bridgeOp = "cancel_ack"
 )
 
 // bridgeEventType identifies the event inside the ACP bridge envelope.

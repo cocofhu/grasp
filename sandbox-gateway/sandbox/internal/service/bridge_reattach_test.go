@@ -6,6 +6,8 @@ import (
 	"time"
 
 	"backend/internal/provider"
+
+	"github.com/cocofhu/grasp/link"
 )
 
 func TestReattachKeepsRunningOperation(t *testing.T) {
@@ -15,7 +17,7 @@ func TestReattachKeepsRunningOperation(t *testing.T) {
 		agent := &lifeAgent{transport: provider.LongLived}
 		b, first := lifeBridge(t, agent)
 		defer b.shutdown()
-		op := Operation{OpID: "g-reattach", Epoch: 1}
+		op := Operation{OpID: link.TurnOperation("reattach"), Epoch: 1}
 		if err := b.ChatWithLimits("original", op, "chat", nil, 0, 0); err != nil {
 			t.Fatal(err)
 		}
@@ -26,8 +28,8 @@ func TestReattachKeepsRunningOperation(t *testing.T) {
 		// The worker has no attached client while the Runner re-registers.
 		time.Sleep(time.Minute)
 		op.Epoch++
-		if err := b.ObservePrompt(op); err != nil {
-			t.Fatal(err)
+		if admitted, err := b.ObservePrompt(op); err != nil || !admitted {
+			t.Fatalf("original operation not admitted: %v", err)
 		}
 		if err := b.ChatWithLimits("duplicate", op, "chat", nil, 0, 0); err != nil {
 			t.Fatal(err)
