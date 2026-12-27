@@ -304,10 +304,7 @@ func checkRetryOutput(t *testing.T, partial bool, failAt int) {
 		open = streamDB
 	}
 	s, row, g := savedGuestOnDB(t, open(t), nil, "")
-	shared := os.Getenv("TEST_REDIS_URL") != ""
-	if shared {
-		enableRetryDeltas(t, s)
-	}
+	shared := enableRetryDeltas(t, s)
 	copies := 1
 	if failAt == 2 {
 		copies = 3

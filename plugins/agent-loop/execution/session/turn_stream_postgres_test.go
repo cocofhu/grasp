@@ -1,14 +1,12 @@
 package session
 
 import (
-	"context"
 	"crypto/rand"
 	"encoding/json"
 	"fmt"
 	"net"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"slices"
 	"strings"
 	"sync"
@@ -21,12 +19,12 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/cocofhu/grasp/internal/databasetest"
+	"github.com/cocofhu/grasp/internal/plugintest"
 	"github.com/cocofhu/grasp/link"
 	conversationopsapi "github.com/cocofhu/grasp/plugins/agent-loop/execution/api"
 	turnqueue "github.com/cocofhu/grasp/plugins/conversation/queue"
 	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
-	"github.com/cocofhu/grasp/plugins/redis"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway/sandboxtest"
 	"github.com/cocofhu/grasp/plugins/storage/database"
@@ -39,28 +37,6 @@ const (
 	lastChunk  = "\u4e19"
 	wholeReply = firstChunk + sameChunk + sameChunk + lastChunk
 )
-
-type streamTenant string
-
-func (id streamTenant) TenantID() string { return string(id) }
-
-func streamRedis(t *testing.T, tenant streamTenant) *redis.Service {
-	t.Helper()
-	addr := os.Getenv("TEST_REDIS_URL")
-	if addr == "" {
-		t.Skip("set TEST_REDIS_URL to an isolated Redis")
-	}
-	client, err := redis.New(t.Context(), addr, tenant)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() {
-		if err := client.Close(context.Background()); err != nil {
-			t.Error(err)
-		}
-	})
-	return client
-}
 
 func streamDB(t *testing.T) *gorm.DB {
 	t.Helper()
@@ -82,9 +58,12 @@ func streamReplica(t *testing.T, port int) (*Service, *Service) {
 	db := streamDB(t)
 	owner, _, _, _, _ := conversationFixtureOnDB(t, db, port, 3, nil)
 	peer, _ := newSiblingController(t, owner)
-	tenant := streamTenant(rand.Text())
+	tenant := rand.Text()
 	for _, s := range []*Service{owner, peer} {
-		cache := streamRedis(t, tenant)
+		cache := plugintest.OpenQueueRedis(t, databasetest.RedisURL(), tenant)
+		if cache == nil {
+			t.Skip("requires the Redis plugin and a dedicated TEST_REDIS_URL or TEST_REDIS_ADDR")
+		}
 		store := s.runtime.PendingStore().WithWakeups(cache).WithDeltas(cache)
 		s.runtime = s.newConversationRuntime(store, turnqueue.NewExecutionRecords(db).Interrupted)
 		t.Cleanup(s.StopQueueEdits)

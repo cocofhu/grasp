@@ -27,6 +27,10 @@ import (
 	feature_workspace_changes "github.com/cocofhu/grasp/plugins/workspace-changes"
 )
 
+func (c queueRedisConfig) open() (QueueRedis, error) {
+	return pluginRedis.New(c.ctx, c.url, c)
+}
+
 type NodeInputs struct {
 	For_feature_artifact              feature_artifact.Inputs
 	For_feature_reference             feature_reference.Inputs

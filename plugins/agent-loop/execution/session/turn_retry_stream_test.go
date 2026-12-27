@@ -13,6 +13,8 @@ import (
 
 	"github.com/gorilla/websocket"
 
+	"github.com/cocofhu/grasp/internal/databasetest"
+	"github.com/cocofhu/grasp/internal/plugintest"
 	"github.com/cocofhu/grasp/link"
 	agentapi "github.com/cocofhu/grasp/plugins/agent/catalog/api"
 	turnqueue "github.com/cocofhu/grasp/plugins/conversation/queue"
@@ -23,11 +25,15 @@ import (
 	"github.com/cocofhu/grasp/plugins/usage/api/usageinput"
 )
 
-func enableRetryDeltas(t *testing.T, s *Service) {
+func enableRetryDeltas(t *testing.T, s *Service) bool {
 	t.Helper()
-	cache := streamRedis(t, streamTenant(rand.Text()))
+	cache := plugintest.OpenQueueRedis(t, databasetest.RedisURL(), rand.Text())
+	if cache == nil {
+		return false
+	}
 	s.runtime = s.newConversationRuntime(s.runtime.PendingStore().WithDeltas(cache), turnqueue.NewExecutionRecords(s.db).Interrupted)
 	t.Cleanup(s.StopQueueEdits)
+	return true
 }
 
 type retryGuest struct {

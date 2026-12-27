@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"os"
 	"testing"
 	"time"
 
@@ -21,9 +20,9 @@ import (
 
 func deltaNode(t *testing.T, id tenant) *Service {
 	t.Helper()
-	url := os.Getenv("TEST_REDIS_URL")
+	url := databasetest.RedisURL()
 	if url == "" {
-		t.Skip("set TEST_REDIS_URL to a dedicated Redis")
+		t.Skip("set TEST_REDIS_URL or TEST_REDIS_ADDR to a dedicated Redis")
 	}
 	s, err := New(t.Context(), url, id)
 	if err != nil {

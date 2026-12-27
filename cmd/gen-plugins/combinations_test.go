@@ -84,6 +84,11 @@ func checkOptionalBindings(t *testing.T, root string, profile product) {
 		t.Errorf("expected Redis registration and wakeups present=%t", redis)
 	}
 
+	tests := read("internal/plugintest/registry_gen.go")
+	if strings.Contains(services, "out.Redis.Deltas") != redis || strings.Contains(tests, "pluginRedis.New(") != redis {
+		t.Errorf("expected matching Redis delta bindings in server and test assembly, selected=%t", redis)
+	}
+
 	mounts := read("plugins/http/router/mounts_gen.go")
 	tools := read("plugins/mcp/host/tools_gen.go")
 	for _, name := range []string{"artifact", "reference", "workspace-changes", "ssh-gateway", "desktop-browser", "page-harness", "web"} {

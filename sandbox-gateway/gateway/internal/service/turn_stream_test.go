@@ -21,11 +21,8 @@ import (
 // Runner in separate processes. Only allocation and the native CLI are
 // fixtures. Each Gateway has its own registry, DB pool and Redis connection.
 func TestTurnStreamHandoff(t *testing.T) {
-	server, runner := os.Getenv("TEST_TURN_SERVER"), os.Getenv("TEST_TURN_RUNNER")
-	if server == "" || runner == "" {
-		t.Skip("set TEST_TURN_SERVER and TEST_TURN_RUNNER to local test binaries")
-	}
 	a, d := sharedService(t)
+	server, runner := turnStreamBinaries(t)
 	b := New(d, replicaStore(t), a.cfg)
 	sb, err := a.Create(t.Context(), CreateRequest{})
 	if err != nil {
@@ -76,6 +73,30 @@ func TestTurnStreamHandoff(t *testing.T) {
 	if err != nil || active.Load() != b || !b.RunnerOnline(t.Context(), agent.Instance, agent.Binding()) {
 		t.Fatal("handoff failed", err)
 	}
+}
+
+// The Gateway job supplies dedicated databases. Build the two peers from
+// the same checkout unless the caller supplied prebuilt binaries (e.g. -race).
+func turnStreamBinaries(t *testing.T) (string, string) {
+	t.Helper()
+	server, runner := os.Getenv("TEST_TURN_SERVER"), os.Getenv("TEST_TURN_RUNNER")
+	if server != "" && runner != "" {
+		return server, runner
+	}
+	if server != "" || runner != "" {
+		t.Fatal("set both TEST_TURN_SERVER and TEST_TURN_RUNNER")
+	}
+	root := t.TempDir()
+	server, runner = filepath.Join(root, "session.test"), filepath.Join(root, "runner")
+	for _, args := range [][]string{
+		{"test", "-C", "../../../..", "-c", "-o", server, "./plugins/agent-loop/execution/session"},
+		{"build", "-C", "../../../sandbox", "-o", runner, "./cmd/backend"},
+	} {
+		if out, err := exec.CommandContext(t.Context(), "go", args...).CombinedOutput(); err != nil {
+			t.Fatalf("build turn stream peer: %v\n%s", err, out)
+		}
+	}
+	return server, runner
 }
 
 var turnPassword = rand.Text()

@@ -1,6 +1,7 @@
 package service
 
 import (
+	"bytes"
 	"encoding/json"
 	"strconv"
 	"sync"
@@ -41,8 +42,7 @@ func (l *eventLog) append(raw json.RawMessage, op string) json.RawMessage {
 		// The source assigns positions before the first broadcast. The
 		// receipt and live readers share this exact immutable envelope.
 		turn.last++
-		body := make([]byte, 0, len(raw)+32)
-		body = append(body, raw[:len(raw)-1]...)
+		body := bytes.Clone(raw[:len(raw)-1])
 		body = append(body, `,"turnSeq":`...)
 		body = strconv.AppendInt(body, int64(turn.last), 10)
 		raw = append(body, '}')
