@@ -39,13 +39,11 @@ func TestDesktopConnectionAndStop(t *testing.T) {
 	fg.SetEndpoints(server.sandbox.Name, endpoints)
 
 	alice, bob := server.login(t, "alice"), server.login(t, "bob")
-	for _, stream := range []string{"vnc", "audio"} {
-		server.dial(t, stream, "", http.StatusUnauthorized)
-		server.dial(t, stream, bob, http.StatusNotFound)
+	server.dial(t, "vnc", "", http.StatusUnauthorized)
+	server.dial(t, "vnc", bob, http.StatusNotFound)
+	for _, cookie := range []string{"", bob, alice} {
+		server.dial(t, "audio", cookie, http.StatusNotFound)
 	}
-	server.dial(t, "audio", alice, http.StatusGone)
-	server.dialViewer(t, "audio", alice, "unknown", http.StatusGone)
-	var audio *websocket.Conn
 
 	// Without a CDP endpoint, the upgrade still checks project ownership
 	// before reporting that the sandbox has no display.
@@ -55,10 +53,8 @@ func TestDesktopConnectionAndStop(t *testing.T) {
 	vnc := server.dial(t, "vnc", alice, http.StatusSwitchingProtocols)
 	if cdp != "" {
 		viewer := desktopReady(t, vnc)
-		expectDesktopFrame(t, vnc, websocket.BinaryMessage, "RFB 003.008")
-		server.dialViewer(t, "audio", bob, viewer, http.StatusNotFound)
-		audio = server.dialViewer(t, "audio", alice, viewer, http.StatusSwitchingProtocols)
-		expectDesktopFrame(t, audio, websocket.BinaryMessage, "\x01\x02")
+		checkDesktopAudio(t, vnc, "unknown", 1, true, false)
+		checkDesktopAudio(t, vnc, viewer, 2, true, true)
 	} else {
 		expectDesktopFrame(t, vnc, websocket.TextMessage, `"type":"error"`)
 	}
@@ -68,10 +64,46 @@ func TestDesktopConnectionAndStop(t *testing.T) {
 	}
 	if cdp != "" {
 		expectDesktopFrame(t, vnc, websocket.TextMessage, `"reason":"shutdown"`)
-		expectDesktopAudioClosed(t, audio)
+		expectDesktopClosed(t, vnc)
 	}
-	for _, stream := range []string{"vnc", "audio"} {
-		server.dial(t, stream, alice, http.StatusServiceUnavailable)
+	server.dial(t, "vnc", alice, http.StatusServiceUnavailable)
+}
+
+// Two independent routers and browser services share one installation. No
+// second HTTP request has to find the process that owns the picture.
+func TestDesktopAcrossServers(t *testing.T) {
+	plugintest.Requires(t, "desktop-browser")
+	cdp := os.Getenv("PREVIEW_DESKTOP_CDP")
+	if cdp == "" {
+		t.Skip("requires an isolated Chromium")
+	}
+	cfg := compiledServiceConfig(t)
+	cfg.Database = config.DatabaseConfig{Driver: config.DatabaseDriverPostgres, DSN: databasetest.PostgresDSN(t)}
+	fg := sandboxtest.New(t)
+	upstream := httptest.NewServer(http.HandlerFunc(serveTestDesktopStream))
+	t.Cleanup(upstream.Close)
+	a := desktopReplica(t, fg, cfg, upstream.Listener.Addr().String())
+	b := desktopReplica(t, fg, cfg, upstream.Listener.Addr().String())
+	if a.core == b.core || a.sandbox.ID != b.sandbox.ID {
+		t.Fatal("expected independent installations sharing one sandbox")
+	}
+	fg.SetEndpoints(a.sandbox.Name, map[string]string{"session": "127.0.0.1:34567", "cdp": cdp})
+	cookie := a.login(t, "alice")
+	old := "expired"
+	for i, server := range []*sandboxTestServer{a, b, a} {
+		t.Run([]string{"A", "B", "A-again"}[i], func(t *testing.T) {
+			vnc := server.dial(t, "vnc", cookie, http.StatusSwitchingProtocols)
+			viewer := desktopReady(t, vnc)
+			checkDesktopAudio(t, vnc, old, 1, true, false)
+			checkDesktopAudio(t, vnc, viewer, 2, true, true)
+			checkDesktopAudio(t, vnc, viewer, 2, false, false)
+			if err := vnc.WriteMessage(websocket.BinaryMessage, []byte("still watching")); err != nil {
+				t.Fatal(err)
+			}
+			expectDesktopFrame(t, vnc, websocket.BinaryMessage, "\x01still watching")
+			checkDesktopAudio(t, vnc, viewer, 3, true, true)
+			old = viewer
+		})
 	}
 }
 
@@ -84,12 +116,22 @@ func TestDesktopReconnectAfterManualStop(t *testing.T) {
 	fg.OnStart = func(gateway.GWStartOptions) { starts.Add(1) }
 	server := startDesktopTestServer(t, fg)
 	alice := server.login(t, "alice")
+	var screen *websocket.Conn
+	var viewer string
+	if cdp := os.Getenv("PREVIEW_DESKTOP_CDP"); cdp != "" {
+		fg.SetEndpoints(server.sandbox.Name, map[string]string{"session": "127.0.0.1:34567", "cdp": cdp})
+		screen = server.dial(t, "vnc", alice, http.StatusSwitchingProtocols)
+		viewer = desktopReady(t, screen)
+	}
 	if err := server.core.Storage.DB.Model(&server.sandbox).Update("status", sandboxstate.SandboxStatusStopped).Error; err != nil {
 		t.Fatal(err)
 	}
-	for range 2 {
+	for i := range 2 {
 		server.dial(t, "vnc", alice, http.StatusGone)
-		server.dialViewer(t, "audio", alice, "expired", http.StatusGone)
+		server.dial(t, "audio", alice, http.StatusNotFound)
+		if screen != nil {
+			checkDesktopAudio(t, screen, viewer, i+1, true, false)
+		}
 	}
 	if starts.Load() != 0 {
 		t.Fatalf("stopped guest resumed %d times", starts.Load())
@@ -112,11 +154,16 @@ func startDesktopTestServer(t *testing.T, fg *sandboxtest.FakeGateway) *sandboxT
 	if os.Getenv("TEST_POSTGRES_DSN") != "" {
 		cfg.Database = config.DatabaseConfig{Driver: config.DatabaseDriverPostgres, DSN: databasetest.PostgresDSN(t)}
 	}
-	core := openPreviewInstallation(t, cfg)
 	upstream := httptest.NewServer(http.HandlerFunc(serveTestDesktopStream))
 	t.Cleanup(upstream.Close)
+	return desktopReplica(t, fg, cfg, upstream.Listener.Addr().String())
+}
+
+func desktopReplica(t *testing.T, fg *sandboxtest.FakeGateway, cfg *config.Config, addr string) *sandboxTestServer {
+	t.Helper()
+	core := openPreviewInstallation(t, cfg)
 	name := sandboxtest.LocalID("desktop")
-	client := fg.DesktopClient(name, upstream.Listener.Addr().String())
+	client := fg.DesktopClient(name, addr)
 	project, err := startProjectServices(t.Context(), t.Context(), core, client, sandboxtest.InstallationID)
 	if err != nil {
 		t.Fatal(err)
@@ -138,7 +185,7 @@ func startDesktopTestServer(t *testing.T, fg *sandboxtest.FakeGateway) *sandboxT
 	server := httptest.NewServer(router)
 	t.Cleanup(server.Close)
 	sb := sandboxschema.Sandbox{Name: name, ProjectID: "project", ProjectOwner: "alice", Status: sandboxstate.SandboxStatusRunning}
-	if err := core.Storage.DB.Create(&sb).Error; err != nil {
+	if err := core.Storage.DB.Where("name = ?", name).FirstOrCreate(&sb).Error; err != nil {
 		t.Fatal(err)
 	}
 	fg.Seed(sb.Name)
@@ -159,7 +206,12 @@ func serveTestDesktopStream(w http.ResponseWriter, r *http.Request) {
 	if err := conn.WriteMessage(websocket.BinaryMessage, []byte(frame)); err != nil {
 		return
 	}
-	_, _, _ = conn.ReadMessage()
+	for {
+		kind, data, err := conn.ReadMessage()
+		if err != nil || conn.WriteMessage(kind, data) != nil {
+			return
+		}
+	}
 }
 
 func (s *sandboxTestServer) login(t *testing.T, user string) string {
@@ -183,15 +235,7 @@ func (s *sandboxTestServer) login(t *testing.T, user string) string {
 
 func (s *sandboxTestServer) dial(t *testing.T, stream, cookie string, want int) *websocket.Conn {
 	t.Helper()
-	return s.dialViewer(t, stream, cookie, "", want)
-}
-
-func (s *sandboxTestServer) dialViewer(t *testing.T, stream, cookie, viewer string, want int) *websocket.Conn {
-	t.Helper()
 	u := fmt.Sprintf("ws%s/sandbox-%s/%d/ws", strings.TrimPrefix(s.server.URL, "http"), stream, s.sandbox.ID)
-	if viewer != "" {
-		u += "?viewer=" + viewer
-	}
 	h := http.Header{"Origin": {s.server.URL}, "Cookie": {cookie}}
 	conn, resp, err := websocket.DefaultDialer.DialContext(t.Context(), u, h)
 	if resp != nil {
@@ -213,7 +257,26 @@ func desktopReady(t *testing.T, conn *websocket.Conn) string {
 	if err := json.Unmarshal(msg, &ready); err != nil || ready.Viewer == "" {
 		t.Fatalf("missing viewer in %s: %v", msg, err)
 	}
+	expectDesktopFrame(t, conn, websocket.BinaryMessage, "\x01RFB 003.008")
 	return ready.Viewer
+}
+
+func checkDesktopAudio(t *testing.T, conn *websocket.Conn, viewer string, id int, on, want bool) {
+	t.Helper()
+	if err := conn.WriteJSON(map[string]any{"type": "audio", "id": id, "on": on, "viewer": viewer}); err != nil {
+		t.Fatal(err)
+	}
+	msg := expectDesktopFrame(t, conn, websocket.TextMessage, `"type":"audio"`)
+	var reply struct {
+		ID int
+		On *bool
+	}
+	if err := json.Unmarshal(msg, &reply); err != nil || reply.ID != id || reply.On == nil || *reply.On != want {
+		t.Fatalf("want audio %d=%t, got %s", id, want, msg)
+	}
+	if want {
+		expectDesktopFrame(t, conn, websocket.BinaryMessage, "\x02\x01\x02")
+	}
 }
 
 func expectDesktopFrame(t *testing.T, conn *websocket.Conn, typ int, expected string) []byte {
@@ -228,14 +291,14 @@ func expectDesktopFrame(t *testing.T, conn *websocket.Conn, typ int, expected st
 	return msg
 }
 
-func expectDesktopAudioClosed(t *testing.T, audio *websocket.Conn) {
+func expectDesktopClosed(t *testing.T, screen *websocket.Conn) {
 	t.Helper()
-	if err := audio.SetReadDeadline(time.Now().Add(5 * time.Second)); err != nil {
+	if err := screen.SetReadDeadline(time.Now().Add(5 * time.Second)); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := audio.ReadMessage(); err == nil {
-		t.Fatal("audio still active")
+	if _, _, err := screen.ReadMessage(); err == nil {
+		t.Fatal("media still active")
 	} else if e, ok := err.(net.Error); ok && e.Timeout() {
-		t.Fatal("audio not closed on stop")
+		t.Fatal("media not closed on stop")
 	}
 }

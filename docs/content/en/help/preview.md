@@ -37,6 +37,8 @@ Deployment settings determine whether the browser uses a path proxy, a dedicated
 
 You can watch with sound off. Once the screen connects, click the speaker in the toolbar to listen. Muting leaves the screen connected. Closing the viewer or losing the screen stops sound as well.
 
+If you took control, leaving the page or losing the screen releases your keyboard and mouse. When the browser restores a cached page, the desktop reconnects muted and in watch-only mode. Switching tabs also releases control but keeps the screen and sound connected.
+
 If the screen disconnects during a Gateway handoff, click **Reconnect**, check the desktop, then enable sound again. Requests from an old tab cannot wake a sandbox you stopped manually. Start the sandbox from the sandbox manager before opening the desktop again.
 
 ## Pick an element and send feedback {#annotate}

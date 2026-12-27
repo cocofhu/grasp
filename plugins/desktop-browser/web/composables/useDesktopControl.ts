@@ -27,18 +27,21 @@ export function useDesktopControl(sandboxId: () => number | undefined, control: 
   const isDesktop = computed(() => status.value?.mode === 'desktop')
   /** Polling stopped after repeated failures without the sandbox ever answering. */
   const unavailable = ref(false)
-  const client = newClientId()
+  // A late reply or release from a previous screen must not affect a new take.
+  let generation = 0
+  let paused = false
+  let client = ''
   let pollTimer: ReturnType<typeof setInterval> | null = null
   let beatTimer: ReturnType<typeof setInterval> | null = null
-  let holding = false
   let failures = 0
 
   async function refresh(): Promise<DesktopStatus | null> {
     const id = sandboxId()
-    if (!id) return null
+    if (!id || paused) return null
+    const currentGeneration = generation
     try {
       const current = await api.sandboxDesktop(id)
-      if (id !== sandboxId()) return null
+      if (id !== sandboxId() || currentGeneration !== generation) return null
       status.value = current
       failures = 0
       unavailable.value = false
@@ -46,7 +49,7 @@ export function useDesktopControl(sandboxId: () => number | undefined, control: 
       return current
     } catch {
       // Older runtimes have no desktop status endpoint; stop asking.
-      if (id === sandboxId() && ++failures >= DESKTOP_POLL_MAX_FAILURES) {
+      if (id === sandboxId() && currentGeneration === generation && ++failures >= DESKTOP_POLL_MAX_FAILURES) {
         stopPolling()
         if (!status.value) unavailable.value = true
       }
@@ -54,11 +57,12 @@ export function useDesktopControl(sandboxId: () => number | undefined, control: 
     }
   }
 
-  async function report(holder: 'user' | 'agent', keepalive = false, id = sandboxId()) {
+  async function report(holder: 'user' | 'agent', owner: string, keepalive = false, id = sandboxId()) {
     if (!id) return
+    const currentGeneration = generation
     try {
-      const current = await api.setSandboxDesktopControl(id, holder, client, keepalive ? { keepalive } : undefined)
-      if (id === sandboxId()) status.value = current
+      const current = await api.setSandboxDesktopControl(id, holder, owner, keepalive ? { keepalive } : undefined)
+      if (!paused && id === sandboxId() && currentGeneration === generation) status.value = current
     } catch {
       /* the next poll shows the real holder */
     }
@@ -70,17 +74,23 @@ export function useDesktopControl(sandboxId: () => number | undefined, control: 
   }
 
   function take() {
-    holding = true
-    void report('user')
-    stopBeat()
-    beatTimer = setInterval(() => void report('user'), DESKTOP_HEARTBEAT_MS)
+    if (paused || client) return
+    generation++
+    client = newClientId()
+    const owner = client
+    void report('user', owner)
+    beatTimer = setInterval(() => {
+      if (client === owner) void report('user', owner)
+    }, DESKTOP_HEARTBEAT_MS)
   }
 
   function release(keepalive = false, id = sandboxId()) {
     stopBeat()
-    if (!holding) return
-    holding = false
-    void report('agent', keepalive, id)
+    if (!client) return
+    generation++
+    const owner = client
+    client = ''
+    void report('agent', owner, keepalive, id)
   }
 
   function stopPolling() {
@@ -91,14 +101,22 @@ export function useDesktopControl(sandboxId: () => number | undefined, control: 
   watch(control, (on) => {
     if (on && isDesktop.value) take()
     else if (!on) release()
-  })
+  }, { flush: 'sync' })
 
   watch(isDesktop, (desktop) => {
-    if (desktop && control.value && !holding) take()
+    if (desktop && control.value) take()
   })
 
+  function pause(keepalive = false, id = sandboxId()) {
+    paused = true
+    stopPolling()
+    release(keepalive, id)
+    generation++
+    control.value = false
+  }
+
   function onPageHide() {
-    release(true)
+    pause(true)
   }
 
   function onVisibility() {
@@ -112,18 +130,17 @@ export function useDesktopControl(sandboxId: () => number | undefined, control: 
   }
 
   watch(sandboxId, (_, previous) => {
-    release(true, previous)
-    control.value = false
+    pause(true, previous)
     status.value = null
     failures = 0
     unavailable.value = false
-    stopPolling()
-    startPolling()
-  })
+    resume()
+  }, { flush: 'sync' })
 
   /** Polls again after giving up, e.g. once the screen connects and the sandbox is up. */
   function resume() {
-    if (!unavailable.value || pollTimer != null) return
+    if ((!paused && !unavailable.value) || pollTimer != null) return
+    paused = false
     failures = 0
     unavailable.value = false
     startPolling()
@@ -136,15 +153,14 @@ export function useDesktopControl(sandboxId: () => number | undefined, control: 
   })
 
   onBeforeUnmount(() => {
-    stopPolling()
+    pause(true)
     window.removeEventListener('pagehide', onPageHide)
     document.removeEventListener('visibilitychange', onVisibility)
-    release(true)
   })
 
   /** The Agent is mid-turn: taking over makes its mouse/keyboard tools fail. */
   const agentBusy = computed(() => !!status.value?.agentActive)
   const userHolds = computed(() => status.value?.holder === 'user')
 
-  return { status, isDesktop, unavailable, agentBusy, userHolds, refresh, resume }
+  return { status, isDesktop, unavailable, agentBusy, userHolds, refresh, pause, resume }
 }

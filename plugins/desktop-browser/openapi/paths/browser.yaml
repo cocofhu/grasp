@@ -3,8 +3,8 @@
   get:
     operationId: connectSandboxVNC
     tags: [browser]
-    summary: Open a WebSocket for sandbox desktop video and control
-    description: Streams RFB and JSON controls for a running sandbox. The ready frame supplies the viewer handle for sound. A reconnect cannot start a stopped sandbox.
+    summary: Open a WebSocket for sandbox desktop video, optional sound and control
+    description: Text frames carry JSON controls. Send audio with ready.viewer, id and on to toggle sound on this socket. The server acknowledges id and on. Server binary frames start with byte 1 for RFB or 2 for stereo PCM (s16le, 48 kHz). Client binary frames carry raw RFB. A reconnect cannot start a stopped sandbox.
     security: [{InstallationSession: []}]
     parameters:
       - {name: sandboxId, in: path, required: true, schema: {type: string}}
@@ -16,27 +16,6 @@
       '403': {$ref: '#/components/responses/ArtifactCrossOrigin'}
       '404': {$ref: '#/components/responses/SandboxTransportTextFailure'}
       '409': {$ref: '#/components/responses/SandboxTransportTextFailure'}
-      '410': {$ref: '#/components/responses/SandboxTransportTextFailure'}
-      '502': {$ref: '#/components/responses/SandboxTransportTextFailure'}
-      '503': {$ref: '#/components/responses/SandboxTransportTextFailure'}
-/sandbox-audio/{sandboxId}/ws:
-  servers: [{url: /}]
-  get:
-    operationId: connectSandboxAudio
-    tags: [browser]
-    summary: Open a WebSocket for sandbox desktop audio
-    description: Streams raw PCM for the authenticated live screen. Closing the screen ends sound.
-    security: [{InstallationSession: []}]
-    parameters:
-      - {name: sandboxId, in: path, required: true, schema: {type: string}}
-      - {name: viewer, in: query, required: true, description: Viewer ID from the current VNC ready frame, schema: {type: string, format: uuid}}
-    responses:
-      '101':
-        description: The desktop WebSocket was negotiated.
-      '400': {$ref: '#/components/responses/SandboxTransportTextFailure'}
-      '401': {$ref: '#/components/responses/IdentitySessionUnauthorized'}
-      '403': {$ref: '#/components/responses/ArtifactCrossOrigin'}
-      '404': {$ref: '#/components/responses/SandboxTransportTextFailure'}
       '410': {$ref: '#/components/responses/SandboxTransportTextFailure'}
       '502': {$ref: '#/components/responses/SandboxTransportTextFailure'}
       '503': {$ref: '#/components/responses/SandboxTransportTextFailure'}

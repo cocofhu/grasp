@@ -6,7 +6,6 @@ import (
 	"net/http"
 
 	"github.com/gin-gonic/gin"
-	"github.com/gorilla/websocket"
 
 	"github.com/cocofhu/grasp/plugins/desktop-browser/browser"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
@@ -51,21 +50,7 @@ func (h *handlers) desktopClipboardOptions(ctx context.Context, row *sandboxapi.
 	}
 }
 
-// SandboxAudio streams the sound of the same desktop:
-// /sandbox-audio/:sandboxId/ws. A viewer opens it next to its VNC session, so
-// it never wakes a stopped sandbox.
-func (h *handlers) SandboxAudio(c *gin.Context) {
-	row, user, desktop := h.desktopViewerSandbox(c)
-	if row == nil {
-		return
-	}
-	viewer := browser.Viewer{SandboxID: row.ID, Name: row.Name, User: user}
-	serveDesktopAudio(c, func() (*websocket.Conn, error) {
-		return desktop.OpenAudio(c.Request.Context(), c.Query("viewer"), viewer)
-	})
-}
-
-// Both upgrades require a current project owner and a running resident.
+// Viewing requires a current project owner and a running resident.
 // In particular a delayed reconnect has no authority to resume a guest.
 func (h *handlers) desktopViewerSandbox(c *gin.Context) (*sandboxapi.ConnectionRecord, string, *browser.Service) {
 	if !h.RequireSession(c) {

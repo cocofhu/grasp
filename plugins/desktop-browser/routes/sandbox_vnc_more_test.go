@@ -76,4 +76,14 @@ func TestSandboxVNCEarlyNilAndNotFound(t *testing.T) {
 	if w.Code != http.StatusNotFound {
 		t.Fatalf("empty name: %d %s", w.Code, w.Body.String())
 	}
+
+	stopped := sandboxschema.Sandbox{Name: "sb-stopped", ProjectID: "media", ProjectOwner: "alice", Status: "stopped"}
+	if err := db.Create(&stopped).Error; err != nil {
+		t.Fatal(err)
+	}
+	w = httptest.NewRecorder()
+	r.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/ws/sandboxes/"+utoa(stopped.ID)+"/vnc", nil))
+	if w.Code != http.StatusGone {
+		t.Fatalf("stopped desktop: %d %s", w.Code, w.Body.String())
+	}
 }

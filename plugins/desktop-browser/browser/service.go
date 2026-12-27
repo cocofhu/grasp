@@ -114,6 +114,9 @@ type Session struct {
 // fire only while the viewer is attached, and closing it is a no-op.
 func (se *Session) Page() Page { return se.view }
 
+// Context cancels pending work as soon as the viewer detaches.
+func (se *Session) Context() context.Context { return se.life }
+
 // Done is closed when the viewer is detached (by the client, idle sweep,
 // supersede, or LRU eviction). Reason explains why.
 func (se *Session) Done() <-chan struct{} { return se.life.Done() }
