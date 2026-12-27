@@ -1,22 +1,53 @@
 """Publish a verified file recovery point without replacing newer guest files."""
 
+import ctypes
+import fcntl
 import os
 from pathlib import Path
+import re
 import shutil
 import sys
 import tempfile
 
-_, phase, root_arg, key = sys.argv
-root = Path(root_arg)
-if root.resolve() != root or not root.is_dir():
-    raise SystemExit("unsafe workspace directory")
+# Keep stdin available for the archive. The private, single-use extractor
+# holds the same lock as prepare and publish, including while tar is running.
+UNPACK = """
+import fcntl, os, subprocess, sys
+os.chdir(os.path.dirname(__file__))
+lock = os.open("..", os.O_DIRECTORY)
+fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+os.unlink("unpack.py")
+os.mkdir("partial")
+subprocess.run(["tar", "-C", "partial", *sys.argv[1:]], check=True, pass_fds=(lock,))
+os.rename("partial", "ready")
+"""
 
-# The receipt lives outside the folder, so it cannot enter the next backup.
+_, phase, root_arg, key, attempt, expected = sys.argv
+root = Path(root_arg)
+if root == Path("/") or root.resolve() != root or not re.fullmatch("[0-9a-f]{64}", key):
+    raise SystemExit("unsafe workspace directory")
+if phase == "mkdir":
+    root.mkdir(exist_ok=True, parents=True)
+# Lock the stable mount inode, since each receipt update replaces its inode.
+root_fd = os.open(root, os.O_DIRECTORY | os.O_NOFOLLOW)
+try:
+    fcntl.flock(root_fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+except BlockingIOError:
+    raise SystemExit("workspace restore is busy")
+
 receipt = root.with_name(root.name + ".grasp-restore-" + key)
-stage = root / (".grasp-restore-" + key)
-if receipt.is_symlink() or stage.is_symlink():
-    raise SystemExit("unsafe restore path")
-state = receipt.read_text() if receipt.exists() else ""
+if receipt.is_symlink():
+    raise SystemExit("unsafe restore receipt")
+state, _, active = (receipt.read_text() if receipt.exists() else "").partition(" ")
+
+
+def stage_for(owner):
+    if not re.fullmatch("[A-Z2-7]{26,64}", owner):
+        raise SystemExit("invalid restore attempt")
+    stage = root / (".grasp-restore-" + key + "-" + owner)
+    if stage.is_symlink():
+        raise SystemExit("unsafe restore path")
+    return stage
 
 
 def record(value):
@@ -28,34 +59,61 @@ def record(value):
     os.replace(tmp, receipt)
 
 
-def publish():
-    # Keep the workspace root inode intact for mounted volumes and open shells.
-    # Each move stays on this filesystem. If interrupted, only files still in
-    # the private stage remain to be moved.
-    if stage.exists():
-        for child in stage.iterdir():
-            dest = root / child.name
-            if os.path.lexists(dest):
-                raise SystemExit("existing workspace file blocks restore")
-            child.rename(dest)
-        stage.rmdir()
-    record("installed")
+def discard():
+    old = stage_for(active)
+    if old.exists():
+        shutil.rmtree(old)
 
 
-if state == "installed":
-    print("installed")
-elif state == "publishing":
-    publish()
-    print("installed")
-elif phase == "prepare":
-    if state == "extracting" and stage.exists():
-        shutil.rmtree(stage)
+def prepare():
+    if state == "extracting":
+        discard()
     if any(root.iterdir()):
         raise SystemExit("refusing to restore over a nonempty workspace")
-    record("extracting")
+    stage = stage_for(attempt)
+    record("extracting " + attempt)
     stage.mkdir(mode=0o700)
-elif phase == "publish" and state == "extracting" and stage.is_dir():
-    record("publishing")
+    (stage / "unpack.py").write_text(UNPACK)
+
+
+def publish():
+    stage = stage_for(active)
+    ready = stage / "ready"
+    if ready.is_symlink() or not ready.is_dir():
+        raise SystemExit("incomplete workspace archive")
+    if state == "extracting":
+        if any(p != stage for p in root.iterdir()):
+            raise SystemExit("refusing to restore over a nonempty workspace")
+        record("publishing " + active)
+    # Resume only the remaining moves. An editor need not hold our lock,
+    # so check for conflicting files atomically with each rename.
+    rename = ctypes.CDLL(None, use_errno=True).renameat2
+    source = os.open(ready, os.O_DIRECTORY | os.O_NOFOLLOW)
+    for name in os.listdir(source):
+        path = os.fsencode(name)
+        if rename(source, path, root_fd, path, 1) != 0:  # RENAME_NOREPLACE
+            raise OSError(ctypes.get_errno(), "cannot install workspace entry")
+    record("installed")
+    ready.rmdir()
+    stage.rmdir()
+    print("installed")
+
+
+if phase == "mkdir":
+    print(active or "empty")
+elif state == "installed":
+    print("installed")
+elif phase == "discard":
+    if state == "extracting" and active == attempt:
+        discard()
+elif phase == "prepare" and expected != (active or "empty"):
+    # A late prepare may only supersede the attempt it actually observed.
+    raise SystemExit("workspace restore attempt changed")
+elif phase == "prepare" and state in ("", "extracting"):
+    prepare()
+elif phase == "prepare" and state == "publishing":
+    publish()
+elif phase == "publish" and attempt == active and state in ("extracting", "publishing"):
     publish()
 else:
-    raise SystemExit("unexpected workspace recovery state")
+    raise SystemExit("workspace restore attempt changed")
