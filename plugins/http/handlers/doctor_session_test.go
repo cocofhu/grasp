@@ -41,7 +41,7 @@ func TestDoctorUsesScopedSessionMCP(t *testing.T) {
 	h.host.AddScopeSource(func(id string) (string, bool, bool) {
 		return s["token_a"], true, id == s["session_a"]
 	})
-	const write = `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"write_artifact","arguments":{"name":"probe.txt","kind":"text","content":"test-ok"}}}`
+	const probe = `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"read_artifact","arguments":{"name":"probe.txt"}}}`
 	const read = `{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"read_artifact","arguments":{"name":"probe.txt"}}}`
 	a, b := "/mcp/sessions/"+s["session_a"], "/mcp/sessions/"+s["session_b"]
 	for _, tc := range []struct {
@@ -49,12 +49,12 @@ func TestDoctorUsesScopedSessionMCP(t *testing.T) {
 		status           int
 		want             string
 	}{
-		{a, s["token_a"], write, 200, "ok: wrote"},
-		{a, s["token_a"], read, 200, "test-ok"},
+		{a, s["token_a"], strings.Replace(probe, "read_artifact", "register_artifact", 1), 200, `"isError":true`},
+		{a, s["token_a"], read, 200, "grasp-doctor"},
 		{b, s["token_a"], read, 401, ""},
 		{b, s["token_b"], read, 200, `"isError":true`},
 		{"/mcp/sessions/doctor-fake", s["token_a"], read, 401, ""},
-		{a, s["token_a"], strings.Replace(write, "write_artifact", "workspace_create", 1), 200, `"isError":true`},
+		{a, s["token_a"], strings.Replace(probe, "read_artifact", "workspace_create", 1), 200, `"isError":true`},
 	} {
 		r := request(http.MethodPost, tc.url, tc.token, "", tc.body)
 		if r.Code != tc.status || !strings.Contains(r.Body.String(), tc.want) {
@@ -95,11 +95,11 @@ func TestDoctorSessionInstallation(t *testing.T) {
 		return s
 	}
 	a, b := create(h.r), create(second)
-	const write = `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"write_artifact","arguments":{"name":"probe.txt","kind":"text","content":"test-ok"}}}`
+	const probe = `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"read_artifact","arguments":{"name":"probe.txt"}}}`
 	for _, s := range []map[string]string{a, b} {
-		w := request(second, http.MethodPost, "/mcp/sessions/"+s["session_a"], s["token_a"], "", write)
-		if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), "ok: wrote") {
-			t.Fatalf("write failed with %d: %s", w.Code, w.Body.String())
+		w := request(second, http.MethodPost, "/mcp/sessions/"+s["session_a"], s["token_a"], "", probe)
+		if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), "grasp-doctor") {
+			t.Fatalf("probe failed with %d: %s", w.Code, w.Body.String())
 		}
 	}
 	if w := request(h.r, http.MethodDelete, endpoint+"/"+b["id"], key, b["cleanup_token"], ""); w.Code != http.StatusNoContent {

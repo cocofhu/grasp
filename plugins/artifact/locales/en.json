@@ -315,25 +315,17 @@
         "label": "Read artifacts",
         "desc": "Open artifacts from this chat."
       },
-      "write_artifact": {
-        "label": "Write artifacts",
-        "desc": "Create or update artifacts in this chat."
+      "register_artifact": {
+        "label": "Register artifacts",
+        "desc": "Register local files from this chat workspace without sending a message."
       },
       "list_artifacts": {
         "label": "List artifacts",
         "desc": "See the list of artifacts in this chat."
       },
-      "upload_image_artifact": {
-        "label": "Upload images",
-        "desc": "Save images as chat artifacts."
-      },
       "send_file": {
         "label": "Send files",
         "desc": "Send files to this chat."
-      },
-      "upload_file_artifact": {
-        "label": "Upload files",
-        "desc": "Save files as chat artifacts."
       },
       "send_artifact": {
         "label": "Send artifacts",

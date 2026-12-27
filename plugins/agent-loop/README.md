@@ -8,7 +8,7 @@
 
 [会话绑定查询](execution/session/bindings.go) 逐次复核会话归属、成员资格和项目当前的沙箱。[平台授权](execution/session/platform_access.go)在派发时绑定当前实例代次、Chat、Worker 和轮次，MCP 逐次取签发范围与 Agent 现有工具授权的交集。注册时，[历史工具](history/tool.go) 绑定同一套查询和原始消息读取服务。生成的装配代码把 `Outputs.GetHistory` 交给会话工具，预览启动前即可读取。读取时再核对 Chat ID 和版本，防止重启前的绑定继续读到消息。
 
-`Project.Open` 接入已交付的附件和沙箱上传脚本。[工作区查询](files.go)逐次核对会话当前分配的运行中沙箱，供 Artifact 读取文件。
+`Project.Open` 接入已交付的附件。[工作区查询](files.go)逐次核对会话当前分配的运行中沙箱，供 Artifact 读取文件。
 
 [会话分配查询](workspace_access.go)在 `Project.Open` 完成后可用。[Preview](../preview/README.md) 在登记端口和代理请求时用它校验当前会话与沙箱的绑定。
 

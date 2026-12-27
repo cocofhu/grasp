@@ -28,8 +28,8 @@ func TestCallToolErrorBranches(t *testing.T) {
 		return `{"jsonrpc":"2.0","id":` + itoa(id) + `,"method":"tools/call","params":{"name":"` + name + `","arguments":` + argsJSON + `}}`
 	}
 
-	// write_artifact without a name.
-	assertErr(tc(1, "write_artifact", `{"content":"x"}`))
+	// register_artifact without a name.
+	assertErr(tc(1, "register_artifact", `{"content":"x"}`))
 	// unknown tool.
 	assertErr(tc(2, "does_not_exist", `{}`))
 
@@ -185,9 +185,9 @@ func TestServeRPCEdges(t *testing.T) {
 	if _, isErr := toolText(t, call(`{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"nope","arguments":{}}}`)); !isErr {
 		t.Error("unknown tool should be an error result")
 	}
-	// write_artifact missing name.
-	if _, isErr := toolText(t, call(`{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"write_artifact","arguments":{"content":"x"}}}`)); !isErr {
-		t.Error("write_artifact without name should error")
+	// register_artifact missing name.
+	if _, isErr := toolText(t, call(`{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"register_artifact","arguments":{"content":"x"}}}`)); !isErr {
+		t.Error("register_artifact without name should error")
 	}
 }
 

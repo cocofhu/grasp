@@ -11,10 +11,8 @@ tools:
   - {name: pin_artifact, group: collaboration, preset: true}
   - {name: list_artifacts, group: artifacts, preset: true}
   - {name: read_artifact, group: artifacts, preset: true}
-  - {name: write_artifact, group: artifacts, preset: true}
+  - {name: register_artifact, group: artifacts, preset: true}
   - {name: send_artifact, group: artifacts, preset: true}
-  - {name: upload_file_artifact, group: files, preset: true}
-  - {name: upload_image_artifact, group: files, preset: true}
   - {name: send_file, group: files, preset: true}
 mount: true
 routes:
@@ -36,5 +34,6 @@ routes:
 schemas: [plugins/artifact]
 tables:
   - artifact_deliveries
+  - artifact_registrations
   - artifact_versions
   - artifacts

@@ -62,7 +62,11 @@ for idx, method in enumerate(("initialize", "tools/list"), 1):
     print(json.dumps(dict(jsonrpc="2.0", method=method, id=idx)), file=client.stdin, flush=True)
     response = json.loads(client.stdout.readline())
     assert response["id"] == idx
-assert [tool["name"] for tool in response["result"]["tools"]] == ["get_history"]
+names = [tool["name"] for tool in response["result"]["tools"]]
+assert names in (["get_history"], ["register_artifact"])
+tool = names[0]
+if tool == "register_artifact":
+    from registration import register_files
 thread = "local-" + str(os.getpid())
 for line in sys.stdin:
     req = json.loads(line)
@@ -75,11 +79,16 @@ for line in sys.stdin:
         ref = dict(threadId=thread, turnId=turn["id"])
         send(id=req["id"], result=dict(turn=dict(**turn, status="inProgress")))
         send(method="turn/started", params=dict(threadId=thread, turn=turn))
-        item = dict(type="mcpToolCall", id="tool", server="grasp-tool", tool="get_history", arguments={})
+        item = dict(type="mcpToolCall", id="tool", server="grasp-tool", tool=tool, arguments={})
         send(method="item/started", params=dict(**ref, item=dict(**item, status="inProgress")))
-        result = read_pages()
+        if tool == "get_history":
+            result = read_pages()
+            answer = "history verified"
+        else:
+            result = register_files(client)
+            answer = "artifacts verified"
         send(method="item/completed", params=dict(**ref, item=dict(**item, result=result, status="completed")))
-        send(method="item/completed", params=dict(**ref, item=dict(type="agentMessage", id="answer", text="history verified")))
+        send(method="item/completed", params=dict(**ref, item=dict(type="agentMessage", id="answer", text=answer)))
         send(method="turn/completed", params=dict(threadId=thread, turn=dict(**turn, status="completed")))
     else:
         send(id=req["id"], result={})

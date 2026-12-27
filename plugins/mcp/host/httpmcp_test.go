@@ -33,12 +33,6 @@ func (m *memStore) Save(_ context.Context, sessionID, name, kind, content string
 	return "art-test", nil
 }
 
-func (m *memStore) kindOf(sessionID, name string) string {
-	if m.kind == nil {
-		return ""
-	}
-	return m.kind[sessionID+"|"+name]
-}
 func (m *memStore) Get(_ context.Context, sessionID, name string) (string, bool) {
 	c, ok := m.data[sessionID+"|"+name]
 	return c, ok
@@ -91,11 +85,13 @@ func TestMCPDispatcher(t *testing.T) {
 	}
 
 	if plugintest.Selected("artifact") {
-		h.SetActiveSession(sessionID, &grantsapi.AgentCapabilities{Tools: []string{"write_artifact", "read_artifact"}})
-		wr := call(t, h, sessionID, tok, `{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"write_artifact","arguments":{"name":"design.md","content":"hello"}}}`)
-		r := wr["result"].(map[string]any)
-		if r["isError"] == true {
-			t.Fatalf("write_artifact reported error: %v", r)
+		h.SetActiveSession(sessionID, &grantsapi.AgentCapabilities{Tools: []string{"register_artifact", "read_artifact"}})
+		wr := call(t, h, sessionID, tok, `{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"register_artifact","arguments":{"name":"design.md","content":"hello"}}}`)
+		if _, failed := toolText(t, wr); !failed {
+			t.Fatal("accepted inline bytes")
+		}
+		if _, err := store.Save(t.Context(), sessionID, "design.md", "markdown", "hello"); err != nil {
+			t.Fatal(err)
 		}
 		if c, _ := store.Get(t.Context(), sessionID, "design.md"); c != "hello" {
 			t.Fatalf("artifact not stored, got %q", c)
@@ -219,12 +215,13 @@ func TestPinArtifact(t *testing.T) {
 func TestReadAndWriteUseTheExactArtifactName(t *testing.T) {
 	plugintest.Requires(t, "artifact")
 	const session = "session-preview"
-	h := newToolHost(&memStore{})
+	store := &memStore{}
+	h := newToolHost(store)
 	token := grantScope(h, session)
-	h.SetActiveSession(session, &grantsapi.AgentCapabilities{Tools: []string{"write_artifact", "read_artifact"}})
+	h.SetActiveSession(session, &grantsapi.AgentCapabilities{Tools: []string{"register_artifact", "read_artifact"}})
 	for _, name := range []string{"report.html", " report.html", "report.html "} {
-		if msg, bad := h.runTool(t.Context(), session, token, "write_artifact", map[string]any{"name": name, "content": name}); bad {
-			t.Fatal(msg)
+		if _, err := store.Save(t.Context(), session, name, "html", name); err != nil {
+			t.Fatal(err)
 		}
 		if body, bad := h.runTool(t.Context(), session, token, "read_artifact", map[string]any{"name": name}); bad || body != name {
 			t.Fatalf("read %q: %q", name, body)
@@ -232,34 +229,6 @@ func TestReadAndWriteUseTheExactArtifactName(t *testing.T) {
 	}
 	if _, bad := h.runTool(t.Context(), session, token, "read_artifact", map[string]any{"name": " report.html "}); !bad {
 		t.Error("missing exact match selected a different file")
-	}
-}
-
-func TestUploadImageArtifactSniffsContent(t *testing.T) {
-	plugintest.Requires(t, "artifact")
-	store := &memStore{}
-	h := newToolHost(store)
-	sessionID := "sniff-session"
-	tok := grantScope(h, sessionID)
-	h.SetActiveSession(sessionID, &grantsapi.AgentCapabilities{Tools: []string{"upload_image_artifact"}})
-
-	upload := func(name, body string) (string, bool) {
-		return h.runTool(t.Context(), sessionID, tok, "upload_image_artifact", map[string]any{"name": name, "content": body})
-	}
-	if out, failed := upload("shot.png", pngB64()); failed || !strings.Contains(out, "art-test") {
-		t.Fatalf("png header should pass: %q", out)
-	}
-	if got := store.kindOf(sessionID, "shot.png"); got != "image" {
-		t.Fatalf("kind=%q", got)
-	}
-	if out, failed := upload(" shot.png", pngB64()); failed || store.kindOf(sessionID, " shot.png") != "image" {
-		t.Fatalf("image name was not preserved: %q", out)
-	}
-	if out, failed := upload("page-as-shot.png", htmlB64()); !failed || !strings.Contains(out, "write_artifact") {
-		t.Fatalf("html upload should be rejected with write_artifact hint, got %v", out)
-	}
-	if out, failed := upload("bad.png", "not-base64!!!"); !failed || !strings.Contains(out, "base64") {
-		t.Fatalf("invalid base64 should be rejected, got %v", out)
 	}
 }
 

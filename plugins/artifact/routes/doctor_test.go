@@ -3,6 +3,7 @@ package routes
 import (
 	"context"
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -27,10 +28,13 @@ type doctorStore struct {
 	deletes int
 }
 
-func (s *doctorStore) Save(context.Context, string, string, string, string) (string, error) {
-	<-s.finish
+func (s *doctorStore) SaveFile(context.Context, string, string, io.Reader) (attachments.Artifact, error) {
 	s.present = true
-	return "probe", nil
+	return attachments.Artifact{}, nil
+}
+func (s *doctorStore) GetRecord(context.Context, string, string) (attachments.Artifact, bool, error) {
+	<-s.finish
+	return attachments.Artifact{Content: "grasp-doctor"}, true, nil
 }
 
 func (s *doctorStore) DeleteForSessions(context.Context, ...string) error {
@@ -71,7 +75,7 @@ func startDoctor(t *testing.T, host *mcp.Host, store *doctorStore) (map[string]s
 	}
 }
 
-func TestDoctorCleanupWaitsForWriteAndRetries(t *testing.T) {
+func TestDoctorCleanupWaitsForReadAndRetries(t *testing.T) {
 	plugintest.Requires(t, "artifact")
 	synctest.Test(t, func(t *testing.T) {
 		host := mcp.NewTransport()
@@ -79,15 +83,15 @@ func TestDoctorCleanupWaitsForWriteAndRetries(t *testing.T) {
 		store := &doctorStore{finish: make(chan struct{})}
 		s, remove := startDoctor(t, host, store)
 		sid, token := s["session_a"], s["token_a"]
-		const write = `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"write_artifact","arguments":{"name":"probe.txt","kind":"text","content":"ok"}}}`
-		req := httptest.NewRequest(http.MethodPost, "/", strings.NewReader(write))
+		const read = `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"read_artifact","arguments":{"name":"probe.txt"}}}`
+		req := httptest.NewRequest(http.MethodPost, "/", strings.NewReader(read))
 		go host.ServeSessionHTTP(httptest.NewRecorder(), req, sid, token)
 		synctest.Wait()
 		status := make(chan int, 1)
 		go func() { status <- remove(s["cleanup_token"]) }()
 		synctest.Wait()
 		if host.AuthorizeSession(sid, token) || store.deletes > 0 {
-			t.Error("cleanup must revoke immediately and wait for the accepted save")
+			t.Error("cleanup must revoke immediately and wait for the accepted read")
 		}
 		close(store.finish)
 		synctest.Wait()

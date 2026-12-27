@@ -2,106 +2,14 @@ package tools
 
 import (
 	"context"
-	"encoding/base64"
 	"encoding/json"
 	"errors"
-	"fmt"
-	"net/http"
 	"strings"
 
 	"github.com/cocofhu/grasp/kernel/i18n"
 	toolapi "github.com/cocofhu/grasp/plugins/agent/api/tool"
-	artifactmsg "github.com/cocofhu/grasp/plugins/artifact/messages"
 	toolregistry "github.com/cocofhu/grasp/plugins/mcp/api"
 )
-
-// Omitted optional strings keep their default. JSON null is not a string.
-func optionalText(args map[string]any, key string) (string, bool) {
-	raw, exists := args[key]
-	value, ok := raw.(string)
-	return value, !exists || ok
-}
-
-func (a Inputs) uploadImageArtifact(ctx context.Context, c toolapi.Invocation) (string, bool) {
-	name, _ := c.Arguments["name"].(string)
-	content, _ := c.Arguments["content"].(string)
-	content = strings.TrimSpace(content)
-	id, err := a.save(ctx, c, name, content, "image", true)
-	if err != nil {
-		return "upload_image_artifact failed: " + i18n.Message(i18n.EN, err), true
-	}
-	return fmt.Sprintf("ok: uploaded image artifact %q (id=%s)", name, id), false
-}
-
-func (a Inputs) writeArtifact(ctx context.Context, c toolapi.Invocation) (string, bool) {
-	name, _ := c.Arguments["name"].(string)
-	if strings.TrimSpace(name) == "" {
-		return "error: 'name' is required", true
-	}
-	content, ok := c.Arguments["content"].(string)
-	if !ok {
-		return "write_artifact failed: content must be a string", true
-	}
-	kind, ok := optionalText(c.Arguments, "kind")
-	if !ok {
-		return "write_artifact failed: kind must be a string", true
-	}
-	id, err := a.save(ctx, c, name, content, kind, false)
-	if err != nil {
-		return "write_artifact failed: " + i18n.Message(i18n.EN, err), true
-	}
-	return fmt.Sprintf("ok: wrote artifact %q (id=%s)", name, id), false
-}
-
-func (a Inputs) save(ctx context.Context, c toolapi.Invocation, name, content, kind string, image bool) (string, error) {
-	if a.Store == nil {
-		return "", toolregistry.ErrArtifactNotFound
-	}
-	if image {
-		if err := validateImage(name, content); err != nil {
-			return "", err
-		}
-	} else {
-		var err error
-		kind, err = resolveWriteArtifactKind(name, kind)
-		if err != nil {
-			return "", err
-		}
-	}
-	// Diagnostic sessions can write in their own namespace without a chat.
-	if !c.Restricted {
-		if a.Files == nil {
-			return "", errors.New("no active conversation turn")
-		}
-		var err error
-		ctx, err = a.Files.WithCurrentTurn(ctx, c.SessionID)
-		if err != nil {
-			return "", errors.New("no active conversation turn")
-		}
-	}
-	// Once accepted, a version write finishes atomically even on disconnect.
-	if err := ctx.Err(); err != nil {
-		return "", err
-	}
-	return a.Store.Save(ctx, c.SessionID, name, kind, content)
-}
-
-func validateImage(name, content string) error {
-	if strings.TrimSpace(name) == "" {
-		return i18n.NewError(artifactmsg.McpArtifactNameEmpty, nil)
-	}
-	if content == "" {
-		return i18n.NewError(artifactmsg.McpImageUploadEmpty, nil)
-	}
-	raw, err := base64.StdEncoding.DecodeString(content)
-	if err != nil {
-		return i18n.NewError(artifactmsg.McpImageUploadNotBase64, nil)
-	}
-	if mime := http.DetectContentType(raw); !strings.HasPrefix(mime, "image/") {
-		return i18n.NewError(artifactmsg.McpImageUploadNotImage, i18n.Args{"MIME": mime})
-	}
-	return nil
-}
 
 func (a Inputs) readArtifact(ctx context.Context, c toolapi.Invocation) (string, bool) {
 	content, err := a.read(ctx, c)

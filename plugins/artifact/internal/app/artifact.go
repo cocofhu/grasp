@@ -168,6 +168,9 @@ func (s *ArtifactService) DeleteForSessions(sessionIDs ...string) error {
 		return nil
 	}
 	db := s.db.For(context.Background())
+	if err := db.Where("session_id IN ?", sessionIDs).Delete(&artifactschema.ArtifactRegistration{}).Error; err != nil {
+		return err
+	}
 	if err := db.Where("session_id IN ?", sessionIDs).Delete(&artifactschema.ArtifactVersion{}).Error; err != nil {
 		return err
 	}
@@ -317,6 +320,9 @@ func (s *ArtifactService) DeleteByID(ctx context.Context, id string) error {
 }
 
 func deleteArtifact(tx *gorm.DB, id string) error {
+	if err := tx.Where("artifact_id = ?", id).Delete(&artifactschema.ArtifactRegistration{}).Error; err != nil {
+		return err
+	}
 	if err := tx.Where("artifact_id = ?", id).Delete(&artifactschema.ArtifactVersion{}).Error; err != nil {
 		return err
 	}

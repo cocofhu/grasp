@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
@@ -35,6 +36,10 @@ import (
 // Two live Chats share one Runner. The CLI, checkout, pool inventory and S3
 // backend are fixtures. The installation issues both grants at real dispatch.
 func TestIsolatedRunnerHistory(t *testing.T) {
+	testRunner(t, "get_history", nil, checkRunnerHistory)
+}
+
+func testRunner(t *testing.T, tool string, intercept func(http.Handler) http.Handler, verify func(*testing.T, string, *installationServices, *projectServices)) {
 	if os.Getenv("GRASP_RUNNER_NETNS") != "1" {
 		t.Skip("requires unshare, ip, curl, socat, GRASP_RUNTIME_BUNDLE and isolated PostgreSQL")
 	}
@@ -59,11 +64,28 @@ func TestIsolatedRunnerHistory(t *testing.T) {
 	public.Start()
 	ctx, stop := context.WithCancelCause(t.Context())
 	defer stop(nil)
-	server := core.serveRunner(ln, stop)
-	t.Cleanup(func() { _ = server.Close() })
+	if intercept == nil {
+		server := core.serveRunner(ln, stop)
+		t.Cleanup(func() { _ = server.Close() })
+	} else {
+		server := &http.Server{Handler: intercept(core.Http.Routes.Runner(core.Http.Handlers))}
+		go func() {
+			if err := server.Serve(ln); err != nil && err != http.ErrServerClosed {
+				stop(err)
+			}
+		}()
+		t.Cleanup(func() { _ = server.Close() })
+	}
 	(&nodeProcess{url: public.URL}).request(t, "GET", "/api/live", "", "", 200)
 	launch(ln.Addr().String(), public.Listener.Addr().String())
-	seedRunnerAgent(t, core)
+	seedRunnerAgent(t, core, tool)
+	verify(t, root, core, project)
+	if ctx.Err() != nil {
+		t.Fatal(context.Cause(ctx))
+	}
+}
+
+func checkRunnerHistory(t *testing.T, root string, core *installationServices, project *projectServices) {
 	ids := createPlatformChats(t, core, project, "left", "right")
 	for _, id := range ids {
 		seedRunnerHistory(t, root, core, id)
@@ -79,9 +101,6 @@ func TestIsolatedRunnerHistory(t *testing.T) {
 	}
 	sandboxtest.WaitFor(t, "both Workers settled", func() bool { return project.sessions.ActiveCount() == 0 })
 	waitRunnerSettled(t, ids...)
-	if ctx.Err() != nil {
-		t.Fatal(context.Cause(ctx))
-	}
 }
 
 // ActiveCount reaches zero before the final transaction releases the claim
@@ -137,7 +156,7 @@ func openRunnerProject(t *testing.T, core *installationServices, client *gateway
 	return project
 }
 
-func seedRunnerAgent(t *testing.T, core *installationServices) {
+func seedRunnerAgent(t *testing.T, core *installationServices, tool string) {
 	t.Helper()
 	authtest.SeedAccount(t, core.Storage.DB, "alice", "fixture", false)
 	access := credentialtest.CodexAccess(1, time.Now().Add(24*time.Hour))
@@ -156,7 +175,7 @@ func seedRunnerAgent(t *testing.T, core *installationServices) {
 		t.Fatal(err)
 	}
 	agent := agentapi.Agent{Name: "author", AcpBackend: clicatalog.BackendCodex,
-		ModelBinding: modelrouting.ConfigurationReference(cfg.ID), Capabilities: &grants.AgentCapabilities{Tools: []string{"get_history"}}}
+		ModelBinding: modelrouting.ConfigurationReference(cfg.ID), Capabilities: &grants.AgentCapabilities{Tools: []string{tool}}}
 	if err := core.Agent.Catalog.Save(agent); err != nil {
 		t.Fatal(err)
 	}

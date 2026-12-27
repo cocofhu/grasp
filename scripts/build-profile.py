@@ -123,7 +123,7 @@ def verify_binary(binary, product):
         if b'"pin_artifact_revision":' in data:
             raise ValueError("artifact tool messages embedded without artifact")
         for method in (
-            "RunFileTool", "WriteArtifact", "UploadImageArtifact", "DoctorArtifactSession",
+            "RunFileTool", "registerArtifact", "DoctorArtifactSession",
             "BindWorkspace", "PinArtifact", "ConversationEmbedArtifacts",
             "EmbeddedArtifacts", "serveArtifactVersion", "CommitDelivery", "ArtifactDelivered",
         ):
@@ -152,7 +152,6 @@ def verify_binary(binary, product):
     for plugin, resource in (
         ("page-harness", "assets/preview-pick.js"),
         ("workspace-changes", "internal/app/workspace_changes.py"),
-        ("artifact", "assets/artifact-upload"),
     ):
         script = (ROOT / "plugins" / plugin / resource).read_bytes()
         if (script in data) != (plugin in product["Plugins"]):

@@ -70,6 +70,14 @@ func (m *Manager) start(id, home, configRoot string, spec launchConfig, dirFD *o
 		if tools, err = parseCatalog(spec.PlatformTools); err != nil {
 			return nil, err
 		}
+		if err = tools.bindRoot(dirFD, spec.CWD); err != nil {
+			return nil, err
+		}
+		defer func() {
+			if err != nil {
+				tools.closeRoot()
+			}
+		}()
 		w.cmd.Env = append(w.cmd.Env, "GRASP_WORKER_MCP=1")
 		for i, kv := range w.cmd.Env {
 			if path, ok := strings.CutPrefix(kv, "PATH="); ok {
@@ -116,6 +124,7 @@ func (m *Manager) start(id, home, configRoot string, spec launchConfig, dirFD *o
 		w.transport.CloseIdleConnections()
 		_ = os.RemoveAll(dir)
 		w.platform.clear()
+		tools.closeRoot()
 		close(w.done)
 	}()
 	return w, nil

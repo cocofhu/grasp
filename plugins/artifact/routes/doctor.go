@@ -27,7 +27,7 @@ type doctorSessions struct {
 func (in Inputs) doctorHandler(authorize func(*gin.Context) bool, writeError func(*gin.Context, error)) gin.HandlerFunc {
 	h := &doctorSessions{sessions: make(map[string]*doctorArtifactSession)}
 	if in.MCP != nil {
-		h = in.MCP.InstallToolScope(doctorSessionPrefix, h, []string{"write_artifact", "read_artifact"}).(*doctorSessions)
+		h = in.MCP.InstallToolScope(doctorSessionPrefix, h, []string{"read_artifact"}).(*doctorSessions)
 	}
 	return func(c *gin.Context) {
 		if authorize(c) {
@@ -94,6 +94,13 @@ func (h *doctorSessions) startDoctorArtifactSession(c *gin.Context, in Inputs, w
 	if h.closed {
 		h.mu.Unlock()
 		writeError(c, apperr.New(http.StatusServiceUnavailable, artifactcodes.ArtifactServiceUnavailable, "artifact service unavailable", nil))
+		return
+	}
+	// Diagnostics own only a fixed probe. They cannot register caller bytes
+	// or substitute their credentials for a live Chat.
+	if _, err := in.Service.SaveFile(c.Request.Context(), created.SessionA, "probe.txt", strings.NewReader("grasp-doctor")); err != nil {
+		h.mu.Unlock()
+		writeError(c, apperr.Wrap(err, http.StatusServiceUnavailable, artifactcodes.ArtifactServiceUnavailable, "artifact probe unavailable", nil))
 		return
 	}
 	session.timer = time.AfterFunc(doctorSessionTTL, func() {
@@ -165,8 +172,7 @@ func (h *doctorSessions) ResolveScope(sessionID string) (string, bool, bool) {
 	return token, session != nil, true
 }
 
-// AcquireScope keeps cleanup behind any accepted write, including a save
-// that finishes after its HTTP client disconnects.
+// AcquireScope prevents cleanup while a diagnostic read is in flight.
 func (h *doctorSessions) AcquireScope(sessionID string) (func(), bool) {
 	if !strings.HasPrefix(sessionID, doctorSessionPrefix) {
 		return nil, false

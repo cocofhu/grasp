@@ -10,7 +10,7 @@ import (
 )
 
 func TestVerifyArtifactIsolation(t *testing.T) {
-	var content string
+	const content = "grasp-doctor"
 	cleaned := false
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
@@ -41,10 +41,8 @@ func TestVerifyArtifactIsolation(t *testing.T) {
 				} `json:"params"`
 			}
 			_ = json.NewDecoder(r.Body).Decode(&call)
-			if call.Params.Name == "write_artifact" {
-				content, _ = call.Params.Arguments["content"].(string)
-				_, _ = w.Write([]byte(`{"jsonrpc":"2.0","id":1,"result":{"content":[{"type":"text","text":"ok"}]}}`))
-				return
+			if call.Params.Name != "read_artifact" || call.Params.Arguments["name"] != "probe.txt" {
+				t.Error("unexpected diagnostic operation")
 			}
 			if r.URL.Path == "/mcp/sessions/session-b" {
 				_, _ = w.Write([]byte(`{"jsonrpc":"2.0","id":4,"result":{"isError":true,"content":[{"type":"text","text":"not found"}]}}`))
