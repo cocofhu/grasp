@@ -31,7 +31,7 @@ func projectResident(ctx context.Context, residents sandboxrecords.ResidentLooku
 	if id == 0 || residents == nil {
 		return nil, nil
 	}
-	row, err := residents.GetOwned(ctx, id, user)
+	row, err := residents.GetContext(ctx, id)
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil, nil
 	}

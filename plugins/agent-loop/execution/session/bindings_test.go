@@ -15,8 +15,11 @@ import (
 
 type bindingResident struct{ sandboxrecord.Resident }
 
-func (r *bindingResident) GetOwned(_ context.Context, id uint, owner string) (*sandboxrecord.Resident, error) {
-	if id != r.ID || owner != r.ProjectOwner {
+func (r *bindingResident) GetContext(ctx context.Context, id uint) (*sandboxrecord.Resident, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	if id != r.ID {
 		return nil, errors.New("missing resident")
 	}
 	return &r.Resident, nil

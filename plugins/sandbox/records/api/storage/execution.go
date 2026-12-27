@@ -6,9 +6,10 @@ import (
 	sandboxrecord "github.com/cocofhu/grasp/plugins/sandbox/records/api/record"
 )
 
-// ResidentLookup resolves the current allocation for an already identified session.
+// ResidentLookup reads the allocation bound to a session. The caller checks the
+// project and owner so a foreign allocation stays distinct from a removed one.
 type ResidentLookup interface {
-	GetOwned(ctx context.Context, id uint, owner string) (*sandboxrecord.Resident, error)
+	GetContext(ctx context.Context, id uint) (*sandboxrecord.Resident, error)
 }
 
 // ExecutionResidents provides the reads and transactional locks needed to
