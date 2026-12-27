@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"bytes"
 	"encoding/binary"
+	"math"
 	"net/http"
 	"strconv"
 	"strings"
@@ -38,6 +39,9 @@ func (s *sessionInput) next(p []byte) (int, bool, error) {
 	for offset < len(p) {
 		if s.remaining > 0 {
 			n := min(s.remaining, uint64(len(p)-offset))
+			if n > math.MaxInt {
+				return 0, false, ErrService
+			}
 			offset += int(n)
 			s.remaining -= n
 			if s.remaining == 0 && s.finalData {

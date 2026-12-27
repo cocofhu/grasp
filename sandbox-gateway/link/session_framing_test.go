@@ -5,6 +5,7 @@ import (
 	"encoding/binary"
 	"errors"
 	"io"
+	"math"
 	"net"
 	"testing"
 )
@@ -83,6 +84,19 @@ func TestSessionAdmissionCounts(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestSessionLargeRemainingAcrossSmallSlices(t *testing.T) {
+	// A maximum-length client frame also has four mask bytes to consume.
+	want := uint64(math.MaxInt64) + 4
+	s := sessionInput{phase: webSocketFrames, remaining: want, finalData: true}
+	for _, p := range [][]byte{{1, 2}, {3, 4, 5}} {
+		n, admit, err := s.next(p)
+		want -= uint64(len(p))
+		if err != nil || n != len(p) || admit || s.remaining != want || !s.finalData {
+			t.Fatalf("consumed %d/%d, remaining %d (want %d), admit=%v, finalData=%v: %v", n, len(p), s.remaining, want, admit, s.finalData, err)
+		}
 	}
 }
 
