@@ -5,8 +5,10 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/gorilla/websocket"
@@ -50,10 +52,25 @@ func ACPServerStream(t *testing.T, onChat func([]byte), closeAfterChat bool, fra
 	return ACPServerGatedStream(t, onChat, closeAfterChat, nil, frames...)
 }
 
+type acpFixture struct {
+	*http.ServeMux
+	mu        sync.Mutex
+	completed map[string]link.TurnDelivery
+	observed  []link.TurnDelivery
+}
+
+// ObservedTurnACKs returns ACKs received on receipt-only connections.
+func ObservedTurnACKs(server *httptest.Server) []link.TurnDelivery {
+	f := server.Config.Handler.(*acpFixture)
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return slices.Clone(f.observed)
+}
+
 func ACPServerGatedStream(t *testing.T, onChat func([]byte), closeAfterChat bool, gate <-chan struct{}, frames ...map[string]any) (*httptest.Server, int) {
 	t.Helper()
 	up := websocket.Upgrader{}
-	mux := http.NewServeMux()
+	mux := &acpFixture{ServeMux: http.NewServeMux(), completed: make(map[string]link.TurnDelivery)}
 	// Mirror the real bridge's unified-auth login: hand out a session cookie so
 	// the platform's WaitForACPReady / ACP client can authenticate before /ws.
 	mux.HandleFunc("/api/login", func(w http.ResponseWriter, r *http.Request) {
@@ -79,17 +96,22 @@ func ACPServerGatedStream(t *testing.T, onChat func([]byte), closeAfterChat bool
 			return
 		}
 		defer func() { _ = c.Close() }()
-		streamACPFrames(c, r, onChat, closeAfterChat, gate, frames)
+		if r.URL.Path == link.TurnObservePath {
+			mux.confirm(c, r)
+			return
+		}
+		mux.streamACPFrames(c, r, onChat, closeAfterChat, gate, frames)
 	}
 	mux.HandleFunc("/ws", socket)
 	mux.HandleFunc(link.TurnStartPath, socket)
+	mux.HandleFunc(link.TurnObservePath, socket)
 	srv := httptest.NewServer(mux)
 	_, portStr, _ := strings.Cut(srv.Listener.Addr().String(), ":")
 	port, _ := strconv.Atoi(portStr)
 	return srv, port
 }
 
-func streamACPFrames(c *websocket.Conn, r *http.Request, onChat func([]byte), closeAfterChat bool, gate <-chan struct{}, frames []map[string]any) {
+func (f *acpFixture) streamACPFrames(c *websocket.Conn, r *http.Request, onChat func([]byte), closeAfterChat bool, gate <-chan struct{}, frames []map[string]any) {
 	generation := 1
 	for {
 		_, msg, err := c.ReadMessage()
@@ -124,16 +146,51 @@ func streamACPFrames(c *websocket.Conn, r *http.Request, onChat func([]byte), cl
 			if onChat != nil {
 				onChat(msg)
 			}
-			for i, frame := range frames {
-				if err := c.WriteJSON(map[string]any{"op": "event", "turnSeq": i + 1, "opId": m.OpID, "data": frame}); err != nil {
-					return
-				}
-			}
-			if closeAfterChat {
+			if !f.sendFrames(c, r, m.TurnDelivery, frames) || closeAfterChat {
 				return
 			}
 		}
 	}
+}
+
+func (f *acpFixture) sendFrames(c *websocket.Conn, r *http.Request, start link.TurnDelivery, frames []map[string]any) bool {
+	for i, frame := range frames {
+		if start.Op == link.TurnStart && frame["type"] == "prompt_done" {
+			d := link.TurnDelivery{Op: link.TurnConfirm, OpID: start.OpID, Epoch: start.Epoch,
+				ChatID: r.URL.Query().Get("chat"), Generation: r.Header.Get("X-Grasp-Generation"), Position: i + 1}
+			f.mu.Lock()
+			f.completed[d.ChatID] = d
+			f.mu.Unlock()
+		}
+		if err := c.WriteJSON(map[string]any{"op": "event", "turnSeq": i + 1, "opId": start.OpID, "data": frame}); err != nil {
+			return false
+		}
+	}
+	return true
+}
+
+// A successor can only acknowledge the original completion. Never read a
+// prompt or replay a frame on this connection.
+func (f *acpFixture) confirm(c *websocket.Conn, r *http.Request) {
+	q := r.URL.Query()
+	f.mu.Lock()
+	d, ok := f.completed[q.Get("chat")]
+	f.mu.Unlock()
+	epoch, err := strconv.ParseInt(q.Get("epoch"), 10, 64)
+	if !ok || err != nil || epoch <= d.Epoch || q.Get("final") != "1" || q.Has("receiptCallId") ||
+		q.Get("operation") != d.OpID || q.Get("after") != strconv.Itoa(d.Position) || r.Header.Get("X-Grasp-Generation") != d.Generation {
+		return
+	}
+	d.Epoch = epoch
+	var ack link.TurnDelivery
+	if c.WriteJSON(d) != nil || c.ReadJSON(&ack) != nil || ack.Position != d.Position || !ValidDelivery(ack, r) {
+		return
+	}
+	f.mu.Lock()
+	f.observed = append(f.observed, ack)
+	f.mu.Unlock()
+	ack.Op = link.TurnReleased
+	_ = c.WriteJSON(ack)
 }
 
 func acceptFixturePrompt(c *websocket.Conn, r *http.Request, op, id string) bool {
