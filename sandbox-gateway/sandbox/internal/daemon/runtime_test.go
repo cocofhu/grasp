@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/link"
+	"github.com/cocofhu/grasp/link/linktest"
 )
 
 func TestRuntimePrivateAPI(t *testing.T) {
@@ -27,7 +28,7 @@ func TestRuntimePrivateAPI(t *testing.T) {
 			http.Error(w, "denied", 401)
 			return
 		}
-		reg.Serve(w, r, guest.Binding())
+		linktest.Register(&reg, w, r, guest.Binding())
 	}))
 	defer srv.Close()
 	guest.RootCA = base64.StdEncoding.EncodeToString(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: srv.Certificate().Raw}))

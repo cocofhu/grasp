@@ -58,7 +58,9 @@ func TestServiceHandshake(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 	r := &Registry{}
-	s := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) { r.Serve(w, req, "guest") }))
+	s := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		servePeer(r, w, req, "guest", func(ctx context.Context) bool { return ctx.Err() == nil })
+	}))
 	defer s.Close()
 	defer r.Close()
 	guest := Agent{Generation: "launch", Pool: "pool", Instance: "one", Key: rand.Text() + rand.Text(), RootCA: testCA(s)}

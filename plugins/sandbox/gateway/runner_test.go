@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/cocofhu/grasp/link"
+	"github.com/cocofhu/grasp/link/linktest"
 	"github.com/cocofhu/grasp/plugins/sandbox/records/api/sandboxstate"
 	"github.com/cocofhu/grasp/plugins/sandbox/settings"
 )
@@ -58,7 +59,7 @@ func startTestGateway(t *testing.T, control *httptest.Server, key string, curren
 			http.Error(w, "denied", 401)
 			return
 		}
-		pool.Serve(w, r, a.Binding())
+		linktest.Register(&pool.Registry, w, r, a.Binding())
 	}))
 	t.Cleanup(registration.Close)
 	t.Cleanup(pool.Close)

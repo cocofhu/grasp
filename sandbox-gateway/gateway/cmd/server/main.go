@@ -34,8 +34,8 @@ import (
 // A Docker daemon only knows its own containers. A second daemon could
 // acknowledge deletion of a workload still running on the first host.
 func validateControlListener(backend, addr, redisURL, key string) error {
-	if key != "" && redisURL == "" {
-		return errors.New("SBGW_STATE_KEY requires SBGW_REDIS_URL")
+	if redisURL == "" {
+		return errors.New("SBGW_REDIS_URL is required for Runner routes")
 	}
 	host, port, err := net.SplitHostPort(addr)
 	number, portErr := strconv.ParseUint(port, 10, 16)
@@ -44,8 +44,11 @@ func validateControlListener(backend, addr, redisURL, key string) error {
 	}
 	if backend == "docker" {
 		local, err := netip.ParseAddr(host)
-		if redisURL != "" || err != nil || !local.IsLoopback() {
-			return errors.New("Docker requires one Gateway per database with loopback-only control and no shared state")
+		if key != "" {
+			return errors.New("unused SBGW_STATE_KEY for Docker")
+		}
+		if err != nil || !local.IsLoopback() {
+			return errors.New("use one Docker Gateway per database with loopback-only control")
 		}
 	}
 	return nil
@@ -143,6 +146,12 @@ func runGateway(parent context.Context, cfg *config.Config, pool service.Pool, a
 		}
 		defer coord.Close()
 		st.C = coord
+	} else {
+		st.Routes, err = cluster.OpenRoutes(parent, installationID, os.Getenv("SBGW_REDIS_URL"))
+		if err != nil {
+			return fmt.Errorf("open Runner routes: %w", err)
+		}
+		defer st.Routes.Close()
 	}
 	if err := st.Prepare(parent); err != nil {
 		return err

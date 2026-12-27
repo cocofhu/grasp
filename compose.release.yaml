@@ -38,13 +38,21 @@ services:
     environment:
       MC_HOST_local: "http://grasp:${GRASP_LOCAL_S3_SECRET:-}@object-store:9000"
 
+  gateway-redis:
+    extends:
+      file: ./deploy/gateway-redis/compose.yaml
+      service: gateway-redis
+
   gateway:
     depends_on:
+      gateway-redis:
+        condition: service_healthy
       postgres:
         condition: service_healthy
     image: ${SANDBOX_GATEWAY_IMAGE:-ghcr.io/cocofhu/sandbox-gateway:5.2.0}
     network_mode: host
     environment:
+      SBGW_REDIS_URL: unix:///run/gateway-redis/redis.sock
       SBGW_DB_DRIVER: postgres
       SBGW_DB_DSN: postgresql://grasp_gateway@127.0.0.1:${GRASP_LOCAL_POSTGRES_PORT:-15432}/grasp_gateway?sslmode=disable
       PGPASSWORD: ${GRASP_PG_GATEWAY_PASSWORD:-}
@@ -62,6 +70,7 @@ services:
       SBGW_DOCKER_IMAGE: ${SANDBOX_IMAGE:-ghcr.io/cocofhu/universal-sandbox:5.2.0}
     volumes:
       - "${GRASP_LOCALDATA_DIR:-./.localdata}/runner-tls:/runner-tls:ro"
+      - gateway-redis:/run/gateway-redis:ro
       - /var/run/docker.sock:/var/run/docker.sock
     stop_grace_period: 30s
     healthcheck:
@@ -129,3 +138,6 @@ services:
       retries: 24
       start_period: 10s
     restart: unless-stopped
+
+volumes:
+  gateway-redis:

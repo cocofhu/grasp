@@ -21,6 +21,7 @@ import (
 
 type Cluster struct {
 	DB     *sql.DB
+	Routes *Routes
 	cache  *redis.Client
 	prefix string
 	seal   cipher.AEAD
@@ -45,11 +46,7 @@ func NewJournal(db *sql.DB, owner, key string) (*Cluster, error) {
 	return &Cluster{DB: db, prefix: "gateway:" + owner + ":", seal: seal}, nil
 }
 
-func Open(db *sql.DB, owner, url, key string) (*Cluster, error) {
-	c, err := NewJournal(db, owner, key)
-	if err != nil {
-		return nil, err
-	}
+func newCache(url string) (*redis.Client, error) {
 	options, err := redis.ParseURL(url)
 	if err != nil {
 		return nil, errors.New("invalid gateway redis URL")
@@ -57,7 +54,19 @@ func Open(db *sql.DB, owner, url, key string) (*Cluster, error) {
 	options.MaxRetries = -1
 	options.ContextTimeoutEnabled = true
 	options.DialTimeout = 2 * time.Second
-	c.cache = redis.NewClient(options)
+	return redis.NewClient(options), nil
+}
+
+func Open(db *sql.DB, owner, url, key string) (*Cluster, error) {
+	c, err := NewJournal(db, owner, key)
+	if err != nil {
+		return nil, err
+	}
+	c.cache, err = newCache(url)
+	if err != nil {
+		return nil, err
+	}
+	c.Routes = newRoutes(c.cache, c.prefix)
 	c.sweeps = make(chan struct{}, 2)
 	c.lifecycles = make(chan struct{}, 8)
 	// Even if all foreground lifecycle slots hold long-running creates,

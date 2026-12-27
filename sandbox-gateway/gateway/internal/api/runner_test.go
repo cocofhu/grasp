@@ -9,10 +9,12 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"testing"
 	"time"
 
+	"sandbox-gateway/internal/cluster"
 	"sandbox-gateway/internal/driver"
 	"sandbox-gateway/internal/service"
 
@@ -23,7 +25,13 @@ const testPoolKey = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 
 func runnerAllocation(t *testing.T) (http.Handler, *service.SandboxService, link.Agent) {
 	t.Helper()
-	router, drv, svc := testRouter(t, []string{testPoolKey})
+	router, drv, svc, st := testRouterWithStore(t, []string{testPoolKey})
+	routes, err := cluster.OpenRoutes(t.Context(), rand.Text(), os.Getenv("TEST_REDIS_URL"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(routes.Close)
+	st.Routes = routes
 	sb, err := svc.Create(t.Context(), service.CreateRequest{})
 	if err != nil {
 		t.Fatal(err)

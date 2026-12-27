@@ -2,15 +2,18 @@ package main
 
 import (
 	"context"
+	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"sync/atomic"
 	"testing"
 	"time"
 
 	"sandbox-gateway/internal/api"
+	"sandbox-gateway/internal/cluster"
 	"sandbox-gateway/internal/config"
 	"sandbox-gateway/internal/database"
 	"sandbox-gateway/internal/dbtest"
@@ -44,7 +47,13 @@ func TestReadinessDockerDatabaseOutageAndRecovery(t *testing.T) {
 		t.Fatal(err)
 	}
 	pool.SetMaxIdleConns(0)
-	svc := service.New(docker.New(docker.Options{}), store.New(db), service.Config{})
+	st := store.New(db)
+	st.Routes, err = cluster.OpenRoutes(t.Context(), rand.Text(), os.Getenv("TEST_REDIS_URL"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(st.Routes.Close)
+	svc := service.New(docker.New(docker.Options{}), st, service.Config{})
 	router := api.NewControlRouter(api.NewHandler(svc), &config.Config{Driver: "docker", Docker: &config.DockerConfig{}})
 	handler := controlHandler(t.Context(), svc.Ready, router)
 	check := func(status int, body string) {
@@ -66,6 +75,8 @@ func TestReadinessDockerDatabaseOutageAndRecovery(t *testing.T) {
 	check(503, "unavailable\n")
 	offline.Store(false)
 	check(200, "")
+	st.Routes.Close()
+	check(503, "unavailable\n")
 	expired, cancel := context.WithDeadline(t.Context(), time.Now().Add(-time.Second))
 	defer cancel()
 	if err := svc.Ready(expired); !errors.Is(err, context.DeadlineExceeded) {

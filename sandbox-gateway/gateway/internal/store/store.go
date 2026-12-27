@@ -23,11 +23,20 @@ var ErrNotFound = errors.New("sandbox not found")
 type Store struct {
 	db         *gorm.DB
 	C          *cluster.Cluster
+	Routes     *cluster.Routes
 	plainReady atomic.Bool
 }
 
 // New builds a Store over the given GORM handle.
 func New(db *gorm.DB) *Store { return &Store{db: db} }
+
+// RunnerRoutes uses the shared client when lifecycle coordination is enabled.
+func (s *Store) RunnerRoutes() *cluster.Routes {
+	if s.C != nil {
+		return s.C.Routes
+	}
+	return s.Routes
+}
 
 // Ready checks the backing store within the probe's deadline. Shared stores
 // already read PostgreSQL when verifying the state key and checking Redis.

@@ -10,7 +10,8 @@ import subprocess
 import tempfile
 import time
 
-from backend_probe import SAFE_ENV, test_bucket, exercise_api, free_port, gateway_fixture, wait_ready, write_config
+from backend_probe import (SAFE_ENV, exercise_api, free_port, gateway_fixture, gateway_redis,
+                           test_bucket, wait_ready, write_config)
 
 IMAGE = "postgres:16"
 
@@ -88,7 +89,8 @@ def node_drill(work, primary, password):
     key = secrets.token_hex(32)
     common = dict(SAFE_ENV, GRASP_GATEWAY_SECRET=key)
     pool = gateway_fixture.gateway_environment(work, key, free_port(), common, control_port=free_port())
-    gateway_env = dict(SAFE_ENV, **pool, SBGW_DB_DRIVER="postgres", SBGW_DB_DSN=gateway_dsn)
+    gateway_env = dict(SAFE_ENV, **pool, SBGW_REDIS_URL=gateway_redis(),
+                       SBGW_DB_DRIVER="postgres", SBGW_DB_DSN=gateway_dsn)
     addresses = []
     configs = []
     for name in ("first", "second"):
@@ -141,7 +143,7 @@ def node_drill(work, primary, password):
             return addresses[1]
 
         exercise_api(addresses[0], code, ["artifact", "reference"], switch)
-        print("replicas=2 gateway=1 redis=off after_kill=authenticated same_project=1", flush=True)
+        print("replicas=2 gateway=1 server_redis=off gateway_redis=on after_kill=authenticated same_project=1", flush=True)
 
 
 def drill(work, net, primary, replica):

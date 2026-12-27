@@ -4,6 +4,8 @@ All notable public-release changes are documented here.
 
 ## Unreleased
 
+- Gateway 在 Redis 中按池和实例登记 Runner 的连接归属。每次重连都获得新连接代次，旧连接的续期和退出不能改动新归属。所有驱动均需设置 `SBGW_REDIS_URL`，本地 Docker Compose 已配套提供 Redis。项目流量仍需到达持有连接的 Gateway，其他副本不转发。
+
 - 每个沙箱的 Runner 只向本池 Gateway 的固定 WSS 地址登记。Server 扩容无需修改沙箱配置。全新安装请使用 `sandbox.pools` 和 `sandbox.default_pool`，设置 `SBGW_POOL_ID`、`SBGW_RUNNER_ADDR` 和 `SBGW_RUNNER_URL`，将 `/runner` 的 WebSocket 转发到本池唯一的 Gateway 副本。Server 已移除机器注册入口。
 
 - 沙箱恢复时，迟到的状态响应不会再断开当前会话的 SSH 和应用预览。Kubernetes 中暂时失去就绪状态的 Pod 可在恢复后使用原身份重新登记。

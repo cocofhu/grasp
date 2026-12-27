@@ -23,6 +23,7 @@ import (
 
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/link"
+	"github.com/cocofhu/grasp/link/linktest"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway/sandboxtest"
 	sandboxrecords "github.com/cocofhu/grasp/plugins/sandbox/records/api/storage"
@@ -120,7 +121,7 @@ func newProjectPool(t *testing.T, id, driver string) *projectPool {
 			w.WriteHeader(http.StatusUnauthorized)
 			return
 		}
-		p.registry.Serve(w, r, p.guest.Binding())
+		linktest.Register(&p.registry, w, r, p.guest.Binding())
 	}))
 	t.Cleanup(registration.Close)
 	t.Cleanup(p.registry.Close)

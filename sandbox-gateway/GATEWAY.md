@@ -71,7 +71,12 @@ cannot release quota. Use a new reservation name for a new attempt.
 
 Use a shared Kubernetes cluster and namespace or a shared E2B provider for
 all replicas of one pool. Docker requires one Gateway per database on loopback.
-Set `SBGW_CONTROL_ADDR=127.0.0.1:8090` and leave `SBGW_REDIS_URL` and `SBGW_STATE_KEY` unset for Docker.
+For Docker set `SBGW_CONTROL_ADDR=127.0.0.1:8090` and `SBGW_REDIS_URL`.
+Leave `SBGW_STATE_KEY` unset. Docker keeps its single local lifecycle owner.
+Both local Compose stacks provide a dedicated Redis 7 process with persistence
+and TCP disabled. Only the Gateway mounts its Unix socket at
+`unix:///run/gateway-redis/redis.sock`. For a standalone binary provide a
+private Redis URL explicitly.
 Separate Docker daemons cannot confirm deletion of each other's containers.
 
 Use one Gateway per pool for project traffic. Lifecycle operations can use
@@ -93,7 +98,7 @@ of the pool needs identical values for these variables.
 |---|---|
 | `SBGW_DB_DRIVER` | `postgres` |
 | `SBGW_DB_DSN` | PostgreSQL URI for the pool |
-| `SBGW_REDIS_URL` | Redis URL for lifecycle coordination |
+| `SBGW_REDIS_URL` | Shared Redis URL for Runner routes and lifecycle coordination |
 | `SBGW_STATE_KEY` | Base64 encoding of 32 random bytes, generated once |
 
 ### Pool identity and Server connections
@@ -425,8 +430,8 @@ run `curl -q -fsS --noproxy '*' http://127.0.0.1:8090/readyz` inside the Gateway
 container. Use the matching Gateway image, which includes curl. Kubernetes
 uses native HTTP probes. Keep the control port off the public ingress.
 
-All drivers require PostgreSQL for readiness. If Docker loses its database
-connection, `/readyz` returns 503 until a probe can reach PostgreSQL again.
+All drivers require PostgreSQL and Redis for readiness. If Docker loses
+either dependency, `/readyz` returns 503 until a probe can reach both again.
 `/healthz` still returns 200 with the driver name.
 
 On SIGTERM or SIGINT, `/readyz` and new control operations return 503.
@@ -457,6 +462,26 @@ Use the root `docker-compose.yml` through `./start.sh dev -d` for development
 and `compose.release.yaml` for published images. Both start the Gateway with
 its loopback control address, pool ID, registration URL and secret.
 
+## Runner connection ownership
+
+All drivers require `SBGW_REDIS_URL`, including a single Gateway. Configure
+the same private Redis for every replica serving a pool. Redis unavailability
+fails readiness and new stream admission. The existing pool credential,
+allocation and launch checks still apply before accepting a connection.
+
+A successful registration replaces the record for that installation, pool and
+instance. It contains the pool, instance, launch binding, random Gateway owner ID
+and a fresh connection ID. Reconnecting within a launch keeps the binding.
+Each owner renews its 30-second lease every 10 seconds. Both renewal and
+release compare the complete record atomically. Only a new registration
+can create an expired route. No credentials or execution results are stored
+in the route.
+
+A Gateway admits new streams only for its own current connection. Other
+replicas report that Runner offline locally and decline the stream with
+HTTP 503. Keep registration and project traffic on the same Gateway.
+There is no inter-replica forwarding.
+
 ## Network and lifecycle
 
 - The Gateway issues a fresh credential for each allocation. It verifies the
@@ -482,7 +507,9 @@ its loopback control address, pool ID, registration URL and secret.
 ## Validation boundaries
 
 Run `sandbox-gateway/scripts/test-runner-registration.sh` on Linux with a
-private PostgreSQL Unix socket in `TEST_POSTGRES_DSN`, network namespace and
+private PostgreSQL Unix socket in `TEST_POSTGRES_DSN`, a dedicated Redis 7
+Unix socket in `TEST_REDIS_URL` (for example `unix:///run/test-redis/redis.sock`),
+network namespace and
 chroot privileges, nftables and iproute2. The test restricts the daemon UID
 to the Gateway WSS port and exercises one to three Server clients, disconnect,
 re-registration, session replies and activity.
