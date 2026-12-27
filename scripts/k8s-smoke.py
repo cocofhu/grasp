@@ -69,6 +69,12 @@ def build(stack, work, tag, sandbox):
     return images, revision
 
 
+def wait_for_nodes(kubectl):
+    # /readyz can succeed before the kubelet has registered any Node.
+    wait("first Node registration", lambda: kubectl("get", "nodes", "-o", "name").strip(), 300)
+    kubectl("wait", "--for=condition=Ready", "nodes", "--all", "--timeout=5m")
+
+
 def cluster(stack, work, tag, airgap):
     # No host port bindings, host kubeconfig, reused node or shared storage.
     network = docker("network", "create", tag)
@@ -77,8 +83,8 @@ def cluster(stack, work, tag, airgap):
     if airgap:
         mounts.extend(["-v", f"{airgap.resolve(strict=True)}:/var/lib/rancher/k3s/agent/images/base.tar.zst:ro"])
     node = docker("run", "-d", "--privileged", "--network", network, "--tmpfs", "/run", "--tmpfs", "/var/run",
-                  "--tmpfs", "/var/lib/rancher/k3s:exec", "--cgroupns=private", *mounts, K3S, "server",
-                  "--disable=traefik,servicelb,metrics-server", "--disable-network-policy", "--snapshotter=native",
+                  "-v", "/var/lib/rancher/k3s", "--cgroupns=private", *mounts, K3S, "server",
+                  "--disable=traefik,servicelb,metrics-server", "--disable-network-policy", "--snapshotter=overlayfs",
                   "--flannel-backend=host-gw", "--cluster-cidr=10.134.0.0/16", "--service-cidr=10.135.0.0/16",
                   "--cluster-dns=10.135.0.10")
     stack.callback(docker, "rm", "-fv", node)
@@ -98,7 +104,7 @@ def cluster(stack, work, tag, airgap):
         return run("kubectl", "--kubeconfig", work / "kubeconfig", "--cache-dir", work / "kubecache",
                    *args, data=data, timeout=330)
 
-    kubectl("wait", "--for=condition=Ready", "nodes", "--all", "--timeout=5m")
+    wait_for_nodes(kubectl)
     for app in ("coredns", "local-path-provisioner"):
         wait(app, lambda: app in kubectl("-n", "kube-system", "get", "deployment", "-o", "name"))
         kubectl("-n", "kube-system", "rollout", "status", "deployment/" + app, "--timeout=5m")
@@ -203,7 +209,12 @@ def install(pool, images, work, source, storage):
         ("fixture", {"app": "grasp-postgres"}, 30432, 5432), ("server", {"app": "grasp"}, 30080, 8080)]:
         create("Service", "test-" + name, dict(type="NodePort", selector=selector, publishNotReadyAddresses=True,
                ports=[dict(port=target, nodePort=port)]), "spec")
-    kube("create", "-f", "-", data=yaml.safe_dump_all(docs))
+    # Avoid unpacking postgres:16 concurrently for the DB and both init containers.
+    state = [doc for doc in docs if doc["metadata"]["name"] in ("grasp-postgres", "gateway-redis")]
+    kube("create", "-f", "-", data=yaml.safe_dump_all(state))
+    for target in ("statefulset/grasp-postgres", "deployment/gateway-redis"):
+        pool.control("rollout", "status", target, "--timeout=5m")
+    kube("create", "-f", "-", data=yaml.safe_dump_all(doc for doc in docs if doc not in state))
     kube("create", "--dry-run=server", "-f", "-", data=yaml.safe_dump_all(manifests("ingress", pool.namespace, images)))
     pool.rollout()
     pool.control("rollout", "status", "deployment/grasp", "--timeout=5m")
@@ -219,7 +230,14 @@ def live(pool, work, source, secret, dsn):
     with subprocess.Popen([work / "live", "-test.run=^TestLiveRunnerWorkspaceResume$", "-test.v", "-test.timeout=25m"],
                           env=env, cwd=work, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True) as process:
         try:
-            pool.timeout(process)
+            try:
+                pool.timeout(process)
+            except RuntimeError:
+                if process.poll() is not None:
+                    for line in process.stdout:
+                        if not line.startswith("K8S "):
+                            print(line.rstrip(), flush=True)
+                raise
             for line in process.stdout:
                 if not line.startswith("K8S "):
                     print(line.rstrip(), flush=True)

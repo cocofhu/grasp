@@ -26,17 +26,7 @@ func TestLiveRunnerWorkspaceResume(t *testing.T) {
 	gw := liveGateway(t)
 	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Minute)
 	defer cancel()
-	info, err := gw.Capabilities(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
-	peer := os.Getenv("GRASP_LIVE_K8S_PEER")
-	if peer != "" && (driver != string(DriverKubernetes) || os.Getenv("TEST_POSTGRES_DSN") == "" || peer == os.Getenv("GRASP_LIVE_GATEWAY")) {
-		t.Fatal("replica exercise requires distinct Kubernetes endpoints and an isolated PostgreSQL fixture")
-	}
-	if info.Driver != driver {
-		t.Fatalf("connected to %q, expected %q, refusing to allocate", info.Driver, driver)
-	}
+	other := liveRecoveryPeer(t, ctx, gw, driver)
 
 	name := NewContainerName()
 	opts := liveOptions(t, name)
@@ -66,34 +56,15 @@ func TestLiveRunnerWorkspaceResume(t *testing.T) {
 		t.Fatalf("write workspace: %v", err)
 	}
 	metadata := workspaceMetadata(t, ctx, sb)
-	if peer != "" {
+	if other != nil {
 		replicaCheckpoint(t, ctx, "created", sb)
 		checkLiveRead(t, ctx, sb, marker)
 		replicaCheckpoint(t, ctx, "taken", sb)
 	}
-	kind, err := m.RecoveryKind(ctx, sb.ID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var archive *os.File
-	switch kind {
-	case sandboxstate.SandboxRecoveryKindFiles:
-		archive = archiveAndRelease(t, ctx, m, sb, marker)
-	case sandboxstate.SandboxRecoveryKindSnapshot:
-		if err := m.Stop(ctx, sb.ID, 1); err != nil {
-			t.Fatalf("pause: %v", err)
-		}
-	default:
-		t.Fatalf("unexpected recovery kind %q", kind)
-	}
-	if status, err := m.ProbeStatus(ctx, sb.ID); err != nil || status != string(sandboxstate.SandboxObservationExited) {
-		t.Fatalf("after stop: status=%q err=%v", status, err)
-	}
-	t.Log("confirmed stopped, starting the same allocation")
-	if peer != "" {
+	archive := stopLiveWorkspace(t, ctx, m, sb, marker)
+	if other != nil {
 		replicaCheckpoint(t, ctx, "released", sb)
-		gw = liveGatewayAt(t, peer)
-		m = NewManager(gw, opts)
+		m = NewManager(other, opts)
 	}
 	if archive != nil {
 		// A retained snapshot keeps its password. A new guest gets a fresh one.
@@ -124,6 +95,61 @@ func TestLiveRunnerWorkspaceResume(t *testing.T) {
 	}); err != nil || resumed.RestoringWorkspace() {
 		t.Fatalf("return workspace writer: %v", err)
 	}
+	checkResumedWorkspace(t, ctx, resumed, metadata, marker, other != nil)
+}
+
+func liveRecoveryPeer(t *testing.T, ctx context.Context, gw *GatewayClient, driver string) *GatewayClient {
+	t.Helper()
+	info, err := gw.Capabilities(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	peer := os.Getenv("GRASP_LIVE_K8S_PEER")
+	if peer != "" && (driver != string(DriverKubernetes) || os.Getenv("TEST_POSTGRES_DSN") == "" || peer == os.Getenv("GRASP_LIVE_GATEWAY")) {
+		t.Fatal("replica exercise requires distinct Kubernetes endpoints and an isolated PostgreSQL fixture")
+	}
+	if info.Driver != driver {
+		t.Fatalf("connected to %q, expected %q, refusing to allocate", info.Driver, driver)
+	}
+
+	var other *GatewayClient
+	if peer != "" {
+		other = liveGatewayAt(t, peer)
+		caps, err := other.Capabilities(ctx)
+		if err != nil || caps.Driver != driver || caps.DefaultImage != info.DefaultImage ||
+			!caps.Capabilities.GuardedFileStop || !info.Capabilities.GuardedFileStop {
+			t.Fatalf("incompatible Kubernetes peer: %v", err)
+		}
+	}
+	return other
+}
+
+func stopLiveWorkspace(t *testing.T, ctx context.Context, m *Manager, sb *Sandbox, marker string) *os.File {
+	t.Helper()
+	kind, err := m.RecoveryKind(ctx, sb.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var archive *os.File
+	switch kind {
+	case sandboxstate.SandboxRecoveryKindFiles:
+		archive = archiveAndRelease(t, ctx, m, sb, marker)
+	case sandboxstate.SandboxRecoveryKindSnapshot:
+		if err := m.Stop(ctx, sb.ID, 1); err != nil {
+			t.Fatalf("pause: %v", err)
+		}
+	default:
+		t.Fatalf("unexpected recovery kind %q", kind)
+	}
+	if status, err := m.ProbeStatus(ctx, sb.ID); err != nil || status != string(sandboxstate.SandboxObservationExited) {
+		t.Fatalf("after stop: status=%q err=%v", status, err)
+	}
+	t.Log("confirmed stopped, starting the same allocation")
+	return archive
+}
+
+func checkResumedWorkspace(t *testing.T, ctx context.Context, resumed *Sandbox, metadata, marker string, replicas bool) {
+	t.Helper()
 	if workspaceMetadata(t, ctx, resumed) != metadata {
 		t.Fatal("workspace permissions or ownership changed")
 	}
@@ -134,7 +160,7 @@ func TestLiveRunnerWorkspaceResume(t *testing.T) {
 	if _, err := resumed.ExecScript(ctx, time.Minute, "sh", "set -Ce\nprintf %s ok > /root/workspace/.grasp-after-resume\n"); err != nil {
 		t.Fatalf("normal writer after confirmation: %v", err)
 	}
-	if peer != "" {
+	if replicas {
 		replicaCheckpoint(t, ctx, "restored", resumed)
 		checkLiveRead(t, ctx, resumed, marker)
 		replicaCheckpoint(t, ctx, "online", resumed)

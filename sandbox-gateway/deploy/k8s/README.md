@@ -238,9 +238,9 @@ python3 -m venv "$work/env"
   --namespace grasp-v3-test --sandbox-image universal-sandbox:v3-test
 ```
 
-两个参数可省略，默认使用随机名。示例使用 `grasp-v3-test` 和 `grasp-v3-test-system`。指定的镜像标签必须尚未使用，脚本从当前提交构建临时镜像并导入节点。已有对应版本的 K3s 离线包时追加 `--airgap-images /path/to/k3s-airgap-images-amd64.tar.zst`（v1.33.5+k3s1）。节点内用 local-path 动态卷、独立的 PostgreSQL 16 与 Redis 7；宿主启用临时 Moto S3。Server、Gateway、Runtime 和引导镜像从同一工作树构建。脚本核对 Server 提交、池驱动、权限、探针、工作负载与分配，任何一步失败均返回非零。
+两个参数可省略，默认使用随机名。示例使用 `grasp-v3-test` 和 `grasp-v3-test-system`。指定的镜像标签必须尚未使用，脚本从当前提交构建临时镜像并导入节点。已有对应版本的 K3s 离线包时追加 `--airgap-images /path/to/k3s-airgap-images-amd64.tar.zst`（v1.33.5+k3s1）。K3s 数据和镜像层使用 Docker 匿名磁盘卷。API 就绪后先等节点注册，再等全部节点 Ready。节点内用 local-path 动态卷、独立的 PostgreSQL 16 与 Redis 7，先确认两者就绪再启动依赖服务。宿主启用临时 Moto S3。Server、Gateway、Runtime 和引导镜像从同一工作树构建。脚本核对 Server 提交、池驱动、权限、探针、工作负载与分配，任何一步失败均返回非零。
 
 - 使用示例的 StatefulSet、角色、存储和 TLS 代理。验收专用 NodePort 仅在临时 Docker 网桥使用，没有主机端口映射。通过 Service 选择器固定 Runner 登记位置。测试端作为 Server 的 Manager，用单独的 PG schema 和测试 S3 发布启动包，Gateway 的包来源指向该测试读取器。通过带 TLS 的故障代理向新节点转发 Gateway 的 ServiceAccount 请求。
-- 两副本都要在命名空间身份不可读时返回 `/readyz` 503，`/healthz` 保持可用。入口 B 第一次创建 Deployment 收到 504，确认一条 creating、一个 PVC、一个 Secret 和零工作负载。移除 B，等待三秒才放行原请求，真实 201 不回送。恢复 B 后 Runner 在 A 登记，经 B 写入随机文件。向 A 发 SIGTERM，核对退出码、B 的新租约、同一个 Pod/PVC 及 SSH 实际读回。
+- 两副本都要在命名空间身份不可读时返回 `/readyz` 503，`/healthz` 保持可用。入口 B 第一次创建 Deployment 收到 504，确认一条 creating、一个 PVC、一个 Secret 和零工作负载。确认 B 已记录待核对结果后等待三秒，趁 B 的 Pod 身份有效时仅转交一次原请求，必须收到真实 201 并丢弃响应。随后移除 B，由 A 核对原分配已运行、工作负载唯一且沿用原 PVC 与 Secret。恢复 B 后核对同一批对象和 A 的 Runner 租约，经 B 写入随机文件。向 A 发 SIGTERM，核对退出码、B 的新租约、同一个 Pod/PVC 及 SSH 实际读回。
 - 检查活动、归档、封存并释放，核对 Deployment、ReplicaSet、Pod、PVC、Secret 和关联 PV 清零。B 退出后从 A 恢复原分配。新实例的文件、目录权限与属主一致，交还临时写权后再次写入。滚动重启两个副本后再从 B 核对租约和服务。总计只允许两次 Deployment POST。最后确认分配和沙箱对象清零，保留对照对象直至销毁测试节点。
 - 成功或异常退出都会移除本次节点、匿名卷、网桥及临时业务镜像。基础镜像可复用。该入口使用正式 bootstrap、Runner 和 SSH，采用轻量环境镜像。Ingress 只做服务端校验，未覆盖公网入口、浏览器会话、完整 Agent 工具链、跨主机和生产 CSI。外部独立环境仍需按上文核验。

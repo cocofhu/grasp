@@ -7,14 +7,48 @@ from pathlib import Path
 import runpy
 import threading
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, call, patch
 
 import yaml
 
-from k8s_probe import A, B, FaultAPI, Request, check_inventory
+from k8s_probe import A, B, FaultAPI, Pool, Request, check_inventory
 
 
 class KubernetesSmokeTest(unittest.TestCase):
+    def test_waits_for_registration_before_ready(self):
+        smoke = runpy.run_path(str(Path(__file__).with_name("k8s-smoke.py")))
+        kube = Mock(side_effect=["", "  ", "node/one", "node/one condition met"])
+        with patch("k8s_probe.time.sleep"):
+            smoke["wait_for_nodes"](kube)
+        self.assertEqual(kube.call_args_list, [call("get", "nodes", "-o", "name")] * 3 + [
+            call("wait", "--for=condition=Ready", "nodes", "--all", "--timeout=5m")])
+
+    def test_deliver_before_removing_b(self):
+        fixture = Mock()
+        fixture.api.pending = True
+        fixture.api.count = 1
+        fixture.kube.return_value = "allocation awaiting confirmation"
+        pool = Pool(fixture.kube, "guest", "node", fixture.api)
+        pool.sql = fixture.sql
+        pool.sql.side_effect = ["id|creating", "id|running"]
+        pool.inventory = fixture.inventory
+        pool.inventory.side_effect = [{"Secret": "s"}, {"Secret": "s", "Deployment": "d"}]
+        pool.scale = fixture.scale
+        pool.timeout(Mock())
+        self.assertEqual([c[0] for c in fixture.mock_calls], [
+            "kube", "sql", "inventory", "api.late", "scale", "sql", "inventory", "scale"])
+        self.assertEqual(pool.scale.call_args_list, [call(1), call(2)])
+        fixture.kube.assert_called_once_with("-n", "guest-system", "logs", B, "-c", "gateway")
+
+    def test_rejected_late_request_is_fatal(self):
+        api = Mock(count=1, pending=("POST", "/deployments", b"original", {}))
+        api.lock = threading.Lock()
+        api.forward.return_value = (401, "application/json", b"{}")
+        with patch("k8s_probe.time.sleep"), self.assertRaisesRegex(RuntimeError, "returned 401"):
+            FaultAPI.late(api)
+        api.forward.assert_called_once()
+        self.assertIsNone(api.pending)
+
     def test_installation(self):
         render = runpy.run_path(str(Path(__file__).with_name("k8s-smoke.py")))["manifests"]
         images = {product: product + ":test-revision" for product in ("grasp", "sandbox-gateway", "universal-sandbox")}

@@ -61,7 +61,7 @@ class FaultAPI(ThreadingHTTPServer):
         time.sleep(3)
         status, _, _ = self.forward(*original)
         require(status == 201, f"late create returned {status}")
-        print("ok   original Deployment POST arrived after 504 and B exit, HTTP 201 discarded", flush=True)
+        print("ok   original Deployment POST arrived after 504 while B was alive, HTTP 201 discarded", flush=True)
 
 
 class Request(BaseHTTPRequestHandler):
@@ -205,8 +205,15 @@ class Pool:
         require(len(row) == 2 and row[1] == "creating", "expected one creating allocation")
         self.native = row[0]
         self.prerequisites = self.inventory(("PersistentVolumeClaim", "Secret"))
-        self.scale(1)
+        # The request carries B's projected ServiceAccount token. Deliver it
+        # exactly once before deleting B, and never send its 201 back to B.
         self.api.late()
+        self.scale(1)
+        wait("A to recover the original allocation", lambda: self.sql(
+            "select id,status from sandboxes") == self.native + "|running", 480)
+        self.recovered = self.inventory(KINDS)
+        require(self.api.count == 1 and self.prerequisites.items() <= self.recovered.items(),
+                "late create replaced prerequisites or was replayed")
         self.scale(2)
 
     def exercise(self, phase, native, binding):
@@ -221,6 +228,7 @@ class Pool:
         require(self.sql("select id from sandboxes") == native, "expected exactly one allocation")
         if phase == "created":
             require(self.api.count == 1 and self.prerequisites.items() <= ids.items(), "initial create was replayed")
+            require(self.recovered == ids, "restarting B replaced the late workload")
             self.initial, self.binding = ids, binding
             self.connection = self.lease(A, binding)
             self.pin(B)
