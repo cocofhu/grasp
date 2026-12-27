@@ -171,7 +171,8 @@ func (s *Sandbox) RestoreWorkspaceChecked(ctx context.Context, pointID string, a
 		}
 	}()
 	state, err := step(ctx, "prepare")
-	if err != nil || state == "installed" {
+	const installed = "installed"
+	if err != nil || state == installed {
 		return err
 	}
 	stage := path.Join(workspace, ".grasp-restore-"+key+"-"+attempt)
