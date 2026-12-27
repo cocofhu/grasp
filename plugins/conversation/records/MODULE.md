@@ -33,6 +33,8 @@ Conversation owns the [history payload](api/message/history.go), [delivered file
 
 ## Invariants
 
+[FinalReply](internal/store/turns.go) reads a committed terminal assistant row by tenant, session and original turn. Its stable reply ID and archived completion identify the receipt. The transcript transaction also saves usage fields and advances the history revision. An unset tool placeholder cannot acknowledge delivery.
+
 [Chat admission](internal/store/admission.go) persists a queued user message. Only the FIFO exposes waiting inputs. Transcript pages, reference grants and context reconstruction exclude them. Under the execution claim, the worker publishes that row in execution order with the current context and pinned references. A context command becomes a system marker. Withdrawing or joining an input removes its queued row and retains the receipt. An accepted steer keeps its attachments with the active turn.
 
 Context commands lock the session and check the active turn's claim in the same transaction that writes the reset and transcript marker. A reopened session can have the same ID as a retired worker's session.

@@ -42,6 +42,7 @@ type RuntimePorts[C any] struct {
 	SandboxState      func(uint) (sandboxstate.SandboxStatus, error)
 	CommitInterrupted func(sessionID string, turn *Turn) error
 	Settle            func(sessionID, turnID, claim string) (bool, error)
+	HasFinalReply     func(sessionID, turnID string) (bool, error)
 	ResumeStart       func(sessionID, turnID string) (time.Time, error)
 	CanResume         func() bool
 }
@@ -695,6 +696,13 @@ func (r *Runtime[C]) reconcileStarted(id string, q *Turn) (bool, error) {
 		started, err := r.ports.ResumeStart(id, q.ID)
 		if err != nil {
 			return false, err
+		}
+		if started.IsZero() && q.WorkerGeneration != "" && r.ports.HasFinalReply != nil {
+			ok, err := r.ports.HasFinalReply(id, q.ID)
+			if err != nil || ok {
+				q.ConfirmOnly = ok
+				return false, err
+			}
 		}
 		if q.PendingResult != nil {
 			return started.IsZero(), nil

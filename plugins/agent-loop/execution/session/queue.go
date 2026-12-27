@@ -47,8 +47,9 @@ func (s *Service) newConversationRuntime(queues *turnqueue.PendingStore, interru
 			result.Claim = turn.Claim
 			return interrupted.SaveTurnResult(id, turn.ID, turn.ResumeStartedAt, result, s.deliveredTurnFiles)
 		},
-		ResumeStart: s.UnfinishedTurnStart,
-		CanResume:   func() bool { return s.backend != nil && s.backend.CanResume() },
+		HasFinalReply: s.hasFinalReply,
+		ResumeStart:   s.UnfinishedTurnStart,
+		CanResume:     func() bool { return s.backend != nil && s.backend.CanResume() },
 	}
 	if s.sbx != nil {
 		ports.SandboxState = func(id uint) (sandboxstate.SandboxStatus, error) {

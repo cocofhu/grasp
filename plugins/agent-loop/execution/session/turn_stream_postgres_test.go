@@ -250,6 +250,7 @@ func (f *suffixFixture) serve(t *testing.T, w http.ResponseWriter, r *http.Reque
 		_ = conn.WriteMessage(websocket.TextMessage, frame)
 	}
 	_ = conn.WriteMessage(websocket.TextMessage, done)
+	sandboxtest.ReleaseTurn(t, conn, r)
 }
 
 func TestTurnStreamOrderAndResume(t *testing.T) { exerciseStreamResume(t, false, nil, nil) }

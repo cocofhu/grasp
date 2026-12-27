@@ -46,6 +46,7 @@ type actionFixture struct {
 	readOnly              bool
 	order                 []string
 	receiptedPosts        atomic.Int32
+	repeatDelivery        bool
 	posts, gets, observes atomic.Int32
 	mu                    sync.Mutex
 	starts                []string
@@ -156,6 +157,9 @@ func (f *actionFixture) serveWorker(w http.ResponseWriter, r *http.Request) {
 		}
 		events := f.observedEvents(r, op, callID)
 		_ = conn.WriteJSON(sandboxtest.TurnSnapshot(r, events))
+		if callID == "" {
+			f.confirm(conn, r)
+		}
 	}
 }
 

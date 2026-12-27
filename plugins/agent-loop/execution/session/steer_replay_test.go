@@ -55,6 +55,9 @@ func checkSteerDisconnect(t *testing.T, live bool) {
 				return
 			}
 			switch msg["op"] {
+			case link.TurnAck:
+				msg["op"] = link.TurnReleased
+				_ = conn.WriteJSON(msg)
 			case "connect", "restart_agent":
 				_ = conn.WriteJSON(map[string]any{"op": "connected", "connectId": msg["connectId"], "sessionId": "native", "resumed": false, "capabilities": map[string]bool{"steer": true}})
 			case link.TurnStart:

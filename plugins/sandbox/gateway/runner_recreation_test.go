@@ -65,8 +65,8 @@ func TestRemoteRecreationRetiresOldRuntimeListeners(t *testing.T) {
 		n := len(g.bridge.listeners)
 		g.bridge.mu.Unlock()
 		t.Logf("incarnation %d, active guest endpoints=%d, total loopback listeners=%d", i+1, len(record.Endpoints), n)
-		if n != 5 {
-			t.Errorf("want four service adapters and one preview, got %d", n)
+		if n != 4 {
+			t.Errorf("want three service adapters and one preview, got %d", n)
 		}
 		if i == 0 {
 			baseline = n

@@ -86,7 +86,7 @@ func checkTraffic(t *testing.T, ctx context.Context, g *gateway.GatewayClient, p
 		}
 		return
 	}
-	if err != nil || status != "running" || sb.RuntimeOffline || len(sb.Endpoints) != 4 || sb.Endpoint("ssh") != "" {
+	if err != nil || status != "running" || sb.RuntimeOffline || len(sb.Endpoints) != 3 || sb.Endpoint("ide") != "" || sb.Endpoint("ssh") != "" {
 		t.Fatal("Runner not ready", status, err)
 	}
 	m := gateway.NewManager(g, gateway.ManagerOptions{InstallationID: "registration-test", DataPlanePassword: func(string) string { return "synthetic" }})

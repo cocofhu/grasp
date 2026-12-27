@@ -43,7 +43,7 @@ func (s *Service) ensureRunningLocked(ctx context.Context, observed *sandboxreco
 	}
 	// A concurrent successful wake can be shared. A newer stop must
 	// outlive requests queued behind the old local recovery lock.
-	if row.Name != observed.Name || (row.Status != sandboxstate.SandboxStatusRunning && !observed.UpdatedAt.Equal(row.UpdatedAt)) {
+	if row.ProjectOwner != observed.ProjectOwner || row.ProjectID != observed.ProjectID || row.Name != observed.Name || (row.Status != sandboxstate.SandboxStatusRunning && !observed.UpdatedAt.Equal(row.UpdatedAt)) {
 		return nil, false, sandboxapi.ErrWorkspaceBusy
 	}
 	if !row.HasProject() {

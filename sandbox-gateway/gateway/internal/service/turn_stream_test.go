@@ -21,6 +21,15 @@ import (
 // Runner in separate processes. Only allocation and the native CLI are
 // fixtures. Each Gateway has its own registry, DB pool and Redis connection.
 func TestTurnStreamHandoff(t *testing.T) {
+	runTurnHandoff(t, "TestTurnStreamThroughGateways")
+}
+
+func TestTurnDeliveryHandoff(t *testing.T) {
+	runTurnHandoff(t, "TestTurnDeliveryThroughGateways")
+}
+
+func runTurnHandoff(t *testing.T, test string) {
+	t.Helper()
 	a, d := sharedService(t)
 	server, runner := turnStreamBinaries(t)
 	b := New(d, replicaStore(t), a.cfg)
@@ -63,7 +72,7 @@ func TestTurnStreamHandoff(t *testing.T) {
 		active.Load().ServeStream(w, r, agent.Instance)
 	}))
 	defer control.Close()
-	cmd := exec.CommandContext(t.Context(), server, "-test.run=^TestTurnStreamThroughGateways$", "-test.v", "-test.timeout=90s")
+	cmd := exec.CommandContext(t.Context(), server, "-test.run=^"+test+"$", "-test.v", "-test.timeout=90s")
 	cmd.Env = []string{"TEST_POSTGRES_DSN=" + os.Getenv("TEST_POSTGRES_DSN"), "TEST_REDIS_URL=" + os.Getenv("TEST_REDIS_URL"),
 		"TEST_TURN_GATEWAY=" + control.URL, "TEST_TURN_INSTANCE=" + agent.Instance, "TEST_TURN_BINDING=" + agent.Binding(),
 		"TEST_TURN_SECRET=" + a.cfg.Pool.Secret, "TEST_TURN_WORK=" + work, "TEST_TURN_PASSWORD=" + turnPassword,

@@ -105,6 +105,7 @@ const MOCK_SANDBOX: SandboxView & { password: string; endpoints: Record<string, 
 }
 
 class MockWebSocket {
+  static all: MockWebSocket[] = []
   static CONNECTING = 0
   static OPEN = 1
   static CLOSING = 2
@@ -116,6 +117,7 @@ class MockWebSocket {
   onclose: ((ev: CloseEvent) => void) | null = null
   onerror: ((ev: Event) => void) | null = null
   constructor(_url: string) {
+    MockWebSocket.all.push(this)
     queueMicrotask(() => this.onopen?.(new Event('open')))
   }
   send() {}
@@ -215,6 +217,7 @@ describe('SandboxConsoleView IDE lazy mount', () => {
 
   beforeEach(() => {
     breakpointMocks.isMobile.value = false
+    MockWebSocket.all = []
     vi.stubGlobal('WebSocket', MockWebSocket as unknown as typeof WebSocket)
     vi.stubGlobal(
       'ResizeObserver',
@@ -255,6 +258,41 @@ describe('SandboxConsoleView IDE lazy mount', () => {
       wrapper.unmount()
       apiMocks.disableDesktop = false
     }
+  })
+
+  it('releases the PTY on navigation and restores one session on a cached return', async () => {
+    const wrapper = await mountConsole()
+    const original = MockWebSocket.all[0]!
+    await clickTab(wrapper, 'IDE')
+    await clickTab(wrapper, '终端')
+    expect(original.readyState).toBe(MockWebSocket.OPEN)
+    window.dispatchEvent(new Event('pagehide'))
+    expect(original.readyState).toBe(MockWebSocket.CLOSED)
+    const restore = () => window.dispatchEvent(Object.assign(new Event('pageshow'), { persisted: true }))
+    restore()
+    restore()
+    await flushPromises()
+    expect(MockWebSocket.all).toHaveLength(2)
+    original.onclose?.(new CloseEvent('close'))
+    await nextTick()
+    expect(wrapper.text()).toContain(catalogText(pages, 'pages.sandboxConsole.terminalStatus.open'))
+    wrapper.unmount()
+    expect(MockWebSocket.all[1]!.readyState).toBe(MockWebSocket.CLOSED)
+    window.dispatchEvent(new Event('pagehide'))
+    restore()
+    await flushPromises()
+    expect(MockWebSocket.all).toHaveLength(2)
+  })
+
+  it('does not open a PTY if metadata arrives after navigation', async () => {
+    const wrapper = await mountConsole(undefined, { holdMeta: true })
+    window.dispatchEvent(new Event('pagehide'))
+    await resolveHeldMeta()
+    expect(MockWebSocket.all).toHaveLength(0)
+    window.dispatchEvent(Object.assign(new Event('pageshow'), { persisted: true }))
+    await flushPromises()
+    expect(MockWebSocket.all).toHaveLength(1)
+    wrapper.unmount()
   })
 
   it('default terminal tab does not mount IDE iframes', async () => {

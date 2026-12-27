@@ -3,6 +3,7 @@ package session
 import (
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -22,9 +23,12 @@ import (
 // A still goes through the external-action fixture, including the lost POST,
 // takeover and receipt lookup. Hold the next real Worker socket open on B.
 type reviewedWorker struct {
-	started chan string
-	release chan struct{}
-	cancels atomic.Int32
+	t        *testing.T
+	started  chan string
+	release  chan struct{}
+	cancels  atomic.Int32
+	mu       sync.Mutex
+	released []string
 }
 
 func (w *reviewedWorker) serve(rw http.ResponseWriter, r *http.Request) {
@@ -35,40 +39,77 @@ func (w *reviewedWorker) serve(rw http.ResponseWriter, r *http.Request) {
 	}
 	defer func() { _ = conn.Close() }()
 	var start struct{ Op, OpID string }
-	if conn.ReadJSON(&start) != nil || start.Op != link.TurnStart || conn.WriteJSON(sandboxtest.TurnSnapshot(r, nil)) != nil {
+	if conn.ReadJSON(&start) != nil || start.Op != link.TurnStart || start.OpID != r.URL.Query().Get("operation") ||
+		conn.WriteJSON(sandboxtest.TurnSnapshot(r, nil)) != nil {
 		return
 	}
 	_ = conn.WriteJSON(map[string]any{"op": "event", "turnSeq": 1, "opId": start.OpID, "data": map[string]any{"type": "prompt_begin"}})
 	w.started <- start.OpID
-	stopped, disconnected := make(chan struct{}), make(chan struct{})
-	stop := sync.OnceFunc(func() { close(stopped) })
-	go func() {
-		defer close(disconnected)
-		for {
-			var control struct{ Op, OpID string }
-			if conn.ReadJSON(&control) != nil {
-				return
-			}
-			if control.Op == "cancel" {
-				w.cancels.Add(1)
-				if control.OpID == start.OpID {
-					stop()
-				}
-			}
-		}
-	}()
+	stopped := make(chan struct{})
+	final := make(chan link.TurnDelivery, 1)
+	go w.readControls(conn, start.OpID, stopped, final)
 	reason := "end_turn"
 	select {
 	case <-stopped:
 		_ = conn.WriteJSON(map[string]any{"op": "cancel_ack", "opId": start.OpID, "status": "cancelling"})
 		reason = "cancelled"
 	case <-w.release:
-	case <-disconnected:
+	case ack, ok := <-final:
+		if ok {
+			w.t.Errorf("ACK before prompt_done: %+v", ack)
+		}
 		return
 	}
 	_ = conn.WriteJSON(map[string]any{"op": "event", "turnSeq": 2, "opId": start.OpID, "data": map[string]any{"type": "prompt_done", "stopReason": reason}})
-	// Keep the stream alive until the observer consumes the terminal frame.
-	<-disconnected
+	// Only this goroutine writes to the socket, including the release after
+	// the server has committed the terminal frame.
+	ack, ok := <-final
+	if !ok || !sandboxtest.ValidDelivery(ack, r) || ack.OpID != start.OpID || ack.Position != 2 {
+		w.t.Errorf("missing or mismatched final ACK for %s: %+v", start.OpID, ack)
+		return
+	}
+	ack.Op = link.TurnReleased
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if err := conn.WriteJSON(ack); err != nil {
+		w.t.Error(err)
+		return
+	}
+	w.released = append(w.released, ack.ReplyID)
+}
+
+func (w *reviewedWorker) readControls(conn *websocket.Conn, op string, stopped chan struct{}, final chan<- link.TurnDelivery) {
+	defer close(final)
+	stop := sync.OnceFunc(func() { close(stopped) })
+	for {
+		var control link.TurnDelivery
+		if conn.ReadJSON(&control) != nil {
+			return
+		}
+		switch control.Op {
+		case "cancel":
+			w.cancels.Add(1)
+			if control.OpID == op {
+				stop()
+			} else {
+				w.t.Errorf("cancel for %s on %s", control.OpID, op)
+			}
+		case link.TurnAck:
+			final <- control
+			return
+		}
+	}
+}
+
+func (w *reviewedWorker) assertReleases(t *testing.T, b, c string) {
+	t.Helper()
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	want := []string{"reply:" + b, "reply:" + c}
+	if !slices.Equal(w.released, want) {
+		t.Fatalf("released replies %v, want %v", w.released, want)
+	}
+	t.Logf("released B and C once each, total=%d", len(w.released))
 }
 
 func TestPostgresCancelAfterReview(t *testing.T) {
@@ -84,7 +125,7 @@ func TestPostgresCancelAfterReview(t *testing.T) {
 func checkStopAfterReview(t *testing.T, stopB bool) {
 	t.Helper()
 	f := newActionFixture(t, messageapi.ToolCallStatusUnset, false)
-	w := &reviewedWorker{started: make(chan string, 4), release: make(chan struct{})}
+	w := &reviewedWorker{t: t, started: make(chan string, 4), release: make(chan struct{})}
 	release := sync.OnceFunc(func() { close(w.release) })
 	defer release()
 	mux := http.NewServeMux()
@@ -142,6 +183,7 @@ func checkStopAfterReview(t *testing.T, stopB bool) {
 		return err == nil && !pending
 	})
 	r.assertOperations(t, r.a, r.b, r.c)
+	w.assertReleases(t, r.b, r.c)
 	states, err := r.peer.TurnStates(t.Context(), r.key, "alice", []string{r.a, r.b, r.c})
 	if err != nil || states[r.a] != conversationapi.TurnFailed || states[r.b] != wantB || states[r.c] != conversationapi.TurnSucceeded || w.cancels.Load() != wantStops {
 		t.Fatalf("states=%v native cancels=%d err=%v", states, w.cancels.Load(), err)
