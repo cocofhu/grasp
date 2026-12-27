@@ -149,7 +149,7 @@ func TestPreviewServiceConversationSetPreview(t *testing.T) {
 		t.Fatal(err)
 	}
 	var checked bool
-	t.Cleanup(fg.Commands.Set(func(_ context.Context, _ string, _ int, _ string, stdin io.Reader) ([]byte, error) {
+	t.Cleanup(fg.Commands.Set(func(_ context.Context, _ string, stdin io.Reader) ([]byte, error) {
 		script, err := io.ReadAll(stdin)
 		if err != nil {
 			return nil, err

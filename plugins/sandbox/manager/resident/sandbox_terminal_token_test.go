@@ -23,7 +23,7 @@ func TestOpenTerminalPassesSandboxToken(t *testing.T) {
 		t.Fatal(err)
 	}
 	ds.setStatus(row.Name, "running")
-	endpoint := sandboxtest.StartEchoSSHD(t, &ssh.ServerConfig{
+	ds.fg.ServeSSH(t, row.Name, &ssh.ServerConfig{
 		PasswordCallback: func(_ ssh.ConnMetadata, password []byte) (*ssh.Permissions, error) {
 			if string(password) != token {
 				return nil, errors.New("unexpected terminal credential")
@@ -31,7 +31,6 @@ func TestOpenTerminalPassesSandboxToken(t *testing.T) {
 			return &ssh.Permissions{}, nil
 		},
 	})
-	ds.fg.SetEndpoints(row.Name, map[string]string{"session": "127.0.0.1:34567", "ssh": endpoint})
 	term, err := s.OpenTerminal(ctx, row.ID)
 	if err != nil {
 		t.Fatal(err)

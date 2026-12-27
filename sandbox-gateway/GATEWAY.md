@@ -48,8 +48,11 @@ Restrict access to Server and trusted peer Gateways. For HTTPS, terminate TLS at
 The certificate must match the URL hostname. Set `ca_file` to a PEM bundle
 to replace system roots for that pool only. This trust configuration is
 independent of Runner registration trust.
-Grasp still uses process-local loopback listeners to connect its existing
-HTTP, WebSocket and SSH clients to named streams. Use a dedicated Server
+The Server opens an SSH stream on demand using the saved pool, instance
+and current launch binding. The Gateway routes the stream to the replica
+that holds the Runner connection. Only the public SSH plugin needs an
+SSH listener on the Server. HTTP and WebSocket clients still use
+process-local loopback listeners. Use a dedicated Server
 network namespace. Do not share it with untrusted workloads. Applications
 can still bind their own ports inside the sandbox.
 
@@ -427,6 +430,11 @@ plugins:
 Expose TCP 22 on the SSH ingress and forward it to the **Server** on 2222.
 Keep the Server SSH host key persistent. Each user registers their own key
 in Grasp. The sandbox uses the existing OpenSSH policy in inetd mode.
+After a Runner disconnect, reconnect with the same sandbox username. The
+Server verifies access again and obtains a new workspace lease. Revoking
+the user key or losing the lease closes that connection and releases its
+stream. The built-in terminal and file operations use separate SSH streams
+even when the public plugin is omitted.
 Keep the standard code-server password and project API authentication enabled.
 
 For the Gateway, supply the following environment variables through the
@@ -553,7 +561,11 @@ Unix socket in `TEST_REDIS_URL` (for example `unix:///run/test-redis/redis.sock`
 network namespace and
 chroot privileges, nftables and iproute2. The test restricts the daemon UID
 to the Gateway WSS port and exercises one to three Server clients, disconnect,
-re-registration, session replies and activity.
+re-registration, session replies and activity. The SSH case switches the
+Runner and the control entry between two Gateways. A compiled Server and
+an SSH client write and read a marker across reconnects, then check that
+revoking one user key releases its lease and leaves a neighboring stream
+usable. The daemon runs a test-only inetd SSH peer inside its private root.
 
 The automated suites include
 credential rejection, service dispatch, half-close, cancellation, cold

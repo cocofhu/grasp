@@ -399,7 +399,7 @@ func checkHTTPBindings(t *testing.T, h *handlers.Handlers, s services) {
 func checkSandboxHelpers(t *testing.T, manager *gateway.Manager) {
 	t.Helper()
 	var installs int
-	execute := func(_ context.Context, _ string, _ int, _ string, input io.Reader) ([]byte, error) {
+	execute := func(_ context.Context, _ string, input io.Reader) ([]byte, error) {
 		installs++
 		if input == nil {
 			t.Error("unexpected proxy command")

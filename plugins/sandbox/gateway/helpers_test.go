@@ -2,11 +2,11 @@ package gateway
 
 import "golang.org/x/crypto/ssh"
 
-func (c *hostKeyCache) get(addr string) ssh.PublicKey {
+func (c *hostKeyCache) get(host sshHost) ssh.PublicKey {
 	if c == nil {
 		return nil
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	return c.keys[addr].key
+	return c.keys[host]
 }

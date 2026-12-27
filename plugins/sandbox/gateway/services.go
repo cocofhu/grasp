@@ -47,6 +47,23 @@ func (g *GatewayClient) openService(ctx context.Context, native, binding string,
 	return link.DialService(ctx, transport, g.controlURL+sandboxPath(native)+link.StreamSuffix, g.apiKey, binding, t)
 }
 
+// openRuntime ties a direct stream to the observed launch of a pool-qualified
+// sandbox. The pool transport below this layer accepts an explicit binding,
+// including for services whose lifetime is independent of the running guest.
+func (g *GatewayClient) openRuntime(ctx context.Context, id, binding string, target link.Target) (net.Conn, error) {
+	if g == nil || binding == "" {
+		return nil, link.ErrOffline
+	}
+	client, native, err := g.resolveID(id)
+	if err != nil {
+		return nil, err
+	}
+	if client.services == nil {
+		return nil, link.ErrOffline
+	}
+	return client.services.OpenStream(ctx, native, binding, target)
+}
+
 func (g *GatewayClient) observeRuntime(sb *GWSandbox) error {
 	sb.Endpoints = nil
 	if sb.Labels[gatewayBindingLabel] != g.id || sb.RuntimeBinding == "" {
@@ -64,7 +81,7 @@ func (g *GatewayClient) Resolve(sb *GWSandbox, native string) (*GWSandbox, error
 		return sb, nil
 	}
 	sb.Endpoints = make(map[string]string)
-	for name, kind := range map[string]link.Service{"ssh": link.SSH, "session": link.Session, "ide": link.IDE, "cdp": link.Browser, "novnc": link.Desktop} {
+	for name, kind := range map[string]link.Service{"session": link.Session, "ide": link.IDE, "cdp": link.Browser, "novnc": link.Desktop} {
 		address, err := g.bridge.listen(native, 0, sb.RuntimeBinding, link.Target{Service: kind})
 		if err != nil {
 			return nil, err

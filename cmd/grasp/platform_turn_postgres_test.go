@@ -285,7 +285,7 @@ func platformGuest(t *testing.T) (string, <-chan runnerStart, <-chan runnerStart
 	}))
 	t.Cleanup(bridge.Close)
 	fg := sandboxtest.New(t)
-	fg.RuntimeBinding = "fixture-generation"
+	fg.RunnerOnline = true
 	fg.SeedSession(sandboxtest.LocalID("platform"), bridge.Listener.Addr().String())
 	return fg.Server.URL, starts, observes
 }

@@ -11,8 +11,8 @@ import (
 	"golang.org/x/crypto/ssh"
 )
 
-// StartEchoSSHD echoes shell input and answers every exec with "sandbox:<command>".
-func StartEchoSSHD(t *testing.T, cfg *ssh.ServerConfig) string {
+// ServeSSH attaches an echo server to the named SSH service for one guest.
+func (fg *FakeGateway) ServeSSH(t *testing.T, id string, cfg *ssh.ServerConfig) {
 	t.Helper()
 	_, priv, _ := ed25519.GenerateKey(rand.Reader)
 	host, _ := ssh.NewSignerFromKey(priv)
@@ -45,7 +45,9 @@ func StartEchoSSHD(t *testing.T, cfg *ssh.ServerConfig) string {
 			}()
 		}
 	}()
-	return ln.Addr().String()
+	fg.mu.Lock()
+	defer fg.mu.Unlock()
+	fg.recs[nativeID(id)].ssh = ln.Addr().String()
 }
 
 func serveEchoChannel(ch ssh.Channel, reqs <-chan *ssh.Request) {

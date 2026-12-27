@@ -80,8 +80,7 @@ func (g *gateway) start(ctx context.Context, cfg settings.Config, in Inputs) (li
 	if err != nil {
 		return nil, err
 	}
-	var lc net.ListenConfig
-	ln, err := lc.Listen(ctx, "tcp", cfg.Listen)
+	ln, err := listen(ctx, cfg.Listen)
 	if err != nil {
 		_ = srv.Close()
 		return nil, err
@@ -109,6 +108,16 @@ func (g *gateway) start(ctx context.Context, cfg settings.Config, in Inputs) (li
 		<-done
 		return err
 	}, nil
+}
+
+func listen(ctx context.Context, addr string) (net.Listener, error) {
+	if ln, ok := ctx.Value(lifecycle.ListenerKey(addr)).(net.Listener); ok {
+		if ln.Addr().String() != addr {
+			return nil, errors.New("SSH listener address mismatch")
+		}
+		return ln, nil
+	}
+	return (&net.ListenConfig{}).Listen(ctx, "tcp", addr)
 }
 
 func projectSSHAudit(authorize func(string, uint) error, recorder auditapi.Recorder) func(sshgateway.Identity, uint) {

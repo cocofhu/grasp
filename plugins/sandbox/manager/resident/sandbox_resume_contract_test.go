@@ -81,7 +81,7 @@ func (f *stopFixture) expectInstalledWorkspace(t *testing.T) {
 			t.Error("retry skipped the restore receipt")
 		}
 	})
-	t.Cleanup(f.fg.Commands.Set(func(_ context.Context, _ string, _ int, command string, _ io.Reader) ([]byte, error) {
+	t.Cleanup(f.fg.Commands.Set(func(_ context.Context, command string, _ io.Reader) ([]byte, error) {
 		if strings.Contains(command, "'prepare'") {
 			checked.Store(true)
 			return []byte("installed"), nil

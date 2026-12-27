@@ -22,7 +22,7 @@ import (
 )
 
 func localWorkspace(root string) *WorkspaceGit {
-	execute := func(ctx context.Context, _ string, _ int, command string, stdin io.Reader) ([]byte, error) {
+	execute := func(ctx context.Context, command string, stdin io.Reader) ([]byte, error) {
 		cmd := exec.CommandContext(ctx, "sh", "-c", command)
 		cmd.Stdin = stdin
 		return cmd.CombinedOutput()

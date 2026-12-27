@@ -39,7 +39,7 @@ type workspaceExec struct {
 	trims     []string
 }
 
-func (w *workspaceExec) run(_ context.Context, _ string, _ int, command string, stdin io.Reader) ([]byte, error) {
+func (w *workspaceExec) run(_ context.Context, command string, stdin io.Reader) ([]byte, error) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	switch {

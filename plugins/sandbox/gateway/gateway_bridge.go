@@ -11,7 +11,7 @@ import (
 	"github.com/cocofhu/grasp/link"
 )
 
-// Local listeners adapt existing HTTP/WS/SSH consumers without exposing the
+// Local listeners adapt existing HTTP/WS consumers without exposing the
 // gateway key to a browser or teaching business code provider-specific URLs.
 // They are process-local; stored ports must be refreshed on attach after boot.
 type gatewayBridge struct {
@@ -32,6 +32,8 @@ type gatewayBridge struct {
 type launchObservation struct {
 	order   uint64
 	binding string
+	ctx     context.Context
+	cancel  context.CancelFunc
 }
 
 type gatewayListener struct {
@@ -62,7 +64,7 @@ func (b *gatewayBridge) observe(order uint64, id, binding string) bool {
 	if order <= max(prev.order, b.full) {
 		return prev.binding == binding
 	}
-	b.latest[id] = launchObservation{order, binding}
+	b.recordLaunch(order, id, binding)
 	if prev.binding != binding {
 		for key, ln := range b.listeners {
 			if ln.nativeID == id && ln.binding != binding {
@@ -71,6 +73,19 @@ func (b *gatewayBridge) observe(order uint64, id, binding string) bool {
 		}
 	}
 	return true
+}
+
+// Keep the lifetime across repeated observations and Runner reconnects.
+func (b *gatewayBridge) recordLaunch(order uint64, id, binding string) {
+	prev := b.latest[id]
+	if prev.binding != binding {
+		if prev.cancel != nil {
+			prev.cancel()
+		}
+		prev = launchObservation{binding: binding}
+	}
+	prev.order = order
+	b.latest[id] = prev
 }
 
 // Only a complete, validated inventory can forget missing guests. The
@@ -89,12 +104,15 @@ func (b *gatewayBridge) observeList(order uint64, rows map[string]string) bool {
 	b.full = order
 	for id, prev := range b.latest {
 		if _, ok := rows[id]; !ok && prev.order <= order {
+			if prev.cancel != nil {
+				prev.cancel()
+			}
 			delete(b.latest, id)
 		}
 	}
 	for id, binding := range rows {
 		if b.latest[id].order <= order {
-			b.latest[id] = launchObservation{order, binding}
+			b.recordLaunch(order, id, binding)
 		}
 	}
 	for key, ln := range b.listeners {

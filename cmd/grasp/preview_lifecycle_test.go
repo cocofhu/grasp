@@ -57,7 +57,12 @@ func closePreviewTestResource(t *testing.T, resource io.Closer) {
 
 func openPreviewTestProject(t *testing.T, core *installationServices, fg *sandboxtest.FakeGateway) *projectServices {
 	t.Helper()
-	residents := core.Sandbox.OpenResidents(fg.Client(), sandboxtest.InstallationID)
+	return openTestProject(t, core, fg.Client(), fg.Commands.Run)
+}
+
+func openTestProject(t *testing.T, core *installationServices, client *gateway.GatewayClient, execute gateway.CommandExecutor) *projectServices {
+	t.Helper()
+	residents := core.Sandbox.OpenResidents(client, sandboxtest.InstallationID)
 	workspaces := core.Projects.Service.Open(residents.AcquireProject)
 	t.Cleanup(workspaces.Stop)
 	project := core.AgentLoop.Project
@@ -66,7 +71,7 @@ func openPreviewTestProject(t *testing.T, core *installationServices, fg *sandbo
 		t.Fatal(err)
 	}
 	t.Cleanup(sessions.StopQueueEdits)
-	manager := gateway.NewManager(fg.Client(), gateway.ManagerOptions{Executor: fg.Commands.Run, InstallationID: sandboxtest.InstallationID})
+	manager := gateway.NewManager(client, gateway.ManagerOptions{Executor: execute, InstallationID: sandboxtest.InstallationID})
 	app, stopApp, err := core.Preview.Open(manager)
 	if err != nil {
 		t.Fatal(err)
@@ -148,7 +153,7 @@ func seedPreviewApp(t *testing.T, core *installationServices, fg *sandboxtest.Fa
 	fg.SetEndpoints(name, map[string]string{
 		"3080": upstream.Listener.Addr().String(), "session": "127.0.0.1:34567", "ssh": "127.0.0.1:2222",
 	})
-	t.Cleanup(fg.Commands.Set(func(context.Context, string, int, string, io.Reader) ([]byte, error) {
+	t.Cleanup(fg.Commands.Set(func(context.Context, string, io.Reader) ([]byte, error) {
 		return []byte("OK pid=4242\n"), nil
 	}))
 	db := core.Storage.DB

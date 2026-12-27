@@ -26,6 +26,7 @@ import (
 // RuntimeServices resolves the named streams of an authenticated allocation.
 type RuntimeServices interface {
 	DialTurn(context.Context, *Sandbox, string) (net.Conn, error)
+	OpenStream(context.Context, string, string, link.Target) (net.Conn, error)
 	Activity(context.Context, string, string) (GuestActivity, error)
 	Resolve(*GWSandbox, string) (*GWSandbox, error)
 	Application(context.Context, *GWSandbox, int) (string, error)
