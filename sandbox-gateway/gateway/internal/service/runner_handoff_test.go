@@ -41,7 +41,7 @@ func connectRunner(t *testing.T, register http.HandlerFunc, a link.Agent, mark b
 				if err != nil {
 					return
 				}
-				_ = link.ServeService(c, func(target link.Target) (func(net.Conn), func(), error) {
+				_ = link.ServeService(c, func(target link.OpenRequest) (func(net.Conn), func(), error) {
 					if target.Service != link.Activity {
 						return nil, nil, link.ErrService
 					}
@@ -120,7 +120,7 @@ func TestRunnerHandoff(t *testing.T) {
 	awaitActivity(t, probeA, 'A')
 	connectRunner(t, b.RegisterRunner, agent, 'B')
 	awaitActivity(t, probeB, 'B')
-	if got := probeA(); got != 0 || a.RunnerOnline(agent.Binding()) {
+	if got := probeA(); got != 0 || a.RunnerOnline(t.Context(), agent.Instance, agent.Binding()) {
 		t.Errorf("after B took over, A still admitted %q", got)
 	}
 	select {
@@ -158,7 +158,14 @@ func TestRunnerSingleGatewayReconnect(t *testing.T) {
 	probe := activityProbe(t, s, agent)
 	old, _ := connectRunner(t, s.RegisterRunner, agent, '1')
 	awaitActivity(t, probe, '1')
+	first := s.runners.Generation(t.Context(), agent.Binding())
+	if first == "" {
+		t.Fatal("first connection missing")
+	}
 	connectRunner(t, s.RegisterRunner, agent, '2')
+	// A probe sent on the first WSS while it is closing can legitimately
+	// lose its ACK. Confirm the replacement before testing its activity.
+	waitNewConnection(t, s, agent.Binding(), first)
 	awaitActivity(t, probe, '2')
 	old()
 	if got := probe(); got != '2' {
@@ -167,7 +174,7 @@ func TestRunnerSingleGatewayReconnect(t *testing.T) {
 	if err := s.Drain(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	if s.RunnerOnline(agent.Binding()) || probe() != 0 {
+	if s.RunnerOnline(t.Context(), agent.Instance, agent.Binding()) || probe() != 0 {
 		t.Fatal("drained Gateway admitted work")
 	}
 	t.Log("same launch, new connection serves Activity after old exit; offline after drain")
@@ -188,13 +195,13 @@ func TestRunnerRedisLoss(t *testing.T) {
 	stop, _ := connectRunner(t, s.RegisterRunner, agent, 'A')
 	awaitActivity(t, probe, 'A')
 	s.store.Routes.Close()
-	if s.Ready(t.Context()) == nil || s.RunnerOnline(agent.Binding()) || probe() != 0 {
+	if s.Ready(t.Context()) == nil || s.RunnerOnline(t.Context(), agent.Instance, agent.Binding()) || probe() != 0 {
 		t.Fatal("admitted work after losing Redis")
 	}
 	stop()
 	_, rejected := connectRunner(t, s.RegisterRunner, agent, 'B')
 	awaitRunnerExit(t, rejected)
-	if s.RunnerOnline(agent.Binding()) || probe() != 0 {
+	if s.RunnerOnline(t.Context(), agent.Instance, agent.Binding()) || probe() != 0 {
 		t.Fatal("published replacement without Redis")
 	}
 }
@@ -280,7 +287,7 @@ func TestRunnerRegistrationRacesRegistryClose(t *testing.T) {
 	s.runners.Close()
 	_, rejected := connectRunner(t, s.RegisterRunner, agent, 'A')
 	awaitRunnerExit(t, rejected)
-	if s.RunnerOnline(agent.Binding()) || activityProbe(t, s, agent)() != 0 {
+	if s.RunnerOnline(t.Context(), agent.Instance, agent.Binding()) || activityProbe(t, s, agent)() != 0 {
 		t.Fatal("published connection on closed registry")
 	}
 }

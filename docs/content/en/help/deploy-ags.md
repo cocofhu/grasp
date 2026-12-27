@@ -211,7 +211,7 @@ GRASP_PUBLIC_ADVERTISE=https://grasp.example.com
 GRASP_MCP_ADVERTISE=https://grasp-callback.example.com
 ```
 
-Use a Redis instance reachable from the gateway. Generate a dedicated state key once per pool with `openssl rand -base64 32` and keep a separate backup. Use one Gateway replica per pool for both Runner registration and Server requests. Preserve the key, Redis URL and PostgreSQL database when replacing that replica. Compose sets `SBGW_DB_DSN` for the gateway. Set it explicitly for a standalone deployment.
+Use a Redis instance reachable from the gateway. Generate a dedicated state key once per pool with `openssl rand -base64 32` and keep a separate backup. For multiple replicas, configure [private peer origins](gateway.md#replicas). Preserve the key, Redis URL and PostgreSQL database across replacements. Compose sets `SBGW_DB_DSN` for the gateway. Set it explicitly for a standalone deployment.
 
 Create the S3 bucket first. Mount the SSH private keys named `sandbox` and `gateway` from `GRASP_SSH_SECRETS_DIR`. Every controller must use the same keys.
 

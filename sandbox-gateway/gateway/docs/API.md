@@ -18,12 +18,27 @@ A bootstrap ticket cannot register a Runner. The control response contains
 Server uses its pool credential for one HTTP/1.1
 `POST /api/v1/sandboxes/:id/stream` per service connection.
 Preserve `Connection: Upgrade`, `Upgrade: grasp-service`, `Grasp-Binding`,
-`Grasp-Service` and `Grasp-Port` on any private proxy. The service number
+`Grasp-Operation`, `Grasp-Service` and `Grasp-Port` on any private proxy. The service number
 selects Session, IDE, SSH, Browser, Desktop, Activity or Application (1–7).
-Only Application takes a nonzero validated loopback port. The Gateway
-rechecks the binding and opens a stream on its local Runner session before
-responding 101. An offline or superseded binding returns 503. There is no
-retry or alternate destination. See [deployment](../../GATEWAY.md).
+Only Application takes a nonzero validated loopback port. Server assigns a fresh operation ID to
+each open. The Gateway checks the running allocation and resolves the
+pool, instance and binding in Redis. A local holder opens the stream directly.
+
+A remote open uses one authenticated
+`POST /api/v1/sandboxes/:id/stream/forward` to the configured holder.
+It carries the same operation and service, plus `Grasp-Pool`, `Grasp-Owner`
+and `Grasp-Connection`. Only this terminal route accepts the three extra
+headers. It checks the current launch, process, Redis lease and local
+connection. The Runner WSS subprotocol is `grasp-stream-v2`. The service
+packet carries one service byte, a big-endian two-byte port, two one-byte
+lengths, then the operation ID and expected connection ID in ASCII.
+
+Only a positive Runner acknowledgement permits 101. Offline ingress returns
+503. A pre-dispatch mismatch returns 409 with `Grasp-Result: relocate`.
+A missing acknowledgement returns 502 with `Grasp-Result: unknown` when the
+control socket is still available. A lost upgrade or subsequent application
+reply cannot prove that the service did not start. No hop retries. See
+[deployment](../../GATEWAY.md#replicated-control-plane).
 
 ## Environment profiles
 

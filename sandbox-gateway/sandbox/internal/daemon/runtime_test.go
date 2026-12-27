@@ -49,7 +49,7 @@ func TestRuntimePrivateAPI(t *testing.T) {
 		}
 	}
 	client := http.Client{Timeout: 3 * time.Second, Transport: &http.Transport{DisableKeepAlives: true, DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
-		return reg.Request(ctx, guest.Binding(), link.Target{Service: link.Session})
+		return linktest.Request(ctx, &reg, guest.Binding(), link.Target{Service: link.Session})
 	}}}
 	resp, err := client.Get("http://api.invalid/chats")
 	if err != nil {
@@ -60,7 +60,7 @@ func TestRuntimePrivateAPI(t *testing.T) {
 	if err != nil || string(body) != "/chats" {
 		t.Fatal("missing response", err)
 	}
-	conn, err := reg.Request(ctx, guest.Binding(), link.Target{Service: link.Activity})
+	conn, err := linktest.Request(ctx, &reg, guest.Binding(), link.Target{Service: link.Activity})
 	if err != nil {
 		t.Fatal(err)
 	}

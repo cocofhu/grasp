@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"net/http"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -33,10 +34,12 @@ var ErrLogsUnsupported = driver.ErrLogsUnsupported
 
 // Config tunes the service orchestration.
 type Config struct {
-	Delivery     *Delivery
-	Pool         Pool
-	Image        string
-	WorkspaceDir string
+	// PeerTransport supplies the private dialer and trust roots for HTTPS control upgrades.
+	PeerTransport *http.Transport
+	Delivery      *Delivery
+	Pool          Pool
+	Image         string
+	WorkspaceDir  string
 	// FinalizeTimeout bounds async readiness (provider observation).
 	FinalizeTimeout time.Duration
 	// Resources is the default/max policy for per-sandbox CPU/memory/disk.

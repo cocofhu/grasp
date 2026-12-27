@@ -72,7 +72,10 @@ func startTestGateway(t *testing.T, control *httptest.Server, key string, curren
 			return
 		}
 		if a := current(); a != nil && r.URL.Path == sandboxPath(a.Instance)+link.StreamSuffix {
-			pool.ServeStream(w, r, a.Binding())
+			link.ServeStream(t.Context(), w, r, a.Binding(), func(open link.OpenRequest) (net.Conn, error) {
+				open.Connection = pool.Generation(r.Context(), a.Binding())
+				return pool.Request(r.Context(), a.Binding(), open)
+			})
 			return
 		}
 		next.ServeHTTP(w, r)
@@ -89,7 +92,7 @@ func serveTestGuest(ctx context.Context, l net.Listener) {
 		}
 		go func() {
 			defer func() { _ = c.Close() }()
-			_ = link.ServeService(c, func(target link.Target) (func(net.Conn), func(), error) {
+			_ = link.ServeService(c, func(target link.OpenRequest) (func(net.Conn), func(), error) {
 				return func(conn net.Conn) {
 					if target.Service == link.Activity {
 						_, _ = conn.Write([]byte{1})

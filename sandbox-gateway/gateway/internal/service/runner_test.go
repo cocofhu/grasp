@@ -25,7 +25,7 @@ func TestRunnerAfterBootstrapExpires(t *testing.T) {
 	waitSvcRunning(t, svc, sb.ID)
 	spec := *drv.LastCreate()
 	a := runnerIdentity(spec.Env)
-	if spec.Env[link.RunnerCAEnv] != "pool-ca" || svc.RunnerOnline(a.Binding()) || !svc.currentRunner(t.Context(), sb.ID, a.Binding()) {
+	if spec.Env[link.RunnerCAEnv] != "pool-ca" || svc.RunnerOnline(t.Context(), a.Instance, a.Binding()) || !svc.currentRunner(t.Context(), sb.ID, a.Binding()) {
 		t.Fatal("invalid initial launch")
 	}
 	row, err := st.Get(t.Context(), sb.ID)

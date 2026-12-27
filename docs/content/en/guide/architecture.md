@@ -32,7 +32,7 @@ Projects own workspaces, checkouts and setup status for each repository. Convers
 
 ## Network and connection direction {#network}
 
-Each Runner opens one outbound WSS connection to its pool Gateway. Server requests named service streams over the private control endpoint on port 8090. Serve project traffic from one Gateway replica per pool. Docker Compose terminates WSS on Gateway port 18443. The Kubernetes example forwards the exact path `/runner` from the pool’s TLS ingress on 443 to 8093. Preserve WebSocket upgrades, authorization and identity headers.
+Each Runner opens one outbound WSS connection to its pool Gateway. Server requests named service streams over the private control endpoint on port 8090. In a replicated pool, a Gateway can forward an open once to the recorded holder, which checks the current connection before dispatch. Docker Compose terminates WSS on Gateway port 18443. The Kubernetes example forwards the exact path `/runner` from the pool’s TLS ingress on 443 to 8093. Preserve WebSocket upgrades, authorization and identity headers.
 
 Sandbox startup uses a short-lived grant on Gateway port 8091. Gateway reads the published batch from Server on private port 8092. MCP, artifacts and authorized references use separately authenticated platform routes.
 

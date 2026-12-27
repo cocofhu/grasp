@@ -27,7 +27,7 @@ const (
 	GenerationHeader = "Grasp-Generation"
 	PoolHeader       = "Grasp-Pool"
 	InstanceHeader   = "Grasp-Instance"
-	protocol         = "grasp-stream"
+	protocol         = "grasp-stream-v2"
 )
 
 var ErrOffline = errors.New("Grasp peer is offline")

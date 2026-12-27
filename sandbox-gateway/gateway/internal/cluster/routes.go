@@ -15,6 +15,7 @@ import (
 type Routes struct {
 	cache         *redis.Client
 	prefix, owner string
+	peers         map[string]string
 	ttl           time.Duration
 }
 

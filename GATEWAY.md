@@ -22,7 +22,9 @@ roots unless `ca_file` selects a private PEM bundle for that pool. Set
 With multiple pools, set `sandbox.default_pool`. Existing allocations stay bound to their
 original pool. Configure the pool ID in `SBGW_POOL_ID` and the secret in
 `SBGW_API_KEYS`. Set `SBGW_RUNNER_URL` to the pool WSS URL and `SBGW_RUNNER_ADDR`
-to the Gateway listener for this path. Use a single Gateway for project traffic.
+to the Gateway listener for this path. Kubernetes and E2B support
+[replicated project traffic](sandbox-gateway/GATEWAY.md#replicated-control-plane)
+with `SBGW_REPLICA_ID` and `SBGW_REPLICA_ORIGINS`. Docker runs one Gateway.
 Probe each private control listener with `GET /readyz` for admission and
 `GET /healthz` for liveness. During shutdown the former returns 503 and the
 latter still reports the driver while admitted requests complete.

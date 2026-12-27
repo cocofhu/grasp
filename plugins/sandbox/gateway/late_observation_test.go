@@ -67,8 +67,8 @@ func serveLoopback(_ context.Context, l net.Listener) {
 		}
 		go func() {
 			defer func() { _ = c.Close() }()
-			_ = link.ServeService(c, func(t link.Target) (func(net.Conn), func(), error) {
-				if t.Service != link.SSH && t != (link.Target{Service: link.Application, Port: 8080}) {
+			_ = link.ServeService(c, func(t link.OpenRequest) (func(net.Conn), func(), error) {
+				if t.Service != link.SSH && t.Target != (link.Target{Service: link.Application, Port: 8080}) {
 					return nil, nil, link.ErrService
 				}
 				return func(c net.Conn) { _, _ = io.Copy(c, c) }, nil, nil

@@ -23,7 +23,9 @@ Server 扩缩容不影响沙箱地址或连接数。保持本池注册入口稳�
 
 所有 Gateway 均需设置 `SBGW_REDIS_URL`。本地 Docker Compose 已提供仅通过 Unix 套接字访问的 Redis。每次 Runner 登记产生唯一的连接代次，同一次启动内重连保留启动绑定。持有副本每 10 秒续期一次，30 秒租期到期后可重新登记。旧连接不能续期或释放新归属。Redis 失联会导致就绪检查和新开流失败。
 
-项目流量使用单副本 Gateway。设置 `SBGW_CONTROL_ADDR=:8090` 和 `control_url: http://gateway:8090`。只有持有注册连接的副本能接通对应沙箱。
+设置 `SBGW_CONTROL_ADDR=:8090` 和 `control_url: http://gateway:8090`。Kubernetes 和 E2B 多副本部署为每个 Gateway 分配唯一的 `SBGW_REPLICA_ID`（如 `a` 或 `b`），全部副本配置同一份 `SBGW_REPLICA_ORIGINS=a=https://gw-a.internal,b=https://gw-b.internal`。每个私有 HTTPS 地址只指向指定副本的控制端口，使用系统信任的证书，保留 HTTP/1.1 升级并关闭重试。单副本留空这两个设置。
+
+任一已配置副本均可报告在线状态和接入开流请求。入口最多转发一次，持有者复核池、实例、启动绑定和连接代次。旧代次在下发前被拒绝并要求重新定位。回执丢失时结果未知，网关不会自动重发。
 
 同池副本使用同一个独立的 PostgreSQL 数据库、Redis 地址和状态密钥。配置 `SBGW_DB_DSN`、`SBGW_REDIS_URL` 和 `SBGW_STATE_KEY`。用 `openssl rand -base64 32` 为每个池生成一次密钥，单独备份。Kubernetes 和 E2B 单副本也需要这三个设置。
 

@@ -13,4 +13,6 @@ go test -C sandbox-gateway/sandbox -c -o "$TEST_RUNNER_BINARY" ./internal/daemon
 go test -C sandbox-gateway/gateway -c -o "$tmp/gateway.test" ./internal/api
 export TEST_OUTER_NETNS
 TEST_OUTER_NETNS="$(readlink /proc/self/ns/net)"
-unshare --net bash -ec 'ip link set lo up; exec "$1" -test.v -test.timeout=75s -test.run=^TestIsolatedPoolRegistration$' runner "$tmp/gateway.test"
+for test in TestIsolatedPoolRegistration TestIsolatedReplicaForward; do
+  unshare --net bash -ec 'ip link set lo up; exec "$1" -test.v -test.timeout=75s -test.run="^$2$"' runner "$tmp/gateway.test" "$test"
+done

@@ -43,6 +43,9 @@ func validateControlListener(backend, addr, redisURL, key string) error {
 		return errors.New("SBGW_CONTROL_ADDR requires a private HTTP listener with a nonzero port")
 	}
 	if backend == "docker" {
+		if os.Getenv("SBGW_REPLICA_ID") != "" || os.Getenv("SBGW_REPLICA_ORIGINS") != "" {
+			return errors.New("replica settings are unavailable for Docker")
+		}
 		local, err := netip.ParseAddr(host)
 		if key != "" {
 			return errors.New("unused SBGW_STATE_KEY for Docker")
@@ -152,6 +155,9 @@ func runGateway(parent context.Context, cfg *config.Config, pool service.Pool, a
 			return fmt.Errorf("open Runner routes: %w", err)
 		}
 		defer st.Routes.Close()
+	}
+	if err := st.RunnerRoutes().ConfigureReplicas(os.Getenv("SBGW_REPLICA_ID"), os.Getenv("SBGW_REPLICA_ORIGINS")); err != nil {
+		return err
 	}
 	if err := st.Prepare(parent); err != nil {
 		return err

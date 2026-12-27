@@ -104,7 +104,7 @@ func (s *SandboxService) installRunner(ctx context.Context, id, binding string, 
 		logging.WarnErr(err, "Runner route registration failed", nil)
 		return nil
 	}
-	if !s.runners.Install(binding, conn, lease.Current) {
+	if !s.runners.Install(binding, conn, lease.Connection(), lease.Current) {
 		releaseRunner(ctx, lease)
 		return nil
 	}
@@ -115,17 +115,6 @@ func releaseRunner(ctx context.Context, lease *cluster.RunnerLease) {
 	if _, err := lease.Release(context.WithoutCancel(ctx)); err != nil {
 		logging.WarnErr(err, "Runner route release failed, awaiting expiry", nil)
 	}
-}
-
-func (s *SandboxService) RunnerOnline(binding string) bool { return s.runners.Connected(binding) }
-
-func (s *SandboxService) ServeStream(w http.ResponseWriter, r *http.Request, id string) {
-	binding := r.Header.Get(link.BindingHeader)
-	if !s.currentRunner(r.Context(), id, binding) {
-		http.Error(w, "offline", http.StatusServiceUnavailable)
-		return
-	}
-	s.runners.ServeStream(w, r, binding)
 }
 
 // Retire the previous launch only after the lifecycle transition is durable.
