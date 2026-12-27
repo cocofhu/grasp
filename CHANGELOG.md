@@ -357,7 +357,7 @@ All notable public-release changes are documented here.
 
 - Gateway 必须设置 `SBGW_CONTROL_ADDR`，由 Server 通过各池的 `control_url` 发起 HTTP(S) 控制请求。启动包下载和 Runner 登记使用各自的独立入口。
 
-- `./start.sh -d` 和 `./start.sh dev -d` 会等待 Gateway 就绪。`grasp doctor --run-demo` 通过临时项目预留启动沙箱，完成运行包下载和桥接认证后才报告成功，清理时仅删除诊断沙箱。
+- `./start.sh -d` 和 `./start.sh dev -d` 会等待 Gateway 就绪。`grasp doctor --run-demo` 通过临时项目预留启动沙箱，完成运行包下载和桥接认证后才报告成功，清理时仅删除诊断沙箱。创建超时后，如果诊断沙箱稍后才就绪，服务端会核对本次分配并自动回收。
 
 ## 5.2.0 — 2026-12-16
 

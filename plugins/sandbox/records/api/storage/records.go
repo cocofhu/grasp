@@ -130,6 +130,7 @@ type Residents interface {
 }
 
 type Reconciliation interface {
+	DeleteReleasedStart(ctx context.Context, row *sandboxrecord.Resident) error
 	WithdrawFileRelease(id uint, owner string, points []sandboxrecord.RecoveryPoint) error
 	ReconnectResident(observed *sandboxrecord.Resident, name string, services sandboxapi.ResidentServices) (bool, error)
 	FailReconnect(observed *sandboxrecord.Resident, message string) (bool, error)
