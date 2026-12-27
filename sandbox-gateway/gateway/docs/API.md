@@ -40,6 +40,17 @@ control socket is still available. A lost upgrade or subsequent application
 reply cannot prove that the service did not start. No hop retries. See
 [deployment](../../GATEWAY.md#replicated-control-plane).
 
+The holder checks ownership on an established Session at each mutating
+HTTP request header and WebSocket upgrade. After the upgrade it checks
+before forwarding the bytes that complete each client data message.
+Fragmentation and relay buffer sizes do not affect the number of checks.
+HTTP body chunks, read-only GET and HEAD requests, WebSocket control
+frames, responses and bulk services incur no extra route lookups.
+The holder forwards the original bytes. An expired or replaced lease, or
+a failed lookup, stops command delivery on that stream. After 101 there is
+no relocation response or automatic retry. A running Worker can still be
+observed using the original turn operation ID.
+
 ## Environment profiles
 
 Gateway YAML `docker.profiles.<name>.image` or `kubernetes.profiles.<name>.image` optionally maps a stable environment name

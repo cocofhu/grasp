@@ -2,24 +2,56 @@ package link
 
 import (
 	"context"
-
-	"github.com/libp2p/go-yamux/v5"
+	"io"
+	"net"
+	"sync"
 )
 
-// A session can carry many commands long after the service handshake.
-// Check the original registration at the holder on each write to the Runner.
-// Reads and half-closes remain available for work already admitted.
+type sessionConn interface {
+	net.Conn
+	CloseWrite() error
+}
+
+// Only the holder checks session input. Responses and half-closes do not
+// require ownership, and an admitted operation can outlive its observer.
 type sessionStream struct {
-	*yamux.Stream
-	registry            *Registry
-	binding, generation string
+	sessionConn
+	current func() bool
+
+	mu    sync.Mutex
+	input sessionInput
+	err   error
+}
+
+func (r *Registry) guardSession(c sessionConn, binding, generation string) net.Conn {
+	return &sessionStream{sessionConn: c, current: func() bool {
+		// The opening request may have ended. The lease has its own timeout.
+		return r.Generation(context.Background(), binding) == generation
+	}}
 }
 
 func (s *sessionStream) Write(p []byte) (int, error) {
-	// The opening request may have ended. The lease check has its own timeout.
-	if s.registry.Generation(context.Background(), s.binding) != s.generation {
-		// Dispatch has already happened. Never redirect or replay this stream.
-		return 0, ErrOffline
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	written := 0
+	for len(p) > 0 && s.err == nil {
+		n, check, err := s.input.next(p)
+		if err != nil {
+			s.err = err
+			break
+		}
+		if check && !s.current() {
+			// Never redirect or replay an already dispatched stream.
+			s.err = ErrOffline
+			break
+		}
+		sent, err := s.sessionConn.Write(p[:n])
+		written += sent
+		p = p[sent:]
+		s.err = err
+		if sent != n && err == nil {
+			s.err = io.ErrShortWrite
+		}
 	}
-	return s.Stream.Write(p)
+	return written, s.err
 }

@@ -137,9 +137,16 @@ registration URL. Server scaling has no effect on it.
 The Gateway assigns the pool, native instance, allocation credential and
 launch generation. A retained Docker or Kubernetes restart refreshes the
 generation alongside the download grant. Resuming the same live snapshot
-keeps its launch. A disconnected Runner retries the same WSS endpoint.
+keeps its launch.
 Server uses the configured control origin to request a named service with
 an HTTP/1.1 upgrade. Preserve `Upgrade: grasp-service` at private proxies.
+
+A drain or temporary outage ends the registration. The Runner reconnects
+to the same pool URL, which can route it to a different Gateway. The retry
+window starts at 250 ms and doubles up to 15 s. Each wait is randomized
+between half the window and the full window. A connection lasting more than
+one minute resets the window. Only registration is retried. An existing
+chat Worker keeps running while the sandbox stays up.
 
 Kubernetes replicas must agree on the API server
 address, namespace name and namespace UID. Create the sandbox namespace
@@ -501,6 +508,14 @@ local session before writing the request. It never forwards. A mismatch
 before dispatch returns 409 with `Grasp-Result: relocate`. A missing open
 acknowledgement gives an unknown outcome. Neither hop retries the request.
 Operation IDs do not deduplicate business actions on a new submission.
+
+When another replica takes ownership, a new request through the old replica
+can still reach the new holder. An already open Session stream stays bound
+to its original connection. The holder checks ownership before admitting
+another command, even before the next lease renewal. If the check fails,
+the stream cannot deliver that command. Reattach to a running turn on the
+same Worker with its original turn operation ID. A stream open ID identifies
+only the transport request.
 
 ## Network and lifecycle
 

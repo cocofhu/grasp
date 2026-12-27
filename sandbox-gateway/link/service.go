@@ -113,7 +113,7 @@ func (r *Registry) Request(ctx context.Context, binding string, t OpenRequest) (
 	_ = c.SetDeadline(time.Time{})
 	ok = true
 	if t.Service == Session {
-		return &sessionStream{Stream: c, registry: r, binding: binding, generation: t.Connection}, nil
+		return r.guardSession(c, binding, t.Connection), nil
 	}
 	return c, nil
 }

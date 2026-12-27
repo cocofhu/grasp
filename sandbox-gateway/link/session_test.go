@@ -67,6 +67,15 @@ func openMemoryService(t *testing.T, r *Registry, binding string, open OpenReque
 	return stream, peer
 }
 
+func sessionMessage(payload string) string {
+	frame := clientFrame(0x81, len(payload))
+	offset := len(frame) - len(payload)
+	for i := range len(payload) {
+		frame[offset+i] = payload[i] ^ frame[offset-4+i%4]
+	}
+	return string(frame)
+}
+
 func TestSessionHandoff(t *testing.T) {
 	for _, next := range []string{"same-launch", "new-launch"} {
 		t.Run(next, func(t *testing.T) {
@@ -76,7 +85,8 @@ func TestSessionHandoff(t *testing.T) {
 			old, worker := openMemoryService(t, &a, "same-launch", first, func(ctx context.Context) bool {
 				return ctx.Err() == nil && owner == first.Connection
 			})
-			if _, err := io.WriteString(old, "started"); err != nil {
+			started := sessionUpgrade + sessionMessage(`{"op":"chat","opId":"g-started"}`)
+			if _, err := io.WriteString(old, started); err != nil {
 				t.Fatal(err)
 			}
 
@@ -87,14 +97,14 @@ func TestSessionHandoff(t *testing.T) {
 			fresh, successor := openMemoryService(t, &b, next, second, func(ctx context.Context) bool {
 				return ctx.Err() == nil && owner == second.Connection
 			})
-			if n, err := io.WriteString(old, "late"); n != 0 || !errors.Is(err, ErrOffline) {
+			if n, err := io.WriteString(old, sessionMessage(`{"op":"chat","opId":"g-late"}`)); n != 0 || !errors.Is(err, ErrOffline) {
 				t.Errorf("old stream accepted %d bytes after handoff: %v", n, err)
 			}
-			checkSessionBytes(t, old, worker, "started")
-			if _, err := io.WriteString(fresh, "observe"); err != nil {
+			checkSessionBytes(t, old, worker, started)
+			if _, err := io.WriteString(fresh, sessionUpgrade); err != nil {
 				t.Fatal(err)
 			}
-			checkSessionBytes(t, fresh, successor, "observe")
+			checkSessionBytes(t, fresh, successor, sessionUpgrade)
 		})
 	}
 }
@@ -127,13 +137,13 @@ func TestSessionPinsLocalGeneration(t *testing.T) {
 	old, _ := openMemoryService(t, &r, "launch", open, current)
 	open.Connection = rand.Text()
 	fresh, worker := openMemoryService(t, &r, "launch", open, current)
-	if n, err := io.WriteString(old, "late"); n != 0 || !errors.Is(err, ErrOffline) {
+	if n, err := io.WriteString(old, sessionCommand); n != 0 || !errors.Is(err, ErrOffline) {
 		t.Fatalf("old stream used the new registration: %d bytes, %v", n, err)
 	}
-	if _, err := io.WriteString(fresh, "observe"); err != nil {
+	if _, err := io.WriteString(fresh, sessionUpgrade); err != nil {
 		t.Fatal(err)
 	}
-	checkSessionBytes(t, fresh, worker, "observe")
+	checkSessionBytes(t, fresh, worker, sessionUpgrade)
 }
 
 func TestSessionDrainDuringAdmission(t *testing.T) {
@@ -148,7 +158,7 @@ func TestSessionDrainDuringAdmission(t *testing.T) {
 		return true
 	})
 	draining = true
-	if n, err := io.WriteString(stream, "late"); n != 0 || !errors.Is(err, ErrOffline) {
+	if n, err := io.WriteString(stream, sessionCommand); n != 0 || !errors.Is(err, ErrOffline) {
 		t.Fatalf("admitted during drain: %d bytes, %v", n, err)
 	}
 	if r.Install("launch", new(Connection), rand.Text(), func(context.Context) bool { return true }) {
@@ -168,18 +178,40 @@ func TestSessionRelayStopsOnOwnershipLoss(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
 	defer cancel()
 	go Relay(ctx, gateway, stream)
-	if _, err := client.Write([]byte{1}); err != nil {
+	if _, err := io.WriteString(client, sessionUpgrade); err != nil {
 		t.Fatal(err)
 	}
-	var p [1]byte
-	if _, err := io.ReadFull(worker, p[:]); err != nil || p[0] != 1 {
+	p := make([]byte, len(sessionUpgrade))
+	if _, err := io.ReadFull(worker, p); err != nil || string(p) != sessionUpgrade {
 		t.Fatalf("first command: %v %v", p, err)
 	}
 	lost.Store(true)
-	if _, err := client.Write([]byte{2}); err != nil {
+	if _, err := io.WriteString(client, sessionMessage(`{"op":"chat"}`)); err != nil {
 		t.Fatal(err)
 	}
-	if n, err := worker.Read(p[:]); n != 0 || !errors.Is(err, io.EOF) {
+	if n, err := worker.Read(p); n != 0 || !errors.Is(err, io.EOF) {
 		t.Fatalf("expected EOF at the old Runner, got %d bytes: %v", n, err)
+	}
+}
+
+func TestBulkServicesDoNotRecheckWrites(t *testing.T) {
+	for _, target := range []Target{{Service: IDE}, {Service: SSH}, {Service: Browser}, {Service: Desktop}, {Service: Application, Port: 8080}} {
+		var r Registry
+		checks := 0
+		open := OpenRequest{Target: target, Operation: rand.Text(), Connection: rand.Text()}
+		stream, peer := openMemoryService(t, &r, "launch", open, func(context.Context) bool {
+			checks++
+			return true
+		})
+		initial := checks
+		for _, c := range []byte(sessionCommand) {
+			if _, err := stream.Write([]byte{c}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		checkSessionBytes(t, stream, peer, sessionCommand)
+		if checks != initial {
+			t.Fatalf("service %d performed %d extra checks", target.Service, checks-initial)
+		}
 	}
 }

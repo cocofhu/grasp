@@ -34,6 +34,8 @@ keywords: [架构, architecture, 控制面, sandbox-gateway, 沙箱, WSP, ACP, M
 
 Runner 只向本池 Gateway 建立一条出站 WSS。Server 通过本池私有控制端口 8090 请求指定服务流。多副本池的入口按 Redis 归属将开流请求最多转发一次，持有连接的副本在下发前复核代次。Docker Compose 由 Gateway 在 18443 终止 TLS。Kubernetes 示例由本池 Ingress 在 443 终止 TLS，仅将精确路径 `/runner` 转发至 8093，保留 WebSocket Upgrade、鉴权和身份头。
 
+Runner 登记和会话 Worker 的生命周期相互独立。连接交接后，持有者会在旧会话交付下一条命令前复核归属。重连时，仍在运行的 Worker 保留原操作号和任务进度。详见[多副本网关](/help/gateway/#replicas)。
+
 沙箱通过短授权从 Gateway 的 8091 端口下载启动包。Gateway 经 Server 的私有 8092 端口读取已发布的批次。MCP、产物和授权引用使用独立鉴权的平台入口。
 
 ## 资源池与驱动 {#gateways}
