@@ -339,22 +339,7 @@ func (f *lifecycleProvider) serve(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if r.Method == http.MethodGet {
-			switch r.URL.Query().Get("path") {
-			case bootstrapRoot + "/capacity":
-				select {
-				case f.capacitySeen <- struct{}{}:
-				default:
-				}
-				if !f.ready {
-					w.WriteHeader(404)
-					return
-				}
-				_, _ = fmt.Fprint(w, f.capacity)
-			case bootstrapRoot + "/bootstrap.log":
-				_, _ = io.WriteString(w, f.logs)
-			default:
-				w.WriteHeader(404)
-			}
+			f.readBootstrapFile(w, r)
 			return
 		}
 		reader, err := r.MultipartReader()
@@ -405,6 +390,27 @@ func (f *lifecycleProvider) serve(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/connect+json")
 		_, _ = w.Write(processTestFrame(0, `{"event":{"start":{"pid":321}}}`))
 		return
+	}
+}
+
+func (f *lifecycleProvider) readBootstrapFile(w http.ResponseWriter, r *http.Request) {
+	switch r.URL.Query().Get("path") {
+	case bootstrapRoot + "/capacity":
+		select {
+		case f.capacitySeen <- struct{}{}:
+		default:
+		}
+		if !f.ready {
+			w.WriteHeader(404)
+			return
+		}
+		_, _ = fmt.Fprint(w, f.capacity)
+	case bootstrapRoot + "/bootstrap.log":
+		_, _ = io.WriteString(w, f.logs)
+	case runnerFile:
+		_, _ = w.Write(f.files[runnerFile])
+	default:
+		w.WriteHeader(404)
 	}
 }
 

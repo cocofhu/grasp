@@ -83,7 +83,8 @@ func NewPoolClient(id, key, controlURL string, control http.RoundTripper, servic
 // GWSandbox mirrors the gateway's sandboxDTO (see gateway internal/api/handlers.go).
 // Endpoints contains only Server-local listeners allocated by RuntimeServices.
 type GWSandbox struct {
-	WorkloadReleased bool `json:"workloadReleased"`
+	WorkspaceRevision string `json:"workspaceRevision,omitempty"`
+	WorkloadReleased  bool   `json:"workloadReleased"`
 	// RuntimeOffline distinguishes a running provider awaiting its Runtime
 	// from a guest the provider is still creating.
 	RunnerOnline   bool                              `json:"runnerOnline"`
@@ -339,6 +340,7 @@ func (g *GatewayClient) Start(ctx context.Context, id string) error {
 // GWStartOptions refreshes one stopped sandbox's bootstrap inputs without
 // changing its workspace or resource layout.
 type GWStartOptions struct {
+	RuntimeBinding  string            `json:"runtimeBinding,omitempty"`
 	BootstrapScript string            `json:"bootstrapScript"`
 	Bootstrap       *link.Bootstrap   `json:"bootstrap,omitempty"`
 	RestoreEnv      map[string]string `json:"restoreEnv,omitempty"`
@@ -362,6 +364,9 @@ func (g *GatewayClient) LiveStatus(ctx context.Context, id string) (string, erro
 		sb, err := g.Inspect(ctx, id)
 		if err != nil {
 			return "", err
+		}
+		if sb.WorkspaceRevision != "" {
+			return string(sandboxstate.SandboxObservationPending), nil
 		}
 		if sb.Status != sandboxstate.SandboxGatewayRunning {
 			return "", link.ErrOffline
@@ -394,6 +399,10 @@ func (g *GatewayClient) Logs(ctx context.Context, id string, tail int) (string, 
 // endpoint, or the timeout/context elapses. An "error" status is returned as an
 // error carrying the gateway's message.
 func (g *GatewayClient) WaitRunning(ctx context.Context, id string, timeout time.Duration) (*GWSandbox, error) {
+	return g.waitRunning(ctx, id, timeout, false)
+}
+
+func (g *GatewayClient) waitRunning(ctx context.Context, id string, timeout time.Duration, restore bool) (*GWSandbox, error) {
 	deadline := time.Now().Add(timeout)
 	var last *GWSandbox
 	for {
@@ -401,6 +410,8 @@ func (g *GatewayClient) WaitRunning(ctx context.Context, id string, timeout time
 		if err == nil {
 			last = sb
 			switch {
+			case restore && sb.WorkspaceRevision != "":
+				return sb, nil
 			case sb.Status == sandboxstate.SandboxGatewayRunning && sb.Endpoint("session") != "":
 				return sb, nil
 			case sb.Status == sandboxstate.SandboxGatewayError:

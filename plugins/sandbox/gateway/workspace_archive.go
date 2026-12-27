@@ -3,6 +3,7 @@ package gateway
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
 	"crypto/sha256"
 	_ "embed"
 	"encoding/hex"
@@ -107,7 +108,7 @@ func (s *Sandbox) RestoreWorkspace(ctx context.Context, pointID string, archive 
 
 // RestoreWorkspaceChecked checks ownership again after each blocking step.
 // In particular, unpacking a large archive cannot authorize a late publish.
-func (s *Sandbox) RestoreWorkspaceChecked(ctx context.Context, pointID string, archive io.Reader, check func(context.Context) error) error {
+func (s *Sandbox) RestoreWorkspaceChecked(ctx context.Context, pointID string, archive io.Reader, check func(context.Context) error) (err error) {
 	workspace := s.WorkspaceDir
 	if strings.TrimSpace(workspace) == "" {
 		return errors.New("sandbox workspace is unavailable")
@@ -115,51 +116,67 @@ func (s *Sandbox) RestoreWorkspaceChecked(ctx context.Context, pointID string, a
 	if !path.IsAbs(workspace) || path.Clean(workspace) == "/" {
 		return errors.New("refusing to replace an unsafe workspace root")
 	}
-	mkdir, err := newSafeCmd("mkdir", "-p", workspace)
-	if err != nil {
-		return err
-	}
-	c := s.creds()
-	// A Runner may register before sshd has
-	// loaded the injected key. Never retry a partially consumed archive.
-	if err := c.waitReady(ctx, 90*time.Second); err != nil {
-		return err
-	}
-	if err := check(ctx); err != nil {
-		return err
-	}
-	if _, err := c.run(ctx, time.Minute, mkdir); err != nil {
+	if err := validateShellArg(workspace); err != nil {
 		return err
 	}
 	if pointID == "" {
 		return errors.New("missing recovery point identity")
 	}
+	c := s.creds()
+	// A Runner may register before sshd has loaded the injected key.
+	// Never retry a partially consumed archive.
+	if err := c.waitReady(ctx, 90*time.Second); err != nil {
+		return err
+	}
 	digest := sha256.Sum256([]byte(pointID))
 	key := hex.EncodeToString(digest[:])
-	step := func(phase string) (string, error) {
-		if err := check(ctx); err != nil {
-			return "", err
-		}
-		command, err := newSafeCmd("python3", "-I", "-", phase, workspace, key)
+	// An attempt names one extraction, even across retries by the same
+	// writer. It carries no SSH credentials.
+	attempt := rand.Text()
+	previous := "empty"
+	step := func(ctx context.Context, phase string) (string, error) {
+		cmd, err := newSafeCmd("python3", "-I", "-", phase, workspace, key, attempt, previous)
 		if err != nil {
 			return "", err
 		}
-		result, err := c.runInput(ctx, workspaceRestoreTimeout, command, strings.NewReader(restoreWorkspaceScript))
+		out, err := c.runInput(ctx, workspaceRestoreTimeout, cmd, strings.NewReader(restoreWorkspaceScript))
 		if err != nil {
-			if cause := lastLine(string(result)); cause != "" {
+			if cause := lastLine(string(out)); cause != "" {
 				return "", errors.New("restore workspace: " + cause)
 			}
 			return "", err
 		}
-		return strings.TrimSpace(string(result)), nil
+		return strings.TrimSpace(string(out)), nil
 	}
-	state, err := step("prepare")
+	if err := check(ctx); err != nil {
+		return err
+	}
+	observed, err := step(ctx, "mkdir")
+	if err != nil {
+		return err
+	}
+	if observed != "" {
+		previous = observed
+	}
+	if err := check(ctx); err != nil {
+		return err
+	}
+	defer func() {
+		if err != nil {
+			// A lost reply may mean publication already started. The guest
+			// can discard only our own, still uncommitted extraction.
+			cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+			defer cancel()
+			_, _ = step(cleanup, "discard")
+		}
+	}()
+	state, err := step(ctx, "prepare")
 	const installed = "installed"
 	if err != nil || state == installed {
 		return err
 	}
-	stage := path.Join(workspace, ".grasp-restore-"+key)
-	cmd, err := newSafeCmd("tar", "-C", stage, "-xzf", "-")
+	stage := path.Join(workspace, ".grasp-restore-"+key+"-"+attempt)
+	cmd, err := newSafeCmd("python3", "-I", path.Join(stage, "unpack.py"), "-xzf", "-")
 	if err != nil {
 		return err
 	}
@@ -173,7 +190,10 @@ func (s *Sandbox) RestoreWorkspaceChecked(ctx context.Context, pointID string, a
 		}
 		return err
 	}
-	_, err = step("publish")
+	if err := check(ctx); err != nil {
+		return err
+	}
+	_, err = step(ctx, "publish")
 	return err
 }
 
