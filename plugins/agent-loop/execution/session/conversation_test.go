@@ -113,7 +113,11 @@ func newConversationFixtureWithHost(t *testing.T, acpPort, maxConversation int) 
 
 func newConversationFixtureWithManager(t *testing.T, acpPort, maxConversation int, makeManager func(*sandboxtest.FakeGateway) *gateway.Manager) (*Service, *SandboxService, *sandboxtest.FakeGateway, *gorm.DB, *mcp.Host) {
 	t.Helper()
-	db := newTestDB(t)
+	return conversationFixtureOnDB(t, newTestDB(t), acpPort, maxConversation, makeManager)
+}
+
+func conversationFixtureOnDB(t *testing.T, db *gorm.DB, acpPort, maxConversation int, makeManager func(*sandboxtest.FakeGateway) *gateway.Manager) (*Service, *SandboxService, *sandboxtest.FakeGateway, *gorm.DB, *mcp.Host) {
+	t.Helper()
 	if err := db.Create(&modelconfigtest.Configuration{ID: "sandbox-fixture", Name: "Fixture", Backend: "cursor", State: "active", Binding: modelrouting.Binding{Kind: "platform", CredentialID: "k", ModelID: "fixture-model"}}).Error; err != nil {
 		t.Fatal(err)
 	}

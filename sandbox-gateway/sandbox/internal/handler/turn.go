@@ -25,6 +25,15 @@ func Turn(chats *service.ChatManager, generation string) gin.HandlerFunc {
 			c.Status(http.StatusBadRequest)
 			return
 		}
+		cursor := c.Query("after")
+		if c.Request.URL.Path == link.TurnStartPath && cursor == "" {
+			cursor = "0"
+		}
+		after, err := strconv.Atoi(cursor)
+		if err != nil || after < 0 || (c.Request.URL.Path == link.TurnStartPath && after != 0) {
+			c.Status(http.StatusBadRequest)
+			return
+		}
 		b, ok := chats.Get(chat)
 		if !ok || generation != c.GetHeader("X-Grasp-Generation") {
 			c.Status(http.StatusConflict)
@@ -36,7 +45,7 @@ func Turn(chats *service.ChatManager, generation string) gin.HandlerFunc {
 		}
 		defer func() { _ = conn.Close() }()
 		intent := service.Operation{OpID: op, Epoch: epoch}
-		receipt := link.TurnReceipt{Op: link.TurnAccepted, OpID: op, Epoch: epoch, Generation: generation, ChatID: chat}
+		receipt := link.TurnReceipt{Op: link.TurnAccepted, OpID: op, Epoch: epoch, Generation: generation, ChatID: chat, After: after}
 		if c.Request.URL.Path == link.TurnStartPath {
 			if !startTurn(b, conn, intent) {
 				return

@@ -45,7 +45,7 @@ func recoverySocket(t *testing.T) int {
 		defer func() { _ = conn.Close() }()
 		var events []map[string]any
 		for _, id := range []string{gateway.TurnOperation("other"), gateway.TurnOperation("known")} {
-			events = append(events, map[string]any{"op": "event", "opId": id, "data": map[string]string{"type": "prompt_begin"}}, map[string]any{"op": "event", "opId": id, "data": map[string]string{"type": "prompt_done", "stopReason": "end_turn"}})
+			events = append(events, map[string]any{"op": "event", "turnSeq": 1, "opId": id, "data": map[string]string{"type": "prompt_begin"}}, map[string]any{"op": "event", "turnSeq": 2, "opId": id, "data": map[string]string{"type": "prompt_done", "stopReason": "end_turn"}})
 		}
 		if err = conn.WriteJSON(sandboxtest.TurnSnapshot(r, events)); err != nil {
 			t.Error(err)

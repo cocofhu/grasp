@@ -51,7 +51,7 @@ func usageBridge(t *testing.T, at time.Time) int {
 			return
 		}
 		defer func() { _ = conn.Close() }()
-		if err := conn.WriteJSON(sandboxtest.TurnSnapshot(r, []any{map[string]any{"op": "event", "opId": id, "data": done}})); err != nil {
+		if err := conn.WriteJSON(sandboxtest.TurnSnapshot(r, []any{map[string]any{"op": "event", "turnSeq": 1, "opId": id, "data": done}})); err != nil {
 			t.Error(err)
 			return
 		}

@@ -155,7 +155,7 @@ func TestFirstDispatchReattachesAfterUnconfirmedCancellation(t *testing.T) {
 				_ = c.WriteJSON(sandboxtest.TurnSnapshot(r, nil))
 				prompts.Add(1)
 				op.Store(msg["opId"])
-				_ = c.WriteJSON(map[string]any{"op": "event", "opId": msg["opId"], "data": map[string]any{"type": "prompt_begin"}})
+				_ = c.WriteJSON(map[string]any{"op": "event", "turnSeq": 1, "opId": msg["opId"], "data": map[string]any{"type": "prompt_begin"}})
 				running.Add(1)
 			case "cancel":
 				cancels.Add(1)
@@ -164,7 +164,7 @@ func TestFirstDispatchReattachesAfterUnconfirmedCancellation(t *testing.T) {
 					return
 				}
 				running.Store(0)
-				_ = c.WriteJSON(map[string]any{"op": "event", "opId": op.Load(), "data": map[string]any{"type": "prompt_done", "stopReason": "cancelled"}})
+				_ = c.WriteJSON(map[string]any{"op": "event", "turnSeq": 2, "opId": op.Load(), "data": map[string]any{"type": "prompt_done", "stopReason": "cancelled"}})
 			}
 		}
 	}))
@@ -320,7 +320,7 @@ func TestReattachRetainsQuestionsAndForms(t *testing.T) {
 			conversationChunk(id, "agent_message_chunk", "choose"),
 			map[string]any{"op": "event", "opId": id, "data": map[string]any{"type": "prompt_done", "stopReason": "end_turn"}},
 		}
-		_ = conn.WriteJSON(sandboxtest.TurnSnapshot(r, events))
+		_ = conn.WriteJSON(sandboxtest.TurnSnapshot(r, sandboxtest.TurnEvents(events...)))
 		_, _, _ = conn.ReadMessage()
 	}))
 	defer bridge.Close()

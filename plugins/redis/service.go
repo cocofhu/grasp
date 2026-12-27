@@ -1,5 +1,4 @@
-// Package redis accelerates peer notification without participating in
-// persistence, authorization or execution ownership.
+// Package redis provides peer notifications and temporary turn deltas.
 package redis
 
 import (

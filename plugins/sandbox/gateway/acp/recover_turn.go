@@ -103,8 +103,21 @@ func (c *ACPClient) followTurn(ctx context.Context, opID string, observer bool, 
 		return nil, err
 	}
 	result := &ChatResult{OpID: opID}
-	if c.replayTurn(snapshot.Events, result, onEvent) {
+	order := &orderedTurn{turnStream: streamFor(ctx)}
+	if err := order.restore(c, result); err != nil {
+		return nil, err
+	}
+	if result.doneSeen {
 		return c.finishTurn(result)
+	}
+	for _, raw := range snapshot.Events {
+		done, err := order.accept(c, result, decodeFrame(raw), raw, onEvent)
+		if err != nil {
+			return nil, err
+		}
+		if done {
+			return c.finishTurn(result)
+		}
 	}
 	if !snapshot.active(opID) {
 		return nil, ErrResumePending
@@ -112,31 +125,14 @@ func (c *ACPClient) followTurn(ctx context.Context, opID string, observer bool, 
 	// Publish the cancellation target only after the snapshot confirms it.
 	defer c.trackOperation(opID, e.epoch)()
 	if ctx.Value(cancelOnResumeKey{}) == true {
-		if !c.CancelTurnAndWait(opID, cancelAckWait) {
+		if !order.cancel(c, result, onEvent) {
 			return nil, ErrResumePending
 		}
 		return result, context.Canceled
 	}
-	result, err = c.readTurn(ctx, result, c.agentIdle(), onEvent)
+	result, err = c.readTurn(ctx, result, c.agentIdle(), onEvent, order)
 	if c.BridgeState().Desynced || errors.Is(err, ErrConnClosed) || ctx.Err() == nil && result != nil && result.Interrupted && result.StopReason == ACPStopUnset {
 		return nil, ErrResumePending
 	}
 	return result, err
-}
-
-// Replay only frames owned by this operation, exactly as live readers receive them.
-func (c *ACPClient) replayTurn(events []json.RawMessage, result *ChatResult, onEvent func(json.RawMessage)) bool {
-	for _, raw := range events {
-		f := decodeFrame(raw)
-		if f.Op != bridgeOpEvent || f.OpID != result.OpID {
-			continue
-		}
-		if onEvent != nil {
-			onEvent(raw)
-		}
-		if c.applyFrame(f, result) {
-			return true
-		}
-	}
-	return false
 }

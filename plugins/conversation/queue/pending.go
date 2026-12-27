@@ -38,6 +38,7 @@ type PendingTurn struct {
 type PendingStore struct {
 	capacity  *turnqueueschema.ChatCapacity
 	wake      Wakeups
+	deltas    DeltaStore
 	owner     atomic.Pointer[executionToken]
 	edits     *editRouter
 	expected  []PendingTurn
@@ -68,7 +69,7 @@ func (p *PendingStore) Fenced() *PendingStore {
 }
 
 func (p *PendingStore) writer() *PendingStore {
-	return &PendingStore{db: p.db, edits: p.edits, wake: p.wake, capacity: p.capacity, onDiscard: p.onDiscard, onJoined: p.onJoined}
+	return &PendingStore{db: p.db, edits: p.edits, wake: p.wake, deltas: p.deltas, capacity: p.capacity, onDiscard: p.onDiscard, onJoined: p.onJoined}
 }
 
 func (p *PendingStore) Expect(items []PendingTurn) {

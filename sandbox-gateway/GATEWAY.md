@@ -522,6 +522,13 @@ operation. Only the bound Worker can acknowledge admission. Recovery opens
 an observation stream with that operation and the original Worker generation.
 It carries no prompt. A replacement Worker cannot settle its predecessor's turn.
 
+The signed observe URL includes `after=N`, the last contiguous position
+confirmed by the Server for that operation. The Worker echoes it and sends
+only the suffix. The same one-based `turnSeq` identifies an event in both the
+receipt and the live stream, including tool events and `prompt_done`.
+Gateway forwards the stream unchanged. Server stores temporary output using
+`GRASP_REDIS_URL` independently of Gateway route ownership.
+
 When another replica takes ownership, a new request through the old replica
 can still reach the new holder. Open Session and Turn streams stay bound
 to their original connection. The holder checks ownership at the WebSocket

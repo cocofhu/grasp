@@ -76,7 +76,7 @@ func checkHandoffReconnect(t *testing.T, partial bool) {
 			conversationChunk(id, "agent_message_chunk", "ished"),
 			map[string]any{"op": "event", "opId": id, "data": map[string]any{"type": "prompt_done", "stopReason": "end_turn"}},
 		}
-		if err := conn.WriteJSON(sandboxtest.TurnSnapshot(r, events)); err != nil {
+		if err := conn.WriteJSON(sandboxtest.TurnSnapshot(r, sandboxtest.TurnEvents(events...))); err != nil {
 			t.Error(err)
 		}
 		if _, raw, err := conn.ReadMessage(); err == nil {
