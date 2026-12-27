@@ -80,7 +80,7 @@ The sandbox runtime image is pulled when the first sandbox is created, or ahead 
 
 ## Handoff
 
-A conversation you start manually opens blank. Agents have two independent MCP grants. `workspace_create` prepares a workspace. `agent_handoff` starts the receiving Agent with a short, explicit task description. Creating a workspace during a handoff requires both grants. Open the notification to view the conversation or stop the task. The source conversation stays available without waiting. Transcripts, terminal output, attachments and results are never forwarded automatically.
+A conversation you start manually opens blank. The optional `list_handoff_targets` grant lets an agent find other eligible chats you own in the project by title and session ID. Two separate grants control creation. `workspace_create` prepares a workspace. `agent_handoff` starts the receiving Agent with a short, explicit task description. Creating a workspace during a handoff requires both grants. Open the notification to view the conversation or stop the task. The source conversation stays available without waiting. Transcripts, terminal output, attachments and results are never forwarded automatically.
 
 ## Features
 

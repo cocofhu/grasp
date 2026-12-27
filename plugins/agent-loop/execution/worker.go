@@ -28,6 +28,11 @@ type Turn struct {
 	CheckAdmission func(context.Context) error `json:"-"`
 	// The inline delivery attempt ends with the activation that admitted it.
 	AdmissionClaim string `json:"-"`
+	// Preserve the caller's scope through restarts and forwarded admissions.
+	Embedded bool `json:",omitempty"`
+	// An embedded steer must wait for its own turn if the active worker
+	// was granted project discovery, even after controller takeover.
+	HandoffDiscovery bool `json:",omitempty"`
 	// InlineSteer identifies the original admission and delivery attempt.
 	InlineSteer bool `json:",omitempty"`
 	// Another controller admitted this request while this one was preparing.
@@ -198,6 +203,10 @@ func NewQueue(id string, pending *turnqueue.PendingStore, hooks QueueHooks) (*tu
 			sid, running := hooks.SteerTarget()
 			// A turn still preparing has not reached the agent yet.
 			if !running {
+				return turnqueue.SteerDeferred
+			}
+			// A drawer prompt cannot borrow an owner's active turn grant.
+			if q.Embedded && active.HandoffDiscovery {
 				return turnqueue.SteerDeferred
 			}
 			if hooks.Steer == nil || !q.joinsRunningTurn() {

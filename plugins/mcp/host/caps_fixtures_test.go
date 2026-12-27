@@ -95,6 +95,9 @@ func installTestTools(store toolregistry.ArtifactStore, files toolregistry.Artif
 		return saved.err
 	}
 	inputs.Projects.WorkspaceCreate = func(context.Context, toolapi.Invocation) (string, bool) { return grantsapi.ToolWorkspaceCreate, false }
+	inputs.AgentLoop.ListHandoffTargets = func(context.Context, toolapi.Invocation) (string, bool) {
+		return grantsapi.ToolListHandoffTargets, false
+	}
 	inputs.AgentLoop.AgentHandoff = func(context.Context, toolapi.Invocation) (string, bool) { return grantsapi.ToolAgentHandoff, false }
 	if refs != nil {
 		toolregtest.SetReferences(&inputs, refs)
