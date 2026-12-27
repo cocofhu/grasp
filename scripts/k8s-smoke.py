@@ -34,6 +34,21 @@ def docker(*args, **kwargs):
     return run(*DOCKER, *args, **kwargs)
 
 
+def build_guest(args):
+    # startup-check lacks the SSH policy of the toolchains stage. Match it
+    # only in this disposable image and check the effective settings.
+    context = ROOT / "sandbox-gateway/sandbox"
+    recipe = (context / "Dockerfile").read_text() + r"""
+FROM bootstrap AS pool-check
+RUN mkdir -p /run/sshd && \
+    sed -i 's/#PermitRootLogin prohibit-password/PermitRootLogin yes/' /etc/ssh/sshd_config && \
+    sed -i 's@session\s*required\s*pam_loginuid.so@session optional pam_loginuid.so@g' /etc/pam.d/sshd && \
+    sshd -T | grep -qx 'permitrootlogin yes' && sshd -T | grep -qx 'passwordauthentication yes'
+"""
+    docker(*args, "--target", "pool-check", "--build-arg", "BASE_IMAGE=ubuntu:22.04", "--build-arg",
+           "BOOTSTRAP_BASE=startup-check", "-f", "-", context, data=recipe)
+
+
 def build(stack, work, tag, sandbox):
     revision = run("git", "rev-parse", "HEAD")
     require(not run("git", "status", "--porcelain", "--", "cmd", "plugins", "kernel", "sandbox-gateway",
@@ -53,8 +68,7 @@ def build(stack, work, tag, sandbox):
         args = ("build", "--label", "org.opencontainers.image.revision=" + revision, "--label", "grasp.test.run=" + tag,
                 "--provenance=false", "-t", image)
         if product == "universal-sandbox":
-            docker(*args, "--target", "bootstrap", "--build-arg", "BASE_IMAGE=ubuntu:22.04", "--build-arg",
-                   "BOOTSTRAP_BASE=startup-check", "sandbox-gateway/sandbox")
+            build_guest(args)
         else:
             program = ('COPY gateway /gateway\nENTRYPOINT ["/gateway"]' if product == "sandbox-gateway" else
                        'WORKDIR /app\nCOPY grasp /app/grasp-server\nCOPY sandbox-runtime.tgz /app/sandbox-runtime/\n'
