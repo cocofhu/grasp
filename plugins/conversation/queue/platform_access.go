@@ -47,12 +47,21 @@ type PlatformTurn struct {
 
 type PlatformLookup func(context.Context, string, string, string) (PlatformBinding, error)
 type PlatformAccess struct {
-	db     database.Handle
-	lookup PlatformLookup
+	connection func(context.Context) (*gorm.DB, string)
+	lookup     PlatformLookup
 }
 
 func NewPlatformAccess(db *gorm.DB, lookup PlatformLookup) *PlatformAccess {
-	return &PlatformAccess{db: database.NewHandle(db), lookup: lookup}
+	pool := database.NewHandle(db)
+	// Always derive the installation from the same scoped connection that
+	// will read the execution, including within a caller's transaction.
+	return &PlatformAccess{lookup: lookup, connection: func(ctx context.Context) (*gorm.DB, string) {
+		tx := pool.For(ctx)
+		if tx == nil || tx.Error != nil {
+			return nil, ""
+		}
+		return tx.WithContext(ctx), database.TenantID(tx)
+	}}
 }
 
 // RunnerToken keeps the bearer out of JSON, diagnostics and operation records.
@@ -94,13 +103,13 @@ func (a *PlatformAccess) resolve(ctx context.Context, t PlatformTurn) (PlatformB
 	if a == nil || a.lookup == nil || ctx.Err() != nil || t.SessionID == "" || t.TurnID == "" || t.WorkerGeneration == "" {
 		return empty, ErrPlatformAccess
 	}
-	db := a.db.For(ctx)
-	if db == nil || db.Error != nil {
+	db, installation := a.connection(ctx)
+	if db == nil {
 		return empty, ErrPlatformAccess
 	}
 	b, err := a.lookup(ctx, t.SessionID, t.TurnID, t.WorkerGeneration)
 	target, subject := b.Target, b.Subject
-	if err != nil || !validTarget(target) || target.TenantID != database.TenantID(db) || target.SessionID != t.SessionID ||
+	if err != nil || !validTarget(target) || target.TenantID != installation || target.SessionID != t.SessionID ||
 		target.TurnID != t.TurnID || target.WorkerGeneration != t.WorkerGeneration || subject.UserID == "" || subject.ProjectID == "" || subject.SandboxID == 0 || subject.AgentName == "" {
 		return empty, ErrPlatformAccess
 	}
@@ -116,13 +125,13 @@ func (a *PlatformAccess) BindCall(ctx context.Context, id, bearer string) (conte
 	if a == nil || a.lookup == nil || id == "" || bearer == "" || ctx.Err() != nil {
 		return ctx, nil, ErrPlatformAccess
 	}
-	db := a.db.For(ctx)
-	if db == nil || db.Error != nil {
+	db, _ := a.connection(ctx)
+	if db == nil {
 		return ctx, nil, ErrPlatformAccess
 	}
 	var old turnqueueschema.ChatExecution
 	digest := sha256.Sum256([]byte(bearer))
-	if execution(db.WithContext(ctx), id).Take(&old).Error != nil || old.PlatformBinding == nil ||
+	if execution(db, id).Take(&old).Error != nil || old.PlatformBinding == nil ||
 		subtle.ConstantTimeCompare(digest[:], old.PlatformDigest) != 1 {
 		return ctx, nil, ErrPlatformAccess
 	}
@@ -209,7 +218,10 @@ func (a *PlatformAccess) lock(ctx context.Context, t PlatformTurn, visit func(*g
 		}
 		return visit(tx, &row, now)
 	}
-	db := a.db.For(ctx).WithContext(ctx)
+	db, _ := a.connection(ctx)
+	if db == nil {
+		return ErrPlatformAccess
+	}
 	if database.InTransaction(ctx) {
 		return check(db)
 	}
