@@ -83,7 +83,10 @@ func (r *runtime) serve(ctx context.Context, ln net.Listener) {
 		}
 		tasks.Go(func() {
 			defer func() { _ = c.Close() }()
-			_ = link.ServeService(c, func(t link.Target) (func(net.Conn), func(), error) { return r.open(ctx, t) })
+			_ = link.ServeService(c, func(t link.OpenRequest) (func(net.Conn), func(), error) {
+				log.Debug().Str("operation", t.Operation).Str("connection", t.Connection).Msg("Runner received service request")
+				return r.open(ctx, t.Target)
+			})
 		})
 	}
 }

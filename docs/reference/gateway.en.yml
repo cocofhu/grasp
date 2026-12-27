@@ -9,6 +9,8 @@ common:
   SBGW_BOOTSTRAP_SOURCE: "Private HTTP(S) origin of the Server reader, without a path. May balance across replicas."
   SBGW_CONTROL_ADDR: "Required private HTTP control listener for the pool. Docker requires one loopback listener per database."
   SBGW_REDIS_URL: "Redis URL for Runner connection ownership on every driver. All replicas in a pool use the same address. Kubernetes and E2B also coordinate lifecycle operations and background tasks here."
+  SBGW_REPLICA_ID: "Unique Gateway name within a Kubernetes or E2B pool. Use 1–63 ASCII letters, digits, underscores, or hyphens. Leave unset for a single replica. Docker rejects this setting."
+  SBGW_REPLICA_ORIGINS: "Give every replica the same complete list of private HTTPS origins, including its own, e.g. `a=https://gw-a.internal,b=https://gw-b.internal`. Each origin must reach only the named replica's control listener and use a certificate trusted by the system. Leave unset for a single replica. Docker rejects this setting."
   SBGW_STATE_KEY: "Base64 encoding of a 32-byte random key. All replicas in a pool must use the same key."
   auth.apiKeys: "One strong credential for this pool. Use the same secret on Server and Gateway."
   SBGW_POOL_ID: "Stable pool ID configured on Grasp Server."

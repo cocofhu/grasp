@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -86,7 +87,7 @@ type resourceDTO struct {
 }
 
 // toDTO renders a Sandbox with an allocation binding.
-func (h *Handler) toDTO(sb *models.Sandbox) (sandboxDTO, error) {
+func (h *Handler) toDTO(ctx context.Context, sb *models.Sandbox) (sandboxDTO, error) {
 	metadata, err := service.SavedMetadata(sb)
 	if err != nil {
 		return sandboxDTO{}, err
@@ -94,7 +95,7 @@ func (h *Handler) toDTO(sb *models.Sandbox) (sandboxDTO, error) {
 	dto := sandboxDTO{
 		WorkloadReleased: sb.WorkloadReleased,
 		RuntimeBinding:   metadata.RuntimeBinding,
-		RunnerOnline:     sb.Status == models.StatusRunning && !sb.WorkloadReleased && h.svc.RunnerOnline(metadata.RuntimeBinding),
+		RunnerOnline:     sb.Status == models.StatusRunning && !sb.WorkloadReleased && h.svc.RunnerOnline(ctx, sb.ID, metadata.RuntimeBinding),
 		ID:               sb.ID,
 		Name:             sb.Name,
 		Status:           sb.Status,
@@ -116,7 +117,7 @@ func (h *Handler) toDTO(sb *models.Sandbox) (sandboxDTO, error) {
 }
 
 func (h *Handler) writeSandbox(c *gin.Context, status int, sb *models.Sandbox) {
-	dto, err := h.toDTO(sb)
+	dto, err := h.toDTO(c.Request.Context(), sb)
 	if err != nil {
 		h.notFoundOr500(c, err)
 		return
@@ -244,7 +245,7 @@ func (h *Handler) List(c *gin.Context) {
 	}
 	out := make([]sandboxDTO, 0, len(items))
 	for i := range items {
-		dto, err := h.toDTO(&items[i])
+		dto, err := h.toDTO(c.Request.Context(), &items[i])
 		if err != nil {
 			h.notFoundOr500(c, err)
 			return

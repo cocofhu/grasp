@@ -18,6 +18,7 @@ import (
 	clientfake "k8s.io/client-go/kubernetes/fake"
 
 	"github.com/cocofhu/grasp/link"
+	"github.com/cocofhu/grasp/link/linktest"
 )
 
 // EnvFrom is read once per container. Readiness can change without a new Pod.
@@ -188,18 +189,18 @@ func echoLaunch(t *testing.T, s *SandboxService, a link.Agent, origin string) {
 				return
 			}
 			defer func() { _ = c.Close() }()
-			_ = link.ServeService(c, func(link.Target) (func(net.Conn), func(), error) {
+			_ = link.ServeService(c, func(link.OpenRequest) (func(net.Conn), func(), error) {
 				return func(c net.Conn) { _, _ = io.Copy(c, c) }, nil, nil
 			})
 		}, nil)
 	}()
-	for !s.RunnerOnline(a.Binding()) {
+	for !s.RunnerOnline(t.Context(), a.Instance, a.Binding()) {
 		if ctx.Err() != nil {
 			t.Fatal("registration timeout")
 		}
 		time.Sleep(time.Millisecond)
 	}
-	c, err := s.runners.Request(ctx, a.Binding(), link.Target{Service: link.Session})
+	c, err := linktest.Request(ctx, &s.runners, a.Binding(), link.Target{Service: link.Session})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -219,7 +220,7 @@ func echoLaunch(t *testing.T, s *SandboxService, a link.Agent, origin string) {
 		t.Fatal("Runner did not finish")
 	}
 	deadline := time.Now().Add(3 * time.Second)
-	for s.RunnerOnline(a.Binding()) {
+	for s.RunnerOnline(t.Context(), a.Instance, a.Binding()) {
 		if time.Now().After(deadline) {
 			t.Fatal("disconnection timeout")
 		}

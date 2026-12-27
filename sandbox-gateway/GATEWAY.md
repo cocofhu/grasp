@@ -44,7 +44,7 @@ Run `bash sandbox-gateway/scripts/test-pool-bootstrap.sh` with `TEST_POSTGRES_DS
 Every Gateway requires `SBGW_CONTROL_ADDR` for its private HTTP listener.
 Set each pool's `control_url` to an HTTP(S) origin reachable from Server.
 Changing this origin leaves the pool ID and Runtime identity unchanged.
-Restrict access to Server. For HTTPS, terminate TLS at the Gateway service.
+Restrict access to Server and trusted peer Gateways. For HTTPS, terminate TLS at the Gateway service.
 The certificate must match the URL hostname. Set `ca_file` to a PEM bundle
 to replace system roots for that pool only. This trust configuration is
 independent of Runner registration trust.
@@ -55,7 +55,7 @@ can still bind their own ports inside the sandbox.
 
 ## Coordinating Server and Gateway upgrades
 
-Roll out the Gateway replicas first, then update Server. An older replica
+Build Server, Gateway and the Runner bundle together for a fresh installation. An older replica
 can still accept a delayed request after another replica closes the same
 reservation. Keep all pools configured until outstanding requests settle.
 After a lost create response, Server queries all pools concurrently. It
@@ -79,13 +79,28 @@ and TCP disabled. Only the Gateway mounts its Unix socket at
 private Redis URL explicitly.
 Separate Docker daemons cannot confirm deletion of each other's containers.
 
-Use one Gateway per pool for project traffic. Lifecycle operations can use
-shared storage, but a service stream must reach the replica holding the
-Runner session. Registration ownership and forwarding between replicas are
-outside this release. Set `control_url: http://gateway:8090` on Server,
+For Kubernetes and E2B, Server and Runner can reach any replica in the pool.
+Leave both replica settings unset on a single Gateway. For multiple replicas,
+give each process a unique name and every replica the same complete list.
+For example, configure the first Gateway with
+
+```sh
+SBGW_REPLICA_ID=a
+SBGW_REPLICA_ORIGINS=a=https://gw-a.internal,b=https://gw-b.internal
+```
+
+Use `SBGW_REPLICA_ID=b` on the second Gateway. Each private HTTPS origin must
+reach exactly its named replica's HTTP control listener through a trusted TLS
+terminator. Use certificates trusted by the Gateway system roots. Preserve
+HTTP/1.1 Upgrade, the pool authorization and the Grasp headers. Disable retries
+on stream requests. Keep the peer endpoints private and separate from the
+pool load balancer. The Gateway never follows redirects or uses a peer
+address supplied in Redis or a request.
+
+Set `control_url: http://gateway:8090` on Server,
 `SBGW_CONTROL_ADDR=:8090` on Gateway, and a stable `SBGW_POOL_ID`.
 Server calls the lifecycle API with the pool bearer key. A lost response to a mutation does not trigger a
-blind replay. Allow access only from trusted Server pods. Use an encrypted
+blind replay. Allow private control access only from trusted Server and pool Gateway pods. Use an encrypted
 cluster network or service mesh across trust boundaries. Configure HTTP
 readiness at `/readyz` and liveness at `/healthz` on the control port.
 Forward the JSON response from `/healthz` unchanged. Server reads its
@@ -470,17 +485,22 @@ fails readiness and new stream admission. The existing pool credential,
 allocation and launch checks still apply before accepting a connection.
 
 A successful registration replaces the record for that installation, pool and
-instance. It contains the pool, instance, launch binding, random Gateway owner ID
+instance. It contains the pool, instance, launch binding, Gateway process ID
 and a fresh connection ID. Reconnecting within a launch keeps the binding.
 Each owner renews its 30-second lease every 10 seconds. Both renewal and
 release compare the complete record atomically. Only a new registration
 can create an expired route. No credentials or execution results are stored
 in the route.
 
-A Gateway admits new streams only for its own current connection. Other
-replicas report that Runner offline locally and decline the stream with
-HTTP 503. Keep registration and project traffic on the same Gateway.
-There is no inter-replica forwarding.
+Every configured replica can report `runnerOnline` in list and detail responses.
+A remote lease may still appear online until expiry after a crash. Each open
+checks the current allocation again. The Gateway either dispatches locally or
+forwards once to the recorded holder with the original operation ID, process
+ID and expected connection. The holder checks the launch, lease and exact
+local session before writing the request. It never forwards. A mismatch
+before dispatch returns 409 with `Grasp-Result: relocate`. A missing open
+acknowledgement gives an unknown outcome. Neither hop retries the request.
+Operation IDs do not deduplicate business actions on a new submission.
 
 ## Network and lifecycle
 

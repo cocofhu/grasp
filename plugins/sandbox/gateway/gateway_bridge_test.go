@@ -59,7 +59,7 @@ func transportFixture(t *testing.T, driver string, targets map[int]string) (*Gat
 				}
 				go func() {
 					defer func() { _ = c.Close() }()
-					_ = link.ServeService(c, func(t link.Target) (func(net.Conn), func(), error) {
+					_ = link.ServeService(c, func(t link.OpenRequest) (func(net.Conn), func(), error) {
 						port := map[link.Service]int{link.Session: 8765, link.SSH: 22, link.IDE: 8744, link.Desktop: 6080, link.Browser: 9222, link.Application: int(t.Port)}[t.Service]
 						conn, err := net.DialTimeout("tcp", targets[port], time.Second)
 						if err != nil {

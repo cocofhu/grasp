@@ -172,3 +172,14 @@ func TestDirectHealthPreservesDriverDiscovery(t *testing.T) {
 		}
 	}
 }
+
+func TestDockerRejectsReplicas(t *testing.T) {
+	for _, key := range []string{"SBGW_REPLICA_ORIGINS", "SBGW_REPLICA_ID"} {
+		t.Run(key, func(t *testing.T) {
+			t.Setenv(key, "unexpected")
+			if validateControlListener("docker", "127.0.0.1:8090", "redis://unused.invalid", "") == nil {
+				t.Fatal("Docker accepted a replica setting")
+			}
+		})
+	}
+}

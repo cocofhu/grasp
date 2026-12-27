@@ -115,10 +115,10 @@ func checkDeclined(t *testing.T, svc *service.SandboxService, r *http.Request) {
 	}
 }
 
-func waitRunner(t *testing.T, svc *service.SandboxService, binding string, online bool) {
+func waitRunner(t *testing.T, svc *service.SandboxService, a link.Agent, online bool) {
 	t.Helper()
 	until := time.Now().Add(5 * time.Second)
-	for svc.RunnerOnline(binding) != online {
+	for svc.RunnerOnline(t.Context(), a.Instance, a.Binding()) != online {
 		if time.Now().After(until) {
 			t.Fatalf("Runner online did not become %v", online)
 		}
@@ -136,7 +136,7 @@ func serveSession(_ context.Context, l net.Listener) {
 		if err != nil {
 			return
 		}
-		_ = link.ServeService(c, func(target link.Target) (func(net.Conn), func(), error) {
+		_ = link.ServeService(c, func(target link.OpenRequest) (func(net.Conn), func(), error) {
 			if target.Service != link.Session {
 				return nil, nil, link.ErrService
 			}
@@ -156,7 +156,7 @@ func TestRunnerStreamRequiresCurrentLaunch(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
 	go func() { _ = a.Run(ctx, "wss"+register.URL[5:]+link.RegistrationPath, serveSession, nil) }()
-	waitRunner(t, svc, a.Binding(), true)
+	waitRunner(t, svc, a, true)
 	path := control.URL + "/api/v1/sandboxes/" + a.Instance + link.StreamSuffix
 	dial := func(key, binding string, target link.Target) (net.Conn, error) {
 		return link.DialService(ctx, control.Client().Transport.(*http.Transport), path, key, binding, target)
@@ -189,7 +189,7 @@ func TestRunnerStreamRequiresCurrentLaunch(t *testing.T) {
 	if err := svc.Stop(ctx, a.Instance, 1); err != nil {
 		t.Fatal(err)
 	}
-	waitRunner(t, svc, a.Binding(), false)
+	waitRunner(t, svc, a, false)
 	if c, err := dial(testPoolKey, a.Binding(), session); err == nil {
 		_ = c.Close()
 		t.Fatal("stopped stream")

@@ -70,7 +70,7 @@ func TestServiceHandshake(t *testing.T) {
 			if err != nil {
 				return
 			}
-			_ = ServeService(c, func(target Target) (func(net.Conn), func(), error) {
+			_ = ServeService(c, func(target OpenRequest) (func(net.Conn), func(), error) {
 				if target.Service != IDE {
 					return nil, nil, ErrService
 				}
@@ -88,11 +88,11 @@ func TestServiceHandshake(t *testing.T) {
 	}{
 		{"guest", Target{}, ErrService}, {"other", Target{Service: IDE}, ErrOffline}, {"guest", Target{Service: SSH}, ErrService},
 	} {
-		if _, err := r.Request(ctx, tt.who, tt.target); !errors.Is(err, tt.want) {
+		if _, err := r.Request(ctx, tt.who, OpenRequest{tt.target, rand.Text(), r.Generation(ctx, "guest")}); !errors.Is(err, tt.want) {
 			t.Fatal(err)
 		}
 	}
-	c, err := r.Request(ctx, "guest", Target{Service: IDE})
+	c, err := r.Request(ctx, "guest", OpenRequest{Target{Service: IDE}, rand.Text(), r.Generation(ctx, "guest")})
 	if err != nil {
 		t.Fatal(err)
 	}

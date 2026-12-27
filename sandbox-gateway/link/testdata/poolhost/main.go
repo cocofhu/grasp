@@ -65,7 +65,7 @@ func serve(ln net.Listener, r *link.Registry, binding string, target link.Target
 		go func() {
 			defer conn.Close()
 			ctx := context.Background()
-			service, err := r.Request(ctx, binding, target)
+			service, err := linktest.Request(ctx, r, binding, target)
 			if err != nil {
 				return
 			}

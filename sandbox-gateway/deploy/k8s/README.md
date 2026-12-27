@@ -166,7 +166,7 @@ curl --fail --silent https://grasp.example.com/api/health
 
 若集群存在默认拒绝的 NetworkPolicy，按这张表在源和目标命名空间补齐入站/出站规则，并确认 CNI 真正支持所用策略。节点容器运行时还需拉取镜像仓库。示例没有附加一套会覆盖集群现有边界的通用放行策略。
 
-沙箱 Pod 须能解析并访问 `pool.example.com`。将登记流量与 Server 的控制请求路由到同一个 Gateway 副本。
+沙箱 Pod 须能解析并访问 `pool.example.com`。示例使用一个 Gateway。扩容时为每个副本配置独立的 `SBGW_REPLICA_ID` 和同一份 `SBGW_REPLICA_ORIGINS`。每个内部 HTTPS 地址只指向指定副本的控制端口，保留 HTTP/1.1 Upgrade 并关闭请求重试。详见[副本配置](../../GATEWAY.md#replicated-control-plane)。
 
 登录 Grasp 后配置工作区模型和 Git 凭据，通过 UI 创建测试会话。当前镜像只有环境和 bootstrap，由 Gateway 注入 `GRASP_RUNTIME_URL` 与短期下载凭据；不能仅凭手工 `AGENT_PROVIDER` create 请求验收。检查沙箱 PVC `Bound`、Pod `Running`，然后实测终端、文件、Agent/MCP 往返、IDE WebSocket、注册应用预览与 noVNC。
 

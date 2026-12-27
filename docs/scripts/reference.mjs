@@ -13,6 +13,7 @@ const gateway = [
 const englishDefaults = new Map([
   ["空", "Unset"],
   ["Kubernetes 及 E2B 必填", "Required for Kubernetes and E2B"],
+  ["多副本必填", "Required for multiple replicas"],
   ["见各后端示例", "See the backend example"],
   ["必填，无默认", "Required, no default"],
   ["必填", "Required"],

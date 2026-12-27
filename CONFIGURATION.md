@@ -69,7 +69,7 @@ docker:
 
 使用同一提交构建 Server、Gateway、运行时包和等级 5 的沙箱镜像。每个池配置独立的数据库、存储目录和至少 32 字节的随机密钥。Server 的 `api_key_env` 和 Gateway 的 `SBGW_API_KEYS` 使用同一池密钥。Docker 示例使用 `SBGW_CONTROL_ADDR=127.0.0.1:8090` 和 `SBGW_POOL_ID=local`。
 
-沙箱内 Runner 仅向本池 `SBGW_RUNNER_URL` 建立一条出站 WSS。Gateway 核对池、实例、分配和启动代次。Server 从控制接口取得 `runnerOnline` 和 `runtimeBinding`，通过同一池的 HTTP/1.1 升级请求访问各服务。当前项目流量使用单副本 Gateway。启动包短授权、注册凭据、池密钥及平台工具授权各自独立。
+沙箱内 Runner 仅向本池 `SBGW_RUNNER_URL` 建立一条出站 WSS。Gateway 核对池、实例、分配和启动代次。Server 从控制接口取得 `runnerOnline` 和 `runtimeBinding`，通过同一池的 HTTP/1.1 升级请求访问各服务。Kubernetes 和 E2B 的任一已配置副本均可接入项目流量。入口按 Redis 归属最多转发一次。启动包短授权、注册凭据、池密钥及平台工具授权各自独立。
 
 本机 Docker 用 `./start.sh dev` 自动生成证书。Gateway 可直接终止 TLS，或在受保护的后端监听并由入口代理转发 `/runner` 的 WebSocket 升级。私钥仅存放在 TLS 终止端。
 
@@ -207,6 +207,8 @@ GitHub 设备码登录（`github.oauth_client_id`，默认空）、Codex 登录�
 | — | `SBGW_BOOTSTRAP_SOURCE` | 必填 | Gateway 可达的 Server 内部 HTTP(S) 源地址，不含路径，可经负载均衡切换副本 |
 | — | `SBGW_CONTROL_ADDR` | 必填 | Gateway 内部 HTTP 监听地址。Docker 只支持单副本和回环 IP，如 `127.0.0.1:8090` |
 | — | `SBGW_REDIS_URL` | 必填 | 全部驱动在 Redis 中登记 Runner 连接归属。同池副本共用地址。Kubernetes 与 E2B 还用它协调生命周期和定期任务 |
+| — | `SBGW_REPLICA_ID` | 多副本必填 | 本机唯一副本名，使用 1–63 位字母、数字、下划线或连字符。Docker 禁用 |
+| — | `SBGW_REPLICA_ORIGINS` | 多副本必填 | 同池完整映射，如 `a=https://gw-a.internal,b=https://gw-b.internal`。每个私有 HTTPS 源直达指定副本的控制入口，证书由系统信任。Docker 禁用 |
 | — | `SBGW_STATE_KEY` | Kubernetes 及 E2B 必填 | 32 字节随机密钥的 Base64，同池副本须相同 |
 | `auth.apiKeys` | `SBGW_API_KEYS` | 必填 | 每个 Gateway 只配置一个独立密钥 |
 | — | `SBGW_POOL_ID` | 必填 | Server 上登记的资源池 ID |

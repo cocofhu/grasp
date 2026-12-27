@@ -56,7 +56,7 @@ func TestIsolatedPoolRegistration(t *testing.T) {
 		case <-time.After(10 * time.Second):
 			t.Fatal("missing registration")
 		}
-		waitRunner(t, svc, a.Binding(), true)
+		waitRunner(t, svc, a, true)
 		checkRunnerRefusals(t, svc, a)
 		exerciseServers(t, control.URL, a.Instance, false)
 		checkRunnerSockets(t, dir, port)
@@ -66,7 +66,7 @@ func TestIsolatedPoolRegistration(t *testing.T) {
 		t.Logf("pool upgrades=%d active_wss=1 tcp_listen=0 unix_api=1", round)
 		if round == 1 {
 			_ = conn.Close()
-			waitRunner(t, svc, a.Binding(), false)
+			waitRunner(t, svc, a, false)
 			exerciseServers(t, control.URL, a.Instance, true)
 			close(resume)
 		}
@@ -165,4 +165,31 @@ func checkRunnerSockets(t *testing.T, dir string, port int) {
 	if err != nil || active != 1 || len(private) != 1 {
 		t.Fatal("guest sockets", active, private, err)
 	}
+}
+
+// Exercise the real Server and daemon without giving the Runner network
+// access to either control listener or to the second replica.
+func TestIsolatedReplicaForward(t *testing.T) {
+	if os.Getenv("TEST_RUNNER_BINARY") == "" {
+		t.Skip("run test-runner-registration.sh")
+	}
+	p := newRunnerPool(t)
+	reg := httptest.NewTLSServer(http.HandlerFunc(p.a.svc.RegisterRunner))
+	t.Cleanup(reg.Close)
+	port := reg.Listener.Addr().(*net.TCPAddr).Port
+	allowPoolOnly(t, port)
+	dir := startDaemon(t, p.agent, reg)
+	waitRunner(t, p.a.svc, p.agent, true)
+	for _, node := range []*replica{p.a, p.b} {
+		// The Server uses private loopback HTTP. Peer upgrades use HTTPS.
+		control := httptest.NewServer(node.Config.Handler)
+		t.Cleanup(control.Close)
+		exerciseServers(t, control.URL, p.agent.Instance, false)
+		checkRunnerSockets(t, dir, port)
+	}
+	direct, forwarded := len(p.a.requests)-len(p.b.requests), len(p.b.requests)
+	if direct == 0 || forwarded == 0 || int(p.b.dials.Load()) != forwarded || p.a.dials.Load() != 0 {
+		t.Fatal("unexpected routing", direct, forwarded, p.a.dials.Load(), p.b.dials.Load())
+	}
+	t.Logf("direct=%d forwarded=%d holder_dials=0 active_wss=1", direct, forwarded)
 }

@@ -23,7 +23,9 @@ Use one shared Kubernetes namespace or E2B provider per replicated pool. Docker 
 
 Set `SBGW_REDIS_URL` on all Gateways. Local Docker Compose supplies Redis over a private Unix socket. A reconnect keeps the launch binding and gets a fresh connection ID. The current Gateway renews its 30-second lease every 10 seconds. Old connections cannot renew or release a replacement. After expiry a new registration can restore the route. Readiness and new stream admission fail if Redis is unavailable.
 
-Run one Gateway per pool for project traffic. Set `SBGW_CONTROL_ADDR=:8090` and `control_url: http://gateway:8090`. Only this replica can serve its registered Runners.
+Set `SBGW_CONTROL_ADDR=:8090` and `control_url: http://gateway:8090`. For Kubernetes and E2B replicas, assign a unique `SBGW_REPLICA_ID` such as `a` or `b` and set the same `SBGW_REPLICA_ORIGINS=a=https://gw-a.internal,b=https://gw-b.internal` on each Gateway. Route each private HTTPS origin directly to its named control listener with a system-trusted certificate. Preserve HTTP/1.1 Upgrade and disable retries. Leave both settings unset for a single replica.
+
+Any configured replica can report Runner availability and accept stream requests. The ingress can forward once. The holder checks the pool, instance, launch binding and connection before dispatch. A stale connection requires relocation. A lost acknowledgement leaves the outcome unknown and triggers no replay.
 
 Set the same dedicated PostgreSQL database, Redis URL and state key on all replicas of a pool using `SBGW_DB_DSN`, `SBGW_REDIS_URL` and `SBGW_STATE_KEY`. Generate a key once per pool with `openssl rand -base64 32` and back it up separately. Even a single Kubernetes or E2B replica requires all three settings.
 

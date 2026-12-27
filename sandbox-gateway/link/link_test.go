@@ -2,6 +2,7 @@ package link
 
 import (
 	"context"
+	"crypto/rand"
 	"encoding/base64"
 	"encoding/pem"
 	"errors"
@@ -62,7 +63,7 @@ func echo(ctx context.Context, l net.Listener) {
 }
 
 func tryRoundTrip(ctx context.Context, r *Registry, key string) error {
-	c, err := r.Open(ctx, key)
+	c, err := r.open(ctx, key, r.Generation(ctx, key))
 	if err != nil {
 		return err
 	}
@@ -99,7 +100,7 @@ func servePeer(r *Registry, w http.ResponseWriter, req *http.Request, key string
 		return
 	}
 	defer c.Close()
-	if r.Install(key, c, current) {
+	if r.Install(key, c, rand.Text(), current) {
 		defer r.Remove(key, c)
 		<-c.Done()
 	}
@@ -131,7 +132,7 @@ func TestSinglePoolReconnect(t *testing.T) {
 		t.Fatal(err)
 	}
 	retired.Store(true)
-	if _, err := first.Open(ctx, "pool"); !errors.Is(err, ErrOffline) || first.Connected("pool") {
+	if _, err := first.open(ctx, "pool", first.Generation(ctx, "pool")); !errors.Is(err, ErrOffline) || first.Connected("pool") {
 		t.Fatal("lost ownership while the transport is still open", err)
 	}
 	first.Disconnect("pool")
@@ -143,7 +144,7 @@ func TestSinglePoolReconnect(t *testing.T) {
 	if err = tryRoundTrip(ctx, first, "pool"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err = first.Open(ctx, "unknown"); !errors.Is(err, ErrOffline) {
+	if _, err = first.open(ctx, "unknown", rand.Text()); !errors.Is(err, ErrOffline) {
 		t.Fatal(err)
 	}
 	cancel()
@@ -156,7 +157,7 @@ func TestSinglePoolReconnect(t *testing.T) {
 		t.Fatal("shutdown hung")
 	}
 	until(t, func() bool { return !first.Connected("pool") })
-	if _, err = first.Open(ctx, "pool"); !errors.Is(err, context.Canceled) {
+	if _, err = first.open(ctx, "pool", first.Generation(ctx, "pool")); !errors.Is(err, context.Canceled) {
 		t.Fatal(err)
 	}
 }

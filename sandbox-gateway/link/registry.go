@@ -21,9 +21,10 @@ type Registry struct {
 // Connection is one negotiated Runner transport. Its launch may have other
 // connections, each with a different ownership check.
 type Connection struct {
-	socket  *websocket.Conn
-	peer    *yamux.Session
-	current func(context.Context) bool
+	socket     *websocket.Conn
+	peer       *yamux.Session
+	current    func(context.Context) bool
+	generation string
 }
 
 func (s *Connection) Close() {
@@ -51,7 +52,14 @@ func (r *Registry) active(ctx context.Context, key string) *Connection {
 }
 
 func (r *Registry) Connected(key string) bool {
-	return r.active(context.Background(), key) != nil
+	return r.Generation(context.Background(), key) != ""
+}
+
+func (r *Registry) Generation(ctx context.Context, key string) string {
+	if s := r.active(ctx, key); s != nil {
+		return s.generation
+	}
+	return ""
 }
 
 // Accept negotiates the authenticated machine transport before the caller
@@ -77,8 +85,8 @@ func Accept(w http.ResponseWriter, req *http.Request) *Connection {
 
 // Install publishes a new session after the caller has acquired ownership.
 // Do not hold the registry mutex across network operations.
-func (r *Registry) Install(key string, s *Connection, current func(context.Context) bool) bool {
-	if key == "" || s == nil || current == nil {
+func (r *Registry) Install(key string, s *Connection, generation string, current func(context.Context) bool) bool {
+	if key == "" || s == nil || !validID(generation) || current == nil {
 		return false
 	}
 	r.mu.Lock()
@@ -91,6 +99,7 @@ func (r *Registry) Install(key string, s *Connection, current func(context.Conte
 	}
 	old := r.slots[key]
 	s.current = current
+	s.generation = generation
 	r.slots[key] = s
 	r.mu.Unlock()
 	if old != nil {
@@ -107,16 +116,29 @@ func (r *Registry) Remove(key string, s *Connection) {
 	}
 }
 
-// Open never falls back to a saved address or another allocation.
-func (r *Registry) Open(ctx context.Context, key string) (net.Conn, error) {
+// Pin the selected connection across the potentially blocking stream open.
+// Opening a yamux stream alone does not dispatch a service to the Runner.
+func (r *Registry) open(ctx context.Context, key, generation string) (net.Conn, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
 	s := r.active(ctx, key)
 	if s == nil {
+		// Publication of a Redis lease precedes local installation.
 		return nil, ErrOffline
 	}
-	return s.peer.Open(ctx)
+	if s.generation != generation {
+		return nil, ErrRelocate
+	}
+	c, err := s.peer.Open(ctx)
+	if err != nil {
+		return nil, ErrRelocate
+	}
+	if r.active(ctx, key) != s {
+		_ = c.Close()
+		return nil, ErrRelocate
+	}
+	return c, nil
 }
 
 func (r *Registry) Disconnect(key string) {
