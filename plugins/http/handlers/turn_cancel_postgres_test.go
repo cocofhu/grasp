@@ -21,6 +21,7 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/cocofhu/grasp/internal/databasetest"
+	"github.com/cocofhu/grasp/internal/plugintest"
 	conversationopsapi "github.com/cocofhu/grasp/plugins/agent-loop/execution/api"
 	sessionapp "github.com/cocofhu/grasp/plugins/agent-loop/execution/session"
 	turnqueue "github.com/cocofhu/grasp/plugins/conversation/queue"
@@ -30,6 +31,7 @@ import (
 	"github.com/cocofhu/grasp/plugins/http/handlers"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway/sandboxtest"
 	"github.com/cocofhu/grasp/plugins/storage/blob"
+	"github.com/cocofhu/grasp/plugins/storage/database"
 	"github.com/cocofhu/grasp/plugins/usage/api/tokens"
 )
 
@@ -62,10 +64,12 @@ func newStopFixture(t *testing.T) *stopFixture {
 	db := openChatDB(t, dsn, root)
 	seedChat(t, db)
 	f := &stopFixture{t: t, db: db, chat: &countedChat{RestoreChat: sandboxtest.NewRestoreChat(true)}}
-	// Exercise two independent SQL pools without a shared notifier.
-	// The action review regression also covers Redis between controllers.
-	f.owner = chatReplica(t, db, f.chat, nil)
-	f.peer = chatReplica(t, openChatDB(t, dsn, root), f.chat, nil)
+	replica := func(pool *gorm.DB) *sessionapp.Service {
+		cache := plugintest.OpenQueueRedis(t, databasetest.RedisURL(), database.TenantID(pool))
+		return chatReplica(t, pool, f.chat, cache)
+	}
+	f.owner = replica(db)
+	f.peer = replica(openChatDB(t, dsn, root))
 	for i, svc := range []*sessionapp.Service{f.owner, f.peer} {
 		h := handlers.Handlers{Conversation: svc}
 		router := gin.New()

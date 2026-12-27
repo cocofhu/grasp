@@ -99,7 +99,9 @@ func chatReplica(t *testing.T, db *gorm.DB, chat sessiontest.Chatter, wake turnq
 		BridgeReady: func(context.Context, *gateway.Sandbox) error { return nil },
 	}, ledgertest.Writer(db))
 	stores := sessiontest.Stores(db, nil)
-	stores.Queues = stores.Queues.WithWakeups(wake)
+	// Admission fault injection only implements Wakeups. Redis also stores turn deltas.
+	deltas, _ := wake.(turnqueue.DeltaStore)
+	stores.Queues = stores.Queues.WithWakeups(wake).WithDeltas(deltas)
 	svc := sessionapp.Open(stores, sb, agents, sessiontest.Backend{Chat: chat})
 	t.Cleanup(svc.StopQueueEdits)
 	return svc

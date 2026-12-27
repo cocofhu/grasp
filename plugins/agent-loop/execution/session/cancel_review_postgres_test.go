@@ -97,7 +97,8 @@ func checkStopAfterReview(t *testing.T, stopB bool) {
 	r.refresh(t, r.peer)
 	late := conversationopsapi.CancelInput{TurnID: r.a, ControlID: uuid.NewString()}
 	result, err := r.owner.Cancel(t.Context(), r.key, "alice", late)
-	if err != nil || result.State != conversationapi.TurnFailed {
+	want := conversationopsapi.CancelResult{CancelInput: late, OK: true, State: conversationapi.TurnFailed}
+	if err != nil || result != want {
 		t.Fatal(result, err)
 	}
 	r.refresh(t, r.peer)
@@ -108,10 +109,13 @@ func checkStopAfterReview(t *testing.T, stopB bool) {
 	if op := <-w.started; op != gateway.TurnOperation(r.b) {
 		t.Fatal("unexpected first operation", op)
 	}
+	if id := actionEnqueue(t, r.peer, r.key, "A"); id != r.a {
+		t.Fatal("lost original turn receipt", id)
+	}
 	for _, input := range []conversationopsapi.CancelInput{late, {TurnID: r.a, ControlID: uuid.NewString()}} {
 		for _, s := range []*Service{r.owner, r.peer} {
 			ack, err := s.Cancel(t.Context(), r.key, "alice", input)
-			if err != nil || ack.CancelInput != input || ack.State != result.State {
+			if err != nil || !ack.OK || ack.CancelInput != input || ack.State != result.State {
 				t.Fatal(ack, err)
 			}
 		}
