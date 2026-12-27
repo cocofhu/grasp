@@ -807,7 +807,7 @@ const featurePlugins = getFeatures()
                 </div>
               </div>
               <div
-                v-if="turn.streaming"
+                v-if="turn.streaming && link === 'open'"
                 class="chat-meta grasp-status-host conversation-agent-activity flex items-center"
                 data-testid="conversation-agent-activity"
                 role="status"

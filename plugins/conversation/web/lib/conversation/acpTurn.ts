@@ -13,8 +13,10 @@ export type ConversationTurn = ChatMessageMetadata & AcpReply & {
   finalized?: boolean
   /** Agent turn: bumped each time a batch of replayed frames is applied. */
   replayBatches?: number
-  /** A new execution of the same turn replays its output from the start. */
+  /** The lease holder may change without restarting the worker operation. */
   executionEpoch?: number
+  /** Last contiguous worker event actually folded into this reply. */
+  turnSeq?: number
   images?: ClarifyImage[]
   annotations?: ReactAnnotation[]
   /** User turn: contexts explicitly picked with @. */
