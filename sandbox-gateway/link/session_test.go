@@ -1,0 +1,185 @@
+package link
+
+import (
+	"context"
+	"crypto/rand"
+	"errors"
+	"io"
+	"net"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/libp2p/go-yamux/v5"
+)
+
+// Use the actual stream handshake on an in-memory Runner transport. The
+// caller controls ownership independently of either end of the transport.
+func openMemoryService(t *testing.T, r *Registry, binding string, open OpenRequest, current func(context.Context) bool) (net.Conn, net.Conn) {
+	t.Helper()
+	left, right := net.Pipe()
+	holder, err := yamux.Client(left, config(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = holder.Close() })
+	runner, err := yamux.Server(right, config(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = runner.Close() })
+	conn := &Connection{peer: holder, closeSocket: left.Close}
+	if !r.Install(binding, conn, open.Connection, current) {
+		t.Fatal("registration declined")
+	}
+	t.Cleanup(func() { r.Remove(binding, conn) })
+
+	accepted := make(chan net.Conn, 1)
+	go func() {
+		defer close(accepted)
+		c, err := runner.Accept()
+		if err != nil {
+			return
+		}
+		err = ServeService(c, func(got OpenRequest) (func(net.Conn), func(), error) {
+			if got != open {
+				return nil, nil, ErrService
+			}
+			return func(c net.Conn) { accepted <- c }, nil, nil
+		})
+		if err != nil {
+			_ = c.Close()
+		}
+	}()
+	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
+	defer cancel()
+	stream, err := r.Request(ctx, binding, open)
+	if err != nil {
+		t.Fatal(err)
+	}
+	peer, ok := <-accepted
+	if !ok {
+		t.Fatal("Runner did not accept the expected service and operation")
+	}
+	deadline := time.Now().Add(3 * time.Second)
+	_ = stream.SetDeadline(deadline)
+	_ = peer.SetDeadline(deadline)
+	return stream, peer
+}
+
+func TestSessionHandoff(t *testing.T) {
+	for _, next := range []string{"same-launch", "new-launch"} {
+		t.Run(next, func(t *testing.T) {
+			var a, b Registry
+			first := OpenRequest{Target: Target{Service: Session}, Operation: rand.Text(), Connection: rand.Text()}
+			owner := first.Connection
+			old, worker := openMemoryService(t, &a, "same-launch", first, func(ctx context.Context) bool {
+				return ctx.Err() == nil && owner == first.Connection
+			})
+			if _, err := io.WriteString(old, "started"); err != nil {
+				t.Fatal(err)
+			}
+
+			// B takes the lease while A and its established stream are still live.
+			second := first
+			second.Connection = rand.Text()
+			owner = second.Connection
+			fresh, successor := openMemoryService(t, &b, next, second, func(ctx context.Context) bool {
+				return ctx.Err() == nil && owner == second.Connection
+			})
+			if n, err := io.WriteString(old, "late"); n != 0 || !errors.Is(err, ErrOffline) {
+				t.Errorf("old stream accepted %d bytes after handoff: %v", n, err)
+			}
+			checkSessionBytes(t, old, worker, "started")
+			if _, err := io.WriteString(fresh, "observe"); err != nil {
+				t.Fatal(err)
+			}
+			checkSessionBytes(t, fresh, successor, "observe")
+		})
+	}
+}
+
+func checkSessionBytes(t *testing.T, stream, peer net.Conn, want string) {
+	t.Helper()
+	writer, ok := stream.(interface{ CloseWrite() error })
+	if !ok {
+		t.Fatal("session lost half-close support")
+	}
+	if err := writer.CloseWrite(); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := io.ReadAll(peer); err != nil || string(got) != want {
+		t.Fatalf("received %q, want %q: %v", got, want, err)
+	}
+	if _, err := peer.Write([]byte{1}); err != nil {
+		t.Fatal(err)
+	}
+	var reply [1]byte
+	if _, err := io.ReadFull(stream, reply[:]); err != nil || reply[0] != 1 {
+		t.Fatalf("in-flight reply lost: %v", err)
+	}
+}
+
+func TestSessionPinsLocalGeneration(t *testing.T) {
+	var r Registry
+	current := func(context.Context) bool { return true }
+	open := OpenRequest{Target: Target{Service: Session}, Operation: rand.Text(), Connection: rand.Text()}
+	old, _ := openMemoryService(t, &r, "launch", open, current)
+	open.Connection = rand.Text()
+	fresh, worker := openMemoryService(t, &r, "launch", open, current)
+	if n, err := io.WriteString(old, "late"); n != 0 || !errors.Is(err, ErrOffline) {
+		t.Fatalf("old stream used the new registration: %d bytes, %v", n, err)
+	}
+	if _, err := io.WriteString(fresh, "observe"); err != nil {
+		t.Fatal(err)
+	}
+	checkSessionBytes(t, fresh, worker, "observe")
+}
+
+func TestSessionDrainDuringAdmission(t *testing.T) {
+	var r Registry
+	var draining bool
+	open := OpenRequest{Target: Target{Service: Session}, Operation: rand.Text(), Connection: rand.Text()}
+	stream, _ := openMemoryService(t, &r, "launch", open, func(context.Context) bool {
+		// Drain can race the outstanding lookup even when the lease still matches.
+		if draining {
+			r.Close()
+		}
+		return true
+	})
+	draining = true
+	if n, err := io.WriteString(stream, "late"); n != 0 || !errors.Is(err, ErrOffline) {
+		t.Fatalf("admitted during drain: %d bytes, %v", n, err)
+	}
+	if r.Install("launch", new(Connection), rand.Text(), func(context.Context) bool { return true }) {
+		t.Fatal("accepted a registration after drain")
+	}
+}
+
+func TestSessionRelayStopsOnOwnershipLoss(t *testing.T) {
+	var r Registry
+	var lost atomic.Bool
+	open := OpenRequest{Target: Target{Service: Session}, Operation: rand.Text(), Connection: rand.Text()}
+	stream, worker := openMemoryService(t, &r, "launch", open, func(context.Context) bool {
+		return !lost.Load()
+	})
+	client, gateway := net.Pipe()
+	defer func() { _ = client.Close() }()
+	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
+	defer cancel()
+	go Relay(ctx, gateway, stream)
+	if _, err := client.Write([]byte{1}); err != nil {
+		t.Fatal(err)
+	}
+	var p [1]byte
+	if _, err := io.ReadFull(worker, p[:]); err != nil || p[0] != 1 {
+		t.Fatalf("first command: %v %v", p, err)
+	}
+	lost.Store(true)
+	if _, err := client.Write([]byte{2}); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := worker.Read(p[:]); n != 0 || !errors.Is(err, io.EOF) {
+		t.Fatalf("expected EOF at the old Runner, got %d bytes: %v", n, err)
+	}
+}
