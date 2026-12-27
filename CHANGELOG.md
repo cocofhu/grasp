@@ -4,7 +4,7 @@ All notable public-release changes are documented here.
 
 ## Unreleased
 
-- 全新 Kubernetes 池的部署示例改用两个 Gateway 副本。Runner 从集群内通过 WSS 登记，副本经独立 HTTPS 地址转发。安装时请准备池内证书和共享状态密钥，使用同一提交构建的镜像与运行包。
+- 助手用 `register_artifact` 统一登记当前聊天工作区的文本、图片和其他文件。重试同一操作可取回原版本，超限或中断不会生成产物卡片。请同步更新 Runtime 和工具授权，改用文件路径与操作号。
 
 - Runner 通过独立的受限 HTTP(S) 入口调用本会话历史、产物与授权引用。Server 默认在 8094 监听，部署时通过 `GRASP_MCP_LISTEN` 和 `GRASP_MCP_ADVERTISE` 配置。沙箱无需访问网页和管理 API。
 
@@ -13,6 +13,8 @@ All notable public-release changes are documented here.
 - 关闭所有聊天页面后，Server 仍会保存最终回答并向原 Worker 确认。确认丢失或副本切换时，系统按原轮次核对，回答和用量只登记一次，工具不会重跑。
 
 - 聊天输出中途更换 Gateway 时，可从原 Worker 已确认的位置继续接收，保留连续相同的文字和工具事件。多个 Server 共享同一个 `GRASP_REDIS_URL` 后，可以接管进行中的输出。恢复订阅不会再次提交提示词或执行工具。
+
+- 全新 Kubernetes 池的部署示例改用两个 Gateway 副本。Runner 从集群内通过 WSS 登记，副本经独立 HTTPS 地址转发。安装时请准备池内证书和共享状态密钥，使用同一提交构建的镜像与运行包。
 
 - 路径和独立子域名的应用预览按当前对话登记的端口访问所属资源池。Runner 重连后刷新页面会重新连接，资源路径、查询参数和 WebSocket 升级照常保留。启用取点时，隔离的路径页可直接查看选中元素的路径。
 

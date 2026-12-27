@@ -3,7 +3,9 @@ package handlers_test
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -18,6 +20,10 @@ import (
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/attachments"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
+	"github.com/cocofhu/grasp/plugins/http/handlers"
+	mcp "github.com/cocofhu/grasp/plugins/mcp/host"
+	"github.com/cocofhu/grasp/plugins/mcp/host/mcptest"
+	"github.com/cocofhu/grasp/plugins/mcp/toolregtest"
 	"github.com/cocofhu/grasp/plugins/sandbox/records/api/sandboxstate"
 	sandboxschema "github.com/cocofhu/grasp/plugins/sandbox/records/schema"
 	"github.com/cocofhu/grasp/plugins/storage/filestore"
@@ -56,7 +62,7 @@ func TestArtifactFileMCPDeliveryAndHTTPRange(t *testing.T) {
 	var inputs plugintest.NodeInputs
 	inputs.UseProject(files)
 	h := newHarnessWithInputs(t, inputs)
-	caps := &grants.AgentCapabilities{Tools: []string{"send_file", "send_artifact", "upload_file_artifact"}}
+	caps := &grants.AgentCapabilities{Tools: []string{"send_file", "send_artifact", "register_artifact"}}
 	if err := h.agents.Save(agentapi.Agent{Name: "files", AcpBackend: clicatalog.BackendCursor, Capabilities: caps}); err != nil {
 		t.Fatal(err)
 	}
@@ -68,8 +74,7 @@ func TestArtifactFileMCPDeliveryAndHTTPRange(t *testing.T) {
 		ProjectID: project, SpaceID: "root", Status: sessionstate.Running, SandboxID: sb.ID})
 	files.turn = attachments.Turn{SessionID: "conversation-files", TurnID: "user-1", SandboxID: sb.ID}
 	h.host.SetActiveSession("conversation-files", caps)
-	upload := map[string]any{"path": "output/report.pdf", "name": "报告.pdf"}
-	imported, failure, status := h.callFileTool(t, "upload_file_artifact", upload, token)
+	imported, failure, status := h.registerFile(t, "conversation-files", token, "报告.pdf", files.body)
 	if status != http.StatusOK || failure != "" || imported.Revision != 1 || imported.ArtifactID == "" || imported.Caption != "" {
 		t.Fatalf("upload=%+v error=%q status=%d", imported, failure, status)
 	}
@@ -106,7 +111,7 @@ func TestArtifactFileMCPDeliveryAndHTTPRange(t *testing.T) {
 	if _, failure, status = h.callFileTool(t, "send_artifact", map[string]any{"artifact_id": "missing"}, token); status != http.StatusOK || failure != "artifact not found or not readable in current scope" {
 		t.Fatalf("unknown artifact: %d %q", status, failure)
 	}
-	for _, tool := range []string{"upload_file_artifact", "send_file"} {
+	for _, tool := range []string{"send_file"} {
 		_, failure, status := h.callFileTool(t, tool, map[string]any{"path": "missing.pdf"}, token)
 		if status != http.StatusOK || failure != tool+" failed: "+os.ErrNotExist.Error() {
 			t.Errorf("missing file (%s): %d %q", tool, status, failure)
@@ -129,6 +134,34 @@ func (h *harness) callFileTool(t *testing.T, tool string, args map[string]any, c
 	r.Header.Set("Content-Type", "application/json")
 	w := httptest.NewRecorder()
 	h.r.ServeHTTP(w, r)
+	return fileResult(t, w)
+}
+
+func (h *harness) registerFile(t *testing.T, session, token, name string, data []byte) (attachments.ArtifactAttachment, string, int) {
+	t.Helper()
+	host := mcp.NewTransport()
+	defer host.Stop()
+	tools := host.ToolInputs()
+	toolregtest.SetArtifacts(&tools, h.artifacts, h.features.Artifacts.Delivery)
+	if err := host.InstallTools(tools); err != nil {
+		t.Fatal(err)
+	}
+	if err := host.BindPlatform(func(ctx context.Context, id, bearer string) (context.Context, *grants.AgentCapabilities, error) {
+		if !h.host.AuthorizeSession(id, bearer) {
+			return ctx, nil, mcp.ErrUnauthorized
+		}
+		return ctx, h.host.ActiveCaps(id), nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	r := mcptest.RegistrationRequest(t, session, token, name, fmt.Sprintf("%x", sha256.Sum256(data)), data)
+	w := httptest.NewRecorder()
+	h.routes.Runner(&handlers.Handlers{MCP: host}).ServeHTTP(w, r)
+	return fileResult(t, w)
+}
+
+func fileResult(t *testing.T, w *httptest.ResponseRecorder) (attachments.ArtifactAttachment, string, int) {
+	t.Helper()
 	var response struct {
 		Result struct {
 			IsError bool `json:"isError"`

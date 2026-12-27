@@ -36,12 +36,15 @@ Agent 可以在发送消息之前列出工具。只有当前对话中已获授�
 
 | 工具 | 用途 |
 | --- | --- |
-| `write_artifact(name, content, kind?)` | 保存文本产物并返回 `artifact_id`。省略 `kind` 时按扩展名推断。 |
+| `register_artifact(path, operation_id, name?)` | 登记本地文件，返回 `artifactId`、`revision`、`sizeBytes` 和 `sha256`，不发送消息。 |
 | `read_artifact(name)` | 按名称读取当前会话中有权访问的产物。 |
 | `list_artifacts()` | 列出当前会话中有权查看的产物。 |
-| `upload_file_artifact(path, name?)` | 将沙箱工作区的文件导入产物存储，返回产物 ID 和版本。 |
 | `send_file(path, name?, caption?)` | 将沙箱工作区的文件作为附件发送到当前对话。 |
 | `send_artifact(artifact_id, revision?, caption?)` | 固定版本发送已有产物，省略版本时取当前版本。 |
+
+先把文件写到当前聊天的工作区，再传相对路径或该目录内的绝对路径。Runner 流式传输原始字节，文本、图片和压缩包都使用同一个工具。默认取路径末尾的文件名。`page.html` 与其他文档一样，不会自动更换预览。
+
+每次新操作在本轮内使用新的 `operation_id`。响应丢失时用原操作号、原文件名和相同内容重试。即使同名文件已更新，重试仍返回原版本。复用操作号更改名称或内容会被拒绝。超限或中断不会生成可见版本。
 
 ## 对话、引用与消息记录 {#conversation}
 

@@ -24,8 +24,7 @@ type WorkspaceLookup func(context.Context, string) (Workspace, bool)
 type ArtifactSource func(context.Context, string, string) (io.ReadCloser, string, error)
 
 type Capabilities struct {
-	UploadScript string
-	Service      Service
-	Reads        ConversationReads
-	Delivery     Delivery
+	Service  Service
+	Reads    ConversationReads
+	Delivery Delivery
 }

@@ -25,6 +25,22 @@ table "artifact_deliveries"
   index "idx_delivery_turn" ("session_id", "turn_id") unique=false
   index "sqlite_autoindex_artifact_deliveries_1" ("id") unique=true
 
+table "artifact_registrations"
+  column "artifact_id" type="TEXT" nullable=true default=none
+  column "caption" type="TEXT" nullable=true default=none
+  column "id" type="TEXT" nullable=true default=none
+  column "kind" type="TEXT" nullable=true default=none
+  column "mime_type" type="TEXT" nullable=true default=none
+  column "name" type="TEXT" nullable=true default=none
+  column "revision" type="INTEGER" nullable=true default=none
+  column "session_id" type="TEXT" nullable=true default=none
+  column "sha256" type="TEXT" nullable=true default=none
+  column "size_bytes" type="INTEGER" nullable=true default=none
+  column "turn_id" type="TEXT" nullable=true default=none
+  primary key ("id")
+  index "idx_artifact_registrations_session_id" ("session_id") unique=false
+  index "sqlite_autoindex_artifact_registrations_1" ("id") unique=true
+
 table "artifact_versions"
   column "artifact_id" type="TEXT" nullable=true default=none
   column "content" type="TEXT" nullable=true default=none

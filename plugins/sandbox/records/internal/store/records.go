@@ -27,6 +27,11 @@ func (s *Records) Get(id uint) (*sandboxrecord.Resident, error) {
 	return readResident(s.connection(), id)
 }
 
+// GetContext joins the caller's transaction when reading a stored sandbox ID.
+func (s *Records) GetContext(ctx context.Context, id uint) (*sandboxrecord.Resident, error) {
+	return readResident(s.db.For(ctx).WithContext(ctx), id)
+}
+
 func readResident(db *gorm.DB, id uint) (*sandboxrecord.Resident, error) {
 	var row sandboxschema.Sandbox
 	if err := db.First(&row, id).Error; err != nil {

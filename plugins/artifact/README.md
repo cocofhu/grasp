@@ -15,10 +15,16 @@
 | 输出 | 谁使用 |
 | --- | --- |
 | `Outputs.Service` | MCP 与 HTTP 共用同一服务。产物路由直接接收服务实例，重复挂载时沿用同一 MCP 宿主的诊断会话。 |
-| [Outputs.Delivery](internal/app/artifact_delivery.go) | 工具在写入前取得当前轮次。导入时按调用解析[工作区文件](workspace.go)，发送前再次核对轮次。受限诊断会话只可在自己的范围读写，无法发送文件。 |
+| [Outputs.Delivery](internal/app/artifact_delivery.go) | 工具在写入前取得当前轮次。导入时按调用解析[工作区文件](workspace.go)，发送前再次核对轮次。诊断会话只能读取固定的探针文件。 |
 | [Outputs.Downloads](httpapi/file.go) | [引用下载路由](../reference/routes/routes.go)校验目标会话和令牌后，按引用固定的版本读取文件。请求中的 `revision` 无法覆盖该版本。 |
 | [Outputs.References](../conversation/records/api/attachments/references.go) | Reference 的[产物来源](../reference/parts/artifact/actions.go)用它搜索、固定版本并读取文件 |
-| [Outputs.Provider](../conversation/records/api/attachments/plugin.go) | Agent Loop 恢复会话时查询已交付的附件，并为所选沙箱安装上传脚本 |
+| [Outputs.Provider](../conversation/records/api/attachments/plugin.go) | Agent Loop 恢复会话时查询已交付的附件，并由 Runner 读取当前聊天工作区内的文件 |
+
+## 登记工作区文件
+
+`register_artifact` 由 [Runner](../../sandbox-gateway/sandbox/internal/projectchat/artifact.go) 从 Chat 启动时绑定的目录打开普通文件。文件路径只在 Runner 使用。受限入口将文件名、操作号和 SHA-256 作为短 JSON-RPC 请求头，原始字节作为二进制请求体，长度由 Content-Length 指定。普通 MCP 请求和诊断凭据均无法登记文件。
+
+[登记服务](internal/app/file_revisions.go)写入有大小上限的对象，核对长度和摘要后，锁住会话并复核原轮次授权。在同一事务中保存版本和 `artifact_registrations` 回执。相同会话、轮次和操作号只能对应同一个文件名和内容。重试原操作可以取回原版本，文件列表仍指向最新版本。登记不会改动预览或消息。
 
 ## 追踪文件版本
 
@@ -36,7 +42,7 @@
 
 ## 边界与评审
 
-文件版本和交付规则由 Artifact 决定，Conversation 维护消息中的引用，Reference 提供候选选择。验证同名文件再次写入后，旧消息仍能定位原版本。移除 Artifact 时，同时检查工具列表、上传脚本和仅用于产物的来源入口。
+文件版本和交付规则由 Artifact 决定，Conversation 维护消息中的引用，Reference 提供候选选择。验证同名文件再次写入后，旧消息仍能定位原版本。移除 Artifact 时，同时检查工具列表、登记权限和仅用于产物的来源入口。
 
 ## 验证
 

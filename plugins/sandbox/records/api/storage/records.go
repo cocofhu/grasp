@@ -28,6 +28,7 @@ type Records interface {
 func NewRecords(db *gorm.DB) Records { return store.NewRecords(db) }
 
 type Inventory interface {
+	ResidentLookup
 	GetOwned(ctx context.Context, id uint, owner string) (*sandboxrecord.Resident, error)
 	ListOwned(ctx context.Context, owner string) ([]sandboxrecord.Resident, error)
 	Get(id uint) (*sandboxrecord.Resident, error)

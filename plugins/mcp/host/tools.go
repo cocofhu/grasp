@@ -20,6 +20,10 @@ func (h *Host) runTool(ctx context.Context, sessionID, token, name string, args 
 	if reason != "" || !p.caps.HasTool(name) {
 		return i18n.Text(i18n.EN, mcpmsg.McpToolDenied, i18n.Args{"Tool": name}), true
 	}
+	file, binary := ctx.Value(uploadKey{}).(upload)
+	if binary != (name == string(toolNameRegisterArtifact)) {
+		return "artifact registration requires a Runner file stream", true
+	}
 	if err := ctx.Err(); err != nil {
 		return err.Error(), true
 	}
@@ -28,7 +32,7 @@ func (h *Host) runTool(ctx context.Context, sessionID, token, name string, args 
 	if !p.platform && h.resolveScope(sessionID).check(token) != "" {
 		return ErrUnauthorized.Error(), true
 	}
-	return tool.Call(p.ctx, toolapi.Invocation{SessionID: sessionID, Token: token, Restricted: p.restricted, Arguments: args})
+	return tool.Call(p.ctx, toolapi.Invocation{SessionID: sessionID, Token: token, Restricted: p.restricted, Arguments: args, Body: file.body, Size: file.size})
 }
 
 func asString(v any) string {

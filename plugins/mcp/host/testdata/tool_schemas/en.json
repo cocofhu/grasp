@@ -269,34 +269,36 @@
         "type": "object"
       },
       "name": "read_artifact"
-    },
+    }
+  ],
+  "file": [
     {
-      "description": "Save a text artifact in this conversation and return its ID. Use artifact-upload for images.",
+      "description": "Register a file from this Chat workspace without sending a message. Returns artifactId, revision, sizeBytes and sha256. Write the file locally first.",
       "inputSchema": {
+        "additionalProperties": false,
         "properties": {
-          "content": {
-            "description": "Full text content of the product; never inline image base64 or data:image/...",
-            "type": "string"
-          },
-          "kind": {
-            "description": "Optional: markdown|json|yaml|html|text, inferred from the extension by default; use artifact-upload for images, not this tool",
-            "type": "string"
-          },
           "name": {
-            "description": "Product file name, such as design.md / result.json / page.html",
+            "description": "Optional file name. Defaults to the last path component.",
+            "type": "string"
+          },
+          "operation_id": {
+            "description": "Unique operation ID within this turn. Reuse it only when retrying the same name and bytes.",
+            "type": "string"
+          },
+          "path": {
+            "description": "Path relative to this Chat workspace, or an absolute path inside it.",
             "type": "string"
           }
         },
         "required": [
-          "name",
-          "content"
+          "path",
+          "operation_id"
         ],
         "type": "object"
       },
-      "name": "write_artifact"
-    }
-  ],
-  "file": [
+      "name": "register_artifact",
+      "x-grasp-max-bytes": 134217728
+    },
     {
       "description": "Send an accessible artifact from this conversation to the user. The message pins the revision. Repeated requests are deduplicated.",
       "inputSchema": {
@@ -322,27 +324,6 @@
         "type": "object"
       },
       "name": "send_artifact"
-    },
-    {
-      "description": "Import a sandbox file into this conversation and return its artifact ID and revision. Sending the file requires a separate action.",
-      "inputSchema": {
-        "additionalProperties": false,
-        "properties": {
-          "name": {
-            "description": "Optional product file name",
-            "type": "string"
-          },
-          "path": {
-            "description": "File path in the current sandbox",
-            "type": "string"
-          }
-        },
-        "required": [
-          "path"
-        ],
-        "type": "object"
-      },
-      "name": "upload_file_artifact"
     },
     {
       "description": "Send a file from the current sandbox workspace to the user of the current conversation. The platform imports the file and registers it as a message attachment; images, audio, video, PDFs and other files are supported. Pass only the file path, never inline base64; sending the same version again is deduplicated.",

@@ -11,20 +11,24 @@ import (
 func TestConversationArtifactToolsAndPendingInput(t *testing.T) {
 	plugintest.Requires(t, "artifact")
 	var saved interactionRecorder
-	h := saved.host(&memStore{})
+	store := &memStore{}
+	h := saved.host(store)
 	first, second := grantScope(h, "one"), grantScope(h, "two")
-	grants := &grantsapi.AgentCapabilities{Tools: []string{"write_artifact", "list_artifacts", "read_artifact"}}
+	grants := &grantsapi.AgentCapabilities{Tools: []string{"register_artifact", "list_artifacts", "read_artifact"}}
 	for _, id := range []string{"one", "two"} {
 		h.SetActiveSession(id, grants)
 	}
 	args := map[string]any{"name": "memo.md", "content": "note"}
-	if _, failed := h.runTool(t.Context(), "one", first, "write_artifact", args); failed {
-		t.Fatal("write failed")
+	if _, failed := h.runTool(t.Context(), "one", first, "register_artifact", args); !failed {
+		t.Fatal("accepted inline bytes")
 	}
-	if _, failed := h.runTool(t.Context(), "one", first, "write_artifact", map[string]any{}); !failed {
+	if _, err := store.Save(t.Context(), "one", "memo.md", "markdown", "note"); err != nil {
+		t.Fatal(err)
+	}
+	if _, failed := h.runTool(t.Context(), "one", first, "register_artifact", map[string]any{}); !failed {
 		t.Fatal("unnamed artifact")
 	}
-	if _, failed := h.runTool(t.Context(), "one", first, "write_artifact", map[string]any{"name": "blob.png", "kind": "image"}); !failed {
+	if _, failed := h.runTool(t.Context(), "one", first, "register_artifact", map[string]any{"name": "blob.png", "kind": "image"}); !failed {
 		t.Fatal("text upload accepted an image")
 	}
 	for _, name := range []string{"list_artifacts", "read_artifact"} {
@@ -37,7 +41,7 @@ func TestConversationArtifactToolsAndPendingInput(t *testing.T) {
 			t.Fatalf("foreign conversation: %q", other)
 		}
 	}
-	for _, name := range []string{"list_artifacts", "read_artifact", "write_artifact"} {
+	for _, name := range []string{"list_artifacts", "read_artifact", "register_artifact"} {
 		if _, failed := h.runTool(t.Context(), "one", second, name, map[string]any{"name": "memo.md", "content": "overwrite"}); !failed {
 			t.Fatalf("foreign token authorized %s", name)
 		}

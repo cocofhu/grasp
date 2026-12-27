@@ -53,10 +53,18 @@ type Service interface {
 	Listing
 }
 
-// Delivery imports and attaches a revision to its originating turn.
+// Registration carries the Runner's manifest and raw stream. Paths never cross
+// the Runner boundary and neither the session nor the turn is a tool argument.
+type Registration struct {
+	OperationID, Name, SHA256 string
+	Size                      int64
+	Body                      io.Reader
+}
+
+// Delivery registers files and attaches selected revisions to their originating turn.
 type Delivery interface {
-	WithCurrentTurn(ctx context.Context, sessionID string) (context.Context, error)
-	Import(ctx context.Context, sessionID, path, name string) (ArtifactAttachment, error)
+	MaxFileBytes() int64
+	Register(context.Context, string, Registration) (ArtifactAttachment, error)
 	SendFile(ctx context.Context, sessionID, path, name, caption string) (ArtifactAttachment, error)
 	SendExisting(ctx context.Context, sessionID, id string, revision int, caption string) (ArtifactAttachment, error)
 }

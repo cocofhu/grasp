@@ -12,7 +12,6 @@ type ArtifactRef = attachments.FileRef
 // ArtifactStore is the subset of the bound service used by the selected tools.
 type ArtifactStore interface {
 	PinArtifact(ctx context.Context, sessionID, token string, ref ArtifactRef) error
-	Save(context.Context, string, string, string, string) (string, error)
 	GetRecord(context.Context, string, string) (attachments.Artifact, bool, error)
 	ArtifactSession(context.Context, string) (string, bool, error)
 	List(context.Context, string) ([]attachments.Info, error)
@@ -26,9 +25,7 @@ type DeliveredFile = attachments.ArtifactAttachment
 
 var ErrArtifactNotFound = attachments.ErrNotFound
 
-func InferWriteArtifactKind(name string) string {
-	return attachments.InferWriteArtifactKind(name)
-}
+type Registration = attachments.Registration
 
 // BinaryAttachment returns a versioned file reference instead of embedding a
 // binary body in a text-only tool result.

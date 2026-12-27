@@ -104,7 +104,7 @@ func newConversationResourcesFixture(t *testing.T) *conversationResourcesFixture
 		t.Fatal(err)
 	}
 	files.turn = attachments.Turn{SessionID: row.ID, TurnID: "request", SandboxID: sb.ID}
-	hn.host.SetActiveSession(row.ID, &grants.AgentCapabilities{Tools: []string{grants.ToolPinArtifact, grants.ToolSetPreview, "write_artifact"}})
+	hn.host.SetActiveSession(row.ID, &grants.AgentCapabilities{Tools: []string{grants.ToolPinArtifact, grants.ToolSetPreview, "register_artifact"}})
 	return &conversationResourcesFixture{harness: hn, session: row, preview: preview}
 }
 
@@ -127,7 +127,8 @@ func (f *conversationResourcesFixture) call(t *testing.T, tool string, args map[
 
 func (f *conversationResourcesFixture) write(t *testing.T, name, content, kind string) bool {
 	t.Helper()
-	return f.call(t, "write_artifact", map[string]any{"name": name, "content": content, "kind": kind})
+	file, failure, status := f.registerFile(t, f.session.ID, "fixture-"+f.session.ChatID, name, []byte(content))
+	return status == http.StatusOK && failure == "" && string(file.Kind) == kind
 }
 
 func (f *conversationResourcesFixture) pin(t *testing.T, id string, revision int) bool {
@@ -151,7 +152,7 @@ func (f *conversationResourcesFixture) registerApp(t *testing.T, url string) {
 	if active, err := f.preview.ActivePreview(f.session.ID); err != nil || active == nil || active.URL != url {
 		t.Fatalf("active preview: %+v, want %s", active, url)
 	}
-	f.host.SetActiveSession(f.session.ID, &grants.AgentCapabilities{Tools: []string{grants.ToolPinArtifact, "write_artifact"}})
+	f.host.SetActiveSession(f.session.ID, &grants.AgentCapabilities{Tools: []string{grants.ToolPinArtifact, "register_artifact"}})
 	if f.call(t, grants.ToolSetPreview, map[string]any{"url": "https://app.example.com/denied"}) {
 		t.Fatal("pinning a file granted access to app registration")
 	}

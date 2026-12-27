@@ -44,11 +44,9 @@ func TestBuiltinToolsDeclaredAndHandled(t *testing.T) {
 			t.Errorf("tool %q is declared but has no handler", name)
 		}
 	}
-	// Called only by the sandbox artifact-upload CLI, so never listed to agents.
-	unlisted := map[string]bool{"upload_image_artifact": true}
 	var extra []string
 	for name := range builtinToolHandlers {
-		if !declared[name] && !unlisted[name] {
+		if !declared[name] {
 			extra = append(extra, name)
 		}
 	}

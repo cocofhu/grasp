@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"strings"
 	"testing"
 
 	"github.com/cocofhu/grasp/internal/plugintest"
@@ -69,7 +70,7 @@ func openCompiledToolTurn(t *testing.T, tools ...string) (*installationServices,
 
 func TestCompiledArtifactDeliveryBeforePreview(t *testing.T) {
 	plugintest.Requires(t, "artifact")
-	core, chat, turn := openCompiledToolTurn(t, "get_history", "write_artifact", "send_artifact")
+	core, chat, turn := openCompiledToolTurn(t, "get_history", "register_artifact", "send_artifact")
 	db := core.Storage.DB
 	call := func(name string, args map[string]any, wantError bool) string {
 		t.Helper()
@@ -93,8 +94,11 @@ func TestCompiledArtifactDeliveryBeforePreview(t *testing.T) {
 	if got := call("get_history", map[string]any{"view": "messages"}, false); json.Unmarshal([]byte(got), &page) != nil || page.ConversationID != chat.ID {
 		t.Fatalf("history before delivery: %s", got)
 	}
-	write := map[string]any{"name": "report.txt", "content": "ready"}
-	call("write_artifact", write, false)
+	// A regular RPC cannot register a path. Seed a file for the delivery test.
+	call("register_artifact", map[string]any{"path": "report.txt", "operation_id": "before-preview"}, true)
+	if _, err := core.Http.Handlers.SessionArtifacts.(attachments.Service).SaveFile(attachments.WithTurn(t.Context(), turn.ID), chat.ID, "report.txt", strings.NewReader("ready")); err != nil {
+		t.Fatal(err)
+	}
 	file, ok, err := core.Http.Handlers.SessionArtifacts.(attachments.Service).GetRecord(t.Context(), chat.ID, "report.txt")
 	if err != nil || !ok || file.Revision != 1 {
 		t.Fatalf("saved file: %+v, %v", file, err)
@@ -113,8 +117,8 @@ func TestCompiledArtifactDeliveryBeforePreview(t *testing.T) {
 	if got := call("send_artifact", send, true); got != "send_artifact failed: there is no active Conversation turn" {
 		t.Fatalf("send after turn ended: %q", got)
 	}
-	if got := call("write_artifact", write, true); got != "write_artifact failed: no active conversation turn" {
-		t.Fatalf("write after turn ended: %q", got)
+	if _, err := core.AgentLoop.Project.CurrentConversationTurn(t.Context(), chat.ID); err == nil || err.Error() != "there is no active Conversation turn" {
+		t.Fatalf("register after turn ended: %v", err)
 	}
 	var reply conversationschema.ConversationMessage
 	if err := db.First(&reply, "id = ?", "reply:"+turn.ID).Error; err != nil || len(reply.Files) != 1 || reply.Files[0] != delivered {
