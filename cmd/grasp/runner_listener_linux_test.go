@@ -108,6 +108,7 @@ func TestRunnerTurnIsolation(t *testing.T) {
 		close(item.complete)
 	}
 	sandboxtest.WaitFor(t, "both turns completed", func() bool { return project.sessions.ActiveCount() == 0 })
+	waitRunnerSettled(t, ids...)
 	for i, item := range turns {
 		checkHistory(t, n, ids[i], item, false)
 	}
@@ -133,6 +134,7 @@ func TestRunnerPinnedReference(t *testing.T) {
 	defer func() {
 		close(item.complete)
 		sandboxtest.WaitFor(t, "reference turn completed", func() bool { return project.sessions.ActiveCount() == 0 })
+		waitRunnerSettled(t, ids[1])
 	}()
 	rows, err := project.sessions.Messages(ids[1], "alice")
 	if err != nil || len(rows) == 0 || len(rows[0].References) != 1 || rows[0].References[0].Anchor != "1" {

@@ -9,6 +9,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
+
 	"github.com/cocofhu/grasp/cmd/grasp/config"
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/internal/databasetest/objecttest"
@@ -76,8 +78,23 @@ func TestIsolatedRunnerHistory(t *testing.T) {
 		verifyRunnerHistory(t, root, project, id)
 	}
 	sandboxtest.WaitFor(t, "both Workers settled", func() bool { return project.sessions.ActiveCount() == 0 })
+	waitRunnerSettled(t, ids...)
 	if ctx.Err() != nil {
 		t.Fatal(context.Cause(ctx))
+	}
+}
+
+// ActiveCount reaches zero before the final transaction releases the claim
+// and grant. Keep the fixture live until that commit is visible for each Chat.
+func waitRunnerSettled(t *testing.T, ids ...string) {
+	t.Helper()
+	conn, err := pgx.Connect(t.Context(), config.GetConfig().Database.DSN)
+	if err != nil {
+		t.Fatal("local PostgreSQL unavailable")
+	}
+	defer func() { _ = conn.Close(context.Background()) }()
+	for _, id := range ids {
+		waitSettled(t, conn, id)
 	}
 }
 
