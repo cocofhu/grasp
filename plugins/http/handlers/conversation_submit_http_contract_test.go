@@ -61,35 +61,26 @@ func TestM4ConversationSubmitHTTPContract(t *testing.T) {
 	browser := func(id string) string { return "/api/conversations/" + id + "/turns" }
 	embed := "/embed-api/conversations/" + session.ID + "/turns"
 	valid := m4ConversationQueueBearer(t, hn, session.ID, session.UserID)
-	body := func(text string) map[string]any {
-		return map[string]any{"clientMessageId": uuid.NewString(), "text": text}
-	}
 	contract.request("browser_malformed", http.MethodPost, browser(session.ID), "bad body", 400)
-	contract.request("browser_empty", http.MethodPost, browser(session.ID), body(" \t"), 400)
-	contract.request("browser_missing_owner", http.MethodPost, browser("private"), body("keep private"), 404)
-	contract.request("browser_closing_precedes_content", http.MethodPost, browser("closing"), body(""), 409)
-	contract.request("browser_closed_precedes_content", http.MethodPost, browser("closed"), body(""), 409)
-	contract.request("browser_recovering", http.MethodPost, browser(recoverID), body("retry later"), 503)
-	contract.request("browser_bad_command", http.MethodPost, browser(session.ID), body("/skill"), 400)
+	contract.request("browser_empty", http.MethodPost, browser(session.ID), m4TurnInput(" \t"), 400)
+	contract.request("browser_missing_owner", http.MethodPost, browser("private"), m4TurnInput("keep private"), 404)
+	contract.request("browser_closing_precedes_content", http.MethodPost, browser("closing"), m4TurnInput(""), 409)
+	contract.request("browser_closed_precedes_content", http.MethodPost, browser("closed"), m4TurnInput(""), 409)
+	contract.request("browser_recovering", http.MethodPost, browser(recoverID), m4TurnInput("retry later"), 503)
+	contract.request("browser_bad_command", http.MethodPost, browser(session.ID), m4TurnInput("/skill"), 400)
 	contract.request("browser_missing_reference", http.MethodPost, browser(session.ID), map[string]any{
 		"clientMessageId": uuid.NewString(), "text": "with ref", "references": []map[string]any{{"kind": "conversation", "target": "missing-reference"}},
 	}, 404)
-	contract.record("embed_anonymous", hn.doEmbed(http.MethodPost, embed, body("no token"), nil), 401)
+	contract.record("embed_anonymous", hn.doEmbed(http.MethodPost, embed, m4TurnInput("no token"), nil), 401)
 	contract.record("embed_null", hn.doEmbed(http.MethodPost, embed, nil, valid), 400)
 
-	contract.recordQueuedTurn("browser_first", hn.do(http.MethodPost, browser(session.ID), body("first")))
+	contract.recordQueuedTurn("browser_first", hn.do(http.MethodPost, browser(session.ID), m4TurnInput("first")))
 	select {
 	case <-chat.started:
 	case <-time.After(3 * time.Second):
 		t.Fatal("first turn did not reach the original worker")
 	}
-	embedded := body("embed waiting")
-	embedded["embedded"] = false
-	contract.recordQueuedTurn("embed_waiting", hn.doEmbed(http.MethodPost, embed, embedded, valid))
-	browserInput := body("browser waiting")
-	browserInput["embedded"] = true
-	contract.recordQueuedTurn("browser_waiting", hn.do(http.MethodPost, browser(session.ID), browserInput))
-	requireM4TurnOrigins(t, hn, session.ID)
+	contract.requireM4TurnOrigins(session.ID, browser(session.ID), embed, valid)
 	const steeringText = "  appended input  "
 	steer := map[string]any{"text": steeringText, "steer": true, "clientMessageId": "8fc69a13-41f2-49d8-9143-bc43c723fb73"}
 	first := hn.doEmbed(http.MethodPost, embed, steer, valid)
@@ -112,7 +103,7 @@ func TestM4ConversationSubmitHTTPContract(t *testing.T) {
 		t.Fatalf("conflicting request returned %d", conflict.Code)
 	}
 	for waiting := 3; waiting <= 16; waiting++ {
-		w := hn.do(http.MethodPost, browser(session.ID), body("keep queue waiting"))
+		w := hn.do(http.MethodPost, browser(session.ID), m4TurnInput("keep queue waiting"))
 		var count struct {
 			Waiting int `json:"waiting"`
 		}
@@ -120,7 +111,7 @@ func TestM4ConversationSubmitHTTPContract(t *testing.T) {
 			t.Fatalf("enqueue waiting %d: %d %s", waiting, w.Code, w.Body)
 		}
 	}
-	contract.record("embed_full", hn.doEmbed(http.MethodPost, embed, body("full"), valid), 409)
+	contract.record("embed_full", hn.doEmbed(http.MethodPost, embed, m4TurnInput("full"), valid), 409)
 	events, unsubscribe, err := hn.h.Conversation.Subscribe(session.ID, session.UserID, -1, "")
 	if err != nil {
 		t.Fatal(err)
@@ -133,8 +124,19 @@ func TestM4ConversationSubmitHTTPContract(t *testing.T) {
 	contract.assertGolden("conversation_m4_submit_contract.json")
 }
 
-func requireM4TurnOrigins(t *testing.T, hn *harness, id string) {
+func m4TurnInput(text string) map[string]any {
+	return map[string]any{"clientMessageId": uuid.NewString(), "text": text}
+}
+
+func (contract *m4HTTPContract) requireM4TurnOrigins(id, browser, embed string, valid map[string]string) {
+	t, hn := contract.t, contract.harness
 	t.Helper()
+	embedded := m4TurnInput("embed waiting")
+	embedded["embedded"] = false
+	contract.recordQueuedTurn("embed_waiting", hn.doEmbed(http.MethodPost, embed, embedded, valid))
+	browserInput := m4TurnInput("browser waiting")
+	browserInput["embedded"] = true
+	contract.recordQueuedTurn("browser_waiting", hn.do(http.MethodPost, browser, browserInput))
 	pending, _, err := turnqueue.NewPendingStore(hn.db).Load()
 	if err != nil || len(pending[id]) != 3 {
 		t.Fatalf("expected active and two waiting turns: %v", err)
