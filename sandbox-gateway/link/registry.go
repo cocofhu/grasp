@@ -2,7 +2,6 @@ package link
 
 import (
 	"context"
-	"net"
 	"net/http"
 	"sync"
 
@@ -21,15 +20,15 @@ type Registry struct {
 // Connection is one negotiated Runner transport. Its launch may have other
 // connections, each with a different ownership check.
 type Connection struct {
-	socket     *websocket.Conn
-	peer       *yamux.Session
-	current    func(context.Context) bool
-	generation string
+	closeSocket func() error
+	peer        *yamux.Session
+	current     func(context.Context) bool
+	generation  string
 }
 
 func (s *Connection) Close() {
 	// Retiring a replaced connection must not wait on a dead peer's close handshake.
-	_ = s.socket.CloseNow()
+	_ = s.closeSocket()
 	_ = s.peer.Close()
 }
 
@@ -80,7 +79,7 @@ func Accept(w http.ResponseWriter, req *http.Request) *Connection {
 		_ = c.CloseNow()
 		return nil
 	}
-	return &Connection{peer: s, socket: c}
+	return &Connection{peer: s, closeSocket: c.CloseNow}
 }
 
 // Install publishes a new session after the caller has acquired ownership.
@@ -118,7 +117,7 @@ func (r *Registry) Remove(key string, s *Connection) {
 
 // Pin the selected connection across the potentially blocking stream open.
 // Opening a yamux stream alone does not dispatch a service to the Runner.
-func (r *Registry) open(ctx context.Context, key, generation string) (net.Conn, error) {
+func (r *Registry) open(ctx context.Context, key, generation string) (*yamux.Stream, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -130,7 +129,7 @@ func (r *Registry) open(ctx context.Context, key, generation string) (net.Conn, 
 	if s.generation != generation {
 		return nil, ErrRelocate
 	}
-	c, err := s.peer.Open(ctx)
+	c, err := s.peer.OpenStream(ctx)
 	if err != nil {
 		return nil, ErrRelocate
 	}
