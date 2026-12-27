@@ -38,7 +38,7 @@ func (w *reviewedWorker) serve(rw http.ResponseWriter, r *http.Request) {
 	if conn.ReadJSON(&start) != nil || start.Op != link.TurnStart || conn.WriteJSON(sandboxtest.TurnSnapshot(r, nil)) != nil {
 		return
 	}
-	_ = conn.WriteJSON(map[string]any{"op": "event", "opId": start.OpID, "data": map[string]any{"type": "prompt_begin"}})
+	_ = conn.WriteJSON(map[string]any{"op": "event", "turnSeq": 1, "opId": start.OpID, "data": map[string]any{"type": "prompt_begin"}})
 	w.started <- start.OpID
 	stopped, disconnected := make(chan struct{}), make(chan struct{})
 	stop := sync.OnceFunc(func() { close(stopped) })
@@ -66,7 +66,7 @@ func (w *reviewedWorker) serve(rw http.ResponseWriter, r *http.Request) {
 	case <-disconnected:
 		return
 	}
-	_ = conn.WriteJSON(map[string]any{"op": "event", "opId": start.OpID, "data": map[string]any{"type": "prompt_done", "stopReason": reason}})
+	_ = conn.WriteJSON(map[string]any{"op": "event", "turnSeq": 2, "opId": start.OpID, "data": map[string]any{"type": "prompt_done", "stopReason": reason}})
 	// Keep the stream alive until the observer consumes the terminal frame.
 	<-disconnected
 }
