@@ -33,6 +33,18 @@ def free_port():
         return sock.getsockname()[1]
 
 
+def server_ports(gateway):
+    """Keep planned listeners distinct even if the OS reissues a free port before launch."""
+    used = {int(gateway[key].rsplit(":", 1)[1]) for key in (
+        "SBGW_RUNNER_ADDR", "SBGW_CONTROL_ADDR", "SBGW_BOOTSTRAP_ADDR", "SBGW_BOOTSTRAP_SOURCE",
+    )}
+    while True:
+        port = free_port()
+        if port not in used:
+            used.add(port)
+            yield port
+
+
 def gateway_redis():
     """Allocate a private, disposable route store for a Gateway probe."""
     node = subprocess.check_output(
@@ -111,7 +123,8 @@ def configure_storage(config, secrets_dir):
     config["storage"] = {"s3": test_bucket()}
 
 
-def write_config(work, port, *, database, gateway, runtime=None, cluster=False, secrets_dir=None, master_key=None):
+def write_config(work, port, *, database, gateway, mcp_port=None, runtime=None, cluster=False,
+                 secrets_dir=None, master_key=None):
     data = work / "data"
     data.mkdir(exist_ok=True)
     url = f"http://127.0.0.1:{port}"
@@ -127,6 +140,9 @@ def write_config(work, port, *, database, gateway, runtime=None, cluster=False, 
                     "work_dir": str(data / "sandbox")},
         "plugins": {"ssh-gateway": {"enabled": False}},
     }
+    if mcp_port is not None:
+        mcp_addr = f"127.0.0.1:{mcp_port}"
+        settings["server"].update(mcp_listen=mcp_addr, mcp_advertise="http://" + mcp_addr)
     if runtime:
         settings["sandbox"]["runtime_bundle"] = str(runtime)
     configure_storage(settings, secrets_dir or work)
