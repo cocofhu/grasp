@@ -38,7 +38,7 @@ def gateway_redis():
     node = subprocess.check_output(
         ["docker", "run", "--rm", "-d", "-p", "127.0.0.1::6379", "redis:7-alpine",
          "redis-server", "--save", "", "--appendonly", "no"], text=True, timeout=180).strip()
-    atexit.register(subprocess.run, ["docker", "rm", "-f", node],
+    atexit.register(subprocess.run, ["docker", "rm", "-fv", node],
                     stdout=subprocess.DEVNULL, check=False, timeout=30)
     subprocess.run(["docker", "exec", node, "sh", "-ec",
                     "until redis-cli ping | grep -q PONG; do sleep .25; done"],
@@ -60,7 +60,7 @@ class TestPostgres:
              "-v", f"{init}:/docker-entrypoint-initdb.d/10-grasp.sql:ro",
              *[flag for key in passwords for flag in ("-e", key)], "postgres:16"],
             env={**os.environ, **passwords}, text=True, timeout=180).strip()
-        atexit.register(subprocess.run, ["docker", "rm", "-f", self.node],
+        atexit.register(subprocess.run, ["docker", "rm", "-fv", self.node],
                         stdout=subprocess.DEVNULL, check=False, timeout=30)
         port = subprocess.check_output(["docker", "port", self.node, "5432/tcp"],
                                        text=True).strip().rsplit(":", 1)[1]
