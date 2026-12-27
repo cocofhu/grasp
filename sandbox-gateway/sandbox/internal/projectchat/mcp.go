@@ -131,7 +131,7 @@ func (tools *toolCatalog) dispatch(ctx context.Context, turn *platformTurn, req 
 
 // Read the start of each stdio line before pinning. Even a partial line or
 // a slow Server must never cause a lookup against the next operation.
-func (s *platformSlot) serveMCP(ctx context.Context, rw io.ReadWriter, tools *toolCatalog) {
+func serveMCP(ctx context.Context, rw io.ReadWriter, tools *toolCatalog, pin func() *platformTurn) {
 	reader := bufio.NewReader(rw)
 	out := json.NewEncoder(rw)
 	var writes sync.Mutex
@@ -142,7 +142,7 @@ func (s *platformSlot) serveMCP(ctx context.Context, rw io.ReadWriter, tools *to
 		if _, err := reader.Peek(1); err != nil {
 			return
 		}
-		turn := s.pin()
+		turn := pin()
 		var line []byte
 		for {
 			chunk, more, err := reader.ReadLine()
@@ -171,12 +171,21 @@ func (s *platformSlot) serveMCP(ctx context.Context, rw io.ReadWriter, tools *to
 			result := tools.dispatch(ctx, turn, req)
 			writes.Lock()
 			defer writes.Unlock()
-			resp := mcpResponse{JSONRPC: "2.0", ID: req.ID, Result: result}
-			if result == nil || (turn != nil && turn.ctx.Err() != nil) {
-				resp.Result = nil
-				resp.Error = map[string]any{"code": -32001, "message": "tool unavailable"}
-			}
-			_ = out.Encode(resp)
+			_ = out.Encode(req.response(turn, result))
 		})
 	}
+}
+
+func (req mcpRequest) response(turn *platformTurn, result any) mcpResponse {
+	resp := mcpResponse{JSONRPC: "2.0", ID: req.ID}
+	switch {
+	case result == nil && req.Method != "tools/call" && req.Method != "tools/list":
+		// Clients may probe optional methods before initialize.
+		resp.Error = map[string]any{"code": -32601, "message": "method not found"}
+	case result == nil || turn != nil && turn.ctx.Err() != nil:
+		resp.Error = map[string]any{"code": -32001, "message": "tool unavailable"}
+	default:
+		resp.Result = result
+	}
+	return resp
 }

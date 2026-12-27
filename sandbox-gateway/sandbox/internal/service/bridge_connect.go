@@ -134,6 +134,15 @@ func (b *Bridge) EnsureAgent(cwd, fsRoot string, mcp json.RawMessage, auto *bool
 	first := !b.opened
 	b.mu.Unlock()
 
+	if pending := b.pendingRebuild; pending != nil && pending.refreshPlatform {
+		// A reconnect can precede the next start. Resume the native chat,
+		// but discovery here still belongs to the previous grant's lifetime.
+		spec := *pending
+		if len(mcp) != 0 {
+			spec.mcp = mcp
+		}
+		return b.resumeRebuildLocked(spec)
+	}
 	return b.connectOrTest(openSpec{cwd: cwd, fsRoot: fsRoot, mcp: mcp, auto: auto, resumeStored: first})
 }
 
@@ -152,6 +161,8 @@ type openSpec struct {
 	// until an agent of this backend process started, connects pick up
 	// where the previous process left off.
 	resumeStored bool
+	// A discovery pipe opened before a retired grant is replaced expires at the next start.
+	refreshPlatform bool
 }
 
 func (b *Bridge) connectOrTest(spec openSpec) (provider.Session, error) {
@@ -304,6 +315,9 @@ func (b *Bridge) connect(spec openSpec) (provider.Session, error) {
 		return nil, ErrChatNotFound
 	}
 	b.sess, b.reviving, b.opened = sess, false, true
+	if spec.refreshPlatform {
+		b.platformGeneration = b.agentGeneration
+	}
 	b.sessHistory = spec.resumeHistory && spec.resumeID != "" && sess.SessionID() == spec.resumeID
 	b.sessConfig = configStamp(sess)
 	b.sessOpened, b.sessThaw = time.Now(), thawCount()
@@ -660,25 +674,26 @@ func (b *Bridge) openReplacementLocked(spec openSpec) (provider.Session, bool, e
 	return session, kept, nil
 }
 
-// retryPendingRebuild reopens the same native chat before a new prompt can
-// be queued. The failed prompt has already left the queue.
+// retryPendingRebuild reopens the same native chat before a new prompt can be queued.
 func (b *Bridge) retryPendingRebuild() error {
 	b.ensureMu.Lock()
 	defer b.ensureMu.Unlock()
 	if b.pendingRebuild == nil {
 		return nil
 	}
-
-	spec := *b.pendingRebuild
-	session, resumed, err := b.openReplacementLocked(spec)
-	if err != nil {
-		return err
+	session, err := b.resumeRebuildLocked(*b.pendingRebuild)
+	if err == nil {
+		b.Broadcast(b.ConnectedPayload(session))
 	}
-	if !resumed {
+	return err
+}
+
+func (b *Bridge) resumeRebuildLocked(spec openSpec) (provider.Session, error) {
+	session, resumed, err := b.openReplacementLocked(spec)
+	if err == nil && !resumed {
 		b.lostSession.Store(spec.resumeID)
 	}
-	b.Broadcast(b.ConnectedPayload(session))
-	return nil
+	return session, err
 }
 
 // resumePointer is prev's native session when a new process can continue it.
