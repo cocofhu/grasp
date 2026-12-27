@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -52,8 +53,16 @@ func TestActionReceiptOnOriginalWorker(t *testing.T) {
 	if _, _, err := newer.ReadMessage(); err == nil {
 		t.Fatal("a lookup adopted the execution")
 	}
-	for _, id := range []string{"other", "fixture-1", "fixture-1"} {
-		c := dial(link.TurnObservePath, "&epoch=2&receiptCallId="+id)
+	for _, test := range []struct {
+		id    string
+		after int
+	}{{"other", 0}, {"fixture-1", 0}, {"fixture-1", 0}, {"fixture-1", 4}} {
+		query := "&epoch=2&receiptCallId=" + test.id
+		if test.after > 0 {
+			// A receipt lookup must still find a result in the confirmed prefix.
+			query += "&after=" + strconv.Itoa(test.after)
+		}
+		c := dial(link.TurnObservePath, query)
 		var snapshot struct {
 			link.TurnReceipt
 			Events []json.RawMessage `json:"eventLog"`
@@ -61,7 +70,10 @@ func TestActionReceiptOnOriginalWorker(t *testing.T) {
 		if err := c.ReadJSON(&snapshot); err != nil || snapshot.OpID != op || snapshot.Generation != "one" || snapshot.Op != link.TurnAccepted {
 			t.Fatal("receipt lookup", err)
 		}
-		if id == "other" {
+		if snapshot.After != test.after {
+			t.Fatal("receipt lookup lost the observation cursor")
+		}
+		if test.id == "other" {
 			if len(snapshot.Events) > 0 {
 				t.Fatal("wrong call supplied a receipt")
 			}
@@ -69,6 +81,10 @@ func TestActionReceiptOnOriginalWorker(t *testing.T) {
 		}
 		if len(snapshot.Events) != 1 || !strings.Contains(string(snapshot.Events[0]), "receipt-73") || strings.Contains(string(snapshot.Events[0]), "private-argument") {
 			t.Fatalf("unexpected receipt %s", snapshot.Events)
+		}
+		var frame struct{ TurnSeq int }
+		if json.Unmarshal(snapshot.Events[0], &frame) != nil || frame.TurnSeq < 1 || test.after > 0 && frame.TurnSeq > test.after {
+			t.Fatal("expected an original numbered result within the queried prefix", frame.TurnSeq)
 		}
 	}
 	if data, err := os.ReadFile(effects); err != nil || string(data) != "native\nappend\n" {

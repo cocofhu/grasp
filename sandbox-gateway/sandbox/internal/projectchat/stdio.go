@@ -168,23 +168,37 @@ func (s *platformSlot) listen(worker int, tools *toolCatalog) (func(), error) {
 			if err != nil {
 				return
 			}
-			go func() {
-				closeConn := func() { _ = c.Close() }
-				defer closeConn()
-				stop := context.AfterFunc(ctx, closeConn)
-				defer stop()
-				pid := peerPID(c)
-				switch {
-				case pid == worker:
-					s.control(c)
-				case pid > 0 && workerAncestor(pid) == worker:
-					s.serveMCP(ctx, c, tools)
-				}
-			}()
+			s.mu.Lock()
+			lifetime := s.lifetime
+			s.mu.Unlock()
+			go s.servePeer(ctx, c, tools, worker, lifetime)
 		}
 	}()
 	return func() {
 		cancel()
 		_ = ln.Close()
 	}, nil
+}
+
+func (s *platformSlot) servePeer(ctx context.Context, c *net.UnixConn, tools *toolCatalog, worker int, lifetime uint64) {
+	closeConn := func() { _ = c.Close() }
+	defer closeConn()
+	stop := context.AfterFunc(ctx, closeConn)
+	defer stop()
+	pid := peerPID(c)
+	switch {
+	case pid == worker:
+		s.control(c)
+	case pid > 0 && workerAncestor(pid) == worker:
+		// A complete frame can first arrive after a different prompt
+		// starts. Neither its JSON-RPC id nor its arguments identify
+		// the originating operation. Never upgrade an existing pipe.
+		serveMCP(ctx, c, tools, func() *platformTurn {
+			turn := s.pin()
+			if turn == nil || turn.lifetime != lifetime || workerAncestor(pid) != worker {
+				return nil
+			}
+			return turn
+		})
+	}
 }

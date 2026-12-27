@@ -68,6 +68,9 @@ func (c *ACPClient) openTurn(ctx context.Context, path, op string, receiptIDs ..
 		return ErrResumePending
 	}
 	uri := chatURL(path, c.chatID) + "&operation=" + op + "&epoch=" + strconv.FormatInt(currentExecution(ctx).epoch, 10)
+	if path == link.TurnObservePath {
+		uri += "&after=" + strconv.Itoa(streamFor(ctx).after)
+	}
 	if len(receiptIDs) > 0 {
 		uri += "&" + url.Values{"receiptCallId": receiptIDs}.Encode()
 	}
@@ -80,6 +83,7 @@ func (c *ACPClient) receipt(ctx context.Context, op string, observer bool) (brid
 	timer := time.NewTimer(30 * time.Second)
 	defer timer.Stop()
 	var s bridgeSnapshot
+	s.After = -1
 	var raw json.RawMessage
 	select {
 	case <-ctx.Done():
@@ -97,10 +101,10 @@ func (c *ACPClient) receipt(ctx context.Context, op string, observer bool) (brid
 	if json.Unmarshal(raw, &s) != nil || s.OpID != op || s.ChatID != c.chatID || s.Epoch != currentExecution(ctx).epoch || s.Generation != c.chatGeneration {
 		return s, ErrResumePending
 	}
-	if observer && s.Op == link.TurnRetired {
+	if observer && s.Op == link.TurnRetired && streamFor(ctx).after == 0 {
 		return s, ErrTurnNotAdmitted
 	}
-	if s.Op != link.TurnAccepted || s.SessionID == "" || s.Resumed == nil {
+	if s.After != streamFor(ctx).after || s.Op != link.TurnAccepted || s.SessionID == "" || s.Resumed == nil {
 		return s, ErrResumePending
 	}
 	c.setConnected(s.SessionID)

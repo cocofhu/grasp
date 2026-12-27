@@ -44,10 +44,13 @@ func (b *Bridge) pumpPromptQueue() {
 	b.turnMu.Lock()
 	busy := b.activeTurn != nil
 	b.turnMu.Unlock()
-	if !busy {
-		b.ensureSelectableModel()
-		b.recycleStaleAgent()
+	if busy || b.BeginPlatformTurn != nil && !b.hasQueuedPrompt() {
+		// Both an enqueue and the end of the active binding pump again.
+		b.BroadcastQueueState()
+		return
 	}
+	b.ensureSelectableModel()
+	b.recycleStaleAgent()
 	// Model fallback may reconnect under ensureMu, so take enqueueMu only
 	// after it finishes. Keep the queue pop / restore / turn reservation
 	// atomic with Connect and watcher cleanup.
@@ -77,6 +80,9 @@ func (b *Bridge) pumpPromptQueue() {
 	b.mu.Lock()
 	p := b.sess
 	ctx := b.agentCtx
+	if b.BeginPlatformTurn != nil && link.IsTurnOperation(item.OpID) {
+		b.platformGeneration = b.agentGeneration
+	}
 	b.mu.Unlock()
 	if !sessionUsable(p) {
 		b.queueMu.Lock()

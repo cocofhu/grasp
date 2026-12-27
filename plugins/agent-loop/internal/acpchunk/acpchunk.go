@@ -14,8 +14,12 @@ import (
 // ({op,opId,data:{sessionId,type,update:{sessionUpdate,content:{type,text}}}});
 // a chunk carrying any other field is not a plain text chunk.
 func Split(raw json.RawMessage) (run, text string, ok bool) {
-	top, ok := object(raw)
-	if !ok || frameOp(str(top["op"])) != frameOpEvent || !onlyKeys(top, "op", "opId", "data") {
+	top, _ := object(raw)
+	return split(top)
+}
+
+func split(top map[string]json.RawMessage) (run, text string, ok bool) {
+	if frameOp(str(top["op"])) != frameOpEvent || !onlyKeys(top, "op", "opId", "data") {
 		return "", "", false
 	}
 	data, ok := object(top["data"])

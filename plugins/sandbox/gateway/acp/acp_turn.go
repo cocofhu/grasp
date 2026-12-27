@@ -176,7 +176,7 @@ func (c *ACPClient) runTurn(ctx context.Context, text string, images []blob.Prom
 	}
 
 	result := &ChatResult{OpID: opID}
-	return c.readTurn(ctx, result, idle, onEvent)
+	return c.readTurn(ctx, result, idle, onEvent, nil)
 }
 
 func (c *ACPClient) operationEpoch(id string) int64 {
@@ -197,7 +197,7 @@ func (c *ACPClient) trackOperation(opID string, epoch int64) func() {
 }
 
 func (c *ACPClient) readTurn(ctx context.Context, result *ChatResult, idle time.Duration,
-	onEvent func(json.RawMessage)) (*ChatResult, error) {
+	onEvent func(json.RawMessage), order *orderedTurn) (*ChatResult, error) {
 	opID := result.OpID
 	watch := bridgeLostAfter
 	if idle <= 0 {
@@ -207,15 +207,30 @@ func (c *ACPClient) readTurn(ctx context.Context, result *ChatResult, idle time.
 	defer idleStop()
 	for {
 		var raw json.RawMessage
+		var gap <-chan time.Time
+		if order != nil {
+			gap = order.gap
+		}
 		select {
+		case <-gap:
+			return nil, ErrResumePending
 		case raw = <-c.eventCh:
 		case <-idleC:
+			if order != nil {
+				return nil, ErrResumePending
+			}
 			c.lg.Warn().Dur("watch", watch).Bool("heartbeats", result.Liveness != nil).
 				Str("op_id", opID).Msg("acp bridge silent; turn abandoned")
 			return c.abortTurn(result,
 				i18n.Text(i18n.EN, sandboxmsg.TurnSandboxSilent, i18n.Args{"Watch": watch.String()}),
 				fmt.Errorf("%w: no frame from the sandbox for %s", ErrChatIdle, watch))
 		case <-ctx.Done():
+			if order != nil && !errors.Is(context.Cause(ctx), messageapi.ErrExecutionLost) {
+				if !order.cancel(c, result, onEvent) {
+					return nil, ErrResumePending
+				}
+				return result, context.Cause(ctx)
+			}
 			return c.abortContextTurn(ctx, result)
 		case <-c.done:
 			// The socket may close immediately after sending prompt_done. The
@@ -235,10 +250,24 @@ func (c *ACPClient) readTurn(ctx context.Context, result *ChatResult, idle time.
 		case bridgeOpEvent, bridgeOpError, bridgeOpLiveness:
 			idleReset()
 		} //exhaustive:ignore Only turn progress and heartbeats keep the watch alive.
-		if final, err := c.processTurnFrame(result, f, raw, onEvent); final != nil || err != nil {
+		if final, err := c.readTurnFrame(order, result, f, raw, onEvent); final != nil || err != nil {
 			return final, err
 		}
 	}
+}
+
+func (c *ACPClient) readTurnFrame(order *orderedTurn, result *ChatResult, f frame, raw json.RawMessage, onEvent func(json.RawMessage)) (*ChatResult, error) {
+	if order == nil || f.Op != bridgeOpEvent {
+		if order != nil && f.Op == bridgeOpError {
+			return nil, ErrResumePending
+		}
+		return c.processTurnFrame(result, f, raw, onEvent)
+	}
+	done, err := order.accept(c, result, f, raw, onEvent)
+	if !done {
+		return nil, err
+	}
+	return c.finishTurn(result)
 }
 
 // A simultaneous cancellation and disconnect is still missing a terminal

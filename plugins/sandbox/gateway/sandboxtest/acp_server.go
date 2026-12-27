@@ -123,8 +123,8 @@ func streamACPFrames(c *websocket.Conn, r *http.Request, onChat func([]byte), cl
 			if onChat != nil {
 				onChat(msg)
 			}
-			for _, frame := range frames {
-				if err := c.WriteJSON(map[string]any{"op": "event", "opId": m.OpID, "data": frame}); err != nil {
+			for i, frame := range frames {
+				if err := c.WriteJSON(map[string]any{"op": "event", "turnSeq": i + 1, "opId": m.OpID, "data": frame}); err != nil {
 					return
 				}
 			}
@@ -150,11 +150,23 @@ func acceptFixturePrompt(c *websocket.Conn, r *http.Request, op, id string) bool
 func TurnSnapshot(r *http.Request, events any) map[string]any {
 	epoch, _ := strconv.ParseInt(r.URL.Query().Get("epoch"), 10, 64)
 	op := r.URL.Query().Get("operation")
-	reply := map[string]any{"op": link.TurnAccepted, "opId": op, "generation": r.Header.Get("X-Grasp-Generation"), "epoch": epoch, "sessionId": "native", "chatId": r.URL.Query().Get("chat"), "resumed": true}
+	after, _ := strconv.Atoi(r.URL.Query().Get("after"))
+	reply := map[string]any{"after": after, "op": link.TurnAccepted, "opId": op, "generation": r.Header.Get("X-Grasp-Generation"), "epoch": epoch, "sessionId": "native", "chatId": r.URL.Query().Get("chat"), "resumed": true}
 	if events == nil {
 		reply["running"] = map[string]string{"opId": op}
 	} else {
 		reply["eventLog"] = events
 	}
 	return reply
+}
+
+// TurnEvents numbers a fixture's original operation log before transport.
+func TurnEvents(events ...any) []map[string]any {
+	out := make([]map[string]any, len(events))
+	for i, event := range events {
+		raw, _ := json.Marshal(event)
+		_ = json.Unmarshal(raw, &out[i])
+		out[i]["turnSeq"] = i + 1
+	}
+	return out
 }

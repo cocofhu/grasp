@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -153,9 +154,39 @@ func (f *actionFixture) serveWorker(w http.ResponseWriter, r *http.Request) {
 		if (observe > 3) != (callID == fixtureCall) || len(r.URL.Query()["receiptCallId"]) > 1 {
 			f.t.Error("unexpected lookup", observe, callID)
 		}
-		events := f.terminal(op, callID)
+		events := f.observedEvents(r, op, callID)
 		_ = conn.WriteJSON(sandboxtest.TurnSnapshot(r, events))
 	}
+}
+
+func (f *actionFixture) observedEvents(r *http.Request, op, callID string) []map[string]any {
+	events := f.terminal(op, callID)
+	if callID != "" {
+		// A receipt lookup searches the retained operation independently of after.
+		return events
+	}
+	after, err := strconv.Atoi(r.URL.Query().Get("after"))
+	if err != nil || after < 0 || len(f.order) == 0 && after > len(events) {
+		f.t.Error("invalid observation cursor", after, err)
+		return nil
+	}
+	if plugintest.Selected("redis") && databasetest.RedisURL() != "" {
+		want := 1
+		if len(f.order) > 0 {
+			want = 3
+		}
+		if after != want {
+			f.t.Errorf("observed after %d, want %d confirmed events", after, want)
+		}
+	}
+	if len(f.order) == 0 {
+		events = events[after:]
+	}
+	// Mixed calls already return just the two termination events.
+	for i, event := range events {
+		event["turnSeq"] = after + i + 1
+	}
+	return events
 }
 
 func (f *actionFixture) deliver(conn *websocket.Conn, r *http.Request, op string) {
@@ -165,16 +196,24 @@ func (f *actionFixture) deliver(conn *websocket.Conn, r *http.Request, op string
 		return
 	}
 	_ = conn.WriteJSON(sandboxtest.TurnSnapshot(r, nil))
+	position := 0
+	send := func(event map[string]any) {
+		position++
+		event["turnSeq"] = position
+		if err := conn.WriteJSON(event); err != nil {
+			f.t.Error(err)
+		}
+	}
 	if len(f.order) > 0 {
 		for _, id := range f.order {
 			if id == receiptedCall {
-				f.sendWithReceipt(conn, op)
+				f.sendWithReceipt(send, op)
 			} else {
-				f.sendWithoutReceipt(conn, op)
+				f.sendWithoutReceipt(send, op)
 			}
 		}
 	} else {
-		f.sendWithoutReceipt(conn, op)
+		f.sendWithoutReceipt(send, op)
 	}
 	select {
 	case <-f.disconnect:
@@ -182,7 +221,7 @@ func (f *actionFixture) deliver(conn *websocket.Conn, r *http.Request, op string
 	}
 }
 
-func (f *actionFixture) sendWithoutReceipt(conn *websocket.Conn, op string) {
+func (f *actionFixture) sendWithoutReceipt(send func(map[string]any), op string) {
 	if !f.readOnly {
 		resp, err := http.Post(f.business.URL+"/"+fixtureCall, "text/plain", nil)
 		if err == nil {
@@ -190,10 +229,10 @@ func (f *actionFixture) sendWithoutReceipt(conn *websocket.Conn, op string) {
 			f.t.Error("unexpected business response")
 		}
 	}
-	_ = conn.WriteJSON(f.startEvent(op))
+	send(f.startEvent(op))
 }
 
-func (f *actionFixture) sendWithReceipt(conn *websocket.Conn, op string) {
+func (f *actionFixture) sendWithReceipt(send func(map[string]any), op string) {
 	resp, err := http.Post(f.business.URL+"/"+receiptedCall, "text/plain", nil)
 	if err != nil {
 		f.t.Error(err)
@@ -205,12 +244,12 @@ func (f *actionFixture) sendWithReceipt(conn *websocket.Conn, op string) {
 		f.t.Error(err)
 		return
 	}
-	_ = conn.WriteJSON(toolEvent(op, map[string]any{"sessionUpdate": "tool_call", "toolCallId": receiptedCall, "status": "in_progress", "externalAction": "send", "rawInput": "private-argument"}))
-	_ = conn.WriteJSON(toolEvent(op, receipt))
+	send(toolEvent(op, map[string]any{"sessionUpdate": "tool_call", "toolCallId": receiptedCall, "status": "in_progress", "externalAction": "send", "rawInput": "private-argument"}))
+	send(toolEvent(op, receipt))
 }
 
-func (f *actionFixture) terminal(op, callID string) []any {
-	events := []any{
+func (f *actionFixture) terminal(op, callID string) []map[string]any {
+	events := []map[string]any{
 		f.startEvent(op),
 		toolEvent(op, map[string]any{"sessionUpdate": "tool_call_update", "toolCallId": fixtureCall, "status": "failed"}),
 		map[string]any{"op": "event", "opId": op, "data": map[string]any{"type": "error_text", "text": "agent exited"}},
@@ -263,7 +302,8 @@ func actionPeer(t *testing.T, owner *Service, cfg config.DatabaseConfig) *Servic
 	}, ledgertest.Writer(db))
 	stores := sessiontest.Stores(db, owner.repositories)
 	stores.Usage = ledgertest.Writer(db)
-	stores.Queues = stores.Queues.WithWakeups(plugintest.QueueWakeups(t, database.TenantID(db)))
+	cache := plugintest.OpenQueueRedis(t, databasetest.RedisURL(), database.TenantID(db))
+	stores.Queues = stores.Queues.WithWakeups(cache).WithDeltas(cache)
 	s := Open(stores, sb, owner.agents, nil)
 	s.SetProjects(owner.projects, sb)
 	t.Cleanup(s.StopQueueEdits)

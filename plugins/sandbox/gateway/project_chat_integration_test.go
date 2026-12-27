@@ -190,7 +190,7 @@ func startLocalProject(t *testing.T, sandboxRoot, dir string) *Sandbox {
 func LaunchLocalProject(t *testing.T, sandboxRoot, dir, binary string) *Sandbox {
 	t.Helper()
 	cwd := filepath.Join(dir, "workspace")
-	if err := os.Mkdir(cwd, 0700); err != nil {
+	if err := os.MkdirAll(cwd, 0700); err != nil {
 		t.Fatal(err)
 	}
 	gw, control := testPool(t, "local")
