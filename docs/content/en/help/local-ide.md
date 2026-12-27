@@ -13,6 +13,8 @@ With the built-in SSH gateway enabled, you can connect to any sandbox—whether 
 
 The SSH username identifies the target sandbox: `sbx-<sandbox-id>`. The gateway authenticates the public key registered in Grasp and then opens a `root` session into the sandbox. Public keys remain in Grasp and are never written into sandboxes; deleting a key immediately terminates active connections using it.
 
+If the Runner reconnects to a different Gateway replica in the pool, your SSH connection may drop. Reconnect with the same host, port and `sbx-<sandbox-id>` username to return to the original workspace. Grasp checks your access again. Open a new terminal session if the old one disconnected.
+
 ## Admins: enable the gateway {#admin}
 
 Select `ssh-gateway` in the product profile. It is included in `full`, `headless` and `development` and omitted from `minimal`. Products without the plugin omit the local IDE controls and keep public key management, the built-in terminal and the browser IDE. When the plugin is present but the listener is disabled, the SSH keys page shows a notice.

@@ -134,6 +134,12 @@ func checkLoopback(t *testing.T, addr string) func(string) {
 		t.Errorf("dial %s: %v", addr, err)
 		return func(string) {}
 	}
+	return checkEcho(t, c)
+}
+
+func checkEcho(t *testing.T, c net.Conn) func(string) {
+	t.Helper()
+	addr := c.RemoteAddr()
 	t.Cleanup(func() { _ = c.Close() })
 	return func(msg string) {
 		t.Helper()
@@ -151,6 +157,10 @@ func checkLoopback(t *testing.T, addr string) func(string) {
 
 func (d *delayedObservation) checkStaleSnapshot(t *testing.T, first *GWSandbox, native string) {
 	t.Helper()
+	if c, err := d.client.openRuntime(t.Context(), first.ID, first.RuntimeBinding, link.Target{Service: link.SSH}); err == nil {
+		_ = c.Close()
+		t.Error("opened SSH on a superseded launch")
+	}
 	if _, err := d.client.Resolve(first, native); err == nil {
 		t.Error("resolved a superseded launch")
 	}
@@ -174,7 +184,7 @@ func checkLateObservation(t *testing.T, mode string) {
 	id := qualifiedGatewayID(a.Pool, a.Instance)
 	disconnect := d.connect(t, a)
 	first, firstApp := d.endpoints(t, id)
-	checkLoopback(t, first.Endpoint("ssh"))("before pause")
+	checkEcho(t, openTestSSH(t, d.client, first))("before pause")
 	var release func()
 	if mode == "old-get" {
 		release = d.delay(t, func() error { _, err := d.client.Get(t.Context(), id); return err })
@@ -187,11 +197,11 @@ func checkLateObservation(t *testing.T, mode string) {
 	}
 	d.connect(t, a)
 	active, app := d.endpoints(t, id)
-	ssh := active.Endpoint("ssh")
-	if mode == "stopped-list" && (ssh != first.Endpoint("ssh") || app != firstApp) {
+	ssh := openTestSSH(t, d.client, active)
+	if mode == "stopped-list" && (active.Endpoint("session") != first.Endpoint("session") || app != firstApp) {
 		t.Fatal("same launch lost its listeners")
 	}
-	echo := checkLoopback(t, ssh)
+	echo := checkEcho(t, ssh)
 	echo("current ssh")
 	checkLoopback(t, app)("current app")
 	if mode == "saved-snapshot" {
@@ -200,7 +210,7 @@ func checkLateObservation(t *testing.T, mode string) {
 		release()
 	}
 	echo("same ssh after delayed result")
-	checkLoopback(t, ssh)("new ssh")
+	checkEcho(t, openTestSSH(t, d.client, active))("new ssh")
 	checkLoopback(t, app)("new app")
 	if !d.pool.Connected(a.Binding()) {
 		t.Fatal("current Runner missing")

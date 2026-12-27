@@ -9,12 +9,12 @@ import (
 	"path"
 	"regexp"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/google/uuid"
 	"github.com/rs/zerolog/log"
 
+	"github.com/cocofhu/grasp/link"
 	hostingapi "github.com/cocofhu/grasp/plugins/code-hosting/api"
 	"github.com/cocofhu/grasp/plugins/sandbox/records/api/sandboxstate"
 	sandboxrecords "github.com/cocofhu/grasp/plugins/sandbox/records/api/storage"
@@ -64,7 +64,7 @@ type Manager struct {
 	// blobs resolves blob:{id} attachments when opening ACP clients.
 	blobs blob.Store
 
-	// hostKeys holds per-endpoint TOFU SSH host keys for data-plane dials.
+	// hostKeys holds per-launch TOFU SSH host keys for data-plane dials.
 	hostKeys *hostKeyCache
 
 	// runtime is the sandbox runtime bundle every new sandbox fetches at
@@ -142,8 +142,7 @@ func (spec Spec) runtimeEnv() map[string]string {
 	return env
 }
 
-// Sandbox identifies a live allocation. Its local endpoints carry session
-// and SSH streams over the authenticated Runtime connection.
+// Sandbox identifies a live allocation. SSH opens on demand for this launch.
 type Sandbox struct {
 	// Executor provides command transport for standalone handles without a manager.
 	Executor       CommandExecutor `json:"-"`
@@ -155,8 +154,6 @@ type Sandbox struct {
 	Host           string // session endpoint host
 	Port           int    // Server-local session adapter port
 	IDEAddress     string // Server-local IDE adapter for this live handle
-	SSHHost        string // ssh endpoint host
-	SSHPort        int    // ssh endpoint port
 	WorkspaceDir   string // resolved WORKSPACE_DIR inside the sandbox
 	ConfigRoot     string // in-sandbox agent config root (e.g. /root/.cursor)
 	// Password is the sandbox token the session API requires
@@ -166,9 +163,6 @@ type Sandbox struct {
 	// Blobs resolves Ref-backed prompt images before they are sent to the bridge.
 	Blobs blob.Store
 	mgr   *Manager
-	// hostKeys is used when mgr is nil (detached test handles) so TOFU state
-	// survives across dials on the same Sandbox.
-	hostKeys *hostKeyCache
 }
 
 // NewManager builds a gateway-backed manager for a known installation.
@@ -209,20 +203,6 @@ func (m *Manager) Runtime() *RuntimeBundle { return m.runtime }
 // Gateway exposes the underlying REST client (for host/port resolution etc.).
 func (m *Manager) Gateway() *GatewayClient { return m.gw }
 
-func (m *Manager) creds(host string, port int) sshCreds {
-	signer, authKey := m.key.signer, m.key.authorized
-	user := m.SSHUser
-	if user == "" {
-		user = "root"
-	}
-	keys := m.hostKeys
-	if keys == nil {
-		keys = newHostKeyCache()
-		m.hostKeys = keys
-	}
-	return sshCreds{executor: m.executor, host: host, port: port, signer: signer, authKey: authKey, user: user, hostKeys: keys}
-}
-
 // sandboxFromGW maps a gateway record's endpoints onto a Sandbox handle.
 func (m *Manager) sandboxFromGW(sb *GWSandbox) (*Sandbox, error) {
 	if err := sb.validateWorkspace(); err != nil {
@@ -233,13 +213,9 @@ func (m *Manager) sandboxFromGW(sb *GWSandbox) (*Sandbox, error) {
 	if _, port := hostPortOf(ide); port <= 0 || port > 65535 {
 		ide = ""
 	}
-	sshHost, sshPort := hostPortOf(sb.Endpoint("ssh"))
-	if sshHost == "" {
-		sshHost = sh
-	}
 	out := &Sandbox{runtimeBinding: sb.RuntimeBinding,
 		ID: sb.ID, Image: sb.Image, Host: sh, Port: sp, IDEAddress: ide,
-		SSHHost: sshHost, SSHPort: sshPort, WorkspaceDir: sb.WorkspaceDir, mgr: m, Blobs: m.blobs,
+		WorkspaceDir: sb.WorkspaceDir, mgr: m, Blobs: m.blobs,
 	}
 	if sb.Resources != nil {
 		out.MemoryMB = sb.Resources.MemoryMB
@@ -620,28 +596,19 @@ func (s *Sandbox) dataPlanePassword() string {
 	return ""
 }
 
-// Detached handles are copyable views with no Manager to initialize their
-// host-key cache. Serialize the first use only on this detached path.
-var detachedHostKeysMu sync.Mutex
-
-func (s *Sandbox) detachedHostKeys() *hostKeyCache {
-	detachedHostKeysMu.Lock()
-	defer detachedHostKeysMu.Unlock()
-	if s.hostKeys == nil {
-		s.hostKeys = newHostKeyCache()
-	}
-	return s.hostKeys
-}
-
 func (s *Sandbox) creds() sshCreds {
-	var c sshCreds
-	if s.mgr != nil {
-		c = s.mgr.creds(s.SSHHost, s.SSHPort)
-	} else {
-		c = sshCreds{executor: s.Executor, host: s.SSHHost, port: s.SSHPort, user: "root", hostKeys: s.detachedHostKeys()}
+	id, binding := s.ID, s.runtimeBinding
+	c := sshCreds{executor: s.Executor, user: "root", host: sshHost{id, binding}, password: s.dataPlanePassword()}
+	if m := s.mgr; m != nil {
+		c.executor = m.executor
+		c.signer, c.authKey, c.hostKeys = m.key.signer, m.key.authorized, m.hostKeys
+		if m.SSHUser != "" {
+			c.user = m.SSHUser
+		}
+		c.open = func(ctx context.Context) (net.Conn, error) {
+			return m.gw.openRuntime(ctx, id, binding, link.Target{Service: link.SSH})
+		}
 	}
-	c.sandboxID = strings.TrimSpace(s.ID)
-	c.password = s.dataPlanePassword()
 	return c
 }
 

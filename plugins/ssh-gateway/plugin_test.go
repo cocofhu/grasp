@@ -69,14 +69,13 @@ func testListen(t *testing.T, addr string) net.Listener {
 func TestStartSSHGateway(t *testing.T) {
 	ln := testListen(t, "127.0.0.1:0")
 	addr := ln.Addr().String()
-	_ = ln.Close()
 	ctx := t.Context()
 	cfg := settings.Config{Listen: addr}
 	host, gateway := registerGateway(t, cfg, Inputs{})
 	if err := host.Start(ctx); err != nil || gateway.Info() != nil {
 		t.Fatalf("disabled gateway must not start: %v", err)
 	}
-	busy := testListen(t, addr)
+	busy := ln
 	keys := new(testKeys)
 	in := Inputs{Keys: keys, Sessions: func() sshaccess.Sessions { return struct{ sshaccess.Sessions }{} }}
 	cfg = settings.Config{
@@ -87,7 +86,6 @@ func TestStartSSHGateway(t *testing.T) {
 	if err := host.Start(ctx); err == nil || !strings.Contains(err.Error(), "bind") || gateway.Info() != nil || keys.revoke != nil {
 		t.Fatalf("an occupied port must fail startup cleanly: %v", err)
 	}
-	_ = busy.Close()
 	bad := cfg
 	bad.HostKeyPath = filepath.Join(t.TempDir(), "missing")
 	host, gateway = registerGateway(t, bad, in)
@@ -102,9 +100,14 @@ func TestStartSSHGateway(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for range 2 {
+	for i := range 2 {
+		if i != 0 {
+			busy = testListen(t, "127.0.0.1:0")
+			addr = busy.Addr().String()
+			cfg.Listen = addr
+		}
 		host, gateway = registerGateway(t, cfg, in)
-		if err := host.Start(ctx); err != nil {
+		if err := host.Start(context.WithValue(ctx, lifecycle.ListenerKey(addr), busy)); err != nil {
 			t.Fatal(err)
 		}
 		info := gateway.Info()
@@ -143,7 +146,6 @@ func TestStartSSHGateway(t *testing.T) {
 func TestGatewayRollback(t *testing.T) {
 	ln := testListen(t, "127.0.0.1:0")
 	addr := ln.Addr().String()
-	_ = ln.Close()
 	cfg := settings.Config{Enabled: true, Listen: addr, HostKeyPath: objecttest.SSHKey(t)}
 	keys := new(testKeys)
 	in := Inputs{Keys: keys, Sessions: func() sshaccess.Sessions { return nil }}
@@ -161,7 +163,7 @@ func TestGatewayRollback(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := host.Start(t.Context()); !errors.Is(err, failure) || gateway.Info() != nil || keys.revoke != nil {
+	if err := host.Start(context.WithValue(t.Context(), lifecycle.ListenerKey(addr), ln)); !errors.Is(err, failure) || gateway.Info() != nil || keys.revoke != nil {
 		t.Fatalf("failed to roll back SSH listener: %v", err)
 	}
 	testListen(t, addr)

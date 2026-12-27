@@ -85,7 +85,7 @@ func TestCreateBatchRequiresStore(t *testing.T) {
 func TestSandboxFromGWAndCreds(t *testing.T) {
 	m := NewManager(nil, ManagerOptions{InstallationID: testInstallationID, WorkspaceDir: "/ws", SSHUser: "u"})
 	gw := &GWSandbox{
-		ID: "id1", Status: "running",
+		ID: "id1", Status: "running", RuntimeBinding: "launch",
 		Endpoints: map[string]string{"session": "1.2.3.4:9", "ssh": "1.2.3.4:22"},
 	}
 	gw.WorkspaceDir = "/custom"
@@ -97,9 +97,9 @@ func TestSandboxFromGWAndCreds(t *testing.T) {
 	if got, err := m.sandboxFromGW(gw); err != nil || got.MemoryMB != 3072 {
 		t.Fatalf("gateway-resolved memory not recorded: %v", err)
 	}
-	c := m.creds("h", 22)
-	if c.user != "u" || c.password != "" || c.host != "h" || c.port != 22 {
-		t.Fatalf("user=%s host=%s port=%d passwordSet=%t", c.user, c.host, c.port, c.password != "")
+	c := sb.creds()
+	if c.user != "u" || c.password != "" || c.host != (sshHost{gw.ID, gw.RuntimeBinding}) {
+		t.Fatalf("user=%s host=%+v passwordSet=%t", c.user, c.host, c.password != "")
 	}
 	sb.Password = "sandbox-token-value"
 	withToken := sb.creds()

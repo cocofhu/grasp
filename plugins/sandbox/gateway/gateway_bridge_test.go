@@ -9,7 +9,6 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
-	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -40,7 +39,7 @@ func transportFixture(t *testing.T, driver string, targets map[int]string) (*Gat
 		case "/api/v1/capabilities":
 			_ = json.NewEncoder(w).Encode(GatewayInfo{Driver: driver, Version: 2})
 		case "/api/v1/sandboxes/sb-one":
-			_ = json.NewEncoder(w).Encode(GWSandbox{ID: "sb-one", Status: "running", Labels: map[string]string{gatewayBindingLabel: g.id}, RunnerOnline: pool.Connected(guest.Binding()), RuntimeBinding: guest.Binding()})
+			_ = json.NewEncoder(w).Encode(GWSandbox{ID: "sb-one", WorkspaceDir: "/root/workspace", Status: "running", Labels: map[string]string{gatewayBindingLabel: g.id}, RunnerOnline: pool.Connected(guest.Binding()), RuntimeBinding: guest.Binding()})
 		default:
 			http.NotFound(w, r)
 		}
@@ -231,7 +230,7 @@ func checkRuntimePreview(t *testing.T, ctx context.Context, g *GatewayClient, ht
 
 func TestRuntimeSSHInputOutputAndExitStatus(t *testing.T) {
 	output := bytes.Repeat([]byte{0, 1, 255, 'a'}, 32_000)
-	creds := startSSHOutputServer(t, func(channel ssh.Channel, command string, input []byte) uint32 {
+	sb := startSSHOutputServer(t, func(channel ssh.Channel, command string, input []byte) uint32 {
 		if string(input) != "retained-file-contents" || !strings.Contains(command, "bash") {
 			return 90
 		}
@@ -239,14 +238,8 @@ func TestRuntimeSSHInputOutputAndExitStatus(t *testing.T) {
 		_, _ = io.WriteString(channel.Stderr(), "stderr-retained")
 		return 7
 	})
-	g, _, _ := transportFixture(t, "e2b", map[int]string{22: net.JoinHostPort(creds.host, strconv.Itoa(creds.port)), 8765: net.JoinHostPort(creds.host, strconv.Itoa(creds.port))})
-	sb, err := g.Get(context.Background(), qualifiedGatewayID("local", "sb-one"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	creds.host, creds.port = hostPortOf(sb.Endpoint("ssh"))
 	command, _ := newSafeCmd("bash", "-s")
-	got, err := creds.runInput(context.Background(), 5*time.Second, command, strings.NewReader("retained-file-contents"))
+	got, err := sb.creds().runInput(context.Background(), 5*time.Second, command, strings.NewReader("retained-file-contents"))
 	var exit *ssh.ExitError
 	// The two SSH channels can be read in either order. Preserve all bytes
 	// without assuming stderr cannot land between two stdout packets.

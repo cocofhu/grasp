@@ -10,6 +10,10 @@ import (
 	"sync"
 )
 
+// ListenerKey identifies a pre-bound net.Listener by its configured address
+// in a startup context. A component that accepts it takes over its lifetime.
+type ListenerKey string
+
 // Stop releases one resource or a whole assembly.
 type Stop func(context.Context) error
 

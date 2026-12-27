@@ -185,7 +185,7 @@ func TestWorkspaceChangesHTTPContracts(t *testing.T) {
 
 	captures, exports := 0, 0
 	captureFailed := false
-	t.Cleanup(hn.fg.Commands.Set(func(_ context.Context, _ string, _ int, command string, input io.Reader) ([]byte, error) {
+	t.Cleanup(hn.fg.Commands.Set(func(_ context.Context, command string, input io.Reader) ([]byte, error) {
 		if !strings.Contains(command, "python3") {
 			t.Fatalf("unexpected sandbox command: %s", command)
 		}
@@ -314,7 +314,7 @@ func TestRetainedWorkspaceHistoryReadsSnapshotsWithoutRefresh(t *testing.T) {
 	if err := service.RetireWorkspaceSessions(t.Context(), "admin", created.ID, []string{created.DefaultSpaceID}, false); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(hn.fg.Commands.Set(func(context.Context, string, int, string, io.Reader) ([]byte, error) {
+	t.Cleanup(hn.fg.Commands.Set(func(context.Context, string, io.Reader) ([]byte, error) {
 		t.Error("retained history tried to contact a guest")
 		return nil, errors.New("unexpected live request")
 	}))

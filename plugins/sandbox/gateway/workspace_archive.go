@@ -66,7 +66,7 @@ func (c sshCreds) streamOutput(ctx context.Context, cmd safeCmd, input io.Reader
 		return nil, err
 	}
 	if c.executor != nil {
-		out, err := c.executor(ctx, c.host, c.port, command, input)
+		out, err := c.executor(ctx, command, input)
 		if err != nil {
 			return nil, err
 		}
@@ -120,7 +120,7 @@ func (s *Sandbox) RestoreWorkspaceChecked(ctx context.Context, pointID string, a
 		return err
 	}
 	c := s.creds()
-	// A provider may expose the new container's ports before sshd has
+	// A Runner may register before sshd has
 	// loaded the injected key. Never retry a partially consumed archive.
 	if err := c.waitReady(ctx, 90*time.Second); err != nil {
 		return err

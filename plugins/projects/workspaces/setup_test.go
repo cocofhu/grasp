@@ -136,7 +136,7 @@ func TestStopCancelsSetupAndWaitsForSandboxRelease(t *testing.T) {
 		if calls.Add(1) != 2 {
 			return f.acquire(ctx, user, project, repos)
 		}
-		restore := f.commands.Set(func(ctx context.Context, _ string, _ int, _ string, _ io.Reader) ([]byte, error) {
+		restore := f.commands.Set(func(ctx context.Context, _ string, _ io.Reader) ([]byte, error) {
 			close(started)
 			select {
 			case <-ctx.Done():

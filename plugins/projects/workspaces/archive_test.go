@@ -107,7 +107,7 @@ func coldRestoreProject(t *testing.T, f *fixture) {
 func coldRestoreProjectTo(t *testing.T, f *fixture, restored string) {
 	t.Helper()
 	ctx := t.Context()
-	reset := f.commands.Set(func(ctx context.Context, _ string, _ int, cmd string, stdin io.Reader) ([]byte, error) {
+	reset := f.commands.Set(func(ctx context.Context, cmd string, stdin io.Reader) ([]byte, error) {
 		p := exec.CommandContext(ctx, "bash", "-c", cmd)
 		p.Stdin = stdin
 		return p.CombinedOutput()

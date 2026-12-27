@@ -338,7 +338,7 @@ func testProject(t *testing.T, s *Service, repos []reporef.RepoChoice) string {
 	// receive one checkout confirmation per selection before opening a chat.
 	confirmed := 0
 	if len(repos) != 0 {
-		defer s.sbx.(*conversationFixtureResident).commands.Set(func(_ context.Context, _ string, _ int, cmd string, _ io.Reader) ([]byte, error) {
+		defer s.sbx.(*conversationFixtureResident).commands.Set(func(_ context.Context, cmd string, _ io.Reader) ([]byte, error) {
 			if !strings.Contains(cmd, "python3") {
 				return nil, errors.New("unexpected checkout command")
 			}

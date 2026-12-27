@@ -16,12 +16,11 @@ import (
 )
 
 func TestNoSelectedHelpersSkipsSSH(t *testing.T) {
-	creds := startSSHOutputServer(t, func(ssh.Channel, string, []byte) uint32 {
+	sb := startSSHOutputServer(t, func(ssh.Channel, string, []byte) uint32 {
 		t.Error("unexpected helper command")
 		return 1
 	}, func() { t.Error("unexpected SSH connection") })
-	m := NewManager(nil, ManagerOptions{InstallationID: testInstallationID})
-	sb := &Sandbox{ID: "minimal", SSHHost: creds.host, SSHPort: creds.port, mgr: m}
+	m := sb.mgr
 	m.EnsureHelpers(t.Context(), sb)
 }
 
@@ -31,7 +30,7 @@ func TestSeedHelpersReusesOneSSHConnection(t *testing.T) {
 		t.Fatal(err)
 	}
 	var connections, commands, failures atomic.Int32
-	creds := startSSHOutputServer(t, func(channel ssh.Channel, command string, input []byte) uint32 {
+	sb := startSSHOutputServer(t, func(channel ssh.Channel, command string, input []byte) uint32 {
 		commands.Add(1)
 		if command != "'tar' '-C' '/' '-xf' '-'" {
 			failures.Add(1)
@@ -47,8 +46,8 @@ func TestSeedHelpersReusesOneSSHConnection(t *testing.T) {
 		}
 		return 0
 	}, func() { connections.Add(1) })
-	m := &Manager{uploadScript: "test upload", hostKeys: creds.hostKeys}
-	sb := &Sandbox{ID: "seed-helpers", SSHHost: creds.host, SSHPort: creds.port, mgr: m}
+	m := sb.mgr
+	m.SetArtifactUpload("test upload")
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
 	m.EnsureHelpers(ctx, sb)
@@ -74,7 +73,7 @@ func TestSeedHelpersFailureIsNonfatalAndHeals(t *testing.T) {
 	m := NewManager(gw, ManagerOptions{InstallationID: testInstallationID})
 	m.SetArtifactUpload("test upload")
 	calls := 0
-	m.executor = func(_ context.Context, _ string, _ int, _ string, stdin io.Reader) ([]byte, error) {
+	m.executor = func(_ context.Context, _ string, stdin io.Reader) ([]byte, error) {
 		calls++
 		if stdin != nil {
 			_, _ = io.Copy(io.Discard, stdin)

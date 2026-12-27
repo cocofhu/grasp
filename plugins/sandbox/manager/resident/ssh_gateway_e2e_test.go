@@ -1,7 +1,6 @@
 package resident
 
 import (
-	"context"
 	"errors"
 	"sync/atomic"
 	"testing"
@@ -9,23 +8,12 @@ import (
 
 	"golang.org/x/crypto/ssh"
 	"gorm.io/gorm"
-
-	"github.com/cocofhu/grasp/plugins/sandbox/gateway/sandboxtest"
 )
 
 func (f *stopFixture) attachEchoSSHD(t *testing.T) {
 	t.Helper()
 	row := f.recovery(t)
-	gw, err := f.sbx.mgr.Gateway().Get(context.Background(), row.Name)
-	if err != nil {
-		t.Fatal(err)
-	}
-	endpoints := map[string]string{}
-	for k, v := range gw.Endpoints {
-		endpoints[k] = v
-	}
-	endpoints["ssh"] = sandboxtest.StartEchoSSHD(t, &ssh.ServerConfig{NoClientAuth: true})
-	f.fg.SetEndpoints(row.Name, endpoints)
+	f.fg.ServeSSH(t, row.Name, &ssh.ServerConfig{NoClientAuth: true})
 }
 
 func TestSSHLeaseLossClosesForwardBeforePeerArchive(t *testing.T) {
