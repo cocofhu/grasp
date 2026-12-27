@@ -14,6 +14,8 @@ import (
 	"backend/internal/service"
 
 	"github.com/gin-gonic/gin"
+
+	"github.com/cocofhu/grasp/link"
 )
 
 // ServeWorker exposes a single chat on the inherited Unix socket only.
@@ -43,10 +45,15 @@ func ServeWorker(chats *service.ChatManager) error {
 		_ = watch.Close()
 		_ = syscall.Kill(os.Getpid(), syscall.SIGTERM)
 	}()
-	return serve(ln, workerRouter(chats, token))
+	generation := os.Getenv("GRASP_WORKER_GENERATION")
+	_ = os.Unsetenv("GRASP_WORKER_GENERATION")
+	if generation == "" {
+		return errors.New("missing worker generation")
+	}
+	return serve(ln, workerRouter(chats, token, generation))
 }
 
-func workerRouter(chats *service.ChatManager, token []byte) *gin.Engine {
+func workerRouter(chats *service.ChatManager, token []byte, generation string) *gin.Engine {
 	r := gin.New()
 	r.Use(gin.Recovery(), func(c *gin.Context) {
 		if !hmac.Equal(token, []byte(c.GetHeader("X-Grasp-Worker"))) {
@@ -59,6 +66,8 @@ func workerRouter(chats *service.ChatManager, token []byte) *gin.Engine {
 		busy, _ := chats.RuntimeActivity()
 		c.JSON(http.StatusOK, gin.H{"busy": busy})
 	})
+	r.GET(link.TurnStartPath, handler.Turn(chats, generation))
+	r.GET(link.TurnObservePath, handler.Turn(chats, generation))
 	registerChat(r, chats)
 	return r
 }

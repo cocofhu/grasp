@@ -235,7 +235,7 @@ func TestCancelRejectedReplyAllowsRestart(t *testing.T) {
 }
 
 func TestRetryLostGuestSettlement(t *testing.T) {
-	s, row, g := savedGuestOperation(t, gateway.ErrTurnUnavailable, "")
+	s, row, g := savedGuestOperation(t, gateway.ErrTurnNotAdmitted, "")
 	var hits atomic.Int32
 	if err := s.db.Callback().Update().Before("gorm:update").Register("test:one_settle_error", func(tx *gorm.DB) {
 		if _, ok := tx.Statement.Model.(*conversationschema.ConversationMessage); ok && hits.Add(1) == 1 {

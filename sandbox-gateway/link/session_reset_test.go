@@ -40,15 +40,25 @@ func TestSessionResetAndEOF(t *testing.T) {
 }
 
 func TestSessionResetReleasesBlockedWriters(t *testing.T) {
+	checkResetReleasesBlockedWriters(t, Session, rand.Text(), sessionUpgrade)
+}
+
+func TestTurnResetReleasesBlockedWriters(t *testing.T) {
+	op := TurnOperation("blocked")
+	checkResetReleasesBlockedWriters(t, Turn, op, turnUpgrade(TurnStartPath, op))
+}
+
+func checkResetReleasesBlockedWriters(t *testing.T, service Service, op, upgrade string) {
+	t.Helper()
 	synctest.Test(t, func(t *testing.T) {
 		var r Registry
-		open := OpenRequest{Target: Target{Service: Session}, Operation: rand.Text(), Connection: rand.Text()}
+		open := OpenRequest{Target: Target{Service: service}, Operation: op, Connection: rand.Text()}
 		runner := registerMemoryRunner(t, &r, "launch", open.Connection, func(context.Context) bool { return true })
 		session, worker := requestMemoryService(t, &r, "launch", open, runner)
 		open.Service, open.Operation = IDE, rand.Text()
 		ide, editor := requestMemoryService(t, &r, "launch", open, runner)
 
-		if _, err := io.WriteString(session, sessionUpgrade); err != nil {
+		if _, err := io.WriteString(session, upgrade); err != nil {
 			t.Fatal(err)
 		}
 		// Exhaust both windows. The holder is inside Write with its mutex

@@ -114,11 +114,12 @@ func TestProjectIntegration(t *testing.T) {
 	}
 	a, b := chat("writer", clicatalog.BackendCodex), chat("reviewer", clicatalog.BackendOpenCode)
 	verifySharedCheckout(t, ctx, svc, a, b)
+	generation := svc.SessionClient(b.ID).WorkerGeneration()
 	svc.disconnectSessions(id)
 	svc, _ = open()
 	var replay strings.Builder
 	agent := agentapi.Agent{Name: b.AgentName, AcpBackend: clicatalog.BackendOpenCode, ModelBinding: sandboxtest.FixtureModelBinding()}
-	_, err = svc.ResumeTurn(gateway.WithExecution(ctx, "continue", 3), fixtureBinding(&b), agent, "continue", nil, func(raw json.RawMessage) { replay.Write(raw) })
+	_, err = svc.ResumeTurn(gateway.WithExecution(gateway.WithWorkerGeneration(ctx, generation), "continue", 3), fixtureBinding(&b), agent, "continue", nil, func(raw json.RawMessage) { replay.Write(raw) })
 	if err != nil || !strings.Contains(replay.String(), "verified-continue") || strings.Contains(replay.String(), "verified-read") {
 		t.Fatalf("replay after server restart did not recover the exact operation: %v", err)
 	}
@@ -171,7 +172,7 @@ func verifySharedCheckout(t *testing.T, ctx context.Context, svc *Service, a, b 
 	t.Helper()
 	turn := func(c conversationschema.Conversation, step string) error {
 		var events strings.Builder
-		_, _, err := svc.RunChat(gateway.WithExecution(ctx, step, map[string]int64{"write": 1, "read": 1, "continue": 2}[step]), fixtureBinding(&c), "[GRASP_MOCK run=workspaces turn="+step+"] Verify this directory.", nil, nil, func(raw json.RawMessage) { events.Write(raw) })
+		_, _, err := svc.RunChat(gateway.WithExecution(gateway.WithWorkerGeneration(ctx, svc.SessionClient(c.ID).WorkerGeneration()), step, map[string]int64{"write": 1, "read": 1, "continue": 2}[step]), fixtureBinding(&c), "[GRASP_MOCK run=workspaces turn="+step+"] Verify this directory.", nil, nil, func(raw json.RawMessage) { events.Write(raw) })
 		if err != nil {
 			return err
 		}

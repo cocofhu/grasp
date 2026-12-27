@@ -368,6 +368,8 @@ All notable public-release changes are documented here.
 
 - `./start.sh -d` 和 `./start.sh dev -d` 会等待 Gateway 就绪。`grasp doctor --run-demo` 通过临时项目预留启动沙箱，完成运行包下载和桥接认证后才报告成功，清理时仅删除诊断沙箱。创建超时后，如果诊断沙箱稍后才就绪，服务端会核对本次分配并自动回收。
 
+- 修复会话在助手启动回执丢失后可能提前执行下一条消息的问题。接管的服务器会接回原任务。暂时无法核实原任务时，本会话继续排队，同项目的其他会话仍可运行。Gateway 交接后，旧连接迟到的启动、取消和追加输入不再生效。
+
 ## 5.2.0 — 2026-12-16
 
 - **升级前请停止所有 Grasp 实例，并验证数据库和附件的同步备份可恢复。** 未结束的旧引擎运行会取消，历史运行、节点和产物保留供查阅，旧审批、节点对话和访客记录会删除。`/v1` 的 `waiting_human` 现在表示「等你回复」。详见[升级与回滚手册](https://github.com/cocofhu/grasp/blob/35a03d24fefe910417acb4bdf86b3f4633d58dad/docs/dev/workflow-session-upgrade.md)。

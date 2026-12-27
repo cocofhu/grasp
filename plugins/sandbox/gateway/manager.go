@@ -728,6 +728,9 @@ func (s *Sandbox) Destroy(ctx context.Context) {
 // pre-authenticated with the sandbox token when the bridge requires it.
 func (s *Sandbox) ACP() *ACPClient {
 	c := NewACPClient(s.Host, s.Port).WithPassword(s.Password).WithIdleTimeoutFunc(AgentIdleTimeout)
+	if s.mgr != nil && s.mgr.gw != nil && s.mgr.gw.services != nil {
+		c.WithTurnDialer(func(ctx context.Context, op string) (net.Conn, error) { return s.mgr.gw.services.DialTurn(ctx, s, op) })
+	}
 	if s.Blobs != nil {
 		c = c.WithBlobs(s.Blobs)
 	}

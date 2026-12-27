@@ -10,6 +10,7 @@ import (
 
 	"github.com/gorilla/websocket"
 
+	"github.com/cocofhu/grasp/link"
 	conversationopsapi "github.com/cocofhu/grasp/plugins/agent-loop/execution/api"
 	turnqueue "github.com/cocofhu/grasp/plugins/conversation/queue"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
@@ -32,7 +33,7 @@ func checkSteerDisconnect(t *testing.T, live bool) {
 	var chats, steers, observations atomic.Int32
 	var delivered atomic.Value
 	bridge := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/ws" {
+		if r.URL.Path != "/ws" && r.URL.Path != link.TurnStartPath && r.URL.Path != link.TurnObservePath {
 			original.Config.Handler.ServeHTTP(w, r)
 			return
 		}
@@ -43,10 +44,10 @@ func checkSteerDisconnect(t *testing.T, live bool) {
 			return
 		}
 		defer func() { _ = conn.Close() }()
-		if op := r.URL.Query().Get("observeOp"); op != "" {
+		if op := r.URL.Query().Get("operation"); r.URL.Path == link.TurnObservePath {
 			observations.Add(1)
 			done := map[string]any{"op": "event", "opId": op, "data": map[string]any{"type": "prompt_done", "stopReason": "end_turn"}}
-			_ = conn.WriteJSON(map[string]any{"op": "connected", "sessionId": "native", "resumed": true, "chatId": r.URL.Query().Get("chat"), "eventLog": []any{delivered.Load(), done}})
+			_ = conn.WriteJSON(sandboxtest.TurnSnapshot(r, []any{delivered.Load(), done}))
 		}
 		for {
 			var msg map[string]any
@@ -56,7 +57,10 @@ func checkSteerDisconnect(t *testing.T, live bool) {
 			switch msg["op"] {
 			case "connect", "restart_agent":
 				_ = conn.WriteJSON(map[string]any{"op": "connected", "connectId": msg["connectId"], "sessionId": "native", "resumed": false, "capabilities": map[string]bool{"steer": true}})
-			case "chat":
+			case link.TurnStart:
+				ack := sandboxtest.TurnSnapshot(r, nil)
+				ack["capabilities"] = map[string]bool{"steer": true}
+				_ = conn.WriteJSON(ack)
 				_ = conn.WriteJSON(map[string]any{"op": "event", "opId": msg["opId"], "data": map[string]any{"type": "prompt_begin"}})
 				if chats.Add(1) > 1 {
 					_ = conn.WriteJSON(map[string]any{"op": "event", "opId": msg["opId"], "data": map[string]any{"type": "prompt_done", "stopReason": "end_turn"}})

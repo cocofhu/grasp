@@ -515,15 +515,21 @@ ID and expected connection. The holder checks the launch, lease and exact
 local session before writing the request. It never forwards. A mismatch
 before dispatch returns 409 with `Grasp-Result: relocate`. A missing open
 acknowledgement gives an unknown outcome. Neither hop retries the request.
-Operation IDs do not deduplicate business actions on a new submission.
+Opening a stream does not acknowledge a business action. For a managed chat,
+Server opens the Turn service with a stable operation derived from the saved
+user message ID. Runner checks that the signed request names the same
+operation. Only the bound Worker can acknowledge admission. Recovery opens
+an observation stream with that operation and the original Worker generation.
+It carries no prompt. A replacement Worker cannot settle its predecessor's turn.
 
 When another replica takes ownership, a new request through the old replica
-can still reach the new holder. An already open Session stream stays bound
-to its original connection. The holder checks ownership before admitting
-another command, even before the next lease renewal. If the check fails,
-the stream cannot deliver that command. Reattach to a running turn on the
-same Worker with its original turn operation ID. A stream open ID identifies
-only the transport request.
+can still reach the new holder. Open Session and Turn streams stay bound
+to their original connection. The holder checks ownership at the WebSocket
+upgrade and before delivering each client command, even before the next
+lease renewal. This includes both Turn start and observation. A stale stream
+cannot start, cancel or steer a turn. Reattach to a running turn on the same
+Worker using its original operation ID. A Session open ID identifies only
+the transport request.
 
 ## Network and lifecycle
 

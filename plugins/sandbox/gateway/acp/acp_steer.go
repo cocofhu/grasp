@@ -11,6 +11,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/cocofhu/grasp/link"
 	"github.com/cocofhu/grasp/plugins/storage/blob"
 )
 
@@ -69,7 +70,7 @@ func DeliveredSteer(raw json.RawMessage, target string) string {
 		return ""
 	}
 	f := decodeFrame(raw)
-	if f.Op != bridgeOpEvent || f.OpID != "g-"+target || f.ev.Type != bridgeEventUserSteer {
+	if f.Op != bridgeOpEvent || f.OpID != link.TurnOperation(target) || f.ev.Type != bridgeEventUserSteer {
 		return ""
 	}
 	var data struct{ SteerID, OpID string }
@@ -120,7 +121,7 @@ func (c *ACPClient) Steer(ctx context.Context, text string, images []blob.Prompt
 	}
 	steerID := "s-" + uuid.NewString()
 	if intent, ok := ctx.Value(steerIntentKey{}).(steerIntent); ok {
-		if opID != "g-"+intent.target {
+		if opID != link.TurnOperation(intent.target) {
 			return SteerNoTurn, nil
 		}
 		steerID = steerPrefix(intent.target) + intent.item
@@ -282,7 +283,7 @@ func (c *ACPClient) observeConnected(raw []byte) {
 			Steer bool `json:"steer"`
 		} `json:"capabilities"`
 	}
-	if json.Unmarshal(raw, &m) != nil || m.Op != bridgeOpConnected {
+	if json.Unmarshal(raw, &m) != nil || m.Op != bridgeOpConnected && m.Op != bridgeOpTurnAccepted {
 		return
 	}
 	c.steerable.Store(m.Capabilities.Steer)
@@ -293,6 +294,8 @@ func (c *ACPClient) observeConnected(raw []byte) {
 // cheap for the common event frames.
 func (c *ACPClient) observeBridgeFrame(raw []byte) {
 	switch {
+	case bytes.Contains(raw, []byte(link.TurnAccepted)):
+		c.observeConnected(raw)
 	case bytes.Contains(raw, []byte(`"queue_state"`)):
 		c.observeQueueState(raw)
 	case bytes.Contains(raw, []byte(`"steer_ack"`)):

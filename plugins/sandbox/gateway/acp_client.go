@@ -48,7 +48,7 @@ const (
 
 var (
 	ErrResumePending      = acp.ErrResumePending
-	ErrTurnUnavailable    = acp.ErrTurnUnavailable
+	ErrTurnNotAdmitted    = acp.ErrTurnNotAdmitted
 	ErrConnClosed         = acp.ErrConnClosed
 	ErrChatIdle           = acp.ErrChatIdle
 	ErrAgentStuck         = acp.ErrAgentStuck
