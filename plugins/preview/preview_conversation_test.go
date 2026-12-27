@@ -132,16 +132,20 @@ func TestPreviewServiceConversationSetPreview(t *testing.T) {
 	}
 	bindings := previewtest.Bindings(db)
 	bindings.Agents = agents
-	host.AddScopeSource(bindings.Scope)
+	host.AddScopeSource(func(id string) (string, bool, bool) {
+		chat, err := bindings.ChatBinding(t.Context(), id)
+		_, live := bindings.Capabilities(id)
+		return "fixture-" + chat.ChatID, live, err == nil
+	})
 	const sessionID = "chat-id"
 	project := "f"
-	token := mcp.NewToken()
+	token := "fixture-guest-chat"
 	host.SetActiveSession(sessionID, agent.Capabilities.Clone())
 	sb := sandboxschema.Sandbox{Name: sandboxtest.LocalID("sb-conversation"), Token: "guest-token", ProjectOwner: "owner", ProjectID: project, Status: "running"}
 	if err := db.Create(&sb).Error; err != nil {
 		t.Fatal(err)
 	}
-	if err := db.Create(&conversationschema.Conversation{ID: sessionID, ProjectID: project, UserID: "owner", ToolToken: token, ChatID: "guest-chat", SandboxID: sb.ID, AgentName: agent.Name, Status: sessionstate.Running}).Error; err != nil {
+	if err := db.Create(&conversationschema.Conversation{ID: sessionID, ProjectID: project, UserID: "owner", ChatID: "guest-chat", SandboxID: sb.ID, AgentName: agent.Name, Status: sessionstate.Running}).Error; err != nil {
 		t.Fatal(err)
 	}
 	var checked bool
@@ -200,7 +204,7 @@ func (tc previewAccessCase) check(t *testing.T) {
 	}}
 	project := "f"
 	sb := sandboxschema.Sandbox{ID: 312, Name: sandboxtest.LocalID("sb-conversation"), ProjectID: project, ProjectOwner: "owner", Token: "persisted-token", Status: "running"}
-	session := conversationschema.Conversation{ID: "session", ChatID: "current", ToolToken: mcp.NewToken(), UserID: "owner", ProjectID: project, AgentName: agent.Name, SandboxID: sb.ID, Status: sessionstate.Running}
+	session := conversationschema.Conversation{ID: "session", ChatID: "current", UserID: "owner", ProjectID: project, AgentName: agent.Name, SandboxID: sb.ID, Status: sessionstate.Running}
 	if tc.change != nil {
 		tc.change(&sb, &session, &agent)
 	}

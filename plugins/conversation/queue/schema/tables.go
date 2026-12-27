@@ -64,15 +64,16 @@ type ChatExecution struct {
 	// operation retires with missing receipts and freezes its exact FIFO.
 	// Leave the string unsized for PostgreSQL text and MySQL longtext.
 	// One checkpoint can contain multiple full business receipts.
-	ActionState string
-	ReviewID    string  `gorm:"size:191;not null"`
-	Cursor      int64   `gorm:"not null"`
-	SessionID   string  `gorm:"primaryKey;size:191"`
-	Epoch       int64   `gorm:"not null"`
-	Claim       *string `gorm:"size:64;uniqueIndex"`
-	TurnID      string  `gorm:"size:191;not null"`
-	ExpiresAt   int64   `gorm:"not null;index"`
-	TenantID    string  `gorm:"primaryKey;size:32;not null;<-:create" json:"-"`
+	ActionState   string
+	ReviewID      string `gorm:"size:191;not null"`
+	PlatformGrant `gorm:"embedded" json:"-"`
+	Cursor        int64   `gorm:"not null"`
+	SessionID     string  `gorm:"primaryKey;size:191"`
+	Epoch         int64   `gorm:"not null"`
+	Claim         *string `gorm:"size:64;uniqueIndex"`
+	TurnID        string  `gorm:"size:191;not null"`
+	ExpiresAt     int64   `gorm:"not null;index"`
+	TenantID      string  `gorm:"primaryKey;size:32;not null;<-:create" json:"-"`
 }
 
 // ChatStreamFrame stores one transient, ordered event. Completion compacts

@@ -17,7 +17,6 @@ import (
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 	previewtypes "github.com/cocofhu/grasp/plugins/mcp/api/preview"
-	mcp "github.com/cocofhu/grasp/plugins/mcp/host"
 	"github.com/cocofhu/grasp/plugins/preview"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway/sandboxtest"
 	sandboxschema "github.com/cocofhu/grasp/plugins/sandbox/records/schema"
@@ -98,7 +97,7 @@ func newConversationResourcesFixture(t *testing.T) *conversationResourcesFixture
 		t.Fatal(err)
 	}
 	row := conversationschema.Conversation{
-		ID: "current", UserID: "admin", ProjectID: sb.ProjectID, ChatID: "worker", ToolToken: mcp.NewToken(),
+		ID: "current", UserID: "admin", ProjectID: sb.ProjectID, ChatID: "worker",
 		AgentName: "agent", SandboxID: sb.ID, Status: sessionstate.Running,
 	}
 	if err := hn.db.Create(&row).Error; err != nil {
@@ -118,7 +117,7 @@ func (f *conversationResourcesFixture) call(t *testing.T, tool string, args map[
 	if err != nil {
 		t.Fatal(err)
 	}
-	status, resp := f.host.ServeRPC(f.session.ID, f.session.ToolToken, req)
+	status, resp := f.host.ServeRPC(f.session.ID, "fixture-"+f.session.ChatID, req)
 	var result struct{ Result *struct{ IsError bool } }
 	if err := json.Unmarshal(resp, &result); err != nil {
 		t.Fatal(err)
@@ -193,7 +192,7 @@ func (f *conversationResourcesFixture) assertNoDeliveriesOrMessages(t *testing.T
 func (f *conversationResourcesFixture) assertSessionIsolation(t *testing.T, appURL string, pinned attachments.FileRef, twinID string) {
 	t.Helper()
 	next := f.session
-	next.ID, next.ToolToken, next.ChatID = "conversation-next", mcp.NewToken(), "second-worker"
+	next.ID, next.ChatID = "conversation-next", "second-worker"
 	if err := f.db.Create(&next).Error; err != nil {
 		t.Fatal(err)
 	}
@@ -225,7 +224,7 @@ func (f *conversationResourcesFixture) assertRevokedToken(t *testing.T, pinned a
 	t.Helper()
 	// Keep the original token on the caller while replacing it in storage.
 	row := f.session
-	if err := f.db.Model(&row).Update("tool_token", mcp.NewToken()).Error; err != nil {
+	if err := f.db.Model(&row).Update("chat_id", "replacement-worker").Error; err != nil {
 		t.Fatal(err)
 	}
 	if f.write(t, "rejected.txt", "revoked", "text") || f.pin(t, twinID, 0) {

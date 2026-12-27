@@ -34,7 +34,7 @@ func runActionFixture(t *testing.T, f *actionFixture) *actionRun {
 	t.Helper()
 	cfg := config.DatabaseConfig{Driver: config.DatabaseDriverPostgres, DSN: databasetest.PostgresDSN(t)}
 	t.Setenv("GRASP_TEST_S3", databasetest.S3Server(t).Endpoint)
-	s, _, _, db, _ := conversationFixtureDB(t, openActionDB(t, cfg), f.port, 1, nil)
+	s, _, _, db, _ := openConversationFixture(t, openActionDB(t, cfg), f.port, 1, nil)
 	store := s.runtime.PendingStore().WithWakeups(plugintest.QueueWakeups(t, database.TenantID(db)))
 	s.runtime = s.newConversationRuntime(store, turnqueue.NewExecutionRecords(db).Interrupted)
 	t.Cleanup(s.StopQueueEdits)

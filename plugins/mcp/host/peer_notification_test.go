@@ -53,7 +53,7 @@ func TestPeerToolNotification(t *testing.T) {
 		sid := b.newToolSession("con")
 		go func() {
 			defer close(done)
-			b.serveToolStream(out, httptest.NewRequestWithContext(ctx, "GET", "/mcp", nil), "con", sid)
+			b.serveToolStream(out, httptest.NewRequestWithContext(ctx, "GET", "/mcp", nil), "con", sid, nil)
 		}()
 		select {
 		case <-out.flushed:

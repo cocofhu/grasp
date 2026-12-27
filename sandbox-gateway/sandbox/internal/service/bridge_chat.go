@@ -199,6 +199,10 @@ func (b *Bridge) executePrompt(p provider.Session, turnCtx context.Context, item
 		b.rememberSession(p)
 		b.pumpPromptQueue()
 	}()
+	if b.BeginPlatformTurn != nil && link.IsTurnOperation(oid) {
+		finish := b.BeginPlatformTurn(turnCtx, oid)
+		defer finish()
+	}
 
 	// 统一附件策略：图片/文件一律落盘到 /tmp/sbx-attach，prompt 里只引用绝对路径。
 	// 这样 cursor / gemini / ACP 等都走同一套「读本地文件」能力，不再依赖各 CLI 的原生 image block。

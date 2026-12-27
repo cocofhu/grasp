@@ -80,25 +80,24 @@ func (b BindingLookup) Allocation(ctx context.Context, id, user string) (convers
 }
 
 func (b BindingLookup) active(ctx context.Context, id string) (conversationapi.ChatBinding, *grantsapi.AgentCapabilities, bool) {
-	chat, sb := b.lookup(ctx, id, "")
-	if sb == nil || sb.Status != sandboxstate.SandboxStatusRunning || chat.ChatID == "" || chat.ToolToken == "" ||
-		slices.Contains(sb.PendingChatReleases, chat.ChatID) || b.Agents == nil {
+	chat, sb, caps := b.runningAgent(ctx, id)
+	if sb == nil {
 		return chat, nil, false
+	}
+	return chat, caps, true
+}
+
+func (b BindingLookup) runningAgent(ctx context.Context, id string) (conversationapi.ChatBinding, *sandboxrecord.Resident, *grantsapi.AgentCapabilities) {
+	chat, sb := b.lookup(ctx, id, "")
+	if sb == nil || sb.Status != sandboxstate.SandboxStatusRunning || chat.ChatID == "" ||
+		slices.Contains(sb.PendingChatReleases, chat.ChatID) || b.Agents == nil {
+		return chat, nil, nil
 	}
 	agent, ok := b.Agents.Get(chat.AgentName)
 	if !ok || agent.Name != chat.AgentName {
-		return chat, nil, false
+		return chat, nil, nil
 	}
-	return chat, agent.Capabilities, true
-}
-
-// Scope supplies only the current incarnation's bearer to the MCP transport.
-func (b BindingLookup) Scope(id string) (token string, live, owned bool) {
-	chat, _, ok := b.active(context.Background(), strings.TrimSpace(id))
-	if !ok {
-		return "", false, chat.ID != ""
-	}
-	return chat.ToolToken, true, true
+	return chat, sb, agent.Capabilities
 }
 
 func (b BindingLookup) Capabilities(id string) (*grantsapi.AgentCapabilities, bool) {

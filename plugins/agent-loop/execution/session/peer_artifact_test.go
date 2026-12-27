@@ -14,7 +14,7 @@ func TestPeerArtifactStreamsOnceBeforeCompletion(t *testing.T) {
 	plugintest.Requires(t, "artifact")
 	chat := newGateChat(true)
 	defer chat.release()
-	s, id := startSteerConversation(t, chat)
+	s, id := startSteerOn(t, turnFixture(t, 3, t.TempDir()), chat)
 	peer, _ := newSiblingController(t, s)
 	frames, stop, err := s.Subscribe(id, "alice", -1, "")
 	if err != nil {

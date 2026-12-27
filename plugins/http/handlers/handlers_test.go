@@ -200,7 +200,11 @@ func newHarnessWithTools(t *testing.T, inputs plugintest.NodeInputs, tools mcp.T
 	if err := host.InstallTools(tools); err != nil {
 		t.Fatal(err)
 	}
-	host.AddScopeSource(bindings.Scope)
+	host.AddScopeSource(func(id string) (string, bool, bool) {
+		chat, err := bindings.ChatBinding(t.Context(), id)
+		_, live := bindings.Capabilities(id)
+		return "fixture-" + chat.ChatID, live, err == nil
+	})
 	h = &handlers.Handlers{Ping: func(ctx context.Context) error {
 		sqlDB, err := db.DB()
 		if err != nil {

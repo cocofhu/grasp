@@ -51,6 +51,11 @@ func startSteerConversation(t *testing.T, chat conversationChatter) (*Service, s
 	acp, port := fakeACPServer(t)
 	t.Cleanup(acp.Close)
 	conversation, _, _, _ := newConversationFixture(t, port, 3)
+	return startSteerOn(t, conversation, chat)
+}
+
+func startSteerOn(t *testing.T, conversation *Service, chat conversationChatter) (*Service, string) {
+	t.Helper()
 	v, err := conversation.Create(context.Background(), "alice", conversationopsapi.CreateInput{ProjectID: testProject(t, conversation, nil), AgentName: "agentA"})
 	if err != nil {
 		t.Fatal(err)

@@ -113,10 +113,10 @@ func newConversationFixtureWithHost(t *testing.T, acpPort, maxConversation int) 
 
 func newConversationFixtureWithManager(t *testing.T, acpPort, maxConversation int, makeManager func(*sandboxtest.FakeGateway) *gateway.Manager) (*Service, *SandboxService, *sandboxtest.FakeGateway, *gorm.DB, *mcp.Host) {
 	t.Helper()
-	return conversationFixtureDB(t, newTestDB(t), acpPort, maxConversation, makeManager)
+	return openConversationFixture(t, newTestDB(t), acpPort, maxConversation, makeManager)
 }
 
-func conversationFixtureDB(t *testing.T, db *gorm.DB, acpPort, maxConversation int, makeManager func(*sandboxtest.FakeGateway) *gateway.Manager) (*Service, *SandboxService, *sandboxtest.FakeGateway, *gorm.DB, *mcp.Host) {
+func openConversationFixture(t *testing.T, db *gorm.DB, acpPort, maxConversation int, makeManager func(*sandboxtest.FakeGateway) *gateway.Manager) (*Service, *SandboxService, *sandboxtest.FakeGateway, *gorm.DB, *mcp.Host) {
 	t.Helper()
 	if err := db.Create(&modelconfigtest.Configuration{ID: "sandbox-fixture", Name: "Fixture", Backend: "cursor", State: "active", Binding: modelrouting.Binding{Kind: "platform", CredentialID: "k", ModelID: "fixture-model"}}).Error; err != nil {
 		t.Fatal(err)
@@ -165,7 +165,11 @@ func conversationFixtureDB(t *testing.T, db *gorm.DB, acpPort, maxConversation i
 		ChatBinding: conversation.ChatBinding, Residents: conversation.residentRecords,
 		Agents: skills, CheckMembership: conversation.authorize,
 	}
-	host.AddScopeSource(bindings.Scope)
+	host.AddScopeSource(func(id string) (string, bool, bool) {
+		chat, err := bindings.ChatBinding(t.Context(), id)
+		_, live := bindings.Capabilities(id)
+		return fixtureBearer(chat.ChatID), live, err == nil
+	})
 	tools := host.ToolInputs()
 	tools.Projects.WorkspaceCreate = workspaceCreate(conversation)
 	tools.AgentLoop.AgentHandoff = conversation.AgentHandoff

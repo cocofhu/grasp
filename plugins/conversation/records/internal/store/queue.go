@@ -78,7 +78,7 @@ func (s *Records) StopPreparingInput(sessionID, turnID string, claim string) err
 		if err := lockTurnSession(tx, sessionID); err != nil {
 			return err
 		}
-		if err := s.checkTurn(tx, sessionID, turnID, claim); err != nil {
+		if err := s.checkTerminal(tx, sessionID, turnID, claim); err != nil {
 			return err
 		}
 		started, err := unfinishedTurnStart(tx, sessionID, turnID)
@@ -108,7 +108,7 @@ func (s *Records) FailTurnStorage(sessionID, turnID, claim string) error {
 			Take(&session, "id = ?", sessionID).Error; err != nil {
 			return err
 		}
-		if err := s.checkTurn(tx, sessionID, turnID, claim); err != nil {
+		if err := s.checkTerminal(tx, sessionID, turnID, claim); err != nil {
 			return err
 		}
 		reason := i18n.Text(i18n.EN, conversationmsg.StatusTurnFailed, nil)
@@ -166,7 +166,7 @@ func (s *Records) SettleOwnedTurn(sessionID, turnID, claim string) (bool, error)
 		if err := lockTurnSession(tx, sessionID); err != nil {
 			return err
 		}
-		if err := s.checkTurn(tx, sessionID, turnID, claim); err != nil {
+		if err := s.checkTerminal(tx, sessionID, turnID, claim); err != nil {
 			return err
 		}
 		return stopInterruptedTurn(tx, user, reason)

@@ -135,7 +135,7 @@ func TestStaleClosePreservesRestartedQueue(t *testing.T) {
 	unblock := sync.OnceFunc(func() { close(agent.release) })
 	defer unblock()
 	pending := *src
-	pending.Status, pending.ToolToken = sessionstate.Closing, ""
+	pending.Status = sessionstate.Closing
 	if err := a.changeChat(ctx, src, &pending); err != nil {
 		t.Fatal(err)
 	}

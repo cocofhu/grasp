@@ -57,6 +57,11 @@ func (h *Host) serveRPC(ctx context.Context, sessionID, token string, body []byt
 	if h.catalog() == nil {
 		return 503, mustJSON(rpcResponse{JSONRPC: "2.0", Error: &rpcError{Code: -32002, Message: "tools not ready"}})
 	}
+	// A bearer belongs only in the authorization header. Reject a reflected
+	// credential before parsing client IDs, parameters or audit fields.
+	if token != "" && bytes.Contains(body, []byte(token)) {
+		return 400, nil
+	}
 	var req rpcRequest
 	if err := json.Unmarshal(body, &req); err != nil {
 		log.Warn().Err(err).Str("session_id", sessionID).Msg("mcp rpc parse error")
@@ -86,7 +91,11 @@ func (h *Host) serveRPC(ctx context.Context, sessionID, token string, body []byt
 	case rpcMethodPing:
 		return h.ok(req, map[string]any{})
 	case rpcMethodToolsList:
-		return h.ok(req, map[string]any{"tools": h.listedTools(sessionID)})
+		p, reason := h.access(ctx, sessionID, token, true)
+		if reason != "" {
+			return 401, nil
+		}
+		return h.ok(req, map[string]any{"tools": h.listFor(p.caps)})
 	case rpcMethodToolsCall:
 		return h.callTool(ctx, sessionID, token, req)
 	default:
@@ -133,6 +142,9 @@ func (h *Host) callTool(ctx context.Context, sessionID, token string, req rpcReq
 		args = map[string]any{}
 	}
 	text, isErr := h.runTool(ctx, sessionID, token, p.Name, args)
+	if token != "" && strings.Contains(text, token) {
+		text, isErr = ErrUnauthorized.Error(), true
+	}
 	args = redactToolArgs(p.Name, args)
 	loggedResult := text
 	if entry, ok := h.tools.Lookup(toolapi.ToolName(p.Name)); ok && !isErr && entry.OmitBody != "" {

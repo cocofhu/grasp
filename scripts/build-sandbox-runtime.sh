@@ -27,6 +27,8 @@ mkdir -p "$STAGE/bin" "$STAGE/share/backend" "$STAGE/scripts"
   cd "$SRC"
   export CGO_ENABLED=0 GOOS=linux GOARCH="$ARCH"
   go build -trimpath -buildvcs=false -ldflags="-s -w" -o "$STAGE/bin/backend" ./cmd/backend
+  # Bootstrap accepts regular files only. The entry execs this exact backend.
+  install -m 0755 scripts/grasp-runner "$STAGE/bin/grasp-runner"
   go build -trimpath -buildvcs=false -ldflags="-s -w" -o "$STAGE/bin/grasp-desktop" ./cmd/desktop
 )
 cp -R "$SRC/web" "$STAGE/share/backend/web"
