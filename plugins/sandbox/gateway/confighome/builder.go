@@ -24,9 +24,7 @@ type ConfigHomeSpec struct {
 	// in a temporary checkout. Its whole tree (rules/, skills/,
 	// AGENTS.md, scripts, …) is copied verbatim into the config home.
 	WorkDirSrc string
-	// MCP are the MCP servers (from the Agent config, with the reserved
-	// grasp-tool entry already resolved to its session-scoped URL+token by the
-	// runtime) written into mcp.json.
+	// MCP includes user servers and the authorized local grasp-tool command.
 	MCP []MCPServerSpec
 	// OpenCode enables OpenCode-native MCP configuration. OpenCode does not read
 	// mcp.json, so the same servers must also be translated into opencode.json.
@@ -225,7 +223,7 @@ func writeCodexMCPConfig(dir string, specs []MCPServerSpec) error {
 	}
 	granted := false
 	for _, spec := range specs {
-		if spec.Name == grants.GraspToolMCP && spec.URL != "" {
+		if spec.Name == grants.GraspToolMCP && (spec.Command != "" || spec.URL != "") {
 			granted = true
 		}
 	}
@@ -250,7 +248,7 @@ func writeCodexMCPConfig(dir string, specs []MCPServerSpec) error {
 		return fmt.Errorf("write Codex MCP configuration: %w", err)
 	}
 	// An overlaid user file may have broader permissions than a newly created
-	// file. Managed HTTP authorization belongs only to this sandbox's user.
+	// file. Keep the managed configuration private to its owner.
 	if err := os.Chmod(path, 0o600); err != nil {
 		return fmt.Errorf("protect Codex MCP configuration: %w", err)
 	}

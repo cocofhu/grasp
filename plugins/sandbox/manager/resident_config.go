@@ -1,6 +1,7 @@
 package sandboxops
 
 import (
+	"github.com/cocofhu/grasp/plugins/agent/api/grants"
 	"github.com/cocofhu/grasp/plugins/agent/catalog/api/clicatalog"
 	"github.com/cocofhu/grasp/plugins/agent/credentials/api/envauth"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
@@ -9,7 +10,7 @@ import (
 
 // residentMCP resolves the MCP servers of a session resident. Launch and
 // reconnect must expose the same servers to the session and the config home.
-func residentMCP(agentMCP []gateway.MCPServerSpec, agentEnv map[string]string, credentialReferences func() map[string]string) []gateway.MCPServerSpec {
+func residentMCP(agentMCP []gateway.MCPServerSpec, agentEnv map[string]string, credentialReferences func() map[string]string, caps *grants.AgentCapabilities) []gateway.MCPServerSpec {
 	vars := runtime.MergeEnvIntoTemplateVars(nil, envauth.StripSecretEnvKeys(agentEnv))
 	if credentialReferences != nil {
 		// Credential references are scoped to user-authored MCP templates. Keep
@@ -18,6 +19,14 @@ func residentMCP(agentMCP []gateway.MCPServerSpec, agentEnv map[string]string, c
 		vars = runtime.MergeEnvIntoTemplateVars(credentialReferences(), vars)
 	}
 	specs := FilterAgentMCP(ResolveAgentMCP(agentMCP, vars))
+	if caps != nil {
+		for _, name := range caps.Tools {
+			if grants.IsGrantable(name) {
+				specs = append(specs, gateway.PlatformMCP())
+				break
+			}
+		}
+	}
 	return dedupeMCPByName(specs)
 }
 

@@ -45,6 +45,10 @@ func ServeWorker(chats *service.ChatManager) error {
 		_ = watch.Close()
 		_ = syscall.Kill(os.Getpid(), syscall.SIGTERM)
 	}()
+	if os.Getenv("GRASP_WORKER_MCP") == "1" {
+		chats.Default().BeginPlatformTurn = projectchat.BeginPlatformTurn
+	}
+	_ = os.Unsetenv("GRASP_WORKER_MCP")
 	generation := os.Getenv("GRASP_WORKER_GENERATION")
 	_ = os.Unsetenv("GRASP_WORKER_GENERATION")
 	if generation == "" {

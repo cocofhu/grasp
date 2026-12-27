@@ -59,7 +59,7 @@ type Launcher struct {
 
 func (p Launcher) Prepare(in LaunchRequest) (*PreparedLaunch, error) {
 	agent := in.Agent
-	specs := residentMCP(agent.MCP, agent.Env, p.CredentialReferences)
+	specs := residentMCP(agent.MCP, agent.Env, p.CredentialReferences, agent.Capabilities)
 
 	track := newEnvTracker()
 	backend, err := runtime.ParseBackend(string(agent.Backend))

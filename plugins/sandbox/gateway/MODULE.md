@@ -42,7 +42,7 @@ None.
 
 ## Invariants
 
-A shared guest is provisioned without provider credentials. Turns, cancellation, model settings and event recovery target the selected chat. The gateway rejects unbound requests in project mode. The [private start headers](acp/platform.go) carry the turn grant only to the Runner. Agent files, preparation and observation requests omit it.
+A shared guest is provisioned without provider credentials. Turns, cancellation, model settings and event recovery target the selected chat. The gateway rejects unbound requests in project mode. The [private start headers](acp/platform.go) carry the turn grant only to the Runner. Agent files, preparation and observation requests omit it. The signed preparation body includes public schemas for discovery before the first prompt. The Agent runs only `grasp-runner mcp --stdio` for platform tools. The Runner associates each incoming request with the issuing Worker and running operation before forwarding it. A late reply cannot be delivered under another turn.
 
 Setup checks the entire ignored file selection against the 32 MiB limit before creating any destination. Each retry counts existing copies and preserves local edits. Removal uses the same limit and compares each copy with its source.
 
@@ -58,4 +58,4 @@ Connection clients and archive operations reuse their current gateway configurat
 
 ## Tests
 
-Run `go test ./plugins/sandbox/gateway/...` from the repository root. [TestProjectChatNative](project_chat_integration_test.go) exercises two native CLIs against a deterministic local model when `GRASP_PROJECT_E2E=1`.
+Run `go test ./plugins/sandbox/gateway/...` from the repository root. [TestProjectChatNative](project_chat_integration_test.go) exercises two native CLIs against a deterministic local model when `GRASP_PROJECT_E2E=1`. The [platform transport tests](platform_stdio_test.go) exercise the packaged Runner, two concurrent chats, controller takeover, cancellation and Worker reuse. Set `GRASP_RUNTIME_BUNDLE` to an existing local runtime archive to reuse a build. Run `TestPlatformNativeHistory` with `GRASP_PROJECT_E2E=1`, Node and DeepSeek Harness installed to check native invocation and history delivery against the local model.

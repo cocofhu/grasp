@@ -102,6 +102,8 @@ type ManagerOptions struct {
 // it takes a repo clone list (GIT_REPOS in Env) plus environment variables and
 // leaves integration-specific behavior (git credentials, push, MR) to the image.
 type Spec struct {
+	// Public discovery data for the signed chat binding only.
+	PlatformTools []map[string]any `json:"-"`
 	// PoolID is the pool authorized for a new allocation. A saved sandbox
 	// always uses its own binding, including during recovery.
 	PoolID string `json:"-"`

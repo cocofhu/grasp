@@ -18,6 +18,15 @@ func (h *Host) listedTools(id string) []map[string]any {
 	return h.listFor(h.ActiveCaps(id))
 }
 
+// PlatformTools describes the installed subset for native clients that
+// discover tools during Worker preparation. It never grants execution.
+func (h *Host) PlatformTools(caps *grantsapi.AgentCapabilities) []map[string]any {
+	if h.catalog() == nil || caps == nil {
+		return nil
+	}
+	return h.listFor(caps)
+}
+
 func (h *Host) listFor(caps *grantsapi.AgentCapabilities) []map[string]any {
 	l := i18n.EN
 	list := make([]map[string]any, 0)

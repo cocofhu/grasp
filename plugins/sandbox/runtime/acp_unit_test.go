@@ -37,3 +37,15 @@ func TestMCPServersJSONWrapsBrowserMCP(t *testing.T) {
 		t.Fatalf("servers = %+v", servers)
 	}
 }
+
+func TestMCPServersJSONPlatformStdio(t *testing.T) {
+	raw := MCPServersJSON([]gateway.MCPServerSpec{gateway.PlatformMCP()})
+	var servers []map[string]json.RawMessage
+	if json.Unmarshal(raw, &servers) != nil || len(servers) != 1 {
+		t.Fatal("missing platform command")
+	}
+	entry := servers[0]
+	if len(entry) != 4 || string(entry["name"]) != `"grasp-tool"` || string(entry["command"]) != `"grasp-runner"` || string(entry["args"]) != `["mcp","--stdio"]` || string(entry["env"]) != "[]" {
+		t.Fatal("ACP needs an explicit empty environment and the fixed stdio command")
+	}
+}

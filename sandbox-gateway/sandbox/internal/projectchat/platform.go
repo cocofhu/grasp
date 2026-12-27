@@ -66,6 +66,7 @@ func ReceivePlatform(r *http.Request) *http.Request {
 type platformSlot struct {
 	mu      sync.Mutex
 	current turnAccess
+	active  *platformTurn
 }
 
 func (s *platformSlot) bind(r *http.Request) bool {
@@ -78,6 +79,7 @@ func (s *platformSlot) bind(r *http.Request) bool {
 	if grant.epoch <= s.current.epoch {
 		return grant == s.current
 	}
+	s.revoke()
 	s.current = grant
 	return true
 }
@@ -85,5 +87,51 @@ func (s *platformSlot) bind(r *http.Request) bool {
 func (s *platformSlot) clear() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.revoke()
 	s.current = turnAccess{}
+}
+
+// platformTurn is immutable. Each request keeps its original turn while
+// parsing, in flight and waiting to write a reply to a long-lived client.
+type platformTurn struct {
+	access turnAccess
+	ctx    context.Context
+	cancel context.CancelFunc
+}
+
+func (platformTurn) String() string   { return "[redacted]" }
+func (platformTurn) GoString() string { return "[redacted]" }
+
+func (s *platformSlot) begin(operation string) *platformTurn {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.active != nil || s.current.operation != operation || s.current.authorization == "" {
+		return nil
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	s.active = &platformTurn{access: s.current, ctx: ctx, cancel: cancel}
+	return s.active
+}
+
+func (s *platformSlot) pin() *platformTurn {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.active
+}
+
+func (s *platformSlot) end(turn *platformTurn) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.active == turn {
+		s.revoke()
+	}
+}
+
+// Called under mu. Keep the fence so replay cannot resurrect a finished turn.
+func (s *platformSlot) revoke() {
+	if s.active != nil {
+		s.active.cancel()
+		s.active = nil
+	}
+	s.current = turnAccess{epoch: s.current.epoch}
 }

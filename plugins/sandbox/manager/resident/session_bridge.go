@@ -211,6 +211,7 @@ func (s *Service) BindChat(ctx context.Context, row conversationapi.ChatBinding,
 	// The gateway reuses the provider for identical configuration.
 	if s.tools != nil {
 		s.tools.SetActiveSession(row.ID, agent.Capabilities)
+		spec.PlatformTools = s.tools.PlatformTools(agent.Capabilities)
 	}
 	if prior := s.SessionClient(row.ID); prior != nil {
 		id := prior.ChatID()
