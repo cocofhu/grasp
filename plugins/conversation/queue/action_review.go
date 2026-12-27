@@ -13,27 +13,6 @@ import (
 	"github.com/cocofhu/grasp/plugins/storage/database"
 )
 
-// ActionEvidence retains the original business receipt through worker replay.
-// Only the action identifiers of unresolved calls survive turn retirement.
-type ActionEvidence struct {
-	conversationturn.Action
-	Receipt json.RawMessage `json:"receipt,omitempty"`
-}
-
-type actionState struct {
-	Calls   []ActionEvidence `json:"calls"`
-	Waiters []string         `json:"waiters,omitempty"`
-}
-
-func decodeActions(raw string) (actionState, error) {
-	var a actionState
-	if raw == "" {
-		return a, nil
-	}
-	err := json.Unmarshal([]byte(raw), &a)
-	return a, err
-}
-
 // ActionEvidenceFor reads a single activation. The same turn may have a new
 // claim after takeover, but another turn cannot inherit its evidence.
 func (p *PendingStore) ActionEvidenceFor(ctx context.Context, key, id, claim string) ([]ActionEvidence, error) {
@@ -69,29 +48,9 @@ func (p *PendingStore) CheckpointActions(ctx context.Context, key, id, claim str
 // Retire the execution and freeze exactly the remaining FIFO in one edit.
 // A crash after transcript commit uses this same path on takeover.
 func retireExecution(tx *gorm.DB, row turnqueueschema.ChatExecution, after []PendingTurn) error {
-	state, err := decodeActions(row.ActionState)
+	values, err := retirementValues(row, after)
 	if err != nil {
 		return err
-	}
-	var pending actionState
-	for _, call := range state.Calls {
-		if len(call.Receipt) == 0 {
-			pending.Calls = append(pending.Calls, call)
-		}
-	}
-	values := map[string]any{"claim": nil, "turn_id": "", "expires_at": 0, "action_state": ""}
-	if len(pending.Calls) > 0 {
-		for _, item := range after {
-			if item.Started {
-				return ErrQueueReplaced
-			}
-			pending.Waiters = append(pending.Waiters, item.ID)
-		}
-		b, err := json.Marshal(pending)
-		if err != nil {
-			return err
-		}
-		values["review_id"], values["action_state"] = row.TurnID, string(b)
 	}
 	return requireRows(execution(tx, row.SessionID).Updates(values), 1)
 }
@@ -107,15 +66,7 @@ func (p *PendingStore) ActionReview(ctx context.Context, key string) (*conversat
 	if result.Error != nil || row.ReviewID == "" {
 		return nil, result.Error
 	}
-	state, err := decodeActions(row.ActionState)
-	if err != nil {
-		return nil, err
-	}
-	view := &conversationturn.ActionReview{TurnID: row.ReviewID, Waiting: len(state.Waiters)}
-	for _, call := range state.Calls {
-		view.Actions = append(view.Actions, call.Action)
-	}
-	return view, nil
+	return reviewSnapshot(row)
 }
 
 // DecideReview serializes with all FIFO edits. A repeated or stale decision
@@ -137,12 +88,14 @@ func (p *PendingStore) DecideReview(ctx context.Context, key, id string, choice 
 		if result.Error != nil || result.RowsAffected == 0 {
 			return result.Error
 		}
-		state, err := decodeActions(row.ActionState)
+		discard, err := reviewDiscard(row.ActionState, rows, choice)
 		if err != nil {
 			return err
 		}
-		if err := p.checkWaiters(tx, key, rows, state, choice); err != nil {
-			return err
+		if len(discard) != 0 {
+			if err := p.discardReviewedTurns(tx, key, discard); err != nil {
+				return err
+			}
 		}
 		updated := execution(tx, key).Where("review_id = ?", id).Updates(map[string]any{"review_id": "", "action_state": ""})
 		changed = true
@@ -157,23 +110,12 @@ func (p *PendingStore) DecideReview(ctx context.Context, key, id string, choice 
 	return changed, nil
 }
 
-func (p *PendingStore) checkWaiters(tx *gorm.DB, key string, rows []turnqueueschema.ChatPendingTurn, state actionState, choice conversationturn.ReviewChoice) error {
-	if len(state.Calls) == 0 || len(rows) != len(state.Waiters) {
-		return ErrQueueReplaced
-	}
-	for i, row := range rows {
-		if row.Started || row.Position != i || row.ID != state.Waiters[i] {
-			return ErrQueueReplaced
-		}
-	}
-	if choice != conversationturn.ReviewCancel || len(rows) == 0 {
-		return nil
-	}
+func (p *PendingStore) discardReviewedTurns(tx *gorm.DB, key string, ids []string) error {
 	if p.onDiscard != nil {
-		if err := p.onDiscard(database.WithTx(tx.Statement.Context, tx), key, state.Waiters); err != nil {
+		if err := p.onDiscard(database.WithTx(tx.Statement.Context, tx), key, ids); err != nil {
 			return err
 		}
 	}
-	deleted := tx.Where("session_id = ? AND started = ? AND id IN ?", key, false, state.Waiters).Delete(&turnqueueschema.ChatPendingTurn{})
-	return requireRows(deleted, len(rows))
+	deleted := tx.Where("session_id = ? AND started = ? AND id IN ?", key, false, ids).Delete(&turnqueueschema.ChatPendingTurn{})
+	return requireRows(deleted, len(ids))
 }

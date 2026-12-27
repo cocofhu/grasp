@@ -61,3 +61,36 @@ func TestActionProjectionPreservesPosition(t *testing.T) {
 		}
 	}
 }
+
+func TestActionReceiptFirstResult(t *testing.T) {
+	const op = "operation"
+	event := func(pos int, fields string) json.RawMessage {
+		return json.RawMessage(fmt.Sprintf(`{"op":"event","opId":"operation","turnSeq":%d,"data":{"type":"session_update","update":{"sessionUpdate":"tool_call_update","toolCallId":"one",%s}}}`, pos, fields))
+	}
+	start := event(1, `"status":"in_progress","externalAction":"send","durationMs":71`)
+	first := event(2, `"status":"completed","rawOutput":{"number":9007199254740993}`)
+	const conflict = `"status":"failed","rawOutput":"superseding","rawInput":"private"`
+	_, receipt := ActionFrame(first, op)
+	if len(receipt) == 0 || string(ActionReceiptAt(op, receipt, event(2, conflict))) != string(receipt) {
+		t.Fatal("same-position retry lost the first receipt")
+	}
+	marker := ActionReceiptAt(op, receipt, event(3, conflict))
+	var pos struct{ TurnSeq int }
+	f := decodeFrame(marker)
+	if err := json.Unmarshal(marker, &pos); err != nil || pos.TurnSeq != 3 || f.OpID != op || f.ev.Type != bridgeEventSessionUpdate || len(f.ev.Update) != 0 {
+		t.Fatal("duplicate notification changed the next position", err)
+	}
+	if strings.Contains(string(marker), "private") || strings.Contains(string(marker), "superseding") {
+		t.Fatal("duplicate included private fields or replacement result")
+	}
+	for _, raw := range []json.RawMessage{first, receipt} {
+		reply := NewReply()
+		reply.Add(start)
+		reply.Add(raw)
+		reply.Add(marker)
+		calls := reply.r.ToolCalls
+		if len(calls) != 1 || calls[0].ID != "one" || calls[0].DurationMs != 71 || string(calls[0].RawOutput) != `{"number":9007199254740993}` {
+			t.Fatalf("changed business result: %+v", calls)
+		}
+	}
+}

@@ -93,7 +93,7 @@ func TestExternalActionMixedReceiptsPostgres(t *testing.T) {
 				t.Fatal("wrong transcript", len(rows), err)
 			}
 			events, err := json.Marshal(rows[1].Events)
-			if err != nil || strings.Count(string(events), "sent-827") != 1 || strings.Contains(string(events), "private-argument") {
+			if err != nil || strings.Count(string(events), "sent-827") != 1 || strings.Count(string(events), fixtureReceiptBody()) != 1 || strings.Contains(string(events), "private-argument") {
 				t.Fatal("missing, duplicate or unsafe receipt", err)
 			}
 			if ok, err := peer.DecideActionReview(t.Context(), r.key, "alice", r.a, conversationturn.ReviewContinue); err != nil || !ok {

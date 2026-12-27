@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"slices"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -32,6 +33,8 @@ import (
 
 const fixtureCall = "fixture-1"
 const receiptedCall = "sent-2"
+
+func fixtureReceiptBody() string { return strings.Repeat("abcd", 24<<10) }
 
 type actionFixture struct {
 	t                     *testing.T
@@ -66,7 +69,7 @@ func newActionFixture(t *testing.T, outcome messageapi.ToolCallStatus, readOnly 
 func (f *actionFixture) serveBusiness(w http.ResponseWriter, r *http.Request) {
 	if r.Method == http.MethodPost && r.URL.Path == "/"+receiptedCall {
 		f.receiptedPosts.Add(1)
-		_ = json.NewEncoder(w).Encode(map[string]any{"sessionUpdate": "tool_call_update", "toolCallId": receiptedCall, "status": "completed", "rawOutput": map[string]string{"receipt": "sent-827"}})
+		_ = json.NewEncoder(w).Encode(map[string]any{"sessionUpdate": "tool_call_update", "toolCallId": receiptedCall, "status": "completed", "rawOutput": map[string]string{"receipt": "sent-827", "body": fixtureReceiptBody()}})
 		return
 	}
 	if r.URL.Path != "/"+fixtureCall {

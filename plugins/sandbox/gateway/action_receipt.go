@@ -14,3 +14,7 @@ func ActionFrame(raw json.RawMessage, op string) (turn.Action, json.RawMessage) 
 func ActionStart(op string, call turn.Action, source json.RawMessage) json.RawMessage {
 	return acp.ActionStart(op, call, source)
 }
+
+func ActionReceiptAt(op string, first, notification json.RawMessage) json.RawMessage {
+	return acp.ActionReceiptAt(op, first, notification)
+}

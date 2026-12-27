@@ -62,7 +62,9 @@ type ChatQueueEdit struct {
 type ChatExecution struct {
 	// ActionState survives a lease change. ReviewID is set only when the
 	// operation retires with missing receipts and freezes its exact FIFO.
-	ActionState string  `gorm:"type:text"`
+	// Leave the string unsized for PostgreSQL text and MySQL longtext.
+	// One checkpoint can contain multiple full business receipts.
+	ActionState string
 	ReviewID    string  `gorm:"size:191;not null"`
 	Cursor      int64   `gorm:"not null"`
 	SessionID   string  `gorm:"primaryKey;size:191"`

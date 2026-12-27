@@ -109,17 +109,22 @@ func (a *actionReader) project(ctx context.Context, raw json.RawMessage, transcr
 		return raw, err
 	}
 	if receipt == nil {
-		if transcript && call.Kind == conversationturn.ActionNone {
-			return nil, nil
+		if call.Kind == conversationturn.ActionNone {
+			if transcript {
+				return nil, nil
+			}
+			// A bare exit after dispatch is not another start or a result.
+			return gateway.ActionReceiptAt(a.op, nil, raw), nil
 		}
 		return gateway.ActionStart(a.op, evidence.Action, raw), nil
 	}
-	if transcript {
-		if a.seen[call.CallID] {
-			return nil, nil
-		}
-		a.seen[call.CallID] = true
+	if !transcript {
+		return gateway.ActionReceiptAt(a.op, evidence.Receipt, raw), nil
 	}
+	if a.seen[call.CallID] {
+		return nil, nil
+	}
+	a.seen[call.CallID] = true
 	return evidence.Receipt, nil
 }
 

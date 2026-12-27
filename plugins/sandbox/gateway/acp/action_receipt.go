@@ -23,16 +23,8 @@ func ActionFrame(raw json.RawMessage, op string) (turn.Action, json.RawMessage) 
 	if f.Op != bridgeOpEvent || f.OpID != op || f.ev.Type != bridgeEventSessionUpdate {
 		return turn.Action{}, nil
 	}
-	// A receipt can contain an integer order ID larger than a float64
-	// mantissa. Preserve its original digits when stripping arguments.
-	decoder := json.NewDecoder(bytes.NewReader(f.ev.Update))
-	decoder.UseNumber()
-	var update map[string]any
-	if decoder.Decode(&update) != nil {
-		return turn.Action{}, nil
-	}
-	fields := mergeNested(update)
-	if !isToolKind(ACPSessionUpdate(normalizeKindString(extractKindString(fields)))) {
+	kind, fields := normalizeSessionUpdate(f.ev.Update)
+	if !isToolKind(kind) {
 		return turn.Action{}, nil
 	}
 	id := stringField(fields, "toolCallId", "tool_call_id", "callId", "id")
@@ -91,6 +83,21 @@ func toolFrame(op string, call turn.Action, kind ACPSessionUpdate, status messag
 		frame["turnSeq"] = envelope.TurnSeq
 	}
 	b, _ := json.Marshal(frame)
+	return b
+}
+
+// ActionReceiptAt keeps the first result on retries at the same position.
+// A later notification must advance the source cursor without updating the
+// tool a second time. An empty session update has no user-visible content.
+func ActionReceiptAt(op string, first, notification json.RawMessage) json.RawMessage {
+	var saved, incoming struct{ TurnSeq int }
+	if json.Unmarshal(notification, &incoming) != nil || incoming.TurnSeq <= 0 {
+		return first
+	}
+	if len(first) > 0 && json.Unmarshal(first, &saved) == nil && saved.TurnSeq == incoming.TurnSeq {
+		return first
+	}
+	b, _ := json.Marshal(map[string]any{"op": bridgeOpEvent, "opId": op, "turnSeq": incoming.TurnSeq, "data": map[string]any{"type": bridgeEventSessionUpdate}})
 	return b
 }
 
