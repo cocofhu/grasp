@@ -62,8 +62,8 @@ func TestLiveRunnerCreate(t *testing.T) {
 	if got.Endpoint("session") == "" || got.Endpoint("ssh") != "" || got.RuntimeBinding == "" {
 		t.Fatalf("unexpected endpoints: %+v", got.Endpoints)
 	}
-	if got.Endpoint("cdp") == "" || got.Endpoint("novnc") == "" {
-		t.Fatalf("missing cdp/novnc (preview stack): %+v", got.Endpoints)
+	if got.Endpoint("cdp") == "" || got.Endpoint("novnc") != "" {
+		t.Fatalf("unexpected desktop adapters: %+v", got.Endpoints)
 	}
 
 	if _, err := sb.Exec(ctx, 10*time.Second, "true"); err != nil {
@@ -74,5 +74,5 @@ func TestLiveRunnerCreate(t *testing.T) {
 	}
 	// Env may live on the entrypoint child, not PID 1; assert via login cookie path
 	// (already covered by WaitForACPReady) and gateway image/endpoints above.
-	t.Logf("ok id=%s image=%s session=%s novnc=%s cdp=%s", sb.ID, got.Image, got.Endpoint("session"), got.Endpoint("novnc"), got.Endpoint("cdp"))
+	t.Logf("ok id=%s image=%s session=%s cdp=%s", sb.ID, got.Image, got.Endpoint("session"), got.Endpoint("cdp"))
 }

@@ -16,12 +16,17 @@ import (
 // Console and session pages all watch the sandbox desktop through it; app
 // ports are pages on that desktop, not addresses of their own.
 func (h *handlers) SandboxVNC(c *gin.Context) {
-	row, ip, desktop := h.desktopViewerSandbox(c, true)
+	row, user, desktop := h.desktopViewerSandbox(c)
 	if row == nil {
 		return
 	}
-	h.Sbx.TouchActivity(row.ID)
-	h.serveDesktopVNC(c, desktop, row.Name, ip, h.desktopClipboardOptions(c.Request.Context(), row, h.Username(c)))
+	ip, code, msg := h.resolveDesktopSandbox(c.Request.Context(), row.Name)
+	if code != 0 {
+		c.String(code, msg)
+		return
+	}
+	viewer := browser.Viewer{SandboxID: row.ID, Name: row.Name, User: user}
+	h.serveDesktopVNC(c, desktop, viewer, ip, h.desktopClipboardOptions(c.Request.Context(), row, user))
 }
 
 func (h *handlers) desktopClipboardOptions(ctx context.Context, row *sandboxapi.ConnectionRecord, username string) desktopVNCOptions {
@@ -45,26 +50,9 @@ func (h *handlers) desktopClipboardOptions(ctx context.Context, row *sandboxapi.
 	}
 }
 
-// SandboxAudio streams the sound of the same desktop:
-// /sandbox-audio/:sandboxId/ws. A viewer opens it next to its VNC session, so
-// it never wakes a stopped sandbox.
-func (h *handlers) SandboxAudio(c *gin.Context) {
-	row, ip, desktop := h.desktopViewerSandbox(c, false)
-	if row == nil {
-		return
-	}
-	upstreamURL, err := desktop.AudioWebSocketURL(c.Request.Context(), row.Name, ip)
-	if err != nil {
-		c.String(http.StatusBadGateway, "desktop audio unavailable")
-		return
-	}
-	serveDesktopAudio(c, desktop, upstreamURL)
-}
-
-// desktopViewerSandbox authorizes the viewer and resolves the sandbox desktop host,
-// recovering a stopped sandbox when wake is set. On failure it has already
-// written the response.
-func (h *handlers) desktopViewerSandbox(c *gin.Context, wake bool) (*sandboxapi.ConnectionRecord, string, *browser.Service) {
+// Viewing requires a current project owner and a running resident.
+// In particular a delayed reconnect has no authority to resume a guest.
+func (h *handlers) desktopViewerSandbox(c *gin.Context) (*sandboxapi.ConnectionRecord, string, *browser.Service) {
 	if !h.RequireSession(c) {
 		return nil, "", nil
 	}
@@ -95,16 +83,9 @@ func (h *handlers) desktopViewerSandbox(c *gin.Context, wake bool) (*sandboxapi.
 		c.String(http.StatusNotFound, "sandbox not found")
 		return nil, "", nil
 	}
-	if !row.Running && wake {
-		if _, _, err := h.Sbx.EnsureRunning(c.Request.Context(), id); err != nil {
-			c.String(http.StatusConflict, "sandbox recovery unavailable: %v", err)
-			return nil, "", nil
-		}
-	}
-	sandboxIP, code, msg := h.resolveDesktopSandbox(c.Request.Context(), row.Name)
-	if code != 0 {
-		c.String(code, msg)
+	if !row.Running {
+		c.String(http.StatusGone, "sandbox stopped")
 		return nil, "", nil
 	}
-	return row, sandboxIP, desktop
+	return row, user, desktop
 }

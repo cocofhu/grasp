@@ -48,15 +48,16 @@ Restrict access to Server and trusted peer Gateways. For HTTPS, terminate TLS at
 The certificate must match the URL hostname. Set `ca_file` to a PEM bundle
 to replace system roots for that pool only. This trust configuration is
 independent of Runner registration trust.
-The Server opens separate SSH, IDE and Terminal streams on demand using
+The Server opens SSH, IDE, Terminal and Desktop streams on demand using
 the saved pool, instance and current launch binding. The Gateway routes
 each stream to the replica holding the Runner connection. Editor sign-in,
 HTTP requests and WebSocket upgrades use the IDE service exclusively.
 The Runner opens code-server on a private Unix socket. Only the public
-SSH plugin needs an SSH listener on the Server. Preview probes, HTTP requests and WebSocket upgrades
-each open an Application stream to the registered port on the current
-launch. External preview URLs open in the browser. Session, CDP and
-desktop adapters still use process-local loopback listeners. Use a dedicated Server
+SSH plugin needs an SSH listener on the Server. Desktop video and audio
+use separate Desktop streams. Preview probes, HTTP requests and WebSocket
+upgrades each open an Application stream to the registered port on the
+current launch. External preview URLs open in the browser. Only Session
+and CDP have fixed process-local loopback listeners. Use a dedicated Server
 network namespace. Do not share it with untrusted workloads. Applications
 can still bind their own ports inside the sandbox.
 

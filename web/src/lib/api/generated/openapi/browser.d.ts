@@ -6,26 +6,6 @@
 import type { components } from './components';
 
 export interface paths {
-    "/sandbox-audio/{sandboxId}/ws": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Open a WebSocket for sandbox desktop audio
-         * @description Streams raw PCM from a running desktop.
-         */
-        get: operations["connectSandboxAudio"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/sandbox-vnc/{sandboxId}/ws": {
         parameters: {
             query?: never;
@@ -34,8 +14,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Open a WebSocket for sandbox desktop video and control
-         * @description Streams the existing RFB desktop and JSON controls. A saved sandbox may be resumed.
+         * Open a WebSocket for sandbox desktop video, optional sound and control
+         * @description Text frames carry JSON controls. Send audio with ready.viewer, id and on to toggle sound on this socket. Each audio reply echoes the requested viewer and id, even on rejection. Use the returned on value only if both match the current request. Server binary frames start with byte 1 for RFB or 2 for stereo PCM (s16le, 48 kHz). Client binary frames carry raw RFB. A reconnect cannot start a stopped sandbox.
          */
         get: operations["connectSandboxVNC"];
         put?: never;
@@ -100,33 +80,6 @@ export interface paths {
     };
 }
 export interface operations {
-    connectSandboxAudio: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                sandboxId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description The desktop WebSocket was negotiated. */
-            101: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            400: components["responses"]["SandboxTransportTextFailure"];
-            401: components["responses"]["IdentitySessionUnauthorized"];
-            403: components["responses"]["ArtifactCrossOrigin"];
-            404: components["responses"]["SandboxTransportTextFailure"];
-            410: components["responses"]["SandboxTransportTextFailure"];
-            502: components["responses"]["SandboxTransportTextFailure"];
-            503: components["responses"]["SandboxTransportTextFailure"];
-        };
-    };
     connectSandboxVNC: {
         parameters: {
             query?: never;

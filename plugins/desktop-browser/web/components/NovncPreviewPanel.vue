@@ -90,7 +90,7 @@ const desktop = useDesktopControl(() => props.sandboxId, control)
 const desktopHolderLabel = computed(() =>
   t(control.value ? 'pages.appPreview.desktop.holderYou' : desktop.userHolds.value ? 'pages.appPreview.desktop.holderOther' : 'pages.appPreview.desktop.holderAgent'),
 )
-const audio = useDesktopAudio(() => props.sandboxId)
+const audio = useDesktopAudio(() => props.sandboxId, sendCtrl)
 const audioOn = computed(() => audio.state.value === 'on' || audio.state.value === 'connecting')
 const audioLabel = computed(() => t(`pages.appPreview.novnc.audio.${audio.state.value}`))
 /**
@@ -483,17 +483,9 @@ function runAutoReconnect() {
 /** Live session ended: show a localized reason and retry when the policy allows. */
 function onConnectionLost(reason: string) {
   if (disposed) return
-  clearConnectTimer()
-  clearPreviewWarnTimer()
+  teardown()
   status.value = 'closed'
   statusMsg.value = t(`pages.appPreview.novnc.closedReason.${closeReasonKey(reason)}`)
-  if (rfb) {
-    try {
-      rfb.disconnect()
-    } catch {
-      /* ignore */
-    }
-  }
   scheduleAutoReconnect(reason)
 }
 
@@ -634,8 +626,7 @@ watch(
 )
 
 function fail(m: string) {
-  clearConnectTimer()
-  clearPreviewWarnTimer()
+  teardown()
   status.value = 'error'
   statusMsg.value = m
   if (reconnecting.value) scheduleAutoReconnect('disconnect')
@@ -643,6 +634,14 @@ function fail(m: string) {
 
 function teardown() {
   disposed = true
+  clearReconnectTimer()
+  if (heartbeatTimer != null) clearInterval(heartbeatTimer)
+  heartbeatTimer = null
+  channel?.clearAppHandlers()
+  releaseRemoteKeys()
+  desktop.pause()
+  inspect.value = false
+  audio.bind()
   rfbConnected.value = false
   clipboardAllowed.value = true
   clipboardStateAvailable.value = false
@@ -662,7 +661,6 @@ function teardown() {
     rfb = null
   }
   if (channel) {
-    channel.clearAppHandlers()
     try {
       channel.close()
     } catch {
@@ -680,7 +678,11 @@ function handleCtrlText(data: string) {
     return
   }
   switch (msg.type) {
+    case 'audio':
+      audio.status(msg.viewer, msg.id, msg.on === true)
+      break
     case 'ready':
+      audio.bind(typeof msg.viewer === 'string' ? msg.viewer : '')
       clearConnectTimer()
       clearPreviewWarnTimer()
       clipboardAllowed.value = msg.clipboard !== false
@@ -779,8 +781,10 @@ function resolveWsUrl(): string | null {
 }
 
 function connect() {
-  teardown()
+  if (channel || rfb) teardown()
   disposed = false
+  desktop.resume()
+  heartbeatTimer = setInterval(heartbeat, VNC_HEARTBEAT_MS)
   fpsCounter.reset()
   status.value = 'connecting'
   statusMsg.value = ''
@@ -817,8 +821,10 @@ function connect() {
 
   channel = new PreviewVncChannel(ws)
   channel.setCtrlHandler(handleCtrlText)
+  channel.setAudioHandler(audio.play)
   channel.setAppErrorHandler(() => {
-    if (status.value === 'connecting') {
+    if (status.value === 'live') onConnectionLost('disconnect')
+    else if (status.value === 'connecting') {
       fail(
         consoleMode.value
           ? t('pages.sandboxConsole.novncUnavailable')
@@ -844,11 +850,6 @@ function connect() {
     connectTimer = setTimeout(() => {
       if (disposed || status.value !== 'connecting') return
       fail(t('pages.sandboxConsole.novncUnavailable'))
-      try {
-        channel?.close()
-      } catch {
-        /* ignore */
-      }
     }, CONSOLE_CONNECT_TIMEOUT_MS)
   } else {
     clearPreviewWarnTimer()
@@ -860,7 +861,8 @@ function connect() {
 
   // Demux: text JSON → Vue control; binary → noVNC RFB (same physical WebSocket).
   try {
-    rfb = new RFB(host, channel)
+    const current = new RFB(host, channel)
+    rfb = current
     rfb.scaleViewport = true
     rfb.resizeSession = false
     rfb.viewOnly = !inputEnabled.value
@@ -871,6 +873,7 @@ function connect() {
     rfb.background = desktopShell.value ? 'transparent' : SCREEN_BACKGROUND
 
     rfb.addEventListener('connect', () => {
+      if (disposed || rfb !== current) return
       rfbConnected.value = true
       clearConnectTimer()
       if (status.value === 'connecting') status.value = 'live'
@@ -880,12 +883,17 @@ function connect() {
       restoreViewport('connected')
     })
     rfb.addEventListener('disconnect', () => {
+      if (disposed || rfb !== current) return
       rfbConnected.value = false
       if (disposed || status.value === 'error' || status.value === 'closed') return
       if (status.value === 'live') onConnectionLost('disconnect')
-      else status.value = 'closed'
+      else {
+        teardown()
+        status.value = 'closed'
+      }
     })
     rfb.addEventListener('securityfailure', () => {
+      if (disposed || rfb !== current) return
       fail(
         consoleMode.value
           ? t('pages.sandboxConsole.novncUnavailable')
@@ -1138,9 +1146,10 @@ async function requestTakeover(focusScreen: boolean) {
 async function confirmTakeover() {
   takeoverPrompt.value = null
   if (status.value !== 'live' || control.value) return
+  const current = channel
   control.value = true
   await nextTick()
-  focusRemoteScreen()
+  if (current === channel && control.value) focusRemoteScreen()
 }
 
 function cancelTakeover() {
@@ -1220,12 +1229,29 @@ watch(
   },
 )
 
+// A cached page cannot keep its old socket or control lease. Only a page
+// that was watching may reopen, always muted and in watch-only mode.
+let restoreScreen = false
+function onPageHide() {
+  restoreScreen = status.value === 'live' || status.value === 'connecting'
+  teardown()
+  reconnecting.value = false
+  if (restoreScreen) status.value = 'closed'
+}
+
+function onPageShow(event: PageTransitionEvent) {
+  if (!event.persisted || !restoreScreen) return
+  restoreScreen = false
+  reconnect()
+}
+
 onMounted(() => {
+  window.addEventListener('pagehide', onPageHide)
+  window.addEventListener('pageshow', onPageShow)
   document.addEventListener('fullscreenchange', onFsChange)
   document.addEventListener('visibilitychange', onDocumentVisibility)
   window.addEventListener('keydown', onKeydown)
   window.addEventListener('blur', resetScreenPaste)
-  heartbeatTimer = setInterval(heartbeat, VNC_HEARTBEAT_MS)
   connect()
   bindScreenTakeoverListeners()
   // Observe the preview viewport (definite box), not the canvas content size.
@@ -1233,16 +1259,14 @@ onMounted(() => {
 })
 
 onBeforeUnmount(() => {
+  window.removeEventListener('pagehide', onPageHide)
+  window.removeEventListener('pageshow', onPageShow)
   document.removeEventListener('fullscreenchange', onFsChange)
   document.removeEventListener('visibilitychange', onDocumentVisibility)
   window.removeEventListener('keydown', onKeydown)
   window.removeEventListener('blur', resetScreenPaste)
   unbindScreenTakeoverListeners()
   teardownHostResizeObserver()
-  if (heartbeatTimer != null) clearInterval(heartbeatTimer)
-  heartbeatTimer = null
-  clearReconnectTimer()
-  reconnecting.value = false
   teardown()
 })
 </script>
@@ -1539,16 +1563,19 @@ onBeforeUnmount(() => {
         v-else-if="consoleMode && (status === 'error' || status === 'closed')"
         class="absolute inset-0 z-10 flex flex-col items-center justify-center gap-3 bg-base px-6 text-center"
       >
-        <div class="text-sm font-medium text-txt">{{ t('pages.sandboxConsole.novncUnavailable') }}</div>
-        <div class="max-w-md text-sm text-txt3">
-          {{ t('pages.sandboxConsole.novncUnavailableHint') }}
-        </div>
-        <div
-          v-if="statusMsg && statusMsg !== t('pages.sandboxConsole.novncUnavailable')"
-          class="max-w-md truncate text-[11px] text-txt3/80"
-        >
-          {{ statusMsg }}
-        </div>
+        <div v-if="desktopShell && statusMsg" class="max-w-md text-sm font-medium text-txt">{{ statusMsg }}</div>
+        <template v-else>
+          <div class="text-sm font-medium text-txt">{{ t('pages.sandboxConsole.novncUnavailable') }}</div>
+          <div class="max-w-md text-sm text-txt3">
+            {{ t('pages.sandboxConsole.novncUnavailableHint') }}
+          </div>
+          <div
+            v-if="statusMsg && statusMsg !== t('pages.sandboxConsole.novncUnavailable')"
+            class="max-w-md truncate text-[11px] text-txt3/80"
+          >
+            {{ statusMsg }}
+          </div>
+        </template>
         <div v-if="reconnecting" class="text-[11px] text-warn">{{ reconnectingText }}</div>
         <button
           v-else
@@ -1658,7 +1685,7 @@ onBeforeUnmount(() => {
             :class="control ? 'bg-accent' : desktop.agentBusy.value ? 'bg-ok' : 'bg-txt3'"
           />
         </span>
-        <span class="truncate font-medium text-txt" data-testid="desktop-holder">{{ desktopHolderLabel }}</span>
+        <span class="truncate font-medium text-txt" data-testid="desktop-holder">{{ status === 'live' ? desktopHolderLabel : statusLabel }}</span>
         <template v-if="desktop.status.value">
           <span class="text-txt3" aria-hidden="true">·</span>
           <span class="shrink-0 text-txt3" data-testid="desktop-agent">{{

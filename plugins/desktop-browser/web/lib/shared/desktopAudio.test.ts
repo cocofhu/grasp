@@ -1,22 +1,6 @@
 import { describe, it, expect, vi } from 'vitest'
 import { DesktopAudioPlayer, DESKTOP_AUDIO_RATE, type DesktopAudioState } from './desktopAudio'
 
-class FakeSocket {
-  binaryType = ''
-  closed = false
-  onopen: (() => void) | null = null
-  onmessage: ((ev: MessageEvent) => void) | null = null
-  onerror: (() => void) | null = null
-  onclose: (() => void) | null = null
-  constructor(public url: string) {}
-  close() {
-    this.closed = true
-  }
-  emit(data: unknown) {
-    this.onmessage?.({ data } as MessageEvent)
-  }
-}
-
 function fakeContext() {
   const starts: number[] = []
   const channels: Float32Array[][] = []
@@ -49,32 +33,27 @@ function pcm(frames: number, l: number, r: number): ArrayBuffer {
 
 function setup() {
   const { ctx, starts, channels } = fakeContext()
-  const sockets: FakeSocket[] = []
+  const request = vi.fn()
   const states: DesktopAudioState[] = []
-  const player = new DesktopAudioPlayer('ws://x/sandbox-audio/1/ws', (s) => states.push(s), {
+  const player = new DesktopAudioPlayer(request, (s) => states.push(s), {
     createContext: () => ctx as unknown as AudioContext,
-    createSocket: (url) => {
-      const s = new FakeSocket(url)
-      sockets.push(s)
-      return s as unknown as WebSocket
-    },
   })
-  return { player, ctx, starts, channels, sockets, states }
+  return { player, ctx, starts, channels, request, states }
 }
 
 describe('DesktopAudioPlayer', () => {
   it('decodes stereo PCM and schedules frames back to back', () => {
-    const { player, ctx, starts, channels, sockets, states } = setup()
+    const { player, ctx, starts, channels, request, states } = setup()
     player.start()
     expect(states).toEqual(['connecting'])
-    expect(sockets[0]!.binaryType).toBe('arraybuffer')
+    expect(request).toHaveBeenCalledWith(true, 1)
     expect(ctx.resume).toHaveBeenCalled()
-    sockets[0]!.onopen?.()
+    player.status(1, true)
     expect(player.state).toBe('on')
 
-    sockets[0]!.emit(pcm(960, 16384, -32768))
-    sockets[0]!.emit(pcm(960, 0, 0))
-    sockets[0]!.emit('text frame ignored')
+    player.play(pcm(960, 16384, -32768))
+    player.play(pcm(960, 0, 0))
+    expect(starts).toHaveLength(2)
     expect(ctx.createBuffer).toHaveBeenCalledWith(2, 960, DESKTOP_AUDIO_RATE)
     expect(channels[0]![0]![0]).toBe(0.5)
     expect(channels[0]![1]![0]).toBe(-1)
@@ -82,52 +61,52 @@ describe('DesktopAudioPlayer', () => {
     expect(starts[1]).toBeCloseTo(1.1)
 
     player.start() // already running
-    expect(sockets).toHaveLength(1)
+    expect(request).toHaveBeenCalledTimes(1)
   })
 
   it('resyncs after an underrun and drops audio queued too far ahead', () => {
-    const { player, ctx, starts, sockets } = setup()
+    const { player, ctx, starts } = setup()
     player.start()
-    sockets[0]!.onopen?.()
-    sockets[0]!.emit(pcm(960, 1, 1))
+    player.status(1, true)
+    player.play(pcm(960, 1, 1))
     ctx.currentTime = 5
-    sockets[0]!.emit(pcm(960, 1, 1))
+    player.play(pcm(960, 1, 1))
     expect(starts[1]).toBeCloseTo(5.08)
     // 0.5 s in one frame pushes the queue past its cap; the next one is dropped.
-    sockets[0]!.emit(pcm(24000, 1, 1))
-    sockets[0]!.emit(pcm(960, 1, 1))
+    player.play(pcm(24000, 1, 1))
+    player.play(pcm(960, 1, 1))
     expect(starts).toHaveLength(3)
-    sockets[0]!.emit(new ArrayBuffer(2)) // under one frame
+    player.play(new ArrayBuffer(2)) // under one frame
     expect(starts).toHaveLength(3)
   })
 
   it('stops cleanly and reports failures', () => {
-    const { player, ctx, sockets, states } = setup()
+    const { player, ctx, request, states } = setup()
     player.start()
-    sockets[0]!.onopen?.()
+    player.status(1, true)
     player.stop()
-    expect(sockets[0]!.closed).toBe(true)
+    expect(request).toHaveBeenLastCalledWith(false, 1)
     expect(ctx.close).toHaveBeenCalled()
     expect(player.state).toBe('off')
 
     player.start()
-    sockets[1]!.onclose?.() // closed before open: image without sound
+    player.status(2, false) // closed before open: image without sound
     expect(player.state).toBe('error')
 
     player.start()
-    sockets[2]!.onopen?.()
-    sockets[2]!.onclose?.() // stream ended after playing
+    player.status(3, true)
+    player.status(3, false) // stream ended after playing
     expect(player.state).toBe('off')
 
     player.start()
-    sockets[3]!.onerror?.()
+    player.status(4, false)
     expect(player.state).toBe('error')
     expect(states).toContain('connecting')
   })
 
   it('reports an AudioContext that cannot be created', () => {
     const states: DesktopAudioState[] = []
-    const player = new DesktopAudioPlayer('ws://x', (s) => states.push(s), {
+    const player = new DesktopAudioPlayer(vi.fn(), (s) => states.push(s), {
       createContext: () => {
         throw new Error('no audio')
       },
@@ -136,13 +115,27 @@ describe('DesktopAudioPlayer', () => {
     expect(states).toEqual(['error'])
   })
 
-  it('releases the AudioContext when the socket cannot be created', () => {
+  it('ignores a late acknowledgement and PCM while the next start is pending', () => {
+    const { player, starts } = setup()
+    player.start()
+    player.stop()
+    player.status(1, true)
+    expect(player.state).toBe('off')
+    player.start()
+    player.status(1, true)
+    player.play(pcm(960, 1, 1))
+    expect(player.state).toBe('connecting')
+    expect(starts).toHaveLength(0)
+    player.status(2, true)
+    player.status(1, false)
+    player.play(pcm(960, 1, 1))
+    expect(starts).toHaveLength(1)
+  })
+
+  it('releases the AudioContext when sending the control fails', () => {
     const { ctx } = fakeContext()
-    const player = new DesktopAudioPlayer('bad url', () => {}, {
+    const player = new DesktopAudioPlayer(() => { throw new Error('closed') }, () => {}, {
       createContext: () => ctx as unknown as AudioContext,
-      createSocket: () => {
-        throw new SyntaxError('bad url')
-      },
     })
     player.start()
     expect(player.state).toBe('error')

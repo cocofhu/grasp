@@ -1,13 +1,16 @@
 /**
  * Demux wrapper so noVNC RFB and Vue control JSON can share one preview-vnc WebSocket.
  *
- * Server sends text JSON (ready/picked/error/closed) and binary RFB on the same socket.
+ * Server sends text JSON (ready/picked/error/closed) and tagged binary RFB/PCM on the same socket.
  * noVNC attach() replaces onmessage and treats every frame as binary — without demux,
  * control JSON corrupts the RFB stream (black preview).
  *
  * Must expose the properties noVNC checks: send, close, binaryType, onerror, onmessage,
  * onopen, protocol, readyState.
  */
+
+const RFB_FRAME = 1
+const PCM_FRAME = 2
 
 type CtrlTextHandler = (data: string) => void
 
@@ -19,6 +22,7 @@ export class PreviewVncChannel {
   binaryType: BinaryType = 'arraybuffer'
 
   private readonly ws: WebSocket
+  private audioHandler: ((data: ArrayBuffer) => void) | null = null
   private ctrlHandler: CtrlTextHandler | null = null
   private appOnError: EvHandler = null
   private appOnClose: CloseHandler = null
@@ -36,7 +40,10 @@ export class PreviewVncChannel {
         this.ctrlHandler?.(ev.data)
         return
       }
-      this.rfbOnMessage?.(ev)
+      if (!(ev.data instanceof ArrayBuffer) || ev.data.byteLength < 2) return
+      const tag = new Uint8Array(ev.data)[0]
+      if (tag === RFB_FRAME) this.rfbOnMessage?.(new MessageEvent('message', { data: ev.data.slice(1) }))
+      if (tag === PCM_FRAME) this.audioHandler?.(ev.data.slice(1))
     }
     ws.onopen = (ev) => {
       this.rfbOnOpen?.(ev)
@@ -57,6 +64,10 @@ export class PreviewVncChannel {
 
   get protocol(): string {
     return this.ws.protocol
+  }
+
+  setAudioHandler(handler: (data: ArrayBuffer) => void) {
+    this.audioHandler = handler
   }
 
   setCtrlHandler(handler: CtrlTextHandler | null) {
@@ -135,6 +146,8 @@ export class PreviewVncChannel {
 
   /** Detach app handlers so teardown does not race RFB disconnect. */
   clearAppHandlers() {
+    this.heldOutgoing = null
+    this.audioHandler = null
     this.ctrlHandler = null
     this.appOnError = null
     this.appOnClose = null

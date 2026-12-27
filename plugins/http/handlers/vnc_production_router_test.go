@@ -71,20 +71,17 @@ func TestProductionSandboxVNCRequiresSessionNoCookie(t *testing.T) {
 	assertNoWSUpgrade(t, w)
 }
 
-func TestProductionSandboxAudioRequiresSession(t *testing.T) {
+func TestProductionStandaloneAudioIsNotMounted(t *testing.T) {
 	hn := newHarness(t)
-	w := httptest.NewRecorder()
-	hn.r.ServeHTTP(w, wsUpgradeRequest("/sandbox-audio/1/ws"))
-	if want := desktopRouteStatus(http.StatusUnauthorized); w.Code != want {
-		t.Fatalf("want %d got %d %s", want, w.Code, w.Body.String())
+	for _, authenticated := range []bool{false, true} {
+		w := httptest.NewRecorder()
+		req := wsUpgradeRequest("/sandbox-audio/1/ws")
+		if authenticated {
+			req.AddCookie(&http.Cookie{Name: auth.CookieName, Value: hn.cookie})
+		}
+		hn.r.ServeHTTP(w, req)
+		assertDesktopRouteAbsent(t, w, req.URL.Path)
 	}
-	assertNoWSUpgrade(t, w)
-
-	w = httptest.NewRecorder()
-	req := wsUpgradeRequest("/sandbox-audio/1/ws")
-	req.AddCookie(&http.Cookie{Name: auth.CookieName, Value: hn.cookie})
-	hn.r.ServeHTTP(w, req)
-	assertDesktopSocketWithoutSandbox(t, w, req.URL.Path)
 }
 
 func TestProductionSandboxVNCValidSessionEntersHandler(t *testing.T) {
@@ -194,7 +191,7 @@ func TestProductionPreviewOriginCannotUseWorkspaceCookie(t *testing.T) {
 		{http.MethodGet, "/api/conversations/other-session/chat", http.StatusForbidden},
 		{http.MethodGet, "/api/sandboxes/1/terminal", http.StatusForbidden},
 		{http.MethodGet, "/sandbox-vnc/1/ws", desktopRouteStatus(http.StatusForbidden)},
-		{http.MethodGet, "/sandbox-audio/1/ws", desktopRouteStatus(http.StatusForbidden)},
+		{http.MethodGet, "/sandbox-audio/1/ws", http.StatusNotFound},
 		{http.MethodPost, "/api/auth/logout", http.StatusForbidden},
 	} {
 		t.Run(tc.path, func(t *testing.T) {
