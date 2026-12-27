@@ -1314,6 +1314,8 @@ describe('NovncPreviewPanel', () => {
         expect(ws.close).toHaveBeenCalled()
         expect(close).toHaveBeenCalledTimes(1)
         expect(wrapper.find(audio).exists()).toBe(false)
+        expect(wrapper.get('[data-testid="desktop-holder"]').text()).toBe(reason === 'error' ? '错误' : '已断开')
+        expect(wrapper.find('[data-testid="desktop-agent"]').exists()).toBe(false)
         window.dispatchEvent(new Event('pagehide'))
         window.dispatchEvent(Object.assign(new Event('pageshow'), { persisted: true }))
         expect(MockWebSocket.instances).toHaveLength(1)

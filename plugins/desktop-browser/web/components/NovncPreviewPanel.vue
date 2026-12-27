@@ -1563,16 +1563,19 @@ onBeforeUnmount(() => {
         v-else-if="consoleMode && (status === 'error' || status === 'closed')"
         class="absolute inset-0 z-10 flex flex-col items-center justify-center gap-3 bg-base px-6 text-center"
       >
-        <div class="text-sm font-medium text-txt">{{ t('pages.sandboxConsole.novncUnavailable') }}</div>
-        <div class="max-w-md text-sm text-txt3">
-          {{ t('pages.sandboxConsole.novncUnavailableHint') }}
-        </div>
-        <div
-          v-if="statusMsg && statusMsg !== t('pages.sandboxConsole.novncUnavailable')"
-          class="max-w-md truncate text-[11px] text-txt3/80"
-        >
-          {{ statusMsg }}
-        </div>
+        <div v-if="desktopShell && statusMsg" class="max-w-md text-sm font-medium text-txt">{{ statusMsg }}</div>
+        <template v-else>
+          <div class="text-sm font-medium text-txt">{{ t('pages.sandboxConsole.novncUnavailable') }}</div>
+          <div class="max-w-md text-sm text-txt3">
+            {{ t('pages.sandboxConsole.novncUnavailableHint') }}
+          </div>
+          <div
+            v-if="statusMsg && statusMsg !== t('pages.sandboxConsole.novncUnavailable')"
+            class="max-w-md truncate text-[11px] text-txt3/80"
+          >
+            {{ statusMsg }}
+          </div>
+        </template>
         <div v-if="reconnecting" class="text-[11px] text-warn">{{ reconnectingText }}</div>
         <button
           v-else
@@ -1682,7 +1685,7 @@ onBeforeUnmount(() => {
             :class="control ? 'bg-accent' : desktop.agentBusy.value ? 'bg-ok' : 'bg-txt3'"
           />
         </span>
-        <span class="truncate font-medium text-txt" data-testid="desktop-holder">{{ desktopHolderLabel }}</span>
+        <span class="truncate font-medium text-txt" data-testid="desktop-holder">{{ status === 'live' ? desktopHolderLabel : statusLabel }}</span>
         <template v-if="desktop.status.value">
           <span class="text-txt3" aria-hidden="true">·</span>
           <span class="shrink-0 text-txt3" data-testid="desktop-agent">{{

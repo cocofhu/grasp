@@ -113,6 +113,7 @@ export function useDesktopControl(sandboxId: () => number | undefined, control: 
     release(keepalive, id)
     generation++
     control.value = false
+    status.value = null
   }
 
   function onPageHide() {
@@ -131,9 +132,6 @@ export function useDesktopControl(sandboxId: () => number | undefined, control: 
 
   watch(sandboxId, (_, previous) => {
     pause(true, previous)
-    status.value = null
-    failures = 0
-    unavailable.value = false
     resume()
   }, { flush: 'sync' })
 
