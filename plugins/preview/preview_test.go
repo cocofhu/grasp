@@ -150,7 +150,7 @@ func TestPreviewServiceNilManagerPaths(t *testing.T) {
 	db := databasetest.TemporarySQLite(t)
 	svc := previewtest.New(db, nil, preview.Options{})
 
-	if _, ok := svc.PreviewUpstream(context.Background(), "x", 80); ok {
+	if app, ok := svc.ProbeRegisteredPort(t.Context(), previewtypes.PreviewPort{RegistrationID: 1, Kind: previewtypes.PreviewPortKindPort, SessionID: "chat", SandboxName: "x", Port: 80}); ok || app != nil {
 		t.Fatal("nil mgr upstream should fail")
 	}
 	if svc.ProbeHTTPPort(context.Background(), "x", 80) {
@@ -167,6 +167,7 @@ func TestPreviewServiceNilManagerPaths(t *testing.T) {
 func TestPreviewServiceWithFakeGateway(t *testing.T) {
 	db := databasetest.TemporarySQLite(t)
 	fg := sandboxtest.New(t)
+	fg.RuntimeBinding = "launch-preview"
 	fg.Seed(sandboxtest.LocalID("sb-prev"))
 	mgr := gateway.NewManager(fg.Client(), gateway.ManagerOptions{InstallationID: sandboxtest.InstallationID, WorkspaceDir: "/root/workspace"})
 	svc := previewtest.New(db, mgr, preview.Options{})
@@ -181,10 +182,18 @@ func TestPreviewServiceWithFakeGateway(t *testing.T) {
 		"ssh":     "127.0.0.1:2222",
 		"3000":    hostPort,
 	})
-	up, ok := svc.PreviewUpstream(context.Background(), sandboxtest.LocalID("sb-prev"), 3000)
-	if !ok || up != "http://"+hostPort {
-		t.Fatalf("PreviewUpstream = %q ok=%v", up, ok)
+	dial, err := mgr.ApplicationDialer(t.Context(), sandboxtest.LocalID("sb-prev"), 3000)
+	if err != nil {
+		t.Fatal(err)
 	}
+	c, err := dial(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := c.RemoteAddr().String(); got != hostPort {
+		t.Fatalf("service target = %s, want %s", got, hostPort)
+	}
+	_ = c.Close()
 	if !svc.ProbeHTTPPort(context.Background(), sandboxtest.LocalID("sb-prev"), 3000) {
 		t.Fatal("expected healthy probe")
 	}
@@ -210,24 +219,34 @@ func TestPreviewServiceWithFakeGateway(t *testing.T) {
 }
 
 func TestProbeRequiresCurrentSandboxEndpoint(t *testing.T) {
-	var hits atomic.Int32
+	var hits, currentHits atomic.Int32
 	stale := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		hits.Add(1)
 		w.Header().Set("X-Grasp-Upstream", "5173")
 	}))
 	defer stale.Close()
 	current := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		currentHits.Add(1)
 		w.Header().Set("X-Grasp-Upstream", "5173")
 	}))
 	defer current.Close()
 	fg := sandboxtest.New(t)
+	fg.RuntimeBinding = "launch-preview"
 	id := sandboxtest.LocalID("preview-probe")
 	mgr := gateway.NewManager(fg.Client(), gateway.ManagerOptions{InstallationID: sandboxtest.InstallationID})
-	svc := previewtest.New(databasetest.TemporarySQLite(t), mgr, preview.Options{})
+	db := databasetest.TemporarySQLite(t)
+	row := sandboxschema.Sandbox{Name: id, ProjectID: "test", ProjectOwner: "user", Status: "running"}
+	if err := db.Create(&row).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Create(&conversationschema.Conversation{ID: "chat", UserID: row.ProjectOwner, ProjectID: row.ProjectID, SandboxID: row.ID, Status: sessionstate.Running}).Error; err != nil {
+		t.Fatal(err)
+	}
+	svc := previewtest.New(db, mgr, preview.Options{})
 	{
 		rec := previewtypes.PreviewPort{SandboxName: id, Port: 5173}
-		if host, ok := svc.ProbeRegisteredPort(t.Context(), rec); ok || host != "" || hits.Load() != 0 {
-			t.Fatalf("missing endpoint used saved registration: %q, healthy=%t hits=%d", host, ok, hits.Load())
+		if host, ok := svc.ProbeRegisteredPort(t.Context(), rec); ok || host != nil || hits.Load() != 0 {
+			t.Fatalf("missing endpoint used saved registration: %v, healthy=%t hits=%d", host, ok, hits.Load())
 		}
 	}
 	fg.Seed(id)
@@ -240,11 +259,11 @@ func TestProbeRequiresCurrentSandboxEndpoint(t *testing.T) {
 		t.Fatalf("registration: %+v %v", saved, err)
 	}
 	fg.SetEndpoints(id, map[string]string{"5173": stale.Listener.Addr().String()})
-	if host, ok := svc.ProbeRegisteredPort(t.Context(), *saved); !ok || host != stale.URL || hits.Load() != 1 {
-		t.Fatalf("initial endpoint: %q, healthy=%t hits=%d", host, ok, hits.Load())
+	if host, ok := svc.ProbeRegisteredPort(t.Context(), *saved); !ok || host.Target().Host != "127.0.0.1:5173" || hits.Load() != 1 || currentHits.Load() != 0 {
+		t.Fatalf("initial endpoint: %v, healthy=%t hits=%d", host, ok, hits.Load())
 	}
 	fg.SetEndpoints(id, map[string]string{"5173": current.Listener.Addr().String()})
-	if host, ok := svc.ProbeRegisteredPort(t.Context(), *saved); !ok || host != current.URL || hits.Load() != 1 {
-		t.Fatalf("current endpoint not used: %q, healthy=%t hits=%d", host, ok, hits.Load())
+	if host, ok := svc.ProbeRegisteredPort(t.Context(), *saved); !ok || host.Target().Host != "127.0.0.1:5173" || hits.Load() != 1 || currentHits.Load() != 1 {
+		t.Fatalf("current endpoint not used: %v, healthy=%t hits=%d", host, ok, hits.Load())
 	}
 }

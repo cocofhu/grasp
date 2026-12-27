@@ -55,6 +55,11 @@ func applyEnv(c *Config) error {
 			continue
 		case "SBGW_BOOTSTRAP_ADDR", "SBGW_BOOTSTRAP_URL", "SBGW_BOOTSTRAP_SOURCE", "SBGW_CONTROL_ADDR", "SBGW_REDIS_URL", "SBGW_STATE_KEY", "SBGW_CONFIG", "SBGW_DRIVER", "SBGW_LOG_LEVEL", "SBGW_LOG_PRETTY":
 			continue
+		case "SBGW_REPLICA_ID", "SBGW_REPLICA_ORIGINS":
+			// The server passes these to Routes.ConfigureReplicas at startup.
+			if c.Kubernetes != nil || c.E2B != nil {
+				continue
+			}
 		case "SBGW_API_KEYS":
 			if value != "" {
 				c.Auth.APIKeys = splitCSV(value)

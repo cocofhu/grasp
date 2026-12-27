@@ -53,8 +53,10 @@ the saved pool, instance and current launch binding. The Gateway routes
 each stream to the replica holding the Runner connection. Editor sign-in,
 HTTP requests and WebSocket upgrades use the IDE service exclusively.
 The Runner opens code-server on a private Unix socket. Only the public
-SSH plugin needs an SSH listener on the Server. Session, CDP, desktop
-and preview adapters still use process-local loopback listeners. Use a dedicated Server
+SSH plugin needs an SSH listener on the Server. Preview probes, HTTP requests and WebSocket upgrades
+each open an Application stream to the registered port on the current
+launch. External preview URLs open in the browser. Session, CDP and
+desktop adapters still use process-local loopback listeners. Use a dedicated Server
 network namespace. Do not share it with untrusted workloads. Applications
 can still bind their own ports inside the sandbox.
 

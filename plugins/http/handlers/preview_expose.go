@@ -70,22 +70,17 @@ func (h *Handlers) serveExposedPreview(c *gin.Context) {
 	publicScheme, _, _ := strings.Cut(publicOrigin, "://")
 
 	// Subdomain ingress unconditionally enforces generation binding, wakes paused
-	// sandboxes, touches activity, and refreshes dynamic bridge ports.
-	host, ok := h.livePreviewUpstream(c, *reg)
+	// sandboxes, touches activity, and resolves the current app launch.
+	app, ok := h.livePreviewUpstream(c, *reg)
 	if !ok {
 		return
 	}
-	target, err := url.Parse(host)
-	if err != nil || target.Scheme != httpSchemeHTTP || target.Host == "" || target.User != nil ||
-		target.Path != "" || target.RawQuery != "" || target.Fragment != "" {
-		c.String(http.StatusBadGateway, "preview upstream unavailable")
-		return
-	}
-
 	if h.servePreviewEmbedResource(c, reg.SessionID) {
 		return
 	}
+	target := app.Target()
 	proxy := &httputil.ReverseProxy{
+		Transport: app,
 		Rewrite: func(pr *httputil.ProxyRequest) {
 			pr.SetURL(target)
 			// The application owns the full query, including repeated keys and semicolons.

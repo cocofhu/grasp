@@ -50,7 +50,7 @@ func (s *Service) previewUnreachableError(ctx context.Context, sandboxName strin
 		return i18n.NewError(previewmsg.PreviewNotListening, i18n.Args{"Port": port})
 	}
 	list := strings.Join(addrs, ", ")
-	if _, ok := s.PreviewUpstream(ctx, sandboxName, port); !ok {
+	if _, ok := s.application(ctx, sandboxName, port); !ok {
 		return i18n.NewError(previewmsg.PreviewRuntimeUnavailable, i18n.Args{"Port": port, "Addresses": list})
 	}
 	return i18n.NewError(previewmsg.PreviewNoResponse, i18n.Args{"Port": port, "Addresses": list})

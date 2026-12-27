@@ -21,12 +21,6 @@ func (f *fixtureServices) Resolve(sb *GWSandbox, _ string) (*GWSandbox, error) {
 func (*fixtureServices) Activity(context.Context, string, string) (GuestActivity, error) {
 	return GuestActivity{}, nil
 }
-func (f *fixtureServices) Application(ctx context.Context, sb *GWSandbox, port int) (string, error) {
-	if a := sb.Endpoint(strconv.Itoa(port)); a != "" {
-		return a, nil
-	}
-	return "127.0.0.1:" + strconv.Itoa(port), nil
-}
 func fixturePoolClient(baseURL, apiKey string) *GatewayClient {
 	return NewPoolClient("local", apiKey, baseURL, http.DefaultTransport, &fixtureServices{})
 }

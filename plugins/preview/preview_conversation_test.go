@@ -114,6 +114,7 @@ func TestPreviewServiceConversationSetPreview(t *testing.T) {
 	}))
 	t.Cleanup(app.Close)
 	fg := sandboxtest.New(t)
+	fg.RuntimeBinding = "launch-preview"
 	fg.Seed(sandboxtest.LocalID("sb-conversation"))
 	fg.SetEndpoints(sandboxtest.LocalID("sb-conversation"), map[string]string{"session": "127.0.0.1:34567", "ssh": "127.0.0.1:2222", "3080": app.Listener.Addr().String()})
 	mgr := gateway.NewManager(fg.Client(), gateway.ManagerOptions{Executor: fg.Commands.Run, InstallationID: sandboxtest.InstallationID, WorkspaceDir: "/root/workspace"})
@@ -174,8 +175,8 @@ func TestPreviewServiceConversationSetPreview(t *testing.T) {
 		t.Fatalf("persisted preview = %+v, %v", rec, err)
 	}
 
-	if upstream, healthy := svc.ProbeRegisteredPort(t.Context(), *rec); !healthy || upstream != app.URL {
-		t.Fatalf("registration did not resolve to the live Runtime: %q %t", upstream, healthy)
+	if upstream, healthy := svc.ProbeRegisteredPort(t.Context(), *rec); !healthy || upstream.Target().String() != "http://127.0.0.1:3080" {
+		t.Fatalf("registration did not resolve to the live Runtime: %v %t", upstream, healthy)
 	}
 
 	host.SetActiveSession(sessionID, &grants.AgentCapabilities{})
