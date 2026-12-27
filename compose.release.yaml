@@ -1,5 +1,5 @@
-# Published-image stack (GHCR). Used by ./start.sh by default and by
-# ./release-smoke.sh (smoke requires immutable @sha256 refs via env).
+# Single Docker pool. start.sh builds project-local images with compose.build.yaml
+# unless all three image references are supplied (e.g. release-smoke.sh).
 services:
   postgres:
     extends:
@@ -49,7 +49,7 @@ services:
         condition: service_healthy
       postgres:
         condition: service_healthy
-    image: ${SANDBOX_GATEWAY_IMAGE:-ghcr.io/cocofhu/sandbox-gateway:5.2.0}
+    image: ${SANDBOX_GATEWAY_IMAGE:-${COMPOSE_PROJECT_NAME}-gateway:${GIT_COMMIT:-local}}
     network_mode: host
     environment:
       SBGW_REDIS_URL: unix:///run/gateway-redis/redis.sock
@@ -67,7 +67,7 @@ services:
       SBGW_BOOTSTRAP_SOURCE: http://127.0.0.1:8092
       SBGW_API_KEYS: ${GRASP_GATEWAY_SECRET:?Run start.sh or configure a Gateway secret}
       SBGW_DRIVER: docker
-      SBGW_DOCKER_IMAGE: ${SANDBOX_IMAGE:-ghcr.io/cocofhu/universal-sandbox:5.2.0}
+      SBGW_DOCKER_IMAGE: ${SANDBOX_IMAGE:-${COMPOSE_PROJECT_NAME}-sandbox:${GIT_COMMIT:-local}}
     volumes:
       - "${GRASP_LOCALDATA_DIR:-./.localdata}/runner-tls:/runner-tls:ro"
       - gateway-redis:/run/gateway-redis:ro
@@ -83,12 +83,14 @@ services:
 
   grasp:
     depends_on:
+      gateway:
+        condition: service_healthy
       postgres:
         condition: service_healthy
       create-bucket:
         condition: service_completed_successfully
         required: false
-    image: ${GRASP_IMAGE:-ghcr.io/cocofhu/grasp:5.2.0}
+    image: ${GRASP_IMAGE:-${COMPOSE_PROJECT_NAME}-grasp:${GIT_COMMIT:-local}}
     network_mode: host
     environment:
       GRASP_SANDBOX_POOLS: '[{"id":"${SBGW_POOL_ID:-local}","control_url":"http://127.0.0.1:8090","api_key_env":"GRASP_GATEWAY_SECRET"}]'

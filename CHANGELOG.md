@@ -4,6 +4,8 @@ All notable public-release changes are documented here.
 
 ## Unreleased
 
+- 全新 Docker 安装默认从当前代码构建配套的 Server、Gateway 和沙箱镜像。必需的 Trae 安装或自检失败会阻止出镜像。启动包条件写丢失回执时，只有原对象的长度和 SHA-256 核验通过，才会继续提交本次下载授权。
+
 - Runner 通过独立的受限 HTTP(S) 入口调用本会话历史、产物与授权引用。Server 默认在 8094 监听，部署时通过 `GRASP_MCP_LISTEN` 和 `GRASP_MCP_ADVERTISE` 配置。沙箱无需访问网页和管理 API。
 
 - 关闭所有聊天页面后，Server 仍会保存最终回答并向原 Worker 确认。确认丢失或副本切换时，系统按原轮次核对，回答和用量只登记一次，工具不会重跑。

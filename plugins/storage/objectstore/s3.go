@@ -196,9 +196,25 @@ func (s *S3) Create(ctx context.Context, key string, value []byte) error {
 	_, err = s.client.PutObject(ctx, &s3.PutObjectInput{
 		Bucket: aws.String(s.bucket), Key: aws.String(physical), Body: bytes.NewReader(value), IfNoneMatch: aws.String("*"),
 	})
+	return createError(ctx, err)
+}
+
+func createError(ctx context.Context, err error) error {
 	var response *smithyhttp.ResponseError
-	if errors.As(err, &response) && response.HTTPStatusCode() == http.StatusPreconditionFailed {
-		return os.ErrExist
+	if errors.As(err, &response) {
+		switch response.HTTPStatusCode() {
+		case http.StatusPreconditionFailed:
+			return os.ErrExist
+		case 0:
+			// Smithy synthesizes an empty response on transport failure.
+			// A zero status alone does not establish a lost reply.
+			var send *smithyhttp.RequestSendError
+			var api smithy.APIError
+			if ctx.Err() == nil && errors.As(err, &send) && !errors.As(err, &api) &&
+				!errors.Is(err, context.Canceled) && !errors.Is(err, context.DeadlineExceeded) {
+				err = errors.Join(ErrCreateUncertain, err)
+			}
+		}
 	}
 	return storageError("create", err)
 }

@@ -13,6 +13,7 @@ import (
 	"time"
 
 	sandboxschema "github.com/cocofhu/grasp/plugins/sandbox/records/schema"
+	"github.com/cocofhu/grasp/plugins/storage/objectstore"
 )
 
 // Group identical bytes by a common destruction deadline. No later grant
@@ -38,11 +39,14 @@ func (s *Bundles) publishObject(ctx context.Context, until time.Time, data []byt
 	}
 	digest := fmt.Sprintf("%x", sha256.Sum256(data))
 	err := s.objects.Create(ctx, bundleKey(until, digest), data)
-	if err != nil && !errors.Is(err, os.ErrExist) {
+	if err != nil && !errors.Is(err, os.ErrExist) && !errors.Is(err, objectstore.ErrCreateUncertain) {
 		return "", err
 	}
-	// A competing creator may have won. Verify the actual stored bytes
-	// before issuing a grant, including when the key already existed.
+	if err := ctx.Err(); err != nil {
+		return "", err
+	}
+	// A competing creator may have won or our PUT may have lost its reply.
+	// Verify the same immutable key against the caller's bytes in every case.
 	if err := s.copyVerified(ctx, until, digest, int64(len(data)), io.Discard); err != nil {
 		return "", err
 	}
