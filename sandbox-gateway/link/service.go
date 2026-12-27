@@ -150,28 +150,3 @@ func ServeService(c net.Conn, open func(OpenRequest) (func(net.Conn), func(), er
 	handler(c)
 	return nil
 }
-
-// Relay preserves half-close in both directions. The caller owns both sockets.
-func Relay(ctx context.Context, a, b net.Conn) {
-	done := make(chan error, 2)
-	copyOne := func(dst, src net.Conn) {
-		_, err := io.Copy(dst, src)
-		if err == nil {
-			if w, ok := dst.(interface{ CloseWrite() error }); ok {
-				err = w.CloseWrite()
-			} else {
-				err = net.ErrClosed
-			}
-		}
-		done <- err
-	}
-	go copyOne(a, b)
-	go copyOne(b, a)
-	interrupt := func() { _ = a.Close(); _ = b.Close() }
-	stop := context.AfterFunc(ctx, interrupt)
-	defer stop()
-	if err := <-done; err != nil {
-		interrupt()
-	}
-	<-done
-}
