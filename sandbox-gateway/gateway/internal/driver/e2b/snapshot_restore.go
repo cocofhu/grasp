@@ -16,11 +16,12 @@ const restoreLabel = "grasp.gateway.restore"
 // A restore creates a new provider ID. Persist the attempt before POST so a
 // lost response is reconciled by owner metadata, never by a second creation.
 type snapshotRestore struct {
-	Token      string `json:"token"`
-	SnapshotID string `json:"snapshotID"`
-	SourceID   string `json:"sourceID"`
-	SandboxID  string `json:"sandboxID,omitempty"`
-	Dispatched bool   `json:"dispatched,omitempty"`
+	Token         string `json:"token"`
+	RunnerBinding string `json:"runnerBinding,omitempty"`
+	SnapshotID    string `json:"snapshotID"`
+	SourceID      string `json:"sourceID"`
+	SandboxID     string `json:"sandboxID,omitempty"`
+	Dispatched    bool   `json:"dispatched,omitempty"`
 }
 
 func latestRecoveryPoint(r *record) *recoveryPoint {
@@ -68,10 +69,14 @@ func (d *Driver) restoreLatest(ctx context.Context, r *record, a link.Agent) err
 		if _, err := rand.Read(nonce[:]); err != nil {
 			return errors.New("cannot allocate E2B restore identity")
 		}
-		r.Restore = &snapshotRestore{Token: hex.EncodeToString(nonce[:]), SnapshotID: point.ID, SourceID: r.Provider.ID}
+		r.Restore = &snapshotRestore{RunnerBinding: a.Binding(), Token: hex.EncodeToString(nonce[:]), SnapshotID: point.ID, SourceID: r.Provider.ID}
 		if err := d.save(r); err != nil {
 			return err
 		}
+	}
+	if r.Restore.SourceID != point.SourceID || r.Restore.SnapshotID != point.ID ||
+		r.Restore.RunnerBinding != a.Binding() {
+		return errors.New("E2B pending snapshot belongs to a different launch")
 	}
 	if err := d.discoverRestore(ctx, r); err != nil {
 		return err

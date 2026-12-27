@@ -119,6 +119,26 @@ func (d *Driver) replacement(ctx context.Context, r *record) (bool, error) {
 	return false, err
 }
 
+// RetryNativeResume is called only on an explicit retry of a retained start.
+// A new create or a different Runner generation cannot authorize Connect.
+func (s *Shared) RetryNativeResume(ctx context.Context, spec driver.Spec) (bool, error) {
+	retried := false
+	err := s.with(ctx, spec.ID, func(ctx context.Context, d *Driver) error {
+		e := d.entries[spec.ID]
+		if e == nil || !e.record.ConnectPending {
+			return nil
+		}
+		r := &e.record
+		if r.Phase != "paused" || r.Restore != nil || r.LatestSnapshotID != "" ||
+			!d.matchesWorkspace(r, spec) || runnerFor(spec).Binding() != r.RunnerBinding {
+			return errors.New("E2B pending resume does not match the retained launch")
+		}
+		retried = true
+		return d.Start(ctx, spec.ID)
+	})
+	return retried, err
+}
+
 func (s *Shared) StartSnapshot(ctx context.Context, spec driver.Spec) error {
 	return s.with(ctx, spec.ID, func(ctx context.Context, d *Driver) error {
 		e, err := d.lookup(spec.ID)

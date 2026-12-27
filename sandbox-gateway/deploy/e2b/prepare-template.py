@@ -36,7 +36,7 @@ NATIVE_CLIS = ("claude", "codebuddy", "traecli", "opencode", "codex", "dsh", "ki
 AGENT_SDKS = ("/opt/grasp/cursor-sdk/node_modules/@cursor/sdk/package.json",)
 REQUIRED_COMMANDS = NATIVE_CLIS + (
     "bash", "python3", "node", "npm", "go", "git", "curl", "tar",
-    "sshd", "code-server", "docker", "Xvfb", "x11vnc", "websockify",
+    "sshd", "ssh-keygen", "service", "install", "df", "code-server", "docker", "Xvfb", "x11vnc", "websockify",
     "chrome-devtools-mcp",
 )
 # Desktop image variant (Dockerfile.desktop): shell, X tools, Blender + MCP.

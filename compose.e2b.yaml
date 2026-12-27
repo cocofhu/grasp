@@ -21,6 +21,8 @@ services:
     environment:
       SBGW_CONFIG: /etc/sandbox-gateway/config.yaml
       SBGW_POOL_ID: local
+      SBGW_REPLICA_ID: ${SBGW_REPLICA_ID:-}
+      SBGW_REPLICA_ORIGINS: ${SBGW_REPLICA_ORIGINS:-}
       SBGW_RUNNER_URL: ${SBGW_RUNNER_URL:?Set wss://pool-host/runner reachable from E2B guests}
       SBGW_RUNNER_ADDR: 127.0.0.1:8093
       SBGW_CONTROL_ADDR: 127.0.0.1:8090
@@ -48,6 +50,21 @@ services:
       start_period: 600s
       retries: 3
     restart: unless-stopped
+  # Optional same-host peer. Give gateway the ID "a" and supply both private
+  # HTTPS origins before enabling this profile. The public pool entry points
+  # and the Server control URL must balance the two sets of listeners.
+  gateway-b:
+    profiles: [replicas]
+    extends:
+      service: gateway
+    environment:
+      SBGW_REPLICA_ID: b
+      SBGW_CONTROL_ADDR: 127.0.0.1:8190
+      SBGW_BOOTSTRAP_ADDR: 127.0.0.1:8191
+      SBGW_RUNNER_ADDR: 127.0.0.1:8193
+    healthcheck:
+      test: ["CMD", "curl", "-q", "-fsS", "--noproxy", "*", "http://127.0.0.1:8190/readyz"]
+
   server:
     depends_on:
       postgres:
@@ -60,6 +77,7 @@ services:
       CONFIG_PATH: /etc/grasp/grasp.yaml
       GRASP_BOOTSTRAP_ADDR: 127.0.0.1:8092
       GRASP_GATEWAY_SECRET: ${GRASP_GATEWAY_SECRET:?Set a strong Gateway secret}
+      GRASP_REDIS_URL: ${GRASP_REDIS_URL:-}
       GRASP_PORT: ${GRASP_PORT:-8080}
       GRASP_TRUSTED_PROXIES: ${GRASP_TRUSTED_PROXIES:-}
       GRASP_SANDBOX_SSH_KEY_PATH: /run/grasp-keys/sandbox

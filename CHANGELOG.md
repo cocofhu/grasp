@@ -4,6 +4,8 @@ All notable public-release changes are documented here.
 
 ## Unreleased
 
+- E2B 全新安装可用 Compose 的 `replicas` 配置启动两个 Gateway。原生恢复丢失回执后，再次唤醒会核对原实例并取回私有连接凭据。模板的系统 SSH 服务停止后，Runner 会重新准备 SSH 所需目录。
+
 - Runner 通过独立的受限 HTTP(S) 入口调用本会话历史、产物与授权引用。Server 默认在 8094 监听，部署时通过 `GRASP_MCP_LISTEN` 和 `GRASP_MCP_ADVERTISE` 配置。沙箱无需访问网页和管理 API。
 
 - 聊天断线后，只有原执行进程仍在时才接回任务。进程丢失时，已保存的回答和用量会保留，未完成的回复标为中断。若外部操作结果仍未知，该对话会保留后续消息，等你选择继续或取消。
