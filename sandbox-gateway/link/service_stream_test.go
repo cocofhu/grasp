@@ -13,7 +13,7 @@ import (
 	"github.com/libp2p/go-yamux/v5"
 )
 
-// All targets use the same in-memory service. Session carries HTTP/1.1.
+// All targets use the same in-memory service. Session and Turn start with HTTP/1.1.
 func TestServiceStreamsInMemory(t *testing.T) {
 	for _, tc := range []struct {
 		name        string
@@ -21,6 +21,7 @@ func TestServiceStreamsInMemory(t *testing.T) {
 		invalidPort uint16
 	}{
 		{"session", Target{Service: Session}, 5173},
+		{"turn", Target{Service: Turn}, 5173},
 		{"ide", Target{Service: IDE}, 5173},
 		{"ssh", Target{Service: SSH}, 5173},
 		{"browser", Target{Service: Browser}, 5173},
@@ -38,21 +39,29 @@ func TestServiceStreamsInMemory(t *testing.T) {
 	}
 }
 
+func streamRequest(target Target) OpenRequest {
+	op := rand.Text()
+	if target.Service == Turn {
+		op = TurnOperation("fixture")
+	}
+	return OpenRequest{Target: target, Operation: op, Connection: rand.Text()}
+}
+
 func rejectServicePort(t *testing.T, bad Target, port uint16) {
 	t.Helper()
 	bad.Port = port
 	// A malformed target must fail even before consulting the registry.
-	req := OpenRequest{Target: bad, Operation: rand.Text(), Connection: rand.Text()}
+	req := streamRequest(bad)
 	var reg Registry
 	if c, err := reg.Request(t.Context(), "fixture", req); c != nil || !errors.Is(err, ErrService) {
 		t.Fatalf("invalid target %+v returned %v", bad, err)
 	}
 }
 
-func exerciseService(t *testing.T, target Target, run func(*testing.T, net.Conn, halfPipe, Service, int)) {
+func exerciseService(t *testing.T, target Target, run func(*testing.T, net.Conn, halfPipe, OpenRequest, int)) {
 	t.Helper()
 	a, b, window, released := memorySessions(t)
-	req := OpenRequest{Target: target, Operation: rand.Text(), Connection: rand.Text()}
+	req := streamRequest(target)
 	var reg Registry
 	conn := &Connection{peer: a}
 	if !reg.Install("fixture", conn, req.Connection, func(ctx context.Context) bool { return ctx.Err() == nil }) {
@@ -91,7 +100,7 @@ func exerciseService(t *testing.T, target Target, run func(*testing.T, net.Conn,
 	if err = c.SetDeadline(time.Now().Add(3 * time.Second)); err != nil {
 		t.Fatal(err)
 	}
-	run(t, c, app, target.Service, window-len(req.packet()))
+	run(t, c, app, req, window-len(req.packet()))
 	select {
 	case err := <-done:
 		if err != nil {
@@ -104,7 +113,7 @@ func exerciseService(t *testing.T, target Target, run func(*testing.T, net.Conn,
 	checkWindows(t, a, b, released, 0)
 }
 
-func readAndDrain(t *testing.T, c net.Conn, app halfPipe, service Service, _ int) {
+func readAndDrain(t *testing.T, c net.Conn, app halfPipe, req OpenRequest, _ int) {
 	t.Helper()
 	w, ok := c.(halfWriter)
 	if !ok {
@@ -122,7 +131,10 @@ func readAndDrain(t *testing.T, c net.Conn, app halfPipe, service Service, _ int
 	}
 	request := []byte("request\x00")
 	response := bytes.Repeat([]byte("response\x00"), 8192)
-	if service == Session {
+	switch req.Service {
+	case Turn:
+		request = []byte(turnUpgrade(TurnObservePath, req.Operation))
+	case Session:
 		request = []byte("GET /fixture HTTP/1.1\r\nHost: fixture.test\r\n\r\n")
 		header := fmt.Sprintf("HTTP/1.1 200 OK\r\nContent-Length: %d\r\n\r\n", len(response))
 		response = append([]byte(header), response...)
@@ -131,9 +143,12 @@ func readAndDrain(t *testing.T, c net.Conn, app halfPipe, service Service, _ int
 	sendThroughEOF(t, app, c, response)
 }
 
-func windowPayload(t *testing.T, service Service, size int) []byte {
+func windowPayload(t *testing.T, req OpenRequest, size int) []byte {
 	t.Helper()
-	if service != Session {
+	if req.Service == Turn {
+		return turnWindowPayload(t, req.Operation, size)
+	}
+	if req.Service != Session {
 		return make([]byte, size)
 	}
 	const post = "POST /fixture HTTP/1.1\r\nHost: fixture.test\r\nContent-Length: %d\r\n\r\n"
@@ -147,11 +162,11 @@ func windowPayload(t *testing.T, service Service, size int) []byte {
 	return payload
 }
 
-func abortBlockedWrite(t *testing.T, c net.Conn, app halfPipe, service Service, credit int) {
+func abortBlockedWrite(t *testing.T, c net.Conn, app halfPipe, req OpenRequest, credit int) {
 	t.Helper()
 	// The handshake consumed part of the fixed send window. The app
 	// doesn't read, so the first relay buffer cannot return enough credit.
-	payload := windowPayload(t, service, credit+1)
+	payload := windowPayload(t, req, credit+1)
 	if n, err := c.Write(payload[:credit]); err != nil || n != credit {
 		t.Fatalf("fill window: n=%d err=%v", n, err)
 	}
@@ -159,7 +174,7 @@ func abortBlockedWrite(t *testing.T, c net.Conn, app halfPipe, service Service, 
 		t.Fatal(err)
 	}
 	var timeout net.Error
-	// For Session the probe is the final body byte of the same request.
+	// Probe the last byte of the same Session body or Turn message.
 	if n, err := c.Write(payload[credit:]); n != 0 || !errors.As(err, &timeout) || !timeout.Timeout() {
 		t.Fatalf("blocked write: n=%d err=%v", n, err)
 	}

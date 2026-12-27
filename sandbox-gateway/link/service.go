@@ -113,7 +113,7 @@ func (r *Registry) Request(ctx context.Context, binding string, t OpenRequest) (
 	}
 	_ = c.SetDeadline(time.Time{})
 	ok = true
-	if t.Service == Session {
+	if t.Service == Session || t.Service == Turn {
 		return r.guardSession(c, binding, t.Connection), nil
 	}
 	return c, nil

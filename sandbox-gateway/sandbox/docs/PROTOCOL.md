@@ -97,6 +97,7 @@
 
 - `GET /api/turn/start` 升级后只提交一次 `{op:"turn/start", opId, epoch, text, images?, deadlineSec?, idleSec?}`。Worker 在接纳后回送 `{op:"turn/accepted", opId, epoch, chatId, generation, sessionId, resumed, running?, queue_entries, eventLog, ...}`。开流和升级成功都不能确认已接纳。
 - `GET /api/turn/observe` 升级后不发提示词。原 Worker 在入队锁内核对操作号。已接纳则返回同格式回执，控制器回放该轮事件并跟随运行中的操作。若从未接纳，原 Worker 禁止迟到的启动，再回送 `{op:"turn/retired", opId, epoch, chatId, generation}`。
+- 即使 Worker 和执行租约的代次都没变，持有 Runner 连接的 Gateway 也会在两种升级和每条客户端数据消息完成前复核连接归属。交接后旧流不能再启动、取消或追加输入。
 - 回执必须同时匹配操作号、租约代次、会话与原进程代次。断线、代次变化或缺少结果时继续核对，同一会话的后续轮次等待。接回后的 `cancel` 和 `steer` 携带当前 `opId` 与 `epoch`。
 
 WebSocket 使用 JSON 帧。用户发送的正文保持原样，浏览器工具不会附加平台说明。附件引用只来自本次选择，压缩命令只处理当前会话。

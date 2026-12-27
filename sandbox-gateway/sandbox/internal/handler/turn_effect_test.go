@@ -67,7 +67,7 @@ func prepareTurnWorker(t *testing.T, base string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer c.Close()
+	defer func() { _ = c.Close() }()
 	_ = c.SetReadDeadline(time.Now().Add(10 * time.Second))
 	if err = c.WriteJSON(map[string]any{"op": "connect", "connectId": "prepare", "cwd": t.TempDir()}); err != nil {
 		t.Fatal(err)
