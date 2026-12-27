@@ -527,6 +527,7 @@ func TestSandboxProxySuccess(t *testing.T) {
 	upHost := strings.TrimPrefix(upstream.URL, "http://")
 
 	sbName := sandboxtest.LocalID("grasp-sb-px")
+	h.fg.RuntimeBinding = "launch-" + sbName
 	h.fg.Seed(sbName)
 	h.fg.ServeIDE(sbName, upHost)
 	h.fg.SetEndpoints(sbName, map[string]string{
@@ -584,6 +585,7 @@ func TestSandboxProxyAutoLogin(t *testing.T) {
 	upHost := strings.TrimPrefix(upstream.URL, "http://")
 
 	sbName := sandboxtest.LocalID("grasp-sb-autologin")
+	h.fg.RuntimeBinding = "launch-" + sbName
 	h.fg.Seed(sbName)
 	h.fg.ServeIDE(sbName, upHost)
 	h.fg.SetEndpoints(sbName, map[string]string{
@@ -637,6 +639,7 @@ func TestSandboxProxyIgnoresAdvertisedHostPort(t *testing.T) {
 	// Only the named stream can reach the editor.
 	sbName := sandboxtest.LocalID("grasp-sb-nonloop")
 	wantIDE := "10.42.9.9:" + portStr
+	h.fg.RuntimeBinding = "launch-" + sbName
 	h.fg.Seed(sbName)
 	h.fg.SetEndpoints(sbName, map[string]string{
 		"ide":     wantIDE,
@@ -696,6 +699,7 @@ func TestSandboxProxyErrorHandler(t *testing.T) {
 	sbName := sandboxtest.LocalID("grasp-sb-unreach")
 	// Closed local ports → instant dial failure into ReverseProxy ErrorHandler.
 	dialIDE := closedLocalAddr(t)
+	h.fg.RuntimeBinding = "launch-" + sbName
 	h.fg.Seed(sbName)
 	h.fg.ServeIDE(sbName, dialIDE)
 	h.fg.SetEndpoints(sbName, map[string]string{

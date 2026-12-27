@@ -65,7 +65,7 @@ type FakeGateway struct {
 	seq  int
 
 	// Tunables (set before the calls they affect).
-	RuntimeBinding string // optional override for the per-instance launch binding
+	RuntimeBinding string // a supplied launch identifies a connected Runner while running
 	ACPPort        int    // session endpoint port for created/seeded sandboxes (0 -> 34567)
 	FailCreate     bool   // POST /sandboxes returns 500
 	FailList       bool   // GET /sandboxes returns 500
@@ -113,6 +113,7 @@ func Client(url, key string) *gateway.GatewayClient {
 }
 
 // Keep the control response and all service streams on the same launch.
+// The default binding alone does not mean the fixture has a connected Runner.
 func (fg *FakeGateway) runtimeBinding(native string) string {
 	if fg.RuntimeBinding != "" {
 		return fg.RuntimeBinding
@@ -601,7 +602,7 @@ func (fg *FakeGateway) dto(rec *record) map[string]any {
 		"envKeys":          keys,
 		"workspaceDir":     rec.workspace,
 		"runtimeBinding":   fg.runtimeBinding(rec.id),
-		"runnerOnline":     rec.status == runningStatus,
+		"runnerOnline":     fg.RuntimeBinding != "" && rec.status == runningStatus,
 		"id":               rec.id,
 		"name":             rec.id,
 		"status":           rec.status,

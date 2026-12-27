@@ -292,6 +292,7 @@ func TestProjectReadinessRetryDoesNotReplayArchive(t *testing.T) {
 		t.Fatal("last recovery point could be pruned")
 	}
 	saved := f.stop(t)
+	f.fg.RuntimeBinding = "restored-launch"
 	f.sbx.conversationBridgeReady = func(context.Context, *gateway.Sandbox) error { return errors.New("still starting") }
 	if err := f.sbx.Wake(ctx, saved.SandboxID); err == nil {
 		t.Fatal("reported a ready bridge after failure")

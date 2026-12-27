@@ -29,6 +29,7 @@ func TestACPAndIDEUpstream(t *testing.T) {
 	if err := db.Create(&row).Error; err != nil {
 		t.Fatal(err)
 	}
+	ds.fg.RuntimeBinding = "launch-" + row.Name
 	ds.setStatus(row.Name, "running")
 	ds.fg.SetEndpoints(row.Name, map[string]string{
 		"session": "10.0.0.8:34567",
@@ -76,6 +77,7 @@ func TestACPAndIDEUpstream(t *testing.T) {
 		SupportsIDE: true,
 	}
 	db.Create(&row3)
+	ds.fg.RuntimeBinding = "launch-" + row3.Name
 	ds.setStatus(row3.Name, "running")
 	ds.fg.SetEndpoints(row3.Name, map[string]string{
 		"session": "192.168.1.9:1",

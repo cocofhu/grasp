@@ -89,6 +89,7 @@ func TestM4SandboxProxyStandardMethodsContract(t *testing.T) {
 	t.Cleanup(upstream.Close)
 	address := upstream.Listener.Addr().String()
 	const name = "m4-transport-proxy"
+	hn.fg.RuntimeBinding = "launch-" + name
 	hn.fg.Seed(name)
 	hn.fg.SetEndpoints(name, map[string]string{"session": address})
 	hn.fg.ServeIDE(name, address)
