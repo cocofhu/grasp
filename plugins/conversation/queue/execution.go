@@ -32,6 +32,10 @@ func (p *PendingStore) currentEpoch(key, claim string) int64 {
 const leaseDuration = 15 * time.Second
 const heartbeatInterval = leaseDuration / 3
 
+// ObservationWindow bounds repeated inconclusive reconnects by one lease.
+// A detached owner leaves the durable operation for the next claimant.
+const ObservationWindow = leaseDuration
+
 func clockMillis(tx *gorm.DB) string { return sqlutil.ClockMillis(tx) }
 
 func databaseMillis(tx *gorm.DB) (int64, error) {

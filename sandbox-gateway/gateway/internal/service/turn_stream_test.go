@@ -28,6 +28,10 @@ func TestTurnDeliveryHandoff(t *testing.T) {
 	runTurnHandoff(t, "TestTurnDeliveryThroughGateways")
 }
 
+func TestTurnProcessHandoff(t *testing.T) {
+	runTurnHandoff(t, "TestTurnProcessesThroughGateways")
+}
+
 func runTurnHandoff(t *testing.T, test string) {
 	t.Helper()
 	a, d := sharedService(t)
@@ -53,7 +57,13 @@ func runTurnHandoff(t *testing.T, test string) {
 	process := startTurnRunner(t, runner, root, work, ingress, agent)
 	defer func() { _ = process.Process.Signal(os.Interrupt); _ = process.Wait() }()
 	awaitTurnRunner(t, a, agent)
+	restart := make(chan struct{}, 1)
 	control := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if test == "TestTurnProcessesThroughGateways" && r.Method == http.MethodPost && r.URL.Path == "/restart-runner" {
+			restart <- struct{}{}
+			w.WriteHeader(http.StatusAccepted)
+			return
+		}
 		if r.Method == http.MethodPost && r.URL.Path == "/handoff" {
 			active.Store(b)
 			if err := a.Drain(r.Context()); err != nil {
@@ -74,10 +84,28 @@ func runTurnHandoff(t *testing.T, test string) {
 	defer control.Close()
 	cmd := exec.CommandContext(t.Context(), server, "-test.run=^"+test+"$", "-test.v", "-test.timeout=90s")
 	cmd.Env = []string{"TEST_POSTGRES_DSN=" + os.Getenv("TEST_POSTGRES_DSN"), "TEST_REDIS_URL=" + os.Getenv("TEST_REDIS_URL"),
-		"TEST_TURN_GATEWAY=" + control.URL, "TEST_TURN_INSTANCE=" + agent.Instance, "TEST_TURN_BINDING=" + agent.Binding(),
+		"TEST_TURN_RUNNER=" + runner, "TEST_TURN_GATEWAY=" + control.URL, "TEST_TURN_INSTANCE=" + agent.Instance, "TEST_TURN_BINDING=" + agent.Binding(),
 		"TEST_TURN_SECRET=" + a.cfg.Pool.Secret, "TEST_TURN_WORK=" + work, "TEST_TURN_PASSWORD=" + turnPassword,
 		"PATH=" + os.Getenv("PATH"), "HOME=" + root, "GOMAXPROCS=3"}
-	output, err := cmd.CombinedOutput()
+	var output []byte
+	finished := make(chan error, 1)
+	go func() {
+		var runErr error
+		output, runErr = cmd.CombinedOutput()
+		finished <- runErr
+	}()
+	select {
+	case <-restart:
+		// Keep the allocation and Gateway launch identical. Only the
+		// supervisor process (and therefore its Workers) must change.
+		if err := process.Process.Kill(); err != nil {
+			t.Fatal(err)
+		}
+		_ = process.Wait()
+		process = startTurnRunner(t, runner, root, work, ingress, agent)
+		err = <-finished
+	case err = <-finished:
+	}
 	t.Logf("Server results\n%s", output)
 	if err != nil || active.Load() != b || !b.RunnerOnline(t.Context(), agent.Instance, agent.Binding()) {
 		t.Fatal("handoff failed", err)
@@ -119,7 +147,7 @@ func startTurnRunner(t *testing.T, path, root, work string, ingress *httptest.Se
 	cert := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: ingress.Certificate().Raw})
 	cmd := exec.CommandContext(t.Context(), path, "-web", web, "-gin-mode", "release")
 	cmd.Dir = work
-	cmd.Env = []string{"HOME=" + root, "PATH=" + root + ":/usr/bin:/bin", "WORKSPACE_DIR=" + work, "GRASP_PROJECT_RUNTIME=1",
+	cmd.Env = []string{"HOME=" + root, "TMPDIR=" + root, "PATH=" + root + ":/usr/bin:/bin", "WORKSPACE_DIR=" + work, "GRASP_PROJECT_RUNTIME=1",
 		"ACP_BRIDGE_PASSWORD=" + turnPassword, "GOMAXPROCS=2", link.GenerationEnv + "=" + agent.Generation, link.PoolEnv + "=" + agent.Pool,
 		link.InstanceEnv + "=" + agent.Instance, link.RunnerKeyEnv + "=" + agent.Key, link.RunnerCAEnv + "=" + base64.StdEncoding.EncodeToString(cert),
 		link.GatewayEnv + "=wss" + ingress.URL[5:] + link.RegistrationPath}

@@ -17,7 +17,9 @@ After a Gateway change, the Server resumes from the last confirmed position on t
 
 You can close every chat tab while a reply is in progress. The message ID confirms that the Server accepted your request. The Server acknowledges delivery to the Worker only after the final reply commits. If the acknowledgement is lost, another Server can read the same receipt. The answer and usage are recorded once. A queue paused for review of an external action still needs the owner's decision.
 
-The original Worker keeps unconfirmed output in memory across network reconnects. Process exit or sandbox replacement loses that copy. A new Worker cannot establish the outcome of the previous operation. Check chat history before taking further action to avoid running tools twice.
+After a network interruption, the Server reconnects to the original Worker if it is still running. If the Worker exits, the Runner restarts or the sandbox is replaced, saved answers remain available and the queue can advance. A lost computation without a complete result appears as interrupted. Recovery never resends a prompt or tool request.
+
+If an external action has an unknown outcome, that chat pauses and retains its queued messages. Check the action using its call ID before choosing whether to continue or cancel those messages. Other chats can continue.
 
 ## Database {#database}
 

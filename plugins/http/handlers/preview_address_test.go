@@ -65,6 +65,7 @@ func registerPreviewApp(t *testing.T, hn *harness, base, upstream string) string
 
 func seedPreviewRuntime(t *testing.T, hn *harness, name, upstream string) {
 	t.Helper()
+	hn.fg.RuntimeBinding = "launch-preview"
 	hn.fg.Seed(name)
 	hn.fg.SetEndpoints(name, map[string]string{"session": "127.0.0.1:34567", "5173": upstream})
 	t.Cleanup(hn.fg.Commands.Set(func(context.Context, string, io.Reader) ([]byte, error) {

@@ -260,9 +260,14 @@ func assertFinalStored(t *testing.T, s *Service, id, turn string, frames int) {
 	if err != nil || len(rows) != 2 || rows[1].ID != "reply:"+turn || rows[1].Content != "answer" || len(rows[1].Events) != frames || rows[1].Usage == nil || rows[1].Usage.Total() != 22 {
 		t.Fatalf("invalid history %+v err=%v", rows, err)
 	}
+	assertDeliveryLedger(t, s, id, 0)
+}
+
+func assertDeliveryLedger(t *testing.T, s *Service, id string, incomplete int64) {
+	t.Helper()
 	reader := queries.ReaderFor(s.db)
 	usage, err := reader.SessionUsage(t.Context(), id)
-	if err != nil || usage.Reported != 1 || usage.Incomplete != 0 {
+	if err != nil || usage.Reported != 1 || usage.Incomplete != incomplete {
 		t.Fatal("report", usage, err)
 	}
 	events, err := reader.Events(t.Context(), ledgerapi.EventFilter{}, ledgerapi.EventCursor{})

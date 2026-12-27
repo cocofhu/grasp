@@ -33,8 +33,8 @@ A registration replaces only its own session’s entry in one transaction. Port 
 
 ## In-process state
 
-Preview registrations and feedback survive process restarts. The proxy uses only the registered sandbox and port. On each request the [runtime interface](registry.go) resolves and probes the live endpoint. The local address stays with that request. The stored proxy URL includes the app entry path and query. The current Runner policy supplies the standalone origin. A late probe can update health only for its own registration ID, even if a newer preview uses the same port.
+Preview registrations and feedback survive process restarts. The proxy uses only the registered sandbox and port. For each request the [application transport](application.go) resolves the pool-qualified sandbox and current launch. The probe and HTTP or WebSocket request open independent Application streams on that launch. Each dial checks that the registration ID, chat, sandbox and port still match. The loopback authority is only used in HTTP headers. External URLs stay in the browser. The stored proxy URL includes the app entry path and query. The current Runner policy supplies the standalone origin. A late probe can update health only for its own registration ID, even if a newer preview uses the same port.
 
 ## Tests
 
-Run `go test ./plugins/preview/...`, `go test ./cmd/grasp -run '^TestPreviewRestartAndIsolation$'` and `go test ./plugins/http/handlers -run '^Test(PreviewAddressRoundTrip|SetPreviewReplacementPreservesPinnedArtifact)$'` from the repository root.
+Run `go test ./plugins/preview/...`, `go test ./cmd/grasp -run '^TestPreviewRestartAndIsolation$'` and `go test ./plugins/http/handlers -run '^Test(PreviewAddressRoundTrip|PreviewApplicationStreams|SetPreviewReplacementPreservesPinnedArtifact)$'` from the repository root.

@@ -209,10 +209,12 @@ func TestRuntimeDataRequiresPoolControl(t *testing.T) {
 		t.Fatal(err)
 	}
 	m := &Manager{gw: g}
-	if _, err = m.HostForPort(t.Context(), id, 22); err == nil {
-		t.Fatal("published reserved port")
+	for _, port := range []int{-1, 0, 22, 5900, 6080, 6090, 6099, 8744, 8765, 9222, 9223, 17980, 65536, 65536 + 5173} {
+		if _, err = m.ApplicationDialer(t.Context(), id, port); err == nil {
+			t.Fatalf("published invalid port %d", port)
+		}
 	}
-	app, err := m.HostForPort(t.Context(), id, 5173)
+	app, err := m.ApplicationDialer(t.Context(), id, 5173)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -227,7 +229,11 @@ func TestRuntimeDataRequiresPoolControl(t *testing.T) {
 		assertServiceReply(t, c, link.Target{Service: service})
 	}
 	assertServiceReply(t, openTestSSH(t, g, sb), link.Target{Service: link.SSH})
-	assertNamedService(t, app, link.Target{Service: link.Application, Port: 5173})
+	conn, err := app(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertServiceReply(t, conn, link.Target{Service: link.Application, Port: 5173})
 	handle := &Sandbox{ID: id, mgr: m, runtimeBinding: guest.Binding()}
 	if busy, err := handle.RuntimeActivity(t.Context()); err != nil || !busy {
 		t.Fatal("activity missing", err)

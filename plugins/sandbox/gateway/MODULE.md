@@ -32,6 +32,8 @@ the current attempt can publish. Retries preserve later edits.
 
 [Spec.ForProject, OpenChat and CloseChat](project_chat.go) separate guest lifecycle from chat configuration. [Chat scope](acp/chat_scope.go) carries the chat ID and binding generation. The [configuration entry point](config_home.go) supplies the host base directory. The [builder](confighome/builder.go) stages user files and authorized MCP transports for the selected provider. [Configuration packaging](config_home_tar.go) archives the tree for the same bootstrap batch as Git and Runtime.
 
+[ApplicationDialer](manager.go) validates the application port and inspects the pool-qualified allocation without creating listeners. It captures the current online launch. Each invocation opens a separate Application stream through [the launch lifecycle](runtime_stream.go). Preview owns the chat registration and chooses the permitted port.
+
 The editor dialer captures the authorized launch. Login, HTTP and WebSocket requests each open a new IDE stream. Editor support comes from an online, bound Runner. The built-in terminal opens a Terminal stream after the project ownership and recovery checks. The Runner dispatches it to a dedicated OpenSSH child. Neither service accepts a host or port.
 
 [Command execution](ssh.go), file transfers and leased SSH forwards open [individual streams](runtime_stream.go) on demand. A saved pool-qualified ID selects the Gateway client. The launch binding scopes the stream and the SSH host key pin across Runner reconnects. A replacement launch or pool shutdown closes pending and active connections. Cancelling the dial context after authentication leaves the connection under the caller's control.

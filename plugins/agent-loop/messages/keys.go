@@ -52,5 +52,6 @@ var (
 	ConversationTurnLabel              = catalog.Key("conversation.turn_label")
 	ConversationTurnStatus             = catalog.Key("conversation.turn_status")
 	StatusSandboxGone                  = catalog.Key("status.sandbox_gone")
+	StatusWorkerLost                   = catalog.Key("status.worker_lost")
 	StatusTurnStopped                  = catalog.Key("status.turn_stopped")
 )

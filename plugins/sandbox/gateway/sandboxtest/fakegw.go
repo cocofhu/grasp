@@ -136,6 +136,8 @@ func (f *fixtureServices) OpenStream(ctx context.Context, native, binding string
 			addr = rec.ssh
 		case link.IDE:
 			addr = rec.ide
+		case link.Application:
+			addr = rec.endpoints[strconv.Itoa(int(target.Port))]
 		}
 	}
 	f.owner.mu.Unlock()
@@ -153,16 +155,6 @@ func (f *fixtureServices) Activity(context.Context, string, string) (gateway.Gue
 		return f.owner.Activity()
 	}
 	return gateway.GuestActivity{Model: f.owner != nil && f.owner.Busy != nil && f.owner.Busy()}, nil
-}
-func (f *fixtureServices) Application(ctx context.Context, sb *gateway.GWSandbox, port int) (string, error) {
-	if a := sb.Endpoint(strconv.Itoa(port)); a != "" {
-		return a, nil
-	}
-	if sb.Endpoints["restrict"] != "" {
-		return "", fmt.Errorf("unregistered application")
-	}
-	return "127.0.0.1:" + strconv.Itoa(port), nil
-
 }
 
 // LocalID is the sandbox identifier stored by Grasp for a test gateway record.

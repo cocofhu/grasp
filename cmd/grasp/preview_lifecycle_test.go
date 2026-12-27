@@ -149,6 +149,7 @@ func seedPreviewApp(t *testing.T, core *installationServices, fg *sandboxtest.Fa
 	}))
 	t.Cleanup(upstream.Close)
 	name := sandboxtest.LocalID("preview")
+	fg.RuntimeBinding = "launch-preview"
 	fg.Seed(name)
 	fg.SetEndpoints(name, map[string]string{
 		"3080": upstream.Listener.Addr().String(), "session": "127.0.0.1:34567", "ssh": "127.0.0.1:2222",

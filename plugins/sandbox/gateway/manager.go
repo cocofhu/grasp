@@ -526,16 +526,31 @@ func (m *Manager) ConnectionID(id string) (string, error) {
 	return m.gw.ConnectionID(id)
 }
 
-// HostForPort resolves a Runtime application through its Server-local adapter.
-func (m *Manager) HostForPort(ctx context.Context, id string, port int) (string, error) {
+// ApplicationDialer binds a validated app port to one observed launch. Inspect
+// does not create local listeners. Each call opens a separate pool stream.
+func (m *Manager) ApplicationDialer(ctx context.Context, id string, port int) (func(context.Context) (net.Conn, error), error) {
 	if m.gw == nil {
-		return "", fmt.Errorf("no gateway client")
+		return nil, link.ErrOffline
 	}
-	sb, err := m.gw.Inspect(ctx, id)
+	if port <= 0 || port > 65535 {
+		return nil, link.ErrService
+	}
+	target := link.Target{Service: link.Application, Port: uint16(port)}
+	if !target.Valid() {
+		return nil, link.ErrService
+	}
+	gw := m.gw
+	sb, err := gw.Inspect(ctx, id)
 	if err != nil {
-		return "", err
+		return nil, err
 	}
-	return m.gw.services.Application(ctx, sb, port)
+	if sb.Status != sandboxstate.SandboxGatewayRunning || !sb.RunnerOnline || sb.RuntimeBinding == "" {
+		return nil, link.ErrOffline
+	}
+	binding := sb.RuntimeBinding
+	return func(ctx context.Context) (net.Conn, error) {
+		return gw.openRuntime(ctx, id, binding, target)
+	}, nil
 }
 
 // EndpointAddr resolves a named service on the current Runtime allocation.
@@ -752,7 +767,7 @@ func (s *Sandbox) Destroy(ctx context.Context) {
 // ACP returns a new ACP client wired to this sandbox's session endpoint,
 // pre-authenticated with the sandbox token when the bridge requires it.
 func (s *Sandbox) ACP() *ACPClient {
-	c := NewACPClient(s.Host, s.Port).WithPassword(s.Password).WithIdleTimeoutFunc(AgentIdleTimeout)
+	c := NewACPClient(s.Host, s.Port).WithPassword(s.Password).WithIdleTimeoutFunc(AgentIdleTimeout).WithRuntimeBinding(s.runtimeBinding)
 	if s.mgr != nil && s.mgr.gw != nil && s.mgr.gw.services != nil {
 		c.WithTurnDialer(func(ctx context.Context, op string) (net.Conn, error) { return s.mgr.gw.services.DialTurn(ctx, s, op) })
 	}

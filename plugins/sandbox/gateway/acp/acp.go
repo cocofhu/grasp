@@ -125,6 +125,7 @@ type ACPClient struct {
 	cwd                    string
 	mcpServers             json.RawMessage // JSON array, may be nil
 	chatID, chatGeneration string
+	runtimeBinding         string
 	dialTurn               func(context.Context, string) (net.Conn, error)
 
 	// blobs resolves blob:{id} attachments to base64 for the wire format.
@@ -410,8 +411,11 @@ func (c *ACPClient) openBridge(ctx context.Context, uri string, dial func(contex
 	}
 
 	dialer := websocket.Dialer{NetDialContext: dial, HandshakeTimeout: 30 * time.Second}
-	conn, _, err := dialer.DialContext(ctx, url, reqHeader)
+	conn, response, err := dialer.DialContext(ctx, url, reqHeader)
 	if err != nil {
+		if loss := c.turnLoss(uri, response); loss != nil {
+			return loss
+		}
 		return fmt.Errorf("ws dial: %w", err)
 	}
 	c.mu.Lock()

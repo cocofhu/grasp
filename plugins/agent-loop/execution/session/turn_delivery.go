@@ -39,6 +39,7 @@ func (s *Service) hasFinalReply(id, turnID string) (bool, error) {
 // the previous controller died after committing but before sending the ACK.
 func (c *conversationChat) confirmResult(ctx context.Context, q *conversationTurn) error {
 	var receipt finalReceipt
+	var disconnected time.Time
 	for delay := 200 * time.Millisecond; ; delay = min(5*time.Second, delay*2) {
 		if errors.Is(context.Cause(ctx), messageapi.ErrExecutionLost) {
 			return turnqueue.ErrQueueReplaced
@@ -48,6 +49,9 @@ func (c *conversationChat) confirmResult(ctx context.Context, q *conversationTur
 		cancel()
 		if err == nil || errors.Is(err, turnqueue.ErrQueueReplaced) {
 			return err
+		}
+		if observationExpired(&disconnected) {
+			return messageapi.ErrExecutionLost
 		}
 		log.Warn().Err(err).Str("session", c.id).Str("turn", q.ID).Dur("retry", delay).Msg("retrying final receipt")
 		time.Sleep(delay)
@@ -92,6 +96,23 @@ func (c *conversationChat) deliverReceipt(ctx context.Context, q *conversationTu
 		}
 		return err
 	}
-	identity := gateway.WithWorkerGeneration(gateway.WithExecution(ctx, q.ID, epoch), q.WorkerGeneration)
-	return s.env.ConfirmTurn(gateway.WithDispatchCheck(identity, check), conversationrecords.BindingFor(row), agent, receipt.reply, receipt.position)
+	identity := gateway.WithTurnOrigin(gateway.WithExecution(ctx, q.ID, epoch), q.WorkerChatID, q.RuntimeBinding, q.WorkerGeneration)
+	err = s.env.ConfirmTurn(gateway.WithDispatchCheck(identity, check), conversationrecords.BindingFor(row), agent, receipt.reply, receipt.position)
+	if errors.Is(err, gateway.ErrWorkerLost) {
+		// The answer and usage are durable. There is no longer an original
+		// payload to release. Only the current owner may retire this head.
+		return check()
+	}
+	return err
+}
+
+// Start the clock on failure, never on dispatch. A long-running connected
+// operation has no recovery deadline. Expiry yields only the local lease,
+// without an Agent cancel, a terminal event or a change to the durable FIFO.
+func observationExpired(since *time.Time) bool {
+	if since.IsZero() {
+		*since = time.Now()
+		return false
+	}
+	return time.Since(*since) >= turnqueue.ObservationWindow
 }
