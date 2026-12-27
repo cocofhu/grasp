@@ -215,7 +215,7 @@ func TestCancelledPreparationCannotRunAfterTakeover(t *testing.T) {
 	})
 	defer release()
 	waitFor(t, "preparing", gate.entered.Load)
-	if err := old.Cancel(row.ID, row.UserID); err != nil {
+	if err := cancelFixtureTurn(t, old, row.ID, row.UserID, receipt.UserMsgID); err != nil {
 		t.Fatal(err)
 	}
 	// The old worker still cannot write its terminal record.

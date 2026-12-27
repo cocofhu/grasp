@@ -54,9 +54,11 @@ each stream to the replica holding the Runner connection. Editor sign-in,
 HTTP requests and WebSocket upgrades use the IDE service exclusively.
 The Runner opens code-server on a private Unix socket. Only the public
 SSH plugin needs an SSH listener on the Server. Desktop video and audio
-use separate Desktop streams. Only Session and CDP have fixed process-local
-loopback listeners. Application previews add a listener per requested port.
-Use a dedicated Server network namespace. Do not share it with untrusted workloads. Applications
+use separate Desktop streams. Preview probes, HTTP requests and WebSocket
+upgrades each open an Application stream to the registered port on the
+current launch. External preview URLs open in the browser. Only Session
+and CDP have fixed process-local loopback listeners. Use a dedicated Server
+network namespace. Do not share it with untrusted workloads. Applications
 can still bind their own ports inside the sandbox.
 
 ## Coordinating Server and Gateway upgrades

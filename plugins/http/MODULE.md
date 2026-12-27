@@ -18,6 +18,8 @@ None.
 
 Router supplies route groups and middleware. Handlers use the bound module readers and HTTP adapters.
 
+The Runner listener builds a separate Gin engine for tool RPCs and the optional pinned reference reader. Only the public router mounts browser, administrative and preview routes.
+
 ## Allowed dependencies
 
 <!-- BEGIN GENERATED: allowed dependencies -->

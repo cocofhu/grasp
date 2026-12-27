@@ -164,7 +164,7 @@ func checkOfflineWaiters(t *testing.T, next *Service, id, user, completed string
 	if err != nil || len(rows) != 1 || rows[0].ID != waiters[1] || rows[0].Started || next.findQueue(id) != nil {
 		t.Fatalf("offline edit started or lost a waiter: %+v, %v", rows, err)
 	}
-	if err := next.Cancel(id, user); err != nil || next.runtime.Deferred(id) {
+	if err := next.RemoveQueued(id, user, waiters[1]); err != nil || next.runtime.Deferred(id) {
 		t.Fatalf("could not clear remaining offline input: %v", err)
 	}
 }

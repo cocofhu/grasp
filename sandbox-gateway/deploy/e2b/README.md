@@ -14,7 +14,7 @@ E2B 是 sandbox-gateway 的一种独立驱动，适用于 E2B Cloud 或自托管
 - 将 `/runner` 的 WebSocket 升级转发到本池 Gateway 的 8093 端口，保留鉴权和身份请求头。每个沙箱的 Runner 仅维持一条出站连接。
 - E2B 凭据只交给 Gateway。用户通过 Grasp 访问沙箱，控制端口仅供 Server 访问，无需映射沙箱端口。 沙箱仍按作用域接收 MCP、模型和 Git 凭据。
 - `SBGW_BOOTSTRAP_URL` 指向本池下载入口。跨主机时使用 HTTPS，仅将 `/bootstrap/` 转发到 Gateway 的 8091 端口。限制 Server 的 8092 端口和 Gateway 的 8090 控制端口仅供内部访问。
-- `GRASP_MCP_ADVERTISE` 指向独立的沙箱回调入口，只转发 `/mcp/` 和 `GET /embed-api/origin/<sessionId>`。用户通过 `GRASP_PUBLIC_ADVERTISE` 访问网页。
+- 将 `GRASP_MCP_ADVERTISE` 指向 Runner 可达的独立 HTTPS 源地址。该域名仅转发至 `GRASP_MCP_LISTEN`（127.0.0.1:8094）。网页、嵌入和启动包交付使用各自的监听。
 - 用户平台来源与 guest 回连来源分开配置，例如 `https://grasp.example.com` 和 `https://callback.internal.example.com`。不配置子域名基址时预览仅走 noVNC，不需要额外域名或通配符证书；如需恢复新标签打开、取点、浮动对话与应用分享，可按连接或全局配置 `preview.expose.subdomain.base_url`（或 `GRASP_PREVIEW_EXPOSE_SUBDOMAIN_BASE_URL`），并提供通配 DNS、通配证书及保留原始 `Host` 的入口 TLS 终止（`production` 模式要求 `https` 且与平台分属不同可注册根域）。
 - 只有边缘代理应能访问平台 HTTP listener。用宿主防火墙保护 Grasp 原始端口，不要把 E2B 管理端口、CDP 或动态本地端口开放到公网。
 
@@ -299,6 +299,7 @@ GRASP_STORAGE_S3_REGION=us-east-1
 GRASP_SSH_SECRETS_DIR=/absolute/private/ssh
 GRASP_SECRETS_KEY=replace-with-stable-encryption-key
 GRASP_PUBLIC_ADVERTISE=https://grasp.example.com
+GRASP_MCP_LISTEN=127.0.0.1:8094
 GRASP_MCP_ADVERTISE=https://grasp-callback.example.com
 ```
 

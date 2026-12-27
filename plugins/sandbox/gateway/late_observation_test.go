@@ -3,9 +3,11 @@ package gateway
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net"
 	"net/http"
+	"os"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -96,13 +98,13 @@ func (d *delayedObservation) connect(t *testing.T, a link.Agent) func() {
 	return func() { cancel(); wait(false) }
 }
 
-func (d *delayedObservation) endpoints(t *testing.T, id string) (*GWSandbox, string) {
+func (d *delayedObservation) endpoints(t *testing.T, id string) (*GWSandbox, func(context.Context) (net.Conn, error)) {
 	t.Helper()
 	guest, err := d.client.Get(t.Context(), id)
 	if err != nil {
 		t.Fatal(err)
 	}
-	app, err := d.client.Application(t.Context(), guest, 8080)
+	app, err := (&Manager{gw: d.client}).ApplicationDialer(t.Context(), guest.ID, 8080)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -127,14 +129,15 @@ func (d *delayedObservation) delay(t *testing.T, read func() error) func() {
 	}
 }
 
-func checkLoopback(t *testing.T, addr string) func(string) {
+func openTestApplication(t *testing.T, dial func(context.Context) (net.Conn, error)) net.Conn {
 	t.Helper()
-	c, err := net.DialTimeout("tcp", addr, 2*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
+	defer cancel()
+	c, err := dial(ctx)
 	if err != nil {
-		t.Errorf("dial %s: %v", addr, err)
-		return func(string) {}
+		t.Fatalf("dial application: %v", err)
 	}
-	return checkEcho(t, c)
+	return c
 }
 
 func checkEcho(t *testing.T, c net.Conn) func(string) {
@@ -164,7 +167,8 @@ func (d *delayedObservation) checkStaleSnapshot(t *testing.T, first *GWSandbox, 
 	if _, err := d.client.Resolve(first, native); err == nil {
 		t.Error("resolved a superseded launch")
 	}
-	if _, err := d.client.Application(t.Context(), first, 8080); err == nil {
+	if c, err := d.client.openRuntime(t.Context(), first.ID, first.RuntimeBinding, link.Target{Service: link.Application, Port: 8080}); err == nil {
+		_ = c.Close()
 		t.Error("opened an application on a superseded launch")
 	}
 }
@@ -185,11 +189,17 @@ func checkLateObservation(t *testing.T, mode string) {
 	disconnect := d.connect(t, a)
 	first, firstApp := d.endpoints(t, id)
 	checkEcho(t, openTestSSH(t, d.client, first))("before pause")
+	old := openTestApplication(t, firstApp)
+	checkEcho(t, old)("app before pause")
 	var release func()
 	if mode == "old-get" {
 		release = d.delay(t, func() error { _, err := d.client.Get(t.Context(), id); return err })
 	}
 	disconnect()
+	_ = old.SetReadDeadline(time.Now().Add(3 * time.Second))
+	if _, err := old.Read(make([]byte, 1)); err == nil || errors.Is(err, os.ErrDeadlineExceeded) {
+		t.Fatalf("application stream did not close on Runner disconnect: %v", err)
+	}
 	if mode == "stopped-list" {
 		release = d.delay(t, func() error { _, err := d.client.List(t.Context()); return err })
 	} else {
@@ -198,12 +208,12 @@ func checkLateObservation(t *testing.T, mode string) {
 	d.connect(t, a)
 	active, app := d.endpoints(t, id)
 	ssh := openTestSSH(t, d.client, active)
-	if mode == "stopped-list" && (active.Endpoint("session") != first.Endpoint("session") || app != firstApp) {
+	if mode == "stopped-list" && (active.Endpoint("session") != first.Endpoint("session") || active.RuntimeBinding != first.RuntimeBinding) {
 		t.Fatal("same launch lost its listeners")
 	}
 	echo := checkEcho(t, ssh)
 	echo("current ssh")
-	checkLoopback(t, app)("current app")
+	checkEcho(t, openTestApplication(t, app))("current app")
 	if mode == "saved-snapshot" {
 		d.checkStaleSnapshot(t, first, a.Instance)
 	} else {
@@ -211,14 +221,18 @@ func checkLateObservation(t *testing.T, mode string) {
 	}
 	echo("same ssh after delayed result")
 	checkEcho(t, openTestSSH(t, d.client, active))("new ssh")
-	checkLoopback(t, app)("new app")
+	checkEcho(t, openTestApplication(t, app))("new app")
 	if !d.pool.Connected(a.Binding()) {
 		t.Fatal("current Runner missing")
 	}
 	if mode != "stopped-list" {
-		if c, err := net.DialTimeout("tcp", firstApp, time.Second); err == nil {
+		ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+		defer cancel()
+		if c, err := firstApp(ctx); err == nil {
 			_ = c.Close()
-			t.Fatal("old listener survived rotation")
+			t.Fatal("old application dialer survived rotation")
 		}
+	} else {
+		checkEcho(t, openTestApplication(t, firstApp))("same launch reconnected")
 	}
 }

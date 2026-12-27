@@ -85,26 +85,11 @@ func (g *GatewayClient) Resolve(sb *GWSandbox, native string) (*GWSandbox, error
 	}
 	sb.Endpoints = make(map[string]string)
 	for name, kind := range map[string]link.Service{"session": link.Session, "cdp": link.Browser} {
-		address, err := g.bridge.listen(native, 0, sb.RuntimeBinding, link.Target{Service: kind})
+		address, err := g.bridge.listen(native, sb.RuntimeBinding, kind)
 		if err != nil {
 			return nil, err
 		}
 		sb.Endpoints[name] = address
 	}
 	return sb, nil
-}
-
-func (g *GatewayClient) Application(_ context.Context, sb *GWSandbox, port int) (string, error) {
-	client, native, err := g.resolveID(sb.ID)
-	if err != nil {
-		return "", err
-	}
-	if port <= 0 || port > 65535 || sb.Status != sandboxstate.SandboxGatewayRunning || !sb.RunnerOnline {
-		return "", link.ErrService
-	}
-	target := link.Target{Service: link.Application, Port: uint16(port)}
-	if !target.Valid() {
-		return "", link.ErrService
-	}
-	return client.bridge.listen(native, port, sb.RuntimeBinding, target)
 }

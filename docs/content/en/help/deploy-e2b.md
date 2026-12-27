@@ -18,7 +18,7 @@ The E2B driver supports E2B Cloud, self-hosted E2B / Embed, and [Tencent Cloud A
 - Forward WebSocket upgrades for `/runner` to the pool Gateway on port 8093. Preserve authorization and identity headers. Runners keep one outbound connection.
 - Keep E2B credentials on Gateway. Clients connect through Grasp. Restrict the control port to Server. Guests need no published ports.
 - Use `SBGW_BOOTSTRAP_URL` for the pool HTTPS origin. Forward only `/bootstrap/` to the Gateway download listener on port 8091. Restrict Server port 8092 and Gateway control port 8090 to private traffic.
-- Configure `GRASP_MCP_ADVERTISE` for guest callbacks. Allow only `/mcp/` and `GET /embed-api/origin/<sessionId>` on the dedicated callback host. Keep the web UI on `GRASP_PUBLIC_ADVERTISE`.
+- Set `GRASP_MCP_ADVERTISE` to one HTTPS origin reachable by the Runner. Proxy that hostname only to `GRASP_MCP_LISTEN` on 127.0.0.1:8094. Keep the browser, embed routes and bundle delivery on their own listeners.
 
 ## 1. Build a template from a pinned image {#template}
 
@@ -95,6 +95,7 @@ GRASP_STORAGE_S3_REGION=us-east-1
 GRASP_SSH_SECRETS_DIR=/absolute/private/ssh
 GRASP_SECRETS_KEY=replace-with-stable-encryption-key
 GRASP_PUBLIC_ADVERTISE=https://grasp.example.com
+GRASP_MCP_LISTEN=127.0.0.1:8094
 GRASP_MCP_ADVERTISE=https://grasp-callback.example.com
 ```
 

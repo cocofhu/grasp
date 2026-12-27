@@ -17,6 +17,7 @@ func TestManagerNetworkHelpers(t *testing.T) {
 			"3000":    "10.0.0.3:3000",
 		}
 		rec["endpoints"] = eps
+		rec["runnerOnline"] = true
 	}
 	fg.mu.Unlock()
 	m := NewManager(gw, ManagerOptions{InstallationID: testInstallationID, WorkspaceDir: "/root/workspace"})
@@ -30,9 +31,9 @@ func TestManagerNetworkHelpers(t *testing.T) {
 	if err != nil || ip == "" {
 		t.Fatalf("SessionHost: %q %v", ip, err)
 	}
-	addr, err := m.HostForPort(ctx, localID("net-1"), 3000)
-	if err != nil || addr == "" {
-		t.Fatalf("HostForPort: %q %v", addr, err)
+	addr, err := m.ApplicationDialer(ctx, localID("net-1"), 3000)
+	if err != nil || addr == nil {
+		t.Fatalf("ApplicationDialer: %v", err)
 	}
 	sess, err := m.EndpointAddr(ctx, localID("net-1"), "session")
 	if err != nil || sess == "" {
@@ -60,8 +61,8 @@ func TestManagerNetworkHelpers(t *testing.T) {
 	}
 
 	m2 := NewManager(nil, ManagerOptions{InstallationID: testInstallationID})
-	if _, err := m2.HostForPort(ctx, "x", 1); err == nil {
-		t.Fatal("nil gw HostForPort")
+	if _, err := m2.ApplicationDialer(ctx, "x", 1); err == nil {
+		t.Fatal("nil gw ApplicationDialer")
 	}
 	if _, err := m2.EndpointAddr(ctx, "x", "session"); err == nil {
 		t.Fatal("nil gw EndpointAddr")
@@ -73,8 +74,18 @@ func TestManagerNetworkHelpers(t *testing.T) {
 	gw3, fg3 := newInlineGW(t)
 	fg3.seed("net-2", "running")
 	m3 := NewManager(gw3, ManagerOptions{InstallationID: testInstallationID, WorkspaceDir: "/root/workspace"})
-	addr2, err := m3.HostForPort(ctx, localID("net-2"), 5173)
-	if err != nil || addr2 != "127.0.0.1:5173" {
-		t.Fatalf("application service: %q %v", addr2, err)
+	if dial, err := m3.ApplicationDialer(ctx, localID("net-2"), 5173); err == nil || dial != nil {
+		t.Fatal("offline Runner offered an application dialer")
+	}
+	fg3.mu.Lock()
+	fg3.recs["net-2"]["runnerOnline"] = true
+	fg3.mu.Unlock()
+	dial, err := m3.ApplicationDialer(ctx, localID("net-2"), 5173)
+	if err != nil || dial == nil {
+		t.Fatalf("application service: %v", err)
+	}
+	if conn, err := dial(ctx); err == nil {
+		_ = conn.Close()
+		t.Fatal("absent stream fell back to a loopback port")
 	}
 }

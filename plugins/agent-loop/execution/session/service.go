@@ -44,7 +44,6 @@ var conversationWakeRetryDelay = 3 * time.Second
 type Backend interface {
 	Bind(context.Context, *conversationapi.Session, *messageapi.ChatExecution) error
 	Run(context.Context, uint, *conversationapi.Session, string, []blob.PromptImage, *messageapi.ChatExecution, func(json.RawMessage)) (*tokens.TokenUsage, tokens.TokenUsageByModel, error)
-	Cancel(sessionID string, sandboxID uint)
 	Steer(context.Context, string, uint, string, []blob.PromptImage, func() bool) turnqueue.SteerResult
 	CanResume() bool
 }

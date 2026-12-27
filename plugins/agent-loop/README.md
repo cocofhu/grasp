@@ -19,7 +19,7 @@
 ## 跟踪一条消息
 
 1. [会话服务](execution/session/service.go) 接入项目、沙箱、Agent 目录、队列和成员检查。创建会话时确认工作区与模型，发送请求时通过[提交逻辑](execution/submit.go)进入队列。
-2. [执行模块](execution/MODULE.md) 按会话处理轮次。即使两个会话共用同一工作区，取消其中一个也应只影响该会话的工作进程。
+2. [执行模块](execution/MODULE.md) 按会话处理轮次。[停止请求](execution/session/cancel.go)只作用于指定会话中选中的一轮，保留队尾顺序。HTTP 和 WebSocket 共用同一次判断，重试携带原轮次号与控制号。
 3. 断线后沿用原请求 ID 查询回执。排查重复回复时，对照[订阅](execution/subscription.go)、[恢复](execution/recovery_process.go)和队列中已有的记录。
 
 ## 插件提供的操作

@@ -50,7 +50,8 @@ GRASP_STORAGE_S3_REGION=us-east-1
 GRASP_SECRETS_KEY=REPLACE_WITH_GENERATED_BASE64_KEY
 GRASP_PUBLIC_ADVERTISE=https://grasp.example.com
 GRASP_TRUSTED_PROXIES=127.0.0.1,::1
-GRASP_MCP_ADVERTISE=http://10.20.30.10:8080
+GRASP_MCP_LISTEN=:8094
+GRASP_MCP_ADVERTISE=http://10.20.30.10:8094
 ```
 
 提前创建 S3 桶。将名为 `sandbox` 和 `gateway` 的 SSH 私钥放在 `.localdata/secrets/`，供各控制器只读挂载。多个控制器使用同一组密钥。
@@ -71,9 +72,10 @@ chmod 600 "$grasp_deploy_dir/production.env"
 |---|---|
 | `GRASP_PUBLIC_ADVERTISE` | 浏览器能访问的 Grasp 基址，含实际协议和非默认端口，不带 `/api` 后缀 |
 | `GRASP_TRUSTED_PROXIES` | 反向代理部署时必须配置实际连接 Grasp 的代理 IP 或专用网段，多个值用逗号分隔。示例适用于通过回环地址连接 Grasp 的代理 |
-| `GRASP_MCP_ADVERTISE` | 沙箱可达的 Grasp 回调地址，供 MCP、产物及授权引用等独立鉴权请求使用 |
+| `GRASP_MCP_LISTEN`、`GRASP_MCP_ADVERTISE` | 独立 HTTP 监听与 Runner 可达的受限源地址。跨信任边界时单独配置 HTTPS 代理。 |
 | Server → Gateway | `http://127.0.0.1:8090` |
 | Runner → Gateway | `wss://host.docker.internal:18443/runner`，端口由 `SBGW_RUNNER_PORT` 指定 |
+| Runner → Server | `http://10.20.30.10:8094`，独立的工具入口，仅按轮授权 |
 | 沙箱 → Gateway | `http://host.docker.internal:8091/bootstrap/…`，凭短授权下载启动包 |
 | Gateway → Server | `http://127.0.0.1:8092`，读取本次启动包 |
 | sandbox → 内网/外网 | 容器 DNS、Docker 网络路由、宿主 FORWARD/NAT、防火墙和目标服务 ACL 都允许对应连接 |
@@ -82,7 +84,7 @@ chmod 600 "$grasp_deploy_dir/production.env"
 
 `SBGW_BOOTSTRAP_URL` 指向本池下载入口。跨主机时使用 HTTPS，仅将 `/bootstrap/` 转发到 Gateway 的 8091 端口。限制 Server 的 8092 端口和 Gateway 的 8090 控制端口仅供内部访问。
 
-反向代理对用户提供 HTTPS，转发到 Grasp 的 8080，保留原始 Host（含端口，例如 nginx `proxy_set_header Host $http_host`）和 WebSocket Upgrade，按长连接配置超时。所有 Grasp UI/API/终端/IDE/预览路径应正确转发；预览走 `/preview/...`，不需要单独预览域名。若另设只供沙箱回连的代理，仅允许 `/mcp/` 与 GET `/embed-api/origin/<runID>`，具体边界见 [E2B 指南中的回连说明](../e2b/README.md#部署边界)。
+反向代理对用户提供 HTTPS，转发到 Grasp 的 8080，保留原始 Host（含端口，例如 nginx `proxy_set_header Host $http_host`）和 WebSocket Upgrade，按长连接配置超时。所有 Grasp UI/API/终端/IDE/预览路径应正确转发；预览走 `/preview/...`，不需要单独预览域名。面向 Runner 的代理只转发到 8094，不得共享 8080 的业务路由。限制 Runner 到平台的出站网络，只开放本池 Gateway 和这一个受限入口。
 
 代理需按自身的信任边界设置真实客户端 IP 头，以便 Grasp 按客户端分别计算登录额度。修改后重新创建 Grasp 容器，使环境变量生效。
 

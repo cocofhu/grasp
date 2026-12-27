@@ -150,10 +150,14 @@ func (b *gatewayBridge) reconcile() {
 	}
 }
 
-// Resolve and Application can consume a saved snapshot well after a
-// newer Get. Check and allocate under the same lock as retirement.
-func (b *gatewayBridge) listen(nativeID string, port int, binding string, t link.Target) (string, error) {
-	key := nativeID + "/" + binding + "/" + strconv.Itoa(int(t.Service)) + "/" + strconv.Itoa(port)
+// Resolve can consume a snapshot after a newer Get. Check and allocate
+// fixed service listeners under the same lock as retirement.
+func (b *gatewayBridge) listen(nativeID, binding string, service link.Service) (string, error) {
+	t := link.Target{Service: service}
+	if !t.Valid() {
+		return "", link.ErrService
+	}
+	key := nativeID + "/" + binding + "/" + strconv.Itoa(int(service))
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	if b.closed {

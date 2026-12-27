@@ -208,6 +208,7 @@ GRASP_STORAGE_S3_REGION=us-east-1
 GRASP_SSH_SECRETS_DIR=/absolute/private/ssh
 GRASP_SECRETS_KEY=<stable-encryption-key>
 GRASP_PUBLIC_ADVERTISE=https://grasp.example.com
+GRASP_MCP_LISTEN=127.0.0.1:8094
 GRASP_MCP_ADVERTISE=https://grasp-callback.example.com
 ```
 
@@ -218,7 +219,7 @@ Create the S3 bucket first. Mount the SSH private keys named `sandbox` and `gate
 - Forward WebSocket upgrades for `/runner` to the pool Gateway on port 8093. Preserve authorization and identity headers. Runners keep one outbound connection.
 - `E2B_API_KEY` holds the AGS API key used by the gateway.
 - Use `SBGW_BOOTSTRAP_URL` for the pool HTTPS origin. Forward only `/bootstrap/` to the Gateway download listener on port 8091. Restrict Server port 8092 and Gateway control port 8090 to private traffic.
-- `GRASP_MCP_ADVERTISE` must be an internet-reachable HTTPS URL exposing only `/mcp/` and `GET /embed-api/origin/<sessionId>`; see [E2B deployment boundary](/en/help/deploy-e2b/#boundary).
+- Set `GRASP_MCP_ADVERTISE` to one HTTPS origin reachable by the Runner. Proxy that hostname only to `GRASP_MCP_LISTEN` on 127.0.0.1:8094. Keep the browser, embed routes and bundle delivery on their own listeners.
 - You can alternatively supply `E2B_DIALECT=tencent-ags` and `E2B_API_URL=https://api.ap-guangzhou.tencentags.com` via environment variables, which take precedence over YAML.
 
 Start the stack and issue an installation code:

@@ -18,6 +18,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
 	"github.com/cocofhu/grasp/cmd/grasp/config"
@@ -82,8 +83,8 @@ func servePlatformNode(t *testing.T) {
 		}
 		_, _ = io.WriteString(w, receipt.UserMsgID)
 	})
-	mux.HandleFunc("POST /cancel/{id}", func(w http.ResponseWriter, r *http.Request) {
-		if err := sessions.Cancel(r.PathValue("id"), "alice"); err != nil {
+	mux.HandleFunc("POST /cancel/{id}/{turn}/{control}", func(w http.ResponseWriter, r *http.Request) {
+		if _, err := sessions.Cancel(r.Context(), r.PathValue("id"), "alice", opsapi.CancelInput{TurnID: r.PathValue("turn"), ControlID: r.PathValue("control")}); err != nil {
 			http.Error(w, err.Error(), 409)
 		}
 	})
@@ -262,13 +263,14 @@ func TestPlatformTurnServers(t *testing.T) {
 	if !strings.Contains(transcript, "local reply") || strings.Contains(transcript, first.token) {
 		t.Fatal("missing completed reply")
 	}
-	next := submitTurn(t, starts, b, ids[0], "second")
+	second := b.request(t, "POST", "/submit/"+ids[0]+"/second", "", "", 200)
+	next := awaitRunnerStart(t, starts, second)
 	if next.token == first.token || next.worker != first.worker {
 		t.Fatal("incorrect grant lifetime on Worker reuse")
 	}
 	checkHistory(t, b, ids[0], first, false)
 	checkHistory(t, b, ids[0], next, true)
-	b.request(t, "POST", "/cancel/"+ids[0], "", "", 200)
+	b.request(t, "POST", "/cancel/"+ids[0]+"/"+second+"/"+uuid.NewString(), "", "", 200)
 	checkHistory(t, b, ids[0], next, false)
 	waitSettled(t, conn, ids[0])
 	b.finish()

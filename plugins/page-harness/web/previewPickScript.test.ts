@@ -41,6 +41,7 @@ function openPage(
   body: string,
   opts: {
     web?: boolean
+    opaque?: boolean
     hash?: string
     embedReply?: EmbedReply
     savedEmbed?: string
@@ -52,6 +53,7 @@ function openPage(
     url: `http://10.0.0.5:5173/pricing${opts.hash || ''}`,
     settings: { navigator: { userAgent: 'test' }, disableIframePageLoading: true, disableJavaScriptFileLoading: true },
   })
+  if (opts.opaque) Object.defineProperty(win, 'origin', { value: 'null' })
   opened.push(win)
   win.document.body.innerHTML = body
   if (opts.savedEmbed) win.localStorage.setItem('__grasp_embed', opts.savedEmbed)
@@ -110,6 +112,19 @@ afterEach(async () => {
 })
 
 describe('preview-pick.js', () => {
+  it('picks locally in an opaque path preview even with the Web plugin installed', async () => {
+    const page = openPage('<h1 id="feature">Example</h1>', {
+      opaque: true,
+      hash: '#__grasp_embed&sessionId=old&ticket=stale',
+      savedEmbed: JSON.stringify({ origin: GRASP, sessionId: 'old', open: true }),
+    })
+    await settle()
+    page.toggle()
+    page.click('#feature')
+    expect(page.shadow.querySelector('[data-role="notice"]')?.textContent).toBe('#feature')
+    expect(page.frame()).toBeNull()
+    expect(page.fetched).toEqual([])
+  })
 
   it.each(['', '#__grasp_embed&sessionId=old&ticket=stale'])('picks locally without restoring saved drawers or pending tickets when Web is absent (%s)', async hash => {
     const page = openPage('<h1 id="feature">Example</h1>', {

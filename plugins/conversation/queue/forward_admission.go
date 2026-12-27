@@ -7,10 +7,9 @@ import (
 	turnqueueschema "github.com/cocofhu/grasp/plugins/conversation/queue/schema"
 )
 
-// ForwardCancel addresses the exact activation observed by the caller.
-// A successful cancellation leaves settlement and removal to its own worker.
-func (p *PendingStore) ForwardCancel(ctx context.Context, key, head, claim string) error {
-	_, err := p.sendEdit(ctx, key, head, claim, editCancel, []string{head}, "")
+// ForwardClose clears the FIFO only for a closing session.
+func (p *PendingStore) ForwardClose(ctx context.Context, key, head, claim string) error {
+	_, err := p.sendEdit(ctx, key, head, claim, editClose, []string{head}, "")
 	return err
 }
 

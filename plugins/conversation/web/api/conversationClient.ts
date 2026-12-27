@@ -52,9 +52,9 @@ export function createConversationChatClient(req: <T>(path: string, init?: Reque
       req<ConversationSubmitWaiting>(`${path(id)}/turns`, { method: 'POST', body: JSON.stringify(body satisfies ConversationSubmitInput) }),
     decideConversationReview: (id: string, body: components['schemas']['ConversationReviewDecision']) =>
       req<components['schemas']['ConversationReviewResult']>(`${path(id)}/queue/review`, { method: 'POST', body: JSON.stringify(body) }),
-    cancelConversationTurn: (id: string) =>
-      req<ConversationQueueAcknowledged>(`${path(id)}/turns/cancel`, {
-        method: 'POST',
+    cancelConversationTurn: (id: string, body: components['schemas']['ConversationCancelInput']) =>
+      req<components['schemas']['ConversationCancelResult']>(`${path(id)}/turns/cancel`, {
+        method: 'POST', body: JSON.stringify(body),
       }),
     removeConversationQueued: (id: string, turnId: string) =>
       req<ConversationQueueAcknowledged>(`${path(id)}/queue/${enc(turnId)}`, { method: 'DELETE' }),

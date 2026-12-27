@@ -16,15 +16,6 @@ type QueueActions struct {
 	RequireOwner func(id, user string) error
 	Lookup       func(id string) *turnqueue.Session[*Turn]
 	Pending      *turnqueue.PendingStore
-	CancelTurns  func(id string) error
-}
-
-// Cancel stops the active turn and drops queued ones, including deferred turns.
-func (q QueueActions) Cancel(id, user string) error {
-	if err := q.RequireOwner(id, user); err != nil {
-		return err
-	}
-	return q.CancelTurns(id)
 }
 
 // A subscription may have created an empty local queue. Only a worker with

@@ -55,18 +55,19 @@ func TestM4ConversationQueueHTTPContract(t *testing.T) {
 		ID: "m4-conversation-queue-session", ProjectID: project, SpaceID: "root", ChatID: "fixture-chat", UserID: "admin", SandboxID: sandbox.ID, Status: sessionstate.Running,
 	}
 	seedM4HTTPRows(t, hn, &session)
-	t.Cleanup(func() { _ = hn.h.Conversation.Cancel(session.ID, session.UserID) })
+	t.Cleanup(func() { _, _ = hn.h.Conversation.Close(context.Background(), session.ID, session.UserID) })
 
 	const cancel = "/turns/cancel"
+	cold := map[string]string{"controlId": uuid.NewString(), "turnId": uuid.NewString()}
 	const queue = "/queue"
 	const missing = "/queue/missing"
 	contract := newM4HTTPContract(t, hn)
 	browser := "/api/conversations/" + session.ID
-	contract.request("browser_cold_cancel", http.MethodPost, browser+cancel, nil, 200)
+	contract.request("browser_cold_cancel", http.MethodPost, browser+cancel, cold, 404)
 	contract.request("browser_cold_reorder", http.MethodPut, browser+queue, map[string]any{}, 200)
 	contract.request("browser_cold_remove", http.MethodDelete, browser+missing, nil, 404)
 	contract.request("browser_cold_steer", http.MethodPost, browser+missing+"/steer", nil, 404)
-	contract.request("browser_missing_owner", http.MethodPost, "/api/conversations/missing"+cancel, nil, 404)
+	contract.request("browser_missing_owner", http.MethodPost, "/api/conversations/missing"+cancel, cold, 404)
 	contract.request("browser_malformed_reorder", http.MethodPut, browser+queue, "bad body", 400)
 
 	embedRequest := checkM4EmbedQueue(t, contract, session)
@@ -97,6 +98,7 @@ func TestM4ConversationQueueHTTPContract(t *testing.T) {
 		t.Fatal("HTTP message IDs do not match the session queue")
 	}
 	assertTurnStates(t, hn.do(http.MethodGet, browser+"?turnId="+activeID+"&turnId="+firstID, nil), map[string]string{activeID: "active", firstID: "queued"})
+	stop := map[string]string{"turnId": activeID, "controlId": uuid.NewString()}
 	if embedRequest != nil {
 		contract.record("embed_reorder", embedRequest(http.MethodPut, queue, map[string]any{"ids": []string{secondID, firstID}}), 200)
 	}
@@ -108,14 +110,18 @@ func TestM4ConversationQueueHTTPContract(t *testing.T) {
 		contract.record("embed_remove_pending", embedRequest(http.MethodDelete, queue+"/"+firstID, nil), 200)
 		assertTurnStates(t, embedRequest(http.MethodGet, "?turnId="+firstID, nil), map[string]string{firstID: "absent"})
 		contract.record("embed_removed_turn", embedRequest(http.MethodDelete, queue+"/"+firstID, nil), 409)
+		shareContractJSON(t, embedRequest(http.MethodDelete, queue+"/"+secondID, nil), http.StatusOK)
 	} else {
+		for _, turn := range []string{firstID, secondID} {
+			shareContractJSON(t, hn.do(http.MethodDelete, browser+queue+"/"+turn, nil), http.StatusOK)
+		}
 		// The browser cannot cancel after draining starts.
-		shareContractJSON(t, hn.do(http.MethodPost, browser+cancel, nil), http.StatusOK)
+		shareContractJSON(t, hn.do(http.MethodPost, browser+cancel, stop), http.StatusOK)
 	}
 
 	hn.h.Shutdown = lifecycle.NewCoordinator(time.Minute)
 	hn.shutdownCoordinator().BeginDraining()
-	response := contract.request("browser_drain", http.MethodPost, browser+cancel, nil, 503)
+	response := contract.request("browser_drain", http.MethodPost, browser+cancel, stop, 503)
 	drain := response.(map[string]any)
 	grace, ok := drain["grace_remaining_seconds"].(json.Number)
 	seconds, err := grace.Int64()
@@ -124,7 +130,11 @@ func TestM4ConversationQueueHTTPContract(t *testing.T) {
 	}
 	drain["grace_remaining_seconds"] = "<time remaining>"
 	if embedRequest != nil {
-		contract.record("embed_cancel_while_draining", embedRequest(http.MethodPost, cancel, nil), 200)
+		body := contract.record("embed_cancel_while_draining", embedRequest(http.MethodPost, cancel, stop), 200).(map[string]any)
+		if body["turnId"] != activeID || body["controlId"] != stop["controlId"] {
+			t.Fatalf("wrong control result: %v", body)
+		}
+		body["turnId"], body["controlId"] = "<server-assigned UUID>", "<control UUID>"
 	}
 	expectM4ConversationQueueInterrupted(t, events)
 	contract.assertConversationGolden("conversation_m4_queue_contract.json")
@@ -134,6 +144,7 @@ func checkM4EmbedQueue(t *testing.T, contract *m4HTTPContract, session conversat
 	t.Helper()
 	hn := contract.harness
 	const cancel = "/turns/cancel"
+	cold := map[string]string{"controlId": uuid.NewString(), "turnId": uuid.NewString()}
 	const queue = "/queue"
 	const missing = "/queue/missing"
 	embed := "/embed-api/conversations/" + session.ID
@@ -156,7 +167,7 @@ func checkM4EmbedQueue(t *testing.T, contract *m4HTTPContract, session conversat
 	contract.record("embed_wrong_session", hn.doEmbed(http.MethodPut, embed+queue, map[string]any{}, wrongSession), 401)
 	contract.record("embed_wrong_owner", hn.doEmbed(http.MethodDelete, embed+missing, nil, wrongOwner), 401)
 	contract.record("embed_anonymous_steer", hn.doEmbed(http.MethodPost, embed+missing+"/steer", nil, nil), 401)
-	contract.record("embed_cold_cancel", embedRequest(http.MethodPost, cancel, nil), 200)
+	contract.record("embed_cold_cancel", embedRequest(http.MethodPost, cancel, cold), 404)
 	contract.record("embed_cold_reorder_null", embedRequest(http.MethodPut, queue, nil), 200)
 	contract.record("embed_cold_remove", embedRequest(http.MethodDelete, missing, nil), 404)
 	contract.record("embed_cold_steer", embedRequest(http.MethodPost, missing+"/steer", nil), 404)

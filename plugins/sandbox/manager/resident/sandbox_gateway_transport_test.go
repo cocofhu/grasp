@@ -57,8 +57,8 @@ func TestRuntimeResolvesLocalAdaptersAndFailsWhenUnavailable(t *testing.T) {
 	}))
 	t.Cleanup(stalePreview.Close)
 	preview := preview.New(nil, s.mgr, preview.Options{})
-	if base, healthy := preview.ProbeRegisteredPort(context.Background(), previewtypes.PreviewPort{SandboxName: row.Name, URL: stalePreview.URL, Port: 5173}); healthy || base != "" || staleProbes.Load() != 0 {
-		t.Fatalf("preview probed a stale local endpoint: base=%s healthy=%t probes=%d", base, healthy, staleProbes.Load())
+	if base, healthy := preview.ProbeRegisteredPort(context.Background(), previewtypes.PreviewPort{SandboxName: row.Name, URL: stalePreview.URL, Port: 5173}); healthy || base != nil || staleProbes.Load() != 0 {
+		t.Fatalf("preview probed a stale local endpoint: base=%v healthy=%t probes=%d", base, healthy, staleProbes.Load())
 	}
 	if _, _, _, err := s.acpConnection(context.Background(), row.ID); err == nil {
 		t.Fatal("ACP fell back to a retired adapter")

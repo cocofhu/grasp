@@ -28,6 +28,7 @@ func seedPrivatePathPreview(t *testing.T, hn *harness, upstream string) {
 	if err := hn.db.Create(&conversationschema.Conversation{ID: "private-session", UserID: "admin", ProjectID: project, SandboxID: row.ID, Status: sessionstate.Running}).Error; err != nil {
 		t.Fatal(err)
 	}
+	hn.fg.RuntimeBinding = "launch-preview"
 	hn.fg.Seed(row.Name)
 	hn.fg.SetEndpoints(row.Name, map[string]string{
 		"5174": strings.TrimPrefix(upstream, "http://"),
