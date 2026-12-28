@@ -278,7 +278,7 @@ def exercise(stack, args, work):
     secret = common["SBGW_API_KEYS"]
     config, url = write_config(work, free_port(), database=postgres.server, runtime=args.runtime.resolve(),
                                mcp_port=free_port(), gateway=dict(common, SBGW_CONTROL_ADDR=control))
-    env = dict(SAFE_ENV, HOME=str(work), GRASP_GATEWAY_SECRET=secret, GRASP_BOOTSTRAP_ADDR=source)
+    env = dict(SAFE_ENV, HOME=str(work), GRASP_REDIS_URL=postgres.server_redis, GRASP_GATEWAY_SECRET=secret, GRASP_BOOTSTRAP_ADDR=source)
     server = args.server.resolve()
     process = launch(stack, work, [server, config], env, "server")
     wait_ready(url, process, 120)

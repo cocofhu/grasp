@@ -38,6 +38,7 @@ func validCredentialEnvKey(k string) bool {
 // UI values for runtime injection.
 type CredentialService struct {
 	rows        *store.Store
+	devices     *store.Devices
 	remove      func(context.Context, string) error
 	codexHooks  CodexLoginHooks
 	githubLogin func(ctx context.Context, token string) string

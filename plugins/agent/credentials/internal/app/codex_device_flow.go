@@ -161,7 +161,7 @@ func (s *CodexDeviceFlowService) Poll(ctx context.Context, owner, sessionID stri
 
 // Cancel drops only the owner's matching session, including an in-flight poll.
 func (s *CodexDeviceFlowService) Cancel(ctx context.Context, owner, sessionID string) error {
-	return s.creds.rows.CancelDevice(ctx, owner, codexDevice, sessionID)
+	return s.creds.devices.CancelDevice(ctx, owner, codexDevice, sessionID, s.now().UnixMilli())
 }
 
 // reloginTarget accepts a current Codex login credential, including a revoked

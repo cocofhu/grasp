@@ -97,6 +97,7 @@ func newDeviceFlowFixture(t *testing.T, clientID string) (*GitHubDeviceFlowServi
 	t.Helper()
 	setCredentialKey(t)
 	creds := NewCredentialService(newTestDB(t), nil)
+	connectDeviceTest(t, creds, "")
 	gh := newFakeGitHubOAuth(t)
 	svc := NewGitHubDeviceFlowService(creds, func() string { return clientID })
 	svc.SetBaseURLs(gh.server.URL, gh.server.URL)

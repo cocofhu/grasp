@@ -7,6 +7,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/alicebob/miniredis/v2"
+
 	"github.com/cocofhu/grasp/plugins/agent/credentials/api/codexoauth"
 )
 
@@ -52,6 +54,7 @@ func (f *fakeDeviceClient) PollDevice(_ context.Context, d codexoauth.DeviceStar
 }
 
 type deviceFixture struct {
+	redis  *miniredis.Miniredis
 	svc    *CodexDeviceFlowService
 	client *fakeDeviceClient
 	creds  *CredentialService
@@ -62,8 +65,10 @@ func newDeviceFixture(t *testing.T) *deviceFixture {
 	t.Helper()
 	setCredentialKey(t)
 	creds := NewCredentialService(newTestDB(t), nil)
+	cache := miniredis.RunT(t)
+	connectDeviceTest(t, creds, "redis://"+cache.Addr())
 	client := &fakeDeviceClient{}
-	fx := &deviceFixture{client: client, creds: creds, clock: time.Now()}
+	fx := &deviceFixture{redis: cache, client: client, creds: creds, clock: time.Now()}
 	fx.svc = newCodexDeviceFlowService(creds, client, "https://auth.example/codex/device")
 	fx.svc.now = func() time.Time { return fx.clock }
 	return fx
@@ -279,6 +284,10 @@ func TestCodexDeviceFlowCancelDuringPollAndPrune(t *testing.T) {
 		}
 	}
 	fx2.advance(time.Hour)
+	fx2.redis.FastForward(time.Hour)
+	if len(fx2.redis.Keys()) != 0 {
+		t.Fatal("expired device data retained in Redis")
+	}
 	if _, err := fx2.svc.Start(t.Context(), "carol", "c", ""); err != nil {
 		t.Fatal(err)
 	}

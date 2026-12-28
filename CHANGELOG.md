@@ -10,7 +10,7 @@ All notable public-release changes are documented here.
 
 - 助手通过 `send_artifact` 将工作区文件或已登记产物的指定版本发送到当前聊天。请同步更新 Runtime 和工具授权。重试时沿用原操作号，消息保留首次发送的版本和说明。使用不同操作号发送同一版本时，聊天中会按顺序显示每一份附件。
 
-- GitHub 和 Codex 设备登录可以跨控制节点继续轮询，切换副本无需重新申请验证码，也不依赖 Redis。
+- 单机和集群都需要 Redis。启动脚本默认提供独立的 Server Redis，自行部署请在所有副本设置相同的 `GRASP_REDIS_URL`。GitHub 和 Codex 设备登录可以跨节点轮询和取消，无需新增数据库表。
 
 - 助手可用 `get_artifact` 按产物 ID 和版本号或已附加的引用获取本地文件，替代按名称读取的 `read_artifact`。同一沙箱可复用已校验的副本，每次获取仍按当前会话和版本核对权限。撤权不会删除已复制的文件。
 

@@ -60,19 +60,6 @@ func (s *Store) Rewrap(ctx context.Context, rotate func(string) (string, error))
 			return 0, err
 		}
 	}
-	var sessions []DeviceLogin
-	if err := db.Clauses(lock).Find(&sessions).Error; err != nil {
-		return 0, err
-	}
-	for _, session := range sessions {
-		payload, err := rotate(session.Payload)
-		if err != nil {
-			return 0, err
-		}
-		if err := replaceCiphertext(db.Model(&session).Where("payload = ?", session.Payload), "payload", payload); err != nil {
-			return 0, err
-		}
-	}
 	if err := replaceCiphertext(db.Model(&key).Where("marker = ?", key.Marker), "marker", marker); err != nil {
 		return 0, err
 	}

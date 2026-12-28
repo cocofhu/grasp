@@ -10,12 +10,26 @@ import (
 	"testing"
 	"time"
 
+	"github.com/alicebob/miniredis/v2"
+
 	"github.com/cocofhu/grasp/internal/databasetest"
 	"github.com/cocofhu/grasp/plugins/agent/credentials/api/crypto"
 	auditapi "github.com/cocofhu/grasp/plugins/identity/audit/api"
 	"github.com/cocofhu/grasp/plugins/storage/database"
 	config "github.com/cocofhu/grasp/plugins/storage/settings"
 )
+
+func connectDeviceTest(t *testing.T, c *CredentialService, url string) {
+	t.Helper()
+	if url == "" {
+		url = "redis://" + miniredis.RunT(t).Addr()
+	}
+	closeRedis, err := c.ConnectDeviceRedis(t.Context(), url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = closeRedis(context.Background()) })
+}
 
 func TestGitHubDeviceReplicaHandoff(t *testing.T) {
 	ctx := t.Context()
@@ -27,7 +41,7 @@ func TestGitHubDeviceReplicaHandoff(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	row, err := creds.rows.Device(ctx, "alice", githubDevice, start.SessionID)
+	row, err := creds.devices.Device(ctx, "alice", githubDevice, start.SessionID)
 	if err != nil || row.Payload == "" || strings.Contains(row.Payload, "secret-device-code") {
 		t.Fatalf("expected encrypted request: %v", err)
 	}
@@ -87,60 +101,70 @@ func TestDeviceIndependentReplicas(t *testing.T) {
 	setCredentialKey(t)
 	for _, driver := range []config.DatabaseDriver{databasetest.SQLiteDriver, config.DatabaseDriverPostgres, config.DatabaseDriverMySQL} {
 		t.Run(string(driver), func(t *testing.T) {
-			dir := t.TempDir()
-			cfg := config.DatabaseConfig{Driver: driver}
-			switch driver {
-			case config.DatabaseDriverPostgres:
-				cfg.DSN = databasetest.PostgresDSN(t)
-			case config.DatabaseDriverMySQL:
-				cfg.DSN = databasetest.MySQLDSN(t)
-			default:
-				cfg = databasetest.SQLite(filepath.Join(dir, "device.db"))
-			}
-			ctx := t.Context()
-			clock := &deviceClock{t: time.Now()}
-			gh := newFakeGitHubOAuth(t)
-			open := func() *GitHubDeviceFlowService {
-				db, err := databasetest.OpenWithFiles(cfg, dir)
-				if err != nil {
-					t.Fatal(err)
-				}
-				t.Cleanup(func() { _ = database.Close(db) })
-				creds := NewCredentialService(db, nil)
-				if err := creds.BindSecretsKey(ctx); err != nil {
-					t.Fatal(err)
-				}
-				svc := NewGitHubDeviceFlowService(creds, func() string { return "cid" })
-				svc.SetBaseURLs(gh.server.URL, gh.server.URL)
-				svc.SetClock(clock.now)
-				return svc
-			}
-			nodes := []*GitHubDeviceFlowService{open(), open()}
-			start, err := nodes[0].Start(ctx, "alice", "example", "")
-			if err != nil {
-				t.Fatal(err)
-			}
-			clock.add(5 * time.Second)
-			const count = 16
-			var polls sync.WaitGroup
-			for i := range count {
-				polls.Go(func() {
-					out, err := nodes[i%2].Poll(ctx, "alice", start.SessionID)
-					if err != nil || out.Status != GitHubDevicePending {
-						t.Errorf("concurrent poll: %v %v", out.Status, err)
-					}
-				})
-			}
-			polls.Wait()
-			if _, calls := gh.calls(); calls != 1 {
-				t.Fatalf("provider polls: %d", calls)
-			}
-			gh.setToken(successToken)
-			clock.add(5 * time.Second)
-			if out, err := nodes[1].Poll(ctx, "alice", start.SessionID); err != nil || out.Status != GitHubDeviceAuthorized {
-				t.Fatalf("handoff: %v %v", out.Status, err)
+			checkDeviceHandoff(t, driver)
+		})
+	}
+}
+
+func checkDeviceHandoff(t *testing.T, driver config.DatabaseDriver) {
+	t.Helper()
+	dir := t.TempDir()
+	url := databasetest.RedisURL()
+	if url == "" {
+		url = "redis://" + miniredis.RunT(t).Addr()
+	}
+	cfg := config.DatabaseConfig{Driver: driver}
+	switch driver {
+	case config.DatabaseDriverPostgres:
+		cfg.DSN = databasetest.PostgresDSN(t)
+	case config.DatabaseDriverMySQL:
+		cfg.DSN = databasetest.MySQLDSN(t)
+	default:
+		cfg = databasetest.SQLite(filepath.Join(dir, "device.db"))
+	}
+	ctx := t.Context()
+	clock := &deviceClock{t: time.Now()}
+	gh := newFakeGitHubOAuth(t)
+	open := func() *GitHubDeviceFlowService {
+		db, err := databasetest.OpenWithFiles(cfg, dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = database.Close(db) })
+		creds := NewCredentialService(db, nil)
+		connectDeviceTest(t, creds, url)
+		if err := creds.BindSecretsKey(ctx); err != nil {
+			t.Fatal(err)
+		}
+		svc := NewGitHubDeviceFlowService(creds, func() string { return "cid" })
+		svc.SetBaseURLs(gh.server.URL, gh.server.URL)
+		svc.SetClock(clock.now)
+		return svc
+	}
+	nodes := []*GitHubDeviceFlowService{open(), open()}
+	start, err := nodes[0].Start(ctx, "alice", "example", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	clock.add(5 * time.Second)
+	const count = 16
+	var polls sync.WaitGroup
+	for i := range count {
+		polls.Go(func() {
+			out, err := nodes[i%2].Poll(ctx, "alice", start.SessionID)
+			if err != nil || out.Status != GitHubDevicePending {
+				t.Errorf("concurrent poll: %v %v", out.Status, err)
 			}
 		})
+	}
+	polls.Wait()
+	if _, calls := gh.calls(); calls != 1 {
+		t.Fatalf("provider polls: %d", calls)
+	}
+	gh.setToken(successToken)
+	clock.add(5 * time.Second)
+	if out, err := nodes[1].Poll(ctx, "alice", start.SessionID); err != nil || out.Status != GitHubDeviceAuthorized {
+		t.Fatalf("handoff: %v %v", out.Status, err)
 	}
 }
 
@@ -148,7 +172,7 @@ type deviceRotationAudit struct{}
 
 func (deviceRotationAudit) Append(context.Context, auditapi.Record) error { return nil }
 
-func TestDeviceRotationPreservesPendingLogin(t *testing.T) {
+func TestDeviceRotationRequiresNewLogin(t *testing.T) {
 	ctx := t.Context()
 	f := newDeviceFixture(t)
 	if err := f.creds.BindSecretsKey(ctx); err != nil {
@@ -173,6 +197,14 @@ func TestDeviceRotationPreservesPendingLogin(t *testing.T) {
 	if err := f.creds.BindSecretsKey(ctx); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := f.svc.Poll(ctx, "alice", start.SessionID); !errors.Is(err, crypto.ErrDecrypt) || f.client.polls != 0 {
+		t.Fatalf("old pending code was reused after rotation: %v", err)
+	}
+	start, err = f.svc.Start(ctx, "alice", "rotate", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.advance(3 * time.Second)
 	f.client.results = []deviceResult{{tokens: deviceTokens(t), authorized: true}}
 	if out, err := f.svc.Poll(ctx, "alice", start.SessionID); err != nil || out.Status != CodexDeviceSuccess {
 		t.Fatalf("post-rotation login: %v %v", out.Status, err)

@@ -212,7 +212,7 @@ func (s *GitHubDeviceFlowService) Poll(ctx context.Context, owner, sessionID str
 
 // Cancel drops only the owner's matching session, including an in-flight poll.
 func (s *GitHubDeviceFlowService) Cancel(ctx context.Context, owner, sessionID string) error {
-	return s.creds.rows.CancelDevice(ctx, owner, githubDevice, sessionID)
+	return s.creds.devices.CancelDevice(ctx, owner, githubDevice, sessionID, s.now().UnixMilli())
 }
 
 func (s *GitHubDeviceFlowService) reloginTarget(ctx context.Context, id string) (CredentialView, error) {

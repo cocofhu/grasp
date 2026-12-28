@@ -347,22 +347,6 @@ table "credentials"
   index "idx_credentials_env_key" ("env_key") unique=false
   index "idx_credentials_purpose" ("purpose") unique=false
 
-table "device_logins"
-  column "expires_at" type="bigint" nullable=true default=none
-  column "id" type="character varying(48)" nullable=false default=none
-  column "interval" type="bigint" nullable=true default=none
-  column "lease" type="character varying(36)" nullable=true default=none
-  column "lease_until" type="bigint" nullable=true default=none
-  column "next_poll" type="bigint" nullable=true default=none
-  column "owner" type="character varying(255)" nullable=false default=none
-  column "payload" type="text" nullable=false default=none
-  column "provider" type="character varying(16)" nullable=false default=none
-  column "tenant_id" type="character varying(32)" nullable=false default=none
-  primary key ("tenant_id", "id")
-  index "device_logins_pkey" ("tenant_id", "id") unique=true
-  index "idx_device_logins_expires_at" ("expires_at") unique=false
-  index "idx_device_owner" ("owner", "provider") unique=false
-
 table "embed_sessions"
   column "created_at" type="timestamp with time zone" nullable=true default=none
   column "expires_at" type="timestamp with time zone" nullable=true default=none

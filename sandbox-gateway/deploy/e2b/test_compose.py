@@ -11,6 +11,7 @@ class ComposeTest(unittest.TestCase):
     def render(self, *flags, **extra):
         root = Path(__file__).resolve().parents[3]
         values = dict(GRASP_GATEWAY_SECRET="pool-key", GRASP_SECRETS_KEY="master-key",
+                      GRASP_REDIS_URL="redis://server-cache.invalid/0",
                       SBGW_STATE_KEY="journal-key", SBGW_REDIS_URL="redis://cache.invalid/0",
                       SBGW_RUNNER_URL="wss://pool.invalid/runner", SBGW_BOOTSTRAP_URL="https://pool.invalid",
                       GRASP_CONFIG="/config/grasp.yaml", E2B_GATEWAY_CONFIG="/config/gateway.yaml",
@@ -31,6 +32,7 @@ class ComposeTest(unittest.TestCase):
         self.assertEqual(gateway["SBGW_DB_DRIVER"], "postgres")
         self.assertNotIn("SBGW_E2B_STATE_DIR", gateway)
         server = services["server"]
+        self.assertEqual(server["environment"]["GRASP_REDIS_URL"], "redis://server-cache.invalid/0")
         self.assertIn(("/run/grasp-keys", True), [(v["target"], v["read_only"]) for v in server["volumes"]])
         self.assertEqual(server["environment"]["GRASP_STORAGE_S3_BUCKET"], "private")
         self.assertNotIn("provider-key", json.dumps(server))

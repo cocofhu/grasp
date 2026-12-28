@@ -48,6 +48,10 @@ class StartupContracts(unittest.TestCase):
                 pool = gateway["environment"]
                 app = services[server]["environment"]
                 self.assertEqual(services[server]["depends_on"]["gateway"]["condition"], "service_healthy")
+                self.assertEqual(services[server]["depends_on"]["server-redis"]["condition"], "service_healthy")
+                self.assertEqual(app["GRASP_REDIS_URL"], "unix:///run/server-redis/redis.sock")
+                self.assertIn("/run/server-redis", [v["target"] for v in services[server]["volumes"]])
+                self.assertNotIn("ports", services["server-redis"])
                 self.assertFalse(LEGACY.intersection(pool.keys() | app.keys()))
                 self.assertEqual(json.loads(app["GRASP_SANDBOX_POOLS"]), [{
                     "id": pool["SBGW_POOL_ID"], "control_url": "http://" + pool["SBGW_CONTROL_ADDR"],

@@ -345,22 +345,6 @@ table "credentials"
   index "idx_credentials_purpose" ("purpose") unique=false
   index "sqlite_autoindex_credentials_1" ("id") unique=true
 
-table "device_logins"
-  column "expires_at" type="INTEGER" nullable=true default=none
-  column "id" type="TEXT" nullable=true default=none
-  column "interval" type="INTEGER" nullable=true default=none
-  column "lease" type="TEXT" nullable=true default=none
-  column "lease_until" type="INTEGER" nullable=true default=none
-  column "next_poll" type="INTEGER" nullable=true default=none
-  column "owner" type="TEXT" nullable=false default=none
-  column "payload" type="TEXT" nullable=false default=none
-  column "provider" type="TEXT" nullable=false default=none
-  column "tenant_id" type="TEXT" nullable=false default=none
-  primary key ("tenant_id", "id")
-  index "idx_device_logins_expires_at" ("expires_at") unique=false
-  index "idx_device_owner" ("owner", "provider") unique=false
-  index "sqlite_autoindex_device_logins_1" ("tenant_id", "id") unique=true
-
 table "embed_sessions"
   column "created_at" type="datetime" nullable=true default=none
   column "expires_at" type="datetime" nullable=true default=none
