@@ -77,6 +77,12 @@ docker image rm "$image"
 - 每次切换后分别重做双侧读回，检查绑定、SHA-256 和工作区 `700:0:0`。K3s 核对新租约与原对象 UID。Embed 保持 A 上的 Runner，停止控制副本 B。每轮只删除本次确认的分配，核对工作负载、卷、实例和恢复记录，再释放本轮临时资源。失败或中断时先按本轮归属核对，禁止按名称批量清理。标准模板和两台专机由操作者管理。
 - 不调用外部模型，不验收 UI、AGS、升级或生产切换。临时构建目录在留存摘要后由本次操作者回收。
 
+### K3s 首次握手
+
+按 [双机复审记录](https://github.com/cocofhu/grasp/pull/1964#issuecomment-8138931003) 复验时，从同一提交重新构建 Gateway。每个副本的 Kubernetes 驱动对 Core、Apps 和 metadata 共用 25 QPS、突发 50 的预算。记录首个项目进入 running 的结果、首条流耗时及 Runner 登录到 WS 到达的间隔。保持原有 3 秒握手窗口和对象身份复查。
+
+本地可执行 `(cd sandbox-gateway/gateway && go test ./internal/driver/kubernetes -run '^TestRunnerClientBudget$' -count=1)`。测试用虚拟时钟隔离 client-go 等待时间。实际网络、API 服务端负载和多副本总请求量仍需在实机观察。
+
 ### 记录结果
 
 每轮保留输出中的提交号、构建 SHA-256、提供方类型和切换前后的绑定摘要。`entries` 应有三次双向隔离检查通过，最后两池均应清空并输出 `ok   scoped cleanup complete`，进程正常退出。只记录脱敏摘要。任一命令超时、探针跳过、仅有拒绝而无成功对照、清理未完成或使用模拟提供方，都不能记为双机通过。
