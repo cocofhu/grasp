@@ -4,7 +4,7 @@ navTitle: 项目与工作区
 description: 选择共享目录或独立工作树，准备多个仓库，处理失败并逐仓审查和合并。
 section: use
 order: 12
-keywords: [项目, 工作区, 仓库, Git, 工作树, 分支, 交接, 合并, 恢复]
+keywords: [项目, 工作区, 仓库, Git, 工作树, 分支, 侧聊, 合并, 恢复]
 ---
 
 ## 先选工作位置 {#choose}

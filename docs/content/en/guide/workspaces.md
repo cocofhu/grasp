@@ -4,7 +4,7 @@ navTitle: Projects and workspaces
 description: Choose a shared directory or separate Git worktrees, prepare several repositories, recover from setup errors and review each merge.
 section: use
 order: 12
-keywords: [projects, workspaces, repositories, Git, worktrees, branches, handoff, merge, recovery]
+keywords: [projects, workspaces, repositories, Git, worktrees, branches, side chats, merge, recovery]
 ---
 
 ## Choose where to work {#choose}
@@ -13,11 +13,13 @@ Suppose your storefront project contains a web client and an API. Whether a seco
 
 | Goal | Where to start |
 | --- | --- |
-| Review uncommitted changes without editing the original | Start a chat in the same task and choose **Isolated workspace**. |
-| Work together on the same files | Start a shared chat in the task. Both agents can write concurrently and may overwrite each other’s edits. |
+| Review uncommitted changes without editing the original | Send a new request from the task page to copy its default workspace. |
+| Work together on the same files | Select **New chat** from the chat icon in the main chat. Concurrent edits to the same file can overwrite each other. |
 | Try a different API implementation and decide later whether to merge it | Create a workspace with just the API repository. It gets a separate branch and worktree. |
 
 Chats in a project use one sandbox. Each task has a default workspace. The sidebar lists one main chat per workspace. Open its side chats from the chat bubble at the top right.
+
+The IDE opens the current chat’s directory. A main chat and its side chats open the same worktrees. The original repositories stay in `/root/source`.
 
 A workspace sets the agent’s starting directory. The agent can still access other directories and services inside the sandbox. Create another project for a separate environment. For a conversation without code, skip repository selection when creating a project.
 
@@ -25,7 +27,7 @@ Creating a project with repositories checks them out individually. The form sugg
 
 ## Prepare a workspace {#create}
 
-The first message in **New request** creates a task with its own directory. Select an existing task to start a shared chat or choose **Isolated workspace** to copy the task’s default workspace.
+The first message in **New request** creates a task with its own directory. The first chat uses this directory. Each additional chat started from the task page gets a copy of the task’s default workspace. To share files in a copy, create a side chat from that copy’s main chat.
 
 You can also create a workspace manually to choose repositories and branches.
 

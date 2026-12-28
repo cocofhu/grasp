@@ -13,7 +13,11 @@ Select a project at the bottom of the sidebar and choose **New request**. Sendin
 
 ## Select a model and collaborate in a side chat {#switch-model}
 
-Select a task name to start a chat in that task. Use the arrow to expand or collapse its chats. Each chat can use a different model. Chats share the task’s default workspace unless you choose [Isolated workspace](/en/guide/workspaces/) before sending the first message.
+Expand a task with the arrow to see its main chats. The first chat uses the task’s default [workspace](/en/guide/workspaces/). Sending another first message from the task page creates a separate copy.
+
+To work on the same files, click the chat icon at the top right of a main chat. Choose a chat in the card or select **New chat**, choose an agent and a model, and send the first message. The main toolbar provides sandbox information, resources and artifacts for both chats.
+
+Drag the divider on wide screens. On a phone, use the back arrow to return to the main chat. Switching tabs or hiding the panel keeps drafts and running tasks intact.
 
 A main chat with [side chat tools](/en/help/grasp-tool/#handoff) can create an empty chat, send a message and poll for results. Side chats can read published text from their parent.
 
