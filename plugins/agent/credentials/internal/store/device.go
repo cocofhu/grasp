@@ -35,7 +35,8 @@ func (s *Store) StartDevice(ctx context.Context, row *DeviceLogin, now int64, li
 				return err
 			}
 		}
-		if err := tx.Where("expires_at <= ?", now).Delete(&DeviceLogin{}).Error; err != nil {
+		// An exchange started before expiry may still be saving its result.
+		if err := tx.Where("expires_at <= ? AND lease_until <= ?", now, now).Delete(&DeviceLogin{}).Error; err != nil {
 			return err
 		}
 		var ids []string
