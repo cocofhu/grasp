@@ -7,14 +7,16 @@ import (
 	conversationops "github.com/cocofhu/grasp/plugins/agent-loop/execution"
 	turnqueue "github.com/cocofhu/grasp/plugins/conversation/queue"
 	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/attachments"
 	projectapi "github.com/cocofhu/grasp/plugins/projects/workspaces/api"
 )
 
 // Task ties one handoff prompt to the source that authorized its delivery.
 type Task struct {
-	source  *conversationapi.Session
-	recheck func(context.Context) error
-	turn    conversationops.Turn
+	source    *conversationapi.Session
+	artifacts []attachments.FileRef
+	recheck   func(context.Context) error
+	turn      conversationops.Turn
 }
 
 // Publish rechecks the source grants and commits the session, first turn and
@@ -39,6 +41,11 @@ func (s Executor) Publish(ctx context.Context, loc projectapi.Location, key stri
 			}
 			if err := s.Records.CreateSessionWithKey(txCtx, key, row); err != nil {
 				return err
+			}
+			if len(first.artifacts) > 0 {
+				if err := s.Share(txCtx, first.source.ID, first.source.ChatID, row.ID, first.artifacts); err != nil {
+					return err
+				}
 			}
 			if err := save(txCtx); err != nil {
 				return err

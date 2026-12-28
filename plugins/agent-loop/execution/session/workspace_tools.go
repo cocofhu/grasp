@@ -9,6 +9,7 @@ import (
 	"github.com/cocofhu/grasp/plugins/agent-loop/execution/handoff"
 	grantsapi "github.com/cocofhu/grasp/plugins/agent/api/grants"
 	toolapi "github.com/cocofhu/grasp/plugins/agent/api/tool"
+	turnqueue "github.com/cocofhu/grasp/plugins/conversation/queue"
 	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
 	projectapi "github.com/cocofhu/grasp/plugins/projects/workspaces/api"
@@ -30,7 +31,13 @@ func (s *Service) toolSource(ctx context.Context, id, token string, required ...
 	}
 	a, ok := s.agents.Get(source.AgentName)
 	for _, grant := range required {
-		if !ok || !a.Capabilities.HasTool(string(grant)) || s.requireTool(ctx, id, token, string(grant)) != nil {
+		// Isolated handoff needs the additional grant even though the Runner
+		// does not expose workspace_create as a standalone operation.
+		require := s.requireTool
+		if _, bound := turnqueue.HandoffOrigin(ctx); bound && grant == grantsapi.WorkspaceToolCreate && required[0] == grantsapi.WorkspaceToolHandoff && s.platform != nil {
+			require = s.platform.Authorize
+		}
+		if !ok || !a.Capabilities.HasTool(string(grant)) || require(ctx, id, token, string(grant)) != nil {
 			return nil, denied
 		}
 	}
@@ -52,6 +59,9 @@ func (s *Service) CreateWorkspace(ctx context.Context, id, token string, in proj
 }
 
 func (s *Service) AgentHandoff(ctx context.Context, call toolapi.Invocation) (string, bool) {
+	if call.Restricted {
+		return "workspace tool permission denied", true
+	}
 	result, err := s.handoff().Execute(ctx, call.SessionID, call.Token, call.Arguments)
 	if err != nil {
 		return err.Error(), true
@@ -63,6 +73,7 @@ func (s *Service) handoff() handoff.Executor {
 	return handoff.Executor{
 		Records: s, Source: s.toolSource, Projects: s.projects,
 		Existing: s.existingSession, Reserve: s.reserveSession,
+		Append: s.appendHandoff, Share: s.shareHandoff,
 		Notify: s.workspaceChanged, ValidateTarget: s.validateHandoffTarget,
 	}
 }

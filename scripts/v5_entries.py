@@ -42,12 +42,16 @@ def check_http(run, other):
     require([(p["id"], p["name"]) for p in projects] == [(run.project, "Twin")], "wrong project catalog")
     source = "/api/conversations/" + run.session
     target = "/api/conversations/" + run.target
-    for path in (source, target):
+    sibling = "/api/conversations/" + run.sibling
+    for path in (source, target, sibling):
         row = entry.call(path)
         require(row["id"] == path.split("/")[-1] and row["projectId"] == run.project, "wrong conversation")
     history = entry.call(target + "/messages")["messages"]
     require(history and history[0]["content"] == run.marker and other.marker not in json.dumps(history),
             "unexpected handoff history")
+    received = entry.call(sibling + "/messages")["messages"]
+    require(received and received[0]["content"] == run.marker and other.marker not in json.dumps(received)
+            and sum(item.get("content") == run.marker for item in received) == 1, "wrong existing-chat handoff")
     artifacts = entry.call(source + "/artifacts")
     require(len(artifacts) == 1 and artifacts[0]["name"] == "twin.txt", "missing local artifact")
     artifact = artifacts[0]["id"]
@@ -58,7 +62,7 @@ def check_http(run, other):
     # Requests use a valid login from the receiving installation, then a foreign cookie.
     entry.call("/api/conversations", conversation_request(other.project), (403, 404))
     for path in ("/api/conversations/" + other.session, "/api/conversations/" + other.session + "/artifacts",
-                 "/api/conversations/" + other.target + "/messages"):
+                 "/api/conversations/" + other.target + "/messages", "/api/conversations/" + other.sibling + "/messages"):
         entry.call(path, expected=(403, 404))
     response = entry.session.get(other.entry.url + "/api/auth/me", headers={"Origin": other.entry.url},
                                  timeout=10, allow_redirects=False)
@@ -117,4 +121,4 @@ def verify(binary, left, right, cache, objects):
     markers = {run.entry.identity: run.marker for run in (left, right)}
     check_cache(cache, markers)
     check_bucket(objects, markers)
-    print("ok   two roles, HTTP, scoped grants, discovery, new-agent handoff, Redis and MinIO", flush=True)
+    print("ok   two roles, HTTP, scoped grants, discovery, new and existing chat handoffs, Redis and MinIO", flush=True)

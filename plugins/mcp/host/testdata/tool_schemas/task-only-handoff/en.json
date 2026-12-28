@@ -1,0 +1,56 @@
+{
+  "description": "Queue one explicit task (up to 2048 characters). Provide either targetSessionId for another eligible chat you own in this project or agentName for a new chat. Only new chats accept workspaceMode. The default inherit uses the current files. isolated requires workspace_create and copies the files. Reuse requestId and all arguments on retry. Returns handoffId, targetSessionId and admission status without waiting for results or forwarding history.",
+  "inputSchema": {
+    "additionalProperties": false,
+    "not": {
+      "required": [
+        "targetSessionId",
+        "workspaceMode"
+      ]
+    },
+    "oneOf": [
+      {
+        "required": [
+          "agentName"
+        ]
+      },
+      {
+        "required": [
+          "targetSessionId"
+        ]
+      }
+    ],
+    "properties": {
+      "agentName": {
+        "minLength": 1,
+        "type": "string"
+      },
+      "prompt": {
+        "maxLength": 2048,
+        "minLength": 1,
+        "type": "string"
+      },
+      "requestId": {
+        "maxLength": 128,
+        "type": "string"
+      },
+      "targetSessionId": {
+        "maxLength": 64,
+        "minLength": 1,
+        "type": "string"
+      },
+      "workspaceMode": {
+        "enum": [
+          "inherit",
+          "isolated"
+        ],
+        "type": "string"
+      }
+    },
+    "required": [
+      "prompt"
+    ],
+    "type": "object"
+  },
+  "name": "agent_handoff"
+}

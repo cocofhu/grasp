@@ -257,9 +257,9 @@ CodeBuddy / Trae 站点等非敏感选项的 env 写法见上文「ACP 后端怎
 
 产物、预览、嵌入页面和审计事件通过 `sessionId` 关联会话。会话在准备附件或交接任务时，只占用自己的队列锁。项目沙箱的启动和恢复另有独立的保护。
 
-MCP 的 `workspace_create` 创建任务的默认工作区。`agent_handoff` 接收 `agentName`、`prompt`、可选的 `requestId` 和 `workspaceMode`。默认 `inherit` 沿用发起会话正在使用的目录。`isolated` 需要额外的 `workspace_create` 权限，在同一任务下复制当前工作文件。交接不能指定已有的目标目录。
+`agent_handoff` 接收 `prompt` 和可选的 `requestId`。传入 `targetSessionId` 时，任务进入本人同项目内另一会话的队列。传入 `agentName` 时，新建会话。两种参数互斥。只有新建会话接受 `workspaceMode`，默认 `inherit` 沿用发起会话的目录。`isolated` 需要额外的 `workspace_create` 权限，在同一任务下复制当前工作文件。
 
-接手助手只收到明确提供的任务说明，最多 2048 个字符。消息入队后立即返回 `targetSessionId`，无须等待执行结束。用户可以从通知打开新会话并停止执行。结果只保留在新会话中。
+任务说明最多 2,048 个字符。附带 `artifacts` 还需 `share_artifact` 权限，仅能分享发起会话创建的固定版本。入队后返回 `handoffId`、`targetSessionId` 和 `status`。重试须沿用原请求号和参数。用户可以打开目标会话查看结果或停止执行。
 
 ## Git 接入
 

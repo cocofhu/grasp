@@ -17,7 +17,7 @@
       },
       "agent_handoff": {
         "label": "Hand off a task",
-        "desc": "Start another agent in a new chat. Stop it at any time."
+        "desc": "Queue a task in one of your other chats in this project or start a new chat by agent name. Sharing versions also requires Share artifacts."
       }
     }
   }

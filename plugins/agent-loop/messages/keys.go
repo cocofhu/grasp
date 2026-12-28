@@ -16,6 +16,7 @@ var catalog = i18n.MustLoad(files)
 var (
 	ToolSpecListHandoffTargets         = catalog.Key("tool_spec.list_handoff_targets")
 	ToolSpecAgentHandoff               = catalog.Key("tool_spec.agent_handoff")
+	ToolSpecAgentHandoffTaskOnly       = catalog.Key("tool_spec.agent_handoff_task_only")
 	CommandAttachments                 = catalog.Key("command.attachments").WithCode(string(agentloopcodes.CommandHasAttachments))
 	CommandSkill                       = catalog.Key("command.skill")
 	CommandSkillRequired               = catalog.Key("command.skill_required").WithCode(string(agentloopcodes.SkillRequired))
