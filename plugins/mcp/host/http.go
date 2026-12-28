@@ -76,27 +76,7 @@ func (h *Host) ServeSessionHTTP(w http.ResponseWriter, r *http.Request, sessionI
 	}
 	switch r.Method {
 	case http.MethodPost:
-		body, err := readPost(r)
-		if err != nil {
-			http.Error(w, "read body", http.StatusBadRequest)
-			return
-		}
-		var stream download
-		if isRunner(r.Context()) && r.Header.Get("Accept") == "application/octet-stream" {
-			stream.w = w
-			r = r.WithContext(context.WithValue(r.Context(), downloadKey{}, &stream))
-		}
-		status, resp := h.dispatchPost(w.Header(), r, sessionID, token, body)
-		if stream.started {
-			return
-		}
-		if resp != nil {
-			w.Header().Set("Content-Type", "application/json")
-		}
-		w.WriteHeader(status)
-		if resp != nil {
-			_, _ = w.Write(resp)
-		}
+		h.servePost(w, r, sessionID, token)
 	case http.MethodGet, http.MethodDelete:
 		if sid == "" {
 			http.Error(w, "Mcp-Session-Id required", http.StatusBadRequest)
@@ -121,6 +101,30 @@ func (h *Host) ServeSessionHTTP(w http.ResponseWriter, r *http.Request, sessionI
 	default:
 		w.Header().Set("Allow", "POST, GET, DELETE")
 		w.WriteHeader(http.StatusMethodNotAllowed)
+	}
+}
+
+func (h *Host) servePost(w http.ResponseWriter, r *http.Request, sessionID, token string) {
+	body, err := readPost(r)
+	if err != nil {
+		http.Error(w, "read body", http.StatusBadRequest)
+		return
+	}
+	var stream download
+	if isRunner(r.Context()) && r.Header.Get("Accept") == "application/octet-stream" {
+		stream.w = w
+		r = r.WithContext(context.WithValue(r.Context(), downloadKey{}, &stream))
+	}
+	status, resp := h.dispatchPost(w.Header(), r, sessionID, token, body)
+	if stream.started {
+		return
+	}
+	if resp != nil {
+		w.Header().Set("Content-Type", "application/json")
+	}
+	w.WriteHeader(status)
+	if resp != nil {
+		_, _ = w.Write(resp)
 	}
 }
 

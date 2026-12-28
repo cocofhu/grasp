@@ -287,23 +287,9 @@ func (s serviceAdapter) DescribeFile(ctx context.Context, ref attachments.FileRe
 	if err != nil {
 		return attachments.Artifact{}, err
 	}
-	if encoding, digest, err := filestore.Parse(row.Stored); err == nil {
+	if _, digest, err := filestore.Parse(row.Stored); err == nil {
 		if row.SHA256 != "" && row.SHA256 != digest {
 			return attachments.Artifact{}, errors.New("inconsistent artifact digest")
-		}
-		// Save stores the encoded length of base64 images. Register and SaveFile
-		// already persist the raw length and digest of the transfer.
-		if row.SHA256 == "" && encoding == filestore.Image {
-			file, err := s.OpenFile(ctx, ref)
-			if err != nil {
-				return attachments.Artifact{}, err
-			}
-			defer func() { _ = file.Reader.Close() }()
-			size, err := file.Reader.Seek(0, io.SeekEnd)
-			if err != nil {
-				return attachments.Artifact{}, err
-			}
-			row.SizeBytes = int(size)
 		}
 		row.SHA256 = digest
 	} else {

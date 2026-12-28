@@ -125,3 +125,26 @@ func TestGetArtifactPinnedRevisionAndIndependentGrants(t *testing.T) {
 		check("A", args, false)
 	}
 }
+
+func TestGetArtifactImageAfterFileReplacement(t *testing.T) {
+	ctx := t.Context()
+	store := artifacttest.New(t, databasetest.TemporarySQLite(t), 0).API()
+	const raw = "\x89PNG\r\n\x1a\n"
+	id, err := store.Save(ctx, "A", "plot.png", "image", "iVBORw0KGgo=")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ref := attachments.FileRef{ID: id, Revision: 1}
+	check := func() {
+		t.Helper()
+		file, err := store.DescribeFile(ctx, ref)
+		if err != nil || file.ID != id || file.Revision != 1 || file.SizeBytes != len(raw) || file.SHA256 != fmt.Sprintf("%x", sha256.Sum256([]byte(raw))) {
+			t.Fatalf("wrong image metadata: size=%d digest=%s err=%v", file.SizeBytes, file.SHA256, err)
+		}
+	}
+	check()
+	if _, err := store.SaveFile(ctx, "A", "plot.png", strings.NewReader("new payload")); err != nil {
+		t.Fatal(err)
+	}
+	check()
+}
