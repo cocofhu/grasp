@@ -1,5 +1,5 @@
 {
-  "list_artifacts": "列出本会话的最新产物和其他会话直接分享的只读版本。仅在消息中引用的文件不会加入此列表。",
+  "list_artifacts": "列出本会话的可读版本。q 搜索文件名或 ID，source 筛选本会话最新版本（local）、主动分享（shared）或显式引用（referenced）。保持筛选条件，用 nextCursor 作为 cursor 继续读取。仅有引用时用 get_artifact(ref) 获取，按 ID 和版本获取限本会话或主动分享的版本。",
   "get_artifact": "获取指定版本的产物，返回校验过的本地文件路径。同时传入 artifact_id 和 revision，或只传入本会话已附加的产物引用 ref。",
   "get_artifact_ref": "附加到本会话的产物引用 ID，需要 read_reference 权限。",
   "get_artifact_revision": "指定版本号，必须为正整数。",

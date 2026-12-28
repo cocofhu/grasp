@@ -72,12 +72,12 @@ func declarePinArtifact(l i18n.Tag) map[string]any {
 }
 
 func declareListArtifacts(l i18n.Tag) map[string]any {
-	d := func(k i18n.Key) string { return i18n.Text(l, k, nil) }
-	return map[string]any{
-
-		"description": d(artifactmsg.ToolSpecListArtifacts),
-		"inputSchema": map[string]any{"type": "object", "properties": map[string]any{}},
-	}
+	return description(i18n.Text(l, artifactmsg.ToolSpecListArtifacts, nil), map[string]any{
+		"q":      map[string]any{"type": "string"},
+		"source": map[string]any{"type": "string", "enum": []string{"local", "shared", "referenced"}},
+		"cursor": map[string]any{"type": "string"},
+		"limit":  map[string]any{"type": "integer", "minimum": 1, "maximum": 100, "default": 24},
+	})
 }
 
 func declareGetArtifact(l i18n.Tag) map[string]any {

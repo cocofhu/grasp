@@ -28,7 +28,9 @@ routes:
   - HEAD /api/artifacts/:id/raw
   - GET /api/conversations/:id/artifacts
   - GET /api/conversations/:id/artifacts/pack
+  - GET /api/conversations/:id/artifacts/:artifactId/versions
   - GET /api/conversations/:id/artifacts/:artifactId/versions/:rev/download
+  - HEAD /api/conversations/:id/artifacts/:artifactId/versions/:rev/download
   - GET /api/conversations/:id/artifacts/:artifactId/versions/:rev/shares
   - PUT /api/conversations/:id/artifacts/:artifactId/versions/:rev/shares/:target
   - DELETE /api/conversations/:id/artifacts/:artifactId/versions/:rev/shares/:target

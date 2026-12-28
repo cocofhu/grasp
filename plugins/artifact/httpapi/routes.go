@@ -16,6 +16,7 @@ type pageStore interface {
 	attachments.Files
 	attachments.ShareManager
 	attachments.SessionReader
+	ArtifactSession(context.Context, string) (string, bool, error)
 	DeleteByID(ctx context.Context, id string) error
 }
 
@@ -34,7 +35,9 @@ func RegisterSessionArtifacts(session gin.IRoutes, h Config) {
 	session.GET("/artifacts", h.SessionArtifacts)
 	session.GET("/artifacts/pack", h.PackSessionArtifacts)
 	const version = "/artifacts/:artifactId/versions/:rev"
+	session.GET("/artifacts/:artifactId/versions", h.sessionVersions)
 	session.GET(version+"/download", h.sessionDownload)
+	session.HEAD(version+"/download", h.sessionDownload)
 	session.GET(version+"/shares", h.shares)
 	session.PUT(version+"/shares/:target", h.shares)
 	session.DELETE(version+"/shares/:target", h.shares)

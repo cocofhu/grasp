@@ -57,6 +57,7 @@ type ShareManager interface {
 
 // SessionReader checks local ownership, direct grants and explicit references.
 type SessionReader interface {
+	ReadablePage(ctx context.Context, sessionID string, query SessionQuery) ([]Artifact, string, error)
 	CanGetArtifact(ctx context.Context, sessionID string, ref FileRef, byReference bool) error
 	DescribeFile(ctx context.Context, ref FileRef) (Artifact, error)
 	ReadableArtifacts(ctx context.Context, sessionID string) ([]Artifact, error)

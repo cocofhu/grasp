@@ -279,6 +279,15 @@
     },
     "reactArtifactStage": {
       "closeTab": "关闭",
+      "local": "本会话",
+      "shared": "分享",
+      "referenced": "引用",
+      "search": "搜索文件名或 ID",
+      "allSources": "全部来源",
+      "loadMore": "加载更多",
+      "noResults": "没有匹配的产物",
+      "pinned": "固定",
+      "retry": "加载失败，请重试",
       "newTab": "新页签",
       "novncCardMeta": "沙箱浏览器 · 可取点标注",
       "fixedIdeMeta": "沙箱 IDE",
@@ -358,7 +367,6 @@
       "implementationResult": "实现结果",
       "mergeRequest": "合并请求",
       "preflight": "环境确认",
-      "pagePreview": "网页预览",
       "artifact": "产物"
     }
   }

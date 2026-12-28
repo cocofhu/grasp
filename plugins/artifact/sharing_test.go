@@ -398,7 +398,8 @@ func TestArtifactShareTools(t *testing.T) {
 	if _, failed := handlers["get_artifact"](t.Context(), restricted); !failed {
 		t.Fatal("restricted scope read a share")
 	}
-	if body, failed := handlers["list_artifacts"](t.Context(), restricted); failed || body != "[]" {
+	restricted.Arguments = nil
+	if body, failed := handlers["list_artifacts"](t.Context(), restricted); failed || body != `{"items":[]}` {
 		t.Fatalf("restricted listing: %q", body)
 	}
 	call("get_artifact", "B", map[string]any{"name": "page.html"}, true)
@@ -413,7 +414,7 @@ func TestArtifactShareTools(t *testing.T) {
 	grant["revoke"] = true
 	call("share_artifact", "A", grant, false)
 	call("get_artifact", "B", access, true)
-	if body := call("list_artifacts", "B", nil, false); body != "[]" {
+	if body := call("list_artifacts", "B", nil, false); body != `{"items":[]}` {
 		t.Fatal(body)
 	}
 	if err := s.db.Model(&artifactschema.ArtifactVersion{}).Where("artifact_id = ? AND revision = ?", s.ref.ID, 2).Update("creator_chat_id", "another-chat").Error; err != nil {

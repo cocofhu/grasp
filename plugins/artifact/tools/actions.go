@@ -3,31 +3,73 @@ package tools
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"strconv"
 	"strings"
 
 	"github.com/cocofhu/grasp/kernel/i18n"
 	toolapi "github.com/cocofhu/grasp/plugins/agent/api/tool"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/attachments"
 	toolregistry "github.com/cocofhu/grasp/plugins/mcp/api"
 )
 
+func listQuery(c toolapi.Invocation) (attachments.SessionQuery, bool) {
+	q := attachments.SessionQuery{Restricted: c.Restricted}
+	for key, raw := range c.Arguments {
+		value, ok := raw.(string)
+		switch key {
+		case "cursor":
+			q.Cursor = value
+		case "q":
+			q.Q = value
+		case "source":
+			q.Source = attachments.ArtifactSourceFilter(value)
+		case "limit":
+			switch n := raw.(type) {
+			case int:
+				q.Limit = n
+			case json.Number:
+				limit, err := strconv.Atoi(n.String())
+				if err != nil {
+					return q, false
+				}
+				q.Limit = limit
+			}
+			ok = q.Limit > 0
+		default:
+			return q, false
+		}
+		if !ok {
+			return q, false
+		}
+	}
+	return q, true
+}
+
 func (a Inputs) listArtifacts(ctx context.Context, c toolapi.Invocation) (string, bool) {
-	if a.Store == nil {
+	const invalid = "list_artifacts requires optional q, source, cursor and a limit from 1 to 100"
+	if a.Store == nil || c.SessionID == "" {
 		return "list_artifacts failed: " + toolregistry.ErrArtifactNotFound.Error(), true
 	}
-	items, err := a.Store.List(ctx, c.SessionID)
+	query, ok := listQuery(c)
+	if !ok {
+		return invalid, true
+	}
+	rows, next, err := a.Store.ReadablePage(ctx, c.SessionID, query)
+	if errors.Is(err, attachments.ErrInvalidQuery) {
+		return invalid, true
+	}
 	if err != nil {
 		return "list_artifacts failed: artifact storage unavailable", true
 	}
-	// A reference permits an exact read through the user's attachment.
-	// Only a direct share adds a foreign file to the tool's catalog.
-	visible := items[:0:0]
-	for _, item := range items {
-		local := !item.Shared && !item.Referenced
-		if local || item.Shared && !c.Restricted {
-			visible = append(visible, item)
-		}
+	items := make([]attachments.Info, len(rows))
+	for i, row := range rows {
+		items[i] = row.Info()
 	}
-	data, err := json.Marshal(visible)
+	data, err := json.Marshal(struct {
+		Items []attachments.Info `json:"items"`
+		Next  string             `json:"nextCursor,omitempty"`
+	}{items, next})
 	if err != nil {
 		return "list_artifacts failed: " + i18n.Message(i18n.EN, err), true
 	}

@@ -127,6 +127,7 @@
   },
   "session_metadata": [
     {
+      "local": true,
       "createdAt": "2026-01-02T03:04:05Z",
       "id": "contract-report",
       "kind": "pdf",

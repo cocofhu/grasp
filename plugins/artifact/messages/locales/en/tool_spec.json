@@ -1,5 +1,5 @@
 {
-  "list_artifacts": "List the latest local artifacts and the exact read-only versions directly shared with this conversation. A message reference alone does not add a file to this list.",
+  "list_artifacts": "List readable versions in this chat. Search names or IDs with q, filter by source (local heads, shared or referenced), and pass nextCursor as cursor with the same filters for more items. Use get_artifact(ref) for a reference alone. Only local or directly shared versions allow get_artifact(artifact_id, revision).",
   "get_artifact": "Get a verified local file path for a fixed revision. Pass artifact_id and revision together, or just ref for an attached artifact.",
   "get_artifact_ref": "Artifact reference ID attached to this chat. Requires read_reference.",
   "get_artifact_revision": "Exact positive revision number.",

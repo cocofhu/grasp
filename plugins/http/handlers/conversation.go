@@ -146,7 +146,7 @@ func (h *Handlers) GetConversationResources(c *gin.Context) {
 	}
 	artifacts := []attachments.Artifact{}
 	if h.SessionArtifacts != nil {
-		artifacts, err = h.SessionArtifacts.BySession(c.Request.Context(), sessionID)
+		artifacts, err = h.SessionArtifacts.ReadableArtifacts(c.Request.Context(), sessionID)
 		if err != nil {
 			writeError(c, apperr.Wrap(err, http.StatusServiceUnavailable, apperr.APIServiceUnavailable, "failed to load artifacts", nil))
 			return
@@ -156,6 +156,7 @@ func (h *Handlers) GetConversationResources(c *gin.Context) {
 	if sb.Running && sb.SessionID == sessionID {
 		preview = h.activePreview(sessionID)
 	}
+	c.Header("Cache-Control", "no-store")
 	c.JSON(http.StatusOK, gin.H{"sessionId": sessionID, "artifacts": artifacts, "previewArtifact": sb.PreviewArtifact, "preview": preview})
 }
 

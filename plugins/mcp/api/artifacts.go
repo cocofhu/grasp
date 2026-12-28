@@ -13,7 +13,7 @@ type ArtifactRef = attachments.FileRef
 type ArtifactStore interface {
 	attachments.ToolActions
 	CanGetArtifact(ctx context.Context, sessionID string, ref ArtifactRef, byReference bool) error
-	List(context.Context, string) ([]attachments.Info, error)
+	ReadablePage(ctx context.Context, sessionID string, query attachments.SessionQuery) ([]attachments.Artifact, string, error)
 	DescribeFile(context.Context, ArtifactRef) (attachments.Artifact, error)
 	attachments.Files
 	ArtifactSession(context.Context, string) (string, bool, error)

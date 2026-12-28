@@ -36,7 +36,7 @@ The MCP namespace is the session ID. The catalog and reference picker join the s
 
 An artifact retains its ID across revisions. A preview pin selects an ID in the active chat and optionally a fixed revision. It creates no delivery and leaves the app registration unchanged. Saving a file locks its owning conversation before reading and updating the named record. The delivery transaction inserts a revision receipt and appends it to the originating reply together. A duplicate delivery returns the existing receipt.
 
-Direct shares are keyed by tenant, recipient, artifact ID and positive revision. The source and recipient must belong to the same user and project. The creator Chat is retained when a revision is archived. Incoming shares do not confer ownership. A user reference is independently authorized by its publication in the current conversation context. Session reads resolve the union on each request.
+Direct shares are keyed by tenant, recipient, artifact ID and positive revision. The source and recipient must belong to the same user and project. The creator Chat is retained when a revision is archived. Incoming shares do not confer ownership. A user reference is independently authorized by its publication in the current conversation context. Session reads resolve the union on each request. The grid and `list_artifacts` merge origins by ID and revision before filtering and keyset pagination. A reference alone supports retrieval by its original handle. It does not confer a direct tool grant or access to the producer's other revisions.
 
 ## In-process state
 

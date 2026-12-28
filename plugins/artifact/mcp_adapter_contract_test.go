@@ -39,7 +39,7 @@ func TestArtifactMCPStoreListingContract(t *testing.T) {
 	if err != nil || !found {
 		t.Fatal("missing notes", err)
 	}
-	assertListing(fmt.Sprintf(`[{"id":%q,"revision":2,"name":"notes.json","size":7}]`, record.ID))
+	assertListing(fmt.Sprintf(`[{"local":true,"id":%q,"revision":2,"name":"notes.json","size":7,"sessionId":"boundary-session","kind":"json"}]`, record.ID))
 	for _, name := range []string{"foreign.json"} {
 		if _, found, err := store.LookupContent(t.Context(), sessionID, name); err != nil || found {
 			t.Fatalf("Get returned %q outside the visible listing", name)

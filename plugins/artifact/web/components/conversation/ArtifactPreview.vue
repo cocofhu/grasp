@@ -167,7 +167,7 @@ const htmlCanvasOverlay = computed(
       data-review-annotate-stage
       :class="activeIsHtml ? 'flex min-h-0 flex-col' : 'scroll-area overflow-y-auto p-4'"
     >
-      <component v-if="isMediaFile && mediaFile" :is="previewComponent" :file="mediaFile" />
+      <component v-if="isMediaFile && mediaFile" :is="previewComponent" :file="mediaFile" :read-session="readSession" />
       <template v-else-if="displayArtifact && isImageBranch">
         <div v-if="loadErr" class="flex h-full items-center justify-center text-center text-[12px] text-err" role="alert">
           {{ t('pages.artifactPreview.loadFailed') }}
@@ -399,7 +399,7 @@ const htmlCanvasOverlay = computed(
         {{ t('pages.artifactPreview.contentEmpty') }}
       </div>
     </div>
-    <component v-else-if="isMediaFile && mediaFile" :is="previewComponent" :file="mediaFile" />
+    <component v-else-if="isMediaFile && mediaFile" :is="previewComponent" :file="mediaFile" :read-session="readSession" />
     <div
       v-else-if="displayArtifact && previewBranch.kind === 'image'"
       class="flex min-h-[280px] items-center justify-center"

@@ -134,10 +134,19 @@ export interface components {
             createdAt: string;
             id: string;
             kind: string;
+            /** @description Latest version owned by this conversation */
+            local?: boolean;
             name: string;
+            /** @description Original attached reference handle */
+            ref?: string;
+            /** @description User-attached version */
+            referenced?: boolean;
+            revision?: number;
             sessionId: string;
             /** @description Title of the owning session, omitted when empty */
             sessionTitle?: string;
+            /** @description Direct grant for this version */
+            shared?: boolean;
             sizeBytes: number;
         };
         ArtifactMetadata: {
@@ -145,8 +154,12 @@ export interface components {
             createdAt: string;
             id: string;
             kind: string;
+            /** @description Latest file created in this conversation */
+            local?: boolean;
             mimeType?: string;
             name: string;
+            /** @description Original attached reference handle */
+            ref?: string;
             /** @description Explicit user reference to this revision */
             referenced?: boolean;
             revision: number;

@@ -173,7 +173,7 @@ export interface paths {
             };
             cookie?: never;
         };
-        /** List metadata for artifacts in a session */
+        /** List exact versions readable by this conversation */
         get: operations["listSessionArtifacts"];
         put?: never;
         post?: never;
@@ -202,6 +202,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/conversations/{id}/artifacts/{artifactId}/versions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ArtifactID"];
+                artifactId: string;
+            };
+            cookie?: never;
+        };
+        /** List archived versions of a file owned by this conversation */
+        get: operations["listLocalArtifactVersions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/conversations/{id}/artifacts/{artifactId}/versions/{rev}/download": {
         parameters: {
             query?: never;
@@ -219,7 +239,8 @@ export interface paths {
         post?: never;
         delete?: never;
         options?: never;
-        head?: never;
+        /** Inspect a readable revision without transferring its body */
+        head: operations["headSessionArtifact"];
         patch?: never;
         trace?: never;
     };
@@ -752,7 +773,13 @@ export interface operations {
     };
     listSessionArtifacts: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Case-insensitive name or ID substring */
+                q?: string;
+                source?: "local" | "shared" | "referenced";
+                cursor?: string;
+                limit?: number;
+            };
             header?: never;
             path: {
                 id: components["parameters"]["ArtifactID"];
@@ -761,13 +788,24 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Metadata in creation order. A session with no matching artifacts returns an empty collection. */
+            /** @description Readable metadata ordered by ID and revision. Use the returned cursor with the same filters for the next page. */
             200: {
                 headers: {
+                    /** @description Omitted on the last page */
+                    "X-Next-Cursor"?: string;
                     [name: string]: unknown;
                 };
                 content: {
                     "application/json": components["schemas"]["ArtifactMetadata"][];
+                };
+            };
+            /** @description Invalid cursor, source or limit */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
                 };
             };
             401: components["responses"]["ArtifactUnauthorized"];
@@ -883,6 +921,39 @@ export interface operations {
             };
         };
     };
+    listLocalArtifactVersions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ArtifactID"];
+                artifactId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Archived metadata in ascending revision order */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactVersion"][];
+                };
+            };
+            401: components["responses"]["ArtifactUnauthorized"];
+            403: components["responses"]["ArtifactCrossOrigin"];
+            404: components["responses"]["ArtifactRecordNotFound"];
+            /** @description Artifact storage unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     downloadSessionArtifact: {
         parameters: {
             query?: never;
@@ -903,6 +974,65 @@ export interface operations {
             403: components["responses"]["ArtifactCrossOrigin"];
             404: components["responses"]["ArtifactFileNotFound"];
             416: components["responses"]["ArtifactInvalidRange"];
+            /** @description Artifact storage unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    headSessionArtifact: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ArtifactID"];
+                artifactId: string;
+                rev: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["ArtifactHead"];
+            206: components["responses"]["ArtifactHeadRange"];
+            /** @description Invalid revision */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Missing or invalid login session */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Cross-origin request rejected */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Missing or unreadable revision */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid byte range */
+            416: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
             /** @description Artifact storage unavailable */
             503: {
                 headers: {

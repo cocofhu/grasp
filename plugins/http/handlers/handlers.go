@@ -31,7 +31,7 @@ type ProjectRoutes interface {
 
 // SessionArtifacts lists metadata for the shared conversation resources view.
 type SessionArtifacts interface {
-	BySession(context.Context, string) ([]attachments.Artifact, error)
+	ReadableArtifacts(context.Context, string) ([]attachments.Artifact, error)
 }
 
 // AgentCatalog supplies embedded model lookup and installation archive exchange.

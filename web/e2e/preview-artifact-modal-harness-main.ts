@@ -19,7 +19,7 @@ const GRASP = location.origin
 initLocale()
 setTheme('dark')
 installIdleScrollbar()
-resetStageOpenStateForTests()
+if (mode !== 'catalog') resetStageOpenStateForTests()
 
 const research: Artifact = {
   id: 'a1',
@@ -46,14 +46,17 @@ const plan: Artifact = {
   content: JSON.stringify({ title: '计划', goals: ['底部 Artifact'] }, null, 2),
 }
 
-;(api as { artifactContent: (id: string) => Promise<Artifact> }).artifactContent = async (id: string) => {
-  const hit = [research, plan].find((a) => a.id === id)
-  if (!hit) throw new Error('missing ' + id)
-  return { ...hit }
+if (mode !== 'catalog') {
+  api.artifactContent = async (id: string) => {
+    const hit = [research, plan].find(a => a.id === id)
+    if (!hit) throw new Error('missing ' + id)
+    return { ...hit }
+  }
+  api.artifactVersions = async () => []
 }
-;(api as { artifactVersions: () => Promise<unknown[]> }).artifactVersions = async () => []
 
 async function mountStage() {
+  const resources = mode === 'catalog' ? await api.getConversationResources('current') : undefined
   const App = defineComponent({
     name: 'PreviewArtifactStageHarness',
     setup() {
@@ -69,10 +72,13 @@ async function mountStage() {
             h('div', { class: 'shrink-0 border-b border-line bg-surface px-3 py-2 text-sm font-medium' }, '产物'),
             h(ReactArtifactStage, {
               class: 'min-h-0 flex-1',
-              artifacts: artifacts.value,
-              sessionId: 'session-1',
-              hideAppPreview: true,
-              remoteKind: 'app',
+              artifacts: resources?.artifacts ?? artifacts.value,
+              sessionId: resources?.sessionId ?? 'session-1',
+              previewArtifact: resources?.previewArtifact,
+              registeredPreview: resources?.preview,
+              inlineContent: false,
+              hideAppPreview: !resources,
+              remoteKind: 'off',
               annotatable: false,
             }),
           ],

@@ -1209,7 +1209,7 @@ describe('ReactArtifactStage', () => {
     expect(wrapper.get('[data-testid="react-artifact-card-clarified_requirement.json"]').text()).toContain(
       '需求澄清',
     )
-    expect(wrapper.get('[data-testid="react-artifact-card-page.html"]').text()).toContain('网页预览')
+    expect(wrapper.get('[data-testid="react-artifact-card-page.html"]').get('.artifact-card-title').text()).toBe('page.html')
     await wrapper.get('[data-testid="react-artifact-card-research.json"]').trigger('click')
     await flushPromises()
     expect(wrapper.get('[data-testid="react-artifact-tab-research.json"]').text()).toContain('调研')
@@ -1326,8 +1326,8 @@ describe('ReactArtifactStage', () => {
     sessionStorage.setItem(
       'grasp.reactStageOpen:run-gone',
       JSON.stringify({
-        openIds: ['p', 'gone', 'r'],
-        activeTab: 'preview:gone',
+        openIds: ['p:1', 'gone:1', 'r:1'],
+        activeTab: 'preview:gone:1',
         novncOpen: false,
       }),
     )

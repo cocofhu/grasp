@@ -1,6 +1,7 @@
 package attachments
 
 import (
+	"errors"
 	"io"
 	"time"
 )
@@ -12,8 +13,10 @@ type Filter struct {
 	Q         string
 }
 
-// Artifact describes the live revision of a stored artifact.
+// Artifact describes a readable revision of a stored artifact.
 type Artifact struct {
+	Local      bool   `json:"local,omitempty"`
+	Ref        string `json:"ref,omitempty"`
 	Shared     bool   `json:"shared,omitempty"`
 	Referenced bool   `json:"referenced,omitempty"`
 	ID         string `json:"id"`
@@ -81,13 +84,45 @@ type File struct {
 	SHA256   string
 }
 
+var ErrInvalidQuery = errors.New("invalid artifact list query")
+
+// SessionQuery selects a page after the caller's access has been checked.
+type SessionQuery struct {
+	Q, Cursor  string
+	Source     ArtifactSourceFilter
+	Limit      int
+	Restricted bool
+}
+
+// ArtifactSourceFilter selects one of the independent origins of a version.
+//
+//grasp:enum
+type ArtifactSourceFilter string
+
+const (
+	SourceAll        ArtifactSourceFilter = ""
+	SourceLocal      ArtifactSourceFilter = "local"
+	SourceShared     ArtifactSourceFilter = "shared"
+	SourceReferenced ArtifactSourceFilter = "referenced"
+)
+
 // Info is a per-session artifact listing entry.
 type Info struct {
+	Local      bool   `json:"local,omitempty"`
+	Ref        string `json:"ref,omitempty"`
 	Shared     bool   `json:"shared,omitempty"`
 	Referenced bool   `json:"referenced,omitempty"`
 	ID         string `json:"id"`
 	Revision   int    `json:"revision"`
 	Name       string `json:"name"`
 	Size       int    `json:"size"`
+	SessionID  string `json:"sessionId,omitempty"`
+	Kind       string `json:"kind,omitempty"`
 	Note       string `json:"note,omitempty"`
+}
+
+// Info projects the catalog fields used by list_artifacts without including file data.
+func (a Artifact) Info() Info {
+	return Info{ID: a.ID, Revision: a.Revision, Name: a.Name, Kind: a.Kind, SessionID: a.SessionID, Size: a.SizeBytes,
+		Local: a.Local, Shared: a.Shared, Referenced: a.Referenced, Ref: a.Ref}
 }

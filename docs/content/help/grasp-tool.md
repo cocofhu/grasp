@@ -41,11 +41,13 @@ Agent 可以在发送消息之前列出工具。只有当前对话中已获授�
 | --- | --- |
 | `register_artifact(path, operation_id, name?)` | 登记本地文件，返回 `artifactId`、`revision`、`sizeBytes` 和 `sha256`，不发送消息。 |
 | `get_artifact(artifact_id, revision)` 或 `get_artifact(ref)` | 获取指定版本，返回本地绝对路径 `path`、`artifactId`、`revision`、`name`、`sizeBytes` 和 `sha256`。 |
-| `list_artifacts()` | 列出当前会话中有权查看的产物。 |
+| `list_artifacts(q?, source?, limit?, cursor?)` | 按文件名或 ID 搜索。来源可选本会话最新版本 `local`、主动分享 `shared` 或已明确引用 `referenced`。 |
 | `send_file(path, name?, caption?)` | 将沙箱工作区的文件作为附件发送到当前对话。 |
 | `send_artifact(artifact_id, revision?, caption?)` | 固定版本发送已有产物，省略版本时取当前版本。 |
 
-从 `list_artifacts` 取得 ID 和正整数版本号，或单独传入当前会话已附加的产物引用 `ref`。引用需要同时授予 `read_reference`，始终指向附加时选定的版本。源文件更新后仍可获取原版本。
+右侧网格和 `list_artifacts` 按 ID 和版本号区分同名文件。同一版本可以有多个来源。工具每页默认返回 24 项，可用 `limit` 选择 1 至 100 项。读取 `items` 后，保持筛选条件，将返回的 `nextCursor` 作为下一次的 `cursor`，直到没有后续游标。
+
+本会话或主动分享的产物可用 ID 和正整数版本号获取。仅有引用时，单独传入列表中的原始 `ref`。引用需要同时授予 `read_reference`，始终指向附加时选定的版本。源文件更新后仍可获取原版本。
 
 每次获取前，平台都会核对当前会话对该版本的权限。Runner 可在同一沙箱复用已校验的副本。权限撤回后，工具不再凭该授权返回路径，已复制的文件可能仍在本地。要编辑文件，请先将副本复制到工作区。
 
