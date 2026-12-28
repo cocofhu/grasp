@@ -15,7 +15,7 @@ Select a project at the bottom of the sidebar and choose **New request**. Sendin
 
 Select a task name to start a chat in that task. Use the arrow to expand or collapse its chats. Each chat can use a different model. Chats share the task’s default workspace unless you choose [Isolated workspace](/en/guide/workspaces/) before sending the first message.
 
-An authorized agent can use [`agent_handoff`](/en/help/grasp-tool/#handoff) to start a new chat immediately. Only the explicit task goes to the recipient. History and attachments stay in the original chat. Choose **Open conversation** in the notification or select the recipient’s chat from **Sandbox info** in the original chat. There you can follow progress, stop the task or continue the conversation. Closing the original chat leaves the recipient running.
+An authorized agent can use [`agent_handoff`](/en/help/grasp-tool/#handoff) to queue a task in another eligible chat or start a new chat by agent name. The sender can explicitly share selected artifact versions. History and attachments stay in the original chat. Choose **Open conversation** in the notification or select the recipient’s chat from **Sandbox info** in the original chat. There you can follow progress, stop the task or continue the conversation. Closing the original chat leaves the recipient running.
 
 After a disconnect the client checks the receipt by conversation and request ID. An accepted request executes once. When its status is unknown, keep the draft until delivery can be verified.
 

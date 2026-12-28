@@ -6,16 +6,26 @@ import (
 	"errors"
 
 	turnqueue "github.com/cocofhu/grasp/plugins/conversation/queue"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/attachments"
 )
 
 // AdmissionBinding is checked again under the workspace and session locks
 // before committing a new turn. It is never restored as part of a worker.
 type AdmissionBinding struct {
+	Handoff     *HandoffAdmission `json:",omitempty"`
 	Attachments map[string]bool
 	TurnID      string
 	ChatID      string
 	Version     uint64
 	SandboxID   uint
+}
+
+// HandoffAdmission accompanies the proposed append only. Neither the
+// receiving worker nor its transcript inherits the source's authorization.
+type HandoffAdmission struct {
+	Origin    turnqueue.PlatformTarget
+	Artifacts []attachments.FileRef
+	Route     string
 }
 
 type forwardedInput struct {
@@ -32,6 +42,11 @@ func (h QueueHooks) decodeAdmission(data []byte) (*Turn, turnqueue.Admit[*Turn],
 	q := input.Turn
 	if h.CheckAdmission == nil || q == nil || q.ID == "" || q.Claim == "" || q.ResumingTurn() || q.SteerTargetID != "" {
 		return nil, nil, turnqueue.ErrQueueReplaced
+	}
+	if hnd := input.Binding.Handoff; hnd != nil {
+		if h.CheckForwardedHandoff == nil || h.CheckForwardedHandoff(hnd) != nil {
+			return nil, nil, turnqueue.ErrPlatformAccess
+		}
 	}
 	q.InlineSteer = input.InlineSteer
 	q.CheckAdmission = func(ctx context.Context) error { return h.CheckAdmission(ctx, input.Binding, q) }

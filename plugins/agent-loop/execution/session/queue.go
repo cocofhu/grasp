@@ -117,6 +117,7 @@ func (s *Service) beforeCancel(id string, q *conversationTurn) error {
 func (s *Service) newChat(id string) *conversationChat {
 	c := &conversationChat{svc: s, id: id}
 	hooks := conversationops.QueueHooks{
+		CheckForwardedHandoff: func(h *conversationops.HandoffAdmission) error { return s.checkForwardedHandoff(id, h) },
 		CheckAdmission: func(ctx context.Context, binding conversationops.AdmissionBinding, q *conversationTurn) error {
 			return s.saveAdmission(ctx, id, binding, q)
 		},
@@ -199,7 +200,7 @@ func (s *Service) admitTurn(id, user string, input conversationopsapi.TurnInput)
 		return ack, true, nil
 	}
 	defer release()
-	waiting, err := s.sendConversationTurn(row, turn, input.References)
+	waiting, err := s.sendConversationTurn(row, turn, input.References, nil)
 	if err != nil {
 		return ack, false, err
 	}
@@ -237,7 +238,11 @@ func (s *Service) checkAdmission(ctx context.Context, id string, b conversationo
 // Local and forwarded submissions run this guard in the FIFO transaction.
 // The owner resolves context and reference anchors only when the turn starts.
 func (s *Service) saveAdmission(ctx context.Context, id string, b conversationops.AdmissionBinding, q *conversationTurn) error {
-	if err := s.checkAdmission(ctx, id, b); err != nil {
+	if b.Handoff != nil {
+		if err := s.commitHandoff(ctx, id, b, q); err != nil {
+			return err
+		}
+	} else if err := s.checkAdmission(ctx, id, b); err != nil {
 		return err
 	}
 	return s.SaveQueuedUser(ctx, id, userInput(q))
@@ -250,10 +255,10 @@ func userInput(q *conversationTurn) conversationturn.UserTurn {
 	}
 }
 
-func (s *Service) sendConversationTurn(row *conversationapi.Session, turn *conversationTurn, inputs []chatref.ReferenceInput) (int, error) {
+func (s *Service) sendConversationTurn(row *conversationapi.Session, turn *conversationTurn, inputs []chatref.ReferenceInput, handoff *conversationops.HandoffAdmission) (int, error) {
 	// ReloadSession mutates row. Preserve the worker the sender addressed.
 	id := row.ID
-	b := conversationops.AdmissionBinding{ChatID: row.ChatID, Version: row.ChatVersion, SandboxID: row.SandboxID}
+	b := conversationops.AdmissionBinding{Handoff: handoff, ChatID: row.ChatID, Version: row.ChatVersion, SandboxID: row.SandboxID}
 	turn.Admission = &b
 	turn.CheckAdmission = func(ctx context.Context) error { return s.saveAdmission(ctx, id, b, turn) }
 	submitter := conversationops.Submitter{

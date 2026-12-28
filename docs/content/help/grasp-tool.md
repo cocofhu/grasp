@@ -25,15 +25,28 @@ Agent 可以在发送消息之前列出工具。只有当前对话中已获授�
 | --- | --- |
 | `workspace_create(name, branch?, repos?, requestId?)` | 在当前项目创建任务及其默认工作区，返回 `taskId`、`spaceId` 和 `ready`。不启动会话。 |
 | `list_handoff_targets(query?, after?, limit?)` | 查找本人在当前项目中可交接的其他会话。只返回 `sessionId`、`title` 和 `available`，不发送任务。 |
-| `agent_handoff(agentName, prompt, workspaceMode?, requestId?)` | 为指定助手开启会话，第一条消息只包含明确给出的任务说明，最多 2,048 个字符。 |
+| `agent_handoff` | 用 `prompt` 传入最多 2,048 个字符的任务。用 `targetSessionId` 指定已有会话，或用 `agentName` 新建会话，二者必选其一。 |
 
 查找仅限当前业务域内的普通对话轮次，嵌入预览不能使用。`targets` 中每个会话只出现一次，同名时按 `sessionId` 选择。当前会话、未运行的会话、已移除的工作区和无法使用的助手或模型均不列出。`query` 按标题或 ID 做不区分大小写的字面匹配。按会话 ID 排序，默认返回 20 项，`limit` 可设为 1 至 50。下一页沿用搜索条件，把 `nextAfter` 传给 `after`，没有 `nextAfter` 时已到末页。
 
-默认 `inherit` 模式沿用发起会话当前使用的工作区。选择 `isolated` 时，复制当前工作文件，在同一任务下新建独立工作区，需要 `agent_handoff` 和 `workspace_create` 两项权限。交接不能指定已有目标工作区的编号。
+例如，向查到的会话投递一次审阅任务，可使用下面的参数。将示例 ID 换成实际会话和产物的 ID。
+
+```json
+{
+  "targetSessionId": "conversation-example",
+  "prompt": "请审阅第 2 版报告。",
+  "requestId": "review-report-2",
+  "artifacts": [{ "artifactId": "report", "revision": 2 }]
+}
+```
+
+- 服务端在提交时重新核对身份、项目和目标状态。已有会话沿用自己的工作区、模型和凭据，按入队顺序执行。待核对时无法交接，请先处理待核对操作。
+- `artifacts` 可省略。传入时需要 `share_artifact` 权限，只能列出发起会话创建的 1 至 16 个不同版本。授权仅限指定会话，不随版本更新。入队失败时原有分享不受影响。
+- 仅新建会话接受 `workspaceMode`。默认 `inherit` 沿用发起会话当前的工作区。`isolated` 复制当前工作文件，在同一任务下新建独立工作区，还需要 `workspace_create` 权限。
 
 省略 `repos` 时沿用当前工作区已就绪的仓库，传入 `[]` 可创建空目录。也可逐仓指定 `repositoryId`，按需填写 `baseRef`、`branch`、`required`（默认为 `true`）。如果 `ready` 为假，任务尚未启动，请先[处理失败的仓库](/guide/workspaces/#retry)再重试。重试时沿用原 `requestId` 和参数。创建工作区的请求即使尚未就绪，也不能用同一编号更换任务说明或改到其他工作区。省略编号时，同一会话中对同一工具使用完全相同的参数会被视为重试。如需再次执行相同任务，请使用新的编号。
 
-交接消息入队后返回 `taskId`、`workspaceKind`、`spaceId`、`ready: true` 和 `targetSessionId`。接收方的会话历史、附件和权限独立。发起方继续执行，不等待或自动接收结果。打开通知可查看进度。
+交接回执包含 `handoffId` 和 `status`。工作区尚未就绪时为 `preparing`。入队后为 `queued`，同时返回 `taskId`、`workspaceKind`、`spaceId`、`ready: true` 和 `targetSessionId`。回执丢失时用原参数和请求号重试，不会重复投递或恢复已撤回的分享。聊天记录和附件不会自动转发。发起方无需等待结果，打开目标会话即可查看进度。
 
 ## 产物与文件交付 {#artifacts}
 

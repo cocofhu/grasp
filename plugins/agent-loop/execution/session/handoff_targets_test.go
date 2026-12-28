@@ -118,7 +118,7 @@ func TestHandoffTargetsPlatformPostgres(t *testing.T) {
 	s, _, fg, _, _ := openConversationFixture(t, db, port, 4, nil)
 	fg.RuntimeBinding = "launch"
 	_, source := readySourceOn(t, s)
-	setGrants(t, s, grantsapi.ToolListHandoffTargets, grantsapi.ToolAgentHandoff)
+	setGrants(t, s, grantsapi.ToolListHandoffTargets, grantsapi.ToolAgentHandoff, "get_history")
 	open := func(user, project, title string) string {
 		t.Helper()
 		if project == "" {
@@ -187,7 +187,7 @@ func TestHandoffTargetsPlatformPostgres(t *testing.T) {
 
 	// Even after the owner restores the grant, a new drawer turn cannot
 	// list or call discovery using the same session and agent.
-	setGrants(t, s, grantsapi.ToolListHandoffTargets, grantsapi.ToolAgentHandoff)
+	setGrants(t, s, grantsapi.ToolListHandoffTargets, grantsapi.ToolAgentHandoff, "get_history")
 	token, end = targetGrant(t, s, access, source.ID, true)
 	defer end()
 	if strings.Contains(request(source.ID, list, 200), grantsapi.ToolListHandoffTargets) || !strings.Contains(request(source.ID, call, 200), `"isError":true`) {
@@ -199,9 +199,10 @@ func targetGrant(t *testing.T, s *Service, access *turnqueue.PlatformAccess, id 
 	t.Helper()
 	turn := turnqueue.PlatformTurn{SessionID: id, TurnID: uuid.NewString(), WorkerGeneration: "worker", Claim: uuid.NewString()}
 	q := conversationTurn{ID: turn.TurnID, Claim: turn.Claim, WorkerGeneration: turn.WorkerGeneration, Embedded: embedded}
-	configured := &grantsapi.AgentCapabilities{Tools: []string{grantsapi.ToolListHandoffTargets, grantsapi.ToolAgentHandoff}}
+	configured := &grantsapi.AgentCapabilities{Tools: []string{grantsapi.ToolListHandoffTargets, grantsapi.ToolAgentHandoff, "get_history"}}
 	caps := dispatchCapabilities(&q, configured)
-	if q.HandoffDiscovery == embedded || !configured.HasTool(grantsapi.ToolListHandoffTargets) || !caps.HasTool(grantsapi.ToolAgentHandoff) {
+	if q.HandoffDiscovery == embedded || !configured.HasTool(grantsapi.ToolListHandoffTargets) || !configured.HasTool(grantsapi.ToolAgentHandoff) ||
+		caps.HasTool(grantsapi.ToolAgentHandoff) == embedded || !caps.HasTool("get_history") {
 		t.Fatal("dispatch scope and persisted grant disagree")
 	}
 	payload, err := json.Marshal(q.Dispatched())

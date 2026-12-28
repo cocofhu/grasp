@@ -88,6 +88,7 @@ func (p *Project) Open(workspaces Workspaces, residents Residents) (*sessionapp.
 	workspaces.SetWorkspaceSessions(service)
 	service.SetProjects(workspaces, residents)
 	if provider := p.bindings.Artifacts; provider != nil {
+		service.SetHandoffSharing(provider.ShareHandoff)
 		service.SetDeliveries(provider.Reads)
 		p.manager = manager
 	}
