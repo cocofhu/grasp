@@ -89,14 +89,15 @@ describe('AppSidebar', () => {
     ['/dashboard', '/dashboard'],
     ['/conversations/abc', ''],
     ['/stats', '/stats'],
+    ['/project', '/project'],
   ])('labels the app rail and marks the current section for %s', (path, activeHref) => {
     routeState.path = path
     const wrapper = mountSidebar()
     const rail = wrapper.get('[data-testid="sidebar-app-rail"]')
     expect(rail.attributes('aria-label')).toBe('工作区导航')
     const links = rail.findAll('a.sidebar-app-rail__item')
-    expect(links.map((link) => link.attributes('href'))).toEqual(['/dashboard', '/stats', '/settings'])
-    expect(links.map((link) => link.attributes('aria-label'))).toEqual(['首页', '用量统计', '设置'])
+    expect(links.map((link) => link.attributes('href'))).toEqual(['/dashboard', '/stats', '/project', '/settings'])
+    expect(links.map((link) => link.attributes('aria-label'))).toEqual(['首页', '用量统计', '项目', '设置'])
     expect(links.every((link) => link.attributes('title') === link.attributes('aria-label'))).toBe(true)
     expect(links.filter((link) => link.attributes('aria-current') === 'page').map((link) => link.attributes('href'))).toEqual(activeHref ? [activeHref] : [])
     expect(links.filter((link) => link.classes().includes('is-active')).map((link) => link.attributes('href'))).toEqual(activeHref ? [activeHref] : [])
@@ -121,8 +122,8 @@ describe('AppSidebar', () => {
       },
     })
     const links = wrapper.get('[data-testid="sidebar-app-rail"]').findAll('a.sidebar-app-rail__item')
-    expect(links.map((link) => link.attributes('href'))).toEqual(['/dashboard', '/stats', '/settings'])
-    expect(links.map((link) => link.attributes('aria-label'))).toEqual(['Home', 'Usage', 'Settings'])
+    expect(links.map((link) => link.attributes('href'))).toEqual(['/dashboard', '/stats', '/project', '/settings'])
+    expect(links.map((link) => link.attributes('aria-label'))).toEqual(['Home', 'Usage', 'Projects', 'Settings'])
     wrapper.unmount()
   })
 
@@ -137,7 +138,7 @@ describe('AppSidebar', () => {
     expect(wrapper.get('[data-testid="sidebar-settings-title"]').text()).toBe('设置')
     expect(wrapper.find('[data-testid="sidebar-brand-lockup"]').exists()).toBe(false)
     const rail = wrapper.get('[data-testid="sidebar-app-rail"]')
-    expect(rail.findAll('a.sidebar-app-rail__item').map((link) => link.attributes('href'))).toEqual(['/dashboard', '/stats', '/dashboard'])
+    expect(rail.findAll('a.sidebar-app-rail__item').map((link) => link.attributes('href'))).toEqual(['/dashboard', '/stats', '/project', '/dashboard'])
     const settingsToggle = rail.get('[data-testid="sidebar-settings-toggle"]')
     expect(settingsToggle.attributes('href')).toBe('/dashboard')
     expect(settingsToggle.attributes('aria-label')).toBe('返回工作区')
