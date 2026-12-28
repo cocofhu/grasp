@@ -8,6 +8,14 @@ const reply = (): AcpReply => ({ text: '', tools: [], plan: [] })
 const fold = (turn: AcpReply, ...frames: unknown[]) => frames.forEach((f) => applyAcp(f, turn, label, 'Tool'))
 
 describe('acpReply', () => {
+  it('starts a new response after an operation failure even without message IDs', () => {
+    const turn = reply()
+    fold(turn, chunk('agent_message_chunk', 'Now.'), update({ sessionUpdate: 'tool_call', toolCallId: 't' }),
+      { op: 'error', message: 'failed' }, chunk('agent_message_chunk', 'Done'))
+    expect(turn.text).toBe('Now.\n\nDone')
+    expect(partsOf(turn).map((p) => p.kind)).toEqual(['message', 'tool', 'message'])
+  })
+
   it('only consumes event envelopes for live and saved output', () => {
     const turn = reply()
     const data = { type: 'session_update', update: { sessionUpdate: 'agent_message_chunk', content: [{ text: 'A' }, { parts: [{ text: 'B' }] }] } }

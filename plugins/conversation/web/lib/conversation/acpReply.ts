@@ -116,10 +116,12 @@ function applyTool(u: any, turn: AcpReply, label: ToolLabeler, fallback: string)
 
 /** Live and saved bridge events share one envelope. */
 export function applyAcp(envelope: any, turn: AcpReply, label: ToolLabeler, toolFallback: string) {
+  if (envelope?.op === 'error') turn.messageStep = undefined
   if (envelope?.op !== 'event') return
   const ev = envelope.data
   const failure = acpFailureText(ev)
   if (failure !== null) {
+    turn.messageStep = undefined
     turn.status = 'failed'
     turn.error = appendAcpError(turn.error, failure)
     return
