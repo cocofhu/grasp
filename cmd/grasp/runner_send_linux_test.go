@@ -18,7 +18,6 @@ import (
 
 	"github.com/cocofhu/grasp/internal/plugintest"
 	opsapi "github.com/cocofhu/grasp/plugins/agent-loop/execution/api"
-	artifactschema "github.com/cocofhu/grasp/plugins/artifact/schema"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/attachments"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway/sandboxtest"
@@ -82,9 +81,11 @@ func checkRunnerDelivery(t *testing.T, root string, core *installationServices, 
 	if err := os.WriteFile(filepath.Join(dir, "report.md"), []byte("first"), 0600); err != nil {
 		t.Fatal(err)
 	}
+	// This test must compile even when the artifact plugin is removed.
+	const deliveryTable = "artifact_deliveries"
 	var rejected atomic.Bool
 	if err := db.Callback().Create().Before("gorm:create").Register("test:reject_first_delivery", func(tx *gorm.DB) {
-		if tx.Statement.Table == "artifact_deliveries" && !rejected.Swap(true) {
+		if tx.Statement.Table == deliveryTable && !rejected.Swap(true) {
 			_ = tx.AddError(errors.New("interrupted after registration"))
 		}
 	}); err != nil {
@@ -108,10 +109,10 @@ func checkRunnerDelivery(t *testing.T, root string, core *installationServices, 
 	})
 	sandboxtest.WaitFor(t, "Worker settled", func() bool { return p.sessions.ActiveCount() == 0 })
 	waitRunnerSettled(t, id)
-	for _, model := range []any{&artifactschema.ArtifactRegistration{}, &artifactschema.ArtifactDelivery{}} {
+	for _, table := range []string{"artifact_registrations", deliveryTable} {
 		var count int64
-		if err := db.Model(model).Where("session_id = ?", id).Count(&count).Error; err != nil || count != 1 {
-			t.Fatalf("%T rows: %d %v", model, count, err)
+		if err := db.Table(table).Where("session_id = ?", id).Count(&count).Error; err != nil || count != 1 {
+			t.Fatalf("%s rows: %d %v", table, count, err)
 		}
 	}
 	store := core.Http.Handlers.SessionArtifacts.(attachments.Service)
