@@ -56,10 +56,14 @@ The Runner opens code-server on a private Unix socket. Only the public
 SSH plugin needs an SSH listener on the Server. Desktop video and audio
 use separate Desktop streams. Preview probes, HTTP requests and WebSocket
 upgrades each open an Application stream to the registered port on the
-current launch. External preview URLs open in the browser. Only Session
-and CDP have fixed process-local loopback listeners. Use a dedicated Server
-network namespace. Do not share it with untrusted workloads. Applications
-can still bind their own ports inside the sandbox.
+current launch. External preview URLs open in the browser.
+
+Of these project services, only Session keeps a loopback listener in the
+Server process, on a dynamically assigned port. Keep the Server network
+namespace isolated from untrusted workloads. CDP discovery and the
+WebSocket upgrade each open a Browser stream bound to the same launch.
+The Runner connects to Chromium at `127.0.0.1:9222` inside the sandbox.
+Applications can still bind their own ports there.
 
 ## Coordinating Server and Gateway upgrades
 

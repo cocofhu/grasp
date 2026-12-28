@@ -18,10 +18,27 @@ A bootstrap ticket cannot register a Runner. The control response contains
 Server uses its pool credential for one HTTP/1.1
 `POST /api/v1/sandboxes/:id/stream` per service connection.
 Preserve `Connection: Upgrade`, `Upgrade: grasp-service`, `Grasp-Binding`,
-`Grasp-Operation`, `Grasp-Service` and `Grasp-Port` on any private proxy. The service number
-selects Session, IDE, SSH, Browser, Desktop, Activity or Application (1–7).
-Only Application takes a nonzero validated loopback port. Server assigns a fresh operation ID to
-each open. The Gateway checks the running allocation and resolves the
+`Grasp-Operation`, `Grasp-Service` and `Grasp-Port` on any private proxy.
+The [service numbers](../../link/service.go) select a fixed set of targets.
+Only Application accepts a nonzero port, which must be a validated,
+registered loopback port. All other targets require port zero.
+
+| Grasp-Service | Target | Use |
+| --- | --- | --- |
+| 1 | Session | Shared project API. The Runner rejects turn start and observe requests here. |
+| 2 | IDE | Editor sign-in, HTTP and WebSocket traffic. |
+| 3 | SSH | SSH access and internal probes without reserving an interactive terminal. |
+| 4 | Browser | Chromium CDP discovery and WebSocket connections. |
+| 5 | Desktop | Desktop display and audio streams. |
+| 6 | Activity | One byte reporting activity for suspension decisions. |
+| 7 | Application | Preview probes, HTTP and WebSocket traffic to a registered application. |
+| 8 | Turn | One WebSocket upgrade for `GET /api/turn/start` or `GET /api/turn/observe`. The query operation must match the stream operation. |
+| 9 | Terminal | Interactive shell over SSH. The Runner reserves a terminal before acknowledging the open. An open terminal prevents idle suspension. |
+
+Server assigns a fresh operation ID to ordinary opens. Turn uses the
+[stable operation ID](../../link/turn.go) derived from the committed user
+message ID, including when observing that turn after a reconnect.
+The Gateway checks the running allocation and resolves the
 pool, instance and binding in Redis. A local holder opens the stream directly.
 
 A remote open uses one authenticated
@@ -40,8 +57,8 @@ control socket is still available. A lost upgrade or subsequent application
 reply cannot prove that the service did not start. No hop retries. See
 [deployment](../../GATEWAY.md#replicated-control-plane).
 
-The holder checks ownership on an established Session at each mutating
-HTTP request header and WebSocket upgrade. After the upgrade it checks
+On established Session and Turn streams, the holder checks ownership at
+each mutating HTTP request header and WebSocket upgrade. After the upgrade it checks
 before forwarding the bytes that complete each client data message.
 Fragmentation and relay buffer sizes do not affect the number of checks.
 HTTP body chunks, read-only GET and HEAD requests, WebSocket control

@@ -75,7 +75,7 @@ chmod 600 "$grasp_deploy_dir/production.env"
 | `GRASP_MCP_LISTEN`、`GRASP_MCP_ADVERTISE` | 独立 HTTP 监听与 Runner 可达的受限源地址。跨信任边界时单独配置 HTTPS 代理。 |
 | Server → Gateway | `http://127.0.0.1:8090` |
 | Runner → Gateway | `wss://host.docker.internal:18443/runner`，端口由 `SBGW_RUNNER_PORT` 指定 |
-| Runner → Server | `http://10.20.30.10:8094`，独立的工具入口，仅按轮授权 |
+| Runner → Server | `http://10.20.30.10:8094`，按轮鉴权的独立工具入口，仅供平台 MCP、产物和授权引用使用 |
 | 沙箱 → Gateway | `http://host.docker.internal:8091/bootstrap/…`，凭短授权下载启动包 |
 | Gateway → Server | `http://127.0.0.1:8092`，读取本次启动包 |
 | sandbox → 内网/外网 | 容器 DNS、Docker 网络路由、宿主 FORWARD/NAT、防火墙和目标服务 ACL 都允许对应连接 |
@@ -88,7 +88,7 @@ chmod 600 "$grasp_deploy_dir/production.env"
 
 代理需按自身的信任边界设置真实客户端 IP 头，以便 Grasp 按客户端分别计算登录额度。修改后重新创建 Grasp 容器，使环境变量生效。
 
-由于 host 网络下 Grasp 监听宿主端口，须用宿主防火墙限制 8080 的来源为边缘代理及所需的沙箱回连网络。只开放用户 HTTPS 入口；不要为排障公开 Docker socket、gateway、CDP 或 noVNC。
+使用 host 网络时，Grasp 监听宿主端口。宿主防火墙应只允许边缘代理访问用户入口 8080，拒绝沙箱网络访问该端口。对用户只开放 HTTPS，不要为排障公开 Docker socket、Gateway、CDP 或 noVNC。
 
 ## 3. 校验、拉取与启动
 

@@ -32,7 +32,9 @@ Projects own workspaces, checkouts and setup status for each repository. Convers
 
 ## Network and connection direction {#network}
 
-Each Runner opens one outbound WSS connection to its pool Gateway. Server requests named service streams over the private control endpoint on port 8090. In a replicated pool, a Gateway can forward an open once to the recorded holder, which checks the current connection before dispatch. Docker Compose terminates WSS on Gateway port 18443. The Kubernetes example forwards the exact path `/runner` from the pool’s TLS ingress on 443 to 8093. Preserve WebSocket upgrades, authorization and identity headers.
+Each Runner opens one outbound WSS connection to its pool Gateway. Server requests named service streams over the private control endpoint on port 8090. In a replicated pool, a Gateway can forward an open once to the recorded holder, which checks the current connection before dispatch.
+
+In Docker Compose, Gateway terminates TLS on port 18443. In the Kubernetes example, the Runner registers at `wss://sandbox-gateway.grasp-system.svc:8444/runner`. The proxy in the Gateway Pod terminates TLS on port 8444 and forwards only the exact path `/runner` to `127.0.0.1:8093`, preserving the WebSocket upgrade, authorization and identity headers.
 
 Runner registration and chat Workers have independent lifetimes. The holder rechecks ownership before delivering another command on an existing session. After a reconnect, a running Worker retains the turn and its operation ID. See [Multiple gateway replicas](/en/help/gateway/#replicas).
 
