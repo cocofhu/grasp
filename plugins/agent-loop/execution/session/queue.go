@@ -180,7 +180,7 @@ func (s *Service) admitTurn(id, user string, input conversationopsapi.TurnInput)
 		return ack, false, err
 	}
 	turn := &conversationTurn{
-		ClientMessageID: input.ClientMessageID, InlineSteer: input.Steer,
+		ClientMessageID: input.ClientMessageID, InlineSteer: input.Steer, Embedded: input.Embedded,
 		Text: input.Text, Images: input.Images, Annotations: input.Annotations,
 	}
 	if input.ClientMessageID == "" {

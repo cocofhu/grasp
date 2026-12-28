@@ -139,6 +139,7 @@
           "set_preview_port": "register preview · port {detail}",
           "call": "call {detail}",
           "workspace_create": "Create workspace {detail}",
+          "list_handoff_targets": "Find handoff targets {detail}",
           "agent_handoff": "Hand off task {detail}"
         },
         "summaryReason": "{summary} · {reason}",

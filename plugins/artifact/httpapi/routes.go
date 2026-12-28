@@ -12,7 +12,6 @@ import (
 // The page can manage owned grants and read as a session. Assistant turn
 // operations and file creation are not part of the HTTP contract.
 type pageStore interface {
-	attachments.Reader
 	attachments.Catalog
 	attachments.Files
 	attachments.ShareManager

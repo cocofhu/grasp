@@ -290,6 +290,7 @@ func (h *Handlers) StartConversationTurn(c *gin.Context) {
 		writeError(c, errInvalidRequestBody)
 		return
 	}
+	body.Embedded = c.GetString(mount.DrawerUserKey) != ""
 	if !validClientMessageID(body.ClientMessageID) {
 		writeError(c, apperr.New(http.StatusBadRequest, conversationcodes.ClientMessageIDInvalid, "clientMessageId must be a UUID", nil))
 		return

@@ -8,8 +8,6 @@ import (
 
 // Reader reads live artifacts and historical revisions.
 type Reader interface {
-	LookupContent(ctx context.Context, sessionID, name string) (string, bool, error)
-	GetRecord(ctx context.Context, sessionID, name string) (Artifact, bool, error)
 	BySession(ctx context.Context, id string) ([]Artifact, error)
 	GetByID(ctx context.Context, id string) (Artifact, bool, error)
 	ListVersions(ctx context.Context, artifactID string) ([]Version, error)
@@ -18,10 +16,10 @@ type Reader interface {
 
 // Catalog lists artifacts across sessions and summarizes the catalog.
 type Catalog interface {
+	Reader
 	AllPage(ctx context.Context, filter Filter, page, pageSize int) ([]Artifact, int64, error)
 	AllPageBySession(ctx context.Context, filter Filter, page, pageSize int) ([]Artifact, int64, error)
 	Owned(ctx context.Context, id, userID string) (bool, error)
-	ArtifactSession(ctx context.Context, id string) (string, bool, error)
 }
 
 // Writer creates and removes artifacts and their revisions.
@@ -40,6 +38,8 @@ type Files interface {
 
 // Listing exposes the per-session metadata needed by the MCP store adapter.
 type Listing interface {
+	GetRecord(ctx context.Context, sessionID, name string) (Artifact, bool, error)
+	ArtifactSession(ctx context.Context, id string) (string, bool, error)
 	List(ctx context.Context, sessionID string) ([]Info, error)
 }
 
@@ -63,7 +63,7 @@ type SessionReader interface {
 
 // Service groups artifact operations for callers that compose the module.
 type Service interface {
-	Reader
+	LookupContent(ctx context.Context, sessionID, name string) (string, bool, error)
 	Catalog
 	Writer
 	Files

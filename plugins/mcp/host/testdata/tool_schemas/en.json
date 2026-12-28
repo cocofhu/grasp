@@ -200,6 +200,30 @@
       "name": "agent_handoff"
     },
     {
+      "description": "Find other eligible chats for the current user in this project. Returns only session IDs, titles and availability. Search by title or session ID with query. Pass nextAfter as after for the next page. Does not send a task or read messages.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "after": {
+            "maxLength": 64,
+            "type": "string"
+          },
+          "limit": {
+            "default": 20,
+            "maximum": 50,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "query": {
+            "maxLength": 128,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "name": "list_handoff_targets"
+    },
+    {
       "description": "Register a preview for this conversation. Specify either a listening port or an accessible external URL.",
       "inputSchema": {
         "properties": {
@@ -272,7 +296,6 @@
             "type": "integer"
           }
         },
-        "required": null,
         "type": "object"
       },
       "name": "read_artifact"

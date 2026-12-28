@@ -49,11 +49,12 @@ type Inputs struct {
 }
 
 type Outputs struct {
-	Project        *Project `cap:"agent-loop.project"`
-	SessionSource  mcp.SessionSource
-	LookupAttached chatref.AttachmentLookup `cap:"agent-loop.attached-reference"`
-	AgentHandoff   toolapi.Handler          `cap:"agent-loop.agent-handoff"`
-	GetHistory     toolapi.Handler          `cap:"agent-loop.get-history"`
+	Project            *Project `cap:"agent-loop.project"`
+	SessionSource      mcp.SessionSource
+	LookupAttached     chatref.AttachmentLookup `cap:"agent-loop.attached-reference"`
+	ListHandoffTargets toolapi.Handler          `cap:"agent-loop.list-handoff-targets"`
+	AgentHandoff       toolapi.Handler          `cap:"agent-loop.agent-handoff"`
+	GetHistory         toolapi.Handler          `cap:"agent-loop.get-history"`
 
 	StoreInteraction func(context.Context, string, string, []message.ReactQuestion, []message.ReactForm) error `cap:"agent-loop.store-interaction"`
 }
@@ -68,6 +69,12 @@ func Register(_ registry.Env, in Inputs) (Outputs, error) {
 	project := &Project{in: in, refs: refs, reader: reader, access: access}
 	return Outputs{
 		Project: project,
+		ListHandoffTargets: func(ctx context.Context, call toolapi.Invocation) (string, bool) {
+			if project.sessions == nil {
+				return "workspace tool permission denied", true
+			}
+			return project.sessions.ListHandoffTargets(ctx, call)
+		},
 		AgentHandoff: func(ctx context.Context, call toolapi.Invocation) (string, bool) {
 			if project.sessions == nil {
 				return "workspace tool permission denied", true

@@ -42,7 +42,10 @@ func (h *Host) access(ctx context.Context, id, token string, tools bool) (permis
 		if !tools {
 			return permission{ctx: ctx, restricted: scope.restricted}, ""
 		}
-		return permission{ctx: ctx, caps: h.ActiveCaps(id), restricted: scope.restricted}, ""
+		// Project discovery requires a verified turn, even if a local
+		// namespace happens to have the same ID and grant name.
+		caps := h.ActiveCaps(id).WithoutHandoffTargets()
+		return permission{ctx: ctx, caps: caps, restricted: scope.restricted}, ""
 	}
 	h.mu.RLock()
 	verify := h.platform
@@ -86,7 +89,7 @@ func runnerCapabilities(caps *grantsapi.AgentCapabilities) *grantsapi.AgentCapab
 	out := &grantsapi.AgentCapabilities{}
 	for _, name := range caps.Tools {
 		switch name {
-		case string(toolNameGetHistory), string(toolNameReadReference),
+		case grantsapi.ToolListHandoffTargets, string(toolNameGetHistory), string(toolNameReadReference),
 			grantsapi.ToolPinArtifact, grantsapi.ToolShareArtifact, string(toolNameListArtifacts), string(toolNameReadArtifact),
 			string(toolNameRegisterArtifact), string(toolNameSendArtifact), string(toolNameSendFile):
 			out.Tools = append(out.Tools, name)

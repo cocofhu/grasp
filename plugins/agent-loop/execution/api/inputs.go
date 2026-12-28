@@ -24,6 +24,8 @@ type CreateInput struct {
 
 // TurnInput carries a Conversation message and the required ID used for retries and queue events.
 type TurnInput struct {
+	// Embedded is set by the authenticated preview route, never by JSON.
+	Embedded        bool                      `json:"-"`
 	ClientMessageID string                    `json:"clientMessageId"`
 	Text            string                    `json:"text"`
 	Images          []blob.PromptImage        `json:"images,omitempty"`

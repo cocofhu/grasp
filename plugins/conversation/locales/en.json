@@ -336,6 +336,7 @@
           "get_history": "Read history",
           "read_reference": "Read references",
           "workspace_create": "Create a workspace",
+          "list_handoff_targets": "Find handoff targets",
           "agent_handoff": "Hand off a task"
         }
       },

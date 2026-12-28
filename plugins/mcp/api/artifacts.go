@@ -14,8 +14,6 @@ type ArtifactStore interface {
 	attachments.ToolActions
 	attachments.Listing
 	OpenSessionFile(ctx context.Context, sessionID string, ref ArtifactRef) (attachments.File, error)
-	GetRecord(context.Context, string, string) (attachments.Artifact, bool, error)
-	ArtifactSession(context.Context, string) (string, bool, error)
 }
 
 // ArtifactFiles delivers products for a server-selected sandbox and turn.
