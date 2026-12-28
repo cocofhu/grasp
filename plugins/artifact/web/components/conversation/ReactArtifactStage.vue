@@ -1,12 +1,16 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, inject, nextTick, onBeforeUnmount, ref, watch, watchEffect } from 'vue'
 import { useI18n } from 'vue-i18n'
 import Icon from '@/components/ui/Icon.vue'
 import HtmlPreview from '@/components/ui/HtmlPreview.vue'
+import { sidebarKey, type SidebarStage, type StageTab } from '@plugins/conversation/web/contracts/sidebar'
+import ArtifactSourcePicker from './ArtifactSourcePicker.vue'
+import SidebarLauncher from './SidebarLauncher.vue'
 import ArtifactPreview from './ArtifactPreview.vue'
 import ArtifactVersionSelect from '../ui/ArtifactVersionSelect.vue'
 import {
   AppPreviewPanel,
+  FileTypeIcon,
   SandboxStageSurface,
   SandboxPausedPlaceholder,
   ResourceCardIllustration,
@@ -16,6 +20,7 @@ import {
   peekConversationDrawer,
 } from '@plugins/conversation/web/contracts/artifact-host'
 import { api, type PreviewPort } from '../../lib/api/api'
+import { fileBadge } from '@/plugins/api/shared/artifactBadge'
 import { relTime } from '@/plugins/api/shared/format'
 import { isAbortError } from '@/plugins/api/shared/loadingRequest'
 import { useDesktopImage } from '@plugins/sandbox/web/contracts/useDesktopImage'
@@ -40,7 +45,6 @@ import {
   previewTabId,
   previewTabArtifactId,
   artifactFingerprint,
-  clearStageOpenState,
   loadStageOpenState,
   resolveEffectivePreviewPin,
   resolveStageRemoteKind,
@@ -60,6 +64,7 @@ import { useArtifactVersions } from '../../lib/conversation/useArtifactVersions'
 const props = withDefaults(
   defineProps<{
     artifacts: Artifact[]
+    resourcesReady?: boolean
     previewArtifact?: ArtifactPin | null
     sessionId?: string
     workDir?: string
@@ -83,6 +88,7 @@ const props = withDefaults(
   }>(),
   {
     previewArtifact: null,
+    resourcesReady: true,
     sessionId: '',
     inlineContent: false,
     annotatable: false,
@@ -113,24 +119,16 @@ provideReviewAnnotate({
   },
 })
 
+const sidebar = inject(sidebarKey, null)
+const saved = loadStageOpenState(props.sessionId)
+const dismissedPin = ref(saved?.dismissedPin)
+const listPin = ref(saved?.listPin)
 const initialOpen = restoreStageOpenState(
-  loadStageOpenState(props.sessionId),
+  saved,
   (props.artifacts || []).map(artifactKey),
 )
 /** Default to session artifacts grid (no standalone preview chrome Tab). */
 const activeTab = ref(initialOpen?.activeTab || REACT_STAGE_TAB_GRID)
-type ResourceView = 'home' | 'ide' | 'terminal' | 'browser' | 'computer' | 'log' | 'app'
-const resourceView = ref<ResourceView>('home')
-const artifactView = ref('home')
-function seedDrawerViews(tab: string) {
-  if (tab === 'ide' || tab === 'terminal' || tab === 'browser' || tab === 'computer' || tab === 'log') resourceView.value = tab
-  else if (tab === REACT_STAGE_TAB_NOVNC) resourceView.value = 'app'
-  else {
-    const id = previewTabArtifactId(tab)
-    if (id) artifactView.value = id
-  }
-}
-seedDrawerViews(activeTab.value)
 /** True after the user picks a grid tab, card, preview tab, or noVNC — auto-open must not steal focus.
  *  Also set when session open-state restore succeeds so pin auto-activate loses to refresh restore. */
 const userMoved = ref(!!initialOpen)
@@ -422,6 +420,8 @@ function persistOpenState() {
     activeTab: activeTab.value,
     novncOpen: novncOpen.value,
     fixedOpen: fixedOpen.value,
+    dismissedPin: dismissedPin.value,
+    listPin: listPin.value,
   })
 }
 
@@ -445,9 +445,9 @@ function markUserMoved() {
 
 function activatePreview(id: string) {
   if (!byKey.value.has(id)) return
+  newTabOpen.value = false
   openIds.value = openStagePreviewTab(openIds.value, id)
-  artifactView.value = id
-  if (splitActive.value && drawerMode.value === 'resources') return
+  if (pinTarget.value && id === artifactKey(pinTarget.value)) dismissedPin.value = undefined
   activeTab.value = previewTabId(id)
   tabUnread.value = clearStageTabUnread(tabUnread.value, id)
 }
@@ -462,8 +462,6 @@ function ensurePreviewTab(id: string, unread?: StageTabUnreadKind) {
 
 function openArtifact(a: Artifact) {
   markUserMoved()
-  // Picking a card from the new tab's home replaces the 「新页签」 placeholder.
-  newTabOpen.value = false
   activatePreview(artifactKey(a))
 }
 
@@ -473,8 +471,14 @@ function selectGridTab() {
 }
 
 /** Split drawer: open a blank 「新页签」 next to the existing tabs and show the home cards in it. */
+const launcher = ref<InstanceType<typeof SidebarLauncher>>()
 function openNewTab() {
   markUserMoved()
+  launcherQuery.value = ''
+  source.value = ''
+  void nextTick(() => {
+    if (!window.matchMedia?.('(pointer: coarse)').matches) launcher.value?.focus()
+  })
   newTabOpen.value = true
   activeTab.value = REACT_STAGE_TAB_GRID
 }
@@ -482,23 +486,8 @@ function openNewTab() {
 function closeNewTab() {
   markUserMoved()
   newTabOpen.value = false
-  const ids = splitModeTabIds()
+  const ids = closableTabIds()
   activeTab.value = ids[ids.length - 1] ?? REACT_STAGE_TAB_GRID
-}
-
-/** Open tabs of the current split drawer mode, in display order. */
-function splitModeTabIds(): string[] {
-  if (drawerMode.value === 'artifacts') return openIds.value.map((n) => previewTabId(n))
-  if (drawerMode.value !== 'resources') return []
-  const ids: string[] = [...fixedTabsBeforeApp.value]
-  if (novncOpen.value && showAppCard.value) ids.push(REACT_STAGE_TAB_NOVNC)
-  return [...ids, ...fixedTabsAfterApp.value]
-}
-
-/** Split drawer close: move to a neighbor tab of the same mode, else back home. */
-function closeSplitTab(closedId: string, before: string[]) {
-  const wasActive = activeTab.value === closedId
-  if (wasActive) activeTab.value = neighborTab(closedId, before)
 }
 
 function selectPreviewTab(id: string) {
@@ -507,8 +496,11 @@ function selectPreviewTab(id: string) {
   tabUnread.value = clearStageTabUnread(tabUnread.value, id)
 }
 
-function tabUnreadKind(id: string): StageTabUnreadKind | null {
-  return tabUnread.value[id] || null
+function unreadBadge(id: string) {
+  const kind = tabUnread.value[id]
+  if (!kind) return
+  const label = t(kind === 'new' ? 'pages.reactArtifactStage.tabBadgeNew' : 'pages.reactArtifactStage.tabBadgeUpdated')
+  return { kind, label }
 }
 
 const FIXED_PANEL_IDS = ['ide', 'terminal', 'browser', 'computer', 'log'] as const
@@ -538,12 +530,7 @@ function neighborTab(closedId: string, ids: string[]): string {
 
 function closePreview(id: string) {
   markUserMoved()
-  if (splitActive.value) {
-    const before = splitModeTabIds()
-    openIds.value = closeStagePreviewTab(openIds.value, id)
-    closeSplitTab(previewTabId(id), before)
-    return
-  }
+  if (pinTarget.value && id === artifactKey(pinTarget.value)) dismissedPin.value = effectivePin.value ?? undefined
   const closedId = previewTabId(id)
   const before = closableTabIds()
   const wasActive = previewTabArtifactId(activeTab.value) === id
@@ -601,12 +588,6 @@ watch(desktopImage, (desktop) => {
 
 function removeFixed(id: FixedPanelId) {
   if (!fixedOpen.value.includes(id)) return
-  if (splitActive.value) {
-    const before = splitModeTabIds()
-    fixedOpen.value = fixedOpen.value.filter((x) => x !== id)
-    closeSplitTab(id, before)
-    return
-  }
   const before = closableTabIds()
   const wasActive = activeTab.value === id
   fixedOpen.value = fixedOpen.value.filter((x) => x !== id)
@@ -615,12 +596,6 @@ function removeFixed(id: FixedPanelId) {
 
 function closeNovnc() {
   markUserMoved()
-  if (splitActive.value) {
-    const before = splitModeTabIds()
-    novncOpen.value = false
-    closeSplitTab(REACT_STAGE_TAB_NOVNC, before)
-    return
-  }
   const before = closableTabIds({ includeApp: true })
   const wasActive = activeTab.value === REACT_STAGE_TAB_NOVNC
   novncOpen.value = false
@@ -636,36 +611,6 @@ function resetSplitHome() {
   fixedMounted.value = {}
   userMoved.value = false
   tabUnread.value = {}
-  resourceView.value = 'home'
-  artifactView.value = 'home'
-}
-
-function syncDrawerMode(next: 'resources' | 'artifacts') {
-  newTabOpen.value = false
-  if (next === 'resources') {
-    const view = resourceView.value
-    if (view === 'home' || (view === 'app' && !showAppCard.value)) {
-      resourceView.value = 'home'
-      activeTab.value = REACT_STAGE_TAB_GRID
-      return
-    }
-    if (view === 'app') {
-      novncOpen.value = true
-      activeTab.value = REACT_STAGE_TAB_NOVNC
-      return
-    }
-    fixedMounted.value = { ...fixedMounted.value, [view]: true }
-    if (!fixedOpen.value.includes(view)) fixedOpen.value = [...fixedOpen.value, view]
-    activeTab.value = view
-    return
-  }
-  const id = artifactView.value
-  if (!id || id === 'home' || !byKey.value.has(id)) {
-    artifactView.value = 'home'
-    activeTab.value = REACT_STAGE_TAB_GRID
-    return
-  }
-  activatePreview(id)
 }
 
 function onRemotePick(payload: AppPreviewPickPayload) {
@@ -678,43 +623,84 @@ const drawer = computed(() => peekConversationDrawer(props.sessionId))
 const splitActive = computed(() => !!drawer.value?.split && !props.hideAppPreview)
 const drawerMode = computed(() => (splitActive.value ? drawer.value?.mode ?? null : null))
 
-const showResourceCards = computed(() => showFixedCards.value && (!splitActive.value || drawerMode.value === 'resources'))
-const showArtifactCards = computed(() => !splitActive.value || drawerMode.value === 'artifacts')
+const showResourceCards = computed(() => showFixedCards.value && !splitActive.value)
+const showArtifactCards = computed(() => !splitActive.value || !!drawerMode.value)
+const listView = ref(true)
+const compactList = computed(() => splitActive.value && listView.value)
+const listTarget = computed(() => {
+  if (!splitActive.value || listPin.value === undefined) return pinTarget.value
+  return byKey.value.get(listPin.value)
+})
+function toggleListPin(a: Artifact) {
+  listPin.value = listTarget.value === a ? '' : artifactKey(a)
+}
 const { items, search, source, filtered, cursor, loading, failed, load } = useArtifactGrid(stageArtifacts, gridSession, showArtifactCards)
+const address = ref('')
+// Keep browser destinations out of artifact search requests.
+const launcherQuery = computed({
+  get: () => address.value || search.value,
+  set(value: string) {
+    address.value = /^https?:\/\//i.test(value.trim()) ? value : ''
+    search.value = address.value ? '' : value
+  },
+})
 const gridArtifacts = computed(() => {
-  const pin = pinTarget.value
-  if (props.registeredPreview === undefined || !pin || filtered.value) return items.value
+  const pin = listTarget.value
+  if (splitActive.value && !gridSession.value && search.value.trim()) {
+    const query = search.value.trim().toLowerCase()
+    return items.value.filter(a => (a.name + ' ' + a.id).toLowerCase().includes(query))
+  }
+  if (!pin || filtered.value || (!splitActive.value && props.registeredPreview === undefined)) return items.value
   return [pin, ...items.value.filter(a => a !== pin)]
 })
 const showSplitArtifactEmpty = computed(
-  () => splitActive.value && drawerMode.value === 'artifacts' && showingGrid.value && stageArtifacts.value.length === 0,
-)
-const showNewTab = computed(() => splitActive.value && newTabOpen.value)
-const showStageTabs = computed(
-  () => !splitActive.value || activeTab.value !== REACT_STAGE_TAB_GRID || newTabOpen.value,
+  () => splitActive.value && !!drawerMode.value && showingGrid.value && !filtered.value && stageArtifacts.value.length === 0,
 )
 const openPreviews = computed(() => openIds.value.flatMap((id) => byKey.value.get(id) ?? []))
-const displayedPreviews = computed(() => showArtifactCards.value ? openPreviews.value : [])
-const displayedFixedBefore = computed(() => {
-  if (!splitActive.value) return fixedTabsBeforeApp.value
-  return drawerMode.value === 'resources' ? fixedTabsBeforeApp.value : []
+const stageTabs = computed(() => {
+  const tabs: StageTab[] = openPreviews.value.map(a => {
+    const key = artifactKey(a)
+    const revision = fixedRevision(a) ?? artifactRevision(a)
+    return {
+      id: previewTabId(key), artifactId: a.id, revision,
+      name: a.name, label: `${artifactTitle(a)} · v${revision}`, icon: kindIcon[a.kind] || 'doc',
+      selected: activePreviewId.value === key, unread: unreadBadge(key),
+      select: () => selectPreviewTab(key), close: () => closePreview(key),
+    }
+  })
+  function fixed(id: string) {
+    tabs.push({
+      id, name: id, label: fixedTabLabel(id), icon: fixedTabIcon(id), selected: activeTab.value === id,
+      select: () => selectFixedTab(id), close: () => closeFixed(id),
+    })
+  }
+  fixedTabsBeforeApp.value.forEach(fixed)
+  if (novncOpen.value && showAppCard.value) tabs.push({
+    id: REACT_STAGE_TAB_NOVNC, name: 'novnc', label: t('pages.reactArtifactStage.appTab'), icon: 'globe',
+    selected: showingNovnc.value, select: selectNovncTab, close: closeNovnc,
+  })
+  fixedTabsAfterApp.value.forEach(fixed)
+  if (splitActive.value && (newTabOpen.value || (sidebar && showingGrid.value && !tabs.length && !!drawerMode.value))) tabs.push({
+    id: REACT_STAGE_TAB_GRID, name: 'newtab', placeholder: true, icon: 'plus',
+    label: t(sidebar ? 'pages.conversationWorkspace.newTab' : 'pages.reactArtifactStage.newTab'),
+    selected: showingGrid.value, select: selectGridTab, close: closeNewTab,
+  })
+  return tabs
 })
-const displayedNovnc = computed(() => {
-  if (!novncOpen.value || !showAppCard.value) return false
-  if (!splitActive.value) return true
-  return drawerMode.value === 'resources'
-})
-const displayedFixedAfter = computed(() => {
-  if (!splitActive.value) return fixedTabsAfterApp.value
-  return drawerMode.value === 'resources' ? fixedTabsAfterApp.value : []
+const stage: SidebarStage = { get tabs() { return stageTabs.value }, newTab: openNewTab }
+watchEffect(onCleanup => {
+  if (!sidebar || !splitActive.value) return
+  sidebar.stage.value = stage
+  onCleanup(() => { if (sidebar.stage.value === stage) sidebar.stage.value = undefined })
 })
 
 watch(
   () => {
     const arts = stageArtifacts.value
-    return [effectivePin.value, arts.map(artifactKey), byKey.value] as const
+    return [effectivePin.value, arts.map(artifactKey), byKey.value, props.resourcesReady] as const
   },
   ([pin, ids], prev) => {
+    if (!props.resourcesReady) return
     const idSet = new Set(ids)
     // Only an owned head can follow an overwrite. Never replace a revoked
     // version with a sibling revision that happens to have the same ID.
@@ -727,7 +713,7 @@ watch(
         if (!head) return key
         const next = artifactKey(head)
         if (activeTab.value === previewTabId(key)) activeTab.value = previewTabId(next)
-        if (artifactView.value === key) artifactView.value = next
+        if (listPin.value === key) listPin.value = next
         return next
       })
     }
@@ -747,18 +733,26 @@ watch(
       }
       tabUnread.value = nextUnread
     }
-    if (!pin || !shouldActivatePinnedPreview(pin, prev?.[0])) return
+    // An empty first paint is not a revocation. Once the snapshot arrives,
+    // a changed server pin supersedes both dismissals and local ordering.
+    if (!pin) {
+      if (prev?.[0]) dismissedPin.value = undefined
+      return
+    }
+    if (!shouldActivatePinnedPreview(pin, dismissedPin.value)) return
+    if (prev?.[3] && !shouldActivatePinnedPreview(pin, prev[0])) return
+    dismissedPin.value = undefined
+    if (prev?.[0]) listPin.value = undefined
     if (!pinTarget.value) return
     const pinKey = artifactKey(pinTarget.value)
     delete selectedVersionIndex.value[pinKey]
-    // Keep split homes in place. Standalone explicit pins can open inside an
-    // already visible artifact drawer.
-    if (splitActive.value && (props.registeredPreview === undefined || drawerMode.value !== 'artifacts')) return
+    // A background update must not open a hidden drawer.
+    if (splitActive.value && (props.registeredPreview === undefined || !drawerMode.value)) return
     const canFocus = shouldFocusPinnedOrAutoTab({
       userMoved: userMoved.value,
       activeTab: activeTab.value,
     })
-    if (canFocus) {
+    if (canFocus && !newTabOpen.value) {
       activatePreview(pinKey)
       return
     }
@@ -797,7 +791,7 @@ const thumbnailArtifacts = computed(() => gridArtifacts.value.flatMap((a) => res
 
 watch(
   () =>
-    !showArtifactCards.value ? null : thumbnailArtifacts.value
+    !showArtifactCards.value || compactList.value ? null : thumbnailArtifacts.value
       .filter((a) => a.kind === 'html' || a.kind === 'json' || wantsTextSummaryThumb(a))
       .map((a) => artifactFingerprint(a))
       .join('|'),
@@ -846,7 +840,7 @@ watch(
 )
 
 watch(
-  [openIds, activeTab, novncOpen, fixedOpen, () => props.sessionId],
+  [openIds, activeTab, novncOpen, fixedOpen, dismissedPin, listPin],
   () => {
     persistOpenState()
   },
@@ -856,10 +850,12 @@ watch(
 watch(
   () => props.sessionId,
   (key, prev) => {
-    if (!prev || key === prev) return
+    if (key === prev) return
+    address.value = ''
+    const next = loadStageOpenState(key)
+    dismissedPin.value = next?.dismissedPin
+    listPin.value = next?.listPin
     if (splitActive.value) {
-      clearStageOpenState(prev)
-      clearStageOpenState(props.sessionId)
       resetSplitHome()
       return
     }
@@ -900,7 +896,7 @@ watch(
       const wasActive = activeTab.value === REACT_STAGE_TAB_NOVNC
       novncOpen.value = false
       if (wasActive) {
-        activeTab.value = splitActive.value ? REACT_STAGE_TAB_GRID : neighborTab(REACT_STAGE_TAB_NOVNC, before)
+        activeTab.value = neighborTab(REACT_STAGE_TAB_NOVNC, before)
       }
       return
     }
@@ -916,42 +912,13 @@ watch(
   { immediate: true },
 )
 
-watch(activeTab, (tab) => {
-  if (!splitActive.value) return
-  if (tab === 'ide' || tab === 'terminal' || tab === 'browser' || tab === 'computer' || tab === 'log') {
-    resourceView.value = tab
-    return
-  }
-  if (tab === REACT_STAGE_TAB_NOVNC) {
-    resourceView.value = 'app'
-    return
-  }
-  const id = previewTabArtifactId(tab)
-  if (id) {
-    artifactView.value = id
-    return
-  }
-  if (tab !== REACT_STAGE_TAB_GRID) return
-  if (drawerMode.value === 'resources') resourceView.value = 'home'
-  else if (drawerMode.value === 'artifacts') artifactView.value = 'home'
-})
-watch(drawerMode, (mode, prev) => {
-  if (!splitActive.value || !mode || mode === prev) return
-  syncDrawerMode(mode)
-})
 watch(
   () => drawer.value?.resetEpoch ?? 0,
   (epoch, prev) => {
     if (!splitActive.value || prev == null || epoch === prev) return
-    clearStageOpenState(props.sessionId)
     resetSplitHome()
   },
 )
-onMounted(() => {
-  const mode = drawerMode.value
-  if (splitActive.value && (mode === 'resources' || mode === 'artifacts')) syncDrawerMode(mode)
-})
-
 // A split drawer stays mounted while hidden. Avoid a request per artifact
 // until its cards are opened, and reuse the list across drawer toggles.
 let loadedRevisions = ''
@@ -975,9 +942,8 @@ watch(
       registerStageLinks(sessionId, {
         hasArtifact: (name) => !!findArtifactByName(stageArtifacts.value, name),
         openArtifact: (name) => {
-          markUserMoved()
           const a = findArtifactByName(stageArtifacts.value, name)
-          if (a) activatePreview(artifactKey(a))
+          if (a) openArtifact(a)
         },
         canOpenPreview: () => showAppCard.value || effectiveRemoteKind.value === 'sandbox',
         openPreview: () => {
@@ -987,17 +953,22 @@ watch(
           }
           if (effectiveRemoteKind.value === 'sandbox') openFixed(browserPanel.value)
         },
-        openUrl: (url) => {
-          if (!NovncPreviewPanel || !showFixedCards.value || (!sandboxId.value && !sandboxLoadingState.value)) return false
-          openFixed(browserPanel.value)
-          browserOpenRequest.value = { url, seq: ++browserOpenSeq }
-          return true
-        },
+        openUrl: openBrowserUrl,
       }),
     )
   },
   { immediate: true },
 )
+
+const canOpenUrl = computed(() => !!NovncPreviewPanel && showFixedCards.value && !!(sandboxId.value || sandboxLoadingState.value))
+function openBrowserUrl(url: string) {
+  if (!canOpenUrl.value) return false
+  address.value = ''
+  newTabOpen.value = false
+  openFixed(browserPanel.value)
+  browserOpenRequest.value = { url, seq: ++browserOpenSeq }
+  return true
+}
 
 onBeforeUnmount(() => {
   summaryThumbGen++
@@ -1008,7 +979,8 @@ onBeforeUnmount(() => {
 <template>
   <div class="artifact-stage-surface flex h-full min-h-0 flex-col bg-base" data-testid="react-artifact-stage" :data-drawer-mode="splitActive ? (drawerMode || 'closed') : undefined">
     <div
-      v-show="showStageTabs"
+      v-if="!splitActive || !sidebar"
+      v-show="!splitActive || stageTabs.length"
       class="artifact-stage-tabs flex shrink-0 items-center gap-1.5 overflow-x-auto border-b border-line px-3 py-2 max-md:px-1.5 max-md:py-1"
       data-testid="react-artifact-tabs"
       role="tablist"
@@ -1030,174 +1002,26 @@ onBeforeUnmount(() => {
         <Icon name="dashboard" :size="15" />
         <span class="truncate">{{ t('pages.reactArtifactStage.libraryTab') }}</span>
       </button>
-      <div
-        v-for="a in displayedPreviews"
-        :key="artifactKey(a)"
-        :data-artifact-id="a.id" :data-revision="artifactRevision(a)"
+      <div v-for="tab in stageTabs" :key="tab.id" :data-artifact-id="tab.artifactId" :data-revision="tab.revision"
         class="group inline-flex max-w-[240px] items-center gap-1 rounded-lg text-[13px] transition max-md:text-[11px]"
-        :class="
-          activePreviewId === artifactKey(a)
-            ? 'bg-elevated text-txt'
-            : 'text-txt3 hover:text-txt2'
-        "
-      >
-        <button
-          type="button"
-          role="tab"
-          class="inline-flex min-w-0 items-center gap-2 py-1.5 pl-3 pr-1"
-          :aria-selected="activePreviewId === artifactKey(a) ? 'true' : 'false'"
-          :data-testid="'react-artifact-tab-' + a.name"
-          @click="selectPreviewTab(artifactKey(a))"
-        >
-          <Icon :name="kindIcon[a.kind || ''] || 'doc'" :size="15" />
-          <span class="truncate">{{ artifactTitle(a) }}</span>
-          <span class="shrink-0 text-[11px]">v{{ fixedRevision(a) ?? artifactRevision(a) }}</span>
-          <span
-            v-if="tabUnreadKind(artifactKey(a))"
-            class="shrink-0 rounded border border-line px-1 py-px text-[10px] leading-none text-txt2"
-            :data-testid="'react-artifact-tab-unread-' + a.name"
-            :data-unread="tabUnreadKind(artifactKey(a))"
-          >{{
-            tabUnreadKind(artifactKey(a)) === 'new'
-              ? t('pages.reactArtifactStage.tabBadgeNew')
-              : t('pages.reactArtifactStage.tabBadgeUpdated')
-          }}</span>
+        :class="tab.selected ? 'bg-elevated text-txt' : 'text-txt3 hover:text-txt2'">
+        <button type="button" role="tab" class="inline-flex min-w-0 items-center gap-2 py-1.5 pl-3 pr-1"
+          :aria-selected="tab.selected" :data-testid="'react-artifact-tab-' + tab.name" @click="tab.select">
+          <Icon :name="tab.icon" :size="15" />
+          <span class="truncate">{{ tab.label }}</span>
+          <span v-if="tab.unread" class="shrink-0 rounded border border-line px-1 py-px text-[10px] leading-none text-txt2"
+            :data-testid="'react-artifact-tab-unread-' + tab.name" :data-unread="tab.unread.kind">
+            {{ tab.unread.label }}
+          </span>
         </button>
-        <button
-          type="button"
-          class="react-tab-close mr-1.5 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-txt3 hover:bg-overlay hover:text-txt"
-          :aria-label="t('pages.reactArtifactStage.closeTab')"
-          :title="t('pages.reactArtifactStage.closeTab')"
-          :data-testid="'react-artifact-tab-close-' + a.name"
-          @click.stop="closePreview(artifactKey(a))"
-        >
+        <button type="button" class="react-tab-close mr-1.5 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-txt3 hover:bg-overlay hover:text-txt"
+          :aria-label="t('pages.reactArtifactStage.closeTab')" :title="t('pages.reactArtifactStage.closeTab')"
+          :data-testid="'react-artifact-tab-close-' + tab.name" @click.stop="tab.close">
           <Icon name="close" :size="13" class="react-tab-close__x" />
         </button>
       </div>
-      <div
-        v-for="id in displayedFixedBefore"
-        :key="id"
-        class="group inline-flex max-w-[240px] items-center gap-1 rounded-lg text-[13px] transition max-md:text-[11px]"
-        :class="
-          activeTab === id
-            ? 'bg-elevated text-txt'
-            : 'text-txt3 hover:text-txt2'
-        "
-      >
-        <button
-          type="button"
-          role="tab"
-          class="inline-flex min-w-0 items-center gap-2 py-1.5 pl-3 pr-1"
-          :aria-selected="activeTab === id ? 'true' : 'false'"
-          :data-testid="'react-artifact-tab-' + id"
-          @click="selectFixedTab(id)"
-        >
-          <Icon :name="fixedTabIcon(id)" :size="15" />
-          <span class="truncate">{{ fixedTabLabel(id) }}</span>
-        </button>
-        <button
-          type="button"
-          class="mr-1.5 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-txt3 hover:bg-overlay hover:text-txt"
-          :aria-label="t('pages.reactArtifactStage.closeTab')"
-          :title="t('pages.reactArtifactStage.closeTab')"
-          :data-testid="'react-artifact-tab-close-' + id"
-          @click.stop="closeFixed(id)"
-        >
-          <Icon name="close" :size="13" />
-        </button>
-      </div>
-      <div
-        v-if="displayedNovnc"
-        class="group inline-flex max-w-[240px] items-center gap-1 rounded-lg text-[13px] transition max-md:text-[11px]"
-        :class="
-          showingNovnc
-            ? 'bg-elevated text-txt'
-            : 'text-txt3 hover:text-txt2'
-        "
-      >
-        <button
-          type="button"
-          role="tab"
-          class="inline-flex min-w-0 items-center gap-2 py-1.5 pl-3 pr-1"
-          :aria-selected="showingNovnc ? 'true' : 'false'"
-          data-testid="react-artifact-tab-novnc"
-          @click="selectNovncTab"
-        >
-          <Icon name="globe" :size="15" />
-          <span class="truncate">{{ t('pages.reactArtifactStage.appTab') }}</span>
-        </button>
-        <button
-          type="button"
-          class="mr-1.5 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-txt3 hover:bg-overlay hover:text-txt"
-          :aria-label="t('pages.reactArtifactStage.closeTab')"
-          :title="t('pages.reactArtifactStage.closeTab')"
-          data-testid="react-artifact-tab-close-novnc"
-          @click.stop="closeNovnc"
-        >
-          <Icon name="close" :size="13" />
-        </button>
-      </div>
-      <div
-        v-for="id in displayedFixedAfter"
-        :key="id"
-        class="group inline-flex max-w-[240px] items-center gap-1 rounded-lg text-[13px] transition max-md:text-[11px]"
-        :class="
-          activeTab === id
-            ? 'bg-elevated text-txt'
-            : 'text-txt3 hover:text-txt2'
-        "
-      >
-        <button
-          type="button"
-          role="tab"
-          class="inline-flex min-w-0 items-center gap-2 py-1.5 pl-3 pr-1"
-          :aria-selected="activeTab === id ? 'true' : 'false'"
-          :data-testid="'react-artifact-tab-' + id"
-          @click="selectFixedTab(id)"
-        >
-          <Icon :name="fixedTabIcon(id)" :size="15" />
-          <span class="truncate">{{ fixedTabLabel(id) }}</span>
-        </button>
-        <button
-          type="button"
-          class="mr-1.5 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-txt3 hover:bg-overlay hover:text-txt"
-          :aria-label="t('pages.reactArtifactStage.closeTab')"
-          :title="t('pages.reactArtifactStage.closeTab')"
-          :data-testid="'react-artifact-tab-close-' + id"
-          @click.stop="closeFixed(id)"
-        >
-          <Icon name="close" :size="13" />
-        </button>
-      </div>
-      <div
-        v-if="showNewTab"
-        class="group inline-flex max-w-[240px] items-center gap-1 rounded-lg text-[13px] transition max-md:text-[11px]"
-        :class="showingGrid ? 'bg-elevated text-txt' : 'text-txt3 hover:text-txt2'"
-      >
-        <button
-          type="button"
-          role="tab"
-          class="inline-flex min-w-0 items-center gap-2 py-1.5 pl-3 pr-1"
-          :aria-selected="showingGrid ? 'true' : 'false'"
-          data-testid="react-artifact-tab-newtab"
-          @click="selectGridTab"
-        >
-          <Icon name="dashboard" :size="15" />
-          <span class="truncate">{{ t('pages.reactArtifactStage.newTab') }}</span>
-        </button>
-        <button
-          type="button"
-          class="mr-1.5 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-txt3 hover:bg-overlay hover:text-txt"
-          :aria-label="t('pages.reactArtifactStage.closeTab')"
-          :title="t('pages.reactArtifactStage.closeTab')"
-          data-testid="react-artifact-tab-close-newtab"
-          @click.stop="closeNewTab"
-        >
-          <Icon name="close" :size="13" />
-        </button>
-      </div>
       <button
-        v-if="splitActive && showStageTabs && !showNewTab"
+        v-if="splitActive && !newTabOpen"
         type="button"
         class="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-txt3 transition hover:bg-elevated hover:text-txt"
         :aria-label="t('pages.reactArtifactStage.newTab')"
@@ -1209,7 +1033,12 @@ onBeforeUnmount(() => {
       </button>
     </div>
 
-    <div v-show="showingGrid" class="min-h-0 flex-1 overflow-x-hidden overflow-y-auto p-4" data-testid="react-artifact-grid">
+    <div v-show="showingGrid" class="min-h-0 flex-1 overflow-x-hidden overflow-y-auto p-4" :class="{ 'sidebar-home': splitActive }" data-testid="react-artifact-grid">
+      <div :class="{ 'sidebar-inner': splitActive }">
+      <SidebarLauncher v-if="splitActive" ref="launcher" v-model:search="launcherQuery" v-model:source="source" v-model:list="listView"
+        :tools="fixedCards" :can-open-url="canOpenUrl"
+        :count="filtered ? gridArtifacts.length : stageArtifacts.length" :has-sources="!!gridSession"
+        @open="onFixedCard" @url="openBrowserUrl" @first="gridArtifacts[0] && openArtifact(gridArtifacts[0])" />
       <div
         v-if="!showGridCards"
         class="flex h-full min-h-[160px] flex-col items-center justify-center text-center text-[12px] text-txt3"
@@ -1219,19 +1048,13 @@ onBeforeUnmount(() => {
         {{ t('pages.reactArtifactStage.gridEmpty') }}
       </div>
       <template v-else>
-      <div v-if="showArtifactCards && gridSession" class="mb-3 flex flex-wrap items-center gap-2">
+      <div v-if="!splitActive && showArtifactCards && gridSession" class="mb-3 flex flex-wrap items-center gap-2">
         <input
           v-model="search" type="search" data-testid="artifact-grid-search"
           :placeholder="t('pages.reactArtifactStage.search')" :aria-label="t('pages.reactArtifactStage.search')"
           class="h-9 min-w-0 flex-1 rounded-lg border border-line bg-surface px-3 text-[13px] text-txt"
         />
-        <select v-model="source" :aria-label="t('pages.reactArtifactStage.allSources')" data-testid="artifact-grid-source"
-          class="h-9 rounded-lg border border-line bg-surface px-2 text-[13px] text-txt">
-          <option value="">{{ t('pages.reactArtifactStage.allSources') }}</option>
-          <option value="local">{{ t('pages.reactArtifactStage.local') }}</option>
-          <option value="shared">{{ t('pages.reactArtifactStage.shared') }}</option>
-          <option value="referenced">{{ t('pages.reactArtifactStage.referenced') }}</option>
-        </select>
+        <ArtifactSourcePicker v-model="source" />
       </div>
       <p v-if="showArtifactCards && filtered && !gridArtifacts.length && !failed && !loading"
         class="py-6 text-center text-[12px] text-txt3">{{ t('pages.reactArtifactStage.noResults') }}</p>
@@ -1242,7 +1065,7 @@ onBeforeUnmount(() => {
       >{{ t('pages.reactArtifactStage.gridEmpty') }}</p>
       <div
         v-if="(showResourceCards && fixedCards.length) || (showArtifactCards && gridArtifacts.length)"
-        class="grid grid-cols-[repeat(auto-fill,minmax(176px,1fr))] gap-3"
+        :class="compactList ? 'file-list' : 'grid grid-cols-[repeat(auto-fill,minmax(176px,1fr))] gap-3'"
       >
         <template v-if="showResourceCards">
         <button
@@ -1272,13 +1095,21 @@ onBeforeUnmount(() => {
           :key="artifactKey(a)"
           role="button"
           tabindex="0"
-          class="artifact-card artifact-file-card overflow-hidden rounded-lg border border-line bg-surface text-left transition hover:border-line-strong"
+          class="relative overflow-hidden text-left"
+          :class="compactList ? 'file-row' : 'artifact-card artifact-file-card rounded-lg border border-line bg-surface transition hover:border-line-strong'"
           :data-artifact-id="a.id" :data-revision="artifactRevision(a)"
           :data-testid="'react-artifact-card-' + a.name"
           @click="openArtifact(a)"
-          @keydown.enter.prevent="openArtifact(a)"
+          @keydown.enter.self.prevent="openArtifact(a)"
+          @keydown.space.self.prevent="openArtifact(a)"
         >
-          <div class="artifact-card-cover relative h-[110px] overflow-hidden bg-elevated">
+          <button v-if="splitActive" class="file-pin" type="button" :aria-pressed="listTarget === a"
+            :aria-label="t(listTarget === a ? 'pages.reactArtifactStage.unpin' : 'pages.reactArtifactStage.pin', { name: a.name })"
+            @click.stop="toggleListPin(a)"><Icon name="pin" :size="14" /></button>
+          <span v-if="compactList" class="flex size-9 shrink-0 items-center justify-center">
+            <FileTypeIcon v-bind="fileBadge(a)" />
+          </span>
+          <div v-else class="artifact-card-cover relative h-[110px] overflow-hidden bg-elevated">
             <span
               class="absolute left-2 top-2 z-[1] rounded-[4px] bg-ok/15 px-[5px] py-[3px] text-[10px] font-semibold leading-none text-ok"
               data-testid="react-artifact-kind-badge"
@@ -1309,7 +1140,7 @@ onBeforeUnmount(() => {
               <Icon :name="kindIcon[a.kind] || 'artifact'" :size="28" class="opacity-50" />
             </div>
           </div>
-          <div class="px-2.5 py-2">
+          <div :class="compactList ? 'min-w-0 flex-1' : 'px-2.5 py-2'">
             <div class="flex items-center gap-1.5">
               <div class="artifact-card-title min-w-0 truncate text-[12px] font-medium text-txt" :title="artifactTitle(a)">{{ artifactTitle(a) }}</div>
               <span
@@ -1318,8 +1149,11 @@ onBeforeUnmount(() => {
                 data-testid="react-artifact-card-readonly"
               >{{ t('pages.reactArtifactStage.readonlyBadge') }}</span>
             </div>
-            <div class="mt-0.5 flex items-center justify-between gap-1">
-              <div class="artifact-card-meta min-w-0 truncate text-[11px] text-txt3">{{ metaLine(a) }}</div>
+            <div class="mt-0.5 flex items-center gap-1" :class="{ 'justify-between': !compactList }">
+              <div class="artifact-card-meta min-w-0 truncate text-[11px] text-txt3">
+                {{ compactList ? t(artifactKindLabelKey(a.kind)) : metaLine(a) }}
+              </div>
+              <span v-if="compactList" class="text-txt3">·</span>
               <span v-if="!showVersionChip(a)" class="shrink-0 text-[11px] text-txt2">v{{ fixedRevision(a) ?? artifactRevision(a) }}</span>
               <ArtifactVersionSelect
                 v-if="showVersionChip(a)"
@@ -1334,9 +1168,12 @@ onBeforeUnmount(() => {
                 :label-for="versionChipLabel"
                 @select="selectVersion(a, $event)"
               />
+              <span v-if="compactList" class="truncate text-[11px] text-txt3" data-testid="artifact-card-source" :title="a.sessionId">
+                · {{ isIncoming(a) ? t(a.shared ? 'pages.reactArtifactStage.shared' : 'pages.reactArtifactStage.referenced') : relTime(a.updatedAt || a.createdAt) }}
+              </span>
             </div>
-            <div class="mt-1 flex flex-wrap items-center gap-x-1.5 text-[11px] text-txt2" data-testid="artifact-card-source">
-              <span v-if="a === pinTarget" class="font-medium text-accent">{{ t('pages.reactArtifactStage.pinned') }}</span>
+            <div v-if="!compactList" class="mt-1 flex flex-wrap items-center gap-x-1.5 text-[11px] text-txt2" data-testid="artifact-card-source">
+              <span v-if="a === listTarget" class="font-medium text-accent">{{ t('pages.reactArtifactStage.pinned') }}</span>
               <span v-if="!isIncoming(a)">{{ t('pages.reactArtifactStage.local') }}</span>
               <span v-if="a.shared">{{ t('pages.reactArtifactStage.shared') }}</span>
               <span v-if="a.referenced">{{ t('pages.reactArtifactStage.referenced') }}</span>
@@ -1359,6 +1196,7 @@ onBeforeUnmount(() => {
         <p class="mt-1.5 text-[12px] text-txt3">{{ t('pages.reactArtifactStage.gridEmpty') }}</p>
       </div>
       </template>
+      </div>
     </div>
 
     <div
@@ -1530,6 +1368,19 @@ onBeforeUnmount(() => {
   --ra-glow: color-mix(in srgb, var(--ra-accent) calc(var(--ra-fx) * 16%), transparent);
   --ra-ease: cubic-bezier(.22, 1, .36, 1);
   background: var(--ra-bg);
+}
+.sidebar-home { container-type: inline-size; background: rgb(var(--c-surface)); }
+.sidebar-inner { max-width: 720px; margin: 0 auto; padding: clamp(6px, 4cqi, 30px) clamp(0px, 4cqi, 28px); }
+.file-row { display: flex; align-items: center; gap: 11px; border-radius: 10px; padding: 8px 40px 8px 8px; cursor: pointer; }
+.file-row:hover { background: rgb(var(--c-txt) / .04); }
+.file-row .artifact-card-title { font-size: 13px; }
+.file-pin { position: absolute; z-index: 2; top: 8px; right: 8px; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; color: var(--ra-muted); background: var(--ra-surface); }
+.file-row .file-pin { top: calc(50% - 14px); background: transparent; }
+.file-pin[aria-pressed=true], .file-pin:hover { color: var(--ra-accent); }
+.file-pin[aria-pressed=true] :deep(svg) { fill: currentColor; }
+@media (hover: hover) {
+  .file-pin[aria-pressed=false]:not(:focus-visible) { opacity: 0; }
+  :hover > .file-pin[aria-pressed=false] { opacity: 1; }
 }
 .artifact-stage-tabs { border-color: var(--ra-line); }
 .artifact-stage-tabs > button, .artifact-stage-tabs > div { color: var(--ra-muted); }

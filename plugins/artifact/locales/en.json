@@ -25,7 +25,7 @@
       "retry": "Retry",
       "download": "Download original",
       "previewName": "Preview {name}",
-      "downloadOnly": "Preview is not available for this format. Download the original file to view it.",
+      "downloadOnly": "Preview unavailable",
       "truncated": "Preview shows the first 2 MB. Download the file for the full content."
     },
     "artifacts": {
@@ -278,6 +278,21 @@
       }
     },
     "reactArtifactStage": {
+      "searchAll": "Search artifacts or tools",
+      "searchUrl": "Search artifacts, tools or enter a URL",
+      "visit": "Open URL in sandbox browser",
+      "open": "Open",
+      "tools": "Tools",
+      "customize": "Customize",
+      "manage": "Manage shortcuts",
+      "shortcut": "Toggle shortcut for {name}",
+      "done": "Done",
+      "reorder": "Click to toggle visibility. Drag or use arrow keys to reorder.",
+      "defaults": "Reset",
+      "list": "List view",
+      "cards": "Card view",
+      "pin": "Pin {name} locally",
+      "unpin": "Unpin {name} locally",
       "closeTab": "Close",
       "local": "This chat",
       "shared": "Shared",

@@ -77,7 +77,7 @@ vi.mock('@plugins/conversation/web/contracts/client', () => ({
     restartConversation: (...args: unknown[]) => box.restartConversation(...args),
   },
 }))
-vi.mock('../../contracts/useConversations', () => ({ useConversations: () => ({ sessions: ref([]), upsert: vi.fn(), requestDelete: box.requestDelete, refresh: vi.fn(async () => undefined) }) }))
+vi.mock('../../contracts/useConversations', () => ({ useConversations: () => ({ sessions: ref([]), loaded: ref(true), upsert: vi.fn(), requestDelete: box.requestDelete, refresh: vi.fn(async () => undefined) }) }))
 vi.mock('../../lib/conversation/useConversationChat', () => ({
   useConversationChat: () => ({
     session: box.session,
@@ -205,7 +205,7 @@ describe('ConversationPane', () => {
     }
   })
 
-  it.skipIf(withoutWorkspaceChanges)('keeps the workspace, sandbox, resource, and artifact controls in toolbar order', async () => {
+  it.skipIf(withoutWorkspaceChanges)('keeps the workspace, sandbox and sidebar controls in toolbar order', async () => {
     const previous = sessionState.value
     sessionState.value = {
       ...previous,
@@ -220,15 +220,13 @@ describe('ConversationPane', () => {
       expect(toolbarIds()).toEqual([
         'workspace-changes',
         'sandbox-info-toggle',
-        'conversation-resource-toggle',
-        ...(artifactPanel ? ['conversation-panel-toggle'] : []),
+        artifactPanel ? 'conversation-panel-toggle' : 'conversation-resource-toggle',
       ])
       sessionState.value = { ...sessionState.value, repos: [] }
       await flushPromises()
       expect(toolbarIds()).toEqual([
         'sandbox-info-toggle',
-        'conversation-resource-toggle',
-        ...(artifactPanel ? ['conversation-panel-toggle'] : []),
+        artifactPanel ? 'conversation-panel-toggle' : 'conversation-resource-toggle',
       ])
     } finally {
       wrapper.unmount()

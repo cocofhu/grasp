@@ -48,7 +48,7 @@ if (selectedPlugins.has('web') && !selectedPlugins.has('desktop-browser')) {
     const turn = page.waitForRequest(request => request.url().endsWith('/chat-only/turns'))
     await page.getByTestId('conversation-send').click()
     expect((await turn).postData()).toContain('Continue this conversation')
-    await page.getByTestId('conversation-resource-toggle').click()
+    await page.getByTestId(selectedPlugins.has('artifact') ? 'conversation-panel-toggle' : 'conversation-resource-toggle').click()
     const card = selectedPlugins.has('artifact') ? 'react-artifact-card-' : 'resource-card-'
     await expect(page.getByTestId(card + 'app')).toBeVisible()
     for (const id of ['browser', 'computer']) await expect(page.getByTestId(card + id)).toHaveCount(0)

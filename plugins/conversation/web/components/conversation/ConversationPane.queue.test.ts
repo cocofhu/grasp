@@ -42,7 +42,7 @@ vi.mock('../../lib/conversation/useSessionModelCatalog', () => ({
     modelInConfiguration: () => undefined,
   }),
 }))
-vi.mock('../../contracts/useConversations', () => ({ useConversations: () => ({ sessions: ref([]), upsert: vi.fn(), remove: vi.fn() }) }))
+vi.mock('../../contracts/useConversations', () => ({ useConversations: () => ({ sessions: ref([]), loaded: ref(true), upsert: vi.fn(), remove: vi.fn() }) }))
 vi.mock('../../lib/conversation/useConversationChat', () => ({
   useConversationChat: () => ({
     session: ref({
