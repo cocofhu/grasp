@@ -15,7 +15,10 @@ import (
 )
 
 // Chromium checks Host on both requests. This address is never dialed.
-const cdpHost = "127.0.0.1:9222"
+const (
+	cdpHost            = "127.0.0.1:9222"
+	cdpWebSocketScheme = "ws"
+)
 
 var browserPath = regexp.MustCompile(`^/devtools/browser/[A-Za-z0-9_-]+$`)
 
@@ -53,7 +56,7 @@ func (dial browserDialer) discover(ctx context.Context) (string, error) {
 		return "", errors.New("invalid CDP discovery response")
 	}
 	u, err := url.Parse(version.WebSocketURL)
-	if err != nil || u.Scheme != "ws" || u.Host == "" || u.User != nil || u.RawQuery != "" || u.ForceQuery ||
+	if err != nil || u.Scheme != cdpWebSocketScheme || u.Host == "" || u.User != nil || u.RawQuery != "" || u.ForceQuery ||
 		u.Fragment != "" || !browserPath.MatchString(u.EscapedPath()) {
 		return "", errors.New("invalid CDP browser path")
 	}
@@ -74,7 +77,7 @@ func (dial browserDialer) connect(ctx context.Context) (*websocket.Conn, error) 
 	d := websocket.Dialer{NetDialContext: func(context.Context, string, string) (net.Conn, error) {
 		return stream, nil
 	}}
-	ws, _, err := d.DialContext(ctx, "ws://"+cdpHost+path, nil)
+	ws, _, err := d.DialContext(ctx, cdpWebSocketScheme+"://"+cdpHost+path, nil)
 	interrupted := !stop()
 	if err != nil {
 		_ = stream.Close()
