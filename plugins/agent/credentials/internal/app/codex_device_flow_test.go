@@ -18,6 +18,7 @@ type fakeDeviceClient struct {
 	results   []deviceResult
 	lastPoll  codexoauth.DeviceStart
 	pollBlock chan struct{}
+	started   chan struct{}
 }
 
 type deviceResult struct {
@@ -35,6 +36,7 @@ func (f *fakeDeviceClient) StartDevice(context.Context) (codexoauth.DeviceStart,
 
 func (f *fakeDeviceClient) PollDevice(_ context.Context, d codexoauth.DeviceStart) (codexoauth.Tokens, bool, error) {
 	if f.pollBlock != nil {
+		close(f.started)
 		<-f.pollBlock
 	}
 	f.mu.Lock()
@@ -90,7 +92,9 @@ func TestCodexDeviceFlowCreatesCredential(t *testing.T) {
 	if _, err := fx.svc.Poll(context.Background(), "mallory", start.SessionID); !errors.Is(err, ErrCodexDeviceSessionNotFound) {
 		t.Fatalf("foreign poll: %v", err)
 	}
-	fx.svc.Cancel("mallory", start.SessionID)
+	if err := fx.svc.Cancel(context.Background(), "mallory", start.SessionID); err != nil {
+		t.Error(err)
+	}
 	fx.advance(3 * time.Second)
 	if out, _ := fx.svc.Poll(context.Background(), "alice", start.SessionID); out.Status != CodexDevicePending || fx.client.polls != 1 {
 		t.Fatalf("pending poll %+v", out)
@@ -216,7 +220,9 @@ func TestCodexDeviceFlowOutcomes(t *testing.T) {
 	}
 	// Cancel.
 	start, _ = fx.svc.Start(context.Background(), "alice", "cancel", "")
-	fx.svc.Cancel("alice", start.SessionID)
+	if err := fx.svc.Cancel(context.Background(), "alice", start.SessionID); err != nil {
+		t.Error(err)
+	}
 	if _, err := fx.svc.Poll(context.Background(), "alice", start.SessionID); !errors.Is(err, ErrCodexDeviceSessionNotFound) {
 		t.Fatal("cancelled session must be gone")
 	}
@@ -226,6 +232,7 @@ func TestCodexDeviceFlowCancelDuringPollAndPrune(t *testing.T) {
 	fx := newDeviceFixture(t)
 	start, _ := fx.svc.Start(context.Background(), "alice", "A", "")
 	fx.client.pollBlock = make(chan struct{})
+	fx.client.started = make(chan struct{})
 	fx.client.results = []deviceResult{{tokens: deviceTokens(t), authorized: true}}
 	fx.advance(3 * time.Second)
 	done := make(chan error, 1)
@@ -233,19 +240,19 @@ func TestCodexDeviceFlowCancelDuringPollAndPrune(t *testing.T) {
 		_, err := fx.svc.Poll(context.Background(), "alice", start.SessionID)
 		done <- err
 	}()
-	for {
-		fx.svc.mu.Lock()
-		busy := fx.svc.sessions[start.SessionID].busy
-		fx.svc.mu.Unlock()
-		if busy {
-			break
-		}
-		time.Sleep(time.Millisecond)
+	select {
+	case <-fx.client.started:
+	case <-time.After(5 * time.Second):
+		t.Fatal("poll did not start")
 	}
-	if out, err := fx.svc.Poll(context.Background(), "alice", start.SessionID); err != nil || out.Status != CodexDevicePending {
+	peer := newCodexDeviceFlowService(fx.creds, fx.client, fx.svc.verify)
+	peer.now = fx.svc.now
+	if out, err := peer.Poll(context.Background(), "alice", start.SessionID); err != nil || out.Status != CodexDevicePending {
 		t.Fatalf("concurrent poll %+v %v", out, err)
 	}
-	fx.svc.Cancel("alice", start.SessionID)
+	if err := peer.Cancel(context.Background(), "alice", start.SessionID); err != nil {
+		t.Error(err)
+	}
 	close(fx.client.pollBlock)
 	if err := <-done; !errors.Is(err, ErrCodexDeviceSessionNotFound) {
 		t.Fatalf("cancelled during poll: %v", err)
@@ -256,19 +263,29 @@ func TestCodexDeviceFlowCancelDuringPollAndPrune(t *testing.T) {
 	fx.client.pollBlock = nil
 
 	fx2 := newDeviceFixture(t)
+	var sessions []string
 	for i := range codexDeviceMaxPerOwner + 2 {
 		fx2.advance(time.Second)
-		if _, err := fx2.svc.Start(context.Background(), "bob", "n"+string(rune('a'+i)), ""); err != nil {
+		start, err := fx2.svc.Start(context.Background(), "bob", "n"+string(rune('a'+i)), "")
+		sessions = append(sessions, start.SessionID)
+		if err != nil {
 			t.Fatal(err)
 		}
 	}
-	if n := len(fx2.svc.sessions); n != codexDeviceMaxPerOwner {
-		t.Fatalf("sessions = %d", n)
+	for i, id := range sessions {
+		out, err := fx2.svc.Poll(t.Context(), "bob", id)
+		if i < 2 && !errors.Is(err, ErrCodexDeviceSessionNotFound) || i >= 2 && (err != nil || out.Status != CodexDevicePending) {
+			t.Fatalf("session %d: %v %v", i, out.Status, err)
+		}
 	}
 	fx2.advance(time.Hour)
-	_, _ = fx2.svc.Start(context.Background(), "carol", "c", "")
-	if n := len(fx2.svc.sessions); n != 1 {
-		t.Fatalf("expired sessions not pruned: %d", n)
+	if _, err := fx2.svc.Start(t.Context(), "carol", "c", ""); err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range sessions {
+		if _, err := fx2.svc.Poll(t.Context(), "bob", id); !errors.Is(err, ErrCodexDeviceSessionNotFound) {
+			t.Fatalf("expired session not pruned: %v", err)
+		}
 	}
 }
 

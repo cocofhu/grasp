@@ -9,7 +9,6 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/google/uuid"
@@ -34,22 +33,9 @@ const (
 	githubDeviceResponseLimit = 1 << 20
 )
 
-type githubDeviceSession struct {
-	id           string
-	owner        string
-	name         string
-	credentialID string
-	deviceCode   string
-	interval     time.Duration
-	expiresAt    time.Time
-	nextPoll     time.Time
-	busy         bool
-}
-
 // GitHubDeviceFlowService runs the GitHub OAuth device flow on behalf of the
 // browser and stores the resulting token as a regular GitHub credential.
-// Sessions live in process memory (single-instance deployment); a restart
-// drops them and the user starts again.
+// Encrypted sessions are shared across replicas.
 type GitHubDeviceFlowService struct {
 	creds    *CredentialService
 	clientID func() string
@@ -57,9 +43,6 @@ type GitHubDeviceFlowService struct {
 	apiBase  string
 	client   *http.Client
 	now      func() time.Time
-
-	mu       sync.Mutex
-	sessions map[string]*githubDeviceSession
 }
 
 // NewGitHubDeviceFlowService reads the client ID on every call so a config
@@ -72,7 +55,6 @@ func NewGitHubDeviceFlowService(creds *CredentialService, clientID func() string
 		apiBase:  "https://api.github.com",
 		client:   &http.Client{Timeout: 10 * time.Second},
 		now:      time.Now,
-		sessions: map[string]*githubDeviceSession{},
 	}
 }
 
@@ -150,16 +132,12 @@ func (s *GitHubDeviceFlowService) Start(ctx context.Context, owner, name, creden
 		ttl = githubDeviceDefaultTTL
 	}
 	now := s.now()
-	sess := &githubDeviceSession{
-		id: "ghd-" + uuid.NewString(), owner: owner, name: name, credentialID: credentialID,
-		deviceCode: resp.DeviceCode, interval: interval, expiresAt: now.Add(ttl), nextPoll: now.Add(interval),
+	req := deviceRequest{ID: "ghd-" + uuid.NewString(), Owner: owner, Provider: githubDevice, Name: name, CredentialID: credentialID, DeviceCode: resp.DeviceCode}
+	if err := s.creds.startDevice(ctx, req, now, ttl, interval, githubDeviceMaxPerOwner); err != nil {
+		return GitHubDeviceStart{}, err
 	}
-	s.mu.Lock()
-	s.pruneLocked(now, owner)
-	s.sessions[sess.id] = sess
-	s.mu.Unlock()
 	return GitHubDeviceStart{
-		SessionID: sess.id, UserCode: resp.UserCode, VerificationURI: resp.VerificationURI,
+		SessionID: req.ID, UserCode: resp.UserCode, VerificationURI: resp.VerificationURI,
 		ExpiresIn: int(ttl / time.Second), Interval: int(interval / time.Second),
 	}, nil
 }
@@ -168,62 +146,56 @@ func (s *GitHubDeviceFlowService) Start(ctx context.Context, owner, name, creden
 // (or while a request is in flight) return pending without contacting GitHub.
 func (s *GitHubDeviceFlowService) Poll(ctx context.Context, owner, sessionID string) (GitHubDevicePoll, error) {
 	now := s.now()
-	s.mu.Lock()
-	sess, ok := s.sessions[sessionID]
-	if !ok || sess.owner != owner {
-		s.mu.Unlock()
-		return GitHubDevicePoll{}, ErrGitHubDeviceSessionNotFound
-	}
-	if !sess.busy && !now.Before(sess.expiresAt) {
-		delete(s.sessions, sessionID)
-		s.mu.Unlock()
-		return GitHubDevicePoll{Status: GitHubDeviceExpired}, nil
-	}
-	if sess.busy || now.Before(sess.nextPoll) {
-		out := s.pendingLocked(sess, now)
-		s.mu.Unlock()
-		return out, nil
-	}
-	sess.busy = true
-	clientID, deviceCode := s.currentClientID(), sess.deviceCode
-	s.mu.Unlock()
-
-	tok, err := s.requestToken(ctx, clientID, deviceCode)
-
-	s.mu.Lock()
-	if s.sessions[sessionID] != sess {
-		// Cancelled (or pruned) while the request was in flight.
-		s.mu.Unlock()
-		return GitHubDevicePoll{}, ErrGitHubDeviceSessionNotFound
-	}
-	sess.busy = false
-	sess.nextPoll = s.now().Add(sess.interval)
+	sess, err := s.creds.claimDevice(ctx, owner, githubDevice, sessionID, now, ErrGitHubDeviceSessionNotFound)
 	if err != nil {
-		var apiErr *GitHubAPIError
+		return GitHubDevicePoll{}, err
+	}
+	pending := func() GitHubDevicePoll {
+		return GitHubDevicePoll{Status: GitHubDevicePending, Interval: int(sess.Interval / time.Second), ExpiresIn: sess.remaining(now)}
+	}
+	if !sess.claimed {
+		if sess.ExpiresAt <= now.UnixMilli() && sess.LeaseUntil <= now.UnixMilli() {
+			return GitHubDevicePoll{Status: GitHubDeviceExpired}, nil
+		}
+		return pending(), nil
+	}
+	tok, err := s.requestToken(ctx, s.currentClientID(), sess.request.DeviceCode)
+	var apiErr *GitHubAPIError
+	retry := false
+	if err != nil {
 		if !errors.As(err, &apiErr) {
-			// Network trouble is transient; the next poll tries again.
-			log.Warn().Err(err).Str("session", sessionID).Msg("GitHub device token poll failed")
-			out := s.pendingLocked(sess, now)
-			s.mu.Unlock()
-			return out, nil
-		}
-		switch apiErr.Code {
-		case oauthDeviceAuthorizationPending:
-			out := s.pendingLocked(sess, now)
-			s.mu.Unlock()
-			return out, nil
-		case oauthDeviceSlowDown:
-			sess.interval += githubDeviceSlowDownStep
-			if tok.Interval > 0 && time.Duration(tok.Interval)*time.Second > sess.interval {
-				sess.interval = time.Duration(tok.Interval) * time.Second
+			log.Warn().Err(err).Msg("GitHub device token poll failed")
+			retry = true
+		} else {
+			switch apiErr.Code {
+			case oauthDeviceAuthorizationPending:
+				retry = true
+			case oauthDeviceSlowDown:
+				sess.Interval = max(sess.Interval+githubDeviceSlowDownStep, time.Duration(tok.Interval)*time.Second)
+				retry = true
 			}
-			sess.nextPoll = s.now().Add(sess.interval)
-			out := s.pendingLocked(sess, now)
-			s.mu.Unlock()
-			return out, nil
 		}
-		delete(s.sessions, sessionID)
-		s.mu.Unlock()
+	}
+	var login string
+	var scopes []string
+	if err == nil && tok.AccessToken != "" {
+		userCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+		login, scopes = s.fetchUser(userCtx, tok.AccessToken)
+		cancel()
+		if scopes == nil {
+			scopes = splitScopes(tok.Scope)
+		}
+	}
+	// Finish an authorized exchange even if the browser disconnected.
+	saveCtx, cancelSave := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+	defer cancelSave()
+	if finishErr := s.creds.finishDevice(saveCtx, sess, s.now(), !retry); finishErr != nil {
+		return GitHubDevicePoll{}, finishErr
+	}
+	if retry {
+		return pending(), nil
+	}
+	if apiErr != nil {
 		switch apiErr.Code {
 		case oauthDeviceAccessDenied:
 			return GitHubDevicePoll{Status: GitHubDeviceDenied}, nil
@@ -233,75 +205,14 @@ func (s *GitHubDeviceFlowService) Poll(ctx context.Context, owner, sessionID str
 		return GitHubDevicePoll{Status: GitHubDeviceError, Error: DeviceLoginError(apiErr.Code)}, nil
 	}
 	if tok.AccessToken == "" {
-		delete(s.sessions, sessionID)
-		s.mu.Unlock()
 		return GitHubDevicePoll{Status: GitHubDeviceError, Error: DeviceLoginInvalidResponse}, nil
 	}
-	// Stay busy during the account lookup so concurrent polls return pending
-	// and a Cancel in the meantime still prevents the save.
-	sess.busy = true
-	s.mu.Unlock()
-
-	userCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
-	login, scopes := s.fetchUser(userCtx, tok.AccessToken)
-	cancel()
-	if scopes == nil {
-		scopes = splitScopes(tok.Scope)
-	}
-
-	// The device code is single-use; drop the session before saving so a
-	// concurrent poll cannot store the token twice.
-	s.mu.Lock()
-	if s.sessions[sessionID] != sess {
-		s.mu.Unlock()
-		return GitHubDevicePoll{}, ErrGitHubDeviceSessionNotFound
-	}
-	delete(s.sessions, sessionID)
-	s.mu.Unlock()
-	// The provider has consumed the single-use code. Finish saving even if
-	// the polling request disconnects after authorization.
-	saveCtx, cancelSave := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
-	defer cancelSave()
-	return s.save(saveCtx, sess, tok.AccessToken, login, scopes), nil
+	return s.save(saveCtx, &sess.request, tok.AccessToken, login, scopes), nil
 }
 
-// Cancel drops a session. Unknown or foreign sessions are ignored.
-func (s *GitHubDeviceFlowService) Cancel(owner, sessionID string) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if sess, ok := s.sessions[sessionID]; ok && sess.owner == owner {
-		delete(s.sessions, sessionID)
-	}
-}
-
-func (s *GitHubDeviceFlowService) pendingLocked(sess *githubDeviceSession, now time.Time) GitHubDevicePoll {
-	return GitHubDevicePoll{
-		Status:    GitHubDevicePending,
-		Interval:  int(sess.interval / time.Second),
-		ExpiresIn: int(sess.expiresAt.Sub(now) / time.Second),
-	}
-}
-
-// pruneLocked drops expired sessions and keeps at most githubDeviceMaxPerOwner-1
-// live sessions for owner, so the new one fits under the cap.
-func (s *GitHubDeviceFlowService) pruneLocked(now time.Time, owner string) {
-	var oldest *githubDeviceSession
-	count := 0
-	for id, sess := range s.sessions {
-		if !now.Before(sess.expiresAt) {
-			delete(s.sessions, id)
-			continue
-		}
-		if sess.owner == owner {
-			count++
-			if oldest == nil || sess.expiresAt.Before(oldest.expiresAt) {
-				oldest = sess
-			}
-		}
-	}
-	if count >= githubDeviceMaxPerOwner && oldest != nil {
-		delete(s.sessions, oldest.id)
-	}
+// Cancel drops only the owner's matching session, including an in-flight poll.
+func (s *GitHubDeviceFlowService) Cancel(ctx context.Context, owner, sessionID string) error {
+	return s.creds.rows.CancelDevice(ctx, owner, githubDevice, sessionID)
 }
 
 func (s *GitHubDeviceFlowService) reloginTarget(ctx context.Context, id string) (CredentialView, error) {
@@ -326,7 +237,7 @@ func (s *GitHubDeviceFlowService) checkAlias(ctx context.Context, name string) e
 	return nil
 }
 
-func (s *GitHubDeviceFlowService) save(ctx context.Context, sess *githubDeviceSession, token, login string, scopes []string) GitHubDevicePoll {
+func (s *GitHubDeviceFlowService) save(ctx context.Context, sess *deviceRequest, token, login string, scopes []string) GitHubDevicePoll {
 	metadata := map[string]any{"authMethod": "device_flow", "scopes": scopes}
 	if login != "" {
 		metadata["githubLogin"] = login
@@ -335,15 +246,15 @@ func (s *GitHubDeviceFlowService) save(ctx context.Context, sess *githubDeviceSe
 		view CredentialView
 		err  error
 	)
-	updated := sess.credentialID != ""
+	updated := sess.CredentialID != ""
 	if updated {
-		if _, err = s.reloginTarget(ctx, sess.credentialID); err == nil {
-			view, err = s.creds.update(ctx, sess.credentialID, CredentialInput{Purpose: envauth.CredentialPurposeGit, Value: token}, metadata)
+		if _, err = s.reloginTarget(ctx, sess.CredentialID); err == nil {
+			view, err = s.creds.update(ctx, sess.CredentialID, CredentialInput{Purpose: envauth.CredentialPurposeGit, Value: token}, metadata)
 		}
 	} else {
 		view, err = s.creds.create(ctx, CredentialInput{
 			Purpose: envauth.CredentialPurposeGit, Type: envauth.CredentialTypeGit, Provider: "github", Issuer: "github", Host: GitHubDeviceHost,
-			EnvKey: envauth.EnvGitHubToken, Name: sess.name, Value: token,
+			EnvKey: envauth.EnvGitHubToken, Name: sess.Name, Value: token,
 		}, metadata)
 	}
 	if err != nil {
@@ -355,7 +266,7 @@ func (s *GitHubDeviceFlowService) save(ctx context.Context, sess *githubDeviceSe
 		case errors.Is(err, ErrCredentialNotFound), errors.Is(err, ErrGitHubDeviceTarget):
 			out.Error = DeviceLoginCredentialUnavailable
 		default:
-			log.Warn().Err(err).Str("session", sess.id).Msg("save GitHub device-flow credential failed")
+			log.Warn().Err(err).Str("session", sess.ID).Msg("save GitHub device-flow credential failed")
 		}
 		return out
 	}

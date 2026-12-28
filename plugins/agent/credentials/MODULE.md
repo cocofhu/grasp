@@ -15,6 +15,7 @@ Credential owns installation credential validation, encrypted persistence, devic
 <!-- BEGIN GENERATED: owned tables -->
 - `Credential`
 - `CredentialKey`
+- `DeviceLogin`
 <!-- END GENERATED: owned tables -->
 
 ## Public API
@@ -36,7 +37,7 @@ Credential owns installation credential validation, encrypted persistence, devic
 
 ## In-process state
 
-GitHub and Codex retain their separate device session locks, per-session polling intervals, and cancellation behavior.
+Replicas share encrypted GitHub and Codex device requests in the installation database. Each provider and owner has an independent session limit. A time-limited lease serializes provider polls. Only its holder can record backoff or consume the request, and cancellation removes it on all replicas. Offline key rotation also rewraps pending requests.
 
 ## Tests
 

@@ -3,4 +3,4 @@ package schema
 
 import "github.com/cocofhu/grasp/plugins/agent/credentials/internal/store"
 
-func Tables() []any { return []any{&store.Credential{}, &store.CredentialKey{}} }
+func Tables() []any { return []any{&store.Credential{}, &store.CredentialKey{}, &store.DeviceLogin{}} }

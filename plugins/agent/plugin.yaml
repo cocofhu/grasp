@@ -62,6 +62,7 @@ tables:
   - catalog_heads
   - credential_keys
   - credentials
+  - device_logins
   - model_configurations
   - model_connections
 service: true

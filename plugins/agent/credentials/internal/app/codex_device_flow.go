@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/google/uuid"
@@ -34,30 +33,14 @@ type codexDeviceClient interface {
 	PollDevice(ctx context.Context, d codexoauth.DeviceStart) (codexoauth.Tokens, bool, error)
 }
 
-type codexDeviceSession struct {
-	id           string
-	owner        string
-	name         string
-	credentialID string
-	device       codexoauth.DeviceStart
-	interval     time.Duration
-	expiresAt    time.Time
-	nextPoll     time.Time
-	busy         bool
-}
-
 // CodexDeviceFlowService signs an installation in to ChatGPT with the Codex device
 // code flow and stores the full login (with its refresh token) as a Codex
-// credential. Sessions live in process memory and are bound to the user who
-// started them.
+// credential. Encrypted sessions are shared across replicas.
 type CodexDeviceFlowService struct {
 	creds  *CredentialService
 	client codexDeviceClient
 	verify string
 	now    func() time.Time
-
-	mu       sync.Mutex
-	sessions map[string]*codexDeviceSession
 }
 
 // NewCodexDeviceFlowService talks to the OpenAI auth server at baseURL.
@@ -67,7 +50,7 @@ func NewCodexDeviceFlowService(creds *CredentialService, baseURL string) *CodexD
 }
 
 func newCodexDeviceFlowService(creds *CredentialService, client codexDeviceClient, verificationURL string) *CodexDeviceFlowService {
-	return &CodexDeviceFlowService{creds: creds, client: client, verify: verificationURL, now: time.Now, sessions: map[string]*codexDeviceSession{}}
+	return &CodexDeviceFlowService{creds: creds, client: client, verify: verificationURL, now: time.Now}
 }
 
 // SetClock replaces the time source used for intervals and expiry.
@@ -112,16 +95,12 @@ func (s *CodexDeviceFlowService) Start(ctx context.Context, owner, name, credent
 		verify = s.verify
 	}
 	now := s.now()
-	sess := &codexDeviceSession{
-		id: "cxd-" + uuid.NewString(), owner: owner, name: name, credentialID: credentialID,
-		device: device, interval: interval, expiresAt: now.Add(device.ExpiresIn), nextPoll: now.Add(interval),
+	req := deviceRequest{ID: "cxd-" + uuid.NewString(), Owner: owner, Provider: codexDevice, Name: name, CredentialID: credentialID, Device: device}
+	if err := s.creds.startDevice(ctx, req, now, device.ExpiresIn, interval, codexDeviceMaxPerOwner); err != nil {
+		return CodexDeviceStart{}, err
 	}
-	s.mu.Lock()
-	s.pruneLocked(now, owner)
-	s.sessions[sess.id] = sess
-	s.mu.Unlock()
 	return CodexDeviceStart{
-		SessionID: sess.id, UserCode: device.UserCode, VerificationURI: verify,
+		SessionID: req.ID, UserCode: device.UserCode, VerificationURI: verify,
 		ExpiresIn: int(device.ExpiresIn / time.Second), Interval: int(interval / time.Second),
 	}, nil
 }
@@ -130,51 +109,37 @@ func (s *CodexDeviceFlowService) Start(ctx context.Context, owner, name, credent
 // request is in flight, return pending.
 func (s *CodexDeviceFlowService) Poll(ctx context.Context, owner, sessionID string) (CodexDevicePoll, error) {
 	now := s.now()
-	s.mu.Lock()
-	sess, ok := s.sessions[sessionID]
-	if !ok || sess.owner != owner {
-		s.mu.Unlock()
-		return CodexDevicePoll{}, ErrCodexDeviceSessionNotFound
+	sess, err := s.creds.claimDevice(ctx, owner, codexDevice, sessionID, now, ErrCodexDeviceSessionNotFound)
+	if err != nil {
+		return CodexDevicePoll{}, err
 	}
-	if !sess.busy && !now.Before(sess.expiresAt) {
-		delete(s.sessions, sessionID)
-		s.mu.Unlock()
-		return CodexDevicePoll{Status: CodexDeviceExpired}, nil
+	pending := func() CodexDevicePoll {
+		return CodexDevicePoll{Status: CodexDevicePending, Interval: int(sess.Interval / time.Second), ExpiresIn: sess.remaining(now)}
 	}
-	if sess.busy || now.Before(sess.nextPoll) {
-		out := s.pendingLocked(sess, now)
-		s.mu.Unlock()
-		return out, nil
+	if !sess.claimed {
+		if sess.ExpiresAt <= now.UnixMilli() && sess.LeaseUntil <= now.UnixMilli() {
+			return CodexDevicePoll{Status: CodexDeviceExpired}, nil
+		}
+		return pending(), nil
 	}
-	sess.busy = true
-	device := sess.device
-	s.mu.Unlock()
-
 	pctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), codexDevicePollTimeout)
-	tokens, authorized, err := s.client.PollDevice(pctx, device)
+	tokens, authorized, err := s.client.PollDevice(pctx, sess.request.Device)
 	cancel()
-
-	s.mu.Lock()
-	if s.sessions[sessionID] != sess {
-		s.mu.Unlock()
-		return CodexDevicePoll{}, ErrCodexDeviceSessionNotFound
-	}
-	sess.busy = false
-	sess.nextPoll = s.now().Add(sess.interval)
-	if err == nil && !authorized {
-		out := s.pendingLocked(sess, now)
-		s.mu.Unlock()
-		return out, nil
-	}
 	var oe *codexoauth.Error
+	retry := err == nil && !authorized
 	if err != nil && !errors.As(err, &oe) {
-		log.Warn().Err(err).Str("session", sessionID).Msg("Codex device token poll failed")
-		out := s.pendingLocked(sess, now)
-		s.mu.Unlock()
-		return out, nil
+		log.Warn().Err(err).Msg("Codex device token poll failed")
+		retry = true
 	}
-	delete(s.sessions, sessionID)
-	s.mu.Unlock()
+	// Finish an authorized exchange even if the browser disconnected.
+	saveCtx, cancelSave := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+	defer cancelSave()
+	if finishErr := s.creds.finishDevice(saveCtx, sess, s.now(), !retry); finishErr != nil {
+		return CodexDevicePoll{}, finishErr
+	}
+	if retry {
+		return pending(), nil
+	}
 	if err != nil {
 		switch {
 		case oe.Code == oauthDeviceAccessDenied || oe.Code == codexDeviceProviderAuthorizationDeclined:
@@ -191,50 +156,12 @@ func (s *CodexDeviceFlowService) Poll(ctx context.Context, owner, sessionID stri
 	if tokens.AccessToken == "" || tokens.RefreshToken == "" {
 		return CodexDevicePoll{Status: CodexDeviceError, Error: DeviceLoginInvalidResponse}, nil
 	}
-	// The provider has consumed the single-use code. Finish saving even if
-	// the polling request disconnects after authorization.
-	saveCtx, cancelSave := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
-	defer cancelSave()
-	return s.save(saveCtx, sess, tokens), nil
+	return s.save(saveCtx, &sess.request, tokens), nil
 }
 
-// Cancel drops a session. Unknown or foreign sessions are ignored.
-func (s *CodexDeviceFlowService) Cancel(owner, sessionID string) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if sess, ok := s.sessions[sessionID]; ok && sess.owner == owner {
-		delete(s.sessions, sessionID)
-	}
-}
-
-func (s *CodexDeviceFlowService) pendingLocked(sess *codexDeviceSession, now time.Time) CodexDevicePoll {
-	return CodexDevicePoll{
-		Status:    CodexDevicePending,
-		Interval:  int(sess.interval / time.Second),
-		ExpiresIn: int(sess.expiresAt.Sub(now) / time.Second),
-	}
-}
-
-// pruneLocked drops expired sessions and keeps at most codexDeviceMaxPerOwner-1
-// live sessions for owner, so the new one fits under the cap.
-func (s *CodexDeviceFlowService) pruneLocked(now time.Time, owner string) {
-	var oldest *codexDeviceSession
-	count := 0
-	for id, sess := range s.sessions {
-		if !now.Before(sess.expiresAt) {
-			delete(s.sessions, id)
-			continue
-		}
-		if sess.owner == owner {
-			count++
-			if oldest == nil || sess.expiresAt.Before(oldest.expiresAt) {
-				oldest = sess
-			}
-		}
-	}
-	if count >= codexDeviceMaxPerOwner && oldest != nil {
-		delete(s.sessions, oldest.id)
-	}
+// Cancel drops only the owner's matching session, including an in-flight poll.
+func (s *CodexDeviceFlowService) Cancel(ctx context.Context, owner, sessionID string) error {
+	return s.creds.rows.CancelDevice(ctx, owner, codexDevice, sessionID)
 }
 
 // reloginTarget accepts a current Codex login credential, including a revoked
@@ -250,7 +177,7 @@ func (s *CodexDeviceFlowService) reloginTarget(ctx context.Context, id string) (
 	return v, nil
 }
 
-func (s *CodexDeviceFlowService) save(ctx context.Context, sess *codexDeviceSession, tokens codexoauth.Tokens) CodexDevicePoll {
+func (s *CodexDeviceFlowService) save(ctx context.Context, sess *deviceRequest, tokens codexoauth.Tokens) CodexDevicePoll {
 	auth := codexoauth.NewAuthFile(tokens, s.now())
 	content, err := auth.Encode()
 	if err != nil {
@@ -258,15 +185,15 @@ func (s *CodexDeviceFlowService) save(ctx context.Context, sess *codexDeviceSess
 	}
 	metadata := map[string]any{"authMethod": "device_code"}
 	var view CredentialView
-	updated := sess.credentialID != ""
+	updated := sess.CredentialID != ""
 	if updated {
-		if _, err = s.reloginTarget(ctx, sess.credentialID); err == nil {
-			view, err = s.creds.update(ctx, sess.credentialID, CredentialInput{Purpose: envauth.CredentialPurposeToolAuth, Value: content}, metadata)
+		if _, err = s.reloginTarget(ctx, sess.CredentialID); err == nil {
+			view, err = s.creds.update(ctx, sess.CredentialID, CredentialInput{Purpose: envauth.CredentialPurposeToolAuth, Value: content}, metadata)
 		}
 	} else {
 		view, err = s.creds.create(ctx, CredentialInput{
 			Purpose: envauth.CredentialPurposeToolAuth, ToolID: "codex", Type: envauth.CredentialTypeAI, Provider: "codex",
-			EnvKey: envauth.EnvCodexAuthFile, Name: sess.name, Value: content,
+			EnvKey: envauth.EnvCodexAuthFile, Name: sess.Name, Value: content,
 		}, metadata)
 	}
 	if err != nil {
@@ -278,7 +205,7 @@ func (s *CodexDeviceFlowService) save(ctx context.Context, sess *codexDeviceSess
 		case errors.Is(err, ErrCredentialNotFound), errors.Is(err, ErrCodexDeviceTarget):
 			out.Error = DeviceLoginCredentialUnavailable
 		default:
-			log.Warn().Err(err).Str("session", sess.id).Msg("save Codex device-login credential failed")
+			log.Warn().Err(err).Str("session", sess.ID).Msg("save Codex device-login credential failed")
 		}
 		return out
 	}
