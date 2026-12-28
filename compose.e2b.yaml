@@ -77,7 +77,7 @@ services:
       CONFIG_PATH: /etc/grasp/grasp.yaml
       GRASP_BOOTSTRAP_ADDR: 127.0.0.1:8092
       GRASP_GATEWAY_SECRET: ${GRASP_GATEWAY_SECRET:?Set a strong Gateway secret}
-      GRASP_REDIS_URL: ${GRASP_REDIS_URL:-}
+      GRASP_REDIS_URL: ${GRASP_REDIS_URL:?Set the shared Server Redis URL}
       GRASP_PORT: ${GRASP_PORT:-8080}
       GRASP_TRUSTED_PROXIES: ${GRASP_TRUSTED_PROXIES:-}
       GRASP_SANDBOX_SSH_KEY_PATH: /run/grasp-keys/sandbox

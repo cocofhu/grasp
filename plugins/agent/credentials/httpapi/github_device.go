@@ -88,7 +88,10 @@ func (h *deviceHandlers) cancelGitHubDevice(c *gin.Context) {
 	if svc == nil {
 		return
 	}
-	svc.Cancel(h.Owner(c), c.Param("sessionId"))
+	if err := svc.Cancel(c.Request.Context(), h.Owner(c), c.Param("sessionId")); err != nil {
+		h.WriteCredentialError(c, err)
+		return
+	}
 	c.JSON(http.StatusOK, gin.H{"status": deviceapi.GitHubDeviceCancelled})
 }
 

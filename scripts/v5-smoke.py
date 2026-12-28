@@ -67,7 +67,7 @@ class Entry:
         self.work = root / self.db
         self.work.mkdir()
         database = second_database(pg) if second else pg.server
-        self.env = dict(SAFE_ENV, HOME=str(self.work), GRASP_REDIS_URL=pg.gateway["SBGW_REDIS_URL"],
+        self.env = dict(SAFE_ENV, HOME=str(self.work), GRASP_REDIS_URL=pg.server_redis,
                         GRASP_BOOTSTRAP_ADDR=pools[0].source, **{p.key: p.secret for p in pools})
         self.config, self.url = write_config(
             self.work, free_port(), database=database, gateway={"SBGW_POOL_ID": pools[0].name,
@@ -156,7 +156,7 @@ def exercise(stack, work, args):
         left = Entry(stack, args, work, pg, storage, [cluster]).create(cluster)
         right = Entry(stack, args, work, pg, storage, [embed], second=True).create(embed)
         require(left.sandbox == right.sandbox, "expected colliding local sandbox IDs")
-        cache = redis.Redis.from_url(pg.gateway["SBGW_REDIS_URL"])
+        cache = redis.Redis.from_url(pg.server_redis)
         stack.callback(cache.close)
     require(cluster.binding != embed.binding and left.project != right.project, "expected distinct pool bindings and projects")
     for change in (None, cluster, embed):

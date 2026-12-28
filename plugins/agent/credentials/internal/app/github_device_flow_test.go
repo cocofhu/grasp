@@ -97,6 +97,7 @@ func newDeviceFlowFixture(t *testing.T, clientID string) (*GitHubDeviceFlowServi
 	t.Helper()
 	setCredentialKey(t)
 	creds := NewCredentialService(newTestDB(t), nil)
+	connectDeviceTest(t, creds, "")
 	gh := newFakeGitHubOAuth(t)
 	svc := NewGitHubDeviceFlowService(creds, func() string { return clientID })
 	svc.SetBaseURLs(gh.server.URL, gh.server.URL)
@@ -283,12 +284,18 @@ func TestGitHubDeviceFlowSessionsAreBoundToOwner(t *testing.T) {
 	if _, err := svc.Poll(ctx, "mallory", start.SessionID); !errors.Is(err, ErrGitHubDeviceSessionNotFound) {
 		t.Fatalf("foreign poll err=%v", err)
 	}
-	svc.Cancel("mallory", start.SessionID)
+	if err := svc.Cancel(context.Background(), "mallory", start.SessionID); err != nil {
+		t.Error(err)
+	}
 	if poll, err := svc.Poll(ctx, "alice", start.SessionID); err != nil || poll.Status != GitHubDevicePending {
 		t.Fatalf("foreign cancel removed the session: %+v %v", poll, err)
 	}
-	svc.Cancel("alice", start.SessionID)
-	svc.Cancel("alice", start.SessionID)
+	if err := svc.Cancel(context.Background(), "alice", start.SessionID); err != nil {
+		t.Error(err)
+	}
+	if err := svc.Cancel(context.Background(), "alice", start.SessionID); err != nil {
+		t.Error(err)
+	}
 	if _, err := svc.Poll(ctx, "alice", start.SessionID); !errors.Is(err, ErrGitHubDeviceSessionNotFound) {
 		t.Fatalf("cancelled session err=%v", err)
 	}
@@ -435,20 +442,22 @@ func TestGitHubDeviceFlowPrunesOwnerSessions(t *testing.T) {
 	svc, _, _, clock := newDeviceFlowFixture(t, "cid")
 	ctx := context.Background()
 	first, _ := svc.Start(ctx, "alice", "a", "")
+	var sessions []string
 	for i := 0; i < githubDeviceMaxPerOwner; i++ {
 		clock.add(time.Second)
-		if _, err := svc.Start(ctx, "alice", "a", ""); err != nil {
+		next, err := svc.Start(ctx, "alice", "a", "")
+		sessions = append(sessions, next.SessionID)
+		if err != nil {
 			t.Fatal(err)
 		}
 	}
 	if _, err := svc.Poll(ctx, "alice", first.SessionID); !errors.Is(err, ErrGitHubDeviceSessionNotFound) {
 		t.Fatalf("oldest session kept: %v", err)
 	}
-	svc.mu.Lock()
-	n := len(svc.sessions)
-	svc.mu.Unlock()
-	if n != githubDeviceMaxPerOwner {
-		t.Fatalf("sessions=%d", n)
+	for _, id := range sessions {
+		if out, err := svc.Poll(ctx, "alice", id); err != nil || out.Status != GitHubDevicePending {
+			t.Fatalf("retained session: %v %v", out.Status, err)
+		}
 	}
 }
 
@@ -474,7 +483,11 @@ func TestGitHubDeviceFlowCancelDuringPollDoesNotSave(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			svc.client.Transport = &hookTransport{path: path, onRequest: func() { svc.Cancel("alice", start.SessionID) }}
+			svc.client.Transport = &hookTransport{path: path, onRequest: func() {
+				if err := svc.Cancel(context.Background(), "alice", start.SessionID); err != nil {
+					t.Error(err)
+				}
+			}}
 			gh.setToken(successToken)
 			clock.add(5 * time.Second)
 			if poll, err := svc.Poll(ctx, "alice", start.SessionID); !errors.Is(err, ErrGitHubDeviceSessionNotFound) {

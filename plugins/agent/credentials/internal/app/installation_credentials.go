@@ -38,6 +38,7 @@ func validCredentialEnvKey(k string) bool {
 // UI values for runtime injection.
 type CredentialService struct {
 	rows        *store.Store
+	devices     *store.Devices
 	remove      func(context.Context, string) error
 	codexHooks  CodexLoginHooks
 	githubLogin func(ctx context.Context, token string) string
@@ -169,6 +170,30 @@ func (s *CredentialService) Create(in CredentialInput) (CredentialView, error) {
 }
 
 func (s *CredentialService) create(ctx context.Context, in CredentialInput, metadata map[string]any) (CredentialView, error) {
+	return s.createWithID(ctx, "cred-"+uuid.NewString()[:12], in, metadata)
+}
+
+// A committed create can outlive the Redis cleanup. The encrypted result
+// reserves its credential ID before SQL so a takeover cannot insert twice.
+func (s *CredentialService) createDevice(ctx context.Context, req *deviceRequest, in CredentialInput, metadata map[string]any) (CredentialView, error) {
+	id := req.Result.NewID
+	if id == "" {
+		return CredentialView{}, ErrCredentialNotFound
+	}
+	view, err := s.get(ctx, id)
+	if errors.Is(err, ErrCredentialNotFound) {
+		return s.createWithID(ctx, id, in, metadata)
+	}
+	if err != nil {
+		return CredentialView{}, err
+	}
+	if view.Provider != in.Provider || view.SecretRevision != 1 || !view.Configured || view.RevokedAt != nil {
+		return CredentialView{}, ErrCredentialNotFound
+	}
+	return view, nil
+}
+
+func (s *CredentialService) createWithID(ctx context.Context, id string, in CredentialInput, metadata map[string]any) (CredentialView, error) {
 	if err := normalizeCredentialDomainInput(&in); err != nil {
 		return CredentialView{}, err
 	}
@@ -233,7 +258,7 @@ func (s *CredentialService) create(ctx context.Context, in CredentialInput, meta
 		target = strings.TrimSpace(in.TargetID)
 	}
 	now := time.Now()
-	row := store.Credential{ID: "cred-" + uuid.NewString()[:12],
+	row := store.Credential{ID: id,
 		Purpose: in.Purpose, Issuer: in.Issuer, ToolID: in.ToolID, SecretKind: in.SecretKind, Host: in.Host, SecretRevision: 1,
 		Type: in.Type, Provider: in.Provider, Name: in.Name, Target: target,
 		EnvKey: in.EnvKey, ValueEnc: enc, KnownHosts: knownHosts, Metadata: metadata,
@@ -257,7 +282,7 @@ func (s *CredentialService) update(ctx context.Context, id string, in Credential
 	// edit from the current row on conflict instead of restoring the old login.
 	githubLogin := s.githubLoginOnce(ctx, in.Value)
 	for range 5 {
-		view, err := s.updateOnce(ctx, id, in, metadata, githubLogin)
+		view, err := s.updateOnce(ctx, id, in, metadata, githubLogin, nil)
 		if !errors.Is(err, errCredentialUpdateConflict) {
 			return view, err
 		}
@@ -267,7 +292,13 @@ func (s *CredentialService) update(ctx context.Context, id string, in Credential
 
 var errCredentialUpdateConflict = errors.New("credential changed during update; please retry")
 
-func (s *CredentialService) updateOnce(ctx context.Context, id string, in CredentialInput, metadata map[string]any, githubLogin func(envKey, host string) map[string]any) (CredentialView, error) {
+// A replay after a lost Redis cleanup must not rotate the credential again
+// or overwrite a newer login. The SQL write also checks the revision.
+func (s *CredentialService) updateDevice(ctx context.Context, req *deviceRequest, in CredentialInput, metadata map[string]any) (CredentialView, error) {
+	return s.updateOnce(ctx, req.CredentialID, in, metadata, s.githubLoginOnce(ctx, in.Value), &req.Revision)
+}
+
+func (s *CredentialService) updateOnce(ctx context.Context, id string, in CredentialInput, metadata map[string]any, githubLogin func(envKey, host string) map[string]any, expected *uint64) (CredentialView, error) {
 	row, readErr := s.rows.Get(ctx, strings.TrimSpace(id))
 	if readErr != nil {
 		if errors.Is(readErr, gorm.ErrRecordNotFound) {
@@ -276,6 +307,9 @@ func (s *CredentialService) updateOnce(ctx context.Context, id string, in Creden
 		return CredentialView{}, readErr
 	}
 	if !currentCredential(row) {
+		return CredentialView{}, ErrCredentialNotFound
+	}
+	if expected != nil && row.SecretRevision != *expected {
 		return CredentialView{}, ErrCredentialNotFound
 	}
 	previousValue, previousRevision := row.ValueEnc, row.SecretRevision

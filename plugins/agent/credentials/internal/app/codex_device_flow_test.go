@@ -3,9 +3,15 @@ package app
 import (
 	"context"
 	"errors"
+	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/alicebob/miniredis/v2"
+	"github.com/alicebob/miniredis/v2/server"
+	"gorm.io/gorm"
 
 	"github.com/cocofhu/grasp/plugins/agent/credentials/api/codexoauth"
 )
@@ -18,6 +24,7 @@ type fakeDeviceClient struct {
 	results   []deviceResult
 	lastPoll  codexoauth.DeviceStart
 	pollBlock chan struct{}
+	started   chan struct{}
 }
 
 type deviceResult struct {
@@ -35,6 +42,7 @@ func (f *fakeDeviceClient) StartDevice(context.Context) (codexoauth.DeviceStart,
 
 func (f *fakeDeviceClient) PollDevice(_ context.Context, d codexoauth.DeviceStart) (codexoauth.Tokens, bool, error) {
 	if f.pollBlock != nil {
+		close(f.started)
 		<-f.pollBlock
 	}
 	f.mu.Lock()
@@ -50,6 +58,8 @@ func (f *fakeDeviceClient) PollDevice(_ context.Context, d codexoauth.DeviceStar
 }
 
 type deviceFixture struct {
+	db     *gorm.DB
+	redis  *miniredis.Miniredis
 	svc    *CodexDeviceFlowService
 	client *fakeDeviceClient
 	creds  *CredentialService
@@ -59,9 +69,12 @@ type deviceFixture struct {
 func newDeviceFixture(t *testing.T) *deviceFixture {
 	t.Helper()
 	setCredentialKey(t)
-	creds := NewCredentialService(newTestDB(t), nil)
+	db := newTestDB(t)
+	creds := NewCredentialService(db, nil)
+	cache := miniredis.RunT(t)
+	connectDeviceTest(t, creds, "redis://"+cache.Addr())
 	client := &fakeDeviceClient{}
-	fx := &deviceFixture{client: client, creds: creds, clock: time.Now()}
+	fx := &deviceFixture{db: db, redis: cache, client: client, creds: creds, clock: time.Now()}
 	fx.svc = newCodexDeviceFlowService(creds, client, "https://auth.example/codex/device")
 	fx.svc.now = func() time.Time { return fx.clock }
 	return fx
@@ -90,7 +103,9 @@ func TestCodexDeviceFlowCreatesCredential(t *testing.T) {
 	if _, err := fx.svc.Poll(context.Background(), "mallory", start.SessionID); !errors.Is(err, ErrCodexDeviceSessionNotFound) {
 		t.Fatalf("foreign poll: %v", err)
 	}
-	fx.svc.Cancel("mallory", start.SessionID)
+	if err := fx.svc.Cancel(context.Background(), "mallory", start.SessionID); err != nil {
+		t.Error(err)
+	}
 	fx.advance(3 * time.Second)
 	if out, _ := fx.svc.Poll(context.Background(), "alice", start.SessionID); out.Status != CodexDevicePending || fx.client.polls != 1 {
 		t.Fatalf("pending poll %+v", out)
@@ -216,7 +231,9 @@ func TestCodexDeviceFlowOutcomes(t *testing.T) {
 	}
 	// Cancel.
 	start, _ = fx.svc.Start(context.Background(), "alice", "cancel", "")
-	fx.svc.Cancel("alice", start.SessionID)
+	if err := fx.svc.Cancel(context.Background(), "alice", start.SessionID); err != nil {
+		t.Error(err)
+	}
 	if _, err := fx.svc.Poll(context.Background(), "alice", start.SessionID); !errors.Is(err, ErrCodexDeviceSessionNotFound) {
 		t.Fatal("cancelled session must be gone")
 	}
@@ -226,6 +243,7 @@ func TestCodexDeviceFlowCancelDuringPollAndPrune(t *testing.T) {
 	fx := newDeviceFixture(t)
 	start, _ := fx.svc.Start(context.Background(), "alice", "A", "")
 	fx.client.pollBlock = make(chan struct{})
+	fx.client.started = make(chan struct{})
 	fx.client.results = []deviceResult{{tokens: deviceTokens(t), authorized: true}}
 	fx.advance(3 * time.Second)
 	done := make(chan error, 1)
@@ -233,19 +251,19 @@ func TestCodexDeviceFlowCancelDuringPollAndPrune(t *testing.T) {
 		_, err := fx.svc.Poll(context.Background(), "alice", start.SessionID)
 		done <- err
 	}()
-	for {
-		fx.svc.mu.Lock()
-		busy := fx.svc.sessions[start.SessionID].busy
-		fx.svc.mu.Unlock()
-		if busy {
-			break
-		}
-		time.Sleep(time.Millisecond)
+	select {
+	case <-fx.client.started:
+	case <-time.After(5 * time.Second):
+		t.Fatal("poll did not start")
 	}
-	if out, err := fx.svc.Poll(context.Background(), "alice", start.SessionID); err != nil || out.Status != CodexDevicePending {
+	peer := newCodexDeviceFlowService(fx.creds, fx.client, fx.svc.verify)
+	peer.now = fx.svc.now
+	if out, err := peer.Poll(context.Background(), "alice", start.SessionID); err != nil || out.Status != CodexDevicePending {
 		t.Fatalf("concurrent poll %+v %v", out, err)
 	}
-	fx.svc.Cancel("alice", start.SessionID)
+	if err := peer.Cancel(context.Background(), "alice", start.SessionID); err != nil {
+		t.Error(err)
+	}
 	close(fx.client.pollBlock)
 	if err := <-done; !errors.Is(err, ErrCodexDeviceSessionNotFound) {
 		t.Fatalf("cancelled during poll: %v", err)
@@ -256,19 +274,33 @@ func TestCodexDeviceFlowCancelDuringPollAndPrune(t *testing.T) {
 	fx.client.pollBlock = nil
 
 	fx2 := newDeviceFixture(t)
+	var sessions []string
 	for i := range codexDeviceMaxPerOwner + 2 {
 		fx2.advance(time.Second)
-		if _, err := fx2.svc.Start(context.Background(), "bob", "n"+string(rune('a'+i)), ""); err != nil {
+		start, err := fx2.svc.Start(context.Background(), "bob", "n"+string(rune('a'+i)), "")
+		sessions = append(sessions, start.SessionID)
+		if err != nil {
 			t.Fatal(err)
 		}
 	}
-	if n := len(fx2.svc.sessions); n != codexDeviceMaxPerOwner {
-		t.Fatalf("sessions = %d", n)
+	for i, id := range sessions {
+		out, err := fx2.svc.Poll(t.Context(), "bob", id)
+		if i < 2 && !errors.Is(err, ErrCodexDeviceSessionNotFound) || i >= 2 && (err != nil || out.Status != CodexDevicePending) {
+			t.Fatalf("session %d: %v %v", i, out.Status, err)
+		}
 	}
 	fx2.advance(time.Hour)
-	_, _ = fx2.svc.Start(context.Background(), "carol", "c", "")
-	if n := len(fx2.svc.sessions); n != 1 {
-		t.Fatalf("expired sessions not pruned: %d", n)
+	fx2.redis.FastForward(time.Hour)
+	if len(fx2.redis.Keys()) != 0 {
+		t.Fatal("expired device data retained in Redis")
+	}
+	if _, err := fx2.svc.Start(t.Context(), "carol", "c", ""); err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range sessions {
+		if _, err := fx2.svc.Poll(t.Context(), "bob", id); !errors.Is(err, ErrCodexDeviceSessionNotFound) {
+			t.Fatalf("expired session not pruned: %v", err)
+		}
 	}
 }
 
@@ -276,5 +308,99 @@ func TestNewCodexDeviceFlowService(t *testing.T) {
 	svc := NewCodexDeviceFlowService(nil, "https://auth.example/")
 	if svc.verify != "https://auth.example/codex/device" {
 		t.Fatalf("verify %q", svc.verify)
+	}
+}
+
+func TestCodexDeviceRedisExpiry(t *testing.T) {
+	f := newDeviceFixture(t)
+	ctx := t.Context()
+	start, err := f.svc.Start(ctx, "alice", "example", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.advance(16 * time.Minute)
+	f.redis.FastForward(16 * time.Minute)
+	out, err := f.svc.Poll(ctx, "alice", start.SessionID)
+	if err != nil || out.Status != CodexDeviceExpired {
+		t.Fatalf("expected expired, got %q %v", out.Status, err)
+	}
+}
+
+func TestCodexDeviceRedisDuringExchange(t *testing.T) {
+	f := newDeviceFixture(t)
+	ctx := t.Context()
+	start, err := f.svc.Start(ctx, "alice", "example", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.advance(3 * time.Second)
+	f.client.started = make(chan struct{})
+	f.client.pollBlock = make(chan struct{})
+	f.client.results = []deviceResult{{tokens: deviceTokens(t), authorized: true}}
+	ch := make(chan error, 1)
+	go func() { _, err := f.svc.Poll(ctx, "alice", start.SessionID); ch <- err }()
+	<-f.client.started
+	var failures atomic.Int32
+	f.redis.Server().SetPreHook(func(peer *server.Peer, cmd string, _ ...string) bool {
+		if cmd != "WATCH" || failures.Load() >= 2 {
+			return false
+		}
+		failures.Add(1)
+		peer.WriteError("LOADING Redis unavailable")
+		return true
+	})
+	close(f.client.pollBlock)
+	if err := <-ch; err != nil {
+		t.Fatal(err)
+	}
+	f.client.pollBlock = nil
+	f.advance(deviceLease + time.Second)
+	_, err = f.svc.Poll(ctx, "alice", start.SessionID)
+	ids, dbErr := f.creds.ListCodexLoginIDs()
+	if failures.Load() != 2 || !errors.Is(err, ErrCodexDeviceSessionNotFound) || len(ids) != 1 || dbErr != nil || f.client.polls != 1 {
+		t.Fatalf("after recovery: err=%v provider calls=%d saved=%d dbErr=%v", err, f.client.polls, len(ids), dbErr)
+	}
+}
+
+func TestCodexDeviceSaveRecovery(t *testing.T) {
+	f := newDeviceFixture(t)
+	ctx := t.Context()
+	start, err := f.svc.Start(ctx, "alice", "example", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.advance(3 * time.Second)
+	f.client.results = []deviceResult{{tokens: deviceTokens(t), authorized: true}}
+	var failed bool
+	if err := f.db.Callback().Create().Before("gorm:create").Register("test:offline", func(tx *gorm.DB) {
+		if !failed {
+			failed = true
+			_ = tx.AddError(errors.New("temporary database failure"))
+		}
+	}); err != nil {
+		t.Fatal(err)
+	}
+	out, err := f.svc.Poll(ctx, "alice", start.SessionID)
+	if err != nil || out.Status != CodexDevicePending || !failed {
+		t.Fatalf("expected retry: %v %v", out.Status, err)
+	}
+	for _, key := range f.redis.Keys() {
+		body, err := f.redis.Get(key)
+		if err != nil || strings.Contains(body, "rt-device") || strings.Contains(body, "dev-secret") {
+			t.Fatal("unexpected Redis payload", err)
+		}
+	}
+	other := NewCredentialService(f.db, nil)
+	connectDeviceTest(t, other, "redis://"+f.redis.Addr())
+	peer := newCodexDeviceFlowService(other, f.client, f.svc.verify)
+	peer.now = f.svc.now
+	f.advance(3 * time.Second)
+	out, err = peer.Poll(ctx, "alice", start.SessionID)
+	if err != nil || out.Status != CodexDeviceSuccess || f.client.polls != 1 {
+		t.Fatalf("retry: %v %v provider calls=%d", out.Status, err, f.client.polls)
+	}
+	ids, err := other.ListCodexLoginIDs()
+	if err != nil || len(ids) != 1 || len(f.redis.Keys()) != 0 {
+		t.Fatalf("expected one credential and no remaining session: %v %v", len(ids), err)
 	}
 }

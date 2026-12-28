@@ -11,9 +11,9 @@ Grasp stores persistent files in **S3-compatible object storage**. The database 
 
 ## Resuming chat output {#chat-stream}
 
-For multiple Servers, share the installation database and set the same `GRASP_REDIS_URL` on every Server. Keep Redis on a private network. It carries notifications and holds temporary chat output, including tool events, for 24 hours after the last write to a turn. Configure the Gateway’s `SBGW_REDIS_URL` separately.
+All Servers require Redis, including single-node deployments. The startup script provides a private instance. Share the installation database and set the same `GRASP_REDIS_URL` on every replica. Encrypted GitHub and Codex device requests expire in Redis. If Redis loses this data, request a new code. Saved credentials remain in the installation database. The full and headless builds also use Redis for notifications and temporary chat output, including tool events, for 24 hours after the last write to a turn. Configure the Gateway’s `SBGW_REDIS_URL` separately.
 
-After a Gateway change, the Server resumes from the last confirmed position on the original Worker and continues delivery over WebSocket. Without Redis, only the original Server process retains the active output. If a configured Redis becomes unreachable or a fragment is missing, replay stops before the gap. Avoid resubmitting the prompt. Completed replies remain available in chat history.
+After a Gateway change, the Server resumes from the last confirmed position on the original Worker and continues delivery over WebSocket. If Redis becomes unreachable or a fragment is missing, replay stops before the gap. Avoid resubmitting the prompt. Completed replies remain available in chat history.
 
 You can close every chat tab while a reply is in progress. The message ID confirms that the Server accepted your request. The Server acknowledges delivery to the Worker only after the final reply commits. If the acknowledgement is lost, another Server can read the same receipt. The answer and usage are recorded once. A queue paused for review of an external action still needs the owner's decision.
 
