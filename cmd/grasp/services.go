@@ -114,6 +114,7 @@ func startProjectServices(ctx, workers context.Context, core *installationServic
 	if err != nil {
 		return nil, fmt.Errorf("start preview: %w", err)
 	}
+	project.sessions.SetPreviewRetirement(preview.CollectRetired)
 	project.service.SetLifecycle(project.sandboxes.InspectProject, project.sandboxes.ApplyProject, preview.RetireProject)
 	return project, nil
 }

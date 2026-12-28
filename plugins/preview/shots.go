@@ -77,6 +77,10 @@ func (s *Service) Thumbnail(ctx context.Context, id uint) previewapi.Thumbnail {
 	if err := s.db.WithContext(ctx).Where("registration_id = ?", id).Limit(1).Find(&r).Error; err != nil {
 		return previewapi.Thumbnail{Failed: true}
 	}
+	return thumbnail(r)
+}
+
+func thumbnail(r previewschema.PreviewShot) previewapi.Thumbnail {
 	pending := r.LeaseUntil > time.Now().Unix()
 	return previewapi.Thumbnail{Version: r.Version, TakenAt: r.TakenAt, Pending: pending, Failed: r.Failed || r.LeaseUntil > 0 && !pending}
 }
@@ -137,18 +141,30 @@ func (s *Service) queueShot(ctx context.Context, rec previewtypes.PreviewPort) e
 		return errShot
 	}
 	row := previewschema.PreviewShot{RegistrationID: rec.RegistrationID, ProjectID: chat.ProjectID}
-	q := s.db.WithContext(ctx)
-	if err := q.Clauses(clause.OnConflict{DoNothing: true}).Create(&row).Error; err != nil {
-		return err
-	}
-	now := time.Now()
 	attempt := uuid.NewString()
-	result := q.Model(&row).Where("lease_until <= ?", now.Unix()).Updates(map[string]any{"lease_until": now.Add(time.Minute).Unix(), "attempt": attempt, "failed": false})
-	if result.Error != nil || result.RowsAffected == 0 {
+	claimed := false
+	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := lockRegistration(tx, rec); err != nil {
+			return err
+		}
+		if err := tx.Clauses(clause.OnConflict{DoNothing: true}).Create(&row).Error; err != nil {
+			return err
+		}
+		now := time.Now()
+		result := tx.Model(&row).Where("lease_until <= ?", now.Unix()).Updates(map[string]any{"lease_until": now.Add(time.Minute).Unix(), "attempt": attempt, "failed": false})
+		claimed = result.RowsAffected == 1
 		return result.Error
+	})
+	if err != nil || !claimed {
+		return err
 	}
 	go s.capture(rec, chat.ProjectID, attempt, target.Entry)
 	return nil
+}
+
+func lockRegistration(tx *gorm.DB, rec previewtypes.PreviewPort) error {
+	return tx.Clauses(clause.Locking{Strength: "UPDATE"}).Select("id").
+		Take(&previewschema.SessionPreviewPort{}, "session_id = ? AND id = ?", rec.SessionID, rec.RegistrationID).Error
 }
 
 func (s *Service) capture(rec previewtypes.PreviewPort, project, attempt, entry string) {
@@ -213,6 +229,9 @@ func (s *Service) capture(rec previewtypes.PreviewPort, project, attempt, entry 
 		return
 	}
 	err = s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := lockRegistration(tx, rec); err != nil {
+			return err
+		}
 		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Take(&old, "registration_id = ? AND attempt = ?", id, attempt).Error; err != nil {
 			return err
 		}
@@ -235,7 +254,7 @@ func shotImage(b []byte, width int) bool {
 	case "VP8X":
 		return b[20]&2 == 0 && u24(b[24:])+1 == width && u24(b[27:])+1 == width*9/16
 	case "VP8 ":
-		return int(binary.LittleEndian.Uint16(b[26:])) == width && int(binary.LittleEndian.Uint16(b[28:])) == width*9/16
+		return int(binary.LittleEndian.Uint16(b[26:])&0x3fff) == width && int(binary.LittleEndian.Uint16(b[28:])&0x3fff) == width*9/16
 	}
 	return false
 }
@@ -256,22 +275,8 @@ func (s *Service) RetireProject(ctx context.Context, project string, sessions []
 	if !purge {
 		return nil
 	}
-	var rows []previewschema.PreviewShot
-	if err := db.Where("project_id = ?", project).Find(&rows).Error; err != nil {
+	if err := s.purgeShots(ctx, db.Where("project_id = ?", project)); err != nil {
 		return err
-	}
-	for _, row := range rows {
-		for _, ref := range row.Files {
-			if s.blobs == nil {
-				return errShot
-			}
-			if err := s.blobs.Delete(ctx, ref); err != nil {
-				return err
-			}
-		}
-		if err := db.Where("registration_id = ? AND project_id = ?", row.RegistrationID, project).Delete(&previewschema.PreviewShot{}).Error; err != nil {
-			return err
-		}
 	}
 	return db.Where("project_id = ?", project).Delete(&previewschema.PreviewPolicy{}).Error
 }

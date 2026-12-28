@@ -2,7 +2,6 @@ package handlers
 
 import (
 	"net/http"
-	"net/url"
 	"strconv"
 
 	"github.com/gin-gonic/gin"
@@ -51,43 +50,11 @@ func (h *Handlers) projectPreviews(c *gin.Context) {
 		writeError(c, err)
 		return
 	}
-	sessions, err := h.Conversation.List(ctx, user, "")
+	cursor, _ := strconv.Atoi(c.Query("cursor"))
+	items, total, err := shots.ProjectPreviews(ctx, user, id, c.Query("spaceId"), max(0, cursor), enabled)
 	if err != nil {
 		writeError(c, err)
 		return
-	}
-	space := c.Query("spaceId")
-	cursor, _ := strconv.Atoi(c.Query("cursor"))
-	cursor = max(0, cursor)
-	total := 0
-	items := []gin.H{}
-	for _, session := range sessions {
-		if session.ProjectID != id || space != "" && session.SpaceID != space {
-			continue
-		}
-		p, err := h.Preview.ActivePreview(session.ID)
-		if err != nil {
-			writeError(c, err)
-			return
-		}
-		if p == nil {
-			continue
-		}
-		total++
-		if total <= cursor || len(items) >= 24 {
-			continue
-		}
-		row := gin.H{"sessionId": session.ID, "spaceId": session.SpaceID, "title": session.Title, "registration": p.RegistrationID, "label": p.Label, "port": p.Port}
-		if p.URL != "" {
-			if addr, err := url.Parse(p.URL); err == nil {
-				row["domain"] = addr.Hostname()
-			}
-		} else if enabled {
-			row["thumbnail"] = shots.Thumbnail(ctx, p.RegistrationID)
-			_, running := h.Preview.ConversationPreviewSession(session.ID, user)
-			row["running"] = running
-		}
-		items = append(items, row)
 	}
 	c.Header("Cache-Control", "private, no-store")
 	c.JSON(http.StatusOK, gin.H{"items": items, "total": total, "auto": enabled})
@@ -101,8 +68,12 @@ func (h *Handlers) previewPolicy(c *gin.Context) {
 	var in struct {
 		Enabled *bool `json:"enabled"`
 	}
-	if !ok || c.ShouldBindJSON(&in) != nil || in.Enabled == nil {
+	if !ok {
 		projectAbsent(c)
+		return
+	}
+	if c.ShouldBindJSON(&in) != nil || in.Enabled == nil {
+		writeError(c, apperr.New(http.StatusBadRequest, apperr.RequestInvalid, "invalid preview policy", nil))
 		return
 	}
 	if err := shots.SetAutoShots(c.Request.Context(), c.Param("projectId"), *in.Enabled); err != nil {

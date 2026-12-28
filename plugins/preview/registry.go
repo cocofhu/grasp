@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 
 	agentapi "github.com/cocofhu/grasp/plugins/agent/catalog/api"
 	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
@@ -52,7 +53,7 @@ type Options struct {
 
 // New opens preview registrations on the application's database connection.
 func New(db *gorm.DB, mgr Runtime, opts Options) *Service {
-	return &Service{db: db, mgr: mgr, opts: opts}
+	return &Service{db: db, mgr: mgr, opts: opts, background: context.Background()}
 }
 
 func (s *Service) ReplacePreview(ctx context.Context, rec previewtypes.PreviewPort) error {
@@ -77,7 +78,7 @@ func (s *Service) ReplacePreview(ctx context.Context, rec previewtypes.PreviewPo
 	var previous previewschema.SessionPreviewPort
 	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		if s.blobs != nil {
-			if err := tx.Select("id").Where("session_id = ?", rec.SessionID).Limit(1).Find(&previous).Error; err != nil {
+			if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Select("id").Where("session_id = ?", rec.SessionID).Limit(1).Find(&previous).Error; err != nil {
 				return err
 			}
 		}
@@ -88,7 +89,11 @@ func (s *Service) ReplacePreview(ctx context.Context, rec previewtypes.PreviewPo
 		return tx.Create(&row).Error
 	})
 	if err == nil && previous.ID != 0 {
-		go func() { _ = s.clear(s.background, previous.ID) }()
+		go func() {
+			ctx, cancel := context.WithTimeout(s.background, 10*time.Second)
+			defer cancel()
+			_ = s.collectRetired(ctx, previous.ID)
+		}()
 	}
 	if err == nil && s.blobs != nil && rec.Port > 0 {
 		rec.RegistrationID = row.ID
