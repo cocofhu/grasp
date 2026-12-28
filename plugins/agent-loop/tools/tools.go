@@ -12,18 +12,39 @@ import (
 )
 
 type Inputs struct {
-	AgentHandoff toolapi.Handler `cap:"agent-loop.agent-handoff"`
+	ListHandoffTargets toolapi.Handler `cap:"agent-loop.list-handoff-targets"`
+	AgentHandoff       toolapi.Handler `cap:"agent-loop.agent-handoff"`
 }
 
 func Bind(in Inputs) []toolapi.Tool {
-	tool := toolapi.Tool{Name: grants.ToolAgentHandoff, Group: toolapi.Base, Call: in.AgentHandoff, Metadata: handoffSpec}
+	return []toolapi.Tool{
+		bind(toolapi.Tool{Name: grants.ToolAgentHandoff, Group: toolapi.Base, Call: in.AgentHandoff, Metadata: handoffSpec}),
+		bind(toolapi.Tool{Name: grants.ToolListHandoffTargets, Group: toolapi.Base, Call: in.ListHandoffTargets, Metadata: targetsSpec, OmitBody: "handoff targets"}),
+	}
+}
+
+func bind(tool toolapi.Tool) toolapi.Tool {
 	if tool.Call == nil {
 		tool.Metadata = nil
 		tool.Call = func(context.Context, toolapi.Invocation) (string, bool) {
 			return "workspace tool permission denied", true
 		}
 	}
-	return []toolapi.Tool{tool}
+	return tool
+}
+
+func targetsSpec(l i18n.Tag) map[string]any {
+	return map[string]any{
+		"description": i18n.Text(l, agentloopmsg.ToolSpecListHandoffTargets, nil),
+		"inputSchema": map[string]any{
+			"type": "object", "additionalProperties": false,
+			"properties": map[string]any{
+				"query": map[string]any{"type": "string", "maxLength": 128},
+				"after": map[string]any{"type": "string", "maxLength": 64},
+				"limit": map[string]any{"type": "integer", "minimum": 1, "maximum": 50, "default": 20},
+			},
+		},
+	}
 }
 
 func handoffSpec(l i18n.Tag) map[string]any {

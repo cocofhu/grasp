@@ -1,14 +1,15 @@
 #!/usr/bin/env bash
-# Start Grasp from published GHCR images (default), or the local source
-# stack for development.
+# Start a single Docker pool with matching product images from this checkout.
+# Set all three image references to use prebuilt releases.
 #
 # Usage:
-#   ./start.sh            foreground (ensure Grasp+Gateway if missing + up)
+#   ./start.sh            foreground
 #   ./start.sh -d          detached
 #   ./start.sh logs        follow logs
 #   ./start.sh down        stop and remove containers
 #   ./start.sh restart     down + up -d
-#   ./start.sh pull        refresh compose images + the sandbox runtime
+#   ./start.sh build       build all three local product images
+#   ./start.sh pull        refresh dependencies and product images
 #   ./start.sh dev         local source stack (build server/web/gateway)
 #   ./start.sh dev -d      local source stack, detached
 #   ./start.sh sandbox     build universal-sandbox:local (dev only)
@@ -48,13 +49,11 @@ set +a
 # Defaults so a bare clone can start without editing .env.
 : "${GRASP_PORT:=8080}"
 : "${GRASP_DEPLOYMENT_MODE:=local-demo}"
-: "${GRASP_IMAGE:=ghcr.io/cocofhu/grasp:5.2.0}"
-: "${SANDBOX_GATEWAY_IMAGE:=ghcr.io/cocofhu/sandbox-gateway:5.2.0}"
-
-# One published sandbox image (coding CLIs inside; runtime AGENT_PROVIDER picks).
-: "${SANDBOX_IMAGE:=ghcr.io/cocofhu/universal-sandbox:5.2.0}"
-# Release compose pins the Docker gateway image; Grasp follows that default.
-
+# Treat image selection as a set. An older Gateway can reject current pool settings.
+local_images=1
+if [[ -n "${GRASP_IMAGE:-}${SANDBOX_GATEWAY_IMAGE:-}${SANDBOX_IMAGE:-}" ]]; then
+  local_images=0
+fi
 
 # Keep the resource pool identity stable across restarts.
 : "${SBGW_RUNNER_PORT:=18443}"
@@ -132,17 +131,30 @@ wait_for_url() {
     sleep 1
   done
   echo ""
-  echo "warning: ${label} not ready in 60s; check: ./start.sh logs" >&2
-  return 0
+  echo "error: ${label} not ready in 60s; check: ./start.sh logs" >&2
+  return 1
 }
 
 print_release_endpoints() {
   echo "—— UI/API  http://localhost:${GRASP_PORT}"
   echo "—— health  http://localhost:${GRASP_PORT}/api/health"
   echo "—— first installation: ./start.sh setup-code"
-  echo "—— images  ${GRASP_IMAGE}"
-  echo "           ${SANDBOX_GATEWAY_IMAGE}"
-  echo "—— sandbox ${SANDBOX_IMAGE} (gateway default)"
+  if ((local_images)); then
+    run_stack "$RELEASE_COMPOSE_FILE" -f compose.build.yaml --profile build config --images
+  else
+    printf '%s\n' "$GRASP_IMAGE" "$SANDBOX_GATEWAY_IMAGE" "$SANDBOX_IMAGE"
+  fi
+}
+
+check_images() {
+  if ((!local_images)) && [[ -z "${GRASP_IMAGE:-}" || -z "${SANDBOX_GATEWAY_IMAGE:-}" || -z "${SANDBOX_IMAGE:-}" ]]; then
+    echo "Set GRASP_IMAGE, SANDBOX_GATEWAY_IMAGE and SANDBOX_IMAGE together, or leave all three unset to build locally." >&2
+    return 1
+  fi
+}
+
+build_product_images() {
+  run_stack "$RELEASE_COMPOSE_FILE" -f compose.build.yaml --profile build build "$@" grasp gateway sandbox
 }
 
 # Sandbox runtime images are NOT compose services — compose pull never fetches them.
@@ -179,21 +191,21 @@ source scripts/local-storage.sh
 enable_local_storage_profile
 
 up_release() {
+  check_images
   prepare_databases "$RELEASE_ROOT"
   prepare_local_storage "$RELEASE_ROOT"
   local detach="${1:-}"
   bash scripts/runner-tls.sh "$RELEASE_ROOT/runner-tls"
-  # On-demand: only Grasp + Gateway when missing. Sandbox runtimes are
-  # pulled later by the gateway on first sandbox create (plan g1.1 / g1.2).
-  echo "ensuring Grasp + Gateway images (sandbox runtimes on demand)..."
-  ensure_compose_images_if_missing
+  if ((local_images)); then
+    build_product_images
+  else
+    ensure_compose_images_if_missing
+  fi
   if [[ "$detach" == "1" ]]; then
     run_stack "$RELEASE_COMPOSE_FILE" up -d --wait
     wait_for_url "http://127.0.0.1:${GRASP_PORT}/api/health" "api"
-    echo "started (GHCR)"
+    echo "started"
     print_release_endpoints
-    echo "note: sandbox runtime pulls on first Agent use"
-    echo "      warm it now: ./start.sh pull"
     echo "data directory: $RELEASE_ROOT (keep postgres.env with the database)"
     echo "logs: ./start.sh logs   stop: ./start.sh down"
   else
@@ -219,7 +231,7 @@ build_dev_sandbox_image() {
   local sandbox_image="${GRASP_GATEWAY_SANDBOX_IMAGE:-universal-sandbox:local}"
   local gateway_dir="${SANDBOX_GATEWAY_DIR:-./sandbox-gateway}"
   local cn_mirror="${USE_CN_MIRROR:-true}"
-  local providers="${AGENT_PROVIDERS:-cursor,claude_code,codebuddy,trae,opencode,codex,kimi_code}"
+  local providers="${AGENT_PROVIDERS:-all}"
   if [[ ! -f "${gateway_dir}/sandbox/Dockerfile" ]]; then
     echo "error: missing ${gateway_dir}/sandbox/Dockerfile (needed to build ${sandbox_image})" >&2
     exit 1
@@ -295,8 +307,14 @@ case "$cmd" in
     up_release 1
     ;;
   pull)
-    run_stack "$RELEASE_COMPOSE_FILE" pull
-    ensure_sandbox_runtime_image
+    check_images
+    if ((local_images)); then
+      run_stack "$RELEASE_COMPOSE_FILE" -f compose.build.yaml pull --ignore-buildable
+      build_product_images --pull
+    else
+      run_stack "$RELEASE_COMPOSE_FILE" pull
+      ensure_sandbox_runtime_image
+    fi
     ;;
   logs)
     if run_stack "$RELEASE_COMPOSE_FILE" ps -q 2>/dev/null | grep -q .; then
@@ -320,6 +338,7 @@ case "$cmd" in
     run_stack "$RELEASE_COMPOSE_FILE" exec -T grasp /app/grasp-server setup-code
     ;;
   restart)
+    check_images
     prepare_databases "$RELEASE_ROOT"
     run_stack "$RELEASE_COMPOSE_FILE" down --remove-orphans || true
     up_release 1
@@ -350,13 +369,15 @@ case "$cmd" in
     build_dev_runtime
     ;;
   build)
-    echo "default start uses GHCR images (no local build)." >&2
-    echo "for source builds: ./start.sh dev   or   ./start.sh sandbox" >&2
-    exit 1
+    if ((!local_images)); then
+      echo "Unset all three prebuilt image references to build locally." >&2
+      exit 1
+    fi
+    build_product_images
     ;;
   *)
     echo "unknown: $cmd" >&2
-    echo "usage: ./start.sh [up|-d|pull|logs|gw-logs|down|restart|setup-code|dev|sandbox|gateway|runtime]" >&2
+    echo "usage: ./start.sh [up|-d|build|pull|logs|gw-logs|down|restart|setup-code|dev|sandbox|gateway|runtime]" >&2
     exit 1
     ;;
 esac

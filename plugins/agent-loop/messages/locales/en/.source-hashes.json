@@ -38,5 +38,6 @@
   "status.sandbox_gone": "7235511addb27f08",
   "status.turn_stopped": "f006455e3baf2b0b",
   "status.worker_lost": "7fb689c8e013e6dc",
-  "tool_spec.agent_handoff": "31c6af3779685e77"
+  "tool_spec.agent_handoff": "31c6af3779685e77",
+  "tool_spec.list_handoff_targets": "20710de670339e6b"
 }

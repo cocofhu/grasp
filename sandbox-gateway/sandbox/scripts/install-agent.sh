@@ -86,18 +86,20 @@ install_codex() {
   retry 3 install_codex_once "$arch"
 }
 
-install_trae() {
+install_trae() (
   # TRAE CLI 2 uses the vendor's verified release manifest and disables background upgrades.
+  # install_one runs as an if condition, so errexit cannot guard these steps.
   local version=0.221.0 installer
-  installer="$(mktemp /tmp/grasp-trae-install.XXXXXX)"
+  installer="$(mktemp /tmp/grasp-trae-install.XXXXXX)" || return 1
+  trap 'rm -f "$installer"' EXIT
   curl -fsSL --retry 5 --retry-delay 5 --retry-all-errors --connect-timeout 20 --max-time 120 \
-    https://trae.cn/trae-cli/install_v2.sh -o "$installer"
-  sh "$installer" --release "$version" --no-auto-update
-  rm -f "$installer"
-  traecli --version
-  traecli -c 'model="auto"' acp serve --help >/dev/null
+    https://trae.cn/trae-cli/install_v2.sh -o "$installer" || return 1
+  retry 3 sh "$installer" --release "$version" --no-auto-update || return 1
+  command -v traecli >/dev/null || return 1
+  traecli --version || return 1
+  traecli -c 'model="auto"' acp serve --help >/dev/null || return 1
   touch /etc/grasp-trae-acp-v2
-}
+)
 
 # Kimi Code CLI. The official installer accepts KIMI_VERSION; pin it so image
 # builds do not float. The binary goes to /usr/local/bin. KIMI_CODE_HOME during

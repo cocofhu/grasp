@@ -194,3 +194,42 @@ func TestInlineSteerBetweenActivations(t *testing.T) {
 		t.Fatalf("standalone action replaced the inline receipt: %q %v", saved, err)
 	}
 }
+
+func TestHandoffTargetsEmbeddedSteer(t *testing.T) {
+	store := admissionStore(t)
+	defer store.StopEdits()
+	done := make(chan struct{})
+	finish := sync.OnceFunc(func() { close(done) })
+	defer finish()
+	executed := make(chan string, 2)
+	queue, _ := NewQueue("session", store, QueueHooks{
+		Publish: func(string, map[string]any) {},
+		Execute: func(_ context.Context, turn *Turn) (bool, error) {
+			executed <- turn.ID
+			<-done
+			return false, nil
+		},
+		SteerTarget: func() (uint, bool) { return 1, true },
+		Steer: func(context.Context, uint, string, *Turn, func() bool) turnqueue.SteerResult {
+			t.Error("embedded prompt reached a worker with project discovery")
+			return turnqueue.SteerJoined
+		},
+	})
+	owner := &Turn{ID: "owner", Claim: "one", HandoffDiscovery: true}
+	if _, err := queue.Enqueue(owner, nil); err != nil {
+		t.Fatal(err)
+	}
+	sandboxtest.WaitFor(t, "owner executing", func() bool { return len(executed) == 1 })
+	drawer := &Turn{ID: "drawer", Claim: "two", Embedded: true}
+	if _, err := queue.Enqueue(drawer, nil); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := queue.Steer(t.Context(), drawer.ID, nil); err != nil || got != turnqueue.SteerOutcomeNext || queue.CancelRequested() {
+		t.Fatalf("expected a separate embedded turn: %s %v", got, err)
+	}
+	finish()
+	sandboxtest.WaitFor(t, "separate turns completed", queue.Idle)
+	if len(executed) != 2 || <-executed != owner.ID || <-executed != drawer.ID {
+		t.Error("unexpected delivery order")
+	}
+}

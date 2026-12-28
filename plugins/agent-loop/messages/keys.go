@@ -14,6 +14,7 @@ var files embed.FS
 var catalog = i18n.MustLoad(files)
 
 var (
+	ToolSpecListHandoffTargets         = catalog.Key("tool_spec.list_handoff_targets")
 	ToolSpecAgentHandoff               = catalog.Key("tool_spec.agent_handoff")
 	CommandAttachments                 = catalog.Key("command.attachments").WithCode(string(agentloopcodes.CommandHasAttachments))
 	CommandSkill                       = catalog.Key("command.skill")

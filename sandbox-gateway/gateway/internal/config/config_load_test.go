@@ -295,7 +295,7 @@ func TestKubernetesDeploymentConfigLoads(t *testing.T) {
 		if c.Database.Driver != "postgres" || c.Database.DSN != "postgresql://grasp_gateway@grasp-postgres:5432/grasp_gateway?sslmode=disable" {
 			t.Fatal("Kubernetes Gateway must use the dedicated PostgreSQL database")
 		}
-		if c.Driver != "kubernetes" || c.DefaultImage() != "ghcr.io/cocofhu/universal-sandbox:5.2.0" {
+		if c.Driver != "kubernetes" || c.DefaultImage() != "ghcr.io/cocofhu/universal-sandbox:replace-with-revision" {
 			t.Fatal("incorrect deployment configuration")
 		}
 		cpu, memory, disk, err := c.ResourcePolicy().Resolve(c.DefaultImage(), 0, 0, 0)

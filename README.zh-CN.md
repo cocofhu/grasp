@@ -56,10 +56,10 @@
 ```bash
 git clone https://github.com/cocofhu/grasp.git
 cd grasp
-./start.sh dev -d
+./start.sh -d
 ```
 
-开发模式从当前源码构建。两种启动方式都会在 `127.0.0.1:15432` 启动 PostgreSQL 16，为 Grasp 和 Gateway 分别建库。未配置外部 S3 时还会启动 MinIO。启动后可访问以下地址。
+首次启动会从当前代码一起构建 Grasp、Gateway 和沙箱镜像。需要热更新时可用 `./start.sh dev -d`。两种启动方式都会在 `127.0.0.1:15432` 启动 PostgreSQL 16，为 Grasp 和 Gateway 分别建库。未配置外部 S3 时还会启动 MinIO。启动后可访问以下地址。
 
 | | |
 | --- | --- |
@@ -67,7 +67,7 @@ cd grasp
 | API 健康检查 | <http://localhost:8080/api/health> |
 | Gateway | `docker compose -f compose.release.yaml exec gateway curl -q -fsS --noproxy '*' http://127.0.0.1:8090/readyz` |
 
-沙箱镜像会在首次创建沙箱时拉取，也可执行 `./start.sh pull` 提前拉取。
+可运行 `./start.sh build` 预先构建镜像。使用已构建的发行版时，在 `.env` 中一起指定配套的 `GRASP_IMAGE`、`SANDBOX_GATEWAY_IMAGE` 和 `SANDBOX_IMAGE`，可用 `./start.sh pull` 提前拉取沙箱镜像。重启时保留 `.env` 和 `.localdata/`。
 
 > [!IMPORTANT]
 > 全新安装请使用空数据库和空数据目录。启动后执行 `./start.sh setup-code`，在网页登录页使用安装码创建首位管理员。源码栈使用 `./start.sh dev -d` 启动，再运行 `./start.sh dev setup-code`。
@@ -80,7 +80,7 @@ cd grasp
 
 ## 任务交接
 
-手动新建的会话从空白开始。MCP 提供两项独立授权。`workspace_create` 只准备工作区。`agent_handoff` 将明确写出的简短任务说明交给目标助手，目标会话自动执行。交接时同时新建工作区需要两项授权。点击通知即可查看新对话或停止任务。原会话保持可用，无需等待。系统不会自动传递聊天记录、附件、终端内容或执行结果。
+手动新建的会话从空白开始。单独授权 `list_handoff_targets` 后，助手能按标题和会话 ID 查找本人在项目中的其他可交接会话。创建操作另有两项独立授权。`workspace_create` 只准备工作区。`agent_handoff` 将明确写出的简短任务说明交给目标助手，目标会话自动执行。交接时同时新建工作区需要两项授权。点击通知即可查看新对话或停止任务。原会话保持可用，无需等待。系统不会自动传递聊天记录、附件、终端内容或执行结果。
 
 ## 功能一览
 

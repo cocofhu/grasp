@@ -11,6 +11,10 @@
   },
   "agentCapabilities": {
     "tools": {
+      "list_handoff_targets": {
+        "label": "查找交接会话",
+        "desc": "查看当前用户在本项目中可接收任务的其他会话的标题、会话 ID 和可用状态。"
+      },
       "agent_handoff": {
         "label": "交接任务",
         "desc": "由另一位助手在新会话中立即开始，可随时停止。"

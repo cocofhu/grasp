@@ -121,6 +121,9 @@ func loadRuntime(host *registry.Host, boot config.Bootstrap, out services) (runt
 		if result.AgentLoop.LookupAttached == nil {
 			return fmt.Errorf("agent-loop.Outputs.LookupAttached is nil")
 		}
+		if result.AgentLoop.ListHandoffTargets == nil {
+			return fmt.Errorf("agent-loop.Outputs.ListHandoffTargets is nil")
+		}
 		if result.AgentLoop.AgentHandoff == nil {
 			return fmt.Errorf("agent-loop.Outputs.AgentHandoff is nil")
 		}
@@ -357,6 +360,7 @@ func loadFeatures(host *registry.Host, boot config.Bootstrap, out services, resu
 		tools.Projects.WorkspaceCreate = out.Projects.WorkspaceCreate
 		tools.Conversation.StoreInteraction = result.AgentLoop.StoreInteraction
 		tools.Conversation.GetHistory = result.AgentLoop.GetHistory
+		tools.AgentLoop.ListHandoffTargets = result.AgentLoop.ListHandoffTargets
 		tools.AgentLoop.AgentHandoff = result.AgentLoop.AgentHandoff
 		tools.Preview.SetPreview = result.Preview.SetPreview
 		tools.Artifact.Store = feature_artifactOut.Service
