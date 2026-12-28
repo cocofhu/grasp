@@ -1,10 +1,11 @@
 package monitor
 
 import (
-	"github.com/cocofhu/grasp/link"
-	api "github.com/cocofhu/grasp/plugins/sandbox/records/api"
 	"testing"
 	"time"
+
+	"github.com/cocofhu/grasp/link"
+	api "github.com/cocofhu/grasp/plugins/sandbox/records/api"
 )
 
 func TestRollupsKeepPeak(t *testing.T) {

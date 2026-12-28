@@ -2,10 +2,11 @@ package metrics
 
 import (
 	"encoding/json"
-	"github.com/cocofhu/grasp/link"
 	"net"
 	"testing"
 	"time"
+
+	"github.com/cocofhu/grasp/link"
 )
 
 func TestRatesAndReset(t *testing.T) {

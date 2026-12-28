@@ -5,11 +5,12 @@ import (
 	"encoding/json"
 	"time"
 
+	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
+
 	sandboxapi "github.com/cocofhu/grasp/plugins/sandbox/records/api"
 	"github.com/cocofhu/grasp/plugins/sandbox/records/schema"
 	"github.com/cocofhu/grasp/plugins/storage/database"
-	"gorm.io/gorm"
-	"gorm.io/gorm/clause"
 )
 
 type MetricsHistory struct{ db database.Handle }

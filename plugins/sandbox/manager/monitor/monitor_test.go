@@ -2,18 +2,20 @@ package monitor
 
 import (
 	"encoding/json"
-	"github.com/alicebob/miniredis/v2"
-	"github.com/cocofhu/grasp/internal/databasetest"
-	"github.com/cocofhu/grasp/link"
 	"testing"
 	"time"
+
+	"github.com/alicebob/miniredis/v2"
+
+	"github.com/cocofhu/grasp/internal/databasetest"
+	"github.com/cocofhu/grasp/link"
 )
 
 func TestFencedCacheAndHistory(t *testing.T) {
 	ctx := t.Context()
 	server := miniredis.RunT(t)
 	m := New(databasetest.TemporarySQLite(t), "tenant", "redis://"+server.Addr(), nil)
-	defer m.cache.Close()
+	defer func() { _ = m.cache.Close() }()
 	key := m.prefix + "app"
 	if err := m.cache.Set(ctx, key+":lease", "active", time.Minute).Err(); err != nil {
 		t.Fatal(err)

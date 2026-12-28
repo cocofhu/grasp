@@ -19,7 +19,6 @@ import (
 
 	"backend/internal/desktop"
 	"backend/internal/metrics"
-
 	"github.com/rs/zerolog/log"
 
 	"github.com/cocofhu/grasp/link"

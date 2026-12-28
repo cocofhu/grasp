@@ -2,13 +2,15 @@ package handlers
 
 import (
 	"context"
-	apperr "github.com/cocofhu/grasp/kernel/errors"
-	"github.com/cocofhu/grasp/plugins/projects/workspaces/api/membership"
-	sandboxapi "github.com/cocofhu/grasp/plugins/sandbox/records/api"
-	"github.com/gin-gonic/gin"
 	"net/http"
 	"strconv"
 	"time"
+
+	"github.com/gin-gonic/gin"
+
+	apperr "github.com/cocofhu/grasp/kernel/errors"
+	"github.com/cocofhu/grasp/plugins/projects/workspaces/api/membership"
+	sandboxapi "github.com/cocofhu/grasp/plugins/sandbox/records/api"
 )
 
 func (h *Handlers) projectMetrics(c *gin.Context) {
