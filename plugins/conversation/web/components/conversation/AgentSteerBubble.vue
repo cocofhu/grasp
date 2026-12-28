@@ -5,6 +5,7 @@ import { EMBED_IMAGE_PREVIEW_KEY } from '../../lib/inbox/embedImagePreview'
 import { renderChatMarkdown } from '@/plugins/api/shared/markdown'
 import ChatImagePreviewModal from '@/components/ui/ChatImagePreviewModal.vue'
 import ChatImageThumb from '@/components/ui/ChatImageThumb.vue'
+import ChatUserTurn from './ChatUserTurn.vue'
 
 const props = withDefaults(
   defineProps<{
@@ -63,7 +64,7 @@ function openPreview(image: { url: string; name: string }) {
 </script>
 
 <template>
-  <div class="agent-steer-group" data-testid="agent-timeline-steer">
+  <ChatUserTurn class="agent-steer-group" data-testid="agent-timeline-steer" :copy-text="bodyText">
     <div v-if="images.length" class="agent-steer-attachments" data-testid="agent-steer-attachments">
       <div
         v-for="(image, index) in images"
@@ -99,19 +100,16 @@ function openPreview(image: { url: string; name: string }) {
       test-id-prefix="agent-steer-image-preview"
       @close="imagePreview.closeChatImagePreview"
     />
-  </div>
+  </ChatUserTurn>
 </template>
 
 <style scoped>
 .agent-steer-group {
   align-self: flex-end;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 12px;
   max-width: 88%;
   margin: 10px 0 8px;
 }
+.agent-steer-attachments + .agent-steer { margin-top: 12px; }
 .agent-steer {
   position: relative;
   max-width: 100%;

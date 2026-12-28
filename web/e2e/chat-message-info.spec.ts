@@ -47,6 +47,53 @@ test('Conversation and handoff use the same timestamp and reply information cont
   }
 })
 
+test('each steer copies its own Markdown during streaming and after folding', async ({ page, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+  await page.goto('/chat-message-info.html?theme=light')
+  const row = page.getByTestId('fold-conversation')
+  const steers = row.getByTestId('agent-timeline-steer')
+  const first = steers.first()
+  const actions = first.getByTestId('chat-user-actions')
+  await row.getByTestId('start-turn').click()
+  await expect(steers).toHaveCount(2)
+  await expect(actions).toHaveCSS('opacity', '0')
+  await first.getByTestId('agent-steer-bubble').hover()
+  await expect(actions).toHaveCSS('opacity', '1')
+  await expect(steers.last().getByTestId('chat-user-actions')).toHaveCSS('opacity', '0')
+  const copy = first.getByTestId('chat-message-copy')
+  await expect(copy).toHaveAccessibleName('Copy message')
+  await copy.click()
+  await expect(copy).toHaveAttribute('data-copy-state', 'copied')
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('Check **both** versions.')
+
+  await row.getByTestId('finish-turn').click()
+  await expect(row.getByTestId('agent-timeline-elapsed')).toHaveAttribute('aria-expanded', 'false')
+  await page.keyboard.press('Tab')
+  await expect(copy).toBeFocused()
+  await expect(actions).toHaveCSS('opacity', '1')
+  const late = steers.last().getByTestId('chat-message-copy')
+  await late.click()
+  await expect(late).toHaveAttribute('data-copy-state', 'copied')
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('Include the tests.')
+  const reply = row.getByTestId('chat-message-meta').getByTestId('chat-message-copy')
+  await reply.click()
+  await expect(reply).toHaveAttribute('data-copy-state', 'copied')
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('Final answer remains visible.')
+})
+
+test.describe('touch steer controls', () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })
+
+  test('shows copy without hovering and confirms a tap', async ({ page }) => {
+    await page.goto('/chat-message-info.html')
+    const steer = page.getByTestId('fold-conversation').getByTestId('agent-timeline-steer').first()
+    await expect(steer.getByTestId('chat-user-actions')).toHaveCSS('opacity', '1')
+    const copy = steer.getByTestId('chat-message-copy')
+    await copy.tap()
+    await expect(copy).toHaveAttribute('data-copy-state', 'copied')
+  })
+})
+
 test('reply information supports touch and stays within a narrow viewport', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto('/chat-message-info.html?theme=light')
