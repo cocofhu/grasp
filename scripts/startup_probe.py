@@ -201,6 +201,10 @@ def start_project(call, project):
     model = install("model-configurations", name="Offline", backend="opencode",
                     binding={"kind": "connection", "connectionId": connection["id"], "modelId": "gpt-5"})
     install("bootstrap-onboarding", modelConfigurationId=model["id"], language="en")
+    return start_conversation(call, project)
+
+
+def start_conversation(call, project):
     chat = call("/api/conversations", {"requestId": str(uuid.uuid4()), "projectId": project,
                                       "agentName": "Assistant"}, (200, 201, 202))
     if not chat["id"] or not chat["sandboxId"] or chat["projectId"] != project:
@@ -210,7 +214,7 @@ def start_project(call, project):
         status = call("/api/sandboxes/" + str(chat["sandboxId"]))["status"]
         if status == "running":
             print("ok   first project conversation reached running", flush=True)
-            return
+            return chat
         if status == "error":
             raise RuntimeError("first project launch failed")
         time.sleep(0.5)

@@ -199,21 +199,29 @@ def install(pool, images, work, source, storage):
            GRASP_PG_SERVER_PASSWORD=password, GRASP_PG_GATEWAY_PASSWORD=secrets.token_hex(32)))
     create("ConfigMap", "grasp-postgres-init", {"10-grasp.sql": (ROOT / "deploy/postgres/init.sql").read_text()}, "data")
     create("Secret", "gateway-state", dict(REDIS_PASSWORD=secrets.token_hex(32), SBGW_STATE_KEY=random_key()))
-    create("Secret", "grasp-object-store", storage)
+    if storage is not None:
+        create("Secret", "grasp-object-store", storage)
     create("Secret", "unrelated", {"keep": "true"})
     create("Secret", "gateway-tls", {f: (work / f).read_text() for f in ("tls.crt", "tls.key")})
     create("ConfigMap", "gateway-ca", {"ca.crt": (work / "tls.crt").read_text()}, "data")
-    cfg = {"apiVersion": "v1", "kind": "Config", "current-context": "probe",
-           "clusters": [{"name": "probe", "cluster": {"server": "https://%s:%d" % pool.api.server_address,
-                         "certificate-authority": "/etc/pool-ca/ca.crt"}}],
-           "contexts": [{"name": "probe", "context": {"cluster": "probe", "user": "gateway"}}],
-           "users": [{"name": "gateway", "user": {"tokenFile": "/var/run/secrets/kubernetes.io/serviceaccount/token"}}]}
+    if pool.api is not None:
+        cfg = {"apiVersion": "v1", "kind": "Config", "current-context": "probe",
+               "clusters": [{"name": "probe", "cluster": {"server": "https://%s:%d" % pool.api.server_address,
+                             "certificate-authority": "/etc/pool-ca/ca.crt"}}],
+               "contexts": [{"name": "probe", "context": {"cluster": "probe", "user": "gateway"}}],
+               "users": [{"name": "gateway", "user": {"tokenFile": "/var/run/secrets/kubernetes.io/serviceaccount/token"}}]}
     docs = manifests("stack", pool.namespace, images)
+    # V5 starts the business Server on the host, outside the pool.
+    if storage is None:
+        docs = [doc for doc in docs if doc["metadata"]["name"] != "grasp"]
     for item in docs:
         if item["metadata"]["name"] == "sandbox-gateway-config":
             config = yaml.safe_load(item["data"]["config.yaml"])
-            config["kubernetes"].update(inCluster=False, kubeconfig="/etc/sandbox-gateway/probe", imagePullPolicy="Never")
-            item["data"].update({"config.yaml": yaml.safe_dump(config), "probe": json.dumps(cfg)})
+            config["kubernetes"]["imagePullPolicy"] = "Never"
+            if pool.api is not None:
+                config["kubernetes"].update(inCluster=False, kubeconfig="/etc/sandbox-gateway/probe")
+                item["data"]["probe"] = json.dumps(cfg)
+            item["data"]["config.yaml"] = yaml.safe_dump(config)
         if item["kind"] == "StatefulSet" and item["metadata"]["name"] == "sandbox-gateway":
             gateway = item["spec"]["template"]["spec"]["containers"][0]
             next(v for v in gateway["env"] if v["name"] == "SBGW_BOOTSTRAP_SOURCE")["value"] = "http://" + source
@@ -231,7 +239,8 @@ def install(pool, images, work, source, storage):
     kube("create", "-f", "-", data=yaml.safe_dump_all(doc for doc in docs if doc not in state))
     kube("create", "--dry-run=server", "-f", "-", data=yaml.safe_dump_all(manifests("ingress", pool.namespace, images)))
     pool.rollout()
-    pool.control("rollout", "status", "deployment/grasp", "--timeout=5m")
+    if storage is not None:
+        pool.control("rollout", "status", "deployment/grasp", "--timeout=5m")
     return secret, f"postgres://grasp:{password}@{pool.node}:30432/grasp?sslmode=disable"
 
 

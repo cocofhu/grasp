@@ -127,7 +127,7 @@ class Fault(Changes):
         print(f"guest={self.guest} {state}=1", flush=True)
 
 
-def pool(stack, work, address, common, gateway):
+def pool(stack, work, address, common, gateway, source=None):
     ports = set()
 
     def listener():
@@ -149,7 +149,7 @@ def pool(stack, work, address, common, gateway):
     peers = {name: listener() for name in "ab"}
     controls = {name: listener() for name in peers}
     runner, bootstrap, control = f"{address}:18443", f"{address}:18091", listener()
-    source = listener()
+    source = source or listener()
     common.update(SBGW_BOOTSTRAP_URL="http://" + bootstrap, SBGW_BOOTSTRAP_SOURCE="http://" + source,
                   SBGW_RUNNER_URL=f"wss://{runner}/runner", SBGW_RUNNER_CA_FILE=str(crt), SSL_CERT_FILE=str(crt),
                   SBGW_REPLICA_ORIGINS=",".join(f"{k}=https://{v}" for k, v in peers.items()))
@@ -239,24 +239,17 @@ def terminal(session, url, path, marker, write=False):
         sock.close()
 
 
-def exercise(stack, args, work):
-    key, address, api, proxy, profile = settings(stack, args)
-    # The drill never uses credentials, proxies or cloud defaults from the host.
-    os.environ.clear()
-    os.environ.update(SAFE_ENV, HOME=str(work))
-    fault = Fault(api, key, "connect" if args.case == "connect" else "pause", profile["templateID"])
-    stack.callback(fault.verify, args.case)
-    postgres = TestPostgres()
+def start_pool(stack, work, postgres, fault, gateway, pool_id, key, address, proxy, profile, source=None):
     secret = secrets.token_hex(32)
     cfg = work / "gateway.json"
     cfg.write_text(json.dumps({"driver": "e2b", "server": {"finalizeTimeoutSeconds": 1200},
                                "e2b": {"templates": {"standard": profile}, "bootTimeoutSeconds": 600,
                                        "autoPause": True, "leaseSeconds": 3600, "renewIntervalSeconds": 300}}))
-    common = dict(SAFE_ENV, HOME=str(work), SBGW_POOL_ID="drill-" + secrets.token_hex(5),
+    common = dict(SAFE_ENV, HOME=str(work), SBGW_POOL_ID=pool_id,
                   SBGW_DRIVER="e2b", SBGW_API_KEYS=secret, SBGW_CONFIG=str(cfg),
                   SBGW_E2B_API_URL=fault.relay(stack), SBGW_E2B_API_KEY=key, SBGW_E2B_SANDBOX_URL=proxy,
                   SBGW_STATE_KEY=base64.b64encode(secrets.token_bytes(32)).decode(), **postgres.gateway)
-    procs, controls, control, source = pool(stack, work, address, common, args.gateway.resolve())
+    procs, controls, control, source = pool(stack, work, address, common, gateway, source)
     fault.target = procs["b"]
 
     def sql(query):
@@ -265,6 +258,21 @@ def exercise(stack, args, work):
     fault.owner = sql("SELECT installation_id FROM gateway_bootstrap")
     require(fault.owner, "missing installation ID")
     fault.inventory()
+    return common, procs, controls, control, source, sql
+
+
+def exercise(stack, args, work):
+    key, address, api, proxy, profile = settings(stack, args)
+    # The drill never uses credentials, proxies or cloud defaults from the host.
+    os.environ.clear()
+    os.environ.update(SAFE_ENV, HOME=str(work))
+    fault = Fault(api, key, "connect" if args.case == "connect" else "pause", profile["templateID"])
+    stack.callback(fault.verify, args.case)
+    postgres = TestPostgres()
+    common, procs, controls, control, source, sql = start_pool(
+        stack, work, postgres, fault, args.gateway.resolve(), "drill-" + secrets.token_hex(5),
+        key, address, proxy, profile)
+    secret = common["SBGW_API_KEYS"]
     config, url = write_config(work, free_port(), database=postgres.server, runtime=args.runtime.resolve(),
                                mcp_port=free_port(), gateway=dict(common, SBGW_CONTROL_ADDR=control))
     env = dict(SAFE_ENV, HOME=str(work), GRASP_GATEWAY_SECRET=secret, GRASP_BOOTSTRAP_ADDR=source)
