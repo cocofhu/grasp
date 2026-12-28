@@ -14,6 +14,7 @@ import (
 	"github.com/cocofhu/grasp/internal/databasetest"
 	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
+	conversationrecords "github.com/cocofhu/grasp/plugins/conversation/records/api/storage"
 	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 	previewtypes "github.com/cocofhu/grasp/plugins/mcp/api/preview"
 	previewschema "github.com/cocofhu/grasp/plugins/preview/schema"
@@ -44,7 +45,7 @@ func TestProjectPreviewCatalog(t *testing.T) {
 func checkProjectCatalog(t *testing.T, db *gorm.DB) {
 	ctx := t.Context()
 	lookups := 0
-	s := New(db, nil, Options{Allocation: func(context.Context, string, string) (conversationapi.ChatBinding, *sandboxrecord.Resident) {
+	s := New(db, nil, Options{Sessions: conversationrecords.NewRecords(db), Allocation: func(context.Context, string, string) (conversationapi.ChatBinding, *sandboxrecord.Resident) {
 		lookups++
 		return conversationapi.ChatBinding{ProjectID: "p"}, &sandboxrecord.Resident{ID: 3, Name: "box", Status: sandboxstate.SandboxStatusRunning}
 	}})
@@ -149,6 +150,13 @@ func TestPreviewRetirementAndRetry(t *testing.T) {
 	files := &testImages{}
 	s.blobs = files
 	a, b := seedPreview(t, s, "a"), seedPreview(t, s, "b")
+	if _, _, err := s.ProjectPreviews(ctx, "alice", "p", "", 0, true); !errors.Is(err, errMissingSessions) {
+		t.Fatal(err)
+	}
+	if err := s.CollectRetired(ctx); !errors.Is(err, errMissingSessions) || files.live.Load() != 6 {
+		t.Fatal("cleanup requires conversation ownership", err)
+	}
+	s.opts.Sessions = conversationrecords.NewRecords(db)
 	rollback := errors.New("rollback")
 	err := db.Transaction(func(tx *gorm.DB) error {
 		if err := tx.Where("id = ?", "a").Delete(&conversationschema.Conversation{}).Error; err != nil {

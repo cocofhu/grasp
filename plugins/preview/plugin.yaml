@@ -3,8 +3,8 @@ version: 1.0.0
 description: Session preview registrations, addresses and feedback.
 server: true
 exports: [preview]
-requires: [storage, agent, agent-loop, sandbox]
-imports: [conversation, mcp]
+requires: [storage, conversation, agent, agent-loop, sandbox]
+imports: [mcp]
 tools:
   - {name: set_preview, group: collaboration, preset: true}
 schemas: [plugins/preview]

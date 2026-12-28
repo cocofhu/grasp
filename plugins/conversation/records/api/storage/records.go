@@ -35,6 +35,7 @@ type SessionRecords interface {
 	Creation
 	SessionLifecycle
 	AttachmentLifecycle
+	api.PreviewQueries
 	Settings
 }
 
@@ -98,8 +99,6 @@ type AttachmentLifecycle interface {
 	ArtifactReferences(ctx context.Context, sessionID, contextID string) (map[attachments.FileRef]string, error)
 	// ArtifactSessions returns a parenthesized, owner-scoped relation with id and title.
 	ArtifactSessions(ctx context.Context, user string) clause.Expression
-	PreviewSessions(ctx context.Context, owner, project, space string) clause.Expression
-	RetainedSessionIDs(ctx context.Context) clause.Expression
 	PinAttachments(ctx context.Context, id, turnID string, refs map[string]bool) error
 	CollectAttachments(ctx context.Context, drop func(string) error) error
 }

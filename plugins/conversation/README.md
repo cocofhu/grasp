@@ -2,7 +2,7 @@
 
 [Conversation](plugin.yaml) 保存会话记录、消息、轮次请求和回执。所有构建配置都包含它。用户在发送后断线时，服务可以按原请求 ID 查询接收结果，执行节点也可据持久化状态恢复待处理任务。
 
-[Register](plugin.go) 在基础服务阶段接收上下文、并发上限 `Inputs.MaxConcurrentTurns`、Storage 和可选的 Redis 通知和临时增量能力。`Outputs` 提供队列、会话记录、消息通知、平台状态和引用索引。Sandbox 通过 `ProjectSessions` 读取和恢复项目下的会话关联。Agent Loop 通过 `FileDeliveryReplies` 取得交付能力。任务写入继续在事务内检查认领状态。Artifact 通过 `conversation.lock-session` 获取会话写入锁，通过 `conversation.artifact-sessions` 取得限定归属的会话 ID 和标题。数据库连接的生命周期由 Storage 管理。
+[Register](plugin.go) 在基础服务阶段接收上下文、并发上限 `Inputs.MaxConcurrentTurns`、Storage 和可选的 Redis 通知和临时增量能力。`Outputs` 提供队列、会话记录、消息通知、平台状态和引用索引。Sandbox 通过 `ProjectSessions` 读取和恢复项目下的会话关联。Preview 通过 `PreviewQueries` 获取限定账号和项目的分页查询，以及回收时保留的全部会话 ID。Agent Loop 通过 `FileDeliveryReplies` 取得交付能力。任务写入继续在事务内检查认领状态。Artifact 通过 `conversation.lock-session` 获取会话写入锁，通过 `conversation.artifact-sessions` 取得限定归属的会话 ID 和标题。数据库连接的生命周期由 Storage 管理。
 
 [会话路由](routes/routes.go) 和 [Web 入口](web/plugin.ts) 分别登记接口与主界面组件。会话插件协调项目切换、未读提示、用量统计和退出后的本地清理。
 

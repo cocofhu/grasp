@@ -2,18 +2,23 @@ package preview
 
 import (
 	"context"
+	"errors"
 	"net/url"
 
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
-	conversationrecords "github.com/cocofhu/grasp/plugins/conversation/records/api/storage"
 	previewapi "github.com/cocofhu/grasp/plugins/preview/api"
 	previewschema "github.com/cocofhu/grasp/plugins/preview/schema"
 )
 
+var errMissingSessions = errors.New("preview requires conversation queries")
+
 // ProjectPreviews joins only the selected user's chats to active registrations.
 // It never loads the full conversation view or resolves public preview URLs.
 func (s *Service) ProjectPreviews(ctx context.Context, owner, project, space string, offset int, enabled bool) ([]previewapi.ProjectPreview, int64, error) {
-	scope := conversationrecords.NewRecords(s.db).PreviewSessions(ctx, owner, project, space)
+	if s.opts.Sessions == nil {
+		return nil, 0, errMissingSessions
+	}
+	scope := s.opts.Sessions.PreviewSessions(ctx, owner, project, space)
 	q := s.db.WithContext(ctx).Model(&previewschema.SessionPreviewPort{}).
 		Joins("JOIN ? AS visible ON visible.id = session_preview_ports.session_id", scope)
 	var total int64

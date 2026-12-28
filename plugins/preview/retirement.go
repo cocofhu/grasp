@@ -5,7 +5,6 @@ import (
 
 	"gorm.io/gorm"
 
-	conversationrecords "github.com/cocofhu/grasp/plugins/conversation/records/api/storage"
 	previewschema "github.com/cocofhu/grasp/plugins/preview/schema"
 )
 
@@ -13,7 +12,10 @@ import (
 // preview module writes only its own tables, outside conversation transactions.
 // A crash after removing a route leaves the durable file references for retry.
 func (s *Service) CollectRetired(ctx context.Context) error {
-	kept := conversationrecords.NewRecords(s.db).RetainedSessionIDs(ctx)
+	if s.opts.Sessions == nil {
+		return errMissingSessions
+	}
+	kept := s.opts.Sessions.RetainedSessionIDs(ctx)
 	if err := s.db.WithContext(ctx).Where("session_id NOT IN ?", kept).Delete(&previewschema.SessionPreviewPort{}).Error; err != nil {
 		return err
 	}

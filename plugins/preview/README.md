@@ -4,7 +4,7 @@
 
 ## 装配和数据归属
 
-[Register](plugin.go) 从 Storage 取得数据库和附件存储，从 Agent 取得工具授权查询，并按启动配置创建地址策略。它通过 `preview.issues` 向 HTTP 提供[反馈接口](api/feedback.go)。[新库模型](schema/tables.go) 只由本插件声明，`session_preview_ports` 每个会话保留一条当前登记，`preview_issues` 按会话保存反馈。初始化使用新产品清单，重启后继续从同一数据库读取。
+[Register](plugin.go) 从 Storage 取得数据库和附件存储，从 Agent 取得工具授权查询，从 Conversation 取得 `PreviewQueries` 用于目录分页和会话回收，并按启动配置创建地址策略。它通过 `preview.issues` 向 HTTP 提供[反馈接口](api/feedback.go)。[新库模型](schema/tables.go) 只由本插件声明，`session_preview_ports` 每个会话保留一条当前登记，`preview_issues` 按会话保存反馈。初始化使用新产品清单，重启后继续从同一数据库读取。
 
 [宿主](../../cmd/grasp/services.go) 恢复项目和会话后调用 `Outputs.Open`。预览服务通过 `agent-loop.project` 取得[会话分配查询](../agent-loop/workspace_access.go)，通过沙箱管理器解析当前上游。HTTP 代理直接读取这个服务的登记。路径和独立子域名请求都使用登记的沙箱、所属池和端口。健康探测和实际请求分别向本池 Gateway 申请应用流，绑定同一次启动。开流前会复核会话与登记，旧登记不能借用替换后的入口。外部链接由浏览器直接打开。停止项目时解除工具绑定，保留数据库中的登记。
 

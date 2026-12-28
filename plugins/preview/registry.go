@@ -45,8 +45,9 @@ type Service struct {
 
 // Options supplies the owners of preview inputs.
 type Options struct {
-	Agents agentapi.Getter
-	Policy *Policy
+	Sessions conversationapi.PreviewQueries
+	Agents   agentapi.Getter
+	Policy   *Policy
 
 	Allocation func(ctx context.Context, sessionID, user string) (conversationapi.ChatBinding, *sandboxrecord.Resident)
 }
