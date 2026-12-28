@@ -2,25 +2,17 @@ package browser
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
-	"net"
-	"net/http"
 	"net/url"
-	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/gorilla/websocket"
 	"github.com/rs/zerolog/log"
 )
-
-const localhostName = "localhost"
 
 var (
 	// ErrCapacity is returned when the global tab cap is reached and no tab can
@@ -28,8 +20,8 @@ var (
 	ErrCapacity = errors.New("preview capacity reached")
 	// ErrInvalidMaxTabs is returned when SetMaxTabs is called with n < 1.
 	ErrInvalidMaxTabs = errors.New("max tabs must be at least 1")
-	// ErrInternalEndpointMissing indicates a missing or invalid named endpoint.
-	ErrInternalEndpointMissing = errors.New("sandbox desktop launch or CDP adapter missing")
+	// ErrInternalEndpointMissing indicates a missing or unusable desktop launch.
+	ErrInternalEndpointMissing = errors.New("sandbox desktop launch missing")
 )
 
 // StatsSnapshot is a point-in-time view of the remote preview tab pool.
@@ -101,16 +93,18 @@ func New(sbx Sandbox, cfg Config) *Service {
 
 // Session is one viewer attached to a sandbox's desktop page.
 type Session struct {
-	ID        string
-	container string
-	page      Page
-	view      *viewerPage
-	svc       *Service
-	life      context.Context
-	cancel    context.CancelFunc
-	launch    desktopLaunch
-	viewer    Viewer
-	reason    string
+	ID         string
+	container  string
+	page       Page
+	view       *viewerPage
+	svc        *Service
+	life       context.Context
+	cancel     context.CancelFunc
+	launch     desktopLaunch
+	viewer     Viewer
+	authorized func(context.Context, Viewer) bool
+	screen     bool
+	reason     string
 }
 
 // Page is this viewer's handle on the desktop page. Pick callbacks set on it
@@ -135,7 +129,7 @@ func (se *Session) Close() { se.svc.CloseSession(se.ID) }
 
 // viewerPage routes the shared page's pick callbacks to one viewer.
 type viewerPage struct {
-	Page
+	session    *Session
 	mu         sync.Mutex
 	onPick     func(Pick)
 	onCanceled func()
@@ -191,77 +185,27 @@ func (v *viewerPage) failed() {
 	}
 }
 
-func splitHostPort(addr string) (string, int) {
-	host, portStr, err := net.SplitHostPort(addr)
-	if err != nil || host == "" {
-		return "", 0
-	}
-	port, err := strconv.ParseUint(portStr, 10, 16)
-	if err != nil || port == 0 {
-		return "", 0
-	}
-	return host, int(port)
-}
-
-// desktopLaunch keeps the browser adapter and both media streams on one
-// observation, even if a later lookup of the same name finds a new launch.
+// The pool-qualified sandbox and its observed launch select all three
+// services. No published address or browser-supplied authority can route them.
 type desktopLaunch struct {
-	name, binding, cdp string
+	name, binding string
 }
 
-func (s *Service) resolveDesktop(ctx context.Context, name, publishIP string) (desktopLaunch, error) {
+func (s *Service) resolveDesktop(ctx context.Context, name string) (desktopLaunch, error) {
 	if err := s.ctx.Err(); err != nil {
 		return desktopLaunch{}, err
 	}
-	if s.sbx == nil {
+	if s.sbx == nil || name == "" {
 		return desktopLaunch{}, ErrInternalEndpointMissing
 	}
-	raw, binding, err := s.sbx.Desktop(ctx, name)
+	binding, err := s.sbx.Desktop(ctx, name)
 	if err != nil {
 		return desktopLaunch{}, fmt.Errorf("%w: %w", ErrInternalEndpointMissing, err)
 	}
-	host, port := splitHostPort(strings.TrimSpace(raw))
-	if host == "" || binding == "" {
+	if binding == "" {
 		return desktopLaunch{}, ErrInternalEndpointMissing
 	}
-	if host == "0.0.0.0" || host == "::" {
-		host = "127.0.0.1"
-	}
-	if host == strings.TrimSpace(publishIP) && host != "127.0.0.1" && host != "::1" &&
-		host != localhostName && !strings.HasSuffix(host, ".svc.cluster.local") {
-		return desktopLaunch{}, fmt.Errorf("%w: cdp points to the publish surface", ErrInternalEndpointMissing)
-	}
-	return desktopLaunch{name: name, binding: binding, cdp: net.JoinHostPort(host, strconv.Itoa(port))}, nil
-}
-
-// lookupIPAddr resolves a hostname for CDP dial. Overridable in tests.
-var lookupIPAddr = func(ctx context.Context, host string) ([]net.IP, error) {
-	return net.DefaultResolver.LookupIP(ctx, "ip", host)
-}
-
-// preferIPAddr rewrites hostnames (e.g. sbx-*.svc.cluster.local) to a dialable
-// IP. Chrome DevTools rejects WebSocket upgrades whose Host is a DNS name
-// ("not an IP address or localhost"); rod's ResolveURL keeps the dial host in
-// the WS URL, so Grasp must dial by IP after CDP ClusterIP isolation.
-func preferIPAddr(ctx context.Context, addr string) string {
-	host, port := splitHostPort(addr)
-	if host == "" || port <= 0 {
-		return addr
-	}
-	if net.ParseIP(host) != nil {
-		return addr
-	}
-	ips, err := lookupIPAddr(ctx, host)
-	if err != nil || len(ips) == 0 {
-		log.Warn().Str("addr", addr).Err(err).Msg("cdp DNS resolve failed; dialing hostname")
-		return addr
-	}
-	for _, ip := range ips {
-		if v4 := ip.To4(); v4 != nil {
-			return net.JoinHostPort(v4.String(), strconv.Itoa(port))
-		}
-	}
-	return net.JoinHostPort(ips[0].String(), strconv.Itoa(port))
+	return desktopLaunch{name: name, binding: binding}, nil
 }
 
 // Admission and shutdown share a lock separate from the page lock. A slow
@@ -347,7 +291,7 @@ func (s *Service) ShowURL(ctx context.Context, sandboxName, sandboxIP, targetURL
 	if sandboxName == "" || sandboxIP == "" {
 		return fmt.Errorf("sandbox name/ip required")
 	}
-	launch, err := s.resolveDesktop(ctx, sandboxName, sandboxIP)
+	launch, err := s.resolveDesktop(ctx, sandboxName)
 	if err != nil {
 		return err
 	}
@@ -379,10 +323,11 @@ func (s *Service) ShowURL(ctx context.Context, sandboxName, sandboxIP, targetURL
 // the one the Agent drives, so viewers watch the Agent's screen. It is
 // navigated to targetURL only when it shows another origin; about:blank never
 // navigates it.
-// sandboxIP identifies the publish surface that internal dials must avoid.
-func (s *Service) OpenInSandbox(ctx context.Context, sandboxName, sandboxIP, targetURL string) (*Session, error) {
-	if sandboxName == "" || sandboxIP == "" {
-		return nil, fmt.Errorf("sandbox name/ip required")
+// The HTTP owner check follows this viewer for the lifetime of the handle.
+func (s *Service) OpenInSandbox(ctx context.Context, viewer Viewer, authorized func(context.Context, Viewer) bool, targetURL string) (*Session, error) {
+	sandboxName := viewer.Name
+	if sandboxName == "" || viewer.User == "" || viewer.SandboxID == 0 || authorized == nil {
+		return nil, ErrViewerClosed
 	}
 	if !s.begin() {
 		return nil, s.ctx.Err()
@@ -393,7 +338,10 @@ func (s *Service) OpenInSandbox(ctx context.Context, sandboxName, sandboxIP, tar
 	ctx, cancel := context.WithCancel(ctx)
 	stop := context.AfterFunc(s.ctx, cancel)
 	defer func() { stop(); cancel() }()
-	launch, err := s.resolveDesktop(ctx, sandboxName, sandboxIP)
+	if !authorized(ctx, viewer) {
+		return nil, ErrViewerClosed
+	}
+	launch, err := s.resolveDesktop(ctx, sandboxName)
 	if err != nil {
 		return nil, err
 	}
@@ -406,6 +354,9 @@ func (s *Service) OpenInSandbox(ctx context.Context, sandboxName, sandboxIP, tar
 
 	if err := ctx.Err(); err != nil {
 		return nil, err
+	}
+	if !authorized(ctx, viewer) {
+		return nil, ErrViewerClosed
 	}
 	// Only a viewer that actually attached to this desktop can retire an
 	// earlier request. Keep its order even if that viewer has since closed.
@@ -439,10 +390,11 @@ func (s *Service) OpenInSandbox(ctx context.Context, sandboxName, sandboxIP, tar
 		ID:        uuid.NewString(),
 		container: sandboxName,
 		page:      d.page,
-		view:      &viewerPage{Page: d.page},
-		svc:       s,
-		life:      life, cancel: closeViewer, launch: launch,
+		viewer:    viewer, authorized: authorized,
+		svc:  s,
+		life: life, cancel: closeViewer, launch: launch,
 	}
+	sess.view = &viewerPage{session: sess}
 	d.owner = sess
 	d.viewerOrder = order
 	d.lastSeen = s.reg.now()
@@ -455,13 +407,12 @@ func (s *Service) OpenInSandbox(ctx context.Context, sandboxName, sandboxIP, tar
 // A delayed readiness probe must not evict a newer viewer. Recheck
 // before replacing cached state, including pages without an attached viewer.
 func (s *Service) selectLaunchLocked(ctx context.Context, launch desktopLaunch) error {
-	cs := s.containers[launch.name]
-	if cs == nil || cs.launch == launch {
-		return nil
-	}
-	current, err := s.resolveDesktop(ctx, launch.name, "")
+	current, err := s.resolveDesktop(ctx, launch.name)
 	if err != nil || current != launch {
 		return ErrInternalEndpointMissing
+	}
+	if cs := s.containers[launch.name]; cs == nil || cs.launch == launch {
+		return nil
 	}
 	for id, se := range s.sessions {
 		if se.container == launch.name {
@@ -630,8 +581,8 @@ func (s *Service) openTabInSandboxLocked(ctx context.Context, launch desktopLaun
 
 // EnsureSandboxVNC starts /usr/local/bin/vnc-preview.sh inside the sandbox (over
 // SSH) when CDP/websockify are not yet reachable (idempotent).
-func (s *Service) EnsureSandboxVNC(ctx context.Context, sandboxName, sandboxIP string) error {
-	launch, err := s.resolveDesktop(ctx, sandboxName, sandboxIP)
+func (s *Service) EnsureSandboxVNC(ctx context.Context, sandboxName string) error {
+	launch, err := s.resolveDesktop(ctx, sandboxName)
 	if err != nil {
 		return err
 	}
@@ -671,11 +622,6 @@ func (s *Service) ensureVNC(ctx context.Context, launch desktopLaunch) error {
 }
 
 func (s *Service) probeVNCReady(ctx context.Context, launch desktopLaunch) bool {
-	cdpAddr := preferIPAddr(ctx, launch.cdp)
-	cdpHost, cdpP := splitHostPort(cdpAddr)
-	if cdpHost == "" {
-		return false
-	}
 	probe, cancel := context.WithTimeout(ctx, 2*time.Second)
 	defer cancel()
 	conn, err := s.sbx.OpenDesktop(probe, launch.name, launch.binding)
@@ -685,80 +631,20 @@ func (s *Service) probeVNCReady(ctx context.Context, launch desktopLaunch) bool 
 	_ = conn.Close()
 	tabCtx, tabCancel := context.WithTimeout(ctx, 5*time.Second)
 	defer tabCancel()
-	if !s.probeTabCreate(tabCtx, cdpHost, cdpP) {
-		log.Warn().Str("cdp", cdpAddr).Msg("vnc-preview tab probe failed")
+	if !s.browserDial(launch).probeTabCreate(tabCtx) {
+		log.Warn().Str("sandbox", launch.name).Msg("vnc-preview tab probe failed")
 		return false
 	}
 	return true
 }
 
-// setCDPRequestHost forces Host to 127.0.0.1:<port> so Chromium accepts
-// DevTools HTTP when the dial target is still a DNS name. Prefer preferIPAddr
-// for WebSocket; rod keeps the dial host in the WS URL Host header.
-func setCDPRequestHost(req *http.Request, port int) {
-	if req == nil || port <= 0 {
-		return
-	}
-	req.Host = net.JoinHostPort("127.0.0.1", strconv.Itoa(port))
-}
-
-// probeTabCreate asks Chromium to allocate a hidden target. A hidden target has
-// no tab or window and Chromium disposes it when this CDP connection closes.
-func (s *Service) probeTabCreate(ctx context.Context, host string, port int) bool {
-	addr := net.JoinHostPort(host, strconv.Itoa(port))
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://"+addr+"/json/version", nil)
-	if err != nil {
-		return false
-	}
-	setCDPRequestHost(req, port)
-	resp, err := http.DefaultClient.Do(req)
-	if err != nil {
-		return false
-	}
-	defer func() { _ = resp.Body.Close() }()
-	var version struct {
-		WebSocketURL string `json:"webSocketDebuggerUrl"`
-	}
-	if resp.StatusCode != http.StatusOK || json.NewDecoder(io.LimitReader(resp.Body, 64<<10)).Decode(&version) != nil {
-		return false
-	}
-	endpoint, err := url.Parse(version.WebSocketURL)
-	if err != nil || !strings.HasPrefix(endpoint.Path, "/devtools/browser/") {
-		return false
-	}
-	// Discovery reports the loopback Host header. Dial the published sandbox
-	// address while retaining that Host for Chromium's WebSocket handshake.
-	wsURL := url.URL{Scheme: "ws", Host: addr, Path: endpoint.Path}
-	conn, _, err := websocket.DefaultDialer.DialContext(ctx, wsURL.String(), http.Header{"Host": {req.Host}})
-	if err != nil {
-		return false
-	}
-	defer func() { _ = conn.Close() }()
-	stop := context.AfterFunc(ctx, func() { _ = conn.Close() })
-	defer stop()
-	if err := conn.WriteJSON(map[string]any{"id": 1, "method": "Target.createTarget",
-		"params": map[string]any{"url": "about:blank", "background": true, "hidden": true}}); err != nil {
-		return false
-	}
-	var reply struct {
-		ID     int
-		Result struct{ TargetID string }
-	}
-	return conn.ReadJSON(&reply) == nil && reply.ID == 1 && reply.Result.TargetID != ""
-}
-
 // attachSandboxLocked dials CDP on an existing sandbox (or reuses a cached engine).
 func (s *Service) attachSandboxLocked(ctx context.Context, launch desktopLaunch) (*containerState, error) {
-	name, cdpAddr := launch.name, launch.cdp
-	if cs, ok := s.containers[name]; ok && cs.engine != nil {
+	name := launch.name
+	if cs := s.containers[name]; cs != nil && cs.launch == launch && cs.engine != nil {
 		return cs, nil
 	}
-	dialCDP := preferIPAddr(ctx, cdpAddr)
-	host, _ := splitHostPort(dialCDP)
-	if net.ParseIP(host) == nil {
-		return nil, fmt.Errorf("connect sandbox cdp: dial host %q is not an IP (Chrome DevTools rejects DNS Host on websocket)", host)
-	}
-	eng, err := s.dial(ctx, "http://"+dialCDP)
+	eng, err := s.dial(ctx, s.browserDial(launch))
 	if err != nil {
 		return nil, fmt.Errorf("connect sandbox cdp: %w", err)
 	}

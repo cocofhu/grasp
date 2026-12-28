@@ -76,7 +76,7 @@ keywords: [模块, modules, 包, package, plugins, plugin.go, conversationops, r
 | `web` | 挂载 Web 应用和静态资源，设置允许嵌入的来源 |
 | `page-harness` | 通过 HTTP 扩展点提供页面选取、标注和聊天窗口。移除插件仍可使用基础预览 |
 | `ssh-gateway/ssh` | 本地 IDE 的 SSH 入口，按 `sbx-<id>` 用户名选择沙箱，用登记的公钥认证 |
-| `desktop-browser/browser` | 通过 CDP（`9222`）控制页面，经 noVNC 显示 websockify（`6080`）传回的桌面 |
+| `desktop-browser/browser` | 用同一桌面启动绑定经本池 Gateway 打开 Browser（CDP）和 Desktop（画面、声音）流。重新连接沿用浏览器中已有的普通页面 |
 
 ### 编排与会话层 {#server-orchestration}
 
@@ -126,7 +126,8 @@ Gateway 客户端位于 `plugins/sandbox/gateway`，以下路径相对于该目�
 | --- | --- |
 | `manager.go`、`project_inputs.go`、`repository_env.go` | 通过 Gateway 分配项目资源，准备启动包和仓库参数 |
 | `gateway.go`、`gateway_connections.go`、`inventory.go` | 解析资源池并区分各池的清单是否完整。修改默认池后，已有沙箱保持原绑定 |
-| `gateway_bridge.go` | 把本地客户端连接转接到 Runtime 具名流 |
+| `gateway_bridge.go` | 只为 Session 保留回环监听。启动绑定失效时关闭关联的连接 |
+| `desktop.go` | 按已授权沙箱的资源池、实例和本次启动打开固定服务。CDP 发现和 WebSocket 各用一条 Browser 流，发现结果只提供浏览器路径 |
 | `acp/` | WSP/1 会话客户端：发起回合、在回合中插入引导消息、重启后重新接上进行中的回合，识别连接中断和 Agent 长时间无响应 |
 | `ssh.go`、`runtime_bundle.go` | 建立 SSH 连接，为新建或冷重建的沙箱加载运行时包 |
 | `confighome/`、`inject_bundle.go` | 为所选 CLI 生成配置目录（MCP、规则、技能等），打成短时可下载的配置包供沙箱启动时注入 |

@@ -8,7 +8,7 @@ import (
 )
 
 const (
-	readArtifactID = "read_artifact"
+	getArtifactID = "get_artifact"
 )
 
 // Service exposes the recording and read behaviors covered by the contract.
@@ -67,7 +67,7 @@ func CheckSessionFilter(t *testing.T, s Service) {
 	})
 	s.Record(api.Record{
 		Actor:  api.Actor{Username: "system", Unattributable: true},
-		Action: api.AuditActionMCPCall, ResourceType: "mcp", ResourceID: readArtifactID,
+		Action: api.AuditActionMCPCall, ResourceType: "mcp", ResourceID: getArtifactID,
 		SessionID: "session-a", Outcome: string(api.AuditOutcomeOK), Summary: "mcp read",
 	})
 	s.Record(api.Record{
@@ -114,12 +114,12 @@ func CheckSessionFilter(t *testing.T, s Service) {
 	}
 
 	narrowed, nTotal, err := s.ListPage(api.Filter{
-		SessionID: "session-a", Resource: "mcp/" + readArtifactID, Page: 1, PageSize: 20,
+		SessionID: "session-a", Resource: "mcp/" + getArtifactID, Page: 1, PageSize: 20,
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if nTotal != 1 || len(narrowed) != 1 || narrowed[0].ResourceID != readArtifactID {
+	if nTotal != 1 || len(narrowed) != 1 || narrowed[0].ResourceID != getArtifactID {
 		t.Fatalf("resource narrow: total=%d %#v", nTotal, narrowed)
 	}
 }

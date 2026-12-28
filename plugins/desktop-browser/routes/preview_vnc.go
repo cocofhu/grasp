@@ -97,7 +97,7 @@ func (h *handlers) resolveDesktopSandbox(ctx context.Context, sandboxName string
 // sandbox's in-container websockify, handling JSON control messages
 // (Pick/navigate) over CDP on the same Chromium. All viewers share the Agent's screen.
 // Attaching never navigates it.
-func (h *handlers) serveDesktopVNC(c *gin.Context, desktop *browser.Service, viewer browser.Viewer, sandboxIP string, opts desktopVNCOptions) {
+func (h *handlers) serveDesktopVNC(c *gin.Context, desktop *browser.Service, viewer browser.Viewer, opts desktopVNCOptions) {
 	sandboxName := viewer.Name
 	conn, err := upgrader.Upgrade(c.Writer, c.Request, nil)
 	if err != nil {
@@ -123,7 +123,11 @@ func (h *handlers) serveDesktopVNC(c *gin.Context, desktop *browser.Service, vie
 	const navigateURL = "about:blank"
 	openCtx, cancel := context.WithTimeout(ctx, 90*time.Second)
 	defer cancel()
-	sess, err := desktop.OpenInSandbox(openCtx, sandboxName, sandboxIP, navigateURL)
+	authorized := func(ctx context.Context, v browser.Viewer) bool {
+		row, err := h.Sbx.ConnectionRecord(ctx, v.SandboxID, v.User)
+		return err == nil && row != nil && row.Running && row.ID == v.SandboxID && row.Name == v.Name && row.ProjectOwner == v.User
+	}
+	sess, err := desktop.OpenInSandbox(openCtx, viewer, authorized, navigateURL)
 	if err != nil {
 		reportUnavailable(err)
 		return
@@ -159,8 +163,7 @@ func (h *handlers) serveDesktopVNC(c *gin.Context, desktop *browser.Service, vie
 	}
 
 	opts.audio = desktopAudioControl(sess.Context(), sess.ID, out, func(ctx context.Context) (*websocket.Conn, error) {
-		row, err := h.Sbx.ConnectionRecord(ctx, viewer.SandboxID, viewer.User)
-		if err != nil || row == nil || !row.Running || row.Name != viewer.Name {
+		if !authorized(ctx, viewer) {
 			return nil, browser.ErrViewerClosed
 		}
 		return desktop.OpenAudio(ctx, sess.ID, viewer)

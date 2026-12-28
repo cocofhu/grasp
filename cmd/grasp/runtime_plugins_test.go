@@ -451,10 +451,10 @@ func checkArtifactMount(t *testing.T, components runtimePlugins, first http.Hand
 	if w.Code != http.StatusCreated || json.Unmarshal(w.Body.Bytes(), &scope) != nil {
 		t.Fatalf("create scope: %d", w.Code)
 	}
-	const read = `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"read_artifact","arguments":{"name":"probe.txt"}}}`
+	read := `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"get_artifact","arguments":{"artifact_id":"` + w.Header().Get("X-Grasp-Doctor-Artifact") + `","revision":1}}}`
 	sessionID := scope["session_a"]
 	w = request(first, http.MethodPost, "/mcp/sessions/"+sessionID, scope["token_a"], "", read)
-	if w.Code != http.StatusOK || !bytes.Contains(w.Body.Bytes(), []byte("grasp-doctor")) {
+	if w.Code != http.StatusOK || !bytes.Contains(w.Body.Bytes(), []byte("475a9cf7d564d4641a1aab461f890121c8403cb1d25533d69d31233d4e73b680")) {
 		t.Fatalf("read probe: %d %s", w.Code, w.Body)
 	}
 	store := components.Http.Handlers.SessionArtifacts.(attachments.Service)

@@ -14,7 +14,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/go-rod/rod/lib/launcher"
 	"github.com/gorilla/websocket"
 	"golang.org/x/crypto/ssh"
 
@@ -90,7 +89,7 @@ func TestRuntimeHTTPWebSocketCDPAndPreview(t *testing.T) {
 			client := &http.Client{Timeout: 5 * time.Second}
 			defer client.CloseIdleConnections()
 			checkRuntimeHTTPAndWS(t, ctx, g, sb, client)
-			checkRuntimeCDP(t, ctx, sb)
+			checkRuntimeCDP(t, ctx, g, sb)
 			checkRuntimePreview(t, ctx, g, client, channels, keyLeaked)
 		})
 	}
@@ -222,17 +221,39 @@ func checkRuntimeHTTPAndWS(t *testing.T, ctx context.Context, g *GatewayClient, 
 	}
 }
 
-func checkRuntimeCDP(t *testing.T, ctx context.Context, sb *GWSandbox) {
+func checkRuntimeCDP(t *testing.T, ctx context.Context, g *GatewayClient, sb *GWSandbox) {
 	t.Helper()
-	wsURL, err := launcher.ResolveURL("http://" + sb.Endpoint("cdp"))
-	if err != nil || !strings.HasPrefix(wsURL, "ws://"+sb.Endpoint("cdp")+"/devtools/") {
-		t.Fatalf("CDP discovery escaped the gateway: %s %v", wsURL, err)
+	mgr := &Manager{gw: g}
+	binding, err := mgr.Desktop(ctx, sb.ID)
+	if err != nil || binding != sb.RuntimeBinding || sb.Endpoint("cdp") != "" {
+		t.Fatalf("invalid desktop launch: %v %v", sb.Endpoints, err)
 	}
-	ws, _, err := websocket.DefaultDialer.DialContext(ctx, wsURL, nil)
+	open := func(ctx context.Context, _, _ string) (net.Conn, error) {
+		return mgr.OpenBrowser(ctx, sb.ID, binding)
+	}
+	client := &http.Client{Transport: &http.Transport{DialContext: open, DisableKeepAlives: true}}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://127.0.0.1:9222/json/version", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	_ = ws.Close()
+	resp, err := client.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	var v struct{ WebSocketDebuggerURL string }
+	if err := json.NewDecoder(resp.Body).Decode(&v); err != nil || v.WebSocketDebuggerURL != "ws://192.0.2.200:9222/devtools/browser/retained" {
+		t.Fatalf("CDP discovery: %q %v", v.WebSocketDebuggerURL, err)
+	}
+	dialer := websocket.Dialer{NetDialContext: open}
+	ws, upgrade, err := dialer.DialContext(ctx, "ws://127.0.0.1:9222/devtools/browser/retained", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = ws.Close() }()
+	if upgrade.Header.Get("X-Target-Path") != "/devtools/browser/retained" {
+		t.Fatal("CDP upgrade escaped the gateway")
+	}
 }
 
 func checkRuntimePreview(t *testing.T, ctx context.Context, g *GatewayClient, httpClient *http.Client, channels *atomic.Int32, keyLeaked *atomic.Bool) {
@@ -334,7 +355,7 @@ func TestRuntimeTCPHalfCloseAndCancellation(t *testing.T) {
 	if err := g.Close(); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := g.bridge.listen("sb-one", "closed", link.Session); err == nil {
+	if _, err := g.bridge.listenSession("sb-one", "closed"); err == nil {
 		t.Fatal("closed bridge accepted endpoint")
 	}
 }

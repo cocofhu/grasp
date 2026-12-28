@@ -363,6 +363,7 @@ func loadFeatures(host *registry.Host, boot config.Bootstrap, out services, resu
 		tools.AgentLoop.ListHandoffTargets = result.AgentLoop.ListHandoffTargets
 		tools.AgentLoop.AgentHandoff = result.AgentLoop.AgentHandoff
 		tools.Preview.SetPreview = result.Preview.SetPreview
+		tools.Artifact.References = feature_referenceOut.Reader
 		tools.Artifact.Store = feature_artifactOut.Service
 		tools.Artifact.Files = feature_artifactOut.Delivery
 		tools.Reference.Reader = feature_referenceOut.Reader

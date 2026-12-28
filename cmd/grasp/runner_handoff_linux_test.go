@@ -84,7 +84,7 @@ func configureHandoffReceiver(t *testing.T, core *installationServices) modelrou
 	if !ok {
 		t.Fatal("missing reviewer")
 	}
-	reviewer.Capabilities = &grants.AgentCapabilities{Tools: []string{"list_artifacts", "read_artifact", grants.ToolAgentHandoff, grants.ToolShareArtifact}}
+	reviewer.Capabilities = &grants.AgentCapabilities{Tools: []string{"list_artifacts", "get_artifact", grants.ToolAgentHandoff, grants.ToolShareArtifact}}
 	reviewer.ModelBinding = modelrouting.ConfigurationReference(cfg.ID)
 	if err := core.Agent.Catalog.Save(reviewer); err != nil {
 		t.Fatal(err)
@@ -299,6 +299,21 @@ func checkHandoffReceiver(t *testing.T, n *nodeProcess, receiver, source runnerS
 			t.Fatalf("unexpected version: %+v", file)
 		}
 	}
+	// Exercise the exact shared revision with the recipient's own Runner token.
+	get := func(revision int, deny bool) string {
+		t.Helper()
+		body := entryCall("get_artifact", map[string]any{"artifact_id": v2.ID, "revision": revision})
+		return handoffReply(t, n.request(t, "POST", path, receiver.token, body, 200), deny)
+	}
+	var manifest struct {
+		ArtifactID, SHA256 string
+		Revision           int
+	}
+	want := fmt.Sprintf("%x", sha256.Sum256([]byte("private content 2")))
+	if json.Unmarshal([]byte(get(2, false)), &manifest) != nil || manifest.ArtifactID != v2.ID || manifest.Revision != v2.Revision || manifest.SHA256 != want {
+		t.Fatal("wrong shared version at the receiving Runner")
+	}
+	get(3, true)
 	// The receiving chat is itself authorized for both tools but cannot
 	// delegate a received version to a third chat.
 	handoffReply(t, n.request(t, "POST", path, receiver.token, forward, 200), true)

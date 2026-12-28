@@ -70,6 +70,7 @@ func (m *Manager) start(id, home, configRoot string, spec launchConfig, dirFD *o
 		if tools, err = parseCatalog(spec.PlatformTools); err != nil {
 			return nil, err
 		}
+		tools.cache = &m.artifacts
 		if err = tools.bindRoot(dirFD, spec.CWD); err != nil {
 			return nil, err
 		}

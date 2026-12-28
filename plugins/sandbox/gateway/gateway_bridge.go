@@ -3,7 +3,6 @@ package gateway
 import (
 	"context"
 	"net"
-	"strconv"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -11,7 +10,7 @@ import (
 	"github.com/cocofhu/grasp/link"
 )
 
-// Local listeners adapt existing HTTP/WS consumers without exposing the
+// Session listeners adapt existing HTTP/WS consumers without exposing the
 // gateway key to a browser or teaching business code provider-specific URLs.
 // They are process-local; stored ports must be refreshed on attach after boot.
 type gatewayBridge struct {
@@ -39,7 +38,6 @@ type launchObservation struct {
 type gatewayListener struct {
 	listener net.Listener
 	cancel   context.CancelFunc
-	nativeID string
 	binding  string
 }
 
@@ -66,10 +64,8 @@ func (b *gatewayBridge) observe(order uint64, id, binding string) bool {
 	}
 	b.recordLaunch(order, id, binding)
 	if prev.binding != binding {
-		for key, ln := range b.listeners {
-			if ln.nativeID == id && ln.binding != binding {
-				b.drop(key, ln)
-			}
+		if ln := b.listeners[id]; ln != nil {
+			b.drop(id, ln)
 		}
 	}
 	return true
@@ -116,7 +112,7 @@ func (b *gatewayBridge) observeList(order uint64, rows map[string]string) bool {
 		}
 	}
 	for key, ln := range b.listeners {
-		if b.latest[ln.nativeID].binding != ln.binding {
+		if b.latest[key].binding != ln.binding {
 			b.drop(key, ln)
 		}
 	}
@@ -151,13 +147,8 @@ func (b *gatewayBridge) reconcile() {
 }
 
 // Resolve can consume a snapshot after a newer Get. Check and allocate
-// fixed service listeners under the same lock as retirement.
-func (b *gatewayBridge) listen(nativeID, binding string, service link.Service) (string, error) {
-	t := link.Target{Service: service}
-	if !t.Valid() {
-		return "", link.ErrService
-	}
-	key := nativeID + "/" + binding + "/" + strconv.Itoa(int(service))
+// the Session listener under the same lock as retirement.
+func (b *gatewayBridge) listenSession(nativeID, binding string) (string, error) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	if b.closed {
@@ -166,7 +157,7 @@ func (b *gatewayBridge) listen(nativeID, binding string, service link.Service) (
 	if binding == "" || b.latest[nativeID].binding != binding {
 		return "", errObservationChanged
 	}
-	if existing := b.listeners[key]; existing != nil {
+	if existing := b.listeners[nativeID]; existing != nil {
 		return existing.listener.Addr().String(), nil
 	}
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
@@ -174,13 +165,13 @@ func (b *gatewayBridge) listen(nativeID, binding string, service link.Service) (
 		return "", err
 	}
 	ctx, cancel := context.WithCancel(b.ctx)
-	b.listeners[key] = &gatewayListener{listener: ln, cancel: cancel, nativeID: nativeID, binding: binding}
+	b.listeners[nativeID] = &gatewayListener{listener: ln, cancel: cancel, binding: binding}
 	b.wg.Add(1)
-	go b.accept(ctx, ln, nativeID, binding, t)
+	go b.accept(ctx, ln, nativeID, binding)
 	return ln.Addr().String(), nil
 }
 
-func (b *gatewayBridge) accept(ctx context.Context, ln net.Listener, nativeID, binding string, t link.Target) {
+func (b *gatewayBridge) accept(ctx context.Context, ln net.Listener, nativeID, binding string) {
 	defer b.wg.Done()
 	for {
 		tcp, err := ln.Accept()
@@ -198,7 +189,7 @@ func (b *gatewayBridge) accept(ctx context.Context, ln net.Listener, nativeID, b
 		go func() {
 			defer b.wg.Done()
 			defer func() { _ = tcp.Close() }()
-			stream, err := b.client.openService(ctx, nativeID, binding, t)
+			stream, err := b.client.openService(ctx, nativeID, binding, link.Target{Service: link.Session})
 			if err != nil {
 				return
 			}

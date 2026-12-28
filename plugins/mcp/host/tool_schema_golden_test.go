@@ -77,7 +77,7 @@ func withoutDescriptions(v any) any {
 
 func checkToolGolden(t *testing.T, path string, got []byte) {
 	t.Helper()
-	if *updateToolGolden && grantsapi.IsGrantable("read_artifact") {
+	if *updateToolGolden && grantsapi.IsGrantable("get_artifact") {
 		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 			t.Fatal(err)
 		}
@@ -87,7 +87,7 @@ func checkToolGolden(t *testing.T, path string, got []byte) {
 		return
 	}
 	want, err := os.ReadFile(path)
-	if err == nil && !grantsapi.IsGrantable("read_artifact") {
+	if err == nil && !grantsapi.IsGrantable("get_artifact") {
 		var entries map[string][]map[string]any
 		if err := json.Unmarshal(want, &entries); err != nil {
 			t.Fatal(err)

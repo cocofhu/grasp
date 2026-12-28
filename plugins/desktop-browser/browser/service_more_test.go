@@ -13,7 +13,7 @@ func TestSessionPageTouchAndStart(t *testing.T) {
 	s.Start()
 	t.Cleanup(s.Stop)
 
-	sess, err := s.OpenInSandbox(context.Background(), "sb-touch", "10.0.0.9", "http://127.0.0.1:3000/")
+	sess, err := s.OpenInSandbox(context.Background(), testViewer("sb-touch"), allowViewer, "http://127.0.0.1:3000/")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -32,7 +32,7 @@ func TestSessionPageTouchAndStart(t *testing.T) {
 func TestEnsureSandboxVNCAlreadyReady(t *testing.T) {
 	s, d, _ := newFakeService(Config{})
 	ctx := context.Background()
-	if err := s.EnsureSandboxVNC(ctx, "sb", "10.0.0.1"); err != nil {
+	if err := s.EnsureSandboxVNC(ctx, "sb"); err != nil {
 		t.Fatal(err)
 	}
 	d.mu.Lock()
@@ -51,7 +51,7 @@ func TestEnsureSandboxVNCStartsThenReady(t *testing.T) {
 		return calls >= 2
 	}
 	ctx := context.Background()
-	if err := s.EnsureSandboxVNC(ctx, "sb", "10.0.0.1"); err != nil {
+	if err := s.EnsureSandboxVNC(ctx, "sb"); err != nil {
 		t.Fatal(err)
 	}
 	d.mu.Lock()
@@ -67,7 +67,7 @@ func TestEnsureSandboxVNCTimeout(t *testing.T) {
 	s.readyProbe = func(context.Context, desktopLaunch) bool { return false }
 	ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
 	defer cancel()
-	err := s.EnsureSandboxVNC(ctx, "sb", "10.0.0.1")
+	err := s.EnsureSandboxVNC(ctx, "sb")
 	if err == nil {
 		t.Fatal("expected timeout/not ready error")
 	}
@@ -90,9 +90,9 @@ func TestProbeVNCReadyAgainstLocalServer(t *testing.T) {
 	cdp := httptest.NewServer(mux)
 	t.Cleanup(cdp.Close)
 
-	s, _, _ := newFakeService(Config{})
 	addr := cdp.Listener.Addr().String()
-	if s.probeVNCReady(t.Context(), desktopLaunch{name: "sb", cdp: addr, binding: "test"}) {
+	s, _ := newResolverService(map[string]string{"browser": addr, "stream": addr, "binding": "test"})
+	if s.probeVNCReady(t.Context(), desktopLaunch{name: "sb", binding: "test"}) {
 		t.Fatal("a version response without a debugger websocket passed the probe")
 	}
 
@@ -100,11 +100,11 @@ func TestProbeVNCReadyAgainstLocalServer(t *testing.T) {
 
 func TestOpenInSandboxMissingArgs(t *testing.T) {
 	s, _, _ := newFakeService(Config{})
-	if _, err := s.OpenInSandbox(context.Background(), "", "1.1.1.1", "http://x/"); err == nil {
+	if _, err := s.OpenInSandbox(context.Background(), testViewer(""), allowViewer, "http://x/"); err == nil {
 		t.Fatal("empty name should fail")
 	}
-	if _, err := s.OpenInSandbox(context.Background(), "sb", "", "http://x/"); err == nil {
-		t.Fatal("empty ip should fail")
+	if _, err := s.OpenInSandbox(context.Background(), testViewer("sb"), nil, "http://x/"); err == nil {
+		t.Fatal("missing viewer authorization should fail")
 	}
 }
 
@@ -115,7 +115,7 @@ func TestSetReadyProbeOverride(t *testing.T) {
 		called++
 		return true
 	}
-	if err := s.EnsureSandboxVNC(context.Background(), "sb", "10.0.0.1"); err != nil {
+	if err := s.EnsureSandboxVNC(context.Background(), "sb"); err != nil {
 		t.Fatal(err)
 	}
 	if called == 0 {

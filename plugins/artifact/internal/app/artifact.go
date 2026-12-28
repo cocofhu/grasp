@@ -2,7 +2,9 @@ package app
 
 import (
 	"context"
+	"encoding/base64"
 	"errors"
+	"io"
 	"strings"
 	"time"
 
@@ -56,6 +58,17 @@ func (s *ArtifactService) SaveWithContext(ctx context.Context, sessionID, name, 
 func saveArtifact(ctx context.Context, db *gorm.DB, sessionID, name string, kind attachments.ArtifactKind, content string) (string, error) {
 	now := time.Now()
 	turnID := attachments.TurnID(ctx)
+	// The file serializer stores decoded image bytes. Keep their transfer
+	// length alongside the revision so metadata checks never open the object.
+	size := len(content)
+	if kind == attachments.ArtifactKindImage {
+		decoder := base64.NewDecoder(base64.StdEncoding, strings.NewReader(strings.TrimSpace(content)))
+		n, err := io.Copy(io.Discard, decoder)
+		if err != nil {
+			return "", err
+		}
+		size = int(n)
+	}
 	// Replace an existing same-named artifact within the session (idempotent writes).
 	var existing artifactschema.Artifact
 	err := db.Where("session_id = ? AND name = ?", sessionID, name).First(&existing).Error
@@ -87,7 +100,7 @@ func saveArtifact(ctx context.Context, db *gorm.DB, sessionID, name string, kind
 		existing.MimeType = ""
 		existing.Kind = kind
 		existing.TurnID = turnID
-		existing.SizeBytes = len(content)
+		existing.SizeBytes = size
 		existing.UpdatedAt = now
 		if err := db.Save(&existing).Error; err != nil {
 			return "", err
@@ -97,7 +110,7 @@ func saveArtifact(ctx context.Context, db *gorm.DB, sessionID, name string, kind
 
 	a := artifactschema.Artifact{
 		ID: "art-" + uuid.NewString()[:8], SessionID: sessionID, Name: name, Kind: kind,
-		SizeBytes: len(content), Content: content, CreatedAt: now, UpdatedAt: now, Revision: 1, TurnID: turnID,
+		SizeBytes: size, Content: content, CreatedAt: now, UpdatedAt: now, Revision: 1, TurnID: turnID,
 	}
 	if err := db.Create(&a).Error; err != nil {
 		return "", err

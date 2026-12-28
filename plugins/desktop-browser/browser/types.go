@@ -1,6 +1,6 @@
 // Package browser implements the server-side VNC preview: each preview-capable
 // sandbox runs Xvfb+Chromium+x11vnc+websockify in-process; the platform dials
-// the gateway's CDP adapter and named Desktop service. Pick/navigate use CDP;
+// the Gateway's named Browser and Desktop services. Pick/navigate use CDP;
 // the desktop is streamed to the UI via noVNC.
 package browser
 
@@ -105,17 +105,18 @@ type Page interface {
 	Close() error
 }
 
-// Sandbox starts the desktop stack and resolves its named internal endpoints.
+// Sandbox starts the desktop stack and opens fixed services on one launch.
 type Sandbox interface {
 	SessionHost(ctx context.Context, name string) (string, error)
-	Desktop(ctx context.Context, name string) (cdp, binding string, err error)
+	Desktop(ctx context.Context, name string) (binding string, err error)
+	OpenBrowser(ctx context.Context, name, binding string) (net.Conn, error)
 	OpenDesktop(ctx context.Context, name, binding string) (net.Conn, error)
 	StartDesktop(ctx context.Context, name, binding string) error
 }
 
 // engineDialer connects to a Chromium container's CDP endpoint and returns an
 // Engine. Overridable in tests; defaults to the go-rod implementation.
-type engineDialer func(ctx context.Context, cdpWSURL string) (Engine, error)
+type engineDialer func(ctx context.Context, dial browserDialer) (Engine, error)
 
 // Config tunes the preview tab pool and lifecycle.
 type Config struct {

@@ -2,6 +2,7 @@ package artifact_test
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -319,6 +320,40 @@ func TestArtifactShareConcurrentOverwrite(t *testing.T) {
 	s.assertRead(t, "B", 2, true, false)
 }
 
+func assertSharedStream(t *testing.T, get toolapi.Handler, inv toolapi.Invocation, result string, denied bool) {
+	t.Helper()
+	var data strings.Builder
+	inv.Download = func(reader io.Reader, n int64) error {
+		if denied {
+			t.Fatal("denied stream opened")
+		}
+		copied, err := io.Copy(&data, reader)
+		if copied != n {
+			t.Fatalf("size %d != %d", copied, n)
+		}
+		return err
+	}
+	if meta, failed := get(t.Context(), inv); failed != denied || meta != result {
+		t.Fatalf("stream and metadata disagree: %s", meta)
+	}
+	if !denied && data.String() != "only v2" {
+		t.Fatalf("wrong shared bytes %q", data.String())
+	}
+}
+
+func assertSharedManifest(t *testing.T, id, body string) {
+	t.Helper()
+	var meta struct {
+		ArtifactID, Name, SHA256 string
+		Revision, SizeBytes      int
+	}
+	if json.Unmarshal([]byte(body), &meta) != nil ||
+		meta.ArtifactID != id || meta.Revision != 2 || meta.Name != "page.html" ||
+		meta.SizeBytes != len("only v2") || meta.SHA256 != fmt.Sprintf("%x", sha256.Sum256([]byte("only v2"))) {
+		t.Fatalf("B: %q", body)
+	}
+}
+
 func TestArtifactShareTools(t *testing.T) {
 	s := newSharing(t, databasetest.TemporarySQLite(t))
 	handlers := map[string]toolapi.Handler{}
@@ -327,7 +362,11 @@ func TestArtifactShareTools(t *testing.T) {
 	}
 	call := func(tool, session string, args map[string]any, fail bool) string {
 		t.Helper()
-		result, failed := handlers[tool](t.Context(), toolapi.Invocation{SessionID: session, Token: "test-" + session, Arguments: args})
+		inv := toolapi.Invocation{SessionID: session, Token: "test-" + session, Arguments: args}
+		result, failed := handlers[tool](t.Context(), inv)
+		if tool == "get_artifact" {
+			assertSharedStream(t, handlers[tool], inv, result, fail)
+		}
 		if failed != fail {
 			t.Fatalf("%s as %s: %s", tool, session, result)
 		}
@@ -349,24 +388,22 @@ func TestArtifactShareTools(t *testing.T) {
 	if _, err := s.put(t.Context(), 3); err != nil {
 		t.Fatal(err)
 	}
-	call("read_artifact", "B", access, true)
+	call("get_artifact", "B", access, true)
 	result := call("share_artifact", "A", grant, false)
 	if !strings.Contains(result, `"shared":true`) {
 		t.Fatal(result)
 	}
-	if body := call("read_artifact", "B", access, false); body != "only v2" {
-		t.Fatalf("B: %q", body)
-	}
+	assertSharedManifest(t, s.ref.ID, call("get_artifact", "B", access, false))
 	restricted := toolapi.Invocation{SessionID: "B", Token: "test-B", Restricted: true, Arguments: access}
-	if _, failed := handlers["read_artifact"](t.Context(), restricted); !failed {
+	if _, failed := handlers["get_artifact"](t.Context(), restricted); !failed {
 		t.Fatal("restricted scope read a share")
 	}
 	if body, failed := handlers["list_artifacts"](t.Context(), restricted); failed || body != "[]" {
 		t.Fatalf("restricted listing: %q", body)
 	}
-	call("read_artifact", "B", map[string]any{"name": "page.html"}, true)
-	call("read_artifact", "B", map[string]any{"artifact_id": s.ref.ID, "revision": 3}, true)
-	call("read_artifact", "C", access, true)
+	call("get_artifact", "B", map[string]any{"name": "page.html"}, true)
+	call("get_artifact", "B", map[string]any{"artifact_id": s.ref.ID, "revision": 3}, true)
+	call("get_artifact", "C", access, true)
 	call("share_artifact", "B", map[string]any{"artifact_id": s.ref.ID, "revision": 2, "target_session_id": "C"}, true)
 	call("pin_artifact", "B", access, true)
 	call("send_artifact", "B", access, true)
@@ -375,7 +412,7 @@ func TestArtifactShareTools(t *testing.T) {
 	}
 	grant["revoke"] = true
 	call("share_artifact", "A", grant, false)
-	call("read_artifact", "B", access, true)
+	call("get_artifact", "B", access, true)
 	if body := call("list_artifacts", "B", nil, false); body != "[]" {
 		t.Fatal(body)
 	}

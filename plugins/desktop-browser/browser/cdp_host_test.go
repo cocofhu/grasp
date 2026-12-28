@@ -6,63 +6,15 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
-	"strings"
 	"testing"
 	"time"
 
 	"github.com/gorilla/websocket"
 )
 
-func TestPreferIPAddrResolvesClusterDNS(t *testing.T) {
-	prev := lookupIPAddr
-	t.Cleanup(func() { lookupIPAddr = prev })
-	lookupIPAddr = func(_ context.Context, host string) ([]net.IP, error) {
-		if host != "sbx-m1.sandbox-gateway.svc.cluster.local" {
-			t.Fatalf("lookup host=%q", host)
-		}
-		return []net.IP{net.ParseIP("10.43.9.9"), net.ParseIP("2001:db8::9")}, nil
-	}
-	got := preferIPAddr(context.Background(), "sbx-m1.sandbox-gateway.svc.cluster.local:9222")
-	if got != "10.43.9.9:9222" {
-		t.Fatalf("got %q want 10.43.9.9:9222", got)
-	}
-}
-
-func TestPreferIPAddrLeavesIPUnchanged(t *testing.T) {
-	prev := lookupIPAddr
-	t.Cleanup(func() { lookupIPAddr = prev })
-	lookupIPAddr = func(context.Context, string) ([]net.IP, error) {
-		t.Fatal("must not lookup bare IP")
-		return nil, nil
-	}
-	if got := preferIPAddr(context.Background(), "10.88.0.12:9222"); got != "10.88.0.12:9222" {
-		t.Fatalf("got %q", got)
-	}
-}
-
-func TestAttachSandboxDialsResolvedIP(t *testing.T) {
-	prev := lookupIPAddr
-	t.Cleanup(func() { lookupIPAddr = prev })
-	lookupIPAddr = func(context.Context, string) ([]net.IP, error) {
-		return []net.IP{net.ParseIP("10.43.1.2")}, nil
-	}
-	s, _ := newResolverService(map[string]string{
-		"cdp":     "sbx-m1.sandbox-gateway.svc.cluster.local:9222",
-		"binding": "launch-a",
-	})
-	var dialed string
-	s.dial = func(_ context.Context, httpBase string) (Engine, error) {
-		dialed = httpBase
-		return &fakeEngine{name: "sandbox"}, nil
-	}
-	s.mu.Lock()
-	_, err := s.attachSandboxLocked(context.Background(), desktopLaunch{name: "sb", cdp: "sbx-m1.sandbox-gateway.svc.cluster.local:9222", binding: "launch-a"})
-	s.mu.Unlock()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if dialed != "http://10.43.1.2:9222" {
-		t.Fatalf("dialed %q want http://10.43.1.2:9222", dialed)
+func loopbackBrowser(addr string) browserDialer {
+	return func(ctx context.Context) (net.Conn, error) {
+		return (&net.Dialer{}).DialContext(ctx, "tcp", addr)
 	}
 }
 
@@ -109,11 +61,10 @@ func hiddenTargetProbeMux(t *testing.T) *http.ServeMux {
 func TestProbeTabCreateUsesLoopbackHostHeader(t *testing.T) {
 	srv := httptest.NewServer(hiddenTargetProbeMux(t))
 	t.Cleanup(srv.Close)
-	port := srv.Listener.Addr().(*net.TCPAddr).Port
-	s, _, _ := newFakeService(Config{})
+
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
-	if !s.probeTabCreate(ctx, "localhost", port) {
+	if !loopbackBrowser(srv.Listener.Addr().String()).probeTabCreate(ctx) {
 		t.Fatal("background target probe failed")
 	}
 }
@@ -131,15 +82,6 @@ func TestProbeTabCreateRejectsDNSHostWithoutRewrite(t *testing.T) {
 	})
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
-
-	_, portStr, err := net.SplitHostPort(strings.TrimPrefix(srv.URL, "http://"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	port, err := net.LookupPort("tcp", portStr)
-	if err != nil {
-		t.Fatal(err)
-	}
 
 	ctx := context.Background()
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, srv.URL+"/json/version", nil)
@@ -161,7 +103,7 @@ func TestProbeTabCreateRejectsDNSHostWithoutRewrite(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	setCDPRequestHost(req2, port)
+	req2.Host = cdpHost
 	resp2, err := http.DefaultClient.Do(req2)
 	if err != nil {
 		t.Fatal(err)
@@ -178,4 +120,88 @@ func isLoopbackCDPHost(hostport string) bool {
 		h = hostport
 	}
 	return h == "127.0.0.1" || h == "::1" || h == "localhost"
+}
+
+func TestDiscoveryRejectsRedirectsAndNonBrowserPaths(t *testing.T) {
+	for _, raw := range []string{
+		"redirect", "ws://host/devtools/page/id", "ws://host/devtools/browser/",
+		"ws://host/devtools/browser/..", "ws://host/devtools/browser/id/other",
+		"ws://host/devtools/browser/%2F", "ws://host/devtools/browser/id?port=22",
+		"ws://host/devtools/browser/id#target", "ws://user@host/devtools/browser/id",
+		"http://host/devtools/browser/id",
+	} {
+		t.Run(raw, func(t *testing.T) {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.RequestURI != "/json/version" {
+					t.Errorf("followed unexpected path %q", r.RequestURI)
+				}
+				if raw == "redirect" {
+					http.Redirect(w, r, "/unexpected", http.StatusFound)
+					return
+				}
+				_ = json.NewEncoder(w).Encode(map[string]string{"webSocketDebuggerUrl": raw})
+			}))
+			t.Cleanup(srv.Close)
+			dial := loopbackBrowser(srv.Listener.Addr().String())
+			if _, err := dial.discover(t.Context()); err == nil {
+				t.Fatal("unrestricted target accepted")
+			}
+		})
+	}
+}
+
+func TestBrowserCancellationClosesPendingStream(t *testing.T) {
+	for _, phase := range []string{"discovery", "upgrade", "rod"} {
+		t.Run(phase, func(t *testing.T) {
+			entered, left := make(chan struct{}), make(chan struct{})
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if phase != "discovery" && r.URL.Path == "/json/version" {
+					_ = json.NewEncoder(w).Encode(map[string]string{"webSocketDebuggerUrl": "ws://ignored/devtools/browser/id"})
+					return
+				}
+				defer close(left)
+				if phase != "rod" {
+					close(entered)
+					<-r.Context().Done()
+					return
+				}
+				conn, err := (&websocket.Upgrader{}).Upgrade(w, r, nil)
+				if err != nil {
+					t.Error(err)
+					return
+				}
+				defer func() { _ = conn.Close() }()
+				_, _, _ = conn.ReadMessage()
+				close(entered)
+				_, _, _ = conn.ReadMessage()
+			}))
+			t.Cleanup(server.Close)
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			done := make(chan error, 1)
+			go func() {
+				_, err := dialRod(ctx, loopbackBrowser(server.Listener.Addr().String()))
+				done <- err
+			}()
+			select {
+			case <-entered:
+			case <-time.After(3 * time.Second):
+				t.Fatal("connection did not reach peer")
+			}
+			cancel()
+			select {
+			case err := <-done:
+				if err == nil {
+					t.Fatal("cancelled dial succeeded")
+				}
+			case <-time.After(3 * time.Second):
+				t.Fatal("pending dial not interrupted")
+			}
+			select {
+			case <-left:
+			case <-time.After(3 * time.Second):
+				t.Fatal("cancelled stream retained")
+			}
+		})
+	}
 }

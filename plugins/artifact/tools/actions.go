@@ -3,50 +3,12 @@ package tools
 import (
 	"context"
 	"encoding/json"
-	"errors"
-	"io"
 	"strings"
 
 	"github.com/cocofhu/grasp/kernel/i18n"
 	toolapi "github.com/cocofhu/grasp/plugins/agent/api/tool"
 	toolregistry "github.com/cocofhu/grasp/plugins/mcp/api"
 )
-
-func (a Inputs) readArtifact(ctx context.Context, c toolapi.Invocation) (string, bool) {
-	content, err := a.read(ctx, c)
-	if err != nil {
-		return "read_artifact failed: " + i18n.Message(i18n.EN, err), true
-	}
-	return content, false
-}
-
-func (a Inputs) read(ctx context.Context, c toolapi.Invocation) (string, error) {
-	if a.Store == nil {
-		return "", toolregistry.ErrArtifactNotFound
-	}
-	if _, ok := c.Arguments[artifactIDProperty]; ok {
-		return a.readVersion(ctx, c)
-	}
-	if _, specified := c.Arguments[revisionProperty]; specified {
-		return "", errors.New("provide a local name or artifact_id and revision")
-	}
-	name, _ := c.Arguments["name"].(string)
-	if strings.TrimSpace(name) == "" {
-		return "", errors.New("artifact name is required")
-	}
-	item, found, err := a.Store.GetRecord(ctx, c.SessionID, name)
-	if err != nil {
-		return "", errors.New("artifact storage unavailable")
-	}
-	if !found {
-		return "", errors.New("mcp: artifact not found")
-	}
-	if file, binary := toolregistry.BinaryAttachment(item); binary {
-		encoded, err := json.Marshal(file)
-		return string(encoded), err
-	}
-	return item.Content, nil
-}
 
 func (a Inputs) listArtifacts(ctx context.Context, c toolapi.Invocation) (string, bool) {
 	if a.Store == nil {
@@ -89,27 +51,6 @@ func (a Inputs) pinArtifact(ctx context.Context, c toolapi.Invocation) (string, 
 		return err.Error(), true
 	}
 	return string(body), false
-}
-
-func (a Inputs) readVersion(ctx context.Context, c toolapi.Invocation) (string, error) {
-	in, ok := decodeArtifact(c.Arguments, false)
-	if !ok || in.rev < 1 || c.Restricted {
-		return "", toolregistry.ErrArtifactNotFound
-	}
-	file, err := a.Store.OpenSessionFile(ctx, c.SessionID, toolregistry.ArtifactRef{ID: in.id, Revision: in.rev})
-	if err != nil {
-		return "", toolregistry.ErrArtifactNotFound
-	}
-	defer func() { _ = file.Reader.Close() }()
-	if binary, ok := toolregistry.BinaryAttachment(file.Artifact); ok {
-		data, err := json.Marshal(binary)
-		return string(data), err
-	}
-	data, err := io.ReadAll(file.Reader)
-	if err != nil {
-		return "", errors.New("artifact storage unavailable")
-	}
-	return string(data), nil
 }
 
 const (

@@ -24,17 +24,24 @@ import (
 type doctorStore struct {
 	attachments.Service
 	finish  chan struct{}
+	owner   string
 	present bool
 	deletes int
 }
 
-func (s *doctorStore) SaveFile(context.Context, string, string, io.Reader) (attachments.Artifact, error) {
+func (s *doctorStore) SaveFile(_ context.Context, sessionID, _ string, _ io.Reader) (attachments.Artifact, error) {
+	s.owner = sessionID
 	s.present = true
-	return attachments.Artifact{}, nil
+	return attachments.Artifact{ID: "probe"}, nil
 }
-func (s *doctorStore) GetRecord(context.Context, string, string) (attachments.Artifact, bool, error) {
+
+func (s *doctorStore) ArtifactSession(_ context.Context, id string) (string, bool, error) {
+	return s.owner, s.present && id == "probe", nil
+}
+
+func (s *doctorStore) CanGetArtifact(context.Context, string, attachments.FileRef, bool) error {
 	<-s.finish
-	return attachments.Artifact{Content: "grasp-doctor"}, true, nil
+	return attachments.ErrNotFound
 }
 
 func (s *doctorStore) DeleteForSessions(context.Context, ...string) error {
@@ -83,7 +90,7 @@ func TestDoctorCleanupWaitsForReadAndRetries(t *testing.T) {
 		store := &doctorStore{finish: make(chan struct{})}
 		s, remove := startDoctor(t, host, store)
 		sid, token := s["session_a"], s["token_a"]
-		const read = `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"read_artifact","arguments":{"name":"probe.txt"}}}`
+		const read = `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"get_artifact","arguments":{"artifact_id":"probe","revision":1}}}`
 		req := httptest.NewRequest(http.MethodPost, "/", strings.NewReader(read))
 		go host.ServeSessionHTTP(httptest.NewRecorder(), req, sid, token)
 		synctest.Wait()

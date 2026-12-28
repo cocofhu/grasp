@@ -231,16 +231,18 @@ type ArtifactFile struct {
 	SHA256   string
 }
 
-// OpenFile reads the storage key without invoking the payload serializer, so a
-// large media file is never materialized as a string or base64 in memory.
-func (s *ArtifactService) OpenFile(ctx context.Context, id string, revision int) (ArtifactFile, error) {
+type storedRevision struct {
+	artifactschema.Artifact
+	Stored string `gorm:"column:content"`
+}
+
+// Select the raw storage reference without invoking the payload serializer.
+// An older version has its own storage key, size and digest.
+func (s *ArtifactService) revision(ctx context.Context, id string, revision int) (storedRevision, error) {
 	db := s.db.For(ctx)
-	var row struct {
-		artifactschema.Artifact
-		Stored string `gorm:"column:content"`
-	}
+	var row storedRevision
 	if err := db.WithContext(ctx).Table("artifacts").Where("id = ?", id).Take(&row).Error; err != nil {
-		return ArtifactFile{}, err
+		return storedRevision{}, err
 	}
 	if revision > 0 && revision != row.Revision {
 		var version struct {
@@ -248,12 +250,58 @@ func (s *ArtifactService) OpenFile(ctx context.Context, id string, revision int)
 			Stored string `gorm:"column:content"`
 		}
 		if err := db.WithContext(ctx).Table("artifact_versions").Where("artifact_id = ? AND revision = ?", id, revision).Take(&version).Error; err != nil {
-			return ArtifactFile{}, err
+			return storedRevision{}, err
 		}
 		row.Stored = version.Stored
 		row.Revision, row.Kind, row.MimeType, row.SHA256, row.SizeBytes = revision, version.Kind, version.MimeType, version.SHA256, version.SizeBytes
 		row.UpdatedAt = version.CreatedAt
 	}
+	return row, nil
+}
+
+// DescribeFile returns the exact transfer metadata without opening an object.
+func (s serviceAdapter) DescribeFile(ctx context.Context, ref attachments.FileRef) (attachments.Artifact, error) {
+	if ref.ID == "" || ref.Revision < 1 {
+		return attachments.Artifact{}, attachments.ErrNotFound
+	}
+	row, err := s.store.revision(ctx, ref.ID, ref.Revision)
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return attachments.Artifact{}, attachments.ErrNotFound
+	}
+	if err != nil {
+		return attachments.Artifact{}, err
+	}
+	if _, digest, err := filestore.Parse(row.Stored); err == nil {
+		if row.SHA256 != "" && row.SHA256 != digest {
+			return attachments.Artifact{}, errors.New("inconsistent artifact digest")
+		}
+		row.SHA256 = digest
+	} else {
+		raw, err := row.inlineBytes()
+		if err != nil {
+			return attachments.Artifact{}, err
+		}
+		row.SizeBytes = len(raw)
+		row.SHA256 = fmt.Sprintf("%x", sha256.Sum256(raw))
+	}
+	return ToArtifact(row.Artifact), nil
+}
+
+func (row storedRevision) inlineBytes() ([]byte, error) {
+	if row.Kind == attachments.ArtifactKindImage {
+		return base64.StdEncoding.DecodeString(strings.TrimSpace(row.Stored))
+	}
+	return []byte(row.Stored), nil
+}
+
+// OpenFile reads the storage key without invoking the payload serializer, so a
+// large media file is never materialized as a string or base64 in memory.
+func (s *ArtifactService) OpenFile(ctx context.Context, id string, revision int) (ArtifactFile, error) {
+	row, err := s.revision(ctx, id, revision)
+	if err != nil {
+		return ArtifactFile{}, err
+	}
+	db := s.db.For(ctx)
 	var reader io.ReadSeekCloser
 	digest := row.SHA256
 	if filestore.IsRef(row.Stored) {
@@ -268,13 +316,9 @@ func (s *ArtifactService) OpenFile(ctx context.Context, id string, revision int)
 		reader = file
 		_, digest, _ = filestore.Parse(row.Stored)
 	} else {
-		raw := []byte(row.Stored)
-		if row.Kind == attachments.ArtifactKindImage {
-			decoded, err := base64.StdEncoding.DecodeString(strings.TrimSpace(row.Stored))
-			if err != nil {
-				return ArtifactFile{}, err
-			}
-			raw = decoded
+		raw, err := row.inlineBytes()
+		if err != nil {
+			return ArtifactFile{}, err
 		}
 		reader = memoryFile{bytes.NewReader(raw)}
 	}
