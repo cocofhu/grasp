@@ -8,7 +8,7 @@ import (
 
 	"github.com/cocofhu/grasp/plugins/projects/workspaces/api/projectstate"
 	sandboxapi "github.com/cocofhu/grasp/plugins/sandbox/records/api"
-	"github.com/cocofhu/grasp/plugins/sandbox/records/api/record"
+	sandboxrecord "github.com/cocofhu/grasp/plugins/sandbox/records/api/record"
 	"github.com/cocofhu/grasp/plugins/sandbox/records/api/sandboxstate"
 	sandboxrecords "github.com/cocofhu/grasp/plugins/sandbox/records/api/storage"
 )
@@ -113,7 +113,7 @@ func TestApplyProjectKeepsUnverifiedGuest(t *testing.T) {
 		t.Fatal("deleted unverified snapshot", err)
 	}
 	row.CleanupPending = true
-	if err := f.sbx.verifySavedProject(ctx, (*record.Resident)(row)); err == nil {
+	if err := f.sbx.verifySavedProject(ctx, (*sandboxrecord.Resident)(row)); err == nil {
 		t.Fatal("cleanup is still pending")
 	}
 }
