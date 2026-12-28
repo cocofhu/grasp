@@ -1,5 +1,5 @@
-# Single Docker pool. start.sh builds project-local images with compose.build.yaml
-# unless all three image references are supplied (e.g. release-smoke.sh).
+# start.sh supplies matching release images by default. With GRASP_BUILD_LOCAL=1
+# it uses the project-local names below and builds them with compose.build.yaml.
 services:
   postgres:
     extends:

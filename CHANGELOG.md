@@ -4,6 +4,8 @@ All notable public-release changes are documented here.
 
 ## Unreleased
 
+- `./start.sh` 默认使用配套的 `6.0.0-rc.1` 预发布镜像。需要从当前代码构建并启动时，请运行 `GRASP_BUILD_LOCAL=1 ./start.sh -d`。
+
 - 在左侧会话行的「⋯」中选择「删除会话」，可连同全部侧聊和消息一起删除，工作区文件会保留。侧聊卡片支持单独删除某条侧聊。仅关闭主会话时，侧聊可继续运行。
 - 主会话可用 `create_session` 创建空侧聊，用 `list_sessions` 查状态，用 `send_message` 发消息，再用 `get_messages` 轮询结果。侧聊可读取父会话文字。请在 Agent Studio 分别授权。原工作区创建、交接、查找交接目标和跨工作区产物分享工具已下线。
 - 主会话和侧聊共用产物。将 `versionId` 作为 `artifact_id` 传给文件工具即可指定版本。用户仍可在页面向其他工作区分享固定版本。

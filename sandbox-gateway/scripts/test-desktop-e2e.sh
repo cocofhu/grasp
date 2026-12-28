@@ -184,15 +184,36 @@ in_box grep -q '桌面 E2E hello' "$target" || die "Mousepad 没有保存 $targe
 log "3. 桌面 MCP 写文件：通过"
 
 # --- 4. 软互锁 ---
+pointer_xy() {
+  in_box xdotool getmouselocation --shell | awk -F= '$1 == "X" { x=$2 } $1 == "Y" { print x "," $2 }'
+}
+in_box xdotool mousemove 40 40
+[ "$(pointer_xy)" = 40,40 ] || die "无法设置鼠标初始位置"
 desktop_api control -X PUT -d '{"holder":"user","client":"e2e"}' >/dev/null
 [ "$(status_field holder)" = user ] || die "接管后 holder 不是 user"
-out="$({ tool click '{"x":10,"y":10}'; tool screenshot; } | mcp "$desk" mcp)"
-head -1 <<<"$out" | grep -q '"isError": true' || die "用户接管时 click 应被拒绝"
-head -1 <<<"$out" | grep -q '用户正在控制桌面' || die "拒绝信息不对：$(head -1 <<<"$out")"
-sed -n 2p <<<"$out" | grep -q '"type": "image"' || die "用户接管时截图应可用"
+click="$(tool click '{"x":10,"y":10}')"
+# TestMCPSoftInterlock 校验拒绝文案。这里校验 MCP 回执和真实指针位置，不依赖提示语言。
+{ echo "$click"; tool screenshot; } | mcp "$desk" mcp | python3 -c '
+import json, sys
+click, shot = (json.loads(line)["result"] for line in sys.stdin)
+if click.get("isError") is not True or not any(
+    part.get("type") == "text" and part.get("text", "").strip() for part in click["content"]
+):
+    sys.exit("用户接管时 click 应被拒绝并返回原因")
+if shot.get("isError") or not any(
+    part.get("type") == "image" and part.get("data") for part in shot["content"]
+):
+    sys.exit("用户接管时截图应可用")
+' || die "用户接管时桌面 MCP 响应异常"
+[ "$(pointer_xy)" = 40,40 ] || die "用户接管时 click 移动了鼠标"
 desktop_api control -X PUT -d '{"holder":"agent","client":"e2e"}' >/dev/null
-out="$(tool click '{"x":10,"y":10}' | mcp "$desk" mcp)"
-grep -q '"isError": true' <<<"$out" && die "交还后 click 仍失败：$out"
+[ "$(status_field holder)" = agent ] || die "交还后 holder 不是 agent"
+mcp "$desk" mcp <<<"$click" | python3 -c '
+import json, sys
+if json.load(sys.stdin)["result"].get("isError"):
+    sys.exit("交还后 click 仍失败")
+' || die "交还后桌面 MCP 响应异常"
+[ "$(pointer_xy)" = 10,10 ] || die "交还后 click 未到达目标位置"
 log "4. 软互锁：通过"
 
 # --- 5. Blender MCP ---

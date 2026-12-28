@@ -195,9 +195,9 @@ set them Public under GitHub → Packages if anonymous pulls are required.
 
 Default tags used by `./start.sh` (overridable in `.env`):
 
-- `ghcr.io/cocofhu/grasp:5.2.0`
-- `ghcr.io/cocofhu/sandbox-gateway:5.2.0`
-- `ghcr.io/cocofhu/universal-sandbox:5.2.0`
+- `ghcr.io/cocofhu/grasp:6.0.0-rc.1`
+- `ghcr.io/cocofhu/sandbox-gateway:6.0.0-rc.1`
+- `ghcr.io/cocofhu/universal-sandbox:6.0.0-rc.1`
   (one image for every `acpBackend`; `SANDBOX_IMAGE` configures it on the gateway as `SBGW_DOCKER_IMAGE` — used by release-smoke).
 
 ### release-smoke (manual; not a PR required check)
@@ -210,7 +210,7 @@ Workflow: `.github/workflows/release-smoke.yml`.
 | `v*` / other tags | Run manually once the three versioned images are available |
 | Pull requests | **Not** triggered — do not add as a per-PR required check |
 
-Enter the published version without the leading `v` (for example, `5.2.0`).
+Enter the published version without the leading `v` (for example, `6.0.0-rc.1`).
 The job pulls the three versioned images and resolves their digests. It
 passes those immutable references to `./release-smoke.sh` as `GRASP_IMAGE`,
 `SANDBOX_GATEWAY_IMAGE` and `SANDBOX_IMAGE`, then uploads `release-evidence/`.
