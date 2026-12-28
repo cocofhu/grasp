@@ -32,11 +32,12 @@ type session struct {
 	// turnMu serializes Prompt; one turn runs on the session at a time.
 	turnMu sync.Mutex
 
-	mu        sync.Mutex
-	turn      *activeTurn
-	text      sanitizer
-	cumUsage  map[string]provider.TokenUsage
-	openTools map[string]bool
+	mu         sync.Mutex
+	turn       *activeTurn
+	text       sanitizer
+	messageSeq int
+	cumUsage   map[string]provider.TokenUsage
+	openTools  map[string]bool
 	// strays counts reasons Pi may hold input no turn accounts for: input
 	// it took in after its turn ended, or steers still queued when a turn was
 	// stopped or failed (Pi keeps its queue across an abort and hands it to
@@ -519,6 +520,7 @@ func (s *session) endTurn() {
 	s.mu.Lock()
 	s.turn = nil
 	rest := s.text.flush()
+	seq := s.messageSeq
 	open := make([]string, 0, len(s.openTools))
 	for id := range s.openTools {
 		open = append(open, id)
@@ -526,7 +528,7 @@ func (s *session) endTurn() {
 	clear(s.openTools)
 	s.mu.Unlock()
 	if rest != "" {
-		s.emitChunk("agent_message_chunk", rest)
+		s.emitChunk("agent_message_chunk", rest, seq)
 	}
 	sort.Strings(open)
 	for _, id := range open {

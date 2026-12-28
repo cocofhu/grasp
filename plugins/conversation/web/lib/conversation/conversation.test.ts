@@ -6,7 +6,7 @@ import { conversationErrorText } from '../../contracts/conversationErrors'
 import { repoTriggerLabel, sessionRepoLabel, conversationCreateChoices } from '../../contracts/sessionRepos'
 
 const label = () => ''
-const chunk = (kind: string, text: string) => ({ op: 'event', data: { type: 'session_update', update: { sessionUpdate: kind, content: { type: 'text', text } } } })
+const chunk = (kind: string, text: string, messageId?: string) => ({ op: 'event', data: { type: 'session_update', update: { sessionUpdate: kind, messageId, content: { type: 'text', text } } } })
 
 describe('acpTurn', () => {
   it('rebuilds turns from persisted messages, replaying events', () => {
@@ -63,7 +63,7 @@ describe('acpTurn', () => {
   const tool = { op: 'event', data: { type: 'session_update', update: { sessionUpdate: 'tool_call', toolCallId: 't1', title: 'Shell' } } }
 
   it('uses the saved timeline regardless of event count', () => {
-    const events = [chunk('agent_message_chunk', 'Checking.'), tool, chunk('agent_message_chunk', 'Half')]
+    const events = [chunk('agent_message_chunk', 'Checking.', 'progress'), tool, chunk('agent_message_chunk', 'Half', 'answer')]
     const full = [...events, ...Array.from({ length: 5997 }, () => chunk('agent_thought_chunk', '.'))]
     const [whole, other] = turnsFromMessages([
       { id: 'a1', sessionId: 's', role: 'assistant', content: 'Checking.\n\nHalf way.', createdAt: '', events },
