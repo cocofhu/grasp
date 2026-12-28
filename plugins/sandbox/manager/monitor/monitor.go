@@ -98,7 +98,7 @@ func (m *Monitor) consume(ctx context.Context, r record.Resident) {
 	if err != nil {
 		return
 	}
-	defer conn.Close()
+	defer func() { _ = conn.Close() }()
 	stop := context.AfterFunc(ctx, func() { _ = conn.Close() })
 	defer stop()
 	scan := bufio.NewScanner(conn)
@@ -132,7 +132,7 @@ func (m *Monitor) consume(ctx context.Context, r record.Resident) {
 }
 
 func (m *Monitor) raw(ctx context.Context, id string, from, to int64) ([]api.MetricPoint, error) {
-	rows, err := m.cache.ZRangeByScore(ctx, m.prefix+id, &redis.ZRangeBy{Min: strconv.FormatInt(from, 10), Max: "(" + strconv.FormatInt(to, 10), Count: 500}).Result()
+	rows, err := m.cache.ZRangeArgs(ctx, redis.ZRangeArgs{Key: m.prefix + id, ByScore: true, Start: strconv.FormatInt(from, 10), Stop: "(" + strconv.FormatInt(to, 10), Count: 500}).Result()
 	if err != nil {
 		return nil, err
 	}
