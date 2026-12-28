@@ -1,15 +1,27 @@
 package httpapi
 
 import (
+	"context"
+
 	"github.com/gin-gonic/gin"
 
 	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/attachments"
 )
 
+// The page can manage owned grants and read as a session. Assistant turn
+// operations and file creation are not part of the HTTP contract.
+type pageStore interface {
+	attachments.Catalog
+	attachments.Files
+	attachments.ShareManager
+	attachments.SessionReader
+	DeleteByID(ctx context.Context, id string) error
+}
+
 // Config binds the selected store to the shared HTTP authorization and response helpers.
 type Config struct {
-	Artifacts  attachments.Service
+	Artifacts  pageStore
 	User       func(*gin.Context) (string, bool)
 	Session    func(*gin.Context, string) (conversationapi.SessionRecord, bool)
 	Page       func(*gin.Context) (page, size int, ok bool)
@@ -21,6 +33,11 @@ type Config struct {
 func RegisterSessionArtifacts(session gin.IRoutes, h Config) {
 	session.GET("/artifacts", h.SessionArtifacts)
 	session.GET("/artifacts/pack", h.PackSessionArtifacts)
+	const version = "/artifacts/:artifactId/versions/:rev"
+	session.GET(version+"/download", h.sessionDownload)
+	session.GET(version+"/shares", h.shares)
+	session.PUT(version+"/shares/:target", h.shares)
+	session.DELETE(version+"/shares/:target", h.shares)
 }
 
 // RegisterEmbeddedArtifacts relies on the embed group's session authorization.

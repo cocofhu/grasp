@@ -328,6 +328,7 @@
           "list_artifacts": "List artifacts",
           "send_file": "Send files",
           "send_artifact": "Send artifacts",
+          "share_artifact": "Share artifact",
           "pin_artifact": "Pin artifact",
           "set_preview": "Register preview",
           "ask_question": "Ask you",

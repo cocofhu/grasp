@@ -83,7 +83,7 @@ func saveArtifact(ctx context.Context, db *gorm.DB, sessionID, name string, kind
 				ArtifactID: existing.ID, SessionID: existing.SessionID, Revision: existing.Revision, Kind: existing.Kind,
 				SizeBytes: existing.SizeBytes, Content: existing.Content,
 				MimeType: existing.MimeType, SHA256: existing.SHA256,
-				TurnID:    existing.TurnID,
+				CreatorChatID: existing.CreatorChatID, TurnID: existing.TurnID,
 				CreatedAt: existing.UpdatedAt,
 			}
 			if existing.PathRef != "" {
@@ -93,6 +93,7 @@ func saveArtifact(ctx context.Context, db *gorm.DB, sessionID, name string, kind
 				return "", err
 			}
 			existing.Revision++
+			existing.CreatorChatID = ""
 		}
 		existing.Content = content
 		existing.SHA256 = ""
@@ -181,6 +182,9 @@ func (s *ArtifactService) DeleteForSessions(sessionIDs ...string) error {
 		return nil
 	}
 	db := s.db.For(context.Background())
+	if err := db.Where("session_id IN ? OR target_session_id IN ?", sessionIDs, sessionIDs).Delete(&artifactschema.ArtifactShare{}).Error; err != nil {
+		return err
+	}
 	if err := db.Where("session_id IN ?", sessionIDs).Delete(&artifactschema.ArtifactRegistration{}).Error; err != nil {
 		return err
 	}
@@ -333,6 +337,9 @@ func (s *ArtifactService) DeleteByID(ctx context.Context, id string) error {
 }
 
 func deleteArtifact(tx *gorm.DB, id string) error {
+	if err := tx.Where("artifact_id = ?", id).Delete(&artifactschema.ArtifactShare{}).Error; err != nil {
+		return err
+	}
 	if err := tx.Where("artifact_id = ?", id).Delete(&artifactschema.ArtifactRegistration{}).Error; err != nil {
 		return err
 	}

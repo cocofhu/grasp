@@ -14,7 +14,9 @@ type Filter struct {
 
 // Artifact describes the live revision of a stored artifact.
 type Artifact struct {
-	ID string `json:"id"`
+	Shared     bool   `json:"shared,omitempty"`
+	Referenced bool   `json:"referenced,omitempty"`
+	ID         string `json:"id"`
 
 	Name         string    `json:"name"`
 	Kind         string    `json:"kind"`
@@ -81,9 +83,11 @@ type File struct {
 
 // Info is a per-session artifact listing entry.
 type Info struct {
-	ID       string `json:"id"`
-	Revision int    `json:"revision"`
-	Name     string `json:"name"`
-	Size     int    `json:"size"`
-	Note     string `json:"note,omitempty"`
+	Shared     bool   `json:"shared,omitempty"`
+	Referenced bool   `json:"referenced,omitempty"`
+	ID         string `json:"id"`
+	Revision   int    `json:"revision"`
+	Name       string `json:"name"`
+	Size       int    `json:"size"`
+	Note       string `json:"note,omitempty"`
 }

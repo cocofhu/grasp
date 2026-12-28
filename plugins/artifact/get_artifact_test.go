@@ -25,11 +25,11 @@ type versionAccess struct {
 	opens             int
 }
 
-func (s *versionAccess) CanGetArtifact(ctx context.Context, chat string, ref attachments.FileRef) error {
-	if chat == "B" && s.granted && ref == s.ref {
+func (s *versionAccess) CanGetArtifact(ctx context.Context, chat string, ref attachments.FileRef, byReference bool) error {
+	if chat == "B" && ref == s.ref && (byReference && s.attached || !byReference && s.granted) {
 		return nil
 	}
-	return s.Service.CanGetArtifact(ctx, chat, ref)
+	return s.Service.CanGetArtifact(ctx, chat, ref, byReference)
 }
 
 func (s *versionAccess) AttachedFile(_ context.Context, chat, id string) (attachments.FileRef, error) {

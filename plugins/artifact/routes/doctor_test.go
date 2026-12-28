@@ -32,7 +32,7 @@ func (s *doctorStore) SaveFile(context.Context, string, string, io.Reader) (atta
 	s.present = true
 	return attachments.Artifact{ID: "probe"}, nil
 }
-func (s *doctorStore) CanGetArtifact(context.Context, string, attachments.FileRef) error {
+func (s *doctorStore) CanGetArtifact(context.Context, string, attachments.FileRef, bool) error {
 	<-s.finish
 	return attachments.ErrNotFound
 }

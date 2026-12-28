@@ -48,7 +48,7 @@ func (s *fileMetadataStore) ArtifactSession(_ context.Context, id string) (strin
 	s.lookups++
 	return s.row.SessionID, id == s.row.ID, nil
 }
-func (s *fileMetadataStore) CanGetArtifact(_ context.Context, session string, ref attachments.FileRef) error {
+func (s *fileMetadataStore) CanGetArtifact(_ context.Context, session string, ref attachments.FileRef, _ bool) error {
 	if session == s.row.SessionID && ref.ID == s.row.ID && ref.Revision == s.row.Revision {
 		return nil
 	}

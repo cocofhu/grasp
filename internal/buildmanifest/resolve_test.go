@@ -70,10 +70,10 @@ func TestRepositoryProfiles(t *testing.T) {
 		count, tools       int
 		web, github, redis bool
 	}{
-		{"full", 20, 14, true, true, true},
+		{"full", 20, 15, true, true, true},
 		{"minimal", 13, 7, false, false, false},
-		{"headless", 19, 14, false, true, true},
-		{"development", 19, 14, true, false, false},
+		{"headless", 19, 15, false, true, true},
+		{"development", 19, 15, true, false, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			profile, err := Read("../..", "profiles/"+tc.name+".yaml")

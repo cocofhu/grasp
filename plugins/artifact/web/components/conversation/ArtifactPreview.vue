@@ -151,6 +151,7 @@ const htmlCanvasOverlay = computed(
           <button type="button" :class="{ 'is-selected': structuredMode === 'raw' }" :aria-pressed="structuredMode === 'raw'" data-testid="artifact-preview-mode-raw" @click="structuredMode = 'raw'">{{ t('pages.artifactPreview.modeRaw') }}</button>
         </div>
         <div class="artifact-preview-actions" data-testid="artifact-preview-actions" role="group" :aria-label="t('common.table.actions')">
+          <slot name="share" :file="displayArtifact" :revision="selectedChoice?.revision || displayArtifact.revision || 1" />
           <button v-if="!hideZoom" type="button" class="artifact-preview-icon-action" :title="t('pages.artifactPreview.enlarge')" :aria-label="t('pages.artifactPreview.enlarge')" data-testid="artifact-preview-zoom" @click="zoom = true"><Icon name="expand" :size="15" /></button>
           <button v-if="!hideCopy" type="button" class="artifact-preview-icon-action" :title="copying ? t('common.buttons.copying') : t('pages.artifactPreview.copy')" :aria-label="copying ? t('common.buttons.copying') : t('pages.artifactPreview.copy')" :disabled="copying" :aria-busy="copying ? 'true' : undefined" data-testid="artifact-preview-copy" @click="copyContent"><Icon :name="copying ? 'spinner' : 'copy'" :size="15" aria-hidden="true" /></button>
           <button type="button" class="artifact-preview-icon-action" :title="t('pages.artifactPreview.downloadRawTitle')" :aria-label="t('pages.artifactPreview.downloadRawTitle')" data-testid="artifact-preview-download-raw" @click="download"><Icon name="download" :size="15" /></button>
@@ -239,6 +240,7 @@ const htmlCanvasOverlay = computed(
           @pick="onHtmlPick"
         >
           <template #toolbar-actions>
+            <slot name="share" :file="displayArtifact" :revision="selectedChoice?.revision || displayArtifact.revision || 1" />
             <ArtifactVersionSelect
               v-if="showVersionChip"
               :choices="versionChoices"

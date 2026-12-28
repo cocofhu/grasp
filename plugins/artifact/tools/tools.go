@@ -15,6 +15,7 @@ type Inputs struct {
 }
 
 type actions struct {
+	ShareArtifact    toolapi.Handler
 	PinArtifact      toolapi.Handler
 	ListArtifacts    toolapi.Handler
 	GetArtifact      toolapi.Handler
@@ -26,6 +27,7 @@ type actions struct {
 func Bind(a Inputs) []toolapi.Tool {
 	tools := declarations(actions{
 		PinArtifact:      a.pinArtifact,
+		ShareArtifact:    a.shareArtifact,
 		ListArtifacts:    a.listArtifacts,
 		GetArtifact:      a.getArtifact,
 		RegisterArtifact: a.registerArtifact,
@@ -54,6 +56,7 @@ func declarations(actions actions) []toolapi.Tool {
 		{Name: "pin_artifact", Group: toolapi.Base, Call: actions.PinArtifact, Metadata: declarePinArtifact},
 		{Name: "list_artifacts", Group: toolapi.Base, Call: actions.ListArtifacts, Metadata: declareListArtifacts},
 		{Name: "get_artifact", OmitBody: "artifact", Group: toolapi.Base, Call: actions.GetArtifact, Metadata: declareGetArtifact},
+		{Name: "share_artifact", Group: toolapi.Base, Call: actions.ShareArtifact, Metadata: declareShareArtifact},
 		{Name: "register_artifact", Group: toolapi.Files, Call: actions.RegisterArtifact, Metadata: declareRegisterArtifact},
 		{Name: "send_artifact", Group: toolapi.Files, Call: actions.SendArtifact, Metadata: declareSendArtifact},
 		{Name: "send_file", Group: toolapi.Files, Call: actions.SendFile, Metadata: declareSendFile},
@@ -96,6 +99,16 @@ func declareGetArtifact(l i18n.Tag) map[string]any {
 	}
 }
 
+func declareShareArtifact(l i18n.Tag) map[string]any {
+	d := func(k i18n.Key) string { return i18n.Text(l, k, nil) }
+	return description(d(artifactmsg.ToolSpecShareArtifact), map[string]any{
+		artifactIDProperty: toolapi.StringProperty(d(artifactmsg.ToolSpecArtifactID)),
+		revisionProperty:   map[string]any{"type": "integer", "minimum": 1},
+		targetProperty:     toolapi.StringProperty(d(artifactmsg.ToolSpecShareTarget)),
+		revokeProperty:     map[string]any{"type": "boolean", "description": d(artifactmsg.ToolSpecShareRevoke)},
+	}, artifactIDProperty, revisionProperty, targetProperty)
+}
+
 func declareRegisterArtifact(l i18n.Tag) map[string]any {
 	d := func(k i18n.Key) string { return i18n.Text(l, k, nil) }
 	return description(d(artifactmsg.ToolSpecRegisterArtifact), map[string]any{
@@ -116,5 +129,9 @@ func declareSendFile(l i18n.Tag) map[string]any {
 }
 
 func description(desc string, props map[string]any, required ...string) map[string]any {
-	return map[string]any{"description": desc, "inputSchema": map[string]any{"type": "object", "properties": props, "required": required, "additionalProperties": false}}
+	schema := map[string]any{"type": "object", "properties": props, "additionalProperties": false}
+	if len(required) > 0 {
+		schema["required"] = required
+	}
+	return map[string]any{"description": desc, "inputSchema": schema}
 }

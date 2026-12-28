@@ -96,7 +96,8 @@ func (s *ArtifactService) prepare(ctx context.Context, sessionID, name string, r
 	if err != nil {
 		return stagedFile{}, err
 	}
-	return stagedFile{artifactschema.Artifact{SessionID: sessionID, TurnID: attachments.TurnID(ctx), Name: name, Kind: kind, SizeBytes: int(size), MimeType: media, SHA256: digest, Content: ref, PathRef: ref, PrivateFile: true}}, nil
+	creator, _ := ctx.Value(creatorKey{}).(string)
+	return stagedFile{artifactschema.Artifact{CreatorChatID: creator, SessionID: sessionID, TurnID: attachments.TurnID(ctx), Name: name, Kind: kind, SizeBytes: int(size), MimeType: media, SHA256: digest, Content: ref, PathRef: ref, PrivateFile: true}}, nil
 }
 
 // Read the raw reference, including for text and images. Scanning a payload
@@ -118,11 +119,11 @@ func (file *stagedFile) publish(ctx context.Context, tx *gorm.DB) error {
 		existing.PathRef = row.Stored
 		digest := artifactDigest(existing)
 		file.ID, file.CreatedAt, file.Revision = existing.ID, existing.CreatedAt, existing.Revision
-		if digest == file.SHA256 && existing.Kind == file.Kind && existing.TurnID == file.TurnID {
+		if digest == file.SHA256 && existing.Kind == file.Kind && existing.TurnID == file.TurnID && existing.CreatorChatID == file.CreatorChatID {
 			file.UpdatedAt = existing.UpdatedAt
 			return tx.Model(&existing).UpdateColumns(map[string]any{"private_file": true}).Error
 		}
-		version := artifactschema.ArtifactVersion{ArtifactID: existing.ID, SessionID: existing.SessionID, Revision: existing.Revision, Kind: existing.Kind, SizeBytes: existing.SizeBytes, Content: row.Stored, MimeType: existing.MimeType, SHA256: digest, TurnID: existing.TurnID, CreatedAt: existing.UpdatedAt}
+		version := artifactschema.ArtifactVersion{ArtifactID: existing.ID, SessionID: existing.SessionID, Revision: existing.Revision, Kind: existing.Kind, SizeBytes: existing.SizeBytes, Content: row.Stored, MimeType: existing.MimeType, SHA256: digest, CreatorChatID: existing.CreatorChatID, TurnID: existing.TurnID, CreatedAt: existing.UpdatedAt}
 		if err := tx.WithContext(filestore.WithReferences(ctx)).Create(&version).Error; err != nil {
 			return err
 		}
@@ -146,7 +147,7 @@ func (s *ArtifactDeliveryService) Register(ctx context.Context, sessionID string
 	if err != nil {
 		return empty, err
 	}
-	ctx = attachments.WithTurn(ctx, turn.TurnID)
+	ctx = fileTurn(ctx, turn)
 	file, err := s.Arts.prepare(ctx, sessionID, in.Name, in.Body)
 	if err != nil {
 		return empty, err
@@ -256,23 +257,6 @@ func (s *ArtifactService) revision(ctx context.Context, id string, revision int)
 		row.UpdatedAt = version.CreatedAt
 	}
 	return row, nil
-}
-
-// CanGetArtifact keeps authorization separate from the storage key. The
-// owner grant covers the calling chat only. Attached handles are authorized
-// independently by the reference provider.
-func (s serviceAdapter) CanGetArtifact(ctx context.Context, sessionID string, ref attachments.FileRef) error {
-	if sessionID == "" || ref.ID == "" || ref.Revision < 1 {
-		return attachments.ErrNotFound
-	}
-	owner, found, err := s.ArtifactSession(ctx, ref.ID)
-	if err != nil {
-		return err
-	}
-	if !found || owner != sessionID {
-		return attachments.ErrNotFound
-	}
-	return nil
 }
 
 // DescribeFile returns the exact transfer metadata without opening an object.

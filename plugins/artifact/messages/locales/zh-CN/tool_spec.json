@@ -1,5 +1,5 @@
 {
-  "list_artifacts": "列出本会话中产物的 ID、名称、大小和当前版本。",
+  "list_artifacts": "列出本会话的最新产物和其他会话直接分享的只读版本。仅在消息中引用的文件不会加入此列表。",
   "get_artifact": "获取指定版本的产物，返回校验过的本地文件路径。同时传入 artifact_id 和 revision，或只传入本会话已附加的产物引用 ref。",
   "get_artifact_ref": "附加到本会话的产物引用 ID，需要 read_reference 权限。",
   "get_artifact_revision": "指定版本号，必须为正整数。",
@@ -16,5 +16,8 @@
   "register_artifact": "登记当前聊天工作区中的文件，返回 artifactId、revision、sizeBytes 和 sha256，不发送消息。请先在本地写好文件。",
   "register_artifact_path": "当前聊天工作区内的相对路径或绝对路径。",
   "register_artifact_name": "可选文件名，默认取路径中的文件名。",
-  "register_artifact_operation": "本轮唯一操作号。仅在重试相同名称和内容时复用。"
+  "register_artifact_operation": "本轮唯一操作号。仅在重试相同名称和内容时复用。",
+  "share_artifact": "把本 Chat 创建的指定版本只读分享给同一用户、业务域和项目的指定会话，或撤回分享。无需逐次确认，不发送消息或触发执行。接收方不能转授。",
+  "share_target": "接收会话的稳定 ID",
+  "share_revoke": "传 true 只撤回该版本的主动分享，保留显式引用。"
 }

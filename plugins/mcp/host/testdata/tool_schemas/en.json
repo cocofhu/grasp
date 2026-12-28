@@ -271,7 +271,7 @@
       "name": "pin_artifact"
     },
     {
-      "description": "List artifacts in this conversation with their IDs, names, sizes and current revisions.",
+      "description": "List the latest local artifacts and the exact read-only versions directly shared with this conversation. A message reference alone does not add a file to this list.",
       "inputSchema": {
         "properties": {},
         "type": "object"
@@ -315,6 +315,37 @@
         "type": "object"
       },
       "name": "get_artifact"
+    },
+    {
+      "description": "Share a specific version created by this Chat with one other conversation of the same user, tenant and project, or revoke that share. Read only, no onward sharing. No separate confirmation needed. Sends no message and starts no work.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "artifact_id": {
+            "description": "Artifact ID from list_artifacts or a previous write",
+            "type": "string"
+          },
+          "revision": {
+            "minimum": 1,
+            "type": "integer"
+          },
+          "revoke": {
+            "description": "Set true to withdraw only this version’s direct share. Explicit references remain valid.",
+            "type": "boolean"
+          },
+          "target_session_id": {
+            "description": "Stable ID of the receiving conversation",
+            "type": "string"
+          }
+        },
+        "required": [
+          "artifact_id",
+          "revision",
+          "target_session_id"
+        ],
+        "type": "object"
+      },
+      "name": "share_artifact"
     }
   ],
   "file": [

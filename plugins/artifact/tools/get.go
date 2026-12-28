@@ -70,12 +70,18 @@ func (a Inputs) authorize(ctx context.Context, c toolapi.Invocation) (toolregist
 		if err != nil || ref.ID == "" || ref.Revision <= 0 {
 			return empty, toolregistry.ErrArtifactNotFound
 		}
-		return ref, nil
+		return ref, a.Store.CanGetArtifact(ctx, c.SessionID, ref, true)
 	}
 	in, valid := decodeArtifact(c.Arguments, false)
 	if !valid || in.rev <= 0 {
 		return empty, toolregistry.ErrArtifactNotFound
 	}
 	ref := toolregistry.ArtifactRef{ID: in.id, Revision: in.rev}
-	return ref, a.Store.CanGetArtifact(ctx, c.SessionID, ref)
+	if c.Restricted {
+		owner, found, err := a.Store.ArtifactSession(ctx, ref.ID)
+		if err != nil || !found || owner != c.SessionID {
+			return empty, toolregistry.ErrArtifactNotFound
+		}
+	}
+	return ref, a.Store.CanGetArtifact(ctx, c.SessionID, ref, false)
 }

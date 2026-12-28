@@ -67,13 +67,19 @@ func (s *ArtifactDeliveryService) Import(ctx context.Context, sessionID, path, n
 	return attachmentOf(a), err
 }
 
+type creatorKey struct{}
+
+func fileTurn(ctx context.Context, turn attachments.Turn) context.Context {
+	return context.WithValue(attachments.WithTurn(ctx, turn.TurnID), creatorKey{}, turn.ChatID)
+}
+
 // WithCurrentTurn pins both inline writes and sandbox imports to their origin.
 func (s *ArtifactDeliveryService) WithCurrentTurn(ctx context.Context, sessionID string) (context.Context, error) {
 	turn, err := s.current(ctx, sessionID)
 	if err != nil {
 		return ctx, err
 	}
-	return attachments.WithTurn(ctx, turn.TurnID), nil
+	return fileTurn(ctx, turn), nil
 }
 
 func (s *ArtifactDeliveryService) current(ctx context.Context, sessionID string) (attachments.Turn, error) {
@@ -98,7 +104,7 @@ func (s *ArtifactDeliveryService) SendFile(ctx context.Context, sessionID, path,
 	if err != nil {
 		return attachments.ArtifactAttachment{}, err
 	}
-	a, err := s.Import(attachments.WithTurn(ctx, turn.TurnID), sessionID, path, name)
+	a, err := s.Import(fileTurn(ctx, turn), sessionID, path, name)
 	if err != nil {
 		return a, err
 	}
