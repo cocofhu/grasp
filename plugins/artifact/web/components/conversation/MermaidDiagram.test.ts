@@ -1,4 +1,6 @@
 // @vitest-environment happy-dom
+import { ref } from 'vue'
+import { reportReadSession } from '../../lib/conversation/reportImages'
 import { createI18n } from 'vue-i18n'
 import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -231,6 +233,24 @@ describe('MermaidDiagram parse-first and sticky parse fallback (g2.1 / g2.2 / g2
     document.documentElement.classList.remove('light')
     document.body.innerHTML = ''
     await flushMermaidQueue()
+  })
+
+  it('resolves a unique fallback version through the reader and clears a revoked image', async () => {
+    const image = { id: 'a', name: 'shot.png', kind: 'image', sizeBytes: 12, sessionId: 'A', revision: 1, shared: true, createdAt: '2026-01-01' } as const
+    const wrapper = mount(MermaidDiagram, {
+      props: { diagram: { fallback_artifact: image.name }, jsonPath: 'diagram', artifacts: [image] },
+      global: { plugins: [createI18nPlugin()], provide: { [reportReadSession]: ref('B') } },
+    })
+    const fallback = () => wrapper.find('[data-testid="plan-diagram-fallback-img"]')
+    await flushPromises()
+    expect(fallback().attributes('src')).toContain('/conversations/B/artifacts/a/versions/1/download')
+    await wrapper.setProps({ artifacts: [image, { ...image, revision: 2 }] })
+    expect(fallback().exists()).toBe(false)
+    await wrapper.setProps({ artifacts: [{ ...image, revision: 2 }] })
+    expect(fallback().attributes('src')).toContain('/conversations/B/artifacts/a/versions/2/download')
+    await wrapper.setProps({ artifacts: [] })
+    expect(fallback().exists()).toBe(false)
+    wrapper.unmount()
   })
 
   it('resolves a fallback image by its exact artifact name', async () => {

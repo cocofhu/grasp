@@ -319,7 +319,7 @@
       "name": "pin_artifact"
     },
     {
-      "description": "列出本会话的可读版本。q 搜索文件名或 ID，source 筛选本会话最新版本（local）、主动分享（shared）或显式引用（referenced）。保持筛选条件，用 nextCursor 作为 cursor 继续读取。仅有引用时用 get_artifact(ref) 获取，按 ID 和版本获取限本会话或主动分享的版本。",
+      "description": "列出本会话的可读版本。列出引用来源和句柄需要 read_reference 授权。q 搜索文件名或 ID，source 筛选本会话最新版本（local）、主动分享（shared）或显式引用（referenced）。保持筛选条件，用 nextCursor 作为 cursor 继续读取。仅有引用时用 get_artifact(ref) 获取，按 ID 和版本获取限本会话或主动分享的版本。",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {

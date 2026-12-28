@@ -44,7 +44,7 @@ func (s serviceAdapter) ReadablePage(ctx context.Context, id string, query attac
 	if err != nil {
 		return nil, "", err
 	}
-	rows, err := s.readable(ctx, id, query.Restricted)
+	rows, err := s.readable(ctx, id, query)
 	if err != nil {
 		return nil, "", err
 	}

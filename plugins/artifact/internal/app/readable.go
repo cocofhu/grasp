@@ -18,7 +18,7 @@ type sources struct {
 
 // The immutable key is shared by direct grants and user-selected references.
 // References are read from their original publication, never copied on grant.
-func (s serviceAdapter) incoming(ctx context.Context, id string, only *attachments.FileRef) ([]attachments.Artifact, error) {
+func (s serviceAdapter) incoming(ctx context.Context, id string, only *attachments.FileRef, includeReferences bool) ([]attachments.Artifact, error) {
 	sessions, err := s.participants(ctx, id)
 	if err != nil {
 		return nil, err
@@ -27,7 +27,7 @@ func (s serviceAdapter) incoming(ctx context.Context, id string, only *attachmen
 	if target.ID == "" || target.ProjectID == "" || target.WorkspaceDeleted {
 		return nil, nil
 	}
-	access, err := s.sources(ctx, target, only)
+	access, err := s.sources(ctx, target, only, includeReferences)
 	if err != nil {
 		return nil, err
 	}
@@ -46,7 +46,7 @@ func (s serviceAdapter) incoming(ctx context.Context, id string, only *attachmen
 	return rows, nil
 }
 
-func (s serviceAdapter) sources(ctx context.Context, target conversationapi.Session, only *attachments.FileRef) (map[attachments.FileRef]sources, error) {
+func (s serviceAdapter) sources(ctx context.Context, target conversationapi.Session, only *attachments.FileRef, includeReferences bool) (map[attachments.FileRef]sources, error) {
 	id := target.ID
 	var grants []artifactschema.ArtifactShare
 	query := s.store.db.For(ctx).WithContext(ctx).Where("target_session_id = ? AND tenant_id = ?", id, target.TenantID)
@@ -56,16 +56,19 @@ func (s serviceAdapter) sources(ctx context.Context, target conversationapi.Sess
 	if err := query.Find(&grants).Error; err != nil {
 		return nil, err
 	}
-	pins, err := s.pins.ArtifactReferences(ctx, id, target.ContextID)
-	if err != nil {
-		return nil, err
-	}
 	access := make(map[attachments.FileRef]sources)
 	for _, grant := range grants {
 		ref := attachments.FileRef{ID: grant.ArtifactID, Revision: grant.Revision}
 		if only == nil || *only == ref {
 			access[ref] = sources{from: grant.SessionID}
 		}
+	}
+	if !includeReferences {
+		return access, nil
+	}
+	pins, err := s.pins.ArtifactReferences(ctx, id, target.ContextID)
+	if err != nil {
+		return nil, err
 	}
 	for ref, handle := range pins {
 		if only != nil && *only != ref {
@@ -117,10 +120,10 @@ func (s serviceAdapter) authorizedVersions(ctx context.Context, target conversat
 // ReadableArtifacts supplies the complete snapshot used for drawer tabs and unread counts.
 // Owner-only operations (delivery, pinning, pack and deletion) keep BySession.
 func (s serviceAdapter) ReadableArtifacts(ctx context.Context, id string) ([]attachments.Artifact, error) {
-	return s.readable(ctx, id, false)
+	return s.readable(ctx, id, attachments.SessionQuery{IncludeReferences: true})
 }
 
-func (s serviceAdapter) readable(ctx context.Context, id string, restricted bool) ([]attachments.Artifact, error) {
+func (s serviceAdapter) readable(ctx context.Context, id string, query attachments.SessionQuery) ([]attachments.Artifact, error) {
 	local, err := s.BySession(ctx, id)
 	if err != nil {
 		return nil, err
@@ -130,8 +133,8 @@ func (s serviceAdapter) readable(ctx context.Context, id string, restricted bool
 		local[i].Local = true
 		heads[attachments.FileRef{ID: a.ID, Revision: a.Revision}] = i
 	}
-	if !restricted {
-		incoming, err := s.incoming(ctx, id, nil)
+	if !query.Restricted {
+		incoming, err := s.incoming(ctx, id, nil, query.IncludeReferences)
 		if err != nil {
 			return nil, err
 		}
@@ -168,7 +171,7 @@ func (s serviceAdapter) readableVersion(ctx context.Context, id string, ref atta
 		a, err := s.store.versionMetadata(ctx, ref)
 		return ToArtifact(a), err
 	}
-	rows, err := s.incoming(ctx, id, &ref)
+	rows, err := s.incoming(ctx, id, &ref, true)
 	if err != nil {
 		return attachments.Artifact{}, err
 	}

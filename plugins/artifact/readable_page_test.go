@@ -39,7 +39,9 @@ func (s *sharing) page(t *testing.T, search, source, cursor string, limit int) (
 		if tool.Name != "list_artifacts" {
 			continue
 		}
-		body, failed := tool.Call(t.Context(), toolapi.Invocation{SessionID: "B", Arguments: args})
+		body, failed := tool.Call(t.Context(), toolapi.Invocation{
+			SessionID: "B", Arguments: args, HasTool: func(name string) bool { return name == "read_reference" },
+		})
 		if failed || json.Unmarshal([]byte(body), &result) != nil || result.Items == nil {
 			t.Fatalf("MCP list: %s", body)
 		}

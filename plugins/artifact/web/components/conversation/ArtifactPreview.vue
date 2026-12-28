@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { htmlPreviewHost } from '@plugins/conversation/web/contracts/htmlPreviewHost'
-import { computed } from 'vue'
+import { computed, provide } from 'vue'
+import { reportReadSession } from '../../lib/conversation/reportImages'
 import Icon from '@/components/ui/Icon.vue'
 import AppModal from '@/components/ui/AppModal.vue'
 import AppButton from '@/components/ui/AppButton.vue'
@@ -29,6 +30,7 @@ const props = withDefaults(defineProps<ArtifactPreviewProps>(), {
   previewActive: true,
 })
 const emit = defineEmits<ArtifactPreviewEmit>()
+provide(reportReadSession, computed(() => props.readSession))
 
 const {
   t,

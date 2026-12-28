@@ -58,7 +58,7 @@ The receipt includes `handoffId` and `status`. While the workspace is unavailabl
 | `send_file(path, name?, caption?)` | Sends a file from the sandbox workspace as an attachment in the current conversation. |
 | `send_artifact(artifact_id, revision?, caption?)` | Sends an existing artifact at a pinned revision. Defaults to the current revision. |
 
-The grid and `list_artifacts` distinguish same-name files by ID and revision. One revision can have multiple sources. The tool returns 24 items by default. Set `limit` to a number from 1 to 100. Read `items`, then pass `nextCursor` as `cursor` with the same filters until the response omits it.
+The grid and `list_artifacts` distinguish same-name files by ID and revision. One revision can have multiple sources. The tool lists references and their handles only with the `read_reference` grant. Without it, local and shared versions remain visible. This does not affect references in the web grid. The tool returns 24 items by default. Set `limit` to a number from 1 to 100. Read `items`, then pass `nextCursor` as `cursor` with the same filters until the response omits it.
 
 Use the ID and positive revision number for local or directly shared files. For a reference alone, pass only the original `ref` returned by the list. A reference also requires `read_reference` and stays pinned to the selected revision after the source changes.
 

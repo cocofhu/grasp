@@ -64,6 +64,7 @@
       "artifactPreviewRegistry.ts",
       "exportStructuredArtifact.ts",
       "reactArtifactPreview.ts",
+      "reportImages.ts",
       "useArtifactGrid.ts",
       "useArtifactPreview.ts",
       "useArtifactVersions.ts"
@@ -297,7 +298,7 @@
     "plugins/artifact/web/lib/artifacts": 1,
     "plugins/artifact/web/lib/chat": 1,
     "plugins/artifact/web/lib/composables": 1,
-    "plugins/artifact/web/lib/conversation": 7,
+    "plugins/artifact/web/lib/conversation": 8,
     "plugins/conversation/web/api": 5,
     "plugins/conversation/web/contracts": 26,
     "plugins/conversation/web/lib/chat": 7,

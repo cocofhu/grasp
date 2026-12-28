@@ -407,6 +407,32 @@ describe('ReactArtifactStage', () => {
     wrapper.unmount()
   })
 
+  it.each([false, true])('pins the previous head in the same poll as an update (late history: %s)', async (late) => {
+    const a = art({ id: 'demo', name: 'demo.txt', kind: 'text', local: true })
+    let finish!: () => void
+    const history = vi.mocked(api.artifactVersions).mockClear()
+      .mockImplementationOnce(() => new Promise(resolve => { finish = () => resolve([]) }))
+      .mockResolvedValueOnce([{ artifactId: a.id, revision: 1, createdAt: a.createdAt, sizeBytes: 5 }])
+    const wrapper = mount(ReactArtifactStage, {
+      props: { artifacts: [a], sessionId: 'run-1', remoteKind: 'off' },
+      global: { plugins: [i18n()], stubs },
+    })
+    await wrapper.get('[data-testid="react-artifact-card-demo.txt"]').trigger('click')
+    if (!late) finish()
+    await flushPromises()
+    await wrapper.setProps({ artifacts: [{ ...a, revision: 2 }], previewArtifact: { artifactId: a.id, revision: 1 } })
+    await flushPromises()
+    const preview = () => wrapper.getComponent(stubs.ArtifactPreview).props('artifact')
+    expect(preview()).toMatchObject({ id: 'demo', revision: 1, sizeBytes: 5 })
+    if (late) finish()
+    await flushPromises()
+    expect(preview()).toMatchObject({ id: 'demo', revision: 1 })
+    expect(wrapper.find('[data-testid="react-artifact-version-chip-btn-demo.txt"]').exists()).toBe(true)
+    expect(history).toHaveBeenCalledTimes(2)
+    expect(history).toHaveBeenLastCalledWith('demo', { session: 'run-1' })
+    wrapper.unmount()
+  })
+
   it('opens the exact pinned file when another name differs only by a leading space', async () => {
     const name = ' report.html'
     const wrapper = mount(ReactArtifactStage, {

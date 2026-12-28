@@ -11,6 +11,9 @@ import (
 	"github.com/cocofhu/grasp/internal/plugintest"
 	"github.com/cocofhu/grasp/plugins/agent/api/grants"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/attachments"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/chatref"
+	"github.com/cocofhu/grasp/plugins/conversation/records/api/message"
+	conversationschema "github.com/cocofhu/grasp/plugins/conversation/records/schema"
 )
 
 func newGridFixture(t *testing.T) (*conversationResourcesFixture, string, string) {
@@ -46,7 +49,17 @@ func newGridFixture(t *testing.T) (*conversationResourcesFixture, string, string
 
 func (f *conversationResourcesFixture) gridCatalog(t *testing.T) []attachments.Info {
 	t.Helper()
-	raw := []byte(`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"list_artifacts","arguments":{}}}`)
+	return f.gridPage(t, "{}").Items
+}
+
+type gridPage struct {
+	Items      []attachments.Info
+	NextCursor string
+}
+
+func (f *conversationResourcesFixture) gridPage(t *testing.T, args string) gridPage {
+	t.Helper()
+	raw := fmt.Appendf(nil, `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"list_artifacts","arguments":%s}}`, args)
 	status, body := f.host.ServeRPC(f.session.ID, "fixture-"+f.session.ChatID, raw)
 	var out struct {
 		Result struct {
@@ -54,11 +67,11 @@ func (f *conversationResourcesFixture) gridCatalog(t *testing.T) []attachments.I
 			Content []struct{ Text string }
 		}
 	}
-	var list struct{ Items []attachments.Info }
-	if status != 200 || json.Unmarshal(body, &out) != nil || out.Result.IsError || len(out.Result.Content) != 1 || json.Unmarshal([]byte(out.Result.Content[0].Text), &list) != nil {
+	var list gridPage
+	if status != 200 || json.Unmarshal(body, &out) != nil || out.Result.IsError || len(out.Result.Content) != 1 || json.Unmarshal([]byte(out.Result.Content[0].Text), &list) != nil || list.Items == nil {
 		t.Fatalf("MCP listing: %d %s", status, body)
 	}
-	return list.Items
+	return list
 }
 
 func TestConversationReadableGrid(t *testing.T) {
@@ -116,4 +129,55 @@ func TestConversationReadableGrid(t *testing.T) {
 	check("HEAD", base+"/2/download", 404, "")
 	check("GET", "artifacts/"+id+"/content", 200, "A-V3")
 	check("GET", "artifacts/"+id+"/versions/2/content", 200, "A-V2")
+}
+
+func TestGridReferenceRequiresCompanionToolBeforePaging(t *testing.T) {
+	plugintest.Requires(t, "artifact")
+	plugintest.Requires(t, "reference/artifact")
+	f, _, id := newGridFixture(t)
+	ref := func(handle, revision string) chatref.Reference {
+		return chatref.Reference{ID: handle, Kind: chatref.ReferenceKindArtifact, Target: id, Anchor: revision}
+	}
+	msg := conversationschema.ConversationMessage{
+		ID: "grid-ref", SessionID: f.session.ID, ContextID: f.session.ContextID, Role: message.ConversationMessageRoleUser,
+		References: []chatref.Reference{ref("ref-1", "1"), ref("ref-2", "2")},
+	}
+	if err := f.db.Create(&msg).Error; err != nil {
+		t.Fatal(err)
+	}
+	if w := f.do("DELETE", "/api/conversations/producer/artifacts/"+id+"/versions/1/shares/current", nil); w.Code != 204 {
+		t.Fatal(w.Code)
+	}
+	const referenced = `{"source":"referenced","limit":1}`
+	page := f.gridPage(t, referenced)
+	if len(page.Items) != 1 || page.Items[0].Ref != "ref-1" || page.NextCursor == "" {
+		t.Fatal(page)
+	}
+	f.host.SetActiveSession(f.session.ID, &grants.AgentCapabilities{Tools: []string{"list_artifacts", "get_artifact"}})
+	for _, args := range []string{referenced, fmt.Sprintf(`{"source":"referenced","cursor":%q}`, page.NextCursor)} {
+		if hidden := f.gridPage(t, args); len(hidden.Items) != 0 || hidden.NextCursor != "" {
+			t.Fatal(hidden)
+		}
+	}
+	// v1 sorts before v2. It must consume neither a slot nor a cursor.
+	got := f.gridPage(t, fmt.Sprintf(`{"q":%q,"limit":1}`, id))
+	if len(got.Items) != 1 || got.NextCursor != "" {
+		t.Fatal(got)
+	}
+	if a := got.Items[0]; a.ID != id || a.Revision != 2 || !a.Shared || a.Referenced || a.Ref != "" {
+		t.Fatal(a)
+	}
+	for _, args := range []string{`{"ref":"ref-1"}`, fmt.Sprintf(`{"artifact_id":%q,"revision":1}`, id)} {
+		raw := fmt.Appendf(nil, `{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"get_artifact","arguments":%s}}`, args)
+		status, body := f.host.ServeRPC(f.session.ID, "fixture-"+f.session.ChatID, raw)
+		if status != 200 || !strings.Contains(string(body), `"isError":true`) || strings.Contains(string(body), "sha256") {
+			t.Fatalf("unauthorized retrieval: %d %s", status, body)
+		}
+	}
+	for _, path := range []string{"/resources", "/artifacts?source=referenced"} {
+		w := f.do("GET", "/api/conversations/current"+path, nil)
+		if w.Code != 200 || !strings.Contains(w.Body.String(), `"ref":"ref-1"`) || !strings.Contains(w.Body.String(), `"ref":"ref-2"`) {
+			t.Fatalf("web grants changed: %s", w.Body)
+		}
+	}
 }

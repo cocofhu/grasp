@@ -772,7 +772,7 @@ watch(
 const pinnedSnapshot = ref<Artifact | null>(null)
 const pinLoadError = ref(false)
 watch(
-  [() => effectivePin.value?.artifactId, () => effectivePin.value?.revision, showArtifactCards],
+  [() => effectivePin.value?.artifactId, () => effectivePin.value?.revision, showArtifactCards, () => pinTarget.value?.revision],
   async ([id, revision, visible], _, onCleanup) => {
     if (pinnedSnapshot.value?.id !== id || pinnedSnapshot.value?.revision !== revision) {
       pinnedSnapshot.value = null
@@ -960,7 +960,7 @@ watch(
     if (revisions === null || revisions === loadedRevisions) return
     loadedRevisions = revisions
     for (const a of gridArtifacts.value) {
-      if (a.id && !isIncoming(a)) void versions.ensureVersions(a.id, undefined, true, readSession(a))
+      if (a.id && !isIncoming(a)) void versions.ensureVersions(a, readSession(a))
     }
   },
   { immediate: true },

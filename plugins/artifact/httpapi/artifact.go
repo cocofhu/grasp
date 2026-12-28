@@ -176,7 +176,10 @@ func (h Config) SessionArtifacts(c *gin.Context) {
 	if _, ok := h.Session(c, id); !ok {
 		return
 	}
-	query := attachments.SessionQuery{Q: c.Query("q"), Source: attachments.ArtifactSourceFilter(c.Query("source")), Cursor: c.Query("cursor")}
+	query := attachments.SessionQuery{
+		Q: c.Query("q"), Source: attachments.ArtifactSourceFilter(c.Query("source")), Cursor: c.Query("cursor"),
+		IncludeReferences: true,
+	}
 	if raw, set := c.GetQuery("limit"); set {
 		value, err := strconv.Atoi(raw)
 		if err != nil || value < 1 {

@@ -56,7 +56,8 @@ if (mode !== 'catalog') {
 }
 
 async function mountStage() {
-  const resources = mode === 'catalog' ? await api.getConversationResources('current') : undefined
+  const resources = ref(mode === 'catalog' ? await api.getConversationResources('current') : undefined)
+  const refresh = async () => { resources.value = await api.getConversationResources('current') }
   const App = defineComponent({
     name: 'PreviewArtifactStageHarness',
     setup() {
@@ -69,15 +70,18 @@ async function mountStage() {
             class: 'mx-auto flex h-screen max-w-5xl flex-col bg-base',
           },
           [
-            h('div', { class: 'shrink-0 border-b border-line bg-surface px-3 py-2 text-sm font-medium' }, '产物'),
+            h('div', { class: 'shrink-0 border-b border-line bg-surface px-3 py-2 text-sm font-medium' }, [
+              '产物',
+              resources.value && h('button', { class: 'ml-4', 'data-testid': 'refresh-resources', onClick: refresh }, '刷新'),
+            ]),
             h(ReactArtifactStage, {
               class: 'min-h-0 flex-1',
-              artifacts: resources?.artifacts ?? artifacts.value,
-              sessionId: resources?.sessionId ?? 'session-1',
-              previewArtifact: resources?.previewArtifact,
-              registeredPreview: resources?.preview,
+              artifacts: resources.value?.artifacts ?? artifacts.value,
+              sessionId: resources.value?.sessionId ?? 'session-1',
+              previewArtifact: resources.value?.previewArtifact,
+              registeredPreview: resources.value?.preview,
               inlineContent: false,
-              hideAppPreview: !resources,
+              hideAppPreview: !resources.value,
               remoteKind: 'off',
               annotatable: false,
             }),

@@ -157,9 +157,9 @@ watch(
   () => `${props.artifact?.id || ''}:${props.artifact?.revision ?? ''}`,
   () => {
     selectedVersionIndex.value = null
-    const id = props.artifact?.id
-    if (!id || props.hideVersionChip) return
-    void versions.ensureVersions(id, undefined, true).then(() => {
+    const a = props.artifact
+    if (!a?.id || props.hideVersionChip) return
+    void versions.ensureVersions(a, props.readSession).then(() => {
       const choices = versions.choicesFor(props.artifact)
       const latest = choices[choices.length - 1]
       if (latest?.available) selectedVersionIndex.value = latest.index

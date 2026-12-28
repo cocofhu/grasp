@@ -205,3 +205,75 @@ test('session grid keeps same-name HTML revisions separate and discards a withdr
   await expect(preview.getByRole('heading')).toHaveText('A-V1')
   expect(seen.every(path => /\/current\/artifacts\/(own|sender)\/versions\/[12]\/download$/.test(path))).toBe(true)
 })
+
+test('report screenshots and fallback diagrams follow the readable revision and clear on withdrawal', async ({ page }) => {
+  const base = '/api/conversations/current'
+  const file = { sessionId: 'current', revision: 1, sizeBytes: 110, createdAt: '2026-11-03T00:00:00Z' }
+  const report = { ...file, id: 'report', kind: 'json', name: 'test_result.json', local: true }
+  const plan = { ...report, id: 'plan', name: 'plan.json' }
+  const shot = { ...file, sessionId: 'producer', id: 'shot', kind: 'image', name: 'shot.png', shared: true }
+  let shared = true
+  const reads: string[] = []
+  await page.route('**/api/**', route => {
+    const path = new URL(route.request().url()).pathname
+    if (path === base + '/resources') return route.fulfill({
+      json: { sessionId: 'current', artifacts: shared ? [report, plan, shot] : [report, plan], preview: null },
+    })
+    if (path.endsWith('/versions')) return route.fulfill({ json: [] })
+    if (path === base + '/artifacts/report/versions/1/download') return route.fulfill({
+      json: { screenshots: [{ artifact: 'shot.png', caption: 'Report screenshot' }] },
+    })
+    if (path === base + '/artifacts/plan/versions/1/download') return route.fulfill({
+      json: { architecture: { diagrams: [{ format: 'image', source: 'diagram', fallback_artifact: 'shot.png' }] } },
+    })
+    if (!path.includes('/artifacts/')) return route.continue()
+    reads.push(path)
+    return route.fulfill({ contentType: 'image/png', body: image })
+  })
+  await page.goto('/preview-artifact-modal-harness.html?mode=catalog')
+  const screenshot = page.getByAltText('Report screenshot')
+  const diagram = page.getByTestId('plan-diagram-fallback-img')
+  await page.getByTestId('react-artifact-card-test_result.json').click()
+  await expect(screenshot).toBeVisible()
+  await page.getByTestId('react-artifact-tab-grid').click()
+  await page.getByTestId('react-artifact-card-plan.json').click()
+  await expect(diagram).toBeVisible()
+  const url = base + '/artifacts/shot/versions/1/download'
+  await expect(diagram).toHaveAttribute('src', url)
+  expect(reads.length).toBeGreaterThan(0)
+  expect(reads.every(path => path === url)).toBe(true)
+  shared = false
+  await page.getByTestId('refresh-resources').click()
+  await expect(diagram).toHaveCount(0)
+  await page.getByTestId('react-artifact-tab-test_result.json').click()
+  await expect(screenshot).toHaveCount(0)
+})
+
+test('an open file gets pinned to the previous revision in the same resources refresh as a new head', async ({ page }) => {
+  const base = '/api/conversations/current'
+  const file = { sessionId: 'current', local: true, id: 'demo', name: 'demo.txt', kind: 'text', sizeBytes: 6, createdAt: '2026-11-03T00:00:00Z' }
+  const reads: string[] = []
+  let revision = 1
+  await page.route('**/api/**', route => {
+    const path = new URL(route.request().url()).pathname
+    if (path === base + '/resources') return route.fulfill({ json: {
+      sessionId: 'current', artifacts: [{ ...file, revision }], preview: null,
+      previewArtifact: revision === 1 ? null : { artifactId: 'demo', revision: 1 },
+    } })
+    if (path === base + '/artifacts/demo/versions') return route.fulfill({
+      json: revision === 1 ? [] : [{ ...file, artifactId: 'demo', revision: 1 }],
+    })
+    if (!path.includes('/artifacts/')) return route.continue()
+    reads.push(path)
+    return route.fulfill({ contentType: 'text/plain', body: path.endsWith('/1/download') ? 'DEMO-V1' : 'DEMO-V2' })
+  })
+  await page.goto('/preview-artifact-modal-harness.html?mode=catalog')
+  await page.getByTestId('react-artifact-card-demo.txt').click()
+  const preview = page.getByTestId('react-artifact-preview-demo.txt')
+  await expect(preview).toContainText('DEMO-V1')
+  revision = 2
+  await page.getByTestId('refresh-resources').click()
+  await expect(preview).toHaveAttribute('data-revision', '2')
+  await expect(preview).toContainText('DEMO-V1')
+  expect(reads).toEqual(Array(2).fill(base + '/artifacts/demo/versions/1/download'))
+})

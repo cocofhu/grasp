@@ -20,7 +20,10 @@ const (
 )
 
 func listQuery(c toolapi.Invocation) (toolregistry.ArtifactQuery, bool) {
-	q := toolregistry.ArtifactQuery{Restricted: c.Restricted}
+	q := toolregistry.ArtifactQuery{
+		Restricted:        c.Restricted,
+		IncludeReferences: !c.Restricted && c.HasTool != nil && c.HasTool("read_reference"),
+	}
 	for key, raw := range c.Arguments {
 		value, ok := raw.(string)
 		switch key {

@@ -319,7 +319,7 @@
       "name": "pin_artifact"
     },
     {
-      "description": "List readable versions in this chat. Search names or IDs with q, filter by source (local heads, shared or referenced), and pass nextCursor as cursor with the same filters for more items. Use get_artifact(ref) for a reference alone. Only local or directly shared versions allow get_artifact(artifact_id, revision).",
+      "description": "List readable versions in this chat. Reference sources and handles require read_reference. Search names or IDs with q, filter by source (local heads, shared or referenced), and pass nextCursor as cursor with the same filters for more items. Use get_artifact(ref) for a reference alone. Only local or directly shared versions allow get_artifact(artifact_id, revision).",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {

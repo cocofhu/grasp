@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, inject, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { api } from '../../lib/api/api'
+import { reportImageUrl, reportReadSession } from '../../lib/conversation/reportImages'
 import { findArtifactByName } from '../../lib/conversation/reactArtifactPreview'
 import type { Artifact } from '@/plugins/api/shared/types'
 import AnnotateBtn from './product/AnnotateBtn.vue'
@@ -44,9 +44,10 @@ const source = computed(() => (props.diagram.source || '').trim())
 const caption = computed(() => (props.diagram.caption || '').trim())
 const annotateLabel = computed(() => (props.diagram.title || '').trim() || props.jsonPath)
 
+const readSession = inject(reportReadSession, undefined)
 const fallbackUrl = computed(() => {
   const hit = findArtifactByName(props.artifacts ?? [], props.diagram.fallback_artifact)
-  return hit?.id ? api.artifactDownloadUrl(hit.id) : ''
+  return hit?.id ? reportImageUrl(hit, readSession?.value) : ''
 })
 
 function sourceKey() {
@@ -233,6 +234,7 @@ onBeforeUnmount(() => {
       >{{ source }}</pre>
       <img
         v-if="fallbackUrl"
+        :key="fallbackUrl"
         :src="fallbackUrl"
         :alt="caption || 'diagram fallback'"
         class="rounded-lg max-h-64 max-w-full border border-line object-contain"

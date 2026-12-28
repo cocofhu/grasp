@@ -88,10 +88,11 @@ var ErrInvalidQuery = errors.New("invalid artifact list query")
 
 // SessionQuery selects a page after the caller's access has been checked.
 type SessionQuery struct {
-	Q, Cursor  string
-	Source     ArtifactSourceFilter
-	Limit      int
-	Restricted bool
+	Q, Cursor         string
+	Source            ArtifactSourceFilter
+	Limit             int
+	Restricted        bool
+	IncludeReferences bool
 }
 
 // ArtifactSourceFilter selects one of the independent origins of a version.

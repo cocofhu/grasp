@@ -47,9 +47,9 @@
 - 助手可直接调用 `share_artifact(artifact_id, revision, target_session_id)`。同一组参数加 `revoke=true` 撤回。只允许当前轮次分享本 Chat 创建的版本。工具参数不能指定发起者。
 - `agent_handoff` 附带版本时也需要 `share_artifact`。目标队列在写入回执的同一事务内调用授权服务，只为指定会话增加固定版本分享。失败时保留原有授权，重放回执不会恢复已撤回的分享。
 - [授权服务](internal/app/sharing.go)为页面和工具核对创建会话、接收会话、业务域、用户和项目。重复授予幂等，读取时按产物 ID 和正整数版本合并来源。没有随着文件更新的授权，也不允许把收到的版本再分享。
-- [会话读取](internal/app/readable.go)合并当前会话自有的最新版本（`local`）、其他会话主动分享的版本（`shared`）和当前上下文已发布的用户引用（`referenced`）。同一 ID 和版本只返回一次，保留各项来源和原引用 `ref`。受限工具调用只列自有最新版本。仅有引用时要用 `get_artifact(ref)` 获取，不能凭 ID 和版本直接获取。
+- [会话读取](internal/app/readable.go)合并当前会话自有的最新版本（`local`）、其他会话主动分享的版本（`shared`）和当前上下文已发布的用户引用（`referenced`）。同一 ID 和版本只返回一次，保留各项来源和原引用 `ref`。受限工具调用只列自有最新版本。普通工具调用在分页前按 `read_reference` 授权决定是否包含引用来源与句柄，缺少该授权不影响主动分享或网页读取。仅有引用时要用 `get_artifact(ref)` 获取，不能凭 ID 和版本直接获取。
 - [分页](internal/app/page.go)按 ID、版本号升序，先验权和筛选，再取一页。会话 `GET artifacts` 和 `list_artifacts` 都接受 `q`、`source`、`limit`（默认 24，范围 1–100）和 `cursor`。工具返回 `items` 和可选的 `nextCursor`，HTTP 数组通过 `X-Next-Cursor` 响应头给出后续游标。每页都会复核授权，边界项撤销后仍可翻页。
-- 右侧面板从 `/resources` 取得同一可读集合，用于恢复标签和清理失效版本。搜索、来源筛选和大列表按页查询。缩略图、预览和下载只读取会话下的指定版本。收到的文件只能在可读版本间切换，自有文件可查询历史。个人产物库、会话打包和嵌入预览保留各自的可见范围。
+- 右侧面板从 `/resources` 取得同一可读集合，用于恢复标签和清理失效版本。搜索、来源筛选和大列表按页查询。缩略图、预览和下载只读取会话下的指定版本。报告截图与图表备用图仅在名称唯一时读取对应版本，撤权后清除旧图。收到的文件只能在可读版本间切换，自有文件可查询历史。个人产物库、会话打包和嵌入预览保留各自的可见范围。
 - 页面使用 `/api/conversations/{id}/artifacts/{artifactId}/versions/{rev}` 下的 `GET shares` 查询直接接收者，`PUT shares/{target}` 和 `DELETE shares/{target}` 修改授权。接收者在自己的会话下使用 `GET download`，每次重新验权。
 
 ## 产物页和会话面板
