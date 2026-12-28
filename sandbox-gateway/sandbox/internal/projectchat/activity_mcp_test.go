@@ -84,3 +84,58 @@ pwd -P
 		t.Fatalf("relay cwd %q: %v", out, err)
 	}
 }
+
+// Expose only the child under test. A shared host's /proc may include
+// unrelated processes whose cwd the test user cannot read.
+func TestWorkspaceJobsLiveWriter(t *testing.T) {
+	proc, work := t.TempDir(), t.TempDir()
+	cmd := exec.CommandContext(t.Context(), "python3", "-c", `
+import os, sys
+with open("pending", "w") as f:
+    f.write("saved")
+    print("ready", flush=True)
+    sys.stdin.read()
+os.rename("pending", "committed")
+`)
+	cmd.Dir = work
+	in, err := cmd.StdinPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := cmd.StdoutPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		if cmd.ProcessState == nil {
+			_ = in.Close()
+			_ = cmd.Wait()
+		}
+	}()
+	var ready string
+	if _, err := fmt.Fscanln(out, &ready); err != nil || ready != "ready" {
+		t.Fatal("writer not ready", err)
+	}
+	pid := fmt.Sprint(cmd.Process.Pid)
+	if err := os.Symlink(filepath.Join("/proc", pid), filepath.Join(proc, pid)); err != nil {
+		t.Fatal(err)
+	}
+	if busy, err := activeJobs(proc, work, nil); err != nil || !busy {
+		t.Fatal("live workspace writer missed", err)
+	}
+	if err := in.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := cmd.Wait(); err != nil {
+		t.Fatal(err)
+	}
+	if data, err := os.ReadFile(filepath.Join(work, "committed")); err != nil || string(data) != "saved" {
+		t.Fatal("write not committed", err)
+	}
+	if busy, err := activeJobs(proc, work, nil); err != nil || busy {
+		t.Fatal("completed writer retained workspace", err)
+	}
+}

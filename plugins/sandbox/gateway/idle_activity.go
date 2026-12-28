@@ -9,17 +9,18 @@ import (
 	"github.com/cocofhu/grasp/link"
 )
 
-// GuestActivity distinguishes model work from terminal commands and detached
+// GuestActivity separates Chat work and live user control from detached
 // services. Only a native snapshot can preserve a running background process.
 type GuestActivity struct {
-	Model      bool
-	Background bool
+	Model       bool
+	Background  bool
+	Interaction bool
 }
 
 // RuntimeActivity includes any process that can still modify a file backup.
 func (s *Sandbox) RuntimeActivity(ctx context.Context) (bool, error) {
 	state, err := s.ProbeActivity(ctx)
-	return state.Model || state.Background, err
+	return state.Model || state.Interaction || state.Background, err
 }
 
 func (s *Sandbox) ProbeActivity(ctx context.Context) (GuestActivity, error) {
@@ -58,6 +59,8 @@ func readActivity(stream io.Reader) (GuestActivity, error) {
 		return GuestActivity{Model: true}, nil
 	case link.ActivityBackground:
 		return GuestActivity{Background: true}, nil
+	case link.ActivityInteraction:
+		return GuestActivity{Interaction: true}, nil
 	default:
 		return GuestActivity{}, errors.New("cannot determine runtime activity")
 	}
