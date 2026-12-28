@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"path"
 	"strings"
 	"sync"
 	"time"
@@ -475,7 +476,7 @@ func (s *Sandbox) DialSSH(ctx context.Context) (*SSHForward, error) {
 }
 
 // openTerminal starts an interactive login shell with a PTY over SSH.
-func (c sshCreds) openTerminal(ctx context.Context) (*SSHTerminal, error) {
+func (c sshCreds) openTerminal(ctx context.Context, dir string) (*SSHTerminal, error) {
 	cli, err := c.dial(ctx)
 	if err != nil {
 		return nil, err
@@ -509,7 +510,7 @@ func (c sshCreds) openTerminal(ctx context.Context) (*SSHTerminal, error) {
 	}
 	sess.Stderr = nil // merged into the PTY stdout
 	t := &SSHTerminal{client: cli, sess: sess, stdin: stdin, stdout: stdout}
-	if err := sess.Shell(); err != nil {
+	if err := startTerminalShell(sess, dir); err != nil {
 		_ = t.Close()
 		return nil, fmt.Errorf("start shell: %w", err)
 	}
@@ -518,4 +519,24 @@ func (c sshCreds) openTerminal(ctx context.Context) (*SSHTerminal, error) {
 		return nil, ctx.Err()
 	}
 	return t, nil
+}
+
+// Change directory before the shell reads the PTY. A missing checkout must
+// fail the launch instead of silently accepting commands in the home directory.
+func startTerminalShell(sess *ssh.Session, dir string) error {
+	if dir == "" {
+		return sess.Shell()
+	}
+	if !path.IsAbs(dir) {
+		return errors.New("terminal requires an absolute workspace directory")
+	}
+	cmd, err := newSafeCmd("env", "-C", dir, "/bin/bash", "-il")
+	if err != nil {
+		return err
+	}
+	command, err := cmd.render()
+	if err != nil {
+		return err
+	}
+	return sess.Start(command)
 }

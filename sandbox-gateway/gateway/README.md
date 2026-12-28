@@ -20,7 +20,9 @@ See [installation and health checks](../GATEWAY.md), [Docker configuration](conf
 
 Creation resolves `workspaceDir`, then `env.WORKSPACE_DIR`, then
 `/root/workspace`. The gateway saves the normalized absolute path with the
-workload specification. Recovery uses this saved layout even when defaults
+workload specification. It reserves the sibling `source` directory for Git
+clones. Kubernetes mounts `workspace` and `source` as separate subpaths of
+the sandbox PVC. E2B snapshots include both directories. Recovery uses this saved layout even when defaults
 change. If the record is missing or corrupt, the gateway rejects recovery
 before releasing or replacing the workload.
 

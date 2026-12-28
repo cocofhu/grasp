@@ -8,6 +8,7 @@ import (
 
 // ArtifactPins provides the current chat and its explicit version pins.
 type ArtifactPins interface {
+	ChatGroup(ctx context.Context, id string) ([]Session, error)
 	ArtifactParticipants(ctx context.Context, ids ...string) ([]Session, error)
 	ArtifactReferences(ctx context.Context, sessionID, contextID string) (map[attachments.FileRef]string, error)
 	ChatBinding(ctx context.Context, id string) (ChatBinding, error)

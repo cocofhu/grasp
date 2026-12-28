@@ -1,20 +1,17 @@
 {
-  "tool_spec.artifact_id": "f2e5a1d870cd4267",
-  "tool_spec.get_artifact": "5b9f2aa62eade3f4",
+  "tool_spec.artifact_id": "a93a190d5bfb98a9",
+  "tool_spec.get_artifact": "e3c9617dedcccebb",
   "tool_spec.get_artifact_ref": "3f68f1608f889b53",
   "tool_spec.get_artifact_revision": "9d4138144dc52242",
-  "tool_spec.list_artifacts": "115055463e7fda09",
+  "tool_spec.list_artifacts": "cd909a4cd5203738",
   "tool_spec.pin_artifact": "f31d90f4e979c344",
   "tool_spec.pin_artifact_revision": "d95deea5f6ac4bb2",
-  "tool_spec.register_artifact": "91f474f50285faca",
+  "tool_spec.register_artifact": "3b78ee12afa77e89",
   "tool_spec.register_artifact_name": "4e7c764ba2a954ea",
   "tool_spec.register_artifact_operation": "15c2d59205d9c074",
   "tool_spec.register_artifact_path": "2d8daf512c0edd64",
-  "tool_spec.send_artifact": "37301b8711206a01",
+  "tool_spec.send_artifact": "e47b781d4a4461ec",
   "tool_spec.send_artifact_caption": "9ad5244a4b672e33",
   "tool_spec.send_artifact_operation": "a0b33e5c01c769ef",
-  "tool_spec.send_artifact_revision": "d0ac8c9d9772813e",
-  "tool_spec.share_artifact": "2aaf4c16a0f5d89e",
-  "tool_spec.share_revoke": "f7d6fc506d08f23d",
-  "tool_spec.share_target": "567116861d62c5b9"
+  "tool_spec.send_artifact_revision": "7d33566c5563692b"
 }

@@ -130,6 +130,8 @@ class IsolationTests(unittest.TestCase):
                      "/api/conversations/alpha-sibling": {"id": a.sibling, "projectId": a.project},
                      "/api/conversations/alpha-sibling/messages": {"messages": [{"content": a.marker}]},
                      "/api/conversations/alpha-target/messages": {"messages": [{"content": a.marker}]},
+                     "/api/conversations/alpha-target/artifacts": [{"id": a.artifact, "name": "twin.txt"}],
+                     "/api/conversations/alpha-sibling/artifacts": [{"id": a.artifact, "name": "twin.txt"}],
                      "/api/conversations/alpha/artifacts": [{"id": a.artifact, "name": "twin.txt"}],
                      "/api/artifacts/alpha-artifact/raw?revision=1": a.marker.encode()}
         def call(path, body=None, expected=(200,), raw=False):
@@ -143,7 +145,10 @@ class IsolationTests(unittest.TestCase):
         a.entry.session.get.return_value.status_code = 401
         check_http(a, b)
         for route, value in (("/api/conversations/alpha/artifacts", []),
+                             ("/api/conversations/alpha-target/artifacts", [{"id": b.artifact}]),
+                             ("/api/conversations/alpha-sibling/artifacts", []),
                              ("/api/conversations/alpha-target/messages", {"messages": []}),
+                             ("/api/conversations/alpha-target/messages", {"messages": [{"content": a.marker}] * 2}),
                              ("/api/conversations/alpha-sibling/messages", {"messages": [{"content": b.marker}]}),
                              ("/api/conversations/alpha-sibling/messages", {"messages": [{"content": a.marker}] * 2}),
                              ("/api/artifacts/alpha-artifact/raw?revision=1", b.marker.encode())):
@@ -154,7 +159,7 @@ class IsolationTests(unittest.TestCase):
             check_http(a, b)
 
     @patch("v5_entries.subprocess.run")
-    def test_skipped_probe_and_changed_handoff_fail(self, process):
+    def test_skipped_probe_and_changed_side_chat_fail(self, process):
         a, b = entry("alpha"), entry("beta")
         result = process.return_value
         result.returncode = 0

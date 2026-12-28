@@ -18,7 +18,7 @@ vi.mock('@plugins/conversation/web/contracts/client', () => ({
 }))
 vi.mock('@plugins/sandbox/web/contracts/client', () => ({
   api: {
-    sandboxIdeUrl: (id: number) => `/sandbox/${id}/?folder=/root/workspace`,
+    sandboxIdeUrl: (id: number, dir = '/root/workspace') => `/sandbox/${id}/?folder=${dir}`,
   },
 }))
 const copied = vi.hoisted(() => [] as string[])
@@ -210,11 +210,11 @@ describe('SandboxInfoButton', () => {
 
   it('keeps the browser IDE and shared controls independent of connection widgets', async () => {
     vi.spyOn(features, 'getFeatures').mockReturnValue({ ...features.getFeatures(), widgets: () => [] })
-    const active = session()
+    const active = session({ workDir: '/root/workspace/task' })
     active.sandbox = { ...active.sandbox!, externalSessions: 2 }
     const wrapper = await render({ session: active })
     await openPanel(wrapper)
-    expect(q('sandbox-info-web-ide')!.getAttribute('href')).toBe('/sandbox/12/?folder=/root/workspace')
+    expect(q('sandbox-info-web-ide')!.getAttribute('href')).toBe('/sandbox/12/?folder=/root/workspace/task')
     expect(q('sandbox-info-keep-alive')).not.toBeNull()
     expect(q('sandbox-info-ide')).toBeNull()
     expect(q('sandbox-info-connections')).toBeNull()

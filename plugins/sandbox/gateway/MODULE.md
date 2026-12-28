@@ -23,8 +23,10 @@ private writer while retaining the launch binding for routing and host key
 checks. Losing the launch or the writer closes the streams. Server verifies
 the saved paths and guest root before consuming the writer and resuming
 ordinary services. [File recovery](restore_workspace.py) locks the mounted
-root and stages each attempt separately. Only a successful extraction by
-the current attempt can publish. Retries preserve later edits.
+workspace and stages each archive directly on both target mounts. Only a
+successful extraction of both `source/` and `workspace/` by the current
+attempt can publish. A shared receipt lets retries preserve later edits.
+The two-root format requires a fresh installation.
 
 [Inventory](inventory.go) separates a missing sandbox from an unavailable pool. Read-only requests observe the current Runtime binding without creating listeners. A full inventory can retire a disconnected binding missing from that pool if the listener still matches the one observed before the request. Filtered responses, failed queries and disconnects alone cannot retire a binding.
 
@@ -68,7 +70,7 @@ Only a linked worktree with matching repository metadata and a managed receipt c
 
 Reviewed merges prepare changed paths in a private checkout. The gateway moves affected originals aside, checks for open writers and compares them to the reviewed tree before publishing files with exclusive links. If another writer has recreated a path, the original remains under `grasp-merge-*` in the worktree's Git directory. The target branch stays at its reviewed commit on failure. Conflicts use the destination marker style. Their index, merge metadata and conflict tree come from a single private Git merge.
 
-A [file stop](file_stop.go) requires a single-use Gateway ticket. Preparation supersedes older confirmations. A running guest must have a dedicated workspace mount without nested mounts. The [mount guard](workspace_mount.py) seals that mount before checking the final archive stamp. Only the matching archive key may undo the transition. A missing preparation endpoint cannot fall back to destructive Stop.
+A [file stop](file_stop.go) requires a single-use Gateway ticket. Preparation supersedes older confirmations. A running guest needs separate mounts for `/root/workspace` and `/root/source` without nested mounts. The [mount guard](workspace_mount.py) seals both before checking the final archive stamp. Only the matching archive key may undo the transition. A missing preparation endpoint cannot fall back to destructive Stop.
 
 ## In-process state
 

@@ -38,7 +38,7 @@ fi`)
 			if err := f.service.Validate(t.Context(), "alice", f.root.ID, f.sb.WorktreePreflight()); err != nil {
 				t.Fatal(err)
 			}
-			coldRestoreProjectTo(t, f, t.TempDir())
+			coldRestoreProjectTo(t, f, filepath.Join(t.TempDir(), "workspace"))
 			if err := f.service.Validate(t.Context(), "alice", f.root.ID, f.sb); err != nil {
 				t.Fatal(err)
 			}
@@ -64,11 +64,11 @@ fi`)
 // a backlink from another archive, and a different branch before writing.
 func checkMismatchedRemoval(t *testing.T, f *fixture, route, rel, originalMeta string) {
 	t.Helper()
-	meta := filepath.Join(f.workspace, "web", ".git", "worktrees", filepath.Base(originalMeta))
+	meta := filepath.Join(f.source(), "web", ".git", "worktrees", filepath.Base(originalMeta))
 	link := filepath.Join(f.workspace, rel, ".git")
 	back := filepath.Join(meta, "gitdir")
 	head := filepath.Join(meta, "HEAD")
-	root := filepath.Clean(filepath.Join(originalMeta, "../../../.."))
+	root := filepath.Clean(filepath.Join(originalMeta, "../../../../../workspace"))
 	untouched := read(t, link)
 	for _, tc := range []struct{ path, value string }{
 		{back, filepath.Join(root, ".grasp-spaces", filepath.Base(filepath.Dir(rel)), "web", ".git")},
@@ -95,13 +95,13 @@ func TestCompletedRemovalSurvivesArchiveRelocation(t *testing.T) {
 	original := filepath.Join(f.workspace, rel)
 	oldMeta := f.git(original, "rev-parse", "--absolute-git-dir")
 	originalBack := read(t, filepath.Join(oldMeta, "gitdir"))
-	coldRestoreProjectTo(t, f, t.TempDir())
+	coldRestoreProjectTo(t, f, filepath.Join(t.TempDir(), "workspace"))
 	saved := filepath.Join(f.workspace, rel)
 	link := filepath.Join(saved, ".git")
 	if err := f.service.Validate(t.Context(), "alice", f.root.ID, f.sb); err != nil {
 		t.Fatal(err)
 	}
-	meta := filepath.Join(f.workspace, "web", ".git", "worktrees", filepath.Base(oldMeta))
+	meta := filepath.Join(f.source(), "web", ".git", "worktrees", filepath.Base(oldMeta))
 	if got := read(t, link); got != "gitdir: "+meta+"\n" || read(t, filepath.Join(meta, "gitdir")) != link+"\n" {
 		t.Fatalf("retained registration outside restored root: %q", got)
 	}
@@ -112,5 +112,5 @@ func TestCompletedRemovalSurvivesArchiveRelocation(t *testing.T) {
 		t.Fatal(err)
 	}
 	f.git(saved, "ls-files", "--cached")
-	f.git(filepath.Join(f.workspace, "web"), "worktree", "remove", "--", saved)
+	f.git(filepath.Join(f.source(), "web"), "worktree", "remove", "--", saved)
 }

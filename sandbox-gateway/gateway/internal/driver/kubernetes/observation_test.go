@@ -299,6 +299,7 @@ func TestVerifyRunnerValidatesLiveResources(t *testing.T) {
 		}},
 		{"other workspace", func(r runnerResources) { r.pod.Spec.Containers[0].Env[1].Value = "/other" }},
 		{"read only", func(r runnerResources) { r.pod.Spec.Containers[0].VolumeMounts[0].ReadOnly = true }},
+		{"missing source", func(r runnerResources) { r.pod.Spec.Containers[0].VolumeMounts[1].SubPath = "cache" }},
 		{"remount", func(r runnerResources) { r.pod.Spec.Containers[0].VolumeMounts[0].SubPath = "cache" }},
 		{"other disk", func(r runnerResources) { r.pod.Spec.Volumes[0].PersistentVolumeClaim.ClaimName = "other" }},
 		{"unconfirmed capacity", func(r runnerResources) { r.pvc.Status.Capacity = nil }},

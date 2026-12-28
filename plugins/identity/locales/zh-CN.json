@@ -138,9 +138,10 @@
           "set_preview_label": "注册预览 · {detail}",
           "set_preview_port": "注册预览 · 端口 {detail}",
           "call": "调用 {detail}",
-          "workspace_create": "创建工作区 {detail}",
-          "list_handoff_targets": "查找交接会话 {detail}",
-          "agent_handoff": "交接任务 {detail}"
+          "create_session": "创建侧边会话 {detail}",
+          "list_sessions": "查看会话列表 {detail}",
+          "send_message": "发送侧边会话消息 {detail}",
+          "get_messages": "读取会话消息 {detail}"
         },
         "summaryReason": "{summary} · {reason}",
         "summaryFailed": "{summary} 失败 · {reason}"

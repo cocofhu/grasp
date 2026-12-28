@@ -473,7 +473,7 @@ func (s *stack) assertAssistantGrants(agent map[string]any) {
 	wantTools := []any{
 		"ask_question", "ask_form", "get_history", "set_preview",
 		"pin_artifact", "list_artifacts", "get_artifact",
-		"share_artifact", "register_artifact", "send_artifact", "read_reference",
+		"register_artifact", "send_artifact", "read_reference",
 	}
 	if !slices.Equal(tools, wantTools) {
 		s.t.Fatalf("unexpected Assistant grants: got %v, want %v", tools, wantTools)

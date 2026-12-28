@@ -92,6 +92,7 @@ func TestInvalidSpecLeavesExistingWorkloadUntouched(t *testing.T) {
 		{"different resources", with(func(s *driver.Spec) { s.Resources.MemoryMB++ })},
 		{"missing workspace", with(func(s *driver.Spec) { s.WorkspaceDir = "" })},
 		{"relative workspace", with(func(s *driver.Spec) { s.WorkspaceDir = "relative" })},
+		{"overlapping mounts", with(func(s *driver.Spec) { s.WorkspaceDir = "/root/source" })},
 		{"ambiguous path", with(func(s *driver.Spec) { s.WorkspaceDir = "/a/../saved" })},
 		{"conflicting workspace", with(func(s *driver.Spec) { s.WorkspaceDir = "/other" })},
 	} {

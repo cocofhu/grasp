@@ -49,10 +49,58 @@ def read_pages():
     return latest
 
 
+def side_chat():
+    def call(name, **args):
+        req = dict(jsonrpc="2.0", id=5, method="tools/call", params=dict(name=name, arguments=args))
+        print(json.dumps(req), file=client.stdin, flush=True)
+        result = json.loads(client.stdout.readline())["result"]
+        assert not result.get("isError")
+        return json.loads(result["content"][0]["text"])
+
+    sessions = call("list_sessions")
+    main = next(s["sessionId"] for s in sessions["sessions"] if s["main"])
+    if sessions["currentSessionId"] != main:
+        assert "send_message" not in names and "create_session" not in names
+        parent = call("get_messages", sessionId=main)
+        assert parent["messages"][0]["content"] == "review this file"
+        assert Path("task.txt").read_text() == "shared directory"
+        Path("review.txt").write_text("verified")
+        receipt = call("register_artifact", path="review.txt", operation_id="review-file")
+        assert receipt["versionId"]
+        answer = "review complete"
+    else:
+        Path("task.txt").write_text("shared directory")
+        child = call("create_session", agentName="author", requestId="review")
+        assert child == call("create_session", agentName="author", requestId="review")
+        target = child["sessionId"]
+        assert call("get_messages", sessionId=target)["messages"] == []
+        delivery = dict(sessionId=target, message="inspect", requestId="send")
+        receipt = call("send_message", **delivery)
+        assert receipt == call("send_message", **delivery)
+        after = ""
+        messages = []
+        deadline = time.monotonic() + 40
+        while time.monotonic() < deadline:
+            page = call("get_messages", sessionId=target, after=after, limit=1)
+            messages.extend(page["messages"])
+            after = page["nextAfter"]
+            if not (page["hasMore"] or page["busy"] or page["waiting"]):
+                break
+            time.sleep(0.15)
+        assert [m["content"] for m in messages] == ["inspect", "review complete"]
+        assert messages[0]["id"] == receipt["messageId"]
+        item, = call("list_artifacts")["items"]
+        assert item["local"] and item["name"] == "review.txt"
+        file = call("get_artifact", artifact_id=item["versionId"])
+        assert Path(file["path"]).read_text() == "verified"
+        answer = "side chat verified"
+    return dict(content=[dict(type="text", text=answer)]), answer
+
+
 def get_files():
     exchange = Path(__file__).resolve().parent.parent / "exchange"
     role, artifact = (exchange / os.environ["GRASP_CHAT_WORKER"]).read_text().split()
-    params = dict(name="get_artifact", arguments=dict(artifact_id=artifact, revision=2))
+    params = dict(name="get_artifact", arguments=dict(artifact_id=artifact + "@2"))
     def call(name, args, idx):
         rpc = dict(jsonrpc="2.0", id=idx, method="tools/call", params=dict(name=name, arguments=args))
         print(json.dumps(rpc), file=client.stdin, flush=True)
@@ -156,7 +204,9 @@ for idx, method in enumerate(("initialize", "tools/list"), 1):
     response = json.loads(client.stdout.readline())
     assert response["id"] == idx
 names = [tool["name"] for tool in response["result"]["tools"]]
-if "get_artifact" in names:
+if "list_sessions" in names:
+    tool = "list_sessions"
+elif "get_artifact" in names:
     assert sorted(names) == ["get_artifact", "list_artifacts", "read_reference"]
     tool = "get_artifact"
 else:
@@ -178,7 +228,9 @@ for line in sys.stdin:
         send(method="turn/started", params=dict(threadId=thread, turn=turn))
         item = dict(type="mcpToolCall", id="tool", server="grasp-tool", tool=tool, arguments={})
         send(method="item/started", params=dict(**ref, item=dict(**item, status="inProgress")))
-        if tool == "get_history":
+        if tool == "list_sessions":
+            result, answer = side_chat()
+        elif tool == "get_history":
             result = read_pages()
             answer = "history verified"
         elif tool == "send_artifact":

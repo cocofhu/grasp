@@ -2,9 +2,11 @@ import { computed, ref, watch } from 'vue'
 import { useAuth } from '@/plugins/api/composables/useAuth'
 import { api } from '@plugins/conversation/web/contracts/client'
 import type { SandboxView, Conversation } from '@/plugins/api/transport/apiTypes'
+import { workspaceChats } from './sideChatTree'
 
 const sessions = ref<Conversation[]>([])
 const avatarTarget = ref<Conversation | null>(null)
+const deleteTarget = ref<{ session: Conversation; side: boolean } | null>(null)
 const maxSandboxes = ref(15)
 const usedSandboxes = ref(0)
 const loaded = ref(false)
@@ -20,6 +22,7 @@ watch(() => user.value?.username, () => {
   flightEdits = null
   sessions.value = []
   avatarTarget.value = null
+  deleteTarget.value = null
   error.value = ''
   loaded.value = loading.value = false
   usedSandboxes.value = 0
@@ -43,6 +46,11 @@ export function isConversationComputing(s: Pick<Conversation, 'status' | 'sandbo
 function isConversationEnded(s: Pick<Conversation, 'status'>): boolean {
   return s.status === 'closed' || s.status === 'error'
 }
+
+// Keep a closed main chat reachable while its shared siblings are active.
+const mainChats = computed(() => workspaceChats(sessions.value)
+  .filter(({ main, sides }) => isConversationActive(main) || sides.some(isConversationActive))
+  .map(({ main }) => main))
 
 /** Shared session data for the project tree, sidebar search and session details. */
 export function useConversations() {
@@ -119,14 +127,19 @@ export function useConversations() {
     }
   }
 
-  function remove(id: string) {
-    sessions.value = sessions.value.filter((x) => x.id !== id)
-    flightEdits?.set(id, null)
+  function requestDelete(session: Conversation, side = false) {
+    deleteTarget.value = { session, side }
+  }
+
+  function remove(ids: string | string[]) {
+    const removed = new Set(typeof ids === 'string' ? [ids] : ids)
+    sessions.value = sessions.value.filter(row => !removed.has(row.id))
+    for (const id of removed) flightEdits?.set(id, null)
   }
 
   const active = computed(() => sessions.value.filter(isConversationActive))
   const computing = computed(() => sessions.value.filter(isConversationComputing))
   const ended = computed(() => sessions.value.filter(isConversationEnded))
 
-  return { sessions, avatarTarget, updatePresentation, active, computing, ended, maxSandboxes, usedSandboxes, loaded, loading, error, refresh, upsert, updateSandbox, remove }
+  return { sessions, mainChats, avatarTarget, deleteTarget, requestDelete, updatePresentation, active, computing, ended, maxSandboxes, usedSandboxes, loaded, loading, error, refresh, upsert, updateSandbox, remove }
 }

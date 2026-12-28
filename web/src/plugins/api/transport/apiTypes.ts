@@ -437,6 +437,7 @@ export interface RepoChoice {
 }
 
 export interface ConversationCreateBody {
+  parentSessionId?: string
   workspaceMode?: 'inherit' | 'isolated'
   agentName: string
   projectId: string

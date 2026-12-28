@@ -190,7 +190,7 @@ func (a *PlatformAccess) CheckHandoff(ctx context.Context, origin PlatformTarget
 			return ErrPlatformAccess
 		}
 		caps := &grantsapi.AgentCapabilities{Tools: grant.Tools}
-		if !caps.HasTool(grantsapi.ToolAgentHandoff) || files && !caps.HasTool(grantsapi.ToolShareArtifact) {
+		if !caps.HasTool(grantsapi.ToolSendMessage) || files {
 			return ErrPlatformAccess
 		}
 		return nil

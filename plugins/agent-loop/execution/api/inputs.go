@@ -9,6 +9,7 @@ import (
 
 // CreateInput reserves an empty conversation. Sending is a separate action.
 type CreateInput struct {
+	ParentSessionID        string                     `json:"parentSessionId,omitempty"`
 	WorkspaceMode          workspaceapi.WorkspaceMode `json:"workspaceMode,omitempty"`
 	ProjectID              string                     `json:"projectId"`
 	SpaceID                string                     `json:"spaceId"`

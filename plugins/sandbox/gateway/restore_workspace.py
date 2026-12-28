@@ -13,21 +13,36 @@ import tempfile
 # holds the same lock as prepare and publish, including while tar is running.
 UNPACK = """
 import fcntl, os, subprocess, sys
-os.chdir(os.path.dirname(__file__))
-lock = os.open("..", os.O_DIRECTORY)
+from pathlib import Path
+stage = Path(__file__).parent
+source = stage.parents[1] / "source" / stage.name
+lock = os.open(stage.parent, os.O_DIRECTORY | os.O_NOFOLLOW)
 fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-os.unlink("unpack.py")
-os.mkdir("partial")
-subprocess.run(["tar", "-C", "partial", *sys.argv[1:]], check=True, pass_fds=(lock,))
-os.rename("partial", "ready")
+os.unlink(__file__)
+# GNU tar applies each -C to the following member. Extract once, directly
+# into a private directory on each destination mount, even for large repos.
+args = ["tar", *sys.argv[1:]]
+for path, label in ((stage, "workspace"), (source, "source")):
+    if path.is_symlink():
+        raise SystemExit("unsafe restore path")
+    (path / "partial").mkdir()
+    args.extend(["-C", path / "partial", label])
+subprocess.run(args, check=True, pass_fds=(lock,))
+for path, label in ((source, "source"), (stage, "workspace")):
+    (path / "partial" / label).rename(path / "ready")
+    (path / "partial").rmdir()
 """
 
 _, phase, root_arg, key, attempt, expected = sys.argv
 root = Path(root_arg)
 if root == Path("/") or root.resolve() != root or not re.fullmatch("[0-9a-f]{64}", key):
     raise SystemExit("unsafe workspace directory")
+roots = (root.with_name("source"), root)
+if roots[0] == root or roots[0].resolve() != roots[0]:
+    raise SystemExit("unsafe source directory")
 if phase == "mkdir":
-    root.mkdir(exist_ok=True, parents=True)
+    for dest in roots:
+        dest.mkdir(exist_ok=True, parents=True, mode=0o700)
 # Lock the stable mount inode, since each receipt update replaces its inode.
 root_fd = os.open(root, os.O_DIRECTORY | os.O_NOFOLLOW)
 try:
@@ -41,10 +56,10 @@ if receipt.is_symlink():
 state, _, active = (receipt.read_text() if receipt.exists() else "").partition(" ")
 
 
-def stage_for(owner):
+def stage_for(dest, owner):
     if not re.fullmatch("[A-Z2-7]{26,64}", owner):
         raise SystemExit("invalid restore attempt")
-    stage = root / (".grasp-restore-" + key + "-" + owner)
+    stage = dest / (".grasp-restore-" + key + "-" + owner)
     if stage.is_symlink():
         raise SystemExit("unsafe restore path")
     return stage
@@ -63,20 +78,22 @@ def record(value):
 
 
 def discard():
-    old = stage_for(active)
-    if old.exists():
-        shutil.rmtree(old)
+    for dest in roots:
+        old = stage_for(dest, active)
+        if old.exists():
+            shutil.rmtree(old)
 
 
 def prepare():
     if state == "extracting":
         discard()
-    if any(root.iterdir()):
+    if any(any(dest.iterdir()) for dest in roots):
         raise SystemExit("refusing to restore over a nonempty workspace")
-    stage = stage_for(attempt)
+    stages = [stage_for(dest, attempt) for dest in roots]
     record("extracting " + attempt)
-    stage.mkdir(mode=0o700)
-    (stage / "unpack.py").write_text(UNPACK)
+    for stage in stages:
+        stage.mkdir(mode=0o700)
+    (stage_for(root, attempt) / "unpack.py").write_text(UNPACK)
 
 
 def move(source, dest, name):
@@ -89,35 +106,41 @@ def move(source, dest, name):
 
 
 def publish():
-    stage = stage_for(active)
-    ready = stage / "ready"
-    if ready.is_symlink() or not ready.is_dir():
-        raise SystemExit("incomplete workspace archive")
-    if state == "extracting":
-        if any(p != stage for p in root.iterdir()):
+    # Check both mounts before publishing either. A single receipt covers
+    # both, so an interrupted publish resumes only the remaining moves.
+    pending = []
+    for dest in roots:
+        stage = stage_for(dest, active)
+        ready = stage / "ready"
+        if ready.is_symlink() or not ready.is_dir():
+            raise SystemExit("incomplete workspace archive")
+        if state == "extracting" and any(p != stage for p in dest.iterdir()):
             raise SystemExit("refusing to restore over a nonempty workspace")
+        flags = os.O_DIRECTORY | os.O_NOFOLLOW
+        pending.append((os.open(ready, flags), os.open(dest, flags), ready))
+    if state == "extracting":
         record("publishing " + active)
-    source = os.open(ready, os.O_DIRECTORY | os.O_NOFOLLOW)
     moved = []
     try:
-        for name in os.listdir(source):
-            before = (ready / name).lstat()
-            move(source, root_fd, name)
-            moved.append((name, before))
+        for src, dst, ready in pending:
+            for name in os.listdir(src):
+                before = os.stat(name, dir_fd=src, follow_symlinks=False)
+                move(src, dst, name)
+                moved.append((src, dst, name, before))
         record("installed")
     except OSError:
-        # Undo just this invocation. A replaced or edited entry belongs to
-        # the user. Leave an interrupted publication resumable in that case.
-        for name, before in reversed(moved):
-            after = (root / name).lstat()
+        # Undo just this invocation. Never overwrite concurrent edits.
+        for src, dst, name, before in reversed(moved):
+            after = os.stat(name, dir_fd=dst, follow_symlinks=False)
             if not os.path.samestat(before, after) or before.st_mtime_ns != after.st_mtime_ns:
                 raise
-            move(root_fd, source, name)
+            move(dst, src, name)
         if state == "extracting":
             record("extracting " + active)
         raise
-    ready.rmdir()
-    stage.rmdir()
+    for _, _, ready in pending:
+        ready.rmdir()
+        ready.parent.rmdir()
     print("installed")
 
 

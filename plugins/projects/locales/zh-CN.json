@@ -50,7 +50,7 @@
         "defaultBranchPlaceholder": "留空使用远端默认分支",
         "repoDir": "目录名",
         "repoDirPlaceholder": "默认取仓库名",
-        "repoDirHint": "仓库会克隆到沙箱的 /root/workspace/{dir}",
+        "repoDirHint": "仓库会克隆到沙箱的 /root/source/{dir}",
         "save": "保存",
         "sectionAccess": "访问与提交",
         "commitName": "提交用户名",
@@ -185,9 +185,6 @@
     "prompt": "告诉助手你想做什么…",
     "draft": "草稿",
     "rename": "重命名会话",
-    "started": "「{agent}」已开始新对话",
-    "openTarget": "查看对话",
-    "handoffChat": "交接会话",
     "mergeChecking": "检查中…",
     "mergeReady": "可合并",
     "mergeSparse": "目标仓库启用了稀疏检出",
@@ -286,33 +283,6 @@
       "hint": "PNG、JPG 或 WebP，最大 5 MB。",
       "local": "本地图片",
       "apply": "应用"
-    },
-    "isolation": {
-      "badge": "独立",
-      "heading": "独立工作区",
-      "chats": "会话",
-      "count": "{n} 个",
-      "shared": "{n} 个会话共享文件"
-    },
-    "workspaceMode": {
-      "inherit": {
-        "short": "共享",
-        "title": "共享工作区",
-        "help": "直接编辑任务的共享文件。"
-      },
-      "isolated": {
-        "short": "独立",
-        "title": "独立工作区",
-        "help": "在单独的副本中编辑，互不影响。"
-      }
-    }
-  },
-  "agentCapabilities": {
-    "tools": {
-      "workspace_create": {
-        "label": "创建工作区",
-        "desc": "准备仓库和分支，不创建会话或发送消息。"
-      }
     }
   }
 }

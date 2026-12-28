@@ -25,4 +25,4 @@ Admins can configure per-million-token pricing under Model pricing for input, ou
 
 ## Audit log {#audit}
 
-Settings → Audit lets you review operations by time, action and caller and export the records. To investigate a handoff, check calls to `workspace_create` and `agent_handoff`. Follow the link in the source chat to see progress and results in the receiving chat.
+Filter and export audit records by time, action and caller in Settings → Audit. Check `create_session` and `send_message` separately, then inspect the receiving chat’s execution status.

@@ -13,6 +13,7 @@ import (
 	"gorm.io/gorm/clause"
 
 	artifactschema "github.com/cocofhu/grasp/plugins/artifact/schema"
+	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/attachments"
 	"github.com/cocofhu/grasp/plugins/storage/database"
 	"github.com/cocofhu/grasp/plugins/storage/filestore"
@@ -22,6 +23,7 @@ import (
 
 // ArtifactService persists session products and their revisions.
 type ArtifactService struct {
+	groups       conversationapi.ArtifactPins
 	db           database.Handle
 	maxFileBytes int64
 	lockSession  func(context.Context, string) error
@@ -29,11 +31,11 @@ type ArtifactService struct {
 }
 
 // NewArtifactService binds both catalog reads and namespace writes to the session owner.
-func NewArtifactService(db *gorm.DB, maxBytes int64, lock func(context.Context, string) error, sessions func(context.Context, string) clause.Expression) *ArtifactService {
+func NewArtifactService(db *gorm.DB, maxBytes int64, lock func(context.Context, string) error, sessions func(context.Context, string) clause.Expression, groups conversationapi.ArtifactPins) *ArtifactService {
 	if maxBytes <= 0 {
 		maxBytes = MaxArtifactFileBytes
 	}
-	return &ArtifactService{db: database.NewHandle(db), maxFileBytes: maxBytes, lockSession: lock, sessions: sessions}
+	return &ArtifactService{groups: groups, db: database.NewHandle(db), maxFileBytes: maxBytes, lockSession: lock, sessions: sessions}
 }
 
 // Save persists (or replaces) an artifact within a session namespace.

@@ -3,11 +3,11 @@ import { formatToolDuration, graspToolName, toolMeta } from './toolLabels'
 
 describe('graspToolName', () => {
   it('strips agent prefixes but not partial words', () => {
-    expect(graspToolName('workspace_create')).toBe('workspace_create')
-    expect(graspToolName('mcp__grasp__workspace_create')).toBe('workspace_create')
+    expect(graspToolName('create_session')).toBe('create_session')
+    expect(graspToolName('mcp__grasp__create_session')).toBe('create_session')
     expect(graspToolName('grasp-tool.register_artifact')).toBe('register_artifact')
-    expect(graspToolName('grasp: agent_handoff')).toBe('agent_handoff')
-    expect(graspToolName('recreateworkspace_create')).toBe('')
+    expect(graspToolName('grasp: send_message')).toBe('send_message')
+    expect(graspToolName('recreatecreate_session')).toBe('')
     expect(graspToolName('Shell')).toBe('')
   })
 
@@ -19,7 +19,7 @@ describe('graspToolName', () => {
 
 describe('toolMeta', () => {
   it('maps registered tools and links artifacts by name', () => {
-    expect(toolMeta({ title: 'workspace_create' })).toEqual({ labelKey: 'grasp.workspace_create', kind: 'mcp' })
+    expect(toolMeta({ title: 'create_session' })).toEqual({ labelKey: 'grasp.create_session', kind: 'mcp' })
     expect(toolMeta({ title: 'register_artifact', summary: 'a.md' }).artifact).toBe('a.md')
     expect(toolMeta({ title: 'register_artifact' }).artifact).toBeUndefined()
     expect(toolMeta({ title: 'pin_artifact', summary: 'demo.html' })).toEqual({ labelKey: 'grasp.pin_artifact', kind: 'artifact' })

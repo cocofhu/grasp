@@ -1,7 +1,5 @@
 <script setup lang="ts">
 import SpaceNameEditor from './SpaceNameEditor.vue'
-import WorkspaceTag from '../../contracts/WorkspaceTag.vue'
-import { isIsolated } from '../../contracts/workspaceChoice'
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
@@ -32,7 +30,7 @@ const name = computed(() => space.name)
 const expanded = computed(() => !collapsed.value.has(space.id))
 const rows = computed(() =>
   orderWithPins(
-    store.active.value.filter((s) => s.projectId === project.id && s.taskId === space.taskId),
+    store.mainChats.value.filter((s) => s.projectId === project.id && s.taskId === space.taskId),
     (row) => 'conversation:' + row.id,
     pins.value,
   ),
@@ -208,7 +206,6 @@ function manage(kind: 'inspect' | 'delete') {
             <Icon v-if="isPinned('conversation:' + row.id)" name="pin" :size="12" />
             <span v-if="drafts.has(row.id)" class="shrink-0 text-[11px] text-accent-2">{{ t('projects.draft') }}</span>
           </RouterLink>
-          <WorkspaceTag v-if="isIsolated(row)" :row="row" location="tree" />
           <OptionsMenu
             :test-id="'chat-actions-' + row.id"
             :label="t('projects.more') + ' · ' + row.title"
@@ -235,6 +232,15 @@ function manage(kind: 'inspect' | 'delete') {
               <Icon name="pin" :size="15" />{{
                 t(isPinned('conversation:' + row.id) ? 'nav.pendingUnpin' : 'nav.pendingPin')
               }}
+            </button>
+            <button
+              type="button"
+              data-picker-opt
+              :data-testid="'chat-delete-' + row.id"
+              class="chat-delete"
+              @click="close(false); store.requestDelete(row)"
+            >
+              <Icon name="trash" :size="15" />{{ t('pages.conversation.delete.title') }}
             </button>
           </OptionsMenu>
         </template>
@@ -370,6 +376,12 @@ function manage(kind: 'inspect' | 'delete') {
 }
 .chat-row.selected {
   color: rgb(var(--c-txt));
+}
+button.chat-delete[data-picker-opt] {
+  color: rgb(var(--c-err));
+}
+button.chat-delete[data-picker-opt]:is(:hover, :focus-visible) {
+  background: rgb(var(--c-err) / 0.09);
 }
 .chat-title {
   flex: 1;

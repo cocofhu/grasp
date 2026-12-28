@@ -32,7 +32,7 @@ func (h Config) sessionVersion(c *gin.Context) (attachments.FileRef, bool) {
 	return attachments.FileRef{ID: c.Param("artifactId"), Revision: rev}, true
 }
 
-// Only the owning conversation may enumerate history. Incoming cards already
+// Only the owning chat group may enumerate history. Incoming cards already
 // carry their exact readable revisions and cannot discover any siblings.
 func (h Config) sessionVersions(c *gin.Context) {
 	id := c.Param("id")
@@ -40,12 +40,12 @@ func (h Config) sessionVersions(c *gin.Context) {
 		return
 	}
 	file := c.Param("artifactId")
-	owner, ok, err := h.Artifacts.ArtifactSession(c.Request.Context(), file)
+	ok, err := h.Artifacts.LocalArtifact(c.Request.Context(), id, file)
 	if err != nil {
 		h.lookupFailed(c, err)
 		return
 	}
-	if !ok || owner != id {
+	if !ok {
 		h.WriteError(c, errArtifactRecordNotFound)
 		return
 	}

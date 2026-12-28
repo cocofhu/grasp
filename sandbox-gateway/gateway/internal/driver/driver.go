@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"path"
 	"time"
 
 	"github.com/cocofhu/grasp/link"
@@ -13,6 +14,9 @@ import (
 // log retrieval. Handlers map it to HTTP 501. Docker and kubernetes implement Logs;
 // other/future drivers may still return this error.
 var ErrLogsUnsupported = errors.New("sandbox logs not supported by this driver")
+
+// SourceDir is the persistent clone directory next to the task workspace.
+func SourceDir(workspace string) string { return path.Join(path.Dir(workspace), "source") }
 
 const PausePendingCode = "pause_pending"
 

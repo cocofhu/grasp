@@ -17,7 +17,7 @@ This page walks through Grasp by code module. For the overall split and connecti
 
 Cross-module transactions belong in app-layer units of work registered in `architecture.json`. Module stores use `database.Handle` to access the caller's transaction. The guard identifies participating modules from table types passed to GORM methods, table struct literals, GORM `Table` names, and calls that pass the transaction or a `database.WithTx` context to another module. Reading fields from a caller-supplied record does not add a participant. The check has two blind spots. It does not expand helpers in the same module or parse table names in `Exec` or `Raw` SQL.
 
-The root `architecture.json` defines global policy. Each plugin's `architecture.json` defines its module directories, allowed dependencies and route prefixes. Packages inherit the nearest module's `dir`. A `packages` override applies to one exact package. The schema provider that registers a model determines table ownership. `serverschema.Tables` collects them at startup. The architecture checks verify the declaring package and reject gateway imports, including indirect paths, from every domain package and from queue operations, model selection, references and handoff. The session and sandbox adapters supply the runtime operations these packages need.
+The root `architecture.json` defines global policy. Each plugin's `architecture.json` defines its module directories, allowed dependencies and route prefixes. Packages inherit the nearest module's `dir`. A `packages` override applies to one exact package. The schema provider that registers a model determines table ownership. `serverschema.Tables` collects them at startup. The architecture checks verify the declaring package and reject gateway imports, including indirect paths, from every domain package and from queue operations, model selection, references and the `handoff` package. The session and sandbox adapters supply the runtime operations these packages need.
 
 ### HTTP contracts {#http-contract}
 
@@ -65,9 +65,9 @@ The tables below use paths relative to `plugins/`. A plugin can contain several 
 
 | Directory | Responsibility |
 | --- | --- |
-| `agent-loop/execution/session` | Create and recover sessions and manage running chat processes |
+| `agent-loop/execution/session` | Create and recover sessions, manage chat processes, authorize side chat operations and queue messages |
 | `agent-loop/execution/selection` | Validate the next model, reasoning effort and service tier |
-| `agent-loop/execution/references`, `agent-loop/execution/handoff` | Pin authorized references for a turn, check grants and commit a target session and its first task atomically |
+| `agent-loop/execution/references` | Pin authorized references for a turn |
 | `agent-loop/chatcmd`, `agent-loop/history` | Process chat commands and query conversation history |
 | `conversation/queue` | Track pending turns, a single worker, cancellation and receipts, and restore client state after reconnection |
 | `redis` | Provide optional cross-node notifications. The queue reads the authoritative state from the database |

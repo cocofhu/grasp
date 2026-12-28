@@ -251,6 +251,7 @@ func (m *memStore) DescribeFile(_ context.Context, ref attachments.FileRef) (att
 func (*memStore) OpenFile(context.Context, attachments.FileRef) (attachments.File, error) {
 	return attachments.File{}, attachments.ErrNotFound
 }
+func (*memStore) LocalArtifact(context.Context, string, string) (bool, error) { return false, nil }
 func (*memStore) ArtifactSession(context.Context, string) (string, bool, error) {
 	return "", false, nil
 }

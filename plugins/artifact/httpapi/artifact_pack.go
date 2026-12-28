@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"os"
 	"path"
+	"slices"
 	"strings"
 
 	"github.com/gin-gonic/gin"
@@ -44,7 +45,8 @@ func (h Config) PackSessionArtifacts(c *gin.Context) {
 		return
 	}
 	defer func() { _ = archive.Close(); _ = os.Remove(archive.Name()) }()
-	arts, err := h.Artifacts.BySession(c.Request.Context(), sessionID)
+	arts, err := h.Artifacts.ReadableArtifacts(c.Request.Context(), sessionID)
+	arts = slices.DeleteFunc(arts, func(a attachments.Artifact) bool { return !a.Local })
 	if err == nil {
 		err = h.writeArtifactsZIP(c, archive, dirName, arts)
 	}

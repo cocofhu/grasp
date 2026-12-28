@@ -11,11 +11,15 @@ keywords: [Conversation, chat, terminal, IDE, preview, switch model, restore, at
 
 Select a project at the bottom of the sidebar and choose **New request**. Sending the first message creates a task and its default workspace. Repositories are optional. Draft text, attachments and references stay with each conversation.
 
-## Select a model or hand off a task {#switch-model}
+## Select a model and collaborate in a side chat {#switch-model}
 
-Select a task name to start a chat in that task. Use the arrow to expand or collapse its chats. Each chat can use a different model. Chats share the task’s default workspace unless you choose [Isolated workspace](/en/guide/workspaces/) before sending the first message.
+Expand a task with the arrow to see its main chats. The first chat uses the task’s default [workspace](/en/guide/workspaces/). Sending another first message from the task page creates a separate copy.
 
-An authorized agent can use [`agent_handoff`](/en/help/grasp-tool/#handoff) to queue a task in another eligible chat or start a new chat by agent name. The sender can explicitly share selected artifact versions. History and attachments stay in the original chat. Choose **Open conversation** in the notification or select the recipient’s chat from **Sandbox info** in the original chat. There you can follow progress, stop the task or continue the conversation. Closing the original chat leaves the recipient running.
+To work on the same files, click the chat icon at the top right of a main chat. Choose a chat in the card or select **New chat**, choose an agent and a model, and send the first message. The main toolbar provides sandbox information, resources and artifacts for both chats.
+
+Drag the divider on wide screens. On a phone, use the back arrow to return to the main chat. Switching tabs or hiding the panel keeps drafts and running tasks intact.
+
+A main chat with [side chat tools](/en/help/grasp-tool/#handoff) can create an empty chat, send a message and poll for results. Side chats can read published text from their parent.
 
 After a disconnect the client checks the receipt by conversation and request ID. An accepted request executes once. When its status is unknown, keep the draft until delivery can be verified.
 
@@ -51,9 +55,14 @@ Send these commands on their own line in the composer:
 
 Send `/new` and `/compact` by themselves without attachments, references, or annotations. They apply at the start of the next turn and stay marked pending until that turn succeeds. External guest preview chats cannot reset context. Unknown skill names return an error; manage skills in [Agent Studio](/en/help/agent-studio/#files).
 
-## Close or restart a chat {#lifecycle}
+## Close, restart or delete a chat {#lifecycle}
 
-Open **Sandbox info** in the upper right to view the workspace or close the chat. Once the chat is closed, you can restart or delete it.
+Open **Sandbox info** in the upper right to view the workspace, close the chat or delete it. You can restart a closed chat.
+
+- To delete a main chat, find the chat under its task in the sidebar. Open **⋯** on the chat row and select **Delete session**. The **Delete workspace** action on the task row affects workspace files.
+- To delete a single side chat, open the chat picker in the upper right and select the trash icon beside its title. The main chat and other side chats stay intact. The **×** on a tab only hides that chat.
+
+**Deleting a main chat permanently deletes all of its side chats and their messages.** Grasp cancels running and queued tasks in all affected chats before removing their histories together. Workspace files and chats in other workspaces stay in place. If a worker is still stopping, the histories remain available. Retry after it stops.
 
 Closing affects only this conversation. Other chats, worktrees and branches stay in place. Keep-alive and wake apply to the shared project sandbox. Only E2B reclaims idle environments. With keep-alive off, it waits until the entire project reaches the idle timeout. Recovery verifies repositories and worktree links. If an identity or path differs, preserve the files and investigate the error.
 

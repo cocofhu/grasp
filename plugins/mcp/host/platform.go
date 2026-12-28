@@ -44,7 +44,7 @@ func (h *Host) access(ctx context.Context, id, token string, tools bool) (permis
 		}
 		// Project discovery requires a verified turn, even if a local
 		// namespace happens to have the same ID and grant name.
-		caps := h.ActiveCaps(id).WithoutHandoffTargets()
+		caps := h.ActiveCaps(id).SessionTools(false, false)
 		return permission{ctx: ctx, caps: caps, restricted: scope.restricted}, ""
 	}
 	h.mu.RLock()
@@ -89,8 +89,8 @@ func runnerCapabilities(caps *grantsapi.AgentCapabilities) *grantsapi.AgentCapab
 	out := &grantsapi.AgentCapabilities{}
 	for _, name := range caps.Tools {
 		switch name {
-		case grantsapi.ToolAgentHandoff, grantsapi.ToolListHandoffTargets, string(toolNameGetHistory), string(toolNameReadReference),
-			grantsapi.ToolPinArtifact, grantsapi.ToolShareArtifact, string(toolNameListArtifacts), string(toolNameGetArtifact),
+		case grantsapi.ToolCreateSession, grantsapi.ToolListSessions, grantsapi.ToolSendMessage, grantsapi.ToolGetMessages, string(toolNameGetHistory), string(toolNameReadReference),
+			grantsapi.ToolPinArtifact, string(toolNameListArtifacts), string(toolNameGetArtifact),
 			string(toolNameRegisterArtifact), string(toolNameSendArtifact):
 			out.Tools = append(out.Tools, name)
 		}

@@ -49,6 +49,20 @@ describe('useConversations refresh vs local edits', () => {
     expect(store.sessions.value.map((s) => [s.id, s.title])).toEqual([['c', '会话 c'], ['b', '改名']])
   })
 
+  it('removes a chat group in one update and ignores a delayed list that still contains the sides', async () => {
+    const store = useConversations()
+    const rows = [session('main'), session('side'), session('other')]
+    store.sessions.value = rows
+    const pending = deferred()
+    listConversations.mockReturnValueOnce(pending.promise)
+    const refreshing = store.refresh()
+    store.remove(['main', 'side'])
+    expect(store.sessions.value.map(row => row.id)).toEqual(['other'])
+    pending.resolve({ sessions: rows, maxSandboxes: 5 })
+    await refreshing
+    expect(store.sessions.value.map(row => row.id)).toEqual(['other'])
+  })
+
   it('shares sandbox changes across its live chats without exposing administrative fields', async () => {
     const store = useConversations()
     const sandbox = { id: 7, name: 'shared', status: 'stopped', keepAlive: false, connected: false, hasCodeServer: true, paused: true }

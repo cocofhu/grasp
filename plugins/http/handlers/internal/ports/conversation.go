@@ -24,7 +24,7 @@ type Conversation interface {
 type Conversations interface {
 	ActiveRepositorySessionCount(ctx context.Context, id string) (int, error)
 	Create(ctx context.Context, user string, in conversationopsapi.CreateInput) (*session.ConversationView, error)
-	Delete(ctx context.Context, id string, user string) error
+	DeleteChats(ctx context.Context, id string, user string) ([]string, error)
 	Get(ctx context.Context, id string, user string) (*session.ConversationView, error)
 	List(ctx context.Context, user string, status string) ([]session.ConversationView, error)
 	PatchSession(ctx context.Context, id, user string, patch conversationapi.SessionPatch) (conversationapi.SessionRecord, error)

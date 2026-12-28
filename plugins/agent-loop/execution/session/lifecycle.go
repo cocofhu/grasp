@@ -25,21 +25,27 @@ func (s *Service) Close(ctx context.Context, id, user string) (*ConversationView
 	if err != nil {
 		return nil, err
 	}
+	if err := s.closeSession(ctx, row); err != nil {
+		return nil, err
+	}
+	return s.Get(ctx, id, user)
+}
+
+// Use the caller's versioned snapshot so a delayed group deletion cannot
+// stop a worker restarted after the user requested removal.
+func (s *Service) closeSession(ctx context.Context, row *conversationapi.Session) error {
 	if row.Status == sessionstate.Closed {
-		return s.Get(ctx, id, user)
+		return nil
 	}
 	if row.Status != sessionstate.Closing {
 		next := *row
 		next.Status = sessionstate.Closing
 		if err := s.changeChat(ctx, row, &next); err != nil {
-			return nil, err
+			return err
 		}
 		row = &next
 	}
-	if err := s.finishClose(ctx, row); err != nil {
-		return nil, err
-	}
-	return s.Get(ctx, id, user)
+	return s.finishClose(ctx, row)
 }
 
 // changeChat treats a lost comparison as a conflict, never as a successful

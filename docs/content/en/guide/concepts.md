@@ -17,7 +17,7 @@ Each **project** belongs to an account. New accounts start with an empty project
 
 A **repository** stores the Git URL, default branch, commit identity and a reference to any access credential. A project can use several repositories. You can also chat without selecting one.
 
-A **task** starts with the first message in **New request**. The sidebar groups chats by task. Each task has a default **workspace**, the directory where its agents start. New chats share that directory by default. Choose **Isolated workspace** for a copy of the current files. Chats using a copy stay under the same task.
+A **task** starts with the first message in **New request**. Its first chat uses the default **workspace**, the directory where its agent starts. The task page makes a copy for each additional main chat. To work in an existing directory, open a side chat from its main chat.
 
 ## Conversations and sandboxes {#sandboxes}
 
@@ -55,4 +55,4 @@ Each message accepts up to 5 references. Each one appears as a chip right where 
 
 ## Artifacts and built-in tools {#artifacts}
 
-Artifacts, previews and history are authorized per conversation. Choose a reference or attachment explicitly to share a file. A handoff never sends them automatically. See [Built-in tools](/en/help/grasp-tool/).
+Main and side chats share files and artifacts. History and tool grants belong to each chat. Use the web interface to share a fixed version across workspaces.

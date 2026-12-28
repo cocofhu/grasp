@@ -15,7 +15,6 @@ type Inputs struct {
 }
 
 type actions struct {
-	ShareArtifact    toolapi.Handler
 	PinArtifact      toolapi.Handler
 	ListArtifacts    toolapi.Handler
 	GetArtifact      toolapi.Handler
@@ -26,7 +25,6 @@ type actions struct {
 func Bind(a Inputs) []toolapi.Tool {
 	tools := declarations(actions{
 		PinArtifact:      a.pinArtifact,
-		ShareArtifact:    a.shareArtifact,
 		ListArtifacts:    a.listArtifacts,
 		GetArtifact:      a.getArtifact,
 		RegisterArtifact: a.registerArtifact,
@@ -55,7 +53,6 @@ func declarations(actions actions) []toolapi.Tool {
 		{Name: "pin_artifact", Group: toolapi.Base, Call: actions.PinArtifact, Metadata: declarePinArtifact},
 		{Name: "list_artifacts", Group: toolapi.Base, Call: actions.ListArtifacts, Metadata: declareListArtifacts},
 		{Name: "get_artifact", OmitBody: "artifact", Group: toolapi.Base, Call: actions.GetArtifact, Metadata: declareGetArtifact},
-		{Name: "share_artifact", Group: toolapi.Base, Call: actions.ShareArtifact, Metadata: declareShareArtifact},
 		{Name: "register_artifact", Group: toolapi.Files, Call: actions.RegisterArtifact, Metadata: declareRegisterArtifact},
 		{Name: "send_artifact", Group: toolapi.Files, Call: actions.SendArtifact, Metadata: declareSendArtifact},
 	}
@@ -90,21 +87,11 @@ func declareGetArtifact(l i18n.Tag) map[string]any {
 				"ref":              toolapi.StringProperty(d(artifactmsg.ToolSpecGetArtifactRef)),
 			},
 			"oneOf": []map[string]any{
-				{"required": []string{artifactIDProperty, revisionProperty}, "maxProperties": 2},
+				{"required": []string{artifactIDProperty}, "maxProperties": 2, "not": map[string]any{"required": []string{"ref"}}},
 				{"required": []string{"ref"}, "maxProperties": 1},
 			},
 		},
 	}
-}
-
-func declareShareArtifact(l i18n.Tag) map[string]any {
-	d := func(k i18n.Key) string { return i18n.Text(l, k, nil) }
-	return description(d(artifactmsg.ToolSpecShareArtifact), map[string]any{
-		artifactIDProperty: toolapi.StringProperty(d(artifactmsg.ToolSpecArtifactID)),
-		revisionProperty:   map[string]any{"type": "integer", "minimum": 1},
-		targetProperty:     toolapi.StringProperty(d(artifactmsg.ToolSpecShareTarget)),
-		revokeProperty:     map[string]any{"type": "boolean", "description": d(artifactmsg.ToolSpecShareRevoke)},
-	}, artifactIDProperty, revisionProperty, targetProperty)
 }
 
 func declareRegisterArtifact(l i18n.Tag) map[string]any {
@@ -130,7 +117,7 @@ func declareSendArtifact(l i18n.Tag) map[string]any {
 		{"required": []string{pathProperty}, "not": map[string]any{"anyOf": []map[string]any{
 			{"required": []string{artifactIDProperty}}, {"required": []string{revisionProperty}},
 		}}},
-		{"required": []string{artifactIDProperty, revisionProperty}, "not": map[string]any{"anyOf": []map[string]any{
+		{"required": []string{artifactIDProperty}, "not": map[string]any{"anyOf": []map[string]any{
 			{"required": []string{pathProperty}}, {"required": []string{nameProperty}},
 		}}},
 	}

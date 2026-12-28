@@ -86,7 +86,7 @@ def check_legacy(server, config, gateway, image, postgres, work):
     require_rejection(["docker", "run", "--rm", "--network", "none", "--pull", "never",
                        "-e", "GRASP_RUNTIME_SERVERS=" + old, "-e", "GRASP_RUNNER_SERVERS=" + old,
                        "--entrypoint", "sh", image, "-ec",
-                       'test -z "$(ls -A /opt/grasp-runtime)$(ls -A /root/workspace)"; exec /grasp-bootstrap.sh fetch'],
+                       'test -z "$(ls -A /opt/grasp-runtime)$(ls -A /root/workspace)$(ls -A /root/source)"; exec /grasp-bootstrap.sh fetch'],
                       SAFE_ENV, "GRASP_RUNTIME_URL", work)
     print("ok   legacy-only Server, Gateway and empty-volume bootstrap rejected", flush=True)
 
@@ -152,7 +152,7 @@ def check_guest(pool, build, manifest, requests):
     info = json.loads(docker("inspect", guest))[0]
     volumes = {m["Destination"] for m in info["Mounts"] if m["Type"] == "volume"}
     if (info["Image"] != pool["SBGW_DOCKER_IMAGE"] or [info["Path"], *info["Args"]] != ["/grasp-bootstrap.sh", "fetch"]
-            or volumes != {"/opt/grasp-runtime", "/root/workspace"}):
+            or volumes != {"/opt/grasp-runtime", "/root/workspace", "/root/source"}):
         raise RuntimeError("unexpected guest image, entrypoint or volumes")
     env = dict(item.split("=", 1) for item in info["Config"]["Env"])
     check_delivery(env, pool, requests, sha((build / "sandbox-runtime.tgz").read_bytes()))

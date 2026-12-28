@@ -38,7 +38,8 @@
   "status.sandbox_gone": "7235511addb27f08",
   "status.turn_stopped": "f006455e3baf2b0b",
   "status.worker_lost": "7fb689c8e013e6dc",
-  "tool_spec.agent_handoff": "c77c99222623d48f",
-  "tool_spec.agent_handoff_task_only": "7b5cc7c5927e14c7",
-  "tool_spec.list_handoff_targets": "20710de670339e6b"
+  "tool_spec.create_session": "56485dc4114f7c22",
+  "tool_spec.get_messages": "5cc55eb0a3dd623d",
+  "tool_spec.list_sessions": "ca8508abc4baa8e4",
+  "tool_spec.send_message": "ecd6385b5b8a3200"
 }

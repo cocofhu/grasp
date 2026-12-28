@@ -16,6 +16,7 @@ import (
 	agentapi "github.com/cocofhu/grasp/plugins/agent/catalog/api"
 	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/message"
+	workspaceapi "github.com/cocofhu/grasp/plugins/projects/workspaces/api/workspace"
 	"github.com/cocofhu/grasp/plugins/sandbox/gateway"
 	sandboxops "github.com/cocofhu/grasp/plugins/sandbox/manager"
 	sandboxrecord "github.com/cocofhu/grasp/plugins/sandbox/records/api/record"
@@ -222,7 +223,7 @@ func (s *Service) BindChat(ctx context.Context, row conversationapi.ChatBinding,
 			}
 		}
 	}
-	client, err := sb.OpenChat(ctx, row.ChatID, spec, path.Join(sb.WorkspaceDir, row.WorkDir), runtime.MCPServersJSON(prepared.MCP), grants)
+	client, err := sb.OpenChat(ctx, row.ChatID, spec, workspaceapi.GuestDir(sb.WorkspaceDir, row.WorkDir), runtime.MCPServersJSON(prepared.MCP), grants)
 	if err != nil {
 		return nil, err
 	}

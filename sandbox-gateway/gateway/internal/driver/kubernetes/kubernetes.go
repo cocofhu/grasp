@@ -586,11 +586,12 @@ func (d *Driver) ensureDeployment(ctx context.Context, spec driver.Spec, resLimi
 		EnvFrom:         []corev1.EnvFromSource{{SecretRef: &corev1.SecretEnvSource{LocalObjectReference: corev1.LocalObjectReference{Name: d.secretName(id)}}}},
 		Resources:       res,
 		SecurityContext: &corev1.SecurityContext{Privileged: &privileged},
-		// Persist workspace + tool caches + /tmp on the sandbox PVC (subPaths).
+		// Persist workspace, sources and tool caches + /tmp on the sandbox PVC (subPaths).
 		// /tmp must sit on the PVC: the container rootfs is often overlay with
 		// multi-hundred-ms fsync, which makes sqlite/go test / mktemp workloads crawl.
 		VolumeMounts: []corev1.VolumeMount{
 			{Name: "data", MountPath: cmp.Or(spec.WorkspaceDir, "/root/workspace"), SubPath: "workspace"},
+			{Name: "data", MountPath: driver.SourceDir(cmp.Or(spec.WorkspaceDir, "/root/workspace")), SubPath: "source"},
 			{Name: "data", MountPath: "/root/.cache", SubPath: "cache"},
 			{Name: "data", MountPath: "/root/.npm", SubPath: "npm"},
 			{Name: "data", MountPath: "/root/.m2", SubPath: "m2"},

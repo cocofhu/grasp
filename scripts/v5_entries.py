@@ -26,7 +26,7 @@ def probe_turn(binary, run, other):
         # Never forward raw process logs. They may include request bodies or local DSNs.
         lines = re.findall(r"v5_live_linux_test.go:(\d+):", result.stdout)
         raise RuntimeError(f"{entry.db} live turn probe failed or skipped at lines {lines}")
-    require(run.target in (None, ids[0]), "handoff retry created a second target")
+    require(run.target in (None, ids[0]), "side chat retry created a second target")
     run.target = ids[0]
 
 
@@ -46,17 +46,18 @@ def check_http(run, other):
     for path in (source, target, sibling):
         row = entry.call(path)
         require(row["id"] == path.split("/")[-1] and row["projectId"] == run.project, "wrong conversation")
-    history = entry.call(target + "/messages")["messages"]
-    require(history and history[0]["content"] == run.marker and other.marker not in json.dumps(history),
-            "unexpected handoff history")
-    received = entry.call(sibling + "/messages")["messages"]
-    require(received and received[0]["content"] == run.marker and other.marker not in json.dumps(received)
-            and sum(item.get("content") == run.marker for item in received) == 1, "wrong existing-chat handoff")
+    for path in (target, sibling):
+        history = entry.call(path + "/messages")["messages"]
+        require(history and history[0]["content"] == run.marker and other.marker not in json.dumps(history)
+                and sum(item.get("content") == run.marker for item in history) == 1, "wrong side chat delivery")
     artifacts = entry.call(source + "/artifacts")
     require(len(artifacts) == 1 and artifacts[0]["name"] == "twin.txt", "missing local artifact")
     artifact = artifacts[0]["id"]
     require(artifact and run.artifact in (None, artifact), "local artifact changed")
     run.artifact = artifact
+    for path in (target, sibling):
+        shared = entry.call(path + "/artifacts")
+        require(len(shared) == 1 and shared[0]["id"] == artifact, "side chat artifact differs from parent")
     path = "/api/artifacts/" + artifact + "/raw?revision=1"
     require(entry.call(path, raw=True) == run.marker.encode(), "wrong artifact revision bytes")
     # Requests use a valid login from the receiving installation, then a foreign cookie.
@@ -121,4 +122,4 @@ def verify(binary, left, right, cache, objects):
     markers = {run.entry.identity: run.marker for run in (left, right)}
     check_cache(cache, markers)
     check_bucket(objects, markers)
-    print("ok   two roles, HTTP, scoped grants, discovery, new and existing chat handoffs, Redis and MinIO", flush=True)
+    print("ok   two roles, HTTP, scoped grants, discovery, side chat creation, polling and shared artifacts, Redis and MinIO", flush=True)

@@ -1,10 +1,10 @@
 ---
 title: 内置 MCP 服务 grasp-tool
 navTitle: 内置 MCP 工具
-description: 分别授予助手新建工作区、交接任务、读写产物、提问和注册预览的权限。
+description: 分别授予助手管理侧边会话、读写产物、提问和注册预览的权限。
 section: use
 order: 36
-keywords: [MCP, grasp-tool, 工具目录, 产物, 预览, 对话历史, workspace_create, agent_handoff, list_handoff_targets]
+keywords: [MCP, grasp-tool, 工具目录, 产物, 预览, 对话历史, create_session, list_sessions, send_message, get_messages]
 ---
 
 在 [Agent Studio](/help/agent-studio/#capabilities) 配置 `grasp-tool` 和具体的工具权限。以下签名里的 `?` 表示可选参数，实际可用工具和完整参数以当前会话的 `tools/list` 为准。
@@ -17,52 +17,36 @@ Agent 可以在发送消息之前列出工具。只有当前对话中已获授�
 
 刷新工具连接时，如果客户端在收到消息前启动失败，系统会按原会话重试启动一次。你可以接回这一轮查看结果，无需重发消息。如果重试仍失败，系统会确认这条消息未发送，继续处理后续排队消息。已执行的工具调用不会因此重放。
 
-## 建立工作区与交接任务 {#handoff}
+## 主会话与侧边会话 {#handoff}
 
-以下工具分别授权，默认关闭。它们使用发起会话所在的项目，在项目的所有工作区都可用。
+在 Agent Studio 分别授权以下四个工具。主会话和侧边会话使用同一工作目录和产物集合，各自保留模型、凭据、历史、工具授权和执行队列。
 
-| 工具 | 作用 |
+| 工具 | 用途 |
 | --- | --- |
-| `workspace_create(name, branch?, repos?, requestId?)` | 在当前项目创建任务及其默认工作区，返回 `taskId`、`spaceId` 和 `ready`。不启动会话。 |
-| `list_handoff_targets(query?, after?, limit?)` | 查找本人在当前项目中可交接的其他会话。只返回 `sessionId`、`title` 和 `available`，不发送任务。 |
-| `agent_handoff` | 用 `prompt` 传入最多 2,048 个字符的任务。用 `targetSessionId` 指定已有会话，或用 `agentName` 新建会话，二者必选其一。 |
+| `create_session(agentName, requestId, title?, modelId?, configurationId?)` | 主会话创建一个空侧聊，保存返回的 `sessionId`。不会自动发送首条消息。 |
+| `list_sessions()` | 主会话查看自己和侧聊。侧聊只能看到自己和主会话。结果包含状态、`busy` 和排队数 `waiting`。 |
+| `send_message(sessionId, message, requestId)` | 主会话向自己的侧聊发送最多 2,048 个字符的普通文字。返回入队回执和消息 ID。 |
+| `get_messages(sessionId, after?, limit?)` | 主会话读取侧聊，侧聊读取主会话。每次按先后顺序返回 1 至 50 条已发布的用户和助手文字，默认最多 20 条。 |
 
-查找仅限当前业务域内的普通对话轮次，嵌入预览不能使用。`targets` 中每个会话只出现一次，同名时按 `sessionId` 选择。当前会话、未运行的会话、已移除的工作区和无法使用的助手或模型均不列出。`query` 按标题或 ID 做不区分大小写的字面匹配。按会话 ID 排序，默认返回 20 项，`limit` 可设为 1 至 50。下一页沿用搜索条件，把 `nextAfter` 传给 `after`，没有 `nextAfter` 时已到末页。
+例如，主会话先创建名为「代码审查」的侧聊，再发消息让它检查当前改动。用 `get_messages` 读取结果，将上次的 `nextAfter` 作为同一会话的 `after`。当 `hasMore` 为真时继续翻页。若 `busy` 为真或 `waiting` 大于零，稍后再查。侧聊完成后不会向主会话写入答复或触发新一轮。
 
-例如，向查到的会话投递一次审阅任务，可使用下面的参数。将示例 ID 换成实际会话和产物的 ID。
-
-```json
-{
-  "targetSessionId": "conversation-example",
-  "prompt": "请审阅第 2 版报告。",
-  "requestId": "review-report-2",
-  "artifacts": [{ "artifactId": "report", "revision": 2 }]
-}
-```
-
-- 服务端在提交时重新核对身份、项目和目标状态。已有会话沿用自己的工作区、模型和凭据，按入队顺序执行。待核对时无法交接，请先处理待核对操作。
-- `artifacts` 可省略。传入时需要 `share_artifact` 权限，只能列出发起会话创建的 1 至 16 个不同版本。授权仅限指定会话，不随版本更新。入队失败时原有分享不受影响。
-- 仅新建会话接受 `workspaceMode`。默认 `inherit` 沿用发起会话当前的工作区。`isolated` 复制当前工作文件，在同一任务下新建独立工作区，还需要 `workspace_create` 权限。
-
-省略 `repos` 时沿用当前工作区已就绪的仓库，传入 `[]` 可创建空目录。也可逐仓指定 `repositoryId`，按需填写 `baseRef`、`branch`、`required`（默认为 `true`）。如果 `ready` 为假，任务尚未启动，请先[处理失败的仓库](/guide/workspaces/#retry)再重试。重试时沿用原 `requestId` 和参数。创建工作区的请求即使尚未就绪，也不能用同一编号更换任务说明或改到其他工作区。省略编号时，同一会话中对同一工具使用完全相同的参数会被视为重试。如需再次执行相同任务，请使用新的编号。
-
-交接回执包含 `handoffId` 和 `status`。工作区尚未就绪时为 `preparing`。入队后为 `queued`，同时返回 `taskId`、`workspaceKind`、`spaceId`、`ready: true` 和 `targetSessionId`。回执丢失时用原参数和请求号重试，不会重复投递或恢复已撤回的分享。聊天记录和附件不会自动转发。发起方无需等待结果，打开目标会话即可查看进度。
+创建和发送分别使用新的 `requestId`。重试同一操作时保持 ID 和参数不变。侧聊不能再建侧聊、发送消息或读取另一个侧聊的记录。操作其他工作区请使用页面。
 
 ## 产物与文件交付 {#artifacts}
 
 | 工具 | 用途 |
 | --- | --- |
-| `register_artifact(path, operation_id, name?)` | 登记本地文件，返回 `artifactId`、`revision`、`sizeBytes` 和 `sha256`，不发送消息。 |
-| `get_artifact(artifact_id, revision)` 或 `get_artifact(ref)` | 获取指定版本，返回本地绝对路径 `path`、`artifactId`、`revision`、`name`、`sizeBytes` 和 `sha256`。 |
-| `list_artifacts(q?, source?, limit?, cursor?)` | 按文件名或 ID 搜索。来源可选本会话最新版本 `local`、主动分享 `shared` 或已明确引用 `referenced`。 |
+| `register_artifact(path, operation_id, name?)` | 登记本地文件，返回 `versionId`、`artifactId`、`revision`、`sizeBytes` 和 `sha256`，不发送消息。 |
+| `get_artifact(artifact_id, revision?)` 或 `get_artifact(ref)` | 获取指定版本，返回本地绝对路径 `path`、`artifactId`、`revision`、`name`、`sizeBytes` 和 `sha256`。 |
+| `list_artifacts(q?, source?, limit?, cursor?)` | 按文件名或 ID 搜索。来源可选本组最新版本 `local`、主动分享 `shared` 或已明确引用 `referenced`。 |
 | `send_artifact(path, operation_id, name?, caption?)` | 登记工作区文件并作为附件发送到当前会话。 |
-| `send_artifact(artifact_id, revision, operation_id, caption?)` | 发送已登记的指定版本，无需再次上传。 |
+| `send_artifact(artifact_id, operation_id, revision?, caption?)` | 发送已登记的指定版本，无需再次上传。 |
 
-两种输入只能选一种。发送工作区文件时，`report.md` 和 `./report.md` 指向同一文件。传 `artifact_id` 时必须同时传正整数 `revision`，不能再传 `path` 或 `name`。用 `list_artifacts` 可查当前版本。附件始终引用发送时的版本，发送不会授予其他会话读取权。
+主会话与侧聊共用本组产物。把返回的 `versionId` 作为 `artifact_id` 传入即可取回、发送或固定本组的指定版本。使用普通 `artifactId` 获取或发送时，需同时传正整数 `revision`。发送时只能选择路径或 ID 其中一种，附件保留发送时的版本。
 
 右侧网格和 `list_artifacts` 按 ID 和版本号区分同名文件。同一版本可以有多个来源。助手持有 `read_reference` 才能在列表中看到引用来源和 `ref`。未授予该工具时，仍保留有效的自有和分享来源，网页用户的引用不受影响。工具每页默认返回 24 项，可用 `limit` 选择 1 至 100 项。读取 `items` 后，保持筛选条件，将返回的 `nextCursor` 作为下一次的 `cursor`，直到没有后续游标。
 
-本会话或主动分享的产物可用 ID 和正整数版本号获取。仅有引用时，单独传入列表中的原始 `ref`。引用需要同时授予 `read_reference`，始终指向附加时选定的版本。源文件更新后仍可获取原版本。
+跨工作区时，用户可以在页面分享指定版本。每个工作区只显示一个分享目标，接收方的主会话与侧聊均可按版本 ID 读取。仅有显式引用时需传原始 `ref`，并具备 `read_reference` 权限。
 
 每次获取前，平台都会核对当前会话对该版本的权限。Runner 可在同一沙箱复用已校验的副本。权限撤回后，工具不再凭该授权返回路径，已复制的文件可能仍在本地。要编辑文件，请先将副本复制到工作区。
 

@@ -327,16 +327,16 @@
           "get_artifact": "Get artifact",
           "list_artifacts": "List artifacts",
           "send_artifact": "Send artifacts",
-          "share_artifact": "Share artifact",
           "pin_artifact": "Pin artifact",
           "set_preview": "Register preview",
           "ask_question": "Ask you",
           "ask_form": "Ask for a form",
           "get_history": "Read history",
           "read_reference": "Read references",
-          "workspace_create": "Create a workspace",
-          "list_handoff_targets": "Find handoff targets",
-          "agent_handoff": "Hand off a task"
+          "create_session": "Create side chat",
+          "list_sessions": "List chats",
+          "send_message": "Message a side chat",
+          "get_messages": "Read chat messages"
         }
       },
       "turnElapsed": "Took {time}",
@@ -492,6 +492,17 @@
       "close": "Close"
     },
     "conversation": {
+      "sideChat": {
+        "title": "Side chats",
+        "draftTitle": "New chat",
+        "draftHint": "This chat shares the main workspace and has its own message history.",
+        "draftPlaceholder": "Ask about this task or delegate work…",
+        "backMain": "Back to main chat",
+        "expand": "Expand side chat",
+        "restore": "Restore split view",
+        "unread": "New reply",
+        "closeTab": "Close tab {title}"
+      },
       "emptyActive": "No running sessions",
       "untitled": "Untitled session",
       "limitTitle": "Sandbox limit reached",
@@ -570,7 +581,7 @@
         "title": "Check the external action",
         "send": "Send",
         "publish": "Publish",
-        "handoff": "Task handoff",
+        "handoff": "Chat collaboration",
         "write": "External write",
         "reason": "The action was sent, but no success or failure receipt was found. Check the result in the external service.",
         "effect": "Messages on hold: {n}. Continue runs them in order. Cancel removes only these messages. Neither choice repeats or undoes the action.",
@@ -612,8 +623,10 @@
       },
       "delete": {
         "title": "Delete session",
-        "body": "This deletes the session and all its messages. It cannot be undone.",
-        "bodyActive": "Permanently remove this chat and its messages. Files in the project are retained.",
+        "body": "Permanently delete this side chat and its messages. The main chat, other side chats and project files will be kept.",
+        "sideWarning": "This permanently deletes the main chat, all its side chats and their messages.",
+        "sideEffects": "Running and queued tasks will be canceled. Project files will be kept.",
+        "bodyActive": "Stop all tasks in this side chat and permanently delete it and its messages. The main chat, other side chats and project files will be kept.",
         "confirm": "Delete"
       },
       "env": {

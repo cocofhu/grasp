@@ -58,7 +58,7 @@ func TestLiveEntryIsolation(t *testing.T) {
 		t.Fatal("open V5 pool")
 	}
 	t.Cleanup(func() { closePreviewTestResource(t, client) })
-	// Use the compiled handoff fixture for the destination CLI. The grant
+	// Use the compiled side chat fixture for the destination CLI. The grant
 	// verifier still inspects the actual resident on the configured pool.
 	chat := sandboxtest.NewRestoreChat(false)
 	residents := &handoffResident{Service: core.Sandbox.OpenResidents(client, in.Identity), chat: chat}
@@ -75,7 +75,7 @@ func TestLiveEntryIsolation(t *testing.T) {
 	if err != nil || source.AgentName != "Assistant" {
 		t.Fatal("wrong V5 source")
 	}
-	tools := []string{grants.ToolListHandoffTargets, grants.ToolAgentHandoff, "get_artifact"}
+	tools := []string{grants.ToolListSessions, grants.ToolCreateSession, grants.ToolSendMessage, grants.ToolGetMessages, "get_artifact"}
 	store := core.Http.Handlers.SessionArtifacts.(attachments.Service)
 	if in.Seed {
 		agent, ok := core.Agent.Catalog.Get(source.AgentName)
@@ -96,8 +96,8 @@ func TestLiveEntryIsolation(t *testing.T) {
 	token := in.grant(t, core.Conversation.Queues.Fenced(), lookup.PlatformAccess(core.Storage.DB, client), tools)
 	local := &nodeProcess{url: cfg.Server.MCPAdvertise}
 	read := in.checkArtifact(t, store, local, token)
-	target := in.handoff(t, core, sessions, chat, token)
-	in.existingHandoff(t, core, sessions, chat, local, token)
+	target := in.createSide(t, core, sessions, chat, token)
+	in.checkSideMessages(t, core, sessions, chat, local, token, target)
 	in.verifyAccess(t, local, token, target, read)
 	fmt.Println("V5 target", target)
 }
@@ -126,66 +126,69 @@ func (in entryProbe) checkArtifact(t *testing.T, store attachments.Service, loca
 	return read
 }
 
-func (in entryProbe) handoff(t *testing.T, core *installationServices, sessions *sessionapp.Service, chat *sandboxtest.RestoreChat, token string) string {
+func (in entryProbe) createSide(t *testing.T, core *installationServices, sessions *sessionapp.Service, chat *sandboxtest.RestoreChat, token string) string {
 	t.Helper()
-	// Keep the controlled destination CLI for the first delivery. The live
-	// Runner listener independently checks the same request on replay.
-	task := map[string]any{"requestId": "v5", "agentName": "Assistant", "prompt": in.Marker}
-	handoff := func() string {
-		status, data := core.Mcp.Host.ServeRPC(in.Source, token, []byte(entryCall(grants.ToolAgentHandoff, task)))
-		if status != 200 {
-			t.Fatalf("handoff HTTP %d", status)
-		}
-		return entryResult(t, string(data), false)
-	}
-	// The same well-formed call and grant must fail for a foreign source.
-	status, response := core.Mcp.Host.ServeRPC(in.OtherSource, token, []byte(entryCall(grants.ToolAgentHandoff, task)))
+	body := []byte(sideCreation())
+	status, response := core.Mcp.Host.ServeRPC(in.OtherSource, token, body)
 	if status == 200 {
 		entryResult(t, string(response), true)
 	} else if status != 401 {
-		t.Fatalf("foreign handoff HTTP %d", status)
+		t.Fatalf("foreign creation HTTP %d", status)
 	}
+	status, data := core.Mcp.Host.ServeRPC(in.Source, token, body)
 	var receipt workspaceReceipt
-	if json.Unmarshal([]byte(handoff()), &receipt) != nil || !receipt.Ready || receipt.TargetSessionID == "" {
-		t.Fatal("missing local handoff receipt")
+	if status != 200 || json.Unmarshal([]byte(entryResult(t, string(data), false)), &receipt) != nil || receipt.SessionID == "" {
+		t.Fatal("missing side chat receipt")
 	}
-	sandboxtest.WaitFor(t, "controlled handoff", func() bool { return sessions.ActiveCount() == 0 })
 	source, err := sessions.Require(in.Source, "v5-admin")
 	if err != nil {
 		t.Fatal(err)
 	}
-	target, err := sessions.Require(receipt.TargetSessionID, source.UserID)
-	if err != nil || target.ProjectID != source.ProjectID || target.SourceSessionID != in.Source ||
-		in.Seed && !slices.Equal(chat.Seen(), []string{in.Marker}) || !in.Seed && len(chat.Seen()) != 0 {
-		t.Fatal("incorrect handoff destination, delivery or replay")
+	target, err := sessions.Require(receipt.SessionID, source.UserID)
+	if err != nil || target.ProjectID != source.ProjectID || target.SpaceID != source.SpaceID || target.SourceSessionID != in.Source || len(chat.Seen()) != 0 {
+		t.Fatal("wrong workspace or creation sent a message")
 	}
 	return target.ID
 }
 
-func entryHandoff(id, prompt, request string) string {
-	return entryCall(grants.ToolAgentHandoff, map[string]any{
-		"targetSessionId": id, "prompt": prompt, "requestId": request,
+func sideCreation() string {
+	return entryCall(grants.ToolCreateSession, map[string]any{"requestId": "v5", "agentName": "Assistant"})
+}
+
+func sideMessageCall(id, prompt, request string) string {
+	return entryCall(grants.ToolSendMessage, map[string]any{
+		"sessionId": id, "message": prompt, "requestId": request,
 	})
 }
 
-func (in entryProbe) existingHandoff(t *testing.T, core *installationServices, sessions *sessionapp.Service, chat *sandboxtest.RestoreChat, local *nodeProcess, token string) {
+func (in entryProbe) checkSideMessages(t *testing.T, core *installationServices, sessions *sessionapp.Service, chat *sandboxtest.RestoreChat, local *nodeProcess, token, target string) {
 	t.Helper()
-	body := entryHandoff(in.Sibling, in.Marker, "v5-existing")
-	status, data := core.Mcp.Host.ServeRPC(in.Source, token, []byte(body))
-	var receipt struct{ HandoffID, TargetSessionID, Status string }
-	first := entryResult(t, string(data), false)
-	if status != 200 || json.Unmarshal([]byte(first), &receipt) != nil || receipt.TargetSessionID != in.Sibling || receipt.HandoffID == "" || receipt.Status != "queued" {
-		t.Fatal("wrong local existing-chat receipt")
-	}
-	sandboxtest.WaitFor(t, "controlled existing-chat handoff", func() bool { return sessions.ActiveCount() == 0 })
 	route := "/mcp/sessions/" + in.Source
-	replay := entryResult(t, local.request(t, "POST", route, token, body, 200), false)
-	if replay != first || in.Seed && !slices.Equal(chat.Seen(), []string{in.Marker, in.Marker}) || !in.Seed && len(chat.Seen()) != 0 {
-		t.Fatal("existing-chat replay changed the receipt or delivered again")
+	for _, dest := range []struct{ id, key string }{{target, "v5-first"}, {in.Sibling, "v5-existing"}} {
+		body := sideMessageCall(dest.id, in.Marker, dest.key)
+		status, data := core.Mcp.Host.ServeRPC(in.Source, token, []byte(body))
+		var receipt workspaceReceipt
+		first := entryResult(t, string(data), false)
+		if status != 200 || json.Unmarshal([]byte(first), &receipt) != nil || receipt.SessionID != dest.id || receipt.MessageID == "" || receipt.Status != "queued" {
+			t.Fatal("wrong queued message receipt")
+		}
+		sandboxtest.WaitFor(t, "controlled delivery", func() bool { return sessions.ActiveCount() == 0 })
+		if entryResult(t, local.request(t, "POST", route, token, body, 200), false) != first {
+			t.Fatal("replay changed the receipt")
+		}
+		read := entryCall(grants.ToolGetMessages, map[string]any{"sessionId": dest.id})
+		result := entryResult(t, local.request(t, "POST", route, token, read, 200), false)
+		var page struct {
+			Messages []struct{ ID, Content string }
+		}
+		if json.Unmarshal([]byte(result), &page) != nil || len(page.Messages) == 0 || page.Messages[0].ID != receipt.MessageID || page.Messages[0].Content != in.Marker {
+			t.Fatal("polling returned the wrong side chat input")
+		}
 	}
-	// Use the same legal shape and a fresh ID. A mismatched digest or a
-	// mutually exclusive agentName would otherwise also produce an error.
-	foreign := entryHandoff(in.OtherSibling, in.Marker, "v5-foreign")
+	if in.Seed && !slices.Equal(chat.Seen(), []string{in.Marker, in.Marker}) || !in.Seed && len(chat.Seen()) != 0 {
+		t.Fatal("incorrect delivery count after retry")
+	}
+	foreign := sideMessageCall(in.OtherSibling, in.Marker, "v5-foreign")
 	entryResult(t, local.request(t, "POST", route, token, foreign, 200), true)
 }
 
@@ -193,40 +196,29 @@ func (in entryProbe) verifyAccess(t *testing.T, local *nodeProcess, token, targe
 	t.Helper()
 	other := &nodeProcess{url: in.OtherRunner}
 	route := "/mcp/sessions/" + in.Source
-	task := map[string]any{"agentName": "Assistant", "prompt": in.Marker, "requestId": "v5"}
-	list := entryCall(grants.ToolListHandoffTargets, map[string]any{})
-	named := entryCall(grants.ToolAgentHandoff, task)
+	list := entryCall(grants.ToolListSessions, map[string]any{})
+	named := sideCreation()
 	var receipt workspaceReceipt
-	if json.Unmarshal([]byte(entryResult(t, local.request(t, "POST", route, token, named, 200), false)), &receipt) != nil || receipt.TargetSessionID != target || !receipt.Ready {
-		t.Fatal("wrong named handoff replay")
+	if json.Unmarshal([]byte(entryResult(t, local.request(t, "POST", route, token, named, 200), false)), &receipt) != nil || receipt.SessionID != target {
+		t.Fatal("wrong side chat creation replay")
 	}
-	for _, body := range []string{read, list, named, entryHandoff(in.Sibling, in.Marker, "v5-existing")} {
+	for _, body := range []string{read, list, named, entryCall(grants.ToolGetMessages, map[string]any{"sessionId": target}), sideMessageCall(in.Sibling, in.Marker, "v5-existing")} {
 		local.request(t, "POST", "/mcp/sessions/"+in.OtherSource, token, body, 401)
 		other.request(t, "POST", route, token, body, 401)
 		other.request(t, "POST", "/mcp/sessions/"+in.OtherSource, token, body, 401)
 	}
-	discover := func(body string, want ...string) {
-		answer := entryResult(t, local.request(t, "POST", route, token, body, 200), false)
-		var page struct {
-			Targets []struct {
-				SessionID string
-				Available bool
-			}
-			NextAfter string
-		}
-		if json.Unmarshal([]byte(answer), &page) != nil || page.Targets == nil || len(page.Targets) != len(want) || page.NextAfter != "" {
-			t.Fatal("unexpected discovery page")
-		}
-		for _, row := range page.Targets {
-			if !row.Available || !slices.Contains(want, row.SessionID) {
-				t.Fatal("foreign or unavailable target")
-			}
-			want = slices.DeleteFunc(want, func(id string) bool { return id == row.SessionID })
-		}
+	answer := entryResult(t, local.request(t, "POST", route, token, list, 200), false)
+	var page struct{ Sessions []struct{ SessionID string } }
+	want := []string{in.Source, in.Sibling, target}
+	if json.Unmarshal([]byte(answer), &page) != nil || len(page.Sessions) != len(want) {
+		t.Fatal("unexpected session list")
 	}
-	discover(list, in.Sibling, target)
-	discover(entryCall(grants.ToolListHandoffTargets, map[string]any{"query": in.Sibling}), in.Sibling)
-	discover(entryCall(grants.ToolListHandoffTargets, map[string]any{"query": in.OtherSibling}))
+	for _, row := range page.Sessions {
+		if !slices.Contains(want, row.SessionID) {
+			t.Fatal("foreign or duplicate session")
+		}
+		want = slices.DeleteFunc(want, func(id string) bool { return id == row.SessionID })
+	}
 }
 
 // Use identical cache coordinates on purpose. A second process must be

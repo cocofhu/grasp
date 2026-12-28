@@ -10,8 +10,10 @@ import (
 func TestProviderContract(t *testing.T) {
 	toolregtest.RunContractTests(t, func() []toolapi.Tool {
 		return Bind(Inputs{
-			AgentHandoff:       toolregtest.Action(t, "agent_handoff"),
-			ListHandoffTargets: toolregtest.Action(t, "list_handoff_targets"),
+			CreateSession: toolregtest.Action(t, "create_session"),
+			ListSessions:  toolregtest.Action(t, "list_sessions"),
+			SendMessage:   toolregtest.Action(t, "send_message"),
+			GetMessages:   toolregtest.Action(t, "get_messages"),
 		})
 	})
 }

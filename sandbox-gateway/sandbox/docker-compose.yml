@@ -31,6 +31,8 @@ services:
       # GIT_SSH_KNOWN_HOSTS: ""
     volumes:
       - sandbox-workspace:/root/workspace
+      - sandbox-source:/root/source
 
 volumes:
   sandbox-workspace:
+  sandbox-source:

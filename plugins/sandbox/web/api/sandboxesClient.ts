@@ -21,8 +21,10 @@ export const sandboxesClient = {
     req<SandboxView>(`/sandboxes/${id}/keep-alive`, { method: 'PUT', body: JSON.stringify({ keepAlive } satisfies SandboxKeepAliveInput) }),
   stopSandbox: (id: number) => req<SandboxStopResult>(`/sandboxes/${id}/stop`, { method: 'POST' }),
   cleanupSandboxes: () => req<SandboxCleanupResult>('/sandboxes/cleanup', { method: 'POST' }),
-  sandboxTerminalWsUrl: (id: number) => wsUrl(`/sandboxes/${id}/terminal`),
-  sandboxIdeUrl: (id: number) => `${origin()}/sandbox/${id}/?folder=${SANDBOX_WORKSPACE}`,
+  sandboxTerminalWsUrl: (id: number, sessionId?: string) =>
+    wsUrl(`/sandboxes/${id}/terminal${sessionId ? '?sessionId=' + encodeURIComponent(sessionId) : ''}`),
+  sandboxIdeUrl: (id: number, workDir?: string) =>
+    `${origin()}/sandbox/${id}/?folder=${encodeURIComponent(workDir || SANDBOX_WORKSPACE).replaceAll('%2F', '/')}`,
   sandboxLog: (id: number, opts?: { signal?: AbortSignal }) =>
     req<SandboxLogView>(
       `/sandboxes/${id}/log`,

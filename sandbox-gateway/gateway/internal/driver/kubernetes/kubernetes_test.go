@@ -680,6 +680,7 @@ func TestCreatePVCVolumeMounts(t *testing.T) {
 	}
 	want := map[string]string{
 		"/root/workspace":   "workspace",
+		"/root/source":      "source",
 		"/root/.cache":      "cache",
 		"/root/.npm":        "npm",
 		"/root/.m2":         "m2",

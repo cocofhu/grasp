@@ -2,7 +2,6 @@ package session
 
 import (
 	"context"
-	"path"
 	"slices"
 	"strings"
 	"time"
@@ -13,6 +12,7 @@ import (
 	turnqueue "github.com/cocofhu/grasp/plugins/conversation/queue"
 	conversationapi "github.com/cocofhu/grasp/plugins/conversation/records/api"
 	"github.com/cocofhu/grasp/plugins/conversation/records/api/sessionstate"
+	workspaceapi "github.com/cocofhu/grasp/plugins/projects/workspaces/api/workspace"
 	sandboxrecord "github.com/cocofhu/grasp/plugins/sandbox/records/api/record"
 	"github.com/cocofhu/grasp/plugins/sandbox/records/api/sandboxstate"
 )
@@ -137,7 +137,7 @@ func (s *Service) view(ctx context.Context, row *conversationapi.Session, live b
 	if s.sbx == nil || row.WorkspaceDeleted {
 		return v
 	}
-	v.WorkDir = path.Join(s.sbx.WorkspaceDir(), row.WorkDir)
+	v.WorkDir = workspaceapi.GuestDir(s.sbx.WorkspaceDir(), row.WorkDir)
 	var record *sandboxrecord.Resident
 	if row.SandboxID != 0 {
 		v.Steerable = s.steerable(row.ID)

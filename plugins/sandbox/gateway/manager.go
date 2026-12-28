@@ -501,8 +501,8 @@ func (m *Manager) ListStatuses(ctx context.Context) (map[string]string, error) {
 
 // OpenTerminal uses the same SSH credentials and host pin as a command,
 // but opens only the terminal service on this already attached launch.
-func (s *Sandbox) OpenTerminal(ctx context.Context) (*SSHTerminal, error) {
-	return s.sshCredentials(link.Terminal).openTerminal(ctx)
+func (s *Sandbox) OpenTerminal(ctx context.Context, dir string) (*SSHTerminal, error) {
+	return s.sshCredentials(link.Terminal).openTerminal(ctx, dir)
 }
 
 // SessionHost returns the host of the current local session adapter.

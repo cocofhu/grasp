@@ -34,10 +34,10 @@ describe('Agent tool permissions', () => {
     const { draft, wrapper } = mountPanel(null)
     await wrapper.get('[data-testid="caps-declare"]').trigger('click')
     expect(draft.capabilities).toEqual({})
-    for (const [workspace, handoff] of [[true, false], [true, true], [false, true], [false, false]]) {
-      await check(wrapper, 'caps-tool-workspace_create', workspace!)
-      await check(wrapper, 'caps-tool-agent_handoff', handoff!)
-      expect(draft.capabilities?.tools).toEqual([workspace && 'workspace_create', handoff && 'agent_handoff'].filter(Boolean))
+    for (const [create, send] of [[true, false], [true, true], [false, true], [false, false]]) {
+      await check(wrapper, 'caps-tool-create_session', create!)
+      await check(wrapper, 'caps-tool-send_message', send!)
+      expect(draft.capabilities?.tools).toEqual([create && 'create_session', send && 'send_message'].filter(Boolean))
     }
     wrapper.unmount()
   })
@@ -61,15 +61,15 @@ describe('Agent tool permissions', () => {
   })
 
   it('filters grants without editing the draft and updates counts after changes', async () => {
-    const { wrapper, draft } = mountPanel({ tools: ['agent_handoff', 'get_history'] })
+    const { wrapper, draft } = mountPanel({ tools: ['send_message', 'get_history'] })
     const enabled = wrapper.get('[data-testid="caps-enabled"]')
     await enabled.trigger('click')
     expect(enabled.attributes('aria-pressed')).toBe('true')
     expect(enabled.text()).toContain('2')
     expect(wrapper.findAll('[role="switch"]')).toHaveLength(2)
-    expect(draft.capabilities?.tools).toEqual(['agent_handoff', 'get_history'])
-    await wrapper.get('[data-testid="caps-tool-agent_handoff"]').trigger('keydown', { key: ' ' })
-    expect(wrapper.find('[data-testid="caps-tool-agent_handoff"]').exists()).toBe(false)
+    expect(draft.capabilities?.tools).toEqual(['send_message', 'get_history'])
+    await wrapper.get('[data-testid="caps-tool-send_message"]').trigger('keydown', { key: ' ' })
+    expect(wrapper.find('[data-testid="caps-tool-send_message"]').exists()).toBe(false)
     expect(enabled.text()).toContain('1')
     await wrapper.get('[data-testid="caps-tool-get_history"]').trigger('click')
     expect(wrapper.get('[role="status"]').text()).toContain('还没有开启')

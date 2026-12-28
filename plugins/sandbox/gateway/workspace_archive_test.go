@@ -63,8 +63,8 @@ func TestWorkspaceArchiveCommands(t *testing.T) {
 
 func TestWorkspaceRestorePreservesDeletionsAndHiddenFiles(t *testing.T) {
 	root := t.TempDir()
-	source, target := filepath.Join(root, "source"), filepath.Join(root, "target")
-	for _, dir := range []string{source, target} {
+	source, target := filepath.Join(root, "work-data"), filepath.Join(t.TempDir(), "target")
+	for _, dir := range []string{source, target, filepath.Join(root, "source")} {
 		if err := os.Mkdir(dir, 0700); err != nil {
 			t.Fatal(err)
 		}
@@ -238,6 +238,10 @@ func TestArchiveWorkspaceSSHRejectsPartialOutput(t *testing.T) {
 
 func TestWorkspaceStampMatchesArchiveSelection(t *testing.T) {
 	root := t.TempDir()
+	source := filepath.Join(filepath.Dir(root), "source")
+	if err := os.Mkdir(source, 0700); err != nil {
+		t.Fatal(err)
+	}
 	cache := filepath.Join(root, "node_modules")
 	if err := os.Mkdir(cache, 0700); err != nil {
 		t.Fatal(err)
@@ -256,7 +260,14 @@ func TestWorkspaceStampMatchesArchiveSelection(t *testing.T) {
 		}
 		return value
 	}
+	empty := stamp()
+	if err := os.WriteFile(filepath.Join(source, "draft"), []byte("base"), 0600); err != nil {
+		t.Fatal(err)
+	}
 	before := stamp()
+	if empty == before {
+		t.Fatal("missed change to source")
+	}
 	if err := os.WriteFile(filepath.Join(cache, "index.js"), []byte("cache"), 0600); err != nil {
 		t.Fatal(err)
 	}

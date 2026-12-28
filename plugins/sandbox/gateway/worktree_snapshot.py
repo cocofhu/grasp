@@ -27,8 +27,6 @@ def ordinary_files(source, repos):
         for path in sorted(directory.iterdir()):
             if directory == source and path.name in repos:
                 continue
-            if source == ROOT and directory == ROOT and path.name == SPACES:
-                continue
             require(path.name != ".git")
             entry = file_state(path, source)
             files[path.relative_to(source)] = entry
@@ -191,7 +189,7 @@ def snapshot_workspace(row):
         origin = linked(base, member["from"]) if member["from"] else base
         require(origin.parent == source)
         roots.append((base, origin))
-    if source == ROOT:
+    if source == SOURCE:
         # Other tasks can introduce new bases after the default workspace
         # was created. Exclude only validated project clones.
         for name, url in row.get("baseURLs", {}).items():

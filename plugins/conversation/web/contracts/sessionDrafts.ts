@@ -5,8 +5,6 @@ import type { ClarifyImage, ReactAnnotation } from '@/plugins/api/shared/types'
 import type { ReferenceToken } from './referenceTokens'
 import { useAuth } from '@/plugins/api/composables/useAuth'
 
-import { resetWorkspaceChoices } from '@plugins/projects/web/contracts/workspaceChoice'
-
 export interface Draft {
   text: string
   tokens: ReferenceToken[]
@@ -38,11 +36,20 @@ export interface HomeSubmission {
 }
 export const homeSubmissions = shallowReactive(new Map<string, HomeSubmission>())
 let epoch = 0
+// Clear only the deleted chats after their composers have unmounted.
+export function discardChatDrafts(ids: string[]) {
+  for (const id of ids) {
+    drafts.delete(id)
+    drafts.delete('side:' + id)
+    homeSubmissions.delete('side:' + id)
+    deliveries.value.delete(id)
+  }
+}
+
 export function discardDrafts() {
   epoch++
   drafts.clear()
   homeSubmissions.clear()
-  resetWorkspaceChoices()
   deliveries.value.clear()
 }
 const { user } = useAuth()

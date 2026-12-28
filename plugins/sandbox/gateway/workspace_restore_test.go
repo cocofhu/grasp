@@ -21,7 +21,17 @@ func runRestoreCommand(ctx context.Context, command string, stdin io.Reader) ([]
 
 func restoreFixture(t *testing.T) (root string, data, archive []byte) {
 	t.Helper()
-	src := t.TempDir()
+	home := t.TempDir()
+	src := filepath.Join(home, "workspace")
+	if err := os.Mkdir(src, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(filepath.Join(home, "source"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(home, "source", "original"), []byte("base"), 0600); err != nil {
+		t.Fatal(err)
+	}
 	data = make([]byte, 400000)
 	if _, err := rand.Read(data); err != nil {
 		t.Fatal(err)
@@ -31,7 +41,7 @@ func restoreFixture(t *testing.T) (root string, data, archive []byte) {
 			t.Fatal(err)
 		}
 	}
-	archive, err := exec.CommandContext(t.Context(), "tar", "-C", src, "-czf", "-", "a", "b").Output()
+	archive, err := exec.CommandContext(t.Context(), "tar", "-C", home, "-czf", "-", "source", "workspace/a", "workspace/b").Output()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -113,7 +123,7 @@ func TestRestoreTransactionLateCompletion(t *testing.T) {
 		t.Fatal("expected an interrupted extraction")
 	}
 	second := onlyRestoreStage(t, root)
-	partial := filepath.Join(second, "partial", "b")
+	partial := filepath.Join(second, "partial", "workspace", "b")
 	stat, err := os.Stat(partial)
 	if err != nil || first == second || stat.Size() == 0 || stat.Size() >= 200000 {
 		t.Fatal("missing distinct partial extraction", stat, err)
@@ -182,7 +192,7 @@ func testCompletedRestore(t *testing.T, root string, data, archive []byte, oldDi
 
 func TestRestoreTransactionAbort(t *testing.T) {
 	_, _, archive := restoreFixture(t)
-	for _, cause := range []string{"truncated", "canceled", "prepare reply lost", "user edit", "receipt failure"} {
+	for _, cause := range []string{"source edit", "truncated", "canceled", "prepare reply lost", "user edit", "receipt failure"} {
 		t.Run(cause, func(t *testing.T) {
 			checkRestoreAbort(t, archive, cause)
 		})
@@ -202,6 +212,7 @@ func checkRestoreAbort(t *testing.T, archive []byte, cause string) {
 replace = os.replace
 def fail_install(src, dst):
     if Path(src).read_text() == "installed":
+        assert (root.with_name("source") / "original").exists()
         assert (root / "a").exists() and (root / "b").exists()
         raise OSError("cannot persist installation")
     replace(src, dst)
@@ -217,6 +228,10 @@ os.replace = fail_install
 			return nil, errors.New("lost reply")
 		case cause == "canceled" && strings.Contains(command, "-xzf"):
 			cancel()
+		case cause == "source edit" && strings.Contains(command, "-xzf"):
+			if err := os.WriteFile(filepath.Join(filepath.Dir(root), "source", "original"), []byte("keep"), 0600); err != nil {
+				t.Fatal(err)
+			}
 		case cause == "user edit" && strings.Contains(command, "-xzf"):
 			if err := os.WriteFile(filepath.Join(root, "b"), []byte("keep"), 0600); err != nil {
 				t.Fatal(err)
@@ -233,6 +248,12 @@ os.replace = fail_install
 	}
 	if cause == "receipt failure" && !strings.Contains(err.Error(), "cannot persist installation") {
 		t.Fatal("did not reach receipt replacement", err)
+	}
+	source := filepath.Join(filepath.Dir(root), "source")
+	if cause == "source edit" {
+		checkRestoredFile(t, source, "original", []byte("keep"))
+	} else if entries, err := os.ReadDir(source); err != nil || len(entries) != 0 {
+		t.Fatal("aborted restore changed source", entries, err)
 	}
 	want := 0
 	if cause == "user edit" {
@@ -286,6 +307,7 @@ func TestRestoreTransactionResume(t *testing.T) {
 	if err := sb.RestoreWorkspace(t.Context(), "point", bytes.NewReader(nil)); err != nil {
 		t.Fatal(err)
 	}
+	checkRestoredFile(t, filepath.Join(filepath.Dir(root), "source"), "original", []byte("base"))
 	checkRestoredFile(t, root, "a", []byte("edited"))
 	checkRestoredFile(t, root, "b", data[200000:])
 }

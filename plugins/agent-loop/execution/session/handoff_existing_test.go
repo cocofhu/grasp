@@ -26,6 +26,11 @@ import (
 	"github.com/cocofhu/grasp/plugins/storage/tenant"
 )
 
+type sendReceipt struct {
+	TargetSessionID string         `json:"sessionId"`
+	HandoffID       string         `json:"messageId"`
+	Status          handoff.Status `json:"status"`
+}
 type handoffEntry struct {
 	s              *Service
 	source, target *conversationapi.Session
@@ -56,7 +61,7 @@ func prepareHandoffEntry(t *testing.T, postgres bool) *handoffEntry {
 	fg.RuntimeBinding = "launch"
 	_, source := readySourceOn(t, s)
 	target := streamChatRow(t, s, source.ProjectID)
-	setGrants(t, s, grantsapi.ToolListHandoffTargets, grantsapi.ToolAgentHandoff, "get_history")
+	setGrants(t, s, grantsapi.ToolListSessions, grantsapi.ToolSendMessage, "get_history")
 	s.platform = BindingLookup{ChatBinding: s.ChatBinding, Residents: s.residentRecords, Agents: s.agents, CheckMembership: s.authorize}.PlatformAccess(db, fg.Client())
 	host := bindHandoffHost(t, s)
 	gate := newGateChat(false)
@@ -78,8 +83,10 @@ func bindHandoffHost(t *testing.T, s *Service) *mcp.Host {
 	t.Helper()
 	host := mcp.NewTransport()
 	inputs := host.ToolInputs()
-	inputs.AgentLoop.AgentHandoff = s.AgentHandoff
-	inputs.AgentLoop.ListHandoffTargets = s.ListHandoffTargets
+	inputs.AgentLoop.CreateSession = s.CreateSessionTool
+	inputs.AgentLoop.GetMessages = s.GetMessagesTool
+	inputs.AgentLoop.SendMessage = s.SendMessageTool
+	inputs.AgentLoop.ListSessions = s.ListSessionsTool
 	if err := host.InstallTools(inputs); err != nil {
 		t.Fatal(err)
 	}
@@ -91,14 +98,14 @@ func bindHandoffHost(t *testing.T, s *Service) *mcp.Host {
 }
 
 func (f *handoffEntry) post(ctx context.Context, host *mcp.Host, token, target, request string) (int, string) {
-	envelope := fmt.Sprintf(`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"agent_handoff","arguments":{"targetSessionId":%q,"requestId":%q,"prompt":"review"}}}`, target, request)
+	envelope := fmt.Sprintf(`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"send_message","arguments":{"sessionId":%q,"requestId":%q,"message":"review"}}}`, target, request)
 	w := httptest.NewRecorder()
 	req := httptest.NewRequestWithContext(mcp.RunnerContext(ctx), http.MethodPost, "/mcp/sessions/"+f.source.ID, strings.NewReader(envelope))
 	host.ServeSessionHTTP(w, req, f.source.ID, token)
 	return w.Code, w.Body.String()
 }
 
-func (f *handoffEntry) call(t *testing.T, host *mcp.Host, target, request string, deny bool) handoff.Result {
+func (f *handoffEntry) call(t *testing.T, host *mcp.Host, target, request string, deny bool) sendReceipt {
 	t.Helper()
 	status, body := f.post(t.Context(), host, f.token, target, request)
 	var rpc struct {
@@ -109,10 +116,10 @@ func (f *handoffEntry) call(t *testing.T, host *mcp.Host, target, request string
 	}
 	if status != 200 || json.Unmarshal([]byte(body), &rpc) != nil || len(rpc.Result.Content) != 1 || rpc.Result.IsError != deny || strings.Contains(body, f.token) {
 		t.Errorf("handoff status=%d denied=%v, want denied=%v: %s", status, rpc.Result.IsError, deny, body)
-		return handoff.Result{}
+		return sendReceipt{}
 	}
-	var receipt handoff.Result
-	if !deny && (json.Unmarshal([]byte(rpc.Result.Content[0].Text), &receipt) != nil || receipt.Status != handoff.Queued || receipt.TargetSessionID != target || !receipt.Ready || uuid.Validate(receipt.HandoffID) != nil) {
+	var receipt sendReceipt
+	if !deny && (json.Unmarshal([]byte(rpc.Result.Content[0].Text), &receipt) != nil || receipt.Status != handoff.Queued || receipt.TargetSessionID != target || uuid.Validate(receipt.HandoffID) != nil) {
 		t.Errorf("invalid handoff receipt: %+v", receipt)
 	}
 	return receipt
@@ -210,7 +217,7 @@ func TestExistingHandoffConcurrentReplay(t *testing.T) {
 	peer.SetChatterForTest(f.gate)
 	t.Cleanup(peer.StopQueueEdits)
 	var wg sync.WaitGroup
-	results := make([]handoff.Result, 8)
+	results := make([]sendReceipt, 8)
 	for i := range results {
 		wg.Go(func() { results[i] = f.call(t, []*mcp.Host{host, f.host}[i%2], f.target.ID, "same", false) })
 	}
@@ -228,10 +235,10 @@ func TestExistingHandoffConcurrentReplay(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, args := range []map[string]any{
-		{"requestId": "same", "agentName": "agentA", "prompt": "review"},
-		{"requestId": "same", "targetSessionId": f.target.ID, "prompt": "changed"},
+		{"requestId": "same", "agentName": "agentA", "message": "review"},
+		{"requestId": "same", "sessionId": f.target.ID, "message": "changed"},
 	} {
-		if _, failed := f.s.AgentHandoff(ctx, toolapi.Invocation{SessionID: f.source.ID, Token: f.token, Arguments: args}); !failed {
+		if _, failed := f.s.SendMessageTool(ctx, toolapi.Invocation{SessionID: f.source.ID, Token: f.token, Arguments: args}); !failed {
 			t.Fatal("changed request was accepted")
 		}
 	}
@@ -265,31 +272,31 @@ func TestExistingHandoffRequiresEligibleTarget(t *testing.T) {
 		}
 		f.call(t, f.host, row.ID, "no", true)
 	}
-	args := map[string]any{"targetSessionId": f.target.ID, "prompt": "review"}
+	args := map[string]any{"requestId": "review-2", "sessionId": f.target.ID, "message": "review"}
 	ctx, _, err := f.s.platform.BindCall(t.Context(), f.source.ID, f.token)
 	if err != nil {
 		t.Fatal(err)
 	}
 	call := toolapi.Invocation{SessionID: f.source.ID, Token: f.token, Arguments: args, Restricted: true}
-	if _, failed := f.s.AgentHandoff(ctx, call); !failed {
+	if _, failed := f.s.SendMessageTool(ctx, call); !failed {
 		t.Fatal("restricted call accepted")
 	}
 	call.Restricted = false
-	if _, failed := f.s.AgentHandoff(t.Context(), call); !failed {
+	if _, failed := f.s.SendMessageTool(t.Context(), call); !failed {
 		t.Fatal("unbound handoff accepted")
 	}
 	args["artifacts"] = []any{map[string]any{"artifactId": "item", "revision": json.Number("1")}}
-	if _, failed := f.s.AgentHandoff(ctx, call); !failed {
+	if _, failed := f.s.SendMessageTool(ctx, call); !failed {
 		t.Fatal("missing plugin accepted")
 	}
 	f.s.SetHandoffSharing(func(context.Context, string, string, string, []attachments.FileRef) error {
 		t.Fatal("missing share grant")
 		return nil
 	})
-	if _, failed := f.s.AgentHandoff(ctx, call); !failed {
+	if _, failed := f.s.SendMessageTool(ctx, call); !failed {
 		t.Fatal("share grant not checked")
 	}
-	setGrants(t, f.s, grantsapi.ToolListHandoffTargets)
+	setGrants(t, f.s, grantsapi.ToolListSessions)
 	f.call(t, f.host, f.target.ID, "revoked", true)
 	if f.gate.count() != 0 {
 		t.Fatal("denied input dispatched")

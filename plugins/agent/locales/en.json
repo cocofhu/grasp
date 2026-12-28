@@ -489,7 +489,7 @@
         "declare": "Select tools",
         "invalid": "Invalid capabilities: {reason}",
         "toolsTitle": "Tool permissions",
-        "toolsDesc": "Enabled tools run without confirmation. Workspace creation and handoff require separate permissions.",
+        "toolsDesc": "Enabled tools can run without confirmation. Chat collaboration is limited to the main chat and its side chats.",
         "all": "All",
         "enabled": "Enabled",
         "empty": "No tools enabled",

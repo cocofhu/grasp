@@ -1,21 +1,16 @@
 <script setup lang="ts">
 import { computed, onMounted } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { useRouter } from 'vue-router'
 import Icon from '@/components/ui/Icon.vue'
 import type { Conversation } from '@/plugins/api/transport/apiTypes'
 import { useProjects } from './useProjects'
-import { useConversations } from '@plugins/conversation/web/contracts/useConversations'
 
 const { session } = defineProps<{ session: Conversation }>()
 const emit = defineEmits<{ dismiss: []; close: []; remove: [] }>()
 const { t } = useI18n()
-const router = useRouter()
 const { projects, manager, refresh } = useProjects()
-const { sessions } = useConversations()
 const project = computed(() => projects.value.find((row) => row.id === session.projectId))
 const current = computed(() => project.value?.spaces.find((row) => row.id === session.spaceId))
-const targets = computed(() => sessions.value.filter((row) => row.sourceSessionId === session.id))
 const closed = computed(() => session.status === 'closed' || session.status === 'error')
 
 onMounted(() => {
@@ -36,31 +31,7 @@ function inspectWorkspace() {
       <Icon name="git" :size="14" />{{ t('projects.inspect') }}
     </button>
     <button
-      v-for="target in targets"
-      :key="target.id"
-      type="button"
-      data-picker-opt
-      data-testid="handoff-conversation"
-      :title="target.title || target.agentName"
-      @click="emit('dismiss'); router.push('/conversations/' + target.id)"
-    >
-      <Icon name="users" :size="14" />
-      <span class="shrink-0">{{ t('projects.handoffChat') }}</span>
-      <span class="ml-auto truncate text-txt">{{ target.title || target.agentName }}</span>
-      <Icon name="chevron-right" :size="13" class="text-txt3" />
-    </button>
-    <button
-      v-if="closed"
-      type="button"
-      data-picker-opt
-      data-testid="conversation-delete"
-      class="conversation-end"
-      @click="emit('dismiss'); emit('remove')"
-    >
-      <Icon name="trash" :size="14" />{{ t('pages.conversation.delete.title') }}
-    </button>
-    <button
-      v-else
+      v-if="!closed"
       type="button"
       data-picker-opt
       data-testid="conversation-close"
@@ -68,6 +39,15 @@ function inspectWorkspace() {
       @click="emit('dismiss'); emit('close')"
     >
       <Icon name="history" :size="14" />{{ t('pages.conversation.close.title') }}
+    </button>
+    <button
+      type="button"
+      data-picker-opt
+      data-testid="conversation-delete"
+      class="conversation-end"
+      @click="emit('dismiss'); emit('remove')"
+    >
+      <Icon name="trash" :size="14" />{{ t('pages.conversation.delete.title') }}
     </button>
   </div>
 </template>

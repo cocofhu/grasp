@@ -88,6 +88,33 @@ func TestRejectUnscopedLaunch(t *testing.T) {
 	}
 }
 
+func TestProjectSourceMount(t *testing.T) {
+	workspace := t.TempDir()
+	source := filepath.Join(filepath.Dir(workspace), "source")
+	if err := os.MkdirAll(filepath.Join(source, "web"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	dir, err := (launchConfig{CWD: source}).openDirectory(workspace)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = dir.Close() }()
+	for _, other := range []string{filepath.Join(source, "web"), filepath.Dir(workspace), t.TempDir()} {
+		if _, err := (launchConfig{CWD: other}).openDirectory(workspace); !errors.Is(err, errConfig) {
+			t.Fatal("accepted an unrelated directory", other, err)
+		}
+	}
+	if err := os.Rename(source, source+"-old"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(t.TempDir(), source); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := (launchConfig{CWD: source}).openDirectory(workspace); !errors.Is(err, errConfig) {
+		t.Fatal("accepted redirected source", err)
+	}
+}
+
 func TestCheckoutLinkSwapCannotRedirectWorker(t *testing.T) {
 	workspace := t.TempDir()
 	checkout := filepath.Join(workspace, "repo")
@@ -147,6 +174,11 @@ func TestWorkspaceActivity(t *testing.T) {
 		t.Fatal("terminal command not counted")
 	}
 	live[25] = true
+	writeJob(27, 1, 0, "node", "node\x00server.mjs", filepath.Join(sourceDir(workspace), "web"))
+	if busy, err := activeJobs(proc, workspace, live); err != nil || !busy {
+		t.Fatal("source checkout job not counted")
+	}
+	live[27] = true
 	writeJob(26, 1, 0, "node", "node\x00server.mjs", filepath.Join(workspace, ".grasp-spaces/child"))
 	if busy, err := activeJobs(proc, workspace, live); err != nil || !busy {
 		t.Fatal("detached service not counted")

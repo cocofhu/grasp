@@ -309,7 +309,7 @@ FROM ${BASE_IMAGE} AS startup-check
 RUN apt-get -o Acquire::Retries=3 update && \
     DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends python3 git openssh-server ca-certificates && \
     rm -rf /var/lib/apt/lists/*
-VOLUME ["/opt/grasp-runtime", "/root/workspace"]
+VOLUME ["/opt/grasp-runtime", "/root/workspace", "/root/source"]
 
 FROM ${BOOTSTRAP_BASE} AS bootstrap
 # Grasp 运行时（backend/ACP 桥接 与 startup.sh 等脚本）不打进镜像：

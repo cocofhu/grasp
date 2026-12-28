@@ -52,7 +52,7 @@ func TestPausedSnapshotBlocksInteractiveUntilRelease(t *testing.T) {
 	if dial, token, err := f.sbx.IDEUpstream(t.Context(), row.ID, row.ProjectOwner); err == nil || dial != nil || token != "" {
 		t.Fatal("editor bypassed release intent")
 	}
-	if term, err := f.sbx.OpenTerminal(t.Context(), row.ID, row.ProjectOwner); err == nil || term != nil {
+	if term, err := f.sbx.OpenTerminal(t.Context(), row.ID, row.ProjectOwner, ""); err == nil || term != nil {
 		t.Fatal("terminal bypassed release intent")
 	}
 	if fresh := f.recovery(t); starts.Load() != 0 || fresh.RecoveryPhase != sandboxstate.SandboxRecoveryPhaseReleasing {

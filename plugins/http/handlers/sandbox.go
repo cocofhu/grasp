@@ -192,6 +192,20 @@ func (h *Handlers) SandboxTerminal(c *gin.Context) {
 	if !ok {
 		return
 	}
+	// Resolve a conversation's saved location before the upgrade. The browser
+	// supplies only the conversation ID, never a shell path.
+	var location string
+	if sessionID, bound := c.GetQuery("sessionId"); bound {
+		row, ok := h.OwnedSession(c, sessionID)
+		if !ok {
+			return
+		}
+		if row.SandboxID != id || row.WorkspaceDeleted || row.WorkDir == "" {
+			writeError(c, apperr.New(http.StatusNotFound, sandboxcodes.SandboxNotFound, "sandbox not found", map[string]any{"sandbox": id}))
+			return
+		}
+		location = row.WorkDir
+	}
 	conn, err := upgrader.Upgrade(c.Writer, c.Request, nil)
 	if err != nil {
 		log.Debug().Uint64("sandbox_id", uint64(id)).Err(err).Msg("sandbox websocket upgrade failed")
@@ -199,7 +213,7 @@ func (h *Handlers) SandboxTerminal(c *gin.Context) {
 	}
 	defer func() { _ = conn.Close() }()
 
-	term, err := h.Sbx.OpenTerminal(c.Request.Context(), id, user)
+	term, err := h.Sbx.OpenTerminal(c.Request.Context(), id, user, location)
 	if err != nil {
 		_ = conn.WriteJSON(gin.H{"type": "error", "data": err.Error()})
 		return

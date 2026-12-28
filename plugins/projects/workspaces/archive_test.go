@@ -66,7 +66,7 @@ func restoreBranch(t *testing.T, branch string) {
 	if err := f.service.Validate(ctx, "alice", f.root.ID, f.sb); err != nil {
 		t.Fatal(err)
 	}
-	ref := filepath.Join(f.workspace, "web", ".git", "refs", "heads", branch)
+	ref := filepath.Join(f.source(), "web", ".git", "refs", "heads", branch)
 	if _, err := os.Stat(ref); err != nil {
 		t.Fatal(err)
 	}
@@ -119,6 +119,9 @@ func coldRestoreProjectTo(t *testing.T, f *fixture, restored string) {
 	}
 	defer func() { _ = archive.Close() }()
 	if restored == f.workspace {
+		if err := os.Rename(f.source(), filepath.Join(t.TempDir(), "original")); err != nil {
+			t.Fatal(err)
+		}
 		if err := os.Rename(f.workspace, filepath.Join(t.TempDir(), "original")); err != nil {
 			t.Fatal(err)
 		}
@@ -154,7 +157,7 @@ func TestColdRestorePreservesRepositoriesMatchingCacheNames(t *testing.T) {
 			if err := f.service.Validate(t.Context(), "alice", f.root.ID, f.sb); err != nil {
 				t.Fatal("restored project failed validation:", err)
 			}
-			if _, err := os.Stat(filepath.Join(f.workspace, dir, ".git")); err != nil {
+			if _, err := os.Stat(filepath.Join(f.source(), dir, ".git")); err != nil {
 				t.Fatal(err)
 			}
 			if read(t, local) != "unpublished" {
@@ -170,7 +173,7 @@ func TestColdRestorePreservesRepositoriesMatchingCacheNames(t *testing.T) {
 func TestColdRestorePreservesTrackedFilesInDependencyDirectories(t *testing.T) {
 	f := newFixture(t, "web")
 	child := f.create(api.SpaceInput{Name: "Feature", Repos: []api.Pick{{RepositoryID: "web", Branch: "feature"}}})
-	for _, dir := range []string{filepath.Join(f.workspace, "web"), f.path(child.ID, "web")} {
+	for _, dir := range []string{filepath.Join(f.source(), "web"), f.path(child.ID, "web")} {
 		cache := filepath.Join(dir, "testdata", "node_modules", "pkg")
 		if err := os.MkdirAll(cache, 0700); err != nil {
 			t.Fatal(err)
@@ -190,7 +193,7 @@ func TestColdRestorePreservesTrackedFilesInDependencyDirectories(t *testing.T) {
 	if err := f.service.Validate(t.Context(), "alice", f.root.ID, f.sb); err != nil {
 		t.Fatal(err)
 	}
-	for _, dir := range []string{filepath.Join(f.workspace, "web"), f.path(child.ID, "web")} {
+	for _, dir := range []string{filepath.Join(f.source(), "web"), f.path(child.ID, "web")} {
 		cache := filepath.Join(dir, "testdata", "node_modules", "pkg")
 		if got := read(t, filepath.Join(cache, "index\nfile.js")); got != "unstaged change" {
 			t.Fatalf("tracked contents after recovery: %q", got)

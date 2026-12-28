@@ -5,7 +5,7 @@
 ## 沙箱与会话
 
 - [项目和工作区](../../docs/content/guide/workspaces.md)说明并发编辑、代码起点、部分重试与恢复策略。
-- [内置工具](../../docs/content/help/grasp-tool.md)说明工具授权。创建工作区和交接任务分别授权。授权后助手可以直接调用，无需用户再次确认。
+- [内置工具](../../docs/content/help/grasp-tool.md)说明侧聊、产物和预览工具的授权。侧聊的创建、列表、发送与读取四项权限默认关闭，可在 Agent Studio 分别开启。
 - [模块边界](../../docs/content/guide/modules.md)及各插件的 `architecture.json` 定义运行时服务和持久化职责。
 
 ## ACP 后端怎么用
@@ -255,11 +255,11 @@ CodeBuddy / Trae 站点等非敏感选项的 env 写法见上文「ACP 后端怎
 
 调用 `POST /api/conversations` 时指定 `projectId`。省略 `spaceId` 会使用项目默认工作区。手动创建的会话从空白开始。发送消息时附上唯一的 `clientMessageId`，重连后通过 `GET /api/conversations/:id/receipts/:clientMessageId` 查询回执。同一请求重试时保留原编号和内容。
 
-产物、预览、嵌入页面和审计事件通过 `sessionId` 关联会话。会话在准备附件或交接任务时，只占用自己的队列锁。项目沙箱的启动和恢复另有独立的保护。
+产物、预览、嵌入页面和审计事件通过 `sessionId` 关联会话。主会话和侧聊共用工作目录、沙箱与产物集合。服务端按当前会话确定可读范围。将 `versionId` 作为 `artifact_id` 传给 `get_artifact` 即可取回固定版本。用户可在页面跨工作区分享指定版本并撤回。
 
-`agent_handoff` 接收 `prompt` 和可选的 `requestId`。传入 `targetSessionId` 时，任务进入本人同项目内另一会话的队列。传入 `agentName` 时，新建会话。两种参数互斥。只有新建会话接受 `workspaceMode`，默认 `inherit` 沿用发起会话的目录。`isolated` 需要额外的 `workspace_create` 权限，在同一任务下复制当前工作文件。
+主会话可用 `create_session(agentName, requestId)` 创建空侧聊，用 `list_sessions()` 查看状态，再用 `send_message(sessionId, message, requestId)` 向自己的侧聊发送最多 2,048 个字符的普通文字。创建与发送分别使用新的请求号，重试同一操作时保留原编号与参数。
 
-任务说明最多 2,048 个字符。附带 `artifacts` 还需 `share_artifact` 权限，仅能分享发起会话创建的固定版本。入队后返回 `handoffId`、`targetSessionId` 和 `status`。重试须沿用原请求号和参数。用户可以打开目标会话查看结果或停止执行。
+主会话用 `get_messages(sessionId, after?, limit?)` 轮询结果，侧聊也可用它读取主会话已发布的文字。以同一会话上次返回的 `nextAfter` 继续读取。`hasMore` 表示尚有未读页，`busy` 和 `waiting` 表示执行与排队情况。侧聊完成后不会唤醒主会话。其他工作区的会话由用户在页面管理。
 
 ## Git 接入
 

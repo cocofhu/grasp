@@ -361,8 +361,8 @@ LOOP_END=$(awk -v s="$LOOP_START" 'NR>s && /^fi$/ {print NR; exit}' "$STARTUP")
 git init -q --bare "$TMP/origin.git"
 git -C "$TMP/origin.git" symbolic-ref HEAD refs/heads/main
 run_clone() {
-  rm -rf "$TMP/ws" "$TMP/root/.sandbox"
-  WORKSPACE_DIR="$TMP/ws" GIT_REPOS="$1" GIT_TERMINAL_PROMPT=0 bash "$TMP/clone.sh" >"$TMP/clone.out" 2>&1
+  rm -rf "$TMP/source" "$TMP/root/.sandbox"
+  WORKSPACE_DIR="$TMP/ws" SOURCE_DIR="$TMP/source" GIT_REPOS="$1" GIT_TERMINAL_PROMPT=0 bash "$TMP/clone.sh" >"$TMP/clone.out" 2>&1
 }
 if run_clone "good|$TMP/origin.git|,bad|https://127.0.0.1:9/missing.git|"; then
   echo "FAIL: HTTPS clone failure must abort startup" >&2
@@ -370,7 +370,7 @@ if run_clone "good|$TMP/origin.git|,bad|https://127.0.0.1:9/missing.git|"; then
   exit 1
 fi
 grep -q 'clone bad 失败，fail-fast' "$TMP/clone.out"
-if [ -e "$TMP/root/.sandbox/repos.json" ] || [ -e "$TMP/ws/bad" ]; then
+if [ -e "$TMP/root/.sandbox/repos.json" ] || [ -e "$TMP/source/bad" ]; then
   echo "FAIL: failed clone still recorded a repository manifest or left its directory" >&2
   exit 1
 fi
@@ -380,47 +380,47 @@ echo "OK: HTTPS clone failure fails fast; successful clones still record the man
 
 # A linked worktree uses a .git file. Provisioning must leave its branch
 # and local edits alone, reject a different origin, and protect other data.
-git -C "$TMP/ws/one" -c user.name=test -c user.email=test@example.invalid commit --allow-empty -qm base
-git -C "$TMP/ws/one" worktree add -q -b feature "$TMP/ws/linked" HEAD
-printf 'pending work' >"$TMP/ws/linked/draft"
+git -C "$TMP/source/one" -c user.name=test -c user.email=test@example.invalid commit --allow-empty -qm base
+git -C "$TMP/source/one" worktree add -q -b feature "$TMP/source/linked" HEAD
+printf 'pending work' >"$TMP/source/linked/draft"
 existing_checkout() {
-  WORKSPACE_DIR="$TMP/ws" GIT_REPOS="$1" GIT_TERMINAL_PROMPT=0 bash "$TMP/clone.sh" >"$TMP/clone.out" 2>&1
+  WORKSPACE_DIR="$TMP/ws" SOURCE_DIR="$TMP/source" GIT_REPOS="$1" GIT_TERMINAL_PROMPT=0 bash "$TMP/clone.sh" >"$TMP/clone.out" 2>&1
 }
 existing_checkout "linked|$TMP/origin.git|main"
-[ "$(git -C "$TMP/ws/linked" branch --show-current)" = feature ]
-[ "$(cat "$TMP/ws/linked/draft")" = "pending work" ]
+[ "$(git -C "$TMP/source/linked" branch --show-current)" = feature ]
+[ "$(cat "$TMP/source/linked/draft")" = "pending work" ]
 if existing_checkout "linked|$TMP/other.git|"; then echo "FAIL: accepted wrong origin"; exit 1; fi
-mkdir -p "$TMP/ws/unknown"
-printf 'local' >"$TMP/ws/unknown/data"
+mkdir -p "$TMP/source/unknown"
+printf 'local' >"$TMP/source/unknown/data"
 if existing_checkout "unknown|$TMP/origin.git|"; then echo "FAIL: accepted existing data"; exit 1; fi
-ln -s "$TMP/ws/one" "$TMP/ws/link"
+ln -s "$TMP/source/one" "$TMP/source/link"
 if existing_checkout "link|$TMP/origin.git|"; then echo "FAIL: accepted repository symlink"; exit 1; fi
-[ "$(cat "$TMP/ws/unknown/data")" = local ]
+[ "$(cat "$TMP/source/unknown/data")" = local ]
 echo "OK: linked worktrees and existing data preserved"
 
 # A missing initial branch must not leave a usable-looking default checkout
 # or manifest. Retry in the same workspace after publishing that branch.
-git -C "$TMP/ws/one" push -q origin HEAD:refs/heads/main HEAD:refs/tags/release/v1
+git -C "$TMP/source/one" push -q origin HEAD:refs/heads/main HEAD:refs/tags/release/v1
 rm -f "$TMP/root/.sandbox/repos.json"
 if existing_checkout "app|$TMP/origin.git|release/v1"; then
   echo "FAIL: accepted a tag in place of the missing initial branch" >&2
   exit 1
 fi
-if [ -e "$TMP/ws/app/.git" ] || [ -e "$TMP/root/.sandbox/repos.json" ]; then
+if [ -e "$TMP/source/app/.git" ] || [ -e "$TMP/root/.sandbox/repos.json" ]; then
   echo "FAIL: missing branch left a checkout or manifest" >&2
   exit 1
 fi
-git -C "$TMP/ws/one" -c user.name=test -c user.email=test@example.invalid commit --allow-empty -qm release
-git -C "$TMP/ws/one" push -q origin HEAD:refs/heads/release/v1
+git -C "$TMP/source/one" -c user.name=test -c user.email=test@example.invalid commit --allow-empty -qm release
+git -C "$TMP/source/one" push -q origin HEAD:refs/heads/release/v1
 existing_checkout "app|$TMP/origin.git|release/v1,default|$TMP/origin.git|"
-[ "$(git -C "$TMP/ws/app" branch --show-current)" = release/v1 ]
-[ "$(git -C "$TMP/ws/app" rev-parse HEAD)" = "$(git -C "$TMP/ws/one" rev-parse HEAD)" ]
-[ "$(git -C "$TMP/ws/default" branch --show-current)" = main ]
-git -C "$TMP/ws/app" checkout -qb in-progress
-printf 'unsaved' >"$TMP/ws/app/draft"
+[ "$(git -C "$TMP/source/app" branch --show-current)" = release/v1 ]
+[ "$(git -C "$TMP/source/app" rev-parse HEAD)" = "$(git -C "$TMP/source/one" rev-parse HEAD)" ]
+[ "$(git -C "$TMP/source/default" branch --show-current)" = main ]
+git -C "$TMP/source/app" checkout -qb in-progress
+printf 'unsaved' >"$TMP/source/app/draft"
 existing_checkout "app|$TMP/origin.git|release/v1"
-[ "$(git -C "$TMP/ws/app" branch --show-current)" = in-progress ]
-[ "$(cat "$TMP/ws/app/draft")" = unsaved ]
+[ "$(git -C "$TMP/source/app" branch --show-current)" = in-progress ]
+[ "$(cat "$TMP/source/app/draft")" = unsaved ]
 echo "OK: initial checkout requires the requested branch and retries preserve local work"
 
 echo "OK: git auth unit smoke passed"

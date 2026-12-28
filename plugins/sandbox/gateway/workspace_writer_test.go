@@ -22,7 +22,8 @@ func TestWorkspaceWriterIsPrivateUntilChecked(t *testing.T) {
 	g, srv := testPool(t, "pool")
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
-	root := t.TempDir() + "/project"
+	home := t.TempDir()
+	root := home + "/project"
 	var commits atomic.Int32
 	var online atomic.Bool
 	srv.Config.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -84,18 +85,25 @@ func TestWorkspaceWriterIsPrivateUntilChecked(t *testing.T) {
 	if err := sb.ConfirmWorkspace(ctx, func(context.Context) error { return lost }); !errors.Is(err, lost) || commits.Load() != 0 {
 		t.Fatal("lost writer enabled traffic", err)
 	}
-	if err := sb.ConfirmWorkspace(ctx, context.Context.Err); err == nil || commits.Load() != 0 {
-		t.Fatal("published a missing workspace root")
-	}
-	if err := os.Mkdir(root, 0700); err != nil {
-		t.Fatal(err)
-	}
+	prepareWriterRoots(t, ctx, sb, home, &commits)
 	if err := sb.ConfirmWorkspace(ctx, context.Context.Err); err != nil || sb.Port == 0 || sb.restoreWriter != nil || commits.Load() != 1 {
 		t.Fatal("confirmation did not switch to the checked launch", err)
 	}
 	checkInteractiveDialers(t, sb, true)
 	expectWriterClosed(t, before, private)
 	openWriterSSH(t, sb.creds(), "new")
+}
+
+func prepareWriterRoots(t *testing.T, ctx context.Context, sb *Sandbox, home string, commits *atomic.Int32) {
+	t.Helper()
+	for _, dir := range []string{"/project", "/source"} {
+		if err := sb.ConfirmWorkspace(ctx, context.Context.Err); err == nil || commits.Load() != 0 {
+			t.Fatalf("published without %s", dir)
+		}
+		if err := os.Mkdir(home+dir, 0700); err != nil {
+			t.Fatal(err)
+		}
+	}
 }
 
 func checkInteractiveDialers(t *testing.T, sb *Sandbox, ready bool) {

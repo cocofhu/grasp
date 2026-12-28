@@ -26,8 +26,6 @@ exports: [projects]
 imports: [code-hosting]
 requires: [storage, agent]
 service: true
-tools:
-  - {name: workspace_create, group: collaboration}
 schemas: [plugins/projects/repositories, plugins/projects/workspaces]
 tables:
   - projects

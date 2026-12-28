@@ -77,7 +77,19 @@ window.fetch = async (input, init) => {
   else if (/^\/artifacts\/[^/]+$/.test(path) && method === 'DELETE') { const index = artifactFiles.findIndex(file => file.id === path.split('/')[2]); if (index >= 0) artifactFiles.splice(index, 1); return new Response(null, { status: 204 }) }
   else if (path === '/agents') data = [{ name: 'manager', description: '协调团队与执行团队', acpBackend: 'opencode', configRoot: '/config', workspaceDir: '/workspace', env: {}, mcp: [], capabilities: { outlets: [] } }]
   else if (path === '/repositories') data = []
-  else if (path === '/conversations') data = { sessions: [...new Set(artifactFiles.map(file=>file.sessionId))].map(id=>({id,title:artifactFiles.find(file=>file.sessionId===id).sessionTitle,agentName:'Conversation',status:'closed',projectId:'notes',spaceId:'root'})), maxSandboxes: 15, usedSandboxes: 0 }
+  else if (path === '/conversations') {
+    const sessions = [...new Set(artifactFiles.map(file => file.sessionId))].map(id => ({
+      id, title: artifactFiles.find(file => file.sessionId === id).sessionTitle,
+      agentName: 'Conversation', status: 'closed', projectId: 'notes', spaceId: 'root',
+    }))
+    if (params.get('artifacts') === 'share') {
+      for (const chat of sessions) {
+        if (chat.id !== 'run-1') chat.spaceId = 'review'
+        if (chat.id === 'session-run') Object.assign(chat, { sourceSessionId: 'run-2' })
+      }
+    }
+    data = { sessions, maxSandboxes: 15, usedSandboxes: 0 }
+  }
   else if (path === '/installation/credentials') data = { items: [] }
   else if (path === '/installation/shared-agent-config') data = { env: {}, mcp: [], files: [], acpBackend: 'opencode', configRoot: '/config', workspaceDir: '/workspace' }
   else if (path === '/settings') {

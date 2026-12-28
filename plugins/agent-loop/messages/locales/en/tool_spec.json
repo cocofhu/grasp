@@ -1,5 +1,6 @@
 {
-  "list_handoff_targets": "Find other eligible chats for the current user in this project. Returns only session IDs, titles and availability. Search by title or session ID with query. Pass nextAfter as after for the next page. Does not send a task or read messages.",
-  "agent_handoff": "Queue one explicit task (up to 2048 characters). Provide either targetSessionId for another eligible chat you own in this project or agentName for a new chat. Only new chats accept workspaceMode. The default inherit uses the current files. isolated requires workspace_create and copies the files. Optional artifacts require share_artifact and exact artifactId and revision pairs created by this Chat. Reuse requestId and all arguments on retry. Returns handoffId, targetSessionId and admission status without waiting for results or forwarding history.",
-  "agent_handoff_task_only": "Queue one explicit task (up to 2048 characters). Provide either targetSessionId for another eligible chat you own in this project or agentName for a new chat. Only new chats accept workspaceMode. The default inherit uses the current files. isolated requires workspace_create and copies the files. Reuse requestId and all arguments on retry. Returns handoffId, targetSessionId and admission status without waiting for results or forwarding history."
+  "create_session": "Create an empty side chat in the main chat’s checkout. Select an agent and optionally a model. Reuse requestId on retries. Send the first message separately.",
+  "list_sessions": "List this main chat and its side chats with queue status. A side chat can discover only itself and its parent.",
+  "send_message": "Queue a text message in a side chat of this main chat. Reuse requestId and all arguments on retries. Poll get_messages for results.",
+  "get_messages": "Read published user and assistant text in a side chat, or the parent from a side chat. Pass nextAfter as after to poll. No tool traces or attachments."
 }

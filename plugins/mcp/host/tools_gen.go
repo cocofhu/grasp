@@ -8,12 +8,10 @@ import (
 	toolsArtifact "github.com/cocofhu/grasp/plugins/artifact/tools"
 	toolsConversation "github.com/cocofhu/grasp/plugins/conversation/tools"
 	toolsPreview "github.com/cocofhu/grasp/plugins/preview/tools"
-	toolsProjects "github.com/cocofhu/grasp/plugins/projects/tools"
 	toolsReference "github.com/cocofhu/grasp/plugins/reference/tools"
 )
 
 type ToolInputs struct {
-	Projects     toolsProjects.Inputs
 	Conversation toolsConversation.Inputs
 	AgentLoop    toolsAgentLoop.Inputs
 	Preview      toolsPreview.Inputs
@@ -22,10 +20,9 @@ type ToolInputs struct {
 }
 
 func selectedTools(host *Host, inputs ToolInputs, register func(toolapi.ProviderName, []toolapi.Tool, ...toolapi.ToolName)) {
-	register("projects", toolsProjects.Bind(inputs.Projects), "workspace_create")
 	register("conversation", toolsConversation.Bind(inputs.Conversation), "ask_question", "ask_form", "get_history")
-	register("agent-loop", toolsAgentLoop.Bind(inputs.AgentLoop), "agent_handoff", "list_handoff_targets")
+	register("agent-loop", toolsAgentLoop.Bind(inputs.AgentLoop), "create_session", "list_sessions", "send_message", "get_messages")
 	register("preview", toolsPreview.Bind(host, inputs.Preview), "set_preview")
-	register("artifact", toolsArtifact.Bind(inputs.Artifact), "pin_artifact", "list_artifacts", "get_artifact", "share_artifact", "register_artifact", "send_artifact")
+	register("artifact", toolsArtifact.Bind(inputs.Artifact), "pin_artifact", "list_artifacts", "get_artifact", "register_artifact", "send_artifact")
 	register("reference", toolsReference.Bind(host, inputs.Reference), "read_reference")
 }

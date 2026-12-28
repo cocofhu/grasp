@@ -43,7 +43,7 @@ type SandboxCommands interface {
 type SandboxConnections interface {
 	IDEUpstream(ctx context.Context, id uint, owner string) (gateway.IDEDialer, string, error)
 	Manager() *gateway.Manager
-	OpenTerminal(ctx context.Context, id uint, owner string) (*gateway.SSHTerminal, error)
+	OpenTerminal(ctx context.Context, id uint, owner, location string) (*gateway.SSHTerminal, error)
 }
 
 // SandboxLogs reads live and archived sandbox logs.

@@ -49,7 +49,11 @@ func (s serviceAdapter) incoming(ctx context.Context, id string, only *attachmen
 func (s serviceAdapter) sources(ctx context.Context, target conversationapi.Session, only *attachments.FileRef, includeReferences bool) (map[attachments.FileRef]sources, error) {
 	id := target.ID
 	var grants []artifactschema.ArtifactShare
-	query := s.store.db.For(ctx).WithContext(ctx).Where("target_session_id = ? AND tenant_id = ?", id, target.TenantID)
+	ids, err := s.store.groupIDs(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	query := s.store.db.For(ctx).WithContext(ctx).Where("target_session_id IN ? AND tenant_id = ?", ids, target.TenantID)
 	if only != nil {
 		query = query.Where("artifact_id = ? AND revision = ?", only.ID, only.Revision)
 	}
@@ -118,13 +122,13 @@ func (s serviceAdapter) authorizedVersions(ctx context.Context, target conversat
 }
 
 // ReadableArtifacts supplies the complete snapshot used for drawer tabs and unread counts.
-// Owner-only operations (delivery, pinning, pack and deletion) keep BySession.
+// Keep explicit references and personal catalog operations scoped to the origin.
 func (s serviceAdapter) ReadableArtifacts(ctx context.Context, id string) ([]attachments.Artifact, error) {
 	return s.readable(ctx, id, attachments.SessionQuery{IncludeReferences: true})
 }
 
 func (s serviceAdapter) readable(ctx context.Context, id string, query attachments.SessionQuery) ([]attachments.Artifact, error) {
-	local, err := s.BySession(ctx, id)
+	local, err := s.groupFiles(ctx, id, query.Restricted)
 	if err != nil {
 		return nil, err
 	}
@@ -167,9 +171,15 @@ func (s serviceAdapter) readableVersion(ctx context.Context, id string, ref atta
 	if !ok {
 		return attachments.Artifact{}, attachments.ErrNotFound
 	}
-	if owner == id {
+	local, err := s.store.sameGroup(ctx, id, owner)
+	if err != nil {
+		return attachments.Artifact{}, err
+	}
+	if local {
 		a, err := s.store.versionMetadata(ctx, ref)
-		return ToArtifact(a), err
+		item := ToArtifact(a)
+		item.Local = true
+		return item, err
 	}
 	rows, err := s.incoming(ctx, id, &ref, true)
 	if err != nil {
@@ -189,7 +199,7 @@ func (s serviceAdapter) CanGetArtifact(ctx context.Context, sessionID string, re
 	if err != nil {
 		return err
 	}
-	if a.SessionID == sessionID || byReference && a.Referenced || !byReference && a.Shared {
+	if a.Local || byReference && a.Referenced || !byReference && a.Shared {
 		return nil
 	}
 	return attachments.ErrNotFound
@@ -202,4 +212,57 @@ func (s serviceAdapter) OpenSessionFile(ctx context.Context, id string, ref atta
 		return attachments.File{}, err
 	}
 	return s.OpenFile(ctx, ref)
+}
+
+// A workspace has one artifact collection. Only explicit web shares cross
+// checkouts. A missing or detached workspace falls back to the caller alone.
+func (s *ArtifactService) groupIDs(ctx context.Context, id string) ([]string, error) {
+	rows, err := s.groups.ChatGroup(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	if len(rows) == 0 {
+		return []string{id}, nil
+	}
+	ids := make([]string, len(rows))
+	for i, r := range rows {
+		ids[i] = r.ID
+	}
+	return ids, nil
+}
+
+func (s *ArtifactService) sameGroup(ctx context.Context, id, owner string) (bool, error) {
+	if owner == "" || id == "" {
+		return false, nil
+	}
+	if id == owner {
+		return true, nil
+	}
+	ids, err := s.groupIDs(ctx, id)
+	return slices.Contains(ids, owner), err
+}
+
+// LocalArtifact excludes externally shared versions and attached references.
+func (s serviceAdapter) LocalArtifact(ctx context.Context, id, file string) (bool, error) {
+	owner, found, err := s.ArtifactSession(ctx, file)
+	if !found || err != nil {
+		return false, err
+	}
+	return s.store.sameGroup(ctx, id, owner)
+}
+
+func (s serviceAdapter) groupFiles(ctx context.Context, id string, restricted bool) ([]attachments.Artifact, error) {
+	if restricted {
+		return s.BySession(ctx, id)
+	}
+	ids, err := s.store.groupIDs(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	var rows []artifactschema.Artifact
+	err = s.store.db.For(ctx).WithContext(ctx).Where("session_id IN ?", ids).Omit("Content", "SessionTitle").Order("created_at, id").Find(&rows).Error
+	if err != nil {
+		return nil, err
+	}
+	return artifacts(rows), nil
 }

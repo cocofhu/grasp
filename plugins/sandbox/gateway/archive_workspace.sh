@@ -1,7 +1,11 @@
 #!/usr/bin/env bash
 # Read the workspace root and dependency directory names as separate arguments.
 set -euo pipefail
-cd -- "$1"
+# Both mount roots are mandatory. Never walk the parent or its other children.
+[[ "$1" == /* && "$1" != / && "$(realpath -e -- "$1")" == "$1" ]]
+cd -- "$(dirname -- "$1")"
+export WORKSPACE_NAME="${1##*/}"
+[[ "$WORKSPACE_NAME" != source && -d source && ! -L source ]]
 shift
 
 # Supply an exact NUL-delimited list. tar must not descend into pruned
@@ -87,8 +91,11 @@ def walk(directory, checkout=None, admin=False):
             walk(entry.path, entry.path if root else checkout, git)
 
 
-emit(b".")
-walk(b".", b"." if os.path.lexists(b".git") else None)
+for base in (b"source", b"./" + os.environb[b"WORKSPACE_NAME"]):
+    if not stat.S_ISDIR(os.lstat(base).st_mode):
+        raise SystemExit("invalid archive root")
+    emit(base)
+    walk(base, base if os.path.lexists(os.path.join(base, b".git")) else None)
 if stamp:
     print(stamp.hexdigest())
 PY
@@ -97,5 +104,7 @@ PY
 if [[ ${1:-} == --stamp ]]; then
     workspace_files "$@"
 else
-    workspace_files "$@" | tar -czf - --no-recursion --null --files-from=-
+    # Use stable labels for custom workspace paths. Transform hard link
+    # names, never symbolic link targets. Each mount must unpack on its own.
+    workspace_files "$@" | tar -czf - --transform='flags=rh;s,^\./[^/]*,workspace,' --no-recursion --null --files-from=-
 fi

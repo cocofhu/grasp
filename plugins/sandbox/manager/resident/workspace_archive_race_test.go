@@ -28,7 +28,10 @@ const archiveSpaceID = "de3ef2d3-b21c-436c-80d0-1d365e581a4f"
 
 func (f *stopFixture) installArchiveGuest(t *testing.T) (live, restored, rel string) {
 	t.Helper()
-	live, restored = t.TempDir(), t.TempDir()
+	live, restored = filepath.Join(t.TempDir(), "workspace"), filepath.Join(t.TempDir(), "workspace")
+	if err := os.Mkdir(filepath.Join(filepath.Dir(live), "source"), 0700); err != nil {
+		t.Fatal(err)
+	}
 	rel = filepath.Join(".grasp-spaces", archiveSpaceID, "draft.txt")
 	draft := filepath.Join(live, rel)
 	if err := os.MkdirAll(filepath.Dir(draft), 0700); err != nil {
@@ -52,7 +55,7 @@ func (f *stopFixture) installArchiveGuest(t *testing.T) (live, restored, rel str
 		case strings.Contains(command, "'python3' '-s'"):
 			cmd = exec.CommandContext(ctx, "python3", "-I", "-")
 		case strings.Contains(command, "-xzf"):
-			cmd = exec.CommandContext(ctx, "tar", "-C", restored, "-xzf", "-")
+			cmd = exec.CommandContext(ctx, "tar", "-C", filepath.Dir(restored), "-xzf", "-")
 		default:
 			return nil, nil
 		}

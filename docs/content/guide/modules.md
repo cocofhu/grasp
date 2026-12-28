@@ -34,7 +34,7 @@ keywords: [模块, modules, 包, package, plugins, plugin.go, conversationops, r
 
 表归属检查识别 Go 类型及 GORM `Table(...)` 的常量表名。原生 SQL `Exec`、`Raw` 中的表名需要在审阅时核对。
 
-`serverschema.Tables` 汇集各模块注册的表，架构检查会核对每张表的声明包和所属模块。所有领域包以及队列、模型选择、引用查找和交接都通过接口使用沙箱能力。直接或间接导入网关客户端都会触发检查。
+`serverschema.Tables` 汇集各模块注册的表，架构检查会核对每张表的声明包和所属模块。所有领域包以及队列、模型选择、引用查找和 `handoff` 包都通过接口使用沙箱能力。直接或间接导入网关客户端都会触发检查。
 
 ### HTTP 契约 {#http-contract}
 
@@ -82,9 +82,9 @@ keywords: [模块, modules, 包, package, plugins, plugin.go, conversationops, r
 
 | 目录 | 职责 |
 | --- | --- |
-| `agent-loop/execution/session` | 创建和恢复会话，管理聊天进程 |
+| `agent-loop/execution/session` | 创建和恢复会话，管理聊天进程，校验侧聊权限并将消息排入目标会话队列 |
 | `agent-loop/execution/selection` | 校验下一轮的模型、推理强度和服务档位 |
-| `agent-loop/execution/references`、`agent-loop/execution/handoff` | 固定本轮引用内容，校验交接权限并原子提交目标会话和首个任务 |
+| `agent-loop/execution/references` | 固定本轮已授权的引用 |
 | `agent-loop/chatcmd`、`agent-loop/history` | 处理对话命令与跨会话历史查询 |
 | `conversation/queue` | 维护待执行回合、单一执行者、取消和回执，支持客户端重连后重建状态 |
 | `redis` | 提供可选的跨节点通知。队列从数据库读取最新进度 |

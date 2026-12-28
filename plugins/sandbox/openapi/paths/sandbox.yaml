@@ -172,6 +172,10 @@
     security: [{InstallationSession: []}]
     parameters:
       - {$ref: '#/components/parameters/SandboxReadID'}
+      - name: sessionId
+        in: query
+        description: Start in the saved working directory of this owned conversation on the requested sandbox. Omit for a standalone login shell.
+        schema: {type: string, minLength: 1}
     responses:
       '101':
         description: The terminal WebSocket was negotiated.
@@ -180,6 +184,7 @@
       '400': {$ref: '#/components/responses/SandboxTransportTextFailure'}
       '401': {$ref: '#/components/responses/IdentitySessionUnauthorized'}
       '403': {$ref: '#/components/responses/ArtifactCrossOrigin'}
+      '404': {$ref: '#/components/responses/SandboxReadFailure'}
 /sandbox/{id}/{path}:
   servers: [{url: /}]
   parameters:
