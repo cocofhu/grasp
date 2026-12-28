@@ -34,7 +34,7 @@ describe('versioned file previews', () => {
     const raw = expect.stringContaining('/file-id/raw?revision=2')
     expect(fetcher).toHaveBeenNthCalledWith(1, raw, expect.objectContaining({ method: 'HEAD' }))
     expect(fetcher).toHaveBeenNthCalledWith(2, raw, expect.objectContaining({ method: 'GET', headers: { Range: 'bytes=0-2097151' } }))
-    expect(wrapper.get('.md-body').text()).toBe('Version 2')
+    expect(wrapper.get('.md').text()).toBe('Version 2')
     expect(wrapper.text()).toContain('预览仅显示前 2 MB，下载可获取完整内容。')
     wrapper.unmount()
   })
@@ -42,7 +42,7 @@ describe('versioned file previews', () => {
   it.each(['notes.md', 'notes.MARKDOWN'])('renders %s as Markdown when a leading comment is detected as HTML', async (name) => {
     const wrapper = await previewReference(name, '<!-- notes -->\n\n# Notes\n\n- First item')
     expect(wrapper.find('[data-testid="html"]').exists()).toBe(false)
-    expect(wrapper.get('.md-body li').text()).toBe('First item')
+    expect(wrapper.get('.md li').text()).toBe('First item')
     wrapper.unmount()
   })
 
