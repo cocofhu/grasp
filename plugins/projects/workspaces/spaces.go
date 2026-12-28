@@ -53,6 +53,33 @@ func (s *Service) mutate(ctx context.Context, user, projectID string) (store.Pro
 	}
 }
 
+// RenameSpace changes only the display name. Creation retries still compare
+// their original digest and return the current view of the same workspace.
+func (s *Service) RenameSpace(ctx context.Context, user, projectID, spaceID string, in api.RenameSpaceInput) (api.Space, error) {
+	project, unlock, err := s.mutate(ctx, user, projectID)
+	if err != nil {
+		return api.Space{}, err
+	}
+	defer unlock()
+	name := strings.TrimSpace(in.Name)
+	if spaceID == "" || !validName(name) || strings.ContainsAny(in.Name, "\r\n") || in.Revision == nil || *in.Revision < 0 {
+		return api.Space{}, invalid("expected a workspace name and revision")
+	}
+	space, err := s.space(ctx, project, spaceID)
+	if err != nil {
+		return api.Space{}, err
+	}
+	if space.Name != name {
+		if space.Revision != *in.Revision {
+			return api.Space{}, conflict("workspace changed")
+		}
+		if err := s.store.RenameSpace(ctx, &space, name); err != nil {
+			return api.Space{}, err
+		}
+	}
+	return s.setupView(ctx, space)
+}
+
 func (s *Service) CreateSpace(ctx context.Context, user, projectID string, in api.SpaceInput) (api.Space, error) {
 	project, unlock, err := s.mutate(ctx, user, projectID)
 	if err != nil {

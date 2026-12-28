@@ -99,7 +99,11 @@ func unauthorized() error {
 
 func validRequest(id, name string) bool {
 	parsed, err := uuid.Parse(id)
-	return err == nil && parsed != uuid.Nil && parsed.String() == id && name != "" &&
+	return err == nil && parsed != uuid.Nil && parsed.String() == id && validName(name)
+}
+
+func validName(name string) bool {
+	return name != "" &&
 		utf8.RuneCountInString(name) <= 160 && !strings.ContainsAny(name, "\r\n\x00")
 }
 

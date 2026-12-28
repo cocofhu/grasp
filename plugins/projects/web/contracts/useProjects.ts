@@ -4,7 +4,7 @@ import { useAuth } from '@/plugins/api/composables/useAuth'
 import type { Project, Space, SpaceRepo } from '../api/projectsClient'
 
 export function spacePath(project: Project, space: Space) {
-  return space.id === project.defaultSpaceId ? project.name : [project.name, space.name].join(' / ')
+  return space.id === project.defaultSpaceId && space.name === project.name ? project.name : [project.name, space.name].join(' / ')
 }
 
 type Manager =
@@ -151,6 +151,16 @@ async function retrySetup(space: Space, repo: SpaceRepo) {
   current.setup = updated.setup
 }
 
+async function renameSpace(...args: Parameters<typeof api.renameSpace>) {
+  const [space] = args
+  const result = await latestMutation(['rename', space.projectId, space.id], api.renameSpace(...args))
+  const current = findSpace(space)
+  if (!result || !current || current.removalPending || current.revision > result.revision) return
+  invalidateRefresh()
+  current.name = result.name
+  current.revision = result.revision
+}
+
 async function retrySpace(...args: Parameters<typeof api.retrySpace>) {
   const [space] = args
   const result = await latestMutation(['checkout', space.projectId, space.id], api.retrySpace(...args))
@@ -201,6 +211,7 @@ export function useProjects() {
     save,
     configureSetup,
     retrySetup,
+    renameSpace,
     retrySpace,
     setProjectIcon,
     reveal,
