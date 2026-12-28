@@ -96,7 +96,7 @@ def send_artifact(client):
     submit(1, **args, artifact_id="unrelated", revision=1)
     assert receive()["result"]["isError"]
     for i in (2, 3):
-        submit(i, **args)
+        submit(i, **dict(args, path="./report.md"))
         assert "error" in receive()
     for i in range(4, 12):
         submit(i, **args)
@@ -104,6 +104,7 @@ def send_artifact(client):
     assert sorted(r["id"] for r in replies) == list(range(4, 12))
     receipt = file(replies[0])
     assert all(file(r) == receipt for r in replies)
+    assert receipt["deliveryId"] and receipt["deliveryId"] != args["operation_id"]
     assert receipt["revision"] == 1 and receipt["caption"] == "original"
     assert receipt["sha256"] == hashlib.sha256(b"first").hexdigest()
     # This call can only succeed by using the exact stored revision.

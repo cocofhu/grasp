@@ -116,7 +116,8 @@ func (s *ArtifactDeliveryService) deliver(ctx context.Context, turn attachments.
 	receipt := store.NewDeliveryReceipt(s.db, &row)
 	target := attachments.DeliveryTarget{Claim: turn.Claim, SandboxID: turn.SandboxID, SessionID: turn.SessionID, TurnID: turn.TurnID,
 		ContextID: turn.ContextID}
-	inserted, err := s.commit(ctx, s.db, s.replies, target, ToAttachment(a), receipt)
+	file := deliveredFile(row)
+	inserted, err := s.commit(ctx, s.db, s.replies, target, file, receipt)
 	if err != nil {
 		return a, err
 	}
@@ -127,9 +128,9 @@ func (s *ArtifactDeliveryService) deliver(ctx context.Context, turn attachments.
 		if row.ArtifactID != a.ArtifactID || row.Revision != a.Revision {
 			return attachments.ArtifactAttachment{}, errors.New("operation already delivered a different revision")
 		}
-		a = row.ArtifactAttachment
+		file = deliveredFile(row)
 	} else if s.NotifySession != nil {
 		s.NotifySession(turn.SessionID)
 	}
-	return a, nil
+	return file.Model(), nil
 }

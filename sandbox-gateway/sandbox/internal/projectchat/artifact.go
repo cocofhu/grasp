@@ -72,18 +72,22 @@ func (tools *toolCatalog) artifactArgs(tool string, args map[string]json.RawMess
 			return in, false
 		}
 	}
-	if in.operation == "" || !validName(in.path) && !filepath.IsAbs(in.path) {
-		return in, false
-	}
 	if filepath.IsAbs(in.path) {
 		if filepath.Clean(in.path) != in.path {
 			return in, false
 		}
 		rel, err := filepath.Rel(tools.cwd, in.path)
-		if err != nil || !validName(rel) {
+		if err != nil {
 			return in, false
 		}
 		in.path = rel
+	} else if tool == sendArtifact {
+		// Accept a single leading ./ without cleaning traversal or treating
+		// the remainder as an absolute path.
+		in.path = strings.TrimPrefix(in.path, "./")
+	}
+	if in.operation == "" || !validName(in.path) {
+		return in, false
 	}
 	if in.name == "" {
 		in.name = filepath.Base(in.path)

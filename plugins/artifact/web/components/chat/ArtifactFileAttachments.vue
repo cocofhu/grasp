@@ -39,8 +39,8 @@ function imageStyle(file: ArtifactAttachment) {
 <template>
   <div v-if="files?.length" class="flex min-w-0 flex-wrap gap-1.5" data-testid="artifact-file-attachments">
     <div
-      v-for="file in files"
-      :key="keyOf(file)"
+      v-for="(file, index) in files"
+      :key="file.deliveryId || `legacy:${keyOf(file)}:${index}`"
       class="artifact-chip"
       :title="tooltip(file)"
       :data-kind="file.kind"

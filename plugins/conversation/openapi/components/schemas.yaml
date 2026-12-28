@@ -234,6 +234,9 @@ ConversationDeliveredAttachment:
   - kind
   - sizeBytes
   properties:
+    deliveryId:
+      type: string
+      description: Opaque delivery receipt shared by live events and message history. Absent on older attachments.
     artifactId:
       type: string
     revision:

@@ -108,17 +108,28 @@ func TestSendArtifactConcurrentExisting(t *testing.T) {
 		}
 		start := make(chan struct{})
 		var wg sync.WaitGroup
-		for range 16 {
+		replies := make([]attachments.ArtifactAttachment, 16)
+		for i := range replies {
 			wg.Go(func() {
 				<-start
 				got, err := files.SendExisting(t.Context(), "left", attachments.FileRef{ID: file.ArtifactID, Revision: 1}, "publish", "")
-				if err != nil || got != file {
+				replies[i] = got
+				if err != nil {
 					t.Errorf("retry: %+v %v", got, err)
 				}
 			})
 		}
 		close(start)
 		wg.Wait()
+		if file.DeliveryID != "" || replies[0].DeliveryID == "" {
+			t.Fatal("expected a receipt ID only after delivery")
+		}
+		file.DeliveryID = replies[0].DeliveryID
+		for _, got := range replies {
+			if got != file {
+				t.Fatalf("retry: %+v, want %+v", got, file)
+			}
+		}
 		var transferred atomic.Int64
 		conflict := manifest("report.md", "publish", "two")
 		conflict.Body = countedUpload{conflict.Body, &transferred}

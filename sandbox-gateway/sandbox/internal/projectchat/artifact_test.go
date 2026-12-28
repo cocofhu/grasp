@@ -160,18 +160,23 @@ func TestSendArtifactWorkspaceAndRevision(t *testing.T) {
 		`{"path":"inside"}`, `{"path":"inside","operation_id":"a","sessionId":"other"}`,
 		`{"path":" ","operation_id":"a"}`, `{"path":7,"operation_id":"a"}`, `{"path":"escape","operation_id":"a"}`,
 		`{"path":"../outside","operation_id":"a"}`, `{"path":"missing","operation_id":"a"}`, `{"path":".","operation_id":"a"}`,
+		`{"path":"./","operation_id":"a"}`, `{"path":"./../outside","operation_id":"a"}`,
+		`{"path":"./escape","operation_id":"a"}`, `{"path":"./child/../inside","operation_id":"a"}`,
+		`{"path":"././inside","operation_id":"a"}`, `{"path":".//inside","operation_id":"a"}`,
+		fmt.Sprintf(`{"path":%q,"operation_id":"a"}`, "./"+filepath.Join(dir, name)),
 		`{"path":"/tmp/outside","operation_id":"a"}`, `{"path":"report\\n.md","operation_id":"a"}`,
 	} {
 		if got := send(args); !strings.Contains(got, `"isError":true`) {
 			t.Errorf("invalid %s: %s", args, got)
 		}
 	}
-	for i, path := range []string{name, filepath.Join(dir, name), "inside"} {
+	paths := []string{name, filepath.Join(dir, name), "inside", "./" + name}
+	for i, path := range paths {
 		if got := send(fmt.Sprintf(`{"path":%q,"name":%q,"operation_id":"op-%d","caption":"archive"}`, path, name, i)); !strings.Contains(got, `"isError":false`) {
 			t.Fatal(got)
 		}
 	}
-	if got := send(`{"artifact_id":"file","revision":9007199254740993,"operation_id":"B"}`); !strings.Contains(got, `"isError":false`) || uploads.Load() != 3 || existing.Load() != 1 {
+	if got := send(`{"artifact_id":"file","revision":9007199254740993,"operation_id":"B"}`); !strings.Contains(got, `"isError":false`) || int(uploads.Load()) != len(paths) || existing.Load() != 1 {
 		t.Fatalf("result %s, uploads %d, existing %d", got, uploads.Load(), existing.Load())
 	}
 }

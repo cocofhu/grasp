@@ -322,6 +322,36 @@ describe('useConversationChat', () => {
     }
   })
 
+  it.each(['gamma', 'beta'])('keeps separate deliveries of one revision with second caption %s across replay and reload', async caption => {
+    const { chat, app, ws } = await openChat()
+    const first = { deliveryId: 'first', artifactId: 'report', revision: 1, name: 'report.md', kind: 'markdown', sizeBytes: 5, caption: 'beta' }
+    const second = { ...first, deliveryId: 'second', caption }
+    const item = { id: 'report-turn', text: 'deliver', images: [] }
+    const deliver = (file: typeof first) => ws.emit({ type: 'session', event: 'artifact', userMsgId: item.id, file })
+    ws.emit({ type: 'session', event: 'turn_begin', item })
+    deliver(first)
+    deliver(second)
+    deliver(first)
+    deliver(second)
+    expect(chat.turns.value[1]!.files).toEqual([first, second])
+    const history = [
+      { id: item.id, role: 'user', content: item.text },
+      { id: 'reply:' + item.id, turnId: item.id, role: 'assistant', content: '', files: [first, second] },
+    ]
+    mocks.listConversationMessages.mockResolvedValue(history)
+    await chat.retryHistory()
+    deliver(second)
+    expect(chat.turns.value[1]!.files).toEqual([first, second])
+    app.unmount()
+
+    const reopened = mountChat()
+    await flushPromises()
+    FakeSocket.all.at(-1)!.open()
+    await flushPromises()
+    expect(reopened.chat.turns.value[1]!.files).toEqual([first, second])
+    reopened.app.unmount()
+  })
+
   it('deduplicates file delivery, rejects another turn and retains files after reload', async () => {
     const file = { artifactId: 'artifact-1', revision: 2, name: 'report.pdf', kind: 'pdf', sizeBytes: 100 }
     const { chat, app } = mountChat()

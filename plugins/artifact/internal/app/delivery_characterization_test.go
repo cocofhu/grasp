@@ -132,6 +132,7 @@ func newDeliveryFixture(t *testing.T, db *gorm.DB) *deliveryFixture {
 func (f *deliveryFixture) withCaption(caption string) attachments.ArtifactAttachment {
 	attachment := f.attachment
 	attachment.Caption = caption
+	attachment.DeliveryID = operationKey(f.turn, "send")
 	return attachment
 }
 
@@ -146,7 +147,11 @@ func (f *deliveryFixture) send(label, caption string, wantErr error, wantPublica
 	}
 	captured := f.trace.statements
 	f.trace.statements = nil
-	if !errors.Is(err, wantErr) || got != f.withCaption("original") {
+	want := f.withCaption("original")
+	if wantErr != nil {
+		want.DeliveryID = ""
+	}
+	if !errors.Is(err, wantErr) || got != want {
 		f.t.Errorf("%s returned (%+v, %v), want the original attachment and error %v", label, got, err, wantErr)
 	}
 	if wantPublication {
