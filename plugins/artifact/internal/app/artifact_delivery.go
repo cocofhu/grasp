@@ -106,7 +106,7 @@ func (s *ArtifactDeliveryService) deliver(ctx context.Context, turn attachments.
 		return a, errors.New("caption exceeds 1000 characters")
 	}
 	a.Caption = caption
-	row := artifactschema.ArtifactDelivery{ID: "delivery-" + operationKey(turn, operation), TurnID: turn.TurnID, SessionID: turn.SessionID, ArtifactAttachment: a, CreatedAt: time.Now()}
+	row := artifactschema.ArtifactDelivery{ID: operationKey(turn, operation), TurnID: turn.TurnID, SessionID: turn.SessionID, ArtifactAttachment: a, CreatedAt: time.Now()}
 	receipt := store.NewDeliveryReceipt(s.db, &row)
 	target := attachments.DeliveryTarget{Claim: turn.Claim, SandboxID: turn.SandboxID, SessionID: turn.SessionID, TurnID: turn.TurnID,
 		ContextID: turn.ContextID}

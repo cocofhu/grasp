@@ -151,24 +151,9 @@ func (s *ArtifactDeliveryService) register(ctx context.Context, turn attachments
 	sessionID := turn.SessionID
 	id := operationKey(turn, in.OperationID)
 	receipt := artifactschema.ArtifactRegistration{ID: id, SessionID: sessionID, TurnID: turn.TurnID, SHA256: in.SHA256}
-	lookup := func(db *gorm.DB) (bool, error) {
-		var saved artifactschema.ArtifactRegistration
-		err := db.Where("id = ?", id).Take(&saved).Error
-		if errors.Is(err, gorm.ErrRecordNotFound) {
-			return false, nil
-		}
-		if err != nil {
-			return false, err
-		}
-		if saved.SessionID != sessionID || saved.TurnID != turn.TurnID || saved.Name != in.Name || saved.SHA256 != in.SHA256 || int64(saved.SizeBytes) != in.Size {
-			return false, errors.New("operation already registered different content")
-		}
-		receipt = saved
-		return true, nil
-	}
 	// A Runner waiting for 100 Continue need not transfer a committed file.
 	// Recheck under the session lock in case another writer wins the race.
-	if found, err := lookup(s.db.For(ctx).WithContext(ctx)); found || err != nil {
+	if found, err := lookupRegistration(s.db.For(ctx).WithContext(ctx), in, &receipt); found || err != nil {
 		return receipt.ArtifactAttachment, err
 	}
 	ctx = attachments.WithTurn(ctx, turn.TurnID)
@@ -187,7 +172,7 @@ func (s *ArtifactDeliveryService) register(ctx context.Context, turn attachments
 		if err != nil || current != turn {
 			return errors.New("originating turn changed")
 		}
-		if found, err := lookup(tx.Clauses(clause.Locking{Strength: "UPDATE"})); found || err != nil {
+		if found, err := lookupRegistration(tx.Clauses(clause.Locking{Strength: "UPDATE"}), in, &receipt); found || err != nil {
 			return err
 		}
 		if err := file.publish(ctx, tx); err != nil {
@@ -200,6 +185,32 @@ func (s *ArtifactDeliveryService) register(ctx context.Context, turn attachments
 		return empty, err
 	}
 	return receipt.ArtifactAttachment, nil
+}
+
+func lookupRegistration(db *gorm.DB, in attachments.Registration, receipt *artifactschema.ArtifactRegistration) (bool, error) {
+	var saved artifactschema.ArtifactRegistration
+	err := db.Session(&gorm.Session{}).Where("id = ?", receipt.ID).Take(&saved).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		// An ID-only send has no registration. Its operation must not
+		// publish a new version when retried with a workspace path.
+		var sent artifactschema.ArtifactDelivery
+		err = db.Select("id").Where("id = ?", receipt.ID).Take(&sent).Error
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return false, nil
+		}
+		if err == nil {
+			err = errors.New("operation already delivered a stored revision")
+		}
+		return false, err
+	}
+	if err != nil {
+		return false, err
+	}
+	if saved.SessionID != receipt.SessionID || saved.TurnID != receipt.TurnID || saved.Name != in.Name || saved.SHA256 != in.SHA256 || int64(saved.SizeBytes) != in.Size {
+		return false, errors.New("operation already registered different content")
+	}
+	*receipt = saved
+	return true, nil
 }
 
 func artifactDigest(existing artifactschema.Artifact) string {

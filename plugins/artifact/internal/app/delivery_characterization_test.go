@@ -140,7 +140,7 @@ func (f *deliveryFixture) send(label, caption string, wantErr error, wantPublica
 	f.trace.statements = []string{}
 	before := f.publications
 	got, err := f.service.deliver(f.trace.request, f.turn, "send", f.attachment, caption)
-	statements = append([]string{"SELECT id FROM conversations"}, statements...)
+	statements = append([]string{"SELECT id FROM conversations", "SELECT artifact_id,revision FROM artifact_registrations"}, statements...)
 	if wantPublication {
 		statements = append(statements, "UPDATE conversations")
 	}

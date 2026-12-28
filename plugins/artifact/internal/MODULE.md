@@ -33,7 +33,7 @@ See the [module manifest](../architecture.json) for the dependencies. [Artifact 
 
 The MCP namespace is the session ID. The catalog and reference picker join the scoped ID and title relation supplied by Conversation in the caller’s transaction. The same relation limits counts, page selection, group expansion and individual ownership checks. The Runner opens paths under the bound Chat workspace. The Server accepts the resulting manifest and stream only on the Runner listener.
 
-An artifact retains its ID across revisions. A preview pin selects an ID in the active chat and optionally a fixed revision. It creates no delivery and leaves the app registration unchanged. Saving a file locks its owning conversation before reading and updating the named record. Registration commits the revision and its receipt before delivery. Both receipts use the session, turn and operation ID. Delivery appends the exact revision and commits its receipt in the same transaction. A retry returns the original attachment and caption. A conflicting revision fails.
+An artifact retains its ID across revisions. A preview pin selects an ID in the active chat and optionally a fixed revision. It creates no delivery and leaves the app registration unchanged. Saving a file locks its owning conversation before reading and updating the named record. Registration commits the revision and its receipt before delivery. Both receipts use the session, turn and operation ID. Delivery appends the exact revision and commits its receipt in the same transaction. A retry returns the original attachment and caption. A conflicting revision fails. Under the session lock each step checks the other receipt so a switch between input forms cannot repurpose an operation.
 
 ## In-process state
 
