@@ -69,7 +69,7 @@ func TestShotOwnershipAndReplacement(t *testing.T) {
 	}
 	pool, _ := db.DB()
 	pool.SetMaxOpenConns(1)
-	defer pool.Close()
+	defer func() { _ = pool.Close() }()
 	if err := db.AutoMigrate(previewschema.Tables()...); err != nil {
 		t.Fatal(err)
 	}
